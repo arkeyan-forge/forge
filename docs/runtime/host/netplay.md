@@ -741,6 +741,27 @@ on the host and NEON on the guest (`ARKEYAN_NETPLAY_TEST_XMA_NATIVE=1`, a sessio
 81 checkpoints stayed equal through four figure changes, with `ARKEYAN_NETPLAY_TEST_DEPTH_NOISE=2` on the guest too (one
 depth texel in 61 at the nearest or farthest value: no leak from the light tile job either).
 
+[V] **A Mac and a Windows PC.** The two CPUs above share x86's arithmetic; a Mac does not, in two ways that reached the
+title's memory. (1) arm64 compilers fuse `a*b+c` into one rounding by default (`-ffp-contract=on`), and the translated
+code is full of them (`fmadds f11,f6,f6,f13` becomes `f6 * f6 + f13`), while the Windows baseline (`-march=btver2`, no
+FMA) rounds twice: every target now builds with `-ffp-contract=off` (`CMakeLists.txt`), FFmpeg too
+(`tools/ffmpeg/build.sh`). (2) FFmpeg computes its MDCT and window tables at start-up with the C library's `sin` and
+`cos`, which differ in the last bit between macOS, glibc and Windows; the files that build them now use
+`tools/ffmpeg/arkeyan_trig.h` (additions, multiplications and `floor` only: the same bits everywhere; on 2 million
+angles of those tables, 0 differ from the macOS library once rounded to float). Checked and the same on both already:
+the estimates (`vrefp`, `vrsqrtefp`, `fres`, `frsqrte` are exact divisions and square roots), `vmsum3fp`/`vmsum4fp`
+(simde's NEON `_mm_dp_ps` adds in DPPS's order, `(p0+p1)+(p2+p3)`), float-to-integer conversions (simde keeps x86's
+out-of-range result on NEON). Proof on one Mac: an x86_64 build under Rosetta 2 as the guest (`tools/regress/netplay_matrix.sh --guest-exe`, which
+opts both sides in with `ARKEYAN_NETPLAY_CROSS_PLATFORM=1`) against the arm64 one. Before: the testers' pattern, the audio
+blocks `e4d60000`-`e4d80000` and `e3411000` repaired at frames 60 and 120, a desync at 210. After: no audio block
+differs, and 7 runs of 10 kept every checkpoint equal (59 to 96 each). The 3 others repaired two 256-byte blocks of
+the title's globals from the first checkpoint, as 2 of 3 runs with the x86_64 build on both sides did: two slow
+games, not two CPUs (arm64 pairs, slowed with `ARKEYAN_NETPLAY_TEST_SLOW` or not, never did); the host-sourced loads
+(`ARKEYAN_NETPLAY_TRACE_FILE`) and the events (`ARKEYAN_NETPLAY_EVENTS`) stay equal there, so it comes through a register or a
+vector load; left open. Not seen in these runs, left too: an invalid operation's NaN is positive on arm64 and
+negative on x86, so a NaN the title stored would differ in one bit; flush-to-zero decides tininess before rounding on
+arm64, after on x86.
+
 [V] **The disk.** `XamContentGetDeviceData` and `NtQueryVolumeInformationFile` told the title the host disk's size
 and free space, which differ between two PCs and change with every file written. A deterministic run now tells it a
 fixed 120 GB drive with 100 GB free (`netplay::TitleDiskSpace`, `ArkeyanNetplayTest`).
