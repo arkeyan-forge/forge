@@ -16,7 +16,7 @@ identity, prompt watcher): [portal.md](portal.md). What the title's driver expec
 | `runtime/host/figures/figure_data.*` | The 1 KB tag type, its checksum, a blank figure. |
 | `runtime/host/collection/*` | The collection shared by every game and the launcher: catalogue, folder, locks, backups, migration, icons ([collection.md](collection.md), [collection_api.md](collection_api.md)). |
 | `runtime/host/art/*` | Each game's pictures from the disc: inflate and the `strm` archive's UI image records (`lux_images`), Giants' IGA/IGZ (`alchemy_archive`), Xenos texture decoding, the PNG cache (`game_art`). Shared with Arkeyan Launcher: [game_art.md](game_art.md). Was `figures/figure_portraits.*`. |
-| `runtime/host/figures/figure_test.cpp` | `ArkeyanFigureTest [<dump>...]`: crypto, areas, the cross-game round trips ("Data rules" below); `--make <dump> <type>[:<variant>] [xp= gold= hat= ssahat= sfxp= upgrades=<hex> wowpow=]` writes a figure for a run, `--edit <dump> - [the same fields]` changes them on an existing dump, `--same-extra <before> <after>` checks a game's write kept the extra areas, `--roundtrip <before> <after>` checks nothing outside the first pair changed (the portraits are `ArkeyanArtTest`'s), `--roundtrip-later <before> <after>` checks a Giants or Swap Force run kept the identity and both pairs valid while writing the extra areas |
+| `runtime/host/figures/figure_test.cpp` | `ArkeyanFigureTest [<dump>...]`: crypto, areas, the cross-game round trips ("Data rules" below); `--make <dump> <type>[:<variant>] [xp= gold= hat= ssahat= sfhat= schat= sfxp= upgrades=<hex> wowpow=]` (`hat=` Giants' slot, `sfhat=` Swap Force's, `schat=` a hat of 260-280) writes a figure for a run, `--edit <dump> - [the same fields]` changes them on an existing dump, `--same-extra <before> <after>` checks a game's write kept the extra areas, `--roundtrip <before> <after>` checks nothing outside the first pair changed (the portraits are `ArkeyanArtTest`'s), `--roundtrip-later <before> <after>` checks a Giants or Swap Force run kept the identity and both pairs valid while writing the extra areas |
 | `runtime/host/toybox.*`, `runtime/host/toybox/{model,draw}.*` | The in-game menu (View + Y or F6; hold View or Tab = the wheel), Dear ImGui draw lists rasterised on the CPU into a 1280x720 overlay. |
 | `runtime/host/portal.cpp` | Portal choice (`PortalInit`), place, remove and swap in a slot, `PortalSeen` (the traffic as the title sees it), slot queries for the menu, hotkeys **F7** (next figure of the folder) and **F8** (every figure off). |
 | `runtime/gpu/gpu.cpp` `SetOverlay` | One extra blended draw in `gpu::Present` (`OverlayPS` in `present.metal`/`.hlsl`). |
@@ -54,7 +54,7 @@ checksums; everything was checked against a figure the title itself wrote (below
 | 0x09 | area sequence | [V] |
 | 0x10 LE16 | upgrades (bit field: the path, the bought upgrades, the Soul Gem; ["Upgrades"](#upgrades-ssa-giants)) | [V] (both games' menus) |
 | 0x13 | platforms the figure was used on; the title wrote 02 (Xbox 360) | [V] (written by the title) |
-| 0x14 LE16 | **Spyro's Adventure's hat** (`ssaHat`). SSA has hats too (its English text names about 40: Combat Hat, Napoleon Hat...), in the order of Giants' list below. Giants shows it when its extra area has no hat of its own | [?] (SSA writing it not observed); the library keeps it unless asked |
+| 0x14 LE16 | **the hat slot of 2011** (`ssaHat`): a hat of 1-45, the ones Spyro's Adventure has (its English text names about 40: Combat Hat, Napoleon Hat...). Every later game reads it too (["Hats"](#hats-one-numbering-a-slot-per-year-alchemy-v)) | [V] (Giants, Swap Force, Trap Team, SuperChargers runs); SSA writing it not observed |
 | 0x16 bit 0 | "the extra area's experience counts": the title sets it on a figure's first use in Giants | [V] seen set by the title on every figure it started |
 | 0x18..0x1F | owner id, written by the title on first use (`ff37837e ffc3067f` here) | [V] (written by the title) |
 | 0x20..0x2F, 0x40..0x4F | nickname, 16 UTF-16LE units | [V] "Ace" written by the menu: the HUD shows it |
@@ -159,20 +159,21 @@ hat, and the same figure with a wrong checksum was refused, see below.]
 | 0x00 LE16 | checksum: CRC-16/CCITT-FALSE of the 64 bytes with this field replaced by `06 01` | [V] the title wrote `5B54` (sequence 1) and `D730` (sequence 2) for an empty area, and refused a figure whose checksum was wrong |
 | 0x02 | sequence number (A: s+1, B: s+2, the newer copy is read, like the first pair) | [V] |
 | 0x03 LE16 | **Giants' experience**, 0..63500: levels 11-15; the first area keeps the first 33000 (total = both) | [V] 33000 + 63500 = level 15 on the HUD |
-| 0x05 | **Giants hat** (`hat`; 0: none, the first area's shows) = the disc's `misc/StoreItem_Hat_NNN` + 1 | [V] 6 shows `Hat_005`, the pirate hat (run of 2026-10-26, with 0x14 = 0: the hat is read from here); the disc has 52 hats (000-045, 063, 071, 081, 082, 090, 092), named in the catalogue's `hats` [names ?] |
+| 0x05 | **the hat slot of 2012** (`giantsHat`; 0: none): a hat of 46-96 (one numbering for every game, ["Hats"](#hats-one-numbering-a-slot-per-year-alchemy-v)) | [V] 6 shows `Hat_005`, the pirate hat (run of 2026-10-26, with 0x14 = 0); Swap Force, Trap Team and SuperChargers read it (runs of 2026-11-28) |
 | 0x08 LE32 | **Swap Force's experience** (`swapForceExperience`, levels 16-20, 0..101000; 101000 = level 20): the part above Giants' 96500, written and counted by Swap Force, kept by the other two | [V] the disc's table (96500 + 101000 = 197500, "Swap Force's level cap" below) and Swap Force's own runs; first named in public (tsapZ/skylanders-portal, MIT: facts only); Spyro's Adventure and Giants keep it byte for byte |
-| 0x0C, 0x0E | hat (Swap Force, Trap Team), hat (SuperChargers on, number minus 256) | [?] public, kept as they are |
+| 0x0C | **the hat slot of 2013 and 2014** (`swapForceHat`): a hat of 97-253 | [V] Swap Force's and Trap Team's runs (2026-11-28) |
+| 0x0D | Trap Team's trinket: the game opens `outfit\bauble_<n - 1>` | [V] (a run with 200 there asked for `bauble_199`); kept as it is |
+| 0x0E | **the hat slot of 2015** (`superChargersHat`): a hat of 260-280, minus 256 | [V] 10 shows the Tomb Buggy Skullcap (266) in SuperChargers and Imaginators (2026-11-28) |
 
-- **Reading:** `ReadStats` adds the extra experience only when the first area's `0x16` bit 0 is set, takes the hat
-  from the extra area when it is set (else the first area's, `ssaHat`), and `ReadExtraState` tells Blank (none, every
+- **Reading:** `ReadStats` adds the extra experience only when the first area's `0x16` bit 0 is set, reads the three
+  hat slots as they are (`HatFor` says which hat a game shows), and `ReadExtraState` tells Blank (none, every
   figure Spyro's Adventure made), Valid or Damaged (a damaged extra area counts as none).
-- **Writing:** `WriteStats` writes the extra pair only when the figure needs it (Giants' experience, a hat other than
-  the first area's, Swap Force's experience) or already has it (it starts from the newest valid copy, so the bytes it
-  does not know stay), and then sets `0x16` bit 0. `hat` goes to the extra area only and `ssaHat` to 0x14 only, so
-  each game keeps its own hat (before 2026-10-26 the library wrote the Giants hat into 0x14 too).
+- **Writing:** `WriteStats` writes the extra pair only when the figure needs it (Giants' experience, a hat in one of
+  its slots, Swap Force's experience) or already has it (it starts from the newest valid copy, so the bytes it does not
+  know stay), and then sets `0x16` bit 0. Each hat slot is written as it is; `SetHatFor` changes them as a game does.
   Experience is clamped to 33000 + 63500. **Spyro's Adventure is unchanged**: 1200 writes within its limits hash to the
   same bytes as the library gave before Giants (a regression test, `ArkeyanFigureTest`).
-- **API:** `FigureStats::giantsExperience`, `ssaHat`, `hat`, `swapForceExperience`, `TotalExperience`,
+- **API:** `FigureStats::giantsExperience`, `ssaHat`, `giantsHat`, `swapForceHat`, `superChargersHat`, `HatFor`, `SetHatFor`, `swapForceExperience`, `TotalExperience`,
   `SetTotalExperience` (splits at 33000), `ExperienceFor(stats, cap)` / `SetExperienceFor(stats, cap, xp)` (what a game
   with that cap counts and edits: with cap 10 only the first area's part), `LevelForExperience(xp, cap)`,
   `LevelCap(game)` (10 for `ssa`, 15 for `giants`, 20 for the others, "Trap Team's figures" below), `MaxLevelGiants`, `MaxLevelSwapForce`.
@@ -181,6 +182,34 @@ hat, and the same figure with a wrong checksum was refused, see below.]
   Force's part; `SetTotalExperience` fills 33000, then 63500, then 101000). `WriteStats` clamps the parts to 33000,
   63500 and 101000. The Toy Box and the launcher's Edit stats use the game's cap (`Model::LevelCap`, the launcher's
   game selector); the collection shows a figure's real level (up to 20) whatever the game.
+
+### Hats: one numbering, a slot per year [Alchemy] [V]
+- **One numbering for every game**, by the year the hat came out, as Swap Force's and SuperChargers' executables number them
+  (`kTfbSpyroTag_HatType`, its `MIN_`/`MAX_` markers): 2011 1-45, 2012 46-96, 2013 97-154, 2014 155-253, 2015 260-280 (256-259
+  and 254-255 unused, and 47, 54, 60, 63, 69, 71, 76, 231 never made). Imaginators adds none. Each game can show every hat up to
+  its year: Swap Force's 147 (`data\collectibletrackers.igx` in `archives/permanent.pak`), Trap Team's 245
+  (`outfit\hat_NNN`), SuperChargers' and Imaginators' 266 (their `CHatCollectibleTracker`s), Giants' 89 (its `outfit\hat_NNN`
+  of 1-96; its store sells 52). The catalogue lists them per game (`hats`) and names them (`hat_names`).
+- **A slot per year**, the figure's one hat kept in the slot of its year: 0x14 of the first area (2011, `ssaHat`), the
+  extra area's +0x05 (2012), +0x0C (2013 and 2014), +0x0E (2015, minus 256). First named in public (the skylandersnfc
+  figure format notes: facts only); each point below checked in a run.
+- **What each game shows: the first set slot of those it reads, in its order** (runs of 2026-11-28, a figure with a different
+  hat in each slot, the hat file the game opened): Spyro's Adventure 0x14; Giants 0x14, then +0x05; Swap Force +0x0C,
+  +0x05, 0x14; Trap Team 0x14, +0x0C, then +0x05 (not oldest first: with +0x05 = 50 and +0x0C = 200 it wore 200);
+  SuperChargers and Imaginators +0x0E, +0x0C, +0x05, 0x14. `HatFor(stats, game)`.
+- **What a game writes**: the slots it reads cleared, its hat in the slot of the hat's year. Swap Force wore hat 100 from
+  +0x0C and cleared 0x14 and +0x05; worn from +0x05, hat 6 (a 2011 hat) went to 0x14 and +0x05 was cleared; SuperChargers and
+  Imaginators cleared 0x14, +0x05 and +0x0C and kept +0x0E. +0x0D and +0x0F were never touched. Trap Team's first write left
+  the slots as they were, and so did Giants'. `SetHatFor(stats, game, hat)` does the same for every game (Giants and Trap Team
+  giving a hat in play not observed: the same rule [?]); the Toy Box and the launcher's Edit give hats with it.
+- **The files a game opens for a hat**: Giants and Trap Team `outfit\hat_NNN`, NNN the number minus 1 up to 96 and the
+  number itself from 97 (`hat_096` does not exist); Swap Force, SuperChargers and Imaginators `archives\<name>_hatdata.pak`,
+  the tracker's `_hat`; the icons are the trackers' `_iconJuiceMaterial` (Swap Force's in `archives/collectibleicons.pak`).
+- **The names** (`hat_names` in the catalogue): 1-96 in English and the ten other languages from Giants' disc (`HatName(NN)`,
+  NN the number minus 1, in `permanent/global.bld`'s language packs); 97-253 in French and Dutch from Trap Team's
+  (`HatName(NNN)`, numbered as its files); the English of 97-280 from the public notes above, checked against the French and
+  Dutch. Before 2026-11-28 the catalogue named Giants' hats by a list that did not match the disc (5 is the General's Hat).
+  A language with no name shows the English one.
 
 ### Swap Force's level cap: 20 [Alchemy] [SwapForce] [V]
 - **The game's table.** Every hero's character data on Swap Force's disc (the 81 `*_characterdata.igx` of the hero
@@ -216,7 +245,7 @@ across every game [V] (neither title wrote them in any run). Its progress is spl
 | Area | Blocks | Who writes it | What |
 |---|---|---|---|
 | first pair (A, B) | 8-16, 36-44 | Spyro's Adventure and every later game | experience up to 33000 (level 10), gold, play time, upgrades, `ssaHat`, owner, nickname, dates, hero points, challenges; `0x16` bit 0 = "count the extra area" |
-| extra pair (A, B) | 17-21, 45-49 | Giants and later; **never Spyro's Adventure** | Giants' experience (levels 11-15), Giants' hat, the Wow Pow (+0x06 bit 0); Swap Force's experience (101000, level 20) [V] and later games' hats [?] |
+| extra pair (A, B) | 17-21, 45-49 | Giants and later; **never Spyro's Adventure** | Giants' experience (levels 11-15), the hat slots of 2012, 2013-2014 and 2015, the Wow Pow (+0x06 bit 0); Swap Force's experience (101000, level 20) [V] |
 | block 6 (plain sector 1) | 6 | Swap Force [SwapForce] [V] (never SSA or Giants), SuperChargers, Imaginators | the toy's **owner**: `01` and four bytes, the same on both halves of a swapper written together [?] ([history.md](../../../games/swapforce/docs/history.md), "Figures of each type"; "Owner" below) |
 | later games' areas | traps mapped below; vehicles and crystals not mapped | Trap Team, SuperChargers, Imaginators | [V] trap layout; [?] game acceptance, vehicles, crystals |
 
@@ -237,7 +266,7 @@ the sequence + 1 and fresh checksums (three CRC-16 per first area, one per extra
   the library), Giants writes level 15 and a hat, SSA writes again: the extra areas are byte-identical, every checksum
   valid, SSA's level 10 and Giants' level 15 read back, both catalogues accept it; the same with a LightCore and with
   Swap Force's experience (level 20, 101000); the 20-level table, the caps, `ExperienceFor` and `SetExperienceFor` per
-  game and the clamp of the third part; SSA's Toy Box edit keeps Giants' part; `ssaHat` and `hat` independent.
+  game and the clamp of the third part; SSA's Toy Box edit keeps Giants' part; every hat slot kept byte for byte (`TestHats`).
 - **Real game, 2026-10-26** (fast recipe, emulated portal, `--make` figures): Eruptor at level 15 with Giants' hat 6, and
   Gill Grunt with also 101000 Swap Force experience (written before the field was read from Swap Force's disc). SSA showed **level 10**, the gold, played the figure (no hat: SSA
   has none on it), and wrote the figure (owner, dates, sequence 2 to 3); after it, `--same-extra` found the extra areas

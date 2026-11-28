@@ -1487,7 +1487,10 @@ namespace toybox
                 append(std::to_string(std::popcount(f.stats.heroicChallenges)) +
                        L(" heroic challenges", " défis héroïques"));
             if ((differs & realcopy::Hat) != 0)
-                append(f.stats.hat == 0 ? std::string(L("no hat", "sans chapeau")) : HatName(f.stats.hat));
+            {
+                const uint16_t hat = figures::HatFor(f.stats, game);
+                append(hat == 0 ? std::string(L("no hat", "sans chapeau")) : HatName(hat));
+            }
             if ((differs & realcopy::Nickname) != 0)
             {
                 const std::string nickname = figures::NicknameUtf8(f.stats);
@@ -3796,21 +3799,13 @@ namespace toybox
             std::vector<uint16_t> hats = Hats();
             if (!hats.empty())
             {
-                // The game's hats by name, in its order (0: none).
-                auto at = std::find(hats.begin(), hats.end(), s.hat);
+                // The game's hats by name, in its order (0: none), given as the game gives one (figures.md, "Hats").
+                auto at = std::find(hats.begin(), hats.end(), figures::HatFor(s, game));
                 int index = at == hats.end() ? 0 : int(at - hats.begin());
-                s.hat = hats[std::clamp(index + step * (big ? 10 : 1), 0, int(hats.size()) - 1)];
+                figures::SetHatFor(s, game, hats[std::clamp(index + step * (big ? 10 : 1), 0, int(hats.size()) - 1)]);
             }
-            else if (cap > figures::MaxLevel)
-                s.hat = uint16_t(clamp(int64_t(s.hat) + step * (big ? 10 : 1), 0xFF));
-            else
-            {
-                // Spyro's Adventure's own hat, in the first area; Giants shows it too unless it has one of its own.
-                uint16_t hat = uint16_t(clamp(int64_t(s.ssaHat) + step * (big ? 10 : 1), 0xFF));
-                if (s.hat == s.ssaHat)
-                    s.hat = hat;
-                s.ssaHat = hat;
-            }
+            else // Spyro's Adventure: its own hat by number, in the first area
+                s.ssaHat = uint16_t(clamp(int64_t(s.ssaHat) + step * (big ? 10 : 1), 0xFF));
             break;
         }
         case 2:

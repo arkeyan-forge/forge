@@ -849,8 +849,8 @@ namespace
         // Giants through the collection: level 15 with a hat in a Giants toy (a LightCore: TestGiants).
         figures::FigureStats high;
         figures::SetTotalExperience(high, 96500);
-        high.hat = 5;
-        CHECK(WriteStats(giant, high) && Read(giant, figure) && figure.level == 15 && figure.stats.hat == 5);
+        high.giantsHat = 5;
+        CHECK(WriteStats(giant, high) && Read(giant, figure) && figure.level == 15 && figure.stats.giantsHat == 5);
         CHECK(figures::TotalExperience(figure.stats) == 96500 && figure.stats.experience == 33000);
         CHECK(ResetToNew(giant) && Read(giant, figure) && figure.level == 1 && figure.stats.giantsExperience == 0 &&
               figure.state == figures::AreaState::Blank);

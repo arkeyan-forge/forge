@@ -2,7 +2,7 @@
 // cross-game round trips (a figure written by Spyro's Adventure, then Giants, then Spyro's Adventure again). No game data
 // is needed; optional arguments add checks against the player's own files (the portraits are ArkeyanArtTest's):
 //   ArkeyanFigureTest [<figure dump>...]          each dump must decrypt to a valid or blank tag
-//   ArkeyanFigureTest --make <dump> <type>[:<variant hex>] [xp=<total>] [gold=] [hat=] [ssahat=] [sfxp=] [upgrades=<hex>] [wowpow=]
+//   ArkeyanFigureTest --make <dump> <type>[:<variant hex>] [xp=<total>] [gold=] [hat=] [ssahat=] [sfhat=] [schat=] [sfxp=] [upgrades=<hex>] [wowpow=]
 //                                              writes a figure for a test run (docs/runtime/host/figures.md)
 //   ArkeyanFigureTest --edit <dump> - [the same fields]
 //                                              changes those fields of a dump (a game's write), keeping the rest
@@ -120,7 +120,7 @@ namespace
         stats.playSeconds = 3661;
         stats.upgrades = 0x0105;
         stats.platforms = 2;
-        stats.hat = 7;
+        stats.giantsHat = 7;
         stats.heroicChallenges = 0x80000001;
         stats.heroPoints = 42;
         stats.lastPlaced = { 30, 12, 23, 10, 2026 };
@@ -135,7 +135,8 @@ namespace
         figures::FigureStats read;
         CHECK(figures::ReadStats(tag, read) == figures::AreaState::Valid);
         CHECK(read.experience == 33000 && read.gold == 12345 && read.playSeconds == 3661 && read.upgrades == 0x0105);
-        CHECK(read.platforms == 2 && read.hat == 7 && read.heroicChallenges == 0x80000001 && read.heroPoints == 42);
+        CHECK(
+            read.platforms == 2 && read.giantsHat == 7 && read.heroicChallenges == 0x80000001 && read.heroPoints == 42);
         CHECK(read.lastPlaced.year == 2026 && read.lastPlaced.month == 10 && read.lastPlaced.minute == 30);
         CHECK(figures::NicknameUtf8(read) == "Gillou é ∑ très ");
         CHECK(read.sequence == 2); // area B, the newer copy
@@ -230,8 +231,8 @@ namespace
         figures::WriteStats(ssa, stats);
         CHECK(ExtraBlocksZero(ssa) && figures::ReadExtraState(ssa) == figures::AreaState::Blank);
         figures::FigureStats read;
-        CHECK(
-            figures::ReadStats(ssa, read) == figures::AreaState::Valid && read.giantsExperience == 0 && read.hat == 0);
+        CHECK(figures::ReadStats(ssa, read) == figures::AreaState::Valid && read.giantsExperience == 0 &&
+              read.giantsHat == 0);
         CHECK(figures::LevelForExperience(figures::TotalExperience(read)) == 10);
         FigureData plain = figures::Decrypt(ssa);
         CHECK((plain[0x8 * 16 + 0x16] & 1) == 0 && (plain[0x24 * 16 + 0x16] & 1) == 0);
@@ -292,13 +293,13 @@ namespace
         CHECK(figures::TotalExperience(high) == 197500 && high.swapForceExperience == 101000); // Swap Force's level 20
         figures::SetTotalExperience(high, 96500);
         CHECK(high.experience == 33000 && high.giantsExperience == 63500 && high.swapForceExperience == 0);
-        high.hat = 5;
+        high.giantsHat = 5;
         high.gold = 40000;
         figures::WriteStats(giant, high);
         CHECK(figures::ReadExtraState(giant) == figures::AreaState::Valid);
         figures::FigureStats back;
         CHECK(figures::ReadStats(giant, back) == figures::AreaState::Valid);
-        CHECK(back.experience == 33000 && back.giantsExperience == 63500 && back.hat == 5 && back.gold == 40000);
+        CHECK(back.experience == 33000 && back.giantsExperience == 63500 && back.giantsHat == 5 && back.gold == 40000);
         CHECK(figures::LevelForExperience(figures::TotalExperience(back), figures::MaxLevelGiants) == 15);
         CHECK(figures::LevelForExperience(figures::TotalExperience(back)) == 10); // Spyro's Adventure's cap
         CHECK(back.extraSequence == 2 && back.sequence == 2);
@@ -317,7 +318,7 @@ namespace
         figures::WriteStats(giant, back);
         figures::FigureStats again;
         CHECK(figures::ReadStats(giant, again) == figures::AreaState::Valid && again.giantsExperience == 63500 &&
-              again.hat == 5);
+              again.giantsHat == 5);
         CHECK(again.extraSequence == 4 && again.sequence == 4);
 
         // The title's own blank extra area (what it writes on first use) is valid, with its checksum.
@@ -340,7 +341,7 @@ namespace
         CHECK(figures::ReadExtraState(bad) == figures::AreaState::Damaged);
         figures::FigureStats damaged;
         CHECK(figures::ReadStats(bad, damaged) == figures::AreaState::Valid && damaged.giantsExperience == 0 &&
-              damaged.hat == 0); // Giants' hat was in the extra area only: the first area's is 0
+              damaged.giantsHat == 0); // Giants' hat was in the extra area only: the first area's is 0
         figures::WriteStats(bad, back);
         CHECK(figures::ReadExtraState(bad) == figures::AreaState::Valid);
 
@@ -930,7 +931,7 @@ namespace
         FigureData character = figures::CreateFigure(16, 0x1801);
         figures::FigureStats stats;
         figures::SetTotalExperience(stats, 132400);
-        stats.hat = 7;
+        stats.giantsHat = 7;
         figures::WriteStats(character, stats);
         before = character;
         CHECK(!figures::WriteTrapStats(character, six) && character == before);
@@ -1027,6 +1028,83 @@ namespace
         tag = figures::Encrypt(plain);
     }
 
+    // The hat slots (docs/runtime/host/figures.md, "Hats"): each is kept byte for byte, each game shows the first set slot
+    // of those it reads in its own order, and giving a hat does what that game does.
+    void TestHats()
+    {
+        // A figure holding a different hat in every slot, as the runs that found the orders.
+        FigureData tag = figures::CreateFigure(9); // Eruptor
+        figures::FigureStats stats;
+        stats.experience = 1000;
+        stats.ssaHat = 2;
+        stats.giantsHat = 50;
+        stats.swapForceHat = 200;
+        stats.superChargersHat = 10;
+        figures::WriteStats(tag, stats);
+        figures::FigureStats read;
+        CHECK(figures::ReadStats(tag, read) == figures::AreaState::Valid && read.ssaHat == 2 && read.giantsHat == 50 &&
+              read.swapForceHat == 200 && read.superChargersHat == 10);
+        FigureData plain = figures::Decrypt(tag);
+        const uint8_t* extra = plain.data() + 0x2D * FigureBlockSize; // area B, the newer copy
+        CHECK(
+            extra[0x05] == 50 && extra[0x0C] == 200 && extra[0x0E] == 10 && plain[0x24 * FigureBlockSize + 0x14] == 2);
+
+        CHECK(figures::HatFor(read, "ssa") == 2);
+        CHECK(figures::HatFor(read, "giants") == 2);
+        CHECK(figures::HatFor(read, "swapforce") == 200);
+        CHECK(figures::HatFor(read, "trapteam") == 2);
+        CHECK(figures::HatFor(read, "superchargers") == 266);
+        CHECK(figures::HatFor(read, "imaginators") == 266);
+        figures::FigureStats noFirst = read;
+        noFirst.ssaHat = 0;
+        CHECK(figures::HatFor(noFirst, "giants") == 50 && figures::HatFor(noFirst, "trapteam") == 200);
+        noFirst.swapForceHat = 0;
+        CHECK(figures::HatFor(noFirst, "trapteam") == 50 && figures::HatFor(noFirst, "swapforce") == 50);
+
+        // Swap Force given a hat of 2011: the hat goes to the first area, the slots Swap Force reads are cleared,
+        // SuperChargers' stays (as Swap Force wrote that figure [V]).
+        figures::FigureStats given = read;
+        figures::SetHatFor(given, "swapforce", 6);
+        CHECK(given.ssaHat == 6 && given.giantsHat == 0 && given.swapForceHat == 0 && given.superChargersHat == 10);
+        CHECK(figures::HatFor(given, "swapforce") == 6 && figures::HatFor(given, "superchargers") == 266);
+        // SuperChargers keeps its own and clears the three others (its write [V]); Imaginators does the same.
+        given = read;
+        figures::SetHatFor(given, "superchargers", 266);
+        CHECK(given.ssaHat == 0 && given.giantsHat == 0 && given.swapForceHat == 0 && given.superChargersHat == 10);
+        // Trap Team: a hat of 2014 in the shared slot; Giants: one of 2012 in its own; no hat clears what the game reads.
+        given = read;
+        figures::SetHatFor(given, "trapteam", 249);
+        CHECK(given.ssaHat == 0 && given.giantsHat == 0 && given.swapForceHat == 249 && given.superChargersHat == 10);
+        CHECK(figures::HatFor(given, "trapteam") == 249 && figures::HatFor(given, "giants") == 0);
+        given = read;
+        figures::SetHatFor(given, "giants", 64);
+        CHECK(given.ssaHat == 0 && given.giantsHat == 64 && given.swapForceHat == 200 && given.superChargersHat == 10);
+        figures::SetHatFor(given, "imaginators", 0);
+        CHECK(figures::HatFor(given, "imaginators") == 0 && given.ssaHat == 0 && given.superChargersHat == 0);
+
+        // Spyro's Adventure's own write keeps the later slots: the extra area is byte for byte the same.
+        FigureData before = figures::Decrypt(tag);
+        SsaTitleWrite(tag, 2000, 50);
+        FigureData after = figures::Decrypt(tag);
+        CHECK(memcmp(before.data() + 0x11 * FigureBlockSize, after.data() + 0x11 * FigureBlockSize,
+                  5 * FigureBlockSize) == 0 &&
+              memcmp(before.data() + 0x2D * FigureBlockSize, after.data() + 0x2D * FigureBlockSize,
+                  5 * FigureBlockSize) == 0);
+
+        // Every hat a game lists has a name, in English at least, and the later games list the earlier ones' hats.
+        const collection::Catalogue& catalogue = collection::Catalogue::Get();
+        for (const collection::Game& game : catalogue.Games())
+            for (const auto& [number, name] : game.hats)
+                CHECK(number != 0 && !name.empty() && catalogue.HatName(number) == name);
+        const collection::Game* trapTeam = catalogue.FindGame("trapteam");
+        const collection::Game* superChargers = catalogue.FindGame("superchargers");
+        CHECK(trapTeam != nullptr && trapTeam->hats.count(249) == 1 && trapTeam->hats.count(6) == 1 &&
+              trapTeam->hats.count(266) == 0);
+        CHECK(superChargers != nullptr && superChargers->hats.size() == 266 && superChargers->hats.count(266) == 1);
+        CHECK(catalogue.HatName(249) == "Ice Cream Hat" && catalogue.HatName(249, "fr") == "Chapeau glacé" &&
+              catalogue.HatName(249, "de") == "Ice Cream Hat" && catalogue.HatName(47).empty());
+    }
+
     // Create, Spyro's Adventure, Giants (level 15, a hat), Spyro's Adventure again: SSA's data intact, every checksum
     // valid, the figure accepted by both games and still level 15 for Giants (docs/runtime/host/figures.md, "Data rules").
     void TestRoundTrips()
@@ -1048,13 +1126,14 @@ namespace
 
         // 2. Giants plays it: level 15 and a hat, in the extra areas; the first pair keeps everything Giants does not change.
         figures::SetExperienceFor(stats, figures::LevelCap("giants"), figures::LevelExperience[14]);
-        stats.hat = 23;
+        stats.giantsHat = 23;
         stats.gold = 2000;
         figures::WriteStats(tag, stats);
         CHECK(figures::ReadExtraState(tag) == figures::AreaState::Valid);
         CHECK(
             figures::ReadStats(tag, stats) == figures::AreaState::Valid && stats.sequence == uint8_t(ssaSequence + 2));
-        CHECK(stats.experience == 33000 && stats.giantsExperience == 63500 && stats.hat == 23 && stats.ssaHat == 0);
+        CHECK(
+            stats.experience == 33000 && stats.giantsExperience == 63500 && stats.giantsHat == 23 && stats.ssaHat == 0);
         std::vector<uint8_t> extra = ExtraBytes(tag);
 
         // 3. Spyro's Adventure plays it again (more gold; its experience is already at its cap of 33000).
@@ -1068,7 +1147,7 @@ namespace
                   figures::ExperienceFor(back, figures::LevelCap("ssa")), figures::LevelCap("ssa")) == 10);
         CHECK(figures::LevelForExperience(
                   figures::ExperienceFor(back, figures::LevelCap("giants")), figures::LevelCap("giants")) == 15);
-        CHECK(back.hat == 23 && back.ssaHat == 0);
+        CHECK(back.giantsHat == 23 && back.ssaHat == 0);
         CHECK((tag[0x1E] | tag[0x1F] << 8) == FigureChecksum(tag.data(), 0x1E) && figures::ToyType(tag) == 14);
 
         // 4. Edited in Spyro's Adventure's Toy Box (cap 10): its part only; Giants' levels stay.
@@ -1079,27 +1158,27 @@ namespace
         figures::WriteStats(
             tag, back); // the library rewrites the extra areas too (next sequence), with the same values
         CHECK(figures::ReadStats(tag, back) == figures::AreaState::Valid && back.giantsExperience == 63500 &&
-              back.hat == 23);
+              back.giantsHat == 23);
 
         // 5. Spyro's Adventure's own hat (first area) and Giants' (extra area) are separate: setting one keeps the other.
         back.ssaHat = 4;
         figures::WriteStats(tag, back);
-        CHECK(figures::ReadStats(tag, back) == figures::AreaState::Valid && back.ssaHat == 4 && back.hat == 23);
+        CHECK(figures::ReadStats(tag, back) == figures::AreaState::Valid && back.ssaHat == 4 && back.giantsHat == 23);
         FigureData ssaOnly = figures::CreateFigure(9);
         figures::FigureStats plain;
         plain.experience = 1000;
         plain.ssaHat = 4;
-        plain.hat = 4;
         figures::WriteStats(ssaOnly, plain);
         CHECK(figures::ReadExtraState(ssaOnly) ==
               figures::AreaState::Blank); // a Spyro's Adventure hat needs no extra area
-        CHECK(figures::ReadStats(ssaOnly, plain) == figures::AreaState::Valid && plain.hat == 4 && plain.ssaHat == 4);
+        CHECK(figures::ReadStats(ssaOnly, plain) == figures::AreaState::Valid &&
+              figures::HatFor(plain, "giants") == 4 && plain.ssaHat == 4);
 
         // 6. Swap Force's part (extra +0x08, 101000 = level 20 [V]) is kept through both games' writes.
         FigureData twenty = figures::CreateFigure(100); // Jet-Vac
         figures::FigureStats high;
         figures::SetTotalExperience(high, 96500);
-        high.hat = 5;
+        high.giantsHat = 5;
         high.swapForceExperience = 101000;
         CHECK(figures::TotalExperience(high) == 197500 && figures::ExperienceFor(high, 15) == 96500 &&
               figures::ExperienceFor(high, 10) == 33000 && figures::ExperienceFor(high, 20) == 197500);
@@ -1245,12 +1324,12 @@ namespace
             stats.upgrades, Hex(stats.owner.data(), stats.owner.size()).c_str(), stats.sequence);
         figures::AreaState extra = figures::ReadExtraState(tag);
         printf("  toy type %u, variant %04X\n", figures::ToyType(tag), figures::Variant(tag));
-        printf("  giants: level %d (%u XP in all, %u in the extra area), hat %u (first area %u), swap force XP %u "
+        printf("  giants: level %d (%u XP in all, %u in the extra area), hat slots %u %u %u %u, swap force XP %u "
                "(level %d), extra %s seq %u\n",
             figures::LevelForExperience(
                 figures::ExperienceFor(stats, figures::MaxLevelGiants), figures::MaxLevelGiants),
-            figures::ExperienceFor(stats, figures::MaxLevelGiants), stats.giantsExperience, stats.hat, stats.ssaHat,
-            stats.swapForceExperience,
+            figures::ExperienceFor(stats, figures::MaxLevelGiants), stats.giantsExperience, stats.ssaHat,
+            stats.giantsHat, stats.swapForceHat, stats.superChargersHat, stats.swapForceExperience,
             figures::LevelForExperience(figures::TotalExperience(stats), figures::MaxLevelSwapForce),
             extra == figures::AreaState::Valid   ? "valid"
             : extra == figures::AreaState::Blank ? "blank"
@@ -1398,7 +1477,7 @@ namespace
         return g_failures == 0 ? 0 : 1;
     }
 
-    // --make <dump> <type>[:<variant hex>] [xp=<total>] [gold=] [hat=] [ssahat=] [sfxp=] [upgrades=<hex>] [wowpow=]: a figure for a test run.
+    // --make <dump> <type>[:<variant hex>] [xp=<total>] [gold=] [hat=] [ssahat=] [sfhat=] [schat=] [sfxp=] [upgrades=<hex>] [wowpow=]: a figure for a test run.
     int Make(int argc, char** argv)
     {
         if (argc < 4)
@@ -1429,8 +1508,12 @@ namespace
                 figures::SetTotalExperience(stats, value);
             else if (key == "gold")
                 stats.gold = uint16_t(value);
-            else if (key == "hat")
-                stats.hat = uint16_t(value);
+            else if (key == "hat") // the slots as they are written (figures.md, "Hats"): hat= Giants' (+0x05), sfhat=
+                stats.giantsHat = uint8_t(value); // Swap Force's (+0x0C), schat= SuperChargers' (a number of 260-280)
+            else if (key == "sfhat")
+                stats.swapForceHat = uint8_t(value);
+            else if (key == "schat")
+                stats.superChargersHat = uint8_t(value >= 256 ? value - 256 : 0);
             else if (key == "ssahat")
                 stats.ssaHat = uint16_t(value);
             else if (key == "sfxp")
@@ -1487,8 +1570,8 @@ namespace
             figures::ReadExtraState(b) == figures::AreaState::Valid ? "valid" : "not valid",
             wrote ? "written in between" : "NOT written in between");
         CHECK(same && wrote && figures::ReadExtraState(b) == figures::AreaState::Valid);
-        CHECK(figures::TotalExperience(second) == figures::TotalExperience(first) && second.hat == first.hat &&
-              second.swapForceExperience == first.swapForceExperience);
+        CHECK(figures::TotalExperience(second) == figures::TotalExperience(first) &&
+              second.giantsHat == first.giantsHat && second.swapForceExperience == first.swapForceExperience);
         return g_failures == 0 ? 0 : 1;
     }
 
@@ -1617,6 +1700,7 @@ int main(int argc, char** argv)
     TestTagOwner();
     TestCatalog();
     TestGiants();
+    TestHats();
     TestRoundTrips();
     for (int i = 1; i < argc; i++)
         TestDump(argv[i]);

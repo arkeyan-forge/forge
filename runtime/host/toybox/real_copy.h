@@ -49,7 +49,7 @@ namespace toybox::realcopy
             differs |= HeroPoints;
         if (toy.heroicChallenges != copy.heroicChallenges)
             differs |= Challenges;
-        if (toy.hat != copy.hat)
+        if (!figures::SameHats(toy, copy))
             differs |= Hat;
         if (toy.nickname != copy.nickname)
             differs |= Nickname;
