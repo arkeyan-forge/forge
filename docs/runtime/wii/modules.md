@@ -19,6 +19,8 @@ sections against the one `tools/rso_link.py` wrote beside the translation (`ppc_
 when they differ.
 
 ## The link (`tools/rso_link.py`)
+The builder also provides this link in C++ (`tools/arkeyan-builder/rso_link.h`); the Python remains the reference.
+
 The SDK's linker, read from its code in the game (`LocateObject`, `RSORelocate`, `LinkList`):
 - each section's address is the module's plus its offset; the section with a size and no offset is the BSS, at its
   own address (the host: after the file, 32-byte aligned);
@@ -45,3 +47,6 @@ the module's functions. XenonRecomp translates it as one image (one function tab
 branch, an import resolved through an export table rather than the symbol, a jump table and a function pointer side by
 side, a function only a tail call reaches, a branch out of reach). `ArkeyanWiiTest`: the area's blocks, the hash of a
 linked module's sections (its BSS left out).
+
+`ArkeyanRsoLinkTest`: the same synthetic module linked in C++, every relocation type and branch range limits, plus
+byte-for-byte ELF and hash-header parity with the Python reference when `python3` is on PATH.

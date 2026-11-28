@@ -29,6 +29,7 @@
 #include "menu_music.h"
 #include "apu/xma_decoder.h"
 #include "process.h"
+#include "rso_link.h"
 #include "shader_cache_literals.h"
 #include "compile_budget.h"
 #include "sha256.h"
@@ -48,6 +49,7 @@
 #include <mutex>
 #include <set>
 #include <sstream>
+#include <string_view>
 #include <thread>
 
 namespace
@@ -1937,6 +1939,81 @@ namespace
         WriteText(folder / "hd.txt", stamp);
     }
 
+    bool ParseLinkNumber(std::string_view text, uint32_t& value)
+    {
+        int base = 10;
+        if (text.size() > 2 && text[0] == '0')
+        {
+            const char prefix = text[1];
+            if (prefix == 'x' || prefix == 'X')
+                base = 16;
+            else if (prefix == 'o' || prefix == 'O')
+                base = 8;
+            else if (prefix == 'b' || prefix == 'B')
+                base = 2;
+            if (base != 10)
+                text.remove_prefix(2);
+        }
+        const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value, base);
+        return parsed.ec == std::errc{} && parsed.ptr == text.data() + text.size();
+    }
+
+    int RsoLinkCommand(int argc, char** argv)
+    {
+        uint32_t module = 0, bss = 0;
+        if (argc < 7 || !ParseLinkNumber(argv[4], module) || !ParseLinkNumber(argv[5], bss))
+            return 2;
+        std::optional<rso_link::ExportTable> exports;
+        fs::path hashPath;
+        for (int i = 7; i < argc; ++i)
+        {
+            const std::string_view arg = argv[i];
+            if (arg == "--exports" && i + 2 < argc && !exports)
+            {
+                rso_link::ExportTable table{};
+                if (!ParseLinkNumber(argv[i + 1], table.address) || !ParseLinkNumber(argv[i + 2], table.count))
+                    return 2;
+                exports = table;
+                i += 2;
+            }
+            else if (arg == "--hash" && i + 1 < argc && hashPath.empty())
+                hashPath = PathFromUtf8(argv[++i]);
+            else
+                return 2;
+        }
+        try
+        {
+            const auto read = [](const fs::path& path) {
+                std::ifstream file(path, std::ios::binary | std::ios::ate);
+                if (!file || file.tellg() < 0)
+                    Fail("cannot read " + Slashes(path));
+                std::vector<uint8_t> bytes(size_t(file.tellg()));
+                file.seekg(0);
+                if (!file.read(reinterpret_cast<char*>(bytes.data()), std::streamsize(bytes.size())))
+                    Fail("cannot read " + Slashes(path));
+                return bytes;
+            };
+            const auto elf = read(PathFromUtf8(argv[2]));
+            const auto rso = read(PathFromUtf8(argv[3]));
+            const auto result = rso_link::Link(elf, rso, module, bss, exports);
+            if (!result.error.empty())
+                Fail(result.error);
+            WriteBytes(PathFromUtf8(argv[6]), result.elf.data(), result.elf.size());
+            if (!hashPath.empty())
+                WriteText(hashPath, result.hashHeader);
+            return 0;
+        }
+        catch (const Failure& failure)
+        {
+            Emit("error", failure.message);
+        }
+        catch (const std::exception& exception)
+        {
+            Emit("error", exception.what());
+        }
+        return 1;
+    }
+
     void Usage()
     {
         fprintf(stderr,
@@ -1944,12 +2021,21 @@ namespace
             "[--toolchain <dir>] [--icon-only] [--hd-textures off|2x|auto]\n"
             "       Arkeyan-Builder --iso <disc image> --menu-music <file.wav> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --iso <disc image> --hd-textures off|2x|auto [--kit <kit dir>] [--jobs N]\n"
-            "       Arkeyan-Builder --edition-report <disc image> [--kit <kit dir>]\n");
+            "       Arkeyan-Builder --edition-report <disc image> [--kit <kit dir>]\n"
+            "       Arkeyan-Builder --rso-link <elf> <rso> <module addr> <bss addr> <out.elf> "
+            "[--exports <addr> <count>] [--hash <file>]\n");
     }
 }
 
 int main(int argc, char** argv)
 {
+    if (argc > 1 && std::string_view(argv[1]) == "--rso-link")
+    {
+        const int status = RsoLinkCommand(argc, argv);
+        if (status == 2)
+            Usage();
+        return status;
+    }
     Build build;
     Options& options = build.options;
     for (int i = 1; i < argc; i++)
