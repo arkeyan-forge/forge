@@ -4,6 +4,7 @@
 #include <cctype>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <stb_image.h>
 
 namespace profiles
@@ -144,17 +145,32 @@ namespace profiles
         return true;
     }
 
-    std::array<Profile, 2> Parse(const std::function<const char*(const char*)>& lookup, std::string_view drawnAccents)
+    namespace
     {
         struct Names
         {
             const char *name, *picture, *xuid, *fallbackName;
             uint64_t fallbackXuid;
         };
-        static constexpr Names Players[2] = {
+        constexpr Names Players[2] = {
             { "SKY_PLAYER_NAME", "SKY_PLAYER_PICTURE", "SKY_PLAYER_XUID", "Player", DefaultXuid },
             { "SKY_PLAYER2_NAME", "SKY_PLAYER2_PICTURE", "SKY_PLAYER2_XUID", "Player 2", DefaultXuid2 },
         };
+    }
+
+    Profile Guest(size_t user, std::string_view drawnAccents)
+    {
+        Profile guest;
+        if (user >= std::size(Players))
+            return guest;
+        guest.signedIn = true;
+        guest.name = GameName("", Players[user].fallbackName, drawnAccents);
+        guest.xuid = Players[user].fallbackXuid;
+        return guest;
+    }
+
+    std::array<Profile, 2> Parse(const std::function<const char*(const char*)>& lookup, std::string_view drawnAccents)
+    {
         std::array<Profile, 2> result;
         for (size_t i = 0; i < 2; i++)
         {

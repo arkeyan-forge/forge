@@ -3,6 +3,7 @@
 #include "gpu/frame_stats.h"
 #include "host/env.h"
 #include "host/input.h"
+#include "kernel/input.h"
 #include "memory.h"
 #include "netplay/clock.h"
 #include "netplay/inputs.h"
@@ -19,8 +20,6 @@ namespace
     constexpr uint8_t DeviceTypeGamepad = 1;
     constexpr uint8_t DeviceSubTypeGamepad = 1;
 
-    bool Connected(int user) { return netplay::Enabled() ? netplay::LatchedConnected(user) : GamepadConnected(user); }
-
     void WriteGamepad(uint32_t address, const GamepadState& state)
     {
         g_memory.Write<uint16_t>(address + 0, state.buttons);
@@ -33,10 +32,15 @@ namespace
     }
 }
 
+bool TitleSeesController(int user)
+{
+    return netplay::Enabled() ? netplay::LatchedConnected(user) : GamepadConnected(user);
+}
+
 // XamInputGetCapabilities(user, flags, X_INPUT_CAPABILITIES*): type, sub type, flags, gamepad, vibration.
 PPC_FUNC(__imp__XamInputGetCapabilities)
 {
-    if (!Connected(int(ctx.r3.u32)))
+    if (!TitleSeesController(int(ctx.r3.u32)))
     {
         ctx.r3.u64 = ErrorDeviceNotConnected;
         return;
@@ -85,7 +89,7 @@ PPC_FUNC(__imp__XamInputGetState)
 PPC_FUNC(__imp__XamInputSetState)
 {
     const int user = int(ctx.r3.u32);
-    if (!Connected(user))
+    if (!TitleSeesController(user))
     {
         ctx.r3.u64 = ErrorDeviceNotConnected;
         return;

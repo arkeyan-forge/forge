@@ -17,7 +17,7 @@ Code: `runtime/host/profiles.{h,cpp}` (the variables, the names the fonts draw, 
 | `SKY_PLAYER_NAME` | the first pad's profile name, UTF-8 (the pseudo, 1-15 characters) | `Player` |
 | `SKY_PLAYER_PICTURE` | a PNG file's path (UTF-8; any size, square or not) | no picture: the game's own empty picture |
 | `SKY_PLAYER_XUID` | 16 hex digits, not all zero | `E000000000000001` |
-| `SKY_PLAYER2_NAME` | the second pad's profile name: **set and not empty, Player 2 is signed in** | user 1 not signed in |
+| `SKY_PLAYER2_NAME` | the second pad's profile name: **set and not empty, Player 2 is signed in** | user 1 not signed in, until the game's sign-in UI signs it in (below) |
 | `SKY_PLAYER2_PICTURE` | as `SKY_PLAYER_PICTURE`, for Player 2 | no picture |
 | `SKY_PLAYER2_XUID` | as `SKY_PLAYER_XUID`, for Player 2 | `E000000000000002` |
 
@@ -35,6 +35,16 @@ another profile; nothing for a guest.
 **Saves.** A save folder (`SKY_SAVE_DIR`) belongs to one profile: `XamContentGetCreator` answers that the asking user made
 every save in it, with that user's XUID. A save copied by hand from one profile's folder to another's is still read, as far
 as the XAM side goes; a game that stores the XUID inside its own save file may still refuse it.
+
+## The game's sign-in UI: Player 2 without a profile
+
+A controller with no profile that presses Start at a game's title is "the active player" with nobody signed in: the
+game says so and offers to sign in (Swap Force: CONTINUE / SIGN IN; launcher issue #292, a Steam Deck with a second pad
+in the four first games). Signing in calls `XamShowSigninUI`, and the runtime signs that controller in with
+`profiles::Guest`: "Player 2", XUID `E000000000000002`, no picture, the same Player 2 the launcher gives a guest with a
+name of nothing drawable. It stays signed in until the game exits, and `profiles::Player(user)` (what every XAM call
+reads) returns it from then on. The saves are the launcher profile's folder whoever opens them: a Player 1 save opens
+for Player 2 the same way ([xam.md](../xbox360/xam.md#profile), `tools/regress/signin_pad2.sh` with `SAVE=`).
 
 ## Names
 

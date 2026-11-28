@@ -90,7 +90,7 @@ int main()
     EXPECT(GameName("\xC3\x89lo\xC3\xAF"
                     "se",
                "Player") == "\xC3\x89lo\xC3\xAF"
-                            "se");          // Éloïse
+                            "se"); // Éloïse
     EXPECT(GameName("\xC3\xA0\xC3\xA2\xC3\xA7\xC3\xA8\xC3\xAA\xC3\xAB\xC3\xAE", "P") ==
            "\xC3\xA0\xC3\xA2\xC3\xA7\xC3\xA8\xC3\xAA\xC3\xAB\xC3\xAE"); // àâçèêëî: 14 bytes
     EXPECT(
@@ -203,6 +203,16 @@ int main()
     std::vector<uint8_t> empty(16, 0xCC);
     WriteTile(Picture{}, 2, 2, 8, empty.data());
     EXPECT(std::all_of(empty.begin(), empty.end(), [](uint8_t b) { return b == 0; }));
+
+    // The profile a pad gets from the game's sign-in UI: signed in, the pad's default name and XUID, no picture; none
+    // past the two pads.
+    Profile signedIn = Guest(1);
+    EXPECT(
+        signedIn.signedIn && signedIn.name == "Player 2" && signedIn.xuid == DefaultXuid2 && signedIn.picture.empty());
+    EXPECT(Guest(0).signedIn && Guest(0).name == "Player" && Guest(0).xuid == DefaultXuid);
+    EXPECT(!Guest(2).signedIn && Guest(2).name.empty() && Guest(2).xuid == 0);
+    // The same Player 2 the launcher gives with a name of nothing drawable.
+    EXPECT(Guest(1).name == guest[1].name && Guest(1).xuid == guest[1].xuid);
 
     printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
