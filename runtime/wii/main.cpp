@@ -14,9 +14,11 @@
 #include "wii/video.h"
 #include "wii/memory_map.h"
 #include "wii/os.h"
+#include "wii/portal.h"
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <thread>
 #include <vector>
@@ -191,6 +193,7 @@ int main(int argc, char** argv)
     if (!LoadGame(argv[1], argv[2], base, entry))
         return 1;
     g_base = base;
+    wii::portal::Start();
     if (!wii::video::Start("Arkeyan (Wii)", base))
         return 1;
     // The game's first thread, on a host stack deep enough for the translated code's calls.
@@ -211,7 +214,11 @@ int main(int argc, char** argv)
         const bool open = wii::video::Pump();
         lock.lock();
         if (!open)
-            return 0;
+            break;
     }
-    return g_stopCode;
+    // The guest's threads are still running: returning would destroy the statics they use under them (a closed window
+    // ended in an abort). The NAND's files are written as the game writes them; only the logs need flushing.
+    const int code = g_stop ? g_stopCode : 0;
+    fflush(nullptr);
+    std::_Exit(code);
 }

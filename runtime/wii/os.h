@@ -7,6 +7,7 @@
 #include <functional>
 
 struct PPCContext;
+class PortalBackend;
 
 namespace wii::os
 {
@@ -117,6 +118,7 @@ namespace wii
 {
     ios::Ios& Hosted(); // the host's IOS, its devices registered (ios_devices.cpp)
     void SetDisc(const disc::WiiDisc& disc); // the disc /dev/di reads, before the first IOS call
+    void SetHidPortal(PortalBackend* portal);
     void SetNand(nand::FileSystem& nand, uint64_t titleId); // the NAND /dev/fs serves, the title /dev/es tells
 
     // Ends the boot: the host's main returns `code` once the log is written. The calling guest thread never returns.

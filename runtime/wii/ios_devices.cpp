@@ -1,5 +1,6 @@
 // The host's IOS devices (wii/ios.h): the state module, the disc drive, the NAND and the title service.
 #include "wii/ios.h"
+#include "wii/hid.h"
 #include "wii/ios_disc.h"
 #include "wii/ios_nand.h"
 #include "wii/nand.h"
@@ -26,11 +27,13 @@ namespace wii
             int32_t Ioctl(uint32_t, ios::Buffer, ios::Buffer) override { return Pending; }
         };
         const disc::WiiDisc* g_disc = nullptr;
+        PortalBackend* g_hidPortal = nullptr;
         nand::FileSystem* g_nand = nullptr;
         uint64_t g_title = 0;
     } // namespace
 
     void SetDisc(const disc::WiiDisc& disc) { g_disc = &disc; }
+    void SetHidPortal(PortalBackend* portal) { g_hidPortal = portal; }
 
     void SetNand(nand::FileSystem& nand, uint64_t titleId)
     {
@@ -44,6 +47,7 @@ namespace wii
             auto* made = new ios::Ios;
             made->Serve("/dev/stm/immediate", [] { return std::make_unique<Silent>(); });
             made->Serve("/dev/stm/eventhook", [] { return std::make_unique<EventHook>(); });
+            made->Serve("/dev/usb/hid", [] { return std::make_unique<hid::HidDevice>(g_hidPortal); });
             if (g_disc != nullptr)
                 made->Serve("/dev/di", [] { return MakeDiscDrive(*g_disc); });
             if (g_nand != nullptr)
