@@ -755,12 +755,21 @@ out-of-range result on NEON). Proof on one Mac: an x86_64 build under Rosetta 2 
 opts both sides in with `ARKEYAN_NETPLAY_CROSS_PLATFORM=1`) against the arm64 one. Before: the testers' pattern, the audio
 blocks `e4d60000`-`e4d80000` and `e3411000` repaired at frames 60 and 120, a desync at 210. After: no audio block
 differs, and 7 runs of 10 kept every checkpoint equal (59 to 96 each). The 3 others repaired two 256-byte blocks of
-the title's globals from the first checkpoint, as 2 of 3 runs with the x86_64 build on both sides did: two slow
-games, not two CPUs (arm64 pairs, slowed with `ARKEYAN_NETPLAY_TEST_SLOW` or not, never did); the host-sourced loads
-(`ARKEYAN_NETPLAY_TRACE_FILE`) and the events (`ARKEYAN_NETPLAY_EVENTS`) stay equal there, so it comes through a register or a
-vector load; left open. Not seen in these runs, left too: an invalid operation's NaN is positive on arm64 and
+the title's globals from the first checkpoint: see "Two slow games" below. Not seen in these runs, left too: an invalid operation's NaN is positive on arm64 and
 negative on x86, so a NaN the title stored would differ in one bit; flush-to-zero decides tininess before rounding on
 arm64, after on x86.
+
+[V] **Two slow games.** Two runs of one x86-64 build under Rosetta, alone and without a session, differ from frame 21
+in two 256-byte blocks of the title's globals and nowhere else (1274 frames hashed every frame,
+`ARKEYAN_NETPLAY_HASH_BLOCK=256`), so a session of two such games repaired them at every check and ended (2 of 3 runs); arm64
+pairs never did. A trace build's store watch names the writer: `sub_828F3C18` and `sub_828578E8` copy one object into
+two globals every frame (`sub_8215A890`), from a stack object that `sub_829025D0` fills only in part. One word of each
+copy is the stack's leftover, different from one run to the next (an ASCII fragment in one run, a small integer in the
+other), and nothing reads it. `game::Adapter::stateCheckSkips` leaves such words out of the state check, logged as `[netplay] left out of
+the state check (the game's uninitialised copies)`; SSA lists those two (`games/ssa/addresses.h`). With them out, 5 sessions of the x86-64 pair
+kept every checkpoint equal (91 to 94 each, no repair). Why the stack
+differs (a callback run at another depth, a host write) is not known: a game that reads such a word would go apart for
+real, which the state check would then show elsewhere.
 
 [V] **The disk.** `XamContentGetDeviceData` and `NtQueryVolumeInformationFile` told the title the host disk's size
 and free space, which differ between two PCs and change with every file written. A deterministic run now tells it a

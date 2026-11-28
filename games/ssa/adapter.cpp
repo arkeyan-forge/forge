@@ -113,9 +113,14 @@ namespace
 
     // ARKEYAN_LEVEL: the first story level's files are levels\level_027\..., audio\levels\level_027.bnk,
     // audio\level_027.lxb and text\<lang>\level_027.lxb.
+    // Online, out of the state check: the words the game copies from a stack object it never set (addresses.h).
+    constexpr std::pair<uint32_t, uint32_t> StateCheckSkips[] = { { game::UninitialisedCopyA,
+                                                                      game::UninitialisedCopyA + 4 },
+        { game::UninitialisedCopyB, game::UninitialisedCopyB + 4 } };
+
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, ssa::SetVoiceLanguage, GlyphTextures,
         IntroMovies, false, nullptr, { "\\level_027", "\\." }, {}, false, {}, nullptr, LevelOfFile, 0, {}, InputRows,
-        MouseDefaults, MenuLevels, 0, {}, 0, {}, true, false, 0.5f, ssa::MenuOpen, true };
+        MouseDefaults, MenuLevels, 0, {}, 0, {}, true, false, 0.5f, ssa::MenuOpen, true, StateCheckSkips };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

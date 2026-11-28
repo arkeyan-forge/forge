@@ -59,7 +59,7 @@ PY
         ctest --test-dir /work/build --output-on-failure -E "^($emulated)\$"
         ;;
     windows)
-        # The kit's toolchain, not MSVC, so the tests build as players' games do (tools/build_windows.sh, kit.txt).
+        # The kit's toolchain, not MSVC, so the tests build what players get (tools/build_windows.sh, kit.txt).
         toolchain=$(KIT_DEPS=/work/deps sh tools/ci/fetch_llvm_mingw.sh)
         export WINEPREFIX=/work/wine
         [ -d "$WINEPREFIX/drive_c/windows" ] || xvfb-run -a wineboot -i
