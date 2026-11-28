@@ -284,6 +284,7 @@ static void TestGames(const fs::path& root)
         auto values = ReadKeyValues(root / "games" / id / "game.txt");
         CHECK(values["id"] == id);
         games.push_back(ReadGame(id, values));
+        CHECK(games.back().platform == "xbox360" && games.back().wiiIds.empty());
         CHECK(!games.back().xexSha256.empty());
         CHECK(fs::exists(root / "games" / id / "config" / games.back().toml));
         std::ifstream file(root / "games" / id / "info.cpp");

@@ -6,6 +6,7 @@
 #undef main
 #undef RunStartError
 #undef Run
+#include "rso_link_fixture.h"
 int Run(const std::vector<std::string>& args, const RunOptions& options); // process.cpp's, for the real compiler
 #ifdef _WIN32
 #include <io.h>
@@ -630,6 +631,74 @@ static void TestLayoutRecord(Build& build)
     child = {};
 }
 
+static void TestWiiTranslation(const fs::path& root)
+{
+    Build build = Fixture(root);
+    build.game =
+        ReadGame("synthetic", { { "platform", "wii" }, { "toml", "Synthetic.toml" }, { "wii_elf", "files/source.elf" },
+                                  { "wii_rso", "files/module.rso" }, { "wii_module", "81800000" },
+                                  { "wii_exports", "80010100" }, { "wii_export_count", "1" } });
+    const auto fixture = rso_fixture::Synthetic();
+    PrepareWiiDisc(build.game, build.work, DiscStamp(build),
+        [&](const std::string& path) { return path == build.game.wii.elf ? fixture.elf : fixture.rso; });
+    const fs::path config = GameDir(build, "config") / build.game.toml;
+    Put(GameDir(build, "config") / "game.txt", "platform=wii\n");
+    build.kit = { { "games", "synthetic" }, { "kit_format", "2" }, { "layout_record", "1" },
+        { "abi.context", std::string(64, 'a') } };
+    CheckKitFormat(build);
+    Put(config, "[main]\nfile_path = '../input/linked.elf'\nout_directory_path = '../ppc'\n");
+    Put(build.options.kit / "bin" / (std::string("XenonRecomp") + Exe), "synthetic code translator\n");
+    Put(build.options.kit / "share/ppc_context.h", "synthetic context\n");
+    fs::remove_all(build.work / "shaders");
+    size_t calls = 0;
+    bool broken = false;
+    child = [&](const std::vector<std::string>& args, const RunOptions& run) {
+        ++calls;
+        CHECK(args.size() == 3 && fs::path(args[0]).stem() == "XenonRecomp");
+        CHECK(args[1] == "config/Synthetic.toml" && args[2] == "ppc_context.h");
+        CHECK(ReadText(run.cwd / "input/linked.elf") == ReadText(build.work / "disc/main.elf"));
+        CHECK(ReadText(run.cwd / "ppc_context.h") == "synthetic context\n");
+        fs::remove_all(run.cwd / "ppc");
+        Put(run.cwd / "ppc/ppc_config.h", "synthetic policy\n");
+        if (broken)
+            return 1;
+        Put(run.cwd / "ppc/ppc_context.h", "synthetic context\n");
+        Put(run.cwd / "ppc/ppc_recomp.0.cpp", "synthetic translation\n");
+        return 0;
+    };
+    const auto stopped = [&] {
+        CHECK(Failed([&] { TranslateWii(build); }).find("the Wii host is not in this kit yet") != std::string::npos);
+        CHECK(!fs::exists(build.work / "shaders"));
+        CHECK(!fs::exists(build.work / "obj"));
+        CHECK(!fs::exists(build.exe));
+    };
+    stopped();
+    CHECK(calls == 1 && fs::is_regular_file(build.work / "ppc/stamp.txt"));
+    CHECK(ReadText(build.work / "ppc/ppc_module_link.h") == ReadText(build.work / "disc/ppc_module_link.h"));
+    stopped();
+    CHECK(calls == 1);
+    fs::remove(build.work / "ppc/ppc_module_link.h");
+    stopped();
+    CHECK(calls == 2);
+    fs::remove(build.work / "ppc/ppc_config.h");
+    stopped();
+    CHECK(calls == 3);
+    Put(config, ReadText(config) + "paired_singles = true\n");
+    stopped();
+    CHECK(calls == 4);
+    Put(build.options.kit / "bin" / (std::string("XenonRecomp") + Exe), "changed translator\n");
+    broken = true;
+    CHECK(Failed([&] { TranslateWii(build); }).find("XenonRecomp failed") != std::string::npos);
+    CHECK(!fs::exists(build.work / "ppc/stamp.txt"));
+    broken = false;
+    stopped();
+    CHECK(calls == 6);
+    fs::remove(build.work / "ppc/ppc_recomp.0.cpp");
+    stopped();
+    CHECK(calls == 7);
+    child = {};
+}
+
 int main(int argc, char** argv)
 {
     if (argc != 2)
@@ -648,6 +717,7 @@ int main(int argc, char** argv)
         TestExecutableResources(build);
         Build layout = Fixture(root / "layout");
         TestLayoutRecord(layout);
+        TestWiiTranslation(root / "wii");
         fs::remove_all(root);
     }
     catch (const std::exception& error)

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <charconv>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -60,6 +61,15 @@ namespace arkeyan_builder
         return values;
     }
 
+    struct WiiRecipe
+    {
+        std::string elf;
+        std::string rso;
+        uint32_t module = 0;
+        uint32_t exports = 0;
+        uint32_t exportCount = 0;
+    };
+
     // One game of the kit: config/<id>/game.txt.
     struct Game
     {
@@ -69,6 +79,9 @@ namespace arkeyan_builder
         std::string toml; // XenonRecomp's config, in config/<id>/
         std::string shaders; // where the shaders come from: "lsa" (shaders.lsa, effects.lsa and the XEX image)
         // or "igz:<archive path>" (Giants, Swap Force), "igz:all" (Trap Team: IGA v11 / IGZ v8)
+        std::string platform = "xbox360";
+        std::vector<std::string> wiiIds;
+        WiiRecipe wii;
         std::vector<std::string> xexSha256; // the accepted default.xex files
         // Each of those releases' loaded image (the decrypted, decompressed basefile; same order, an empty item: not
         // known) and its label ("USA, Australia"). Another edition whose loaded image is one of these runs the same code:
@@ -167,6 +180,14 @@ namespace arkeyan_builder
         game.runtime = values["runtime"];
         game.toml = values["toml"];
         game.shaders = values["shaders"];
+        if (!values["platform"].empty())
+            game.platform = values["platform"];
+        game.wiiIds = SplitList(values["wii_ids"]);
+        game.wii.elf = values["wii_elf"];
+        game.wii.rso = values["wii_rso"];
+        game.wii.module = uint32_t(strtoul(values["wii_module"].c_str(), nullptr, 16));
+        game.wii.exports = uint32_t(strtoul(values["wii_exports"].c_str(), nullptr, 16));
+        game.wii.exportCount = uint32_t(strtoul(values["wii_export_count"].c_str(), nullptr, 10));
         game.xexSha256 = SplitList(values["xex_sha256"]);
         game.imageSha256 = SplitList(values["image_sha256"]);
         std::stringstream labels(values["releases"]);
@@ -182,7 +203,16 @@ namespace arkeyan_builder
     inline const Game* FindGame(const std::vector<Game>& games, const std::string& sha)
     {
         for (const Game& game : games)
-            if (std::find(game.xexSha256.begin(), game.xexSha256.end(), sha) != game.xexSha256.end())
+            if (game.platform == "xbox360" &&
+                std::find(game.xexSha256.begin(), game.xexSha256.end(), sha) != game.xexSha256.end())
+                return &game;
+        return nullptr;
+    }
+
+    inline const Game* FindGameByWiiId(const std::vector<Game>& games, const std::string& id)
+    {
+        for (const Game& game : games)
+            if (game.platform == "wii" && std::find(game.wiiIds.begin(), game.wiiIds.end(), id) != game.wiiIds.end())
                 return &game;
         return nullptr;
     }
@@ -194,7 +224,8 @@ namespace arkeyan_builder
     {
         for (const Game& game : games)
             for (size_t i = 0; i < game.imageSha256.size(); i++)
-                if (game.titleId == titleId && !imageSha.empty() && game.imageSha256[i] == imageSha)
+                if (game.platform == "xbox360" && game.titleId == titleId && !imageSha.empty() &&
+                    game.imageSha256[i] == imageSha)
                 {
                     if (release != nullptr)
                         *release = i;

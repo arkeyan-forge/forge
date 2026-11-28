@@ -1,0 +1,10 @@
+id=racing
+name=Skylanders SuperChargers Racing
+platform=wii
+toml=Racing.toml
+wii_ids=SKNP52
+wii_elf=files/goliath.engine.wii.final.elf
+wii_rso=files/Data/gamelogic.rso
+wii_module=81800000
+wii_exports=80510498
+wii_export_count=206
