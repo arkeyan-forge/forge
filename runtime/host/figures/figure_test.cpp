@@ -1101,6 +1101,12 @@ namespace
         CHECK(trapTeam != nullptr && trapTeam->hats.count(249) == 1 && trapTeam->hats.count(6) == 1 &&
               trapTeam->hats.count(266) == 0);
         CHECK(superChargers != nullptr && superChargers->hats.size() == 266 && superChargers->hats.count(266) == 1);
+        // Every hat of the games whose discs have the icons has one named (the material the disc's tracker gives).
+        for (const char* withIcons : { "swapforce", "superchargers" })
+            if (const collection::Game* game = catalogue.FindGame(withIcons))
+                for (const auto& [number, name] : game->hats)
+                    CHECK(!catalogue.HatIcon(number).empty());
+        CHECK(catalogue.HatIcon(6) == "haticon_pirate_materials" && catalogue.HatIcon(47).empty());
         CHECK(catalogue.HatName(249) == "Ice Cream Hat" && catalogue.HatName(249, "fr") == "Chapeau glacé" &&
               catalogue.HatName(249, "de") == "Ice Cream Hat" && catalogue.HatName(47).empty());
     }

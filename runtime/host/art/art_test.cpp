@@ -845,6 +845,26 @@ namespace
             SDL_DestroySurface(surface);
         }
         TestIconLooks(game);
+        // [SwapForce] [SuperChargers] Every hat the game has its icon now, a square picture, which HatIconPath finds.
+        const collection::Catalogue& hats = collection::Catalogue::Get();
+        const collection::Game* hatGame = hats.FindGame(game);
+        const bool hasHatIcons = strcmp(game, "swapforce") == 0 || strcmp(game, "superchargers") == 0;
+        int withIcon = 0;
+        for (const auto& [hat, name] : hatGame != nullptr ? hatGame->hats : std::map<uint16_t, std::string>{})
+            if (!hats.HatIcon(hat).empty() &&
+                std::filesystem::exists(art::HatFolder(game) / (hats.HatIcon(hat) + ".png")))
+                withIcon++;
+        printf("  %d of %zu hats with an icon in %s\n", withIcon, hatGame != nullptr ? hatGame->hats.size() : size_t(0),
+            datadir::Text(art::HatFolder(game)).c_str());
+        CHECK(!hasHatIcons || (hatGame != nullptr && withIcon == int(hatGame->hats.size()) && got.hats >= withIcon &&
+                                  again.hats == got.hats));
+        if (hasHatIcons)
+        {
+            std::string pirate = collection::HatIconPath(6);
+            SDL_Surface* surface = pirate.empty() ? nullptr : SDL_LoadPNG(pirate.c_str());
+            CHECK(surface != nullptr && surface->w == surface->h && surface->w >= 32 && surface->w <= 512);
+            SDL_DestroySurface(surface);
+        }
         auto size = [](const std::string& path, int& w, int& h) {
             SDL_Surface* surface = path.empty() ? nullptr : SDL_LoadPNG(path.c_str());
             w = surface != nullptr ? surface->w : 0, h = surface != nullptr ? surface->h : 0;
