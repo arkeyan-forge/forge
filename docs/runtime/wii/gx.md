@@ -95,8 +95,22 @@ konst registers share BP `0xE0`-`0xE7`, bit 23 choosing the bank).
   maps 4-7) are decoded once a draw ([gx_textures.md](gx_textures.md)) and sampled nearest.
 - **The EFB copy** (BP `0x52` with its "to the XFB" bit, `0x4000`): the source (`0x49`, `0x4A`) converted to YUYV
   (BT.601, video range) at the destination (`0x4B`, in 32-byte units; the stride `0x4D`), scaled in height by `0x4E`
-  (256 / scale) when bit `0x400` is set, then the EFB cleared to `0x4F`-`0x51` when bit `0x800` is. A copy to a texture
-  is not made yet.
+  (256 / scale) when bit `0x400` is set, then the EFB cleared to `0x4F`-`0x51` when bit `0x800` is.
+- **The texture copy** (BP `0x52` without `0x4000`): `CopyToTexture` writes the source rectangle to guest memory
+  in GX tiles ([gx_textures.md](gx_textures.md)). The format code is `((bp52 >> 4) & 7) | (((bp52 >> 3) & 1) << 3)`;
+  `0x4D` is the byte stride between tile rows, in 32-byte units. Colour copies support I4, I8, IA4, IA8, RGB565,
+  RGB5A3, RGBA8, R4, RA4, RA8, A8, R8, G8, B8, RG8 and GB8. Bit `0x8000` selects BT.601 video-range intensity
+  for the I/IA formats; without it R/RA retain the red channel. RGBA8 has separate AR and GB planes; RG8 and GB8
+  put G/R and B/G bytes into IA8 tiles. With BP `0x43`'s pixel format Z24 (`3`), copies read depth: Z4, Z8 (high),
+  Z8M, Z8L, Z16 (high), Z16L and Z24X8. Z16 bytes are reversed; Z24X8 decodes as high/middle/low depth bytes in
+  RGB with alpha `255` ([GX documentation, §8.9](https://pokeacer.xyz/wii/pdf/GX.pdf#page=95)).
+  Bit `0x200` halves both dimensions with a 2×2 box average before conversion (integer truncation, independently
+  per colour channel or over the 24-bit depth). The source rectangle is clipped to the EFB first. Odd dimensions
+  round up when halved, repeating the last source pixel at an incomplete box; unused texels in edge tiles are zero.
+  Copies allocate no buffers and validate the entire written span before writing: an invalid format, source origin,
+  insufficient tile stride or destination outside MEM1/MEM2 is refused without writing or clearing. Successful copies
+  then clear the source rectangle when bit `0x800` is set, using the same clear registers as display copies.
+  Textures are decoded again on the next draw, so copied pixels replace any previous decode at that address.
 - **The window** (`wii::video`): `VISetNextFrameBuffer`'s frame buffer, its size the last display copy's to it,
   converted back to RGBA and shown through the host's GPU layer (Metal on the Mac); `video::Pump` reads the window's
   events and remote 1's buttons ([remotes.md](remotes.md)) on the main thread. `SKY_WII_FRAMES=<folder>` writes frames
@@ -124,7 +138,14 @@ plane, the positive-w guard, both windings and every cull mode after clipping, a
 across new vertices. A far-plane triangle checks every pixel for holes with less-or-equal comparison, with depth
 updates both enabled and disabled.
 
-**Not yet**: lighting, the indirect texture stages, filtering and mipmaps, the EFB copies to textures, the GPU renderer;
+`ArkeyanGxEfbTest` copies synthetic EFB patterns to every supported colour and depth format and decodes them with
+`gx_texture`, comparing exact eight-bit components and allowing only the destination format's quantization error.
+It covers source offsets, multiple and partial tiles, padded tile-row strides, half-size copies, EFB clipping,
+known intensity values, copying before clearing, and refused writes at both memory limits. `ArkeyanGxRasterTest`
+also copies two different pictures to the same texture address through BP triggers and checks successive draws
+sample the new pixels. Copy filtering, gamma correction and hardware-specific EFB precision are not emulated.
+
+**Not yet**: lighting, the indirect texture stages, filtering and mipmaps, the GPU renderer;
 the draw-done and token interrupts (`GXDrawDone`, `GXWaitDrawDone` skipped; `GXSetDrawSync`'s token written
 back by its hook), an unlinked GP FIFO (a game that fills one FIFO while the GP reads another).
 
