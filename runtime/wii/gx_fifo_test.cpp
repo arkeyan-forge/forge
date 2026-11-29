@@ -1,6 +1,7 @@
 // GX's FIFO on the host (docs/runtime/wii/gx.md): the write-gather pipe's lines in the CPU's FIFO, and the command
 // processor on hand-made commands. No game data.
 #include "wii/gx_fifo.h"
+#include "wii/gx_thread.h"
 #include "wii/memory_map.h"
 #include <cstdio>
 #include <cstring>
@@ -98,12 +99,14 @@ namespace
     {
         for (int i = 0; i < 8; i++)
             GatherWrite(g_base, 0, 4);
+        Queue().Drain();
     }
 
     constexpr uint32_t Fifo = 0x00100000, FifoSize = 0x100; // physical, in MEM1
 
     void SetFifo(bool linked)
     {
+        Queue().Drain();
         Put32(pi::FifoBase, Fifo);
         Put32(pi::FifoEnd, Fifo + FifoSize - 4);
         Put32(pi::FifoWrite, Fifo);
@@ -294,6 +297,7 @@ int main()
     LinkedCommands();
     DisplayLists();
     VertexSizes();
+    Queue().Shutdown();
     printf("gx fifo test: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

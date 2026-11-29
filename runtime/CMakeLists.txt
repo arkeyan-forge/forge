@@ -865,7 +865,7 @@ target_link_libraries(ArkeyanVfsTest PRIVATE ArkeyanHostFiles)
 # The Wii host's pieces (docs/runtime/wii/): its address space, the executable's loader, the boot information, the
 # guest's messages.
 add_library(ArkeyanWii STATIC wii/audio_out.cpp wii/ax.cpp wii/ax_mix.cpp wii/boot_info.cpp wii/executable.cpp
-    wii/gx_efb.cpp wii/gx_fifo.cpp wii/gx_raster.cpp wii/gx_texture.cpp wii/gx_vertex.cpp wii/hid.cpp wii/ios.cpp wii/memory_map.cpp
+    wii/gx_efb.cpp wii/gx_fifo.cpp wii/gx_thread.cpp wii/gx_raster.cpp wii/gx_texture.cpp wii/gx_vertex.cpp wii/hid.cpp wii/ios.cpp wii/memory_map.cpp
     wii/nand.cpp wii/module.cpp wii/processor.cpp wii/remote.cpp wii/settings.cpp)
 target_include_directories(ArkeyanWii PUBLIC .)
 target_include_directories(ArkeyanWii SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
@@ -884,6 +884,8 @@ target_link_libraries(ArkeyanWiiAudioOutTest PRIVATE ArkeyanWii)
 # GX's FIFO: the write-gather pipe's lines, the command processor on hand-made commands: ./ArkeyanGxFifoTest
 add_executable(ArkeyanGxFifoTest wii/gx_fifo_test.cpp)
 target_link_libraries(ArkeyanGxFifoTest PRIVATE ArkeyanWii)
+add_executable(ArkeyanGxThreadTest wii/gx_thread_test.cpp)
+target_link_libraries(ArkeyanGxThreadTest PRIVATE ArkeyanWii)
 # GX's vertices decoded and its primitives as triangle lists: ./ArkeyanGxVertexTest
 add_executable(ArkeyanGxVertexTest wii/gx_vertex_test.cpp)
 target_link_libraries(ArkeyanGxVertexTest PRIVATE ArkeyanWii)

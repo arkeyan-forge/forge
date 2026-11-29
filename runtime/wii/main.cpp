@@ -12,6 +12,7 @@
 #include "wii/nand.h"
 #include "wii/settings.h"
 #include "wii/video.h"
+#include "wii/gx_thread.h"
 #include "wii/memory_map.h"
 #include "wii/os.h"
 #include "wii/portal.h"
@@ -219,6 +220,7 @@ int main(int argc, char** argv)
     // The guest's threads are still running: returning would destroy the statics they use under them (a closed window
     // ended in an abort). The NAND's files are written as the game writes them; only the logs need flushing.
     const int code = g_stop ? g_stopCode : 0;
+    wii::gx::Queue().Shutdown();
     fflush(nullptr);
     std::_Exit(code);
 }

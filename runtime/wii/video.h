@@ -12,6 +12,6 @@ namespace wii::video
     // On the main thread: the window's events; false once it is closed.
     bool Pump();
 
-    // VISetNextFrameBuffer(address): that external frame buffer shown (its size the last display copy's to it).
+    // On the GP worker, from VISetNextFrameBuffer's marker, after the preceding display copies.
     void Show(const uint8_t* base, uint32_t address);
 }

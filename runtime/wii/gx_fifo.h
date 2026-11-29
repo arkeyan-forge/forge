@@ -128,7 +128,7 @@ namespace wii::gx
         }
     };
 
-    // The host's graphics processor (one, as on the console).
+    // Owned by the GP worker after startup; CPU inspection requires DrawDone and no intervening submissions.
     CommandProcessor& Processor();
 
     // A store to the write-gather pipe: `bytes` of `value` (big-endian, as the CPU writes them).

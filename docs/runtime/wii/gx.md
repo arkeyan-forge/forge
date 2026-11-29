@@ -27,9 +27,9 @@ draws through the engine's GX.
 
 ## On the host (`runtime/wii/gx_fifo.{h,cpp}`)
 - **The pipe**: `GatherWrite` fills a 32-byte line, byte by byte in the CPU's order; a full line goes to the CPU's
-  FIFO at the write pointer, which moves on (or wraps, the wrap bit set). Linked, the line goes to the command
-  processor at once, and the GP's read and write pointers (`0xCC000038`, `0xCC000034`) are set to the CPU's, its
-  distance to 0: the GP is never behind, so its watermarks never interrupt. The pointer wraps only on reaching the
+  FIFO at the write pointer, which moves on (or wraps, the wrap bit set). Linked, a copy of the line goes to the GP
+  queue. The GP's read and write pointers (`0xCC000038`, `0xCC000034`) still track acceptance by the host, with
+  distance 0; queue back-pressure replaces watermarks. The pointer wraps only on reaching the
   end's line: `GXRedirectWriteGatherPipe` points the FIFO at a buffer of its own (often in MEM2) with a 64 MB end
   below it, and the lines must go on there, not back to the base (low memory).
 - **The pipe's address register** (WPAR, SPR 921, which the translation does not read or write): `PPCMfwpar` reads
@@ -132,8 +132,57 @@ across new vertices. A far-plane triangle checks every pixel for holes with less
 updates both enabled and disabled.
 
 **Not yet**: lighting, the indirect texture stages, filtering and mipmaps, the EFB copies to textures, the GPU renderer;
-the draw-done and token interrupts (`GXDrawDone`, `GXWaitDrawDone` skipped; `GXSetDrawSync`'s token written
-back by its hook), an unlinked GP FIFO (a game that fills one FIFO while the GP reads another).
+draw-done and token interrupts, an unlinked GP FIFO (a game that fills one FIFO while the GP reads another).
+
+## GP thread and synchronization
+`runtime/wii/gx_thread.{h,cpp}` owns a persistent host worker and a ring of 65,536 entries (3.5 MiB on a 64-bit host).
+Each entry contains a complete 32-byte gathered line or a callback marker with a context and a value. Admission
+copies the entry under one mutex; a full ring waits on a condition variable. The worker removes an entry, releases
+the mutex, and executes it before taking the next. One additional entry can be executing outside the ring. There
+is no allocation per submission after startup and no queue lock for individual bytes. Command decoding and the
+rasterizer retain their existing reusable buffers.
+
+The CPU still writes FIFO memory and advances PI/CP transport registers. Display-list construction therefore
+remains synchronous, including unlinked and redirected FIFOs; the GP counts those lines but does not execute them.
+The queue owns the linked command bytes, so a wrapped FIFO cannot overwrite pending commands. Display lists,
+indexed attributes and textures are read from guest memory when executed, as on the console: their storage must
+remain valid until a draw-done or draw-sync confirms completion.
+
+By default the worker runs `CommandProcessor::Feed`, draw/BP/copy callbacks, EFB work and presentation in FIFO order.
+`SKY_WII_GP_THREAD=0`, read once before the first submission, executes the same entries synchronously on the CPU
+thread. Callback installation in `video::Start` happens before guest execution. `Processor()` and its register and
+counter references belong to the GP after startup; a CPU inspector must first call `DrawDone()` and submit no new
+work while inspecting them.
+
+Synchronization points:
+
+- `GXDrawDone` and `GXWaitDrawDone` reach `gx::DrawDone` through `os::Skip`'s existing function-name dispatch.
+  They pad and submit a partial gathered line, then wait for the accepted sequence at the fence. This also waits
+  for a draw currently executing outside the ring. The worker publishes completion only after all callbacks return.
+- `GXSetDrawSync`'s hook reaches `os::DrawSyncReached`, which submits a token marker after flushing the gathered
+  prefix. The GP writes the big-endian token at PE `0xCC00100E` when it executes that marker; subsequent work may
+  still be pending. The existing guest `GXReadDrawSync` reads that register. Interrupt delivery is not implemented.
+- `VISetNextFrameBuffer` submits a marker after flushing the prefix. The marker reads and resets frame counters,
+  looks up the XFB copy dimensions and calls `video::Show`, after all preceding copies. EFB state, BP registers,
+  rasterizer state, the remembered XFB copies and conversion/presentation buffers are consequently GP-owned.
+- WPAR's `GatherReset` still discards only the partial gather line; it does not cancel already accepted work.
+  PI/CP registers stay CPU-owned, including their reads used to construct and restore display lists.
+- The window loop closes queue admission, wakes blocked producers, drains accepted work and joins the GP before
+  returning. `GpQueue` destruction does the same. New submissions after closure are rejected; the process-lifetime
+  queue and processor storage stay alive for the remaining guest host threads until process exit.
+
+The runtime audit found no other production `Processor()`, `BpRegisters()`, EFB or XFB-copy consumers outside
+`gx_fifo.cpp`, `os.cpp` and `video.cpp`. Window events and remote input stay on the main thread and do not inspect
+GP state. Guest RAM and MMIO retain the existing direct translated accesses; unsynchronized guest reads/writes
+concurrent with the GP are not made safe by the queue and must follow the console's synchronization protocol.
+
+`ArkeyanGxThreadTest` uses synthetic commands to compare full colour/depth buffers, XFB bytes, command counters and
+raster counters with direct feeding, in both queue modes. Gated callbacks check draw-done waits (including partial
+gather lines), token ordering, presentation after a copy, copied queue data, bounded back-pressure, shutdown and
+destruction with work pending. Queue, fence and EFB comparisons run before guest-memory mapping;
+`ArkeyanGxQueueTest` registers this subset independently (`ArkeyanGxThreadTest --queue-only`), without guest RAM
+or MMIO. Full XFB and gather/token integration checks require mapped guest memory. `ArkeyanGxFifoTest` and
+`ArkeyanGxFifoDirectTest` run the FIFO regressions with the GP thread enabled and disabled.
 
 ## How far it boots [V] (2026-11-25)
 SuperChargers Racing, its boot to the main loop: the first frame buffer after 115 lines (1,011 commands, a draw of 4

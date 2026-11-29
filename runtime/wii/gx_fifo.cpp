@@ -1,6 +1,8 @@
 #include "wii/gx_fifo.h"
+#include "wii/gx_thread.h"
 #include "wii/memory_map.h"
 #include <cstring>
+#include <memory>
 
 namespace wii::gx
 {
@@ -210,7 +212,8 @@ namespace wii::gx
 
     CommandProcessor& Processor()
     {
-        static CommandProcessor& processor = *new CommandProcessor; // used by guest threads until the process ends
+        // Guest host threads outlive static destruction.
+        static CommandProcessor& processor = *std::make_unique<CommandProcessor>().release();
         return processor;
     }
 
@@ -218,9 +221,9 @@ namespace wii::gx
     {
         uint8_t g_line[GatherLine];
         uint32_t g_filled = 0;
+        uint8_t* g_gatherBase = nullptr;
 
-        // A full line to the CPU's FIFO at the write pointer, which then moves on (to the base past the end, with
-        // the wrap bit set); a FIFO the GP reads as it is written has the line run at once, nothing left to read.
+        // FIFO buffers can wrap before drawing finishes, so the queue keeps its own copy of each linked line.
         void Burst(uint8_t* base)
         {
             uint8_t* registers = base;
@@ -240,13 +243,11 @@ namespace wii::gx
                 wrap = pi::Wrapped;
             }
             Put32(registers + pi::FifoWrite, write | wrap);
-            Processor().CountLine();
-
-            CommandProcessor& processor = Processor();
             const uint16_t control = Get16(registers + cp::Control);
-            if ((control & (cp::ReadEnable | cp::Linked)) == (cp::ReadEnable | cp::Linked))
+            const bool linked = (control & (cp::ReadEnable | cp::Linked)) == (cp::ReadEnable | cp::Linked);
+            Queue().Line(base, g_line, linked);
+            if (linked)
             {
-                processor.Feed(base, g_line, GatherLine);
                 for (uint32_t pointerRegister : { cp::FifoWrite, cp::FifoRead })
                 {
                     Put16(registers + pointerRegister, write & 0xFFFF);
@@ -260,6 +261,7 @@ namespace wii::gx
 
     void GatherWrite(uint8_t* base, uint64_t value, uint32_t bytes)
     {
+        g_gatherBase = base;
         for (uint32_t i = bytes; i-- > 0;)
         {
             g_line[g_filled++] = uint8_t(value >> (8 * i));
@@ -272,4 +274,13 @@ namespace wii::gx
     }
 
     void GatherReset() { g_filled = 0; }
+
+    void FlushGather()
+    {
+        if (g_filled == 0)
+            return;
+        memset(g_line + g_filled, 0, GatherLine - g_filled);
+        g_filled = 0;
+        Burst(g_gatherBase);
+    }
 }
