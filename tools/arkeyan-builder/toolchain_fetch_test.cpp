@@ -1,6 +1,7 @@
 // ExtractZip on archives built here (no network, no game data): stored and deflated entries, directories, and every
 // refusal a hostile or damaged archive must get.
 #include "toolchain_fetch.h"
+#include "host/env.h"
 #include <miniz.h>
 #include <cstdio>
 #include <cstring>
@@ -22,8 +23,16 @@ static int checks = 0, failures = 0;
         }                                                                                                              \
     } while (0)
 
-static void Put16(std::string& out, uint32_t v) { out += char(v & 255); out += char(v >> 8 & 255); }
-static void Put32(std::string& out, uint32_t v) { Put16(out, v & 0xFFFF); Put16(out, v >> 16); }
+static void Put16(std::string& out, uint32_t v)
+{
+    out += char(v & 255);
+    out += char(v >> 8 & 255);
+}
+static void Put32(std::string& out, uint32_t v)
+{
+    Put16(out, v & 0xFFFF);
+    Put16(out, v >> 16);
+}
 
 struct Item
 {
@@ -46,24 +55,48 @@ static std::string MakeZip(const std::vector<Item>& items)
             packed.assign(static_cast<char*>(heap), size);
             mz_free(heap);
         }
-        uint32_t crc = uint32_t(mz_crc32(mz_crc32(0, nullptr, 0), reinterpret_cast<const uint8_t*>(item.data.data()), item.data.size()));
+        uint32_t crc = uint32_t(
+            mz_crc32(mz_crc32(0, nullptr, 0), reinterpret_cast<const uint8_t*>(item.data.data()), item.data.size()));
         if (item.badCrc)
             crc ^= 1;
         uint32_t method = item.deflate ? 8 : 0, offset = uint32_t(body.size());
-        Put32(body, 0x04034b50); Put16(body, 20); Put16(body, 0); Put16(body, method); Put32(body, 0);
-        Put32(body, crc); Put32(body, uint32_t(packed.size())); Put32(body, uint32_t(item.data.size()));
-        Put16(body, uint32_t(item.name.size())); Put16(body, 0);
+        Put32(body, 0x04034b50);
+        Put16(body, 20);
+        Put16(body, 0);
+        Put16(body, method);
+        Put32(body, 0);
+        Put32(body, crc);
+        Put32(body, uint32_t(packed.size()));
+        Put32(body, uint32_t(item.data.size()));
+        Put16(body, uint32_t(item.name.size()));
+        Put16(body, 0);
         body += item.name + packed;
-        Put32(directory, 0x02014b50); Put16(directory, 20 | item.madeBy << 8); Put16(directory, 20); Put16(directory, 0);
-        Put16(directory, method); Put32(directory, 0); Put32(directory, crc); Put32(directory, uint32_t(packed.size()));
-        Put32(directory, uint32_t(item.data.size())); Put16(directory, uint32_t(item.name.size())); Put16(directory, 0);
-        Put16(directory, 0); Put16(directory, 0); Put16(directory, 0); Put32(directory, item.attributes);
+        Put32(directory, 0x02014b50);
+        Put16(directory, 20 | item.madeBy << 8);
+        Put16(directory, 20);
+        Put16(directory, 0);
+        Put16(directory, method);
+        Put32(directory, 0);
+        Put32(directory, crc);
+        Put32(directory, uint32_t(packed.size()));
+        Put32(directory, uint32_t(item.data.size()));
+        Put16(directory, uint32_t(item.name.size()));
+        Put16(directory, 0);
+        Put16(directory, 0);
+        Put16(directory, 0);
+        Put16(directory, 0);
+        Put32(directory, item.attributes);
         Put32(directory, offset);
         directory += item.name;
     }
     std::string end;
-    Put32(end, 0x06054b50); Put16(end, 0); Put16(end, 0); Put16(end, uint32_t(items.size()));
-    Put16(end, uint32_t(items.size())); Put32(end, uint32_t(directory.size())); Put32(end, uint32_t(body.size()));
+    Put32(end, 0x06054b50);
+    Put16(end, 0);
+    Put16(end, 0);
+    Put16(end, uint32_t(items.size()));
+    Put16(end, uint32_t(items.size()));
+    Put32(end, uint32_t(directory.size()));
+    Put32(end, uint32_t(body.size()));
     Put16(end, 0);
     return body + directory + end;
 }
@@ -142,7 +175,7 @@ int main(int argc, char** argv)
     CHECK(!ExtractZip(root / "missing.zip", root / "missing", [](uint64_t, uint64_t) {}, error));
 
     // The real compiler archive, when given (SKY_LLVM_ZIP): extracted, with its compiler present.
-    if (const char* real = getenv("SKY_LLVM_ZIP"))
+    if (const char* real = skyenv::Get("ARKEYAN_LLVM_ZIP"))
     {
         CHECK(ExtractZip(real, root / "real", [](uint64_t, uint64_t) {}, error));
         CHECK(fs::exists(root / "real/llvm-mingw-20260922-ucrt-x86_64/bin/x86_64-w64-mingw32-clang++.exe"));

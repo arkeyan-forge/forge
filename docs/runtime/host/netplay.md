@@ -399,7 +399,7 @@ host side (an import, a host thread, the loader): it is recorded and the shadow 
 
 | Variable | Effect in a trace build |
 |---|---|
-| `SKY_NETPLAY_TRACE=<file>` | records host-sourced loads in `<file>` and one `frame <n> <count> <chain hash>` line per frame in `<file>.frames`; needs the cooperative schedule |
+| `ARKEYAN_NETPLAY_TRACE_FILE=<file>` (formerly `SKY_NETPLAY_TRACE`) | records host-sourced loads in `<file>` and one `frame <n> <count> <chain hash>` line per frame in `<file>.frames`; needs the cooperative schedule |
 | `SKY_NETPLAY_TRACE_FRAMES=<a>-<b>` | full records only for frames a..b (inclusive); the summaries cover every frame |
 
 Records (`SKYTRC01`, u32 version 1, then 37 bytes each, little-endian): u64 sequence, u32 frame, u32 guest address, u8

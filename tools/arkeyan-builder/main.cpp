@@ -1682,17 +1682,15 @@ namespace
             { "SKY_PRESS", game.moviePress.c_str() }, { "SKYLANDERS_DATA", "data" }, { "SKY_LAUNCHER_INI", "none.ini" },
             { "SKY_LOG", "runtime.log" } };
         std::vector<std::string> previous; // the caller's values, put back after the run
-        // Each name's older spellings (SSA_X, SKYLAUNCHER_X...) go too: the game reads them when the current one is unset,
+        // Each name's other spellings (ARKEYAN_X, SSA_X, SKYLAUNCHER_X...) go too: the game reads them before or after it,
         // and a launcher passes its test variables on under them (a screenshot folder there made the game skip the pass).
         std::vector<std::pair<std::string, std::string>> older; // name, the caller's value
         for (const auto& [name, value] : environment)
         {
             previous.push_back(GetEnv(name));
             SetEnv(name, value);
-            std::string first, second;
-            skyenv::OlderNames(name, first, second);
-            for (const std::string& alias : { first, second })
-                if (!alias.empty())
+            for (const std::string& alias : skyenv::AllNames(name))
+                if (!alias.empty() && alias != name)
                 {
                     older.emplace_back(alias, GetEnv(alias.c_str()));
                     SetEnv(alias.c_str(), "");

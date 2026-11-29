@@ -1,20 +1,20 @@
 #include "netplay/scheduler.h"
+#include "host/env.h"
 #include "netplay/events.h"
 #include "netplay/session_runtime.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
-#include <cstdlib>
 #include <string_view>
 
 namespace netplay
 {
     const bool g_cooperative = [] {
-        const char* schedule = std::getenv("SKY_NETPLAY_SCHEDULE"); // NOLINT(concurrency-mt-unsafe)
+        const char* schedule = skyenv::Get("ARKEYAN_NETPLAY_SCHEDULE");
         if (!schedule || std::string_view(schedule) != "cooperative")
             return false;
-        const char* deterministic = std::getenv("SKY_NETPLAY_DETERMINISTIC"); // NOLINT(concurrency-mt-unsafe)
-        const char* delivery = std::getenv("SKY_NETPLAY_DELIVERY"); // NOLINT(concurrency-mt-unsafe)
+        const char* deterministic = skyenv::Get("ARKEYAN_NETPLAY_DETERMINISTIC");
+        const char* delivery = skyenv::Get("ARKEYAN_NETPLAY_DELIVERY");
         if (!deterministic || std::string_view(deterministic) != "1" || !delivery ||
             std::string_view(delivery) != "frame")
         {

@@ -16,7 +16,7 @@ These names remain because installed files, settings or package identities depen
 
 | Identifier | Reason |
 |---|---|
-| `SKY_*`, `SKY_LAUNCHER_*`; older `SSA_*`, `SSA_LAUNCHER_*` aliases | Public environment variables; the older spelling is read when the current one is unset (`runtime/host/env.h`) |
+| `SKY_*`, `SKY_LAUNCHER_*`, `SKYLANDERS_DATA`; older `SSA_*`, `SKYLAUNCHER_*`, `SSA_LAUNCHER_*` | Former spellings of the `ARKEYAN_*` and `ARKEYAN_LAUNCHER_*` environment variables, read when the current one is unset (`runtime/host/env.h`) |
 | Cached CMake `SSA_<X>` options | Migrated once to `ARKEYAN_<X>`; `SSA_ISO` still names SSA's disc |
 | `SSARecomp`, `SGRecomp`, `SSFRecomp`, `TTRecomp` executable names | The launcher accepts older installs until a rebuild writes the game's full title |
 | `SSARecomp` data folder and `SSARecomp.log` | Migration inputs; new logs are `Arkeyan.log` |

@@ -1,8 +1,8 @@
 #include "netplay/clock.h"
+#include "host/env.h"
 #include "netplay/events.h"
 #include "netplay/scheduler.h"
 #include <algorithm>
-#include <cstdlib>
 #include <string_view>
 
 namespace netplay
@@ -11,7 +11,7 @@ namespace netplay
 
     const bool g_enabled = [] {
         // The mode is fixed at process launch, before any environment mutation on host threads.
-        const char* value = std::getenv("SKY_NETPLAY_DETERMINISTIC"); // NOLINT(concurrency-mt-unsafe)
+        const char* value = skyenv::Get("ARKEYAN_NETPLAY_DETERMINISTIC");
         return value && std::string_view(value) == "1";
     }();
 

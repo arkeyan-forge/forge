@@ -43,10 +43,9 @@ namespace gameoptions
             {
                 if (test)
                     break;
-                std::string older, unused;
-                skyenv::OlderNames(variable, older, unused);
-                Unset(variable);
-                Unset(older.c_str());
+                for (const std::string& spelling : skyenv::AllNames(variable))
+                    if (!spelling.empty())
+                        Unset(spelling.c_str());
             }
             // The launcher gives both games the host's Nightmare choice; the guest's own settings do not count.
             const char* nightmare = skyenv::Get("SKY_NIGHTMARE_FROM_START");
