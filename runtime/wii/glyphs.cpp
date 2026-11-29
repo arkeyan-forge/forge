@@ -1,0 +1,165 @@
+#include "wii/glyphs.h"
+#include "host/glyph_draw.h"
+#include <SDL3/SDL.h>
+#define XXH_INLINE_ALL
+#include <xxhash.h>
+#include <atomic>
+#include <cstdio>
+#include <cstring>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace wii::glyphs
+{
+    namespace
+    {
+        using ::glyphs::Style;
+
+        std::span<const Atlas> g_atlases;
+        std::atomic<Style> g_style{ Style::Keyboard };
+        std::atomic<bool> g_drawn{ true };
+        std::atomic<uint32_t> g_generation{ 1 };
+        bool g_auto = true;
+        bool g_used = false; // a device was used: opening a pad no longer switches
+        std::mutex g_drawMutex;
+
+        const char* StyleName(Style style)
+        {
+            static const char* const Names[] = { "xbox360", "xboxone", "playstation", "nintendo", "keyboard",
+                "playstation3" };
+            return Names[size_t(style)];
+        }
+
+        void Select(Style style, bool drawn)
+        {
+            // The Xbox 360 pad gets the Xbox buttons the style draws (the game's own pictures are the Wii's).
+            if (style == Style::Xbox360)
+                style = Style::XboxOne;
+            const bool changed = g_style.exchange(style) != style;
+            const bool shown = g_drawn.exchange(drawn) != drawn;
+            if (changed || shown)
+            {
+                g_generation.fetch_add(1);
+                fprintf(stderr, "[glyphs] %s\n", drawn ? StyleName(style) : "the game's own");
+            }
+        }
+
+        Style PadStyle(SDL_Gamepad* gamepad)
+        {
+            switch (gamepad != nullptr ? SDL_GetGamepadType(gamepad) : SDL_GAMEPAD_TYPE_UNKNOWN)
+            {
+            case SDL_GAMEPAD_TYPE_PS3: return Style::PlayStation3;
+            case SDL_GAMEPAD_TYPE_PS4:
+            case SDL_GAMEPAD_TYPE_PS5: return Style::PlayStation;
+            case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+            case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+            case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+            case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR: return Style::Nintendo;
+            default: return Style::XboxOne;
+            }
+        }
+
+        // The keys that press the Classic's buttons (remote.cpp, KeyboardToClassic), in the keycaps' order: A, B, X,
+        // Y (the pad's west and north buttons: the Classic's y and x), Start, Back, LB, RB, LT, RT, the left stick.
+        void SetKeys()
+        {
+            static const char* const Keys[] = { "Enter", "Bksp", "Y", "X", "=", "-", "Z", "C", "Q", "E", "Up", "Down",
+                "Left", "Right" };
+            for (size_t i = 0; i < std::size(Keys); i++)
+                ::glyphs::draw::SetKey(i, Keys[i]);
+        }
+
+        const Atlas* Find(uint64_t hash, uint32_t width, uint32_t height)
+        {
+            for (const Atlas& atlas : g_atlases)
+                if (atlas.hash == hash && atlas.width == width && atlas.height == height)
+                    return &atlas;
+            return nullptr;
+        }
+    }
+
+    void Register(std::span<const Atlas> atlases) { g_atlases = atlases; }
+
+    void Configure(std::string_view setting)
+    {
+        if (!::glyphs::draw::FontLoaded() && !::glyphs::draw::LoadFont())
+            fprintf(stderr, "[glyphs] the embedded font does not load: the game's own pictures stay\n");
+        SetKeys();
+        g_auto = setting.empty() || setting == "auto";
+        if (setting == "wii")
+        {
+            Select(Style::XboxOne, false);
+            return;
+        }
+        Style style = Style::Keyboard; // auto: until a pad is opened or used
+        for (Style named : { Style::Xbox360, Style::XboxOne, Style::PlayStation, Style::Nintendo, Style::Keyboard,
+                 Style::PlayStation3 })
+            if (setting == StyleName(named))
+                style = named;
+        if (setting == "xbox")
+            style = Style::XboxOne;
+        Select(style, true);
+    }
+
+    void OnEvent(const SDL_Event& event, SDL_Gamepad* gamepad)
+    {
+        if (!g_auto)
+            return;
+        switch (event.type)
+        {
+        case SDL_EVENT_KEY_DOWN:
+            g_used = true;
+            Select(Style::Keyboard, true);
+            break;
+        case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+            g_used = true;
+            Select(PadStyle(gamepad), true);
+            break;
+        case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+            if (event.gaxis.value > 16000 || event.gaxis.value < -16000)
+            {
+                g_used = true;
+                Select(PadStyle(gamepad), true);
+            }
+            break;
+        case SDL_EVENT_GAMEPAD_ADDED:
+            if (!g_used)
+                Select(PadStyle(gamepad), true);
+            break;
+        default: break;
+        }
+    }
+
+    ::glyphs::Style Current() { return g_style.load(std::memory_order_relaxed); }
+    bool Drawn() { return g_drawn.load(std::memory_order_relaxed); }
+    uint32_t Generation() { return g_generation.load(std::memory_order_relaxed); }
+
+    bool Candidate(uint32_t width, uint32_t height)
+    {
+        for (const Atlas& atlas : g_atlases)
+            if (atlas.width == width && atlas.height == height)
+                return true;
+        return false;
+    }
+
+    uint64_t Hash(const uint8_t* encoded, size_t size) { return XXH3_64bits(encoded, size); }
+
+    bool Redraw(uint64_t hash, uint32_t width, uint32_t height, uint8_t* rgba)
+    {
+        const Atlas* atlas = Find(hash, width, height);
+        if (atlas == nullptr || !Drawn() || !::glyphs::draw::FontLoaded())
+            return false;
+        ::glyphs::Texture texture{ .hash = hash, .name = "atlas", .glyph = ::glyphs::Glyph::A, .cells = atlas->cells };
+        std::vector<uint32_t> base(size_t(width) * height);
+        std::memcpy(base.data(), rgba, base.size() * 4);
+        std::lock_guard lock(g_drawMutex); // the font's scratch state is shared by the renderers' threads
+        auto levels = ::glyphs::draw::DrawAtlas(texture, Current(), base, width, height, 1);
+        if (atlas
+                ->coverage) // its intensity is the drawn alpha (the game's pixels outside the cells: I in every channel)
+            for (uint32_t& texel : levels[0])
+                texel = (texel >> 24) * 0x01010101u;
+        std::memcpy(rgba, levels[0].data(), base.size() * 4);
+        return true;
+    }
+}

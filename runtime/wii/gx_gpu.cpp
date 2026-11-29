@@ -1,4 +1,5 @@
 #include "wii/gx_gpu.h"
+#include "wii/glyphs.h"
 #include "wii/gx_texture.h"
 #include "wii/memory_map.h"
 #include "gpu/draw.h"
@@ -86,6 +87,11 @@ namespace wii::gx
                                                                                         : 16384u)
                                          : 0;
         uint64_t hash = Hash(base + cached, size);
+        // A listed glyph atlas (wii/glyphs.h): cached per style generation, redrawn after its decode.
+        const uint64_t content = hash;
+        const bool glyphCandidate = !indexed && glyphs::Candidate(width, height);
+        if (glyphCandidate)
+            hash ^= 0x9E3779B97F4A7C15ull * glyphs::Generation();
         if (indexed)
             hash = Hash(gp.Tlut() + offset, entries * 2, hash);
         CachedTexture* slot = nullptr;
@@ -105,6 +111,8 @@ namespace wii::gx
         if (!Decode(TextureFormat(format), base + cached, size, width, height, m_rgba.data(), gp.Tlut() + offset,
                 TlutFormat((palette >> 10) & 3), entries))
             return m_white;
+        if (glyphCandidate)
+            glyphs::Redraw(content, width, height, m_rgba.data());
         if (slot == nullptr)
         {
             // Bound resident memory even when command streams cycle through transient texture addresses.

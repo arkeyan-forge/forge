@@ -58,6 +58,7 @@ namespace wii::gx
         {
             uint32_t address = 0, width = 0, height = 0, format = ~0u, mode = 0, palette = 0;
             std::vector<uint8_t> rgba, encoded, paletteBytes;
+            uint32_t glyphGeneration = 0; // wii::glyphs' style generation its pixels were drawn for (0: not an atlas)
             bool valid = false;
         };
         struct TevPart

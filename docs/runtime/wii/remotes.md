@@ -48,3 +48,18 @@ the parser and its errors, a press's sample sequence, the host's buttons.
 ## Not yet
 The pointer (the sensor bar), the accelerometer's motion, the extensions (the Nunchuk, the Wii Wheel's sideways hold),
 remotes 2 to 4, the speaker and the rumble.
+
+## Button glyphs
+The game shows the Classic Controller's buttons (a, b, x, y, L, R, ZL, ZR, +, -) as pictures in cells of its font pages.
+[`runtime/wii/glyphs.{h,cpp}`](../../../runtime/wii/glyphs.h) redraws those cells for the device in use, with the
+Xbox host's drawing ([`host/glyph_draw.{h,cpp}`](../../../runtime/host/glyph_draw.h), the embedded Bungee): the pad's
+buttons by position (a South, b East, x North, y West, L and R the triggers, ZL and ZR the shoulders, + Start, - Back:
+the mapping above), PlayStation shapes, Nintendo letters, or keycaps of the keys above. The setting is the launcher's
+`[<game>.input] glyphs=` (`auto` by default: the keyboard until a pad is opened or used, then the last device used;
+`wii`: the game's own pictures). The game registers its pages (`games/<id>/glyphs.cpp`: the XXH3 of each page's
+encoded bytes, its size and its cells; a page of coverage, I8 beside a colour page of the same layout, gets the
+pictures' alpha as its intensity). Both renderers call `Redraw` after decoding a texture of a registered size, and keep
+a registered page only for the style generation it was drawn for, so a change of device redraws at once.
+SuperChargers Racing: two 1024x1024 pages (CMPR colour, I8 coverage), 16 cells each; the remote's and the Nunchuk's
+buttons stay the game's. `ArkeyanWiiGlyphsTest` (in `ctest`): a synthetic page, only its cells redrawn, the coverage
+page's intensity, unlisted textures untouched, the game's own pictures, the generation.

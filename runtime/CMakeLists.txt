@@ -62,6 +62,7 @@ add_executable(ArkeyanRuntime
     host/display.cpp
     host/dds.cpp
     host/glyphs.cpp
+    host/glyph_draw.cpp
     host/glyph_models.cpp
     host/glyph_assets.cpp
     host/texture_pack.cpp
@@ -865,11 +866,20 @@ target_link_libraries(ArkeyanVfsTest PRIVATE ArkeyanHostFiles)
 # --disc <image.rvz>, a real disc's files are listed and its hashes checked.
 # The Wii host's pieces (docs/runtime/wii/): its address space, the executable's loader, the boot information, the
 # guest's messages.
+# The button glyphs of the Wii host's games (wii/glyphs.h): drawn with the embedded Bungee and stb_truetype.
+add_library(ArkeyanWiiGlyphs STATIC wii/glyphs.cpp host/glyph_draw.cpp host/stb_impl.cpp
+    ${CMAKE_CURRENT_BINARY_DIR}/embedded_fonts.cpp)
+target_include_directories(ArkeyanWiiGlyphs PUBLIC .)
+target_include_directories(ArkeyanWiiGlyphs SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb
+    ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
+target_link_libraries(ArkeyanWiiGlyphs PRIVATE SDL3::SDL3-static)
+sky_quality(ArkeyanWiiGlyphs)
 add_library(ArkeyanWii STATIC wii/launch.cpp wii/audio_out.cpp wii/ax.cpp wii/ax_mix.cpp wii/boot_info.cpp wii/executable.cpp
     wii/gx_efb.cpp wii/gx_fifo.cpp wii/gx_thread.cpp wii/gx_raster.cpp wii/gx_texture.cpp wii/gx_vertex.cpp wii/hid.cpp wii/ios.cpp wii/memory_map.cpp
     wii/nand.cpp wii/module.cpp wii/portal_session.cpp wii/processor.cpp wii/remote.cpp wii/settings.cpp
     host/portal_emulated.cpp host/portal_identity.cpp)
 target_include_directories(ArkeyanWii PUBLIC .)
+target_link_libraries(ArkeyanWii PUBLIC ArkeyanWiiGlyphs)
 target_include_directories(ArkeyanWii SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_options(ArkeyanWii PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
@@ -912,6 +922,8 @@ target_link_libraries(ArkeyanGxTextureTest PRIVATE ArkeyanWii)
 # Remote 1's samples and the test script's presses: ./ArkeyanWiiRemoteTest
 add_executable(ArkeyanWiiRemoteTest wii/remote_test.cpp)
 target_link_libraries(ArkeyanWiiRemoteTest PRIVATE ArkeyanWii)
+add_executable(ArkeyanWiiGlyphsTest wii/glyphs_test.cpp)
+target_link_libraries(ArkeyanWiiGlyphsTest PRIVATE ArkeyanWiiGlyphs)
 add_executable(ArkeyanWiiPortalSessionTest wii/portal_session_test.cpp wii/portal.cpp)
 target_compile_definitions(ArkeyanWiiPortalSessionTest PRIVATE ARKEYAN_GAME_ID="test")
 target_link_libraries(ArkeyanWiiPortalSessionTest PRIVATE ArkeyanWiiPortalHid)

@@ -1,4 +1,5 @@
 #include "wii/gx_raster.h"
+#include "wii/glyphs.h"
 #include "host/env.h"
 #include "wii/gx_texture.h"
 #include "wii/memory_map.h"
@@ -391,9 +392,12 @@ namespace wii::gx
                                                                                                : 16384u)
                                          : 0;
         const uint32_t paletteSize = entries * 2;
-        if (readable && texture.valid && texture.address == address && texture.width == width &&
-            texture.height == height && texture.format == format && texture.palette == palette &&
-            texture.paletteBytes.size() == paletteSize &&
+        // A listed glyph atlas is drawn again when the style changes (wii/glyphs.h).
+        const bool glyphCandidate = glyphs::Candidate(width, height);
+        const uint32_t generation = glyphCandidate ? glyphs::Generation() : 0;
+        if (readable && texture.valid && texture.glyphGeneration == generation && texture.address == address &&
+            texture.width == width && texture.height == height && texture.format == format &&
+            texture.palette == palette && texture.paletteBytes.size() == paletteSize &&
             (paletteSize == 0 ||
                 std::memcmp(texture.paletteBytes.data(), gp.Tlut() + paletteOffset, paletteSize) == 0) &&
             texture.encoded.size() == size && std::memcmp(texture.encoded.data(), base + cached, size) == 0)
@@ -412,6 +416,9 @@ namespace wii::gx
             texture.paletteBytes.assign(gp.Tlut() + paletteOffset, gp.Tlut() + paletteOffset + paletteSize);
             texture.encoded.resize(size);
             std::memcpy(texture.encoded.data(), base + cached, size);
+            if (glyphCandidate)
+                glyphs::Redraw(glyphs::Hash(base + cached, size), width, height, texture.rgba.data());
+            texture.glyphGeneration = generation;
         }
         if (!texture.valid)
             stats.badTextures++;
