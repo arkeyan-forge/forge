@@ -1213,6 +1213,39 @@ namespace
             CheckStats(test, 1, 0, 120);
         }
     }
+
+    void TextureCopies()
+    {
+        Harness test;
+        constexpr uint32_t TextureAddress = wii::Mem1Cached + 0x20000;
+        test.gp.onCopy = [&](uint32_t bp52) {
+            EXPECT((bp52 & copy::ToXfb) == 0);
+            EXPECT(CopyToTexture(*test.efb, g_base, test.gp.BpRegisters()));
+        };
+        Cp(test.gp, 0x30, 60 << 6);
+        Xf(test.gp, 0x103F, { 1 });
+        Xf(test.gp, 0x1040, { 0 });
+        Bp(test.gp, 0x88, 7 | 3 << 10 | 1 << 20);
+        Bp(test.gp, 0x94, (TextureAddress & 0x1FFFFFFF) >> 5);
+        Bp(test.gp, 0x28, 1 << 6);
+        Bp(test.gp, 0xC0, 15 << 12 | 15 << 8 | 15 << 4 | 8 | 1 << 19);
+        Bp(test.gp, 0xC1, 7 << 13 | 7 << 10 | 7 << 7 | 4 << 4 | 1 << 19);
+        Bp(test.gp, 0x49, 100 | 100 << 10);
+        Bp(test.gp, 0x4A, 7 | 3 << 10);
+        Bp(test.gp, 0x4B, (TextureAddress & 0x1FFFFFFF) >> 5);
+        Bp(test.gp, 0x4D, 1);
+        for (uint8_t value : { 53, 197 })
+        {
+            test.Clear();
+            test.efb->Clear(Packed({ value, 17, 29, 255 }), ClearDepth, 100, 100, 8, 4);
+            Bp(test.gp, 0x52, 1 << 3);
+            test.efb->Clear(Packed(Background), ClearDepth, 100, 100, 8, 4);
+            test.Triangle();
+            CheckTriangle(test, { value, value, value, value });
+            EXPECT(test.rasterizer.stats.badTextures == 0);
+        }
+        EXPECT(test.gp.Counters().unknown == 0);
+    }
 }
 
 int main(int argc, char** argv)
@@ -1266,6 +1299,7 @@ int main(int argc, char** argv)
             SamplingModes();
             ModulationChains();
             OverlappingBands();
+            TextureCopies();
         }
     }
     printf("gx raster test: %d checks, %d failures\n", checks, failures);

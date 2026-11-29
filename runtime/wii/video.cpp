@@ -94,7 +94,10 @@ namespace wii::video
         void OnCopy(uint32_t bp52)
         {
             if ((bp52 & gx::copy::ToXfb) == 0)
-                return; // a copy to a texture: the renderer's, later
+            {
+                gx::CopyToTexture(TheEfb(), g_base, gx::Processor().BpRegisters());
+                return;
+            }
             gx::XfbCopy done;
             if (gx::CopyToXfb(TheEfb(), g_base, gx::Processor().BpRegisters(), done))
             {

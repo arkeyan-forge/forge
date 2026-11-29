@@ -1,8 +1,8 @@
 #pragma once
 
 // The embedded frame buffer on the host (docs/runtime/wii/gx.md): the picture GX draws into, 640 x 528 colours and
-// depths, and its copy to the external frame buffer in guest memory (YUYV, what the video interface scans out), with
-// the clear the copy may do.
+// depths, copied to textures or to the external frame buffer in guest memory (YUYV, what the video interface scans
+// out), with the clear the copy may do.
 #include <cstdint>
 
 namespace wii::gx
@@ -32,7 +32,7 @@ namespace wii::gx
     // scaled vertically.
     namespace copy
     {
-        constexpr uint32_t ToXfb = 0x4000, ClearAfter = 0x800, ScaleY = 0x400;
+        constexpr uint32_t ToXfb = 0x4000, ClearAfter = 0x800, ScaleY = 0x400, HalfSize = 0x200, Intensity = 0x8000;
     }
     XfbCopy DisplayCopyOf(const uint32_t bp[256]);
 
@@ -40,6 +40,10 @@ namespace wii::gx
     // V, BT.601's video range, the pair's chroma their mean), rows repeated or dropped by the vertical scale; then the
     // clear when BP 0x52 asks. False when the destination is outside memory (nothing written then).
     bool CopyToXfb(Efb& efb, uint8_t* base, const uint32_t bp[256], XfbCopy& done);
+
+    // BP 0x52's format is bits 4-6 followed by bit 3; BP 0x43's low three bits select Z24 (3).
+    // Whole tiles are written, with zero padding; an invalid destination or format leaves memory and the EFB intact.
+    bool CopyToTexture(Efb& efb, uint8_t* base, const uint32_t bp[256]);
 
     // An external frame buffer back to RGBA for the host's window.
     void XfbToRgba(const uint8_t* yuyv, uint32_t width, uint32_t height, uint32_t stride, uint8_t* rgba);
