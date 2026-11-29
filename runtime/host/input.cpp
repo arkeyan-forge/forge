@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 #include "env.h"
+#include "netplay/clock.h"
 
 namespace
 {
@@ -178,7 +179,9 @@ GamepadState GetGamepad(uint32_t& packetNumber, int user)
         packetNumber += 0x20000; // distinct from host-only states
     }
 
-    auto now = std::chrono::steady_clock::now() - g_launch;
+    const auto now = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+        std::chrono::duration<double>(netplay::TimerSeconds(netplay::Enabled(), netplay::g_clock.Elapsed(),
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - g_launch).count())));
     for (const auto& press : u.script)
     {
         if (now >= press.at && now < press.at + press.length)

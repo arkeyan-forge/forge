@@ -17,9 +17,10 @@
 # "Giants"): each game starts in `--level`, a copy of its player's figure goes on its portal (the host's at 12 s, the
 # guest's at 16 s, player 2's seats), the host presses A through the menus, walks right and presses Y, the guest walks
 # left and presses A and X; give `--seconds 200` to play past the level's start. `--host-env` sets a variable on the
-# host alone (`ARKEYAN_GLYPHS_SCRIPT=ps5:8`: the host's buttons drawn for a PlayStation pad).
+# host alone (`ARKEYAN_GLYPHS_SCRIPT=ps5:8`: the host's buttons drawn for a PlayStation pad). The presses and the figures
+# count guest time (a deterministic run): a busy computer does not move them, so a rerun goes the same way to the level.
 set -euo pipefail
-[ $# -ge 3 ] || { sed -n 2,20p "$0"; exit 2; }
+[ $# -ge 3 ] || { sed -n 2,22p "$0"; exit 2; }
 exe=$1 iso=$2 work=$3
 shift 3
 seconds=70 fps=30 guest_exe="" level="" host_figure="" guest_figure="" host_env=() cases=()
@@ -129,7 +130,8 @@ def load(path):
     except OSError:
         return {}
 a, b = load(sys.argv[1]), load(sys.argv[2])
-common = sorted(set(a) & set(b), key=int)
+# The last checkpoint both reached can come after the first game stopped: the other one is then playing alone.
+common = sorted(set(a) & set(b), key=int)[:-1]
 print(len(common), sum(a[k] != b[k] for k in common))
 EOF
 )

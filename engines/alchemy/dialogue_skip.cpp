@@ -11,6 +11,8 @@
 #include "game_hooks.h"
 #include "host/input.h"
 #include "memory.h"
+#include "netplay/clock.h"
+#include "netplay/inputs.h"
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -23,7 +25,12 @@ namespace
     using Clock = std::chrono::steady_clock;
     const auto g_processStart = Clock::now(); // set at start-up, like the file log's origin
 
-    double Now() { return std::chrono::duration<double>(Clock::now() - g_processStart).count(); }
+    // Online, the two games must skip on the same frame: guest time, not the wall clock.
+    double Now()
+    {
+        return netplay::TimerSeconds(netplay::Enabled(), netplay::g_clock.Elapsed(),
+            std::chrono::duration<double>(Clock::now() - g_processStart).count());
+    }
 
     // Whether the name at `pointer` (as the record holds it) is `name`.
     bool NameIs(uint32_t pointer, std::string_view name)
@@ -118,10 +125,12 @@ namespace
         bool pressed = false;
         for (int user = 0; user < MaxUsers; user++)
         {
-            if (!GamepadConnected(user))
-                continue;
+            // The pads the game reads: online, both players' from the session, the same on both computers.
+            GamepadState state;
             uint32_t packet;
-            bool down = (GetGamepad(packet, user).buttons & game::DialogueSkipButton) != 0;
+            if (!netplay::ReadPad(user, state, packet))
+                continue;
+            bool down = (state.buttons & game::DialogueSkipButton) != 0;
             uint16_t bit = uint16_t(1u << user);
             pressed |= down && (g_buttons & bit) == 0;
             g_buttons = uint16_t(down ? g_buttons | bit : g_buttons & ~bit);

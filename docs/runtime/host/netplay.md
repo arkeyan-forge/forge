@@ -814,7 +814,7 @@ drops as too short.
 (`netplay-desync.rec`) to replay the session alone (`ARKEYAN_NETPLAY_REPLAY`); figure changes made during the session are not
 in it.
 
-## Step 7: the other games [Xbox] [Alchemy] [Giants]
+## Step 7: the other games [Xbox] [Alchemy] [Giants] [TrapTeam]
 
 [V] **Giants.** Giants plays online with no code of its own: the lockstep, the state check and its repairs, the
 session's figures and the reconnection serve it as they serve SSA, and the launcher's Online tab is the same for every
@@ -831,6 +831,23 @@ through a 5-second cut (reconnected after 7.2 s), with the guest an x86-64 build
 host's buttons drawn for a PlayStation pad (`--host-env ARKEYAN_GLYPHS_SCRIPT=ps5:8`): Giants redraws its button pictures
 in host textures (`GlyphTextures`), not in guest memory. Not checked yet: two real computers, a real portal, the
 challenge levels, a figure swapped mid-session.
+
+[V] **Trap Team.** Its first matrix went apart in `slow` only: from frame 2550 of the tutorial 34 checkpoints differed,
+then 210 blocks at once, too many to repair, and the session ended. The spoken-line skip
+(`engines/alchemy/dialogue_skip.cpp`) read the host's own pad and timed the line on the host's clock, so the host
+skipped lines in its own game only (three from 152 s in). It now reads the session's pads (`netplay::ReadPad`: either
+player's Y skips on both computers) and counts guest time (`netplay::TimerSeconds`, `runtime/netplay/clock.h`, checked
+in `ArkeyanNetplayTest`); its steps then came at the same guest times in both games, to the millisecond
+([dialogue_skip.md](../../engines/alchemy/dialogue_skip.md), "Online"). A host hook that changes the game must do the
+same: the session's inputs and guest time, never a local pad or the wall clock. The test presses (`ARKEYAN_PRESS`) and the
+Toy Box script count guest time too in a deterministic run: under load a run stayed at the title or went to another
+level, so a matrix did not replay the same game twice. Then `netplay_matrix.sh --level level_313_tutorial`, a figure
+on each portal: at 30 FPS the same six cases kept every checkpoint equal with no repair, both games reaching the level
+(89 to 179 checkpoints; 27 to 29 FPS, 18 with the slowed guest); at 60 FPS `clean`, `rtt150`, `cut5` and `slow` too
+(190 to 250 checkpoints; 36 to 43 FPS beside other builds). The matrix leaves out the last checkpoint both games
+reached: it can come after the first one stopped, the other then playing alone. Not checked yet: the line skip itself
+online (the scripted players do not reach Buzz's talk), traps and villains, two real computers, a figure swapped
+mid-session.
 
 [V] **Before the three last games.** Swap Force, SuperChargers and Imaginators redraw their button pictures in guest
 memory (`glyphs::MemoryImage`, `engines/alchemy/prompt_text.cpp`), for the pad each player holds: two players with two

@@ -942,7 +942,9 @@ pairs where they are used.
   seconds after the line is read (a live run steered from outside beside `ARKEYAN_PRESS_FILE`: a trap taken off and put
   back during play; a recorded route started when the log shows the level). `ARKEYAN_TOYBOX_CLOCK=frames`: the script's
   times and its `pad=` / `hold=` lengths count the frames the game presented, 30 a second, so a route keeps the game's
-  pace when a busy machine drops it under 30 fps (`tools/regress/trapteam_capture.sh`). `ARKEYAN_TOYBOX_REAL_VIEW=1` shows the real
+  pace when a busy machine drops it under 30 fps (`tools/regress/trapteam_capture.sh`). A deterministic run
+  (`ARKEYAN_NETPLAY_DETERMINISTIC=1`: an online test, a replay probe) counts guest time whatever the setting, as its
+  `ARKEYAN_PRESS` does, so both games of a session and every rerun act on the same frames. `ARKEYAN_TOYBOX_REAL_VIEW=1` shows the real
   portal's read-only view over the emulated portal's traffic.
 
 ## Tests
