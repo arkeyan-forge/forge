@@ -80,8 +80,9 @@ namespace arkeyan_builder
     {
         const fs::path path(relative);
         const fs::path normalized = (fs::path("config") / path).lexically_normal();
-        if (relative.empty() || path.is_absolute() || path.has_root_name() || normalized.empty() ||
-            *normalized.begin() == ".." || normalized == ".")
+        // A rooted path ("/x") is not absolute on Windows, which has drives: refused too.
+        if (relative.empty() || path.is_absolute() || path.has_root_name() || path.has_root_directory() ||
+            normalized.empty() || *normalized.begin() == ".." || normalized == ".")
             throw std::runtime_error("the translation TOML needs paths inside its work folder");
         return root / normalized;
     }
@@ -116,7 +117,7 @@ namespace arkeyan_builder
             return {};
         std::string inventory;
         for (const auto& [name, hash] : files)
-            inventory += name + "=" + hash + "\n";
+            inventory.append(name).append("=").append(hash).append("\n");
         return inventory;
     }
 }
