@@ -112,7 +112,7 @@ triangles, including those split into a fan; a triangle removed by clipping prod
 
 After triangle setup and texture decode, a persistent pool draws disjoint horizontal bands in triangle order,
 then waits for every band and sums private worker counters. The default is hardware concurrency minus one,
-clamped to 1–8 including the caller; `SKY_WII_RASTER_THREADS` overrides it, with 1 selecting serial rendering. Draws below
+clamped to 1-8 including the caller; `SKY_WII_RASTER_THREADS` overrides it, with 1 selecting serial rendering. Draws below
 4096 pixels of summed scissored bounding boxes, or with fewer rows than threads, stay on the caller. Scratch
 buffers retain capacity. Tests compare complete colour/depth arrays and counters at 1 and 4 threads, including
 overlapping blended triangles, changing and invalid textures, and clipped fans.
