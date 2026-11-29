@@ -445,7 +445,8 @@ namespace art::alchemy
             {
                 // [u16 n][n bytes of raw deflate] giving the chunk's bytes. The next chunk starts at a multiple of 16
                 // after it, though not always the first one ([V] Imaginators: 0 to 2 more 16-byte steps, which the
-                // chunk does not say): it is the first of those whose deflate gives the next chunk's size exactly.
+                // chunk does not say): it is the first of those whose deflate gives the next chunk's size exactly. Swap
+                // Force's (v10) start at the archive's chunk alignment instead [V: every deflated .igx of its disc].
                 std::vector<uint8_t> body = read(p + 2, n);
                 std::vector<uint8_t> chunk;
                 if (body.empty() || !lux::InflateRaw(body.data(), body.size(), chunk, ChunkSize) ||
@@ -455,9 +456,10 @@ namespace art::alchemy
                 uint64_t next = (p + 2 + n + 15) & ~uint64_t(15);
                 p = next;
                 size_t nextWant = std::min(ChunkSize, size - out.size());
-                for (int step = 0; step < 4 && out.size() < size; step++)
+                const uint64_t aligned = (p + align) & ~align;
+                for (int step = 0; step < 5 && out.size() < size; step++)
                 {
-                    uint64_t at = next + 16 * uint64_t(step);
+                    uint64_t at = step < 4 ? next + 16 * uint64_t(step) : aligned;
                     std::vector<uint8_t> nextHead = read(at, 2);
                     size_t nextSize = nextHead.size() == 2 ? size_t(nextHead[0] | nextHead[1] << 8) : 0;
                     std::vector<uint8_t> nextBody = nextSize ? read(at + 2, nextSize) : std::vector<uint8_t>();

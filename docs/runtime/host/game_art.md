@@ -78,8 +78,10 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
   (its own IGZ), written under the last part of that path (`<portraits>/216_12291.png`). Trap Team's: the collection screen's toys
   (`<type>_<variant>_<name>`, year folders), its traps and the villain vault's two pictures per villain.
 - Upgrades (not pictures; the same manifest, read by `host/art/game_text.cpp` into `<data>/<Game>/upgrades.json`):
-  [Lux] `{stream, text, languages}` (`global.str`'s records, `text/{language}/global.lxb`); [Alchemy] `{costs: {archive,
-  set}, languages, archives: {"<toy type>": "character/<model>.bld"}}`. [collection.md](collection.md#upgrades).
+  [Lux] `{stream, text, languages}` (`global.str`'s records, `text/{language}/global.lxb`); [Alchemy] Giants and Trap
+  Team `{costs: {archive, set}, macros, languages, archives: {"<toy type>": "character/<model>.bld"}}`, Swap Force and
+  later `{reader: "igx" | "igz", keeps_other_path, archives: {"<toy type>": "archives/<model>.pak"}}`.
+  [collection.md](collection.md#upgrades).
 - Artworks [Alchemy]: every entry of `archive` under `folder` is one picture (a streamed texture: its own IGZ),
   written as `<portraits>/artworks/<name>.png`, `<name>` from the entry's path (`ui_pvp_sprites/eruptorseries2.png/0x....igz`);
   or `materials` as for the portraits (Swap Force's face-off portraits and the swappers' halves); done when every
