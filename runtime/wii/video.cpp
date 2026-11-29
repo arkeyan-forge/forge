@@ -91,6 +91,37 @@ namespace wii::video
             return buttons;
         }
 
+        remote::KeyboardClassic HostKeyboard()
+        {
+            struct Key
+            {
+                SDL_Scancode code;
+                bool remote::Keyboard::* down;
+            };
+            static constexpr Key Keys[] = {
+                { SDL_SCANCODE_UP, &remote::Keyboard::up },
+                { SDL_SCANCODE_DOWN, &remote::Keyboard::down },
+                { SDL_SCANCODE_LEFT, &remote::Keyboard::left },
+                { SDL_SCANCODE_RIGHT, &remote::Keyboard::right },
+                { SDL_SCANCODE_RETURN, &remote::Keyboard::enter },
+                { SDL_SCANCODE_BACKSPACE, &remote::Keyboard::backspace },
+                { SDL_SCANCODE_X, &remote::Keyboard::x },
+                { SDL_SCANCODE_Y, &remote::Keyboard::y },
+                { SDL_SCANCODE_Q, &remote::Keyboard::q },
+                { SDL_SCANCODE_E, &remote::Keyboard::e },
+                { SDL_SCANCODE_Z, &remote::Keyboard::z },
+                { SDL_SCANCODE_C, &remote::Keyboard::c },
+                { SDL_SCANCODE_EQUALS, &remote::Keyboard::equals },
+                { SDL_SCANCODE_MINUS, &remote::Keyboard::minus },
+                { SDL_SCANCODE_H, &remote::Keyboard::h },
+            };
+            const bool* down = SDL_GetKeyboardState(nullptr);
+            remote::Keyboard keys;
+            for (const Key& key : Keys)
+                keys.*key.down = down[key.code];
+            return remote::KeyboardToClassic(keys);
+        }
+
         remote::Gamepad HostGamepad()
         {
             remote::Gamepad gamepad;
@@ -197,6 +228,7 @@ namespace wii::video
             }
         }
         remote::First().SetHostButtons(HostButtons());
+        remote::First().SetHostKeyboard(HostKeyboard());
         remote::First().SetHostGamepad(HostGamepad());
         return true;
     }
