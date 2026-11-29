@@ -1,6 +1,8 @@
 // The embedded frame buffer's copy to the external frame buffer and back (docs/runtime/wii/gx.md). No game data.
 #include "wii/gx_efb.h"
 #include "wii/memory_map.h"
+#include "platform/platform.h"
+#include <cstring>
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
@@ -96,10 +98,13 @@ namespace
     }
 }
 
-int main()
+int main(int argc, char** argv)
 {
     std::string error;
-    if (!wii::MapAddressSpace(g_base, {}, error))
+    const bool standalone = argc == 2 && strcmp(argv[1], "--standalone") == 0;
+    if (standalone)
+        g_base = PlatformReserveMemory(size_t(1) << 32);
+    if ((standalone && !g_base) || (!standalone && !wii::MapAddressSpace(g_base, {}, error)))
     {
         fprintf(stderr, "cannot map the address space: %s\n", error.c_str());
         return 1;

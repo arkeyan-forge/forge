@@ -92,7 +92,9 @@ konst registers share BP `0xE0`-`0xE7`, bit 23 choosing the bank).
   (XF `0x103F`, `0x1040`); each triangle culled (BP `0x00` bits 14-15), clipped to the scissor (BP `0x20`, `0x21`) and
   rasterised; per pixel the TEV stages (BP `0xC0`/`0xC1`, their order `0x28`, konst selections `0xF6`), the alpha test
   (`0xF3`), the depth test and update (`0x40`) and the blend (`0x41`). Textures (BP `0x80`, `0x88`, `0x94`, `+0xA0` for
-  maps 4-7) are decoded once a draw ([gx_textures.md](gx_textures.md)) and sampled nearest.
+  maps 4-7) are sampled nearest or bilinear ([gx_textures.md](gx_textures.md)). Each map retains its decoded RGBA
+  and encoded bytes across draws; address, format, dimensions and an exact byte comparison invalidate the cache on
+  changes, including writes at the same address. Sampler state is refreshed independently.
 - **The EFB copy** (BP `0x52` with its "to the XFB" bit, `0x4000`): the source (`0x49`, `0x4A`) converted to YUYV
   (BT.601, video range) at the destination (`0x4B`, in 32-byte units; the stride `0x4D`), scaled in height by `0x4E`
   (256 / scale) when bit `0x400` is set, then the EFB cleared to `0x4F`-`0x51` when bit `0x800` is. A copy to a texture
@@ -110,12 +112,48 @@ culled and drawn as a triangle fan, with perspective-correct colour and texture 
 projections (`w = 1`) keep their existing path without near clipping. The triangle and cull counters count input
 triangles, including those split into a fan; a triangle removed by clipping produces no pixels.
 
-After triangle setup and texture decode, a persistent pool draws disjoint horizontal bands in triangle order,
-then waits for every band and sums private worker counters. The default is hardware concurrency minus one,
+TEV inputs, konst values, destinations, bias, scale and clamp bounds are prepared once per draw. Direct copies and
+unbiased modulation use shorter integer paths. Chains of 1-3 modulations sharing raster and texture inputs run
+directly, preserving each byte truncation, with independent colour and alpha resets. Stages sharing a texture map
+and coordinate reuse the same sample; each raster colour channel is interpolated once per pixel. Repeat sampling of power-of-two textures uses a mask.
+The alpha test caches its 256 possible outcomes when BP state changes, and source-alpha blending has a direct
+integer path. Coverage, depth and perspective interpolation retain their floating-point expression order to
+preserve rounding.
+
+After triangle setup and texture decode, a persistent pool takes disjoint horizontal bands from a shared cursor,
+with up to four times as many bands as workers, preserving triangle order within each band. It waits for every
+band and sums private worker counters. The default is hardware concurrency minus one,
 clamped to 1-8 including the caller; `SKY_WII_RASTER_THREADS` overrides it, with 1 selecting serial rendering. Draws below
 4096 pixels of summed scissored bounding boxes, or with fewer rows than threads, stay on the caller. Scratch
 buffers retain capacity. Tests compare complete colour/depth arrays and counters at 1 and 4 threads, including
 overlapping blended triangles, changing and invalid textures, and clipped fans.
+
+`ArkeyanGxRasterTest --bench` runs outside `ctest`: two synthetic frames with 9,600 lit, textured, blended,
+depth-tested triangles each, mixing small and large triangles with two or three TEV stages and nearest or bilinear
+sampling. It reports the mean of three warmed frames at one thread and at hardware concurrency clamped to 2-8;
+clearing, vertex processing, draw setup and rasterisation are timed. It compares complete colour/depth arrays
+between thread counts. `--bench --record <file>` saves those arrays, and `--bench --verify <file>` compares them
+byte for byte with a previous build. The benchmark uses anonymous memory without shared guest mappings.
+`--bench-textures` measures 256 small draws of 24 triangles reusing a 512 x 512 texture, with the same thread and
+reference-file options, to isolate repeated texture decoding. These small draws stay on the caller; the thread
+count reports the configured pool size.
+`ArkeyanGxRasterTest --standalone` and `ArkeyanGxEfbTest --standalone` run the full synthetic suites in the same
+memory mode when shared guest mappings are unavailable. Raster regressions include 128 deterministic TEV states
+across 1-16 stages and cache reuse, texel rewrites, format/size/address changes and invalid-to-valid transitions.
+Short modulation chains are compared against equivalent general TEV draws, including independent RGB/alpha resets,
+nearest and bilinear sampling, and orthographic and perspective interpolation.
+
+Measured on arm64, Release (`-O3`), without concurrent compilation: one warm-up frame and the mean of three
+measured frames per case. Values are ms/frame at **1 / 8 threads**. The optimized version produces the same colour/depth buffers, byte for byte.
+
+| Version | 2 stages, nearest | 3 stages, bilinear |
+|---|---:|---:|
+| Original | 7997.7 / 1677.2 | 12265.7 / 2287.9 |
+| Prepared TEV, fast paths, texture cache, dynamic bands | 2084.0 / 440.5 | 2500.1 / 545.9 |
+
+For `--bench-textures`, at one thread, the two-stage case changes from 710.9 to 20.3 ms/frame and the three-stage
+case from 785.7 to 63.3 ms/frame. This measures repeated texture reuse rather than a game frame. Cache storage is
+bounded by eight map slots, each retaining decoded RGBA and the encoded bytes; changing content still decodes.
 
 Lighting uses up to two channels (XF `0x1009`), with independent RGB and alpha controls at `0x100E`-`0x1011`.
 Each selects register or vertex material and ambient sources, an eight-light mask, diffuse none/signed/clamped,
