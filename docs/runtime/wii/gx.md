@@ -24,6 +24,11 @@ function, not along its paths, so a register that also points elsewhere only add
 (2026-11-25): 4,644 such stores and 29 quantized ones; of the engine's 3,706 stores at displacement `-0x8000`, all but
 4 go through such a register, and those 4 are ordinary memory (`addis` from a pointer). Its game module has none: it
 draws through the engine's GX.
+A pointer handed to a function cannot be followed: the engine's software skinning redirects the pipe to a vertex
+buffer (`GXRedirectWriteGatherPipe`, which returns `0xCC008000`) and streams each vertex through small helpers that get
+that address as an argument (`psq_st` at `0(r3)`). Racing hooks those four helpers (`games/racing/hooks.cpp`: a
+position and a normal, stored or copied) and sends their stores to the pipe when the address is the pipe's; without
+them the skinned buffer stays zero and every character and vehicle is drawn at the origin.
 
 ## On the host (`runtime/wii/gx_fifo.{h,cpp}`)
 - **The pipe**: `GatherWrite` fills a 32-byte line, byte by byte in the CPU's order; a full line goes to the CPU's
