@@ -204,6 +204,7 @@ if(ARKEYAN_WII_PPC_DIR)
         runtime/host/figures/figure_data.cpp runtime/host/collection/datadir.cpp runtime/write_watch.cpp
         runtime/kernel/guest_format.cpp
         games/racing/hooks.cpp)
+    target_compile_definitions(ArkeyanWiiRuntime PRIVATE ARKEYAN_GAME_ID="racing")
     target_include_directories(ArkeyanWiiRuntime PRIVATE runtime games/racing)
     # The game's ppc_context.h first: XenonUtils (byteswap.h, for memory.h) has its own.
     target_include_directories(ArkeyanWiiRuntime SYSTEM BEFORE PRIVATE ${ARKEYAN_WII_PPC_DIR})
