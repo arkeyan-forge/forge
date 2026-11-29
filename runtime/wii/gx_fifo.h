@@ -96,12 +96,14 @@ namespace wii::gx
 
         uint32_t Cp(uint8_t index) const { return cpRegisters[index]; }
         uint32_t Bp(uint8_t index) const { return bpRegisters[index]; }
+        const uint8_t* Tlut() const { return tlut; }
         const uint32_t* BpRegisters() const { return bpRegisters; }
         uint32_t Xf(uint16_t address) const { return address < sizeof(xfMemory) / 4 ? xfMemory[address] : 0; }
         const Stats& Counters() const { return stats; }
         void ResetCounters() { stats = {}; }
         void CountLine() { stats.lines++; }
 
+        std::function<void()> onFinish;
         std::function<void(const DrawCall&)> onDraw; // each draw, its vertices with it
         std::function<void(uint32_t bp52)> onCopy; // each EFB copy, with its BP 0x52 value
         std::function<void(uint8_t index, uint32_t value)> onBp; // each BP register written, after the write
@@ -114,6 +116,7 @@ namespace wii::gx
 
         uint32_t cpRegisters[256] = {};
         uint32_t bpRegisters[256] = {};
+        uint8_t tlut[32768] = {};
         uint32_t bpMask = 0xFFFFFF;
         uint32_t xfMemory[0x1058] = {}; // matrices (0x000-0x4FF), normals, lights (0x600-), registers (0x1000-)
         std::vector<uint8_t> pending; // the stream's bytes not run yet: a command cut by a piece's end

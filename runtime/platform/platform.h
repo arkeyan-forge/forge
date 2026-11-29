@@ -11,6 +11,9 @@
 // Process-wide setup, first thing in main().
 void PlatformInit();
 
+// Metal device creation can be denied before the backend can read its device name.
+bool PlatformHasMetalDevice();
+
 // Fatal faults (bad memory access, illegal instruction, trap) call `onFault` with a short description and the
 // faulting address (the data address for memory faults), then the platform prints a backtrace and exits with 1.
 void PlatformInstallFaultHandler(void (*onFault)(const char* description, const void* address));

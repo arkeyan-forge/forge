@@ -210,6 +210,24 @@ namespace wii::gx
         return true;
     }
 
+    SampledCopy SampledCopyOf(const uint32_t bp[256])
+    {
+        const uint32_t format = ((bp[0x52] >> 4) & 7) | (((bp[0x52] >> 3) & 1) << 3);
+        const uint32_t left = bp[0x49] & 1023, top = (bp[0x49] >> 10) & 1023;
+        if ((bp[0x52] & copy::ToXfb) != 0 || (bp[0x43] & 7) == 3 || format > 6 || left >= EfbWidth || top >= EfbHeight)
+            return {};
+        const uint32_t step = (bp[0x52] & copy::HalfSize) != 0 ? 2 : 1;
+        const uint32_t width = (std::min((bp[0x4A] & 1023) + 1, EfbWidth - left) + step - 1) / step;
+        const uint32_t height = (std::min(((bp[0x4A] >> 10) & 1023) + 1, EfbHeight - top) + step - 1) / step;
+        const CopyTile tile = TextureCopyTile(format, false);
+        const uint32_t rowBytes = ((width + tile.width - 1) / tile.width) * tile.bytes;
+        const uint32_t size = rowBytes * ((height + tile.height - 1) / tile.height);
+        const uint32_t address = ((bp[0x4B] & 0xFFFFFF) << 5) & 0x1FFFFFFF;
+        if ((bp[0x4D] & 1023) * 32 != rowBytes || !InMemory(address | 0x80000000u, size))
+            return {};
+        return { address, width, height, format, size };
+    }
+
     void XfbToRgba(const uint8_t* yuyv, uint32_t width, uint32_t height, uint32_t stride, uint8_t* rgba)
     {
         for (uint32_t row = 0; row < height; row++)

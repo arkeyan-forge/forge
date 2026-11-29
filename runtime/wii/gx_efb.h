@@ -45,6 +45,13 @@ namespace wii::gx
     // Whole tiles are written, with zero padding; an invalid destination or format leaves memory and the EFB intact.
     bool CopyToTexture(Efb& efb, uint8_t* base, const uint32_t bp[256]);
 
+    struct SampledCopy
+    {
+        uint32_t address = 0, width = 0, height = 0, format = 0, size = 0;
+    };
+    // Only tightly packed colour copies have the same layout as a directly sampled texture; otherwise size is zero.
+    SampledCopy SampledCopyOf(const uint32_t bp[256]);
+
     // An external frame buffer back to RGBA for the host's window.
     void XfbToRgba(const uint8_t* yuyv, uint32_t width, uint32_t height, uint32_t stride, uint8_t* rgba);
 }

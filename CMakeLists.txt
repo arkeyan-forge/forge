@@ -200,7 +200,7 @@ if(ARKEYAN_WII_PPC_DIR)
     target_compile_options(ArkeyanWiiRecompLib PRIVATE -include ${CMAKE_SOURCE_DIR}/runtime/wii/gather_pipe.h)
     add_executable(ArkeyanWiiRuntime runtime/wii/main.cpp runtime/wii/os.cpp runtime/wii/threads.cpp
         runtime/wii/ios_calls.cpp runtime/wii/ios_devices.cpp runtime/wii/ios_disc.cpp runtime/wii/ios_nand.cpp
-        runtime/wii/timers.cpp runtime/wii/audio.cpp runtime/wii/video.cpp runtime/wii/portal.cpp
+        runtime/wii/timers.cpp runtime/wii/audio.cpp runtime/wii/portal.cpp
         runtime/host/portal_emulated.cpp runtime/host/portal_identity.cpp runtime/host/figures/figure_data.cpp
         runtime/host/collection/datadir.cpp runtime/write_watch.cpp
         runtime/kernel/guest_format.cpp
@@ -209,7 +209,7 @@ if(ARKEYAN_WII_PPC_DIR)
     # The game's ppc_context.h first: XenonUtils (byteswap.h, for memory.h) has its own.
     target_include_directories(ArkeyanWiiRuntime SYSTEM BEFORE PRIVATE ${ARKEYAN_WII_PPC_DIR})
     target_include_directories(ArkeyanWiiRuntime SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenonRecomp/XenonUtils)
-    target_link_libraries(ArkeyanWiiRuntime PRIVATE ArkeyanWii ArkeyanWiiRecompLib ArkeyanRecompGpu)
+    target_link_libraries(ArkeyanWiiRuntime PRIVATE ArkeyanWiiGpu ArkeyanWiiRecompLib ArkeyanRecompGpu)
     sky_quality(ArkeyanWiiRuntime)
 endif()
 
@@ -269,3 +269,6 @@ add_test(NAME ArkeyanGxFifoDirectTest COMMAND ArkeyanGxFifoTest)
 set_tests_properties(ArkeyanGxFifoDirectTest PROPERTIES ENVIRONMENT "SKY_WII_GP_THREAD=0" TIMEOUT 120)
 add_test(NAME ArkeyanGxQueueTest COMMAND ArkeyanGxThreadTest --queue-only)
 set_tests_properties(ArkeyanGxQueueTest PROPERTIES TIMEOUT 120)
+add_test(NAME ArkeyanGxRasterSyntheticTest COMMAND ArkeyanGxRasterTest --standalone)
+add_test(NAME ArkeyanGxEfbSyntheticTest COMMAND ArkeyanGxEfbTest --standalone)
+set_tests_properties(ArkeyanGxRasterSyntheticTest ArkeyanGxEfbSyntheticTest PROPERTIES TIMEOUT 120)

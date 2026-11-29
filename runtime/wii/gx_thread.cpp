@@ -67,8 +67,13 @@ namespace wii::gx
             if (entry.linked)
                 m_processor.Feed(static_cast<uint8_t*>(entry.context), entry.bytes, GatherLine);
         }
-        else if (entry.callback != nullptr)
-            entry.callback(entry.context, entry.value);
+        else
+        {
+            if (m_processor.onFinish)
+                m_processor.onFinish();
+            if (entry.callback != nullptr)
+                entry.callback(entry.context, entry.value);
+        }
     }
 
     void GpQueue::Run()
@@ -133,7 +138,8 @@ namespace wii::gx
     void DrawDone()
     {
         FlushGather();
-        Queue().Drain();
+        const uint64_t marker = Queue().Marker(nullptr, nullptr, 0);
+        Queue().Wait(marker);
     }
 
     void QueueMarker(uint8_t* base, GpQueue::Callback callback, uint32_t value)

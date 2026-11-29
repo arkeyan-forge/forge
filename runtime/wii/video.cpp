@@ -2,6 +2,7 @@
 #include "wii/gx_efb.h"
 #include "wii/gx_fifo.h"
 #include "wii/gx_raster.h"
+#include "wii/gx_gpu.h"
 #include "wii/memory_map.h"
 #include "wii/remote.h"
 #include "gpu/gpu.h"
@@ -17,7 +18,12 @@ namespace wii::video
     namespace
     {
         SDL_Window* g_window = nullptr;
-        bool g_ready = false;
+        bool g_ready = false, g_useGpu = false;
+        gx::GpuRenderer& TheGpuRenderer()
+        {
+            static auto* renderer = std::make_unique<gx::GpuRenderer>().release();
+            return *renderer;
+        }
         uint8_t* g_base = nullptr; // the guest's memory, which the copies write
         gx::Efb& TheEfb()
         {
@@ -93,13 +99,17 @@ namespace wii::video
 
         void OnCopy(uint32_t bp52)
         {
-            if ((bp52 & gx::copy::ToXfb) == 0)
-            {
-                gx::CopyToTexture(TheEfb(), g_base, gx::Processor().BpRegisters());
-                return;
-            }
             gx::XfbCopy done;
-            if (gx::CopyToXfb(TheEfb(), g_base, gx::Processor().BpRegisters(), done))
+            bool copied;
+            if (g_useGpu)
+                copied = TheGpuRenderer().Copy(gx::Processor(), g_base, done);
+            else if ((bp52 & gx::copy::ToXfb) != 0)
+                copied = gx::CopyToXfb(TheEfb(), g_base, gx::Processor().BpRegisters(), done);
+            else
+            {
+                copied = gx::CopyToTexture(TheEfb(), g_base, gx::Processor().BpRegisters());
+            }
+            if (copied && (bp52 & gx::copy::ToXfb) != 0)
             {
                 g_copies[g_nextCopy] = done;
                 g_nextCopy = (g_nextCopy + 1) % Remembered;
@@ -110,6 +120,24 @@ namespace wii::video
     bool Start(const char* title, uint8_t* base)
     {
         g_base = base;
+        gx::CommandProcessor& gp = gx::Processor();
+        gp.onCopy = OnCopy;
+        gp.onFinish = [] {
+            if (g_useGpu)
+                gpu::GxFinish();
+        };
+        gp.onBp = [](uint8_t index, uint32_t value) {
+            TheRasterizer().Bp(index, value);
+            if (g_useGpu)
+                TheGpuRenderer().Bp(index, value);
+        };
+        gp.onDraw = [](const gx::DrawCall& draw) {
+            if (g_useGpu)
+                TheGpuRenderer().Draw(gx::Processor(), g_base, draw);
+            else
+                TheRasterizer().Draw(gx::Processor(), g_base, draw, TheEfb());
+        };
+
         if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
         {
             fprintf(stderr, "[video] SDL: %s\n", SDL_GetError());
@@ -131,15 +159,13 @@ namespace wii::video
             SDL_DestroyProperties(properties);
         }
         g_ready = g_window != nullptr && gpu::Init(g_window);
+        g_useGpu = gx::UseGpuRenderer(g_ready, skyenv::Get("SKY_WII_RENDERER")) && TheGpuRenderer().Start();
+        fprintf(stderr, "[gx] renderer %s\n", g_useGpu ? "gpu" : "cpu");
         if (!g_ready)
         {
             fprintf(stderr, "[video] no window or renderer: %s\n", SDL_GetError());
             return false;
         }
-        gx::CommandProcessor& gp = gx::Processor();
-        gp.onCopy = OnCopy;
-        gp.onBp = [](uint8_t index, uint32_t value) { TheRasterizer().Bp(index, value); };
-        gp.onDraw = [](const gx::DrawCall& draw) { TheRasterizer().Draw(gx::Processor(), g_base, draw, TheEfb()); };
         fprintf(stderr, "[video] %s\n", gpu::BackendName());
         return true;
     }
@@ -176,6 +202,13 @@ namespace wii::video
         const uint32_t cached = 0x80000000u | physical;
         if (!InMemory(cached, shown.stride * shown.height))
             return;
+        if (g_useGpu && skyenv::Get("SKY_WII_FRAMES") == nullptr)
+            if (auto* image = TheGpuRenderer().Display(base, address))
+            {
+                ++g_shown;
+                gpu::Present(image);
+                return;
+            }
         if (g_image == nullptr || g_imageWidth != shown.width || g_imageHeight != shown.height)
         {
             if (g_image != nullptr)

@@ -1,4 +1,5 @@
 #include "gpu/gpu.h"
+#include "gpu/gx.h"
 #include "gpu/auto_scale.h"
 #include "gpu/buffer_cache.h"
 #include "gpu/context.h"
@@ -410,6 +411,7 @@ namespace gpu::detail
         g_context->retiredStaging.clear();
         g_context->stagingUsed = 0;
         DrawFrameDone();
+        GxFrameDone();
     }
 
     // Runs what was recorded and waits for the whole frame.
@@ -488,6 +490,7 @@ namespace gpu::detail
         std::swap(c.acquireSemaphore, previous.acquireSemaphore);
         c.stagingUsed = 0;
         DrawFrameDone();
+        GxFrameDone();
     }
 
     void Transition(
@@ -1100,6 +1103,13 @@ bool gpu::Init(SDL_Window* window, uint32_t width, uint32_t height)
     Context& c = *g_context;
     c.window = window;
 #if defined(ARKEYAN_METAL)
+    // A missing device leaves the backend's device-name query with no string.
+    if (!PlatformHasMetalDevice())
+    {
+        fprintf(stderr, "[gpu] no Metal device\n");
+        g_context.reset();
+        return false;
+    }
     c.renderInterface = CreateMetalInterface();
 #elif defined(PLUME_D3D12_COREWINDOW)
     D3D12EnableDred();
@@ -1246,6 +1256,7 @@ void gpu::Shutdown()
     if (g_context->recording || g_context->submitted != 0 || g_context->previous.submitted != 0)
         Submit();
     fsr::Shutdown();
+    GxShutdown();
     DrawShutdown();
     BufferCacheShutdown();
     ShutdownUploads();

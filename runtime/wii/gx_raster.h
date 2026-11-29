@@ -9,6 +9,7 @@
 #include "wii/gx_vertex.h"
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <vector>
 
 namespace wii::gx
@@ -40,11 +41,23 @@ namespace wii::gx
             float clip[4];
         };
 
+        struct PreparedTriangle
+        {
+            Screen a, b, c;
+            int32_t x0, x1, y0, y1;
+            float inverseArea;
+            bool edgeA, edgeB, edgeC;
+        };
+        std::span<const PreparedTriangle> Prepare(
+            const CommandProcessor& gp, const uint8_t* base, const DrawCall& draw);
+        const int32_t* TevRegisters() const { return &tevRegisters[0][0]; }
+        const int32_t* KonstRegisters() const { return &konstRegisters[0][0]; }
+
     private:
         struct Texture
         {
-            uint32_t address = 0, width = 0, height = 0, format = ~0u, mode = 0;
-            std::vector<uint8_t> rgba, encoded;
+            uint32_t address = 0, width = 0, height = 0, format = ~0u, mode = 0, palette = 0;
+            std::vector<uint8_t> rgba, encoded, paletteBytes;
             bool valid = false;
         };
         struct TevPart
@@ -53,7 +66,8 @@ namespace wii::gx
             {
                 General,
                 Pass,
-                Multiply
+                Multiply,
+                Compare
             };
             uint8_t source[4][4] = {}, destination = 0, scale = 0;
             int16_t bias = 0, minimum = 0, maximum = 255;
@@ -69,13 +83,6 @@ namespace wii::gx
             uint32_t coordinate = 0, channel = 0, sample = 0;
             int32_t konst[4] = {};
             bool multiply = false;
-        };
-        struct PreparedTriangle
-        {
-            Screen a, b, c;
-            int32_t x0, x1, y0, y1;
-            float inverseArea;
-            bool edgeA, edgeB, edgeC;
         };
         struct Workers;
         const Texture& Map(const CommandProcessor& gp, const uint8_t* base, uint32_t map);

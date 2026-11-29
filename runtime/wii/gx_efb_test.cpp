@@ -208,6 +208,7 @@ namespace
         uint8_t* destination = g_base + TextureAddress;
         std::fill_n(destination - 32, stride * rows + 64, uint8_t(0xCD));
         EXPECT(CopyToTexture(efb, g_base, bp));
+        EXPECT(SampledCopyOf(bp).size == 0);
         std::vector<uint8_t> tiled(size_t(rowBytes) * rows), rgba(size_t(width) * height * 4);
         for (uint32_t row = 0; row < rows; ++row)
         {
@@ -227,6 +228,18 @@ namespace
                 for (uint32_t c = 0; c < 4; ++c)
                     EXPECT(std::abs(int(rgba[4 * (y * width + x) + c]) - int(expected[c])) <= int(tolerance[c]));
             }
+        bp[0x4D] = rowBytes / 32;
+        const SampledCopy sampled = SampledCopyOf(bp);
+        if (test.depth || test.format > 6)
+            EXPECT(sampled.size == 0);
+        else
+        {
+            EXPECT(sampled.address == (TextureAddress & 0x1FFFFFFF));
+            EXPECT(sampled.width == width && sampled.height == height && sampled.format == test.format);
+            EXPECT(sampled.size == tiled.size());
+            EXPECT(CopyToTexture(efb, g_base, bp));
+            EXPECT(memcmp(tiled.data(), destination, tiled.size()) == 0);
+        }
     }
 
     void Textures(Efb& efb)
@@ -304,6 +317,7 @@ namespace
             efb.Clear(0x87654321, 0xABCDEF, 0, 0, EfbWidth, EfbHeight);
             std::fill_n(g_base + TextureAddress, 256, uint8_t(0xCD));
             EXPECT(!CopyToTexture(efb, g_base, bp));
+            EXPECT(SampledCopyOf(bp).size == 0);
             EXPECT(std::all_of(
                 g_base + TextureAddress, g_base + TextureAddress + 256, [](uint8_t v) { return v == 0xCD; }));
             EXPECT(
