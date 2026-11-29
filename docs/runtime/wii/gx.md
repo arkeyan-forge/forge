@@ -110,6 +110,13 @@ culled and drawn as a triangle fan, with perspective-correct colour and texture 
 projections (`w = 1`) keep their existing path without near clipping. The triangle and cull counters count input
 triangles, including those split into a fan; a triangle removed by clipping produces no pixels.
 
+After triangle setup and texture decode, a persistent pool draws disjoint horizontal bands in triangle order,
+then waits for every band and sums private worker counters. The default is hardware concurrency minus one,
+clamped to 1-8 including the caller; `SKY_WII_RASTER_THREADS` overrides it, with 1 selecting serial rendering. Draws below
+4096 pixels of summed scissored bounding boxes, or with fewer rows than threads, stay on the caller. Scratch
+buffers retain capacity. Tests compare complete colour/depth arrays and counters at 1 and 4 threads, including
+overlapping blended triangles, changing and invalid textures, and clipped fans.
+
 GX's clip-space depth from `-w` to `0` maps to the viewport's depth range. Both transformed vertex depths and the
 interpolated pixel depth are clamped to `0..0xFFFFFF`, the latter before comparison and writing to the EFB. This
 keeps far-plane roundoff from rejecting pixels against a buffer cleared to `0xFFFFFF` with a less-or-equal test.

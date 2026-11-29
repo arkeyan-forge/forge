@@ -1,9 +1,16 @@
 #include "wii/gx_raster.h"
+#include "host/env.h"
 #include "wii/gx_texture.h"
 #include "wii/memory_map.h"
 #include <algorithm>
+#include <array>
 #include <bit>
+#include <charconv>
 #include <cmath>
+#include <condition_variable>
+#include <mutex>
+#include <string_view>
+#include <thread>
 
 namespace wii::gx
 {
@@ -41,7 +48,139 @@ namespace wii::gx
             out.y = yOrigin - ScreenOffset + out.clip[1] * out.inverseW * ht;
             out.z = std::clamp(farZ + out.clip[2] * out.inverseW * zRange, 0.0f, 16777215.0f);
         }
-    } // namespace
+
+        constexpr uint32_t MaxRasterThreads = 8;
+        constexpr uint64_t ParallelPixels = 4096;
+
+        uint32_t RasterThreads(uint32_t requested)
+        {
+            if (requested != 0)
+                return std::clamp(requested, 1u, MaxRasterThreads);
+            if (const char* value = skyenv::Get("SKY_WII_RASTER_THREADS"))
+            {
+                const std::string_view text(value);
+                const auto result = std::from_chars(text.data(), text.data() + text.size(), requested);
+                if (result.ec == std::errc{} && result.ptr == text.data() + text.size() && requested != 0)
+                    return std::min(requested, MaxRasterThreads);
+            }
+            const uint32_t available = std::thread::hardware_concurrency();
+            return std::clamp(available > 1 ? available - 1 : 1u, 1u, MaxRasterThreads);
+        }
+    }
+
+    struct Rasterizer::Workers
+    {
+        struct alignas(64) Band
+        {
+            RasterStats counts;
+        };
+
+        Rasterizer& m_rasterizer;
+        const uint32_t m_count;
+        std::array<std::thread, MaxRasterThreads - 1> m_threads;
+        std::array<Band, MaxRasterThreads> m_bands;
+        std::mutex m_mutex;
+        std::condition_variable m_ready, m_done;
+        const CommandProcessor* m_processor = nullptr;
+        Efb* m_target = nullptr;
+        int32_t m_firstY = 0, m_lastY = 0;
+        uint32_t m_pending = 0;
+        uint64_t m_generation = 0;
+        bool m_stopping = false;
+
+        Workers(Rasterizer& owner, uint32_t threadCount) : m_rasterizer(owner), m_count(threadCount)
+        {
+            try
+            {
+                for (uint32_t i = 1; i < m_count; ++i)
+                    m_threads[i - 1] = std::thread([this, i] { Work(i); });
+            }
+            catch (...)
+            {
+                Stop();
+                throw;
+            }
+        }
+
+        ~Workers() { Stop(); }
+
+        void Stop()
+        {
+            {
+                const std::lock_guard lock(m_mutex);
+                m_stopping = true;
+            }
+            m_ready.notify_all();
+            for (auto& thread : m_threads)
+                if (thread.joinable())
+                    thread.join();
+        }
+
+        void Render(uint32_t index)
+        {
+            const int32_t height = m_lastY - m_firstY;
+            const int32_t begin = m_firstY + height * int32_t(index) / int32_t(m_count);
+            const int32_t end = m_firstY + height * int32_t(index + 1) / int32_t(m_count);
+            m_rasterizer.RasterBand(*m_processor, *m_target, begin, end, m_bands[index].counts);
+        }
+
+        void Work(uint32_t index)
+        {
+            uint64_t seen = 0;
+            std::unique_lock lock(m_mutex);
+            for (;;)
+            {
+                m_ready.wait(lock, [&] { return m_stopping || m_generation != seen; });
+                if (m_stopping)
+                    return;
+                seen = m_generation;
+                lock.unlock();
+                Render(index);
+                lock.lock();
+                if (--m_pending == 0)
+                    m_done.notify_one();
+            }
+        }
+
+        void Run(const CommandProcessor& gp, Efb& efb, int32_t begin, int32_t end)
+        {
+            {
+                const std::lock_guard lock(m_mutex);
+                m_processor = &gp;
+                m_target = &efb;
+                m_firstY = begin;
+                m_lastY = end;
+                for (auto& band : m_bands)
+                    band.counts = {};
+                m_pending = m_count - 1;
+                ++m_generation;
+            }
+            m_ready.notify_all();
+            Render(0);
+            {
+                std::unique_lock lock(m_mutex);
+                m_done.wait(lock, [&] { return m_pending == 0; });
+            }
+            for (uint32_t i = 0; i < m_count; ++i)
+            {
+                const RasterStats& counts = m_bands[i].counts;
+                m_rasterizer.stats.triangles += counts.triangles;
+                m_rasterizer.stats.culled += counts.culled;
+                m_rasterizer.stats.pixels += counts.pixels;
+                m_rasterizer.stats.textured += counts.textured;
+                m_rasterizer.stats.badTextures += counts.badTextures;
+            }
+        }
+    };
+
+    Rasterizer::Rasterizer(uint32_t threadCount)
+    {
+        const uint32_t count = RasterThreads(threadCount);
+        if (count > 1)
+            m_workers = std::make_unique<Workers>(*this, count);
+    }
+
+    Rasterizer::~Rasterizer() = default;
 
     static Rasterizer::Screen ToClip(const CommandProcessor& gp, const Vertex& vertex)
     {
@@ -237,7 +376,7 @@ namespace wii::gx
         }
     } // namespace
 
-    void Rasterizer::Triangle(const CommandProcessor& gp, const Screen& a, const Screen& b, const Screen& c, Efb& efb)
+    void Rasterizer::Triangle(const CommandProcessor& gp, const Screen& a, const Screen& b, const Screen& c)
     {
         stats.triangles++;
         Screen polygon[9] = { a, b, c }, clipped[9];
@@ -307,11 +446,10 @@ namespace wii::gx
             return;
         }
         for (uint32_t i = 1; i + 1 < count; ++i)
-            RasterTriangle(gp, polygon[0], polygon[i], polygon[i + 1], efb);
+            PrepareTriangle(gp, polygon[0], polygon[i], polygon[i + 1]);
     }
 
-    void Rasterizer::RasterTriangle(
-        const CommandProcessor& gp, const Screen& a, const Screen& b, const Screen& c, Efb& efb)
+    void Rasterizer::PrepareTriangle(const CommandProcessor& gp, const Screen& a, const Screen& b, const Screen& c)
     {
         const float area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y);
         if (area == 0)
@@ -328,25 +466,6 @@ namespace wii::gx
         if (x0 > x1 || y0 > y1)
             return;
 
-        const uint32_t genMode = gp.Bp(0x00);
-        const uint32_t stages = ((genMode >> 10) & 0xF) + 1;
-        const uint32_t zMode = gp.Bp(0x40), blend = gp.Bp(0x41), alphaTest = gp.Bp(0xF3);
-
-        // The textures each stage samples, looked up once.
-        const Texture* stageTexture[16] = {};
-        uint32_t stageCoordinate[16] = {}, stageChannel[16] = {};
-        for (uint32_t s = 0; s < stages; s++)
-        {
-            const uint32_t order = gp.Bp(uint8_t(0x28 + s / 2)) >> ((s & 1) * 12);
-            stageCoordinate[s] = (order >> 3) & 7;
-            stageChannel[s] = (order >> 7) & 7;
-            if ((order >> 6) & 1)
-            {
-                const Texture& texture = Map(gp, base_, order & 7);
-                stageTexture[s] = texture.valid ? &texture : nullptr;
-            }
-        }
-
         const float inverseArea = 1 / area;
         // A shared edge belongs to just one triangle: include top/left edges, for either winding.
         auto topLeft = [area](const Screen& from, const Screen& to) {
@@ -355,6 +474,27 @@ namespace wii::gx
             return dy < 0 || (dy == 0 && dx > 0);
         };
         const bool edgeA = topLeft(b, c), edgeB = topLeft(c, a), edgeC = topLeft(a, b);
+        m_triangles.push_back({ a, b, c, x0, x1, y0, y1, inverseArea, edgeA, edgeB, edgeC });
+    }
+
+    void Rasterizer::RasterBand(
+        const CommandProcessor& gp, Efb& efb, int32_t firstY, int32_t lastY, RasterStats& counts) const
+    {
+        for (const auto& triangle : m_triangles)
+            if (triangle.y0 < lastY && triangle.y1 >= firstY)
+                RasterTriangle(gp, triangle, efb, firstY, lastY, counts);
+    }
+
+    void Rasterizer::RasterTriangle(const CommandProcessor& gp, const PreparedTriangle& triangle, Efb& efb,
+        int32_t firstY, int32_t lastY, RasterStats& counts) const
+    {
+        const Screen &a = triangle.a, &b = triangle.b, &c = triangle.c;
+        const int32_t x0 = triangle.x0, x1 = triangle.x1;
+        const int32_t y0 = std::max(triangle.y0, firstY), y1 = std::min(triangle.y1, lastY - 1);
+        const float inverseArea = triangle.inverseArea;
+        const bool edgeA = triangle.edgeA, edgeB = triangle.edgeB, edgeC = triangle.edgeC;
+        const uint32_t stages = ((gp.Bp(0x00) >> 10) & 0xF) + 1;
+        const uint32_t zMode = gp.Bp(0x40), blend = gp.Bp(0x41), alphaTest = gp.Bp(0xF3);
         for (int32_t y = y0; y <= y1; y++)
             for (int32_t x = x0; x <= x1; x++)
             {
@@ -381,18 +521,18 @@ namespace wii::gx
                 for (uint32_t s = 0; s < stages; s++)
                 {
                     int32_t rasterised[4] = { 0, 0, 0, 0 }, texel[4] = { 255, 255, 255, 255 }, konst[4];
-                    const uint32_t channel = stageChannel[s];
+                    const uint32_t channel = m_stageChannel[s];
                     if (channel < 2)
                         for (int ch = 0; ch < 4; ch++)
                             rasterised[ch] = int32_t(
                                 pa * a.colour[channel][ch] + pb * b.colour[channel][ch] + pc * c.colour[channel][ch]);
-                    if (stageTexture[s] != nullptr)
+                    if (m_stageTexture[s] != nullptr)
                     {
-                        const uint32_t n = stageCoordinate[s];
+                        const uint32_t n = m_stageCoordinate[s];
                         const float ts = pa * a.texture[n][0] + pb * b.texture[n][0] + pc * c.texture[n][0];
                         const float tt = pa * a.texture[n][1] + pb * b.texture[n][1] + pc * c.texture[n][1];
-                        Sample(stageTexture[s]->rgba, stageTexture[s]->width, stageTexture[s]->height,
-                            stageTexture[s]->mode, ts, tt, texel);
+                        Sample(m_stageTexture[s]->rgba, m_stageTexture[s]->width, m_stageTexture[s]->height,
+                            m_stageTexture[s]->mode, ts, tt, texel);
                     }
                     const uint32_t ksel = gp.Bp(uint8_t(0xF6 + s / 2)) >> ((s & 1) * 10);
                     for (int ch = 0; ch < 3; ch++)
@@ -520,7 +660,7 @@ namespace wii::gx
                     destination[3] = out[3];
                 pixel = uint32_t(destination[0]) | uint32_t(destination[1]) << 8 | uint32_t(destination[2]) << 16 |
                         uint32_t(destination[3]) << 24;
-                stats.pixels++;
+                counts.pixels++;
             }
     }
 
@@ -552,7 +692,7 @@ namespace wii::gx
     void Rasterizer::Draw(const CommandProcessor& gp, const uint8_t* base, const DrawCall& draw, Efb& efb)
     {
         draws++;
-        base_ = base;
+        m_triangles.clear();
         const uint32_t count = TriangleListSize(draw.primitive, draw.count);
         if (count == 0)
             return;
@@ -565,6 +705,35 @@ namespace wii::gx
         indices.resize(count);
         TriangleList(draw.primitive, draw.count, 0, indices.data());
         for (uint32_t i = 0; i + 2 < count; i += 3)
-            Triangle(gp, screen[indices[i]], screen[indices[i + 1]], screen[indices[i + 2]], efb);
+            Triangle(gp, screen[indices[i]], screen[indices[i + 1]], screen[indices[i + 2]]);
+        if (m_triangles.empty())
+            return;
+
+        const uint32_t stages = ((gp.Bp(0x00) >> 10) & 0xF) + 1;
+        for (uint32_t s = 0; s < stages; ++s)
+        {
+            const uint32_t order = gp.Bp(uint8_t(0x28 + s / 2)) >> ((s & 1) * 12);
+            m_stageCoordinate[s] = (order >> 3) & 7;
+            m_stageChannel[s] = (order >> 7) & 7;
+            m_stageTexture[s] = nullptr;
+            if ((order >> 6) & 1)
+            {
+                const Texture& texture = Map(gp, base, order & 7);
+                m_stageTexture[s] = texture.valid ? &texture : nullptr;
+            }
+        }
+
+        uint64_t pixels = 0;
+        int32_t firstY = int32_t(EfbHeight), lastY = 0;
+        for (const auto& triangle : m_triangles)
+        {
+            pixels += uint64_t(triangle.x1 - triangle.x0 + 1) * uint64_t(triangle.y1 - triangle.y0 + 1);
+            firstY = std::min(firstY, triangle.y0);
+            lastY = std::max(lastY, triangle.y1 + 1);
+        }
+        if (m_workers && pixels >= ParallelPixels && lastY - firstY >= int32_t(m_workers->m_count))
+            m_workers->Run(gp, efb, firstY, lastY);
+        else
+            RasterBand(gp, efb, firstY, lastY, stats);
     }
 }
