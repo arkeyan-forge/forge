@@ -204,7 +204,9 @@ hat, and the same figure with a wrong checksum was refused, see below.]
   giving a hat in play not observed: the same rule [?]); the Toy Box and the launcher's Edit give hats with it.
 - **The files a game opens for a hat**: Giants and Trap Team `outfit\hat_NNN`, NNN the number minus 1 up to 96 and the
   number itself from 97 (`hat_096` does not exist); Swap Force, SuperChargers and Imaginators `archives\<name>_hatdata.pak`,
-  the tracker's `_hat`; the icons are the trackers' `_iconJuiceMaterial` (Swap Force's in `archives/collectibleicons.pak`).
+  the tracker's `_hat`; the icons are the trackers' `_iconJuiceMaterial` (SuperChargers': the binary tracker's word 3, a
+  handle into `EXNM`, the hat's number at word 33), named in the catalogue's `hat_icons` and read by
+  [game_art.md](game_art.md) (`hats`).
 - **The names** (`hat_names` in the catalogue): 1-96 in English and the ten other languages from Giants' disc (`HatName(NN)`,
   NN the number minus 1, in `permanent/global.bld`'s language packs); 97-253 in French and Dutch from Trap Team's
   (`HatName(NNN)`, numbered as its files); the English of 97-280 from the public notes above, checked against the French and

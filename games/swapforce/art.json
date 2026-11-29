@@ -29,6 +29,7 @@
     { "archive": "archives/characterillustrations.pak", "folder": "materialinstances\\wiiportraits\\", "ending": "stormbird_wii_material.igz" },
     { "archive": "archives/characterillustrations.pak", "folder": "materialinstances\\wiiportraits\\", "ending": "vampire_wii_material.igz" },
     { "archive": "archives/characterillustrations.pak", "folder": "materialinstances\\wiiportraits\\", "ending": "altdecocowboybelt_wii_material.igz" } ] },
+  "hats": { "materials": [ { "archive": "archives/collectibleicons.pak", "folder": "materialinstances\\haticon_" } ] },
   "icons": {
     "element_air": { "archive": "archives/permanent.pak", "entry": "textures\\juicestandard_dn_air_10" },
     "element_earth": { "archive": "archives/permanent.pak", "entry": "textures\\juicestandard_dn_earth_10" },
