@@ -6,6 +6,7 @@
 #include "wii/os.h"
 #include "wii/processor.h"
 #include "ppc_recomp_shared.h"
+#include "wii/translated_bounds.h"
 #include <cstdio>
 #include <cstring>
 #include <unordered_map>

@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 XENON = Path("thirdparty/XenonRecomp")
 TEMPLATE = XENON / "XenonUtils/ppc_context.h"
 WORK = Path(".scratch/abi")
-GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators")
+GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing")
 
 
 class Failure(Exception):
@@ -88,6 +88,45 @@ def emit(emitter, config, destination):
     run([emitter, config, TEMPLATE, destination])
 
 
+def guest_names(sources):
+    # Ignore comments and string/character literals; only C++ identifiers name guest functions.
+    non_code = re.compile(r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'', re.S)
+    names = set()
+    for source in sources:
+        code = non_code.sub(" ", source.read_text())
+        names.update(re.findall(r"\bsub_[0-9A-Fa-f]{8}\b", code))
+    return names
+
+
+def wii_sources():
+    # Walk only host sources, pruning translation and private folders before looking at their contents.
+    extensions = {".c", ".cc", ".cpp", ".cxx", ".h", ".hh", ".hpp", ".inl"}
+    for root in (Path("runtime/wii"), Path("games/racing")):
+        for folder, directories, files in os.walk(root):
+            directories[:] = sorted(name for name in directories if name not in {"private", "ppc"})
+            for name in sorted(files):
+                path = Path(folder) / name
+                if path.suffix in extensions:
+                    yield path
+
+
+def shared_header(names):
+    # Recompiler::Recompile's ppc_recomp_shared.h form, with only the host's required declarations.
+    prefix = '#pragma once\n\n#include "ppc_config.h"\n#include "ppc_context.h"\n\n'
+    return prefix + "".join(f"PPC_EXTERN_FUNC({name});\n" for name in sorted(names))
+
+
+def emit_game(game, emitter, destination):
+    emit(emitter, config_for(game), destination)
+    if game == "racing":
+        (destination / "ppc_recomp_shared.h").write_text(shared_header(guest_names(wii_sources())))
+
+
+def declared_names(path):
+    return set(re.findall(r"^[ \t]*PPC_EXTERN_FUNC\([ \t]*(sub_[0-9A-Fa-f]{8})[ \t]*\);[ \t]*$",
+                          path.read_text(), re.M))
+
+
 def policies(path):
     # Compare whole directive lines, preserving order and values and detecting extra/duplicate policy definitions.
     return re.findall(rb"^[ \t]*#[ \t]*define[ \t]+PPC_CONFIG_[A-Z0-9_]+\b[^\r\n]*", path.read_bytes(), re.M)
@@ -118,6 +157,9 @@ def compare_headers(public, translated, cxx, folder):
         raise Failure()
     if policies(public / "ppc_config.h") != policies(translated / "ppc_config.h"):
         raise Failure()
+    if (public / "ppc_recomp_shared.h").is_file():
+        if not declared_names(public / "ppc_recomp_shared.h") <= declared_names(translated / "ppc_recomp_shared.h"):
+            raise Failure()
     if probe(cxx, public, folder / "public-probe") != probe(cxx, translated, folder / "translated-probe"):
         raise Failure()
 
@@ -130,7 +172,7 @@ def compare_game(game, emitter, cxx):
     try:
         with scratch() as folder:
             public = folder / "public"
-            emit(emitter, config_for(game), public)
+            emit_game(game, emitter, public)
             compare_headers(public, translated, cxx, folder)
         print(f"PASS {game}")
         return True
@@ -189,7 +231,7 @@ def rejection_cases(emitter, fixture, cxx):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    emit_parser = commands.add_parser("emit", help="write the two public headers for one game")
+    emit_parser = commands.add_parser("emit", help="write public runtime headers for one game")
     emit_parser.add_argument("game", choices=GAMES)
     emit_parser.add_argument("destination", type=Path)
     check_parser = commands.add_parser("check", help="compare every available private translation, including ABI probes")
@@ -213,7 +255,7 @@ def main():
     try:
         emitter = emitter or build(args.cxx)
         if args.command == "emit":
-            emit(emitter, config_for(args.game), destination)
+            emit_game(args.game, emitter, destination)
             print(f"PASS {args.game}")
             return 0
         if args.command == "check":

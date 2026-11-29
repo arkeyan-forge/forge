@@ -309,14 +309,28 @@ and the minimal FFmpeg. Racing uses `ARKEYAN_WII_PPC_DIR` and the `ArkeyanWiiRun
 has no Xbox image hashes. The kit's version is `version=` in `make_kit.sh`; `kit.txt`
 gets `platform`, `version`, `build`, `games`, `zig` (Linux) or `llvm_mingw` (Windows and macOS),
 `game_version.<id>` and `ppc_config_sha256.<id>` per game and one `ppc_context_sha256`. `KIT_LAYOUT_RECORD=1` (#72, off by
-default), with an Xbox-only `KIT_GAMES` list, builds a format-2 kit from public sources only: the runtimes compiled with `ARKEYAN_LAYOUT_RECORD`, without a
-record object, against the headers `tools/abi/headers.py` emits (`build-kit-abi/<id>/`); no `private/<id>/ppc`, no
+default), including `KIT_GAMES=racing` or mixed Xbox/Wii lists, builds a format-2 kit from public sources only: Xbox
+runtimes compile with `ARKEYAN_LAYOUT_RECORD`, without a record object, and the Wii runtime keeps that option off.
+All compile against the headers `tools/abi/headers.py` emits (`build-kit-abi/<id>/`); no `private/<id>/ppc`, no
 disc variable, no `fingerprints.txt`; `share/guest_layout.h`, `kit_format=2`, `layout_record=1` and the ABI ids
-`abi.context`, `abi.policy.<id>` ([kit_contract.md](../release/launcher/kit_contract.md)). It runs from a checkout with no
+`abi.context`, `abi.policy.<id>` (including `abi.policy.racing`, with no legacy header hashes;
+[kit_contract.md](../release/launcher/kit_contract.md)). Racing's public `ppc_config.h` and `ppc_context.h` use the same
+emitter as Xbox with its 750CL paired-single policy. Its public `ppc_recomp_shared.h` contains only
+`PPC_EXTERN_FUNC(sub_XXXXXXXX);` declarations scanned each time from the C++ sources in `runtime/wii/` and
+`games/racing/`, including `GAME_HOOK_*` targets in `addresses.h`; no translated code, image/code bounds or
+`ppc_module_link.h`. `hooks.cpp` builds without that optional header; the builder still checks the player's module
+link at install. Wii installs add no code layout record. `headers.py check` compares the public context, policies and
+ABI probes with each available local translation and checks that the public Wii declarations are a subset of its
+shared header; absent translations are skipped. The public Wii runtime obtains function-table bounds through
+`runtime/wii/translated_bounds.h`: the existing forced include `gather_pipe.h` emits the accessors from the player's
+generated constants when compiling translated objects. No bound values or extra layout object ship in the kit;
+builds against private headers retain their constants. It runs from a checkout with no
 `private/`: `KIT_DEPS=<folder>` holds llvm-mingw (`toolchains/`), the FFmpeg prefixes and source (`ffmpeg/`); the Linux
 container mounts it, and `KIT_SCAN_WORDS`, when they are outside the checkout. `KIT_HEADERS_FROM_PRIVATE=1` builds the
 same kit against `private/<id>/ppc` (the parity gate only): `python3 -I tools/tree_parity.py <that kit> <public kit>
---rules tools/parity/public.rules` must find every file identical. Compare a record kit with the default kit with
+--rules tools/parity/public.rules` must find every file identical for Xbox games. Racing's public runtime uses the
+accessors and omits the private module-link check, so its runtime objects differ from a private-header build.
+Compare a record kit with the default kit with
 `--rules tools/parity/kit.rules`, and two installs of one disc with `tools/parity/install.rules`. `linux` runs in Docker on any host: it builds the image `arkeyan-kit-linux-<arch>` from `tools/linux/kit.Dockerfile` (Ubuntu
 24.04 for the Docker host's architecture, amd64 or arm64, zig 0.17.0 for that host checked by SHA-256; the x86-64 inputs
 from Ubuntu's amd64 packages: `libz.a`, the -dev headers SDL's configure looks for, binutils for x86-64, and the runtime
