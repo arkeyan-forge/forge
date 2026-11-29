@@ -1,6 +1,7 @@
 #include "wii/remote.h"
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 
@@ -14,6 +15,19 @@ namespace wii::remote
                 at[i] = uint8_t(value >> (24 - 8 * i));
         }
         void PutFloat(uint8_t* at, float value) { Put32(at, std::bit_cast<uint32_t>(value)); }
+
+        float Stick(int16_t axis, bool invert = false)
+        {
+            constexpr float DeadZone = 0.2f;
+            const float value = float(axis) / (axis < 0 ? 32768.0f : 32767.0f);
+            const float magnitude = std::abs(value);
+            if (magnitude <= DeadZone)
+                return 0.0f;
+            const float result = std::copysign((magnitude - DeadZone) / (1.0f - DeadZone), value);
+            return invert ? -result : result;
+        }
+
+        float Trigger(int16_t axis) { return float(std::max<int16_t>(axis, 0)) / 32767.0f; }
 
         uint32_t ButtonNamed(char name)
         {
@@ -41,6 +55,9 @@ namespace wii::remote
             constexpr uint32_t Hold = 0x00, Trigger = 0x04, Release = 0x08, Acceleration = 0x0C,
                                AccelerationValue = 0x18;
             constexpr uint32_t DeviceType = 0x5C, Error = 0x5D;
+            constexpr uint32_t ClassicHold = 0x60, ClassicTrigger = 0x64, ClassicRelease = 0x68;
+            constexpr uint32_t LeftX = 0x6C, LeftY = 0x70, RightX = 0x74, RightY = 0x78;
+            constexpr uint32_t LeftTrigger = 0x7C, RightTrigger = 0x80;
         }
     }
 
@@ -99,22 +116,59 @@ namespace wii::remote
         return true;
     }
 
+    void Remote::SetHostGamepad(const Gamepad& gamepad)
+    {
+        std::lock_guard lock(m_gamepadMutex);
+        m_gamepad = gamepad;
+    }
+
+    uint32_t Remote::DeviceType() const
+    {
+        std::lock_guard lock(m_gamepadMutex);
+        return m_gamepad.connected ? 2 : 0;
+    }
+
     void Remote::Sample(uint8_t* status)
     {
-        uint32_t buttons = host.load(std::memory_order_relaxed);
-        for (const Press& press : script)
-            if (reads >= press.first && reads - press.first < press.count)
+        Gamepad gamepad;
+        {
+            std::lock_guard lock(m_gamepadMutex);
+            gamepad = m_gamepad;
+        }
+        uint32_t buttons = m_host.load(std::memory_order_relaxed);
+        for (const Press& press : m_script)
+            if (m_reads >= press.first && m_reads - press.first < press.count)
                 buttons |= press.buttons;
-        reads++;
+        m_reads++;
         memset(status, 0, StatusSize);
         Put32(status + field::Hold, buttons);
-        Put32(status + field::Trigger, buttons & ~held);
-        Put32(status + field::Release, held & ~buttons);
-        held = buttons;
+        Put32(status + field::Trigger, buttons & ~m_held);
+        Put32(status + field::Release, m_held & ~buttons);
+        m_held = buttons;
         PutFloat(status + field::Acceleration + 4, -1.0f);
         PutFloat(status + field::AccelerationValue, 1.0f);
-        status[field::DeviceType] = 0; // the remote alone, no extension
+        status[field::DeviceType] = gamepad.connected ? 2 : 0;
         status[field::Error] = 0;
+        uint32_t classicButtons = 0;
+        if (gamepad.connected)
+        {
+            const float leftTrigger = Trigger(gamepad.leftTrigger), rightTrigger = Trigger(gamepad.rightTrigger);
+            classicButtons = gamepad.buttons;
+            if (leftTrigger > 0.5f)
+                classicButtons |= classic::L;
+            if (rightTrigger > 0.5f)
+                classicButtons |= classic::R;
+            Put32(status + field::ClassicHold, classicButtons);
+            Put32(status + field::ClassicTrigger, classicButtons & ~m_classicHeld);
+            Put32(status + field::ClassicRelease, m_classicHeld & ~classicButtons);
+            PutFloat(status + field::LeftX, Stick(gamepad.leftX));
+            PutFloat(status + field::LeftY, Stick(gamepad.leftY, true));
+            PutFloat(status + field::RightX, Stick(gamepad.rightX));
+            PutFloat(status + field::RightY, Stick(gamepad.rightY, true));
+            PutFloat(status + field::LeftTrigger, leftTrigger);
+            PutFloat(status + field::RightTrigger, rightTrigger);
+        }
+        m_classicHeld = classicButtons;
     }
 
     Remote& First()
