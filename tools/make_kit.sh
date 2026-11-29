@@ -8,13 +8,14 @@
 # game by the SHA-256 of its default.xex (docs/release/launcher/kit_contract.md).
 #
 #   tools/make_kit.sh [windows] [macos] [linux]        (default: windows and macos)
-#   KIT_GAMES="ssa" tools/make_kit.sh macos            (a kit of some games only; default: the six games)
-#   KIT_LAYOUT_RECORD=1 tools/make_kit.sh macos        (#72, opt-in: kit_format=2, built from public sources only)
+#   KIT_GAMES="ssa" tools/make_kit.sh macos            (a kit of some games only; default: the six Xbox games and racing)
+#   KIT_GAMES="ssa" KIT_LAYOUT_RECORD=1 tools/make_kit.sh macos  (#72: kit_format=2, public sources only, Xbox games)
 #   tools/make_kit.sh prepare; KIT_PREPARED=1 tools/make_kit.sh macos & ...   (the platforms side by side, #20)
 #
 # The default kit needs private/<game>/ppc/ppc_config.h and ppc_context.h of every game (SSA: tools/prepare_game.sh;
 # the others: Arkeyan-Builder's output, docs/release/launcher/kit_contract.md; the runtime is compiled against these two
-# headers: the memory layout constants and XenonRecomp's context; no game code), and refreshes the edition fingerprints
+# headers: the memory layout constants and XenonRecomp's context; no game code). Racing also needs ppc_recomp_shared.h
+# and ppc_module_link.h. The script refreshes the Xbox edition fingerprints
 # from the discs (SSA_ISO...). A KIT_LAYOUT_RECORD=1 kit (docs/release/launcher/kits_without_disc.md, step 4) reads
 # neither: its runtimes are compiled against the headers tools/abi/headers.py emits from public sources, they read the
 # code layout from the record Arkeyan-Builder writes at install, and kit.txt carries the headers' ABI ids; no disc, no
@@ -38,7 +39,7 @@ jobs=${JOBS:-6}
 platforms=${*:-windows macos}
 cd "$root"
 
-games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators}
+games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators racing}
 # The code layout record (#72, docs/release/launcher/kits_without_disc.md, steps 3 and 4): off by default, the kit as
 # before. On: the runtimes' headers from public sources (headers=public), unless KIT_HEADERS_FROM_PRIVATE=1.
 case ${KIT_LAYOUT_RECORD:-0} in
@@ -78,9 +79,13 @@ esac
 # Empty, they clear a launcher an earlier configure of the same build folder cached.
 launchers="-DCMAKE_C_COMPILER_LAUNCHER=$launch -DCMAKE_CXX_COMPILER_LAUNCHER=$launch -DCMAKE_OBJC_COMPILER_LAUNCHER=$launch -DCMAKE_OBJCXX_COMPILER_LAUNCHER=$launch"
 abi=$root/build-kit-abi
-# Where the runtime of game $1 finds its two headers.
+# The Wii host also needs the shared function declarations and the module-link hash.
 ppc_headers() { if [ $headers = private ]; then echo "private/$1/ppc"; else echo "$abi/$1"; fi; }
 for g in $games; do
+    if [ "$g" = racing ] && [ $layout_record = ON ]; then
+        echo "error: racing needs private headers; KIT_LAYOUT_RECORD=1 supports the Xbox games only (set KIT_GAMES)" >&2
+        exit 1
+    fi
     if [ $headers = public ] && [ "${KIT_PREPARED:-0}" != 1 ]; then
         # The Linux kit image has no clang++: zig's builds the host emitter there.
         [ -x /opt/zig/zig ] && [ "$(uname -s)" = Linux ] && emit_cxx="/opt/zig/zig c++" || emit_cxx=${CXX:-clang++}
@@ -88,13 +93,16 @@ for g in $games; do
         python3 -I tools/abi/headers.py emit "$g" "$abi/$g" --cxx "$emit_cxx" > /dev/null ||
             { echo "error: tools/abi/headers.py could not emit the $g headers" >&2; exit 1; }
     fi
-    for header in ppc_config.h ppc_context.h; do
+    required_headers="ppc_config.h ppc_context.h"
+    [ "$g" != racing ] || required_headers="$required_headers ppc_recomp_shared.h ppc_module_link.h"
+    for header in $required_headers; do
         [ -f "$(ppc_headers $g)/$header" ] || { echo "error: no $(ppc_headers $g)/$header: translate the $g disc once (docs/release/launcher/kit_contract.md)" >&2; exit 1; }
     done
     # The player's game folder gets this game's config, hashes and name from games/<g>/game.txt; its hashes must be the
     # ones the runtime's disc check (games/<g>/info.cpp) accepts.
     [ -f "games/$g/game.txt" ] || { echo "error: no games/$g/game.txt" >&2; exit 1; }
     sed -n 's/^version=//p' "games/$g/game.txt" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "error: games/$g/game.txt has no version=X.Y.Z" >&2; exit 1; }
+    [ "$g" != racing ] || continue
     for sha in $(sed -n 's/^xex_sha256=//p' "games/$g/game.txt" | tr ',' ' '); do
         grep -q "$sha" "games/$g/info.cpp" || { echo "error: games/$g/game.txt lists a default.xex hash that games/$g/info.cpp does not" >&2; exit 1; }
     done
@@ -131,6 +139,33 @@ build_runtime() { # <build dir> <game> <cmake args...>
     rb=$1
     game=$2
     shift 2
+    if [ "$game" = racing ]; then
+        stub=$rb/wii-stub
+        runtime=$rb/wii-runtime
+        mkdir -p "$stub"
+        for header in "$(ppc_headers $game)"/ppc_*.h; do
+            cmp -s "$header" "$stub/$(basename "$header")" || cp "$header" "$stub/"
+        done
+        [ -f "$stub/ppc_func_mapping.cpp" ] || : > "$stub/ppc_func_mapping.cpp"
+        # The Xbox targets remain configured for shared host libraries, without compiling their translated code.
+        # shellcheck disable=SC2086
+        cmake -S . -B "$runtime" -G Ninja $launchers -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG $maps" \
+            -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG $maps" -DARKEYAN_KIT_BUILD=ON -DARKEYAN_GAME=ssa \
+            -DARKEYAN_PPC_DIR="$root/$stub" -DARKEYAN_WII_PPC_DIR="$root/$stub" -DARKEYAN_LAYOUT_RECORD=OFF "$@" \
+            > "$rb/runtime-cmake-$game.log" 2>&1 || { tail -20 "$rb/runtime-cmake-$game.log"; exit 1; }
+        ninja -C "$runtime" -t commands ArkeyanWiiRuntime | tail -1 | tr ' ' '\n' | grep -E '\.(obj|o|res|a)$' |
+            grep -v -E '^[-/]' | grep -v 'libArkeyanWiiRecompLib' | sort -u |
+            (cd "$runtime" && xargs nice ninja -j"$jobs") > "$rb/runtime-build-$game.log" 2>&1 ||
+            { tail -30 "$rb/runtime-build-$game.log"; exit 1; }
+        python3 -I tools/arkeyan-builder/kit_commands.py "$game" "$runtime" "$stub" "$rb/kit" ArkeyanWiiRuntime
+        name=$(sed -n 's/^runtime=//p' "games/$game/game.txt")
+        plist=$runtime/$name.app/Contents/Info.plist
+        if [ -f "$plist" ]; then
+            mkdir -p "$rb/kit/res/$game"
+            cp "$plist" "$rb/kit/res/$game/"
+        fi
+        return
+    fi
     mkdir -p "$rb/stub-ppc"
     # Copied only when they differ: a new date would compile their includers again.
     for header in ppc_config.h ppc_context.h; do
@@ -374,6 +409,7 @@ if [ $layout_record = OFF ] && [ -n "${SSA_ISO:-}${GIANTS_ISO:-}${SWAPFORCE_ISO:
         nice ninja -C "$host" ArkeyanEditionPrints >> "$host.log" 2>&1 || { tail -20 "$host.log"; exit 1; }
     mkdir -p private/editions
     for g in $games; do
+        [ "$g" != racing ] || continue
         case $g in
             ssa) disc=${SSA_ISO:-} ;; giants) disc=${GIANTS_ISO:-} ;; swapforce) disc=${SWAPFORCE_ISO:-} ;;
             trapteam) disc=${TRAPTEAM_ISO:-} ;; superchargers) disc=${SUPERCHARGERS_ISO:-} ;; *) disc=${IMAGINATORS_ISO:-} ;;

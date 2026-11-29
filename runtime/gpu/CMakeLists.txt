@@ -21,7 +21,8 @@ target_link_libraries(ArkeyanRecompGpu PUBLIC plume SDL3::SDL3-static PRIVATE li
 
 # The game's shaders, translated from the player's disc by tools/shaders/build_cache.sh (never committed, like ppc/).
 set(ARKEYAN_SHADER_CACHE_SOURCE ${ARKEYAN_PPC_DIR}/shader_cache.cpp)
-if(EXISTS ${ARKEYAN_SHADER_CACHE_SOURCE})
+# The Wii kit renders GX commands and has no Xbox shader-cache library.
+if(EXISTS ${ARKEYAN_SHADER_CACHE_SOURCE} AND NOT (ARKEYAN_KIT_BUILD AND ARKEYAN_WII_PPC_DIR))
     add_library(ArkeyanShaderCache STATIC ${ARKEYAN_SHADER_CACHE_SOURCE})
     target_include_directories(ArkeyanShaderCache PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     # As ArkeyanRecompLib's (top CMakeLists.txt): the kit's shader_cache.args stays the same.
@@ -37,7 +38,7 @@ if(EXISTS ${ARKEYAN_SHADER_CACHE_SOURCE})
         target_sources(ArkeyanRecompGpu PRIVATE ${SMOLV_DIR}/smolv.cpp)
         target_include_directories(ArkeyanRecompGpu PRIVATE ${SMOLV_DIR})
     endif()
-else()
+elseif(NOT (ARKEYAN_KIT_BUILD AND ARKEYAN_WII_PPC_DIR))
     message(WARNING "No ppc/shader_cache.cpp: run tools/shaders/build_cache.sh <disc .iso> to render the game's draws")
 endif()
 

@@ -209,7 +209,34 @@ if(ARKEYAN_WII_PPC_DIR)
     target_include_directories(ArkeyanWiiRuntime SYSTEM BEFORE PRIVATE ${ARKEYAN_WII_PPC_DIR})
     target_include_directories(ArkeyanWiiRuntime SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenonRecomp/XenonUtils)
     target_compile_definitions(ArkeyanWiiRuntime PRIVATE ARKEYAN_GAME_ID="racing")
-    target_link_libraries(ArkeyanWiiRuntime PRIVATE ArkeyanWiiGpu ArkeyanWiiPortalHid ArkeyanWiiRecompLib ArkeyanRecompGpu)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        # memory.h needs XenonUtils' byteswap.h before the C library's header with the same name.
+        target_compile_options(ArkeyanWiiRuntime PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
+    endif()
+    target_link_libraries(ArkeyanWiiRuntime PRIVATE ArkeyanWiiGpu ArkeyanWiiPortalHid ArkeyanWii ArkeyanWiiRecompLib ArkeyanRecompGpu)
+    if(ARKEYAN_KIT_BUILD)
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/games/racing/game.txt)
+        file(STRINGS ${CMAKE_SOURCE_DIR}/games/racing/game.txt wii_runtime REGEX "^runtime=")
+        string(REPLACE "runtime=" "" wii_runtime "${wii_runtime}")
+        set_target_properties(ArkeyanWiiRuntime PROPERTIES OUTPUT_NAME "${wii_runtime}")
+        if(APPLE)
+            set(ARKEYAN_MACOS_MINIMUM ${CMAKE_OSX_DEPLOYMENT_TARGET})
+            if(NOT ARKEYAN_MACOS_MINIMUM)
+                execute_process(COMMAND sw_vers -productVersion OUTPUT_VARIABLE ARKEYAN_MACOS_MINIMUM OUTPUT_STRIP_TRAILING_WHITESPACE)
+                string(REGEX REPLACE "^([0-9]+).*" "\\1.0" ARKEYAN_MACOS_MINIMUM "${ARKEYAN_MACOS_MINIMUM}")
+            endif()
+            file(STRINGS ${CMAKE_SOURCE_DIR}/games/racing/game.txt wii_version REGEX "^version=")
+            string(REPLACE "version=" "" wii_version "${wii_version}")
+            set_target_properties(ArkeyanWiiRuntime PROPERTIES
+                MACOSX_BUNDLE TRUE
+                MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/resources/macos/Info.plist.in
+                MACOSX_BUNDLE_BUNDLE_NAME "${wii_runtime}"
+                MACOSX_BUNDLE_GUI_IDENTIFIER org.arkeyan.racing
+                MACOSX_BUNDLE_SHORT_VERSION_STRING "${wii_version}"
+                MACOSX_BUNDLE_BUNDLE_VERSION "${wii_version}"
+                MACOSX_BUNDLE_ICON_FILE ArkeyanRuntime.icns)
+        endif()
+    endif()
     sky_quality(ArkeyanWiiRuntime)
 endif()
 

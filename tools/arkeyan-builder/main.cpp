@@ -1042,14 +1042,16 @@ namespace
     {
         ReadDisc(build);
         TranslateCode(build);
-        Fail("the Wii host is not in this kit yet; the translated code is saved in the work folder");
     }
 
     // --- code layout record ---------------------------------------------------------------------------------------
 
     // A kit with layout_record= (#72, docs/release/launcher/kits_without_disc.md) has runtimes built with
     // ARKEYAN_LAYOUT_RECORD and no record: the install writes one (runtime/guest_layout.h), which LoadXex checks.
-    bool LayoutRecordKit(const Build& build) { return build.kit.count("layout_record") != 0; }
+    bool LayoutRecordKit(const Build& build)
+    {
+        return build.game.platform != "wii" && build.kit.count("layout_record") != 0;
+    }
 
     const char* const LayoutRecordName = "guest_layout_record";
 
@@ -1515,6 +1517,8 @@ namespace
 
     GameIconFiles GameIcon(const Build& build)
     {
+        if (build.game.platform == "wii")
+            return {};
         fs::path dir = build.work / "icon";
         GameIconFiles files{ build.options.out / "game_icon.png", build.options.out / "game_icon.ico",
             build.options.out / "game_icon.icns" };
@@ -1642,7 +1646,7 @@ namespace
             WriteText(build.options.out / "game.desktop",
                 GameDesktopEntry(build.game.name, Slashes(build.exe), Slashes(build.options.out / "game_icon.png")));
         std::vector<std::string> objects = ObjectList(build);
-        if (build.platform == "windows-x64")
+        if (build.platform == "windows-x64" && build.game.platform != "wii")
             objects.push_back(ExecutableResources(build));
         // The link is fresh when its command (the kit's folder aside) and the content of the kit's libraries are the same.
         std::vector<std::string> command = ExpandTemplate(build, "link.args", objects);
@@ -2249,9 +2253,16 @@ int main(int argc, char** argv)
             return 0;
         }
         build.vars["GAME"] = build.game.id;
-        if (build.game.platform == "wii")
-            TranslateWii(build);
         PrepareToolchain(build);
+        if (build.game.platform == "wii")
+        {
+            TranslateWii(build);
+            Compile(build);
+            Link(build);
+            EndStep();
+            Emit("done", Slashes(build.exe));
+            return 0;
+        }
         ReadDisc(build);
         CardIcons(build);
         TranslateCode(build);

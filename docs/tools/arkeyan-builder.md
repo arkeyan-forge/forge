@@ -6,8 +6,8 @@ The game is never distributed: a player builds it on their own machine from thei
 (`skylanders-kit-<platform>.zip`, made by `tools/make_kit.sh`) holds everything but the game: Arkeyan-Builder (the build driver, so
 the player needs no bash, Python, CMake or git), XenonRecomp and XenosRecomp (the code and shader translators,
 separate programs), the prebuilt runtime of every game (`lib/`, `include/`, `commands/`), `config/<id>/`, `res/`, dxc
-and `licenses/`. Arkeyan-Builder picks the game by the SHA-256 of the disc's `default.xex`, translates the game code and
-shaders, compiles them against that game's runtime and links it. Nothing of the disc is in a kit (`make_kit.sh` refuses
+and `licenses/`. Arkeyan-Builder picks Xbox games by the SHA-256 of the disc's `default.xex`, and Wii games by their
+disc ID. It translates the game code (and Xbox shaders), compiles it against that game's runtime and links it. Nothing of the disc is in a kit (`make_kit.sh` refuses
 `.xex`, `.iso`, `ppc_recomp*`, `shader_cache.cpp`, `.lsa`, `image.bin`), and `tools/kit_scan.sh` refuses anything
 personal (user names, build paths, e-mail addresses) in any file, binaries included.
 
@@ -39,7 +39,7 @@ prints what the disc is, as plain text, and stops ([edition_finder.md](edition_f
 
 **The game's title and filenames.** The `name` and `runtime` fields of each game's metadata are
 `Skylanders Spyro's Adventure`, `Skylanders Giants`, `Skylanders Swap Force`, `Skylanders Trap Team`,
-`Skylanders SuperChargers` and `Skylanders Imaginators`.
+`Skylanders SuperChargers`, `Skylanders Imaginators` and `Skylanders SuperChargers Racing`.
 The executable uses that name (plus `.exe` on Windows); the macOS bundle uses it plus `.app`, and both
 `CFBundleName` and `CFBundleDisplayName` show it. Bundle identifiers stay stable. Process launches use argument
 arrays and response files, so spaces, accented folders and SSA's apostrophe need no shell escaping. **zig (Linux) gets
@@ -60,7 +60,7 @@ After a successful rebuild and signing, Arkeyan-Builder removes the old executab
 keep the old install; settings, saves and launcher shortcuts stay in place. Recorded old paths resolve to the new
 filename beside them until the launcher records the rebuild.
 
-**The game's icon.** The same recipe applies to all six games: the disc's title logo (`art::ReadLogo`),
+**The game's icon.** The same recipe applies to all six Xbox games: the disc's title logo (`art::ReadLogo`),
 cropped at alpha greater than 16, centred on transparency with a margin of 1/24 of the square's size.
 Each size is rendered from the original with area averaging in premultiplied colour.
 Arkeyan-Builder writes the family beside the built game: `game_icon.png` (512 px), `game_icon.ico`
@@ -177,12 +177,27 @@ the translated code and module hash header in `arkeyan-work/ppc/`. Its stamp als
 config, translator and context header, plus an inventory of the generated files. Missing or changed output is
 translated again. No Xbox runtime ABI headers or per-game ABI policy are required for this translation.
 
-There are no shader steps or compiler download for Wii games. After translation the builder emits
-`@error the Wii host is not in this kit yet; the translated code is saved in the work folder` and exits 1 before
-compilation, linking or installation, including on a cached rerun. There is no `@done`. Wii runtime packaging is a later
-step; the default player kit still lists the Xbox games. Wii icon, menu music and HD texture extraction are unsupported.
-`ArkeyanWiiBuilderTest` checks metadata, disc-ID matching, extraction, linking, layout and stamps with synthetic ELF/RSO
-files; `ArkeyanBuilderGuardTest` intercepts the translator to check translation caching, failed retries and the final stop.
+After translation the builder compiles the generated `.cpp` files with `commands/racing/compile.args`, then links
+the objects with `commands/racing/link.args` and the kit's prebuilt Wii host. The forced include of
+`include/wii/gather_pipe.h` comes from the compile template extracted from `ArkeyanWiiRecompLib`; no Wii compiler flags
+are embedded in the builder. `runtime=Skylanders SuperChargers Racing` in `game.txt` names the installed executable
+(and its macOS bundle). A successful link emits `@done <path>` without running the game. Compiler setup and downloads
+use the same platform toolchain as Xbox installs. There are no shader, movie-capture or code-layout-record steps;
+Wii icon, menu music and HD texture extraction are unsupported. macOS uses the kit's neutral bundle icon; Windows
+links without the Xbox icon resource step.
+
+Compilation and linking use the common freshness keys: changes to generated headers, the gather header or compile
+flags rebuild the affected objects; a changed runtime library or link template relinks. Complete unchanged results
+are reused. `ArkeyanWiiBuilderTest` checks metadata, disc-ID matching, extraction, module linking, layout and stamps
+with synthetic ELF/RSO files. `ArkeyanBuilderGuardTest` intercepts child calls to check translation caching, compile
+and link argument lists, freshness keys and failed retries on Windows, macOS and Linux. `ArkeyanKitCommandsTest`
+extracts recipes from tiny synthetic Ninja trees, checks the forced include and shared-library handling, and verifies
+that adding the Wii runtime preserves the Xbox files byte for byte.
+
+The default kit includes `racing` after the six Xbox games. Its host is built in a separate `wii-runtime/` tree against
+all `ppc_*.h` copied from `private/racing/ppc/` into a stub with an empty mapping source. No translated game object
+is built or shipped. `KIT_LAYOUT_RECORD=1` supports Xbox only: select the Xbox games explicitly with `KIT_GAMES`;
+including `racing` in that mode fails before building its runtime.
 
 ## Compile memory
 
@@ -286,14 +301,15 @@ When a portal is listed but cannot be opened, the game logs `[portal] hid: Linux
 
     tools/make_kit.sh [windows] [macos] [linux]
 
-Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers imaginators`). Needs the submodules,
+Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers imaginators racing`). Needs the submodules,
 `private/<id>/ppc/ppc_config.h` and `ppc_context.h` of every game (SSA: `tools/prepare_game.sh <disc>`; the Alchemy games:
 Arkeyan-Builder's output or XenonRecomp on `games/<id>/config/`; the runtime is compiled against these two headers, no game code; `ppc_context.h` must be the same
-for every game), `games/<id>/game.txt` whose hashes `games/<id>/info.cpp` accepts, and for Windows llvm-mingw 20260922
-and the minimal FFmpeg. The kit's version is `version=` in `make_kit.sh`; `kit.txt`
+for every game; Racing also needs `ppc_recomp_shared.h` and `ppc_module_link.h`), `games/<id>/game.txt` whose hashes `games/<id>/info.cpp` accepts, and for Windows llvm-mingw 20260922
+and the minimal FFmpeg. Racing uses `ARKEYAN_WII_PPC_DIR` and the `ArkeyanWiiRuntime` target; its public metadata
+has no Xbox image hashes. The kit's version is `version=` in `make_kit.sh`; `kit.txt`
 gets `platform`, `version`, `build`, `games`, `zig` (Linux) or `llvm_mingw` (Windows and macOS),
 `game_version.<id>` and `ppc_config_sha256.<id>` per game and one `ppc_context_sha256`. `KIT_LAYOUT_RECORD=1` (#72, off by
-default) builds a format-2 kit from public sources only: the runtimes compiled with `ARKEYAN_LAYOUT_RECORD`, without a
+default), with an Xbox-only `KIT_GAMES` list, builds a format-2 kit from public sources only: the runtimes compiled with `ARKEYAN_LAYOUT_RECORD`, without a
 record object, against the headers `tools/abi/headers.py` emits (`build-kit-abi/<id>/`); no `private/<id>/ppc`, no
 disc variable, no `fingerprints.txt`; `share/guest_layout.h`, `kit_format=2`, `layout_record=1` and the ABI ids
 `abi.context`, `abi.policy.<id>` ([kit_contract.md](../release/launcher/kit_contract.md)). It runs from a checkout with no

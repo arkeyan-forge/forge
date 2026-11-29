@@ -148,3 +148,9 @@ add_executable(ArkeyanWiiBuilderTest wii_builder_test.cpp wii_build.cpp rso_link
 sky_quality(ArkeyanWiiBuilderTest)
 add_test(NAME ArkeyanWiiBuilderTest COMMAND ArkeyanWiiBuilderTest ${CMAKE_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/wii-builder-test)
 set_tests_properties(ArkeyanWiiBuilderTest PROPERTIES TIMEOUT 120)
+
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME ArkeyanKitCommandsTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/kit_commands_test.py)
+    set_tests_properties(ArkeyanKitCommandsTest PROPERTIES TIMEOUT 120)
+endif()
