@@ -59,7 +59,8 @@ namespace wii::video
             {
                 fprintf(file, "P6\n%u %u\n255\n", width, height);
                 for (size_t i = 0; i < size_t(width) * height; i++)
-                    fwrite(&g_rgba[4 * i], 1, 3, file);
+                    if (fwrite(&g_rgba[4 * i], 1, 3, file) != 3)
+                        break;
                 fclose(file);
             }
         }

@@ -149,11 +149,12 @@ namespace
                     colour[c] += (efb.colour[at] >> (8 * c)) & 255;
                 depth += efb.depth[at];
             }
+        const uint32_t samples = std::max(step * step, 1u);
         for (uint32_t& c : colour)
-            c /= step * step;
+            c /= samples;
         if (test.depth)
         {
-            depth /= step * step;
+            depth /= samples;
             colour = { depth >> 16, (depth >> 8) & 255, depth & 255, 255 };
             if (test.format == 3)
                 colour[3] = colour[1];
@@ -183,7 +184,7 @@ namespace
     {
         switch (test.format)
         {
-        case 0: return { 15, 15, 15, 15 };
+        case 0:
         case 2: return { 15, 15, 15, 15 };
         case 4: return { 7, 3, 7, 0 };
         case 5: return expected[3] >= 224 ? Colour{ 7, 7, 7, 31 } : Colour{ 15, 15, 15, 31 };
