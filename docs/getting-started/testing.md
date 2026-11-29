@@ -207,12 +207,12 @@ Other recipes:
   from `SKY_PORTAL_PLACE="new_14.sky,new:9"`. Prints the figures placed, the `pvp_level_NNN` opened and the fault count; the frames
   are `shot_N.ppm`. `SKY_LEVEL` cannot replace it: a pvp or challenge level started that way has no Skylander in it
   ([games/ssa/docs/100.md](../../games/ssa/docs/100.md), "Modes").
-- **The second pad starts the game** [SSA] [Giants] [SwapForce] [TrapTeam]: `tools/regress/signin_pad2.sh <game> <disc> [seconds]`
+- **The second pad starts the game** [SSA] [Giants] [SwapForce] [TrapTeam] [SuperChargers] [Imaginators]: `tools/regress/signin_pad2.sh <game> <disc> [seconds]`
   (~2.5 min, `build*/` or `EXE=`, isolated under `private/regress/signin-pad2-<game>`): only `SKY_PRESS2` presses (A every
-  2 s; SSA Start and A), Player 2 with no profile. It fails unless the game asked to sign in, Player 2 was signed in
+  2 s; SSA Start and A, Imaginators Y too for its licence), Player 2 with no profile. It fails unless the game asked to sign in, Player 2 was signed in
   (`[profile] user 1 signed in`) and a `[content]` save call followed; `SAVE=<folder>` starts from a copy of those saves and
-  also needs one of them opened (`disposition 2`). Before the sign-in UI was answered, the four games waited forever
-  there ([xam.md](../runtime/xbox360/xam.md#profile)). `test_all.sh` runs it for SSA, Giants and Swap Force.
+  also needs one of them opened (`disposition 2`). Before the sign-in UI was answered, the six games waited forever
+  there ([xam.md](../runtime/xbox360/xam.md#profile)). `test_all.sh` runs it for each game.
 - **The portal prompt** [SSA]: no `SKY_PORTAL_PLACE`, `SKY_COLLECTION` holding `new_14.sky`, the presses up to `a:27`
   only (a `b` would close the Toy Box), `SKY_TOYBOX_SCRIPT="Return:92"`, `SKY_PORTAL_LOG=1`, ~120 s: `[toybox] prompt
   for player 1`, `P1: Gill Grunt`, `the prompt is gone`, `closed`, `the game took Gill Grunt`

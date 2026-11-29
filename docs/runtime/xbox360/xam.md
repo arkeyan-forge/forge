@@ -49,7 +49,7 @@ profile pressed Start at its title and the player picked "Sign in" on its messag
 profile for the active player. Sign in with a player profile to save, load and delete files", CONTINUE / SIGN IN). On a
 console the guide opens and that player picks a profile; the game then hears `XN_SYS_UI` 1, `XN_SYS_SIGNINCHANGED` and
 `XN_SYS_UI` 0. A weak stub answered nothing, so the game showed its message again at every press and never reached its
-saves: the four first games on a Steam Deck with a second pad (launcher issue #292; every game links the call: panes 1,
+saves: all six games on a Steam Deck with a second pad (launcher issue #292; every game links the call: panes 1,
 flags 0 in SSA, Giants and Trap Team, 0x01000000 in Swap Force, SuperChargers and Imaginators). Now each controller the
 title sees with nobody signed in, at most `panes` of them, gets its pad's default profile (`profiles::Guest`: "Player 2",
 XUID `E000000000000002`, no picture) for the rest of the run, and the three notifications go to every system listener; with

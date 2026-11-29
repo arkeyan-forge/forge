@@ -4,22 +4,26 @@
 # 2's default profile and tells the game, which must then go on to its saves. Before, the game waited forever on its
 # "sign in to save" message (launcher issue #292). Isolated like every run (docs/getting-started/testing.md).
 #
-#   tools/regress/signin_pad2.sh <ssa|giants|swapforce|trapteam> <disc image> [seconds, default 150]
-#   EXE=<game executable>      default build/ArkeyanRuntime/Skylanders Spyro's Adventure (build-giants/...: Skylanders
-#                              Giants, build-swapforce/...: Skylanders Swap Force, build-trapteam/...: Skylanders Trap Team)
+#   tools/regress/signin_pad2.sh <game id> <disc image> [seconds, default 150]
+#   EXE=<game executable>      default build/ArkeyanRuntime/Skylanders Spyro's Adventure for SSA, else
+#                              build-<game id>/ArkeyanRuntime/Skylanders <name> (build-giants/.../Skylanders Giants, ...)
 #   SAVE=<folder>              starts with a copy of these saves (made by Player 1); the game must open one of them
 #
 # Everything is under private/regress/signin-pad2-<game>/ (shots every 10 s of frames: shot_N.ppm). Exit code 0: PASS.
 set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
 game=${1:-}; iso=${2:-}; seconds=${3:-150}
-[ -f "$root/games/$game/game.txt" ] && [ -f "$iso" ] || { echo "usage: $0 <ssa|giants|swapforce|trapteam> <disc image> [seconds]" >&2; exit 2; }
-# The presses: A on the second pad every 2 s from the title (Start too in SSA, whose title wants it).
+[ -f "$root/games/$game/game.txt" ] && [ -f "$iso" ] || { echo "usage: $0 <game id> <disc image> [seconds]" >&2; exit 2; }
+# The presses: A on the second pad every 2 s from the title (Start too in SSA, whose title wants it; Y too in
+# Imaginators, whose licence wants it). The portal: Eruptor, or in SuperChargers its lobby test's Skylander and vehicle.
+place=new:9
 case $game in
     ssa) dir=build; name="Skylanders Spyro's Adventure"; first=8; keys="start a" ;;
     giants) dir=build-giants; name="Skylanders Giants"; first=10; keys="a" ;;
     swapforce) dir=build-swapforce; name="Skylanders Swap Force"; first=14; keys="a" ;;
     trapteam) dir=build-trapteam; name="Skylanders Trap Team"; first=10; keys="a" ;;
+    superchargers) dir=build-superchargers; name="Skylanders SuperChargers"; first=12; keys="a"; place=new:3400,new:3227 ;;
+    imaginators) dir=build-imaginators; name="Skylanders Imaginators"; first=12; keys="a a y" ;;
     *) echo "no recipe for $game" >&2; exit 2 ;;
 esac
 exe="${EXE:-$root/$dir/ArkeyanRuntime/$name}"
@@ -35,7 +39,7 @@ press=$(awk -v first="$first" -v last=$((seconds - 20)) -v keys="$keys" 'BEGIN {
 env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
     SKY_SETTINGS="$r/none.ini" SKY_LAUNCHER_INI="$r/none.ini" SKY_COLLECTION="$r/collection" SKY_SAVE_DIR="$r/save" \
     SKYLANDERS_DATA="$r/data" SKY_LOG="$r/game.log" SKY_LAUNCHER_NO_UPDATE_CHECK=1 \
-    SKY_SKIP_MOVIES=1 SKY_PORTAL=emulated SKY_PORTAL_PLACE=new:9 SKY_PRESS2="$press" \
+    SKY_SKIP_MOVIES=1 SKY_PORTAL=emulated SKY_PORTAL_PLACE="$place" SKY_PRESS2="$press" \
     SKY_GPU_SNAPSHOT="$r/shot" SKY_GPU_SNAPSHOT_FROM=0 SKY_GPU_SNAPSHOT_EVERY=300 \
     nice "$exe" "$iso" > "$r/run.log" 2>&1 3>&- &
 pid=$!

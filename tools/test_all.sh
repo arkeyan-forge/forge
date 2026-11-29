@@ -7,7 +7,7 @@
 # (tools/regress/out_of_health.sh, ~1 min each), FSR 3 and its frame generation to the first level (tools/regress/fsr_all.sh,
 # fsr_framegen.sh, ~2 min each; Trap Team's,
 # SuperChargers' and Imaginators' through their routes, ~9 min, Trap Team's with --long, ~16 min); Swap Force's, Trap Team's and Imaginators' also the Nightmare menu (tools/regress/nightmare_menu.sh, ~4 min).
-# SSA's, Giants' and Swap Force's also start the game with the second pad alone (tools/regress/signin_pad2.sh, ~2.5 min each).
+# Each game also starts with the second pad alone (tools/regress/signin_pad2.sh, ~2.5 min each).
 # SuperChargers (SUPERCHARGERS_ISO: tools/regress/superchargers_lobby.sh, ~9 min) and Imaginators (IMAGINATORS_ISO: tools/regress/imaginators_hub.sh,
 # ~9 min) each build, run the host units and a new game plus a continue to the hub; a SKIP row without the disc.
 # Trap Team adds its build and host units when TRAPTEAM_ISO is set, and its Nightmare menu; the rest of its runtime coverage remains an explicit SKIP.
@@ -470,6 +470,7 @@ if [ -z "$only" ] || [ "$only" = trapteam ]; then
         if [ $quick -eq 0 ]; then
             row trapteam "runtime" SKIP "Trap Team game route and picture references await validation; see the Trap Team tours in docs/getting-started/testing.md"
             toybox_window trapteam
+            check trapteam "the second pad starts the game: signed in by the game's sign-in, on to its saves" signin_pad2 trapteam "$TRAPTEAM_ISO"
             echo "== trapteam: Nightmare from the start (~4 min)"
             if [ -x "$root/build-trapteam/ArkeyanRuntime/Skylanders Trap Team" ]; then
                 check trapteam "Nightmare is locked, and offered from the start with the option" nightmare_menu trapteam
@@ -508,6 +509,7 @@ for g in superchargers imaginators; do
             check $g "FSR 3 frame generation to the hub" fsr_framegen $g
             echo "== $g: the F3 panel and its rail pages by pad (~3 min)"
             check $g "the F3 panel and its pages, by pad" f3menu $g "$disc"
+            check $g "the second pad starts the game: signed in by the game's sign-in, on to its saves" signin_pad2 $g "$disc"
             toybox_window $g
             if [ $g = imaginators ]; then
                 echo "== imaginators: Nightmare from the start (~4 min)"
