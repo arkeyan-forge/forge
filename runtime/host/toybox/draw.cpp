@@ -2702,10 +2702,10 @@ namespace toybox
             {
             case 0: return figures::NicknameUtf8(s);
             case 1:
-                // Giants: the hat picker's name; Spyro's Adventure: its own hat's number (the first area's).
+                // Giants and later: the hat the running game shows, by name; Spyro's Adventure: its own hat's number.
                 if (!model.Hats().empty())
-                    return model.HatName(s.hat);
-                snprintf(text, sizeof(text), "%u", cap > figures::MaxLevel ? s.hat : s.ssaHat);
+                    return model.HatName(figures::HatFor(s, model.game));
+                snprintf(text, sizeof(text), "%u", s.ssaHat);
                 break;
             case 2:
                 snprintf(text, sizeof(text), "%d", figures::LevelForExperience(figures::ExperienceFor(s, cap), cap));

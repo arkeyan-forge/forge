@@ -19,14 +19,14 @@ Five rules, so that a new game is data (catalogue rows, an art manifest), not ne
    of the tag (Spyro's Adventure the first pair, Giants adds the extra pair); a writer keeps every byte it does not
    know, the newer copy wins by its sequence number, and each game shows the figure within its own limits (SSA: level
    10) without changing what a later game stored. [V] (round trips and real runs)
-3. **The catalogue says who accepts what** (`accepts` or `accepts_games` per game, below), and names each game's hats
-   (`hats`) and pictures (`names`, `images`, `portraits`, `artworks`). Its SSA, Giants and Swap Force toys and variants
+3. **The catalogue says who accepts what** (`accepts` or `accepts_games` per game, below), lists each game's hats
+   (`hats`, numbers named in every language the games give by the top-level `hat_names`, figures.md "Hats") and pictures (`names`, `images`, `portraits`, `artworks`). Its SSA, Giants and Swap Force toys and variants
    follow the games' own tables ([below](#the-games-own-toy-tables)).
 4. **The art** comes from the player's discs through one versioned reader per engine and a manifest per game
    (`games/<id>/art.json`, [game_art.md](game_art.md)); a toy's picture falls back to another owned game's.
 5. **Co-op** (below): a Toy Box per player, each with its own seat(s), emulated and real figures side by side.
 
-What changed with it: the library keeps SSA's hat (`ssaHat`, first area) apart from Giants' (`hat`, extra area) and
+What changed with it: the library keeps every hat slot as it is (`ssaHat`, `giantsHat`... figures.md, "Hats") and
 keeps Swap Force's experience (101000 = level 20, the game's own table: [figures.md](figures.md)); edits follow the game's cap (`SetExperienceFor`); the art readers are tables of versions
 and per-game manifests; Giants' hat picker; the four Giants sidekicks. What was already right: one dump per figure,
 the per-game `accepts`, the extra areas written only when needed, variants as figures (LightCore creation was already
