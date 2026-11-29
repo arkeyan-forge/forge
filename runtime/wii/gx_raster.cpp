@@ -24,7 +24,8 @@ namespace wii::gx
         // The transform unit's registers [the SDK's GXSetViewport, GXSetProjection, GXSetChanCtrl, GXSetTexCoordGen].
         namespace xf
         {
-            constexpr uint32_t Material = 0x100C, ColourControl = 0x100E, Viewport = 0x101A, Projection = 0x1020,
+            constexpr uint32_t NormalMatrix = 0x0400, Light = 0x0600, Channels = 0x1009, Ambient = 0x100A,
+                               Material = 0x100C, ColourControl = 0x100E, Viewport = 0x101A, Projection = 0x1020,
                                TexGens = 0x103F, TexGen = 0x1040;
         }
         constexpr float ScreenOffset = 342; // the viewport's and the scissor's origin
@@ -36,6 +37,71 @@ namespace wii::gx
         {
             for (int i = 0; i < 4; i++)
                 out[i] = float((rgba >> (24 - 8 * i)) & 0xFF);
+        }
+
+        using Vector = std::array<float, 3>;
+
+        float Dot(const Vector& a, const Vector& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+        float Normalize(Vector& vector)
+        {
+            const float length = std::sqrt(Dot(vector, vector));
+            if (length > 0)
+                for (float& component : vector)
+                    component /= length;
+            return length;
+        }
+
+        float LightFactor(
+            const CommandProcessor& gp, uint32_t light, uint32_t control, const Vector& view, const Vector& normal)
+        {
+            Vector direction{}, halfAngle{};
+            for (uint32_t i = 0; i < 3; ++i)
+            {
+                direction[i] = XfFloat(gp, light + 10 + i) - view[i];
+                halfAngle[i] = XfFloat(gp, light + 13 + i);
+            }
+            float distance = Normalize(direction);
+            const float cosine = Dot(normal, direction);
+            float attenuation = 1;
+            if ((control & (1 << 9)) != 0)
+            {
+                const bool spot = (control & (1 << 10)) != 0;
+                const float angle = spot         ? std::max(0.0f, Dot(direction, halfAngle))
+                                    : cosine > 0 ? std::max(0.0f, Dot(normal, halfAngle))
+                                                 : 0;
+                // Specular lights reuse both attenuation polynomials with N.H instead of distance.
+                if (!spot)
+                    distance = angle;
+                const float numerator = std::max(
+                    0.0f, XfFloat(gp, light + 4) + angle * (XfFloat(gp, light + 5) + angle * XfFloat(gp, light + 6)));
+                const float denominator =
+                    XfFloat(gp, light + 7) + distance * (XfFloat(gp, light + 8) + distance * XfFloat(gp, light + 9));
+                attenuation = denominator > 0 ? numerator / denominator : 0;
+            }
+            const uint32_t diffuse = (control >> 7) & 3;
+            return attenuation * (diffuse == 0 ? 1 : diffuse == 1 ? cosine : std::max(0.0f, cosine));
+        }
+
+        void LightChannel(const CommandProcessor& gp, uint32_t control, const Vector& view, const Vector& normal,
+            const float ambient[4], const float material[4], int first, int end, float out[4])
+        {
+            float illumination[4];
+            std::copy_n(ambient, 4, illumination);
+            const uint32_t mask = ((control >> 2) & 0xF) | ((control >> 7) & 0xF0);
+            for (uint32_t i = 0; i < 8; ++i)
+            {
+                if ((mask & (1 << i)) == 0)
+                    continue;
+                const uint32_t light = xf::Light + 0x10 * i;
+                const float factor = LightFactor(gp, light, control, view, normal);
+                float colour[4];
+                Unpack(gp.Xf(uint16_t(light + 3)), colour);
+                for (int c = first; c < end; ++c)
+                    illumination[c] += factor * colour[c];
+            }
+            for (int c = first; c < end; ++c)
+                out[c] = material[c] * std::clamp(illumination[c], 0.0f, 255.0f) / 255;
         }
 
         void ToScreen(const CommandProcessor& gp, Rasterizer::Screen& out)
@@ -186,7 +252,7 @@ namespace wii::gx
     {
         Rasterizer::Screen out{};
         const uint32_t row = uint32_t(vertex.positionMatrix) * 4;
-        float view[3];
+        Vector view{};
         for (int r = 0; r < 3; r++)
             view[r] = XfFloat(gp, row + 4 * r) * vertex.position[0] +
                       XfFloat(gp, row + 4 * r + 1) * vertex.position[1] +
@@ -211,7 +277,21 @@ namespace wii::gx
             clip[2] = p[4] * view[2] + p[5];
             clip[3] = -view[2];
         }
-        // The colour channels, unlit: the vertex's colour or the material register (lighting comes later).
+        const uint32_t channels = std::min(gp.Xf(xf::Channels) & 3, 2u);
+        Vector normal{};
+        bool needsNormal = false;
+        for (uint32_t c = 0; c < channels; ++c)
+            needsNormal |=
+                ((gp.Xf(uint16_t(xf::ColourControl + c)) | gp.Xf(uint16_t(xf::ColourControl + 2 + c))) & 2) != 0;
+        if (needsNormal)
+        {
+            // Position indices count rows: four words per position row, three per normal row.
+            const uint32_t normalRow = xf::NormalMatrix + uint32_t(vertex.positionMatrix) * 3;
+            for (uint32_t r = 0; r < 3; ++r)
+                for (uint32_t i = 0; i < 3; ++i)
+                    normal[r] += XfFloat(gp, normalRow + 3 * r + i) * vertex.normal[i];
+            Normalize(normal);
+        }
         for (int c = 0; c < 2; c++)
         {
             const uint32_t colourControl = gp.Xf(uint16_t(xf::ColourControl + c)),
@@ -221,6 +301,20 @@ namespace wii::gx
             for (int i = 0; i < 3; i++)
                 out.colour[c][i] = (colourControl & 1) ? float(vertex.colour[c][i]) : material[i];
             out.colour[c][3] = (alphaControl & 1) ? float(vertex.colour[c][3]) : material[3];
+            if (uint32_t(c) >= channels)
+                continue;
+            float ambient[4];
+            Unpack(gp.Xf(uint16_t(xf::Ambient + c)), ambient);
+            for (int i = 0; i < 4; ++i)
+            {
+                material[i] = out.colour[c][i];
+                if (((i == 3 ? alphaControl : colourControl) & (1 << 6)) != 0)
+                    ambient[i] = float(vertex.colour[c][i]);
+            }
+            if ((colourControl & 2) != 0)
+                LightChannel(gp, colourControl, view, normal, ambient, material, 0, 3, out.colour[c]);
+            if ((alphaControl & 2) != 0)
+                LightChannel(gp, alphaControl, view, normal, ambient, material, 3, 4, out.colour[c]);
         }
 
         // Texture coordinates: each generation's source row through its matrix (2 x 4 or 3 x 4).
