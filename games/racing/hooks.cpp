@@ -3,6 +3,7 @@
 #include "game_hooks.h"
 #include "ppc_recomp_shared.h"
 #include "wii/gx_fifo.h"
+#include "wii/memory_map.h"
 #include "wii/module.h"
 #include "wii/os.h"
 #include <cstdio>
@@ -28,6 +29,55 @@ PPC_FUNC(GAME_HOOK(OSCreateThread))
 PPC_FUNC(GAME_HOOK(PPCMtdec)) { wii::os::SetDecrementer(ctx, base); }
 PPC_FUNC(GAME_HOOK(PPCMfwpar)) { ctx.r3.u64 = wii::gx::GatherAddress; }
 PPC_FUNC(GAME_HOOK(PPCMtwpar)) { wii::gx::GatherReset(); }
+namespace
+{
+    // A psq_st through a pointer the translation could not follow: to the pipe when it points there.
+    void StorePaired(uint8_t* base, uint32_t address, uint32_t gqr, bool single, double ps0, double ps1)
+    {
+        if ((address & ~0x1Fu) != (0xC0000000u | wii::gx::GatherAddress))
+        {
+            PPCStorePaired(base, address, gqr, single, ps0, ps1);
+            return;
+        }
+        uint8_t quantized[8] = {};
+        PPCStorePaired(quantized, 0, gqr, single, ps0, ps1);
+        const uint32_t bytes = PPCQuantizedSize(gqr & 7) * (single ? 1 : 2);
+        for (uint32_t i = 0; i < bytes; ++i)
+            wii::gx::GatherWrite(base, quantized[i], 1);
+    }
+}
+
+// psq_st f20,0(r3),0,0 then psq_st f21,0(r3),1,0: a position, three floats.
+PPC_FUNC(GAME_HOOK(StorePos))
+{
+    StorePaired(base, ctx.r3.u32, ctx.gqr[0], false, ctx.f20.f64, ctx.ps1[20]);
+    StorePaired(base, ctx.r3.u32, ctx.gqr[0], true, ctx.f21.f64, ctx.ps1[21]);
+}
+// CopyPos and CopyNorm load a vertex from r3 and store it the same way through r4.
+PPC_FUNC(GAME_HOOK(CopyPos))
+{
+    PPCLoadPaired(base, ctx.r3.u32, ctx.gqr[0], false, ctx.f20.f64, ctx.ps1[20]);
+    PPCLoadPaired(base, ctx.r3.u32 + 8, ctx.gqr[0], true, ctx.f21.f64, ctx.ps1[21]);
+    StorePaired(base, ctx.r4.u32, ctx.gqr[0], false, ctx.f20.f64, ctx.ps1[20]);
+    StorePaired(base, ctx.r4.u32, ctx.gqr[0], true, ctx.f21.f64, ctx.ps1[21]);
+}
+PPC_FUNC(GAME_HOOK(CopyNorm))
+{
+    PPCLoadPaired(base, ctx.r3.u32, ctx.gqr[7], false, ctx.f20.f64, ctx.ps1[20]);
+    PPCLoadPaired(base, ctx.r3.u32 + 2, ctx.gqr[7], true, ctx.f21.f64, ctx.ps1[21]);
+    StorePaired(base, ctx.r4.u32, ctx.gqr[7], false, ctx.f20.f64, ctx.ps1[20]);
+    StorePaired(base, ctx.r4.u32, ctx.gqr[7], false, ctx.f21.f64, ctx.ps1[21]);
+}
+PPC_FUNC(GAME_HOOK(LCLoadBlocks)) { wii::LockedCacheDma(base, ctx.r3.u32, ctx.r4.u32, ctx.r5.u32, true); }
+PPC_FUNC(GAME_HOOK(LCStoreBlocks)) { wii::LockedCacheDma(base, ctx.r4.u32, ctx.r3.u32, ctx.r5.u32, false); }
+PPC_FUNC(GAME_HOOK(LCQueueLength)) { ctx.r3.u64 = 0; }
+PPC_FUNC(GAME_HOOK(LCQueueWait)) {}
+// psq_st f20,0(r3),0,7 then psq_st f21,0(r3),0,7: a normal, quantized by GQR7.
+PPC_FUNC(GAME_HOOK(StoreNorm))
+{
+    StorePaired(base, ctx.r3.u32, ctx.gqr[7], false, ctx.f20.f64, ctx.ps1[20]);
+    StorePaired(base, ctx.r3.u32, ctx.gqr[7], false, ctx.f21.f64, ctx.ps1[21]);
+}
 PPC_FUNC_IMPL(GAME_IMP(VIInit));
 PPC_FUNC(GAME_HOOK(VIInit))
 {
