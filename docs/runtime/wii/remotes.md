@@ -14,8 +14,8 @@ answers `WPADProbe` and `KPADRead` itself ([`runtime/wii/os.cpp`](../../../runti
 addresses in `games/<id>/addresses.h`).
 
 ## Remote 1
-- `WPADProbe`: remote 1 found, with a Classic Controller (type 2) while a host gamepad is connected, otherwise a
-  remote with no extension (type 0); the others not (`WPAD_ERR_NO_CONTROLLER`, type 253).
+- `WPADProbe`: remote 1 found, with a Classic Controller (type 2) while a host gamepad is connected or `SKY_WII_CLASSIC`
+  is set, otherwise a remote with no extension (type 0); the others not (`WPAD_ERR_NO_CONTROLLER`, type 253).
 - `KPADRead`: one sample for remote 1, none for the others. The sample is a `KPADStatus` (0xF0 bytes in this SDK):
   the buttons held (0x00), pressed since the last sample (0x04) and released (0x08), the accelerometer at rest (gravity
   along -Y, 0x0C-0x14, and its magnitude, 0x18), the device type (0x5C) and no error (0x5D). With a Classic Controller,
@@ -54,8 +54,8 @@ take the Classic's). Face buttons follow position, regardless of their printed l
 | Left / right stick | Left / right stick x/y (-1..1, Y up) |
 
 Each stick axis has a 0.2 dead zone; values beyond it are rescaled continuously to full travel. Triggers have no stick
-dead zone. On disconnect, the sample returns to type 0 and the Classic fields clear; reconnecting starts new Classic
-presses. Keyboard and scripted presses continue across both transitions.
+dead zone. Without `SKY_WII_CLASSIC`, on disconnect the sample returns to type 0 and the Classic fields clear;
+reconnecting starts new Classic presses. Keyboard and scripted presses continue across both transitions.
 
 ## Pressing a button in a test
 `SKY_WII_PRESS=<presses>` adds scripted presses, counted in remote 1's reads (one per frame in the game's loop):
@@ -63,11 +63,23 @@ presses. Keyboard and scripted presses continue across both transitions.
 U D L R`), `@`, the first read, and an optional `+count` (1 by default). A script that does not parse is logged
 (`[remote] SKY_WII_PRESS: ...`) and ignored.
 
+## Scripting a Classic Controller in a test
+`SKY_WII_CLASSIC='A@120+10,lx=-0.8@120+60,ly=1@180'` uses the same zero-based `KPADRead` sample count as
+`SKY_WII_PRESS`: comma-separated `<what>@<first>[+<count>]`, with count 1 by default. Buttons can be combined:
+`A B X Y L R` (L/R also fully depress the analog triggers), `l r` (ZL/ZR), `+ - H` (Home), and `U D < >`
+(D-pad up/down/left/right). An axis item sets `lx`, `ly`, `rx` or `ry` to a float in -1..1, directly in KPAD
+coordinates: Y positive is up, with no dead zone applied to scripted values. Buttons add to the host gamepad's;
+an active scripted axis replaces only that host axis, returning to the host value (or zero) afterward. For overlapping
+items on the same axis, the last listed active item wins. Setting the variable, even to an empty string, connects the
+Classic (type 2) from the first probe and read for the whole run, without a gamepad. Invalid scripts are logged
+(`[remote] SKY_WII_CLASSIC: ...`) and ignored; the Classic remains connected. Quote the value in the shell.
+
 ## Code and tests
 [`runtime/wii/remote.{h,cpp}`](../../../runtime/wii/remote.h): the script's parser and remote 1's samples (the
 host's buttons with the script's, pressed and released against the last sample). `ArkeyanWiiRemoteTest` (in `ctest`):
 the parser and its errors, a press's sample sequence, the host's buttons, Classic button bytes and transitions,
-stick floats and dead zones, analog/digital triggers, connection changes and unchanged remote samples.
+stick floats and dead zones, analog/digital triggers, connection changes, scripted Classic inputs and host overrides,
+and unchanged remote samples.
 
 ## Not yet
 The pointer (the sensor bar), the accelerometer's motion, the other extensions (the Nunchuk, the Wii Wheel's sideways hold),

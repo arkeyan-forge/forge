@@ -94,6 +94,126 @@ namespace
         EXPECT(s.hold == button::Up && s.release == button::Two && s.trigger == 0);
     }
 
+    void ClassicScript()
+    {
+        std::vector<ClassicPress> presses;
+        std::string error;
+        struct Button
+        {
+            const char* text;
+            uint32_t bit;
+        };
+        for (const Button button : { Button{ "A", classic::A }, { "B", classic::B }, { "X", classic::X },
+                 { "Y", classic::Y }, { "L", classic::L }, { "R", classic::R }, { "l", classic::ZL },
+                 { "r", classic::ZR }, { "+", classic::Plus }, { "-", classic::Minus }, { "H", classic::Home },
+                 { "U", classic::Up }, { "D", classic::Down }, { "<", classic::Left }, { ">", classic::Right } })
+        {
+            EXPECT(ParseClassicScript(std::string(button.text) + "@0+2", presses, error));
+            EXPECT(presses.size() == 1);
+            EXPECT(presses[0].buttons == button.bit && presses[0].first == 0 && presses[0].count == 2);
+            EXPECT(presses[0].axis == StickAxis::None);
+        }
+        EXPECT(ParseClassicScript("AB@120+10,lx=-0.8@0,ly=1@1+2,rx=0.25@3,ry=-1@4", presses, error));
+        EXPECT(presses.size() == 5);
+        EXPECT(presses[0].buttons == (classic::A | classic::B));
+        EXPECT(presses[0].first == 120 && presses[0].count == 10);
+        EXPECT(presses[1].axis == StickAxis::LeftX && presses[1].value == -0.8f && presses[1].count == 1);
+        EXPECT(presses[2].axis == StickAxis::LeftY && presses[2].value == 1.0f && presses[2].count == 2);
+        EXPECT(presses[3].axis == StickAxis::RightX && presses[3].value == 0.25f);
+        EXPECT(presses[4].axis == StickAxis::RightY && presses[4].value == -1.0f);
+        EXPECT(ParseClassicScript("lx=0@4294967295+4294967295", presses, error));
+        EXPECT(presses[0].first == UINT32_MAX && presses[0].count == UINT32_MAX);
+        EXPECT(ParseClassicScript("", presses, error) && presses.empty());
+        for (const char* bad : { "A", "@5", "Q@5", "1@0", "A@", "A@5+", "A@5+0", "A@5x", "A@-1", "A@+1", "A@1+-2",
+                 "A@4294967296", "A@0+4294967296", "lx@0", "x=0@0", "LX=0@0", "lx=@0", "lx=1.1@0", "ly=-1.1@0",
+                 "rx=nan@0", "ry=inf@0", "lx=1e99@0", "lx=0.5x@0", "lx=0x1@0", "lx= 0@0", "lx=.@0", "lx=0=1@0",
+                 "lx=0@0+0", "A@0,", ",A@0", "A@0,,B@1" })
+        {
+            error.clear();
+            EXPECT(!ParseClassicScript(bad, presses, error) && !error.empty());
+        }
+    }
+
+    void ClassicScriptSamples()
+    {
+        Remote remote;
+        std::vector<ClassicPress> presses;
+        std::string error;
+        EXPECT(ParseClassicScript("ALRlr@1+2,lx=-0.8@1+2,ly=1@1,rx=0.25@2,ry=-1@2", presses, error));
+        remote.SetClassicScript(presses);
+        remote.SetScript({ { button::B, 1, 2 } });
+        EXPECT(remote.DeviceType() == 2 && remote.Reads() == 0);
+        Status status = ReadStatus(remote); // read 0: connected before the first scripted input
+        EXPECT(status[0x5C] == 2 && status[0x5D] == 0);
+        for (size_t i = 0x60; i < StatusSize; i++)
+            EXPECT(status[i] == 0);
+        constexpr uint32_t Held = classic::A | classic::L | classic::R | classic::ZL | classic::ZR;
+        status = ReadStatus(remote); // read 1: buttons pressed, both triggers fully down
+        EXPECT(Get32(status.data() + 0x60) == Held && Get32(status.data() + 0x64) == Held);
+        EXPECT(Get32(status.data() + 0x68) == 0);
+        EXPECT(GetFloat(status, 0x7C) == 1.0f && GetFloat(status, 0x80) == 1.0f);
+        EXPECT(GetFloat(status, 0x6C) == -0.8f && GetFloat(status, 0x70) == 1.0f);
+        EXPECT(Get32(status.data() + 0x6C) == 0xBF4CCCCD && Get32(status.data() + 0x70) == 0x3F800000);
+        EXPECT(Get32(status.data()) == button::B && Get32(status.data() + 4) == button::B);
+        status = ReadStatus(remote); // read 2: held, Y returns to neutral, right stick active
+        EXPECT(Get32(status.data() + 0x60) == Held && Get32(status.data() + 0x64) == 0);
+        EXPECT(Get32(status.data() + 0x68) == 0);
+        EXPECT(GetFloat(status, 0x6C) == -0.8f && GetFloat(status, 0x70) == 0.0f);
+        EXPECT(GetFloat(status, 0x74) == 0.25f && GetFloat(status, 0x78) == -1.0f);
+        status = ReadStatus(remote); // read 3: released, still connected
+        EXPECT(status[0x5C] == 2 && remote.DeviceType() == 2);
+        EXPECT(Get32(status.data() + 0x60) == 0 && Get32(status.data() + 0x64) == 0);
+        EXPECT(Get32(status.data() + 0x68) == Held && Get32(status.data() + 8) == button::B);
+        for (size_t i = 0x6C; i < StatusSize; i++)
+            EXPECT(status[i] == 0);
+        status = ReadStatus(remote);
+        EXPECT(Get32(status.data() + 0x68) == 0 && status[0x5C] == 2 && remote.Reads() == 5);
+
+        Remote empty;
+        empty.SetClassicScript({});
+        EXPECT(empty.DeviceType() == 2 && ReadStatus(empty)[0x5C] == 2);
+    }
+
+    void ClassicScriptGamepad()
+    {
+        Remote remote;
+        std::vector<ClassicPress> presses;
+        std::string error;
+        EXPECT(ParseClassicScript("A@1+2,lx=0.5@0+3,lx=-0.8@1,lx=0@2,ly=1@1,rx=-1@1,ry=0@1,L@1", presses, error));
+        remote.SetClassicScript(presses);
+        Gamepad gamepad;
+        gamepad.connected = true;
+        gamepad.buttons = classic::B;
+        gamepad.leftX = gamepad.leftY = gamepad.rightX = gamepad.rightY = 32767;
+        gamepad.leftTrigger = 16383;
+        gamepad.rightTrigger = 32767;
+        remote.SetHostGamepad(gamepad);
+        const Status host = ReadStatus(remote);
+        EXPECT(GetFloat(host, 0x6C) == 0.5f);
+        Status status = ReadStatus(remote);
+        EXPECT(Get32(status.data() + 0x60) == (classic::A | classic::B | classic::L | classic::R));
+        EXPECT(Get32(status.data() + 0x64) == (classic::A | classic::L) && Get32(status.data() + 0x68) == 0);
+        EXPECT(GetFloat(status, 0x6C) == -0.8f && GetFloat(status, 0x70) == 1.0f);
+        EXPECT(GetFloat(status, 0x74) == -1.0f && GetFloat(status, 0x78) == 0.0f);
+        EXPECT(GetFloat(status, 0x7C) == 1.0f && GetFloat(status, 0x80) == 1.0f);
+        status = ReadStatus(remote);
+        EXPECT(GetFloat(status, 0x6C) == 0.0f && GetFloat(status, 0x70) == -1.0f);
+        EXPECT(GetFloat(status, 0x74) == 1.0f && GetFloat(status, 0x78) == -1.0f);
+        EXPECT(GetFloat(status, 0x7C) == GetFloat(host, 0x7C));
+        EXPECT(Get32(status.data() + 0x68) == classic::L);
+        status = ReadStatus(remote);
+        EXPECT(GetFloat(status, 0x6C) == 1.0f);
+        EXPECT(Get32(status.data() + 0x60) == (classic::B | classic::R));
+        EXPECT(Get32(status.data() + 0x68) == classic::A);
+        gamepad.connected = false; // stale host values must not leak into a scripted Classic
+        remote.SetHostGamepad(gamepad);
+        status = ReadStatus(remote);
+        EXPECT(remote.DeviceType() == 2 && status[0x5C] == 2);
+        EXPECT(Get32(status.data() + 0x60) == 0);
+        EXPECT(Get32(status.data() + 0x68) == (classic::B | classic::R));
+        EXPECT(GetFloat(status, 0x6C) == 0.0f && GetFloat(status, 0x7C) == 0.0f);
+    }
+
     void ClassicButtons()
     {
         Remote remote;
@@ -285,6 +405,9 @@ int main()
 {
     Script();
     Samples();
+    ClassicScript();
+    ClassicScriptSamples();
+    ClassicScriptGamepad();
     ClassicButtons();
     ClassicAxes();
     ClassicTriggers();

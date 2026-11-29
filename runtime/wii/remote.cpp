@@ -1,6 +1,7 @@
 #include "wii/remote.h"
 #include <algorithm>
 #include <bit>
+#include <charconv>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -46,6 +47,58 @@ namespace wii::remote
             case 'R': return button::Right;
             default: return 0;
             }
+        }
+
+        uint32_t ClassicButtonNamed(char name)
+        {
+            switch (name)
+            {
+            case 'A': return classic::A;
+            case 'B': return classic::B;
+            case 'X': return classic::X;
+            case 'Y': return classic::Y;
+            case 'L': return classic::L;
+            case 'R': return classic::R;
+            case 'l': return classic::ZL;
+            case 'r': return classic::ZR;
+            case '+': return classic::Plus;
+            case '-': return classic::Minus;
+            case 'H': return classic::Home;
+            case 'U': return classic::Up;
+            case 'D': return classic::Down;
+            case '<': return classic::Left;
+            case '>': return classic::Right;
+            default: return 0;
+            }
+        }
+
+        bool ReadInterval(const std::string& item, size_t sign, uint32_t& first, uint32_t& count, std::string& error)
+        {
+            const char* end = item.data() + item.size();
+            const auto read = std::from_chars(item.data() + sign + 1, end, first);
+            if (read.ec != std::errc{})
+            {
+                error = "invalid read number in \"" + item + "\"";
+                return false;
+            }
+            const char* rest = read.ptr;
+            count = 1;
+            if (rest != end && *rest == '+')
+            {
+                const auto duration = std::from_chars(rest + 1, end, count);
+                if (duration.ec != std::errc{} || count == 0)
+                {
+                    error = "invalid count after '+' in \"" + item + "\"";
+                    return false;
+                }
+                rest = duration.ptr;
+            }
+            if (rest != end)
+            {
+                error = "unexpected \"" + std::string(rest, end) + "\" in \"" + item + "\"";
+                return false;
+            }
+            return true;
         }
 
         // KPADStatus's fields the game reads: the buttons held, pressed and released since the last sample, the
@@ -116,24 +169,126 @@ namespace wii::remote
         return true;
     }
 
+    bool ParseClassicScript(const std::string& text, std::vector<ClassicPress>& out, std::string& error)
+    {
+        out.clear();
+        size_t at = 0;
+        while (at < text.size())
+        {
+            const size_t end = std::min(text.find(',', at), text.size());
+            const std::string item = text.substr(at, end - at);
+            const size_t sign = item.find('@');
+            if (sign == std::string::npos || sign == 0)
+            {
+                error = "no buttons or axis@read in \"" + item + "\"";
+                return false;
+            }
+            ClassicPress press;
+            const std::string what = item.substr(0, sign);
+            if (what.find('=') != std::string::npos)
+            {
+                if (what.starts_with("lx="))
+                    press.axis = StickAxis::LeftX;
+                else if (what.starts_with("ly="))
+                    press.axis = StickAxis::LeftY;
+                else if (what.starts_with("rx="))
+                    press.axis = StickAxis::RightX;
+                else if (what.starts_with("ry="))
+                    press.axis = StickAxis::RightY;
+                else
+                {
+                    error = "unknown axis in \"" + item + "\"";
+                    return false;
+                }
+                const std::string value = what.substr(3);
+                char* rest = nullptr;
+                press.value = strtof(value.c_str(), &rest);
+                if (value.empty() || value.find_first_not_of("0123456789.+-eE") != std::string::npos ||
+                    rest != value.c_str() + value.size() || !std::isfinite(press.value) || press.value < -1.0f ||
+                    press.value > 1.0f)
+                {
+                    error = "invalid axis value in \"" + item + "\" (expected -1..1)";
+                    return false;
+                }
+            }
+            else
+            {
+                for (const char name : what)
+                {
+                    const uint32_t bit = ClassicButtonNamed(name);
+                    if (bit == 0)
+                    {
+                        error = std::string("unknown button '") + name + "'";
+                        return false;
+                    }
+                    press.buttons |= bit;
+                }
+            }
+            if (!ReadInterval(item, sign, press.first, press.count, error))
+                return false;
+            out.push_back(press);
+            if (end == text.size())
+                break;
+            at = end + 1;
+            if (at == text.size())
+            {
+                error = "no item after ','";
+                return false;
+            }
+        }
+        return true;
+    }
+
     void Remote::SetHostGamepad(const Gamepad& gamepad)
     {
         std::lock_guard lock(m_gamepadMutex);
         m_gamepad = gamepad;
     }
 
+    void Remote::SetClassicScript(std::vector<ClassicPress> presses)
+    {
+        std::lock_guard lock(m_gamepadMutex);
+        m_classicScript = std::move(presses);
+        m_classicConnected = true;
+    }
+
     uint32_t Remote::DeviceType() const
     {
         std::lock_guard lock(m_gamepadMutex);
-        return m_gamepad.connected ? 2 : 0;
+        return m_gamepad.connected || m_classicConnected ? 2 : 0;
     }
 
     void Remote::Sample(uint8_t* status)
     {
         Gamepad gamepad;
+        bool classicConnected;
+        uint32_t scriptedButtons = 0;
+        float leftX = 0.0f, leftY = 0.0f, rightX = 0.0f, rightY = 0.0f;
         {
             std::lock_guard lock(m_gamepadMutex);
             gamepad = m_gamepad;
+            classicConnected = gamepad.connected || m_classicConnected;
+            if (gamepad.connected)
+            {
+                leftX = Stick(gamepad.leftX);
+                leftY = Stick(gamepad.leftY, true);
+                rightX = Stick(gamepad.rightX);
+                rightY = Stick(gamepad.rightY, true);
+            }
+            for (const ClassicPress& press : m_classicScript)
+            {
+                if (m_reads < press.first || m_reads - press.first >= press.count)
+                    continue;
+                scriptedButtons |= press.buttons;
+                switch (press.axis)
+                {
+                case StickAxis::None: break;
+                case StickAxis::LeftX: leftX = press.value; break;
+                case StickAxis::LeftY: leftY = press.value; break;
+                case StickAxis::RightX: rightX = press.value; break;
+                case StickAxis::RightY: rightY = press.value; break;
+                }
+            }
         }
         uint32_t buttons = m_host.load(std::memory_order_relaxed);
         for (const Press& press : m_script)
@@ -147,13 +302,18 @@ namespace wii::remote
         m_held = buttons;
         PutFloat(status + field::Acceleration + 4, -1.0f);
         PutFloat(status + field::AccelerationValue, 1.0f);
-        status[field::DeviceType] = gamepad.connected ? 2 : 0;
+        status[field::DeviceType] = classicConnected ? 2 : 0;
         status[field::Error] = 0;
         uint32_t classicButtons = 0;
-        if (gamepad.connected)
+        if (classicConnected)
         {
-            const float leftTrigger = Trigger(gamepad.leftTrigger), rightTrigger = Trigger(gamepad.rightTrigger);
-            classicButtons = gamepad.buttons;
+            float leftTrigger = gamepad.connected ? Trigger(gamepad.leftTrigger) : 0.0f;
+            float rightTrigger = gamepad.connected ? Trigger(gamepad.rightTrigger) : 0.0f;
+            if ((scriptedButtons & classic::L) != 0)
+                leftTrigger = 1.0f;
+            if ((scriptedButtons & classic::R) != 0)
+                rightTrigger = 1.0f;
+            classicButtons = scriptedButtons | (gamepad.connected ? gamepad.buttons : 0);
             if (leftTrigger > 0.5f)
                 classicButtons |= classic::L;
             if (rightTrigger > 0.5f)
@@ -161,10 +321,10 @@ namespace wii::remote
             Put32(status + field::ClassicHold, classicButtons);
             Put32(status + field::ClassicTrigger, classicButtons & ~m_classicHeld);
             Put32(status + field::ClassicRelease, m_classicHeld & ~classicButtons);
-            PutFloat(status + field::LeftX, Stick(gamepad.leftX));
-            PutFloat(status + field::LeftY, Stick(gamepad.leftY, true));
-            PutFloat(status + field::RightX, Stick(gamepad.rightX));
-            PutFloat(status + field::RightY, Stick(gamepad.rightY, true));
+            PutFloat(status + field::LeftX, leftX);
+            PutFloat(status + field::LeftY, leftY);
+            PutFloat(status + field::RightX, rightX);
+            PutFloat(status + field::RightY, rightY);
             PutFloat(status + field::LeftTrigger, leftTrigger);
             PutFloat(status + field::RightTrigger, rightTrigger);
         }

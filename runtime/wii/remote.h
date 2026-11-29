@@ -1,8 +1,8 @@
 #pragma once
 
 // The Wii remotes the game reads (docs/runtime/wii/remotes.md): remote 1 is always connected and its buttons come from
-// the host's input (SetHostButtons) and from a script for the tests (SKY_WII_PRESS). The remotes' library above the
-// Bluetooth stack (WPADProbe, KPADRead) is answered by the host, so the radio and the remotes' reports are never made.
+// the host's input (SetHostButtons) and from scripts for the tests (SKY_WII_PRESS, SKY_WII_CLASSIC). The remotes' library
+// above the Bluetooth stack (WPADProbe, KPADRead) is answered by the host, so the radio and the remotes' reports are never made.
 #include <atomic>
 #include <cstdint>
 #include <mutex>
@@ -43,6 +43,23 @@ namespace wii::remote
     // "A@120+10,B@300": A held for reads 120-129, B for read 300 alone (each name: A B 1 2 + - H U D L R).
     bool ParseScript(const std::string& text, std::vector<Press>& out, std::string& error);
 
+    enum class StickAxis
+    {
+        None,
+        LeftX,
+        LeftY,
+        RightX,
+        RightY
+    };
+    struct ClassicPress
+    {
+        uint32_t buttons = 0, first = 0, count = 0;
+        StickAxis axis = StickAxis::None;
+        float value = 0.0f;
+    };
+    // "AL@0+10,lx=-0.8@10+20": Classic buttons or one axis in KPAD coordinates, counted in the same reads.
+    bool ParseClassicScript(const std::string& text, std::vector<ClassicPress>& out, std::string& error);
+
     constexpr uint32_t Remotes = 4;
     constexpr uint32_t StatusSize = 0xF0; // KPADStatus in this SDK
 
@@ -54,6 +71,8 @@ namespace wii::remote
         void SetHostGamepad(const Gamepad& gamepad);
         uint32_t DeviceType() const;
         void SetScript(std::vector<Press> presses) { m_script = std::move(presses); }
+        // Calling this connects the Classic even for an empty script, without a host gamepad.
+        void SetClassicScript(std::vector<ClassicPress> presses);
 
         // KPADRead(remote 1, status, length): one sample, big-endian, into `status` (StatusSize bytes); the read
         // after it is the next in the script's count.
@@ -66,6 +85,8 @@ namespace wii::remote
         uint32_t m_reads = 0, m_held = 0, m_classicHeld = 0;
         mutable std::mutex m_gamepadMutex;
         Gamepad m_gamepad;
+        bool m_classicConnected = false;
+        std::vector<ClassicPress> m_classicScript;
     };
 
     Remote& First(); // remote 1's, the process's
