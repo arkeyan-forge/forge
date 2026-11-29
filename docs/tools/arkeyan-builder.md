@@ -20,6 +20,12 @@ is [../release/launcher/kit_contract.md](../release/launcher/kit_contract.md); t
 
     Arkeyan-Builder --iso <disc .iso or copied game data folder> --out <game folder> [--kit <kit folder>] [--jobs N] [--toolchain <folder>] [--icon-only] [--hd-textures off|2x|auto]
 
+For module-link checks outside the player flow (no kit required):
+
+    Arkeyan-Builder --rso-link <elf> <rso> <module addr> <bss addr> <out.elf> [--exports <addr> <count>] [--hash <file>]
+
+This uses the builder's C++ linker; `tools/rso_link.py` remains the reference ([Wii modules](../runtime/wii/modules.md)).
+
 `--kit` defaults to Arkeyan-Builder's own folder; `--jobs` to what the CPU and memory allow (1 GB per compiler, 2 GB left free; [Compile memory](#compile-memory)); `--toolchain`
 is needed only for a Windows kit run on another OS (an llvm-mingw folder); on Windows and Linux it may also name an
 extracted compiler (llvm-mingw, zig) or the folder to cache the download in. A second run redoes only what changed. `--icon-only` makes the game's icon alone and stops (a check, no build). `Arkeyan-Builder --iso <disc> --menu-music <file.wav> [--kit <kit folder>]` decodes the game's main menu theme into a looping WAV and stops (Arkeyan Launcher's game page; [game_music.md](../runtime/host/game_music.md); the kit's Arkeyan-Builder links the static FFmpeg for it).
