@@ -23,8 +23,9 @@
 const std::array<profiles::Profile, 2>& profiles::Current()
 {
     static const std::array<Profile, 2> current = [] {
-        std::array<Profile, 2> read =
-            Parse([](const char* variable) { return std::getenv(variable); }, game::Current().nameAccents);
+        // The variables are set only before the game's threads start (host/env.h).
+        const auto lookup = [](const char* variable) { return std::getenv(variable); }; // NOLINT(concurrency-mt-unsafe)
+        std::array<Profile, 2> read = Parse(lookup, game::Current().nameAccents);
         // The name and the picture's path stay out of the log (problem reports carry it).
         for (size_t i = 0; i < read.size(); i++)
             if (read[i].signedIn)
