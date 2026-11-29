@@ -134,6 +134,7 @@ add_executable(ArkeyanRuntime
     kernel/xam.cpp
     kernel/xam_achievements.cpp
     kernel/xam_content.cpp
+    kernel/xam_notify.cpp
     kernel/xam_user.cpp
     kernel/xconfig.cpp
     kernel/xma.cpp
@@ -557,6 +558,10 @@ target_include_directories(ArkeyanGlyphModelsTest SYSTEM PRIVATE ${CMAKE_SOURCE_
 add_executable(ArkeyanProfilesTest host/profiles_test.cpp host/profiles.cpp host/stb_impl.cpp)
 target_include_directories(ArkeyanProfilesTest PRIVATE .)
 target_include_directories(ArkeyanProfilesTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb)
+
+# System notifications and the sign-in UI (kernel/xam_notify.h; no game data): ./ArkeyanXamNotifyTest
+add_executable(ArkeyanXamNotifyTest kernel/xam_notify_test.cpp kernel/xam_notify.cpp)
+target_include_directories(ArkeyanXamNotifyTest PRIVATE .)
 
 # The controllers as the title reads them (host/input.h; no SDL, no game data): ./ArkeyanInputTest
 add_executable(ArkeyanInputTest host/input_test.cpp host/input.cpp)
