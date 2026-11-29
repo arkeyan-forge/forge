@@ -30,7 +30,7 @@ instructions, the game's executable, the operating system, the GX renderer, the 
 750CL mode in [`tools/xenonrecomp/ppc_decoder.cpp`](../../../tools/xenonrecomp/ppc_decoder.cpp), the instructions in
 `XenonRecomp/recompiler_750cl.inl` ([`patches/xenonrecomp.patch`](../../../patches/xenonrecomp.patch)), on with the
 config's `paired_singles`. The host: [`runtime/wii/`](../../../runtime/wii/) (`memory_map`, `executable`, `boot_info`,
-`os`, `processor`, `threads`, `timers`, `ios`, `ios_calls`, `ios_devices`, `ios_disc`, `ios_nand`, `nand`, `settings`,
+`os`, `processor`, `threads`, `timers`, `ios`, `ios_calls`, `ios_devices`, `ios_disc`, `hid`, `ios_nand`, `nand`, `settings`,
 `audio`, `ax`, `module`, `gx_fifo`, `gather_pipe.h`, `gx_vertex`, `gx_texture`, `gx_efb`, `gx_raster`, `video`, `remote`, `main`); the module's link: [`tools/rso_link.py`](../../../tools/rso_link.py), the game's bindings in `games/racing/` (`addresses.h`, `hooks.cpp`).
 
 ## How to test it
@@ -39,7 +39,8 @@ lists a real disc's files and checks its hashes. `ArkeyanXenonRecompTest` and `A
 750CL instruction, translated and run on the host. `ArkeyanWiiTest [scratch dir]`: the address space's mirrors, synthetic DOLs and ELFs,
 the boot information, the processor, IOS, the NAND in a scratch folder, SYSCONF and `setting.txt`, AX's command lists, the module's area and link hash.
 `ArkeyanGxFifoTest`: the write-gather pipe's lines and GX's commands ([gx.md](gx.md)). `ArkeyanWiiRemoteTest`: remote 1's
-samples and the test script ([remotes.md](remotes.md)). `ArkeyanGxEfbTest`, `ArkeyanGxRasterTest`: the EFB's copies and
+samples and the test script ([remotes.md](remotes.md)). `ArkeyanWiiHidTest`: USB HID descriptors and portal transfers ([ios.md](ios.md)).
+`ArkeyanGxEfbTest`, `ArkeyanGxRasterTest`: the EFB's copies and
 the software renderer ([gx.md](gx.md#software-renderer)).
 `ArkeyanWiiRuntime <disc.rvz> <NAND folder>`: the boot, on the real disc (a scratch NAND folder for tests).
 

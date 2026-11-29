@@ -42,6 +42,16 @@ namespace wii::os
                 fprintf(stderr, "[ios] %s -> %d\n", what.c_str(), result);
         }
 
+        ios::Later ReplyLater(uint8_t* base, uint32_t callback, uint32_t argument)
+        {
+            if (callback == 0)
+                return {};
+            return [base, callback, argument](int32_t result) {
+                PostEvent(
+                    [base, result, callback, argument] { CallGuest(base, callback, uint32_t(result), argument); });
+            };
+        }
+
         void Reply(PPCContext& ctx, uint8_t* base, int32_t result, uint32_t callback, uint32_t argument)
         {
             if (callback == 0 || result == ios::Device::Pending)
@@ -49,7 +59,7 @@ namespace wii::os
                 ctx.r3.u64 = uint64_t(int64_t(result == ios::Device::Pending ? ios::Ok : result));
                 return;
             }
-            PostEvent([base, result, callback, argument] { CallGuest(base, callback, uint32_t(result), argument); });
+            ReplyLater(base, callback, argument)(result);
             ctx.r3.u64 = ios::Ok;
         }
 
@@ -102,7 +112,8 @@ namespace wii::os
     {
         const int32_t fd = ctx.r3.s32;
         const uint32_t command = ctx.r4.u32;
-        const int32_t result = Hosted().Ioctl(fd, command, { ctx.r5.u32, ctx.r6.u32 }, { ctx.r7.u32, ctx.r8.u32 });
+        const int32_t result = Hosted().Ioctl(fd, command, { ctx.r5.u32, ctx.r6.u32 }, { ctx.r7.u32, ctx.r8.u32 },
+            ReplyLater(base, async ? ctx.r9.u32 : 0, ctx.r10.u32));
         Log("ioctl " + Name(fd) + " " + std::to_string(command), result);
         Reply(ctx, base, result, async ? ctx.r9.u32 : 0, ctx.r10.u32);
     }
@@ -117,7 +128,8 @@ namespace wii::os
             const ios::Buffer buffer = { Read32(base, vectors + 8 * i), Read32(base, vectors + 8 * i + 4) };
             (i < inCount ? in : out).push_back(buffer);
         }
-        const int32_t result = Hosted().Ioctlv(fd, command, in, out);
+        const int32_t result =
+            Hosted().Ioctlv(fd, command, in, out, ReplyLater(base, async ? ctx.r8.u32 : 0, ctx.r9.u32));
         Log("ioctlv " + Name(fd) + " " + std::to_string(command), result);
         Reply(ctx, base, result, async ? ctx.r8.u32 : 0, ctx.r9.u32);
     }

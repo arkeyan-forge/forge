@@ -10,7 +10,9 @@ argument after the other arguments). The host takes the calls over (`runtime/wii
 `games/racing/hooks.cpp`): the arguments from the registers (an ioctlv's vectors from guest memory: address and length
 for each), the result in r3. An asynchronous call returns 0 at once, and its callback (result, argument) runs as an
 event ([threads.md](threads.md)), as IOS's reply interrupt would make it run; a request a device answers later
-(`Device::Pending`, an event hook) has no callback until then. Each kind of request is logged its first three times.
+(`Device::Pending`) keeps a `Later` callback and has no reply until the device completes it.
+`Ios::Ioctl` and `Ioctlv` pass that callback to the device; synchronous calls pass an empty one. Completion posts
+the guest callback as an event on the processor, just like an immediate asynchronous reply. Each kind of request is logged its first three times.
 
 ## The devices (`runtime/wii/ios.{h,cpp}`, `ios_devices.cpp`)
 `wii::ios::Ios` serves devices by path (each open makes one), 32 descriptors; a path outside `/dev/` is a NAND file
@@ -21,6 +23,7 @@ descriptor left.
 |---|---|
 | `/dev/stm/immediate` | the state module: power, the screen's dimming: every request done |
 | `/dev/stm/eventhook` | its one request waits for the power or reset button: pending for good |
+| `/dev/usb/hid` | version 4 USB HID, one portal through `PortalBackend` (`hid.{h,cpp}`): below |
 | `/dev/di` | the disc drive, from the player's image (`ios_disc.cpp`): below |
 | `/dev/fs`, the NAND's files | the NAND, in a folder of the host (`ios_nand.cpp`, `nand.{h,cpp}`): below |
 | `/dev/es` | the title service: the title's ID and its data folder (`ios_nand.cpp`): below |
@@ -32,6 +35,22 @@ UnencryptedRead (0x8D: the disc itself, `ReadRaw`), ReadDiskID (0x70: the disc's
 OpenPartition (the ioctlv 0x8B: the game partition only; its title metadata back, `WiiDisc::TitleMetadata`, ES's error
 0), the cover (0x7A: a disc in; 0x86, 0x88), the status registers (0x95, 0x96), RequestError (0xE0: none), Reset
 (0x8A), ClosePartition (0x8C), SetMaximumRotation (0xE3); any other command is logged once and answered as done.
+
+**`/dev/usb/hid`** (`wii::hid::HidDevice`): IOS's USB HID, version 4, as the SDK's HID library asks it (read from the
+game's code): one device, the portal (`SetHidPortal`, `wii::portal::Start`: the emulated portal, the SuperChargers
+portal's id, the figures of `SKY_PORTAL_PLACE`, paths or names in `SKY_COLLECTION`). The ioctls: 6 GetVersion
+(`0x00040001`, the only version the library takes); 0 GetDeviceChange (1536 bytes: for an attached portal one entry of
+68 bytes, its size, the device number 0, then the USB device, configuration, interface and two endpoint descriptors,
+each padded to 4 bytes, vendor `0x1430`, product `0x0150`, endpoints `0x81` in and `0x02` out; then `0xFFFFFFFF`): the
+first answer at once, the next ones wait for the portal to come or go; 1 SetSuspend, 5 (a string), 7 Shutdown: done;
+2 Control, 3 Interrupt in, 4 Interrupt out: a 32-byte block whose first 16 bytes are the caller's (the SDK keeps its
+callback there), then the device number, the request (Control: the USB setup packet, SET_REPORT to the portal's `Write`,
+SET_IDLE and SET_PROTOCOL done, the result `8 +` the length; an interrupt: the endpoint and the length) and the data's
+address (a physical one turned cached); an interrupt read with no report waits; 8 CancelInterrupt: every waiting read
+answered -7022 (the library's "device gone"), as when the portal goes. A request that waits keeps its reply
+(`ios::Later`, handed to the device with the call); while one waits, a host timer polls the open devices every
+millisecond on the processor (`Ios::Poll`). `ArkeyanWiiHidTest`: the descriptors' bytes, the transfers at once and later, the portal coming
+and going, the cancel, physical addresses, bad requests, over a fake portal.
 
 **The NAND** (`wii::nand::FileSystem`): the console's flash, as IOS's file system (ISFS) serves it, in the folder
 `ArkeyanWiiRuntime` is given: one host folder for each NAND folder, one host file for each file. A path is absolute,

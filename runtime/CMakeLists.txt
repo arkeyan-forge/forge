@@ -865,9 +865,13 @@ target_link_libraries(ArkeyanVfsTest PRIVATE ArkeyanHostFiles)
 # The Wii host's pieces (docs/runtime/wii/): its address space, the executable's loader, the boot information, the
 # guest's messages.
 add_library(ArkeyanWii STATIC wii/audio_out.cpp wii/ax.cpp wii/ax_mix.cpp wii/boot_info.cpp wii/executable.cpp
-    wii/gx_efb.cpp wii/gx_fifo.cpp wii/gx_raster.cpp wii/gx_texture.cpp wii/gx_vertex.cpp wii/ios.cpp wii/memory_map.cpp
+    wii/gx_efb.cpp wii/gx_fifo.cpp wii/gx_raster.cpp wii/gx_texture.cpp wii/gx_vertex.cpp wii/hid.cpp wii/ios.cpp wii/memory_map.cpp
     wii/nand.cpp wii/module.cpp wii/processor.cpp wii/remote.cpp wii/settings.cpp)
 target_include_directories(ArkeyanWii PUBLIC .)
+target_include_directories(ArkeyanWii SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_options(ArkeyanWii PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
+endif()
 target_link_libraries(ArkeyanWii PUBLIC ArkeyanHostFiles PRIVATE SDL3::SDL3-static)
 # Synthetic executables in a mapped address space, the NAND in a scratch folder: ./ArkeyanWiiTest [scratch dir]
 add_executable(ArkeyanWiiTest wii/wii_test.cpp)
@@ -890,6 +894,12 @@ target_link_libraries(ArkeyanGxTextureTest PRIVATE ArkeyanWii)
 # Remote 1's samples and the test script's presses: ./ArkeyanWiiRemoteTest
 add_executable(ArkeyanWiiRemoteTest wii/remote_test.cpp)
 target_link_libraries(ArkeyanWiiRemoteTest PRIVATE ArkeyanWii)
+add_executable(ArkeyanWiiHidTest wii/hid_test.cpp)
+target_link_libraries(ArkeyanWiiHidTest PRIVATE ArkeyanWii)
+target_include_directories(ArkeyanWiiHidTest SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_options(ArkeyanWiiHidTest PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
+endif()
 # The EFB's copy to the external frame buffer (YUYV) and back: ./ArkeyanGxEfbTest
 add_executable(ArkeyanGxEfbTest wii/gx_efb_test.cpp)
 target_link_libraries(ArkeyanGxEfbTest PRIVATE ArkeyanWii)

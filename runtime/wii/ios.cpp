@@ -62,16 +62,34 @@ namespace wii::ios
         return device != nullptr ? device->Seek(offset, whence) : Invalid;
     }
 
-    int32_t Ios::Ioctl(int32_t fd, uint32_t command, Buffer in, Buffer out)
+    int32_t Ios::Ioctl(int32_t fd, uint32_t command, Buffer in, Buffer out, Later later)
     {
         Device* device = Find(fd);
-        return device != nullptr ? device->Ioctl(command, in, out) : Invalid;
+        if (device == nullptr)
+            return Invalid;
+        device->SetLater(std::move(later));
+        const int32_t result = device->Ioctl(command, in, out);
+        device->SetLater({});
+        return result;
     }
 
-    int32_t Ios::Ioctlv(int32_t fd, uint32_t command, const std::vector<Buffer>& in, const std::vector<Buffer>& out)
+    int32_t Ios::Ioctlv(
+        int32_t fd, uint32_t command, const std::vector<Buffer>& in, const std::vector<Buffer>& out, Later later)
     {
         Device* device = Find(fd);
-        return device != nullptr ? device->Ioctlv(command, in, out) : Invalid;
+        if (device == nullptr)
+            return Invalid;
+        device->SetLater(std::move(later));
+        const int32_t result = device->Ioctlv(command, in, out);
+        device->SetLater({});
+        return result;
+    }
+
+    void Ios::Poll()
+    {
+        for (const auto& open : m_open)
+            if (open.device != nullptr)
+                open.device->Poll();
     }
 
     std::string Ios::PathOf(int32_t fd) const
