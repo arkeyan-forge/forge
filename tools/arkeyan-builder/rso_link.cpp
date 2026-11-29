@@ -462,6 +462,7 @@ namespace rso_link
             const auto symbols = exports ? elf.Exports(*exports) : elf.symbols;
             std::vector<uint8_t> image(rsoBytes.begin(), rsoBytes.end());
             std::vector<uint32_t> bases;
+            bases.reserve(rso.sections.size());
             for (const auto& section : rso.sections)
                 bases.push_back(section.offset ? Address(uint64_t(module) + (section.offset & ~1u))
                                 : section.size ? bss
