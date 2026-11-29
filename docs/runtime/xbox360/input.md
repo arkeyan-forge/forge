@@ -331,7 +331,10 @@ by the XXH3 of its first 4096 bytes (the pixels start on a 4 KB boundary; every 
 in guest memory at <address>`), keeps the game's bytes, and at each style change redraws the cells over them (the
 Xbox 360 style puts the game's bytes back; `[glyphs] <name> (guest memory) drawn as <style>`). Strings the game
 composes afterwards carry the new buttons, so a switch shows at the next prompt or menu, not on a string already on
-screen. The shoulder buttons are drawn too (`Glyph::LeftBumper`.. `RightTrigger`: LB/RB/LT/RT, L1/R1/L2/R2, L/R/ZL/ZR,
+screen. **Online** the thread does not run and the press-Start prompts keep their word (`[glyphs] online: the game's
+own button pictures`): the game copies these pictures into its strings, guest memory both computers must hold alike,
+so both players see the game's own Xbox 360 buttons ([netplay.md](../host/netplay.md), "Swap Force, SuperChargers and
+Imaginators"). The shoulder buttons are drawn too (`Glyph::LeftBumper`.. `RightTrigger`: LB/RB/LT/RT, L1/R1/L2/R2, L/R/ZL/ZR,
 or the bound keys on keycaps). The 3D prompts that float in the world (`models\ui\buttonprompt\xenon\a`, `b`, `x`,
 `y`, `mash_*`, `b_hold`, `lt`, `rt`, `rs_*`) are **meshes** coloured by 4x4 colour maps (`ColorMap_Yellow_Y`...): the
 letters are geometry, not a texture, and stay the 360's [V]. One real texture, `juicestandard_turbo_a_10` (128x128, a

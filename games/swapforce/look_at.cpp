@@ -10,6 +10,7 @@
 #include "kernel/video.h"
 #include "look_at_gain.h"
 #include "memory.h"
+#include "netplay/clock.h"
 #include <SDL3/SDL_timer.h>
 #include <atomic>
 #include <cstdio>
@@ -26,8 +27,9 @@ namespace
     double SecondsSinceLastCall(uint32_t modifier)
     {
         static std::mutex mutex;
-        static std::unordered_map<uint32_t, uint64_t> lastCall; // modifier -> SDL_GetTicksNS
-        const uint64_t now = SDL_GetTicksNS();
+        static std::unordered_map<uint32_t, uint64_t> lastCall; // modifier -> nanoseconds
+        // The gain changes the game: online, guest time (as netplay::TimerSeconds counts it), the same on both computers.
+        const uint64_t now = netplay::Enabled() ? netplay::g_clock.Elapsed() * 100 : SDL_GetTicksNS();
         std::lock_guard lock(mutex);
         if (lastCall.size() > 512) // modifiers of unloaded characters
             std::erase_if(lastCall, [now](const auto& entry) { return now - entry.second > 10'000'000'000ull; });

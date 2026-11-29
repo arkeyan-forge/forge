@@ -7,6 +7,7 @@
 #include "sha256.h"
 #include "vfs.h"
 #include <image.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -309,10 +310,16 @@ static void TestDiscs(const std::vector<Game>& games, const fs::path& scratch)
     if (!xex.empty())
     {
         auto edition = EditionOf(scratch / "us", xex, games);
-        CHECK(edition && edition->xexSha256 == swapforce.xexSha256[0] &&
-              edition->imageSha256 == swapforce.imageSha256[0]);
+        // Any disc the game takes: a release's own default.xex (its image then that release's), or another edition
+        // with one of their images.
+        const auto& releases = swapforce.xexSha256;
+        const auto& images = swapforce.imageSha256;
+        const auto own = edition ? std::find(releases.begin(), releases.end(), edition->xexSha256) : releases.end();
+        const int disc = own == releases.end() ? -1 : int(own - releases.begin());
+        CHECK(edition && std::find(images.begin(), images.end(), edition->imageSha256) != images.end());
+        CHECK(edition && (disc < 0 || edition->imageSha256 == images[size_t(disc)]));
         CHECK(edition && edition->textLanguages.empty()); // a folder with only default.xex: no language marker
-        CHECK(edition && MatchEdition(*edition, games).sameXex == 0);
+        CHECK(edition && MatchEdition(*edition, games).sameXex == disc);
 
         // The same executable under another header: the Europe disc's media ID and version, a North America region.
         std::vector<uint8_t> other = xex;

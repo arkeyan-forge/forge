@@ -1,7 +1,7 @@
 // ArkeyanArtTest: the disc picture readers (docs/runtime/host/game_art.md). Without arguments it needs no game data: every
 // format is checked on synthetic fixtures built here. With SSA_ISO, GIANTS_ISO and/or SWAPFORCE_ISO set (read only) it
-// also reads each game's pictures into a scratch data folder (ARKEYAN_DATA, set it to a scratch folder) and checks
-// what it got.
+// also reads each game's pictures into its own folder of a scratch data folder (ARKEYAN_DATA, set it to a scratch
+// folder) and checks what it got.
 //   ./ArkeyanArtTest [--keep]            --keep: leave the scratch pictures to look at
 #include "host/art/alchemy_archive.h"
 #include "host/art/disc_languages.h"
@@ -1316,18 +1316,27 @@ int main(int argc, char** argv)
     }
 #endif
     TestPortraitRule(scratch);
-    if (const char* iso = getenv("SSA_ISO"); iso != nullptr && *iso) // NOLINT(concurrency-mt-unsafe)
-        TestDisc("ssa", iso, 70, 11);
-    if (const char* iso = getenv("GIANTS_ISO"); iso != nullptr && *iso) // NOLINT(concurrency-mt-unsafe)
-        TestDisc("giants", iso, 123, 12);
-    if (const char* iso = getenv("SWAPFORCE_ISO"); iso != nullptr && *iso) // NOLINT(concurrency-mt-unsafe)
-        TestDisc("swapforce", iso, 208, 16);
-    if (const char* iso = getenv("TRAPTEAM_ISO"); iso != nullptr && *iso) // NOLINT(concurrency-mt-unsafe)
-        TestDisc("trapteam", iso, 347, 0);
-    if (const char* iso = getenv("SUPERCHARGERS_ISO"); iso != nullptr && *iso) // NOLINT(concurrency-mt-unsafe)
-        TestDisc("superchargers", iso, 469, 17);
-    if (const char* iso = getenv("IMAGINATORS_ISO"); iso != nullptr && *iso) // NOLINT(concurrency-mt-unsafe)
-        TestDisc("imaginators", iso, 565, 22);
+    // Each disc in a data folder of its own: the picture rule takes a toy's art from any game whose disc was read
+    // (icons.h), and these checks count what one disc gives.
+    struct DiscCase
+    {
+        const char* game;
+        const char* variable;
+        int portraits, icons;
+    };
+    for (const DiscCase& one : { DiscCase{ "ssa", "SSA_ISO", 70, 11 }, DiscCase{ "giants", "GIANTS_ISO", 123, 12 },
+             DiscCase{ "swapforce", "SWAPFORCE_ISO", 208, 16 }, DiscCase{ "trapteam", "TRAPTEAM_ISO", 347, 0 },
+             DiscCase{ "superchargers", "SUPERCHARGERS_ISO", 469, 17 },
+             DiscCase{ "imaginators", "IMAGINATORS_ISO", 565, 22 } })
+        if (const char* found = getenv(one.variable); found != nullptr && *found) // NOLINT(concurrency-mt-unsafe)
+        {
+            const std::string iso = found; // setenv below may move the environment getenv pointed into
+            SetVariable("ARKEYAN_DATA", datadir::Text(scratch / one.game));
+            collection::ForgetPictureFolders();
+            TestDisc(one.game, iso.c_str(), one.portraits, one.icons);
+        }
+    SetVariable("ARKEYAN_DATA", datadir::Text(scratch));
+    collection::ForgetPictureFolders();
     if (keep)
         printf("kept in %s\n", datadir::Text(scratch).c_str());
     else if (temporary)

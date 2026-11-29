@@ -382,6 +382,7 @@ twice) did not reach their first frame in deterministic mode; three causes, fixe
 | Before the game's first frame the host's main thread presents a stand-in every 16 ms, holding the GPU's producer lock through its vsync wait; a render thread that clears its targets meanwhile waited for the lock while holding the baton | Swap Force: the watchdog at boot, the render thread in `gpu::ClearColor` | Online, the stand-in presents only a new image (`host/display.cpp`) |
 | The Alchemy games' wait for a swap's blank (`WaitForInterruptHandled`, from the swap-wait hooks) comes before the next frame's swap, and online the interrupts come only with the frames | Swap Force, Trap Team, SuperChargers, Imaginators: every thread blocked, no frame | The wait grants what the flip would: the GPU's interrupts for the commands submitted so far (`gpu::SynchronizeGuestInterrupts`), then one blank (`kernel/video.cpp`) |
 | Bink's async decode thread polls its mailbox in a loop with no kernel call and no clock read | The watchdog with `BinkAsy*` holding the baton, 2 s at a time | A poll that found nothing yields online (`engines/alchemy/bink_poll.cpp`, `BinkAsync_Poll` in each game's `addresses.h`; Giants has no such thread) |
+| A thread waiting for its jobs to end helps the job queue in a loop with no kernel call (2026-11-29) | SuperChargers: both games frozen at the portal's first prompt, the watchdog naming the MagicMoment loading thread for good | A help that found no job yields online (`engines/alchemy/job_wait.cpp`, `JobQueue_Help` in SuperChargers' and Imaginators' `addresses.h`; Step 7) |
 
 [V] Then every compared frame agrees, the event logs too: Swap Force 49 frames to 1470, Trap Team 108 to 3240,
 SuperChargers 70 to 2100, Imaginators 319 to 9570. SuperChargers runs slowly online: a loading thread ("MagicMoment
@@ -814,7 +815,7 @@ drops as too short.
 (`netplay-desync.rec`) to replay the session alone (`ARKEYAN_NETPLAY_REPLAY`); figure changes made during the session are not
 in it.
 
-## Step 7: the other games [Xbox] [Alchemy] [Giants] [TrapTeam]
+## Step 7: the other games [Xbox] [Alchemy] [Giants] [TrapTeam] [SwapForce] [SuperChargers] [Imaginators]
 
 [V] **Giants.** Giants plays online with no code of its own: the lockstep, the state check and its repairs, the
 session's figures and the reconnection serve it as they serve SSA, and the launcher's Online tab is the same for every
@@ -849,12 +850,52 @@ reached: it can come after the first one stopped, the other then playing alone. 
 online (the scripted players do not reach Buzz's talk), traps and villains, two real computers, a figure swapped
 mid-session.
 
-[V] **Before the three last games.** Swap Force, SuperChargers and Imaginators redraw their button pictures in guest
-memory (`glyphs::MemoryImage`, `engines/alchemy/prompt_text.cpp`), for the pad each player holds: two players with two
-kinds of pad would write different pixels into the title's memory, and the state check would find them. A host thread
-writes them too (`WatchImages`, `runtime/host/glyphs.cpp`), every 250 ms or 2 s of the wall clock, so even two
-players with the same pad would see them land on different frames. Their online needs those images drawn from the
-lockstep frame, in one style for the session (or left out of the check), first.
+[V] **Swap Force, SuperChargers and Imaginators** (2026-11-29). Three things put their two games apart or stopped
+them, each fixed:
+- **The button pictures.** These games copy their buttons from two pictures in guest memory into every string they
+  compose, and the runtime redrew those pictures for each player's pad from a host thread on the wall clock
+  (`glyphs::MemoryImage`, `WatchImages` in `runtime/host/glyphs.cpp`). With the host's buttons drawn for a PlayStation
+  pad (`--host-env ARKEYAN_GLYPHS_SCRIPT=ps5:8`), a Swap Force session differed at its first two checkpoints and repaired
+  six blocks (`acc40000` to `acc70000`, `acd60000`, `acd70000`: the pictures and the strings made from them). Online the
+  thread does not run and the press-Start prompts keep their word (`engines/alchemy/prompt_text.cpp`): both players see
+  the game's own Xbox 360 buttons, whatever their pad.
+- **Swap Force's head-turn gain** at 60 FPS (`games/swapforce/look_at.cpp`) timed its calls on the host's clock; online it
+  counts guest time, as a hook that changes the game must ("Trap Team" above). No session differed from it here (one
+  without the change kept 177 checkpoints equal at 60 FPS).
+- **A job wait that never handed over** (SuperChargers, Imaginators). A thread waiting for its jobs to end helps the job
+  queue in a loop with no kernel call; when the portal first asked for a figure, SuperChargers' MagicMoment loading
+  thread kept the baton while the workers holding its jobs never ran: both games froze at frame 2364 of the intro, the
+  watchdog naming the same thread for the 110 s left, their checkpoints equal. A help that finds no job now yields
+  (`engines/alchemy/job_wait.cpp`, `JobQueue_Help` in each game's `addresses.h`); the loop is found in neither Giants,
+  Swap Force nor Trap Team. `netplay_matrix.sh` now fails a case whose watchdog names one thread ten times in a row
+  (20 s without a handover), since equal checkpoints do not show a freeze; a loading that waits for the pipeline list
+  (a kit-built game's first run: 21 s for 2103 pipelines under a load of 85) ends that count, and so does a frame rate
+  line between two reports: the six games' main threads keep the baton 2 s at a time now and then while the game plays
+  on at its frame rate (counted as a freeze, 11 sessions of 32 failed on 2026-11-30), and a frozen game logs none.
+
+Then `netplay_matrix.sh` with a figure on each portal, both players playing, 200 s, on an M1 Pro beside other builds
+(a load of 10 to 90):
+- **Swap Force** (the tutorial, `tutorial_a`, in every run): at 30 FPS `clean`, `rtt250`, `loss5`, `cut5`, `cut60` and
+  `slow` kept every checkpoint equal with no repair (88 to 174 checkpoints; 26 to 29 FPS, 19 slowed), and `clean` with
+  the host's buttons drawn for a PlayStation pad (178); at 60 FPS `clean` and `slow` too (285 and 169; 50 FPS, 29
+  slowed).
+- **SuperChargers** (to the intro, past the portal's first prompt and its MagicMoment): at 30 FPS the same six cases and
+  the PlayStation host, every checkpoint equal with no repair and no stall (89 to 138 checkpoints; 19 to 28 FPS, 16
+  slowed); at 60 FPS `clean` and `slow` too (148 and 122, at 25 and 22 FPS under a load of 80). Their FAILs are the
+  frame-rate bar only.
+- **Imaginators** (to its first level, `2016/level_508`, with Start at the title and Y on its licence: `--host-press`):
+  at 30 FPS the same six cases and the PlayStation host, every checkpoint equal with no repair (102 to 167
+  checkpoints; 27 to 29 FPS, 19 slowed); at 60 FPS `clean` and `slow` too (216 and 139; 41 and 25 FPS under a load of
+  100). `cut60` and the slowed run at 60 stayed in the menus: the cut covers them, and the slowed run played about
+  85 s of the game's time in its 200, before the menus' presses.
+
+A player's build too: this branch's macOS kit (`tools/ci/kits_local.sh macos`) built Giants from the disc in 320 s
+(`Arkeyan-Builder`, the disc's shaders), and two of those games kept every checkpoint equal with no repair to the
+tutorial: at 30 FPS `clean`, `cut5` and `slow` (133 to 180 checkpoints; 28 to 30 FPS, 21 slowed), at 60 `clean`
+(314; 49 FPS).
+
+Not checked yet: two real computers, a real portal, past the first level of each, each player's own button pictures
+online (one style for the session, drawn from the lockstep frame, would give them back).
 
 ## Testing a bad network
 

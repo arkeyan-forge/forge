@@ -151,3 +151,7 @@ namespace game
 // Bink's async decode thread polls its mailbox (engines/alchemy/bink_poll.cpp): (thread, wait, out, size) -> 0 while no
 // message came; its caller loops on it with no kernel call in between.
 #define GAME_HOOK_BinkAsync_Poll sub_831E5EA8
+
+// The job queue's help (engines/alchemy/job_wait.cpp): (job set) -> runs one queued job, or finds none (r3's low byte
+// 0); a thread waiting for its jobs to end calls it in a loop with no kernel call in between (sub_824DC1C8).
+#define GAME_HOOK_JobQueue_Help sub_824DB6F0

@@ -1,6 +1,6 @@
 # Skylanders: Swap Force (swapforce)
 
-> **Purpose:** which disc Swap Force needs, where the port stands, where to start, and the dated news of the port · **Status:** current (2026-10-28) · **Tags:** [Xbox] [XDK] [Alchemy] [SwapForce]
+> **Purpose:** which disc Swap Force needs, where the port stands, where to start, and the dated news of the port · **Status:** current (2026-11-29) · **Tags:** [Xbox] [XDK] [Alchemy] [SwapForce]
 
 ## At a glance
 
@@ -90,3 +90,10 @@ difficulty and the pause menu with its pages. Hover moves the focus, a click pic
 presses, as in Giants. The menus are Juice pages, read through the game's class metadata, so the code is the engine's
 and no address is Swap Force's: [input.md](../../../docs/runtime/xbox360/input.md), "Juice menus". Test:
 `tools/regress/swapforce_menu_mouse.sh <disc>`. Not tried: Arena Modes, the collection and upgrade pages, the shops.
+
+## Online (2026-11-29) [SwapForce] [V]
+Two players, each on their own computer, play one Swap Force game through Arkeyan Launcher's Online tab (version 0.6.0).
+Online both players see the game's own Xbox 360 buttons and the title's "PRESS START" in words: the buttons are pictures
+the game copies into its strings, so they are guest memory both computers must hold alike. Two instances on one Mac kept
+every checkpoint equal in the tutorial while both played, at 30 and 60 FPS, on a slow network, through cuts, with one
+computer slowed and with a PlayStation pad on one side: [netplay.md](../../../docs/runtime/host/netplay.md), "Swap Force, SuperChargers and Imaginators".

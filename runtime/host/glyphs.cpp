@@ -7,6 +7,7 @@
 #include "host/input.h"
 #include "host/settings.h"
 #include "memory.h"
+#include "netplay/clock.h"
 #include "vfs.h"
 #include "host/art/alchemy_archive.h"
 #include <SDL3/SDL.h>
@@ -159,7 +160,7 @@ namespace glyphs
 
         struct Placed
         {
-            const MemoryImage* image;
+            const MemoryImage* image = nullptr;
             uint32_t address = 0;
             std::vector<uint8_t> original; // the game's bytes
             std::vector<uint32_t> originalRgba;
@@ -211,7 +212,7 @@ namespace glyphs
         {
             std::vector<Placed> placed;
             for (const MemoryImage& image : game::Current().glyphImages)
-                placed.push_back({ &image });
+                placed.emplace_back().image = &image;
             for (;;)
             {
                 bool missing = false;
@@ -323,7 +324,11 @@ namespace glyphs
         Select(style);
         if (const char* sheet = arkeyanenv::Get("ARKEYAN_GLYPHS_SHEET"))
             WriteSheet(sheet);
-        if (!game::Current().glyphImages.empty())
+        // The game copies these pictures into its strings, so in a session they are the game's state: a host thread
+        // redrawing them on its own clock, for each player's pad, would put the two games apart.
+        if (!game::Current().glyphImages.empty() && netplay::Enabled())
+            fprintf(stderr, "[glyphs] online: the game's own button pictures, in guest memory\n");
+        else if (!game::Current().glyphImages.empty())
             std::thread(WatchImages).detach();
     }
 
