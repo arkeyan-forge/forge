@@ -37,8 +37,17 @@ OpenPartition (the ioctlv 0x8B: the game partition only; its title metadata back
 (0x8A), ClosePartition (0x8C), SetMaximumRotation (0xE3); any other command is logged once and answered as done.
 
 **`/dev/usb/hid`** (`wii::hid::HidDevice`): IOS's USB HID, version 4, as the SDK's HID library asks it (read from the
-game's code): one device, the portal (`SetHidPortal`, `wii::portal::Start`: the emulated portal, the SuperChargers
-portal's id, the figures of `SKY_PORTAL_PLACE`, paths or names in `SKY_COLLECTION`). The ioctls: 6 GetVersion
+game's code): one device, the portal (`SetHidPortal`, `wii::portal::Start`). `SKY_PORTAL=auto` (the default) takes a
+HID portal plugged in at start, else the emulated portal; `real` or `hid` waits for a HID portal, `emulated` uses the
+emulated portal with the SuperChargers portal's id, and `none` leaves no device. The HID backend uses SDL's hidapi
+(IOKit for control reports on macOS), with device I/O on its own thread. The emulated portal restores the slots of
+`portal.txt` in `SKY_SAVE_DIR`, else `datadir::PlayerGame` for the Wii title (including `SKY_PROFILE_DIR`), else the
+working folder. Each place or remove rewrites its `<slot> <path>` lines for the launcher. `SKY_PORTAL_PLACE`, even
+empty, overrides that state: comma-separated paths or names in `SKY_COLLECTION` (else `SKY_FIGURES`, else the data
+root's `Collection`). `new:<toy>[:<variant>]` creates a never-played figure there once and places it; the toy type is
+decimal, the variant hexadecimal, and an existing `new_<toy>[_<VARIANT>].sky` keeps its progress.
+`ArkeyanWiiPortalSessionTest` checks restoration, slots, malformed files, startup overrides, creation and rewrites
+in a scratch folder. The ioctls: 6 GetVersion
 (`0x00040001`, the only version the library takes); 0 GetDeviceChange (1536 bytes: for an attached portal one entry of
 68 bytes, its size, the device number 0, then the USB device, configuration, interface and two endpoint descriptors,
 each padded to 4 bytes, vendor `0x1430`, product `0x0150`, endpoints `0x81` in and `0x02` out; then `0xFFFFFFFF`): the
