@@ -27,6 +27,7 @@
 #include "host/texture_pack.h"
 #include "igz_shaders.h"
 #include "menu_music.h"
+#include "movie_pass.h"
 #include "apu/xma_decoder.h"
 #include "process.h"
 #include "shader_cache_literals.h"
@@ -243,6 +244,7 @@ namespace
         fs::path exe; // the built game
         bool macos = false; // the kit's platform
         bool cross = false; // a Windows kit driven from another OS (a developer check)
+        bool moviesShort = false; // the movie pass ended short and the game allows it: installed, but not stamped
     };
 
     // Per-game folder of a kit part: <kit>/<part>/<game id>/.
@@ -1673,14 +1675,16 @@ namespace
         // no window (SKYLANDERS_DATA moves every folder the game writes, SKY_LOG its log). Test
         // variables a launcher may pass on (screenshots, skipped movies, presses) are removed ("": unset). A game whose
         // run-time shaders come later (game.txt: Swap Force's loading screen, after the menus) gets an empty emulated
-        // portal (without one it stops at "PORTAL DISCONNECTED") and presses.
+        // portal (without one it stops at "PORTAL DISCONNECTED") and presses, sent through SKY_PRESS_FILE once the game
+        // has started (MoviePassClock).
         const std::string portal = game.moviePortal.empty() ? "none" : game.moviePortal;
+        const std::string pressFile = game.moviePress.empty() ? "" : "presses.txt";
         const std::pair<const char*, const char*> environment[] = { { "SKY_HEADLESS", "1" },
             { "SKY_DUMP_SHADERS", "dump" }, { "SKY_SETTINGS", "settings.ini" }, { "SKY_SAVE_DIR", "saves" },
             { "SKY_COLLECTION", "collection" }, { "SKY_PORTAL", portal.c_str() }, { "SKY_PORTAL_PLACE", "" },
             { "SDL_AUDIO_DRIVER", "dummy" }, { "SKY_LAUNCHER_SHOTS", "" }, { "SKY_SKIP_MOVIES", "" },
-            { "SKY_PRESS", game.moviePress.c_str() }, { "SKYLANDERS_DATA", "data" }, { "SKY_LAUNCHER_INI", "none.ini" },
-            { "SKY_LOG", "runtime.log" } };
+            { "SKY_PRESS", "" }, { "SKY_PRESS_FILE", pressFile.c_str() }, { "SKYLANDERS_DATA", "data" },
+            { "SKY_LAUNCHER_INI", "none.ini" }, { "SKY_LOG", "runtime.log" } };
         std::vector<std::string> previous; // the caller's values, put back after the run
         // Each name's older spellings (SSA_X, SKYLAUNCHER_X...) go too: the game reads them when the current one is unset,
         // and a launcher passes its test variables on under them (a screenshot folder there made the game skip the pass).
@@ -1699,15 +1703,44 @@ namespace
                 }
         }
 
-        auto start = std::chrono::steady_clock::now();
+        if (!pressFile.empty())
+            WriteText(movies / pressFile, "");
+        const auto launch = std::chrono::steady_clock::now();
+        MoviePassClock clock(game.moviePress, launch);
+        MoviePassClock::State stopped = MoviePassClock::State::Running;
         std::chrono::steady_clock::time_point firstNew{};
+        uint64_t logRead = 0;
         RunOptions run;
         run.cwd = movies;
         run.log = movies / "game.log";
-        run.timeoutSeconds = 120;
+        // A safety net only: the poll ends the run at the clock's limits.
+        run.timeoutSeconds = int((MoviePassClock::StartLimit + MoviePassClock::Window).count()) + 30;
         run.poll = [&]() {
             auto now = std::chrono::steady_clock::now();
-            Progress(uint64_t(std::chrono::duration_cast<std::chrono::seconds>(now - start).count()), 120);
+            if (!clock.Started())
+            {
+                std::ifstream log(run.log, std::ios::binary);
+                log.seekg(std::streamoff(logRead));
+                std::string text((std::istreambuf_iterator<char>(log)), std::istreambuf_iterator<char>());
+                logRead += text.size();
+                clock.Feed(text, now);
+                if (clock.Started())
+                    Log("the game started after " + std::to_string(clock.StartSeconds()) + " s");
+            }
+            const uint64_t window = uint64_t(MoviePassClock::Window.count());
+            Progress(std::min(clock.WindowSeconds(now), window), window);
+            if (std::vector<std::string> due = clock.DuePresses(now); !due.empty())
+            {
+                std::ofstream presses(movies / pressFile, std::ios::binary | std::ios::app);
+                for (const std::string& line : due)
+                    presses << line << "\n";
+            }
+            if (MoviePassClock::State state = clock.Check(now);
+                state == MoviePassClock::State::NoStart || state == MoviePassClock::State::TimedOut)
+            {
+                stopped = state;
+                return true;
+            }
             size_t found = missing().size();
             if (game.movieShaders != 0)
                 return kept + found >= game.movieShaders;
@@ -1723,25 +1756,40 @@ namespace
         for (const auto& [alias, value] : older)
             SetEnv(alias.c_str(), value);
 
+        // How the run ended, for the messages below: a timeout says where the time went.
+        const std::string ended =
+            stopped == MoviePassClock::State::NoStart
+                ? "the game opened no file in " + std::to_string(MoviePassClock::StartLimit.count()) + " s"
+            : stopped == MoviePassClock::State::TimedOut
+                ? "timed out " + std::to_string(MoviePassClock::Window.count()) +
+                      " s after the game started, which took " + std::to_string(clock.StartSeconds()) + " s"
+            : result == -2 ? "timed out"
+                           : "exit code " + std::to_string(result);
         std::vector<fs::path> found = missing();
-        if (found.empty())
+        if (!found.empty())
+        {
+            fs::create_directories(runtime);
+            for (const fs::path& file : found)
+                CopyIfDifferent(file, runtime / file.filename());
+        }
+        size_t total = kept + found.size();
+        if (found.empty() || total < game.movieShaders)
         {
             LogTail(run.log, 15);
-            Fail("the movie pass (exit code " + std::to_string(result) +
-                 ") produced no new shader; install incomplete, retry the install" + RunStartHint(build.game.runtime));
+            const std::string what = found.empty()
+                                         ? "produced no new shader"
+                                         : "collected " + std::to_string(total) + " of " +
+                                               std::to_string(game.movieShaders) + " required run-time shaders";
+            // No stamp either way: the next install or update tries again.
+            if (!game.movieShortWarns || result == -1) // -1: the game did not start at all
+                Fail("the movie pass (" + ended + ") " + what + "; install incomplete, retry the install" +
+                     (found.empty() ? "" : " to resume") + RunStartHint(game.runtime));
+            build.moviesShort = true;
+            Emit("warn", std::string(MoviesIncomplete) + " the movie pass (" + ended + ") " + what +
+                             "; some movies or loading screens may show black until the game is reinstalled");
+            return !found.empty();
         }
-        fs::create_directories(runtime);
-        for (const fs::path& file : found)
-            CopyIfDifferent(file, runtime / file.filename());
-        size_t total = kept + found.size();
         Log(std::to_string(total) + " shaders built at run time (Bink movies)");
-        if (total < game.movieShaders)
-        {
-            // No stamp: the next install or update tries again.
-            Fail("the movie pass collected " + std::to_string(total) + " of " + std::to_string(game.movieShaders) +
-                 " required run-time shaders (exit code " + std::to_string(result) +
-                 "); install incomplete, retry the install to resume" + RunStartHint(game.runtime));
-        }
         // Stamp only after the shaders have been translated, compiled and linked successfully.
         return true;
     }
@@ -2090,8 +2138,9 @@ int main(int argc, char** argv)
         }
         RequireRuntimeTranslations(build, build.work / "ppc" / "shader_cache.cpp");
         fs::create_directories(build.work / "movies");
-        WriteText(build.work / "movies" / "done.txt",
-            std::to_string(RuntimeShaders(build.work / "shaders" / "input" / "runtime").size()) + "\n");
+        if (!build.moviesShort)
+            WriteText(build.work / "movies" / "done.txt",
+                std::to_string(RuntimeShaders(build.work / "shaders" / "input" / "runtime").size()) + "\n");
         if (!options.hdTextures.empty())
             HdTextures(build);
         EndStep();

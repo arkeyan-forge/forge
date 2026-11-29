@@ -85,12 +85,19 @@ variables; older `SSA_*` aliases remain supported.
 **The movie pass** (`movies` step): the built game runs headless with scratch settings, saves and collection and
 `SKY_DUMP_SHADERS`; the shaders it builds at run time that the cache lacks are translated and the game relinked. By
 default no portal or presses. A game's `game.txt` may
-set `movie_portal` (`SKY_PORTAL`), `movie_press` (`SKY_PRESS`) and `movie_shaders` (end once that many are dumped; at
-most 120 s either way): Swap Force needs an empty emulated portal and presses through the menus to reach its 7th
+set `movie_portal` (`SKY_PORTAL`), `movie_press` (presses, written to the run's `SKY_PRESS_FILE` at their times) and
+`movie_shaders` (end once that many are dumped; at most 120 s either way): Swap Force needs an empty emulated portal and presses through the menus to reach its 7th
 shader ([kit_contract.md](../release/launcher/kit_contract.md), [Swap Force's shaders](../../games/swapforce/docs/shaders.md)).
+The 120 s and the press times count from the game's first file open (the first `[file] open` line of `movies/game.log`),
+not from the process start (`movie_pass.h`): one Windows PC took 92 s to open its first archive, and the old clock
+killed the game on its legal screen. A game that opens no file in 300 s is stopped. Both cases say so in the error
+(`timed out 120 s after the game started, which took 92 s`, `the game opened no file in 300 s`).
 
 All current games declare a target. A short or empty capture fails with `@error` and keeps complete captured containers
-for the next install attempt. The legacy recipe without a target stops 8 s after its first new shader; that heuristic
+for the next install attempt, unless `game.txt` has `movie_short=warn` (Swap Force, Trap Team: the missing shaders only
+black out movies or a loading screen; Giants' would black out the whole picture): the install then finishes with
+`@warn movies-incomplete <text>` and `@done`, without `movies/done.txt`, so the next build runs the pass again. A game
+that does not start at all (exit -1) still fails. The legacy recipe without a target stops 8 s after its first new shader; that heuristic
 cannot prove completeness, and it left SuperChargers' and Imaginators' 0.9.0 installs on a slow start without Bink's two shaders (movies black,
 [render_bugs.md](../runtime/gpu/render_bugs.md)): every game now declares a target (`tools/regress/movie_targets.py`). The completion marker is written only after translation, compilation and linking succeed;
 every retained run-time shader must exist in the translated cache. A cross build needs a complete native capture.
@@ -139,11 +146,12 @@ Arkeyan-Builder prints one event per line on stdout, UTF-8:
 | `@step <id> <title>` | a stage starts: `toolchain`, `disc`, `recompile`, `shaders`, `compile`, `link`, then `movies` ("Adding the movie shaders": the movie pass repeats `shaders`, `compile`, `link`) |
 | `@progress <done> <total>` | progress of the current stage (megabytes for the download, files for the rest) |
 | `@log <text>` | information, including the last lines of a failed tool's log |
-| `@warn <text>` | launcher-visible degradation or advice: skipped disc shaders, unavailable D3D12 versions (use Vulkan), unsupported archive entries, icon/resource fallback, or low free space; one UTF-8 line, CR/LF replaced with spaces. This can precede `@done`; the launcher should retain and show it |
+| `@warn <text>` | launcher-visible degradation or advice: `@warn movies-incomplete <text>` for a short movie pass that still installed the game (the launcher shows its own notice for that first word); skipped disc shaders, unavailable D3D12 versions (use Vulkan), unsupported archive entries, icon/resource fallback, or low free space; one UTF-8 line, CR/LF replaced with spaces. This can precede `@done`; the launcher should retain and show it |
 | `@error <text>` | the build failed; the process exits with 1 (2 for bad arguments) |
 | `@done <path>` | the game was built; `<path>` is its executable: `<runtime>.exe`, `<runtime>.app/Contents/MacOS/<runtime>`, or `<runtime>` on Linux, with `<runtime>` from `game.txt` (the full titles listed above); exit 0 |
 
-Incomplete required shader capture or rebuilding emits `@error <text>`, exits 1 and emits no `@done`.
+Incomplete required shader capture or rebuilding emits `@error <text>`, exits 1 and emits no `@done` (a short capture of a
+`movie_short=warn` game: `@warn movies-incomplete`, then `@done`).
 The full failure/skip audit and proof limits are in [the install audit](../../tools/arkeyan-builder/INSTALL_AUDIT.md).
 
 Work files stay in `<game folder>/arkeyan-work` (2-3 GB); an existing `ssabuild-work` from an older kit is reused
