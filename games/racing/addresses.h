@@ -55,6 +55,17 @@ namespace game
 // The write-gather pipe's address register, which the translation does not read or write (runtime/wii/gx_fifo.h).
 #define GAME_HOOK_PPCMfwpar sub_8027AB30
 #define GAME_HOOK_PPCMtwpar sub_8027AB40
+// The engine's software skinning streams its vertices to the write-gather pipe through the pointer
+// GXRedirectWriteGatherPipe returns: the translation cannot see that these two stores go to the pipe.
+#define GAME_HOOK_StorePos sub_800E8850
+#define GAME_HOOK_StoreNorm sub_800E8860
+#define GAME_HOOK_CopyPos sub_800E8870
+#define GAME_HOOK_CopyNorm sub_800E8890
+// The locked cache's DMA (its SPRs, which the translation leaves out): done at once by the host.
+#define GAME_HOOK_LCLoadBlocks sub_8028D240
+#define GAME_HOOK_LCStoreBlocks sub_8028D270
+#define GAME_HOOK_LCQueueLength sub_8028D3E0
+#define GAME_HOOK_LCQueueWait sub_8028D3F0
 #define GAME_HOOK_VIInit sub_802EDE70
 // The first frames: logged.
 #define GAME_HOOK_VISetNextFrameBuffer sub_802EF4A0

@@ -2,10 +2,12 @@
 // (superchargers_portal_prompt.h), for a Skylander or a vehicle; its voices can follow another language than the text
 // (language.cpp); its button glyphs are pictures its CPU text renderer copies into strings, redrawn in guest memory
 // (glyphs::MemoryImage), as Swap Force's. No input rows yet. The game asks for present
-// interval 2 and paces itself on it, as Swap Force (the same studio's engine): presentIntervalPacesGame.
+// interval 2 and paces itself on it, as Swap Force (the same studio's engine): presentIntervalPacesGame. Its menus are
+// Gui projects, which the pointer reads (menus.cpp).
 #include "game.h"
 #include "mash_prompts.h"
 #include "host/portal.h"
+#include "gui_menu.h"
 #include "memory.h"
 #include "superchargers.h"
 #include "superchargers_portal_prompt.h"
@@ -131,7 +133,8 @@ namespace
     // SKY_LEVEL is zone.cpp's (the zone's name, not a file redirect: firstLevel stays empty).
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, superchargers::SetVoiceLanguage,
         GlyphTextures, IntroMovies, false, nullptr, {}, GlyphImages, true, { 1280, 720 }, nullptr, nullptr, 0, {}, {},
-        {}, MenuLevels, MaxSceneWidth, GlyphPrompts, SkipButtonY, NameAccents };
+        {}, MenuLevels, MaxSceneWidth, GlyphPrompts, SkipButtonY, NameAccents, true, false, 0.5f, guimenu::MenuOpen,
+        true };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }
