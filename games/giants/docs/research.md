@@ -54,7 +54,7 @@ The other ports and tools: [prior_art.md](../../../docs/porting/prior_art.md); c
   [V] 2026-10-26: the upgrade field is SSA's, plus the Wow Pow (the extra area's +0x06 bit 0 [V], 2026-10-27,
   bought at Persephone);
   `Init_Setup.bld` sets up every save field, each character archive names its upgrades, `global.bld` prices them
-  ([figures.md](../../../docs/runtime/host/figures.md#upgrades-ssa-giants)).
+  ([figures.md](../../../docs/runtime/host/figures.md#upgrades-lux-alchemy)).
 - Compatibility: a toy works in its release game and every later one; Giants accepts SSA toys (Series 1) and Giants toys,
   not later toys. [2] ([Activision-compat], [Wiki-Portal])
 

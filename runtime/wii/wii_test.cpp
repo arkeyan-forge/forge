@@ -143,6 +143,18 @@ namespace
         EXPECT(!wii::MapAddressSpace(other, { { 0x817F0000, 0x20000 } }, error) &&
                error == "cannot map 0x817F0000-0x81810000");
         EXPECT(!wii::InMemory(0x817FFFFF, 2) && !wii::InMemory(0x70000000, 4) && !wii::InMemory(0xCC000000, 4));
+
+        // The locked cache's DMA: lines from a physical address (MEM2's here) in, then back out to MEM1.
+        for (uint32_t i = 0; i < 96; ++i)
+            g_base[0x93000000 + i] = uint8_t(i + 1);
+        EXPECT(wii::LockedCacheDma(g_base, 0xE0000020, 0x13000000, 3, true));
+        EXPECT(g_base[0xE0000020] == 1 && g_base[0xE000007F] == 96 && g_base[0xE0000080] == 0);
+        EXPECT(wii::LockedCacheDma(g_base, 0xE0000020, 0x01000000, 3, false));
+        EXPECT(g_base[0x81000000] == 1 && g_base[0xC100005F] == 96 && g_base[0x81000060] == 0);
+        // A count of 0 is 128 lines, the whole of a 4 KB block; a transfer past the 16 KB cache is refused.
+        EXPECT(wii::LockedCacheDma(g_base, 0xE0003000, 0x13000000, 0, true) && g_base[0xE0003000] == 1);
+        EXPECT(!wii::LockedCacheDma(g_base, 0xE0003FE0, 0x13000000, 2, true));
+        EXPECT(!wii::LockedCacheDma(g_base, 0xE0000000, 0x017FFFE0, 2, true));
     }
 
     void Elf()
