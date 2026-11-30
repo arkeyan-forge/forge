@@ -83,7 +83,7 @@ int AccentedRuntimeCase()
         {
             Environment roaming("APPDATA", root / "roaming");
             data.Set("");
-            check(datadir::Root() == root / "roaming" / "Skylanders", "wide APPDATA default root");
+            check(datadir::Root() == root / "roaming" / "Arkeyan", "wide APPDATA default root");
             data.Set(datadir::Text(root));
         }
 #endif

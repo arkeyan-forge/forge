@@ -25,7 +25,7 @@ bad() { echo "FAIL: $*"; fail=1; }
 profile=$scratch/deny.sb
 {
     echo '(version 1)(allow default)'
-    for n in Skylanders SSARecomp Skylauncher; do echo "(deny file-write* (subpath \"$support/$n\"))"; done
+    for n in Arkeyan Skylanders SSARecomp Skylauncher; do echo "(deny file-write* (subpath \"$support/$n\"))"; done
 } > "$profile"
 touch "$scratch/start"; sleep 1
 
@@ -46,7 +46,7 @@ for prefix in ARKEYAN SKY SSA; do
     leaks=$(grep -lF "$support/" "$r/run.log" "$r/game.log" 2>/dev/null)
     [ -z "$leaks" ] || bad "$prefix: a log names the real data folder: $leaks"
 done
-for n in Skylanders SSARecomp Skylauncher; do
+for n in Arkeyan Skylanders SSARecomp Skylauncher; do
     [ -d "$support/$n" ] || continue
     changed=$(find "$support/$n" -newer "$scratch/start" 2>/dev/null | head -5)
     [ -z "$changed" ] || bad "written in the real $n folder: $(echo "$changed" | tr '\n' ' ')"

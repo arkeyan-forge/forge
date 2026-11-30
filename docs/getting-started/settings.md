@@ -246,16 +246,16 @@ or triggers on the keyboard.)
 `launcher.ini`; a missing or empty file means none, so the defaults apply. Every test run sets it
 ([testing.md](testing.md#isolation-every-game-run)).
 
-## Where everything is: one folder, "Skylanders"
+## Where everything is: one folder, "Arkeyan"
 
 Everything the game, the launcher and Arkeyan-Builder keep for the player is under **one root per OS** (code:
 `runtime/host/collection/datadir.{h,cpp}`, shared with the launcher through `tools/sync_launcher.sh`):
 
 | OS | Root |
 |---|---|
-| Windows | `%APPDATA%\Skylanders` (everything, the built game and the compiler too) |
-| macOS | `~/Library/Application Support/Skylanders` |
-| Linux | `$XDG_DATA_HOME/Skylanders`, by default `~/.local/share/Skylanders` |
+| Windows | `%APPDATA%\Arkeyan` (everything, the built game and the compiler too) |
+| macOS | `~/Library/Application Support/Arkeyan` |
+| Linux | `$XDG_DATA_HOME/Arkeyan`, by default `~/.local/share/Arkeyan` |
 
 `ARKEYAN_DATA=<folder>` replaces the root (tests). **Portable mode**: a file `portable.txt` next to the launcher (on macOS, next to the
 `.app`) makes `<that folder>/data` the root: every setting, save, figure, log and built game goes there, for the launcher and the games it starts
@@ -304,8 +304,9 @@ The environment variables that name one file or folder keep winning over the roo
 certificate (`xbox-signing`, Xbox development only) stays in `<application data>/SSARecomp/xbox-signing`
 (`tools/xbox/package.sh`): it is a developer's key, not part of a player's data.
 
-Before 0.3.1 the data was spread over several folders; `datadir::MigrateOnce()` moved them on the first start of the
-new game or launcher (never in a test run): [platforms/data_folders.md](platforms/data_folders.md).
+Before 0.3.1 the data was spread over several folders, and until 0.10.0 the root was named `Skylanders`;
+`datadir::MigrateOnce()` moves them on the first start of the new game or launcher (never in a test run):
+[platforms/data_folders.md](platforms/data_folders.md).
 
 ## Saves and their backups
 
@@ -332,9 +333,9 @@ write code is `host/collection/save_backup.{h,cpp}`, shared with Arkeyan Launche
 The desktop runtime (Windows, macOS, Linux) writes everything it prints into **`Arkeyan.log`** in its game folder
 (`SSA/`, or `Giants/` for Giants: the file keeps the name `Arkeyan.log`):
 
-- Windows: `%APPDATA%\Skylanders\SSA\Arkeyan.log`
-- macOS: `~/Library/Application Support/Skylanders/SSA/Arkeyan.log`
-- Linux: `~/.local/share/Skylanders/SSA/Arkeyan.log`
+- Windows: `%APPDATA%\Arkeyan\SSA\Arkeyan.log`
+- macOS: `~/Library/Application Support/Arkeyan/SSA/Arkeyan.log`
+- Linux: `~/.local/share/Arkeyan/SSA/Arkeyan.log`
 
 The previous session's log is kept next to it as `Arkeyan.prev.log`. Every line is in the file as soon as it is
 printed (stderr is the file itself; a crash loses nothing), and the file can be read while the game runs; a terminal
@@ -345,7 +346,7 @@ build has its own, `LocalState\Arkeyan.log`. Code: `runtime/host/log.cpp`.
 The first lines say what the game runs on (an integrated-GPU PC; the numbers are an example):
 
 ```
-[log] C:\Users\...\AppData\Roaming\Skylanders\SSA\Arkeyan.log
+[log] C:\Users\...\AppData\Roaming\Arkeyan\SSA\Arkeyan.log
 [version] ArkeyanRuntime 0.1.0, build 3e66a80
 [system] Windows 10.0 build 26100
 [system] CPU AMD Ryzen AI 7 445 w/ Radeon 840M, 12 logical cores, AVX yes, AVX2 yes; 15688 MB RAM

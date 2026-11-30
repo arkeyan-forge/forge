@@ -37,7 +37,7 @@ The released versions are on the launcher's [releases page](https://github.com/m
 3. **Names and data the launcher depends on**: the runtime names (`GameInfo::runtime` in Arkeyan Launcher's
    `src/launcher/launcher_games.cpp` = `runtime=` in `games/<id>/game.txt`), the disc table (title ID, media ID, SHA-256
    of `default.xex`; here `games/<id>/info.cpp`), `launcher.ini` (shared: the runtime's keys in
-   [../../getting-started/settings.md](../../getting-started/settings.md)), the `Skylanders` data folder
+   [../../getting-started/settings.md](../../getting-started/settings.md)), the `Arkeyan` data folder
    ([../../getting-started/platforms/data_folders.md](../../getting-started/platforms/data_folders.md)), the collection
    ([../../runtime/host/collection.md](../../runtime/host/collection.md)), the log and `--portal-probe`
    ([support_portal_probe.md](support_portal_probe.md)).

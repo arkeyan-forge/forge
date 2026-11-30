@@ -55,9 +55,9 @@ The owner: "each player has their own Toy Box and their physical figures".
 
 | Platform | Folder |
 |---|---|
-| macOS | `~/Library/Application Support/Skylanders/Collection` |
-| Linux | `~/.local/share/Skylanders/Collection` (`$XDG_DATA_HOME/Skylanders/Collection`) |
-| Windows | `%APPDATA%\Skylanders\Collection` |
+| macOS | `~/Library/Application Support/Arkeyan/Collection` |
+| Linux | `~/.local/share/Arkeyan/Collection` (`$XDG_DATA_HOME/Arkeyan/Collection`) |
+| Windows | `%APPDATA%\Arkeyan\Collection` |
 | Xbox (UWP) | the publisher cache folder `Skylanders`, `Collection` inside it; `LocalState\figures` if the folder is unavailable |
 
 On desktops it is `Collection` in the data root (`datadir::Root()`, `docs/getting-started/settings.md`; `collection::DefaultFolder()`):
@@ -198,7 +198,7 @@ with another folder) are not locked. [V] (`ArkeyanCollectionTest`, and the run b
 
 ## Migration from the per-game folders
 
-Before this, Arkeyan kept dumps in `figures` of its data folder (now `Skylanders/SSA/figures`, moved there by the data
+Before this, Arkeyan kept dumps in `figures` of its data folder (now `Arkeyan/SSA/figures`, moved there by the data
 folder migration), `LocalState\figures` on the Xbox. At start the emulated portal calls `Migrate(LegacyFolder())`:
 
 - every dump of the old folder that was not migrated yet is **copied** into the collection; one already there byte

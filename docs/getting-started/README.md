@@ -15,5 +15,5 @@ Index of the whole tree: [../README.md](../README.md).
 | [platforms/windows.md](platforms/windows.md) | How does the Windows cross build work, which GPU backend runs, the HID portal, Wine and D3D12 tests, the tester's PC? |
 | [platforms/linux.md](platforms/linux.md) | How do I build on Linux (Docker or a desktop), what was tested, and the Linux player kit? |
 | [platforms/xbox_uwp.md](platforms/xbox_uwp.md) | How is the Xbox UWP host packaged, and what happened in the nine console runs? |
-| [platforms/data_folders.md](platforms/data_folders.md) | Where does the `Skylanders` data root live, and how did 0.3.1 migrate the older folders? |
+| [platforms/data_folders.md](platforms/data_folders.md) | Where does the `Arkeyan` data root live, and how are the older folders migrated? |
 | [../porting/debugging.md](../porting/debugging.md) | Every environment variable, log tag, unit test and capture tool. |

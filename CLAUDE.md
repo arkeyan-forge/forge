@@ -33,7 +33,7 @@ Pages over 300 lines (`games/*/docs/{boot,status,history}.md`, `docs/porting/pro
   already in `runtime/` stay as they are, with their attribution.
 - **No personal information**: no names, user names, home paths, machine names or addresses in files or commit
   messages. Commits are authored as `mflr0` or `Suolumi`. `tools/leak_scan.py` (the pre-push hook) checks the tree.
-- **Never touch the player's real files** (`~/Library/Application Support/{Skylanders,SSARecomp,Skylauncher}` and the
+- **Never touch the player's real files** (`~/Library/Application Support/{Arkeyan,Skylanders,SSARecomp,Skylauncher}` and the
   figures). Every game or launcher run uses scratch `ARKEYAN_SETTINGS`, `ARKEYAN_LAUNCHER_INI`, `ARKEYAN_COLLECTION`,
   `ARKEYAN_SAVE_DIR`, `ARKEYAN_DATA`, `ARKEYAN_LOG`, `SDL_VIDEO_DRIVER=offscreen`, `SDL_AUDIO_DRIVER=disk`,
   `ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1` ([testing.md](docs/getting-started/testing.md)).

@@ -21,6 +21,7 @@ These names remain because installed files, settings or package identities depen
 | Cached CMake `SSA_<X>` and `SKY_<X>` options | Migrated once to `ARKEYAN_<X>` (`cmake/OlderNames.cmake`); `SSA_ISO` still names SSA's disc |
 | `SSARecomp`, `SGRecomp`, `SSFRecomp`, `TTRecomp` executable names | The launcher accepts older installs until a rebuild writes the game's full title |
 | `SSARecomp` data folder and `SSARecomp.log` | Migration inputs; new logs are `Arkeyan.log` |
+| `Skylanders` data folder | The data root until 0.10.0: a migration input, and still the root while its move to `Arkeyan` fails (`datadir::DefaultRoot`); the Xbox publisher cache folder keeps the name |
 | `SSABuild`, `ssabuild-work`, `ssabuild-ready.txt` | Older kit executable, work folder and compiler marker; existing caches remain usable |
 | `skylauncher-game.log`, `skylauncher-game.prev.log`, `Skylauncher` data folder | Existing launcher settings, support logs and migration inputs |
 | `org.ssarecomp.SSARecomp` | Stable macOS bundle identity preserves caches and Dock entries |

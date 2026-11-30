@@ -7,8 +7,8 @@ any size. This works the same for every game of the port; each game has its own 
 
 ## Where the folders are
 
-Under the game's data folder (`docs/getting-started/settings.md`, "Where everything lives"): `<Skylanders data>/SSA/` for Spyro's
-Adventure, `<Skylanders data>/Giants/` for Giants, `<Skylanders data>/SwapForce/` for Swap Force (checked 2026-10-27: 318
+Under the game's data folder (`docs/getting-started/settings.md`, "Where everything lives"): `<data root>/SSA/` for Spyro's
+Adventure, `<data root>/Giants/` for Giants, `<data root>/SwapForce/` for Swap Force (checked 2026-10-27: 318
 textures dumped by the tutorial to `SwapForce/textures-dump/`, one replaced from `SwapForce/textures/` and seen on the legal screen),
 `SuperChargers/`, `Imaginators/` and so on (`datadir::GameFolderName`).
 
@@ -18,8 +18,8 @@ textures dumped by the tutorial to `SwapForce/textures-dump/`, one replaced from
 | `textures/` | your pack: `<hash>.dds`, in this folder or in any subfolder (sort them by menu, level, character...) |
 | `textures-hd/` | the HD textures Arkeyan-Builder made from the player's own disc (`--hd-textures`, [hd_textures.md](../../tools/hd_textures.md)); read first, so a file of yours in `textures/` with the same name wins. Its own switch, `hd_textures` (below) |
 
-`<Skylanders data>` is `~/Library/Application Support/Skylanders` on macOS, `%APPDATA%\Skylanders` on Windows and
-`~/.local/share/Skylanders` on Linux (`ARKEYAN_DATA` overrides it).
+`<data root>` is `~/Library/Application Support/Arkeyan` on macOS, `%APPDATA%\Arkeyan` on Windows and
+`~/.local/share/Arkeyan` on Linux (`ARKEYAN_DATA` overrides it).
 
 ## Making a pack
 

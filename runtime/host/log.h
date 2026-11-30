@@ -5,8 +5,8 @@
 struct RuntimeSettings;
 
 // The game log: everything the runtime prints on stderr also goes to Arkeyan.log in the game's data folder
-// (datadir.h: %APPDATA%\Skylanders\SSA on Windows, ~/Library/Application Support/Skylanders/SSA on macOS,
-// ~/.local/share/Skylanders/SSA on Linux). The previous session's log is kept as Arkeyan.prev.log. ARKEYAN_LOG=<file> writes
+// (datadir.h: %APPDATA%\Arkeyan\SSA on Windows, ~/Library/Application Support/Arkeyan/SSA on macOS,
+// ~/.local/share/Arkeyan/SSA on Linux). The previous session's log is kept as Arkeyan.prev.log. ARKEYAN_LOG=<file> writes
 // that file instead (test runs); an empty ARKEYAN_LOG writes none. Each line is in the file as soon as it is printed (a
 // crash loses nothing); a terminal still sees it. Call first thing in main, before anything prints.
 void LogInit();

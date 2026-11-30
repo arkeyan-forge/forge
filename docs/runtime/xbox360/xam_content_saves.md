@@ -15,7 +15,7 @@ title chooses (`lux` for the Lux games) for `NtCreateFile` to read and write (`l
 | Save root | Value |
 |---|---|
 | `ARKEYAN_SAVE_DIR` if set | `<dir>` itself (**tests: always a new empty folder**, the menu presses assume no save) |
-| else (0.3.1 layout) | `<Skylanders data root>/SSA/saves` (`datadir::Game("ssa") / "saves"`; macOS `~/Library/Application Support/Skylanders/SSA/saves`, Windows `%APPDATA%\Skylanders\SSA\saves`; UWP `LocalState`). Before 0.3.1: `SDL_GetPrefPath("SSARecomp","SSARecomp") + "saves"`; the first start moves it ([../platforms/data_folders.md](../../getting-started/platforms/data_folders.md)) |
+| else (0.3.1 layout) | `<data root>/SSA/saves` (`datadir::Game("ssa") / "saves"`; macOS `~/Library/Application Support/Arkeyan/SSA/saves`, Windows `%APPDATA%\Arkeyan\SSA\saves`; UWP `LocalState`). Before 0.3.1: `SDL_GetPrefPath("SSARecomp","SSARecomp") + "saves"`; the first start moves it ([../platforms/data_folders.md](../../getting-started/platforms/data_folders.md)) |
 
 The drive is "present" while its folder exists or can be created; without it, `XamShowDeviceSelectorUI` answers
 `ERROR_CANCELLED` (1223).

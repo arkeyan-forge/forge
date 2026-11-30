@@ -97,9 +97,9 @@ namespace
     {
         Old old;
         old.support = g_scratch / name / "Application Support";
-        old.root = old.support / "Skylanders";
+        old.root = old.support / "Arkeyan";
         fs::path a = old.support / "SSARecomp", s = old.support / "Skylauncher";
-        old.roots = { a, s, {} };
+        old.roots = { a, s, {}, {} };
         std::string game = (s / "games" / "abc123").string();
         Write(a / "launcher.ini", "[launcher]\niso=/discs/game.iso\n[install.abc123]\nruntime=" + game +
                                       "/SSARecomp.app\nkit=0.3.0\n[video]\nvsync=0\n");
@@ -145,7 +145,10 @@ namespace
         CHECK(GameFiles("ssa") == root / "SSA");
         UnsetEnv("ARKEYAN_GAMES_DIR");
         UnsetEnv("ARKEYAN_DATA");
-        CHECK(Root().filename() == "Skylanders");
+        SetEnv("SKYLANDERS_DATA", (g_scratch / "older").string());
+        CHECK(Root() == g_scratch / "older"); // the older name still sets the root
+        UnsetEnv("SKYLANDERS_DATA");
+        CHECK(!Root().empty() && Root() == DefaultRoot(Root().parent_path()));
         // Portable mode: portable.txt in the folder makes <folder>/data the root; the program's own folder is found.
         fs::path portable = g_scratch / "portable";
         fs::create_directories(portable);
@@ -200,8 +203,9 @@ namespace
     void TestWindows()
     {
         fs::path support = g_scratch / "win" / "Roaming", local = g_scratch / "win" / "Local",
-                 root = support / "Skylanders";
-        OldRoots roots{ support / "SSARecomp", local / "Skylauncher", local / "SSARecomp" };
+                 root = support / "Arkeyan";
+        OldRoots roots{ support / "SSARecomp", local / "Skylauncher", local / "SSARecomp", support / "Skylanders" };
+        Write(roots.skylanders / "Collection" / "fig.sky", "figure");
         Write(roots.ssarecomp / "launcher.ini",
             "[install.ff]\nruntime=" + (local / "Skylauncher" / "games" / "ff" / "SSARecomp.exe").string() + "\n");
         Write(roots.ssarecomp / "SSARecomp" / "saves" / "s.bin", "save");
@@ -218,7 +222,8 @@ namespace
         CHECK(Read(root / "kit" / "v0.3.0" / "SkyBuild.exe") == "kit");
         CHECK(Read(root / "launcher.ini").find("runtime=" + (root / "SSA" / "SSARecomp.exe").string()) !=
               std::string::npos);
-        CHECK(!Has(roots.ssarecomp) && !Has(roots.skylauncher) && !Has(roots.localSsarecomp));
+        CHECK(!Has(roots.ssarecomp) && !Has(roots.skylauncher) && !Has(roots.localSsarecomp) && !Has(roots.skylanders));
+        CHECK(Read(root / "Collection" / "fig.sky") == "figure");
         // a second game folder (another disc) stays where it was
         Write(roots.skylauncher / "games" / "aa" / "SSARecomp.exe", "first by hash");
         Write(roots.skylauncher / "games" / "zz" / "SSARecomp.exe", "other");
@@ -313,6 +318,93 @@ namespace
               !HasSuffixed(game, "launcher-cache.old-"));
     }
 
+    // The data folder was "Skylanders" before 0.10.0: the default root is "Arkeyan", or the older folder while it is
+    // the only one (its move failed, or has not run yet).
+    void TestDefaultRoot()
+    {
+        fs::path home = g_scratch / "default";
+        fs::create_directories(home);
+        CHECK(DefaultRoot(home) == home / "Arkeyan");
+        fs::create_directories(home / "Skylanders");
+        CHECK(DefaultRoot(home) == home / "Skylanders");
+        fs::create_directories(home / "Arkeyan");
+        CHECK(DefaultRoot(home) == home / "Arkeyan");
+        OldRoots real = RealOldRoots();
+        CHECK(real.skylanders.filename() == "Skylanders" &&
+              real.skylanders.parent_path() == real.ssarecomp.parent_path());
+    }
+
+    // A "Skylanders" folder is renamed "Arkeyan" whole, the paths in launcher.ini follow, and the older roots go
+    // straight into "Arkeyan".
+    void TestSkylandersMoved()
+    {
+        Old old = MakeMac("skylanders");
+        fs::path skylanders = old.support / "Skylanders";
+        old.roots.skylanders = skylanders;
+        fs::rename(old.root, skylanders); // MakeMac put the collection in the current root
+        Write(skylanders / "SSA" / "achievements.bin", "achievements");
+        Write(skylanders / "SSA" / "Skylanders Spyro's Adventure.app" / "Contents" / "MacOS" / "game", "game");
+        MigrationReport report = Migrate(old.roots, old.root);
+        fs::path game = old.root / "SSA";
+        CHECK(report.failed == 0 && report.kept == 0 && !Has(skylanders));
+        CHECK(Read(old.root / "Collection" / "fig.sky") == "collection bytes");
+        CHECK(Read(game / "achievements.bin") == "achievements");
+        CHECK(Read(game / "Skylanders Spyro's Adventure.app" / "Contents" / "MacOS" / "game") == "game");
+        CHECK(Read(game / "saves" / "slot1" / "save.bin") == std::string("\0\1\2 save", 8)); // from SSARecomp
+        CHECK(Read(old.root / "launcher.ini").find("runtime=" + (game / "SSARecomp.app").string() + "\n") !=
+              std::string::npos);
+        CHECK(Read(old.root / "logs" / "migration.log").find("Skylanders") != std::string::npos);
+        std::string before = Tree(old.root);
+        CHECK(!Migrate(old.roots, old.root).Changed() && Tree(old.root) == before);
+    }
+
+    // launcher.ini already in "Skylanders" holds paths into it: they follow the rename.
+    void TestSkylandersIni()
+    {
+        fs::path support = g_scratch / "skyini", skylanders = support / "Skylanders", root = support / "Arkeyan";
+        Write(skylanders / "SSA" / "game.exe", "exe");
+        Write(skylanders / "launcher.ini",
+            "[install.ab]\nruntime=" + (skylanders / "SSA" / "game.exe").string() + "\niso=/discs/game.iso\n");
+        MigrationReport report = Migrate({ {}, {}, {}, skylanders }, root);
+        std::string ini = Read(root / "launcher.ini");
+        CHECK(report.moved == 1 && report.rewritten == 1 && !Has(skylanders));
+        CHECK(ini.find("runtime=" + (root / "SSA" / "game.exe").string() + "\n") != std::string::npos);
+        CHECK(ini.find("iso=/discs/game.iso\n") != std::string::npos);
+    }
+
+    // Both folders there (an older game made "Skylanders" again): its entries move in one by one, nothing overwritten.
+    void TestSkylandersMerge()
+    {
+        fs::path support = g_scratch / "skymerge", skylanders = support / "Skylanders", root = support / "Arkeyan";
+        Write(root / "SSA" / "Arkeyan.log", "new");
+        Write(skylanders / "SSA" / "Arkeyan.log", "old");
+        Write(skylanders / "Collection" / "fig.sky", "figure");
+        MigrationReport report = Migrate({ {}, {}, {}, skylanders }, root, { false, "T2" });
+        CHECK(report.failed == 0 && report.kept == 1 && !Has(skylanders));
+        CHECK(Read(root / "SSA" / "Arkeyan.log") == "new" && Read(root / "SSA.old-T2" / "Arkeyan.log") == "old");
+        CHECK(Read(root / "Collection" / "fig.sky") == "figure");
+    }
+
+    // The rename fails: "Skylanders" stays the root, whole, and the older roots go into it; no "Arkeyan" is made.
+    void TestSkylandersStays()
+    {
+        if (geteuid() == 0)
+            return; // root ignores permissions
+        Old old = MakeMac("skystays");
+        fs::path skylanders = old.support / "Skylanders";
+        old.roots.skylanders = skylanders;
+        fs::rename(old.root, skylanders);
+        std::string collection = Tree(skylanders / "Collection");
+        fs::permissions(old.support, fs::perms::owner_read | fs::perms::owner_exec, fs::perm_options::replace);
+        MigrationReport report = Migrate(old.roots, old.root);
+        fs::permissions(old.support, fs::perms::owner_all, fs::perm_options::replace);
+        CHECK(report.failed > 0 && !Has(old.root) && Tree(skylanders / "Collection") == collection);
+        CHECK(DefaultRoot(old.support) == skylanders);
+        // writable again: the next start renames it
+        report = Migrate(old.roots, old.root);
+        CHECK(report.failed == 0 && !Has(skylanders) && Tree(old.root / "Collection") == collection);
+    }
+
     void TestTrim()
     {
         fs::path folder = g_scratch / "trim";
@@ -355,14 +447,13 @@ void TestPortableCopy(const char* self)
     CHECK(probe() == "portable " + (fs::weakly_canonical(folder, error) / "data").string());
 }
 
-// The 0.8.0 rename (Arkeyan names) moves nothing of the player's: the data folders keep their names, a 0.7.x data
-// folder is left as it is, and a game's log is read under either name.
+// The 0.8.0 rename (Arkeyan names) moves nothing inside the data folder: a 0.7.x game folder is left as it is, and a
+// game's log is read under either name.
 void TestRenameKeepsData()
 {
-    CHECK(Root().filename() == "Skylanders");
     OldRoots real = RealOldRoots();
     CHECK(real.ssarecomp.filename() == "SSARecomp" && real.skylauncher.filename() == "Skylauncher");
-    fs::path base = g_scratch / "rename", root = base / "Skylanders", game = root / "SSA";
+    fs::path base = g_scratch / "rename", root = base / "Arkeyan", game = root / "SSA";
     Write(game / "saves" / "slot.sav", "save");
     Write(game / "SSARecomp.log", "old log\n");
     Write(game / "ssabuild-work" / "ppc" / "ppc_config.h", "work");
@@ -370,7 +461,7 @@ void TestRenameKeepsData()
         "[install.ab]\nruntime=" + (game / "Skylanders Spyro's Adventure").string() + "\nkit=0.7.2\n");
     Write(root / "Collection" / "fig.sky", "figure");
     const std::string before = Tree(root);
-    OldRoots none{ base / "SSARecomp", base / "Skylauncher", base / "LocalSSARecomp" };
+    OldRoots none{ base / "SSARecomp", base / "Skylauncher", base / "LocalSSARecomp", base / "Skylanders" };
     MigrationReport report = Migrate(none, root);
     CHECK(!report.Changed() && Tree(root) == before);
     CHECK(runtime_names::ReadLog(game) == game / "SSARecomp.log");
@@ -401,6 +492,11 @@ int main(int argc, char** argv)
     TestCopyPath();
     TestFailure();
     TestCacheAgain();
+    TestDefaultRoot();
+    TestSkylandersMoved();
+    TestSkylandersIni();
+    TestSkylandersMerge();
+    TestSkylandersStays();
     TestTrim();
     TestRenameKeepsData();
     std::error_code error;

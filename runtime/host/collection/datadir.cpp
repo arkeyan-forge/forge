@@ -33,7 +33,7 @@ namespace datadir
             return value != nullptr && *value != '\0';
         }
 
-        // The user's data folder, where "Skylanders" goes: what SDL_GetPrefPath("", ...) would use.
+        // The user's data folder, where "Arkeyan" goes: what SDL_GetPrefPath("", ...) would use.
         fs::path DataHome()
         {
 #if defined(_WIN32)
@@ -86,7 +86,16 @@ namespace datadir
             return error ? path : absolute;
         }
         fs::path home = DataHome();
-        return home.empty() ? fs::path() : home / "Skylanders";
+        return home.empty() ? fs::path() : DefaultRoot(home);
+    }
+
+    fs::path DefaultRoot(const fs::path& home)
+    {
+        fs::path root = home / "Arkeyan", older = home / "Skylanders";
+        std::error_code error;
+        if (!fs::exists(fs::symlink_status(root, error)) && fs::is_directory(older, error))
+            return older;
+        return root;
     }
 
     std::string GameFolderName(std::string_view id)
@@ -314,6 +323,7 @@ namespace datadir
 
             MigrationReport Run()
             {
+                MoveSkylanders();
                 Plan();
                 for (const Move& move : m_plan)
                     Apply(move);
@@ -343,6 +353,35 @@ namespace datadir
                 std::sort(entries.begin(), entries.end());
                 for (const fs::path& entry : entries)
                     Add(entry, to / entry.filename());
+            }
+
+            // The root before 0.10.0: renamed whole when the root is not there; when that fails it stays the root, and
+            // the older folders below move into it.
+            void MoveSkylanders()
+            {
+                const fs::path& from = m_old.skylanders;
+                std::error_code error;
+                if (from.empty() || !fs::is_directory(from, error))
+                    return;
+                if (fs::exists(fs::symlink_status(m_root, error)))
+                {
+                    AddEntries(from, m_root);
+                    m_folders.push_back({ from, m_root });
+                    m_cleanup.push_back(from);
+                    return;
+                }
+                fs::rename(from, m_root, error);
+                if (error)
+                {
+                    fs::path root = m_root;
+                    m_root = from;
+                    Log("FAILED (left in place, still the data folder): " + error.message(), from, root);
+                    m_report.failed++;
+                    return;
+                }
+                Log("move", from, m_root);
+                m_report.moved++;
+                m_done.push_back({ from, m_root });
             }
 
             void Plan()
@@ -633,6 +672,7 @@ namespace datadir
             return old;
         old.ssarecomp = home / "SSARecomp";
         old.skylauncher = home / "Skylauncher";
+        old.skylanders = home / "Skylanders";
 #if defined(_WIN32)
         if (const wchar_t* local = _wgetenv(L"LOCALAPPDATA"); local != nullptr && *local != L'\0')
         {
@@ -653,6 +693,7 @@ namespace datadir
                  "ARKEYAN_LAUNCHER_INI", "ARKEYAN_COLLECTION" })
             if (Set(name))
                 return {};
-        return Migrate(RealOldRoots(), Root());
+        fs::path home = DataHome();
+        return home.empty() ? MigrationReport{} : Migrate(RealOldRoots(), home / "Arkeyan");
     }
 }

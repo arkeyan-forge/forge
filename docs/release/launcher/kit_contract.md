@@ -116,7 +116,7 @@ The metadata loop writes each game's current `game_version.<id>` and `ppc_config
 
 `kit_commands.py` runs once per game on that game's runtime build (`build-kit-<platform>/<id>/runtime`); `make_kit.sh` builds FFmpeg once and passes it to every runtime. `KIT_GAMES="ssa" tools/make_kit.sh macos` builds a one-game kit.
 
-**Names [Giants].** The Giants runtime is `Skylanders Giants` (`"Skylanders Giants.app"`, `"Skylanders Giants.exe"`), built from the same CMake target `ArkeyanRuntime` with `OUTPUT_NAME` (`runtime/CMakeLists.txt`, `ARKEYAN_RUNTIME_NAME`), so `-DARKEYAN_GAME=giants` builds keep `ninjan ArkeyanRuntime` but produce `"build-giants/ArkeyanRuntime/Skylanders Giants"` (plus `.app` on macOS). The log stays `Arkeyan.log`, written in the game's own data folder (`Skylanders/SSA/` or `Skylanders/Giants/`, `host/log.cpp`), as Arkeyan Launcher's support page expects.
+**Names [Giants].** The Giants runtime is `Skylanders Giants` (`"Skylanders Giants.app"`, `"Skylanders Giants.exe"`), built from the same CMake target `ArkeyanRuntime` with `OUTPUT_NAME` (`runtime/CMakeLists.txt`, `ARKEYAN_RUNTIME_NAME`), so `-DARKEYAN_GAME=giants` builds keep `ninjan ArkeyanRuntime` but produce `"build-giants/ArkeyanRuntime/Skylanders Giants"` (plus `.app` on macOS). The log stays `Arkeyan.log`, written in the game's own data folder (`Arkeyan/SSA/` or `Arkeyan/Giants/`, `host/log.cpp`), as Arkeyan Launcher's support page expects.
 
 ## Wii runtime in the kit
 

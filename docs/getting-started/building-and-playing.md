@@ -161,8 +161,8 @@ device you use last (Xbox, PlayStation, Nintendo glyphs or keyboard keycaps; `--
 ### Settings
 
 Settings come from the command line, then a few `SSA_*` variables, then `launcher.ini`, then the defaults;
-`"Skylanders Spyro's Adventure" --help` lists them all. Everything is in one folder, `~/Library/Application Support/Skylanders/` (macOS),
-`%APPDATA%\Skylanders\` (Windows) or `~/.local/share/Skylanders/` (Linux): `launcher.ini`, the figure `Collection/`,
+`"Skylanders Spyro's Adventure" --help` lists them all. Everything is in one folder, `~/Library/Application Support/Arkeyan/` (macOS),
+`%APPDATA%\Arkeyan\` (Windows) or `~/.local/share/Arkeyan/` (Linux): `launcher.ini`, the figure `Collection/`,
 and one folder per game (`SSA/`, `Giants/`) with its saves and log. On the Xbox, the app's `LocalState` folder holds
 them. Every option, key and folder: [settings.md](settings.md).
 

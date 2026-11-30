@@ -12,7 +12,7 @@ The isolation block every run starts from, the fast recipe and the harness: [../
 ### Isolation and paths
 | Variable | Effect |
 |---|---|
-| `ARKEYAN_DATA=<folder>` | replaces the `Skylanders` data root (log, `pipelines.bin`, `portal.txt`, collection, kits...); **disables the data-folder migration** |
+| `ARKEYAN_DATA=<folder>` | replaces the `Arkeyan` data root (log, `pipelines.bin`, `portal.txt`, collection, kits...); **disables the data-folder migration** |
 | `ARKEYAN_SETTINGS=<file>` / `ARKEYAN_LAUNCHER_INI=<file>` | settings file instead of the player's `launcher.ini` (missing/empty = defaults); also disables the migration |
 | `ARKEYAN_SAVE_DIR=<dir>` | saves (`<dir>` is the save root), `pipelines.bin`, `portal.txt`; also disables the migration. Always a **new empty** folder |
 | `ARKEYAN_COLLECTION=<folder>` (older alias `ARKEYAN_FIGURES`) | the figure collection; disables the migration |

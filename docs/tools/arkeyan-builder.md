@@ -266,7 +266,7 @@ often the antivirus, keeps its files open; press Retry in a minute" [?] (not rep
 
 Arkeyan-Builder on Linux downloads **zig 0.17.0** (`zig-x86_64-linux-0.17.0.tar.xz` from ziglang.org, 57.3 MB, SHA-256
 `1cbe9df9...2026` pinned in `tools/arkeyan-builder/main.cpp`), extracts it with `tar -xJf` into
-the data folder's `toolchains/` (`$XDG_DATA_HOME/Skylanders/toolchains`, else `~/.local/share/Skylanders/toolchains`; 406 MB) and compiles with `zig c++
+the data folder's `toolchains/` (`$XDG_DATA_HOME/Arkeyan/toolchains`, else `~/.local/share/Arkeyan/toolchains`; 406 MB) and compiles with `zig c++
 -target x86_64-linux-gnu.2.34`, zig's clang 22. Its global cache (`zig-x86_64-linux-0.17.0-cache` next to it) gets
 the libc++ zig builds for that target on the first link (about 90 MB, a few minutes once); its local cache, which
 copies every object and the game, is `arkeyan-work/zig-cache`, emptied after each compile and link. curl, else wget,
