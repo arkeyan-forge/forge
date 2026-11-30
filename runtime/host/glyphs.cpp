@@ -20,6 +20,7 @@
 #include <cstdio>
 #include <chrono>
 #include <cstdlib>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -163,7 +164,7 @@ namespace glyphs
             std::vector<uint8_t> original; // the game's bytes
             std::vector<uint32_t> originalRgba;
             uint64_t seen = 0; // the prefix hash of what is in memory (ours or the game's)
-            Style applied = Style::Xbox360;
+            std::optional<Style> applied = Style::Xbox360; // none: drawn for no style yet
             std::vector<Cell> added; // cells we add where the game's image is empty (drawn in every style)
         };
 
@@ -244,7 +245,7 @@ namespace glyphs
                                 one.added.push_back(cell);
                         }
                         one.seen = XXH3_64bits(memory, PrefixBytes);
-                        one.applied = one.added.empty() ? Style::Xbox360 : Style(0xFF);
+                        one.applied = one.added.empty() ? std::optional<Style>(Style::Xbox360) : std::nullopt;
                         fprintf(stderr, "[glyphs] %s found in guest memory at %08X\n", image.name, one.address);
                     }
                     if (one.applied != Current())

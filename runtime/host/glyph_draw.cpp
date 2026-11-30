@@ -104,7 +104,7 @@ namespace glyphs::draw
             return std::hypot(x - ax - t * dx, y - ay - t * dy);
         }
         // A closed polyline stroked `thickness` wide (round joins).
-        auto Outline(std::vector<float> points, float thickness)
+        auto Outline(const std::vector<float>& points, float thickness)
         {
             return [=](float x, float y) {
                 float best = 1e9f;
@@ -119,7 +119,7 @@ namespace glyphs::draw
             };
         }
         // A filled triangle (x0, y0, x1, y1, x2, y2): the distance to its edges, negative inside.
-        auto Polygon(std::vector<float> p)
+        auto Polygon(const std::vector<float>& p)
         {
             return [=](float x, float y) {
                 float edge = 1e9f;

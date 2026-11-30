@@ -59,7 +59,7 @@ int main()
     Check(wii::glyphs::Candidate(Size, Size), "a registered size is a candidate");
     Check(!wii::glyphs::Candidate(32, 32), "another size is not");
     const uint8_t bytes[4] = { 1, 2, 3, 4 };
-    Check(wii::glyphs::Hash(bytes, 4) == wii::glyphs::Hash(bytes, 4), "the hash is stable");
+    Check(wii::glyphs::Hash(bytes, 4) != wii::glyphs::Hash(bytes, 3), "the hash follows the bytes");
 
     wii::glyphs::Configure("playstation");
     Check(wii::glyphs::Current() == glyphs::Style::PlayStation && wii::glyphs::Drawn(), "the setting picks the style");
