@@ -2,12 +2,14 @@
 // (imaginators_portal_prompt.h); its text and voices follow the settings' language among the disc's two (language.cpp);
 // its button glyphs are pictures its CPU text renderer copies into strings, redrawn in guest memory (glyphs::MemoryImage),
 // as SuperChargers'; its 3D button prompts follow the device too (glyphs::Prompt). The game asks for present interval 2 and paces itself on it, as SuperChargers and Swap Force:
-// presentIntervalPacesGame (at fps_limit 60 it held 33.3 ms a frame without it) [V].
+// presentIntervalPacesGame (at fps_limit 60 it held 33.3 ms a frame without it) [V]. Its menus are Gui projects, which the
+// pointer reads (menus.cpp).
 #include "game.h"
 #include "mash_prompts.h"
 #include "host/portal.h"
 #include "imaginators.h"
 #include "imaginators_portal_prompt.h"
+#include "gui_menu.h"
 #include "memory.h"
 #include <chrono>
 #include <cstdio>
@@ -121,7 +123,8 @@ namespace
     // SKY_LEVEL is zone.cpp's (the zone's name, not a file redirect: firstLevel stays empty).
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, imaginators::SetVoiceLanguage, GlyphTextures,
         IntroMovies, false, imaginators::SetTextLanguage, {}, GlyphImages, true, { 1280, 720 },
-        AlchemySetNightmareFromStart, nullptr, 0, {}, {}, {}, MenuLevels, MaxSceneWidth, GlyphPrompts };
+        AlchemySetNightmareFromStart, nullptr, 0, {}, {}, {}, MenuLevels, MaxSceneWidth, GlyphPrompts, 0, {}, true,
+        false, 0.5f, guimenu::MenuOpen, true };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

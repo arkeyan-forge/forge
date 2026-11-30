@@ -243,6 +243,7 @@ namespace toybox
         // --- Data ------------------------------------------------------------------------------------------------------
         std::string game = ARKEYAN_GAME_ID; // the game this runtime is built for ("ssa", "giants")
         int LevelCap() const { return figures::LevelCap(game); } // the level cap of that game: 10 or 15
+        std::string UpgradeLanguage() const; // the upgrades' texts: the running game's language
         // The hats of that game for the hat picker (0 first: none), empty when the catalogue lists none (Spyro's
         // Adventure: the number is edited); a hat's name ("Hat 7" when not listed).
         std::vector<uint16_t> Hats() const;

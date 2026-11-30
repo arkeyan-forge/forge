@@ -5,6 +5,7 @@
 // each with a box in the list's scroll placeable, under a tree of placeables (position, pivot, scale, extent, alpha,
 // hidden). Everything is found through the game's own class metadata, by class and field name, so no game address is
 // needed. Plain C++ over a Memory: ArkeyanJuiceMenuTest runs it on a fake one.
+#include "class_meta.h"
 #include "menu_pointer.h"
 #include <array>
 #include <cstdint>
@@ -15,16 +16,7 @@
 
 namespace juicemenu
 {
-    // Guest memory as the reader sees it.
-    class Memory
-    {
-    public:
-        virtual ~Memory() = default;
-        // The big-endian word at `address`, 0 where there is no guest memory.
-        virtual uint32_t Word(uint32_t address) const = 0;
-        // The NUL-terminated text at `address` (at most 64 characters), empty where there is none.
-        virtual std::string_view Text(uint32_t address) const = 0;
-    };
+    using Memory = classmeta::Memory;
 
     constexpr size_t MaxItems = 32;
 
@@ -51,11 +43,7 @@ namespace juicemenu
         bool Read(std::span<const uint32_t> lists, Menu& menu);
 
     private:
-        struct Field
-        {
-            uint32_t offset = 0, shift = 0;
-            bool found = false;
-        };
+        using Field = classmeta::Field;
         struct ListLayout
         {
             Field items, visibleItems, focusItem, hasFocus, rootPlaceable, scrollPlaceable;
