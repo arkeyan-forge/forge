@@ -666,37 +666,145 @@ static void TestWiiTranslation(const fs::path& root)
         Put(run.cwd / "ppc/ppc_recomp.0.cpp", "synthetic translation\n");
         return 0;
     };
-    const auto stopped = [&] {
-        CHECK(Failed([&] { TranslateWii(build); }).find("the Wii host is not in this kit yet") != std::string::npos);
+    const auto translated = [&] {
+        TranslateWii(build);
         CHECK(!fs::exists(build.work / "shaders"));
         CHECK(!fs::exists(build.work / "obj"));
         CHECK(!fs::exists(build.exe));
     };
-    stopped();
+    translated();
     CHECK(calls == 1 && fs::is_regular_file(build.work / "ppc/stamp.txt"));
     CHECK(ReadText(build.work / "ppc/ppc_module_link.h") == ReadText(build.work / "disc/ppc_module_link.h"));
-    stopped();
+    translated();
     CHECK(calls == 1);
     fs::remove(build.work / "ppc/ppc_module_link.h");
-    stopped();
+    translated();
     CHECK(calls == 2);
     fs::remove(build.work / "ppc/ppc_config.h");
-    stopped();
+    translated();
     CHECK(calls == 3);
     Put(config, ReadText(config) + "paired_singles = true\n");
-    stopped();
+    translated();
     CHECK(calls == 4);
     Put(build.options.kit / "bin" / (std::string("XenonRecomp") + Exe), "changed translator\n");
     broken = true;
     CHECK(Failed([&] { TranslateWii(build); }).find("XenonRecomp failed") != std::string::npos);
     CHECK(!fs::exists(build.work / "ppc/stamp.txt"));
     broken = false;
-    stopped();
+    translated();
     CHECK(calls == 6);
     fs::remove(build.work / "ppc/ppc_recomp.0.cpp");
-    stopped();
+    translated();
     CHECK(calls == 7);
     child = {};
+}
+
+static void TestWiiCompileLink(const fs::path& root)
+{
+    for (const std::string platform : { "windows-x64", "macos-arm64", "linux-x64" })
+    {
+        Build build = Fixture(root / platform);
+        build.game = ReadGame("racing", { { "platform", "wii" }, { "runtime", "Synthetic Racing" } });
+        build.platform = platform;
+        build.macos = platform == "macos-arm64";
+        build.options.jobs = 1;
+        build.options.jobsGiven = true;
+        build.kit = { { "kit_format", "2" }, { "layout_record", "1" } };
+        build.vars = { { "CXX", "fake-compiler" }, { "KIT", Slashes(build.options.kit) }, { "PPC", "ppc" } };
+        fs::remove_all(build.work / "shaders");
+        Put(build.work / "ppc/ppc_recomp.0.cpp", "synthetic translation\n");
+        Put(build.work / "ppc/ppc_func_mapping.cpp", "synthetic mapping\n");
+        Put(build.work / "ppc/ppc_config.h", "synthetic config\n");
+        Put(build.work / "ppc/ppc_module_link.h", "synthetic module hash\n");
+        Put(build.options.kit / "include/wii/gather_pipe.h", "synthetic gather\n");
+        Put(GameDir(build, "commands") / "compile.args",
+            "${CXX}\nc++\n-isystem\n${PPC}\n-include\n${KIT}/include/wii/gather_pipe.h\n-c\n${SRC}\n-o\n${OBJ}\n");
+        Put(GameDir(build, "commands") / "link.args",
+            "${CXX}\nc++\n-o\n${OUT}\n${OBJECTS}\n${KIT}/lib/racing/runtime/main.cpp.o\n");
+        Put(build.options.kit / "lib/racing/runtime/main.cpp.o", "synthetic runtime\n");
+        Put(build.options.kit / "res/THIRD_PARTY_NOTICES.md", "synthetic notices\n");
+        Put(build.options.kit / "res/fonts/synthetic.ttf", "synthetic font\n");
+        Put(build.options.kit / "res/ArkeyanRuntime.icns", "synthetic icon\n");
+        Put(build.options.kit / "res/racing/Info.plist", "synthetic plist\n");
+        size_t compiles = 0, links = 0, signs = 0;
+        int result = 0;
+        child = [&](const std::vector<std::string>& args, const RunOptions& run) {
+            if (args[0] == "codesign")
+            {
+                ++signs;
+                return 0;
+            }
+            CHECK(args[0] == "fake-compiler" && args[1] == "c++");
+            CHECK(run.cwd == build.work);
+            if (args[2] == "-isystem")
+            {
+                ++compiles;
+                CHECK(args.size() == (result == 0 ? 10u : 11u) && args[3] == "ppc" && args[4] == "-include");
+                CHECK(args[5] == Slashes(build.options.kit / "include/wii/gather_pipe.h"));
+                CHECK(args[6] == "-c" && args[8] == "-o");
+                CHECK(args[7] == "ppc/ppc_recomp.0.cpp" || args[7] == "ppc/ppc_func_mapping.cpp");
+                if (result == 0)
+                    Put(run.cwd / args[9], "synthetic object\n");
+            }
+            else
+            {
+                ++links;
+                CHECK((args == std::vector<std::string>{ "fake-compiler", "c++", "-o", Slashes(build.exe),
+                                   "obj/ppc_func_mapping.o", "obj/ppc_recomp.0.o",
+                                   Slashes(build.options.kit / "lib/racing/runtime/main.cpp.o") }));
+                if (result == 0)
+                    Put(build.exe, "synthetic executable\n");
+            }
+            return result;
+        };
+        CHECK(!LayoutRecordKit(build));
+        Compile(build);
+        CHECK(compiles == 2);
+        const auto key = ReadText(build.work / "obj/ppc_recomp.0.key");
+        CHECK(key.size() == 64);
+        Link(build);
+        CHECK(links == 1 && fs::is_regular_file(build.exe));
+        CHECK(build.exe.filename() == (build.platform == "windows-x64" ? "Synthetic Racing.exe" : "Synthetic Racing"));
+        CHECK(ReadText(build.work / "link.key").size() == 64);
+        Compile(build);
+        Link(build);
+        CHECK(compiles == 2 && links == 1);
+        Put(build.options.kit / "include/wii/gather_pipe.h", "changed gather\n");
+        Compile(build);
+        CHECK(compiles == 4 && ReadText(build.work / "obj/ppc_recomp.0.key") != key);
+        Link(build);
+        CHECK(links == 2);
+        Put(build.options.kit / "lib/racing/runtime/main.cpp.o", "changed runtime\n");
+        Compile(build);
+        Link(build);
+        CHECK(compiles == 4 && links == 3);
+        Put(GameDir(build, "commands") / "compile.args",
+            ReadText(GameDir(build, "commands") / "compile.args") + "-DSYNTHETIC=1\n");
+        result = 1;
+        CHECK(Failed([&] { Compile(build); }).find("failed") != std::string::npos);
+        CHECK(!fs::exists(build.work / "obj/ppc_recomp.0.key"));
+        CHECK(!fs::exists(build.work / "obj/ppc_func_mapping.key"));
+        result = 0;
+        auto recipe = ReadText(GameDir(build, "commands") / "compile.args");
+        recipe.resize(recipe.size() - std::string("-DSYNTHETIC=1\n").size());
+        Put(GameDir(build, "commands") / "compile.args", recipe);
+        Compile(build);
+        CHECK(ReadText(build.work / "obj/ppc_recomp.0.key").size() == 64);
+        CHECK(ReadText(build.work / "obj/ppc_func_mapping.key").size() == 64);
+        const auto executable = ReadText(build.exe);
+        Put(build.options.kit / "lib/racing/runtime/main.cpp.o", "failed link runtime\n");
+        result = 1;
+        CHECK(Failed([&] { Link(build); }).find("linking failed") != std::string::npos);
+        CHECK(!fs::exists(build.work / "link.key"));
+        CHECK(ReadText(build.exe) == executable);
+        result = 0;
+        Link(build);
+        CHECK(ReadText(build.work / "link.key").size() == 64);
+        CHECK(!fs::exists(build.work / "shaders") && !fs::exists(build.work / "layout"));
+        CHECK(!fs::exists(build.work / "icon"));
+        CHECK(signs == (build.macos ? 5u : 0u));
+        child = {};
+    }
 }
 
 int main(int argc, char** argv)
@@ -718,6 +826,7 @@ int main(int argc, char** argv)
         Build layout = Fixture(root / "layout");
         TestLayoutRecord(layout);
         TestWiiTranslation(root / "wii");
+        TestWiiCompileLink(root / "wii-build");
         fs::remove_all(root);
     }
     catch (const std::exception& error)

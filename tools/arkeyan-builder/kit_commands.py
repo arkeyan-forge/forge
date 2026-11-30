@@ -1,10 +1,10 @@
 """Turns a game-free runtime build tree into the player kit's lib/ and commands/ (tools/make_kit.sh).
 
-    python3 -I kit_commands.py <game id> <runtime build dir> <stub ppc dir> <kit dir>
+    python3 -I kit_commands.py <game id> <runtime build dir> <stub ppc dir> <kit dir> [runtime target]
 
 Run once per game of the kit (docs/release/launcher/kit_contract.md). The commands are the ones CMake/Ninja would run, with the
 build machine's paths replaced by ${KIT}, ${CXX}, ${SDK}, ${PPC}, ${SRC}, ${OBJ}, ${OUT} and ${OBJECTS} (Arkeyan-Builder). They go to
-commands/<game>/. The ArkeyanRuntime target's own objects are compiled against the game's ppc_config.h, so they are the game's:
+commands/<game>/. The runtime target's own objects are compiled against the game's ppc_config.h, so they are the game's:
 lib/<game>/runtime/. The static libraries (SDL, plume, FFmpeg, ...) are the same for every game: lib/ holds one copy, shared
 (a library that differs between games would go to lib/<game>/ and the game's link.args would name it there). The game code
 library and the shader cache library are left out (Arkeyan-Builder compiles them from the player's disc and passes them as
@@ -20,6 +20,9 @@ import sys
 game = sys.argv[1]
 build, stub, kit = (os.path.abspath(p) for p in sys.argv[2:5])
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+target = sys.argv[5] if len(sys.argv) > 5 else "ArkeyanRuntime"
+wii = target == "ArkeyanWiiRuntime"
+recomp = "ArkeyanWiiRecompLib" if wii else "ArkeyanRecompLib"
 
 
 def commands(target):
@@ -82,6 +85,9 @@ def compile_args(line, includes):
         elif a == "-include":
             result += ["-include", includes[args[i + 1]]]
             i += 1
+        elif a == "-isystem":
+            result += [a, includes[args[i + 1]]]
+            i += 1
         elif a.startswith("-I"):
             result.append("-I" + includes[a[2:]])
         else:
@@ -94,13 +100,20 @@ simde = os.path.join(root, "thirdparty/XenonRecomp/thirdparty/simde")
 guard = os.path.join(root, "ArkeyanRecompLib/indirect_call_guard.h")
 gpu = os.path.join(root, "runtime/gpu")
 
-ppc_line = next(l for l in commands("ArkeyanRecompLib/libArkeyanRecompLib.a") if "ppc_func_mapping.cpp" in l and " -c " in l)
-write_args("compile.args", compile_args(ppc_line, {
-    stub: "${PPC}", simde: "${KIT}/include/simde", guard: "${KIT}/include/indirect_call_guard.h"}))
-cache_line = next(l for l in commands("ArkeyanRuntime/gpu/libArkeyanShaderCache.a") if "shader_cache.cpp" in l and " -c " in l)
-write_args("shader_cache.args", compile_args(cache_line, {gpu: "${KIT}/include"}))
+ppc_target = recomp if wii else "ArkeyanRecompLib/libArkeyanRecompLib.a"
+ppc_line = next(l for l in commands(ppc_target) if "ppc_func_mapping.cpp" in l and " -c " in l)
+includes = {stub: "${PPC}", simde: "${KIT}/include/simde", guard: "${KIT}/include/indirect_call_guard.h"}
+if wii:
+    gather = os.path.join(root, "runtime/wii/gather_pipe.h")
+    includes[gather] = "${KIT}/include/wii/gather_pipe.h"
+    os.makedirs(os.path.join(kit, "include", "wii"), exist_ok=True)
+    shutil.copyfile(gather, os.path.join(kit, "include", "wii", "gather_pipe.h"))
+write_args("compile.args", compile_args(ppc_line, includes))
+if not wii:
+    cache_line = next(l for l in commands("ArkeyanRuntime/gpu/libArkeyanShaderCache.a") if "shader_cache.cpp" in l and " -c " in l)
+    write_args("shader_cache.args", compile_args(cache_line, {gpu: "${KIT}/include"}))
 
-link_line = commands("ArkeyanRuntime")[-1]
+link_line = commands(target)[-1]
 args = common(compiler_part(link_line))
 os.makedirs(os.path.join(kit, "lib", game, "runtime"), exist_ok=True)
 result = []
@@ -114,14 +127,14 @@ while i < len(args):
         i += 1
     elif a.startswith("-Wl,--out-implib"):
         pass
-    elif a.endswith("libArkeyanRecompLib.a"):
+    elif a.endswith("lib" + recomp + ".a"):
         result.append("${OBJECTS}")
     elif a.endswith("libArkeyanShaderCache.a"):
         pass  # shader_cache.o is one of ${OBJECTS}
     elif a.endswith(("guest_layout_record.cpp.o", "guest_layout_record.cpp.obj")):
         pass  # ARKEYAN_LAYOUT_RECORD: the install's own record is one of ${OBJECTS} (make_kit.sh does not build this one)
     elif not a.startswith("-") and a.endswith((".obj", ".o", ".res")):
-        name = a.split("ArkeyanRuntime.dir/", 1)[-1].replace("/", "_")
+        name = a.split(target + ".dir/", 1)[-1].replace("/", "_")
         shutil.copyfile(os.path.join(build, a), os.path.join(kit, "lib", game, "runtime", name))
         result.append("${KIT}/lib/" + game + "/runtime/" + name)
     elif not a.startswith("-") and a.endswith(".a"):

@@ -30,6 +30,7 @@ static void TestMetadata(const fs::path& source)
 {
     const auto game = ReadGame("racing", ReadKeyValues(source / "games/racing/game.txt"));
     CHECK(game.id == "racing" && game.name == "Skylanders SuperChargers Racing");
+    CHECK(game.runtime == "Skylanders SuperChargers Racing");
     CHECK(game.platform == "wii" && game.toml == "Racing.toml");
     CHECK(game.shaders.empty() && game.xexSha256.empty());
     CHECK(game.wiiIds == std::vector<std::string>{ "SKNP52" });

@@ -2,8 +2,8 @@
 
 > **Purpose:** what is in SuperChargers Racing's game folder, how its code is translated, and where its docs are · **Status:** current (2026-11-23) · **Tags:** none
 
-Status: the game's code and its module translate, compile and boot on the Wii host into the main loop, its GX commands read, nothing drawn yet ([status](docs/status.md)). Not in the kit, not
-a build target (`ARKEYAN_GAME` does not take it yet). The Wii's other pieces: [docs/runtime/wii/](../../docs/runtime/wii/README.md).
+Status: the game's code and its module translate, compile and boot on the Wii host into the main loop, its GX commands read, nothing drawn yet ([status](docs/status.md)). Included in the player kit through the separate
+`ArkeyanWiiRuntime` target (`ARKEYAN_GAME` still selects the Xbox host). The Wii's other pieces: [docs/runtime/wii/](../../docs/runtime/wii/README.md).
 
 | File | What |
 |---|---|
@@ -15,16 +15,27 @@ a build target (`ARKEYAN_GAME` does not take it yet). The Wii's other pieces: [d
 
 Translate: [Arkeyan-Builder](../../docs/tools/arkeyan-builder.md#wii-games) now performs the extraction, module link
 and translation: `Arkeyan-Builder --iso <disc.rvz> --out <work folder> --kit <kit folder>`. The kit must list `racing`
-and supply `config/racing/` (this folder's `game.txt` and `config/` contents), XenonRecomp and its context header.
+and supply `config/racing/` (this folder's `game.txt` and `config/` contents), XenonRecomp, its context header,
+`commands/racing/` and the prebuilt Wii runtime in `lib/`.
 The European disc ID is `SKNP52`. The builder reads `files/goliath.engine.wii.final.elf` and
 `files/Data/gamelogic.rso`, links the module at `0x81800000` with BSS after its 32-byte-aligned size and the exports at
 `0x80510498` (206 entries), then stages `main.elf` at the input path in `Racing.toml`
 ([modules.md](../../docs/runtime/wii/modules.md)). The translation and `ppc_module_link.h` stay in
-`arkeyan-work/ppc/`; stamps let a rerun reuse complete results. The builder then fails explicitly because the Wii host
-is not in the kit yet, before compilation or installation. No shaders are translated. A new disc version: `python3 -I
+`arkeyan-work/ppc/`; stamps let a rerun reuse complete results. The builder compiles these sources using the kit's
+`compile.args` (including its forced gather-pipe header), then links with `link.args`. The installed name comes from
+`runtime=Skylanders SuperChargers Racing` in `game.txt`; success emits `@done` without starting the game. No shaders
+or movie capture are involved. Compilation and linking reuse unchanged objects and freshness keys. A new disc version: `python3 -I
 tools/elf_switch_tables.py "<work folder>/arkeyan-work/disc/main.elf" > games/racing/config/Racing_switch_tables.toml`.
+Kit preparation: translate the supported disc once outside the kit build, put its `ppc_*.h` in
+`private/racing/ppc/` (including `ppc_config.h`, `ppc_context.h`, `ppc_recomp_shared.h` and `ppc_module_link.h`), then
+run `JOBS=4 KIT_GAMES="racing" tools/make_kit.sh <platform>` for a Wii-only kit, or omit `KIT_GAMES` for all seven games.
+The script copies the headers into a stub, builds the Wii host's link inputs except `ArkeyanWiiRecompLib`, and packs
+the CMake command templates. `KIT_LAYOUT_RECORD=1` currently requires an Xbox-only `KIT_GAMES` list. Disc-free checks:
+`ArkeyanWiiBuilderTest`, `ArkeyanBuilderGuardTest` and `ArkeyanKitCommandsTest`. A real kit and native/cross links still
+need validation with the supported disc and platform dependencies.
+
 Boot: `cmake -S . -B build-wii -G Ninja -DSKY_TESTS_ONLY=ON -DARKEYAN_WII_PPC_DIR=$PWD/private/racing/ppc`, `ninja -C
-build-wii ArkeyanWiiRuntime`, then `build-wii/ArkeyanWiiRuntime <disc.rvz> <NAND folder>` ([memory_boot.md](../../docs/runtime/wii/memory_boot.md)).
+build-wii -j4 ArkeyanWiiRuntime`, then `build-wii/ArkeyanWiiRuntime <disc.rvz> <NAND folder>` ([memory_boot.md](../../docs/runtime/wii/memory_boot.md)).
 
 ## Docs
 | Page | What |

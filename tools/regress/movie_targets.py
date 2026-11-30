@@ -2,7 +2,8 @@
 """Every game of the kit declares how many run-time shaders its movie pass must collect (`movie_shaders` in games/<id>/game.txt).
 
 Without a target the pass ends 8 s after the first shader it finds, and a slower start misses Bink's two movie shaders:
-every movie is black in that install (docs/runtime/gpu/render_bugs.md). Run: python3 -I tools/regress/movie_targets.py
+every movie is black in that install (docs/runtime/gpu/render_bugs.md). A Wii game (platform=wii) has no movie pass
+(docs/release/launcher/kit_contract.md). Run: python3 -I tools/regress/movie_targets.py
 """
 import pathlib
 import sys
@@ -16,6 +17,8 @@ for path in sorted(games.glob("*/game.txt")):
         if "=" in line and not line.startswith("#"):
             key, value = line.split("=", 1)
             values[key] = value
+    if values.get("platform") == "wii":
+        continue
     count += 1
     if not values.get("movie_shaders", "").isdigit() or int(values["movie_shaders"]) == 0:
         bad.append(path.parent.name)

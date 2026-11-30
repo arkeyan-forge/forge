@@ -1,0 +1,95 @@
+"""Kit recipes from synthetic Ninja trees; no compiler or translated code is run."""
+import pathlib
+import shlex
+import subprocess
+import sys
+import tempfile
+import unittest
+
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "tools/arkeyan-builder/kit_commands.py"
+
+
+class KitCommandsTest(unittest.TestCase):
+    def tree(self, folder, wii):
+        build = folder / ("wii build" if wii else "xbox build")
+        stub = folder / "stub headers"
+        build.mkdir()
+        stub.mkdir(exist_ok=True)
+        target = "ArkeyanWiiRuntime" if wii else "ArkeyanRuntime"
+        recomp = "ArkeyanWiiRecompLib" if wii else "ArkeyanRecompLib"
+        archive = "libArkeyanWiiRecompLib.a" if wii else "ArkeyanRecompLib/libArkeyanRecompLib.a"
+        obj = "CMakeFiles/" + target + ".dir/runtime/main.cpp.o"
+        simde = str(ROOT / "thirdparty/XenonRecomp/thirdparty/simde")
+        includes = ["-isystem", str(stub), "-isystem", simde] if wii else ["-I" + str(stub), "-I" + simde]
+        forced = ROOT / ("runtime/wii/gather_pipe.h" if wii else "ArkeyanRecompLib/indirect_call_guard.h")
+        compile_command = ["/tool/clang++", *includes, "-O2", "-MD", "-MT", "mapping.o", "-MF", "mapping.d",
+                           "-include", str(forced), "-o", "mapping.o", "-c", str(stub / "ppc_func_mapping.cpp")]
+        link_command = ["/tool/clang++", obj, "-o", "Synthetic Racing", archive, "libShared.a"]
+        rules = ["rule compile", "  command = " + shlex.join(compile_command),
+                 "rule link", "  command = " + shlex.join(link_command),
+                 "rule ready", "  command = unused",
+                 "build mapping.o: compile", "build " + archive + ": ready mapping.o",
+                 "build " + obj + ": ready", "build libShared.a: ready"]
+        if not wii:
+            cache = "ArkeyanRuntime/gpu/libArkeyanShaderCache.a"
+            cache_command = ["/tool/clang++", "-I" + str(ROOT / "runtime/gpu"), "-O2", "-o", "cache.o",
+                             "-c", str(stub / "shader_cache.cpp")]
+            rules += ["rule cache", "  command = " + shlex.join(cache_command),
+                      "build cache.o: cache", "build " + cache + ": ready cache.o"]
+            rules[3] += " " + cache
+        rules += ["build " + target + ": link " + archive + " " + obj + " libShared.a"]
+        if wii:
+            rules += ["build " + recomp + ": phony " + archive]
+        (build / "build.ninja").write_text("\n".join(rules) + "\n")
+        (build / obj).parent.mkdir(parents=True)
+        (build / obj).write_bytes(b"synthetic runtime")
+        (build / "libShared.a").write_bytes(b"synthetic shared library")
+        return build, stub, target
+
+    def pack(self, game, build, stub, kit, target=None):
+        result = subprocess.run([sys.executable, "-I", str(SCRIPT), game, str(build), str(stub), str(kit),
+                                 *([target] if target else [])], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_xbox_and_wii(self):
+        with tempfile.TemporaryDirectory(prefix="kit-recipes-") as temp:
+            folder = pathlib.Path(temp)
+            kit = folder / "kit folder"
+            build, stub, _ = self.tree(folder, False)
+            self.pack("synthetic", build, stub, kit)
+            commands = kit / "commands/synthetic"
+            self.assertEqual((commands / "compile.args").read_text(),
+                             "${CXX}\n-I${PPC}\n-I${KIT}/include/simde\n-O2\n-include\n"
+                             "${KIT}/include/indirect_call_guard.h\n-o\n${OBJ}\n-c\n${SRC}\n")
+            self.assertEqual((commands / "shader_cache.args").read_text(),
+                             "${CXX}\n-I${KIT}/include\n-O2\n-o\n${OBJ}\n-c\n${SRC}\n")
+            self.assertEqual((commands / "link.args").read_text(),
+                             "${CXX}\n${KIT}/lib/synthetic/runtime/runtime_main.cpp.o\n-o\n${OUT}\n"
+                             "${OBJECTS}\n${KIT}/lib/libShared.a\n")
+            before = {p.relative_to(kit): p.read_bytes() for p in kit.rglob("*") if p.is_file()}
+            build, stub, target = self.tree(folder, True)
+            self.pack("racing", build, stub, kit, target)
+            for path, content in before.items():
+                self.assertEqual((kit / path).read_bytes(), content)
+            commands = kit / "commands/racing"
+            self.assertEqual((commands / "compile.args").read_text(),
+                             "${CXX}\n-isystem\n${PPC}\n-isystem\n${KIT}/include/simde\n-O2\n-include\n"
+                             "${KIT}/include/wii/gather_pipe.h\n-o\n${OBJ}\n-c\n${SRC}\n")
+            self.assertEqual((commands / "link.args").read_text(),
+                             "${CXX}\n${KIT}/lib/racing/runtime/runtime_main.cpp.o\n-o\n${OUT}\n"
+                             "${OBJECTS}\n${KIT}/lib/libShared.a\n")
+            self.assertFalse((commands / "shader_cache.args").exists())
+            self.assertEqual((kit / "include/wii/gather_pipe.h").read_bytes(),
+                             (ROOT / "runtime/wii/gather_pipe.h").read_bytes())
+            self.assertEqual((kit / "lib/racing/runtime/runtime_main.cpp.o").read_bytes(), b"synthetic runtime")
+            (build / "libShared.a").write_bytes(b"different library")
+            self.pack("racing", build, stub, kit, target)
+            self.assertIn("${KIT}/lib/racing/libShared.a\n", (commands / "link.args").read_text())
+            self.assertEqual((kit / "lib/libShared.a").read_bytes(), b"synthetic shared library")
+            self.assertEqual((kit / "lib/racing/libShared.a").read_bytes(), b"different library")
+
+
+if __name__ == "__main__":
+    unittest.main()
