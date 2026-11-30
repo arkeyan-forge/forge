@@ -1,5 +1,6 @@
 #include "wii/portal.h"
 #include "host/env.h"
+#include "host/portal.h"
 #include "host/portal_async.h"
 #include "wii/os.h"
 #include "wii/portal_session.h"
@@ -44,4 +45,11 @@ namespace wii::portal
         SetHidPortal(&session->Backend());
         fprintf(stderr, "[portal] emulated\n");
     }
+}
+
+// The host's USB backends (Linux, Windows) log the portal's reports when asked, as on the Xbox host (host/portal.cpp).
+bool PortalLogEnabled()
+{
+    static const bool enabled = skyenv::Get("SKY_PORTAL_LOG") != nullptr;
+    return enabled;
 }
