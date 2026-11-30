@@ -11,7 +11,7 @@ base + A, as for the Xbox 360 games) and maps into it, everything else inaccessi
 | `0x80000000`, `0xC0000000` (24 MB each) | MEM1, cached and uncached: **the same bytes** at both |
 | `0x90000000`, `0xD0000000` (64 MB each) | MEM2, likewise |
 | `0xCC000000`, `0xCD000000`, `0xCD800000` (64 KB each) | the register blocks: the GameCube's (VI, PI, MI, DSP, DI, SI, EXI, AI), the IPC registers to IOS, the Hollywood's; plain memory for now |
-| `0xE0000000` (16 KB) | the locked cache (`dcbz_l`) |
+| `0xE0000000` (16 KB) | the locked cache (`dcbz_l`); its DMA to and from memory (`LCLoadBlocks`, `LCStoreBlocks`: SPRs the translation leaves out) is done at once by `wii::LockedCacheDma`, hooked per game |
 | after the image | the translated code's function table (`PPC_IMAGE_BASE + PPC_IMAGE_SIZE`: past MEM1's end for SuperChargers Racing, `0x81EE1E60`) |
 
 The two addresses of one memory are one host memory mapped twice: `PlatformReserveAddressSpace`,
