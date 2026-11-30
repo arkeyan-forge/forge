@@ -17,6 +17,34 @@ namespace wii::os
 {
     namespace
     {
+        void ConfigureRemotes()
+        {
+            static const bool scripted = [] {
+                if (const char* text = skyenv::Get("SKY_WII_PRESS"))
+                {
+                    std::vector<remote::Press> presses;
+                    std::string error;
+                    if (remote::ParseScript(text, presses, error))
+                        remote::First().SetScript(std::move(presses));
+                    else
+                        fprintf(stderr, "[remote] SKY_WII_PRESS: %s\n", error.c_str());
+                }
+                if (const char* text = skyenv::Get("SKY_WII_CLASSIC"))
+                {
+                    std::vector<remote::ClassicPress> presses;
+                    std::string error;
+                    if (!remote::ParseClassicScript(text, presses, error))
+                    {
+                        fprintf(stderr, "[remote] SKY_WII_CLASSIC: %s\n", error.c_str());
+                        presses.clear();
+                    }
+                    remote::First().SetClassicScript(std::move(presses));
+                }
+                return true;
+            }();
+            (void)scripted;
+        }
+
         std::atomic<bool> g_interrupts{ false }; // off until OSInit turns them on, as on the console
 
         std::string GuestString(const uint8_t* base, uint32_t address)
@@ -149,6 +177,7 @@ namespace wii::os
 
     void WpadProbe(PPCContext& ctx, uint8_t* base)
     {
+        ConfigureRemotes();
         constexpr int32_t NoController = -1;
         constexpr uint32_t NotFound = 253; // WPAD_DEV_NOT_FOUND
         const bool first = ctx.r3.u32 == 0;
@@ -165,19 +194,7 @@ namespace wii::os
             ctx.r3.u64 = 0;
             return;
         }
-        static const bool scripted = [] {
-            if (const char* text = skyenv::Get("SKY_WII_PRESS"))
-            {
-                std::vector<remote::Press> presses;
-                std::string error;
-                if (remote::ParseScript(text, presses, error))
-                    remote::First().SetScript(std::move(presses));
-                else
-                    fprintf(stderr, "[remote] SKY_WII_PRESS: %s\n", error.c_str());
-            }
-            return true;
-        }();
-        (void)scripted;
+        ConfigureRemotes();
         remote::First().Sample(base + status);
         ctx.r3.u64 = 1;
     }
