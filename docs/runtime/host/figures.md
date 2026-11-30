@@ -52,7 +52,7 @@ checksums; everything was checked against a figure the title itself wrote (below
 | 0x03 LE16 | gold (max 65000) | [V] 3000 written by the menu: the HUD shows 3000 |
 | 0x05 LE32 | play time in seconds | [?] |
 | 0x09 | area sequence | [V] |
-| 0x10 LE16 | upgrades (bit field: the path, the bought upgrades, the Soul Gem; ["Upgrades"](#upgrades-ssa-giants)) | [V] (both games' menus) |
+| 0x10 LE16 | upgrades (bit field: the path, the bought upgrades, the Soul Gem; ["Upgrades"](#upgrades-lux-alchemy)) | [V] (both games' menus) |
 | 0x13 | platforms the figure was used on; the title wrote 02 (Xbox 360) | [V] (written by the title) |
 | 0x14 LE16 | **the hat slot of 2011** (`ssaHat`): a hat of 1-45, the ones Spyro's Adventure has (its English text names about 40: Combat Hat, Napoleon Hat...). Every later game reads it too (["Hats"](#hats-one-numbering-a-slot-per-year-alchemy-v)) | [V] (Giants, Swap Force, Trap Team, SuperChargers runs); SSA writing it not observed |
 | 0x16 bit 0 | "the extra area's experience counts": the title sets it on a figure's first use in Giants | [V] seen set by the title on every figure it started |
@@ -82,10 +82,10 @@ area A with sequence 3, the same values, its owner id, platform byte 02 and the 
 the time it was first used). After the Toy Box re-placed that figure, the HUD showed "Gill Grunt" instead of the
 nickname although both areas held it [?] (unexplained).
 
-## Upgrades [SSA] [Giants]
+## Upgrades [Lux] [Alchemy]
 
-The field at 0x10 (16 bits; the save code's word 4 of the area's data, bits 0-15) [V], the same in both games: a figure
-upgraded in one is upgraded in the other.
+The field at 0x10 (16 bits; the save code's word 4 of the area's data, bits 0-15) [V], the same in every game: a figure
+upgraded in one is upgraded in the others. Giants and later add four bits in the extra area's +0x06.
 
 | Bit | What | Price |
 |---|---|---|
@@ -94,8 +94,14 @@ upgraded in one is upgraded in the other.
 | 2-5 | the four basic upgrades, in the game's order | 500, 700, 900, 1200 |
 | 6-8 | the chosen path's three upgrades (both paths use these bits: bit 1 says which) | 1700, 2200, 3000 |
 | 9 | the Soul Gem's ability | 4000 |
-| 10-11 | Giants: a 2-bit field (limit 3), continued in the extra area (+0x06 bits 6-8); the game clears both on a figure's first use [V]; its meaning is not known [?]. **Not the Wow Pow**: that one is the extra area's +0x06 bit 0 (below) | |
+| a swapper half | packed from bit 2: three basic upgrades 2-4 [V], the chosen path's two 5-6 [V], the Soul Gem 7 [?] | 300, 800, 1000; 1500, 2000; 3500 |
+| 10-11 | Giants: a 2-bit field (limit 3), continued in the extra area (+0x06 bits 6-8); the game clears both on a figure's first use [V]; a collection count in public descriptions [?]. **Not the Wow Pow**: that one is the extra area's +0x06 bit 0 (below) | |
 | 12-15 | not used | |
+| extra +0x06 bit 0 | the Wow Pow (a repose figure's; Giants [V], Swap Force [V]); a Sensei's Sky-Chi power (Imaginators [?]) | 5000 |
+| extra +0x06 bits 1-3 | the path not chosen's three upgrades, which SuperChargers and Imaginators keep when the player changes path ("Change path" in their upgrade tree) [?] | |
+
+The editors (the Toy Box, Arkeyan Launcher) work on these as one 16-bit value: the field's bits 0-9, then +0x06 bits
+0-3 as bits 10-13 (`collection::EditorBits`, [collection.md](collection.md#upgrades)).
 
 How it was found:
 - **Giants** [V]: `character/Init_Setup.bld` sets up the figure's save fields (`Save - Setup Portal Save Param`: value
@@ -135,9 +141,53 @@ How it was found:
   `Portal - Define Minion` call, `unlock names` / `unlock descriptions` / `upgrade path N name|desc`, and
   `global.bld`'s `Minion_UpgradeCosts`; SSA: the records above) by `tools/toy_tables.py` (a dump into `private/`) and,
   at install, `art::Extract` (`<data>/<Game>/upgrades.json`, read by `collection::Upgrades`:
-  [collection.md](collection.md#upgrades)). English and French; SSA has no path descriptions in data (their key is not
-  in any file [?]). The texts keep the game's button marks (`{`, `[`, `]` in Giants, `&ICON(0,ICON_ENTER)` in SSA).
-  Spyro's Adventure writes "Longe Range Raze".
+  [collection.md](collection.md#upgrades)). Every language of the disc (SSA's ten text folders, Giants' eleven packs);
+  SSA has no path descriptions in data (their key is not in any file [?]). The texts keep the game's button marks (`{`,
+  `[`, `]` in Giants and Trap Team, `` ` ``, `~`, `^` in Swap Force, `&ICON(0,ICON_ENTER)` in SSA). Spyro's Adventure
+  writes "Longe Range Raze".
+
+### The later games [Alchemy] [SwapForce] [TrapTeam] [SuperChargers] [Imaginators] (2026-11-29, issue #197)
+
+Every later game reads and writes the same field, so it keeps the upgrades of SSA's and Giants' figures as they are; it
+lists them, with its own texts, from its own data.
+- **Trap Team** [V] (its disc): Giants' way. Each character archive (`character/<type>_<model>.bld`; a swapper's halves
+  `<type>_<model>_top.bld` and `_bot.bld`) calls `Portal - Define - Minion` (the legs: `Portal - Define - Swap Force
+  Bottom`) with the same parameters: 12 names and descriptions for a Skylander, 8 for a half (its script's "upgrade 1,
+  2, 3, 4a, 5a, 4b, 5b, soul gem"). Some Wow Pows have no text at all (Camo, Flashwing, Hot Dog, Chill, Sprocket,
+  Fryno): the game has none, the list leaves them out. Its price table was not found [?]: Giants' prices are used.
+  Bits: the field's, as Giants' scripts set them (`pp_Flags1_UpgradeBits` in its `global.bld`) [?] (no run).
+- **Swap Force, SuperChargers, Imaginators** [V] (their discs): each hero's character data (the hero archive's
+  `<model>_characterdata.igx`, XML text, in Swap Force; `<Model>_CharacterData.igz` with one `.lng` per language in the
+  other two) holds a `CSkillsUpgradeComponentData` whose `_upgrades` lists the groups (`CSkillsUpgradePath`: basic, the
+  two paths, the Soul Gem, then one per Wow Pow), each a list of `CSkillUpgrade` with its `_cost`; a
+  `CSkillUpgradeWowpow` has a `_yearCode` (1 Giants, 2 Swap Force, 3 Trap Team: the repose figures of that year get it).
+  The groups' and skills' names and descriptions are localized fields (`igNamedObject::_name`,
+  `CSkillUpgrade::_skillName`, `CSkillUpgrade::_upgradeDescription`, SuperChargers' `CUpgrade::_upgradeDescription`).
+  Shapes: 4/3/3/1 (+ one Wow Pow a repose year), a swapper half 3/2/2/1 (prices 300, 800, 1000, 1500, 2000, 3500), an
+  Imaginators Sensei 4/3/3/2 (the Soul Gem's group holds the Sky-Chi power, price 0). The toy type of each archive:
+  Swap Force's `toydata.pak` (`_characterName`, `_partName`), the later games' `ToyData/*_ToyData.igz` (the model name),
+  written once into each manifest (`games/<id>/art.json`, `"upgrades"`, `"archives"`). Swap Force's deflated entries
+  start their chunks at the archive's 0x800 alignment (`alchemy_archive.cpp`).
+- **Runs** (2026-11-29, isolated, emulated portal, the kit-built game, Pause > Skylander > Upgrades):
+  - **Swap Force, a Series 2 Bash** (`ArkeyanFigureTest --make <dump> 4:1801 xp=33000 upgrades=0257 wowpow=1`): the
+    carousel shows Tennis Tail and Stone Projection bought, Iron Tail and Double Roll for sale (700, 1200), the second
+    path's Pulver Roll bought and Earthen Force Roll for sale, the first path's three locked, the Soul Gem and the Wow
+    Pow bought [V]: the field's bits and the extra area's Wow Pow bit, in the data's order.
+  - **Swap Force, Blast Zone's halves** (types 2004 and 1004 on the portal together; the game asks Top or Bottom
+    first): a top with `0x0257` (bits 2, 4, 6, 9, the second path) showed its first and third basic upgrades bought, the
+    second path's first one for sale and its second locked, so bit 6 is not the first path upgrade; a top with `0x00A3`
+    (the second path, bits 5 and 7) showed the second path's first upgrade bought and its second for sale; a bottom with
+    `0x0061` (the first path, bits 5 and 6) both of the first path's [V]. A half's Soul Gem stays locked ("Find the Soul
+    Gem in ...") until the save has found it, whatever the bits, so bit 7 is the packed order's place, not seen [?].
+  - **SuperChargers, Fiesta** (`3400 upgrades=004D otherpath=1`: the first path, bits 2, 3 and 6, and +0x06 bit 1;
+    a new game to the Academy, Pause > the team page > Fiesta > the third page): the upgrade tree shows Dissimulation
+    and Macho Amigos bought, Solo for sale (900), the first path's first upgrade bought; the second path's cards are
+    locked whatever the extra bits, so whether the game keeps them there was not seen (its "Change path" was not tried) [?].
+- **SuperChargers' vehicles**: their garage upgrades are the field's two gauges ("SuperChargers' vehicles" below); the
+  game names no level, the lists say "Level 1" to "Level 5".
+- **Not mapped**: Imaginators' creation crystals (their skills are per class, `CYOS_Class_*`, and their figure keeps
+  them in its own area, "Imaginators' creation crystals" below [?]).
+
 - **Heroic challenges** (0x56): not in these tables. SSA's titles are in `text/<language>/challenge_level_NNN.lxb`
   (one file per challenge), Giants' in `global.bld`'s `Challenge_Titles`; which bit is which challenge is not checked
   [?].

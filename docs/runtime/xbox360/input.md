@@ -64,7 +64,8 @@ Code: `host/mouse.{h,cpp}` (the names, the bindings over the game's defaults, th
 `host/mouse_input.{h,cpp}` (the SDL side: events, SDL's relative mouse mode, the actions held), `main.cpp` (`ReadHostGamepad` takes the
 mouse's actions for Player 1 beside the keyboard's), `game::Adapter::mouseDefaults` and `menuLevels` (each game's adapter),
 `game::InMenuLevel` and `game::InMenu` (`game.cpp`). Test: `ArkeyanMouseTest` (names, bindings, every capture transition below, the
-game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanSettingsTest` (the lines), `ArkeyanInputTest` (`PressButtons`).
+game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanGuiMenuTest`, `ArkeyanSettingsTest` (the lines), `ArkeyanInputTest`
+(`PressButtons`).
 
 - **Off by default.** `[<game>.input] mouse=1` turns it on ([settings.md](../../getting-started/settings.md)). Off, or nothing mapped:
   `mouseinput` makes no SDL call, `ReadHostGamepad` gets `nullptr` and runs the path it ran before; the pointer is never hidden.
@@ -90,7 +91,8 @@ game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanSe
   carries over into the next menu. Out of the menus nothing changes; a game without `menuPointer` behaves as before. The log says
   `[mouse] game menu pointer on` / `off`. In an online session or a recording (`netplay::Enabled`, `State::session`) it stays
   out and the pads drive the menus: the focus its hook writes would move one game's menu only. The menu hooks are per game:
-  Spyro's Adventure's, the script menus (Giants, Trap Team) and the Juice menus (Swap Force) below; the other games have none yet.
+  Spyro's Adventure's, the script menus (Giants, Trap Team), the Juice menus (Swap Force) and the Gui menus (SuperChargers,
+  Imaginators) below.
 - **Spyro's Adventure's menus** (`games/ssa/menus.cpp`, `menu_pointer.{h,cpp}`, hooked after the UI copies the pads,
   `GAME_HOOK_Ui_ReadPads`): the UI manager holds nine menus, each a tree of pages; a page that takes input holds a tree of items, the
   focused one, and up/down/left/right links between items by id. A page with the focus is a menu, one without but with its own
@@ -131,7 +133,8 @@ game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanSe
   every page is a Juice list (`igJuiceList`) of items, each with a box (`_min`, `_max`) in the list's scroll placeable, under a
   tree of placeables. A placeable maps a point of its own space to its parent's: its pivot (a fraction of its `_extent`) sits at
   its `_position`, scaled by `_scale` about it; the top one is the 1280×720 canvas. Nothing is looked up by address: the game
-  keeps metadata for each class, and the reader finds the lists' vtable from it (each vtable's first entry, getMeta, is
+  keeps metadata for each class (read by `class_meta.{h,cpp}`, shared with the Gui menus), and the reader finds the lists'
+  vtable from it (each vtable's first entry, getMeta, is
   `lis; lwz r3; blr`, loading the class's metadata: its name at +8; its fields at +0x14, the list's size in bytes in the word
   before; a field's offset in the high half of +0x10, its name at +0x1C, a bit field's shift at +0x28), then every field by
   name. The lists are found by a scan of the physical heap (~0.1 s; every 2 s on the front end while no page is on screen, every
@@ -143,6 +146,29 @@ game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanSe
   lists (<ms>)` at each scan that finds a different number. Test: `ArkeyanJuiceMenuTest`,
   `tools/regress/swapforce_menu_mouse.sh <disc>` (title to the tutorial with clicks and a hover, then a hover and a click on
   OPTIONS in the pause menu). Back has no mouse button.
+- **Gui menus** (SuperChargers, Imaginators; `engines/alchemy/gui_menu.{h,cpp}`, `gui_pointer.cpp`, started by
+  `games/{superchargers,imaginators}/menus.cpp`): the Juice classes became the Gui ones (`igGuiList`, `igGuiPlaceable` with
+  the same fields), but the menus no longer use the lists: the pages read as Juice lists hold no item and never the focus.
+  Every screen is a project (`igGuiProject`) of the Gui context (`igGuiContext`; the game makes several in the physical heap
+  and runs its screens in the one that holds projects, found by a scan of the heap, ~0.1 s, then kept), its `_projects` by
+  priority, highest first. Each project holds its focus per controller (`_focusPlaceable`, player 1's first). A page is the
+  first project whose focus is set and shown (no placeable from it up `_finalHidden`, bit 11, or at alpha 0): that is
+  `MenuOpen` (kept 300 ms across a change of page). Its items are the focused placeable's siblings (its parent's
+  `_children`) that have a behaviour (`_behavior`, the game's class that makes a placeable a button: every difficulty card
+  is a `CGuiBehaviorPauseMenuDifficultyOption`, every pause menu option its own class, `...OptionQuit`,
+  `...OptionOpenMenu`); the pictures around them have none. Where a placeable sits on the canvas, after its anchors (the art is
+  drawn for 1920×1080, anchored to a side or the centre), its animations and the scaling to the canvas, is in its `_state`
+  (not in the metadata, read as SuperChargers lays it out, Imaginators the same): a 2D transform, its x axis at +0 and y axis
+  at +0x10 (the rotation and scale of the placeable and all above it), the placeable's top left at +0x30 and its size at
+  +0x4C, all in canvas pixels; an item's box holds its four corners. An item mostly off the canvas makes the page a carousel
+  (the pause menu keeps its focused option in the middle and scrolls the others to it): a click picks, hovering does nothing.
+  The focus moves and Accept as in Giants (`alchemymenu::Driver`), with the same log lines, `, a carousel` after a carousel's
+  item count, and `[menu] Gui context <address> (<ms>)` when the context is found. The titles take a click anywhere (A); the
+  boxes logged with a new page may be those of its opening animation. Imaginators' software licence is accepted with Y, which
+  has no mouse button. Test: `ArkeyanGuiMenuTest`, `tools/regress/superchargers_menu_mouse.sh <disc>` (the title, a hover and
+  a click on the difficulty to the intro, then a click in the pause menu in the rift tunnel),
+  `tools/regress/imaginators_menu_mouse.sh <disc>` (the title, the licence with Y, a hover and a click on the save slots and on
+  the difficulty). Back has no mouse button.
 - **Test aid**: `SKY_PRESS` items `mleft`, `mright`, `mmiddle`, `m4`, `m5` (`mleft:20` clicks at 20 s, `mleft:20:1` holds 1 s) and
   `wheelup`, `wheeldown` (one tick) go through the same bindings and capture; a script stands for a focused window. Each logs
   `[mouse] script: Mouse Left (held pointer: the game's)` or `(free pointer: not the game's)`; `SKY_INPUT_LOG=1` shows what the title read.
