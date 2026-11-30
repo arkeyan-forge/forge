@@ -86,7 +86,7 @@ namespace
 
 void writewatch::Init(uint8_t* base, uint64_t size)
 {
-    const char* mode = skyenv::Get("ARKEYAN_WRITE_WATCH");
+    const char* mode = arkeyanenv::Get("ARKEYAN_WRITE_WATCH");
     if (mode != nullptr && strcmp(mode, "0") == 0)
         return;
     size_t pageSize = PlatformPageSize();

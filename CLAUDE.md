@@ -18,7 +18,7 @@ Pages over 300 lines (`games/*/docs/{boot,status,history}.md`, `docs/porting/pro
 ## Code conventions (full: [docs/CONVENTIONS.md](docs/CONVENTIONS.md); enforced by `.clang-format` and the hooks)
 - Format is automatic (4 spaces, Allman, 120 columns); never by hand. `runtime/` has no game name, no per-game `#ifdef`.
 - Guest memory through `g_memory.Read<T>` / `Write<T>` only; no allocation or log in a per-frame path.
-- New host logic: a `*_test.cpp` in `sky_add_tests`; a bug fix: the test that failed. `tools/ci/run.sh` and
+- New host logic: a `*_test.cpp` in `arkeyan_add_tests`; a bug fix: the test that failed. `tools/ci/run.sh` and
   `tools/test_all.sh --quick` before a merge.
 - A new warning is a bug (`cmake/Quality.cmake`). Never touch `thirdparty/`, `ArkeyanRecompLib/`, generated code: use
   `patches/`.

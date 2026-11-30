@@ -110,7 +110,7 @@ bool GamepadConnected(int user)
 // at the frames it writes; the same names as ARKEYAN_PRESS).
 static void ReadPressFile()
 {
-    static const char* path = skyenv::Get("ARKEYAN_PRESS_FILE");
+    static const char* path = arkeyanenv::Get("ARKEYAN_PRESS_FILE");
     static size_t offset = 0;
     static auto lastCheck = std::chrono::steady_clock::now();
     auto now = std::chrono::steady_clock::now();

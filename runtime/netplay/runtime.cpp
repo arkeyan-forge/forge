@@ -66,8 +66,8 @@ namespace netplay
 
             NetworkOptions()
             {
-                const char* hosting = skyenv::Get("ARKEYAN_NETPLAY_HOST");
-                const char* joining = skyenv::Get("ARKEYAN_NETPLAY_JOIN");
+                const char* hosting = arkeyanenv::Get("ARKEYAN_NETPLAY_HOST");
+                const char* joining = arkeyanenv::Get("ARKEYAN_NETPLAY_JOIN");
                 if (!hosting && !joining)
                     return;
                 enabled = true;
@@ -77,7 +77,7 @@ namespace netplay
                     return;
                 }
                 const auto is = [](const char* name, std::string_view expected) {
-                    const char* value = skyenv::Get(name);
+                    const char* value = arkeyanenv::Get(name);
                     return value && std::string_view(value) == expected;
                 };
                 if (!is("ARKEYAN_NETPLAY_DETERMINISTIC", "1") || !is("ARKEYAN_NETPLAY_DELIVERY", "frame") ||
@@ -86,12 +86,12 @@ namespace netplay
                     error = "HOST/JOIN require deterministic=1, delivery=frame and schedule=cooperative";
                     return;
                 }
-                if (skyenv::Get("ARKEYAN_NETPLAY_RECORD") || skyenv::Get("ARKEYAN_NETPLAY_REPLAY"))
+                if (arkeyanenv::Get("ARKEYAN_NETPLAY_RECORD") || arkeyanenv::Get("ARKEYAN_NETPLAY_REPLAY"))
                 {
                     error = "HOST/JOIN cannot be used with record or replay";
                     return;
                 }
-                if (!SessionFrameRate(skyenv::Get("ARKEYAN_NETPLAY_FPS")))
+                if (!SessionFrameRate(arkeyanenv::Get("ARKEYAN_NETPLAY_FPS")))
                 {
                     error = "ARKEYAN_NETPLAY_FPS is required and must be 30 or 60";
                     errorReason = EndReason::Fps;
@@ -113,7 +113,7 @@ namespace netplay
                     error = "JOIN must be host:port or [IPv6]:port";
                     return;
                 }
-                if (const char* value = skyenv::Get("ARKEYAN_NETPLAY_LOCAL_PORT"))
+                if (const char* value = arkeyanenv::Get("ARKEYAN_NETPLAY_LOCAL_PORT"))
                 {
                     if (host || !ParseCount(value, 1, 65535, false, number))
                     {
@@ -122,7 +122,7 @@ namespace netplay
                     }
                     udp.localPort = uint16_t(number);
                 }
-                if (const char* value = skyenv::Get("ARKEYAN_NETPLAY_PEER"))
+                if (const char* value = arkeyanenv::Get("ARKEYAN_NETPLAY_PEER"))
                 {
                     if (!host || !ParseEndpoint(value, udp.knockHost, udp.knockPort))
                     {
@@ -130,7 +130,7 @@ namespace netplay
                         return;
                     }
                 }
-                if (const char* value = skyenv::Get("ARKEYAN_NETPLAY_DELAY"))
+                if (const char* value = arkeyanenv::Get("ARKEYAN_NETPLAY_DELAY"))
                 {
                     if (!ParseCount(value, 1, 8, false, number))
                     {
@@ -139,13 +139,13 @@ namespace netplay
                     }
                     delay = uint32_t(number);
                 }
-                if (const char* value = skyenv::Get("ARKEYAN_NETPLAY_PASSWORD"))
+                if (const char* value = arkeyanenv::Get("ARKEYAN_NETPLAY_PASSWORD"))
                     password = value;
-                if (const char* value = skyenv::Get("ARKEYAN_NETPLAY_DESYNC_DUMP"))
+                if (const char* value = arkeyanenv::Get("ARKEYAN_NETPLAY_DESYNC_DUMP"))
                     dump = value;
-                if (const char* value = skyenv::Get("ARKEYAN_NETPLAY_TEST_DESYNC"))
+                if (const char* value = arkeyanenv::Get("ARKEYAN_NETPLAY_TEST_DESYNC"))
                     testDesync = std::strtoull(value, nullptr, 10);
-                if (const char* value = skyenv::Get("ARKEYAN_NETPLAY_TEST_NET"))
+                if (const char* value = arkeyanenv::Get("ARKEYAN_NETPLAY_TEST_NET"))
                 {
                     testNet.emplace();
                     if (!ParseNetSim(value, *testNet, error))
@@ -154,7 +154,7 @@ namespace netplay
                         return;
                     }
                 }
-                if (const char* value = skyenv::Get("ARKEYAN_NETPLAY_TEST_SLOW"))
+                if (const char* value = arkeyanenv::Get("ARKEYAN_NETPLAY_TEST_SLOW"))
                 {
                     if (!ParseCount(value, 0, UINT32_MAX, false, number))
                     {
@@ -360,7 +360,7 @@ namespace netplay
                     g_probe.store(this, std::memory_order_release);
                     return;
                 }
-                if (const char* path = skyenv::Get("ARKEYAN_NETPLAY_REPLAY"))
+                if (const char* path = arkeyanenv::Get("ARKEYAN_NETPLAY_REPLAY"))
                 {
                     FILE* file = Open(path, "rb");
                     Seek(file, 0, SEEK_END);
@@ -380,7 +380,7 @@ namespace netplay
                         Refuse("replay game id does not match this runtime");
                     replaying = true;
                 }
-                if (const char* path = skyenv::Get("ARKEYAN_NETPLAY_RECORD"))
+                if (const char* path = arkeyanenv::Get("ARKEYAN_NETPLAY_RECORD"))
                 {
                     if (replaying)
                         Refuse("record and replay are mutually exclusive");
@@ -397,11 +397,11 @@ namespace netplay
                     const auto header = InputHeader(g_gameInfo.id, 0);
                     Write(record, header.data(), header.size());
                 }
-                const char* hashPath = skyenv::Get("ARKEYAN_NETPLAY_HASH");
+                const char* hashPath = arkeyanenv::Get("ARKEYAN_NETPLAY_HASH");
                 if (hashPath || Network().enabled)
                 {
                     std::string error;
-                    const char* skip = skyenv::Get("ARKEYAN_NETPLAY_HASH_SKIP");
+                    const char* skip = arkeyanenv::Get("ARKEYAN_NETPLAY_HASH_SKIP");
                     if (!ParseSkips(skip ? skip : "", skips, error))
                         Refuse(error.c_str());
                     std::vector<uint8_t> headers(std::min(size_t(PPC_IMAGE_SIZE), size_t(1 << 20)));
@@ -409,17 +409,17 @@ namespace netplay
                         headers[i] = g_memory.Read<uint8_t>(PPC_IMAGE_BASE + uint32_t(i));
                     if (!WritableSections(headers, PPC_IMAGE_BASE, imageRanges, error, PPC_IMAGE_SIZE))
                         Refuse(error.c_str());
-                    if (const char* every = skyenv::Get("ARKEYAN_NETPLAY_HASH_EVERY"))
+                    if (const char* every = arkeyanenv::Get("ARKEYAN_NETPLAY_HASH_EVERY"))
                         if (!ParseCount(every, 1, 100000, false, hashEvery))
                             Refuse("ARKEYAN_NETPLAY_HASH_EVERY is not a count from 1 to 100000");
-                    if (const char* size = skyenv::Get("ARKEYAN_NETPLAY_HASH_BLOCK"))
+                    if (const char* size = arkeyanenv::Get("ARKEYAN_NETPLAY_HASH_BLOCK"))
                         if (!ParseCount(size, 256, 0x10000, true, blockBytes))
                             Refuse("ARKEYAN_NETPLAY_HASH_BLOCK is not a power of two from 256 to 65536");
                     // The guest address space bounds the number of page fragments, even with one allocation per page.
                     blocks.reserve(size_t((1ull << 32) / std::min(blockBytes, uint64_t(0x1000))));
                     if (hashPath)
                         totals = Open(hashPath, "w");
-                    const char* blockMode = skyenv::Get("ARKEYAN_NETPLAY_HASH_BLOCKS");
+                    const char* blockMode = arkeyanenv::Get("ARKEYAN_NETPLAY_HASH_BLOCKS");
                     if (hashPath && blockMode && std::string_view(blockMode) == "1")
                     {
                         sidecar = Open((std::string(hashPath) + ".blocks").c_str(), "wb");
@@ -427,7 +427,7 @@ namespace netplay
                         WriteLE(sidecar, 1, 4);
                     }
                 }
-                if (const char* path = skyenv::Get("ARKEYAN_NETPLAY_EVENTS"))
+                if (const char* path = arkeyanenv::Get("ARKEYAN_NETPLAY_EVENTS"))
                 {
                     events.emplace(Open(path, "w"));
                     g_events.store(&*events, std::memory_order_release);

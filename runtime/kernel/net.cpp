@@ -167,7 +167,7 @@ PPC_FUNC(__imp__NetDll_XNetRandom)
     std::lock_guard lock(mutex);
     // ARKEYAN_NETPLAY_TEST_HOST_RANDOM=1 (a session test): the host's random bytes all the same, to show they desync it.
     static const bool hostRandom = [] {
-        const char* value = skyenv::Get("ARKEYAN_NETPLAY_TEST_HOST_RANDOM");
+        const char* value = arkeyanenv::Get("ARKEYAN_NETPLAY_TEST_HOST_RANDOM");
         return value != nullptr && std::string_view(value) == "1";
     }();
     const bool deterministic = netplay::Enabled() && !hostRandom;

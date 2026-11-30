@@ -448,7 +448,7 @@ namespace
     void SaveShot(const std::string& name)
     {
         static int count;
-        const char* prefix = skyenv::Get("ARKEYAN_TOYBOX_SHOTS");
+        const char* prefix = arkeyanenv::Get("ARKEYAN_TOYBOX_SHOTS");
         std::vector<uint32_t> rgba;
         uint32_t width, height;
         if (!gpu::ReadbackOutput(rgba, width, height))
@@ -500,7 +500,7 @@ namespace
     // (host/portal_script.h).
     void LoadScript()
     {
-        const char* script = skyenv::Get("ARKEYAN_TOYBOX_SCRIPT");
+        const char* script = arkeyanenv::Get("ARKEYAN_TOYBOX_SCRIPT");
         if (script == nullptr)
             return;
         std::string text = script;
@@ -555,7 +555,7 @@ namespace
     uint64_t ScriptClock()
     {
         static const bool frames = [] {
-            const char* clock = skyenv::Get("ARKEYAN_TOYBOX_CLOCK");
+            const char* clock = arkeyanenv::Get("ARKEYAN_TOYBOX_CLOCK");
             return clock != nullptr && strcmp(clock, "frames") == 0;
         }();
         return frames ? gpu::FramesPresented() * 1'000'000'000ull / 30 : SDL_GetTicksNS();
@@ -566,7 +566,7 @@ namespace
     // outside, as ARKEYAN_PRESS_FILE does for the pad, or a route started at a moment the caller sees in the log.
     void ReadScriptFile(uint64_t clock)
     {
-        static const char* path = skyenv::Get("ARKEYAN_TOYBOX_SCRIPT_FILE");
+        static const char* path = arkeyanenv::Get("ARKEYAN_TOYBOX_SCRIPT_FILE");
         static size_t offset = 0;
         static uint64_t lastCheck = 0;
         uint64_t now = SDL_GetTicksNS();
@@ -817,7 +817,7 @@ void ToyboxInit(SDL_Window* window)
         return;
     }
     // ARKEYAN_TOYBOX_REAL_VIEW=1 (test aid): the real portal's read-only seats, from the emulated portal's traffic.
-    const char* realView = skyenv::Get("ARKEYAN_TOYBOX_REAL_VIEW");
+    const char* realView = arkeyanenv::Get("ARKEYAN_TOYBOX_REAL_VIEW");
     M().Init(!PortalIsEmulated() || (realView != nullptr && *realView != '\0'));
     g_enabled = true;
     LoadScript();
@@ -1532,8 +1532,6 @@ const bool* ToyboxKeyboardState()
 }
 
 bool ToyboxOverlayOpen() { return g_enabled && M().open; }
-
-bool ToyboxWaitsForMouseButton() { return g_enabled && M().open && M().waiting == toybox::Model::Waiting::MouseButton; }
 
 void ToyboxSetKeys(const std::string (&keys)[3], bool tab)
 {

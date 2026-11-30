@@ -80,7 +80,7 @@ static void WritePpm(const std::string& path, const std::vector<uint32_t>& rgba,
 // ARKEYAN_SNAPSHOT=<prefix> saves every 100th frame as <prefix>_<n>.ppm (up to 20), to check output without a window.
 static void Snapshot(const std::vector<uint32_t>& rgba, int width, int height)
 {
-    static const char* prefix = skyenv::Get("ARKEYAN_SNAPSHOT");
+    static const char* prefix = arkeyanenv::Get("ARKEYAN_SNAPSHOT");
     static int frame;
     if (prefix == nullptr)
         return;
@@ -97,10 +97,10 @@ static void Snapshot(const std::vector<uint32_t>& rgba, int width, int height)
 // the start, as <prefix>_t<s>.ppm: the same moments at any frame rate (the game speed check, docs/engines/lux/frame_pacing.md).
 void SnapshotPresentedFrame()
 {
-    static const char* prefix = skyenv::Get("ARKEYAN_GPU_SNAPSHOT");
+    static const char* prefix = arkeyanenv::Get("ARKEYAN_GPU_SNAPSHOT");
     static std::vector<double> seconds = [] {
         std::vector<double> list;
-        if (const char* text = skyenv::Get("ARKEYAN_GPU_SNAPSHOT_SECONDS"))
+        if (const char* text = arkeyanenv::Get("ARKEYAN_GPU_SNAPSHOT_SECONDS"))
             for (const char* at = text; *at != '\0';)
             {
                 char* end;
@@ -127,11 +127,13 @@ void SnapshotPresentedFrame()
         }
         nextSecond++;
     }
-    static const int every = std::max(
-        skyenv::Get("ARKEYAN_GPU_SNAPSHOT_EVERY") != nullptr ? atoi(skyenv::Get("ARKEYAN_GPU_SNAPSHOT_EVERY")) : 300,
+    static const int every = std::max(arkeyanenv::Get("ARKEYAN_GPU_SNAPSHOT_EVERY") != nullptr
+                                          ? atoi(arkeyanenv::Get("ARKEYAN_GPU_SNAPSHOT_EVERY"))
+                                          : 300,
         1);
-    static const int from =
-        skyenv::Get("ARKEYAN_GPU_SNAPSHOT_FROM") != nullptr ? atoi(skyenv::Get("ARKEYAN_GPU_SNAPSHOT_FROM")) : 0;
+    static const int from = arkeyanenv::Get("ARKEYAN_GPU_SNAPSHOT_FROM") != nullptr
+                                ? atoi(arkeyanenv::Get("ARKEYAN_GPU_SNAPSHOT_FROM"))
+                                : 0;
     static int frame = -from;
     if (prefix == nullptr || frame < 0)
     {
@@ -162,7 +164,7 @@ SDL_Window* CreateDisplayWindow(const char* title, int width, int height, bool f
     // ARKEYAN_WINDOW_SIZE=<width>x<height>: the window at that size (test runs on a display of another shape, e.g.
     // 2560x1080 offscreen), neither fitted to the display nor held to the minimum; the settings decide the normal size.
     bool testSize = false;
-    if (const char* size = skyenv::Get("ARKEYAN_WINDOW_SIZE"))
+    if (const char* size = arkeyanenv::Get("ARKEYAN_WINDOW_SIZE"))
         if (int w = 0, h = 0; sscanf(size, "%dx%d", &w, &h) == 2 && w > 0 && h > 0)
         {
             width = w;

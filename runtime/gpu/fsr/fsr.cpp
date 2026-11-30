@@ -359,7 +359,7 @@ namespace
     void MeasureTrail(const gpu::UpscaleDesc& desc)
     {
         static const uint32_t every = [] {
-            const char* value = skyenv::Get("ARKEYAN_FSR_TRAIL");
+            const char* value = arkeyanenv::Get("ARKEYAN_FSR_TRAIL");
             return value != nullptr ? uint32_t(std::max(atoi(value), 0)) : 0u;
         }();
         State& s = g_state;
@@ -393,10 +393,10 @@ namespace
                     s.trailSum[k] += sum[k], s.trailPixels[k] += pixels[k];
                 // ARKEYAN_FSR_TRAIL_DUMP=<prefix>: 8 measured frames, from the ARKEYAN_FSR_TRAIL_DUMP_FROM-th, as
                 // <prefix>_<n>_{input,output,mask}.ppm, the input with the mask (red: the objects, blue: the trail).
-                static const char* dump = skyenv::Get("ARKEYAN_FSR_TRAIL_DUMP");
+                static const char* dump = arkeyanenv::Get("ARKEYAN_FSR_TRAIL_DUMP");
                 static const uint32_t from =
-                    skyenv::Get("ARKEYAN_FSR_TRAIL_DUMP_FROM") != nullptr
-                        ? uint32_t(std::max(atoi(skyenv::Get("ARKEYAN_FSR_TRAIL_DUMP_FROM")), 0))
+                    arkeyanenv::Get("ARKEYAN_FSR_TRAIL_DUMP_FROM") != nullptr
+                        ? uint32_t(std::max(atoi(arkeyanenv::Get("ARKEYAN_FSR_TRAIL_DUMP_FROM")), 0))
                         : 0u;
                 static uint32_t measured, dumped;
                 if (dump != nullptr && measured++ >= from && dumped < 8)
@@ -451,13 +451,13 @@ namespace
         const uint32_t drawn = ReplayObjects(desc.depth, s.objectMask);
         float* rows = s.objectRows[g_context->frames % 3];
         // ARKEYAN_FSR_REACTIVE=<0-1> (test aid): the reactive value where an object left (default 0.9; 0: none).
-        static const float reactive = skyenv::Get("ARKEYAN_FSR_REACTIVE") != nullptr
-                                          ? std::clamp(float(atof(skyenv::Get("ARKEYAN_FSR_REACTIVE"))), 0.0f, 1.0f)
+        static const float reactive = arkeyanenv::Get("ARKEYAN_FSR_REACTIVE") != nullptr
+                                          ? std::clamp(float(atof(arkeyanenv::Get("ARKEYAN_FSR_REACTIVE"))), 0.0f, 1.0f)
                                           : 0.9f;
         // ARKEYAN_FSR_OBJECTS=camera (test aid, the trail's "before"): the mask is made, every object keeps the camera's
         // motion.
-        static const bool camera =
-            skyenv::Get("ARKEYAN_FSR_OBJECTS") != nullptr && strcmp(skyenv::Get("ARKEYAN_FSR_OBJECTS"), "camera") == 0;
+        static const bool camera = arkeyanenv::Get("ARKEYAN_FSR_OBJECTS") != nullptr &&
+                                   strcmp(arkeyanenv::Get("ARKEYAN_FSR_OBJECTS"), "camera") == 0;
         if (desc.objectCount != 0)
             memcpy(rows + 16, desc.objectMotions + 16, desc.objectCount * 16 * sizeof(float));
         for (uint32_t n = 1; camera && n <= desc.objectCount; n++)
@@ -593,7 +593,7 @@ bool gpu::fsr::Available() { return g_context != nullptr && g_context->device !=
 bool gpu::fsr::Upscale(const UpscaleDesc& desc)
 {
     static const bool debugInputs =
-        skyenv::Get("ARKEYAN_FSR_DEBUG") != nullptr && atoi(skyenv::Get("ARKEYAN_FSR_DEBUG")) == 2;
+        arkeyanenv::Get("ARKEYAN_FSR_DEBUG") != nullptr && atoi(arkeyanenv::Get("ARKEYAN_FSR_DEBUG")) == 2;
     State& s = g_state;
     if (s.failed)
         return false;
@@ -609,7 +609,7 @@ bool gpu::fsr::Upscale(const UpscaleDesc& desc)
     Flush();
     // ARKEYAN_FSR_TIMING=1 (test aid; it waits for the GPU three times a frame): the object mask's pass and the inputs
     // pass, each sent and waited for alone, an empty wait's time taken off; their means every 300 frames.
-    static const bool timing = skyenv::Get("ARKEYAN_FSR_TIMING") != nullptr;
+    static const bool timing = arkeyanenv::Get("ARKEYAN_FSR_TIMING") != nullptr;
     static double timingMs[2];
     static uint32_t timingFrames;
     uint64_t times[4] = {};
@@ -675,7 +675,7 @@ bool gpu::fsr::Upscale(const UpscaleDesc& desc)
     dispatch.viewSpaceToMetersFactor = 1.0f;
     // ARKEYAN_FSR_DEBUG=1: FSR's debug view in the output (its inputs and internal textures in a grid).
     static const bool debugView =
-        skyenv::Get("ARKEYAN_FSR_DEBUG") != nullptr && atoi(skyenv::Get("ARKEYAN_FSR_DEBUG")) != 0;
+        arkeyanenv::Get("ARKEYAN_FSR_DEBUG") != nullptr && atoi(arkeyanenv::Get("ARKEYAN_FSR_DEBUG")) != 0;
     dispatch.flags = debugView ? FFX_FSR3UPSCALER_DISPATCH_DRAW_DEBUG_VIEW : 0;
     if (debugView && s.logged++ < 8)
         fprintf(stderr, "[fsr] dispatch: jitter %.3f %.3f, reset %d, motion row0 %.4f %.4f %.4f %.4f\n", desc.jitter[0],

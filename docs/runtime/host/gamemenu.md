@@ -151,7 +151,7 @@ the mouse, and keyboard/pad navigation reveals the selected row. A notice reserv
 | Key | waits for the next key ("Press a key"; Escape cancels; F3 is refused, and Tab while it opens the Toy Box) | `key_<action>=<SDL scancode name>` (the key's place, as Arkeyan Launcher stores it) |
 | Pad | waits for the next pad button, read as it is (no remapping, no keyboard: `HostInput::raw`; the first button pressed after all were released; Escape cancels) | `pad_<button>=<the row's button>` (the pressed button does that job) |
 | Pad of a stick direction (the moves, Spyro's Adventure's right stick) | nothing to choose: it says the stick stays | |
-| Mouse (only with the switch on, else it says so) | waits for the next mouse button or wheel tick ("Click or scroll"; Escape cancels); that click does nothing else (`ToyboxWaitsForMouseButton`) | `mouse_<action>=<mouse name>` (`host/mouse.h`); the action that had the button gets `none` |
+| Mouse (only with the switch on, else it says so) | waits for the next mouse button or wheel tick ("Click or scroll"; Escape cancels); that click does nothing else (`Model::Waiting::MouseButton`) | `mouse_<action>=<mouse name>` (`host/mouse.h`); the action that had the button gets `none` |
 | Mouse row | flips the switch | `mouse=1` / `0` |
 | A pad shortcut | waits for one physical button for the wheel, or two buttons in order for a combination (release between presses; Escape cancels) | `[input] pad_wheel=back`, `pad_toybox=back+y`, `pad_menu=back+start` by default, `pad_toybox_add`, `pad_toybox_clear` `none` (the same button twice unbinds them, shown as "-"); shared by every game |
 | A Toy Box key | waits for the next key | `[input] key_toybox`, `key_toybox_add`, `key_toybox_clear` (F6, F7, F8 when not set; Tab opens the Toy Box too while `key_toybox` is not set, and is listed beside F6) |
@@ -275,7 +275,7 @@ cold start (no shader cache), and the panel does not open over it. SuperChargers
 The physical pad shortcut parser and timed input are checked by `ArkeyanToyboxPadBindingsTest`;
 `ArkeyanCommandsTest` also checks their shared settings, live updates, reset and conflict exemptions.
 
-The Commands page: `ArkeyanCommandsTest` (in `sky_add_tests`; a scratch `launcher.ini` in the temporary folder or `argv[1]`): an old-layout file left as it
+The Commands page: `ArkeyanCommandsTest` (in `arkeyan_add_tests`; a scratch `launcher.ini` in the temporary folder or `argv[1]`): an old-layout file left as it
 is and edited the old way, a section an older version seeded upgraded again, the key written over `[input]`'s, a shared key kept and flagged, the pad
 jobs swapped and given back, a `none` line, Reset, `commands::Read`
 equal to `ParseSettings`, and `Take` once. `tools/regress/f3commands.sh <Spyro's Adventure disc>` (~1 min; `ARKEYAN_LANGUAGE=fr` for the

@@ -9,7 +9,7 @@
 // title is new to logs its arguments, thread and result. Nothing is read or logged when the variable is not set.
 inline bool AllocLogEnabled()
 {
-    static const bool enabled = skyenv::Get("ARKEYAN_ALLOC_LOG") != nullptr;
+    static const bool enabled = arkeyanenv::Get("ARKEYAN_ALLOC_LOG") != nullptr;
     return enabled;
 }
 

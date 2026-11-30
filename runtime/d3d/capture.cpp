@@ -27,14 +27,14 @@ namespace
 
     double CaptureTime()
     {
-        static const char* value = skyenv::Get("ARKEYAN_D3D_CAPTURE");
+        static const char* value = arkeyanenv::Get("ARKEYAN_D3D_CAPTURE");
         return value != nullptr ? atof(value[0] == 'f' ? "0" : value) : -1.0;
     }
 
     // "f<N>": the frame that starts after the N-th swap instead of a time.
     uint64_t CaptureFrame()
     {
-        static const char* value = skyenv::Get("ARKEYAN_D3D_CAPTURE");
+        static const char* value = arkeyanenv::Get("ARKEYAN_D3D_CAPTURE");
         return value != nullptr && value[0] == 'f' ? strtoull(value + 1, nullptr, 10) : 0;
     }
 

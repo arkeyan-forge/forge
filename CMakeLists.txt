@@ -134,16 +134,16 @@ if(NOT ARKEYAN_UWP)
         add_subdirectory(tools/xenonrecomp)
     endif()
     add_subdirectory(tools/arkeyan-builder)
-    sky_quality(xexdump)
-    sky_quality(Arkeyan-Builder)
+    arkeyan_quality(xexdump)
+    arkeyan_quality(Arkeyan-Builder)
 endif()
 # tools/prepare_game.sh builds the host tools (XenonRecomp, xexdump) with ARKEYAN_TOOLS_ONLY, before ppc/ exists; so does
 # tools/make_kit.sh (Arkeyan-Builder).
 option(ARKEYAN_TOOLS_ONLY "Configure only the host tools (XenonRecomp, xexdump); ppc/ is not needed" OFF)
 if(ARKEYAN_TOOLS_ONLY)
     include(cmake/art_reader.cmake) # Arkeyan-Builder links ArkeyanArtReader
-    sky_quality(ArkeyanArtReader)
-    sky_quality(ArkeyanHostFiles)
+    arkeyan_quality(ArkeyanArtReader)
+    arkeyan_quality(ArkeyanHostFiles)
     return()
 endif()
 # The translated game code; tools/make_kit.sh points it at a game-free stub to build the player kit's runtime.
@@ -169,7 +169,7 @@ target_sources(ArkeyanNetplayTransport PRIVATE runtime/netplay/net_sim.cpp)
 add_executable(ArkeyanNetSimTest runtime/netplay/net_sim_test.cpp)
 target_link_libraries(ArkeyanNetSimTest PRIVATE ArkeyanNetplayTransport)
 set_target_properties(ArkeyanNetSimTest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/ArkeyanRuntime)
-sky_add_tests(ArkeyanNetSimTest)
+arkeyan_add_tests(ArkeyanNetSimTest)
 
 # The Wii host (docs/runtime/wii/), built when a Wii game's translation is given: SuperChargers Racing's for now
 # (games/racing/README.md), not one of ARKEYAN_GAME's yet.
@@ -222,13 +222,13 @@ if(ARKEYAN_WII_PPC_DIR)
                 MACOSX_BUNDLE_ICON_FILE ArkeyanRuntime.icns)
         endif()
     endif()
-    sky_quality(ArkeyanWiiRuntime)
+    arkeyan_quality(ArkeyanWiiRuntime)
 endif()
 
 add_library(ArkeyanNetplay STATIC runtime/netplay/clock.cpp runtime/netplay/delivery.cpp runtime/netplay/events.cpp runtime/netplay/inputs.cpp
     runtime/netplay/state_hash.cpp runtime/netplay/scheduler.cpp runtime/netplay/trace.cpp)
 target_include_directories(ArkeyanNetplay PUBLIC ${CMAKE_SOURCE_DIR}/runtime)
-sky_quality(ArkeyanNetplay)
+arkeyan_quality(ArkeyanNetplay)
 target_sources(ArkeyanRuntime PRIVATE runtime/netplay/runtime.cpp)
 target_link_libraries(ArkeyanRuntime PRIVATE ArkeyanNetplay)
 if(ARKEYAN_NETPLAY_TRACE)
@@ -251,15 +251,15 @@ target_link_libraries(ArkeyanNetplayTest PRIVATE ArkeyanNetplay)
 set_target_properties(ArkeyanNetplayTest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/ArkeyanRuntime)
 
 # Our own targets only. ArkeyanRecompLib (generated code), thirdparty/, imgui and ArkeyanXenonUtils are left alone.
-sky_quality(ArkeyanRuntime)
+arkeyan_quality(ArkeyanRuntime)
 foreach(target ArkeyanRecompGpu ArkeyanRecompGpuTest ArkeyanArtReader ArkeyanHostFiles ArkeyanTexturePackTest ArkeyanRuntimeLauncherTest ArkeyanGameDataTest ArkeyanFileListTest ArkeyanPortablePackTest ArkeyanVfsTest
         ArkeyanRvzTest ArkeyanWii ArkeyanWiiPortalHid ArkeyanWiiTest ArkeyanWiiAudioOutTest ArkeyanGxFifoTest ArkeyanGxThreadTest ArkeyanGxTextureTest ArkeyanGxVertexTest ArkeyanWiiRemoteTest ArkeyanWiiGlyphsTest ArkeyanWiiHidTest ArkeyanGxEfbTest ArkeyanGxRasterTest ArkeyanProgressTest ArkeyanAchievementsKernelTest ArkeyanGuestThreadTest)
     if(TARGET ${target})
-        sky_quality(${target})
+        arkeyan_quality(${target})
     endif()
 endforeach()
 # The tests that build by default and need no argument (the others run from tools/test_all.sh with a disc or a scratch folder).
-sky_add_tests(ArkeyanRvzTest ArkeyanWiiTest ArkeyanAxMixTest ArkeyanWiiAudioOutTest ArkeyanGxFifoTest ArkeyanGxThreadTest ArkeyanGxTextureTest ArkeyanGxVertexTest ArkeyanWiiRemoteTest ArkeyanWiiGlyphsTest ArkeyanWiiHidTest ArkeyanWiiPortalSessionTest ArkeyanGxEfbTest ArkeyanGxRasterTest ArkeyanTraceTest ArkeyanSchedulerTest ArkeyanNetplayTest ArkeyanSettingsTest ArkeyanUwpSettingsTest ArkeyanGameOptionsTest ArkeyanAudioDeviceTest ArkeyanPortalTest ArkeyanPortalAdpcmTest ArkeyanPortalHidReportTest ArkeyanPortalUsbTest ArkeyanPortalSpeakerTest ArkeyanSpeakersTest ArkeyanPortalAsyncTest ArkeyanFigureTest ArkeyanArtTest ArkeyanCollectionTest ArkeyanPictureLookupTest ArkeyanDatadirTest
+arkeyan_add_tests(ArkeyanRvzTest ArkeyanWiiTest ArkeyanAxMixTest ArkeyanWiiAudioOutTest ArkeyanGxFifoTest ArkeyanGxThreadTest ArkeyanGxTextureTest ArkeyanGxVertexTest ArkeyanWiiRemoteTest ArkeyanWiiGlyphsTest ArkeyanWiiHidTest ArkeyanWiiPortalSessionTest ArkeyanGxEfbTest ArkeyanGxRasterTest ArkeyanTraceTest ArkeyanSchedulerTest ArkeyanNetplayTest ArkeyanSettingsTest ArkeyanUwpSettingsTest ArkeyanGameOptionsTest ArkeyanAudioDeviceTest ArkeyanPortalTest ArkeyanPortalAdpcmTest ArkeyanPortalHidReportTest ArkeyanPortalUsbTest ArkeyanPortalSpeakerTest ArkeyanSpeakersTest ArkeyanPortalAsyncTest ArkeyanFigureTest ArkeyanArtTest ArkeyanCollectionTest ArkeyanPictureLookupTest ArkeyanDatadirTest
     ArkeyanSavesTest ArkeyanGuestFormatTest ArkeyanVersionResourceTest ArkeyanRenderScaleTest ArkeyanPackSamplingTest ArkeyanUpscaleTest ArkeyanFrameGenTest ArkeyanSwapChainRecoveryTest ArkeyanGpuBackendTest ArkeyanFrameLimiterTest ArkeyanAddressProtectTest ArkeyanStallWatchTest ArkeyanFrameRateFallbackTest ArkeyanYieldBackOffTest ArkeyanPresentModeTest ArkeyanPresentRectTest ArkeyanRangeHashTest ArkeyanIndexConvertTest ArkeyanClockTest ArkeyanCrashSymbolsTest ArkeyanHeapViewTest ArkeyanWriteWatchTest ArkeyanReadFullyTest ArkeyanTiledDepthTest ArkeyanAutoScaleTest ArkeyanFirstFrameTest
     ArkeyanThunkSlotTest ArkeyanGuestLayoutTest ArkeyanVertexPairsTest ArkeyanFrameAnchorTest ArkeyanMrtAliasTest ArkeyanTargetWritesTest ArkeyanFloatScanTest ArkeyanStepPacerTest ArkeyanRingCursorTest ArkeyanRingRegistersTest ArkeyanUltrawideTest ArkeyanCommandsTest ArkeyanInputTest ArkeyanMouseTest ArkeyanSsaMenuTest ArkeyanAlchemyMenuTest ArkeyanJuiceMenuTest ArkeyanGuiMenuTest ArkeyanWindowSizeTest ArkeyanToyboxLookTest ArkeyanImguiSoftwareTest ArkeyanToyboxInPlayTest ArkeyanToyboxRealCopyTest ArkeyanToyboxPutOnTest ArkeyanToyboxOnlineBannerTest ArkeyanToyboxStripTest ArkeyanToyboxKeyMaskTest ArkeyanToyboxWheelKeysTest ArkeyanToyboxWheelStickTest ArkeyanToyboxPadBindingsTest
     ArkeyanToyboxSwapTest ArkeyanToyboxGridTest ArkeyanToyboxTrapTest ArkeyanToyboxVersionGameTest ArkeyanToyboxAddListTest ArkeyanGlyphModelsTest ArkeyanProfilesTest ArkeyanXamNotifyTest ArkeyanPromptTextTest ArkeyanToyboxLinkTest ArkeyanPortalScriptTest ArkeyanZoneNameTest ArkeyanLevelRedirectTest ArkeyanLiveBlocksTest ArkeyanNightmareGateTest ArkeyanDialogueSkipTest ArkeyanAlchemyDialogueSkipTest

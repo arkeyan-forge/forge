@@ -3,8 +3,8 @@
 #
 # In the root CMakeLists.txt, after the targets exist:
 #     include(cmake/Quality.cmake)
-#     sky_quality(ArkeyanRuntime)                      # each game executable and each runtime library
-#     sky_add_tests(ArkeyanSettingsTest ArkeyanPortalTest ...)   # tests that build by default and run without arguments
+#     arkeyan_quality(ArkeyanRuntime)                      # each game executable and each runtime library
+#     arkeyan_add_tests(ArkeyanSettingsTest ArkeyanPortalTest ...)   # tests that build by default and run without arguments
 #
 # Options: -DARKEYAN_WERROR=ON (tools/ci/run.sh), -DARKEYAN_SANITIZE=address|thread|undefined (debug runs, never in a kit).
 
@@ -14,7 +14,7 @@ set(ARKEYAN_SANITIZE "" CACHE STRING "Sanitizer for our targets: address, thread
 # enable_testing() does nothing inside a function: it runs here, in the includer's directory.
 enable_testing()
 
-function(sky_quality target)
+function(arkeyan_quality target)
     if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         target_compile_options(${target} PRIVATE /W4 /permissive- /wd4100 /wd4201)
         if(ARKEYAN_WERROR)
@@ -45,10 +45,10 @@ function(sky_quality target)
     endif()
 endfunction()
 
-function(sky_add_tests)
+function(arkeyan_add_tests)
     foreach(test IN LISTS ARGN)
         if(TARGET ${test})
-            sky_quality(${test})
+            arkeyan_quality(${test})
             add_test(NAME ${test} COMMAND ${test})
             set_tests_properties(${test} PROPERTIES TIMEOUT 120)
         endif()

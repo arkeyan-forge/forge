@@ -175,18 +175,18 @@ namespace profiles
         for (size_t i = 0; i < 2; i++)
         {
             const Names& names = Players[i];
-            const char* name = skyenv::Get(names.name, lookup);
+            const char* name = arkeyanenv::Get(names.name, lookup);
             Profile& profile = result[i];
             profile.signedIn = i == 0 || (name != nullptr && *name != '\0') ||
-                               skyenv::Get("ARKEYAN_NETPLAY_HOST", lookup) ||
-                               skyenv::Get("ARKEYAN_NETPLAY_JOIN", lookup);
+                               arkeyanenv::Get("ARKEYAN_NETPLAY_HOST", lookup) ||
+                               arkeyanenv::Get("ARKEYAN_NETPLAY_JOIN", lookup);
             if (!profile.signedIn)
                 continue;
             profile.name = GameName(name ? name : "", names.fallbackName, drawnAccents);
             profile.xuid = names.fallbackXuid;
-            if (const char* xuid = skyenv::Get(names.xuid, lookup))
+            if (const char* xuid = arkeyanenv::Get(names.xuid, lookup))
                 ParseXuid(xuid, profile.xuid);
-            if (const char* picture = skyenv::Get(names.picture, lookup))
+            if (const char* picture = arkeyanenv::Get(names.picture, lookup))
                 profile.picture = picture;
         }
         return result;

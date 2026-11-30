@@ -28,7 +28,7 @@ namespace
     const std::string& LevelZoneName()
     {
         static const std::string name = [] {
-            const char* value = skyenv::Get("ARKEYAN_LEVEL");
+            const char* value = arkeyanenv::Get("ARKEYAN_LEVEL");
             if (value == nullptr || *value == '\0')
                 return std::string();
             std::optional<std::string> named = alchemy::LevelZone(value, game::ZonePrefix);
@@ -61,7 +61,7 @@ PPC_FUNC(GAME_HOOK(Zone_Enter))
         // ARKEYAN_LEVEL_FROM=<zone>: the request renamed is that zone's (academy/academy: a continued save), not the one
         // after the intro, so a test reaches its zone without the new game's opening.
         static const std::string from = [] {
-            const char* value = skyenv::Get("ARKEYAN_LEVEL_FROM");
+            const char* value = arkeyanenv::Get("ARKEYAN_LEVEL_FROM");
             return std::string(value != nullptr && *value != '\0' ? std::string_view(value) : game::ZoneAfterIntro);
         }();
         if (asked == from && page != 0)

@@ -23,7 +23,7 @@ namespace
         }
     }
 
-    // The C runtime's own environment, which skyenv reads (on Windows SDL's setter does not reach it). One thread.
+    // The C runtime's own environment, which arkeyanenv reads (on Windows SDL's setter does not reach it). One thread.
     void SetEnv(const char* name, const char* value)
     {
 #ifdef _WIN32

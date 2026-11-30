@@ -18,23 +18,23 @@ BEFORE = {
                     'game=${ARKEYAN_GAME:-${SKY_GAME:-${SSA_GAME:-ssa}}}\n'
                     'cmake -DSKY_TESTS_ONLY=ON -DSSA_WERROR=ON\n',
     "runtime/host/env_test.cpp": 'Check(Get("SKY_LAUNCHER_X"), "SKYLAUNCHER_X");\n',
-    "runtime/host/env.h": '"ARKEYAN_X" then "SKY_X", then "SSA_X"\n',
+    "runtime/host/env.h": 'namespace skyenv { "ARKEYAN_X" then "SKY_X", then "SSA_X" }\n',
     "games/ssa/docs/history.md": "Run with SKY_LEVEL=level_027.\n",
 }
 
 AFTER = {
-    "runtime/host/run.cpp": 'skyenv::Get("ARKEYAN_LEVEL"); skyenv::Get("ARKEYAN_LAUNCHER_INI");\n'
+    "runtime/host/run.cpp": 'arkeyanenv::Get("ARKEYAN_LEVEL"); arkeyanenv::Get("ARKEYAN_LAUNCHER_INI");\n'
                             'const std::string player = "ARKEYAN_PLAYER_" + std::to_string(n);\n'
-                            'skyenv::Get("ARKEYAN_DATA"); skyenv::Get("ARKEYAN_NETPLAY_TRACE_FILE");\n'
-                            'skyenv::Get("ARKEYAN_NETPLAY_TRACE_FRAMES"); skyenv::Get("ARKEYAN_LAUNCHER_ENVTEST_NAV");\n'
-                            'MY_SKY_LEVEL SKY_Level sky_add_tests SKYLAUNCHER_VERSION\n',
+                            'arkeyanenv::Get("ARKEYAN_DATA"); arkeyanenv::Get("ARKEYAN_NETPLAY_TRACE_FILE");\n'
+                            'arkeyanenv::Get("ARKEYAN_NETPLAY_TRACE_FRAMES"); arkeyanenv::Get("ARKEYAN_LAUNCHER_ENVTEST_NAV");\n'
+                            'MY_SKY_LEVEL SKY_Level arkeyan_add_tests SKYLAUNCHER_VERSION\n',
     "runtime/host/env_file_test.cpp": 'file << "# aids\\nARKEYAN_EMPTY=\\n";\n',
     "tools/run.sh": 'export ARKEYAN_LOG=$R/log ARKEYAN_PRESS="${ARKEYAN_PRESS-start:1}"\n'
                     'game=${ARKEYAN_GAME:-${SKY_GAME:-${SSA_GAME:-ssa}}}\n'
                     'cmake -DARKEYAN_TESTS_ONLY=ON -DARKEYAN_WERROR=ON\n',
     # A line about the older spellings keeps them.
     "runtime/host/env_test.cpp": BEFORE["runtime/host/env_test.cpp"],
-    "runtime/host/env.h": BEFORE["runtime/host/env.h"],
+    "runtime/host/env.h": 'namespace arkeyanenv { "ARKEYAN_X" then "SKY_X", then "SSA_X" }\n',
     "games/ssa/docs/history.md": BEFORE["games/ssa/docs/history.md"],
 }
 
@@ -67,6 +67,7 @@ class RenameArkeyan(unittest.TestCase):
         result = self.run_tool("--check")
         self.assertEqual(result.returncode, 1)
         self.assertIn("SKY_LEVEL", result.stdout)
+        self.assertIn("skyenv", result.stdout)
         self.run_tool()
         self.assertEqual(self.run_tool("--check").returncode, 0, self.run_tool("--check").stdout)
 

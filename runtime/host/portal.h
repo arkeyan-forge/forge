@@ -87,9 +87,6 @@ bool PortalIsMixed();
 bool PortalSlotIsReal(int slot);
 // Path of the dump in `slot`, empty if the slot is free.
 std::string PortalSlotFigure(int slot);
-// Where figure dumps live: the shared collection (collection::Folder(): ARKEYAN_COLLECTION, ARKEYAN_FIGURES, else
-// <user data>/Skylanders/Collection; docs/runtime/host/collection.md).
-std::string PortalFigureFolder();
 // The game's folder of portal.txt and toybox.link (ARKEYAN_SAVE_DIR, else the player profile's folder for the game; empty:
 // the current folder). The launcher computes the same (its SessionFile).
 std::string PortalSessionFolder();

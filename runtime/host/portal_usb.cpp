@@ -45,7 +45,7 @@ namespace
 #elif defined(_WIN32)
     // Windows: WinUSB devices through winusb.dll (host/portal_usb_win.cpp); libusb-1.0.dll only when ARKEYAN_LIBUSB names
     // it (it also opens libusbK and libusb0 devices).
-    bool UsesLibusb() { return skyenv::Get("ARKEYAN_LIBUSB") != nullptr; }
+    bool UsesLibusb() { return arkeyanenv::Get("ARKEYAN_LIBUSB") != nullptr; }
     bool LoadUsb(Api& usb) { return UsesLibusb() ? portal_usb::LoadLibusb(usb) : portal_usb::LoadWinusb(usb); }
 #else
     bool LoadUsb(Api& usb) { return portal_usb::LoadLibusb(usb); }
@@ -55,7 +55,7 @@ namespace
 #ifndef __APPLE__
 bool portal_usb::LoadLibusb(Api& usb)
 {
-    const char* names[] = { skyenv::Get("ARKEYAN_LIBUSB"), "libusb-1.0.so.0", "libusb-1.0.so", "libusb-1.0.dll" };
+    const char* names[] = { arkeyanenv::Get("ARKEYAN_LIBUSB"), "libusb-1.0.so.0", "libusb-1.0.so", "libusb-1.0.dll" };
     SDL_SharedObject* library = nullptr;
     for (const char* name : names)
     {
@@ -134,7 +134,7 @@ namespace
     public:
         explicit UsbPortal(const Api& usb) : m_usb(usb)
         {
-            if (const char* selected = skyenv::Get("ARKEYAN_PORTAL_USB"))
+            if (const char* selected = arkeyanenv::Get("ARKEYAN_PORTAL_USB"))
             {
                 unsigned vendor = 0, product = 0;
                 if (sscanf(selected, "%x:%x", &vendor, &product) == 2)

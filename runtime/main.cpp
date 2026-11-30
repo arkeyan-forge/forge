@@ -103,7 +103,7 @@ static void SwitchToVulkan(const char* why)
     else
         fprintf(stderr, "[gpu] cannot write %s: Vulkan for this start only\n", path.c_str());
     savebackup::SetGameRunning(false); // the new copy must not find this one's marker
-    const bool launcher = skyenv::Get("ARKEYAN_LAUNCHER_RESTARTS") != nullptr;
+    const bool launcher = arkeyanenv::Get("ARKEYAN_LAUNCHER_RESTARTS") != nullptr;
     if (launcher)
         fprintf(stderr, "[gpu] restarting with Vulkan: the launcher starts the game again\n");
     else if (PlatformStartAgain("ARKEYAN_GPU_BACKEND", "vulkan"))
@@ -250,7 +250,7 @@ static std::string GamepadGuid(SDL_JoystickID id)
 // display is 1024x768).
 static ultrawide::Shape WindowDisplay(SDL_Window* window)
 {
-    if (const char* size = skyenv::Get("ARKEYAN_DISPLAY_SIZE"))
+    if (const char* size = arkeyanenv::Get("ARKEYAN_DISPLAY_SIZE"))
     {
         if (int w = 0, h = 0; sscanf(size, "%dx%d", &w, &h) == 2 && w > 0 && h > 0)
             return { uint32_t(w), uint32_t(h) };
@@ -280,7 +280,7 @@ static void FollowWindowShape(SDL_Window* window)
     if (!loaded)
     {
         loaded = true;
-        if (const char* script = skyenv::Get("ARKEYAN_WINDOW_SCRIPT"))
+        if (const char* script = arkeyanenv::Get("ARKEYAN_WINDOW_SCRIPT"))
             for (std::string text = script; !text.empty();)
             {
                 const size_t comma = std::min(text.find(','), text.size());
@@ -382,7 +382,7 @@ int main(int argc, char** argv)
     {
         const std::string message = std::string(game.name) + " is already running. Close it before starting it again.";
         fprintf(stderr, "%s\n", message.c_str());
-        if (skyenv::Get("ARKEYAN_HEADLESS") == nullptr)
+        if (arkeyanenv::Get("ARKEYAN_HEADLESS") == nullptr)
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, game.name, message.c_str(), nullptr);
         return 1;
     }
@@ -391,13 +391,13 @@ int main(int argc, char** argv)
     std::vector<char*> arguments{ argv[0] };
     for (std::string& argument : settings.arguments)
         arguments.push_back(argument.data());
-    std::string discPath =
-        ResolveGameSource(int(arguments.size()), arguments.data(), game, skyenv::Get("ARKEYAN_HEADLESS") == nullptr);
+    std::string discPath = ResolveGameSource(
+        int(arguments.size()), arguments.data(), game, arkeyanenv::Get("ARKEYAN_HEADLESS") == nullptr);
     if (discPath.empty())
         return 1;
 
     // ARKEYAN_NO_FPS_CAP=1 (test aid): the game's cap is not applied, to measure above it (docs/porting/debugging.md).
-    gameoptions::Apply(::game::Current(), settings, skyenv::Get("ARKEYAN_NO_FPS_CAP") == nullptr);
+    gameoptions::Apply(::game::Current(), settings, arkeyanenv::Get("ARKEYAN_NO_FPS_CAP") == nullptr);
 
     PlatformInit();
     PlatformInstallFaultHandler(OnFault);
@@ -412,13 +412,13 @@ int main(int argc, char** argv)
     writewatch::Init(g_memory.base, 0x100000000ull);
     g_module = LoadXex(g_disc.ReadAll("default.xex"));
 
-    if (const char* script = skyenv::Get("ARKEYAN_PRESS"))
+    if (const char* script = arkeyanenv::Get("ARKEYAN_PRESS"))
         LoadInputScript(script);
-    if (const char* script = skyenv::Get("ARKEYAN_PRESS2")) // the same for the second controller (Player 2)
+    if (const char* script = arkeyanenv::Get("ARKEYAN_PRESS2")) // the same for the second controller (Player 2)
         LoadInputScript(script, 1);
 
     // The host's main thread owns the window and input (macOS requires it); the title runs on its own threads.
-    bool headless = skyenv::Get("ARKEYAN_HEADLESS") != nullptr;
+    bool headless = arkeyanenv::Get("ARKEYAN_HEADLESS") != nullptr;
     // The 3D at the frame's size where the game renders it smaller (Swap Force), unless original_resolution or FSR: FSR
     // needs the scene apart from the frame (a smaller target), and upscales the game's own scene to the frame itself.
     const bool fullScene = ::game::Current().fullScene.width != 0 && !settings.originalResolution &&
@@ -487,7 +487,7 @@ int main(int argc, char** argv)
             }
             upscale::Configure(uint32_t(windowHeight), settings.upscaler, settings.fsrQuality, fullScene);
             const ::framegen::Hold hold = ::framegen::HeldBack(gpu::framegen::Preview(),
-                ::game::Current().frameGeneration, skyenv::Get("ARKEYAN_FSR_FRAME_GENERATION_ANY_GAME") != nullptr);
+                ::game::Current().frameGeneration, arkeyanenv::Get("ARKEYAN_FSR_FRAME_GENERATION_ANY_GAME") != nullptr);
             gpu::framegen::SetBlocked(hold != ::framegen::Hold::None);
             const bool frameGeneration = settings.fsrFrameGeneration && gpu::framegen::Available();
             if (settings.fsrFrameGeneration && !frameGeneration)
@@ -500,7 +500,7 @@ int main(int argc, char** argv)
             gpu::framegen::SetEnabled(frameGeneration);
             // ARKEYAN_FSR_FG_SNAPSHOT=<prefix>: generated frames and the real ones after them as <prefix>_<gen|real>_<n>.png
             // (offscreen only; ARKEYAN_FSR_FG_SNAPSHOT_EVERY, ARKEYAN_FSR_FG_SNAPSHOT_FROM: gpu/fsr/framegen.cpp).
-            if (const char* prefix = skyenv::Get("ARKEYAN_FSR_FG_SNAPSHOT"))
+            if (const char* prefix = arkeyanenv::Get("ARKEYAN_FSR_FG_SNAPSHOT"))
                 gpu::framegen::SetSnapshotHook([prefix = std::string(prefix)](const char* kind, uint64_t index,
                                                    const std::vector<uint32_t>& rgba, uint32_t w, uint32_t h) {
                     const std::string path = prefix + "_" + kind + "_" + std::to_string(index) + ".png";

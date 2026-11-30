@@ -276,7 +276,7 @@ GP queue ownership and back-pressure are unchanged. `DrawDone` waits for a finis
 prior GPU submissions before their callbacks run. Thus observing a token or returning from `DrawDone` includes completed
 GPU work and all copy-memory writes. `ARKEYAN_WII_GP_THREAD=0` uses the same ordering on the caller.
 
-`ArkeyanGxGpuTest`, registered with `sky_add_tests`, starts an offscreen backend without a window or game data. Synthetic
+`ArkeyanGxGpuTest`, registered with `arkeyan_add_tests`, starts an offscreen backend without a window or game data. Synthetic
 GP streams render through CPU and GPU, comparing full colour/depth buffers with a two-unit tolerance. Cases include
 flat/Gouraud colour, textures and rewrites, palettes and reloads, 16 TEV stages, comparison modes, alpha logic, overlapping
 depth, blending/subtraction, logic fallback, write masks, swap tables, texture-copy formats/box filter/clear and XFB

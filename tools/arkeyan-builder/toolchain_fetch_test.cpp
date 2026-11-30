@@ -184,7 +184,7 @@ int main(int argc, char** argv)
     }
 
     // The real compiler archive, when given (ARKEYAN_LLVM_ZIP): extracted, with its compiler present.
-    if (const char* real = skyenv::Get("ARKEYAN_LLVM_ZIP"))
+    if (const char* real = arkeyanenv::Get("ARKEYAN_LLVM_ZIP"))
     {
         CHECK(ExtractZip(real, root / "real", [](uint64_t, uint64_t) { return true; }, error));
         CHECK(fs::exists(root / "real/llvm-mingw-20260922-ucrt-x86_64/bin/x86_64-w64-mingw32-clang++.exe"));

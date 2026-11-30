@@ -37,8 +37,6 @@ bool ToyboxWaitsForPadButton();
 // The F3 menu, the Toy Box or its wheel is open (including while the Commands page waits for a key or a button): the
 // game does not hold the pointer and gets no click.
 bool ToyboxOverlayOpen();
-// The Commands page waits for a mouse button or a wheel tick: the next click or tick is the page's.
-bool ToyboxWaitsForMouseButton();
 // The Toy Box's keys (SDL scancode names, RuntimeSettings::toyboxKeys: open it, add the next figure, clear the portal) and
 // whether Tab opens it too (toyboxTab). Main thread; the Commands page sets them again when it changes them.
 void ToyboxSetKeys(const std::string (&keys)[3], bool tab);

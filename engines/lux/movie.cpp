@@ -36,7 +36,7 @@ PPC_FUNC_IMPL(GAME_IMP(Movie_Update));
 PPC_FUNC(GAME_HOOK(Movie_Update))
 {
     static const bool skipAll =
-        skyenv::Get("ARKEYAN_SKIP_MOVIES") != nullptr && atoi(skyenv::Get("ARKEYAN_SKIP_MOVIES")) != 0;
+        arkeyanenv::Get("ARKEYAN_SKIP_MOVIES") != nullptr && atoi(arkeyanenv::Get("ARKEYAN_SKIP_MOVIES")) != 0;
     uint32_t movie = ctx.r3.u32;
     GAME_IMP(Movie_Update)(ctx, base);
     // "[movie] <name> ended after <n> updates": a movie that played to its own end (tools/pipelines/ssa_ending.sh).

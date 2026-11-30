@@ -32,7 +32,7 @@ namespace
     }
 #define CHECK(condition) Check((condition), #condition, __LINE__)
 
-    // The C runtime's own environment, which skyenv reads (on Windows SDL's setter does not reach it). One thread.
+    // The C runtime's own environment, which arkeyanenv reads (on Windows SDL's setter does not reach it). One thread.
     void SetEnv(const char* name, const std::string& value)
     {
 #ifdef _WIN32

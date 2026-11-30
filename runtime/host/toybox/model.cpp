@@ -447,33 +447,6 @@ namespace toybox
         return SeatLabel(index);
     }
 
-    std::vector<collection::PortalEntry> Model::Overview() const
-    {
-        if (gameInfo == nullptr)
-            return {};
-        std::vector<std::string> paths(seats.size()), names(seats.size());
-        std::vector<int> slots(seats.size(), -1);
-        for (size_t i = 0; i < seats.size(); i++)
-        {
-            const SeatState& s = seats[i];
-            slots[i] = s.slot;
-            if (s.physical)
-            {
-                paths[i] = "physical";
-                const Toy* toy = s.physicalKnown ? Catalogue::Get().Find(s.physicalType) : nullptr;
-                names[i] = s.physicalKnown ? Catalogue::Get().Describe(toy, s.physicalVariant).name
-                                           : L("reading...", "lecture...");
-            }
-            else if (!s.path.empty())
-            {
-                paths[i] = s.path;
-                if (const Figure* f = SeatFigure(int(i)))
-                    names[i] = FigureName(*f);
-            }
-        }
-        return PortalOverview(*gameInfo, paths, names, slots, French());
-    }
-
     Card Model::CardFor(const Figure& f) const
     {
         int index = screen == Screen::Half ? -1 : FindFigure(f.path);
@@ -4304,7 +4277,7 @@ namespace toybox
                 manage.unknown.push_back(int(i));
         }
         manage.starters = UntouchedStarters();
-        const char* import = skyenv::Get("ARKEYAN_IMPORT_FOLDER");
+        const char* import = arkeyanenv::Get("ARKEYAN_IMPORT_FOLDER");
         manage.importFolder = import != nullptr ? import : collection::Folder() + "/Import";
         manage.exportFolder = collection::Folder() + "/Export";
         m_dirty = true;

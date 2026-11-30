@@ -972,7 +972,6 @@ namespace
         CHECK(figures::PortraitImageName(*figures::FindToy(14)) == "toy_gillgrunt_hud");
         CHECK(figures::PortraitImageName(*figures::FindToy(514)) == "toy_gillgrunt_hud");
         CHECK(figures::PortraitImageName(*figures::FindToy(200)).empty());
-        CHECK(figures::StarterFileName(*figures::FindToy(14)) == "014 Gill Grunt.sky");
     }
 
     // --- Cross-game round trips [Lux] [Alchemy] -------------------------------------------------------------------

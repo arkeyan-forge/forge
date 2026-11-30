@@ -12,7 +12,7 @@ namespace netplay
     bool FrameDelivery()
     {
         static const bool frame = [] {
-            const char* value = skyenv::Get("ARKEYAN_NETPLAY_DELIVERY");
+            const char* value = arkeyanenv::Get("ARKEYAN_NETPLAY_DELIVERY");
             return Enabled() && value && std::string_view(value) == "frame";
         }();
         return frame;

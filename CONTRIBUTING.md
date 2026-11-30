@@ -23,7 +23,7 @@ Once per clone: `git config core.hooksPath tools/git-hooks`. The hooks check the
 data and no personal information is staged or pushed (`tools/leak_scan.py`), and run the quick checks before a push.
 Before you send: `tools/ci/run.sh` and `tools/test_all.sh --quick`, both PASS.
 
-New behaviour needs a `*_test.cpp` in `sky_add_tests`; a bug fix comes with the test that failed. Run games only with
+New behaviour needs a `*_test.cpp` in `arkeyan_add_tests`; a bug fix comes with the test that failed. Run games only with
 scratch settings, saves and figures, never on your real data ([testing](docs/getting-started/testing.md)).
 
 ## Code

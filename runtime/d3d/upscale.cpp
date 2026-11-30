@@ -134,7 +134,7 @@ void upscale::Configure(
     g_sceneIsFrame = sceneIsFrame;
     g_baseScale = std::max(gpu::g_settings.resolutionScale, 1u);
     g_windowFrameScale = upscalemode::FrameScale(windowHeight);
-    if (const char* scale = skyenv::Get("ARKEYAN_UPSCALE_SCALE"))
+    if (const char* scale = arkeyanenv::Get("ARKEYAN_UPSCALE_SCALE"))
         g_windowFrameScale = uint32_t(std::clamp(atoi(scale), 1, 8));
     if (upscaler != upscalemode::Upscaler::Off)
         Apply(upscaler, quality);
@@ -148,8 +148,6 @@ void upscale::Request(upscalemode::Upscaler upscaler, upscalemode::Quality quali
 }
 
 float upscale::SceneScale() { return g_sceneScale; }
-
-uint32_t upscale::WindowFrameScale() { return g_windowFrameScale; }
 
 bool upscale::Active() { return g_active; }
 
@@ -171,7 +169,7 @@ float upscale::MipBias() { return -std::log2(Ratio()); }
 static bool Objects()
 {
     static const bool off =
-        skyenv::Get("ARKEYAN_FSR_OBJECTS") != nullptr && strcmp(skyenv::Get("ARKEYAN_FSR_OBJECTS"), "0") == 0;
+        arkeyanenv::Get("ARKEYAN_FSR_OBJECTS") != nullptr && strcmp(arkeyanenv::Get("ARKEYAN_FSR_OBJECTS"), "0") == 0;
     return !off;
 }
 
@@ -223,7 +221,7 @@ uint32_t upscale::SceneDraw(uint64_t identity, const float* rows, uint32_t weigh
 static bool MotionLayers()
 {
     static const bool off =
-        skyenv::Get("ARKEYAN_FSR_LAYERS") != nullptr && atoi(skyenv::Get("ARKEYAN_FSR_LAYERS")) == 0;
+        arkeyanenv::Get("ARKEYAN_FSR_LAYERS") != nullptr && atoi(arkeyanenv::Get("ARKEYAN_FSR_LAYERS")) == 0;
     return game::Current().sceneMotionLayers && !off;
 }
 

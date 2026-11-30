@@ -157,7 +157,7 @@ std::string PreviousLogPath()
 
 void LogInit()
 {
-    if (const char* chosen = skyenv::Get("ARKEYAN_LOG"))
+    if (const char* chosen = arkeyanenv::Get("ARKEYAN_LOG"))
         g_path = chosen;
     else if (std::filesystem::path folder = datadir::Game(ARKEYAN_GAME_ID); !folder.empty())
     {

@@ -128,7 +128,7 @@ namespace wii::gx
         // Guest host threads remain alive until process exit, beyond static destruction.
         static auto* queue = std::make_unique<GpQueue>(Processor(),
             [] {
-                const char* value = skyenv::Get("ARKEYAN_WII_GP_THREAD");
+                const char* value = arkeyanenv::Get("ARKEYAN_WII_GP_THREAD");
                 return value == nullptr || strcmp(value, "0") != 0;
             }())
                                  .release();

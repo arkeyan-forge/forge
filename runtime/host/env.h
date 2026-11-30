@@ -12,7 +12,7 @@
 // Any of our spellings may be asked for: "SKY_X" reads "ARKEYAN_X" first too. A variable that is set, even to an empty
 // text, wins over the older names. Names of others (SDL_*, PATH) and of one disc (SSA_ISO, GIANTS_ISO, ...) are read
 // as they are. The same file is in the launcher's src/shared/ (tools/sync_launcher.sh).
-namespace skyenv
+namespace arkeyanenv
 {
     // The variables whose tail changed with the ARKEYAN_ prefix: current name, name before it.
     inline constexpr std::pair<std::string_view, std::string_view> Renamed[] = {

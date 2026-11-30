@@ -17,12 +17,12 @@ add_executable(ArkeyanXenonRecompTest xenonrecomp_test.cpp ${SAMPLE})
 target_include_directories(ArkeyanXenonRecompTest SYSTEM PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${XENON_ROOT}/XenonUtils
     ${XENON_ROOT}/thirdparty/simde)
 target_compile_options(ArkeyanXenonRecompTest PRIVATE -fno-strict-aliasing)
-sky_add_tests(ArkeyanXenonRecompTest)
+arkeyan_add_tests(ArkeyanXenonRecompTest)
 
 # Our PowerPC decoder (ppc_decoder.cpp, also built into XenonRecomp) on words built from the instruction-set documents.
 add_executable(ArkeyanPpcDecoderTest ppc_decoder_test.cpp ppc_decoder.cpp)
 target_include_directories(ArkeyanPpcDecoderTest SYSTEM PRIVATE ${XENON_ROOT}/thirdparty/disasm) # ppc-inst.h
-sky_add_tests(ArkeyanPpcDecoderTest)
+arkeyan_add_tests(ArkeyanPpcDecoderTest)
 
 # The proof that our decoder decodes as the old one did, local only (decoder_compare.sh): ARKEYAN_DECODER_REFERENCE is a
 # copy in private/ (git-ignored) of binutils' PowerPC disassembler (GPL), which nothing else builds.

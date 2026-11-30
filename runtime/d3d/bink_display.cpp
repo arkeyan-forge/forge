@@ -213,7 +213,7 @@ PPC_FUNC_IMPL(GAME_IMP(BinkOpen));
 PPC_FUNC(GAME_HOOK(BinkOpen))
 {
     static const bool skipAll =
-        skyenv::Get("ARKEYAN_SKIP_MOVIES") != nullptr && atoi(skyenv::Get("ARKEYAN_SKIP_MOVIES")) != 0;
+        arkeyanenv::Get("ARKEYAN_SKIP_MOVIES") != nullptr && atoi(arkeyanenv::Get("ARKEYAN_SKIP_MOVIES")) != 0;
     std::string path;
     if (ctx.r3.u32 >= 0x10000)
         for (uint32_t i = 0; i < 260; i++)
@@ -257,7 +257,7 @@ PPC_FUNC(GAME_HOOK(BinkOpen))
         g_loggedMovie = bink;
     }
     static std::once_flag started;
-    if (skyenv::Get("ARKEYAN_BINK_LOG") != nullptr)
+    if (arkeyanenv::Get("ARKEYAN_BINK_LOG") != nullptr)
         std::call_once(started, [] {
             std::thread([] {
                 auto start = std::chrono::steady_clock::now();

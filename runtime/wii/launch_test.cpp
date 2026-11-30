@@ -76,7 +76,7 @@ int main()
     Set("ARKEYAN_DATA", datadir::Text(root));
     for (const char* variable :
         { "ARKEYAN_SETTINGS", "ARKEYAN_LAUNCHER_INI", "ARKEYAN_SAVE_DIR", "ARKEYAN_PROFILE_DIR" })
-        for (const std::string& name : skyenv::AllNames(variable))
+        for (const std::string& name : arkeyanenv::AllNames(variable))
             if (!name.empty())
                 Unset(name.c_str());
 

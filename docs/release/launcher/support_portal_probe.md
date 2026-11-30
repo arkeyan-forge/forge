@@ -8,7 +8,7 @@ Detail in Arkeyan Launcher's own `docs/support.md`; the game log itself: [settin
 ## Where the logs are (0.3.1 layout; before: the folder of `launcher.ini`)
 | File | Written by | What |
 |---|---|---|
-| `<Skylanders root>/<SSA or Giants>/Arkeyan.log` (+ `.prev.log`; the same name for Giants) | the game runtime | its own log, flushed per line (stderr is the file; a crash loses nothing); first lines: `[log]`, `[version] ArkeyanRuntime <PROJECT_VERSION>, build <rev>[-dirty]` (0.1.0 today, root `CMakeLists.txt`; `runtime/host/log.cpp`), `[system]` (OS, CPU, AVX/AVX2, RAM; Wine adds its version), `[settings]`, `[portal] mode`, `[gpu]` adapter/window/scale lines; then `[perf]` every 10 s (`ARKEYAN_PERF_LOG=0` off) |
+| `<data root>/<SSA or Giants>/Arkeyan.log` (+ `.prev.log`; the same name for Giants) | the game runtime | its own log, flushed per line (stderr is the file; a crash loses nothing); first lines: `[log]`, `[version] ArkeyanRuntime <PROJECT_VERSION>, build <rev>[-dirty]` (0.1.0 today, root `CMakeLists.txt`; `runtime/host/log.cpp`), `[system]` (OS, CPU, AVX/AVX2, RAM; Wine adds its version), `[settings]`, `[portal] mode`, `[gpu]` adapter/window/scale lines; then `[perf]` every 10 s (`ARKEYAN_PERF_LOG=0` off) |
 | `<root>/logs/skylauncher-game.log` (+ `.prev`) | the launcher | the runtime's stdout/stderr from its first byte: early crashes, a missing DLL's message |
 | `<game folder>/install.log` | the launcher | what Arkeyan-Builder printed (install-logs/ for older ones) |
 | `<root>/logs/migration.log` | the migration | every action |

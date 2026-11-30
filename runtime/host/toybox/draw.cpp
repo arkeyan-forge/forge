@@ -1109,7 +1109,7 @@ namespace toybox
         void Avatar(ImVec2 center, int diameter, size_t playerIndex = SIZE_MAX)
         {
             if (playerIndex == SIZE_MAX)
-                playerIndex = skyenv::Get("ARKEYAN_NETPLAY_JOIN") ? 1 : 0;
+                playerIndex = arkeyanenv::Get("ARKEYAN_NETPLAY_JOIN") ? 1 : 0;
             auto& g_avatar = g_avatars[playerIndex];
             auto& g_avatarRead = g_avatarsRead[playerIndex];
             const profiles::Profile& player = profiles::Current()[playerIndex];
@@ -1151,7 +1151,7 @@ namespace toybox
             TextCentered(g_black, diameter * 0.4f, center, Look::AccentInk, Initials(player.name));
         }
 
-        std::string PlayerName() { return profiles::Current()[skyenv::Get("ARKEYAN_NETPLAY_JOIN") ? 1 : 0].name; }
+        std::string PlayerName() { return profiles::Current()[arkeyanenv::Get("ARKEYAN_NETPLAY_JOIN") ? 1 : 0].name; }
 
         // The game's name without "Skylanders", in capitals, for Bungee ("IMAGINATORS", "SPYRO'S ADVENTURE").
         std::string Upper(const std::string& text)

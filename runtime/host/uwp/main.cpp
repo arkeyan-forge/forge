@@ -464,7 +464,7 @@ namespace
             HostAudioInit();
             // Figures: the publisher's shared collection, with LocalState\figures (older builds) copied into it once;
             // LocalState\figures itself when the publisher folder is unavailable.
-            if (skyenv::Get("ARKEYAN_COLLECTION") == nullptr)
+            if (arkeyanenv::Get("ARKEYAN_COLLECTION") == nullptr)
             {
                 std::string localFigures = Utf8(LocalStatePath()) + "\\figures";
                 std::wstring publisher = PublisherFolder();
@@ -472,7 +472,7 @@ namespace
                     publisher.empty() ? localFigures.c_str() : (Utf8(publisher) + "\\Collection").c_str());
                 if (!publisher.empty())
                     _putenv_s("ARKEYAN_MIGRATE_FROM", localFigures.c_str());
-                fprintf(stderr, "[uwp] figure collection %s\n", skyenv::Get("ARKEYAN_COLLECTION"));
+                fprintf(stderr, "[uwp] figure collection %s\n", arkeyanenv::Get("ARKEYAN_COLLECTION"));
             }
             PortalSetKeepRealCopies(m_settings.keepRealCopies);
             PortalInit();
@@ -565,7 +565,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
         UwpSetPreferencePath(Utf8(localState) + "\\");
         // The game's data folder (datadir.h: art, portraits, saves) is LocalState: the app cannot write the
         // computer's %APPDATA%, and the console has none.
-        if (skyenv::Get("ARKEYAN_DATA") == nullptr)
+        if (arkeyanenv::Get("ARKEYAN_DATA") == nullptr)
             _putenv_s("ARKEYAN_DATA", Utf8(localState).c_str());
         for (const auto& [name, value] : UwpReadEnvironmentFile(Utf8(localState) + "\\environment.txt"))
         {

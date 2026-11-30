@@ -385,7 +385,7 @@ namespace
     }
 }
 
-// skyenv: the current ARKEYAN_ name, then the older spellings, whichever spelling the caller asks for.
+// arkeyanenv: the current ARKEYAN_ name, then the older spellings, whichever spelling the caller asks for.
 void CheckEnvironmentNames()
 {
     auto table = [](std::initializer_list<std::pair<std::string_view, const char*>> set) {
@@ -398,7 +398,7 @@ void CheckEnvironmentNames()
         };
     };
     auto read = [](const char* name, const auto& lookup) {
-        const char* value = skyenv::Get(name, lookup);
+        const char* value = arkeyanenv::Get(name, lookup);
         return std::string(value != nullptr ? value : "<unset>");
     };
 
@@ -432,20 +432,20 @@ void CheckEnvironmentNames()
     CHECK(read("ARKEYAN_SKIP_MOVIES", table({ { "SKY_SKIP_MOVIES", "" }, { "SSA_SKIP_MOVIES", "1" } })).empty());
 
     // Every spelling, the current one first: what a caller sets or clears for a child process.
-    const skyenv::Names launcherNames = skyenv::AllNames("ARKEYAN_LAUNCHER_ENVTEST_SHOTS");
+    const arkeyanenv::Names launcherNames = arkeyanenv::AllNames("ARKEYAN_LAUNCHER_ENVTEST_SHOTS");
     CHECK(launcherNames[0] == "ARKEYAN_LAUNCHER_ENVTEST_SHOTS" && launcherNames[1] == "SKY_LAUNCHER_ENVTEST_SHOTS" &&
           launcherNames[2] == "SKYLAUNCHER_ENVTEST_SHOTS" && launcherNames[3] == "SSA_LAUNCHER_ENVTEST_SHOTS");
-    const skyenv::Names gameNames = skyenv::AllNames("ARKEYAN_LEVEL");
+    const arkeyanenv::Names gameNames = arkeyanenv::AllNames("ARKEYAN_LEVEL");
     CHECK(gameNames[0] == "ARKEYAN_LEVEL" && gameNames[1] == "SKY_LEVEL" && gameNames[2] == "SSA_LEVEL" &&
           gameNames[3].empty());
-    const skyenv::Names dataNames = skyenv::AllNames("ARKEYAN_DATA");
+    const arkeyanenv::Names dataNames = arkeyanenv::AllNames("ARKEYAN_DATA");
     CHECK(dataNames[0] == "ARKEYAN_DATA" && dataNames[1] == "SKYLANDERS_DATA" && dataNames[2].empty());
 
     // Other names are plain.
-    const skyenv::Names plain = skyenv::AllNames("SDL_AUDIO_DRIVER");
+    const arkeyanenv::Names plain = arkeyanenv::AllNames("SDL_AUDIO_DRIVER");
     CHECK(plain[0] == "SDL_AUDIO_DRIVER" && plain[1].empty());
     CHECK(read("SSA_ISO", table({ { "SSA_ISO", "disc" } })) == "disc");
-    CHECK(skyenv::Get("PATH") == std::getenv("PATH")); // NOLINT(concurrency-mt-unsafe)
+    CHECK(arkeyanenv::Get("PATH") == std::getenv("PATH")); // NOLINT(concurrency-mt-unsafe)
 }
 
 int main()

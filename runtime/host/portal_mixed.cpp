@@ -550,7 +550,7 @@ namespace
         explicit FakeRealPortal(const std::string& dumps)
         {
             m_model = EmulatedPortalModel(ARKEYAN_GAME_ID);
-            if (const char* id = skyenv::Get("ARKEYAN_PORTAL_FAKE_REAL_ID"))
+            if (const char* id = arkeyanenv::Get("ARKEYAN_PORTAL_FAKE_REAL_ID"))
             {
                 unsigned bytes[4] = {};
                 const int count = sscanf(id, "%x %x %x %x", &bytes[0], &bytes[1], &bytes[2], &bytes[3]);

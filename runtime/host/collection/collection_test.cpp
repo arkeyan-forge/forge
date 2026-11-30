@@ -1683,7 +1683,7 @@ namespace
         const std::string data = g_scratch + "/corner-icons";
         const char* current = getenv("ARKEYAN_DATA"); // NOLINT(concurrency-mt-unsafe)
         const std::string oldData = current != nullptr ? current : "";
-        const std::string oldPortraits = skyenv::Get("ARKEYAN_PORTRAITS");
+        const std::string oldPortraits = arkeyanenv::Get("ARKEYAN_PORTRAITS");
         SetVariable("ARKEYAN_DATA", data);
         UnsetVariable("ARKEYAN_PORTRAITS");
         ForgetPictureFolders();
@@ -1782,7 +1782,7 @@ namespace
         const std::string data = g_scratch + "/picture-rule";
         const char* current = getenv("ARKEYAN_DATA"); // NOLINT(concurrency-mt-unsafe)
         const std::string oldData = current != nullptr ? current : "";
-        const std::string oldPortraits = skyenv::Get("ARKEYAN_PORTRAITS");
+        const std::string oldPortraits = arkeyanenv::Get("ARKEYAN_PORTRAITS");
         SetVariable("ARKEYAN_DATA", data);
         UnsetVariable("ARKEYAN_PORTRAITS");
         UnsetVariable("SSA_PORTRAITS");
@@ -2528,7 +2528,7 @@ int main(int argc, char** argv)
     TestStarterPacks();
     TestRealCopies();
 
-    if (skyenv::Get("ARKEYAN_KEEP_COLLECTION") == nullptr)
+    if (arkeyanenv::Get("ARKEYAN_KEEP_COLLECTION") == nullptr)
         RemoveTree(g_scratch);
     else
         printf("kept in %s\n", g_scratch.c_str());

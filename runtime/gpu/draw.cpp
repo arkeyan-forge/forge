@@ -808,7 +808,7 @@ namespace
     std::filesystem::path PipelineListPath()
     {
         std::string directory;
-        if (const char* saves = skyenv::Get("ARKEYAN_SAVE_DIR"))
+        if (const char* saves = arkeyanenv::Get("ARKEYAN_SAVE_DIR"))
         {
             directory = std::string(saves) + "/";
         }
@@ -1242,7 +1242,7 @@ namespace
     };
     std::vector<PendingCopy> g_pendingCopies;
     const bool g_deferCopies = [] {
-        const char* value = skyenv::Get("ARKEYAN_RESOLVE_DEFER");
+        const char* value = arkeyanenv::Get("ARKEYAN_RESOLVE_DEFER");
         return value == nullptr || value[0] != '0';
     }();
     struct CopyStats
@@ -1337,7 +1337,7 @@ void gpu::detail::DrawFrameDone()
     g_frameConstants.clear();
     g_lastConstantsId = 0;
     // ARKEYAN_RENDER_STATS=1: the deferred resolve copies, every 600 frames.
-    static const bool statsOn = skyenv::Get("ARKEYAN_RENDER_STATS") != nullptr;
+    static const bool statsOn = arkeyanenv::Get("ARKEYAN_RENDER_STATS") != nullptr;
     static uint32_t frames;
     if (statsOn && ++frames % 600 == 0)
     {

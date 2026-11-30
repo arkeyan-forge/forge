@@ -321,7 +321,7 @@ namespace glyphs
             if (settings.glyphs == StyleName(named))
                 style = named;
         Select(style);
-        if (const char* sheet = skyenv::Get("ARKEYAN_GLYPHS_SHEET"))
+        if (const char* sheet = arkeyanenv::Get("ARKEYAN_GLYPHS_SHEET"))
             WriteSheet(sheet);
         if (!game::Current().glyphImages.empty())
             std::thread(WatchImages).detach();
@@ -379,7 +379,7 @@ namespace glyphs
         if (!loaded)
         {
             loaded = true;
-            if (const char* script = skyenv::Get("ARKEYAN_GLYPHS_SCRIPT"))
+            if (const char* script = arkeyanenv::Get("ARKEYAN_GLYPHS_SCRIPT"))
                 for (std::string text = script; !text.empty();)
                 {
                     size_t comma = std::min(text.find(','), text.size());

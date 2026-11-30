@@ -174,7 +174,7 @@ bool gpu::detail::WorkerRunning() { return g_worker != nullptr; }
 
 void gpu::detail::StartWorker()
 {
-    const char* value = skyenv::Get("ARKEYAN_GPU_THREAD");
+    const char* value = arkeyanenv::Get("ARKEYAN_GPU_THREAD");
     if (value != nullptr && atoi(value) == 0)
     {
         fprintf(stderr, "[gpu] no GPU thread (ARKEYAN_GPU_THREAD=0)\n");
