@@ -150,7 +150,7 @@ Arkeyan-Builder prints one event per line on stdout, UTF-8:
 | Line | Meaning |
 |---|---|
 | `@step <id> <title>` | a stage starts: `toolchain`, `disc`, `recompile`, `shaders`, `compile`, `link`, then `movies` ("Adding the movie shaders": the movie pass repeats `shaders`, `compile`, `link`) |
-| `@progress <done> <total>` | progress of the current stage (megabytes for the download, files for the rest) |
+| `@progress <done> <total>` | progress of the current stage (files, or the stage's own unit) |
 | `@log <text>` | information, including the last lines of a failed tool's log |
 | `@warn <text>` | launcher-visible degradation or advice: `@warn movies-incomplete <text>` for a short movie pass that still installed the game (the launcher shows its own notice for that first word); skipped disc shaders, unavailable D3D12 versions (use Vulkan), unsupported archive entries, icon/resource fallback, or low free space; one UTF-8 line, CR/LF replaced with spaces. This can precede `@done`; the launcher should retain and show it |
 | `@error <text>` | the build failed; the process exits with 1 (2 for bad arguments) |
@@ -207,6 +207,19 @@ all `ppc_*.h` copied from `private/racing/ppc/` into a stub with an empty mappin
 is built or shipped. `KIT_LAYOUT_RECORD=1` supports Xbox only: select the Xbox games explicitly with `KIT_GAMES`;
 including `racing` in that mode fails before building its runtime.
 
+## The shared header, precompiled
+
+Every `ppc_recomp.*.cpp` includes `ppc_recomp_shared.h`, XenonRecomp's declaration of each of the game's functions
+(109,327 for Imaginators, 3.4 MB): parsing it took about 0.5 s of every file's compile. The compile step now parses it
+once into a precompiled header, `obj/ppc_recomp_shared.pch` (the kit's `compile.args` with the header as input, `-c`
+dropped and `-x c++-header` before it), and adds `-include-pch` before `-c` for each `ppc_recomp.*.cpp`; the mapping, the
+layout record, the shader cache and a translation without that header compile as before. It is made only when a file
+that uses it is to compile, before the others, and deleted after the step (about 50 MB). Measured on a Mac with the
+players' compilers and the kit's flags, every Imaginators file one at a time (CPU seconds, 2026-11-30; forge issue #47):
+llvm-mingw 511 s without, 331 s with (35 % less), the header itself 1.3 s; zig gives the same gain on the files tried.
+The objects are byte for byte the same with and without it, for all 426 files. A changed recipe (the new argument)
+compiles every file once more after an update. [V] `ArkeyanBuilderGuardTest` (`TestSharedHeaderPch`).
+
 ## Compile memory
 
 The compile step runs one compiler per thread while the memory allows (`compile_budget.h`): it counts the memory less 2 GB
@@ -246,6 +259,20 @@ The retained file, binary and setting names are listed in [naming.md](../naming.
 | A game's log is read under either name | `runtime_names::ReadLog` (`runtime/host/runtime_names.h`, copied to the launcher): the newer of the two | `ArkeyanDatadirTest`, `ArkeyanLauncherTest` (game log, problem report) |
 | `launcher.ini` keys, the self-update, the kit lookup by tag, the release names `skylanders-kit-*` and `ArkeyanLauncher*` | unchanged | `ArkeyanLauncherTest` (`UpgradeChecks`, release names) |
 | A game built by an old kit starts from the new launcher | the launcher runs the recorded `runtime=`; the game's own `SKY_LOG` is now `Arkeyan.log` | recorded install/update runs |
+
+## The compiler's download beside the next steps
+
+On Windows and Linux the first install of a computer downloads and extracts the compiler (below): 22 s and 43 s on the
+two Windows testers, 6 s on Linux (forge issue #47). The `disc`, `recompile` and `shaders` steps do not need it, so the
+`toolchain` step only starts the download on a thread (`BackgroundTask`, `tools/arkeyan-builder/background_task.h`) and
+ends at once; `compile` waits for it first (`WaitForToolchain`) and only then sets `CXX`, because the compile's
+freshness keys hold the compiler's path. The log says `downloading <compiler> beside the next steps`, `compiler ready
+after <s> s` and `waited <s> s for the compiler`: that wait is inside `timing compile`. The download sends no
+`@progress` (the running step owns it). A download that fails fails the install at `compile`, with the same message as
+before; an install that fails first stops the download (`HttpDownload` and `ExtractZip` take a progress callback that
+returns false to stop; curl and tar are killed through `RunOptions::poll`). [V] `ArkeyanBackgroundTaskTest`,
+`ArkeyanToolchainFetchTest` (a stopped extraction). A compiler already in `toolchains/`, or given with `--toolchain`, is
+used at once, as before.
 
 ## Windows: the compiler (0.9.2)
 

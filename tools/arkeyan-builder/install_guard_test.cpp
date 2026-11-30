@@ -903,6 +903,88 @@ static void TestWiiCompileLink(const fs::path& root)
     }
 }
 
+// The functions' declarations every ppc_recomp file includes, precompiled once per compile and dropped after it; the
+// other files, and a game without that header, compile as before.
+static void TestSharedHeaderPch(const fs::path& root)
+{
+    Build build = Fixture(root);
+    build.platform = "linux-x64";
+    build.options.jobs = 2;
+    build.options.jobsGiven = true;
+    build.kit = { { "kit_format", "2" } };
+    build.vars = { { "CXX", "zig" }, { "KIT", Slashes(build.options.kit) }, { "PPC", "ppc" } };
+    Put(GameDir(build, "commands") / "compile.args", "${CXX}\nc++\n-I${PPC}\n-c\n${SRC}\n-o\n${OBJ}\n");
+    Put(build.options.kit / "include/indirect_call_guard.h", "// invented\n");
+    Put(build.work / "ppc/ppc_recomp_shared.h", "// invented declarations\n");
+    Put(build.work / "ppc/ppc_recomp.0.cpp", "// invented translation\n");
+    Put(build.work / "ppc/ppc_recomp.1.cpp", "// invented translation\n");
+    Put(build.work / "ppc/ppc_func_mapping.cpp", "// invented mapping\n");
+    const std::vector<std::string> pch = { "zig", "c++", "-Ippc", "-x", "c++-header", "ppc/ppc_recomp_shared.h", "-o",
+        "obj/ppc_recomp_shared.pch" };
+    std::vector<std::vector<std::string>> calls;
+    std::mutex callsMutex;
+    int pchResult = 0;
+    bool pchSeen = false, expectPch = true;
+    child = [&](const std::vector<std::string>& args, const RunOptions& run) {
+        std::lock_guard lock(callsMutex);
+        calls.push_back(args);
+        if (args == pch)
+        {
+            if (pchResult == 0)
+                Put(run.cwd / "obj/ppc_recomp_shared.pch", "invented pch\n");
+            pchSeen = true;
+            return pchResult;
+        }
+        // Every object is compiled after the header, which exists then; the template ends "-o ${OBJ}".
+        CHECK(!expectPch || (pchSeen && fs::exists(run.cwd / "obj/ppc_recomp_shared.pch")));
+        Put(run.cwd / args.back(), "invented object\n");
+        return 0;
+    };
+    Compile(build);
+    CHECK(calls.size() == 4 && calls[0] == pch);
+    for (size_t i = 1; i < calls.size(); i++)
+    {
+        const auto& args = calls[i];
+        const std::string& source = args[args.size() - 3];
+        const bool recomp = source.rfind("ppc/ppc_recomp.", 0) == 0;
+        CHECK(recomp || source == "ppc/ppc_func_mapping.cpp");
+        const std::vector<std::string> head = { "zig", "c++", "-Ippc", "-include-pch", "obj/ppc_recomp_shared.pch" };
+        CHECK(recomp == (args.size() > 5 && std::equal(head.begin(), head.end(), args.begin())));
+    }
+    CHECK(!fs::exists(build.work / "obj/ppc_recomp_shared.pch"));
+
+    // Up to date: no header to precompile.
+    calls.clear();
+    Compile(build);
+    CHECK(calls.empty());
+
+    // One file to compile again: the header is precompiled again first.
+    Put(build.work / "ppc/ppc_recomp.1.cpp", "// changed translation\n");
+    fs::remove(build.work / "obj/ppc_recomp.1.key");
+    calls.clear();
+    pchSeen = false;
+    Compile(build);
+    CHECK(calls.size() == 2 && calls[0] == pch);
+
+    // A header that does not compile fails the install, before any object.
+    fs::remove(build.work / "obj/ppc_recomp.0.key");
+    calls.clear();
+    pchSeen = false;
+    pchResult = 1;
+    CHECK(Failed([&] { Compile(build); }).find("ppc_recomp_shared.h") != std::string::npos);
+    CHECK(calls.size() == 1);
+    pchResult = 0;
+
+    // No shared header (an older translation, a Wii game): no precompiled header, the same commands as before.
+    fs::remove(build.work / "ppc/ppc_recomp_shared.h");
+    calls.clear();
+    expectPch = false;
+    Compile(build);
+    CHECK(!calls.empty());
+    for (const auto& args : calls)
+        CHECK(std::find(args.begin(), args.end(), "-include-pch") == args.end() && args != pch);
+}
+
 int main(int argc, char** argv)
 {
     if (argc != 2)
@@ -925,6 +1007,7 @@ int main(int argc, char** argv)
         TestLayoutRecord(layout);
         TestWiiTranslation(root / "wii");
         TestWiiCompileLink(root / "wii-build");
+        TestSharedHeaderPch(root / "pch");
         fs::remove_all(root);
     }
     catch (const std::exception& error)

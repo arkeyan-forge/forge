@@ -112,6 +112,12 @@ foreach(target ArkeyanEditionTest ArkeyanEditionPrints)
     sky_quality(${target})
 endforeach()
 
+# The compiler's download beside the disc steps: the job's thread, its exception, and stopping it.
+add_executable(ArkeyanBackgroundTaskTest background_task_test.cpp)
+sky_quality(ArkeyanBackgroundTaskTest)
+add_test(NAME ArkeyanBackgroundTaskTest COMMAND ArkeyanBackgroundTaskTest)
+set_tests_properties(ArkeyanBackgroundTaskTest PROPERTIES TIMEOUT 60)
+
 # The compiler's .zip extraction on invented archives (stored and deflated entries, a bad CRC, paths that leave the folder).
 add_executable(ArkeyanToolchainFetchTest toolchain_fetch_test.cpp toolchain_fetch.cpp process.cpp)
 target_include_directories(ArkeyanToolchainFetchTest PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)

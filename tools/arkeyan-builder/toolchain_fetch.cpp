@@ -38,8 +38,8 @@ namespace
         Handle& operator=(const Handle&) = delete;
     };
 
-    bool DownloadOnce(const std::string& url, const fs::path& file, const std::function<void(uint64_t)>& progress,
-        std::string& error)
+    bool DownloadOnce(
+        const std::string& url, const fs::path& file, const std::function<bool(uint64_t)>& progress, std::string& error)
     {
         std::wstring wideUrl = Widen(url);
         URL_COMPONENTSW parts = {};
@@ -105,7 +105,11 @@ namespace
                 break;
             out.write(buffer.data(), got);
             total += got;
-            progress(total);
+            if (!progress(total))
+            {
+                error = "stopped";
+                return false;
+            }
         }
         out.close();
         if (!out)
@@ -117,20 +121,20 @@ namespace
     }
 }
 
-bool HttpDownload(const std::string& url, const fs::path& file, const std::function<void(uint64_t)>& progress,
-    std::string& error)
+bool HttpDownload(
+    const std::string& url, const fs::path& file, const std::function<bool(uint64_t)>& progress, std::string& error)
 {
     for (int attempt = 1;; ++attempt)
     {
         if (DownloadOnce(url, file, progress, error))
             return true;
-        if (attempt == 4)
+        if (attempt == 4 || error == "stopped")
             return false;
         std::this_thread::sleep_for(std::chrono::seconds(5));
     }
 }
 #else
-bool HttpDownload(const std::string&, const fs::path&, const std::function<void(uint64_t)>&, std::string& error)
+bool HttpDownload(const std::string&, const fs::path&, const std::function<bool(uint64_t)>&, std::string& error)
 {
     error = "this build has no in-process download";
     return false;
@@ -212,8 +216,8 @@ namespace
     }
 }
 
-bool ExtractZip(const fs::path& archive, const fs::path& folder, const std::function<void(uint64_t, uint64_t)>& progress,
-    std::string& error)
+bool ExtractZip(const fs::path& archive, const fs::path& folder,
+    const std::function<bool(uint64_t, uint64_t)>& progress, std::string& error)
 {
     std::ifstream in(archive, std::ios::binary);
     if (!in)
@@ -228,9 +232,13 @@ bool ExtractZip(const fs::path& archive, const fs::path& folder, const std::func
     std::vector<uint8_t> end(tail);
     in.seekg(std::streamoff(length - tail));
     in.read(reinterpret_cast<char*>(end.data()), std::streamsize(tail));
-    size_t at = tail;
-    while (at-- > 0 && !(at + 22 <= tail && U32(&end[at]) == 0x06054b50))
-        ;
+    size_t at = size_t(-1);
+    for (size_t i = tail; i > 0; i--)
+        if (i - 1 + 22 <= tail && U32(&end[i - 1]) == 0x06054b50)
+        {
+            at = i - 1;
+            break;
+        }
     if (at == size_t(-1))
     {
         error = "not a zip archive";
@@ -360,7 +368,11 @@ bool ExtractZip(const fs::path& archive, const fs::path& folder, const std::func
             return false;
         }
         done += entry.size;
-        progress(done, total);
+        if (!progress(done, total))
+        {
+            error = "stopped";
+            return false;
+        }
     }
     return true;
 }

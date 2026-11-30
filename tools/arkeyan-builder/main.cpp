@@ -37,12 +37,14 @@
 #include "compile_budget.h"
 #include "sha256.h"
 #include "toolchain_fetch.h"
+#include "background_task.h"
 #include "version_resource.h"
 #include "vfs.h"
 #include <image.h>
 #include <toml++/toml.hpp>
 #include <algorithm>
 #include <atomic>
+#include <memory>
 #include <charconv>
 #include <cctype>
 #include <chrono>
@@ -251,6 +253,8 @@ namespace
         bool macos = false; // the kit's platform
         bool cross = false; // a Windows kit driven from another OS (a developer check)
         bool moviesShort = false; // the movie pass ended short and the game allows it: installed, but not stamped
+        std::unique_ptr<BackgroundTask> toolchainTask; // the compiler's download, which Compile waits for
+        fs::path toolchainRoot; // written by toolchainTask, read after it is waited for
     };
 
     // Per-game folder of a kit part: <kit>/<part>/<game id>/.
@@ -332,14 +336,15 @@ namespace
     // --- toolchain -------------------------------------------------------------------------------------------------
 
 #if defined(_WIN32) || defined(__linux__)
-    // Downloads, checks and extracts Compiler into the cache once; returns its folder.
-    fs::path DownloadToolchain(Build& build, const fs::path& cache)
+    bool HasCompiler(const fs::path& root) { return fs::exists(root / Compiler.compiler); }
+    bool ToolchainReady(const fs::path& root) { return HasCompiler(root) && fs::exists(root / "ssabuild-ready.txt"); }
+
+    // Downloads, checks and extracts Compiler into the cache; returns its folder. It runs beside the next steps:
+    // no @progress (the running step owns it), and `stop` ends it when the install fails meanwhile.
+    fs::path DownloadToolchain(const fs::path& logs, const fs::path& cache, const std::atomic<bool>& stop)
     {
-        auto hasCompiler = [](const fs::path& root) { return fs::exists(root / Compiler.compiler); };
         fs::path root = cache / Compiler.folder;
         fs::path ready = root / "ssabuild-ready.txt";
-        if (hasCompiler(root) && fs::exists(ready))
-            return root;
         fs::create_directories(cache);
         std::string url = Compiler.url;
         fs::path archive = cache / url.substr(url.rfind('/') + 1);
@@ -352,27 +357,15 @@ namespace
 #ifdef _WIN32
             // In-process (WinHTTP): no curl.exe is started, and no program that antivirus heuristics distrust.
             std::string failure;
-            uint64_t shown = ~0ull;
-            bool downloaded = HttpDownload(
-                url, part,
-                [&](uint64_t bytes) {
-                    if (bytes >> 20 != shown)
-                        Progress(shown = bytes >> 20, Compiler.size >> 20);
-                },
-                failure);
+            bool downloaded = HttpDownload(url, part, [&](uint64_t) { return !stop; }, failure);
             if (!downloaded)
                 Fail(std::string("could not download the compiler (") + Compiler.name +
                      "): check the internet connection (" + failure + ")");
 #else
             RunOptions run;
             run.cwd = cache;
-            run.log = build.work / "logs" / "download.log";
-            run.poll = [&]() {
-                std::error_code error;
-                uint64_t size = fs::exists(part, error) ? fs::file_size(part, error) : 0;
-                Progress(size >> 20, Compiler.size >> 20);
-                return false;
-            };
+            run.log = logs / "download.log";
+            run.poll = [&]() { return stop.load(); };
             // curl, else wget (a desktop has one of them; neither needs root).
             int result =
                 Run({ "curl", "-fL", "--retry", "3", "--retry-delay", "5", "-o", part.filename().string(), url }, run);
@@ -402,15 +395,16 @@ namespace
 #ifdef _WIN32
         std::string failure;
         if (!ExtractZip(
-                archive, staging, [](uint64_t, uint64_t) {}, failure) ||
-            !hasCompiler(staging / Compiler.folder))
+                archive, staging, [&](uint64_t, uint64_t) { return !stop; }, failure) ||
+            !HasCompiler(staging / Compiler.folder))
             Fail("could not extract " + Slashes(archive) + (failure.empty() ? "" : " (" + failure + ")"));
 #else
         RunOptions run;
         run.cwd = staging;
-        run.log = build.work / "logs" / "extract.log";
+        run.log = logs / "extract.log";
+        run.poll = [&]() { return stop.load(); };
         int result = Run({ "tar", "-xJf", archive.string() }, run);
-        if (result != 0 || !hasCompiler(staging / Compiler.folder))
+        if (result != 0 || !HasCompiler(staging / Compiler.folder))
         {
             LogTail(run.log, 10);
             Fail("could not extract " + Slashes(archive));
@@ -423,28 +417,72 @@ namespace
         fs::remove(archive, error); // the extracted copy no longer needs it
         return root;
     }
+
+    void UseToolchain(Build& build, const fs::path& root)
+    {
+#ifdef _WIN32
+        build.vars["CXX"] = Slashes(root / Compiler.compiler);
+        Log("compiler: " + build.vars["CXX"]);
+#else
+        // zig builds its libc++ for this target on the first link (a few minutes, once) into its global cache, next
+        // to the compiler; its local cache keeps a copy of every object and of the game, so it goes in the work
+        // folder and is emptied after each compile and link (ClearCompilerCache).
+        SetEnv("ZIG_GLOBAL_CACHE_DIR", (root.parent_path() / (std::string(Compiler.folder) + "-cache")).string());
+        SetEnv("ZIG_LOCAL_CACHE_DIR", (build.work / "zig-cache").string());
+        build.vars["CXX"] = (root / Compiler.compiler).string();
+        Log("compiler: " + build.vars["CXX"] + " (" + Compiler.name + ")");
 #endif
+    }
+
+    // A compiler at hand is used at once; else its download (a few hundred MB, once per computer) starts beside the
+    // disc, code and shader steps, which do not need it, and Compile waits for it (WaitForToolchain).
+    void FindOrFetchToolchain(Build& build)
+    {
+        fs::path cache = build.options.toolchain;
+        if (!cache.empty() && HasCompiler(cache))
+            return UseToolchain(build, cache);
+        if (cache.empty())
+        {
+            cache = datadir::Toolchains(); // <data root>/toolchains (datadir.h)
+            if (cache.empty())
+                cache = build.work / "toolchains";
+        }
+        if (ToolchainReady(cache / Compiler.folder))
+            return UseToolchain(build, cache / Compiler.folder);
+        Log("downloading " + std::string(Compiler.name) + " beside the next steps");
+        build.toolchainTask = std::make_unique<BackgroundTask>([&build, cache, logs = build.work / "logs"](
+                                                                   const std::atomic<bool>& stop) {
+            auto start = std::chrono::steady_clock::now();
+            build.toolchainRoot = DownloadToolchain(logs, cache, stop);
+            auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - start);
+            Log("compiler ready after " + std::to_string(seconds.count()) + " s");
+        });
+    }
+#endif
+
+    // Before the first compile: the compiler's download, if it was started; a failed download fails the install here.
+    void WaitForToolchain(Build& build)
+    {
+#if defined(_WIN32) || defined(__linux__)
+        if (!build.toolchainTask)
+            return;
+        Log("waiting for the compiler download");
+        auto start = std::chrono::steady_clock::now();
+        build.toolchainTask->Wait();
+        build.toolchainTask.reset();
+        auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - start);
+        Log("waited " + std::to_string(seconds.count()) + " s for the compiler");
+        UseToolchain(build, build.toolchainRoot);
+#else
+        (void)build;
+#endif
+    }
 
     void PrepareToolchain(Build& build)
     {
         Step("toolchain", "Preparing the compiler");
 #ifdef _WIN32
-        fs::path cache = build.options.toolchain;
-        fs::path root;
-        if (!cache.empty() && fs::exists(cache / Compiler.compiler))
-            root = cache;
-        else
-        {
-            if (cache.empty())
-            {
-                cache = datadir::Toolchains(); // <data root>/toolchains (datadir.h)
-                if (cache.empty())
-                    cache = build.work / "toolchains";
-            }
-            root = DownloadToolchain(build, cache);
-        }
-        build.vars["CXX"] = Slashes(root / Compiler.compiler);
-        Log("compiler: " + build.vars["CXX"]);
+        FindOrFetchToolchain(build);
 #else
         if (build.cross)
         {
@@ -458,27 +496,7 @@ namespace
 #ifdef __linux__
         if (build.kit["zig"] != ZigVersion)
             Fail("the kit was built with zig " + build.kit["zig"] + ", this Arkeyan-Builder uses " + ZigVersion);
-        fs::path cache = build.options.toolchain;
-        fs::path root;
-        if (!cache.empty() && fs::exists(cache / Compiler.compiler))
-            root = cache;
-        else
-        {
-            if (cache.empty())
-            {
-                cache = datadir::Toolchains(); // <data root>/toolchains (datadir.h), as on Windows
-                if (cache.empty())
-                    cache = build.work / "toolchains";
-            }
-            root = DownloadToolchain(build, cache);
-        }
-        // zig builds its libc++ for this target on the first link (a few minutes, once) into its global cache, next
-        // to the compiler; its local cache keeps a copy of every object and of the game, so it goes in the work
-        // folder and is emptied after each compile and link (ClearCompilerCache).
-        SetEnv("ZIG_GLOBAL_CACHE_DIR", (root.parent_path() / (std::string(Compiler.folder) + "-cache")).string());
-        SetEnv("ZIG_LOCAL_CACHE_DIR", (build.work / "zig-cache").string());
-        build.vars["CXX"] = (root / Compiler.compiler).string();
-        Log("compiler: " + build.vars["CXX"] + " (" + Compiler.name + ")");
+        FindOrFetchToolchain(build);
 #else
         fs::path out = build.work / "logs" / "xcrun.txt";
         RunOptions run;
@@ -1343,6 +1361,7 @@ namespace
     void Compile(Build& build)
     {
         Step("compile", "Compiling the game");
+        WaitForToolchain(build);
         fs::path ppc = build.work / "ppc";
         fs::path obj = build.work / "obj";
         fs::create_directories(obj);
@@ -1368,6 +1387,18 @@ namespace
             sources.push_back(record);
         }
 
+        // Every ppc_recomp file includes ppc_recomp_shared.h, the declarations of all the game's functions (over 100,000):
+        // parsed once into a precompiled header, it takes about half a second off each file, for the same object.
+        const bool sharedHeader = fs::is_regular_file(ppc / "ppc_recomp_shared.h");
+        const std::string pch = "obj/ppc_recomp_shared.pch";
+        auto withPch = [&](std::vector<std::string> args) {
+            auto compileFlag = std::find(args.begin(), args.end(), "-c");
+            if (compileFlag != args.end())
+                args.insert(compileFlag, { "-include-pch", pch });
+            return args;
+        };
+        bool needsPch = false;
+
         struct Job
         {
             fs::path source;
@@ -1387,6 +1418,9 @@ namespace
                                       : (source == record ? "layout/" : "ppc/") + Slashes(source.filename());
             build.vars["OBJ"] = "obj/" + name + ".o";
             std::vector<std::string> args = ExpandTemplate(build, cache ? "shader_cache.args" : "compile.args", {});
+            const bool usesPch = sharedHeader && name.rfind("ppc_recomp.", 0) == 0;
+            if (usesPch)
+                args = withPch(std::move(args));
             fs::path rsp = obj / (name + ".rsp");
             fs::path keyFile = obj / (name + ".key");
             fs::path object = obj / (name + ".o");
@@ -1403,7 +1437,23 @@ namespace
                 if (cache)
                     WriteText(obj / "shader_cache_literals.cpp", ShaderCacheLiterals(ReadText(source)));
                 jobs.push_back({ source, args, fs::file_size(source), keyFile, key, cache });
+                needsPch = needsPch || usesPch;
             }
+        }
+        std::vector<std::string> pchArgs;
+        if (needsPch)
+        {
+            // The compile recipe with the header as input: no "-c", and "-x c++-header" (the input's language) before it.
+            const std::string header = "ppc/ppc_recomp_shared.h";
+            build.vars["SRC"] = header;
+            build.vars["OBJ"] = pch;
+            pchArgs = ExpandTemplate(build, "compile.args", {});
+            auto compileFlag = std::find(pchArgs.begin(), pchArgs.end(), "-c");
+            if (compileFlag == pchArgs.end())
+                Fail("the kit's compile recipe has no -c: update the game tools");
+            pchArgs.erase(compileFlag);
+            pchArgs.insert(std::find(pchArgs.begin(), pchArgs.end(), header), { "-x", "c++-header" });
+            pchArgs = WithResponseFile(pchArgs, obj / "ppc_recomp_shared.rsp");
         }
         build.vars.erase("SRC");
         build.vars.erase("OBJ");
@@ -1420,6 +1470,20 @@ namespace
         Log("compiling " + std::to_string(jobs.size()) + " of " + std::to_string(total) + " files with " +
             std::to_string(build.options.jobs) + " jobs");
         Progress(done, total);
+        if (needsPch)
+        {
+            RunOptions run;
+            run.cwd = build.work;
+            run.log = obj / "ppc_recomp_shared.log";
+            int result = Run(pchArgs, run);
+            if (result != 0)
+            {
+                LogTail(run.log, 30);
+                Fail("compiling ppc_recomp_shared.h failed (exit code " + std::to_string(result) + ")");
+            }
+            std::error_code error;
+            fs::remove(run.log, error);
+        }
 
         // An explicit --jobs is one unit per compiler, memory unchecked.
         unsigned units = build.options.jobsGiven ? build.options.jobs : compile_budget::Units(PhysicalMemoryBytes());
@@ -1493,6 +1557,7 @@ namespace
         ClearCompilerCache(build);
         std::error_code error;
         fs::remove(obj / "shader_cache_literals.cpp", error);
+        fs::remove(build.work / pch, error); // about 50 MB, made again for the next compile that needs it
         if (failed)
             Fail(failure);
     }
