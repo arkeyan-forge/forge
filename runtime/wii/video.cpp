@@ -3,6 +3,7 @@
 #include "wii/gx_fifo.h"
 #include "wii/gx_raster.h"
 #include "wii/gx_gpu.h"
+#include "wii/glyphs.h"
 #include "wii/memory_map.h"
 #include "wii/remote.h"
 #include "gpu/gpu.h"
@@ -256,6 +257,7 @@ namespace wii::video
                 SDL_CloseGamepad(g_gamepad);
                 g_gamepad = nullptr;
             }
+            glyphs::OnEvent(event, g_gamepad);
         }
         remote::First().SetHostButtons(HostButtons());
         remote::First().SetHostKeyboard(HostKeyboard());

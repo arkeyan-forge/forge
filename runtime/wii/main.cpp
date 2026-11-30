@@ -7,6 +7,8 @@
 #include "vfs.h"
 #include "disc/wii_disc.h"
 #include "wii/boot_info.h"
+#include "wii/glyphs.h"
+#include "host/launcher.h"
 #include "wii/executable.h"
 #include "wii/ios_nand.h"
 #include "wii/nand.h"
@@ -198,6 +200,15 @@ int main(int argc, char** argv)
         return 1;
     g_base = base;
     wii::portal::Start();
+    {
+        // The launcher's button pictures setting for this game, as the Xbox host reads it ([<game>.input] glyphs).
+        const LauncherConfig config = LoadLauncherConfig(LauncherConfigPath());
+        std::string setting = "auto";
+        if (const auto section = config.find(std::string(ARKEYAN_GAME_ID) + ".input"); section != config.end())
+            if (const auto value = section->second.find("glyphs"); value != section->second.end())
+                setting = value->second;
+        wii::glyphs::Configure(setting);
+    }
     if (!wii::video::Start("Arkeyan (Wii)", base))
         return 1;
     // The game's first thread, on a host stack deep enough for the translated code's calls.
