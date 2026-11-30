@@ -1,3 +1,4 @@
+#include <cstring>
 #include "wii/memory_map.h"
 #include "platform/platform.h"
 #include <cstdio>
@@ -79,5 +80,19 @@ namespace wii
             if (address >= start && end <= uint64_t(start) + Mem2Size)
                 return true;
         return false;
+    }
+
+    bool LockedCacheDma(uint8_t* base, uint32_t locked, uint32_t physical, uint32_t blocks, bool load)
+    {
+        const uint32_t bytes = (blocks == 0 ? 128 : blocks) * 32;
+        const uint32_t cache = locked & ~0x1Fu, memory = Mem1Cached | (physical & 0x1FFFFFE0u);
+        if (cache < LockedCache || uint64_t(cache) + bytes > uint64_t(LockedCache) + LockedCacheSize ||
+            !InMemory(memory, bytes))
+            return false;
+        if (load)
+            std::memmove(base + cache, base + memory, bytes);
+        else
+            std::memmove(base + memory, base + cache, bytes);
+        return true;
     }
 }

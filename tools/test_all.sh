@@ -7,6 +7,7 @@
 # (tools/regress/out_of_health.sh, ~1 min each), FSR 3 and its frame generation to the first level (tools/regress/fsr_all.sh,
 # fsr_framegen.sh, ~2 min each; Trap Team's,
 # SuperChargers' and Imaginators' through their routes, ~9 min, Trap Team's with --long, ~16 min); Swap Force's, Trap Team's and Imaginators' also the Nightmare menu (tools/regress/nightmare_menu.sh, ~4 min).
+# Each game also starts with the second pad alone (tools/regress/signin_pad2.sh, ~2.5 min each).
 # SuperChargers (SUPERCHARGERS_ISO: tools/regress/superchargers_lobby.sh, ~9 min) and Imaginators (IMAGINATORS_ISO: tools/regress/imaginators_hub.sh,
 # ~9 min) each build, run the host units and a new game plus a continue to the hub; a SKIP row without the disc.
 # Trap Team adds its build and host units when TRAPTEAM_ISO is set, and its Nightmare menu; the rest of its runtime coverage remains an explicit SKIP.
@@ -225,6 +226,12 @@ f3menu() { # <game> <disc>: the F3 menu opens and closes, the counter shows, the
     return $status
 }
 
+signin_pad2() { # <game> <disc>: only the second pad presses; the game's sign-in signs it in and the game goes on to its saves
+    out=$(tools/regress/signin_pad2.sh "$@" 2>&1); status=$?
+    printf '%s\n' "$out" | tail -1
+    return $status
+}
+
 surround() { # <game> <disc>: 5.1 reaches a 6-channel device with signal on every channel; auto falls back to stereo
     out=$(tools/regress/surround.sh "$@" 2>&1); status=$?
     printf '%s\n' "$out" | tail -1
@@ -329,6 +336,7 @@ if [ -z "$only" ] || [ "$only" = ssa ]; then
             game_checks ssa $ssa_seconds level 30 "${REGRESS_PSNR_SSA:-20}" 'level_027\mission.str'
             check ssa "the launcher's video settings reach the game (intro logos skipped, 60 FPS)" play_settings ssa "$SSA_ISO"
             check ssa "the F3 menu and the problem report (crash located, no personal path)" f3menu ssa "$SSA_ISO"
+            check ssa "the second pad starts the game: signed in by the game's sign-in, on to its saves" signin_pad2 ssa "$SSA_ISO"
             toybox_window ssa
             check ssa "keys per game: another game's binding is not SSA's" analyze opens "$run_dir/log" \
                 '[glyphs] keycaps: a=Space b=X x=C y=V start=Enter back=Bksp'
@@ -365,6 +373,7 @@ if [ -z "$only" ] || [ "$only" = giants ]; then
             game_checks giants $giants_seconds end 30 "${REGRESS_PSNR_GIANTS:-20}" 'open \level\level_213_tutotial.arc'
             check giants "the launcher's video settings reach the game (intro logos skipped, 60 FPS)" play_settings giants "$GIANTS_ISO"
             check giants "the F3 menu and the problem report (crash located, no personal path)" f3menu giants "$GIANTS_ISO"
+            check giants "the second pad starts the game: signed in by the game's sign-in, on to its saves" signin_pad2 giants "$GIANTS_ISO"
             check giants "5.1 sound: six channels with signal, the LFE band-limited, auto falls back to stereo" surround giants "$GIANTS_ISO"
             toybox_window giants
             check giants "glyphs follow the device (PS5 pad)" analyze opens "$run_dir/log" '[glyphs] playstation' \
@@ -425,6 +434,7 @@ if [ -z "$only" ] || [ "$only" = swapforce ]; then
             check swapforce "the lava canyon's gradients are not posterized" analyze banding "$run_dir/snap" 3
             check swapforce "the launcher's video settings reach the game (intro logos skipped, 60 FPS)" play_settings swapforce "$SWAPFORCE_ISO"
             check swapforce "the F3 menu and the problem report (crash located, no personal path)" f3menu swapforce "$SWAPFORCE_ISO"
+            check swapforce "the second pad starts the game: signed in by the game's sign-in, on to its saves" signin_pad2 swapforce "$SWAPFORCE_ISO"
             toybox_window swapforce
             # A virtual PS5 pad at 8 s: the fonts' button pictures, redrawn in guest memory (host/glyphs.h, MemoryImage).
             check swapforce "glyphs follow the device (PS5 pad, buttons redrawn in memory)" analyze opens "$run_dir/log" \
@@ -460,6 +470,7 @@ if [ -z "$only" ] || [ "$only" = trapteam ]; then
         if [ $quick -eq 0 ]; then
             row trapteam "runtime" SKIP "Trap Team game route and picture references await validation; see the Trap Team tours in docs/getting-started/testing.md"
             toybox_window trapteam
+            check trapteam "the second pad starts the game: signed in by the game's sign-in, on to its saves" signin_pad2 trapteam "$TRAPTEAM_ISO"
             echo "== trapteam: Nightmare from the start (~4 min)"
             if [ -x "$root/build-trapteam/ArkeyanRuntime/Skylanders Trap Team" ]; then
                 check trapteam "Nightmare is locked, and offered from the start with the option" nightmare_menu trapteam
@@ -498,6 +509,7 @@ for g in superchargers imaginators; do
             check $g "FSR 3 frame generation to the hub" fsr_framegen $g
             echo "== $g: the F3 panel and its rail pages by pad (~3 min)"
             check $g "the F3 panel and its pages, by pad" f3menu $g "$disc"
+            check $g "the second pad starts the game: signed in by the game's sign-in, on to its saves" signin_pad2 $g "$disc"
             toybox_window $g
             if [ $g = imaginators ]; then
                 echo "== imaginators: Nightmare from the start (~4 min)"

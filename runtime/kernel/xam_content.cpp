@@ -266,9 +266,8 @@ PPC_FUNC(__imp__XamContentDelete)
 // save damaged.
 PPC_FUNC(__imp__XamContentGetCreator)
 {
-    const auto& players = profiles::Current();
-    uint64_t creator =
-        ctx.r3.u32 < players.size() && players[ctx.r3.u32].signedIn ? players[ctx.r3.u32].xuid : players[0].xuid;
+    const profiles::Profile& asker = profiles::Player(ctx.r3.u32);
+    uint64_t creator = asker.signedIn ? asker.xuid : profiles::Player(0).xuid;
     uint32_t contentData = ctx.r4.u32;
     uint32_t result = ErrorSuccess;
     fs::path name = HostFileName(GuestCString(contentData + ContentDataFileName, ContentFileNameLength));
@@ -303,7 +302,8 @@ PPC_FUNC(__imp__XamContentCreateEnumerator)
     uint32_t bufferSizePointer = ctx.r8.u32;
     uint32_t handlePointer = ctx.r9.u32;
 
-    if (userIndex != 0 && userIndex < 4) // one profile is signed in; 0xFE/0xFF mean no or any user
+    // Any signed-in user lists the same saves (the folder is the launcher profile's); 0xFE/0xFF mean no or any user.
+    if (userIndex < 4 && !profiles::Player(userIndex).signedIn)
     {
         ctx.r3.u64 = ErrorNoSuchUser;
         return;

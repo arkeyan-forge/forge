@@ -8,6 +8,7 @@
 #include "wii/gx_fifo.h"
 #include "wii/gx_vertex.h"
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 namespace wii::gx
@@ -20,6 +21,9 @@ namespace wii::gx
     class Rasterizer
     {
     public:
+        explicit Rasterizer(uint32_t threadCount = 0);
+        ~Rasterizer();
+
         // One draw, its state the command processor's now.
         void Draw(const CommandProcessor& gp, const uint8_t* base, const DrawCall& draw, Efb& efb);
         // Each BP register written (CommandProcessor::onBp): the TEV's colour and konst registers share their indices.
@@ -43,19 +47,33 @@ namespace wii::gx
             std::vector<uint8_t> rgba;
             bool valid = false;
         };
+        struct PreparedTriangle
+        {
+            Screen a, b, c;
+            int32_t x0, x1, y0, y1;
+            float inverseArea;
+            bool edgeA, edgeB, edgeC;
+        };
+        struct Workers;
         const Texture& Map(const CommandProcessor& gp, const uint8_t* base, uint32_t map);
-        void Triangle(const CommandProcessor& gp, const Screen& a, const Screen& b, const Screen& c, Efb& efb);
-        void RasterTriangle(const CommandProcessor& gp, const Screen& a, const Screen& b, const Screen& c, Efb& efb);
+        void Triangle(const CommandProcessor& gp, const Screen& a, const Screen& b, const Screen& c);
+        void PrepareTriangle(const CommandProcessor& gp, const Screen& a, const Screen& b, const Screen& c);
+        void RasterBand(const CommandProcessor& gp, Efb& efb, int32_t firstY, int32_t lastY, RasterStats& counts) const;
+        void RasterTriangle(const CommandProcessor& gp, const PreparedTriangle& triangle, Efb& efb, int32_t firstY,
+            int32_t lastY, RasterStats& counts) const;
 
         std::vector<Vertex> vertices;
         std::vector<Screen> screen;
         std::vector<uint32_t> indices;
+        std::vector<PreparedTriangle> m_triangles;
+        const Texture* m_stageTexture[16] = {};
+        uint32_t m_stageCoordinate[16] = {}, m_stageChannel[16] = {};
         Texture textures[8];
         uint32_t textureDraw[8] = {}; // the draw each map was last looked up for
         uint32_t draws = 0;
-        const uint8_t* base_ = nullptr;
         int32_t tevRegisters[4][4] = {};   // PREV, C0-C2: R G B A, signed 11 bits
         int32_t konstRegisters[4][4] = {}; // K0-K3
+        std::unique_ptr<Workers> m_workers;
     };
 
     // The transform unit's work for one vertex (also the test's): the position matrix, the projection, the viewport.

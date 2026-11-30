@@ -78,8 +78,10 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
   (its own IGZ), written under the last part of that path (`<portraits>/216_12291.png`). Trap Team's: the collection screen's toys
   (`<type>_<variant>_<name>`, year folders), its traps and the villain vault's two pictures per villain.
 - Upgrades (not pictures; the same manifest, read by `host/art/game_text.cpp` into `<data>/<Game>/upgrades.json`):
-  [Lux] `{stream, text, languages}` (`global.str`'s records, `text/{language}/global.lxb`); [Alchemy] `{costs: {archive,
-  set}, languages, archives: {"<toy type>": "character/<model>.bld"}}`. [collection.md](collection.md#upgrades).
+  [Lux] `{stream, text, languages}` (`global.str`'s records, `text/{language}/global.lxb`); [Alchemy] Giants and Trap
+  Team `{costs: {archive, set}, macros, languages, archives: {"<toy type>": "character/<model>.bld"}}`, Swap Force and
+  later `{reader: "igx" | "igz", keeps_other_path, archives: {"<toy type>": "archives/<model>.pak"}}`.
+  [collection.md](collection.md#upgrades).
 - Artworks [Alchemy]: every entry of `archive` under `folder` is one picture (a streamed texture: its own IGZ),
   written as `<portraits>/artworks/<name>.png`, `<name>` from the entry's path (`ui_pvp_sprites/eruptorseries2.png/0x....igz`);
   or `materials` as for the portraits (Swap Force's face-off portraits and the swappers' halves); done when every
@@ -119,6 +121,13 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
   `character/470_tech_bruteforce.bld`, cut at 311, 764, 64x55 (measured on the dump, 2026-11-20). Its element icons
   (`elementalIcons/<element>_64.png` in `permanent/global.bld`) are not read yet: a hash each would do; meanwhile Trap
   Team's cards use another installed game's, else the element's colour.
+- `hats` (2026-11-28) [Alchemy]: the hats' icons, `{"materials": [{archive, folder}]}` as the portraits' materials,
+  written as `<portraits>/hats/<material>.png` (lower case, the name the catalogue's `hat_icons` gives each hat) and found
+  by `collection::HatIconPath` in the newest game's folder that has the hat's. Done when every hat of the game's catalogue
+  `hats` has its file. Swap Force's 147 (`archives/collectibleicons.pak`, `materialinstances\haticon_*`, 160 px) and
+  SuperChargers' 266 (`archives/collectibletrackericons.pak`), the same material names; Giants and Trap Team keep theirs in
+  unnamed `.bld` pictures and Imaginators' disc has 3: those games show the other discs' icons, else the names alone.
+  Arkeyan-Builder reads them when it builds a game (with the cards' icons), the Toy Box when it first opens.
 - Dashboard art (2026-11-05): every disc has at its root `nxeart`, an STFS package (`art/stfs.h`) holding the dashboard's
   1920x1080 backdrop `nxebg.jpg` and its tile `nxeslot.jpg`. A picture `{package, file}` reads one of them (JPEG or PNG, stb);
   `scenes` groups take `{package, names}` too. SuperChargers' clouds and Imaginators' night sky come from there (both discs) [V].
@@ -152,6 +161,7 @@ Each: `title_icon.png` is the dashboard icon of `default.xex` (its XDBF resource
 <data>/<Game>/portraits/           the toys' pictures, named as on the disc
 <data>/<Game>/portraits/artworks/  the large ones (Giants), named as on the disc
 <data>/<Game>/portraits/icons/     the cards' element and type icons, <key>.png
+<data>/<Game>/portraits/hats/      the hats' icons, <material>.png (catalogue "hat_icons")
 ```
 - `<data>` is the shared data folder (`datadir.h`, `SKYLANDERS_DATA` for tests); `SKY_PORTRAITS` overrides the
   portraits folder (tests).

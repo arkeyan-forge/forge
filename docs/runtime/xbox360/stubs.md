@@ -28,7 +28,8 @@
 
 - Video driver (`Vd*`, 24 of them): the game's D3D calls them during device creation; the hooked/null-GPU layer owns the result
   ([video_vblank.md](video_vblank.md)).
-- UI: `XamShowSigninUI`, `FriendsUI`, `MessagesUI`, `KeyboardUI`, `MessageBoxUI(Ex)`, `DirtyDiscErrorUI`: never shown.
+- UI: `XamShowFriendsUI`, `MessagesUI`, `KeyboardUI`, `MessageBoxUI(Ex)`, `DirtyDiscErrorUI`: never shown. `XamShowSigninUI`
+  is no stub: a game waits for its answer ([xam.md](xam.md#profile)).
 - Live: `XamSession*`, `XNetConnect`, `XNetRegisterKey`, `XNetServerToInAddr`, `NetDll_select`, ...: no network.
 - Voice: `XamVoice*`. Timers: `NtCreateTimer/NtSetTimerEx/NtCancelTimer`. `NtQueryDirectoryFile`, `NtReadFileScatter`, `NtCancelIoFile`.
 - Debug: `DbgPrint`, `DbgBreakPoint`, `KeBugCheck*`, `HalReturnToFirmware`: a `[stub]` line here is a **fatal path**.

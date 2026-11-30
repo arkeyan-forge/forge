@@ -2702,10 +2702,10 @@ namespace toybox
             {
             case 0: return figures::NicknameUtf8(s);
             case 1:
-                // Giants: the hat picker's name; Spyro's Adventure: its own hat's number (the first area's).
+                // Giants and later: the hat the running game shows, by name; Spyro's Adventure: its own hat's number.
                 if (!model.Hats().empty())
-                    return model.HatName(s.hat);
-                snprintf(text, sizeof(text), "%u", cap > figures::MaxLevel ? s.hat : s.ssaHat);
+                    return model.HatName(figures::HatFor(s, model.game));
+                snprintf(text, sizeof(text), "%u", s.ssaHat);
                 break;
             case 2:
                 snprintf(text, sizeof(text), "%d", figures::LevelForExperience(figures::ExperienceFor(s, cap), cap));
@@ -2720,10 +2720,10 @@ namespace toybox
                 const Figure& f = model.figures[model.stats.figure];
                 if (f.toy == nullptr)
                     return "";
-                collection::UpgradeTable table = collection::Upgrades(*f.toy, model.game, French() ? "fr" : "en");
+                collection::UpgradeTable table =
+                    collection::Upgrades(*f.toy, model.game, model.UpgradeLanguage(), f.variant);
                 snprintf(text, sizeof(text), L("%d of %d", "%d sur %d"),
-                    collection::BoughtCount(collection::EditorBits(s.upgrades, s.wowPow), table),
-                    int(table.upgrades.size()));
+                    collection::BoughtCount(table, collection::EditorBits(table, s)), int(table.upgrades.size()));
                 break;
             }
             default: break;
@@ -2971,41 +2971,50 @@ namespace toybox
                                              "Gauche / droite : changer · LB / RB ou Maj : par 10"));
         }
 
-        // --- Upgrades: by name, the basic ones, the two paths side by side, the Soul Gem ---------------------------------------
+        // --- Upgrades: one list per group, each upgrade's description under its name -------------------------------------
+
+        // A group's title: the game's own word when the disc has it, else ours.
+        std::string UpgradeGroupTitle(const collection::UpgradeTable& table, collection::UpgradePath path)
+        {
+            using collection::UpgradePath;
+            switch (path)
+            {
+            case UpgradePath::First: return table.pathNames[0];
+            case UpgradePath::Second: return table.pathNames[1];
+            case UpgradePath::Shield: return L("Shield", "Bouclier");
+            case UpgradePath::Weapon: return L("Weapon", "Arme");
+            default: break;
+            }
+            if (const std::string& own = table.groupNames[int(path)]; !own.empty())
+                return own;
+            return path == UpgradePath::Basic     ? L("Basic", "De base")
+                   : path == UpgradePath::SoulGem ? L("Soul Gem", "Gemme d'âme")
+                                                  : std::string("Wow Pow");
+        }
 
         void DrawUpgrades(Model& model)
         {
             const Figure& f = model.figures[model.stats.figure];
             UpgradesState& u = model.upgrades;
-            uint16_t bits = collection::EditorBits(model.stats.stats.upgrades, model.stats.stats.wowPow);
-            std::string language = French() ? "fr" : "en";
+            const collection::UpgradeTable& table = u.table;
+            uint16_t bits = collection::EditorBits(table, model.stats.stats);
+            const std::string language = model.UpgradeLanguage();
             Header(L("UPGRADES", "AMÉLIORATIONS"), model.FigureName(f));
-            constexpr float Left = 32, Gap = 16, Width = (1216 - 2 * Gap) / 3, Top = 88, Card = 58, Step = 66;
+            constexpr float Left = 32, Gap = 16, Width = (1216 - 2 * Gap) / 3, Top = 88, Title = 26, Card = 54,
+                            Step = 60;
             auto columnX = [&](int column) { return Left + column * (Width + Gap); };
-            // Column titles: the basic ones, then the two paths (the chosen one lit).
-            bool chosen = (bits >> collection::UpgradePathChosenBit & 1) != 0,
-                 second = (bits >> collection::UpgradePathSecondBit & 1) != 0;
-            const std::string titles[3] = { L("Basic", "De base"), u.table.pathNames[0], u.table.pathNames[1] };
-            for (int column = 0; column < 3; column++)
-            {
-                bool lit = column == 0 || (chosen && second == (column == 2));
-                TextMiddle(g_black, 17, columnX(column), Top + 12, lit ? Look::Gold : Look::TextDimmer,
-                    Fit(g_black, 17, titles[column], Width));
-            }
-            std::string detail;
+            const int chosen = collection::ChosenPath(bits);
+            // Each column's groups one under the other, a title above each.
+            float y[3] = { Top, Top, Top };
+            int group[3] = { -1, -1, -1 };
             for (size_t i = 0; i < u.items.size(); i++)
             {
                 const UpgradeItem& item = u.items[i];
                 bool focused = int(i) == u.cursor;
                 if (item.kind != UpgradeItem::Kind::Upgrade)
                 {
-                    float x = columnX(item.column);
+                    float x = item.column == 2 ? 1248 - 200 : columnX(item.column);
                     ImVec2 a(x, 600), b(x + (item.column == 2 ? 200 : 180), 644);
-                    if (item.column == 2)
-                    {
-                        a.x = 1248 - 200;
-                        b.x = 1248;
-                    }
                     std::string label = item.kind == UpgradeItem::Kind::All    ? L("All", "Tout")
                                         : item.kind == UpgradeItem::Kind::None ? L("None", "Aucune")
                                                                                : L("Done", "OK");
@@ -3017,32 +3026,45 @@ namespace toybox
                     AddHit(a, b, [&model, index] { model.FocusUpgrade(index); });
                     continue;
                 }
-                const collection::Upgrade& upgrade = u.table.upgrades[item.index];
-                bool bought = collection::UpgradeBought(bits, upgrade),
-                     greyed = collection::UpgradeGreyed(bits, upgrade);
-                float x = columnX(item.column), y = Top + 36 + item.row * Step;
-                ImVec2 a(x, y), b(x + Width, y + Card);
+                const collection::Upgrade& upgrade = table.upgrades[item.index];
+                float x = columnX(item.column);
+                if (group[item.column] != int(upgrade.path))
+                {
+                    group[item.column] = int(upgrade.path);
+                    bool path = upgrade.path == collection::UpgradePath::First ||
+                                upgrade.path == collection::UpgradePath::Second;
+                    bool lit = !path || chosen == 0 || chosen == int(upgrade.path) || table.keepsOtherPath;
+                    TextMiddle(g_black, 17, x, y[item.column] + Title / 2, lit ? Look::Gold : Look::TextDimmer,
+                        Fit(g_black, 17, collection::UpgradeName(UpgradeGroupTitle(table, upgrade.path), language),
+                            Width));
+                    y[item.column] += Title;
+                }
+                bool bought = collection::UpgradeBought(table, bits, upgrade),
+                     greyed = collection::UpgradeGreyed(table, bits, upgrade);
+                ImVec2 a(x, y[item.column]), b(x + Width, y[item.column] + Card);
+                y[item.column] += Step;
                 FocusBox(a, b, focused, 14, Look::Raised);
                 ImVec2 mark(a.x + 28, (a.y + b.y) / 2);
-                Disc(mark, 26, bought ? Look::Gold : Look::Field);
+                Disc(mark, 24, bought ? Look::Gold : Look::Field);
                 if (!bought)
-                    Ring(mark, 26, greyed ? Look::CardBorder : Look::Control, 2);
+                    Ring(mark, 24, greyed ? Look::CardBorder : Look::Control, 2);
                 else
                     TextCentered(g_black, 16, mark, Look::GoldInk, "✓");
                 uint32_t ink = greyed ? Look::TextDimmer : Look::Text;
-                std::string price = std::to_string(upgrade.price) + L(" gold", " or");
-                float priceW = Measure(g_bold, 12, price).x;
-                TextMiddle(g_black, 15, a.x + 54, (a.y + b.y) / 2, ink,
-                    Fit(g_black, 15, collection::UpgradeName(upgrade.name, language), Width - 54 - priceW - 28));
-                TextMiddle(
-                    g_bold, 12, b.x - 14 - priceW, (a.y + b.y) / 2, bought ? Look::GoldText : Look::TextDimmer, price);
-                if (focused)
-                    detail = collection::UpgradeLine(upgrade.description, language);
+                std::string price = upgrade.price > 0 ? std::to_string(upgrade.price) + L(" gold", " or") : "";
+                float priceW = price.empty() ? 0 : Measure(g_bold, 12, price).x + 14;
+                std::string line = collection::UpgradeLine(upgrade.description, language);
+                float nameY = line.empty() ? (a.y + b.y) / 2 : a.y + 17;
+                TextMiddle(g_black, 15, a.x + 54, nameY, ink,
+                    Fit(g_black, 15, collection::UpgradeName(upgrade.name, language), Width - 54 - priceW - 14));
+                if (!price.empty())
+                    TextMiddle(g_bold, 12, b.x - priceW, nameY, bought ? Look::GoldText : Look::TextDimmer, price);
+                if (!line.empty())
+                    TextMiddle(g_bold, 12, a.x + 54, a.y + 38, greyed ? Look::TextDimmer : Look::TextSoft,
+                        Fit(g_bold, 12, line, Width - 54 - 14));
                 int index = int(i);
                 AddHit(a, b, [&model, index] { model.FocusUpgrade(index); });
             }
-            if (!detail.empty())
-                TextMiddle(g_bold, 15, Left, 566, Look::TextSoft, Fit(g_bold, 15, detail, 1216));
             Footer({ { 'A', L("Buy / give back", "Acheter / rendre") }, { 'B', L("Back", "Retour") } });
         }
 

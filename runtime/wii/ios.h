@@ -9,10 +9,13 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace wii::ios
 {
+    using Later = std::function<void(int32_t result)>;
+
     // IOS's results: a descriptor or a count when >= 0, an error when < 0.
     constexpr int32_t Ok = 0;
     constexpr int32_t NoAccess = -1;
@@ -36,6 +39,7 @@ namespace wii::ios
         virtual int32_t Read(Buffer buffer) { return Invalid; }
         virtual int32_t Write(Buffer buffer) { return Invalid; }
         virtual int32_t Seek(int32_t offset, uint32_t whence) { return Invalid; }
+        virtual void Poll() {}
         virtual int32_t Ioctl(uint32_t command, Buffer in, Buffer out) { return Invalid; }
         virtual int32_t Ioctlv(uint32_t command, const std::vector<Buffer>& in, const std::vector<Buffer>& out)
         {
@@ -43,6 +47,12 @@ namespace wii::ios
         }
         // An asynchronous request this device answers later (an event hook): no reply now.
         static constexpr int32_t Pending = INT32_MIN;
+
+        void SetLater(Later later) { m_later = std::move(later); }
+        Later TakeLater() { return std::exchange(m_later, {}); }
+
+    private:
+        Later m_later;
     };
 
     class Ios
@@ -59,8 +69,10 @@ namespace wii::ios
         int32_t Read(int32_t fd, Buffer buffer);
         int32_t Write(int32_t fd, Buffer buffer);
         int32_t Seek(int32_t fd, int32_t offset, uint32_t whence);
-        int32_t Ioctl(int32_t fd, uint32_t command, Buffer in, Buffer out);
-        int32_t Ioctlv(int32_t fd, uint32_t command, const std::vector<Buffer>& in, const std::vector<Buffer>& out);
+        int32_t Ioctl(int32_t fd, uint32_t command, Buffer in, Buffer out, Later later = {});
+        int32_t Ioctlv(int32_t fd, uint32_t command, const std::vector<Buffer>& in, const std::vector<Buffer>& out,
+            Later later = {});
+        void Poll();
 
         // The path a descriptor was opened with ("" for none): for the log.
         std::string PathOf(int32_t fd) const;

@@ -1487,7 +1487,10 @@ namespace toybox
                 append(std::to_string(std::popcount(f.stats.heroicChallenges)) +
                        L(" heroic challenges", " défis héroïques"));
             if ((differs & realcopy::Hat) != 0)
-                append(f.stats.hat == 0 ? std::string(L("no hat", "sans chapeau")) : HatName(f.stats.hat));
+            {
+                const uint16_t hat = figures::HatFor(f.stats, game);
+                append(hat == 0 ? std::string(L("no hat", "sans chapeau")) : HatName(hat));
+            }
             if ((differs & realcopy::Nickname) != 0)
             {
                 const std::string nickname = figures::NicknameUtf8(f.stats);
@@ -3570,7 +3573,14 @@ namespace toybox
         m_dirty = true;
     }
 
-    // --- Upgrades: the toy's upgrades by name (collection::Upgrades), the paths side by side -----------------------------
+    // --- Upgrades: the toy's upgrades by name (collection::Upgrades), one list per group ---------------------------------
+
+    std::string Model::UpgradeLanguage() const
+    {
+        // The running game's texts in its own language (the disc's; English or the disc's first when it has not that one).
+        std::string_view game = TextLanguage();
+        return game.empty() ? std::string(French() ? "fr" : "en") : std::string(game);
+    }
 
     void Model::OpenUpgrades()
     {
@@ -3578,30 +3588,23 @@ namespace toybox
         if (f.toy == nullptr)
             return;
         upgrades = {};
-        upgrades.table = collection::Upgrades(*f.toy, game, French() ? "fr" : "en");
-        int basic = 0, first = 0, second = 0, soul = 0;
+        upgrades.table = collection::Upgrades(*f.toy, game, UpgradeLanguage(), f.variant);
+        // Three columns: the basic upgrades with the Soul Gem and the Wow Pow under them (a vehicle: the shield), then
+        // the two paths (a vehicle: the weapon). A row is one upgrade; a group's title takes no row.
+        int rows[3] = {};
         for (size_t i = 0; i < upgrades.table.upgrades.size(); i++)
         {
             using collection::UpgradePath;
-            UpgradeItem item{ UpgradeItem::Kind::Upgrade, int(i), 0, 0 };
-            switch (upgrades.table.upgrades[i].path)
-            {
-            case UpgradePath::Basic: item.row = basic++; break;
-            case UpgradePath::First:
-                item.column = 1;
-                item.row = first++;
-                break;
-            case UpgradePath::Second:
-                item.column = 2;
-                item.row = second++;
-                break;
-            default: item.row = 4 + soul++; break; // Soul Gem, then the Wow Pow, under the basic ones
-            }
-            upgrades.items.push_back(item);
+            UpgradePath path = upgrades.table.upgrades[i].path;
+            int column = path == UpgradePath::First || path == UpgradePath::Weapon ? 1
+                         : path == UpgradePath::Second                             ? 2
+                                                                                   : 0;
+            upgrades.items.push_back({ UpgradeItem::Kind::Upgrade, int(i), column, rows[column]++ });
         }
-        upgrades.items.push_back({ UpgradeItem::Kind::All, 0, 0, 6 });
-        upgrades.items.push_back({ UpgradeItem::Kind::None, 0, 1, 6 });
-        upgrades.items.push_back({ UpgradeItem::Kind::Done, 0, 2, 6 });
+        int last = std::max({ rows[0], rows[1], rows[2] });
+        upgrades.items.push_back({ UpgradeItem::Kind::All, 0, 0, last });
+        upgrades.items.push_back({ UpgradeItem::Kind::None, 0, 1, last });
+        upgrades.items.push_back({ UpgradeItem::Kind::Done, 0, 2, last });
         screen = Screen::Upgrades;
         m_dirty = true;
     }
@@ -3648,19 +3651,20 @@ namespace toybox
         case Command::Accept:
         {
             const UpgradeItem& item = items[upgrades.cursor];
-            uint16_t before = collection::EditorBits(s.upgrades, s.wowPow), bits = before;
+            const collection::UpgradeTable& table = upgrades.table;
+            uint16_t before = collection::EditorBits(table, s), bits = before;
             if (item.kind == UpgradeItem::Kind::Done)
             {
                 screen = Screen::Stats;
                 break;
             }
             if (item.kind == UpgradeItem::Kind::All)
-                bits = collection::AllUpgrades(bits, upgrades.table);
+                bits = collection::AllUpgrades(table, bits);
             else if (item.kind == UpgradeItem::Kind::None)
-                bits = collection::NoUpgrades(bits);
+                bits = collection::NoUpgrades(table, bits);
             else
-                bits = collection::ToggleUpgrade(bits, upgrades.table.upgrades[item.index]);
-            collection::StoreEditorBits(bits, s.upgrades, s.wowPow); // the Wow Pow goes to its own place
+                bits = collection::ToggleUpgrade(table, bits, table.upgrades[item.index]);
+            collection::StoreEditorBits(table, bits, s); // the Wow Pow and the other path go to the extra area
             stats.dirty = stats.dirty || bits != before;
             break;
         }
@@ -3796,21 +3800,13 @@ namespace toybox
             std::vector<uint16_t> hats = Hats();
             if (!hats.empty())
             {
-                // The game's hats by name, in its order (0: none).
-                auto at = std::find(hats.begin(), hats.end(), s.hat);
+                // The game's hats by name, in its order (0: none), given as the game gives one (figures.md, "Hats").
+                auto at = std::find(hats.begin(), hats.end(), figures::HatFor(s, game));
                 int index = at == hats.end() ? 0 : int(at - hats.begin());
-                s.hat = hats[std::clamp(index + step * (big ? 10 : 1), 0, int(hats.size()) - 1)];
+                figures::SetHatFor(s, game, hats[std::clamp(index + step * (big ? 10 : 1), 0, int(hats.size()) - 1)]);
             }
-            else if (cap > figures::MaxLevel)
-                s.hat = uint16_t(clamp(int64_t(s.hat) + step * (big ? 10 : 1), 0xFF));
-            else
-            {
-                // Spyro's Adventure's own hat, in the first area; Giants shows it too unless it has one of its own.
-                uint16_t hat = uint16_t(clamp(int64_t(s.ssaHat) + step * (big ? 10 : 1), 0xFF));
-                if (s.hat == s.ssaHat)
-                    s.hat = hat;
-                s.ssaHat = hat;
-            }
+            else // Spyro's Adventure: its own hat by number, in the first area
+                s.ssaHat = uint16_t(clamp(int64_t(s.ssaHat) + step * (big ? 10 : 1), 0xFF));
             break;
         }
         case 2:

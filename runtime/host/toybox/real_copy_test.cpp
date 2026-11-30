@@ -80,7 +80,7 @@ namespace
         copy = toy;
         copy.heroPoints = 40;
         copy.heroicChallenges = 3;
-        copy.hat = 7;
+        copy.giantsHat = 7;
         copy.nickname = u"Spy";
         copy.playSeconds = 600;
         CHECK(Differences(toy, copy) == (HeroPoints | Challenges | Hat | Nickname | PlayTime));

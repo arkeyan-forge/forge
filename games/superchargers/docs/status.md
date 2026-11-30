@@ -79,6 +79,14 @@ Frozen Fossil Festival `aps1`, Mystical Vault `aps4`, Chompy Garden `apl1`, Drag
 (the moves: `SC_RACES` in `tools/regress/coverage_catalogue.py`). Results:
 [STATUS.md](../../../docs/status/STATUS.md), what is left: [COVERAGE.md](../../../docs/status/COVERAGE.md).
 
+## The mouse in the game's menus (2026-11-30) [V]
+The pointer works in the game's own menus whatever the mouse switch says: the title, the difficulty (hover moves the
+focus, a click picks the card) and the pause menu, a carousel where a click on an option brings it to the middle and picks
+it. The menus are Gui projects read through the game's class metadata, so the code is the engine's and no address is
+SuperChargers': [input.md](../../../docs/runtime/xbox360/input.md), "Gui menus". Test:
+`tools/regress/superchargers_menu_mouse.sh <disc>`. Not tried: the save slots of a second game, the pause menu's pages,
+the racing menus, the shops.
+
 ## Where to start
 - Build: `cmake -S . -B build-superchargers -G Ninja -DCMAKE_BUILD_TYPE=Release -DARKEYAN_GAME=superchargers`, `nice ninja -C build-superchargers -j4 ArkeyanRuntime`
   (the generated code: [research.md](research.md) "XenonRecomp"; the shader cache: `SKY_GAME=superchargers tools/shaders/build_cache.sh <disc> <dump dir>`

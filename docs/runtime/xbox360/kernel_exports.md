@@ -5,8 +5,8 @@
 Code: `runtime/kernel/*.cpp`. The import list is `runtime/kernel/import_list.inc`: **295 names**, the union of SSA's
 import table (218), the 33 that Giants adds (commit "Kernel: the imports Skylanders: Giants adds (33)"; most are in
 `runtime/kernel/imports_giants.cpp`) and the 44 that Swap Force adds ([below](#swap-forces-extra-imports-44-all-implemented-xbox-swapforce)).
-Counted from the code on 2026-10-26 (a name is *implemented* when a strong `PPC_FUNC(__imp__Name)` exists under
-`runtime/`): **218 implemented, 77 weak stubs**; all 33 Giants imports and all 44 Swap Force imports are implemented. Class: **[Xbox]** = Xbox 360 generic (reuse as is), **[Lux]** = a behaviour the Lux engine depends on,
+Counted from the code on 2026-11-28 (a name is *implemented* when a strong `PPC_FUNC(__imp__Name)` exists under
+`runtime/`): **225 implemented, 75 weak stubs**; all 33 Giants imports and all 44 Swap Force imports are implemented. Class: **[Xbox]** = Xbox 360 generic (reuse as is), **[Lux]** = a behaviour the Lux engine depends on,
 **[SSA]** = specific to this binary. Nearly everything here is [Xbox]; the traps are marked.
 
 ## How an import is bound
@@ -272,7 +272,7 @@ returns 0 and logs once. **A stub that "succeeds" without writing its outputs is
 | `XamInputSetState` | implemented (`kernel/input.cpp`) | user 0 only; see [input.md](input.md). |
 | `XamLoaderLaunchTitle` | **weak stub** (returns 0, logs `[stub]` once) | UI and voice calls the title links but never needs offline. |
 | `XamLoaderTerminateTitle` | **weak stub** (returns 0, logs `[stub]` once) | UI and voice calls the title links but never needs offline. |
-| `XamNotifyCreateListener` | implemented (`kernel/xam.cpp`) | returns a waitable handle that is never signalled (Wwise init needs it). `XNotifyGetNext` returns FALSE. |
+| `XamNotifyCreateListener` | implemented (`kernel/xam.cpp`) | returns a waitable handle (Wwise init needs it), signalled while its queue holds notifications ([xam.md](xam.md#notifications)). |
 | `XamSessionCreateHandle` | **weak stub** (returns 0, logs `[stub]` once) | UI and voice calls the title links but never needs offline. |
 | `XamSessionRefObjByHandle` | **weak stub** (returns 0, logs `[stub]` once) | UI and voice calls the title links but never needs offline. |
 | `XamShowDeviceSelectorUI` | implemented (`kernel/xam_content.cpp`) | see [xam_content_saves.md](xam_content_saves.md). |
@@ -282,7 +282,7 @@ returns 0 and logs once. **A stub that "succeeds" without writing its outputs is
 | `XamShowMessageBoxUI` | **weak stub** (returns 0, logs `[stub]` once) | UI and voice calls the title links but never needs offline. |
 | `XamShowMessageBoxUIEx` | **weak stub** (returns 0, logs `[stub]` once) | UI and voice calls the title links but never needs offline. |
 | `XamShowMessagesUI` | **weak stub** (returns 0, logs `[stub]` once) | UI and voice calls the title links but never needs offline. |
-| `XamShowSigninUI` | **weak stub** (returns 0, logs `[stub]` once) | UI and voice calls the title links but never needs offline. |
+| `XamShowSigninUI` | implemented (`kernel/xam_user.cpp`) | signs a controller with no profile in with its pad's default profile and sends `XN_SYS_UI` 1, `XN_SYS_SIGNINCHANGED`, `XN_SYS_UI` 0 ([xam.md](xam.md#profile)). |
 | `XamUserAreUsersFriends` | implemented (`kernel/xam_user.cpp`) | the launcher's profiles on users 0 and 1, by default one on user 0 (XUID 0xE000000000000001, name "Player"); see [xam.md](xam.md#profile). |
 | `XamUserCheckPrivilege` | implemented (`kernel/xam_user.cpp`) | the launcher's profiles on users 0 and 1, by default one on user 0 (XUID 0xE000000000000001, name "Player"); see [xam.md](xam.md#profile). |
 | `XamUserCreateAchievementEnumerator` | implemented (`kernel/xam_achievements.cpp`) | achievements: the list from the disc's XDBF and the kept unlocks; see [xam.md](xam.md#achievements). |
@@ -297,7 +297,7 @@ returns 0 and logs once. **A stub that "succeeds" without writing its outputs is
 | `XamVoiceHeadsetPresent` | **weak stub** (returns 0, logs `[stub]` once) | UI and voice calls the title links but never needs offline. |
 | `XamVoiceIsActiveProcess` | **weak stub** (returns 0, logs `[stub]` once) | UI and voice calls the title links but never needs offline. |
 | `XamVoiceSubmitPacket` | **weak stub** (returns 0, logs `[stub]` once) | UI and voice calls the title links but never needs offline. |
-| `XNotifyGetNext` | implemented (`kernel/xam.cpp`) | FALSE: nothing pending. |
+| `XNotifyGetNext` | implemented (`kernel/xam.cpp`) | the oldest queued notification (of the asked id, when one is given); FALSE when none. |
 
 ### XAudio
 
@@ -398,7 +398,7 @@ None of the five returns a null that the game then uses: the fault of the first 
 
 ## Summary
 
-- 295 imports: **218 implemented**, **77 weak stubs** (+2 ordinals served by thunks). Recount:
+- 300 imports: **225 implemented**, **75 weak stubs** (+2 ordinals served by thunks). Recount:
   `grep -rhoE 'PPC_FUNC\(__imp__\w+\)' runtime` against `import_list.inc`.
 - The set that must be exact for a title to boot (each was a real bug): `KeTimeStampBundle` ticking, dispatcher-header
   binding, `NtPulseEvent`, user APCs, zero-count waits failing, back-off on yields, `ExGetXConfigSetting` +
