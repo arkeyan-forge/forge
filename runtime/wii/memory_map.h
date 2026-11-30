@@ -33,4 +33,8 @@ namespace wii
 
     // True when [address, address + size) lies in one memory, through either of its addresses.
     bool InMemory(uint32_t address, uint32_t size);
+    // The locked cache's DMA (the SDK's LCLoadBlocks and LCStoreBlocks, through SPRs the translation leaves out), done
+    // at once: `blocks` 32-byte lines (0 is 128) between the locked cache and the physical memory address. False when
+    // either side is outside its region (nothing copied).
+    bool LockedCacheDma(uint8_t* base, uint32_t locked, uint32_t physical, uint32_t blocks, bool load);
 }

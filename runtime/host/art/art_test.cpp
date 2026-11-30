@@ -819,6 +819,60 @@ namespace
             }
     }
 
+    // [SwapForce] [TrapTeam] [SuperChargers] [Imaginators] The upgrades read from a later game's disc (game_text.cpp):
+    // every Skylander and swapper half of the game listed with names in each of the disc's languages, the groups where
+    // the figure keeps them; prints one toy's list.
+    int CheckLaterUpgrades(const char* game, bool extracted, uint16_t sample, int sampleVariant)
+    {
+        CHECK(extracted);
+        const collection::Catalogue& catalogue = collection::Catalogue::Get();
+        int listed = 0, named = 0, characters = 0;
+        for (const collection::Toy* toy : catalogue.Accepted(game))
+        {
+            using collection::Category;
+            bool character = toy->category == Category::Core || toy->category == Category::Giant ||
+                             toy->category == Category::SwapTop || toy->category == Category::SwapBottom;
+            if (!character || figures::IsVehicleType(toy->type))
+                continue;
+            characters++;
+            collection::UpgradeTable fr = collection::Upgrades(*toy, game, "fr");
+            if (!fr.fromDisc)
+            {
+                printf("  no upgrades: %u %s\n", toy->type, toy->name.c_str());
+                continue;
+            }
+            listed++;
+            bool half = toy->category == Category::SwapTop || toy->category == Category::SwapBottom;
+            size_t basic = 0, first = 0, second = 0, soul = 0;
+            bool texts = true;
+            for (const collection::Upgrade& upgrade : fr.upgrades)
+            {
+                using collection::UpgradePath;
+                basic += upgrade.path == UpgradePath::Basic;
+                first += upgrade.path == UpgradePath::First;
+                second += upgrade.path == UpgradePath::Second;
+                soul += upgrade.path == UpgradePath::SoulGem;
+                texts = texts && !upgrade.name.empty();
+            }
+            CHECK(basic == (half ? 3u : 4u) && first == (half ? 2u : 3u) && second == first && soul >= 1);
+            bool all = texts && !fr.pathNames[0].empty() && !fr.pathNames[1].empty();
+            if (!all)
+                printf("  a name missing: %u %s\n", toy->type, toy->name.c_str());
+            named += all;
+        }
+        printf("  upgrades of %d of %d Skylanders and halves, %d with every name\n", listed, characters, named);
+        if (const collection::Toy* toy = catalogue.Find(sample))
+        {
+            collection::UpgradeTable table = collection::Upgrades(*toy, game, "fr", sampleVariant);
+            printf("  %s (%s): %s / %s / %s\n", toy->name.c_str(), game, table.groupNames[0].c_str(),
+                table.pathNames[0].c_str(), table.pathNames[1].c_str());
+            for (const collection::Upgrade& upgrade : table.upgrades)
+                printf("    bit %d group %d %d gold year %d: %s -- %s\n", upgrade.bit, int(upgrade.path), upgrade.price,
+                    upgrade.year, upgrade.name.c_str(), upgrade.description.c_str());
+        }
+        return listed;
+    }
+
     void TestDisc(const char* game, const char* iso, int minimumPortraits, int icons)
     {
         DiscFileSystem disc;
@@ -993,7 +1047,24 @@ namespace
             std::string best = zook != nullptr ? collection::BestPicturePath(game, *zook, 0x1801) : std::string();
             size(best, w, h);
             CHECK(best.ends_with("artworks/zooks2_fullscreen_materials.png") && w == 640 && h == 320);
-            return; // no upgrades manifest for Swap Force yet
+            // Bash as the game's menu shows him [V] (run of 2026-11-29: a Series 2 Bash with 0x0257 and the Wow Pow shows
+            // Tennis Tail, Stone Projection, Pulver Roll, the Soul Gem and the Wow Pow bought, the first path locked).
+            CHECK(CheckLaterUpgrades(game, got.upgrades && again.upgrades, 4, 0x1801) == 101);
+            collection::UpgradeTable bash = collection::Upgrades(*catalogue.Find(4), game, "fr", 0x1801);
+            CHECK(bash.upgrades.size() == 12 && bash.upgrades[0].name == "Retour à l'envoyeur" &&
+                  bash.upgrades[0].price == 500 && bash.upgrades[7].name == "Roulade terrestre" &&
+                  bash.upgrades[7].bit == 6 && bash.upgrades[7].path == collection::UpgradePath::Second &&
+                  bash.upgrades[10].bit == 9 && bash.upgrades[11].bit == 10 && bash.upgrades[11].year == 1 &&
+                  !bash.keepsOtherPath);
+            CHECK(bash.groupNames[0] == "Améliorations de base" && bash.pathNames[0] == "Dragon de granit" &&
+                  collection::Upgrades(*catalogue.Find(4), game, "nl").upgrades[0].name != bash.upgrades[0].name);
+            CHECK(collection::Upgrades(*catalogue.Find(4), game, "fr", 0x0000).upgrades.size() == 11);
+            // A swapper half: 3 basic upgrades, 2 per path, the Soul Gem, at their own prices.
+            collection::UpgradeTable half = collection::Upgrades(*catalogue.Find(2004), game, "fr");
+            CHECK(half.upgrades.size() == 8 && half.upgrades[0].price == 300 && half.upgrades[2].bit == 4 &&
+                  half.upgrades[3].bit == 5 && half.upgrades[6].bit == 6 && half.upgrades[7].bit == 7 &&
+                  half.upgrades[7].price == 3500);
+            return;
         }
         if (strcmp(game, "trapteam") == 0)
         {
@@ -1005,7 +1076,13 @@ namespace
             for (const collection::Villain& villain : catalogue.FindGame(game)->villains)
                 CHECK(!collection::VillainPicturePath(game, villain).empty() &&
                       !collection::VillainPicturePath(game, villain, false).empty());
-            return; // no upgrades in the manifest
+            CHECK(CheckLaterUpgrades(game, got.upgrades && again.upgrades, 14, 0x3809) == 119);
+            collection::UpgradeTable gill = collection::Upgrades(*catalogue.Find(14), game, "fr", 0x3809);
+            CHECK(gill.upgrades.size() == 12 && gill.upgrades[0].name == "Harpons à barbe" &&
+                  gill.upgrades[11].bit == 10 && gill.pathNames[1] == "Tisseur aquatique");
+            CHECK(collection::Upgrades(*catalogue.Find(14), game, "fr", 0x0000).upgrades.size() == 11);
+            CHECK(collection::Upgrades(*catalogue.Find(1004), game, "fr").upgrades.size() == 8); // the legs
+            return;
         }
         if (strcmp(game, "imaginators") == 0)
         {
@@ -1026,7 +1103,13 @@ namespace
             CHECK(collection::PartName(game, 30100, "fr") == "Arc elfique" &&
                   collection::PartName(game, 22001, "nl") == "Multischot");
             CHECK(collection::PartName(game, 999, "fr").empty()); // no such part
-            return; // no upgrades in the manifest
+            CHECK(CheckLaterUpgrades(game, got.upgrades && again.upgrades, 601, 0) == 119);
+            // A Sensei: the Soul Gem's group holds the Sky-Chi power too, not sold (bit 10 [?]).
+            collection::UpgradeTable sensei = collection::Upgrades(*catalogue.Find(601), game, "fr", 0);
+            CHECK(sensei.keepsOtherPath && sensei.upgrades.size() == 12 && sensei.upgrades[11].bit == 10 &&
+                  sensei.upgrades[11].path == collection::UpgradePath::SoulGem && sensei.upgrades[11].price == 0 &&
+                  sensei.groupNames[0] == "Améliorations de base");
+            return;
         }
         if (strcmp(game, "superchargers") == 0)
         {
@@ -1038,7 +1121,13 @@ namespace
             }
             CHECK(collection::GamePortraitPath(game, *catalogue.Find(3224), 0x441E)
                     .ends_with("collection_vehiclefirecar_gold.png"));
-            return; // no upgrades in the manifest
+            CHECK(CheckLaterUpgrades(game, got.upgrades && again.upgrades, 3400, 0) == 119);
+            collection::UpgradeTable fiesta = collection::Upgrades(*catalogue.Find(3400), game, "fr", 0);
+            CHECK(fiesta.keepsOtherPath && fiesta.upgrades.size() == 11 && fiesta.upgrades[0].name == "Dissimulation" &&
+                  !fiesta.upgrades[0].description.empty() && fiesta.groupNames[0] == "Base" &&
+                  fiesta.pathNames[1] == "Superstar !");
+            CHECK(collection::Upgrades(*catalogue.Find(3227), game, "fr").vehicle); // a vehicle: its two gauges
+            return;
         }
         // The upgrades (game_text.cpp): every Skylander's list, read once; Spyro's as both games show it [V] (runs of
         // 2026-10-26: the figure with bits 2 and 6 and 9 shows Long Range Raze, the second path's first upgrade and the
