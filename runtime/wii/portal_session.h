@@ -13,7 +13,7 @@ namespace wii::portal
     class Session
     {
     public:
-        Session(std::filesystem::path folder, std::filesystem::path collection);
+        Session(const std::filesystem::path& folder, std::filesystem::path collection);
         void Start(const char* entries);
         int Place(const std::string& entry, int wanted = -1);
         void Remove(int slot);

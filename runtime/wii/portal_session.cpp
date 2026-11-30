@@ -36,8 +36,8 @@ namespace wii::portal
         return datadir::Root() / "Collection";
     }
 
-    Session::Session(std::filesystem::path folder, std::filesystem::path collection)
-        : m_state(std::move(folder) / "portal.txt"), m_collection(std::move(collection))
+    Session::Session(const std::filesystem::path& folder, std::filesystem::path collection)
+        : m_state(folder / "portal.txt"), m_collection(std::move(collection))
     {
         m_portal.SetModel(*FindPortalModel(reinterpret_cast<const uint8_t*>("\x02\x0A\x03\x02"), 4));
         m_portal.SetStatusInterval(std::chrono::milliseconds(20));
