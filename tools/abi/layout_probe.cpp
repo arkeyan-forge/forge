@@ -70,5 +70,9 @@ int main()
     FIELD(v125);
     FIELD(v126);
     FIELD(v127);
+#ifdef PPC_CONFIG_PAIRED_SINGLES
+    FIELD(ps1);
+    FIELD(gqr);
+#endif
     std::puts("");
 }

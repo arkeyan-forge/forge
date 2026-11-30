@@ -3,6 +3,7 @@
 #include "memory.h"
 #include "platform/platform.h"
 #include "ppc_recomp_shared.h"
+#include "wii/translated_bounds.h"
 #include "vfs.h"
 #include "disc/wii_disc.h"
 #include "wii/boot_info.h"
@@ -30,7 +31,7 @@ namespace
     uint8_t* g_base = nullptr;
 
     // The translated code's function table, after the image: 8 bytes for each 4 of code.
-    constexpr uint64_t FunctionTable = PPC_IMAGE_BASE + PPC_IMAGE_SIZE;
+    const uint64_t FunctionTable = PPC_IMAGE_BASE + PPC_IMAGE_SIZE;
 
     // A fault: where in the guest's address space, then the platform's backtrace (the translated functions' names).
     // One in the function table past its end is an indirect call to code that was not translated (a module loaded at

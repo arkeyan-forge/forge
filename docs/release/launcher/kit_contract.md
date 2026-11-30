@@ -45,9 +45,9 @@ The zip holds one folder, `skylanders-kit-<platform>/` (the launcher takes the z
 | `llvm_mingw` | Windows and macOS kits: the llvm-mingw release the Windows compiler must be (`20260922`) |
 | `zig` | Linux kit: the zig release the compiler must be (`0.17.0`); Arkeyan-Builder stops if it is not its own |
 | `ppc_config_sha256.<id>`, `ppc_context_sha256` | SHA-256 of the headers the game's runtime was compiled against (`PPC_IMAGE_BASE/SIZE`, `PPC_CODE_BASE/SIZE`: one `ppc_config.h` per game, their memory layouts differ; XenonRecomp's context is the same for every game, hence one hash); **Arkeyan-Builder stops if the disc's translation differs (another disc version)**. Before 0.5.0 the first was a single `ppc_config_sha256` |
-| `kit_format` | **(#72, opt-in, not in a released kit)** absent in the default kit; `2` in a kit built with `KIT_LAYOUT_RECORD=1` and an Xbox-only `KIT_GAMES` list, from public sources only ([kits_without_disc.md](kits_without_disc.md#step-4-done-2026-11-12)): no `ppc_config_sha256.*`/`ppc_context_sha256`, the ABI ids below instead, a `layout_record`, no `fingerprints.txt`. Arkeyan-Builder refuses another value, a format 2 with a missing or malformed id, and a `layout_record` without `kit_format` ("update the game tools"). The launcher does not read it yet (step 7) |
-| `abi.context`, `abi.policy.<id>` | **(format 2)** SHA-256 of the public `ppc_context.h` (`tools/abi/headers.py emit`, byte-identical to the one XenonRecomp writes) and, per game, of the `#define PPC_CONFIG_*` lines of its `ppc_config.h`, in order, each with its newline (`headers.py ids <folder>`). After the translation Arkeyan-Builder computes both from the player's headers: **another policy or context stops the install** ("this disc does not match the kit (ppc_config.h differs)"); the four bounds are the layout record's check |
-| `layout_record` | **(#72, format 2)** the version of the code layout record (`runtime/guest_layout.h`, `GuestLayoutVersion`, `1`). Its runtimes read the four bounds from a record and ship none: Arkeyan-Builder writes, compiles and links the install's own ([kits_without_disc.md](kits_without_disc.md#step-3-done-2026-11-12)); it stops on another version. The launcher does not read it |
+| `kit_format` | **(#72, opt-in, not in a released kit)** absent in the default kit; `2` in a kit built with `KIT_LAYOUT_RECORD=1`, including `racing`, from public sources only ([kits_without_disc.md](kits_without_disc.md#step-4-done-2026-11-12)): no `ppc_config_sha256.*`/`ppc_context_sha256`, the ABI ids below instead, a `layout_record` for Xbox installs, no `fingerprints.txt`. Arkeyan-Builder refuses another value, a format 2 with a missing or malformed required id, and a `layout_record` without `kit_format` ("update the game tools"). The launcher does not read it yet (step 7) |
+| `abi.context`, `abi.policy.<id>` | **(format 2)** SHA-256 of the public `ppc_context.h` (`tools/abi/headers.py emit`, byte-identical to the one XenonRecomp writes) and, per game including `abi.policy.racing`, of the `#define PPC_CONFIG_*` lines of its `ppc_config.h`, in order, each with its newline (`headers.py ids <folder>`). After Xbox translation Arkeyan-Builder computes both from the player's headers: **another policy or context stops the install** ("this disc does not match the kit (ppc_config.h differs)"); the four bounds are the layout record's check. Wii retains its translation inventory and module-link checks; `headers.py check` verifies its public ABI against an available local translation |
+| `layout_record` | **(#72, format 2)** the version of the code layout record (`runtime/guest_layout.h`, `GuestLayoutVersion`, `1`). Its Xbox runtimes read the four bounds from a record and ship none: Arkeyan-Builder writes, compiles and links the install's own ([kits_without_disc.md](kits_without_disc.md#step-3-done-2026-11-12)); it stops on another version. Wii installs do not use a record. The launcher does not read it |
 
 - **`Arkeyan-Builder`** (`Arkeyan-Builder.exe`) at the kit's root, executable (the zip keeps the Unix modes); from 0.8.0 to the 0.9.0 kit a copy named `SkyBuild` (`SkyBuild.exe`) beside it, for launchers up to 0.7.2 (the 0.9.2 kit has none: a launcher fetches the kit of its own tag, and from 0.8.0 looks for `Arkeyan-Builder` first);
   from 0.6.1 there is no `SSABuild` copy (0.4.x launchers ran the builder under that old name); the launcher accepts an
@@ -123,18 +123,32 @@ identifies supported RVZ discs by `wii_ids`, then extracts and links the ELF/RSO
 without shader or movie-capture steps. Successful installation emits the same `@done <path>` as Xbox installs. Wii
 icon extraction is unavailable; macOS uses the neutral bundle icon and Windows skips the Xbox resource object.
 
+With `KIT_LAYOUT_RECORD=1`, `tools/abi/headers.py emit racing <folder>` produces `ppc_config.h` from
+`games/racing/config/Racing.toml` and `ppc_context.h` using the same emitter as Xbox, including the 750CL paired-single
+policy and context fields. It also produces `ppc_recomp_shared.h`: only `PPC_EXTERN_FUNC(sub_XXXXXXXX);` declarations
+for guest names found in the public C++ sources under `runtime/wii/` and `games/racing/`, including the `GAME_HOOK_*`
+targets in `games/racing/addresses.h`. These names are scanned on every emission; adding a hook needs no separate list.
+There are no image/code bounds, module-link header, translated functions or disc data in this public set.
+
 `make_kit.sh` builds `ArkeyanWiiRuntime` in a separate Ninja tree using `ARKEYAN_WII_PPC_DIR` pointed at a stub containing
-all `ppc_*.h` from `private/racing/ppc/` and an empty `ppc_func_mapping.cpp`. Required headers include
-`ppc_recomp_shared.h` and `ppc_module_link.h` as well as the config and context. It builds only the runtime's link inputs,
+these three public headers and an empty `ppc_func_mapping.cpp`. With `KIT_LAYOUT_RECORD=0`, it keeps copying all
+`ppc_*.h` from `private/racing/ppc/`, including the required `ppc_module_link.h`. It builds only the runtime's link inputs,
 excluding `ArkeyanWiiRecompLib`, then calls `kit_commands.py` with the Wii target. `commands/racing/compile.args` inherits
 `-include ${KIT}/include/wii/gather_pipe.h` from CMake; `link.args` substitutes `${OBJECTS}` for the translated library.
 The kit contains `config/racing/`, `lib/racing/runtime/` and shared libraries, with no translated source or game objects.
 The six Xbox games retain their existing recipes and runtime files. The context-header equality check still applies.
 
-`KIT_LAYOUT_RECORD=1` remains Xbox-only: set `KIT_GAMES` to the desired Xbox games. A list containing `racing` fails
-explicitly in this mode; the Wii compile/link path never adds a code layout record. A real kit build requires the
-supported disc's headers and the platform dependencies. Synthetic Ninja and intercepted builder tests verify recipes
-and stamps without a disc or a game run; native and cross links of real translations remain an owner check.
+`KIT_LAYOUT_RECORD=1` accepts mixed Xbox/Wii lists and `KIT_GAMES=racing`. Its `kit.txt` carries `kit_format=2`,
+`layout_record=1`, the shared `abi.context` and `abi.policy.racing`; it has no legacy header hashes. The Wii compile/link
+path never adds a code layout record. The public runtime omits the optional module-link check in `hooks.cpp`;
+Arkeyan-Builder still checks the player's module link at install. For function-table lookups, `translated_bounds.h`
+makes public runtime objects call accessors emitted by the Wii forced include when the player's translated objects
+are compiled against their generated bounds. The kit holds the accessor source, with no bound values or extra layout
+object; builds against private headers keep using their constants. `headers.py check` compares context bytes, config
+policies and ABI probes with available local translations and requires every public guest declaration to occur in the
+translated shared header; absent translations are skipped. Public kit builds need only the public platform dependencies.
+Synthetic Ninja and intercepted builder tests verify recipes and stamps without a disc or a game run; native and cross
+links of real translations remain an owner check.
 
 ## Arkeyan-Builder
 

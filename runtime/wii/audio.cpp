@@ -7,6 +7,7 @@
 #include "wii/memory_map.h"
 #include "wii/os.h"
 #include "ppc_recomp_shared.h"
+#include "wii/translated_bounds.h"
 #include <chrono>
 #include <cstdio>
 #include <mutex>

@@ -4,6 +4,19 @@
 // (write_gather_pipe in the game's config, docs/tools/toolchain/xenonrecomp.md) go to the host's FIFO when their
 // address is the pipe's, and to memory otherwise (a register that also points elsewhere in the same function).
 #include <cstdint>
+#include "ppc_config.h"
+
+#ifdef PPC_IMAGE_BASE
+// Public runtime objects resolve these at the player's link: every translated object emits the same inline
+// definitions (kept although unused there), which the linker folds into one.
+namespace wii::translation
+{
+    [[gnu::used]] inline uint64_t ImageBase() { return PPC_IMAGE_BASE; }
+    [[gnu::used]] inline uint64_t ImageSize() { return PPC_IMAGE_SIZE; }
+    [[gnu::used]] inline uint64_t CodeBase() { return PPC_CODE_BASE; }
+    [[gnu::used]] inline uint64_t CodeSize() { return PPC_CODE_SIZE; }
+}
+#endif
 
 namespace wii::gx
 {

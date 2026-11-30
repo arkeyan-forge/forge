@@ -9,7 +9,7 @@
 #
 #   tools/make_kit.sh [windows] [macos] [linux]        (default: windows and macos)
 #   KIT_GAMES="ssa" tools/make_kit.sh macos            (a kit of some games only; default: the six Xbox games and racing)
-#   KIT_GAMES="ssa" KIT_LAYOUT_RECORD=1 tools/make_kit.sh macos  (#72: kit_format=2, public sources only, Xbox games)
+#   KIT_GAMES="racing" KIT_LAYOUT_RECORD=1 tools/make_kit.sh macos  (#72: kit_format=2, public sources only)
 #   tools/make_kit.sh prepare; KIT_PREPARED=1 tools/make_kit.sh macos & ...   (the platforms side by side, #20)
 #
 # The default kit needs private/<game>/ppc/ppc_config.h and ppc_context.h of every game (SSA: tools/prepare_game.sh;
@@ -18,7 +18,7 @@
 # and ppc_module_link.h. The script refreshes the Xbox edition fingerprints
 # from the discs (SSA_ISO...). A KIT_LAYOUT_RECORD=1 kit (docs/release/launcher/kits_without_disc.md, step 4) reads
 # neither: its runtimes are compiled against the headers tools/abi/headers.py emits from public sources, they read the
-# code layout from the record Arkeyan-Builder writes at install, and kit.txt carries the headers' ABI ids; no disc, no
+# Xbox code layout from the record Arkeyan-Builder writes at install, and kit.txt carries the headers' ABI ids; no disc, no
 # private/<game>/, no fingerprints. KIT_HEADERS_FROM_PRIVATE=1 compiles such a kit against private/<game>/ppc instead,
 # for the parity gate only (tools/parity/public.rules).
 # Every kit needs submodules and, for Windows (and the licence of every kit but Linux's), llvm-mingw 20260922
@@ -79,13 +79,9 @@ esac
 # Empty, they clear a launcher an earlier configure of the same build folder cached.
 launchers="-DCMAKE_C_COMPILER_LAUNCHER=$launch -DCMAKE_CXX_COMPILER_LAUNCHER=$launch -DCMAKE_OBJC_COMPILER_LAUNCHER=$launch -DCMAKE_OBJCXX_COMPILER_LAUNCHER=$launch"
 abi=$root/build-kit-abi
-# The Wii host also needs the shared function declarations and the module-link hash.
+# The Wii host also needs shared function declarations; private builds retain the module-link header.
 ppc_headers() { if [ $headers = private ]; then echo "private/$1/ppc"; else echo "$abi/$1"; fi; }
 for g in $games; do
-    if [ "$g" = racing ] && [ $layout_record = ON ]; then
-        echo "error: racing needs private headers; KIT_LAYOUT_RECORD=1 supports the Xbox games only (set KIT_GAMES)" >&2
-        exit 1
-    fi
     if [ $headers = public ] && [ "${KIT_PREPARED:-0}" != 1 ]; then
         # The Linux kit image has no clang++: zig's builds the host emitter there.
         [ -x /opt/zig/zig ] && [ "$(uname -s)" = Linux ] && emit_cxx="/opt/zig/zig c++" || emit_cxx=${CXX:-clang++}
@@ -94,7 +90,10 @@ for g in $games; do
             { echo "error: tools/abi/headers.py could not emit the $g headers" >&2; exit 1; }
     fi
     required_headers="ppc_config.h ppc_context.h"
-    [ "$g" != racing ] || required_headers="$required_headers ppc_recomp_shared.h ppc_module_link.h"
+    if [ "$g" = racing ]; then
+        required_headers="$required_headers ppc_recomp_shared.h"
+        [ $headers != private ] || required_headers="$required_headers ppc_module_link.h"
+    fi
     for header in $required_headers; do
         [ -f "$(ppc_headers $g)/$header" ] || { echo "error: no $(ppc_headers $g)/$header: translate the $g disc once (docs/release/launcher/kit_contract.md)" >&2; exit 1; }
     done
@@ -143,6 +142,8 @@ build_runtime() { # <build dir> <game> <cmake args...>
         stub=$rb/wii-stub
         runtime=$rb/wii-runtime
         mkdir -p "$stub"
+        # A previous private build may have left a module-link header; public builds must omit it.
+        [ $headers != public ] || rm -f "$stub/ppc_module_link.h"
         for header in "$(ppc_headers $game)"/ppc_*.h; do
             cmp -s "$header" "$stub/$(basename "$header")" || cp "$header" "$stub/"
         done
