@@ -14,25 +14,48 @@ answers `WPADProbe` and `KPADRead` itself ([`runtime/wii/os.cpp`](../../../runti
 addresses in `games/<id>/addresses.h`).
 
 ## Remote 1
-- `WPADProbe`: remote 1 found, a remote with no extension (type 0); the others not (`WPAD_ERR_NO_CONTROLLER`, type 253).
+- `WPADProbe`: remote 1 found, with a Classic Controller (type 2) while a host gamepad is connected, otherwise a
+  remote with no extension (type 0); the others not (`WPAD_ERR_NO_CONTROLLER`, type 253).
 - `KPADRead`: one sample for remote 1, none for the others. The sample is a `KPADStatus` (0xF0 bytes in this SDK):
   the buttons held (0x00), pressed since the last sample (0x04) and released (0x08), the accelerometer at rest (gravity
-  along -Y, 0x0C-0x14, and its magnitude, 0x18), the device type (0x5C) and no error (0x5D); the rest zero (no pointer).
+  along -Y, 0x0C-0x14, and its magnitude, 0x18), the device type (0x5C) and no error (0x5D). With a Classic Controller,
+  its held, pressed and released buttons occupy 0x60/0x64/0x68, left stick x/y 0x6C/0x70, right stick x/y 0x74/0x78,
+  and analog L/R triggers 0x7C/0x80. Words and floats are big-endian; the remaining fields are zero (no pointer).
 - The buttons are WPAD's bits: Left 0x0001, Right 0x0002, Down 0x0004, Up 0x0008, + 0x0010, 2 0x0100, 1 0x0200,
   B 0x0400, A 0x0800, - 0x1000, Home 0x8000.
 
-The host's keyboard and first controller give remote 1's buttons, the remote held upright, each time the window's
+The keyboard and the first host gamepad give remote 1's own buttons, the remote held upright, each time the window's
 events are read ([`runtime/wii/video.cpp`](../../../runtime/wii/video.cpp)); they add to the script's:
 
-| Remote | Keyboard | Controller |
+| Remote | Keyboard | Gamepad |
 |---|---|---|
-| A | Return | south (A, cross) |
+| A | Return | south |
 | B | Backspace | east |
 | 1 | 1 | west |
 | 2 | 2 | north |
-| + / - | = / - | Start / Back |
-| Home | H | Guide |
+| + / - | = / - | start / back |
+| Home | H | guide |
 | D-pad | arrows | D-pad |
+
+The same gamepad is also the attached Classic Controller (the menus ask for the remote's buttons, the game's controls
+take the Classic's). Face buttons follow position, regardless of their printed labels. Its buttons have their own held, pressed and released history, independent of the remote's buttons:
+
+| Host gamepad | Classic Controller |
+|---|---|
+| South | A (0x0010) |
+| East | B (0x0040) |
+| West | Y (0x0020) |
+| North | X (0x0008) |
+| Left / right shoulder | ZL (0x0080) / ZR (0x0004) |
+| Left / right trigger | Analog L/R (0..1), L (0x2000) / R (0x0200) when above half |
+| Start / Back | + (0x0400) / - (0x1000) |
+| Guide | Home (0x0800) |
+| D-pad up / left / down / right | Up (0x0001) / Left (0x0002) / Down (0x4000) / Right (0x8000) |
+| Left / right stick | Left / right stick x/y (-1..1, Y up) |
+
+Each stick axis has a 0.2 dead zone; values beyond it are rescaled continuously to full travel. Triggers have no stick
+dead zone. On disconnect, the sample returns to type 0 and the Classic fields clear; reconnecting starts new Classic
+presses. Keyboard and scripted presses continue across both transitions.
 
 ## Pressing a button in a test
 `SKY_WII_PRESS=<presses>` adds scripted presses, counted in remote 1's reads (one per frame in the game's loop):
@@ -43,8 +66,9 @@ U D L R`), `@`, the first read, and an optional `+count` (1 by default). A scrip
 ## Code and tests
 [`runtime/wii/remote.{h,cpp}`](../../../runtime/wii/remote.h): the script's parser and remote 1's samples (the
 host's buttons with the script's, pressed and released against the last sample). `ArkeyanWiiRemoteTest` (in `ctest`):
-the parser and its errors, a press's sample sequence, the host's buttons.
+the parser and its errors, a press's sample sequence, the host's buttons, Classic button bytes and transitions,
+stick floats and dead zones, analog/digital triggers, connection changes and unchanged remote samples.
 
 ## Not yet
-The pointer (the sensor bar), the accelerometer's motion, the extensions (the Nunchuk, the Wii Wheel's sideways hold),
+The pointer (the sensor bar), the accelerometer's motion, the other extensions (the Nunchuk, the Wii Wheel's sideways hold),
 remotes 2 to 4, the speaker and the rumble.

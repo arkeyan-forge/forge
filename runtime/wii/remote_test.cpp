@@ -1,6 +1,8 @@
 // Remote 1's samples and the test script's presses (docs/runtime/wii/remotes.md). No game data.
 #include "wii/remote.h"
+#include <array>
 #include <bit>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -26,6 +28,18 @@ namespace
         return uint32_t(at[0]) << 24 | uint32_t(at[1]) << 16 | uint32_t(at[2]) << 8 | at[3];
     }
 
+    using Status = std::array<uint8_t, StatusSize>;
+
+    Status ReadStatus(Remote& remote)
+    {
+        Status status;
+        status.fill(0xCD);
+        remote.Sample(status.data());
+        return status;
+    }
+
+    float GetFloat(const Status& status, size_t offset) { return std::bit_cast<float>(Get32(status.data() + offset)); }
+
     struct Sample
     {
         uint32_t hold, trigger, release;
@@ -33,11 +47,8 @@ namespace
     };
     Sample Read(Remote& remote)
     {
-        uint8_t status[StatusSize];
-        for (uint8_t& byte : status)
-            byte = 0xCD;
-        remote.Sample(status);
-        return { Get32(status), Get32(status + 4), Get32(status + 8), std::bit_cast<float>(Get32(status + 0x10)) };
+        const Status status = ReadStatus(remote);
+        return { Get32(status.data()), Get32(status.data() + 4), Get32(status.data() + 8), GetFloat(status, 0x10) };
     }
 
     void Script()
@@ -82,12 +93,202 @@ namespace
         s = Read(remote);
         EXPECT(s.hold == button::Up && s.release == button::Two && s.trigger == 0);
     }
+
+    void ClassicButtons()
+    {
+        Remote remote;
+        Gamepad gamepad;
+        gamepad.connected = true;
+        remote.SetHostGamepad(gamepad);
+        EXPECT(remote.DeviceType() == 2);
+        const Status neutral = ReadStatus(remote);
+        EXPECT(neutral[0x5C] == 2 && neutral[0x5D] == 0);
+        for (size_t i = 0x60; i < StatusSize; i++)
+            EXPECT(neutral[i] == 0);
+
+        struct Button
+        {
+            uint32_t bit, expected;
+        };
+        constexpr Button Buttons[] = {
+            { classic::Up, 0x0001 },
+            { classic::Left, 0x0002 },
+            { classic::ZR, 0x0004 },
+            { classic::X, 0x0008 },
+            { classic::A, 0x0010 },
+            { classic::Y, 0x0020 },
+            { classic::B, 0x0040 },
+            { classic::ZL, 0x0080 },
+            { classic::R, 0x0200 },
+            { classic::Plus, 0x0400 },
+            { classic::Home, 0x0800 },
+            { classic::Minus, 0x1000 },
+            { classic::L, 0x2000 },
+            { classic::Down, 0x4000 },
+            { classic::Right, 0x8000 },
+        };
+        for (const Button& button : Buttons)
+        {
+            EXPECT(button.bit == button.expected);
+            gamepad.buttons = button.bit;
+            remote.SetHostGamepad(gamepad);
+            Status status = ReadStatus(remote);
+            EXPECT(Get32(status.data() + 0x60) == button.expected);
+            EXPECT(Get32(status.data() + 0x64) == button.expected);
+            EXPECT(Get32(status.data() + 0x68) == 0);
+            EXPECT(status[0x60] == 0 && status[0x61] == 0);
+            EXPECT(status[0x62] == uint8_t(button.expected >> 8));
+            EXPECT(status[0x63] == uint8_t(button.expected));
+            status = ReadStatus(remote);
+            EXPECT(Get32(status.data() + 0x60) == button.expected);
+            EXPECT(Get32(status.data() + 0x64) == 0 && Get32(status.data() + 0x68) == 0);
+            gamepad.buttons = 0;
+            remote.SetHostGamepad(gamepad);
+            status = ReadStatus(remote);
+            EXPECT(Get32(status.data() + 0x60) == 0 && Get32(status.data() + 0x64) == 0);
+            EXPECT(Get32(status.data() + 0x68) == button.expected);
+        }
+        gamepad.buttons = classic::A | classic::B;
+        remote.SetHostGamepad(gamepad);
+        ReadStatus(remote);
+        gamepad.buttons = classic::B | classic::X;
+        remote.SetHostGamepad(gamepad);
+        const Status changed = ReadStatus(remote);
+        EXPECT(Get32(changed.data() + 0x60) == (classic::B | classic::X));
+        EXPECT(Get32(changed.data() + 0x64) == classic::X);
+        EXPECT(Get32(changed.data() + 0x68) == classic::A);
+        EXPECT(Get32(changed.data()) == 0);
+    }
+
+    void ClassicAxes()
+    {
+        Remote remote;
+        Gamepad gamepad;
+        gamepad.connected = true;
+        gamepad.leftX = -32768;
+        gamepad.leftY = -32768;
+        gamepad.rightX = 32767;
+        gamepad.rightY = 32767;
+        remote.SetHostGamepad(gamepad);
+        Status status = ReadStatus(remote);
+        EXPECT(Get32(status.data() + 0x6C) == 0xBF800000);
+        EXPECT(Get32(status.data() + 0x70) == 0x3F800000);
+        EXPECT(Get32(status.data() + 0x74) == 0x3F800000);
+        EXPECT(Get32(status.data() + 0x78) == 0xBF800000);
+        EXPECT(GetFloat(status, 0x6C) == -1.0f && GetFloat(status, 0x70) == 1.0f);
+        EXPECT(GetFloat(status, 0x74) == 1.0f && GetFloat(status, 0x78) == -1.0f);
+        for (const int16_t axis : { -6553, 0, 6553 })
+        {
+            gamepad.leftX = gamepad.leftY = gamepad.rightX = gamepad.rightY = axis;
+            remote.SetHostGamepad(gamepad);
+            status = ReadStatus(remote);
+            for (const size_t offset : { 0x6C, 0x70, 0x74, 0x78 })
+                EXPECT(Get32(status.data() + offset) == 0);
+        }
+        for (const int16_t axis : { -32768, -19660, -6554, 6554, 19660, 32767 })
+        {
+            gamepad.leftX = gamepad.leftY = gamepad.rightX = gamepad.rightY = axis;
+            remote.SetHostGamepad(gamepad);
+            status = ReadStatus(remote);
+            const float x = GetFloat(status, 0x6C), y = GetFloat(status, 0x70);
+            EXPECT(x >= -1.0f && x <= 1.0f && x != 0.0f);
+            EXPECT((x < 0.0f) == (axis < 0));
+            EXPECT(y == -x);
+            EXPECT(GetFloat(status, 0x74) == x && GetFloat(status, 0x78) == y);
+            if (axis == 19660 || axis == -19660)
+                EXPECT(std::abs(std::abs(x) - 0.5f) < 0.0001f);
+        }
+    }
+
+    void ClassicTriggers()
+    {
+        Remote remote;
+        Gamepad gamepad;
+        gamepad.connected = true;
+        uint32_t previous = 0;
+        for (const int16_t axis : { -32768, 0, 16383, 16384, 32767, 16383, 0 })
+        {
+            gamepad.leftTrigger = axis;
+            gamepad.rightTrigger = axis;
+            remote.SetHostGamepad(gamepad);
+            const Status status = ReadStatus(remote);
+            const float expected = axis < 0 ? 0.0f : float(axis) / 32767.0f;
+            EXPECT(GetFloat(status, 0x7C) == expected && GetFloat(status, 0x80) == expected);
+            EXPECT(Get32(status.data() + 0x7C) == std::bit_cast<uint32_t>(expected));
+            EXPECT(Get32(status.data() + 0x80) == std::bit_cast<uint32_t>(expected));
+            const uint32_t held = axis >= 16384 ? classic::L | classic::R : 0;
+            EXPECT(Get32(status.data() + 0x60) == held);
+            EXPECT(Get32(status.data() + 0x64) == (held & ~previous));
+            EXPECT(Get32(status.data() + 0x68) == (previous & ~held));
+            previous = held;
+        }
+        gamepad.leftTrigger = 32767;
+        remote.SetHostGamepad(gamepad);
+        Status status = ReadStatus(remote);
+        EXPECT(Get32(status.data() + 0x60) == classic::L);
+        EXPECT(GetFloat(status, 0x7C) == 1.0f && GetFloat(status, 0x80) == 0.0f);
+        gamepad.leftTrigger = 0;
+        gamepad.rightTrigger = 32767;
+        remote.SetHostGamepad(gamepad);
+        status = ReadStatus(remote);
+        EXPECT(Get32(status.data() + 0x60) == classic::R);
+        EXPECT(Get32(status.data() + 0x64) == classic::R && Get32(status.data() + 0x68) == classic::L);
+        EXPECT(GetFloat(status, 0x7C) == 0.0f && GetFloat(status, 0x80) == 1.0f);
+    }
+
+    void ClassicConnection()
+    {
+        Remote remote, reference;
+        remote.SetScript({ { button::A, 1, 4 } });
+        reference.SetScript({ { button::A, 1, 4 } });
+        EXPECT(remote.DeviceType() == 0);
+        Status status = ReadStatus(remote);
+        EXPECT(status == ReadStatus(reference));
+        Status bare{};
+        bare[0x10] = 0xBF;
+        bare[0x11] = 0x80;
+        bare[0x18] = 0x3F;
+        bare[0x19] = 0x80;
+        EXPECT(status == bare);
+        EXPECT(status[0x5C] == 0 && status[0x5D] == 0);
+        Gamepad gamepad;
+        gamepad.buttons = classic::Y;
+        gamepad.leftX = 32767;
+        gamepad.rightTrigger = 32767;
+        for (const bool connected : { true, true, false, false, true, false })
+        {
+            remote.SetHostButtons(button::Up);
+            reference.SetHostButtons(button::Up);
+            gamepad.connected = connected;
+            remote.SetHostGamepad(gamepad);
+            EXPECT(remote.DeviceType() == (connected ? 2u : 0u));
+            status = ReadStatus(remote);
+            Status expected = ReadStatus(reference);
+            if (connected)
+            {
+                EXPECT(status[0x5C] == 2);
+                EXPECT(Get32(status.data() + 0x60) == (classic::Y | classic::R));
+                if (remote.Reads() == 2 || remote.Reads() == 6)
+                    EXPECT(Get32(status.data() + 0x64) == (classic::Y | classic::R));
+                else
+                    EXPECT(Get32(status.data() + 0x64) == 0);
+                expected[0x5C] = 2;
+                for (size_t i = 0x60; i < 0x84; i++)
+                    expected[i] = status[i];
+            }
+            EXPECT(status == expected);
+        }
+    }
 }
 
 int main()
 {
     Script();
     Samples();
+    ClassicButtons();
+    ClassicAxes();
+    ClassicTriggers();
+    ClassicConnection();
     printf("remote test: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

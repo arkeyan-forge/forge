@@ -153,7 +153,7 @@ namespace wii::os
         constexpr uint32_t NotFound = 253; // WPAD_DEV_NOT_FOUND
         const bool first = ctx.r3.u32 == 0;
         if (ctx.r4.u32 != 0 && InMemory(ctx.r4.u32, 4))
-            Write32(base, ctx.r4.u32, first ? 0 : NotFound);
+            Write32(base, ctx.r4.u32, first ? remote::First().DeviceType() : NotFound);
         ctx.r3.s64 = first ? 0 : NoController;
     }
 

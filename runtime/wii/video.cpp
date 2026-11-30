@@ -60,7 +60,6 @@ namespace wii::video
 
         SDL_Gamepad* g_gamepad = nullptr;
 
-        // Remote 1's buttons from the keyboard and the first controller: the remote held upright, as the menus ask.
         uint32_t HostButtons()
         {
             using namespace remote::button;
@@ -86,9 +85,49 @@ namespace wii::video
             const bool* keys = SDL_GetKeyboardState(nullptr);
             uint32_t buttons = 0;
             for (const Key& key : Keys)
+                // The pad presses the remote's buttons too: the menus ask for the remote's, the races take the Classic's.
                 if (keys[key.key] || (g_gamepad != nullptr && SDL_GetGamepadButton(g_gamepad, key.pad)))
                     buttons |= key.bit;
             return buttons;
+        }
+
+        remote::Gamepad HostGamepad()
+        {
+            remote::Gamepad gamepad;
+            if (g_gamepad == nullptr || !SDL_GamepadConnected(g_gamepad))
+                return gamepad;
+            using namespace remote::classic;
+            struct Button
+            {
+                SDL_GamepadButton pad;
+                uint32_t bit;
+            };
+            static constexpr Button Buttons[] = {
+                { SDL_GAMEPAD_BUTTON_SOUTH, A },
+                { SDL_GAMEPAD_BUTTON_EAST, B },
+                { SDL_GAMEPAD_BUTTON_WEST, Y },
+                { SDL_GAMEPAD_BUTTON_NORTH, X },
+                { SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, ZL },
+                { SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, ZR },
+                { SDL_GAMEPAD_BUTTON_START, Plus },
+                { SDL_GAMEPAD_BUTTON_BACK, Minus },
+                { SDL_GAMEPAD_BUTTON_GUIDE, Home },
+                { SDL_GAMEPAD_BUTTON_DPAD_UP, Up },
+                { SDL_GAMEPAD_BUTTON_DPAD_DOWN, Down },
+                { SDL_GAMEPAD_BUTTON_DPAD_LEFT, Left },
+                { SDL_GAMEPAD_BUTTON_DPAD_RIGHT, Right },
+            };
+            gamepad.connected = true;
+            for (const Button& button : Buttons)
+                if (SDL_GetGamepadButton(g_gamepad, button.pad))
+                    gamepad.buttons |= button.bit;
+            gamepad.leftX = SDL_GetGamepadAxis(g_gamepad, SDL_GAMEPAD_AXIS_LEFTX);
+            gamepad.leftY = SDL_GetGamepadAxis(g_gamepad, SDL_GAMEPAD_AXIS_LEFTY);
+            gamepad.rightX = SDL_GetGamepadAxis(g_gamepad, SDL_GAMEPAD_AXIS_RIGHTX);
+            gamepad.rightY = SDL_GetGamepadAxis(g_gamepad, SDL_GAMEPAD_AXIS_RIGHTY);
+            gamepad.leftTrigger = SDL_GetGamepadAxis(g_gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
+            gamepad.rightTrigger = SDL_GetGamepadAxis(g_gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+            return gamepad;
         }
 
         void OnCopy(uint32_t bp52)
@@ -158,6 +197,7 @@ namespace wii::video
             }
         }
         remote::First().SetHostButtons(HostButtons());
+        remote::First().SetHostGamepad(HostGamepad());
         return true;
     }
 
