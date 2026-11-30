@@ -77,7 +77,7 @@ namespace arkeyan_builder
             return now - m_start > Window ? State::TimedOut : State::Running;
         }
 
-        // The press-file lines ("<button>[:<hold>]", host/input.cpp's SKY_PRESS_FILE) due by `now`, each given once.
+        // The press-file lines ("<button>[:<hold>]", host/input.cpp's ARKEYAN_PRESS_FILE) due by `now`, each given once.
         std::vector<std::string> DuePresses(Clock::time_point now)
         {
             std::vector<std::string> due;

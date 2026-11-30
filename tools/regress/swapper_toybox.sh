@@ -8,7 +8,7 @@
 #   SWAPFORCE_ISO=<Swap Force .iso> [SWAPPER_ART_DATA=<data folder>] tools/regress/swapper_toybox.sh [<run name>]
 #                                                                                       (about 2 minutes; build-swapforce/)
 # SWAPPER_ART_DATA: a scratch data folder where the launcher's extraction already ran (ArkeyanArtTest with SWAPFORCE_ISO and
-# SKYLANDERS_DATA=<it>: <it>/SwapForce/portraits/artworks holds the swapper halves' pictures). It is copied into the run's data, and
+# ARKEYAN_DATA=<it>: <it>/SwapForce/portraits/artworks holds the swapper halves' pictures). It is copied into the run's data, and
 # the check also wants the joined picture (the game itself only reads the portraits; the launcher extracts the large pictures).
 #
 # Isolated like every run (docs/getting-started/testing.md): scratch collection, save, data, settings; offscreen video,
@@ -44,9 +44,9 @@ press="a:14,a:16,a:18,a:20,a:22,a:24,a:26"
 # (the halves), Return (the loose bottom).
 script="Return:75,F6:88,Left:89,Delete:90,Return:92,shot=swapper:94,F2:100,Down:101,Down:102,Down:103,Return:104,shot=half:105,Return:107,shot=changed:109"
 env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-  SKYLANDERS_DATA="$R/data" SKY_SETTINGS="$R/none.ini" SKY_LAUNCHER_INI="$R/none.ini" SKY_COLLECTION="$R/collection" \
-  SKY_SAVE_DIR="$R/save" SKY_LOG="$R/game.log" SKY_SKIP_MOVIES=1 SKY_PRESS="$press" SKY_PORTAL=emulated \
-  SKY_PORTAL_LOG=1 SKY_TOYBOX_SCRIPT="$script" SKY_TOYBOX_SHOTS="$R/shots" \
+  ARKEYAN_DATA="$R/data" ARKEYAN_SETTINGS="$R/none.ini" ARKEYAN_LAUNCHER_INI="$R/none.ini" ARKEYAN_COLLECTION="$R/collection" \
+  ARKEYAN_SAVE_DIR="$R/save" ARKEYAN_LOG="$R/game.log" ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS="$press" ARKEYAN_PORTAL=emulated \
+  ARKEYAN_PORTAL_LOG=1 ARKEYAN_TOYBOX_SCRIPT="$script" ARKEYAN_TOYBOX_SHOTS="$R/shots" \
   nice "$exe" --vsync 0 --fps-limit 30 "$iso" > "$R/log" 2>&1 &
 pid=$!; echo $pid > "$R/pid"
 (sleep "${SWAPPER_SECONDS:-125}"; kill $pid 2>/dev/null; sleep 3; kill -9 $pid 2>/dev/null) > /dev/null 2>&1 &

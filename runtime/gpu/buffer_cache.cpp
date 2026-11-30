@@ -168,19 +168,19 @@ namespace
     std::vector<Key> g_stagedPrevious, g_stagedCurrent;
     uint64_t g_frame = 1;
 
-    // SKY_BUFFER_STATS: cache activity every 60 submissions.
+    // ARKEYAN_BUFFER_STATS: cache activity every 60 submissions.
     struct Stats
     {
         uint64_t acquire, staged, stagedBytes, promoted, hashed, hashedBytes, hashedDistinctBytes, rewritten, evicted,
             unwritten, watchMissed;
     } g_stats;
-    const bool g_statsOn = skyenv::Get("SKY_BUFFER_STATS") != nullptr;
+    const bool g_statsOn = skyenv::Get("ARKEYAN_BUFFER_STATS") != nullptr;
     // The ranges hashed this frame, when g_statsOn: how much of the hashing overlaps (the same bytes in several keys).
     std::vector<std::pair<uint32_t, uint32_t>> g_hashedRanges;
     gpu::RangeHasher g_hasher;
-    // SKY_RANGE_HASH=0: every range hashed whole, as before the chunks (to measure).
+    // ARKEYAN_RANGE_HASH=0: every range hashed whole, as before the chunks (to measure).
     const bool g_chunkedHash = [] {
-        const char* value = skyenv::Get("SKY_RANGE_HASH");
+        const char* value = skyenv::Get("ARKEYAN_RANGE_HASH");
         return value == nullptr || value[0] != '0';
     }();
 

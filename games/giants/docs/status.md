@@ -41,7 +41,7 @@ Feature by feature against SSA: [parity.md](parity.md); what is left: [100.md](1
   not test them; reaching them needs a save with the Heroic Challenges bought ([history.md](history.md), "Challenge levels in the tour").
 - Giants on a real Windows PC and a real Linux PC (the kits build and start it in tests: Wine, a container); the Windows and Linux icons are implemented but need a real desktop check ([100.md](100.md)).
 - Player 2 works with scripted presses; a real second pad is untried ([figures.md](../../../docs/runtime/host/figures.md), "Player 2").
-- `XMsgStartIORequest(0xFB, 0x000B0006)` is refused, about 2 per second; the `SKY_D3D_CAPTURE` log prints
+- `XMsgStartIORequest(0xFB, 0x000B0006)` is refused, about 2 per second; the `ARKEYAN_D3D_CAPTURE` log prints
   Resolve/DrawIndexed arguments with SSA's layout ([boot.md](boot.md)).
 - Real portals and a real LightCore with Giants; a full playthrough by people ([playtest.md](playtest.md)).
 

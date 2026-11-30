@@ -29,9 +29,9 @@ done
 play() { # <run dir> <seconds> <presses> [VAR=value ...]: one session, in the background ($!)
     local R=$1 secs=$2 press=$3; shift 3
     local run="env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-      SKYLANDERS_DATA='$R/data' SKY_SETTINGS='$R/none.ini' SKY_LAUNCHER_INI='$R/none.ini' SKY_COLLECTION='$R/collection' \
-      SKY_SAVE_DIR='$R/save' SKY_LOG='$R/game.log' SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_PORTAL=emulated SKY_PORTAL_LOG=1 \
-      SKY_PORTAL_PLACE=new_3400.sky,new_3227.sky SKY_SKIP_MOVIES=1 SKY_PRESS='$press' $* \
+      ARKEYAN_DATA='$R/data' ARKEYAN_SETTINGS='$R/none.ini' ARKEYAN_LAUNCHER_INI='$R/none.ini' ARKEYAN_COLLECTION='$R/collection' \
+      ARKEYAN_SAVE_DIR='$R/save' ARKEYAN_LOG='$R/game.log' ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_LOG=1 \
+      ARKEYAN_PORTAL_PLACE=new_3400.sky,new_3227.sky ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS='$press' $* \
       nice '$exe' --vsync 0 --fps-limit 30 '$iso' > '$R/log' 2>&1 & pid=\$!
       (sleep $secs; kill \$pid; sleep 3; kill -9 \$pid) > /dev/null 2>&1 & timer=\$!
       wait \$pid; { kill \$timer && wait \$timer; } 2>/dev/null"
@@ -54,7 +54,7 @@ press=$(awk 'BEGIN { s = ""; for (t = 12; t <= 44; t += 4) s = s sprintf("a:%d,"
     s = s "y:46,y:48,y:50,y:54,"; for (t = 58; t <= 150; t += 5) s = s sprintf("a:%d,", t)
     s = s "rt:205:60,rt:266:60,rt:327:45,"; for (t = 375; t <= 440; t += 5) s = s sprintf("a:%d,", t)
     print substr(s, 1, length(s) - 1) }')
-play "$R1" "${SC_NEW_SECONDS:-470}" "$press" SKY_LEVEL=academy
+play "$R1" "${SC_NEW_SECONDS:-470}" "$press" ARKEYAN_LEVEL=academy
 id=$(owner_of "$R1/log" new)
 [ -n "$id" ] && ok "new game: owner id $id made" || bad "new game: no '[owner] the player's owner id: ... (new)'"
 for toy in 3400 3227; do
@@ -68,7 +68,7 @@ cp -R "$R1/save/." "$R2/save/"
 cp "$R1"/collection/*.sky "$R2/collection/"
 : > "$R2/press.txt"
 : > "$R2/script.txt"
-play "$R2" 200 "" SKY_PRESS_FILE="$R2/press.txt" SKY_TOYBOX_SCRIPT_FILE="$R2/script.txt" SKY_TOYBOX_SHOTS="$R2/shot" &
+play "$R2" 200 "" ARKEYAN_PRESS_FILE="$R2/press.txt" ARKEYAN_TOYBOX_SCRIPT_FILE="$R2/script.txt" ARKEYAN_TOYBOX_SHOTS="$R2/shot" &
 session=$!
 for _ in $(seq 1 360); do [ -f "$R2/log" ] && break; sleep 5; done # waiting for a game slot
 sleep 12

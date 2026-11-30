@@ -22,8 +22,8 @@ The disc stays outside git; everything derived from it is in `private/supercharg
 
 ## Status (day 4, 2026-11-04)
 Codegen, build and boot work; the picture is right; **a new game reaches the Academy (the hub)**: the intro and the rift tunnel ride,
-then `SKY_LEVEL=academy` (or, without it, `intro1` on foot), and **a continue from the save goes straight to the Academy**; 30 fps,
-no fault. The automatic test is `tools/regress/superchargers_lobby.sh` ([boot.md](boot.md) "SKY_LEVEL and the test").
+then `ARKEYAN_LEVEL=academy` (or, without it, `intro1` on foot), and **a continue from the save goes straight to the Academy**; 30 fps,
+no fault. The automatic test is `tools/regress/superchargers_lobby.sh` ([boot.md](boot.md) "ARKEYAN_LEVEL and the test").
 
 | Step | Result |
 |---|---|
@@ -63,8 +63,8 @@ toggle for this game.
 ## Coverage (2026-11-07) [SuperChargers] [V]
 `tools/regress/coverage_all.sh` runs the whole catalogue (265 entries: 54 zones on the disc, the 40 with an archive less the
 developers' rooms, and the 240 toy types of the accept list): a new game to the Academy once, its save then continued for
-every zone with the Academy's request renamed (`SKY_LEVEL_FROM=academy/academy`, `engines/alchemy/zone_request.cpp`: ~25 s
-to a zone instead of ~320 s), and `SKY_LEVEL` takes a full zone path. The 13 story zones, `intro`, `intro1` and the Academy
+every zone with the Academy's request renamed (`ARKEYAN_LEVEL_FROM=academy/academy`, `engines/alchemy/zone_request.cpp`: ~25 s
+to a zone instead of ~320 s), and `ARKEYAN_LEVEL` takes a full zone path. The 13 story zones, `intro`, `intro1` and the Academy
 play 30 s with the hero, no fault. The 10 elemental zones **fault on load** (guest 0x10 in `sub_82B09528`): started alone
 they lack the Academy's package (each zone's archive lists `academy_pkg.igz.dep`), a test path a player never takes; the
 real entry is driving a vehicle of the zone's element through the Academy's Front Lawn Elemental Gate (Grizzo resets the gate
@@ -89,9 +89,9 @@ the racing menus, the shops.
 
 ## Where to start
 - Build: `cmake -S . -B build-superchargers -G Ninja -DCMAKE_BUILD_TYPE=Release -DARKEYAN_GAME=superchargers`, `nice ninja -C build-superchargers -j4 ArkeyanRuntime`
-  (the generated code: [research.md](research.md) "XenonRecomp"; the shader cache: `SKY_GAME=superchargers tools/shaders/build_cache.sh <disc> <dump dir>`
-  from a `SKY_DUMP_SHADERS` run: 1214 of 1215 translate, `203D384226E0FD37.ps` is rejected by the Metal compiler).
-- Run: the isolation block of [testing.md](../../../docs/getting-started/testing.md) plus `SKY_PORTAL=emulated SKY_PORTAL_PLACE=new:3400`
+  (the generated code: [research.md](research.md) "XenonRecomp"; the shader cache: `ARKEYAN_GAME=superchargers tools/shaders/build_cache.sh <disc> <dump dir>`
+  from a `ARKEYAN_DUMP_SHADERS` run: 1214 of 1215 translate, `203D384226E0FD37.ps` is rejected by the Metal compiler).
+- Run: the isolation block of [testing.md](../../../docs/getting-started/testing.md) plus `ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE=new:3400`
   and an A every 4 s from 12 s: the menus to the intro in ~42 s; add `new:3227` (a vehicle) and RT for the tunnel ride
   ([boot.md](boot.md) "To the first level").
 
@@ -112,7 +112,7 @@ the racing menus, the shops.
    free each; four pack tracks at 60 were not reached (`aps2`, `aps3` not run): the trophy that reveals them, put on the portal at the open map,
    does not take at 60 (a route step, no fault), so the coverage route keeps them at 30. Repeat starts: `apl1` at 30 and `apa4` at 60 once more each, ok (20 + 20 not run).
 2. Vehicles: the owner's 90 dumps are blank; the garage's upgrades are mapped and shown (shield and weapon, [V]), the mods are
-   not. The garage is the Academy's Upgrade Vehicle Station, opened by the story after Chapter 1, not by the `SKY_LEVEL` save
+   not. The garage is the Academy's Upgrade Vehicle Station, opened by the story after Chapter 1, not by the `ARKEYAN_LEVEL` save
    (found on the disc, not reached in a run: [toybox.md](toybox.md), "The garage"). The Dead state is met [V]; Vehicle 2's prompt and the error state not.
 3. Glyphs: the turbo pictures (`Turbo_A/X/Y`, not met) and the world's 3D prompts but RB (A/Y and B share a face; the others not met in a run, [art.md](art.md), "World prompts").
 4. Two stubs on the boot path: `XamUserReadProfileSettings` and `XMsgCancelIORequest` (answered 0; nothing seen wrong).

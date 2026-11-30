@@ -1,6 +1,6 @@
 #!/bin/bash
 # Imaginite chests added from the launcher (games/imaginators/chests.cpp, launcher #152), twice:
-#   1. a new game to the Academy (SKY_LEVEL=hub_2016, as imaginators_hub.sh) with chests_add.txt already asking for
+#   1. a new game to the Academy (ARKEYAN_LEVEL=hub_2016, as imaginators_hub.sh) with chests_add.txt already asking for
 #      chests of four kinds for slot 0: the game adds them when the Academy is entered, chests.txt shows them and the
 #      request is gone;
 #   2. a continue from the first run's saves: chests.txt shows the same pile from the save, with no request.
@@ -46,9 +46,9 @@ play() { # <run dir> <seconds> [VAR=value ...]
     : > "$R/presses.txt"
     drive "$R/game.log" "$R/presses.txt" & local driver=$!
     local run="env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-      SKYLANDERS_DATA='$R/data' SKY_SETTINGS='$R/none.ini' SKY_LAUNCHER_INI='$R/none.ini' SKY_COLLECTION='$R/collection' \
-      SKY_SAVE_DIR='$R/save' SKY_LOG='$R/game.log' SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_PORTAL=emulated \
-      SKY_PORTAL_PLACE=new:9 SKY_PRESS_FILE='$R/presses.txt' $* \
+      ARKEYAN_DATA='$R/data' ARKEYAN_SETTINGS='$R/none.ini' ARKEYAN_LAUNCHER_INI='$R/none.ini' ARKEYAN_COLLECTION='$R/collection' \
+      ARKEYAN_SAVE_DIR='$R/save' ARKEYAN_LOG='$R/game.log' ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_PORTAL=emulated \
+      ARKEYAN_PORTAL_PLACE=new:9 ARKEYAN_PRESS_FILE='$R/presses.txt' $* \
       nice '$exe' --fps-limit 30 '$iso' > '$R/log' 2>&1 & pid=\$!
       (sleep $secs; kill \$pid; sleep 3; kill -9 \$pid) > /dev/null 2>&1 & timer=\$!
       wait \$pid; { kill \$timer && wait \$timer; } 2>/dev/null"
@@ -75,7 +75,7 @@ pile_checks() { # <run dir> <what>: chests.txt holds slot 0 and the four chests 
 R1=$root/private/runs/$name-new
 mkdir -p "$R1/save"
 printf 'slot=0\nimaginite=2\ngold=1\ntoy_bronze=1\n' > "$R1/save/chests_add.txt"
-play "$R1" "$NEW_SECONDS" SKY_LEVEL=hub_2016
+play "$R1" "$NEW_SECONDS" ARKEYAN_LEVEL=hub_2016
 grep -a -q '^\[level\] 2016/hub_2016/hub_2016 starts' "$R1/game.log" && ok "new game: the Academy starts" ||
     bad "new game: no '[level] 2016/hub_2016/hub_2016 starts'"
 grep -a -q '^\[chests\] added 4 (imaginite=2 gold=1 toy_bronze=1) to slot 0' "$R1/game.log" &&

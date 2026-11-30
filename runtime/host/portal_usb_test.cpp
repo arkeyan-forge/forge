@@ -33,7 +33,7 @@ namespace
         uint8_t address, attributes;
     };
     void AddInterface(std::vector<uint8_t>& out, uint8_t number, uint8_t alternate, uint8_t cls, uint8_t subclass,
-        uint8_t protocol, std::vector<Endpoint> endpoints)
+        uint8_t protocol, const std::vector<Endpoint>& endpoints)
     {
         out.insert(out.end(), { 9, 4, number, alternate, uint8_t(endpoints.size()), cls, subclass, protocol, 0 });
         for (const Endpoint& endpoint : endpoints)
@@ -249,7 +249,7 @@ int main()
     }
 
     {
-        // The log's packets: the bytes up to the last non-zero one; 8 each way, then none (all with SKY_PORTAL_LOG).
+        // The log's packets: the bytes up to the last non-zero one; 8 each way, then none (all with ARKEYAN_PORTAL_LOG).
         const uint8_t packet[32] = { 0x0B, 0x14, 'R', 0x01, 0x28 };
         CHECK(PacketHex(packet, 32) == "0B 14 52 01 28 (32 bytes, zeros after)");
         CHECK(PacketHex(packet, 5) == "0B 14 52 01 28 (5 bytes)");
@@ -260,7 +260,7 @@ int main()
         CHECK(trace.Line(false, packet, 5) == "in 1: 0B 14 52 01 28 (5 bytes)");
         for (int i = 2; i < PacketTrace::Logged; i++)
             trace.Line(true, packet, 32);
-        CHECK(trace.Line(true, packet, 32).find("(later packets: SKY_PORTAL_LOG=1)") != std::string::npos);
+        CHECK(trace.Line(true, packet, 32).find("(later packets: ARKEYAN_PORTAL_LOG=1)") != std::string::npos);
         CHECK(trace.Line(true, packet, 32).empty() && !trace.Line(true, packet, 32, true).empty());
         trace.Reset();
         CHECK(trace.Line(true, packet, 32).rfind("out 1: ", 0) == 0);
@@ -435,7 +435,7 @@ int main()
                       .find("which Arkeyan cannot open (it opens WinUSB devices): use "
                             "WinUSB instead, once, in Device Manager") != std::string::npos);
         for (const WindowsUsbNode& each : { winusb, none, libusb0, libusbK, xbox, xboxNone, xboxLibusbK })
-            CHECK(WindowsDriverProblem(each, false).find("SKY_LIBUSB") == std::string::npos); // never on Windows
+            CHECK(WindowsDriverProblem(each, false).find("ARKEYAN_LIBUSB") == std::string::npos); // never on Windows
         // The Xbox One portal: Windows' own Xbox driver is the route (Windows.Gaming.Input.Custom), WinUSB too.
         WindowsUsbNode xboxOne{ 0x1430, 0x09AA, -1, "xboxgip", "" }, xboxOneWinusb{ 0x1430, 0x09AA, -1, "WinUSB", "" },
             xboxOneLibusb0{ 0x1430, 0x09AA, -1, "libusb0", "" };

@@ -13,7 +13,7 @@
 // ERROR_NOACCESS). Whatever reads into guest memory through a system call calls WillWrite first.
 //
 // Not available (Watch returns 0, the callers hash) without Init (the UWP build does not call it), with
-// SKY_WRITE_WATCH=0, or where the fault hook cannot be installed. SKY_WRITE_WATCH=check: the callers also hash what the watch says is unchanged and count the
+// ARKEYAN_WRITE_WATCH=0, or where the fault hook cannot be installed. ARKEYAN_WRITE_WATCH=check: the callers also hash what the watch says is unchanged and count the
 // differences (none expected).
 #include <cstddef>
 #include <cstdint>
@@ -26,7 +26,7 @@ namespace writewatch
     // `base`, `size`: the guest memory block (page-aligned). Once, before any other call.
     void Init(uint8_t* base, uint64_t size);
     bool Enabled();
-    bool Checking(); // SKY_WRITE_WATCH=check
+    bool Checking(); // ARKEYAN_WRITE_WATCH=check
 
     // Protects the pages holding [data, data + bytes) and returns a stamp for Unchanged, taken once they are all
     // protected: read the data after the call. 0 when the range cannot be watched (outside guest memory, a page

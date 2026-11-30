@@ -378,7 +378,7 @@ bool SDL_SetClipboardText(const char*) { return false; }
 // The UWP host has no keyboard hotkeys: watchers are never called.
 bool SDL_AddEventWatch(SDL_EventFilter, void*) { return true; }
 
-// No keyboard: the Toy Box's nickname field only keeps the name it had, and SKY_TOYBOX_SCRIPT finds no key.
+// No keyboard: the Toy Box's nickname field only keeps the name it had, and ARKEYAN_TOYBOX_SCRIPT finds no key.
 bool SDL_StartTextInput(SDL_Window*) { return true; }
 
 bool SDL_StopTextInput(SDL_Window*) { return true; }
@@ -508,7 +508,7 @@ const char* SDL_GetScancodeName(SDL_Scancode) { return ""; }
 
 SDL_Scancode SDL_GetScancodeFromKey(SDL_Keycode, SDL_Keymod*) { return SDL_SCANCODE_UNKNOWN; }
 
-// No SDL gamepads either (the debug screen's list is empty), and no virtual joystick (SKY_GLYPH_SCRIPT is a desktop
+// No SDL gamepads either (the debug screen's list is empty), and no virtual joystick (ARKEYAN_GLYPH_SCRIPT is a desktop
 // test aid).
 SDL_JoystickID* SDL_GetGamepads(int* count)
 {

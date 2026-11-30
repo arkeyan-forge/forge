@@ -32,6 +32,6 @@ One line per file: [docs/architecture/layout.md](../docs/architecture/layout.md)
 
 ## Gotchas
 
-Every game run isolates the user's files (`SKY_SETTINGS`, `SKY_LAUNCHER_INI`, `SKY_COLLECTION`, `SKY_SAVE_DIR`,
-`SKYLANDERS_DATA`, `SKY_LOG`), see testing.md. Settings and environment variables:
+Every game run isolates the user's files (`ARKEYAN_SETTINGS`, `ARKEYAN_LAUNCHER_INI`, `ARKEYAN_COLLECTION`, `ARKEYAN_SAVE_DIR`,
+`ARKEYAN_DATA`, `ARKEYAN_LOG`), see testing.md. Settings and environment variables:
 [settings.md](../docs/getting-started/settings.md), [debugging.md](../docs/porting/debugging.md).

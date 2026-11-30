@@ -168,29 +168,29 @@ namespace
 
     void Folders(const fs::path& root)
     {
-        SetVariable("SKYLANDERS_DATA", datadir::Text(root / "data"));
-        SetVariable("SKY_PROFILE_DIR", "");
-        SetVariable("SKY_COLLECTION", "");
-        SetVariable("SKY_FIGURES", "");
-        UnsetVariable("SKY_SAVE_DIR");
+        SetVariable("ARKEYAN_DATA", datadir::Text(root / "data"));
+        SetVariable("ARKEYAN_PROFILE_DIR", "");
+        SetVariable("ARKEYAN_COLLECTION", "");
+        SetVariable("ARKEYAN_FIGURES", "");
+        UnsetVariable("ARKEYAN_SAVE_DIR");
         UnsetVariable("SSA_SAVE_DIR");
         EXPECT(wii::portal::SessionFolder("test") == root / "data" / "Test");
         EXPECT(wii::portal::CollectionFolder() == root / "data" / "Collection");
-        SetVariable("SKY_PROFILE_DIR", datadir::Text(root / "profile"));
+        SetVariable("ARKEYAN_PROFILE_DIR", datadir::Text(root / "profile"));
         EXPECT(wii::portal::SessionFolder("test") == root / "profile" / "Test");
-        SetVariable("SKY_SAVE_DIR", datadir::Text(root / "save"));
+        SetVariable("ARKEYAN_SAVE_DIR", datadir::Text(root / "save"));
         EXPECT(wii::portal::SessionFolder("test") == root / "save");
-        SetVariable("SKY_FIGURES", datadir::Text(root / "old collection"));
+        SetVariable("ARKEYAN_FIGURES", datadir::Text(root / "old collection"));
         EXPECT(wii::portal::CollectionFolder() == root / "old collection");
-        SetVariable("SKY_COLLECTION", datadir::Text(root / "Collection"));
+        SetVariable("ARKEYAN_COLLECTION", datadir::Text(root / "Collection"));
         EXPECT(wii::portal::CollectionFolder() == root / "Collection");
-        SetVariable("SKY_PORTAL", "emulated");
-        SetVariable("SKY_PORTAL_PLACE", "new:1");
+        SetVariable("ARKEYAN_PORTAL", "emulated");
+        SetVariable("ARKEYAN_PORTAL_PLACE", "new:1");
         wii::portal::Start();
         EXPECT(g_attached != nullptr && std::string(g_attached->Name()) == "emulated");
         EXPECT(fs::exists(root / "save" / "portal.txt"));
         const std::string state = Read(root / "save" / "portal.txt");
-        SetVariable("SKY_PORTAL", "none");
+        SetVariable("ARKEYAN_PORTAL", "none");
         wii::portal::Start();
         EXPECT(g_attached == nullptr);
         EXPECT(Read(root / "save" / "portal.txt") == state);

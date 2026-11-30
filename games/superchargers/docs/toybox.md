@@ -100,7 +100,7 @@ adapter's `ReadPortalPrompt` (four guest reads a frame); `runtime/` only learnt 
 
 ## Player 2 (2026-11-05) [V]
 Run `scL2` (a continue to the Academy from a saved game, Fiesta and Crypt Crusher on the portal, Eruptor and High Volt in the
-collection; presses written while it runs, `SKY_PRESS_FILE`, and the Toy Box's own script pressing Return every 4 s): a second
+collection; presses written while it runs, `ARKEYAN_PRESS_FILE`, and the Toy Box's own script pressing Return every 4 s): a second
 pad's A shows "JOIN" and joins; the CMagicMoment object goes 2, 3, 18, 5 **with player 1 at `+0x1FC`**, `[toybox] prompt for
 player 2`, the Toy Box opens on "Choose for Player 2", `P2: Eruptor on slot 3`, `the game took Eruptor`, the prompt goes and the
 Toy Box closes; Eruptor plays beside Fiesta with his own HUD. No vehicle was asked for player 2 in the Academy (a player joining
@@ -121,12 +121,12 @@ skipped fmv02 at frame 822 of 1596`).
   and `STO_SKY03_01`). Its two lines: "Only a SuperCharger Skylander can customize vehicles." and "Come back later to upgrade and
   customize your SuperCharger!". Persephone's quest `STO_UPGRADE_01` hands over to Sharpfin ("Vehicles can be upgraded and also, but
   not with fairy magic").
-- **Why the lobby test's save does not get there** [V]: that save enters the Academy through `SKY_LEVEL=academy`, past Chapter 1;
+- **Why the lobby test's save does not get there** [V]: that save enters the Academy through `ARKEYAN_LEVEL=academy`, past Chapter 1;
   Cali says "Incorrect Hub State. Don't Debug Here." and Flynn only offers Chapter 1. The station needs a save made by the story:
   Chapter 1 finished at least, which quest opens it not known [?].
 - **The pause menu does not buy** [V] (run `gar2`): Crypt Crusher with 5000 gearbits (written by `ArkeyanFigureTest --edit <file> -
   sfxp=5000`, the game shows 5000) gets the Upgrades screen with Back only.
-- **Chapter 1 by remote steering stalled** (runs `gar1`-`gar3`, `SKY_PRESS_FILE` and `SKY_TOYBOX_SCRIPT_FILE`, a frame every 3 s):
+- **Chapter 1 by remote steering stalled** (runs `gar1`-`gar3`, `ARKEYAN_PRESS_FILE` and `ARKEYAN_TOYBOX_SCRIPT_FILE`, a frame every 3 s):
   past the first arena and the cage tops, a level 20 High Volt is held in place by a spearman in the second arena. A player, or a
   route recorded once by hand, is the way to the station.
 

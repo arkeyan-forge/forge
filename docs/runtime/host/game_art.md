@@ -163,7 +163,7 @@ Each: `title_icon.png` is the dashboard icon of `default.xex` (its XDBF resource
 <data>/<Game>/portraits/icons/     the cards' element and type icons, <key>.png
 <data>/<Game>/portraits/hats/      the hats' icons, <material>.png (catalogue "hat_icons")
 ```
-- `<data>` is the shared data folder (`datadir.h`, `SKYLANDERS_DATA` for tests); `SKY_PORTRAITS` overrides the
+- `<data>` is the shared data folder (`datadir.h`, `ARKEYAN_DATA` for tests); `ARKEYAN_PORTRAITS` overrides the
   portraits folder (tests).
 - **Kept:** a second `Extract` reads nothing when everything is there (0.00 s). `manifest.ini`'s `version` is
   `CacheVersion` in `game_art.cpp`: bump it when a picture is read or composed differently, and the logo and background
@@ -316,6 +316,6 @@ are of a version the tables mark [?] and turn out different (fix the row), or it
   portrait and 200 artwork mappings, 4 s the first time ([its art.md](../../../games/swapforce/docs/art.md)). The first Giants extraction takes about 10 s (the artworks: 8 s, 60 MB); later ones read nothing. The
   artworks are their own part (`art::Artworks`, in `art::All`): Arkeyan Launcher reads them while it checks the disc (its
   worker thread); the in-game Toy Box asks for `art::Portraits` only, so its first opening does not wait for them.
-- Arkeyan Launcher's `ArkeyanLauncherTest` with `SKY_LAUNCHER_TEST_GIANTS_ISO`: the same through the launcher's provider, and the
+- Arkeyan Launcher's `ArkeyanLauncherTest` with `ARKEYAN_LAUNCHER_TEST_GIANTS_ISO`: the same through the launcher's provider, and the
   rule (Eruptor on each game, LightCore Eruptor, Jet-Vac on SSA).
 - A game run: `[toybox] 123 portraits in <data>/Giants/portraits` (81 for SSA) when the Toy Box first opens.

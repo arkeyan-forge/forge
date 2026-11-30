@@ -1,6 +1,6 @@
 // ArkeyanArtTest: the disc picture readers (docs/runtime/host/game_art.md). Without arguments it needs no game data: every
 // format is checked on synthetic fixtures built here. With SSA_ISO, GIANTS_ISO and/or SWAPFORCE_ISO set (read only) it
-// also reads each game's pictures into a scratch data folder (SKYLANDERS_DATA, set it to a scratch folder) and checks
+// also reads each game's pictures into a scratch data folder (ARKEYAN_DATA, set it to a scratch folder) and checks
 // what it got.
 //   ./ArkeyanArtTest [--keep]            --keep: leave the scratch pictures to look at
 #include "host/art/alchemy_archive.h"
@@ -650,7 +650,7 @@ namespace
     {
         std::filesystem::path folder = scratch / "rule";
         std::filesystem::create_directories(folder);
-        SetVariable("SKY_PORTRAITS", datadir::Text(folder));
+        SetVariable("ARKEYAN_PORTRAITS", datadir::Text(folder));
         collection::Image square{ 4, 4, std::vector<uint32_t>(16, 0xFF336699) };
         for (const char* name : { "toy_eruptor_hud", "eruptor", "eruptor_lightcore", "eagle" })
             CHECK(collection::SavePng(square, datadir::Text(folder / (std::string(name) + ".png"))));
@@ -661,7 +661,7 @@ namespace
         if (eruptor == nullptr || jetVac == nullptr)
             return;
         auto file = [](const std::string& path) { return std::filesystem::path(path).filename().string(); };
-        // One folder for every game (SKY_PORTRAITS): Spyro's Adventure's name for Eruptor first, its game.
+        // One folder for every game (ARKEYAN_PORTRAITS): Spyro's Adventure's name for Eruptor first, its game.
         CHECK(file(collection::PortraitPath("giants", *eruptor)) == "toy_eruptor_hud.png");
         CHECK(file(collection::PortraitPath("ssa", *eruptor)) == "toy_eruptor_hud.png");
         CHECK(file(collection::PortraitPath("giants", *eruptor, 0x1206)) == "eruptor_lightcore.png");
@@ -710,7 +710,7 @@ namespace
             named = named && toy != nullptr && variant && !name.empty();
         }
         CHECK(named);
-        SDL_unsetenv_unsafe("SKY_PORTRAITS");
+        SDL_unsetenv_unsafe("ARKEYAN_PORTRAITS");
     }
 
     // --- The discs (optional) --------------------------------------------------------------------------------------
@@ -1265,14 +1265,14 @@ void TestDiscLanguages()
     CHECK((art::SplitLanguages("en,,fr,") == V{ "en", "fr" }) && art::SplitLanguages("").empty());
 }
 
-#ifdef SKY_ACCENTS_TEST
+#ifdef ARKEYAN_ACCENTS_TEST
 int TestAccentedRuntimePaths(const std::filesystem::path& scratch);
 int AccentedRuntimeCase();
 #endif
 
 int main(int argc, char** argv)
 {
-#ifdef SKY_ACCENTS_TEST
+#ifdef ARKEYAN_ACCENTS_TEST
     if (argc > 1 && strcmp(argv[1], "--accents-case") == 0)
         return AccentedRuntimeCase();
 #endif
@@ -1293,19 +1293,19 @@ int main(int argc, char** argv)
     art::Image noLogo;
     CHECK(!art::ReadLogo("ssa", huge, noLogo));
 
-    // Scratch data folder: SKYLANDERS_DATA if set (the harness sets one), else a temporary one.
+    // Scratch data folder: ARKEYAN_DATA if set (the harness sets one), else a temporary one.
     std::filesystem::path scratch;
     bool temporary = false;
-    if (const char* data = getenv("SKYLANDERS_DATA")) // NOLINT(concurrency-mt-unsafe)
+    if (const char* data = getenv("ARKEYAN_DATA")) // NOLINT(concurrency-mt-unsafe)
         scratch = datadir::FromText(data);
     else
     {
         temporary = true;
         scratch = std::filesystem::temp_directory_path() / "ArkeyanArtTest";
-        SetVariable("SKYLANDERS_DATA", datadir::Text(scratch));
+        SetVariable("ARKEYAN_DATA", datadir::Text(scratch));
     }
     std::filesystem::create_directories(scratch);
-#ifdef SKY_ACCENTS_TEST
+#ifdef ARKEYAN_ACCENTS_TEST
     g_failures += TestAccentedRuntimePaths(scratch);
     for (const auto* name : { u8"données-é", u8"データ" })
     {

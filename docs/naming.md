@@ -8,7 +8,8 @@ The licence holder is **the Arkeyan contributors**.
 
 The project was called SSARecomp, then Skylanders-Recomp, before Arkeyan. The launcher was Skylauncher.
 The builder was SSABuild through 0.5.x and SkyBuild from 0.6.0 to 0.7.2; it became Arkeyan-Builder in 0.8.0.
-The shared libraries, tests and build variables adopted Arkeyan names on 2026-11-09.
+The shared libraries, tests and build variables adopted Arkeyan names on 2026-11-09, the environment variables and
+the CMake options (`ARKEYAN_*`, formerly `SKY_*`) on 2026-11-30.
 
 ## Compatibility identifiers
 
@@ -17,7 +18,7 @@ These names remain because installed files, settings or package identities depen
 | Identifier | Reason |
 |---|---|
 | `SKY_*`, `SKY_LAUNCHER_*`, `SKYLANDERS_DATA`; older `SSA_*`, `SKYLAUNCHER_*`, `SSA_LAUNCHER_*` | Former spellings of the `ARKEYAN_*` and `ARKEYAN_LAUNCHER_*` environment variables, read when the current one is unset (`runtime/host/env.h`) |
-| Cached CMake `SSA_<X>` options | Migrated once to `ARKEYAN_<X>`; `SSA_ISO` still names SSA's disc |
+| Cached CMake `SSA_<X>` and `SKY_<X>` options | Migrated once to `ARKEYAN_<X>` (`cmake/OlderNames.cmake`); `SSA_ISO` still names SSA's disc |
 | `SSARecomp`, `SGRecomp`, `SSFRecomp`, `TTRecomp` executable names | The launcher accepts older installs until a rebuild writes the game's full title |
 | `SSARecomp` data folder and `SSARecomp.log` | Migration inputs; new logs are `Arkeyan.log` |
 | `SSABuild`, `ssabuild-work`, `ssabuild-ready.txt` | Older kit executable, work folder and compiler marker; existing caches remain usable |

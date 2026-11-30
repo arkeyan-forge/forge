@@ -131,7 +131,7 @@ def summary(a, b, output=print):
 
 
 def events(path):
-    """Per-frame counters and the notes in order, from a SKY_NETPLAY_EVENTS log."""
+    """Per-frame counters and the notes in order, from a ARKEYAN_NETPLAY_EVENTS log."""
     counts, notes = {}, []
     with open(path, encoding="utf-8", errors="replace") as file:
         for line in file:
@@ -256,7 +256,7 @@ def main():
     parser.add_argument("b", nargs="?")
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--summary", action="store_true", help="differing blocks per heap in every sidecar frame")
-    parser.add_argument("--events", action="store_true", help="compare two SKY_NETPLAY_EVENTS logs")
+    parser.add_argument("--events", action="store_true", help="compare two ARKEYAN_NETPLAY_EVENTS logs")
     args = parser.parse_args()
     if args.self_test:
         self_test()

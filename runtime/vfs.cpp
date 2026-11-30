@@ -278,7 +278,7 @@ std::vector<std::pair<std::string, const DiscFileSystem::Entry*>> DiscFileSystem
 
 namespace
 {
-    // Test aid (SKY_TEST_READ_FAIL=<name>:<n>[:<attempts>]): the n-th read (from 1) of the files whose disc name holds
+    // Test aid (ARKEYAN_TEST_READ_FAIL=<name>:<n>[:<attempts>]): the n-th read (from 1) of the files whose disc name holds
     // <name> (any case) fails its first <attempts> attempts (default 1), as a host read failing for a moment would.
     // Returns how many attempts of this read fail.
     uint32_t TestReadFailures(const std::string& name)
@@ -290,7 +290,7 @@ namespace
         };
         static const Aid aid = [] {
             Aid parsed;
-            const char* value = skyenv::Get("SKY_TEST_READ_FAIL");
+            const char* value = skyenv::Get("ARKEYAN_TEST_READ_FAIL");
             const char* colon = value != nullptr ? strchr(value, ':') : nullptr;
             if (colon == nullptr)
                 return parsed;

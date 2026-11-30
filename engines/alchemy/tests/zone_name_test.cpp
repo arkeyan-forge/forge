@@ -1,4 +1,4 @@
-// Checks SKY_LEVEL's zone name for the zone-request games (engines/alchemy/zone_name.h): a map's name, a full zone path,
+// Checks ARKEYAN_LEVEL's zone name for the zone-request games (engines/alchemy/zone_name.h): a map's name, a full zone path,
 // the values refused. No game data. usage: ArkeyanZoneNameTest
 #include "zone_name.h"
 #include <cstdio>

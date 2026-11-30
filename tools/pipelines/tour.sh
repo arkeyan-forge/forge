@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Makes the pipeline baseline (docs/runtime/gpu/pipeline_cache.md): every level of the disc in a headless, silent run of the
-# fast recipe (docs/getting-started/testing.md) started there with SKY_LEVEL, a different figure each run, walking, attacking and opening
+# fast recipe (docs/getting-started/testing.md) started there with ARKEYAN_LEVEL, a different figure each run, walking, attacking and opening
 # the pause menu; then merges every run's pipelines.bin with the current baseline.
 #
 #   tools/pipelines/tour.sh <disc .iso> <work dir> [<figure folder>] [<parallel runs, default 2>]
@@ -42,9 +42,9 @@ run() # <level> <figure>
 {
     local dir="$work/runs/$1"
     rm -rf "$dir"; mkdir -p "$dir"; cp -R "$figures" "$dir/figures"
-    SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null SKY_SAVE_DIR="$dir" \
-        SKY_SKIP_MOVIES=1 SKY_PRESS="$press" SKY_PORTAL=emulated SKY_FIGURES="$dir/figures" SKY_PORTAL_PLACE="$2" \
-        SKY_LEVEL="$1" "$exe" "$iso" > "$dir.log" 2>&1 & local pid=$!
+    SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null ARKEYAN_SAVE_DIR="$dir" \
+        ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS="$press" ARKEYAN_PORTAL=emulated ARKEYAN_FIGURES="$dir/figures" ARKEYAN_PORTAL_PLACE="$2" \
+        ARKEYAN_LEVEL="$1" "$exe" "$iso" > "$dir.log" 2>&1 & local pid=$!
     (sleep $seconds; kill $pid 2>/dev/null; sleep 3; kill -9 $pid 2>/dev/null) & wait $pid || true
     echo "$1 ($2): $(grep -c 'built at draw time' "$dir.log" || true) new pipelines (not in the list yet)"
 }

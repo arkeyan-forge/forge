@@ -131,8 +131,8 @@ namespace
 
 int main()
 {
-    // A scratch collection, never the player's: in SKYLANDERS_DATA (test_all sets a scratch one), else the temporary folder.
-    const char* data = getenv("SKYLANDERS_DATA");
+    // A scratch collection, never the player's: in ARKEYAN_DATA (test_all sets a scratch one), else the temporary folder.
+    const char* data = getenv("ARKEYAN_DATA"); // NOLINT(concurrency-mt-unsafe): one thread
     std::string scratch =
         (data != nullptr && *data ? std::string(data) : std::filesystem::temp_directory_path().string()) +
         "/ArkeyanToyboxTrapTest";
@@ -140,13 +140,13 @@ int main()
     std::filesystem::remove_all(scratch, ignored);
     std::filesystem::create_directories(scratch, ignored);
 #ifdef _WIN32
-    _putenv_s("SKY_COLLECTION", (scratch + "/Collection").c_str());
-    _putenv_s("SKY_FIGURES", "");
-    _putenv_s("SKY_MIGRATE_FROM", "");
+    _putenv_s("ARKEYAN_COLLECTION", (scratch + "/Collection").c_str());
+    _putenv_s("ARKEYAN_FIGURES", "");
+    _putenv_s("ARKEYAN_MIGRATE_FROM", "");
 #else
-    setenv("SKY_COLLECTION", (scratch + "/Collection").c_str(), 1);
-    unsetenv("SKY_FIGURES");
-    unsetenv("SKY_MIGRATE_FROM");
+    setenv("ARKEYAN_COLLECTION", (scratch + "/Collection").c_str(), 1); // NOLINT(concurrency-mt-unsafe)
+    unsetenv("ARKEYAN_FIGURES"); // NOLINT(concurrency-mt-unsafe)
+    unsetenv("ARKEYAN_MIGRATE_FROM"); // NOLINT(concurrency-mt-unsafe)
 #endif
     const Game* game = Catalogue::Get().FindGame("trapteam");
     CHECK(game != nullptr && game->villains.size() == 46);

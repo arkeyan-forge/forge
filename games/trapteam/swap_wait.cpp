@@ -5,7 +5,7 @@
 // shown (+16976, written by D3D's vertical blank callback at a pending swap's blank) until they are equal. Unlike Swap
 // Force's, the loop is inlined, so the hook is a mid-instruction one at its top (config/TrapTeam.toml): while a swap is
 // still pending it waits for the next graphics interrupt's callback, then the loop reads the count as the spin would. It
-// was 36 % of the render thread in the hub. SKY_SWAP_WAIT=0 keeps the spin (to measure).
+// was 36 % of the render thread in the hub. ARKEYAN_SWAP_WAIT=0 keeps the spin (to measure).
 #include "host/env.h"
 #include "kernel/video.h"
 #include "memory.h"
@@ -23,7 +23,7 @@ void TrapTeamSwapWait(PPCRegister& r10, PPCRegister& r11);
 void TrapTeamSwapWait(PPCRegister& r10, PPCRegister& r11)
 {
     static const bool wait = [] {
-        const char* v = skyenv::Get("SKY_SWAP_WAIT");
+        const char* v = skyenv::Get("ARKEYAN_SWAP_WAIT");
         return v == nullptr || v[0] != '0';
     }();
     if (!wait)

@@ -398,7 +398,7 @@ finish() { # <kit dir> <windows|macos|linux>
 # The edition finder's fingerprints of each game's addresses.h (docs/tools/edition_finder.md): hashes of our own disc's
 # functions, never their bytes, into private/editions/<game>.txt and then the kit. Needs the disc (SSA_ISO...,
 # GIANTS_ISO, SWAPFORCE_ISO, TRAPTEAM_ISO, SUPERCHARGERS_ISO, IMAGINATORS_ISO) and the game's library (its function
-# starts: private/libs/<game>/libSSARecompLib.a); a game without them ships none, and the
+# starts: private/libs/<game>/libArkeyanRecompLib.a); a game without them ships none, and the
 # report of a disc of another code then lists no address.
 # Only where the discs are (the Linux kit runs this script again in a container, with neither discs nor a host
 # compiler): there the fingerprints made before, in private/editions/, go in the kit as they are.
@@ -416,12 +416,12 @@ if [ $layout_record = OFF ] && [ -n "${SSA_ISO:-}${GIANTS_ISO:-}${SWAPFORCE_ISO:
             trapteam) disc=${TRAPTEAM_ISO:-} ;; superchargers) disc=${SUPERCHARGERS_ISO:-} ;; *) disc=${IMAGINATORS_ISO:-} ;;
         esac
         # Without the disc (the container has none) the fingerprints made before are kept.
-        if [ -n "$disc" ] && [ -f "$disc" ] && [ -f "private/libs/$g/libSSARecompLib.a" ]; then
-            "$host/tools/arkeyan-builder/ArkeyanEditionPrints" "$disc" "private/libs/$g/libSSARecompLib.a" \
+        if [ -n "$disc" ] && [ -f "$disc" ] && [ -f "private/libs/$g/libArkeyanRecompLib.a" ]; then
+            "$host/tools/arkeyan-builder/ArkeyanEditionPrints" "$disc" "private/libs/$g/libArkeyanRecompLib.a" \
                 "games/$g/addresses.h" "private/editions/$g.txt" || exit 1
         else
             [ -f "private/editions/$g.txt" ] ||
-                echo "warning: no disc or private/libs/$g/libSSARecompLib.a for $g: its kit has no edition fingerprints" >&2
+                echo "warning: no disc or private/libs/$g/libArkeyanRecompLib.a for $g: its kit has no edition fingerprints" >&2
         fi
     done
 fi

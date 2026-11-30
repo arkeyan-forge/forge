@@ -20,13 +20,13 @@
   Found with `sample` and `tools/perf/sample_threads.py` on the stuck process. The other games poll once per round and are
   unaffected by the interval (12 ms and more); to be confirmed by the harness [?].
 - **Without a shader cache** the game boots and every draw is skipped (`[render] no translated ...`): one run with
-  `SKY_DUMP_SHADERS` gives the first containers (69 by the title, 225 by the tutorial's start), `build_cache.sh` takes about
+  `ARKEYAN_DUMP_SHADERS` gives the first containers (69 by the title, 225 by the tutorial's start), `build_cache.sh` takes about
   15 s, a relink 30 s. 189 of 225 translate; 36 vertex shaders stop on `TexCoord 8`.
 - **Hooks**: D3D (11) and XMA (8) from Giants' inventory (27 strict), `LzmaDec_DecodeReal`, `BinkOpen`, `BinkClose` from
-  an 80-instruction loose match of Swap Force's (`addresses.h`). `SKY_LZMA_CHECK=1` over a whole run to the tutorial: 0 calls differ,
+  an 80-instruction loose match of Swap Force's (`addresses.h`). `ARKEYAN_LZMA_CHECK=1` over a whole run to the tutorial: 0 calls differ,
   so the LZMA hook is right [V]. Every Alchemy engine hook of Swap Force (zone, language, string, font, ultrawide, save
   task) is **not found** by the same match: those functions changed (or moved), re-find them by hand.
-- **Portal traffic** (`SKY_PORTAL_LOG=1`): `R` (answered `02 1B`, accepted), `A 00`/`A 01`, `S`, then `V 00 01 3F` (4 bytes, later
+- **Portal traffic** (`ARKEYAN_PORTAL_LOG=1`): `R` (answered `02 1B`, accepted), `A 00`/`A 01`, `S`, then `V 00 01 3F` (4 bytes, later
   `V 00 01 19`), `L 01`, `C`, and `J side r g b D0 07` (a 2 s fade, little endian) every few seconds on the title. `V`, `L`, `J` are
   ignored with one log line each; no `M` yet (no trap, no villain) [V].
 
@@ -39,7 +39,7 @@
   captured; with a fresh profile the story starts at once, or an A passed it [?].
 - **Fault in the first level: the video pool is full** [V] (2026-10-30). `Fault (signal 10 bus) at guest address 0x00000060` on the render
   thread, in `sub_8258B7E0` (a `memcpy`) called from `sub_823F0128`, which copies each vertex buffer of a mesh into memory it takes from a pool.
-  Followed with `SKY_ALLOC_LOG=1` and temporary hooks on the game's own allocator (not committed):
+  Followed with `ARKEYAN_ALLOC_LOG=1` and temporary hooks on the game's own allocator (not committed):
   - **Nothing we provide returned 0**: 3063 `MmAllocatePhysicalMemoryEx` and 4 `NtAllocateVirtualMemory` calls, all non-zero; the five new imports
     are not involved ([kernel_exports.md](../../../docs/runtime/xbox360/kernel_exports.md)); a memory-limit "out of memory" line never appeared.
   - The null comes from the game's pool: `sub_823658D8` (allocate in pool `0xA003A278`, the 298 MB video pool of `alchemy.xml`'s `vramSize`)
@@ -56,7 +56,7 @@
     asks for the 160 MB block (`sub_82366070`'s caller above `sub_823655A4`) and what sizes it. The store watch was not needed.
 
 ## Memory queries (2026-10-30) [V]
-`SKY_ALLOC_LOG=1`, a run to the first level's load; the game's import table has these memory queries (`MmQueryStatistics` and the Win32-style
+`ARKEYAN_ALLOC_LOG=1`, a run to the first level's load; the game's import table has these memory queries (`MmQueryStatistics` and the Win32-style
 `GlobalMemoryStatus` are not in it; `XboxHardwareInfo` is a data export with no memory size):
 
 | Import | Calls | What it returns here | What a 512 MB console returns | Does the 160 MB block follow? |
@@ -71,12 +71,12 @@ inside it (160 MB and the others) are asked for by `sub_82366070`'s callers with
 160 MB, and whether the console's `MmAllocatePhysicalMemoryEx` of 28-byte large-page blocks costs 64 KB each as ours does (about 3000 of them were live at the peak) [?].
 
 ## Past the "Place a Skylander" prompt (2026-10-30) [V]
-Figure: a blank **Trap Master**, Gusto (type 450, Air), made and placed by `SKY_PORTAL_PLACE=new:450` with `SKY_PORTAL=emulated` (`ArkeyanFigureTest` reads it as valid). The game
+Figure: a blank **Trap Master**, Gusto (type 450, Air), made and placed by `ARKEYAN_PORTAL_PLACE=new:450` with `ARKEYAN_PORTAL=emulated` (`ArkeyanFigureTest` reads it as valid). The game
 **accepts it**: no "wrong portal" screen, no "301" error. Portal log: `R` answered `02 1B`; then `Q 51 20` (the first read, answered with block 0), `Q 51 10 <block>` for 52 reads
 and 23 `W` writes in a run (block 1 holds `C2 01`, the toy type 450 as a little-endian variant word); `J` (the light, 145 per run) and `V`/`L` stay unanswered, `M` never comes.
 The prompt ("PLAYER ONE, PLACE A SKYLANDER ON THE TRAPTANIUM PORTAL") disappears and the game goes through a vortex loading effect into the level.
 
-Frames of `level_313_tutorial` (level opened at 59.6 s, `SKY_DUMP_FRAME=<s>`, presses: A every 4 s, left stick up/right/down in turns from 106 s), 30 fps (frame median
+Frames of `level_313_tutorial` (level opened at 59.6 s, `ARKEYAN_DUMP_FRAME=<s>`, presses: A every 4 s, left stick up/right/down in turns from 106 s), 30 fps (frame median
 33.3 ms, p95 33.4-33.7 ms, 1450-1740 draws), no `[guard]`, no fault, no missing file beyond the empty-name probes `\item\.arc`/`.bld` (as at the title):
 
 | Run, second | Picture (`private/runs/<run>/shot.png`) | What is drawn |
@@ -91,7 +91,7 @@ The player **moves**: the scripted stick input changes his place and the camera 
 text boxes, music and voices (disk audio only), a second Skylander, a trap. No trap was met in 190 s of play.
 
 ## The first trap: not reached (2026-10-30) [V]
-Runs with `SKY_LEVEL` and a scripted play (A every 4 s, then the left stick in turns, X and Y; `private/runs/p1`-`p5/s<seconds>.png`), Gusto on the emulated portal:
+Runs with `ARKEYAN_LEVEL` and a scripted play (A every 4 s, then the left stick in turns, X and Y; `private/runs/p1`-`p5/s<seconds>.png`), Gusto on the emulated portal:
 - **Too many traps:** with Gusto and ten traps (one of each element, 10 `new:21x` figures) the game shows **"There are too many Traps on the Traptanium Portal."** over the vortex
   and stays there (`p1/s130.png`, `s220.png`); with Gusto and one trap (`new:210:3002`, a Magic Trap) it plays. The limit is below ten; its exact value is not measured [?].
 - **The tutorial** (`level_313_tutorial`, 600 s, `p3`): Gusto walks and jumps along the path, coins 0 to 21, the HUD stays right (health 400, level 1); no enemy, no trap request in 600 s.
@@ -103,20 +103,20 @@ Runs with `SKY_LEVEL` and a scripted play (A every 4 s, then the left stick in t
 - Frame rate 30 fps throughout, no `[guard]`, no fault.
 
 **First blocker:** a villain has to be met and beaten, then its capture screen answered; a scripted walk without a map does not get there. It needs a recorded input script
-(a human run, `SKY_PRESS_FILE` or a stick recording) to the first villain, or the owner playing once with the trap on the portal. Both are settled by
+(a human run, `ARKEYAN_PRESS_FILE` or a stick recording) to the first villain, or the owner playing once with the trap on the portal. Both are settled by
 [the first capture](#the-first-capture-2026-11-02-v): the villain field and `M`.
 
 ### Second attempt, played by hand (2026-11-01) [V]
-A run steered live (`SKY_PRESS_FILE` lines, a frame every 2 s looked at between presses; Gusto and one empty Magic trap on the emulated portal, `level_313_tutorial`), 1 h of play over four starts. **No villain was met and no capture was reached.**
+A run steered live (`ARKEYAN_PRESS_FILE` lines, a frame every 2 s looked at between presses; Gusto and one empty Magic trap on the emulated portal, `level_313_tutorial`), 1 h of play over four starts. **No villain was met and no capture was reached.**
 - **The portal takes one trap.** Gusto plus two traps (Magic and Water) already shows "There are too many Traps on the Traptanium Portal." (as with four and with ten); Gusto plus one plays [V]. Anything that needs a second element has to restart the game: there is no way to swap a trap live from the press file.
 - **The tutorial is playable by hand** [V]: Buzz's dialogue (A), barrels (X), the plank bridges (jump, hold the stick and press A for 0.4 s), a cannon whose hint says "Press RT to fire cannon" (RT launches Gusto over the stone gate to a chest and a rope bridge, with turtle enemies on balloons further on), a hint that each chapter holds 3 chests. The orange path east of Buzz and the river below the chest are dead ends: Gusto falls off the island and returns to a checkpoint (a blue pad at the cave mouth), over and over. The coin cave the first attempt ended in is that river bed [?] (same look, not proved the same place).
 - **Stick input is camera-relative and the camera turns by itself**, so blind steps drift; a press shorter than a game frame is lost: hold taps 0.3-0.4 s. At a load average of 28-50 (other lanes building) the game ran at about 0.6 game seconds per second, so every hold lasted that much less in game time: judge the pace from the frames, not the clock.
 - **Game writes seen** [V]: Gusto's tag is rewritten by the game in a run (52 `W`, gold 12, "452 s played", valid, sequence 5, read back by `ArkeyanFigureTest <dump>`); the empty trap's file is not touched (sequence 1, count 0), as in the first attempt. No `M`.
-- **Press script** (`runtime/host/input.cpp`, [input.md](../../../docs/runtime/xbox360/input.md)): `lb`, `rb`, `lt` and `rt` now exist in `SKY_PRESS` and `SKY_PRESS_FILE` (the cannon needed RT; the docs said the shoulders were missing).
-- **Not done [?]:** the first villain, which element and which level it is in, the trap prompt, the capture write, the reload, the evolved villain, the lost-and-caught-again case. The next try needs either a recorded route to the first villain (a person's run through the chapter, as a `SKY_PRESS` script with times) or a way to see the player's place; with the 0.6 game speed under load, a route should be recorded on an idle machine.
+- **Press script** (`runtime/host/input.cpp`, [input.md](../../../docs/runtime/xbox360/input.md)): `lb`, `rb`, `lt` and `rt` now exist in `ARKEYAN_PRESS` and `ARKEYAN_PRESS_FILE` (the cannon needed RT; the docs said the shoulders were missing).
+- **Not done [?]:** the first villain, which element and which level it is in, the trap prompt, the capture write, the reload, the evolved villain, the lost-and-caught-again case. The next try needs either a recorded route to the first villain (a person's run through the chapter, as a `ARKEYAN_PRESS` script with times) or a way to see the player's place; with the 0.6 game speed under load, a route should be recorded on an idle machine.
 
 ## The first capture (2026-11-02) [V]
-A live run (`SKY_PRESS_FILE`, a frame every 2 s looked at between presses) from a fresh save, Gusto and an **empty Life Trap** (`new:217:3003`, Oak Eagle) on
+A live run (`ARKEYAN_PRESS_FILE`, a frame every 2 s looked at between presses) from a fresh save, Gusto and an **empty Life Trap** (`new:217:3003`, Oak Eagle) on
 the emulated portal, after the speaker fix ([portal.md](../../../docs/runtime/host/portal.md#the-speaker-trapteam-v-2026-11-02)). Runs `v1`-`v4` under
 `private/runs/`; frames `shots/`, Toy Box pictures `tbshots_*.png`, presses `presslog.txt`.
 - **The first villain is Sheep Creep (Life, storage id 20)**, in `level_313_tutorial` itself: its intro cutscene (`313_sheepintro_igc_stream`) plays at
@@ -132,15 +132,15 @@ the emulated portal, after the speaker fix ([portal.md](../../../docs/runtime/ho
   `C2 FF A3 80 FF`, where copy B has `C2 FF 01 80 FF`: the byte `0x132` changes on a capture, meaning unknown [?]). Test: `ArkeyanFigureTest` `TestTrapCapture`.
 - **Playing the villain** [V]: LT turns Gusto into Sheep Creep (HUD "Sheep Creep", purple bar), it moves and attacks; LT again gives Gusto back. The game
   opens `\character\1020_sheep.arc` and `ally_icon_1020` when it reads the full trap.
-- **Off and on** [V]: through the Toy Box (`SKY_TOYBOX_SCRIPT_FILE`, live items): the trap's sheet says "Holds Sheep Creep"; "Take off Trap" while Gusto
+- **Off and on** [V]: through the Toy Box (`ARKEYAN_TOYBOX_SCRIPT_FILE`, live items): the trap's sheet says "Holds Sheep Creep"; "Take off Trap" while Gusto
   plays: the game goes on with Gusto, no prompt; "Put on Trap": `Trap: the game took Oak Eagle (slot 1, 0.1 s after the change)`, the villain's icon is
   back in the HUD and LT plays Sheep Creep again. Taken off while Sheep Creep plays: the game gives Gusto back at once, no prompt either. The file is not
   rewritten by these (identical to the capture).
-- **Restart** [V] (`v3`, the same collection and save, no `SKY_PORTAL_PLACE`): `2 figure(s) back on the portal`, the game loads `1020_sheep.arc` while the
+- **Restart** [V] (`v3`, the same collection and save, no `ARKEYAN_PORTAL_PLACE`): `2 figure(s) back on the portal`, the game loads `1020_sheep.arc` while the
   level loads, Gusto keeps his 123 coins, the HUD shows Sheep Creep's icon, and LT plays Sheep Creep.
 - **Repeat it:** `TRAPTEAM_ISO=<disc> tools/regress/trapteam_capture.sh [<run>]`: the route (`tools/regress/trapteam_capture.route`, presses timed
   from the moment the tutorial level opens) then the restart, with log and dump checks. The route is played as Toy Box script items on the game's
-  frame clock (`SKY_TOYBOX_CLOCK=frames`, [figures.md](../../../docs/runtime/host/figures.md)): replayed on the wall clock (`v4`), it drifted at once
+  frame clock (`ARKEYAN_TOYBOX_CLOCK=frames`, [figures.md](../../../docs/runtime/host/figures.md)): replayed on the wall clock (`v4`), it drifted at once
   because other lanes held the game at 3-18 fps for a minute (Buzz's first line still on screen at 440 s; v2 ran at 30). On the frame clock
   (`cap1`, 2026-11-02): **PASS**, 6 of 6 checks; Sheep Creep's intro at 764.8 s of the run (762.6 s in `v2`), the capture at 1170 s (1180 s), and
   both end pictures (`capture/toybox_end.png`, `restart/toybox_end.png`) show Sheep Creep played.
@@ -151,10 +151,10 @@ the emulated portal, after the speaker fix ([portal.md](../../../docs/runtime/ho
   (the likely trap request), the Gulper, a real portal's speaker (the sound blocks are still dropped).
 
 ## Language (2026-10-31) [V]
-`[trapteam] language` (`--language`, `SKY_LANGUAGE`) picks the text and, by default, the voices. Independent `voice_language` is now wired through the adapter; implementation, static evidence and the required real-run checks: [LB and independent voices](#lb-and-independent-voices). Code: `games/trapteam/language.cpp`.
+`[trapteam] language` (`--language`, `ARKEYAN_LANGUAGE`) picks the text and, by default, the voices. Independent `voice_language` is now wired through the adapter; implementation, static evidence and the required real-run checks: [LB and independent voices](#lb-and-independent-voices). Code: `games/trapteam/language.cpp`.
 - **How the title picks.** Every archive (`<name>.bld`, 653 characters and the levels) holds one `<LANGUAGE>.pak` per language of the disc: the English and German disc `ENGLISH` and `GERMAN`, the French and Dutch disc `FRENCH` and `DUTCH` (the two discs have the same 2133 file names, only the sizes and these entries differ; the voice lines of a pack are the `<character>/german/vo_*.wav` entries of the `.arc`, English being the unmarked ones). The language chooser `sub_821D29B8` reads the **console language** (`XGetLanguage`, wrapped by `sub_8258A230`) and the locale (`XamGetLocaleEx`, a stub that answers 0), tests which `3d_font_msg_<language>` files and packs exist, and keeps German for console language 3 and Dutch for 16, French for 4; **any other console language gives English, or French on the French and Dutch disc** (so our English console language showed French there with `nl`, the first run of this work: the text, the chapter screen and the font `3d_font_msg_french`). `Language_Get` (`sub_823229A0`, 17 cases of the same console language) makes the IG_CORE_LANGUAGE value (English 6, French 8, German 9, Dutch 5...: the enum's names sorted, `ARABIC` 0 ... `SPANISH` 21, `SPANISH_MEXICAN` 22, `SWEDISH` 23, `TAIWANESE` 24, `TURKISH` 25) that the app object keeps.
 - **Hooks.** `Console_Language` (`sub_8258A230`) answers the console language of the host's language (the XDK's numbers: de 3, fr 4, es 5, it 6, ja 2, ko 7, pt 9, zh 10, pl 11, ru 12, sv 13, tr 14, no 15, nl 16); `Language_Get` the value, which also gives the languages the console has no number for (da 4, fi 7, cs 3, hu 13, el 10 [?]). The console language of the kernel (`SetTextLanguage`, whose Dutch is English plus a country, as Lux reads it) stays as it is.
-- **Proof** (2026-10-31, four isolated runs of 62 s, `SKY_LANGUAGE`, the first level's chapter screen, `snap` at about 40 s): French and Dutch disc `nl`: "HOOFDSTUK 1 / Frisdrankbronnen / Laden..."; `fr`: "CHAPITRE 1 / Source du soda / Chargement..."; English and German disc `de`: "KAPITEL 1 / Sprudelquell / Lädt ..."; `en`: "CHAPTER 1 / Soda Springs / Loading...". No fault in any. Without the console hook `nl` showed French and `de` showed German (the console had it).
+- **Proof** (2026-10-31, four isolated runs of 62 s, `ARKEYAN_LANGUAGE`, the first level's chapter screen, `snap` at about 40 s): French and Dutch disc `nl`: "HOOFDSTUK 1 / Frisdrankbronnen / Laden..."; `fr`: "CHAPITRE 1 / Source du soda / Chargement..."; English and German disc `de`: "KAPITEL 1 / Sprudelquell / Lädt ..."; `en`: "CHAPTER 1 / Soda Springs / Loading...". No fault in any. Without the console hook `nl` showed French and `de` showed German (the console had it).
 - **Not proven [?].** The voices: the 2026-10-31 runs did not distinguish their streams and nobody listened. The independent pack and movie hooks added on 2026-11-01 still need the [real-run checks](#lb-and-independent-voices). Danish, Finnish, Czech, Hungarian, Greek, Spanish (Latin America), Polish, Russian, Japanese, Korean, Chinese and Turkish text selections are set by the same table and were not run on a disc; they are not offered as voice overrides.
 
 ## LB and independent voices
@@ -171,7 +171,7 @@ outside this checkout and still needs the same LB row.
 Text selection remains `Console_Language` / `Language_Get` and the app's language at +12 (`sub_821CF530`, global
 `0x828940DC`). `sub_821CD058` chooses an archive's language pack from it; `sub_8223A780` sets a movie description's
 +56 track to language +1. The adapter accepts `[trapteam] voice_language` / `--voice-language` /
-`SKY_VOICE_LANGUAGE`: en/de and fr/nl on the respective regional discs. Unset voices follow text. Other codes
+`ARKEYAN_VOICE_LANGUAGE`: en/de and fr/nl on the respective regional discs. Unset voices follow text. Other codes
 are rejected by the adapter; a supported code whose speech is absent logs a fallback to following text.
 
 **Issue #51 (2026-11-11):** the previous preflight looked only for an uppercase language pack in
@@ -200,11 +200,11 @@ test en/de and de/en on one regional disc, fr/nl and nl/fr on the other. The log
 `[language] voices de: <archive>.bld:/GERMAN.pak loaded before <archive>.bld:/ENGLISH.pak` (or the corresponding
 language pair), then `[language] movie voice track 10 (de)` for a language-selected story movie. An absent
 regional voice must instead say `[language] voices fr unavailable on this disc; following text` and leave
-packs and movie tracks following text. Trace localized speech reads with `SKY_TRACE_FILES=1`; archive-offset
+packs and movie tracks following text. Trace localized speech reads with `ARKEYAN_TRACE_FILES=1`; archive-offset
 reads alone do not identify a spoken language. Capture unchanged text/subtitles and compare/listen to NPC,
 character and story-movie speech in the requested language, including a level transition and character reload.
 Compare unset and same-language voices with the original behavior. With the third attack available, compare Y
-and LB on keyboard (default Q and rebound `key_lb`) and pad, plus B/RB. With `SKY_INPUT_LOG=1`, an isolated LB
+and LB on keyboard (default Q and rebound `key_lb`) and pad, plus B/RB. With `ARKEYAN_INPUT_LOG=1`, an isolated LB
 press must give `buttons 0x0100`; the live binding log must name changes to `key_lb` or `pad_lb`. Check menu
 navigation and both co-op controllers. Hook logs and synthetic checks alone do not prove audible language,
 resource precedence or gameplay behavior.

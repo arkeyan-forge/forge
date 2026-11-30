@@ -21,22 +21,22 @@ namespace wii::os
         void ConfigureRemotes()
         {
             static const bool scripted = [] {
-                if (const char* text = skyenv::Get("SKY_WII_PRESS"))
+                if (const char* text = skyenv::Get("ARKEYAN_WII_PRESS"))
                 {
                     std::vector<remote::Press> presses;
                     std::string error;
                     if (remote::ParseScript(text, presses, error))
                         remote::First().SetScript(std::move(presses));
                     else
-                        fprintf(stderr, "[remote] SKY_WII_PRESS: %s\n", error.c_str());
+                        fprintf(stderr, "[remote] ARKEYAN_WII_PRESS: %s\n", error.c_str());
                 }
-                if (const char* text = skyenv::Get("SKY_WII_CLASSIC"))
+                if (const char* text = skyenv::Get("ARKEYAN_WII_CLASSIC"))
                 {
                     std::vector<remote::ClassicPress> presses;
                     std::string error;
                     if (!remote::ParseClassicScript(text, presses, error))
                     {
-                        fprintf(stderr, "[remote] SKY_WII_CLASSIC: %s\n", error.c_str());
+                        fprintf(stderr, "[remote] ARKEYAN_WII_CLASSIC: %s\n", error.c_str());
                         presses.clear();
                     }
                     remote::First().SetClassicScript(std::move(presses));

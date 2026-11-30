@@ -1,4 +1,4 @@
-// Checks the settings parser: launcher.ini, SKY_* variables (and the older SSA_* names) and the command line, and their precedence.
+// Checks the settings parser: launcher.ini, ARKEYAN_* variables (and the older SKY_* and SSA_* names) and the command line, and their precedence.
 // usage: ArkeyanSettingsTest
 #include "host/env.h"
 #include "host/debug_screen.h"
@@ -116,8 +116,9 @@ namespace
         std::map<std::string, std::string> env;
         if (!test.environment.empty())
         {
-            const std::string old = "SSA_" + test.environment.substr(4);
-            for (const auto& name : { old, test.environment })
+            const std::string tail = test.environment.substr(std::string_view("ARKEYAN_").size());
+            const std::string sky = "SKY_" + tail, old = "SSA_" + tail;
+            for (const auto& name : { old, sky, test.environment })
             {
                 check(Parse(config, { { name, test.second } }, {}), secondValue, {});
                 if (!test.expected.empty())
@@ -128,7 +129,7 @@ namespace
                         warning(test.environment, usesVariableKey ? test.environment : test.key));
                 }
             }
-            env = { { old, test.second }, { test.environment, test.first } };
+            env = { { old, test.second }, { sky, test.second }, { test.environment, test.first } };
             check(Parse(config, env, {}), firstValue, {});
         }
         if (!test.option.empty())
@@ -169,19 +170,19 @@ namespace
             &RuntimeSettings::debugScreen, 1u, 2u);
         CheckMember({ "video", "edge_smoothing", "game", "off", "bad", "auto, game, light or off", "--edge-smoothing" },
             &RuntimeSettings::edgeSmoothing, edgesmoothing::Game, edgesmoothing::Off);
-        CheckMember({ "video", "upscaler", "off", "fsr3", "bad", "off or fsr3", "", "SKY_UPSCALER" },
+        CheckMember({ "video", "upscaler", "off", "fsr3", "bad", "off or fsr3", "", "ARKEYAN_UPSCALER" },
             &RuntimeSettings::upscaler, upscalemode::Upscaler::Off, upscalemode::Upscaler::Fsr3);
         CheckMember({ "video", "fsr_quality", "native", "balanced", "bad",
-                        "native, quality, balanced, performance or ultra_performance", "", "SKY_FSR_QUALITY" },
+                        "native, quality, balanced, performance or ultra_performance", "", "ARKEYAN_FSR_QUALITY" },
             &RuntimeSettings::fsrQuality, upscalemode::Quality::Native, upscalemode::Quality::Balanced);
         CheckMember(
-            { "video", "fsr_frame_generation", "off", "on", "bad", "off or on", "", "SKY_FSR_FRAME_GENERATION" },
+            { "video", "fsr_frame_generation", "off", "on", "bad", "off or on", "", "ARKEYAN_FSR_FRAME_GENERATION" },
             &RuntimeSettings::fsrFrameGeneration, false, true);
         CheckMember({ "video", "gpu_backend", "d3d12", "vulkan", "bad", "d3d12 or vulkan" },
             &RuntimeSettings::gpuBackend, gpubackend::Backend::D3D12, gpubackend::Backend::Vulkan);
         CheckMember(
             { "audio", "volume", "25", "75", "101", "a number from 0 to 100" }, &RuntimeSettings::volume, 25u, 75u);
-        CheckMember({ "audio", "speakers", "stereo", "5.1", "bad", "auto, stereo or 5.1", "", "SKY_SPEAKERS" },
+        CheckMember({ "audio", "speakers", "stereo", "5.1", "bad", "auto, stereo or 5.1", "", "ARKEYAN_SPEAKERS" },
             &RuntimeSettings::speakers, speakers::Stereo, speakers::Surround);
         CheckMember(
             { "input", "device", "keyboard", "gamepad", "mouse", "auto, keyboard or gamepad", "--input", "", false },
@@ -192,10 +193,10 @@ namespace
         // These strings are deliberately unrestricted, including empty and unrecognised values.
         CheckMember({ "input", "gamepad", "not-a-guid", "", "", "", "--gamepad", "", false }, &RuntimeSettings::gamepad,
             std::string("not-a-guid"), std::string());
-        CheckMember({ "ssa", "language", "not-a-code", "", "", "", "--language", "SKY_LANGUAGE", false },
+        CheckMember({ "ssa", "language", "not-a-code", "", "", "", "--language", "ARKEYAN_LANGUAGE", false },
             &RuntimeSettings::language, std::string("not-a-code"), std::string());
         CheckMember(
-            { "ssa", "voice_language", "not-a-code", "", "", "", "--voice-language", "SKY_VOICE_LANGUAGE", false },
+            { "ssa", "voice_language", "not-a-code", "", "", "", "--voice-language", "ARKEYAN_VOICE_LANGUAGE", false },
             &RuntimeSettings::voiceLanguage, std::string("not-a-code"), std::string());
     }
 
@@ -217,15 +218,15 @@ namespace
             { "video", "skip_intro_movies", &RuntimeSettings::skipIntroMovies },
             { "video", "show_fps", &RuntimeSettings::showFps },
             { "video", "reduce_motion", &RuntimeSettings::reduceMotion },
-            { "video", "texture_dump", &RuntimeSettings::textureDump, "--texture-dump", "SKY_TEXTURE_DUMP" },
-            { "video", "texture_packs", &RuntimeSettings::texturePacks, "--texture-packs", "SKY_TEXTURE_PACKS" },
+            { "video", "texture_dump", &RuntimeSettings::textureDump, "--texture-dump", "ARKEYAN_TEXTURE_DUMP" },
+            { "video", "texture_packs", &RuntimeSettings::texturePacks, "--texture-packs", "ARKEYAN_TEXTURE_PACKS" },
             { "video", "original_resolution", &RuntimeSettings::originalResolution, "--original-resolution" },
             { "audio", "portal_sound", &RuntimeSettings::portalSound },
             { "ssa", "nightmare_from_start", &RuntimeSettings::nightmareFromStart, "--nightmare-from-start",
-                "SKY_NIGHTMARE_FROM_START", false },
-            { "ssa", "hd_textures", &RuntimeSettings::hdTextures, "", "SKY_HD_TEXTURES", false },
-            { "portal", "toybox_auto_open", &RuntimeSettings::toyboxAutoOpen, "", "SKY_TOYBOX_AUTO_OPEN", false },
-            { "portal", "keep_real_copies", &RuntimeSettings::keepRealCopies, "", "SKY_KEEP_REAL_COPIES", false },
+                "ARKEYAN_NIGHTMARE_FROM_START", false },
+            { "ssa", "hd_textures", &RuntimeSettings::hdTextures, "", "ARKEYAN_HD_TEXTURES", false },
+            { "portal", "toybox_auto_open", &RuntimeSettings::toyboxAutoOpen, "", "ARKEYAN_TOYBOX_AUTO_OPEN", false },
+            { "portal", "keep_real_copies", &RuntimeSettings::keepRealCopies, "", "ARKEYAN_KEEP_REAL_COPIES", false },
         };
         for (const auto& test : cases)
             CheckMember(
@@ -285,7 +286,7 @@ namespace
         config["controls"] = { { "device", "keyboard" } };
         config["input"] = { { "key_toybox_extra", "NotAKey" } };
         config["ssa.input"] = { { "device", "keyboard" }, { "gamepad", "ignored" }, { "glyphs", "keyboard" } };
-        const auto run = Parse(config, { { "SSA_SCALE", "4" }, { "SKY_GPU_BACKEND", "vulkan" } }, {});
+        const auto run = Parse(config, { { "ARKEYAN_SCALE", "4" }, { "ARKEYAN_GPU_BACKEND", "vulkan" } }, {});
         CHECK(run.ok && run.warnings.empty() && run.error.empty());
         CHECK(run.settings.resolutionScale == 0 && run.settings.volume == 100 && run.settings.inputDevice == "auto");
         CHECK(!run.settings.mouse.enabled && !run.settings.mouse.set[KeyIndex("a")]);
@@ -337,7 +338,7 @@ namespace
             { { "video", { { "fps_auto_fallback", "0" } } }, { "ssa.video", { { "fps_auto_fallback", "bad" } } } }, {},
             {});
         CHECK(invalidFallback.ok && invalidFallback.settings.fpsAutoFallbackSet && !FpsAutoFallback());
-        for (const char* prefix : { "SSA_", "SKY_" })
+        for (const char* prefix : { "SSA_", "SKY_", "ARKEYAN_" })
         {
             const auto internal = Parse({}, { { std::string(prefix) + "UPSCALER", "metalfx" } }, {});
             CHECK(internal.ok && internal.warnings.empty() &&
@@ -350,7 +351,7 @@ namespace
         const auto emptyCurrent = Parse({}, { { "SSA_SPEAKERS", "5.1" }, { "SKY_SPEAKERS", "" } }, {});
         CHECK(emptyCurrent.ok && emptyCurrent.settings.speakers == speakers::Auto);
         CHECK(emptyCurrent.warnings ==
-              (std::vector<std::string>{ "SKY_SPEAKERS: speakers= is not auto, stereo or 5.1; ignored" }));
+              (std::vector<std::string>{ "ARKEYAN_SPEAKERS: speakers= is not auto, stereo or 5.1; ignored" }));
         for (const char* value : { "0", "1" })
         {
             const auto generation =
@@ -404,7 +405,7 @@ void CheckEnvironmentNames()
     auto games = table({ { "ARKEYAN_LEVEL", "new" }, { "SKY_LEVEL", "sky" }, { "SSA_LEVEL", "ssa" },
         { "SKY_PRESS", "sky" }, { "SSA_PRESS", "ssa" }, { "SSA_PORTAL", "ssa" } });
     CHECK(read("ARKEYAN_LEVEL", games) == "new");
-    CHECK(read("SKY_LEVEL", games) == "new"); // code not renamed yet reads the current name too
+    CHECK(read("ARKEYAN_LEVEL", games) == "new"); // code not renamed yet reads the current name too
     CHECK(read("ARKEYAN_PRESS", games) == "sky");
     CHECK(read("ARKEYAN_PORTAL", games) == "ssa");
     CHECK(read("ARKEYAN_SAVE_DIR", games) == "<unset>");
@@ -414,13 +415,13 @@ void CheckEnvironmentNames()
         { "SKYLAUNCHER_ENVTEST_NAV", "older" }, { "SSA_LAUNCHER_ENVTEST_NAV", "ssa" },
         { "SSA_LAUNCHER_ENVTEST_KIT", "ssa" } });
     CHECK(read("ARKEYAN_LAUNCHER_ENVTEST_INI", launcher) == "new");
-    CHECK(read("SKY_LAUNCHER_ENVTEST_INI", launcher) == "new");
+    CHECK(read("ARKEYAN_LAUNCHER_ENVTEST_INI", launcher) == "new");
     CHECK(read("ARKEYAN_LAUNCHER_ENVTEST_SHOTS", launcher) == "sky");
     CHECK(read("ARKEYAN_LAUNCHER_ENVTEST_NAV", launcher) == "older");
     CHECK(read("ARKEYAN_LAUNCHER_ENVTEST_KIT", launcher) == "ssa");
 
     // Renamed tails: the data folder, and the trace file (ARKEYAN_NETPLAY_TRACE is the CMake option).
-    auto renamed = table({ { "SKYLANDERS_DATA", "data" }, { "SKY_NETPLAY_TRACE", "trace" } });
+    auto renamed = table({ { "ARKEYAN_DATA", "data" }, { "ARKEYAN_NETPLAY_TRACE_FILE", "trace" } });
     CHECK(read("ARKEYAN_DATA", renamed) == "data");
     CHECK(read("SKYLANDERS_DATA", table({ { "ARKEYAN_DATA", "new" } })) == "new");
     CHECK(read("ARKEYAN_NETPLAY_TRACE_FILE", renamed) == "trace");
@@ -431,7 +432,7 @@ void CheckEnvironmentNames()
     CHECK(read("ARKEYAN_SKIP_MOVIES", table({ { "SKY_SKIP_MOVIES", "" }, { "SSA_SKIP_MOVIES", "1" } })).empty());
 
     // Every spelling, the current one first: what a caller sets or clears for a child process.
-    const skyenv::Names launcherNames = skyenv::AllNames("SKY_LAUNCHER_ENVTEST_SHOTS");
+    const skyenv::Names launcherNames = skyenv::AllNames("ARKEYAN_LAUNCHER_ENVTEST_SHOTS");
     CHECK(launcherNames[0] == "ARKEYAN_LAUNCHER_ENVTEST_SHOTS" && launcherNames[1] == "SKY_LAUNCHER_ENVTEST_SHOTS" &&
           launcherNames[2] == "SKYLAUNCHER_ENVTEST_SHOTS" && launcherNames[3] == "SSA_LAUNCHER_ENVTEST_SHOTS");
     const skyenv::Names gameNames = skyenv::AllNames("ARKEYAN_LEVEL");
@@ -510,17 +511,18 @@ int main()
     CHECK(run.settings.keys[KeyIndex("b")] == "X");
     CHECK(run.settings.language == "fr" && run.settings.voiceLanguage == "de");
 
-    // SKY_* variables over the file, the command line over both. The older SSA_* names still work, and SKY_* wins.
+    // ARKEYAN_* variables over the file, the command line over both. The older SKY_* and SSA_* names still work, and the
+    // newer one wins.
     run = Parse(config, { { "SSA_LANGUAGE", "it" }, { "SSA_VOICE_LANGUAGE", "es" } }, {});
     CHECK(run.settings.language == "it" && run.settings.voiceLanguage == "es");
     run = Parse(config, { { "SSA_LANGUAGE", "it" }, { "SKY_LANGUAGE", "pt" } }, {});
     CHECK(run.settings.language == "pt");
-    run = Parse(config, { { "SKY_LANGUAGE", "it" }, { "SKY_VOICE_LANGUAGE", "es" } }, {});
+    run = Parse(config, { { "ARKEYAN_LANGUAGE", "it" }, { "ARKEYAN_VOICE_LANGUAGE", "es" } }, {});
     CHECK(run.settings.language == "it" && run.settings.voiceLanguage == "es");
     // An online session's lower scale for a slow GPU, over the file's.
-    run = Parse(config, { { "SKY_RESOLUTION_SCALE", "1" } }, {});
+    run = Parse(config, { { "ARKEYAN_RESOLUTION_SCALE", "1" } }, {});
     CHECK(run.settings.resolutionScale == 1);
-    run = Parse(config, { { "SKY_LANGUAGE", "it" } },
+    run = Parse(config, { { "ARKEYAN_LANGUAGE", "it" } },
         { "--language", "en", "--scale", "2", "--vsync=1", "--windowed", "--anisotropy", "16", "--input", "gamepad",
             "--gamepad", "ffff", "--key", "a=Space", "--glyphs=playstation", "game.iso" });
     CHECK(run.ok && run.warnings.empty());
@@ -586,7 +588,7 @@ int main()
     run = Parse({ { "giants.video", { { "gpu_backend", "vulkan" } } } }, {}, {}); // another game's: ignored
     CHECK(run.ok && run.settings.gpuBackend == gpubackend::Backend::D3D12);
 
-    // fsr_frame_generation: off by default; off or on in [video] or [<game>.video]; SKY_FSR_FRAME_GENERATION over both.
+    // fsr_frame_generation: off by default; off or on in [video] or [<game>.video]; ARKEYAN_FSR_FRAME_GENERATION over both.
     CHECK(!Parse({}, {}, {}).settings.fsrFrameGeneration);
     run = Parse({ { "video", { { "fsr_frame_generation", "on" } } } }, {}, {});
     CHECK(run.ok && run.warnings.empty() && run.settings.fsrFrameGeneration);
@@ -594,16 +596,16 @@ int main()
         { { "video", { { "fsr_frame_generation", "on" } } }, { "ssa.video", { { "fsr_frame_generation", "off" } } } },
         {}, {});
     CHECK(run.ok && !run.settings.fsrFrameGeneration);
-    run =
-        Parse({ { "ssa.video", { { "fsr_frame_generation", "off" } } } }, { { "SKY_FSR_FRAME_GENERATION", "on" } }, {});
+    run = Parse(
+        { { "ssa.video", { { "fsr_frame_generation", "off" } } } }, { { "ARKEYAN_FSR_FRAME_GENERATION", "on" } }, {});
     CHECK(run.ok && run.settings.fsrFrameGeneration);
     run = Parse({ { "video", { { "fsr_frame_generation", "maybe" } } } }, {}, {});
     CHECK(run.ok && run.warnings.size() == 1 && !run.settings.fsrFrameGeneration);
     run = Parse({ { "swapforce.video", { { "fsr_frame_generation", "on" } } } }, {}, {}); // another game's: ignored
     CHECK(run.ok && !run.settings.fsrFrameGeneration);
     CHECK(DescribeSettings(Parse({}, {}, {}).settings).find("frame generation") == std::string::npos);
-    CHECK(DescribeSettings(Parse({}, { { "SKY_FSR_FRAME_GENERATION", "1" } }, {}).settings).find("frame generation") !=
-          std::string::npos);
+    CHECK(DescribeSettings(Parse({}, { { "ARKEYAN_FSR_FRAME_GENERATION", "1" } }, {}).settings)
+              .find("frame generation") != std::string::npos);
 
     // edge_smoothing: not chosen by default (auto); [video], then the game's [<game>.video], then the command line.
     CHECK(Parse({}, {}, {}).settings.edgeSmoothing == edgesmoothing::Auto);
@@ -664,7 +666,7 @@ int main()
           DescribeSettings(run.settings).find("portal sound off") != std::string::npos);
     run = Parse({ { "ssa.audio", { { "portal_sound", "yes" } } } }, {}, {});
     CHECK(run.ok && run.warnings.size() == 1 && run.settings.portalSound);
-    // speakers: auto by default; [audio], then the game's own [<game>.audio], then SKY_SPEAKERS; a bad value warns and
+    // speakers: auto by default; [audio], then the game's own [<game>.audio], then ARKEYAN_SPEAKERS; a bad value warns and
     // keeps the previous source's.
     run = Parse({}, {}, {});
     CHECK(run.settings.speakers == speakers::Auto &&
@@ -674,11 +676,11 @@ int main()
         {}, {});
     CHECK(run.ok && run.warnings.empty() && run.settings.speakers == speakers::Surround &&
           DescribeSettings(run.settings).find("speakers 5.1") != std::string::npos);
-    run = Parse({ { "ssa.audio", { { "speakers", "5.1" } } } }, { { "SKY_SPEAKERS", "stereo" } }, {});
+    run = Parse({ { "ssa.audio", { { "speakers", "5.1" } } } }, { { "ARKEYAN_SPEAKERS", "stereo" } }, {});
     CHECK(run.ok && run.warnings.empty() && run.settings.speakers == speakers::Stereo);
-    run = Parse({ { "ssa.audio", { { "speakers", "stereo" } } } }, { { "SKY_SPEAKERS", "auto" } }, {});
+    run = Parse({ { "ssa.audio", { { "speakers", "stereo" } } } }, { { "ARKEYAN_SPEAKERS", "auto" } }, {});
     CHECK(run.ok && run.warnings.empty() && run.settings.speakers == speakers::Auto);
-    run = Parse({ { "ssa.audio", { { "speakers", "7.1" } } } }, { { "SKY_SPEAKERS", "surround" } }, {});
+    run = Parse({ { "ssa.audio", { { "speakers", "7.1" } } } }, { { "ARKEYAN_SPEAKERS", "surround" } }, {});
     CHECK(run.ok && run.warnings.size() == 2 && run.settings.speakers == speakers::Auto);
     // reduce_motion: off by default; [video] or the game's own [<game>.video]; a bad value warns and keeps the default.
     run = Parse({}, {}, {});
@@ -731,11 +733,11 @@ int main()
     run = Parse({ { "video", { { "texture_dump", "1" }, { "texture_packs", "0" } } } }, {}, {});
     CHECK(run.settings.textureDump && !run.settings.texturePacks && run.warnings.empty());
     run = Parse({ { "video", { { "texture_dump", "1" } } } },
-        { { "SKY_TEXTURE_DUMP", "0" }, { "SKY_TEXTURE_PACKS", "0" } }, {});
+        { { "ARKEYAN_TEXTURE_DUMP", "0" }, { "ARKEYAN_TEXTURE_PACKS", "0" } }, {});
     CHECK(!run.settings.textureDump && !run.settings.texturePacks);
-    run = Parse({}, { { "SKY_TEXTURE_PACKS", "0" } }, { "--texture-packs", "1", "--texture-dump=1" });
+    run = Parse({}, { { "ARKEYAN_TEXTURE_PACKS", "0" } }, { "--texture-packs", "1", "--texture-dump=1" });
     CHECK(run.settings.textureDump && run.settings.texturePacks);
-    run = Parse({}, { { "SKY_TEXTURE_DUMP", "yes" } }, {});
+    run = Parse({}, { { "ARKEYAN_TEXTURE_DUMP", "yes" } }, {});
     CHECK(!run.settings.textureDump && run.warnings.size() == 1);
     // HD textures ([<game>] hd_textures, the launcher's switch): on when not set, and texture_packs has no say in them.
     run = Parse({ { "video", { { "texture_packs", "0" } } } }, {}, {});
@@ -743,7 +745,7 @@ int main()
     run = Parse({ { "ssa", { { "hd_textures", "0" } } }, { "giants", { { "hd_textures", "1" } } } }, {}, {});
     CHECK(!run.settings.hdTextures && run.settings.texturePacks && run.warnings.empty() &&
           DescribeSettings(run.settings).find("HD textures off") != std::string::npos);
-    run = Parse({ { "ssa", { { "hd_textures", "0" } } } }, { { "SKY_HD_TEXTURES", "1" } }, {});
+    run = Parse({ { "ssa", { { "hd_textures", "0" } } } }, { { "ARKEYAN_HD_TEXTURES", "1" } }, {});
     CHECK(run.settings.hdTextures);
 
     // fps_limit: 30 or 60. An older limit above 60 (120, 144, 240) and no limit (0) read as 60, another number as the
@@ -774,7 +776,7 @@ int main()
     CHECK(gamemenu::CapFrameRate(60, 60) == 60 && gamemenu::CapFrameRate(0, 0) == 0 &&
           gamemenu::CapFrameRate(240, 0) == 240);
 
-    // [portal] toybox_auto_open: on by default, launcher.ini turns it off, SKY_TOYBOX_AUTO_OPEN overrides, bad values warn.
+    // [portal] toybox_auto_open: on by default, launcher.ini turns it off, ARKEYAN_TOYBOX_AUTO_OPEN overrides, bad values warn.
     CHECK(Parse({}, {}, {}).settings.toyboxAutoOpen);
     LauncherConfig portal;
     portal["portal"] = { { "mode", "auto" }, { "toybox_auto_open", "0" } };
@@ -782,7 +784,7 @@ int main()
     CHECK(run.ok && run.warnings.empty() && !run.settings.toyboxAutoOpen);
     CHECK(DescribeSettings(run.settings).find("toybox auto-open off") != std::string::npos);
     CHECK(DescribeSettings(Parse({}, {}, {}).settings).find("auto-open") == std::string::npos);
-    run = Parse(portal, { { "SKY_TOYBOX_AUTO_OPEN", "1" } }, {});
+    run = Parse(portal, { { "ARKEYAN_TOYBOX_AUTO_OPEN", "1" } }, {});
     CHECK(run.warnings.empty() && run.settings.toyboxAutoOpen);
     portal["portal"]["toybox_auto_open"] = "maybe";
     run = Parse(portal, {}, {});

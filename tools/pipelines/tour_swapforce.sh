@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # The Swap Force zone tour ([Alchemy] [SwapForce]; docs/runtime/gpu/pipeline_cache.md, games/swapforce/docs/status.md
 # "Zone tour"): every zone of the disc (tools/pipelines/swapforce_zones.py: the CZoneInfo names of zoneinfos.pak whose
-# map has a .pak) in a headless, silent run that starts a new game in that zone with SKY_LEVEL (engines/alchemy/zone.cpp),
+# map has a .pak) in a headless, silent run that starts a new game in that zone with ARKEYAN_LEVEL (engines/alchemy/zone.cpp),
 # Eruptor on the emulated portal, A every 2 s through the title and the menus, then walking, attacking and jumping.
 # One summary line per zone, then every run's pipelines.bin merged with the current baseline.
-# Two story zones open with a movie played inside their intro cutscene (barrens/brn3, wildwoods/ww1): SKY_SKIP_MOVIES
+# Two story zones open with a movie played inside their intro cutscene (barrens/brn3, wildwoods/ww1): ARKEYAN_SKIP_MOVIES
 # cuts it to one frame and the cutscene never ends (a black screen), so they run with the movies on, TOUR_MOVIE_SECONDS
 # each (default 240), with A every 2 s to 70 s (the logos play: the title comes ~20 s later, and the walk's Y would open
 # the main menu's Legal screen; games/swapforce/docs/history.md, "Zone tour").
@@ -12,7 +12,7 @@
 #   tools/pipelines/tour_swapforce.sh <Swap Force .iso> <work dir> [<zone>...]
 #
 # Needs build-swapforce/ (or TOUR_EXE, a copy of Skylanders Swap Force, so that a rebuild does not disturb the tour). TOUR_FIGURE:
-# what the portal holds instead of Eruptor (SKY_PORTAL_PLACE: new:3003 for Scorp, new:2004,new:1004 for the swapper Blast
+# what the portal holds instead of Eruptor (ARKEYAN_PORTAL_PLACE: new:3003 for Scorp, new:2004,new:1004 for the swapper Blast
 # Zone, both halves). One run at a time (one game instance), TOUR_SECONDS each (default 40: ~20 s in the zone). Each
 # run has its own folder <work dir>/runs/<zone, / as _> (save, log, frame times; deleted after the run unless
 # TOUR_KEEP=1; its pipelines.bin and game.log are kept in <work dir>/lists and logs). Writes <work dir>/summary.tsv (zone, opened (its .pak), draw-time
@@ -50,10 +50,10 @@ run() # <zone>: one run, its summary line on stdout
     fi
     rm -rf "$dir"; mkdir -p "$dir/collection" "$dir/save"
     env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-        SKYLANDERS_DATA="$dir/data" SKY_SETTINGS="$dir/none.ini" SKY_LAUNCHER_INI="$dir/none.ini" SKY_COLLECTION="$dir/collection" \
-        SKY_SAVE_DIR="$dir/save" SKY_LOG="$dir/game.log" SKY_SKIP_MOVIES=$skip SKY_PRESS="$press" \
-        SKY_PORTAL=emulated SKY_PORTAL_PLACE="${TOUR_FIGURE:-new:9}" SKY_FRAME_TIMES="$dir/frames.txt" SKY_LEVEL="$zone" \
-        SKY_GPU_SNAPSHOT="$dir/shot" SKY_GPU_SNAPSHOT_FROM=1000000000 SKY_GPU_SNAPSHOT_SECONDS=$((seconds - 4)) \
+        ARKEYAN_DATA="$dir/data" ARKEYAN_SETTINGS="$dir/none.ini" ARKEYAN_LAUNCHER_INI="$dir/none.ini" ARKEYAN_COLLECTION="$dir/collection" \
+        ARKEYAN_SAVE_DIR="$dir/save" ARKEYAN_LOG="$dir/game.log" ARKEYAN_SKIP_MOVIES=$skip ARKEYAN_PRESS="$press" \
+        ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE="${TOUR_FIGURE:-new:9}" ARKEYAN_FRAME_TIMES="$dir/frames.txt" ARKEYAN_LEVEL="$zone" \
+        ARKEYAN_GPU_SNAPSHOT="$dir/shot" ARKEYAN_GPU_SNAPSHOT_FROM=1000000000 ARKEYAN_GPU_SNAPSHOT_SECONDS=$((seconds - 4)) \
         nice "$exe" --vsync 0 --fps-limit 60 "$iso" > /dev/null 2>&1 & pid=$!
     (sleep "$seconds"; kill $pid 2>/dev/null; sleep 3; kill -9 $pid 2>/dev/null) > /dev/null 2>&1 & timer=$!
     wait $pid || true; { kill $timer && wait $timer; } 2>/dev/null || true

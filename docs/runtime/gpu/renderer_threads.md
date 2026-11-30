@@ -10,7 +10,7 @@ Code: [`gpu/worker.cpp`](../../../runtime/gpu/worker.cpp), [`gpu/gpu.cpp`](../..
 | Thread | Work |
 |---|---|
 | The **game's render thread** (guest) | guest code, the ring scan, state translation into draw packets (`BuildDraw`), texture and vertex content hashes, copying guest data it must snapshot |
-| **GPU thread** (`worker.cpp`, `SKY_GPU_THREAD=0` / `[gpu] thread=off` disables) | everything that records or submits: draws, clears, copies, depth resolves, texture copies, Present (and its GPU waits), readbacks |
+| **GPU thread** (`worker.cpp`, `ARKEYAN_GPU_THREAD=0` / `[gpu] thread=off` disables) | everything that records or submits: draws, clears, copies, depth resolves, texture copies, Present (and its GPU waits), readbacks |
 | **Texture threads** (up to 4: `hardware_concurrency - 3`, 4 to 7 cores) | untile, byte-swap, convert new/changed guest textures straight into upload memory (`gpu::UploadTextureAsync`) |
 | **Pipeline threads** (4, at startup) | build the listed pipelines while the intro movies play ([pipeline_cache.md](pipeline_cache.md)) |
 | Main thread | window, input, movie frames (`PresentDisplayFrame`), Toy Box |
@@ -21,7 +21,7 @@ none, and a main-thread movie present ran `BufferCacheFrameDone` during the game
 GPU thread runs that frame's Present). Guest float constants: the ring keeps a version per group of 16 registers; only changed groups are queued into the GPU thread's own 8 KB copy.
 **Guest memory is read only at the call**: vertex/index ranges and texture data go into *producer upload memory* tagged with the producer frame and reused once the GPU finished that frame (`CompletedFrame`); textures are
 snapshotted (`sliceBytes` per subresource) before the texture threads decode them. **Each upload block is mapped once, when made** (`AllocateUpload` hands out its bytes; nobody maps or unmaps per upload): the render thread and the texture threads write into one block at once, and a map on one thread beside an unmap on another raced on Vulkan (VMA does not lock an allocation's map count), which unmapped a block under the render thread's index writes ([V] 2026-11-26, `ArkeyanRecompGpuTest` "upload threads", [problem_catalogue.md](../../porting/problem_catalogue.md)). `Present` ends a producer frame; the caller waits only while the GPU thread is still on the frame **before** (one frame of run-ahead).
-Readbacks (`SKY_DUMP_FRAME`) wait for the GPU thread.
+Readbacks (`ARKEYAN_DUMP_FRAME`) wait for the GPU thread.
 
 ## Caches
 
@@ -29,7 +29,7 @@ Readbacks (`SKY_DUMP_FRAME`) wait for the GPU thread.
   or `first..first+count`), **not** `(address, size)`: the engine streams dynamic vertices through a **2.56 MB ring at `0xAA5E0000`** and every draw's fetch constant says "size = the rest of the ring", so a
   `(address, size)` key created ~290 MTLBuffers/frame (~2 MB converted each; D18). A range seen for the first time is staged into upload memory; it becomes **resident** (32 MB blocks, LRU above 256 MB) only when drawn again in a later
   frame; ring data never enters the cache; residents are re-validated with XXH3 at most once per submission, by 4 KB chunks that overlapping ranges share (`gpu/range_hash.h`, 2026-11-03: SSA's `level_008` hashed 142 MB a frame for 12 MB of distinct bytes; "Where the frame goes" below). Verified: 6.0e6 checks, 0 mismatches. Index cache also gives min/max index. Vertex data swapped 8-in-32, indices 8-in-16.
-  Assumption: within one submission the game does not rewrite a range it has drawn from (dynamic draws go through BeginVertices). Log `[buffers] frame N, per frame: acquire .. staged .. promoted .. hashed ..` (`SKY_BUFFER_STATS=1`).
+  Assumption: within one submission the game does not rewrite a range it has drawn from (dynamic draws go through BeginVertices). Log `[buffers] frame N, per frame: acquire .. staged .. promoted .. hashed ..` (`ARKEYAN_BUFFER_STATS=1`).
   Since 2026-11-04 a resident range whose pages nothing wrote since its last hash is not hashed again (the **write watch**, below).
   Threads: the render thread calls it, under the producer lock; `BufferCacheFrameDone` runs in `gpu::Present`, which the main thread also calls until the game presents its first frame (`PresentDisplayFrame` stops once `SetGameRendering(true)`). A main-thread present between a draw's `CacheVertices` and its `gpu::Draw` still leaves that draw with a range staged in the frame just ended: at worst one draw with wrong vertices, before the game's first visible frame (**[?]** never seen). `ArkeyanRecompGpuTest`'s "producers" case presents on one thread while another fills the cache.
   Swap Force's zone tour (2026-10-27) [SwapForce] [V]: before the lock ~5 % of its runs crashed at start-up (`unordered_map::find` in
@@ -42,7 +42,7 @@ Readbacks (`SKY_DUMP_FRAME`) wait for the GPU thread.
   (staggered by the texture's key so a level's textures do not all come due together) and the frame after a change (`CheckGuestContent`,
   `runtime/d3d/render.cpp`). Giants `level_203`: 222 textures a frame, **21.9 -> 4.3-4.6 MB hashed**; the texture hash 12-14 % -> 3-3.5 % of the render
   thread ("Giants (2026-10-27)" below). Staleness bound: a write the sample misses shows at most 8 frames late. The guest hash itself is unchanged (glyph
-  replacement and texture packs key on it). `SKY_TEXTURE_STATS=1` hashes every sampled texture whole too and logs each change the sample missed.
+  replacement and texture packs key on it). `ARKEYAN_TEXTURE_STATS=1` hashes every sampled texture whole too and logs each change the sample missed.
   Since 2026-11-04 a texture whose pages nothing wrote since its last whole hash keeps that hash, exactly (the write watch, below); the sample
   and the 8-frame rule apply only to textures on pages the game writes.
 - **Chunked submission**: the frame is sent to the GPU in parts where a render pass ends anyway (after 128 draws at a framebuffer change, or every 1024 draws), each part with its own command list and fence, so the GPU works while the CPU records
@@ -102,14 +102,14 @@ below), not by decompression any more; the baselines grow with figures no tour u
 `new_14.sky`, Bouncer, LightCore variants; Swap Force: 11 of the 16 swappers and most cores, Giants and SSA figures,
 the Swap Zones and arenas with them); Swap Force at 60 fps (52-56 fps, its own work: another session's).
 
-## The perf log (`[perf]` lines every 10 s for the whole session; `SKY_PERF_LOG=0` turns off)
+## The perf log (`[perf]` lines every 10 s for the whole session; `ARKEYAN_PERF_LOG=0` turns off)
 
 `[perf] <fps> fps; frame median M ms, p95 P ms; per frame: N draws taking D ms, GPU wait G ms, present, command lists, rest (guest CPU, renderer outside Draw, waits)`; then `[perf] render thread per frame: renderer R ms (ring, textures;
 gpu::Draw only without the GPU thread), vblank wait, GPU wait and present, the rest = the guest's own code`; then `[perf] GPU thread busy X% (recording the draws D ms per frame, ...); the game's render thread waited Y ms per frame for it; N texture threads busy Z%`.
 With the GPU thread, D is that thread's time in `DrawNow`, not part of R (before 2026-11-14 the render-thread line showed it in R's brackets). If Y is large and busy ~100% the
 D3D12 recording is the limit; if GPU wait is large, the GPU. Per frame, with the GPU's own busy time, game-thread CPU, latency and hitch causes: the F3 debug
 screen at Full and its performance log (`gpu/frame_stats.h`, [gamemenu.md](../host/gamemenu.md), "Debug screen"); the
-renderer time's counters keep counting (the `[perf]` window is their difference). `SKY_FRAME_TIMES=<file>` writes `<ms since start> <work ms> <draws>` per swap (`tools/perf/frames.py` summarises: worst gaps in the first 5 s of the level and fps/median/p95/p99
+renderer time's counters keep counting (the `[perf]` window is their difference). `ARKEYAN_FRAME_TIMES=<file>` writes `<ms since start> <work ms> <draws>` per swap (`tools/perf/frames.py` summarises: worst gaps in the first 5 s of the level and fps/median/p95/p99
 over +10..+40 s). Rules: run before/after pairs **at the same time** on a shared machine (load average 20-50 skews everything), cold app clones for pipeline measurements, `tools/perf/level_run.sh` after every merge.
 
 ## Giants (2026-10-26) [Giants] [Alchemy] [Xbox]
@@ -175,7 +175,7 @@ samples directly under `BuildDraw` over the render thread's busy samples (`tools
 | `level_203_the_machine` | 13.9/30.9 ms, 31.1 ms, **12.4 %** (739) | **11.0/29.1 ms, 29.1 ms, 3.1 %** (160) | 5 / 5-8 |
 | `arena_challenge_201_000` | 8.3/13.9 ms, 17.8 ms, 5.7 % (186) | 8.7/18.8 ms, 19.3 ms, 2.1 % (79) | 5-7 / 6-8 |
 
-The same textures under load 22-27: 8-11 % -> 2-3.3 %. Checks (`SKY_TEXTURE_STATS=1`, every sampled texture also hashed
+The same textures under load 22-27: 8-11 % -> 2-3.3 %. Checks (`ARKEYAN_TEXTURE_STATS=1`, every sampled texture also hashed
 whole): Giants `level_203` 98 windows of 60 frames and title -> Chapter 1 49 windows: **0 changes missed** (and none
 found: Giants does not rewrite its big textures there). SSA `level_027` rewrites one 1120x704 RGBA8 texture at
 `0x06A60000` almost every frame (1452 changes in a run): the sample missed **1** of ~1600 changes, shown 7 frames late,
@@ -257,7 +257,7 @@ pairs. **How to verify**: run `main` twice, `SAMPLE=1 SAMPLE_AT=60` then without
 All on the M1 Pro, scale 2, headless and isolated (`tools/perf/level_run.sh`, `giants_run.sh`, `swapforce_run.sh`, which
 now print `tools/perf/load_times.py`); a shared machine (another session building and playing): the load average
 (1-minute, start/end of each run) is given, and every before/after is a pair of runs one after the other in the **same
-build**, switched by an environment variable (`SKY_HOST_LZMA=0`, `SKY_SWAP_WAIT=0`). Repeat any number that looks off:
+build**, switched by an environment variable (`ARKEYAN_HOST_LZMA=0`, `ARKEYAN_SWAP_WAIT=0`). Repeat any number that looks off:
 under load 40-50 a single run doubles its load time.
 
 **Loading** (the time from the level's own file to the level's first full frame: `level_027\mission.str`,
@@ -266,7 +266,7 @@ skipped, the presses of each script):
 
 | Game | Boot | Level load | What the load spends | Load average |
 |---|---|---|---|---|
-| SSA `level_027` | 20.7-22.6 s (the level itself: `SKY_LEVEL` starts in it) | 0.3-0.5 s for `mission.str` (2026-10-26, host zlib) | the guest's first update (150-290 ms first frame) | 5-14 |
+| SSA `level_027` | 20.7-22.6 s (the level itself: `ARKEYAN_LEVEL` starts in it) | 0.3-0.5 s for `mission.str` (2026-10-26, host zlib) | the guest's first update (150-290 ms first frame) | 5-14 |
 | Giants Chapter 1 | 17.0-18.0 s (the title, at the script's presses) | translated LZMA **1.73 / 2.33 s** -> host **1.23 / 1.00 s**; 0.86 s at the 60 limit | before the `.arc`, ~4 s of save and fade with no file read (the game's own timing) | 6-27 |
 | Swap Force `brn2` | 3.7-7 s (the first menu frame) | translated **5.6 / 6.8 / 8.7 s** -> host **4.9 / 5.0 / 5.3 s** | LZMA on two job workers, the main thread's own loading code | 15-40 |
 
@@ -310,7 +310,7 @@ menu profile) and its own render and update code; Swap Force at 60 fps is anothe
 ## Trap Team (2026-11-02): the pipeline baseline [TrapTeam] [Alchemy] [Xbox] [V]
 
 The same build before and after its baseline (658 pipelines, [pipeline_cache.md](pipeline_cache.md), "Trap Team"), M1
-Pro, scale 2 (auto), limit 60, headless and isolated (`tools/pipelines/tour_trapteam.sh`, 130 s, `SKY_LEVEL`), a shared
+Pro, scale 2 (auto), limit 60, headless and isolated (`tools/pipelines/tour_trapteam.sh`, 130 s, `ARKEYAN_LEVEL`), a shared
 machine.
 Builds = `pipeline built at draw time` lines after the level's `.arc` opens; first frame = the level's first frame with
 100 draws or more after that open, its gap; worst = the longest gap in the 10 s after it. Gusto toured every level;
@@ -342,7 +342,7 @@ CPU per frame in `brn2` at 30 fps. Now `games/swapforce/swap_wait.cpp` hooks the
 waits for the next graphics interrupt's callback (`InterruptsHandled` / `WaitForInterruptHandled` in
 `kernel/video.cpp`, read before the check so an interrupt in between ends the wait at once: a first version waited for
 the next blank after the check and lost one blank in two at the 60 limit, 31-35 fps), then reads the status as the spin
-would. Same build, `SKY_SWAP_WAIT=0` against default: render thread 13.8-14.6 -> **9.5 ms** of CPU a frame at 30
+would. Same build, `ARKEYAN_SWAP_WAIT=0` against default: render thread 13.8-14.6 -> **9.5 ms** of CPU a frame at 30
 (process 46 -> 41 ms), 60-limit pair 55.4 -> **58.8 fps** (gap p99 30.8 -> 26.9 ms). Neither Giants nor SSA has that
 spin (their render threads wait in `WaitForFlip` inside the Swap hook).
 
@@ -356,7 +356,7 @@ holds 60. Our share, in order of expected gain:
 | What | Cost now | Lead |
 |---|---|---|
 | **Resolves as real copies** (Swap Force) | ~28 a frame, 15-17 of the whole picture: ~300 MB and ~3.6 ms of GPU a frame at scale 2 | read the render target as a texture where nothing draws over it before the read (aliasing) instead of copying; 3 of ~31 repeated copies already skipped |
-| **One frame in flight** | the GPU idle ~40 % of a frame | two frames in flight (`SKY_FRAMES_IN_FLIGHT`, on the branch; a regression was fixed there and must be re-checked with `test_all.sh`) |
+| **One frame in flight** | the GPU idle ~40 % of a frame | two frames in flight (`ARKEYAN_FRAMES_IN_FLIGHT`, on the branch; a regression was fixed there and must be re-checked with `test_all.sh`) |
 | **Translated shaders** (XenosRecomp output) | generic code, more ALU than a hand-written shader | per pass GPU timings (Metal timestamps) to find the costly shaders, then fold constants and drop dead paths in the translation |
 | **SSA's render thread** (CPU) | ~7 ms a frame of PM4 translation + 8.5 ms of the game's code: 57.4 FPS, ~2 ms short of 60 | move part of the draw translation off that thread |
 | **A GPU shared with another program** | Swap Force ~56 FPS instead of 60 | the copies above; nothing else to do on our side |
@@ -401,16 +401,16 @@ for a blank in their own code (the swap wait below), so theirs reads 16.6 ms wha
    ("What can still be gained" above). The same tutorial at `--scale 1`, held: 60.0 fps, GPU wait 0, work p99 16.6 ms.
 3. **SSA's render thread** [V] (CPU): in `level_008` (3456 draws) the renderer is 10-12 ms of the frame and the guest 8 ms.
    Its largest single cost was the buffer cache's validation: 23 % of the render thread re-hashed 142 MB a frame (the
-   draws of one mesh read overlapping ranges, each its own key) for 12 MB of distinct bytes (`SKY_BUFFER_STATS=1` now
+   draws of one mesh read overlapping ranges, each its own key) for 12 MB of distinct bytes (`ARKEYAN_BUFFER_STATS=1` now
    prints both and the bytes read). Now each chunk is hashed once a frame (`gpu/range_hash.h`, exact: the edges of a range
    are hashed directly; `ArkeyanRangeHashTest`). First with 1 KB chunks and an always-on table: 12.3 MB read, the hash 23 %
-   -> 12.5 % of the render thread; same build, `SKY_RANGE_HASH=0` against default, 60 held: `level_008` **50.2 -> 55.8
+   -> 12.5 % of the render thread; same build, `ARKEYAN_RANGE_HASH=0` against default, 60 held: `level_008` **50.2 -> 55.8
    fps**, work median 19.7 -> 17.7 ms, renderer 12.3 -> 10.2 ms; `level_027` 59.5 / 59.3 fps (it holds 60 either way).
    Alchemy's ranges do not overlap (Trap Team's tutorial: 27.9 MB hashed for 27.8 MB distinct), and there that table
    doubled the hash's cost (micro-benchmark, 28 MB in 1040 ranges: 0.84 -> 1.59 ms a frame), so the final version uses
    4 KB chunks and drops the table for 120 frames after a frame where under a quarter of its lookups hit (the hash values
    are the same with or without it): no overlap 0.80 -> 0.83 ms, SSA-like overlap 4.0 -> 0.7-1.1 ms. Final version, two
-   same-build pairs in a row (`SKY_RANGE_HASH=0`, then default; load 4-12), 60 held:
+   same-build pairs in a row (`ARKEYAN_RANGE_HASH=0`, then default; load 4-12), 60 held:
    `level_008` renderer **11.7 -> 8.6 ms** and 11.9 -> 8.8 ms, work median 19.4 -> 16.2 and 19.5 -> 16.4 ms, 49.4 -> 56.3
    and 49.7 -> 46.1 fps: in the second pair the GPU thread (94 % busy, 30 % of it `WriteBackDepth`, item 5) and the GPU
    set the rate once the render thread is faster. Trap Team's hub 59.3 -> 60.0 fps, renderer 3.4 / 3.3 ms (no cost
@@ -437,14 +437,14 @@ twice in 6 of 8 runs. **When** (`frames.txt` and the `[file] open` times, the 2.
 38 s while it loads Eruptor (`eruptor.pak` and its banks: 22-25 ms frames of 70 draws, a load, not the scene); Trap Team's
 tutorial at 66 s after its save and level start (1410 draws at 48-50 fps: GPU-bound, below); SSA `level_027` and
 `level_008` in their heaviest view (3700-4000 draws at ~51 fps for 2 s or more: the rule's "under ~50", a real shortfall).
-(The recheck passed Swap Force's zones as `barrens_brn2_brn2`, which `SKY_LEVEL` ignores: it measured the menu world;
+(The recheck passed Swap Force's zones as `barrens_brn2_brn2`, which `ARKEYAN_LEVEL` ignores: it measured the menu world;
 `game_perf.sh` now reads that spelling as `barrens/brn2/brn2`. Its drop count matched no log line: the message now says
 `drop to 30 FPS until they fit again`.)
 
 - **A load does not count** (`host/settings_fallback.h`, `kernel/video.cpp`, `LastFileOpenNs` in `kernel/files.cpp`): the
   frames in the 5 s after any file open are not sampled; after them the miss window starts empty, and a game at 30 is
   back at 60 at once. `ArkeyanSettingsTest` covers both. 2 s was too short: Swap Force's slow frames go on ~4 s after
-  Eruptor's last file opens, with no read in between (`SKY_TRACE_FILES=1` now times each read: the zone streams
+  Eruptor's last file opens, with no read in between (`ARKEYAN_TRACE_FILES=1` now times each read: the zone streams
   ~150 KB/s of sound, 1-2 reads a second, so reads alone cannot say "loading"). `brn2` at 60, two runs: 0 drops,
   60.0 fps.
 - **SSA's depth write-back** a tile at a time (`d3d/tiled_depth.h`, `ArkeyanTiledDepthTest`): the guest's light job reads that
@@ -455,13 +455,13 @@ tutorial at 66 s after its save and level start (1410 draws at 48-50 fps: GPU-bo
   the GPU thread).
 - **Trap Team's swap wait** (`games/trapteam/swap_wait.cpp`, a `[[midasm_hook]]` at `0x823EE484` in
   `config/TrapTeam.toml`; XenonRecomp then changes only `ppc_recomp.46.cpp`, so `private/libs/trapteam` got that one
-  object recompiled and replaced, the old library kept as `.before-swapwait`): the hub, 60 held, `SKY_SWAP_WAIT=0`
+  object recompiled and replaced, the old library kept as `.before-swapwait`): the hub, 60 held, `ARKEYAN_SWAP_WAIT=0`
   against default: render thread **16.2 -> 6.6 ms of CPU a frame** (busy 99.7 % -> 58 %), process 28.1 -> 18.7 ms,
   60.0 fps either way, worst frame 87 -> 21 ms.
 - **Trap Team's tutorial on the GPU** (Metal System Trace, `xctrace record --template "Metal System Trace" --attach`,
   3.7 s at 52.5 fps, scale 2): per second, fragment 448 ms, **blits 220 ms**, vertex 98 ms; per frame ~48 render
   passes (plume already folds a clear into the pass's load action) and **~39 blit encoders, 4.2 ms of the ~19 ms GPU
-  frame**. The blits are ours: the game's 25 resolves a frame (`SKY_DUMP_FRAME`), 14 of them the whole 2560x1440
+  frame**. The blits are ours: the game's 25 resolves a frame (`ARKEYAN_DUMP_FRAME`), 14 of them the whole 2560x1440
   target, each a copy of 140-200 us at scale 2, plus the uploads. The fragment work (8.5 ms) is the game's shaders at
   4x the console's pixels. Cutting the copies means sampling the render target where nothing draws over it before the
   read (aliasing), the lead of "What can still be gained" above: not done (a frame-wide hazard analysis) [?]. So the
@@ -498,8 +498,8 @@ tutorial at 66 s after its save and level start (1410 draws at 48-50 fps: GPU-bo
   XXH3 96 samples), the float constants 6 %, the ring register reads 7 % (a third of it their mutex). Two cheap cuts were
   written and verified, then measured against the part-2 build in alternated pairs (`private/before3`, the same
   machine, load 7-22): `GpuFloatConstants` visiting only the dirty or invalidated groups through a 128-bit mask (~10 a
-  draw, all clean and written by the stream, instead of 128; `SKY_RING_CHECK=1` compared it with the per-register path:
-  0 differences), and a per-slot memo of the 16 pixel texture slots within a frame (`SKY_SLOT_CHECK=1`: 0
+  draw, all clean and written by the stream, instead of 128; `ARKEYAN_RING_CHECK=1` compared it with the per-register path:
+  0 differences), and a per-slot memo of the 16 pixel texture slots within a frame (`ARKEYAN_SLOT_CHECK=1`: 0
   differences). Result: renderer 8.4 -> 8.2 and 8.3 -> 8.2 ms, 54.4 / 54.4 and 54.2 / 54.9 fps: under the noise, so
   both were taken out again. Kept, being trivial: the ring's lock as an `os_unfair_lock` on macOS and the renderer timer
   on `mach_absolute_time` (6 ns a call against 19 for `steady_clock`). Each remaining cost is 0.1-0.5 ms; the ~3 ms a
@@ -507,7 +507,7 @@ tutorial at 66 s after its save and level start (1410 draws at 48-50 fps: GPU-bo
   not done [?].
 - **Trap Team's copies** [V]: copy-on-write was written (a colour resolve of a whole target into a texture of its size
   and format kept the target as the texture until the next draw or clear into it, which then made the copy first) and
-  measured (`SKY_RENDER_STATS`): of 44 resolves a frame, 39 could be read in place but **38 were copied later anyway**,
+  measured (`ARKEYAN_RENDER_STATS`): of 44 resolves a frame, 39 could be read in place but **38 were copied later anyway**,
   8 at a whole clear of the target and 30 at a draw into it that keeps what it holds. The game reuses its EDRAM targets
   pass after pass, as on the console, so the copies are needed; the change saved one copy a frame and was taken out. Lead:
   at a whole clear, give the texture the target's storage and the target a new one (8 copies, ~1.2 ms of GPU a frame)
@@ -556,7 +556,7 @@ continue), and `... imaginators <disc> level_508 60 <out>` (a new game reaches i
    mid-instruction hook, `engines/alchemy/swap_wait.cpp` `AlchemySwapWait` (r10 issued, r11 the device), named in each
    game's `config/<Game>.toml`; XenonRecomp then changes only the objects holding those loops (SuperChargers
    `ppc_recomp.36/46`, Imaginators `35/45`), which were recompiled and replaced in `private/libs/<id>` (the old library kept
-   as `.before-swapwait`). `SKY_SWAP_WAIT=0` keeps the spin.
+   as `.before-swapwait`). `ARKEYAN_SWAP_WAIT=0` keeps the spin.
 3. **Imaginators did not pace on its interval**: its day-1 adapter said `presentsAtEveryBlank` [?]; the game asks for
    interval 2 and steps on it, as SuperChargers, so at limit 60 it held 33.3 ms a frame. Now
    `presentIntervalPacesGame` (`games/imaginators/adapter.cpp`). The game clock stays right: the level's load and
@@ -566,14 +566,14 @@ continue), and `... imaginators <disc> level_508 60 <out>` (a new game reaches i
 |---|---|---|---|---|---|
 | SuperChargers Academy, before (1276 draws) | 58.3 | 19.7 / 23.7 | 11.2 | 5.5 | 38.6 |
 | + pair streams cached | 57.5 | 17.7 / 35.6 | 6.4 | 11.3 (the spin grows) | 34.4 |
-| + swap wait: `SKY_SWAP_WAIT=0` / default (same build) | 58.1 / **59.9** | 20.9 / 32.2 -> **17.0 / 19.0** | 6.4 / 6.0 | 10.8 / 10.6 | 38.0 -> **31.6** |
+| + swap wait: `ARKEYAN_SWAP_WAIT=0` / default (same build) | 58.1 / **59.9** | 20.9 / 32.2 -> **17.0 / 19.0** | 6.4 / 6.0 | 10.8 / 10.6 | 38.0 -> **31.6** |
 | Imaginators `level_508`, before (the day-1 build, 1009 draws) | 29.7 | 33.5 / 34.3 | 15.0 | 21.0 | 58.7 |
 | Imaginators `level_508`, after | **59.5** | 16.8 / 17.3 | 3.9 | 12.8 | 26.4 |
 
 Imaginators' window is 115-145 s; the level ran at 60.0 fps in every 10 s from its start (~57 s) to the run's end.
 
 **With the drop to 30 on** (the player's default; `game_perf.sh` without `FALLBACK=0`, window = the last 35-5 s; a
-SuperChargers zone other than the Academy is a new game, the lobby test's presses, with `SKY_LEVEL=<map>`,
+SuperChargers zone other than the Academy is a new game, the lobby test's presses, with `ARKEYAN_LEVEL=<map>`,
 `SECONDS_TO_RUN=470`):
 
 | Zone (draws) | fps | drops to 30 | renderer ms |
@@ -594,8 +594,8 @@ frame's 1280x720 instead of the console's 1040x620, as the other Alchemy games):
 | Imaginators `level_508` (1013) | full | **59.6** (median 16.7 ms; load 30 at its start) | 0 | 13.3 ms / 98 % |
 
 **The tour, 60 with the drop on, scale auto = 2** (2026-11-05, [Alchemy] [V]; `game_perf.sh`, one game alone on the Mac, window = the
-last 35-5 s; SuperChargers `SECONDS_TO_RUN=470` from a new game with `SKY_LEVEL=<map>`, Imaginators 200 s from a new game with
-`SKY_LEVEL=<map>`; `private/perf/tour090/`). Every one of the 24 zones holds **59.8-60.0 fps** with no drop to 30 in its window
+last 35-5 s; SuperChargers `SECONDS_TO_RUN=470` from a new game with `ARKEYAN_LEVEL=<map>`, Imaginators 200 s from a new game with
+`ARKEYAN_LEVEL=<map>`; `private/perf/tour090/`). Every one of the 24 zones holds **59.8-60.0 fps** with no drop to 30 in its window
 (gap p99 16.8-17.5 ms). Renderer ms: SuperChargers 0.9-3.6, Imaginators 0.5-3.4; the hub (1382 draws) that read 58.4 before the
 Metal lossless compression is now **60.0**, renderer 3.1 ms, GPU thread busy 22 %.
 
@@ -645,18 +645,18 @@ is stamped after it; protecting and stamping share a spin lock with the handler 
 - The physical windows (0xA/0xC/0xE) do not alias each other (`memory.h`): one view of each byte, so one protection.
 - Windows: a vectored exception handler (`platform_win32.cpp`, write faults only; a system call into a read-only page
   fails with `ERROR_NOACCESS`, the same `WillWrite` covers it). `ArkeyanWriteWatchTest` cross-built with llvm-mingw 20260922
-  (`-DSKY_TESTS_ONLY=ON`, which also compiles the changed runtime files for Windows) passes under Wine 10 (x86-64
+  (`-DARKEYAN_TESTS_ONLY=ON`, which also compiles the changed runtime files for Windows) passes under Wine 10 (x86-64
   through Rosetta) [V]; **not run on a real PC** [?]. The UWP build does not call `writewatch::Init`: off there.
   Linux uses the POSIX code (SIGSEGV), not run.
-- `SKY_WRITE_WATCH=0` turns it off; `SKY_WRITE_WATCH=check` hashes anyway and logs every change the watch missed;
-  `SKY_BUFFER_STATS=1` adds `write watch: N unwritten, N faults, N pages protected, N missed` to the `[buffers]` line and
-  `SKY_TEXTURE_STATS=1` the textures' count.
+- `ARKEYAN_WRITE_WATCH=0` turns it off; `ARKEYAN_WRITE_WATCH=check` hashes anyway and logs every change the watch missed;
+  `ARKEYAN_BUFFER_STATS=1` adds `write watch: N unwritten, N faults, N pages protected, N missed` to the `[buffers]` line and
+  `ARKEYAN_TEXTURE_STATS=1` the textures' count.
 
-**Measured** (`game_perf.sh`, 60 held with `FALLBACK=0`, scale 2, the same build with `SKY_WRITE_WATCH=0` then without;
+**Measured** (`game_perf.sh`, 60 held with `FALLBACK=0`, scale 2, the same build with `ARKEYAN_WRITE_WATCH=0` then without;
 the render thread's renderer ms a frame, mean of the window's `[perf]` lines; a shared machine, load 6-30, except the
-first Academy pair at 25-100). `SKY_WRITE_WATCH=check` in SSA `level_027`, Swap Force `brn2` and Imaginators
+first Academy pair at 25-100). `ARKEYAN_WRITE_WATCH=check` in SSA `level_027`, Swap Force `brn2` and Imaginators
 `level_508`: 0 changes missed (725, 914 and 569 ranges a frame found unwritten; 0.4-0.5 faults a frame). The Academy with
-`SKY_BUFFER_STATS=1`: 0 bytes hashed a frame (16.8 before), 1152 ranges unwritten, 0 faults.
+`ARKEYAN_BUFFER_STATS=1`: 0 bytes hashed a frame (16.8 before), 1152 ranges unwritten, 0 faults.
 
 | Game, level (draws) | Watch off: renderer ms, fps | On |
 |---|---|---|
@@ -710,7 +710,7 @@ Imaginators `level_508` 2.4 ms (the game at 30 in this branch).
 
 The resolves are a fifth to a quarter of the GPU's busy time in every game, the rest the game's own shaders at four
 times the console's pixels. Trap Team's tutorial is GPU-bound (GPU busy ~87 %); the others are not at 60. Two ways to
-save copies were counted before writing them (`SKY_RENDER_STATS=1`, a diagnostic build): **a resolve that clears its
+save copies were counted before writing them (`ARKEYAN_RENDER_STATS=1`, a diagnostic build): **a resolve that clears its
 whole target in the same call** (its storage could be exchanged with the texture's instead of copied) happens in none of
 SuperChargers', SSA's or Trap Team's 42-56 resolves a frame and about once a second in Giants; **a resolve into a texture
 nothing reads before the next resolve into it** (the copy could be skipped) is 3 of Trap Team's 47 a frame, one of them the
@@ -738,13 +738,13 @@ of a whole 2560x1440 target fell from 110 to 62 us in Trap Team, from 299 to 133
 (Trap Team's and Swap Force's tutorials, the owner's report) now hold 60 at scale 2; Swap Force's tutorial at scale 3 is
 still GPU-bound, on its fragment work (14 ms a frame).
 
-**The deferred resolve copy** (`gpu/draw.cpp`, `CopyTextureNow`; `SKY_RESOLVE_DEFER=0` copies at once). A resolve of a
+**The deferred resolve copy** (`gpu/draw.cpp`, `CopyTextureNow`; `ARKEYAN_RESOLVE_DEFER=0` copies at once). A resolve of a
 whole target into the corner of a texture is not recorded at once: it waits until the GPU thread is about to read the
 texture (a draw binding it, a copy from it, the present, a readback) or write the target (a draw into it, a partial
 clear, a copy or upload into it, its destruction), and is recorded there, which leaves every picture as it was. Two cases
 need no copy: a **whole clear of the target** gives the texture the target's storage instead (the textures exchange
 storage, heap slots and views; the framebuffer cache is keyed by storage for that), and a **second resolve into the
-texture** before anything read it drops the first. `SKY_RENDER_STATS=1` prints `[gpu] resolve copies, per frame: N
+texture** before anything read it drops the first. `ARKEYAN_RENDER_STATS=1` prints `[gpu] resolve copies, per frame: N
 deferred, N copied, N by a storage swap, N dropped`. Trap Team's tutorial: 40.5 deferred, 38.5 copied, **2.0 swapped**,
 0 dropped a frame; its blits 2.5 -> 2.3 ms a frame with both changes. Copies saved a frame in the other games (swapped + dropped, of the
 resolves deferred): SuperChargers' Academy 1 of 45, SSA `level_008` 1 of 37.5, `level_027` 4 of 36.5, Giants `level_203` 2.9

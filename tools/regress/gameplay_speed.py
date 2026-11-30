@@ -1,4 +1,4 @@
-"""Summaries for tools/regress/gameplay_speed.sh runs (pictures taken at fixed wall-clock seconds, SKY_GPU_SNAPSHOT_SECONDS).
+"""Summaries for tools/regress/gameplay_speed.sh runs (pictures taken at fixed wall-clock seconds, ARKEYAN_GPU_SNAPSHOT_SECONDS).
 
   gameplay_speed.py jump <snap dir> <fps> <name> <jump second>: the jump's airtime: the time Gusto's blue (the mean row of the blue pixels in the
       middle of the picture) stays 40 px above its resting row, the two crossings interpolated between pictures.

@@ -28,7 +28,7 @@ namespace
         uint32_t mode = g_memory.Read<uint32_t>(SsaPromptObject + SsaPromptModeOffset);
         static uint32_t lastMode = ~0u, lastHash = ~0u;
         auto seen = [&](uint32_t hash) {
-            // SKY_PORTAL_LOG=1: what the title shows, when it changes.
+            // ARKEYAN_PORTAL_LOG=1: what the title shows, when it changes.
             if (PortalLogEnabled() && (mode != lastMode || hash != lastHash))
                 fprintf(stderr, "[toybox] portal prompt: mode %u, text hash 0x%08X\n", mode, hash);
             lastMode = mode;
@@ -111,7 +111,7 @@ namespace
     // The front end: the game's own menus, where the mouse does nothing.
     constexpr std::string_view MenuLevels[] = { "frontend" };
 
-    // SKY_LEVEL: the first story level's files are levels\level_027\..., audio\levels\level_027.bnk,
+    // ARKEYAN_LEVEL: the first story level's files are levels\level_027\..., audio\levels\level_027.bnk,
     // audio\level_027.lxb and text\<lang>\level_027.lxb.
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, ssa::SetVoiceLanguage, GlyphTextures,
         IntroMovies, false, nullptr, { "\\level_027", "\\." }, {}, false, {}, nullptr, LevelOfFile, 0, {}, InputRows,

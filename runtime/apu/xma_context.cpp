@@ -242,7 +242,7 @@ void XmaContext::Kick(uint8_t* guestData)
     XmaContextData data;
     data.Load(guestData);
     const XmaContextData initial = data;
-    static const bool trace = skyenv::Get("SKY_XMA_TRACE") != nullptr;
+    static const bool trace = skyenv::Get("ARKEYAN_XMA_TRACE") != nullptr;
     m_traceWrap = trace;
     if (trace && data.loop_count != 0 && !m_loopLogged)
     {
@@ -313,7 +313,7 @@ void XmaContext::Kick(uint8_t* guestData)
     fresh.Store(guestData);
 }
 
-// SKY_XMA_TRACE: the step between the last sample before a loop wrap and the first one after it (channel 0), against the
+// ARKEYAN_XMA_TRACE: the step between the last sample before a loop wrap and the first one after it (channel 0), against the
 // average step of the music just before: a ratio far above 1 is a click, a ratio near 1 a seamless wrap.
 void XmaContext::TraceWrapStep(const int16_t* block, uint32_t stride)
 {
@@ -391,8 +391,8 @@ bool XmaContext::UpdateLoop(XmaContextData& data)
     if (data.loop_count == 0 || data.input_buffer_read_offset != std::max(PacketHeaderBits, uint32_t(data.loop_end)))
         return false;
 
-    // Test switch (SKY_XMA_TRACE): one line per loop wrap, to find a level's hardware loops and measure them.
-    static const bool trace = skyenv::Get("SKY_XMA_TRACE") != nullptr;
+    // Test switch (ARKEYAN_XMA_TRACE): one line per loop wrap, to find a level's hardware loops and measure them.
+    static const bool trace = skyenv::Get("ARKEYAN_XMA_TRACE") != nullptr;
     if (trace)
         fprintf(stderr, "[xma-loop] ctx=%p wrap#%u start=%u end=%u count=%u subframe_end=%u skip=%u stereo=%u\n",
             static_cast<void*>(this), ++m_loopWraps, unsigned(data.loop_start), unsigned(data.loop_end),

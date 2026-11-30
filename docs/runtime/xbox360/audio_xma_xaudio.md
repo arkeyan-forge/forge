@@ -36,13 +36,13 @@ Wwise (Lux)  --voices-->  XAudio2 (XDK) --render driver client--> kernel/audio.c
 - `XAudioGetSpeakerConfig` -> `0x00010001` in 5.1, `0x00000001` in stereo (below); `XAudioGetVoiceCategoryVolume` -> 1.0f;
   `XAudioGetDuckerLevel` -> 0.
 - Host mix: stereo L = FL + 0.7071 C + 0.7071 BL; R = FR + 0.7071 C + 0.7071 BR, clamped; LFE dropped. 5.1: below.
-  `SKY_AUDIO_DUMP=<path>` writes the output, float32 48 kHz interleaved (2 channels, or 6 in 5.1).
+  `ARKEYAN_AUDIO_DUMP=<path>` writes the output, float32 48 kHz interleaved (2 channels, or 6 in 5.1).
 - **[SSA]** XAudio2 clients: two share callback `0x82523060` (a wrapper that dereferences the context cell) and buffer
   `0x82B74000`; `XAudio2_RenderDriverCallback` `0x82522E80`.
 
 ## 5.1: the speakers setting
 
-`[<game>.audio] speakers = auto | stereo | 5.1` (or `[audio]`; env `SKY_SPEAKERS`; default auto), the F3 menu's **Speakers**
+`[<game>.audio] speakers = auto | stereo | 5.1` (or `[audio]`; env `ARKEYAN_SPEAKERS`; default auto), the F3 menu's **Speakers**
 row ([gamemenu.md](../host/gamemenu.md)); it applies at the next start. Code: [`host/speakers.h`](../../../runtime/host/speakers.h)
 (the rule, the frame functions), `host/audio.cpp` / `host/audio_xaudio2.cpp` (the output), `kernel/audio.cpp` (what the title is told).
 
@@ -66,7 +66,7 @@ row ([gamemenu.md](../host/gamemenu.md)); it applies at the next start. Code: [`
   with a verbatim copy of the 0.9.3 loop on 4000 frames (random, clipping, denormal and signed-zero samples, volumes 0-100): equal
   bytes. The device stream stays F32 stereo at 48 kHz; only 5.1 opens it at 6 channels (SDL converts if the device has another
   layout, e.g. 5.1 forced on a stereo device: SDL's own downmix).
-- **Per game** [V] (2026-11-07, `tools/regress/surround.sh <game> <disc>`: SKY_SPEAKERS=5.1, the disk driver at 6 channels, a
+- **Per game** [V] (2026-11-07, `tools/regress/surround.sh <game> <disc>`: ARKEYAN_SPEAKERS=5.1, the disk driver at 6 channels, a
   level with music, voices and effects; RMS in dBFS over the run, after the first second of sound; LFE: share of its power below 120 Hz):
 
   | Game | Route (scene) | FL | FR | C | LFE | BL | BR | LFE below 120 Hz |
@@ -88,7 +88,7 @@ row ([gamemenu.md](../host/gamemenu.md)); it applies at the next start. Code: [`
   not use the centre unless a sound sets a centre share, and only authored sends reach the LFE. That is the game's own mix,
   as the console would encode it; the runtime does not invent a centre or a sub channel (no upmix).
 - **How to verify** without speakers: the command above (exit 0: PASS), or any run with `SDL_AUDIO_DRIVER=disk
-  SDL_AUDIO_CHANNELS=6 SDL_AUDIO_DISK_OUTPUT_FILE=<file> SKY_SPEAKERS=5.1`, then `python3 -I tools/regress/surround_rms.py <file> 6`.
+  SDL_AUDIO_CHANNELS=6 SDL_AUDIO_DISK_OUTPUT_FILE=<file> ARKEYAN_SPEAKERS=5.1`, then `python3 -I tools/regress/surround_rms.py <file> 6`.
   **With a real 5.1 system** [?]: the log's `[audio] speakers auto: 5.1 (device: N channels)` (auto must find the device's
   channels: 6 or 8 on HDMI or a 5.1 card; macOS: the device's layout in Audio MIDI Setup), then in a Swap Force or SuperChargers
   level: voices from the centre, music and ambience around (back pair), explosions and engines in the subwoofer, the left
@@ -197,7 +197,7 @@ Output: planar float -> interleaved, saturated, rounded to 16 bit.
 
 ### Hardware loops in levels (2026-10-28) [SSA] [V]
 
-Audit with `SKY_XMA_TRACE=1` (test switch, [debugging.md](../../porting/debugging.md)), `tools/regress/ssa_level_play.sh` at `level_027` (isolated, ~100 s):
+Audit with `ARKEYAN_XMA_TRACE=1` (test switch, [debugging.md](../../porting/debugging.md)), `tools/regress/ssa_level_play.sh` at `level_027` (isolated, ~100 s):
 - **SSA's Wwise uses hardware loops all the time**: 8-16 contexts armed with `loop_count 255` (forever) per run, hundreds of wraps in 90 s
   (one voice wraps every ~1.4 s). Every loop observed starts at **bit 32, the first frame of its stream**, with `loop_subframe_skip 3`
   and `loop_subframe_end` 0, 1 or 3 (loop ends 41378 to 647473 bits).

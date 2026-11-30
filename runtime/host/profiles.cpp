@@ -153,8 +153,8 @@ namespace profiles
             uint64_t fallbackXuid;
         };
         constexpr Names Players[2] = {
-            { "SKY_PLAYER_NAME", "SKY_PLAYER_PICTURE", "SKY_PLAYER_XUID", "Player", DefaultXuid },
-            { "SKY_PLAYER2_NAME", "SKY_PLAYER2_PICTURE", "SKY_PLAYER2_XUID", "Player 2", DefaultXuid2 },
+            { "ARKEYAN_PLAYER_NAME", "ARKEYAN_PLAYER_PICTURE", "ARKEYAN_PLAYER_XUID", "Player", DefaultXuid },
+            { "ARKEYAN_PLAYER2_NAME", "ARKEYAN_PLAYER2_PICTURE", "ARKEYAN_PLAYER2_XUID", "Player 2", DefaultXuid2 },
         };
     }
 
@@ -178,7 +178,8 @@ namespace profiles
             const char* name = skyenv::Get(names.name, lookup);
             Profile& profile = result[i];
             profile.signedIn = i == 0 || (name != nullptr && *name != '\0') ||
-                               skyenv::Get("SKY_NETPLAY_HOST", lookup) || skyenv::Get("SKY_NETPLAY_JOIN", lookup);
+                               skyenv::Get("ARKEYAN_NETPLAY_HOST", lookup) ||
+                               skyenv::Get("ARKEYAN_NETPLAY_JOIN", lookup);
             if (!profile.signedIn)
                 continue;
             profile.name = GameName(name ? name : "", names.fallbackName, drawnAccents);

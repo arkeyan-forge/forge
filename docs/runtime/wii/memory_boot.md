@@ -46,15 +46,15 @@ DVD library reads them, `__DVDFSInit`), MEM1's arena top at 0x3110 below it (whi
 
 ## Starting the host
 The installed application starts without arguments. The Wii host reads `[racing] iso` from the same settings file as
-the Xbox host: `SKY_SETTINGS`, then `SKY_LAUNCHER_INI`, then `launcher.ini` under `datadir::Root()`.
+the Xbox host: `ARKEYAN_SETTINGS`, then `ARKEYAN_LAUNCHER_INI`, then `launcher.ini` under `datadir::Root()`.
 An explicitly set settings variable wins even when empty or naming a missing file; there is no fallback to another
-settings file. `SKYLANDERS_DATA` overrides the data root, and older `SSA_*` variable spellings follow `host/env.h`.
+settings file. `ARKEYAN_DATA` overrides the data root, and older `SSA_*` variable spellings follow `host/env.h`.
 The launcher remembers the disc path; the builder does not write it, matching the Xbox installation flow. Wii reads
 the original RVZ; the Xbox host's copied-data and portable-pack sources do not apply to this host.
 
 The NAND is created on first use at `savebackup::Root("racing") / "nand"`, using the Xbox saves rule:
-`SKY_SAVE_DIR/nand` when nonempty, otherwise `<SKY_PROFILE_DIR>/Racing/saves/nand` when a profile is selected,
-otherwise `<data root>/Racing/saves/nand`. `SKY_GAMES_DIR` changes the installed game's location, not its saves.
+`ARKEYAN_SAVE_DIR/nand` when nonempty, otherwise `<ARKEYAN_PROFILE_DIR>/Racing/saves/nand` when a profile is selected,
+otherwise `<data root>/Racing/saves/nand`. `ARKEYAN_GAMES_DIR` changes the installed game's location, not its saves.
 `<host> <disc.rvz> <NAND folder>` overrides both paths for isolated runs. Other argument counts return 2.
 A missing disc produces one error line on stderr and returns 1, matching the Xbox host's missing-source exit code;
 no NAND is created in that case. `ArkeyanWiiLaunchTest` checks these paths and precedence using scratch files only,

@@ -1,6 +1,6 @@
 #pragma once
 
-// The "Speakers" setting ([<game>.audio] speakers, SKY_SPEAKERS; docs/runtime/xbox360/audio_xma_xaudio.md, "5.1"): the
+// The "Speakers" setting ([<game>.audio] speakers, ARKEYAN_SPEAKERS; docs/runtime/xbox360/audio_xma_xaudio.md, "5.1"): the
 // layout of the audio output. The game always mixes six channels (the console's render driver frame, host/audio.h);
 // stereo folds them down as the runtime always did, 5.1 gives them to the device in the same order, the LFE band-limited
 // as on the console. Pure functions of the frame (no SDL, no allocation): host/audio.cpp and host/audio_xaudio2.cpp share them, speakers_test.cpp checks them.

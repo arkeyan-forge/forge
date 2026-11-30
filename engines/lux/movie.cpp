@@ -29,13 +29,14 @@ namespace
 
 #ifdef GAME_HOOK_Movie_Update
 PPC_FUNC_IMPL(GAME_IMP(Movie_Update));
-// Movie_Update(movie): returns movie+0x80, "still playing", which the callers check. SKY_SKIP_MOVIES=1 lets it play
+// Movie_Update(movie): returns movie+0x80, "still playing", which the callers check. ARKEYAN_SKIP_MOVIES=1 lets it play
 // one frame, then clears the flag, as when the movie reaches its last frame, so the game moves on (test runs). With
 // [video] skip_intro_movies=1 the same happens only to the start-up logos (movie+0 holds the movie's path); the story
 // movies still play. Each skip is logged as "[movie] skipped <name>".
 PPC_FUNC(GAME_HOOK(Movie_Update))
 {
-    static const bool skipAll = skyenv::Get("SKY_SKIP_MOVIES") != nullptr && atoi(skyenv::Get("SKY_SKIP_MOVIES")) != 0;
+    static const bool skipAll =
+        skyenv::Get("ARKEYAN_SKIP_MOVIES") != nullptr && atoi(skyenv::Get("ARKEYAN_SKIP_MOVIES")) != 0;
     uint32_t movie = ctx.r3.u32;
     GAME_IMP(Movie_Update)(ctx, base);
     // "[movie] <name> ended after <n> updates": a movie that played to its own end (tools/pipelines/ssa_ending.sh).

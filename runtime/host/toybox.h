@@ -27,7 +27,7 @@ bool ToyboxHandleEvent(const SDL_Event& event);
 void ToyboxFilterGamepad(
     GamepadState& state, const GamepadState* physical = nullptr, const RuntimeSettings* settings = nullptr);
 
-// Main thread, once per frame: runs SKY_TOYBOX_SCRIPT and redraws the menu when it changed.
+// Main thread, once per frame: runs ARKEYAN_TOYBOX_SCRIPT and redraws the menu when it changed.
 void ToyboxUpdate();
 
 // The F3 menu's Commands page waits for a pad button: the main loop then gives ToyboxFilterGamepad the pad as it is (no
@@ -45,7 +45,7 @@ void ToyboxSetKeys(const std::string (&keys)[3], bool tab);
 // The current wheel hold key, as printed on the player's keyboard (also used by the Toy Box's hints).
 std::string ToyboxWheelKeyName();
 
-// The keyboard as the game's input reads it: SDL_GetKeyboardState, plus the keys SKY_TOYBOX_SCRIPT holds ("hold=K"),
+// The keyboard as the game's input reads it: SDL_GetKeyboardState, plus the keys ARKEYAN_TOYBOX_SCRIPT holds ("hold=K"),
 // without the keys pressed while the overlay is open (toybox::KeyMask: they are its keys until released).
 const bool* ToyboxKeyboardState();
 
@@ -61,7 +61,7 @@ void ToyboxNotice(const char* english, const char* french);
 // points and its picture as the title's PNG (empty: none). Decoded on the main thread, once.
 void ToyboxAchievement(const std::string& name, uint32_t points, std::vector<uint8_t> png);
 
-// SKY_TOYBOX_SCRIPT's "achievement" (test aid) calls `preview`: the achievements' side (kernel/xam_achievements.cpp)
+// ARKEYAN_TOYBOX_SCRIPT's "achievement" (test aid) calls `preview`: the achievements' side (kernel/xam_achievements.cpp)
 // announces the title's first achievement as if unlocked, without saving it.
 void ToyboxSetAchievementPreview(void (*preview)());
 

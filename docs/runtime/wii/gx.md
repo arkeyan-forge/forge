@@ -122,7 +122,7 @@ konst registers share BP `0xE0`-`0xE7`, bit 23 choosing the bank).
   Textures are decoded again on the next draw, so copied pixels replace any previous decode at that address.
 - **The window** (`wii::video`): `VISetNextFrameBuffer`'s frame buffer, its size the last display copy's to it,
   converted back to RGBA and shown through the host's GPU layer (Metal on the Mac); `video::Pump` reads the window's
-  events and remote 1's buttons ([remotes.md](remotes.md)) on the main thread. `SKY_WII_FRAMES=<folder>` writes frames
+  events and remote 1's buttons ([remotes.md](remotes.md)) on the main thread. `ARKEYAN_WII_FRAMES=<folder>` writes frames
   1-3 and every 60th there as PPM pictures, for the tests (they hold the game's pictures: keep them in `private/`).
 
 The position matrix and projection retain each vertex's clip-space `(x, y, z, w)` before the perspective divide.
@@ -151,7 +151,7 @@ write masks; enabled blending takes precedence.
 After triangle setup and texture decode, a persistent pool takes disjoint horizontal bands from a shared cursor,
 with up to four times as many bands as workers, preserving triangle order within each band. It waits for every
 band and sums private worker counters. The default is hardware concurrency minus one,
-clamped to 1-8 including the caller; `SKY_WII_RASTER_THREADS` overrides it, with 1 selecting serial rendering. Draws below
+clamped to 1-8 including the caller; `ARKEYAN_WII_RASTER_THREADS` overrides it, with 1 selecting serial rendering. Draws below
 4096 pixels of summed scissored bounding boxes, or with fewer rows than threads, stay on the caller. Scratch
 buffers retain capacity. Tests compare complete colour/depth arrays and counters at 1 and 4 threads, including
 overlapping blended triangles, changing and invalid textures, and clipped fans.
@@ -228,7 +228,7 @@ the full test additionally checks rasterized triangles and their serial/parallel
 
 ## GPU renderer
 
-`SKY_WII_RENDERER=cpu|gpu` selects the renderer. With no selection, a working host GPU selects `gpu`;
+`ARKEYAN_WII_RENDERER=cpu|gpu` selects the renderer. With no selection, a working host GPU selects `gpu`;
 backend or GX setup failure selects `cpu`. The CPU path remains the reference. Unknown selection values select CPU.
 `runtime/wii/gx_gpu.{h,cpp}` connects the command processor to `runtime/gpu/gx.{h,cpp}` over the existing GPU worker.
 Neither path starts a shader compiler at runtime: Metal, SPIR-V and DXIL entry points are built and embedded by CMake.
@@ -274,7 +274,7 @@ rewrites, but retains a copy-time stall. Readback only on a guest read needs a r
 
 GP queue ownership and back-pressure are unchanged. `DrawDone` waits for a finish marker; tokens and other markers finish
 prior GPU submissions before their callbacks run. Thus observing a token or returning from `DrawDone` includes completed
-GPU work and all copy-memory writes. `SKY_WII_GP_THREAD=0` uses the same ordering on the caller.
+GPU work and all copy-memory writes. `ARKEYAN_WII_GP_THREAD=0` uses the same ordering on the caller.
 
 `ArkeyanGxGpuTest`, registered with `sky_add_tests`, starts an offscreen backend without a window or game data. Synthetic
 GP streams render through CPU and GPU, comparing full colour/depth buffers with a two-unit tolerance. Cases include
@@ -308,7 +308,7 @@ indexed attributes and textures are read from guest memory when executed, as on 
 remain valid until a draw-done or draw-sync confirms completion.
 
 By default the worker runs `CommandProcessor::Feed`, draw/BP/copy callbacks, EFB work and presentation in FIFO order.
-`SKY_WII_GP_THREAD=0`, read once before the first submission, executes the same entries synchronously on the CPU
+`ARKEYAN_WII_GP_THREAD=0`, read once before the first submission, executes the same entries synchronously on the CPU
 thread. Callback installation in `video::Start` happens before guest execution. `Processor()` and its register and
 counter references belong to the GP after startup; a CPU inspector must first call `DrawDone()` and submit no new
 work while inspecting them.

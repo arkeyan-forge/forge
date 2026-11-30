@@ -105,12 +105,12 @@ bool GamepadConnected(int user)
     return user >= 0 && user < MaxUsers && (user == 0 || g_users[user].connected || !g_users[user].script.empty());
 }
 
-// SKY_PRESS_FILE=<file>: lines appended to it while the game runs are presses made at once, "<button>[:<hold seconds>]"
+// ARKEYAN_PRESS_FILE=<file>: lines appended to it while the game runs are presses made at once, "<button>[:<hold seconds>]"
 // for the first controller, "2 <button>[:<hold>]" for the second (an unattended run steered from outside, by looking
-// at the frames it writes; the same names as SKY_PRESS).
+// at the frames it writes; the same names as ARKEYAN_PRESS).
 static void ReadPressFile()
 {
-    static const char* path = skyenv::Get("SKY_PRESS_FILE");
+    static const char* path = skyenv::Get("ARKEYAN_PRESS_FILE");
     static size_t offset = 0;
     static auto lastCheck = std::chrono::steady_clock::now();
     auto now = std::chrono::steady_clock::now();

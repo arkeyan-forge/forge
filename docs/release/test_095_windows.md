@@ -55,11 +55,11 @@ a shot of one level of any game is welcome. If the glow is still missing, the sa
 in the folder of `Skylanders Trap Team.exe` (Manage > Open folder), left on the title until 70 s, then quit; send the
 game log and the `ttdump` folder:
 ```
-set SKY_DUMP_FRAME=40
-set SKY_DUMP_FLOATS=1
-set SKY_DUMP_DRAWS=1
-set SKY_DUMP_ALPHA=1
-set SKY_DUMP_PREFIX=%USERPROFILE%\Desktop\ttdump\d
+set ARKEYAN_DUMP_FRAME=40
+set ARKEYAN_DUMP_FLOATS=1
+set ARKEYAN_DUMP_DRAWS=1
+set ARKEYAN_DUMP_ALPHA=1
+set ARKEYAN_DUMP_PREFIX=%USERPROFILE%\Desktop\ttdump\d
 "Skylanders Trap Team.exe" "<the Trap Team disc image>.iso"
 ```
 We check the lighting's output on the rim (`d_135d`, where `d_87d` is red): about 134 on the Mac with this build

@@ -383,7 +383,7 @@ Live, UI calls show nothing. The why of each choice: [games/swapforce/docs/boot.
 
 ## Trap Team's extra imports (5) [Xbox] [TrapTeam]
 
-All five are in `kernel/imports_trapteam.cpp`; each writes its outputs, logs its first call with the registers, and (with `SKY_ALLOC_LOG=1`) every call
+All five are in `kernel/imports_trapteam.cpp`; each writes its outputs, logs its first call with the registers, and (with `ARKEYAN_ALLOC_LOG=1`) every call
 with its result. Counts are from one run to the first level (2026-10-30), through the title, the autosave notice, the movie and `level_313_tutorial`'s load [V].
 
 | Import | What our runtime does | What the game does with it |

@@ -68,7 +68,7 @@ namespace gpu
 
         bool UsesTable() const { return m_table; }
 
-        uint64_t hashedBytes = 0; // bytes actually read by the hash (SKY_BUFFER_STATS)
+        uint64_t hashedBytes = 0; // bytes actually read by the hash (ARKEYAN_BUFFER_STATS)
 
     private:
         void StartFrame(uint64_t frame)

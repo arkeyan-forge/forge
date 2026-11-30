@@ -67,7 +67,7 @@ namespace
     void TestLookups(const fs::path& folder)
     {
         fs::create_directories(folder / "artworks");
-        SetEnv("SKY_PORTRAITS", folder.string());
+        SetEnv("ARKEYAN_PORTRAITS", folder.string());
         ForgetPictureFolders();
         const Toy* eruptor = Catalogue::Get().Find(9);
         const Toy* jetVac = Catalogue::Get().Find(100);
@@ -118,9 +118,9 @@ namespace
         // Another data root: its own folders.
         const fs::path other = folder.parent_path() / "other";
         fs::create_directories(other);
-        SetEnv("SKY_PORTRAITS", other.string());
+        SetEnv("ARKEYAN_PORTRAITS", other.string());
         CHECK(PortraitPath("ssa", *eruptor).empty());
-        SetEnv("SKY_PORTRAITS", folder.string());
+        SetEnv("ARKEYAN_PORTRAITS", folder.string());
         CHECK(FileOf(PortraitPath("ssa", *eruptor)) == "ToY_ErUpToR_HuD.png");
     }
 
@@ -153,8 +153,8 @@ namespace
     // Spyro (Spyro's Adventure) and Series 2 Spyro (Giants) with pictures cached by several games.
     void TestChoices(const fs::path& data)
     {
-        UnsetEnv("SKY_PORTRAITS");
-        SetEnv("SKYLANDERS_DATA", data.string());
+        UnsetEnv("ARKEYAN_PORTRAITS");
+        SetEnv("ARKEYAN_DATA", data.string());
         ForgetPictureFolders();
         const Toy* spyro = Catalogue::Get().Find(16);
         CHECK(spyro != nullptr);
@@ -261,7 +261,7 @@ namespace
     // centred; nothing for an empty trap, a villain with no picture, another toy or a card with its own picture.
     void TestTrapPicture(const fs::path& data)
     {
-        SetEnv("SKYLANDERS_DATA", data.string());
+        SetEnv("ARKEYAN_DATA", data.string());
         ForgetPictureFolders();
         const Toy* trap = Catalogue::Get().Find(210);
         const Toy* eruptor = Catalogue::Get().Find(9);
@@ -308,13 +308,13 @@ namespace
 
 int main()
 {
-    // A scratch folder: SKYLANDERS_DATA when the harness sets one, else the temporary folder.
-    const char* data = SDL_getenv_unsafe("SKYLANDERS_DATA");
+    // A scratch folder: ARKEYAN_DATA when the harness sets one, else the temporary folder.
+    const char* data = SDL_getenv_unsafe("ARKEYAN_DATA");
     const fs::path scratch =
         fs::path(data != nullptr && *data ? data : fs::temp_directory_path().string()) / "ArkeyanPictureLookupTest";
     std::error_code error;
     fs::remove_all(scratch, error);
-    SetEnv("SKY_COLLECTION", (scratch / "collection").string()); // before the catalogue reads the folder's own
+    SetEnv("ARKEYAN_COLLECTION", (scratch / "collection").string()); // before the catalogue reads the folder's own
     TestLookups(scratch / "portraits");
     TestOrigins();
     TestChoices(scratch / "data");

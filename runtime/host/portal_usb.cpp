@@ -43,9 +43,9 @@ namespace
     // macOS has no libusb: IOKit answers the same calls (host/portal_usb_mac.cpp).
     bool LoadUsb(Api& usb) { return portal_usb::LoadIokit(usb); }
 #elif defined(_WIN32)
-    // Windows: WinUSB devices through winusb.dll (host/portal_usb_win.cpp); libusb-1.0.dll only when SKY_LIBUSB names
+    // Windows: WinUSB devices through winusb.dll (host/portal_usb_win.cpp); libusb-1.0.dll only when ARKEYAN_LIBUSB names
     // it (it also opens libusbK and libusb0 devices).
-    bool UsesLibusb() { return skyenv::Get("SKY_LIBUSB") != nullptr; }
+    bool UsesLibusb() { return skyenv::Get("ARKEYAN_LIBUSB") != nullptr; }
     bool LoadUsb(Api& usb) { return UsesLibusb() ? portal_usb::LoadLibusb(usb) : portal_usb::LoadWinusb(usb); }
 #else
     bool LoadUsb(Api& usb) { return portal_usb::LoadLibusb(usb); }
@@ -55,11 +55,14 @@ namespace
 #ifndef __APPLE__
 bool portal_usb::LoadLibusb(Api& usb)
 {
-    const char* names[] = { skyenv::Get("SKY_LIBUSB"), "libusb-1.0.so.0", "libusb-1.0.so", "libusb-1.0.dll" };
+    const char* names[] = { skyenv::Get("ARKEYAN_LIBUSB"), "libusb-1.0.so.0", "libusb-1.0.so", "libusb-1.0.dll" };
     SDL_SharedObject* library = nullptr;
     for (const char* name : names)
     {
-        if (name != nullptr && (library = SDL_LoadObject(name)) != nullptr)
+        if (name == nullptr)
+            continue;
+        library = SDL_LoadObject(name);
+        if (library != nullptr)
         {
             usb.from = name;
             break;
@@ -112,7 +115,7 @@ namespace
     };
 
     // The Xbox portals: the ids known (portal_usb::KnownXboxPortal), and any other Activision device whose interface
-    // is an Xbox 360 or a GIP one. SKY_PORTAL_USB=VVVV:PPPP selects another device.
+    // is an Xbox 360 or a GIP one. ARKEYAN_PORTAL_USB=VVVV:PPPP selects another device.
     using portal_usb::XboxFamily;
     constexpr uint16_t ActivisionVendor = 0x1430;
     constexpr uint16_t HidPortal = 0x0150; // the HID transport's
@@ -131,7 +134,7 @@ namespace
     public:
         explicit UsbPortal(const Api& usb) : m_usb(usb)
         {
-            if (const char* selected = skyenv::Get("SKY_PORTAL_USB"))
+            if (const char* selected = skyenv::Get("ARKEYAN_PORTAL_USB"))
             {
                 unsigned vendor = 0, product = 0;
                 if (sscanf(selected, "%x:%x", &vendor, &product) == 2)
@@ -763,8 +766,9 @@ std::string ProbeUsbPortals(std::vector<PortalProbe>& portals)
             probe.name = "Xbox 360 portal";
         if (usbInterface.number < 0 || family == XboxFamily::None)
             probe.status = "error: no portal interface";
-        else if (usb.set_auto_detach_kernel_driver(handle, 1);
-            (result = usb.claim_interface(handle, usbInterface.number)) != 0)
+        else if (usb.set_auto_detach_kernel_driver(handle, 1),
+            result = usb.claim_interface(handle, usbInterface.number);
+            result != 0)
             probe.status = std::string("error: cannot claim interface (") + usb.error_name(result) + ")";
         else
         {

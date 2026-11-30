@@ -146,9 +146,9 @@ void HostAudioCheckOutput(const SDL_Event* event)
 
 void HostAudioSubmit(const float* planarFrame)
 {
-    // SKY_AUDIO_DUMP=<path> also writes the output there as raw float32, 48 kHz, interleaved (2 channels, or 6 in 5.1),
+    // ARKEYAN_AUDIO_DUMP=<path> also writes the output there as raw float32, 48 kHz, interleaved (2 channels, or 6 in 5.1),
     // to check it without speakers.
-    static FILE* dump = skyenv::Get("SKY_AUDIO_DUMP") ? fopen(skyenv::Get("SKY_AUDIO_DUMP"), "wb") : nullptr;
+    static FILE* dump = skyenv::Get("ARKEYAN_AUDIO_DUMP") ? fopen(skyenv::Get("ARKEYAN_AUDIO_DUMP"), "wb") : nullptr;
     SDL_AudioStream* stream = g_stream;
     if (stream == nullptr && dump == nullptr)
         return;
@@ -175,8 +175,11 @@ void HostAudioSubmit(const float* planarFrame)
     speakers::ApplyGain(out, count, gain);
     if (stream != nullptr && g_bound)
         SDL_PutAudioStreamData(stream, out, int(count * sizeof(float)));
-    if (dump != nullptr)
-        fwrite(out, count * sizeof(float), 1, dump);
+    if (dump != nullptr && fwrite(out, count * sizeof(float), 1, dump) != 1)
+    {
+        fclose(dump);
+        dump = nullptr; // disk full: stop dumping, keep playing
+    }
 }
 
 bool HostAudioActive() { return g_bound; }

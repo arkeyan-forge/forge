@@ -2,7 +2,7 @@
 # Trap Team: the in-game Toy Box with the game's own pictures, seats (a trap seat among them), Add a figure by category and
 # the sheet of each kind ([TrapTeam]; docs/runtime/host/toybox_ux.md, games/trapteam/docs/toybox.md). Same shape as
 # swapper_toybox.sh: a scratch collection of new dumps (a Trap Master, a core, a mini, an Eon's Elite, two empty traps), the
-# game on an empty portal, the Toy Box driven by SKY_TOYBOX_SCRIPT, a picture of each screen, the log checked.
+# game on an empty portal, the Toy Box driven by ARKEYAN_TOYBOX_SCRIPT, a picture of each screen, the log checked.
 #
 #   TRAPTEAM_ISO=<Trap Team .iso> tools/regress/trapteam_toybox.sh [<run name>]     (about 100 s; build-trapteam/)
 #
@@ -32,9 +32,9 @@ mv "$root/$traps"/* "$R/collection/"
 script=${TRAPTEAM_SCRIPT:-"F6:35,shot=01_seats:37,Return:38,shot=02_p1_seated:40,PageDown:41,PageDown:42,shot=03_trap_choose:44,Return:45,shot=04_trap_seated:47,F2:48,shot=05_sheet_trap:50,Escape:51,PageUp:52,PageUp:53,shot=06_p1_list:56,Left:57,Left:58,Left:59,Left:60,Left:61,Right:62,F2:63,shot=07_sheet_trapmaster:65,Escape:66,Right:67,F2:68,shot=08_sheet_elite:70,Escape:71,Right:72,F2:73,shot=09_sheet_mini:75,Escape:76,Right:77,Return:78,shot=10_add:80,PageDown:81,PageDown:82,PageDown:83,PageDown:84,PageDown:85,PageDown:86,PageDown:87,PageDown:88,PageDown:89,PageDown:90,shot=11_add_minis:92,PageDown:93,shot=12_add_traps:95,Return:96,shot=13_add_trap_chosen:98"}
 secs=${TRAPTEAM_SECONDS:-125}
 run="env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-  SKYLANDERS_DATA='$R/data' SKY_SETTINGS='$R/none.ini' SKY_LAUNCHER_INI='$R/none.ini' SKY_COLLECTION='$R/collection' \
-  SKY_SAVE_DIR='$R/save' SKY_LOG='$R/game.log' SKY_SKIP_MOVIES=1 SKY_PORTAL=emulated SKY_PORTAL_LOG=1 \
-  SKY_TOYBOX_SCRIPT='$script' SKY_TOYBOX_SHOTS='$R/shots' \
+  ARKEYAN_DATA='$R/data' ARKEYAN_SETTINGS='$R/none.ini' ARKEYAN_LAUNCHER_INI='$R/none.ini' ARKEYAN_COLLECTION='$R/collection' \
+  ARKEYAN_SAVE_DIR='$R/save' ARKEYAN_LOG='$R/game.log' ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_LOG=1 \
+  ARKEYAN_TOYBOX_SCRIPT='$script' ARKEYAN_TOYBOX_SHOTS='$R/shots' \
   nice '$exe' --vsync 0 --fps-limit 30 '$iso' > '$R/log' 2>&1 & pid=\$!; echo \$pid > '$R/pid'
   (sleep $secs; kill \$pid; sleep 3; kill -9 \$pid) > /dev/null 2>&1 & timer=\$!
   wait \$pid; { kill \$timer && wait \$timer; } 2>/dev/null"

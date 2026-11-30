@@ -1,5 +1,5 @@
 #!/bin/bash
-# The F3 menu's Commands page (docs/runtime/host/gamemenu.md, "Commands"), through the Toy Box's own script (SKY_TOYBOX_SCRIPT):
+# The F3 menu's Commands page (docs/runtime/host/gamemenu.md, "Commands"), through the Toy Box's own script (ARKEYAN_TOYBOX_SCRIPT):
 # F3 opens the menu on Commands (its first row, under "Game"), Enter opens the page (on the Mouse row); Down x8 reaches
 # Spyro's Adventure's "Special Power / Back" (B, key X), Enter waits for a key, K is taken (K is "Same", the right stick down:
 # both rows keep it, flagged red); Right, Enter waits for a pad button, the pad's A is taken (A does B's job, B takes A's); Escape, F3.
@@ -8,7 +8,7 @@
 # Checks: the log lines, [ssa.input] key_b=K (no key_right_down line), pad_a=b, pad_b=a, [input] global=1 kept and no key_b, the bindings
 # taken by the running game, and K giving the game the right stick before the change and B (0x2000) with it after.
 #
-#   tools/regress/f3commands.sh <disc image>        (Spyro's Adventure; SKY_LANGUAGE=fr for the French page)
+#   tools/regress/f3commands.sh <disc image>        (Spyro's Adventure; ARKEYAN_LANGUAGE=fr for the French page)
 #   EXE=<game executable>   default build/ArkeyanRuntime/Skylanders Spyro's Adventure
 #
 # Everything is under private/runs/commands/ssa/ (scratch settings, collection, saves, log, home, shots).
@@ -29,10 +29,10 @@ bad() { echo "FAIL: $*"; fail=1; }
 run() {
     label=$1; seconds=$2; shift 2
     ( cd "$r" && env HOME="$r/home" CFFIXED_USER_HOME="$r/home" SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk \
-        SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null SKY_SETTINGS="$r/launcher.ini" SKY_LAUNCHER_INI="$r/launcher.ini" \
-        SKY_COLLECTION="$r/collection" SKY_SAVE_DIR="$r/save" SKYLANDERS_DATA="$r/data" SKY_LOG="$r/game.log" \
-        SKY_REPORT_DIR="$r/report" SKY_LAUNCHER_LOG_DIR="$r/logs" SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_SKIP_MOVIES=1 \
-        SKY_PORTAL=emulated SKY_TOYBOX_SHOTS="$r/$label" "$@" nice "$exe" "$iso" > "$r/$label.out" 2>&1 3>&- ) &
+        SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null ARKEYAN_SETTINGS="$r/launcher.ini" ARKEYAN_LAUNCHER_INI="$r/launcher.ini" \
+        ARKEYAN_COLLECTION="$r/collection" ARKEYAN_SAVE_DIR="$r/save" ARKEYAN_DATA="$r/data" ARKEYAN_LOG="$r/game.log" \
+        ARKEYAN_REPORT_DIR="$r/report" ARKEYAN_LAUNCHER_LOG_DIR="$r/logs" ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_SKIP_MOVIES=1 \
+        ARKEYAN_PORTAL=emulated ARKEYAN_TOYBOX_SHOTS="$r/$label" "$@" nice "$exe" "$iso" > "$r/$label.out" 2>&1 3>&- ) &
     pid=$!
     for _ in $(seq "$seconds"); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
     for child in $(pgrep -P "$pid" 2>/dev/null) "$pid"; do kill "$child" 2>/dev/null; done
@@ -46,7 +46,7 @@ downs=Down:32.6,Down:32.8,Down:33,Down:33.2,Down:33.4,Down:33.6,Down:33.8,Down:3
 script="hold=K*0.6:26,F3:30,shot=menu:31,Down:31.3,Down:31.5,Down:31.7,Return:32,Return:32.4,$downs,shot=page:34.4,Return:35,shot=waitkey:35.5"
 script="$script,K:36,shot=key:37,Right:38,Return:38.5,shot=waitpad:39,pad=a:40,shot=pad:41,Escape:42,F3:43,hold=K*0.6:46"
 echo "== ssa: the Commands page"
-run c 55 SKY_TOYBOX_SCRIPT="$script"
+run c 55 ARKEYAN_TOYBOX_SCRIPT="$script"
 log=$r/game.log
 ini=$r/launcher.ini
 section() { awk '/^\[/ { in_it = ($0 == "['"$1"']") } in_it' "$ini"; }

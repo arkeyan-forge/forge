@@ -26,7 +26,7 @@ the menu is open no input reaches the game from that pad (as for the Toy Box and
 the runtime has no pause, and the Toy Box does not pause either).
 
 **The panel** (`Screen::Menu`, `DrawMenu`, `Model::MainRows`): the game's name (Bungee, in its accent) with "Arkeyan ·
-<version>" under it and the player's profile (`SKY_PLAYER_NAME` and its picture, else the initials; [profiles.md](profiles.md))
+<version>" under it and the player's profile (`ARKEYAN_PLAYER_NAME` and its picture, else the initials; [profiles.md](profiles.md))
 at the top, then:
 
 | Row | What it does |
@@ -41,7 +41,7 @@ at the top, then:
 | Quit to the launcher | asks first ("What the game has not saved is lost."); Quit ends the game as closing its window does (an `SDL_EVENT_QUIT`: the play time is written, the launcher comes back) |
 
 During a session the panel has a strip above the volume card: **Online with <pseudo>**, the peer's picture
-(`SKY_PLAYER2_PICTURE` on the host, `SKY_PLAYER_PICTURE` on the guest), round-trip ping in ms, input delay in frames,
+(`ARKEYAN_PLAYER2_PICTURE` on the host, `ARKEYAN_PLAYER_PICTURE` on the guest), round-trip ping in ms, input delay in frames,
 and **checking** until the first matching hash checkpoint, then **in sync**. It replaces the Online row.
 **Leave the session** replaces Quit to the launcher and keeps its confirmation. The leaver returns to the launcher;
 the peer keeps playing locally, with the departed pad neutral and disconnected and the departed figures lifted
@@ -110,7 +110,7 @@ through `ToyboxSetAchievementList`: the title's XDBF list from the player's own 
 `achievements.txt`, [settings.md](../../getting-started/settings.md)); nothing is stored for the page. The arrows move the focus
 in the grid (it scrolls by rows, `look::GridFirstRow`), the pointer moving onto a card focuses it.
 
-- **Measured** (2026-11-02, every row on the four games, offscreen, through `SKY_TOYBOX_SCRIPT`): volume 50 halves the output
+- **Measured** (2026-11-02, every row on the four games, offscreen, through `ARKEYAN_TOYBOX_SCRIPT`): volume 50 halves the output
   (Giants' title, RMS 0.072 to 0.037 in the disk audio file); the debug screen draws its panels; fullscreen takes the display's size
   at once (1024x768 offscreen); 30 to 60 at once (`[perf]` 30.0 to 60.0); Edge smoothing at once (Trap Team's title, scale 1:
   Gentle +24 %, None +36 % of detail); every starred row read back at the next start in the `[settings]` line, with
@@ -193,8 +193,8 @@ The pointer is shown and free while one of them is open (`ToyboxOverlayOpen`; th
 
 One **text file**, `<game id>-report-<yyyymmdd-hhmmss>.txt` (for example `ssa-report-20261028-165644.txt`), on the **Desktop**; the
 logs folder (`<data root>/logs`) when the Desktop cannot be written. The folder is shown in the file manager (`SDL_OpenURL`)
-and the menu says where the file is. Nothing is uploaded. `SKY_REPORT_DIR=<folder>` writes there alone and opens nothing
-(tests); `SKY_LAUNCHER_LOG_DIR` replaces the logs folder as in Arkeyan Launcher.
+and the menu says where the file is. Nothing is uploaded. `ARKEYAN_REPORT_DIR=<folder>` writes there alone and opens nothing
+(tests); `ARKEYAN_LAUNCHER_LOG_DIR` replaces the logs folder as in Arkeyan Launcher.
 
 The format is Arkeyan Launcher's ([launcher integration](../../release/launcher/README.md)): a header, then each part under
 `===== name =====`:
@@ -247,7 +247,7 @@ pc 0x102720fa0 _Z11WaitForFlipj + 164 (...)
 - **Fatal errors**: `SIGABRT` is handled too, so `abort()` (a call into unrecompiled guest code, a full system heap) gives the same
   block. Windows: the same `Fault (` block and `[crash] where:` from the unhandled-exception filter and `SIGABRT`; its frames are
   offsets in the executable, not symbol names, so there is no `guest function` line there (not run on Windows) [?].
-- **Test aid** `SKY_CRASH_TEST=fault|abort`: after the 400th flip the guest's render thread faults on a null pointer (or aborts).
+- **Test aid** `ARKEYAN_CRASH_TEST=fault|abort`: after the 400th flip the guest's render thread faults on a null pointer (or aborts).
   `tools/regress/f3menu.sh` runs it, checks the three lines in the log, then checks that the next start's report carries them.
 
 ## Tests and shots
@@ -257,14 +257,14 @@ guest thread (the `[crash]` lines are checked); run B (A's log is now the previo
 opens Settings and turns the counter on (and steps Edge smoothing where there is one), comes back with Escape, writes the report
 and closes with F3, then turns the debug screen to Full (Shift+F3 twice), records ten
 seconds with F3+R, copies the screen with F3+C, hides and shows the graph with F3+G, and records with Settings' Record row
-until it is turned off, through `SKY_TOYBOX_SCRIPT` (`down=F3`, `C`, `up=F3` hold F3 for a combination). It also checks the
+until it is turned off, through `ARKEYAN_TOYBOX_SCRIPT` (`down=F3`, `C`, `up=F3` hold F3 for a combination). It also checks the
 debug screen's lines in the log, `debug_screen=2` in the settings file and the two performance logs (header, 40 frames or more). It checks: opened and closed, the
 volume change logged, the counter shown (`[gamemenu] fps counter shows`), `[<game>.audio] volume=80` and `[<game>.video] show_fps=1` in the
 settings file, the report's parts, the previous run's crash in it, no home path, account name or host name in it, and a `~`.
 
 **Run C, by pad (0.9.2; SuperChargers and Imaginators, whose runs A and B are not run; `PAD=1` adds it to the others; `tools/test_all.sh`
-runs it after their hub test).** The panel and every rail page walked with pad presses only, through `SKY_TOYBOX_SCRIPT` (`pad=back*0.6`,
-`pad=start` 0.1 s later: Start inside View's hold, before the wheel's 0.25 s). `SKY_PRESS` cannot do it: it is added to the pad the
+runs it after their hub test).** The panel and every rail page walked with pad presses only, through `ARKEYAN_TOYBOX_SCRIPT` (`pad=back*0.6`,
+`pad=start` 0.1 s later: Start inside View's hold, before the wheel's 0.25 s). `ARKEYAN_PRESS` cannot do it: it is added to the pad the
 *game* reads (`GetGamepad`), after the menu's filter (`ToyboxFilterGamepad`) has seen the host pad, so the menu never sees it. The walk:
 the Toy Box, Achievements and Settings rows opened and left with B; on Settings' page RB (Controls), LB (Settings), LB (Achievements; there
 LB / RB are the tabs' keys and step no page); Performance stepped Compact, Full, Off; "Report a problem"; B closing the panel. Checked in
@@ -278,7 +278,7 @@ The physical pad shortcut parser and timed input are checked by `ArkeyanToyboxPa
 The Commands page: `ArkeyanCommandsTest` (in `sky_add_tests`; a scratch `launcher.ini` in the temporary folder or `argv[1]`): an old-layout file left as it
 is and edited the old way, a section an older version seeded upgraded again, the key written over `[input]`'s, a shared key kept and flagged, the pad
 jobs swapped and given back, a `none` line, Reset, `commands::Read`
-equal to `ParseSettings`, and `Take` once. `tools/regress/f3commands.sh <Spyro's Adventure disc>` (~1 min; `SKY_LANGUAGE=fr` for the
+equal to `ParseSettings`, and `Take` once. `tools/regress/f3commands.sh <Spyro's Adventure disc>` (~1 min; `ARKEYAN_LANGUAGE=fr` for the
 French page): F3, Settings, Commands (the Controls page), B's key to K (the right stick down keeps it too), the pad's A to B's job, Escape, F3; it checks the log
 lines, `[ssa.input]` `key_b=K` (no `key_right_down` line), `pad_a=b`, `pad_b=a`, `[input] global=1` kept (the scratch file starts upgraded) and no `key_b` there, and, through the script's
 `hold=K` (a key the game's input reads as held, `ToyboxKeyboardState`), that K gave the game the right stick down before and gives it
@@ -292,7 +292,7 @@ click keeps it and three wheel ticks scroll the list, the focus kept. It checks 
 `mouse_b=Mouse Right`, `mouse_x=none`, and the running game taking them. Shots: `private/runs/commands/mouse/m_*.png` (`m_hover`,
 `m_settings`, `m_settings_fps`, `m_page`, `m_waitmouse`, `m_mouse`, `m_card_hover`, `m_card`, `m_scrolled`). `ArkeyanCommandsTest` also covers the mouse lines, the
 switch, the Toy Box keys and their conflicts, and Reset.
-Shots (offscreen, `SKY_TOYBOX_SHOTS`): `private/regress/f3menu-<game>/b_open.png`, `b_report.png`, `b_closed.png`; the English and French ones are in the wave's report.
+Shots (offscreen, `ARKEYAN_TOYBOX_SHOTS`): `private/regress/f3menu-<game>/b_open.png`, `b_report.png`, `b_closed.png`; the English and French ones are in the wave's report.
 
 The frame rate row offers the launcher's list (`gamemenu::FrameRates`). A value read from `launcher.ini` is shown as it is, and `NormalFrameRate` keeps
 any rate of the list unchanged (another number goes down to the rate below it), so opening the menu or moving through it lowers nothing; only moving the
@@ -364,7 +364,7 @@ renderer's snapshot taken with `try_lock` (a GPU-bound GPU thread, or the offscr
 while it waits; the refresh tries again at the next update, and waits for it only after a quarter of a second without it).
 
 **Checked against the game's own counters** (the performance log over the same stretch as the `[render]`
-(`SKY_RENDER_STATS=1`) and `[perf]` lines; `private/runs/f3debug/`): SSA `level_027` draws 1884 against 1885, resolves 42.0
+(`ARKEYAN_RENDER_STATS=1`) and `[perf]` lines; `private/runs/f3debug/`): SSA `level_027` draws 1884 against 1885, resolves 42.0
 and 42.0, 29.85 FPS and 29.85, renderer 3.99 ms against `[perf]` 4.0; Swap Force 453 against 455 draws, 46.0 resolves, 30.00
 FPS, renderer 1.15 against 1.1; Imaginators 144 against 146 draws, 54.0 resolves, 30.00 FPS. GPU: Swap Force's tutorial at
 scale 3 with the drop to 30 off ran 42.0 FPS, frame 23.8 ms, **GPU busy 23.7 ms** while `[perf]` showed the GPU thread
@@ -373,7 +373,7 @@ fragment, vertex and blit work there ([renderer_threads.md](../gpu/renderer_thre
 command buffers' spans also count their gaps.
 
 **Performance log.** The Debug row **Record a performance log** (or F3+R for ten seconds) writes
-`<logs folder>/<game>-perf-<yyyymmdd-hhmmss>.csv` (`SKY_LAUNCHER_LOG_DIR` replaces the folder, as for the report): a header,
+`<logs folder>/<game>-perf-<yyyymmdd-hhmmss>.csv` (`ARKEYAN_LAUNCHER_LOG_DIR` replaces the folder, as for the report): a header,
 then one line per presented frame, `time_s,frame_ms,renderer_ms,gpu_ms,latency_ms,draws,resolves,uploads,upload_mb,write_faults,pipelines_built,file_reads,hitch`
 (an unknown value is empty), at most 32 MB, then it stops by itself (`[gamemenu] performance log full`); a toast names the
 file when it ends. Lines are written by the main thread from the measurement's ring (1024 frames), never by the frame loop.

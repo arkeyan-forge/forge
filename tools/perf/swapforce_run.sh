@@ -1,7 +1,7 @@
 #!/bin/sh
-# One headless, isolated Swap Force run into a zone, with per-frame times (SKY_FRAME_TIMES) and the [perf] lines
+# One headless, isolated Swap Force run into a zone, with per-frame times (ARKEYAN_FRAME_TIMES) and the [perf] lines
 # ([SwapForce]; docs/runtime/gpu/renderer_threads.md): the same as tools/perf/giants_run.sh for Swap Force. A new game,
-# SKY_LEVEL=<zone> (engines/alchemy/zone.cpp), Eruptor on the emulated portal, then the zone tour's presses
+# ARKEYAN_LEVEL=<zone> (engines/alchemy/zone.cpp), Eruptor on the emulated portal, then the zone tour's presses
 # (tools/pipelines/tour_swapforce.sh: A every 2 s from 14 to 22 s, then walking, attacking, jumping every 4 s).
 #
 #   tools/perf/swapforce_run.sh <game executable> <out dir> [scale, default 2] [zone] [args...]
@@ -14,7 +14,7 @@
 # compare same-time pairs.
 # Env: SWAPFORCE_ISO (the disc, read only), SECONDS_TO_RUN (default 75), FPS_LIMIT (default 30), WINDOW="<from s> <to s>"
 # (default 45 to 10 s before the end), SAMPLE=1 (macOS `sample` for SAMPLE_SECONDS, default 10, from SAMPLE_AT, default
-# the window's end), FIGURE (SKY_PORTAL_PLACE, default new:9; new:2004,new:1004 is the swapper Blast Zone).
+# the window's end), FIGURE (ARKEYAN_PORTAL_PLACE, default new:9; new:2004,new:1004 is the swapper Blast Zone).
 set -e
 exe=$1; out=$2; scale=${3:-2}; zone=${4:-barrens/brn2/brn2}
 shift 2; [ $# -gt 0 ] && shift; [ $# -gt 0 ] && shift
@@ -30,9 +30,9 @@ from=${window% *}; to=${window#* }
 rm -rf "${out:?}"; mkdir -p "$out/save" "$out/collection" "$out/data"
 uptime | sed 's/.*load averages*: /start /' > "$out/load.txt"
 env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-    SKYLANDERS_DATA="$out/data" SKY_SETTINGS="$out/none.ini" SKY_LAUNCHER_INI="$out/none.ini" SKY_COLLECTION="$out/collection" \
-    SKY_SAVE_DIR="$out/save" SKY_LOG="$out/game.log" SKY_SKIP_MOVIES=1 SKY_PRESS="$press" SKY_PORTAL=emulated \
-    SKY_PORTAL_PLACE="${FIGURE:-new:9}" SKY_FRAME_TIMES="$out/frames.txt" SKY_LEVEL="$zone" SKY_PERF_LOG=1 \
+    ARKEYAN_DATA="$out/data" ARKEYAN_SETTINGS="$out/none.ini" ARKEYAN_LAUNCHER_INI="$out/none.ini" ARKEYAN_COLLECTION="$out/collection" \
+    ARKEYAN_SAVE_DIR="$out/save" ARKEYAN_LOG="$out/game.log" ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS="$press" ARKEYAN_PORTAL=emulated \
+    ARKEYAN_PORTAL_PLACE="${FIGURE:-new:9}" ARKEYAN_FRAME_TIMES="$out/frames.txt" ARKEYAN_LEVEL="$zone" ARKEYAN_PERF_LOG=1 \
     nice "$exe" --scale "$scale" --vsync 0 --fps-limit "${FPS_LIMIT:-30}" "$@" "$iso" > "$out/stdout.log" 2>&1 & pid=$!
 (sleep "$from"; ps -M -p $pid > "$out/ps_from.txt"; sleep $((to - from)); ps -M -p $pid > "$out/ps_to.txt") 2>/dev/null &
 if [ "${SAMPLE:-0}" = 1 ]; then (sleep "${SAMPLE_AT:-$to}"; sample $pid "${SAMPLE_SECONDS:-10}" -file "$out/sample.txt" > /dev/null 2>&1) & fi

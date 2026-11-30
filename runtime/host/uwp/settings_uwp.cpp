@@ -25,7 +25,7 @@ void UwpApplySettings(const std::string& localState, uint32_t defaultScale, Runt
         fprintf(stderr, "[settings] wrote %s\n", path.c_str());
     }
 
-    // [portal] mode (auto, real, emulated): read by PortalInit as SKY_PORTAL.
+    // [portal] mode (auto, real, emulated): read by PortalInit as ARKEYAN_PORTAL.
     auto portal = config.find("portal");
     std::string portalMode =
         portal != config.end() && portal->second.count("mode") ? portal->second.at("mode") : "auto";
@@ -34,7 +34,7 @@ void UwpApplySettings(const std::string& localState, uint32_t defaultScale, Runt
         fprintf(stderr, "[settings] unknown [portal] mode \"%s\" (auto, real or emulated): auto\n", portalMode.c_str());
         portalMode = "auto";
     }
-    _putenv_s("SKY_PORTAL", portalMode.c_str());
+    _putenv_s("ARKEYAN_PORTAL", portalMode.c_str());
     fprintf(stderr, "[settings] portal %s\n", portalMode.c_str());
 
     std::vector<std::string> warnings;

@@ -1,11 +1,11 @@
 #!/bin/bash
 # One headless, isolated run of any game into a level, for the frame-time split (docs/runtime/gpu/renderer_threads.md,
-# "Where the frame goes"): per-frame times (SKY_FRAME_TIMES), the [perf] lines, the CPU time per frame of each thread
+# "Where the frame goes"): per-frame times (ARKEYAN_FRAME_TIMES), the [perf] lines, the CPU time per frame of each thread
 # (`ps -M`), the automatic 60 -> 30 changes, and optionally a macOS `sample` of the level.
 #
 #   tools/perf/game_perf.sh <ssa|giants|swapforce|trapteam|superchargers|imaginators> <disc image> <level> <fps_limit> <out dir> [game args...]
 #
-# Level: SKY_LEVEL's name (SSA level_027 is its own; another SSA level runs without a Skylander). Defaults: scale auto,
+# Level: ARKEYAN_LEVEL's name (SSA level_027 is its own; another SSA level runs without a Skylander). Defaults: scale auto,
 # vsync off (offscreen has no display), fps_auto_fallback on. The window is 35 to 5 s before the kill: the level must
 # be running by then (SECONDS_TO_RUN).
 # Env: SECONDS_TO_RUN (default 100), SAMPLE=1 (`sample` for the last 4 s, after the window: it slows the frames it
@@ -31,7 +31,7 @@ case $game in
          case $level in */*) ;; *_*_*) level=$(echo "$level" | tr _ /) ;; esac ;;
     trapteam) dir=build-trapteam; figure=new:450; press=$a_every_2s ;;
     # With SAVE_SEED (a save in a zone: the Academy, tools/regress/superchargers_lobby.sh's saves) the A presses continue
-    # into that zone. Without, a new game (the lobby test's presses: the intro, the tunnel ride) enters SKY_LEVEL's zone
+    # into that zone. Without, a new game (the lobby test's presses: the intro, the tunnel ride) enters ARKEYAN_LEVEL's zone
     # (sky1, nat2...; intro1 is the game's own) at ~330-400 s at 60: SECONDS_TO_RUN=470.
     superchargers) dir=build-superchargers; figure=new:3400,new:3227
          press=$(awk 'BEGIN { for (t = 12; t <= 60; t += 4) printf "%sa:%d", (t > 12 ? "," : ""), t }')
@@ -57,10 +57,10 @@ fi
 uptime | sed 's/.*load averages*: /start /' > "$out/load.txt"
 [ "${FALLBACK:-1}" = 0 ] && printf '[video]\nfps_auto_fallback=0\n' > "$out/none.ini"
 env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-    SKYLANDERS_DATA="$out/data" SKY_SETTINGS="$out/none.ini" SKY_LAUNCHER_INI="$out/none.ini" SKY_COLLECTION="$out/figures" \
-    SKY_FIGURES="$out/figures" SKY_SAVE_DIR="$out/save" SKY_LOG="$out/game.log" SKY_SKIP_MOVIES=1 SKY_PRESS="$press" \
-    ${press_file:+SKY_PRESS_FILE="$press_file"} \
-    SKY_PORTAL=emulated SKY_PORTAL_PLACE="$figure" SKY_FRAME_TIMES="$out/frames.txt" SKY_LEVEL="$level" SKY_PERF_LOG=1 \
+    ARKEYAN_DATA="$out/data" ARKEYAN_SETTINGS="$out/none.ini" ARKEYAN_LAUNCHER_INI="$out/none.ini" ARKEYAN_COLLECTION="$out/figures" \
+    ARKEYAN_FIGURES="$out/figures" ARKEYAN_SAVE_DIR="$out/save" ARKEYAN_LOG="$out/game.log" ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS="$press" \
+    ${press_file:+ARKEYAN_PRESS_FILE="$press_file"} \
+    ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE="$figure" ARKEYAN_FRAME_TIMES="$out/frames.txt" ARKEYAN_LEVEL="$level" ARKEYAN_PERF_LOG=1 \
     nice "$exe" --vsync 0 --fps-limit "$fps" --anisotropy 4 "$@" "$iso" > "$out/log" 2>&1 &
 pid=$!
 if [ -n "$press_file" ]; then # Start until the licence's archive opens, Y twice, then A every 4 s

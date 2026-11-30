@@ -3,7 +3,7 @@
 
 The zones are the CZoneInfo objects of /archives/zoneinfos.pak (one maps\\<area>\\[<group>\\]<map>\\<map>_zoneinfo.mua
 each); their _zoneName ("<area>/[<group>/]<map>/<map>") is the name the game looks up (Zone_IndexByName) and what
-SKY_LEVEL takes. A zone whose map has no /archives/<map>.pak (golden, the lockpick template, the town archetype
+ARKEYAN_LEVEL takes. A zone whose map has no /archives/<map>.pak (golden, the lockpick template, the town archetype
 pieces) cannot be loaded alone and is left out (listed on stderr).
 
   swapforce_zones.py <Swap Force .iso> <scratch dir>     (prints one zone name per line)"""

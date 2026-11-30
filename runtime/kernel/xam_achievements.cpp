@@ -199,7 +199,7 @@ namespace
 
     void Announce(const achievements::Info& info) { ToyboxAchievement(info.name, info.gamerscore, info.imagePng); }
 
-    // SKY_TOYBOX_SCRIPT's "achievement" (test aid): the title's first achievement announced as if unlocked; nothing is saved.
+    // ARKEYAN_TOYBOX_SCRIPT's "achievement" (test aid): the title's first achievement announced as if unlocked; nothing is saved.
     void Preview()
     {
         std::lock_guard lock(g_lock);

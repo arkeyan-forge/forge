@@ -87,7 +87,7 @@ runtime's: [settings.md](../../getting-started/settings.md)):
 ## How to test it
 Build: `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C build ArkeyanLauncher` (CMake 3.20+, Ninja,
 Clang C++20; `--recursive` clone). `ninja -C build ArkeyanLauncherTest FakeArkeyanBuilder`, then run `ArkeyanLauncherTest`. Every
-launcher run sets `SKY_LAUNCHER_INI` and `SKY_COLLECTION` to scratch paths and `SKY_LAUNCHER_NO_UPDATE_CHECK=1`
+launcher run sets `ARKEYAN_LAUNCHER_INI` and `ARKEYAN_COLLECTION` to scratch paths and `ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1`
 ([../../getting-started/testing.md](../../getting-started/testing.md)). The fake kit and the screenshot test:
 [install_flow.md](install_flow.md). After a library change here: `tools/sync_launcher.sh --check <checkout>` lists
 what differs.

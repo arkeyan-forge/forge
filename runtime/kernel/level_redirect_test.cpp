@@ -1,4 +1,4 @@
-// Checks SKY_LEVEL's file redirect (kernel/level_redirect.h): the first level's files, a level named by SKY_LEVEL_FROM
+// Checks ARKEYAN_LEVEL's file redirect (kernel/level_redirect.h): the first level's files, a level named by ARKEYAN_LEVEL_FROM
 // (a Battle Mode arena), the characters that may follow a name. No game data. usage: ArkeyanLevelRedirectTest
 #include "kernel/level_redirect.h"
 #include <cstdio>
@@ -37,7 +37,7 @@ int main()
 
     CHECK(levelredirect::FirstWithName("", "academy/academy").empty()); // no file redirect in the zone games
 
-    // SKY_LEVEL_FROM: the arena the Battle Mode menus start is redirected, the first level is not.
+    // ARKEYAN_LEVEL_FROM: the arena the Battle Mode menus start is redirected, the first level is not.
     const std::string arena = levelredirect::FirstWithName("\\level\\level_213_tutotial", "pvp_level_200_two_towers");
     CHECK(arena == "\\level\\pvp_level_200_two_towers");
     CHECK(levelredirect::Apply("game:\\level\\pvp_level_200_two_towers.bld", arena, Follows,

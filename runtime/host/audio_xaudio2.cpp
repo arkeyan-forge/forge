@@ -1,5 +1,5 @@
 // Audio output through XAudio2 2.9, for the UWP build (Xbox), which has no SDL. Same contract as host/audio.cpp: stereo
-// or 5.1 (host/speakers.h), auto from the mastering voice's channels, and SKY_AUDIO_DUMP works the same.
+// or 5.1 (host/speakers.h), auto from the mastering voice's channels, and ARKEYAN_AUDIO_DUMP works the same.
 #include "host/audio.h"
 #include "host/portal_speaker.h"
 #include "host/speakers.h"
@@ -77,9 +77,9 @@ void HostAudioInit(speakers::Mode mode)
 
 void HostAudioSubmit(const float* planarFrame)
 {
-    // SKY_AUDIO_DUMP=<path> also writes the output there as raw float32, 48 kHz, interleaved (2 channels, or 6 in 5.1),
+    // ARKEYAN_AUDIO_DUMP=<path> also writes the output there as raw float32, 48 kHz, interleaved (2 channels, or 6 in 5.1),
     // to check it without speakers.
-    static FILE* dump = skyenv::Get("SKY_AUDIO_DUMP") ? fopen(skyenv::Get("SKY_AUDIO_DUMP"), "wb") : nullptr;
+    static FILE* dump = skyenv::Get("ARKEYAN_AUDIO_DUMP") ? fopen(skyenv::Get("ARKEYAN_AUDIO_DUMP"), "wb") : nullptr;
     IXAudio2SourceVoice* voice = g_voice;
     if (voice == nullptr && dump == nullptr)
         return;

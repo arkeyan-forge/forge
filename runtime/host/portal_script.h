@@ -4,7 +4,7 @@
 #include <string>
 #include <string_view>
 
-// The Toy Box script's portal items (SKY_TOYBOX_SCRIPT, SKY_TOYBOX_SCRIPT_FILE; host/toybox.cpp): "place=<dump>" puts a
+// The Toy Box script's portal items (ARKEYAN_TOYBOX_SCRIPT, ARKEYAN_TOYBOX_SCRIPT_FILE; host/toybox.cpp): "place=<dump>" puts a
 // figure dump on the emulated portal (a path, or a name in the collection), "remove=<slot>" takes one slot's figure off
 // and "remove=all" every figure. A test run changes the portal while the game plays, without the F7/F8 keys, which the
 // script's keys never reach (they go to the Toy Box only).

@@ -6,10 +6,10 @@
 #     sky_quality(ArkeyanRuntime)                      # each game executable and each runtime library
 #     sky_add_tests(ArkeyanSettingsTest ArkeyanPortalTest ...)   # tests that build by default and run without arguments
 #
-# Options: -DSKY_WERROR=ON (tools/ci/run.sh), -DSKY_SANITIZE=address|thread|undefined (debug runs, never in a kit).
+# Options: -DARKEYAN_WERROR=ON (tools/ci/run.sh), -DARKEYAN_SANITIZE=address|thread|undefined (debug runs, never in a kit).
 
-option(SKY_WERROR "Treat warnings as errors in our targets" OFF)
-set(SKY_SANITIZE "" CACHE STRING "Sanitizer for our targets: address, thread, undefined or empty")
+option(ARKEYAN_WERROR "Treat warnings as errors in our targets" OFF)
+set(ARKEYAN_SANITIZE "" CACHE STRING "Sanitizer for our targets: address, thread, undefined or empty")
 
 # enable_testing() does nothing inside a function: it runs here, in the includer's directory.
 enable_testing()
@@ -17,7 +17,7 @@ enable_testing()
 function(sky_quality target)
     if(MSVC AND NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         target_compile_options(${target} PRIVATE /W4 /permissive- /wd4100 /wd4201)
-        if(SKY_WERROR)
+        if(ARKEYAN_WERROR)
             target_compile_options(${target} PRIVATE /WX)
         endif()
     else()
@@ -35,12 +35,12 @@ function(sky_quality target)
         if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
             target_compile_options(${target} PRIVATE -Wunreachable-code -Wthread-safety)
         endif()
-        if(SKY_WERROR)
+        if(ARKEYAN_WERROR)
             target_compile_options(${target} PRIVATE -Werror)
         endif()
-        if(SKY_SANITIZE)
-            target_compile_options(${target} PRIVATE -fsanitize=${SKY_SANITIZE} -fno-omit-frame-pointer)
-            target_link_options(${target} PRIVATE -fsanitize=${SKY_SANITIZE})
+        if(ARKEYAN_SANITIZE)
+            target_compile_options(${target} PRIVATE -fsanitize=${ARKEYAN_SANITIZE} -fno-omit-frame-pointer)
+            target_link_options(${target} PRIVATE -fsanitize=${ARKEYAN_SANITIZE})
         endif()
     endif()
 endfunction()

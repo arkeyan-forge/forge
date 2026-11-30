@@ -1,10 +1,10 @@
 # Player profiles: what a game shows of who plays
 
-> **Purpose:** the contract between the launcher and a game for the player's name, picture and XUID (`SKY_PLAYER_*`, `SKY_PLAYER2_*`), what the runtime does with them, and where each game shows them · **Status:** current (2026-11-05) · **Tags:** [Xbox] [Alchemy] [Lux] [SSA] [Giants] [SwapForce] [TrapTeam] [SuperChargers] [Imaginators]
+> **Purpose:** the contract between the launcher and a game for the player's name, picture and XUID (`ARKEYAN_PLAYER_*`, `ARKEYAN_PLAYER2_*`), what the runtime does with them, and where each game shows them · **Status:** current (2026-11-05) · **Tags:** [Xbox] [Alchemy] [Lux] [SSA] [Giants] [SwapForce] [TrapTeam] [SuperChargers] [Imaginators]
 
 The launcher's profiles (0.9.0) each have a pseudo, a square picture, a colour and a stable id, and their own Toy Box,
-saves, keys and achievements: the launcher already points a game at them through `SKY_SAVE_DIR`, `SKY_COLLECTION` and
-`SKY_SETTINGS`. The variables below make the game show the profile as the console's signed-in gamer profile.
+saves, keys and achievements: the launcher already points a game at them through `ARKEYAN_SAVE_DIR`, `ARKEYAN_COLLECTION` and
+`ARKEYAN_SETTINGS`. The variables below make the game show the profile as the console's signed-in gamer profile.
 
 Code: `runtime/host/profiles.{h,cpp}` (the variables, the names the fonts draw, the picture tile),
 `runtime/kernel/xam_user.cpp` (the XAM calls that serve them), `XamContentGetCreator` in `runtime/kernel/xam_content.cpp`,
@@ -14,25 +14,25 @@ Code: `runtime/host/profiles.{h,cpp}` (the variables, the names the fonts draw, 
 
 | Variable | Value | Unset |
 |---|---|---|
-| `SKY_PLAYER_NAME` | the first pad's profile name, UTF-8 (the pseudo, 1-15 characters) | `Player` |
-| `SKY_PLAYER_PICTURE` | a PNG file's path (UTF-8; any size, square or not) | no picture: the game's own empty picture |
-| `SKY_PLAYER_XUID` | 16 hex digits, not all zero | `E000000000000001` |
-| `SKY_PLAYER2_NAME` | the second pad's profile name: **set and not empty, Player 2 is signed in** | user 1 not signed in, until the game's sign-in UI signs it in (below) |
-| `SKY_PLAYER2_PICTURE` | as `SKY_PLAYER_PICTURE`, for Player 2 | no picture |
-| `SKY_PLAYER2_XUID` | as `SKY_PLAYER_XUID`, for Player 2 | `E000000000000002` |
+| `ARKEYAN_PLAYER_NAME` | the first pad's profile name, UTF-8 (the pseudo, 1-15 characters) | `Player` |
+| `ARKEYAN_PLAYER_PICTURE` | a PNG file's path (UTF-8; any size, square or not) | no picture: the game's own empty picture |
+| `ARKEYAN_PLAYER_XUID` | 16 hex digits, not all zero | `E000000000000001` |
+| `ARKEYAN_PLAYER2_NAME` | the second pad's profile name: **set and not empty, Player 2 is signed in** | user 1 not signed in, until the game's sign-in UI signs it in (below) |
+| `ARKEYAN_PLAYER2_PICTURE` | as `ARKEYAN_PLAYER_PICTURE`, for Player 2 | no picture |
+| `ARKEYAN_PLAYER2_XUID` | as `ARKEYAN_PLAYER_XUID`, for Player 2 | `E000000000000002` |
 
 With none of them set a game sees exactly what it saw before: one offline profile "Player", XUID `E000000000000001`, on
 the first pad, the second pad not signed in, no gamer picture. A bad XUID (not 16 hex digits, or zero) is the default one.
-As every `SKY_` name, the older `SSA_` spelling is read too (`runtime/host/env.h`). The log names what was read without the
+As every `ARKEYAN_` name, the older `SKY_` and `SSA_` spellings are read too (`runtime/host/env.h`). The log names what was read without the
 name or the path (problem reports carry the log): `[profile] user 0 signed in: a name of 13 bytes, xuid E000000000000001, a picture`.
 
-**What the launcher passes.** For the first profile (the one the old saves belong to), `SKY_PLAYER_XUID` unset or
+**What the launcher passes.** For the first profile (the one the old saves belong to), `ARKEYAN_PLAYER_XUID` unset or
 `E000000000000001`: every existing save keeps opening. For any other profile, an XUID derived from its stable id, the same
 at every launch, in the offline range (`E0` then 14 hex digits), different from the other profiles'. The picture as a PNG
 file (the profile's own square picture; the game scales it). For Player 2: its name, picture and XUID when Player 2 is
 another profile; nothing for a guest.
 
-**Saves.** A save folder (`SKY_SAVE_DIR`) belongs to one profile: `XamContentGetCreator` answers that the asking user made
+**Saves.** A save folder (`ARKEYAN_SAVE_DIR`) belongs to one profile: `XamContentGetCreator` answers that the asking user made
 every save in it, with that user's XUID. A save copied by hand from one profile's folder to another's is still read, as far
 as the XAM side goes; a game that stores the XUID inside its own save file may still refuse it.
 
@@ -87,13 +87,13 @@ Runs with a name, a picture and a Player 2 profile through each game's usual rou
 | Trap Team, Giants, Spyro's Adventure | not shown on the route from the title into the first level | SSA reads the sign-in info at boot; none of them asks for the name (`XamUserGetName`) or a tile there |
 
 **Player 2 signed in changes no game's flow** on those routes: the same screens, levels and saves with and without
-`SKY_PLAYER2_NAME` (SuperChargers' and Imaginators' new game and continue, `tools/regress/superchargers_lobby.sh` and
+`ARKEYAN_PLAYER2_NAME` (SuperChargers' and Imaginators' new game and continue, `tools/regress/superchargers_lobby.sh` and
 `imaginators_hub.sh` with the variables; Swap Force, Trap Team, Giants and SSA to their first level). No game asked for user
 1's name or picture there; they are served the same way when a game does.
 
 ## The profile's own files
-A profile other than the first also gets `SKY_PROFILE_DIR` (its folder) and `SKY_COLLECTION` (its Toy Box) from the launcher.
-`datadir::PlayerGame(id)` is then `<SKY_PROFILE_DIR>/<Game>`: the game's saves (`savebackup::Root`), achievements and play
+A profile other than the first also gets `ARKEYAN_PROFILE_DIR` (its folder) and `ARKEYAN_COLLECTION` (its Toy Box) from the launcher.
+`datadir::PlayerGame(id)` is then `<ARKEYAN_PROFILE_DIR>/<Game>`: the game's saves (`savebackup::Root`), achievements and play
 time (`progress::Folder`) and portal seats (`portal.txt`) live there; the built game, its caches and its log stay in
 `datadir::Game(id)`. Unset (the first profile, a test run): `PlayerGame` is `Game`. `ArkeyanDatadirTest` checks both.
 

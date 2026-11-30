@@ -43,11 +43,11 @@ def ssa(disc, rows):
             rows.append(("hub", "hub", name, "hero", name, "", ""))
         elif name.startswith("challenge_level_"):
             rows.append(("heroic challenges", "challenge", name, "hero", name,
-                         "loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save "
+                         "loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save "
                          "(the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)",
                          ""))
         elif name.startswith("pvp_level_"):
-            # Battle Mode's Arena Rumble in PICK ARENA's first arena, its files this arena's (SKY_LEVEL_FROM): a new
+            # Battle Mode's Arena Rumble in PICK ARENA's first arena, its files this arena's (ARKEYAN_LEVEL_FROM): a new
             # save offers four arenas, the story unlocks the others.
             rows.append(("battle arenas", "arena", name, "battle", f"/0/{name}", "", ""))
         else:
@@ -124,7 +124,7 @@ def swapforce(disc, rows):
             rows.append(("adventure packs", "level", zone, "level", zone, "", ""))
         elif area == "heroicchallenges":
             rows.append(("bonus missions", "challenge", zone, "level", zone,
-                         "started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced", ""))
+                         "started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced", ""))
         elif area == "turbozones":
             rows.append(("swap zones", "level", zone, "level", zone, "", ""))
         elif area == "lockpick_minigame":
@@ -132,7 +132,7 @@ def swapforce(disc, rows):
         elif zone.startswith("multiplayer/survival/"):
             rows.append(("arenas", "arena", zone, "level", zone, "", ""))
         elif zone.startswith(("multiplayer/pvp/", "multiplayer/ringout/")):
-            # Arena Modes with two pads, the mode's first arena renamed to this one (SKY_LEVEL_FROM).
+            # Arena Modes with two pads, the mode's first arena renamed to this one (ARKEYAN_LEVEL_FROM).
             downs = 3 if zone.startswith("multiplayer/pvp/") else 4
             rows.append(("arenas", "arena", zone, "sfarena", f"{downs}/{zone}", "", ""))
         else:
@@ -209,10 +209,10 @@ def later(game, disc, rows):
             rows.append(("race tracks", "arena", zone, "scrace", f"{SC_RACES[zone]}/{zone}", "", ""))
         elif zone.startswith("actionpacks/"):
             rows.append(("race tracks", "arena", zone, "level", zone,
-                         "loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted", ""))
+                         "loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted", ""))
         elif zone.startswith("2015/ezones/"):
             rows.append(("elemental zones", "level", zone, "level", zone,
-                         "loaded alone (SKY_LEVEL): a player drives a vehicle of the zone's element through the "
+                         "loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the "
                          "Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone "
                          "needs, still loaded; that drive is not scripted", ""))
         elif parts[-1] in ("academy", "hub_2016"):
@@ -231,7 +231,7 @@ def later(game, disc, rows):
                  "tracks)" if game == "superchargers" else
                  "Single Race, Cup, Mirror Cup, Boss Pursuit, Time Trial: the racing menus are not scripted"))
     rows.append(("credits", "credits", "credits", "none", "", "",
-                 "credits.bk2 plays after the final battle won (story); SKY_MOVIE_SWAP swaps \\movies\\*.bik only"))
+                 "credits.bk2 plays after the final battle won (story); ARKEYAN_MOVIE_SWAP swaps \\movies\\*.bik only"))
 
 
 def figures(game, rows):

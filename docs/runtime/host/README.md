@@ -30,8 +30,8 @@ runtime's own first-run window. The window, input and audio output are covered i
 - Unit tests, all in `tools/test_all.sh` ([testing.md](../../getting-started/testing.md)): `ArkeyanPortalTest`,
   `ArkeyanPortalAsyncTest`, `ArkeyanFigureTest`, `ArkeyanCollectionTest`, `ArkeyanDatadirTest`, `ArkeyanSavesTest`, `ArkeyanProgressTest`, `ArkeyanAchievementsKernelTest`, `ArkeyanArtTest`,
   `ArkeyanRuntimeLauncherTest`, `ArkeyanProfilesTest`.
-- A game run with a figure: `SKY_PORTAL=emulated`, a scratch `SKY_COLLECTION`, `SKY_PORTAL_PLACE=<dump>.sky`,
-  `SKY_PORTAL_LOG=1`; `SKY_TOYBOX_SCRIPT` drives the Toy Box ([figures.md](figures.md#tests)).
+- A game run with a figure: `ARKEYAN_PORTAL=emulated`, a scratch `ARKEYAN_COLLECTION`, `ARKEYAN_PORTAL_PLACE=<dump>.sky`,
+  `ARKEYAN_PORTAL_LOG=1`; `ARKEYAN_TOYBOX_SCRIPT` drives the Toy Box ([figures.md](figures.md#tests)).
 - `--portal-probe` for real hardware ([portal_probe.md](portal_probe.md)).
 
 ## Gotchas
@@ -39,7 +39,7 @@ runtime's own first-run window. The window, input and audio output are covered i
 - The default portal mode is `auto`: a real portal plugged in at launch wins, else the emulated one
   ([portal.md](portal.md#backends-xbox)).
 - Real portal I/O never runs on the title's threads (`AsyncPortal`): a blocking HID write froze Windows games.
-- Never point a test at the user's real collection: always a scratch `SKY_COLLECTION`.
+- Never point a test at the user's real collection: always a scratch `ARKEYAN_COLLECTION`.
 - A figure keeps every byte a game does not know; Spyro's Adventure never touches Giants' extra areas
   ([figures.md](figures.md#data-rules-one-figure-every-game-lux-alchemy)).
 
@@ -54,7 +54,7 @@ runtime's own first-run window. The window, input and audio output are covered i
 | [collection_api.md](collection_api.md) | The collection library's API for a UI (launcher, Toy Box) |
 | [toybox_ux.md](toybox_ux.md) | The Toy Box and figure management UX design (screens 1 to 12, what is built, what is design) |
 | [ingame_ui.md](ingame_ui.md) | The in-game interface's one design: type, spacing, palette, motion, focus, TV safe area; the toast and achievement card, the F3 sheet |
-| [profiles.md](profiles.md) | The player profiles a game shows: `SKY_PLAYER_*` / `SKY_PLAYER2_*` (name, picture, XUID), the names the fonts draw, the gamer picture, where each game shows them |
+| [profiles.md](profiles.md) | The player profiles a game shows: `ARKEYAN_PLAYER_*` / `ARKEYAN_PLAYER2_*` (name, picture, XUID), the names the fonts draw, the gamer picture, where each game shows them |
 | [gamemenu.md](gamemenu.md) | The F3 menu (volume, FPS counter, live settings), the problem report file, and how a crash names the guest function |
 | [game_music.md](game_music.md) | Each game's main menu theme from the disc (Wwise, FMOD) decoded by Arkeyan-Builder for Arkeyan Launcher's game page |
 | [game_art.md](game_art.md) | Each game's logo, background and portraits from the disc: the provider, the cache, the rule for a toy's picture |

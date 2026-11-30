@@ -78,7 +78,7 @@ namespace datadir
 
     fs::path Root()
     {
-        if (const char* data = skyenv::Get("SKYLANDERS_DATA"); data != nullptr && *data != '\0')
+        if (const char* data = skyenv::Get("ARKEYAN_DATA"); data != nullptr && *data != '\0')
         {
             std::error_code error;
             fs::path path = FromText(data);
@@ -114,14 +114,14 @@ namespace datadir
 
     fs::path PlayerGame(std::string_view id)
     {
-        if (const char* profile = skyenv::Get("SKY_PROFILE_DIR"); profile != nullptr && *profile != '\0')
+        if (const char* profile = skyenv::Get("ARKEYAN_PROFILE_DIR"); profile != nullptr && *profile != '\0')
             return FromText(profile) / GameFolderName(id);
         return Game(id);
     }
 
     fs::path GameFiles(std::string_view id)
     {
-        if (const char* games = skyenv::Get("SKY_GAMES_DIR"); games != nullptr && *games != '\0')
+        if (const char* games = skyenv::Get("ARKEYAN_GAMES_DIR"); games != nullptr && *games != '\0')
             return FromText(games) / GameFolderName(id);
         return Game(id);
     }
@@ -188,16 +188,16 @@ namespace datadir
 
     bool ApplyPortable()
     {
-        if (Set("SKYLANDERS_DATA"))
+        if (Set("ARKEYAN_DATA"))
             return false;
         fs::path root = PortableRoot(ProgramFolder());
         if (root.empty())
             return false;
 #if defined(_WIN32)
-        return _wputenv_s(L"SKYLANDERS_DATA", root.wstring().c_str()) == 0;
+        return _wputenv_s(L"ARKEYAN_DATA", root.wstring().c_str()) == 0;
 #else
         // Called first thing in main, before any thread starts.
-        return setenv("SKYLANDERS_DATA", root.c_str(), 1) == 0; // NOLINT(concurrency-mt-unsafe)
+        return setenv("ARKEYAN_DATA", root.c_str(), 1) == 0; // NOLINT(concurrency-mt-unsafe)
 #endif
     }
 
@@ -649,8 +649,8 @@ namespace datadir
         if (done)
             return {};
         done = true;
-        for (const char* name : { "SKYLANDERS_DATA", "SKY_LAUNCHER_DATA", "SKY_SAVE_DIR", "SKY_SETTINGS",
-                 "SKY_LAUNCHER_INI", "SKY_COLLECTION" })
+        for (const char* name : { "ARKEYAN_DATA", "ARKEYAN_LAUNCHER_DATA", "ARKEYAN_SAVE_DIR", "ARKEYAN_SETTINGS",
+                 "ARKEYAN_LAUNCHER_INI", "ARKEYAN_COLLECTION" })
             if (Set(name))
                 return {};
         return Migrate(RealOldRoots(), Root());

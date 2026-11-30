@@ -2,7 +2,7 @@
 
 // Desktop Windows' two graphics APIs (docs/runtime/gpu/plume_backends.md): [<game>.video] gpu_backend = d3d12 | vulkan,
 // the launcher's per-game choice, Direct3D 12 when not set. The chosen one starts first and the other is the fallback
-// when it has no device. SKY_GPU_BACKEND (d3d12, vulkan) names one and allows no other. macOS (Metal), Linux (Vulkan)
+// when it has no device. ARKEYAN_GPU_BACKEND (d3d12, vulkan) names one and allows no other. macOS (Metal), Linux (Vulkan)
 // and UWP (D3D12) have one backend each and ignore the setting.
 #include <cstdint>
 #include <cstdio>
@@ -53,12 +53,12 @@ namespace gpubackend
         const char* why = "the setting";
     };
 
-    // `setting`: gpu_backend; `env`: SKY_GPU_BACKEND (nullptr when not set; a word other than d3d12 or vulkan is ignored).
+    // `setting`: gpu_backend; `env`: ARKEYAN_GPU_BACKEND (nullptr when not set; a word other than d3d12 or vulkan is ignored).
     inline Plan Choose(Backend setting, const char* env)
     {
         Backend named;
         if (env != nullptr && Parse(env, named))
-            return { named, false, "SKY_GPU_BACKEND" };
+            return { named, false, "ARKEYAN_GPU_BACKEND" };
         return { setting, true, "the setting" };
     }
 

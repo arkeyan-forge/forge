@@ -23,9 +23,9 @@ rm -rf "${r:?}"; mkdir -p "$r/shots" "$r/home"
 # One game at a time on a shared Mac: ../gamelock.sh when it exists. The timer starts inside the lock.
 lock=; [ -x "$root/../gamelock.sh" ] && lock="$root/../gamelock.sh"
 ( cd "$r" && $lock bash -c '. "$0/tools/regress/pid_timer.sh"; run_timed "$@"' "$root" "$seconds" env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-    SKY_SETTINGS="$r/none.ini" SKY_LAUNCHER_INI="$r/none.ini" SKY_COLLECTION="$r/collection" SKY_SAVE_DIR="$r/save" \
-    SKYLANDERS_DATA="$r/data" SKY_LOG="$r/game.log" HOME="$r/home" CFFIXED_USER_HOME="$r/home" SKY_PORTAL=none \
-    SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_GPU_SNAPSHOT="$r/shots/s" SKY_GPU_SNAPSHOT_EVERY=30 \
+    ARKEYAN_SETTINGS="$r/none.ini" ARKEYAN_LAUNCHER_INI="$r/none.ini" ARKEYAN_COLLECTION="$r/collection" ARKEYAN_SAVE_DIR="$r/save" \
+    ARKEYAN_DATA="$r/data" ARKEYAN_LOG="$r/game.log" HOME="$r/home" CFFIXED_USER_HOME="$r/home" ARKEYAN_PORTAL=none \
+    ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_GPU_SNAPSHOT="$r/shots/s" ARKEYAN_GPU_SNAPSHOT_EVERY=30 \
     nice "$exe" "$iso" > "$r/run.log" 2>&1 )
 [ -s "$r/game.log" ] || { echo "FAIL: no game log"; exit 1; }
 

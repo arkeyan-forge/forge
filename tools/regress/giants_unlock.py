@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Unlocks Giants' Heroic Challenges in a scratch save the way the game stores them: as bits of the slot file.
 
-    giants_unlock.py <save dir>      (the SKY_SAVE_DIR of a run that has already made its slots, e.g. one minute in the hub)
+    giants_unlock.py <save dir>      (the ARKEYAN_SAVE_DIR of a run that has already made its slots, e.g. one minute in the hub)
 
 Giants' Save_Slot_N.xsg (716 bytes) is a bit-packed record whose last 4 bytes are the FNV-1a (32-bit) hash of the
 others, big-endian; the game refuses a slot whose hash is wrong ("Save content is missing or damaged"). Two areas

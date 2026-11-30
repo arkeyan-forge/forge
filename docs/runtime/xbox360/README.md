@@ -75,7 +75,7 @@ README: [runtime/README.md](../../../runtime/README.md).
 | [xam.md](xam.md) | XConfig, profile, notifications, XMsg/XMP, achievements, offline network |
 | [audio_xma_xaudio.md](audio_xma_xaudio.md) | XAudio2 render driver, XMA registers, contexts and packets, FFmpeg shortcut, host mix |
 | [video_vblank.md](video_vblank.md) | Graphics interrupt thread, vblank register, null-GPU fences, pacing |
-| [input.md](input.md) | XAM input, key map, `SKY_PRESS`, glyph replacement |
+| [input.md](input.md) | XAM input, key map, `ARKEYAN_PRESS`, glyph replacement |
 | [loader_xex.md](loader_xex.md) | XEX load, imports, host thunks, XDBF, the title's identity |
 | [stubs.md](stubs.md) | What was stubbed, the stubs that bit us, the runtime guards |
 

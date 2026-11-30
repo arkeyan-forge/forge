@@ -1,11 +1,11 @@
-// SKY_LEVEL, the Alchemy engine's side (Swap Force): a new game starts in another zone (docs/porting/debugging.md).
+// ARKEYAN_LEVEL, the Alchemy engine's side (Swap Force): a new game starts in another zone (docs/porting/debugging.md).
 //
 // Swap Force names its levels ("zones") "<area>\<map>\<map>" (the folders of maps\ in zoneinfos.pak, e.g.
 // tutorial\tutorial_a\tutorial_a, barrens\brn1\brn1) and finds a zone's index by name (Zone_IndexByName). A file
 // redirect, as SSA and Giants have (kernel/files.cpp RedirectLevel), does not work here: a level's archive holds its
 // package under the map's own path (brn1.pak: packages\generated\maps\barrens\brn1\brn1.pkgb), so the tutorial's name
 // would be looked up in it and not found. When the game looks the first zone (game::FirstZone) up, its copy of the
-// name becomes SKY_LEVEL's zone instead: the new game then loads that zone's own info, archives and package.
+// name becomes ARKEYAN_LEVEL's zone instead: the new game then loads that zone's own info, archives and package.
 // That copy is a string of the engine's name table (game::NameTable), its last one at that moment: a longer name (most
 // zones: multiplayer\survival\survival_wildwoods_alt01\survival_wildwoods_alt01 is 72 characters) is written in its
 // place and the table's end moved past it, as if the game had stored that name; a shorter one fits in place.
@@ -27,35 +27,35 @@
 #ifdef GAME_HOOK_Zone_IndexByName
 namespace
 {
-    // SKY_LEVEL as a zone name (alchemy::BackslashZone); empty when unset.
+    // ARKEYAN_LEVEL as a zone name (alchemy::BackslashZone); empty when unset.
     const std::string& LevelZoneName()
     {
         static const std::string name = [] {
-            const char* value = skyenv::Get("SKY_LEVEL");
+            const char* value = skyenv::Get("ARKEYAN_LEVEL");
             if (value == nullptr || *value == '\0')
                 return std::string();
             std::optional<std::string> zone = alchemy::BackslashZone(value);
             if (!zone)
             {
                 fprintf(stderr,
-                    "[level] SKY_LEVEL=%s ignored: a zone is <area>/<map> (e.g. barrens/brn1) or a zone name "
+                    "[level] ARKEYAN_LEVEL=%s ignored: a zone is <area>/<map> (e.g. barrens/brn1) or a zone name "
                     "of zoneinfos.pak (e.g. multiplayer/pvp/pvp_sandcastle/pvp_sandcastle)\n",
                     value);
                 return std::string();
             }
-            fprintf(stderr, "[level] a new game starts in zone %s (SKY_LEVEL)\n", zone->c_str());
+            fprintf(stderr, "[level] a new game starts in zone %s (ARKEYAN_LEVEL)\n", zone->c_str());
             return *zone;
         }();
         return name;
     }
 
-    // The zone whose name becomes SKY_LEVEL's: SKY_LEVEL_FROM (a Battle Arena or Ring Out arena the menus start: the
-    // game's own two-player round, in the arena SKY_LEVEL names; a trailing slash: any zone under it), else the new
+    // The zone whose name becomes ARKEYAN_LEVEL's: ARKEYAN_LEVEL_FROM (a Battle Arena or Ring Out arena the menus start: the
+    // game's own two-player round, in the arena ARKEYAN_LEVEL names; a trailing slash: any zone under it), else the new
     // game's first zone.
     const std::string& FromZoneName()
     {
         static const std::string name = [] {
-            const char* value = skyenv::Get("SKY_LEVEL_FROM");
+            const char* value = skyenv::Get("ARKEYAN_LEVEL_FROM");
             std::optional<std::string> zone = value != nullptr ? alchemy::BackslashZone(value) : std::nullopt;
             return zone ? *zone : std::string(game::FirstZone);
         }();
@@ -75,7 +75,7 @@ PPC_FUNC(GAME_HOOK(Zone_IndexByName))
         auto* name = static_cast<char*>(g_memory.Translate(ctx.r4.u32));
         const std::string& from = FromZoneName();
         const std::string_view asked(name, strnlen(name, 160));
-        // A SKY_LEVEL_FROM that ends with a backslash takes any zone under it (multiplayer\ringout\: whichever arena the
+        // A ARKEYAN_LEVEL_FROM that ends with a backslash takes any zone under it (multiplayer\ringout\: whichever arena the
         // menu starts first).
         if (from.back() == '\\' ? asked.starts_with(from) : asked == from)
         {
@@ -99,7 +99,7 @@ PPC_FUNC(GAME_HOOK(Zone_IndexByName))
             }
             else
                 fprintf(stderr,
-                    "[level] SKY_LEVEL ignored: the first zone's name is not the name table's last string "
+                    "[level] ARKEYAN_LEVEL ignored: the first zone's name is not the name table's last string "
                     "(end 0x%X, name at 0x%X), so %s does not fit\n",
                     end, offset, level.c_str());
         }

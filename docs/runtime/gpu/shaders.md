@@ -9,7 +9,7 @@ Every patch hunk is explained in [toolchain/xenosrecomp.md](../../tools/toolchai
 ## Pipeline in one picture
 
 ```
-disc: shaders.lsa, effects.lsa (Lux) + 81 containers embedded in default.xex + run-time shaders (Bink), dumped with SKY_DUMP_SHADERS
+disc: shaders.lsa, effects.lsa (Lux) + 81 containers embedded in default.xex + run-time shaders (Bink), dumped with ARKEYAN_DUMP_SHADERS
   --tools/shaders/build_cache.sh--> XenosRecomp --> private/<id>/ppc/shader_cache.cpp  (HLSL -> Metal AIR + SPIR-V(smol-v) + signed DXIL, zstd)
 run time: CreateVertex/PixelShader hook hashes the container (XXH3-64) --> d3d::GuestShader
           draw: FindXenosShader(hash) --> host pipeline (plume), pipelines.bin / baseline
@@ -37,7 +37,7 @@ header 0x40 bytes: `magic 0x0041534C`, `version 2`, `shaderCount`, `shaderTable`
 container), `type` (`0x1909BEB3` VS, `0x88E6E692` PS: name hashes), `size`, `dataOffset` (the container), 3 reserved; **32-byte program entries**: group and name hashes + 3 lists (techniques/permutations,
 constant/sampler bindings) not decoded and not needed. The loader `0x828FE7B0` (from `0x828574D8` [SSA]) hands each container verbatim to Create*Shader (lux wrappers `0x8213AEB8` VS / `0x8213A958` PS; shader constructor `0x8296E750`).
 **81 more containers** are embedded in `default.xex` (`0x8208DD18..0x820A1C58`, pointer table `0x82A42D74`, used by `sub_828A5E48`) [SSA]. **Bink's movie shaders are built at run time** (not in any archive):
-run once with `SKY_DUMP_SHADERS=<dir>` and feed the dump to the cache build (D15). The xex also links a run-time microcode assembler (`0x82291448-0x82296028`) and the D3DX HLSL compiler; whether the game
+run once with `ARKEYAN_DUMP_SHADERS=<dir>` and feed the dump to the cache build (D15). The xex also links a run-time microcode assembler (`0x82291448-0x82296028`) and the D3DX HLSL compiler; whether the game
 compiles HLSL at run time besides Bink is unknown.
 SSA totals: **1119 unique containers (600+17 VS, 419+57 PS in archives, 81 embedded, plus run-time ones); 1122 of 1122 translate** (after the patch; before: 1111/1119, then 1118/1122 with 2 shaders from `shaders.lsa` the Metal
 compiler rejected: SSA's grass vertex shaders, fixed 2026-10-27 by vertex texture fetch, below).
@@ -96,7 +96,7 @@ inputs and all derived outputs private in ignored scratch storage. Both modes al
 local a value when it declares it and zero-initialises its output (a read of a local without one is undefined: Apple
 and AMD give 0, NVIDIA anything); the corpus mode counts the shaders that do not and fails on one. [V] (2026-11-10): 0
 of 9928 (SSA 1122 from the disc, Giants 4442, Swap Force 1081, Trap Team 878, SuperChargers 1215, Imaginators 1190;
-Giants', SuperChargers' and Imaginators' from a run's `SKY_DUMP_SHADERS`): every temp `r0-r31`, `a0`, `aL`, `p0`, `ps`,
+Giants', SuperChargers' and Imaginators' from a run's `ARKEYAN_DUMP_SHADERS`): every temp `r0-r31`, `a0`, `aL`, `p0`, `ps`,
 the cube state and the outputs start with a value, so the translation has no undefined read of that kind. Metal compilation was attempted on all three samples
 with the project's flags but `xcrun metal` reported a missing Metal toolchain; no Metal device or game run was available.
 On hardware, rebuild each game's cache, then check Trap Team and Swap Force reflection roughness and direction while

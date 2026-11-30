@@ -34,7 +34,7 @@
 #include <plume_metal.h>
 #else
 #if !defined(PLUME_D3D12_COREWINDOW)
-// Vulkan Memory Allocator tests extension macros the headers leave undefined (-Wundef under SKY_WERROR on Linux).
+// Vulkan Memory Allocator tests extension macros the headers leave undefined (-Wundef under ARKEYAN_WERROR on Linux).
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wundef"
 #include <plume_vulkan.h>
@@ -108,7 +108,7 @@ namespace
         std::atomic<uint64_t> waitingSinceMs = 0;
         // The first presented frame's last command list, until its fence was waited for (under g_mutex).
         plume::RenderCommandFence* fence = nullptr;
-        // SKY_GPU_TEST_NO_FRAME=fail (presents fail), stuck (the GPU never completes one) or lost (the device is removed
+        // ARKEYAN_GPU_TEST_NO_FRAME=fail (presents fail), stuck (the GPU never completes one) or lost (the device is removed
         // at the first present): a test run on a PC proves the switch to Vulkan.
         char test = 0;
         // The watch thread is detached (an exit() must not find a joinable thread); `watching` while it runs.
@@ -126,7 +126,7 @@ namespace
         }
         g_firstFrame.waitingSinceMs = SDL_GetTicks() | 1;
         if (g_firstFrame.test == 's' && fence == g_firstFrame.fence)
-            for (;;) // SKY_GPU_TEST_NO_FRAME=stuck: this frame never completes
+            for (;;) // ARKEYAN_GPU_TEST_NO_FRAME=stuck: this frame never completes
                 SDL_Delay(1000);
         queue.waitForCommandFence(fence);
         g_firstFrame.waitingSinceMs = 0;
@@ -697,12 +697,12 @@ namespace
         renderWindow = window;
 #if defined(__APPLE__)
         // MoltenVK test build (ARKEYAN_MACOS_VULKAN): SDL's offscreen driver has no surface, so draw offscreen like the Metal
-        // build does (SKY_GPU_SNAPSHOT reads frames back). Linux keeps SDL's headless swapchain (SKY_DUMP_FRAME).
+        // build does (ARKEYAN_GPU_SNAPSHOT reads frames back). Linux keeps SDL's headless swapchain (ARKEYAN_DUMP_FRAME).
         const char* driver = SDL_GetCurrentVideoDriver();
-        // SKY_GPU_HEADLESS_SWAPCHAIN=1 keeps a swap chain there (MoltenVK's VK_EXT_headless_surface), for the swap
-        // chain's own tests (SKY_GPU_TEST_ACQUIRE_FAIL below).
+        // ARKEYAN_GPU_HEADLESS_SWAPCHAIN=1 keeps a swap chain there (MoltenVK's VK_EXT_headless_surface), for the swap
+        // chain's own tests (ARKEYAN_GPU_TEST_ACQUIRE_FAIL below).
         if (driver != nullptr && SDL_strcmp(driver, "offscreen") == 0 &&
-            skyenv::Get("SKY_GPU_HEADLESS_SWAPCHAIN") == nullptr)
+            skyenv::Get("ARKEYAN_GPU_HEADLESS_SWAPCHAIN") == nullptr)
             return false;
 #endif
         return (SDL_GetWindowFlags(window) & SDL_WINDOW_VULKAN) != 0;
@@ -814,7 +814,7 @@ namespace
             ResizeSwapChain();
     }
 
-    // SKY_GPU_TEST_ACQUIRE_FAIL=<n>[:lost]: once a frame has been shown, the next n acquires fail as
+    // ARKEYAN_GPU_TEST_ACQUIRE_FAIL=<n>[:lost]: once a frame has been shown, the next n acquires fail as
     // VK_ERROR_OUT_OF_DATE_KHR (VK_ERROR_SURFACE_LOST_KHR with :lost) without asking the driver, so a test run proves
     // that frames come back (docs/runtime/gpu/plume_backends.md).
     struct AcquireFailTest
@@ -826,7 +826,7 @@ namespace
     AcquireFailTest ReadAcquireFailTest()
     {
         AcquireFailTest test;
-        if (const char* value = skyenv::Get("SKY_GPU_TEST_ACQUIRE_FAIL"))
+        if (const char* value = skyenv::Get("ARKEYAN_GPU_TEST_ACQUIRE_FAIL"))
         {
             test.left = uint32_t(std::max(atoi(value), 0));
             if (strstr(value, ":lost") != nullptr)
@@ -1116,18 +1116,18 @@ bool gpu::Init(SDL_Window* window, uint32_t width, uint32_t height)
     c.renderInterface = CreateD3D12Interface();
 #elif defined(_WIN32)
     // Desktop Windows: the chosen backend (gpu_backend, D3D12 by default), then the other when it has no device;
-    // SKY_GPU_BACKEND=d3d12 or vulkan names one and allows no other (gpu/gpu_backend.h).
-    const gpubackend::Plan plan = gpubackend::Choose(g_settings.backend, skyenv::Get("SKY_GPU_BACKEND"));
+    // ARKEYAN_GPU_BACKEND=d3d12 or vulkan names one and allows no other (gpu/gpu_backend.h).
+    const gpubackend::Plan plan = gpubackend::Choose(g_settings.backend, skyenv::Get("ARKEYAN_GPU_BACKEND"));
     std::optional<gpubackend::Backend> running;
-    // SKY_GPU_TEST_NO_DEVICE=d3d12 or vulkan: that backend reports no device, so a test run proves the fallback.
-    const char* refused = skyenv::Get("SKY_GPU_TEST_NO_DEVICE");
+    // ARKEYAN_GPU_TEST_NO_DEVICE=d3d12 or vulkan: that backend reports no device, so a test run proves the fallback.
+    const char* refused = skyenv::Get("ARKEYAN_GPU_TEST_NO_DEVICE");
     auto open = [&](gpubackend::Backend backend) -> const char* {
         c.device.reset();
         c.renderInterface.reset();
         g_backendName = gpubackend::Label(backend);
         gpubackend::Backend test;
         if (refused != nullptr && gpubackend::Parse(refused, test) && test == backend)
-            return "SKY_GPU_TEST_NO_DEVICE";
+            return "ARKEYAN_GPU_TEST_NO_DEVICE";
 #if defined(ARKEYAN_SHADER_CACHE)
         // A cache made without the D3D12 stream (an older or a foreign one) leaves D3D12 nothing to draw the game with.
         if (backend == gpubackend::Backend::D3D12 && g_shaderCacheEntryCount != 0 && g_dxilCacheDecompressedSize == 0)
@@ -1223,11 +1223,11 @@ bool gpu::Init(SDL_Window* window, uint32_t width, uint32_t height)
     StartWorker();
     Step(WorkerRunning() ? "GPU thread started" : "no GPU thread");
 #if defined(_WIN32) && !defined(PLUME_D3D12_COREWINDOW)
-    // D3D12 as the setting's choice (not SKY_GPU_BACKEND's) on a window: watched until its frames reach the screen.
+    // D3D12 as the setting's choice (not ARKEYAN_GPU_BACKEND's) on a window: watched until its frames reach the screen.
     if (running == gpubackend::Backend::D3D12 && plan.first == gpubackend::Backend::D3D12 && plan.fallback &&
         c.swapChain != nullptr && g_firstFrame.fallback != nullptr)
     {
-        const char* test = skyenv::Get("SKY_GPU_TEST_NO_FRAME");
+        const char* test = skyenv::Get("ARKEYAN_GPU_TEST_NO_FRAME");
         g_firstFrame.test = test == nullptr ? 0 : test[0];
         g_firstFrame.armed = true;
         g_firstFrame.watching = true;
@@ -1278,7 +1278,7 @@ uint64_t gpu::detail::TextureBytes(const TextureDesc& desc)
     return desc.mipLevels > 1 ? bytes + bytes / 3 : bytes;
 }
 
-// SKY_CLEAR_NEW_TEXTURES=1 (a diagnostic, off by default): a guest texture starts as zeros, every level and slice,
+// ARKEYAN_CLEAR_NEW_TEXTURES=1 (a diagnostic, off by default): a guest texture starts as zeros, every level and slice,
 // before the game's data is uploaded over it. A placed resource holds whatever the video memory held: a level or slice
 // the game never fills is sampled as that (black on Apple GPUs, noise on AMD's). Issue #75 (noise on Giants' far
 // scenery on an AMD card) stayed with it on D3D12, so it is not that; on Vulkan the clear and the game's upload to the
@@ -1286,9 +1286,10 @@ uint64_t gpu::detail::TextureBytes(const TextureDesc& desc)
 void gpu::ClearNewTexture(Texture* texture)
 {
     static const bool on = [] {
-        const char* value = skyenv::Get("SKY_CLEAR_NEW_TEXTURES");
+        const char* value = skyenv::Get("ARKEYAN_CLEAR_NEW_TEXTURES");
         const bool enabled = value != nullptr && std::string_view(value) == "1";
-        fprintf(stderr, "[gpu] new textures %s (SKY_CLEAR_NEW_TEXTURES)\n", enabled ? "start cleared" : "not cleared");
+        fprintf(
+            stderr, "[gpu] new textures %s (ARKEYAN_CLEAR_NEW_TEXTURES)\n", enabled ? "start cleared" : "not cleared");
         return enabled;
     }();
     const gpu::TextureDesc& desc = texture->desc;
@@ -1522,7 +1523,7 @@ namespace
         return c.swapChain->present(index, &rendered, 1);
     }
 
-    // Every 10 s for the whole session (SKY_PERF_LOG=0 turns it off): frame rate, frame time median and p95,
+    // Every 10 s for the whole session (ARKEYAN_PERF_LOG=0 turns it off): frame rate, frame time median and p95,
     // and where a frame's time goes on average, on the GPU thread (worker.cpp) when there is one: "rest" is then its idle
     // time and its other commands; without it, the guest's CPU work, the renderer's state translation and the guest's
     // waits. A second line gives the GPU thread's busy share and how long the game's render thread waited for it.
@@ -1533,7 +1534,8 @@ namespace
     {
         g_framesPresented++;
         Context& c = *g_context;
-        static const bool enabled = skyenv::Get("SKY_PERF_LOG") == nullptr || atoi(skyenv::Get("SKY_PERF_LOG")) != 0;
+        static const bool enabled =
+            skyenv::Get("ARKEYAN_PERF_LOG") == nullptr || atoi(skyenv::Get("ARKEYAN_PERF_LOG")) != 0;
         static uint32_t slowWindows = 0; // consecutive windows under the frame rate with the GPU as the limit
         static uint64_t windowStart = SDL_GetTicksNS(), lastFrame = windowStart;
         auto& frameNs = g_perfFrameNs;

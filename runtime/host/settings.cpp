@@ -438,34 +438,34 @@ namespace
     void ParseEnvironmentSettings(const GetEnv& getEnv, Setter& set)
     {
         RuntimeSettings& s = set.s;
-        if (const char* value = skyenv::Get("SKY_LANGUAGE", getEnv))
+        if (const char* value = skyenv::Get("ARKEYAN_LANGUAGE", getEnv))
             s.language = value;
         // An online session's scale for a PC whose GPU holds the frame rate back (the launcher's room): this run only,
         // never written to the settings.
-        if (const char* value = skyenv::Get("SKY_RESOLUTION_SCALE", getEnv))
-            set.Scale("SKY_RESOLUTION_SCALE", value);
-        if (const char* value = skyenv::Get("SKY_VOICE_LANGUAGE", getEnv))
+        if (const char* value = skyenv::Get("ARKEYAN_RESOLUTION_SCALE", getEnv))
+            set.Scale("ARKEYAN_RESOLUTION_SCALE", value);
+        if (const char* value = skyenv::Get("ARKEYAN_VOICE_LANGUAGE", getEnv))
             s.voiceLanguage = value;
-        if (const char* value = skyenv::Get("SKY_NIGHTMARE_FROM_START", getEnv))
-            set.Bool("SKY_NIGHTMARE_FROM_START", "nightmare_from_start", value, s.nightmareFromStart);
-        if (const char* value = skyenv::Get("SKY_TOYBOX_AUTO_OPEN", getEnv))
-            set.Bool("SKY_TOYBOX_AUTO_OPEN", "toybox_auto_open", value, s.toyboxAutoOpen);
-        if (const char* value = skyenv::Get("SKY_KEEP_REAL_COPIES", getEnv))
-            set.Bool("SKY_KEEP_REAL_COPIES", "keep_real_copies", value, s.keepRealCopies);
-        if (const char* value = skyenv::Get("SKY_SPEAKERS", getEnv))
-            set.Speakers("SKY_SPEAKERS", value);
-        if (const char* value = skyenv::Get("SKY_UPSCALER", getEnv))
-            set.Upscaler("SKY_UPSCALER", value, true);
-        if (const char* value = skyenv::Get("SKY_FSR_QUALITY", getEnv))
-            set.FsrQuality("SKY_FSR_QUALITY", value);
-        if (const char* value = skyenv::Get("SKY_FSR_FRAME_GENERATION", getEnv))
-            set.FrameGeneration("SKY_FSR_FRAME_GENERATION", value);
-        if (const char* value = skyenv::Get("SKY_TEXTURE_DUMP", getEnv))
-            set.Bool("SKY_TEXTURE_DUMP", "SKY_TEXTURE_DUMP", value, s.textureDump);
-        if (const char* value = skyenv::Get("SKY_TEXTURE_PACKS", getEnv))
-            set.Bool("SKY_TEXTURE_PACKS", "SKY_TEXTURE_PACKS", value, s.texturePacks);
-        if (const char* value = skyenv::Get("SKY_HD_TEXTURES", getEnv))
-            set.Bool("SKY_HD_TEXTURES", "SKY_HD_TEXTURES", value, s.hdTextures);
+        if (const char* value = skyenv::Get("ARKEYAN_NIGHTMARE_FROM_START", getEnv))
+            set.Bool("ARKEYAN_NIGHTMARE_FROM_START", "nightmare_from_start", value, s.nightmareFromStart);
+        if (const char* value = skyenv::Get("ARKEYAN_TOYBOX_AUTO_OPEN", getEnv))
+            set.Bool("ARKEYAN_TOYBOX_AUTO_OPEN", "toybox_auto_open", value, s.toyboxAutoOpen);
+        if (const char* value = skyenv::Get("ARKEYAN_KEEP_REAL_COPIES", getEnv))
+            set.Bool("ARKEYAN_KEEP_REAL_COPIES", "keep_real_copies", value, s.keepRealCopies);
+        if (const char* value = skyenv::Get("ARKEYAN_SPEAKERS", getEnv))
+            set.Speakers("ARKEYAN_SPEAKERS", value);
+        if (const char* value = skyenv::Get("ARKEYAN_UPSCALER", getEnv))
+            set.Upscaler("ARKEYAN_UPSCALER", value, true);
+        if (const char* value = skyenv::Get("ARKEYAN_FSR_QUALITY", getEnv))
+            set.FsrQuality("ARKEYAN_FSR_QUALITY", value);
+        if (const char* value = skyenv::Get("ARKEYAN_FSR_FRAME_GENERATION", getEnv))
+            set.FrameGeneration("ARKEYAN_FSR_FRAME_GENERATION", value);
+        if (const char* value = skyenv::Get("ARKEYAN_TEXTURE_DUMP", getEnv))
+            set.Bool("ARKEYAN_TEXTURE_DUMP", "ARKEYAN_TEXTURE_DUMP", value, s.textureDump);
+        if (const char* value = skyenv::Get("ARKEYAN_TEXTURE_PACKS", getEnv))
+            set.Bool("ARKEYAN_TEXTURE_PACKS", "ARKEYAN_TEXTURE_PACKS", value, s.texturePacks);
+        if (const char* value = skyenv::Get("ARKEYAN_HD_TEXTURES", getEnv))
+            set.Bool("ARKEYAN_HD_TEXTURES", "ARKEYAN_HD_TEXTURES", value, s.hdTextures);
     }
 
     struct CommandLine
@@ -719,9 +719,9 @@ bool ParseSettings(const LauncherConfig& config, const std::string& gameSection,
     ParseEnvironmentSettings(getEnv, set);
     if (!ParseCommandLine(argc, argv, set, error))
         return false;
-    if (skyenv::Get("SKY_NETPLAY_HOST", getEnv) || skyenv::Get("SKY_NETPLAY_JOIN", getEnv))
+    if (skyenv::Get("ARKEYAN_NETPLAY_HOST", getEnv) || skyenv::Get("ARKEYAN_NETPLAY_JOIN", getEnv))
     {
-        if (const uint32_t fps = netplay::SessionFrameRate(skyenv::Get("SKY_NETPLAY_FPS", getEnv)))
+        if (const uint32_t fps = netplay::SessionFrameRate(skyenv::Get("ARKEYAN_NETPLAY_FPS", getEnv)))
             settings.fpsLimit = fps;
         settings.aspectAuto = settings.aspectFill = false;
         settings.fpsAutoFallback = false;

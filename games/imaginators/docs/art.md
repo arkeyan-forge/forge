@@ -38,7 +38,7 @@ The two "Back" pills are the same picture (0 pixels differ). The font's glyph re
 the advance, the size, then u0, v0, u1, v1 over 128x250) give each cell its character: A `0x298`, B `0x5E`, Y `0x60`, X `0x7E`, LB
 `0x5B`, RB `0x5D`, LT `0x3C`, RT `0x3E`, LS `0x7B`, RS `0x7D`, the D-pad `0xA4`, the pills `0x86` and `0x2020`: the dagger "†" in
 Windows-1252 and in Unicode, one button under two encodings, so both are Back (the 360's Back shows that left arrow).
-Proof (run `imgB1`, `SKY_LEVEL=hub_2016`, 2560x1080, `SKY_GLYPHS_SCRIPT=ps5:120,switch:132,key:144,xbox360:156`, Start at the hub):
+Proof (run `imgB1`, `ARKEYAN_LEVEL=hub_2016`, 2560x1080, `ARKEYAN_GLYPHS_SCRIPT=ps5:120,switch:132,key:144,xbox360:156`, Start at the hub):
 `body font buttons 128x250 found in guest memory`, `info font buttons 256x168 found ...`, each `drawn as` playstation, nintendo,
 keyboard, xbox360; the pause menu's hints in the shots: cross and circle; B and A (Nintendo, by position); Space and X keycaps; the
 360's A and B. The movie's skip prompt shows the Y as the keyboard's V (run `imgD1`). The Back pills were not met in a run [?].
@@ -57,7 +57,7 @@ found through its caller, the IGZ loader's TSTR helper `sub_824E3180` (Swap Forc
 1.00; the intern itself was rewritten, shape 0.19, with the same arguments and result), and the font's character lookup
 `sub_826AE8E0` (Swap Force's `sub_82553E48`, shape 0.82; the same lists at +0x40 and +0x44). The prompt is drawn in the info
 font (`[glyphs] the info font's Start character made`), whose image has Swap Force's empty corner: the adapter adds the same
-Start cell. Proof (runs `img-fr1`, `img-nl1`, `SKY_LANGUAGE=fr|nl`, `SKY_GLYPHS_SCRIPT=ps5:100,key:125,xbox360:150`; frames in
+Start cell. Proof (runs `img-fr1`, `img-nl1`, `ARKEYAN_LANGUAGE=fr|nl`, `ARKEYAN_GLYPHS_SCRIPT=ps5:100,key:125,xbox360:150`; frames in
 `private/start-glyph/shots/`): "Appuie sur" / "Druk op" followed by the ENTER keycap, the PlayStation OPTIONS button and the
 360's ▶; the log says `text "Appuie sur Start": START shown as the Start button's picture`.
 
@@ -69,7 +69,7 @@ SuperChargers'). **RB is replaced** like SuperChargers' (adapter `GlyphPrompts`)
 (2706, `7F26CABF048F8787`), the same orientation and the same stretch of u (2.55) [V]. The draw order differs from SuperChargers': the colour pass draws the
 letters before the face (the depth pass, the face first), so both orders are paired.
 
-**Where one shows.** The hub (`SKY_LEVEL=hub_2016` on a continue; the plaza's fountain): the RB pill under the hologram bust of Flynn, the interaction
+**Where one shows.** The hub (`ARKEYAN_LEVEL=hub_2016` on a continue; the plaza's fountain): the RB pill under the hologram bust of Flynn, the interaction
 prompt, once Eruptor has walked to the fountain (`lup:5`, the bust's lines skipped with A, `lup:6`). The first level (`level_508`) showed none in a short walk.
 
 | Style (`--glyphs`) | The RB prompt in the hub (`private/prompts3d/proof/`) |

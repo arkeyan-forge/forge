@@ -258,7 +258,7 @@ namespace glyphs
 
     namespace
     {
-        // Test aid (SKY_GLYPHS_SHEET=<file.png>): every glyph in every style, one row per style (Xbox 360: only what we draw
+        // Test aid (ARKEYAN_GLYPHS_SHEET=<file.png>): every glyph in every style, one row per style (Xbox 360: only what we draw
         // for it, the added Start), 96x96 cells, written once at start-up with the key bindings in use.
         void WriteSheet(const char* path)
         {
@@ -321,7 +321,7 @@ namespace glyphs
             if (settings.glyphs == StyleName(named))
                 style = named;
         Select(style);
-        if (const char* sheet = skyenv::Get("SKY_GLYPHS_SHEET"))
+        if (const char* sheet = skyenv::Get("ARKEYAN_GLYPHS_SHEET"))
             WriteSheet(sheet);
         if (!game::Current().glyphImages.empty())
             std::thread(WatchImages).detach();
@@ -379,7 +379,7 @@ namespace glyphs
         if (!loaded)
         {
             loaded = true;
-            if (const char* script = skyenv::Get("SKY_GLYPHS_SCRIPT"))
+            if (const char* script = skyenv::Get("ARKEYAN_GLYPHS_SCRIPT"))
                 for (std::string text = script; !text.empty();)
                 {
                     size_t comma = std::min(text.find(','), text.size());

@@ -1,7 +1,7 @@
 #!/bin/bash
-# Proves that the game isolates itself with only the SKY_* variables, and with only the older SSA_* names (macOS):
-# two short runs of a built game under sandbox-exec (writes to the real data folders denied), one given the isolation
-# variables as SKY_*, the other as SSA_* (docs/getting-started/testing.md). Each must log to its scratch SKY_LOG/SSA_LOG
+# Proves that the game isolates itself with only the ARKEYAN_* variables, and with only the older SKY_* or SSA_* names
+# (macOS): three short runs of a built game under sandbox-exec (writes to the real data folders denied), each given the isolation
+# variables under one prefix (docs/getting-started/testing.md). Each must log to its scratch <prefix>_LOG
 # (the log's first line), name no real folder in any log, and leave the real folders unchanged (listed with find -newer).
 #
 #   tools/regress/env_names.sh <ssa|giants|swapforce> <disc image> [seconds per run, default 30]
@@ -29,10 +29,10 @@ profile=$scratch/deny.sb
 } > "$profile"
 touch "$scratch/start"; sleep 1
 
-for prefix in SKY SSA; do
+for prefix in ARKEYAN SKY SSA; do
     r=$scratch/$prefix; mkdir -p "$r"
     echo "== only ${prefix}_* variables, ${seconds} s"
-    env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null SKYLANDERS_DATA="$r/data" \
+    env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null ARKEYAN_DATA="$r/data" \
         ${prefix}_SETTINGS="$r/none.ini" ${prefix}_LAUNCHER_INI="$r/none.ini" ${prefix}_COLLECTION="$r/collection" \
         ${prefix}_SAVE_DIR="$r/save" ${prefix}_LOG="$r/game.log" ${prefix}_SKIP_MOVIES=1 ${prefix}_PORTAL=none \
         nice sandbox-exec -f "$profile" "$exe" "$iso" > "$r/run.log" 2>&1 &
@@ -51,5 +51,5 @@ for n in Skylanders SSARecomp Skylauncher; do
     changed=$(find "$support/$n" -newer "$scratch/start" 2>/dev/null | head -5)
     [ -z "$changed" ] || bad "written in the real $n folder: $(echo "$changed" | tr '\n' ' ')"
 done
-if [ $fail -eq 0 ]; then echo "PASS: $game ran isolated with SKY_* alone and with SSA_* alone (under $scratch)"; else echo "FAIL (logs in $scratch)"; fi
+if [ $fail -eq 0 ]; then echo "PASS: $game ran isolated with ARKEYAN_*, SKY_* and SSA_* alone (under $scratch)"; else echo "FAIL (logs in $scratch)"; fi
 exit $fail

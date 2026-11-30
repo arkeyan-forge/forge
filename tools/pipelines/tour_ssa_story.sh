@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The SSA story tour ([Lux] [SSA]; games/ssa/docs/history.md, "Story tour"): every story level of the disc, chapter by
 # chapter (the 22 chapters, Lair of Kaos' second part level_010b, the 4 adventure packs), in a headless, silent, isolated
-# run that starts a new game and plays there with SKY_LEVEL (level_027's files are read from the level's): the menus,
+# run that starts a new game and plays there with ARKEYAN_LEVEL (level_027's files are read from the level's): the menus,
 # B through the level's opening cutscene, then from 62 s walking, attacking, jumping and the pause menu
 # (the presses of tools/pipelines/tour.sh). One instance at a time. One summary line per level.
 #
@@ -9,12 +9,12 @@
 #
 # Needs build/ (or TOUR_EXE, a copy of the SSA executable, so that a rebuild does not disturb the tour). TOUR_SECONDS: each run's
 # length (default 140: the level opens at ~35-60 s, then at least 60 s of play). TOUR_FIGURE: what the portal holds
-# (SKY_PORTAL_PLACE, default new_14.sky from private/figures). Each run has its own folder <work dir>/runs/<level>
+# (ARKEYAN_PORTAL_PLACE, default new_14.sky from private/figures). Each run has its own folder <work dir>/runs/<level>
 # (save, figures, game.log, frames.txt, shots) and its stdout next to it. Writes <work dir>/summary.tsv (chapter, level,
 # opened, faults, guards, seconds in the level, last frame s, end shot brightness, verdict: ok | no level | fault | hang
 # | short | black | no hero). ~2 min 30 s a level, ~70 min for the 27.
-# TOUR_MODE=hero: each level is started by the game itself (SKY_NEXT_LEVEL, the opening movie's nextLevel), so the
-# figure's Skylander and its HUD spawn; without it, SKY_LEVEL swaps level_027's files and no Skylander is created
+# TOUR_MODE=hero: each level is started by the game itself (ARKEYAN_NEXT_LEVEL, the opening movie's nextLevel), so the
+# figure's Skylander and its HUD spawn; without it, ARKEYAN_LEVEL swaps level_027's files and no Skylander is created
 # outside level_027. The hero column: the game wrote the figure back (its first use: the Skylander entered play). A
 # level that is not a chapter (level_hub, challenge_level_<n>) may be named too; its chapter column reads "-".
 set -euo pipefail
@@ -63,19 +63,19 @@ run() # <chapter> <level>
     local dir="$work/runs/$2"
     rm -rf "${dir:?}"; mkdir -p "$dir/figures" "$dir/save" "$dir/shot"
     cp "$root/private/figures/new_14.sky" "$dir/figures/"
-    # TOUR_MODE=hero: the game itself goes to the level (SKY_NEXT_LEVEL, the opening movie's nextLevel: the hero and
-    # the HUD spawn); the default swaps level_027's files (SKY_LEVEL: the level loads and runs, without a Skylander).
-    local how="SKY_LEVEL=$2"
+    # TOUR_MODE=hero: the game itself goes to the level (ARKEYAN_NEXT_LEVEL, the opening movie's nextLevel: the hero and
+    # the HUD spawn); the default swaps level_027's files (ARKEYAN_LEVEL: the level loads and runs, without a Skylander).
+    local how="ARKEYAN_LEVEL=$2"
     if [ "${TOUR_MODE:-}" = hero ]; then
         local name="" word
         for word in ${2//_/ }; do name+="${name:+_}$(tr a-z A-Z <<< "${word:0:1}")${word:1}"; done
-        how="SKY_NEXT_LEVEL=${name/Pvp_/PvP_}"
+        how="ARKEYAN_NEXT_LEVEL=${name/Pvp_/PvP_}"
     fi
     env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-        SKYLANDERS_DATA="$dir/data" SKY_SETTINGS="$dir/none.ini" SKY_LAUNCHER_INI="$dir/none.ini" SKY_COLLECTION="$dir/figures" \
-        SKY_FIGURES="$dir/figures" SKY_SAVE_DIR="$dir/save" SKY_LOG="$dir/game.log" SKY_SKIP_MOVIES=1 SKY_PRESS="$press" \
-        SKY_PORTAL=emulated SKY_PORTAL_PLACE="${TOUR_FIGURE:-new_14.sky}" SKY_FRAME_TIMES="$dir/frames.txt" "$how" \
-        SKY_TRACE_FILES=1 SKY_GPU_SNAPSHOT="$dir/shot/s" SKY_GPU_SNAPSHOT_FROM=1200 SKY_GPU_SNAPSHOT_EVERY=600 \
+        ARKEYAN_DATA="$dir/data" ARKEYAN_SETTINGS="$dir/none.ini" ARKEYAN_LAUNCHER_INI="$dir/none.ini" ARKEYAN_COLLECTION="$dir/figures" \
+        ARKEYAN_FIGURES="$dir/figures" ARKEYAN_SAVE_DIR="$dir/save" ARKEYAN_LOG="$dir/game.log" ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS="$press" \
+        ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE="${TOUR_FIGURE:-new_14.sky}" ARKEYAN_FRAME_TIMES="$dir/frames.txt" "$how" \
+        ARKEYAN_TRACE_FILES=1 ARKEYAN_GPU_SNAPSHOT="$dir/shot/s" ARKEYAN_GPU_SNAPSHOT_FROM=1200 ARKEYAN_GPU_SNAPSHOT_EVERY=600 \
         nice "$exe" --vsync 0 --fps-limit 30 "$iso" > "$dir.log" 2>&1 & local pid=$!
     local elapsed=0
     while kill -0 $pid 2>/dev/null && [ $elapsed -lt "$seconds" ]; do sleep 1; elapsed=$((elapsed + 1)); done

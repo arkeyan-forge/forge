@@ -452,11 +452,11 @@ namespace
                 kept.index = index;
             });
 #if defined(_WIN32)
-        _putenv_s("SKY_FSR_FG_SNAPSHOT_FROM", "40");
-        _putenv_s("SKY_FSR_FG_SNAPSHOT_EVERY", "1000");
+        _putenv_s("ARKEYAN_FSR_FG_SNAPSHOT_FROM", "40");
+        _putenv_s("ARKEYAN_FSR_FG_SNAPSHOT_EVERY", "1000");
 #else
-        setenv("SKY_FSR_FG_SNAPSHOT_FROM", "40", 1);    // NOLINT(concurrency-mt-unsafe)
-        setenv("SKY_FSR_FG_SNAPSHOT_EVERY", "1000", 1); // NOLINT(concurrency-mt-unsafe)
+        setenv("ARKEYAN_FSR_FG_SNAPSHOT_FROM", "40", 1);    // NOLINT(concurrency-mt-unsafe)
+        setenv("ARKEYAN_FSR_FG_SNAPSHOT_EVERY", "1000", 1); // NOLINT(concurrency-mt-unsafe)
 #endif
         gpu::framegen::SetEnabled(true);
         gpu::Texture* color =
@@ -649,7 +649,7 @@ namespace
 {
     // ArkeyanRecompGpuTest --framegen-bench <render w> <render h> <output w> <output h>: the time per frame of frame
     // generation's work (optical flow, interpolation, the extra present) over FSR's upscale alone, with
-    // SKY_FSR_FG_NO_PACING=1 (no wait between the two presents): its GPU cost.
+    // ARKEYAN_FSR_FG_NO_PACING=1 (no wait between the two presents): its GPU cost.
     int BenchFrameGeneration(uint32_t width, uint32_t height, uint32_t outputWidth, uint32_t outputHeight)
     {
         gpu::g_settings.vsync = false;

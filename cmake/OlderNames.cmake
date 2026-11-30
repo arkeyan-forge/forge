@@ -1,0 +1,17 @@
+# Build folders and commands from before the rename (docs/naming.md): an old -DSSA_<X> or -DSKY_<X> becomes
+# ARKEYAN_<X>, so a reconfigured build-giants stays Giants and a -DSKY_TESTS_ONLY=ON build stays tests only.
+get_cmake_property(old_cache CACHE_VARIABLES)
+foreach(old IN LISTS old_cache)
+    if(old MATCHES "^(SSA|SKY)_(.+)$" AND NOT old STREQUAL "SSA_ISO")
+        set(new ARKEYAN_${CMAKE_MATCH_2})
+        if(NOT DEFINED CACHE{${new}})
+            get_property(type CACHE ${old} PROPERTY TYPE)
+            if(type STREQUAL "UNINITIALIZED")
+                set(type STRING)
+            endif()
+            set(${new} "$CACHE{${old}}" CACHE ${type} "")
+            message(STATUS "${old} is now ${new}")
+        endif()
+        unset(${old} CACHE)
+    endif()
+endforeach()

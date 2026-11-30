@@ -48,7 +48,7 @@
 #define GAME_HOOK_BinkOpen sub_831C9218
 #define GAME_HOOK_BinkClose sub_831C9F38
 
-// SKY_LEVEL (engines/alchemy/zone_request.cpp): the zone list's lookup by name, (list, const char* name) -> the zone or 0. It copies
+// ARKEYAN_LEVEL (engines/alchemy/zone_request.cpp): the zone list's lookup by name, (list, const char* name) -> the zone or 0. It copies
 // the name into its own buffer, turns its backslashes into slashes and hashes it; "academy/academy" is looked up through it
 // (sub_829C2078). Two callers matter: sub_82DF9528 enters the zone the game asked for next (a global string object, +44) and
 // looks it up, returning to 0x82DF95E8; sub_82A229F0 looks up the zone being left (0x82A22CC0).
@@ -136,7 +136,7 @@ namespace game
     // the layout of Trap Team's.
     constexpr uint64_t HostKernelPixelShader = 0x732669B14C8E3386ull;
     constexpr uint32_t HostKernelThreshold = 12; // the threshold (c3) and the minimum (c4), after c2 (sharpness)
-    // SKY_LEVEL: the return address of the zone lookup that enters a zone, and the zone a new game enters after its intro
+    // ARKEYAN_LEVEL: the return address of the zone lookup that enters a zone, and the zone a new game enters after its intro
     // and the rift tunnel ride (the opening is intro/intro; the menus are ui/mainmenubackground/mainmenubackground).
     constexpr uint32_t ZoneEnterReturn = 0x82DF95E8;
     // The next zone the game asks for: the object at this global's pointer holds it at +44, a string object (one word, the

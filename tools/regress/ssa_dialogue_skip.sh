@@ -15,12 +15,12 @@ build=${BUILD:-$root/build}
 R=$root/private/runs/$name
 rm -rf "${R:?}"; mkdir -p "$R/collection"
 export SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null
-export SKY_SETTINGS=$R/none.ini SKY_LAUNCHER_INI=$R/none.ini SKY_COLLECTION=$R/collection SKY_SAVE_DIR=$R/save
-export SKYLANDERS_DATA=$R/data SKY_LOG=$R/game.log SKY_LAUNCHER_NO_UPDATE_CHECK=1
-export SKY_SKIP_MOVIES=1 SKY_PORTAL=emulated SKY_PORTAL_PLACE=new:14 SKY_PORTAL_LOG=1
+export ARKEYAN_SETTINGS=$R/none.ini ARKEYAN_LAUNCHER_INI=$R/none.ini ARKEYAN_COLLECTION=$R/collection ARKEYAN_SAVE_DIR=$R/save
+export ARKEYAN_DATA=$R/data ARKEYAN_LOG=$R/game.log ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1
+export ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE=new:14 ARKEYAN_PORTAL_LOG=1
 # The fast recipe's menus and cutscene presses (testing.md), then B at 45 s, A on the dialog, a walk.
 menus="start:1,start:2,start:3,start:4,start:5,a:6,a:7.5,a:9,a:10.5,a:12,a:13.5,a:15,a:16.5,a:18,a:19.5,a:21,a:22.5,a:24,a:25.5,a:27"
-export SKY_PRESS="$menus,b:30,b:32,b:34,b:45,a:50,a:52,a:54,lright:57:3,lup:61:3"
+export ARKEYAN_PRESS="$menus,b:30,b:32,b:34,b:45,a:50,a:52,a:54,lright:57:3,lup:61:3"
 exe="$build/ArkeyanRuntime/Skylanders Spyro's Adventure"
 nice "$exe" "$SSA_ISO" > "$R/log" 2>&1 &
 pid=$!

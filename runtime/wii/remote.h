@@ -1,7 +1,7 @@
 #pragma once
 
 // The Wii remotes the game reads (docs/runtime/wii/remotes.md): remote 1 is always connected and its buttons come from
-// the host's input and from scripts for the tests (SKY_WII_PRESS, SKY_WII_CLASSIC). Its Classic is always connected.
+// the host's input and from scripts for the tests (ARKEYAN_WII_PRESS, ARKEYAN_WII_CLASSIC). Its Classic is always connected.
 // The remotes' library above the Bluetooth stack (WPADProbe, KPADRead) is answered by the host, so the radio and the
 // remotes' reports are never made.
 #include <atomic>

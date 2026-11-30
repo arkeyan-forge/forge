@@ -1,7 +1,7 @@
 #!/bin/bash
 # The game clock at a frame rate, by an in-engine cutscene's wall-clock length (no Bink movie, no press inside it): one run, offscreen,
-# vsync off. The shots' boundaries come from the frames' draw counts (SKY_FRAME_TIMES, third column), which a shot change moves and
-# the frame rate does not; each boundary is checked on a dumped frame (SKY_GPU_SNAPSHOT) by eye the first time.
+# vsync off. The shots' boundaries come from the frames' draw counts (ARKEYAN_FRAME_TIMES, third column), which a shot change moves and
+# the frame rate does not; each boundary is checked on a dumped frame (ARKEYAN_GPU_SNAPSHOT) by eye the first time.
 #
 #   tools/regress/cutscene_clock.sh <giants|swapforce|trapteam> <disc image> <fps_limit> <run name> [seconds, default 110]
 #   Results in private/regress/cutscene-<run name>/; the last line is the table row: shot A seconds, shot B seconds, fps reached.
@@ -14,11 +14,11 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 game=${1:-}; iso=${2:-}; fps=${3:-}; name=${4:-}; seconds=${5:-110}
 [ -f "$root/games/$game/game.txt" ] && [ -f "$iso" ] && [ -n "$fps" ] && [ -n "$name" ] || { sed -n '2,9p' "$0"; exit 2; }
 case $game in
-    giants) dir=build-giants; bounds="40 500 150"; extra="SKY_LEVEL=level_213_tutotial SKY_PORTAL_PLACE=new:101"
+    giants) dir=build-giants; bounds="40 500 150"; extra="ARKEYAN_LEVEL=level_213_tutotial ARKEYAN_PORTAL_PLACE=new:101"
             press=$(awk 'BEGIN { for (t = 4; t <= 26; t += 3.5) printf "%sa:%.1f", (t > 4 ? "," : ""), t }') ;;
-    swapforce) dir=build-swapforce; bounds="23 300 150"; extra="SKY_PORTAL_PLACE=new:9"
+    swapforce) dir=build-swapforce; bounds="23 300 150"; extra="ARKEYAN_PORTAL_PLACE=new:9"
             press=$(awk 'BEGIN { for (t = 14; t <= 22; t += 2) printf "%sa:%d", (t > 14 ? "," : ""), t }') ;;
-    trapteam) dir=build-trapteam; bounds="0 0 0"; extra="SKY_LEVEL=level_313_tutorial SKY_PORTAL_PLACE=new:450"
+    trapteam) dir=build-trapteam; bounds="0 0 0"; extra="ARKEYAN_LEVEL=level_313_tutorial ARKEYAN_PORTAL_PLACE=new:450"
             press=$(awk 'BEGIN { for (t = 14; t <= 50; t += 2) printf "%sa:%d", (t > 14 ? "," : ""), t }') ;;
     *) echo "no cutscene defined for $game" >&2; exit 2 ;;
 esac
@@ -27,12 +27,12 @@ exe="$root/$dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game
 r=$root/private/regress/cutscene-$name
 rm -rf "${r:?}"; mkdir -p "$r/save" "$r/figures" "$r/snap"
 # Trap Team's boundaries are log events: no pictures (each one stalls a frame, which a step clamp may turn into lost game time).
-snap="SKY_GPU_SNAPSHOT=$r/snap/s SKY_GPU_SNAPSHOT_FROM=400 SKY_GPU_SNAPSHOT_EVERY=60"
+snap="ARKEYAN_GPU_SNAPSHOT=$r/snap/s ARKEYAN_GPU_SNAPSHOT_FROM=400 ARKEYAN_GPU_SNAPSHOT_EVERY=60"
 [ "$game" = trapteam ] && snap=""
-env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null SKYLANDERS_DATA="$r/data" \
-    SKY_SETTINGS="$r/none.ini" SKY_LAUNCHER_INI="$r/none.ini" SKY_COLLECTION="$r/figures" SKY_FIGURES="$r/figures" \
-    SKY_SAVE_DIR="$r/save" SKY_LOG="$r/game.log" SKY_SKIP_MOVIES=1 SKY_PRESS="$press" SKY_PORTAL=emulated SKY_NO_FPS_CAP=1 $extra \
-    SKY_FRAME_TIMES="$r/frames.txt" $snap \
+env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null ARKEYAN_DATA="$r/data" \
+    ARKEYAN_SETTINGS="$r/none.ini" ARKEYAN_LAUNCHER_INI="$r/none.ini" ARKEYAN_COLLECTION="$r/figures" ARKEYAN_FIGURES="$r/figures" \
+    ARKEYAN_SAVE_DIR="$r/save" ARKEYAN_LOG="$r/game.log" ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS="$press" ARKEYAN_PORTAL=emulated ARKEYAN_NO_FPS_CAP=1 $extra \
+    ARKEYAN_FRAME_TIMES="$r/frames.txt" $snap \
     nice "$exe" --vsync 0 --fps-limit "$fps" "$iso" > "$r/log" 2>&1 &
 pid=$!
 for _ in $(seq "$seconds"); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done

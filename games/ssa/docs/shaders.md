@@ -20,7 +20,7 @@ Format, ABI and the translation: [docs/runtime/gpu/shaders.md](../../../docs/run
   `games/ssa/game.txt`), runs XenosRecomp, then a short headless run dumps the run-time shaders and the cache is rebuilt
   ([kit_contract.md](../../../docs/release/launcher/kit_contract.md)).
 - A developer build: `tools/shaders/build_cache.sh <iso> [<dump dir>]` (`tools/shaders/lsa.py`, `xdvdfs.py`).
-- Bink's run-time shaders: [bink.md](../../../docs/engines/lux/bink.md) (`SKY_DUMP_SHADERS`).
+- Bink's run-time shaders: [bink.md](../../../docs/engines/lux/bink.md) (`ARKEYAN_DUMP_SHADERS`).
 
 ## Tests
 For the explicit-LOD/cube translator update (2026-11-01), install the rebuilt kit and choose the launcher's game

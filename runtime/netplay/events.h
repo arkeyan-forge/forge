@@ -9,7 +9,7 @@
 
 namespace netplay
 {
-    // What the frame-stamped event log (SKY_NETPLAY_EVENTS) counts in each frame: the host-paced sources a replay
+    // What the frame-stamped event log (ARKEYAN_NETPLAY_EVENTS) counts in each frame: the host-paced sources a replay
     // must deliver at the same frames for two runs to match.
     enum class Counter : uint32_t
     {

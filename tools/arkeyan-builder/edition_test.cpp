@@ -391,10 +391,10 @@ struct GameCode
 static std::optional<GameCode> LoadGame(const fs::path& root, const char* id, const char* variable)
 {
     std::vector<uint8_t> xex = DiscXex(variable);
-    const fs::path library = root / "private" / "libs" / id / "libSSARecompLib.a";
+    const fs::path library = root / "private" / "libs" / id / "libArkeyanRecompLib.a";
     if (xex.empty() || !fs::exists(library))
     {
-        printf("SKIP the %s fingerprints: needs %s and %s\n", id, variable, "private/libs/<id>/libSSARecompLib.a");
+        printf("SKIP the %s fingerprints: needs %s and %s\n", id, variable, "private/libs/<id>/libArkeyanRecompLib.a");
         return std::nullopt;
     }
     Image image = XexImageReadable(xex) ? Image::ParseImage(xex.data(), xex.size()) : Image{};

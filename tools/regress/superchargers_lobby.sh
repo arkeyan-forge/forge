@@ -1,8 +1,8 @@
 #!/bin/bash
 # SuperChargers to the Academy (the hub), twice: a new game and a continue (games/superchargers/docs/status.md).
 #   1. new game: the menus, the opening movie, the intro and its rift tunnel ride (Fiesta and Crypt Crusher on the emulated
-#      portal, RT held), then SKY_LEVEL=academy takes the zone the tunnel leads to: the Academy;
-#   2. continue: the first run's saves copied, the title, Continue on the slot: the Academy again, with no SKY_LEVEL.
+#      portal, RT held), then ARKEYAN_LEVEL=academy takes the zone the tunnel leads to: the Academy;
+#   2. continue: the first run's saves copied, the title, Continue on the slot: the Academy again, with no ARKEYAN_LEVEL.
 # Each run: the Academy's archive opens and its zone starts, no fault, the fps floor in the last seconds, the saves written,
 # frame shots that are not black, the sound not silent.
 #
@@ -37,10 +37,10 @@ play() { # <run dir> <seconds> <presses> [VAR=value ...]
     local R=$1 secs=$2 press=$3; shift 3
     mkdir -p "$R/collection" "$R/save" "$R/data" "$R/shots"
     local run="env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-      SKYLANDERS_DATA='$R/data' SKY_SETTINGS='$R/none.ini' SKY_LAUNCHER_INI='$R/none.ini' SKY_COLLECTION='$R/collection' \
-      SKY_SAVE_DIR='$R/save' SKY_LOG='$R/game.log' SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_PORTAL=emulated \
-      SKY_PORTAL_PLACE=new:3400,new:3227 SKY_PRESS='$press' SKY_TRACE_FILES=1 SKY_FRAME_TIMES='$R/frames.txt' \
-      SKY_AUDIO_DUMP='$R/audio.f32' SKY_GPU_SNAPSHOT='$R/shots/s' SKY_GPU_SNAPSHOT_EVERY=900 $* \
+      ARKEYAN_DATA='$R/data' ARKEYAN_SETTINGS='$R/none.ini' ARKEYAN_LAUNCHER_INI='$R/none.ini' ARKEYAN_COLLECTION='$R/collection' \
+      ARKEYAN_SAVE_DIR='$R/save' ARKEYAN_LOG='$R/game.log' ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_PORTAL=emulated \
+      ARKEYAN_PORTAL_PLACE=new:3400,new:3227 ARKEYAN_PRESS='$press' ARKEYAN_TRACE_FILES=1 ARKEYAN_FRAME_TIMES='$R/frames.txt' \
+      ARKEYAN_AUDIO_DUMP='$R/audio.f32' ARKEYAN_GPU_SNAPSHOT='$R/shots/s' ARKEYAN_GPU_SNAPSHOT_EVERY=900 $* \
       nice '$exe' --fps-limit 30 '$iso' > '$R/log' 2>&1 & pid=\$!
       (sleep $secs; kill \$pid; sleep 3; kill -9 \$pid) > /dev/null 2>&1 & timer=\$!
       wait \$pid; { kill \$timer && wait \$timer; } 2>/dev/null"
@@ -51,7 +51,7 @@ fails=0
 ok() { echo "ok:   $1"; }
 bad() { echo "FAIL: $1"; fails=$((fails + 1)); }
 check_run() { # <run dir> <seconds> <what>
-    # game.log (SKY_LOG) has everything the console log has, and the fault reports, which only it has.
+    # game.log (ARKEYAN_LOG) has everything the console log has, and the fault reports, which only it has.
     local R=$1 secs=$2 what=$3 log=$1/game.log
     [ -f "$log" ] || log=$R/log
     grep -q '\[file\] open \\archives\\academy.pak' "$log" && ok "$what: the Academy's archive opens" ||
@@ -86,7 +86,7 @@ EOF
 }
 
 R1=$root/private/runs/$name-new
-play "$R1" "$NEW_SECONDS" "$NEW_PRESS" SKY_LEVEL=academy
+play "$R1" "$NEW_SECONDS" "$NEW_PRESS" ARKEYAN_LEVEL=academy
 check_run "$R1" "$NEW_SECONDS" "new game"
 # Y ends the opening movie (the adapter's storyMovieSkipButton: the game's own skip never comes).
 grep -aq '^\[movie\] skipped fmv01 at frame' "$R1/log" && ok "new game: Y skipped fmv01" || bad "new game: fmv01 not skipped by Y"
@@ -96,7 +96,7 @@ mkdir -p "$R2/save"
 cp -R "$R1/save/." "$R2/save/"
 play "$R2" "$CONTINUE_SECONDS" "$CONTINUE_PRESS"
 check_run "$R2" "$CONTINUE_SECONDS" "continue"
-grep -q 'SKY_LEVEL' "$R2/game.log" && bad "continue: SKY_LEVEL was set" || ok "continue: no SKY_LEVEL (the save chose the zone)"
+grep -q 'ARKEYAN_LEVEL' "$R2/game.log" && bad "continue: ARKEYAN_LEVEL was set" || ok "continue: no ARKEYAN_LEVEL (the save chose the zone)"
 
 [ "$fails" = 0 ] && echo "SuperChargers to the Academy: PASS" || echo "SuperChargers to the Academy: $fails FAILED (logs in private/runs/$name-*)"
 exit $((fails != 0))

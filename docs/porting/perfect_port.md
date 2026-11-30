@@ -22,7 +22,7 @@ a row is ✅ only with one). Sources: [problem_catalogue.md](../porting/problem_
 | Crash on x64 only (Windows, Wine) | divides by 0 / INT_MIN/-1 as ARM64; jump tables switch on the 32-bit index (Giants faulted at start) | runtime: same patch | Windows kit run under Wine | ✅ ✅ ✅ |
 | "Indirect call to unrecompiled guest code" at a menu | packed leaf functions without `.pdata`: `packed_leaves` pass; function starts cross-checked with `.pdata` [?] | tools: `find_switch_tables.py`, `games/<id>/config` | log has no such line | ✅ ✅ ✅ |
 | Long wait after START, empty save names, wrong country, silent music | stubs that "succeed" without writing outputs (D5): XNet offline, real XConfig, `vsprintf`, TIME_FIELDS, XMP answers "title has control" (D9, system version 2.0.17559) | runtime: `kernel/` ([stubs.md](../runtime/xbox360/stubs.md)) | grep `[stub]` on every new screen | ✅ ✅ ✅ |
-| "Save content is damaged" on a new game | a missing save gives `ERROR_PATH_NOT_FOUND` from `XamContentGetCreator`; content probes `flags 0x13 -> 3` are normal (D38) | runtime `kernel/xam_content.cpp` ([xam_content_saves.md](../runtime/xbox360/xam_content_saves.md)) | new game from empty `SKY_SAVE_DIR` | ✅ ✅ ✅ |
+| "Save content is damaged" on a new game | a missing save gives `ERROR_PATH_NOT_FOUND` from `XamContentGetCreator`; content probes `flags 0x13 -> 3` are normal (D38) | runtime `kernel/xam_content.cpp` ([xam_content_saves.md](../runtime/xbox360/xam_content_saves.md)) | new game from empty `ARKEYAN_SAVE_DIR` | ✅ ✅ ✅ |
 | Achievement check crashes / hangs | enumerator that enumerates nothing | runtime `kernel/xam_achievements.cpp` | title reaches the menu | ✅ ✅ ✅ |
 | Game stops at the save slots under load | a race in the game's own save tasks (the start clears a byte the worker sets last): hook the poll | game: `games/swapforce/save_tasks.cpp` | zone tour, 195 runs | n/a (not seen) n/a (not seen) ✅ |
 | Quit crashes, report cut short (D28) | `_Exit` at once on quit | runtime `main.cpp` | quit from a run, log complete | ✅ ✅ ✅ |
@@ -41,16 +41,16 @@ what is left once the scene draws.
 | White scene, resolve parameters 0, shadow maps black | hook the clear worker, read Resolve's call arguments (D10), depth resolves into R32F | runtime `d3d/render.cpp` | level shot | ✅ ✅ ✅ |
 | Blocky lighting and no sun shadows | write a GPU resolve back to guest memory when a CPU job reads it (Lux sun tiles). In a new game, find CPU readers of resolve addresses first | engine Lux, `render.cpp`, `gpu/` | shot of a sunny level | ✅ n/a n/a |
 | Terrain flickers (depth EQUAL) | Metal `-fpreserve-invariance` (D16) | runtime `patches/xenosrecomp.patch` | level shot, 60 s | ✅ ✅ ✅ |
-| Particles, sun sprites, grass missing | point sprites, `param_gen`, vertex texture fetch (grass 1122/1122) | runtime XenosRecomp patch | `SKY_LOG_SHADER`, shot | ✅ ✅ ✅ |
+| Particles, sun sprites, grass missing | point sprites, `param_gen`, vertex texture fetch (grass 1122/1122) | runtime XenosRecomp patch | `ARKEYAN_LOG_SHADER`, shot | ✅ ✅ ✅ |
 | Whole 3D one colour wash (Swap Force) | keep the inverted viewport depth range | runtime `d3d/render.cpp` | SF level shot | ✅ ✅ ✅ |
 | Lit scene black, zoomed quarter of the G-buffer | unnormalized texture fetches, scaled for resolves | runtime XenosRecomp patch, `gpu/draw.*` | SF level shot at scale 1 and 2 | ✅ ✅ ✅ |
 | Blur and shadow softness change with the scale | fetch offsets in guest texels, multiplied by the scale (all games, default scale 2) | runtime XenosRecomp patch | shots at scale 1 and 2 equally soft | ✅ ✅ ✅ |
 | Light passes break at scale 2 | rebuild the shader cache after any XenosRecomp patch change | `tools/shaders/build_cache.sh`, Arkeyan-Builder | cache rebuilt, shot | ✅ ✅ ✅ |
 | Blurry textures, green lava | anisotropy only for textures with mipmaps | runtime `SamplerFor` | SF lava shot | ✅ ✅ ✅ |
-| Decals depth-fight the surface under them: patches shimmer from frame to frame (Swap Force's lava canyon and crystal tunnel) | the polygon offset (`PA_SU_POLY_OFFSET_*`) as the pipeline's depth bias, times the resolution scale | runtime `d3d/render.cpp` (`PrepareDraw`) | `SKY_DUMP_FRAME`: `[dump]` lines with `sumode` bits 11-13; `analyze.py shimmer` on consecutive frames (harness) | ✅ ✅ ✅ (SSA's `level_027` and Giants' harness runs never ask for it; SF's tutorial and `brn2` do) |
+| Decals depth-fight the surface under them: patches shimmer from frame to frame (Swap Force's lava canyon and crystal tunnel) | the polygon offset (`PA_SU_POLY_OFFSET_*`) as the pipeline's depth bias, times the resolution scale | runtime `d3d/render.cpp` (`PrepareDraw`) | `ARKEYAN_DUMP_FRAME`: `[dump]` lines with `sumode` bits 11-13; `analyze.py shimmer` on consecutive frames (harness) | ✅ ✅ ✅ (SSA's `level_027` and Giants' harness runs never ask for it; SF's tutorial and `brn2` do) |
 | Stretched 3D (SF draws 1040x620 and stretches) | full-resolution scene by default, `original_resolution=1` keeps the console's | game `games/swapforce/ultrawide.cpp`, adapter `fullScene` | log `[settings]`; shot | n/a n/a ✅ |
 | Frontend broken in two tiles | `ExpandTiledTargets` for predicated tiling | game adapter | title shot | n/a ✅ n/a ([?] SF) |
-| An Alchemy shader never translates | the game builds shaders itself: hook `D3DVertexShader_Init` / `D3DPixelShader_Init`; extract from the IGA with Arkeyan-Builder; run-time shaders (Bink 2) dumped with `SKY_DUMP_SHADERS` | game + `tools/arkeyan-builder/igz_shaders.cpp` | cache count equals the disc's (SSA 1122, Giants 4443, SF 1074 containers) | ✅ ✅ ✅ |
+| An Alchemy shader never translates | the game builds shaders itself: hook `D3DVertexShader_Init` / `D3DPixelShader_Init`; extract from the IGA with Arkeyan-Builder; run-time shaders (Bink 2) dumped with `ARKEYAN_DUMP_SHADERS` | game + `tools/arkeyan-builder/igz_shaders.cpp` | cache count equals the disc's (SSA 1122, Giants 4443, SF 1074 containers) | ✅ ✅ ✅ |
 | 1D-texture pixel shader draws nothing | 1D fetch in XenosRecomp | runtime patch | Giants menu shot | n/a ✅ n/a |
 | `auto` scale too heavy on a laptop GPU | scale 2 on Apple and discrete GPUs, 1 on integrated; log says why | runtime `gpu/gpu.cpp` | `[gpu] resolution scale auto` | ✅ ✅ ✅ |
 | Window resize freezes the game, then magenta | `WaitForSubmissions` flushes the piece being recorded | runtime `gpu/` | `tools/perf/resize_run.sh` (a real window; owner-run, never drive the real mouse) | ✅ ✅ ✅ |
@@ -62,7 +62,7 @@ Hor+ camera, wider scene targets and frame, the HUD and menus centred at their o
 
 | Piece | Where | Verify | SSA / Giants / SF |
 |---|---|---|---|
-| Camera aspect (the global the cameras read) | game hook (SSA camera-aspect global; Giants display-aspect global `0x826565C0`; SF world camera) | `SKY_WINDOW_SIZE=2560x1080` shot, then 3440x1440 | ✅ ✅ ✅ |
+| Camera aspect (the global the cameras read) | game hook (SSA camera-aspect global; Giants display-aspect global `0x826565C0`; SF world camera) | `ARKEYAN_WINDOW_SIZE=2560x1080` shot, then 3440x1440 | ✅ ✅ ✅ |
 | Scene targets at the window's shape, same pixel budget (EDRAM limit on Alchemy) | game/engine: SSA targets, Giants `min(back buffer, 1000x600)`, SF `sub_8258EBE8` | shots; no crash at save load | ✅ ✅ ✅ |
 | Wide frame, composite, sun-tile grid | runtime + game | shot | ✅ ✅ ✅ |
 | Movies stay 16:9 with bars | runtime `bink_display.cpp` | `fmv01` shot at 2560x1080 | ✅ ✅ ✅ |
@@ -70,7 +70,7 @@ Hor+ camera, wider scene targets and frame, the HUD and menus centred at their o
 | Shape read once at start; menus stay 16:9 | by design | - | ✅ ✅ ✅ |
 
 ## 4. Performance
-Rule: measure on an idle machine, with a cold app clone (D32), `SKY_SETTINGS` set (a player's `fps_limit=60` skewed tests),
+Rule: measure on an idle machine, with a cold app clone (D32), `ARKEYAN_SETTINGS` set (a player's `fps_limit=60` skewed tests),
 and run an older build beside HEAD before bisecting.
 Inventory with numbers: [renderer_threads.md](../runtime/gpu/renderer_threads.md) ("Optimizations per game").
 
@@ -79,9 +79,9 @@ Inventory with numbers: [renderer_threads.md](../runtime/gpu/renderer_threads.md
 | Hitch at each new level or figure (a pipeline built at draw time, 20-67 ms on cold Metal) | pipeline list built by 4 threads during the intro movies, per-player `pipelines.bin`, and a **baseline** built into the executable from a tour, waited for at the loading open | runtime `gpu/draw.cpp`; trigger in `kernel/files.cpp` per game; `games/<id>/pipelines/baseline.zst`, `tools/pipelines/tour*.sh` ([pipeline_cache.md](../runtime/gpu/pipeline_cache.md)) | draw-time builds per level (log `[gpu] loading ...`): target 0-7 | 1570 / 2363 / 738 |
 | Baseline misses a figure no tour used | tour with several figures (one of each kind the game sells), `TOUR_FIGURE`, `merge_lists.py`; re-run `cmake` after adding the file | tools | a figure no tour used builds 1-6 per level | ✅ ✅ ✅ (SF: 11 of 16 swappers untoured) |
 | Level load 3-9 s | **host decompression**: Lux zlib `inflate` (`inflate.cpp`, miniz on Windows), Alchemy LZMA decoder loop (`engines/alchemy/lzma.cpp`). Find the decoder on day 1 (error strings, sigmatch) | engine | `tools/perf/load_times.py` | 3.4 -> 0.4 s / 1.7-2.3 -> 1.0-1.2 s / 5.6-8.7 -> 4.9-5.3 s |
-| Render thread saturated | GPU thread (record and submit), texture threads (up to 4), chunked submission, bind framebuffer / root signature only on change, buffer cache keyed by the **range read** (not address+size, D18), constants deduplicated, sampler slots hashed, `PhysicalToGuest` per-thread cache | runtime `gpu/` | `[perf]` lines, `SKY_FRAME_TIMES` + `tools/perf/frames.py` | ✅ ✅ ✅ |
-| Texture hashing 12-14 % of the render thread | 4 KB sample, whole hash every 8 frames | runtime `d3d/render.cpp` `CheckGuestContent` | `SKY_TEXTURE_STATS=1` | ✅ ✅ ✅ |
-| Resolves and CPU readbacks cost frame time | write back (async readback) only the resolves a CPU job reads; count draws and resolves per frame and compare between games | runtime / engine | `SKY_RENDER_STATS=1` (draws, resolves, skipped) | ✅ [?] [?] |
+| Render thread saturated | GPU thread (record and submit), texture threads (up to 4), chunked submission, bind framebuffer / root signature only on change, buffer cache keyed by the **range read** (not address+size, D18), constants deduplicated, sampler slots hashed, `PhysicalToGuest` per-thread cache | runtime `gpu/` | `[perf]` lines, `ARKEYAN_FRAME_TIMES` + `tools/perf/frames.py` | ✅ ✅ ✅ |
+| Texture hashing 12-14 % of the render thread | 4 KB sample, whole hash every 8 frames | runtime `d3d/render.cpp` `CheckGuestContent` | `ARKEYAN_TEXTURE_STATS=1` | ✅ ✅ ✅ |
+| Resolves and CPU readbacks cost frame time | write back (async readback) only the resolves a CPU job reads; count draws and resolves per frame and compare between games | runtime / engine | `ARKEYAN_RENDER_STATS=1` (draws, resolves, skipped) | ✅ [?] [?] |
 | GPU wait at present 25 % of the thread | **one frame in flight**: Present waits for the frame before; full waits only for texture release, readbacks, resize, shutdown. Two in flight was tried and dropped (freed buffers the GPU still read) | runtime `gpu/` | wait 8-12 -> 3-5 ms | ✅ ✅ ✅ |
 | 30 -> 21 fps nobody noticed | inherited shadows walked per register; walk dirty groups only. Keep a frame-time number in every merge | runtime `d3d/ring.cpp` | `tools/perf/level_run.sh` before and after | ✅ n/a n/a |
 | Kernel wake storms (27 % in `NtReleaseSemaphore`) | one condition variable per waiting thread; `sched_yield` back-off after 32 yields | runtime `kernel/` | `tools/perf/thread_cpu.py` | ✅ ✅ ✅ |
@@ -95,8 +95,8 @@ The engines step by **measured** time, so 60 needs no game patch if the vblank s
 
 | Symptom | Fix | Where | Verify | SSA / Giants / SF |
 |---|---|---|---|---|
-| 120-500 fps title, movies at 6 fps (D26) | `WaitForFlip` on the emulated vblank at the present interval; fences without a GPU | runtime `kernel/video.cpp` | `SKY_FRAME_TIMES` gap 33.3 ms at 30 | ✅ ✅ ✅ |
-| Frames 25-41 ms apart with 9 ms of work | the interrupt thread asks for real-time scheduling (macOS); a late frame is shown at once | runtime `kernel/video.cpp`, `PlatformSetThreadTimingCritical` | `SKY_VBLANK_LOG=1`: p99 33 ms | ✅ ✅ ✅ |
+| 120-500 fps title, movies at 6 fps (D26) | `WaitForFlip` on the emulated vblank at the present interval; fences without a GPU | runtime `kernel/video.cpp` | `ARKEYAN_FRAME_TIMES` gap 33.3 ms at 30 | ✅ ✅ ✅ |
+| Frames 25-41 ms apart with 9 ms of work | the interrupt thread asks for real-time scheduling (macOS); a late frame is shown at once | runtime `kernel/video.cpp`, `PlatformSetThreadTimingCritical` | `ARKEYAN_VBLANK_LOG=1`: p99 33 ms | ✅ ✅ ✅ |
 | The 60 FPS option does nothing | the game's interval: SSA and SF ask for 2 (limit 60 lifts it to 1); Giants presents at every blank (limit 30 shows every second frame); **SF paces itself by the interval it reads from its device**, so the runtime writes 1 there before each swap | game flags: `presentsAtEveryBlank`, `presentIntervalPacesGame` | `fps_limit=60` run: 60.0 fps and the game's clock at 1.00 game second per wall second | ✅ ✅ ✅ (SF 52-56 fps, its own work) |
 | Machine too slow for 60: uneven 40-50 fps, "epileptic" lava and crystals | **steady-30 fallback**: at 60, when 3 of the last 30 frames miss their blank, frames are shown every 2 blanks; 60 returns after 10 s that fit (doubling on a quick relapse); a Toy Box toast says "30 FPS: 60 not held" once per run | runtime `HalfRate` in `kernel/video.cpp`, `ToyboxNotice` | median gap 33.3 ms std < 4 ms on a loaded Mac; message once | ✅ ✅ ✅ |
 | Long fall respawns the player at 60 (stuck-falling check counts distance per frame) | scale the distance threshold by 30/fps | game `games/swapforce/fall_check.cpp` | scripted long fall at 60 and 120: **not made yet** | ❌ [?] ❌ [?] 🔧 (hook runs, `[fall]` line) |
@@ -108,21 +108,21 @@ The engines step by **measured** time, so 60 needs no game patch if the vblank s
 ## 6. Movies and the intro skip
 | Symptom | Fix | Where | Verify | SSA / Giants / SF |
 |---|---|---|---|---|
-| Movies stall | `KeTimeStampBundle` ticks every ms (Bink reads it) | runtime `kernel/` | movie pace log `SKY_BINK_LOG=1` | ✅ ✅ ✅ |
-| Movies without shaders or garbled planes | YUV shaders built at run time dumped into the cache (D15); the `0xE0000000` window maps physical +0x1000 (D8) | runtime | `SKY_DUMP_SHADERS`; movie shot | ✅ ✅ ✅ |
+| Movies stall | `KeTimeStampBundle` ticks every ms (Bink reads it) | runtime `kernel/` | movie pace log `ARKEYAN_BINK_LOG=1` | ✅ ✅ ✅ |
+| Movies without shaders or garbled planes | YUV shaders built at run time dumped into the cache (D15); the `0xE0000000` window maps physical +0x1000 (D8) | runtime | `ARKEYAN_DUMP_SHADERS`; movie shot | ✅ ✅ ✅ |
 | Bink version | SSA Bink 1; Giants and SF Bink 2 drawn on the GPU by the game (50 run-time shaders) | runtime `bink_display.cpp` ([bink.md](../engines/lux/bink.md)) | 30.00 fps against the header's 30, audio in real time | 1 / 2 / 2 |
 | "Skip intro movies" does not skip | only the start-up logos, never the story: SSA `Movie_Update` (`legal atvilogo xpeclogo tfb`), Giants `BinkOpen` (`atvinewlogo_640`, `tfb_logo_640x456`), SF `BinkOpen` (`gsbp_atvi`, `gsbp_vvisions`); makes the movie one frame long. Read the **game's own** `[<game>.video]` section first | game hook + `host/settings.cpp` | log `[movie] skipped <name>`; `tools/regress/play_settings.sh` | ✅ ✅ ✅ |
 | Black level after a movie skip in a test | a movie inside a cutscene stalls on its black surface: a test aid problem; tours play those movies | `tools/pipelines/tour_swapforce.sh` | - | n/a n/a ✅ |
-| The end of the game's movies | scripted check of the ending and credits | `tools/pipelines/ssa_ending.sh`, `SKY_MOVIE_SWAP` | script passes | ✅ ❌ ❌ |
+| The end of the game's movies | scripted check of the ending and credits | `tools/pipelines/ssa_ending.sh`, `ARKEYAN_MOVIE_SWAP` | script passes | ✅ ❌ ❌ |
 | Voice track follows the voice language | `Movie_Open` / `BinkOpen` selects the Bink audio track | game `language.cpp` | track id in the log | ✅ ✅ ✅ |
 | Lip-sync | a person must check it | owner | - | ❌ 🔧 ❌ |
 
 ## 7. Audio
 | Symptom | Fix | Where | Verify | SSA / Giants / SF |
 |---|---|---|---|---|
-| XMA silent, loops broken, voices dropped | XMA buffers from `MmAllocatePhysicalMemoryEx`; each frame as its own WMA Pro packet (FFmpeg holds back 4096 samples, D33); wait for the next buffer on a split frame (D34); same lock order as the game (D35); static **LGPL** wmapro-only FFmpeg, configure refuses GPL (D36) | runtime `apu/`, `kernel/xma.cpp`, `tools/ffmpeg/build.sh` | audio dump `SKY_AUDIO_DUMP`; the hash of the LGPL build | ✅ ✅ ✅ |
+| XMA silent, loops broken, voices dropped | XMA buffers from `MmAllocatePhysicalMemoryEx`; each frame as its own WMA Pro packet (FFmpeg holds back 4096 samples, D33); wait for the next buffer on a split frame (D34); same lock order as the game (D35); static **LGPL** wmapro-only FFmpeg, configure refuses GPL (D36) | runtime `apu/`, `kernel/xma.cpp`, `tools/ffmpeg/build.sh` | audio dump `ARKEYAN_AUDIO_DUMP`; the hash of the LGPL build | ✅ ✅ ✅ |
 | A voice never decodes (a game stops presenting at ~58 s) | every context of a voice is kicked and cleared (the writers store one register word per context) | runtime `kernel/xma.cpp` | SF tutorial past 60 s | ✅ ✅ ✅ |
-| Loops at level music | audit with `SKY_XMA_TRACE=1` (wraps, silent samples, tail leaks on context reuse) | runtime | SSA: ~128 silent samples at the wrap, inaudible | ✅ ❌ ❌ |
+| Loops at level music | audit with `ARKEYAN_XMA_TRACE=1` (wraps, silent samples, tail leaks on context reuse) | runtime | SSA: ~128 silent samples at the wrap, inaudible | ✅ ❌ ❌ |
 | Title music at -96 dB | XMP title control + system version (see 1) | runtime | audio dump level | ✅ ✅ ✅ |
 | Choppy, metallic sound (Alchemy: one XAudio2 voice loops a 1024-sample 5.1 buffer, play cursor `SamplesPlayed mod 1024`) | driver cadence fix | runtime + [boot.md](../../games/giants/docs/boot.md) | audio dump | n/a ✅ ✅ [?] |
 | Voice language separate from the text | hook the language (SSA Wwise language, Giants pack loaded before the text's, SF sound-package suffix), 10 / 12 / 2 languages by disc | game `language.cpp` | files read, audio dump | ✅ ✅ ✅ |
@@ -132,12 +132,12 @@ The engines step by **measured** time, so 60 needs no game patch if the vblank s
 |---|---|---|---|---|
 | Keyboard play | one binding table; keys are SDL scancodes = a key's **place** (AZERTY safe); **per game** `[<game>.input]` over `[input]`; Escape always back | runtime `host/settings.cpp`, `input` | `ArkeyanSettingsTest`; log `[settings] ... keys` | ✅ ✅ ✅ |
 | Pad deaf after the Toy Box | dead zones (sticks never read 0): 8000 / 30 | runtime `input` | pad test | ✅ ✅ ✅ |
-| Wrong button pictures per pad | **one style per pad family**: `xbox360`, `xboxone`, `playstation` (touchpad = BACK), `playstation3`, `nintendo` (letters by position), `keyboard` (keycaps of the bound keys); `auto` follows the last device | runtime `host/glyphs.cpp`, own pictures (never Sony / Nintendo / Microsoft art) | `SKY_GLYPHS_SHEET`, `SKY_GLYPHS_SCRIPT`, a check per family in `test_all.sh` | ✅ ✅ ✅ |
-| Where the game's buttons are | SSA: whole 128x128 textures by content hash; Giants: cells of the font atlases + a few textures + the world prompts' large coins; SF: the fonts' `button` images redrawn **in guest memory** (the CPU text renderer copies them) | game adapter `glyphTextures`, `glyphImages` | dump with `SKY_TEXTURE_DUMP=1 SKY_TEXTURE_DUMP_LOG=1` (30 min), shot in 5 styles | ✅ ✅ ✅ |
+| Wrong button pictures per pad | **one style per pad family**: `xbox360`, `xboxone`, `playstation` (touchpad = BACK), `playstation3`, `nintendo` (letters by position), `keyboard` (keycaps of the bound keys); `auto` follows the last device | runtime `host/glyphs.cpp`, own pictures (never Sony / Nintendo / Microsoft art) | `ARKEYAN_GLYPHS_SHEET`, `ARKEYAN_GLYPHS_SCRIPT`, a check per family in `test_all.sh` | ✅ ✅ ✅ |
+| Where the game's buttons are | SSA: whole 128x128 textures by content hash; Giants: cells of the font atlases + a few textures + the world prompts' large coins; SF: the fonts' `button` images redrawn **in guest memory** (the CPU text renderer copies them) | game adapter `glyphTextures`, `glyphImages` | dump with `ARKEYAN_TEXTURE_DUMP=1 ARKEYAN_TEXTURE_DUMP_LOG=1` (30 min), shot in 5 styles | ✅ ✅ ✅ |
 | Words in texts name a button the keyboard lacks | SSA: the stick's noun becomes the arrows' picture (`stick_text.cpp`); SF, SuperChargers, Imaginators: "PRESS START", "Appuie sur Start"... interned with START as a picture (`engines/alchemy/prompt_text.cpp`); Giants: the Mash! coin | game text hooks | keycap shot; harness check | ✅ ✅ ✅ |
 | 3D world prompts keep the 360's letters | meshes with colour maps, not textures | - | - | n/a ❌ ❌ [V] |
 | Keys shown in the prompts are not the player's | the keycaps read the game's own section | runtime | `keycaps:` log line, `key_y=G` for Giants only | ✅ ✅ ✅ |
-| Player 2 | XAM user 1 pad path, second figure through the Toy Box's Player 2 prompt | runtime + adapter | `SKY_PRESS2`, `ssa_arena.sh` | ✅ ✅ ✅ (a real second pad ❌) |
+| Player 2 | XAM user 1 pad path, second figure through the Toy Box's Player 2 prompt | runtime + adapter | `ARKEYAN_PRESS2`, `ssa_arena.sh` | ✅ ✅ ✅ (a real second pad ❌) |
 | Mouse in the game menus | much later (owner) | - | - | ❌ ❌ ❌ |
 
 ## 9. Toy Box, swappers, variants, the wheel
@@ -146,8 +146,8 @@ Model: [toybox_ux.md](../runtime/host/toybox_ux.md). The owner's rule: short lab
 | Symptom | Fix | Where | Verify | SSA / Giants / SF |
 |---|---|---|---|---|
 | "The Toy Box is for SSA" (seats, locks, portal id hard-coded) | the build's game id; `figures::Catalog(game)`; seats and `accepts` per game in `catalogue.json` | runtime `host/` | `ArkeyanCollectionTest` | ✅ ✅ ✅ |
-| The prompt must open the Toy Box for the right player | smart portal: SSA prompt object + text hash; Giants "Portal Control" script variables found in the physical heap; SF `CMagicMoment` state | game `*_portal_prompt.cpp` | log `prompt for player 1`, `SKY_TOYBOX_SCRIPT` | ✅ ✅ ✅ ([?] SF player 2) |
-| The game says "PORTAL DISCONNECTED" in headless runs | an emulated portal with the right model id (`R` answer: SF `02 03`); kit movie pass key `movie_portal=emulated` | runtime `portal_emulated.cpp`, `game.txt` | `SKY_PORTAL_MODEL` | n/a n/a ✅ |
+| The prompt must open the Toy Box for the right player | smart portal: SSA prompt object + text hash; Giants "Portal Control" script variables found in the physical heap; SF `CMagicMoment` state | game `*_portal_prompt.cpp` | log `prompt for player 1`, `ARKEYAN_TOYBOX_SCRIPT` | ✅ ✅ ✅ ([?] SF player 2) |
+| The game says "PORTAL DISCONNECTED" in headless runs | an emulated portal with the right model id (`R` answer: SF `02 03`); kit movie pass key `movie_portal=emulated` | runtime `portal_emulated.cpp`, `game.txt` | `ARKEYAN_PORTAL_MODEL` | n/a n/a ✅ |
 | Portal "out of date", protocol resets | version >= 0x011F; any `S` with active = 0 resets; inactive stays silent | runtime `kernel/portal.cpp` | `ArkeyanPortalTest`, `--portal-probe` | ✅ ✅ ✅ |
 | Swapper = two dumps | one card (both halves on the portal, Change top / bottom, one card in Add a figure), named as the game names it ("Nitro Magna Jet"), picture joins the halves on their shared frame | runtime `collection` (Pair, ChangeHalf) | `tools/regress/swapper_toybox.sh` | n/a n/a ✅ |
 | One row per plain toy, only the variants a game tells apart, foreign figures hidden in game | catalogue "versions" per game from the game's own toy tables | catalogue + `figures` | `ssa_figures.sh`, `ArkeyanFigureTest --roundtrip` | ✅ ✅ ✅ |
@@ -169,7 +169,7 @@ Model: [toybox_ux.md](../runtime/host/toybox_ux.md). The owner's rule: short lab
 | Item | Fix | Where | Verify | SSA / Giants / SF |
 |---|---|---|---|---|
 | Launcher setting does not reach a game started without PLAY | the game's own `[<game>.video]` (and `.input`) wins over `[video]` for every key | runtime `host/settings.cpp` | `tools/regress/play_settings.sh` | ✅ ✅ ✅ |
-| Test run reads the owner's settings | `SKY_SETTINGS`, `SKY_LAUNCHER_INI`, `SKY_COLLECTION`, `SKY_SAVE_DIR`, `SKYLANDERS_DATA`, `SKY_LOG` in every run; old `SSA_*` names still read | `host/env.h` | `env_names.sh`, `kit_isolation.sh` | ✅ ✅ ✅ |
+| Test run reads the owner's settings | `ARKEYAN_SETTINGS`, `ARKEYAN_LAUNCHER_INI`, `ARKEYAN_COLLECTION`, `ARKEYAN_SAVE_DIR`, `ARKEYAN_DATA`, `ARKEYAN_LOG` in every run; old `SSA_*` names still read | `host/env.h` | `env_names.sh`, `kit_isolation.sh` | ✅ ✅ ✅ |
 | Text and voice language lists | by the disc's file names (SSA 10, Giants 12, SF 2: others show English) | game `language.cpp`, `info.cpp` | `--language`, French menus seen | ✅ ✅ ✅ |
 | HD texture packs | dump `<data>/<Game>/textures-dump`, pack `textures/`; **the game's own folder** (Giants' was always `SSA/`) | runtime `gpu` ([texture_packs.md](../runtime/gpu/texture_packs.md)) | `ArkeyanTexturePackTest`, replacement seen | ✅ ✅ ✅ |
 | Keys that do not apply | no effect in a game that lacks the feature (`original_resolution` outside SF): say so in [settings.md](../getting-started/settings.md) | docs | - | - |
@@ -194,7 +194,7 @@ Model: [toybox_ux.md](../runtime/host/toybox_ux.md). The owner's rule: short lab
 | A player can send something useful | the game log (`<Game>.log` plus `.prev.log`) in the data folder, written on **every** platform before its first test; build number as the first line; `[settings]` line shows the effective config | runtime `log.cpp`, [settings.md](../getting-started/settings.md#the-game-log) | the log of a kit-built game on each OS |
 | Unreproducible crash | log-and-skip guards, `[guard]` lines, give a hunt one hour | engine | logs |
 | "Report a problem" in the launcher | generic; includes the log | Arkeyan Launcher `support.md` | owner-run |
-| A fault in a test only | check whether the test aid caused it (challenge levels alone have no base mesh; survival arenas alone need Solo Survival's mode; `SKY_LEVEL` is not the story) | `SKY_LEVEL` redirects | tour allow-lists with `#` comments |
+| A fault in a test only | check whether the test aid caused it (challenge levels alone have no base mesh; survival arenas alone need Solo Survival's mode; `ARKEYAN_LEVEL` is not the story) | `ARKEYAN_LEVEL` redirects | tour allow-lists with `#` comments |
 
 ## 15. Launcher side, per game
 | Item | Where | SSA / Giants / SF |
@@ -211,7 +211,7 @@ Model: [toybox_ux.md](../runtime/host/toybox_ux.md). The owner's rule: short lab
 
 ### Order (apply the list once the title draws)
 1. **Day 1, before any fix**: isolation env, `[stub]` grep per screen, game log on every platform, the fast recipe
-   (`SKY_SKIP_MOVIES`, `SKY_LEVEL`, repeated presses) so a run takes under a minute. Sections 1 and 14.
+   (`ARKEYAN_SKIP_MOVIES`, `ARKEYAN_LEVEL`, repeated presses) so a run takes under a minute. Sections 1 and 14.
 2. **Find the engine's hooks you can reuse by search** (sigmatch against the Alchemy games' inventories): the LZMA decoder
    (section 4: first load-time win), the language, the ultrawide camera/scene hooks, the glyph sources, the portal prompt.
 3. **Decompression and pipelines early**: host decoder the same day, then a pipeline tour with several figures, then the

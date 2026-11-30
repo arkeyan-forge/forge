@@ -10,9 +10,9 @@ Code: [`kernel/input.cpp`](../../../runtime/kernel/input.cpp) (XAM), [`host/inpu
 
 - **Users 0 and 1 have a device** (`host/input.cpp` keeps a state, a packet counter and a script per user). User 0 is the
   keyboard and the first pad; **user 1 (Player 2) exists only while it has a device**: a second SDL gamepad (any pad but
-  the first; `main.cpp`: when the first pad goes away the second becomes user 0), or a `SKY_PRESS2` script. `XamInputGetCapabilities(user, flags,
+  the first; `main.cpp`: when the first pad goes away the second becomes user 0), or a `ARKEYAN_PRESS2` script. `XamInputGetCapabilities(user, flags,
   X_INPUT_CAPABILITIES*)` / `XamInputGetState(user, flags, X_INPUT_STATE*)` return `ERROR_DEVICE_NOT_CONNECTED` (0x48F) for
-  any other user, and for user 1 without a device. [V] with `SKY_PRESS2` on Giants (a Player 2 joins, a second figure is placed and both play); a real second
+  any other user, and for user 1 without a device. [V] with `ARKEYAN_PRESS2` on Giants (a Player 2 joins, a second figure is placed and both play); a real second
   pad is untried (no second pad here). Not done: Windows.Gaming.Input on Xbox UWP (`host/uwp/main.cpp` feeds user 0 only),
   the Toy Box filter for pad 2, the keyboard for Player 2.
 - Capabilities (0x14 bytes): `+0` type 1 (gamepad), `+1` subtype 1, `+4` a gamepad block with every input present
@@ -43,7 +43,7 @@ Code: [`kernel/input.cpp`](../../../runtime/kernel/input.cpp) (XAM), [`host/inpu
   reads the configured add/clear scancodes. `ArkeyanCommandsTest` checks defaults, saved keys, Tab, reset and hit testing.
   Swap notices identify right-stick directions in English and French even when the page abbreviates their action as “Same”.
 
-The menu mouse script uses canvas coordinates (1280×720): `SKY_TOYBOX_SCRIPT="F3:30,move=640/172:31,click=640/172:32"`.
+The menu mouse script uses canvas coordinates (1280×720): `ARKEYAN_TOYBOX_SCRIPT="F3:30,move=640/172:31,click=640/172:32"`.
 `move=x/y` hovers without changing keyboard focus; `click=x/y` and `rclick=x/y` click; `wheel=up|down` scrolls. Each logs
 the selected row/card and `hover menu=<row>`, `hover commands=<row>/<column>`, `hover card=<index>` or `hover none` from the
 actual topmost drawn hit. Hover and click share hit testing; a dialog backdrop blocks the content beneath it.
@@ -169,10 +169,10 @@ game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanGu
   a click on the difficulty to the intro, then a click in the pause menu in the rift tunnel),
   `tools/regress/imaginators_menu_mouse.sh <disc>` (the title, the licence with Y, a hover and a click on the save slots and on
   the difficulty). Back has no mouse button.
-- **Test aid**: `SKY_PRESS` items `mleft`, `mright`, `mmiddle`, `m4`, `m5` (`mleft:20` clicks at 20 s, `mleft:20:1` holds 1 s) and
+- **Test aid**: `ARKEYAN_PRESS` items `mleft`, `mright`, `mmiddle`, `m4`, `m5` (`mleft:20` clicks at 20 s, `mleft:20:1` holds 1 s) and
   `wheelup`, `wheeldown` (one tick) go through the same bindings and capture; a script stands for a focused window. Each logs
-  `[mouse] script: Mouse Left (held pointer: the game's)` or `(free pointer: not the game's)`; `SKY_INPUT_LOG=1` shows what the title read.
-  With the Toy Box closed, `SKY_TOYBOX_SCRIPT`'s `move=x/y` and `click=x/y` (canvas pixels) go to the game's menu pointer; each logs
+  `[mouse] script: Mouse Left (held pointer: the game's)` or `(free pointer: not the game's)`; `ARKEYAN_INPUT_LOG=1` shows what the title read.
+  With the Toy Box closed, `ARKEYAN_TOYBOX_SCRIPT`'s `move=x/y` and `click=x/y` (canvas pixels) go to the game's menu pointer; each logs
   `[mouse] script: game menu click 640/360`.
 - **By hand only** (no real mouse or keyboard in tests): Alt-Tab and Cmd-Tab while playing, a minimized window, quitting with the pointer
   held, a crash, the click that takes it back.
@@ -193,25 +193,25 @@ the game's settings page, Controller tab ([settings.md](../../getting-started/se
   (`SDL_RumbleGamepad`, 1 s, sent again every 0.5 s while it runs, 0/0 stops it) after `ScaleRumble`: off 0, low 40 %,
   normal as asked, strong 160 % (capped at 65535). Player 1 is the first pad, Player 2 the second. The log says
   `[input] rumble player 1: the game asked 40000/20000, strong: 64000/32000` at each change. Whether the title ever asks is
-  its own business (`SKY_INPUT_LOG=1` below shows what it reads, not what it sets).
+  its own business (`ARKEYAN_INPUT_LOG=1` below shows what it reads, not what it sets).
 - **The test**: [`tools/regress/pad_qol.sh`](../../../tools/regress/pad_qol.sh) `<ssa|giants|swapforce> <disc>` (about 1 min a
-  game): a virtual Xbox 360 pad (`SKY_GLYPHS_SCRIPT` actions `btn:<name>` / `btnup:<name>` hold and release a button,
+  game): a virtual Xbox 360 pad (`ARKEYAN_GLYPHS_SCRIPT` actions `btn:<name>` / `btnup:<name>` hold and release a button,
   `vibrate` / `vibrate0` make the title ask Player 1's pad to rumble, and the virtual pad's rumble callback logs what
-  reached it) holds RB, LT and D-pad up while `SKY_INPUT_LOG=1` logs what the title reads
+  reached it) holds RB, LT and D-pad up while `ARKEYAN_INPUT_LOG=1` logs what the title reads
   (`[input] user 0: the title reads buttons 0x2000, triggers 0/0`). With `pad_rb=b`, `pad_lt=a`, `pad_dpad_up=rt` and
   `rumble_p1=strong` the title reads 0x2000, 0x1000 and trigger 255, never RB's 0x0200 nor 0x0001, and the pad rumbles
   64000/32000; with no map it reads 0x0200, trigger 255 and 0x0001 and 40000/20000. It runs in `tools/test_all.sh`.
 
-## SKY_PRESS script (test aid)
+## ARKEYAN_PRESS script (test aid)
 
-`SKY_PRESS="start:6,a:9,lup:20:2.5"`: `<button>:<seconds since launch>[:<hold seconds>]`, 150 ms presses unless a hold is given.
+`ARKEYAN_PRESS="start:6,a:9,lup:20:2.5"`: `<button>:<seconds since launch>[:<hold seconds>]`, 150 ms presses unless a hold is given.
 Buttons: `start back a b x y up down left right` (d-pad); `lb rb` the shoulders, `lt rt` the triggers (full), `lup ldown lleft lright` push the **left stick** all the way. Each menu takes the first press it accepts, so a slow screen only shifts the step.
-`SKY_PRESS_FILE=<file>` reads lines appended to a file while the game runs as presses made at once (`a`, `lup:2`, `2 start` for pad 2): an
+`ARKEYAN_PRESS_FILE=<file>` reads lines appended to a file while the game runs as presses made at once (`a`, `lup:2`, `2 start` for pad 2): an
 unattended run steered from outside by looking at the frames it writes ([`tools/regress/live_run.sh`](../../../tools/regress/live_run.sh)).
 With it, the first controller is connected from the start [V] (2026-10-27): Swap Force's title ignored every press
 when no pad existed before the file's first line (a pad that appears later is not taken by the title).
-`SKY_PRESS2` is the same script for the second controller (user 1, Player 2): setting it makes that controller exist.
-**The menus belong to the first pad that presses a button at the title** [V] (2026-10-28, SSA): with `SKY_PRESS2="a:3"` and no press for pad 1, Player 2's
+`ARKEYAN_PRESS2` is the same script for the second controller (user 1, Player 2): setting it makes that controller exist.
+**The menus belong to the first pad that presses a button at the title** [V] (2026-10-28, SSA): with `ARKEYAN_PRESS2="a:3"` and no press for pad 1, Player 2's
 pad drove CHOOSE PLAY and Battle Mode, and pad 1's `down` and `a` did nothing; steer with `2 <button>` lines ([`tools/regress/ssa_arena.sh`](../../../tools/regress/ssa_arena.sh)).
 Recipes: [testing.md](../../getting-started/testing.md).
 
@@ -220,7 +220,7 @@ Recipes: [testing.md](../../getting-started/testing.md).
 `host/glyphs.cpp` replaces the game's Xbox 360 button pictures **by the XXH3 content hash of the texture's base level as
 the renderer reads it** (tiled, big-endian), in `TextureFor`, with pictures it draws (signed-distance shapes, Bungee for
 letters, never Sony/Nintendo/Microsoft artwork). **One style per pad family** (2026-10-28; every glyph of every style on
-one picture: `SKY_GLYPHS_SHEET=<file.png>`, a test aid that writes it at start-up with the bindings in use):
+one picture: `ARKEYAN_GLYPHS_SHEET=<file.png>`, a test aid that writes it at start-up with the bindings in use):
 - `xbox360`: the game's own pictures; where we add a picture the game lacks (Swap Force's Start), a silver round button
   with a play arrow (START) or a back arrow (BACK), as on the 360 pad;
 - `xboxone` (default on Xbox): dark round buttons with coloured letters, Menu = three lines for START, View = two windows
@@ -365,7 +365,7 @@ Swap Force's and Trap Team's default keycaps are the runtime's own table (`g_key
 Back Backspace, LB Q, RB E, LT 1, RT 3) and the launcher's table for both (`game_keys.cpp`, one table for the two games) is the
 same. Trap Team's real button roles are not checked against it: the tutorial's text says `[` is "jump", `]` "Primary attack".
 
-**Finding a new game's glyphs** (about 30 minutes): run the game with `SKY_TEXTURE_DUMP=1 SKY_TEXTURE_DUMP_LOG=1`
+**Finding a new game's glyphs** (about 30 minutes): run the game with `ARKEYAN_TEXTURE_DUMP=1 ARKEYAN_TEXTURE_DUMP_LOG=1`
 through the title and the menus. Each dumped file is logged with its guest hash: `[texpack] dumped <file>: guest hash
 <hash>, WxH` (the dump's file name is a hash of the decoded pixels, not the one glyphs.cpp matches). Look at the small
 textures and the font atlases (a contact sheet of the `.dds` files), note the button ones, and for an atlas measure
@@ -378,7 +378,7 @@ find the image in guest memory (hash of its first 4096 bytes; a probe of 64 of i
 physical heap is reached through `PhysicalToGuest`) and redraw it in place (`MemoryImage`). The hash of a texture found
 in an archive is the XXH3 of its **storage** (a tiled 64x64 DXT5 is 16 KB, not 4 KB), as the renderer reads it.
 
-**Tests**: `SKY_GLYPHS_SCRIPT` (test aid, [testing.md](../../getting-started/testing.md)) plugs virtual SDL gamepads
+**Tests**: `ARKEYAN_GLYPHS_SCRIPT` (test aid, [testing.md](../../getting-started/testing.md)) plugs virtual SDL gamepads
 (`ps5`, `ps4`, `ps3`, `switch`, `xboxone`, `xbox360`) and sends key presses at given times, so `auto` switches through the
 real event path. The log says `[glyphs] <style>` at each switch and `[glyphs] <texture> drawn as <style>` (the first
 64 draws). `tools/test_all.sh` plugs a PS5 pad into its Giants run and checks those lines, into a Giants tutorial run that walks to the rock (`y_coin 64 drawn as playstation`), plugs a Switch,

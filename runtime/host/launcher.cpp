@@ -298,7 +298,7 @@ LanguageChoice ResolveLanguages(const GameInfo& game)
         const char* value = skyenv::Get(variable);
         return value != nullptr ? std::string(value) : config[game.id][key];
     };
-    return { pick("SKY_LANGUAGE", "language"), pick("SKY_VOICE_LANGUAGE", "voice_language") };
+    return { pick("ARKEYAN_LANGUAGE", "language"), pick("ARKEYAN_VOICE_LANGUAGE", "voice_language") };
 }
 
 // The folder of the copied game data when it is complete, intact and of a disc this game knows; else empty (a damaged copy is
@@ -322,11 +322,11 @@ static std::string CopiedGameData(const GameInfo& game)
     return path;
 }
 
-// Opened on its own, the game is not told where Arkeyan Launcher keeps its Games folder (SKY_GAMES_DIR): it reads launcher.ini
-// as the launcher does. A game the launcher started (SKY_LAUNCHER_RESTARTS) got the folder, or none, from it.
+// Opened on its own, the game is not told where Arkeyan Launcher keeps its Games folder (ARKEYAN_GAMES_DIR): it reads launcher.ini
+// as the launcher does. A game the launcher started (ARKEYAN_LAUNCHER_RESTARTS) got the folder, or none, from it.
 static void ApplyLauncherGamesFolder(const LauncherConfig& config)
 {
-    if (skyenv::Get("SKY_GAMES_DIR") != nullptr || skyenv::Get("SKY_LAUNCHER_RESTARTS") != nullptr)
+    if (skyenv::Get("ARKEYAN_GAMES_DIR") != nullptr || skyenv::Get("ARKEYAN_LAUNCHER_RESTARTS") != nullptr)
         return;
     auto section = config.find("launcher");
     if (section == config.end())
@@ -336,9 +336,9 @@ static void ApplyLauncherGamesFolder(const LauncherConfig& config)
         return;
     // Before any of the game's threads start (env.h).
 #if defined(_WIN32)
-    _putenv_s("SKY_GAMES_DIR", games->second.c_str());
+    _putenv_s("ARKEYAN_GAMES_DIR", games->second.c_str());
 #else
-    setenv("SKY_GAMES_DIR", games->second.c_str(), 1); // NOLINT(concurrency-mt-unsafe)
+    setenv("ARKEYAN_GAMES_DIR", games->second.c_str(), 1); // NOLINT(concurrency-mt-unsafe)
 #endif
 }
 

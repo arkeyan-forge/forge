@@ -1,6 +1,6 @@
 // The kernel side of the achievements (kernel/xam_achievements.cpp) without a game: the calls a title makes, run on a fake
 // guest context against the player's disc. A title writes an unlock, the Toy Box's toast is raised (name, points, picture), the enumeration shows
-// it; a second process, "after a restart", enumerates it again from the data folder. Scratch folders only (SKY_SAVE_DIR).
+// it; a second process, "after a restart", enumerates it again from the data folder. Scratch folders only (ARKEYAN_SAVE_DIR).
 //   ArkeyanAchievementsKernelTest <game disc .iso>             Exit code 0 = pass.
 #include "kernel/objects.h"
 #include "host/toybox.h"
@@ -143,7 +143,7 @@ int main(int argc, char** argv)
                            ? fs::path(argv[3])
                            : fs::temp_directory_path() / ("ArkeyanAchievementsKernelTest-" + std::to_string(getpid()));
     fs::create_directories(scratch);
-    setenv("SKY_SAVE_DIR", scratch.string().c_str(), 1); // NOLINT(concurrency-mt-unsafe)
+    setenv("ARKEYAN_SAVE_DIR", scratch.string().c_str(), 1); // NOLINT(concurrency-mt-unsafe)
 
     CHECK(g_disc.Open(argv[1]));
     g_memory.Reserve();
@@ -201,10 +201,10 @@ int main(int argc, char** argv)
         std::string command = std::string("\"") + argv[0] + "\" \"" + argv[1] + "\" read \"" + scratch.string() + "\"";
         CHECK(system(command.c_str()) == 0); // NOLINT(concurrency-mt-unsafe)
         // In an online session: the same data folder, with the session's view.
-        setenv("SKY_NETPLAY_HOST", "47999", 1); // NOLINT(concurrency-mt-unsafe)
+        setenv("ARKEYAN_NETPLAY_HOST", "47999", 1); // NOLINT(concurrency-mt-unsafe)
         command = std::string("\"") + argv[0] + "\" \"" + argv[1] + "\" online \"" + scratch.string() + "\"";
         CHECK(system(command.c_str()) == 0); // NOLINT(concurrency-mt-unsafe)
-        unsetenv("SKY_NETPLAY_HOST"); // NOLINT(concurrency-mt-unsafe)
+        unsetenv("ARKEYAN_NETPLAY_HOST"); // NOLINT(concurrency-mt-unsafe)
         fs::remove_all(scratch);
     }
     else

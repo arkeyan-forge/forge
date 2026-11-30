@@ -45,7 +45,7 @@ The interface stays this small on purpose: a new member needs a second game that
 |---|---|---|---|---|---|---|
 | `BinkClose` | a | `runtime/d3d/bink_display.cpp` | - | `sub_82155B08` | `sub_83084128` | The movie is over (ultrawide's bars) |
 | `BinkDoFrame` | a | `runtime/d3d/bink_display.cpp` | `sub_829EDCF8` | - | - | Shows each decoded Bink frame in the window before the renderer exists |
-| `BinkOpen` | a | `runtime/d3d/bink_display.cpp` | - | `sub_821550A0` | `sub_83083260` | Bink 2 header read; `SKY_SKIP_MOVIES=1` makes every movie one frame long |
+| `BinkOpen` | a | `runtime/d3d/bink_display.cpp` | - | `sub_821550A0` | `sub_83083260` | Bink 2 header read; `ARKEYAN_SKIP_MOVIES=1` makes every movie one frame long |
 | `D3DDevice_BeginCommandBuffer` | a | `runtime/d3d/command_buffers.cpp` | `sub_822A6BC8` | - | - | XDK command buffers: record |
 | `D3DDevice_EndCommandBuffer` | a | `runtime/d3d/command_buffers.cpp` | `sub_822A6FB8` | - | - | XDK command buffers: end the recording |
 | `D3DDevice_RunCommandBuffer` | a | `runtime/d3d/command_buffers.cpp` | `sub_822A73D8` | - | - | XDK command buffers: replay |
@@ -66,7 +66,7 @@ The interface stays this small on purpose: a new member needs a second game that
 | `inflate` | a | `runtime/inflate.cpp` | `sub_825F24F8` | - | - | zlib: the host's inflate replaces the game's |
 | `inflateEnd` | a | `runtime/inflate.cpp` | `sub_825F3B80` | - | - | zlib: the host's inflate replaces the game's |
 | `inflateInit2_` | a | `runtime/inflate.cpp` | `sub_825F2298` | - | - | zlib: the host's inflate replaces the game's |
-| `Portal_Log` | a | `runtime/kernel/portal.cpp` | `sub_826434D8` | - | - | The Skylanders portal library's log, echoed with `SKY_PORTAL_LOG`. Shared by the Skylanders games, but it needs the kernel's `FormatGuestString`, so it stays in `runtime/kernel/portal.cpp` |
+| `Portal_Log` | a | `runtime/kernel/portal.cpp` | `sub_826434D8` | - | - | The Skylanders portal library's log, echoed with `ARKEYAN_PORTAL_LOG`. Shared by the Skylanders games, but it needs the kernel's `FormatGuestString`, so it stays in `runtime/kernel/portal.cpp` |
 | `Xma1_Init` | a | `runtime/kernel/xma.cpp` | `sub_82503F40` | `sub_82436480` | `sub_82FAB058` | XMA decoder (XMA1): init |
 | `Xma1_LockAll` | a | `runtime/kernel/xma.cpp` | `sub_825047C8` | `sub_82436D08` | `sub_82FAB8E0` | XMA1 lock all voices (takes the engine's critical section, `game::Engine1CriticalSection`) |
 | `Xma1_VoiceClear` | a | `runtime/kernel/xma.cpp` | `sub_82503FA0` | `sub_824364E0` | `sub_82FAB0B8` | XMA1 voice clear |
@@ -76,7 +76,7 @@ The interface stays this small on purpose: a new member needs a second game that
 | `Xma2_VoiceKick` | a | `runtime/kernel/xma.cpp` | `sub_82616EF8` | `sub_823CD4A0` | `sub_82F9FED8` | XMA2 voice kick: decode on the host |
 | `Xma2_VoiceLock` | a | `runtime/kernel/xma.cpp` | `sub_82616D10` | `sub_823CD1F0` | `sub_82F9FCF0` | XMA2 voice lock |
 | `LightTile_ClassifyJob` | b | `engines/lux/light_tiles.cpp` | `sub_821404D8` | - | - | Which scene depth resolve the light tile job reads (written back to guest memory) |
-| `Movie_Update` | b | `engines/lux/movie.cpp` | `sub_82852D90` | - | - | The movie player: `SKY_SKIP_MOVIES`, `[video] skip_intro_movies` |
+| `Movie_Update` | b | `engines/lux/movie.cpp` | `sub_82852D90` | - | - | The movie player: `ARKEYAN_SKIP_MOVIES`, `[video] skip_intro_movies` |
 | `Heap_Free` | b | `engines/lux/patches.cpp` | `sub_828A25F8` | - | - | The main heap's free: skips a free that would corrupt the heap ([boot_saves.md](../engines/lux/boot_saves.md)) |
 | `Ngl_ListSubmit` | b | `engines/lux/patches.cpp` | `sub_822895E0` | - | - | NGL: skips an empty render list |
 | `Ngl_SceneTraversal` | b | `engines/lux/patches.cpp` | `sub_82631098` | - | - | NGL: skips an empty scene list |
@@ -87,7 +87,7 @@ The interface stays this small on purpose: a new member needs a second game that
 | `Ultrawide_SceneHeight` | b | `engines/alchemy/ultrawide.cpp` | - | `sub_8218EDD8` | - | Ultrawide: the scene's height, lowered to keep the pixel count (fits the EDRAM) |
 | `Ultrawide_SceneTargets` | b | `engines/alchemy/ultrawide.cpp` | - | `sub_82196150` | - | Ultrawide: the scene targets made from a size capped inline by the caller |
 | `Ultrawide_ScenePasses` | b | `engines/alchemy/ultrawide.cpp` | - | `sub_8219EC20` | - | Ultrawide: the scene passes' set-up, same reason |
-| `Zone_IndexByName` | b | `engines/alchemy/zone.cpp` | - | - | `sub_829EA688` | `SKY_LEVEL` [SwapForce]: the zone lookup by name; the first zone's name (`game::FirstZone`) becomes `SKY_LEVEL`'s, in place |
+| `Zone_IndexByName` | b | `engines/alchemy/zone.cpp` | - | - | `sub_829EA688` | `ARKEYAN_LEVEL` [SwapForce]: the zone lookup by name; the first zone's name (`game::FirstZone`) becomes `ARKEYAN_LEVEL`'s, in place |
 | `Ultrawide_CameraAspect` | c | `games/ssa/adapter.cpp`, `games/giants/adapter.cpp` | `sub_827F56A0` | `sub_8219B900` | - | Ultrawide: the game's camera aspect (`Adapter::ultrawide`); in Giants one global that the projection reads, Hor+ |
 | `Ultrawide_ScenePass` | c | `games/swapforce/ultrawide.cpp` | - | - | `sub_8258EBE8` | Ultrawide and the full-resolution scene [SwapForce]: the scene chain's root pass asked for 1280x720 (or the wide size) by default; with `original_resolution=1` a pass that comes out 1040x620 is widened; its children follow |
 | `Scene_Tiles` | c | `games/swapforce/ultrawide.cpp` | - | - | `sub_825138F8` | Full-resolution scene [SwapForce]: a set of targets the game split into predicated tiles (past 2048 EDRAM tiles) kept in one piece |

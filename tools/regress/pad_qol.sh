@@ -1,8 +1,8 @@
 #!/bin/bash
 # Proves the pad remapping and the rumble strength of a game's settings (docs/runtime/xbox360/input.md, "Remapping and rumble").
-# A virtual Xbox 360 pad (SKY_GLYPHS_SCRIPT) holds RB, LT and D-pad up in turn and the title is asked to rumble; the game's
+# A virtual Xbox 360 pad (ARKEYAN_GLYPHS_SCRIPT) holds RB, LT and D-pad up in turn and the title is asked to rumble; the game's
 # own [<game>.input] gives RB the job of B, LT the job of A, D-pad up the job of RT, and strong rumble to Player 1.
-# SKY_INPUT_LOG=1 logs what the title reads. A second run with no settings must read the buttons as pressed (RB 0x0200,
+# ARKEYAN_INPUT_LOG=1 logs what the title reads. A second run with no settings must read the buttons as pressed (RB 0x0200,
 # LT 0x0000 with trigger 255, D-pad up 0x0001) and the rumble as asked.
 #
 #   tools/regress/pad_qol.sh <ssa|giants|swapforce> <disc image> [seconds, default 45]
@@ -25,9 +25,9 @@ run() {
     label=$1; r=$scratch/$label; mkdir -p "$r/home"
     printf '%s\n' "$2" > "$r/launcher.ini"
     ( cd "$r" && env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-        SKY_SETTINGS="$r/launcher.ini" SKY_LAUNCHER_INI="$r/launcher.ini" SKY_COLLECTION="$r/collection" SKY_SAVE_DIR="$r/save" \
-        SKYLANDERS_DATA="$r/data" SKY_LOG="$r/game.log" HOME="$r/home" CFFIXED_USER_HOME="$r/home" SKY_PORTAL=none SKY_SKIP_MOVIES=1 \
-        SKY_INPUT_LOG=1 SKY_GLYPHS_SCRIPT="xbox360:8,btn:rb:14,btnup:rb:16,btn:lt:18,btnup:lt:20,btn:dpad_up:22,btnup:dpad_up:24,vibrate:26,vibrate0:30" \
+        ARKEYAN_SETTINGS="$r/launcher.ini" ARKEYAN_LAUNCHER_INI="$r/launcher.ini" ARKEYAN_COLLECTION="$r/collection" ARKEYAN_SAVE_DIR="$r/save" \
+        ARKEYAN_DATA="$r/data" ARKEYAN_LOG="$r/game.log" HOME="$r/home" CFFIXED_USER_HOME="$r/home" ARKEYAN_PORTAL=none ARKEYAN_SKIP_MOVIES=1 \
+        ARKEYAN_INPUT_LOG=1 ARKEYAN_GLYPHS_SCRIPT="xbox360:8,btn:rb:14,btnup:rb:16,btn:lt:18,btnup:lt:20,btn:dpad_up:22,btnup:dpad_up:24,vibrate:26,vibrate0:30" \
         nice "$exe" --vsync 0 "$iso" > "$r/run.log" 2>&1 ) &
     pid=$!; disown "$pid" 2>/dev/null # no "Terminated" line when it is stopped by PID below
     for _ in $(seq "$seconds"); do

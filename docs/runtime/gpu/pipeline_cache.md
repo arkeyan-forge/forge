@@ -27,12 +27,12 @@ changes meaning bump `PipelineListVersion` and regenerate the baseline** (an old
 
 ## `pipelines.bin` (per player) and the baseline (built into the executable)
 
-- `pipelines.bin` (in `SKY_SAVE_DIR` or the app's pref path): 12-byte header **magic "SSAP", version, record size**, then records, appended the first time the game uses an unlisted pipeline.
+- `pipelines.bin` (in `ARKEYAN_SAVE_DIR` or the app's pref path): 12-byte header **magic "SSAP", version, record size**, then records, appended the first time the game uses an unlisted pipeline.
 - **Baseline** `games/ssa/pipelines/baseline.zst`: same format, zstd-compressed (1.24 MB -> 26 KB), **1570 pipelines** (1566 from a tour of all 70 levels + 4 added by a later check; 119 vertex + 136 pixel shaders
   of the 1118), embedded by `gpu/embed.cmake` as `pipeline_baseline.h`, compiled in `gpu/game_inputs.cpp` (an object of the executable, not of `libArkeyanRecompGpu.a`, which is then the same bytes for every game: the kit shares it). **It holds render states and the XXH3 of shader containers only: no game content**; it cannot rebuild anything without the player's disc. It is
   the **one disc-derived artifact the user allowed to ship**. Baseline keys are not written to `pipelines.bin`.
 - `LoadPipelineList`: `pipelines.bin` first (what this player saw), then the baseline's keys it lacks. Log: `[gpu] pipeline list: N pipelines (A from pipelines.bin, B more of the baseline's C)`.
-- **Making the baseline**: `tools/pipelines/tour.sh <iso> <work dir> [figures] [parallel]` runs the fast recipe in **every level** (`SKY_LEVEL=<level>`, 70 of them: `level_000..046`, `level_hub` first stage,
+- **Making the baseline**: `tools/pipelines/tour.sh <iso> <work dir> [figures] [parallel]` runs the fast recipe in **every level** (`ARKEYAN_LEVEL=<level>`, 70 of them: `level_000..046`, `level_hub` first stage,
   `challenge_level_000..031`, `pvp_level_001..010`, `dnftest`), a different figure per run, with presses (menus, B through the cutscene, then from 62 s: A, left stick in 4 directions, X, Y, B; pause menu at
   100-112 s), ~2 min 10 s per run, 2 in parallel (~80 min); each run's `pipelines.bin` is merged: `tools/pipelines/merge_lists.py <out> <lists...>` (first occurrence wins, run order);
   then `zstd -19 --rm merged.bin -o games/ssa/pipelines/baseline.zst`. Coverage still grew at the end (last levels added 5-44 keys): rare effects, hub stages 2-6, bosses, other figures' upgraded attacks, the Toy Box screens
@@ -63,7 +63,7 @@ The tours below are per game; a game the coverage harness runs can instead keep 
 `COVERAGE_PIPELINES=<dir>` (Imaginators, below).
 
 1. Start with an empty baseline (the SSA one hashes SSA's shaders); the list works from the first run. Tour with several figures (one of each kind the game sells).
-2. Re-run the tour (needs `SKY_LEVEL` working: the first level's file paths) and ship the merged baseline; bump `PipelineListVersion` when the key changes.
+2. Re-run the tour (needs `ARKEYAN_LEVEL` working: the first level's file paths) and ship the merged baseline; bump `PipelineListVersion` when the key changes.
 3. Never ship `pipelines.bin` from a player's machine (it holds hashes of their disc's shaders: same as the baseline in principle, but only the baseline was approved).
 
 ## Giants [Alchemy] [Giants]
@@ -74,8 +74,8 @@ The tours below are per game; a game the coverage harness runs can instead keep 
   at draw time per level (20-67 ms each on a cold Metal cache: the first-visit hitches). With the 2363 a figure no tour used (Bouncer) built 1-6 per level
   (was 23-102). Numbers: [renderer_threads.md](renderer_threads.md), "Giants (2026-10-27)". Figures still worth touring: SSA figures other than
   `new_14.sky`, Bouncer, the LightCore and Series 2 variants.
-- `SKY_LEVEL=<name>` works for Giants too (`level_203_the_machine`, `pvp_level_200_two_towers`...): `level\level_213_tutotial.arc/.bld` are read from that level. Draw-time builds per level: 215 -> 2 (level_203), 135 -> 2 (level_008), 34 -> 3 (challenge_level_020).
-- The tour needs `SKY_SAVE_DIR` to exist before the run (the list file is opened at the first draw).
+- `ARKEYAN_LEVEL=<name>` works for Giants too (`level_203_the_machine`, `pvp_level_200_two_towers`...): `level\level_213_tutotial.arc/.bld` are read from that level. Draw-time builds per level: 215 -> 2 (level_203), 135 -> 2 (level_008), 34 -> 3 (challenge_level_020).
+- The tour needs `ARKEYAN_SAVE_DIR` to exist before the run (the list file is opened at the first draw).
 
 ## Swap Force [Alchemy] [SwapForce]
 - The baseline is `games/swapforce/pipelines/baseline.zst`: **738 pipelines** (14 KB; 2026-10-28). 711 from the zone tour
@@ -113,7 +113,7 @@ The tours below are per game; a game the coverage harness runs can instead keep 
   and 305; Head Rush (`new:455`, a Trap Master no tour used) 125-142 -> 0-1 ([renderer_threads.md](renderer_threads.md),
   "Trap Team (2026-11-02)"). The log then says `[gpu] pipeline list: 658 pipelines (0 from pipelines.bin, 658 more of
   the baseline's 658)`.
-- Not covered: the arenas (`arena_challenge_*` stay on a 126-draw screen with `SKY_LEVEL`; 309, 311 and 361 fault there,
+- Not covered: the arenas (`arena_challenge_*` stay on a 126-draw screen with `ARKEYAN_LEVEL`; 309, 311 and 361 fault there,
   the redirect's artefact), the later parts of each level (130 s runs), the other villains and Kaos Traps, the older
   games' figures but Crusher and Blast Zone: built at draw time once and appended to the player's list.
 

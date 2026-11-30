@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The online session on a bad network, the required checks of docs/runtime/host/netplay.md ("Step 6"): two instances of
-# one game on this computer, in lockstep over the loopback, each run with a simulated network (SKY_NETPLAY_TEST_NET) or a
-# slowed frame (SKY_NETPLAY_TEST_SLOW), then their checkpoint hashes, frame rates and logs compared.
+# one game on this computer, in lockstep over the loopback, each run with a simulated network (ARKEYAN_NETPLAY_TEST_NET) or a
+# slowed frame (ARKEYAN_NETPLAY_TEST_SLOW), then their checkpoint hashes, frame rates and logs compared.
 #
 #   tools/regress/netplay_matrix.sh <runtime executable> <disc .iso> <work dir> [--seconds N] [--fps 30|60] [<case> ...]
 #
@@ -50,15 +50,15 @@ run() {
     printf '[video]\nfps_limit=%s\nresolution_scale=1\n' "$fps" > "$dir/settings.ini"
     (
         export SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-            SKY_SETTINGS="$dir/settings.ini" SKY_LAUNCHER_INI="$dir/settings.ini" SKY_COLLECTION="$dir/collection" \
-            SKY_SAVE_DIR="$dir/save" SKYLANDERS_DATA="$dir/data" SKY_LOG="$dir/game.log" \
-            SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_PORTAL=emulated SKY_SKIP_MOVIES=1 \
-            SKY_NETPLAY_DETERMINISTIC=1 SKY_NETPLAY_DELIVERY=frame SKY_NETPLAY_SCHEDULE=cooperative \
-            SKY_NETPLAY_PASSWORD=matrix SKY_NETPLAY_FPS="$fps" SKY_NETPLAY_TEST=1 \
-            SKY_NETPLAY_HASH="$dir/hash.txt" SKY_NETPLAY_HASH_EVERY=30
-        [ -n "$net" ] && export SKY_NETPLAY_TEST_NET="$net"
-        [ "$slow" != 0 ] && export SKY_NETPLAY_TEST_SLOW="$slow"
-        if [ "$role" = host ]; then export SKY_NETPLAY_HOST=47660; else export SKY_NETPLAY_JOIN=127.0.0.1:47660; fi
+            ARKEYAN_SETTINGS="$dir/settings.ini" ARKEYAN_LAUNCHER_INI="$dir/settings.ini" ARKEYAN_COLLECTION="$dir/collection" \
+            ARKEYAN_SAVE_DIR="$dir/save" ARKEYAN_DATA="$dir/data" ARKEYAN_LOG="$dir/game.log" \
+            ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_PORTAL=emulated ARKEYAN_SKIP_MOVIES=1 \
+            ARKEYAN_NETPLAY_DETERMINISTIC=1 ARKEYAN_NETPLAY_DELIVERY=frame ARKEYAN_NETPLAY_SCHEDULE=cooperative \
+            ARKEYAN_NETPLAY_PASSWORD=matrix ARKEYAN_NETPLAY_FPS="$fps" ARKEYAN_NETPLAY_TEST=1 \
+            ARKEYAN_NETPLAY_HASH="$dir/hash.txt" ARKEYAN_NETPLAY_HASH_EVERY=30
+        [ -n "$net" ] && export ARKEYAN_NETPLAY_TEST_NET="$net"
+        [ "$slow" != 0 ] && export ARKEYAN_NETPLAY_TEST_SLOW="$slow"
+        if [ "$role" = host ]; then export ARKEYAN_NETPLAY_HOST=47660; else export ARKEYAN_NETPLAY_JOIN=127.0.0.1:47660; fi
         nice "$exe" "$iso" > "$dir/stderr.log" 2>&1 &
         local pid=$!
         (sleep "$seconds"; kill "$pid" 2>/dev/null || true; sleep 5; kill -9 "$pid" 2>/dev/null || true) &

@@ -4,7 +4,7 @@
 
 An optional install step. Arkeyan-Builder reads every texture of the player's own disc, doubles the ones that gain from
 it with our own classical pass, and writes them as a texture pack in the player's data folder,
-`<game data>/textures-hd/` (`datadir::GameFiles`: the games folder `SKY_GAMES_DIR` when the launcher set one). The game loads it through the texture packs it already has
+`<game data>/textures-hd/` (`datadir::GameFiles`: the games folder `ARKEYAN_GAMES_DIR` when the launcher set one). The game loads it through the texture packs it already has
 ([texture_packs.md](../runtime/gpu/texture_packs.md)): nothing changes in the renderer, a pack file replaces the game's
 texture by the hash of its content. Nothing of it is shipped, downloaded or kept in git: the pack exists only on the
 player's machine, made from their disc.
@@ -163,10 +163,10 @@ crops (`private/hdtex/compare/`) show the difference texel for texel.
 ## On screen (2026-11-17)
 
 Why the first pack changed little (Arkeyan Launcher issue #148), measured on SSA `level_027`, frame 3000 of a recorded
-route replayed with `SKY_NETPLAY_DETERMINISTIC=1` and `SKY_NETPLAY_DELIVERY=frame`, the presented frame dumped
-(`SKY_DUMP_FRAME`), offscreen on an M1 Pro (Metal), fps limit 30.
+route replayed with `ARKEYAN_NETPLAY_DETERMINISTIC=1` and `ARKEYAN_NETPLAY_DELIVERY=frame`, the presented frame dumped
+(`ARKEYAN_DUMP_FRAME`), offscreen on an M1 Pro (Metal), fps limit 30.
 
-**Which level a frame samples**: three runs, the pack as is, its top level tinted (`SKY_TEXTURE_PACK_TINT=0`) and every
+**Which level a frame samples**: three runs, the pack as is, its top level tinted (`ARKEYAN_TEXTURE_PACK_TINT=0`) and every
 level tinted (`=all`); a pixel's top-level weight is how far the first tint moves it towards the second. The scene's
 bloom spreads the tint, so the shares are rough.
 
@@ -176,7 +176,7 @@ bloom spreads the tint, so the shares are rough.
 | 2560x1440 (scale 2) | 1 | 51 % | 81 % |
 | 2560x1440 | 16 | 74 % | 94 % |
 
-A negative LOD bias (`SKY_TEXTURE_PACK_LOD_BIAS`) changed nothing here: Metal has no sampler bias.
+A negative LOD bias (`ARKEYAN_TEXTURE_PACK_LOD_BIAS`) changed nothing here: Metal has no sampler bias.
 
 **What it shows**: the mean distance of each pixel's luminance to its four neighbours over the presented frame (two
 identical runs differ by 0.01):

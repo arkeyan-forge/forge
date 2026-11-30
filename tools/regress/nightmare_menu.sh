@@ -3,7 +3,7 @@
 # games/swapforce/docs/history.md, "Nightmare difficulty"; Imaginators and Trap Team: their status.md, "Nightmare"): a new
 # game reaches the difficulty menu and highlights Nightmare; the game asks the hook (Swap Force when the row is highlighted,
 # Imaginators and Trap Team when the menu opens; Trap Team's menu then has a fourth portrait, or none). Run 1, the option off: the game's own answer, locked ("the save says locked, the option
-# is off: locked"). Run 2, SKY_NIGHTMARE_FROM_START=1, the same new save: offered ("the option is on: offered"), Nightmare
+# is off: locked"). Run 2, ARKEYAN_NIGHTMARE_FROM_START=1, the same new save: offered ("the option is on: offered"), Nightmare
 # accepted with A, the first level starts; the game still read the save as "locked": nothing was written to it. The frame of
 # each menu with Nightmare selected is kept (private/regress/nightmare/<game>/off|on/menu.ppm: the padlock, or none).
 #
@@ -78,9 +78,9 @@ game=swapforce
 case ${1:-} in swapforce | imaginators | trapteam) game=$1; shift ;; esac
 seconds=${1:-150}
 case $game in
-swapforce) iso=${SWAPFORCE_ISO:-} name="Swap Force" level='tutorial' movies=SKY_SKIP_MOVIES=1 ;;
+swapforce) iso=${SWAPFORCE_ISO:-} name="Swap Force" level='tutorial' movies=ARKEYAN_SKIP_MOVIES=1 ;;
 imaginators) iso=${IMAGINATORS_ISO:-} name="Imaginators" level='level_508.pak' movies= ;; # Start skips its logos
-trapteam) iso=${TRAPTEAM_ISO:-} name="Trap Team" level='level_313_tutorial' movies=SKY_SKIP_MOVIES=1 ;;
+trapteam) iso=${TRAPTEAM_ISO:-} name="Trap Team" level='level_313_tutorial' movies=ARKEYAN_SKIP_MOVIES=1 ;;
 esac
 upper=$(echo "$game" | tr a-z A-Z)
 [ -f "$iso" ] || { echo "usage: ${upper}_ISO=<disc> $0 $game [seconds]" >&2; exit 2; }
@@ -97,11 +97,11 @@ run() {
     option=0; [ "$2" = on ] && option=1
     cp "$root/private/figures/new_14.sky" "$r/figures/" 2>/dev/null
     local cmd="env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-        SKYLANDERS_DATA='$r/data' SKY_SETTINGS='$r/none.ini' SKY_LAUNCHER_INI='$r/none.ini' SKY_COLLECTION='$r/figures' \
-        SKY_FIGURES='$r/figures' SKY_SAVE_DIR='$r/save' SKY_LOG='$r/game.log' HOME='$r/home' CFFIXED_USER_HOME='$r/home' \
-        SKY_LAUNCHER_NO_UPDATE_CHECK=1 $movies SKY_PRESS_FILE='$r/press.txt' SKY_PORTAL=emulated \
-        SKY_PORTAL_PLACE=new:9 SKY_TRACE_FILES=1 SKY_NIGHTMARE_FROM_START=$option SKY_GPU_SNAPSHOT='$r/shot' \
-        SKY_GPU_SNAPSHOT_FROM=0 SKY_GPU_SNAPSHOT_EVERY=60 nice '$exe' --vsync 0 --fps-limit 30 '$iso' > '$r/run.log' 2>&1 & pid=\$!
+        ARKEYAN_DATA='$r/data' ARKEYAN_SETTINGS='$r/none.ini' ARKEYAN_LAUNCHER_INI='$r/none.ini' ARKEYAN_COLLECTION='$r/figures' \
+        ARKEYAN_FIGURES='$r/figures' ARKEYAN_SAVE_DIR='$r/save' ARKEYAN_LOG='$r/game.log' HOME='$r/home' CFFIXED_USER_HOME='$r/home' \
+        ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 $movies ARKEYAN_PRESS_FILE='$r/press.txt' ARKEYAN_PORTAL=emulated \
+        ARKEYAN_PORTAL_PLACE=new:9 ARKEYAN_TRACE_FILES=1 ARKEYAN_NIGHTMARE_FROM_START=$option ARKEYAN_GPU_SNAPSHOT='$r/shot' \
+        ARKEYAN_GPU_SNAPSHOT_FROM=0 ARKEYAN_GPU_SNAPSHOT_EVERY=60 nice '$exe' --vsync 0 --fps-limit 30 '$iso' > '$r/run.log' 2>&1 & pid=\$!
         (exec 3>&-; sleep $((seconds + 120)); kill \$pid; sleep 3; kill -9 \$pid) > /dev/null 2>&1 & timer=\$!
         '$self' --drive '$r' $game $option \$pid $seconds
         wait \$pid; { kill \$timer && wait \$timer; } 2>/dev/null"

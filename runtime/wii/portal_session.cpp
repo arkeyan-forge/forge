@@ -23,14 +23,14 @@ namespace wii::portal
 
     std::filesystem::path SessionFolder(std::string_view gameId)
     {
-        if (const char* folder = skyenv::Get("SKY_SAVE_DIR"))
+        if (const char* folder = skyenv::Get("ARKEYAN_SAVE_DIR"))
             return datadir::FromText(folder);
         return datadir::PlayerGame(gameId);
     }
 
     std::filesystem::path CollectionFolder()
     {
-        for (const char* variable : { "SKY_COLLECTION", "SKY_FIGURES" })
+        for (const char* variable : { "ARKEYAN_COLLECTION", "ARKEYAN_FIGURES" })
             if (const char* folder = skyenv::Get(variable); folder != nullptr && *folder != '\0')
                 return datadir::FromText(folder);
         return datadir::Root() / "Collection";

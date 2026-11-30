@@ -281,7 +281,7 @@ private:
     std::deque<ToyWrite> m_writes; // waiting for m_operation
 };
 
-// Tests (SKY_PORTAL=fake-real): a "real" portal that is an emulated one holding the dumps of SKY_PORTAL_FAKE_REAL (comma
+// Tests (ARKEYAN_PORTAL=fake-real): a "real" portal that is an emulated one holding the dumps of ARKEYAN_PORTAL_FAKE_REAL (comma
 // separated), with a real portal's pace, run behind AsyncPortal as a HID portal is. It stands for the hardware in the mixed
 // portal's checks (ArkeyanPortalTest, tools/regress/toybox_window.sh); the dumps are never written.
 std::unique_ptr<PortalBackend> CreateFakeRealPortal(const std::string& dumps);

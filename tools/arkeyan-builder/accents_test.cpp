@@ -1,6 +1,6 @@
 // Path and process contracts used by Arkeyan-Builder, with synthetic files only.
 #define main AccentsBuilderMain
-#include "main.cpp"
+#include "main.cpp" // NOLINT(bugprone-suspicious-include): the real main, with its calls intercepted
 #undef main
 #include <cstdio>
 #include <fstream>
@@ -18,7 +18,7 @@ int TestAccentedBuildPaths(int argc, char** argv)
         return 0;
     if (argc > 1 && std::string(argv[1]) == "--accents-child")
     {
-        if (argc != 3 || GetEnv("SKY_ACCENTS_TEST") != argv[2])
+        if (argc != 3 || GetEnv("ARKEYAN_ACCENTS_TEST") != argv[2])
             return 3;
         std::ofstream out(PathFromUtf8(argv[2]), std::ios::binary);
         out << "synthetic path probe\n";
@@ -36,7 +36,7 @@ int TestAccentedBuildPaths(int argc, char** argv)
     };
     fs::path scratch = fs::current_path() / ".scratch" / "ArkeyanBuilderAccentsTest";
     fs::create_directories(scratch);
-    std::string previous = GetEnv("SKY_ACCENTS_TEST");
+    std::string previous = GetEnv("ARKEYAN_ACCENTS_TEST");
     for (const auto* name : { u8"données-é", u8"データ" })
     {
         fs::path folder = scratch / fs::path(name);
@@ -49,8 +49,8 @@ int TestAccentedBuildPaths(int argc, char** argv)
         fs::path child = folder / self.filename();
         fs::copy_file(self, child, fs::copy_options::overwrite_existing);
         const std::string filename = Slashes(fs::path(name) / "argument with spaces.txt");
-        SetEnv("SKY_ACCENTS_TEST", filename);
-        check(GetEnv("SKY_ACCENTS_TEST") == filename, "UTF-8 environment round trip");
+        SetEnv("ARKEYAN_ACCENTS_TEST", filename);
+        check(GetEnv("ARKEYAN_ACCENTS_TEST") == filename, "UTF-8 environment round trip");
         fs::create_directories(folder / fs::path(name));
         RunOptions options;
         options.cwd = folder;
@@ -76,11 +76,11 @@ int TestAccentedBuildPaths(int argc, char** argv)
         check(fs::remove(response), "delete response file");
         const std::vector<std::string> zig{ "zig", "c++", "-o", "/o'brien/Skylanders Spyro's Adventure", "-L/k'it" };
         check(WithResponseFile(zig, response) == zig && !fs::exists(response), "zig keeps apostrophes on argv");
-        std::string compiler = GetEnv("SKY_ACCENTS_COMPILER");
+        std::string compiler = GetEnv("ARKEYAN_ACCENTS_COMPILER");
         if (compiler.empty())
-            compiler = SKY_ACCENTS_COMPILER;
+            compiler = ARKEYAN_ACCENTS_COMPILER;
         if (compiler.empty())
-            printf("accents: compiler execution unverified (cross build; set SKY_ACCENTS_COMPILER)\n");
+            printf("accents: compiler execution unverified (cross build; set ARKEYAN_ACCENTS_COMPILER)\n");
         else
         {
             fs::path source = folder / "probe.cpp";
@@ -102,7 +102,7 @@ int TestAccentedBuildPaths(int argc, char** argv)
         fs::remove_all(folder);
         check(!fs::exists(folder), "delete Unicode work folder");
     }
-    SetEnv("SKY_ACCENTS_TEST", previous);
+    SetEnv("ARKEYAN_ACCENTS_TEST", previous);
     fs::remove(scratch);
     return failures;
 }

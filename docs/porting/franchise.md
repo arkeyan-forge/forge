@@ -38,7 +38,7 @@ Sources: [Wiki-Portal](https://skylanderswiki.com/wiki/Portal_of_Power), [Wilson
 | `J` | fade one ring side (colour + time), reply needed | Trap Team [1] |
 | `L` | ring side colour or trap-slot brightness, no reply | Trap Team [1] |
 | `M` | speaker on/off, reply; then 8 kHz 16-bit mono audio (byte pairs swapped) on endpoint 1 | Trap Team [1] |
-Notes: documented on Wii/PC portals; Xbox 360 framing of `J L M` not found. `SKY_PORTAL_LOG=1` on each disc decides.
+Notes: documented on Wii/PC portals; Xbox 360 framing of `J L M` not found. `ARKEYAN_PORTAL_LOG=1` on each disc decides.
 
 ## Toy types by game
 | Game | New types | Tag nibble |

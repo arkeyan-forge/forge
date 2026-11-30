@@ -37,9 +37,9 @@ namespace d3d
             memcpy(bytes.data() + virtualSize, g_memory.Translate(physical), size - virtualSize);
             GuestShader shader{ container, size, HashBytes(bytes.data(), size), vertex, 0, 0, 0, 0, 0 };
 
-            // SKY_DUMP_SHADERS=<dir>: keep every container the game creates (some are built at run time, so the disc
+            // ARKEYAN_DUMP_SHADERS=<dir>: keep every container the game creates (some are built at run time, so the disc
             // archives lack them); tools/shaders/build_cache.sh translates them too.
-            static const char* dumpDirectory = skyenv::Get("SKY_DUMP_SHADERS");
+            static const char* dumpDirectory = skyenv::Get("ARKEYAN_DUMP_SHADERS");
             if (dumpDirectory != nullptr)
             {
                 char path[1024];
@@ -47,7 +47,8 @@ namespace d3d
                     vertex ? "vs" : "ps");
                 if (FILE* file = fopen(path, "wbx")) // only once per shader
                 {
-                    fwrite(bytes.data(), 1, size, file);
+                    if (fwrite(bytes.data(), 1, size, file) != size)
+                        fprintf(stderr, "[shaders] a shader dump is incomplete (disk full?)\n");
                     fclose(file);
                 }
             }

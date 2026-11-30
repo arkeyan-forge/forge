@@ -30,7 +30,7 @@ namespace
 
         Environment(const char* variable, const fs::path& value) : name(variable)
         {
-            if (const char* old = std::getenv(name))
+            if (const char* old = std::getenv(name)) // NOLINT(concurrency-mt-unsafe): one thread
                 previous = old;
             Set(datadir::Text(value));
         }
@@ -40,7 +40,7 @@ namespace
 #ifdef _WIN32
             _wputenv_s(datadir::FromText(name).c_str(), datadir::FromText(value).c_str());
 #else
-            setenv(name, value.c_str(), 1);
+            setenv(name, value.c_str(), 1); // NOLINT(concurrency-mt-unsafe)
 #endif
         }
 
@@ -53,7 +53,7 @@ namespace
 #ifdef _WIN32
                 _wputenv_s(datadir::FromText(name).c_str(), L"");
 #else
-                unsetenv(name);
+                unsetenv(name); // NOLINT(concurrency-mt-unsafe)
 #endif
             }
         }
@@ -73,11 +73,11 @@ int AccentedRuntimeCase()
     {
         const fs::path root = fs::current_path();
         fs::create_directories(root);
-        Environment data("SKYLANDERS_DATA", root);
-        Environment collectionFolder("SKY_COLLECTION", root / "collection");
-        Environment saveFolder("SKY_SAVE_DIR", root / "saves");
-        Environment settingsFile("SKY_SETTINGS", root / "settings.ini");
-        Environment logFile("SKY_LOG", root / "writer.log");
+        Environment data("ARKEYAN_DATA", root);
+        Environment collectionFolder("ARKEYAN_COLLECTION", root / "collection");
+        Environment saveFolder("ARKEYAN_SAVE_DIR", root / "saves");
+        Environment settingsFile("ARKEYAN_SETTINGS", root / "settings.ini");
+        Environment logFile("ARKEYAN_LOG", root / "writer.log");
         check(datadir::Root() == root, "data root from Unicode environment");
 #ifdef _WIN32
         {

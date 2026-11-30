@@ -37,7 +37,7 @@ behaviour, **[SSA]** this build, **[Xbox]** platform.
 ## How to test it
 - `tools/test_all.sh --only ssa` (`--quick` for the short pass): SSA's unit tests and an isolated run to `level_027`
   ([testing.md](../../getting-started/testing.md#regression-harness-toolstest_allsh)).
-- One level frame: `SKY_D3D_CAPTURE` + `SKY_DUMP_FRAME`, compared with the pass list in
+- One level frame: `ARKEYAN_D3D_CAPTURE` + `ARKEYAN_DUMP_FRAME`, compared with the pass list in
   [level_frame_lightprepass.md](level_frame_lightprepass.md) ([debugging.md](../../porting/debugging.md)).
 
 ## Gotchas

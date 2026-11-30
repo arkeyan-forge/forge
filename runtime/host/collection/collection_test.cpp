@@ -748,7 +748,7 @@ namespace
     void TestUpgrades()
     {
         using namespace collection;
-        SetVariable("SKYLANDERS_DATA", g_scratch + "/data");
+        SetVariable("ARKEYAN_DATA", g_scratch + "/data");
         const Toy* spyro = Catalogue::Get().Find(16);
         UpgradeTable plain = Upgrades(*spyro, "giants", "en");
         CHECK(!plain.fromDisc && plain.upgrades.size() == 11 && plain.upgrades[0].bit == 2 &&
@@ -1033,7 +1033,7 @@ namespace
         SDL_SaveFile((legacy + "/short.bin").c_str(), "abc", 3);
         std::string before = ReadText(legacy + "/016 Spyro.sky");
 
-        CHECK(LegacyFolder().empty()); // SKY_COLLECTION is set and SKY_MIGRATE_FROM is not
+        CHECK(LegacyFolder().empty()); // ARKEYAN_COLLECTION is set and ARKEYAN_MIGRATE_FROM is not
         Migration result = Migrate(legacy);
         CHECK(result.copied == 2 && result.matched == 1 && result.failed == 1);
         CHECK(ReadText(PathOf("016 Spyro.sky")) == before && ReadText(legacy + "/016 Spyro.sky") == before);
@@ -1681,11 +1681,11 @@ namespace
     void TestCornerIcons()
     {
         const std::string data = g_scratch + "/corner-icons";
-        const char* current = getenv("SKYLANDERS_DATA"); // NOLINT(concurrency-mt-unsafe)
+        const char* current = getenv("ARKEYAN_DATA"); // NOLINT(concurrency-mt-unsafe)
         const std::string oldData = current != nullptr ? current : "";
-        const std::string oldPortraits = skyenv::Get("SKY_PORTRAITS");
-        SetVariable("SKYLANDERS_DATA", data);
-        UnsetVariable("SKY_PORTRAITS");
+        const std::string oldPortraits = skyenv::Get("ARKEYAN_PORTRAITS");
+        SetVariable("ARKEYAN_DATA", data);
+        UnsetVariable("ARKEYAN_PORTRAITS");
         ForgetPictureFolders();
         const Catalogue& catalogue = Catalogue::Get();
         const Toy* eruptor = catalogue.Find(9);
@@ -1770,21 +1770,21 @@ namespace
         }
         std::filesystem::remove_all(data);
         ForgetPictureFolders();
-        SetVariable("SKY_PORTRAITS", oldPortraits);
+        SetVariable("ARKEYAN_PORTRAITS", oldPortraits);
         if (oldData.empty())
-            UnsetVariable("SKYLANDERS_DATA");
+            UnsetVariable("ARKEYAN_DATA");
         else
-            SetVariable("SKYLANDERS_DATA", oldData);
+            SetVariable("ARKEYAN_DATA", oldData);
     }
 
     void TestPictureRule()
     {
         const std::string data = g_scratch + "/picture-rule";
-        const char* current = getenv("SKYLANDERS_DATA"); // NOLINT(concurrency-mt-unsafe)
+        const char* current = getenv("ARKEYAN_DATA"); // NOLINT(concurrency-mt-unsafe)
         const std::string oldData = current != nullptr ? current : "";
-        const std::string oldPortraits = skyenv::Get("SKY_PORTRAITS");
-        SetVariable("SKYLANDERS_DATA", data);
-        UnsetVariable("SKY_PORTRAITS");
+        const std::string oldPortraits = skyenv::Get("ARKEYAN_PORTRAITS");
+        SetVariable("ARKEYAN_DATA", data);
+        UnsetVariable("ARKEYAN_PORTRAITS");
         UnsetVariable("SSA_PORTRAITS");
         const Catalogue& catalogue = Catalogue::Get();
         const Toy* eruptor = catalogue.Find(9);
@@ -1918,11 +1918,11 @@ namespace
         std::error_code removed;
         std::filesystem::remove_all(datadir::FromText(Folder()) / "pictures", removed); // the choices made here
         ForgetPictureFolders();
-        SetVariable("SKY_PORTRAITS", oldPortraits);
+        SetVariable("ARKEYAN_PORTRAITS", oldPortraits);
         if (oldData.empty())
-            UnsetVariable("SKYLANDERS_DATA");
+            UnsetVariable("ARKEYAN_DATA");
         else
-            SetVariable("SKYLANDERS_DATA", oldData);
+            SetVariable("ARKEYAN_DATA", oldData);
     }
 
     // The smart search (search.h): names, elements, games, toy types, versions, levels, both languages, accents, typos.
@@ -2487,21 +2487,21 @@ int main(int argc, char** argv)
 {
     const char* sheetFolder = argc > 2 && strcmp(argv[1], "--icons") == 0 ? argv[2] : nullptr;
 
-    // A scratch collection, set before the library first reads its folder: in SKYLANDERS_DATA (the harness sets a
+    // A scratch collection, set before the library first reads its folder: in ARKEYAN_DATA (the harness sets a
     // scratch one), else the temporary folder. Never under the player's application data.
-    const char* data = getenv("SKYLANDERS_DATA"); // NOLINT(concurrency-mt-unsafe)
+    const char* data = getenv("ARKEYAN_DATA"); // NOLINT(concurrency-mt-unsafe)
     g_scratch = (data != nullptr && *data ? std::string(data) : std::filesystem::temp_directory_path().string()) +
                 "/ArkeyanCollectionTest";
     RemoveTree(g_scratch);
     SDL_CreateDirectory(g_scratch.c_str());
-    SetVariable("SKY_COLLECTION", g_scratch + "/Collection");
-    SetVariable("SKY_PORTRAITS", g_scratch + "/portraits");
+    SetVariable("ARKEYAN_COLLECTION", g_scratch + "/Collection");
+    SetVariable("ARKEYAN_PORTRAITS", g_scratch + "/portraits");
 #ifdef _WIN32
-    _putenv_s("SKY_MIGRATE_FROM", "");
-    _putenv_s("SKY_FIGURES", "");
+    _putenv_s("ARKEYAN_MIGRATE_FROM", "");
+    _putenv_s("ARKEYAN_FIGURES", "");
 #else
-    unsetenv("SKY_MIGRATE_FROM"); // NOLINT(concurrency-mt-unsafe)
-    unsetenv("SKY_FIGURES");      // NOLINT(concurrency-mt-unsafe)
+    unsetenv("ARKEYAN_MIGRATE_FROM"); // NOLINT(concurrency-mt-unsafe)
+    unsetenv("ARKEYAN_FIGURES");      // NOLINT(concurrency-mt-unsafe)
 #endif
 
     TestJson();
@@ -2528,7 +2528,7 @@ int main(int argc, char** argv)
     TestStarterPacks();
     TestRealCopies();
 
-    if (skyenv::Get("SKY_KEEP_COLLECTION") == nullptr)
+    if (skyenv::Get("ARKEYAN_KEEP_COLLECTION") == nullptr)
         RemoveTree(g_scratch);
     else
         printf("kept in %s\n", g_scratch.c_str());

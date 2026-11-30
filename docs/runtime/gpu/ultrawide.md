@@ -9,8 +9,8 @@ plus a narrower window covered without bars (below, "Narrower than 16:9: fill").
 `games/<id>/adapter.cpp` (the camera), `d3d/render.cpp` (the wide frame). SSA **[Lux]**, Giants and Swap Force **[Alchemy]**
 have it; the per-game constants are in `games/<id>/addresses.h` (`Ultrawide*`). [Xbox] for the frame part.
 The scene's size is chosen once, when the window is created, for the widest shape the window can take there: the
-window's (`SDL_GetWindowSizeInPixels`, offscreen runs: `SKY_WINDOW_SIZE=WxH`) or its display's when that is wider
-(`SDL_GetDisplayForWindow`, `SDL_GetDisplayBounds`; offscreen runs: `SKY_DISPLAY_SIZE=WxH`); the camera and the frame then follow the window live
+window's (`SDL_GetWindowSizeInPixels`, offscreen runs: `ARKEYAN_WINDOW_SIZE=WxH`) or its display's when that is wider
+(`SDL_GetDisplayForWindow`, `SDL_GetDisplayBounds`; offscreen runs: `ARKEYAN_DISPLAY_SIZE=WxH`); the camera and the frame then follow the window live
 (below, "Following the window").
 
 ## Following the window (issue #14) [V] (2026-11-12)
@@ -58,7 +58,7 @@ that has the wider view. Code: `ultrawide::WindowSize` (the main loop gives it t
   shape), frame 1280x720`. Then `[ultrawide] window 2560x1080 settled: aspect 2.370, frame 1707x720 (the scene stays
   1664x704)`, and `[ultrawide] frame 1707x720 from frame 1096: camera aspect 2.370` at the swap that applies it.
 - **Tests.** `ArkeyanUltrawideTest` (the layout, the debounce through a drag and a minimised window, the follow both
-  ways, the frame-sized scene, `aspect=16:9`). Scripted runs (`SKY_WINDOW_SCRIPT="<s>:<W>x<H>,<s>:min,<s>:restore"`,
+  ways, the frame-sized scene, `aspect=16:9`). Scripted runs (`ARKEYAN_WINDOW_SCRIPT="<s>:<W>x<H>,<s>:min,<s>:restore"`,
   offscreen: the output follows the window), macOS, Metal, frames before and after in `private/shots/uw14/`:
   SSA level_027 1280x720 -> a 20-step drag -> 2560x1080 -> minimised and restored -> 1920x1080 -> 3440x1440 ->
   1280x720 (each settled shape applied once, the drag once at its end; frame intervals 33 ms around every apply, no
@@ -69,12 +69,12 @@ that has the wider view. Code: `ultrawide::WindowSize` (the main loop gives it t
   with round things round, the HUD at its 16:9 place. SuperChargers and Imaginators were not run (their camera hook reads
   the aspect at each call, as Swap Force's) [?]; Windows and Linux windows, a real drag and a real fullscreen toggle are
   untested [?] (the offscreen output resizes, not a swap chain).
-  Second pass (2026-11-12, `SKY_DISPLAY_SIZE=2560x1080`, a 1280x720 window maximised to 2560x1080, against a 2560x1080
+  Second pass (2026-11-12, `ARKEYAN_DISPLAY_SIZE=2560x1080`, a 1280x720 window maximised to 2560x1080, against a 2560x1080
   start, frames at the same moments in `private/shots/uw14b/`): every game makes the start's scene of a 2560x1080 window
   (SSA 1664x704; Swap Force, Trap Team, SuperChargers, Imaginators 1696x720; Giants 1000x600, its window's), shapes right
   in the 16:9 window and once widened. Mean horizontal luminance step of the picture's upper half (higher is sharper), SSA
   2.83 widened against 2.81 started wide (2.56 with the start's 16:9 scene stretched, the first pass); Trap Team 3.29 and
-  3.29, Imaginators 3.34 and 3.36. SSA with FSR 3 (`SKY_UPSCALER=fsr3`): `FSR 3.1 upscaler 1664x704 -> 1664x704`,
+  3.29, Imaginators 3.34 and 3.36. SSA with FSR 3 (`ARKEYAN_UPSCALER=fsr3`): `FSR 3.1 upscaler 1664x704 -> 1664x704`,
   a 20-step drag settled once, minimised and restored, 3440x1440, back to 1280x720, no fault. `aspect=16:9` with the wide
   display: the console's scene (no texture widened). Unit test: `ArkeyanUltrawideTest` (`SceneShape`, a 16:9 start on a
   wide display, the width bound, Giants' window shape).
@@ -216,7 +216,7 @@ the render manager's size chain 1000, 600, 500, 300, 250, 150, 125, 75. Recipe: 
 - **Movies.** `BinkOpen` / `BinkClose` (`sub_82155B08`) count the open movies (`ultrawide::MoviePlaying`); during one the
   composite is centred like the HUD and the frame is cleared to black first.
 
-Tests (macOS, Metal, offscreen, `SKY_WINDOW_SIZE`): 2560x1080 and 3440x1440 from the title to Chapter 1 (`private/ga`
+Tests (macOS, Metal, offscreen, `ARKEYAN_WINDOW_SIZE`): 2560x1080 and 3440x1440 from the title to Chapter 1 (`private/ga`
 shots): the level fills the window, more of the world at the sides, the HUD at its 16:9 place, no new `[stub]`, fault or
 `[guard]`, 55.7 fps at 3440x1440 under a load average of 33; the movies (logos, `fmv01`) at 16:9 with black bars; menus
 centred. 1280x720 unchanged (the harness).
@@ -243,12 +243,12 @@ packs, icon, saves"). Two traps: the quad and the HUD cameras read the same aspe
 for the world camera's call only (set for good, the composite filled 74 % of the frame's height); the scene's pixel count is
 kept for the EDRAM, as in Giants.
 
-Full resolution (2026-10-27, `SKY_WINDOW_SIZE=2560x1080`, the tutorial) [V]: `[ultrawide] window 2560x1080: aspect 2.370, scene
+Full resolution (2026-10-27, `ARKEYAN_WINDOW_SIZE=2560x1080`, the tutorial) [V]: `[ultrawide] window 2560x1080: aspect 2.370, scene
 1696x720, frame 1707x720`, `[scene] full resolution: scene 1040x620 -> 1696x720`, `[scene] 1696x720 targets kept in one piece`;
 the level and the cutscenes fill the window, the HUD at its 16:9 place; the HUD mask limit below is the same (a dark shape
 left of the portrait).
 
-Tests (macOS, Metal, offscreen, `SKY_WINDOW_SIZE`, the tutorial, `original_resolution=1` since 2026-10-27): `[ultrawide] window 2560x1080: aspect 2.370, scene 1232x512,
+Tests (macOS, Metal, offscreen, `ARKEYAN_WINDOW_SIZE`, the tutorial, `original_resolution=1` since 2026-10-27): `[ultrawide] window 2560x1080: aspect 2.370, scene 1232x512,
 frame 1707x720`, `camera aspect 1.778 -> 2.370`, `scene 1040x620 -> 1232x512`; the level fills the window with more world at
 the sides (no stretching: Eruptor and the ship keep their shape), the HUD at its 16:9 place; 3440x1440 the same (aspect 2.389);
 the logos and the opening movie `fmv01` at 16:9 with black bars, the menus centred; 1280x720 unchanged (194 draws at
@@ -270,7 +270,7 @@ shape when wide (2560x1080: 1696x720; with `original_resolution` 1232x512, the 1
 The menus' vignette (2026-11-14, launcher issue 104) is four 200x320 corner pieces of the HUD's shader `3C49092050CA673F`
 (a 171x171 gradient, quarter-turned): centred, they ended at the 16:9 edge with a step (8 grey levels at 2560x1080 above the
 autosave notice); `game::UltrawideHudVertexShader` sends them to the window's corners (the step 0.9, the save slot menu and
-the notice's other 34 draws unmoved, `SKY_DUMP_FRAME` viewports).
+the notice's other 34 draws unmoved, `ARKEYAN_DUMP_FRAME` viewports).
 
 The same shader draws the full-screen effects (2026-11-19): the fades, the zoom as a villain is beaten (one quad growing
 from 4172 to 12779 pixels across in five frames) and the flash into the capture screen (turning sheets 3000 to 4000
@@ -309,7 +309,7 @@ adapter's `fullScene` is 1280x720 as both (`original_resolution=1` keeps 1040x62
 | Camera | the projection builder `sub_8250E610` (Trap Team's `sub_823B1AF0`, shape 1.00), from the world camera's set-up `sub_82B0BC00` (Swap Force's `sub_82B992A8`, shape 0.62) only (return `0x82B0BCA4`): the aspect becomes the window's and the horizontal field of view grows (80.0 to 96.4 degrees at 2.37) |
 | Composite | an indexed quad of 6 indices (`GAME_ULTRAWIDE_COMPOSITE_INDEXED`), Swap Force's |
 
-Run `scU2` (a continue into the Academy, `SKY_WINDOW_SIZE=2560x1080`): `[ultrawide] window 2560x1080: aspect 2.370, scene 1696x720, frame
+Run `scU2` (a continue into the Academy, `ARKEYAN_WINDOW_SIZE=2560x1080`): `[ultrawide] window 2560x1080: aspect 2.370, scene 1696x720, frame
 1707x720`, `[scene] full resolution: scene 1040x620 -> 1696x720`; the Academy fills the window, the HUD at its 16:9 place, the pause
 menu centred at 16:9 (the sides grey), the movies at 16:9 with bars (run `scU1`).
 
@@ -330,13 +330,13 @@ one literal, the world camera's return address, is now `game::UltrawideWorldCame
 displacement changed), `Scene_Tiles` `sub_82614310` (1.00), the world camera `sub_82BA8430` (1.00), whose call at the same place goes to
 the projection builder `sub_82547C30` (the frustum code inlined there, so shape 0.30; the same arguments; return `0x82BA84D4`). The
 scene is again 1040x620; `maxSceneWidth` is SuperChargers' 2048 (not tried wider here [?]).
-Runs (`SKY_LEVEL=hub_2016`): `imgB1` at 2560x1080, `scene 1040x620 -> 1696x720`, Hor+ 80.0 -> 96.4 degrees, the hub filling the
+Runs (`ARKEYAN_LEVEL=hub_2016`): `imgB1` at 2560x1080, `scene 1040x620 -> 1696x720`, Hor+ 80.0 -> 96.4 degrees, the hub filling the
 window, the HUD at its 16:9 place, the pause menu centred at 16:9 (grey sides, as SuperChargers'); `imgC1` at 3840x1080, scene 2048x576,
 frame 2560x720, 118.4 degrees, plays on in the hub.
 
 ## Tests (2026-10-25, macOS, M-series, Metal, level_027 by the fast recipe, offscreen)
 
-- `SKY_WINDOW_SIZE=2560x1080` and `3440x1440`: frames are 2560x1080 and 3440x1440; no black column at either side
+- `ARKEYAN_WINDOW_SIZE=2560x1080` and `3440x1440`: frames are 2560x1080 and 3440x1440; no black column at either side
   (left and right 5 % of the picture: 0 black pixels); the health bar of the HUD measures 176.5 x 26.5 guest pixels
   at 238.5 in both (16:9: 177 x 27 at 238), so the HUD is neither stretched nor moved; no new `[stub]`, `[guard]`,
   `[heap]`, fault or missing shader against a 16:9 run (the same 18 stubs).
@@ -352,7 +352,7 @@ frame 2560x720, 118.4 degrees, plays on in the hub.
   (or moved to a wider monitor)
   shows a stretched (softer) scene until the next start; Giants (and `original_resolution=1`) keep the window's shape; a
   full-resolution scene started at 16:9 with no wider display does not widen live at all (above). A real display's shape
-  is untested (the runs set `SKY_DISPLAY_SIZE`) [?].
+  is untested (the runs set `ARKEYAN_DISPLAY_SIZE`) [?].
 - Menus (title, slots) and anything the game draws to fill the 16:9 frame stay 16:9 (SSA's pause menu fills it, above):
   the sides are black (menus) or show the 3D scene undimmed (anything dimming over it). Movies keep 16:9 with bars.
   A HUD piece in a corner of the 16:9 frame goes to that corner of the window instead (`d3d/frame_anchor.h`): the draws

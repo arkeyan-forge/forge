@@ -1,6 +1,6 @@
 #!/bin/bash
 # The mouse in Trap Team's own menus (docs/runtime/xbox360/input.md, "Script menus"), through the Toy Box's script
-# (SKY_TOYBOX_SCRIPT: move=, click=, canvas pixels) with the mouse switch off: from the title to the tutorial with
+# (ARKEYAN_TOYBOX_SCRIPT: move=, click=, canvas pixels) with the mouse switch off: from the title to the tutorial with
 # clicks only (the title and the notices anywhere, the first save slot after hovering the second, Medium), then START:
 # in the pause carousel a click on its right side turns it, one on its left side turns it back, START out of it.
 # Checks: the level, the accepts and focus moves, the pages read, the pointer the menu's while a page is on screen and
@@ -43,11 +43,11 @@ cancel_run() {
 }
 trap cancel_run INT TERM HUP
 ( cd "$r" && run_timed 175 env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk \
-    SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null SKY_SETTINGS="$r/launcher.ini" SKY_LAUNCHER_INI="$r/launcher.ini" \
-    SKY_COLLECTION="$r/collection" SKY_SAVE_DIR="$r/save" SKYLANDERS_DATA="$r/data" SKY_LOG="$r/game.log" \
-    SKY_REPORT_DIR="$r/report" SKY_LAUNCHER_LOG_DIR="$r/logs" SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_SKIP_MOVIES=1 \
-    SKY_PORTAL=emulated SKY_PORTAL_PLACE=new:450 SKY_TOYBOX_SHOTS="$r/m" SKY_TOYBOX_SCRIPT="$front,$pause" \
-    SKY_PRESS="start:146,start:165" nice "$exe" "$iso" > "$r/m.out" 2>&1 ) &
+    SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null ARKEYAN_SETTINGS="$r/launcher.ini" ARKEYAN_LAUNCHER_INI="$r/launcher.ini" \
+    ARKEYAN_COLLECTION="$r/collection" ARKEYAN_SAVE_DIR="$r/save" ARKEYAN_DATA="$r/data" ARKEYAN_LOG="$r/game.log" \
+    ARKEYAN_REPORT_DIR="$r/report" ARKEYAN_LAUNCHER_LOG_DIR="$r/logs" ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_SKIP_MOVIES=1 \
+    ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE=new:450 ARKEYAN_TOYBOX_SHOTS="$r/m" ARKEYAN_TOYBOX_SCRIPT="$front,$pause" \
+    ARKEYAN_PRESS="start:146,start:165" nice "$exe" "$iso" > "$r/m.out" 2>&1 ) &
 runner=$!
 wait "$runner"
 run_status=$?

@@ -70,7 +70,7 @@ code, then checked in runs (a new game to the hub, then a continue from its save
 - **The pile**: the collectible manager (the global `0x837E8C68`, set by `sub_82AB4EF8`) holds the slot's tracker system at
   +0x20, whose list at +0x30 is the pile (a list: count +8, items +0x14). A chest: its toy id (64 bits) at +8, opened (a byte) at
   +0x18. The script's `getAvailableVaultChestCount` (`sub_82D21000`, through `sub_829C62F0`) counts the chests not opened. A new
-  game's pile is empty; the hub reads it only once the story has opened the vault (a new game sent to the hub by `SKY_LEVEL` never
+  game's pile is empty; the hub reads it only once the story has opened the vault (a new game sent to the hub by `ARKEYAN_LEVEL` never
   does).
 - **A chest's id**: `sub_82D181F8(type, variant, serial)` = bit 63 | type << 48 | variant << 32 | serial. Three toy types:
   236 (`kTfbSpyroTag_ToyType_Imaginite_Chest_In_Game`, earned in the levels: variant 0), 237 (`..._From_MTX`, purchased: variant

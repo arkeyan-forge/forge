@@ -218,7 +218,7 @@ namespace
     // The front end: the game's own menus, where the mouse does nothing.
     constexpr std::string_view MenuLevels[] = { "title" };
 
-    // SKY_LEVEL: the first level is the tutorial, level\level_213_tutotial.arc and .bld (and that path alone).
+    // ARKEYAN_LEVEL: the first level is the tutorial, level\level_213_tutotial.arc and .bld (and that path alone).
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, giants::SetVoiceLanguage, GlyphTextures,
         IntroMovies, true, giants::SetTextLanguage, { "\\level\\level_213_tutotial", std::string_view("\0.", 2) }, {},
         false, {}, nullptr, game::LevelArcOfFile, 60, {}, InputRows, MouseDefaults, MenuLevels, 0, {}, 0, {}, true,

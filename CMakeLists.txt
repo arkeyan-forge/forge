@@ -14,29 +14,13 @@ endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# Build folders and commands from before the rename (docs/naming.md): an old -DSSA_<X> becomes ARKEYAN_<X>, so a
-# reconfigured build-giants stays Giants instead of falling back to the default game.
-get_cmake_property(old_cache CACHE_VARIABLES)
-foreach(old IN LISTS old_cache)
-    if(old MATCHES "^SSA_(.+)$" AND NOT old STREQUAL "SSA_ISO")
-        set(new ARKEYAN_${CMAKE_MATCH_1})
-        if(NOT DEFINED CACHE{${new}})
-            get_property(type CACHE ${old} PROPERTY TYPE)
-            if(type STREQUAL "UNINITIALIZED")
-                set(type STRING)
-            endif()
-            set(${new} "$CACHE{${old}}" CACHE ${type} "")
-            message(STATUS "${old} is now ${new}")
-        endif()
-        unset(${old} CACHE)
-    endif()
-endforeach()
+include(cmake/OlderNames.cmake)
 
 # Warnings, sanitizers and ctest registration for our own targets (never ArkeyanRecompLib or thirdparty/).
 include(cmake/Quality.cmake)
 # The checks (tools/ci/run.sh): only the host libraries and unit tests, without private/<game>/ppc (no game data).
-option(SKY_TESTS_ONLY "Skip the translated game code: only the host unit tests and tools (tools/ci/run.sh)" OFF)
-if(SKY_TESTS_ONLY)
+option(ARKEYAN_TESTS_ONLY "Skip the translated game code: only the host unit tests and tools (tools/ci/run.sh)" OFF)
+if(ARKEYAN_TESTS_ONLY)
     set(ARKEYAN_FFMPEG OFF CACHE BOOL "" FORCE) # the unit tests decode no audio
 endif()
 
@@ -117,7 +101,7 @@ else()
     set(SDL_SHARED OFF CACHE BOOL "" FORCE)
     set(SDL_STATIC ON CACHE BOOL "" FORCE)
     set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
-    if(SKY_TESTS_ONLY)
+    if(ARKEYAN_TESTS_ONLY)
         # The unit tests open no window: SDL without X11 or Wayland, so the checks need none of their packages.
         set(SDL_UNIX_CONSOLE_BUILD ON CACHE BOOL "" FORCE)
         set(SDL_X11 OFF CACHE BOOL "" FORCE)
@@ -165,7 +149,7 @@ endif()
 # The translated game code; tools/make_kit.sh points it at a game-free stub to build the player kit's runtime.
 set(ARKEYAN_PPC_DIR ${CMAKE_SOURCE_DIR}/private/${ARKEYAN_GAME}/ppc CACHE PATH "XenonRecomp output (ppc_*.cpp/h, shader_cache.cpp)")
 option(ARKEYAN_NETPLAY_TRACE "Trace host-sourced translated guest loads" OFF)
-if(NOT SKY_TESTS_ONLY)
+if(NOT ARKEYAN_TESTS_ONLY)
     add_subdirectory(ArkeyanRecompLib)
     # Unread by the game code, but part of the player's compile command (the kit's compile.args), whose freshness key
     # would otherwise compile every install's game code again.
@@ -284,7 +268,7 @@ sky_add_tests(ArkeyanRvzTest ArkeyanWiiTest ArkeyanAxMixTest ArkeyanWiiAudioOutT
 if(TARGET ArkeyanGxRasterTest)
     set_tests_properties(ArkeyanGxRasterTest PROPERTIES TIMEOUT 900)
 endif()
-if(SKY_TESTS_ONLY)
+if(ARKEYAN_TESTS_ONLY)
     set_target_properties(ArkeyanRuntime ArkeyanRecompGpuTest PROPERTIES EXCLUDE_FROM_ALL ON)
     # Adapter tests use synthetic guest calls and do not require translated game code.
     if(EXISTS "${ARKEYAN_GAME_DIR}/tests/CMakeLists.txt")
@@ -292,9 +276,9 @@ if(SKY_TESTS_ONLY)
     endif()
 endif()
 
-set_tests_properties(ArkeyanGxFifoTest ArkeyanGxThreadTest PROPERTIES ENVIRONMENT "SKY_WII_GP_THREAD=1")
+set_tests_properties(ArkeyanGxFifoTest ArkeyanGxThreadTest PROPERTIES ENVIRONMENT "ARKEYAN_WII_GP_THREAD=1")
 add_test(NAME ArkeyanGxFifoDirectTest COMMAND ArkeyanGxFifoTest)
-set_tests_properties(ArkeyanGxFifoDirectTest PROPERTIES ENVIRONMENT "SKY_WII_GP_THREAD=0" TIMEOUT 120)
+set_tests_properties(ArkeyanGxFifoDirectTest PROPERTIES ENVIRONMENT "ARKEYAN_WII_GP_THREAD=0" TIMEOUT 120)
 add_test(NAME ArkeyanGxQueueTest COMMAND ArkeyanGxThreadTest --queue-only)
 set_tests_properties(ArkeyanGxQueueTest PROPERTIES TIMEOUT 120)
 add_test(NAME ArkeyanGxRasterSyntheticTest COMMAND ArkeyanGxRasterTest --standalone)

@@ -47,7 +47,7 @@ Arkeyan Launcher's `src/figures/figure_catalog.*` is a copy of ours (only the in
 3. Replace `PreferencePath("figures")` (in `App::LoadFigures` and the folder buttons) with `collection::Folder()`, and
    call `collection::Migrate(collection::LegacyFolder())` once at start, as the game does: the launcher then shows
    the same figures as the game, migrated or not.
-4. Pass nothing new to the game: it finds the same folder. `[portal] place` / `SKY_PORTAL_PLACE` take paths or names
+4. Pass nothing new to the game: it finds the same folder. `[portal] place` / `ARKEYAN_PORTAL_PLACE` take paths or names
    relative to the collection.
 
 ## Calls
@@ -55,7 +55,7 @@ Arkeyan Launcher's `src/figures/figure_catalog.*` is a copy of ours (only the in
 Folder and catalogue:
 
 ```cpp
-std::string collection::Folder();                    // where the collection is (SKY_COLLECTION overrides)
+std::string collection::Folder();                    // where the collection is (ARKEYAN_COLLECTION overrides)
 const Catalogue& cat = collection::Catalogue::Get(); // built-in + the folder's catalogue.json
 cat.Toys(); cat.Games(); cat.Find(type); cat.FindGame("ssa");
 cat.Accepts("ssa", type);                            // can this game read this toy?
@@ -190,7 +190,7 @@ collection::KindGlyph(Category::Adventure, x, y);    // the drawn mark (potion, 
 ```
 
 The disc pictures exist once the game's Toy Box opened with the disc, or Arkeyan Launcher checked it (both cache them in
-`<data>/<Game>/portraits`, or `SKY_PORTRAITS`: `art::Extract`, [game_art.md](game_art.md)). `collection::PortraitPath(game,
+`<data>/<Game>/portraits`, or `ARKEYAN_PORTRAITS`: `art::Extract`, [game_art.md](game_art.md)). `collection::PortraitPath(game,
 toy, variant, large)` and `BestPicturePath` share one selector: the player's own picture, the card's chosen game, then
 the choice for every figure and the figure's original game, the later games, the earlier ones
 ([game_art.md](game_art.md#the-rule-for-a-toys-picture)), independent of the viewed game, variant art before plain art. A half first uses its own half image, then whole-figure art (including its

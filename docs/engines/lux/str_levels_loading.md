@@ -51,12 +51,12 @@ Decoding: untile (Xenia `Tiled2D`), swap endian, BC decode ([../gpu/textures_for
   hash (field and table key) loads the level whose `gamedata.lxb` name (`SpyroLevels`, `Levels/<Name>/mission`) has
   that CRC-32: `Level_021`, `Level_010b`, `Level_Hub`, `Challenge_Level_000`... (2026-10-28, isolated runs).
 - **A level started that way is the game's own start**: the Skylander on the portal is created with its HUD (portrait,
-  health, level) in story levels, which `SKY_LEVEL` (level_027's *files* read from another level's) never gave: there
+  health, level) in story levels, which `ARKEYAN_LEVEL` (level_027's *files* read from another level's) never gave: there
   the game still runs level_027's start, so no Skylander is created outside level_027 [V].
-- Test switch **`SKY_NEXT_LEVEL=<Name>`** (`runtime/inflate.cpp`, `SwapNextLevel`; scripts only): when the host
+- Test switch **`ARKEYAN_NEXT_LEVEL=<Name>`** (`runtime/inflate.cpp`, `SwapNextLevel`; scripts only): when the host
   inflates a stream holding `nextLevel` and the pooled `Level_027`, every `0x2F2FA0CC` in it becomes `<Name>`'s CRC-32
   and the pooled string becomes `<Name>` when it fits (9 bytes; a longer name keeps the old text: only the hash
-  counts). Log: `[level] the opening movie's nextLevel is <Name> (SKY_NEXT_LEVEL, 2 hashes)`. Needs the host inflate
+  counts). Log: `[level] the opening movie's nextLevel is <Name> (ARKEYAN_NEXT_LEVEL, 2 hashes)`. Needs the host inflate
   (zlib or miniz builds; a build with the game's own translated zlib ignores the switch).
 - **Package records** (from level_019's `mission.str`, static reading, 2026-10-28) [?]: big-endian records
   `[type][name crc][0][size][body]`; a scene body is `[5][string-table offset][N]` then N `(name crc, type-def offset,
@@ -69,7 +69,7 @@ Decoding: untile (Xenia `Tiled2D`), swap endian, BC decode ([../gpu/textures_for
   `trigOnFalse` +0x50, a `Trigger` whose +4 is a pointer relative to itself). In level_019 its `trigOnFalse` points at
   the `telboss` trigger, whose target is `TeleportToBoss` (~50 units in front of the Stone Golem's fight trigger box);
   `trigOnTrue` is empty. The flag is set by `setBossFightCheckPoint` on reaching the fight: the game's retry-at-the-boss
-  path. **Tried, not working** (2026-10-28, a new game in level_006 and level_019 through `SKY_NEXT_LEVEL`): making the
+  path. **Tried, not working** (2026-10-28, a new game in level_006 and level_019 through `ARKEYAN_NEXT_LEVEL`): making the
   condition compare with 0, then pointing `trigOnTrue` at `telboss` too, in the inflated stream; the log confirmed each
   edit, yet the Skylander spawned at the level's start both times. So the condition is not what places the first spawn
   (likely evaluated on a respawn only, or the flag is read from the save). Next leads: a scratch save whose level

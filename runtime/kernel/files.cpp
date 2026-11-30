@@ -32,7 +32,7 @@ namespace fs = std::filesystem;
 
 namespace
 {
-    const auto g_processStart = std::chrono::steady_clock::now(); // set at start-up, like SKY_FRAME_TIMES's origin
+    const auto g_processStart = std::chrono::steady_clock::now(); // set at start-up, like ARKEYAN_FRAME_TIMES's origin
     std::atomic<uint64_t> g_lastOpenNs{ 0 };
     constexpr uint32_t StatusSuccess = 0;
     constexpr uint32_t StatusBufferOverflow = 0x80000005;
@@ -221,7 +221,7 @@ namespace
     bool LevelArcs() { return ::game::Current().LevelOfFile == ::game::LevelArcOfFile; }
     bool IsSwapForce() { return std::string_view(::game::Current().info.id) == "swapforce"; }
 
-    // SKY_LEVEL=<level> (test aid): the files of the game's first level (game::Adapter::firstLevel) are those of
+    // ARKEYAN_LEVEL=<level> (test aid): the files of the game's first level (game::Adapter::firstLevel) are those of
     // <level>, so a new game starts there. [SSA] level_027 (levels\level_027\..., audio\levels\level_027.bnk,
     // audio\level_027.lxb, text\<lang>\level_027.lxb) -> e.g. level_001, challenge_level_005, pvp_level_002, level_hub.
     // [Giants] level\level_213_tutotial.arc and .bld -> e.g. level_203_the_machine, pvp_level_200_two_towers, title.
@@ -235,24 +235,25 @@ namespace
                 c = char(tolower(c));
             return value;
         };
-        static const std::string level = lower(skyenv::Get("SKY_LEVEL"));
+        static const std::string level = lower(skyenv::Get("ARKEYAN_LEVEL"));
         if (level.empty())
             return path;
         const auto [first, follows] = ::game::Current().firstLevel;
-        // SKY_LEVEL_FROM=<level>: that level's files are redirected instead of the first level's (a Battle Mode arena
-        // the menus start: the game's own battle, in the arena SKY_LEVEL names).
-        static const std::string redirected = levelredirect::FirstWithName(first, lower(skyenv::Get("SKY_LEVEL_FROM")));
+        // ARKEYAN_LEVEL_FROM=<level>: that level's files are redirected instead of the first level's (a Battle Mode arena
+        // the menus start: the game's own battle, in the arena ARKEYAN_LEVEL names).
+        static const std::string redirected =
+            levelredirect::FirstWithName(first, lower(skyenv::Get("ARKEYAN_LEVEL_FROM")));
         return levelredirect::Apply(std::move(path), redirected, follows, level);
     }
 
-    // SKY_MOVIE_SWAP=<from>:<to>[,<from>:<to>...] (test aid, scripts only; tools/pipelines/ssa_ending.sh): a movie the
+    // ARKEYAN_MOVIE_SWAP=<from>:<to>[,<from>:<to>...] (test aid, scripts only; tools/pipelines/ssa_ending.sh): a movie the
     // title opens as movies\...\<from>.bik is read from movies\<to>.bik instead, so a run can play a movie the script
     // cannot reach (SSA's ending and credits) in the movie player's own flow, e.g. legal:sl_sc30,atvilogo:credit.
     std::string SwapMovie(std::string path)
     {
         static const std::vector<std::pair<std::string, std::string>> swaps = [] {
             std::vector<std::pair<std::string, std::string>> out;
-            const char* value = skyenv::Get("SKY_MOVIE_SWAP");
+            const char* value = skyenv::Get("ARKEYAN_MOVIE_SWAP");
             std::string list = value != nullptr ? value : "";
             for (char& c : list)
                 c = char(tolower(c));
@@ -273,7 +274,7 @@ namespace
         {
             if (name == from)
             {
-                fprintf(stderr, "[movie] %s read from movies\\%s.bik (SKY_MOVIE_SWAP)\n", path.c_str(), to.c_str());
+                fprintf(stderr, "[movie] %s read from movies\\%s.bik (ARKEYAN_MOVIE_SWAP)\n", path.c_str(), to.c_str());
                 return "\\movies\\" + to + ".bik";
             }
         }
@@ -523,7 +524,7 @@ namespace
                                        .count()),
                 std::memory_order_relaxed);
         }
-        // The time since start (the same origin as SKY_FRAME_TIMES) times the loads (tools/perf/load_times.py).
+        // The time since start (the same origin as ARKEYAN_FRAME_TIMES) times the loads (tools/perf/load_times.py).
         fprintf(stderr, "[file] open %s -> 0x%08X at %.3f s\n", file->path.c_str(), status,
             std::chrono::duration<double>(std::chrono::steady_clock::now() - g_processStart).count());
         WriteIoStatus(ioStatusBlock, status, status == StatusSuccess ? information : 0);
@@ -574,7 +575,7 @@ namespace
 
     bool TraceFiles()
     {
-        static const bool trace = skyenv::Get("SKY_TRACE_FILES") != nullptr;
+        static const bool trace = skyenv::Get("ARKEYAN_TRACE_FILES") != nullptr;
         return trace;
     }
 }

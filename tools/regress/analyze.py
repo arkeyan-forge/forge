@@ -219,7 +219,7 @@ def cmd_frame(folder, ref, threshold, record, single):
 
 
 def cmd_shimmer(folder, frames_path, start, max_percent):
-    """Consecutive presented frames (SKY_GPU_SNAPSHOT_SECONDS=<s>,<s+0.001>,...: <prefix>_t<s>.ppm, one per present) of
+    """Consecutive presented frames (ARKEYAN_GPU_SNAPSHOT_SECONDS=<s>,<s+0.001>,...: <prefix>_t<s>.ppm, one per present) of
     a scene that moves smoothly (Swap Force's tutorial, the ship in the lava canyon, at a steady 30 or 60 FPS: the
     per-frame readback of the snapshots holds a 60 FPS run at 30 while it lasts). Per pixel of the upper
     part (the canyon walls), the part of the luma that flips with the frame's parity: |mean_i (-1)^i (f_i - (f_i-1 +

@@ -26,7 +26,7 @@ specifics, tests, known problems); the settings, the data folder and the test re
   `private/ssa/ppc/shader_cache.cpp` (`tools/shaders/build_cache.sh`, ~1.5 min). It rewrites only the `ppc/` files
   whose content changed, so a rerun recompiles nothing. The shader cache is built when missing, or again with
   `--shaders`; `--shader-dump <dir>` adds the shaders the game builds at run time (Bink movies), saved by a run with
-  `SKY_DUMP_SHADERS=<dir>`. `build_windows.sh` and `build_linux.sh` call it first. It prepares SSA only; Giants:
+  `ARKEYAN_DUMP_SHADERS=<dir>`. `build_windows.sh` and `build_linux.sh` call it first. It prepares SSA only; Giants:
   [../testing.md](../testing.md#a-fresh-clone). None of this output may be distributed.
 
 ## How to test it
@@ -46,12 +46,12 @@ a `build-<id>` folder. Every game run through `../gamelock.sh` on a shared Mac; 
    (`superchargers_lobby.sh`, `imaginators_hub.sh`), once on each build; compare the `shots/` of the same run index. 60 FPS:
    `GAME_EXE=$PWD/tools/regress/moltenvk_exe.sh FALLBACK=0 tools/perf/game_perf.sh <id> <disc> <zone> 60 <out>`.
 2. **Linux**: `GAME=<id> tools/build_linux.sh <disc> --arch amd64` (`build-linux-amd64-<id>`, x86-64-v2, ~25 min emulated at -j4),
-   then `GAME=<id> SKY_PORTAL_PLACE=<figures> SKY_PRESS=<presses> tools/linux/smoke_test.sh <disc> <out> 600 --arch amd64`
-   (lavapipe; `SKY_DUMP_FRAME` seconds names the frame whose resolves are saved).
+   then `GAME=<id> ARKEYAN_PORTAL_PLACE=<figures> ARKEYAN_PRESS=<presses> tools/linux/smoke_test.sh <disc> <out> 600 --arch amd64`
+   (lavapipe; `ARKEYAN_DUMP_FRAME` seconds names the frame whose resolves are saved).
 3. **D3D12**: `GAME=<id> tools/build_windows.sh <disc>` (`build-win64-<id>`, ~15 min at -j4), then
-   `GAME=<id> SKY_PORTAL_PLACE=... SKY_PRESS=... tools/windows/d3d12_test.sh <disc> <out> 600 [d3d12|vulkan]` (Wine 10 and
+   `GAME=<id> ARKEYAN_PORTAL_PLACE=... ARKEYAN_PRESS=... tools/windows/d3d12_test.sh <disc> <out> 600 [d3d12|vulkan]` (Wine 10 and
    vkd3d-proton on lavapipe, x86_64 container). On a real PC: copy `build-win64-<id>/dist/ArkeyanRuntime/`, then
-   [windows.md](windows.md#testing-on-a-real-pc) (`SKY_GPU_BACKEND=d3d12`).
+   [windows.md](windows.md#testing-on-a-real-pc) (`ARKEYAN_GPU_BACKEND=d3d12`).
 
 **SuperChargers and Imaginators (2026-11-05, M1 Pro, scale 2) [V]:**
 
@@ -63,7 +63,7 @@ a `build-<id>` folder. Every game run through `../gamelock.sh` on a shared Mac; 
 | D3D12 (Wine, vkd3d-proton) | menus and the rift tunnel at 2.5 fps, 183 pipelines, none rejected, no fault | title and licence screen, no fault; the frame matches Linux's |
 
 **Wine on Rosetta and the write watch**: with the write watch on, both games under Wine died within 15 s ("rosetta error:
-invalid gdt selector index 5", D3D12 and Vulkan alike); with `SKY_WRITE_WATCH=0` the same run held 600 s [V]. The Linux build
+invalid gdt selector index 5", D3D12 and Vulkan alike); with `ARKEYAN_WRITE_WATCH=0` the same run held 600 s [V]. The Linux build
 under the same Rosetta, whose watch uses SIGSEGV, does not die: a Wine-on-Rosetta quirk of the fault path, so `d3d12_test.sh`
 turns the watch off. A real PC runs with it on (not yet tried [?]).
 

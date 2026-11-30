@@ -21,4 +21,4 @@ add_executable(TTInputTest input_test.cpp ../adapter.cpp ../info.cpp
     ${CMAKE_SOURCE_DIR}/runtime/host/input.cpp ${CMAKE_SOURCE_DIR}/runtime/host/pad_map.cpp)
 target_include_directories(TTInputTest PRIVATE .. ${CMAKE_SOURCE_DIR}/runtime)
 sky_add_tests(TTVoiceDiscTest TTInputTest)
-set_tests_properties(TTInputTest PROPERTIES ENVIRONMENT "SKY_PRESS_FILE=")
+set_tests_properties(TTInputTest PROPERTIES ENVIRONMENT "ARKEYAN_PRESS_FILE=")

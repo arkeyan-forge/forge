@@ -54,10 +54,10 @@ script+=",pad=down*0.1:96,pad=right*0.1:96.5,pad=right*0.1:97,pad=right*0.1:97.5
 script+=",pad=down*0.1:99,pad=right*0.1:99.5,pad=right*0.1:100,pad=right*0.1:100.5"
 script+=",shot=filters_set:103,pad=b:104,shot=tags:105,click=290/254:106,shot=one_tag_less:107"
 script+=",pad=start:108,pad=down*0.1:108.5,pad=down*0.1:109,pad=a:110,pad=b:111,shot=cleared:112"
-env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null SKY_LANGUAGE=$language \
-  SKYLANDERS_DATA="$R/data" SKY_SETTINGS="$R/none.ini" SKY_LAUNCHER_INI="$R/none.ini" SKY_COLLECTION="$R/collection" \
-  SKY_SAVE_DIR="$R/save" SKY_LOG="$R/game.log" SKY_SKIP_MOVIES=1 SKY_PRESS="$press" SKY_PORTAL=emulated \
-  SKY_PORTAL_LOG=1 SKY_TOYBOX_SCRIPT="$script" SKY_TOYBOX_SHOTS="$R/shots" \
+env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null ARKEYAN_LANGUAGE=$language \
+  ARKEYAN_DATA="$R/data" ARKEYAN_SETTINGS="$R/none.ini" ARKEYAN_LAUNCHER_INI="$R/none.ini" ARKEYAN_COLLECTION="$R/collection" \
+  ARKEYAN_SAVE_DIR="$R/save" ARKEYAN_LOG="$R/game.log" ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS="$press" ARKEYAN_PORTAL=emulated \
+  ARKEYAN_PORTAL_LOG=1 ARKEYAN_TOYBOX_SCRIPT="$script" ARKEYAN_TOYBOX_SHOTS="$R/shots" \
   nice "$exe" --vsync 0 --fps-limit 30 "$iso" > "$R/log" 2>&1 &
 pid=$!; echo $pid > "$R/pid"
 (sleep "${SEARCH_SECONDS:-120}"; kill $pid 2>/dev/null; sleep 3; kill -9 $pid 2>/dev/null) > /dev/null 2>&1 &

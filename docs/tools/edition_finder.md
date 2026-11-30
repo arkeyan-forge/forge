@@ -95,7 +95,7 @@ it was shown, with both discs' images dumped by `tools/xexdump` into `private/`:
 `SUPERCHARGERS_ISO=<disc> ArkeyanEditionTest`: either disc is its own release.
 
 ## How to verify
-- Disc-free report checks: `cmake -S . -B build-check -G Ninja -DSKY_TESTS_ONLY=ON`, then
+- Disc-free report checks: `cmake -S . -B build-check -G Ninja -DARKEYAN_TESTS_ONLY=ON`, then
   `ninja -C build-check ArkeyanEditionTest`. Run `build-check/tools/arkeyan-builder/ArkeyanEditionTest . build-check/edition-test`
   with `SSA_ISO`, `GIANTS_ISO`, `SWAPFORCE_ISO` and `TRAPTEAM_ISO` unset. Invented metadata and words cover absent,
   present, empty and comment-only reference files, unchanged supported reports, unknown-code refusal, complete

@@ -45,7 +45,7 @@ style yet [?]) come from two pictures named in the fonts, which
 How (about 1 h): the two archives extracted from the disc (`tools/shaders/xdvdfs.py`) into `private/superchargers/disc/`, their pictures
 listed and their stored pixels written by a scratch tool on `runtime/host/art/alchemy_archive.cpp` (`private/superchargers/scratch/fonts/`),
 untiled, the opaque components' boxes printed and a picture of the body image looked at to name them.
-Proof (run `scU2`, a continue into the Academy, 2560x1080, `SKY_GLYPHS_SCRIPT=ps5:122,switch:130,key:138,xbox360:146`, Start at 118 s):
+Proof (run `scU2`, a continue into the Academy, 2560x1080, `ARKEYAN_GLYPHS_SCRIPT=ps5:122,switch:130,key:138,xbox360:146`, Start at 118 s):
 `body font buttons 128x209 found in guest memory at AC6D6000`, `info font buttons 256x168 found ... at AC57A000`, each `drawn as`
 keyboard, playstation, nintendo, keyboard, xbox360; the pause menu's hints in the shots: cross, circle, triangle; B, A, X (Nintendo, by
 position); Space, X, V keycaps; the 360's A, B, Y.
@@ -59,8 +59,8 @@ phrase list of `prompt_text.h`). `ui/StartScreen_2015_<lang>.lng` ("Press Start 
 what the title draws, and is left. The intern is `sub_82455A88` (called by the TSTR helper `sub_824AD660`, Swap Force's
 `sub_82433D90` at shape 1.00; Imaginators' intern instruction for instruction), the font's character lookup `sub_826A4548`
 (Swap Force's `sub_82553E48`, shape 0.82). The prompt is drawn in the info font, whose image has the empty corner of Swap
-Force's: the adapter adds the same Start cell. Proof (runs `sc-en1`, `sc-de1`, `SKY_LANGUAGE=en|de`,
-`SKY_GLYPHS_SCRIPT=ps5:110,key:135,xbox360:160`; frames in `private/start-glyph/shots/`): "Press" / "Drücke" followed by the
+Force's: the adapter adds the same Start cell. Proof (runs `sc-en1`, `sc-de1`, `ARKEYAN_LANGUAGE=en|de`,
+`ARKEYAN_GLYPHS_SCRIPT=ps5:110,key:135,xbox360:160`; frames in `private/start-glyph/shots/`): "Press" / "Drücke" followed by the
 ENTER keycap, the PlayStation OPTIONS button and the 360's ▶.
 
 ## World prompts (2026-11-05) [Alchemy] [SuperChargers] [V]
@@ -86,7 +86,7 @@ coordinates spread over its bounding box (`uAxis` 0, `vAxis` 1, v flipped). The 
 | `keyboard` | a white keycap pill, "E" (the default RB key) |
 | `xbox360` | the game's white pill with "RB" in cyan, unchanged |
 
-Run: `private/runs/p3d-scF-{playstation,keyboard,xbox360}`, the lobby test's save, `SKY_PRESS` A to the menus, `lup:165:9`, `SKY_GPU_SNAPSHOT_SECONDS=190`.
+Run: `private/runs/p3d-scF-{playstation,keyboard,xbox360}`, the lobby test's save, `ARKEYAN_PRESS` A to the menus, `lup:165:9`, `ARKEYAN_GPU_SNAPSHOT_SECONDS=190`.
 
 **Mash prompts (issue #94).** The shared `engines/alchemy/mash_prompts.h` now registers the A/B/X/Y mash models
 for this adapter as well as Imaginators'. Their mesh fingerprints are derived from the installed assets at startup;

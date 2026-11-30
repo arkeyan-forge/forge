@@ -7,7 +7,7 @@
 //   swiftc -O tools/perf/live_resize.swift -o <scratch>/live_resize
 //   <scratch>/live_resize <pid> <out dir> [seconds] [frame times file]
 //
-// With the game's SKY_FRAME_TIMES file it prints the drag's start and end on that file's clock (ms since start), so
+// With the game's ARKEYAN_FRAME_TIMES file it prints the drag's start and end on that file's clock (ms since start), so
 // `tools/perf/frames.py`-style gaps can be read for the drag window.
 import AppKit
 import CoreGraphics
@@ -36,7 +36,7 @@ func gameWindow() -> (id: CGWindowID, bounds: CGRect)? {
     return best.map { (id: $0.0, bounds: $0.1) }
 }
 
-// The last frame's time in the SKY_FRAME_TIMES file (ms since the game's start), to put this tool's clock on it.
+// The last frame's time in the ARKEYAN_FRAME_TIMES file (ms since the game's start), to put this tool's clock on it.
 func lastFrameMs() -> Double? {
     guard let path = framesFile, let text = try? String(contentsOfFile: path, encoding: .utf8) else { return nil }
     return text.split(separator: "\n").last.flatMap { Double($0.split(separator: " ").first ?? "") }

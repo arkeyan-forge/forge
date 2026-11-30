@@ -7,9 +7,9 @@ Code: `runtime/host/settings.cpp` (parser), `runtime/main.cpp` (applies it), `ru
 [../porting/debugging.md](../porting/debugging.md).
 
 **Precedence, highest first: the command line (`"Skylanders Spyro's Adventure" [options] [<disc image .iso>]`; Giants: `"Skylanders Giants"`), then the
-`SKY_*` variables that mirror a setting (`SKY_LANGUAGE`, `SKY_VOICE_LANGUAGE`, `SKY_TOYBOX_AUTO_OPEN`, `SKY_KEEP_REAL_COPIES`,
-`SKY_TEXTURE_DUMP`, `SKY_TEXTURE_PACKS`), then `launcher.ini` (or the file `SKY_SETTINGS` / `SKY_LAUNCHER_INI` names),
-then the defaults.** (The older `SSA_*` names, such as `SSA_LANGUAGE`, still work; `SKY_*` wins when both are set.) `launcher.ini` is shared with Arkeyan Launcher; its game section is the game's id (`[ssa]`, `[giants]`).
+`ARKEYAN_*` variables that mirror a setting (`ARKEYAN_LANGUAGE`, `ARKEYAN_VOICE_LANGUAGE`, `ARKEYAN_TOYBOX_AUTO_OPEN`, `ARKEYAN_KEEP_REAL_COPIES`,
+`ARKEYAN_TEXTURE_DUMP`, `ARKEYAN_TEXTURE_PACKS`), then `launcher.ini` (or the file `ARKEYAN_SETTINGS` / `ARKEYAN_LAUNCHER_INI` names),
+then the defaults.** (The older `SKY_*` and `SSA_*` names, such as `SKY_LANGUAGE` for `ARKEYAN_LANGUAGE`, still work; `ARKEYAN_*` wins, then `SKY_*`.) `launcher.ini` is shared with Arkeyan Launcher; its game section is the game's id (`[ssa]`, `[giants]`).
 
 At startup the effective configuration is logged on one line, for example:
 
@@ -37,27 +37,27 @@ Options take their value as the next argument or after `=` (`--scale 3`, `--scal
 | (settings file only) | 0, 1 | 0 | `[video] reduce_motion` (or `[<game id>.video]`): the in-game messages and achievements fade in and out without sliding ([ingame_ui.md](../runtime/host/ingame_ui.md#motion)) |
 | (settings file only) | 0 to 100 | 100 | `[<game id>.audio] volume` (or `[audio] volume`; the game's own section wins): the master volume; the F3 menu changes it |
 | (settings file only) | 0, 1 | 1 | `[<game id>.audio] portal_sound` (or `[audio] portal_sound`): the traps' voices from the Traptanium speaker, on the real portal or mixed into the computer's audio at the game's volume; 0 silences both ([portal.md](../runtime/host/portal.md), "The speaker"). The F3 menu and Trap Team's launcher page change it |
-| (settings file only) | auto, stereo, 5.1 | auto | `[<game id>.audio] speakers` (or `[audio] speakers`; env `SKY_SPEAKERS`): the audio output's layout; auto is 5.1 when the output device has 6 channels or more, else stereo. Applies at the next start ([audio_xma_xaudio.md](../runtime/xbox360/audio_xma_xaudio.md#51-the-speakers-setting)). The F3 menu changes it |
+| (settings file only) | auto, stereo, 5.1 | auto | `[<game id>.audio] speakers` (or `[audio] speakers`; env `ARKEYAN_SPEAKERS`): the audio output's layout; auto is 5.1 when the output device has 6 channels or more, else stereo. Applies at the next start ([audio_xma_xaudio.md](../runtime/xbox360/audio_xma_xaudio.md#51-the-speakers-setting)). The F3 menu changes it |
 | (settings file only) | 0, 1 | 0 | `[video] skip_intro_movies` (skip the start-up logos, never the story movies) |
-| `--texture-dump N` | 0, 1 | 0 | `[video] texture_dump` (or `SKY_TEXTURE_DUMP`): writes the game's textures as DDS files ([texture_packs.md](../runtime/gpu/texture_packs.md)) |
-| `--texture-packs N` | 0, 1 | 1 | `[video] texture_packs` (or `SKY_TEXTURE_PACKS`): replaces textures with the files of the game's `textures/` folder (not `textures-hd/`) |
-| (settings file only) | 0, 1 | 1 | `[<game id>] hd_textures` (or `SKY_HD_TEXTURES`): reads `textures-hd/`, the HD textures the launcher made from the disc; alone decides it ([texture_packs.md](../runtime/gpu/texture_packs.md)) |
+| `--texture-dump N` | 0, 1 | 0 | `[video] texture_dump` (or `ARKEYAN_TEXTURE_DUMP`): writes the game's textures as DDS files ([texture_packs.md](../runtime/gpu/texture_packs.md)) |
+| `--texture-packs N` | 0, 1 | 1 | `[video] texture_packs` (or `ARKEYAN_TEXTURE_PACKS`): replaces textures with the files of the game's `textures/` folder (not `textures-hd/`) |
+| (settings file only) | 0, 1 | 1 | `[<game id>] hd_textures` (or `ARKEYAN_HD_TEXTURES`): reads `textures-hd/`, the HD textures the launcher made from the disc; alone decides it ([texture_packs.md](../runtime/gpu/texture_packs.md)) |
 | `--original-resolution N` | 0, 1 | 0 | `[<game id>.video] original_resolution` (Arkeyan Launcher's per-game video section; `[video] original_resolution` too, the game's section wins). [SwapForce] 0: the 3D at the frame's size (1280x720 before the resolution scale); 1: the console's 1040x620 (81 %) stretched to the frame. No effect in SSA and Giants, whose 3D already fills the frame |
 | `--edge-smoothing M` | auto, game, light, off | auto | `[<game id>.video] edge_smoothing` (`[video]` too, the game's section wins) [SwapForce] [TrapTeam]: the game's FXAA pass. `game` leaves it as the game sets it, `light` filters only strong edges (contrast threshold 0.5, minimum 0.2), `off` draws a plain copy. **auto (not chosen): light from resolution scale 2 in a level, game at scale 1 and on the title and the game's menus** (`game::InMenuLevel`); a chosen value stays whatever the scale. The launcher and the F3 menu call the three values Game, Gentle and None. Only a game with a known FXAA pass (`HostKernelPixelShader`; SSA and Giants have none): the setting does nothing there and the F3 menu has no row for it ([edge smoothing](#edge-smoothing)) |
-| (none) | off, fsr3 | off | `[<game id>.video] upscaler` (`[video]` too; or `SKY_UPSCALER`): AMD FSR 3.1 upscales the 3D scene to the window's scale; the scene's own scale comes from `fsr_quality` ([upscaling.md](../runtime/gpu/upscaling.md)). The F3 menu switches it at once, except in a game whose scene was full size at the start (Swap Force, Trap Team, SuperChargers, Imaginators with FSR off): there at the next start |
-| (none) | native, quality, balanced, performance, ultra_performance | quality | `[<game id>.video] fsr_quality` (or `SKY_FSR_QUALITY`): `native` (AMD's Native AA) keeps the scene at the window's scale, FSR as anti-aliasing (frame generation at full size); the others: the scene's scale is the window's scale over FSR's ratio (1.5, 1.7, 2, 3), rounded to a whole scale: at 1440p every preset renders at x1, at 4K quality to performance at x2 |
-| (settings file only) | d3d12, vulkan | d3d12 | `[<game id>.video] gpu_backend` (`[video]` too, the game's section wins) [Windows]: the graphics API, tried first; when it makes no device (or the shader cache has no DXIL, for D3D12) the game starts the other and logs why (`[gpu] D3D12 did not start (no device was created): trying Vulkan`). `SKY_GPU_BACKEND=d3d12\|vulkan` forces one, with no fallback. When D3D12 shows nothing at the start, the game writes `vulkan` here and `gpu_backend_note` (why, for the launcher) and restarts once (0.9.6). Ignored on macOS, Linux and Xbox. The launcher's Video tab (Windows only) and the F3 menu set it ([plume_backends.md](../runtime/gpu/plume_backends.md)) |
+| (none) | off, fsr3 | off | `[<game id>.video] upscaler` (`[video]` too; or `ARKEYAN_UPSCALER`): AMD FSR 3.1 upscales the 3D scene to the window's scale; the scene's own scale comes from `fsr_quality` ([upscaling.md](../runtime/gpu/upscaling.md)). The F3 menu switches it at once, except in a game whose scene was full size at the start (Swap Force, Trap Team, SuperChargers, Imaginators with FSR off): there at the next start |
+| (none) | native, quality, balanced, performance, ultra_performance | quality | `[<game id>.video] fsr_quality` (or `ARKEYAN_FSR_QUALITY`): `native` (AMD's Native AA) keeps the scene at the window's scale, FSR as anti-aliasing (frame generation at full size); the others: the scene's scale is the window's scale over FSR's ratio (1.5, 1.7, 2, 3), rounded to a whole scale: at 1440p every preset renders at x1, at 4K quality to performance at x2 |
+| (settings file only) | d3d12, vulkan | d3d12 | `[<game id>.video] gpu_backend` (`[video]` too, the game's section wins) [Windows]: the graphics API, tried first; when it makes no device (or the shader cache has no DXIL, for D3D12) the game starts the other and logs why (`[gpu] D3D12 did not start (no device was created): trying Vulkan`). `ARKEYAN_GPU_BACKEND=d3d12\|vulkan` forces one, with no fallback. When D3D12 shows nothing at the start, the game writes `vulkan` here and `gpu_backend_note` (why, for the launcher) and restarts once (0.9.6). Ignored on macOS, Linux and Xbox. The launcher's Video tab (Windows only) and the F3 menu set it ([plume_backends.md](../runtime/gpu/plume_backends.md)) |
 | `--input D` | auto, keyboard, gamepad | auto | `[input] device` |
 | `--gamepad GUID` | SDL GUID (`--list-gamepads`) | the first one | `[input] gamepad` |
 | `--key ACTION=KEY` | SDL scancode name: a key's **place** (`W` is where a US keyboard prints W, Z on AZERTY) | see below | `[input] key_<action>`, then `[<game id>.input] key_<action>` (Arkeyan Launcher's per-game keys; the game's section wins) |
 | `--pad BUTTON=BUTTON` | a pad button, or `none`: `rb=b` makes RB do B's job | every button its own | `[<game id>.input] pad_<button>` (Arkeyan Launcher's Controller tab; `[input] pad_<button>` too, the game's section wins). Buttons: `a b x y lb rb lt rt start back ls rs dpad_up dpad_down dpad_left dpad_right` |
 | `--rumble S` | off, low, normal, strong | normal | `[<game id>.input] rumble_p1` / `rumble_p2` (Player 1, Player 2; `[input]` too): the strength of the vibration the game asks for ([input.md](../runtime/xbox360/input.md), "Remapping and rumble") |
-| `--nightmare-from-start N` | 0, 1 | 0 | `[swapforce] nightmare_from_start`, `[trapteam] nightmare_from_start`, `[imaginators] nightmare_from_start` (or `SKY_NIGHTMARE_FROM_START`) [SwapForce] [TrapTeam] [Imaginators]: the Nightmare difficulty is offered before the story is beaten; the save is not changed ([history.md](../../games/swapforce/docs/history.md), "Nightmare difficulty"; [Imaginators'](../../games/imaginators/docs/status.md) and [Trap Team's status](../../games/trapteam/docs/status.md), "Nightmare"). The other games ignore it with a line in the log: Spyro's Adventure and Giants have no Nightmare, SuperChargers offers it from the start |
+| `--nightmare-from-start N` | 0, 1 | 0 | `[swapforce] nightmare_from_start`, `[trapteam] nightmare_from_start`, `[imaginators] nightmare_from_start` (or `ARKEYAN_NIGHTMARE_FROM_START`) [SwapForce] [TrapTeam] [Imaginators]: the Nightmare difficulty is offered before the story is beaten; the save is not changed ([history.md](../../games/swapforce/docs/history.md), "Nightmare difficulty"; [Imaginators'](../../games/imaginators/docs/status.md) and [Trap Team's status](../../games/trapteam/docs/status.md), "Nightmare"). The other games ignore it with a line in the log: Spyro's Adventure and Giants have no Nightmare, SuperChargers offers it from the start |
 | `--glyphs G` | auto, xbox, xbox360, xboxone, playstation, nintendo, keyboard | auto (Xbox: xboxone) | `[input] glyphs` |
-| `--language C` | SSA: en fr de es it nl sv no da fi; Giants: en fr de es es-419 it nl pt sv no da fi; Swap Force: en fr (others show English); Trap Team: en fr de es es-419 it nl pt sv no da fi pl ru cs ja ko zh tr (the languages of the disc: Arkeyan Launcher lists those only) | the game's | `[<game id>] language` (or `SKY_LANGUAGE`); Giants: [boot.md](../../games/giants/docs/boot.md#text-language), Trap Team: [boot.md](../../games/trapteam/docs/boot.md#language) |
-| `--voice-language C` | SSA: the same codes; Giants: en fr de es es-419 it nl pt sv no da fi; Swap Force: en fr; Trap Team: en de fr nl, only when speech in that language is on the mounted disc | SSA: English; Giants, Swap Force, Trap Team: the text's | `[<game id>] voice_language` (or `SKY_VOICE_LANGUAGE`); Trap Team detects speech in character archives, using `character/Init_Setup.bld` (then `permanent/global.bld`) for the regional text languages; absent speech logs a fallback to following text. [Trap Team checks](../../games/trapteam/docs/boot.md#lb-and-independent-voices), [Giants](../../games/giants/docs/boot.md#voice-language), [Swap Force](../../games/swapforce/docs/boot.md) |
-| (none) | 0, 1 | 1 | `[portal] toybox_auto_open` (or `SKY_TOYBOX_AUTO_OPEN`) |
-| (none) | 0, 1 | 0 | `[portal] keep_real_copies` (or `SKY_KEEP_REAL_COPIES`) |
+| `--language C` | SSA: en fr de es it nl sv no da fi; Giants: en fr de es es-419 it nl pt sv no da fi; Swap Force: en fr (others show English); Trap Team: en fr de es es-419 it nl pt sv no da fi pl ru cs ja ko zh tr (the languages of the disc: Arkeyan Launcher lists those only) | the game's | `[<game id>] language` (or `ARKEYAN_LANGUAGE`); Giants: [boot.md](../../games/giants/docs/boot.md#text-language), Trap Team: [boot.md](../../games/trapteam/docs/boot.md#language) |
+| `--voice-language C` | SSA: the same codes; Giants: en fr de es es-419 it nl pt sv no da fi; Swap Force: en fr; Trap Team: en de fr nl, only when speech in that language is on the mounted disc | SSA: English; Giants, Swap Force, Trap Team: the text's | `[<game id>] voice_language` (or `ARKEYAN_VOICE_LANGUAGE`); Trap Team detects speech in character archives, using `character/Init_Setup.bld` (then `permanent/global.bld`) for the regional text languages; absent speech logs a fallback to following text. [Trap Team checks](../../games/trapteam/docs/boot.md#lb-and-independent-voices), [Giants](../../games/giants/docs/boot.md#voice-language), [Swap Force](../../games/swapforce/docs/boot.md) |
+| (none) | 0, 1 | 1 | `[portal] toybox_auto_open` (or `ARKEYAN_TOYBOX_AUTO_OPEN`) |
+| (none) | 0, 1 | 0 | `[portal] keep_real_copies` (or `ARKEYAN_KEEP_REAL_COPIES`) |
 | `--list-gamepads` | | | prints `GUID  name` per connected gamepad and quits |
 | `--portal-probe` | | | prints one JSON line per real portal found and quits ([portal_probe.md](../runtime/host/portal_probe.md)) |
 | `--version` | | | prints the version and build and quits |
@@ -115,7 +115,7 @@ Example:
   their bars. The Toy Box and the F3 menu stay whole (letterboxed).
   ([ultrawide.md](../runtime/gpu/ultrawide.md), "Narrower than 16:9: fill").
 - **`fullscreen`**: the SDL window is created fullscreen on the desktop (no display mode change).
-- **`window_size`** and **`window_last`** (launcher issue #135): the window opens at `window_size` (`1600x900`; an `X` works too), else at `window_last`, else at 1280x720, never larger than the display's usable area (a size kept from a bigger screen) and never smaller than 640x360, its minimum by hand too (a smaller value is raised, a malformed one is warned about and ignored). At quit, a window neither fullscreen, maximised nor minimised writes its size to the game's `[<game id>.video] window_last` when it changed (`[gamemenu] window_last = 1600x900`); the log says the size made: `[display] window 1600x900`. `SKY_WINDOW_SIZE` (test runs) wins, is neither fitted nor held to the minimum, and nothing is remembered under it. The 3D scene's resolution stays `resolution_scale`: the present scales it to the window (`host/window_size.h`, `host/display.cpp`).
+- **`window_size`** and **`window_last`** (launcher issue #135): the window opens at `window_size` (`1600x900`; an `X` works too), else at `window_last`, else at 1280x720, never larger than the display's usable area (a size kept from a bigger screen) and never smaller than 640x360, its minimum by hand too (a smaller value is raised, a malformed one is warned about and ignored). At quit, a window neither fullscreen, maximised nor minimised writes its size to the game's `[<game id>.video] window_last` when it changed (`[gamemenu] window_last = 1600x900`); the log says the size made: `[display] window 1600x900`. `ARKEYAN_WINDOW_SIZE` (test runs) wins, is neither fitted nor held to the minimum, and nothing is remembered under it. The 3D scene's resolution stays `resolution_scale`: the present scales it to the window (`host/window_size.h`, `host/display.cpp`).
 - **`original_resolution`** [SwapForce] [TrapTeam]: Swap Force and Trap Team draw their 3D scene at 1040x620 and stretch it to the 1280x720
   frame (the console's 10 MB of EDRAM). By default the runtime asks the game for a 1280x720 scene (with a wide window, the
   scene at the window's shape, 720 high), so nothing is stretched; `1` keeps the console's picture. Read once at start
@@ -150,14 +150,14 @@ Example:
   ([testing.md](testing.md)).
 - **The F3 menu writes the settings** (2026-10-28): Volume, FPS counter, Debug screen, Fullscreen, Frame rate, the 30 FPS drop and Edge smoothing apply at once, Resolution
   scale, Texture filtering, VSync and Skip the start-up logos at the next start. Each is written to the game's own
-  `[<game id>.video]` / `[<game id>.audio]` in the file `SKY_SETTINGS` / `SKY_LAUNCHER_INI` names (so the launcher shows it); a
-  command-line option or `SKY_*` variable still wins for the run. [gamemenu.md](../runtime/host/gamemenu.md).
+  `[<game id>.video]` / `[<game id>.audio]` in the file `ARKEYAN_SETTINGS` / `ARKEYAN_LAUNCHER_INI` names (so the launcher shows it); a
+  command-line option or `ARKEYAN_*` variable still wins for the run. [gamemenu.md](../runtime/host/gamemenu.md).
   **A launcher left open while the game runs keeps its own copy** [?]: Arkeyan Launcher reads `launcher.ini` when it starts and not
   again when the game ends (its `launcher_ui.cpp`, `App::PollGame`, read 2026-11-02), so its page shows the values from before
   the menu's changes and its next save (PLAY, any setting) writes them back over them. The fix is the launcher's: read the file
   again when the game ends.
 - **`skip_intro_movies`**: 0 (default) or 1. Skips the start-up logos only (SSA: `legal`, `atvilogo`, `xpeclogo`, `tfb`,
-  `Movie_Update` ends each after its first frame, as `SKY_SKIP_MOVIES` does; Giants: `atvinewlogo_640`,
+  `Movie_Update` ends each after its first frame, as `ARKEYAN_SKIP_MOVIES` does; Giants: `atvinewlogo_640`,
   `tfb_logo_640x456`, made one frame long at `BinkOpen`; Trap Team: the same two, 2026-11-02, before which its switch did nothing) and logs `[movie] skipped <name>`. The
   story movies always play. The launcher's Settings > Graphics has the same switch.
 - **`input`**: `auto` reads the keyboard and the gamepad, `keyboard` only the keyboard, `gamepad` only the gamepad.
@@ -242,7 +242,7 @@ or triggers on the keyboard.)
   in the collection, synced with the toy each time it is put on; the game plays the copy and every save also goes to the
   toy. [portal.md](../runtime/host/portal.md#copies-of-real-toys-portal-keep_real_copies).
 
-`SKY_SETTINGS=<file>` (or `SKY_LAUNCHER_INI=<file>`) makes the runtime use that file instead of the player's
+`ARKEYAN_SETTINGS=<file>` (or `ARKEYAN_LAUNCHER_INI=<file>`) makes the runtime use that file instead of the player's
 `launcher.ini`; a missing or empty file means none, so the defaults apply. Every test run sets it
 ([testing.md](testing.md#isolation-every-game-run)).
 
@@ -257,7 +257,7 @@ Everything the game, the launcher and Arkeyan-Builder keep for the player is und
 | macOS | `~/Library/Application Support/Skylanders` |
 | Linux | `$XDG_DATA_HOME/Skylanders`, by default `~/.local/share/Skylanders` |
 
-`SKYLANDERS_DATA=<folder>` replaces the root (tests). **Portable mode**: a file `portable.txt` next to the launcher (on macOS, next to the
+`ARKEYAN_DATA=<folder>` replaces the root (tests). **Portable mode**: a file `portable.txt` next to the launcher (on macOS, next to the
 `.app`) makes `<that folder>/data` the root: every setting, save, figure, log and built game goes there, for the launcher and the games it starts
 ([platforms/data_folders.md](platforms/data_folders.md#portable-mode)). Inside:
 
@@ -272,9 +272,9 @@ Everything the game, the launcher and Arkeyan-Builder keep for the player is und
 | `SSA/saves/`, `SSA/saves-backup/`, `SSA/pipelines.bin`, `SSA/portal.txt` | its saves, the previous versions kept before each save is replaced (`[saves]` below), pipeline list and last portal |
 | `SSA/figures/`, `SSA/portraits/`, `SSA/launcher-cache/` | its figure dumps from before the collection, its toys' portraits and its logo, background and title icon, read from the player's disc ([game_art.md](../runtime/host/game_art.md)) |
 | `SSA/Arkeyan.log`, `SSA/Arkeyan.prev.log` | its log and the previous session's |
-| `SSA/achievements.txt`, `SSA/playtime.txt` | the achievements the game unlocked (`<id> <unix time>` per line) and its play time (`total=` seconds, `last_end=` unix time, `sessions=`), written by the runtime and read by Arkeyan Launcher ([xam.md](../runtime/xbox360/xam.md#achievements)); `SKY_SAVE_DIR` holds them in test runs |
-| `SSA/presence.txt` | the running game's Discord presence for Arkeyan Launcher: `level=<id>` (the exact `game::LevelStarted` id, empty before the first level), `menu=1` for the title/front end or `0` otherwise (`game::InMenuLevel`), and `players=1` or `2` while the Toy Box's `p2` character seat is occupied (virtual or physical). Each key has its own line. This is seat occupancy, not a controller connection or the game's join/drop-out state; it follows the existing seat mapping rather than counting portal tags, items or vehicles. Written at startup and on changes, atomically through a temporary sibling and rename; seat changes are flushed by the Toy Box link worker even when the link is disabled. Lives beside achievements and play time in the per-game player profile folder (`datadir::PlayerGame`), or `SKY_SAVE_DIR` when set. The launcher should read it only for a running game; it can remain after exit. |
-| `Imaginators/chests.txt`, `Imaginators/chests_add.txt` | [Imaginators] the Imaginite chests the launcher adds ([status.md](../../games/imaginators/docs/status.md#imaginite-chests-from-the-launcher-launcher-152-2026-11-18-imaginators-v)): `chests.txt`, written by the game each time a game enters a zone, `slot=` (the save slot played last, from 0), `pile=` (its chests not opened yet), one `pile.<kind>=` per kind (`imaginite`, `copper`, `bronze`, `silver`, `gold`, `platinum`, `toy_bronze`, `toy_silver`, `toy_gold`), `pile.other=`, `limit=99`; `chests_add.txt`, written by the launcher atomically, `slot=` and one `<kind>=` per kind. The game claims it by renaming it the next time that slot enters the Academy, adds the chests (at most 99 in the pile) and removes it; a request for another slot waits; deleting it cancels. Beside `presence.txt` (`SKY_SAVE_DIR` in test runs). |
+| `SSA/achievements.txt`, `SSA/playtime.txt` | the achievements the game unlocked (`<id> <unix time>` per line) and its play time (`total=` seconds, `last_end=` unix time, `sessions=`), written by the runtime and read by Arkeyan Launcher ([xam.md](../runtime/xbox360/xam.md#achievements)); `ARKEYAN_SAVE_DIR` holds them in test runs |
+| `SSA/presence.txt` | the running game's Discord presence for Arkeyan Launcher: `level=<id>` (the exact `game::LevelStarted` id, empty before the first level), `menu=1` for the title/front end or `0` otherwise (`game::InMenuLevel`), and `players=1` or `2` while the Toy Box's `p2` character seat is occupied (virtual or physical). Each key has its own line. This is seat occupancy, not a controller connection or the game's join/drop-out state; it follows the existing seat mapping rather than counting portal tags, items or vehicles. Written at startup and on changes, atomically through a temporary sibling and rename; seat changes are flushed by the Toy Box link worker even when the link is disabled. Lives beside achievements and play time in the per-game player profile folder (`datadir::PlayerGame`), or `ARKEYAN_SAVE_DIR` when set. The launcher should read it only for a running game; it can remain after exit. |
+| `Imaginators/chests.txt`, `Imaginators/chests_add.txt` | [Imaginators] the Imaginite chests the launcher adds ([status.md](../../games/imaginators/docs/status.md#imaginite-chests-from-the-launcher-launcher-152-2026-11-18-imaginators-v)): `chests.txt`, written by the game each time a game enters a zone, `slot=` (the save slot played last, from 0), `pile=` (its chests not opened yet), one `pile.<kind>=` per kind (`imaginite`, `copper`, `bronze`, `silver`, `gold`, `platinum`, `toy_bronze`, `toy_silver`, `toy_gold`), `pile.other=`, `limit=99`; `chests_add.txt`, written by the launcher atomically, `slot=` and one `<kind>=` per kind. The game claims it by renaming it the next time that slot enters the Academy, adds the chests (at most 99 in the pile) and removes it; a request for another slot waits; deleting it cancels. Beside `presence.txt` (`ARKEYAN_SAVE_DIR` in test runs). |
 | `SSA/launcher-cache/achievements/` | Arkeyan Launcher's cache of the game's achievements (`list.tsv` and one PNG each), read from the player's disc at its disc check |
 
 Presence also carries P1's character from the Toy Box's `p1` seat, for real, virtual and mixed portals:
@@ -285,22 +285,22 @@ incomplete progress omits the level; an empty or unidentified P1 seat omits all 
 previous character. Other player, item and vehicle seats do not supply P1's identity.
 The existing seat scan observes character and level changes about every 250 ms; it only posts the latest state.
 The Toy Box link worker coalesces those observations and atomically replaces the file only when the snapshot changes,
-including with `SKY_TOYBOX_LINK=0`; level-start writes retain the latest character. Startup clears any previous toy.
+including with `ARKEYAN_TOYBOX_LINK=0`; level-start writes retain the latest character. Startup clears any previous toy.
 [V] `ArkeyanPresenceTest` checks synthetic identities, optional levels, clearing, session reset, atomic replacement,
 unchanged snapshots and the disabled-link worker. [?] Live real-portal swaps and the launcher's catalogue display
 still need a player check; neither the game nor the launcher is needed for these unit tests.
 
-**The games folder** (`SKY_GAMES_DIR=<folder>`, set by Arkeyan Launcher from its Games folder setting): a game's big
+**The games folder** (`ARKEYAN_GAMES_DIR=<folder>`, set by Arkeyan Launcher from its Games folder setting): a game's big
 rebuildable files go to `<folder>/<Game>/` instead of `<root>/<Game>/`, so they can live on another drive:
 `textures-hd/` (the HD textures, written by Arkeyan-Builder and read by the game) and `gamedata/` (the copied game
 data). `datadir::GameFiles(id)` names that folder, `datadir::Game(id)` when the variable is empty or unset; everything
 else of the game (saves, settings, logs, portraits, `textures/`, `textures-dump/`) stays in `<root>/<Game>/`. The built
 game itself goes where the launcher's `--out` says. [V] `ArkeyanDatadirTest` checks both cases.
 
-The environment variables that name one file or folder keep winning over the root: `SKY_SETTINGS` and
-`SKY_LAUNCHER_INI` (the settings file), `SKY_SAVE_DIR` (saves, `pipelines.bin`, `portal.txt`), `SKY_COLLECTION`,
-`SKY_PORTRAITS`, `SKY_LOG`, `SKY_LAUNCHER_DATA` (the launcher's kits, see its `docs/install.md`). The player's profile
-(name, picture, XUID, and Player 2's) is `SKY_PLAYER_*` and `SKY_PLAYER2_*`: [profiles.md](../runtime/host/profiles.md). The Xbox signing
+The environment variables that name one file or folder keep winning over the root: `ARKEYAN_SETTINGS` and
+`ARKEYAN_LAUNCHER_INI` (the settings file), `ARKEYAN_SAVE_DIR` (saves, `pipelines.bin`, `portal.txt`), `ARKEYAN_COLLECTION`,
+`ARKEYAN_PORTRAITS`, `ARKEYAN_LOG`, `ARKEYAN_LAUNCHER_DATA` (the launcher's kits, see its `docs/install.md`). The player's profile
+(name, picture, XUID, and Player 2's) is `ARKEYAN_PLAYER_*` and `ARKEYAN_PLAYER2_*`: [profiles.md](../runtime/host/profiles.md). The Xbox signing
 certificate (`xbox-signing`, Xbox development only) stays in `<application data>/SSARecomp/xbox-signing`
 (`tools/xbox/package.sh`): it is a developer's key, not part of a player's data.
 
@@ -316,7 +316,7 @@ therefore leaves the previous save exactly as it was: a half-written file can ne
 did not change is not rewritten.
 
 Before it replaces a save, the runtime keeps the previous version in `<saves>-backup/<time>/` with the same relative
-paths (`00000002/Skylanders - Global Data/GLOBAL.DAT`). `<saves>` is `SSA/saves` (or `SKY_SAVE_DIR`), so the folder is
+paths (`00000002/Skylanders - Global Data/GLOBAL.DAT`). `<saves>` is `SSA/saves` (or `ARKEYAN_SAVE_DIR`), so the folder is
 `SSA/saves-backup`; `<time>` is `YYYYMMDD-HHMMSS` in local time, with `-2`, `-3`... when the same file changes twice in
 one second. Every backup logs one line: `[saves] backup 20261025-140322`. Two save files written in the same second
 share one backup folder. Rotation keeps the last 10 backups plus the newest one of each of the last 7 days; the rest is
@@ -338,8 +338,8 @@ The desktop runtime (Windows, macOS, Linux) writes everything it prints into **`
 
 The previous session's log is kept next to it as `Arkeyan.prev.log`. Every line is in the file as soon as it is
 printed (stderr is the file itself; a crash loses nothing), and the file can be read while the game runs; a terminal
-still sees the lines too. `SKY_LOG=<file>` writes that file instead (test runs: never the player's); an empty
-`SKY_LOG` writes no file. `--help`, `--version`, `--list-gamepads` and `--portal-probe` write no log. The Xbox (UWP)
+still sees the lines too. `ARKEYAN_LOG=<file>` writes that file instead (test runs: never the player's); an empty
+`ARKEYAN_LOG` writes no file. `--help`, `--version`, `--list-gamepads` and `--portal-probe` write no log. The Xbox (UWP)
 build has its own, `LocalState\Arkeyan.log`. Code: `runtime/host/log.cpp`.
 
 The first lines say what the game runs on (an integrated-GPU PC; the numbers are an example):
@@ -364,11 +364,11 @@ previous log and that block into one file ([gamemenu.md](../runtime/host/gamemen
 
 (`build` is the commit the runtime was configured from, `-dirty` with local changes; Wine adds `(Wine <version>)` to
 the system line.) Then every 10 s for the whole session, the `[perf]` lines (frame rate, frame time median and p95,
-where a frame's time goes, the GPU thread's busy share; `gpu/gpu.cpp`, `LogPerf`); `SKY_PERF_LOG=0` turns them off.
+where a frame's time goes, the GPU thread's busy share; `gpu/gpu.cpp`, `LogPerf`); `ARKEYAN_PERF_LOG=0` turns them off.
 
 ## Pending
 
-- `[portal] mode` and `place` are still passed through `SKY_PORTAL` / `SKY_PORTAL_PLACE` by the launcher; the runtime
+- `[portal] mode` and `place` are still passed through `ARKEYAN_PORTAL` / `ARKEYAN_PORTAL_PLACE` by the launcher; the runtime
   does not read them from `launcher.ini` itself.
 - The UWP (Xbox) build has no command line: it reads `LocalState\launcher.ini` (`[video]`, `[input]`, the game's own
   section (`[giants]`, `[<game id>.video]`...) and `[portal] mode`, written with console defaults at the first start;

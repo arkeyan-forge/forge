@@ -185,7 +185,7 @@ def keep(rundir, gamedir, name, shot, crashed=False):
     except OSError:
         lines = []
     pattern = re.compile(r"\[guard\]|Fault \(|Indirect call|SIGSEGV|SIGBUS|SIGABRT|assert|\berror\b|missing|"
-                         r"\[level\]|\[portal\] placed|\[movie\]|SKY_LEVEL", re.I)
+                         r"\[level\]|\[portal\] placed|\[movie\]|ARKEYAN_LEVEL", re.I)
     matter = [l for l in lines if pattern.search(l) and "open \\" not in l][:200]
     tail = 300 if crashed else 30  # a crash or hang keeps the files it opened last and the stack
     with open(os.path.join(gamedir, "logs", safe + ".txt"), "w") as f:

@@ -75,11 +75,11 @@ after 115 gathered lines (1,011 commands, a draw of 4 vertices, 2 EFB copies), t
 
 ## Remote 1 [V] (2026-11-26)
 `WPADProbe` and `KPADRead` answered by the host ([remotes.md](../../../docs/runtime/wii/remotes.md)): the input
-manager finds remote 1 and reads one sample a frame. With `SKY_WII_PRESS=A@60+5` the game leaves the wrist-strap
+manager finds remote 1 and reads one sample a frame. With `ARKEYAN_WII_PRESS=A@60+5` the game leaves the wrist-strap
 screen: by frame 600 it draws the language menu (106 draws, 20 display lists a frame, where the strap screen has 3).
 
 ## The first frames [V] (2026-11-26)
-With the software renderer ([gx.md](../../../docs/runtime/wii/gx.md)) and `SKY_WII_PRESS=A@60+5,A@1400+5` (A on the
+With the software renderer ([gx.md](../../../docs/runtime/wii/gx.md)) and `ARKEYAN_WII_PRESS=A@60+5,A@1400+5` (A on the
 strap screen, then on the language menu): the wrist-strap screen, the copyright screen, the loading screen, the
 language menu, the Activision movie and the title screen ("Press Any Button", its sky of clouds), as they should look,
 at about 7 frames a second on the CPU, in a window (Metal on the Mac).

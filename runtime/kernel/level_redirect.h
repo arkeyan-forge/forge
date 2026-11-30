@@ -3,9 +3,9 @@
 #include <string>
 #include <string_view>
 
-// SKY_LEVEL's file redirect (kernel/files.cpp RedirectLevel; the games whose levels are files: SSA, Giants, Trap Team).
+// ARKEYAN_LEVEL's file redirect (kernel/files.cpp RedirectLevel; the games whose levels are files: SSA, Giants, Trap Team).
 // `first` is the disc path of the redirected level's files up to the end of its name (game::Adapter::firstLevel, or
-// that path with the name SKY_LEVEL_FROM gives: a Battle Mode arena the menus start), `follows` the characters that may
+// that path with the name ARKEYAN_LEVEL_FROM gives: a Battle Mode arena the menus start), `follows` the characters that may
 // follow the name ('\0': the path ends there). Every place of `path` where `first` appears, followed by one of them, has
 // the name replaced by `level`.
 namespace levelredirect

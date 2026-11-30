@@ -5,23 +5,23 @@
 ## On the disc
 Xenos containers inside IGZ v8 files, themselves inside the `.arc`/`.bld` archives (IGA v11, little-endian; [game_art.md](../../../docs/runtime/host/game_art.md)).
 A walk of all 1916 archives (lane F, 2026-10-30) finds **862 distinct containers**: 412 vertex and 450 pixel shaders.
-The game also builds some at run time: of the 225 containers a run to the first level dumps (`SKY_DUMP_SHADERS`), **209 are byte for byte on the disc
+The game also builds some at run time: of the 225 containers a run to the first level dumps (`ARKEYAN_DUMP_SHADERS`), **209 are byte for byte on the disc
 and 16 are not** (compared by content: the names differ, the dump's are XXH3 of the container).
 
 ## How we extract it
 1. Disc containers: Arkeyan-Builder reads every `.arc`/`.bld` archive through `tools/arkeyan-builder/igz_shaders.cpp` (IGA v11 / IGZ v8), using `shaders=igz:all` in `games/trapteam/game.txt`. The original measured extraction used `private/trapteam/tools/shx` (not committed).
-2. Run-time containers: a run with `SKY_DUMP_SHADERS=<dir>` ([debugging.md](../../../docs/porting/debugging.md)).
+2. Run-time containers: a run with `ARKEYAN_DUMP_SHADERS=<dir>` ([debugging.md](../../../docs/porting/debugging.md)).
 3. Merge by content into one folder (the disc's files, plus a dump file only if no disc file has the same bytes: 862 + 16 = 878).
-4. **The movie pass:** a run with the intro movies played (not `SKY_SKIP_MOVIES`) and `SKY_DUMP_SHADERS`, 40 s offscreen, dumps Bink's two YUV to RGB shaders; add them to the merged folder (880).
+4. **The movie pass:** a run with the intro movies played (not `ARKEYAN_SKIP_MOVIES`) and `ARKEYAN_DUMP_SHADERS`, 40 s offscreen, dumps Bink's two YUV to RGB shaders; add them to the merged folder (880).
    Without them the logo and story movies are black (`[render] no translated vertex shader ... its draws are skipped`) [V].
-5. `SKY_GAME=trapteam tools/shaders/build_cache.sh <disc> <merged folder>` writes `private/trapteam/ppc/shader_cache.cpp`; configure again and relink.
+5. `ARKEYAN_GAME=trapteam tools/shaders/build_cache.sh <disc> <merged folder>` writes `private/trapteam/ppc/shader_cache.cpp`; configure again and relink.
 
 Result [V]: **878 of 878 translate (880 with the movie shaders), 0 without DXIL** (about 70 s). Before: 189 of the 225 dumped, 36 vertex shaders stopped on `TexCoord 8`.
 `TexCoord 8` needs location 17 in XenosRecomp (`patches/xenosrecomp.patch`) and in `d3d/shaders.cpp` `InputLocation`; 16 is the point size.
 The patch change makes the other games' caches stale too: they are not regenerated here.
 
 ## What it fixed in the first level (2026-10-30) [V]
-The frame of `level_313_tutorial`'s intro, 31 s after the level opens (same presses, `SKY_DUMP_FRAME=90` / `91`; before: frame 2091 of a run
+The frame of `level_313_tutorial`'s intro, 31 s after the level opens (same presses, `ARKEYAN_DUMP_FRAME=90` / `91`; before: frame 2091 of a run
 whose level opened at 58 s, after: frame 2241, level opened at 59.6 s): the left half of the picture was black and the right half dark, the
 character lacked its hat, feather and binoculars, and the ground. After, the whole frame is drawn (sky, palms, rocks, fence, purple goo,
 ground, shadows, the character complete). Nothing in the picture is worse.

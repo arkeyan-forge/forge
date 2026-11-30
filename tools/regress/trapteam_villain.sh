@@ -79,10 +79,10 @@ rm -rf "${root:?}/$traps"
 trap_dump=$R/collection/water-gulper-normal.sky
 
 run="env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-  SKYLANDERS_DATA='$R/data' SKY_SETTINGS='$R/none.ini' SKY_LAUNCHER_INI='$R/none.ini' SKY_COLLECTION='$R/collection' \
-  SKY_SAVE_DIR='$R/save' SKY_LOG='$R/game.log' SKY_SKIP_MOVIES=1 SKY_PORTAL=emulated SKY_PORTAL_LOG=1 \
-  SKY_PORTAL_PLACE='new:450,water-gulper-normal.sky' SKY_LANGUAGE='$language' \
-  SKY_TOYBOX_SCRIPT_FILE='$R/toybox.txt' SKY_TOYBOX_CLOCK=frames SKY_TOYBOX_SHOTS='$R/toybox' \
+  ARKEYAN_DATA='$R/data' ARKEYAN_SETTINGS='$R/none.ini' ARKEYAN_LAUNCHER_INI='$R/none.ini' ARKEYAN_COLLECTION='$R/collection' \
+  ARKEYAN_SAVE_DIR='$R/save' ARKEYAN_LOG='$R/game.log' ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_LOG=1 \
+  ARKEYAN_PORTAL_PLACE='new:450,water-gulper-normal.sky' ARKEYAN_LANGUAGE='$language' \
+  ARKEYAN_TOYBOX_SCRIPT_FILE='$R/toybox.txt' ARKEYAN_TOYBOX_CLOCK=frames ARKEYAN_TOYBOX_SHOTS='$R/toybox' \
   nice '$exe' --vsync 0 --fps-limit 30 '$iso' > '$R/log' 2>&1 & pid=\$!; echo \$pid > '$R/pid'
   (exec 3>&-; sleep ${TRAPTEAM_SECONDS:-600}; kill \$pid; sleep 3; kill -9 \$pid) > /dev/null 2>&1 & timer=\$!
   '$self' --drive '$R' \$pid

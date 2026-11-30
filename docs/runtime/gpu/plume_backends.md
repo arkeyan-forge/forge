@@ -15,14 +15,14 @@ Class **[Xbox]** (host side; nothing here is game-specific).
 | Platform | plume backend | Window surface | Present-pass shaders |
 |---|---|---|---|
 | macOS | Metal (Metal 3 / macOS 13: tier-2 argument buffers) | `SDL_WINDOW_METAL`, `SDL_Metal_CreateView` layer | `present.metal` -> metallib (`xcrun metal`), embedded |
-| Windows desktop | the player's choice, **D3D12 by default** (0.9.5; Vulkan came first before): `[<game>.video] gpu_backend=d3d12\|vulkan` (the launcher's Video tab, the F3 menu), the other one when the chosen one makes no device; `SKY_GPU_BACKEND=vulkan\|d3d12` forces one, with no fallback (`gpu/gpu_backend.h`) | HWND | `present.hlsl` -> DXIL (signed by `embed_dxil.cmake`) and SPIR-V, both embedded |
+| Windows desktop | the player's choice, **D3D12 by default** (0.9.5; Vulkan came first before): `[<game>.video] gpu_backend=d3d12\|vulkan` (the launcher's Video tab, the F3 menu), the other one when the chosen one makes no device; `ARKEYAN_GPU_BACKEND=vulkan\|d3d12` forces one, with no fallback (`gpu/gpu_backend.h`) | HWND | `present.hlsl` -> DXIL (signed by `embed_dxil.cmake`) and SPIR-V, both embedded |
 | Linux | Vulkan (`PLUME_SDL3_VULKAN_ENABLED`) | `SDL_WINDOW_VULKAN`, SDL makes the surface | SPIR-V |
 | macOS, **test build** (`-DARKEYAN_MACOS_VULKAN=ON`) | Vulkan over MoltenVK, for the validation layers ([below](#strict-vulkan-drivers-the-validation-layer-run-v-2026-10-28)); never shipped | none under `SDL_VIDEO_DRIVER=offscreen` | SPIR-V |
 | Xbox (UWP) | D3D12 on a **CoreWindow** swap chain (`PLUME_D3D12_COREWINDOW`) | the app's CoreWindow, size chosen by the caller | DXIL |
 
 `present.hlsl` entry points: `PresentVS` (vs_6_0), `PresentPS` (ps_6_0), `ReadbackCS` / `ReadbackRawCS` (cs_6_0), `ResolveDepthPS`, `OverlayPS`; Vulkan vertex shader compiled with `-spirv -fvk-invert-y`.
 Output is a swapchain (vsync on, resized with the window) or, when the window has no native surface (SDL's `offscreen` video driver: no Metal view), an **offscreen render target paced at 60 Hz**: the whole GPU path
-still runs with nothing on screen (`SKY_GPU_SNAPSHOT`, `ReadbackOutput`). On Linux SDL's offscreen driver gives plume a Vulkan swapchain, so use `SKY_DUMP_FRAME` there.
+still runs with nothing on screen (`ARKEYAN_GPU_SNAPSHOT`, `ReadbackOutput`). On Linux SDL's offscreen driver gives plume a Vulkan swapchain, so use `ARKEYAN_DUMP_FRAME` there.
 
 ### Adapter and scale (`[gpu]` log lines)
 `[gpu] Vulkan on <name>, swapchain output` / `[gpu] adapter <name>: vendor XXXX, integrated|discrete..., N MB of video memory, driver V` / `[gpu] window WxH (W'xH' pixels), display WxH at P%` /
@@ -90,11 +90,11 @@ are the device's, not the swap chain's: one line (`... the device is gone, not r
 no rebuild. Unit rules in `ArkeyanSwapChainRecoveryTest`; no real DXGI failure was made here. F3 >
 Fullscreen goes through `SDL_SetWindowFullscreen`; the size change then rebuilds the swap chain (`needsResize`), and a
 refusal there takes the same way back.
-**Verify** [V] on this Mac, MoltenVK build (`-DARKEYAN_MACOS_VULKAN=ON`, below): `SKY_GPU_HEADLESS_SWAPCHAIN=1` keeps a
-swap chain under SDL's offscreen driver (MoltenVK's `VK_EXT_headless_surface`), and `SKY_GPU_TEST_ACQUIRE_FAIL=<n>[:lost]`
+**Verify** [V] on this Mac, MoltenVK build (`-DARKEYAN_MACOS_VULKAN=ON`, below): `ARKEYAN_GPU_HEADLESS_SWAPCHAIN=1` keeps a
+swap chain under SDL's offscreen driver (MoltenVK's `VK_EXT_headless_surface`), and `ARKEYAN_GPU_TEST_ACQUIRE_FAIL=<n>[:lost]`
 makes the next n acquires after the first frame fail as `OUT_OF_DATE` (or `SURFACE_LOST`) without asking the driver:
 ```sh
-SSA_ISO=<disc> SKY_GPU_HEADLESS_SWAPCHAIN=1 SKY_GPU_TEST_ACQUIRE_FAIL=8 BUILD=$PWD/build-vk tools/regress/vulkan_validation.sh acquire 45
+SSA_ISO=<disc> ARKEYAN_GPU_HEADLESS_SWAPCHAIN=1 ARKEYAN_GPU_TEST_ACQUIRE_FAIL=8 BUILD=$PWD/build-vk tools/regress/vulkan_validation.sh acquire 45
 ```
 n=8: the first rebuild, five fast ones, two frames waiting, then `frames again after 6 rebuilds` and 134-151 presents per
 5 s to the end. `3:lost`: `frames again after 3 rebuilds` (three surfaces made), then 150-162 presents per 5 s. Unit
@@ -105,7 +105,7 @@ came back.
 plume never set `IndependentBlendEnable`, so on D3D12 every target of a draw took target 0's blend and write mask
 (Metal and Vulkan always had them per target; plume's Vulkan device enables every feature the GPU has, `independentBlend`
 included). Now `IndependentBlendEnable = !logicOpEnabled` (D3D12 requires it off with a logic op), and the unused targets
-get D3D12's defaults. Where it was wrong (the six games' level frames on the Mac, `SKY_DUMP_DRAWS`, the `[dump]   target`
+get D3D12's defaults. Where it was wrong (the six games' level frames on the Mac, `ARKEYAN_DUMP_DRAWS`, the `[dump]   target`
 lines): Swap Force's tutorial decals (pixel shader `c3efbd6e0b41ae71`, three targets, blend 5/6) write target 2 with
 mask 3 and target 0 with mask 7, so D3D12 also wrote target 2's blue channel; no draw's targets differ in blend. And the
 runtime now masks the targets a pixel shader does not write ([render_bugs.md](render_bugs.md), Trap Team's title glow),
@@ -143,7 +143,7 @@ yet (offscreen has no swap chain); the `[perf] display` line on the owner's Mac 
 ## When D3D12 shows nothing: Vulkan instead [?] (2026-11-11, issue #27)
 A Windows player's Trap Team played its sound on a black screen in D3D12 (the 0.9.5 default) and worked in Vulkan (GPU and
 log not known yet). Whatever the cause, `gpu/first_frame.h` now guards D3D12's first frames, on desktop Windows only, when
-D3D12 runs as the **setting's choice** (not `SKY_GPU_BACKEND`, not after Init's own no-device fallback) on a window:
+D3D12 runs as the **setting's choice** (not `ARKEYAN_GPU_BACKEND`, not after Init's own no-device fallback) on a window:
 - **What counts as a frame**: a present that succeeded and whose command list's fence was then waited for (every fence wait
   goes through `WaitFence` in `gpu.cpp`). A present that returns `S_OK` while the GPU never finishes is no frame.
 - **A watch thread** samples the counters every 250 ms, so a GPU thread stuck in a fence wait or in a blocked `Present` is
@@ -153,8 +153,8 @@ D3D12 runs as the **setting's choice** (not `SKY_GPU_BACKEND`, not after Init's 
   neither). Frames shown for a minute, or no present attempt in 2 minutes: the watch ends.
 - **The switch** (`main.cpp`, `SwitchToVulkan`): `[<game>.video] gpu_backend = vulkan` and `gpu_backend_note = Direct3D 12
   showed nothing (<why>): switched to Vulkan` in the settings file, the running marker removed, then exit code **75**.
-  Started by the launcher (`SKY_LAUNCHER_RESTARTS=1`), the launcher starts it again once with `SKY_GPU_BACKEND=vulkan`;
-  started on its own, the game starts a new copy of itself with `SKY_GPU_BACKEND=vulkan` (`PlatformStartAgain`). Both
+  Started by the launcher (`ARKEYAN_LAUNCHER_RESTARTS=1`), the launcher starts it again once with `ARKEYAN_GPU_BACKEND=vulkan`;
+  started on its own, the game starts a new copy of itself with `ARKEYAN_GPU_BACKEND=vulkan` (`PlatformStartAgain`). Both
   restarts force Vulkan, so a settings file that cannot be written never brings D3D12 back: no loop. The exit does not
   wait for the game's threads (they may be stuck on the GPU).
 - **Not in-process**: by the time the first frames can be judged, the guest has made its textures and buffers on the D3D12
@@ -167,7 +167,7 @@ D3D12 runs as the **setting's choice** (not `SKY_GPU_BACKEND`, not after Init's 
   `skylauncher-game.prev.log` (`Arkeyan.prev.log` too).
 - **Proof**: `ArkeyanFirstFrameTest` (fake backends: presents that fail, presents whose GPU completes nothing, a device
   lost early and one lost late, a slow boot, a minimised window, a working one; the settings written). On a PC:
-  `SKY_GPU_TEST_NO_FRAME=fail|stuck|lost` makes D3D12's presents fail, its first frame never complete, or its device
+  `ARKEYAN_GPU_TEST_NO_FRAME=fail|stuck|lost` makes D3D12's presents fail, its first frame never complete, or its device
   report a removal; the game must restart in Vulkan with the note written. Not yet run on a real PC.
 - **Not caught**: frames the GPU completes but draws black (a wrong shader result, a skipped pipeline). The paths below.
 
@@ -208,16 +208,16 @@ Vulkan with the Khronos validation layer on the Mac and lists what the layer say
 **Build and run** (macOS; `brew install molten-vk vulkan-loader vulkan-validationlayers`; never a player's build):
 ```sh
 cmake -S . -B build-vk -G Ninja -DCMAKE_BUILD_TYPE=Release -DARKEYAN_MACOS_VULKAN=ON -DARKEYAN_VULKAN_VALIDATION=ON && ninja -C build-vk ArkeyanRuntime
-SSA_ISO=<disc> [SKY_LEVEL=level_027] [SYNC=1] tools/regress/vulkan_validation.sh <name> <seconds> "<SKY_PRESS value>"
+SSA_ISO=<disc> [ARKEYAN_LEVEL=level_027] [SYNC=1] tools/regress/vulkan_validation.sh <name> <seconds> "<ARKEYAN_PRESS value>"
 ```
 `ARKEYAN_MACOS_VULKAN` compiles plume's Vulkan backend instead of Metal (`ARKEYAN_METAL` is the macro that the runtime's Metal-only code is under; the shader cache then uses its SPIR-V entries and the present
 pass its SPIR-V), `ARKEYAN_VULKAN_VALIDATION` turns the layer on in a Release build (plume enables it only when `NDEBUG` is off). The script isolates the run like every other (`testing.md`), sets the
 loader, the layer and the MoltenVK driver paths (no `nice` in front of the game: it is a protected binary and would drop `DYLD_LIBRARY_PATH`), lifts the layer's "10 copies of a message" limit,
 and writes `private/runs/<name>/summary.txt`: the messages counted by kind (`validation.txt` has the text). `SYNC=1` adds synchronization validation (slower). Under SDL's offscreen driver the
-build draws offscreen (no swapchain), so `SKY_GPU_SNAPSHOT` works as on Metal.
+build draws offscreen (no swapchain), so `ARKEYAN_GPU_SNAPSHOT` works as on Metal.
 
 **Coverage:** the title and frontend, `level_027` and `level_040` (the fast recipe's presses, a slower and longer variant for a loaded machine), the Toy Box opened at the portal prompt (a figure taken),
-the intro movies (`SKY_SKIP_MOVIES=0`), all with the baseline's 1570 pipelines built at start (so every listed pipeline is validated, not only the drawn ones); a second pass of `level_027` with synchronization validation.
+the intro movies (`ARKEYAN_SKIP_MOVIES=0`), all with the baseline's 1570 pipelines built at start (so every listed pipeline is validated, not only the drawn ones); a second pass of `level_027` with synchronization validation.
 
 | Kind | Count (first run) | Cause | State |
 |---|---|---|---|
@@ -235,7 +235,7 @@ snapshots (title, menus, `level_027`, Toy Box), except one difference, below.
 **Solved (2026-11-03): yellow-green blocks on the grass on Vulkan.** The 32-pixel blocks MoltenVK showed in `level_027` (and a Windows NVIDIA tester at the hub, 0.8.0) were the sun's light tiles
 ([edram_resolve_tiling.md](edram_resolve_tiling.md), "Things the host cannot produce") shaded with the wrong class: the SPIR-V shaders lacked the computed-index fetch that reads each tile's class
 and the param_gen register. The depth write-back was right, as measured then. Fix: [render_bugs.md](render_bugs.md) (level frame) and [shaders.md](shaders.md). [V] on MoltenVK: the fast recipe in `level_027`, frames every 120 from frame 1500
-(`SKY_GPU_SNAPSHOT_FROM=1500 SKY_GPU_SNAPSHOT_EVERY=120`); the dialogue frame showed the tester's checkerboard before, none after, and the sun's shadows came back. A grid score (the mean
+(`ARKEYAN_GPU_SNAPSHOT_FROM=1500 ARKEYAN_GPU_SNAPSHOT_EVERY=120`); the dialogue frame showed the tester's checkerboard before, none after, and the sun's shadows came back. A grid score (the mean
 luminance step across the 32-guest-pixel tile boundaries over the step elsewhere, 1.0 = no grid) gave mean / worst frame: Vulkan before 1.046 / 1.227, after 0.977 / 1.018, Metal 0.976 / 1.029
 
 **Seen again (2026-11-08), solved (2026-11-11) [V] (Mac; Windows [?]):** the same yellow-green blocks on `level_027`'s

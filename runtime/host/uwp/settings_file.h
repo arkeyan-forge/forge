@@ -22,7 +22,7 @@ bool UwpLoadConfig(const std::string& path, LauncherConfig& config);
 void UwpSetLauncherConfigPath(std::string path);
 
 // LocalState\environment.txt: one NAME=value line per environment variable ('#' comments), set before anything
-// reads them. The console has no environment of its own: this is how a test aid (SKY_TOYBOX_SCRIPT...) reaches it.
+// reads them. The console has no environment of its own: this is how a test aid (ARKEYAN_TOYBOX_SCRIPT...) reaches it.
 // Empty when the file is missing.
 std::vector<std::pair<std::string, std::string>> UwpReadEnvironmentFile(const std::string& path);
 

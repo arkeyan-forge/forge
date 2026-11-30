@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The SKY_PRESS script of the Giants runs (tools/test_all.sh, tools/pipelines/tour_giants.sh): A every 4 s through the
+"""The ARKEYAN_PRESS script of the Giants runs (tools/test_all.sh, tools/pipelines/tour_giants.sh): A every 4 s through the
 title and the menus (the first level is playable at ~30-45 s), then from 40 s A, the left stick in four directions, X, Y
 and B in turn, and the pause menu (two pages) in the 20 s before the end.
 

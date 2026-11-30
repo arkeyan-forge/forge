@@ -32,9 +32,9 @@ press=$(awk 'BEGIN { for (t = 32; t <= 96; t += 4) printf "%sa:%d", (t > 32 ? ",
 script="F6:30,Return:32,PageDown:34,PageDown:35,Return:37,Escape:40,Escape:41,F6:110,Right:112,Return:113,Escape:115,down=Tab:125,1:126.5,up=Tab:128,shot=swapped:133,shot=later:170"
 secs=${TRAPTEAM_SECONDS:-180}
 run="env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-  SKYLANDERS_DATA='$R/data' SKY_SETTINGS='$R/none.ini' SKY_LAUNCHER_INI='$R/none.ini' SKY_COLLECTION='$R/collection' \
-  SKY_SAVE_DIR='$R/save' SKY_LOG='$R/game.log' SKY_SKIP_MOVIES=1 SKY_PORTAL=emulated SKY_PORTAL_LOG=1 \
-  SKY_PRESS='$press' SKY_TOYBOX_SCRIPT='$script' SKY_TOYBOX_SHOTS='$R/shots' \
+  ARKEYAN_DATA='$R/data' ARKEYAN_SETTINGS='$R/none.ini' ARKEYAN_LAUNCHER_INI='$R/none.ini' ARKEYAN_COLLECTION='$R/collection' \
+  ARKEYAN_SAVE_DIR='$R/save' ARKEYAN_LOG='$R/game.log' ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_LOG=1 \
+  ARKEYAN_PRESS='$press' ARKEYAN_TOYBOX_SCRIPT='$script' ARKEYAN_TOYBOX_SHOTS='$R/shots' \
   nice '$exe' --vsync 0 --fps-limit 30 '$iso' > '$R/log' 2>&1 & pid=\$!; echo \$pid > '$R/pid'
   (exec 3>&-; sleep $secs; kill \$pid; sleep 3; kill -9 \$pid) > /dev/null 2>&1 & timer=\$!
   wait \$pid; { kill \$timer && wait \$timer; } 2>/dev/null"

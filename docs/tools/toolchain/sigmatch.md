@@ -30,7 +30,7 @@ python3 -I tools/sigmatch/sigmatch.py match <hooks.json> <image.bin | default.xe
 
 Not signed (done by hand, see `not_signed` in the JSON): **switch tables** (regenerate with `find_switch_tables.py`, never port by hand); setjmp/longjmp (two config addresses); **mid-asm hooks: none** (every runtime hook is a whole-function override); **D3D struct offsets** (`d3d/*.cpp` and `d3d/ring.h` rely on
 device `+0x328C` pixel shader, `+0x3290` vertex shader, `+0x2B1C` fence, `+0x35E8` command buffer... of the XDK build SSA links; check each against the matched functions: same XDK = same offsets); **loose matches** mask immediates, so a hook found loose may have a changed struct offset: **read its asm before trusting the hook's offsets**;
-test aids (`SKY_SKIP_MOVIES` needs `Movie_Update`; `SKY_LEVEL` is paths, not addresses; `SKY_PORTAL_LOG` needs `Portal_Log`).
+test aids (`ARKEYAN_SKIP_MOVIES` needs `Movie_Update`; `ARKEYAN_LEVEL` is paths, not addresses; `ARKEYAN_PORTAL_LOG` needs `Portal_Log`).
 
 Scopes: **lux** = Lux engine code (absent from Giants: Alchemy), **xbox** = XDK/CRT code (found in Giants, XDK 21076), **ssa** = this build's layout only. 293 entries on 2026-10-24 (297 today: 4 `hooked` entries added since): 26 hooks, 6 replaced, 3 patches, 5 data, 10 config, 3 config data, 104 symbols, 136 config functions
 (121 lux, 36 xbox, 136 ssa by scope). Each game's addresses live in `games/<id>/addresses.h` ([layout](../../architecture/layout.md)).
@@ -76,7 +76,7 @@ Each is a file/function to re-find in another game; hooks a game lacks are compi
 | `Xma2_VoiceLock` | `0x82616D10` | xbox | engine 2 register writer (lock) | same | kernel/xma.cpp |
 | `Xma2_VoiceKick` | `0x82616EF8` | xbox | engine 2 register writer (kick) | same | kernel/xma.cpp |
 | `Xma1_LockAll` | `0x825047C8` | xbox | engine 1 locks all voices; the hook takes Engine1CriticalSection first | lock order guest-then-ours avoids a deadlock | kernel/xma.cpp |
-| `Portal_Log` | `0x826434D8` | lux | the title's printf-like portal log, silent in retail; echoed with SKY_PORTAL_LOG | portal debugging | kernel/portal.cpp |
+| `Portal_Log` | `0x826434D8` | lux | the title's printf-like portal log, silent in retail; echoed with ARKEYAN_PORTAL_LOG | portal debugging | kernel/portal.cpp |
 | `D3DDevice_BeginCommandBuffer` | `0x822A6BC8` | xbox | D3DDevice_BeginCommandBuffer(device, cb) | recorded command buffers are replayed by the host (docs/command_buffers.md) | d3d/command_buffers.cpp |
 | `D3DDevice_EndCommandBuffer` | `0x822A6FB8` | xbox | D3DDevice_EndCommandBuffer(device) | same | d3d/command_buffers.cpp |
 | `D3DDevice_NextRingSegment` | `0x822A2D78` | xbox | moves the ring write position to the next segment (from ReserveCommandSpace, KickOff, Swap) | the PM4 ring is read by the host at segment boundaries (d3d/ring.h) | d3d/ring.cpp |
@@ -91,7 +91,7 @@ Each is a file/function to re-find in another game; hooks a game lacks are compi
 | `D3DDevice_Swap` | `0x822A95C0` | xbox | Swap(device, frontBuffer, ...): presents the resolved texture | host present | d3d/render.cpp |
 | `LightTile_ClassifyJob` | `0x821404D8` | lux | light pre-pass tile classification job (worker): r4 first tile of the depth resolve, r8 tiles/row, r10 first row; records the resolve address for WriteBackDepth | the job reads tiled EDRAM depth from guest memory: host must write depth back first (shadow tile job) | d3d/render.cpp |
 | `BinkDoFrame` | `0x829EDCF8` | lux | BinkDoFrame(HBINK) | Bink frames drawn by the GPU path (d3d/bink_display.cpp) | d3d/bink_display.cpp |
-| `Movie_Update` | `0x82852D90` | lux | Movie_Update(movie) returns movie+0x80 (playing); SKY_SKIP_MOVIES=1 clears it after one frame | test runs skip movies | d3d/bink_display.cpp |
+| `Movie_Update` | `0x82852D90` | lux | Movie_Update(movie) returns movie+0x80 (playing); ARKEYAN_SKIP_MOVIES=1 clears it after one frame | test runs skip movies | d3d/bink_display.cpp |
 
 ### Replaced functions (the original never runs) (6)
 

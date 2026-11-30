@@ -39,12 +39,12 @@ Both backends render the game (since the D3D12 work, [plume_backends.md](../../r
 **The player chooses, per game** (0.9.5, the owner's decision of 2026-11-10): `[<game>.video] gpu_backend=d3d12|vulkan`,
 **Direct3D 12 by default** (before 0.9.5 Vulkan came first). The launcher's Video tab has the row (Display section,
 Windows only), the F3 menu too (next start). `gpu.cpp` starts the chosen one, and the other when it makes no device or,
-for D3D12, when the shader cache has no DXIL (`gpu/gpu_backend.h`, `ArkeyanGpuBackendTest`); `SKY_GPU_BACKEND=vulkan|d3d12`
+for D3D12, when the shader cache has no DXIL (`gpu/gpu_backend.h`, `ArkeyanGpuBackendTest`); `ARKEYAN_GPU_BACKEND=vulkan|d3d12`
 forces one with no fallback. The log's first GPU lines: `[gpu] backend D3D12 first (the setting)`, then either
 `[gpu] D3D12 on <GPU>, swapchain output` or `[gpu] D3D12 did not start (<why>): trying Vulkan`. Since 0.9.6, D3D12 as
 the setting's choice that brings no frame to the screen (failed presents, a removed device, a GPU that never finishes)
 switches the game to Vulkan for good and restarts it once ([plume_backends.md](../../runtime/gpu/plume_backends.md#when-d3d12-shows-nothing-vulkan-instead--2026-11-11-issue-27)); the debug screen
-(Shift+F3) names the one that runs. `SKY_GPU_TEST_NO_DEVICE=d3d12|vulkan` makes that backend report no device, to
+(Shift+F3) names the one that runs. `ARKEYAN_GPU_TEST_NO_DEVICE=d3d12|vulkan` makes that backend report no device, to
 prove the fallback. The shader cache holds signed DXIL besides Metal AIR and SPIR-V: one container per combination of a shader's
 specialization constants (D3D12 has none), the constants as root CBVs and the pulled vertices as a root SRV, point
 sprites through a geometry shader ([../../runtime/gpu/shaders.md](../../runtime/gpu/shaders.md)). The present shaders
@@ -74,7 +74,7 @@ cache built before D3D12 rendered the game has no DXIL: `prepare_game.sh` rebuil
   a game frame waited on it, then enumerate + reopen every ~2 s: levels at 18-20 fps, against **46.7 fps** on the same
   PC without the portal. `AsyncPortal` (`host/portal_async.h`) queues commands and reports so the game side never
   touches the device; the device thread reopens after a failure, waiting 2, 4, 8, then 10 s at most (31 -> 60 fps on
-  the Mac with `SKY_PORTAL=stall`, frame gaps 1000 -> 30 ms; `ArkeyanPortalAsyncTest`).
+  the Mac with `ARKEYAN_PORTAL=stall`, frame gaps 1000 -> 30 ms; `ArkeyanPortalAsyncTest`).
 - `resolution_scale=auto` gives 1 on integrated GPUs; the x2 seen on the tester's iGPU came from its `launcher.ini`
   ([../settings.md](../settings.md#what-each-setting-does)).
 
@@ -87,9 +87,9 @@ The #11/#12 fixes shipped in 0.3.1; the retest and its `--portal-probe` output a
 ## Testing without a PC
 - **Wine** (`private/wine/wswine.bundle`, a Wine 10 build, not installed system-wide):
   `tools/windows/wine_smoke_test.sh <iso> <out> [seconds] [--gpu]`.
-  - Headless (`SKY_HEADLESS=1`, Wine's display driver off), the fast recipe, 90 s: no fault, no `[guard]` line,
+  - Headless (`ARKEYAN_HEADLESS=1`, Wine's display driver off), the fast recipe, 90 s: no fault, no `[guard]` line,
     reaches `levels\level_027\mission.str`; it opens the same 96 distinct files as the macOS build and prints the same
-    18 distinct `[stub]` lines. Saves go to `SKY_SAVE_DIR`.
+    18 distinct `[stub]` lines. Saves go to `ARKEYAN_SAVE_DIR`.
   - `--gpu` (SDL offscreen, Wine's macOS driver loaded so Vulkan has surface extensions; no window): Vulkan device
     "Apple M1 Pro" through winevulkan and MoltenVK, the shader cache loads, title frames at 25-30 fps for ~8 s, then
     winevulkan aborts on a failed `vkQueueSubmit`; MoltenVK also rejects a few game pipelines (vertex attribute type
@@ -100,7 +100,7 @@ The #11/#12 fixes shipped in 0.3.1; the retest and its `--portal-probe` output a
   (`Arkeyan-Builder --kit dist/skylanders-kit-windows-x64 --toolchain <llvm-mingw 20260922>` from the macOS kit, over the `arkeyan-work/{disc,ppc,shaders}`
   of a native run: [../../tools/arkeyan-builder.md](../../tools/arkeyan-builder.md)) compiles and links `"Skylanders Spyro's Adventure.exe"` (SSA, 87 s) and `"Skylanders Giants.exe"`
   (Giants, 94 files, 131 s, 48 MB). SSA under Wine, headless: `level_027`, no fault (2026-10-27, with the miniz inflate: the level's `mission.str` loads in 0.45 s instead of 0.75 s with the game's translated zlib: [../../engines/lux/zlib.md](../../engines/lux/zlib.md)). Giants under Wine, headless
-  (`tools/regress/giants_press.py` as `SKY_PRESS`): **it faulted at start** (a jump-table load 4 GB off in
+  (`tools/regress/giants_press.py` as `ARKEYAN_PRESS`): **it faulted at start** (a jump-table load 4 GB off in
   `sub_821C7A70`); the cause was XenonRecomp's 64-bit `switch` on a table index ([../../tools/toolchain/xenonrecomp.md](../../tools/toolchain/xenonrecomp.md)),
   fixed; now it loads `level_213_tutotial.arc`, no fault. Not tested: Giants' GPU path on Windows (Wine's Vulkan is
   MoltenVK: see above), Bink 2 movies (the cross build skips the movie pass), and any of this on a real PC: **that is the user's test**.
@@ -119,8 +119,8 @@ The #11/#12 fixes shipped in 0.3.1; the retest and its `--portal-probe` output a
 - **The backend choice** (0.9.5, 2026-11-10) [V]: the runtime built for Windows without game code (the kit's way: stub
   `ppc` headers, an empty shader cache) and `ArkeyanRecompGpuTest.exe` run in the same container. Not set: `[gpu] backend
   D3D12 first (the setting)`, `D3D12 on` vkd3d-proton: the present pass (pillarbox, letterbox, odd sizes), two producer
-  threads (300 presents), the readbacks and FSR 3's four cases match their references. `SKY_GPU_TEST_NO_DEVICE=d3d12`:
-  `D3D12 did not start (SKY_GPU_TEST_NO_DEVICE): trying Vulkan`, then every case on Vulkan. `SKY_GPU_BACKEND=vulkan` with
+  threads (300 presents), the readbacks and FSR 3's four cases match their references. `ARKEYAN_GPU_TEST_NO_DEVICE=d3d12`:
+  `D3D12 did not start (ARKEYAN_GPU_TEST_NO_DEVICE): trying Vulkan`, then every case on Vulkan. `ARKEYAN_GPU_BACKEND=vulkan` with
   Vulkan refused: `no other`, no device. Frame generation is off on D3D12 (held back, `framegen.cpp`) and lavapipe fails
   its interpolation on Vulkan: the test's last case, as before.
 - **SuperChargers and Imaginators** (2026-11-05) [V]: `GAME=<id> tools/build_windows.sh` builds `build-win64-<id>`;
@@ -134,7 +134,7 @@ The #11/#12 fixes shipped in 0.3.1; the retest and its `--portal-probe` output a
    driver), or install through Arkeyan Launcher.
 2. Run `"Skylanders Spyro's Adventure.exe" <disc>.iso > log.txt 2>&1` from a terminal (or double-click: the launcher asks for the disc).
 3. Look for `[gpu] D3D12 on <your GPU>, swapchain output` and `[gpu] shader cache: 1118 shaders`; then the title, a new
-   game, level_027. `SKY_GPU_BACKEND=vulkan` runs the same on Vulkan.
+   game, level_027. `ARKEYAN_GPU_BACKEND=vulkan` runs the same on Vulkan.
 4. Report any `Fault (exception ...)` block, `vkCreateGraphicsPipelines failed`, `[guard]` lines, and loading times
    against macOS.
 5. **D3D12, 0.9.5** [?] (never run on a Windows driver before): in each game, the title, a level and its HUD, the F3

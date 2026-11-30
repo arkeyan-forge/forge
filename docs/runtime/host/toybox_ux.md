@@ -93,7 +93,7 @@ the pad reaches the other pages through the panel (LB / RB stay the seats here).
   A real figure, and every seat on a real portal, stays put. The refusals are `Model::PutOn`'s, one rule for the grey
   and the toast (`host/toybox/put_on.h`, `ArkeyanToyboxPutOnTest`): "Gill Grunt doesn't go on Magic item" when the game
   reads the toy on another seat, "<game> cannot read X" only when it reads no such toy. Script check:
-  `SKY_TOYBOX_SCRIPT` `drag=x1/y1/x2/y2`.
+  `ARKEYAN_TOYBOX_SCRIPT` `drag=x1/y1/x2/y2`.
 - **The figure sheet** (X, F2, right click; a click in the launcher when no seat is being chosen): picture, name, the
   level for this game and its bar, gold and play time, last played, where it sits; actions below.
 - **One card** (2026-11-20; launcher issue 189): the picture in the middle, the name below it, the level line below the
@@ -274,7 +274,7 @@ linked), search (either half finds it).
   matching halves plays as that swapper, mixed halves as the mixed one; a lone half is not a character and a second
   character for the same player is "too many": `games/swapforce/docs/status.md`); which player a pair belongs to when two
   characters are on the portal is not read from the tags but from the order [?] (only player 1 was run with a swapper).
-- **Pairing what is already on the portal.** At start (`portal.txt`, `SKY_PORTAL_PLACE`) or after F7, the Toy Box gives
+- **Pairing what is already on the portal.** At start (`portal.txt`, `ARKEYAN_PORTAL_PLACE`) or after F7, the Toy Box gives
   each tag a seat; a top whose bottom (its collection link) is on the portal too takes both tags into one seat, and a
   bottom waits for its top. A bottom with no top on the portal, or a half that is not linked, takes a seat of its own.
 - **The Figure page** of a swapper (the top's page) shows both halves ("Top: ... · bottom: ...") and has **Change the
@@ -324,7 +324,7 @@ villains"). Add a figure never lists a racing villain or its vehicle, and the sh
 ### Prepared in the launcher, live in the game
 
 - The launcher prepares **the portal at the next start** of a game that can start with prepared seats (one with a
-  runtime in the catalogue: SSA, Giants): `portal.txt` in the game's data folder (`SKY_SAVE_DIR` in tests), seat *i* in
+  runtime in the catalogue: SSA, Giants): `portal.txt` in the game's data folder (`ARKEYAN_SAVE_DIR` in tests), seat *i* in
   slot *i*. The selector next to "PORTAL AT THE NEXT START" lists those games only.
 - While that game runs, the title says **"ON THE PORTAL NOW"**, the seats are read-only ("Spyro's Adventure is running:
   change them in its Toy Box") and the figures it holds read "Playing now".
@@ -487,7 +487,7 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
 - **Mouse everywhere in the Toy Box and the F3 menu** (2026-11-02): every card, seat, button, row and field is a click target, and
   the one under the pointer gets a soft outline. The wheel scrolls the lists without moving the focus (Edit stats:
   steps), see "The mouse wheel" above.
-  Script checks: `SKY_TOYBOX_SCRIPT` `move=x/y`, `wheel=up|down`, `drag=x1/y1/x2/y2` beside `click=x/y` (`tools/regress/f3mouse.sh`;
+  Script checks: `ARKEYAN_TOYBOX_SCRIPT` `move=x/y`, `wheel=up|down`, `drag=x1/y1/x2/y2` beside `click=x/y` (`tools/regress/f3mouse.sh`;
   [gamemenu.md](gamemenu.md)).
 - **No system on-screen keyboard** (#17): opening the Toy Box or the F3 menu starts SDL's text input so a real
   keyboard types into the search. Unset, `SDL_HINT_ENABLE_SCREEN_KEYBOARD` makes SDL also show Steam's keyboard when
@@ -582,7 +582,7 @@ input routing, the on-screen keyboard.
 
 French in game: "Niveau 10 (15)", "Joueur 1", "Objet magique", "Aventure", "Choisir pour", "Plus…", "Détails".
 
-**Languages (2026-10-26)** [V]: the game's Toy Box follows the game's text language (`SKY_LANGUAGE`, `[ssa] language`): every
+**Languages (2026-10-26)** [V]: the game's Toy Box follows the game's text language (`ARKEYAN_LANGUAGE`, `[ssa] language`): every
 text is `L(english, french)` in `runtime/host/toybox/` and the redesigned screens are fully French (screenshots checked);
 another language shows English, and adding one would mean turning `L` into a table lookup. The launcher's Collection page
 goes through `Tr` (Arkeyan Launcher's translations page), with the library's French asked for by a flag (`LevelText`,
@@ -626,7 +626,7 @@ Verified:
 - `ArkeyanCollectionTest` (the shelf: no figure twice, favourites then recent; `LevelText`; the marks), `ArkeyanArtTest` (the
   family tier; with the SSA disc every toy SSA reads has a picture), Arkeyan Launcher's `ArkeyanLauncherTest` (the bar's filters,
   choosing for a seat, Giants' seats, the marks).
-- Screenshots of both screens in every state, by `SKY_TOYBOX_SCRIPT` and `SKY_LAUNCHER_TEST_COLLECTION`
+- Screenshots of both screens in every state, by `ARKEYAN_TOYBOX_SCRIPT` and `ARKEYAN_LAUNCHER_TEST_COLLECTION`
   (`private/ux/`, not committed).
 
 Left:
@@ -758,7 +758,7 @@ refused it again ("is already there"). A real portal never changes a toy in plac
   (2026-11-14: swaps made in `Magic Moment - 2` to `- 4` were dropped or cancelled, those made in `In Game - 0 - Idle`
   came in). Not checked in play yet for Swap Force, SuperChargers, Imaginators and Spyro's Adventure.
 - Taken means the title read the new figure's block 0 (`PortalSlotSeen::headRead`, `retake::Taken`): a fresh read
-  always starts there (Giants: `0 1 8 24 11 2D ...`). With `SKY_PORTAL_LOG=1`, each stuck Giants swap showed one read
+  always starts there (Giants: `0 1 8 24 11 2D ...`). With `ARKEYAN_PORTAL_LOG=1`, each stuck Giants swap showed one read
   of another block (`31`, `3`, `25`), the tail of the previous figure's read, then `Magic Moment - Z - Canceled` and
   `Loading_Text` for good; counting any read as taken had logged `the game took ... 0.0 s` and skipped the re-place.
 - The swap's prompt (forge #29, launcher #97). Swap Force answers the removal's report with its `CMagicMoment` prompt,

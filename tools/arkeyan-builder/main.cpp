@@ -1211,11 +1211,11 @@ namespace
         // hash (below), so a new translator redoes the translation but only compiles what changed.
         fs::path xenos = build.options.kit / "bin" / (std::string("XenosRecomp") + Exe);
         // Only the streams the game reads are compiled: the AIR on macOS, the SPIR-V on Linux, the DXIL and the SPIR-V
-        // on Windows. SKY_WINDOWS_SHADERS=1 adds Windows' two on another OS, for a cross build of a Windows kit from this
+        // on Windows. ARKEYAN_WINDOWS_SHADERS=1 adds Windows' two on another OS, for a cross build of a Windows kit from this
         // run's cache (a developer check); a player's install never sets it.
         bool windows = build.platform == "windows-x64";
         std::string streams = windows ? "dxil,spirv" : build.macos ? "air" : "spirv";
-        if (!windows && GetEnv("SKY_WINDOWS_SHADERS") == "1")
+        if (!windows && GetEnv("ARKEYAN_WINDOWS_SHADERS") == "1")
             streams = build.macos ? "dxil,spirv,air" : "dxil,spirv";
         std::string expected =
             DiscStamp(build) + "runtime=" + RuntimeShaderList(build) + "\ntranslator=" + Sha256File(xenos) +
@@ -1232,7 +1232,8 @@ namespace
             std::string text = ReadText(cache);
             if (text.empty() || text.find("g_dxilCacheDecompressedSize = 0;") != std::string::npos ||
                 text.find("g_spirvCacheDecompressedSize = 0;") != std::string::npos)
-                Fail("a cross build reuses ppc/ and the shader cache of a native run made with SKY_WINDOWS_SHADERS=1 "
+                Fail("a cross build reuses ppc/ and the shader cache of a native run made with "
+                     "ARKEYAN_WINDOWS_SHADERS=1 "
                      "(docs/tools/arkeyan-builder.md)");
             Log("the native run's shader cache, with the Windows shaders");
             return;
@@ -1716,7 +1717,7 @@ namespace
     }
 
     // The game builds the Bink movie shaders at run time (they are in no archive): run it headless for a few seconds
-    // with SKY_DUMP_SHADERS, keep the containers the cache lacks, then rebuild the cache with them.
+    // with ARKEYAN_DUMP_SHADERS, keep the containers the cache lacks, then rebuild the cache with them.
     bool AddMovieShaders(Build& build)
     {
         Step("movies", "Adding the movie shaders");
@@ -1763,21 +1764,21 @@ namespace
         };
 
         // Nothing of the player's: no settings file, scratch data folder, log, saves and collection, no portal, no sound,
-        // no window (SKYLANDERS_DATA moves every folder the game writes, SKY_LOG its log). Test
+        // no window (ARKEYAN_DATA moves every folder the game writes, ARKEYAN_LOG its log). Test
         // variables a launcher may pass on (screenshots, skipped movies, presses) are removed ("": unset). A game whose
         // run-time shaders come later (game.txt: Swap Force's loading screen, after the menus) gets an empty emulated
-        // portal (without one it stops at "PORTAL DISCONNECTED") and presses, sent through SKY_PRESS_FILE once the game
+        // portal (without one it stops at "PORTAL DISCONNECTED") and presses, sent through ARKEYAN_PRESS_FILE once the game
         // has started (MoviePassClock).
         const std::string portal = game.moviePortal.empty() ? "none" : game.moviePortal;
         const std::string pressFile = game.moviePress.empty() ? "" : "presses.txt";
-        const std::pair<const char*, const char*> environment[] = { { "SKY_HEADLESS", "1" },
-            { "SKY_DUMP_SHADERS", "dump" }, { "SKY_SETTINGS", "settings.ini" }, { "SKY_SAVE_DIR", "saves" },
-            { "SKY_COLLECTION", "collection" }, { "SKY_PORTAL", portal.c_str() }, { "SKY_PORTAL_PLACE", "" },
-            { "SDL_AUDIO_DRIVER", "dummy" }, { "SKY_LAUNCHER_SHOTS", "" }, { "SKY_SKIP_MOVIES", "" },
-            { "SKY_PRESS", "" }, { "SKY_PRESS_FILE", pressFile.c_str() }, { "SKYLANDERS_DATA", "data" },
-            { "SKY_LAUNCHER_INI", "none.ini" }, { "SKY_LOG", "runtime.log" } };
+        const std::pair<const char*, const char*> environment[] = { { "ARKEYAN_HEADLESS", "1" },
+            { "ARKEYAN_DUMP_SHADERS", "dump" }, { "ARKEYAN_SETTINGS", "settings.ini" }, { "ARKEYAN_SAVE_DIR", "saves" },
+            { "ARKEYAN_COLLECTION", "collection" }, { "ARKEYAN_PORTAL", portal.c_str() },
+            { "ARKEYAN_PORTAL_PLACE", "" }, { "SDL_AUDIO_DRIVER", "dummy" }, { "ARKEYAN_LAUNCHER_SHOTS", "" },
+            { "ARKEYAN_SKIP_MOVIES", "" }, { "ARKEYAN_PRESS", "" }, { "ARKEYAN_PRESS_FILE", pressFile.c_str() },
+            { "ARKEYAN_DATA", "data" }, { "ARKEYAN_LAUNCHER_INI", "none.ini" }, { "ARKEYAN_LOG", "runtime.log" } };
         std::vector<std::string> previous; // the caller's values, put back after the run
-        // Each name's other spellings (ARKEYAN_X, SSA_X, SKYLAUNCHER_X...) go too: the game reads them before or after it,
+        // Each name's other spellings (ARKEYAN_X, SSA_X, ARKEYAN_LAUNCHER_X...) go too: the game reads them before or after it,
         // and a launcher passes its test variables on under them (a screenshot folder there made the game skip the pass).
         std::vector<std::pair<std::string, std::string>> older; // name, the caller's value
         for (const auto& [name, value] : environment)

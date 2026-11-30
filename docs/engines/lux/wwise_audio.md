@@ -13,5 +13,5 @@ Class **[Lux]** requirements, **[SSA]** addresses. Platform side: [../xbox360/au
 - **XAudio2 clients**: two share callback `0x82523060` and buffer `0x82B74000`; render-driver callback `0x82522E80`.
 - **Language of voices**: `sub_827FD4D8` -> `sub_82864B90(code)` sets Wwise's language folder (`\audio\<code>\voice.bnk`, levels' banks) and every file package's language. Hooked to choose the voice language separately ([languages.md](languages.md)). Streamed voices in `streaming.pck`: 2055 per language (a traced level run hit 5 English streams, 0 French with the default).
 - A throttle: `sub_827F3378` (from `sub_827F6850`) counts down 1/60 per frame from 1/20 to throttle `.bnk` loading, so at 60 fps banks are queued twice as often (harmless).
-- Debug: `SKY_AUDIO_DUMP=<path>` writes the float32 48 kHz output without speakers (2 channels, 6 in 5.1).
+- Debug: `ARKEYAN_AUDIO_DUMP=<path>` writes the float32 48 kHz output without speakers (2 channels, 6 in 5.1).
 - **5.1** [SSA] [V]: Wwise mixes 5.1 (the 6-channel master voice) but puts nothing on the centre and the LFE in the scenes measured: front and back pairs only ([audio_xma_xaudio.md](../../runtime/xbox360/audio_xma_xaudio.md#51-the-speakers-setting)).

@@ -18,7 +18,7 @@ set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
 
 # --drive <dir> <route> <pid>: the presses of one launch (run in the foreground of the locked shell). They go through the
-# Toy Box script on the game's frame clock (SKY_TOYBOX_CLOCK=frames): A every 3 s until the tutorial level opens, then
+# Toy Box script on the game's frame clock (ARKEYAN_TOYBOX_CLOCK=frames): A every 3 s until the tutorial level opens, then
 # the whole route at once, each press timed from that moment ("+<s> pad=..."; LT and RT are the keys 1 and 3), then a
 # picture that marks the end.
 if [ "${1:-}" = "--drive" ]; then
@@ -59,12 +59,12 @@ launch() {
     mkdir -p "$P/shots"
     : > "$P/toybox.txt"
     local place=""
-    [ -n "${4:-}" ] && place="SKY_PORTAL_PLACE='$4'"
+    [ -n "${4:-}" ] && place="ARKEYAN_PORTAL_PLACE='$4'"
     local run="env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-      SKYLANDERS_DATA='$R/data' SKY_SETTINGS='$R/none.ini' SKY_LAUNCHER_INI='$R/none.ini' SKY_COLLECTION='$R/collection' \
-      SKY_SAVE_DIR='$R/save' SKY_LOG='$P/game.log' SKY_SKIP_MOVIES=1 SKY_PORTAL=emulated SKY_PORTAL_LOG=1 $place \
-      SKY_TOYBOX_SCRIPT_FILE='$P/toybox.txt' SKY_TOYBOX_CLOCK=frames SKY_TOYBOX_SHOTS='$P/toybox' \
-      SKY_GPU_SNAPSHOT='$P/shots/s' SKY_GPU_SNAPSHOT_EVERY=300 \
+      ARKEYAN_DATA='$R/data' ARKEYAN_SETTINGS='$R/none.ini' ARKEYAN_LAUNCHER_INI='$R/none.ini' ARKEYAN_COLLECTION='$R/collection' \
+      ARKEYAN_SAVE_DIR='$R/save' ARKEYAN_LOG='$P/game.log' ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_LOG=1 $place \
+      ARKEYAN_TOYBOX_SCRIPT_FILE='$P/toybox.txt' ARKEYAN_TOYBOX_CLOCK=frames ARKEYAN_TOYBOX_SHOTS='$P/toybox' \
+      ARKEYAN_GPU_SNAPSHOT='$P/shots/s' ARKEYAN_GPU_SNAPSHOT_EVERY=300 \
       nice '$exe' --vsync 0 --fps-limit 30 '$iso' > '$P/log' 2>&1 & pid=\$!; echo \$pid > '$P/pid'
       (exec 3>&-; sleep $2; kill \$pid; sleep 3; kill -9 \$pid) > /dev/null 2>&1 & timer=\$!
       '$self' --drive '$P' '$3' \$pid

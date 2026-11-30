@@ -66,7 +66,7 @@ namespace
     // Engines step by measured time: holding the flip for two blanks gives a steady 30 FPS.
     FrameRateFallback g_halfRate;
 
-    // SKY_VBLANK_LOG=1: every 600 vertical blanks, how late the interrupt thread delivered them and how long the guest's
+    // ARKEYAN_VBLANK_LOG=1: every 600 vertical blanks, how late the interrupt thread delivered them and how long the guest's
     // interrupt callback took (median, p95, max), to tell the emulated blanks' jitter from the game's.
     struct VBlankLog
     {
@@ -94,7 +94,7 @@ namespace
     void InterruptThread(PPCContext& ctx)
     {
         PlatformSetThreadTimingCritical(uint32_t(VBlankPeriod.count()));
-        static const bool logVBlanks = skyenv::Get("SKY_VBLANK_LOG") != nullptr;
+        static const bool logVBlanks = skyenv::Get("ARKEYAN_VBLANK_LOG") != nullptr;
         VBlankLog log;
         auto nextVBlank = std::chrono::steady_clock::now() + VBlankPeriod;
         const bool frameDelivery = netplay::FrameDelivery();
@@ -212,11 +212,11 @@ namespace
     }
 }
 
-// SKY_CRASH_TEST=fault|abort (test aid, docs/porting/debugging.md): after the 400th flip the guest's render thread faults on a
+// ARKEYAN_CRASH_TEST=fault|abort (test aid, docs/porting/debugging.md): after the 400th flip the guest's render thread faults on a
 // null host pointer, or aborts as the runtime's own fatal errors do, to check the crash report's "[crash]" lines.
 static void CrashTest()
 {
-    static const char* mode = skyenv::Get("SKY_CRASH_TEST");
+    static const char* mode = skyenv::Get("ARKEYAN_CRASH_TEST");
     static uint32_t flips;
     if (mode == nullptr || ++flips != 400)
         return;
@@ -226,11 +226,11 @@ static void CrashTest()
     *static_cast<volatile int*>(nullptr) = 1;
 }
 
-// SKY_CLOCK_STEP=<guest address>: a float the title keeps its frame step in, in 60ths of a second (Lux's F, sub_827F6628): its
+// ARKEYAN_CLOCK_STEP=<guest address>: a float the title keeps its frame step in, in 60ths of a second (Lux's F, sub_827F6628): its
 // sum over the flips against the wall time, logged every 5 s, says how many seconds of game pass in a second (1.00 is right).
 static void ClockCheck()
 {
-    static const char* value = skyenv::Get("SKY_CLOCK_STEP");
+    static const char* value = skyenv::Get("ARKEYAN_CLOCK_STEP");
     if (value == nullptr)
         return;
     static const uint32_t address = uint32_t(strtoul(value, nullptr, 16));
@@ -309,7 +309,7 @@ void WaitForFlip(uint32_t presentInterval)
         netplay::OnFrame(presentInterval);
     // Test aid: delay real presents before sampling the actual vblank counter, never fabricate misses.
     static const uint32_t lateMs = [] {
-        const char* value = skyenv::Get("SKY_FPS_TEST_LATE_MS");
+        const char* value = skyenv::Get("ARKEYAN_FPS_TEST_LATE_MS");
         return value ? uint32_t(std::clamp(atoi(value), 0, 100)) : 0u;
     }();
     if (lateMs != 0)

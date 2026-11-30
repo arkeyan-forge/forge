@@ -72,7 +72,7 @@ screen), `model.cpp` / `menu.cpp` (the state), `toybox.cpp` (`ToyboxAchievement`
 
 - **The rail** (`DrawRail`): 232 px on the left of every full page; the game's name in Bungee and the accent, Toy Box,
   Achievements, Settings, Controls, Performance with their icons (the page shown on raised2 with a 4 px accent bar), the
-  profile (`SKY_PLAYER_NAME`, its picture cut round, else its initials on the accent) at the bottom.
+  profile (`ARKEYAN_PLAYER_NAME`, its picture cut round, else its initials on the accent) at the bottom.
 - **F3 panel** (`DrawMenu`, `look::Main`): 420 px on the right, page grey at 98 %, a soft shadow on the game, which is dimmed
   by 28 % on its left. The game's name and "Arkeyan · version", the profile's pill; the volume's card with its slider; rows of 52
   px (Report and Quit 48, after a line; Quit in the danger text); the hints under a line. Toasts sit at its left, over the game.
@@ -109,8 +109,8 @@ screen), `model.cpp` / `menu.cpp` (the state), `toybox.cpp` (`ToyboxAchievement`
   columns and the mouse's On/Off cell.
 - Shots of every screen: `private/runs/overlay/shoot.sh <game> <en|fr> <glyphs>` (git-ignored; Imaginators and Trap Team,
   English and French, pad, PlayStation and keyboard glyphs, in `private/runs/overlay/<game>-<lang>/`).
-- Shots: `SKY_TOYBOX_SCRIPT` with `shot=<name>` and the test aid **`achievement`** (the title's first achievement announced as
+- Shots: `ARKEYAN_TOYBOX_SCRIPT` with `shot=<name>` and the test aid **`achievement`** (the title's first achievement announced as
   if unlocked, nothing saved). The lane's script: `private/runs/ingameui/shoot.sh <before|after> <game> <WxH> <en|fr>
-  <keyboard|xboxone>` (`SKY_WINDOW_SIZE`, `--language`, `--glyphs`).
+  <keyboard|xboxone>` (`ARKEYAN_WINDOW_SIZE`, `--language`, `--glyphs`).
 - Drawn on the CPU into one RGBA image (`imgui_software`), so Metal, Vulkan and D3D12 show the same pixels: no backend draws
   any of it.

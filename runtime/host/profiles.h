@@ -8,7 +8,7 @@
 #include <vector>
 
 // The players' profiles a game shows (docs/runtime/host/profiles.md): a name, a picture and an XUID for each of the two
-// pads, from SKY_PLAYER_* and SKY_PLAYER2_*. Unset, the game sees the one offline profile it always saw: "Player" with
+// pads, from ARKEYAN_PLAYER_* and ARKEYAN_PLAYER2_*. Unset, the game sees the one offline profile it always saw: "Player" with
 // XUID E000000000000001 on the first pad, nobody on the second.
 namespace profiles
 {
@@ -25,7 +25,7 @@ namespace profiles
     };
 
     // The two profiles through any lookup (getenv, a test's table): the name of a variable to its text or nullptr.
-    // Player 2 is signed in when SKY_PLAYER2_NAME is set and not empty. `drawnAccents`: as for GameName.
+    // Player 2 is signed in when ARKEYAN_PLAYER2_NAME is set and not empty. `drawnAccents`: as for GameName.
     std::array<Profile, 2> Parse(
         const std::function<const char*(const char*)>& lookup, std::string_view drawnAccents = {});
 

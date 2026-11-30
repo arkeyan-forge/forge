@@ -8,38 +8,38 @@ The catalogue and the run: [STATUS.md](STATUS.md) (tools/regress/coverage_all.sh
 
 **heroic challenges**
 
-- challenge_level_000: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_001: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_002: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_003: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_004: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_005: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_006: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_007: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_008: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_009: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_010: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_011: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_012: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_013: crash: a [guard] line (loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown))
-- challenge_level_014: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_015: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_016: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_017: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_018: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_019: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_020: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_021: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_022: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_023: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_024: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_025: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_026: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_027: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_028: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_029: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_030: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
-- challenge_level_031: loaded alone (SKY_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_000: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_001: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_002: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_003: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_004: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_005: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_006: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_007: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_008: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_009: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_010: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_011: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_012: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_013: crash: a [guard] line (loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown))
+- challenge_level_014: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_015: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_016: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_017: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_018: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_019: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_020: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_021: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_022: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_023: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_024: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_025: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_026: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_027: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_028: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_029: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_030: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
+- challenge_level_031: loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save (the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)
 
 ## Giants (27 of 189)
 
@@ -80,26 +80,26 @@ The catalogue and the run: [STATUS.md](STATUS.md) (tools/regress/coverage_all.sh
 
 **bonus missions**
 
-- heroicchallenges/hc_barrens_01/hc_barrens_01: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_barrens_01_02/hc_barrens_01_02: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_barrens_01_03/hc_barrens_01_03: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_barrens_02_03/hc_barrens_02_03: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_barrens_03/hc_barrens_03: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_barrens_03_02/hc_barrens_03_02: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_frostguard_01/hc_frostguard_01: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_frostguard_01_02/hc_frostguard_01_02: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_frostguard_01_03/hc_frostguard_01_03: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_frostguard_03/hc_frostguard_03: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_frostguard_03_02/hc_frostguard_03_02: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_verdant_01/hc_verdant_01: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_wildwood_02_03/hc_wildwood_02_03: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_wildwood_03_02/hc_wildwood_03_02: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_wildwood_03_03/hc_wildwood_03_03: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_wildwoods_01/hc_wildwoods_01: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_wildwoods_01_02/hc_wildwoods_01_02: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_wildwoods_02/hc_wildwoods_02: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_wildwoods_03/hc_wildwoods_03: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
-- heroicchallenges/hc_wilwoods_02_02/hc_wilwoods_02_02: started alone (SKY_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_barrens_01/hc_barrens_01: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_barrens_01_02/hc_barrens_01_02: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_barrens_01_03/hc_barrens_01_03: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_barrens_02_03/hc_barrens_02_03: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_barrens_03/hc_barrens_03: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_barrens_03_02/hc_barrens_03_02: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_frostguard_01/hc_frostguard_01: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_frostguard_01_02/hc_frostguard_01_02: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_frostguard_01_03/hc_frostguard_01_03: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_frostguard_03/hc_frostguard_03: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_frostguard_03_02/hc_frostguard_03_02: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_verdant_01/hc_verdant_01: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_wildwood_02_03/hc_wildwood_02_03: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_wildwood_03_02/hc_wildwood_03_02: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_wildwood_03_03/hc_wildwood_03_03: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_wildwoods_01/hc_wildwoods_01: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_wildwoods_01_02/hc_wildwoods_01_02: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_wildwoods_02/hc_wildwoods_02: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_wildwoods_03/hc_wildwoods_03: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
+- heroicchallenges/hc_wilwoods_02_02/hc_wilwoods_02_02: started alone (ARKEYAN_LEVEL): the bonus mission's own entry and state are not traced
 
 **credits**
 
@@ -180,16 +180,16 @@ The catalogue and the run: [STATUS.md](STATUS.md) (tools/regress/coverage_all.sh
 
 **elemental zones**
 
-- 2015/ezones/airzone/airzone: crash: the game ended by itself (loaded alone (SKY_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/darkzone/darkzone: crash: the game ended by itself (loaded alone (SKY_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/deathzone/deathzone: crash: the game ended by itself (loaded alone (SKY_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/earthzone/earthzone: crash: the game ended by itself (loaded alone (SKY_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/firezone/firezone: crash: the game ended by itself (loaded alone (SKY_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/lifezone/lifezone: crash: the game ended by itself (loaded alone (SKY_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/lightzone/lightzone: crash: the game ended by itself (loaded alone (SKY_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/magiczone/magiczone: crash: the game ended by itself (loaded alone (SKY_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/techzone/techzone: crash: the game ended by itself (loaded alone (SKY_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
-- 2015/ezones/waterzone/waterzone: crash: the game ended by itself (loaded alone (SKY_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
+- 2015/ezones/airzone/airzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
+- 2015/ezones/darkzone/darkzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
+- 2015/ezones/deathzone/deathzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
+- 2015/ezones/earthzone/earthzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
+- 2015/ezones/firezone/firezone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
+- 2015/ezones/lifezone/lifezone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
+- 2015/ezones/lightzone/lightzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
+- 2015/ezones/magiczone/magiczone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
+- 2015/ezones/techzone/techzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
+- 2015/ezones/waterzone/waterzone: crash: the game ended by itself (loaded alone (ARKEYAN_LEVEL): a player drives a vehicle of the zone's element through the Academy's Elemental Gate (Grizzo sets its element), the Academy's package, which the zone needs, still loaded; that drive is not scripted)
 
 **online**
 
@@ -197,18 +197,18 @@ The catalogue and the run: [STATUS.md](STATUS.md) (tools/regress/coverage_all.sh
 
 **race tracks**
 
-- actionpacks/apa1/apa1: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/apa2/apa2: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/apa3/apa3: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/apa4/apa4: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/apl1/apl1: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/apl2/apl2: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/apl3/apl3: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/apl4/apl4: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/aps1/aps1: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/aps2/aps2: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/aps3/aps3: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/aps4/aps4: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/apa1/apa1: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/apa2/apa2: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/apa3/apa3: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/apa4/apa4: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/apl1/apl1: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/apl2/apl2: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/apl3/apl3: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/apl4/apl4: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/aps1/aps1: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/aps2/aps2: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/aps3/aps3: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/aps4/aps4: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
 
 **modes**
 
@@ -216,24 +216,24 @@ The catalogue and the run: [STATUS.md](STATUS.md) (tools/regress/coverage_all.sh
 
 **credits**
 
-- credits: credits.bk2 plays after the final battle won (story); SKY_MOVIE_SWAP swaps \movies\*.bik only
+- credits: credits.bk2 plays after the final battle won (story); ARKEYAN_MOVIE_SWAP swaps \movies\*.bik only
 
 ## Imaginators (14 of 313)
 
 **race tracks**
 
-- actionpacks/apa1/apa1: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/apa2/apa2: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/apa3/apa3: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/apa4/apa4: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/apl1/apl1: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/apl2/apl2: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/apl3/apl3: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/apl4/apl4: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/aps1/aps1: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/aps2/aps2: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/aps3/aps3: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
-- actionpacks/aps4/aps4: loaded alone (SKY_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/apa1/apa1: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/apa2/apa2: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/apa3/apa3: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/apa4/apa4: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/apl1/apl1: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/apl2/apl2: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/apl3/apl3: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/apl4/apl4: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/aps1/aps1: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/aps2/aps2: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/aps3/aps3: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
+- actionpacks/aps4/aps4: loaded alone (ARKEYAN_LEVEL): a race starts from the racing menus (mode, cup), not scripted
 
 **modes**
 
@@ -241,4 +241,4 @@ The catalogue and the run: [STATUS.md](STATUS.md) (tools/regress/coverage_all.sh
 
 **credits**
 
-- credits: credits.bk2 plays after the final battle won (story); SKY_MOVIE_SWAP swaps \movies\*.bik only
+- credits: credits.bk2 plays after the final battle won (story); ARKEYAN_MOVIE_SWAP swaps \movies\*.bik only

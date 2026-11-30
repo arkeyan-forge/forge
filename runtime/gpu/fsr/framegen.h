@@ -17,7 +17,7 @@ namespace gpu::framegen
     // Off whatever the setting (framegen::HeldBack: held back for players, or not clean in this game yet).
     void SetBlocked(bool blocked);
     bool Blocked();
-    // SKY_FSR_FRAME_GENERATION_PREVIEW is set: a test may run it (framegen::HeldBack).
+    // ARKEYAN_FSR_FRAME_GENERATION_PREVIEW is set: a test may run it (framegen::HeldBack).
     bool Preview();
     // Whether this device can (after gpu::Init): FSR's backend and the frame generation shaders are there.
     bool Available();
@@ -35,7 +35,7 @@ namespace gpu::framegen
     };
     Stats Counts();
 
-    // SKY_FSR_FG_SNAPSHOT: called on the GPU thread with each kept frame (`kind`: "gen", or "real" for the real frame
+    // ARKEYAN_FSR_FG_SNAPSHOT: called on the GPU thread with each kept frame (`kind`: "gen", or "real" for the real frame
     // after it), RGBA8. The host writes the files (host/display.cpp).
     void SetSnapshotHook(std::function<void(
             const char* kind, uint64_t index, const std::vector<uint32_t>& rgba, uint32_t width, uint32_t height)>
@@ -69,7 +69,7 @@ namespace gpu::framegen::detail
     // A frame went out (generated or real), while frame generation is on.
     void Shown();
     // After the real frame that followed a generated one: how long it was held (the latency added, in the log), and
-    // SKY_FSR_FG_SNAPSHOT's read-backs of both (offscreen only).
+    // ARKEYAN_FSR_FG_SNAPSHOT's read-backs of both (offscreen only).
     void RealPresented(const Texture* generated, const Texture* real);
 
     // Before FSR's context goes (its shared textures with it) and before the device goes: the GPU must be idle.

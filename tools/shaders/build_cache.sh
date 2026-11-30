@@ -4,26 +4,26 @@
 # is never committed.
 #
 #   tools/shaders/build_cache.sh <game disc .iso> [<dump dir>]
-#   SKY_GAME=giants tools/shaders/build_cache.sh <disc> <dump dir>   another game: reads private/<game>/, writes
+#   ARKEYAN_GAME=giants tools/shaders/build_cache.sh <disc> <dump dir>   another game: reads private/<game>/, writes
 #                                                                     private/<game>/ppc/shader_cache.cpp
-#   SKY_SHADER_OUT=<dir> ...   writes <dir>/shader_cache.cpp instead, with its input in <dir>/input (the game's
+#   ARKEYAN_SHADER_OUT=<dir> ...   writes <dir>/shader_cache.cpp instead, with its input in <dir>/input (the game's
 #                              ppc/ and shaders/input are left alone)
 #
 # Inputs: /shaders.lsa and /effects.lsa from the disc, private/image.bin (the loaded default.xex, written by
-# tools/xexdump), which embeds 81 more shaders, and the containers a run with SKY_DUMP_SHADERS=<dump dir> saved (shaders
+# tools/xexdump), which embeds 81 more shaders, and the containers a run with ARKEYAN_DUMP_SHADERS=<dump dir> saved (shaders
 # the game builds at run time, such as the movie player's). Takes about 1.5 min on an M1 Pro.
 set -eu
 
 iso=$1
 root=$(cd "$(dirname "$0")/../.." && pwd)
 tools=$root/private/build-xenos
-game=${SKY_GAME:-${SSA_GAME:-ssa}}
+game=${ARKEYAN_GAME:-${SKY_GAME:-${SSA_GAME:-ssa}}}
 out=$root/private/$game/ppc
 if [ "$game" = ssa ]; then data=$root/private; else data=$root/private/$game; fi
 input=$data/shaders/input
-SKY_SHADER_OUT=${SKY_SHADER_OUT:-${SSA_SHADER_OUT:-}} # the older SSA_* names still work
-if [ -n "$SKY_SHADER_OUT" ]; then
-    out=$SKY_SHADER_OUT
+ARKEYAN_SHADER_OUT=${ARKEYAN_SHADER_OUT:-${SKY_SHADER_OUT:-${SSA_SHADER_OUT:-}}} # the older SKY_* and SSA_* names still work
+if [ -n "$ARKEYAN_SHADER_OUT" ]; then
+    out=$ARKEYAN_SHADER_OUT
     input=$out/input
 fi
 

@@ -34,7 +34,7 @@ A version of 0 sends the music-player check down its pre-2009 path reading unwri
 
 ## Profile
 
-The players' **offline** profiles the launcher passes (`SKY_PLAYER_*`, `SKY_PLAYER2_*`: the contract is
+The players' **offline** profiles the launcher passes (`ARKEYAN_PLAYER_*`, `ARKEYAN_PLAYER2_*`: the contract is
 [profiles.md](../host/profiles.md)); with none, one profile on user 0: `XamUserGetSigninState` 1 (signed in locally),
 `XamUserGetXUID` = `0xE000000000000001` (offline XUIDs live in the 0xE... range), `XamUserGetName` "Player",
 `XamUserGetSigninInfo` -> `X_USER_SIGNIN_INFO` (`+0x00` u64 xuid, `+0x08` flags, `+0x0C` signin state, `+0x10` guest number,
@@ -111,7 +111,7 @@ The flags' low three bits are the type; `0x8` means "shown while locked" (a hidd
 
 **An unlock is kept.** `XUserWriteAchievements` = `XMsgStartIORequest(0xFB, 0x000B0008, overlapped, {count, XUSER_ACHIEVEMENT* {user, id}})`.
 The runtime logs `[achievement] user U unlocked achievement N (<name>)`, adds `<id> <unix time>` to `achievements.txt` in the game's data
-folder (`SKY_SAVE_DIR` in test runs, else `<data>/<Game>/`; written atomically, the first time of an id stays, so a repeat is silent) and
+folder (`ARKEYAN_SAVE_DIR` in test runs, else `<data>/<Game>/`; written atomically, the first time of an id stays, so a repeat is silent) and
 shows a notice in the Toy Box's toast, in the text language: "Achievement unlocked: <name>" or "Succès débloqué : <name>"
 (the name from the XDBF in the game's text language: en, fr, de, es, it, pt; other languages show English). The list is loaded when first needed
 and logs `[achievement] N achievements, M unlocked (gamerscore X of 1000)`.

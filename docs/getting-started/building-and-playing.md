@@ -91,7 +91,7 @@ and copied to the PC (players use Arkeyan Launcher, whose kit compiles on the PC
 
 3. On the PC: double-click `"Skylanders Spyro's Adventure.exe"` (it asks for the disc image the first time), or run
    `"Skylanders Spyro's Adventure.exe" "<disc>.iso"` from a terminal. It needs a GPU with a Vulkan 1.2 driver (any recent NVIDIA, AMD or
-   Intel driver); without Vulkan it falls back to D3D12. `SKY_GPU_BACKEND=d3d12` or `vulkan` forces one.
+   Intel driver); without Vulkan it falls back to D3D12. `ARKEYAN_GPU_BACKEND=d3d12` or `vulkan` forces one.
 
 Details (backends, the console program, Wine and D3D12 tests): [platforms/windows.md](platforms/windows.md).
 
@@ -176,8 +176,8 @@ The game needs a portal with figures on it. You can use a real one or the built-
   through the dumps and F8 takes every figure off. The portal starts the way you left it.
 - **Real portal** (PC and Mac): plug it in before starting the game. The Wii, Wii U, PS3, PS4 and PC portals (USB HID)
   are used directly. The Xbox 360 portal needs libusb-1.0 (`brew install libusb` on macOS, the `libusb-1.0-0` package
-  on Linux, `libusb-1.0.dll` next to the executable on Windows). `SKY_PORTAL=real` waits for a portal plugged in
-  later; `SKY_PORTAL=emulated` ignores real ones.
+  on Linux, `libusb-1.0.dll` next to the executable on Windows). `ARKEYAN_PORTAL=real` waits for a portal plugged in
+  later; `ARKEYAN_PORTAL=emulated` ignores real ones.
 - **Xbox**: plug the portal in before starting the app. The Xbox One portal is the most likely to work; HID portals
   may or may not be allowed by the console; the Xbox 360 portal cannot work there. Untested on a console so far.
 
@@ -206,7 +206,7 @@ The mouse works too on PC and Mac. More: [`docs/runtime/host/figures.md`](../run
 What is open, per game: [SSA](../../games/ssa/docs/status.md), [Giants](../../games/giants/docs/status.md); per platform:
 [platforms/](platforms/README.md). In short: macOS is played daily; Windows works on a real PC; Linux was only tested
 in containers; the Xbox port is paused. 60 FPS (`--fps-limit 60`) is experimental. Bink movies are drawn by the GPU
-only when the shaders the game builds at run time were dumped first (`SKY_DUMP_SHADERS=<dir>`, then
+only when the shaders the game builds at run time were dumped first (`ARKEYAN_DUMP_SHADERS=<dir>`, then
 `tools/prepare_game.sh "<disc>.iso" --shader-dump <dir>`; Arkeyan-Builder does it for players).
 
 Bug reports are welcome: include the log (`Arkeyan.log` in the game's data folder, [settings.md](settings.md#the-game-log)),

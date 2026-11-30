@@ -165,9 +165,9 @@ PPC_FUNC(__imp__NetDll_XNetRandom)
     static uint32_t calls = 0;
     auto* bytes = static_cast<uint8_t*>(g_memory.Translate(ctx.r4.u32));
     std::lock_guard lock(mutex);
-    // SKY_NETPLAY_TEST_HOST_RANDOM=1 (a session test): the host's random bytes all the same, to show they desync it.
+    // ARKEYAN_NETPLAY_TEST_HOST_RANDOM=1 (a session test): the host's random bytes all the same, to show they desync it.
     static const bool hostRandom = [] {
-        const char* value = skyenv::Get("SKY_NETPLAY_TEST_HOST_RANDOM");
+        const char* value = skyenv::Get("ARKEYAN_NETPLAY_TEST_HOST_RANDOM");
         return value != nullptr && std::string_view(value) == "1";
     }();
     const bool deterministic = netplay::Enabled() && !hostRandom;

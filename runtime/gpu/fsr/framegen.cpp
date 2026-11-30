@@ -197,7 +197,7 @@ bool gpu::framegen::Blocked() { return g_blocked; }
 
 bool gpu::framegen::Preview()
 {
-    static const bool preview = skyenv::Get("SKY_FSR_FRAME_GENERATION_PREVIEW") != nullptr;
+    static const bool preview = skyenv::Get("ARKEYAN_FSR_FRAME_GENERATION_PREVIEW") != nullptr;
     return preview;
 }
 
@@ -207,8 +207,8 @@ bool gpu::framegen::Available()
     if (g_context == nullptr || g_context->device == nullptr || !gpu::fsr::ShadersAvailable())
         return false;
     // D3D12: not proven yet (this Mac runs it on Mesa's lavapipe only, which fails in the interpolation pass on every
-    // backend): off for players; SKY_FSR_FRAME_GENERATION_D3D12=1 lets a tester on a Windows PC try it.
-    static const bool d3d12Allowed = skyenv::Get("SKY_FSR_FRAME_GENERATION_D3D12") != nullptr;
+    // backend): off for players; ARKEYAN_FSR_FRAME_GENERATION_D3D12=1 lets a tester on a Windows PC try it.
+    static const bool d3d12Allowed = skyenv::Get("ARKEYAN_FSR_FRAME_GENERATION_D3D12") != nullptr;
     return g_context->renderInterface->getCapabilities().shaderFormat != RenderShaderFormat::DXIL || d3d12Allowed;
 }
 
@@ -283,10 +283,10 @@ const gpu::Texture* gpu::framegen::detail::Generate(const Texture* image)
         s.pacing.Reset();
         return nullptr;
     }
-    // SKY_FSR_FG_FROM_SECONDS=<s>: off until that many seconds after the first frame (a measure of off and on in one
+    // ARKEYAN_FSR_FG_FROM_SECONDS=<s>: off until that many seconds after the first frame (a measure of off and on in one
     // run: tools/regress/fsr_framegen.sh, docs/runtime/gpu/upscaling.md).
     static const double fromSeconds =
-        skyenv::Get("SKY_FSR_FG_FROM_SECONDS") != nullptr ? atof(skyenv::Get("SKY_FSR_FG_FROM_SECONDS")) : 0.0;
+        skyenv::Get("ARKEYAN_FSR_FG_FROM_SECONDS") != nullptr ? atof(skyenv::Get("ARKEYAN_FSR_FG_FROM_SECONDS")) : 0.0;
     static const uint64_t firstNs = now;
     if (double(now - firstNs) / 1e9 < fromSeconds)
         return nullptr; // the gap below starts the history and the pacing again
@@ -319,8 +319,9 @@ const gpu::Texture* gpu::framegen::detail::Generate(const Texture* image)
         s.lastShift = s.scene.shift;
     const ::framegen::Outcome outcome = ::framegen::Decide({ true, scene, hudless, s.history, cut,
         ::framegen::DisplayHasRoom(gpu::g_settings.vsync, refresh, s.pacing.IntervalMs()) });
-    // SKY_FSR_FG_DEBUG=3: the decision of each of the first 3000 real frames.
-    static const bool trace = skyenv::Get("SKY_FSR_FG_DEBUG") != nullptr && atoi(skyenv::Get("SKY_FSR_FG_DEBUG")) == 3;
+    // ARKEYAN_FSR_FG_DEBUG=3: the decision of each of the first 3000 real frames.
+    static const bool trace =
+        skyenv::Get("ARKEYAN_FSR_FG_DEBUG") != nullptr && atoi(skyenv::Get("ARKEYAN_FSR_FG_DEBUG")) == 3;
     if (trace && s.stats.real < 3000)
         fprintf(stderr,
             "[framegen] frame %llu: outcome %d, scene %d, hudless %d, history %d, upscaler reset %d, camera shift "
@@ -372,8 +373,9 @@ const gpu::Texture* gpu::framegen::detail::Generate(const Texture* image)
     if (error != FFX_OK)
         return Fail("an optical flow dispatch failed", error), nullptr;
 
-    // SKY_FSR_FG_DEBUG=1: the SDK's debug view in the generated frame; 2: its tear and reset markers.
-    static const int debug = skyenv::Get("SKY_FSR_FG_DEBUG") != nullptr ? atoi(skyenv::Get("SKY_FSR_FG_DEBUG")) : 0;
+    // ARKEYAN_FSR_FG_DEBUG=1: the SDK's debug view in the generated frame; 2: its tear and reset markers.
+    static const int debug =
+        skyenv::Get("ARKEYAN_FSR_FG_DEBUG") != nullptr ? atoi(skyenv::Get("ARKEYAN_FSR_FG_DEBUG")) : 0;
     FfxFrameInterpolationDispatchDescription d{};
     d.flags = debug == 1   ? FFX_FRAMEINTERPOLATION_DISPATCH_DRAW_DEBUG_VIEW
               : debug == 2 ? FFX_FRAMEINTERPOLATION_DISPATCH_DRAW_DEBUG_TEAR_LINES |
@@ -422,10 +424,10 @@ const gpu::Texture* gpu::framegen::detail::Generate(const Texture* image)
 
 uint64_t gpu::framegen::detail::RealFrameDelayNs()
 {
-    // SKY_FSR_FG_NO_PACING=1: no wait (ArkeyanRecompGpuTest --framegen-bench measures the GPU's work alone).
+    // ARKEYAN_FSR_FG_NO_PACING=1: no wait (ArkeyanRecompGpuTest --framegen-bench measures the GPU's work alone).
     // With VSync on the display spaces the two presents itself (each waits for its blank): a wait here would only add
     // latency.
-    static const bool noPacing = skyenv::Get("SKY_FSR_FG_NO_PACING") != nullptr;
+    static const bool noPacing = skyenv::Get("ARKEYAN_FSR_FG_NO_PACING") != nullptr;
     return noPacing || gpu::g_settings.vsync ? 0 : g_state.pacing.HalfIntervalNs();
 }
 
@@ -443,16 +445,18 @@ void gpu::framegen::detail::RealPresented(const Texture* generated, const Textur
     s.heldCount++;
     if (!s.snapshot)
         return;
-    // SKY_FSR_FG_SNAPSHOT_EVERY=<n> (default 300) from SKY_FSR_FG_SNAPSHOT_FROM=<n> generated frames: the generated
+    // ARKEYAN_FSR_FG_SNAPSHOT_EVERY=<n> (default 300) from ARKEYAN_FSR_FG_SNAPSHOT_FROM=<n> generated frames: the generated
     // frame and the real one after it.
-    static const uint64_t every = std::max(
-        skyenv::Get("SKY_FSR_FG_SNAPSHOT_EVERY") != nullptr ? atoi(skyenv::Get("SKY_FSR_FG_SNAPSHOT_EVERY")) : 300, 1);
+    static const uint64_t every = std::max(skyenv::Get("ARKEYAN_FSR_FG_SNAPSHOT_EVERY") != nullptr
+                                               ? atoi(skyenv::Get("ARKEYAN_FSR_FG_SNAPSHOT_EVERY"))
+                                               : 300,
+        1);
     static const uint64_t from =
-        skyenv::Get("SKY_FSR_FG_SNAPSHOT_FROM") != nullptr ? atoi(skyenv::Get("SKY_FSR_FG_SNAPSHOT_FROM")) : 0;
+        skyenv::Get("ARKEYAN_FSR_FG_SNAPSHOT_FROM") != nullptr ? atoi(skyenv::Get("ARKEYAN_FSR_FG_SNAPSHOT_FROM")) : 0;
     const uint64_t index = s.stats.generated;
-    // SKY_FSR_FG_SNAPSHOT_COUNT=<n>: at most n of them (consecutive frames with EVERY=1).
-    static const uint64_t count = skyenv::Get("SKY_FSR_FG_SNAPSHOT_COUNT") != nullptr
-                                      ? uint64_t(atoll(skyenv::Get("SKY_FSR_FG_SNAPSHOT_COUNT")))
+    // ARKEYAN_FSR_FG_SNAPSHOT_COUNT=<n>: at most n of them (consecutive frames with EVERY=1).
+    static const uint64_t count = skyenv::Get("ARKEYAN_FSR_FG_SNAPSHOT_COUNT") != nullptr
+                                      ? uint64_t(atoll(skyenv::Get("ARKEYAN_FSR_FG_SNAPSHOT_COUNT")))
                                       : UINT64_MAX;
     if (index < from || (index - from) % every != 0 || (index - from) / every >= count)
         return;

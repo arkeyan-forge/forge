@@ -1,4 +1,4 @@
-// The frame dump's float scan (SKY_DUMP_FLOATS): counts the values a render target should not hold, from the raw bits of
+// The frame dump's float scan (ARKEYAN_DUMP_FLOATS): counts the values a render target should not hold, from the raw bits of
 // one channel. A 16-bit float target is read back as 32-bit floats: its NaN and infinities stay, its denormals become
 // normal numbers (so `denormal` counts only 32-bit ones).
 #pragma once

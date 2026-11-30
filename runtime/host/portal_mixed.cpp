@@ -542,7 +542,7 @@ namespace
     // An emulated portal dressed as hardware: what the mixed portal is tested against. "<dump>@<on>-<off>" puts that toy
     // on that many seconds after the game first reads the portal and lifts it at <off> (a player placing and lifting real
     // figures in play; both are optional). Like the portals in the players' logs (issue #20), it sends status reports
-    // from the start, before the first reset, and numbers its toys anew from slot 0 on each reset, each one arriving again. SKY_PORTAL_FAKE_REAL_ID ("02 0A 05 08")
+    // from the start, before the first reset, and numbers its toys anew from slot 0 on each reset, each one arriving again. ARKEYAN_PORTAL_FAKE_REAL_ID ("02 0A 05 08")
     // is the id it answers, else the game's own Xbox 360 portal's.
     class FakeRealPortal final : public PortalBackend
     {
@@ -550,7 +550,7 @@ namespace
         explicit FakeRealPortal(const std::string& dumps)
         {
             m_model = EmulatedPortalModel(ARKEYAN_GAME_ID);
-            if (const char* id = skyenv::Get("SKY_PORTAL_FAKE_REAL_ID"))
+            if (const char* id = skyenv::Get("ARKEYAN_PORTAL_FAKE_REAL_ID"))
             {
                 unsigned bytes[4] = {};
                 const int count = sscanf(id, "%x %x %x %x", &bytes[0], &bytes[1], &bytes[2], &bytes[3]);

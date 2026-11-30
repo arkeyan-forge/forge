@@ -29,9 +29,9 @@ script="F6:25,shot=home:27,F2:28,Down:29,Down:30,Return:31,shot=page:32,Escape:3
 script+=",Right:35,Return:36,click=1209/99:38,shot=add:39,Return:40,shot=versions:41,Escape:42,Escape:43,Escape:44"
 script+=",hold=K*4:46.5,down=Tab:47,shot=wheel:48,W:48.5,shot=aimed:49,up=Tab:50,shot=swapped:55"
 env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null HOME="$R/home" CFFIXED_USER_HOME="$R/home" \
-  SKYLANDERS_DATA="$R/data" SKY_SETTINGS="$R/none.ini" SKY_LAUNCHER_INI="$R/none.ini" SKY_COLLECTION="$R/collection" \
-  SKY_SAVE_DIR="$R/save" SKY_LOG="$R/game.log" SKY_SKIP_MOVIES=1 SKY_PORTAL=emulated \
-  SKY_PORTAL_LOG=1 SKY_TOYBOX_SCRIPT="$script" SKY_TOYBOX_SHOTS="$R/shots" \
+  ARKEYAN_DATA="$R/data" ARKEYAN_SETTINGS="$R/none.ini" ARKEYAN_LAUNCHER_INI="$R/none.ini" ARKEYAN_COLLECTION="$R/collection" \
+  ARKEYAN_SAVE_DIR="$R/save" ARKEYAN_LOG="$R/game.log" ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PORTAL=emulated \
+  ARKEYAN_PORTAL_LOG=1 ARKEYAN_TOYBOX_SCRIPT="$script" ARKEYAN_TOYBOX_SHOTS="$R/shots" \
   nice "$exe" --vsync 0 --fps-limit 30 "$iso" > "$R/log" 2>&1 &
 pid=$!; echo $pid > "$R/pid"
 (sleep "${WHEEL_SECONDS:-85}"; kill $pid 2>/dev/null; sleep 3; kill -9 $pid 2>/dev/null) > /dev/null 2>&1 &

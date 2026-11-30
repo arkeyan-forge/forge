@@ -35,7 +35,7 @@ namespace gamemenu
         bool perfLog = false;          // the performance log records (not saved: for this run only)
         uint32_t speakers = 0; // speakers::Mode as chosen ([<game>.audio] speakers), for the next start
         uint32_t speakersNow = 1; // the layout of this run (HostAudioLayout): stereo or 5.1
-        uint32_t upscaler = 0;         // upscalemode::Upscaler: off, FSR 3 (MetalFX: internal, SKY_UPSCALER only)
+        uint32_t upscaler = 0;         // upscalemode::Upscaler: off, FSR 3 (MetalFX: internal, ARKEYAN_UPSCALER only)
         uint32_t fsrQuality = 0;       // upscalemode::Quality
         bool frameGeneration = false; // [<game>.video] fsr_frame_generation (gpu/fsr/framegen.h)
         uint32_t gpuBackend = 0; // gpubackend::Backend as chosen ([<game>.video] gpu_backend), for the next start
@@ -140,7 +140,7 @@ namespace gamemenu
     std::string FpsText();
 
     // "Report a problem": builds the report (report.h), writes it to the Desktop or, when that is not possible, the logs folder
-    // (SKY_REPORT_DIR names the folder instead, for tests), and shows the file in the file manager (not with SKY_REPORT_DIR).
+    // (ARKEYAN_REPORT_DIR names the folder instead, for tests), and shows the file in the file manager (not with ARKEYAN_REPORT_DIR).
     struct ReportResult
     {
         bool ok = false;

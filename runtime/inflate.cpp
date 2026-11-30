@@ -93,16 +93,16 @@ namespace
         return ~crc;
     }
 
-    // SKY_NEXT_LEVEL=<level> (test aid, scripts only) [SSA]: the frontend's opening movie (levels\frontend\mission.str,
+    // ARKEYAN_NEXT_LEVEL=<level> (test aid, scripts only) [SSA]: the frontend's opening movie (levels\frontend\mission.str,
     // its MoviePlayer thing) names the level a new game goes to in its `nextLevel` field: "Level_027", which the package
     // holds as the string's CRC-32 (the field's value and the key of the string table) plus the string in its pool. With
     // the switch, the hash becomes <level>'s (a name of gamedata.lxb's level list: Level_021, Level_010b, Level_Hub,
     // Challenge_Level_000...), and so does the pooled string when it fits, so the game starts that level itself, its
-    // Skylander and HUD included (SKY_LEVEL only swaps level_027's files: no Skylander is created).
+    // Skylander and HUD included (ARKEYAN_LEVEL only swaps level_027's files: no Skylander is created).
     void SwapNextLevel(uint8_t* out, uint32_t size)
     {
         static const std::string level = [] {
-            const char* value = skyenv::Get("SKY_NEXT_LEVEL");
+            const char* value = skyenv::Get("ARKEYAN_NEXT_LEVEL");
             return std::string(value != nullptr ? value : "");
         }();
         static const std::string first = "Level_027";
@@ -116,7 +116,7 @@ namespace
         if (level.size() <= first.size())
         {
             memset(at + 1, 0, first.size());
-            memcpy(at + 1, level.data(), level.size());
+            std::copy(level.begin(), level.end(), at + 1);
         }
         const uint32_t from = Crc32(first), to = Crc32(level);
         const uint8_t fromBytes[4] = { uint8_t(from >> 24), uint8_t(from >> 16), uint8_t(from >> 8), uint8_t(from) };
@@ -127,8 +127,8 @@ namespace
             hash[0] = uint8_t(to >> 24), hash[1] = uint8_t(to >> 16), hash[2] = uint8_t(to >> 8), hash[3] = uint8_t(to);
             ++hashes;
         }
-        fprintf(
-            stderr, "[level] the opening movie's nextLevel is %s (SKY_NEXT_LEVEL, %d hashes)\n", level.c_str(), hashes);
+        fprintf(stderr, "[level] the opening movie's nextLevel is %s (ARKEYAN_NEXT_LEVEL, %d hashes)\n", level.c_str(),
+            hashes);
     }
 
 }

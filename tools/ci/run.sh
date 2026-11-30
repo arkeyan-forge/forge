@@ -66,14 +66,14 @@ container() { # job platform
         "$image" /repo/tools/ci/job.sh "$1"
 }
 
-# No former project name outside tools/ci/naming_allow.txt (docs/naming.md); its unit test with it.
+# No former project name outside tools/ci/naming_allow.txt (docs/naming.md); its unit test and the renamer's with it.
 names() {
-    python3 -I tools/ci/check_names.py && python3 -I tools/ci/check_names_test.py
+    python3 -I tools/ci/check_names.py && python3 -I tools/ci/check_names_test.py && python3 -I tools/rename_arkeyan_test.py
 }
 
 macos() {
-    # No SKY_WERROR: plume's Metal header and Mac-only unused code still warn (2026-11-15); linux and windows keep it.
-    cmake -S . -B build-ci-macos -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSKY_WERROR=OFF -DSKY_TESTS_ONLY=ON || return 1
+    # No ARKEYAN_WERROR: plume's Metal header and Mac-only unused code still warn (2026-11-15); linux and windows keep it.
+    cmake -S . -B build-ci-macos -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARKEYAN_WERROR=OFF -DARKEYAN_TESTS_ONLY=ON || return 1
     cmake --build build-ci-macos --parallel 4 || return 1
     ctest --test-dir build-ci-macos --output-on-failure
 }

@@ -11,7 +11,7 @@ Entry `0x822DF400` -> XAPI startup -> game. `GameMaster_IntroMovies` (`0x827F5E8
 Before vblank pacing the movies ran at 6-7 game frames/s and the title came at ~65 s; paced, the title comes at ~36 s. After START: autosave notice -> "CHOOSE PLAY" menu -> Skyland Adventures -> Start a New Game -> slot -> story movie
 `movies\sl_sc01.bik` (62.3 s, skippable with B only) -> first level **`level_027`** (`levels\level_027\mission.str`) -> in-level cutscene (B skips) -> Hugo's lines (~20 s; the game keeps them unskippable, the port's B skips them: [dialogue_skip.md](dialogue_skip.md)) -> "This Skylander is visiting from another
 adventure" dialog (a figure first used on another console: owner id) -> play.
-Scripted run: `SKY_PRESS="start:40,a:45,a:57,a:62,a:67,a:72,b:150,b:160"` (old, 240-300 s) or the fast recipe in [../testing.md](../../getting-started/testing.md) (~75 s). The test aid `SKY_SKIP_MOVIES=1` hooks `Movie_Update`: it lets one frame play then clears the "playing" flag
+Scripted run: `ARKEYAN_PRESS="start:40,a:45,a:57,a:62,a:67,a:72,b:150,b:160"` (old, 240-300 s) or the fast recipe in [../testing.md](../../getting-started/testing.md) (~75 s). The test aid `ARKEYAN_SKIP_MOVIES=1` hooks `Movie_Update`: it lets one frame play then clears the "playing" flag
 (`movie+0x80`) and returns 0, which both callers (the intro loop and the story movie state) treat as finished.
 
 ## The startup state machine (object `0x82C91EE8`, constructor `sub_82800048`) [V]

@@ -34,9 +34,9 @@ Pages over 300 lines (`games/*/docs/{boot,status,history}.md`, `docs/porting/pro
 - **No personal information**: no names, user names, home paths, machine names or addresses in files or commit
   messages. Commits are authored as `mflr0` or `Suolumi`. `tools/leak_scan.py` (the pre-push hook) checks the tree.
 - **Never touch the player's real files** (`~/Library/Application Support/{Skylanders,SSARecomp,Skylauncher}` and the
-  figures). Every game or launcher run uses scratch `SKY_SETTINGS`, `SKY_LAUNCHER_INI`, `SKY_COLLECTION`,
-  `SKY_SAVE_DIR`, `SKYLANDERS_DATA`, `SKY_LOG`, `SDL_VIDEO_DRIVER=offscreen`, `SDL_AUDIO_DRIVER=disk`,
-  `SKY_LAUNCHER_NO_UPDATE_CHECK=1` ([testing.md](docs/getting-started/testing.md)).
+  figures). Every game or launcher run uses scratch `ARKEYAN_SETTINGS`, `ARKEYAN_LAUNCHER_INI`, `ARKEYAN_COLLECTION`,
+  `ARKEYAN_SAVE_DIR`, `ARKEYAN_DATA`, `ARKEYAN_LOG`, `SDL_VIDEO_DRIVER=offscreen`, `SDL_AUDIO_DRIVER=disk`,
+  `ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1` ([testing.md](docs/getting-started/testing.md)).
 - **Processes.** Never `pkill`/`killall` the game: kill only your own PIDs. Warn before closing a running game. At most 1
   game instance per session. `-j4` and `nice`.
 - **Shell.** Never edit a script while it runs. `rm -rf "${VAR:?}"`. No full-screen screenshots. Never drive the real
