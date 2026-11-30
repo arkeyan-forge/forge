@@ -1,17 +1,18 @@
-# The `Skylanders` data folder: where it is on each OS, and the 0.3.1 migration
+# The `Arkeyan` data folder: where it is on each OS, and its migrations
 
-> **Purpose:** where the player's data root lives on each OS, how the older folders (before 0.3.1) were laid out, and how `MigrateOnce()` moves them · **Status:** current (2026-10-26) · **Tags:** none (host platform)
+> **Purpose:** where the player's data root lives on each OS, how the older folders (before 0.3.1, and `Skylanders` before 0.10.0) were laid out, and how `MigrateOnce()` moves them · **Status:** current (2026-11-30) · **Tags:** none (host platform)
 
 Code: [`runtime/host/collection/datadir.{h,cpp}`](../../../runtime/host/collection/datadir.cpp) (shared with Arkeyan-Builder
 and, through `tools/sync_launcher.sh`, with the launcher); test `ArkeyanDatadirTest`. The layout inside the root (what
 each file and folder is, and which variable replaces which) is canonical in
-[../settings.md](../settings.md#where-everything-is-one-folder-skylanders). Landed with 0.3.1 (2026-10-25): older notes
-and logs show the folders of the table below.
+[../settings.md](../settings.md#where-everything-is-one-folder-arkeyan). One root since 0.3.1 (2026-10-25), named
+`Skylanders` until 0.10.0: older notes and logs show the folders of the tables below.
 
 ## The root
-`<root>` = `ARKEYAN_DATA` if set (tests, portable use), else Windows `%APPDATA%\Skylanders`, macOS
-`~/Library/Application Support/Skylanders`, Linux `$XDG_DATA_HOME/Skylanders` (default `~/.local/share/Skylanders`).
-Nothing in `datadir` creates a folder. Each game has its folder `<root>/<Game>/`: `GameFolderName(id)` upper-cases ids
+`<root>` = `ARKEYAN_DATA` if set (tests, portable use), else Windows `%APPDATA%\Arkeyan`, macOS
+`~/Library/Application Support/Arkeyan`, Linux `$XDG_DATA_HOME/Arkeyan` (default `~/.local/share/Arkeyan`).
+While `Skylanders` is there and `Arkeyan` is not (its move has not run, or failed), `Skylanders` is the root
+(`DefaultRoot`). Nothing in `datadir` creates a folder. Each game has its folder `<root>/<Game>/`: `GameFolderName(id)` upper-cases ids
 of 3 letters or fewer and capitalises the others (`ssa` -> `SSA/`, `giants` -> `Giants/`), except `swapforce`, which is `SwapForce/` (two words; nothing migrates, no player had the automatic `Swapforce/`). The Xbox (UWP) build keeps
 its data in the app's `LocalState` (figures in the publisher cache folder `Skylanders\Collection`); the Xbox signing
 certificate (`xbox-signing`, a developer's key) stays in `<application data>/SSARecomp/xbox-signing`.
@@ -36,6 +37,12 @@ the file beside it, with writes to the real data folders denied (`sandbox-exec`)
 | llvm-mingw cache | - | `%LOCALAPPDATA%\SSARecomp\toolchains\` |
 
 ## `MigrateOnce()` (first start of the new game **or** the new launcher; called first thing in `main`)
+
+First `Skylanders/` (0.3.1 to 0.10.0): renamed `Arkeyan/` whole when `Arkeyan/` is not there, so every path inside
+keeps its place (the absolute paths in `launcher.ini` that pointed into it are rewritten). If the rename fails (a file
+in use on Windows), nothing moves, `Skylanders/` stays the root and the older folders below go into it; the next start
+tries again. When both are there (a game from an older kit made `Skylanders/` again), each entry of `Skylanders/` moves
+into `Arkeyan/` by the rules below. Then the folders from before 0.3.1, into the root:
 
 | From | To |
 |---|---|

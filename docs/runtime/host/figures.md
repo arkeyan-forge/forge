@@ -914,7 +914,7 @@ pairs where they are used.
   when it closes are held back until released. View is held back while it may become the wheel and given back to the
   title as a tap when released before 0.25 s.
 - Figure folder: the shared collection ([collection.md](collection.md)): `ARKEYAN_COLLECTION`, `ARKEYAN_FIGURES`, else
-  `<user data>/Skylanders/Collection`; the old `<pref path>/figures` is copied into it once. The emulated portal no
+  `<user data>/Arkeyan/Collection`; the old `<pref path>/figures` is copied into it once. The emulated portal no
   longer creates a dump of every character at start; the Toy Box's tidy moves the never-played ones older builds made
   to the trash once (F7 still cycles through the folder's dumps).
 - The emulated portal starts as the last session left it: every place/remove rewrites `portal.txt` (`<slot> <path>`

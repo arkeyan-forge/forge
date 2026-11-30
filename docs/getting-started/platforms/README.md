@@ -97,4 +97,4 @@ turns the watch off. A real PC runs with it on (not yet tried [?]).
 | [windows.md](windows.md) | How does the Windows cross build work, which GPU backend runs, what is Windows-specific in the runtime (memory, HID portal), how is it tested? |
 | [linux.md](linux.md) | How do I build on Linux (Docker or a desktop), what was tested, and what does the Linux player kit need? |
 | [xbox_uwp.md](xbox_uwp.md) | How is the Xbox UWP host built and packaged, and what happened in the nine console runs? |
-| [data_folders.md](data_folders.md) | Where does the `Skylanders` data root live on each OS, and how did 0.3.1 migrate the older folders? |
+| [data_folders.md](data_folders.md) | Where does the `Arkeyan` data root live on each OS, and how are the older folders migrated? |

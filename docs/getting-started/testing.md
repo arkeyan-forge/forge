@@ -17,7 +17,7 @@ nice "./build/ArkeyanRuntime/Skylanders Spyro's Adventure" "$ISO" > "$R/log" 2>&
 
 - `ARKEYAN_SETTINGS` / `ARKEYAN_LAUNCHER_INI` name a **missing** file: the defaults apply, never the player's `launcher.ini`
   (its `fps_limit=60` once skewed tests; a test run once rewrote it). Check that the `[settings]` line shows defaults.
-- `ARKEYAN_COLLECTION` is a scratch folder (never the shared `Skylanders/Collection`); `ARKEYAN_SAVE_DIR` holds the saves,
+- `ARKEYAN_COLLECTION` is a scratch folder (never the shared `Arkeyan/Collection`); `ARKEYAN_SAVE_DIR` holds the saves,
   `pipelines.bin` and `portal.txt`; `ARKEYAN_DATA` moves everything else out of the player's data root; `ARKEYAN_LOG`
   keeps the log out of it. Any of them also **skips the data-folder migration**
   ([platforms/data_folders.md](platforms/data_folders.md)).
@@ -32,7 +32,7 @@ nice "./build/ArkeyanRuntime/Skylanders Spyro's Adventure" "$ISO" > "$R/log" 2>&
   and puts the caller's values back after the run. Whoever adds a variable the game reads for a path must add it there too.
   Check: `tools/regress/kit_isolation.sh <ssa|giants|swapforce> <disc image>` ([Xbox], macOS only; ~10 min). It runs a
   kit's Arkeyan-Builder with no scratch variables, then the installed app with them, both under `sandbox-exec` with writes to the
-  real `Skylanders`, `SSARecomp` and `Skylauncher` folders denied (a leak shows as "[log] cannot write ..." in a log, never
+  real `Arkeyan`, `Skylanders`, `SSARecomp` and `Skylauncher` folders denied (a leak shows as "[log] cannot write ..." in a log, never
   as a changed file; macOS reads the home from the passwd entry, so a changed `$HOME` protects nothing). It fails if a log
   names the real folder, if `ARKEYAN_LOG` is not the log's first line, or if `find -newer` lists anything in the real folders
   (listed only, never written). `KIT=<dir>` picks the kit (default `dist/skylanders-kit-macos-arm64`, built when missing).

@@ -47,5 +47,5 @@ else says to start it from Arkeyan Launcher ([runtime_launcher.md](../../runtime
 - **Perf** (M1 Pro): level_027 at 30 fps at scale 1 and 2 (work median 23-26 ms before the GPU thread, 18-20 ms after),
   55.9 fps with `fps_limit=60` on an idle machine, 0 frames over 100 ms in a 120 s run. **Run before/after pairs at
   the same time**: a load average of 20-50 from other jobs skews everything.
-- Data root: `~/Library/Application Support/Skylanders/` ([data_folders.md](data_folders.md)). Test runs never touch it:
+- Data root: `~/Library/Application Support/Arkeyan/` ([data_folders.md](data_folders.md)). Test runs never touch it:
   the isolation block of [../testing.md](../testing.md).

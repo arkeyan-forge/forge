@@ -15,7 +15,7 @@ once the game runs if you need the space, the next build will then start over).
 Windows 10 (1903 or later) or 11, x64:
 - if SmartScreen warns about the launcher or Arkeyan-Builder: More info, then Run anyway;
 - internet for the first build: Arkeyan-Builder downloads the llvm-mingw 20260922 compiler (190 MB, from
-  github.com/mstorsjo/llvm-mingw, checked against its SHA-256) into %APPDATA%\Skylanders\toolchains
+  github.com/mstorsjo/llvm-mingw, checked against its SHA-256) into %APPDATA%\Arkeyan\toolchains
   (about 750 MB once extracted); Arkeyan-Builder downloads and unpacks it itself, no other program is started for that;
 - about 5 GB free next to the game folder, 8 GB of RAM or more;
 - the first build takes 15-45 minutes depending on the CPU;
@@ -33,7 +33,7 @@ System Settings > Privacy & Security > Open Anyway.
 
 Linux, x86_64 (Ubuntu 22.04 or later, Fedora, Arch, SteamOS 3.5 or later on the Steam Deck; glibc 2.34 or later):
 - no root and no development package: Arkeyan-Builder downloads the zig 0.17.0 compiler (55 MB, from ziglang.org, checked
-  against its SHA-256) into ~/.local/share/Skylanders/toolchains (about 410 MB once extracted, plus about 100 MB the first
+  against its SHA-256) into ~/.local/share/Arkeyan/toolchains (about 410 MB once extracted, plus about 100 MB the first
   build adds there) with curl (or wget), tar and xz, which every desktop has; the shader compiler (dxc) needs
   libstdc++ (GCC 11 or later) and zlib, also on every desktop;
 - about 6 GB free next to the game folder, 8 GB of RAM or more; the first build takes 15-45 minutes;

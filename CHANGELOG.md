@@ -31,9 +31,9 @@ First public release, source only: each player builds the game from their own di
   languages), `--version`.
 - HD texture packs: `texture_dump=1` writes each distinct game texture once as a DDS file named by a hash of its content,
   and DDS files of the same name in the game's `textures/` folder replace it, at any size (`docs/runtime/gpu/texture_packs.md`).
-- One data folder, `Skylanders` (`%APPDATA%`, `~/Library/Application Support`, `$XDG_DATA_HOME`), for the collection,
+- One data folder, `Arkeyan` (`%APPDATA%`, `~/Library/Application Support`, `$XDG_DATA_HOME`), for the collection,
   `launcher.ini`, the kits, the compiler and one folder per game (`SSA/`: the built game, saves, log); the older folders
-  are moved into it at the first start, nothing overwritten or deleted (`docs/getting-started/settings.md`); `SKYLANDERS_DATA` moves it.
+  are moved into it at the first start, nothing overwritten or deleted (`docs/getting-started/settings.md`); `ARKEYAN_DATA` moves it.
 - A game log on every desktop platform (`SSARecomp.log` in the game's folder, the previous one kept), with the
   system, GPU and settings first and the `[perf]` lines every 10 s; `resolution_scale=auto` by default (x1 on
   integrated GPUs); `--portal-probe` for the launcher's portal test; HID portals found on Windows.

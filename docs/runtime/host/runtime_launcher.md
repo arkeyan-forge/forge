@@ -66,7 +66,7 @@ whole-image hash would catch it; not built).
 
 ## Settings file
 
-- Location: `launcher.ini` in the data root (`datadir::LauncherIni()`, [settings.md](../../getting-started/settings.md)). On macOS that is `~/Library/Application Support/Skylanders/launcher.ini`, on Windows `%APPDATA%\Skylanders\launcher.ini`, on Linux `~/.local/share/Skylanders/launcher.ini`.
+- Location: `launcher.ini` in the data root (`datadir::LauncherIni()`, [settings.md](../../getting-started/settings.md)). On macOS that is `~/Library/Application Support/Arkeyan/launcher.ini`, on Windows `%APPDATA%\Arkeyan\launcher.ini`, on Linux `~/.local/share/Arkeyan/launcher.ini`.
 - Format: `[section]` lines, `key=value` lines, and comment lines starting with `#` or `;`. Keys and values are trimmed. There is one section per game, keyed by the game id. Keys outside a section belong to the global section `""`. Reads and writes go through `SDL_LoadFile`/`SDL_SaveFile`, so paths are UTF-8 on every platform.
 
 ```ini

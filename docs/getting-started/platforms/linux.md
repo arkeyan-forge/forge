@@ -89,7 +89,7 @@ image of the Docker host's architecture: arm64 on an Apple silicon Mac) with zig
   of its pixels lit`: on the player's machine, 0 % means the game's drawing is black on that GPU (then a capture of the
   movie draw on NVIDIA is next), a lit frame means the window's present is (then `SDL_VIDEO_DRIVER=x11` runs it through
   XWayland to tell Wayland from the driver).
-- Data root: `$XDG_DATA_HOME/Skylanders` (default `~/.local/share/Skylanders`), [data_folders.md](data_folders.md).
+- Data root: `$XDG_DATA_HOME/Arkeyan` (default `~/.local/share/Arkeyan`), [data_folders.md](data_folders.md).
 
 ## Not tried
 A real Linux desktop (an X11/Wayland window, a hardware Vulkan driver, audio devices, gamepads, the udev rule with a

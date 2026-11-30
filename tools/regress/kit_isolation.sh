@@ -1,6 +1,6 @@
 #!/bin/bash
 # Proves that a kit-built game, and the Arkeyan-Builder that builds it, write nothing outside their scratch folders (macOS):
-# the player's real data folder ("Skylanders" in Application Support, docs/getting-started/testing.md, "Kit isolation")
+# the player's real data folder ("Arkeyan", "Skylanders" before 0.10.0, in Application Support, docs/getting-started/testing.md, "Kit isolation")
 # stays as it was. A kit-built game is the one a player runs: Arkeyan-Builder links it and runs it once headless (movie
 # shaders), then the installed app is started. Neither run gets ARKEYAN_DATA or ARKEYAN_LOG from the environment of
 # Arkeyan-Builder itself (the game's scratch variables are set for the second run only): Arkeyan-Builder must isolate its own run.
@@ -31,7 +31,7 @@ bad() { echo "FAIL: $*"; fail=1; }
 profile=$scratch/deny.sb
 {
     echo '(version 1)(allow default)'
-    for name in Skylanders SSARecomp Skylauncher; do echo "(deny file-write* (subpath \"$support/$name\"))"; done
+    for name in Arkeyan Skylanders SSARecomp Skylauncher; do echo "(deny file-write* (subpath \"$support/$name\"))"; done
 } > "$profile"
 touch "$scratch/start"; sleep 1
 
@@ -58,7 +58,7 @@ head -1 "$scratch/game.log" | grep -qF "[log] $scratch/game.log" || bad "the log
 leaks=$(grep -rlF "$support/" "$scratch/arkeyan-builder.log" "$scratch/run.log" "$scratch/game.log" "$scratch/game/arkeyan-work/movies" 2>/dev/null)
 [ -z "$leaks" ] || bad "a log names the real data folder: $leaks"
 # Nothing newer than the start in the real folders (listed only).
-for name in Skylanders SSARecomp Skylauncher; do
+for name in Arkeyan Skylanders SSARecomp Skylauncher; do
     [ -d "$support/$name" ] || continue
     changed=$(find "$support/$name" -newer "$scratch/start" 2>/dev/null | head -5)
     [ -z "$changed" ] || bad "written in the real $name folder: $(echo "$changed" | tr '\n' ' ')"

@@ -1,6 +1,6 @@
 #pragma once
 
-// Where everything of the player's lives (docs/getting-started/settings.md): one folder per OS, "Skylanders", shared by the game, the
+// Where everything of the player's lives (docs/getting-started/settings.md): one folder per OS, "Arkeyan", shared by the game, the
 // launcher and Arkeyan-Builder. Plain C++ and the C library only (no SDL), so Arkeyan-Builder can use it too.
 //
 //   <root>/Collection/      the figures, shared by every game          (collection.h)
@@ -13,9 +13,9 @@
 //   <games>/<Game>/         when ARKEYAN_GAMES_DIR is set (the launcher's Games folder): the built game, textures-hd/ and
 //                           gamedata/; the rest stays in <root>/<Game>/
 //
-// <root> is ARKEYAN_DATA (tests), <program folder>/data when portable.txt is beside the program, else %APPDATA%\Skylanders on Windows, ~/Library/Application
-// Support/Skylanders on macOS and $XDG_DATA_HOME/Skylanders (~/.local/share/Skylanders) elsewhere. Nothing here
-// creates a folder.
+// <root> is ARKEYAN_DATA (tests), <program folder>/data when portable.txt is beside the program, else %APPDATA%\Arkeyan on Windows,
+// ~/Library/Application Support/Arkeyan on macOS and $XDG_DATA_HOME/Arkeyan (~/.local/share/Arkeyan) elsewhere
+// (DefaultRoot). Nothing here creates a folder.
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -25,6 +25,9 @@
 namespace datadir
 {
     std::filesystem::path Root();
+    // The root in the user's data folder `home`: <home>/Arkeyan, or <home>/Skylanders (the name before 0.10.0) while
+    // that one is there and <home>/Arkeyan is not (its move has not run, or failed).
+    std::filesystem::path DefaultRoot(const std::filesystem::path& home);
     // A game's folder from its catalogue id: "ssa" is "SSA", "giants" is "Giants", "swapforce" is "SwapForce", "trapteam" is "TrapTeam",
     // "superchargers" is "SuperChargers".
     std::string GameFolderName(std::string_view id);
@@ -62,9 +65,12 @@ namespace datadir
 
     // --- Migration from the older layouts -----------------------------------------------------------------------------
     //
-    // Before, the game kept its data in <roaming>/SSARecomp (and, nested, <roaming>/SSARecomp/SSARecomp), Skylauncher
-    // its games and kits in its own folder (%LOCALAPPDATA%\Skylauncher on Windows), Arkeyan-Builder its compilers in
-    // %LOCALAPPDATA%\SSARecomp\toolchains. Migrate() moves them into the layout above:
+    // Before 0.3.1, the game kept its data in <roaming>/SSARecomp (and, nested, <roaming>/SSARecomp/SSARecomp),
+    // Skylauncher its games and kits in its own folder (%LOCALAPPDATA%\Skylauncher on Windows), Arkeyan-Builder its
+    // compilers in %LOCALAPPDATA%\SSARecomp\toolchains; from 0.3.1 to 0.10.0 the root was <roaming>/Skylanders.
+    // Migrate() moves them into the layout above:
+    //  - <roaming>/Skylanders is renamed to the root, whole, when the root is not there yet; if that fails it stays the
+    //    root (DefaultRoot) and the older folders move into it; when both are there its entries move in as below;
     //  - entries are RENAMED, one by one; a source that is gone is skipped, so a half-done run is finished by the next;
     //  - nothing is overwritten or deleted: when the target exists the moved entry is kept beside it as
     //    "<name>.old-<time>", unless the target already holds all of its bytes (an interrupted copy), then the source
@@ -81,6 +87,7 @@ namespace datadir
         std::filesystem::path ssarecomp;      // <roaming>/SSARecomp
         std::filesystem::path skylauncher;    // Skylauncher's data folder
         std::filesystem::path localSsarecomp; // %LOCALAPPDATA%\SSARecomp (Windows only)
+        std::filesystem::path skylanders;     // <roaming>/Skylanders, the root from 0.3.1 to 0.10.0
     };
     struct MigrationOptions
     {
@@ -102,7 +109,7 @@ namespace datadir
 
     // The old folders of this machine.
     OldRoots RealOldRoots();
-    // Migrate(RealOldRoots(), Root()), at most once per process, and never when the run is a test run or portable
+    // Migrate(RealOldRoots(), <data folder>/Arkeyan), at most once per process, and never when the run is a test run or portable
     // (ARKEYAN_DATA, ARKEYAN_LAUNCHER_DATA, ARKEYAN_SAVE_DIR, ARKEYAN_SETTINGS, ARKEYAN_LAUNCHER_INI or ARKEYAN_COLLECTION is set: the
     // old folders would be the player's own). Call first thing in main, before any path is used.
     MigrationReport MigrateOnce();
