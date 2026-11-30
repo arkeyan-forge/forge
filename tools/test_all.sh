@@ -16,7 +16,7 @@
 # checks of tools/regress/analyze.py. Swap Force (build-swapforce/, one run from the title to the tutorial level,
 # ~2 min, then a swapper through the Toy Box, tools/regress/swapper_toybox.sh, ~2 min, and its search and filters, tools/regress/search_toybox.sh, ~2 min) runs only when SWAPFORCE_ISO is set: without it the section is skipped (a SKIP row, not a failure). Giants has
 # three runs (~3.5 min): from the title past Chapter 1's start with an SSA figure, the same save read back, and a level
-# of the tour (SKY_LEVEL) with a Giants figure (a LightCore). --quick stops after the builds and the unit tests. --record (on a good build) writes the allow-lists and the reference frames to
+# of the tour (ARKEYAN_LEVEL) with a Giants figure (a LightCore). --quick stops after the builds and the unit tests. --record (on a good build) writes the allow-lists and the reference frames to
 # private/test-refs/ instead of comparing. --long adds the slower runs: SSA plays a level-15 Giants figure (docs/runtime/host/figures.md, "Data rules"), one toy of each kind (tools/regress/ssa_figures.sh, 5 runs), and Giants' level tour (tools/pipelines/tour_giants.sh, every level
 # of the disc, ~3 h; the results are checked against private/test-refs/giants/tour.txt). Exit code 0: all PASS.
 # Never touches the player's files: every run uses scratch folders under .scratch/regress/.
@@ -110,8 +110,8 @@ build_and_test() { # <section> <build dir> <cmake args...>
             set -- "$disc"
         fi
         env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-            SKYLANDERS_DATA="$scratch/data" SKY_SETTINGS="$scratch/none.ini" SKY_LAUNCHER_INI="$scratch/none.ini" \
-            SKY_COLLECTION="$scratch/collection" SKY_SAVE_DIR="$scratch/save" SKY_LOG="$scratch/game.log" \
+            ARKEYAN_DATA="$scratch/data" ARKEYAN_SETTINGS="$scratch/none.ini" ARKEYAN_LAUNCHER_INI="$scratch/none.ini" \
+            ARKEYAN_COLLECTION="$scratch/collection" ARKEYAN_SAVE_DIR="$scratch/save" ARKEYAN_LOG="$scratch/game.log" \
             nice "$bin" "$@" > "$scratch/out.txt" 2>&1
         status=$?
         summary=$(grep -E '[0-9]+ checks, [0-9]+ failures|^(PASS|FAIL)$' "$scratch/out.txt" | tail -1)
@@ -137,7 +137,7 @@ build_and_test() { # <section> <build dir> <cmake args...>
 
 # run_game <game> <disc> <seconds> <press> <snapshot from frame> <extra env assignment>...
 # Starts the game isolated, waits <seconds> (or until it exits), stops it by PID. Sets run_dir, run_status, run_early and
-# first_frame (the second of the first present: SKY_FRAME_TIMES counts from it; Swap Force needs 10-17 s to get there).
+# first_frame (the second of the first present: ARKEYAN_FRAME_TIMES counts from it; Swap Force needs 10-17 s to get there).
 # run_name (default: the game) names the run's folder and its references; run_save_from is a save folder to start from.
 run_game() {
     game=$1; iso=$2; seconds=$3; press=$4; snap_from=$5; shift 5
@@ -145,11 +145,11 @@ run_game() {
     [ -n "${run_save_from:-}" ] && cp -R "$run_save_from/." "$run_dir/save/"
     cp "$root/private/figures/new_14.sky" "$run_dir/figures/" 2>/dev/null
     env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-        SKYLANDERS_DATA="$run_dir/data" SKY_SETTINGS="$run_dir/none.ini" SKY_LAUNCHER_INI="$run_dir/none.ini" \
-        SKY_COLLECTION="$run_dir/figures" SKY_FIGURES="$run_dir/figures" SKY_SAVE_DIR="$run_dir/save" SKY_LOG="$run_dir/game.log" \
-        SKY_SKIP_MOVIES=1 SKY_PRESS="$press" SKY_PORTAL=emulated SKY_PORTAL_PLACE=new_14.sky SKY_TRACE_FILES=1 \
-        SKY_RENDER_STATS=1 SKY_FRAME_TIMES="$run_dir/frames.txt" SKY_AUDIO_DUMP="$run_dir/audio.f32" \
-        SKY_GPU_SNAPSHOT="$run_dir/snap/s" SKY_GPU_SNAPSHOT_FROM="$snap_from" SKY_GPU_SNAPSHOT_EVERY=60 "$@" \
+        ARKEYAN_DATA="$run_dir/data" ARKEYAN_SETTINGS="$run_dir/none.ini" ARKEYAN_LAUNCHER_INI="$run_dir/none.ini" \
+        ARKEYAN_COLLECTION="$run_dir/figures" ARKEYAN_FIGURES="$run_dir/figures" ARKEYAN_SAVE_DIR="$run_dir/save" ARKEYAN_LOG="$run_dir/game.log" \
+        ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS="$press" ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE=new_14.sky ARKEYAN_TRACE_FILES=1 \
+        ARKEYAN_RENDER_STATS=1 ARKEYAN_FRAME_TIMES="$run_dir/frames.txt" ARKEYAN_AUDIO_DUMP="$run_dir/audio.f32" \
+        ARKEYAN_GPU_SNAPSHOT="$run_dir/snap/s" ARKEYAN_GPU_SNAPSHOT_FROM="$snap_from" ARKEYAN_GPU_SNAPSHOT_EVERY=60 "$@" \
         nice "$root/$exe_dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")" --vsync 0 --fps-limit 30 --anisotropy 4 "$iso" > "$run_dir/log" 2>&1 &
     pid=$!
     elapsed=0; run_early=1; first_frame=""
@@ -274,14 +274,14 @@ ssa_seconds=90
 # coin run read this file: SSA must keep its own Y (V), Giants must draw G.
 keys_ini=$work/keys.ini; printf '[giants.input]\nkey_y=G\n' > "$keys_ini"
 run_ssa() { exe_dir=build; run_name=""; run_save_from=""
-    run_game ssa "${SSA_ISO:-}" $ssa_seconds "$ssa_press" 900 SKY_LEVEL=level_027 SKY_SETTINGS="$keys_ini" SKY_LAUNCHER_INI="$keys_ini"; }
-# The snapshot count (SKY_GPU_SNAPSHOT_FROM, in presents) also counts the main thread's presents of the loading screens,
+    run_game ssa "${SSA_ISO:-}" $ssa_seconds "$ssa_press" 900 ARKEYAN_LEVEL=level_027 ARKEYAN_SETTINGS="$keys_ini" ARKEYAN_LAUNCHER_INI="$keys_ini"; }
+# The snapshot count (ARKEYAN_GPU_SNAPSHOT_FROM, in presents) also counts the main thread's presents of the loading screens,
 # whose number depends on how fast the loads go: the Giants runs start their snapshots early enough for the last 20 to
 # hold the reference scene at any load speed (2026-10-26: after the kernel wake-up fix, docs/runtime/xbox360/threads_sync.md,
 # Chapter 1 had ~1900 fewer such presents and frame 3000 came after the pause menu).
 # 1. title to Chapter 1's tutorial and play, with an SSA figure (Gill Grunt) on the emulated portal; a virtual PS5 pad
 #    plugged at 8 s: the button glyphs must follow it (glyphs=auto, host/glyphs.h)
-run_giants() { exe_dir=build-giants; run_name=""; run_save_from=""; run_game giants "${GIANTS_ISO:-}" $giants_seconds "$giants_press" 1800 SKY_GLYPHS_SCRIPT=ps5:8; }
+run_giants() { exe_dir=build-giants; run_name=""; run_save_from=""; run_game giants "${GIANTS_ISO:-}" $giants_seconds "$giants_press" 1800 ARKEYAN_GLYPHS_SCRIPT=ps5:8; }
 # 2. the save the first run made, read back (the game must offer it and the tutorial must not start again)
 run_giants_save() { exe_dir=build-giants; run_name=giants-save; run_save_from=$work/giants-run/save
     run_game giants "${GIANTS_ISO:-}" 50 "$giants_short_press" 600; }
@@ -294,11 +294,11 @@ run_giants_save() { exe_dir=build-giants; run_name=giants-save; run_save_from=$w
 giants_coin_seconds=170
 giants_coin_press=$(awk 'BEGIN { for (t = 4; t <= 70; t += 3.5) printf "a:%.1f,", t; for (t = 60; t <= 140; t += 6) printf "lright:%d:1.2,", t; for (t = 142; t <= 164; t += 2) printf "y:%d,", t }' | sed 's/,$//')
 run_giants_coin() { exe_dir=build-giants; run_name=giants-coin; run_save_from=""
-    run_game giants "${GIANTS_ISO:-}" $giants_coin_seconds "$giants_coin_press" 3000 SKY_LEVEL=level_213_tutotial SKY_PORTAL_PLACE=new:101 \
-        SKY_GLYPHS_SCRIPT=ps5:8,switch:100,xboxone:108,ps3:116,xbox360:124,key:141 SKY_SETTINGS="$keys_ini" SKY_LAUNCHER_INI="$keys_ini"; }
-# 3. a level of the tour (SKY_LEVEL), with a Giants figure: a never-played LightCore Jet-Vac (toy type 100, variant 0x1206)
+    run_game giants "${GIANTS_ISO:-}" $giants_coin_seconds "$giants_coin_press" 3000 ARKEYAN_LEVEL=level_213_tutotial ARKEYAN_PORTAL_PLACE=new:101 \
+        ARKEYAN_GLYPHS_SCRIPT=ps5:8,switch:100,xboxone:108,ps3:116,xbox360:124,key:141 ARKEYAN_SETTINGS="$keys_ini" ARKEYAN_LAUNCHER_INI="$keys_ini"; }
+# 3. a level of the tour (ARKEYAN_LEVEL), with a Giants figure: a never-played LightCore Jet-Vac (toy type 100, variant 0x1206)
 run_giants_level() { exe_dir=build-giants; run_name=giants-level; run_save_from=""
-    run_game giants "${GIANTS_ISO:-}" 60 "$giants_short_press" 900 SKY_LEVEL=level_203_the_machine SKY_PORTAL_PLACE=new:100:1206; }
+    run_game giants "${GIANTS_ISO:-}" 60 "$giants_short_press" 900 ARKEYAN_LEVEL=level_203_the_machine ARKEYAN_PORTAL_PLACE=new:100:1206; }
 
 # Swap Force (docs/getting-started/testing.md, "Swap Force to the tutorial"): A every 2 s through the title, Story Mode,
 # the NEW slot and the difficulty (4 presses are needed; those that land on a loading screen or a menu still sliding in
@@ -322,8 +322,8 @@ search_toybox() { out=$("$root/tools/regress/search_toybox.sh" search_toybox_en 
 # The tutorial run also saves 40 consecutive frames from 50 s (the ship in the lava canyon) for the shimmer check.
 swapforce_burst=$(awk 'BEGIN { for (i = 0; i < 40; i++) printf "%s%.3f", (i ? "," : ""), 50 + i * 0.001 }')
 run_swapforce() { exe_dir=build-swapforce; run_name=""; run_save_from=""; frame_set=1
-    run_game swapforce "${SWAPFORCE_ISO:-}" $swapforce_seconds "$swapforce_press" 600 SKY_PORTAL_PLACE=new:9 SKY_GLYPHS_SCRIPT=ps5:8 \
-        SKY_GPU_SNAPSHOT_SECONDS="$swapforce_burst"; }
+    run_game swapforce "${SWAPFORCE_ISO:-}" $swapforce_seconds "$swapforce_press" 600 ARKEYAN_PORTAL_PLACE=new:9 ARKEYAN_GLYPHS_SCRIPT=ps5:8 \
+        ARKEYAN_GPU_SNAPSHOT_SECONDS="$swapforce_burst"; }
 
 if [ -z "$only" ] || [ "$only" = ssa ]; then
     echo "##### SSA"
@@ -353,7 +353,7 @@ if [ -z "$only" ] || [ "$only" = ssa ]; then
                 figure_test=$(find build -name ArkeyanFigureTest -type f -perm -u+x | head -1)
                 "$figure_test" --make "$long_dir/eruptor15.sky" 9 xp=96500 hat=6 gold=1234 > "$long_dir/make.txt" 2>&1
                 cp "$long_dir/eruptor15.sky" "$long_dir/before.sky"
-                exe_dir=build; run_game ssa "$SSA_ISO" 120 "$ssa_press,a:74,a:77,a:80" 900 SKY_LEVEL=level_027 SKY_PORTAL_PLACE="$long_dir/eruptor15.sky"
+                exe_dir=build; run_game ssa "$SSA_ISO" 120 "$ssa_press,a:74,a:77,a:80" 900 ARKEYAN_LEVEL=level_027 ARKEYAN_PORTAL_PLACE="$long_dir/eruptor15.sky"
                 check ssa "a Giants level-15 figure keeps its data" same_extra "$long_dir/before.sky" "$long_dir/eruptor15.sky"
                 # One toy of each kind through the figure harness (tools/regress/ssa_figures.sh runs all 54 types and the variants).
                 echo "== ssa: figure types (--long): a character, a legendary, a magic item, an adventure pack, a sidekick"

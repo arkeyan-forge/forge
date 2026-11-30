@@ -14,7 +14,7 @@ namespace wii::portal
     {
         static std::unique_ptr<Session> session;
         static std::unique_ptr<PortalBackend> backend;
-        const char* choice = skyenv::Get("SKY_PORTAL");
+        const char* choice = skyenv::Get("ARKEYAN_PORTAL");
         const std::string mode = choice != nullptr ? choice : "auto";
         if (mode == "none")
         {
@@ -41,7 +41,7 @@ namespace wii::portal
             }
         }
         session = std::make_unique<Session>(SessionFolder(ARKEYAN_GAME_ID), CollectionFolder());
-        session->Start(skyenv::Get("SKY_PORTAL_PLACE"));
+        session->Start(skyenv::Get("ARKEYAN_PORTAL_PLACE"));
         SetHidPortal(&session->Backend());
         fprintf(stderr, "[portal] emulated\n");
     }
@@ -50,6 +50,6 @@ namespace wii::portal
 // The host's USB backends (Linux, Windows) log the portal's reports when asked, as on the Xbox host (host/portal.cpp).
 bool PortalLogEnabled()
 {
-    static const bool enabled = skyenv::Get("SKY_PORTAL_LOG") != nullptr;
+    static const bool enabled = skyenv::Get("ARKEYAN_PORTAL_LOG") != nullptr;
     return enabled;
 }

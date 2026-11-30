@@ -4,11 +4,11 @@
 #   tools/pipelines/tour_trapteam.sh --list <disc .iso>
 # Also accepts --list after <work dir>; listing only reads disc directories, with no build or extraction needed.
 # Work must be below private/. TOUR_EXE overrides Skylanders Trap Team (including its macOS app path).
-# TOUR_SECONDS (default 130), TOUR_FIGURE (default new:14; SKY_PORTAL_PLACE's list, absolute dump paths too), TOUR_PRESS
-# (more SKY_PRESS presses, e.g. lt:60 to play a trap's villain). Every run has isolated settings, collection, saves,
+# TOUR_SECONDS (default 130), TOUR_FIGURE (default new:14; ARKEYAN_PORTAL_PLACE's list, absolute dump paths too), TOUR_PRESS
+# (more ARKEYAN_PRESS presses, e.g. lt:60 to play a trap's villain). Every run has isolated settings, collection, saves,
 # data, log and frame times; one game at a time, `nice`. summary.tsv uses tour_summary.py's existing columns;
 # runs/ retains logs, frames and pipeline lists; merged.bin merges only lists actually written by these runs.
-# SKY_LEVEL needs Trap Team runtime support; a requested .arc that never opens is reported as not reached.
+# ARKEYAN_LEVEL needs Trap Team runtime support; a requested .arc that never opens is reported as not reached.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 inputs=$root/tools/regress/trapteam.py
@@ -62,11 +62,11 @@ for level in $levels; do
     dir=$work/runs/$level
     rm -rf "${dir:?}"; mkdir -p "$dir/collection" "$dir/save"
     env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-        SKYLANDERS_DATA="$dir/data" SKY_SETTINGS="$dir/none.ini" SKY_LAUNCHER_INI="$dir/none.ini" \
-        SKY_COLLECTION="$dir/collection" SKY_FIGURES="$dir/collection" SKY_SAVE_DIR="$dir/save" \
-        SKY_LOG="$dir/game.log" SKY_FRAME_TIMES="$dir/frames.txt" SKY_SKIP_MOVIES=1 SKY_PRESS="$press" \
-        SKY_PORTAL=emulated SKY_PORTAL_PLACE="${TOUR_FIGURE:-new:14}" SKY_LEVEL="$level" \
-        SKY_GPU_SNAPSHOT="$dir/shot" SKY_GPU_SNAPSHOT_FROM=1000000000 SKY_GPU_SNAPSHOT_SECONDS=$((seconds - 4)) \
+        ARKEYAN_DATA="$dir/data" ARKEYAN_SETTINGS="$dir/none.ini" ARKEYAN_LAUNCHER_INI="$dir/none.ini" \
+        ARKEYAN_COLLECTION="$dir/collection" ARKEYAN_FIGURES="$dir/collection" ARKEYAN_SAVE_DIR="$dir/save" \
+        ARKEYAN_LOG="$dir/game.log" ARKEYAN_FRAME_TIMES="$dir/frames.txt" ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS="$press" \
+        ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE="${TOUR_FIGURE:-new:14}" ARKEYAN_LEVEL="$level" \
+        ARKEYAN_GPU_SNAPSHOT="$dir/shot" ARKEYAN_GPU_SNAPSHOT_FROM=1000000000 ARKEYAN_GPU_SNAPSHOT_SECONDS=$((seconds - 4)) \
         nice "$exe" --vsync 0 --fps-limit 60 "$iso" > "$dir/log" 2>&1 & pid=$!
     elapsed=0
     while kill -0 "$pid" 2>/dev/null && [ "$elapsed" -lt "$seconds" ]; do

@@ -3,7 +3,7 @@
 > **Purpose:** how does a runtime executable (`Skylanders Spyro's Adventure`, `Skylanders Giants`, ...) find, check and remember the player's disc image, or the copied game data, and what does it do when it is opened on its own? · **Status:** current (2026-11-24) · **Tags:** [Xbox] [SSA] [Giants]
 
 **Players use Arkeyan Launcher** (a separate public repo: [release/launcher/README.md](../../release/launcher/README.md)),
-which starts the game with the disc image on the command line and the Games folder in `SKY_GAMES_DIR`. The runtime has
+which starts the game with the disc image on the command line and the Games folder in `ARKEYAN_GAMES_DIR`. The runtime has
 no window of its own to choose a disc any more: the built-in setup window (`--launcher`, `--select-iso`, Option or Shift
 held at start) was removed in 2026-11. A game opened on its own plays when it can, else says to start it from Arkeyan
 Launcher. The "Export for Xbox" section is design for that window (not built; the Xbox port is paused).
@@ -15,14 +15,14 @@ game. Nothing from the game ships with the project.
 
 `main()` (`runtime/main.cpp`) calls `ResolveGameSource(argc, argv, *FindGame(ARKEYAN_GAME_ID), interactive)`
 (`runtime/host/launcher.cpp`): the game is the one the runtime was built for (`-DARKEYAN_GAME`), and `interactive` is false
-when `SKY_HEADLESS` is set. What the game reads is resolved in this order:
+when `ARKEYAN_HEADLESS` is set. What the game reads is resolved in this order:
 
 0. **A portable copy's own data** ([portable.md](../../getting-started/portable.md)), whatever the arguments.
 1. **The copied game data**, when the player made it ("Copy the game data", [game_data.md](game_data.md)) and it is
    complete and intact (its `default.xex` is a known release): used first, whatever the arguments, with no disc image
-   needed. A damaged copy is said in the log and ignored. Opened on its own (neither `SKY_GAMES_DIR` nor
-   `SKY_LAUNCHER_RESTARTS` set), the game first takes the Games folder from `launcher.ini` (`[launcher] games`) and
-   sets `SKY_GAMES_DIR` to it, as Arkeyan Launcher would, so a copy (and the HD textures) in a moved Games folder are
+   needed. A damaged copy is said in the log and ignored. Opened on its own (neither `ARKEYAN_GAMES_DIR` nor
+   `ARKEYAN_LAUNCHER_RESTARTS` set), the game first takes the Games folder from `launcher.ini` (`[launcher] games`) and
+   sets `ARKEYAN_GAMES_DIR` to it, as Arkeyan Launcher would, so a copy (and the HD textures) in a moved Games folder are
    found (`ApplyLauncherGamesFolder`).
 2. **Command line**: the first argument. It is verified; on failure the reason is printed (and shown in a message box
    when interactive) and the program exits with code 1, with no fallback. A command-line path is used for that run only
@@ -32,7 +32,7 @@ when `SKY_HEADLESS` is set. What the game reads is resolved in this order:
    used last time is missing or has changed." when a remembered image no longer checks out; the program exits with code
    1.
 
-Non-interactive mode (`SKY_HEADLESS=1`) never shows a dialog: the message goes to stderr only. Runs outside Arkeyan
+Non-interactive mode (`ARKEYAN_HEADLESS=1`) never shows a dialog: the message goes to stderr only. Runs outside Arkeyan
 Launcher (development, tests) pass the disc image on the command line.
 
 ## Verification (`CheckGameSource`)
@@ -115,7 +115,7 @@ is not in the tree any more.
 - the settings file: a round trip with spaces, `=`, `#`, `[]`, apostrophes and UTF-8 in paths, a hand-edited file with CRLF and comments, and a missing file
 
 The saved-choice path can be checked end to end without touching the real home folder:
-`SKYLANDERS_DATA=<dir> SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk "Skylanders Spyro's Adventure.app/Contents/MacOS/Skylanders Spyro's Adventure"`, with `<dir>/launcher.ini` written beforehand (`CFFIXED_USER_HOME` does not move the data folder).
+`ARKEYAN_DATA=<dir> SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk "Skylanders Spyro's Adventure.app/Contents/MacOS/Skylanders Spyro's Adventure"`, with `<dir>/launcher.ini` written beforehand (`CFFIXED_USER_HOME` does not move the data folder).
 
 ## Not verified (needs a person at the Mac)
 

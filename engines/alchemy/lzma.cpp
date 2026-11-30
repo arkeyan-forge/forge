@@ -7,8 +7,8 @@
 // probability table (16-bit big-endian, in guest memory) and the dictionary stay where the game keeps them, so every
 // other function of the SDK (DecodeToDic, the dummy try, WriteRem, the allocators) keeps running translated.
 //
-// SKY_HOST_LZMA=0 runs the translated loop instead (to measure). `[lzma] N calls (host): X MB decoded in Y ms` lines
-// give the totals at 4096 calls and each doubling. SKY_LZMA_CHECK=1 runs both on every call (the
+// ARKEYAN_HOST_LZMA=0 runs the translated loop instead (to measure). `[lzma] N calls (host): X MB decoded in Y ms` lines
+// give the totals at 4096 calls and each doubling. ARKEYAN_LZMA_CHECK=1 runs both on every call (the
 // translated one on a copy of the state as it was) and logs any difference in the result, the struct, the
 // probabilities or the dictionary.
 #include "game_hooks.h"
@@ -317,7 +317,7 @@ namespace
         return 0;
     }
 
-    // SKY_LZMA_CHECK=1: the host loop, then the translated one from the same state; any difference is logged.
+    // ARKEYAN_LZMA_CHECK=1: the host loop, then the translated one from the same state; any difference is logged.
     void CheckedDecodeReal(PPCContext& ctx, uint8_t* base)
     {
         static std::atomic<uint64_t> calls{ 0 }, mismatches{ 0 };
@@ -365,11 +365,11 @@ namespace
 PPC_FUNC(GAME_HOOK(LzmaDec_DecodeReal))
 {
     static const bool check = [] {
-        const char* v = skyenv::Get("SKY_LZMA_CHECK");
+        const char* v = skyenv::Get("ARKEYAN_LZMA_CHECK");
         return v != nullptr && strcmp(v, "1") == 0;
     }();
     static const bool host = [] {
-        const char* v = skyenv::Get("SKY_HOST_LZMA");
+        const char* v = skyenv::Get("ARKEYAN_HOST_LZMA");
         return v == nullptr || strcmp(v, "0") != 0;
     }();
     // Totals over every thread, logged at 4096 calls and each doubling: the bytes decoded and the time in this loop.

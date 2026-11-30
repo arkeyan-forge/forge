@@ -1,6 +1,6 @@
 // Trap Team's adapter: what the runtime asks of the game (runtime/game.h). Independent text and voices live in language.cpp.
 // No portal prompt or start-up logo list yet. The first level is redirectable; it presents at every blank like the other
-// Alchemy games, and SKY_LEVEL redirects the first level's two files (level\level_313_tutorial.arc and .bld, as Giants'
+// Alchemy games, and ARKEYAN_LEVEL redirects the first level's two files (level\level_313_tutorial.arc and .bld, as Giants'
 // tutorial) to the level asked for. Its button glyphs are the cells of one colour atlas (games/trapteam/docs/glyphs.md). fullScene: the 3D scene at the frame's 1280x720 instead of the console's 1040x620 (ultrawide.cpp).
 #include "game.h"
 #include "script_menu.h"

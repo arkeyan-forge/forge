@@ -36,10 +36,10 @@ Feature by feature against SSA: [parity.md](parity.md); what is left: [100.md](1
   ([sigmatch.md](../../../docs/tools/toolchain/sigmatch.md), "Giants' inventory").
 - **Run it** [V]: `-DARKEYAN_GAME=swapforce`, `nice ninja -C build-swapforce -j4 ArkeyanRuntime`, then the isolation block of
   [testing.md](../../../docs/getting-started/testing.md) with `"./build-swapforce/ArkeyanRuntime/Skylanders Swap Force"`,
-  `SKY_SKIP_MOVIES=1 SKY_PORTAL=emulated SKY_PORTAL_PLACE=new:9` (Eruptor) and an A every 2 s from 14 to 50 s
-  (`SKY_PRESS=a:14,a:16,...,a:50`): the tutorial plays at ~25 s on a quiet machine, ~45-60 s under a heavy load
+  `ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE=new:9` (Eruptor) and an A every 2 s from 14 to 50 s
+  (`ARKEYAN_PRESS=a:14,a:16,...,a:50`): the tutorial plays at ~25 s on a quiet machine, ~45-60 s under a heavy load
   ([testing.md](../../../docs/getting-started/testing.md#swap-force-to-the-tutorial-in-25-60-s-swapforce)). Another
-  level: `SKY_LEVEL=barrens/brn1` (a zone of `zoneinfos.pak`, [debugging.md](../../../docs/porting/debugging.md)).
+  level: `ARKEYAN_LEVEL=barrens/brn1` (a zone of `zoneinfos.pak`, [debugging.md](../../../docs/porting/debugging.md)).
 - **Test it**: `SWAPFORCE_ISO=<disc> tools/test_all.sh --only swapforce` (build, unit tests, one 75 s run to the
   tutorial with the fault/stub, expected-point, fps, frame and audio checks; `--record` once on a good build).
 
@@ -51,7 +51,7 @@ Feature by feature against SSA: [parity.md](parity.md); what is left: [100.md](1
   ([history.md](history.md), "Zone tour"). Nothing to fix.
 
 ## The light buffer read before it is written (2026-11-10) [V]
-The tutorial's frame at 80 s (`SKY_DUMP_FRAME=80 SKY_DUMP_FLOATS=1`): the RGBA16F 2560x1440 target that the deferred
+The tutorial's frame at 80 s (`ARKEYAN_DUMP_FRAME=80 ARKEYAN_DUMP_FLOATS=1`): the RGBA16F 2560x1440 target that the deferred
 lighting `F0A0A5A4AB9A1935` reads is resolved without a draw or a clear in the frame, and on the Mac it holds NaN in red,
 blue and alpha (every texel) and 0 in green. Trap Team's same pass clears it first (`[dump] clear target 0 fmt 10`). The
 Mac's picture is right, so the lighting does not keep those values there, but what such a target held was undefined
@@ -67,7 +67,7 @@ open and no read fails, so the #26 cause does not fit. The suspect: a bright eff
 fixed-point target would have clamped, or a NaN, which the host's half-float target keeps and a buffer the game carries
 from frame to frame then spreads. Colour exports are now stored as the console stores them
 ([shaders.md](../../../docs/runtime/gpu/shaders.md#colour-exports-stored-as-the-targets-format-2026-11-15)). Not
-reproduced here: to confirm by the player, or by `SKY_DUMP_FLOATS` on a green frame.
+reproduced here: to confirm by the player, or by `ARKEYAN_DUMP_FLOATS` on a green frame.
 
 **The game's own out-of-memory screen (2026-11-21, fixed 2026-11-22)** [V]: three players' `[stall]` reports (0.9.9 and
 0.9.10b1, Windows and Linux, in `ww2` after the `TurboZones/WW2_Flyer` zone) present a texture of mean colour (0, 153, 0)

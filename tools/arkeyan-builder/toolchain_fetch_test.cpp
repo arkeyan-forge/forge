@@ -174,7 +174,7 @@ int main(int argc, char** argv)
     CHECK(!Extract(root, std::string(), "empty", error));
     CHECK(!ExtractZip(root / "missing.zip", root / "missing", [](uint64_t, uint64_t) {}, error));
 
-    // The real compiler archive, when given (SKY_LLVM_ZIP): extracted, with its compiler present.
+    // The real compiler archive, when given (ARKEYAN_LLVM_ZIP): extracted, with its compiler present.
     if (const char* real = skyenv::Get("ARKEYAN_LLVM_ZIP"))
     {
         CHECK(ExtractZip(real, root / "real", [](uint64_t, uint64_t) {}, error));

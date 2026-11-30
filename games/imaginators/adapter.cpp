@@ -120,7 +120,7 @@ namespace
         { 816, 0x21E1098D0C5EEC4Full, 2706, 0x7F26CABF048F8787ull, RbPicture, 320, 128, 0, 1, false, true, 2.55f },
     };
 
-    // SKY_LEVEL is zone.cpp's (the zone's name, not a file redirect: firstLevel stays empty).
+    // ARKEYAN_LEVEL is zone.cpp's (the zone's name, not a file redirect: firstLevel stays empty).
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, imaginators::SetVoiceLanguage, GlyphTextures,
         IntroMovies, false, imaginators::SetTextLanguage, {}, GlyphImages, true, { 1280, 720 },
         AlchemySetNightmareFromStart, nullptr, 0, {}, {}, {}, MenuLevels, MaxSceneWidth, GlyphPrompts, 0, {}, true,

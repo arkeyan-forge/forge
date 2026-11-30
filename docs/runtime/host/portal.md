@@ -12,12 +12,12 @@ driver expects: [portal_title_side.md](../../engines/lux/portal_title_side.md). 
 ## Portal protocol [Lux] [V] (the title's disassembly and a run)
 
 `GetRaw(DWORD* state, DWORD* len, BYTE* buf)` / `SetRaw(DWORD len, BYTE* buf)` on xam ordinals **0x4A1 / 0x4A2** (Xbox 360 reports start with a 2-byte header `0B 14` on commands, skipped by the title on input; removed/added by `kernel/portal.cpp`, so backends speak **bare protocol**: reports of at most 32 bytes, command letter first):
-`R 00` reset/version (answer `(b1<<8|b2) >= 0x011F`; the emulated portal answers its game's Xbox 360 model, `01 28` for SSA and `01 48` for Giants: "The portal's identity" below), `A 00/01` activate (answer `act batt 77`; battery <= 164 = "too low"), `S` status (`LE32` 2 bits per slot: bit0 present, bit1 changed since the last report; counter; active), `Q (n<<4|slot) block` query, `W (1<<4|slot) block data16` write, `C r g b` portal light colour (no answer; see "Portal light"), `FA` (360 dongle). **An inactive portal must stay silent** (any `S` with active = 0 resets the protocol). Block 0 and sector trailers are never written by the emulated portal. Later games add `J L M V` (lights, speaker) [?]: log with `SKY_PORTAL_LOG=1` first; the emulated portal logs each unknown command letter once (`[portal] emulated portal ignores command 0x..`).
+`R 00` reset/version (answer `(b1<<8|b2) >= 0x011F`; the emulated portal answers its game's Xbox 360 model, `01 28` for SSA and `01 48` for Giants: "The portal's identity" below), `A 00/01` activate (answer `act batt 77`; battery <= 164 = "too low"), `S` status (`LE32` 2 bits per slot: bit0 present, bit1 changed since the last report; counter; active), `Q (n<<4|slot) block` query, `W (1<<4|slot) block data16` write, `C r g b` portal light colour (no answer; see "Portal light"), `FA` (360 dongle). **An inactive portal must stay silent** (any `S` with active = 0 resets the protocol). Block 0 and sector trailers are never written by the emulated portal. Later games add `J L M V` (lights, speaker) [?]: log with `ARKEYAN_PORTAL_LOG=1` first; the emulated portal logs each unknown command letter once (`[portal] emulated portal ignores command 0x..`).
 
 ## The speaker [TrapTeam] [V] (2026-11-02)
 A trap's voice uses the portal's speaker: `M 01` on, sound blocks, `M 00` off. **Trap Team reads no figure until `M` is answered**, and asks again without end: unanswered, a Skylander swapped while a trap is on the portal is never read and the game asks for a Skylander. The emulated portal answers `M <flag> 00 19`. Regression: `tools/regress/trapteam_swap.sh`.
 
-- **The blocks, measured** (the tutorial with Wet Walter's trap, `SKY_PORTAL_LOG=1`): 32-byte `SetRaw` reports, header `0B 17` (commands
+- **The blocks, measured** (the tutorial with Wet Walter's trap, `ARKEYAN_PORTAL_LOG=1`): 32-byte `SetRaw` reports, header `0B 17` (commands
   use `0B 14`), **30 payload bytes, all audio**: two 4-bit G.721 codes per byte, **low nibble first**, 60 samples at 8 kHz per block.
   One line: `M 01`, 766 blocks over 5.75 s (133 a second, one every 7.5 ms, 2.2 to 16 ms apart), `M 00`. Silence is `FF` bytes; code 0
   never appears, as the recommendation's coder never sends it. The bytes would read as commands (`R` resets, `W` writes a figure), so
@@ -50,7 +50,7 @@ A trap's voice uses the portal's speaker: `M 01` on, sound blocks, `M 00` off. *
   each block into a ring of 8192 samples (`M 01` resets the decoder; `M 00` lets the queue play out; the trap leaving the portal, a toy
   type 210 to 220 gone from the status report, or the switch going off empties it at once); `HostAudioSubmit` (and the XAudio2 twin)
   adds it to both channels before the master volume, upsampled 8 to 48 kHz by linear interpolation. 40 ms are queued before a line
-  starts; a producer more than half a second ahead skips forward. So the F3 volume, `SKY_AUDIO_DUMP` and the disk audio driver all see it.
+  starts; a producer more than half a second ahead skips forward. So the F3 volume, `ARKEYAN_AUDIO_DUMP` and the disk audio driver all see it.
 - **Checked in the game's own mix** (2026-11-02, `SDL_AUDIO_DRIVER=disk` to a file, the swap regression): the line decodes to speech
   (lag-1 correlation 0.81, spectral flatness 0.08, 85 % of the energy in 300 Hz-1 kHz, voiced frames 0.71 periodic at about 275 Hz;
   the high-nibble-first order gives 0.50 and clips); the decoded line is found in the disk file at 89 standard deviations of the
@@ -74,7 +74,7 @@ no figure until it is [?] (not tried on such a portal yet).
 
 Both games [SSA] [Giants]:
 
-- **What the games send.** Only `C r g b` (3 colour bytes, then zeros up to the 32-byte report), nothing else beyond `R A S Q W` [V] (Giants from the title to Chapter 1 with a Giants figure, a LightCore, an SSA figure, sidekick, item and adventure pack, `SKY_PORTAL_LOG=1`; Spyro's Adventure sends it too). Both games send it all the time and **fade** the colour (Spyro's Adventure: 456 commands in 90 s, from the title to level_027; Giants: 2081 in 200 s, steps of 8 per channel from red through green to blue, black while nothing happens).
+- **What the games send.** Only `C r g b` (3 colour bytes, then zeros up to the 32-byte report), nothing else beyond `R A S Q W` [V] (Giants from the title to Chapter 1 with a Giants figure, a LightCore, an SSA figure, sidekick, item and adventure pack, `ARKEYAN_PORTAL_LOG=1`; Spyro's Adventure sends it too). Both games send it all the time and **fade** the colour (Spyro's Adventure: 456 commands in 90 s, from the title to level_027; Giants: 2081 in 200 s, steps of 8 per channel from red through green to blue, black while nothing happens).
 - **What lights a LightCore figure** [V] (the user, 2026-10-25): LightCore figures are ordinary figures that glow: an LED in the figure, powered by the portal. Nothing on the figure or in the game's commands drives it (a blank LightCore is a plain tag with variant `0x1206`, and only `C` was seen). **The Toy Box emulates LightCores fully**, like any figure; the lit dot on a LightCore's seat, in the portal's colour, is a cosmetic hint. No real hardware is needed to test them.
 - **Emulated portal:** accepts `C` (any length, missing bytes are 0), keeps the last colour and the count (`EmulatedPortal::LightColor`, `LightCommands`). **Any portal:** `PortalWrite` records the colour (`PortalLight()`) and logs `[portal] light: #RRGGBB (on|off)` on the first command and each time it turns on or off.
 - **A real portal** receives the commands unchanged (the HID and USB backends write every command they are given, `host/portal_hid.cpp`, `portal_usb.cpp`); nothing is filtered by game. [?] not tried with hardware here.
@@ -83,20 +83,20 @@ Both games [SSA] [Giants]:
 ## Backends [Xbox]
 
 Code: `host/portal_backend.h`, `PortalInit` (`host/portal.cpp`), one file per backend (`portal_emulated.cpp`,
-`portal_hid.cpp`, `portal_usb.cpp`, `portal_async.cpp`). Chosen by `SKY_PORTAL` (logged as `[portal] mode <m>`); **the
-default is `auto`** (`PortalInit`: `getenv("SKY_PORTAL")`, else `"auto"`). On UWP the settings set `SKY_PORTAL`
+`portal_hid.cpp`, `portal_usb.cpp`, `portal_async.cpp`). Chosen by `ARKEYAN_PORTAL` (logged as `[portal] mode <m>`); **the
+default is `auto`** (`PortalInit`: `getenv("ARKEYAN_PORTAL")`, else `"auto"`). On UWP the settings set `ARKEYAN_PORTAL`
 (`host/uwp/settings_uwp.cpp`).
 
 | Mode | Backend | Notes |
 |---|---|---|
-| `emulated` (what `auto` falls back to when nothing is plugged in) | **EmulatedPortal**: 16 slots, serves figure dumps from the collection, writes the title's block writes back into the dump, status counter, **starts as the last session left it** (`portal.txt`) | `SKY_PORTAL_PLACE` = exactly these figures (tests) |
+| `emulated` (what `auto` falls back to when nothing is plugged in) | **EmulatedPortal**: 16 slots, serves figure dumps from the collection, writes the title's block writes back into the dump, status counter, **starts as the last session left it** (`portal.txt`) | `ARKEYAN_PORTAL_PLACE` = exactly these figures (tests) |
 | `hid` | **HID**: Wii, Wii U, PS3, PS4, PC portals, USB HID **`1430:0150`** (every HID model SSA to Imaginators), 32-byte input reports on the interrupt IN endpoint, commands as 32-byte output reports (SET_REPORT), through SDL's hidapi; on Windows `HidD_SetOutputReport`, on macOS a USB control SET_REPORT (below), each with `SDL_hid_write` as fallback; on Windows a portal on WinUSB through `winusb.dll` (0.9.6, "Real portals on Windows: the driver") | usage page `FF00`: enumerate-only-controllers hint lifted for the portal |
-| `usb` | Linux: **libusb-1.0** loaded at run time (LGPL, not linked; `SKY_LIBUSB`, `libusb-1.0.so.0`, `libusb-1.0.so`); Windows (0.9.6): **WinUSB** devices through `winusb.dll` and the Xbox One portal through **Windows.Gaming.Input.Custom** ("Xbox portals on Windows without libusb" below; libusb only with `SKY_LIBUSB`); macOS: **IOKit** (`host/portal_usb_mac.cpp`, nothing to install). Xbox 360 portal `1430:1F17` (also `24C6:FA00`, Xenia's list only; interrupt endpoints 0x81 in / 0x02 out, 32-byte reports with the 2-byte header, adapted from Xenia, BSD) and the Xbox One portal (GIP: framing `command, options, sequence (skips 0), LEB128 length, payload`; `1430:09AA` (Trap Team's, 2026-11-10), `1430:09AB` (Santroller's capture) and any other Activision device with a GIP interface, message `0x21` of 30 bytes; **experimental, untested on hardware**; any other `1430` device with an Xbox 360 interface counts too: "Xbox portals by what they are" below) | `SKY_PORTAL_USB=VVVV:PPPP`, `SKY_LIBUSB=<path>` |
+| `usb` | Linux: **libusb-1.0** loaded at run time (LGPL, not linked; `ARKEYAN_LIBUSB`, `libusb-1.0.so.0`, `libusb-1.0.so`); Windows (0.9.6): **WinUSB** devices through `winusb.dll` and the Xbox One portal through **Windows.Gaming.Input.Custom** ("Xbox portals on Windows without libusb" below; libusb only with `ARKEYAN_LIBUSB`); macOS: **IOKit** (`host/portal_usb_mac.cpp`, nothing to install). Xbox 360 portal `1430:1F17` (also `24C6:FA00`, Xenia's list only; interrupt endpoints 0x81 in / 0x02 out, 32-byte reports with the 2-byte header, adapted from Xenia, BSD) and the Xbox One portal (GIP: framing `command, options, sequence (skips 0), LEB128 length, payload`; `1430:09AA` (Trap Team's, 2026-11-10), `1430:09AB` (Santroller's capture) and any other Activision device with a GIP interface, message `0x21` of 30 bytes; **experimental, untested on hardware**; any other `1430` device with an Xbox 360 interface counts too: "Xbox portals by what they are" below) | `ARKEYAN_PORTAL_USB=VVVV:PPPP`, `ARKEYAN_LIBUSB=<path>` |
 | `auto` (**default**) | a real portal plugged in at launch (HID first, then USB), else emulated | |
 | `real` | the first real portal found, kept even if unplugged; waits for one | |
 | `none` | portal disabled | |
 | `stall` | test: a fake real portal that stalls each write 1 s then fails | `ArkeyanPortalAsyncTest` |
-| `fake-real` | test: a fake real portal holding the dumps of `SKY_PORTAL_FAKE_REAL`, behind the mixed portal | `ArkeyanPortalTest`, `toybox_window.sh` |
+| `fake-real` | test: a fake real portal holding the dumps of `ARKEYAN_PORTAL_FAKE_REAL`, behind the mixed portal | `ArkeyanPortalTest`, `toybox_window.sh` |
 
 **Real portals run on `AsyncPortal`** (own thread, queues, reopen after failure waiting 2, 4, 8, 10 s): a blocking HID write on the title's portal thread froze the game ~1 s every ~2 s on Windows (Arkeyan Launcher issues #11 and #12; [platforms/windows.md](../../getting-started/platforms/windows.md)). On UWP the routes are GIP through `Windows.Gaming.Input.Custom` and HID through `HidDevice`; the Xbox 360 portal is impossible there ([platforms/xbox_uwp.md](../../getting-started/platforms/xbox_uwp.md)).
 **macOS: the commands go as a USB control SET_REPORT** [V] (2026-11-08, a Spyro's Adventure Wii portal, `01 2C`). The HID
@@ -246,7 +246,7 @@ the game's backend (the title gets the status, then the `R` answer).
 `... after the claim: 1-3:1.0 usbfs`; `[portal] Xbox 360 USB portal 1430:1F17 connected (interface 0, endpoints 81/02,
 packets 32/32 bytes)`; `[portal] usb: start request C1 01 0100: <reply>` (or `stalled (the portal does not need it, or
 refused it)`); then the first 8 packets each way, `[portal] usb: out 1: 0B 14 52 (32 bytes, zeros after)`, `[portal] usb:
-in 1: 0B 14 52 01 28 (32 bytes, zeros after)` (all of them with `SKY_PORTAL_LOG=1`); and once, if the portal took
+in 1: 0B 14 52 01 28 (32 bytes, zeros after)` (all of them with `ARKEYAN_PORTAL_LOG=1`); and once, if the portal took
 commands for 5 s and sent nothing, `[portal] usb: nothing came from endpoint 81 in 5 s ...`. The probe's `details` carry
 the same steps and its first packets ([portal_probe.md](portal_probe.md)). One log from a player with the portal tells
 which step is still wrong.
@@ -289,10 +289,10 @@ store). Now (`WindowsDriverProblem`, `host/portal_usb.h`):
   (back to Windows' Xbox driver); the Xbox 360 one the WinUSB step. The launcher shows the steps one per line, the two
   commands, and **Copy commands** (its `PortalStatusText`, `PortalDriverCommands`).
 - **No libusb on Windows in any text**: the probe's transport line is `winusb.dll could not be loaded` there (never seen:
-  it ships with Windows), the statuses no longer name `SKY_LIBUSB`, and the launcher drops an older runtime's libusb line
+  it ships with Windows), the statuses no longer name `ARKEYAN_LIBUSB`, and the launcher drops an older runtime's libusb line
   on Windows and macOS. On Linux the line is `libusb-1.0 is not installed (install the libusb-1.0 package)` (the launcher:
-  "Xbox portals need libusb-1.0: install your system's libusb-1.0 package, then test again."); `SKY_LIBUSB` only in the log.
-- Tests: `ArkeyanPortalUsbTest` (each driver's text, the inf or not, no `SKY_LIBUSB`), `ArkeyanPortalHidReportTest` (the
+  "Xbox portals need libusb-1.0: install your system's libusb-1.0 package, then test again."); `ARKEYAN_LIBUSB` only in the log.
+- Tests: `ArkeyanPortalUsbTest` (each driver's text, the inf or not, no `ARKEYAN_LIBUSB`), `ArkeyanPortalHidReportTest` (the
   WinUSB link's errors, one-packet reads, the packet size), the launcher's shell test (the steps, the commands, the
   WinUSB portal's verdict, the transport line per platform).
 
@@ -341,7 +341,7 @@ Windows has no libusb, and the drivers it binds by itself decide what a program 
   `DeviceInterfaceGUID` registry values Zadig writes, then `GUID_DEVINTERFACE_USB_DEVICE`, then the generic WinUSB class
   `{DEE824EF-...}` [?]) with `CreateFile` and `WinUsb_Initialize`; a composite device's other interfaces by
   `WinUsb_GetAssociatedInterface`; `GET_DESCRIPTOR` by `WinUsb_GetDescriptor`; transfers overlapped, aborted at their
-  timeout with what had arrived kept, as libusb does. `libusb-1.0.dll` is used only when `SKY_LIBUSB` names it (it also
+  timeout with what had arrived kept, as libusb does. `libusb-1.0.dll` is used only when `ARKEYAN_LIBUSB` names it (it also
   opens libusbK and libusb0 devices). Test and the log say what to do for any other driver: `WindowsDriverProblem`, "an
   Xbox 360 portal on the xusb22 driver, through which no program can send it commands. To use it, once, in Device Manager
   ..."; the launcher: "This Xbox 360 portal needs Windows' WinUSB driver, set once: see the README."
@@ -356,7 +356,7 @@ Windows has no libusb, and the drivers it binds by itself decide what a program 
 Player 1 on a real figure and Player 2 on a virtual Toy Box figure, or the reverse (the player's ask, 0.9.4). With a real
 portal plugged in (`auto`, `real`, `hid`, `usb`), the runtime puts **`MixedPortal`** (`host/portal_mixed.cpp`) between the
 game and the `AsyncPortal`: the game sees one portal, the real one's toys and the Toy Box's virtual seats in it.
-`SKY_PORTAL_VIRTUAL=0` keeps the real portal alone (the old behaviour).
+`ARKEYAN_PORTAL_VIRTUAL=0` keeps the real portal alone (the old behaviour).
 - **Slots.** A real toy keeps its own slot number when the game's slot is free, else takes the first free one (logged
   `[portal] mixed: the real portal's slot 0 is the game's slot 2`); the virtual figures (an `EmulatedPortal` that is never
   activated) take the slots the real toys leave free (`EmulatedPortal::SetReserved`). Two toys never share a slot.
@@ -387,11 +387,11 @@ game and the `AsyncPortal`: the game sees one portal, the real one's toys and th
   ("A real figure is there: lift it off the portal first"). The launcher's Toy Box window shows the same (`seat <i> real`
   lines, [toybox_link.md](toybox_link.md)). The virtual seats start empty and are not saved in `portal.txt` (that file is the
   virtual portal's, for the sessions without a real one).
-- **Proof without hardware.** `SKY_PORTAL=fake-real` (`CreateFakeRealPortal`): an emulated portal dressed as hardware,
-  holding the dumps of `SKY_PORTAL_FAKE_REAL` (`<dump>[@<on>[-<off>]],...`: a toy put on that long after the game first reads
+- **Proof without hardware.** `ARKEYAN_PORTAL=fake-real` (`CreateFakeRealPortal`): an emulated portal dressed as hardware,
+  holding the dumps of `ARKEYAN_PORTAL_FAKE_REAL` (`<dump>[@<on>[-<off>]],...`: a toy put on that long after the game first reads
   the portal, lifted at `<off>`), run behind `AsyncPortal` and `MixedPortal` as a HID portal is. Like the players' portals it
   sends status reports before the first reset and renumbers its toys on each reset (`EmulatedPortal::Renumber`);
-  `SKY_PORTAL_FAKE_REAL_ID` (`"02 0A 05 08"`) is the id it answers. `tools/regress/portal_renumber.sh [<game>...]` runs it in
+  `ARKEYAN_PORTAL_FAKE_REAL_ID` (`"02 0A 05 08"`) is the id it answers. `tools/regress/portal_renumber.sh [<game>...]` runs it in
   the six games (Giants: the player's Camo, then Tree Rex beside it, Camo lifted): each game reads the real toy, resets the
   portal at most 3 times, loses no toy; Giants reaches "In Game" after Tree Rex with no "Please put a Skylander". Before the
   fix the same Giants run looped on the prompt; after it, 6 of 6 pass (2026-11-10). Trap Team stays
@@ -463,7 +463,7 @@ portal answered `02 1B`, listed elsewhere as the Xbox 360 one). [V]
   game waits there (the code and the runs: [history.md](../../../games/swapforce/docs/history.md), "Figures and the
   portal"). Trap Team is said to want a Traptanium portal [?].
 - **The emulated portal** answers the Xbox 360 portal of the game's own generation (`EmulatedPortalModel`: Spyro's
-  Adventure `01 28`, Giants `01 48`, Swap Force `02 03`, later games `02 1B`). `SKY_PORTAL_MODEL=<id>` (e.g. `0128`, an
+  Adventure `01 28`, Giants `01 48`, Swap Force `02 03`, later games `02 1B`). `ARKEYAN_PORTAL_MODEL=<id>` (e.g. `0128`, an
   id of the table) makes it answer another model, to see what a game does with it. It answered `02 1B` before; Spyro's Adventure accepts both and
   reaches level_027 with `01 28` (`[portal] <- R 52 01 28`, then `A`, `S`, `Q`).
 - **A real portal:** the runtime reads the id the first time the game resets it and logs
@@ -497,7 +497,7 @@ When Spyro's Adventure asks for a figure, the Toy Box opens on the right seat by
 - **SuperChargers** [SuperChargers]: `games/superchargers/adapter.cpp` with `games/superchargers/superchargers_portal_prompt.*`
   reads the same CMagicMoment object, moved (`0x83764ED0`; state `+0x2C`, reason `+0x168`, player `+0x1FC`). The reason
   VehicleRequired (13) asks for a **vehicle**: the prompt's `vehicle` flag, and the Toy Box opens on the seat `vehicle<N>`
-  instead of `p<N>` ([toybox.md](../../../games/superchargers/docs/toybox.md), "The portal prompt"). `SKY_TOYBOX_SCRIPT`'s
+  instead of `p<N>` ([toybox.md](../../../games/superchargers/docs/toybox.md), "The portal prompt"). `ARKEYAN_TOYBOX_SCRIPT`'s
   `prompt=1v` fakes one.
 
 Later games add theirs the same way. The SSA reader:
@@ -511,15 +511,15 @@ Later games add theirs the same way. The SSA reader:
   portal text (the "too many toys" family) is not a request for a figure and opens nothing. The text appears a few
   frames after the mode turns 2 (the hash is 0 first), so a prompt counts after 3 identical polls.
 - Source of the addresses: `tsapZ/SSARecomp` `docs/runtime/host/portal.md` (MIT, `THIRD_PARTY_NOTICES.md`); the chain and the
-  values were checked in a run here (`SKY_PORTAL_LOG=1` prints `[toybox] portal prompt: mode N, text hash 0x...` on
+  values were checked in a run here (`ARKEYAN_PORTAL_LOG=1` prints `[toybox] portal prompt: mode N, text hash 0x...` on
   every change).
 - **What happens:** `[toybox] prompt for player N` and the Toy Box opens on that seat (Player 2: its seat shows "needs a
   2nd controller"). A Toy Box the player has open already is left alone. When the prompt goes away
   (`[toybox] the prompt is gone`) a Toy Box the prompt opened and nobody touched (Home, no dialog) closes; one the player
   closed by hand stays closed for that prompt. A real portal never opens it (its toys are the player's).
-- Recipe: `SKY_PORTAL=emulated`, no `SKY_PORTAL_PLACE`, an empty `SKY_SAVE_DIR`, the fast recipe's presses up to the
+- Recipe: `ARKEYAN_PORTAL=emulated`, no `ARKEYAN_PORTAL_PLACE`, an empty `ARKEYAN_SAVE_DIR`, the fast recipe's presses up to the
   `a:27` (no `b` presses: they would close the Toy Box); the prompt comes ~90 s after the launch, with Hugo's lines.
-  `SKY_TOYBOX_SCRIPT="Return:92"` then puts the first figure: `[toybox] prompt for player 1`, `P1: Gill Grunt`,
+  `ARKEYAN_TOYBOX_SCRIPT="Return:92"` then puts the first figure: `[toybox] prompt for player 1`, `P1: Gill Grunt`,
   `the prompt is gone`, `closed`, `the game took Gill Grunt`.
 
 ## The portal at a glance, and taking one figure off (Arkeyan Launcher issue #9)
@@ -541,5 +541,5 @@ Whatever the portal, `kernel/portal.cpp` logs a toy's owner (block 6, [figures.m
 and it changed for that slot: `[portal] slot 0's toy: owner offline 1F3AB27A` (`none`, `Xbox Live <XUID>`, another kind in
 hex); with SuperChargers' `[owner] the player's owner id: ...`, a player's log tells a toy the game counts as someone else's.
 The owner's write goes through every backend unchanged [V on the emulated portal and on the fake real one behind the mixed
-portal and its thread (`SKY_PORTAL=fake-real`, run `live2`): `W` of block 6, its answer, the `Q` that checks it]; with real
+portal and its thread (`ARKEYAN_PORTAL=fake-real`, run `live2`): `W` of block 6, its answer, the `Q` that checks it]; with real
 hardware [?].

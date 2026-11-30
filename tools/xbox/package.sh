@@ -22,10 +22,10 @@ set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
 
-PACKAGE_NAME="${SKY_PACKAGE_NAME:-${SSA_PACKAGE_NAME:-SSARecomp.SpyrosAdventure}}" # another name installs next to the game
+PACKAGE_NAME="${ARKEYAN_PACKAGE_NAME:-${SKY_PACKAGE_NAME:-${SSA_PACKAGE_NAME:-SSARecomp.SpyrosAdventure}}}" # another name installs next to the game
 DISPLAY_NAME="Spyro's Adventure (SSARecomp)"
-SKY_DISPLAY_NAME="${SKY_DISPLAY_NAME:-${SSA_DISPLAY_NAME:-}}" # the older SSA_* names still work
-[[ -z "$SKY_DISPLAY_NAME" ]] || DISPLAY_NAME="$SKY_DISPLAY_NAME"
+ARKEYAN_DISPLAY_NAME="${ARKEYAN_DISPLAY_NAME:-${SKY_DISPLAY_NAME:-${SSA_DISPLAY_NAME:-}}}" # the older SKY_* and SSA_* names still work
+[[ -z "$ARKEYAN_DISPLAY_NAME" ]] || DISPLAY_NAME="$ARKEYAN_DISPLAY_NAME"
 PUBLISHER_DISPLAY_NAME="SSARecomp"
 DESCRIPTION="Skylanders: Spyro's Adventure, recompiled from the player's own disc"
 CERT_SUBJECT="CN=SSARecomp Local"

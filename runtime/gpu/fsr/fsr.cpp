@@ -89,7 +89,7 @@ namespace
         float* objectRows[3] = {};
         // The log's tally: frames upscaled, objects numbered and drawn into the mask (every 900 frames).
         uint32_t objectFrames = 0, objectsNumbered = 0, objectsDrawn = 0;
-        // SKY_FSR_TRAIL (MeasureTrail): its frame count, the run's sums.
+        // ARKEYAN_FSR_TRAIL (MeasureTrail): its frame count, the run's sums.
         uint64_t trailFrames = 0;
         double trailSum[3] = {}, trailPixels[3] = {};
     } g_state;
@@ -167,9 +167,10 @@ namespace
         layoutBuilder.addPushConstant(0, 1, sizeof(LayersConstants), RenderShaderStageFlag::COMPUTE);
         layoutBuilder.end();
         s.layersLayout = layoutBuilder.create(g_context->device.get());
-        s.layersPipeline = s.layersLayout != nullptr ? g_context->device->createComputePipeline(RenderComputePipelineDesc(
-                                                           s.layersLayout.get(), s.layersShader.get(), 8, 8, 1))
-                                                     : nullptr;
+        s.layersPipeline = s.layersLayout != nullptr
+                               ? g_context->device->createComputePipeline(
+                                     RenderComputePipelineDesc(s.layersLayout.get(), s.layersShader.get(), 8, 8, 1))
+                               : nullptr;
         s.layersFailed = s.layersPipeline == nullptr;
         if (s.layersFailed)
             fprintf(stderr, "[fsr] the per-pixel motion pass could not be made: the camera's motion alone\n");
@@ -351,18 +352,20 @@ namespace
 
     void RecordSanitize(RenderCommandList& list, const gpu::UpscaleDesc& desc, const InputsConstants& constants);
 
-    // SKY_FSR_TRAIL=<n> (test aid; slow: it waits for the GPU): every n-th upscaled frame, how far FSR's output is from
+    // ARKEYAN_FSR_TRAIL=<n> (test aid; slow: it waits for the GPU): every n-th upscaled frame, how far FSR's output is from
     // its input (mean absolute difference of the colour channels, 0-255, the output at each input pixel's centre) where a
     // moving object was the frame before and no longer is (the trail), on the objects, and elsewhere; logged with the
     // run's means.
     void MeasureTrail(const gpu::UpscaleDesc& desc)
     {
         static const uint32_t every = [] {
-            const char* value = skyenv::Get("SKY_FSR_TRAIL");
+            const char* value = skyenv::Get("ARKEYAN_FSR_TRAIL");
             return value != nullptr ? uint32_t(std::max(atoi(value), 0)) : 0u;
         }();
         State& s = g_state;
-        if (every != 0 && ++s.trailFrames % every == 0 && s.trailFrames > every)
+        if (every != 0)
+            ++s.trailFrames;
+        if (every != 0 && s.trailFrames % every == 0 && s.trailFrames > every)
         {
             std::vector<uint32_t> colour, output, mask, previous;
             uint32_t w = 0, h = 0, ow = 0, oh = 0, mw = 0, mh = 0, pw = 0, ph = 0;
@@ -388,12 +391,13 @@ namespace
                     }
                 for (int k = 0; k < 3; k++)
                     s.trailSum[k] += sum[k], s.trailPixels[k] += pixels[k];
-                // SKY_FSR_TRAIL_DUMP=<prefix>: 8 measured frames, from the SKY_FSR_TRAIL_DUMP_FROM-th, as
+                // ARKEYAN_FSR_TRAIL_DUMP=<prefix>: 8 measured frames, from the ARKEYAN_FSR_TRAIL_DUMP_FROM-th, as
                 // <prefix>_<n>_{input,output,mask}.ppm, the input with the mask (red: the objects, blue: the trail).
-                static const char* dump = skyenv::Get("SKY_FSR_TRAIL_DUMP");
-                static const uint32_t from = skyenv::Get("SKY_FSR_TRAIL_DUMP_FROM") != nullptr
-                                                 ? uint32_t(std::max(atoi(skyenv::Get("SKY_FSR_TRAIL_DUMP_FROM")), 0))
-                                                 : 0u;
+                static const char* dump = skyenv::Get("ARKEYAN_FSR_TRAIL_DUMP");
+                static const uint32_t from =
+                    skyenv::Get("ARKEYAN_FSR_TRAIL_DUMP_FROM") != nullptr
+                        ? uint32_t(std::max(atoi(skyenv::Get("ARKEYAN_FSR_TRAIL_DUMP_FROM")), 0))
+                        : 0u;
                 static uint32_t measured, dumped;
                 if (dump != nullptr && measured++ >= from && dumped < 8)
                 {
@@ -418,7 +422,8 @@ namespace
                                 else if (overlay && (previous[i] & 0xFF) != 0)
                                     out[0] /= 2, out[1] /= 2, out[2] = uint8_t((out[2] + 255) / 2);
                             }
-                            fwrite(row.data(), 1, row.size(), file);
+                            if (fwrite(row.data(), 1, row.size(), file) != row.size())
+                                break;
                         }
                         fclose(file);
                     };
@@ -445,14 +450,14 @@ namespace
         std::swap(s.objectMask, s.previousMask);
         const uint32_t drawn = ReplayObjects(desc.depth, s.objectMask);
         float* rows = s.objectRows[g_context->frames % 3];
-        // SKY_FSR_REACTIVE=<0-1> (test aid): the reactive value where an object left (default 0.9; 0: none).
-        static const float reactive = skyenv::Get("SKY_FSR_REACTIVE") != nullptr
-                                          ? std::clamp(float(atof(skyenv::Get("SKY_FSR_REACTIVE"))), 0.0f, 1.0f)
+        // ARKEYAN_FSR_REACTIVE=<0-1> (test aid): the reactive value where an object left (default 0.9; 0: none).
+        static const float reactive = skyenv::Get("ARKEYAN_FSR_REACTIVE") != nullptr
+                                          ? std::clamp(float(atof(skyenv::Get("ARKEYAN_FSR_REACTIVE"))), 0.0f, 1.0f)
                                           : 0.9f;
-        // SKY_FSR_OBJECTS=camera (test aid, the trail's "before"): the mask is made, every object keeps the camera's
+        // ARKEYAN_FSR_OBJECTS=camera (test aid, the trail's "before"): the mask is made, every object keeps the camera's
         // motion.
         static const bool camera =
-            skyenv::Get("SKY_FSR_OBJECTS") != nullptr && strcmp(skyenv::Get("SKY_FSR_OBJECTS"), "camera") == 0;
+            skyenv::Get("ARKEYAN_FSR_OBJECTS") != nullptr && strcmp(skyenv::Get("ARKEYAN_FSR_OBJECTS"), "camera") == 0;
         if (desc.objectCount != 0)
             memcpy(rows + 16, desc.objectMotions + 16, desc.objectCount * 16 * sizeof(float));
         for (uint32_t n = 1; camera && n <= desc.objectCount; n++)
@@ -587,7 +592,8 @@ bool gpu::fsr::Available() { return g_context != nullptr && g_context->device !=
 
 bool gpu::fsr::Upscale(const UpscaleDesc& desc)
 {
-    static const bool debugInputs = skyenv::Get("SKY_FSR_DEBUG") != nullptr && atoi(skyenv::Get("SKY_FSR_DEBUG")) == 2;
+    static const bool debugInputs =
+        skyenv::Get("ARKEYAN_FSR_DEBUG") != nullptr && atoi(skyenv::Get("ARKEYAN_FSR_DEBUG")) == 2;
     State& s = g_state;
     if (s.failed)
         return false;
@@ -601,9 +607,9 @@ bool gpu::fsr::Upscale(const UpscaleDesc& desc)
     // FSR records into a command list of its own, which starts on the GPU after the frame's work so far (and the next
     // one after FSR's: below). After Prepare, which may have waited for the GPU (Submit).
     Flush();
-    // SKY_FSR_TIMING=1 (test aid; it waits for the GPU three times a frame): the object mask's pass and the inputs
+    // ARKEYAN_FSR_TIMING=1 (test aid; it waits for the GPU three times a frame): the object mask's pass and the inputs
     // pass, each sent and waited for alone, an empty wait's time taken off; their means every 300 frames.
-    static const bool timing = skyenv::Get("SKY_FSR_TIMING") != nullptr;
+    static const bool timing = skyenv::Get("ARKEYAN_FSR_TIMING") != nullptr;
     static double timingMs[2];
     static uint32_t timingFrames;
     uint64_t times[4] = {};
@@ -667,8 +673,9 @@ bool gpu::fsr::Upscale(const UpscaleDesc& desc)
     dispatch.cameraFar = desc.cameraFar;
     dispatch.cameraFovAngleVertical = desc.fovY;
     dispatch.viewSpaceToMetersFactor = 1.0f;
-    // SKY_FSR_DEBUG=1: FSR's debug view in the output (its inputs and internal textures in a grid).
-    static const bool debugView = skyenv::Get("SKY_FSR_DEBUG") != nullptr && atoi(skyenv::Get("SKY_FSR_DEBUG")) != 0;
+    // ARKEYAN_FSR_DEBUG=1: FSR's debug view in the output (its inputs and internal textures in a grid).
+    static const bool debugView =
+        skyenv::Get("ARKEYAN_FSR_DEBUG") != nullptr && atoi(skyenv::Get("ARKEYAN_FSR_DEBUG")) != 0;
     dispatch.flags = debugView ? FFX_FSR3UPSCALER_DISPATCH_DRAW_DEBUG_VIEW : 0;
     if (debugView && s.logged++ < 8)
         fprintf(stderr, "[fsr] dispatch: jitter %.3f %.3f, reset %d, motion row0 %.4f %.4f %.4f %.4f\n", desc.jitter[0],
@@ -680,11 +687,10 @@ bool gpu::fsr::Upscale(const UpscaleDesc& desc)
     // The output is read by the game's composite draw next.
     Transition(recording, *desc.output, RenderTextureLayout::SHADER_READ, RenderBarrierStage::GRAPHICS);
     // Frame generation interpolates with this frame's dilated depth and motion (gpu/fsr/framegen.h).
-    gpu::framegen::detail::Upscaled({ renderWidth, renderHeight, { desc.jitter[0], desc.jitter[1] }, desc.cameraNear,
-        desc.cameraFar, desc.fovY, desc.reset,
-        desc.cameraFound ? float(std::min(::framegen::CameraShift(desc.reprojection), 1e6)) : 1e6f,
-        desc.cutShift > 0.0f ? desc.cutShift : 0.5f,
-        s.dilatedDepth, s.dilatedMotion, s.previousDepth });
+    gpu::framegen::detail::Upscaled(
+        { renderWidth, renderHeight, { desc.jitter[0], desc.jitter[1] }, desc.cameraNear, desc.cameraFar, desc.fovY,
+            desc.reset, desc.cameraFound ? float(std::min(::framegen::CameraShift(desc.reprojection), 1e6)) : 1e6f,
+            desc.cutShift > 0.0f ? desc.cutShift : 0.5f, s.dilatedDepth, s.dilatedMotion, s.previousDepth });
     // Recorded in the same list as the frame's other work, FSR raced it in Trap Team on Metal although the barriers
     // order it (8x8 tiles of garbage kept by the history, whole frames in false colours; docs/runtime/gpu/upscaling.md).
     Flush();

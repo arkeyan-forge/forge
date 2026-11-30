@@ -23,16 +23,16 @@ dictionary reaches `limit` or the input `bufLimit`, then stores the state back. 
 public LZMA format and works on the guest's own state: the `CLzmaDec` struct, the 16-bit **big-endian** probability
 table and the dictionary stay in guest memory where the game keeps them, so every other SDK function (DecodeToDic, the
 dummy try, WriteRem, the allocators) keeps running translated and sees exactly what it would have.
-- `SKY_HOST_LZMA=0`: the translated loop (to measure the difference in the same build).
-- `SKY_LZMA_CHECK=1`: every call runs the host loop, then the translated one from a copy of the state as it was, and
+- `ARKEYAN_HOST_LZMA=0`: the translated loop (to measure the difference in the same build).
+- `ARKEYAN_LZMA_CHECK=1`: every call runs the host loop, then the translated one from a copy of the state as it was, and
   compares the result, the struct, the probabilities and the dictionary (`[lzma] check: N calls, M differ`).
 - The log: `[lzma] N calls (host): X MB decoded in Y ms of the decoder threads' time` at 4096 calls and each doubling.
 
-**Checked** [V] (2026-10-28): `SKY_LZMA_CHECK=1`, Swap Force title -> `barrens/brn2` (262 144 calls, 285 MB) and Giants
+**Checked** [V] (2026-10-28): `ARKEYAN_LZMA_CHECK=1`, Swap Force title -> `barrens/brn2` (262 144 calls, 285 MB) and Giants
 title -> Chapter 1 (131 072 calls, 201 MB): **0 differences**.
 
 ## What it gains [V] (M1 Pro, 2026-10-28, a shared machine: load average 6-40)
-Same build, `SKY_HOST_LZMA=0` then default, run one after the other (all the numbers:
+Same build, `ARKEYAN_HOST_LZMA=0` then default, run one after the other (all the numbers:
 [renderer_threads.md](../../runtime/gpu/renderer_threads.md), "Loading and frame time per game"):
 
 | Game | Decoder threads' time, translated -> host | Level load (its own file to the level), translated -> host | In the level, 30 fps |
@@ -48,4 +48,4 @@ Force's main thread (~60 %); the decoding workers are no longer saturated.
 In the translated code (`private/<game>/ppc/ppc_recomp.*.cpp`), the one function whose asm comments hold `lis r26,256`,
 `addi r3,r27,3692` and ~22 `rlwinm rX,rY,21,11,31` (`range >> 11`); it is ~62 KB of C++. Check the `CLzmaDec` offsets
 against the loads at its start (`lwz r11,8(r3)` pb, `4(r3)` lp, `0(r3)` lc, `16(r3)` probs, `52(r3)` state, `24(r3)` buf),
-add `GAME_HOOK_LzmaDec_DecodeReal`, and run once with `SKY_LZMA_CHECK=1` through a few loads (0 differences).
+add `GAME_HOOK_LzmaDec_DecodeReal`, and run once with `ARKEYAN_LZMA_CHECK=1` through a few loads (0 differences).

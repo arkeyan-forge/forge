@@ -15,10 +15,10 @@
 
 #if defined(_WIN32)
 #include <windows.h> // GetCurrentProcessId: the UWP API family has no _getpid
-#define SKY_GETPID GetCurrentProcessId
+#define ARKEYAN_GETPID GetCurrentProcessId
 #else
 #include <unistd.h>
-#define SKY_GETPID getpid
+#define ARKEYAN_GETPID getpid
 #endif
 
 namespace toyboxremote
@@ -186,7 +186,7 @@ namespace toyboxremote
         auto listen = [&]() -> toyboxsocket::Handle {
             if (!link)
                 return toyboxsocket::Invalid;
-            if (const char* off = skyenv::Get("SKY_TOYBOX_LINK"); off != nullptr && std::string(off) == "0")
+            if (const char* off = skyenv::Get("ARKEYAN_TOYBOX_LINK"); off != nullptr && std::string(off) == "0")
                 return toyboxsocket::Invalid;
             if (!toyboxsocket::Startup())
                 return toyboxsocket::Invalid;
@@ -204,7 +204,7 @@ namespace toyboxremote
             std::filesystem::create_directories(file.parent_path(), error);
             {
                 std::ofstream out(file, std::ios::binary | std::ios::trunc);
-                out << toyboxlink::FormatEndpoint({ toyboxlink::Version, port, g_token, uint32_t(SKY_GETPID()) });
+                out << toyboxlink::FormatEndpoint({ toyboxlink::Version, port, g_token, uint32_t(ARKEYAN_GETPID()) });
                 if (!out)
                 {
                     fprintf(stderr, "[toybox-link] cannot write %s: no Toy Box window for this game\n",

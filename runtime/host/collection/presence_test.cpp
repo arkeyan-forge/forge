@@ -151,9 +151,9 @@ namespace
         presence::Begin(folder);
         CHECK(savebackup::ReadFile(file) == "level=\nmenu=1\nplayers=1\n");
 #if defined(_WIN32)
-        _putenv_s("SKY_TOYBOX_LINK", "0");
+        _putenv_s("ARKEYAN_TOYBOX_LINK", "0");
 #else
-        setenv("SKY_TOYBOX_LINK", "0", 1);
+        setenv("ARKEYAN_TOYBOX_LINK", "0", 1); // NOLINT(concurrency-mt-unsafe): before the link thread starts
 #endif
         toyboxremote::Start(folder.string(), "test");
         presence::SetSecondPlayer(true);

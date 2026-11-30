@@ -34,12 +34,12 @@ the CMake command templates. `KIT_LAYOUT_RECORD=1` currently requires an Xbox-on
 `ArkeyanWiiBuilderTest`, `ArkeyanWiiLaunchTest`, `ArkeyanBuilderGuardTest` and `ArkeyanKitCommandsTest`. A real kit and
 native/cross links still need validation with the supported disc and platform dependencies.
 
-Boot: `cmake -S . -B build-wii -G Ninja -DSKY_TESTS_ONLY=ON -DARKEYAN_WII_PPC_DIR=$PWD/private/racing/ppc`, `ninja -C
+Boot: `cmake -S . -B build-wii -G Ninja -DARKEYAN_TESTS_ONLY=ON -DARKEYAN_WII_PPC_DIR=$PWD/private/racing/ppc`, `ninja -C
 build-wii -j4 ArkeyanWiiRuntime`. The installed application starts without arguments. Like the Xbox host, it reads
 `[racing] iso` from `launcher.ini`
-(`SKY_SETTINGS` > `SKY_LAUNCHER_INI` > the file under the data root, overridden by `SKYLANDERS_DATA`). The launcher
-remembers the RVZ path. Its NAND is `<game saves>/nand`, created on first use: `SKY_SAVE_DIR/nand` when set and nonempty,
-otherwise `<SKY_PROFILE_DIR>/Racing/saves/nand` for a selected profile, otherwise `<data root>/Racing/saves/nand`.
+(`ARKEYAN_SETTINGS` > `ARKEYAN_LAUNCHER_INI` > the file under the data root, overridden by `ARKEYAN_DATA`). The launcher
+remembers the RVZ path. Its NAND is `<game saves>/nand`, created on first use: `ARKEYAN_SAVE_DIR/nand` when set and nonempty,
+otherwise `<ARKEYAN_PROFILE_DIR>/Racing/saves/nand` for a selected profile, otherwise `<data root>/Racing/saves/nand`.
 The explicit form `build-wii/ArkeyanWiiRuntime <disc.rvz> <NAND folder>` overrides both paths for isolated runs.
 A missing disc prints one error line and exits with code 1; details and scratch-only startup tests:
 [memory_boot.md](../../docs/runtime/wii/memory_boot.md#starting-the-host).

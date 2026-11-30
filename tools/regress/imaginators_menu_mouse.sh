@@ -1,7 +1,7 @@
 #!/bin/bash
 # The mouse in Imaginators' own menus (docs/runtime/xbox360/input.md, "Gui menus"), through the Toy Box's script
-# (SKY_TOYBOX_SCRIPT: move=, click=, canvas pixels) with the mouse switch off: the title with a click, Y on the software
-# licence (it has no mouse button; written once its archive opens, SKY_PRESS_FILE, as imaginators_hub.sh does), a hover
+# (ARKEYAN_TOYBOX_SCRIPT: move=, click=, canvas pixels) with the mouse switch off: the title with a click, Y on the software
+# licence (it has no mouse button; written once its archive opens, ARKEYAN_PRESS_FILE, as imaginators_hub.sh does), a hover
 # on the second save slot and a click on the third, a hover on the last difficulty and a click on the first, to the
 # opening. The steps are far apart: the licence comes at a time that depends on the load, and a click outside the items
 # does nothing on a page.
@@ -55,11 +55,11 @@ trap cancel_run INT TERM HUP
 ) &
 driver=$!
 ( cd "$r" && run_timed 100 env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk \
-    SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null SKY_SETTINGS="$r/launcher.ini" SKY_LAUNCHER_INI="$r/launcher.ini" \
-    SKY_COLLECTION="$r/collection" SKY_SAVE_DIR="$r/save" SKYLANDERS_DATA="$r/data" SKY_LOG="$r/game.log" \
-    SKY_REPORT_DIR="$r/report" SKY_LAUNCHER_LOG_DIR="$r/logs" SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_SKIP_MOVIES=1 \
-    SKY_PORTAL=emulated SKY_PORTAL_PLACE=new:9 SKY_TOYBOX_SHOTS="$r/m" SKY_TOYBOX_SCRIPT="$front" \
-    SKY_PRESS_FILE="$r/presses.txt" nice "$exe" "$iso" > "$r/m.out" 2>&1 ) &
+    SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null ARKEYAN_SETTINGS="$r/launcher.ini" ARKEYAN_LAUNCHER_INI="$r/launcher.ini" \
+    ARKEYAN_COLLECTION="$r/collection" ARKEYAN_SAVE_DIR="$r/save" ARKEYAN_DATA="$r/data" ARKEYAN_LOG="$r/game.log" \
+    ARKEYAN_REPORT_DIR="$r/report" ARKEYAN_LAUNCHER_LOG_DIR="$r/logs" ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_SKIP_MOVIES=1 \
+    ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE=new:9 ARKEYAN_TOYBOX_SHOTS="$r/m" ARKEYAN_TOYBOX_SCRIPT="$front" \
+    ARKEYAN_PRESS_FILE="$r/presses.txt" nice "$exe" "$iso" > "$r/m.out" 2>&1 ) &
 runner=$!
 wait "$runner"
 run_status=$?

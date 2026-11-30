@@ -2,7 +2,7 @@
 
 > **Purpose:** where Giants' shaders are on the disc, the Alchemy formats that hold them, and how the kit builds the cache · **Status:** current (2026-10-26) · **Tags:** [Alchemy] [Giants]
 
-Goal (done, kit 0.5.0): a player's Arkeyan-Builder builds the Giants shader cache from the disc alone, with no `SKY_DUMP_SHADERS` run through the
+Goal (done, kit 0.5.0): a player's Arkeyan-Builder builds the Giants shader cache from the disc alone, with no `ARKEYAN_DUMP_SHADERS` run through the
 game. Tool: `tools/shaders/giants_extract.py` (Python standard library only, `python3 -I`). Everything it writes goes
 to `private/` (derived from the disc, never committed).
 
@@ -82,7 +82,7 @@ Bink 2 builds its movie shaders in code: the 0x20-byte-aligned microcode is in `
 found whole in the loaded image), but the virtual part is a D3D header assembled at run time from a compiled-in Microsoft
 shader blob (its fields are patched: sizes, offsets, the constant table). That part is not a byte string of the image.
 **Done: the short run** (as for SSA's Bink shaders): after Arkeyan-Builder builds the game, it runs it headless with
-`SKY_DUMP_SHADERS=<dir>` until the first Bink logo opens (9 s), rebuilds the cache with the 50 and relinks
+`ARKEYAN_DUMP_SHADERS=<dir>` until the first Bink logo opens (9 s), rebuilds the cache with the 50 and relinks
 ([history.md](history.md), "Installing Giants"). Not done: shipping the 50 as a recipe (it needs Bink's assembler, the
 `BinkOpen` path, understood).
 
@@ -99,14 +99,14 @@ shader blob (its fields are patched: sizes, offsets, the constant table). That p
 ## Tests
 2026-10-25:
 Cache from the extractor's 4394 files only (XenosRecomp, no runtime dump, `[gpu] shader cache: 4394 shaders`), game
-built in `build-giants`, offscreen isolated boot of 75 s with `SKY_SKIP_MOVIES=1`: reaches the title scene at 60 fps, 58
+built in `build-giants`, offscreen isolated boot of 75 s with `ARKEYAN_SKIP_MOVIES=1`: reaches the title scene at 60 fps, 58
 draws per frame. Shaders missing at draw time: **10 distinct, all pixel shaders and all among the 50 Bink ones**;
 none from the engine's own data. Since kit 0.5.0 the 50 are in the cache too: `[gpu] shader cache: 4443 shaders` (4394 +
 50 - 1 duplicate), the title scene at 60 fps ([history.md](history.md), "Installing Giants").
 
 2026-10-27 (SSA polish, a 1-hour soak with the cache of the kit): the run logs one more missing pixel shader, **`95CAD664E1351A05`**, which
 is **not among the 4394 of `global.bld`** (all 4394 translate: 0 skipped) and not in the cache's 50: a run-time container (with the
-dump of a run at `SKY_DUMP_SHADERS`, 48 containers are not on the disc list). XenosRecomp rejects it: 3 `tfetch2D` and one `tfetch1D`, and the
+dump of a run at `ARKEYAN_DUMP_SHADERS`, 48 containers are not on the disc list). XenosRecomp rejects it: 3 `tfetch2D` and one `tfetch1D`, and the
 translator has no 1D texture (`TEXTURE_DIMENSIONS` is 2D, 3D, cube). Supporting it takes both sides: the translator (a 1D fetch as a 2D one at
 v = 0.5) and the runtime (guest 1D textures: `TextureForUntimed` returns no texture for dimension 0). Open; no visible effect was noted in the
 runs (the draw is a rect list seen once, at boot).
@@ -115,7 +115,7 @@ runs (the draw is a rect list seen once, at boot).
 (`patches/xenosrecomp.patch`: dimension "2D", `float2(u, 0.5)`, the offset on u only), and the runtime binds a guest 1D
 texture like a 2D one (`TextureFor`, `d3d/render.cpp`: only 3D textures are refused now; the fetch constant's height is 1).
 The cache has `95CAD664E1351A05` (4443 shaders + it), the pipeline is built at draw time (0.2 ms) and the draw is no longer skipped.
-**Where it is used:** `SKY_LOG_SHADER=95CAD664E1351A05` says once where a pixel shader is first drawn: here at frame 921 of a
+**Where it is used:** `ARKEYAN_LOG_SHADER=95CAD664E1351A05` says once where a pixel shader is first drawn: here at frame 921 of a
 run from the title, as the tutorial's first scene appears (Eon's intro, offscreen shots show the painted scene and the dialogue
 box, nothing visibly wrong), primitive 6 (a strip), vertex shader `51AA1C15D50798F3`, into a 2000x1200 target (the scene or a
 full-screen pass, scale 2). Seen once; its look cannot be compared with a console, so "draws" is [V], "draws right" is [?].

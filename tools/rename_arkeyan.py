@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Renames the shared project's "SSA" names to "Arkeyan" in a git checkout (docs/naming.md).
+"""Renames the shared project's "SSA" and "SKY_" names to "Arkeyan" in a git checkout (docs/naming.md).
 
-"SSA" is Spyro's Adventure only. The runtime, its libraries, tests, build variables and macros say Arkeyan. The names
-players' machines or old installs still depend on are kept (KEPT, ENV_NAMES), and so are the historical pages (SKIP).
+"SSA" is Spyro's Adventure only. The runtime, its libraries, tests, build variables and macros say Arkeyan, and every
+environment variable is ARKEYAN_<X> (SKY_NAMES). The names players' machines or old installs still depend on are kept
+(KEPT, ENV_NAMES), and so are the historical pages (SKIP).
 
     tools/rename_arkeyan.py [<checkout>]          rewrite the tracked text files, git mv the renamed paths
     tools/rename_arkeyan.py --check [<checkout>]  list what is left to rename (exit 1 if anything is); changes nothing
@@ -72,9 +73,18 @@ ENV_NAMES = set("""AUDIO_DUMP COLLECTION D3D_CAPTURE DISPLAY_NAME DUMP_DRAWS DUM
     PERF_NOFLUSH PERF_STATS PERF_TRACE PERF_VERIFY GODMODE HP_MULT SKIP_ALL_CUTSCENES TOYBOX_NO_KEYBOARD TEMP_DUMPAT
     TEMP_DUMPFRAMES X XX YY ZZ WW ENVTEST_A ENVTEST_D""".split())
 
-# Historical records and other projects' files keep the names they had.
-SKIP = re.compile(r"^(docs/(?:[^/]+/)*history/|CHANGELOG\.md$|games/[^/]+/docs/history\.md$"
-                  r"|games/[^/]+/config/|thirdparty/[^/]+/|private/|tools/rename_arkeyan\.py$)")
+# The SKY_ environment variables (and CMake options) are ARKEYAN_<X>, SKY_LAUNCHER_<X> and SKYLAUNCHER_<X> are
+# ARKEYAN_LAUNCHER_<X>; runtime/host/env.h still reads the older spellings. A line that also names another spelling of
+# the same variable (a fallback read or its test) keeps its own.
+SKY_NAME = re.compile(r"(?:(?<![A-Za-z0-9_])|(?<=-D)|(?<=\\[nt]))(SKYLANDERS_DATA|SKYLAUNCHER_[A-Z0-9_]*|SKY_[A-Z0-9_]*)(?![A-Za-z0-9])")
+SKY_RENAMED = {"SKYLANDERS_DATA": "ARKEYAN_DATA", "SKY_NETPLAY_TRACE": "ARKEYAN_NETPLAY_TRACE_FILE"}  # env.h Renamed
+SKY_KEPT = {"SKYLAUNCHER_VERSION": "Arkeyan Launcher's CMake still reads it"}
+
+# Historical records, other projects' files, the older-name readers and launcher_update.sh (it runs tagged older
+# launchers, which read only SKY_LAUNCHER_*) keep the names they had.
+SKIP = re.compile(r"^(docs/(?:[^/]+/)*history/|docs/releases/|CHANGELOG\.md$|games/[^/]+/docs/history\.md$"
+                  r"|games/[^/]+/config/|thirdparty/[^/]+/|private/|tools/rename_arkeyan(_test)?\.py$|tools/ci/naming_allow\.txt$"
+                  r"|docs/naming\.md$|tools/regress/launcher_update\.sh$|runtime/host/env\.h$|src/shared/env\.h$|cmake/OlderNames\.cmake$)")
 
 NAME = re.compile(r"(?:(?<![A-Za-z0-9_])|(?<=-D)|(?<=lib)|(?<=Fake))"
                   r"(FAKE_SSABUILD|ssa_[a-z_]+|SSA_\w*[A-Za-z0-9]|SSA[A-Z]\w*)(?![A-Za-z0-9])")
@@ -91,10 +101,35 @@ def new_name(old, line):
         return "Arkeyan" + m.group(1)
     if old.startswith("SSA_"):
         rest = old[4:]
-        if rest in ENV_NAMES or rest == "LAUNCHER" or rest.startswith("LAUNCHER_") or re.search(r"\bSKY_" + rest + r"\b", line):
+        if rest in ENV_NAMES or rest == "LAUNCHER" or rest.startswith("LAUNCHER_") or re.search(r"\b(SKY|ARKEYAN)_" + rest + r"\b", line):
             return None
         return "ARKEYAN_" + rest
     return None
+
+
+def sky_spellings(old):
+    """The current name of the environment variable `old`, then its older spellings."""
+    if old in SKY_RENAMED:
+        return [SKY_RENAMED[old], old]
+    if old.startswith("SKYLAUNCHER_"):
+        tail = old[len("SKYLAUNCHER_"):]
+    elif old.startswith("SKY_LAUNCHER_"):
+        tail = old[len("SKY_LAUNCHER_"):]
+    else:
+        tail = old[len("SKY_"):]
+        return ["ARKEYAN_" + tail, "SKY_" + tail, "SSA_" + tail]
+    return ["ARKEYAN_LAUNCHER_" + tail, "SKY_LAUNCHER_" + tail, "SKYLAUNCHER_" + tail, "SSA_LAUNCHER_" + tail]
+
+
+def new_sky_name(old, line):
+    """The new spelling of the SKY name `old` on `line`, or None to keep it."""
+    if old in SKY_KEPT:
+        return None
+    spellings = sky_spellings(old)
+    for other in spellings:
+        if other != old and re.search(r"(?<![A-Za-z0-9_])" + re.escape(other) + r"(?![A-Za-z0-9])", line):
+            return None
+    return spellings[0]
 
 
 def left(old, line):
@@ -138,6 +173,9 @@ def main(argv):
                 for m in NAME.finditer(line):
                     if left(m.group(1), line):
                         remaining.setdefault(m.group(1), []).append("%s:%d" % (rel, number))
+                for m in SKY_NAME.finditer(line):
+                    if new_sky_name(m.group(1), line):
+                        remaining.setdefault(m.group(1), []).append("%s:%d" % (rel, number))
                 continue
 
             def swap(m):
@@ -146,7 +184,11 @@ def main(argv):
                 new = new_name(m.group(1), line)
                 return new if new else m.group(0)
 
-            out.append(NAME.sub(swap, line))
+            def swap_sky(m):
+                new = new_sky_name(m.group(1), line)
+                return new if new else m.group(0)
+
+            out.append(SKY_NAME.sub(swap_sky, NAME.sub(swap, line)))
         if not check and "".join(out) != text:
             with open(path, "w", encoding="utf-8", newline="") as f:
                 f.write("".join(out))

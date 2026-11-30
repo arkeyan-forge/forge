@@ -1,6 +1,6 @@
 // Kit time: the fingerprints of a game's addresses (fingerprint.h) from our own disc, for the kit's config/<id>/.
 //   ArkeyanEditionPrints <disc> <functions> <addresses.h> <out fingerprints.txt>
-// <functions>: the game's library (private/libs/<id>/libSSARecompLib.a: its sub_XXXXXXXX names are every function
+// <functions>: the game's library (private/libs/<id>/libArkeyanRecompLib.a: its sub_XXXXXXXX names are every function
 // XenonRecomp made), or one hex address per line. Prints how many addresses got a fingerprint, and that each is found again at its own place.
 #include "edition.h"
 #include "host/xex_title.h"

@@ -22,7 +22,7 @@ namespace mouseinput
 
         constexpr uint64_t WheelPulse = 120;
 
-        // SKY_PRESS's mouse items (test aid): mleft, mright, mmiddle, m4, m5 ("mleft:20" clicks at 20 s, "mleft:20:1" holds
+        // ARKEYAN_PRESS's mouse items (test aid): mleft, mright, mmiddle, m4, m5 ("mleft:20" clicks at 20 s, "mleft:20:1" holds
         // 1 s) and wheelup, wheeldown (one tick). A script stands for a focused window.
         struct Step
         {
@@ -35,7 +35,7 @@ namespace mouseinput
 
         void LoadScript()
         {
-            const char* text = skyenv::Get("SKY_PRESS");
+            const char* text = skyenv::Get("ARKEYAN_PRESS");
             if (text == nullptr)
                 return;
             static const std::pair<const char*, mouse::Button> Names[] = { { "mleft", mouse::Left },

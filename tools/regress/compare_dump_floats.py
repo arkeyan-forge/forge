@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Compares the `[dump] floats` lines of two game logs of the same frame (SKY_DUMP_FRAME, SKY_DUMP_FLOATS=1 and
-SKY_DUMP_DRAWS=1; docs/porting/debugging.md), typically the Mac's against a tester's PC: the targets in order, each with
+"""Compares the `[dump] floats` lines of two game logs of the same frame (ARKEYAN_DUMP_FRAME, ARKEYAN_DUMP_FLOATS=1 and
+ARKEYAN_DUMP_DRAWS=1; docs/porting/debugging.md), typically the Mac's against a tester's PC: the targets in order, each with
 the pixel shader of the draw that wrote it, and the first ones whose channel means differ by more than a threshold.
 
     python3 -I tools/regress/compare_dump_floats.py <reference log> <other log> [threshold, default 0.03]

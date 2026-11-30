@@ -1,6 +1,6 @@
 # Trap Team capture route: <seconds after the tutorial level opens> <press>...: Gusto from the start of
 # level_313_tutorial to Sheep Creep, the capture into a Life Trap, Continue twice, and the trap's villain played (LT).
-# Recorded live on 2026-11-02 (SKY_PRESS_FILE, a frame every 2 s); read by trapteam_capture.sh.
+# Recorded live on 2026-11-02 (ARKEYAN_PRESS_FILE, a frame every 2 s); read by trapteam_capture.sh.
 11.7 a
 13.9 a
 17.9 a

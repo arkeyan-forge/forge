@@ -3,7 +3,7 @@
 # search and Filters bar, the grid), Up/Down keeping the column, each row remembering its place, LB/RB, Tab, no wrap,
 # the pointer moving the focus only while it moves, and a held key not moving it again as the pad button it is bound to
 # ("hold=Down": the game's d-pad). Trap Team, ten scratch figures (two grid rows), keys and pointer through
-# SKY_TOYBOX_SCRIPT; every scripted key logs "[toybox] script: focus: ... home <row> <place> seat <n>".
+# ARKEYAN_TOYBOX_SCRIPT; every scripted key logs "[toybox] script: focus: ... home <row> <place> seat <n>".
 #
 #   TRAPTEAM_ISO=<Trap Team .iso> tools/regress/toybox_nav.sh [<run name>]     (about 75 s; build-trapteam/)
 #
@@ -36,9 +36,9 @@ s="$s,PageUp:47.2,PageUp:47.4,PageUp:47.6,PageUp:47.8,Tab:48,shift+Tab:48.2,Tab:
 s="$s,move=1003/307:49.4,shot=11_hover_card4:49.8,Left:50,move=1004/308:50.2,move=340/124:50.4,shot=12_still_pointer:50.8"
 s="$s,move=1170/216:51,hold=Down*0.4:51.2,F10:51.8,Escape:52"
 run="env HOME='$R/home' CFFIXED_USER_HOME='$R/home' SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk \
-  SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null SKYLANDERS_DATA='$R/data' SKY_SETTINGS='$R/none.ini' SKY_LAUNCHER_INI='$R/none.ini' \
-  SKY_COLLECTION='$R/collection' SKY_SAVE_DIR='$R/save' SKY_LOG='$R/game.log' SKY_SKIP_MOVIES=1 SKY_PORTAL=emulated \
-  SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_TOYBOX_SCRIPT='$s' SKY_TOYBOX_SHOTS='$R/shots' \
+  SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null ARKEYAN_DATA='$R/data' ARKEYAN_SETTINGS='$R/none.ini' ARKEYAN_LAUNCHER_INI='$R/none.ini' \
+  ARKEYAN_COLLECTION='$R/collection' ARKEYAN_SAVE_DIR='$R/save' ARKEYAN_LOG='$R/game.log' ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PORTAL=emulated \
+  ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_TOYBOX_SCRIPT='$s' ARKEYAN_TOYBOX_SHOTS='$R/shots' \
   nice '$exe' --vsync 0 --fps-limit 30 '$iso' > '$R/log' 2>&1 3>&- & pid=\$!
   ( exec 3>&-; sleep ${TOYBOX_NAV_SECONDS:-60}; kill \$pid; sleep 3; kill -9 \$pid ) > /dev/null 2>&1 & timer=\$!
   wait \$pid; { kill \$timer && wait \$timer; } 2>/dev/null"

@@ -1,7 +1,7 @@
 #!/bin/bash
 # A real portal that numbers its toys anew on each reset (issue #20, Giants' "Please put a Skylander" loop with a Wii Swap
-# Force portal), per game: SKY_PORTAL=fake-real (host/portal_mixed.cpp: status reports from the start, each reset renumbers
-# the toys and reports them arriving again, the id SKY_PORTAL_FAKE_REAL_ID, by default 02 0A 05 08 as in the player's log,
+# Force portal), per game: ARKEYAN_PORTAL=fake-real (host/portal_mixed.cpp: status reports from the start, each reset renumbers
+# the toys and reports them arriving again, the id ARKEYAN_PORTAL_FAKE_REAL_ID, by default 02 0A 05 08 as in the player's log,
 # 02 1B for Trap Team),
 # behind AsyncPortal and the mixed portal as a HID portal is. Giants plays the player's run: Camo on from the start, Tree
 # Rex put beside it at 45 s, Camo lifted at 50 s; the others one character of their own on from the start.
@@ -18,7 +18,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 games=("$@"); [ ${#games[@]} -eq 0 ] && games=(ssa giants swapforce trapteam superchargers imaginators)
 work=$root/private/runs/portal_renumber
 make=$root/build-giants/ArkeyanRuntime/ArkeyanFigureTest; [ -x "$make" ] || make=$root/build/ArkeyanRuntime/ArkeyanFigureTest
-wanted_id=${SKY_PORTAL_FAKE_REAL_ID:-}
+wanted_id=${ARKEYAN_PORTAL_FAKE_REAL_ID:-}
 fails=0
 ok() { echo "ok:   $1"; }
 bad() { echo "FAIL: $1"; fails=$((fails + 1)); }
@@ -27,7 +27,7 @@ a_every() { awk -v from="$1" -v to="$2" -v step="$3" 'BEGIN { for (t = from; t <
 for game in "${games[@]}"; do
     extra=(); toys=""
     case $game in
-        ssa) iso=${SSA_ISO:-}; build=build; secs=90; toys="spyro:16"; extra=(SKY_LEVEL=level_027)
+        ssa) iso=${SSA_ISO:-}; build=build; secs=90; toys="spyro:16"; extra=(ARKEYAN_LEVEL=level_027)
              press="start:1,start:2,start:3,start:4,start:5,$(a_every 6 27 1.5),b:30,b:34,b:38,b:42,b:46,b:50" ;;
         giants) iso=${GIANTS_ISO:-}; build=build-giants; secs=150; toys="camo:24@0-50 treerex:112@45"
              press=$(python3 -I "$root/tools/regress/giants_press.py" "$secs") ;;
@@ -53,9 +53,9 @@ for game in "${games[@]}"; do
     done
     export PORTAL_RENUMBER_EXE="$exe" PORTAL_RENUMBER_ISO="$iso" # through the environment: "Spyro's" has an apostrophe
     inner="env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-        SKYLANDERS_DATA='$r/data' SKY_SETTINGS='$r/none.ini' SKY_LAUNCHER_INI='$r/none.ini' SKY_COLLECTION='$r/collection' \
-        SKY_SAVE_DIR='$r/save' SKY_LOG='$r/game.log' SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_SKIP_MOVIES=1 SKY_PRESS='$press' \
-        SKY_PORTAL=fake-real SKY_PORTAL_FAKE_REAL='$spec' SKY_PORTAL_FAKE_REAL_ID='$id' SKY_PORTAL_LOG=1 ${extra[*]:-} \
+        ARKEYAN_DATA='$r/data' ARKEYAN_SETTINGS='$r/none.ini' ARKEYAN_LAUNCHER_INI='$r/none.ini' ARKEYAN_COLLECTION='$r/collection' \
+        ARKEYAN_SAVE_DIR='$r/save' ARKEYAN_LOG='$r/game.log' ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS='$press' \
+        ARKEYAN_PORTAL=fake-real ARKEYAN_PORTAL_FAKE_REAL='$spec' ARKEYAN_PORTAL_FAKE_REAL_ID='$id' ARKEYAN_PORTAL_LOG=1 ${extra[*]:-} \
         nice \"\$PORTAL_RENUMBER_EXE\" --vsync 0 --fps-limit 30 \"\$PORTAL_RENUMBER_ISO\" > '$r/log' 2>&1 & pid=\$!
         (sleep $secs; kill \$pid; sleep 3; kill -9 \$pid) > /dev/null 2>&1 & timer=\$!
         wait \$pid; { kill \$timer && wait \$timer; } 2>/dev/null"

@@ -55,14 +55,14 @@ IGA v10 and the IGZ v7 header: [art.md](art.md#formats-alchemy-swapforce-v). Wha
   (an empty emulated portal), `movie_press=` (A every 2 s from 10 to 110 s after the game's first file open: the title,
   Story Mode, the first NEW slot, the difficulty) and `movie_shaders=7` (the run ends once 7 new shaders are dumped, at
   the latest 120 s after the first file open), so
-  the installed game has **1081** shaders. Until then the pass ran with `SKY_PORTAL=none` and stopped 8 s after the
+  the installed game has **1081** shaders. Until then the pass ran with `ARKEYAN_PORTAL=none` and stopped 8 s after the
   first new shader (1080 shaders): with no portal, Swap Force stops after the title on its own **"PORTAL
   DISCONNECTED"** screen (two `SL_LOAD_SLOTS Thread` lines, then nothing; [history.md](history.md), "Moved from the status page"),
   so presses alone could not reach the loading screen. Headless with the empty emulated portal, the installed game
   dumps `811CCF44C1A9FC42.ps` ~34 s in at a load of 4. If a slow machine does not get there in 120 s, the install
   still ends with the shaders found (`movie_short=warn`: an `@warn movies-incomplete` line, which the launcher shows the
   player, and no `movies/done.txt`, so the next build tries again) and only that screen's draws are skipped.
-- The cache: `SKY_GAME=swapforce SKY_SHADER_OUT=<dir> tools/shaders/build_cache.sh <iso> <containers dir>` writes
+- The cache: `ARKEYAN_GAME=swapforce ARKEYAN_SHADER_OUT=<dir> tools/shaders/build_cache.sh <iso> <containers dir>` writes
   `<dir>/shader_cache.cpp` (input in `<dir>/input`) without touching `private/swapforce/ppc/`. From the 1074 disc
   containers and the 7 dump-only ones: **1081 of 1081 translated, 0 without DXIL** (5 min on an M1 Pro), and the 556
   hashes of the dump cache are all in it.
@@ -78,8 +78,8 @@ Against the 556 containers of the run-time dumps (title, menus, tutorial level):
 | on the disc, never dumped | 525 (levels and effects the runs did not reach) |
 
 ### From a run-time dump (the first cache, still useful to find run-time shaders)
-As Giants' first cache [V]: `SKY_DUMP_SHADERS=<dir>` on a run through the title and the tutorial level
-(`private/swapforce/run.sh`, A presses, `SKY_PORTAL_PLACE=new:9`), then `SKY_GAME=swapforce tools/shaders/build_cache.sh
+As Giants' first cache [V]: `ARKEYAN_DUMP_SHADERS=<dir>` on a run through the title and the tutorial level
+(`private/swapforce/run.sh`, A presses, `ARKEYAN_PORTAL_PLACE=new:9`), then `ARKEYAN_GAME=swapforce tools/shaders/build_cache.sh
 <disc .iso> <dump dir>` writes `private/swapforce/ppc/shader_cache.cpp`: two runs gave **556 containers, 556 of 556
 translated** (~1 min on an M1 Pro); a third run with that cache dumped no new one, and every draw of the title, menus
 and tutorial has its shader (`skipped 0 (shader)`).
@@ -104,7 +104,7 @@ served SSA and Giants: any colour ramp they read is fixed the same way.)
 Shots (untracked, `private/sfblur/shots/`): `tutorial_t60_aniso16_before.png` / `_after.png` (and `t80`),
 `brn1_crop_aniso16_before.png` (Eruptor green) / `_after.png`, and at anisotropy 1 `tutorial_t60_aniso1_main.png`,
 `brn1_crop_aniso1.png`. **Check it**: the tutorial recipe of [testing.md](../../../docs/getting-started/testing.md) with
-`--anisotropy 16` and `SKY_GPU_SNAPSHOT_SECONDS=60,80`: no green, no smear.
+`--anisotropy 16` and `ARKEYAN_GPU_SNAPSHOT_SECONDS=60,80`: no green, no smear.
 
 ### The chain at the end of a level frame (tutorial, `cap` of 2026-10-27, scale 2)
 Passes 14-16 of [boot.md](boot.md#the-tutorials-level-frame-the-pass-list-2026-10-27-swapforce-alchemy-v), by pixel
@@ -133,7 +133,7 @@ computes the constants from the passes.
 
 ### The lava's smear and the soft backgrounds (2026-10-27) [V]
 The user's recording (tutorial, `main` at 1040x620): "the lava bugs a lot", smeared like a strong motion blur; the
-Skylander menu's clouds and the backdrops look soft. Checked on frame captures (`SKY_DUMP_VS_CONSTANTS`,
+Skylander menu's clouds and the backdrops look soft. Checked on frame captures (`ARKEYAN_DUMP_VS_CONSTANTS`,
 [debugging.md](../../../docs/porting/debugging.md)); nothing of ours was found:
 - **The velocity is the game's own, per vertex.** The G-buffer materials (vertex shaders `2EED9EE6`, skinned
   `359FC863`) project each vertex with this frame's matrices and with the previous frame's (static meshes: previous
@@ -162,7 +162,7 @@ tutorial (the ship flies through the lava canyon, then through a tunnel of cyan 
 blank ([video_vblank.md](../../../docs/runtime/xbox360/video_vblank.md#pacing-waitforflippresentinterval-in-the-swap-hook)).
 Headless at the user's settings the present intervals went from median 38.9 ms (std 7.2) to 33.3 ms (std 3.9).
 
-What was checked and found right, frame by frame (`SKY_DUMP_FRAME` with `SKY_DUMP_FRAMES=<n>`, consecutive snapshots at
+What was checked and found right, frame by frame (`ARKEYAN_DUMP_FRAME` with `ARKEYAN_DUMP_FRAMES=<n>`, consecutive snapshots at
 30 fps, where each present is one game step):
 - **The canyon** (G-buffer, vertex shader `9183BAD7`, pixel shader `35F4F3BF`, 1024/2048 textures): its wobble is
   `sin(frequency x time + phase)` with the material time in c3.x, which advances by the measured frame time (one frame
@@ -212,14 +212,14 @@ G-buffer: vertex shader `1A20887C` with pixel shaders `FFB558E4` (8 draws a fram
 a **polygon offset**: `PA_SU_SC_MODE_CNTL` = `0x00019802` (bits 11 and 12: front and back offset on),
 `PA_SU_POLY_OFFSET_FRONT_SCALE` / `BACK_SCALE` = 16 or 48, offset 0. The runtime never translated those registers, so
 the decals depth-fought the wall under them: which patch won the test changed with the camera and the walls' wobble,
-from one frame to the next. Seen with `SKY_DUMP_FRAME` (the `[dump]` lines now print `vs`, `ps`, `sumode` and the four
+from one frame to the next. Seen with `ARKEYAN_DUMP_FRAME` (the `[dump]` lines now print `vs`, `ps`, `sumode` and the four
 `polyoffset` registers; no other draw of the frame enables the offset).
 
 **The fix** (runtime, Xbox-generic, `PrepareDraw` in `runtime/d3d/render.cpp`): the offset becomes the host pipeline's
 depth bias, with Xenia's conversion (BSD): slope scale / 16 (the guest counts 1/16 subpixels) times the resolution scale
 (the slope is per guest pixel), the constant offset x 2^19 (20e4 depth) or 2^23 (24-bit) rounded away from zero (0 in
 every Swap Force draw seen, so its unit is [?]); front values for front faces and points or lines, back values for back
-faces, front first when both apply. `SKY_POLY_OFFSET=0` turns it off ([debugging.md](../../../docs/porting/debugging.md)).
+faces, front first when both apply. `ARKEYAN_POLY_OFFSET=0` turns it off ([debugging.md](../../../docs/porting/debugging.md)).
 
 **Proof** (headless, the tutorial recipe, 40 consecutive presents from 50 s (canyon) or 110 s (tunnel);
 `analyze.py shimmer`, below):
@@ -242,7 +242,7 @@ faces, front first when both apply. `SKY_POLY_OFFSET=0` turns it off ([debugging
   | crystal tunnel, 30 FPS, scale 1 | 1.77 % | 0.54 % | 7.9 % | 3.9 % |
   | crystal tunnel, 30 FPS, scale 2 | | 1.09 % | | 6.5 % |
 
-  At 60 the snapshots use a 640x360 window and `SKY_CADENCE=0` (a 1280x720 readback of every present holds a 60 FPS run
+  At 60 the snapshots use a 640x360 window and `ARKEYAN_CADENCE=0` (a 1280x720 readback of every present holds a 60 FPS run
   at 30 while it lasts; at 30 the window is 1280x720); what is left at 30 is the scene's own motion, twice the step: in
 the tunnel at scale 2 (1.09 %) a fine pattern along the fast walls' texture edges, no patch
 (`lockin_tunnel_30fps_scale2_after.png`).
@@ -291,7 +291,7 @@ frame's resolves before and after it; spike = the worst bin of the output histog
 | scale 2, 60 FPS | 0.76-0.77 | x22-24 | **yes** |
 | scale 2, 60 FPS, the table at guest size | 0.08 | x1.2 | no |
 
-**The bisect by pass** (`SKY_SKIP_PS`, the build before the fix, scale 2, 60 FPS, final frames, `analyze.py banding`):
+**The bisect by pass** (`ARKEYAN_SKIP_PS`, the build before the fix, scale 2, 60 FPS, final frames, `analyze.py banding`):
 nothing removed x39; lava sheets x27; heat x16; depth of field x15; FXAA x3.6; **motion blur and tone map x1.3**. Only the
 tone map's removal clears it, and it is the pass that reads the table.
 
@@ -351,7 +351,7 @@ and 2 on Metal, D3D12 and Vulkan. [Full audit and proof](../../../docs/runtime/g
   change (byte-identical set, 2026-10-27). `ArkeyanArtTest` reads a synthetic IGA v10 fixture (big-endian, 16-byte entries,
   0x800-aligned chunks).
 - Not yet: a game run on the disc-made cache (`private/swapforce/shaders/cache_disc/`, 1081 shaders).
-- The frame snapshots of the runs (`SKY_GPU_SNAPSHOT`): the title screen, menus, loading screen, the HUD and, since 2026-10-27, the tutorial's 3D scene draw like the game ([boot.md](boot.md), "What broke on the way to a level").
+- The frame snapshots of the runs (`ARKEYAN_GPU_SNAPSHOT`): the title screen, menus, loading screen, the HUD and, since 2026-10-27, the tutorial's 3D scene draw like the game ([boot.md](boot.md), "What broke on the way to a level").
 
 ## Is it engine-generic?
 The dump path is: any game whose shader Init or Create functions are hooked. The disc path is per archive format:

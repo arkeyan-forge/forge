@@ -1,6 +1,6 @@
 #!/bin/bash
-# The F3 menu and its problem report (docs/runtime/host/gamemenu.md), through the Toy Box's own script (SKY_TOYBOX_SCRIPT):
-#   run A: SKY_CRASH_TEST=fault makes the game fault on a guest thread after 400 frames; its log must carry the
+# The F3 menu and its problem report (docs/runtime/host/gamemenu.md), through the Toy Box's own script (ARKEYAN_TOYBOX_SCRIPT):
+#   run A: ARKEYAN_CRASH_TEST=fault makes the game fault on a guest thread after 400 frames; its log must carry the
 #          "[crash] where:" and "[crash] guest function: sub_XXXXXXXX" lines;
 #   run B: the next start (A's log becomes the previous log): F3 opens the menu, the volume goes down, the FPS counter goes on,
 #          "Report a problem" writes the file, F3 closes it. Checks: opened and closed, the settings written to the game's own
@@ -10,7 +10,7 @@
 #
 #   (a game with a known FXAA pass also moves its Edge smoothing row: written at once to the game's [video] section)
 #   run C (SuperChargers and Imaginators, whose A and B are not run; PAD=1 adds it to any game): the side panel and every rail
-#          page walked with pad presses only (SKY_TOYBOX_SCRIPT "pad=": SKY_PRESS reaches the game's input after the menu's
+#          page walked with pad presses only (ARKEYAN_TOYBOX_SCRIPT "pad=": ARKEYAN_PRESS reaches the game's input after the menu's
 #          filter, so it cannot open the menu): View + Start opens the panel; the Toy Box, Achievements and Settings rows are
 #          opened and left with B; RB and LB step Settings, Controls and back to Achievements; Performance steps Compact, Full, Off;
 #          "Report a problem" writes the file; B closes.
@@ -43,10 +43,10 @@ bad() { echo "FAIL: $*"; fail=1; }
 run() {
     label=$1; seconds=$2; shift 2
     ( cd "$r" && env HOME="$r/home" CFFIXED_USER_HOME="$r/home" SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk \
-        SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null SKY_SETTINGS="$r/launcher.ini" SKY_LAUNCHER_INI="$r/launcher.ini" \
-        SKY_COLLECTION="$r/collection" SKY_SAVE_DIR="$r/save" SKYLANDERS_DATA="$r/data" SKY_LOG="$r/game.log" \
-        SKY_REPORT_DIR="$r/report" SKY_LAUNCHER_LOG_DIR="$r/logs" SKY_SKIP_MOVIES=1 SKY_PORTAL=emulated \
-        SKY_TOYBOX_SHOTS="$r/$label" "$@" nice "$exe" "$iso" > "$r/$label.out" 2>&1 ) &
+        SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null ARKEYAN_SETTINGS="$r/launcher.ini" ARKEYAN_LAUNCHER_INI="$r/launcher.ini" \
+        ARKEYAN_COLLECTION="$r/collection" ARKEYAN_SAVE_DIR="$r/save" ARKEYAN_DATA="$r/data" ARKEYAN_LOG="$r/game.log" \
+        ARKEYAN_REPORT_DIR="$r/report" ARKEYAN_LAUNCHER_LOG_DIR="$r/logs" ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PORTAL=emulated \
+        ARKEYAN_TOYBOX_SHOTS="$r/$label" "$@" nice "$exe" "$iso" > "$r/$label.out" 2>&1 ) &
     pid=$!
     for _ in $(seq "$seconds"); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
     for child in $(pgrep -P "$pid" 2>/dev/null) "$pid"; do kill "$child" 2>/dev/null; done
@@ -59,7 +59,7 @@ if [ $padonly -eq 0 ]; then
 # A limit above 60 is in the game's section: the menu (opened, moved through, a setting changed) must not lower it.
 printf '\n[%s.video]\nfps_limit=144\n' "$game" >> "$r/launcher.ini"
 echo "== $game: run A, a fault on a guest thread"
-run a 150 SKY_CRASH_TEST=fault
+run a 150 ARKEYAN_CRASH_TEST=fault
 grep -q '^\[crash-test\]' "$r/game.log" || bad "A: the crash test did not run (no [crash-test] line in $r/game.log)"
 grep -q '^Fault (' "$r/game.log" || bad "A: no Fault line"
 grep -q '^\[crash\] where: guest thread [0-9]*, lr 0x[0-9A-F]*, ' "$r/game.log" || bad "A: no '[crash] where:' line with the guest lr"
@@ -85,7 +85,7 @@ script="$script,shift+F3:42,shift+F3:42.5,down=F3:43,R:43.2,up=F3:43.4,shot=full
 script="$script,down=F3:49,G:49.2,up=F3:49.4,down=F3:50,G:50.2,up=F3:50.4"
 script="$script,F3:55,Down:55.2,Down:55.4,Down:55.6,Return:55.9,Up:56.2,Return:56.5,F3:57"
 script="$script,F3:61,Down:61.2,Down:61.4,Down:61.6,Return:61.9,Up:62.2,Return:62.5,F3:63"
-run b 68 SKY_TOYBOX_SCRIPT="$script"
+run b 68 ARKEYAN_TOYBOX_SCRIPT="$script"
 log=$r/game.log
 grep -q '^\[gamemenu\] opened' "$log" || bad "B: F3 did not open the menu"
 grep -q '^\[toybox\] closed' "$log" || bad "B: F3 did not close the menu"
@@ -129,7 +129,7 @@ fi
 
 if [ $padonly -eq 1 ] || [ "${PAD:-}" = 1 ]; then
     echo "== $game: run C, the panel and the rail pages by pad"
-    # SKY_TOYBOX_SCRIPT "pad=<button>[*<hold seconds>]:<second>": View (back) held with Start pressed just after it opens the panel, on Resume. Down is
+    # ARKEYAN_TOYBOX_SCRIPT "pad=<button>[*<hold seconds>]:<second>": View (back) held with Start pressed just after it opens the panel, on Resume. Down is
     # Toy Box, A opens it, B comes back to the panel (each page left with B logs "opened" again); Achievements, Settings the
     # same. From Settings' page RB goes to Controls, LB back to Settings, LB to Achievements (where LB / RB are the tabs' keys:
     # they step no page); B leaves to the panel, on Achievements: Down x2 is Performance.
@@ -144,7 +144,7 @@ if [ $padonly -eq 1 ] || [ "${PAD:-}" = 1 ]; then
     add down 28; add down 29; add right 31; add right 33; add left 35; add left 37
     add down 39; add a 40; add b 44
     rm -f "$r/game.log"
-    run c $((t + 60)) SKY_TOYBOX_SCRIPT="$press"
+    run c $((t + 60)) ARKEYAN_TOYBOX_SCRIPT="$press"
     log=$r/game.log
     n() { grep -c "$1" "$log"; }
     [ "$(n '^\[gamemenu\] opened')" -ge 4 ] || bad "C: the panel did not open and come back from each page (opened x$(n '^\[gamemenu\] opened'), want 4 or more)"

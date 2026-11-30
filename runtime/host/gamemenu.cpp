@@ -154,9 +154,9 @@ bool gamemenu::SetPerfLog(bool on)
     }
     if (g_values.perfLog)
         return true;
-    // The logs folder (SKY_LAUNCHER_LOG_DIR as for the report), a file per recording: <game>-perf-<date>-<time>.csv.
+    // The logs folder (ARKEYAN_LAUNCHER_LOG_DIR as for the report), a file per recording: <game>-perf-<date>-<time>.csv.
     fs::path folder = datadir::Logs();
-    if (const char* chosen = skyenv::Get("SKY_LAUNCHER_LOG_DIR"))
+    if (const char* chosen = skyenv::Get("ARKEYAN_LAUNCHER_LOG_DIR"))
         folder = datadir::FromText(chosen);
     std::error_code error;
     fs::create_directories(folder, error);
@@ -214,7 +214,7 @@ bool gamemenu::SetFullscreen(bool on)
 
 void gamemenu::RememberWindowSize()
 {
-    if (g_window == nullptr || skyenv::Get("SKY_WINDOW_SIZE") != nullptr)
+    if (g_window == nullptr || skyenv::Get("ARKEYAN_WINDOW_SIZE") != nullptr)
         return;
     if ((SDL_GetWindowFlags(g_window) &
             (SDL_WINDOW_FULLSCREEN | SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)) != 0)
@@ -373,14 +373,14 @@ gamemenu::ReportResult gamemenu::WriteProblemReport()
     sources.log = datadir::FromText(LogPath());
     sources.previousLog = datadir::FromText(PreviousLogPath());
     fs::path logFolder = datadir::Logs();
-    if (const char* chosen = skyenv::Get("SKY_LAUNCHER_LOG_DIR"))
+    if (const char* chosen = skyenv::Get("ARKEYAN_LAUNCHER_LOG_DIR"))
         logFolder = datadir::FromText(chosen);
     sources.launcherLog = logFolder / "skylauncher-game.log";
     sources.settingsFile = datadir::FromText(LauncherConfigPath());
     std::string text = report::Build(sources, report::CurrentIdentity());
 
-    // The Desktop, else the logs folder. SKY_REPORT_DIR (tests) is used alone, and the file manager is not opened.
-    const char* forced = skyenv::Get("SKY_REPORT_DIR");
+    // The Desktop, else the logs folder. ARKEYAN_REPORT_DIR (tests) is used alone, and the file manager is not opened.
+    const char* forced = skyenv::Get("ARKEYAN_REPORT_DIR");
     std::vector<fs::path> folders;
     if (forced != nullptr)
         folders.push_back(datadir::FromText(forced));

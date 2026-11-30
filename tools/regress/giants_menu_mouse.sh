@@ -1,6 +1,6 @@
 #!/bin/bash
 # The mouse in Giants' own menus (docs/runtime/xbox360/input.md, "Mouse"), through the Toy Box's script
-# (SKY_TOYBOX_SCRIPT: move=, click=, canvas pixels) with the mouse switch off: from the title to Chapter 1's tutorial
+# (ARKEYAN_TOYBOX_SCRIPT: move=, click=, canvas pixels) with the mouse switch off: from the title to Chapter 1's tutorial
 # with clicks only (the title screens, the autosave notice, Story, the second slot after hovering it, Medium), then
 # START: in the pause menu a click on Settings (the focus, then Accept), B back and START out of it.
 # Checks: the level, the accepts and focus moves, the pointer the menu's while a menu is on screen and not in play;
@@ -40,11 +40,11 @@ cancel_run() {
 }
 trap cancel_run INT TERM HUP
 ( cd "$r" && run_timed 110 env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk \
-    SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null SKY_SETTINGS="$r/launcher.ini" SKY_LAUNCHER_INI="$r/launcher.ini" \
-    SKY_COLLECTION="$r/collection" SKY_SAVE_DIR="$r/save" SKYLANDERS_DATA="$r/data" SKY_LOG="$r/game.log" \
-    SKY_REPORT_DIR="$r/report" SKY_LAUNCHER_LOG_DIR="$r/logs" SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_SKIP_MOVIES=1 \
-    SKY_PORTAL=emulated SKY_PORTAL_PLACE=new:14 SKY_TOYBOX_SHOTS="$r/m" SKY_TOYBOX_SCRIPT="$front,$pause" \
-    SKY_PRESS="start:90,b:100,start:104" nice "$exe" "$iso" > "$r/m.out" 2>&1 ) &
+    SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null ARKEYAN_SETTINGS="$r/launcher.ini" ARKEYAN_LAUNCHER_INI="$r/launcher.ini" \
+    ARKEYAN_COLLECTION="$r/collection" ARKEYAN_SAVE_DIR="$r/save" ARKEYAN_DATA="$r/data" ARKEYAN_LOG="$r/game.log" \
+    ARKEYAN_REPORT_DIR="$r/report" ARKEYAN_LAUNCHER_LOG_DIR="$r/logs" ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_SKIP_MOVIES=1 \
+    ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE=new:14 ARKEYAN_TOYBOX_SHOTS="$r/m" ARKEYAN_TOYBOX_SCRIPT="$front,$pause" \
+    ARKEYAN_PRESS="start:90,b:100,start:104" nice "$exe" "$iso" > "$r/m.out" 2>&1 ) &
 runner=$!
 wait "$runner"
 run_status=$?

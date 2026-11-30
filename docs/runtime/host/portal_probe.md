@@ -40,7 +40,7 @@ One JSON object per line, in this order:
 
 1. Zero or more **transport lines**, for a transport that cannot be used at all on the machine it runs on (macOS never
    prints the `usb` one: its Xbox portals go through IOKit; Windows only if `winusb.dll` cannot be loaded, never a libusb
-   line, [portal.md](portal.md)). Linux, 0.9.6 (the launcher words it for players; `SKY_LIBUSB` is only in the game log):
+   line, [portal.md](portal.md)). Linux, 0.9.6 (the launcher words it for players; `ARKEYAN_LIBUSB` is only in the game log):
 
    ```
    {"transport":"usb","available":false,"status":"error: libusb-1.0 is not installed (install the libusb-1.0 package)"}
@@ -102,5 +102,5 @@ In play, the portal's steps are in `Arkeyan.log` (docs/settings.md), lines start
 `[portal] hid: read the first report, 'R' ...`. A failing portal logs `[portal] hid: write of 'R' failed (...)` and
 `[portal] USB HID: lost (...); trying again after 2 s, then up to 10 s apart` once, and stays quiet until a write works
 (`[portal] USB HID: working again`).
-`[portal] mode` is `SKY_PORTAL`, which Arkeyan Launcher sets from `[portal] mode` of `launcher.ini` (`auto`, `emulated`,
+`[portal] mode` is `ARKEYAN_PORTAL`, which Arkeyan Launcher sets from `[portal] mode` of `launcher.ini` (`auto`, `emulated`,
 `hid`, `usb`; the runtime also takes `real` and `none`).

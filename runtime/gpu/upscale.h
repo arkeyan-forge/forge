@@ -1,7 +1,7 @@
 #pragma once
 
 // Temporal upscaling of a jittered picture with its depth and motion (docs/runtime/gpu/upscaling.md): AMD FSR 3.1 on
-// every backend (gpu/fsr/); MetalFX's temporal scaler on Metal as an internal comparison (SKY_UPSCALER=metalfx, never
+// every backend (gpu/fsr/); MetalFX's temporal scaler on Metal as an internal comparison (ARKEYAN_UPSCALER=metalfx, never
 // offered to players). The motion is the camera's, from a reprojection matrix and the depth.
 #include "gpu/gpu.h"
 

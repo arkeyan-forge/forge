@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-// SKY_LEVEL's zone for the games that ask for their next zone by name (zone_request.cpp): a map's name gives
+// ARKEYAN_LEVEL's zone for the games that ask for their next zone by name (zone_request.cpp): a map's name gives
 // <prefix><map>/<map> (academy -> academy/academy; Imaginators' prefix 2016/), a full zone path is taken as it is
 // (actionpacks/apa1/apa1, 2015/ezones/airzone/airzone: the zones whose path is not <map>/<map>). Lower case; nothing
 // when the value is empty, has a backslash or a dot, or an empty part of a path.

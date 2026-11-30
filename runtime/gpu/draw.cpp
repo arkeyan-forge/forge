@@ -761,7 +761,7 @@ namespace
     // cache, an app bundle with its own cache), more from DXIL on D3D12, and the game asks for ~120 at once when a level
     // starts. The list is the built-in baseline (games/<game>/pipelines, made by touring the game:
     // docs/runtime/gpu/pipeline_cache.md),
-    // merged with pipelines.bin, in SKY_SAVE_DIR or the app's data folder, where every pipeline the game uses that the
+    // merged with pipelines.bin, in ARKEYAN_SAVE_DIR or the app's data folder, where every pipeline the game uses that the
     // list lacks is appended. At startup, threads build the listed ones while the intro movies play; every loading screen
     // waits until they are all built (WaitForPipelineList), so only unlisted pipelines are built at draw time.
 
@@ -808,7 +808,7 @@ namespace
     std::filesystem::path PipelineListPath()
     {
         std::string directory;
-        if (const char* saves = skyenv::Get("SKY_SAVE_DIR"))
+        if (const char* saves = skyenv::Get("ARKEYAN_SAVE_DIR"))
         {
             directory = std::string(saves) + "/";
         }
@@ -1234,7 +1234,7 @@ namespace
     // Resolves of a whole target into the corner of a texture wait until something reads the texture or writes the
     // target (docs/runtime/gpu/renderer_threads.md, "The deferred resolve copy"): a whole clear of the target then
     // gives the texture the target's storage instead of a copy, and a second resolve into the texture drops the first.
-    // SKY_RESOLVE_DEFER=0: every copy at once.
+    // ARKEYAN_RESOLVE_DEFER=0: every copy at once.
     struct PendingCopy
     {
         gpu::Texture* destination;
@@ -1242,7 +1242,7 @@ namespace
     };
     std::vector<PendingCopy> g_pendingCopies;
     const bool g_deferCopies = [] {
-        const char* value = skyenv::Get("SKY_RESOLVE_DEFER");
+        const char* value = skyenv::Get("ARKEYAN_RESOLVE_DEFER");
         return value == nullptr || value[0] != '0';
     }();
     struct CopyStats
@@ -1336,8 +1336,8 @@ void gpu::detail::DrawFrameDone()
     g_objectReplays.clear();
     g_frameConstants.clear();
     g_lastConstantsId = 0;
-    // SKY_RENDER_STATS=1: the deferred resolve copies, every 600 frames.
-    static const bool statsOn = skyenv::Get("SKY_RENDER_STATS") != nullptr;
+    // ARKEYAN_RENDER_STATS=1: the deferred resolve copies, every 600 frames.
+    static const bool statsOn = skyenv::Get("ARKEYAN_RENDER_STATS") != nullptr;
     static uint32_t frames;
     if (statsOn && ++frames % 600 == 0)
     {

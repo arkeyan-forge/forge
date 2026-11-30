@@ -245,10 +245,10 @@ target_link_libraries(ArkeyanRuntime PRIVATE ArkeyanRecompLib ArkeyanRecompGpu A
 # ppc_context.h and ppc_config.h are XenonRecomp's output: system headers here, so their warnings stay out of ours. System
 # directories come after every -I one, so XenonUtils (which has its own ppc_context.h) is one too, after the game's.
 target_include_directories(ArkeyanRuntime SYSTEM PRIVATE ${ARKEYAN_PPC_DIR} ${ARKEYAN_XENON_UTILS})
-# The checks (SKY_TESTS_ONLY, no game data): the runtime and the tests that use the guest's context are not built, but
+# The checks (ARKEYAN_TESTS_ONLY, no game data): the runtime and the tests that use the guest's context are not built, but
 # clang-tidy parses their sources from the compile database; tidy/ppc_config.h stands in for the generated one.
 function(arkeyan_tidy_standin target)
-    if(SKY_TESTS_ONLY AND NOT EXISTS ${ARKEYAN_PPC_DIR}/ppc_config.h)
+    if(ARKEYAN_TESTS_ONLY AND NOT EXISTS ${ARKEYAN_PPC_DIR}/ppc_config.h)
         target_include_directories(${target} SYSTEM PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/tidy)
     endif()
 endfunction()
@@ -526,7 +526,7 @@ target_include_directories(ArkeyanAlchemyDialogueSkipTest PRIVATE ${CMAKE_SOURCE
 add_executable(ArkeyanPromptTextTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/prompt_text_test.cpp)
 target_include_directories(ArkeyanPromptTextTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
 
-# SKY_LEVEL's file redirect, the first level or SKY_LEVEL_FROM's (kernel/level_redirect.h; no game data): ./ArkeyanLevelRedirectTest
+# ARKEYAN_LEVEL's file redirect, the first level or ARKEYAN_LEVEL_FROM's (kernel/level_redirect.h; no game data): ./ArkeyanLevelRedirectTest
 add_executable(ArkeyanLevelRedirectTest kernel/level_redirect_test.cpp)
 target_include_directories(ArkeyanLevelRedirectTest PRIVATE .)
 
@@ -534,7 +534,7 @@ target_include_directories(ArkeyanLevelRedirectTest PRIVATE .)
 add_executable(ArkeyanPortalScriptTest host/portal_script_test.cpp)
 target_include_directories(ArkeyanPortalScriptTest PRIVATE .)
 
-# SKY_LEVEL's zone name for the zone-request games, a map or a full zone path (engines/alchemy/zone_name.h): ./ArkeyanZoneNameTest
+# ARKEYAN_LEVEL's zone name for the zone-request games, a map or a full zone path (engines/alchemy/zone_name.h): ./ArkeyanZoneNameTest
 add_executable(ArkeyanZoneNameTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/zone_name_test.cpp)
 target_include_directories(ArkeyanZoneNameTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
 
@@ -812,7 +812,7 @@ target_include_directories(ArkeyanFigureTest PRIVATE .)
 target_link_libraries(ArkeyanFigureTest PRIVATE ArkeyanHostFiles plume ArkeyanXenonUtils fmt::fmt SDL3::SDL3-static)
 
 # Disc pictures: the texture, archive and image readers on synthetic data (no game data needed); with SSA_ISO and/or
-# GIANTS_ISO set, each game's pictures read from its disc into a scratch SKYLANDERS_DATA: ./ArkeyanArtTest
+# GIANTS_ISO set, each game's pictures read from its disc into a scratch ARKEYAN_DATA: ./ArkeyanArtTest
 add_executable(ArkeyanArtTest host/art/art_test.cpp host/stb_impl.cpp)
 target_include_directories(ArkeyanArtTest PRIVATE .)
 target_include_directories(ArkeyanArtTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb)
@@ -821,7 +821,7 @@ if(NOT ARKEYAN_UWP)
     target_sources(ArkeyanArtTest PRIVATE host/accents_test.cpp host/launcher.cpp host/launcher_games.cpp host/xex_title.cpp
         host/portal_emulated.cpp host/texture_pack.cpp host/dds.cpp host/log.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/toybox/pad_bindings.cpp host/mouse.cpp host/portable.cpp
         ${CMAKE_SOURCE_DIR}/tools/arkeyan-builder/process.cpp ${ARKEYAN_GAME_DIR}/info.cpp)
-    target_compile_definitions(ArkeyanArtTest PRIVATE ARKEYAN_VERSION="test" SKY_ACCENTS_TEST)
+    target_compile_definitions(ArkeyanArtTest PRIVATE ARKEYAN_VERSION="test" ARKEYAN_ACCENTS_TEST)
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         # Keep existing launcher/log warnings visible without hiding path-test failures.
         target_compile_options(ArkeyanArtTest PRIVATE -Wno-error=unused-const-variable -Wno-error=missing-field-initializers)
@@ -1099,4 +1099,4 @@ add_executable(ArkeyanNetplayStartupTest netplay/session_startup_test.cpp)
 target_link_libraries(ArkeyanNetplayStartupTest PRIVATE ArkeyanNetplay)
 sky_add_tests(ArkeyanNetplayStartupTest)
 set_tests_properties(ArkeyanNetplayStartupTest PROPERTIES
-    ENVIRONMENT "SKY_NETPLAY_HOST=1234;SKY_NETPLAY_DETERMINISTIC=0;SKY_NETPLAY_DELIVERY=frame;SKY_NETPLAY_SCHEDULE=cooperative")
+    ENVIRONMENT "ARKEYAN_NETPLAY_HOST=1234;ARKEYAN_NETPLAY_DETERMINISTIC=0;ARKEYAN_NETPLAY_DELIVERY=frame;ARKEYAN_NETPLAY_SCHEDULE=cooperative")

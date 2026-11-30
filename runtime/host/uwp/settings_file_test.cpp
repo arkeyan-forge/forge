@@ -81,12 +81,13 @@ int main()
     CHECK(LoadLauncherConfig(LauncherConfigPath()) == config);
 
     // environment.txt: NAME=value lines, comments and malformed lines skipped.
-    std::ofstream(path) << "# test aids\nSKY_TOYBOX_SCRIPT = pad=back*0.8:30\n=nothing\nno equals\nSKY_EMPTY=\n";
+    std::ofstream(path)
+        << "# test aids\nARKEYAN_TOYBOX_SCRIPT = pad=back*0.8:30\n=nothing\nno equals\nARKEYAN_EMPTY=\n";
     const auto variables = UwpReadEnvironmentFile(path.string());
     CHECK(variables.size() == 2);
-    CHECK(
-        variables.size() == 2 && variables[0].first == "SKY_TOYBOX_SCRIPT" && variables[0].second == "pad=back*0.8:30");
-    CHECK(variables.size() == 2 && variables[1].first == "SKY_EMPTY" && variables[1].second.empty());
+    CHECK(variables.size() == 2 && variables[0].first == "ARKEYAN_TOYBOX_SCRIPT" &&
+          variables[0].second == "pad=back*0.8:30");
+    CHECK(variables.size() == 2 && variables[1].first == "ARKEYAN_EMPTY" && variables[1].second.empty());
 
     // No file: false, nothing read.
     std::filesystem::remove(path);

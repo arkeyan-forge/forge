@@ -14,10 +14,10 @@
 
 constexpr size_t PortalReportSize = 32;
 
-// Picks the portal (SKY_PORTAL=auto|real|hid|usb|emulated|none|fake-real, default auto: a real portal plugged in at launch,
+// Picks the portal (ARKEYAN_PORTAL=auto|real|hid|usb|emulated|none|fake-real, default auto: a real portal plugged in at launch,
 // otherwise the emulated one; real waits for a real portal to be plugged in) and installs the figure hotkeys. The
 // emulated portal starts as the last session left it (portal.txt in the save folder; empty the first time), or with
-// the figures listed in SKY_PORTAL_PLACE instead. Call after SDL_Init.
+// the figures listed in ARKEYAN_PORTAL_PLACE instead. Call after SDL_Init.
 void PortalInit();
 
 // [portal] keep_real_copies (off by default): a mixed portal keeps a synced copy of each real toy in the collection
@@ -81,16 +81,16 @@ constexpr int PortalSlotCount = 16;
 // The Toy Box can put figures on the portal: the emulated portal, or the virtual seats of a mixed one.
 bool PortalIsEmulated();
 // A real portal is plugged in and the Toy Box's virtual seats share the game's portal with its toys (MixedPortal,
-// docs/runtime/host/portal.md "Mixed portal"); SKY_PORTAL_VIRTUAL=0 keeps the real portal alone.
+// docs/runtime/host/portal.md "Mixed portal"); ARKEYAN_PORTAL_VIRTUAL=0 keeps the real portal alone.
 bool PortalIsMixed();
 // The game's slot holds a toy of the real portal (mixed portal): not the Toy Box's to change.
 bool PortalSlotIsReal(int slot);
 // Path of the dump in `slot`, empty if the slot is free.
 std::string PortalSlotFigure(int slot);
-// Where figure dumps live: the shared collection (collection::Folder(): SKY_COLLECTION, SKY_FIGURES, else
+// Where figure dumps live: the shared collection (collection::Folder(): ARKEYAN_COLLECTION, ARKEYAN_FIGURES, else
 // <user data>/Skylanders/Collection; docs/runtime/host/collection.md).
 std::string PortalFigureFolder();
-// The game's folder of portal.txt and toybox.link (SKY_SAVE_DIR, else the player profile's folder for the game; empty:
+// The game's folder of portal.txt and toybox.link (ARKEYAN_SAVE_DIR, else the player profile's folder for the game; empty:
 // the current folder). The launcher computes the same (its SessionFile).
 std::string PortalSessionFolder();
 
@@ -136,5 +136,5 @@ inline bool PortalLightOn(const PortalLightState& light) { return light.set && (
 // object per line on stdout, then {"done":true,"count":N}. Returns the exit code (0). Contract: docs/runtime/host/portal_probe.md.
 int PortalProbeMain();
 
-// SKY_PORTAL_LOG=1 traces portal traffic and the title's own portal log.
+// ARKEYAN_PORTAL_LOG=1 traces portal traffic and the title's own portal log.
 bool PortalLogEnabled();

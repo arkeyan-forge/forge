@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The Giants level tour ([Alchemy] [Giants]; docs/runtime/gpu/pipeline_cache.md): every level of the disc in a headless, silent
-# run that starts a new game and plays from there with SKY_LEVEL (the tutorial's files are read from the level's), a figure
+# run that starts a new game and plays from there with ARKEYAN_LEVEL (the tutorial's files are read from the level's), a figure
 # on the emulated portal, walking, attacking and opening the pause menu. One summary line per level, then every run's
 # pipelines.bin merged with the current baseline.
 # Challenge levels are started alone, without their base mesh and challenge session: some fault or stop, as expected
@@ -9,7 +9,7 @@
 #   tools/pipelines/tour_giants.sh <Giants .iso> <work dir> [<parallel runs, default 1>] [<level name>...]
 #
 # Needs build-giants/ (or TOUR_EXE, a copy of Skylanders Giants, so that a rebuild does not disturb the tour). TOUR_FIGURE: what the
-# portal holds (SKY_PORTAL_PLACE: default new_14.sky, or new:<toy type>[:<variant hex>]); another figure's attacks and
+# portal holds (ARKEYAN_PORTAL_PLACE: default new_14.sky, or new:<toy type>[:<variant hex>]); another figure's attacks and
 # effects add render states the first tour did not see.
 # Each run is ~80 s with its own save folder <work dir>/runs/<level>, log and frame times next to
 # it. Writes <work dir>/summary.tsv (level, opened, draws-time builds, faults, last frame s, median fps, max draws) and
@@ -37,10 +37,10 @@ run() # <level>
     local dir="$work/runs/$1"
     rm -rf "$dir"; mkdir -p "$dir/figures" "$dir/save"; cp "$root/private/figures/new_14.sky" "$dir/figures/"
     env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-        SKYLANDERS_DATA="$dir/data" SKY_SETTINGS="$dir/none.ini" SKY_LAUNCHER_INI="$dir/none.ini" SKY_COLLECTION="$dir/figures" \
-        SKY_FIGURES="$dir/figures" SKY_SAVE_DIR="$dir/save" SKY_LOG="$dir/game.log" SKY_SKIP_MOVIES=1 SKY_PRESS="$press" \
-        SKY_PORTAL=emulated SKY_PORTAL_PLACE="${TOUR_FIGURE:-new_14.sky}" SKY_FRAME_TIMES="$dir/frames.txt" SKY_LEVEL="$1" \
-        SKY_GPU_SNAPSHOT="$dir/shot" SKY_GPU_SNAPSHOT_FROM=3600 SKY_GPU_SNAPSHOT_EVERY=1200 \
+        ARKEYAN_DATA="$dir/data" ARKEYAN_SETTINGS="$dir/none.ini" ARKEYAN_LAUNCHER_INI="$dir/none.ini" ARKEYAN_COLLECTION="$dir/figures" \
+        ARKEYAN_FIGURES="$dir/figures" ARKEYAN_SAVE_DIR="$dir/save" ARKEYAN_LOG="$dir/game.log" ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS="$press" \
+        ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE="${TOUR_FIGURE:-new_14.sky}" ARKEYAN_FRAME_TIMES="$dir/frames.txt" ARKEYAN_LEVEL="$1" \
+        ARKEYAN_GPU_SNAPSHOT="$dir/shot" ARKEYAN_GPU_SNAPSHOT_FROM=3600 ARKEYAN_GPU_SNAPSHOT_EVERY=1200 \
         nice "$exe" --vsync 0 --fps-limit 60 "$iso" > "$dir.log" 2>&1 & local pid=$!
     (sleep "$seconds"; kill $pid 2>/dev/null; sleep 3; kill -9 $pid 2>/dev/null) & wait $pid || true
     python3 -I "$root/tools/pipelines/tour_summary.py" "$1" "$dir/game.log" "$dir/frames.txt" "$seconds" >> "$work/summary.tsv"

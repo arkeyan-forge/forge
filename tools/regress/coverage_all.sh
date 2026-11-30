@@ -10,7 +10,7 @@
 # run in the order giants, ssa, swapforce, trapteam, superchargers, imaginators (--games picks some). Each run waits for
 # a slot of ../gamelock.sh (COVERAGE_LOCK overrides); --jobs runs (default 2) at once. A slot taken serves up to 8
 # runs in a row for COVERAGE_LEASE seconds (600), so a busy lock's queue is waited for once per lease. --fsr: every run with
-# SKY_UPSCALER=fsr3. --resume keeps the rows already in each coverage.tsv and runs the rest (after a stop, Ctrl-C or
+# ARKEYAN_UPSCALER=fsr3. --resume keeps the rows already in each coverage.tsv and runs the rest (after a stop, Ctrl-C or
 # kill: the runs in progress stop their games). --play: seconds of play per entry (default 30; Swap Zone pieces and
 # lockpick puzzles 20; an entry that runs but cannot count as covered 15). COVERAGE_FIGURE_BATCH (20): figures per game
 # run, each COVERAGE_FIGURE_SECONDS (8) on the portal.

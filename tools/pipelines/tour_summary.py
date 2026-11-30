@@ -9,7 +9,7 @@ import re
 import statistics
 import sys
 
-level, log, frames, seconds = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])  # log: the run's SKY_LOG
+level, log, frames, seconds = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])  # log: the run's ARKEYAN_LOG
 text = open(log, errors="replace").read()
 marker = sys.argv[5] if len(sys.argv) > 5 else None  # Swap Force: "open \archives\<map>.pak -> 0x00000000"
 opened = (marker or f"\\level\\{level}.arc -> 0x00000000") in text

@@ -37,7 +37,7 @@ recover() {
 install_once() {
     docker run --rm --pull=never --network none --platform linux/amd64 \
         -v "$kit:/kit:ro" -v "$toolchain:/toolchain:ro" -v "$iso:/disc.iso:ro" -v "$out:/work" -w /work \
-        -e WINEPREFIX=/work/wine -e WINEDEBUG=-all -e XDG_CACHE_HOME=/work/cache -e SKYLANDERS_DATA='Z:\work\data' \
+        -e WINEPREFIX=/work/wine -e WINEDEBUG=-all -e XDG_CACHE_HOME=/work/cache -e ARKEYAN_DATA='Z:\work\data' \
         -e LIMIT="$install_seconds" "$image" sh -c '
             Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 & export DISPLAY=:99; sleep 1
             timeout -k 10 "$LIMIT" /usr/lib/wine/wine64 /kit/Arkeyan-Builder.exe \
@@ -62,14 +62,14 @@ play_once() {
         -v "$iso:/disc.iso:ro" -v "$out:/work" -w /work/game \
         -e WINEPREFIX=/work/wine -e WINEDEBUG=-all -e XDG_CACHE_HOME=/work/cache \
         -e RUNTIME="$runtime" -e LIMIT="$run_seconds" -e ATTEMPT="$attempt" \
-        -e SKY_GPU_BACKEND=vulkan -e SDL_VIDEO_DRIVER=offscreen -e SDL_AUDIO_DRIVER=dummy \
-        -e SKYLANDERS_DATA='Z:\work\data' -e SKY_SETTINGS='Z:\work\settings.ini' \
-        -e SKY_LAUNCHER_INI='Z:\work\launcher.ini' -e SKY_SAVE_DIR='Z:\work\saves' \
-        -e SKY_COLLECTION='Z:\work\collection' -e SKY_FIGURES='Z:\work\figures' \
-        -e SKY_PORTAL=emulated -e SKY_PORTAL_PLACE=new:14 -e SKY_SKIP_MOVIES=0 -e SKY_PRESS="$press" \
-        -e SKY_GPU_SNAPSHOT="Z:\\work\\run-$attempt\\shot" -e SKY_GPU_SNAPSHOT_EVERY=1000000 \
-        -e SKY_GPU_SNAPSHOT_SECONDS="$((run_seconds - 60)),$((run_seconds - 30)),$((run_seconds - 5))" \
-        -e SKY_LOG="Z:\\work\\run-$attempt\\runtime.log" "$image" sh -c '
+        -e ARKEYAN_GPU_BACKEND=vulkan -e SDL_VIDEO_DRIVER=offscreen -e SDL_AUDIO_DRIVER=dummy \
+        -e ARKEYAN_DATA='Z:\work\data' -e ARKEYAN_SETTINGS='Z:\work\settings.ini' \
+        -e ARKEYAN_LAUNCHER_INI='Z:\work\launcher.ini' -e ARKEYAN_SAVE_DIR='Z:\work\saves' \
+        -e ARKEYAN_COLLECTION='Z:\work\collection' -e ARKEYAN_FIGURES='Z:\work\figures' \
+        -e ARKEYAN_PORTAL=emulated -e ARKEYAN_PORTAL_PLACE=new:14 -e ARKEYAN_SKIP_MOVIES=0 -e ARKEYAN_PRESS="$press" \
+        -e ARKEYAN_GPU_SNAPSHOT="Z:\\work\\run-$attempt\\shot" -e ARKEYAN_GPU_SNAPSHOT_EVERY=1000000 \
+        -e ARKEYAN_GPU_SNAPSHOT_SECONDS="$((run_seconds - 60)),$((run_seconds - 30)),$((run_seconds - 5))" \
+        -e ARKEYAN_LOG="Z:\\work\\run-$attempt\\runtime.log" "$image" sh -c '
             Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 & export DISPLAY=:99; sleep 1
             timeout -k 10 "$LIMIT" /usr/lib/wine/wine64 "/work/game/$RUNTIME.exe" "Z:\disc.iso" --vsync 0 --fps-limit 30
             status=$?; echo "$status" > "/work/run-$ATTEMPT/status"'

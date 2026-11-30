@@ -134,7 +134,7 @@ void upscale::Configure(
     g_sceneIsFrame = sceneIsFrame;
     g_baseScale = std::max(gpu::g_settings.resolutionScale, 1u);
     g_windowFrameScale = upscalemode::FrameScale(windowHeight);
-    if (const char* scale = skyenv::Get("SKY_UPSCALE_SCALE"))
+    if (const char* scale = skyenv::Get("ARKEYAN_UPSCALE_SCALE"))
         g_windowFrameScale = uint32_t(std::clamp(atoi(scale), 1, 8));
     if (upscaler != upscalemode::Upscaler::Off)
         Apply(upscaler, quality);
@@ -166,12 +166,12 @@ std::array<float, 2> upscale::Jitter() { return g_jitter; }
 
 float upscale::MipBias() { return -std::log2(Ratio()); }
 
-// SKY_FSR_OBJECTS=0 (test aid): no per-object motion (=camera: the mask is made, the objects keep the camera's
+// ARKEYAN_FSR_OBJECTS=0 (test aid): no per-object motion (=camera: the mask is made, the objects keep the camera's
 // motion: gpu/fsr/fsr.cpp).
 static bool Objects()
 {
     static const bool off =
-        skyenv::Get("SKY_FSR_OBJECTS") != nullptr && strcmp(skyenv::Get("SKY_FSR_OBJECTS"), "0") == 0;
+        skyenv::Get("ARKEYAN_FSR_OBJECTS") != nullptr && strcmp(skyenv::Get("ARKEYAN_FSR_OBJECTS"), "0") == 0;
     return !off;
 }
 
@@ -219,10 +219,11 @@ uint32_t upscale::SceneDraw(uint64_t identity, const float* rows, uint32_t weigh
     return object;
 }
 
-// game::Adapter::sceneMotionLayers; SKY_FSR_LAYERS=0 (test aid): the camera's motion alone, as in the other games.
+// game::Adapter::sceneMotionLayers; ARKEYAN_FSR_LAYERS=0 (test aid): the camera's motion alone, as in the other games.
 static bool MotionLayers()
 {
-    static const bool off = skyenv::Get("SKY_FSR_LAYERS") != nullptr && atoi(skyenv::Get("SKY_FSR_LAYERS")) == 0;
+    static const bool off =
+        skyenv::Get("ARKEYAN_FSR_LAYERS") != nullptr && atoi(skyenv::Get("ARKEYAN_FSR_LAYERS")) == 0;
     return game::Current().sceneMotionLayers && !off;
 }
 

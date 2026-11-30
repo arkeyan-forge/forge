@@ -36,7 +36,7 @@ namespace
     MixedPortal* g_mixed;       // g_backend when a real portal is plugged in: its toys and the virtual seats
     // A real portal is there (alone, or mixed with the virtual seats).
     bool Real() { return g_emulated == nullptr || g_mixed != nullptr; }
-    const bool g_log = skyenv::Get("SKY_PORTAL_LOG") != nullptr;
+    const bool g_log = skyenv::Get("ARKEYAN_PORTAL_LOG") != nullptr;
 
     constexpr const char* GameId = ARKEYAN_GAME_ID;
 
@@ -287,7 +287,7 @@ namespace
     int g_hotkeyFigure = -1;
     int g_hotkeySlot = -1;
 
-    // The collection shared with the launcher and the other games (docs/runtime/host/collection.md): SKY_COLLECTION, SKY_FIGURES,
+    // The collection shared with the launcher and the other games (docs/runtime/host/collection.md): ARKEYAN_COLLECTION, ARKEYAN_FIGURES,
     // else <user data>/Skylanders/Collection.
     std::string FigureFolder() { return collection::Folder(); }
 
@@ -472,7 +472,7 @@ namespace
     }
 
     // The emulated portal's figures from one session to the next: "<slot> <path>" lines in portal.txt in the save
-    // folder (SKY_SAVE_DIR, else the user's data folder: LocalState on the Xbox), rewritten at every change.
+    // folder (ARKEYAN_SAVE_DIR, else the user's data folder: LocalState on the Xbox), rewritten at every change.
     bool g_restoring;
 
     std::string StatePath()
@@ -596,7 +596,7 @@ namespace
 
     int Place(const std::string& name, int wanted)
     {
-        // A name alone is a figure of the folder (the scripts' "place=<name>"), as for SKY_PORTAL_PLACE.
+        // A name alone is a figure of the folder (the scripts' "place=<name>"), as for ARKEYAN_PORTAL_PLACE.
         const std::string path = std::filesystem::exists(name) ? name : FigurePath(name);
         if (netplay::Online())
         {
@@ -644,7 +644,7 @@ namespace
 
 std::string PortalSessionFolder()
 {
-    if (const char* saves = skyenv::Get("SKY_SAVE_DIR"))
+    if (const char* saves = skyenv::Get("ARKEYAN_SAVE_DIR"))
         return saves;
     if (std::filesystem::path game = datadir::PlayerGame(ARKEYAN_GAME_ID); !game.empty()) // the player profile's seats
         return datadir::Text(game);
@@ -654,7 +654,7 @@ std::string PortalSessionFolder()
 void PortalInit()
 {
     netplay::PrepareSessionSetup();
-    const char* modeVariable = skyenv::Get("SKY_PORTAL");
+    const char* modeVariable = skyenv::Get("ARKEYAN_PORTAL");
     std::string mode = modeVariable != nullptr ? modeVariable : "auto";
     if (netplay::Online())
     {
@@ -689,7 +689,7 @@ void PortalInit()
                       (g_onlinePlayers[size_t(i)] ? "P" + std::to_string(g_onlinePlayers[size_t(i)]) : "host");
         fprintf(stderr, "[portal] online slots (%s): %s\n", netplay::Hosting() ? "hosting" : "joined", owners.c_str());
     }
-    fprintf(stderr, "[portal] mode %s%s\n", mode.c_str(), modeVariable != nullptr ? " (SKY_PORTAL)" : "");
+    fprintf(stderr, "[portal] mode %s%s\n", mode.c_str(), modeVariable != nullptr ? " (ARKEYAN_PORTAL)" : "");
     if (mode == "none")
     {
         fprintf(stderr, "[portal] disabled\n");
@@ -703,7 +703,7 @@ void PortalInit()
         backend = std::make_unique<StallingPortal>();
     if (mode == "fake-real") // tests: a fake real portal (portal_backend.h)
         backend = CreateFakeRealPortal(
-            skyenv::Get("SKY_PORTAL_FAKE_REAL") != nullptr ? skyenv::Get("SKY_PORTAL_FAKE_REAL") : "");
+            skyenv::Get("ARKEYAN_PORTAL_FAKE_REAL") != nullptr ? skyenv::Get("ARKEYAN_PORTAL_FAKE_REAL") : "");
     if (mode == "auto" || mode == "real" || mode == "hid")
     {
         backend = CreateHidPortal();
@@ -722,7 +722,7 @@ void PortalInit()
             fprintf(stderr, "[portal] usb: neither winusb.dll nor Windows.Gaming.Input.Custom: no Xbox portal\n");
 #else
             fprintf(stderr, "[portal] usb: libusb-1.0 not found, no Xbox 360 or Xbox One portal (install the "
-                            "libusb-1.0 package; SKY_LIBUSB=<path> names another copy)\n");
+                            "libusb-1.0 package; ARKEYAN_LIBUSB=<path> names another copy)\n");
 #endif
         if (backend != nullptr && (mode == "auto" || (mode == "real" && waiting != nullptr)) && !backend->IsConnected())
             backend.reset();
@@ -745,7 +745,7 @@ void PortalInit()
         if (netplay::Enabled())
             g_emulated->SetClock([] { return std::chrono::nanoseconds(int64_t(GuestSystemTime()) * 100); });
         // Tests: another model from the table, by its id ("01 28", "0128"), to see what the game does with it.
-        if (const char* wanted = skyenv::Get("SKY_PORTAL_MODEL"))
+        if (const char* wanted = skyenv::Get("ARKEYAN_PORTAL_MODEL"))
         {
             uint8_t id[4];
             size_t length = 0;
@@ -763,7 +763,7 @@ void PortalInit()
             if (const PortalModel* model = FindPortalModel(id, length))
                 g_emulated->SetModel(*model);
             else
-                fprintf(stderr, "[portal] SKY_PORTAL_MODEL=%s is not in the table, kept the default\n", wanted);
+                fprintf(stderr, "[portal] ARKEYAN_PORTAL_MODEL=%s is not in the table, kept the default\n", wanted);
         }
         backend.reset(g_emulated);
     }
@@ -772,8 +772,8 @@ void PortalInit()
         // Real portals: the device's I/O never runs on the title's threads (host/portal_async.h).
         bool connected = backend->IsOpen();
         backend = std::make_unique<AsyncPortal>(std::move(backend), connected);
-        // With the Toy Box's virtual seats beside its toys (MixedPortal), unless SKY_PORTAL_VIRTUAL=0.
-        if (const char* seats = skyenv::Get("SKY_PORTAL_VIRTUAL"); seats == nullptr || std::string(seats) != "0")
+        // With the Toy Box's virtual seats beside its toys (MixedPortal), unless ARKEYAN_PORTAL_VIRTUAL=0.
+        if (const char* seats = skyenv::Get("ARKEYAN_PORTAL_VIRTUAL"); seats == nullptr || std::string(seats) != "0")
         {
             g_emulated = new EmulatedPortal;
             g_mixed = new MixedPortal(std::move(backend), *g_emulated);
@@ -809,8 +809,8 @@ void PortalInit()
         if (g_copies != nullptr)
             g_copies->UnlockAll();
     });
-    // Tests: exactly the figures of SKY_PORTAL_PLACE, whatever the last session left.
-    if (const char* list = skyenv::Get("SKY_PORTAL_PLACE"))
+    // Tests: exactly the figures of ARKEYAN_PORTAL_PLACE, whatever the last session left.
+    if (const char* list = skyenv::Get("ARKEYAN_PORTAL_PLACE"))
     {
         std::string entries = list;
         for (size_t begin = 0; begin <= entries.size();)

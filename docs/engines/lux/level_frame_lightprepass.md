@@ -3,7 +3,7 @@
 > **Purpose:** what a level frame of SSA draws, pass by pass · **Status:** current (2026-11-11) · **Tags:** [Lux] [SSA]
 
 Class **[Lux]** pipeline (expected the same in later Lux games: **capture one level frame first and write this list again before touching the renderer**), **[SSA]** names and numbers.
-Detail: [engine_notes.md](engine_notes.md) §3.6. Capture: `SKY_D3D_CAPTURE` + `SKY_DUMP_FRAME` ([debugging.md](../../porting/debugging.md)).
+Detail: [engine_notes.md](engine_notes.md) §3.6. Capture: `ARKEYAN_D3D_CAPTURE` + `ARKEYAN_DUMP_FRAME` ([debugging.md](../../porting/debugging.md)).
 
 EDRAM at 1120x704: **depth D24FS8 at tile 0x000, RT0 at 0x268, RT1 at 0x4D0** (0x268 tiles each). ~1780-2900 host draws per frame (3700-4000 in the busy part; ~84 command-buffer replays in the Z-prepass).
 
@@ -48,4 +48,4 @@ Shader constant names (from the translated HLSL): `DepthMap`, `DynamicShadowMap`
 
 ## Hub / other levels
 
-`SKY_LEVEL=<level>` starts the new game in another level: `level_000..046`, `level_hub` (first stage), `challenge_level_000..031`, `pvp_level_001..010`, `dnftest` (all 70 run without fault). The frontend `mission.str` + `screenmask.apk`.
+`ARKEYAN_LEVEL=<level>` starts the new game in another level: `level_000..046`, `level_hub` (first stage), `challenge_level_000..031`, `pvp_level_001..010`, `dnftest` (all 70 run without fault). The frontend `mission.str` + `screenmask.apk`.

@@ -6,7 +6,7 @@
 // sub_82F5C128 when a pending swap's blank comes), is 0. On the console that spin costs a hardware thread the title
 // owns; here it is a host core spinning for the rest of every frame. The hook waits for the next graphics interrupt's
 // callback whenever a swap is still pending, then reads the status: the loop sees the values the spin would have seen,
-// at the same interrupt. SKY_SWAP_WAIT=0 keeps the spin (to measure).
+// at the same interrupt. ARKEYAN_SWAP_WAIT=0 keeps the spin (to measure).
 #include "game_hooks.h"
 #include "host/env.h"
 #include "kernel/video.h"
@@ -20,7 +20,7 @@ PPC_FUNC_IMPL(GAME_IMP(SwapWait_Status));
 PPC_FUNC(GAME_HOOK(SwapWait_Status))
 {
     static const bool wait = [] {
-        const char* v = skyenv::Get("SKY_SWAP_WAIT");
+        const char* v = skyenv::Get("ARKEYAN_SWAP_WAIT");
         return v == nullptr || v[0] != '0';
     }();
     uint32_t device = ctx.r3.u32;

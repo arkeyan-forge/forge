@@ -17,7 +17,7 @@ namespace gpu
 
 namespace upscale
 {
-    // The frame's scale is the window's height over 720, rounded (SKY_UPSCALE_SCALE=<n> sets it); the scene's comes from
+    // The frame's scale is the window's height over 720, rounded (ARKEYAN_UPSCALE_SCALE=<n> sets it); the scene's comes from
     // the preset (upscalemode::SceneScale) and replaces gpu::g_settings.resolutionScale. On only when the backend has
     // the upscaler. Once, after gpu::Init, before the first frame.
     // `sceneIsFrame`: the game renders its scene at the frame's own size this run (game::Adapter::fullScene), where FSR
@@ -52,7 +52,7 @@ namespace upscale
     // the four constants of its position matrix in the row-vector convention (nullptr: unknown); `weight` its size.
     // Returns the draw's number in the object mask (gpu::DrawDesc::object; 0: none): a draw that writes the depth
     // (`writesDepth`) and moved apart from the camera in the frame before, or is `skinned`, gets its own motion.
-    // SKY_FSR_OBJECTS=0 (test aid): none, the camera's motion alone.
+    // ARKEYAN_FSR_OBJECTS=0 (test aid): none, the camera's motion alone.
     uint32_t SceneDraw(uint64_t identity, const float* rows, uint32_t weight, gpu::Texture* depth, float minDepth,
         float maxDepth, bool greaterTest = false, bool writesDepth = false, bool skinned = false);
 

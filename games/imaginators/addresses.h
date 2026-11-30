@@ -40,7 +40,7 @@
 #define GAME_HOOK_BinkOpen sub_8329F798
 #define GAME_HOOK_BinkClose sub_832A04B8
 
-// SKY_LEVEL (engines/alchemy/zone_request.cpp): the zone list's lookup by name, (list, const char* name) -> the zone or 0, a
+// ARKEYAN_LEVEL (engines/alchemy/zone_request.cpp): the zone list's lookup by name, (list, const char* name) -> the zone or 0, a
 // strict shape match (1.00, 70 instructions) of SuperChargers' sub_82DF1C58 (tools/xmatch.py shape). Entering the zone the game
 // asked for next: SuperChargers' sub_82DF9528 matches sub_82D82B50 (0.66), which reads the request global +44 and calls the
 // lookup above (the call at 0x82D82C1C), as SuperChargers' does [V].
@@ -130,7 +130,7 @@ namespace game
     constexpr uint32_t UltrawideWorldCameraCall = 0x82BA84D4; // the return of sub_82BA8430's projection call
     constexpr uint64_t HostKernelPixelShader = 0;
     constexpr uint32_t HostKernelThreshold = 0;
-    // SKY_LEVEL: the return address of the zone lookup that enters a zone; the request global (its object holds the next
+    // ARKEYAN_LEVEL: the return address of the zone lookup that enters a zone; the request global (its object holds the next
     // zone's name at +44, a string object, as SuperChargers'); the first zone a new game enters after the menus.
     constexpr uint32_t ZoneEnterReturn = 0x82D82C20;
     constexpr uint32_t ZoneRequest = 0x837E7A64, ZoneRequestName = 44;

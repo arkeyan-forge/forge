@@ -55,10 +55,10 @@ print(",".join(p))
 PY
 )
 env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE="${TEST_AUDIO_FILE:-/dev/null}" \
-    SKYLANDERS_DATA="$R/data" SKY_SETTINGS="$R/none.ini" SKY_LAUNCHER_INI="$R/none.ini" \
-    SKY_COLLECTION="$R/collection" SKY_FIGURES="$R/collection" SKY_SAVE_DIR="$R/save" SKY_LOG="$R/game.log" \
-    SKY_SKIP_MOVIES=1 SKY_PRESS="$press" SKY_PORTAL=emulated SKY_PORTAL_PLACE="$place" SKY_PORTAL_LOG=1 \
-    SKY_LEVEL="$level" SKY_GPU_SNAPSHOT="$R/snap/s" SKY_GPU_SNAPSHOT_FROM=1500 SKY_GPU_SNAPSHOT_EVERY=750 \
+    ARKEYAN_DATA="$R/data" ARKEYAN_SETTINGS="$R/none.ini" ARKEYAN_LAUNCHER_INI="$R/none.ini" \
+    ARKEYAN_COLLECTION="$R/collection" ARKEYAN_FIGURES="$R/collection" ARKEYAN_SAVE_DIR="$R/save" ARKEYAN_LOG="$R/game.log" \
+    ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS="$press" ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE="$place" ARKEYAN_PORTAL_LOG=1 \
+    ARKEYAN_LEVEL="$level" ARKEYAN_GPU_SNAPSHOT="$R/snap/s" ARKEYAN_GPU_SNAPSHOT_FROM=1500 ARKEYAN_GPU_SNAPSHOT_EVERY=750 \
     nice "$exe" --vsync 0 --fps-limit 30 "$iso" > "$R/log" 2>&1 &
 pid=$!
 (sleep "$seconds"; kill "$pid" 2>/dev/null; sleep 3; kill -9 "$pid" 2>/dev/null) &

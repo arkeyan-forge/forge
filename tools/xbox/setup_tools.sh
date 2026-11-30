@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fetches and builds what the Xbox pipeline needs, into private/xbox/ (or $SKY_XBOX_TOOLS):
+# Fetches and builds what the Xbox pipeline needs, into private/xbox/ (or $ARKEYAN_XBOX_TOOLS):
 #   toolchain/llvm-mingw   llvm-mingw (clang, lld, libc++, UCRT; Apache-2.0 with LLVM exception), used by
 #                          cmake/toolchains/uwp-x64-llvm-mingw.cmake
 #   bin/makemsix           makemsix from Microsoft's msix-packaging (MIT), with patches/makemsix-store-iso.patch
@@ -17,7 +17,7 @@ JOBS=4
 
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
-out="${SKY_XBOX_TOOLS:-${SSA_XBOX_TOOLS:-$root/private/xbox}}"
+out="${ARKEYAN_XBOX_TOOLS:-${SKY_XBOX_TOOLS:-${SSA_XBOX_TOOLS:-$root/private/xbox}}}"
 
 [[ "$(uname -s)" == Darwin ]] || { echo "error: setup_tools.sh supports macOS only for now" >&2; exit 1; }
 for tool in git curl cmake ninja shasum; do

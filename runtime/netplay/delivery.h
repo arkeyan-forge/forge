@@ -46,7 +46,7 @@ namespace netplay
         return previous == 0 || due < now ? now : due;
     }
 
-    // SKY_NETPLAY_DELIVERY=frame (deterministic mode only): vblanks and audio periods follow the frames.
+    // ARKEYAN_NETPLAY_DELIVERY=frame (deterministic mode only): vblanks and audio periods follow the frames.
     bool FrameDelivery();
     extern Deliveries g_vblankDeliveries;
     extern Deliveries g_audioDeliveries;

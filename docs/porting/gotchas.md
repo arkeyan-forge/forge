@@ -23,7 +23,7 @@ stable. Class: **[Xbox]** carries over to every game, **[XDK]** every title link
 | D12 | wrong overlapped / options / clear stencil | arguments 9+ are on the stack at `r1+0x54`, `+0x5C` | [Xbox] | [xbox360/threads_sync.md](../runtime/xbox360/threads_sync.md) |
 | D13 | "Indirect call to unrecompiled guest code (ctr=0x826854A8 ...)" at the save-slot menu | packed leaf functions without `.pdata` -> `find_switch_tables.py` `packed_leaves` pass | [Xbox] | [toolchain/xenonrecomp.md](../tools/toolchain/xenonrecomp.md) |
 | D14 | shader cache never matches | `Create*Shader` rewrites the container in place -> hash first | [XDK] | [gpu/shaders.md](../runtime/gpu/shaders.md) |
-| D15 | Bink movies without shaders | YUV shaders built at run time, in no archive -> `SKY_DUMP_SHADERS` into the cache | [Lux] | [gpu/shaders.md](../runtime/gpu/shaders.md) |
+| D15 | Bink movies without shaders | YUV shaders built at run time, in no archive -> `ARKEYAN_DUMP_SHADERS` into the cache | [Lux] | [gpu/shaders.md](../runtime/gpu/shaders.md) |
 | D16 | terrain comes and goes (depth EQUAL) | positions not bit-identical across pipelines -> Metal `-fpreserve-invariance` (worked) | [Xbox] | [gpu/render_bugs.md](../runtime/gpu/render_bugs.md) |
 | D17 | G-buffer/light pass never ran | MRT draws dropped: pointers compared instead of sizes | [Xbox] | [gpu/edram_resolve_tiling.md](../runtime/gpu/edram_resolve_tiling.md) |
 | D18 | ~290 MTLBuffers/frame | the vertex ring at `0xAA5E0000` is reported as "the rest of the ring" in every fetch constant -> key the cache on the range read | [Lux] | [gpu/renderer_threads.md](../runtime/gpu/renderer_threads.md) |
@@ -65,7 +65,7 @@ stable. Class: **[Xbox]** carries over to every game, **[XDK]** every title link
 | a placed render target read before init removes the D3D12 device | commit render/depth targets | [Xbox] | [platforms/xbox_uwp.md](../getting-started/platforms/xbox_uwp.md) |
 | a typeless depth SRV with no view removes the D3D12 device | give it its depth plane's format | [Xbox] | [gpu/plume_backends.md](../runtime/gpu/plume_backends.md) |
 | a shader cache built on Linux has no Metal AIR (breaks the macOS build) | build it on the Mac | [Xbox] | [platforms/README.md](../getting-started/platforms/README.md) |
-| `SKY_PRESS` has no `lb`/`rb` | only `start back a b x y up down left right lup ldown lleft lright` | [Xbox] | [xbox360/input.md](../runtime/xbox360/input.md) |
+| `ARKEYAN_PRESS` has no `lb`/`rb` | only `start back a b x y up down left right lup ldown lleft lright` | [Xbox] | [xbox360/input.md](../runtime/xbox360/input.md) |
 
 Process traps that used to be listed here (a stale prebuilt `libArkeyanRecompLib.a`, a stale shader cache after a
 XenosRecomp change, editing a running script) are not repeated here.

@@ -47,7 +47,7 @@ The owner: "each player has their own Toy Box and their physical figures".
 - **The collection is shared**: both players pick from the same folder; a figure on one player's seat is marked in
   the other's list ("Player 1 has it") and cannot be placed twice (one physical toy = one place).
 - **Current building blocks [V]**: two controller users (`MaxUsers = 2`, `runtime/host/input.h`): XAM user 0 gets the
-  keyboard/first pad, user 1 gets the second pad or `SKY_PRESS2` script. The mixed portal combines real and emulated
+  keyboard/first pad, user 1 gets the second pad or `ARKEYAN_PRESS2` script. The mixed portal combines real and emulated
   figures (`runtime/host/portal_mixed.cpp`).
 - **Still design [?]**: the two independently opened, per-player Toy Boxes described above.
 
@@ -63,8 +63,8 @@ The owner: "each player has their own Toy Box and their physical figures".
 On desktops it is `Collection` in the data root (`datadir::Root()`, `docs/getting-started/settings.md`; `collection::DefaultFolder()`):
 not under a game's folder, so another game's runtime or the launcher finds it at the same place.
 
-`SKY_COLLECTION=<folder>` replaces it (tests, portable installs). `SKY_FIGURES`, the older variable, still works and
-means the same when `SKY_COLLECTION` is not set.
+`ARKEYAN_COLLECTION=<folder>` replaces it (tests, portable installs). `ARKEYAN_FIGURES`, the older variable, still works and
+means the same when `ARKEYAN_COLLECTION` is not set.
 
 **Xbox.** UWP apps cannot share a folder freely: each has its own `LocalState`. Apps of the same publisher can share
 `ApplicationData.GetPublisherCacheFolder(name)`, a folder declared in each app's manifest
@@ -76,7 +76,7 @@ same figures. Conditions and limits:
 - the folder is removed when the last app of the publisher is uninstalled (LocalState is removed with its app too);
 - it is not backed up by the system; `backups/` (below) is inside it.
 
-`host/uwp/main.cpp` asks for the folder at start and sets `SKY_COLLECTION` (and `SKY_MIGRATE_FROM=LocalState\figures`);
+`host/uwp/main.cpp` asks for the folder at start and sets `ARKEYAN_COLLECTION` (and `ARKEYAN_MIGRATE_FROM=LocalState\figures`);
 if the call fails (no manifest declaration, older system) the figures stay in `LocalState\figures` as before.
 [?] (not run on the console yet: the build and the import check pass, the call itself is untested.)
 
@@ -193,7 +193,7 @@ the figures still on its portal stay behind when it quits; a lock whose process 
 The launcher must not write a figure whose lock is held by another live process (`LockInfo::Busy()`): the library's
 writing calls refuse it (`WriteStats`, `SetNickname`, `Rename`, `Restore`); metadata (label, favourite, edition) is
 not the dump and can always be changed. The Toy Box, inside the game, writes the figures its own game locked. A real
-portal reads the real toy, so nothing is locked then. Dumps placed from outside the collection (`SKY_PORTAL_PLACE`
+portal reads the real toy, so nothing is locked then. Dumps placed from outside the collection (`ARKEYAN_PORTAL_PLACE`
 with another folder) are not locked. [V] (`ArkeyanCollectionTest`, and the run below)
 
 ## Migration from the per-game folders
@@ -208,8 +208,8 @@ folder migration), `LocalState\figures` on the Xbox. At start the emulated porta
 - `portal.txt` (the last session's portal, in the save folder) still names the old paths: the restore maps each to
   its copy (`MigratedPath`), and the next change rewrites `portal.txt` with the new paths.
 
-`LegacyFolder()` is `SKY_MIGRATE_FROM`, else `<data root>/SSA/figures` only when neither
-`SKY_COLLECTION` nor `SKY_FIGURES` is set: test runs never read the player's folders.
+`LegacyFolder()` is `ARKEYAN_MIGRATE_FROM`, else `<data root>/SSA/figures` only when neither
+`ARKEYAN_COLLECTION` nor `ARKEYAN_FIGURES` is set: test runs never read the player's folders.
 
 ## The catalogue (data)
 
@@ -634,10 +634,10 @@ choosing a dump as before (the one on the portal, else the starter file).
 
 | Variable | Effect |
 |---|---|
-| `SKY_COLLECTION` | the collection folder |
-| `SKY_MIGRATE_FROM` | the old folder to migrate (only this one; nothing is migrated without it when `SKY_COLLECTION` is set) |
-| `SKY_PORTRAITS` | the disc pictures' cache (else `<game data>/portraits`) |
-| `SKY_LAUNCHER_INI` | the settings file to read instead of the player's `launcher.ini`; empty: none (defaults) |
+| `ARKEYAN_COLLECTION` | the collection folder |
+| `ARKEYAN_MIGRATE_FROM` | the old folder to migrate (only this one; nothing is migrated without it when `ARKEYAN_COLLECTION` is set) |
+| `ARKEYAN_PORTRAITS` | the disc pictures' cache (else `<game data>/portraits`) |
+| `ARKEYAN_LAUNCHER_INI` | the settings file to read instead of the player's `launcher.ini`; empty: none (defaults) |
 
-`launcher.ini` is read from the player's data folder even with `SKY_SAVE_DIR`, so a player's `fps_limit=60` changed
-test runs; tests should set `SKY_LAUNCHER_INI=` (or their own file) from now on.
+`launcher.ini` is read from the player's data folder even with `ARKEYAN_SAVE_DIR`, so a player's `fps_limit=60` changed
+test runs; tests should set `ARKEYAN_LAUNCHER_INI=` (or their own file) from now on.

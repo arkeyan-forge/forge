@@ -9,8 +9,8 @@ movie code) and would be the same in the next Alchemy game; Xbox and XDK hooks (
 
 | File | What |
 |---|---|
-| `lzma.cpp` | `LzmaDec_DecodeReal`: the LZMA SDK's decoder loop (every archive chunk) as host code, on the guest's own decoder state; `SKY_HOST_LZMA=0`, `SKY_LZMA_CHECK=1` ([lzma.md](../../docs/engines/alchemy/lzma.md)) |
-| `zone.cpp` | `SKY_LEVEL` for Swap Force (`Zone_IndexByName`) |
+| `lzma.cpp` | `LzmaDec_DecodeReal`: the LZMA SDK's decoder loop (every archive chunk) as host code, on the guest's own decoder state; `ARKEYAN_HOST_LZMA=0`, `ARKEYAN_LZMA_CHECK=1` ([lzma.md](../../docs/engines/alchemy/lzma.md)) |
+| `zone.cpp` | `ARKEYAN_LEVEL` for Swap Force (`Zone_IndexByName`) |
 | `ultrawide.cpp` | `Ultrawide_SceneWidth`, `_SceneHeight`, `_SceneTargets`, `_ScenePasses`: the 3D scene's size for ultrawide, kept under the EDRAM budget (the camera's aspect is in `games/giants/adapter.cpp`) |
 | `prompt_text.cpp` | `String_Intern`, `Font_CharMetrics`: a press-Start prompt ("PRESS START", "Appuie sur Start", "Druk op Start"...: `prompt_text.h`, tested by `tests/prompt_text_test.cpp`, `ArkeyanPromptTextTest`) shows the Start button's picture of the device in use, for Swap Force, SuperChargers and Imaginators (each game's art.md, "Button pictures") |
 | `heap_guard.cpp` | `TlsfAddPool`, `TlsfMalloc`, `TlsfMemalign`, `TlsfFree` [SuperChargers]: a free of a block from before its pool was made again (the level heap is remade at each zone start; the menus' last object released after it) is dropped, not merged into the new pool (`live_blocks.h`, tested by `tests/live_blocks_test.cpp`, `ArkeyanLiveBlocksTest`; [status.md](../../games/superchargers/docs/status.md), the race start) |

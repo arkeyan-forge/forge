@@ -10,7 +10,7 @@ mkdir -p /work/src
 rsync -a --delete --exclude .git --exclude '/build*' --exclude /private --exclude /dist --exclude /.scratch \
     /repo/ /work/src/
 cd /work/src
-tests="-DSKY_TESTS_ONLY=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++"
+tests="-DARKEYAN_TESTS_ONLY=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++"
 # Left out under amd64 emulation (Rosetta), all run natively by the macos job (2026-11-15): the Toy Box link's timed
 # socket exchanges miss their deadlines.
 emulated='ArkeyanToyboxLinkTest'
@@ -49,12 +49,12 @@ elif files:
 PY
         ;;
     linux)
-        cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSKY_WERROR=ON $tests
+        cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARKEYAN_WERROR=ON $tests
         cmake --build /work/build --parallel 4
         ctest --test-dir /work/build --output-on-failure -E "^($emulated)\$"
         ;;
     sanitizers)
-        cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DSKY_SANITIZE=address $tests
+        cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DARKEYAN_SANITIZE=address $tests
         cmake --build /work/build --parallel 4
         ctest --test-dir /work/build --output-on-failure -E "^($emulated)\$"
         ;;
@@ -66,7 +66,7 @@ PY
         # libc++ and libunwind of llvm-mingw, found by Wine on WINEPATH (Z: is Wine's /).
         export WINEPATH="Z:$(printf '%s' "$toolchain/x86_64-w64-mingw32/bin" | tr / '\\')"
         export CPATH=/work/src/cmake/toolchains/mingw-case
-        cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSKY_WERROR=ON -DSKY_TESTS_ONLY=ON \
+        cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARKEYAN_WERROR=ON -DARKEYAN_TESTS_ONLY=ON \
             -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/x86_64-w64-mingw32-clang.cmake -DLLVM_MINGW_ROOT="$toolchain" \
             -DCMAKE_CROSSCOMPILING_EMULATOR=wine
         cmake --build /work/build --parallel 4

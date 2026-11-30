@@ -29,7 +29,7 @@ limit ([boot.md](boot.md)).
 | Shaders | 1190 of 1190 translate; no missing shader in the menus, the opening and the first level |
 | Story | the movies, the title, the licence (Y), the difficulty, the opening and its cutscenes, the portal's figure, the first level |
 | Figures | the emulated portal's Eruptor (`new:9`) is read and played |
-| SKY_LEVEL | `SKY_LEVEL=<map>` enters `2016/<map>/<map>` instead of the first level (`hub_2016`: the hub) [V] |
+| ARKEYAN_LEVEL | `ARKEYAN_LEVEL=<map>` enters `2016/<map>/<map>` instead of the first level (`hub_2016`: the hub) [V] |
 | Test | `tools/regress/imaginators_hub.sh`: a new game to the hub, then a continue from its save: PASS (no fault, 30 fps, sound, saves) [V] |
 
 ## The finishing details (day 2, 2026-11-05)
@@ -69,8 +69,8 @@ Proof: `tools/regress/imaginators_chests.sh` PASS (in `test_all.sh`'s Imaginator
 `tools/regress/coverage_all.sh` runs the whole catalogue (313 entries: the 44 zones of `zoneinfos.pak` less the menu
 background, and the 284 toy types of the accept list): the 10 story levels, the final battle, both adventure packs, the
 Crash level, the 10 Sensei Realms, the hub, the overland map and the five `pu_*` zones each play 30 s with the hero from a
-new game (`SKY_LEVEL`), no fault, no hang; every figure (Senseis, the 10 Creation Crystals blank, vehicles and traps too,
-though no seat takes them) is read by the game. The 12 race tracks (`SKY_LEVEL` takes their full zone path) load and run
+new game (`ARKEYAN_LEVEL`), no fault, no hang; every figure (Senseis, the 10 Creation Crystals blank, vehicles and traps too,
+though no seat takes them) is read by the game. The 12 race tracks (`ARKEYAN_LEVEL` takes their full zone path) load and run
 without a fault, but a race starts from the racing menus (not scripted), so they are not counted; the credits
 (`credits.bk2`) follow the final battle won. Results: [STATUS.md](../../../docs/status/STATUS.md), what is left:
 [COVERAGE.md](../../../docs/status/COVERAGE.md).

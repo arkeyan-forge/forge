@@ -95,11 +95,11 @@ functions (`ssa_hooks.json`, `not_signed.struct_offsets`). Data globals come out
 
 Giants (Alchemy) keeps its shaders in compressed `.arc`/`.bld` archives and none in the XEX
 ([games/giants/docs/shaders.md](../../games/giants/docs/shaders.md)). The cache is built from a run-time dump
-(`SKY_DUMP_SHADERS=<dir>`, a first run with the cache missing) or from the disc extractor:
+(`ARKEYAN_DUMP_SHADERS=<dir>`, a first run with the cache missing) or from the disc extractor:
 
 ```sh
 python3 -I tools/shaders/giants_extract.py "$GISO" private/giants/shaders/disc [<runtime dump dir>]
-SKY_GAME=giants tools/shaders/build_cache.sh "$GISO" <dump dir>    # writes private/giants/ppc/shader_cache.cpp
+ARKEYAN_GAME=giants tools/shaders/build_cache.sh "$GISO" <dump dir>    # writes private/giants/ppc/shader_cache.cpp
 ```
 
 SSA for comparison: shaders.lsa + effects.lsa + 81 shaders embedded in the XEX + the movie player's (dumped at run time):
@@ -112,9 +112,9 @@ compiler rejects). Giants: 4444 containers (50 of them Bink 2, only in the dumps
 cmake -S . -B build-giants -G Ninja -DCMAKE_BUILD_TYPE=Release -DARKEYAN_GAME=giants && nice ninja -C build-giants -j4 ArkeyanRuntime
 R=$PWD/private/giants/run1; mkdir -p "$R"
 SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-SKY_SETTINGS=$R/none.ini SKY_LAUNCHER_INI=$R/none.ini SKY_COLLECTION=$R/collection SKY_SAVE_DIR=$R/save \
-SKYLANDERS_DATA=$R/data SKY_LOG=$R/game.log \
-SKY_PORTAL_LOG=1 nice "./build-giants/ArkeyanRuntime/Skylanders Giants" "$GISO" > "$R/log" 2>&1 & pid=$!
+ARKEYAN_SETTINGS=$R/none.ini ARKEYAN_LAUNCHER_INI=$R/none.ini ARKEYAN_COLLECTION=$R/collection ARKEYAN_SAVE_DIR=$R/save \
+ARKEYAN_DATA=$R/data ARKEYAN_LOG=$R/game.log \
+ARKEYAN_PORTAL_LOG=1 nice "./build-giants/ArkeyanRuntime/Skylanders Giants" "$GISO" > "$R/log" 2>&1 & pid=$!
 (sleep 60; kill $pid; sleep 3; kill -9 $pid) & wait $pid
 grep -E "\[stub\]|unrecompiled|Indirect call|SIGBUS|SIGSEGV|assert" "$R/log" | sort | uniq -c | sort -rn | head -30
 ```
@@ -127,7 +127,7 @@ grep -E "\[stub\]|unrecompiled|Indirect call|SIGBUS|SIGSEGV|assert" "$R/log" | s
 | `[stub] Name` repeating, hang at start | a kernel/XAM call returns success without outputs | implement properly (the 22 s start-up hang on SSA) |
 | crash in `sub_` near heap code | missing fences or a bad hook address | check `patches/xenonrecomp.patch` applied, then every hook with confidence < 1 |
 | black screen, frames counted | ring/command-buffer hooks not matched | `D3DDevice_*` entries in `sigmap.json`, device offsets |
-| movies frozen, no frames | Bink hooks (`BinkDoFrame`, `Movie_Update`) or missing movie shaders | dump with `SKY_DUMP_SHADERS`, rebuild cache |
+| movies frozen, no frames | Bink hooks (`BinkDoFrame`, `Movie_Update`) or missing movie shaders | dump with `ARKEYAN_DUMP_SHADERS`, rebuild cache |
 | silence | XMA engine hooks (two engines: XAudio2 and Wwise copies) | `Xma*` entries; engine count may differ |
-| portal not detected | different command set (lights) | `SKY_PORTAL_LOG=1`, compare with `docs/runtime/host/portal_probe.md` |
+| portal not detected | different command set (lights) | `ARKEYAN_PORTAL_LOG=1`, compare with `docs/runtime/host/portal_probe.md` |
 | dark level, no lights | light pre-pass depth readback (`LightTile_ClassifyJob`: 2 copies in SSA) | check which copy is the worker's |

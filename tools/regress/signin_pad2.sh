@@ -37,10 +37,10 @@ press=$(awk -v first="$first" -v last=$((seconds - 20)) -v keys="$keys" 'BEGIN {
     print out }')
 
 env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-    SKY_SETTINGS="$r/none.ini" SKY_LAUNCHER_INI="$r/none.ini" SKY_COLLECTION="$r/collection" SKY_SAVE_DIR="$r/save" \
-    SKYLANDERS_DATA="$r/data" SKY_LOG="$r/game.log" SKY_LAUNCHER_NO_UPDATE_CHECK=1 \
-    SKY_SKIP_MOVIES=1 SKY_PORTAL=emulated SKY_PORTAL_PLACE="$place" SKY_PRESS2="$press" \
-    SKY_GPU_SNAPSHOT="$r/shot" SKY_GPU_SNAPSHOT_FROM=0 SKY_GPU_SNAPSHOT_EVERY=300 \
+    ARKEYAN_SETTINGS="$r/none.ini" ARKEYAN_LAUNCHER_INI="$r/none.ini" ARKEYAN_COLLECTION="$r/collection" ARKEYAN_SAVE_DIR="$r/save" \
+    ARKEYAN_DATA="$r/data" ARKEYAN_LOG="$r/game.log" ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 \
+    ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE="$place" ARKEYAN_PRESS2="$press" \
+    ARKEYAN_GPU_SNAPSHOT="$r/shot" ARKEYAN_GPU_SNAPSHOT_FROM=0 ARKEYAN_GPU_SNAPSHOT_EVERY=300 \
     nice "$exe" "$iso" > "$r/run.log" 2>&1 3>&- &
 pid=$!
 (sleep "$seconds"; kill $pid 2>/dev/null; sleep 3; kill -9 $pid 2>/dev/null) 3>&- &

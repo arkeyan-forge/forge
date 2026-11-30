@@ -1,11 +1,11 @@
 #!/bin/bash
 # The launcher's Toy Box window drives the running game (docs/runtime/host/toybox_link.md): the launcher starts the game
 # (--game <id> --play) with "Open with the game" ticked, so it opens its Toy Box window; the window (its test script,
-# SKY_LAUNCHER_TEST_TOYBOX) puts a figure on Player 1 and another on Player 2 through the link, swaps them (Player 1's
+# ARKEYAN_LAUNCHER_TEST_TOYBOX) puts a figure on Player 1 and another on Player 2 through the link, swaps them (Player 1's
 # figure picked for Player 2, as a drop does), takes one off and, where the game has one, fills its own seat (a swapper's
 # two tags, a trap, a vehicle); the game's log must show each change on its portal and the game reading each figure, the
 # window's log each answer, and the window must close when the game ends. A picture of the window at each step goes to
-# <run>/<game>/shots, beside the game's own picture of the same moment in <run>/<game>/beside. With MIXED=1 it also runs the mixed portal on Giants: a fake real portal (SKY_PORTAL=fake-real) whose
+# <run>/<game>/shots, beside the game's own picture of the same moment in <run>/<game>/beside. With MIXED=1 it also runs the mixed portal on Giants: a fake real portal (ARKEYAN_PORTAL=fake-real) whose
 # Spyro arrives at 40 s, after the window put a virtual Whirlwind on Player 1, and the reverse on Spyro's Adventure (a real
 # Spyro from the start is Player 1, the window puts a virtual Whirlwind on Player 2).
 #
@@ -44,10 +44,10 @@ run() {
     printf 'with_game=1\n' > "$r/ldata/toybox-window.ini"
     export TOYBOX_WINDOW_RUNTIME="$exe" # through the environment: "Spyro's Adventure" has an apostrophe
     local inner="cd '$r' && env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-        SKY_SETTINGS='$r/launcher.ini' SKY_LAUNCHER_INI='$r/launcher.ini' SKY_COLLECTION='$r/collection' SKY_SAVE_DIR='$r/save' \
-        SKYLANDERS_DATA='$r/data' SKY_LAUNCHER_DATA='$r/ldata' SKY_LOG='$r/game.log' HOME='$r/home' CFFIXED_USER_HOME='$r/home' \
-        SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_LAUNCHER_DESKTOP='$r/desktop' SKY_SKIP_MOVIES=1 SKY_LAUNCHER_RUNTIME=\"\$TOYBOX_WINDOW_RUNTIME\" \
-        SKY_LAUNCHER_TEST_TOYBOX='$script' SKY_LAUNCHER_TOYBOX_SHOTS='$r/shots' $* \
+        ARKEYAN_SETTINGS='$r/launcher.ini' ARKEYAN_LAUNCHER_INI='$r/launcher.ini' ARKEYAN_COLLECTION='$r/collection' ARKEYAN_SAVE_DIR='$r/save' \
+        ARKEYAN_DATA='$r/data' ARKEYAN_LAUNCHER_DATA='$r/ldata' ARKEYAN_LOG='$r/game.log' HOME='$r/home' CFFIXED_USER_HOME='$r/home' \
+        ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_LAUNCHER_DESKTOP='$r/desktop' ARKEYAN_SKIP_MOVIES=1 ARKEYAN_LAUNCHER_RUNTIME=\"\$TOYBOX_WINDOW_RUNTIME\" \
+        ARKEYAN_LAUNCHER_TEST_TOYBOX='$script' ARKEYAN_LAUNCHER_TOYBOX_SHOTS='$r/shots' $* \
         nice '$launcher' --game $game --play > '$r/launcher.log' 2>&1 & pid=\$!
       sleep $secs
       for child in \$(pgrep -P \$pid); do for grandchild in \$(pgrep -P \$child); do kill \$grandchild; done; kill \$child; done
@@ -114,7 +114,7 @@ for game in "${games[@]}"; do
     a=spyro; an=Spyro; b=whirlwind; bn=Whirlwind; mk spyro 16; mk whirlwind 0
     case $game in
         ssa) press="start:1,start:2,start:3,start:4,start:5,a:6,a:7.5,a:9,a:10.5,a:12,a:13.5,a:15,a:16.5,a:18,a:19.5,a:21,a:22.5,a:24,a:25.5,a:27"
-             env_extra="SKY_LEVEL=level_027"; t0=35 ;;
+             env_extra="ARKEYAN_LEVEL=level_027"; t0=35 ;;
         giants) press=$(python3 -I "$root/tools/regress/giants_press.py" 130); env_extra=""; t0=45; secs=130 ;;
         swapforce) press="a:14,a:16,a:18,a:20,a:22,a:24,a:26"; env_extra=""; t0=30; k=2; secs=130
              mk new_2004 2004; mk new_1004 1004; a=new_2004; an="Blast Zone"
@@ -134,7 +134,7 @@ for game in "${games[@]}"; do
              env_extra=""; t0=215; secs=300; k=2; p2=2; first="1:put 1 crypt.sky|3:put 0 fiesta.sky"
              mk fiesta 3400; mk crypt 3227; a=fiesta; an=Fiesta; extra="" ;;
         imaginators) # Start until the licence, Y, then A (tools/regress/imaginators_hub.sh), to the hub; Player 1 from the start.
-             press=""; env_extra="SKY_LEVEL=hub_2016 SKY_PRESS_FILE=$r/presses.txt"; t0=230; secs=320; first="3:put 0 spyro.sky" ;;
+             press=""; env_extra="ARKEYAN_LEVEL=hub_2016 ARKEYAN_PRESS_FILE=$r/presses.txt"; t0=230; secs=320; first="3:put 0 spyro.sky" ;;
     esac
     s() { awk -v t0="$t0" -v d="$1" -v k="$k" 'BEGIN { printf "%g", t0 + d * k }'; }
     script="${first:+$first|}1:shot 00_open|$(s 0):put 0 $a.sky|$(s 6):shot 01_p1|$(s 8):put $p2 $b.sky|$(s 14):shot 02_p2"
@@ -150,7 +150,7 @@ for game in "${games[@]}"; do
     if [ "${CHECK_ONLY:-0}" != 1 ]; then
         driver=""
         if [ $game = imaginators ]; then : > "$r/presses.txt"; drive_imaginators "$r/game.log" "$r/presses.txt" & driver=$!; fi
-        run "$game" "$r" "$secs" "$script" ${press:+SKY_PRESS="'$press'"} SKY_TOYBOX_SCRIPT="'$gameshots'" SKY_TOYBOX_SHOTS="'$r/game'" $env_extra
+        run "$game" "$r" "$secs" "$script" ${press:+ARKEYAN_PRESS="'$press'"} ARKEYAN_TOYBOX_SCRIPT="'$gameshots'" ARKEYAN_TOYBOX_SHOTS="'$r/game'" $env_extra
         [ -n "$driver" ] && { kill "$driver" 2> /dev/null; wait "$driver" 2> /dev/null; }
         beside "$r"
     fi
@@ -187,8 +187,8 @@ if [ "${MIXED:-0}" = 1 ] && [ "${CHECK_ONLY:-0}" != 1 ] && [ -n "${GIANTS_ISO:-}
     "$make" --make "$r/real/spyro.sky" 16 > /dev/null; "$make" --make "$r/collection/whirlwind.sky" 0 > /dev/null
     echo "== mixed portal (Giants): a virtual Player 1 from the window, a real Player 2 (~100 s)"
     run giants "$r" 100 "1:shot 00_open|6:put 0 whirlwind.sky|12:shot 01_p1_virtual|50:shot 02_p2_real|52:put 1 whirlwind.sky|56:shot 03_refused" \
-        SKY_PORTAL=fake-real SKY_PORTAL_FAKE_REAL="'$r/real/spyro.sky@40'" SKY_PRESS="'$(python3 -I "$root/tools/regress/giants_press.py" 100)'" \
-        SKY_TOYBOX_SCRIPT="'shot=01_p1_virtual:13.5,shot=02_p2_real:51.5,shot=03_refused:57.5'" SKY_TOYBOX_SHOTS="'$r/game'"
+        ARKEYAN_PORTAL=fake-real ARKEYAN_PORTAL_FAKE_REAL="'$r/real/spyro.sky@40'" ARKEYAN_PRESS="'$(python3 -I "$root/tools/regress/giants_press.py" 100)'" \
+        ARKEYAN_TOYBOX_SCRIPT="'shot=01_p1_virtual:13.5,shot=02_p2_real:51.5,shot=03_refused:57.5'" ARKEYAN_TOYBOX_SHOTS="'$r/game'"
     beside "$r"
     log=$r/game.log; win=$r/launcher.log
     check mixed "one portal of both" "$log" "[portal] mixed: the real portal's toys and the Toy Box's virtual seats"
@@ -208,9 +208,9 @@ if [ "${MIXED:-0}" = 1 ] && [ "${CHECK_ONLY:-0}" != 1 ] && [ -n "${SSA_ISO:-}" ]
     "$make" --make "$r/real/spyro.sky" 16 > /dev/null; "$make" --make "$r/collection/whirlwind.sky" 0 > /dev/null
     echo "== mixed portal (Spyro's Adventure): a real Player 1, a virtual Player 2 from the window (~110 s)"
     run ssa "$r" 110 "1:shot 00_open|40:put 1 whirlwind.sky|46:shot 01_p2_virtual|48:put 0 whirlwind.sky|52:shot 02_refused" \
-        SKY_PORTAL=fake-real SKY_PORTAL_FAKE_REAL="'$r/real/spyro.sky'" SKY_LEVEL=level_027 \
-        SKY_PRESS="'start:1,start:2,start:3,start:4,start:5,a:6,a:7.5,a:9,a:10.5,a:12,a:13.5,a:15,a:16.5,a:18,a:19.5,a:21,a:22.5,a:24,a:25.5,a:27'" \
-        SKY_TOYBOX_SCRIPT="'shot=01_p2_virtual:47.5,shot=02_refused:53.5'" SKY_TOYBOX_SHOTS="'$r/game'"
+        ARKEYAN_PORTAL=fake-real ARKEYAN_PORTAL_FAKE_REAL="'$r/real/spyro.sky'" ARKEYAN_LEVEL=level_027 \
+        ARKEYAN_PRESS="'start:1,start:2,start:3,start:4,start:5,a:6,a:7.5,a:9,a:10.5,a:12,a:13.5,a:15,a:16.5,a:18,a:19.5,a:21,a:22.5,a:24,a:25.5,a:27'" \
+        ARKEYAN_TOYBOX_SCRIPT="'shot=01_p2_virtual:47.5,shot=02_refused:53.5'" ARKEYAN_TOYBOX_SHOTS="'$r/game'"
     beside "$r"
     log=$r/game.log; win=$r/launcher.log
     check mixed-ssa "one portal of both" "$log" "[portal] mixed: the real portal's toys and the Toy Box's virtual seats"

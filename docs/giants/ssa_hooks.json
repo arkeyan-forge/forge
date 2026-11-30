@@ -6,7 +6,7 @@
   "midasm_hooks": "none: SSA.toml has no midasm_hook entries; all runtime hooks are whole-function overrides (PPC_FUNC)",
   "struct_offsets": "d3d/*.cpp and d3d/ring.h rely on D3D device offsets (device+0x328C pixel shader, +0x3290 vertex shader, +0x2B1C fence, +0x35E8 command buffer...) of the XDK D3D9 build SSA links; check each against the Giants functions sigmatch finds (same XDK = same offsets)",
   "loose_matches": "tools/sigmatch masks immediates in loose mode, so a hook found loose may have a changed struct offset: read its asm before trusting the hook's offsets",
-  "test_aids": "SKY_SKIP_MOVIES (Movie_Update), SKY_LEVEL (paths in kernel/files.cpp, not addresses), SKY_PORTAL_LOG (Portal_Log)"
+  "test_aids": "ARKEYAN_SKIP_MOVIES (Movie_Update), ARKEYAN_LEVEL (paths in kernel/files.cpp, not addresses), ARKEYAN_PORTAL_LOG (Portal_Log)"
  },
  "entries": [
   {
@@ -285,7 +285,7 @@
    "name": "Portal_Log",
    "kind": "hook",
    "ssa": "0x826434D8",
-   "what": "the title's printf-like portal log, silent in retail; echoed with SKY_PORTAL_LOG",
+   "what": "the title's printf-like portal log, silent in retail; echoed with ARKEYAN_PORTAL_LOG",
    "why": "portal debugging",
    "files": [
     "runtime/kernel/portal.cpp"
@@ -591,7 +591,7 @@
    "name": "Movie_Update",
    "kind": "hook",
    "ssa": "0x82852D90",
-   "what": "Movie_Update(movie) returns movie+0x80 (playing); SKY_SKIP_MOVIES=1 clears it after one frame",
+   "what": "Movie_Update(movie) returns movie+0x80 (playing); ARKEYAN_SKIP_MOVIES=1 clears it after one frame",
    "why": "test runs skip movies",
    "files": [
     "engines/lux/movie.cpp"

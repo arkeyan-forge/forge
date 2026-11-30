@@ -4,7 +4,7 @@
 # red cross, on its card and on the seat, until the next level; it can still be picked, and only once the figure has played
 # 20 s in the level (host/toybox/in_play.h: the game also asks when a level starts). The run puts an Eruptor on Player 1,
 # starts a level at 30 s ("level", the same call the game's own level files make, game::LevelStarted), makes the prompt up
-# at 32 s as the game's death prompt would (SKY_TOYBOX_SCRIPT "prompt=1d", the Toy Box's own test aid: the adapter's
+# at 32 s as the game's death prompt would (ARKEYAN_TOYBOX_SCRIPT "prompt=1d", the Toy Box's own test aid: the adapter's
 # reading is replaced for 3 s): too early, no cross; then again at 58 s: the cross; looks at the Toy Box (shot "out"),
 # starts a level at 66 s, and looks again (shot "back"). Checks: the log says what it should, the first shot has the red
 # of the cross and the second has none. The real games' own level files and prompts were not driven to
@@ -27,9 +27,9 @@ rm -rf "${R:?}"; mkdir -p "$R/collection" "$R/save" "$R/data" "$R/home"
 "$make" --make "$R/collection/new_9.sky" 9 > /dev/null || { echo "cannot make the dump of Eruptor"; exit 2; }
 script="level:30,prompt=1d:32,prompt=1d:58,shot=out:60,Escape:61,level:66,F6:68,shot=back:70"
 env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null HOME="$R/home" CFFIXED_USER_HOME="$R/home" \
-  SKYLANDERS_DATA="$R/data" SKY_SETTINGS="$R/none.ini" SKY_LAUNCHER_INI="$R/none.ini" SKY_COLLECTION="$R/collection" \
-  SKY_SAVE_DIR="$R/save" SKY_LOG="$R/game.log" SKY_SKIP_MOVIES=1 SKY_PORTAL=emulated SKY_PORTAL_PLACE=new_9.sky \
-  SKY_TOYBOX_SCRIPT="$script" SKY_TOYBOX_SHOTS="$R/shots" \
+  ARKEYAN_DATA="$R/data" ARKEYAN_SETTINGS="$R/none.ini" ARKEYAN_LAUNCHER_INI="$R/none.ini" ARKEYAN_COLLECTION="$R/collection" \
+  ARKEYAN_SAVE_DIR="$R/save" ARKEYAN_LOG="$R/game.log" ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE=new_9.sky \
+  ARKEYAN_TOYBOX_SCRIPT="$script" ARKEYAN_TOYBOX_SHOTS="$R/shots" \
   nice "$exe" --vsync 0 --fps-limit 30 "$iso" > "$R/log" 2>&1 &
 pid=$!
 for _ in $(seq 120); do

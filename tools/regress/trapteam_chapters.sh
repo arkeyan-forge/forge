@@ -4,8 +4,8 @@
 #             movie fmv1 skipped with Start (A does not skip it), the tutorial (chapter 1) with Gusto in it.
 #   continue  the same collection and save, nothing placed: the figures come back from portal.txt, "Select a save slot",
 #             Continue Game, the opening movie again (the save is at 0 %), Start, the tutorial again.
-#   level_314_tutorial_2, level_302_chompywurm, level_hub_2014_01   (SKY_LEVEL, a new save each): chapter 2, chapter 3
-#             and Skylanders Academy open and play a scripted walk with attacks. SKY_LEVEL swaps the tutorial's two
+#   level_314_tutorial_2, level_302_chompywurm, level_hub_2014_01   (ARKEYAN_LEVEL, a new save each): chapter 2, chapter 3
+#             and Skylanders Academy open and play a scripted walk with attacks. ARKEYAN_LEVEL swaps the tutorial's two
 #             files only: the hub then has no Level_Hub_2014_Lighting_*.bld (a grey sky), as an arena has no mesh.
 #
 #   TRAPTEAM_ISO=<Trap Team .iso> tools/regress/trapteam_chapters.sh [<run name>]     (about 16 min; build-trapteam/)
@@ -73,9 +73,9 @@ launch() {
     mkdir -p "$P" "$S/collection" "$S/save" "$S/data"
     : > "$P/toybox.txt"
     local run="env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-      SKYLANDERS_DATA='$S/data' SKY_SETTINGS='$S/none.ini' SKY_LAUNCHER_INI='$S/none.ini' SKY_COLLECTION='$S/collection' \
-      SKY_SAVE_DIR='$S/save' SKY_LOG='$P/game.log' SKY_PORTAL=emulated SKY_PORTAL_LOG=1 $* \
-      SKY_TOYBOX_SCRIPT_FILE='$P/toybox.txt' SKY_TOYBOX_CLOCK=frames SKY_TOYBOX_SHOTS='$P/tb' \
+      ARKEYAN_DATA='$S/data' ARKEYAN_SETTINGS='$S/none.ini' ARKEYAN_LAUNCHER_INI='$S/none.ini' ARKEYAN_COLLECTION='$S/collection' \
+      ARKEYAN_SAVE_DIR='$S/save' ARKEYAN_LOG='$P/game.log' ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_LOG=1 $* \
+      ARKEYAN_TOYBOX_SCRIPT_FILE='$P/toybox.txt' ARKEYAN_TOYBOX_CLOCK=frames ARKEYAN_TOYBOX_SHOTS='$P/tb' \
       nice '$exe' --vsync 0 --fps-limit 30 '$iso' > '$P/log' 2>&1 & pid=\$!; echo \$pid > '$P/pid'
       (exec 3>&-; sleep $secs; kill \$pid; sleep 3; kill -9 \$pid) > /dev/null 2>&1 & timer=\$!
       '$self' --drive '$P' '$phase' \$pid
@@ -91,7 +91,7 @@ nofault() { # <what> <log>
     if [ -f "$2" ] && ! grep -aqF 'Fault (' "$2"; then echo "ok:   $1: no fault"; else echo "FAIL: $1: a fault or no log ($2)"; fails=$((fails + 1)); fi
 }
 
-launch new "$R/state" 420 "SKY_PORTAL_PLACE=new:450,new:217:3003"
+launch new "$R/state" 420 "ARKEYAN_PORTAL_PLACE=new:450,new:217:3003"
 log=$R/new/game.log
 check "new: the logos played" "$log" "[bink] open tfb_logo_640x456"
 check "new: the save was made" "$log" 'save:\Save_Slot_1.xsg'
@@ -118,7 +118,7 @@ check "continue: Gusto in the level" "$log" '\character\450_typhoon.arc'
 nofault "continue" "$log"
 
 for level in level_314_tutorial_2 level_302_chompywurm level_hub_2014_01; do
-    launch "$level" "$R/state_$level" 330 "SKY_PORTAL_PLACE=new:450,new:217:3003" "SKY_LEVEL=$level" SKY_SKIP_MOVIES=1
+    launch "$level" "$R/state_$level" 330 "ARKEYAN_PORTAL_PLACE=new:450,new:217:3003" "ARKEYAN_LEVEL=$level" ARKEYAN_SKIP_MOVIES=1
     log=$R/$level/game.log
     check "$level: opened" "$log" "[level] $level starts"
     check "$level: Gusto in the level" "$log" '\character\450_typhoon.arc'

@@ -25,18 +25,18 @@ Day 1 (2026-10-30): codegen, build and boot work; the title ("Press A to begin")
 (`level_313_tutorial`)** render and run for the 130 s tried (its intro stream opens, about 850 draws at 30 fps) after the vertex-buffer fix
 ([boot.md](boot.md): the video pool was full, `enableVramCopy` is forced off, commit `24060f0`: a workaround **[?]**, why the console has the room is unproven). The main menu **was seen once** (a slow run, 2026-10-30: "CHOOSE PLAY", Story 0/100, fully drawn, before the shader fix below); in the faster runs the presses went
 from the title to the movie `fmv1` and the tutorial, which the game starts on a fresh profile.
-**With a Trap Master on the emulated portal (`SKY_PORTAL_PLACE=new:450`) the game goes past "Place a Skylander" and the tutorial is playable**: Gusto, the HUD, 30 fps,
+**With a Trap Master on the emulated portal (`ARKEYAN_PORTAL_PLACE=new:450`) the game goes past "Place a Skylander" and the tutorial is playable**: Gusto, the HUD, 30 fps,
 movement and a jump seen over 190 s, no fault ([boot.md](boot.md) "Past the prompt").
-**`SKY_LEVEL` works** (2026-10-30): the adapter's `firstLevel` is `\level\level_313_tutorial` (the three-line change in `adapter.cpp`, as Giants' tutorial): the game's first
+**`ARKEYAN_LEVEL` works** (2026-10-30): the adapter's `firstLevel` is `\level\level_313_tutorial` (the three-line change in `adapter.cpp`, as Giants' tutorial): the game's first
 level's two files are read from the level asked for. One tour on three levels (`tools/regress/coverage.sh trapteam <disc> private/runs/tt-tour --levels
 level_300_birdcage,level_301_the_machine,level_302_chompywurm --no-credits`): the three `coverage.tsv` lines are `ok`, each opened, 0 faults, lowest fps 11.0, 30.0 and 29.0 [V].
 **A villain captured in play** (2026-11-02, [boot.md](boot.md#the-first-capture-2026-11-02-v)): Sheep Creep, the tutorial's first villain, into an empty Life Trap on the emulated portal; the game writes copy A of the trap (count 1, villain 20 at `figures::TrapVillainOffset`), the villain plays (LT), the trap comes off and back through the Toy Box, and a restart loads it again. Repeat: `tools/regress/trapteam_capture.sh`. Earlier: blind play met no villain, a crafted trap works ([figures.md](../../../docs/runtime/host/figures.md#acceptance-in-the-game-2026-10-31-v)).
 **Pipeline baseline** (2026-11-02): `games/trapteam/pipelines/baseline.zst`, 658 pipelines from the 56 levels and the figure tours; draw-time builds after a level opens 125-142 -> 0-1 ([pipeline_cache.md](../../../docs/runtime/gpu/pipeline_cache.md#trap-team-alchemy-trapteam)).
-**The 0.1.0 path** (2026-11-03, [010.md](010.md)): the opening movie ends with Start only; a relaunch shows "Select a save slot" and continues; chapters 2 and 3 and the Academy open and play through `SKY_LEVEL` with no fault (the Academy's sky is grey there: its lighting files are not loaded by the redirect [?]); the chapter ends are not reached (the capture route drifts, 1 pass of 4). Repeat: `tools/regress/trapteam_chapters.sh`.
+**The 0.1.0 path** (2026-11-03, [010.md](010.md)): the opening movie ends with Start only; a relaunch shows "Select a save slot" and continues; chapters 2 and 3 and the Academy open and play through `ARKEYAN_LEVEL` with no fault (the Academy's sky is grey there: its lighting files are not loaded by the redirect [?]); the chapter ends are not reached (the capture route drifts, 1 pass of 4). Repeat: `tools/regress/trapteam_chapters.sh`.
 Numbers and how to repeat them: [research.md](research.md) "Day 1".
 
 ### Arenas in the tour (2026-10-31) [V]
-**Verdict: the faults of `arena_challenge_309_000`, `_311_000` and `_361_000` are artefacts of the `SKY_LEVEL` redirect, not
+**Verdict: the faults of `arena_challenge_309_000`, `_311_000` and `_361_000` are artefacts of the `ARKEYAN_LEVEL` redirect, not
 bugs a player hits**, as Giants' challenge levels ([history.md](../../giants/docs/history.md), "Challenge levels in the tour").
 - The fault: `sub_8264B3F0` (`lwz r11,140(r3)`) reads `0x8C` of the global at `0x8284EB50`, null: the Havok world (the
   level's `tfbPhysicsWorld`). Called from `sub_8229C920` <- `sub_822AC078` <- `sub_822ABC90` <- `sub_822434E8`, under 0.4 s
@@ -50,13 +50,13 @@ bugs a player hits**, as Giants' challenge levels ([history.md](../../giants/doc
   `misc\UI_ArenaSelect.bld` its "mesh load" with `Arena Challenge Def` and `System - Set Game Mode` [V]; which mesh goes
   with which arena is decided there [?]. A run through the arena select menu is not done.
 - The coverage report (`tools/regress/coverage.sh`) keeps the verdict `crash` and prefixes such a row with
-  "SKY_LEVEL artefact, not a player bug".
+  "ARKEYAN_LEVEL artefact, not a player bug".
 
 **The Toy Box is complete with the game's own pictures (2026-10-30, lane L):** logo, background and 441 pictures (toys, traps, villains) read from the disc ([art.md](art.md)), the catalogue from the game's own tables (46 villains, 61 trap shapes), 5 seats with a Trap seat, a trap's sheet listing its element's villains, Add a figure by category ([toybox.md](toybox.md)). A crafted villain trap works (`d448b32`); a real capture remains unproved.
 
 **The window was black in the owner's run, the logo movies at least (2026-10-30, lane H):** the cause found [V] is the shader cache: it lacked Bink's two movie
 shaders (the day-1 dump skipped the movies), so every movie draw was skipped and the presented texture had 0 lit pixels during the movies, offscreen as well
-(`SKY_PRESENT_PROBE`). With the two added (880 shaders, [shaders.md](shaders.md)) the movies draw and a windowed run shows the picture. Not the cause, by forced
+(`ARKEYAN_PRESENT_PROBE`). With the two added (880 shaders, [shaders.md](shaders.md)) the movies draw and a windowed run shows the picture. Not the cause, by forced
 runs: the gamma ramp, the front buffer's format. **Not reproduced:** a window black *after* the movies (my windowed runs showed the title); if the owner's
 build lacks the movie shaders, rebuild its cache as in shaders.md. Offscreen frames never proved a window ([render_bugs.md](../../../docs/runtime/gpu/render_bugs.md)).
 
@@ -65,12 +65,12 @@ build lacks the movie shaders, rebuild its cache as in shaders.md. Offscreen fra
 **Day-1 blockers resolved:** `TexCoord 8` has a location (`046227a`), and the IGA v11 reader was added (`a9cd75b`).
 
 **Lead for the pool question (log only, nothing changed; 2026-10-30 [V] for the values, [?] for what a console gives):** the 160 MB block of the video pool
-might be sized from a free-memory query. `SKY_ALLOC_LOG=1` over a run to the first level, for every memory query the game imports
+might be sized from a free-memory query. `ARKEYAN_ALLOC_LOG=1` over a run to the first level, for every memory query the game imports
 ([boot.md](boot.md) "Memory queries"): **it calls no free-memory query**: `MmQueryStatistics` is not in its import table, `NtQueryVirtualMemory` is
 imported but never called. So the block does not follow a value we report; its size comes from the game ([boot.md](boot.md)).
 
 ## The picture: scale, anisotropy, ultrawide (2026-10-30, lane J) [V]
-Same tutorial frame (`level_313_tutorial`, Gusto idle, `SKY_DUMP_FRAME` at 150-160 s, offscreen), captures under `private/runs/` (`s1b`, `s2b`, `s2k`, `s2n`, `a16`, `bc`, `uw8`).
+Same tutorial frame (`level_313_tutorial`, Gusto idle, `ARKEYAN_DUMP_FRAME` at 150-160 s, offscreen), captures under `private/runs/` (`s1b`, `s2b`, `s2k`, `s2n`, `a16`, `bc`, `uw8`).
 - **Scale 2 applies as in the other Alchemy games.** The scene chain is 1040x620 (half 520x310, quarter 260x155, reductions 104x62, 520x620, 104x620; the
   log's "3D renders at 1120x704" is the generic line) and every resolve is x2 (2080x1240, 1040x620, 520x310...), the frame 2560x1440.
   **Colour tables are render targets here too:** the 64x2 (4 resolves a frame) and the 256x16 (1) stay at their guest size (`IsTableSize`).
@@ -87,7 +87,7 @@ Same tutorial frame (`level_313_tutorial`, Gusto idle, `SKY_DUMP_FRAME` at 150-1
 - **Cliff textures:** soft at both scales, not blocky or posterized; at scale 2 more of their strata show. The softness is the texture's own resolution [?] (no console frame to compare).
 - **Anisotropy reaches the samplers:** scale 2, `--anisotropy 16` against 1 (`a16`, `s2k`): the same static ground regions' Laplacian 4.13 -> 4.93, 3.28 -> 4.79, 6.70 -> 7.85, 6.16 -> 7.38
   (+17 to +46 %); the far grass keeps its blades instead of smearing. Only textures with mipmaps get it (`SamplerFor`); the guest never asks.
-- **Ultrawide works** (`games/trapteam/ultrawide.cpp`, `SKY_WINDOW_SIZE=2560x1080`, scale 1; `uw8` with `original_resolution`: scene 1232x512, the 1040x620's pixel count at the window's shape; `uw9` with the default full scene: **1696x720**, 47 resolves, 1 tile, no fault), frame 1707x720,
+- **Ultrawide works** (`games/trapteam/ultrawide.cpp`, `ARKEYAN_WINDOW_SIZE=2560x1080`, scale 1; `uw8` with `original_resolution`: scene 1232x512, the 1040x620's pixel count at the window's shape; `uw9` with the default full scene: **1696x720**, 47 resolves, 1 tile, no fault), frame 1707x720,
   the HUD (Gusto's portrait and bars) in the centred 16:9 area, more world on both sides, round things round, the camera where it is at 16:9. Hooks: `sub_8243F650` (the pass size,
   result at +92/+96) and the projection builder `sub_823B1AF0` (a horizontal field of view in radians and an aspect: 84.3 -> 100.7 degrees, the vertical one stays). The same camera is built by two
   callers: `sub_8243C700` (the scene target's shape, already wide) and `sub_8230F3D8` (a global 16:9 at `0x82826308`, two calls; their aspect is replaced in the hook).
@@ -120,7 +120,7 @@ on Metal and on Vulkan (MoltenVK build, also scale 1, also with `MVK_CONFIG_FAST
 dark-teal letter sides; Chapter 2's grass and models are sharp. The logo is a 3D model drawn into three targets (colour,
 normal, a mask whose red marks the glowing rim) and lit by a full-screen deferred pass (`DABCC7B24007F225`: normal, ramps,
 a cube map, specular through `log2`/`exp2`); our scale, downscale, FXAA and anisotropy paths all run there.
-**The shaders are not the cause** [V]: the run-time containers of the title (`SKY_DUMP_SHADERS`) translated by the
+**The shaders are not the cause** [V]: the run-time containers of the title (`ARKEYAN_DUMP_SHADERS`) translated by the
 Windows kit's XenosRecomp (llvm-mingw, under Wine) give the same HLSL as the Mac's for all 82 pixel shaders, and the
 SPIR-V of all 225 shaders is byte-identical (`tools/shaders/compare_cache.py`; the DXIL differs, as each DXC build signs
 its own). So the PC ran the very SPIR-V that renders correctly here: the difference is in how the NVIDIA Vulkan driver
@@ -132,8 +132,8 @@ smoothing None, then Resolution scale x1, one at a time, a shot each. Mac refere
 the glow, the frame darker. **Not the x86-64 CPU** [V] (2026-11-10): an x86_64 build of the title with the Windows kit's
 CPU flags (`-march=btver2 -mno-sse4a`: no FMA, so `fmadd` and `vmaddfp` are not fused as on arm64), run under Rosetta
 on the Mac's GPU, shows the white glow; so does the Windows executable itself (llvm-mingw, `-O2`) under Wine on D3D12
-(vkd3d-proton) on lavapipe (`tools/windows/d3d12_test.sh`, `GAME=trapteam`, `SKY_PRESS=` stays on the title). One frame's
-`[dump]` lines (`SKY_DUMP_FRAME=f900 SKY_DUMP_VS_CONSTANTS=12`), arm64 against x86_64: the same 2118 lines, draws,
+(vkd3d-proton) on lavapipe (`tools/windows/d3d12_test.sh`, `GAME=trapteam`, `ARKEYAN_PRESS=` stays on the title). One frame's
+`[dump]` lines (`ARKEYAN_DUMP_FRAME=f900 ARKEYAN_DUMP_VS_CONSTANTS=12`), arm64 against x86_64: the same 2118 lines, draws,
 targets, blend states and vertex streams; only the values that follow the animation clock differ (the frame came at
 36.5 s and 34.9 s). The glow is also there at 60 fps on the Mac, and the Khronos layer's synchronization validation
 (MoltenVK build, `-DARKEYAN_MACOS_VULKAN=ON -DARKEYAN_VULKAN_VALIDATION=ON`) reports no hazard on the title. What is
@@ -143,13 +143,13 @@ frame's targets, pass by pass, against the Mac's ([test_095_windows.md](../../..
 "The title logo"). Note for an x86_64 macOS build (never shipped): Apple clang called `_tlv_get_addr` for
 `t_insideKickOff` (`d3d/null_gpu.cpp`, in the `BlockOnFence` hook, whose frame is realigned for a 64-byte `PPCContext`
 copy) with the descriptor in `r9`, not `rdi`, so the first fence wait crashed; reading it in a `noinline` helper avoids it.
-**Where the glow comes from** [V] (2026-11-10, the title frame, `SKY_DUMP_FRAME=f900 SKY_DUMP_DRAWS=1`): the deferred
+**Where the glow comes from** [V] (2026-11-10, the title frame, `ARKEYAN_DUMP_FRAME=f900 ARKEYAN_DUMP_DRAWS=1`): the deferred
 lighting pass `DABCC7B24007F225` writes, in the scene's alpha, `0.5 + 0.5 x` the rim mask of the logo's third G-buffer
 target (S4.z) or the brightness over a threshold; the bright pass `E7841B53A63F9CF3` (1280x720) keeps `|2a - 1|` of four
 taps as the glow's weight; `86540393DB1FCA1F` and `BEA6F55F99140665` blur it at 1280x720 and 640x360; `B9C585B73738EC5B`
 adds both blurs to the scene (and brightens it where `a > 0.5`). The PC's picture is our frame **before** `B9C585`
 (the pale rim, no white halo): on NVIDIA that chain adds nothing, or the alpha it starts from is 0.5 at the rim.
-**Not NaN or infinities** [V]: `SKY_DUMP_FLOATS` reads every target of every draw of the frame back as floats: 211
+**Not NaN or infinities** [V]: `ARKEYAN_DUMP_FLOATS` reads every target of every draw of the frame back as floats: 211
 targets, no NaN, no infinity (the only negatives are the linear depth's view-space Z); all but the depth targets and one
 cleared RGBA16F light buffer are RGBA8 UNORM, which turn a NaN into 0 on every GPU. The clamped log, reciprocal and
 reciprocal square root (`clamp(op(x), -FLT_MAX, FLT_MAX)`) do lean on infinities that DXC's `fast` arithmetic and SPIR-V
@@ -158,7 +158,7 @@ clamps removed (IEEE infinities, Metal) keeps its glow, so that is not the cause
 (`xeLog`, `xeRcp`, `xeRsq` in `shader_common.h`, with a CPU test) waits on a local branch: it changes
 every shader of the six games, so it ships only if the PC proves it matters. Not a target read before it is written
 either: the RGBA16F buffer the lighting reads is cleared in the frame (`[dump] clear` lines).
-**The six games, one frame each** [V] (`SKY_DUMP_FLOATS`, resolves and textures): SSA level_027 389 targets, Giants'
+**The six games, one frame each** [V] (`ARKEYAN_DUMP_FLOATS`, resolves and textures): SSA level_027 389 targets, Giants'
 tutorial 196, Trap Team's level_313_tutorial 312, SuperChargers' intro at 235 s 167, Imaginators at 65 s (before its
 first level) 98: no NaN, no infinity. Swap Force's tutorial_a 107: one, its deferred light buffer (below).
 **Left for the PC** [?], what its log settles ([test_095_windows.md](../../../docs/release/test_095_windows.md), "The
@@ -244,9 +244,9 @@ How: [dialogue_skip.md](../../../docs/engines/alchemy/dialogue_skip.md).
 - Build: `cmake -S . -B build-trapteam -G Ninja -DCMAKE_BUILD_TYPE=Release -DARKEYAN_GAME=trapteam`, then
   `nice ninja -j4 -C build-trapteam ArkeyanRuntime` (the executable is `Skylanders Trap Team`). `private/trapteam/ppc/` is made by
   XenonRecomp from `config/` ([day1.md](../../../docs/porting/day1.md) step 2) and `shader_cache.cpp` by
-  `SKY_GAME=trapteam tools/shaders/build_cache.sh <disc> <dump dir>`.
-- The shaders come from run-time dumps (`SKY_DUMP_SHADERS`): the disc's archives are IGA **v11**, which no extractor reads yet.
-- Run it isolated ([testing.md](../../../docs/getting-started/testing.md)) with `SKY_SKIP_MOVIES=1 SKY_PORTAL=emulated`; the title
+  `ARKEYAN_GAME=trapteam tools/shaders/build_cache.sh <disc> <dump dir>`.
+- The shaders come from run-time dumps (`ARKEYAN_DUMP_SHADERS`): the disc's archives are IGA **v11**, which no extractor reads yet.
+- Run it isolated ([testing.md](../../../docs/getting-started/testing.md)) with `ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PORTAL=emulated`; the title
   is up at about 15-40 s.
 
 ## Open problems

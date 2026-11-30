@@ -130,7 +130,7 @@ namespace
     // lower case only these four; the others drew an empty box (runs prof-scfont1 to 5).
     constexpr std::string_view NameAccents = "ÀÂÄÆÇÈÉÊËÎÏÔÖÙÛÜæéêö";
 
-    // SKY_LEVEL is zone.cpp's (the zone's name, not a file redirect: firstLevel stays empty).
+    // ARKEYAN_LEVEL is zone.cpp's (the zone's name, not a file redirect: firstLevel stays empty).
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, superchargers::SetVoiceLanguage,
         GlyphTextures, IntroMovies, false, nullptr, {}, GlyphImages, true, { 1280, 720 }, nullptr, nullptr, 0, {}, {},
         {}, MenuLevels, MaxSceneWidth, GlyphPrompts, SkipButtonY, NameAccents, true, false, 0.5f, guimenu::MenuOpen,

@@ -26,7 +26,7 @@ namespace
     // The second header byte of the Traptanium speaker's sound blocks (0B 17).
     constexpr uint8_t SoundHeader = 0x17;
 
-    // SKY_PORTAL_LOG: one line per command and answer; status reports only when the figures change.
+    // ARKEYAN_PORTAL_LOG: one line per command and answer; status reports only when the figures change.
     void LogReport(const char* direction, const uint8_t* report, size_t size)
     {
         static uint8_t lastStatus[5];
@@ -145,7 +145,7 @@ PPC_FUNC(__imp__XamInputNonControllerSetRaw)
 }
 
 // The title's portal log (printf-like, format in r3, integer and pointer arguments in r4..r10), silent in retail
-// builds: echoed with SKY_PORTAL_LOG.
+// builds: echoed with ARKEYAN_PORTAL_LOG.
 #ifdef GAME_HOOK_Portal_Log
 PPC_FUNC_IMPL(GAME_IMP(Portal_Log));
 PPC_FUNC(GAME_HOOK(Portal_Log))

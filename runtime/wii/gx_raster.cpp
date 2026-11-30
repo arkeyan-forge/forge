@@ -128,7 +128,7 @@ namespace wii::gx
         {
             if (requested != 0)
                 return std::clamp(requested, 1u, MaxRasterThreads);
-            if (const char* value = skyenv::Get("SKY_WII_RASTER_THREADS"))
+            if (const char* value = skyenv::Get("ARKEYAN_WII_RASTER_THREADS"))
             {
                 const std::string_view text(value);
                 const auto result = std::from_chars(text.data(), text.data() + text.size(), requested);

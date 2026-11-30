@@ -3,12 +3,12 @@
 > **Purpose:** how far each boot of Imaginators got, what stopped it, and the fix · **Status:** current (2026-11-04) · **Tags:** [Xbox] [Alchemy] [Imaginators] [V]
 
 Runs: the Europe disc, offscreen, disk audio, scratch settings and saves (`private/imaginators/run.sh <name> <seconds>`), one at a
-time. Presses come from `SKY_PRESS_FILE`, written by `private/imaginators/drive.sh` while the game runs (both local, not in git:
+time. Presses come from `ARKEYAN_PRESS_FILE`, written by `private/imaginators/drive.sh` while the game runs (both local, not in git:
 they hold the disc's path).
 
 ## 1. The shader cache
 The first boot drew nothing but the clear colour: every draw was skipped (`no translated vertex/pixel shader`). A 3-minute run with
-`SKY_DUMP_SHADERS` (the menus and the movies) gave 1190 containers; `SKY_GAME=imaginators tools/shaders/build_cache.sh <disc>
+`ARKEYAN_DUMP_SHADERS` (the menus and the movies) gave 1190 containers; `ARKEYAN_GAME=imaginators tools/shaders/build_cache.sh <disc>
 <dump>` merged them with the disc's (`shaders=igz:/archives/shaders_xenon.pak` in `game.txt`): **1190 of 1190 translate**, none
 rejected [V]. Later runs in the menus, the opening and the first level log no missing shader [V].
 
@@ -27,10 +27,10 @@ After both, the game runs 14 minutes from the boot into the first level without 
 The intro movies, the title ("Appuie sur Start"), then **Start** opens the software licence (`softwarelicense.pak`, 50 pages, French
 on this disc): it is accepted with **Y**, not A (the screen's own glyphs say so). Then the save (`IMAGINATORS_OPTIONS`,
 `IMAGINATORS_0`), the difficulty choice, the opening (`fmv01_cinematic.bk2`, `level_508.pak`, the `c508_*` cutscenes), the portal:
-the emulated portal's figure (`SKY_PORTAL_PLACE=new:9`, Eruptor) is read and shown in its vortex, then the part sets screen, then
+the emulated portal's figure (`ARKEYAN_PORTAL_PLACE=new:9`, Eruptor) is read and shown in its vortex, then the part sets screen, then
 the first level, on foot with Eruptor [V]. 30 fps (the default limit), 1180 draws a frame taking 4.4 ms of our renderer [V].
 
-## 4. SKY_LEVEL
+## 4. ARKEYAN_LEVEL
 `engines/alchemy/zone_request.cpp`, SuperChargers' zone request redirect, now shared: Imaginators' zone lookup is `sub_82D7B450`
 (a strict shape match of SuperChargers' `sub_82DF1C58`), its zone enter `sub_82D82B50` (0.66; it reads the request global
 `0x837E7A64` +44 and calls the lookup at `0x82D82C1C`, as SuperChargers' does), read in the generated code [V].
@@ -38,7 +38,7 @@ the first level, on foot with Eruptor [V]. 30 fps (the default limit), 1180 draw
 ## 5. Text and voice language (2026-11-05) [Alchemy] [Imaginators] [V]
 The disc has French and Dutch (text and voices: `*_fr.pak` / `*_nl.pak` sound packages, no English). With the settings' language
 left to the game, it plays in French (our console answers English; the game falls back to the disc's first language) [V].
-`[imaginators] language` (`--language`, `SKY_LANGUAGE`) and `[audio] voice_language` (`SKY_VOICE_LANGUAGE`) now choose either,
+`[imaginators] language` (`--language`, `ARKEYAN_LANGUAGE`) and `[audio] voice_language` (`ARKEYAN_VOICE_LANGUAGE`) now choose either,
 SuperChargers' scheme (`games/superchargers/language.cpp`) in `games/imaginators/language.cpp`:
 - `Language_Get` `sub_8250C898`: `XGetLanguage` (`sub_8363D968`, `ExGetXConfigSetting(3, 9)`) through SuperChargers' jump table
   (read from the image: console 1 -> 6, 3 -> 9, **4 -> 8 French**, 13 -> 23, 15 -> 17, **16 -> 5 Dutch**). Our console has no
@@ -65,6 +65,6 @@ then starts the thread (`sub_824A80B8`); the poll `sub_829CE020` is SuperCharger
 ## 7. Movies: the skip (2026-11-05) [V]
 The two start-up logos (`bumper_atvi`, `bumper_tfb`) are the adapter's `IntroMovies` (`skip_intro_movies`). The opening `fmv01_cinematic`
 (5308 frames, 177 s) is skipped the game's way, unlike SuperChargers': a first press shows "OVERSLAAN: (Y)" ("PASSER" in French),
-then **Y** skips. Run `imgD1` (a new game, `SKY_LANGUAGE=nl`, one button every 10 s from 11 s into the movie): X at 65.4 s brought the
+then **Y** skips. Run `imgD1` (a new game, `ARKEYAN_LANGUAGE=nl`, one button every 10 s from 11 s into the movie): X at 65.4 s brought the
 prompt (shot at 75 s, its Y drawn as the keyboard's V), Y at 87.0 s, and `c508_intro.bk2` opened at 87.3 s, 33 s after `fmv01` (day 1's
 runs, A only, played it to its end).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Per-channel levels of a raw float32 48 kHz interleaved capture (SDL's disk driver, SKY_AUDIO_DUMP).
+"""Per-channel levels of a raw float32 48 kHz interleaved capture (SDL's disk driver, ARKEYAN_AUDIO_DUMP).
 
     python3 -I tools/regress/surround_rms.py <capture.f32> [channels=6] [--check [--front-back]]
 

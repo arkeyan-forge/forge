@@ -6,7 +6,7 @@
 #
 #   tools/regress/play_settings.sh <ssa|giants|swapforce|trapteam> <disc image> [seconds, default 60]
 #   EXE=<game executable>      default build/ArkeyanRuntime/Skylanders Spyro's Adventure (build-giants/...: Skylanders Giants, build-swapforce/...: Skylanders Swap Force, build-trapteam/...: Skylanders Trap Team)
-#   LAUNCHER=<Arkeyan Launcher> also runs the game through it (--game <id> --play, SKY_LAUNCHER_RUNTIME=EXE), with the
+#   LAUNCHER=<Arkeyan Launcher> also runs the game through it (--game <id> --play, ARKEYAN_LAUNCHER_RUNTIME=EXE), with the
 #                               copy in the launcher.ini the launcher itself rewrites (PLAY puts the copy into [video])
 #
 # Everything is under private/regress/play-settings-<game>/. Exit code 0: PASS (the reason is the last line).
@@ -32,9 +32,9 @@ run() {
     label=$1; r=$scratch/$label; shift; mkdir -p "$r/home"
     printf '[%s.video]\nskip_intro_movies=1\nfps_limit=60\n\n[%s]\niso=%s\n' "$game" "$game" "$iso" > "$r/launcher.ini"
     ( cd "$r" && env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-        SKY_SETTINGS="$r/launcher.ini" SKY_LAUNCHER_INI="$r/launcher.ini" SKY_COLLECTION="$r/collection" SKY_SAVE_DIR="$r/save" \
-        SKYLANDERS_DATA="$r/data" SKY_LAUNCHER_DATA="$r/ldata" SKY_LOG="$r/game.log" HOME="$r/home" CFFIXED_USER_HOME="$r/home" \
-        SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_LAUNCHER_DESKTOP="$r/desktop" SKY_PORTAL=none \
+        ARKEYAN_SETTINGS="$r/launcher.ini" ARKEYAN_LAUNCHER_INI="$r/launcher.ini" ARKEYAN_COLLECTION="$r/collection" ARKEYAN_SAVE_DIR="$r/save" \
+        ARKEYAN_DATA="$r/data" ARKEYAN_LAUNCHER_DATA="$r/ldata" ARKEYAN_LOG="$r/game.log" HOME="$r/home" CFFIXED_USER_HOME="$r/home" \
+        ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_LAUNCHER_DESKTOP="$r/desktop" ARKEYAN_PORTAL=none \
         nice "$@" > "$r/run.log" 2>&1 ) &
     pid=$!
     for _ in $(seq "$seconds"); do
@@ -64,7 +64,7 @@ echo "== $game: the game's own [$game.video] only, the runtime started directly"
 run direct "$exe" "$iso"
 if [ -n "${LAUNCHER:-}" ]; then
     echo "== $game: through the launcher (--game $game --play)"
-    SKY_LAUNCHER_RUNTIME=$exe run launcher "$LAUNCHER" --game "$game" --play
+    ARKEYAN_LAUNCHER_RUNTIME=$exe run launcher "$LAUNCHER" --game "$game" --play
     awk '/^\[video\]/ { in_video = 1; next } /^\[/ { in_video = 0 } in_video' "$scratch/launcher/launcher.ini" | grep -q '^skip_intro_movies=1' || { echo "FAIL: launcher: PLAY did not leave the copy in [video]"; fail=1; }
 fi
 if [ $fail -eq 0 ]; then echo "PASS: $game: the launcher's video settings reach the game (under $scratch)"; else echo "FAIL (logs in $scratch)"; fi

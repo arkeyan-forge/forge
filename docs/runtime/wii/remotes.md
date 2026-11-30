@@ -63,21 +63,21 @@ gamepad clears its input; the Classic stays type 2 and keyboard and scripted inp
 the combined inputs, so a button still held on the keyboard is not released when a gamepad disconnects.
 
 ## Pressing a button in a test
-`SKY_WII_PRESS=<presses>` adds scripted presses, counted in remote 1's reads (one per frame in the game's loop):
+`ARKEYAN_WII_PRESS=<presses>` adds scripted presses, counted in remote 1's reads (one per frame in the game's loop):
 `A@120+10,B@300` holds A for reads 120 to 129 and B for read 300 alone. A press is one or more buttons (`A B 1 2 + - H
 U D L R`), `@`, the first read, and an optional `+count` (1 by default). A script that does not parse is logged
-(`[remote] SKY_WII_PRESS: ...`) and ignored.
+(`[remote] ARKEYAN_WII_PRESS: ...`) and ignored.
 
 ## Scripting a Classic Controller in a test
-`SKY_WII_CLASSIC='A@120+10,lx=-0.8@120+60,ly=1@180'` uses the same zero-based `KPADRead` sample count as
-`SKY_WII_PRESS`: comma-separated `<what>@<first>[+<count>]`, with count 1 by default. Buttons can be combined:
+`ARKEYAN_WII_CLASSIC='A@120+10,lx=-0.8@120+60,ly=1@180'` uses the same zero-based `KPADRead` sample count as
+`ARKEYAN_WII_PRESS`: comma-separated `<what>@<first>[+<count>]`, with count 1 by default. Buttons can be combined:
 `A B X Y L R` (L/R also fully depress the analog triggers), `l r` (ZL/ZR), `+ - H` (Home), and `U D < >`
 (D-pad up/down/left/right). An axis item sets `lx`, `ly`, `rx` or `ry` to a float in -1..1, directly in KPAD
 coordinates: Y positive is up, with no dead zone applied to scripted values. Buttons add to the keyboard's and host
 gamepad's; an active scripted axis replaces only that host axis, returning to the combined host value (or zero)
 afterward. For overlapping items on the same axis, the last listed active item wins. The Classic is type 2 from the
 first probe and read for the whole run, whether the variable is set or not. Invalid scripts are logged
-(`[remote] SKY_WII_CLASSIC: ...`) and ignored; the Classic remains connected. Quote the value in the shell.
+(`[remote] ARKEYAN_WII_CLASSIC: ...`) and ignored; the Classic remains connected. Quote the value in the shell.
 
 ## Code and tests
 [`runtime/wii/remote.{h,cpp}`](../../../runtime/wii/remote.h): the script's parser and remote 1's samples (the

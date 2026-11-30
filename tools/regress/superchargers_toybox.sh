@@ -2,7 +2,7 @@
 # SuperChargers: the in-game Toy Box seats a SuperCharger on Player 1 and a vehicle on Vehicle 1, the game takes both in the
 # intro (its "place a LAND VEHICLE" moment), and a trophy goes on the item seat ([SuperChargers];
 # docs/runtime/host/toybox_ux.md, games/superchargers/docs/toybox.md). Same shape as trapteam_toybox.sh: a scratch collection
-# of new dumps, the game on an empty portal, the Toy Box driven by SKY_TOYBOX_SCRIPT, a picture of each screen, the log checked.
+# of new dumps, the game on an empty portal, the Toy Box driven by ARKEYAN_TOYBOX_SCRIPT, a picture of each screen, the log checked.
 #
 #   SUPERCHARGERS_ISO=<SuperChargers .iso> tools/regress/superchargers_toybox.sh [<run name>]   (about 4 min; build-superchargers/)
 #
@@ -30,9 +30,9 @@ script=${SC_TOYBOX_SCRIPT:-"F6:30,shot=01_seats:32,Return:33,shot=02_p1_seated:3
 press=$(awk 'BEGIN { for (t = 60; t <= 236; t += 4) printf "%sa:%d", (t > 60 ? "," : ""), t }')
 secs=${SC_SECONDS:-240}
 run="env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-  SKYLANDERS_DATA='$R/data' SKY_SETTINGS='$R/none.ini' SKY_LAUNCHER_INI='$R/none.ini' SKY_COLLECTION='$R/collection' \
-  SKY_SAVE_DIR='$R/save' SKY_LOG='$R/game.log' SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_PORTAL=emulated SKY_PORTAL_LOG=1 \
-  SKY_PRESS='$press' SKY_TOYBOX_SCRIPT='$script' SKY_TOYBOX_SHOTS='$R/shots' \
+  ARKEYAN_DATA='$R/data' ARKEYAN_SETTINGS='$R/none.ini' ARKEYAN_LAUNCHER_INI='$R/none.ini' ARKEYAN_COLLECTION='$R/collection' \
+  ARKEYAN_SAVE_DIR='$R/save' ARKEYAN_LOG='$R/game.log' ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_LOG=1 \
+  ARKEYAN_PRESS='$press' ARKEYAN_TOYBOX_SCRIPT='$script' ARKEYAN_TOYBOX_SHOTS='$R/shots' \
   nice '$exe' --vsync 0 --fps-limit 30 '$iso' > '$R/log' 2>&1 & pid=\$!; echo \$pid > '$R/pid'
   (sleep $secs; kill \$pid; sleep 3; kill -9 \$pid) > /dev/null 2>&1 & timer=\$!
   wait \$pid; { kill \$timer && wait \$timer; } 2>/dev/null"

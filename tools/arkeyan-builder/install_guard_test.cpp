@@ -202,9 +202,9 @@ static void TestMovies(Build& build)
     CHECK(RuntimeShaders(runtime).size() == 1);
     CHECK(!fs::exists(stamp));
     // Resume keeps the old container; the poll target includes it, and a duplicate contributes nothing.
-    SetEnv("SKY_PRESS", "test-previous");
+    SetEnv("ARKEYAN_PRESS", "test-previous");
     child = [&](const auto&, const RunOptions& run) {
-        CHECK(GetEnv("SKY_PRESS").empty());
+        CHECK(GetEnv("ARKEYAN_PRESS").empty());
         Container(run.cwd / "dump/0000000000000001.ps");
         CHECK(!run.poll());
         Container(run.cwd / "dump/0000000000000002.vs");
@@ -212,8 +212,8 @@ static void TestMovies(Build& build)
         return -3;
     };
     CHECK(AddMovieShaders(build));
-    CHECK(GetEnv("SKY_PRESS") == "test-previous");
-    SetEnv("SKY_PRESS", "");
+    CHECK(GetEnv("ARKEYAN_PRESS") == "test-previous");
+    SetEnv("ARKEYAN_PRESS", "");
     CHECK(RuntimeShaders(runtime).size() == 2);
     CHECK(!fs::exists(stamp)); // capture alone cannot commit completion
     child = {};
@@ -280,8 +280,8 @@ static void TestShortMovies(Build& build)
     build.game.movieShortWarns = true;
     build.game.moviePress = "a:10,a:12";
     child = [&](const auto&, const RunOptions& run) {
-        CHECK(GetEnv("SKY_PRESS").empty());
-        CHECK(GetEnv("SKY_PRESS_FILE") == "presses.txt");
+        CHECK(GetEnv("ARKEYAN_PRESS").empty());
+        CHECK(GetEnv("ARKEYAN_PRESS_FILE") == "presses.txt");
         CHECK(fs::exists(run.cwd / "presses.txt") && fs::file_size(run.cwd / "presses.txt") == 0);
         Put(run.log, "[file] open \\archives\\legal.pak -> 0x00000000 at 0.500 s\n");
         CHECK(!run.poll());
@@ -517,12 +517,12 @@ static std::string GeneratedConfig(const GuestLayout& layout)
 // image, refused for another image of the same layout; no record or two records do not link.
 static void CompileLayoutRecord(const Build& build, const std::string& imageSha256)
 {
-    std::string compiler = GetEnv("SKY_ACCENTS_COMPILER");
+    std::string compiler = GetEnv("ARKEYAN_ACCENTS_COMPILER");
     if (compiler.empty())
-        compiler = SKY_ACCENTS_COMPILER;
+        compiler = ARKEYAN_ACCENTS_COMPILER;
     if (compiler.empty())
     {
-        printf("layout record: compiler execution unverified (cross build; set SKY_ACCENTS_COMPILER)\n");
+        printf("layout record: compiler execution unverified (cross build; set ARKEYAN_ACCENTS_COMPILER)\n");
         return;
     }
     fs::path dir = build.work / "layout";
@@ -544,7 +544,7 @@ static void CompileLayoutRecord(const Build& build, const std::string& imageSha2
 #endif
         return Run(args, run);
     };
-    const std::string runtime = SKY_RUNTIME_DIR "/guest_layout.cpp";
+    const std::string runtime = ARKEYAN_RUNTIME_DIR "/guest_layout.cpp";
     const std::string program = Slashes(dir / "check.exe");
     CHECK(compile({ "-c", "guest_layout_record.cpp", "-o", "record.o" }) == 0);
     fs::copy_file(dir / "record.o", dir / "record2.o", fs::copy_options::overwrite_existing);
@@ -579,7 +579,7 @@ static void TestLayoutRecord(Build& build)
     build.vars["CXX"] = "zig"; // "zig c++": arguments on the command line, no response file to parse here
     build.kit = { { "games", "synthetic" }, { "platform", "linux-x64" }, { "kit_format", "2" },
         { "layout_record", "1" } };
-    Put(build.options.kit / "share/guest_layout.h", ReadText(SKY_RUNTIME_DIR "/guest_layout.h"));
+    Put(build.options.kit / "share/guest_layout.h", ReadText(ARKEYAN_RUNTIME_DIR "/guest_layout.h"));
     Put(build.options.kit / "commands/synthetic/compile.args", "${CXX}\nc++\n-c\n${SRC}\n-o\n${OBJ}\n");
     Put(build.options.kit / "commands/synthetic/link.args",
         "${CXX}\nc++\n-o\n${OUT}\n${OBJECTS}\n${KIT}/lib/synthetic/runtime/loader.cpp.o\n");

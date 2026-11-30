@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Summarises an SKY_FRAME_TIMES file (tools/perf/level_run.sh, tools/perf/giants_run.sh).
+"""Summarises an ARKEYAN_FRAME_TIMES file (tools/perf/level_run.sh, tools/perf/giants_run.sh).
 
 Each line: present time (ms since start), the frame's work (ms, without the vblank wait), draws. The level starts at
 the first frame with at least 1000 draws. Reports the worst frame gaps in the level's first 5 s (the start stalls,

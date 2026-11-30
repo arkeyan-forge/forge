@@ -13,7 +13,7 @@
 
 namespace
 {
-    // The probe's event log (SKY_NETPLAY_EVENTS): the order and addresses of the kernel's allocations, which follow
+    // The probe's event log (ARKEYAN_NETPLAY_EVENTS): the order and addresses of the kernel's allocations, which follow
     // the order in which the guest's threads ask.
     void NoteAllocation(const char* what, uint32_t address, uint32_t size)
     {

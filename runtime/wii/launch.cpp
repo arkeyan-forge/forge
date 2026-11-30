@@ -38,7 +38,7 @@ namespace wii
         }
         if (paths.nand.empty())
         {
-            error = "[wii] no NAND folder: set SKY_SAVE_DIR or pass <disc.rvz> <NAND folder>";
+            error = "[wii] no NAND folder: set ARKEYAN_SAVE_DIR or pass <disc.rvz> <NAND folder>";
             return 1;
         }
         std::filesystem::create_directories(paths.nand, status);

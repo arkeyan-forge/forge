@@ -28,5 +28,5 @@ another game's (`private/<id>/{image.bin,xexdump.txt,ppc/}`, `games/<id>/config/
 - **Check a sigmatch result**: `ppcinfo.py asm <SSA addr>` against the new bytes (for the new game: `ppcinfo.py --game <id> asm <addr>`).
 - **Which function is a vtable target**: read the RTTI names with a regex over `image.bin` (`.?AV...@lux@@`), follow the vtable pointer.
 - **Write-protect a page to find a CPU reader of a resolve**: that is how `sub_821404D8` was found (temporary instrumentation in the runtime, not committed).
-- **Dump run-time shaders**: `SKY_DUMP_SHADERS=<dir>` on one run; `build_cache.sh <iso> <dir>`.
-- **Frame capture**: `SKY_D3D_CAPTURE=<s>` and `SKY_DUMP_FRAME=<s> SKY_DUMP_PREFIX=<p>` ([debugging.md](../../porting/debugging.md)).
+- **Dump run-time shaders**: `ARKEYAN_DUMP_SHADERS=<dir>` on one run; `build_cache.sh <iso> <dir>`.
+- **Frame capture**: `ARKEYAN_D3D_CAPTURE=<s>` and `ARKEYAN_DUMP_FRAME=<s> ARKEYAN_DUMP_PREFIX=<p>` ([debugging.md](../../porting/debugging.md)).

@@ -87,7 +87,7 @@ namespace
 
             int result = avcodec_send_packet(m_context, m_packet);
             av_packet_unref(m_packet);
-            static const bool trace = skyenv::Get("SKY_XMA_TRACE") != nullptr;
+            static const bool trace = skyenv::Get("ARKEYAN_XMA_TRACE") != nullptr;
             if (result < 0)
             {
                 if (trace)
@@ -183,10 +183,10 @@ std::unique_ptr<XmaFrameDecoder> CreateXmaFrameDecoder()
     av_log_set_level(AV_LOG_ERROR);
     // A deterministic run (an online session, a recording) decodes with FFmpeg's plain C code: its SIMD code is chosen
     // by the CPU (AVX-512 on one PC, AVX2 on another, NEON on a Mac) and rounds differently, and the title mixes the
-    // decoded samples into its own state. SKY_NETPLAY_TEST_XMA_NATIVE=1 (a session test) keeps the CPU's code.
+    // decoded samples into its own state. ARKEYAN_NETPLAY_TEST_XMA_NATIVE=1 (a session test) keeps the CPU's code.
     static const bool plain = [] {
-        const char* deterministic = skyenv::Get("SKY_NETPLAY_DETERMINISTIC");
-        const char* native = skyenv::Get("SKY_NETPLAY_TEST_XMA_NATIVE");
+        const char* deterministic = skyenv::Get("ARKEYAN_NETPLAY_DETERMINISTIC");
+        const char* native = skyenv::Get("ARKEYAN_NETPLAY_TEST_XMA_NATIVE");
         const bool on = deterministic != nullptr && std::string_view(deterministic) == "1" &&
                         !(native != nullptr && std::string_view(native) == "1");
         if (on)

@@ -91,8 +91,8 @@ namespace arkeyan_builder
         uint32_t titleId = 0;
         // The movie pass (AddMovieShaders); empty: no portal, no presses, and with no count it ends 8 s after the first new
         // shader.
-        std::string moviePortal; // SKY_PORTAL for the run ("emulated": an empty emulated portal)
-        std::string moviePress; // SKY_PRESS for the run (presses through the menus)
+        std::string moviePortal; // ARKEYAN_PORTAL for the run ("emulated": an empty emulated portal)
+        std::string moviePress; // ARKEYAN_PRESS for the run (presses through the menus)
         unsigned movieShaders = 0; // the run ends once the game has this many run-time shaders
         // movie_short=warn: a short pass ends the install with a warning instead of an error (where the missing shaders
         // only black out movies or a loading screen; elsewhere, as in Giants, they can black out the whole picture).

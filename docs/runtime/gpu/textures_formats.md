@@ -60,7 +60,7 @@ The [issue #26](https://github.com/mflr0/Arkeyan-Launcher/issues/26) distinguish
    key of the glyph replacement ([../xbox360/input.md](../xbox360/input.md)) and of texture packs. **From 64 KB** (`CheckGuestContent`, 2026-10-27) a frame hashes only a
    **sample** (64 lines of 64 bytes, one per 1/64th of the storage) and the whole storage when the sample changed, every 8 frames (staggered per texture), and the
    frame after a change (a texture the game rewrites keeps a whole hash every frame). Bound: a write the sample misses shows at most 8 frames late. Giants
-   `level_203`: 21.9 -> 4.3-4.6 MB hashed per frame; checked with `SKY_TEXTURE_STATS=1` (0 changes missed in Giants, 0 in SSA after the rewrite rule:
+   `level_203`: 21.9 -> 4.3-4.6 MB hashed per frame; checked with `ARKEYAN_TEXTURE_STATS=1` (0 changes missed in Giants, 0 in SSA after the rewrite rule:
    [renderer_threads.md](renderer_threads.md), "Giants (2026-10-27)"). The runtime has no guest write tracking (page protection as Xenia does would also
    need every host write into guest memory, file reads included, to unprotect first).
 3. Each subresource's guest storage (`sliceBytes`) is **copied at once** (the guest may change it later), then **untiled, endian-swapped and converted on texture worker threads**

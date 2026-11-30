@@ -8,14 +8,14 @@ Code: [`d3d/bink_display.cpp`](../../../runtime/d3d/bink_display.cpp), [`host/di
 
 - Bink lives in its own sections (`BINK` `0x829E7000`, `RADCODE` `0x829FB000`, `BINKCONS`, `RADCONSTD`, `BINKBSS`, `BINKDATA`, `RADDATA`, `.XBMOVIE`): `BinkDoFrame` `0x829EDCF8`, `BinkWait` `0x829EA3F0`, `BinkShouldSkip` `0x829EA388`, `BinkNextFrame` `0x829EDD00`,
   `RADTimerRead` `0x829EEF90` (millisecond timer on `GetTickCount` = `KeTimeStampBundle->TickCount`: **it must tick**).
-- **The game draws the movie frames itself** with shaders **built at run time** (YUV->RGB); they are not in any archive: dump with `SKY_DUMP_SHADERS=<dir>` once and feed `build_cache.sh` (**without it Bink movies are not drawn by the GPU path**; D15).
+- **The game draws the movie frames itself** with shaders **built at run time** (YUV->RGB); they are not in any archive: dump with `ARKEYAN_DUMP_SHADERS=<dir>` once and feed `build_cache.sh` (**without it Bink movies are not drawn by the GPU path**; D15).
   Frame planes live in the `0xE0000000` window (+0x1000 offset: planes were read 4 KB too low until honoured, D8).
 - **Before the renderer existed** (and as a fallback when `IsGameRendering()` is false) `BinkDoFrame` is hooked: after the original, `ShowFrame` reads Bink's own frame buffers: `HBINK` `+0` width, `+4` height; it points at the `BINKFRAMEBUFFERS` the game registered
   (`BinkRegisterFrameBuffers`), found **inside HBINK by content** (a pointer whose `+4` equals the width and `+8` the height rounded up by < 64): `+20` FrameNum, `+24` the frame sets, each of **four BINKPLANEs (Y, cR, cB, A)**, each `{Allocate, Buffer (+4), BufferPitch (+8)}` (12 bytes), 48 bytes per set.
   Conversion is **BT.601 limited range** to RGBA, submitted to `SubmitDisplayFrame` (letterboxed by the present pass).
 - Movie lengths (SSA, from the Bink headers): legal 4.95 s, `atvilogo` 10.38, `xpeclogo` 8.51, `tfb` 10.0, `sl_sc01` 62.3. Bink paces itself on its own timer: movies keep their speed at 60 fps (each frame presented twice). START/A/B skip behaviour in [boot_saves.md](boot_saves.md).
 - **Multi-track audio**: tracks per language; the cutscene voice track is chosen by `sub_827F4400` (hooked; [languages.md](languages.md)). Bink audio is decoded by the game's Bink and goes through XAudio2/XMA like the rest.
-- `Movie_Update` (`0x82852D90`) is the hook for `SKY_SKIP_MOVIES`.
+- `Movie_Update` (`0x82852D90`) is the hook for `ARKEYAN_SKIP_MOVIES`.
 - One unexplained fault once in ~25 runs during `tfb.bik` (D40).
 
 ## Bink 2 in Giants [Alchemy] [Giants] [V] (2026-10-26)
@@ -27,12 +27,12 @@ Nothing else was needed: with those 50 in the shader cache (4443 shaders) the lo
 `tfb_logo_640x456`) and the story movies (`fmv01`..`fmv12`, 13 audio tracks in `fmv01`) are drawn, colours right.
 - **Hook:** `BinkOpen` `sub_821550A0` (`games/giants/addresses.h`), in [`d3d/bink_display.cpp`](../../../runtime/d3d/bink_display.cpp):
   logs `[bink] open <name> WxH, N frames`; a movie made one frame long (HBINK `+8` Frames = 1) ends at once. That
-  serves `SKY_SKIP_MOVIES=1` (every movie) and **`[video] skip_intro_movies=1`** (the game's start-up logos,
+  serves `ARKEYAN_SKIP_MOVIES=1` (every movie) and **`[video] skip_intro_movies=1`** (the game's start-up logos,
   `Adapter::introMovies`, logged `[movie] skipped <name>`; the story movies play). SSA keeps its `Movie_Update` hook; both
   games now take the logo list from their adapter (`game::IsIntroMovie`, `runtime/game.cpp`).
-- **Pace and sync:** `SKY_BINK_LOG=1` (test aid) logs the last opened movie's frame number (HBINK `+12`) once a second.
+- **Pace and sync:** `ARKEYAN_BINK_LOG=1` (test aid) logs the last opened movie's frame number (HBINK `+12`) once a second.
   `fmv01`, offscreen, 90 s measured: 2708 frames in 90.27 s = **30.00 fps** (the header says 30/1); the audio capture
-  (`SKY_AUDIO_DUMP`) holds 147.85 s for a 150 s run and is non-silent through the movie. Bink 2 paces the picture on its
+  (`ARKEYAN_AUDIO_DUMP`) holds 147.85 s for a 150 s run and is non-silent through the movie. Bink 2 paces the picture on its
   sound clock, so a picture at the header's rate with the sound consumed in real time means they stay in sync. A
   person's check of lip sync is still welcome.
 - **Wide windows:** see [ultrawide.md](../../runtime/gpu/ultrawide.md) (movies keep 16:9 with bars).
@@ -55,7 +55,7 @@ a handle or its layout changes. This is an empty-buffer check, not a general dec
 For games with `BinkOpen`, a successful handle with zero width, height or frame count is logged by movie name and
 made terminal. Until the game closes that failed handle, the swap hook uses `gpu::Present(nullptr)`: opaque black
 with the host overlay still drawn, even if the front-buffer texture is missing. The failure is cleared on that
-handle's close. Closing another movie does not clear it. `SKY_BINK_LOG=1` stops reading a handle before it is freed.
+handle's close. Closing another movie does not clear it. `ARKEYAN_BINK_LOG=1` stops reading a handle before it is freed.
 
 A null `BinkOpen` result logs `[bink] open failed <name> (no handle)`, supplies black to the host fallback display and
 returns the original failure to the guest. No handle is fabricated and no guest completion flag is guessed. Whether
@@ -94,7 +94,7 @@ not known [?]: their logs were not sent. Two runs on the Mac at scale 4 with HD 
 tried again up to 8 times, each piece half as big down to 64 KB, after 1 to 8 ms; any failure is logged
 (`[file] read <name> ...: K failed attempt(s), system error E`). Checks: `ArkeyanReadFullyTest` (retries, halving, a
 lasting failure), `ArkeyanWriteWatchTest` (the race fails a real read without `HostWrite`, not with it). Scripted runs
-(`SKY_LEVEL=tutorial/tutorial_b`, intro movie on, scale 4, HD textures, 60 FPS, anisotropy 16, edge smoothing light):
-`SKY_TEST_READ_FAIL=intro.bk2:11:1` logs `1 failed attempt(s) ... read in full on a retry` and the movie plays into the
+(`ARKEYAN_LEVEL=tutorial/tutorial_b`, intro movie on, scale 4, HD textures, 60 FPS, anisotropy 16, edge smoothing light):
+`ARKEYAN_TEST_READ_FAIL=intro.bk2:11:1` logs `1 failed attempt(s) ... read in full on a retry` and the movie plays into the
 level (0 green frames); `intro.bk2:11:9` (past the retries) gives the green picture again. A failure that lasts still
 ends the movie's data; the log then says so.

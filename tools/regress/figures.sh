@@ -120,7 +120,7 @@ case $game in
         press=$ssa_press
         marker='open \levels\level_027\mission.str -> 0x00000000'
         roundtrip=--roundtrip
-        extra=(SKY_LEVEL=level_027) ;;
+        extra=(ARKEYAN_LEVEL=level_027) ;;
     giants)
         press=$(python3 -I "$root/tools/regress/giants_press.py" "$seconds")
         marker='open \level\level_213_tutotial.arc -> 0x00000000'
@@ -148,8 +148,8 @@ tool() {
     local status
     if [ "$game" = trapteam ]; then
         env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-            SKYLANDERS_DATA="$R/data" SKY_SETTINGS="$R/none.ini" SKY_LAUNCHER_INI="$R/none.ini" \
-            SKY_COLLECTION="$R/collection" SKY_FIGURES="$R/collection" SKY_SAVE_DIR="$R/save" SKY_LOG="$R/tool.log" \
+            ARKEYAN_DATA="$R/data" ARKEYAN_SETTINGS="$R/none.ini" ARKEYAN_LAUNCHER_INI="$R/none.ini" \
+            ARKEYAN_COLLECTION="$R/collection" ARKEYAN_FIGURES="$R/collection" ARKEYAN_SAVE_DIR="$R/save" ARKEYAN_LOG="$R/tool.log" \
             "$figtest" "$@"
         status=$?
         if [ "$1" = --make ] && [ "$status" -ne 0 ]; then make_failed=1; fi
@@ -219,11 +219,11 @@ while IFS=$'\t' read -r key kind name figs; do
         place="$place${place:+,}$R/collection/$f.sky"
     done
     env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-        SKYLANDERS_DATA="$R/data" SKY_SETTINGS="$R/none.ini" SKY_LAUNCHER_INI="$R/none.ini" \
-        SKY_COLLECTION="$R/collection" SKY_FIGURES="$R/collection" SKY_SAVE_DIR="$R/save" SKY_LOG="$R/game.log" \
-        SKY_FRAME_TIMES="$R/frames.txt" SKY_SKIP_MOVIES=1 SKY_PRESS="$press" SKY_PORTAL=emulated \
-        SKY_PORTAL_PLACE="$place" SKY_PORTAL_LOG=1 \
-        SKY_GPU_SNAPSHOT="$R/snap/s" SKY_GPU_SNAPSHOT_FROM=1500 SKY_GPU_SNAPSHOT_EVERY=100000 \
+        ARKEYAN_DATA="$R/data" ARKEYAN_SETTINGS="$R/none.ini" ARKEYAN_LAUNCHER_INI="$R/none.ini" \
+        ARKEYAN_COLLECTION="$R/collection" ARKEYAN_FIGURES="$R/collection" ARKEYAN_SAVE_DIR="$R/save" ARKEYAN_LOG="$R/game.log" \
+        ARKEYAN_FRAME_TIMES="$R/frames.txt" ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS="$press" ARKEYAN_PORTAL=emulated \
+        ARKEYAN_PORTAL_PLACE="$place" ARKEYAN_PORTAL_LOG=1 \
+        ARKEYAN_GPU_SNAPSHOT="$R/snap/s" ARKEYAN_GPU_SNAPSHOT_FROM=1500 ARKEYAN_GPU_SNAPSHOT_EVERY=100000 \
         ${extra[@]+"${extra[@]}"} \
         nice "$exe" --vsync 0 --fps-limit 30 "$iso" > "$R/log" 2>&1 &
     pid=$!

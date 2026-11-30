@@ -48,11 +48,12 @@ struct RuntimeSettings
     bool reduceMotion = false; // [video] reduce_motion: the in-game messages fade without sliding (host/toybox/look.h)
     uint32_t volume = 100; // [<game>.audio] volume (or [audio]), 0-100: the master volume
     bool portalSound = true; // [<game>.audio] portal_sound (or [audio]): the trap's voice from the Traptanium speaker
-    speakers::Mode speakers = speakers::Auto; // [<game>.audio] speakers (or [audio]), SKY_SPEAKERS: auto, stereo, 5.1
+    speakers::Mode speakers =
+        speakers::Auto; // [<game>.audio] speakers (or [audio]), ARKEYAN_SPEAKERS: auto, stereo, 5.1
     bool skipIntroMovies = false; // skip the start-up logos (legal, atvilogo, xpeclogo, tfb); story movies still play
     bool textureDump = false; // dump the game's textures as DDS files (host/texture_pack.h)
     bool texturePacks = true; // replace textures with the files of the game's textures folder (the player's packs)
-    // [<game>] hd_textures (the launcher's "Use HD textures"), SKY_HD_TEXTURES: the game's textures-hd folder, the pack the
+    // [<game>] hd_textures (the launcher's "Use HD textures"), ARKEYAN_HD_TEXTURES: the game's textures-hd folder, the pack the
     // launcher made from the disc; on when not set (the folder is only there once made). texture_packs has no say in it.
     bool hdTextures = true;
     bool originalResolution = false; // [<game>.video] or [video] original_resolution: the game's own smaller 3D scene,
@@ -61,15 +62,15 @@ struct RuntimeSettings
         edgesmoothing::Auto; // [<game>.video] or [video] edge_smoothing: the game's FXAA pass,
     // game (its own), light, off; auto (not chosen): light from resolution scale 2, game at 1. Only games with a known FXAA pass.
     // [<game>.video] or [video] upscaler (off, fsr3) and fsr_quality (native, quality, balanced, performance,
-    // ultra_performance): the 3D scene upscaled by FSR 3 to the window's scale (gpu/upscale_mode.h); SKY_UPSCALER,
-    // SKY_FSR_QUALITY.
+    // ultra_performance): the 3D scene upscaled by FSR 3 to the window's scale (gpu/upscale_mode.h); ARKEYAN_UPSCALER,
+    // ARKEYAN_FSR_QUALITY.
     upscalemode::Upscaler upscaler = upscalemode::Upscaler::Off;
     upscalemode::Quality fsrQuality = upscalemode::Quality::Quality;
     // [<game>.video] or [video] fsr_frame_generation (off, on): FSR 3's frame generation, one frame made between two real
-    // ones (gpu/fsr/framegen.h); only with upscaler = fsr3. SKY_FSR_FRAME_GENERATION.
+    // ones (gpu/fsr/framegen.h); only with upscaler = fsr3. ARKEYAN_FSR_FRAME_GENERATION.
     bool fsrFrameGeneration = false;
     // [<game>.video] or [video] gpu_backend (d3d12, vulkan): desktop Windows' graphics API, tried first, the other one
-    // when it cannot start (gpu/gpu_backend.h); D3D12 when not set. SKY_GPU_BACKEND overrides it. Ignored elsewhere.
+    // when it cannot start (gpu/gpu_backend.h); D3D12 when not set. ARKEYAN_GPU_BACKEND overrides it. Ignored elsewhere.
     gpubackend::Backend gpuBackend = gpubackend::RuntimeDefault;
     std::string inputDevice = "auto"; // auto, keyboard, gamepad
     std::string gamepad; // SDL GUID, empty: the first one connected

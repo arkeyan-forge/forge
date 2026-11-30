@@ -14,7 +14,7 @@ namespace netplay
     inline bool SaveWritesAllowed() { return g_savePolicy.Allowed(); }
     inline bool Online()
     {
-        static const bool enabled = skyenv::Get("SKY_NETPLAY_HOST") || skyenv::Get("SKY_NETPLAY_JOIN");
+        static const bool enabled = skyenv::Get("ARKEYAN_NETPLAY_HOST") || skyenv::Get("ARKEYAN_NETPLAY_JOIN");
         return enabled && !SessionContinues();
     }
     // The version the player sees (window title, F3 menu): "-o" after it in an online session.
@@ -24,7 +24,7 @@ namespace netplay
     }
     inline bool Hosting()
     {
-        static const bool host = skyenv::Get("SKY_NETPLAY_HOST") != nullptr;
+        static const bool host = skyenv::Get("ARKEYAN_NETPLAY_HOST") != nullptr;
         return host;
     }
     using OnlineStatus = SessionStats;

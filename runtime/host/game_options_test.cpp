@@ -64,7 +64,7 @@ int main()
         .glyphTextures = {},
         .introMovies = {} };
 
-    // The cap lowers 60 to the game's 30, unless the host is told not to (SKY_NO_FPS_CAP).
+    // The cap lowers 60 to the game's 30, unless the host is told not to (ARKEYAN_NO_FPS_CAP).
     RuntimeSettings settings;
     settings.fpsLimit = 60;
     gameoptions::Apply(capped, settings, true);

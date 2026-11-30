@@ -47,7 +47,7 @@
 #define GAME_HOOK_BinkOpen sub_83083260
 #define GAME_HOOK_BinkClose sub_83084128
 
-// SKY_LEVEL (engines/alchemy/zone.cpp): the zone list's lookup by name, (list, const char* name) -> index or -1; it
+// ARKEYAN_LEVEL (engines/alchemy/zone.cpp): the zone list's lookup by name, (list, const char* name) -> index or -1; it
 // hashes the name (sub_8295FE60) and looks it up (sub_82461980). Found from the level loader sub_829EC0F0, which reads
 // the zone's archives (the "generated/maps/%s_characters" format) after this lookup.
 #define GAME_HOOK_Zone_IndexByName sub_829EA688
@@ -166,13 +166,14 @@ namespace game
     // Where the pass keeps its contrast threshold in the pixel constants (a float index; the minimum follows): the edge smoothing setting.
     constexpr uint32_t HostKernelThreshold =
         12; // FXAA 3.11's threshold (c3) and minimum (c4), after c2 (sharpness): games/swapforce/docs/shaders.md
-    constexpr std::string_view FirstZone = "tutorial\\tutorial_a\\tutorial_a"; // a new game's first zone (SKY_LEVEL)
+    constexpr std::string_view FirstZone =
+        "tutorial\\tutorial_a\\tutorial_a"; // a new game's first zone (ARKEYAN_LEVEL)
     // The engine's name table (sub_8294EA00 turns a name handle into its string, sub_82954BA0 returns the table, sub_82954080
     // clears it): a u32 generation, 32768 u32 string offsets, at +0x20004 the u32 end of the strings, at +0x20008 the
     // strings, packed and NUL-terminated. A new game's first zone is the table's last string when it is looked up, so
-    // SKY_LEVEL can write a longer zone name there and move the end (engines/alchemy/zone.cpp).
+    // ARKEYAN_LEVEL can write a longer zone name there and move the end (engines/alchemy/zone.cpp).
     constexpr uint32_t NameTable = 0x831379A8;
-    // The game mode (SKY_LEVEL in a survival arena, engines/alchemy/zone.cpp). The game object is a function-local
+    // The game mode (ARKEYAN_LEVEL in a survival arena, engines/alchemy/zone.cpp). The game object is a function-local
     // static (sub_829B05A8 returns it, built before the title); it holds the mode at +1184 (sub_82989648 reads it;
     // SetGameMode sub_829A8928 stores it and tells the mode's systems) and the next zone's mode at +1188 (sub_82989658
     // stores it). Entering a zone (sub_829C6220) keeps the mode at +1180 and calls SetGameMode with the next one.

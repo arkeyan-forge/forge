@@ -160,9 +160,9 @@ int main(int argc, char** argv)
     const GameInfo& game = *FindGame("ssa");
     // Started as a game opened on its own would be: a scratch data folder and launcher.ini, no Games folder given.
     const std::filesystem::path settings = scratch / "launcher.ini";
-    SetVariable("SKYLANDERS_DATA", (scratch / "data").string());
-    SetVariable("SKY_LAUNCHER_INI", settings.string());
-    for (const char* name : { "SKY_SETTINGS", "SKY_GAMES_DIR", "SKY_LAUNCHER_RESTARTS" })
+    SetVariable("ARKEYAN_DATA", (scratch / "data").string());
+    SetVariable("ARKEYAN_LAUNCHER_INI", settings.string());
+    for (const char* name : { "ARKEYAN_SETTINGS", "ARKEYAN_GAMES_DIR", "ARKEYAN_LAUNCHER_RESTARTS" })
         UnsetVariable(name);
     using Clock = std::chrono::steady_clock;
     auto milliseconds = [](Clock::time_point start) {
@@ -304,7 +304,7 @@ int main(int argc, char** argv)
         EXPECT(SaveLauncherConfig(settings.string(), remembered));
         std::string found = ResolveHeadless({});
         EXPECT(std::filesystem::path(found) == copy);
-        UnsetVariable("SKY_GAMES_DIR");
+        UnsetVariable("ARKEYAN_GAMES_DIR");
         std::filesystem::remove(settings);
     }
 

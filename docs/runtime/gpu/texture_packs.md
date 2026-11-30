@@ -19,7 +19,7 @@ textures dumped by the tutorial to `SwapForce/textures-dump/`, one replaced from
 | `textures-hd/` | the HD textures Arkeyan-Builder made from the player's own disc (`--hd-textures`, [hd_textures.md](../../tools/hd_textures.md)); read first, so a file of yours in `textures/` with the same name wins. Its own switch, `hd_textures` (below) |
 
 `<Skylanders data>` is `~/Library/Application Support/Skylanders` on macOS, `%APPDATA%\Skylanders` on Windows and
-`~/.local/share/Skylanders` on Linux (`SKYLANDERS_DATA` overrides it).
+`~/.local/share/Skylanders` on Linux (`ARKEYAN_DATA` overrides it).
 
 ## Making a pack
 
@@ -37,9 +37,9 @@ thumbnail viewer, or by replacing it with a solid colour and looking for the col
 
 | `launcher.ini` `[video]` | Variable | Command line | Default |
 |---|---|---|---|
-| `texture_dump=1` | `SKY_TEXTURE_DUMP=1` | `--texture-dump 1` | 0 |
-| `texture_packs=0` | `SKY_TEXTURE_PACKS=0` | `--texture-packs 0` | 1 |
-| `[<game>] hd_textures=0` | `SKY_HD_TEXTURES=0` | | 1 |
+| `texture_dump=1` | `ARKEYAN_TEXTURE_DUMP=1` | `--texture-dump 1` | 0 |
+| `texture_packs=0` | `ARKEYAN_TEXTURE_PACKS=0` | `--texture-packs 0` | 1 |
+| `[<game>] hd_textures=0` | `ARKEYAN_HD_TEXTURES=0` | | 1 |
 
 `hd_textures` alone decides whether `textures-hd/` is read, `texture_packs` only `textures/` (0.9.4: before, a player with
 `texture_packs=0` got no HD textures either). It is the launcher's "Use HD textures" switch, which keeps it in the game's
@@ -131,7 +131,7 @@ both when the machine was quiet; 14-17 fps for both when it was loaded (load ave
   mip chains, DX10 header, bad files), hash stability, the dump writer and the pack index on a scratch folder.
 - An isolated offscreen run (recipe of `docs/getting-started/testing.md` with the isolation variables), title screen, 3 s in:
   - dump on: 21 files, all valid, none of them a render target;
-  - the logo (a 1024x512 DXT5 file) replaced by a 4x4 RGBA8 file of pure green: `SKY_DUMP_FRAME` shows 326 169 exact
+  - the logo (a 1024x512 DXT5 file) replaced by a 4x4 RGBA8 file of pure green: `ARKEYAN_DUMP_FRAME` shows 326 169 exact
     (0,255,0) pixels where the unmodified run has none (the logo's quad is 808x404 = 326 432 pixels);
   - the sky (a 1024x512 DXT1 file) replaced by an 8x8 DXT1 file with a 4-level mip chain, solid red: 548 318 pixels of
     pure red (dimmed by the autosave dialog) in the frame.

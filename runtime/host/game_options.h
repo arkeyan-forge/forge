@@ -7,7 +7,7 @@
 // and voice languages, Nightmare from the start (runtime/main.cpp on a computer, host/uwp on the console).
 namespace gameoptions
 {
-    // Lowers settings.fpsLimit to the game's cap unless `capFps` is false (SKY_NO_FPS_CAP), and gives the languages and
+    // Lowers settings.fpsLimit to the game's cap unless `capFps` is false (ARKEYAN_NO_FPS_CAP), and gives the languages and
     // nightmare_from_start to `adapter` and language.h. Logs one line for each value the game cannot take.
     void Apply(const game::Adapter& adapter, RuntimeSettings& settings, bool capFps);
 }

@@ -18,7 +18,7 @@ used: the game falls back to the disc image.
 
 ## The folder
 
-`<data>/<Game>/gamedata/` (`gamedata::Folder(id)`, [datadir.h](collection.md)), or `<SKY_GAMES_DIR>/<Game>/gamedata/`
+`<data>/<Game>/gamedata/` (`gamedata::Folder(id)`, [datadir.h](collection.md)), or `<ARKEYAN_GAMES_DIR>/<Game>/gamedata/`
 when the launcher set a games folder (`datadir::GameFiles`, [settings.md](../../getting-started/settings.md#where-everything-is-one-folder-skylanders)):
 
 - the disc's files under their disc paths, **lowercase** (the disc is case-insensitive; the reader lowercases every lookup, so a
@@ -56,7 +56,7 @@ title metadata) reads through the same `Find` / `Read` / `List` and does not kno
 A portable game's own pack comes before everything, the copy included ([portable.md](../../getting-started/portable.md); `Open` also takes a file that ends with a pack).
 `ResolveGameSource` (the runtime's start) then calls `CopiedGameData(game)`: when `Inspect` says `Complete` and `CheckGameSource` accepts
 the folder (its `default.xex` is a release this game was recompiled from), the copy is used **whatever disc image path was given, or
-none**. Opened on its own (not by Arkeyan Launcher, no `SKY_GAMES_DIR`), the game looks for the copy in the Games folder
+none**. Opened on its own (not by Arkeyan Launcher, no `ARKEYAN_GAMES_DIR`), the game looks for the copy in the Games folder
 named in `launcher.ini` (`[launcher] games`), as the launcher would ([runtime_launcher.md](runtime_launcher.md)). A `Damaged` copy is said on stderr ("the copy in ... is damaged (...):
 reading the disc image instead") and the disc image is used; a `Partial` one is ignored silently. `CheckGameSource` accepts a folder only
 when it holds `gamedata.manifest` (any other folder is still "Extracted game folders aren't supported yet").
@@ -72,8 +72,8 @@ copies the latter). It makes the copy on a worker thread (`GameCopyJob`, `launch
 
 ## Isolation of the runs
 
-The copy lives in `<data>/<Game>/gamedata/`, so a test must move the data root (`SKYLANDERS_DATA`) or it reads and writes the player's. Arkeyan-Builder's
-headless run of the game it just built (`--iso <copy>`) sets `SKYLANDERS_DATA`, `SKY_LOG` and `SKY_LAUNCHER_INI` to its work folder like the
+The copy lives in `<data>/<Game>/gamedata/`, so a test must move the data root (`ARKEYAN_DATA`) or it reads and writes the player's. Arkeyan-Builder's
+headless run of the game it just built (`--iso <copy>`) sets `ARKEYAN_DATA`, `ARKEYAN_LOG` and `ARKEYAN_LAUNCHER_INI` to its work folder like the
 other scratch variables ([testing.md](../../getting-started/testing.md), "Isolation"; `tools/regress/kit_isolation.sh` checks it).
 
 ## Checks
@@ -82,6 +82,6 @@ other scratch variables ([testing.md](../../getting-started/testing.md), "Isolat
   happy path and the folder reader (case-insensitive lookups, `List`, a read at the end of a big file), removal, not enough space (and
   just enough), interrupted inside a big file then resumed (finished files not read again), a copy that differs from the disc (refused,
   no file left), unsafe names, damaged (shortened file, missing file, garbage manifest), repaired by copying again.
-- Arkeyan Launcher's `ArkeyanLauncherTest` runs the same on the real disc's small files and drives its window (`SKY_LAUNCHER_TEST_COPY`).
+- Arkeyan Launcher's `ArkeyanLauncherTest` runs the same on the real disc's small files and drives its window (`ARKEYAN_LAUNCHER_TEST_COPY`).
 - Verified with real discs, 2026-10-26: both games copied whole (8.1 GB each, files checked against the disc) and run isolated from
   the copy with **no disc image argument** (see `games/<id>/docs/status.md`).

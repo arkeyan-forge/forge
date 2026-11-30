@@ -49,10 +49,10 @@ namespace wii::video
         std::vector<uint8_t> g_rgba;
         uint32_t g_shown = 0;
 
-        // SKY_WII_FRAMES=<folder>: frames 1-3 and every 60th written there as PPM pictures, for the tests.
+        // ARKEYAN_WII_FRAMES=<folder>: frames 1-3 and every 60th written there as PPM pictures, for the tests.
         void Dump(uint32_t width, uint32_t height)
         {
-            static const char* folder = skyenv::Get("SKY_WII_FRAMES");
+            static const char* folder = skyenv::Get("ARKEYAN_WII_FRAMES");
             if (folder == nullptr || !(g_shown <= 3 || g_shown % 60 == 0))
                 return;
             const std::string path = std::string(folder) + "/frame" + std::to_string(g_shown) + ".ppm";
@@ -231,7 +231,7 @@ namespace wii::video
             SDL_DestroyProperties(properties);
         }
         g_ready = g_window != nullptr && gpu::Init(g_window);
-        g_useGpu = gx::UseGpuRenderer(g_ready, skyenv::Get("SKY_WII_RENDERER")) && TheGpuRenderer().Start();
+        g_useGpu = gx::UseGpuRenderer(g_ready, skyenv::Get("ARKEYAN_WII_RENDERER")) && TheGpuRenderer().Start();
         fprintf(stderr, "[gx] renderer %s\n", g_useGpu ? "gpu" : "cpu");
         if (!g_ready)
         {
@@ -277,7 +277,7 @@ namespace wii::video
         const uint32_t cached = 0x80000000u | physical;
         if (!InMemory(cached, shown.stride * shown.height))
             return;
-        if (g_useGpu && skyenv::Get("SKY_WII_FRAMES") == nullptr)
+        if (g_useGpu && skyenv::Get("ARKEYAN_WII_FRAMES") == nullptr)
             if (auto* image = TheGpuRenderer().Display(base, address))
             {
                 ++g_shown;

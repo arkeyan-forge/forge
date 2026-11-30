@@ -39,7 +39,7 @@ The tables prove recognition only; they do not describe rewards, racing progress
 `cyos_<element>_normal` (undead `death`), `cyos_<element>_leg` (Legendary), `cyos_<element>_sculpt_1..3` (shapes, not mapped [?]).
 Matched by looking at each badge and by the decos the dumps hold.
 
-## Proof in the game (2026-11-04, `private/research/run_img.sh <run> <s> <dump>`, `SKY_LEVEL=hub_2016`)
+## Proof in the game (2026-11-04, `private/research/run_img.sh <run> <s> <dump>`, `ARKEYAN_LEVEL=hub_2016`)
 - A Sensei: King Pen (the owner's dump) plays in the hub, HUD "KING PEN", level 1; `bladepenguin.pak` and its banks open.
 - The owner's made crystal (Air Ninja) plays in the hub (HUD "NINJA DE L'AIR", level 14, 7759 gold: the values the codec reads).
 - The same creation written by our codec onto the owner's blank signed crystal (`ArkeyanFigureTest --make-crystal <out> <blank dump>
@@ -52,7 +52,7 @@ Matched by looking at each badge and by the decos the dumps hold.
 - The creation editor (`imge3`): a virtual blank Air crystal edited in the Toy Box (F6, its card, F2, Edit: Knight -> Ninja, level
   1 -> 14, Save), then "Put on Player 1": the game takes it and plays the creation, HUD "NINJA DE L'AIR", level 14.
 - The plain crystal (variant 0: the catalogue has no plain one, every row but the first is a shape), 2026-11-05, run `crys*`, a
-  blank Undead crystal on the portal, `SKY_LEVEL=hub_2016`: the one the 0.9.0 launcher's Collection made (no 2016 sector-0 trailer)
+  blank Undead crystal on the portal, `ARKEYAN_LEVEL=hub_2016`: the one the 0.9.0 launcher's Collection made (no 2016 sector-0 trailer)
   was refused ("Ton Skylander est peut-être corrompu", `cyos_vessel_undead.pak` reopened every 4 s, the hook never asked); the same
   tag with only that trailer, a new one from the fixed library, and the old one as it is (mended at placement, `[portal] ...: the 2016
   sector keys of a virtual toy set`, the game's write kept it) open the creator ("CRÉER : MARTELEUR DES MORTS-VIVANTS"); one made
@@ -71,7 +71,7 @@ SuperChargers'), classified by Swap Force's `ClassifySwapForce` (the same state 
   and `sub_82CC2128`, store and clear the instance at **`0x837F649C`**. (Day 1 looked for slot 6's setter, hence "not found".)
 - **The states**: the enum's names (`0x82157FA0`, in value order) are Swap Force's list (Idle 5, IdleOutro 7, Dead 13, Error 16,
   then the online ones); SuperChargers' `FirstVehicleSequence` is gone. **The fields**, from the readers of the instance (`+0x40`
-  compared with 0 in most) and run `imgA1` (a dump of the object's changed words each frame, `SKY_LEVEL=hub_2016`, empty portal):
+  compared with 0 in most) and run `imgA1` (a dump of the object's changed words each frame, `ARKEYAN_LEVEL=hub_2016`, empty portal):
   the state at **`+0x40`** went 0, 1, 2, 3, 17, 5 (SuperChargers': 1, 2, 3, 18, 5, at `+0x2C`); the player at **`+0x210`**
   (SuperChargers' `+0x1FC` moved by the same 0x14) read 0 at the prompt. Player 2 and the -1 "nobody" value are not seen [?].
 - **Runs**: `imgA1` (empty portal, empty collection): `[toybox] prompt for player 1`, the Toy Box open on Player 1.

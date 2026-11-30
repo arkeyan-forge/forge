@@ -116,12 +116,12 @@ PY
         log=$lwork/runs/$runname/game.log
         frames=$lwork/runs/$runname/frames.txt
         [ -f "$log" ] || log=$lwork/logs/$runname.log
-        # SKY_LEVEL starts a Trap Team arena alone, without its base mesh (Arena_Mesh_*.bld, the Havok world): the fault
+        # ARKEYAN_LEVEL starts a Trap Team arena alone, without its base mesh (Arena_Mesh_*.bld, the Havok world): the fault
         # in sub_8264B3F0 is the redirect's (games/trapteam/docs/status.md, "Arenas in the tour").
         prefix=""
         if [ "$game" = trapteam ] && [[ $name == arena_challenge_* ]] &&
             grep -q 'guest function: sub_8264B3F0' "$log" 2>/dev/null; then
-            prefix="SKY_LEVEL artefact, not a player bug: the arena runs without its Arena_Mesh (no physics world)"
+            prefix="ARKEYAN_LEVEL artefact, not a player bug: the arena runs without its Arena_Mesh (no physics world)"
         fi
         add level "$name" "$hint" "$log" "$frames" "$prefix"
     done < "$lwork/parsed.tsv"

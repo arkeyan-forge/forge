@@ -43,7 +43,7 @@ The same reader exists in Python (`xdvdfs.py <iso> [outdir files...]`) for the s
 | Call | Semantics |
 |---|---|
 | `NtCreateFile` / `NtOpenFile` | OBJECT_ATTRIBUTES: `+0` root directory handle, `+4` ANSI_STRING (len u16 at +0, pointer at +4). Dispositions 0-5 (supersede/open/create/open-if/overwrite/overwrite-if) implemented for host files; **options are the 9th argument of `NtCreateFile` at `r1+0x54`** (`FILE_DIRECTORY_FILE` 1, `FILE_NON_DIRECTORY_FILE` 0x40, `FILE_DELETE_ON_CLOSE` 0x1000). Logs `[file] open <path> -> 0xSTATUS` |
-| `NtReadFile` / `NtWriteFile` | (handle, event, apc routine, apc context, io status, buffer, length, byte offset*). A negative or absent offset = current position. Completion: write IO_STATUS_BLOCK (`+0` status, `+4` information), queue the APC (routine pointer with its low bit cleared) on the calling thread, signal the event handle. Read past the end with length > 0 returns `STATUS_END_OF_FILE`. Disc files are read-only (`STATUS_ACCESS_DENIED` on write). `SKY_TRACE_FILES=1` logs every transfer |
+| `NtReadFile` / `NtWriteFile` | (handle, event, apc routine, apc context, io status, buffer, length, byte offset*). A negative or absent offset = current position. Completion: write IO_STATUS_BLOCK (`+0` status, `+4` information), queue the APC (routine pointer with its low bit cleared) on the calling thread, signal the event handle. Read past the end with length > 0 returns `STATUS_END_OF_FILE`. Disc files are read-only (`STATUS_ACCESS_DENIED` on write). `ARKEYAN_TRACE_FILES=1` logs every transfer |
 | `NtQueryInformationFile` | classes 5 (FileStandard: 0x18 bytes), 6 (Internal: disc offset or a hash), 14 (Position), 34 (NetworkOpen: 0x38 bytes: 4 times, allocation, end of file, attributes). Other classes: log + `STATUS_INVALID_PARAMETER` |
 | `NtSetInformationFile` | 10 Rename (BOOLEAN replace, root handle, ANSI name; only content files), 13 Disposition (delete on close), 14 Position, 19 Allocation (accepted), 20 EndOfFile (`resize_file`) |
 | `NtQueryFullAttributesFile` | NetworkOpen information for a path, disc or content |
@@ -65,7 +65,7 @@ their root**). Stream-based I/O (`std::fstream`), one mutex per file.
 
 ## Level redirect test aid [SSA]
 
-`SKY_LEVEL=<level>` rewrites every `\level_027` path component followed by `\` or `.` (levels dir, audio bank
+`ARKEYAN_LEVEL=<level>` rewrites every `\level_027` path component followed by `\` or `.` (levels dir, audio bank
 `audio\levels\level_027.bnk`, `audio\level_027.lxb`, `text\<lang>\level_027.lxb`) to `<level>`, so the fast-recipe "new game"
 starts in another level. **Giants needs its own first-level name** (`RedirectLevel`).
 

@@ -5,7 +5,7 @@
 The owner's decision (2026-11-03): **AMD FSR 3.1 in every game**, a setting in the launcher and in
 the F3 menu, off by default. AMD's FidelityFX SDK (MIT) is used as a library, unmodified, under `thirdparty/`
 (THIRD_PARTY_NOTICES.md, the kit's `COMPONENTS.md`); the backend that runs it is ours. MetalFX stays as an internal
-comparison on macOS (`SKY_UPSCALER=metalfx`), never offered as "FSR".
+comparison on macOS (`ARKEYAN_UPSCALER=metalfx`), never offered as "FSR".
 
 ## The settings
 
@@ -13,12 +13,12 @@ comparison on macOS (`SKY_UPSCALER=metalfx`), never offered as "FSR".
 |---|---|---|
 | launcher.ini `[<game>.video]` (or `[video]`) | `upscaler` | `off` (default), `fsr3` |
 | | `fsr_quality` | `native`, `quality` (default), `balanced`, `performance`, `ultra_performance` |
-| environment (tests) | `SKY_UPSCALER`, `SKY_FSR_QUALITY` | the same; `SKY_UPSCALER` also takes `metalfx` (internal) |
+| environment (tests) | `ARKEYAN_UPSCALER`, `ARKEYAN_FSR_QUALITY` | the same; `ARKEYAN_UPSCALER` also takes `metalfx` (internal) |
 | F3 menu, Video | **Upscaling** (Off, FSR 3), **FSR quality** (Native AA first; shown while on) | applied at the next frame, no restart; written to the game's section |
 
 **Scales** (`gpu/upscale_mode.h`): a preset renders the scene at the scale that makes FSR's output its ratio (1.5, 1.7,
 2, 3) of the scene: output width over the preset's ratio, over the scene's guest width, from x1 to the frame's scale.
-The frame's scale is the window's height over 720, rounded (`SKY_UPSCALE_SCALE=<n>` sets it). That scale is
+The frame's scale is the window's height over 720, rounded (`ARKEYAN_UPSCALE_SCALE=<n>` sets it). That scale is
 fractional: the scene's targets, and what is resolved from them, are their guest size times it, rounded
 (`d3d::HostSize`), and each target's axes take their own exact scale (`d3d::TargetAxisScale`), so viewports, scissors,
 resolve and clear rectangles land on its edges; the depth read-back reads every host pixel and takes the one under
@@ -106,14 +106,14 @@ props, birds, leaves, the windmill). The log says every 900 frames `[fsr] last 9
 N drawn into the object mask`.
 
 **Measured** (Giants, Chapter 1, M1 Pro, Metal, 2560x1440, FSR quality, frame generation on, fps limit 30; the
-scripted run below, the stick held 3.5 s in each direction with A, 90 s; `SKY_FSR_TRAIL=3`: every third frame, the mean
+scripted run below, the stick held 3.5 s in each direction with A, 90 s; `ARKEYAN_FSR_TRAIL=3`: every third frame, the mean
 absolute difference, 0-255, between FSR's output and its input at each input pixel where an object was the frame before
 and no longer is, "trail", on the objects, and elsewhere; the second half of the run, the play; two runs each) [V]:
 
 | | trail | on the objects | elsewhere |
 |---|---|---|---|
-| the camera's motion (`SKY_FSR_OBJECTS=camera`: the same mask, every object given the camera's motion) | 10.0, 10.2 | 11.9, 11.9 | 2.42 |
-| own motion, no reactive mask (`SKY_FSR_REACTIVE=0`) | 8.2, 8.5 | 10.5, 10.5 | 2.42 |
+| the camera's motion (`ARKEYAN_FSR_OBJECTS=camera`: the same mask, every object given the camera's motion) | 10.0, 10.2 | 11.9, 11.9 | 2.42 |
+| own motion, no reactive mask (`ARKEYAN_FSR_REACTIVE=0`) | 8.2, 8.5 | 10.5, 10.5 | 2.42 |
 | own motion and the reactive mask (the default) | 7.8, 6.3 | 10.4, 10.2 | 2.42 |
 
 Looked at (crops of the output, the same moments of the two runs): the intro's windmill blades and birds no longer
@@ -121,17 +121,17 @@ ghost into the sky; the hero behind the fence keeps a clean face and body while 
 (was an orange smear). A fast attack's effects still smear (particles write no depth: not objects). SSA (level_027,
 the same measure): no measurable change (its trail region is ~100 pixels a frame) [?].
 
-**Cost** (`SKY_FSR_TIMING=1`: the mask's pass and the inputs pass each sent and waited for alone, an empty wait taken
+**Cost** (`ARKEYAN_FSR_TIMING=1`: the mask's pass and the inputs pass each sent and waited for alone, an empty wait taken
 off; Giants at 1440p, 32-77 objects a frame): the mask's pass 0.41 ms against 0.36-0.39 ms with no object
-(`SKY_FSR_OBJECTS=0`), so its draws cost about 0.05 ms; the inputs pass the same with or without (0.33-0.39 ms, most of
+(`ARKEYAN_FSR_OBJECTS=0`), so its draws cost about 0.05 ms; the inputs pass the same with or without (0.33-0.39 ms, most of
 it the wait's own cost in that mode). In the frame both are recorded in FSR's list: no extra command list. The CPU adds
 one replay record per object (a copy of the draw's bindings). FSR off: nothing changes (no number is given).
 
-Test aids: `SKY_FSR_OBJECTS=0` (no objects, the camera's motion alone, as before 0.9.6), `=camera` (the mask made,
-the camera's motion given: the measurement's "before"); `SKY_FSR_REACTIVE=<0-1>` (the reactive value, 0.9; 0 none);
-`SKY_FSR_TRAIL=<n>` (the measure above, logged as `[fsr] trail: ...` with the run's means; slow, it waits for the GPU)
-with `SKY_FSR_TRAIL_DUMP=<prefix>` and `SKY_FSR_TRAIL_DUMP_FROM=<n>` (8 measured frames as PPM: the input with the
-mask in red and the frame before's in blue, the output, the mask); `SKY_FSR_TIMING=1` (the cost above).
+Test aids: `ARKEYAN_FSR_OBJECTS=0` (no objects, the camera's motion alone, as before 0.9.6), `=camera` (the mask made,
+the camera's motion given: the measurement's "before"); `ARKEYAN_FSR_REACTIVE=<0-1>` (the reactive value, 0.9; 0 none);
+`ARKEYAN_FSR_TRAIL=<n>` (the measure above, logged as `[fsr] trail: ...` with the run's means; slow, it waits for the GPU)
+with `ARKEYAN_FSR_TRAIL_DUMP=<prefix>` and `ARKEYAN_FSR_TRAIL_DUMP_FROM=<n>` (8 measured frames as PPM: the input with the
+mask in red and the frame before's in blue, the output, the mask); `ARKEYAN_FSR_TIMING=1` (the cost above).
 
 **Shader caches:** the bias changes every translated pixel shader, so a game's cache must be translated again
 (`tools/shaders/build_cache.sh`; a player's install does it, Arkeyan-Builder's `shaders` step). With an older cache FSR
@@ -184,14 +184,14 @@ as function constant 65535.
 
 - Unit: `ArkeyanUpscaleTest` (jitter, camera vote and its objects, camera fit, presets and scales, setting names,
   SPIR-V reflection).
-- Per-object motion: the measure of "Per-object motion" above (`SKY_FSR_TRAIL=3`, a run with `SKY_FSR_OBJECTS=camera`
+- Per-object motion: the measure of "Per-object motion" above (`ARKEYAN_FSR_TRAIL=3`, a run with `ARKEYAN_FSR_OBJECTS=camera`
   against one without); the log's `[fsr] last 900 frames: N moving objects a frame, N drawn into the object mask`
   (drawn below numbered: replay pipelines still being built, or objects drawn into another depth target).
 - GPU, no game: `ArkeyanRecompGpuTest` (with the isolation block of testing.md) runs FSR on the running backend: a still
   scene (mean channel error 1.15, max 5 on Metal) and a panned one with its camera motion (0.98) against the same pan
   without motion (6.45): a wrong binding, format or motion convention fails it. `ArkeyanRecompGpuTest --fsr-bench <w> <h>
   <output w> <output h>` gives FSR's cost per frame and fails when its still grey picture does not stay grey.
-- One game: `SKY_UPSCALER=fsr3 SKY_WINDOW_SIZE=2560x1440` on an isolated run (testing.md); the log has
+- One game: `ARKEYAN_UPSCALER=fsr3 ARKEYAN_WINDOW_SIZE=2560x1440` on an isolated run (testing.md); the log has
   `[upscale] fsr3 quality: the scene at scale 1.71, upscaled to the frame's scale 2 (ratio 1.50, 18 jitter phases)`,
   `[fsr] FSR 3.1 upscaler 1707x1024 -> 2560x1440, SDR colour (formats 20 -> 20)` (plume's format numbers) and every 900 frames the camera vote's count, the
   depth's direction (and how often it changed) and the new histories (resets); never `[fsr] ... no longer upscaled`.
@@ -245,16 +245,16 @@ present pass, the same on Metal, D3D12 and Vulkan.
 | Where | Key | Values |
 |---|---|---|
 | launcher.ini `[<game>.video]` (or `[video]`) | `fsr_frame_generation` | `off` (default), `on` |
-| environment (tests) | `SKY_FSR_FRAME_GENERATION` | `off`, `on` (or `0`, `1`) |
-| environment (tests) | `SKY_FSR_FRAME_GENERATION_PREVIEW=1` | runs it at all (0.9.4: held back for players, below) |
+| environment (tests) | `ARKEYAN_FSR_FRAME_GENERATION` | `off`, `on` (or `0`, `1`) |
+| environment (tests) | `ARKEYAN_FSR_FRAME_GENERATION_PREVIEW=1` | runs it at all (0.9.4: held back for players, below) |
 | F3 menu, Video | **Frame generation** (On, Off) | applied at the next frame, written to the game's section; greyed with the reason when FSR 3 does not upscale ("Needs Upscaling on FSR 3"), when the backend cannot ("Not available on this graphics card") or the game is not clean yet (`game::Adapter::frameGeneration`, "Not available in this game yet") |
 
 **Held back for players (0.9.4, the owner's call: it does not render as it should yet).** Without
-`SKY_FSR_FRAME_GENERATION_PREVIEW=1` it is off in every game whatever the setting (`framegen::HeldBack`,
+`ARKEYAN_FSR_FRAME_GENERATION_PREVIEW=1` it is off in every game whatever the setting (`framegen::HeldBack`,
 `framegen_rules.h`, unit-tested in `ArkeyanFrameGenTest`; the log says `[framegen] asked, but it is coming later`): the F3 row
 is greyed, shows Off and says "Coming later." / "Bientôt disponible.", the launcher's switch is greyed the same way. The
 code is unchanged; `tools/regress/fsr_framegen.sh` sets the variable, so its runs are as before. To verify: a run with
-`SKY_FSR_FRAME_GENERATION=on` and no preview logs the line above and no `[framegen] FSR 3.1 frame generation`.
+`ARKEYAN_FSR_FRAME_GENERATION=on` and no preview logs the line above and no `[framegen] FSR 3.1 frame generation`.
 
 ```
 frame N: scene draws -> FSR 3.1 upscale (dilated depth, dilated motion, reconstructed previous depth: shared)
@@ -308,7 +308,7 @@ PresentNow(N): optical flow (the HUD-less copy) -> frame interpolation (HUD-less
   the camera's; a depth outside the scene's range (the HUD's portrait and its mask) gets no motion and the nearest
   depth. Per pixel, the choice made shards; the previous colour is a copy of the scene's (render size). Its push
   constants are 224 bytes (within D3D12's 256, above Vulkan's guaranteed 128): a device that cannot make the pipeline
-  keeps the camera's motion alone, logged. `SKY_FSR_LAYERS=0` (test aid): the camera's motion alone.
+  keeps the camera's motion alone, logged. `ARKEYAN_FSR_LAYERS=0` (test aid): the camera's motion alone.
 
 **The backend's additions** (`gpu/fsr/backend.cpp`, `framegen.cmake`): the 11 frame interpolation passes and 7 optical
 flow passes in one permutation each (motion at the render size, not jittered, depth not inverted, SDR, no FP16, wave
@@ -323,16 +323,16 @@ encoding; a buffer after them was taken for a texture).
 **Logs**: `[framegen] FSR 3.1 frame generation: render 1000x600, frame 2560x1440, optical flow 320x180` once; every 10
 s `[framegen] last 10 s: 30.0 real fps, 60.0 shown; 300 generated; without one: ... (no scene) ... (reset) ... (no
 HUD copy) ... (display: VSync at N Hz); shown frame spacing 16.67 ms mean, 0.11 ms deviation; the real frame held N
-ms`. `SKY_FSR_FG_DEBUG=1`: the SDK's debug view in the generated frame; `2`: its tear and reset markers; `3`: each real
-frame's decision in the log. `SKY_FSR_FG_SNAPSHOT=<prefix>` (`_EVERY`, `_FROM`, `_COUNT`): generated frames, the
-real frames after them and the HUD-less copies as PNG (offscreen). Test knobs: `SKY_FSR_FG_FROM_SECONDS=<s>` (off, then
-on: one run measures both), `SKY_FSR_FRAME_GENERATION_ANY_GAME=1` (also in a game that keeps it off),
-`SKY_FSR_FRAME_GENERATION_D3D12=1` (D3D12), `SKY_FSR_FG_NO_PACING=1` (the bench).
+ms`. `ARKEYAN_FSR_FG_DEBUG=1`: the SDK's debug view in the generated frame; `2`: its tear and reset markers; `3`: each real
+frame's decision in the log. `ARKEYAN_FSR_FG_SNAPSHOT=<prefix>` (`_EVERY`, `_FROM`, `_COUNT`): generated frames, the
+real frames after them and the HUD-less copies as PNG (offscreen). Test knobs: `ARKEYAN_FSR_FG_FROM_SECONDS=<s>` (off, then
+on: one run measures both), `ARKEYAN_FSR_FRAME_GENERATION_ANY_GAME=1` (also in a game that keeps it off),
+`ARKEYAN_FSR_FRAME_GENERATION_D3D12=1` (D3D12), `ARKEYAN_FSR_FG_NO_PACING=1` (the bench).
 
 ### Results per game and backend (M1 Pro, macOS 26.6, offscreen 2560x1440, FSR quality, fps limit 30, VSync off, 2026-11-07)
 
 Measured alone on the Mac (exclusive game lock), one run per game: frame generation off for the first part
-(`SKY_FSR_FG_FROM_SECONDS`), then on; "frame" is the real frames' time (`[perf]`), "spacing" the frames shown
+(`ARKEYAN_FSR_FG_FROM_SECONDS`), then on; "frame" is the real frames' time (`[perf]`), "spacing" the frames shown
 (`[framegen]`, 10 s windows after the first). Shots: `private/fg-runs/view/` (each a generated frame over the real one
 after it). Runs: `private/fg-runs/keep/`.
 
@@ -345,7 +345,7 @@ after it). Runs: `private/fg-runs/keep/`.
 | SuperChargers | the intro's tunnel ride (to the Academy) | 30.0, 33.3 / 33.4 | 30.0, 33.4 | 60.0 | 16.67 ± 0.09 | 17.1 | clean [V] |
 | Imaginators | hub_2016 | 30.0, 33.3 / 33.4 | 30.0, 33.5 | 60.0 | 16.67 ± 0.11-0.15 | 17.1 | clean [V] |
 
-**Frame generation's GPU cost** (`ArkeyanRecompGpuTest --framegen-bench`, `SKY_FSR_FG_NO_PACING=1`, alone in the game
+**Frame generation's GPU cost** (`ArkeyanRecompGpuTest --framegen-bench`, `ARKEYAN_FSR_FG_NO_PACING=1`, alone in the game
 lock but with a compile running): optical flow, interpolation and the extra present, over FSR's upscale alone: 1000x600
 -> 2560x1440 9.0 ms (FSR 4.0), 1040x620 -> 2560x1440 9.0, 1120x704 -> 2560x1440 9.1, 2000x1200 -> 3840x2160 20.0,
 1280x720 -> 1280x720 3.6. On this M1 Pro a 30 FPS game has the room (33 ms a frame); a 60 FPS game at 1440p may lose
@@ -366,7 +366,7 @@ goes out 17.1-18.2 ms after it is ready: half a real frame (16.7) plus the inter
 | Metal | [V] five games above; `ArkeyanRecompGpuTest`'s `framegen` case passes |
 | Vulkan (MoltenVK, `ARKEYAN_MACOS_VULKAN`) | [V] SSA, Giants, Trap Team, SuperChargers, Imaginators (below); Swap Force off as on Metal |
 | Vulkan (Windows build under Wine, Mesa lavapipe) | [?] the upscaler's cases pass; frame interpolation's main pass makes lavapipe (Mesa 25.0.7, under Rosetta) fault, even on the reset frame, which reads four plain descriptors: not provable here |
-| D3D12 (vkd3d-proton on lavapipe) | [?] the same lavapipe fault; **off for players** (`gpu::framegen::Available()` false on DXIL) until a Windows PC proves it: `SKY_FSR_FRAME_GENERATION_D3D12=1` lets a tester try |
+| D3D12 (vkd3d-proton on lavapipe) | [?] the same lavapipe fault; **off for players** (`gpu::framegen::Available()` false on DXIL) until a Windows PC proves it: `ARKEYAN_FSR_FRAME_GENERATION_D3D12=1` lets a tester try |
 
 **Vulkan, game by game** (2026-11-08, MoltenVK, `-DARKEYAN_MACOS_VULKAN=ON -DARKEYAN_VULKAN_VALIDATION=ON`, one game at a time,
 the Metal table's scenes, 2560x1440, FSR quality, fps limit 30, VSync off; shared game slot, not exclusive). Each game
@@ -405,18 +405,18 @@ runs in a frame (no copy after the composite, no extra present, `PresentNow` as 
   30 and 60 real FPS, a hitch, a pause, the shown frames' spacing), `ArkeyanSettingsTest` (`fsr_frame_generation`).
 - GPU, no game: `ArkeyanRecompGpuTest`'s `framegen` case: a panned scene upscaled 480x270 -> 960x540 with its motion and a
   white box drawn after the HUD-less copy; the generated frame must be nearer the halfway scene than either real frame
-  and the box exact. `ArkeyanRecompGpuTest --framegen-bench <w> <h> <output w> <output h>` (`SKY_FSR_FG_NO_PACING=1`):
+  and the box exact. `ArkeyanRecompGpuTest --framegen-bench <w> <h> <output w> <output h>` (`ARKEYAN_FSR_FG_NO_PACING=1`):
   frame generation's cost per frame.
 - Every game: `tools/regress/fsr_framegen.sh` (in `tools/test_all.sh`'s game sections): its contexts made, no failure,
   no `[guard]`, frames written, the shown rate twice the real one in the busiest 10 s (a game
   whose adapter keeps it off, none since 0.9.4: it says so and never runs); Giants also live: off at the start, the F3 row turns it on at 45 s and off at 75 s (both logged and
-  written, frames generated in between). With `SKY_FSR_QUALITY=native` it also checks the `[upscale] fsr3 native` line
+  written, frames generated in between). With `ARKEYAN_FSR_QUALITY=native` it also checks the `[upscale] fsr3 native` line
   has the scene at the frame's scale. [V] 2026-11-08, Metal, 2560x1440: Giants scene x2, 30.0 real / 60.0 shown; Swap
   Force scene x2, 24.1 real / 48.1 shown (a second game ran at the same time); the four other presets unchanged
   (`ArkeyanUpscaleTest`: their ratios, values and scales).
 - Vulkan on this Mac: a MoltenVK build of the game (`-DARKEYAN_MACOS_VULKAN=ON -DARKEYAN_VULKAN_VALIDATION=ON`, its own build
   folder, about 100-140 MB), run like `tools/regress/vulkan_validation.sh` (Homebrew's loader, layer and MoltenVK paths,
-  no `nice`) with `SKY_UPSCALER=fsr3 SKY_FSR_FRAME_GENERATION=on`: the log has `[fsr] storage images without a format:
+  no `nice`) with `ARKEYAN_UPSCALER=fsr3 ARKEYAN_FSR_FRAME_GENERATION=on`: the log has `[fsr] storage images without a format:
   yes`, no `Validation Error` but `-support-09582`, no `[guard]`; then once more with `VK_LOADER_LAYERS_DISABLE=~all~`
   for the `[framegen] last 10 s` rates (a second start: the first one builds the pipelines).
 - A player's check on a real Windows PC and a Linux PC (not provable on this Mac): `upscaler = fsr3`,

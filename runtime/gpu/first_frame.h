@@ -2,7 +2,7 @@
 
 // Desktop Windows' guard on Direct3D 12's first frames (docs/runtime/gpu/plume_backends.md, "When D3D12 shows nothing").
 // A player whose D3D12 showed a black screen while the game played on (sound, input) had a working Vulkan: when D3D12
-// was the setting's choice (not forced with SKY_GPU_BACKEND) and no frame reaches the screen, the game switches to
+// was the setting's choice (not forced with ARKEYAN_GPU_BACKEND) and no frame reaches the screen, the game switches to
 // Vulkan for good: [<game>.video] gpu_backend = vulkan, with gpu_backend_note saying why, then a restart (main.cpp).
 // "Reaches the screen" is a present that succeeded and whose GPU work then completed (its fence was waited for): a
 // present that returns S_OK while the GPU never finishes is not a frame. A watch thread samples the GPU code's counters
@@ -117,6 +117,6 @@ namespace gpu::firstframe
         section[NoteKey] = std::string("Direct3D 12 showed nothing (") + why + "): switched to Vulkan";
     }
 
-    // The game's exit code after the switch: the launcher starts it again once, with SKY_GPU_BACKEND=vulkan (EX_TEMPFAIL).
+    // The game's exit code after the switch: the launcher starts it again once, with ARKEYAN_GPU_BACKEND=vulkan (EX_TEMPFAIL).
     constexpr int RestartExitCode = 75;
 }

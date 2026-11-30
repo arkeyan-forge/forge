@@ -36,8 +36,8 @@ Class: mechanism **[Xbox] [Lux]**, register list **[Lux]**, addresses **[SSA]**.
   frame on `level_027`'s start, ~1550 on `level_hub`'s load), hence "only at the first load". `RingCursor` keeps the ring position left at a jump and,
   when the cursor comes back ahead of it (within 4 MB), reads from there; following the ring outside a recording forgets it. Proof (Mac, Metal,
   scale 2, 60 FPS, [the new game recipe](../../getting-started/testing.md#the-fast-recipe-ssa-to-level_027-in-75-s-ssa), every frame from the title read back): before, a one-frame flash at `level_027`'s fade-in in 7 of 7 runs
-  (also at 30 FPS, scale 1, `SKY_RESOLVE_DEFER=0`, `SKY_WRITE_WATCH=0`, `SKY_GPU_THREAD=0`); after, 0 in 7 runs on Metal and 2 on MoltenVK, the fade-in rising without a dip.
-  `ArkeyanRingCursorTest` replays the logged sequence. Giants (title to `level_213_tutotial`, ~5900 frames) makes no jump: the cursor changes nothing there. Not reproduced on the hub through `SKY_LEVEL=level_hub` (with or without the fix): the player's
+  (also at 30 FPS, scale 1, `ARKEYAN_RESOLVE_DEFER=0`, `ARKEYAN_WRITE_WATCH=0`, `ARKEYAN_GPU_THREAD=0`); after, 0 in 7 runs on Metal and 2 on MoltenVK, the fade-in rising without a dip.
+  `ArkeyanRingCursorTest` replays the logged sequence. Giants (title to `level_213_tutotial`, ~5900 frames) makes no jump: the cursor changes nothing there. Not reproduced on the hub through `ARKEYAN_LEVEL=level_hub` (with or without the fix): the player's
   hub flicker (arriving from `level_027`) is the same mechanism by its jumps [?].
   - **Not only at a load** (a second player's report, NVIDIA, D3D12 and Vulkan, 2026-11-11) [SSA] [V]: any moment that makes many objects at once
     records command buffers. On `level_027`'s bridge, the rock that breaks it makes 112-156 jumps in one second; before the fix the bridge, or a
@@ -66,4 +66,4 @@ Class: mechanism **[Xbox] [Lux]**, register list **[Lux]**, addresses **[SSA]**.
    Honouring the function from the shadows made the logo a rectangle (the shadow holds ALWAYS left by the text renderer): it is right only because the ring gives the real packet.
 4. `RB_DEPTHCONTROL` of the G-buffer draws alternates (0x00700722 / 0x00000726): ring value of the previous material block; no visible effect.
 5. Run `tools/perf/level_run.sh` after any change here (a regression 30 -> 21 fps went unnoticed for a day).
-6. A **debug capture prints both**: `SKY_D3D_CAPTURE=<s>` shows the shadow registers and a `gpu` line (mirror values) per draw: diff them before chasing any "wrong blend/depth/stencil" bug.
+6. A **debug capture prints both**: `ARKEYAN_D3D_CAPTURE=<s>` shows the shadow registers and a `gpu` line (mirror values) per draw: diff them before chasing any "wrong blend/depth/stencil" bug.

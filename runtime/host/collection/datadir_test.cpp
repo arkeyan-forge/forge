@@ -124,7 +124,7 @@ namespace
     void TestPaths()
     {
         fs::path root = g_scratch / "paths";
-        SetEnv("SKYLANDERS_DATA", root.string());
+        SetEnv("ARKEYAN_DATA", root.string());
         CHECK(Root() == root);
         CHECK(Game("ssa") == root / "SSA" && Game("giants") == root / "Giants");
         CHECK(LauncherIni() == root / "launcher.ini" && Kits() == root / "kit" && Toolchains() == root / "toolchains" &&
@@ -132,19 +132,19 @@ namespace
         CHECK(!Has(root)); // nothing is created
         // A player profile's own folder for the games' player files (saves, achievements, portal seats).
         CHECK(PlayerGame("ssa") == root / "SSA");
-        SetEnv("SKY_PROFILE_DIR", (root / "profiles" / "0A1B").string());
+        SetEnv("ARKEYAN_PROFILE_DIR", (root / "profiles" / "0A1B").string());
         CHECK(PlayerGame("ssa") == root / "profiles" / "0A1B" / "SSA" && Game("ssa") == root / "SSA");
-        UnsetEnv("SKY_PROFILE_DIR");
+        UnsetEnv("ARKEYAN_PROFILE_DIR");
         // The player's games folder (the launcher's Games folder): the built game's big rebuildable files go there.
         CHECK(GameFiles("ssa") == root / "SSA");
-        SetEnv("SKY_GAMES_DIR", (g_scratch / "games").string());
+        SetEnv("ARKEYAN_GAMES_DIR", (g_scratch / "games").string());
         CHECK(GameFiles("ssa") == g_scratch / "games" / "SSA" &&
               GameFiles("swapforce") == g_scratch / "games" / "SwapForce");
         CHECK(Game("ssa") == root / "SSA" && PlayerGame("ssa") == root / "SSA");
-        SetEnv("SKY_GAMES_DIR", "");
+        SetEnv("ARKEYAN_GAMES_DIR", "");
         CHECK(GameFiles("ssa") == root / "SSA");
-        UnsetEnv("SKY_GAMES_DIR");
-        UnsetEnv("SKYLANDERS_DATA");
+        UnsetEnv("ARKEYAN_GAMES_DIR");
+        UnsetEnv("ARKEYAN_DATA");
         CHECK(Root().filename() == "Skylanders");
         // Portable mode: portable.txt in the folder makes <folder>/data the root; the program's own folder is found.
         fs::path portable = g_scratch / "portable";
@@ -154,7 +154,7 @@ namespace
         CHECK(PortableRoot(portable) == portable / "data");
         CHECK(PortableRoot({}).empty());
         CHECK(!ProgramFolder().empty() && !fs::exists(ProgramFolder() / "portable.txt"));
-        CHECK(!ApplyPortable() && !HasEnv("SKYLANDERS_DATA"));
+        CHECK(!ApplyPortable() && !HasEnv("ARKEYAN_DATA"));
         CHECK(GameFolderName("ssa") == "SSA" && GameFolderName("giants") == "Giants");
         CHECK(GameFolderName("swapforce") == "SwapForce" && Game("swapforce") == Root() / "SwapForce");
         CHECK(GameFolderName("trapteam") == "TrapTeam" && Game("trapteam") == Root() / "TrapTeam");
@@ -330,14 +330,14 @@ namespace
 }
 
 // A fresh copy of this program in a scratch folder: with portable.txt beside it, ApplyPortable() makes <folder>/data the root, and
-// the games it starts inherit that (SKYLANDERS_DATA); without it, nothing changes.
+// the games it starts inherit that (ARKEYAN_DATA); without it, nothing changes.
 void TestPortableCopy(const char* self)
 {
     fs::path folder = g_scratch / "copy";
     fs::create_directories(folder);
     fs::copy_file(self, folder / "probe", fs::copy_options::overwrite_existing);
     auto probe = [&] {
-        std::string command = "env -u SKYLANDERS_DATA '" + (folder / "probe").string() + "' --portable-probe";
+        std::string command = "env -u ARKEYAN_DATA '" + (folder / "probe").string() + "' --portable-probe";
         FILE* pipe = popen(command.c_str(), "r");
         char line[4096] = {};
         if (pipe == nullptr || fgets(line, sizeof(line), pipe) == nullptr)

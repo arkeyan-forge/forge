@@ -1,5 +1,6 @@
 #include "wii/launch.h"
 #include "host/collection/datadir.h"
+#include "host/env.h"
 #include "host/launcher.h"
 #include <chrono>
 #include <cstdio>
@@ -72,10 +73,12 @@ int main()
     const fs::path root = fs::temp_directory_path() / ("wii-launch-test-" + std::to_string(stamp));
     if (!fs::create_directory(root))
         return 1;
-    Set("SKYLANDERS_DATA", datadir::Text(root));
-    for (const char* name : { "SKY_SETTINGS", "SSA_SETTINGS", "SKY_LAUNCHER_INI", "SSA_LAUNCHER_INI", "SKY_SAVE_DIR",
-             "SSA_SAVE_DIR", "SKY_PROFILE_DIR", "SSA_PROFILE_DIR" })
-        Unset(name);
+    Set("ARKEYAN_DATA", datadir::Text(root));
+    for (const char* variable :
+        { "ARKEYAN_SETTINGS", "ARKEYAN_LAUNCHER_INI", "ARKEYAN_SAVE_DIR", "ARKEYAN_PROFILE_DIR" })
+        for (const std::string& name : skyenv::AllNames(variable))
+            if (!name.empty())
+                Unset(name.c_str());
 
     const fs::path disc = root / "disc image.rvz", alternate = root / "other image.rvz";
     std::ofstream(disc).put('\0');
@@ -88,33 +91,33 @@ int main()
     std::ofstream(run.paths.nand / "retained").put('\0');
     CHECK(Resolve().code == 0 && fs::exists(run.paths.nand / "retained"));
 
-    Set("SKY_PROFILE_DIR", datadir::Text(root / "profiles" / "second"));
+    Set("ARKEYAN_PROFILE_DIR", datadir::Text(root / "profiles" / "second"));
     CHECK(Resolve().paths.nand == root / "profiles" / "second" / "Racing" / "saves" / "nand");
     Set("SSA_SAVE_DIR", datadir::Text(root / "legacy-save"));
     CHECK(Resolve().paths.nand == root / "legacy-save" / "nand");
-    Set("SKY_SAVE_DIR", datadir::Text(root / "override-save"));
+    Set("ARKEYAN_SAVE_DIR", datadir::Text(root / "override-save"));
     CHECK(Resolve().paths.nand == root / "override-save" / "nand");
     Unset("SSA_SAVE_DIR");
-    Set("SKY_SAVE_DIR", "");
+    Set("ARKEYAN_SAVE_DIR", "");
     CHECK(Resolve().paths.nand == root / "profiles" / "second" / "Racing" / "saves" / "nand");
-    Unset("SKY_SAVE_DIR");
+    Unset("ARKEYAN_SAVE_DIR");
     Unset("SSA_SAVE_DIR");
-    Unset("SKY_PROFILE_DIR");
+    Unset("ARKEYAN_PROFILE_DIR");
 
     WriteConfig(root / "launcher-override.ini", alternate);
     Set("SSA_LAUNCHER_INI", datadir::Text(root / "launcher-override.ini"));
     CHECK(Resolve().paths.disc == alternate);
-    Set("SKY_LAUNCHER_INI", datadir::Text(root / "launcher.ini"));
+    Set("ARKEYAN_LAUNCHER_INI", datadir::Text(root / "launcher.ini"));
     CHECK(Resolve().paths.disc == disc);
     Set("SSA_SETTINGS", datadir::Text(root / "launcher-override.ini"));
     CHECK(Resolve().paths.disc == alternate);
-    Set("SKY_SETTINGS", datadir::Text(root / "launcher.ini"));
+    Set("ARKEYAN_SETTINGS", datadir::Text(root / "launcher.ini"));
     CHECK(Resolve().paths.disc == disc);
-    Set("SKY_GAMES_DIR", datadir::Text(root / "installed"));
+    Set("ARKEYAN_GAMES_DIR", datadir::Text(root / "installed"));
     CHECK(Resolve().paths.nand == root / "Racing" / "saves" / "nand");
 
-    Set("SKY_SETTINGS", datadir::Text(root / "missing.ini"));
-    Set("SKY_SAVE_DIR", datadir::Text(root / "not-created"));
+    Set("ARKEYAN_SETTINGS", datadir::Text(root / "missing.ini"));
+    Set("ARKEYAN_SAVE_DIR", datadir::Text(root / "not-created"));
     run = Resolve();
     CHECK(run.code == 1);
     CHECK(run.error == "[wii] disc image missing: start from the launcher or pass <disc.rvz> <NAND folder>");
@@ -124,7 +127,7 @@ int main()
     CHECK(run.code == 0 && run.paths.disc == alternate && run.paths.nand == root / "explicit-nand");
     CHECK(fs::is_directory(run.paths.nand));
     WriteConfig(root / "launcher.ini", disc);
-    Set("SKY_SETTINGS", datadir::Text(root / "launcher.ini"));
+    Set("ARKEYAN_SETTINGS", datadir::Text(root / "launcher.ini"));
     run = Resolve({ datadir::Text(alternate), datadir::Text(root / "explicit-nand") });
     CHECK(run.code == 0 && run.paths.disc == alternate && run.paths.nand == root / "explicit-nand");
     CHECK(Resolve({ datadir::Text(root / "missing.rvz"), datadir::Text(root / "unused-nand") }).code == 1);
@@ -134,7 +137,7 @@ int main()
     WriteConfig(root / "launcher.ini", root);
     CHECK(Resolve().code == 1);
 #ifndef _WIN32
-    Set("SKY_SETTINGS", "");
+    Set("ARKEYAN_SETTINGS", "");
     CHECK(Resolve().code == 1);
 #endif
     CHECK(Resolve({ datadir::Text(disc) }).code == 2);

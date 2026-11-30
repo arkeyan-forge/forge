@@ -76,9 +76,9 @@ namespace framegen
     inline bool CameraJump(double shift, double previous) { return shift > 0.1 && shift > 3.0 * previous; }
 
     // Why frame generation is off whatever the setting. It is held back for players (it does not render as it should yet:
-    // the F3 row and the launcher's switch say "Coming later") unless SKY_FSR_FRAME_GENERATION_PREVIEW=1 (a test:
+    // the F3 row and the launcher's switch say "Coming later") unless ARKEYAN_FSR_FRAME_GENERATION_PREVIEW=1 (a test:
     // tools/regress/fsr_framegen.sh); with the preview, a game whose adapter keeps it off (game::Adapter::frameGeneration)
-    // still does, unless SKY_FSR_FRAME_GENERATION_ANY_GAME=1.
+    // still does, unless ARKEYAN_FSR_FRAME_GENERATION_ANY_GAME=1.
     enum class Hold
     {
         None,

@@ -34,7 +34,7 @@ From the image's strings only (names, no code read yet):
   format (the portal library is Toys for Bob's, shared with Trap Team [?]), `_trapsOnPortal` (traps still read). The emulated portal already
   answers SuperChargers' four-byte id (`runtime/host/portal_identity.cpp`, `02 0A 03 02`; checked by `ArkeyanPortalTest` only) [V].
 - **Next**: the toy and variant tables from the disc (method in [collection.md](../../../docs/runtime/host/collection.md)) to check the 44
-  catalogue rows (20 vehicles, 20 SuperChargers, 4 trophies; public lists so far), then `SKY_PORTAL_LOG=1` with a vehicle on the emulated portal.
+  catalogue rows (20 vehicles, 20 SuperChargers, 4 trophies; public lists so far), then `ARKEYAN_PORTAL_LOG=1` with a vehicle on the emulated portal.
 
 ## Level archives: deflate chunks (2026-11-05)
 `Academy.pak`, `Intro1.pak`, `JuiceDomain_Town.pak` and `LooseFiles.pak` open with our IGA reader (`runtime/host/art/alchemy_archive.cpp`), but

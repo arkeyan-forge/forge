@@ -16,7 +16,7 @@ The containers are `.str` (`strm` + one zlib stream of records) holding `APKF` i
 ## How we extract it
 `runtime/host/art/` (shared with Arkeyan Launcher): the provider, the manifest and the rule for a toy's picture are in
 [game_art.md](../../../docs/runtime/host/game_art.md); the portraits and their cache (`<data>/SSA/portraits/`,
-`SKY_PORTRAITS`) in [figures.md](../../../docs/runtime/host/figures.md) ("Portraits"). Nothing extracted is shipped.
+`ARKEYAN_PORTRAITS`) in [figures.md](../../../docs/runtime/host/figures.md) ("Portraits"). Nothing extracted is shipped.
 
 ## Tests
 `ArkeyanArtTest` (`runtime/host/art/art_test.cpp`, in `tools/test_all.sh`): the readers on synthetic fixtures, and with

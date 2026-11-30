@@ -34,7 +34,7 @@ checksums; everything was checked against a figure the title itself wrote (below
   real dump; the title never sees key A: real portals authenticate, the emulated one serves the bytes].
 - Blocks 8..63 except trailers: AES-128-ECB, key = MD5(block 0 ‖ block 1 ‖ block number ‖
   `" Copyright (C) 2010 Activision. All Rights Reserved. "`). An all-zero block is left as is (never written).
-  [V: the constant is in the title at 0x8264398C (sub_82643958); the title's portal log (`SKY_PORTAL_LOG=1`) shows it
+  [V: the constant is in the title at 0x8264398C (sub_82643958); the title's portal log (`ARKEYAN_PORTAL_LOG=1`) shows it
   decrypting blocks this code encrypted to the same plaintext.]
 - Two copies of the progress ("areas"): blocks 8-16 and 36-44 (7 data blocks each, trailers in between). Byte 0x09 of
   the first block is a sequence number; the newer valid copy is read (A unless B = A + 1 mod 256). [V on the title's
@@ -123,7 +123,7 @@ How it was found:
   `0x067F` in Giants shows the second path's upgrade and the Soul Gem bought. Screenshots: `private/proof/` (local).
 - **The Wow Pow** [V] (Giants, Series 2 figures, 5000 gold): **the extra area's +0x06 bit 0** (its word 1 bit 16 in
   `Init_Setup.bld`'s numbering), not the upgrade field. Proven by buying it (2026-10-27, isolated run, a Series 2 Spyro
-  `16:1801` at level 15 with 60000 gold and every other upgrade, `SKY_LEVEL=level_hub_2_stage_1`, `SKY_PRESS=` A every 4 s from 8 to 44 s, `lup:50:2` (Auric's
+  `16:1801` at level 15 with 60000 gold and every other upgrade, `ARKEYAN_LEVEL=level_hub_2_stage_1`, `ARKEYAN_PRESS=` A every 4 s from 8 to 44 s, `lup:50:2` (Auric's
   scene), `lup:66:3,lleft:70:2,lup:73:3` (into Persephone's cabin), `y:80,a:86,a:91,left:93.5,a:95` (talk, Upgrade, the
   Wow Pow, Yes)): the game wrote the figure back with
   55000 gold and, in the extra area, only +0x06 `00` -> `01` (and its sequence and checksum); the upgrade field stayed
@@ -447,9 +447,9 @@ to the slot it left, the other records kept; an unknown villain takes a free slo
 
 ### Acceptance in the game (2026-10-31) [V]
 
-[V] Offscreen, scratch collection, `SKY_PORTAL_PLACE` with Gusto and `water-gulper-normal.sky` or `-evolved.sky`
-(`ArkeyanFigureTest --make-trap-pair`), `level_313_tutorial`, a virtual pad (`SKY_GLYPHS_SCRIPT` `btn:lt`), snapshots by
-`SKY_GPU_SNAPSHOT_SECONDS`. The game parsed both traps (Gulper played), so the layout, the three CRCs, the ciphertext and the storage ID 9 are accepted.
+[V] Offscreen, scratch collection, `ARKEYAN_PORTAL_PLACE` with Gusto and `water-gulper-normal.sky` or `-evolved.sky`
+(`ArkeyanFigureTest --make-trap-pair`), `level_313_tutorial`, a virtual pad (`ARKEYAN_GLYPHS_SCRIPT` `btn:lt`), snapshots by
+`ARKEYAN_GPU_SNAPSHOT_SECONDS`. The game parsed both traps (Gulper played), so the layout, the three CRCs, the ciphertext and the storage ID 9 are accepted.
 - **Normal trap:** the HUD stays on Gusto with the trap's picture; **LT** at 100 s: "The Gulper" plays (blue, with its
   own bar); **LT** again 12 s later: Gusto is back. No capture and no defeated villain.
 - **Evolved trap:** the same, with the Gulper **green** instead of blue (the evolved material). The word "Evolved" was not
@@ -565,7 +565,7 @@ read like a trap's (`Catalogue::Read`, `Describe`).
 
 **Signature** [V]. Every Imaginators tag (crystals and Senseis, every retail dump of the owner's) holds 64 extra bytes in **blocks
 2, 4, 34 and 62**, made at the factory. The game checks it and covers **only the toy's identity** (runs of 2026-11-04, offscreen,
-`SKY_LEVEL=hub_2016`, `private/research/run_img.sh`):
+`ARKEYAN_LEVEL=hub_2016`, `private/research/run_img.sh`):
 - the owner's made crystal (Air Ninja) plays in the hub: HUD "NINJA DE L'AIR", level 14, 7759 gold, the class's archives
   (`cyos_class_thrown.pak`, the Ninja's) and its air power's open; the game rewrote a copy byte for byte the same;
 - a crystal our tools make (`ArkeyanFigureTest --make-crystal`, no signature) with the same creation: "Ton Skylander est peut-être
@@ -712,7 +712,7 @@ defines (the 77th, 999, is a debug minion). **A pet takes the item seat**: a pet
 "too many toys" (`103_PortalError_TooManyItems`, runs 2026-10-27), so the catalogue's Giants seats now accept `mini` in `item`
 and no longer in `p1`/`p2` (SSA's item function `sub_82643BE8` lists 505/514/519/526 with the items: probably the same there [?]).
 
-**Player 2 [Giants] [V] (2026-10-27).** The runtime has a second controller path (XAM user 1: a second SDL pad, or `SKY_PRESS2`,
+**Player 2 [Giants] [V] (2026-10-27).** The runtime has a second controller path (XAM user 1: a second SDL pad, or `ARKEYAN_PRESS2`,
 [input.md](../xbox360/input.md)). With it Giants shows "Join Game"; a button of pad 2 makes the game ask for a second Skylander
 (`Portal Control - Portal - 0 - Idle P2 Only`, `203_PortalError_TagTypeNotOnPortal`), the Toy Box opens on the Player 2 seat
 (`[toybox] prompt for player 2`), the figure is placed (`P2: Eruptor`) and **both play together** (Gill Grunt and Eruptor, two
@@ -741,7 +741,7 @@ games carries the year and a flag in its variant id (`0x4000` vehicles and troph
 held stick, or attacking in place), then `ArkeyanFigureTest --roundtrip` before and after and a frame every 25 s. **Proved:** the figure is
 written at its first use in `level_027` and `level_001` (sequence 2 to 3), nothing outside the first pair changed, checksums valid.
 **Not proved** (an item's effect never showed): an item's effect. **XP and gold earned in a level: proved later the same night**
-(2026-10-28) [V]: with the hero spawned by `SKY_NEXT_LEVEL` (the hero tour), scripted walking and attacking earned gold in 11
+(2026-10-28) [V]: with the hero spawned by `ARKEYAN_NEXT_LEVEL` (the hero tour), scripted walking and attacking earned gold in 11
 levels and XP in 3 (`level_024`: XP 0 -> 12, gold 0 -> 64), written to the figure with only the first pair changed. Per
 level: [100.md](../../../games/ssa/docs/100.md).
 
@@ -781,7 +781,7 @@ variant 0 (the chase and in-game variants of SSA share the base toy type; the va
   dump arguments.
 - **Not reached:** XP or gold earned in a level, or an item's use. In `level_027` (the spawn island has no enemy or coin on
   the way; 150 s of scripted walking and attacking, XP and gold unchanged, no write after the first-use one), `level_000`,
-  `level_001` and `challenge_level_000` nothing was earned; with `SKY_LEVEL` set to `level_002`, `003`, `006`, `008` or `009`
+  `level_001` and `challenge_level_000` nothing was earned; with `ARKEYAN_LEVEL` set to `level_002`, `003`, `006`, `008` or `009`
   the game stays in `frontend` (no mission file opened, so no write at all; the cause is unknown [?]). So the game's
   write of earned values is the same first-use write path ([?], as before), and what an item does when used is unseen: only
   that the game loads it (the pickup in the level).
@@ -872,7 +872,7 @@ toys; [collection.md](collection.md#the-catalogue-data)), and the Toy Box and Ar
 (`CreateFigure(type, variant)`). [V] `ArkeyanCollectionTest` creates each of the 47 through the collection library, reads it
 back (toy type, variant, name, kind) and checks what Giants' rule above makes of it.
 
-**Runs** (2026-10-26, isolated, emulated portal, `SKY_PORTAL_PLACE=new:<type>:<variant>`, `SKY_TRACE_FILES=1`):
+**Runs** (2026-10-26, isolated, emulated portal, `ARKEYAN_PORTAL_PLACE=new:<type>:<variant>`, `ARKEYAN_TRACE_FILES=1`):
 - Giants, `level_203_the_machine`, a never-played **Punch Pop Fizz** (`new:108:1402`): the game opens
   `\character\108_alchemist_red.bld` (not `108_alchemist`) and plays the red Pop Fizz, its red portrait on the HUD.
 - Giants, the same level, a never-played **Legendary Chill** (`new:106:1603`): it opens `\character\106_icesorc_legendary.bld`.
@@ -883,7 +883,7 @@ back (toy type, variant, name, kind) and checks what Giants' rule above makes of
 
 ## Portraits
 
-Each game's toy pictures come from its own disc and are cached as PNG in `<data>/<Game>/portraits/` (`SKY_PORTRAITS`
+Each game's toy pictures come from its own disc and are cached as PNG in `<data>/<Game>/portraits/` (`ARKEYAN_PORTRAITS`
 overrides it; `PortraitFolder` in `runtime/host/art/game_art.cpp`): **78 files for SSA** (the 37 `toy_<name>_hud`
 128x128 DXT5 images and the 37 `<name>_vs` 512 px ones from `uigameimage.str`, plus 4 magic-item pictures of 64 px:
 `potion`, `crossed_swords`, `shield`, `speed_boots`), **123 for Giants**. Toys without a picture get their family's picture from the disc (the three
@@ -895,7 +895,7 @@ and `APKF` format: [str_levels_loading.md](../../engines/lux/str_levels_loading.
 
 The design, the screens and what is left: [toybox_ux.md](toybox_ux.md) (sections 8 and 14). Code: `host/toybox/model.*` (logic),
 `host/toybox/draw.*` (look: the first Toy Box's colours and fonts, kept plain for a reskin), `host/toybox.cpp` (input).
-Texts: English, French when the game's text language is `fr` (`SKY_LANGUAGE`, launcher.ini), as `L("...", "...")`
+Texts: English, French when the game's text language is `fr` (`ARKEYAN_LANGUAGE`, launcher.ini), as `L("...", "...")`
 pairs where they are used.
 
 | Action | Keyboard | Gamepad |
@@ -913,13 +913,13 @@ pairs where they are used.
   While the Toy Box or the wheel is open the title gets no input from the pad (`ToyboxFilterGamepad`); buttons held
   when it closes are held back until released. View is held back while it may become the wheel and given back to the
   title as a tap when released before 0.25 s.
-- Figure folder: the shared collection ([collection.md](collection.md)): `SKY_COLLECTION`, `SKY_FIGURES`, else
+- Figure folder: the shared collection ([collection.md](collection.md)): `ARKEYAN_COLLECTION`, `ARKEYAN_FIGURES`, else
   `<user data>/Skylanders/Collection`; the old `<pref path>/figures` is copied into it once. The emulated portal no
   longer creates a dump of every character at start; the Toy Box's tidy moves the never-played ones older builds made
   to the trash once (F7 still cycles through the folder's dumps).
 - The emulated portal starts as the last session left it: every place/remove rewrites `portal.txt` (`<slot> <path>`
-  lines) in the save folder (`SKY_SAVE_DIR`, else the pref path; `LocalState` on the Xbox), read back at start; empty
-  the first time. `SKY_PORTAL_PLACE` (tests, the launcher's `[portal] place`) replaces it with exactly its figures. No
+  lines) in the save folder (`ARKEYAN_SAVE_DIR`, else the pref path; `LocalState` on the Xbox), read back at start; empty
+  the first time. `ARKEYAN_PORTAL_PLACE` (tests, the launcher's `[portal] place`) replaces it with exactly its figures. No
   folder is ever placed whole. A real portal skips all of it.
 - A Swap Force swapper is one card: both halves go on the portal (two slots) and come off together, "Change the
   bottom" / "Change the top" on its Figure page ([toybox_ux.md](toybox_ux.md#swappers-one-card-two-tags-swapforce-built-2026-10-27),
@@ -932,17 +932,17 @@ pairs where they are used.
   The renderer copies textured rectangles and fills rectangles but rasterises every other triangle pixel by pixel,
   so round shapes (portraits, discs, corners, the glow) are baked once into textures and opaque rectangles stretch
   a tiny opaque texture. A redraw costs a few ms; nothing runs while the menu is closed.
-- Unattended checks: `SKY_TOYBOX_SCRIPT="F6:30,Right:31,Return:32,type=Ace:33,shot:34"` (key names as
+- Unattended checks: `ARKEYAN_TOYBOX_SCRIPT="F6:30,Right:31,Return:32,type=Ace:33,shot:34"` (key names as
   `SDL_GetKeyFromName` knows them, pressed and released; `shift+<key>`; `down=<key>` / `up=<key>`; `type=<text>`;
   `pad=back+lright*0.8` holds pad buttons as the Toy Box sees the pad (`*` seconds, else 0.15); `click=x/y`,
   `rclick=x/y` in canvas pixels; `hold=<scancode name>*0.5` holds a key for the game's input and logs what the game gets
   from it ([gamemenu.md](gamemenu.md), "Commands"); `shot` or `shot=<name>` = PNG of the last presented frame to
-  `<SKY_TOYBOX_SHOTS>_<n or name>.png`; times in seconds since launch). `SKY_TOYBOX_SCRIPT_FILE=<file>`: lines
+  `<ARKEYAN_TOYBOX_SHOTS>_<n or name>.png`; times in seconds since launch). `ARKEYAN_TOYBOX_SCRIPT_FILE=<file>`: lines
   appended to the file while the game runs are the same items without a time, run at once, or `+<s> <item>` that many
-  seconds after the line is read (a live run steered from outside beside `SKY_PRESS_FILE`: a trap taken off and put
-  back during play; a recorded route started when the log shows the level). `SKY_TOYBOX_CLOCK=frames`: the script's
+  seconds after the line is read (a live run steered from outside beside `ARKEYAN_PRESS_FILE`: a trap taken off and put
+  back during play; a recorded route started when the log shows the level). `ARKEYAN_TOYBOX_CLOCK=frames`: the script's
   times and its `pad=` / `hold=` lengths count the frames the game presented, 30 a second, so a route keeps the game's
-  pace when a busy machine drops it under 30 fps (`tools/regress/trapteam_capture.sh`). `SKY_TOYBOX_REAL_VIEW=1` shows the real
+  pace when a busy machine drops it under 30 fps (`tools/regress/trapteam_capture.sh`). `ARKEYAN_TOYBOX_REAL_VIEW=1` shows the real
   portal's read-only view over the emulated portal's traffic.
 
 ## Tests
@@ -960,8 +960,8 @@ pairs where they are used.
   pair on P1, `collection.json` links checked). Screens of the Toy Box in `private/runs/swapper_toybox/shots_*.png`. With `SWAPPER_ART_DATA=<data folder where
   ArkeyanArtTest or the launcher already read the disc>` the run also checks that the card is drawn as its two halves stacked (the game
   itself only reads the portraits). `search_toybox.sh` takes the same variable.
-- A run with a figure: `SKY_PORTAL=emulated SKY_COLLECTION=<scratch dir> SKY_PORTAL_PLACE=<dump>.sky`
-  (+ `SKY_PORTAL_LOG=1`); `SKY_TOYBOX_SCRIPT` drives the menu.
+- A run with a figure: `ARKEYAN_PORTAL=emulated ARKEYAN_COLLECTION=<scratch dir> ARKEYAN_PORTAL_PLACE=<dump>.sky`
+  (+ `ARKEYAN_PORTAL_LOG=1`); `ARKEYAN_TOYBOX_SCRIPT` drives the menu.
 
 ## Open points [?]
 

@@ -59,10 +59,10 @@ int main()
         const auto found = env.find(name);
         return found == env.end() ? nullptr : found->second.c_str();
     };
-    for (const char* role : { "SKY_NETPLAY_HOST", "SKY_NETPLAY_JOIN" })
+    for (const char* role : { "ARKEYAN_NETPLAY_HOST", "ARKEYAN_NETPLAY_JOIN" })
         for (const char* fps : { "30", "60" })
         {
-            env = { { role, "1234" }, { "SKY_NETPLAY_FPS", fps }, { "SKY_PLAYER2_NAME", "Player Two" } };
+            env = { { role, "1234" }, { "ARKEYAN_NETPLAY_FPS", fps }, { "ARKEYAN_PLAYER2_NAME", "Player Two" } };
             RuntimeSettings settings;
             LauncherConfig config{ { "video", { { "aspect", "fill" }, { "fps_limit", "60" },
                                                   { "fps_auto_fallback", "1" }, { "skip_intro_movies", "1" } } },
@@ -79,13 +79,13 @@ int main()
             Check(!settings.nightmareFromStart && !settings.skipIntroMovies, "guest state options disabled");
             Check(profiles::Parse(lookup, "")[1].signedIn, "second profile signed in as user one");
         }
-    env = { { "SKY_NETPLAY_JOIN", "1234" } };
+    env = { { "ARKEYAN_NETPLAY_JOIN", "1234" } };
     Check(profiles::Parse(lookup, "")[1].signedIn, "session keeps user one signed in with fallback profile");
-    SetEnv("SKY_NETPLAY_HOST", "1234");
-    SetEnv("SKY_LEVEL", "stand-in");
+    SetEnv("ARKEYAN_NETPLAY_HOST", "1234");
+    SetEnv("ARKEYAN_LEVEL", "stand-in");
     SetEnv("SSA_LEVEL", "stand-in");
-    SetEnv("SKY_PRESS", "stand-in");
-    SetEnv("SKY_SAVE_DIR", ".scratch/session-tests/save");
+    SetEnv("ARKEYAN_PRESS", "stand-in");
+    SetEnv("ARKEYAN_SAVE_DIR", ".scratch/session-tests/save");
     RuntimeSettings fixed;
     fixed.fpsLimit = 60;
     fixed.nightmareFromStart = true;
@@ -101,26 +101,26 @@ int main()
     gameoptions::Apply(adapter, fixed, true);
     Check(fixed.fpsLimit == 60 && !fixed.nightmareFromStart && !fixed.skipIntroMovies,
         "game options preserve session FPS and disable cheats");
-    Check(!GetEnvVar("SKY_LEVEL") && !GetEnvVar("SSA_LEVEL"),
+    Check(!GetEnvVar("ARKEYAN_LEVEL") && !GetEnvVar("SKY_LEVEL") && !GetEnvVar("SSA_LEVEL"),
         "guest-changing debug switches and their legacy aliases are removed");
     // Pads, scripted or not, reach the game through the exchanged inputs: both games see them at the same frame.
-    Check(GetEnvVar("SKY_PRESS") != nullptr, "scripted presses are inputs and stay");
+    Check(GetEnvVar("ARKEYAN_PRESS") != nullptr, "scripted presses are inputs and stay");
     // The launcher passes the host's Nightmare choice to both games: the session's value, not the guest's settings.
-    SetEnv("SKY_NIGHTMARE_FROM_START", "1");
+    SetEnv("ARKEYAN_NIGHTMARE_FROM_START", "1");
     RuntimeSettings nightmare;
     gameoptions::Apply(adapter, nightmare, true);
     Check(nightmare.nightmareFromStart, "the session's Nightmare from start applies");
-    UnsetEnv("SKY_NIGHTMARE_FROM_START");
-    // Scripted tests of a session set SKY_NETPLAY_TEST=1 on both games: their test switches are kept, the same on both.
-    SetEnv("SKY_NETPLAY_TEST", "1");
-    SetEnv("SKY_SKIP_MOVIES", "1");
+    UnsetEnv("ARKEYAN_NIGHTMARE_FROM_START");
+    // Scripted tests of a session set ARKEYAN_NETPLAY_TEST=1 on both games: their test switches are kept, the same on both.
+    SetEnv("ARKEYAN_NETPLAY_TEST", "1");
+    SetEnv("ARKEYAN_SKIP_MOVIES", "1");
     RuntimeSettings testing;
     testing.skipIntroMovies = true;
     gameoptions::Apply(adapter, testing, true);
-    Check(testing.skipIntroMovies && GetEnvVar("SKY_SKIP_MOVIES") != nullptr, "a session test keeps its switches");
-    UnsetEnv("SKY_NETPLAY_TEST");
-    UnsetEnv("SKY_SKIP_MOVIES");
-    Check(std::string(GetEnvVar("SKY_SAVE_DIR")) == ".scratch/session-tests/save", "save isolation is preserved");
+    Check(testing.skipIntroMovies && GetEnvVar("ARKEYAN_SKIP_MOVIES") != nullptr, "a session test keeps its switches");
+    UnsetEnv("ARKEYAN_NETPLAY_TEST");
+    UnsetEnv("ARKEYAN_SKIP_MOVIES");
+    Check(std::string(GetEnvVar("ARKEYAN_SAVE_DIR")) == ".scratch/session-tests/save", "save isolation is preserved");
     netplay::SavePolicy saves;
     Check(saves.Allowed(), "solo saves initially enabled");
     saves.End(true, true, netplay::EndReason::Quit, false);

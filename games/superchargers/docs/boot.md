@@ -50,7 +50,7 @@ The leads of day 1, each checked [V]:
 | The frame target's format, EDRAM base, the gamma/present pass | not the cause | unchanged by the two fixes, which give the full picture (runs `sc7`, `sc12`) |
 
 ## To the first level with a figure and a vehicle (2026-11-04) [V]
-Run `sc12`: the isolation block, `SKY_PORTAL=emulated SKY_PORTAL_PLACE=new:3400,new:3227` (Fiesta and Crypt Crusher, her own land vehicle,
+Run `sc12`: the isolation block, `ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE=new:3400,new:3227` (Fiesta and Crypt Crusher, her own land vehicle,
 both blank tags made by our generator), A every 4 s to the play style, Y to skip, A for the dialogues, then RT held (`rt:205:30`, the
 tutorial says "Hold RT to Accelerate!") with some steering. 30 fps, no fault in 335 s.
 - 14 s `bumper_vvisions.bk2`; the title ("press start"); 32 s `SUPERCHARGERS_OPTIONS`; the play style menu ("Choose your play style", the
@@ -61,8 +61,8 @@ tutorial says "Hold RT to Accelerate!") with some steering. 30 fps, no fault in 
   300 s), the tutorial's hints ("Use the stick to change direction").
 - Portal traffic: `R`, `A`, `S`, `Q` (the figure reads), `W` (writes, answered), `J`, `L`, `V` (lights, ignored).
 
-## SKY_LEVEL and the test (2026-11-04)
-**`SKY_LEVEL=<map>`** (`engines/alchemy/zone_request.cpp`): a new game plays its intro and the tunnel ride, then enters `<map>/<map>`
+## ARKEYAN_LEVEL and the test (2026-11-04)
+**`ARKEYAN_LEVEL=<map>`** (`engines/alchemy/zone_request.cpp`): a new game plays its intro and the tunnel ride, then enters `<map>/<map>`
 (`academy`: the Academy) instead of `intro1/intro1`. How it was found and what did not work [V]:
 - The zone lookup `sub_82DF1C58(list, name)` (it copies the name, turns `\` into `/`, hashes it, returns the zone) was found from the string
   `academy/academy` (its caller `sub_829C2078`). A trace of its calls in a whole run: `sub_82DF9528` enters the zone the game asked for
@@ -78,8 +78,8 @@ tutorial says "Hold RT to Accelerate!") with some steering. 30 fps, no fault in 
   bare text faulted at guest `0xFFFC` (the count read before our page).
 
 **The test** `tools/regress/superchargers_lobby.sh` (`SUPERCHARGERS_ISO=<disc>`, ~11 min of game time, through `../gamelock.sh`):
-a new game to the Academy (the presses of run `sc12`, RT held through the tunnel, `SKY_LEVEL=academy`), then a second run on a copy of
-its saves that continues into the Academy with no `SKY_LEVEL`. Checks for each: `Academy.pak` opened and `[level] academy/academy
+a new game to the Academy (the presses of run `sc12`, RT held through the tunnel, `ARKEYAN_LEVEL=academy`), then a second run on a copy of
+its saves that continues into the Academy with no `ARKEYAN_LEVEL`. Checks for each: `Academy.pak` opened and `[level] academy/academy
 starts`, no fault (`analyze.py scan` of `game.log`, the stubs against `private/test-refs/superchargers/`), the fps floor (25) over the
 last 20 s, the sound (`analyze.py audio`), the `SUPERCHARGERS_0` save, the last three shots lit. **It passed twice in a row** (runs `lobbyD`, `lobbyE`, 2026-11-04: 15 checks each,
 30.0 fps, 20000+ non-silent sound blocks in the new game). An earlier version of its fault check read the console log, where a fault is not
@@ -87,7 +87,7 @@ written: it reads `game.log` now.
 
 ## Text and voice language (2026-11-04) [Alchemy] [SuperChargers] [V]
 The disc has English and German (text and voices). The text follows the console language (`--language`, `[superchargers]`'s setting)
-as before; **the voices can now follow another one** (`[audio] voice_language`, `SKY_VOICE_LANGUAGE`): Swap Force's scheme
+as before; **the voices can now follow another one** (`[audio] voice_language`, `ARKEYAN_VOICE_LANGUAGE`): Swap Force's scheme
 (`games/swapforce/language.cpp`), re-addressed in `games/superchargers/language.cpp`:
 - `Language_Get` `sub_824D7E10`: the console language through `XGetLanguage` to an IG_CORE_LANGUAGE value by a jump table (read from the
   image: English 6, German 9; Swap Force's code instruction for instruction). After the table, a byte global can make it answer a value
@@ -95,7 +95,7 @@ as before; **the voices can now follow another one** (`[audio] voice_language`, 
 - `Language_SoundPak` `sub_8276BA98`: the only user of `"%s/%s_%s.pak"`; while it runs, `Language_Get` answers the voice language.
 - `Movie_Open` `sub_826FB690`: BinkOpen's only caller; the movie's description at `+32`, its language track id at `+56`: **5 English, 6
   German** (runs `scU2` and `scU1`); the voice language's id is put there before BinkOpen.
-Run `scU1` (`SKY_LANGUAGE=de SKY_VOICE_LANGUAGE=en`): `[language] sound packages: voices en (6), text 9`; the movie track logged 6 (that
+Run `scU1` (`ARKEYAN_LANGUAGE=de ARKEYAN_VOICE_LANGUAGE=en`): `[language] sound packages: voices en (6), text 9`; the movie track logged 6 (that
 build mapped German to 7, fixed since; the movie's voice switch is not re-run [?]).
 
 ## Movies: the skip (2026-11-05) [V]
@@ -104,7 +104,7 @@ while a story movie plays (not a logo of `skip_intro_movies`) sets the movie's B
 (+12) plus one, and the game goes on as at the movie's end (`runtime/d3d/bink_display.cpp`, `game::StoryMovieButtons`, called by
 `XamInputGetState` for the first pad). Run `skD` (a new game, Y at 52 s): `[movie] skipped fmv01 at frame 411 of 3905 (the skip
 button)`, the vehicle's intro drawn, `prompt for player 1's vehicle`, `souljam.pak` at 91.5 s (195 s when the movie plays); the
-same with the movie cut at its first frame (`SKY_SKIP_MOVIES=1`, run `skC`): 61 s. No new fault or stub.
+same with the movie cut at its first frame (`ARKEYAN_SKIP_MOVIES=1`, run `skC`): 61 s. No new fault or stub.
 
 **Why the game's own skip never comes** (runs `skA`, `skB`, debug hooks taken out since). `fmv01` is a cutscene
 (`FMV01.pak`: `CCutsceneStage`, `CutsceneActionPlayMovie`, its voice lines). The skip test, `sub_82E7C950`, skips when the byte
@@ -112,7 +112,7 @@ same with the movie cut at its first frame (`SKY_SKIP_MOVIES=1`, run `skC`): 61 
 `PROGRAMMER_VARS` `AlwaysAllowSkipping`, never `Finale01_Outro`, the online checks), or when `sub_8298E780` says so. The byte is
 set only by the info message's handler of `CGuiEventNetSkipCutscene` (`sub_82F028E0` -> `sub_82EF1490`), an event made by name
 from the game's scripts (its type `0x83777264` has no caller in the code), and cleared at each cutscene's start and end
-(`sub_82EF1550`, `sub_82EEA7D8`). During `fmv01` the title reads every press (A, X, Y, B: `SKY_INPUT_LOG`), but the info
+(`sub_82EF1550`, `sub_82EEA7D8`). During `fmv01` the title reads every press (A, X, Y, B: `ARKEYAN_INPUT_LOG`), but the info
 message's handler gets no skip state at all, only Start's pause (state 4) and its end (0); the byte stays 0 to the movie's end.
 So the cutscene never offers its skip on this path; which script condition holds it back (a first viewing, the online layer) is
 not found [?]. Imaginators' info message has a settable `ReadyToSkip` and no `AlwaysAllowSkipping`: another design.

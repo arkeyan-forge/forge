@@ -90,7 +90,7 @@ private:
     uint32_t m_loopFrameBlockLimit = 0; // the loop end frame only outputs up to loop_subframe_end
     bool m_loopStartSkipPending = false;
     bool m_errorReported = false;
-    uint32_t m_loopWraps = 0; // SKY_XMA_TRACE only
+    uint32_t m_loopWraps = 0; // ARKEYAN_XMA_TRACE only
     bool m_loopLogged = false;
     bool m_traceWrap = false, m_measureNext = false;
     float m_lastSample = 0, m_avgStep = 0, m_wrapBefore = 0, m_wrapStep = 0, m_wrapFirst = 0;

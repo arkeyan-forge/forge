@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """One tab-separated line for a run of the SSA story tour (tools/pipelines/tour_ssa_story.sh):
-chapter, level, opened (the level's mission.str opened, SKY_TRACE_FILES), fault lines, [guard] lines, seconds in the
+chapter, level, opened (the level's mission.str opened, ARKEYAN_TRACE_FILES), fault lines, [guard] lines, seconds in the
 level (from the first frame of 300 draws or more, the level's frames, to the last frame), last frame (s), the mean
 brightness of the last snapshot (0-255), hero (1: the game wrote the figure back, its first-use write, which it makes
 when the Skylander enters play; only with TOUR_MODE=hero, else "-"), verdict: ok | no level | fault | hang (frames stopped well before the end) |

@@ -38,7 +38,7 @@ References below are to `private/issue22/report.txt`; no game content is reprodu
   `swapChainNoSurface`, skips its images and uses swapchain recovery. Initialization still logs the adapter and
   swapchain output. A gamescope surface failure can explain a blank screen, but alone cannot explain **no** GPU lines.
   Acquire/present failures after startup likewise belong to the already logged recovery path, not this earlier gap.
-- `SKY_HEADLESS` deliberately bypasses the entire window/GPU branch. The audio initialization visible in this report
+- `ARKEYAN_HEADLESS` deliberately bypasses the entire window/GPU branch. The audio initialization visible in this report
   is inside the non-headless branch, so this is not a good fit either.
 
 `private/launcher/src/launcher/game_run.cpp` starts the child with `CreateGameEnvironment(launch.variables)`.

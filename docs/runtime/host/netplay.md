@@ -24,7 +24,7 @@ figure's data the first time), and every N frames a hash of the game state. Tens
 What each player keeps: his own disc (both must be the same game, region and version: the default.xex SHA-256 matches,
 checked at join), his own figures (their data goes to the other PC at the start, so both games see both figures; each
 player's progress is written back to his own Collection only), his own profile (passed to both games as P1 and P2:
-`SKY_PLAYER_*`, `SKY_PLAYER2_*`, `docs/runtime/host/profiles.md`), his own picture settings (scale, FSR, frame
+`ARKEYAN_PLAYER_*`, `ARKEYAN_PLAYER2_*`, `docs/runtime/host/profiles.md`), his own picture settings (scale, FSR, frame
 generation, window: rendering only, see risks).
 
 What must be equal on both PCs (the host's values are sent and forced on the guest for the session): the game's save at
@@ -116,7 +116,7 @@ loops) as yield points; the step-0 probe finds any loop that hangs.
 | An untrusted peer | crashes or worse through malformed packets | strict parsing, bounds, fuzz tests of the protocol, password, nothing executed from the peer, figure data validated as a dump file is |
 
 ## 8. Plan to 0.10.0 (each step ends with its proof)
-0. **Determinism probe** (the go/no-go): netplay mode's virtual time and guest scheduler behind `SKY_NETPLAY_DETERMINISTIC`;
+0. **Determinism probe** (the go/no-go): netplay mode's virtual time and guest scheduler behind `ARKEYAN_NETPLAY_DETERMINISTIC`;
    record a route's inputs, replay it twice on one Mac, hash the state every frame. Per game: first diverging frame,
    cause, fixed, until two replays match for 10 minutes. Also the one-core frame time at 30 and 60.
 1. **Lockstep core on one machine**: two game instances on one Mac over loopback (one as P1, one as P2), input delay,
@@ -134,7 +134,7 @@ Rollback, joining a running game and more than two players: after 0.10.0.
 
 ## Step 0a: local determinism probe [Xbox]
 
-[V] The runtime tools are behind **exactly** `SKY_NETPLAY_DETERMINISTIC=1`. Unset, or another value: native
+[V] The runtime tools are behind **exactly** `ARKEYAN_NETPLAY_DETERMINISTIC=1`. Unset, or another value: native
 clocks and live pad reads; no probe files, frame buffers or frame logs. This step supplies virtual time, frame-latched
 pads, pad recording/replay and allocation hashes. [?] Two replays are still expected to diverge: guest threads run
 freely, VBlank/audio/GPU callbacks still follow host scheduling, and portals are not recorded. This is a diagnostic
@@ -149,11 +149,11 @@ translated game code with the patched XenonRecomp so `mftb` calls `PPC_MFTB()` t
 
 | Variable | Effect (requires deterministic mode) |
 |---|---|
-| `SKY_NETPLAY_RECORD=<file>` | writes all users' latched pads and connection flags; packet numbers come from changes, not polling rate |
-| `SKY_NETPLAY_REPLAY=<file>` | replaces live pads, SDL and every `SKY_PRESS*` source; mutually exclusive with recording; wrong game or malformed data refuses startup at the first frame |
-| `SKY_NETPLAY_HASH=<file>` | one `<frame> <64-bit hex total>` line per frame; finalization logs count and mean/max milliseconds (exit integration below) |
-| `SKY_NETPLAY_HASH_BLOCKS=1` | also writes `<file>.blocks`, with address, heap kind and hash for each block |
-| `SKY_NETPLAY_HASH_SKIP=<start>-<end>,...` | excludes hex guest address ranges, end exclusive; `0x` optional; malformed ranges are refused |
+| `ARKEYAN_NETPLAY_RECORD=<file>` | writes all users' latched pads and connection flags; packet numbers come from changes, not polling rate |
+| `ARKEYAN_NETPLAY_REPLAY=<file>` | replaces live pads, SDL and every `ARKEYAN_PRESS*` source; mutually exclusive with recording; wrong game or malformed data refuses startup at the first frame |
+| `ARKEYAN_NETPLAY_HASH=<file>` | one `<frame> <64-bit hex total>` line per frame; finalization logs count and mean/max milliseconds (exit integration below) |
+| `ARKEYAN_NETPLAY_HASH_BLOCKS=1` | also writes `<file>.blocks`, with address, heap kind and hash for each block |
+| `ARKEYAN_NETPLAY_HASH_SKIP=<start>-<end>,...` | excludes hex guest address ranges, end exclusive; `0x` optional; malformed ranges are refused |
 
 [V] Replay EOF returns neutral pads while retaining the last recorded connection flags (an empty recording has no
 connected pads), with one log line. Reads before the first flip return neutral, disconnected pads. Replays have a
@@ -180,13 +180,13 @@ probe_run()
     run="$probe/$1"; shift
     mkdir -p "$run"
     nice env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-        SKY_SETTINGS="$run/none.ini" SKY_LAUNCHER_INI="$run/none.ini" SKY_COLLECTION="$run/collection" \
-        SKY_SAVE_DIR="$run/save" SKYLANDERS_DATA="$run/data" SKY_LOG="$run/game.log" \
-        SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_NETPLAY_DETERMINISTIC=1 "$@" "$EXE" "$ISO"
+        ARKEYAN_SETTINGS="$run/none.ini" ARKEYAN_LAUNCHER_INI="$run/none.ini" ARKEYAN_COLLECTION="$run/collection" \
+        ARKEYAN_SAVE_DIR="$run/save" ARKEYAN_DATA="$run/data" ARKEYAN_LOG="$run/game.log" \
+        ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_NETPLAY_DETERMINISTIC=1 "$@" "$EXE" "$ISO"
 }
-probe_run record SKY_NETPLAY_RECORD="$probe/pads.bin"
-probe_run replay-a SKY_NETPLAY_REPLAY="$probe/pads.bin" SKY_NETPLAY_HASH="$probe/a.hash" SKY_NETPLAY_HASH_BLOCKS=1
-probe_run replay-b SKY_NETPLAY_REPLAY="$probe/pads.bin" SKY_NETPLAY_HASH="$probe/b.hash" SKY_NETPLAY_HASH_BLOCKS=1
+probe_run record ARKEYAN_NETPLAY_RECORD="$probe/pads.bin"
+probe_run replay-a ARKEYAN_NETPLAY_REPLAY="$probe/pads.bin" ARKEYAN_NETPLAY_HASH="$probe/a.hash" ARKEYAN_NETPLAY_HASH_BLOCKS=1
+probe_run replay-b ARKEYAN_NETPLAY_REPLAY="$probe/pads.bin" ARKEYAN_NETPLAY_HASH="$probe/b.hash" ARKEYAN_NETPLAY_HASH_BLOCKS=1
 python3 -I tools/netplay/hash_diff.py "$probe/a.hash" "$probe/b.hash"
 python3 -I tools/netplay/hash_diff.py --self-test
 ```
@@ -213,9 +213,9 @@ then per frame u64 frame, u32 block count, followed by `(u32 address, u32 heap, 
 
 ## Step 0b: long replays and frame-counted deliveries [Xbox]
 
-[V] Three probe tools: `SKY_NETPLAY_HASH_EVERY=<n>` hashes one frame in `n` (a 10-minute replay at the game's own
-speed), `SKY_NETPLAY_HASH_BLOCK=<bytes>` narrows the blocks of `<file>.blocks` (256 to 65536), and
-`SKY_NETPLAY_EVENTS=<file>` writes a frame-stamped log: per frame the vblanks, other graphics interrupts, audio periods
+[V] Three probe tools: `ARKEYAN_NETPLAY_HASH_EVERY=<n>` hashes one frame in `n` (a 10-minute replay at the game's own
+speed), `ARKEYAN_NETPLAY_HASH_BLOCK=<bytes>` narrows the blocks of `<file>.blocks` (256 to 65536), and
+`ARKEYAN_NETPLAY_EVENTS=<file>` writes a frame-stamped log: per frame the vblanks, other graphics interrupts, audio periods
 and timebase reads, and in order the guest threads created, the files opened and the kernel's allocations and frees
 (`NtAllocateVirtualMemory`, `MmAllocatePhysicalMemoryEx`). `hash_diff.py --events <a> <b>` compares two logs (the
 notes' order, then the frames each note moved by, then each counter per frame); `hash_diff.py --summary <a> <b>` gives
@@ -223,7 +223,7 @@ the differing blocks per heap in every sidecar frame. Every variable is in
 [debugging.md](../../porting/debugging.md). A section that runs past the mapped image (Giants' last, read-only one) is
 cut at the image's end; 0a refused the hash for it.
 
-[V] `SKY_NETPLAY_DELIVERY=frame` counts two host-paced sources in frames instead of wall time
+[V] `ARKEYAN_NETPLAY_DELIVERY=frame` counts two host-paced sources in frames instead of wall time
 (`runtime/netplay/delivery.cpp`): each flip grants its blanks (the present interval's, at least 1) and its audio
 periods (256 samples at 48 kHz: 3.125 per 1/60 s, the remainder carried), the interrupt and audio threads deliver one
 grant per tick of their own clock, and the flip returns once the grants' guest callbacks have run. The blanks keep their
@@ -263,13 +263,13 @@ swap and fence interrupts follow the GPU thread, and their count differs in 40 t
 
 [V] Verdict: the cooperative guest scheduler of section 3 is needed whole, with the GPU interrupts delivered at fixed
 points of the frame like the blanks and audio periods here. Per-thread clocks alone cannot help while the threads'
-order is free. The next step is the scheduler behind `SKY_NETPLAY_DETERMINISTIC`, with `SKY_NETPLAY_DELIVERY=frame`
+order is free. The next step is the scheduler behind `ARKEYAN_NETPLAY_DETERMINISTIC`, with `ARKEYAN_NETPLAY_DELIVERY=frame`
 as its base, measured with these same recordings.
 
 ## Step 0c: cooperative guest scheduler [Xbox]
 
-[V] `SKY_NETPLAY_SCHEDULE=cooperative` runs one guest context at a time (`runtime/netplay/scheduler.{h,cpp}`).
-Startup refuses it unless `SKY_NETPLAY_DETERMINISTIC=1` and `SKY_NETPLAY_DELIVERY=frame` are set too; without it,
+[V] `ARKEYAN_NETPLAY_SCHEDULE=cooperative` runs one guest context at a time (`runtime/netplay/scheduler.{h,cpp}`).
+Startup refuses it unless `ARKEYAN_NETPLAY_DETERMINISTIC=1` and `ARKEYAN_NETPLAY_DELIVERY=frame` are set too; without it,
 threads keep the host scheduler and the deliveries of 0a and 0b.
 
 [V] One baton, one FIFO. Guest threads and the graphics and audio callback contexts register before their host thread
@@ -327,7 +327,7 @@ game, hashing every 30th frame:
 thread, file, allocation and idle jump. What still differs is a handful of blocks. SSA's first difference is at the
 level load (frame 630, two 1 KB ranges of the executable's data) or, in some pairs, at frame 30; Giants' at frame 30,
 1 block of the executable and 2 of physical memory, unchanged to the end. Ruled out by a run without each: the
-emulated portal, the GPU thread (`SKY_GPU_THREAD=0`) and the idle jumps (identical in both logs).
+emulated portal, the GPU thread (`ARKEYAN_GPU_THREAD=0`) and the idle jumps (identical in both logs).
 
 [V] [SSA] A trace of every guest load and store, in order, with one chain hash (valid because one context runs at a
 time) finds the first differing access at a different place in each pair: once a 64-bit value loaded by
@@ -400,7 +400,7 @@ host side (an import, a host thread, the loader): it is recorded and the shadow 
 | Variable | Effect in a trace build |
 |---|---|
 | `ARKEYAN_NETPLAY_TRACE_FILE=<file>` (formerly `SKY_NETPLAY_TRACE`) | records host-sourced loads in `<file>` and one `frame <n> <count> <chain hash>` line per frame in `<file>.frames`; needs the cooperative schedule |
-| `SKY_NETPLAY_TRACE_FRAMES=<a>-<b>` | full records only for frames a..b (inclusive); the summaries cover every frame |
+| `ARKEYAN_NETPLAY_TRACE_FRAMES=<a>-<b>` | full records only for frames a..b (inclusive); the summaries cover every frame |
 
 Records (`SKYTRC01`, u32 version 1, then 37 bytes each, little-endian): u64 sequence, u32 frame, u32 guest address, u8
 size, u64 value, u64 previous shadow value, u32 the translated code's link register. `tools/netplay/trace_diff.py --frames
@@ -426,20 +426,20 @@ ends the session after fifteen seconds. Normal play adds no frame logs or frame 
 
 | Switch | Meaning |
 |---|---|
-| `SKY_NETPLAY_HOST=<port>` | host on UDP port 1–65535; local pad becomes P1 (XAM user 0) |
-| `SKY_NETPLAY_JOIN=<host>:<port>` | join an IPv4 address or DNS name; use `[IPv6]:port` for IPv6; local pad becomes P2 (user 1) |
-| `SKY_NETPLAY_PASSWORD=<text>` | optional shared password used to derive packet keys |
-| `SKY_NETPLAY_DELAY=<frames>` | 1–8; the host's override wins; otherwise five ping/pong probes select D = clamp(ceil(RTT / 2 / frame time) + 1, 1, 8), using the minimum measured round trip |
-| `SKY_NETPLAY_CROSS_PLATFORM=1` | both peers must opt in to allow different OS/CPU identities |
-| `SKY_NETPLAY_TEST_DESYNC=<frame>` | session tests only (removed unless `SKY_NETPLAY_TEST=1`): the guest flips one hashed byte at that checkpoint's barrier (a multiple of 30), before hashing, for the repair to put back |
-| `SKY_NETPLAY_DESYNC_DUMP=<file>` | on failed repair, write the held checkpoint's blocks as a `SKYBLK01` sidecar before continuing solo |
+| `ARKEYAN_NETPLAY_HOST=<port>` | host on UDP port 1–65535; local pad becomes P1 (XAM user 0) |
+| `ARKEYAN_NETPLAY_JOIN=<host>:<port>` | join an IPv4 address or DNS name; use `[IPv6]:port` for IPv6; local pad becomes P2 (user 1) |
+| `ARKEYAN_NETPLAY_PASSWORD=<text>` | optional shared password used to derive packet keys |
+| `ARKEYAN_NETPLAY_DELAY=<frames>` | 1–8; the host's override wins; otherwise five ping/pong probes select D = clamp(ceil(RTT / 2 / frame time) + 1, 1, 8), using the minimum measured round trip |
+| `ARKEYAN_NETPLAY_CROSS_PLATFORM=1` | both peers must opt in to allow different OS/CPU identities |
+| `ARKEYAN_NETPLAY_TEST_DESYNC=<frame>` | session tests only (removed unless `ARKEYAN_NETPLAY_TEST=1`): the guest flips one hashed byte at that checkpoint's barrier (a multiple of 30), before hashing, for the repair to put back |
+| `ARKEYAN_NETPLAY_DESYNC_DUMP=<file>` | on failed repair, write the held checkpoint's blocks as a `SKYBLK01` sidecar before continuing solo |
 
 [V] Startup rejects HOST together with JOIN, record or replay, and requires all three of
-`SKY_NETPLAY_DETERMINISTIC=1`, `SKY_NETPLAY_DELIVERY=frame` and `SKY_NETPLAY_SCHEDULE=cooperative`.
+`ARKEYAN_NETPLAY_DETERMINISTIC=1`, `ARKEYAN_NETPLAY_DELIVERY=frame` and `ARKEYAN_NETPLAY_SCHEDULE=cooperative`.
 The hello checks session protocol version, game id, the decrypted/decompressed executable image's SHA-256
 (using the same `Sha256Hex` as the loader), runtime version, OS/CPU and FPS limit. Each side supplies a fresh
 128-bit nonce. A mismatch is reported on both sides as `[netplay] session refused: <reason>`.
-Every thirtieth checkpoint uses the same total and block selection as `SKY_NETPLAY_HASH`, even without a hash
+Every thirtieth checkpoint uses the same total and block selection as `ARKEYAN_NETPLAY_HASH`, even without a hash
 output file. Both peers wait for that checkpoint's hash before progressing. A mismatch holds both at that frame for
 step 4's repair; a failed repair logs its frame, local hash and remote hash. Dumps can be compared with
 `python3 -I tools/netplay/hash_diff.py <host-dump> <join-dump>`. Quits, refusals, timeouts and desyncs send an end
@@ -482,12 +482,12 @@ IPv6/DNS connectivity, two game instances, pad seats in the game, real desync du
 unverified here. Step 1 did not include portal events, settings/save transfer, router mapping or launcher UI. Step 3 adds portal
 events and game-side session settings; save transfer, mapping integration and launcher UI remain separate. The
 remaining determinism differences documented in step 0c may stop a real session at its first hash checkpoint.
-Profiles follow the launcher's `SKY_PLAYER*` settings and are not negotiated; step 3 checks P2 sign-in through the
+Profiles follow the launcher's `ARKEYAN_PLAYER*` settings and are not negotiated; step 3 checks P2 sign-in through the
 host-side parser. P2 joining inside a game still needs a game run.
 
 ## Step 3: session setup (game side)
 
-A session requires `SKY_NETPLAY_FPS=30|60`, in addition to the step-1 scheduling switches. It overrides the settings
+A session requires `ARKEYAN_NETPLAY_FPS=30|60`, in addition to the step-1 scheduling switches. It overrides the settings
 file and command line; the game cap and live F3 controls cannot change it. Both peers still check the resulting FPS
 in the hello. Aspect is fixed to 16:9 (`aspectAuto` and `aspectFill` off), and `fps_auto_fallback` is off with its
 explicit-setting flag set, so the GPU default cannot turn it back on. Startup logos are not skipped and Nightmare
@@ -495,10 +495,10 @@ unlocking is off. Before guest threads start, session setup removes guest-changi
 clock, portal-model and execution-debug overrides, including their legacy aliases. Save, collection and other
 isolation variables are preserved. Figure editing is unavailable for the session.
 
-The launcher supplies the host as `SKY_PLAYER_*` and the guest as `SKY_PLAYER2_*` on **both** computers. XAM user 1
+The launcher supplies the host as `ARKEYAN_PLAYER_*` and the guest as `ARKEYAN_PLAYER2_*` on **both** computers. XAM user 1
 uses the second profile; it remains signed in during a session even if its name is missing (the normal fallback
 profile). A session always selects the emulated portal and logs once that real portals are not read. The seats saved in the session's `portal.txt` are restored at start: the launcher writes
-the same file and figures into both games' session folders, so both start identical; `SKY_PORTAL_PLACE`, when provided, queues session events just like the keys.
+the same file and figures into both games' session folders, so both start identical; `ARKEYAN_PORTAL_PLACE`, when provided, queues session events just like the keys.
 
 Portal place, remove, replace and clear requests from the Toy Box, its linked window, wheel and keys enter the local
 player's event queue. The next latch stamps them for N + delay alongside that player's pad. The host owns P1 and
@@ -525,7 +525,7 @@ and performs no new allocation or portal file I/O. Queues are bounded to 32 chan
 per direction. A full local queue refuses the request rather than overwriting an accepted event.
 
 Figure ids are separate for each player. The first accepted placement sends its dump; later placements use its id.
-Both sides play session copies in `<SKY_SAVE_DIR>/online-figures/`. The receiver prepares the first dump before
+Both sides play session copies in `<ARKEYAN_SAVE_DIR>/online-figures/`. The receiver prepares the first dump before
 acknowledging it. Guest progress updates those copies; normal session finalization copies only locally owned figures
 back to their original files and releases collection locks. Remote progress stays in the session folder. No paths or
 collection metadata are sent over the wire.
@@ -553,7 +553,7 @@ while step 4 attempts repair. Failed repair writes the requested block dump and 
 The end notice says **The games went out of sync. Both players continue alone.** The guest also sees **Nothing will
 be saved.** The same persistent title-save suppression and figure handoff used for a remote departure apply.
 
-Every session end writes `<SKY_SAVE_DIR>/online-ended.txt` as `reason=<code>`, including solo continuation: **quit**
+Every session end writes `<ARKEYAN_SAVE_DIR>/online-ended.txt` as `reason=<code>`, including solo continuation: **quit**
 for a peer's leave, **timeout** for a timeout or lost connection, **desync** for a failed repair. Startup refusal and
 other end codes remain `protocol`, `game`, `image`, `runtime`, `platform`, `fps`, `seats`, `transport` and `invalid`. Setup removes a stale end
 marker. In solo F3, **Play online** confirms before writing `<save dir>/open-online.txt` (the game id and newline)
@@ -631,7 +631,7 @@ solo continuation, persistent guest save refusal, host saves and the end message
 byte repair across skip boundaries, preservation of excluded bytes and rejection of a short write before mutation.
 
 [V] macOS host tests: 95 of 95 pass. Live, two SSA instances on one Mac (loopback, offscreen, 30 FPS,
-`SKY_NETPLAY_TEST=1` on both, `SKY_NETPLAY_TEST_DESYNC=900` on the guest): the guest flipped one hashed byte at frame
+`ARKEYAN_NETPLAY_TEST=1` on both, `ARKEYAN_NETPLAY_TEST_DESYNC=900` on the guest): the guest flipped one hashed byte at frame
 900; that checkpoint's totals differed in both hash logs, the repair ran at the barrier, and the 96 later checkpoints
 (930 to 2910) were equal on both sides; the session ran on until the host was stopped.
 
@@ -705,8 +705,8 @@ frame instead of 16 ms every 30th. A guest byte changed at frame 900 was repaire
 equal. At scale 2 the two instances share one GPU and hold 56 FPS; the online path itself holds 60.
 
 [V] **A slower PC.** Both games follow the slower one frame by frame, evenly: a guest slowed by 30 ms a frame
-(`SKY_NETPLAY_TEST_SLOW`) held both at 19.5 FPS, p95 within 6 ms of the median. The launcher's room says so beforehand and
-starts a GPU-bound PC one resolution scale lower (`SKY_RESOLUTION_SCALE`, this run only): two games at scales 1 and 2
+(`ARKEYAN_NETPLAY_TEST_SLOW`) held both at 19.5 FPS, p95 within 6 ms of the median. The launcher's room says so beforehand and
+starts a GPU-bound PC one resolution scale lower (`ARKEYAN_RESOLUTION_SCALE`, this run only): two games at scales 1 and 2
 kept identical hashes. The scale cannot change in play (render targets and resolved textures keep it).
 
 [V] **Security.** The session's packets after the hellos are encrypted with ChaCha20 (`netplay/chacha20.h`, our own
@@ -727,7 +727,7 @@ that the runtime writes back from the host GPU ([level_frame_lightprepass.md](..
 and two GPUs round its last bits differently. Its depth (4 KB a tile), its outputs (a class byte and two floats a
 tile, read by the sun's tile draws) and its threads' stack frames are marked render-only from the job's hook
 (`engines/lux/light_tiles.cpp`), at the same guest point on both computers, and taken into the hash's skips at the
-next frame. Proof on one Mac: with one depth bit in 61 flipped on the guest (`SKY_NETPLAY_TEST_DEPTH_NOISE=1`, a
+next frame. Proof on one Mac: with one depth bit in 61 flipped on the guest (`ARKEYAN_NETPLAY_TEST_DEPTH_NOISE=1`, a
 session test), the title menu desynced at frame 60 and ended at 120 before; after, five minutes played in `level_027`
 (thousands of changed texels a frame, four figure changes) kept 275 checkpoints equal without a repair.
 
@@ -736,9 +736,9 @@ after each figure was placed, and ended at the third repair within a minute. The
 FFmpeg (`apu/xma_decoder_ffmpeg.cpp`), whose SIMD code is chosen by the CPU (AVX-512 on one, AVX2 on the other, NEON on
 a Mac) and rounds differently; the title mixes the decoded samples into its own memory. A deterministic run now decodes
 with FFmpeg's plain C code (`av_force_cpu_flags(0)`; `[xma] FFmpeg's plain C code`). Proof on one Mac: with the C code
-on the host and NEON on the guest (`SKY_NETPLAY_TEST_XMA_NATIVE=1`, a session test) a played `level_027` repaired
+on the host and NEON on the guest (`ARKEYAN_NETPLAY_TEST_XMA_NATIVE=1`, a session test) a played `level_027` repaired
 `e4d70000` at frame 90, `e4d70000 e4d80000` at 180 and ended at 270, the testers' pattern; with the C code on both,
-81 checkpoints stayed equal through four figure changes, with `SKY_NETPLAY_TEST_DEPTH_NOISE=2` on the guest too (one
+81 checkpoints stayed equal through four figure changes, with `ARKEYAN_NETPLAY_TEST_DEPTH_NOISE=2` on the guest too (one
 depth texel in 61 at the nearest or farthest value: no leak from the light tile job either).
 
 [V] **The disk.** `XamContentGetDeviceData` and `NtQueryVolumeInformationFile` told the title the host disk's size
@@ -752,7 +752,7 @@ for the layout it is told, in the title's memory); `XNetRandom` gives bytes from
 both computers and in a replay (SSA never calls it, a played session with a blank figure logged no call; other titles
 may). Settled already: the video mode (1280x720 at 60 Hz, fixed), directory listings (sorted), the clocks (virtual),
 the settings the host sends. `ArkeyanNetplayTest` covers the helpers (`netplay/clock.h`). Test switch:
-`SKY_NETPLAY_TEST_HOST_RANDOM=1` gives the host's random bytes again.
+`ARKEYAN_NETPLAY_TEST_HOST_RANDOM=1` gives the host's random bytes again.
 
 [V] **The menu pointer.** The mouse in the game's own menus (SSA, `mouse::MenuPointer`) writes the menu's focus into
 the title's memory from one computer only. In a deterministic run it stays out (`State::session`) and the pads,
@@ -774,27 +774,27 @@ input delay (at most 8 frames). A repair then happens at that frame, both games 
 before it is not posted. `ArkeyanNetplaySessionTest` (`LateCheck`) covers both cases.
 
 [V] **A punched path.** For players without UPnP the launcher punches through both routers before the game starts
-(the launcher's online page). The game keeps that path: a joiner binds the same local port (`SKY_NETPLAY_LOCAL_PORT`,
+(the launcher's online page). The game keeps that path: a joiner binds the same local port (`ARKEYAN_NETPLAY_LOCAL_PORT`,
 `UdpOptions::localPort`), and a host knocks at the joiner's public address until its first packet arrives
-(`SKY_NETPLAY_PEER`, `Transport::Knock`), so the host's router lets the joiner in. A knock is one byte, which the joiner
+(`ARKEYAN_NETPLAY_PEER`, `Transport::Knock`), so the host's router lets the joiner in. A knock is one byte, which the joiner
 drops as too short.
 
 [V] **The desync report.** An online session records its inputs, both players' pads frame by frame, in its folder
-(`online-inputs.rec`, the `SKY_NETPLAY_RECORD` format); a desync the repair could not mend copies it beside the game's log
-(`netplay-desync.rec`) to replay the session alone (`SKY_NETPLAY_REPLAY`); figure changes made during the session are not
+(`online-inputs.rec`, the `ARKEYAN_NETPLAY_RECORD` format); a desync the repair could not mend copies it beside the game's log
+(`netplay-desync.rec`) to replay the session alone (`ARKEYAN_NETPLAY_REPLAY`); figure changes made during the session are not
 in it.
 
 ## Testing a bad network
 
-With `SKY_NETPLAY_TEST=1`, set
-`SKY_NETPLAY_TEST_NET=delay=150,jitter=20,loss=2,dup=1,cut=30000-35000,cut=60000-120000,seed=7`
+With `ARKEYAN_NETPLAY_TEST=1`, set
+`ARKEYAN_NETPLAY_TEST_NET=delay=150,jitter=20,loss=2,dup=1,cut=30000-35000,cut=60000-120000,seed=7`
 to delay outgoing datagrams by 150 ± 20 ms, lose 2%, duplicate 1%, and cut both sending and receiving during the
 specified intervals in milliseconds since the transport opened (start included, end excluded). Any subset is valid;
 omitted values are zero. Jitter is uniform, negative delays clamp to zero, and datagrams may reorder. Only sending
 is delayed: set the switch on both games to affect both directions. The same seed reproduces the random choices
-for the same sends and clock schedule. Set `SKY_NETPLAY_TEST_SLOW=40` on one game to add a 40 ms sleep each frame,
+for the same sends and clock schedule. Set `ARKEYAN_NETPLAY_TEST_SLOW=40` on one game to add a 40 ms sleep each frame,
 simulating a PC that cannot keep up. Malformed values refuse the session; both switches are removed unless
-`SKY_NETPLAY_TEST=1`. Use separate save and figure folders under `.scratch/` for each game.
+`ARKEYAN_NETPLAY_TEST=1`. Use separate save and figure folders under `.scratch/` for each game.
 
 ## Decisions (owner, 2026-11-08)
 1. **Shared camera in lockstep for 0.10.0; free exploration stays the goal.** 0.10.0 ships the game's own co-op (one

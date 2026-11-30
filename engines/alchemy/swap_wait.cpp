@@ -5,7 +5,7 @@
 // D3D's vertical blank callback at a pending swap's blank) until they are equal. The loop is inlined, so the hook is a
 // mid-instruction one at its top (config/<Game>.toml, `AlchemySwapWait`, r10 the swaps issued, r11 the device): while
 // a swap is still pending it waits for the next graphics interrupt's callback, then the loop reads the count as the
-// spin would. SKY_SWAP_WAIT=0 keeps the spin (to measure). A game whose config does not name it never calls it.
+// spin would. ARKEYAN_SWAP_WAIT=0 keeps the spin (to measure). A game whose config does not name it never calls it.
 #include "host/env.h"
 #include "kernel/video.h"
 #include "memory.h"
@@ -23,7 +23,7 @@ void AlchemySwapWait(PPCRegister& r10, PPCRegister& r11);
 void AlchemySwapWait(PPCRegister& r10, PPCRegister& r11)
 {
     static const bool wait = [] {
-        const char* v = skyenv::Get("SKY_SWAP_WAIT");
+        const char* v = skyenv::Get("ARKEYAN_SWAP_WAIT");
         return v == nullptr || v[0] != '0';
     }();
     if (!wait)

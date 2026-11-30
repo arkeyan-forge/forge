@@ -16,14 +16,14 @@ portal is in [portal.md](portal.md#mixed-portal-a-real-portal-and-virtual-seats)
 - **Transport** (`host/toybox_socket.*`): TCP on `127.0.0.1` only, a port the system chooses. Nothing outside the computer
   can connect (the listener is bound to the loopback, and a peer that is not 127.x is closed at once). On the same computer,
   only a program that can read the game's link file has the token: `toybox.link` in the game's data folder (beside
-  `portal.txt`: `SKY_SAVE_DIR`, else the player profile's folder, `PortalSessionFolder`), mode 0600, written at start and
+  `portal.txt`: `ARKEYAN_SAVE_DIR`, else the player profile's folder, `PortalSessionFolder`), mode 0600, written at start and
   removed at exit. A socket file or a named pipe would differ per system; loopback TCP is one code for macOS, Windows and
   Linux (Winsock: `ws2_32`). A listener on the loopback alone should raise no firewall prompt [?]: the tester checks it on
   Windows and macOS with the firewall on.
 - **One window at a time**: a second connection is answered `refused busy` and closed. A connection that does not say hello
   within 5 s is dropped, so a stray client cannot hold the place.
 - **A game without the launcher works as today**: nothing waits for the window; with no window connected the per-frame cost
-  is one atomic read (`toyboxremote::Connected`). `SKY_TOYBOX_LINK=0` turns the link off.
+  is one atomic read (`toyboxremote::Connected`). `ARKEYAN_TOYBOX_LINK=0` turns the link off.
 
 ## The messages (`host/toybox_link.h`, version 1)
 One line per message, tab-separated fields, `\n` at the end, at most 4096 bytes (a longer line closes the link). A field with
@@ -56,7 +56,7 @@ game is older: update it"); a game from before the link writes no link file, and
 - `ArkeyanToyboxLinkTest` (in `tools/test_all.sh --quick`): the messages both ways, lines split and too long, the link file and
   its mode, then the game's end on the loopback against a fake window: another version, a wrong token, a second window, the
   commands in order, the seats out, a window leaving and another coming, a flood, `bye` and the file removed. [V]
-- Arkeyan Launcher's `ArkeyanLauncherTest` (`SKY_LAUNCHER_TEST_TOYBOX_ONLY=1` for this part): its client against a fake game. [V]
+- Arkeyan Launcher's `ArkeyanLauncherTest` (`ARKEYAN_LAUNCHER_TEST_TOYBOX_ONLY=1` for this part): its client against a fake game. [V]
 - `LAUNCHER=<Arkeyan Launcher> tools/regress/toybox_window.sh [<game> ...]` (in `tools/test_all.sh` with `LAUNCHER` set):
   per game the launcher plays it with "Open with the game" ticked, its window puts a figure on Player 1 and Player 2, swaps
   them, takes one off and fills the game's own seat (Swap Force a swapper, Trap Team a trap, SuperChargers a vehicle), and

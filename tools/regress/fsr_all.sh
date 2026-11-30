@@ -1,13 +1,13 @@
 #!/bin/bash
 # FSR 3 in every game (docs/runtime/gpu/upscaling.md): each game whose disc is set (SSA_ISO, GIANTS_ISO, SWAPFORCE_ISO,
-# TRAPTEAM_ISO, SUPERCHARGERS_ISO, IMAGINATORS_ISO) plays its first level with SKY_UPSCALER=fsr3 at a 2560x1440 window.
+# TRAPTEAM_ISO, SUPERCHARGERS_ISO, IMAGINATORS_ISO) plays its first level with ARKEYAN_UPSCALER=fsr3 at a 2560x1440 window.
 # Checks per game: FSR's context is made ("[fsr] FSR 3.1 upscaler"), FSR never fails ("no longer upscaled"), no
 # "[guard]" line, frames written. SSA, Giants and Swap Force: one run each (~2 min, presses as in tools/test_all.sh);
 # Trap Team, SuperChargers and Imaginators: their own route scripts (trapteam_chapters.sh ~16 min, superchargers_lobby.sh
 # and imaginators_hub.sh ~9 min each) with FSR on, whose own checks must pass too.
 #
 #   tools/regress/fsr_all.sh [<game>...]     (default: every game whose disc is set)
-#   SKY_FSR_QUALITY=<preset> passes through; EXE_DIR=<dir> overrides build-<game>/ (build/ for SSA).
+#   ARKEYAN_FSR_QUALITY=<preset> passes through; EXE_DIR=<dir> overrides build-<game>/ (build/ for SSA).
 #
 # Every run is isolated (docs/getting-started/testing.md) under private/runs/fsr_all-<game>[...], through
 # ../gamelock.sh when it exists; it kills only its own pids. Exit 0: every check of every game passed.
@@ -15,7 +15,7 @@ set -u
 root=$(cd "$(dirname "$0")/../.." && pwd)
 games=("$@")
 [ ${#games[@]} -eq 0 ] && games=(ssa giants swapforce trapteam superchargers imaginators)
-export SKY_UPSCALER=fsr3 SKY_WINDOW_SIZE=2560x1440
+export ARKEYAN_UPSCALER=fsr3 ARKEYAN_WINDOW_SIZE=2560x1440
 fails=0
 ok() { echo "ok:   $1"; }
 bad() { echo "FAIL: $1"; fails=$((fails + 1)); }
@@ -49,10 +49,10 @@ play() {
     mkdir -p "$R/figures" "$R/save" "$R/data" "$R/shots"
     cp "$root/private/figures/new_14.sky" "$R/figures/" 2> /dev/null
     local run="env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-      SKYLANDERS_DATA='$R/data' SKY_SETTINGS='$R/none.ini' SKY_LAUNCHER_INI='$R/none.ini' SKY_COLLECTION='$R/figures' \
-      SKY_FIGURES='$R/figures' SKY_SAVE_DIR='$R/save' SKY_LOG='$R/game.log' SKY_LAUNCHER_NO_UPDATE_CHECK=1 \
-      SKY_SKIP_MOVIES=1 SKY_PORTAL=emulated SKY_PORTAL_PLACE=new_14.sky SKY_PRESS='$press' \
-      SKY_GPU_SNAPSHOT='$R/shots/s' SKY_GPU_SNAPSHOT_FROM=600 SKY_GPU_SNAPSHOT_EVERY=300 $* \
+      ARKEYAN_DATA='$R/data' ARKEYAN_SETTINGS='$R/none.ini' ARKEYAN_LAUNCHER_INI='$R/none.ini' ARKEYAN_COLLECTION='$R/figures' \
+      ARKEYAN_FIGURES='$R/figures' ARKEYAN_SAVE_DIR='$R/save' ARKEYAN_LOG='$R/game.log' ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 \
+      ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE=new_14.sky ARKEYAN_PRESS='$press' \
+      ARKEYAN_GPU_SNAPSHOT='$R/shots/s' ARKEYAN_GPU_SNAPSHOT_FROM=600 ARKEYAN_GPU_SNAPSHOT_EVERY=300 $* \
       nice \"\$0\" --vsync 0 --fps-limit 30 \"\$1\" > '$R/log' 2>&1 & pid=\$!
       (sleep $secs; kill \$pid; sleep 3; kill -9 \$pid) > /dev/null 2>&1 & timer=\$!
       wait \$pid; { kill \$timer && wait \$timer; } 2>/dev/null"
@@ -82,9 +82,9 @@ swapforce_press=$(awk 'BEGIN { for (t = 14; t <= 50; t += 2) printf "%sa:%d", (t
 
 for game in "${games[@]}"; do
     case $game in
-        ssa) [ -n "${SSA_ISO:-}" ] && play ssa 100 "$ssa_press" SKY_LEVEL=level_027 ;;
+        ssa) [ -n "${SSA_ISO:-}" ] && play ssa 100 "$ssa_press" ARKEYAN_LEVEL=level_027 ;;
         giants) [ -n "${GIANTS_ISO:-}" ] && play giants 100 "$(python3 -I "$root/tools/regress/giants_press.py" 100)" ;;
-        swapforce) [ -n "${SWAPFORCE_ISO:-}" ] && play swapforce 90 "$swapforce_press" SKY_PORTAL_PLACE=new:9 ;;
+        swapforce) [ -n "${SWAPFORCE_ISO:-}" ] && play swapforce 90 "$swapforce_press" ARKEYAN_PORTAL_PLACE=new:9 ;;
         trapteam) [ -n "${TRAPTEAM_ISO:-}" ] && route trapteam trapteam_chapters TRAPTEAM_ISO ;;
         superchargers) [ -n "${SUPERCHARGERS_ISO:-}" ] && route superchargers superchargers_lobby SUPERCHARGERS_ISO ;;
         imaginators) [ -n "${IMAGINATORS_ISO:-}" ] && route imaginators imaginators_hub IMAGINATORS_ISO ;;

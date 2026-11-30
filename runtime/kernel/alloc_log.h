@@ -5,11 +5,11 @@
 #include <cstdio>
 #include <ppc_context.h>
 
-// SKY_ALLOC_LOG=1 (test aid, docs/porting/debugging.md): every call of the allocation imports and of the imports the
+// ARKEYAN_ALLOC_LOG=1 (test aid, docs/porting/debugging.md): every call of the allocation imports and of the imports the
 // title is new to logs its arguments, thread and result. Nothing is read or logged when the variable is not set.
 inline bool AllocLogEnabled()
 {
-    static const bool enabled = skyenv::Get("SKY_ALLOC_LOG") != nullptr;
+    static const bool enabled = skyenv::Get("ARKEYAN_ALLOC_LOG") != nullptr;
     return enabled;
 }
 

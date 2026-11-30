@@ -428,8 +428,8 @@ namespace
         CHECK(disc.Open(iso));
         std::filesystem::path data = scratch / "hashed-icon";
         std::filesystem::remove_all(data);
-        SDL_setenv_unsafe("SKYLANDERS_DATA", data.string().c_str(), 1);
-        SDL_unsetenv_unsafe("SKY_PORTRAITS");
+        SDL_setenv_unsafe("ARKEYAN_DATA", data.string().c_str(), 1);
+        SDL_unsetenv_unsafe("ARKEYAN_PORTRAITS");
         auto hashOf = [](const art::alchemy::IgzFile& file, const art::alchemy::IgzFile::Picture& picture) -> uint64_t {
             hdtex::Source source;
             return hdtex::SourceOf(file, picture, source) ? source.hash : 0;

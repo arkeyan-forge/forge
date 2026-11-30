@@ -10,7 +10,7 @@ the worked example [../../porting/day1.md](../../porting/day1.md).
 disc .iso -(xdvdfs.py)-> default.xex -(xexdump)-> image.bin + xexdump.txt
   -(sigmatch + find_switch_tables.py)-> games/<id>/config/<Game>.toml + <Game>_switch_tables.toml
   -(XenonRecomp)-> private/<id>/ppc/ppc_*.cpp -(clang)-> the game code library, linked with the runtime
-disc shaders + embedded + run-time dump (SKY_DUMP_SHADERS) -(XenosRecomp)-> private/<id>/ppc/shader_cache.cpp
+disc shaders + embedded + run-time dump (ARKEYAN_DUMP_SHADERS) -(XenosRecomp)-> private/<id>/ppc/shader_cache.cpp
 ```
 On the developer's machine SSA's derive step is `tools/prepare_game.sh`; on the player's machine Arkeyan-Builder does the
 same for every game of the kit ([../arkeyan-builder.md](../arkeyan-builder.md)).

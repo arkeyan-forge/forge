@@ -1,6 +1,6 @@
 #!/bin/bash
 # The mouse in the F3 menu, its Commands page and the Toy Box (docs/runtime/host/gamemenu.md, "Commands"; toybox_ux.md), through
-# the Toy Box's own script (SKY_TOYBOX_SCRIPT: move=, click=, rclick=, wheel=). Spyro's Adventure, 24 figures in a scratch
+# the Toy Box's own script (ARKEYAN_TOYBOX_SCRIPT: move=, click=, rclick=, wheel=). Spyro's Adventure, 24 figures in a scratch
 # collection. F3 (the side panel); the pointer onto Settings (hover: the focus), a click (the page); a wheel tick down
 # (the list scrolls, the focus stays), nine Down keys (the focus to the FPS counter), the pointer onto VSync then the
 # FPS counter (each takes the focus), a click (the counter goes on), a wheel tick up (the list scrolls, the focus
@@ -12,7 +12,7 @@
 # Checks: the log lines, the focus after each scripted action, [ssa.input] mouse=1, mouse_b=Mouse Right, mouse_x=none, the
 # running game taking them; shots.
 #
-#   tools/regress/f3mouse.sh <disc image>        (Spyro's Adventure; SKY_LANGUAGE=fr for French)
+#   tools/regress/f3mouse.sh <disc image>        (Spyro's Adventure; ARKEYAN_LANGUAGE=fr for French)
 #   EXE=<game executable>   default build/ArkeyanRuntime/Skylanders Spyro's Adventure
 #
 # Everything is under private/runs/commands/mouse/. Automatically wraps the whole run in ../gamelock.sh.
@@ -54,10 +54,10 @@ cancel_run() {
 }
 trap cancel_run INT TERM HUP
 ( cd "$r" && run_timed 56 env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk \
-    SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null SKY_SETTINGS="$r/launcher.ini" SKY_LAUNCHER_INI="$r/launcher.ini" \
-    SKY_COLLECTION="$r/collection" SKY_SAVE_DIR="$r/save" SKYLANDERS_DATA="$r/data" SKY_LOG="$r/game.log" \
-    SKY_REPORT_DIR="$r/report" SKY_LAUNCHER_LOG_DIR="$r/logs" SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_SKIP_MOVIES=1 \
-    SKY_PORTAL=emulated SKY_TOYBOX_SHOTS="$r/m" SKY_TOYBOX_SCRIPT="$menu,$page,$toybox" \
+    SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null ARKEYAN_SETTINGS="$r/launcher.ini" ARKEYAN_LAUNCHER_INI="$r/launcher.ini" \
+    ARKEYAN_COLLECTION="$r/collection" ARKEYAN_SAVE_DIR="$r/save" ARKEYAN_DATA="$r/data" ARKEYAN_LOG="$r/game.log" \
+    ARKEYAN_REPORT_DIR="$r/report" ARKEYAN_LAUNCHER_LOG_DIR="$r/logs" ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_SKIP_MOVIES=1 \
+    ARKEYAN_PORTAL=emulated ARKEYAN_TOYBOX_SHOTS="$r/m" ARKEYAN_TOYBOX_SCRIPT="$menu,$page,$toybox" \
     nice "$exe" "$iso" > "$r/m.out" 2>&1 ) &
 runner=$!
 wait "$runner"

@@ -2,7 +2,7 @@
 # Proves that a kit-built game, and the Arkeyan-Builder that builds it, write nothing outside their scratch folders (macOS):
 # the player's real data folder ("Skylanders" in Application Support, docs/getting-started/testing.md, "Kit isolation")
 # stays as it was. A kit-built game is the one a player runs: Arkeyan-Builder links it and runs it once headless (movie
-# shaders), then the installed app is started. Neither run gets SKYLANDERS_DATA or SKY_LOG from the environment of
+# shaders), then the installed app is started. Neither run gets ARKEYAN_DATA or ARKEYAN_LOG from the environment of
 # Arkeyan-Builder itself (the game's scratch variables are set for the second run only): Arkeyan-Builder must isolate its own run.
 #
 #   tools/regress/kit_isolation.sh <ssa|giants|swapforce> <disc image> [seconds the installed game runs, default 40]
@@ -42,9 +42,9 @@ status=$?
 
 echo "== the installed game, ${seconds} s"
 env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-    SKYLANDERS_DATA="$scratch/data" SKY_SETTINGS="$scratch/none.ini" SKY_LAUNCHER_INI="$scratch/none.ini" \
-    SKY_COLLECTION="$scratch/collection" SKY_SAVE_DIR="$scratch/save" SKY_LOG="$scratch/game.log" SKY_SKIP_MOVIES=1 \
-    SKY_PORTAL=none nice sandbox-exec -f "$profile" "$scratch/game/$runtime.app/Contents/MacOS/$runtime" "$iso" \
+    ARKEYAN_DATA="$scratch/data" ARKEYAN_SETTINGS="$scratch/none.ini" ARKEYAN_LAUNCHER_INI="$scratch/none.ini" \
+    ARKEYAN_COLLECTION="$scratch/collection" ARKEYAN_SAVE_DIR="$scratch/save" ARKEYAN_LOG="$scratch/game.log" ARKEYAN_SKIP_MOVIES=1 \
+    ARKEYAN_PORTAL=none nice sandbox-exec -f "$profile" "$scratch/game/$runtime.app/Contents/MacOS/$runtime" "$iso" \
     > "$scratch/run.log" 2>&1 &
 pid=$!
 for _ in $(seq "$seconds"); do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
@@ -52,7 +52,7 @@ kill "$pid" 2>/dev/null; sleep 2; kill -9 "$pid" 2>/dev/null # our own PID only
 wait "$pid" 2>/dev/null
 
 echo "== checks"
-[ -s "$scratch/game.log" ] || bad "SKY_LOG got no log: $scratch/game.log"
+[ -s "$scratch/game.log" ] || bad "ARKEYAN_LOG got no log: $scratch/game.log"
 head -1 "$scratch/game.log" | grep -qF "[log] $scratch/game.log" || bad "the log's first line is not the scratch path: $(head -1 "$scratch/game.log")"
 # No log of either run (nor Arkeyan-Builder's headless run of the game) names a real folder.
 leaks=$(grep -rlF "$support/" "$scratch/arkeyan-builder.log" "$scratch/run.log" "$scratch/game.log" "$scratch/game/arkeyan-work/movies" 2>/dev/null)
@@ -63,7 +63,7 @@ for name in Skylanders SSARecomp Skylauncher; do
     changed=$(find "$support/$name" -newer "$scratch/start" 2>/dev/null | head -5)
     [ -z "$changed" ] || bad "written in the real $name folder: $(echo "$changed" | tr '\n' ' ')"
 done
-# Arkeyan-Builder's headless run wrote its log (SKY_LOG) in its work folder.
+# Arkeyan-Builder's headless run wrote its log (ARKEYAN_LOG) in its work folder.
 [ -s "$scratch/game/arkeyan-work/movies/runtime.log" ] || echo "note: no movies/runtime.log: the headless run was skipped, so only the installed game was checked"
 if [ $fail -eq 0 ]; then echo "PASS: $game's kit-built game wrote only under $scratch"; else echo "FAIL (logs in $scratch)"; fi
 exit $fail

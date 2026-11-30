@@ -1,6 +1,6 @@
 #!/bin/bash
 # The mouse in Spyro's Adventure's own menus (docs/runtime/xbox360/input.md, "Mouse"), through the Toy Box's script
-# (SKY_TOYBOX_SCRIPT: move=, click=, canvas pixels) with the mouse switch off: from the title to level_027 with clicks
+# (ARKEYAN_TOYBOX_SCRIPT: move=, click=, canvas pixels) with the mouse switch off: from the title to level_027 with clicks
 # only (the title, the autosave notice, Skyland Adventures, Start a New Game, the second slot), B through the level's
 # opening scene, then START: in the pause menu the pointer onto Collections and Options (each takes the focus), a
 # click on Objectives (the focus, then Accept), B back and START out of it.
@@ -15,8 +15,8 @@ set -u
 set -o pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 # Lock the entire run, including setup, watchdog and validation. The marker is private to the wrapper invocation.
-if [ "${SSA_MENU_MOUSE_LOCKED:-}" != 1 ]; then
-    exec "$root/../gamelock.sh" env SSA_MENU_MOUSE_LOCKED=1 bash "$root/tools/regress/ssa_menu_mouse.sh" "$@"
+if [ "${ARKEYAN_MENU_MOUSE_LOCKED:-}" != 1 ]; then
+    exec "$root/../gamelock.sh" env ARKEYAN_MENU_MOUSE_LOCKED=1 bash "$root/tools/regress/ssa_menu_mouse.sh" "$@"
 fi
 . "$root/tools/regress/pid_timer.sh"
 iso=${1:-}
@@ -46,11 +46,11 @@ cancel_run() {
 }
 trap cancel_run INT TERM HUP
 ( cd "$r" && run_timed 112 env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk \
-    SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null SKY_SETTINGS="$r/launcher.ini" SKY_LAUNCHER_INI="$r/launcher.ini" \
-    SKY_COLLECTION="$r/collection" SKY_SAVE_DIR="$r/save" SKYLANDERS_DATA="$r/data" SKY_LOG="$r/game.log" \
-    SKY_REPORT_DIR="$r/report" SKY_LAUNCHER_LOG_DIR="$r/logs" SKY_LAUNCHER_NO_UPDATE_CHECK=1 SKY_SKIP_MOVIES=1 \
-    SKY_PORTAL=emulated SKY_PORTAL_PLACE=new_14.sky SKY_TOYBOX_SHOTS="$r/m" SKY_TOYBOX_SCRIPT="$front,$pause" \
-    SKY_PRESS="$press" nice "$exe" "$iso" > "$r/m.out" 2>&1 ) &
+    SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null ARKEYAN_SETTINGS="$r/launcher.ini" ARKEYAN_LAUNCHER_INI="$r/launcher.ini" \
+    ARKEYAN_COLLECTION="$r/collection" ARKEYAN_SAVE_DIR="$r/save" ARKEYAN_DATA="$r/data" ARKEYAN_LOG="$r/game.log" \
+    ARKEYAN_REPORT_DIR="$r/report" ARKEYAN_LAUNCHER_LOG_DIR="$r/logs" ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_SKIP_MOVIES=1 \
+    ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE=new_14.sky ARKEYAN_TOYBOX_SHOTS="$r/m" ARKEYAN_TOYBOX_SCRIPT="$front,$pause" \
+    ARKEYAN_PRESS="$press" nice "$exe" "$iso" > "$r/m.out" 2>&1 ) &
 runner=$!
 wait "$runner"
 run_status=$?

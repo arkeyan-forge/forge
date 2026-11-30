@@ -37,7 +37,7 @@ namespace d3d
         return { float(low), float(high) };
     }
 
-    // SKY_TEXTURE_PACK_TINT (docs/porting/debugging.md): one level of a replacement in a single colour, its alpha kept,
+    // ARKEYAN_TEXTURE_PACK_TINT (docs/porting/debugging.md): one level of a replacement in a single colour, its alpha kept,
     // to see on screen where that level is sampled. BC1, BC2, BC3 and RGBA8 levels; BC4 and BC5 (one or two channels:
     // masks, normal maps) stay as they are. `rgb565` for the block formats, `rgba` (red in the low byte) for RGBA8.
     inline void TintLevel(dds::Format format, std::vector<uint8_t>& data, uint16_t rgb565, uint32_t rgba)

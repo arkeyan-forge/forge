@@ -29,7 +29,7 @@ On a Linux desktop without Docker: install the Dockerfile's packages, then `tool
 ## Tested (container, lavapipe)
 `tools/linux/smoke_test.sh <iso> <out> [seconds]`: SDL's offscreen video driver (which gives plume a Vulkan swapchain
 over lavapipe; Xvfb not needed), disk audio to /dev/null, the fast recipe, one frame's resolves dumped at
-`SKY_DUMP_FRAME` seconds.
+`ARKEYAN_DUMP_FRAME` seconds.
 - arm64, 120 s: `[gpu] Vulkan on llvmpipe (LLVM 20.1.2, 128 bits), swapchain output`, 1118 shaders, no fault,
   level_027 loaded; 17 fps on the title, **2.6 fps in the level** (~4000 draws, CPU renderer). The frame at 30 s is the
   level's fly-in cutscene, correctly drawn.
@@ -54,7 +54,7 @@ image of the Docker host's architecture: arm64 on an Apple silicon Mac) with zig
   lavapipe), no fault. Giants first faulted at start on x86 like Windows (the XenonRecomp jump-table index,
   [../../tools/toolchain/xenonrecomp.md](../../tools/toolchain/xenonrecomp.md)); fixed.
 - **Swap Force** (2026-10-27) [SwapForce]: `KIT_GAMES="ssa giants swapforce" tools/make_kit.sh linux` (the variable is passed into the
-  container now), then `SKY_PORTAL_PLACE=new:9 tools/linux/kit_test.sh ssa-player-ubuntu24 ...` with an A every 3 s: built from its disc to
+  container now), then `ARKEYAN_PORTAL_PLACE=new:9 tools/linux/kit_test.sh ssa-player-ubuntu24 ...` with an A every 3 s: built from its disc to
   `@done` and ran to `tutorial_a.pak` and `eruptor.pak` at ~2 fps on lavapipe, no fault
   ([../../../games/swapforce/docs/status.md](../../../games/swapforce/docs/history.md), "Installing Swap Force").
 - **SuperChargers and Imaginators** (2026-11-05) [V]: `GAME=<id> tools/build_linux.sh <disc> --arch amd64` (x86-64-v2, in
@@ -75,15 +75,15 @@ image of the Docker host's architecture: arm64 on an Apple silicon Mac) with zig
   translated shape, x86-64 under Rosetta: 424 s at the baseline, 0.43 s at v2 (Rosetta exaggerates the scalar fallback;
   the direction holds on real CPUs). Windows is already `btver2` (AVX, F16C, MOVBE), macOS arm64 is `apple-m1`
   (the compiler's default). Not yet built into a kit and run on Linux (Docker only checked that zig accepts the flag).
-- Frame snapshots: `SKY_GPU_SNAPSHOT` needs an offscreen output whose image can be read back; on Linux SDL's offscreen
-  driver gives a swapchain, so use `SKY_DUMP_FRAME` (as `smoke_test.sh` does).
+- Frame snapshots: `ARKEYAN_GPU_SNAPSHOT` needs an offscreen output whose image can be read back; on Linux SDL's offscreen
+  driver gives a swapchain, so use `ARKEYAN_DUMP_FRAME` (as `smoke_test.sh` does).
 - smol-v: the cache's SPIR-V is smol-v-encoded; `gpu/draw.cpp` decodes it before `createShader` (lavapipe crashed in
   the first game pipeline until then: the Vulkan path for game draws had never run before).
 - Bink movies in the GPU path need the run-time shader dump (`--shader-dump`); the container tests used
-  `SKY_SKIP_MOVIES=1`. **Giants' intro movies on Linux** (2026-11-09, issue #20: black with sound on a GT 1030, Wayland):
+  `ARKEYAN_SKIP_MOVIES=1`. **Giants' intro movies on Linux** (2026-11-09, issue #20: black with sound on a GT 1030, Wayland):
   the kit's Giants in `ssa-player-ubuntu24` (lavapipe) has its 50 Bink shaders, draws the movie (vertex
   `713ECCBD13012EB2`, pixel `5E30C1E437323CA5`, three `k_8_8_8_8_AS_16_16_16_16` planes) and presents it lit
-  (`SKY_PRESENT_PROBE=30`: 9 to 46 % of the pixels lit in the logo, 100 % in the second) windowed, fullscreen and at
+  (`ARKEYAN_PRESENT_PROBE=30`: 9 to 46 % of the pixels lit in the logo, 100 % in the second) windowed, fullscreen and at
   resolution scale 2 [V]; MoltenVK with the validation layer and synchronization validation: no error, no hazard during
   both movies [V]. Not reproduced, so not fixed [?]. Each movie now logs `[movie] 3 s in: the presented frame ... has N %
   of its pixels lit`: on the player's machine, 0 % means the game's drawing is black on that GPU (then a capture of the

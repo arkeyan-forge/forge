@@ -4,9 +4,9 @@
 #   tools/pipelines/ending.sh <ssa|giants|swapforce> <disc .iso> <work dir>
 #
 # SSA: tools/pipelines/ssa_ending.sh (the start-up movies are swapped for the ending and the credits roll with
-# SKY_MOVIE_SWAP; ~11 min, ENDING_SECONDS).
+# ARKEYAN_MOVIE_SWAP; ~11 min, ENDING_SECONDS).
 # Giants: the disc has no credits movie (movies\ holds the logos and the story movies); its credits are the
-# Credits_Giants level. The run loads that level with SKY_LEVEL and plays it for ENDING_SECONDS (default 180), then asks
+# Credits_Giants level. The run loads that level with ARKEYAN_LEVEL and plays it for ENDING_SECONDS (default 180), then asks
 # for the level's .arc in the log and no fault.
 # Swap Force: the disc has no credits movie by name either (its .bk2 files are story, zone and Soul Gem movies;
 # SW_GrandFinale is the finale, not a credits roll), so this stops with exit 2 and says so: no movie is guessed.
@@ -52,10 +52,10 @@ case $game in
         [ -f "$root/private/figures/new_14.sky" ] && cp "$root/private/figures/new_14.sky" "$work/figures/"
         press=$(python3 -I "$root/tools/regress/giants_press.py" "$seconds")
         env SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null \
-            SKYLANDERS_DATA="$work/data" SKY_SETTINGS="$work/none.ini" SKY_LAUNCHER_INI="$work/none.ini" \
-            SKY_COLLECTION="$work/figures" SKY_FIGURES="$work/figures" SKY_SAVE_DIR="$work/save" \
-            SKY_LOG="$work/game.log" SKY_FRAME_TIMES="$work/frames.txt" SKY_SKIP_MOVIES=1 SKY_PRESS="$press" \
-            SKY_PORTAL=emulated SKY_PORTAL_PLACE=new_14.sky SKY_LEVEL=credits_giants \
+            ARKEYAN_DATA="$work/data" ARKEYAN_SETTINGS="$work/none.ini" ARKEYAN_LAUNCHER_INI="$work/none.ini" \
+            ARKEYAN_COLLECTION="$work/figures" ARKEYAN_FIGURES="$work/figures" ARKEYAN_SAVE_DIR="$work/save" \
+            ARKEYAN_LOG="$work/game.log" ARKEYAN_FRAME_TIMES="$work/frames.txt" ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS="$press" \
+            ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE=new_14.sky ARKEYAN_LEVEL=credits_giants \
             nice "$exe" --vsync 0 --fps-limit 60 "$iso" > "$work/log" 2>&1 & pid=$!
         elapsed=0
         while kill -0 $pid 2>/dev/null && [ $elapsed -lt "$seconds" ]; do sleep 1; elapsed=$((elapsed + 1)); done

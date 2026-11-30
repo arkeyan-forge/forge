@@ -28,17 +28,18 @@ namespace gameoptions
     {
         if (netplay::Online())
         {
-            // A scripted test of a session sets SKY_NETPLAY_TEST=1 on both games, so its switches are the same on both.
-            const char* testing = skyenv::Get("SKY_NETPLAY_TEST");
+            // A scripted test of a session sets ARKEYAN_NETPLAY_TEST=1 on both games, so its switches are the same on both.
+            const char* testing = skyenv::Get("ARKEYAN_NETPLAY_TEST");
             const bool test = testing != nullptr && std::string_view(testing) == "1";
-            // These switches inject host choices into guest execution before any guest thread starts. Pads (SKY_PRESS*)
+            // These switches inject host choices into guest execution before any guest thread starts. Pads (ARKEYAN_PRESS*)
             // and the Toy Box's script are not among them: they reach the game as exchanged inputs and portal events.
-            constexpr const char* Blocked[] = { "SKY_LEVEL", "SKY_LEVEL_FROM", "SKY_NEXT_LEVEL", "SKY_MOVIE_SWAP",
-                "SKY_SKIP_MOVIES", "SKY_CLOCK_STEP", "SKY_FPS_TEST_LATE_MS", "SKY_HOST_LZMA", "SKY_SWAP_WAIT",
-                "SKY_TEST_READ_FAIL", "SKY_RESOLVE_DEFER", "SKY_CLEAR_NEW_TEXTURES", "SKY_SKIP_PS", "SKY_PORTAL_MODEL",
-                "SKY_TOYBOX_CLOCK", "SKY_TOYBOX_REAL_VIEW", "SKY_CRASH_TEST", "SKY_NETPLAY_TEST_DESYNC",
-                "SKY_NETPLAY_TEST_NET", "SKY_NETPLAY_TEST_SLOW", "SKY_NETPLAY_TEST_DEPTH_NOISE",
-                "SKY_NETPLAY_TEST_XMA_NATIVE", "SKY_NETPLAY_TEST_HOST_RANDOM" };
+            constexpr const char* Blocked[] = { "ARKEYAN_LEVEL", "ARKEYAN_LEVEL_FROM", "ARKEYAN_NEXT_LEVEL",
+                "ARKEYAN_MOVIE_SWAP", "ARKEYAN_SKIP_MOVIES", "ARKEYAN_CLOCK_STEP", "ARKEYAN_FPS_TEST_LATE_MS",
+                "ARKEYAN_HOST_LZMA", "ARKEYAN_SWAP_WAIT", "ARKEYAN_TEST_READ_FAIL", "ARKEYAN_RESOLVE_DEFER",
+                "ARKEYAN_CLEAR_NEW_TEXTURES", "ARKEYAN_SKIP_PS", "ARKEYAN_PORTAL_MODEL", "ARKEYAN_TOYBOX_CLOCK",
+                "ARKEYAN_TOYBOX_REAL_VIEW", "ARKEYAN_CRASH_TEST", "ARKEYAN_NETPLAY_TEST_DESYNC",
+                "ARKEYAN_NETPLAY_TEST_NET", "ARKEYAN_NETPLAY_TEST_SLOW", "ARKEYAN_NETPLAY_TEST_DEPTH_NOISE",
+                "ARKEYAN_NETPLAY_TEST_XMA_NATIVE", "ARKEYAN_NETPLAY_TEST_HOST_RANDOM" };
             for (const char* variable : Blocked)
             {
                 if (test)
@@ -48,7 +49,7 @@ namespace gameoptions
                         Unset(spelling.c_str());
             }
             // The launcher gives both games the host's Nightmare choice; the guest's own settings do not count.
-            const char* nightmare = skyenv::Get("SKY_NIGHTMARE_FROM_START");
+            const char* nightmare = skyenv::Get("ARKEYAN_NIGHTMARE_FROM_START");
             settings.nightmareFromStart = nightmare != nullptr && std::string_view(nightmare) == "1";
             if (!test)
                 settings.skipIntroMovies = false;

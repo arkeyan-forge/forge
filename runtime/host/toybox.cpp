@@ -92,7 +92,7 @@ namespace
     bool g_pinKey;
     bool g_mouseHeld; // a hold button pressed with the mouse             // F2 held on the wheel: pin
 
-    // SKY_TOYBOX_SCRIPT.
+    // ARKEYAN_TOYBOX_SCRIPT.
     struct ScriptStep
     {
         uint64_t at;
@@ -444,11 +444,11 @@ namespace
 
     // --- Script ----------------------------------------------------------------------------------------------------
 
-    // Screenshot of what was last presented (offscreen output only): <SKY_TOYBOX_SHOTS>_<n>.png, or _<name>.png.
+    // Screenshot of what was last presented (offscreen output only): <ARKEYAN_TOYBOX_SHOTS>_<n>.png, or _<name>.png.
     void SaveShot(const std::string& name)
     {
         static int count;
-        const char* prefix = skyenv::Get("SKY_TOYBOX_SHOTS");
+        const char* prefix = skyenv::Get("ARKEYAN_TOYBOX_SHOTS");
         std::vector<uint32_t> rgba;
         uint32_t width, height;
         if (!gpu::ReadbackOutput(rgba, width, height))
@@ -481,14 +481,14 @@ namespace
         return 0;
     }
 
-    // SKY_TOYBOX_SCRIPT's "prompt=1" / "prompt=2d" / "prompt=1v": the game asks that player for a Skylander for 3 s (d: and
+    // ARKEYAN_TOYBOX_SCRIPT's "prompt=1" / "prompt=2d" / "prompt=1v": the game asks that player for a Skylander for 3 s (d: and
     // says its Skylander died; v: for a vehicle instead), as if ReadPortalPrompt said it, and "level": a level starts
     // (game::LevelStarted): the out of health test.
     portalprompt::Prompt g_testPrompt;
     uint64_t g_testPromptUntil = 0;
     int g_testLevels = 0;
 
-    // SKY_TOYBOX_SCRIPT="F6:100,Right:101,type=Ace:103,shot:104,pad=back*0.8:110": items at times in seconds since
+    // ARKEYAN_TOYBOX_SCRIPT="F6:100,Right:101,type=Ace:103,shot:104,pad=back*0.8:110": items at times in seconds since
     // launch. A key name (SDL_GetKeyFromName; "shift+Right") is pressed and released; "down=Tab" / "up=Tab" press or
     // release only; "type=<text>" types; "shot" or "shot=<name>" saves a screenshot; "pad=back+lright*0.8" holds pad
     // buttons (a b x y back start lb rb up down left right, lup ldown lleft lright for the stick) for 0.8 s (0.15 s
@@ -500,7 +500,7 @@ namespace
     // (host/portal_script.h).
     void LoadScript()
     {
-        const char* script = skyenv::Get("SKY_TOYBOX_SCRIPT");
+        const char* script = skyenv::Get("ARKEYAN_TOYBOX_SCRIPT");
         if (script == nullptr)
             return;
         std::string text = script;
@@ -549,24 +549,24 @@ namespace
             model.seat, toybox::HoverTarget().c_str());
     }
 
-    // SKY_TOYBOX_CLOCK=frames: the script's times and its pad and key holds count the frames the game presented, 30 a
+    // ARKEYAN_TOYBOX_CLOCK=frames: the script's times and its pad and key holds count the frames the game presented, 30 a
     // second, instead of the wall clock: a recorded route keeps its pace on a machine too busy for 30 fps, where the
     // game itself slows down frame by frame.
     uint64_t ScriptClock()
     {
         static const bool frames = [] {
-            const char* clock = skyenv::Get("SKY_TOYBOX_CLOCK");
+            const char* clock = skyenv::Get("ARKEYAN_TOYBOX_CLOCK");
             return clock != nullptr && strcmp(clock, "frames") == 0;
         }();
         return frames ? gpu::FramesPresented() * 1'000'000'000ull / 30 : SDL_GetTicksNS();
     }
 
-    // SKY_TOYBOX_SCRIPT_FILE=<file>: lines appended to the file while the game runs are script items run at once, or
+    // ARKEYAN_TOYBOX_SCRIPT_FILE=<file>: lines appended to the file while the game runs are script items run at once, or
     // "+<seconds> <item>" that many seconds of the script's clock after the line is read: a live run steered from
-    // outside, as SKY_PRESS_FILE does for the pad, or a route started at a moment the caller sees in the log.
+    // outside, as ARKEYAN_PRESS_FILE does for the pad, or a route started at a moment the caller sees in the log.
     void ReadScriptFile(uint64_t clock)
     {
-        static const char* path = skyenv::Get("SKY_TOYBOX_SCRIPT_FILE");
+        static const char* path = skyenv::Get("ARKEYAN_TOYBOX_SCRIPT_FILE");
         static size_t offset = 0;
         static uint64_t lastCheck = 0;
         uint64_t now = SDL_GetTicksNS();
@@ -816,8 +816,8 @@ void ToyboxInit(SDL_Window* window)
         fprintf(stderr, "[toybox] unavailable: the fonts did not load\n");
         return;
     }
-    // SKY_TOYBOX_REAL_VIEW=1 (test aid): the real portal's read-only seats, from the emulated portal's traffic.
-    const char* realView = skyenv::Get("SKY_TOYBOX_REAL_VIEW");
+    // ARKEYAN_TOYBOX_REAL_VIEW=1 (test aid): the real portal's read-only seats, from the emulated portal's traffic.
+    const char* realView = skyenv::Get("ARKEYAN_TOYBOX_REAL_VIEW");
     M().Init(!PortalIsEmulated() || (realView != nullptr && *realView != '\0'));
     g_enabled = true;
     LoadScript();

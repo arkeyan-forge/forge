@@ -74,7 +74,8 @@ namespace portal_usb
 #ifdef __APPLE__
     bool LoadIokit(Api& usb); // host/portal_usb_mac.cpp
 #else
-    bool LoadLibusb(Api& usb); // host/portal_usb.cpp: libusb-1.0 loaded at run time (SKY_LIBUSB, then the usual names)
+    bool LoadLibusb(
+        Api& usb); // host/portal_usb.cpp: libusb-1.0 loaded at run time (ARKEYAN_LIBUSB, then the usual names)
 #endif
 #ifdef _WIN32
     bool LoadWinusb(Api& usb); // host/portal_usb_win.cpp: WinUSB devices, through Windows' own winusb.dll
@@ -363,7 +364,7 @@ namespace portal_usb
         return text + tail;
     }
 
-    // The first packets of a connection each way, for a player's log; all of them with SKY_PORTAL_LOG. Thread safe
+    // The first packets of a connection each way, for a player's log; all of them with ARKEYAN_PORTAL_LOG. Thread safe
     // (the title writes, the reader reads and acknowledges).
     class PacketTrace
     {
@@ -381,7 +382,7 @@ namespace portal_usb
             std::string line =
                 std::string(out ? "out " : "in ") + std::to_string(index) + ": " + PacketHex(bytes, size);
             if (index == Logged && !all)
-                line += " (later packets: SKY_PORTAL_LOG=1)";
+                line += " (later packets: ARKEYAN_PORTAL_LOG=1)";
             return line;
         }
 
@@ -617,7 +618,7 @@ namespace portal_usb
 
     // Whether Arkeyan can reach the portal through the driver Windows bound to it; empty when it can (issue #19: the
     // portals a player had bound to WinUSB or libusbK with a tool such as Zadig, as some emulators ask, are no HID
-    // devices any more). `libusb`: libusb-1.0.dll was found (SKY_LIBUSB), which also opens libusbK and libusb0 devices.
+    // devices any more). `libusb`: libusb-1.0.dll was found (ARKEYAN_LIBUSB), which also opens libusbK and libusb0 devices.
     //   HID portals: Windows' HID driver, or WinUSB (0.9.6: the HID backend then sends the commands as SET_REPORT and
     //   reads the interrupt IN endpoint through winusb.dll); any other driver is removed (WindowsDriverRemoval).
     //   Xbox 360 portals: Arkeyan opens WinUSB devices itself (host/portal_usb_win.cpp); no driver Windows binds by

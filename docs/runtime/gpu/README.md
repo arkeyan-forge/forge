@@ -46,8 +46,8 @@ written back when a game hook says the CPU is about to read it, `d3d/resolve_wri
   `gpu_<case>_{actual,expected}.ppm`. Its "producers" case presents on one thread while another fills the buffer cache
   (the main thread and the game's render thread before the first frame; [renderer_threads.md](renderer_threads.md)).
 - A game run with `SDL_VIDEO_DRIVER=offscreen` runs the whole GPU path into an offscreen target;
-  `SKY_GPU_SNAPSHOT=<prefix>` saves every 300th presented image read back from the GPU (`SKY_GPU_SNAPSHOT_EVERY`,
-  `SKY_GPU_SNAPSHOT_FROM`; `runtime/host/display.cpp`). Capture and dump tools: [debugging.md](../../porting/debugging.md).
+  `ARKEYAN_GPU_SNAPSHOT=<prefix>` saves every 300th presented image read back from the GPU (`ARKEYAN_GPU_SNAPSHOT_EVERY`,
+  `ARKEYAN_GPU_SNAPSHOT_FROM`; `runtime/host/display.cpp`). Capture and dump tools: [debugging.md](../../porting/debugging.md).
 - A live resize in a real window (macOS): `tools/perf/resize_run.sh` ("Window and resize" below).
 - The pipeline baseline and the level tours: [pipeline_cache.md](pipeline_cache.md),
   [testing.md](../../getting-started/testing.md).
@@ -93,7 +93,7 @@ reported nothing: every command was valid, a wait was never satisfied.
 [wait s] [drag s] [env...]` runs the game isolated, then `tools/perf/live_resize.swift` brings it to the front and
 drags its bottom-right corner (shrinks and grows it twice by up to 240 points, then holds the button still), capturing
 **only the game window** (`screencapture -l`); it prints the capture widths (did the window really change size?) and the
-frame gaps before, during and after the drag from `SKY_FRAME_TIMES`. The mouse moves for the drag's seconds: the
+frame gaps before, during and after the drag from `ARKEYAN_FRAME_TIMES`. The mouse moves for the drag's seconds: the
 terminal needs the Accessibility permission. `SAMPLE=1` samples the game for 3 s after the drag.
 Results (M1 Pro, scale 2, vsync, limit 60, a 6 s drag, load average 10-30 with builds running):
 

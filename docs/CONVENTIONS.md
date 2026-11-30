@@ -31,7 +31,7 @@ bounds from the active layout. A new target whose sources include it calls `arke
 | Constants (`constexpr`) | PascalCase, no prefix | `GuestMemorySize`, `PhysicalWindowsBase` |
 | Guest functions | `sub_XXXXXXXX` only through `GAME_HOOK(Name)` / `GAME_IMP(Name)` | `GAME_HOOK(PresentSwap)` |
 | Guest data addresses | `constexpr uint32_t` in `namespace game`, in `games/<id>/addresses.h` | `game::DeviceGlobal` |
-| Env variables | `SKY_` + UPPER_SNAKE | `SKY_DUMP_FRAME` |
+| Env variables | `ARKEYAN_` + UPPER_SNAKE | `ARKEYAN_DUMP_FRAME` |
 | Files | snake_case | `portal_backends.cpp` |
 
 ## Outside code
@@ -64,7 +64,7 @@ The Xenia-derived parts already in `runtime/` stay as they are, with their attri
 - A state the console cannot reach: `abort()` with a `[tag]` message, never a silent `return 0`.
 - A recoverable state: log once per cause (a `static` seen-set, like `indirect_call_guard.cpp`), then continue.
 - Logs: `[tag] message` on stderr, one line, no trailing period; tags are short and stable (`[gpu]`, `[portal]`,
-  `[video]`, `[guard]`). No log in a per-frame path unless it is behind a `SKY_*` variable.
+  `[video]`, `[guard]`). No log in a per-frame path unless it is behind a `ARKEYAN_*` variable.
 - `assert()` only for programmer errors; it is gone in release builds.
 
 ## C++

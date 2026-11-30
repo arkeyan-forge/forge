@@ -4,7 +4,7 @@ tools/regress/coverage_all.sh under the game lock; it is not a user-facing comma
 
   coverage_run.py <game> <disc> <run dir> <route> <arg> [--play S] [--fsr] [--seed DIR] [--save-to DIR]
 
-Routes: level (SKY_LEVEL=<arg>), hero (SSA: SKY_NEXT_LEVEL=<arg>, the game starts the level itself, so the Skylander
+Routes: level (ARKEYAN_LEVEL=<arg>), hero (SSA: ARKEYAN_NEXT_LEVEL=<arg>, the game starts the level itself, so the Skylander
 spawns), cali (Giants: Heroic Challenge entry <arg> chosen at Cali on the hub, with an unlocked save in --seed),
 battle (SSA Battle Mode, <arg> = "<mode keys>/<arena index>"), credits (<arg> = movies or a level), figures (<arg> = a
 list file: label, dump files, toy types; each figure is put on the portal in turn while the hero plays), seed (a new
@@ -57,7 +57,7 @@ def exe_of(game):
 
 
 def camel(level):
-    """level_hub -> Level_Hub, pvp_level_001 -> PvP_Level_001: SKY_NEXT_LEVEL's names (tour_ssa_story.sh)."""
+    """level_hub -> Level_Hub, pvp_level_001 -> PvP_Level_001: ARKEYAN_NEXT_LEVEL's names (tour_ssa_story.sh)."""
     name = "_".join(word[:1].upper() + word[1:] for word in level.split("_"))
     return name.replace("Pvp_", "PvP_")
 
@@ -101,23 +101,23 @@ class Run:
         open(self.presses, "w").close()
         open(self.script, "w").close()
         self.env = dict(os.environ)
-        for key in [k for k in self.env if k.startswith(("SKY_", "SSA_"))]:
+        for key in [k for k in self.env if k.startswith(("ARKEYAN_", "SKY_", "SSA_"))]:
             del self.env[key]
         self.env.update({
             "SDL_VIDEO_DRIVER": "offscreen", "SDL_AUDIO_DRIVER": "disk", "SDL_AUDIO_DISK_OUTPUT_FILE": "/dev/null",
-            "SKYLANDERS_DATA": os.path.join(rundir, "data"), "SKY_SETTINGS": os.path.join(rundir, "none.ini"),
-            "SKY_LAUNCHER_INI": os.path.join(rundir, "none.ini"),
-            "SKY_COLLECTION": os.path.join(rundir, "collection"), "SKY_FIGURES": os.path.join(rundir, "collection"),
-            "SKY_SAVE_DIR": os.path.join(rundir, "save"), "SKY_LOG": self.log, "SKY_FRAME_TIMES": self.frames,
-            "SKY_LAUNCHER_NO_UPDATE_CHECK": "1", "SKY_SKIP_MOVIES": "1", "SKY_PORTAL": "emulated",
-            "SKY_PORTAL_PLACE": DEFAULT_FIGURES.get(game, "new:14"), "SKY_PRESS_FILE": self.presses,
-            "SKY_TOYBOX_SCRIPT_FILE": self.script, "SKY_GPU_SNAPSHOT": os.path.join(rundir, "shots", "s"),
-            "SKY_GPU_SNAPSHOT_FROM": "300", "SKY_GPU_SNAPSHOT_EVERY": "450",
+            "ARKEYAN_DATA": os.path.join(rundir, "data"), "ARKEYAN_SETTINGS": os.path.join(rundir, "none.ini"),
+            "ARKEYAN_LAUNCHER_INI": os.path.join(rundir, "none.ini"),
+            "ARKEYAN_COLLECTION": os.path.join(rundir, "collection"), "ARKEYAN_FIGURES": os.path.join(rundir, "collection"),
+            "ARKEYAN_SAVE_DIR": os.path.join(rundir, "save"), "ARKEYAN_LOG": self.log, "ARKEYAN_FRAME_TIMES": self.frames,
+            "ARKEYAN_LAUNCHER_NO_UPDATE_CHECK": "1", "ARKEYAN_SKIP_MOVIES": "1", "ARKEYAN_PORTAL": "emulated",
+            "ARKEYAN_PORTAL_PLACE": DEFAULT_FIGURES.get(game, "new:14"), "ARKEYAN_PRESS_FILE": self.presses,
+            "ARKEYAN_TOYBOX_SCRIPT_FILE": self.script, "ARKEYAN_GPU_SNAPSHOT": os.path.join(rundir, "shots", "s"),
+            "ARKEYAN_GPU_SNAPSHOT_FROM": "300", "ARKEYAN_GPU_SNAPSHOT_EVERY": "450",
         })
         if fsr:
-            self.env["SKY_UPSCALER"] = "fsr3"
+            self.env["ARKEYAN_UPSCALER"] = "fsr3"
         if game in ("ssa", "imaginators", "superchargers"):
-            self.env["SKY_TRACE_FILES"] = "1"  # SSA's mission.str, the licence screen and archives in the log
+            self.env["ARKEYAN_TRACE_FILES"] = "1"  # SSA's mission.str, the licence screen and archives in the log
         self.proc = None
 
     def launch(self, extra):
@@ -252,8 +252,8 @@ def menus(driver, game, route):
 
 def level_extra(game, route, arg):
     if route == "hero":
-        return {"SKY_NEXT_LEVEL": camel(arg)}
-    return {"SKY_LEVEL": arg}
+        return {"ARKEYAN_NEXT_LEVEL": camel(arg)}
+    return {"ARKEYAN_LEVEL": arg}
 
 
 def reach(driver, game, route, arg, timeout, seeded):
@@ -282,7 +282,7 @@ def reach(driver, game, route, arg, timeout, seeded):
                 return -1
         return run.now() if found(run.text) else -1
     if game == "superchargers":
-        if seeded:  # a continued save: A through the title and the save slot to the Academy (renamed: SKY_LEVEL_FROM)
+        if seeded:  # a continued save: A through the title and the save slot to the Academy (renamed: ARKEYAN_LEVEL_FROM)
             for t in range(12, 200, 4):
                 driver.at(t, "a")
         else:  # a new game: the lobby test's presses (superchargers_lobby.sh), the rift ride's triggers included
@@ -341,7 +341,7 @@ def cali(driver, k, timeout):
 
 def battle(driver, game, arg):
     """Battle Mode through the menus, two pads, as a person starts it: "<mode keys>/<arena index>[/<arena>]". With an
-    arena name, the first arena's files are that arena's (SKY_LEVEL_FROM, kernel/level_redirect.h): the game's own
+    arena name, the first arena's files are that arena's (ARKEYAN_LEVEL_FROM, kernel/level_redirect.h): the game's own
     battle in an arena a new save keeps locked. SSA: tools/regress/ssa_arena.sh's presses; Giants: the title, CHOOSE
     PLAY, Battle Mode (pad 2 connects with a stick move), PICK MODE, PICK ARENA, READY TO BATTLE, each player's
     Skylander."""
@@ -411,7 +411,7 @@ def scrace(driver, arg):
 
 def sfarena(driver, arg):
     """Swap Force's Arena Modes with two pads, "<downs to the mode>/<arena zone>": the title, Arena Modes, a new save,
-    Easy, the mode, pad 2 joins, the first arena (its zone renamed to the one asked for: SKY_LEVEL_FROM, a trailing
+    Easy, the mode, pad 2 joins, the first arena (its zone renamed to the one asked for: ARKEYAN_LEVEL_FROM, a trailing
     slash), then each player's Skylander: player 1 the first figure; player 2 the second, put back on the portal once
     the arena loads (two at once are "too many Skylanders for player 1"), given by the Toy Box the game's prompt
     opens. Reached: the round's countdown."""
@@ -486,28 +486,28 @@ def main():
     if route in ("level", "hero", "seed"):
         extra = level_extra(game, route, arg)
         if game == "superchargers" and seed:
-            extra["SKY_LEVEL_FROM"] = "academy/academy"
+            extra["ARKEYAN_LEVEL_FROM"] = "academy/academy"
     elif route == "credits":
         if arg.startswith("movies:"):
-            extra = {"SKY_MOVIE_SWAP": arg[7:], "SKY_SKIP_MOVIES": "0"}
+            extra = {"ARKEYAN_MOVIE_SWAP": arg[7:], "ARKEYAN_SKIP_MOVIES": "0"}
         else:
-            extra = {"SKY_LEVEL": arg}
+            extra = {"ARKEYAN_LEVEL": arg}
     elif route == "figures":
         if game in ("ssa", "swapforce", "superchargers"):  # the others start their first level by themselves
-            extra = {"SKY_LEVEL": FIGURE_LEVEL[game]}
+            extra = {"ARKEYAN_LEVEL": FIGURE_LEVEL[game]}
         if game == "superchargers" and seed:
-            extra["SKY_LEVEL_FROM"] = "academy/academy"
-        extra["SKY_PORTAL_LOG"] = "1"
+            extra["ARKEYAN_LEVEL_FROM"] = "academy/academy"
+        extra["ARKEYAN_PORTAL_LOG"] = "1"
     elif route == "cali":
-        extra = {"SKY_LEVEL": "level_hub_2_stage_1"}
+        extra = {"ARKEYAN_LEVEL": "level_hub_2_stage_1"}
     elif route == "sfarena":
         target = arg.partition("/")[2]
-        extra = {"SKY_PORTAL_PLACE": "new:9,new:14", "SKY_LEVEL": target,
-                 "SKY_LEVEL_FROM": "/".join(target.split("/")[:2]) + "/"}
+        extra = {"ARKEYAN_PORTAL_PLACE": "new:9,new:14", "ARKEYAN_LEVEL": target,
+                 "ARKEYAN_LEVEL_FROM": "/".join(target.split("/")[:2]) + "/"}
     elif route == "scrace":
         trophy, vehicle, moves = arg.split("/")[:3]
         boot = "" if moves.startswith("pack,") else f",new:{trophy}"
-        extra = {"SKY_PORTAL_PLACE": f"new:3400,new:{vehicle}{boot}"}
+        extra = {"ARKEYAN_PORTAL_PLACE": f"new:3400,new:{vehicle}{boot}"}
         if moves.startswith("pack,"):  # the trophy's dump, put on the portal at the race map
             build = os.path.join(ROOT, "build-superchargers")
             tool = next((os.path.join(base, "ArkeyanFigureTest") for base, _, files in os.walk(build)
@@ -515,20 +515,20 @@ def main():
             subprocess.run([tool, "--make", os.path.join(rundir, "collection", f"pack_{trophy}.sky"), trophy],
                            capture_output=True, check=False, cwd=ROOT)
     elif route == "battle":
-        extra = {"SKY_PORTAL_PLACE": "new:14,new:9"}
+        extra = {"ARKEYAN_PORTAL_PLACE": "new:14,new:9"}
         if game == "ssa":
-            extra["SKY_PORTAL_PLACE"] = "new_14.sky,new:9"
+            extra["ARKEYAN_PORTAL_PLACE"] = "new_14.sky,new:9"
             subprocess.run(["cp", os.path.join(ROOT, "private", "figures", "new_14.sky"),
                             os.path.join(rundir, "collection")], check=False)
         target = (arg.split("/") + ["", ""])[2]
         if target:
-            extra["SKY_LEVEL"] = target
-            extra["SKY_LEVEL_FROM"] = {"ssa": "pvp_level_007", "giants": "pvp_level_200_two_towers"}[game]
+            extra["ARKEYAN_LEVEL"] = target
+            extra["ARKEYAN_LEVEL_FROM"] = {"ssa": "pvp_level_007", "giants": "pvp_level_200_two_towers"}[game]
     if game == "ssa" and route != "battle":
         src = os.path.join(ROOT, "private", "figures", "new_14.sky")
         if os.path.exists(src):
             subprocess.run(["cp", src, os.path.join(rundir, "collection")], check=False)
-            extra.setdefault("SKY_PORTAL_PLACE", "new_14.sky")
+            extra.setdefault("ARKEYAN_PORTAL_PLACE", "new_14.sky")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     run.launch(extra)
     try:
@@ -646,7 +646,7 @@ def credits_verdict(game, arg, run, reached):
     after = re.search(r"\\level\\([a-z0-9_]+)\.arc -> 0x00000000", run.text[position.end():] if position else "", re.I)
     if after and after.group(1).lower() != arg.lower():
         return "ok", (f"the roll ended: {after.group(1)} loaded after it ({run.now() - reached:.0f} s of credits; started "
-                      "with SKY_LEVEL, the story's end is not played)")
+                      "with ARKEYAN_LEVEL, the story's end is not played)")
     return "not_reached", f"the credits level ran {run.now() - reached:.0f} s; its end (the next level) never came"
 
 

@@ -17,7 +17,7 @@
 
 ## How they were found (about 2 h)
 1. **Archives.** IGA v11 is read by `runtime/host/art/alchemy_archive.cpp`; **IGZ v8 was not** (2026-10-30: it needs the tags byte-swapped as v7, the sections at 0x14, and the types' names padded to 2 bytes; no `TSTR`). Fixed, the whole disc lists: 62,727 pictures in 1,916 archives. A texture's name is the archive entry's source path only in an `.arc` (`levels/includes/ui_main/...png`); in a `.bld` the one entry is `level.bld` and its pictures have no name (`fonts/360/font_001*.png` come from the `igImage2` of `bootstrap.bld`).
-2. **Guest hash.** XXH3 of the **base level only**, `width * height * bytes a pixel` for a linear size: the hash of the whole storage (mips included) matches nothing. A tutorial run with `SKY_TEXTURE_DUMP=1 SKY_TEXTURE_DUMP_LOG=1` dumps 446 textures; 104 hashes are on the disc by the whole-storage hash, 2 more (the two font atlases) by the base level.
+2. **Guest hash.** XXH3 of the **base level only**, `width * height * bytes a pixel` for a linear size: the hash of the whole storage (mips included) matches nothing. A tutorial run with `ARKEYAN_TEXTURE_DUMP=1 ARKEYAN_TEXTURE_DUMP_LOG=1` dumps 446 textures; 104 hashes are on the disc by the whole-storage hash, 2 more (the two font atlases) by the base level.
 3. **Cells.** Measured on the dumped DDS (RGBA8, alpha 255 everywhere in the dump: non-white pixels, 8-neighbour components).
 4. `GuestBaseRgba` (`runtime/d3d/render.cpp`) read DXT1 and DXT5 only: the 16-bit formats (1_5_5_5, 5_6_5, 4_4_4_4) are expanded as the renderer uploads them, so the atlas now reads (without it: `[glyphs] font rgb atlas 512x256: its format cannot be read here`). Other games' atlases are DXT: unchanged.
 
@@ -28,7 +28,7 @@ The English string tables (472 distinct of the 653 `ENGLISH.pak`, UTF-16BE, 2026
 A 1,1-80,80 · X 88,1-167,80 · Y 175,1-254,80 · B 261,1-340,79 · LT 349,0-426,77 · RS 1,163-84,242 · LS 92,163-174,243 · Start 182,178-258,232 · Back 266,178-342,232 · RT 349,161-425,237. No LB or RB in the atlas, and no text asks for one.
 
 ## Captures [V]
-Isolated, offscreen, `SKY_PORTAL=emulated SKY_PORTAL_PLACE=new:450 SKY_LEVEL=level_313_tutorial`, A every 4 s to 76 s, Start at 90 s (the pause menu), `SKY_GLYPHS_SCRIPT=ps5:97,switch:107,xboxone:117,ps3:127,xbox360:137`, `SKY_GPU_SNAPSHOT_SECONDS=94,102,112,122,132,142`. Frames (local, not in git): `private/runs/tg5/snap_t<s>.ppm`.
+Isolated, offscreen, `ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE=new:450 ARKEYAN_LEVEL=level_313_tutorial`, A every 4 s to 76 s, Start at 90 s (the pause menu), `ARKEYAN_GLYPHS_SCRIPT=ps5:97,switch:107,xboxone:117,ps3:127,xbox360:137`, `ARKEYAN_GPU_SNAPSHOT_SECONDS=94,102,112,122,132,142`. Frames (local, not in git): `private/runs/tg5/snap_t<s>.ppm`.
 
 | Frame | Style | The "Accept" / "Back" hints |
 |---|---|---|
@@ -42,10 +42,10 @@ Isolated, offscreen, `SKY_PORTAL=emulated SKY_PORTAL_PLACE=new:450 SKY_LEVEL=lev
 The log has `[glyphs] font rgb atlas 512x256 drawn as <style>` for each. The five hint frames are darker than the 360's: the menu was fading in at 94-132 s, the 360 frame is 10 s older [?] (not checked at the same age).
 
 ## The title [V]
-`SKY_GLYPHS_SCRIPT=ps5:34,switch:44,xboxone:56,ps3:68,key:80`, no presses, `SKY_GPU_SNAPSHOT_SECONDS=26,40,50,62,74,86` (local frames `private/runs/tg6/snap_t<s>.ppm`, run through `../gamelock.sh`): "Press (A) to begin" shows, in turn, the keycap (SPACE, 26 s), the PlayStation cross (40 s), the Switch's B (50 s), the Xbox One A (62 s), the PS3 cross (74 s) and the keycap again (86 s), all upright. The log has `title a_button 64 drawn as <style>` each time.
+`ARKEYAN_GLYPHS_SCRIPT=ps5:34,switch:44,xboxone:56,ps3:68,key:80`, no presses, `ARKEYAN_GPU_SNAPSHOT_SECONDS=26,40,50,62,74,86` (local frames `private/runs/tg6/snap_t<s>.ppm`, run through `../gamelock.sh`): "Press (A) to begin" shows, in turn, the keycap (SPACE, 26 s), the PlayStation cross (40 s), the Switch's B (50 s), the Xbox One A (62 s), the PS3 cross (74 s) and the keycap again (86 s), all upright. The log has `title a_button 64 drawn as <style>` each time.
 
 ## The launcher's keys [V] (2026-10-31)
-`[trapteam.input]` with `key_a=G key_b=H key_x=F key_y=B key_start=Tab key_lb=R key_rb=Y key_lt=U key_rt=O` in `SKY_SETTINGS`: the log says `keycaps: a=G b=H x=F y=B start=Tab back=Bksp`, the difficulty screen's hint reads "G Accept" and the pause's "G Accept, H Back" (keycaps); `SKY_GLYPHS_SCRIPT=ps5:100,key:115`: the cross and circle at 108 s, the keycaps again at 122 s. Frames (local) `private/runs/tgk1/t{26,94,108,122}.png`. The defaults are the runtime's and the launcher's shared Swap Force table. LB, RB, Start and the sticks were not on a screen.
+`[trapteam.input]` with `key_a=G key_b=H key_x=F key_y=B key_start=Tab key_lb=R key_rb=Y key_lt=U key_rt=O` in `ARKEYAN_SETTINGS`: the log says `keycaps: a=G b=H x=F y=B start=Tab back=Bksp`, the difficulty screen's hint reads "G Accept" and the pause's "G Accept, H Back" (keycaps); `ARKEYAN_GLYPHS_SCRIPT=ps5:100,key:115`: the cross and circle at 108 s, the keycaps again at 122 s. Frames (local) `private/runs/tgk1/t{26,94,108,122}.png`. The defaults are the runtime's and the launcher's shared Swap Force table. LB, RB, Start and the sticks were not on a screen.
 
 ## The world prompts (2026-11-02)
 **Found.** The owner's shot: an "RT" card above a chest in the tutorial ("Press 3 to fire cannon" was already a keycap).
@@ -66,14 +66,14 @@ upside down); the renderer sets c5-c8 to the identity for the card's two shaders
 `66DB72A301169C73`) is skipped (`glyphs::HidesDraw`). The Xbox 360 style leaves all three as the game draws them.
 Unit test: `ArkeyanGlyphModelsTest`.
 
-**Captures** [V]: `SKY_PORTAL_PLACE=new:450`, the tutorial route of `tools/regress/trapteam_capture.route` (the cannon
+**Captures** [V]: `ARKEYAN_PORTAL_PLACE=new:450`, the tutorial route of `tools/regress/trapteam_capture.route` (the cannon
 at 157-169 s after the level opens, the first chest at about 306 s), a shot every 1.5 s (local: `private/glyphs3d-runs/proof/`).
 
 | Run | The cannon's prompt |
 |---|---|
 | `before` (no change, keyboard) | the 360's grey card with "RT" |
 | `key3` (keyboard, default keys) | a keycap "3" on the card, upright and still at 157-167 s |
-| `ps5` (`SKY_GLYPHS_SCRIPT=ps5:5`: PlayStation) | a dark R2 pill on the card; the hint's R2 too |
+| `ps5` (`ARKEYAN_GLYPHS_SCRIPT=ps5:5`: PlayStation) | a dark R2 pill on the card; the hint's R2 too |
 | `chest` (keyboard, `[trapteam.input] key_rt=O`, to 322 s) | the cannon's card and hint read O; at 306 s the **chest's** card (the owner's scene, "Each Chapter contains 3 hidden treasure chests") reads O |
 ## The RT card showed the keycap and the 360's letters together (0.9.0, fixed 2026-11-06) [V]
 **What the owner saw.** On 0.9.0 with the keyboard style, the cannon's card showed the keycap "3" and, under it, the
@@ -110,7 +110,7 @@ of it (`DamageClock`); once the villain is back in the trap and the bar is refil
 over `alchemy_archive.cpp`). It is first drawn about 8 s after the villain goes back (the log's `[glyphs] world lt 52
 drawn as <style>`). Captures (a variant of `tools/regress/trapteam_villain.sh`: LT at +20 s and +28 s after the level
 opens, a shot every 2 s from +30 to +90; local `private/runs/ttg_g2`, `ttg_p1`, crops in `private/ttglyphs-runs/`):
-keyboard: a keycap "1" (the default `key_lt`); `SKY_GLYPHS_SCRIPT=ps5:5,switch:140`: an L2 pill, then ZL after the switch,
+keyboard: a keycap "1" (the default `key_lt`); `ARKEYAN_GLYPHS_SCRIPT=ps5:5,switch:140`: an L2 pill, then ZL after the switch,
 upright. So the 0.8.0 build (commit `7ab174b` listed the texture) already redraws it in the tutorial; what the owner saw is
 not reproduced [?]: on the French layout it was the keycap `&` (fixed above), or another scene (another level's HUD,
 two players) that these runs did not reach.

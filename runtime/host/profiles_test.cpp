@@ -1,4 +1,4 @@
-// The players' profiles (host/profiles.h): the SKY_PLAYER_* and SKY_PLAYER2_* variables and their defaults, the names
+// The players' profiles (host/profiles.h): the ARKEYAN_PLAYER_* and ARKEYAN_PLAYER2_* variables and their defaults, the names
 // the games' fonts can draw, and the gamer picture tile from a PNG made here. No SDL, no game data: ./ArkeyanProfilesTest
 #include "host/profiles.h"
 #include <algorithm>
@@ -62,24 +62,25 @@ int main()
     EXPECT(!none[1].signedIn);
 
     // Both players.
-    std::array<Profile, 2> both = ParseTable({ { "SKY_PLAYER_NAME", "Spyro42" }, { "SKY_PLAYER_PICTURE", "/p/a.png" },
-        { "SKY_PLAYER_XUID", "E0000000000000AB" }, { "SKY_PLAYER2_NAME", "Kaos" },
-        { "SKY_PLAYER2_XUID", "e0000000000000cd" }, { "SKY_PLAYER2_PICTURE", "/p/b.png" } });
+    std::array<Profile, 2> both =
+        ParseTable({ { "ARKEYAN_PLAYER_NAME", "Spyro42" }, { "ARKEYAN_PLAYER_PICTURE", "/p/a.png" },
+            { "ARKEYAN_PLAYER_XUID", "E0000000000000AB" }, { "ARKEYAN_PLAYER2_NAME", "Kaos" },
+            { "ARKEYAN_PLAYER2_XUID", "e0000000000000cd" }, { "ARKEYAN_PLAYER2_PICTURE", "/p/b.png" } });
     EXPECT(both[0].name == "Spyro42" && both[0].xuid == 0xE0000000000000ABull && both[0].picture == "/p/a.png");
     EXPECT(both[1].signedIn && both[1].name == "Kaos" && both[1].xuid == 0xE0000000000000CDull &&
            both[1].picture == "/p/b.png");
 
     // Player 2 needs a name; without an XUID it gets the next offline one; a name of nothing drawable is "Player 2".
-    EXPECT(!ParseTable({ { "SKY_PLAYER2_NAME", "" }, { "SKY_PLAYER2_XUID", "E000000000000009" } })[1].signedIn);
-    EXPECT(!ParseTable({ { "SKY_PLAYER2_PICTURE", "/p/b.png" } })[1].signedIn);
-    std::array<Profile, 2> guest = ParseTable({ { "SKY_PLAYER2_NAME", "\xE2\x98\x85" } });
+    EXPECT(!ParseTable({ { "ARKEYAN_PLAYER2_NAME", "" }, { "ARKEYAN_PLAYER2_XUID", "E000000000000009" } })[1].signedIn);
+    EXPECT(!ParseTable({ { "ARKEYAN_PLAYER2_PICTURE", "/p/b.png" } })[1].signedIn);
+    std::array<Profile, 2> guest = ParseTable({ { "ARKEYAN_PLAYER2_NAME", "\xE2\x98\x85" } });
     EXPECT(guest[1].signedIn && guest[1].name == "Player 2" && guest[1].xuid == DefaultXuid2);
 
     // A bad XUID keeps the default; an empty name is "Player"; the older SSA_ spelling is read too.
     for (const char* bad :
         { "", "E00000000000001", "E0000000000000011", "E00000000000000G", "0000000000000000", "0xE0000000000001" })
-        EXPECT(ParseTable({ { "SKY_PLAYER_XUID", bad } })[0].xuid == DefaultXuid);
-    EXPECT(ParseTable({ { "SKY_PLAYER_NAME", "" } })[0].name == "Player");
+        EXPECT(ParseTable({ { "ARKEYAN_PLAYER_XUID", bad } })[0].xuid == DefaultXuid);
+    EXPECT(ParseTable({ { "ARKEYAN_PLAYER_NAME", "" } })[0].name == "Player");
     EXPECT(ParseTable({ { "SSA_PLAYER_NAME", "Old" } })[0].name == "Old");
     uint64_t xuid = 0;
     EXPECT(ParseXuid("FFFFFFFFFFFFFFFF", xuid) && xuid == ~0ull);
@@ -120,10 +121,11 @@ int main()
                     "se \xC3\x8F",
                "P", "\xC3\x89\xC3\x8F\xC3\xA9") == "\xC3\x89loise \xC3\x8F");
     EXPECT(GameName("\xC3\xA6\xC3\xA0", "P", "\xC3\xA9") == "aea");
-    EXPECT(ParseTable({ { "SKY_PLAYER_NAME", "No\xC3\xABl" } })[0].name == "No\xC3\xABl");
-    EXPECT(Parse([](const char* name) { return std::strcmp(name, "SKY_PLAYER_NAME") == 0 ? "No\xC3\xABl" : nullptr; },
-               "\xC3\xA9")[0]
-               .name == "Noel");
+    EXPECT(ParseTable({ { "ARKEYAN_PLAYER_NAME", "No\xC3\xABl" } })[0].name == "No\xC3\xABl");
+    EXPECT(
+        Parse([](const char* name) { return std::strcmp(name, "ARKEYAN_PLAYER_NAME") == 0 ? "No\xC3\xABl" : nullptr; },
+            "\xC3\xA9")[0]
+            .name == "Noel");
 
     // A guest buffer shorter than the name: whole characters only.
     EXPECT(

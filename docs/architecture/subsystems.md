@@ -8,7 +8,7 @@ One section per subsystem of `runtime/` (paths below are relative to it unless t
 `games/<id>/addresses.h` ([hooks.md](hooks.md)).
 
 ## kernel (`kernel/*.cpp`)
-- **Role**: the xboxkrnl imports ([xbox360/kernel_exports.md](../runtime/xbox360/kernel_exports.md)). **Files/functions**: `objects.{h,cpp}` (`KernelObject`, `Event/Semaphore/Mutant`, `LookupDispatcher`, `WaitForObjects`, `g_kernelLock`/`g_kernelSignal`), `sync.cpp` (critical sections, spin locks, events, waits), `threads.cpp` (`ExCreateThread`, `Yield()`, TLS, `RtlRaiseException`), `memory.cpp`, `system.cpp` (`StartTimeStampBundle`), `files.cpp` (Nt file API, content roots, `SKY_LEVEL`), `overlapped.cpp`, `stubs.cpp`, `rtl_time.cpp`, `strings.cpp`, `printf.cpp` (`vsprintf`, `_snprintf`; their formatting, shared with the portal log, in `guest_format.{h,cpp}`).
+- **Role**: the xboxkrnl imports ([xbox360/kernel_exports.md](../runtime/xbox360/kernel_exports.md)). **Files/functions**: `objects.{h,cpp}` (`KernelObject`, `Event/Semaphore/Mutant`, `LookupDispatcher`, `WaitForObjects`, `g_kernelLock`/`g_kernelSignal`), `sync.cpp` (critical sections, spin locks, events, waits), `threads.cpp` (`ExCreateThread`, `Yield()`, TLS, `RtlRaiseException`), `memory.cpp`, `system.cpp` (`StartTimeStampBundle`), `files.cpp` (Nt file API, content roots, `ARKEYAN_LEVEL`), `overlapped.cpp`, `stubs.cpp`, `rtl_time.cpp`, `strings.cpp`, `printf.cpp` (`vsprintf`, `_snprintf`; their formatting, shared with the portal log, in `guest_format.{h,cpp}`).
 - **Invariants**: one mutex + one condvar for every wait; a dispatcher header is re-bound through `'SSAK'` after inlined initialisers overwrite it; `InternalLow` is published last; the critical-section owner is the KTHREAD stored big-endian; a wait on 0 handles fails; every transfer is synchronous and completes APCs on the calling thread.
 - **Gotchas**: stubs that return success without outputs ([xbox360/stubs.md](../runtime/xbox360/stubs.md)); zero-length sleeps are the job system's idle loop; the 9th argument is at `r1+0x54`.
 
@@ -30,10 +30,10 @@ One section per subsystem of `runtime/` (paths below are relative to it unless t
 
 ## host: display, input, audio, settings, log, glyphs (`host/*.cpp`)
 - **display** (`display.{h,cpp}`): `CreateDisplayWindow`, `SubmitDisplayFrame` (CPU frames before the game renders: movies), `PresentDisplayFrame` (main thread, vsync-paced), `SetGameRendering`, snapshots; offscreen output when the window has no native surface.
-- **input** (`input.{h,cpp}`): `SetHostGamepad`, `GetGamepad(packetNumber)`, `LoadInputScript` (`SKY_PRESS`); [xbox360/input.md](../runtime/xbox360/input.md).
+- **input** (`input.{h,cpp}`): `SetHostGamepad`, `GetGamepad(packetNumber)`, `LoadInputScript` (`ARKEYAN_PRESS`); [xbox360/input.md](../runtime/xbox360/input.md).
 - **audio** (`audio.cpp`, `audio_xaudio2.cpp`): `HostAudioInit/Submit/Active/QueuedFrames`; 5.1 -> stereo downmix.
 - **settings** (`settings.{h,cpp}`, `settings_test.cpp`): `ParseSettings(config, gameSection, getenv, argc, argv, ...)`: command line > env > ini > defaults; `DescribeSettings` -> the `[settings]` line; `g_keyActions[22]`. Unknown option -> exit 2.
-- **log** (`log.{h,cpp}`): `LogInit/LogHeader`: stderr becomes the log file (written directly per print; raw OS reads for the terminal copy because the C runtime's `_read` stops at the first EOF on Windows); previous log kept as `.prev.log`; `SKY_LOG` overrides.
+- **log** (`log.{h,cpp}`): `LogInit/LogHeader`: stderr becomes the log file (written directly per print; raw OS reads for the terminal copy because the C runtime's `_read` stops at the first EOF on Windows); previous log kept as `.prev.log`; `ARKEYAN_LOG` overrides.
 - **glyphs** (`glyphs.{h,cpp}`): hash table of the title's glyph textures; `Replace(hash, w, h, levels, texture, contentHash)` in `TextureFor`; signed-distance drawing with Bungee (`glyph_draw.{h,cpp}`, tied to no host: the Wii host's `wii/glyphs` shares it); `auto` follows the last device.
 - **Invariants**: settings apply at startup only (no live change); the scale is fixed for the session; `SetFrameRateLimit` before the title starts.
 

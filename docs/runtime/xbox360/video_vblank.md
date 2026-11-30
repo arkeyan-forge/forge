@@ -21,7 +21,7 @@ That thread plays the console's interrupt context: it delivers **every** graphic
 With the default policy macOS coalesces the timed wait: the blanks came **1.5-4.5 ms late (median), 7.5 ms (p95), 8.3 ms
 (max)**, even on a quiet machine, so a 30 fps game showed frames 25-41 ms apart (Giants, Chapter 1: gap p99 40.5 ms with
 9 ms of work per frame). With it: late 0.01 ms median, 0.02 ms max; gaps 32.9-33.7 ms (p99 33.4). A small test program
-gave the same numbers, `nice` or not. `SKY_VBLANK_LOG=1` prints, every 600 blanks, `[vblank] late median/p95/max,
+gave the same numbers, `nice` or not. `ARKEYAN_VBLANK_LOG=1` prints, every 600 blanks, `[vblank] late median/p95/max,
 callback median/p95/max` (how late each blank was delivered, how long the guest callback took). Windows relies on
 `timeBeginPeriod(1)` (`PlatformInit`), not measured [?]; Linux has no policy yet [?].
 
@@ -80,14 +80,14 @@ gives the game stays right.
 | Giants, title and tutorial (169-189 draws) | 29.9 fps (gap p50 33.3) | 51.2 fps (16.7) | 91.9 fps (9.4) |
 | Swap Force, tutorial window (310-327 draws) | 26.5 fps | 25.4 fps | 40.2 fps |
 
-Game clock (SSA only, `SKY_CLOCK_STEP=82B62CA4`, Lux's F): 1.000 s/s at 120, 0.988 at 60; at 30 the machine gave 17.7 fps, under the
+Game clock (SSA only, `ARKEYAN_CLOCK_STEP=82B62CA4`, Lux's F): 1.000 s/s at 120, 0.988 at 60; at 30 the machine gave 17.7 fps, under the
 engine's 20 fps clamp, hence 0.832 (that is the 20 fps slow-down, not the rate). Swap Force: 1.00 game s per wall s at 30 and 60 by a probe on the engine's frame time (`games/swapforce/docs/boot.md`, "Frame rate", 2026-10-27). Giants and Swap Force at 120: by a cutscene, below. Draws a frame stay the same across the rates in each window (particles and scene are not rate-dependent in
 these windows). Menus: the runs press through them at every rate (the tutorial / level was reached each time). Falls: Swap Force logged
 the `[fall]` scale once at 60 and at 120 (`FrameScale()` 0.5 and 0.25); no player was put back in these windows, but no long fall was played [?].
 
 **Game clock at 120, by an in-engine cutscene's wall-clock length** [V] (2026-10-30, `tools/regress/cutscene_clock.sh`, offscreen,
 `--vsync 0`, no Bink movie and no press inside the cutscene; presses only before the level; two runs per rate, Giants has four at 30). A shot's
-start and end are read on the frames' draw counts (`SKY_FRAME_TIMES`, median per half second: a shot change moves it, the frame rate does not) and
+start and end are read on the frames' draw counts (`ARKEYAN_FRAME_TIMES`, median per half second: a shot change moves it, the frame rate does not) and
 each boundary was checked on a dumped frame at 30 fps. Load average 3-9, the other lane running.
 
 | Game, cutscene | Start event | End event | Seconds at 30 | Seconds at 120 | fps reached (at 120) |
@@ -114,7 +114,7 @@ frames on a real display. The launcher's "Display refresh rate" stays at 60 unti
   head-turn gains (`games/swapforce/look_at.cpp`, issue #79: by the measured time between calls, `FrameScale()` only to
   skip the limit of 30). Found nowhere else so far:
   the engines step by measured time ([Lux] F, [Alchemy] the interval); a new fixed step found at a rate above 30 goes in this list.
-  `SKY_CLOCK_STEP=<hex address>` (test aid) sums a float step in 60ths of a second per flip and logs `[clock]` every 5 s.
+  `ARKEYAN_CLOCK_STEP=<hex address>` (test aid) sums a float step in 60ths of a second per flip and logs `[clock]` every 5 s.
   `tools/regress/framerate.sh <game> <disc> <fps>` runs one game at one rate and prints the table row.
 - **`fps_limit=60` falls back to 30 while the frames do not fit in a blank** [Xbox] (2026-10-28; `FrameRateFallback` in
   `host/settings_fallback.h`, called by `kernel/video.cpp`). Without it, a game at ~45 fps judders: a late frame is shown at once, so the game runs at a steady
@@ -152,10 +152,10 @@ frames on a real display. The launcher's "Display refresh rate" stays at 60 unti
   `ArkeyanFrameRateFallbackTest` (`host/settings_fallback_test.cpp`) replays the two recordings (late frames as a
   string) and checks a load's hitch, a 20 s load, a sustained overload (a frame in 2 or 4 late: 30 after 5 s; one in 5:
   never), the 30 s hold, the 90 % margin, the doubling to 2 min and its reset, a movie at 30 and disabling. [V] on this
-  Mac (SSA, `SKY_FPS_TEST_LATE_MS=40`, offscreen): unset gives `on by default (Apple GPU)` and `fps_auto_fallback=1` in the
+  Mac (SSA, `ARKEYAN_FPS_TEST_LATE_MS=40`, offscreen): unset gives `on by default (Apple GPU)` and `fps_auto_fallback=1` in the
   file, then one drop; set to 0, none. On the Windows PC [?]: [test_096_pacing.md](../../release/test_096_pacing.md).
-  **Check it** [V] (headless): the tutorial at `--fps-limit 60 --scale 2`, `SKY_WINDOW_SIZE=1392x812` (the user's window),
-  `SKY_FRAME_TIMES=<file>` on a loaded M-series Mac: present intervals 40-100 s before: median 38.9 ms, std 7.2 ms, 22 % in
+  **Check it** [V] (headless): the tutorial at `--fps-limit 60 --scale 2`, `ARKEYAN_WINDOW_SIZE=1392x812` (the user's window),
+  `ARKEYAN_FRAME_TIMES=<file>` on a loaded M-series Mac: present intervals 40-100 s before: median 38.9 ms, std 7.2 ms, 22 % in
   28-36 ms; after: median 33.3 ms, std 3.9 ms, 90 % in 28-36 ms. On the player's display (vsync) [?]: to be confirmed by
   the player; a machine that holds 60 keeps 60.
   **The player is told once per run** (2026-10-28, `ToyboxNotice` in `host/toybox.h`): at the first fall back the Toy Box's

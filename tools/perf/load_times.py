@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The load times of one run, from its SKY_FRAME_TIMES file and its log (docs/runtime/gpu/renderer_threads.md, "Loading").
+"""The load times of one run, from its ARKEYAN_FRAME_TIMES file and its log (docs/runtime/gpu/renderer_threads.md, "Loading").
 
 A loading screen draws little (Swap Force 5-21 draws, Giants and SSA under 100) while the title, the menus and a level
 draw hundreds: a load is a stretch of frames under --draws (default 100) lasting at least --min seconds (default 1),
@@ -8,7 +8,7 @@ between two stretches over it. Both files count from start-up (frames: ms at eac
 
   load_times.py <frames.txt> <game.log> [--draws N] [--min S] [--file NAME]
 
-Prints the first frame over --draws ("first full frame": the title or the menu, or the level with SKY_LEVEL), then each
+Prints the first frame over --draws ("first full frame": the title or the menu, or the level with ARKEYAN_LEVEL), then each
 load: its start (the last full frame before it), its end (the first full frame after it), its length and its first
 opened file; a load the run ended in is marked "not finished". With --file, also the time from the first open of a path
 containing NAME (the level's own archive: level_213_tutotial.arc, brn2.pak, level_027\mission.str) to the end of the

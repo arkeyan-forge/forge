@@ -68,7 +68,7 @@ games see [../alchemy/README.md](../alchemy/README.md).
 Everything the SSA port found about the game, its engine, the XDK libraries it links, our toolchain, and every odd
 thing on the way, collected so that **Skylanders Giants, Swap Force, Trap Team, SuperChargers and Imaginators (Xbox 360)**
 can be ported with the same method. One document, meant to be searched: grep an address (`0x822A1560`, `sub_822A1560`),
-a register (`RB_STENCILREFMASK`, `0x210D`), an environment variable (`SKY_D3D_CAPTURE`) or a word (`stencil`, `zlib`).
+a register (`RB_STENCILREFMASK`, `0x210D`), an environment variable (`ARKEYAN_D3D_CAPTURE`) or a word (`stencil`, `zlib`).
 
 Written 2026-10-23 from: `docs/*.md`, `games/ssa/config/SSA.toml`, `games/ssa/config/SSA_symbols.txt`, `patches/*.patch`,
 the comments in `runtime/**`, `tools/`, the git log (77 commits up to 0abc6b5), every port note of the first port
@@ -255,7 +255,7 @@ Things worth grepping for first in a new title [V] (for SSA, ➜ expected in the
   10-line script.
 - Strings such as `lux::AsyncFile` (referenced from `sub_821583A8`) name engine subsystems. [V] (ppcinfo find-string)
 - The engine's debug log functions are compiled in but silent in retail; e.g. the portal driver logs through
-  `sub_826434D8` (printf-like, integer args in r4..r10), which `kernel/portal.cpp` echoes with `SKY_PORTAL_LOG=1`. [V]
+  `sub_826434D8` (printf-like, integer args in r4..r10), which `kernel/portal.cpp` echoes with `ARKEYAN_PORTAL_LOG=1`. [V]
   ➜ Next game: hooking the engine's printf-like loggers gives free tracing (`[Portal] Decrypted:` lines were the
   proof that our figure crypto was right).
 - Tools: `python3 -I tools/ppcinfo.py dis|asm|callers|callees|strings|find-string <hex>` (names from
@@ -281,7 +281,7 @@ Things worth grepping for first in a new title [V] (for SSA, ➜ expected in the
   call left pending or a stub with unwritten outputs first.
 - After START: autosave notice → "CHOOSE PLAY" menu → Skyland Adventures → Start a New Game → slot → story movie
   `sl_sc01.bik` (62.3 s, skippable) → first level **level_027** (`levels\level_027\mission.str`). [V scripted run:
-  `SKY_PRESS="start:40,a:45,a:57,a:62,a:67,a:72,b:150,b:160"`]
+  `ARKEYAN_PRESS="start:40,a:45,a:57,a:62,a:67,a:72,b:150,b:160"`]
 - Two crashes on the way were engine assumptions about scenes (section 3.4) and one about zero WideLoad events
   (section 3.9).
 
@@ -406,7 +406,7 @@ These are the engine's, not the XDK's: they are why a "read the D3D shadows at d
 
 ### 3.6 What a level frame looks like (level_027)
 
-[V] (levelgfx: `SKY_D3D_CAPTURE` + `SKY_DUMP_FRAME`) EDRAM at 1120x704: depth D24FS8 at tile 0x000, RT0 at 0x268,
+[V] (levelgfx: `ARKEYAN_D3D_CAPTURE` + `ARKEYAN_DUMP_FRAME`) EDRAM at 1120x704: depth D24FS8 at tile 0x000, RT0 at 0x268,
 RT1 at 0x4D0 (0x268 tiles each). ~1780-2900 draws per frame.
 
 1. 256²/512² k_2_10_10_10 passes (water ripples), resolved.
@@ -442,7 +442,7 @@ list again before touching the renderer.
   0x8213A958. [V]
 - **81 more containers embedded in default.xex** (0x8208DD18..0x820A1C58), pointer table 0x82A42D74 used by
   `sub_828A5E48`. Two of them (0x82095BF0 VS, 0x82095D90 PS) have **no constant table**. [V]
-- **Bink's movie shaders are built at run time** (not in any archive): run once with `SKY_DUMP_SHADERS=<dir>` and feed
+- **Bink's movie shaders are built at run time** (not in any archive): run once with `ARKEYAN_DUMP_SHADERS=<dir>` and feed
   the dump to `tools/shaders/build_cache.sh`. [V]
 - The xex links the runtime microcode assembler (0x82291448-0x82296028, context stride 0x26D0) and the D3DX HLSL
   compiler "2.0.20500.0" (0x822F…-0x823F…). Whether the game compiles HLSL at run time besides Bink: [?] (only the
@@ -451,7 +451,7 @@ list again before touching the renderer.
   shader uses CondExec(bool), CondCall or memexport; CondExecPred clauses contain only predicated instructions. [V]
 - Vertex fetch formats inside the containers are 0: D3D patches them at bind time. [V]
 ➜ Next game: same `.lsa` reader probably works (check magic/version); re-run the census; expect more run-time-built
-shaders and check `SKY_DUMP_SHADERS` output against the archives.
+shaders and check `ARKEYAN_DUMP_SHADERS` output against the archives.
 
 ### 3.8 Disc files and data formats
 
@@ -499,7 +499,7 @@ mounted as **`lux:`** (e.g. `lux:\GLOBAL.DAT`). [V] (`kernel/files.cpp`)
   banks) and, through `sub_82156A00`, the current language of every file package (streaming.pck). Hooked to choose
   the voice language separately.
 - Cutscene voices: **`sub_827F4400`** picks the Bink voice track (table above). Hooked.
-- Port default: English text (114fe5e), English voices; `SKY_LANGUAGE` / `SKY_VOICE_LANGUAGE` or `launcher.ini`.
+- Port default: English text (114fe5e), English voices; `ARKEYAN_LANGUAGE` / `ARKEYAN_VOICE_LANGUAGE` or `launcher.ini`.
 ➜ Next game: find the `sku.lxb` reader and the language-code table; Nordic languages via country is likely unchanged.
 
 ### 3.11 Saves
@@ -1217,7 +1217,7 @@ dxc from renderbag dxc-bin v1.8.2407. `patches/xenosrecomp.patch` (319 lines) [V
   16-31; vertex inputs through USAGE_LOCATIONS (POSITION 0/15, NORMAL 1, TANGENT 2, BINORMAL 3, TEXCOORD0-3 4-7 /
   4+ 12+, COLOR 8/11, BLENDINDICES 9, BLENDWEIGHT 10, PSIZE 16). [V]
 - Cache: `tools/shaders/build_cache.sh <iso> [<dump dir>]` extracts the archives (`xdvdfs.py`, `lsa.py`), adds the 81
-  embedded containers from `private/image.bin` and the `SKY_DUMP_SHADERS` dump, runs XenosRecomp (asserts kept on)
+  embedded containers from `private/image.bin` and the `ARKEYAN_DUMP_SHADERS` dump, runs XenosRecomp (asserts kept on)
   and writes `ppc/shader_cache.cpp` (Metal AIR + SPIR-V; DXIL on Windows), ~1.5 min on an M1 Pro, never committed.
 
 ### 5.5 plume (RHI) patches and limits
@@ -1281,13 +1281,13 @@ plume = `thirdparty/plume` (renderbag, MIT, RT64's RHI), pinned at e48a55b (no u
      patch (GPU wait 8.4-12.6 → 3.4-5.1 ms).
 - A "2 frames in flight" attempt was **left out**: it freed buffers the GPU was still reading and broke readbacks.
 - **Pipeline compiles**: ~20 ms each on a cold Metal cache; 33 at once for the first 3D frontend screen (667 ms frame),
-  118 at level start (2.6 s frame). `pipelines.bin` (in `SKY_SAVE_DIR` or the pref path; magic "SSAP", versioned,
+  118 at level start (2.6 s frame). `pipelines.bin` (in `ARKEYAN_SAVE_DIR` or the pref path; magic "SSAP", versioned,
   records checksummed with XXH3, shaders by hash) is built by 4 threads while the intro movies play: render-thread
   pipeline time 4666 → 0 ms. **The `.app` bundle has its own Metal cache** (`$(getconf DARWIN_USER_CACHE_DIR)
   org.ssarecomp.SSARecomp`), so app users start cold while symlink runs share the user-wide warm cache. Bump
   `PipelineListVersion` when `KeyOf`/`CreatePipeline` change meaning. **Baseline list** (user's decision, 2026-10-23):
   `games/ssa/pipelines/baseline.zst`, built into the executable and merged with `pipelines.bin`, made by touring every
-  level (`SKY_LEVEL`); it holds render states and the XXH3 of shader containers, no game content. Every `mission*.str`
+  level (`ARKEYAN_LEVEL`); it holds render states and the XXH3 of shader containers, no game content. Every `mission*.str`
   open waits until the whole list is built (`gpu::WaitForPipelineList`), so a level's first frames build none of it.
   `docs/runtime/gpu/pipeline_cache.md`.
 - Host zlib: section 3.9. PhysicalToGuest cache: section 4.9. Late-frame flip: section 4.11.
@@ -1356,24 +1356,24 @@ plume = `thirdparty/plume` (renderbag, MIT, RT64's RHI), pinned at e48a55b (no u
 
 | Variable / tool | Use |
 |---|---|
-| `SKY_HEADLESS=1` | no video/dialogs |
+| `ARKEYAN_HEADLESS=1` | no video/dialogs |
 | `SDL_VIDEO_DRIVER=offscreen SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE=/dev/null` | test runs through the real GPU path, no window/sound |
-| `SKY_SAVE_DIR=<dir>` | fresh saves (and `pipelines.bin`) per run — always set it |
-| `SKY_GPU_THREAD=0` | no GPU thread: command lists recorded on the caller, as before 2026-10-24 (`gpu/worker.cpp`) |
-| `SKY_SETTINGS=<file>` | settings file instead of the player's `launcher.ini` (missing file: defaults) — set it in tests |
-| `SKY_PRESS="start:40,a:45,…"` | scripted pad presses (150 ms; a b x y start back up down left right lb rb) |
-| `SKY_PORTAL=emulated SKY_FIGURES=<dir> SKY_PORTAL_PLACE=new_14.sky` | emulated portal with a figure; `SKY_PORTAL_LOG=1` traces the protocol and echoes the title's portal log |
-| `SKY_TRACE_FILES=1` | every file read (timestamped) |
-| `SKY_RENDER_STATS=1` | draws and fps per 60 frames |
-| `SKY_FRAME_TIMES=<file>` | per frame: present time, work without the vblank wait, draws (`tools/perf/frames.py`) |
-| `SKY_GPU_SNAPSHOT=<prefix>` | presented image every 300 frames (offscreen only); `SKY_SNAPSHOT` = CPU frames (Bink stopgap) |
-| `SKY_D3D_CAPTURE=<s>` | logs every draw/clear/resolve/swap of one frame (shaders, targets, declaration, streams, textures, main registers, stencil ref) |
-| `SKY_DUMP_FRAME=<s> SKY_DUMP_PREFIX=<p>` (+ `SKY_DUMP_DRAWS`) | every resolve target (and every draw target) of one frame as PPM |
-| `SKY_DUMP_SHADERS=<dir>` | keep every shader container created (run-time-built ones too) |
-| `SKY_AUDIO_DUMP=<path>` | raw float32 stereo 48 kHz output |
-| `SKY_BUFFER_STATS=1` | buffer cache activity |
-| `SKY_LANGUAGE`, `SKY_VOICE_LANGUAGE` | text / voice language codes (en fr de es it nl sv no da fi) |
-| `SKY_TOYBOX_SCRIPT`, `SKY_TOYBOX_SHOTS` | drive the Toy Box menu unattended |
+| `ARKEYAN_SAVE_DIR=<dir>` | fresh saves (and `pipelines.bin`) per run — always set it |
+| `ARKEYAN_GPU_THREAD=0` | no GPU thread: command lists recorded on the caller, as before 2026-10-24 (`gpu/worker.cpp`) |
+| `ARKEYAN_SETTINGS=<file>` | settings file instead of the player's `launcher.ini` (missing file: defaults) — set it in tests |
+| `ARKEYAN_PRESS="start:40,a:45,…"` | scripted pad presses (150 ms; a b x y start back up down left right lb rb) |
+| `ARKEYAN_PORTAL=emulated ARKEYAN_FIGURES=<dir> ARKEYAN_PORTAL_PLACE=new_14.sky` | emulated portal with a figure; `ARKEYAN_PORTAL_LOG=1` traces the protocol and echoes the title's portal log |
+| `ARKEYAN_TRACE_FILES=1` | every file read (timestamped) |
+| `ARKEYAN_RENDER_STATS=1` | draws and fps per 60 frames |
+| `ARKEYAN_FRAME_TIMES=<file>` | per frame: present time, work without the vblank wait, draws (`tools/perf/frames.py`) |
+| `ARKEYAN_GPU_SNAPSHOT=<prefix>` | presented image every 300 frames (offscreen only); `ARKEYAN_SNAPSHOT` = CPU frames (Bink stopgap) |
+| `ARKEYAN_D3D_CAPTURE=<s>` | logs every draw/clear/resolve/swap of one frame (shaders, targets, declaration, streams, textures, main registers, stencil ref) |
+| `ARKEYAN_DUMP_FRAME=<s> ARKEYAN_DUMP_PREFIX=<p>` (+ `ARKEYAN_DUMP_DRAWS`) | every resolve target (and every draw target) of one frame as PPM |
+| `ARKEYAN_DUMP_SHADERS=<dir>` | keep every shader container created (run-time-built ones too) |
+| `ARKEYAN_AUDIO_DUMP=<path>` | raw float32 stereo 48 kHz output |
+| `ARKEYAN_BUFFER_STATS=1` | buffer cache activity |
+| `ARKEYAN_LANGUAGE`, `ARKEYAN_VOICE_LANGUAGE` | text / voice language codes (en fr de es it nl sv no da fi) |
+| `ARKEYAN_TOYBOX_SCRIPT`, `ARKEYAN_TOYBOX_SHOTS` | drive the Toy Box menu unattended |
 | `python3 -I tools/ppcinfo.py` | dis / asm / callers / callees / strings / find-string |
 | `tools/shaders/{lsa,ucode,xdvdfs}.py`, `build_cache.sh` | shader archives, census, cache |
 | `ArkeyanFigureTest`, `ArkeyanPortalTest`, `ArkeyanRuntimeLauncherTest`, `ArkeyanRecompGpuTest` | unit tests (169 / 31 / … / 3 cases) |
@@ -1496,7 +1496,7 @@ Numbered so they can be referenced (D1 …). The ones that cost days are first.
 | `docs/runtime/gpu/README.md` | plume layer, present path, limits |
 | `docs/engines/lux/level_frame_lightprepass.md` | level_027 frame, clears, resolves, stencil, ring mirror |
 | `docs/runtime/gpu/renderer_threads.md` | performance, vertex ring, pipelines, zlib, pacing |
-| `docs/runtime/gpu/pipeline_cache.md` | pipeline baseline list, loading waits, the level tour (`SKY_LEVEL`) |
+| `docs/runtime/gpu/pipeline_cache.md` | pipeline baseline list, loading waits, the level tour (`ARKEYAN_LEVEL`) |
 | `docs/engines/lux/languages.md` | languages, quit crash, saves probes |
 | `docs/runtime/host/figures.md` | tag format, toy ranges, portraits, `uigameimage.str` |
 | `docs/release/licensing.md`, `THIRD_PARTY_NOTICES.md` | FFmpeg licensing, notices |

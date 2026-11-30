@@ -22,7 +22,7 @@ Detail: [engine_notes.md](engine_notes.md) §3.4 and §4.11. Class **[Lux]** (ex
 Measurements (shared M1 Pro, load 20-26): title/menus 59.7-60.0 fps at 60 (29.8-30.1 at 30), F 1.00-1.01 at 60 vs 1.95-2.08 at 30; game seconds per wall second 1.000-1.001; Hugo's intro 40.82 s vs 40.84 s; movies 4.96/10.43/8.61/10.52 s vs 4.93/10.38/8.53/10.46 s.
 Heap/data clock scan: at 30 and 60 fps 39 of 42 growing values identical. **Gameplay at a real 60 fps was not observed** (level_027 rendered 20-31 fps on the test machine): fixed per-frame steps may exist.
 `fps_limit` values: 30, 60 (0.9.4; before, also 120, 144, 240, 0 = no limit, now read as 60); above 60 the host paced the frames ([video_vblank.md](../../runtime/xbox360/video_vblank.md), "Above 60"): F is 0.5 at 120, there is no minimum.
-A player's `launcher.ini` with `fps_limit=60` once skewed tests: **set `SKY_SETTINGS`** in every test.
+A player's `launcher.ini` with `fps_limit=60` once skewed tests: **set `ARKEYAN_SETTINGS`** in every test.
 
 ## Things that can mislead
 

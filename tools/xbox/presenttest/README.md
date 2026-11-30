@@ -10,7 +10,7 @@ is about 1 MB.
 ## Build and package
 
     ninja -C build-uwp ArkeyanPresentTest
-    SKY_PACKAGE_NAME=SSARecomp.PresentTest SKY_DISPLAY_NAME="SSARecomp Present Test" \
+    ARKEYAN_PACKAGE_NAME=SSARecomp.PresentTest ARKEYAN_DISPLAY_NAME="SSARecomp Present Test" \
         tools/xbox/package.sh --exe build-uwp/ArkeyanRuntime/ArkeyanPresentTest.exe --no-iso --out private/xbox/out/SSARecomp-PresentTest.msix
 
 Install it like the game (Device Portal, *Add*) and set its app type to **Game** too.

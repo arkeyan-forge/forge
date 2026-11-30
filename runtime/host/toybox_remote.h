@@ -11,7 +11,7 @@
 namespace toyboxremote
 {
     // Starts the worker (also flushes presence), once. Listens and writes `folder`/toybox.link unless
-    // link=false, SKY_TOYBOX_LINK=0 or the socket cannot be opened.
+    // link=false, ARKEYAN_TOYBOX_LINK=0 or the socket cannot be opened.
     void Start(const std::string& folder, const std::string& game, bool link = true);
     // A window is connected and said hello (an atomic: cheap every frame).
     bool Connected();

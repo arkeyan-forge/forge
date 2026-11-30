@@ -1,7 +1,7 @@
 #pragma once
 
 // The upscaling settings (docs/runtime/gpu/upscaling.md): [<game>.video] upscaler = off | fsr3 and fsr_quality =
-// native | quality | balanced | performance | ultra_performance (SKY_UPSCALER, SKY_FSR_QUALITY), and how they set the
+// native | quality | balanced | performance | ultra_performance (ARKEYAN_UPSCALER, ARKEYAN_FSR_QUALITY), and how they set the
 // scales.
 //
 // A preset renders the scene at the scale that makes the upscaled picture its ratio (FSR's 1.5, 1.7, 2, 3) of the
@@ -19,7 +19,7 @@ namespace upscalemode
     {
         Off,
         Fsr3,
-        MetalFx, // macOS, internal comparison only: SKY_UPSCALER=metalfx, never in the settings file or the menus
+        MetalFx, // macOS, internal comparison only: ARKEYAN_UPSCALER=metalfx, never in the settings file or the menus
     };
 
     enum class Quality : uint8_t
