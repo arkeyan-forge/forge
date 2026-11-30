@@ -18,7 +18,7 @@ is [../release/launcher/kit_contract.md](../release/launcher/kit_contract.md); t
 
 ## Running Arkeyan-Builder
 
-    Arkeyan-Builder --iso <disc .iso or copied game data folder> --out <game folder> [--kit <kit folder>] [--jobs N] [--toolchain <folder>] [--icon-only] [--hd-textures off|2x|auto]
+    Arkeyan-Builder --iso <disc .iso, Wii .rvz or copied game data folder> --out <game folder> [--kit <kit folder>] [--jobs N] [--toolchain <folder>] [--icon-only] [--hd-textures off|2x|auto]
 
 For module-link checks outside the player flow (no kit required):
 
@@ -161,6 +161,28 @@ run and stops with an `@error` saying so when they are missing, or when that run
 To check a Windows kit on the Mac: copy `arkeyan-work/{disc,ppc,shaders}` of a native (macOS) run made with `SKY_WINDOWS_SHADERS=1` into a new game folder's `arkeyan-work/`, then run the
 **macOS kit's** `Arkeyan-Builder --iso <disc> --out <new folder> --kit <the Windows kit> --toolchain <llvm-mingw 20260922, macOS build>`: it compiles and links
 `"Skylanders Spyro's Adventure.exe"` / `"Skylanders Giants.exe"` with the Windows kit's libraries and templates (~2 min), which `tools/windows/wine_smoke_test.sh` (`EXE=`) then runs.
+
+## Wii games
+
+`game.txt` defaults to `platform=xbox360`. A Wii game sets `platform=wii` and a comma-separated `wii_ids` list;
+the builder identifies an `.rvz` by its disc ID. [SuperChargers Racing](../../games/racing/README.md) accepts `SKNP52`.
+Its `wii_elf` and `wii_rso` fields name the disc files, `wii_module` and `wii_exports` are hexadecimal addresses, and
+`wii_export_count` is decimal. These describe the game's module-link recipe without putting its addresses in the builder.
+
+For a kit listing `racing` in `games=` with `config/racing/` and XenonRecomp, the builder reads the ELF and RSO into
+`arkeyan-work/disc/source.elf` and `module.rso`, links `main.elf` with BSS immediately after the RSO's size rounded up
+to 32 bytes, and writes `ppc_module_link.h`. The disc stamp includes the recipe and all four files' hashes; an unchanged,
+complete extraction is reused. The translation uses `Racing.toml`'s input path relative to the staged config, and puts
+the translated code and module hash header in `arkeyan-work/ppc/`. Its stamp also covers the linked ELF, module header,
+config, translator and context header, plus an inventory of the generated files. Missing or changed output is
+translated again. No Xbox runtime ABI headers or per-game ABI policy are required for this translation.
+
+There are no shader steps or compiler download for Wii games. After translation the builder emits
+`@error the Wii host is not in this kit yet; the translated code is saved in the work folder` and exits 1 before
+compilation, linking or installation, including on a cached rerun. There is no `@done`. Wii runtime packaging is a later
+step; the default player kit still lists the Xbox games. Wii icon, menu music and HD texture extraction are unsupported.
+`ArkeyanWiiBuilderTest` checks metadata, disc-ID matching, extraction, linking, layout and stamps with synthetic ELF/RSO
+files; `ArkeyanBuilderGuardTest` intercepts the translator to check translation caching, failed retries and the final stop.
 
 ## Compile memory
 

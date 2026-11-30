@@ -30,6 +30,8 @@
 #include "apu/xma_decoder.h"
 #include "process.h"
 #include "rso_link.h"
+#include "wii_build.h"
+#include "disc/wii_disc.h"
 #include "shader_cache_literals.h"
 #include "compile_budget.h"
 #include "sha256.h"
@@ -37,9 +39,11 @@
 #include "version_resource.h"
 #include "vfs.h"
 #include <image.h>
+#include <toml++/toml.hpp>
 #include <algorithm>
 #include <atomic>
 #include <charconv>
+#include <cctype>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -539,6 +543,24 @@ namespace
         if (games.empty())
             Fail("this kit lists no game (kit.txt has no games=)");
 
+        std::string extension = build.options.iso.extension().string();
+        std::transform(extension.begin(), extension.end(), extension.begin(),
+            [](unsigned char c) { return char(std::tolower(c)); });
+        if (extension == ".rvz")
+        {
+            disc::WiiDisc disc;
+            std::string error;
+            if (!disc.Open(Slashes(build.options.iso).c_str(), error))
+                Fail("cannot read the Wii RVZ disc: " + error);
+            if (const Game* game = FindGameByWiiId(games, disc.GameId()))
+            {
+                build.game = *game;
+                Log("game: " + game->name + " (Wii disc " + disc.GameId() + ")");
+                return;
+            }
+            Fail("this Wii disc is not supported by this kit (disc ID " + disc.GameId() + ")");
+        }
+
         DiscFileSystem fileSystem;
         if (!fileSystem.Open(Slashes(build.options.iso).c_str()))
             Fail("not an Xbox 360 disc image: " + Slashes(build.options.iso));
@@ -620,6 +642,33 @@ namespace
     void ReadDisc(Build& build)
     {
         Step("disc", "Reading the disc");
+        if (build.game.platform == "wii")
+        {
+            disc::WiiDisc image;
+            bool open = false;
+            const bool changed = PrepareWiiDisc(build.game, build.work, DiscStamp(build), [&](const std::string& path) {
+                if (!open)
+                {
+                    std::string error;
+                    if (!image.Open(Slashes(build.options.iso).c_str(), error))
+                        Fail("cannot read the Wii RVZ disc: " + error);
+                    if (!FindGameByWiiId({ build.game }, image.GameId()))
+                        Fail("the Wii disc ID changed since identification");
+                    open = true;
+                }
+                for (const auto& file : image.Files())
+                    if (!file.directory && file.path == path)
+                    {
+                        std::vector<uint8_t> bytes(file.size);
+                        if (!image.Read(file.offset, bytes.data(), bytes.size()))
+                            Fail("cannot read " + path + " from the Wii disc");
+                        return bytes;
+                    }
+                Fail("the Wii disc has no " + path);
+            });
+            Log(changed ? "ELF and RSO extracted and linked" : "up to date");
+            return;
+        }
         fs::path disc = build.work / "disc";
         fs::path input = build.work / "shaders" / "input";
         fs::path stamp = disc / "stamp.txt";
@@ -819,7 +868,8 @@ namespace
         std::vector<std::string> keys = { "abi.context" };
         std::stringstream games(KitValue(build, "games"));
         for (std::string id; std::getline(games, id, ',');)
-            if (!id.empty())
+            if (!id.empty() &&
+                ReadGame(id, ReadKeyValues(build.options.kit / "config" / id / "game.txt")).platform != "wii")
                 keys.push_back("abi.policy." + id);
         for (const std::string& key : keys)
             if (!Sha256Like(KitValue(build, key)))
@@ -895,11 +945,18 @@ namespace
         std::string config;
         for (const auto& [name, sha] : files)
             config.append(name).append("=").append(sha).append(",");
+        const bool wii = build.game.platform == "wii";
+        const std::string module = wii ? "\nelf=" + Sha256File(build.work / "disc" / "main.elf") +
+                                             "\nmodule=" + Sha256File(build.work / "disc" / "ppc_module_link.h")
+                                       : std::string();
         const std::string base = DiscStamp(build) + "config=" + Sha256Text(config) + "\ntranslator=" +
                                  Sha256File(build.options.kit / "bin" / (std::string("XenonRecomp") + Exe)) +
-                                 "\ncontext=" + Sha256File(build.options.kit / "share" / "ppc_context.h");
-        const std::string expected = base + KitStamp(build, ppc);
-        if (ReadText(stamp) == expected)
+                                 "\ncontext=" + Sha256File(build.options.kit / "share" / "ppc_context.h") + module;
+        const std::string inventory = wii ? WiiTranslationInventory(ppc) : std::string();
+        const std::string expected = base + (wii ? "\nwii_translation=1\n" + inventory : KitStamp(build, ppc));
+        const bool complete = !wii || (!inventory.empty() && Sha256File(ppc / "ppc_module_link.h") ==
+                                                                 Sha256File(build.work / "disc" / "ppc_module_link.h"));
+        if (ReadText(stamp) == expected && complete)
         {
             Log("up to date");
             return;
@@ -907,18 +964,27 @@ namespace
 
         if (build.cross)
             Fail("a cross build reuses ppc/ and the shader cache of a native run (docs/tools/arkeyan-builder.md)");
+        fs::remove(stamp);
         // XenonRecomp reads its paths relative to the TOML (../private/default.xex, ../ppc): lay it out that way, with
         // relative paths only (its file APIs may not take UTF-8).
         fs::path xenon = build.work / "xenon";
         fs::remove_all(xenon);
         fs::create_directories(xenon / "config");
-        fs::create_directories(xenon / "private");
+        if (!wii)
+            fs::create_directories(xenon / "private");
         fs::create_directories(xenon / "ppc");
         fs::create_directories(ppc);
         for (const auto& entry : fs::directory_iterator(GameDir(build, "config")))
             if (entry.path().filename() != "game.txt")
                 fs::copy_file(entry.path(), xenon / "config" / entry.path().filename());
-        fs::copy_file(build.work / "disc" / "default.xex", xenon / "private" / "default.xex");
+        if (wii)
+        {
+            const auto table = toml::parse(ReadText(GameDir(build, "config") / build.game.toml));
+            StageWiiTranslation(build.work, xenon, table["main"]["file_path"].value_or(std::string()),
+                table["main"]["out_directory_path"].value_or(std::string()));
+        }
+        else
+            fs::copy_file(build.work / "disc" / "default.xex", xenon / "private" / "default.xex");
         fs::copy_file(build.options.kit / "share" / "ppc_context.h", xenon / "ppc_context.h");
 
         RunOptions run;
@@ -927,21 +993,29 @@ namespace
         int result = Run({ Slashes(build.options.kit / "bin" / (std::string("XenonRecomp") + Exe)),
                              "config/" + build.game.toml, "ppc_context.h" },
             run);
-        if (result != 0 || !fs::exists(xenon / "ppc" / "ppc_config.h"))
+        if (result != 0 || !fs::is_regular_file(xenon / "ppc" / "ppc_config.h") ||
+            (wii && !fs::is_regular_file(xenon / "ppc" / "ppc_context.h")))
         {
             LogTail(run.log);
             Fail("XenonRecomp failed (exit code " + std::to_string(result) + ")");
         }
+        if (wii)
+        {
+            fs::copy_file(build.work / "disc" / "ppc_module_link.h", xenon / "ppc" / "ppc_module_link.h",
+                fs::copy_options::overwrite_existing);
+            if (WiiTranslationInventory(xenon / "ppc").empty())
+                Fail("XenonRecomp produced no Wii game code");
+        }
 
         // The kit's runtime was compiled against these two headers (a format-2 kit: their public policy and context):
         // another disc version would not match it.
-        std::string mismatch = PublicAbiKit(build) ? AbiMismatch(build, xenon / "ppc") : std::string();
+        std::string mismatch = !wii && PublicAbiKit(build) ? AbiMismatch(build, xenon / "ppc") : std::string();
         if (!mismatch.empty())
             Fail("this disc does not match the kit (" + mismatch + " differs): the kit's " + build.game.name +
                  " runtime was built for another version of the game");
         for (const char* header : { "ppc_config.h", "ppc_context.h" })
         {
-            if (PublicAbiKit(build))
+            if (wii || PublicAbiKit(build))
                 break;
             std::string key =
                 std::string(header) == "ppc_config.h" ? "ppc_config_sha256." + build.game.id : "ppc_context_sha256";
@@ -960,7 +1034,15 @@ namespace
         }
         fs::remove_all(xenon);
         Log(std::to_string(count) + " files, " + std::to_string(changed) + " changed");
-        WriteText(stamp, base + KitStamp(build, ppc));
+        WriteText(
+            stamp, wii ? base + "\nwii_translation=1\n" + WiiTranslationInventory(ppc) : base + KitStamp(build, ppc));
+    }
+
+    void TranslateWii(Build& build)
+    {
+        ReadDisc(build);
+        TranslateCode(build);
+        Fail("the Wii host is not in this kit yet; the translated code is saved in the work folder");
     }
 
     // --- code layout record ---------------------------------------------------------------------------------------
@@ -2120,6 +2202,8 @@ int main(int argc, char** argv)
         {
             options.menuMusic = fs::absolute(options.menuMusic);
             IdentifyGame(build);
+            if (build.game.platform == "wii")
+                Fail("menu music extraction is not supported for Wii games");
             MenuMusic(build);
             EndStep();
             Emit("done", Slashes(options.menuMusic));
@@ -2128,6 +2212,8 @@ int main(int argc, char** argv)
         if (options.out.empty()) // --hd-textures alone
         {
             IdentifyGame(build);
+            if (build.game.platform == "wii")
+                Fail("HD texture extraction is not supported for Wii games");
             HdTextures(build);
             EndStep();
             Emit("done", Slashes(datadir::GameFiles(build.game.id) / "textures-hd"));
@@ -2154,6 +2240,8 @@ int main(int argc, char** argv)
         IdentifyGame(build);
         if (options.iconOnly)
         {
+            if (build.game.platform == "wii")
+                Fail("icon extraction is not supported for Wii games");
             Step("icon", "Making the game's icon");
             GameIconFiles files = GameIcon(build);
             EndStep();
@@ -2161,6 +2249,8 @@ int main(int argc, char** argv)
             return 0;
         }
         build.vars["GAME"] = build.game.id;
+        if (build.game.platform == "wii")
+            TranslateWii(build);
         PrepareToolchain(build);
         ReadDisc(build);
         CardIcons(build);
