@@ -150,6 +150,10 @@ endif()
 set(ARKEYAN_PPC_DIR ${CMAKE_SOURCE_DIR}/private/${ARKEYAN_GAME}/ppc CACHE PATH "XenonRecomp output (ppc_*.cpp/h, shader_cache.cpp)")
 option(ARKEYAN_NETPLAY_TRACE "Trace host-sourced translated guest loads" OFF)
 if(NOT ARKEYAN_TESTS_ONLY)
+    if(NOT ARKEYAN_PPC_LIBRARY AND NOT EXISTS ${ARKEYAN_PPC_DIR}/ppc_func_mapping.cpp)
+        message(FATAL_ERROR "The game code is not translated: no ppc_func_mapping.cpp in ${ARKEYAN_PPC_DIR}. "
+                            "Translate ${ARKEYAN_GAME} first (docs/getting-started/building-and-playing.md).")
+    endif()
     add_subdirectory(ArkeyanRecompLib)
     # Unread by the game code, but part of the player's compile command (the kit's compile.args), whose freshness key
     # would otherwise compile every install's game code again.
