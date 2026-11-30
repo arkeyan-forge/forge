@@ -1,0 +1,171 @@
+#include "wii/portal_session.h"
+#include "host/collection/datadir.h"
+#include "host/env.h"
+#include <SDL3/SDL_iostream.h>
+#include <algorithm>
+#include <charconv>
+#include <cstdio>
+#include <fstream>
+#include <utility>
+
+namespace wii::portal
+{
+    namespace
+    {
+        bool Number(std::string_view text, uint16_t& value, int base = 10)
+        {
+            if (text.empty())
+                return false;
+            const auto result = std::from_chars(text.data(), text.data() + text.size(), value, base);
+            return result.ec == std::errc() && result.ptr == text.data() + text.size();
+        }
+    }
+
+    std::filesystem::path SessionFolder(std::string_view gameId)
+    {
+        if (const char* folder = skyenv::Get("SKY_SAVE_DIR"))
+            return datadir::FromText(folder);
+        return datadir::PlayerGame(gameId);
+    }
+
+    std::filesystem::path CollectionFolder()
+    {
+        for (const char* variable : { "SKY_COLLECTION", "SKY_FIGURES" })
+            if (const char* folder = skyenv::Get(variable); folder != nullptr && *folder != '\0')
+                return datadir::FromText(folder);
+        return datadir::Root() / "Collection";
+    }
+
+    Session::Session(const std::filesystem::path& folder, std::filesystem::path collection)
+        : m_state(folder / "portal.txt"), m_collection(std::move(collection))
+    {
+        m_portal.SetModel(*FindPortalModel(reinterpret_cast<const uint8_t*>("\x02\x0A\x03\x02"), 4));
+        m_portal.SetStatusInterval(std::chrono::milliseconds(20));
+    }
+
+    std::string Session::FigurePath(const std::string& entry)
+    {
+        const std::filesystem::path path = datadir::FromText(entry);
+        std::error_code error;
+        return path.is_absolute() || std::filesystem::exists(path, error) ? entry : datadir::Text(m_collection / path);
+    }
+
+    int Session::Place(const std::string& entry, int wanted)
+    {
+        if (entry.empty())
+            return -1;
+        std::string path;
+        if (entry.starts_with("new:"))
+        {
+            const std::string_view spec(entry.data() + 4, entry.size() - 4);
+            const size_t colon = spec.find(':');
+            uint16_t toy = 0, variant = 0;
+            if (!Number(spec.substr(0, colon), toy) ||
+                (colon != std::string_view::npos && !Number(spec.substr(colon + 1), variant, 16)))
+                return -1;
+            char suffix[16] = "";
+            if (variant != 0)
+                snprintf(suffix, sizeof(suffix), "_%X", unsigned(variant));
+            const auto target = m_collection / ("new_" + std::to_string(toy) + suffix + ".sky");
+            path = datadir::Text(target);
+            std::error_code error;
+            const bool exists = std::filesystem::exists(target, error);
+            if (error)
+                return -1;
+            if (!exists)
+            {
+                std::filesystem::create_directories(m_collection, error);
+                if (error || !WriteNewFigure(path, CreateBlankFigure(toy, variant)))
+                {
+                    fprintf(stderr, "[portal] cannot create %s\n", path.c_str());
+                    return -1;
+                }
+            }
+        }
+        else
+            path = FigurePath(entry);
+        return PlacePath(path, wanted);
+    }
+
+    int Session::PlacePath(const std::string& path, int wanted)
+    {
+        FigureData data;
+        if (!LoadFigure(path, data))
+        {
+            fprintf(stderr, "[portal] %s is not a figure dump (1 KB tag image)\n", path.c_str());
+            return -1;
+        }
+        const int slot = m_portal.Place(data, path, wanted);
+        if (slot >= 0)
+            Save();
+        return slot;
+    }
+
+    void Session::Remove(int slot)
+    {
+        m_portal.Remove(slot);
+        Save();
+    }
+
+    void Session::Start(const char* entries)
+    {
+        if (entries == nullptr)
+        {
+            Restore();
+            return;
+        }
+        m_restoring = true;
+        for (int slot = 0; slot < EmulatedPortal::SlotCount; ++slot)
+            m_portal.Remove(slot);
+        const std::string list(entries);
+        for (size_t begin = 0; begin < list.size();)
+        {
+            const size_t end = std::min(list.find(',', begin), list.size());
+            if (end > begin)
+                Place(list.substr(begin, end - begin));
+            begin = end + 1;
+        }
+        m_restoring = false;
+        Save();
+    }
+
+    void Session::Restore()
+    {
+        std::ifstream file(m_state, std::ios::binary);
+        m_restoring = true;
+        std::string line;
+        while (std::getline(file, line))
+        {
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+            const size_t space = line.find(' ');
+            uint16_t slot = 0;
+            if (space == std::string::npos || !Number(std::string_view(line).substr(0, space), slot) ||
+                slot >= EmulatedPortal::SlotCount || line.size() == space + 1 || m_portal.Holds(slot))
+                continue;
+            PlacePath(FigurePath(line.substr(space + 1)), slot);
+        }
+        m_restoring = false;
+    }
+
+    void Session::Save()
+    {
+        if (m_restoring)
+            return;
+        std::string text;
+        for (int slot = 0; slot < EmulatedPortal::SlotCount; ++slot)
+        {
+            const std::string path = m_portal.SlotPath(slot);
+            if (!path.empty())
+                text += std::to_string(slot) + " " + path + "\n";
+        }
+        std::error_code error;
+        if (!m_state.parent_path().empty())
+            std::filesystem::create_directories(m_state.parent_path(), error);
+        if ((error || !SDL_SaveFile(datadir::Text(m_state).c_str(), text.data(), text.size())) && !m_saveFailure)
+        {
+            m_saveFailure = true;
+            fprintf(stderr, "[portal] cannot write %s\n", datadir::Text(m_state).c_str());
+        }
+    }
+}
