@@ -31,8 +31,6 @@ namespace upscale
 
     bool Active();
     float SceneScale();
-    // The window's frame scale (what FSR upscales to), whether or not it is on.
-    uint32_t WindowFrameScale();
     uint32_t FrameScale();
 
     // What a preset renders and upscales to at this window, in host pixels (the F3 menu's Resolution scale row).

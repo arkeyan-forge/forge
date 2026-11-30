@@ -79,7 +79,8 @@ void HostAudioSubmit(const float* planarFrame)
 {
     // ARKEYAN_AUDIO_DUMP=<path> also writes the output there as raw float32, 48 kHz, interleaved (2 channels, or 6 in 5.1),
     // to check it without speakers.
-    static FILE* dump = skyenv::Get("ARKEYAN_AUDIO_DUMP") ? fopen(skyenv::Get("ARKEYAN_AUDIO_DUMP"), "wb") : nullptr;
+    static FILE* dump =
+        arkeyanenv::Get("ARKEYAN_AUDIO_DUMP") ? fopen(arkeyanenv::Get("ARKEYAN_AUDIO_DUMP"), "wb") : nullptr;
     IXAudio2SourceVoice* voice = g_voice;
     if (voice == nullptr && dump == nullptr)
         return;

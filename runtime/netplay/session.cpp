@@ -366,11 +366,6 @@ namespace netplay
         std::lock_guard lock(m_mutex);
         return m_rtt == UINT64_MAX ? 0 : m_rtt;
     }
-    uint64_t Session::LastGoodHash() const
-    {
-        std::lock_guard lock(m_mutex);
-        return m_goodHash;
-    }
     bool Session::QueueEvents(std::span<const PortalEvent> events)
     {
         std::lock_guard lock(m_mutex);

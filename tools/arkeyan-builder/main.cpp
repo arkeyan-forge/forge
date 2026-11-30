@@ -1850,7 +1850,7 @@ namespace
         {
             previous.push_back(GetEnv(name));
             SetEnv(name, value);
-            for (const std::string& alias : skyenv::AllNames(name))
+            for (const std::string& alias : arkeyanenv::AllNames(name))
                 if (!alias.empty() && alias != name)
                 {
                     older.emplace_back(alias, GetEnv(alias.c_str()));

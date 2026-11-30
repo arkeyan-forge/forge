@@ -432,12 +432,12 @@ target_include_directories(ArkeyanClockTest PRIVATE .)
 
 add_executable(ArkeyanJmpBufTest platform/jmpbuf_test.cpp platform/jmpbuf.cpp)
 target_include_directories(ArkeyanJmpBufTest PRIVATE .)
-sky_add_tests(ArkeyanJmpBufTest)
+arkeyan_add_tests(ArkeyanJmpBufTest)
 
 # Read-backs kept by request, for online play's depth write-back: ./ArkeyanReadbackQueueTest
 add_executable(ArkeyanReadbackQueueTest gpu/readback_queue_test.cpp)
 target_include_directories(ArkeyanReadbackQueueTest PRIVATE .)
-sky_add_tests(ArkeyanReadbackQueueTest)
+arkeyan_add_tests(ArkeyanReadbackQueueTest)
 
 # A fault report names the recompiled function it stopped in (dladdr finds sub_XXXXXXXX): ./ArkeyanCrashSymbolsTest
 if(NOT WIN32)
@@ -877,7 +877,7 @@ target_include_directories(ArkeyanWiiGlyphs PUBLIC .)
 target_include_directories(ArkeyanWiiGlyphs SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb
     ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
 target_link_libraries(ArkeyanWiiGlyphs PRIVATE SDL3::SDL3-static)
-sky_quality(ArkeyanWiiGlyphs)
+arkeyan_quality(ArkeyanWiiGlyphs)
 add_library(ArkeyanWii STATIC wii/launch.cpp wii/audio_out.cpp wii/ax.cpp wii/ax_mix.cpp wii/boot_info.cpp wii/executable.cpp
     wii/gx_efb.cpp wii/gx_fifo.cpp wii/gx_thread.cpp wii/gx_raster.cpp wii/gx_texture.cpp wii/gx_vertex.cpp wii/hid.cpp wii/ios.cpp wii/memory_map.cpp
     wii/nand.cpp wii/module.cpp wii/portal_session.cpp wii/processor.cpp wii/remote.cpp wii/settings.cpp
@@ -902,7 +902,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 endif()
 add_executable(ArkeyanWiiLaunchTest wii/launch_test.cpp)
 target_link_libraries(ArkeyanWiiLaunchTest PRIVATE ArkeyanWii)
-sky_add_tests(ArkeyanWiiLaunchTest)
+arkeyan_add_tests(ArkeyanWiiLaunchTest)
 # Synthetic executables in a mapped address space, the NAND in a scratch folder: ./ArkeyanWiiTest [scratch dir]
 add_executable(ArkeyanWiiTest wii/wii_test.cpp)
 target_link_libraries(ArkeyanWiiTest PRIVATE ArkeyanWii)
@@ -948,7 +948,7 @@ add_library(ArkeyanWiiGpu STATIC wii/gx_gpu.cpp wii/video.cpp)
 target_include_directories(ArkeyanWiiGpu PUBLIC .)
 target_include_directories(ArkeyanWiiGpu SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
 target_link_libraries(ArkeyanWiiGpu PUBLIC ArkeyanWii ArkeyanRecompGpu)
-sky_quality(ArkeyanWiiGpu)
+arkeyan_quality(ArkeyanWiiGpu)
 set(GX_TEST_PLATFORM platform/platform_posix.cpp)
 if(WIN32)
     set(GX_TEST_PLATFORM platform/platform_win32.cpp)
@@ -958,7 +958,7 @@ if(WIN32)
     target_link_libraries(ArkeyanGxGpuTest PRIVATE winmm)
 endif()
 target_link_libraries(ArkeyanGxGpuTest PRIVATE ArkeyanWiiGpu)
-sky_add_tests(ArkeyanGxGpuTest)
+arkeyan_add_tests(ArkeyanGxGpuTest)
 set_tests_properties(ArkeyanGxGpuTest PROPERTIES SKIP_RETURN_CODE 77)
 
 add_executable(ArkeyanRvzTest disc/rvz_test.cpp)
@@ -1077,7 +1077,7 @@ target_link_libraries(ArkeyanNetplayTransport PUBLIC ArkeyanNetplay)
 if(WIN32)
     target_link_libraries(ArkeyanNetplayTransport PUBLIC ws2_32 iphlpapi)
 endif()
-sky_quality(ArkeyanNetplayTransport)
+arkeyan_quality(ArkeyanNetplayTransport)
 target_link_libraries(ArkeyanRuntime PRIVATE ArkeyanNetplayTransport)
 add_executable(ArkeyanNetplayProtocolTest netplay/protocol_test.cpp)
 add_executable(ArkeyanNetplaySessionTest netplay/session_test.cpp)
@@ -1085,18 +1085,18 @@ target_link_libraries(ArkeyanNetplayProtocolTest PRIVATE ArkeyanNetplayTransport
 target_link_libraries(ArkeyanNetplaySessionTest PRIVATE ArkeyanNetplayTransport)
 add_executable(ArkeyanPortMapTest netplay/portmap_test.cpp)
 target_link_libraries(ArkeyanPortMapTest PRIVATE ArkeyanNetplayTransport)
-sky_add_tests(ArkeyanNetplayProtocolTest ArkeyanNetplaySessionTest ArkeyanPortMapTest)
+arkeyan_add_tests(ArkeyanNetplayProtocolTest ArkeyanNetplaySessionTest ArkeyanPortMapTest)
 
 add_executable(ArkeyanNetplaySetupTest netplay/session_setup_test.cpp host/game_options.cpp host/settings.cpp host/window_size.cpp
     host/pad_map.cpp host/toybox/pad_bindings.cpp host/mouse.cpp host/profiles.cpp host/stb_impl.cpp)
 target_include_directories(ArkeyanNetplaySetupTest PRIVATE .)
 target_include_directories(ArkeyanNetplaySetupTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb)
 target_link_libraries(ArkeyanNetplaySetupTest PRIVATE ArkeyanNetplayTransport fmt::fmt SDL3::SDL3-static)
-sky_add_tests(ArkeyanNetplaySetupTest)
+arkeyan_add_tests(ArkeyanNetplaySetupTest)
 set_tests_properties(ArkeyanNetplaySetupTest PROPERTIES WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 
 add_executable(ArkeyanNetplayStartupTest netplay/session_startup_test.cpp)
 target_link_libraries(ArkeyanNetplayStartupTest PRIVATE ArkeyanNetplay)
-sky_add_tests(ArkeyanNetplayStartupTest)
+arkeyan_add_tests(ArkeyanNetplayStartupTest)
 set_tests_properties(ArkeyanNetplayStartupTest PROPERTIES
     ENVIRONMENT "ARKEYAN_NETPLAY_HOST=1234;ARKEYAN_NETPLAY_DETERMINISTIC=0;ARKEYAN_NETPLAY_DELIVERY=frame;ARKEYAN_NETPLAY_SCHEDULE=cooperative")

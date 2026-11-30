@@ -467,7 +467,7 @@ mismatch is refused. A sequence window filters duplicate/stale session packets. 
 eight local inputs; an acknowledgement window prevents a missing input from falling out of that history. The
 network thread keeps transmitting the history during a stall, without a separate resend request.
 
-[V] `ArkeyanNetplayProtocolTest` and `ArkeyanNetplaySessionTest` are registered with `sky_add_tests`, including its
+[V] `ArkeyanNetplayProtocolTest` and `ArkeyanNetplaySessionTest` are registered with `arkeyan_add_tests`, including its
 sanitizer configuration. The tests were written first; their initial build failed because the implementation sources were absent. Protocol coverage includes
 all packet types, a SipHash-128 known-answer vector, identity refusals, bad tags/versions/sizes, truncations and
 100,000 random or mutated packets (each rejected and counted). The session test uses an injectable transport and
@@ -569,7 +569,7 @@ survivors keep exchanging local input with a disconnected, neutral departed pad.
 from supplied numbers, exact launcher marker contents, forced settings, profiles and the four-second message clock.
 `ArkeyanToyboxLookTest` checks that both the online strip and solo Play online row fit above the footer.
 `ArkeyanToyboxSwapTest` checks that retargeting keeps both present and pending figures and their status reports.
-These use existing `sky_add_tests` targets. `ArkeyanDebugScreenTest` was run directly in solo and online modes;
+These use existing `arkeyan_add_tests` targets. `ArkeyanDebugScreenTest` was run directly in solo and online modes;
 it covers the online rows and ping curve, collection and drawing without per-frame C++ allocation. This checkout
 builds that executable but does not register it with CTest; changing build scripts is outside this task.
 

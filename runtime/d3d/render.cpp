@@ -425,7 +425,7 @@ namespace
     {
         uint64_t checks = 0, full = 0, bytes = 0, sampled = 0, missed = 0, changed = 0, unwritten = 0, watchMissed = 0;
     } g_textureStats;
-    const bool g_textureStatsOn = skyenv::Get("ARKEYAN_TEXTURE_STATS") != nullptr;
+    const bool g_textureStatsOn = arkeyanenv::Get("ARKEYAN_TEXTURE_STATS") != nullptr;
 
     // The texture's guest hash this frame: GuestContentHash, or the last one when nothing wrote its pages since (the
     // write watch: exact) or its sample says it did not change.
@@ -597,7 +597,7 @@ namespace
 
     // ARKEYAN_TEXTURE_PACK_TINT=<level>|all (debugging.md): that level of every replacement drawn in magenta.
     const int g_packTint = [] {
-        const char* value = skyenv::Get("ARKEYAN_TEXTURE_PACK_TINT");
+        const char* value = arkeyanenv::Get("ARKEYAN_TEXTURE_PACK_TINT");
         if (value == nullptr || *value == 0)
             return -1;
         return strcmp(value, "all") == 0 ? 99 : std::clamp(atoi(value), 0, 15);
@@ -652,7 +652,7 @@ namespace
                     data = std::move(rgba);
                 }
                 // Finding a game's glyph textures (host/glyphs.h): the dump file's name next to the guest hash.
-                static const bool logGuest = skyenv::Get("ARKEYAN_TEXTURE_DUMP_LOG") != nullptr;
+                static const bool logGuest = arkeyanenv::Get("ARKEYAN_TEXTURE_DUMP_LOG") != nullptr;
                 if (logGuest)
                     fprintf(stderr, "[texpack] dumped %016llx: guest hash %016llX, %ux%u\n", (unsigned long long)hash,
                         (unsigned long long)guestHash, fetch.Width(), fetch.Height());
@@ -819,7 +819,7 @@ namespace
 
     // ARKEYAN_TEXTURE_PACK_LOD_BIAS=<levels> (debugging.md): added to every replacement's mip level of detail.
     const float g_packLodBias = [] {
-        const char* value = skyenv::Get("ARKEYAN_TEXTURE_PACK_LOD_BIAS");
+        const char* value = arkeyanenv::Get("ARKEYAN_TEXTURE_PACK_LOD_BIAS");
         return value != nullptr ? std::clamp(float(atof(value)), -4.0f, 4.0f) : 0.0f;
     }();
 
@@ -903,9 +903,9 @@ namespace
 
     void DumpResolve(const gpu::Texture* texture, char tag = 'r')
     {
-        static const char* prefix = skyenv::Get("ARKEYAN_DUMP_PREFIX");
-        static const bool draws = skyenv::Get("ARKEYAN_DUMP_DRAWS") != nullptr;
-        static const bool floats = skyenv::Get("ARKEYAN_DUMP_FLOATS") != nullptr;
+        static const char* prefix = arkeyanenv::Get("ARKEYAN_DUMP_PREFIX");
+        static const bool draws = arkeyanenv::Get("ARKEYAN_DUMP_DRAWS") != nullptr;
+        static const bool floats = arkeyanenv::Get("ARKEYAN_DUMP_FLOATS") != nullptr;
         if (!g_dump.active || (prefix == nullptr && !floats) || (tag == 'd' && !draws))
             return;
         uint32_t width, height;
@@ -955,7 +955,7 @@ namespace
             fclose(file);
         }
         // ARKEYAN_DUMP_ALPHA=1: the alpha channel too, as grey (<file>a.ppm).
-        static const bool alpha = skyenv::Get("ARKEYAN_DUMP_ALPHA") != nullptr;
+        static const bool alpha = arkeyanenv::Get("ARKEYAN_DUMP_ALPHA") != nullptr;
         const std::string alphaPath = std::string(path, strlen(path) - 4) + "a.ppm";
         if (FILE* file = alpha ? fopen(alphaPath.c_str(), "wb") : nullptr)
         {
@@ -973,7 +973,7 @@ namespace
     // ARKEYAN_DUMP_DRAWS: the draw's first target; with ARKEYAN_DUMP_FLOATS, every target.
     void DumpDraw(const gpu::DrawDesc& draw)
     {
-        static const bool floats = skyenv::Get("ARKEYAN_DUMP_FLOATS") != nullptr;
+        static const bool floats = arkeyanenv::Get("ARKEYAN_DUMP_FLOATS") != nullptr;
         for (uint32_t i = 0; i < (floats ? draw.colorTargetCount : std::min(draw.colorTargetCount, 1u)); i++)
             DumpResolve(draw.colorTargets[i], 'd');
     }
@@ -1072,7 +1072,7 @@ namespace
         };
         static std::vector<Skip> skips = [] {
             std::vector<Skip> list;
-            const char* value = skyenv::Get("ARKEYAN_SKIP_PS");
+            const char* value = arkeyanenv::Get("ARKEYAN_SKIP_PS");
             while (value != nullptr && *value != '\0')
             {
                 char* end = nullptr;
@@ -1214,8 +1214,9 @@ namespace
         for (uint32_t i = 0; i < 4; i++)
             draw.blendFactor[i] = std::bit_cast<float>(GpuRegister(device, Reg::RB_BLEND_RED + i));
         // ARKEYAN_LOG_SHADER=<hex hash>: says once where a pixel shader is first used (a test aid for shaders built at run time).
-        static const uint64_t logShader =
-            skyenv::Get("ARKEYAN_LOG_SHADER") != nullptr ? strtoull(skyenv::Get("ARKEYAN_LOG_SHADER"), nullptr, 16) : 0;
+        static const uint64_t logShader = arkeyanenv::Get("ARKEYAN_LOG_SHADER") != nullptr
+                                              ? strtoull(arkeyanenv::Get("ARKEYAN_LOG_SHADER"), nullptr, 16)
+                                              : 0;
         static bool logged = false;
         if (logShader != 0 && !logged && ps != nullptr && ps->hash == logShader)
         {
@@ -1279,7 +1280,7 @@ namespace
         // rounded away from zero; the slope is per guest pixel, so it grows with the host's scale. ARKEYAN_POLY_OFFSET=0
         // turns it off (to see the fault, or to check that tools/regress/analyze.py's shimmer check catches it).
         static const bool polyOffset = [] {
-            const char* v = skyenv::Get("ARKEYAN_POLY_OFFSET");
+            const char* v = arkeyanenv::Get("ARKEYAN_POLY_OFFSET");
             return v == nullptr || strcmp(v, "0") != 0;
         }();
         if (polyOffset)
@@ -2168,8 +2169,8 @@ namespace
             // ARKEYAN_DUMP_VS_CONSTANTS=<n>: the vertex shader's c0 to c<n-1> too (a debugging aid: matrices, bone palettes,
             // motion-blur inputs).
             static const uint32_t vsConstants =
-                skyenv::Get("ARKEYAN_DUMP_VS_CONSTANTS") != nullptr
-                    ? std::clamp(uint32_t(atoi(skyenv::Get("ARKEYAN_DUMP_VS_CONSTANTS"))), 1u, 256u)
+                arkeyanenv::Get("ARKEYAN_DUMP_VS_CONSTANTS") != nullptr
+                    ? std::clamp(uint32_t(atoi(arkeyanenv::Get("ARKEYAN_DUMP_VS_CONSTANTS"))), 1u, 256u)
                     : 0;
             if (vsConstants != 0)
             {
@@ -2421,12 +2422,12 @@ namespace
 
     void AdvanceFrameDump()
     {
-        static const char* value = skyenv::Get("ARKEYAN_DUMP_FRAME");
+        static const char* value = arkeyanenv::Get("ARKEYAN_DUMP_FRAME");
         if (value == nullptr || g_dump.done)
             return;
         // ARKEYAN_DUMP_FRAMES=<n>: n consecutive frames (default 1), each opened by a "[dump] frame <swap> at <seconds>" line.
-        static const int frames =
-            std::max(skyenv::Get("ARKEYAN_DUMP_FRAMES") != nullptr ? atoi(skyenv::Get("ARKEYAN_DUMP_FRAMES")) : 1, 1);
+        static const int frames = std::max(
+            arkeyanenv::Get("ARKEYAN_DUMP_FRAMES") != nullptr ? atoi(arkeyanenv::Get("ARKEYAN_DUMP_FRAMES")) : 1, 1);
         static int dumped = 0;
         if (g_dump.active)
         {
@@ -2528,7 +2529,7 @@ namespace
             // another GPU's rasterizer may round it, to check that the online games stay equal across GPUs.
             // =2: one texel in 61 at the nearest or the farthest depth instead, as two GPUs may cover an edge pixel.
             static const int noise = [] {
-                const char* value = skyenv::Get("ARKEYAN_NETPLAY_TEST_DEPTH_NOISE");
+                const char* value = arkeyanenv::Get("ARKEYAN_NETPLAY_TEST_DEPTH_NOISE");
                 return value == nullptr                 ? 0
                        : std::string_view(value) == "1" ? 1
                        : std::string_view(value) == "2" ? 2
@@ -3082,7 +3083,7 @@ PPC_FUNC(GAME_HOOK(D3DDevice_Swap))
         // ARKEYAN_PRESENT_PROBE=<n>: every nth swap, what the present samples (fetch words, size, format) and a readback of
         // that texture; a swap whose texture is unknown presents nothing. Offscreen frames do not prove a window.
         static const int probeEvery =
-            skyenv::Get("ARKEYAN_PRESENT_PROBE") != nullptr ? atoi(skyenv::Get("ARKEYAN_PRESENT_PROBE")) : 0;
+            arkeyanenv::Get("ARKEYAN_PRESENT_PROBE") != nullptr ? atoi(arkeyanenv::Get("ARKEYAN_PRESENT_PROBE")) : 0;
         if (probeEvery > 0 && g_frame % probeEvery == 0)
         {
             bool known = it != g_textures.end() && it->second.texture != nullptr;
@@ -3124,7 +3125,7 @@ PPC_FUNC(GAME_HOOK(D3DDevice_Swap))
                 CheckMovieFrame(it->second.texture);
         }
         CheckStall(ctx, g_stats, texture, fetch, it != g_textures.end() && !failedMovie ? it->second.texture : nullptr);
-        if (skyenv::Get("ARKEYAN_RENDER_STATS") != nullptr && g_frame % 60 == 0)
+        if (arkeyanenv::Get("ARKEYAN_RENDER_STATS") != nullptr && g_frame % 60 == 0)
         {
             // Frames per second over the last 60 frames.
             static auto last = std::chrono::steady_clock::now();
@@ -3141,8 +3142,9 @@ PPC_FUNC(GAME_HOOK(D3DDevice_Swap))
         // ARKEYAN_FRAME_TIMES=<file>: one line per frame: milliseconds since start-up at the present (the origin of the
         // `[file] open` lines' times), the frame's work (from the previous swap's end to this swap, without the vblank
         // wait), its draws. tools/perf/frames.py and load_times.py read it.
-        static FILE* frameTimes =
-            skyenv::Get("ARKEYAN_FRAME_TIMES") != nullptr ? fopen(skyenv::Get("ARKEYAN_FRAME_TIMES"), "w") : nullptr;
+        static FILE* frameTimes = arkeyanenv::Get("ARKEYAN_FRAME_TIMES") != nullptr
+                                      ? fopen(arkeyanenv::Get("ARKEYAN_FRAME_TIMES"), "w")
+                                      : nullptr;
         if (frameTimes != nullptr)
         {
             auto now = std::chrono::steady_clock::now();

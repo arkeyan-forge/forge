@@ -40,7 +40,6 @@ namespace datadir
     // launcher set one (the player's Games folder, on another drive for example), else the game's own folder (Game).
     std::filesystem::path GameFiles(std::string_view id = "ssa");
     std::filesystem::path LauncherIni();
-    std::filesystem::path Kits();
     std::filesystem::path Toolchains();
     std::filesystem::path Logs();
 
@@ -59,9 +58,6 @@ namespace datadir
     // The path as UTF-8 text.
     std::string Text(const std::filesystem::path& path);
     std::filesystem::path FromText(std::string_view utf8);
-
-    // Deletes the oldest files under `folder` until what is left is at most `maxBytes`. Returns the bytes freed.
-    uint64_t TrimFolder(const std::filesystem::path& folder, uint64_t maxBytes);
 
     // --- Migration from the older layouts -----------------------------------------------------------------------------
     //

@@ -27,7 +27,7 @@ Three games share the flow (SSA, Giants, Swap Force; one kit builds them when it
 |---|---|
 | the kit | `ARKEYAN_LAUNCHER_KIT`, else `[launcher] kit=`, else next to the launcher (next to `ArkeyanLauncher.app` on macOS): `ssa-kit/`, `kit/`, or a folder named `ssa-kit*`, else the newest downloaded `kit/<release tag>/`; must hold `Arkeyan-Builder` (`Arkeyan-Builder.exe`) |
 | the kit's version | `build=` (else `version=`) in `kit.txt`, else Arkeyan-Builder's size and date |
-| the built game | one folder per game, whatever the disc's release: `<Skylanders root>/SSA/`, `<Skylanders root>/Giants/`, `<Skylanders root>/SwapForce/` (`GameInstallFolder`; [data_folders.md](../../getting-started/platforms/data_folders.md)); never next to the ISO. Before 0.3.1: `Skylauncher/games/<sha256>` in the OS data folder |
+| the built game | one folder per game, whatever the disc's release: `<data root>/SSA/`, `<data root>/Giants/`, `<data root>/SwapForce/` (`GameInstallFolder`; [data_folders.md](../../getting-started/platforms/data_folders.md)); never next to the ISO. Before 0.3.1: `Skylauncher/games/<sha256>` in the OS data folder |
 | what was built | `[install.<sha256>]` `runtime=` (the `@done` path), `kit=` |
 PLAY starts: `ARKEYAN_LAUNCHER_RUNTIME`, else the game built for this disc, else `[launcher] runtime=`, else the game's runtime (`Skylanders Spyro's Adventure`, `Skylanders Giants`, `Skylanders Swap Force`) next to the launcher (a hand-set runtime also hides INSTALL). `ARKEYAN_LAUNCHER_DATA` replaces the data folder (tests).
 

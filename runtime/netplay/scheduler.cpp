@@ -10,11 +10,11 @@
 namespace netplay
 {
     const bool g_cooperative = [] {
-        const char* schedule = skyenv::Get("ARKEYAN_NETPLAY_SCHEDULE");
+        const char* schedule = arkeyanenv::Get("ARKEYAN_NETPLAY_SCHEDULE");
         if (!schedule || std::string_view(schedule) != "cooperative")
             return false;
-        const char* deterministic = skyenv::Get("ARKEYAN_NETPLAY_DETERMINISTIC");
-        const char* delivery = skyenv::Get("ARKEYAN_NETPLAY_DELIVERY");
+        const char* deterministic = arkeyanenv::Get("ARKEYAN_NETPLAY_DETERMINISTIC");
+        const char* delivery = arkeyanenv::Get("ARKEYAN_NETPLAY_DELIVERY");
         if (!deterministic || std::string_view(deterministic) != "1" || !delivery ||
             std::string_view(delivery) != "frame")
         {

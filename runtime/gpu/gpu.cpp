@@ -702,7 +702,7 @@ namespace
         // ARKEYAN_GPU_HEADLESS_SWAPCHAIN=1 keeps a swap chain there (MoltenVK's VK_EXT_headless_surface), for the swap
         // chain's own tests (ARKEYAN_GPU_TEST_ACQUIRE_FAIL below).
         if (driver != nullptr && SDL_strcmp(driver, "offscreen") == 0 &&
-            skyenv::Get("ARKEYAN_GPU_HEADLESS_SWAPCHAIN") == nullptr)
+            arkeyanenv::Get("ARKEYAN_GPU_HEADLESS_SWAPCHAIN") == nullptr)
             return false;
 #endif
         return (SDL_GetWindowFlags(window) & SDL_WINDOW_VULKAN) != 0;
@@ -826,7 +826,7 @@ namespace
     AcquireFailTest ReadAcquireFailTest()
     {
         AcquireFailTest test;
-        if (const char* value = skyenv::Get("ARKEYAN_GPU_TEST_ACQUIRE_FAIL"))
+        if (const char* value = arkeyanenv::Get("ARKEYAN_GPU_TEST_ACQUIRE_FAIL"))
         {
             test.left = uint32_t(std::max(atoi(value), 0));
             if (strstr(value, ":lost") != nullptr)
@@ -1117,10 +1117,10 @@ bool gpu::Init(SDL_Window* window, uint32_t width, uint32_t height)
 #elif defined(_WIN32)
     // Desktop Windows: the chosen backend (gpu_backend, D3D12 by default), then the other when it has no device;
     // ARKEYAN_GPU_BACKEND=d3d12 or vulkan names one and allows no other (gpu/gpu_backend.h).
-    const gpubackend::Plan plan = gpubackend::Choose(g_settings.backend, skyenv::Get("ARKEYAN_GPU_BACKEND"));
+    const gpubackend::Plan plan = gpubackend::Choose(g_settings.backend, arkeyanenv::Get("ARKEYAN_GPU_BACKEND"));
     std::optional<gpubackend::Backend> running;
     // ARKEYAN_GPU_TEST_NO_DEVICE=d3d12 or vulkan: that backend reports no device, so a test run proves the fallback.
-    const char* refused = skyenv::Get("ARKEYAN_GPU_TEST_NO_DEVICE");
+    const char* refused = arkeyanenv::Get("ARKEYAN_GPU_TEST_NO_DEVICE");
     auto open = [&](gpubackend::Backend backend) -> const char* {
         c.device.reset();
         c.renderInterface.reset();
@@ -1227,7 +1227,7 @@ bool gpu::Init(SDL_Window* window, uint32_t width, uint32_t height)
     if (running == gpubackend::Backend::D3D12 && plan.first == gpubackend::Backend::D3D12 && plan.fallback &&
         c.swapChain != nullptr && g_firstFrame.fallback != nullptr)
     {
-        const char* test = skyenv::Get("ARKEYAN_GPU_TEST_NO_FRAME");
+        const char* test = arkeyanenv::Get("ARKEYAN_GPU_TEST_NO_FRAME");
         g_firstFrame.test = test == nullptr ? 0 : test[0];
         g_firstFrame.armed = true;
         g_firstFrame.watching = true;
@@ -1286,7 +1286,7 @@ uint64_t gpu::detail::TextureBytes(const TextureDesc& desc)
 void gpu::ClearNewTexture(Texture* texture)
 {
     static const bool on = [] {
-        const char* value = skyenv::Get("ARKEYAN_CLEAR_NEW_TEXTURES");
+        const char* value = arkeyanenv::Get("ARKEYAN_CLEAR_NEW_TEXTURES");
         const bool enabled = value != nullptr && std::string_view(value) == "1";
         fprintf(
             stderr, "[gpu] new textures %s (ARKEYAN_CLEAR_NEW_TEXTURES)\n", enabled ? "start cleared" : "not cleared");
@@ -1535,7 +1535,7 @@ namespace
         g_framesPresented++;
         Context& c = *g_context;
         static const bool enabled =
-            skyenv::Get("ARKEYAN_PERF_LOG") == nullptr || atoi(skyenv::Get("ARKEYAN_PERF_LOG")) != 0;
+            arkeyanenv::Get("ARKEYAN_PERF_LOG") == nullptr || atoi(arkeyanenv::Get("ARKEYAN_PERF_LOG")) != 0;
         static uint32_t slowWindows = 0; // consecutive windows under the frame rate with the GPU as the limit
         static uint64_t windowStart = SDL_GetTicksNS(), lastFrame = windowStart;
         auto& frameNs = g_perfFrameNs;

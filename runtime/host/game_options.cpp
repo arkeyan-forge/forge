@@ -12,7 +12,7 @@ namespace gameoptions
 {
     namespace
     {
-        // skyenv reads the C runtime's environment, which SDL's setters do not reach on Windows: both are cleared.
+        // arkeyanenv reads the C runtime's environment, which SDL's setters do not reach on Windows: both are cleared.
         void Unset(const char* name)
         {
             SDL_UnsetEnvironmentVariable(SDL_GetEnvironment(), name);
@@ -29,7 +29,7 @@ namespace gameoptions
         if (netplay::Online())
         {
             // A scripted test of a session sets ARKEYAN_NETPLAY_TEST=1 on both games, so its switches are the same on both.
-            const char* testing = skyenv::Get("ARKEYAN_NETPLAY_TEST");
+            const char* testing = arkeyanenv::Get("ARKEYAN_NETPLAY_TEST");
             const bool test = testing != nullptr && std::string_view(testing) == "1";
             // These switches inject host choices into guest execution before any guest thread starts. Pads (ARKEYAN_PRESS*)
             // and the Toy Box's script are not among them: they reach the game as exchanged inputs and portal events.
@@ -44,12 +44,12 @@ namespace gameoptions
             {
                 if (test)
                     break;
-                for (const std::string& spelling : skyenv::AllNames(variable))
+                for (const std::string& spelling : arkeyanenv::AllNames(variable))
                     if (!spelling.empty())
                         Unset(spelling.c_str());
             }
             // The launcher gives both games the host's Nightmare choice; the guest's own settings do not count.
-            const char* nightmare = skyenv::Get("ARKEYAN_NIGHTMARE_FROM_START");
+            const char* nightmare = arkeyanenv::Get("ARKEYAN_NIGHTMARE_FROM_START");
             settings.nightmareFromStart = nightmare != nullptr && std::string_view(nightmare) == "1";
             if (!test)
                 settings.skipIntroMovies = false;

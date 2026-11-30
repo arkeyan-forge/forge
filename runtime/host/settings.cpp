@@ -438,33 +438,33 @@ namespace
     void ParseEnvironmentSettings(const GetEnv& getEnv, Setter& set)
     {
         RuntimeSettings& s = set.s;
-        if (const char* value = skyenv::Get("ARKEYAN_LANGUAGE", getEnv))
+        if (const char* value = arkeyanenv::Get("ARKEYAN_LANGUAGE", getEnv))
             s.language = value;
         // An online session's scale for a PC whose GPU holds the frame rate back (the launcher's room): this run only,
         // never written to the settings.
-        if (const char* value = skyenv::Get("ARKEYAN_RESOLUTION_SCALE", getEnv))
+        if (const char* value = arkeyanenv::Get("ARKEYAN_RESOLUTION_SCALE", getEnv))
             set.Scale("ARKEYAN_RESOLUTION_SCALE", value);
-        if (const char* value = skyenv::Get("ARKEYAN_VOICE_LANGUAGE", getEnv))
+        if (const char* value = arkeyanenv::Get("ARKEYAN_VOICE_LANGUAGE", getEnv))
             s.voiceLanguage = value;
-        if (const char* value = skyenv::Get("ARKEYAN_NIGHTMARE_FROM_START", getEnv))
+        if (const char* value = arkeyanenv::Get("ARKEYAN_NIGHTMARE_FROM_START", getEnv))
             set.Bool("ARKEYAN_NIGHTMARE_FROM_START", "nightmare_from_start", value, s.nightmareFromStart);
-        if (const char* value = skyenv::Get("ARKEYAN_TOYBOX_AUTO_OPEN", getEnv))
+        if (const char* value = arkeyanenv::Get("ARKEYAN_TOYBOX_AUTO_OPEN", getEnv))
             set.Bool("ARKEYAN_TOYBOX_AUTO_OPEN", "toybox_auto_open", value, s.toyboxAutoOpen);
-        if (const char* value = skyenv::Get("ARKEYAN_KEEP_REAL_COPIES", getEnv))
+        if (const char* value = arkeyanenv::Get("ARKEYAN_KEEP_REAL_COPIES", getEnv))
             set.Bool("ARKEYAN_KEEP_REAL_COPIES", "keep_real_copies", value, s.keepRealCopies);
-        if (const char* value = skyenv::Get("ARKEYAN_SPEAKERS", getEnv))
+        if (const char* value = arkeyanenv::Get("ARKEYAN_SPEAKERS", getEnv))
             set.Speakers("ARKEYAN_SPEAKERS", value);
-        if (const char* value = skyenv::Get("ARKEYAN_UPSCALER", getEnv))
+        if (const char* value = arkeyanenv::Get("ARKEYAN_UPSCALER", getEnv))
             set.Upscaler("ARKEYAN_UPSCALER", value, true);
-        if (const char* value = skyenv::Get("ARKEYAN_FSR_QUALITY", getEnv))
+        if (const char* value = arkeyanenv::Get("ARKEYAN_FSR_QUALITY", getEnv))
             set.FsrQuality("ARKEYAN_FSR_QUALITY", value);
-        if (const char* value = skyenv::Get("ARKEYAN_FSR_FRAME_GENERATION", getEnv))
+        if (const char* value = arkeyanenv::Get("ARKEYAN_FSR_FRAME_GENERATION", getEnv))
             set.FrameGeneration("ARKEYAN_FSR_FRAME_GENERATION", value);
-        if (const char* value = skyenv::Get("ARKEYAN_TEXTURE_DUMP", getEnv))
+        if (const char* value = arkeyanenv::Get("ARKEYAN_TEXTURE_DUMP", getEnv))
             set.Bool("ARKEYAN_TEXTURE_DUMP", "ARKEYAN_TEXTURE_DUMP", value, s.textureDump);
-        if (const char* value = skyenv::Get("ARKEYAN_TEXTURE_PACKS", getEnv))
+        if (const char* value = arkeyanenv::Get("ARKEYAN_TEXTURE_PACKS", getEnv))
             set.Bool("ARKEYAN_TEXTURE_PACKS", "ARKEYAN_TEXTURE_PACKS", value, s.texturePacks);
-        if (const char* value = skyenv::Get("ARKEYAN_HD_TEXTURES", getEnv))
+        if (const char* value = arkeyanenv::Get("ARKEYAN_HD_TEXTURES", getEnv))
             set.Bool("ARKEYAN_HD_TEXTURES", "ARKEYAN_HD_TEXTURES", value, s.hdTextures);
     }
 
@@ -719,9 +719,9 @@ bool ParseSettings(const LauncherConfig& config, const std::string& gameSection,
     ParseEnvironmentSettings(getEnv, set);
     if (!ParseCommandLine(argc, argv, set, error))
         return false;
-    if (skyenv::Get("ARKEYAN_NETPLAY_HOST", getEnv) || skyenv::Get("ARKEYAN_NETPLAY_JOIN", getEnv))
+    if (arkeyanenv::Get("ARKEYAN_NETPLAY_HOST", getEnv) || arkeyanenv::Get("ARKEYAN_NETPLAY_JOIN", getEnv))
     {
-        if (const uint32_t fps = netplay::SessionFrameRate(skyenv::Get("ARKEYAN_NETPLAY_FPS", getEnv)))
+        if (const uint32_t fps = netplay::SessionFrameRate(arkeyanenv::Get("ARKEYAN_NETPLAY_FPS", getEnv)))
             settings.fpsLimit = fps;
         settings.aspectAuto = settings.aspectFill = false;
         settings.fpsAutoFallback = false;

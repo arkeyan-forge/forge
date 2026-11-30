@@ -31,7 +31,7 @@ namespace
     const std::string& LevelZoneName()
     {
         static const std::string name = [] {
-            const char* value = skyenv::Get("ARKEYAN_LEVEL");
+            const char* value = arkeyanenv::Get("ARKEYAN_LEVEL");
             if (value == nullptr || *value == '\0')
                 return std::string();
             std::optional<std::string> zone = alchemy::BackslashZone(value);
@@ -55,7 +55,7 @@ namespace
     const std::string& FromZoneName()
     {
         static const std::string name = [] {
-            const char* value = skyenv::Get("ARKEYAN_LEVEL_FROM");
+            const char* value = arkeyanenv::Get("ARKEYAN_LEVEL_FROM");
             std::optional<std::string> zone = value != nullptr ? alchemy::BackslashZone(value) : std::nullopt;
             return zone ? *zone : std::string(game::FirstZone);
         }();

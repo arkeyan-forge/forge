@@ -102,7 +102,7 @@ namespace
     void SwapNextLevel(uint8_t* out, uint32_t size)
     {
         static const std::string level = [] {
-            const char* value = skyenv::Get("ARKEYAN_NEXT_LEVEL");
+            const char* value = arkeyanenv::Get("ARKEYAN_NEXT_LEVEL");
             return std::string(value != nullptr ? value : "");
         }();
         static const std::string first = "Level_027";

@@ -23,7 +23,7 @@ void TrapTeamSwapWait(PPCRegister& r10, PPCRegister& r11);
 void TrapTeamSwapWait(PPCRegister& r10, PPCRegister& r11)
 {
     static const bool wait = [] {
-        const char* v = skyenv::Get("ARKEYAN_SWAP_WAIT");
+        const char* v = arkeyanenv::Get("ARKEYAN_SWAP_WAIT");
         return v == nullptr || v[0] != '0';
     }();
     if (!wait)

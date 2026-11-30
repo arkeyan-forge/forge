@@ -70,17 +70,17 @@ namespace netplay
 
     Trace* const g_trace = []() -> Trace* {
 #ifdef ARKEYAN_NETPLAY_TRACE
-        const char* path = skyenv::Get("ARKEYAN_NETPLAY_TRACE_FILE");
+        const char* path = arkeyanenv::Get("ARKEYAN_NETPLAY_TRACE_FILE");
         if (!path)
             return nullptr;
-        const char* schedule = skyenv::Get("ARKEYAN_NETPLAY_SCHEDULE");
-        const char* deterministic = skyenv::Get("ARKEYAN_NETPLAY_DETERMINISTIC");
-        const char* delivery = skyenv::Get("ARKEYAN_NETPLAY_DELIVERY");
+        const char* schedule = arkeyanenv::Get("ARKEYAN_NETPLAY_SCHEDULE");
+        const char* deterministic = arkeyanenv::Get("ARKEYAN_NETPLAY_DETERMINISTIC");
+        const char* delivery = arkeyanenv::Get("ARKEYAN_NETPLAY_DELIVERY");
         if (!schedule || std::string_view(schedule) != "cooperative" || !deterministic ||
             std::string_view(deterministic) != "1" || !delivery || std::string_view(delivery) != "frame")
             Refuse("trace requires schedule=cooperative, deterministic=1 and delivery=frame");
         uint32_t first = 0, last = UINT32_MAX;
-        const char* range = skyenv::Get("ARKEYAN_NETPLAY_TRACE_FRAMES");
+        const char* range = arkeyanenv::Get("ARKEYAN_NETPLAY_TRACE_FRAMES");
         if (range && !ParseTraceFrames(range, first, last))
             Refuse("ARKEYAN_NETPLAY_TRACE_FRAMES is not an inclusive decimal frame range");
         g_records = Open(path, "wb", g_recordBuffer.data(), g_recordBuffer.size());

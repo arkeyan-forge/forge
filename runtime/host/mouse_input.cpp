@@ -35,7 +35,7 @@ namespace mouseinput
 
         void LoadScript()
         {
-            const char* text = skyenv::Get("ARKEYAN_PRESS");
+            const char* text = arkeyanenv::Get("ARKEYAN_PRESS");
             if (text == nullptr)
                 return;
             static const std::pair<const char*, mouse::Button> Names[] = { { "mleft", mouse::Left },

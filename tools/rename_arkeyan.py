@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renames the shared project's "SSA" and "SKY_" names to "Arkeyan" in a git checkout (docs/naming.md).
+"""Renames the shared project's "SSA", "SKY_" and "sky" names to "Arkeyan" in a git checkout (docs/naming.md).
 
 "SSA" is Spyro's Adventure only. The runtime, its libraries, tests, build variables and macros say Arkeyan, and every
 environment variable is ARKEYAN_<X> (SKY_NAMES). The names players' machines or old installs still depend on are kept
@@ -80,11 +80,16 @@ SKY_NAME = re.compile(r"(?:(?<![A-Za-z0-9_])|(?<=-D)|(?<=\\[nt]))(SKYLANDERS_DAT
 SKY_RENAMED = {"SKYLANDERS_DATA": "ARKEYAN_DATA", "SKY_NETPLAY_TRACE": "ARKEYAN_NETPLAY_TRACE_FILE"}  # env.h Renamed
 SKY_KEPT = {"SKYLAUNCHER_VERSION": "Arkeyan Launcher's CMake still reads it"}
 
+# Code names (C++ namespace, CMake functions), renamed in every file but the historical records, env.h included.
+CODE = {"skyenv": "arkeyanenv", "sky_add_tests": "arkeyan_add_tests", "sky_quality": "arkeyan_quality"}
+CODE_NAME = re.compile(r"(?<![A-Za-z0-9_])(" + "|".join(CODE) + r")(?![A-Za-z0-9_])")
+
 # Historical records, other projects' files, the older-name readers and launcher_update.sh (it runs tagged older
 # launchers, which read only SKY_LAUNCHER_*) keep the names they had.
 SKIP = re.compile(r"^(docs/(?:[^/]+/)*history/|docs/releases/|CHANGELOG\.md$|games/[^/]+/docs/history\.md$"
                   r"|games/[^/]+/config/|thirdparty/[^/]+/|private/|tools/rename_arkeyan(_test)?\.py$|tools/ci/naming_allow\.txt$"
-                  r"|docs/naming\.md$|tools/regress/launcher_update\.sh$|runtime/host/env\.h$|src/shared/env\.h$|cmake/OlderNames\.cmake$)")
+                  r"|docs/naming\.md$)")
+ENV_SKIP = re.compile(r"^(tools/regress/launcher_update\.sh|runtime/host/env\.h|src/shared/env\.h|cmake/OlderNames\.cmake)$")
 
 NAME = re.compile(r"(?:(?<![A-Za-z0-9_])|(?<=-D)|(?<=lib)|(?<=Fake))"
                   r"(FAKE_SSABUILD|ssa_[a-z_]+|SSA_\w*[A-Za-z0-9]|SSA[A-Z]\w*)(?![A-Za-z0-9])")
@@ -167,9 +172,14 @@ def main(argv):
         if text is None:
             continue
         lines = text.splitlines(keepends=True)
+        names = not ENV_SKIP.match(rel)
         out = []
         for number, line in enumerate(lines, 1):
             if check:
+                for m in CODE_NAME.finditer(line):
+                    remaining.setdefault(m.group(1), []).append("%s:%d" % (rel, number))
+                if not names:
+                    continue
                 for m in NAME.finditer(line):
                     if left(m.group(1), line):
                         remaining.setdefault(m.group(1), []).append("%s:%d" % (rel, number))
@@ -188,7 +198,8 @@ def main(argv):
                 new = new_sky_name(m.group(1), line)
                 return new if new else m.group(0)
 
-            out.append(SKY_NAME.sub(swap_sky, NAME.sub(swap, line)))
+            line = CODE_NAME.sub(lambda m: CODE[m.group(1)], line)
+            out.append(SKY_NAME.sub(swap_sky, NAME.sub(swap, line)) if names else line)
         if not check and "".join(out) != text:
             with open(path, "w", encoding="utf-8", newline="") as f:
                 f.write("".join(out))

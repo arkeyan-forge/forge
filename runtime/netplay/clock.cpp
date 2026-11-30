@@ -11,7 +11,7 @@ namespace netplay
 
     const bool g_enabled = [] {
         // The mode is fixed at process launch, before any environment mutation on host threads.
-        const char* value = skyenv::Get("ARKEYAN_NETPLAY_DETERMINISTIC");
+        const char* value = arkeyanenv::Get("ARKEYAN_NETPLAY_DETERMINISTIC");
         return value && std::string_view(value) == "1";
     }();
 

@@ -235,14 +235,14 @@ namespace
                 c = char(tolower(c));
             return value;
         };
-        static const std::string level = lower(skyenv::Get("ARKEYAN_LEVEL"));
+        static const std::string level = lower(arkeyanenv::Get("ARKEYAN_LEVEL"));
         if (level.empty())
             return path;
         const auto [first, follows] = ::game::Current().firstLevel;
         // ARKEYAN_LEVEL_FROM=<level>: that level's files are redirected instead of the first level's (a Battle Mode arena
         // the menus start: the game's own battle, in the arena ARKEYAN_LEVEL names).
         static const std::string redirected =
-            levelredirect::FirstWithName(first, lower(skyenv::Get("ARKEYAN_LEVEL_FROM")));
+            levelredirect::FirstWithName(first, lower(arkeyanenv::Get("ARKEYAN_LEVEL_FROM")));
         return levelredirect::Apply(std::move(path), redirected, follows, level);
     }
 
@@ -253,7 +253,7 @@ namespace
     {
         static const std::vector<std::pair<std::string, std::string>> swaps = [] {
             std::vector<std::pair<std::string, std::string>> out;
-            const char* value = skyenv::Get("ARKEYAN_MOVIE_SWAP");
+            const char* value = arkeyanenv::Get("ARKEYAN_MOVIE_SWAP");
             std::string list = value != nullptr ? value : "";
             for (char& c : list)
                 c = char(tolower(c));
@@ -575,7 +575,7 @@ namespace
 
     bool TraceFiles()
     {
-        static const bool trace = skyenv::Get("ARKEYAN_TRACE_FILES") != nullptr;
+        static const bool trace = arkeyanenv::Get("ARKEYAN_TRACE_FILES") != nullptr;
         return trace;
     }
 }

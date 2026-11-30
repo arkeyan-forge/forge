@@ -290,7 +290,7 @@ namespace
         };
         static const Aid aid = [] {
             Aid parsed;
-            const char* value = skyenv::Get("ARKEYAN_TEST_READ_FAIL");
+            const char* value = arkeyanenv::Get("ARKEYAN_TEST_READ_FAIL");
             const char* colon = value != nullptr ? strchr(value, ':') : nullptr;
             if (colon == nullptr)
                 return parsed;

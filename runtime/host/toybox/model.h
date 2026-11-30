@@ -492,8 +492,6 @@ namespace toybox
         puton::Refusal Refuses(int seatIndex, const std::string& path) const;
         std::string SeatLabel(int index) const; // "Player 1", "Magic item"
         std::string SeatTag(int index) const; // "P1", "Item"
-        // Every occupied seat with its hardware slot ("P1 Gill Grunt · Item Shield"), from the seats the portal shows.
-        std::vector<collection::PortalEntry> Overview() const;
         // A swapper is one card: its name (FigureName), level line (LevelLine) and busy state cover both halves, and
         // `figures` lists its top (a lone half is its own card). In the Half screen every dump is its own card.
         collection::Card CardFor(const collection::Figure& f) const;

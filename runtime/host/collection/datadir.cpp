@@ -29,7 +29,7 @@ namespace datadir
     {
         bool Set(const char* name)
         {
-            const char* value = skyenv::Get(name);
+            const char* value = arkeyanenv::Get(name);
             return value != nullptr && *value != '\0';
         }
 
@@ -47,9 +47,9 @@ namespace datadir
             return {};
 #else
             if (Set("XDG_DATA_HOME"))
-                return fs::path(skyenv::Get("XDG_DATA_HOME"));
+                return fs::path(arkeyanenv::Get("XDG_DATA_HOME"));
             if (Set("HOME"))
-                return fs::path(skyenv::Get("HOME")) / ".local" / "share";
+                return fs::path(arkeyanenv::Get("HOME")) / ".local" / "share";
             return {};
 #endif
         }
@@ -78,7 +78,7 @@ namespace datadir
 
     fs::path Root()
     {
-        if (const char* data = skyenv::Get("ARKEYAN_DATA"); data != nullptr && *data != '\0')
+        if (const char* data = arkeyanenv::Get("ARKEYAN_DATA"); data != nullptr && *data != '\0')
         {
             std::error_code error;
             fs::path path = FromText(data);
@@ -123,14 +123,14 @@ namespace datadir
 
     fs::path PlayerGame(std::string_view id)
     {
-        if (const char* profile = skyenv::Get("ARKEYAN_PROFILE_DIR"); profile != nullptr && *profile != '\0')
+        if (const char* profile = arkeyanenv::Get("ARKEYAN_PROFILE_DIR"); profile != nullptr && *profile != '\0')
             return FromText(profile) / GameFolderName(id);
         return Game(id);
     }
 
     fs::path GameFiles(std::string_view id)
     {
-        if (const char* games = skyenv::Get("ARKEYAN_GAMES_DIR"); games != nullptr && *games != '\0')
+        if (const char* games = arkeyanenv::Get("ARKEYAN_GAMES_DIR"); games != nullptr && *games != '\0')
             return FromText(games) / GameFolderName(id);
         return Game(id);
     }
@@ -145,7 +145,6 @@ namespace datadir
     }
 
     fs::path LauncherIni() { return Below("launcher.ini"); }
-    fs::path Kits() { return Below("kit"); }
     fs::path Toolchains() { return Below("toolchains"); }
     fs::path Logs() { return Below("logs"); }
 
@@ -217,45 +216,6 @@ namespace datadir
     }
 
     fs::path FromText(std::string_view utf8) { return fs::path(std::u8string(utf8.begin(), utf8.end())); }
-
-    uint64_t TrimFolder(const fs::path& folder, uint64_t maxBytes)
-    {
-        struct Item
-        {
-            fs::path path;
-            uint64_t size;
-            fs::file_time_type time;
-        };
-        std::vector<Item> items;
-        uint64_t total = 0;
-        std::error_code error;
-        for (fs::recursive_directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
-        {
-            std::error_code entryError;
-            if (!it->is_regular_file(entryError))
-                continue;
-            uint64_t size = it->file_size(entryError);
-            fs::file_time_type time = it->last_write_time(entryError);
-            if (entryError)
-                continue;
-            items.push_back({ it->path(), size, time });
-            total += size;
-        }
-        std::sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.time < b.time; });
-        uint64_t freed = 0;
-        for (const Item& item : items)
-        {
-            if (total <= maxBytes)
-                break;
-            std::error_code removeError;
-            if (fs::remove(item.path, removeError))
-            {
-                total -= item.size;
-                freed += item.size;
-            }
-        }
-        return freed;
-    }
 
     // --- Migration -----------------------------------------------------------------------------------------------------
 

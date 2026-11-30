@@ -70,7 +70,7 @@ PPC_FUNC(__imp__XamInputGetState)
     }
 
     // ARKEYAN_INPUT_LOG=1: what the title reads, when it changes (the pad remapping test, tools/regress/pad_qol.sh).
-    static const bool log = skyenv::Get("ARKEYAN_INPUT_LOG") != nullptr;
+    static const bool log = arkeyanenv::Get("ARKEYAN_INPUT_LOG") != nullptr;
     static GamepadState last[MaxUsers];
     if (log && ctx.r3.u32 < MaxUsers && memcmp(&last[ctx.r3.u32], &state, sizeof(state)) != 0)
     {
@@ -97,7 +97,7 @@ PPC_FUNC(__imp__XamInputSetState)
     if (ctx.r5.u32 != 0)
     {
         const uint16_t left = g_memory.Read<uint16_t>(ctx.r5.u32), right = g_memory.Read<uint16_t>(ctx.r5.u32 + 2);
-        static const bool log = skyenv::Get("ARKEYAN_INPUT_LOG") != nullptr;
+        static const bool log = arkeyanenv::Get("ARKEYAN_INPUT_LOG") != nullptr;
         static uint16_t last[MaxUsers][2];
         if (log && user < MaxUsers && (last[user][0] != left || last[user][1] != right))
         {

@@ -186,7 +186,7 @@ namespace toyboxremote
         auto listen = [&]() -> toyboxsocket::Handle {
             if (!link)
                 return toyboxsocket::Invalid;
-            if (const char* off = skyenv::Get("ARKEYAN_TOYBOX_LINK"); off != nullptr && std::string(off) == "0")
+            if (const char* off = arkeyanenv::Get("ARKEYAN_TOYBOX_LINK"); off != nullptr && std::string(off) == "0")
                 return toyboxsocket::Invalid;
             if (!toyboxsocket::Startup())
                 return toyboxsocket::Invalid;

@@ -71,15 +71,6 @@ std::string LauncherConfigPath();
 LauncherConfig LoadLauncherConfig(const std::string& path);
 bool SaveLauncherConfig(const std::string& path, const LauncherConfig& config);
 
-// The game's text and voice language codes (see language.h): ARKEYAN_LANGUAGE and ARKEYAN_VOICE_LANGUAGE, else the
-// "language" and "voice_language" keys of the game's section in the settings file. Empty where neither picks one.
-struct LanguageChoice
-{
-    std::string text;
-    std::string voice;
-};
-LanguageChoice ResolveLanguages(const GameInfo& game);
-
 // What a game opened on its own says when it has nothing to play: the copied game data and the remembered disc image are
 // missing (`rememberedChanged`: the remembered image no longer checks out).
 std::string StartFromLauncherMessage(const GameInfo& game, bool rememberedChanged);

@@ -21,7 +21,7 @@ namespace wii::os
         void ConfigureRemotes()
         {
             static const bool scripted = [] {
-                if (const char* text = skyenv::Get("ARKEYAN_WII_PRESS"))
+                if (const char* text = arkeyanenv::Get("ARKEYAN_WII_PRESS"))
                 {
                     std::vector<remote::Press> presses;
                     std::string error;
@@ -30,7 +30,7 @@ namespace wii::os
                     else
                         fprintf(stderr, "[remote] ARKEYAN_WII_PRESS: %s\n", error.c_str());
                 }
-                if (const char* text = skyenv::Get("ARKEYAN_WII_CLASSIC"))
+                if (const char* text = arkeyanenv::Get("ARKEYAN_WII_CLASSIC"))
                 {
                     std::vector<remote::ClassicPress> presses;
                     std::string error;

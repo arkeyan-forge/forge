@@ -18,6 +18,7 @@ These names remain because installed files, settings or package identities depen
 | Identifier | Reason |
 |---|---|
 | `SKY_*`, `SKY_LAUNCHER_*`, `SKYLANDERS_DATA`; older `SSA_*`, `SKYLAUNCHER_*`, `SSA_LAUNCHER_*` | Former spellings of the `ARKEYAN_*` and `ARKEYAN_LAUNCHER_*` environment variables, read when the current one is unset (`runtime/host/env.h`) |
+| `skypack`, `skyportable`, `skytoybox` | Headers of the portable pack, its info file and the Toy Box link file, which existing games and their files carry |
 | Cached CMake `SSA_<X>` and `SKY_<X>` options | Migrated once to `ARKEYAN_<X>` (`cmake/OlderNames.cmake`); `SSA_ISO` still names SSA's disc |
 | `SSARecomp`, `SGRecomp`, `SSFRecomp`, `TTRecomp` executable names | The launcher accepts older installs until a rebuild writes the game's full title |
 | `SSARecomp` data folder and `SSARecomp.log` | Migration inputs; new logs are `Arkeyan.log` |

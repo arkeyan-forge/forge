@@ -702,7 +702,7 @@ including the virtual seats of a mixed portal. Prompt detection is unchanged: an
 still allows the game to ask and the Toy Box to open.
 
 Verification:
-- `ArkeyanToyboxSwapTest` (registered with `sky_add_tests` and `tools/test_all.sh --quick`) uses only synthetic markers
+- `ArkeyanToyboxSwapTest` (registered with `arkeyan_add_tests` and `tools/test_all.sh --quick`) uses only synthetic markers
   in memory: single and two-half replacements, player swaps, a full portal, rejected batches, concurrent status reads
   and an actual removal followed by a stable prompt. `ArkeyanToyboxInPlayTest` checks the existing health eligibility.
 - With dependencies available: build those two targets and run

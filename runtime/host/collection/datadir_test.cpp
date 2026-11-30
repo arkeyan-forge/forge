@@ -127,8 +127,7 @@ namespace
         SetEnv("ARKEYAN_DATA", root.string());
         CHECK(Root() == root);
         CHECK(Game("ssa") == root / "SSA" && Game("giants") == root / "Giants");
-        CHECK(LauncherIni() == root / "launcher.ini" && Kits() == root / "kit" && Toolchains() == root / "toolchains" &&
-              Logs() == root / "logs");
+        CHECK(LauncherIni() == root / "launcher.ini" && Toolchains() == root / "toolchains" && Logs() == root / "logs");
         CHECK(!Has(root)); // nothing is created
         // A player profile's own folder for the games' player files (saves, achievements, portal seats).
         CHECK(PlayerGame("ssa") == root / "SSA");
@@ -145,9 +144,9 @@ namespace
         CHECK(GameFiles("ssa") == root / "SSA");
         UnsetEnv("ARKEYAN_GAMES_DIR");
         UnsetEnv("ARKEYAN_DATA");
-        SetEnv("SKYLANDERS_DATA", (g_scratch / "older").string());
+        SetEnv("ARKEYAN_DATA", (g_scratch / "older").string());
         CHECK(Root() == g_scratch / "older"); // the older name still sets the root
-        UnsetEnv("SKYLANDERS_DATA");
+        UnsetEnv("ARKEYAN_DATA");
         CHECK(!Root().empty() && Root() == DefaultRoot(Root().parent_path()));
         // Portable mode: portable.txt in the folder makes <folder>/data the root; the program's own folder is found.
         fs::path portable = g_scratch / "portable";
@@ -404,21 +403,6 @@ namespace
         report = Migrate(old.roots, old.root);
         CHECK(report.failed == 0 && !Has(skylanders) && Tree(old.root / "Collection") == collection);
     }
-
-    void TestTrim()
-    {
-        fs::path folder = g_scratch / "trim";
-        for (int i = 0; i < 5; i++)
-        {
-            fs::path file = folder / "sub" / ("f" + std::to_string(i));
-            Write(file, std::string(100, 'x'));
-            fs::last_write_time(file, fs::file_time_type::clock::now() - std::chrono::hours(10 - i));
-        }
-        uint64_t freed = TrimFolder(folder, 250);
-        CHECK(freed == 300 && !Has(folder / "sub" / "f0") && !Has(folder / "sub" / "f2") &&
-              Has(folder / "sub" / "f3") && Has(folder / "sub" / "f4"));
-        CHECK(TrimFolder(folder, 250) == 0);
-    }
 }
 
 // A fresh copy of this program in a scratch folder: with portable.txt beside it, ApplyPortable() makes <folder>/data the root, and
@@ -497,7 +481,6 @@ int main(int argc, char** argv)
     TestSkylandersIni();
     TestSkylandersMerge();
     TestSkylandersStays();
-    TestTrim();
     TestRenameKeepsData();
     std::error_code error;
     fs::remove_all(g_scratch, error);

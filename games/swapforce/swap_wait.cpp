@@ -20,7 +20,7 @@ PPC_FUNC_IMPL(GAME_IMP(SwapWait_Status));
 PPC_FUNC(GAME_HOOK(SwapWait_Status))
 {
     static const bool wait = [] {
-        const char* v = skyenv::Get("ARKEYAN_SWAP_WAIT");
+        const char* v = arkeyanenv::Get("ARKEYAN_SWAP_WAIT");
         return v == nullptr || v[0] != '0';
     }();
     uint32_t device = ctx.r3.u32;

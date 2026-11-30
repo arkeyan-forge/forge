@@ -66,7 +66,7 @@ enabled hooks. Neither case is claimed fixed for issue #26; they need the caller
 `ArkeyanBinkFrameTest` uses synthetic planes to check black replacement, terminal state, chroma order, decoded black,
 odd dimensions, padding and truncated storage. `ArkeyanBinkDisplayTest` calls the real hooks with synthetic guest
 memory and stub originals, checking failed opens, zero headers, fallback failures, lifetime cleanup and the GPU-path
-bypass. Both are registered with `sky_add_tests`; neither opens a movie or starts a game.
+bypass. Both are registered with `arkeyan_add_tests`; neither opens a movie or starts a game.
 
 
 ## Movie data that stops arriving (issue #26)

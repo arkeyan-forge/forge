@@ -515,9 +515,9 @@ namespace collection
     {
         static const std::string folder = [] {
             std::string chosen;
-            if (const char* path = skyenv::Get("ARKEYAN_COLLECTION"); path != nullptr && *path != '\0')
+            if (const char* path = arkeyanenv::Get("ARKEYAN_COLLECTION"); path != nullptr && *path != '\0')
                 chosen = path;
-            else if (const char* old = skyenv::Get("ARKEYAN_FIGURES"); old != nullptr && *old != '\0')
+            else if (const char* old = arkeyanenv::Get("ARKEYAN_FIGURES"); old != nullptr && *old != '\0')
                 chosen = old;
             else
                 chosen = DefaultFolder();
@@ -2398,28 +2398,6 @@ namespace collection
 
     // --- Sections --------------------------------------------------------------------------------------------------------
 
-    GroupBy ParseGroupBy(const std::string& id)
-    {
-        static const char* const Ids[] = { "smart", "element", "game", "category", "series", "level", "name" };
-        for (size_t i = 0; i < std::size(Ids); i++)
-        {
-            if (id == Ids[i])
-                return GroupBy(i);
-        }
-        return GroupBy::Smart;
-    }
-
-    OrderBy ParseOrderBy(const std::string& id)
-    {
-        static const char* const Ids[] = { "recent", "level", "name", "toy" };
-        for (size_t i = 0; i < std::size(Ids); i++)
-        {
-            if (id == Ids[i])
-                return OrderBy(i);
-        }
-        return OrderBy::Recent;
-    }
-
     namespace
     {
         // The elements in the order the games' menus show them.
@@ -2652,9 +2630,9 @@ namespace collection
 
     std::string LegacyFolder()
     {
-        if (const char* from = skyenv::Get("ARKEYAN_MIGRATE_FROM"))
+        if (const char* from = arkeyanenv::Get("ARKEYAN_MIGRATE_FROM"))
             return from;
-        if (skyenv::Get("ARKEYAN_COLLECTION") != nullptr || skyenv::Get("ARKEYAN_FIGURES") != nullptr)
+        if (arkeyanenv::Get("ARKEYAN_COLLECTION") != nullptr || arkeyanenv::Get("ARKEYAN_FIGURES") != nullptr)
             return {};
         // Where the game's own figures folder is now; the datadir migration moved it there from SSARecomp/figures.
         std::filesystem::path folder = datadir::Game("ssa");

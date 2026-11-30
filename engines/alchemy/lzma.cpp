@@ -365,11 +365,11 @@ namespace
 PPC_FUNC(GAME_HOOK(LzmaDec_DecodeReal))
 {
     static const bool check = [] {
-        const char* v = skyenv::Get("ARKEYAN_LZMA_CHECK");
+        const char* v = arkeyanenv::Get("ARKEYAN_LZMA_CHECK");
         return v != nullptr && strcmp(v, "1") == 0;
     }();
     static const bool host = [] {
-        const char* v = skyenv::Get("ARKEYAN_HOST_LZMA");
+        const char* v = arkeyanenv::Get("ARKEYAN_HOST_LZMA");
         return v == nullptr || strcmp(v, "0") != 0;
     }();
     // Totals over every thread, logged at 4096 calls and each doubling: the bytes decoded and the time in this loop.

@@ -291,16 +291,6 @@ GameSourceCheck CheckGameSource(const std::string& path, const GameInfo& game, c
             game.name, execution->mediaId, FormatVersion(execution->version), supported) };
 }
 
-LanguageChoice ResolveLanguages(const GameInfo& game)
-{
-    LauncherConfig config = LoadLauncherConfig(LauncherConfigPath());
-    auto pick = [&](const char* variable, const char* key) {
-        const char* value = skyenv::Get(variable);
-        return value != nullptr ? std::string(value) : config[game.id][key];
-    };
-    return { pick("ARKEYAN_LANGUAGE", "language"), pick("ARKEYAN_VOICE_LANGUAGE", "voice_language") };
-}
-
 // The folder of the copied game data when it is complete, intact and of a disc this game knows; else empty (a damaged copy is
 // said in the log: the disc image is read instead).
 static std::string CopiedGameData(const GameInfo& game)
@@ -326,7 +316,7 @@ static std::string CopiedGameData(const GameInfo& game)
 // as the launcher does. A game the launcher started (ARKEYAN_LAUNCHER_RESTARTS) got the folder, or none, from it.
 static void ApplyLauncherGamesFolder(const LauncherConfig& config)
 {
-    if (skyenv::Get("ARKEYAN_GAMES_DIR") != nullptr || skyenv::Get("ARKEYAN_LAUNCHER_RESTARTS") != nullptr)
+    if (arkeyanenv::Get("ARKEYAN_GAMES_DIR") != nullptr || arkeyanenv::Get("ARKEYAN_LAUNCHER_RESTARTS") != nullptr)
         return;
     auto section = config.find("launcher");
     if (section == config.end())

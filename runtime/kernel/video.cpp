@@ -94,7 +94,7 @@ namespace
     void InterruptThread(PPCContext& ctx)
     {
         PlatformSetThreadTimingCritical(uint32_t(VBlankPeriod.count()));
-        static const bool logVBlanks = skyenv::Get("ARKEYAN_VBLANK_LOG") != nullptr;
+        static const bool logVBlanks = arkeyanenv::Get("ARKEYAN_VBLANK_LOG") != nullptr;
         VBlankLog log;
         auto nextVBlank = std::chrono::steady_clock::now() + VBlankPeriod;
         const bool frameDelivery = netplay::FrameDelivery();
@@ -216,7 +216,7 @@ namespace
 // null host pointer, or aborts as the runtime's own fatal errors do, to check the crash report's "[crash]" lines.
 static void CrashTest()
 {
-    static const char* mode = skyenv::Get("ARKEYAN_CRASH_TEST");
+    static const char* mode = arkeyanenv::Get("ARKEYAN_CRASH_TEST");
     static uint32_t flips;
     if (mode == nullptr || ++flips != 400)
         return;
@@ -230,7 +230,7 @@ static void CrashTest()
 // sum over the flips against the wall time, logged every 5 s, says how many seconds of game pass in a second (1.00 is right).
 static void ClockCheck()
 {
-    static const char* value = skyenv::Get("ARKEYAN_CLOCK_STEP");
+    static const char* value = arkeyanenv::Get("ARKEYAN_CLOCK_STEP");
     if (value == nullptr)
         return;
     static const uint32_t address = uint32_t(strtoul(value, nullptr, 16));
@@ -309,7 +309,7 @@ void WaitForFlip(uint32_t presentInterval)
         netplay::OnFrame(presentInterval);
     // Test aid: delay real presents before sampling the actual vblank counter, never fabricate misses.
     static const uint32_t lateMs = [] {
-        const char* value = skyenv::Get("ARKEYAN_FPS_TEST_LATE_MS");
+        const char* value = arkeyanenv::Get("ARKEYAN_FPS_TEST_LATE_MS");
         return value ? uint32_t(std::clamp(atoi(value), 0, 100)) : 0u;
     }();
     if (lateMs != 0)

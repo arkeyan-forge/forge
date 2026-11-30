@@ -39,7 +39,7 @@ namespace d3d
 
             // ARKEYAN_DUMP_SHADERS=<dir>: keep every container the game creates (some are built at run time, so the disc
             // archives lack them); tools/shaders/build_cache.sh translates them too.
-            static const char* dumpDirectory = skyenv::Get("ARKEYAN_DUMP_SHADERS");
+            static const char* dumpDirectory = arkeyanenv::Get("ARKEYAN_DUMP_SHADERS");
             if (dumpDirectory != nullptr)
             {
                 char path[1024];

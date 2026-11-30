@@ -21,7 +21,7 @@ std::string LauncherConfigPath()
     // ARKEYAN_SETTINGS=<file> (or ARKEYAN_LAUNCHER_INI): settings from that file instead (a test run's own; a missing or empty
     // value means none), so test runs do not read the player's launcher.ini.
     for (const char* name : { "ARKEYAN_SETTINGS", "ARKEYAN_LAUNCHER_INI" })
-        if (const char* file = skyenv::Get(name))
+        if (const char* file = arkeyanenv::Get(name))
             return file;
     return datadir::Text(datadir::LauncherIni());
 }
