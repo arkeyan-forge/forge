@@ -44,8 +44,31 @@ namespace wii::gx
         struct Texture
         {
             uint32_t address = 0, width = 0, height = 0, format = ~0u, mode = 0;
-            std::vector<uint8_t> rgba;
+            std::vector<uint8_t> rgba, encoded;
             bool valid = false;
+        };
+        struct TevPart
+        {
+            enum class Operation : uint8_t
+            {
+                General,
+                Pass,
+                Multiply
+            };
+            uint8_t source[4][4] = {}, destination = 0, scale = 0;
+            int16_t bias = 0, minimum = 0, maximum = 255;
+            bool subtract = false;
+            Operation operation = Operation::General;
+            int32_t Multiply(const int32_t values[32], int channel) const;
+            int32_t Evaluate(const int32_t values[32], int channel) const;
+        };
+        struct TevStage
+        {
+            TevPart colour, alpha;
+            const Texture* texture = nullptr;
+            uint32_t coordinate = 0, channel = 0, sample = 0;
+            int32_t konst[4] = {};
+            bool multiply = false;
         };
         struct PreparedTriangle
         {
@@ -66,8 +89,10 @@ namespace wii::gx
         std::vector<Screen> screen;
         std::vector<uint32_t> indices;
         std::vector<PreparedTriangle> m_triangles;
-        const Texture* m_stageTexture[16] = {};
-        uint32_t m_stageCoordinate[16] = {}, m_stageChannel[16] = {};
+        TevStage m_stages[16];
+        uint32_t m_stageCount = 0, m_alphaTest = ~0u;
+        uint8_t m_colourModulations = 0, m_alphaModulations = 0;
+        bool m_alphaPass[256] = {}, m_alphaAlways = false;
         Texture textures[8];
         uint32_t textureDraw[8] = {}; // the draw each map was last looked up for
         uint32_t draws = 0;

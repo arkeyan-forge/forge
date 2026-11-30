@@ -1,5 +1,9 @@
 #include "wii/gx_raster.h"
 #include "wii/memory_map.h"
+#include "platform/platform.h"
+#include <algorithm>
+#include <chrono>
+#include <thread>
 #include <array>
 #include <bit>
 #include <cmath>
@@ -880,6 +884,310 @@ namespace
         EXPECT(test.rasterizer.stats.pixels > 4096);
     }
 
+    void SamplingModes()
+    {
+        Harness test;
+        constexpr uint32_t Address = wii::Mem1Cached + 0x20000;
+        for (uint32_t y = 0; y < 4; ++y)
+            for (uint32_t x = 0; x < 8; ++x)
+                g_base[Address + y * 8 + x] = uint8_t(16 + 3 * x + 7 * y);
+        Cp(test.gp, 0x30, 12 << 6);
+        Xf(test.gp, 0x103F, { 1 });
+        Xf(test.gp, 0x1040, { 0 });
+        XfFloats(test.gp, 48, { 0, 0, 0, -0.3125f, 0, 0, 0, -0.375f, 0, 0, 0, 1 });
+        Bp(test.gp, 0x94, (Address & 0x1FFFFFFF) >> 5);
+        Bp(test.gp, 0x28, 1 << 6);
+        Bp(test.gp, 0xC0, 15 << 12 | 15 << 8 | 15 << 4 | 8 | 1 << 19);
+        Bp(test.gp, 0xC1, 7 << 13 | 7 << 10 | 7 << 7 | 4 << 4 | 1 << 19);
+        constexpr uint32_t Widths[] = { 8, 7 }, Heights[] = { 4, 3 };
+        constexpr uint32_t Columns[2][4] = { { 0, 5, 2, 0 }, { 0, 4, 2, 0 } };
+        constexpr uint32_t Rows[2][4] = { { 0, 2, 1, 0 }, { 0, 1, 1, 0 } };
+        for (uint32_t size = 0; size < 2; ++size)
+        {
+            Bp(test.gp, 0x88, (Widths[size] - 1) | (Heights[size] - 1) << 10 | 1 << 20);
+            for (uint32_t s = 0; s < 4; ++s)
+                for (uint32_t t = 0; t < 4; ++t)
+                {
+                    Bp(test.gp, 0x80, s | t << 2);
+                    test.Clear();
+                    test.Triangle();
+                    const uint8_t value = uint8_t(16 + 3 * Columns[size][s] + 7 * Rows[size][t]);
+                    CheckTriangle(test, { value, value, value, value });
+                }
+        }
+    }
+
+    void TextureCaching()
+    {
+        Harness test;
+        constexpr uint32_t Address = wii::Mem1Cached + 0x20000;
+        std::fill_n(g_base + Address, 128, uint8_t(64));
+        Bp(test.gp, 0x88, 7 | 3 << 10 | 1 << 20);
+        Bp(test.gp, 0x94, (Address & 0x1FFFFFFF) >> 5);
+        Bp(test.gp, 0x28, 1 << 6);
+        Bp(test.gp, 0xC0, 15 << 12 | 15 << 8 | 15 << 4 | 8 | 1 << 19);
+        Bp(test.gp, 0xC1, 7 << 13 | 7 << 10 | 7 << 7 | 4 << 4 | 1 << 19);
+        auto draw = [&](Colour colour) {
+            test.Clear();
+            test.Triangle();
+            CheckTriangle(test, colour);
+        };
+        draw({ 64, 64, 64, 64 });
+        draw({ 64, 64, 64, 64 });
+        g_base[Address] = 176;
+        draw({ 176, 176, 176, 176 });
+        Bp(test.gp, 0x88, 7 | 3 << 10 | 2 << 20);
+        draw({ 0, 0, 0, 187 });
+        Bp(test.gp, 0x88, 15 | 3 << 10 | 1 << 20);
+        draw({ 176, 176, 176, 176 });
+        Bp(test.gp, 0x94, ((Address + 32) & 0x1FFFFFFF) >> 5);
+        draw({ 64, 64, 64, 64 });
+        Bp(test.gp, 0x88, 7 | 3 << 10 | 15 << 20);
+        draw({ 255, 255, 255, 255 });
+        EXPECT(test.rasterizer.stats.badTextures == 1);
+        Bp(test.gp, 0x88, 7 | 3 << 10 | 1 << 20);
+        draw({ 64, 64, 64, 64 });
+        Bp(test.gp, 0x94, 0x1FFFFF);
+        draw({ 255, 255, 255, 255 });
+        EXPECT(test.rasterizer.stats.badTextures == 1);
+        Bp(test.gp, 0x94, (Address & 0x1FFFFFFF) >> 5);
+        draw({ 176, 176, 176, 176 });
+    }
+
+    void TevStates()
+    {
+        Harness test;
+        uint32_t random = 0x67B941A3;
+        auto next = [&] {
+            random = random * 1664525 + 1013904223;
+            return random;
+        };
+        uint64_t hash = 14695981039346656037ull;
+        for (uint32_t iteration = 0; iteration < 128; ++iteration)
+        {
+            test.Clear();
+            const uint32_t stages = 1 + iteration % 16;
+            Bp(test.gp, 0x00, (stages - 1) << 10);
+            for (uint32_t r = 0; r < 8; ++r)
+            {
+                Bp(test.gp, uint8_t(0xE0 + r), next() & 0x7FFFFF);
+                Bp(test.gp, uint8_t(0xE0 + r), (next() & 0x7FFFFF) | 1 << 23);
+            }
+            for (uint32_t stage = 0; stage < stages; ++stage)
+            {
+                if ((stage & 1) == 0)
+                {
+                    Bp(test.gp, uint8_t(0x28 + stage / 2), next() & 0xFFFFBF);
+                    Bp(test.gp, uint8_t(0xF6 + stage / 2), next() & 0xFFFFFF);
+                }
+                uint32_t colour = next() & 0xFFFFFF, alpha = next() & 0xFFFFFF;
+                if (iteration % 4 == 0)
+                {
+                    colour = (colour & 0xFF000F) | 0xFFF0;
+                    alpha = (alpha & 0xFF007F) | 7 << 13 | 7 << 10 | 7 << 7;
+                }
+                Bp(test.gp, uint8_t(0xC0 + 2 * stage), colour);
+                Bp(test.gp, uint8_t(0xC1 + 2 * stage), alpha);
+            }
+            Bp(test.gp, 0x41, UpdateColourAlpha | (iteration % 2 ? (next() & 0xFE1) : 0));
+            Bp(test.gp, 0x40, iteration % 3 ? 1 | 3 << 1 | 1 << 4 : 0);
+            Bp(test.gp, 0xF3, iteration % 5 ? AlphaAlways : next() & 0xFFFFFF);
+            test.Draw(
+                Primitive::Triangles, { At(0.125f, 0.25f, { 13, 57, 193, 211 }), At(31.75f, 1.5f, { 239, 111, 73, 19 }),
+                                          At(2.25f, 31.875f, { 87, 241, 29, 137 }) });
+            for (uint32_t y = 0; y < 32; ++y)
+                for (uint32_t x = 0; x < 32; ++x)
+                    for (uint32_t value : { test.efb->colour[y * EfbWidth + x], test.efb->depth[y * EfbWidth + x] })
+                    {
+                        hash ^= value;
+                        hash *= 1099511628211ull;
+                    }
+        }
+        EXPECT(hash == 0x69dc9ac7c1359d94ull);
+    }
+
+    void ModulationChains()
+    {
+        Harness test;
+        auto expected = std::make_unique<Efb>();
+        constexpr uint32_t Address = wii::Mem1Cached + 0x20000;
+        for (uint32_t i = 0; i < 32; ++i)
+            g_base[Address + i] = uint8_t(i * 73);
+        Cp(test.gp, 0x30, 60 << 6);
+        Xf(test.gp, 0x103F, { 1 });
+        Xf(test.gp, 0x1040, { 0 });
+        Bp(test.gp, 0x88, 7 | 3 << 10 | 1 << 20);
+        Bp(test.gp, 0x94, (Address & 0x1FFFFFFF) >> 5);
+        Bp(test.gp, 0x28, 1 << 6 | (1 << 6) << 12);
+        Bp(test.gp, 0x29, 1 << 6);
+        Bp(test.gp, 0x40, 1 | 3 << 1 | 1 << 4);
+        Bp(test.gp, 0x41, UpdateColourAlpha | 1 | 5 << 5 | 4 << 8);
+        bool perspective = false;
+        auto triangle = [&] {
+            std::array<Vertex, 3> vertices{ At(0.125f, 0.25f, { 0, 127, 128, 255 }),
+                At(127.75f, 2.125f, { 255, 128, 127, 0 }), At(3.25f, 127.875f, { 73, 149, 211, 193 }) };
+            if (perspective)
+                for (uint32_t i = 0; i < vertices.size(); ++i)
+                {
+                    const float w = 0.75f + float(i) * 0.5f;
+                    vertices[i].position[0] *= w;
+                    vertices[i].position[1] *= w;
+                    vertices[i].position[2] = -w;
+                }
+            test.Draw(Primitive::Triangles, std::span<const Vertex>(vertices));
+        };
+        for (uint32_t settings = 0; settings < 4; ++settings)
+        {
+            perspective = settings >= 2;
+            XfFloats(test.gp, 0x1020,
+                { 1.0f / 16, perspective ? 1.0f : -1.0f, -1.0f / 16, perspective ? -1.0f : 1.0f,
+                    perspective ? 0.0f : 1.0f, perspective ? -0.5f : 0.0f });
+            Xf(test.gp, 0x1026, { perspective ? 0u : 1u });
+            Bp(test.gp, 0x80, settings % 2 ? 1 | 2 << 2 | 1 << 4 : 1 | 1 << 2);
+            for (uint32_t stages = 1; stages <= 3; ++stages)
+                for (uint32_t inputs = 0; inputs < (1u << (2 * (stages - 1))); ++inputs)
+                {
+                    test.Clear();
+                    Bp(test.gp, 0x00, (stages - 1) << 10);
+                    for (uint32_t stage = 0; stage < stages; ++stage)
+                    {
+                        const uint32_t choice = stage == 0 ? 0 : inputs >> (2 * (stage - 1));
+                        Bp(test.gp, uint8_t(0xC0 + 2 * stage),
+                            15 << 12 | ((choice & 1) ? 0 : 10) << 8 | 8 << 4 | 15 | 1 << 19);
+                        Bp(test.gp, uint8_t(0xC1 + 2 * stage),
+                            7 << 13 | ((choice & 2) ? 0 : 5) << 10 | 4 << 7 | 7 << 4 | 1 << 19);
+                    }
+                    triangle();
+                    *expected = *test.efb;
+                    test.Clear();
+                    Bp(test.gp, 0x00, stages << 10);
+                    Bp(test.gp, uint8_t(0xC0 + 2 * stages), 15 << 12 | 15 << 8 | 15 << 4 | 1 << 19);
+                    Bp(test.gp, uint8_t(0xC1 + 2 * stages), 7 << 13 | 7 << 10 | 7 << 7 | 1 << 19);
+                    triangle();
+                    EXPECT(memcmp(expected.get(), test.efb.get(), sizeof(Efb)) == 0);
+                }
+        }
+    }
+
+    int Benchmark(const char* referencePath, bool record, bool textureDraws)
+    {
+        constexpr uint32_t Frames = 3;
+        const uint32_t triangles = textureDraws ? 24 : 2400, passes = textureDraws ? 256 : 4;
+        const uint32_t textureSize = textureDraws ? 512 : 128;
+        constexpr uint32_t TextureAddress = wii::Mem1Cached + 0x20000;
+        for (uint32_t i = 0; i < textureSize * textureSize; ++i)
+            g_base[TextureAddress + i] = uint8_t(32 + (i * 73 + i / 17) % 224);
+        auto reference = std::make_unique<Efb>();
+        FILE* file = referencePath ? fopen(referencePath, record ? "wb" : "rb") : nullptr;
+        if (referencePath && !file)
+        {
+            perror("raster reference");
+            return 1;
+        }
+        for (uint32_t stages : { 2u, 3u })
+        {
+            CommandProcessor gp;
+            Identity(gp);
+            XfFloats(gp, 0x400, { 1, 0, 0, 0, 1, 0, 0, 0, 1 });
+            Xf(gp, 0x1009, { 1, 0x20202020, 0, 0xFFFFFFFF, 0, Channel(1, 2, true), 0, 1, 0 });
+            Light(gp, 0, { 180, 200, 220, 255 });
+            XfFloats(gp, 0x101A, { 320, -264, 8388607, 662, 606, 16777215 });
+            XfFloats(gp, 0x1020, { 1, 0, 1, 0, 1, 0 });
+            Xf(gp, 0x1026, { 0 });
+            Xf(gp, 0x103F, { 1 });
+            Xf(gp, 0x1040, { 0 });
+            Cp(gp, 0x30, 60 << 6);
+            Cp(gp, 0x50, 1 << 9 | 1 << 11 | 1 << 13);
+            Cp(gp, 0x70, 1 | 4 << 1 | 4 << 10 | 1 << 13 | 5 << 14);
+            Scissor(gp, 0, 0, EfbWidth - 1, EfbHeight - 1);
+            Bp(gp, 0x00, (stages - 1) << 10);
+            Bp(gp, 0x40, 1 | 3 << 1 | 1 << 4);
+            Bp(gp, 0x41, UpdateColourAlpha | 1 | 5 << 5 | 4 << 8);
+            Bp(gp, 0xF3, AlphaAlways);
+            Bp(gp, 0x80, 1 | 1 << 2 | (stages == 3 ? 1 << 4 : 0));
+            Bp(gp, 0x88, (textureSize - 1) | (textureSize - 1) << 10 | 1 << 20);
+            Bp(gp, 0x94, (TextureAddress & 0x1FFFFFFF) >> 5);
+            Bp(gp, 0x28, 1 << 6 | (1 << 6) << 12);
+            Bp(gp, 0x29, 1 << 6);
+            for (uint32_t stage = 0; stage < stages; ++stage)
+            {
+                const uint32_t input = stage == 0 ? 10 : 0;
+                Bp(gp, uint8_t(0xC0 + 2 * stage), 15 << 12 | input << 8 | 8 << 4 | 15 | 1 << 19);
+                Bp(gp, uint8_t(0xC1 + 2 * stage), 7 << 13 | 5 << 10 | 4 << 7 | 7 << 4 | 1 << 19);
+            }
+            Stream vertices;
+            uint32_t random = 0x12345678;
+            auto next = [&] {
+                random = random * 1664525 + 1013904223;
+                return random;
+            };
+            for (uint32_t i = 0; i < triangles; ++i)
+            {
+                const float x = float(next() % 2048) / 1024 - 1;
+                const float y = float(next() % 2048) / 1024 - 1;
+                const float size = textureDraws ? 0.0125f : i % 8 == 0 ? 0.65f : 0.02f + float(next() % 200) / 1024;
+                const float z = -0.6f - float(next() % 1400) / 1024;
+                for (uint32_t v = 0; v < 3; ++v)
+                {
+                    vertices.Float((x + (v == 1 ? size : 0)) * -z);
+                    vertices.Float((y + (v == 2 ? size : 0)) * -z);
+                    vertices.Float(z);
+                    vertices.Float(0);
+                    vertices.Float(0);
+                    vertices.Float(1);
+                    for (uint32_t c = 0; c < 4; ++c)
+                        vertices.Word(64 + next() % 192, 1);
+                }
+            }
+            const DrawCall draw{ Primitive::Triangles, 0, uint16_t(triangles * 3), vertices.bytes.data(), 28 };
+            const uint32_t threads = std::clamp(std::thread::hardware_concurrency(), 2u, 8u);
+            for (uint32_t count : { 1u, threads })
+            {
+                Rasterizer rasterizer(count);
+                auto efb = std::make_unique<Efb>();
+                auto frame = [&] {
+                    efb->Clear(Packed(Background), ClearDepth, 0, 0, EfbWidth, EfbHeight);
+                    rasterizer.stats = {};
+                    for (uint32_t pass = 0; pass < passes; ++pass)
+                        rasterizer.Draw(gp, g_base, draw, *efb);
+                };
+                frame();
+                const auto start = std::chrono::steady_clock::now();
+                for (uint32_t i = 0; i < Frames; ++i)
+                    frame();
+                const double ms =
+                    std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() /
+                    Frames;
+                EXPECT(rasterizer.stats.triangles == triangles * passes);
+                EXPECT(rasterizer.stats.pixels > (textureDraws ? 100u : 1000000u));
+                EXPECT(rasterizer.stats.badTextures == 0);
+                if (count == 1)
+                {
+                    *reference = *efb;
+                    if (file)
+                    {
+                        if (record)
+                            EXPECT(fwrite(efb.get(), sizeof(Efb), 1, file) == 1);
+                        else
+                        {
+                            auto expected = std::make_unique<Efb>();
+                            EXPECT(fread(expected.get(), sizeof(Efb), 1, file) == 1);
+                            EXPECT(memcmp(expected.get(), efb.get(), sizeof(Efb)) == 0);
+                        }
+                    }
+                }
+                else
+                    EXPECT(memcmp(reference.get(), efb.get(), sizeof(Efb)) == 0);
+                printf("gx raster%s bench: %u stages, %u threads, %u triangles, %.3f ms/frame, %u pixels\n",
+                    textureDraws ? " texture draws" : "", stages, count, triangles * passes, ms,
+                    rasterizer.stats.pixels);
+            }
+        }
+        if (file)
+            EXPECT(fclose(file) == 0);
+        return failures == 0 ? 0 : 1;
+    }
+
     void Konst()
     {
         Harness test;
@@ -909,6 +1217,23 @@ namespace
 
 int main(int argc, char** argv)
 {
+    const bool textureDraws = argc >= 2 && strcmp(argv[1], "--bench-textures") == 0;
+    if (argc > 1 && (strcmp(argv[1], "--bench") == 0 || textureDraws) &&
+        !(argc == 2 || (argc == 4 && (strcmp(argv[2], "--record") == 0 || strcmp(argv[2], "--verify") == 0))))
+    {
+        fprintf(stderr, "usage: --bench or --bench-textures [--record|--verify file]\n");
+        return 1;
+    }
+    const bool bench = textureDraws || (argc >= 2 && strcmp(argv[1], "--bench") == 0);
+    const bool standalone = bench || (argc == 2 && strcmp(argv[1], "--standalone") == 0);
+    if (standalone)
+    {
+        g_base = PlatformReserveMemory(size_t(1) << 32);
+        if (!g_base)
+            return 1;
+    }
+    if (bench)
+        return Benchmark(argc == 4 ? argv[3] : nullptr, argc == 4 && strcmp(argv[2], "--record") == 0, textureDraws);
     Transforms();
     DiffuseLighting();
     LightingSources();
@@ -919,7 +1244,7 @@ int main(int argc, char** argv)
     if (argc != 2 || strcmp(argv[1], "--transform-only") != 0)
     {
         std::string error;
-        if (!wii::MapAddressSpace(g_base, {}, error))
+        if (!standalone && !wii::MapAddressSpace(g_base, {}, error))
         {
             fprintf(stderr, "cannot map the address space: %s\n", error.c_str());
             ++failures;
@@ -936,6 +1261,10 @@ int main(int argc, char** argv)
             FarDepth();
             AlphaAndBlend();
             Konst();
+            TevStates();
+            TextureCaching();
+            SamplingModes();
+            ModulationChains();
             OverlappingBands();
         }
     }

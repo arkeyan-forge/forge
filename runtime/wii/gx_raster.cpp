@@ -5,9 +5,11 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <atomic>
 #include <charconv>
 #include <cmath>
 #include <condition_variable>
+#include <cstring>
 #include <mutex>
 #include <string_view>
 #include <thread>
@@ -29,6 +31,9 @@ namespace wii::gx
                                TexGens = 0x103F, TexGen = 0x1040;
         }
         constexpr float ScreenOffset = 342; // the viewport's and the scissor's origin
+
+        constexpr uint8_t TextureInput = 16, RasterInput = 20, KonstInput = 24, OneInput = 28, HalfInput = 29,
+                          ZeroInput = 30;
 
         uint8_t Clamp8(int32_t value) { return uint8_t(std::clamp(value, 0, 255)); }
 
@@ -149,7 +154,8 @@ namespace wii::gx
         std::condition_variable m_ready, m_done;
         const CommandProcessor* m_processor = nullptr;
         Efb* m_target = nullptr;
-        int32_t m_firstY = 0, m_lastY = 0;
+        int32_t m_lastY = 0, m_bandHeight = 0;
+        std::atomic<int32_t> m_nextY{ 0 };
         uint32_t m_pending = 0;
         uint64_t m_generation = 0;
         bool m_stopping = false;
@@ -184,10 +190,14 @@ namespace wii::gx
 
         void Render(uint32_t index)
         {
-            const int32_t height = m_lastY - m_firstY;
-            const int32_t begin = m_firstY + height * int32_t(index) / int32_t(m_count);
-            const int32_t end = m_firstY + height * int32_t(index + 1) / int32_t(m_count);
-            m_rasterizer.RasterBand(*m_processor, *m_target, begin, end, m_bands[index].counts);
+            for (;;)
+            {
+                const int32_t begin = m_nextY.fetch_add(m_bandHeight, std::memory_order_relaxed);
+                if (begin >= m_lastY)
+                    return;
+                const int32_t end = std::min(begin + m_bandHeight, m_lastY);
+                m_rasterizer.RasterBand(*m_processor, *m_target, begin, end, m_bands[index].counts);
+            }
         }
 
         void Work(uint32_t index)
@@ -214,8 +224,9 @@ namespace wii::gx
                 const std::lock_guard lock(m_mutex);
                 m_processor = &gp;
                 m_target = &efb;
-                m_firstY = begin;
                 m_lastY = end;
+                m_bandHeight = std::max(1, (end - begin + int32_t(m_count * 4) - 1) / int32_t(m_count * 4));
+                m_nextY.store(begin, std::memory_order_relaxed);
                 for (auto& band : m_bands)
                     band.counts = {};
                 m_pending = m_count - 1;
@@ -370,14 +381,24 @@ namespace wii::gx
         texture.mode = gp.Bp(uint8_t(group));
         const uint32_t cached = 0x80000000u | (address & 0x1FFFFFFFu);
         const uint32_t size = EncodedSize(TextureFormat(format), width, height);
-        // Decoded again each draw that samples it: the game may have rewritten the bytes (a cache comes with the GPU).
+        // Exact byte comparison also detects rewrites at the same address, without hash collisions.
+        const bool readable = size != 0 && InMemory(cached, size);
+        if (readable && texture.valid && texture.address == address && texture.width == width &&
+            texture.height == height && texture.format == format && texture.encoded.size() == size &&
+            std::memcmp(texture.encoded.data(), base + cached, size) == 0)
+            return texture;
         texture.address = address;
         texture.width = width;
         texture.height = height;
         texture.format = format;
         texture.rgba.resize(size_t(width) * height * 4);
-        texture.valid = size != 0 && InMemory(cached, size) &&
-                        Decode(TextureFormat(format), base + cached, size, width, height, texture.rgba.data());
+        texture.valid =
+            readable && Decode(TextureFormat(format), base + cached, size, width, height, texture.rgba.data());
+        if (texture.valid)
+        {
+            texture.encoded.resize(size);
+            std::memcpy(texture.encoded.data(), base + cached, size);
+        }
         if (!texture.valid)
             stats.badTextures++;
         return texture;
@@ -390,12 +411,18 @@ namespace wii::gx
             int32_t out[4])
         {
             auto wrap = [](int32_t i, int32_t size, uint32_t how) {
-                if (how == 1) // repeat
-                    return ((i % size) + size) % size;
+                if (how == 1)
+                {
+                    if (std::has_single_bit(uint32_t(size)))
+                        return int32_t(uint32_t(i) & uint32_t(size - 1));
+                    const int32_t remainder = i % size;
+                    return remainder < 0 ? remainder + size : remainder;
+                }
                 if (how == 2) // mirror
                 {
                     const int32_t period = 2 * size;
-                    int32_t m = ((i % period) + period) % period;
+                    const int32_t remainder = i % period;
+                    const int32_t m = remainder < 0 ? remainder + period : remainder;
                     return m < size ? m : period - 1 - m;
                 }
                 return std::clamp(i, 0, size - 1);
@@ -579,6 +606,30 @@ namespace wii::gx
                 RasterTriangle(gp, triangle, efb, firstY, lastY, counts);
     }
 
+    int32_t Rasterizer::TevPart::Multiply(const int32_t values[32], int channel) const
+    {
+        const int32_t b = values[source[channel][1]] & 0xFF, c = values[source[channel][2]] & 0xFF;
+        // Byte modulation stays inside both the signed and unsigned clamp ranges.
+        return (b * (c + (c >> 7))) >> 8;
+    }
+
+    int32_t Rasterizer::TevPart::Evaluate(const int32_t values[32], int channel) const
+    {
+        const auto& inputs = source[channel];
+        const int32_t d = values[inputs[3]];
+        if (operation == Operation::Pass)
+            return std::clamp(d, int32_t(minimum), int32_t(maximum));
+        if (operation == Operation::Multiply)
+            return Multiply(values, channel);
+        const int32_t b = values[inputs[1]] & 0xFF, c = values[inputs[2]] & 0xFF;
+        const int32_t factor = c + (c >> 7);
+        const int32_t a = values[inputs[0]] & 0xFF;
+        const int32_t lerp = (a * (256 - factor) + b * factor) >> 8;
+        int32_t value = (subtract ? d - lerp : d + lerp) + bias;
+        value = scale == 1 ? value * 2 : scale == 2 ? value * 4 : scale == 3 ? value / 2 : value;
+        return std::clamp(value, int32_t(minimum), int32_t(maximum));
+    }
+
     void Rasterizer::RasterTriangle(const CommandProcessor& gp, const PreparedTriangle& triangle, Efb& efb,
         int32_t firstY, int32_t lastY, RasterStats& counts) const
     {
@@ -587,8 +638,9 @@ namespace wii::gx
         const int32_t y0 = std::max(triangle.y0, firstY), y1 = std::min(triangle.y1, lastY - 1);
         const float inverseArea = triangle.inverseArea;
         const bool edgeA = triangle.edgeA, edgeB = triangle.edgeB, edgeC = triangle.edgeC;
-        const uint32_t stages = ((gp.Bp(0x00) >> 10) & 0xF) + 1;
-        const uint32_t zMode = gp.Bp(0x40), blend = gp.Bp(0x41), alphaTest = gp.Bp(0xF3);
+        const uint32_t stages = m_stageCount;
+        const uint32_t zMode = gp.Bp(0x40), blend = gp.Bp(0x41);
+        const bool sourceAlphaBlend = (blend & (1 | 7 << 5 | 7 << 8 | 1 << 11)) == (1 | 5 << 5 | 4 << 8);
         for (int32_t y = y0; y <= y1; y++)
             for (int32_t x = x0; x <= x1; x++)
             {
@@ -608,123 +660,90 @@ namespace wii::gx
                 const float w = wa * a.inverseW + wb * b.inverseW + wc * c.inverseW;
                 const float pa = wa * a.inverseW / w, pb = wb * b.inverseW / w, pc = wc * c.inverseW / w;
 
-                int32_t registers[4][4];
-                for (int r = 0; r < 4; r++)
-                    for (int ch = 0; ch < 4; ch++)
-                        registers[r][ch] = tevRegisters[r][ch];
-                for (uint32_t s = 0; s < stages; s++)
+                int32_t source[4];
+                if (m_colourModulations != 0)
                 {
-                    int32_t rasterised[4] = { 0, 0, 0, 0 }, texel[4] = { 255, 255, 255, 255 }, konst[4];
-                    const uint32_t channel = m_stageChannel[s];
-                    if (channel < 2)
-                        for (int ch = 0; ch < 4; ch++)
-                            rasterised[ch] = int32_t(
-                                pa * a.colour[channel][ch] + pb * b.colour[channel][ch] + pc * c.colour[channel][ch]);
-                    if (m_stageTexture[s] != nullptr)
+                    const TevStage& stage = m_stages[0];
+                    const uint32_t n = stage.coordinate, channel = stage.channel;
+                    const float ts = pa * a.texture[n][0] + pb * b.texture[n][0] + pc * c.texture[n][0];
+                    const float tt = pa * a.texture[n][1] + pb * b.texture[n][1] + pc * c.texture[n][1];
+                    int32_t texel[4];
+                    Sample(stage.texture->rgba, stage.texture->width, stage.texture->height, stage.texture->mode, ts,
+                        tt, texel);
+                    for (int ch = 0; ch < 4; ++ch)
                     {
-                        const uint32_t n = m_stageCoordinate[s];
-                        const float ts = pa * a.texture[n][0] + pb * b.texture[n][0] + pc * c.texture[n][0];
-                        const float tt = pa * a.texture[n][1] + pb * b.texture[n][1] + pc * c.texture[n][1];
-                        Sample(m_stageTexture[s]->rgba, m_stageTexture[s]->width, m_stageTexture[s]->height,
-                            m_stageTexture[s]->mode, ts, tt, texel);
-                    }
-                    const uint32_t ksel = gp.Bp(uint8_t(0xF6 + s / 2)) >> ((s & 1) * 10);
-                    for (int ch = 0; ch < 3; ch++)
-                        konst[ch] = KonstValue(konstRegisters, (ksel >> 4) & 0x1F, ch, false);
-                    konst[3] = KonstValue(konstRegisters, (ksel >> 9) & 0x1F, 3, true);
-
-                    // Colour, then alpha [GXSetTevColorIn, GXSetTevColorOp and the alpha forms]: d + lerp(a, b, c),
-                    // biased, scaled, clamped.
-                    const uint32_t colourEnv = gp.Bp(uint8_t(0xC0 + 2 * s)), alphaEnv = gp.Bp(uint8_t(0xC1 + 2 * s));
-                    int32_t result[4];
-                    for (int part = 0; part < 2; part++)
-                    {
-                        const uint32_t env = part == 0 ? colourEnv : alphaEnv;
-                        auto input = [&](uint32_t which, int ch) -> int32_t {
-                            if (part == 0)
-                                switch (which)
-                                {
-                                case 0: return registers[0][ch];
-                                case 1: return registers[0][3];
-                                case 2: return registers[1][ch];
-                                case 3: return registers[1][3];
-                                case 4: return registers[2][ch];
-                                case 5: return registers[2][3];
-                                case 6: return registers[3][ch];
-                                case 7: return registers[3][3];
-                                case 8: return texel[ch];
-                                case 9: return texel[3];
-                                case 10: return rasterised[ch];
-                                case 11: return rasterised[3];
-                                case 12: return 255;
-                                case 13: return 128;
-                                case 14: return konst[ch];
-                                default: return 0;
-                                }
-                            switch (which)
-                            {
-                            case 0: return registers[0][3];
-                            case 1: return registers[1][3];
-                            case 2: return registers[2][3];
-                            case 3: return registers[3][3];
-                            case 4: return texel[3];
-                            case 5: return rasterised[3];
-                            case 6: return konst[3];
-                            default: return 0;
-                            }
-                        };
-                        const uint32_t shift = part == 0 ? 0 : 4, width = part == 0 ? 4 : 3;
-                        const uint32_t mask = (1u << width) - 1;
-                        const uint32_t d = (env >> shift) & mask, cIn = (env >> (shift + width)) & mask,
-                                       bIn = (env >> (shift + 2 * width)) & mask,
-                                       aIn = (env >> (shift + 3 * width)) & mask;
-                        const uint32_t bias = (env >> 16) & 3, subtract = (env >> 18) & 1, clamp = (env >> 19) & 1,
-                                       scale = (env >> 20) & 3;
-                        for (int ch = part == 0 ? 0 : 3; ch < (part == 0 ? 3 : 4); ch++)
-                        {
-                            const int32_t av = input(aIn, ch) & 0xFF, bv = input(bIn, ch) & 0xFF,
-                                          cv = input(cIn, ch) & 0xFF;
-                            const int32_t lerp = (av * (256 - (cv + (cv >> 7))) + bv * (cv + (cv >> 7))) >> 8;
-                            int32_t value;
-                            if (bias == 3) // the compare modes: rare, left for the GPU renderer
-                                value = input(d, ch);
-                            else
-                            {
-                                value = subtract ? input(d, ch) - lerp : input(d, ch) + lerp;
-                                value += bias == 1 ? 128 : bias == 2 ? -128 : 0;
-                                value = scale == 1   ? value * 2
-                                        : scale == 2 ? value * 4
-                                        : scale == 3 ? value / 2
-                                                     : value;
-                            }
-                            result[ch] = clamp ? std::clamp(value, 0, 255) : std::clamp(value, -1024, 1023);
-                        }
-                        const uint32_t destination = (env >> 22) & 3;
-                        for (int ch = part == 0 ? 0 : 3; ch < (part == 0 ? 3 : 4); ch++)
-                            registers[destination][ch] = result[ch];
-                    }
-                    if (s + 1 == stages)
-                    {
-                        const uint32_t colourDestination = (colourEnv >> 22) & 3,
-                                       alphaDestination = (alphaEnv >> 22) & 3;
-                        for (int ch = 0; ch < 3; ch++)
-                            registers[0][ch] = registers[colourDestination][ch];
-                        registers[0][3] = registers[alphaDestination][3];
+                        int32_t value = int32_t(pa * a.colour[channel][ch] + pb * b.colour[channel][ch] +
+                                                pc * c.colour[channel][ch]) &
+                                        0xFF;
+                        const int32_t factor = texel[ch] + (texel[ch] >> 7);
+                        const uint32_t modulations = ch == 3 ? m_alphaModulations : m_colourModulations;
+                        for (uint32_t i = 0; i < modulations; ++i)
+                            value = (value * factor) >> 8;
+                        source[ch] = value;
                     }
                 }
-                int32_t source[4];
-                for (int ch = 0; ch < 4; ch++)
-                    source[ch] = std::clamp(registers[0][ch], 0, 255);
+                else
+                {
+                    int32_t values[32];
+                    std::memcpy(values, tevRegisters, sizeof(tevRegisters));
+                    values[OneInput] = 255;
+                    values[HalfInput] = 128;
+                    values[ZeroInput] = 0;
+                    int32_t rasterised[2][4], sampled[16][4];
+                    bool rasterReady[2] = {};
+                    for (uint32_t s = 0; s < stages; ++s)
+                    {
+                        const TevStage& stage = m_stages[s];
+                        const uint32_t channel = stage.channel;
+                        if (channel < 2)
+                        {
+                            if (!rasterReady[channel])
+                            {
+                                for (int ch = 0; ch < 4; ++ch)
+                                    rasterised[channel][ch] =
+                                        int32_t(pa * a.colour[channel][ch] + pb * b.colour[channel][ch] +
+                                                pc * c.colour[channel][ch]);
+                                rasterReady[channel] = true;
+                            }
+                            std::copy_n(rasterised[channel], 4, values + RasterInput);
+                        }
+                        else
+                            std::fill_n(values + RasterInput, 4, 0);
+                        if (stage.texture)
+                        {
+                            if (stage.sample == s)
+                            {
+                                const uint32_t n = stage.coordinate;
+                                const float ts = pa * a.texture[n][0] + pb * b.texture[n][0] + pc * c.texture[n][0];
+                                const float tt = pa * a.texture[n][1] + pb * b.texture[n][1] + pc * c.texture[n][1];
+                                Sample(stage.texture->rgba, stage.texture->width, stage.texture->height,
+                                    stage.texture->mode, ts, tt, sampled[s]);
+                            }
+                            std::copy_n(sampled[stage.sample], 4, values + TextureInput);
+                        }
+                        else
+                            std::fill_n(values + TextureInput, 4, 255);
+                        std::copy_n(stage.konst, 4, values + KonstInput);
+                        if (stage.multiply)
+                        {
+                            for (int ch = 0; ch < 3; ++ch)
+                                values[stage.colour.destination * 4 + ch] = stage.colour.Multiply(values, ch);
+                            values[stage.alpha.destination * 4 + 3] = stage.alpha.Multiply(values, 3);
+                        }
+                        else
+                        {
+                            for (int ch = 0; ch < 3; ++ch)
+                                values[stage.colour.destination * 4 + ch] = stage.colour.Evaluate(values, ch);
+                            values[stage.alpha.destination * 4 + 3] = stage.alpha.Evaluate(values, 3);
+                        }
+                    }
+                    const TevStage& last = m_stages[stages - 1];
+                    for (int ch = 0; ch < 3; ++ch)
+                        source[ch] = std::clamp(values[last.colour.destination * 4 + ch], 0, 255);
+                    source[3] = std::clamp(values[last.alpha.destination * 4 + 3], 0, 255);
+                }
 
-                // The alpha test [GXSetAlphaCompare]: two comparisons and their logic.
-                const bool first = Compare((alphaTest >> 16) & 7, source[3], int32_t(alphaTest & 0xFF));
-                const bool second = Compare((alphaTest >> 19) & 7, source[3], int32_t((alphaTest >> 8) & 0xFF));
-                const uint32_t logic = (alphaTest >> 22) & 3;
-                const bool pass = logic == 0   ? first && second
-                                  : logic == 1 ? first || second
-                                  : logic == 2 ? first != second
-                                               : first == second;
-                if (!pass)
+                if (!m_alphaAlways && !m_alphaPass[source[3]])
                     continue;
                 if (depthTest && ((zMode >> 4) & 1))
                     efb.depth[at] = depth;
@@ -733,7 +752,12 @@ namespace wii::gx
                 int32_t destination[4] = { int32_t(pixel & 0xFF), int32_t((pixel >> 8) & 0xFF),
                     int32_t((pixel >> 16) & 0xFF), int32_t(pixel >> 24) };
                 int32_t out[4];
-                if (blend & 1) // [GXSetBlendMode]: the source and destination factors, added (or subtracted)
+                if (sourceAlphaBlend)
+                {
+                    for (int ch = 0; ch < 4; ++ch)
+                        out[ch] = Clamp8((source[ch] * source[3] + destination[ch] * (255 - source[3])) / 255);
+                }
+                else if (blend & 1)
                 {
                     const uint32_t dstFactor = (blend >> 5) & 7, srcFactor = (blend >> 8) & 7;
                     for (int ch = 0; ch < 4; ch++)
@@ -803,18 +827,109 @@ namespace wii::gx
         if (m_triangles.empty())
             return;
 
-        const uint32_t stages = ((gp.Bp(0x00) >> 10) & 0xF) + 1;
-        for (uint32_t s = 0; s < stages; ++s)
+        const uint32_t alphaTest = gp.Bp(0xF3);
+        if (alphaTest != m_alphaTest)
         {
+            m_alphaTest = alphaTest;
+            m_alphaAlways = true;
+            for (int32_t alpha = 0; alpha < 256; ++alpha)
+            {
+                const bool first = Compare((alphaTest >> 16) & 7, alpha, int32_t(alphaTest & 0xFF));
+                const bool second = Compare((alphaTest >> 19) & 7, alpha, int32_t((alphaTest >> 8) & 0xFF));
+                const uint32_t logic = (alphaTest >> 22) & 3;
+                const bool pass = logic == 0   ? first && second
+                                  : logic == 1 ? first || second
+                                  : logic == 2 ? first != second
+                                               : first == second;
+                m_alphaPass[alpha] = pass;
+                m_alphaAlways &= pass;
+            }
+        }
+
+        m_stageCount = ((gp.Bp(0x00) >> 10) & 0xF) + 1;
+        auto prepare = [](uint32_t env, bool alpha, TevPart& part) {
+            const uint32_t shift = alpha ? 4 : 0, width = alpha ? 3 : 4, mask = (1u << width) - 1;
+            uint32_t inputs[4];
+            for (uint32_t i = 0; i < 4; ++i)
+                inputs[i] = (env >> (shift + (3 - i) * width)) & mask;
+            for (uint32_t ch = 0; ch < 4; ++ch)
+            {
+                const uint8_t colourSources[] = { uint8_t(ch), 3, uint8_t(4 + ch), 7, uint8_t(8 + ch), 11,
+                    uint8_t(12 + ch), 15, uint8_t(TextureInput + ch), TextureInput + 3, uint8_t(RasterInput + ch),
+                    RasterInput + 3, OneInput, HalfInput, uint8_t(KonstInput + ch), ZeroInput };
+                constexpr uint8_t AlphaSources[] = { 3, 7, 11, 15, TextureInput + 3, RasterInput + 3, KonstInput + 3,
+                    ZeroInput };
+                for (uint32_t i = 0; i < 4; ++i)
+                    part.source[ch][i] = alpha ? AlphaSources[inputs[i]] : colourSources[inputs[i]];
+            }
+            const uint32_t bias = (env >> 16) & 3;
+            part.bias = bias == 1 ? 128 : bias == 2 ? -128 : 0;
+            part.subtract = ((env >> 18) & 1) != 0;
+            part.minimum = (env & (1 << 19)) ? 0 : -1024;
+            part.maximum = (env & (1 << 19)) ? 255 : 1023;
+            part.scale = uint8_t((env >> 20) & 3);
+            part.destination = uint8_t((env >> 22) & 3);
+            part.operation = TevPart::Operation::General;
+            const uint32_t zero = alpha ? 7 : 15;
+            if (bias == 3 || (bias == 0 && part.scale == 0 && inputs[0] == zero && inputs[1] == zero))
+                part.operation = TevPart::Operation::Pass;
+            else if (bias == 0 && part.scale == 0 && !part.subtract && inputs[0] == zero && inputs[3] == zero)
+                part.operation = TevPart::Operation::Multiply;
+        };
+        for (uint32_t s = 0; s < m_stageCount; ++s)
+        {
+            TevStage& stage = m_stages[s];
             const uint32_t order = gp.Bp(uint8_t(0x28 + s / 2)) >> ((s & 1) * 12);
-            m_stageCoordinate[s] = (order >> 3) & 7;
-            m_stageChannel[s] = (order >> 7) & 7;
-            m_stageTexture[s] = nullptr;
+            stage.coordinate = (order >> 3) & 7;
+            stage.channel = (order >> 7) & 7;
+            stage.texture = nullptr;
+            stage.sample = s;
             if ((order >> 6) & 1)
             {
                 const Texture& texture = Map(gp, base, order & 7);
-                m_stageTexture[s] = texture.valid ? &texture : nullptr;
+                stage.texture = texture.valid ? &texture : nullptr;
+                for (uint32_t previous = 0; previous < s; ++previous)
+                    if (m_stages[previous].texture == stage.texture &&
+                        m_stages[previous].coordinate == stage.coordinate)
+                    {
+                        stage.sample = m_stages[previous].sample;
+                        break;
+                    }
             }
+            const uint32_t ksel = gp.Bp(uint8_t(0xF6 + s / 2)) >> ((s & 1) * 10);
+            for (int ch = 0; ch < 3; ++ch)
+                stage.konst[ch] = KonstValue(konstRegisters, (ksel >> 4) & 0x1F, ch, false);
+            stage.konst[3] = KonstValue(konstRegisters, (ksel >> 9) & 0x1F, 3, true);
+            prepare(gp.Bp(uint8_t(0xC0 + 2 * s)), false, stage.colour);
+            prepare(gp.Bp(uint8_t(0xC1 + 2 * s)), true, stage.alpha);
+            stage.multiply = stage.colour.operation == TevPart::Operation::Multiply &&
+                             stage.alpha.operation == TevPart::Operation::Multiply;
+        }
+
+        // Raster resets make earlier modulations dead; every surviving multiply retains its own byte truncation.
+        m_colourModulations = m_alphaModulations = 0;
+        const TevStage& firstStage = m_stages[0];
+        if (m_stageCount <= 3 && firstStage.texture && firstStage.channel < 2)
+        {
+            bool modulate = true;
+            for (uint32_t s = 0; s < m_stageCount; ++s)
+            {
+                const TevStage& stage = m_stages[s];
+                const bool colourPrevious = stage.colour.source[0][1] == 0;
+                const bool alphaPrevious = stage.alpha.source[3][1] == 3;
+                modulate &= stage.multiply && stage.colour.destination == 0 && stage.alpha.destination == 0 &&
+                            stage.texture == firstStage.texture && stage.coordinate == firstStage.coordinate &&
+                            stage.channel == firstStage.channel && (s != 0 || (!colourPrevious && !alphaPrevious));
+                for (uint32_t ch = 0; ch < 3; ++ch)
+                    modulate &= stage.colour.source[ch][1] == (colourPrevious ? ch : RasterInput + ch) &&
+                                stage.colour.source[ch][2] == TextureInput + ch;
+                modulate &= stage.alpha.source[3][1] == (alphaPrevious ? 3 : RasterInput + 3) &&
+                            stage.alpha.source[3][2] == TextureInput + 3;
+                m_colourModulations = colourPrevious ? uint8_t(m_colourModulations + 1) : 1;
+                m_alphaModulations = alphaPrevious ? uint8_t(m_alphaModulations + 1) : 1;
+            }
+            if (!modulate)
+                m_colourModulations = m_alphaModulations = 0;
         }
 
         uint64_t pixels = 0;
