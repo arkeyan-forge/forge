@@ -1,5 +1,6 @@
 #include "wii/os.h"
 #include "wii/gx_fifo.h"
+#include "wii/gx_thread.h"
 #include "wii/memory_map.h"
 #include "wii/remote.h"
 #include "wii/video.h"
@@ -165,6 +166,12 @@ namespace wii::os
 
     void Skip(PPCContext& ctx, const char* function, uint32_t result)
     {
+        if (strcmp(function, "GXDrawDone") == 0 || strcmp(function, "GXWaitDrawDone") == 0)
+        {
+            gx::DrawDone();
+            ctx.r3.u64 = result;
+            return;
+        }
         static std::mutex mutex;
         static std::set<std::string> logged;
         {
@@ -199,27 +206,28 @@ namespace wii::os
         ctx.r3.u64 = 1;
     }
 
-    void DrawSyncReached(uint8_t* base, uint16_t token)
-    {
-        constexpr uint32_t PixelEngineToken = 0xCC00100E;
-        base[PixelEngineToken] = uint8_t(token >> 8);
-        base[PixelEngineToken + 1] = uint8_t(token);
-    }
+    void DrawSyncReached(uint8_t* base, uint16_t token) { gx::SetDrawSync(base, token); }
 
     void FrameBuffer(PPCContext& ctx, uint8_t* base)
     {
-        static int count = 0;
-        gx::CommandProcessor& gp = gx::Processor();
-        if (++count <= 3 || count == 60 || count == 600)
-        {
-            const gx::Stats& stats = gp.Counters();
-            fprintf(stderr,
-                "[vi] frame buffer %d at 0x%08X; GX since the last: %u lines, %u commands, %u draws (%u vertices), "
-                "%u lists (%u bad), %u copies, %u unknown\n",
-                count, ctx.r3.u32, stats.lines, stats.commands, stats.draws, stats.vertices, stats.lists,
-                stats.badLists, stats.copies, stats.unknown);
-        }
-        gp.ResetCounters();
-        video::Show(base, ctx.r3.u32);
+        gx::QueueMarker(
+            base,
+            [](void* context, uint32_t address) {
+                static int count = 0;
+                gx::CommandProcessor& gp = gx::Processor();
+                if (++count <= 3 || count == 60 || count == 600)
+                {
+                    const gx::Stats& stats = gp.Counters();
+                    fprintf(stderr,
+                        "[vi] frame buffer %d at 0x%08X; GX since the last: %u lines, %u commands, %u draws (%u "
+                        "vertices), "
+                        "%u lists (%u bad), %u copies, %u unknown\n",
+                        count, address, stats.lines, stats.commands, stats.draws, stats.vertices, stats.lists,
+                        stats.badLists, stats.copies, stats.unknown);
+                }
+                gp.ResetCounters();
+                video::Show(static_cast<uint8_t*>(context), address);
+            },
+            ctx.r3.u32);
     }
 }
