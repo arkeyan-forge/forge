@@ -1,8 +1,9 @@
 #pragma once
 
 // The Wii remotes the game reads (docs/runtime/wii/remotes.md): remote 1 is always connected and its buttons come from
-// the host's input (SetHostButtons) and from scripts for the tests (SKY_WII_PRESS, SKY_WII_CLASSIC). The remotes' library
-// above the Bluetooth stack (WPADProbe, KPADRead) is answered by the host, so the radio and the remotes' reports are never made.
+// the host's input and from scripts for the tests (SKY_WII_PRESS, SKY_WII_CLASSIC). Its Classic is always connected.
+// The remotes' library above the Bluetooth stack (WPADProbe, KPADRead) is answered by the host, so the radio and the
+// remotes' reports are never made.
 #include <atomic>
 #include <cstdint>
 #include <mutex>
@@ -34,6 +35,22 @@ namespace wii::remote
         int16_t leftX = 0, leftY = 0, rightX = 0, rightY = 0;
         int16_t leftTrigger = 0, rightTrigger = 0;
     };
+
+    struct Keyboard
+    {
+        bool up = false, down = false, left = false, right = false;
+        bool enter = false, backspace = false, x = false, y = false;
+        bool q = false, e = false, z = false, c = false;
+        bool equals = false, minus = false, h = false;
+    };
+
+    // Keyboard values in KPAD coordinates: Y up, sticks -1..1, triggers 0..1.
+    struct KeyboardClassic
+    {
+        uint32_t buttons = 0;
+        float leftX = 0.0f, leftY = 0.0f, leftTrigger = 0.0f, rightTrigger = 0.0f;
+    };
+    KeyboardClassic KeyboardToClassic(const Keyboard& keys);
 
     // One scripted press: `buttons` held from read `first` for `count` reads.
     struct Press
@@ -69,9 +86,9 @@ namespace wii::remote
         // The host's buttons, from its input thread.
         void SetHostButtons(uint32_t buttons) { m_host.store(buttons, std::memory_order_relaxed); }
         void SetHostGamepad(const Gamepad& gamepad);
-        uint32_t DeviceType() const;
+        void SetHostKeyboard(const KeyboardClassic& keyboard);
+        uint32_t DeviceType() const { return 2; }
         void SetScript(std::vector<Press> presses) { m_script = std::move(presses); }
-        // Calling this connects the Classic even for an empty script, without a host gamepad.
         void SetClassicScript(std::vector<ClassicPress> presses);
 
         // KPADRead(remote 1, status, length): one sample, big-endian, into `status` (StatusSize bytes); the read
@@ -83,9 +100,9 @@ namespace wii::remote
         std::atomic<uint32_t> m_host{ 0 };
         std::vector<Press> m_script;
         uint32_t m_reads = 0, m_held = 0, m_classicHeld = 0;
-        mutable std::mutex m_gamepadMutex;
+        std::mutex m_inputMutex;
         Gamepad m_gamepad;
-        bool m_classicConnected = false;
+        KeyboardClassic m_keyboard;
         std::vector<ClassicPress> m_classicScript;
     };
 

@@ -14,8 +14,8 @@ answers `WPADProbe` and `KPADRead` itself ([`runtime/wii/os.cpp`](../../../runti
 addresses in `games/<id>/addresses.h`).
 
 ## Remote 1
-- `WPADProbe`: remote 1 found, with a Classic Controller (type 2) while a host gamepad is connected or `SKY_WII_CLASSIC`
-  is set, otherwise a remote with no extension (type 0); the others not (`WPAD_ERR_NO_CONTROLLER`, type 253).
+- `WPADProbe`: remote 1 always found with a Classic Controller (type 2), including with no host gamepad or script;
+  the others not (`WPAD_ERR_NO_CONTROLLER`, type 253).
 - `KPADRead`: one sample for remote 1, none for the others. The sample is a `KPADStatus` (0xF0 bytes in this SDK):
   the buttons held (0x00), pressed since the last sample (0x04) and released (0x08), the accelerometer at rest (gravity
   along -Y, 0x0C-0x14, and its magnitude, 0x18), the device type (0x5C) and no error (0x5D). With a Classic Controller,
@@ -37,25 +37,30 @@ events are read ([`runtime/wii/video.cpp`](../../../runtime/wii/video.cpp)); the
 | Home | H | guide |
 | D-pad | arrows | D-pad |
 
-The same gamepad is also the attached Classic Controller (the menus ask for the remote's buttons, the game's controls
-take the Classic's). Face buttons follow position, regardless of their printed labels. Its buttons have their own held, pressed and released history, independent of the remote's buttons:
+The keyboard and the same gamepad also drive the always-connected Classic Controller (the menus ask for the remote's
+buttons, the game's controls take the Classic's). Gamepad face buttons follow position, regardless of their printed
+labels. Its buttons have their own held, pressed and released history, independent of the remote's buttons:
 
-| Host gamepad | Classic Controller |
-|---|---|
-| South | A (0x0010) |
-| East | B (0x0040) |
-| West | Y (0x0020) |
-| North | X (0x0008) |
-| Left / right shoulder | ZL (0x0080) / ZR (0x0004) |
-| Left / right trigger | Analog L/R (0..1), L (0x2000) / R (0x0200) when above half |
-| Start / Back | + (0x0400) / - (0x1000) |
-| Guide | Home (0x0800) |
-| D-pad up / left / down / right | Up (0x0001) / Left (0x0002) / Down (0x4000) / Right (0x8000) |
-| Left / right stick | Left / right stick x/y (-1..1, Y up) |
+| Host gamepad | Keyboard | Classic Controller |
+|---|---|---|
+| South | Enter | A (0x0010) |
+| East | Backspace | B (0x0040) |
+| West | Y | Y (0x0020) |
+| North | X | X (0x0008) |
+| Left / right shoulder | Z / C | ZL (0x0080) / ZR (0x0004) |
+| Left / right trigger | Q / E (full travel) | Analog L/R (0..1), L (0x2000) / R (0x0200) when above half |
+| Start / Back | = / - | + (0x0400) / - (0x1000) |
+| Guide | H | Home (0x0800) |
+| D-pad up / left / down / right | Arrows | Up (0x0001) / Left (0x0002) / Down (0x4000) / Right (0x8000) |
+| Left stick | Arrows (full travel) | Left stick x/y (-1..1, Y up) |
+| Right stick | none | Right stick x/y (-1..1, Y up) |
 
-Each stick axis has a 0.2 dead zone; values beyond it are rescaled continuously to full travel. Triggers have no stick
-dead zone. Without `SKY_WII_CLASSIC`, on disconnect the sample returns to type 0 and the Classic fields clear;
-reconnecting starts new Classic presses. Keyboard and scripted presses continue across both transitions.
+Each gamepad stick axis has a 0.2 dead zone; values beyond it are rescaled continuously to full travel and replace the
+keyboard's value for that axis. Arrows also press the Classic D-pad; opposite arrows cancel on the stick, and diagonals
+are normalized to length 1. Keyboard and gamepad buttons are OR'ed. Triggers have no stick dead zone and take the
+greater host value, so Q/E always fully depress L/R. Keys 1 and 2 retain their remote-only mapping. Disconnecting a
+gamepad clears its input; the Classic stays type 2 and keyboard and scripted input continue. Button transitions reflect
+the combined inputs, so a button still held on the keyboard is not released when a gamepad disconnects.
 
 ## Pressing a button in a test
 `SKY_WII_PRESS=<presses>` adds scripted presses, counted in remote 1's reads (one per frame in the game's loop):
@@ -68,10 +73,10 @@ U D L R`), `@`, the first read, and an optional `+count` (1 by default). A scrip
 `SKY_WII_PRESS`: comma-separated `<what>@<first>[+<count>]`, with count 1 by default. Buttons can be combined:
 `A B X Y L R` (L/R also fully depress the analog triggers), `l r` (ZL/ZR), `+ - H` (Home), and `U D < >`
 (D-pad up/down/left/right). An axis item sets `lx`, `ly`, `rx` or `ry` to a float in -1..1, directly in KPAD
-coordinates: Y positive is up, with no dead zone applied to scripted values. Buttons add to the host gamepad's;
-an active scripted axis replaces only that host axis, returning to the host value (or zero) afterward. For overlapping
-items on the same axis, the last listed active item wins. Setting the variable, even to an empty string, connects the
-Classic (type 2) from the first probe and read for the whole run, without a gamepad. Invalid scripts are logged
+coordinates: Y positive is up, with no dead zone applied to scripted values. Buttons add to the keyboard's and host
+gamepad's; an active scripted axis replaces only that host axis, returning to the combined host value (or zero)
+afterward. For overlapping items on the same axis, the last listed active item wins. The Classic is type 2 from the
+first probe and read for the whole run, whether the variable is set or not. Invalid scripts are logged
 (`[remote] SKY_WII_CLASSIC: ...`) and ignored; the Classic remains connected. Quote the value in the shell.
 
 ## Code and tests
@@ -79,7 +84,8 @@ Classic (type 2) from the first probe and read for the whole run, without a game
 host's buttons with the script's, pressed and released against the last sample). `ArkeyanWiiRemoteTest` (in `ctest`):
 the parser and its errors, a press's sample sequence, the host's buttons, Classic button bytes and transitions,
 stick floats and dead zones, analog/digital triggers, connection changes, scripted Classic inputs and host overrides,
-and unchanged remote samples.
+keyboard button mappings and normalized arrow input, keyboard/gamepad/script combinations, and unchanged remote samples.
+The keyboard conversion is a pure function with no SDL types; `video.cpp` samples the keys and calls it.
 
 ## Not yet
 The pointer (the sensor bar), the accelerometer's motion, the other extensions (the Nunchuk, the Wii Wheel's sideways hold),

@@ -114,6 +114,47 @@ namespace wii::remote
         }
     }
 
+    KeyboardClassic KeyboardToClassic(const Keyboard& keys)
+    {
+        struct Key
+        {
+            bool Keyboard::* down;
+            uint32_t bit;
+        };
+        static constexpr Key Keys[] = {
+            { &Keyboard::up, classic::Up },
+            { &Keyboard::down, classic::Down },
+            { &Keyboard::left, classic::Left },
+            { &Keyboard::right, classic::Right },
+            { &Keyboard::enter, classic::A },
+            { &Keyboard::backspace, classic::B },
+            { &Keyboard::x, classic::X },
+            { &Keyboard::y, classic::Y },
+            { &Keyboard::q, classic::L },
+            { &Keyboard::e, classic::R },
+            { &Keyboard::z, classic::ZL },
+            { &Keyboard::c, classic::ZR },
+            { &Keyboard::equals, classic::Plus },
+            { &Keyboard::minus, classic::Minus },
+            { &Keyboard::h, classic::Home },
+        };
+        KeyboardClassic result;
+        for (const Key& key : Keys)
+            if (keys.*key.down)
+                result.buttons |= key.bit;
+        result.leftX = float(keys.right) - float(keys.left);
+        result.leftY = float(keys.up) - float(keys.down);
+        if (result.leftX != 0.0f && result.leftY != 0.0f)
+        {
+            const float diagonal = 1.0f / std::sqrt(2.0f);
+            result.leftX *= diagonal;
+            result.leftY *= diagonal;
+        }
+        result.leftTrigger = keys.q ? 1.0f : 0.0f;
+        result.rightTrigger = keys.e ? 1.0f : 0.0f;
+        return result;
+    }
+
     bool ParseScript(const std::string& text, std::vector<Press>& out, std::string& error)
     {
         out.clear();
@@ -241,37 +282,41 @@ namespace wii::remote
 
     void Remote::SetHostGamepad(const Gamepad& gamepad)
     {
-        std::lock_guard lock(m_gamepadMutex);
+        std::lock_guard lock(m_inputMutex);
         m_gamepad = gamepad;
+    }
+
+    void Remote::SetHostKeyboard(const KeyboardClassic& keyboard)
+    {
+        std::lock_guard lock(m_inputMutex);
+        m_keyboard = keyboard;
     }
 
     void Remote::SetClassicScript(std::vector<ClassicPress> presses)
     {
-        std::lock_guard lock(m_gamepadMutex);
+        std::lock_guard lock(m_inputMutex);
         m_classicScript = std::move(presses);
-        m_classicConnected = true;
-    }
-
-    uint32_t Remote::DeviceType() const
-    {
-        std::lock_guard lock(m_gamepadMutex);
-        return m_gamepad.connected || m_classicConnected ? 2 : 0;
     }
 
     void Remote::Sample(uint8_t* status)
     {
         Gamepad gamepad;
-        bool classicConnected;
+        KeyboardClassic keyboard;
         uint32_t scriptedButtons = 0;
         float leftX = 0.0f, leftY = 0.0f, rightX = 0.0f, rightY = 0.0f;
         {
-            std::lock_guard lock(m_gamepadMutex);
+            std::lock_guard lock(m_inputMutex);
             gamepad = m_gamepad;
-            classicConnected = gamepad.connected || m_classicConnected;
+            keyboard = m_keyboard;
+            leftX = keyboard.leftX;
+            leftY = keyboard.leftY;
             if (gamepad.connected)
             {
-                leftX = Stick(gamepad.leftX);
-                leftY = Stick(gamepad.leftY, true);
+                const float hostX = Stick(gamepad.leftX), hostY = Stick(gamepad.leftY, true);
+                if (hostX != 0.0f)
+                    leftX = hostX;
+                if (hostY != 0.0f)
+                    leftY = hostY;
                 rightX = Stick(gamepad.rightX);
                 rightY = Stick(gamepad.rightY, true);
             }
@@ -302,32 +347,28 @@ namespace wii::remote
         m_held = buttons;
         PutFloat(status + field::Acceleration + 4, -1.0f);
         PutFloat(status + field::AccelerationValue, 1.0f);
-        status[field::DeviceType] = classicConnected ? 2 : 0;
+        status[field::DeviceType] = uint8_t(DeviceType());
         status[field::Error] = 0;
-        uint32_t classicButtons = 0;
-        if (classicConnected)
-        {
-            float leftTrigger = gamepad.connected ? Trigger(gamepad.leftTrigger) : 0.0f;
-            float rightTrigger = gamepad.connected ? Trigger(gamepad.rightTrigger) : 0.0f;
-            if ((scriptedButtons & classic::L) != 0)
-                leftTrigger = 1.0f;
-            if ((scriptedButtons & classic::R) != 0)
-                rightTrigger = 1.0f;
-            classicButtons = scriptedButtons | (gamepad.connected ? gamepad.buttons : 0);
-            if (leftTrigger > 0.5f)
-                classicButtons |= classic::L;
-            if (rightTrigger > 0.5f)
-                classicButtons |= classic::R;
-            Put32(status + field::ClassicHold, classicButtons);
-            Put32(status + field::ClassicTrigger, classicButtons & ~m_classicHeld);
-            Put32(status + field::ClassicRelease, m_classicHeld & ~classicButtons);
-            PutFloat(status + field::LeftX, leftX);
-            PutFloat(status + field::LeftY, leftY);
-            PutFloat(status + field::RightX, rightX);
-            PutFloat(status + field::RightY, rightY);
-            PutFloat(status + field::LeftTrigger, leftTrigger);
-            PutFloat(status + field::RightTrigger, rightTrigger);
-        }
+        float leftTrigger = std::max(keyboard.leftTrigger, gamepad.connected ? Trigger(gamepad.leftTrigger) : 0.0f);
+        float rightTrigger = std::max(keyboard.rightTrigger, gamepad.connected ? Trigger(gamepad.rightTrigger) : 0.0f);
+        if ((scriptedButtons & classic::L) != 0)
+            leftTrigger = 1.0f;
+        if ((scriptedButtons & classic::R) != 0)
+            rightTrigger = 1.0f;
+        uint32_t classicButtons = keyboard.buttons | scriptedButtons | (gamepad.connected ? gamepad.buttons : 0);
+        if (leftTrigger > 0.5f)
+            classicButtons |= classic::L;
+        if (rightTrigger > 0.5f)
+            classicButtons |= classic::R;
+        Put32(status + field::ClassicHold, classicButtons);
+        Put32(status + field::ClassicTrigger, classicButtons & ~m_classicHeld);
+        Put32(status + field::ClassicRelease, m_classicHeld & ~classicButtons);
+        PutFloat(status + field::LeftX, leftX);
+        PutFloat(status + field::LeftY, leftY);
+        PutFloat(status + field::RightX, rightX);
+        PutFloat(status + field::RightY, rightY);
+        PutFloat(status + field::LeftTrigger, leftTrigger);
+        PutFloat(status + field::RightTrigger, rightTrigger);
         m_classicHeld = classicButtons;
     }
 

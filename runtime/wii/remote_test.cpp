@@ -361,7 +361,7 @@ namespace
         Remote remote, reference;
         remote.SetScript({ { button::A, 1, 4 } });
         reference.SetScript({ { button::A, 1, 4 } });
-        EXPECT(remote.DeviceType() == 0);
+        EXPECT(remote.DeviceType() == 2);
         Status status = ReadStatus(remote);
         EXPECT(status == ReadStatus(reference));
         Status bare{};
@@ -369,35 +369,186 @@ namespace
         bare[0x11] = 0x80;
         bare[0x18] = 0x3F;
         bare[0x19] = 0x80;
+        bare[0x5C] = 2;
         EXPECT(status == bare);
-        EXPECT(status[0x5C] == 0 && status[0x5D] == 0);
+        EXPECT(status[0x5C] == 2 && status[0x5D] == 0);
         Gamepad gamepad;
         gamepad.buttons = classic::Y;
         gamepad.leftX = 32767;
         gamepad.rightTrigger = 32767;
+        uint32_t previous = 0;
         for (const bool connected : { true, true, false, false, true, false })
         {
             remote.SetHostButtons(button::Up);
             reference.SetHostButtons(button::Up);
             gamepad.connected = connected;
             remote.SetHostGamepad(gamepad);
-            EXPECT(remote.DeviceType() == (connected ? 2u : 0u));
+            EXPECT(remote.DeviceType() == 2);
             status = ReadStatus(remote);
             Status expected = ReadStatus(reference);
-            if (connected)
-            {
-                EXPECT(status[0x5C] == 2);
-                EXPECT(Get32(status.data() + 0x60) == (classic::Y | classic::R));
-                if (remote.Reads() == 2 || remote.Reads() == 6)
-                    EXPECT(Get32(status.data() + 0x64) == (classic::Y | classic::R));
-                else
-                    EXPECT(Get32(status.data() + 0x64) == 0);
-                expected[0x5C] = 2;
-                for (size_t i = 0x60; i < 0x84; i++)
-                    expected[i] = status[i];
-            }
+            const uint32_t held = connected ? classic::Y | classic::R : 0;
+            EXPECT(status[0x5C] == 2);
+            EXPECT(Get32(status.data() + 0x60) == held);
+            EXPECT(Get32(status.data() + 0x64) == (held & ~previous));
+            EXPECT(Get32(status.data() + 0x68) == (previous & ~held));
+            EXPECT(GetFloat(status, 0x6C) == (connected ? 1.0f : 0.0f));
+            EXPECT(GetFloat(status, 0x80) == (connected ? 1.0f : 0.0f));
+            previous = held;
+            for (size_t i = 0x60; i < 0x84; i++)
+                expected[i] = status[i];
             EXPECT(status == expected);
         }
+    }
+
+    void KeyboardButtons()
+    {
+        Remote remote;
+        EXPECT(remote.DeviceType() == 2);
+        const Status neutral = ReadStatus(remote); // no host input or script
+        EXPECT(neutral[0x5C] == 2 && neutral[0x5D] == 0);
+        for (size_t i = 0x60; i < StatusSize; i++)
+            EXPECT(neutral[i] == 0);
+
+        struct Key
+        {
+            bool Keyboard::* down;
+            uint32_t bit;
+        };
+        constexpr Key Keys[] = {
+            { &Keyboard::up, 0x0001 },
+            { &Keyboard::down, 0x4000 },
+            { &Keyboard::left, 0x0002 },
+            { &Keyboard::right, 0x8000 },
+            { &Keyboard::enter, 0x0010 },
+            { &Keyboard::backspace, 0x0040 },
+            { &Keyboard::x, 0x0008 },
+            { &Keyboard::y, 0x0020 },
+            { &Keyboard::q, 0x2000 },
+            { &Keyboard::e, 0x0200 },
+            { &Keyboard::z, 0x0080 },
+            { &Keyboard::c, 0x0004 },
+            { &Keyboard::equals, 0x0400 },
+            { &Keyboard::minus, 0x1000 },
+            { &Keyboard::h, 0x0800 },
+        };
+        for (const Key& key : Keys)
+        {
+            Keyboard keys;
+            keys.*key.down = true;
+            const KeyboardClassic input = KeyboardToClassic(keys);
+            EXPECT(input.buttons == key.bit);
+            EXPECT(input.leftTrigger == (keys.q ? 1.0f : 0.0f));
+            EXPECT(input.rightTrigger == (keys.e ? 1.0f : 0.0f));
+            remote.SetHostKeyboard(input);
+            Status status = ReadStatus(remote);
+            EXPECT(Get32(status.data() + 0x60) == key.bit);
+            EXPECT(Get32(status.data() + 0x64) == key.bit && Get32(status.data() + 0x68) == 0);
+            EXPECT(GetFloat(status, 0x7C) == input.leftTrigger && GetFloat(status, 0x80) == input.rightTrigger);
+            EXPECT(Get32(status.data()) == 0); // Classic input does not change the remote's buttons
+            status = ReadStatus(remote);
+            EXPECT(Get32(status.data() + 0x60) == key.bit && Get32(status.data() + 0x64) == 0);
+            remote.SetHostKeyboard(KeyboardToClassic({}));
+            status = ReadStatus(remote);
+            EXPECT(Get32(status.data() + 0x60) == 0 && Get32(status.data() + 0x68) == key.bit);
+            EXPECT(GetFloat(status, 0x7C) == 0.0f && GetFloat(status, 0x80) == 0.0f);
+        }
+    }
+
+    void KeyboardStick()
+    {
+        Remote remote;
+        for (unsigned mask = 0; mask < 16; mask++)
+        {
+            Keyboard keys;
+            keys.up = (mask & 1) != 0;
+            keys.down = (mask & 2) != 0;
+            keys.left = (mask & 4) != 0;
+            keys.right = (mask & 8) != 0;
+            const KeyboardClassic input = KeyboardToClassic(keys);
+            const float x = float(keys.right) - float(keys.left), y = float(keys.up) - float(keys.down);
+            const float length = std::hypot(input.leftX, input.leftY);
+            const bool diagonal = x != 0.0f && y != 0.0f;
+            EXPECT(length <= 1.0f);
+            EXPECT(std::abs(length - (x == 0.0f && y == 0.0f ? 0.0f : 1.0f)) < 0.000001f);
+            EXPECT(std::abs(input.leftX - x * (diagonal ? std::sqrt(0.5f) : 1.0f)) < 0.000001f);
+            EXPECT(std::abs(input.leftY - y * (diagonal ? std::sqrt(0.5f) : 1.0f)) < 0.000001f);
+            const uint32_t buttons = (keys.up ? classic::Up : 0) | (keys.down ? classic::Down : 0) |
+                                     (keys.left ? classic::Left : 0) | (keys.right ? classic::Right : 0);
+            EXPECT(input.buttons == buttons);
+            remote.SetHostKeyboard(input);
+            const Status status = ReadStatus(remote);
+            EXPECT(Get32(status.data() + 0x60) == buttons);
+            EXPECT(GetFloat(status, 0x6C) == input.leftX && GetFloat(status, 0x70) == input.leftY);
+            EXPECT(GetFloat(status, 0x74) == 0.0f && GetFloat(status, 0x78) == 0.0f);
+        }
+    }
+
+    void KeyboardGamepadScript()
+    {
+        Remote remote;
+        Keyboard keys;
+        keys.right = keys.up = keys.enter = keys.q = true;
+        const KeyboardClassic input = KeyboardToClassic(keys);
+        remote.SetHostKeyboard(input);
+        remote.SetHostButtons(button::A | button::Up);
+        Gamepad gamepad;
+        gamepad.connected = true;
+        gamepad.buttons = classic::A | classic::B;
+        gamepad.rightX = 32767;
+        gamepad.rightY = -32768;
+        gamepad.leftTrigger = 16383;
+        remote.SetHostGamepad(gamepad);
+        Status status = ReadStatus(remote);
+        const uint32_t held = input.buttons | classic::B;
+        EXPECT(Get32(status.data() + 0x60) == held);
+        EXPECT(Get32(status.data() + 0x64) == held);
+        EXPECT(Get32(status.data()) == (button::A | button::Up));
+        EXPECT(GetFloat(status, 0x7C) == 1.0f);
+        EXPECT(GetFloat(status, 0x74) == 1.0f && GetFloat(status, 0x78) == 1.0f);
+        for (const int16_t axis : { -6553, 0, 6553, -6554, 6554, -19660, 19660, -32768, 32767 })
+        {
+            gamepad.leftX = axis;
+            gamepad.leftY = 6553; // Y stays on the keyboard while X leaves its dead zone
+            remote.SetHostGamepad(gamepad);
+            status = ReadStatus(remote);
+            const float raw = float(axis) / (axis < 0 ? 32768.0f : 32767.0f);
+            const float expected =
+                std::abs(raw) <= 0.2f ? input.leftX : std::copysign((std::abs(raw) - 0.2f) / 0.8f, raw);
+            EXPECT(GetFloat(status, 0x6C) == expected);
+            EXPECT(GetFloat(status, 0x70) == input.leftY);
+            EXPECT(Get32(status.data() + 0x60) == held && Get32(status.data() + 0x64) == 0);
+        }
+        gamepad.leftX = 0;
+        gamepad.leftY = 32767;
+        remote.SetHostGamepad(gamepad);
+        status = ReadStatus(remote);
+        EXPECT(GetFloat(status, 0x6C) == input.leftX && GetFloat(status, 0x70) == -1.0f);
+
+        std::vector<ClassicPress> presses;
+        std::string error;
+        const uint32_t first = remote.Reads();
+        EXPECT(
+            ParseClassicScript("AXR@" + std::to_string(first) + ",lx=-0.25@" + std::to_string(first), presses, error));
+        remote.SetClassicScript(presses);
+        status = ReadStatus(remote);
+        EXPECT(Get32(status.data() + 0x60) == (held | classic::X | classic::R));
+        EXPECT(Get32(status.data() + 0x64) == (classic::X | classic::R));
+        EXPECT(GetFloat(status, 0x6C) == -0.25f && GetFloat(status, 0x70) == -1.0f);
+        EXPECT(GetFloat(status, 0x7C) == 1.0f && GetFloat(status, 0x80) == 1.0f);
+        status = ReadStatus(remote);
+        EXPECT(Get32(status.data() + 0x60) == held);
+        EXPECT(Get32(status.data() + 0x68) == (classic::X | classic::R));
+        EXPECT(GetFloat(status, 0x6C) == input.leftX);
+
+        gamepad.connected = false; // ignore stale pad buttons and axes, keep the keyboard
+        remote.SetHostGamepad(gamepad);
+        status = ReadStatus(remote);
+        EXPECT(remote.DeviceType() == 2 && status[0x5C] == 2);
+        EXPECT(Get32(status.data() + 0x60) == input.buttons);
+        EXPECT(Get32(status.data() + 0x68) == classic::B);
+        EXPECT(GetFloat(status, 0x6C) == input.leftX && GetFloat(status, 0x70) == input.leftY);
+        EXPECT(GetFloat(status, 0x74) == 0.0f && GetFloat(status, 0x78) == 0.0f);
+        EXPECT(GetFloat(status, 0x7C) == 1.0f && GetFloat(status, 0x80) == 0.0f);
     }
 }
 
@@ -412,6 +563,9 @@ int main()
     ClassicAxes();
     ClassicTriggers();
     ClassicConnection();
+    KeyboardButtons();
+    KeyboardStick();
+    KeyboardGamepadScript();
     printf("remote test: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }
