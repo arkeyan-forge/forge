@@ -33,6 +33,15 @@ namespace profiles
     // (game::Adapter::nameAccents). Defined in kernel/xam_user.cpp, which serves them to the game.
     const std::array<Profile, 2>& Current();
 
+    // The profile a pad gets when its player signs in from the game's sign-in UI: signed in, "Player" or "Player 2",
+    // the default XUID of that pad, no picture.
+    Profile Guest(size_t user, std::string_view drawnAccents = {});
+
+    // Who is signed in on a user now: the launcher's profile (Current), or once the game's sign-in UI signed a pad in
+    // (XamShowSigninUI), that pad's Guest profile. A user nobody is signed in on (or 2 and up) is not `signedIn`.
+    // Defined in kernel/xam_user.cpp; any thread.
+    const Profile& Player(size_t user);
+
     // A name the games' fonts can draw, from UTF-8: Latin letters, digits, spaces and the French accented letters ("œ"
     // becomes "oe"); anything else is a space; spaces are trimmed and never doubled; at most MaxNameLength characters;
     // `fallback` when nothing is left. `drawnAccents` (UTF-8) lists the accented letters the game's font has, the

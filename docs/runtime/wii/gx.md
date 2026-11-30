@@ -24,6 +24,11 @@ function, not along its paths, so a register that also points elsewhere only add
 (2026-11-25): 4,644 such stores and 29 quantized ones; of the engine's 3,706 stores at displacement `-0x8000`, all but
 4 go through such a register, and those 4 are ordinary memory (`addis` from a pointer). Its game module has none: it
 draws through the engine's GX.
+A pointer handed to a function cannot be followed: the engine's software skinning redirects the pipe to a vertex
+buffer (`GXRedirectWriteGatherPipe`, which returns `0xCC008000`) and streams each vertex through small helpers that get
+that address as an argument (`psq_st` at `0(r3)`). Racing hooks those four helpers (`games/racing/hooks.cpp`: a
+position and a normal, stored or copied) and sends their stores to the pipe when the address is the pipe's; without
+them the skinned buffer stays zero and every character and vehicle is drawn at the origin.
 
 ## On the host (`runtime/wii/gx_fifo.{h,cpp}`)
 - **The pipe**: `GatherWrite` fills a 32-byte line, byte by byte in the CPU's order; a full line goes to the CPU's
@@ -109,6 +114,13 @@ Fixed arrays hold the polygon without allocating per triangle. The polygon is di
 culled and drawn as a triangle fan, with perspective-correct colour and texture interpolation. Orthographic
 projections (`w = 1`) keep their existing path without near clipping. The triangle and cull counters count input
 triangles, including those split into a fan; a triangle removed by clipping produces no pixels.
+
+After triangle setup and texture decode, a persistent pool draws disjoint horizontal bands in triangle order,
+then waits for every band and sums private worker counters. The default is hardware concurrency minus one,
+clamped to 1-8 including the caller; `SKY_WII_RASTER_THREADS` overrides it, with 1 selecting serial rendering. Draws below
+4096 pixels of summed scissored bounding boxes, or with fewer rows than threads, stay on the caller. Scratch
+buffers retain capacity. Tests compare complete colour/depth arrays and counters at 1 and 4 threads, including
+overlapping blended triangles, changing and invalid textures, and clipped fans.
 
 GX's clip-space depth from `-w` to `0` maps to the viewport's depth range. Both transformed vertex depths and the
 interpolated pixel depth are clamped to `0..0xFFFFFF`, the latter before comparison and writing to the EFB. This

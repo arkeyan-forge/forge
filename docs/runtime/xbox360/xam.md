@@ -39,15 +39,37 @@ The players' **offline** profiles the launcher passes (`SKY_PLAYER_*`, `SKY_PLAY
 `XamUserGetXUID` = `0xE000000000000001` (offline XUIDs live in the 0xE... range), `XamUserGetName` "Player",
 `XamUserGetSigninInfo` -> `X_USER_SIGNIN_INFO` (`+0x00` u64 xuid, `+0x08` flags, `+0x0C` signin state, `+0x10` guest number,
 `+0x14` sponsor, `+0x18` `char name[16]`, UTF-8), `XamUserCheckPrivilege` writes 1 (all allowed), `XamUserAreUsersFriends`
-writes 0. User 1 is signed in only with a Player 2 profile; other user indices: `ERROR_NO_SUCH_USER` (0x525).
-`XamReadTileToTexture` serves the profile's picture as the gamer tile; `XamContentGetCreator` names the asking user as
-every save's creator.
+writes 0. User 1 is signed in with a Player 2 profile, or once the game's sign-in UI signed the second pad in (below);
+other user indices: `ERROR_NO_SUCH_USER` (0x525). `XamReadTileToTexture` serves the profile's picture as the gamer tile;
+`XamContentGetCreator` names the asking user as every save's creator, and any signed-in user enumerates the same saves
+(the folder is the launcher profile's).
+
+**The sign-in UI** (`XamShowSigninUI(panes, flags)`, `kernel/xam_user.cpp`). A game calls it when a controller with no
+profile pressed Start at its title and the player picked "Sign in" on its message (Swap Force: "You have not selected a
+profile for the active player. Sign in with a player profile to save, load and delete files", CONTINUE / SIGN IN). On a
+console the guide opens and that player picks a profile; the game then hears `XN_SYS_UI` 1, `XN_SYS_SIGNINCHANGED` and
+`XN_SYS_UI` 0. A weak stub answered nothing, so the game showed its message again at every press and never reached its
+saves: all six games on a Steam Deck with a second pad (launcher issue #292; every game links the call: panes 1,
+flags 0 in SSA, Giants and Trap Team, 0x01000000 in Swap Force, SuperChargers and Imaginators). Now each controller the
+title sees with nobody signed in, at most `panes` of them, gets its pad's default profile (`profiles::Guest`: "Player 2",
+XUID `E000000000000002`, no picture) for the rest of the run, and the three notifications go to every system listener; with
+no such controller it only opens and closes, as when the player backs out. The log says
+`[profile] sign-in UI (panes 1, flags 0x1000000, lr=...): a controller with no profile signs in` and
+`[profile] user 1 signed in: ...`. Check: `tools/regress/signin_pad2.sh <game> <disc>` (only the second pad presses);
+`ArkeyanXamNotifyTest`.
 Weak stubs: `XamUserReadProfileSettings`, `XamUserGetDeviceContext`.
 
 ## Notifications
 
-`XamNotifyCreateListener(mask)` returns a **waitable handle** (a `KernelObject` never signalled): **Wwise's init requires it**.
-`XNotifyGetNext(listener, id, id out, param out)` returns FALSE.
+`XamNotifyCreateListener(mask)` returns a **waitable handle**: **Wwise's init requires it**. Each listener keeps a queue
+(`kernel/xam_notify.h`, at most 64, the oldest dropped) and is signalled while it holds something. `xnotify::Broadcast(id,
+param)` queues a notification on every listener whose mask has the id's area (bits 25-29 of the id: system ids are area
+0, `XNOTIFY_SYSTEM` = 1; `XN_LIVE_CONNECTIONCHANGED` 0x02000001 is area 1, `XNOTIFY_LIVE` = 2). `XNotifyGetNext(listener,
+id, id out, param out)` takes the oldest notification, or with an id the oldest of that id (the others stay), and returns
+FALSE when there is none. Only the sign-in UI sends any (`XN_SYS_UI` 9, `XN_SYS_SIGNINCHANGED` 10, param = one bit per
+signed-in user). The games' own handlers: Swap Force's system pump reads 9, 10, 11 (storage), 14 and Live ids, and its
+profile code reads 10 alone from its own listener; Giants and Trap Team read 9, 10, 11; SSA reads 10 and 14. The log names
+each listener's mask (`[notify] listener for areas 0x...`).
 
 ## XMsg and XMP
 
@@ -132,5 +154,5 @@ async XAM/XNet call left pending or a stub with unwritten outputs first.
 ## Module and loader exports
 
 See [loader_xex.md](loader_xex.md) (`XexGetModuleHandle`, `XexLoadImage`, `XexGetProcedureAddress`, `RtlImageXexHeaderField`).
-Imports linked but never needed (weak stubs): `XamShowSigninUI`, `XamShowFriendsUI`, `XamShowMessagesUI`, `XamShowKeyboardUI`,
+Imports linked but never needed (weak stubs): `XamShowFriendsUI`, `XamShowMessagesUI`, `XamShowKeyboardUI`,
 `XamShowMessageBoxUI(Ex)`, `XamShowDirtyDiscErrorUI`, `XamLoaderLaunchTitle/TerminateTitle`, `XamVoice*`, `XamSession*`.

@@ -15,7 +15,7 @@
   ([portal.md](../../../docs/runtime/host/portal.md)).
 - Upgrades [V] (2026-10-26): the figure's upgrade field (bits 0-1 the path, 2-5 basic, 6-8 the path's, 9 the Soul
   Gem) and every Skylander's upgrade names, descriptions and prices are in `global.str` (0x54-byte records) and
-  `text/<language>/global.lxb` (CRC-32 keys); the variant id is not read ([figures.md](../../../docs/runtime/host/figures.md#upgrades-ssa-giants)).
+  `text/<language>/global.lxb` (CRC-32 keys); the variant id is not read ([figures.md](../../../docs/runtime/host/figures.md#upgrades-lux-alchemy)).
 
 ## Confidence
 Everything SSA-specific here is **[V]** from our own disc and runs; the public pages are leads for the other games.

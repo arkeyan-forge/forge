@@ -7,6 +7,7 @@
 #include <cstring>
 #include <initializer_list>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -141,13 +142,27 @@ namespace
     struct Harness
     {
         CommandProcessor gp;
-        Rasterizer rasterizer;
-        std::unique_ptr<Efb> efb = std::make_unique<Efb>();
+        Rasterizer rasterizer{ 1 }, parallel{ 4 };
+        std::unique_ptr<Efb> efb = std::make_unique<Efb>(), parallelEfb = std::make_unique<Efb>();
 
         Harness()
         {
-            gp.onBp = [this](uint8_t index, uint32_t value) { rasterizer.Bp(index, value); };
-            gp.onDraw = [this](const DrawCall& draw) { rasterizer.Draw(gp, g_base, draw, *efb); };
+            gp.onBp = [this](uint8_t index, uint32_t value) {
+                rasterizer.Bp(index, value);
+                parallel.Bp(index, value);
+            };
+            gp.onDraw = [this](const DrawCall& draw) {
+                rasterizer.Draw(gp, g_base, draw, *efb);
+                parallel.Draw(gp, g_base, draw, *parallelEfb);
+                EXPECT(memcmp(efb->colour, parallelEfb->colour, sizeof(efb->colour)) == 0);
+                EXPECT(memcmp(efb->depth, parallelEfb->depth, sizeof(efb->depth)) == 0);
+                const RasterStats &serial = rasterizer.stats, &threaded = parallel.stats;
+                EXPECT(serial.triangles == threaded.triangles);
+                EXPECT(serial.culled == threaded.culled);
+                EXPECT(serial.pixels == threaded.pixels);
+                EXPECT(serial.textured == threaded.textured);
+                EXPECT(serial.badTextures == threaded.badTextures);
+            };
             Identity(gp);
             XfFloats(gp, 0x101A, { 16, -16, 4096, 358, 358, 8192 });
             XfFloats(gp, 0x1020, { 1.0f / 16, -1, -1.0f / 16, 1, 1, 0 });
@@ -173,11 +188,18 @@ namespace
         void Clear(Colour colour = Background, uint32_t depth = ClearDepth)
         {
             efb->Clear(Packed(colour), depth, 0, 0, EfbWidth, EfbHeight);
+            parallelEfb->Clear(Packed(colour), depth, 0, 0, EfbWidth, EfbHeight);
             rasterizer.stats = {};
+            parallel.stats = {};
             gp.ResetCounters();
         }
 
         void Draw(Primitive primitive, std::initializer_list<Vertex> vertices)
+        {
+            Draw(primitive, std::span<const Vertex>(vertices));
+        }
+
+        void Draw(Primitive primitive, std::span<const Vertex> vertices)
         {
             Stream command;
             command.Word(wii::gx::Draw | uint32_t(primitive) << 3, 1);
@@ -540,6 +562,83 @@ namespace
         CheckStats(test, 1, 0, 120);
     }
 
+    void OverlappingBands()
+    {
+        Harness test;
+        Bp(test.gp, 0x41, UpdateColourAlpha | 1 | 4 << 8 | 5 << 5);
+        Bp(test.gp, 0x40, 1 | 3 << 1 | 1 << 4);
+        std::vector<Vertex> vertices;
+        constexpr uint32_t Triangles = 48;
+        for (uint32_t i = 0; i < Triangles; ++i)
+        {
+            const float offset = float(i % 7);
+            const float z = -0.25f - float(i) / 128;
+            const Colour colour{ uint8_t(17 + 3 * i), uint8_t(220 - 2 * i), uint8_t(40 + i), uint8_t(65 + i) };
+            vertices.push_back(At(12 + offset, 4, colour, z));
+            vertices.push_back(At(620 - offset, 8 + offset, colour, z));
+            vertices.push_back(At(320 + offset, 524, colour, z));
+        }
+        for (uint32_t pass = 0; pass < 3; ++pass)
+        {
+            test.Clear();
+            if (pass == 1)
+                Scissor(test.gp, 50, 73, 580, 451);
+            else
+                Scissor(test.gp, 0, 0, EfbWidth - 1, EfbHeight - 1);
+            test.Draw(Primitive::Triangles, vertices);
+            EXPECT(test.rasterizer.stats.triangles == Triangles);
+            EXPECT(test.rasterizer.stats.culled == 0);
+            EXPECT(test.rasterizer.stats.pixels > 1000000);
+            for (uint32_t y : { 132u, 264u, 396u })
+            {
+                EXPECT(test.efb->colour[y * EfbWidth + 320] != Packed(Background));
+                EXPECT(test.efb->depth[y * EfbWidth + 320] != ClearDepth);
+            }
+            test.Quad();
+        }
+
+        // Repeated draws must decode changed texels before any worker can sample them.
+        constexpr uint32_t TextureAddress = wii::Mem1Cached + 0x20000;
+        Cp(test.gp, 0x30, 60 << 6);
+        Xf(test.gp, 0x103F, { 1 });
+        Xf(test.gp, 0x1040, { 0 });
+        Bp(test.gp, 0x80, 1 << 4);
+        Bp(test.gp, 0x88, 7 | 3 << 10 | 1 << 20);
+        Bp(test.gp, 0x94, (TextureAddress & 0x1FFFFFFF) >> 5);
+        Bp(test.gp, 0x28, 1 << 6 | (1 << 6) << 12);
+        Bp(test.gp, 0x00, 1 << 10);
+        for (uint8_t stage : { 0u, 1u })
+        {
+            Bp(test.gp, uint8_t(0xC0 + 2 * stage), 15 << 12 | 15 << 8 | 15 << 4 | 8 | 1 << 19);
+            Bp(test.gp, uint8_t(0xC1 + 2 * stage), 7 << 13 | 7 << 10 | 7 << 7 | 4 << 4 | 1 << 19);
+        }
+        for (uint32_t pass = 0; pass < 3; ++pass)
+        {
+            for (uint32_t i = 0; i < 32; ++i)
+                g_base[TextureAddress + i] = uint8_t(40 + 30 * pass + i);
+            test.Clear();
+            test.Draw(Primitive::Triangles, vertices);
+            EXPECT(test.rasterizer.stats.badTextures == 0);
+            EXPECT(test.rasterizer.stats.pixels > 1000000);
+        }
+        test.Clear();
+        Bp(test.gp, 0x88, 7 | 3 << 10 | 15 << 20);
+        test.Draw(Primitive::Triangles, vertices);
+        EXPECT(test.rasterizer.stats.badTextures == 1);
+
+        // A clipped fan must retain its triangle order across all bands too.
+        test.Clear();
+        Bp(test.gp, 0x00, 0);
+        Bp(test.gp, 0x28, 0);
+        XfFloats(test.gp, 0x101A, { 320, -264, 4096, 662, 606, 8192 });
+        XfFloats(test.gp, 0x1020, { 1, 0, 1, 0, 0, -1 });
+        Xf(test.gp, 0x1026, { 0 });
+        test.Draw(Primitive::Triangles, { At(-2, -2, Flat, -2), At(2, -2, Flat, -2), At(0, 2, Flat, 1),
+                                            At(-1, -1, Flat, -2), At(1, -1, Flat, -2), At(0, 1, Flat, 0) });
+        EXPECT(test.rasterizer.stats.triangles == 2);
+        EXPECT(test.rasterizer.stats.pixels > 4096);
+    }
+
     void Konst()
     {
         Harness test;
@@ -587,6 +686,7 @@ int main()
         FarDepth();
         AlphaAndBlend();
         Konst();
+        OverlappingBands();
     }
     printf("gx raster test: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

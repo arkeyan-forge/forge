@@ -763,27 +763,86 @@ namespace
         const Upgrade& basic = plain.upgrades[0];
         const Upgrade& first = plain.upgrades[4];
         const Upgrade& second = plain.upgrades[7];
-        uint16_t bits = ToggleUpgrade(0, basic);
-        CHECK(bits == 0x0004 && UpgradeBought(bits, basic) && ToggleUpgrade(bits, basic) == 0);
-        bits = ToggleUpgrade(bits, first);
-        CHECK(bits == 0x0045 && UpgradeBought(bits, first) && !UpgradeBought(bits, second) &&
-              UpgradeGreyed(bits, second) && !UpgradeGreyed(bits, first));
-        bits = ToggleUpgrade(bits, plain.upgrades[5]);
-        CHECK(bits == 0x00C5 && BoughtCount(bits, plain) == 3);
-        bits = ToggleUpgrade(
-            bits, second); // switches to the second path; the two bought path upgrades move, this one stays bought
-        CHECK(bits == 0x00C7 && UpgradeBought(bits, second) && UpgradeBought(bits, plain.upgrades[8]) &&
-              UpgradeGreyed(bits, first));
-        CHECK(AllUpgrades(0, plain) == 0x03FD && AllUpgrades(bits, plain) == 0x03FF && NoUpgrades(0x7FFF) == 0x7000);
-        CHECK(BoughtCount(AllUpgrades(0, plain), plain) == 8);
-        // Giants' Wow Pow: bit 10 of the editors' bits, stored in FigureStats::wowPow; the field's own bits 10-11 kept.
-        CHECK(EditorBits(0x0C7F, 0) == 0x087F && EditorBits(0x007F, 1) == 0x047F);
-        uint16_t field = 0x0800;
-        uint8_t wow = 0;
-        StoreEditorBits(0x07FF, field, wow);
-        CHECK(field == 0x0BFF && wow == 1);
-        StoreEditorBits(NoUpgrades(EditorBits(field, wow)), field, wow);
-        CHECK(field == 0x0800 && wow == 0);
+        uint16_t bits = ToggleUpgrade(plain, 0, basic);
+        CHECK(bits == 0x0004 && UpgradeBought(plain, bits, basic) && ToggleUpgrade(plain, bits, basic) == 0);
+        bits = ToggleUpgrade(plain, bits, first);
+        CHECK(bits == 0x0045 && UpgradeBought(plain, bits, first) && !UpgradeBought(plain, bits, second) &&
+              UpgradeGreyed(plain, bits, second) && !UpgradeGreyed(plain, bits, first));
+        bits = ToggleUpgrade(plain, bits, plain.upgrades[5]);
+        CHECK(bits == 0x00C5 && BoughtCount(plain, bits) == 3);
+        // Switching to the second path: the two bought path upgrades move, this one stays bought.
+        bits = ToggleUpgrade(plain, bits, second);
+        CHECK(bits == 0x00C7 && UpgradeBought(plain, bits, second) && UpgradeBought(plain, bits, plain.upgrades[8]) &&
+              UpgradeGreyed(plain, bits, first));
+        CHECK(AllUpgrades(plain, 0) == 0x03FD && AllUpgrades(plain, bits) == 0x03FF &&
+              NoUpgrades(plain, 0x7FFF) == 0x4000);
+        CHECK(BoughtCount(plain, AllUpgrades(plain, 0)) == 8);
+        // The sheet: both paths before one is chosen, then only that one.
+        CHECK(UpgradeShown(plain, 0x0004, first) && UpgradeShown(plain, 0x0004, second) &&
+              !UpgradeShown(plain, 0x00C7, first) && UpgradeShown(plain, 0x00C7, second) &&
+              UpgradeShown(plain, 0x00C7, basic));
+        std::vector<UpgradePath> groups = UpgradeGroups(plain);
+        CHECK(groups.size() == 4 && groups[0] == UpgradePath::Basic && groups[3] == UpgradePath::SoulGem);
+
+        // The editors' bits: the field's 0-9, then the extra area's Wow Pow (bit 10) and the other path's three (11-13);
+        // the field's own bits 10-15 (Giants' collection count) kept.
+        figures::FigureStats figure;
+        figure.upgrades = 0x0C7F;
+        CHECK(EditorBits(plain, figure) == 0x007F);
+        figure.wowPow = 1;
+        figure.otherPathUpgrades = 5;
+        CHECK(EditorBits(plain, figure) == (0x007F | 1 << 10 | 5 << 11));
+        StoreEditorBits(plain, 0x03FF | 2 << 11, figure);
+        CHECK(figure.upgrades == 0x0FFF && figure.wowPow == 0 && figure.otherPathUpgrades == 2);
+        StoreEditorBits(plain, NoUpgrades(plain, EditorBits(plain, figure)), figure);
+        CHECK(figure.upgrades == 0x0C00 && figure.wowPow == 0 && figure.otherPathUpgrades == 0);
+
+        // A game that keeps both paths (SuperChargers, Imaginators): the other path's upgrades are bits 11-13, never
+        // greyed; choosing the other path swaps the two.
+        UpgradeTable both = plain;
+        both.keepsOtherPath = true;
+        bits = ToggleUpgrade(both, 0, first); // the first path, its first upgrade
+        CHECK(bits == 0x0041 && UpgradeBought(both, bits, first) && !UpgradeGreyed(both, bits, second));
+        bits = ToggleUpgrade(both, bits, second); // switches: the first path's upgrade goes to bit 11
+        CHECK(bits == 0x0843 && UpgradeBought(both, bits, second) && UpgradeBought(both, bits, first) &&
+              !UpgradeBought(both, bits, plain.upgrades[5]));
+        CHECK(AllUpgrades(both, 0) == (0x03FD | 7 << 11) && BoughtCount(both, AllUpgrades(both, 0)) == 11);
+        bits = ToggleUpgrade(both, bits, first); // back: the second path's goes to bit 11, the first's comes back
+        CHECK((bits & 3) == 1 && (bits >> 6 & 7) == 1 && (bits >> 11 & 7) == 1);
+
+        // A swapper half kept both ways: its two path upgrades are bits 5-6 on the chosen path, 11-12 on the other.
+        UpgradeTable half;
+        half.keepsOtherPath = true;
+        for (int bit : { 2, 3, 4 })
+            half.upgrades.push_back({ bit, UpgradePath::Basic, 0, "b", {} });
+        for (UpgradePath path : { UpgradePath::First, UpgradePath::Second })
+            for (int bit : { 5, 6 })
+                half.upgrades.push_back({ bit, path, 0, "p", {} });
+        half.upgrades.push_back({ 7, UpgradePath::SoulGem, 0, "s", {} });
+        uint16_t halfBits = ToggleUpgrade(half, 0, half.upgrades[3]);
+        CHECK(halfBits == 0x0021);
+        halfBits = ToggleUpgrade(half, halfBits, half.upgrades[5]);
+        CHECK(halfBits == 0x0823 && UpgradeBought(half, halfBits, half.upgrades[3]) &&
+              UpgradeBought(half, halfBits, half.upgrades[5]) && !UpgradeBought(half, halfBits, half.upgrades[6]));
+        CHECK(AllUpgrades(half, 0) == 0x18FD && BoughtCount(half, 0x18FD) == 8);
+
+        // A vehicle (SuperChargers' garage): the shield's and the weapon's five levels, bought in order.
+        UpgradeTable vehicle = Upgrades(*Catalogue::Get().Find(3227), "superchargers", "en");
+        CHECK(vehicle.vehicle && vehicle.upgrades.size() == 10 && vehicle.upgrades[5].path == UpgradePath::Weapon &&
+              vehicle.upgrades[5].bit == 5);
+        uint16_t gauges = ToggleUpgrade(vehicle, 0, vehicle.upgrades[2]); // shield level 3: levels 1-3
+        CHECK(gauges == 0x0007);
+        gauges = ToggleUpgrade(vehicle, gauges, vehicle.upgrades[6]); // weapon level 2: levels 1-2
+        CHECK(gauges == 0x0067);
+        gauges = ToggleUpgrade(vehicle, gauges, vehicle.upgrades[1]); // giving shield level 2 back gives back 3
+        CHECK(gauges == 0x0061 && NoUpgrades(vehicle, 0xFC61) == 0xFC00);
+        figures::FigureStats car;
+        car.upgrades = 0x0023;
+        car.wowPow = 1; // a vehicle's extra +0x06 is not a Wow Pow: never touched
+        CHECK(EditorBits(vehicle, car) == 0x0023);
+        StoreEditorBits(vehicle, 0x0003, car);
+        CHECK(car.upgrades == 0x0003 && car.wowPow == 1);
+
         // The game's marks become words, the description is its first sentence.
         CHECK(UpgradeLabel("Press &ICON(0,ICON_ENTER) to fly.\nFaster", "en") == "Press the button to fly. Faster");
         CHECK(UpgradeLine("Press { to fly. Faster", "fr") == "Press le bouton to fly" &&
@@ -794,15 +853,32 @@ namespace
         std::filesystem::create_directories(file.parent_path());
         const char* made = R"json({"format": 1, "game": "giants", "toys": {"16": {
             "paths": [{"name": {"en": "Path A", "fr": "Voie A"}, "description": {"en": "First"}}, {"name": {"en": "Path B"}}],
-            "upgrades": [{"bit": 2, "path": 0, "price": 500, "name": {"en": "Upgrade A", "fr": "Amélioration A"}, "description": {"en": "Does A"}},
-                         {"bit": 10, "path": 4, "price": 5000, "name": {"en": "Wow"}, "description": {}}]}}})json";
+            "groups": {"0": {"fr": "Améliorations de base", "nl": "Basisupgrades"}, "3": {"en": "Soul Gem"}},
+            "upgrades": [{"bit": 2, "path": 0, "price": 500, "name": {"en": "Upgrade A", "fr": "Amélioration A", "de": "Verbesserung A"}, "description": {"en": "Does A"}},
+                         {"bit": 3, "path": 0, "price": 700, "name": {"fr": "Seulement B", "nl": "Alleen B"}, "description": {}},
+                         {"bit": 10, "path": 4, "price": 5000, "name": {"en": "Wow"}, "description": {}, "year": 1},
+                         {"bit": 10, "path": 4, "price": 5000, "name": {"en": "Wow 2013"}, "description": {}, "year": 2}]}}})json";
         SDL_SaveFile(datadir::Text(file).c_str(), made, strlen(made));
         UpgradeTable read = Upgrades(*spyro, "giants", "fr");
-        CHECK(read.fromDisc && read.upgrades.size() == 2 && read.upgrades[0].name == "Amélioration A" &&
-              read.upgrades[0].description == "Does A");
-        CHECK(read.upgrades[1].bit == UpgradeWowPowBit && read.upgrades[1].path == UpgradePath::WowPow &&
-              read.upgrades[1].price == 5000);
+        CHECK(read.fromDisc && read.upgrades.size() == 4 && read.upgrades[0].name == "Amélioration A" &&
+              read.upgrades[0].description == "Does A" && !read.keepsOtherPath);
+        CHECK(read.upgrades[2].bit == UpgradeWowPowBit && read.upgrades[2].path == UpgradePath::WowPow &&
+              read.upgrades[2].price == 5000 && read.upgrades[2].year == 1);
         CHECK(read.pathNames[0] == "Voie A" && read.pathNames[1] == "Path B" && read.pathDescriptions[0] == "First");
+        CHECK(read.groupNames[0] == "Améliorations de base" && read.groupNames[3] == "Soul Gem" &&
+              read.groupNames[4].empty());
+        // Any language the disc has; else English; else the disc's first.
+        UpgradeTable german = Upgrades(*spyro, "giants", "de");
+        CHECK(german.upgrades[0].name == "Verbesserung A" && german.upgrades[1].name == "Seulement B" &&
+              german.groupNames[0] == "Améliorations de base");
+        CHECK(Upgrades(*spyro, "giants", "nl").upgrades[1].name == "Alleen B");
+        // The figure's Wow Pow: the one of its year, none for a figure that is not a repose.
+        UpgradeTable series2 = Upgrades(*spyro, "giants", "en", 0x1801),
+                     series3 = Upgrades(*spyro, "giants", "en", 0x2805),
+                     series1 = Upgrades(*spyro, "giants", "en", 0x0000);
+        CHECK(series2.upgrades.size() == 3 && series2.upgrades[2].name == "Wow");
+        CHECK(series3.upgrades.size() == 3 && series3.upgrades[2].name == "Wow 2013");
+        CHECK(series1.upgrades.size() == 2);
         CHECK(Upgrades(*Catalogue::Get().Find(416), "giants", "en").upgrades[0].name ==
               "Upgrade A"); // Legendary Spyro: Spyro's
         CHECK(Upgrades(*Catalogue::Get().Find(28), "giants", "en").fromDisc); // Dark Spyro too
@@ -810,6 +886,13 @@ namespace
         CHECK(!Upgrades(*spyro, "ssa", "en").fromDisc); // the other game's file
         std::filesystem::remove(file);
         CHECK(!Upgrades(*spyro, "giants", "en").fromDisc);
+        std::filesystem::path later = UpgradeFile("superchargers");
+        std::filesystem::create_directories(later.parent_path());
+        const char* keeps = R"json({"format": 1, "game": "superchargers", "keeps_other_path": true, "toys": {"16": {
+            "paths": [], "upgrades": [{"bit": 6, "path": 1, "price": 1700, "name": {"fr": "A"}, "description": {}}]}}})json";
+        SDL_SaveFile(datadir::Text(later).c_str(), keeps, strlen(keeps));
+        CHECK(Upgrades(*spyro, "superchargers", "en").keepsOtherPath);
+        std::filesystem::remove(later);
     }
 
     void TestCollection()
@@ -849,8 +932,8 @@ namespace
         // Giants through the collection: level 15 with a hat in a Giants toy (a LightCore: TestGiants).
         figures::FigureStats high;
         figures::SetTotalExperience(high, 96500);
-        high.hat = 5;
-        CHECK(WriteStats(giant, high) && Read(giant, figure) && figure.level == 15 && figure.stats.hat == 5);
+        high.giantsHat = 5;
+        CHECK(WriteStats(giant, high) && Read(giant, figure) && figure.level == 15 && figure.stats.giantsHat == 5);
         CHECK(figures::TotalExperience(figure.stats) == 96500 && figure.stats.experience == 33000);
         CHECK(ResetToNew(giant) && Read(giant, figure) && figure.level == 1 && figure.stats.giantsExperience == 0 &&
               figure.state == figures::AreaState::Blank);

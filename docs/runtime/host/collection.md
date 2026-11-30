@@ -19,14 +19,14 @@ Five rules, so that a new game is data (catalogue rows, an art manifest), not ne
    of the tag (Spyro's Adventure the first pair, Giants adds the extra pair); a writer keeps every byte it does not
    know, the newer copy wins by its sequence number, and each game shows the figure within its own limits (SSA: level
    10) without changing what a later game stored. [V] (round trips and real runs)
-3. **The catalogue says who accepts what** (`accepts` or `accepts_games` per game, below), and names each game's hats
-   (`hats`) and pictures (`names`, `images`, `portraits`, `artworks`). Its SSA, Giants and Swap Force toys and variants
+3. **The catalogue says who accepts what** (`accepts` or `accepts_games` per game, below), lists each game's hats
+   (`hats`, numbers named in every language the games give by the top-level `hat_names`, figures.md "Hats") and pictures (`names`, `images`, `portraits`, `artworks`). Its SSA, Giants and Swap Force toys and variants
    follow the games' own tables ([below](#the-games-own-toy-tables)).
 4. **The art** comes from the player's discs through one versioned reader per engine and a manifest per game
    (`games/<id>/art.json`, [game_art.md](game_art.md)); a toy's picture falls back to another owned game's.
 5. **Co-op** (below): a Toy Box per player, each with its own seat(s), emulated and real figures side by side.
 
-What changed with it: the library keeps SSA's hat (`ssaHat`, first area) apart from Giants' (`hat`, extra area) and
+What changed with it: the library keeps every hat slot as it is (`ssaHat`, `giantsHat`... figures.md, "Hats") and
 keeps Swap Force's experience (101000 = level 20, the game's own table: [figures.md](figures.md)); edits follow the game's cap (`SetExperienceFor`); the art readers are tables of versions
 and per-game manifests; Giants' hat picker; the four Giants sidekicks. What was already right: one dump per figure,
 the per-game `accepts`, the extra areas written only when needed, variants as figures (LightCore creation was already
@@ -545,35 +545,47 @@ list (above).
 
 ## Upgrades
 
-What each upgrade bit of a figure means, with the game's own names: `collection::Upgrades(toy, game, language)`
-(`host/collection/upgrades.h`, shared with Arkeyan Launcher) returns the toy's list `{ bit, path, price, name, description }`
-in the game's order (4 basic, the first path's 3, the second path's 3, the Soul Gem, the Wow Pow for Giants' Series 2
-characters), the two paths' names and descriptions, and `fromDisc`. Constants: `UpgradePathChosenBit` (0),
-`UpgradePathSecondBit` (1), `UpgradeSoulGemBit` (9), `UpgradeWowPowBit` (10: the Wow Pow's bit in the editors' working
-bits only; the figure keeps it in its extra area, `FigureStats::wowPow`). The field itself:
-[figures.md](figures.md#upgrades-ssa-giants).
+What each upgrade of a figure is, with the game's own names: `collection::Upgrades(toy, game, language, variant)`
+(`host/collection/upgrades.h`, shared with Arkeyan Launcher) returns the toy's list `{ bit, path, price, name,
+description, year }` group by group in the game's order (`UpgradePath`: Basic, First, Second, SoulGem, WowPow; a
+vehicle's Shield and Weapon), the paths' names and descriptions, the groups' own names when the disc has them
+(`groupNames`: Swap Force and later, "Basic Upgrades", "Soul Gem"), `fromDisc`, `keepsOtherPath` (SuperChargers,
+Imaginators) and `vehicle`. With the figure's `variant` the list holds only the Wow Pow of its year, none for a figure
+that is not a repose. Where the figure keeps each one: [figures.md](figures.md#upgrades-lux-alchemy).
+- **The editors' bits**: one 16-bit value, `EditorBits(table, stats)`: the upgrade field's bits 0-9, then the extra
+  area's +0x06 bits 0-3 as bits 10-13 (`UpgradeWowPowBit` 10: the Wow Pow or a Sensei's Sky-Chi, `FigureStats::wowPow`;
+  `UpgradeOtherPathBit` 11-13: the path not chosen's three, `FigureStats::otherPathUpgrades`). `StoreEditorBits` puts
+  them back and keeps the field's bits 10-15 (Giants' collection count) and the extra byte's others. A vehicle's are its
+  field as it is.
 - **Where the texts come from**: `art::Extract` (part `art::Upgrades`, in `art::All`; `host/art/game_text.cpp`) reads
   them from the player's disc as the game's manifest says (`games/<id>/art.json`, `"upgrades"`) and writes
   `<data>/<Game>/upgrades.json` once (game text: never shared; delete it to read the disc again). Arkeyan Launcher does it
-  while it checks the disc (Giants: about 6 s, SSA: under 1 s); the in-game Toy Box reads the file if it is there.
-  English and French (`"en"`, `"fr"`); a missing text falls back to English.
+  while it checks the disc; the in-game Toy Box reads the file if it is there. Every language the disc has, by its
+  two-letter code; a missing text falls back to English, then to the disc's first language (a French and Dutch disc in
+  an English launcher shows French).
+- **The readers, by game** (the manifest's `"reader"`): SSA's `global.str` records; Giants' and Trap Team's character
+  archives, the defining macro's string sets (`"macros"`; Trap Team's prices are Giants' [?]); Swap Force's character
+  data as text (`"igx"`); SuperChargers' and Imaginators' as IGZ with `.lng` texts (`"igz"`, `"keeps_other_path"`). The
+  manifests list each toy type's archive, as Giants' always did.
 - **Fallback**: no file, or a toy it does not list: a plain list ("Upgrade 1"... / "Amélioration 1"..., "Path 1
   upgrade 1", "Soul Gem"), the same bits and prices, `fromDisc = false`. A toy type defined as another's alternate
   (Legendary Bash, Spyro, Trigger Happy, Chop Chop; Dark Spyro) gets its base toy's list (Giants' archives of those give
-  the base toy's names [V]).
-- **Counts** (2026-10-26): SSA 32 Skylanders (every character but Dark Spyro, which takes Spyro's), Giants 53 (every
-  Skylander of both games, the Legendaries and Dark Spyro included); 11 upgrades each, 12 with a Wow Pow entry in
-  Giants (the 24 Series 2 characters, their Legendaries and Dark Spyro, and Ghost Roaster, whose list has one, "Crazy
-  Skull Speed Increase", though Giants gives him no repose: the game shows it only for a repose figure).
-- **Edit rules** (shared by the Toy Box and Arkeyan Launcher's Edit, `upgrades.h`): `UpgradeBought` / `UpgradeGreyed` (a
-  path upgrade counts only on the chosen path; the other path is greyed), `ToggleUpgrade` (a click on the other path
-  switches to it, the bought path upgrades move with it, and buys the clicked one), `AllUpgrades` (the chosen path, else
-  the first), `NoUpgrades` (bits 0-11), `BoughtCount`; `UpgradeName` / `UpgradeLine` clean the game's texts for display
-  (its button marks `{`, `[`, `&ICON(...)` become "the button", the description is cut to its first sentence). The
-  rules work on `EditorBits(field, wowPow)`, the field with bit 10 = the Wow Pow; `StoreEditorBits` puts the Wow Pow in
-  `FigureStats::wowPow` (the extra area's +0x06 bit 0 [V]) and keeps the field's own bits 10-11 (another Giants field).
-- **Tests**: `ArkeyanCollectionTest` (a made-up file on a scratch data folder: languages, the alternate types, the
-  fallback), `ArkeyanArtTest` with the discs (Spyro's list in both games, both languages, every Skylander listed).
+  the base toy's names [V]). A vehicle (3200-3299) always gets its two gauges of five levels, named "Level 1"...
+- **Counts** (2026-11-29, the discs at hand): SSA 37, Giants 53, Swap Force 101, Trap Team 119, SuperChargers 119,
+  Imaginators 119 Skylanders and swapper halves listed: every one the game accepts. 11 upgrades each (a swapper half: 8;
+  a Sensei: 12 with its Sky-Chi), plus a Wow Pow for each repose year the character has.
+- **Edit rules** (shared by the Toy Box and Arkeyan Launcher's Edit, `upgrades.h`, each taking the table):
+  `UpgradeBought` / `UpgradeGreyed` (a path upgrade counts on the chosen path; the other path is greyed, except in a game
+  that keeps both), `UpgradeShown` (the sheet: every upgrade, but once a path is chosen only that path's),
+  `ToggleUpgrade` (a click on the other path switches to it as the game does: a game that keeps both swaps the two
+  paths' bits, the others move the bought ones; a vehicle's level brings the ones below it), `AllUpgrades` (the chosen
+  path, else the first; both where the game keeps both), `NoUpgrades`, `BoughtCount`, `UpgradeGroups`, `ChosenPath`;
+  `UpgradeName` / `UpgradeLine` clean the game's texts for display (its button marks become "the button", the
+  description is cut to its first sentence).
+- **Tests**: `ArkeyanCollectionTest` (a made-up file on a scratch data folder: languages and their fallback, the groups,
+  the Wow Pow by variant, the alternate types, the fallback, both paths kept, a vehicle's levels, the editors' bits),
+  `ArkeyanFigureTest` (the extra area's +0x06 bits), `ArkeyanArtTest` with the discs (every Skylander and half listed
+  with every name, one toy's values per game).
 
 ## Icons
 

@@ -4,6 +4,8 @@
 // in VIWaitForRetrace), and the audio interface's, at each buffer's end (audio.cpp). One host thread waits for the
 // next of them and posts it as an event for the processor.
 #include "wii/boot_info.h"
+#include "wii/hid.h"
+#include "wii/ios.h"
 #include "wii/os.h"
 #include "ppc_recomp_shared.h"
 #include <atomic>
@@ -23,6 +25,7 @@ namespace wii::os
         constexpr uint32_t DecrementerException = 8;
         constexpr uint32_t RetraceInterrupt = 24; // the processor interface's VI interrupt
         constexpr auto RetracePeriod = std::chrono::nanoseconds(1000000000000ll / 59940);
+        constexpr auto HidPeriod = std::chrono::milliseconds(1);
 
         struct Timers
         {
@@ -34,6 +37,8 @@ namespace wii::os
             std::optional<Clock::time_point> audio;
             std::chrono::nanoseconds audioPeriod{ 0 };
             std::atomic<bool> audioPending{ false };
+            Clock::time_point hid;
+            std::atomic<bool> hidPending{ false };
             uint8_t* base = nullptr;
             bool started = false;
         };
@@ -50,20 +55,28 @@ namespace wii::os
             std::unique_lock lock(timers.mutex);
             for (;;)
             {
-                std::optional<Clock::time_point> next = timers.decrementer;
-                if (timers.retrace && (!next || *timers.retrace < *next))
-                    next = timers.retrace;
-                if (timers.audio && (!next || *timers.audio < *next))
-                    next = timers.audio;
-                if (!next)
-                {
-                    timers.changed.wait(lock);
-                    continue;
-                }
-                if (timers.changed.wait_until(lock, *next) == std::cv_status::no_timeout)
+                Clock::time_point next = timers.hid;
+                if (timers.decrementer && *timers.decrementer < next)
+                    next = *timers.decrementer;
+                if (timers.retrace && *timers.retrace < next)
+                    next = *timers.retrace;
+                if (timers.audio && *timers.audio < next)
+                    next = *timers.audio;
+                if (timers.changed.wait_until(lock, next) == std::cv_status::no_timeout)
                     continue; // changed meanwhile: look again
                 const Clock::time_point now = Clock::now();
                 uint8_t* base = timers.base;
+                if (timers.hid <= now)
+                {
+                    timers.hid = now + HidPeriod;
+                    if (hid::HidDevice::AnyWaiting() && !timers.hidPending.exchange(true))
+                    {
+                        PostEvent([] {
+                            TheTimers().hidPending = false;
+                            Hosted().Poll();
+                        });
+                    }
+                }
                 if (timers.decrementer && *timers.decrementer <= now)
                 {
                     timers.decrementer.reset(); // the handler sets it again
@@ -109,6 +122,7 @@ namespace wii::os
                 return;
             timers.started = true;
             timers.base = base;
+            timers.hid = Clock::now() + HidPeriod;
             std::thread(RunTimers).detach();
         }
     } // namespace
