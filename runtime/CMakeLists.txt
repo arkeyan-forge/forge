@@ -74,6 +74,7 @@ add_executable(ArkeyanRuntime
     host/mouse_input.cpp
     host/sdl_hints.cpp
     host/launcher.cpp
+    host/launcher_config.cpp
     host/launcher_games.cpp
     host/portable.cpp
     host/xex_title.cpp
@@ -868,7 +869,7 @@ target_link_libraries(ArkeyanVfsTest PRIVATE ArkeyanHostFiles)
 # --disc <image.rvz>, a real disc's files are listed and its hashes checked.
 # The Wii host's pieces (docs/runtime/wii/): its address space, the executable's loader, the boot information, the
 # guest's messages.
-add_library(ArkeyanWii STATIC wii/audio_out.cpp wii/ax.cpp wii/ax_mix.cpp wii/boot_info.cpp wii/executable.cpp
+add_library(ArkeyanWii STATIC wii/launch.cpp wii/audio_out.cpp wii/ax.cpp wii/ax_mix.cpp wii/boot_info.cpp wii/executable.cpp
     wii/gx_efb.cpp wii/gx_fifo.cpp wii/gx_thread.cpp wii/gx_raster.cpp wii/gx_texture.cpp wii/gx_vertex.cpp wii/hid.cpp wii/ios.cpp wii/memory_map.cpp
     wii/nand.cpp wii/module.cpp wii/portal_session.cpp wii/processor.cpp wii/remote.cpp wii/settings.cpp
     host/portal_emulated.cpp host/portal_identity.cpp)
@@ -889,6 +890,9 @@ elseif(WIN32)
 elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_sources(ArkeyanWiiPortalHid PRIVATE host/portal_usb.cpp)
 endif()
+add_executable(ArkeyanWiiLaunchTest wii/launch_test.cpp)
+target_link_libraries(ArkeyanWiiLaunchTest PRIVATE ArkeyanWii)
+sky_add_tests(ArkeyanWiiLaunchTest)
 # Synthetic executables in a mapped address space, the NAND in a scratch folder: ./ArkeyanWiiTest [scratch dir]
 add_executable(ArkeyanWiiTest wii/wii_test.cpp)
 target_link_libraries(ArkeyanWiiTest PRIVATE ArkeyanWii)
@@ -1025,7 +1029,7 @@ if(ARKEYAN_UWP)
     # Xbox Dev Mode (UWP app, packaged by tools/xbox/package.sh): host/uwp replaces main.cpp and the SDL host
     # (window and events, audio, launcher, real portals).
     get_target_property(ARKEYAN_SOURCES ArkeyanRuntime SOURCES)
-    list(REMOVE_ITEM ARKEYAN_SOURCES main.cpp host/sdl_hints.cpp host/mouse_input.cpp host/audio.cpp host/launcher.cpp host/portable.cpp host/xex_title.cpp host/log.cpp host/portal_hid.cpp
+    list(REMOVE_ITEM ARKEYAN_SOURCES main.cpp host/sdl_hints.cpp host/mouse_input.cpp host/audio.cpp host/launcher.cpp host/launcher_config.cpp host/portable.cpp host/xex_title.cpp host/log.cpp host/portal_hid.cpp
         host/portal_usb.cpp host/windows_devices.cpp host/gamemenu.cpp host/report.cpp)
     set_property(TARGET ArkeyanRuntime PROPERTY SOURCES ${ARKEYAN_SOURCES} host/audio_xaudio2.cpp host/uwp/main.cpp
         host/uwp/portal_backends.cpp host/uwp/settings_uwp.cpp host/uwp/settings_file.cpp host/uwp/uwp_compat.cpp host/uwp/cpu_check.cpp host/uwp/gamemenu_uwp.cpp)

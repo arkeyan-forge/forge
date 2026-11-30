@@ -44,11 +44,26 @@ Racing) and the game ID again at 0x3180; the system menu's `setting.txt`, the co
 words at 0x424 of the partition's header) at MEM1's top, 32-byte aligned, its address at 0x38 and its size at 0x3C (the
 DVD library reads them, `__DVDFSInit`), MEM1's arena top at 0x3110 below it (which OSInit takes when it is set).
 
+## Starting the host
+The installed application starts without arguments. The Wii host reads `[racing] iso` from the same settings file as
+the Xbox host: `SKY_SETTINGS`, then `SKY_LAUNCHER_INI`, then `launcher.ini` under `datadir::Root()`.
+An explicitly set settings variable wins even when empty or naming a missing file; there is no fallback to another
+settings file. `SKYLANDERS_DATA` overrides the data root, and older `SSA_*` variable spellings follow `host/env.h`.
+The launcher remembers the disc path; the builder does not write it, matching the Xbox installation flow. Wii reads
+the original RVZ; the Xbox host's copied-data and portable-pack sources do not apply to this host.
+
+The NAND is created on first use at `savebackup::Root("racing") / "nand"`, using the Xbox saves rule:
+`SKY_SAVE_DIR/nand` when nonempty, otherwise `<SKY_PROFILE_DIR>/Racing/saves/nand` when a profile is selected,
+otherwise `<data root>/Racing/saves/nand`. `SKY_GAMES_DIR` changes the installed game's location, not its saves.
+`<host> <disc.rvz> <NAND folder>` overrides both paths for isolated runs. Other argument counts return 2.
+A missing disc produces one error line on stderr and returns 1, matching the Xbox host's missing-source exit code;
+no NAND is created in that case. `ArkeyanWiiLaunchTest` checks these paths and precedence using scratch files only,
+without loading an executable or starting a game.
+
 ## The first boot [V] (2026-11-24)
-`ArkeyanWiiRuntime <disc.rvz> <NAND folder>` (`runtime/wii/main.cpp`; the NAND folder holds the console's NAND, made on
-the first run: [ios.md](ios.md); built with `-DARKEYAN_WII_PPC_DIR=private/racing/ppc`, not by
-default nor in CI) maps the space, loads `sys/main.dol`, writes the boot information, fills the function table and
-calls the entry on a host thread with a 64 MB stack. The operating system's functions it answers
+`ArkeyanWiiRuntime` (`runtime/wii/main.cpp`; startup paths as above; the NAND holds the console's settings and saves:
+[ios.md](ios.md); built with `-DARKEYAN_WII_PPC_DIR=private/racing/ppc`, not by default nor in CI) maps the space, loads
+`sys/main.dol`, writes the boot information, fills the function table and calls the entry on a host thread with a 64 MB stack. The operating system's functions it answers
 (`runtime/wii/os.{h,cpp}`, bound to the game's addresses in `games/racing/hooks.cpp`):
 - `OSReport`, `OSPanic`, `OSFatal`: log lines, formatted by the Xbox host's guest printf (`kernel/guest_format.cpp`:
   only literal formats reach the host's), its words from r4-r10 and its doubles from f1-f8;

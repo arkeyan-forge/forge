@@ -1,6 +1,5 @@
-// The Wii host: loads a game from its disc image and runs its translated code (docs/runtime/wii/memory_boot.md). The
-// NAND folder holds the console's NAND: the game's saves, the console's settings (made on the first run).
-//   <host> <disc.rvz> <NAND folder>
+#include "launch.h"
+#include "host/collection/datadir.h"
 #include "memory.h"
 #include "platform/platform.h"
 #include "ppc_recomp_shared.h"
@@ -65,7 +64,7 @@ namespace
 
     std::unique_ptr<wii::nand::FileSystem> g_nand;
 
-    bool LoadGame(const char* path, const char* nandFolder, uint8_t*& base, uint32_t& entry)
+    bool LoadGame(const char* path, const std::filesystem::path& nandFolder, uint8_t*& base, uint32_t& entry)
     {
         DiscFileSystem& disc = g_disc;
         const disc::WiiDisc* wii = disc.Open(path) ? disc.Wii() : nullptr;
@@ -141,7 +140,7 @@ namespace
         g_nand = std::make_unique<wii::nand::FileSystem>(nandFolder);
         if (!wii::PrepareNand(*g_nand, title, wii::ConsoleSettings{}, char(info.discHeader[3])))
         {
-            fprintf(stderr, "[wii] %s: the NAND folder could not be made\n", nandFolder);
+            fprintf(stderr, "[wii] %s: the NAND folder could not be made\n", datadir::Text(nandFolder).c_str());
             return false;
         }
         wii::SetNand(*g_nand, title);
@@ -182,16 +181,19 @@ extern "C" void ppc_spin_hint() {}
 
 int main(int argc, char** argv)
 {
+    wii::LaunchPaths paths;
+    std::string error;
+    const int result = wii::ResolveLaunchPaths(argc, argv, ARKEYAN_GAME_ID, paths, error);
+    if (result != 0)
+    {
+        fprintf(stderr, "%s\n", error.c_str());
+        return result;
+    }
     PlatformInit();
     PlatformInstallFaultHandler(OnFault);
-    if (argc != 3)
-    {
-        fprintf(stderr, "usage: %s <disc.rvz> <NAND folder>\n", argv[0]);
-        return 2;
-    }
     uint8_t* base = nullptr;
     uint32_t entry = 0;
-    if (!LoadGame(argv[1], argv[2], base, entry))
+    if (!LoadGame(datadir::Text(paths.disc).c_str(), paths.nand, base, entry))
         return 1;
     g_base = base;
     wii::portal::Start();

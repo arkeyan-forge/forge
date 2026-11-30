@@ -51,7 +51,7 @@ set(ARKEYAN_ART_SOURCES
     ${CMAKE_CURRENT_BINARY_DIR}/embedded_art_manifests.cpp)
 
 # The pictures' readers as a library, for Arkeyan-Builder (the game's icon is made from the disc's logo: tools/arkeyan-builder).
-add_library(ArkeyanArtReader STATIC ${ARKEYAN_ART_SOURCES} ${ARKEYAN_COLLECTION_SOURCES})
+add_library(ArkeyanArtReader STATIC ${ARKEYAN_RUNTIME_DIR}/host/launcher_config.cpp ${ARKEYAN_ART_SOURCES} ${ARKEYAN_COLLECTION_SOURCES})
 target_include_directories(ArkeyanArtReader PUBLIC ${ARKEYAN_RUNTIME_DIR})
 target_include_directories(ArkeyanArtReader SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb) # a dashboard backdrop is a JPEG
 target_link_libraries(ArkeyanArtReader PUBLIC SDL3::SDL3-static)
