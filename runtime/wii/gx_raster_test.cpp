@@ -102,6 +102,201 @@ namespace
         return vertex;
     }
 
+    constexpr uint32_t Rgba(Colour colour)
+    {
+        return uint32_t(colour[0]) << 24 | uint32_t(colour[1]) << 16 | uint32_t(colour[2]) << 8 | colour[3];
+    }
+
+    constexpr uint32_t Channel(uint32_t lights, uint32_t diffuse = 2, bool vertexMaterial = false)
+    {
+        return uint32_t(vertexMaterial) | 2 | (lights & 15) << 2 | (lights & 240) << 7 | diffuse << 7;
+    }
+
+    void Light(CommandProcessor& gp, uint32_t index, Colour colour = { 255, 255, 255, 255 },
+        std::array<float, 3> position = { 0, 0, 1048576 }, std::array<float, 3> direction = { 0, 0, 1 })
+    {
+        const uint16_t address = uint16_t(0x600 + 0x10 * index);
+        Xf(gp, address + 3, { Rgba(colour) });
+        XfFloats(gp, address + 4, { 1, 0, 0, 1, 0, 0 });
+        XfFloats(gp, address + 10, { position[0], position[1], position[2], direction[0], direction[1], direction[2] });
+    }
+
+    void LightingState(CommandProcessor& gp)
+    {
+        Identity(gp);
+        XfFloats(gp, 0x400, { 1, 0, 0, 0, 1, 0, 0, 0, 1 });
+        Xf(gp, 0x1009, { 1, 0, 0, 0xFFFFFFFF, 0xFFFFFFFF, Channel(1), 0, 1, 0 });
+        Light(gp, 0);
+    }
+
+    void ExpectColour(const Rasterizer::Screen& vertex, std::array<float, 4> expected, uint32_t channel = 0)
+    {
+        for (uint32_t c = 0; c < 4; ++c)
+            EXPECT(std::abs(vertex.colour[channel][c] - expected[c]) < 0.001f);
+    }
+
+    void DiffuseLighting()
+    {
+        CommandProcessor gp;
+        LightingState(gp);
+        Vertex vertex = At(0, 0);
+        vertex.normal[2] = 1;
+        ExpectColour(Transform(gp, vertex), { 255, 255, 255, 128 });
+
+        Xf(gp, 0x100A, { Rgba({ 64, 96, 128, 160 }) });
+        vertex.normal[2] = 0;
+        vertex.normal[0] = 1;
+        ExpectColour(Transform(gp, vertex), { 64, 96, 128, 128 });
+
+        Light(gp, 0, { 32, 64, 96, 255 });
+        vertex.normal[0] = 0;
+        vertex.normal[2] = -1;
+        ExpectColour(Transform(gp, vertex), { 64, 96, 128, 128 });
+        Xf(gp, 0x100E, { Channel(1, 1) });
+        ExpectColour(Transform(gp, vertex), { 32, 32, 32, 128 });
+        Light(gp, 0);
+        ExpectColour(Transform(gp, vertex), { 0, 0, 0, 128 });
+        Xf(gp, 0x100E, { Channel(1, 0) });
+        ExpectColour(Transform(gp, vertex), { 255, 255, 255, 128 });
+
+        Xf(gp, 0x100A, { 0 });
+        Xf(gp, 0x100E, { Channel(1) });
+        vertex.normal[2] = 1;
+        for (uint32_t i = 0; i < 8; ++i)
+        {
+            Light(gp, i, { 17, 35, 53, 71 });
+            Xf(gp, 0x100E, { Channel(1u << i) });
+            ExpectColour(Transform(gp, vertex), { 17, 35, 53, 128 });
+        }
+        Light(gp, 0, { 128, 64, 192, 255 });
+        Light(gp, 7, { 192, 64, 128, 255 });
+        Xf(gp, 0x100C, { Rgba({ 128, 255, 64, 255 }) });
+        Xf(gp, 0x100E, { Channel(0x81) });
+        ExpectColour(Transform(gp, vertex), { 128, 128, 64, 128 });
+    }
+
+    void LightingSources()
+    {
+        CommandProcessor gp;
+        LightingState(gp);
+        Vertex vertex = At(0, 0);
+        vertex.normal[2] = 1;
+        Xf(gp, 0x100C, { Rgba({ 11, 22, 33, 44 }) });
+        ExpectColour(Transform(gp, vertex), { 11, 22, 33, 128 });
+        Xf(gp, 0x100E, { Channel(1, 2, true) });
+        ExpectColour(Transform(gp, vertex), { 32, 64, 96, 128 });
+        Xf(gp, 0x100E, { Channel(0) | 1 << 6 });
+        Xf(gp, 0x100C, { 0xFFFFFFFF });
+        ExpectColour(Transform(gp, vertex), { 32, 64, 96, 128 });
+
+        Xf(gp, 0x100A, { Rgba({ 128, 128, 128, 128 }) });
+        Xf(gp, 0x100E, { Channel(0, 0, true) });
+        ExpectColour(Transform(gp, vertex), { 4096.0f / 255, 8192.0f / 255, 12288.0f / 255, 128 });
+        Xf(gp, 0x100E, { 0 });
+        Xf(gp, 0x1010, { 0 });
+        Xf(gp, 0x100C, { Rgba({ 11, 22, 33, 44 }) });
+        ExpectColour(Transform(gp, vertex), { 11, 22, 33, 44 });
+        Xf(gp, 0x100E, { 1 });
+        Xf(gp, 0x1010, { 1 });
+        ExpectColour(Transform(gp, vertex), { 32, 64, 96, 128 });
+
+        Xf(gp, 0x100E, { Channel(0) });
+        Xf(gp, 0x1009, { 0 });
+        ExpectColour(Transform(gp, vertex), { 11, 22, 33, 128 });
+        Xf(gp, 0x1009, { 1 });
+        ExpectColour(Transform(gp, vertex), { 1408.0f / 255, 2816.0f / 255, 4224.0f / 255, 128 });
+    }
+
+    void SpotLighting()
+    {
+        CommandProcessor gp;
+        LightingState(gp);
+        Vertex vertex = At(0, 0, Flat, 0);
+        vertex.normal[2] = 1;
+        Light(gp, 0, { 255, 255, 255, 255 }, { 0, 0, 5 });
+        Xf(gp, 0x100E, { Channel(1) | 1 << 9 | 1 << 10 });
+        XfFloats(gp, 0x604, { -1, 2, 0, 1, 0, 0 });
+        ExpectColour(Transform(gp, vertex), { 255, 255, 255, 128 });
+        XfFloats(gp, 0x60D, { 1, 0, 0 });
+        ExpectColour(Transform(gp, vertex), { 0, 0, 0, 128 });
+        XfFloats(gp, 0x60D, { 0.9165151f, 0, 0.4f });
+        ExpectColour(Transform(gp, vertex), { 0, 0, 0, 128 });
+
+        Light(gp, 0, { 255, 255, 255, 255 }, { 0, 3, 4 });
+        XfFloats(gp, 0x604, { -1, 2, 0, 1, 0.2f, 0.04f });
+        ExpectColour(Transform(gp, vertex), { 40.8f, 40.8f, 40.8f, 128 });
+        XfFloats(gp, 0x604, { 0, 0, 1, 1, 0, 0 });
+        ExpectColour(Transform(gp, vertex), { 130.56f, 130.56f, 130.56f, 128 });
+        XfFloats(gp, 0x607, { 0, 0, 0 });
+        ExpectColour(Transform(gp, vertex), { 0, 0, 0, 128 });
+        Xf(gp, 0x100E, { Channel(1) });
+        ExpectColour(Transform(gp, vertex), { 204, 204, 204, 128 });
+    }
+
+    void SpecularLighting()
+    {
+        CommandProcessor gp;
+        LightingState(gp);
+        Vertex vertex = At(0, 0);
+        vertex.normal[2] = 1;
+        Xf(gp, 0x100E, { Channel(1, 0) | 1 << 9 });
+        XfFloats(gp, 0x604, { 0, 0, 1, 2, 1, -1 });
+        ExpectColour(Transform(gp, vertex), { 127.5f, 127.5f, 127.5f, 128 });
+        vertex.normal[0] = 0.6f;
+        vertex.normal[2] = 0.8f;
+        ExpectColour(Transform(gp, vertex), { 75.55556f, 75.55556f, 75.55556f, 128 });
+        vertex.normal[0] = 1;
+        vertex.normal[2] = 0;
+        ExpectColour(Transform(gp, vertex), { 0, 0, 0, 128 });
+        vertex.normal[0] = 0;
+        vertex.normal[2] = -1;
+        XfFloats(gp, 0x60D, { 0, 0, -1 });
+        ExpectColour(Transform(gp, vertex), { 0, 0, 0, 128 });
+    }
+
+    void NormalLighting()
+    {
+        CommandProcessor gp;
+        LightingState(gp);
+        Vertex vertex = At(0, 0);
+        vertex.normal[0] = 4;
+        ExpectColour(Transform(gp, vertex), { 0, 0, 0, 128 });
+        vertex.positionMatrix = 3;
+        XfFloats(gp, 12, { 1, 0, 0, 5, 0, 1, 0, 0, 0, 0, 1, 0 });
+        XfFloats(gp, 0x409, { 0, 0, -2, 0, 2, 0, 2, 0, 0 });
+        Light(gp, 0, { 255, 255, 255, 255 }, { 5, 0, 10 });
+        ExpectColour(Transform(gp, vertex), { 255, 255, 255, 128 });
+        vertex.normal[0] = 0;
+        ExpectColour(Transform(gp, vertex), { 0, 0, 0, 128 });
+    }
+
+    void AlphaLighting()
+    {
+        CommandProcessor gp;
+        LightingState(gp);
+        Vertex vertex = At(0, 0);
+        vertex.normal[2] = 1;
+        vertex.colour[1][0] = 80;
+        vertex.colour[1][1] = 96;
+        vertex.colour[1][2] = 112;
+        vertex.colour[1][3] = 128;
+        Light(gp, 0, { 255, 255, 255, 64 });
+        Light(gp, 7, { 16, 32, 48, 96 });
+        Xf(gp, 0x100A, { Rgba({ 0, 0, 0, 32 }), Rgba({ 0, 0, 0, 64 }) });
+        Xf(gp, 0x1010, { Channel(0x80) });
+        ExpectColour(Transform(gp, vertex), { 255, 255, 255, 128 });
+        Xf(gp, 0x1010, { Channel(0x80, 2, true) });
+        ExpectColour(Transform(gp, vertex), { 255, 255, 255, 16384.0f / 255 });
+        Xf(gp, 0x1010, { Channel(0, 0) | 1 << 6 });
+        ExpectColour(Transform(gp, vertex), { 255, 255, 255, 128 });
+
+        Xf(gp, 0x100F, { Channel(0x80, 2, true) });
+        Xf(gp, 0x1011, { Channel(1) });
+        ExpectColour(Transform(gp, vertex), { 80, 96, 112, 255 }, 1);
+        Xf(gp, 0x1009, { 2 });
+        ExpectColour(Transform(gp, vertex), { 1280.0f / 255, 3072.0f / 255, 5376.0f / 255, 128 }, 1);
+    }
+
     void Transforms()
     {
         CommandProcessor gp;
@@ -164,6 +359,7 @@ namespace
                 EXPECT(serial.badTextures == threaded.badTextures);
             };
             Identity(gp);
+            Xf(gp, 0x1009, { 1 });
             XfFloats(gp, 0x101A, { 16, -16, 4096, 358, 358, 8192 });
             XfFloats(gp, 0x1020, { 1.0f / 16, -1, -1.0f / 16, 1, 1, 0 });
             Xf(gp, 0x1026, { 1 });
@@ -206,13 +402,19 @@ namespace
             command.Word(uint32_t(vertices.size()), 2);
             for (const Vertex& vertex : vertices)
             {
+                if ((gp.Cp(0x50) & 1) != 0)
+                    command.Word(vertex.positionMatrix, 1);
                 for (float component : vertex.position)
                     command.Float(component);
+                if (((gp.Cp(0x50) >> 11) & 3) == 1)
+                    for (float component : vertex.normal)
+                        command.Float(component);
                 for (uint8_t component : vertex.colour[0])
                     command.Word(component, 1);
             }
             constexpr uint32_t Address = wii::Mem1Cached + 0x10000;
-            EXPECT(gp.VertexSize(0) == 16);
+            EXPECT(gp.VertexSize(0) ==
+                   16 + ((gp.Cp(0x50) & 1) != 0 ? 1u : 0u) + (((gp.Cp(0x50) >> 11) & 3) == 1 ? 12u : 0u));
             EXPECT(wii::InMemory(Address, uint32_t(command.bytes.size())));
             memcpy(g_base + Address, command.bytes.data(), command.bytes.size());
             const uint32_t draws = gp.Counters().draws;
@@ -290,6 +492,45 @@ namespace
         EXPECT(stats.badTextures == 0);
         EXPECT(test.gp.Counters().unknown == 0);
         EXPECT(test.gp.Counters().badLists == 0);
+    }
+
+    void LightingTriangles()
+    {
+        Harness test;
+        LightingState(test.gp);
+        Light(test.gp, 0, { 255, 255, 255, 255 }, { 0, 0, 1.0e18f });
+        Xf(test.gp, 0x100E, { Channel(1, 2, true) });
+        Cp(test.gp, 0x70, 1 | 4 << 1 | 4 << 10 | 1 << 13 | 5 << 14);
+        auto triangle = [&](std::array<float, 3> normal, uint8_t matrix, Colour expected) {
+            test.Clear();
+            std::array<Vertex, 3> vertices{ At(8, 8), At(24, 8), At(8, 24) };
+            for (auto& vertex : vertices)
+            {
+                vertex.positionMatrix = matrix;
+                for (uint32_t i = 0; i < 3; ++i)
+                    vertex.normal[i] = normal[i];
+            }
+            test.Draw(Primitive::Triangles, vertices);
+            CheckTriangle(test, expected);
+            CheckStats(test, 1, 0, 120);
+        };
+        Cp(test.gp, 0x50, 1 << 9 | 1 << 11 | 1 << 13);
+        triangle({ 0, 0, 1 }, 0, Flat);
+        Xf(test.gp, 0x100E, { Channel(1) });
+        Xf(test.gp, 0x100A, { Rgba({ 17, 35, 53, 71 }) });
+        triangle({ 1, 0, 0 }, 0, { 17, 35, 53, 128 });
+
+        XfFloats(test.gp, 12, { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 });
+        XfFloats(test.gp, 0x409, { 0, 0, -2, 0, 2, 0, 2, 0, 0 });
+        Cp(test.gp, 0x30, 3);
+        triangle({ 4, 0, 0 }, 0, { 255, 255, 255, 128 });
+        Cp(test.gp, 0x50, 1 | 1 << 9 | 1 << 11 | 1 << 13);
+        triangle({ 4, 0, 0 }, 3, { 255, 255, 255, 128 });
+        triangle({ 4, 0, 0 }, 0, { 17, 35, 53, 128 });
+
+        Light(test.gp, 7, { 0, 0, 0, 96 });
+        Xf(test.gp, 0x1010, { Channel(0x80) });
+        triangle({ 4, 0, 0 }, 3, { 255, 255, 255, 167 });
     }
 
     void Coverage()
@@ -666,27 +907,37 @@ namespace
     }
 }
 
-int main()
+int main(int argc, char** argv)
 {
     Transforms();
-    std::string error;
-    if (!wii::MapAddressSpace(g_base, {}, error))
+    DiffuseLighting();
+    LightingSources();
+    SpotLighting();
+    SpecularLighting();
+    NormalLighting();
+    AlphaLighting();
+    if (argc != 2 || strcmp(argv[1], "--transform-only") != 0)
     {
-        fprintf(stderr, "cannot map the address space: %s\n", error.c_str());
-        ++failures;
-    }
-    else
-    {
-        Coverage();
-        Interpolation();
-        Culling();
-        Scissoring();
-        Depth();
-        NearClipping();
-        FarDepth();
-        AlphaAndBlend();
-        Konst();
-        OverlappingBands();
+        std::string error;
+        if (!wii::MapAddressSpace(g_base, {}, error))
+        {
+            fprintf(stderr, "cannot map the address space: %s\n", error.c_str());
+            ++failures;
+        }
+        else
+        {
+            LightingTriangles();
+            Coverage();
+            Interpolation();
+            Culling();
+            Scissoring();
+            Depth();
+            NearClipping();
+            FarDepth();
+            AlphaAndBlend();
+            Konst();
+            OverlappingBands();
+        }
     }
     printf("gx raster test: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

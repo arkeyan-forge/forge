@@ -93,7 +93,7 @@ konst registers share BP `0xE0`-`0xE7`, bit 23 choosing the bank).
 - **The EFB** (`wii::gx::Efb`): 640 x 528 colours (RGBA8) and 24-bit depths, as the console's embedded frame buffer.
 - **A draw**: its vertices decoded ([Vertices](#vertices)), transformed by the position matrix (XF `pmi * 4`), the
   projection (XF `0x1020`-`0x1026`) and the viewport (`0x101A`-`0x101F`, its 342 offset), the colour channels (XF
-  `0x100C`, `0x100E`: the material from the vertex or the register, no lighting yet) and the texture coordinates
+  `0x1009`-`0x1011`: material, ambient and per-vertex lighting) and the texture coordinates
   (XF `0x103F`, `0x1040`); each triangle culled (BP `0x00` bits 14-15), clipped to the scissor (BP `0x20`, `0x21`) and
   rasterised; per pixel the TEV stages (BP `0xC0`/`0xC1`, their order `0x28`, konst selections `0xF6`), the alpha test
   (`0xF3`), the depth test and update (`0x40`) and the blend (`0x41`). Textures (BP `0x80`, `0x88`, `0x94`, `+0xA0` for
@@ -122,6 +122,23 @@ clamped to 1-8 including the caller; `SKY_WII_RASTER_THREADS` overrides it, with
 buffers retain capacity. Tests compare complete colour/depth arrays and counters at 1 and 4 threads, including
 overlapping blended triangles, changing and invalid textures, and clipped fans.
 
+Lighting uses up to two channels (XF `0x1009`), with independent RGB and alpha controls at `0x100E`-`0x1011`.
+Each selects register or vertex material and ambient sources, an eight-light mask, diffuse none/signed/clamped,
+and attenuation disabled/spot/specular. Ambient registers are at `0x100A`-`0x100B`, material at `0x100C`-`0x100D`.
+The normal matrix starts at `0x0400 + positionMatrix * 3`, using the same row index as the position matrix;
+its transformed normal is normalized in view space. Disabled lighting and channels beyond the configured count
+retain the selected material colour.
+
+Light records start at XF `0x0600 + 0x10 * index`: RGBA at word 3, angular A coefficients at 4-6, K coefficients
+at 7-9, view-space position at 10-12 and direction or specular half-angle at 13-15. Diffuse lighting uses the
+normalized vertex-to-light vector; a distant position approximates a directional light. Spot attenuation uses
+the nonnegative dot product with the stored direction in the A polynomial, divided by the K polynomial in distance.
+Specular attenuation uses nonnegative `N.H` in both polynomials when `N.L > 0`, otherwise zero as their argument.
+Negative numerators clamp to zero; nonpositive denominators contribute zero. Ambient and light contributions
+are summed, clamped to 0-255 and multiplied by material / 255 before interpolation. These equations follow the
+[public transform-unit lighting description](https://patents.google.com/patent/US6639595B1/en#description).
+This floating-point path does not reproduce the transform unit's reduced internal precision or byte rounding.
+
 GX's clip-space depth from `-w` to `0` maps to the viewport's depth range. Both transformed vertex depths and the
 interpolated pixel depth are clamped to `0..0xFFFFFF`, the latter before comparison and writing to the EFB. This
 keeps far-plane roundoff from rejecting pixels against a buffer cleared to `0xFFFFFF` with a less-or-equal test.
@@ -136,7 +153,14 @@ plane, the positive-w guard, both windings and every cull mode after clipping, a
 across new vertices. A far-plane triangle checks every pixel for holes with less-or-equal comparison, with depth
 updates both enabled and disabled.
 
-**Not yet**: lighting, the indirect texture stages, filtering and mipmaps, the EFB copies to textures, the GPU renderer;
+Lighting cases cover facing and perpendicular directional lights, all eight light-mask bits, additive saturation,
+signed versus clamped diffuse, spot cutoff and distance attenuation, specular highlights, vertex/register material
+and ambient sources, indexed normal-matrix rotation and normalization, channel count and independent alpha lighting
+on both channels. Triangle cases also exercise direct normals and default versus per-vertex matrix indices.
+`ArkeyanGxRasterTest --transform-only` runs the transform and lighting equations without mapping guest memory;
+the full test additionally checks rasterized triangles and their serial/parallel agreement.
+
+**Not yet**: the indirect texture stages, filtering and mipmaps, the EFB copies to textures, the GPU renderer;
 draw-done and token interrupts, an unlinked GP FIFO (a game that fills one FIFO while the GP reads another).
 
 ## GP thread and synchronization
