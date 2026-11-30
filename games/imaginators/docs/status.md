@@ -78,6 +78,13 @@ without a fault, but a race starts from the racing menus (not scripted), so they
 **Pipeline baseline** (2026-11-17): `pipelines/baseline.zst`, 1631 pipelines from the coverage run; draw-time builds
 once a zone opens 245-315 -> 0-1 ([pipeline_cache.md](../../../docs/runtime/gpu/pipeline_cache.md#imaginators-alchemy-imaginators-v)).
 
+## The mouse in the game's menus (2026-11-30) [V]
+The pointer works in the game's own menus whatever the mouse switch says: the title, the save slots and the difficulty
+(hover moves the focus, a click picks the item). The menus are Gui projects, as SuperChargers', read through the game's
+class metadata: [input.md](../../../docs/runtime/xbox360/input.md), "Gui menus". The software licence is accepted with Y,
+which has no mouse button. Test: `tools/regress/imaginators_menu_mouse.sh <disc>`. Not tried: the pause menu, the
+Creation Crystal and Imaginite chest screens, the shops.
+
 ## Next
 1. The hub test in `tools/test_all.sh`.
 2. The hub at a locked 60 with the full-resolution scene (the GPU's cost, stream P); player 2's prompts; the parts' names in the

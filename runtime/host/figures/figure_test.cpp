@@ -2,7 +2,7 @@
 // cross-game round trips (a figure written by Spyro's Adventure, then Giants, then Spyro's Adventure again). No game data
 // is needed; optional arguments add checks against the player's own files (the portraits are ArkeyanArtTest's):
 //   ArkeyanFigureTest [<figure dump>...]          each dump must decrypt to a valid or blank tag
-//   ArkeyanFigureTest --make <dump> <type>[:<variant hex>] [xp=<total>] [gold=] [hat=] [ssahat=] [sfhat=] [schat=] [sfxp=] [upgrades=<hex>] [wowpow=]
+//   ArkeyanFigureTest --make <dump> <type>[:<variant hex>] [xp=<total>] [gold=] [hat=] [ssahat=] [sfhat=] [schat=] [sfxp=] [upgrades=<hex>] [wowpow=] [otherpath=<0-7>]
 //                                              writes a figure for a test run (docs/runtime/host/figures.md)
 //   ArkeyanFigureTest --edit <dump> - [the same fields]
 //                                              changes those fields of a dump (a game's write), keeping the rest
@@ -1248,6 +1248,22 @@ namespace
         bought.wowPow = 0;
         figures::WriteStats(series2, bought);
         CHECK(figures::ReadStats(series2, bought) == figures::AreaState::Valid && bought.wowPow == 0);
+        // The path not chosen's upgrades (SuperChargers, Imaginators): +0x06 bits 1-3, beside the Wow Pow; the byte's
+        // other bits (Giants' collection count from bit 6) are kept.
+        FigureData both = figures::CreateFigure(16, 0x1801);
+        figures::FigureStats paths;
+        paths.upgrades = 0x01C1;
+        paths.otherPathUpgrades = 5;
+        figures::WriteStats(both, paths);
+        std::vector<uint8_t> extraPaths = ExtraBytes(both);
+        CHECK(extraPaths.size() > 6 && extraPaths[6] == 0x0A);
+        figures::FigureStats again;
+        CHECK(figures::ReadStats(both, again) == figures::AreaState::Valid && again.otherPathUpgrades == 5 &&
+              again.wowPow == 0 && again.upgrades == 0x01C1);
+        again.wowPow = 1;
+        again.otherPathUpgrades = 2;
+        figures::WriteStats(both, again);
+        CHECK(ExtraBytes(both)[6] == 0x05);
     }
 
     void TestDump(const char* path)
@@ -1483,7 +1499,7 @@ namespace
         return g_failures == 0 ? 0 : 1;
     }
 
-    // --make <dump> <type>[:<variant hex>] [xp=<total>] [gold=] [hat=] [ssahat=] [sfhat=] [schat=] [sfxp=] [upgrades=<hex>] [wowpow=]: a figure for a test run.
+    // --make <dump> <type>[:<variant hex>] [xp=<total>] [gold=] [hat=] [ssahat=] [sfhat=] [schat=] [sfxp=] [upgrades=<hex>] [wowpow=] [otherpath=<0-7>]: a figure for a test run.
     int Make(int argc, char** argv)
     {
         if (argc < 4)
@@ -1528,6 +1544,8 @@ namespace
                 stats.upgrades = uint16_t(strtoul(arg.c_str() + eq + 1, nullptr, 16));
             else if (key == "wowpow")
                 stats.wowPow = uint8_t(value);
+            else if (key == "otherpath")
+                stats.otherPathUpgrades = uint8_t(value);
             else
                 return fprintf(stderr, "unknown field %s\n", arg.c_str()), 2;
         }
