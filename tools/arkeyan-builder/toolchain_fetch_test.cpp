@@ -126,10 +126,7 @@ static bool Extract(const fs::path& root, const std::string& zip, const std::str
 {
     fs::path archive = root / (name + ".zip"), folder = root / name;
     std::ofstream(archive, std::ios::binary) << zip;
-    uint64_t last = 0;
-    bool ok = ExtractZip(archive, folder, [&](uint64_t done, uint64_t) { last = done; }, error);
-    (void)last;
-    return ok;
+    return ExtractZip(archive, folder, [](uint64_t, uint64_t) { return true; }, error);
 }
 
 int main(int argc, char** argv)
@@ -172,12 +169,24 @@ int main(int argc, char** argv)
     CHECK(!Extract(root, good.substr(0, good.size() / 2), "cut", error));
     CHECK(!Extract(root, "not a zip archive at all", "junk", error));
     CHECK(!Extract(root, std::string(), "empty", error));
-    CHECK(!ExtractZip(root / "missing.zip", root / "missing", [](uint64_t, uint64_t) {}, error));
+    CHECK(!ExtractZip(root / "missing.zip", root / "missing", [](uint64_t, uint64_t) { return true; }, error));
+
+    // A stop asked after the first file: the extraction ends there, as the install's failure needs.
+    {
+        fs::path archive = root / "stop.zip";
+        std::ofstream(archive, std::ios::binary)
+            << MakeZip({ { "one", "1", false, false, 3, 0 }, { "two", "2", false, false, 3, 0 } });
+        int calls = 0;
+        CHECK(!ExtractZip(archive, root / "stop", [&](uint64_t, uint64_t) { return ++calls < 1; }, error));
+        CHECK(error == "stopped");
+        CHECK(calls == 1);
+        CHECK(!fs::exists(root / "stop/two"));
+    }
 
     // The real compiler archive, when given (ARKEYAN_LLVM_ZIP): extracted, with its compiler present.
     if (const char* real = skyenv::Get("ARKEYAN_LLVM_ZIP"))
     {
-        CHECK(ExtractZip(real, root / "real", [](uint64_t, uint64_t) {}, error));
+        CHECK(ExtractZip(real, root / "real", [](uint64_t, uint64_t) { return true; }, error));
         CHECK(fs::exists(root / "real/llvm-mingw-20260922-ucrt-x86_64/bin/x86_64-w64-mingw32-clang++.exe"));
     }
 
