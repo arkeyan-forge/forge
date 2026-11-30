@@ -127,11 +127,14 @@ the pad reaches the other pages through the panel (LB / RB stay the seats here).
   A section chip (in every list) puts its section's header at the top, as LB / RB do (`Grid::ShowSection`,
   `host/toybox/grid.h`; the last sections stop where the list ends); moving the cursor scrolls the least that shows it
   (`Grid::Fix`). Checked by `ArkeyanToyboxGridTest` and `runtime/host/toybox/mouse_test.cpp`.
-  **Upgrades** (2026-10-26): the Edit sheet's "Upgrades" row (count, e.g. "4 of 11") opens its own screen
-  (`Screen::Upgrades`, `DrawUpgrades`, `RunUpgrades`): the toy's upgrades by name from `collection::Upgrades`, the basic
-  ones (with the Soul Gem and the Wow Pow under them) beside the two paths, the chosen path lit and the other greyed;
-  A buys or gives back, All / None / OK below, the focused upgrade's description (one sentence) above them. The 16
-  numbered boxes and their "not known yet" text are gone. The figure sheet shows a name once and no "Last played" for a
+  **Upgrades** (2026-10-26; one list per group 2026-11-29): the Edit sheet's "Upgrades" row (count, e.g. "4 of 11")
+  opens its own screen (`Screen::Upgrades`, `DrawUpgrades`, `RunUpgrades`): the toy's upgrades by name from
+  `collection::Upgrades`, in the running game's own texts and language (`Model::UpgradeLanguage`), one list per group
+  under its title (the game's word when the disc has one): the basic ones with the Soul Gem and the Wow Pow under them
+  (only the Wow Pow of the figure's year), beside the two paths, the chosen path lit and the other greyed (not in
+  SuperChargers and Imaginators, which keep both); a vehicle shows its shield's and weapon's five levels. Each card has
+  the upgrade's name, its price and, under them, its description (one sentence). A buys or gives back, All / None / OK
+  below. The 16 numbered boxes and their "not known yet" text are gone. The figure sheet shows a name once and no "Last played" for a
   figure the game never wrote.
   Texts follow the same short-text rules as the launcher (one short help line, no path in running text, none when the
   label says it); the Add screen has no help paragraph, the Edit sheet no backup note (the upgrades block waits for its

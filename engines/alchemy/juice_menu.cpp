@@ -1,62 +1,26 @@
 #include "juice_menu.h"
 #include <algorithm>
-#include <bit>
 
 namespace juicemenu
 {
     namespace
     {
-        // The class metadata (igMetaObject): its name at +8; its fields' list at +0x14, the list's size in bytes in
-        // the word before it. A field: its offset in the high half of +0x10, its name at +0x1C, a bit field's shift at
-        // +0x28.
-        constexpr uint32_t MetaName = 8, MetaFields = 0x14, FieldOffset = 0x10, FieldName = 0x1C, FieldShift = 0x28;
-        constexpr uint32_t MaxFields = 256, MaxDepth = 16, MaxListItems = 256;
+        constexpr uint32_t MaxDepth = 16, MaxListItems = 256;
         constexpr float Canvas[2] = { 1280, 720 };
-
-        bool IsGetMeta(uint32_t first, uint32_t second, uint32_t third, uint32_t& global)
-        {
-            // lis rN,high; lwz r3,low(rN); blr
-            const uint32_t reg = (first >> 21) & 31;
-            if (first >> 26 != 15 || ((first >> 16) & 31) != 0 || second >> 26 != 32 || ((second >> 21) & 31) != 3 ||
-                ((second >> 16) & 31) != reg || third != 0x4E800020)
-                return false;
-            global = (first << 16) + uint32_t(int32_t(int16_t(second & 0xFFFF)));
-            return true;
-        }
     }
 
-    uint32_t Reader::MetaOf(uint32_t object) const
-    {
-        if (object == 0 || (object & 3) != 0)
-            return 0;
-        const uint32_t vtable = m_memory.Word(object);
-        const uint32_t getMeta = vtable != 0 && (vtable & 3) == 0 ? m_memory.Word(vtable) : 0;
-        if (getMeta == 0 || (getMeta & 3) != 0)
-            return 0;
-        uint32_t global = 0;
-        if (!IsGetMeta(m_memory.Word(getMeta), m_memory.Word(getMeta + 4), m_memory.Word(getMeta + 8), global))
-            return 0;
-        return m_memory.Word(global);
-    }
+    uint32_t Reader::MetaOf(uint32_t object) const { return classmeta::MetaOf(m_memory, object); }
 
     Reader::Field Reader::FieldOf(uint32_t meta, std::string_view name) const
     {
-        const uint32_t data = m_memory.Word(meta + MetaFields);
-        const uint32_t count = data != 0 ? m_memory.Word(data - 4) / 4 : 0;
-        for (uint32_t i = 0; i < std::min(count, MaxFields); ++i)
-        {
-            const uint32_t field = m_memory.Word(data + 4 * i);
-            if (field != 0 && m_memory.Text(m_memory.Word(field + FieldName)) == name)
-                return { m_memory.Word(field + FieldOffset) >> 16, m_memory.Word(field + FieldShift), true };
-        }
-        return {};
+        return classmeta::FieldOf(m_memory, meta, name);
     }
 
-    float Reader::Float(uint32_t address) const { return std::bit_cast<float>(m_memory.Word(address)); }
+    float Reader::Float(uint32_t address) const { return classmeta::Float(m_memory, address); }
 
     const Reader::ListLayout* Reader::List(uint32_t meta)
     {
-        if (meta == 0 || m_memory.Text(m_memory.Word(meta + MetaName)) != "igJuiceList")
+        if (meta == 0 || classmeta::NameOf(m_memory, meta) != "igJuiceList")
             return nullptr;
         auto it = m_lists.find(meta);
         if (it == m_lists.end())
@@ -211,23 +175,7 @@ namespace juicemenu
 
     std::vector<uint32_t> Reader::ListVtables(uint32_t begin, uint32_t end) const
     {
-        std::vector<uint32_t> getMetas;
-        for (uint32_t address = begin; address + 12 <= end && address >= begin; address += 4)
-        {
-            uint32_t global = 0;
-            if (!IsGetMeta(m_memory.Word(address), m_memory.Word(address + 4), m_memory.Word(address + 8), global))
-                continue;
-            const uint32_t meta = m_memory.Word(global);
-            if (meta != 0 && m_memory.Text(m_memory.Word(meta + MetaName)) == "igJuiceList")
-                getMetas.push_back(address);
-        }
-        std::vector<uint32_t> vtables;
-        if (getMetas.empty())
-            return vtables;
-        for (uint32_t address = begin; address + 4 <= end && address >= begin; address += 4)
-            if (std::find(getMetas.begin(), getMetas.end(), m_memory.Word(address)) != getMetas.end())
-                vtables.push_back(address);
-        return vtables;
+        return classmeta::Vtables(m_memory, begin, end, "igJuiceList");
     }
 
     bool Reader::Read(std::span<const uint32_t> lists, Menu& menu)
