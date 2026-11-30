@@ -8,9 +8,12 @@
 #include "host/window_size.h"
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 #include <map>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 namespace
 {
@@ -381,6 +384,69 @@ namespace
     }
 }
 
+// skyenv: the current ARKEYAN_ name, then the older spellings, whichever spelling the caller asks for.
+void CheckEnvironmentNames()
+{
+    auto table = [](std::initializer_list<std::pair<std::string_view, const char*>> set) {
+        std::vector<std::pair<std::string_view, const char*>> values(set);
+        return [values](const char* name) -> const char* {
+            for (const auto& [variable, value] : values)
+                if (variable == name)
+                    return value;
+            return nullptr;
+        };
+    };
+    auto read = [](const char* name, const auto& lookup) {
+        const char* value = skyenv::Get(name, lookup);
+        return std::string(value != nullptr ? value : "<unset>");
+    };
+
+    auto games = table({ { "ARKEYAN_LEVEL", "new" }, { "SKY_LEVEL", "sky" }, { "SSA_LEVEL", "ssa" },
+        { "SKY_PRESS", "sky" }, { "SSA_PRESS", "ssa" }, { "SSA_PORTAL", "ssa" } });
+    CHECK(read("ARKEYAN_LEVEL", games) == "new");
+    CHECK(read("SKY_LEVEL", games) == "new"); // code not renamed yet reads the current name too
+    CHECK(read("ARKEYAN_PRESS", games) == "sky");
+    CHECK(read("ARKEYAN_PORTAL", games) == "ssa");
+    CHECK(read("ARKEYAN_SAVE_DIR", games) == "<unset>");
+
+    auto launcher = table({ { "ARKEYAN_LAUNCHER_ENVTEST_INI", "new" }, { "SKY_LAUNCHER_ENVTEST_INI", "sky" },
+        { "SKY_LAUNCHER_ENVTEST_SHOTS", "sky" }, { "SKYLAUNCHER_ENVTEST_SHOTS", "older" },
+        { "SKYLAUNCHER_ENVTEST_NAV", "older" }, { "SSA_LAUNCHER_ENVTEST_NAV", "ssa" },
+        { "SSA_LAUNCHER_ENVTEST_KIT", "ssa" } });
+    CHECK(read("ARKEYAN_LAUNCHER_ENVTEST_INI", launcher) == "new");
+    CHECK(read("SKY_LAUNCHER_ENVTEST_INI", launcher) == "new");
+    CHECK(read("ARKEYAN_LAUNCHER_ENVTEST_SHOTS", launcher) == "sky");
+    CHECK(read("ARKEYAN_LAUNCHER_ENVTEST_NAV", launcher) == "older");
+    CHECK(read("ARKEYAN_LAUNCHER_ENVTEST_KIT", launcher) == "ssa");
+
+    // Renamed tails: the data folder, and the trace file (ARKEYAN_NETPLAY_TRACE is the CMake option).
+    auto renamed = table({ { "SKYLANDERS_DATA", "data" }, { "SKY_NETPLAY_TRACE", "trace" } });
+    CHECK(read("ARKEYAN_DATA", renamed) == "data");
+    CHECK(read("SKYLANDERS_DATA", table({ { "ARKEYAN_DATA", "new" } })) == "new");
+    CHECK(read("ARKEYAN_NETPLAY_TRACE_FILE", renamed) == "trace");
+    CHECK(read("ARKEYAN_DATA", table({ { "ARKEYAN_DATA", "new" }, { "SKYLANDERS_DATA", "data" } })) == "new");
+
+    // Set, even empty, wins (through a table: Windows has no empty variable, _putenv_s(name, "") removes it).
+    CHECK(read("ARKEYAN_SKIP_MOVIES", table({ { "ARKEYAN_SKIP_MOVIES", "" }, { "SKY_SKIP_MOVIES", "1" } })).empty());
+    CHECK(read("ARKEYAN_SKIP_MOVIES", table({ { "SKY_SKIP_MOVIES", "" }, { "SSA_SKIP_MOVIES", "1" } })).empty());
+
+    // Every spelling, the current one first: what a caller sets or clears for a child process.
+    const skyenv::Names launcherNames = skyenv::AllNames("SKY_LAUNCHER_ENVTEST_SHOTS");
+    CHECK(launcherNames[0] == "ARKEYAN_LAUNCHER_ENVTEST_SHOTS" && launcherNames[1] == "SKY_LAUNCHER_ENVTEST_SHOTS" &&
+          launcherNames[2] == "SKYLAUNCHER_ENVTEST_SHOTS" && launcherNames[3] == "SSA_LAUNCHER_ENVTEST_SHOTS");
+    const skyenv::Names gameNames = skyenv::AllNames("ARKEYAN_LEVEL");
+    CHECK(gameNames[0] == "ARKEYAN_LEVEL" && gameNames[1] == "SKY_LEVEL" && gameNames[2] == "SSA_LEVEL" &&
+          gameNames[3].empty());
+    const skyenv::Names dataNames = skyenv::AllNames("ARKEYAN_DATA");
+    CHECK(dataNames[0] == "ARKEYAN_DATA" && dataNames[1] == "SKYLANDERS_DATA" && dataNames[2].empty());
+
+    // Other names are plain.
+    const skyenv::Names plain = skyenv::AllNames("SDL_AUDIO_DRIVER");
+    CHECK(plain[0] == "SDL_AUDIO_DRIVER" && plain[1].empty());
+    CHECK(read("SSA_ISO", table({ { "SSA_ISO", "disc" } })) == "disc");
+    CHECK(skyenv::Get("PATH") == std::getenv("PATH")); // NOLINT(concurrency-mt-unsafe)
+}
+
 int main()
 {
     CheckScalarSettings();
@@ -389,34 +455,7 @@ int main()
     CheckIgnoredKeysAndErrors();
     CheckPublicationAndAliases();
     CheckWindowSize();
-
-    // The helper on the real environment: the current name, then SSA_*, and for the launcher SKYLAUNCHER_*.
-    {
-        auto put = [](const char* name, const char* value) {
-#if defined(_WIN32)
-            _putenv_s(name, value);
-#else
-            setenv(name, value, 1); // NOLINT(concurrency-mt-unsafe)
-#endif
-        };
-        CHECK(skyenv::Get("SKY_ENVTEST_A") == nullptr);
-        put("SSA_ENVTEST_A", "old");
-        CHECK(std::string(skyenv::Get("SKY_ENVTEST_A")) == "old");
-        put("SKY_ENVTEST_A", "new");
-        CHECK(std::string(skyenv::Get("SKY_ENVTEST_A")) == "new");
-        put("SKYLAUNCHER_ENVTEST_B", "launcher");
-        CHECK(std::string(skyenv::Get("SKY_LAUNCHER_ENVTEST_B")) == "launcher");
-        put("SSA_LAUNCHER_ENVTEST_C", "ini");
-        CHECK(std::string(skyenv::Get("SKY_LAUNCHER_ENVTEST_C")) == "ini");
-        // Set, even empty, wins; through a table, as Windows has no empty variable (_putenv_s(name, "") removes it).
-        auto table = [](const char* name) -> const char* {
-            std::string_view variable = name;
-            return variable == "SKY_ENVTEST_D" ? "" : variable == "SSA_ENVTEST_D" ? "old" : nullptr;
-        };
-        CHECK(std::string(skyenv::Get("SKY_ENVTEST_D", table)).empty());
-        // Other names are plain.
-        CHECK(std::string(skyenv::Get("PATH")) == std::string(std::getenv("PATH"))); // NOLINT(concurrency-mt-unsafe)
-    }
+    CheckEnvironmentNames();
 
     // Defaults.
     Run run = Parse({}, {}, {});

@@ -1,7 +1,7 @@
 #include "netplay/trace.h"
+#include "host/env.h"
 #include "netplay/state_hash.h"
 #include <charconv>
-#include <cstdlib>
 #include <cstring>
 #include <memory>
 #include <optional>
@@ -70,19 +70,19 @@ namespace netplay
 
     Trace* const g_trace = []() -> Trace* {
 #ifdef ARKEYAN_NETPLAY_TRACE
-        const char* path = std::getenv("SKY_NETPLAY_TRACE"); // NOLINT(concurrency-mt-unsafe)
+        const char* path = skyenv::Get("ARKEYAN_NETPLAY_TRACE_FILE");
         if (!path)
             return nullptr;
-        const char* schedule = std::getenv("SKY_NETPLAY_SCHEDULE"); // NOLINT(concurrency-mt-unsafe)
-        const char* deterministic = std::getenv("SKY_NETPLAY_DETERMINISTIC"); // NOLINT(concurrency-mt-unsafe)
-        const char* delivery = std::getenv("SKY_NETPLAY_DELIVERY"); // NOLINT(concurrency-mt-unsafe)
+        const char* schedule = skyenv::Get("ARKEYAN_NETPLAY_SCHEDULE");
+        const char* deterministic = skyenv::Get("ARKEYAN_NETPLAY_DETERMINISTIC");
+        const char* delivery = skyenv::Get("ARKEYAN_NETPLAY_DELIVERY");
         if (!schedule || std::string_view(schedule) != "cooperative" || !deterministic ||
             std::string_view(deterministic) != "1" || !delivery || std::string_view(delivery) != "frame")
             Refuse("trace requires schedule=cooperative, deterministic=1 and delivery=frame");
         uint32_t first = 0, last = UINT32_MAX;
-        const char* range = std::getenv("SKY_NETPLAY_TRACE_FRAMES"); // NOLINT(concurrency-mt-unsafe)
+        const char* range = skyenv::Get("ARKEYAN_NETPLAY_TRACE_FRAMES");
         if (range && !ParseTraceFrames(range, first, last))
-            Refuse("SKY_NETPLAY_TRACE_FRAMES is not an inclusive decimal frame range");
+            Refuse("ARKEYAN_NETPLAY_TRACE_FRAMES is not an inclusive decimal frame range");
         g_records = Open(path, "wb", g_recordBuffer.data(), g_recordBuffer.size());
         g_frames = Open((std::string(path) + ".frames").c_str(), "w", g_frameBuffer.data(), g_frameBuffer.size());
         g_session.emplace(g_records.get(), g_frames.get(), first, last);

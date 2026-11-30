@@ -4,6 +4,7 @@
 #include "menu_music.h"
 #include "vfs.h"
 #include "host/art/alchemy_archive.h"
+#include "host/env.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -250,7 +251,7 @@ static void TestDisc(const char* game, const char* iso, uint64_t minimumSeconds)
     std::filesystem::path out =
         std::filesystem::temp_directory_path() / (std::string("ArkeyanBuilderMusicTest_") + game + ".wav");
     CHECK(music::WriteWav(out, pcm, stream->sampleRate, stream->channels, stream->loopStart, stream->loopEnd));
-    if (getenv("SKY_KEEP_MUSIC") == nullptr)
+    if (skyenv::Get("ARKEYAN_KEEP_MUSIC") == nullptr)
         std::filesystem::remove(out);
     else
         printf("  kept %s\n", out.string().c_str());
@@ -301,16 +302,16 @@ int main()
 {
     TestSynthetic();
     TestPackets();
-    if (const char* iso = getenv("SSA_ISO"); iso && *iso)
+    if (const char* iso = skyenv::Get("SSA_ISO"); iso && *iso)
         TestDisc("ssa", iso, 20);
-    if (const char* iso = getenv("GIANTS_ISO"); iso && *iso)
+    if (const char* iso = skyenv::Get("GIANTS_ISO"); iso && *iso)
         TestDisc("giants", iso, 20);
-    if (const char* iso = getenv("SWAPFORCE_ISO"); iso && *iso)
+    if (const char* iso = skyenv::Get("SWAPFORCE_ISO"); iso && *iso)
     {
         TestDisc("swapforce", iso, 20);
         TestAdaptiveDisc(iso);
     }
-    if (const char* iso = getenv("TRAPTEAM_ISO"); iso && *iso)
+    if (const char* iso = skyenv::Get("TRAPTEAM_ISO"); iso && *iso)
         TestDisc("trapteam", iso, 20);
     printf(failures == 0 ? "ArkeyanBuilderMusicTest: all passed\n" : "ArkeyanBuilderMusicTest: %d failed\n", failures);
     return failures == 0 ? 0 : 1;

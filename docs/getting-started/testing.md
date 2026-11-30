@@ -65,9 +65,10 @@ nice "./build/ArkeyanRuntime/Skylanders Spyro's Adventure" "$ISO" > "$R/log" 2>&
   change and the game reading each figure, and the window must close with the game. Pictures: `<run>/<game>/shots` and, beside
   the game's own picture of the same moment, `<run>/<game>/beside`. `MIXED=1` adds the mixed portal (a fake real portal) on
   Giants and Spyro's Adventure. `test_all.sh` runs it per game when `LAUNCHER` is set ([toybox_link.md](../runtime/host/toybox_link.md)).
-- **Variable names** (0.6.0): the project's variables are `SKY_*` (`SKY_SETTINGS`, `SKY_LOG`, ...) and the launcher's
-  `SKY_LAUNCHER_*`; the older `SSA_*` and `SKYLAUNCHER_*` names still work (`runtime/host/env.h` reads the new name,
-  then the old one). Names of one game keep theirs: `SSA_ISO`, `GIANTS_ISO`, `SWAPFORCE_ISO`; `SKYLANDERS_DATA`, `SDL_*`
+- **Variable names**: the project's variables are `ARKEYAN_*` and the launcher's `ARKEYAN_LAUNCHER_*`
+  (`ARKEYAN_DATA` for the data folder, `ARKEYAN_NETPLAY_TRACE_FILE` for the netplay trace); the older `SKY_*`, `SSA_*`,
+  `SKYLAUNCHER_*`, `SSA_LAUNCHER_*` and `SKYLANDERS_DATA` still work (`runtime/host/env.h` reads the current name,
+  then the older ones). Until the code and these pages are renamed, either spelling may be written. Names of one game keep theirs: `SSA_ISO`, `GIANTS_ISO`, `SWAPFORCE_ISO`; `SDL_*`
   and the CMake options (`ARKEYAN_GAME`, ...) did not change. Check: `tools/regress/env_names.sh <ssa|giants|swapforce> <disc>`
   runs the game twice under `sandbox-exec`, once with only `SKY_*` isolation variables and once with only `SSA_*`, and
   fails on a leak (macOS; ~1 min).

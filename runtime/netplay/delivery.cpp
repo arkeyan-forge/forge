@@ -1,6 +1,6 @@
 #include "netplay/delivery.h"
+#include "host/env.h"
 #include "netplay/clock.h"
-#include <cstdlib>
 #include <string_view>
 
 namespace netplay
@@ -12,7 +12,7 @@ namespace netplay
     bool FrameDelivery()
     {
         static const bool frame = [] {
-            const char* value = std::getenv("SKY_NETPLAY_DELIVERY"); // NOLINT(concurrency-mt-unsafe)
+            const char* value = skyenv::Get("ARKEYAN_NETPLAY_DELIVERY");
             return Enabled() && value && std::string_view(value) == "frame";
         }();
         return frame;
