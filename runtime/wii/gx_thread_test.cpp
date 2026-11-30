@@ -12,6 +12,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <utility>
 
 namespace
 {
@@ -45,6 +46,28 @@ namespace
         void Wait() { entered.get_future().wait(); }
         void Open() { release.set_value(); }
     };
+
+    void FinishBeforeMarkers()
+    {
+        for (bool threaded : { false, true })
+        {
+            CommandProcessor gp;
+            uint32_t finishes = 0, observed = 0;
+            gp.onFinish = [&] { ++finishes; };
+            GpQueue queue(gp, threaded, 2);
+            std::pair<uint32_t*, uint32_t*> markerState{ &finishes, &observed };
+            const auto sequence = queue.Marker(
+                [](void* context, uint32_t) {
+                    auto& state = *static_cast<std::pair<uint32_t*, uint32_t*>*>(context);
+                    *state.second = *state.first;
+                },
+                &markerState);
+            queue.Wait(sequence);
+            EXPECT(observed == 1 && finishes == 1);
+            queue.Wait(queue.Marker(nullptr, nullptr));
+            EXPECT(finishes == 2);
+        }
+    }
 
     void BackPressure()
     {
@@ -229,6 +252,8 @@ namespace
         stream.Bp(0x40, 1 | 3 << 1 | 1 << 4);
         stream.Bp(0x41, 1 << 3 | 1 << 4);
         stream.Bp(0xF3, 7 << 16 | 7 << 19);
+        stream.Bp(0xF6, 4);
+        stream.Bp(0xF7, 14);
         stream.Bp(0xC0, 15 << 12 | 15 << 8 | 15 << 4 | 10 | 1 << 19);
         stream.Bp(0xC1, 7 << 13 | 7 << 10 | 7 << 7 | 5 << 4 | 1 << 19);
         stream.Word(Draw | uint8_t(Primitive::Triangles) << 3, 1);
@@ -378,6 +403,7 @@ namespace
 
 int main(int argc, char** argv)
 {
+    FinishBeforeMarkers();
     BackPressure();
     ShutdownPending();
     ShutdownBlockedProducer();

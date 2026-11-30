@@ -5,8 +5,9 @@ set(ARKEYAN_METAL OFF)
 if(APPLE AND NOT ARKEYAN_MACOS_VULKAN)
     set(ARKEYAN_METAL ON)
 endif()
-add_library(ArkeyanRecompGpu STATIC gpu.cpp draw.cpp buffer_cache.cpp worker.cpp frame_stats.cpp upscale.cpp)
+add_library(ArkeyanRecompGpu STATIC gpu.cpp gx.cpp draw.cpp buffer_cache.cpp worker.cpp frame_stats.cpp upscale.cpp)
 if(ARKEYAN_METAL)
+    target_sources(ArkeyanRecompGpu PRIVATE ../platform/metal_device.cpp)
     target_compile_definitions(ArkeyanRecompGpu PUBLIC ARKEYAN_METAL)
     target_include_directories(ArkeyanRecompGpu SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/plume/contrib/metal-cpp)
     target_link_libraries(ArkeyanRecompGpu PRIVATE "-framework MetalFX") # upscale.cpp: the temporal scaler
@@ -170,3 +171,48 @@ if(WIN32)
     target_link_libraries(ArkeyanRecompGpuTest PRIVATE winmm)
 endif()
 target_link_libraries(ArkeyanRecompGpuTest PRIVATE ArkeyanRecompGpu)
+
+if(ARKEYAN_METAL)
+    add_custom_command(OUTPUT ${SHADER_OUT}/gx.air
+        COMMAND xcrun -sdk macosx metal -fmodules-cache-path=${CMAKE_CURRENT_BINARY_DIR}/metal-cache -std=metal3.0 -mmacosx-version-min=13.0
+            -c ${CMAKE_CURRENT_SOURCE_DIR}/shaders/gx.metal -o ${SHADER_OUT}/gx.air
+        DEPENDS shaders/gx.metal shaders/gx_tev.h VERBATIM)
+    add_custom_command(OUTPUT ${SHADER_OUT}/gx.metallib
+        COMMAND xcrun -sdk macosx metallib ${SHADER_OUT}/gx.air -o ${SHADER_OUT}/gx.metallib
+        DEPENDS ${SHADER_OUT}/gx.air VERBATIM)
+    add_custom_command(OUTPUT ${SHADER_OUT}/gx_metallib.h
+        COMMAND ${CMAKE_COMMAND} -DINPUT=${SHADER_OUT}/gx.metallib -DOUTPUT=${SHADER_OUT}/gx_metallib.h
+            -DNAME=g_gxMetallib -P ${CMAKE_CURRENT_SOURCE_DIR}/embed.cmake
+        DEPENDS ${SHADER_OUT}/gx.metallib embed.cmake VERBATIM)
+    target_sources(ArkeyanRecompGpu PRIVATE ${SHADER_OUT}/gx_metallib.h)
+else()
+    foreach(entry GxVS:vs_6_0 GxPS:ps_6_0 GxCopyPS:ps_6_0)
+        string(REPLACE ":" ";" entry ${entry})
+        list(GET entry 0 name)
+        list(GET entry 1 profile)
+        foreach(format ${formats})
+            if(format STREQUAL "dxil")
+                set(blob ${SHADER_OUT}/gx_${name}.dxil)
+                set(flags)
+                set(embed_script embed_dxil.cmake)
+                set(symbol g_gx${name}Dxil)
+            else()
+                set(blob ${SHADER_OUT}/gx_${name}.spv)
+                set(flags -spirv -DGX_SPIRV=1)
+                if(profile MATCHES "^vs_")
+                    list(APPEND flags -fvk-invert-y)
+                endif()
+                set(embed_script embed.cmake)
+                set(symbol g_gx${name}Spirv)
+            endif()
+            add_custom_command(OUTPUT ${blob}
+                COMMAND ${DXC} -nologo -T ${profile} -E ${name} ${flags} -Fo ${blob} ${CMAKE_CURRENT_SOURCE_DIR}/shaders/gx.hlsl
+                DEPENDS shaders/gx.hlsl shaders/gx_tev.h VERBATIM)
+            add_custom_command(OUTPUT ${SHADER_OUT}/gx_${name}_${format}.h
+                COMMAND ${CMAKE_COMMAND} -DINPUT=${blob} -DOUTPUT=${SHADER_OUT}/gx_${name}_${format}.h -DNAME=${symbol}
+                    -P ${CMAKE_CURRENT_SOURCE_DIR}/${embed_script}
+                DEPENDS ${blob} ${embed_script} VERBATIM)
+            target_sources(ArkeyanRecompGpu PRIVATE ${SHADER_OUT}/gx_${name}_${format}.h)
+        endforeach()
+    endforeach()
+endif()

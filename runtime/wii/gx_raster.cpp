@@ -382,20 +382,34 @@ namespace wii::gx
         const uint32_t cached = 0x80000000u | (address & 0x1FFFFFFFu);
         const uint32_t size = EncodedSize(TextureFormat(format), width, height);
         // Exact byte comparison also detects rewrites at the same address, without hash collisions.
-        const bool readable = size != 0 && InMemory(cached, size);
+        const bool readable = base != nullptr && size != 0 && InMemory(cached, size);
+        const bool indexed = format >= 8 && format <= 10;
+        const uint32_t palette = indexed ? gp.Bp(uint8_t(group + 0x18)) & 0xFFF : 0;
+        const uint32_t paletteOffset = (palette & 0x3FF) * 32;
+        const uint32_t entries = indexed ? std::min((32768 - paletteOffset) / 2, format == 8   ? 16u
+                                                                                 : format == 9 ? 256u
+                                                                                               : 16384u)
+                                         : 0;
+        const uint32_t paletteSize = entries * 2;
         if (readable && texture.valid && texture.address == address && texture.width == width &&
-            texture.height == height && texture.format == format && texture.encoded.size() == size &&
-            std::memcmp(texture.encoded.data(), base + cached, size) == 0)
+            texture.height == height && texture.format == format && texture.palette == palette &&
+            texture.paletteBytes.size() == paletteSize &&
+            (paletteSize == 0 ||
+                std::memcmp(texture.paletteBytes.data(), gp.Tlut() + paletteOffset, paletteSize) == 0) &&
+            texture.encoded.size() == size && std::memcmp(texture.encoded.data(), base + cached, size) == 0)
             return texture;
         texture.address = address;
         texture.width = width;
         texture.height = height;
         texture.format = format;
+        texture.palette = palette;
         texture.rgba.resize(size_t(width) * height * 4);
         texture.valid =
-            readable && Decode(TextureFormat(format), base + cached, size, width, height, texture.rgba.data());
+            readable && Decode(TextureFormat(format), base + cached, size, width, height, texture.rgba.data(),
+                            gp.Tlut() + paletteOffset, TlutFormat((palette >> 10) & 3), entries);
         if (texture.valid)
         {
+            texture.paletteBytes.assign(gp.Tlut() + paletteOffset, gp.Tlut() + paletteOffset + paletteSize);
             texture.encoded.resize(size);
             std::memcpy(texture.encoded.data(), base + cached, size);
         }
@@ -622,6 +636,22 @@ namespace wii::gx
         if (operation == Operation::Multiply)
             return Multiply(values, channel);
         const int32_t b = values[inputs[1]] & 0xFF, c = values[inputs[2]] & 0xFF;
+        if (operation == Operation::Compare)
+        {
+            int32_t a = values[inputs[0]] & 255, compared = b;
+            // Packed comparisons use R as the least significant byte; alpha compares only its own inputs.
+            if (channel != 3 && scale < 3)
+            {
+                a = compared = 0;
+                for (uint32_t component = 0; component <= scale; ++component)
+                {
+                    a |= (values[source[component][0]] & 255) << (8 * component);
+                    compared |= (values[source[component][1]] & 255) << (8 * component);
+                }
+            }
+            const bool passed = subtract ? a == compared : a > compared;
+            return std::clamp(d + (passed ? c : 0), int32_t(minimum), int32_t(maximum));
+        }
         const int32_t factor = c + (c >> 7);
         const int32_t a = values[inputs[0]] & 0xFF;
         const int32_t lerp = (a * (256 - factor) + b * factor) >> 8;
@@ -732,8 +762,11 @@ namespace wii::gx
                         }
                         else
                         {
+                            // Packed compares must read the whole old register before any component is overwritten.
+                            int32_t colour[3];
                             for (int ch = 0; ch < 3; ++ch)
-                                values[stage.colour.destination * 4 + ch] = stage.colour.Evaluate(values, ch);
+                                colour[ch] = stage.colour.Evaluate(values, ch);
+                            std::copy_n(colour, 3, values + stage.colour.destination * 4);
                             values[stage.alpha.destination * 4 + 3] = stage.alpha.Evaluate(values, 3);
                         }
                     }
@@ -769,7 +802,14 @@ namespace wii::gx
                 }
                 else
                     for (int ch = 0; ch < 4; ch++)
-                        out[ch] = source[ch];
+                    {
+                        const uint32_t op = (blend >> 12) & 15;
+                        const int32_t s = source[ch], d = destination[ch];
+                        out[ch] = (blend & 2) == 0 ? s
+                                                   : (((op & 1) != 0 ? s & d : 0) | ((op & 2) != 0 ? s & ~d : 0) |
+                                                         ((op & 4) != 0 ? ~s & d : 0) | ((op & 8) != 0 ? ~s & ~d : 0)) &
+                                                         255;
+                    }
                 const bool colourUpdate = (blend >> 3) & 1, alphaUpdate = (blend >> 4) & 1;
                 if (colourUpdate)
                     for (int ch = 0; ch < 3; ch++)
@@ -807,16 +847,17 @@ namespace wii::gx
         }
     }
 
-    void Rasterizer::Draw(const CommandProcessor& gp, const uint8_t* base, const DrawCall& draw, Efb& efb)
+    std::span<const Rasterizer::PreparedTriangle> Rasterizer::Prepare(
+        const CommandProcessor& gp, const uint8_t* base, const DrawCall& draw)
     {
         draws++;
         m_triangles.clear();
         const uint32_t count = TriangleListSize(draw.primitive, draw.count);
         if (count == 0)
-            return;
+            return {};
         vertices.resize(draw.count);
         if (!DecodeVertices(gp, base, draw, vertices.data()))
-            return;
+            return {};
         screen.resize(draw.count);
         for (uint32_t i = 0; i < draw.count; i++)
             screen[i] = ToClip(gp, vertices[i]);
@@ -824,7 +865,12 @@ namespace wii::gx
         TriangleList(draw.primitive, draw.count, 0, indices.data());
         for (uint32_t i = 0; i + 2 < count; i += 3)
             Triangle(gp, screen[indices[i]], screen[indices[i + 1]], screen[indices[i + 2]]);
-        if (m_triangles.empty())
+        return m_triangles;
+    }
+
+    void Rasterizer::Draw(const CommandProcessor& gp, const uint8_t* base, const DrawCall& draw, Efb& efb)
+    {
+        if (Prepare(gp, base, draw).empty())
             return;
 
         const uint32_t alphaTest = gp.Bp(0xF3);
@@ -847,7 +893,7 @@ namespace wii::gx
         }
 
         m_stageCount = ((gp.Bp(0x00) >> 10) & 0xF) + 1;
-        auto prepare = [](uint32_t env, bool alpha, TevPart& part) {
+        auto prepare = [&](uint32_t env, uint32_t alphaEnv, bool alpha, TevPart& part) {
             const uint32_t shift = alpha ? 4 : 0, width = alpha ? 3 : 4, mask = (1u << width) - 1;
             uint32_t inputs[4];
             for (uint32_t i = 0; i < 4; ++i)
@@ -860,7 +906,19 @@ namespace wii::gx
                 constexpr uint8_t AlphaSources[] = { 3, 7, 11, 15, TextureInput + 3, RasterInput + 3, KonstInput + 3,
                     ZeroInput };
                 for (uint32_t i = 0; i < 4; ++i)
-                    part.source[ch][i] = alpha ? AlphaSources[inputs[i]] : colourSources[inputs[i]];
+                {
+                    uint8_t input = alpha ? AlphaSources[inputs[i]] : colourSources[inputs[i]];
+                    // Swaps belong to stage inputs, so sample reuse and every prepared fast path see the same channels.
+                    if (input >= TextureInput && input < RasterInput + 4)
+                    {
+                        const bool raster = input >= RasterInput;
+                        const uint32_t table = raster ? alphaEnv & 3 : (alphaEnv >> 2) & 3;
+                        const uint32_t component = (input - TextureInput) % 4;
+                        const uint32_t swap = gp.Bp(uint8_t(0xF6 + 2 * table + component / 2));
+                        input = uint8_t((raster ? RasterInput : TextureInput) + ((swap >> ((component & 1) * 2)) & 3));
+                    }
+                    part.source[ch][i] = input;
+                }
             }
             const uint32_t bias = (env >> 16) & 3;
             part.bias = bias == 1 ? 128 : bias == 2 ? -128 : 0;
@@ -871,7 +929,9 @@ namespace wii::gx
             part.destination = uint8_t((env >> 22) & 3);
             part.operation = TevPart::Operation::General;
             const uint32_t zero = alpha ? 7 : 15;
-            if (bias == 3 || (bias == 0 && part.scale == 0 && inputs[0] == zero && inputs[1] == zero))
+            if (bias == 3)
+                part.operation = TevPart::Operation::Compare;
+            else if (bias == 0 && part.scale == 0 && inputs[0] == zero && inputs[1] == zero)
                 part.operation = TevPart::Operation::Pass;
             else if (bias == 0 && part.scale == 0 && !part.subtract && inputs[0] == zero && inputs[3] == zero)
                 part.operation = TevPart::Operation::Multiply;
@@ -900,8 +960,9 @@ namespace wii::gx
             for (int ch = 0; ch < 3; ++ch)
                 stage.konst[ch] = KonstValue(konstRegisters, (ksel >> 4) & 0x1F, ch, false);
             stage.konst[3] = KonstValue(konstRegisters, (ksel >> 9) & 0x1F, 3, true);
-            prepare(gp.Bp(uint8_t(0xC0 + 2 * s)), false, stage.colour);
-            prepare(gp.Bp(uint8_t(0xC1 + 2 * s)), true, stage.alpha);
+            const uint32_t alphaEnv = gp.Bp(uint8_t(0xC1 + 2 * s));
+            prepare(gp.Bp(uint8_t(0xC0 + 2 * s)), alphaEnv, false, stage.colour);
+            prepare(alphaEnv, alphaEnv, true, stage.alpha);
             stage.multiply = stage.colour.operation == TevPart::Operation::Multiply &&
                              stage.alpha.operation == TevPart::Operation::Multiply;
         }

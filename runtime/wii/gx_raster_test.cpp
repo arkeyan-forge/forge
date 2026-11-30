@@ -382,6 +382,8 @@ namespace
             Bp(gp, 0x40, 0);
             Bp(gp, 0x41, UpdateColourAlpha);
             Bp(gp, 0xF3, AlphaAlways);
+            Bp(gp, 0xF6, 4);
+            Bp(gp, 0xF7, 14);
             Clear();
         }
 
@@ -807,6 +809,176 @@ namespace
         CheckStats(test, 1, 0, 120);
     }
 
+    void LogicOperations()
+    {
+        Harness test;
+        constexpr uint32_t S = 0x3CA59669, D = Packed(Background);
+        constexpr uint32_t Results[] = { 0, S & D, S & ~D, S, ~S & D, D, S ^ D, S | D, ~(S | D), ~(S ^ D), ~D, S | ~D,
+            ~S, ~S | D, ~(S & D), 0xFFFFFFFF };
+        for (uint32_t op = 0; op < 16; ++op)
+            for (uint32_t mask = 0; mask < 4; ++mask)
+            {
+                test.Clear();
+                Bp(test.gp, 0x41, mask << 3 | 2 | op << 12);
+                test.Triangle({ 0x69, 0x96, 0xA5, 0x3C });
+                const uint32_t write = ((mask & 1) != 0 ? 0xFFFFFF : 0) | ((mask & 2) != 0 ? 0xFF000000u : 0);
+                const uint32_t expected = (Results[op] & write) | (D & ~write);
+                CheckEfb(
+                    test, [=](uint32_t x, uint32_t y) { return Pixel{ InTriangle(x, y) ? expected : D, ClearDepth }; });
+            }
+        test.Clear();
+        Bp(test.gp, 0x41, UpdateColourAlpha | 3 | 1 << 8);
+        test.Triangle();
+        CheckTriangle(test, Flat);
+    }
+
+    void TevComparisons()
+    {
+        Harness test;
+        constexpr Colour Partial[] = { { 0, 0, 0, 0 }, { 255, 255, 255, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 },
+            { 255, 255, 255, 0 }, { 0, 0, 0, 0 }, { 0, 0, 255, 0 }, { 255, 0, 0, 0 } };
+        for (uint32_t equal = 0; equal < 2; ++equal)
+            for (uint32_t mode = 0; mode < 8; ++mode)
+            {
+                test.Clear();
+                Bp(test.gp, 0xE0, 32 | 128 << 12);
+                Bp(test.gp, 0xE1, 96 | 64 << 12);
+                Bp(test.gp, 0xE2, 32 | (equal ? 128 : 129) << 12);
+                Bp(test.gp, 0xE3, (equal ? 96 : 64) | (equal ? 64 : 80) << 12);
+                Bp(test.gp, 0xC0,
+                    0 << 12 | 2 << 8 | 12 << 4 | 15 | 3 << 16 | (mode & 1) << 18 | 1 << 19 | (mode >> 1) << 20);
+                Bp(test.gp, 0xC1,
+                    0 << 13 | 1 << 10 | 5 << 7 | 7 << 4 | 3 << 16 | (mode & 1) << 18 | 1 << 19 | (mode >> 1) << 20);
+                test.Triangle();
+                const Colour expected =
+                    equal ? ((mode & 1) != 0 ? Colour{ 255, 255, 255, 128 } : Colour{}) : Partial[mode];
+                CheckTriangle(test, expected);
+            }
+        // An unclamped compare result stays signed until a later stage consumes it as D.
+        test.Clear();
+        Bp(test.gp, 0x00, 1 << 10);
+        Bp(test.gp, 0xE4, 2048 - 50 | 100 << 12);
+        Bp(test.gp, 0xE5, 1000 | 250 << 12);
+        Bp(test.gp, 0xC0, 12 << 12 | 15 << 8 | 12 << 4 | 4 | 3 << 16);
+        Bp(test.gp, 0xC1, 7 << 13 | 7 << 10 | 7 << 7 | 5 << 4 | 1 << 19);
+        Bp(test.gp, 0xC2, 15 << 12 | 15 << 8 | 15 << 4 | 0 | 2 << 16 | 1 << 19);
+        Bp(test.gp, 0xC3, test.gp.Bp(0xC1));
+        test.Triangle();
+        CheckTriangle(test, { 77, 255, 255, 128 });
+    }
+
+    void SwapTables()
+    {
+        Harness test;
+        constexpr uint32_t Address = wii::Mem1Cached + 0x20000;
+        constexpr Colour Texel{ 40, 80, 120, 160 };
+        constexpr uint32_t Swaps[4][4] = { { 0, 1, 2, 3 }, { 2, 3, 0, 1 }, { 3, 2, 1, 0 }, { 1, 0, 3, 2 } };
+        for (uint32_t table = 0; table < 4; ++table)
+        {
+            Bp(test.gp, uint8_t(0xF6 + 2 * table), Swaps[table][0] | Swaps[table][1] << 2);
+            Bp(test.gp, uint8_t(0xF7 + 2 * table), Swaps[table][2] | Swaps[table][3] << 2);
+        }
+        for (uint32_t pixel = 0; pixel < 16; ++pixel)
+        {
+            g_base[Address + pixel * 2] = Texel[3];
+            g_base[Address + pixel * 2 + 1] = Texel[0];
+            g_base[Address + 32 + pixel * 2] = Texel[1];
+            g_base[Address + 33 + pixel * 2] = Texel[2];
+        }
+        Bp(test.gp, 0x88, 3 | 3 << 10 | 6 << 20);
+        Bp(test.gp, 0x94, (Address & 0x1FFFFFFF) >> 5);
+        Bp(test.gp, 0x28, 64 | 64 << 12);
+        Bp(test.gp, 0x29, 64);
+        for (uint32_t ras = 0; ras < 4; ++ras)
+            for (uint32_t tex = 0; tex < 4; ++tex)
+                for (uint32_t stages = 1; stages <= 3; ++stages)
+                {
+                    test.Clear();
+                    Bp(test.gp, 0x00, (stages - 1) << 10);
+                    for (uint32_t stage = 0; stage < stages; ++stage)
+                    {
+                        Bp(test.gp, uint8_t(0xC0 + 2 * stage),
+                            15 << 12 | (stage == 0 ? 10 : 0) << 8 | 8 << 4 | 15 | 1 << 19);
+                        Bp(test.gp, uint8_t(0xC1 + 2 * stage),
+                            ras | tex << 2 | 7 << 13 | (stage == 0 ? 5 : 0) << 10 | 4 << 7 | 7 << 4 | 1 << 19);
+                    }
+                    test.Triangle();
+                    Colour expected{};
+                    for (uint32_t ch = 0; ch < 4; ++ch)
+                    {
+                        uint32_t value = Flat[Swaps[ras][ch]], factor = Texel[Swaps[tex][ch]];
+                        for (uint32_t stage = 0; stage < stages; ++stage)
+                            value = value * (factor + (factor >> 7)) / 256;
+                        expected[ch] = uint8_t(value);
+                    }
+                    CheckTriangle(test, expected);
+                }
+        // A shared texture sample must retain its raw channels for stages with different swap selections.
+        test.Clear();
+        Bp(test.gp, 0x00, 1 << 10);
+        Bp(test.gp, 0xC0, 15 << 12 | 15 << 8 | 15 << 4 | 9 | 1 << 19 | 1 << 22);
+        Bp(test.gp, 0xC1, 1 << 2 | 7 << 13 | 7 << 10 | 7 << 7 | 4 << 4 | 1 << 19 | 1 << 22);
+        Bp(test.gp, 0xC2, 15 << 12 | 15 << 8 | 15 << 4 | 8 | 1 << 19);
+        Bp(test.gp, 0xC3, 3 << 2 | 7 << 13 | 7 << 10 | 7 << 7 | 4 << 4 | 1 << 19);
+        test.Triangle();
+        CheckTriangle(test, { 80, 40, 160, 120 });
+    }
+
+    void PaletteCaching()
+    {
+        Harness test;
+        constexpr uint32_t Address = wii::Mem1Cached + 0x20000, PaletteAddress = wii::Mem1Cached + 0x30000;
+        constexpr Colour Initial[] = { { 33, 33, 33, 132 }, { 132, 134, 8, 255 }, { 8, 8, 8, 255 } };
+        constexpr Colour Reloaded[] = { { 224, 224, 224, 7 }, { 0, 255, 0, 255 }, { 119, 238, 0, 0 } };
+        Bp(test.gp, 0x94, (Address & 0x1FFFFFFF) >> 5);
+        Bp(test.gp, 0x64, (PaletteAddress & 0x1FFFFFFF) >> 5);
+        Bp(test.gp, 0x28, 64);
+        Bp(test.gp, 0xC0, 15 << 12 | 15 << 8 | 15 << 4 | 8 | 1 << 19);
+        Bp(test.gp, 0xC1, 7 << 13 | 7 << 10 | 7 << 7 | 4 << 4 | 1 << 19);
+        auto draw = [&](Colour expected) {
+            test.Clear();
+            test.Triangle();
+            CheckTriangle(test, expected);
+            EXPECT(test.rasterizer.stats.badTextures == 0);
+        };
+        for (uint32_t format = 8; format <= 10; ++format)
+        {
+            const uint32_t index = format == 10 ? 17 : 1;
+            std::fill_n(g_base + Address, 32, uint8_t(format == 8 ? 0x11 : format == 9 ? 1 : 0));
+            if (format == 10)
+                for (uint32_t i = 1; i < 32; i += 2)
+                    g_base[Address + i] = uint8_t(index);
+            Bp(test.gp, 0x88, 3 | 3 << 10 | format << 20);
+            for (uint32_t paletteFormat = 0; paletteFormat < 3; ++paletteFormat)
+            {
+                g_base[PaletteAddress + 2 * index] = 0x84;
+                g_base[PaletteAddress + 2 * index + 1] = 0x21;
+                Bp(test.gp, 0x65, 2 << 10);
+                Bp(test.gp, 0x98, paletteFormat << 10);
+                draw(Initial[paletteFormat]);
+                draw(Initial[paletteFormat]);
+                g_base[PaletteAddress + 2 * index] = 0x07;
+                g_base[PaletteAddress + 2 * index + 1] = 0xE0;
+                draw(Initial[paletteFormat]);
+                Bp(test.gp, 0x65, 2 << 10);
+                draw(Reloaded[paletteFormat]);
+                Bp(test.gp, 0x65, 2 << 10 | 4);
+                Bp(test.gp, 0x98, paletteFormat << 10 | 4);
+                draw(Reloaded[paletteFormat]);
+                g_base[PaletteAddress + 2 * index] = 0x84;
+                g_base[PaletteAddress + 2 * index + 1] = 0x21;
+                Bp(test.gp, 0x65, 2 << 10 | 4);
+                draw(Initial[paletteFormat]);
+                Bp(test.gp, 0x98, paletteFormat << 10);
+                draw(Reloaded[paletteFormat]);
+            }
+        }
+        // A C14X2 palette bound to the final TMEM block contains only sixteen entries.
+        Bp(test.gp, 0x98, 1023);
+        Bp(test.gp, 0x65, 2 << 10 | 1023);
+        draw({ 0, 0, 0, 0 });
+    }
+
     void OverlappingBands()
     {
         Harness test;
@@ -957,6 +1129,11 @@ namespace
     void TevStates()
     {
         Harness test;
+        for (uint32_t table = 0; table < 4; ++table)
+        {
+            Bp(test.gp, uint8_t(0xF6 + 2 * table), 4);
+            Bp(test.gp, uint8_t(0xF7 + 2 * table), 14);
+        }
         uint32_t random = 0x67B941A3;
         auto next = [&] {
             random = random * 1664525 + 1013904223;
@@ -978,7 +1155,8 @@ namespace
                 if ((stage & 1) == 0)
                 {
                     Bp(test.gp, uint8_t(0x28 + stage / 2), next() & 0xFFFFBF);
-                    Bp(test.gp, uint8_t(0xF6 + stage / 2), next() & 0xFFFFFF);
+                    const uint32_t selection = next() & 0xFFFFF0;
+                    Bp(test.gp, uint8_t(0xF6 + stage / 2), selection | ((stage / 2) % 2 == 0 ? 4 : 14));
                 }
                 uint32_t colour = next() & 0xFFFFFF, alpha = next() & 0xFFFFFF;
                 if (iteration % 4 == 0)
@@ -986,6 +1164,11 @@ namespace
                     colour = (colour & 0xFF000F) | 0xFFF0;
                     alpha = (alpha & 0xFF007F) | 7 << 13 | 7 << 10 | 7 << 7;
                 }
+                // Preserve the arithmetic regression's bytes; comparison modes previously acted as D-only stages.
+                if (((colour >> 16) & 3) == 3)
+                    colour = (colour & ~(3u << 16 | 3u << 20 | 0xFFF0u)) | 0xFFF0;
+                if (((alpha >> 16) & 3) == 3)
+                    alpha = (alpha & ~(3u << 16 | 3u << 20 | 0xFF80u)) | 0xFF80;
                 Bp(test.gp, uint8_t(0xC0 + 2 * stage), colour);
                 Bp(test.gp, uint8_t(0xC1 + 2 * stage), alpha);
             }
@@ -1104,6 +1287,8 @@ namespace
             Bp(gp, 0x40, 1 | 3 << 1 | 1 << 4);
             Bp(gp, 0x41, UpdateColourAlpha | 1 | 5 << 5 | 4 << 8);
             Bp(gp, 0xF3, AlphaAlways);
+            Bp(gp, 0xF6, 4);
+            Bp(gp, 0xF7, 14);
             Bp(gp, 0x80, 1 | 1 << 2 | (stages == 3 ? 1 << 4 : 0));
             Bp(gp, 0x88, (textureSize - 1) | (textureSize - 1) << 10 | 1 << 20);
             Bp(gp, 0x94, (TextureAddress & 0x1FFFFFFF) >> 5);
@@ -1213,6 +1398,96 @@ namespace
             CheckStats(test, 1, 0, 120);
         }
     }
+
+    void TextureCopies()
+    {
+        Harness test;
+        constexpr uint32_t TextureAddress = wii::Mem1Cached + 0x20000;
+        test.gp.onCopy = [&](uint32_t bp52) {
+            EXPECT((bp52 & copy::ToXfb) == 0);
+            EXPECT(CopyToTexture(*test.efb, g_base, test.gp.BpRegisters()));
+        };
+        Cp(test.gp, 0x30, 60 << 6);
+        Xf(test.gp, 0x103F, { 1 });
+        Xf(test.gp, 0x1040, { 0 });
+        Bp(test.gp, 0x88, 7 | 3 << 10 | 1 << 20);
+        Bp(test.gp, 0x94, (TextureAddress & 0x1FFFFFFF) >> 5);
+        Bp(test.gp, 0x28, 1 << 6);
+        Bp(test.gp, 0xC0, 15 << 12 | 15 << 8 | 15 << 4 | 8 | 1 << 19);
+        Bp(test.gp, 0xC1, 7 << 13 | 7 << 10 | 7 << 7 | 4 << 4 | 1 << 19);
+        Bp(test.gp, 0x49, 100 | 100 << 10);
+        Bp(test.gp, 0x4A, 7 | 3 << 10);
+        Bp(test.gp, 0x4B, (TextureAddress & 0x1FFFFFFF) >> 5);
+        Bp(test.gp, 0x4D, 1);
+        for (uint8_t value : { 53, 197 })
+        {
+            test.Clear();
+            test.efb->Clear(Packed({ value, 17, 29, 255 }), ClearDepth, 100, 100, 8, 4);
+            Bp(test.gp, 0x52, 1 << 3);
+            test.efb->Clear(Packed(Background), ClearDepth, 100, 100, 8, 4);
+            test.Triangle();
+            CheckTriangle(test, { value, value, value, value });
+            EXPECT(test.rasterizer.stats.badTextures == 0);
+        }
+        EXPECT(test.gp.Counters().unknown == 0);
+    }
+
+    void RgbaCopyBackground()
+    {
+        Harness test;
+        constexpr uint32_t Address = wii::Mem1Cached + 0x20000;
+        test.Draw(Primitive::Triangles, { At(4, 4), At(28, 4), At(4, 28) });
+        std::array<uint32_t, 32 * 32> source;
+        for (uint32_t y = 0; y < 32; ++y)
+            std::copy_n(test.efb->colour + y * EfbWidth, 32, source.data() + y * 32);
+        test.gp.onCopy = [&](uint32_t) {
+            EXPECT(CopyToTexture(*test.efb, g_base, test.gp.BpRegisters()));
+            EXPECT(CopyToTexture(*test.parallelEfb, g_base, test.gp.BpRegisters()));
+        };
+        Bp(test.gp, 0x49, 0);
+        Bp(test.gp, 0x4A, 31 | 31 << 10);
+        Bp(test.gp, 0x4B, (Address & 0x1FFFFFFF) >> 5);
+        Bp(test.gp, 0x4D, 16);
+        Bp(test.gp, 0x4F, 0);
+        Bp(test.gp, 0x50, 0);
+        Bp(test.gp, 0x51, ClearDepth);
+        Bp(test.gp, 0x52, 6 << 4 | copy::ClearAfter);
+        const auto copied = SampledCopyOf(test.gp.BpRegisters());
+        EXPECT(copied.width == 32 && copied.height == 32 && copied.format == 6 && copied.size == 4096);
+        for (uint32_t y = 0; y < 32; ++y)
+            for (uint32_t x = 0; x < 32; ++x)
+            {
+                const uint32_t tile = ((y / 4) * 8 + x / 4) * 64, pixel = ((y % 4) * 4 + x % 4) * 2;
+                const uint8_t* bytes = g_base + Address + tile + pixel;
+                const uint32_t colour = uint32_t(bytes[1]) | uint32_t(bytes[32]) << 8 | uint32_t(bytes[33]) << 16 |
+                                        uint32_t(bytes[0]) << 24;
+                EXPECT(colour == source[y * 32 + x]);
+            }
+        CheckEfb(test,
+            [](uint32_t x, uint32_t y) { return Pixel{ x < 32 && y < 32 ? 0 : Packed(Background), ClearDepth }; });
+        Cp(test.gp, 0x30, 12 << 6);
+        Xf(test.gp, 0x103F, { 1 });
+        Xf(test.gp, 0x1040, { 0 });
+        // Keep samples away from texel boundaries so this check isolates the copy's bytes and alpha.
+        XfFloats(test.gp, 48, { 1.0f / 24, 0, 0, -0.171875f, 0, 1.0f / 24, 0, -0.171875f, 0, 0, 0, 1 });
+        Bp(test.gp, 0x80, 0);
+        Bp(test.gp, 0x88, 31 | 31 << 10 | 6 << 20);
+        Bp(test.gp, 0x94, (Address & 0x1FFFFFFF) >> 5);
+        Bp(test.gp, 0x28, 1 << 6);
+        Bp(test.gp, 0xC0, 15 << 12 | 15 << 8 | 15 << 4 | 8 | 1 << 19);
+        Bp(test.gp, 0xC1, 7 << 13 | 7 << 10 | 7 << 7 | 4 << 4 | 1 << 19);
+        test.Draw(Primitive::Triangles, { At(4, 4), At(28, 4), At(4, 28) });
+        CheckEfb(test, [&](uint32_t x, uint32_t y) {
+            if (x >= 4 && y >= 4 && x + y < 31)
+            {
+                const uint32_t s = (8 * (x - 4) + 3) / 6, t = (8 * (y - 4) + 3) / 6;
+                return Pixel{ source[t * 32 + s], ClearDepth };
+            }
+            return Pixel{ x < 32 && y < 32 ? 0 : Packed(Background), ClearDepth };
+        });
+        for (uint32_t x = 4; x < 27; ++x)
+            EXPECT(test.efb->colour[4 * EfbWidth + x] == Packed(Background));
+    }
 }
 
 int main(int argc, char** argv)
@@ -1260,12 +1535,18 @@ int main(int argc, char** argv)
             NearClipping();
             FarDepth();
             AlphaAndBlend();
+            LogicOperations();
+            TevComparisons();
+            SwapTables();
+            PaletteCaching();
             Konst();
             TevStates();
             TextureCaching();
             SamplingModes();
             ModulationChains();
             OverlappingBands();
+            TextureCopies();
+            RgbaCopyBackground();
         }
     }
     printf("gx raster test: %d checks, %d failures\n", checks, failures);

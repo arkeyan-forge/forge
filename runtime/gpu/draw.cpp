@@ -1,4 +1,5 @@
 #include "gpu/draw.h"
+#include "gpu/gx.h"
 #include "gpu/frame_stats.h"
 #include "gpu/fsr/fsr.h"
 #include "gpu/heap_view.h"
@@ -1322,6 +1323,7 @@ void gpu::detail::DrawShutdown()
     {
         if (g_draw != nullptr)
             ForgetTexture(texture);
+        GxForgetTexture(texture);
         delete texture;
     }
     g_pendingDestroy.clear();
@@ -1362,6 +1364,7 @@ void gpu::detail::DrawFrameDone()
     {
         if (g_draw != nullptr)
             ForgetTexture(texture);
+        GxForgetTexture(texture);
         delete texture;
     }
     g_pendingDestroy.clear();

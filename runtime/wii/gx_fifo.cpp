@@ -145,6 +145,15 @@ namespace wii::gx
                 if (onCopy)
                     onCopy(bpRegisters[index]);
             }
+            if (index == 0x65)
+            {
+                const uint32_t source = 0x80000000u | ((bpRegisters[0x64] << 5) & 0x1FFFFFFFu);
+                const uint32_t offset = (bpRegisters[0x65] & 0x3FF) * 32;
+                const uint32_t size =
+                    std::min(((bpRegisters[0x65] >> 10) & 0x7FF) * 32, uint32_t(sizeof(tlut)) - offset);
+                if (base != nullptr && InMemory(source, size))
+                    std::copy_n(base + source, size, tlut + offset);
+            }
             if (onBp)
                 onBp(index, bpRegisters[index]);
             break;

@@ -99,11 +99,27 @@ konst registers share BP `0xE0`-`0xE7`, bit 23 choosing the bank).
   (`0xF3`), the depth test and update (`0x40`) and the blend (`0x41`). Textures (BP `0x80`, `0x88`, `0x94`, `+0xA0` for
   maps 4-7) are sampled nearest or bilinear ([gx_textures.md](gx_textures.md)). Each map retains its decoded RGBA
   and encoded bytes across draws; address, format, dimensions and an exact byte comparison invalidate the cache on
-  changes, including writes at the same address. Sampler state is refreshed independently.
+  changes, including writes at the same address. Indexed C4/C8/C14X2 decode uses IA8/RGB565/RGB5A3 palettes;
+  the cache also compares TLUT address, format and exact palette bytes. BP `0x64`/`0x65` loads snapshot palette
+  memory into 32 KiB of TLUT storage; source rewrites take effect only on reload. Sampler state is refreshed independently.
 - **The EFB copy** (BP `0x52` with its "to the XFB" bit, `0x4000`): the source (`0x49`, `0x4A`) converted to YUYV
   (BT.601, video range) at the destination (`0x4B`, in 32-byte units; the stride `0x4D`), scaled in height by `0x4E`
-  (256 / scale) when bit `0x400` is set, then the EFB cleared to `0x4F`-`0x51` when bit `0x800` is. A copy to a texture
-  is not made yet.
+  (256 / scale) when bit `0x400` is set, then the EFB cleared to `0x4F`-`0x51` when bit `0x800` is.
+- **The texture copy** (BP `0x52` without `0x4000`): `CopyToTexture` writes the source rectangle to guest memory
+  in GX tiles ([gx_textures.md](gx_textures.md)). The format code is `((bp52 >> 4) & 7) | (((bp52 >> 3) & 1) << 3)`;
+  `0x4D` is the byte stride between tile rows, in 32-byte units. Colour copies support I4, I8, IA4, IA8, RGB565,
+  RGB5A3, RGBA8, R4, RA4, RA8, A8, R8, G8, B8, RG8 and GB8. Bit `0x8000` selects BT.601 video-range intensity
+  for the I/IA formats; without it R/RA retain the red channel. RGBA8 has separate AR and GB planes; RG8 and GB8
+  put G/R and B/G bytes into IA8 tiles. With BP `0x43`'s pixel format Z24 (`3`), copies read depth: Z4, Z8 (high),
+  Z8M, Z8L, Z16 (high), Z16L and Z24X8. Z16 bytes are reversed; Z24X8 decodes as high/middle/low depth bytes in
+  RGB with alpha `255` ([GX documentation, §8.9](https://pokeacer.xyz/wii/pdf/GX.pdf#page=95)).
+  Bit `0x200` halves both dimensions with a 2×2 box average before conversion (integer truncation, independently
+  per colour channel or over the 24-bit depth). The source rectangle is clipped to the EFB first. Odd dimensions
+  round up when halved, repeating the last source pixel at an incomplete box; unused texels in edge tiles are zero.
+  Copies allocate no buffers and validate the entire written span before writing: an invalid format, source origin,
+  insufficient tile stride or destination outside MEM1/MEM2 is refused without writing or clearing. Successful copies
+  then clear the source rectangle when bit `0x800` is set, using the same clear registers as display copies.
+  Textures are decoded again on the next draw, so copied pixels replace any previous decode at that address.
 - **The window** (`wii::video`): `VISetNextFrameBuffer`'s frame buffer, its size the last display copy's to it,
   converted back to RGBA and shown through the host's GPU layer (Metal on the Mac); `video::Pump` reads the window's
   events and remote 1's buttons ([remotes.md](remotes.md)) on the main thread. `SKY_WII_FRAMES=<folder>` writes frames
@@ -124,6 +140,13 @@ and coordinate reuse the same sample; each raster colour channel is interpolated
 The alpha test caches its 256 possible outcomes when BP state changes, and source-alpha blending has a direct
 integer path. Coverage, depth and perspective interpolation retain their floating-point expression order to
 preserve rounding.
+
+Swap-table selectors in each stage's alpha environment remap texture and raster inputs during preparation, including
+replicated alpha inputs. Fast modulation chains require the resulting channel mappings to match, so swaps cannot
+bypass them. Comparison stages support R8/GR16/BGR24 packed comparisons (R is the low byte) and per-component RGB8,
+with greater-than/equality variants and signed D plus conditional C; alpha compares its own inputs. Packed inputs
+are read before any destination component is replaced. All sixteen blend logic operations respect colour/alpha
+write masks; enabled blending takes precedence.
 
 After triangle setup and texture decode, a persistent pool takes disjoint horizontal bands from a shared cursor,
 with up to four times as many bands as workers, preserving triangle order within each band. It waits for every
@@ -146,7 +169,12 @@ count reports the configured pool size.
 memory mode when shared guest mappings are unavailable. Raster regressions include 128 deterministic TEV states
 across 1-16 stages and cache reuse, texel rewrites, format/size/address changes and invalid-to-valid transitions.
 Short modulation chains are compared against equivalent general TEV draws, including independent RGB/alpha resets,
-nearest and bilinear sampling, and orthographic and perspective interpolation.
+nearest and bilinear sampling, and orthographic and perspective interpolation. Separate exact-buffer cases cover
+all comparison modes, aliased compare inputs/destinations, signed intermediate results, all four swap tables through
+copy and multiply paths, shared texture samples, all logic operations and masks, and every indexed texture and TLUT
+format with palette reloads, binding changes and truncated palettes. The deterministic arithmetic regression keeps
+its original expected hash by expressing the former unsupported comparison placeholders as explicit D-only stages
+and selecting identity swaps; comparison and swap behavior is checked independently.
 
 Measured on arm64, Release (`-O3`), without concurrent compilation: one warm-up frame and the mean of three
 measured frames per case. Values are ms/frame at **1 / 8 threads**. The optimized version produces the same colour/depth buffers, byte for byte.
@@ -198,8 +226,72 @@ on both channels. Triangle cases also exercise direct normals and default versus
 `ArkeyanGxRasterTest --transform-only` runs the transform and lighting equations without mapping guest memory;
 the full test additionally checks rasterized triangles and their serial/parallel agreement.
 
-**Not yet**: the indirect texture stages, filtering and mipmaps, the EFB copies to textures, the GPU renderer;
-draw-done and token interrupts, an unlinked GP FIFO (a game that fills one FIFO while the GP reads another).
+## GPU renderer
+
+`SKY_WII_RENDERER=cpu|gpu` selects the renderer. With no selection, a working host GPU selects `gpu`;
+backend or GX setup failure selects `cpu`. The CPU path remains the reference. Unknown selection values select CPU.
+`runtime/wii/gx_gpu.{h,cpp}` connects the command processor to `runtime/gpu/gx.{h,cpp}` over the existing GPU worker.
+Neither path starts a shader compiler at runtime: Metal, SPIR-V and DXIL entry points are built and embedded by CMake.
+
+`Rasterizer::Prepare` shares vertex decoding, position transforms, lighting, texgen, near clipping, winding rejection
+and scissor preparation between both paths. The GPU receives triangles with homogeneous positions reconstructed from
+screen x/y, clamped depth and reciprocal w, two colours and eight texture coordinates. Attribute interpolation retains
+perspective correction. Colour and depth targets are 640 x 528 RGBA8 and D32_FLOAT; GX depths are normalized from
+24-bit values. Target creation and screen-to-clip conversion keep the dimensions explicit for a later resolution scale.
+
+One integer TEV shader consumes a snapshot of all BP state and both shared-address register banks per draw. It supports
+16 stages, signed registers, add/subtract, bias/scale/clamp, all colour and alpha inputs, konst fractions/components,
+swap tables, stage texture/coordinate/raster orders, packed R8/GR16/BGR24 and per-component comparison modes.
+Alpha rejection uses both comparisons and AND/OR/XOR/XNOR. Depth tests/writes, colour/alpha write masks and blend factors
+including reverse subtraction use pipelines cached by state. Plume has no portable logic-operation state: those draws
+read back colour/depth, run the reference rasteriser and restore both targets before subsequent GPU work.
+A pipeline that cannot be created uses the same reference fallback.
+
+Textures use the existing GX decoders. A bounded cache keys address, size, format and TLUT binding; each use hashes the
+encoded bytes and relevant palette entries. Memory rewrites re-decode and upload in command order. BP TLUT loads snapshot
+palette bytes into compact TMEM storage in the command processor, so changing the source memory affects sampling only
+after another TLUT load. Nearest and bilinear sampling implement the CPU path's wrap/clamp/mirror rules explicitly.
+
+`CopyToTexture` supplies the existing CPU reference and memory fallback, with the colour/depth formats, intensity,
+clipping, half-size truncation and padding described above. The GPU colour-copy shader follows those same rules.
+`SampledCopyOf`, next to the encoder, describes only directly sampleable copies; it does not encode pixels.
+For tightly packed colour formats 0–6, a GPU copy pass produces the quantized decoded texture, which the texture cache
+reuses when its encoded memory hash still matches. Component copies, depth copies and padded tile-row strides take the
+memory decode/upload fallback. Clear-after-copy affects both GPU attachments and the original source rectangle.
+Before clearing, the renderer waits for the GPU snapshot to finish reading the source EFB. This adds a completion wait
+to clear-after copies; the stored texture must retain the source background and alpha as well as its drawn pixels.
+
+XFB copies also create GPU snapshots with the existing nearest vertical scale, BT.601 YUYV conversion, pairwise chroma
+and conversion back to RGBA. Presentation uses the snapshot directly while its memory hash matches. CPU writes to the
+XFB select the ordinary memory upload path. Four snapshots retain distinct display-copy destinations; frame dumps use
+the memory path.
+
+**Memory visibility fallback:** translated guest loads access mapped memory directly; there is no read notification
+that could trigger a deferred materialization. Every copy therefore synchronously reads back the EFB colour (depth only
+for depth copies), writes the guest destination with the reference encoder and only then completes. GPU copies remain
+available for subsequent sampling/presentation. This preserves direct guest reads, aliases, overlapping copies and CPU
+rewrites, but retains a copy-time stall. Readback only on a guest read needs a read-watch/accessor mechanism first.
+
+GP queue ownership and back-pressure are unchanged. `DrawDone` waits for a finish marker; tokens and other markers finish
+prior GPU submissions before their callbacks run. Thus observing a token or returning from `DrawDone` includes completed
+GPU work and all copy-memory writes. `SKY_WII_GP_THREAD=0` uses the same ordering on the caller.
+
+`ArkeyanGxGpuTest`, registered with `sky_add_tests`, starts an offscreen backend without a window or game data. Synthetic
+GP streams render through CPU and GPU, comparing full colour/depth buffers with a two-unit tolerance. Cases include
+flat/Gouraud colour, textures and rewrites, palettes and reloads, 16 TEV stages, comparison modes, alpha logic, overlapping
+depth, blending/subtraction, logic fallback, write masks, swap tables, texture-copy formats/box filter/clear and XFB
+scaling/presentation. No GPU is a reported CTest skip (exit 77). If guest mapping fails, direct-vertex cases still run
+and memory-dependent cases print a skip message. `ArkeyanGxEfbTest` checks texture-copy bytes, decoded formats, stride,
+box filtering, depth, clear and rejected destinations; `ArkeyanGxThreadTest` checks finish-before-marker ordering.
+The GPU, raster and EFB tests accept `--standalone` for anonymous synthetic memory without mirrored windows.
+CTest registers separate raster and EFB synthetic cases; the original tests continue to exercise the real guest mapping.
+The copy-clear regression first refuses an eight-unit RGBA8 stride without touching memory or clearing, then succeeds
+with sixteen units: a 32-pixel row contains eight 64-byte tiles, requiring 512 bytes.
+The CPU raster test also checks the RGBA8 tile planes and samples a 32-pixel copy after clearing its source, retaining
+the background's nonzero RGB and low alpha exactly; the GPU test checks the source separately before copying it.
+
+**Not yet**: indirect texture stages, mipmaps/LOD, fog, copy gamma/conversion/filter precision, GPU component/depth or
+padded-stride texture copies, deferred readback on guest memory reads and a user-selectable resolution scale.
 
 ## GP thread and synchronization
 `runtime/wii/gx_thread.{h,cpp}` owns a persistent host worker and a ring of 65,536 entries (3.5 MiB on a 64-bit host).
@@ -250,6 +342,14 @@ destruction with work pending. Queue, fence and EFB comparisons run before guest
 `ArkeyanGxQueueTest` registers this subset independently (`ArkeyanGxThreadTest --queue-only`), without guest RAM
 or MMIO. Full XFB and gather/token integration checks require mapped guest memory. `ArkeyanGxFifoTest` and
 `ArkeyanGxFifoDirectTest` run the FIFO regressions with the GP thread enabled and disabled.
+`ArkeyanGxEfbTest` copies synthetic EFB patterns to every supported colour and depth format and decodes them with
+`gx_texture`, comparing exact eight-bit components and allowing only the destination format's quantization error.
+It covers source offsets, multiple and partial tiles, padded tile-row strides, half-size copies, EFB clipping,
+known intensity values, copying before clearing, and refused writes at both memory limits. `ArkeyanGxRasterTest`
+also copies two different pictures to the same texture address through BP triggers and checks successive draws
+sample the new pixels. Copy filtering, gamma correction and hardware-specific EFB precision are not emulated.
+
+**Not yet**: draw-done and token interrupts, an unlinked GP FIFO (one FIFO filled while the GP reads another).
 
 ## How far it boots [V] (2026-11-25)
 SuperChargers Racing, its boot to the main loop: the first frame buffer after 115 lines (1,011 commands, a draw of 4
