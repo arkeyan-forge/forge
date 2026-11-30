@@ -94,6 +94,9 @@ namespace arkeyan_builder
         std::string moviePortal; // SKY_PORTAL for the run ("emulated": an empty emulated portal)
         std::string moviePress; // SKY_PRESS for the run (presses through the menus)
         unsigned movieShaders = 0; // the run ends once the game has this many run-time shaders
+        // movie_short=warn: a short pass ends the install with a warning instead of an error (where the missing shaders
+        // only black out movies or a loading screen; elsewhere, as in Giants, they can black out the whole picture).
+        bool movieShortWarns = false;
     };
 
     // What to tell the player when Windows would not start one of the kit's programs: an antivirus's false alarm stops the
@@ -197,6 +200,7 @@ namespace arkeyan_builder
         game.moviePortal = values["movie_portal"];
         game.moviePress = values["movie_press"];
         game.movieShaders = unsigned(strtoul(values["movie_shaders"].c_str(), nullptr, 10));
+        game.movieShortWarns = values["movie_short"] == "warn";
         return game;
     }
 

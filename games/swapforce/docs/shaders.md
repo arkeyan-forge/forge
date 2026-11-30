@@ -52,14 +52,16 @@ IGA v10 and the IGZ v7 header: [art.md](art.md#formats-alchemy-swapforce-v). Wha
   (`[render] no translated pixel shader 811CCF44C1A9FC42 (primitive 6)` right after `open \archives\tutorial_a.pak`
   and `fmv01`), after the menus.
 - **The movie pass reaches it** [V] (2026-10-27): `games/swapforce/game.txt` gives Arkeyan-Builder `movie_portal=emulated`
-  (an empty emulated portal), `movie_press=` (A every 2 s from 10 to 110 s: the title, Story Mode, the first NEW slot,
-  the difficulty) and `movie_shaders=7` (the run ends once 7 new shaders are dumped, at the latest after 120 s), so
+  (an empty emulated portal), `movie_press=` (A every 2 s from 10 to 110 s after the game's first file open: the title,
+  Story Mode, the first NEW slot, the difficulty) and `movie_shaders=7` (the run ends once 7 new shaders are dumped, at
+  the latest 120 s after the first file open), so
   the installed game has **1081** shaders. Until then the pass ran with `SKY_PORTAL=none` and stopped 8 s after the
   first new shader (1080 shaders): with no portal, Swap Force stops after the title on its own **"PORTAL
   DISCONNECTED"** screen (two `SL_LOAD_SLOTS Thread` lines, then nothing; [history.md](history.md), "Moved from the status page"),
   so presses alone could not reach the loading screen. Headless with the empty emulated portal, the installed game
   dumps `811CCF44C1A9FC42.ps` ~34 s in at a load of 4. If a slow machine does not get there in 120 s, the install
-  still ends with the shaders found (a `warning: 7 expected` line) and only that screen's draws are skipped.
+  still ends with the shaders found (`movie_short=warn`: an `@warn movies-incomplete` line, which the launcher shows the
+  player, and no `movies/done.txt`, so the next build tries again) and only that screen's draws are skipped.
 - The cache: `SKY_GAME=swapforce SKY_SHADER_OUT=<dir> tools/shaders/build_cache.sh <iso> <containers dir>` writes
   `<dir>/shader_cache.cpp` (input in `<dir>/input`) without touching `private/swapforce/ppc/`. From the 1074 disc
   containers and the 7 dump-only ones: **1081 of 1081 translated, 0 without DXIL** (5 min on an M1 Pro), and the 556

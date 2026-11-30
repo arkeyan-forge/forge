@@ -89,7 +89,9 @@ A kit builds every game of `games=` (by default `ssa,giants,swapforce,trapteam,s
 
 Every Xbox game declares a `movie_shaders` target. The built game runs headless with isolated settings, saves and
 collection to capture shaders constructed at run time, then the builder translates them, rebuilds the cache and relinks.
-`movie_portal` and `movie_press` control the run; it ends at the target or after 120 s. Trap Team's recipe uses an empty
+`movie_portal` and `movie_press` control the run; it ends at the target or 120 s after the game's first file open (300 s
+at most to get there; [arkeyan-builder.md](../../tools/arkeyan-builder.md)). `movie_short=warn` lets a short capture finish
+the install with `@warn movies-incomplete <text>` instead of `@error`. Trap Team's recipe uses an empty
 emulated portal, A every 4 s and a target of 16; a complete capture within that limit remains unverified.
 
 A partial or empty capture fails with `@error` and emits no `@done`. Complete captured containers are retained for a

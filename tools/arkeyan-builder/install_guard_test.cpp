@@ -73,12 +73,9 @@ static std::string Failed(const std::function<void()>& action)
     return {};
 }
 
-static std::pair<int, std::string> CaptureMain(std::vector<std::string> args)
+// What `action` prints on stdout (the @ events), and its result.
+static std::pair<int, std::string> Capture(const std::function<int()>& action)
 {
-    std::vector<char*> argv;
-    argv.reserve(args.size());
-    for (auto& arg : args)
-        argv.push_back(arg.data());
     FILE* capture = tmpfile();
     if (!capture)
         throw std::runtime_error("cannot capture test output");
@@ -86,7 +83,7 @@ static std::pair<int, std::string> CaptureMain(std::vector<std::string> args)
     int saved = dup(fileno(stdout));
     if (saved < 0 || dup2(fileno(capture), fileno(stdout)) < 0)
         throw std::runtime_error("cannot redirect test output");
-    int status = ArkeyanBuilderMain(int(argv.size()), argv.data());
+    int status = action();
     fflush(stdout);
     dup2(saved, fileno(stdout));
     close(saved);
@@ -98,6 +95,15 @@ static std::pair<int, std::string> CaptureMain(std::vector<std::string> args)
         text.append(buffer, n);
     fclose(capture);
     return { status, text };
+}
+
+static std::pair<int, std::string> CaptureMain(std::vector<std::string> args)
+{
+    std::vector<char*> argv;
+    argv.reserve(args.size());
+    for (auto& arg : args)
+        argv.push_back(arg.data());
+    return Capture([&] { return ArkeyanBuilderMain(int(argv.size()), argv.data()); });
 }
 
 static Build Fixture(const fs::path& root)
@@ -229,6 +235,96 @@ static void TestMovies(Build& build)
     build.cross = true;
     CHECK(Failed([&] { AddMovieShaders(build); }).find("native kit") != std::string::npos);
     build.cross = false;
+}
+
+// The window and the presses count from the first file open (a 92 s start used to take the whole window).
+static void TestMoviePassClock()
+{
+    using namespace std::chrono_literals;
+    const auto launch = MoviePassClock::Clock::time_point{} + 1h;
+    MoviePassClock clock("a:10,b:2:0.5,x", launch);
+    CHECK(clock.Check(launch + 299s) == MoviePassClock::State::Starting);
+    CHECK(clock.DuePresses(launch + 200s).empty());
+    CHECK(clock.WindowSeconds(launch + 200s) == 0);
+    clock.Feed("[thread] 21 resumed\n[file] op", launch + 91s);
+    CHECK(!clock.Started());
+    clock.Feed("en \\archives\\permanent_xenon.pak -> 0x00000000 at 92.235 s\n", launch + 92s);
+    CHECK(clock.Started());
+    CHECK(clock.StartSeconds() == 92);
+    CHECK(clock.Check(launch + 200s) == MoviePassClock::State::Running);
+    CHECK(clock.DuePresses(launch + 93s).empty());
+    std::vector<std::string> due = clock.DuePresses(launch + 94s);
+    CHECK(due.size() == 1 && due[0] == "b:0.5");
+    CHECK(clock.DuePresses(launch + 95s).empty()); // each press once
+    due = clock.DuePresses(launch + 120s);
+    CHECK(due.size() == 1 && due[0] == "a");
+    CHECK(clock.WindowSeconds(launch + 120s) == 28);
+    CHECK(clock.Check(launch + 212s) == MoviePassClock::State::Running);
+    CHECK(clock.Check(launch + 213s) == MoviePassClock::State::TimedOut);
+
+    MoviePassClock silent("", launch);
+    silent.Feed("[thread] 1 created\n[lzma] 4096 calls\n", launch + 10s);
+    CHECK(!silent.Started());
+    CHECK(silent.Check(launch + 301s) == MoviePassClock::State::NoStart);
+}
+
+// movie_short=warn: a short pass installs the game with a warning and no stamp; a game that never started still fails.
+static void TestShortMovies(Build& build)
+{
+    fs::path runtime = build.work / "shaders/input/runtime";
+    fs::path stamp = build.work / "movies/done.txt";
+    fs::remove_all(runtime);
+    Container(runtime / "0000000000000001.ps");
+    CHECK(ReadGame("synthetic", { { "movie_short", "warn" } }).movieShortWarns);
+    CHECK(!ReadGame("synthetic", { { "movie_short", "fail" } }).movieShortWarns);
+    build.game.movieShortWarns = true;
+    build.game.moviePress = "a:10,a:12";
+    child = [&](const auto&, const RunOptions& run) {
+        CHECK(GetEnv("SKY_PRESS").empty());
+        CHECK(GetEnv("SKY_PRESS_FILE") == "presses.txt");
+        CHECK(fs::exists(run.cwd / "presses.txt") && fs::file_size(run.cwd / "presses.txt") == 0);
+        Put(run.log, "[file] open \\archives\\legal.pak -> 0x00000000 at 0.500 s\n");
+        CHECK(!run.poll());
+        return -2;
+    };
+    auto [rebuild, output] = Capture([&] { return int(AddMovieShaders(build)); });
+    CHECK(!rebuild); // nothing new: the game already built stays
+    CHECK(build.moviesShort);
+    CHECK(
+        output.find("@warn movies-incomplete the movie pass (timed out) produced no new shader") != std::string::npos);
+    CHECK(output.find("the game started after 0 s") != std::string::npos);
+    CHECK(output.find("@error") == std::string::npos);
+    CHECK(!fs::exists(stamp));
+
+    build.moviesShort = false;
+    child = [&](const auto&, const RunOptions& run) {
+        Container(run.cwd / "dump/0000000000000003.ps");
+        Container(run.cwd / "dump/0000000000000002.vs");
+        Container(run.cwd / "dump/0000000000000002.ps");
+        return 0;
+    };
+    build.game.movieShaders = 5;
+    std::tie(rebuild, output) = Capture([&] { return int(AddMovieShaders(build)); });
+    CHECK(rebuild); // new shaders: translated and linked in
+    CHECK(build.moviesShort);
+    CHECK(output.find("collected 4 of 5 required run-time shaders") != std::string::npos);
+    CHECK(RuntimeShaders(runtime).size() == 4);
+
+    build.moviesShort = false;
+    child = [&](const auto&, const RunOptions&) {
+        startError = 225;
+        return -1;
+    };
+    CHECK(Failed([&] { AddMovieShaders(build); }).find("Windows Security blocked") != std::string::npos);
+    CHECK(!build.moviesShort);
+
+    // Without the key, the same short pass is still the install's error.
+    build.game.movieShortWarns = false;
+    child = [&](const auto&, const RunOptions&) { return -2; };
+    CHECK(Failed([&] { AddMovieShaders(build); }).find("(timed out) produced no new shader") != std::string::npos);
+    build.game.movieShaders = 2;
+    build.game.moviePress.clear();
+    child = {};
 }
 
 static void TestMainFailure(Build& build)
@@ -819,6 +915,8 @@ int main(int argc, char** argv)
         TestInventory(build);
         TestTranslation(build);
         TestMovies(build);
+        TestMoviePassClock();
+        TestShortMovies(build);
         TestMainFailure(build);
         TestKitFormat();
         TestAbiTranslation(build);
