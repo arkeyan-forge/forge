@@ -73,7 +73,7 @@ struct RuntimeSettings
     // when it cannot start (gpu/gpu_backend.h); D3D12 when not set. ARKEYAN_GPU_BACKEND overrides it. Ignored elsewhere.
     gpubackend::Backend gpuBackend = gpubackend::RuntimeDefault;
     std::string inputDevice = "auto"; // auto, keyboard, gamepad
-    std::string gamepad; // SDL GUID, empty: the first one connected
+    std::string gamepad; // host/pad_key.h key (or an older SDL GUID), empty: the first one connected
     std::string keys[22]; // SDL key name per g_keyActions entry
     PadMap padMap; // [input] / [<game>.input] pad_<button>=<button>: what each pad button does
     toybox::pad::Bindings toyboxPad; // physical shortcuts, shared [input] only

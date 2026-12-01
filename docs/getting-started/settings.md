@@ -48,7 +48,7 @@ Options take their value as the next argument or after `=` (`--scale 3`, `--scal
 | (none) | native, quality, balanced, performance, ultra_performance | quality | `[<game id>.video] fsr_quality` (or `ARKEYAN_FSR_QUALITY`): `native` (AMD's Native AA) keeps the scene at the window's scale, FSR as anti-aliasing (frame generation at full size); the others: the scene's scale is the window's scale over FSR's ratio (1.5, 1.7, 2, 3), rounded to a whole scale: at 1440p every preset renders at x1, at 4K quality to performance at x2 |
 | (settings file only) | d3d12, vulkan | d3d12 | `[<game id>.video] gpu_backend` (`[video]` too, the game's section wins) [Windows]: the graphics API, tried first; when it makes no device (or the shader cache has no DXIL, for D3D12) the game starts the other and logs why (`[gpu] D3D12 did not start (no device was created): trying Vulkan`). `ARKEYAN_GPU_BACKEND=d3d12\|vulkan` forces one, with no fallback. When D3D12 shows nothing at the start, the game writes `vulkan` here and `gpu_backend_note` (why, for the launcher) and restarts once (0.9.6). Ignored on macOS, Linux and Xbox. The launcher's Video tab (Windows only) and the F3 menu set it ([plume_backends.md](../runtime/gpu/plume_backends.md)) |
 | `--input D` | auto, keyboard, gamepad | auto | `[input] device` |
-| `--gamepad GUID` | SDL GUID (`--list-gamepads`) | the first one | `[input] gamepad` |
+| `--gamepad KEY` | pad key (`--list-gamepads`) | the first one | `[input] gamepad` |
 | `--key ACTION=KEY` | SDL scancode name: a key's **place** (`W` is where a US keyboard prints W, Z on AZERTY) | see below | `[input] key_<action>`, then `[<game id>.input] key_<action>` (Arkeyan Launcher's per-game keys; the game's section wins) |
 | `--pad BUTTON=BUTTON` | a pad button, or `none`: `rb=b` makes RB do B's job | every button its own | `[<game id>.input] pad_<button>` (Arkeyan Launcher's Controller tab; `[input] pad_<button>` too, the game's section wins). Buttons: `a b x y lb rb lt rt start back ls rs dpad_up dpad_down dpad_left dpad_right` |
 | `--rumble S` | off, low, normal, strong | normal | `[<game id>.input] rumble_p1` / `rumble_p2` (Player 1, Player 2; `[input]` too): the strength of the vibration the game asks for ([input.md](../runtime/xbox360/input.md), "Remapping and rumble") |
@@ -58,7 +58,7 @@ Options take their value as the next argument or after `=` (`--scale 3`, `--scal
 | `--voice-language C` | SSA: the same codes; Giants: en fr de es es-419 it nl pt sv no da fi; Swap Force: en fr; Trap Team: en de fr nl, only when speech in that language is on the mounted disc | SSA: English; Giants, Swap Force, Trap Team: the text's | `[<game id>] voice_language` (or `ARKEYAN_VOICE_LANGUAGE`); Trap Team detects speech in character archives, using `character/Init_Setup.bld` (then `permanent/global.bld`) for the regional text languages; absent speech logs a fallback to following text. [Trap Team checks](../../games/trapteam/docs/boot.md#lb-and-independent-voices), [Giants](../../games/giants/docs/boot.md#voice-language), [Swap Force](../../games/swapforce/docs/boot.md) |
 | (none) | 0, 1 | 1 | `[portal] toybox_auto_open` (or `ARKEYAN_TOYBOX_AUTO_OPEN`) |
 | (none) | 0, 1 | 0 | `[portal] keep_real_copies` (or `ARKEYAN_KEEP_REAL_COPIES`) |
-| `--list-gamepads` | | | prints `GUID  name` per connected gamepad and quits |
+| `--list-gamepads` | | | prints `key  name` per connected gamepad and quits |
 | `--portal-probe` | | | prints one JSON line per real portal found and quits ([portal_probe.md](../runtime/host/portal_probe.md)) |
 | `--version` | | | prints the version and build and quits |
 | `--help`, `-h` | | | prints every option and quits |
@@ -161,8 +161,12 @@ Example:
   `tfb_logo_640x456`, made one frame long at `BinkOpen`; Trap Team: the same two, 2026-11-02, before which its switch did nothing) and logs `[movie] skipped <name>`. The
   story movies always play. The launcher's Settings > Graphics has the same switch.
 - **`input`**: `auto` reads the keyboard and the gamepad, `keyboard` only the keyboard, `gamepad` only the gamepad.
-  With `gamepad=<GUID>` that gamepad is used, and replaces another one when it is plugged in later; without it, the
-  first gamepad connected. Keyboard keys are SDL key names (`SDL_GetScancodeFromName`: `Space`, `Return`, `A`,
+  With `gamepad=<key>` that gamepad is used, and replaces another one when it is plugged in later; without it, the
+  first gamepad connected. The key (`runtime/host/pad_key.h`, shared with the launcher) is
+  `<SDL GUID>-<vendor>-<product>`, then `-<n>` on the n-th connected pad with the same key: under Steam Input every
+  pad has the GUID of Steam's virtual pad, and only the vendor and product tell them apart. An older value, a GUID
+  alone, names the first pad with that GUID. The log's `[input] gamepad` line gives the pad's name, key, GUID (with
+  the vendor and product in it: `28de:11ff` is Steam's virtual pad), real vendor and product, and type. Keyboard keys are SDL key names (`SDL_GetScancodeFromName`: `Space`, `Return`, `A`,
   `Up`...). Escape is always back as well (the Toy Box menu uses it).
 
 Keyboard actions and their defaults: `a` Space, `b` X, `x` C, `y` V, `start` Return, `back` Backspace, `lb` Q,

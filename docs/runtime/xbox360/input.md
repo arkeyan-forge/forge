@@ -30,8 +30,8 @@ Code: [`kernel/input.cpp`](../../../runtime/kernel/input.cpp) (XAM), [`host/inpu
   left stick (4 keys), right stick (4 keys), d-pad (4 keys). Defaults: **a Space, b X, x C, y V, start Return, back Backspace, lb Q, rb E,
   lt 1, rt 3, left stick W S A D, right stick I K J L, d-pad arrows**; Escape is always Back as well. Gamepad: SDL south/east/west/north =
   A/B/X/Y; sticks and triggers (`axis >> 7`); the keyboard's stick keys win over the pad's when non-zero.
-- Settings: `[input] device = auto|keyboard|gamepad`, `gamepad = <GUID>` (replaces another pad when plugged in later),
-  `key_<action>`; `--list-gamepads` prints `GUID  name`.
+- Settings: `[input] device = auto|keyboard|gamepad`, `gamepad = <key>` (`host/pad_key.h`: GUID, vendor, product and rank, so Steam's
+  virtual pads differ; replaces another pad when plugged in later), `key_<action>`; `--list-gamepads` prints `key  name`.
 - **The Toy Box filter**: while the Toy Box or its wheel is open `ToyboxFilterGamepad(state)` removes what they use from the title's
   pad state and gives a *tap* of View back to the title when released within 0.25 s. After closing, input stays off until buttons
   are released **and sticks/triggers are within a dead zone** (sticks past 8000 and triggers past 30 count as held): SDL and

@@ -319,6 +319,11 @@ add_executable(ArkeyanCommandsTest host/commands_test.cpp host/commands.cpp host
 target_include_directories(ArkeyanCommandsTest PRIVATE .)
 target_link_libraries(ArkeyanCommandsTest PRIVATE ArkeyanHostFiles ArkeyanXenonUtils fmt::fmt SDL3::SDL3-static)
 
+# The saved gamepad's key, shared with Arkeyan Launcher (Steam virtual pads, identical pads): ./ArkeyanPadKeyTest
+add_executable(ArkeyanPadKeyTest host/pad_key_test.cpp)
+target_include_directories(ArkeyanPadKeyTest PRIVATE .)
+target_link_libraries(ArkeyanPadKeyTest PRIVATE SDL3::SDL3-static)
+
 # DDS reader and writer, content hash and texture pack index (no game data needed): ./ArkeyanTexturePackTest
 add_executable(ArkeyanTexturePackTest EXCLUDE_FROM_ALL host/texture_pack_test.cpp host/dds.cpp host/texture_pack.cpp)
 target_include_directories(ArkeyanTexturePackTest PRIVATE . ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
