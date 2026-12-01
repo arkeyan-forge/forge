@@ -13,6 +13,7 @@
 // A game whose addresses.h names neither hook keeps its text as it is.
 #include "game_hooks.h"
 #include "memory.h"
+#include "netplay/clock.h"
 #include "prompt_text.h"
 #include <cstdio>
 #include <cstring>
@@ -79,7 +80,8 @@ namespace
 PPC_FUNC_IMPL(GAME_IMP(String_Intern));
 PPC_FUNC(GAME_HOOK(String_Intern))
 {
-    if (ctx.r4.u32 != 0)
+    // Online the button pictures are the game's own (glyphs::Init), which have no Start: START stays a word.
+    if (ctx.r4.u32 != 0 && !netplay::Enabled())
     {
         const char* text = static_cast<const char*>(g_memory.Translate(ctx.r4.u32));
         std::string_view view(text, strnlen(text, LongestPrompt + 1));

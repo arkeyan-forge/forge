@@ -1,6 +1,6 @@
 # Skylanders: SuperChargers (superchargers)
 
-> **Purpose:** which disc SuperChargers needs, where the port stands, and where to start · **Status:** current (2026-11-04) · **Tags:** [Xbox] [XDK] [Alchemy] [SuperChargers] [V] [?]
+> **Purpose:** which disc SuperChargers needs, where the port stands, and where to start · **Status:** current (2026-11-29) · **Tags:** [Xbox] [XDK] [Alchemy] [SuperChargers] [V] [?]
 
 ## At a glance
 
@@ -86,6 +86,14 @@ it. The menus are Gui projects read through the game's class metadata, so the co
 SuperChargers': [input.md](../../../docs/runtime/xbox360/input.md), "Gui menus". Test:
 `tools/regress/superchargers_menu_mouse.sh <disc>`. Not tried: the save slots of a second game, the pause menu's pages,
 the racing menus, the shops.
+
+## Online (2026-11-29) [SuperChargers] [V]
+Two players, each on their own computer, play one SuperChargers game through Arkeyan Launcher's Online tab (version
+0.2.0). Online both games froze when the portal first asked for a figure: the MagicMoment loading thread waited for its
+jobs in a loop that never let the workers run; it now hands over (`engines/alchemy/job_wait.cpp`). The buttons are the
+game's own Xbox 360 ones online. Two instances on one Mac then kept every checkpoint equal to the intro while both
+played, at 30 and 60 FPS, on a slow network, through cuts and with one computer slowed: [netplay.md](../../../docs/runtime/host/netplay.md), "Swap Force, SuperChargers and Imaginators". Not tried online yet:
+the vehicles' levels, races.
 
 ## Where to start
 - Build: `cmake -S . -B build-superchargers -G Ninja -DCMAKE_BUILD_TYPE=Release -DARKEYAN_GAME=superchargers`, `nice ninja -C build-superchargers -j4 ArkeyanRuntime`

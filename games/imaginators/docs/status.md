@@ -1,6 +1,6 @@
 # Skylanders Imaginators (imaginators)
 
-> **Purpose:** which disc Imaginators needs, where the port stands, and where to start · **Status:** current (2026-11-04) · **Tags:** [Xbox] [XDK] [Alchemy] [Imaginators]
+> **Purpose:** which disc Imaginators needs, where the port stands, and where to start · **Status:** current (2026-11-29) · **Tags:** [Xbox] [XDK] [Alchemy] [Imaginators]
 
 ## At a glance
 
@@ -84,6 +84,12 @@ The pointer works in the game's own menus whatever the mouse switch says: the ti
 class metadata: [input.md](../../../docs/runtime/xbox360/input.md), "Gui menus". The software licence is accepted with Y,
 which has no mouse button. Test: `tools/regress/imaginators_menu_mouse.sh <disc>`. Not tried: the pause menu, the
 Creation Crystal and Imaginite chest screens, the shops.
+
+## Online (2026-11-29) [Imaginators] [V]
+Two players, each on their own computer, play one Imaginators game through Arkeyan Launcher's Online tab (version
+0.2.0). Its job queue has SuperChargers' wait (`engines/alchemy/job_wait.cpp`, the same fix), and its buttons are the
+game's own Xbox 360 ones online. Two instances on one Mac kept every checkpoint equal from the title to the first level
+(`2016/level_508`) while both played: [netplay.md](../../../docs/runtime/host/netplay.md), "Swap Force, SuperChargers and Imaginators". Not tried online yet: the Creation Crystals, the hub.
 
 ## Next
 1. The hub test in `tools/test_all.sh`.
