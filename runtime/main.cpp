@@ -15,6 +15,7 @@
 #include "host/launcher.h"
 #include "host/log.h"
 #include "host/mouse_input.h"
+#include "host/pad_key.h"
 #include "host/pad_map.h"
 #include "host/portable.h"
 #include "host/portal.h"
@@ -238,11 +239,23 @@ static void SendRumble(int user, SDL_Gamepad* gamepad, const std::string& streng
     sentAt[user] = now;
 }
 
-static std::string GamepadGuid(SDL_JoystickID id)
+// A pad's log text (host/pad_key.h): its name, [input] gamepad= key, GUID, vendor and product.
+static std::string GamepadText(SDL_JoystickID id)
 {
-    char text[64];
-    SDL_GUIDToString(SDL_GetGamepadGUIDForID(id), text, sizeof(text));
-    return text;
+    std::vector<SDL_JoystickID> ids;
+    const std::vector<padkey::Pad> pads = padkey::Connected(&ids);
+    const std::vector<std::string> keys = padkey::Keys(pads);
+    for (size_t i = 0; i < ids.size(); i++)
+        if (ids[i] == id)
+            return padkey::Describe(id, pads[i], keys[i]);
+    return "(gone)";
+}
+
+static bool IsChosenGamepad(SDL_JoystickID id, const std::string& saved)
+{
+    std::vector<SDL_JoystickID> ids;
+    const int found = padkey::Find(padkey::Connected(&ids), saved);
+    return found >= 0 && ids[size_t(found)] == id;
 }
 
 // The size of the display the window is on (ultrawide::SceneShape: the scene is made for it when the window is
@@ -323,13 +336,12 @@ static void ListGamepads()
         SDL_PumpEvents();
         SDL_Delay(20);
     }
-    int count = 0;
-    SDL_JoystickID* ids = SDL_GetGamepads(&count);
-    if (count == 0)
+    const std::vector<padkey::Pad> pads = padkey::Connected();
+    if (pads.empty())
         printf("No gamepad connected.\n");
-    for (int i = 0; i < count; i++)
-        printf("%s  %s\n", GamepadGuid(ids[i]).c_str(), SDL_GetGamepadNameForID(ids[i]));
-    SDL_free(ids);
+    const std::vector<std::string> keys = padkey::Keys(pads), labels = padkey::Labels(pads, "Gamepad");
+    for (size_t i = 0; i < pads.size(); i++)
+        printf("%s  %s\n", keys[i].c_str(), labels[i].c_str());
 }
 
 int main(int argc, char** argv)
@@ -541,7 +553,7 @@ int main(int argc, char** argv)
 
     HostInput input = MakeHostInput(settings);
     mouseinput::Configure(settings, ::game::Current().mouseDefaults);
-    auto wanted = [&](SDL_JoystickID id) { return settings.gamepad.empty() || GamepadGuid(id) == settings.gamepad; };
+    auto wanted = [&](SDL_JoystickID id) { return settings.gamepad.empty() || IsChosenGamepad(id, settings.gamepad); };
     SDL_Gamepad* gamepad = nullptr;
     SDL_Gamepad* secondGamepad = nullptr; // Player 2's: another pad than the first one, no keyboard
     HostInput secondInput = input;
@@ -596,15 +608,13 @@ int main(int argc, char** argv)
                 if (gamepad != nullptr)
                     SDL_CloseGamepad(gamepad);
                 gamepad = SDL_OpenGamepad(event.gdevice.which);
-                fprintf(stderr, "[input] gamepad %s (%s)\n", SDL_GetGamepadName(gamepad),
-                    GamepadGuid(event.gdevice.which).c_str());
+                fprintf(stderr, "[input] gamepad %s\n", GamepadText(event.gdevice.which).c_str());
             }
             else if (event.type == SDL_EVENT_GAMEPAD_ADDED && input.gamepad && gamepad != nullptr &&
                      secondGamepad == nullptr && SDL_GetGamepadID(gamepad) != event.gdevice.which)
             {
                 secondGamepad = SDL_OpenGamepad(event.gdevice.which);
-                fprintf(stderr, "[input] second gamepad (Player 2) %s (%s)\n", SDL_GetGamepadName(secondGamepad),
-                    GamepadGuid(event.gdevice.which).c_str());
+                fprintf(stderr, "[input] second gamepad (Player 2) %s\n", GamepadText(event.gdevice.which).c_str());
             }
             if (event.type == SDL_EVENT_GAMEPAD_REMOVED && secondGamepad != nullptr &&
                 SDL_GetGamepadID(secondGamepad) == event.gdevice.which)
