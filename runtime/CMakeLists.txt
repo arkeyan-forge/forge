@@ -577,6 +577,7 @@ target_include_directories(ArkeyanXamNotifyTest PRIVATE .)
 # The controllers as the title reads them (host/input.h; no SDL, no game data): ./ArkeyanInputTest
 add_executable(ArkeyanInputTest host/input_test.cpp host/input.cpp)
 target_include_directories(ArkeyanInputTest PRIVATE .)
+target_link_libraries(ArkeyanInputTest PRIVATE ArkeyanNetplay) # ARKEYAN_PRESS counts guest time in a deterministic run
 
 # The mouse's names, bindings and capture (host/mouse.h; no SDL, no game data): ./ArkeyanMouseTest
 add_executable(ArkeyanMouseTest host/mouse_test.cpp host/mouse.cpp)

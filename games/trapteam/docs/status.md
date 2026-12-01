@@ -1,6 +1,6 @@
 # Skylanders: Trap Team (trapteam)
 
-> **Purpose:** which disc Trap Team needs, where the port stands, and where to start · **Status:** current (2026-11-10) · **Tags:** [Xbox] [XDK] [Alchemy] [TrapTeam] [V]
+> **Purpose:** which disc Trap Team needs, where the port stands, and where to start · **Status:** current (2026-11-29) · **Tags:** [Xbox] [XDK] [Alchemy] [TrapTeam] [V]
 
 ## At a glance
 
@@ -239,6 +239,14 @@ Not tried: the pause ring's pages (options, the collection), the shops, the Skyl
 In a cutscene the game keeps unskippable (Buzz's talk and Sheep Creep's introduction in `level_313_tutorial`), Y skips
 the line being spoken and the cutscene plays fast to the next one; a cutscene the game skips itself is left to it.
 How: [dialogue_skip.md](../../../docs/engines/alchemy/dialogue_skip.md).
+
+## Online (2026-11-29) [TrapTeam] [V]
+Two players, each on their own computer, play one Trap Team game through Arkeyan Launcher's Online tab (version
+0.2.0). The spoken-line skip now reads the session's pads and counts guest time, so both games skip the same line on
+the same frame; before, the host skipped in its own game only and a slow session ended. Two instances on one Mac then
+kept every checkpoint equal in the tutorial while both played, at 30 and 60 FPS, on a slow network, through cuts and
+with one computer slowed: [netplay.md](../../../docs/runtime/host/netplay.md), "Trap Team". Not tried online yet:
+traps and villains, the skip in Buzz's talk, two real computers.
 
 ## Where to start
 - Build: `cmake -S . -B build-trapteam -G Ninja -DCMAKE_BUILD_TYPE=Release -DARKEYAN_GAME=trapteam`, then

@@ -28,7 +28,7 @@ The isolation block every run starts from, the fast recipe and the harness: [../
 | Variable | Effect |
 |---|---|
 | `ARKEYAN_HEADLESS=1` | no window/SDL video/dialogs (the launcher prints usage without a path) |
-| `ARKEYAN_PRESS="btn:sec[:hold],..."` | scripted pad presses: `start back a b x y up down left right`, `lup ldown lleft lright` (left stick); 150 ms unless a hold is given ([xbox360/input.md](../runtime/xbox360/input.md)) |
+| `ARKEYAN_PRESS="btn:sec[:hold],..."` | scripted pad presses: `start back a b x y up down left right`, `lup ldown lleft lright` (left stick); 150 ms unless a hold is given; seconds since launch, or of guest time in a deterministic run (`ARKEYAN_NETPLAY_DETERMINISTIC=1`), so a busy machine does not move them ([xbox360/input.md](../runtime/xbox360/input.md)) |
 | `ARKEYAN_PRESS2="btn:sec[:hold],..."` | the same script for the second controller (Player 2, XAM user 1), which then exists ([xbox360/input.md](../runtime/xbox360/input.md)) |
 | `ARKEYAN_PRESS_FILE=<file>` | presses read from lines appended to the file during the run (`a`, `lup:2`, `2 a` = pad 2); [`tools/regress/live_run.sh`](../../tools/regress/live_run.sh) wraps an isolated Giants run with it (another game: `LIVE_EXE`, `LIVE_ISO`); the first controller is connected from the start |
 | `ARKEYAN_LOG_SHADER=<hex hash>` | logs once where that pixel shader is first drawn (frame, primitive, vertex shader, target size) |

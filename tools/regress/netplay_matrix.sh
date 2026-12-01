@@ -4,29 +4,45 @@
 # slowed frame (ARKEYAN_NETPLAY_TEST_SLOW), then their checkpoint hashes, frame rates and logs compared.
 #
 #   tools/regress/netplay_matrix.sh <runtime executable> <disc .iso> <work dir> [--seconds N] [--fps 30|60]
-#       [--guest-exe <runtime executable>] [<case> ...]
+#       [--guest-exe <runtime executable>] [--level <name> --host-figure <dump> --guest-figure <dump>]
+#       [--host-env VAR=value]... [<case> ...]
 #
 # Cases (all when none is named): clean, rtt50, rtt150, rtt250, loss2, loss5, cut5, cut60, slow. Each side delays what it
 # sends by half the round trip. A case passes when every checkpoint both games reached is equal, neither session ended
 # before the run did, the frame rate holds (25 at 30 FPS, 50 at 60, except `slow` and the 250 ms case), a 5-second cut
 # reconnects, and a 70-second cut asks the player at the minute without ending, then reconnects. Results: <work
-# dir>/results.tsv. Every run is isolated (scratch settings, saves, data, collection, offscreen video, disk audio); no
-# figure is placed. `--guest-exe` runs the guest from another build: two CPUs on one Mac, an x86_64 build under Rosetta
-# against the arm64 one (docs/runtime/host/netplay.md, "A Mac and a Windows PC").
+# dir>/results.tsv. Every run is isolated (scratch settings, saves, data, collection, offscreen video, disk audio).
+# `--guest-exe` runs the guest from another build: two CPUs on one Mac, an x86_64 build under Rosetta against the arm64
+# one (docs/runtime/host/netplay.md, "A Mac and a Windows PC"). With figures, both players play (the same page,
+# "Giants"): each game starts in `--level`, a copy of its player's figure goes on its portal (the host's at 12 s, the
+# guest's at 16 s, player 2's seats), the host presses A through the menus, walks right and presses Y, the guest walks
+# left and presses A and X; give `--seconds 200` to play past the level's start. `--host-env` sets a variable on the
+# host alone (`ARKEYAN_GLYPHS_SCRIPT=ps5:8`: the host's buttons drawn for a PlayStation pad). The presses and the figures
+# count guest time (a deterministic run): a busy computer does not move them, so a rerun goes the same way to the level.
 set -euo pipefail
-[ $# -ge 3 ] || { sed -n 2,15p "$0"; exit 2; }
+[ $# -ge 3 ] || { sed -n 2,22p "$0"; exit 2; }
 exe=$1 iso=$2 work=$3
 shift 3
-seconds=70 fps=30 guest_exe="" cases=()
+seconds=70 fps=30 guest_exe="" level="" host_figure="" guest_figure="" host_env=() cases=()
 while [ $# -gt 0 ]; do
     case $1 in
         --seconds) seconds=$2; shift 2 ;;
         --fps) fps=$2; shift 2 ;;
         --guest-exe) guest_exe=$2; shift 2 ;;
+        --level) level=$2; shift 2 ;;
+        --host-figure) host_figure=$2; shift 2 ;;
+        --guest-figure) guest_figure=$2; shift 2 ;;
+        --host-env) host_env+=("$2"); shift 2 ;;
         *) cases+=("$1"); shift ;;
     esac
 done
 [ ${#cases[@]} -gt 0 ] || cases=(clean rtt50 rtt150 rtt250 loss2 loss5 cut5 cut60 slow)
+if [ -n "$host_figure$guest_figure" ] && { [ ! -f "$host_figure" ] || [ ! -f "$guest_figure" ]; }; then
+    echo "--host-figure and --guest-figure name two figure dumps" >&2
+    exit 2
+fi
+host_press=$(awk 'BEGIN { for (t = 4; t <= 70; t += 3.5) printf "a:%.1f,", t; for (t = 60; t <= 140; t += 6) printf "lright:%d:1.2,", t; for (t = 142; t <= 164; t += 2) printf "y:%d,", t }')
+guest_press=$(awk 'BEGIN { for (t = 22; t <= 150; t += 5) printf "lleft:%d:1.0,", t; for (t = 24; t <= 150; t += 7) printf "a:%d,", t; for (t = 30; t <= 150; t += 9) printf "x:%d,", t }')
 mkdir -p "$work"
 results="$work/results.tsv"
 printf 'case\tverdict\tdetail\n' > "$results"
@@ -64,7 +80,20 @@ run() {
         # Two builds report two platforms: both sides opt in, as two players with two systems would.
         [ -n "$guest_exe" ] && export ARKEYAN_NETPLAY_CROSS_PLATFORM=1
         [ "$slow" != 0 ] && export ARKEYAN_NETPLAY_TEST_SLOW="$slow"
-        if [ "$role" = host ]; then export ARKEYAN_NETPLAY_HOST=47660; else export ARKEYAN_NETPLAY_JOIN=127.0.0.1:47660; fi
+        [ -n "$level" ] && export ARKEYAN_LEVEL="$level"
+        local figure=$host_figure press=$host_press at=12
+        [ "$role" = join ] && figure=$guest_figure press=$guest_press at=16
+        if [ -n "$figure" ]; then
+            # A copy: the game writes the figure back.
+            cp "$figure" "$dir/collection/"
+            export ARKEYAN_FIGURES="$dir/collection" ARKEYAN_TOYBOX_SCRIPT="place=$(basename "$figure"):$at" ARKEYAN_PRESS="${press%,}"
+        fi
+        if [ "$role" = host ]; then
+            export ARKEYAN_NETPLAY_HOST=47660
+            for kv in ${host_env[@]+"${host_env[@]}"}; do export "$kv"; done
+        else
+            export ARKEYAN_NETPLAY_JOIN=127.0.0.1:47660
+        fi
         local bin=$exe
         [ "$role" = join ] && [ -n "$guest_exe" ] && bin=$guest_exe
         nice "$bin" "$iso" > "$dir/stderr.log" 2>&1 &
@@ -101,7 +130,8 @@ def load(path):
     except OSError:
         return {}
 a, b = load(sys.argv[1]), load(sys.argv[2])
-common = sorted(set(a) & set(b), key=int)
+# The last checkpoint both reached can come after the first game stopped: the other one is then playing alone.
+common = sorted(set(a) & set(b), key=int)[:-1]
 print(len(common), sum(a[k] != b[k] for k in common))
 EOF
 )

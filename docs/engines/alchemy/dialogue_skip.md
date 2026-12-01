@@ -1,6 +1,6 @@
 # Skipping spoken lines in the Alchemy games
 
-> **Purpose:** how an Alchemy game plays a spoken line inside a cutscene, and how the port lets the skip button skip the lines the game keeps unskippable · **Status:** current (2026-11-27) · **Tags:** [Alchemy] [TrapTeam]
+> **Purpose:** how an Alchemy game plays a spoken line inside a cutscene, and how the port lets the skip button skip the lines the game keeps unskippable · **Status:** current (2026-11-29) · **Tags:** [Alchemy] [TrapTeam]
 
 Code: [`engines/alchemy/dialogue_skip.cpp`](../../../engines/alchemy/dialogue_skip.cpp) (the hooks),
 [`engines/alchemy/dialogue_skip.h`](../../../engines/alchemy/dialogue_skip.h) (the rules, checked by
@@ -49,6 +49,17 @@ game gets 0.15 s after a press to start its own skip before the hook acts.
 
 The log says `[dialogue] line skipped at <s> s, the cutscene plays fast` and `[dialogue] the cutscene is back to its
 pace at <s> s`.
+
+## Online [V] (Trap Team, 2026-11-29)
+
+In an online session both games must skip the same line on the same frame. The hook reads the pads the game reads
+(`netplay::ReadPad`: both players' from the session, so either player's Y skips on both computers) and counts guest
+time (`netplay::TimerSeconds`: the virtual clock, which a slow computer does not stretch), not the host's own pad and
+wall clock. Before, the host's Y skipped a line in its own game only: in a session of
+`tools/regress/netplay_matrix.sh`'s `slow` case, the host skipped three lines from 152 s in, and at the next check 210
+blocks of the two games' memory differed, too many to repair, so the session ended
+([netplay.md](../../runtime/host/netplay.md), "Trap Team"). After, the hook's steps (a cutscene's hold, its lines, the
+presses) came at the same guest times on both computers, to the millisecond.
 
 ## Porting it to another Alchemy game
 

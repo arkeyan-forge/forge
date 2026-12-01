@@ -18,6 +18,15 @@ namespace netplay
         return deterministic ? EpochFileTime : now - age;
     }
 
+    // The seconds a host timer counts when what it times changes the game (Trap Team's spoken-line skip; a test's
+    // scripted presses and Toy Box items), from `elapsed` 100 ns intervals of guest time or the host's `hostSeconds`.
+    // Deterministic mode: guest time, since the two computers' wall clocks run apart and the change must land on the
+    // same frame on both (and in a replay, and on a computer too busy for the game's pace).
+    inline double TimerSeconds(bool deterministic, uint64_t elapsed, double hostSeconds)
+    {
+        return deterministic ? double(elapsed) / 10000000.0 : hostSeconds;
+    }
+
     // The bytes a deterministic run gives for the title's random requests (XNetRandom): SplitMix64 from a fixed seed, so
     // both computers, and a replay, give the same ones in the same order.
     inline constexpr uint64_t DeterministicRandomSeed = 0x9E3779B97F4A7C15ull;

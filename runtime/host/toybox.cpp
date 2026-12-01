@@ -7,6 +7,7 @@
 #include "host/mouse.h"
 #include "netplay/session_runtime.h"
 #include "host/toybox/online_banner.h"
+#include "netplay/clock.h"
 #include "netplay/session_end.h"
 #include "host/glyphs.h"
 #include "host/pad_map.h"
@@ -551,13 +552,15 @@ namespace
 
     // ARKEYAN_TOYBOX_CLOCK=frames: the script's times and its pad and key holds count the frames the game presented, 30 a
     // second, instead of the wall clock: a recorded route keeps its pace on a machine too busy for 30 fps, where the
-    // game itself slows down frame by frame.
+    // game itself slows down frame by frame. A deterministic run counts guest time (netplay::TimerSeconds).
     uint64_t ScriptClock()
     {
         static const bool frames = [] {
             const char* clock = arkeyanenv::Get("ARKEYAN_TOYBOX_CLOCK");
             return clock != nullptr && strcmp(clock, "frames") == 0;
         }();
+        if (netplay::Enabled())
+            return netplay::g_clock.Elapsed() * 100;
         return frames ? gpu::FramesPresented() * 1'000'000'000ull / 30 : SDL_GetTicksNS();
     }
 

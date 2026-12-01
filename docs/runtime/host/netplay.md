@@ -814,6 +814,48 @@ drops as too short.
 (`netplay-desync.rec`) to replay the session alone (`ARKEYAN_NETPLAY_REPLAY`); figure changes made during the session are not
 in it.
 
+## Step 7: the other games [Xbox] [Alchemy] [Giants] [TrapTeam]
+
+[V] **Giants.** Giants plays online with no code of its own: the lockstep, the state check and its repairs, the
+session's figures and the reconnection serve it as they serve SSA, and the launcher's Online tab is the same for every
+game. Measured on an M1 Pro, two Giants instances on one Mac, offscreen, both players playing
+(`tools/regress/netplay_matrix.sh --level level_213_tutotial --host-figure <dump> --guest-figure <dump> --seconds 200`:
+a figure on each portal, player 2's on its own seats, the host walking right and pressing Y, the guest walking left and
+pressing A and X): at 30 FPS, `clean`, `rtt250`, `loss5`, `cut5`, `cut60` and `slow` kept every checkpoint equal with
+no repair, both games reaching the level in each (112 to 175 checkpoints; 28 to 30 FPS, 22 with the slowed guest); at
+60 FPS, `clean`, `rtt150`, `cut5` and `slow` too (187 to 270 checkpoints). At 60 the two instances ran at 37 to 44 FPS
+beside other builds (a load of 13 to 100), under the matrix's 50: two games on one computer, not the session, since
+`slow` holds its pace and the session waits for the slower game. Before the matrix, single sessions: 0 checkpoints
+differed and none was repaired at 30 and 60 FPS (301 and 367 checkpoints), on a 150 ms round trip with 2 % loss,
+through a 5-second cut (reconnected after 7.2 s), with the guest an x86-64 build under Rosetta (two runs) and with the
+host's buttons drawn for a PlayStation pad (`--host-env ARKEYAN_GLYPHS_SCRIPT=ps5:8`): Giants redraws its button pictures
+in host textures (`GlyphTextures`), not in guest memory. Not checked yet: two real computers, a real portal, the
+challenge levels, a figure swapped mid-session.
+
+[V] **Trap Team.** Its first matrix went apart in `slow` only: from frame 2550 of the tutorial 34 checkpoints differed,
+then 210 blocks at once, too many to repair, and the session ended. The spoken-line skip
+(`engines/alchemy/dialogue_skip.cpp`) read the host's own pad and timed the line on the host's clock, so the host
+skipped lines in its own game only (three from 152 s in). It now reads the session's pads (`netplay::ReadPad`: either
+player's Y skips on both computers) and counts guest time (`netplay::TimerSeconds`, `runtime/netplay/clock.h`, checked
+in `ArkeyanNetplayTest`); its steps then came at the same guest times in both games, to the millisecond
+([dialogue_skip.md](../../engines/alchemy/dialogue_skip.md), "Online"). A host hook that changes the game must do the
+same: the session's inputs and guest time, never a local pad or the wall clock. The test presses (`ARKEYAN_PRESS`) and the
+Toy Box script count guest time too in a deterministic run: under load a run stayed at the title or went to another
+level, so a matrix did not replay the same game twice. Then `netplay_matrix.sh --level level_313_tutorial`, a figure
+on each portal: at 30 FPS the same six cases kept every checkpoint equal with no repair, both games reaching the level
+(89 to 179 checkpoints; 27 to 29 FPS, 18 with the slowed guest); at 60 FPS `clean`, `rtt150`, `cut5` and `slow` too
+(190 to 250 checkpoints; 36 to 43 FPS beside other builds). The matrix leaves out the last checkpoint both games
+reached: it can come after the first one stopped, the other then playing alone. Not checked yet: the line skip itself
+online (the scripted players do not reach Buzz's talk), traps and villains, two real computers, a figure swapped
+mid-session.
+
+[V] **Before the three last games.** Swap Force, SuperChargers and Imaginators redraw their button pictures in guest
+memory (`glyphs::MemoryImage`, `engines/alchemy/prompt_text.cpp`), for the pad each player holds: two players with two
+kinds of pad would write different pixels into the title's memory, and the state check would find them. A host thread
+writes them too (`WatchImages`, `runtime/host/glyphs.cpp`), every 250 ms or 2 s of the wall clock, so even two
+players with the same pad would see them land on different frames. Their online needs those images drawn from the
+lockstep frame, in one style for the session (or left out of the check), first.
+
 ## Testing a bad network
 
 With `ARKEYAN_NETPLAY_TEST=1`, set

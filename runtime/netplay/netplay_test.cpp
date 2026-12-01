@@ -73,6 +73,10 @@ namespace
             "host file times do not depend on the host clock");
         Check(
             netplay::HostFileTime(false, 5000, 1234) == 3766, "host file times follow the file's age outside netplay");
+        // A hook that changes the game on a timer (Trap Team's line skip) must count the same seconds on both computers.
+        Check(netplay::TimerSeconds(true, 25000000, 7.25) == 2.5 && netplay::TimerSeconds(true, 25000000, 99.0) == 2.5,
+            "a deterministic run's hooks count the virtual clock, whatever the host's");
+        Check(netplay::TimerSeconds(false, 25000000, 7.25) == 7.25, "hooks count the host's clock outside netplay");
         Check(netplay::TitleDiskSpace(true, 7, 3).capacity == 120ull << 30 &&
                   netplay::TitleDiskSpace(true, 9, 1).available == 100ull << 30,
             "a deterministic run's disk is the same whatever the host's");

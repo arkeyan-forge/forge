@@ -1,6 +1,6 @@
 # Skylanders: Giants (giants)
 
-> **Purpose:** which disc Giants needs, where the port stands, where to start, and the dated news of the port · **Status:** current (2026-10-28) · **Tags:** [Giants] [Alchemy]
+> **Purpose:** which disc Giants needs, where the port stands, where to start, and the dated news of the port · **Status:** current (2026-11-29) · **Tags:** [Giants] [Alchemy]
 
 ## At a glance
 
@@ -25,7 +25,8 @@ Giants plays from the title to Chapter 1 and through the level tour (78 of 91 le
 challenge levels the tour starts without their set-up). Every toy type and variant the disc defines works (level 15,
 hats, LightCore, the smart portal, Player 2 with scripted presses). Bink 2 movies are drawn; ultrawide (Hor+), fps
 limit 30/60 and HD texture packs work; shaders come from the disc (Arkeyan-Builder); the baseline is 2363 pipelines. It
-installs through Arkeyan Launcher (macOS tested). The dated entries, with the numbers: [history.md](history.md).
+installs through Arkeyan Launcher (macOS tested) and plays online, two players each on their own computer
+([netplay.md](../../../docs/runtime/host/netplay.md), "Giants"). The dated entries, with the numbers: [history.md](history.md).
 Feature by feature against SSA: [parity.md](parity.md); what is left: [100.md](100.md).
 
 ## Where to start
@@ -44,6 +45,11 @@ Feature by feature against SSA: [parity.md](parity.md); what is left: [100.md](1
 - `XMsgStartIORequest(0xFB, 0x000B0006)` is refused, about 2 per second; the `ARKEYAN_D3D_CAPTURE` log prints
   Resolve/DrawIndexed arguments with SSA's layout ([boot.md](boot.md)).
 - Real portals and a real LightCore with Giants; a full playthrough by people ([playtest.md](playtest.md)).
+
+## Online (2026-11-29) [Giants] [V]
+Two players, each on their own computer, play one Giants game through Arkeyan Launcher's Online tab, with no code of
+Giants' own (version 0.9.0). Two instances on one Mac kept every checkpoint equal while both played, at 30 and 60 FPS,
+on a slow network, through cuts, against an x86-64 build: [netplay.md](../../../docs/runtime/host/netplay.md), "Giants".
 
 ## The mouse in the game's menus (2026-11-25) [Giants] [V]
 The pointer works in the game's own menus whatever the mouse switch says: the title screens, the notices, CHOOSE PLAY,
