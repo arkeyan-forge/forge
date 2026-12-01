@@ -145,13 +145,14 @@ float4 GxPS(GxVarying input) : SV_Target
         for (int ch = 0; ch < 4; ++ch)
             konst[ch] = GxKonst((select >> (ch == 3 ? 9 : 4)) & 31, ch, ch == 3, k);
         int4 colour = GxCombine(ce, false, r, tex, ras, konst);
-        r.value[(ce >> 22) & 3].rgb = colour.rgb;
         int4 alpha = GxCombine(ae, true, r, tex, ras, konst);
-        r.value[(ae >> 22) & 3].a = alpha.a;
-        if (s + 1 == stages)
+        // Constant indices: Metal loses a store through a computed index when the alpha test discards.
+        for (uint i = 0; i < 4; ++i)
         {
-            r.value[0].rgb = r.value[(ce >> 22) & 3].rgb;
-            r.value[0].a = r.value[(ae >> 22) & 3].a;
+            if (i == ((ce >> 22) & 3) || (i == 0 && s + 1 == stages))
+                r.value[i].rgb = colour.rgb;
+            if (i == ((ae >> 22) & 3) || (i == 0 && s + 1 == stages))
+                r.value[i].a = alpha.a;
         }
     }
     int4 result = clamp(r.value[0], GxSplat(0), GxSplat(255));
