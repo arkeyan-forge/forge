@@ -1,3 +1,6 @@
 add_executable(SFLookAtTest look_at_test.cpp)
 target_include_directories(SFLookAtTest PRIVATE ..)
 arkeyan_add_tests(SFLookAtTest)
+add_executable(SFCollectCatchTest collect_catch_test.cpp)
+target_include_directories(SFCollectCatchTest PRIVATE ..)
+arkeyan_add_tests(SFCollectCatchTest)

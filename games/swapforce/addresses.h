@@ -83,6 +83,14 @@
 // recompiled code; the same address as the other Swap Force port's note, checked here.
 #define GAME_HOOK_FallCheck sub_82A4A828
 
+// The collectible manager's attract step (games/swapforce/collect_catch.cpp): (manager; f1 the time step) -> void, called
+// every frame by the manager's update sub_82985708 after the pickup scan sub_82985420. For each attracted pickup it moves
+// it `speed x dt` toward its player, adds the template's acceleration x dt to its speed and collects it (sub_82980EA8) when
+// what is left is within the template's collect radius. Found from the reflection field names of CCollectible and
+// CCollectibleData (their offset tables, read by the class registration sub_8242DD40) and the step read in the recompiled
+// code.
+#define GAME_HOOK_CollectAttract sub_829816E8
+
 // Havok Behavior's look-at modifier, its modify step (games/swapforce/look_at.cpp): (modifier, context, output; f1 the
 // time step) -> void, called every frame for each character whose behaviour graph turns its head toward a target. It moves
 // the look-at weight (+192) toward 1 (on) or 0 (off) by a fixed share per call, the on gain (+132) or the off gain (+136),
@@ -189,6 +197,12 @@ namespace game
     // byte as its last store (sub_829CAA90 ...).
     constexpr uint32_t FallCheckScaleOffset =
         104; // the float multiplying the stuck-falling threshold in a jump component
+    // The attract step's pickups (collect_catch.cpp): the manager's list at +24 (count +8, items +20); a CCollectible's
+    // template at +16, its attract target (a handle, 0 when not attracted) at +88 and its current speed at +92; a
+    // CCollectibleData's collect radius at +20.
+    constexpr uint32_t CollectAttractListOffset = 24, CollectListCountOffset = 8, CollectListItemsOffset = 20;
+    constexpr uint32_t PickupDataOffset = 16, PickupAttractTargetOffset = 88, PickupAttractSpeedOffset = 92;
+    constexpr uint32_t PickupCollectRadiusOffset = 20;
     constexpr uint32_t LookAtOnGainOffset = 132, LookAtOffGainOffset = 136; // hkbLookAtModifier's per-call gains
     constexpr uint32_t SaveTaskDone = 0x8320ABC1;
     constexpr uint32_t SaveTaskBusyOffset = 185, SaveTaskThreadOffset = 188, ThreadRunningOffset = 16;
