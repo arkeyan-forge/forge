@@ -246,6 +246,8 @@ Alpha rejection uses both comparisons and AND/OR/XOR/XNOR. Depth tests/writes, c
 including reverse subtraction use pipelines cached by state. Plume has no portable logic-operation state: those draws
 read back colour/depth, run the reference rasteriser and restore both targets before subsequent GPU work.
 A pipeline that cannot be created uses the same reference fallback.
+The shader writes TEV registers through constant indices only: on Apple Silicon, Metal lost a store through a computed
+index once the alpha test could discard, so the test saw alpha 0 while the output kept the right value.
 
 Textures use the existing GX decoders. A bounded cache keys address, size, format and TLUT binding; each use hashes the
 encoded bytes and relevant palette entries. Memory rewrites re-decode and upload in command order. BP TLUT loads snapshot
