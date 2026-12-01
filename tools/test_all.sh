@@ -78,7 +78,14 @@ build_and_test() { # <section> <build dir> <cmake args...>
     [ "$section" != ssa ] && tests=$(printf '%s\n' $tests | grep -vx ArkeyanRuntimeLauncherTest)
     echo "== $section: build ($dir)"
     t=$SECONDS
-    [ -f "$dir/build.ninja" ] || cmake -S . -B "$dir" -G Ninja -DCMAKE_BUILD_TYPE=Release "$@" > "$work/$section-cmake.log" 2>&1
+    if [ ! -f "$dir/build.ninja" ] &&
+        ! cmake -S . -B "$dir" -G Ninja -DCMAKE_BUILD_TYPE=Release "$@" > "$work/$section-cmake.log" 2>&1; then
+        # CMake prints the reason indented, over one or more lines after "CMake Error at ...".
+        reason=$(awk '/^CMake Error/ { e = 1; next } e && /^  / { sub(/^ +/, ""); r = r (r ? " " : "") $0; next }
+            e { exit } END { print r }' "$work/$section-cmake.log" | cut -c1-200)
+        row "$section" "build" FAIL "cmake: ${reason:-see $work/$section-cmake.log}"
+        return 1
+    fi
     # shellcheck disable=SC2086
     if nice cmake --build "$dir" -j2 --target $targets $tests > "$work/$section-build.log" 2>&1; then
         row "$section" "build" PASS "$((SECONDS - t)) s"

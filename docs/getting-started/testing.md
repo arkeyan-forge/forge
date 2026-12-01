@@ -98,7 +98,8 @@ is in git):
 3. Giants' game data: `private/giants/ppc/` (with `shader_cache.cpp`). `prepare_game.sh` does not prepare Giants: copy
    `private/giants/` from another clone, or generate it as in [../porting/day1.md](../porting/day1.md) (XenonRecomp on
    `games/giants/config/Giants.toml`, then `ARKEYAN_GAME=giants tools/shaders/build_cache.sh "<Giants disc>.iso" <dump dir>`).
-   CMake reads `private/<game>/ppc/` (`ARKEYAN_PPC_DIR`).
+   CMake reads `private/<game>/ppc/` (`ARKEYAN_PPC_DIR`); without it the configure stops with "The game code is not
+   translated", and `test_all.sh` shows that reason in the section's `build` row.
 4. FFmpeg: a host build builds the minimal LGPL FFmpeg into each new build folder on its first configure (~1 min);
    `-DARKEYAN_FFMPEG_ROOT=<prefix>` reuses one built with `tools/ffmpeg/build.sh`. The Windows and Linux scripts keep
    theirs in `private/ffmpeg/<target>/`.
