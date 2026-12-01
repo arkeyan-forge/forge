@@ -13,6 +13,7 @@
 #include "netplay/session_settings.h"
 #include "host/portal.h"
 #include "kernel/video.h"
+#include "game.h"
 #include "vfs.h"
 #include <image.h>
 #include <random>
@@ -404,6 +405,12 @@ namespace netplay
                     const char* skip = arkeyanenv::Get("ARKEYAN_NETPLAY_HASH_SKIP");
                     if (!ParseSkips(skip ? skip : "", skips, error))
                         Refuse(error.c_str());
+                    for (const auto& [begin, end] : game::Current().stateCheckSkips)
+                        if (AddSkip(skips, { begin, end }))
+                            fprintf(stderr,
+                                "[netplay] left out of the state check (the game's uninitialised copies): "
+                                "%08x-%08x\n",
+                                begin, end);
                     std::vector<uint8_t> headers(std::min(size_t(PPC_IMAGE_SIZE), size_t(1 << 20)));
                     for (size_t i = 0; i < headers.size(); ++i)
                         headers[i] = g_memory.Read<uint8_t>(PPC_IMAGE_BASE + uint32_t(i));

@@ -7,6 +7,7 @@
 #include "host/portal_prompt.h"
 #include <string>
 #include <string_view>
+#include <utility>
 
 extern const GameInfo g_gameInfo; // the game's table entry: games/<id>/info.cpp
 
@@ -149,6 +150,10 @@ namespace game
         // The game's menu hooks take the pointer (mouse::Menu().Take()): hovering an item gives it the focus, a click
         // picks it. False: the mouse does nothing in the game's menus.
         bool menuPointer = false;
+        // Guest memory an online session leaves out of its state check ([begin, end) pairs): fields the game fills every
+        // frame from a stack object it never initialised there, whose leftover bytes differ between two computers
+        // without changing the game (docs/runtime/host/netplay.md, "Two slow games"). Empty: none known.
+        std::span<const std::pair<uint32_t, uint32_t>> stateCheckSkips = {};
     };
 
     // The adapter of the game being built, defined by games/<id>/adapter.cpp.

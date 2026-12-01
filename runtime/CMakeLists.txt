@@ -431,6 +431,10 @@ target_include_directories(ArkeyanReadFullyTest PRIVATE .)
 add_executable(ArkeyanHeapViewTest gpu/heap_view_test.cpp)
 target_include_directories(ArkeyanHeapViewTest PRIVATE .)
 
+# The float rules of an online session between two systems: no fused a*b+c, FFmpeg's tables with the same bits on
+# every computer (docs/runtime/host/netplay.md, "A Mac and a Windows PC"): ./ArkeyanFloatRulesTest
+add_executable(ArkeyanFloatRulesTest netplay/float_rules_test.cpp)
+
 # The perf log's clock counts nanoseconds: ./ArkeyanClockTest
 add_executable(ArkeyanClockTest platform/clock_test.cpp)
 target_include_directories(ArkeyanClockTest PRIVATE .)

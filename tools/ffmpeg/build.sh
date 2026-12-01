@@ -43,6 +43,16 @@ fi
 
 SOURCE=$WORK/ffmpeg-$VERSION
 [ -d "$SOURCE" ] || tar -xf "$ARCHIVE" -C "$WORK"
+# An online session between two systems needs the same decoded samples on both: the files that compute FFmpeg's
+# start-up tables take sine and cosine from arkeyan_trig.h, not from the C library (whose results differ in the last bit
+# between macOS, glibc and Windows). Done once per unpacked source; the tables come out as the macOS library made them.
+cp "$ROOT/tools/ffmpeg/arkeyan_trig.h" "$SOURCE/libavutil/arkeyan_trig.h"
+for file in libavutil/tx_template.c libavcodec/wmaprodec.c libavcodec/sinewin_tablegen.h; do
+    if ! grep -q 'arkeyan_trig.h' "$SOURCE/$file"; then
+        { echo '#include "libavutil/arkeyan_trig.h"'; cat "$SOURCE/$file"; } > "$SOURCE/$file.new"
+        mv "$SOURCE/$file.new" "$SOURCE/$file"
+    fi
+done
 [ "$TARGET" != source ] || exit 0
 mkdir -p "$PREFIX"
 PREFIX=$(cd "$PREFIX" && pwd)
@@ -61,6 +71,10 @@ set -- \
     --enable-decoder=wmapro \
     --disable-pthreads --disable-w32threads --disable-os2threads \
     --disable-debug
+
+# The decoder's float code computed the same way on every compiler: no fused multiply-add (arm64 compilers fuse a*b+c by
+# default, x86-64 ones without FMA cannot), so a Mac and a Windows PC decode the same samples.
+set -- "$@" --extra-cflags=-ffp-contract=off
 
 if command -v nasm > /dev/null; then
     set -- "$@" --x86asmexe=nasm

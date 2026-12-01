@@ -66,9 +66,13 @@ PY
         # libc++ and libunwind of llvm-mingw, found by Wine on WINEPATH (Z: is Wine's /).
         export WINEPATH="Z:$(printf '%s' "$toolchain/x86_64-w64-mingw32/bin" | tr / '\\')"
         export CPATH=/work/src/cmake/toolchains/mingw-case
+        # The x86-64 baseline instead of the kit's btver2: Rosetta runs some of clang's AVX code wrongly, so an AVX
+        # test result here says nothing (ArkeyanUpscaleTest failed under Rosetta and passed under QEMU, one binary).
+        # The toolchain sets the flags at a build folder's first configure only: one made before keeps btver2.
+        grep -qs -e '-march=x86-64 ' /work/build/CMakeCache.txt || rm -f /work/build/CMakeCache.txt
         cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARKEYAN_WERROR=ON -DARKEYAN_TESTS_ONLY=ON \
             -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/x86_64-w64-mingw32-clang.cmake -DLLVM_MINGW_ROOT="$toolchain" \
-            -DCMAKE_CROSSCOMPILING_EMULATOR=wine
+            -DARKEYAN_MINGW_MARCH=x86-64 -DCMAKE_CROSSCOMPILING_EMULATOR=wine
         cmake --build /work/build --parallel 4
         # Also left out under Wine (2026-11-15), each passing on Windows and run natively by the macos job: file locks
         # and sharing modes (Collection, VersionResource), and Rosetta refusing the write watch's exception path

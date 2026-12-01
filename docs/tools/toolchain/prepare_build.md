@@ -27,7 +27,9 @@ Derives everything the runtime build needs from the player's disc, on the build 
 | `ARKEYAN_KIT_BUILD=ON` (only `make_kit.sh`) | a build for players: no `.dev` bundle id, no disc icon or Windows version resource (they come from the disc, at the player's build), no checkout path (the runtime is configured against stub `ppc` headers with empty sources: `-DARKEYAN_PPC_DIR=<build>/stub-ppc`) |
 | `ARKEYAN_UWP` (set by the UWP toolchain file) | UWP host instead of SDL |
 | project version | `project(ArkeyanRuntime VERSION 0.1.0)`; `ARKEYAN_VERSION` (= `PROJECT_VERSION`) appears in `--version`, the window title and the `[version]` log line |
-| `ARKEYAN_UWP_MARCH` (`btver2` default, or `x86-64-v3` for a Series-only package; also an env var) | CPU baseline; v3 adds `-ffp-contract=off`, `host/uwp/cpu_check.cpp` makes an Xbox One exit cleanly with the reason in the log |
+| `ARKEYAN_UWP_MARCH` (`btver2` default, or `x86-64-v3` for a Series-only package; also an env var) | CPU baseline; `host/uwp/cpu_check.cpp` makes an Xbox One exit cleanly with the reason in the log |
+| `ARKEYAN_MINGW_MARCH` (`btver2` default; also an env var) | the Windows desktop CPU baseline; the checks (`tools/ci/job.sh`) build their Windows tests with `x86-64`, as Rosetta runs some of clang's AVX code wrongly |
+| every target | `-ffp-contract=off` (`CMakeLists.txt`): no fused multiply-add the code does not ask for, so a Mac and a Windows PC compute the same ([netplay.md](../../runtime/host/netplay.md), "A Mac and a Windows PC") |
 | `LLVM_MINGW_ROOT` | the llvm-mingw 20260922 ucrt release (Windows/UWP cross builds) |
 | toolchains | `cmake/toolchains/x86_64-w64-mingw32-clang.cmake` (Windows desktop, `-march=btver2`), `cmake/toolchains/uwp-x64-llvm-mingw.cmake` (Xbox: `--appcontainer`, static libc++/libunwind/winpthreads, umbrella libs windowsapp/ucrtapp) |
 | `CMAKE_OSX_DEPLOYMENT_TARGET` | distribution builds: 11.0 or 13.0, with `ArkeyanRecompLib` and SDL built with the same target |

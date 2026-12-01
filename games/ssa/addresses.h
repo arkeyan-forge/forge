@@ -87,6 +87,10 @@ namespace game
     constexpr uint32_t PadButtons = 0x82BC8DE8 + 148, PadStride = 252, PadConnected = 140, PadCount = 4;
     constexpr uint32_t SkipMask = 0x82C4DAA8 + 244;
     constexpr uint32_t PausedFlag = 0x82C569B0 + 56, MenuState = 0x82C58EE0 + 172;
+    // Two copies of one object that sub_828F3C18 and sub_828578E8 make every frame (sub_8215A890) from a stack object
+    // sub_829025D0 fills only in part: one word of each is whatever the stack held there, different from one run to the
+    // next (two runs of one x86-64 build differ there from frame 21, and nowhere else).
+    constexpr uint32_t UninitialisedCopyA = 0x82C5C5DC, UninitialisedCopyB = 0x82C8022C;
     // The hero's controls are locked while the word at ControlLocks (one bit per reason: 0x10000 the level script's
     // game_lock_control, 0x100000 a text box that freezes the hero) or the byte at ControlLockCount is not 0.
     constexpr uint32_t ControlLocks = 0x82CA3700 + 80, ControlLockCount = 0x82CA3700 + 116;

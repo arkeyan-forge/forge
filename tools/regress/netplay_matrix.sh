@@ -3,22 +3,26 @@
 # one game on this computer, in lockstep over the loopback, each run with a simulated network (ARKEYAN_NETPLAY_TEST_NET) or a
 # slowed frame (ARKEYAN_NETPLAY_TEST_SLOW), then their checkpoint hashes, frame rates and logs compared.
 #
-#   tools/regress/netplay_matrix.sh <runtime executable> <disc .iso> <work dir> [--seconds N] [--fps 30|60] [<case> ...]
+#   tools/regress/netplay_matrix.sh <runtime executable> <disc .iso> <work dir> [--seconds N] [--fps 30|60]
+#       [--guest-exe <runtime executable>] [<case> ...]
 #
 # Cases (all when none is named): clean, rtt50, rtt150, rtt250, loss2, loss5, cut5, cut60, slow. Each side delays what it
 # sends by half the round trip. A case passes when every checkpoint both games reached is equal, neither session ended
 # before the run did, the frame rate holds (25 at 30 FPS, 50 at 60, except `slow` and the 250 ms case), a 5-second cut
-# reconnects, and a 70-second cut asks the player at the minute without ending, then reconnects. Results: <work dir>/results.tsv. Every run is isolated
-# (scratch settings, saves, data, collection, offscreen video, disk audio); no figure is placed.
+# reconnects, and a 70-second cut asks the player at the minute without ending, then reconnects. Results: <work
+# dir>/results.tsv. Every run is isolated (scratch settings, saves, data, collection, offscreen video, disk audio); no
+# figure is placed. `--guest-exe` runs the guest from another build: two CPUs on one Mac, an x86_64 build under Rosetta
+# against the arm64 one (docs/runtime/host/netplay.md, "A Mac and a Windows PC").
 set -euo pipefail
-[ $# -ge 3 ] || { sed -n 2,14p "$0"; exit 2; }
+[ $# -ge 3 ] || { sed -n 2,15p "$0"; exit 2; }
 exe=$1 iso=$2 work=$3
 shift 3
-seconds=70 fps=30 cases=()
+seconds=70 fps=30 guest_exe="" cases=()
 while [ $# -gt 0 ]; do
     case $1 in
         --seconds) seconds=$2; shift 2 ;;
         --fps) fps=$2; shift 2 ;;
+        --guest-exe) guest_exe=$2; shift 2 ;;
         *) cases+=("$1"); shift ;;
     esac
 done
@@ -55,11 +59,15 @@ run() {
             ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_PORTAL=emulated ARKEYAN_SKIP_MOVIES=1 \
             ARKEYAN_NETPLAY_DETERMINISTIC=1 ARKEYAN_NETPLAY_DELIVERY=frame ARKEYAN_NETPLAY_SCHEDULE=cooperative \
             ARKEYAN_NETPLAY_PASSWORD=matrix ARKEYAN_NETPLAY_FPS="$fps" ARKEYAN_NETPLAY_TEST=1 \
-            ARKEYAN_NETPLAY_HASH="$dir/hash.txt" ARKEYAN_NETPLAY_HASH_EVERY=30
+            ARKEYAN_NETPLAY_HASH="$dir/hash.txt" ARKEYAN_NETPLAY_HASH_EVERY=30 ARKEYAN_NETPLAY_DESYNC_DUMP="$dir/desync.blk"
         [ -n "$net" ] && export ARKEYAN_NETPLAY_TEST_NET="$net"
+        # Two builds report two platforms: both sides opt in, as two players with two systems would.
+        [ -n "$guest_exe" ] && export ARKEYAN_NETPLAY_CROSS_PLATFORM=1
         [ "$slow" != 0 ] && export ARKEYAN_NETPLAY_TEST_SLOW="$slow"
         if [ "$role" = host ]; then export ARKEYAN_NETPLAY_HOST=47660; else export ARKEYAN_NETPLAY_JOIN=127.0.0.1:47660; fi
-        nice "$exe" "$iso" > "$dir/stderr.log" 2>&1 &
+        local bin=$exe
+        [ "$role" = join ] && [ -n "$guest_exe" ] && bin=$guest_exe
+        nice "$bin" "$iso" > "$dir/stderr.log" 2>&1 &
         local pid=$!
         (sleep "$seconds"; kill "$pid" 2>/dev/null || true; sleep 5; kill -9 "$pid" 2>/dev/null || true) &
         wait "$pid" || true
