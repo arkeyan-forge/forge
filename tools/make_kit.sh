@@ -123,7 +123,7 @@ version=${KIT_VERSION:-${LAUNCHER_TAG:-$(git describe --tags --match 'v[0-9]*' 2
 version=${version#v}
 # Static libraries are byte-identical between the games' builds only if archives carry no timestamps (Apple's ar).
 export ZERO_AR_DATE=1
-# Nothing of this machine in a kit: every compile maps the checkout's path to ".", so neither __FILE__ nor debug
+# Nothing of this machine in a kit: every compile and assembly maps the checkout's path to ".", so neither __FILE__ nor debug
 # info nor an assert message holds it (tools/kit_scan.sh checks the result).
 maps="-ffile-prefix-map=$root=. -fmacro-prefix-map=$root=. -fdebug-prefix-map=$root=."
 revision=$(git rev-parse --short HEAD)$(git diff --quiet HEAD -- . || echo -dirty)
@@ -213,13 +213,13 @@ build_tools() { # <build dir> <extra C++ flags for XenosRecomp> <cmake args...>
     # emits the wrappers, the form the macOS-built game code always had (tested on every platform).
     # shellcheck disable=SC2086
     cmake -S . -B "$b/tools" -G Ninja $launchers -DCMAKE_BUILD_TYPE=Release -DARKEYAN_FFMPEG=ON -DARKEYAN_TOOLS_ONLY=ON \
-        -DARKEYAN_KIT_VERSION="$version" -DCMAKE_C_FLAGS="$maps ${tool_flags:-}" -DCMAKE_CXX_FLAGS="-UXENON_RECOMP_USE_ALIAS $maps ${tool_flags:-}" "$@" \
+        -DARKEYAN_KIT_VERSION="$version" -DCMAKE_C_FLAGS="$maps ${tool_flags:-}" -DCMAKE_ASM_FLAGS="$maps" -DCMAKE_CXX_FLAGS="-UXENON_RECOMP_USE_ALIAS $maps ${tool_flags:-}" "$@" \
         > "$b/tools-cmake.log" 2>&1 || { tail -20 "$b/tools-cmake.log"; exit 1; }
     nice ninja -C "$b/tools" -j"$jobs" Arkeyan-Builder XenonRecomp > "$b/tools-build.log" 2>&1 ||
         { tail -30 "$b/tools-build.log"; exit 1; }
     # shellcheck disable=SC2086
     cmake -S thirdparty/XenosRecomp -B "$b/xenos" -G Ninja $launchers -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE=-O2 -DCMAKE_SKIP_BUILD_RPATH=ON \
-        -DCMAKE_C_FLAGS_RELEASE=-O2 -DBUILD_SHARED_LIBS=OFF -DCMAKE_C_FLAGS="$maps ${tool_flags:-}" -DCMAKE_CXX_FLAGS="$xenos_flags $maps ${tool_flags:-}" "$@" \
+        -DCMAKE_C_FLAGS_RELEASE=-O2 -DBUILD_SHARED_LIBS=OFF -DCMAKE_C_FLAGS="$maps ${tool_flags:-}" -DCMAKE_ASM_FLAGS="$maps" -DCMAKE_CXX_FLAGS="$xenos_flags $maps ${tool_flags:-}" "$@" \
         ${xenos_link:+-DCMAKE_EXE_LINKER_FLAGS="$xenos_link"} > "$b/xenos-cmake.log" 2>&1 || { tail -20 "$b/xenos-cmake.log"; exit 1; }
     nice ninja -C "$b/xenos" -j"$jobs" XenosRecomp > "$b/xenos-build.log" 2>&1 || { tail -30 "$b/xenos-build.log"; exit 1; }
 }
