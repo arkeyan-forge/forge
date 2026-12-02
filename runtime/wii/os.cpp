@@ -6,7 +6,7 @@
 #include "wii/video.h"
 #include "host/env.h"
 #include "kernel/guest_format.h"
-#include "ppc_context.h"
+#include <ppc_context.h>
 #include <atomic>
 #include <cstdio>
 #include <cstring>

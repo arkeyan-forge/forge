@@ -13,7 +13,7 @@ import zipfile
 
 TARGETS = ("windows-x64", "macos-arm64", "linux-x64")
 NAMES = tuple(f"skylanders-kit-{target}.zip" for target in TARGETS)
-GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators")
+GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing")
 
 
 def require(condition, message):
@@ -95,7 +95,7 @@ def inventory(path):
             require(separator and key not in metadata, "malformed kit metadata")
             metadata[key] = value
         require(metadata.get("platform") == root.removeprefix("skylanders-kit-"), "wrong kit platform")
-        require(metadata.get("games", "").split(",") == list(GAMES), "kit must contain all six games in order")
+        require(metadata.get("games", "").split(",") == list(GAMES), "kit must contain every game in order")
         require(metadata.get("layout_record") == "1", "candidate needs layout_record=1")
         require(metadata.get("kit_format") == "2", "candidate needs kit_format=2")
         require(not any(key.startswith(("ppc_config_sha256.", "ppc_policy_sha256."))
