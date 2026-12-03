@@ -857,17 +857,25 @@ host's buttons drawn for a PlayStation pad (`--host-env ARKEYAN_GLYPHS_SCRIPT=ps
 in host textures (`GlyphTextures`), not in guest memory. Not checked yet: two real computers, a real portal, the
 challenge levels, a figure swapped mid-session.
 
-[V] **Giants at 30 FPS played at half speed online (fixed 2026-12-03).** Giants presents at every blank (interval 1),
-and at a 30 FPS limit the runtime shows every second frame (`presentsAtEveryBlank`); the session's clock advanced by the
-interval the game asked for, one sixtieth of a second a frame, while each frame stayed two blanks on screen. The game
-steps by the time it measures, so it ran at half speed, and the sound was granted half its periods; both games went the
-same way, so every checkpoint stayed equal and the matrix passed. The clock and the audio now follow the blanks the
-frame is shown for (`FlipBlanks`, `runtime/kernel/frame_limiter.h`, checked in `ArkeyanFrameLimiterTest`); at 60 nothing
-changes for Giants, nor for the games that ask for interval 2 at 30. Measured on a Windows PC (two kit-built Giants,
-offscreen, `netplay_matrix.sh clean`, the same presses): from the tutorial's start to Gill Grunt's arrival, 108.6 s at
-30 FPS before, 61.6 s after, 56.8 s at 60; the tutorial started 55.1 s, 29.8 s and 29.7 s after launch. A title that asks
-for interval 2 shown at every blank (SSA at 60) counted two sixtieths a frame: it now counts one, as its offline clock
-does [?] (SSA not run online since: no disc on that PC).
+[V] **At 30 FPS the games that present at every blank played at half speed online (fixed 2026-12-04).** Giants and
+Trap Team present at every blank (interval 1), and at a 30 FPS limit the runtime shows every second frame
+(`presentsAtEveryBlank`); the session's clock advanced by the interval the game asked for, one sixtieth of a second a
+frame, while each frame stayed two blanks on screen. The games step by the time they measure, so they ran at half
+speed, and the sound was granted half its periods; both games went the same way, so every checkpoint stayed equal and
+the matrix passed. The clock and the audio now follow the blanks the frame is shown for (`FlipBlanks`,
+`runtime/kernel/frame_limiter.h`, checked in `ArkeyanFrameLimiterTest`); at 60 nothing changes, nor for the games that
+ask for interval 2 at 30. Measured on a Windows PC (two kit-built games, offscreen, `netplay_matrix.sh clean`, the same
+presses in guest time):
+
+| | 30 FPS before | 30 FPS after | 60 FPS |
+|---|---|---|---|
+| Giants: the tutorial starts after launch | 55.1 s | 29.8 s | 29.7 s |
+| Giants: from the tutorial's start to Gill Grunt's arrival | 108.6 s | 61.6 s | 56.8 s |
+| Trap Team: the tutorial starts after launch | 55.9 s | 30.8 s | 31.1 s |
+| Trap Team: the tutorial's intro (its start to the first save) | 66.9 s | 36.0 s | 39.4 s |
+
+A title that asks for interval 2 shown at every blank (SSA at 60) counted two sixtieths a frame: it now counts one, as
+its offline clock does [?] (SSA not run online since: no disc on that PC).
 
 [V] **Trap Team.** Its first matrix went apart in `slow` only: from frame 2550 of the tutorial 34 checkpoints differed,
 then 210 blocks at once, too many to repair, and the session ended. The spoken-line skip
