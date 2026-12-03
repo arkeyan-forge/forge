@@ -56,7 +56,7 @@ namespace netplay
             case PacketType::Ping:
             case PacketType::Pong:
             case PacketType::Ready: return 8;
-            case PacketType::Frames: return count <= 8 ? 34 + size_t(count) * 29 : 0;
+            case PacketType::Frames: return count <= MaxFramesInFlight ? 34 + size_t(count) * 29 : 0;
             case PacketType::End: return 25;
             case PacketType::Event: return 26 + (dump ? 1024 : 0);
             case PacketType::BlockList:
@@ -509,6 +509,6 @@ namespace netplay
     uint32_t ChooseDelay(uint64_t roundTripMs, uint32_t fps)
     {
         const uint64_t bounded = std::min(roundTripMs, uint64_t(16000));
-        return uint32_t(std::clamp((bounded * fps + 1999) / 2000 + 1, uint64_t(1), uint64_t(8)));
+        return uint32_t(std::clamp((bounded * fps + 1999) / 2000 + 1, uint64_t(1), uint64_t(MaxInputDelay)));
     }
 }

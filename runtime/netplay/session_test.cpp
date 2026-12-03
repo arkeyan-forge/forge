@@ -543,6 +543,59 @@ namespace
         }
     }
 
+    // A 350 ms round trip at 60 FPS needs more than 8 frames of delay: once it has climbed, neither game waits.
+    void LongRoundTrip()
+    {
+        using namespace netplay;
+        const auto ms = [] {
+            return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch())
+                    .count());
+        };
+        Link link;
+        const auto configure = [&](bool host) {
+            auto config = Config(host);
+            config.hello.fps = 60;
+            config.delay = 0;
+            config.timeoutMs = 100000;
+            config.adaptiveDelay = true;
+            return config;
+        };
+        NetSim sim;
+        sim.delayMs = 175;
+        Session host(configure(true), SimulateNetwork(std::make_unique<Wire>(link, 0), sim, ms));
+        Session guest(configure(false), SimulateNetwork(std::make_unique<Wire>(link, 1), sim, ms));
+        Check(host.WaitReady() && guest.WaitReady(), "ready over a long round trip");
+        constexpr uint64_t Frames = 600, Settled = 300;
+        std::vector<std::pair<uint16_t, uint16_t>> seen[2];
+        uint64_t settledWaitMs[2] = {};
+        const auto play = [&](Session& session, size_t seat) {
+            seen[seat].resize(Frames);
+            InputFrame pads;
+            for (uint64_t frame = 0; frame < Frames; ++frame)
+            {
+                std::this_thread::sleep_for(std::chrono::microseconds(16667));
+                const uint64_t start = ms();
+                Check(session.Exchange(frame, Pad(frame, seat), pads), "long round trip exchange");
+                if (frame >= Settled)
+                    settledWaitMs[seat] += ms() - start;
+                seen[seat][frame] = { pads[0].state.buttons, pads[1].state.buttons };
+            }
+        };
+        std::jthread a([&] { play(host, 0); });
+        play(guest, 1);
+        a.join();
+        Check(seen[0] == seen[1], "both games read the same pads over a long round trip");
+        fprintf(stderr, "long round trip: delay %u/%u, waited %llu/%llu ms in the last %llu frames\n", host.Delay(),
+            guest.Delay(), static_cast<unsigned long long>(settledWaitMs[0]),
+            static_cast<unsigned long long>(settledWaitMs[1]), static_cast<unsigned long long>(Frames - Settled));
+        Check(host.Delay() > 8 && guest.Delay() > 8, "the delay climbs past 8 frames");
+        // Before the larger limits each game waited about 8 s here; a little jitter of the threads stays far below.
+        Check(settledWaitMs[0] < 1000 && settledWaitMs[1] < 1000, "once settled, neither game keeps waiting");
+        host.Stop();
+        guest.Stop();
+    }
+
     // The side that runs ahead slows a little every 30 frames; the pads both games read stay the same.
     void BalancedAdvantage()
     {
@@ -918,6 +971,7 @@ int main()
     OnlineMenuAndStats();
     Reconnection();
     AdaptiveDelay();
+    LongRoundTrip();
     BalancedAdvantage();
     SlowPeer();
     RemoteDeparture();
@@ -932,7 +986,7 @@ int main()
             link.chaos = chaos;
             Run(std::make_unique<Wire>(link, 0), std::make_unique<Wire>(link, 1), desync);
         }
-    for (uint32_t delay = 1; delay <= 8; ++delay)
+    for (uint32_t delay = 1; delay <= MaxInputDelay; ++delay)
     {
         Link link;
         link.chaos = true;

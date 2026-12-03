@@ -24,6 +24,10 @@ int main()
     Check(!OnlineChipShown(stats), "a round trip under the threshold shows no chip");
     stats.roundTripMs = 180;
     Check(OnlineChipShown(stats), "a slow round trip shows the chip");
+    stats.delay = LateInputDelay;
+    Check(!OnlineChipLate(stats), "a delay the game has always allowed keeps the chip's mark orange");
+    stats.delay = LateInputDelay + 1;
+    Check(OnlineChipLate(stats), "a longer delay turns the chip's mark red");
     stats.waiting = true;
     stats.waitedMs = WaitingBannerMs - 1;
     Check(OnlineBannerOf(stats) == OnlineBanner::None, "a short hold passes unseen");

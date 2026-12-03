@@ -19,6 +19,8 @@ namespace toybox
     inline constexpr uint64_t WaitingBannerMs = 3000;
     // The chip shows from this round trip on: the input delay is then three frames or more at 30 FPS.
     inline constexpr uint64_t SlowRoundTripMs = 120;
+    // Above this input delay the chip's mark turns red: the player's own presses come noticeably late.
+    inline constexpr uint32_t LateInputDelay = 8;
 
     inline OnlineBanner OnlineBannerOf(const netplay::SessionStats& stats)
     {
@@ -37,6 +39,10 @@ namespace toybox
     inline bool OnlineChipShown(const netplay::SessionStats& stats)
     {
         return !OnlineBannerShown(stats) && stats.roundTripMs >= SlowRoundTripMs;
+    }
+    inline bool OnlineChipLate(const netplay::SessionStats& stats)
+    {
+        return OnlineChipShown(stats) && stats.delay > LateInputDelay;
     }
     // Seconds left before the question, for the Lost banner's countdown.
     inline uint64_t OnlineSecondsLeft(const netplay::SessionStats& stats)

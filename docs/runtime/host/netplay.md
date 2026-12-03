@@ -58,7 +58,7 @@ loops) as yield points; the step-0 probe finds any loop that hangs.
 
 ## 4. Desyncs, input delay, rollback
 - **Desync detection**: every 30 frames, each PC hashes the game's state (the guest heaps, without the render-only
-  memory a game's hook marks: what the host GPU computed for the game's CPU) and sends it with its inputs; 8 frames
+  memory a game's hook marks: what the host GPU computed for the game's CPU) and sends it with its inputs; 15 frames
   later, when the other player's hash has come, they are compared, so no game holds for it. On a mismatch both games
   hold at that frame while the guest sends its block hashes.
   With identical layouts and at most 64 different blocks, the host supplies their hashed bytes and both verify the
@@ -430,7 +430,7 @@ ends the session after fifteen seconds. Normal play adds no frame logs or frame 
 | `ARKEYAN_NETPLAY_HOST=<port>` | host on UDP port 1–65535; local pad becomes P1 (XAM user 0) |
 | `ARKEYAN_NETPLAY_JOIN=<host>:<port>` | join an IPv4 address or DNS name; use `[IPv6]:port` for IPv6; local pad becomes P2 (user 1) |
 | `ARKEYAN_NETPLAY_PASSWORD=<text>` | optional shared password used to derive packet keys |
-| `ARKEYAN_NETPLAY_DELAY=<frames>` | 1–8; the host's override wins; otherwise five ping/pong probes select D = clamp(ceil(RTT / 2 / frame time) + 1, 1, 8), using the minimum measured round trip |
+| `ARKEYAN_NETPLAY_DELAY=<frames>` | 1–15; the host's override wins; otherwise five ping/pong probes select D = clamp(ceil(RTT / 2 / frame time) + 1, 1, 15), using the minimum measured round trip |
 | `ARKEYAN_NETPLAY_CROSS_PLATFORM=1` | both peers must opt in to allow different OS/CPU identities |
 | `ARKEYAN_NETPLAY_TEST_DESYNC=<frame>` | session tests only (removed unless `ARKEYAN_NETPLAY_TEST=1`): the guest flips one hashed byte at that checkpoint's barrier (a multiple of 30), before hashing, for the repair to put back |
 | `ARKEYAN_NETPLAY_DESYNC_DUMP=<file>` | on failed repair, write the held checkpoint's blocks as a `SKYBLK01` sidecar before continuing solo |
@@ -512,7 +512,7 @@ The authenticated protocol keeps the original hello and end layouts and extends 
 
 | Payload | Fields, little-endian |
 |---|---|
-| Frames | count (1), up to eight records of frame (8), cumulative event sequence for that frame (8), pad (13); checkpoint frame (8), hash (8), contiguous reliable-event acknowledgement (8), menu-open flag (1; 0 or 1) |
+| Frames | count (1), up to 32 records (`MaxFramesInFlight`) of frame (8), cumulative event sequence for that frame (8), pad (13); checkpoint frame (8), hash (8), contiguous reliable-event acknowledgement (8), menu-open flag (1; 0 or 1) |
 | Event | reliable sequence (8), target frame (8), figure id (8; zero removes), slot (1), flags (1: dump present, transaction end), optional 1024-byte figure dump |
 
 The menu-open flag is presentation metadata: it is not latched as a pad or applied to guest memory. Only the newest
@@ -693,7 +693,12 @@ reconnection after 10.1 s, and the 39 checkpoints that followed were equal.
 pads by frame number, so a frame skipped by a longer delay repeats the last pad sent and the pad of a frame that falls
 on one already sent is dropped; both games read the same pads for every frame. Every 30 frames the worst of the last
 three round trips sets it (one frame more at once, one less after five calm checks); waits add one frame at most (a
-slower PC's waits would not be helped by more delay).
+slower PC's waits would not be helped by more delay). The delay goes up to 15 frames (`MaxInputDelay`, about 470 ms of
+round trip at 60 FPS). Each Frames packet also resends every frame the other side has not acknowledged, at most 32
+(`MaxFramesInFlight`); an acknowledgement takes a whole round trip, so this window, not the delay, is what keeps a long
+link at full speed. With 8 frames for both (protocol 3), a 350 ms round trip at 60 FPS held each game about 7 s in 10
+(a player's report: 40 FPS, the sound late); `ArkeyanNetplaySessionTest` (`LongRoundTrip`) covers it. Above 8 frames
+the round-trip chip's mark turns red (`OnlineChipLate`): the player's own presses come noticeably late.
 
 [V] **The frame advantage.** A side whose frame is ahead of the other's (counting half the round trip), on average over
 30 frames by more than 1.5, sleeps half of it, two frames at most (`balanceAdvantage`, after GGPO's time
@@ -712,7 +717,7 @@ kept identical hashes. The scale cannot change in play (render targets and resol
 
 [V] **Security.** The session's packets after the hellos are encrypted with ChaCha20 (`netplay/chacha20.h`, our own
 code checked against RFC 8439's vectors), a key from the session key, the nonce from the sender's side and the packet's
-sequence; the tag covers the ciphertext and is checked before anything inside is read. Protocol version 3. The launcher's
+sequence; the tag covers the ciphertext and is checked before anything inside is read. Protocol version 4. The launcher's
 room carries a secret in its code, encrypts its own messages and refuses guessing (described in the launcher's online page).
 
 [V] **The banner.** Nothing on screen while it plays; a corner chip with the round trip from 120 ms; a banner while the
@@ -800,8 +805,8 @@ eight repaired blocks (guest addresses, the same on both computers), so a player
 
 [V] **The late check.** The checkpoint held both games until the other player's hash came: one network leg every 30
 frames, which cost 3 to 9 FPS at 60 FPS with 50 to 150 ms of round trip. The hash now rides on the inputs at the
-window's end (`Session::PostHash`) and is compared 8 frames later (`CheckPostedHash`), when it has come within the
-input delay (at most 8 frames). A repair then happens at that frame, both games at once, and the window that began
+window's end (`Session::PostHash`) and is compared 15 frames later (`CheckPostedHash`), when it has come within the
+input delay (at most `MaxInputDelay`, 15 frames). A repair then happens at that frame, both games at once, and the window that began
 before it is not posted. `ArkeyanNetplaySessionTest` (`LateCheck`) covers both cases.
 
 [V] **A punched path.** For players without UPnP the launcher punches through both routers before the game starts

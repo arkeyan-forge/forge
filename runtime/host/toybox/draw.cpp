@@ -4459,7 +4459,7 @@ namespace toybox
             Fill(ImVec2(18, 18), ImVec2(18 + width, 50), look::Colour::Surface, 0.85f);
             Text(g_bold, 14, ImVec2(30, 25), Look::Text, text);
         }
-        // A slow connection: the round trip in a corner chip, nothing else while it plays.
+        // A slow connection: the round trip in a corner chip, its mark red once the input delay is long.
         if (netplay::Online() && OnlineChipShown(online))
         {
             char text[32];
@@ -4467,7 +4467,8 @@ namespace toybox
             const float width = g_bold->CalcTextSizeA(14, FLT_MAX, 0, text).x + 40;
             const float right = CanvasWidth - 18.0f;
             Fill(ImVec2(right - width, 18), ImVec2(right, 50), look::Colour::Surface, 0.85f);
-            Fill(ImVec2(right - width + 14, 30), ImVec2(right - width + 22, 38), look::Colour::Warning);
+            Fill(ImVec2(right - width + 14, 30), ImVec2(right - width + 22, 38),
+                OnlineChipLate(online) ? look::Colour::DangerText : look::Colour::Warning);
             Text(g_bold, 14, ImVec2(right - width + 30, 25), Look::Text, text);
         }
         // The game is held for the other player: what happens, and the player's way out.

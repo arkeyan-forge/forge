@@ -27,7 +27,7 @@ int main()
         0x93 };
     Check(Tag({}, vectorKey) == EmptyTag, "SipHash-2-4-128 empty message vector");
     const auto key = PasswordKey("room");
-    Check(ProtocolVersion == 3, "encrypted packets are protocol version three");
+    Check(ProtocolVersion == 4, "encrypted packets are protocol version four");
     for (auto type :
         { PacketType::BlockList, PacketType::BlockData, PacketType::BlockRequest, PacketType::RepairResult })
     {
@@ -161,7 +161,7 @@ int main()
         packet.sequence = 987;
         packet.ack = 63;
         packet.value = 4;
-        packet.count = 8;
+        packet.count = uint8_t(MaxFramesInFlight);
         packet.hashFrame = 300;
         packet.hash = 1234567;
         packet.reason = EndReason::Desync;
@@ -174,8 +174,10 @@ int main()
         Check(DecodePacket(bytes.View(), key, decoded, dropped), "packet round trip");
         Check(decoded.type == type && decoded.sequence == 987 && decoded.ack == 63, "packet header");
         if (type == PacketType::Frames)
-            Check(decoded.count == 8 && decoded.pads[7].frame == 77 && decoded.pads[7].pad.state.thumbLX == -32768 &&
-                      decoded.hashFrame == 300 && decoded.hash == 1234567,
+            Check(decoded.count == MaxFramesInFlight &&
+                      decoded.pads[MaxFramesInFlight - 1].frame == 70 + MaxFramesInFlight - 1 &&
+                      decoded.pads[7].pad.state.thumbLX == -32768 && decoded.hashFrame == 300 &&
+                      decoded.hash == 1234567,
                 "pad and hash fields");
     }
     packet.type = PacketType::Frames;
@@ -246,8 +248,8 @@ int main()
     for (size_t size = 0; size < bytes.size; ++size)
         Check(!DecodeHello(bytes.View().first(size), key, decoded, dropped), "every truncated hello");
     packet.type = PacketType::Frames;
-    packet.count = 8;
-    EncodePacket(packet, key, bytes);
+    packet.count = uint8_t(MaxFramesInFlight);
+    Check(EncodePacket(packet, key, bytes), "a full frame history fits one datagram");
     for (size_t size = 0; size < bytes.size; ++size)
         Check(!DecodePacket(bytes.View().first(size), key, decoded, dropped), "every truncated frame packet");
     bytes.bytes[49] = 2;
@@ -255,10 +257,10 @@ int main()
     std::copy(tag.begin(), tag.end(), bytes.bytes.begin() + bytes.size - 16);
     Check(!DecodePacket(bytes.View(), key, decoded, dropped), "authenticated invalid connection flag");
     packet.type = PacketType::Frames;
-    packet.count = 9;
+    packet.count = uint8_t(MaxFramesInFlight + 1);
     Check(!EncodePacket(packet, key, bytes), "oversize frame history");
-    Check(
-        ChooseDelay(0, 30) == 1 && ChooseDelay(67, 30) == 3 && ChooseDelay(10000, 60) == 8 && ChooseDelay(34, 60) == 3,
+    Check(ChooseDelay(0, 30) == 1 && ChooseDelay(67, 30) == 3 && ChooseDelay(10000, 60) == MaxInputDelay &&
+              ChooseDelay(34, 60) == 3 && ChooseDelay(335, 60) == 12,
         "round trip delay");
     Check(
         SessionKey(key, packet.hello.nonce, {}) != SessionKey(key, {}, packet.hello.nonce), "nonce order binds seats");
