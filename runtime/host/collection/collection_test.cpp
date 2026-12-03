@@ -2087,8 +2087,8 @@ namespace
               byElement.front() == "Étincelle"); // Magic comes first in the menus' order
         std::vector<std::string> byGame = order(Sort::Game);
         CHECK(byGame.size() == byName.size());
-        CHECK(pos(byGame, "Gill Grunt") < pos(byGame, "Flashwing") &&
-              pos(byGame, "Flashwing") < pos(byGame, "Scratch") && pos(byGame, "Scratch") < pos(byGame, "Gusto"));
+        CHECK(pos(byGame, "Gusto") < pos(byGame, "Scratch") && pos(byGame, "Scratch") < pos(byGame, "Flashwing") &&
+              pos(byGame, "Flashwing") < pos(byGame, "Gill Grunt"));
         // A swapper stays one card in every order.
         for (Sort sort : { Sort::Recent, Sort::Name, Sort::Level, Sort::Element, Sort::Game })
         {
@@ -2143,22 +2143,25 @@ namespace
         };
         using Ids = std::vector<std::string>;
 
-        // Game: release order, a re-release with the game it came out with; favorites, then recent, in each.
+        // Game: newest first, a re-release with the game it came out with; favorites, then recent, in each.
         std::vector<Section> byGame = Shelf(list, Sort::Game, "");
-        CHECK(games(byGame) == Ids({ "ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators" }));
-        CHECK(byGame.size() == 7 && byGame[0].items.size() == 5 && byGame[0].items[0] == whirlwind &&
-              byGame[0].items[1] == gill && same(byGame[0].items, { whirlwind, gill, spyro, item, pack }));
-        CHECK(byGame.size() == 7 && same(byGame[1].items, { swarm, mini }) &&
-              same(byGame[2].items, { reissue, top, half }) && byGame[6].kind == Kind::Unknown &&
+        CHECK(games(byGame) == Ids({ "imaginators", "superchargers", "trapteam", "swapforce", "giants", "ssa" }));
+        CHECK(byGame.size() == 7 && byGame[5].items.size() == 5 && byGame[5].items[0] == whirlwind &&
+              byGame[5].items[1] == gill && same(byGame[5].items, { whirlwind, gill, spyro, item, pack }));
+        CHECK(byGame.size() == 7 && same(byGame[4].items, { swarm, mini }) &&
+              same(byGame[3].items, { reissue, top, half }) && byGame[6].kind == Kind::Unknown &&
               byGame[6].items == Items({ stranger }));
         // The chosen game first, also when every figure keeps its section (the launcher).
         CHECK(games(Shelf(list, Sort::Game, "", "trapteam")) ==
-              Ids({ "trapteam", "ssa", "giants", "swapforce", "superchargers", "imaginators" }));
+              Ids({ "trapteam", "imaginators", "superchargers", "swapforce", "giants", "ssa" }));
         // The running game first; what it cannot read after the unknown toys.
         std::vector<Section> running = Shelf(list, Sort::Game, "swapforce");
-        CHECK(games(running) == Ids({ "swapforce", "ssa", "giants" }) && running.size() == 5 &&
+        CHECK(games(running) == Ids({ "swapforce", "giants", "ssa" }) && running.size() == 5 &&
               running[3].kind == Kind::Unknown && running[4].kind == Kind::Foreign &&
               same(running[4].items, { trap, crystal, vehicle, trophy, villain }));
+        // A later re-release the running game reads: right after it, in its own game's place.
+        std::vector<Section> older = Shelf(list, Sort::Game, "giants");
+        CHECK(games(older) == Ids({ "giants", "swapforce", "ssa" }) && same(older[1].items, { reissue }));
 
         // Category: the families in their order, villains last.
         const Sort category = ParseSort("category");

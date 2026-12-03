@@ -156,7 +156,7 @@ the pad reaches the other pages through the panel (LB / RB stay the seats here).
 
 | Sort | Sections |
 |---|---|
-| Game | a game per section, the running (launcher: chosen) game's first, then the release order; a re-release goes to the game it came out with (`Catalogue::Origin`, as the starter banner) |
+| Game | a game per section, the running (launcher: chosen) game's first, then newest to oldest; a re-release goes to the game it came out with (`Catalogue::Origin`, as the starter banner) |
 | Element | the ten elements in the menus' order, then the toys without one, by family |
 | Category | nine families: Skylanders (Giants, swappers, Trap Masters, SuperChargers, Senseis included), Minis, Creation Crystals, Traps, Vehicles, Magic Items, Adventure Packs, Trophies, Villains |
 | Recent | none: the order above |
