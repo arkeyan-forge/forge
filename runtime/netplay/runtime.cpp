@@ -133,9 +133,9 @@ namespace netplay
                 }
                 if (const char* value = arkeyanenv::Get("ARKEYAN_NETPLAY_DELAY"))
                 {
-                    if (!ParseCount(value, 1, 8, false, number))
+                    if (!ParseCount(value, 1, netplay::MaxInputDelay, false, number))
                     {
-                        error = "DELAY must be from 1 to 8 frames";
+                        error = "DELAY must be from 1 to 15 frames";
                         return;
                     }
                     delay = uint32_t(number);
@@ -347,8 +347,8 @@ namespace netplay
             std::vector<Block> windowBlocks;
             bool windowFull = false, discardWindow = false;
             uint64_t postedFrame = 0; // the checkpoint whose hash went out, compared at the window's LateCheck frame
-            // The other player's hash rides on its inputs, which come within its input delay (8 frames at most).
-            static constexpr uint64_t LateCheck = 8;
+            // The other player's hash rides on its inputs, which come within its input delay.
+            static constexpr uint64_t LateCheck = netplay::MaxInputDelay;
             std::vector<uint64_t> ends; // each block's end, while locating blocks
             std::vector<Range> repairRanges;
             bool locatingBlocks = false;

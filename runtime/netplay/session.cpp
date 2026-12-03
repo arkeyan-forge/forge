@@ -302,7 +302,7 @@ namespace netplay
         if (m_recentWaitMs > 3 * frameMs)
             wanted = std::min(std::max(wanted, m_localDelay + 1), network + 1);
         const uint32_t before = m_localDelay;
-        if (wanted > m_localDelay && m_localDelay < 8)
+        if (wanted > m_localDelay && m_localDelay < MaxInputDelay)
         {
             ++m_localDelay;
             m_calmChecks = 0;
@@ -398,7 +398,7 @@ namespace netplay
         if (!Wait(
                 lock,
                 [&] {
-                    return target <= m_ack + 8 &&
+                    return target <= m_ack + MaxFramesInFlight &&
                            m_eventSequence - m_eventAck <= m_history->local.size() - m_history->pending.count;
                 },
                 &inputWait))
@@ -516,7 +516,7 @@ namespace netplay
             End(EndReason::Invalid);
             return false;
         }
-        // The other player is at most its input delay ahead (8 frames), so it cannot post the next checkpoint first.
+        // The other player is at most its input delay ahead (MaxInputDelay), so it cannot post the next checkpoint first.
         if (!Wait(lock, [&] { return m_peerHashFrame >= frame; }))
             return false;
         if (m_peerHashFrame != frame)
@@ -931,7 +931,7 @@ namespace netplay
             }
             break;
         case PacketType::Ready:
-            if (packet.value < 1 || packet.value > 8 || (m_delay && m_delay != packet.value) ||
+            if (packet.value < 1 || packet.value > MaxInputDelay || (m_delay && m_delay != packet.value) ||
                 (m_config.hello.host && !m_ready))
             {
                 ++m_dropped;
@@ -1095,7 +1095,8 @@ namespace netplay
                     frames.type = PacketType::Frames;
                     if (m_latest != UINT64_MAX)
                     {
-                        const uint64_t begin = std::max(uint64_t(m_delay), m_latest > 7 ? m_latest - 7 : 0);
+                        const uint64_t begin = std::max(
+                            uint64_t(m_delay), m_latest >= MaxFramesInFlight ? m_latest - MaxFramesInFlight + 1 : 0);
                         for (uint64_t frame = begin; frame <= m_latest; ++frame)
                             frames.pads[frames.count++] = m_local[frame % m_local.size()];
                     }

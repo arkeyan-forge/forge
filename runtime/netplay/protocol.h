@@ -8,7 +8,12 @@
 
 namespace netplay
 {
-    inline constexpr uint16_t ProtocolVersion = 3;
+    inline constexpr uint16_t ProtocolVersion = 4;
+    // 15 frames cover a round trip of about 470 ms at 60 FPS.
+    inline constexpr uint32_t MaxInputDelay = 15;
+    // Every Frames packet resends the frames the other side has not acknowledged yet. An acknowledgement takes a whole
+    // round trip, so this caps the round trip a game keeps its pace over: 32 frames are about 530 ms at 60 FPS.
+    inline constexpr uint32_t MaxFramesInFlight = 32;
     using Key = std::array<uint8_t, 16>;
     using Nonce = std::array<uint8_t, 16>;
     enum class PacketType : uint8_t
@@ -104,7 +109,7 @@ namespace netplay
         PacketType type = PacketType::Hello;
         uint64_t sequence = 0, ack = 0, value = 0, hashFrame = 0, hash = 0;
         Hello hello{};
-        std::array<FramePad, 8> pads{};
+        std::array<FramePad, MaxFramesInFlight> pads{};
         uint8_t count = 0;
         bool menuOpen = false;
         uint64_t eventAck = 0;

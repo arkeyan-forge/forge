@@ -1419,15 +1419,16 @@ void ToyboxUpdate()
     RunScript();
     toybox::Model& model = M();
     netplay::SetMenuOpen(model.open && (MenuScreen(model) || model.fromMenu));
-    static unsigned onlineNotice = 0;
+    static uint64_t onlineNotice = 0;
     const auto online = netplay::SessionStatus();
     // The banner's countdown changes every second: the overlay is drawn again then.
-    const unsigned noticeNow = netplay::Online() ? unsigned(online.peerMenuOpen) | (unsigned(online.backInSync) << 1) |
+    const uint64_t noticeNow = netplay::Online() ? unsigned(online.peerMenuOpen) | (unsigned(online.backInSync) << 1) |
                                                        (unsigned(toybox::OnlineBannerShown(online)) << 2) |
                                                        (unsigned(toybox::OnlineChipShown(online)) << 3) |
                                                        (unsigned(online.askContinue) << 4) |
                                                        (unsigned((online.lostMs + online.waitedMs) / 1000) << 5) |
-                                                       (unsigned(online.roundTripMs / 10) << 16)
+                                                       (unsigned(online.roundTripMs / 10) << 16) |
+                                                       (uint64_t(toybox::OnlineChipLate(online)) << 32)
                                                  : 0;
     if (noticeNow != onlineNotice)
     {
