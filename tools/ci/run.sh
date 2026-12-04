@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # The host-side checks, run on a Mac (docs/getting-started/testing.md, "Checks"): no game data, no disc. In Docker
 # (tools/ci/checks.Dockerfile, amd64): clang-format and clang-tidy on the changed files, the host tests on Linux, with
-# AddressSanitizer, and on Windows (llvm-mingw) under Wine. Natively: the host tests on macOS.
+# AddressSanitizer, and on Windows (llvm-mingw) under Wine. Natively, on a Mac only: the host tests on macOS.
 #
 #   tools/ci/run.sh [--quick] [--only job,job] [--base REF] [--tidy-all] [--serial] [--force]
 #
-# Jobs: names, format, tidy, macos, linux, sanitizers, windows, run at the same time (--serial: one after the other). --quick
-# runs format and macos (the pre-push hook). The changed files are those since --base (default: the merge base with
+# Jobs: names, format, tidy, macos, linux, sanitizers, windows, run at the same time (--serial: one after the other);
+# macos runs by default on a Mac only (--only macos runs it anywhere). --quick runs format and macos, off a Mac format
+# and linux (the pre-push hook). The changed files are those since --base (default: the merge base with
 # origin/main). --tidy-all lists clang-tidy's findings in every file, as a report. A job that passed on the same tree
 # (commits, uncommitted and untracked files but the docs, submodule commits, options) is skipped; --force runs it
 # again. Logs: .scratch/checks/<job>.log. Exit code 0: every job passed. The game checks stay tools/test_all.sh.
@@ -15,9 +16,11 @@ set -uo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root" || exit 1
 jobs=""; base=""; serial=0; force=0; export TIDY_ALL=0
+# The macos job builds with the host's compiler: off a Mac it is a native build the tests were never meant for.
+mac=""; [ "$(uname -s)" != Darwin ] || mac=macos
 while [ $# -gt 0 ]; do
     case $1 in
-        --quick) jobs=format,macos ;;
+        --quick) jobs=format,${mac:-linux} ;;
         --only) shift; jobs=${1:?--only needs a list of jobs} ;;
         --base) shift; base=${1:?--base needs a ref} ;;
         --tidy-all) TIDY_ALL=1 ;;
@@ -28,7 +31,7 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-[ -n "$jobs" ] || jobs=names,format,tidy,macos,linux,sanitizers,windows
+[ -n "$jobs" ] || jobs=names,format,tidy,${mac:+macos,}linux,sanitizers,windows
 [ -n "$base" ] || base=$(git merge-base HEAD origin/main)
 renice -n 10 $$ >/dev/null
 logs=$root/.scratch/checks
