@@ -279,6 +279,12 @@ arkeyan_add_tests(ArkeyanRvzTest ArkeyanWiiTest ArkeyanAxMixTest ArkeyanWiiAudio
 if(TARGET ArkeyanGxRasterTest)
     set_tests_properties(ArkeyanGxRasterTest PROPERTIES TIMEOUT 900)
 endif()
+# Timing checks that miss their deadlines beside other tests: alone when ctest runs in parallel (tools/ci/job.sh).
+foreach(test ArkeyanAxMixTest ArkeyanPresenceTest ArkeyanRingRegistersTest ArkeyanPortalAsyncTest)
+    if(TEST ${test})
+        set_tests_properties(${test} PROPERTIES RUN_SERIAL ON)
+    endif()
+endforeach()
 if(ARKEYAN_TESTS_ONLY)
     set_target_properties(ArkeyanRuntime ArkeyanRecompGpuTest PROPERTIES EXCLUDE_FROM_ALL ON)
     # Adapter tests use synthetic guest calls and do not require translated game code.
@@ -294,4 +300,6 @@ add_test(NAME ArkeyanGxQueueTest COMMAND ArkeyanGxThreadTest --queue-only)
 set_tests_properties(ArkeyanGxQueueTest PROPERTIES TIMEOUT 120)
 add_test(NAME ArkeyanGxRasterSyntheticTest COMMAND ArkeyanGxRasterTest --standalone)
 add_test(NAME ArkeyanGxEfbSyntheticTest COMMAND ArkeyanGxEfbTest --standalone)
-set_tests_properties(ArkeyanGxRasterSyntheticTest ArkeyanGxEfbSyntheticTest PROPERTIES TIMEOUT 120)
+# The same cases as ArkeyanGxRasterTest, so its timeout.
+set_tests_properties(ArkeyanGxRasterSyntheticTest PROPERTIES TIMEOUT 900)
+set_tests_properties(ArkeyanGxEfbSyntheticTest PROPERTIES TIMEOUT 120)

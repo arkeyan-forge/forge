@@ -87,7 +87,9 @@ The Xenia-derived parts already in `runtime/` stay as they are, with their attri
 ## Tests
 
 - New host-side logic (parsing, collection, settings, portal, art) comes with a test in its `*_test.cpp`,
-  registered with `arkeyan_add_tests` (`cmake/Quality.cmake`); `ctest` must pass.
+  registered with `arkeyan_add_tests` (`cmake/Quality.cmake`); `ctest` must pass. The checks run four tests at a time:
+  a test's scratch files and ports are its own (its name, a pid or a port the system picks), and a timing check that
+  misses its deadline beside other tests goes in the `RUN_SERIAL` list of `CMakeLists.txt`.
 - Game-side changes come with a regression script in `tools/regress/` or a line in `tools/test_all.sh`.
 - A bug fix comes with the test that failed before it.
 
