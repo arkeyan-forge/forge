@@ -820,7 +820,11 @@ namespace netplay
         if (EncodePacket(packet, bootstrap ? HelloKey(m_password, packet.hello) : m_key, bytes, cipher))
         {
             if (!m_transport->Send(bytes.View()))
-                End(EndReason::Transport);
+            {
+                // A network that drops for a moment fails the send: once playing, CheckSilence holds and reconnects.
+                if (!m_ready || !m_config.askBeforeEnding)
+                    End(EndReason::Transport);
+            }
             else
             {
                 auto& counters = Counters();
@@ -1052,7 +1056,7 @@ namespace netplay
                                     m_config.hello.host ? Cipher::FromGuest : Cipher::FromHost))
                     Receive(packet, bootstrap);
             }
-            if (!m_transport->Healthy())
+            if (!m_transport->Healthy() && (!m_ready || !m_config.askBeforeEnding))
                 End(EndReason::Transport);
             if (m_config.hello.host && !m_havePeer && m_config.now() - m_lastKnock >= 100)
             {

@@ -683,11 +683,14 @@ at 60 FPS. Measured on an M1 Pro, two SSA instances on one Mac, offscreen, the f
 [V] **A lost connection.** No packet for `lostMs` (3 s) is a lost connection, not the end: both games hold, the session
 keeps sending, and the first authenticated packet back resumes it (`[netplay] connection lost`, `[netplay] reconnected
 after 10.1 s`). After `timeoutMs` (60 s) the game asks the player (`SessionConfig::askBeforeEnding`): wait a minute more
-(`KeepWaiting`) or continue alone (`ContinueAlone`, the solo path of a timeout). A peer that answers but does not advance
-(a long load on a slower PC) is waited for the same way instead of ending after 15 s. The UDP transport follows a peer
-whose address changed (a router that restarted), only on a packet that is authenticated and new (`AcceptPeer` after the
-sequence check). Live: the guest's process stopped for 10 s mid-session; the host reported the loss, then the
-reconnection after 10.1 s, and the 39 checkpoints that followed were equal.
+(`KeepWaiting`) or continue alone (`ContinueAlone`, the solo path of a timeout). A peer that answers but does not
+advance (a long load on a slower PC) is waited for the same way instead of ending after 15 s. A network error on this
+side (a Wi-Fi drop makes `send` or `recvfrom` fail with "network unreachable") is a lost connection too once both games
+play: the session ends at once with "UDP transport failed" only before the handshake, or without `askBeforeEnding`
+(`Reconnection(true)` in `session_test.cpp`). The UDP transport follows a peer whose address changed (a router that
+restarted), only on a packet that is authenticated and new (`AcceptPeer` after the sequence check). Live: the guest's
+process stopped for 10 s mid-session; the host reported the loss, then the reconnection after 10.1 s, and the 39
+checkpoints that followed were equal.
 
 [V] **The input delay follows the network.** Each side moves its own delay (`adaptiveDelay`): the other game reads the
 pads by frame number, so a frame skipped by a longer delay repeats the last pad sent and the pad of a frame that falls
