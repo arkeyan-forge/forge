@@ -15,6 +15,7 @@
 #include "host/collection/datadir.h"
 #include "host/env.h"
 #include <stb_image.h>
+#include <stb_image_write.h>
 #include "host/xex_title.h"
 #include "game_icon.h"
 #include "game_config.h"
@@ -237,6 +238,7 @@ namespace
         bool iconOnly = false; // --icon-only: make the game's icon (GameIcon) and stop; a check, no build
         fs::path
             menuMusic; // --menu-music <file.wav>: write the game's main menu theme there (MenuMusic) and stop; no build
+        fs::path logo, scenes; // --logo <file.png>, --scenes <list.txt>: write those pictures (Pictures), no build
         std::string hdTextures; // --hd-textures <off|2x|auto>: the HD texture step (HdTextures); alone without --out
         bool editionReport = false; // --edition-report <disc>: print what the disc is (EditionReportCommand) and stop
     };
@@ -1975,6 +1977,40 @@ namespace
             Fail("menu music: cannot write " + Slashes(build.options.menuMusic));
     }
 
+    // --logo, --scenes: the game's logo (a PNG) or its scenes (<name>.png beside `file`, their names in it, one per
+    // line), read from the disc for the launcher's pages. The launcher reads an Xbox 360 disc's pictures itself, but has
+    // no reader for a Wii disc's image (docs/runtime/host/game_art.md).
+    void Pictures(const Build& build, bool scenes, const fs::path& file)
+    {
+        Step(scenes ? "scenes" : "logo", "Reading the game's pictures");
+        DiscFileSystem fileSystem;
+        if (!fileSystem.Open(Slashes(build.options.iso).c_str()))
+            Fail("not a disc image: " + Slashes(build.options.iso));
+        if (scenes)
+        {
+            std::string list;
+            for (const std::string& name :
+                art::WriteScenes(build.game.id, art::ReadFrom(fileSystem), file.parent_path()))
+                list += name + "\n";
+            if (list.empty())
+                Fail("scenes: none readable on this disc");
+            WriteBytes(file, list.data(), list.size());
+            return;
+        }
+        art::Image picture;
+        if (!art::ReadLogo(build.game.id, art::ReadFrom(fileSystem), picture))
+            Fail("logo: none readable on this disc");
+        std::vector<uint8_t> png;
+        auto append = [](void* context, void* data, int count) {
+            auto* bytes = static_cast<std::vector<uint8_t>*>(context);
+            bytes->insert(bytes->end(), static_cast<uint8_t*>(data), static_cast<uint8_t*>(data) + count);
+        };
+        if (!stbi_write_png_to_func(
+                append, &png, int(picture.width), int(picture.height), 4, picture.rgba.data(), int(picture.width) * 4))
+            Fail("logo: cannot encode the picture");
+        WriteBytes(file, png.data(), png.size());
+    }
+
     // [Lux] the HD step's other sources: "strm" streams (levels, UI) and bare APKF packages (textures/*.apk).
     bool IsLuxStream(const std::string& path)
     {
@@ -2221,6 +2257,7 @@ namespace
             "usage: Arkeyan-Builder --iso <disc image> --out <game dir> [--kit <kit dir>] [--jobs N] "
             "[--toolchain <dir>] [--icon-only] [--hd-textures off|2x|auto]\n"
             "       Arkeyan-Builder --iso <disc image> --menu-music <file.wav> [--kit <kit dir>]\n"
+            "       Arkeyan-Builder --iso <disc image> --logo <file.png>|--scenes <list.txt> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --iso <disc image> --hd-textures off|2x|auto [--kit <kit dir>] [--jobs N]\n"
             "       Arkeyan-Builder --edition-report <disc image> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --rso-link <elf> <rso> <module addr> <bss addr> <out.elf> "
@@ -2258,6 +2295,10 @@ int main(int argc, char** argv)
             options.iconOnly = true;
         else if (arg == "--menu-music" && hasValue)
             options.menuMusic = PathFromUtf8(argv[++i]);
+        else if (arg == "--logo" && hasValue)
+            options.logo = PathFromUtf8(argv[++i]);
+        else if (arg == "--scenes" && hasValue)
+            options.scenes = PathFromUtf8(argv[++i]);
         else if (arg == "--jobs" && hasValue)
         {
             options.jobs = unsigned(std::max(1, atoi(argv[++i])));
@@ -2273,7 +2314,8 @@ int main(int argc, char** argv)
     }
     hdtex::Mode hdMode;
     if (options.iso.empty() ||
-        (options.out.empty() && options.menuMusic.empty() && options.hdTextures.empty() && !options.editionReport) ||
+        (options.out.empty() && options.menuMusic.empty() && options.logo.empty() && options.scenes.empty() &&
+            options.hdTextures.empty() && !options.editionReport) ||
         (!options.hdTextures.empty() && !hdtex::ParseMode(options.hdTextures, hdMode)))
     {
         Usage();
@@ -2323,6 +2365,16 @@ int main(int argc, char** argv)
             MenuMusic(build);
             EndStep();
             Emit("done", Slashes(options.menuMusic));
+            return 0;
+        }
+        if (!options.logo.empty() || !options.scenes.empty())
+        {
+            const bool scenes = options.logo.empty();
+            const fs::path file = fs::absolute(scenes ? options.scenes : options.logo);
+            IdentifyGame(build);
+            Pictures(build, scenes, file);
+            EndStep();
+            Emit("done", Slashes(file));
             return 0;
         }
         if (options.out.empty()) // --hd-textures alone

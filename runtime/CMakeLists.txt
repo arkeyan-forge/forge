@@ -889,7 +889,7 @@ target_include_directories(ArkeyanWiiGlyphs SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/t
 target_link_libraries(ArkeyanWiiGlyphs PRIVATE SDL3::SDL3-static)
 arkeyan_quality(ArkeyanWiiGlyphs)
 add_library(ArkeyanWii STATIC wii/launch.cpp wii/audio_out.cpp wii/ax.cpp wii/ax_mix.cpp wii/boot_info.cpp wii/executable.cpp
-    wii/gx_efb.cpp wii/gx_fifo.cpp wii/gx_thread.cpp wii/gx_raster.cpp wii/gx_texture.cpp wii/gx_vertex.cpp wii/hid.cpp wii/ios.cpp wii/memory_map.cpp
+    wii/gx_efb.cpp wii/gx_fifo.cpp wii/gx_thread.cpp wii/gx_raster.cpp wii/gx_vertex.cpp wii/hid.cpp wii/ios.cpp wii/memory_map.cpp
     wii/nand.cpp wii/module.cpp wii/portal_session.cpp wii/processor.cpp wii/remote.cpp wii/settings.cpp
     host/portal_emulated.cpp host/portal_identity.cpp)
 target_include_directories(ArkeyanWii PUBLIC .)

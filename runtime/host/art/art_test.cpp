@@ -8,6 +8,7 @@
 #include "host/art/game_art.h"
 #include "host/art/ico.h"
 #include "host/art/lux_images.h"
+#include "host/art/pkz.h"
 #include "host/art/xenos_texture.h"
 #include "host/collection/catalogue.h"
 #include "host/collection/datadir.h"
@@ -1270,6 +1271,95 @@ int TestAccentedRuntimePaths(const std::filesystem::path& scratch);
 int AccentedRuntimeCase();
 #endif
 
+// [Wii] A .pkz package built here (no game data): two textures as the reader expects them (pkz.h), read alone and
+// through SuperChargers Racing's manifest; with RACING_ISO set (its RVZ, read only), the disc's own logo and painting.
+void PutPkzName(std::vector<uint8_t>& out, const std::string& name)
+{
+    const size_t at = out.size();
+    PutBe32(out, at, 0x8000138E);
+    PutBe32(out, at + 12, 92);
+    out.resize(at + 16 + 92);
+    memcpy(&out[at + 16 + 28], name.data(), name.size());
+}
+
+// The index's entry (the name, then the description: height, width, 1, format, the colour's size), then the resource
+// (the name, then the pixels).
+void PutPkzTexture(
+    std::vector<uint8_t>& out, const std::string& name, uint32_t format, const std::vector<uint8_t>& pixels)
+{
+    PutPkzName(out, name);
+    size_t at = out.size();
+    PutBe32(out, at, 0x80000191);
+    PutBe32(out, at + 12, 36);
+    PutBe32(out, at + 16, 0x80000197);
+    PutBe32(out, at + 28, 20);
+    const uint32_t description[] = { 8, 8, 1, format, 32 };
+    for (uint32_t i = 0; i < 5; i++)
+        PutBe32(out, at + 32 + i * 4, description[i]);
+    PutPkzName(out, name);
+    at = out.size();
+    PutBe32(out, at, 0x80000195);
+    PutBe32(out, at + 12, uint32_t(pixels.size()));
+    out.insert(out.end(), pixels.begin(), pixels.end());
+}
+
+void TestPkz(const std::filesystem::path& scratch)
+{
+    // 8x8 CMPR, white (both colours 0xFFFF), then an I8 alpha of 0x40.
+    std::vector<uint8_t> white;
+    for (int block = 0; block < 4; block++)
+        white.insert(white.end(), { 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0 });
+    std::vector<uint8_t> withAlpha = white;
+    withAlpha.resize(white.size() + 64, 0x40);
+    std::vector<uint8_t> package(16); // the package's own header
+    PutPkzTexture(package, "ICON_GameTitle_DA", 4, withAlpha);
+    PutPkzTexture(package, "FrontscreenBackground_D[Mid]", 3, white);
+    PutPkzTexture(package, "Cut", 4, white); // its alpha is missing
+    PutPkzTexture(package, "Unknown", 7, withAlpha);
+    art::Image picture;
+    CHECK(art::PkzPicture(package, "ICON_GameTitle_DA", picture) && picture.width == 8 && picture.height == 8 &&
+          picture.rgba[0] == 0x40FFFFFFu && picture.rgba[63] == 0x40FFFFFFu);
+    CHECK(art::PkzPicture(package, "FrontscreenBackground_D[Mid]", picture) && picture.rgba[9] == 0xFFFFFFFFu);
+    CHECK(!art::PkzPicture(package, "Cut", picture));
+    CHECK(!art::PkzPicture(package, "Unknown", picture));
+    CHECK(!art::PkzPicture(package, "ICON_GameTitle", picture)); // a name's start is not the name
+    CHECK(!art::PkzPicture({ package.begin(), package.begin() + 200 }, "ICON_GameTitle_DA", picture)); // no pixels
+
+    // Through the manifest (games/racing/art.json): the logo, and the scenes written into `scratch` (the one present).
+    std::vector<uint8_t> common(16);
+    PutPkzTexture(common, "MENU_LoadingRace_BoneyPit_D", 3, white);
+    std::map<std::string, const std::vector<uint8_t>*> files = { { "files/Data/FrontScreen.pkz", &package },
+        { "files/Data/Common.pkz", &common } };
+    art::Disc disc{ [&](const std::string& path) -> uint64_t {
+                       auto found = files.find(path);
+                       return found != files.end() ? found->second->size() : 0;
+                   },
+        [&](const std::string& path, uint64_t offset, size_t size, uint8_t* out) {
+            auto found = files.find(path);
+            if (found == files.end() || offset + size > found->second->size())
+                return false;
+            memcpy(out, found->second->data() + offset, size);
+            return true;
+        } };
+    art::Image logo;
+    CHECK(art::ReadLogo("racing", disc, logo) && logo.rgba[0] == 0x40FFFFFFu);
+    const std::filesystem::path scenes = scratch / "racing-scenes";
+    CHECK(art::WriteScenes("racing", disc, scenes) == std::vector<std::string>{ "MENU_LoadingRace_BoneyPit_D" } &&
+          std::filesystem::exists(scenes / "MENU_LoadingRace_BoneyPit_D.png"));
+    CHECK(art::WriteScenes("ssa", disc, scenes).empty()); // none of its streams on this disc
+    std::filesystem::remove_all(scenes);
+
+    if (const char* iso = getenv("RACING_ISO"); iso != nullptr && *iso) // NOLINT(concurrency-mt-unsafe)
+    {
+        DiscFileSystem racing;
+        art::Image real;
+        CHECK(racing.Open(iso) && art::ReadLogo("racing", art::ReadFrom(racing), real) && real.width >= 256 &&
+              real.height >= 128 && real.rgba[0] >> 24 == 0);
+        CHECK(art::WriteScenes("racing", art::ReadFrom(racing), scenes).size() == art::SceneNames("racing").size());
+        std::filesystem::remove_all(scenes);
+    }
+}
+
 int main(int argc, char** argv)
 {
 #ifdef ARKEYAN_ACCENTS_TEST
@@ -1316,6 +1406,7 @@ int main(int argc, char** argv)
     }
 #endif
     TestPortraitRule(scratch);
+    TestPkz(scratch);
     // Each disc in a data folder of its own: the picture rule takes a toy's art from any game whose disc was read
     // (icons.h), and these checks count what one disc gives.
     struct DiscCase
