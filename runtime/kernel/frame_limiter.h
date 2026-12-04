@@ -2,6 +2,21 @@
 
 #include <cstdint>
 
+// The vertical blanks a frame swapped with `presentInterval` is shown for at the player's fps limit: D3DPRESENT_INTERVAL
+// DEFAULT (0) and ONE one blank, TWO and FOUR that many, IMMEDIATE (0x80000000) and THREE (which D3D sends as immediate,
+// sub_822A9088) none. At 60 a title's interval 2 (NGL, sub_82631EA8) is shown at every blank; at 30 a game that presents
+// at every blank by itself (Giants) is shown every second blank. Online, the guest's time advances by these blanks, the
+// time the frame really stays on screen: by the interval asked, Giants at 30 counted half the time that passed.
+inline uint32_t FlipBlanks(uint32_t presentInterval, uint32_t fpsLimit, bool presentsAtEveryBlank)
+{
+    uint32_t blanks = presentInterval <= 1 ? 1 : presentInterval == 2 || presentInterval == 4 ? presentInterval : 0;
+    if (fpsLimit == 60 && blanks == 2)
+        return 1;
+    if (fpsLimit == 30 && blanks == 1 && presentsAtEveryBlank)
+        return 2;
+    return blanks;
+}
+
 // The host's frame rate limiter (docs/runtime/xbox360/video_vblank.md, "Above 60"): the guest's vertical blank stays 60 Hz,
 // and a frame is shown no earlier than one period after the previous one. Times are nanoseconds on any steady clock; the
 // clock and the sleep are passed in, so a test runs it without waiting.

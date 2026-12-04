@@ -250,9 +250,10 @@ namespace
 {
     // Netplay: the frame grants its blanks and audio periods and returns once their guest callbacks ran, so every
     // frame of a replay holds the same ones. The blanks keep their wall-clock tick, which paces the frames.
-    void FrameDeliveryFlip(uint32_t presentInterval, uint32_t vblanks)
+    // The audio periods follow the blanks the frame is shown for (at least one), as the guest's time does (OnFrame).
+    void FrameDeliveryFlip(uint32_t vblanks)
     {
-        const uint32_t steps = presentInterval == 0 || (presentInterval & 0x80000000u) ? 1 : presentInterval;
+        const uint32_t steps = std::max(vblanks, 1u);
         if (netplay::Cooperative())
         {
             std::lock_guard lock(g_mutex);
@@ -305,8 +306,10 @@ void WaitForFlip(uint32_t presentInterval)
         gpu::SynchronizeGuestInterrupts();
     if (netplay::FrameDelivery())
         netplay::g_flipping.store(true, std::memory_order_release);
+    // The game steps by the frame time it measures (SSA: sub_827F6628; Giants), so it keeps its speed at either limit.
+    uint32_t vblanks = FlipBlanks(presentInterval, g_fpsLimit, game::Current().presentsAtEveryBlank);
     if (netplay::Enabled())
-        netplay::OnFrame(presentInterval);
+        netplay::OnFrame(vblanks);
     // Test aid: delay real presents before sampling the actual vblank counter, never fabricate misses.
     static const uint32_t lateMs = [] {
         const char* value = arkeyanenv::Get("ARKEYAN_FPS_TEST_LATE_MS");
@@ -329,22 +332,9 @@ void WaitForFlip(uint32_t presentInterval)
         seen[seenCount++] = presentInterval;
         fprintf(stderr, "[video] present interval 0x%X seen (fps limit %u)\n", presentInterval, g_fpsLimit);
     }
-    // D3DPRESENT_INTERVAL_DEFAULT (0) and ONE show the frame at the next vertical blank, TWO and FOUR that many blanks
-    // after the previous frame at the earliest; IMMEDIATE (0x80000000) and THREE, which D3D sends as immediate
-    // (sub_822A9088), don't wait.
-    uint32_t vblanks = presentInterval <= 1 ? 1 : presentInterval == 2 || presentInterval == 4 ? presentInterval : 0;
-    // At 60 FPS the title's interval 2 (NGL, sub_82631EA8) shows a frame at every blank. The game steps by the frame
-    // time it measures (sub_827F6628), so it keeps its speed.
-    if (g_fpsLimit == 60 && vblanks == 2)
-        vblanks = 1;
-    // A game that presents at every blank by itself (Giants) is held to 30 FPS by showing every second frame. Like SSA's,
-    // it steps by the time it measures.
-    else if (g_fpsLimit == 30 && vblanks == 1 && game::Current().presentsAtEveryBlank)
-        vblanks = 2;
-
     if (netplay::FrameDelivery())
     {
-        FrameDeliveryFlip(presentInterval, vblanks);
+        FrameDeliveryFlip(vblanks);
         return;
     }
     std::unique_lock lock(g_mutex);

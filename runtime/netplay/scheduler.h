@@ -14,6 +14,8 @@ namespace netplay
 {
     // Calls a guest poll loop makes without blocking (clock reads, uncontended critical sections) before it yields.
     inline constexpr uint32_t PollQuantum = 1024;
+    // Yields in a row with no other context able to run (a poll loop) before guest time moves to the next deadline.
+    inline constexpr uint32_t SpinYields = 64;
     extern const bool g_cooperative;
     inline bool Cooperative() { return g_cooperative; }
 
@@ -43,6 +45,7 @@ namespace netplay
     private:
         struct Context;
         void Dispatch(Id yielding = None);
+        void AdvanceToNextDeadline();
         void Wake();
         void Queue(Id id);
         void Await(std::unique_lock<std::mutex>& lock, Id id);
@@ -54,6 +57,7 @@ namespace netplay
         Id m_holder = None, m_head = None, m_tail = None;
         std::chrono::steady_clock::time_point m_handover;
         bool m_networkWait = false;
+        uint32_t m_loneYields = 0;
         std::atomic<uint64_t> m_idleWakes{ 0 };
         std::jthread m_watchdog;
         static thread_local Scheduler* t_scheduler;

@@ -94,6 +94,36 @@ namespace
         Check(order == std::vector<unsigned>({ 1, 2, 0, 4, 3 }), "resume FIFO and equal deadlines in creation order");
     }
 
+    // A context that polls with yields while the other sleeps (Spyro's Adventure at 60 FPS online froze so): the
+    // sleeper's deadline comes after SpinYields yields in a row, and a lone yield moves no time.
+    void SpinLetsTimePass()
+    {
+        netplay::Clock clock;
+        netplay::Scheduler scheduler(clock);
+        const auto sleeper = scheduler.Register();
+        const auto poller = scheduler.Register();
+        std::atomic<bool> woke{ false };
+        std::thread second([&] {
+            scheduler.Enter(sleeper);
+            scheduler.Block({}, 500);
+            woke.store(true);
+            scheduler.Exit();
+        });
+        scheduler.Enter(poller);
+        scheduler.Yield();
+        Check(clock.Elapsed() == 0 && !woke.load(), "a lone yield moves no time");
+        uint32_t yields = 1;
+        while (!woke.load() && yields < 100 * netplay::SpinYields)
+        {
+            scheduler.Yield();
+            ++yields;
+        }
+        Check(woke.load() && clock.Elapsed() == 500, "a poll loop lets the sleeper's deadline come");
+        Check(yields == netplay::SpinYields, "time moves after SpinYields yields in a row");
+        scheduler.Exit();
+        second.join();
+    }
+
     void PollBudget()
     {
         netplay::Clock clock;
@@ -232,6 +262,7 @@ int main(int argc, char** argv)
             Check(Replay() == expected, "200 replays give the same switch order");
         ResumeAndTimeouts();
         PollBudget();
+        SpinLetsTimePass();
         Check(FrameCallbacks() == frameOrder, "frame callback switch order repeats in 200 runs");
     }
     netplay::Clock clock;

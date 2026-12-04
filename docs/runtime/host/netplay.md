@@ -141,8 +141,9 @@ freely, VBlank/audio/GPU callbacks still follow host scheduling, and portals are
 probe, not online play or proof of determinism. The cooperative guest scheduler and fixed-point delivery of interrupts
 are the next step; the remaining sources in section 3 still need an audit.
 
-[V] Each `WaitForFlip` starts the next numbered frame (first: 1), advances by the guest's present interval / 60 seconds
-(0 and immediate count as 1), updates the time-stamp bundle and latches every XAM user. System time starts at
+[V] Each `WaitForFlip` starts the next numbered frame (first: 1), advances by the blanks the frame is shown for / 60
+seconds (`FlipBlanks`, `runtime/kernel/frame_limiter.h`: the present interval as the fps limit shows it; immediate counts
+as 1), updates the time-stamp bundle and latches every XAM user. System time starts at
 2026-01-01 00:00 UTC (FILETIME); `mftb` and the reported performance frequency use 49.875 MHz. Each host thread has
 its own per-read tick, reset on observing a new frame; reads remain monotonic through long busy waits. Rebuild the
 translated game code with the patched XenonRecomp so `mftb` calls `PPC_MFTB()` through the runtime.
@@ -291,6 +292,11 @@ count is reached; the count restarts only at a handover, not at a signal or a ke
 hung at boot until both changed: a thread took and left a free section in a loop). The translator patch also emits
 `PPC_SPIN_HINT()` for `db16cyc`, `cctpl` and `cctpm` (regenerated: 49 sites in SSA, 23 in Giants); code generated
 before the patch still builds and keeps the poll quantum.
+A poll loop that yields while every other context sleeps (no other runnable) would keep the clock still, so the
+sleepers never wake: after `SpinYields` (64) such yields in a row the clock jumps to the earliest deadline, as when
+every context waits; a lone yield moves nothing. Spyro's Adventure at 60 FPS froze starting its front end without it
+(a thread polled with yields for a 1 ms sleeper): when a frame stepped the clock two blanks, the sleeper's deadline had
+already passed.
 
 [V] The flip. A cooperative flip finishes the GPU commands already submitted (`gpu::SynchronizeGuestInterrupts`), then
 grants the pending graphics interrupts, the blanks and the audio periods; the graphics context runs that interrupt
@@ -308,7 +314,8 @@ interrupt to get out.
 
 [V] `ArkeyanSchedulerTest` failed first against a pass-through scheduler. It checks 200 identical switch orders with
 the host threads started in reverse, waits, a signal undone before the handover, spin hints, the poll quantum (polls
-short of a quantum keep the baton, a full one hands over), virtual deadlines and their ties, resume, and the
+short of a quantum keep the baton, a full one hands over), a yield loop beside a sleeper (its deadline comes
+after `SpinYields` yields, a lone yield moves no time), virtual deadlines and their ties, resume, and the
 pass-through when the option is off; then 200 frames of blank and audio grants with callbacks that yield, and flips that
 wait for them. The watchdog mode reports its stalled holder. `ArkeyanNetplayTest` checks the host file times and the flip's pacing.
 
@@ -855,6 +862,26 @@ through a 5-second cut (reconnected after 7.2 s), with the guest an x86-64 build
 host's buttons drawn for a PlayStation pad (`--host-env ARKEYAN_GLYPHS_SCRIPT=ps5:8`): Giants redraws its button pictures
 in host textures (`GlyphTextures`), not in guest memory. Not checked yet: two real computers, a real portal, the
 challenge levels, a figure swapped mid-session.
+
+[V] **At 30 FPS the games that present at every blank played at half speed online (fixed 2026-12-04).** Giants and
+Trap Team present at every blank (interval 1), and at a 30 FPS limit the runtime shows every second frame
+(`presentsAtEveryBlank`); the session's clock advanced by the interval the game asked for, one sixtieth of a second a
+frame, while each frame stayed two blanks on screen. The games step by the time they measure, so they ran at half
+speed, and the sound was granted half its periods; both games went the same way, so every checkpoint stayed equal and
+the matrix passed. The clock and the audio now follow the blanks the frame is shown for (`FlipBlanks`,
+`runtime/kernel/frame_limiter.h`, checked in `ArkeyanFrameLimiterTest`); at 60 nothing changes, nor for the games that
+ask for interval 2 at 30. Measured on a Windows PC (two kit-built games, offscreen, `netplay_matrix.sh clean`, the same
+presses in guest time):
+
+| | 30 FPS before | 30 FPS after | 60 FPS |
+|---|---|---|---|
+| Giants: the tutorial starts after launch | 55.1 s | 29.8 s | 29.7 s |
+| Giants: from the tutorial's start to Gill Grunt's arrival | 108.6 s | 61.6 s | 56.8 s |
+| Trap Team: the tutorial starts after launch | 55.9 s | 30.8 s | 31.1 s |
+| Trap Team: the tutorial's intro (its start to the first save) | 66.9 s | 36.0 s | 39.4 s |
+
+A title that asks for interval 2 shown at every blank (SSA at 60) counted two sixtieths a frame: it now counts one, as
+its offline clock does [?] (SSA not run online since: no disc on that PC).
 
 [V] **Trap Team.** Its first matrix went apart in `slow` only: from frame 2550 of the tutorial 34 checkpoints differed,
 then 210 blocks at once, too many to repair, and the session ended. The spoken-line skip

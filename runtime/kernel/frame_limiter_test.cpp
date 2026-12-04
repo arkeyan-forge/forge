@@ -88,6 +88,27 @@ int main()
         CHECK(slept == 0 && reads == 1);
     }
 
+    // The blanks a frame is shown for, which the guest's time follows online: a game that presents at every blank
+    // (Giants) is shown every second blank at 30, a title's interval 2 every blank at 60.
+    {
+        constexpr uint32_t Immediate = 0x80000000u;
+        for (bool everyBlank : { false, true })
+        {
+            CHECK(FlipBlanks(2, 30, everyBlank) == 2);
+            CHECK(FlipBlanks(2, 60, everyBlank) == 1);
+            CHECK(FlipBlanks(1, 60, everyBlank) == 1);
+            CHECK(FlipBlanks(0, 60, everyBlank) == 1);
+            CHECK(FlipBlanks(4, 30, everyBlank) == 4);
+            CHECK(FlipBlanks(4, 60, everyBlank) == 4);
+            CHECK(FlipBlanks(3, 30, everyBlank) == 0);
+            CHECK(FlipBlanks(Immediate, 30, everyBlank) == 0);
+        }
+        CHECK(FlipBlanks(1, 30, true) == 2);
+        CHECK(FlipBlanks(0, 30, true) == 2);
+        CHECK(FlipBlanks(1, 30, false) == 1);
+        CHECK(FlipBlanks(1, 120, true) == 1);
+    }
+
     printf(g_failures == 0 ? "PASS\n" : "FAIL\n");
     return g_failures == 0 ? 0 : 1;
 }

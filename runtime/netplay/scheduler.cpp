@@ -140,29 +140,44 @@ namespace netplay
         Wake();
     }
 
+    void Scheduler::AdvanceToNextDeadline()
+    {
+        uint64_t deadline = UINT64_MAX;
+        for (const auto& context : m_contexts)
+            if (context->state == Context::State::Blocked)
+                deadline = std::min(deadline, context->deadline);
+        if (deadline == UINT64_MAX)
+            return;
+        if (g_events.load(std::memory_order_acquire))
+        {
+            const uint64_t now = m_clock.Elapsed();
+            NoteEvent("idle", std::to_string(deadline > now ? deadline - now : 0));
+        }
+        m_clock.AdvanceTo(deadline);
+        Wake();
+    }
+
     void Scheduler::Dispatch(Id yielding)
     {
         const Id previousHolder = m_holder;
         Wake();
         if (yielding != None)
-            Queue(yielding);
-        if (m_head == None)
         {
-            uint64_t deadline = UINT64_MAX;
-            for (const auto& context : m_contexts)
-                if (context->state == Context::State::Blocked)
-                    deadline = std::min(deadline, context->deadline);
-            if (deadline != UINT64_MAX)
+            // A context that yields while no other can run polls for what a sleeping one will do (Spyro's Adventure
+            // at 60 FPS online, starting its front end). On the console time passes while it polls; here the time
+            // only moves when every context waits, so the sleeper never woke and the game froze. After SpinYields
+            // such yields in a row, time moves to the next deadline; a lone yield now and then moves nothing.
+            if (m_head != None)
+                m_loneYields = 0;
+            else if (++m_loneYields >= SpinYields)
             {
-                if (g_events.load(std::memory_order_acquire))
-                {
-                    const uint64_t now = m_clock.Elapsed();
-                    NoteEvent("idle", std::to_string(deadline > now ? deadline - now : 0));
-                }
-                m_clock.AdvanceTo(deadline);
-                Wake();
+                m_loneYields = 0;
+                AdvanceToNextDeadline();
             }
+            Queue(yielding);
         }
+        if (m_head == None)
+            AdvanceToNextDeadline();
         m_holder = m_head;
         if (m_holder != None)
         {
