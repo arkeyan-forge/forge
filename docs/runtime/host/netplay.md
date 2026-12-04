@@ -292,6 +292,11 @@ count is reached; the count restarts only at a handover, not at a signal or a ke
 hung at boot until both changed: a thread took and left a free section in a loop). The translator patch also emits
 `PPC_SPIN_HINT()` for `db16cyc`, `cctpl` and `cctpm` (regenerated: 49 sites in SSA, 23 in Giants); code generated
 before the patch still builds and keeps the poll quantum.
+A poll loop that yields while every other context sleeps (no other runnable) would keep the clock still, so the
+sleepers never wake: after `SpinYields` (64) such yields in a row the clock jumps to the earliest deadline, as when
+every context waits; a lone yield moves nothing. Spyro's Adventure at 60 FPS froze starting its front end without it
+(a thread polled with yields for a 1 ms sleeper): when a frame stepped the clock two blanks, the sleeper's deadline had
+already passed.
 
 [V] The flip. A cooperative flip finishes the GPU commands already submitted (`gpu::SynchronizeGuestInterrupts`), then
 grants the pending graphics interrupts, the blanks and the audio periods; the graphics context runs that interrupt
@@ -309,7 +314,8 @@ interrupt to get out.
 
 [V] `ArkeyanSchedulerTest` failed first against a pass-through scheduler. It checks 200 identical switch orders with
 the host threads started in reverse, waits, a signal undone before the handover, spin hints, the poll quantum (polls
-short of a quantum keep the baton, a full one hands over), virtual deadlines and their ties, resume, and the
+short of a quantum keep the baton, a full one hands over), a yield loop beside a sleeper (its deadline comes
+after `SpinYields` yields, a lone yield moves no time), virtual deadlines and their ties, resume, and the
 pass-through when the option is off; then 200 frames of blank and audio grants with callbacks that yield, and flips that
 wait for them. The watchdog mode reports its stalled holder. `ArkeyanNetplayTest` checks the host file times and the flip's pacing.
 
