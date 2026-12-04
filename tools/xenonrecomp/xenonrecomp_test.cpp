@@ -587,6 +587,7 @@ static void GatherPipe(PPCContext& ctx)
 int main()
 {
     static PPCContext ctx{};
+    ctx.fpscr.loadFromHost(); // as runtime/thread.cpp: the flush-mode switches write this cache back
     GatherPipe(ctx);
     Shifts(ctx);
     Compare(ctx, sample_vcmpgtsb, 1, 0x05, 0xF0); // signed: 5 > -16
@@ -607,6 +608,11 @@ int main()
     BothHalves(ctx);
     PlainPowerPc(ctx);
     FromElf(ctx);
+#if defined(__x86_64__) || defined(_M_X64)
+    // The flush-mode switches write the cached csr back: unseeded, it unmasks every exception. An emulated x86 host
+    // may not trap on that, but it keeps the bits.
+    CHECK((simde_mm_getcsr() & 0x1F80) == 0x1F80);
+#endif
     printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
