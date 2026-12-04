@@ -307,7 +307,9 @@ end of its job; a job that already passed on the same tree (commits, uncommitted
 files but the docs, submodule commits, options) is skipped (`--force` runs it again). Logs in `.scratch/checks/`; each job keeps its
 build in a Docker volume, so a second run is incremental (`format` reads the checkout in place; `tidy` with no changed
 `.cpp` builds nothing), and every checkout shares one ccache volume (`arkeyan-checks-ccache`), so a new checkout or
-worktree compiles only what changed. Under emulation a few tests are left out (`tools/ci/job.sh`
+worktree compiles only what changed. One run at a time per machine: a run started while another goes on, from any
+checkout (Arkeyan Launcher's `tools/ci/run.sh` included), says whose it waits for and starts when it ends; the builds
+use 4 compiles each. Under emulation a few tests are left out (`tools/ci/job.sh`
 names them and why); the `macos` job runs them natively. Before a merge: `tools/ci/run.sh` and `tools/test_all.sh --quick`, both
 PASS. The kits: `tools/ci/kits_local.sh` ([updates_release.md](../release/launcher/updates_release.md)).
 
