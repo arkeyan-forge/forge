@@ -47,7 +47,9 @@ set(ARKEYAN_ART_SOURCES
     ${ARKEYAN_RUNTIME_DIR}/host/art/game_text.cpp
     ${ARKEYAN_RUNTIME_DIR}/host/art/lux_images.cpp
     ${ARKEYAN_RUNTIME_DIR}/host/art/stfs.cpp
+    ${ARKEYAN_RUNTIME_DIR}/host/art/pkz.cpp
     ${ARKEYAN_RUNTIME_DIR}/host/art/xenos_texture.cpp
+    ${ARKEYAN_RUNTIME_DIR}/wii/gx_texture.cpp # a Wii disc's pictures (pkz.h; ArkeyanWii takes it from here)
     ${CMAKE_CURRENT_BINARY_DIR}/embedded_art_manifests.cpp)
 
 # The pictures' readers as a library, for Arkeyan-Builder (the game's icon is made from the disc's logo: tools/arkeyan-builder).

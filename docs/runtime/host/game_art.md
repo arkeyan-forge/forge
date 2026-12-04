@@ -15,13 +15,14 @@ player's machine, decoded from their own disc. [Xbox] for the texture decoding, 
 | `xenos_texture.{h,cpp}` | [Xbox] Xenos texture bytes to RGBA: DXT1, DXT3, DXT5, A8R8G8B8, 8-bit; tiled (Xenia's `Tiled2D`, BSD) or linear (256-byte rows); 8-in-16 / 8-in-32 byte order; `FlipVertically`. No runtime dependency. |
 | `lux_images.{h,cpp}` | [Lux] the `strm` files (zlib) and their APKF texture packages, read by the GPU fetch constant each package carries (was `host/figures/figure_portraits.cpp`); `ForEachPackage` gives every texture package of any stream, a level's too, undecoded (Arkeyan-Builder's HD textures, [hd_textures.md](../../tools/hd_textures.md)). |
 | `alchemy_archive.{h,cpp}` | [Alchemy] **one versioned reader**: IGA archives (entries, name table, chunked LZMA; also used by Arkeyan-Builder for Giants' shaders) and IGZ files (object tables, `igImage2`, format hashes), each version a row of a table (below). Formats: [games/giants/docs/art.md](../../../games/giants/docs/art.md). |
-| `game_art.{h,cpp}` | The provider: `art::Extract(game, disc, titleIconPng, parts)`, `art::ReadLogo` (the logo alone, uncached: Arkeyan-Builder's icon), the cache folders, and the interpreter of the per-game manifests. |
+| `pkz.{h,cpp}` | [Wii] a texture of a Goliath `.pkz` package by name (`PkzPicture`): its size and format from the package's index, CMPR colour and an I8 alpha through the GX decoder `wii/gx_texture.h`. |
+| `game_art.{h,cpp}` | The provider: `art::Extract(game, disc, titleIconPng, parts)`, `art::ReadLogo` (the logo alone, uncached: Arkeyan-Builder's icon), `art::WriteScenes` (the scenes into a given folder, uncached: a Wii game's, for the launcher), the cache folders, and the interpreter of the per-game manifests. |
 | `games/<id>/art.json` | **The manifest**: where the game keeps its logo, background and portraits (names only, no game data), built in (`cmake/join_json.cmake` + `embed_file.cmake`; Arkeyan Launcher gets them as resources/games/(id)/art.json). |
 | `art_test.cpp` | `ArkeyanArtTest`: every reader on synthetic fixtures; with `SSA_ISO` / `GIANTS_ISO`, the whole extraction of each disc. |
 
 A malformed disc fails cleanly, never ends the launcher: file sizes from the disc's directory are checked (512 MB at most)
 before anything is allocated, an IGA entry's offset and size must fit the archive (a compressed entry gives at most 32 KB
-per chunk it can hold), `lux::Inflate` stops at 512 MB of output, and `Extract`, `ExtractScenes` and `ReadLogo` catch
+per chunk it can hold), `lux::Inflate` stops at 512 MB of output, and `Extract`, `ExtractScenes`, `WriteScenes` and `ReadLogo` catch
 what is left (`std::bad_alloc`), log `[art] <game>: ... not read` and return nothing. `ArkeyanArtTest` checks crafted archives,
 streams and a disc claiming 1 TB files.
 
@@ -131,6 +132,14 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
 - Dashboard art (2026-11-05): every disc has at its root `nxeart`, an STFS package (`art/stfs.h`) holding the dashboard's
   1920x1080 backdrop `nxebg.jpg` and its tile `nxeslot.jpg`. A picture `{package, file}` reads one of them (JPEG or PNG, stb);
   `scenes` groups take `{package, names}` too. SuperChargers' clouds and Imaginators' night sky come from there (both discs) [V].
+- Wii `.pkz` (2026-12-04): SuperChargers Racing (Goliath engine) keeps its menus' textures in `files/Data/*.pkz`, a tree
+  of chunks (type, version, flags, size) where each resource carries its name. A picture `{pkz, picture}` names the
+  package and the texture; a scene group `{pkz, names}` the textures of one package. Racing's logo is
+  `ICON_GameTitle_DA` in `FrontScreen.pkz` (512x256, CMPR then an I8 alpha: transparent around it); its scenes are its
+  21 races' loading screens, `MENU_LoadingRace_<race>_D` in `Common.pkz` (640x480, the Wii's own size), and it has no
+  background (`games/racing/art.json`) [V]. Arkeyan Launcher has no reader for a Wii disc's image: at the disc
+  check it asks the kit's `Arkeyan-Builder --logo` and `--scenes` ([arkeyan-builder.md](../../tools/arkeyan-builder.md)).
+  Not used: the channel banner (`opening.bnr`, the logo on a sky) and the front screen's own backdrop.
 - More compositions: `light_on_black` (a logo drawn opaque on black made transparent, `art::LightOnBlack`) and `feather`
   (a picture fading out from an ellipse to its edges, `art::Feather`: Imaginators' dashboard tile over its own sky).
 - `logo_download: {url, credit}` (Imaginators): a cleaner logo the launcher downloads once the disc is verified, kept as
