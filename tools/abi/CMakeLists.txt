@@ -18,6 +18,6 @@ if(NOT CMAKE_CROSSCOMPILING AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         add_test(NAME ArkeyanPublicHeadersTest COMMAND ${Python3_EXECUTABLE} -I
             ${CMAKE_CURRENT_SOURCE_DIR}/headers.py test --emitter $<TARGET_FILE:ArkeyanPublicHeaders>
             --fixture $<TARGET_FILE:ArkeyanPublicHeadersFixture> --cxx ${CMAKE_CXX_COMPILER})
-        set_tests_properties(ArkeyanPublicHeadersTest PROPERTIES TIMEOUT 120)
+        set_tests_properties(ArkeyanPublicHeadersTest PROPERTIES TIMEOUT 120 RUN_SERIAL ON)
     endif()
 endif()
