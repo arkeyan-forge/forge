@@ -31,6 +31,19 @@ done
 [ -n "$jobs" ] || jobs=names,format,tidy,macos,linux,sanitizers,windows
 [ -n "$base" ] || base=$(git merge-base HEAD origin/main)
 renice -n 10 $$ >/dev/null
+# One check run at a time on this machine, from any checkout of either repository (the other one's run.sh takes the
+# same lock): runs side by side overload it and its timing tests miss their deadlines.
+lock=${TMPDIR:-/tmp}/arkeyan-checks.lock
+shown=""
+until mkdir "$lock" 2>/dev/null; do
+    owner=$(cat "$lock/owner" 2>/dev/null)
+    # A run killed without its EXIT trap (kill -9, a restart) leaves its lock: taken over once its process is gone.
+    if [ -n "$owner" ] && ! kill -0 "${owner%% *}" 2>/dev/null; then rm -rf "$lock"; continue; fi
+    [ "$owner" = "$shown" ] || { shown=$owner; echo "waiting for the checks of ${owner#* } (pid ${owner%% *})" >&2; }
+    sleep 5
+done
+echo "$$ $root" >"$lock/owner"
+trap 'rm -rf "$lock"' EXIT
 logs=$root/.scratch/checks
 mkdir -p "$logs"
 # Committed and uncommitted changes since the base, deleted files left out.
