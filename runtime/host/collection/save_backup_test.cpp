@@ -50,27 +50,27 @@ namespace
     {
         const fs::path saves = g_scratch / "atomic" / "saves";
         fs::create_directories(saves);
-        const fs::path save = saves / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT";
-        Write(save, "previous");
+        const fs::path slot = saves / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT";
+        Write(slot, "previous");
 
         // A write that is interrupted: the temporary holds half of it, the save is still the old one, byte for byte.
-        const fs::path temp = TempPath(save);
+        const fs::path temp = TempPath(slot);
         Write(temp, "half");
-        CHECK(Read(save) == "previous");
+        CHECK(Read(slot) == "previous");
         CHECK(Read(temp) == "half");
 
         // Its commit puts the new bytes in place and keeps the old ones beside it.
-        Commit commit = CommitFile(temp, save, saves);
+        Commit commit = CommitFile(temp, slot, saves);
         CHECK(commit.ok);
         CHECK(commit.backedUp && IsStamp(commit.backupStamp));
-        CHECK(Read(save) == "half");
+        CHECK(Read(slot) == "half");
         CHECK(!fs::exists(temp));
         CHECK(Read(BackupRoot(saves) / commit.backupStamp / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT") ==
               "previous");
 
         // Writing the same bytes again is not a new version: no backup, no rename.
         Write(temp, "half");
-        commit = CommitFile(temp, save, saves);
+        commit = CommitFile(temp, slot, saves);
         CHECK(commit.ok && !commit.backedUp);
         CHECK(!fs::exists(temp));
 
@@ -89,8 +89,8 @@ namespace
     void RotationChecks()
     {
         const fs::path saves = g_scratch / "rotation" / "saves";
-        const fs::path save = saves / "00000002" / "Skylanders - Global Data" / "GLOBAL.DAT";
-        Write(save, "one version");
+        const fs::path global = saves / "00000002" / "Skylanders - Global Data" / "GLOBAL.DAT";
+        Write(global, "one version");
 
         // Three saves a day for ten days.
         for (int day = 1; day <= 10; day++)
@@ -98,7 +98,7 @@ namespace
             {
                 char stamp[32];
                 std::snprintf(stamp, sizeof(stamp), "202610%02d-%02d0000", day, hour);
-                Backup backup = BackupFile(saves, save, stamp, false);
+                Backup backup = BackupFile(saves, global, stamp, false);
                 CHECK(backup.ok && backup.copied);
             }
         CHECK(List(saves).size() == 30);
@@ -120,10 +120,10 @@ namespace
         CHECK(entries.front().bytes == std::string("one version").size() && entries.front().files == 1);
 
         // A second change in the same second gets a folder of its own: the first version is never overwritten.
-        Write(save, "two version");
-        Backup first = BackupFile(saves, save, "20261010-130000", false);
-        Write(save, "three version");
-        Backup second = BackupFile(saves, save, "20261010-130000", false);
+        Write(global, "two version");
+        Backup first = BackupFile(saves, global, "20261010-130000", false);
+        Write(global, "three version");
+        Backup second = BackupFile(saves, global, "20261010-130000", false);
         CHECK(first.ok && second.ok && first.stamp == "20261010-130000" && second.stamp == "20261010-130000-2");
         CHECK(Read(first.path) == "two version" && Read(second.path) == "three version");
         printf("Rotation: the last 10 plus the newest of each of the last 7 days, a second change in its own folder\n");
@@ -165,6 +165,37 @@ namespace
         printf("Restore: byte for byte, with the current saves kept first\n");
     }
 
+    void SafetyChecks()
+    {
+        if (geteuid() == 0)
+            return; // root ignores permissions
+        const fs::path saves = g_scratch / "safety" / "saves";
+        const fs::path global = saves / "00000002" / "Skylanders - Global Data" / "GLOBAL.DAT";
+        const fs::path slot = saves / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT";
+        Write(global, "global kept");
+        Write(slot, "slot kept");
+        CHECK(BackupFile(saves, global, "20261025-120000", false).ok);
+        CHECK(BackupFile(saves, slot, "20261025-120000", false).ok);
+        Write(global, "global changed");
+        Write(slot, "slot changed");
+
+        // A current save that cannot be kept first: the restore must overwrite nothing.
+        fs::permissions(slot, fs::perms::none, fs::perm_options::replace);
+        Restore refused = RestoreBackup(saves, "20261025-120000");
+        fs::permissions(slot, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace);
+        CHECK(!refused.ok && !refused.error.empty() && refused.files == 0);
+        CHECK(Read(global) == "global changed" && Read(slot) == "slot changed");
+
+        // Nor when a folder of saves cannot be listed.
+        const fs::path folder = slot.parent_path();
+        fs::permissions(folder, fs::perms::none, fs::perm_options::replace);
+        refused = RestoreBackup(saves, "20261025-120000");
+        fs::permissions(folder, fs::perms::owner_all, fs::perm_options::replace);
+        CHECK(!refused.ok && !refused.error.empty() && refused.files == 0);
+        CHECK(Read(global) == "global changed" && Read(slot) == "slot changed");
+        printf("Safety: a restore whose safety copy failed overwrites nothing\n");
+    }
+
     void FolderChecks()
     {
         const fs::path saves = g_scratch / "folder" / "saves";
@@ -188,9 +219,9 @@ namespace
     void RunningChecks()
     {
         const fs::path saves = g_scratch / "running" / "saves";
-        const fs::path save = saves / "00000002" / "Skylanders - Global Data" / "GLOBAL.DAT";
-        Write(save, "kept");
-        CHECK(BackupFile(saves, save, "20261025-120000", false).ok);
+        const fs::path global = saves / "00000002" / "Skylanders - Global Data" / "GLOBAL.DAT";
+        Write(global, "kept");
+        CHECK(BackupFile(saves, global, "20261025-120000", false).ok);
 
         CHECK(!GameRunning(saves));
         SetGameRunning(true, saves);
@@ -220,6 +251,7 @@ int main()
     AtomicChecks();
     RotationChecks();
     RestoreChecks();
+    SafetyChecks();
     FolderChecks();
     RunningChecks();
 
