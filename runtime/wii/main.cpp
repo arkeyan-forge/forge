@@ -215,6 +215,7 @@ int main(int argc, char** argv)
     PlatformStartThread(64 << 20, [base, entry] {
         wii::os::StartProcessor();
         static PPCContext ctx{};
+        ctx.fpscr.loadFromHost(); // the flush-mode switches write this cache back: unseeded, it unmasks traps
         ctx.r1.u64 = wii::Mem1Cached + wii::Mem1Size - 0x100; // a scratch stack: the entry sets its own
         PPCFunc* start = PPC_LOOKUP_FUNC(base, entry);
         start(ctx, base);

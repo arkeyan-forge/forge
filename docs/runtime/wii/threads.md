@@ -14,7 +14,8 @@ only carries out its context switches (`runtime/wii/threads.cpp`):
   context is loaded again; it then returns from `OSLoadContext`, and the scheduler returns as it would from
   `OSSaveContext`. A context never saved (a new thread, `OSCreateThread`) gets a host thread (8 MB of host stack) that
   starts at its saved `srr0` with its registers (gpr, fpr, ps1, the GQRs, cr, lr, ctr, xer, from the OSContext's
-  offsets: gpr at 0x000, cr 0x080, lr 0x084, ctr 0x088, xer 0x08C, fpr 0x090, srr0 0x198, GQRs 0x1A4, ps1 0x1C8). When
+  offsets: gpr at 0x000, cr 0x080, lr 0x084, ctr 0x088, xer 0x08C, fpr 0x090, srr0 0x198, GQRs 0x1A4, ps1 0x1C8), and
+  the host's float control register in its FPSCR cache ([xenonrecomp.md](../../tools/toolchain/xenonrecomp.md)). When
   its function returns, its link register's function runs (`OSExitThread`, as `OSCreateThread` sets it).
 
 ## Events: the interrupts
