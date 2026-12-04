@@ -328,9 +328,11 @@ share one backup folder. Rotation keeps the last 10 backups plus the newest one 
 deleted when a new backup is made.
 
 While the game runs it holds `<saves>-backup/game.lock` with its process id. Arkeyan Launcher refuses to restore a backup
-over a running game; a marker a crash left behind is dropped once its process is gone. The backup, restore and atomic
-write code is `host/collection/save_backup.{h,cpp}`, shared with Arkeyan Launcher (Settings > Game data, its
-`docs/install.md`) through `tools/sync_launcher.sh`.
+over a running game; a marker a crash left behind is dropped once its process is gone. A restore first keeps the
+current saves in a backup folder of their own; when one of them cannot be copied (a full disk, an unreadable file or
+folder), it is refused and overwrites nothing. The backup, restore and atomic write code is
+`host/collection/save_backup.{h,cpp}`, shared with Arkeyan Launcher (Settings > Game data, its `docs/install.md`)
+through `tools/sync_launcher.sh`.
 
 ## The game log
 
