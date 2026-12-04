@@ -112,7 +112,8 @@ frames on a real display. The launcher's "Display refresh rate" stays at 60 unti
 - **`FrameScale()`** (`kernel/video.h`) = 30 / `fps_limit`, at most 1 (0 counts as 240): the factor for a per-frame step tuned for
   30 FPS. Users: Swap Force's stuck-falling threshold (`games/swapforce/fall_check.cpp`, [SwapForce]); Swap Force's
   head-turn gains (`games/swapforce/look_at.cpp`, issue #79: by the measured time between calls, `FrameScale()` only to
-  skip the limit of 30). Found nowhere else so far:
+  skip the limit of 30); Imaginators' Sky Fortress wrecking ball (`games/imaginators/script_rate.cpp`, issue #134: two
+  visual scripts that step once a frame, run 30 times a second above 30). Found nowhere else so far:
   the engines step by measured time ([Lux] F, [Alchemy] the interval); a new fixed step found at a rate above 30 goes in this list.
   `ARKEYAN_CLOCK_STEP=<hex address>` (test aid) sums a float step in 60ths of a second per flip and logs `[clock]` every 5 s.
   `tools/regress/framerate.sh <game> <disc> <fps>` runs one game at one rate and prints the table row.
