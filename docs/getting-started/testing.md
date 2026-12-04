@@ -305,7 +305,8 @@ the git-ignored `private/leak_scan_allow.txt`) and a check of the pushed commits
 fails among them runs again alone); a job that already passed on the same tree (commits, uncommitted and untracked
 files but the docs, submodule commits, options) is skipped (`--force` runs it again). Logs in `.scratch/checks/`; each job keeps its
 build in a Docker volume, so a second run is incremental (`format` reads the checkout in place; `tidy` with no changed
-`.cpp` builds nothing). Under emulation a few tests are left out (`tools/ci/job.sh`
+`.cpp` builds nothing), and every checkout shares one ccache volume (`arkeyan-checks-ccache`), so a new checkout or
+worktree compiles only what changed. Under emulation a few tests are left out (`tools/ci/job.sh`
 names them and why); the `macos` job runs them natively. Before a merge: `tools/ci/run.sh` and `tools/test_all.sh --quick`, both
 PASS. The kits: `tools/ci/kits_local.sh` ([updates_release.md](../release/launcher/updates_release.md)).
 

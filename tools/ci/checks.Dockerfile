@@ -11,13 +11,16 @@ ARG TARGETARCH
 RUN if [ "$TARGETARCH" = amd64 ]; then dpkg --add-architecture i386; wine="wine wine64 xvfb xauth"; fi && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
-        ninja-build cmake clang clang-tidy libclang-rt-18-dev git python3 python3-pip rsync curl xz-utils ca-certificates \
+        ninja-build ccache cmake clang clang-tidy libclang-rt-18-dev git python3 python3-pip rsync curl xz-utils ca-certificates \
         libusb-1.0-0-dev zlib1g-dev libvulkan-dev libx11-dev ${wine:-} && \
     rm -rf /var/lib/apt/lists/* && \
     pip3 install --no-cache-dir --break-system-packages clang-format==$CLANG_FORMAT
 
 # The jobs run as an ordinary user, as on a player's machine: root passes the permission checks the tests expect to fail.
-RUN useradd -m ci && mkdir -p /work && chown ci /work
+RUN useradd -m ci && mkdir -p /work /ccache && chown ci /work /ccache
 USER ci
 ENV HOME=/tmp LANG=C.UTF-8 LC_ALL=C.UTF-8 WINEDEBUG=-all WINEDLLOVERRIDES=mscoree,mshtml=
+# The compiles are cached in the volume tools/ci/run.sh mounts on /ccache, shared by every checkout: each builds at the
+# same paths (/work/src, /work/build). CMake reads the launchers at a build folder's first configure only.
+ENV CCACHE_DIR=/ccache CMAKE_C_COMPILER_LAUNCHER=ccache CMAKE_CXX_COMPILER_LAUNCHER=ccache
 WORKDIR /work
