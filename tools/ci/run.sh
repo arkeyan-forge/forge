@@ -6,8 +6,9 @@
 #   tools/ci/run.sh [--quick] [--only job,job] [--base REF] [--tidy-all] [--serial] [--force]
 #
 # Jobs: names, format, tidy, macos, linux, sanitizers, windows, run at the same time (--serial: one after the other);
-# macos runs by default on a Mac only (--only macos runs it anywhere). --quick runs format and macos, off a Mac format
-# and linux (the pre-push hook). The changed files are those since --base (default: the merge base with
+# macos runs by default on a Mac only (--only macos runs it anywhere). A test job runs four tests at a time, and a test
+# that fails once more, alone, at the end (tools/ci/job.sh). --quick runs format and macos, off a Mac format and linux
+# (the pre-push hook). The changed files are those since --base (default: the merge base with
 # origin/main). --tidy-all lists clang-tidy's findings in every file, as a report. A job that passed on the same tree
 # (commits, uncommitted and untracked files but the docs, submodule commits, options) is skipped; --force runs it
 # again. Logs: .scratch/checks/<job>.log. Exit code 0: every job passed. The game checks stay tools/test_all.sh.
@@ -78,7 +79,8 @@ macos() {
     # No ARKEYAN_WERROR: plume's Metal header and Mac-only unused code still warn (2026-11-15); linux and windows keep it.
     cmake -S . -B build-ci-macos -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARKEYAN_WERROR=OFF -DARKEYAN_TESTS_ONLY=ON || return 1
     cmake --build build-ci-macos --parallel 4 || return 1
-    ctest --test-dir build-ci-macos --output-on-failure
+    ctest --test-dir build-ci-macos --output-on-failure --parallel 4 ||
+        ctest --test-dir build-ci-macos --output-on-failure --rerun-failed
 }
 
 # Parallel jobs would build the shared image at the same time: it is built once, first.
@@ -100,7 +102,7 @@ run_job() {
 
 # Background jobs ignore Ctrl-C in a script: stop the whole process group.
 trap 'trap - TERM; kill -TERM 0; exit 130' INT TERM
-names=(); runs=(); pids=()
+names=(); pids=()
 for job in ${jobs//,/ }; do
     case $job in
         macos) run=macos ;;
@@ -108,8 +110,8 @@ for job in ${jobs//,/ }; do
         format | tidy | linux | sanitizers | windows) run="container $job $native" ;;
         *) echo "error: unknown job $job" >&2; exit 2 ;;
     esac
-    rm -f "$logs/$job.result" "$logs/$job.parallel.log"
-    names+=("$job"); runs+=("$run")
+    rm -f "$logs/$job.result"
+    names+=("$job")
     # names reads the docs too, which the state leaves out: it always runs (a second).
     if [ $force -eq 0 ] && [ "$job" != names ] && [ "$(cat "$logs/$job.pass" 2>/dev/null)" = "$state" ]; then
         echo "SKIP 0" >"$logs/$job.result"
@@ -123,7 +125,6 @@ done
 
 failed=0
 summary=""
-again=()
 for i in "${!names[@]}"; do
     job=${names[$i]}
     [ -z "${pids[$i]}" ] || wait "${pids[$i]}"
@@ -134,20 +135,9 @@ for i in "${!names[@]}"; do
     esac
     echo "$line"
     summary+="$line"$'\n'
-    [ "$result" != FAIL ] && continue
-    if [ $serial -eq 0 ]; then again+=("$i"); else failed=1; tail -20 "$logs/$job.log" | sed 's/^/    /'; fi
-done
-# Timing checks can miss their deadlines while the other jobs load the machine: a job that failed among them runs again
-# alone, its first log kept as <job>.parallel.log.
-for i in ${again[@]+"${again[@]}"}; do
-    job=${names[$i]}
-    mv "$logs/$job.log" "$logs/$job.parallel.log"
-    run_job "$job" "${runs[$i]}"
-    read -r result took <"$logs/$job.result" || { result=FAIL; took=0; }
-    line=$(printf '%-11s %s alone (%ss; failed among the others: %s)' "$job" "$result" "$took" "$job.parallel.log")
-    echo "$line"
-    summary+="$line"$'\n'
-    [ "$result" = PASS ] || { failed=1; tail -20 "$logs/$job.log" | sed 's/^/    /'; }
+    [ "$result" = FAIL ] || continue
+    failed=1
+    tail -20 "$logs/$job.log" | sed 's/^/    /'
 done
 printf '%s' "$summary" >"$logs/summary.txt"
 [ $failed -eq 0 ] && echo "all jobs passed" || echo "failed: see $logs/<job>.log"
