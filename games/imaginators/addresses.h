@@ -85,6 +85,16 @@
 #define GAME_HOOK_Chests_SlotSet sub_829BE628
 #define GAME_ZONE_ENTERED ChestsZoneEntered
 
+// The visual scripts' frame updates (games/imaginators/script_rate.cpp, #134), each its class's update (vtable +80). An
+// update node's, sub_82DFCDC8(node, f1 the frame time) (CUpdateNodeUpdater), adds the time to +0x1C; with an interval
+// (+0x18) above 0 it calls the script once more than the interval has passed and keeps the rest, with -1 it calls it
+// every frame; the script's update is its callback delegate (+0x10). An input listener's, sub_829032A0(listener)
+// (CInputListener), reads its button or stick and calls its callbacks; the holding one at +0x24. A delegate is a list of
+// (target, method) pairs (count +0xC, pairs +0x14); a method's declaring class at +0x24, the class's name at +8 [V: runs
+// of 2026-12-04 in level_503].
+#define GAME_HOOK_ScriptUpdateNode sub_82DFCDC8
+#define GAME_HOOK_InputListenerUpdate sub_829032A0
+
 // "Press Start" with the Start button's picture (engines/alchemy/prompt_text.cpp, games/imaginators/docs/art.md,
 // "Button pictures"). The string table's intern (r3 the table, *0x83884D98; r4 a C string; returns the shared copy):
 // the IGZ loader's TSTR helper sub_824E3180 is Swap Force's sub_82433D90 (shape 1.00) and calls it; the intern itself
@@ -143,6 +153,12 @@ namespace game
     constexpr uint32_t ChestManager = 0x837E8C68, ChestSystem = 0x20, ChestPile = 0x30, ListCount = 8, ListItems = 0x14;
     constexpr uint32_t ChestId = 8, ChestOpened = 0x18;
     constexpr std::string_view ChestZone = "2016/hub_2016/hub_2016";
+    // The update node and the script classes stepped by frame (games/imaginators/script_rate.cpp): the Sky Fortress
+    // wrecking ball's crane and ball detector.
+    constexpr uint32_t UpdateNodeCallback = 0x10, UpdateNodeInterval = 0x18, InputListenerHolding = 0x24;
+    constexpr uint32_t DelegateCount = 0xC, DelegatePairs = 0x14, MethodDeclaringType = 0x24, TypeName = 8;
+    constexpr const char* SteppedScripts[] = { "Scripts.Graph.Level_503_CraneGame_Controller",
+        "Scripts.Graph.Level_503_WreckingBallDetector" };
 }
 
 // The portal library's signature check (games/imaginators/docs/toybox.md, "Signature"): sub_831FD948(work, data, 96, key)

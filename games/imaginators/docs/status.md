@@ -91,6 +91,27 @@ Two players, each on their own computer, play one Imaginators game through Arkey
 game's own Xbox 360 ones online. Two instances on one Mac kept every checkpoint equal from the title to the first level
 (`2016/level_508`) while both played: [netplay.md](../../../docs/runtime/host/netplay.md), "Swap Force, SuperChargers and Imaginators". Not tried online yet: the Creation Crystals, the hub.
 
+## The Sky Fortress wrecking ball at 60 FPS (#134, 2026-12-04) [Imaginators] [V]
+Above 30 FPS the wrecking ball minigame (`level_503`, the crane's panel) moved its crane twice as fast and hit half as
+hard, so the vultures were hard to knock off the ship (players' report: fine at 30). The minigame is two visual scripts
+the game runs once a frame: the crane's controller (`Level_503_CraneGame_Controller`) moves the crane a fixed step each
+frame the stick is held (its input listener's holding callback), and the ball's detector
+(`Level_503_WreckingBallDetector`) takes the distance the ball moved since its last update as the hit's speed
+(`Momentum`), the speed it sends to the vulture it hits. Above 30 FPS both now run 30 times a second:
+`games/imaginators/script_rate.cpp` (the functions and layouts in `addresses.h`).
+
+Measured on Windows (scripted runs to the minigame, the same presses):
+
+| | 30 FPS | 60 FPS before | 60 FPS after |
+|---|---|---|---|
+| The crane head's travel per 0.5 s push | 180 | 300-350 | 155-175 |
+| The ball's highest `Momentum` over three swings | 84 | 44-52 | 83 |
+
+At 60 with the fix a vulture hit by a swing leaves the ship in one hit. Explosive crates break on contact whatever the
+rate (not through `Momentum`). Not checked [?]: a vulture only pushed before the fix (strong hits knocked them off with
+either detector), the vultures' own scripts (`Level_503_Vulture_Heavy_WreckingBall`, `WreckingBallEnemyTarget`), Mac and
+Linux, a machine below 60.
+
 ## Next
 1. The hub test in `tools/test_all.sh`.
 2. The hub at a locked 60 with the full-resolution scene (the GPU's cost, stream P); player 2's prompts; the parts' names in the
