@@ -159,4 +159,8 @@ find_package(Python3 COMPONENTS Interpreter)
 if(Python3_Interpreter_FOUND)
     add_test(NAME ArkeyanKitCommandsTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_CURRENT_SOURCE_DIR}/kit_commands_test.py)
     set_tests_properties(ArkeyanKitCommandsTest PROPERTIES TIMEOUT 120)
+    # The never-played figures the online matrix makes when it has no dumps (tools/regress/netplay_matrix.sh).
+    add_test(NAME ArkeyanBlankFigureToolTest
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/regress/blank_figure_test.py)
+    set_tests_properties(ArkeyanBlankFigureToolTest PROPERTIES TIMEOUT 60)
 endif()
