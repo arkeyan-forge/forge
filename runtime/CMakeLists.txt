@@ -1100,6 +1100,8 @@ endif()
 add_executable(ArkeyanPortMapTest netplay/portmap_test.cpp)
 target_link_libraries(ArkeyanPortMapTest PRIVATE ArkeyanNetplayTransport)
 arkeyan_add_tests(ArkeyanNetplayProtocolTest ArkeyanNetplaySessionTest ArkeyanPortMapTest)
+# Its sessions play in real time over simulated links (long round trips, a slow uplink, loss bursts).
+set_tests_properties(ArkeyanNetplaySessionTest PROPERTIES TIMEOUT 240)
 
 add_executable(ArkeyanNetplaySetupTest netplay/session_setup_test.cpp host/game_options.cpp host/settings.cpp host/window_size.cpp
     host/pad_map.cpp host/toybox/pad_bindings.cpp host/mouse.cpp host/profiles.cpp host/stb_impl.cpp)

@@ -691,7 +691,7 @@ namespace
     // one packet a frame with only what is not acknowledged.
     void SlowUplink()
     {
-        const auto run = PlayOver("delay=20,rate=1000,queue=600", 600);
+        const auto run = PlayOver("delay=20,rate=1000,queue=600", 360);
         Check(run.worstPing < 150, "a slow uplink keeps its own round trip: no queue builds up");
         Check(run.delay[0] <= 4 && run.delay[1] <= 4, "the input delay stays the network's");
         Check(run.settledWaitMs[0] < 1000 && run.settledWaitMs[1] < 1000, "neither game keeps waiting");
@@ -703,10 +703,9 @@ namespace
     // acknowledged, and they go three times as often while no acknowledgement comes: the few that cross bring them.
     void LossSpikes()
     {
-        const auto run = PlayOver("delay=30,jitter=5,burst=2000:400:90", 900);
-        // 450 frames are 7.5 s, four bursts: about 170 ms held in each (300 ms before the faster resends).
-        Check(
-            run.settledWaitMs[0] < 1100 && run.settledWaitMs[1] < 1100, "a burst holds the games for part of it only");
+        const auto run = PlayOver("delay=30,jitter=5,burst=2000:400:90", 600);
+        // The last 300 frames are 5 s, two or three bursts: about 170 ms held in each (300 before the faster resends).
+        Check(run.settledWaitMs[0] < 750 && run.settledWaitMs[1] < 750, "a burst holds the games for part of it only");
         Check(run.delay[0] <= 6 && run.delay[1] <= 6, "bursts do not leave the delay high");
     }
 
