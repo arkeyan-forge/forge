@@ -39,6 +39,8 @@ namespace
         bool Send(std::span<const uint8_t> bytes) override
         {
             std::lock_guard lock(m_link.mutex);
+            if (!m_link.healthy[m_seat])
+                return false;
             if (m_link.virtualTime)
                 ++m_link.time;
             if (bytes.size() > 10)
@@ -402,8 +404,9 @@ namespace
         Check(first.Stats().waitedFrames == 0 && first.Stats().waitMs == 0, "input waits expire after sixty seconds");
     }
     // A dropped connection pauses both games and resumes on its own; after the wait the player is asked, and a peer
-    // that answers but does not advance is waited for.
-    void Reconnection()
+    // that answers but does not advance is waited for. With networkError the guest's own network is down: its sends
+    // fail and its transport reports the error, as a Wi-Fi drop does, and the session still waits instead of ending.
+    void Reconnection(bool networkError)
     {
         using namespace netplay;
         Link link;
@@ -439,11 +442,14 @@ namespace
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             return done();
         };
-        Check(until([&] { return hostFrame > 100 && guestFrame > 100; }), "frames advance before the drop");
-        {
+        const auto drop = [&](bool down) {
             std::lock_guard lock(link.mutex);
-            link.silent = true;
-        }
+            link.silent = down;
+            if (networkError)
+                link.healthy[1] = !down;
+        };
+        Check(until([&] { return hostFrame > 100 && guestFrame > 100; }), "frames advance before the drop");
+        drop(true);
         // Ten seconds without a packet: both hold, report a lost connection, and nothing ends.
         for (unsigned i = 0; i < 100; ++i)
         {
@@ -456,20 +462,15 @@ namespace
         std::this_thread::sleep_for(std::chrono::milliseconds(50));
         Check(hostFrame <= held + 3 && host.Failure().reason == EndReason::None && !host.Stats().askContinue,
             "a lost connection holds the game without ending it");
-        {
-            std::lock_guard lock(link.mutex);
-            link.silent = false;
-        }
+        Check(guest.Failure().reason == EndReason::None, "a network error on the guest does not end its session");
+        drop(false);
         Check(until([&] {
             return !host.Stats().connectionLost && !guest.Stats().connectionLost && hostFrame > held + 100;
         }),
             "the connection comes back on its own and frames advance again");
         Check(host.Stats().reconnects == 1 && guest.Stats().reconnects == 1, "each side counts the reconnection");
         // A minute and more: the player is asked; waiting more clears the question, continuing alone ends.
-        {
-            std::lock_guard lock(link.mutex);
-            link.silent = true;
-        }
+        drop(true);
         for (unsigned i = 0; i < 700; ++i)
         {
             time.fetch_add(100);
@@ -969,7 +970,8 @@ int main()
     for (const auto text : { "", ":123", "::1:123", "[::1]", "host:0", "host:65536", "host:+2", "host:12x" })
         Check(!ParseEndpoint(text, endpointHost, port), "invalid endpoint refused");
     OnlineMenuAndStats();
-    Reconnection();
+    Reconnection(false);
+    Reconnection(true);
     AdaptiveDelay();
     LongRoundTrip();
     BalancedAdvantage();
