@@ -10,6 +10,16 @@
 #include <deque>
 #include <random>
 #include <thread>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <timeapi.h>
+#endif
 
 namespace
 {
@@ -386,7 +396,8 @@ namespace
         }
         auto play = [&](Session& session, size_t seat) {
             InputFrame pads;
-            for (uint64_t frame = 0; frame < 180; ++frame)
+            // Enough packets to leave the 64-sequence window that loss is counted behind (about one a frame).
+            for (uint64_t frame = 0; frame < 900; ++frame)
                 Check(session.Exchange(frame, Pad(frame, seat), pads), "lossy statistics exchange");
         };
         std::thread a([&] { play(first, 0); });
@@ -595,6 +606,108 @@ namespace
         Check(settledWaitMs[0] < 1000 && settledWaitMs[1] < 1000, "once settled, neither game keeps waiting");
         host.Stop();
         guest.Stop();
+    }
+
+    // Two games at 60 FPS over a link: a delay, an uplink of rateKbps behind a router queue, loss bursts. Returns the
+    // worst round trip of the last pings, the wait of the last half, and both sides' sends a second.
+    struct LinkRun
+    {
+        uint64_t worstPing = 0, settledWaitMs[2] = {}, frames = 0;
+        double sentPerSecond[2] = {}, sentKB[2] = {};
+        uint32_t delay[2] = {};
+    };
+    LinkRun PlayOver(const char* spec, uint64_t frames)
+    {
+        using namespace netplay;
+        const auto ms = [] {
+            return uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now().time_since_epoch())
+                    .count());
+        };
+        Link link;
+        const auto configure = [&](bool host) {
+            auto config = Config(host);
+            config.hello.fps = 60;
+            config.delay = 0;
+            config.timeoutMs = 100000;
+            config.adaptiveDelay = true;
+            config.balanceAdvantage = true;
+            return config;
+        };
+        NetSim sim;
+        std::string error;
+        Check(ParseNetSim(spec, sim, error), "link spec");
+        Session host(configure(true), SimulateNetwork(std::make_unique<Wire>(link, 0), sim, ms));
+        sim.seed += 1;
+        Session guest(configure(false), SimulateNetwork(std::make_unique<Wire>(link, 1), sim, ms));
+        Check(host.WaitReady() && guest.WaitReady(), "ready over the link");
+        std::vector<std::pair<uint16_t, uint16_t>> seen[2];
+        LinkRun run;
+        run.frames = frames;
+        std::array<SessionStats, 2> stats{};
+        const auto play = [&](Session& session, size_t seat) {
+            seen[seat].resize(frames);
+            InputFrame pads;
+            for (uint64_t frame = 0; frame < frames; ++frame)
+            {
+                std::this_thread::sleep_for(std::chrono::microseconds(16667));
+                const uint64_t start = ms();
+                Check(session.Exchange(frame, Pad(frame, seat), pads), "exchange over the link");
+                if (frame >= frames / 2)
+                    run.settledWaitMs[seat] += ms() - start;
+                seen[seat][frame] = { pads[0].state.buttons, pads[1].state.buttons };
+            }
+            stats[seat] = session.Stats();
+        };
+        std::jthread a([&] { play(host, 0); });
+        play(guest, 1);
+        a.join();
+        Check(seen[0] == seen[1], "both games read the same pads over the link");
+        for (size_t seat = 0; seat < 2; ++seat)
+        {
+            for (size_t i = 0; i < stats[seat].pingCount; ++i)
+                if (i + 5 >= stats[seat].pingCount)
+                    run.worstPing = std::max(run.worstPing, uint64_t(stats[seat].pingMs[i]));
+            run.sentPerSecond[seat] = stats[seat].sentPerSecond;
+            run.sentKB[seat] = stats[seat].sentKB;
+        }
+        run.delay[0] = host.Delay();
+        run.delay[1] = guest.Delay();
+        fprintf(stderr,
+            "link %s: worst late ping %llu ms, delay %u/%u, waited %llu/%llu ms in the last %llu frames, sent "
+            "%.0f/%.0f "
+            "packets and %.1f/%.1f KB a second\n",
+            spec, static_cast<unsigned long long>(run.worstPing), run.delay[0], run.delay[1],
+            static_cast<unsigned long long>(run.settledWaitMs[0]),
+            static_cast<unsigned long long>(run.settledWaitMs[1]), static_cast<unsigned long long>(frames - frames / 2),
+            run.sentPerSecond[0], run.sentPerSecond[1], run.sentKB[0], run.sentKB[1]);
+        host.Stop();
+        guest.Stop();
+        return run;
+    }
+
+    // A home uplink of 1 Mbit/s behind a router that queues 600 ms. A packet every 2 ms loop with the last 32 frames
+    // (about 4 Mbit/s) filled that queue: 600 ms round trips and the delay at its ceiling. Now the session sends about
+    // one packet a frame with only what is not acknowledged.
+    void SlowUplink()
+    {
+        const auto run = PlayOver("delay=20,rate=1000,queue=600", 600);
+        Check(run.worstPing < 150, "a slow uplink keeps its own round trip: no queue builds up");
+        Check(run.delay[0] <= 4 && run.delay[1] <= 4, "the input delay stays the network's");
+        Check(run.settledWaitMs[0] < 1000 && run.settledWaitMs[1] < 1000, "neither game keeps waiting");
+        for (size_t seat = 0; seat < 2; ++seat)
+            Check(run.sentPerSecond[seat] < 200 && run.sentKB[seat] < 40, "about a packet a frame, a few KB a second");
+    }
+
+    // Wi-Fi's bursts: every 2 s, 400 ms where 90 % of the packets are lost. Every packet carries all the frames not
+    // acknowledged, and they go three times as often while no acknowledgement comes: the few that cross bring them.
+    void LossSpikes()
+    {
+        const auto run = PlayOver("delay=30,jitter=5,burst=2000:400:90", 900);
+        // 450 frames are 7.5 s, four bursts: about 170 ms held in each (300 ms before the faster resends).
+        Check(
+            run.settledWaitMs[0] < 1100 && run.settledWaitMs[1] < 1100, "a burst holds the games for part of it only");
+        Check(run.delay[0] <= 6 && run.delay[1] <= 6, "bursts do not leave the delay high");
     }
 
     // The side that runs ahead slows a little every 30 frames; the pads both games read stay the same.
@@ -949,6 +1062,20 @@ namespace
 
 int main()
 {
+#ifdef _WIN32
+    // As PlatformInit does: the session's 2 ms loop and the test's sleeps run at the game's pace. A process without a
+    // visible window otherwise loses the 1 ms timer on Windows 11, and the timed tests see 15.6 ms ticks.
+    timeBeginPeriod(1);
+#ifndef PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION
+#define PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION 0x4
+#endif
+    PROCESS_POWER_THROTTLING_STATE throttling{};
+    throttling.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+    throttling.ControlMask =
+        PROCESS_POWER_THROTTLING_EXECUTION_SPEED | PROCESS_POWER_THROTTLING_IGNORE_TIMER_RESOLUTION;
+    throttling.StateMask = 0;
+    SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &throttling, sizeof(throttling));
+#endif
     using namespace netplay;
     LateCheck(false);
     LateCheck(true);
@@ -974,6 +1101,8 @@ int main()
     Reconnection(true);
     AdaptiveDelay();
     LongRoundTrip();
+    SlowUplink();
+    LossSpikes();
     BalancedAdvantage();
     SlowPeer();
     RemoteDeparture();

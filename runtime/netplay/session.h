@@ -3,6 +3,7 @@
 #include "netplay/protocol.h"
 #include "netplay/session_end.h"
 #include "netplay/state_hash.h"
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <memory>
@@ -146,6 +147,7 @@ namespace netplay
         };
         Second& Counters();
         void CountInputWait(uint64_t waited);
+        void ReportLink();
         bool Wait(std::unique_lock<std::mutex>& lock, const std::function<bool()>& ready, uint64_t* waited = nullptr);
         SessionConfig m_config;
         std::unique_ptr<Transport> m_transport;
@@ -180,6 +182,12 @@ namespace netplay
         uint64_t m_eventSequence = 0, m_eventAck = 0, m_receivedEvent = 0, m_appliedEvent = 0;
         uint64_t m_goodHash = 0;
         uint64_t m_lastPingSent = 0;
+        // What the last Frames packet carried, and when (the loop's own clock: a test may hold the session's still).
+        std::chrono::steady_clock::time_point m_lastFramesSent{}, m_lastReadySent{}, m_lastHelloSent{}, m_ackMoved{};
+        std::chrono::steady_clock::time_point m_lastReport{};
+        uint64_t m_reportedLost = 0;
+        uint64_t m_sentLatest = UINT64_MAX - 1, m_sentHashFrame = 0, m_sentEventSequence = 0, m_ackSeen = 0;
+        bool m_sentMenuOpen = false, m_peerStarted = false;
         uint64_t m_hashFrame = 0, m_hash = 0, m_peerHashFrame = 0, m_peerHash = 0;
         uint64_t m_receivedSequence = 0, m_receivedMask = 0;
         SessionFailure m_failure{}, m_peerEnd{};

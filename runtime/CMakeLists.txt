@@ -1093,6 +1093,10 @@ add_executable(ArkeyanNetplayProtocolTest netplay/protocol_test.cpp)
 add_executable(ArkeyanNetplaySessionTest netplay/session_test.cpp)
 target_link_libraries(ArkeyanNetplayProtocolTest PRIVATE ArkeyanNetplayTransport)
 target_link_libraries(ArkeyanNetplaySessionTest PRIVATE ArkeyanNetplayTransport)
+if(WIN32)
+    target_link_libraries(ArkeyanNetplaySessionTest PRIVATE winmm) # timeBeginPeriod
+    target_compile_definitions(ArkeyanNetplaySessionTest PRIVATE _WIN32_WINNT=0x0A00) # SetProcessInformation
+endif()
 add_executable(ArkeyanPortMapTest netplay/portmap_test.cpp)
 target_link_libraries(ArkeyanPortMapTest PRIVATE ArkeyanNetplayTransport)
 arkeyan_add_tests(ArkeyanNetplayProtocolTest ArkeyanNetplaySessionTest ArkeyanPortMapTest)

@@ -35,8 +35,14 @@ namespace
         Check(!sim.delayMs && !sim.jitterMs && !sim.lossPercent && !sim.duplicatePercent && sim.cutsMs.empty() &&
                   !sim.seed,
             "empty subset has zero defaults");
-        for (const char* subset : { "delay=1", "jitter=2", "loss=2.5", "dup=0.25", "cut=0-1", "seed=7" })
+        for (const char* subset :
+            { "delay=1", "jitter=2", "loss=2.5", "dup=0.25", "cut=0-1", "seed=7", "rate=1", "queue=0", "burst=1:1:0" })
             Parse(subset);
+        sim = Parse("rate=1000,queue=600,burst=2000:300:90.5");
+        Check(sim.rateKbps == 1000 && sim.queueMs == 600 && sim.burstEveryMs == 2000 && sim.burstMs == 300 &&
+                  sim.burstPercent == 90.5,
+            "uplink and bursts parsed");
+        Check(Parse("rate=10").queueMs == 500, "an uplink's queue holds 500 ms by default");
         sim = Parse("cut=20-30,cut=0-10,cut=10-20,delay=4294967295,jitter=4294967295,"
                     "seed=18446744073709551615,loss=100,dup=100");
         Check(sim.cutsMs.front().first == 0 && sim.cutsMs.back().second == 30 && sim.seed == UINT64_MAX,
@@ -47,7 +53,10 @@ namespace
                  "delay", ",delay=1", "delay=1,", "delay=1,,loss=2", "delay=1=2", " delay=1", "delay= 1", "delay=1 ",
                  "loss=2x", "delay=1,delay=2", "jitter=1,jitter=2", "loss=1,loss=2", "dup=1,dup=2", "seed=1,seed=2",
                  "cut=20-10", "cut=1-1", "cut=-1-10", "cut=0--1", "cut=1", "cut=1-", "cut=-10", "cut=1-2-3", "cut=1-2x",
-                 "cut=0-18446744073709551616", "cut=0-10,cut=9-20", "cut=5-8,cut=0-10", "cut=0-10,cut=0-10" })
+                 "cut=0-18446744073709551616", "cut=0-10,cut=9-20", "cut=5-8,cut=0-10", "cut=0-10,cut=0-10", "rate=-1",
+                 "rate=1.5", "rate=1,rate=2", "queue=1,queue=2", "burst=", "burst=10", "burst=10:5", "burst=10:5:101",
+                 "burst=10:11:5", "burst=10:0:5", "burst=0:0:5", "burst=10:5:5:5", "burst=10:5:nan",
+                 "burst=1:1:1,burst=1:1:1" })
         {
             netplay::NetSim unchanged;
             unchanged.seed = 123;
@@ -259,6 +268,57 @@ namespace
             "sending resumes after a cut without replaying dropped traffic");
     }
 
+    void Uplink()
+    {
+        // 1000 bytes and their 28 of headers: 8224 bits, 8.224 ms each at 1000 kbit/s.
+        Link link("rate=1000,queue=100,delay=10");
+        std::vector<uint8_t> big(1000, 7);
+        for (int i = 0; i < 20; ++i)
+            Check(link.transport->Send(big), "uplink send accepted");
+        for (; link.now <= 1200; ++link.now)
+            link.Receive();
+        // The queue held 100 ms: the 13 datagrams that left within it (0 to 98.7 ms of wait), the rest dropped.
+        Check(link.wire->sent.size() == 13, "a full router queue drops what does not fit");
+        Check(link.wire->sent.front().time == 1019 && link.wire->sent.back().time == 1117,
+            "datagrams leave one after another at the uplink's rate, then cross its delay");
+        // An idle link serves at once again.
+        link.wire->sent.clear();
+        Check(link.transport->Send(big), "uplink send after idle");
+        const uint64_t sent = link.now;
+        for (; link.now <= sent + 30; ++link.now)
+            link.Receive();
+        Check(link.wire->sent.size() == 1 && link.wire->sent[0].time == sent + 19, "an idle uplink adds one datagram");
+
+        Link unlimited("rate=1000,queue=0");
+        for (int i = 0; i < 200; ++i)
+            Check(unlimited.transport->Send(big), "uplink send accepted");
+        for (; unlimited.now <= 3000; ++unlimited.now)
+            unlimited.Receive();
+        Check(unlimited.wire->sent.size() == 200, "queue=0 keeps every datagram");
+    }
+
+    void LossBursts()
+    {
+        Link link("burst=100:20:100");
+        for (uint32_t tick = 0; tick < 400; ++tick)
+        {
+            link.now = 1000 + tick;
+            link.Send(tick);
+            link.Receive();
+        }
+        Check(link.wire->sent.size() == 320, "four bursts of 20 ms lose 80 of 400");
+        for (const auto& sent : link.wire->sent)
+            Check((sent.time - 1000) % 100 >= 20, "loss only inside the bursts");
+        Link some("burst=100:50:50,seed=3");
+        for (uint32_t tick = 0; tick < 10000; ++tick)
+        {
+            some.now = 1000 + tick;
+            some.Send(tick);
+            some.Receive();
+        }
+        Check(some.wire->sent.size() >= 7300 && some.wire->sent.size() <= 7700, "half the bursts' datagrams lost");
+    }
+
     std::vector<Sent> Outcome(uint64_t seed)
     {
         Link link("delay=20,jitter=10,loss=10,dup=25,cut=40-60,cut=100-110,seed=" + std::to_string(seed));
@@ -281,8 +341,10 @@ int main()
     Jitter();
     LossAndDuplicates();
     Cuts();
+    Uplink();
+    LossBursts();
     const auto first = Outcome(7);
     Check(!first.empty() && first == Outcome(7), "same seed and fake clock reproduce payloads, drops and send times");
     Check(first != Outcome(8), "different seeds change the outcome");
-    puts("network simulation: parsing, delay, jitter, loss, duplicates, cuts and seeded replay passed");
+    puts("network simulation: parsing, delay, jitter, loss, duplicates, cuts, uplink, bursts and seeded replay passed");
 }

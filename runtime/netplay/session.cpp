@@ -82,6 +82,39 @@ namespace netplay
         }
         return bucket;
     }
+    // Every 30 s of a session, one line of how the link went, in words and counts (players share their logs): a
+    // report of a slow online game then shows whether the network, the loss or the other PC held it.
+    void Session::ReportLink()
+    {
+        const auto second = m_config.now() / 1000;
+        uint64_t sent = 0, received = 0, sentBytes = 0, receivedBytes = 0, waitMs = 0, frames = 0;
+        uint64_t minPing = UINT64_MAX, maxPing = 0;
+        for (const auto& bucket : m_seconds)
+            if (bucket.stamp <= second && second - bucket.stamp < 30)
+            {
+                sent += bucket.sent;
+                received += bucket.received;
+                sentBytes += bucket.sentBytes;
+                receivedBytes += bucket.receivedBytes;
+                waitMs += bucket.waitMs;
+                frames += bucket.frames;
+                minPing = std::min(minPing, bucket.minPing);
+                maxPing = std::max(maxPing, bucket.maxPing);
+            }
+        const uint64_t lost = m_lost - std::min(m_lost, m_reportedLost);
+        m_reportedLost = m_lost;
+        fprintf(stderr,
+            "[netplay] link: round trip %llu ms (%llu to %llu), input delay %u, sent %llu packets and %llu KB, "
+            "received "
+            "%llu and %llu KB, lost %llu, waited %llu ms in %llu frames (30 s)\n",
+            static_cast<unsigned long long>(m_rtt == UINT64_MAX ? 0 : m_rtt),
+            static_cast<unsigned long long>(minPing == UINT64_MAX ? 0 : minPing),
+            static_cast<unsigned long long>(maxPing), m_localDelay ? m_localDelay : m_delay,
+            static_cast<unsigned long long>(sent), static_cast<unsigned long long>(sentBytes / 1024),
+            static_cast<unsigned long long>(received), static_cast<unsigned long long>(receivedBytes / 1024),
+            static_cast<unsigned long long>(lost), static_cast<unsigned long long>(waitMs),
+            static_cast<unsigned long long>(frames));
+    }
     void Session::CountInputWait(uint64_t waited)
     {
         auto& counters = Counters();
@@ -971,6 +1004,7 @@ namespace netplay
             }
             m_ack = std::max(m_ack, packet.ack);
             m_eventAck = std::max(m_eventAck, packet.eventAck);
+            m_peerStarted = m_peerStarted || packet.count > 0;
             if (packet.value < m_next + 1024)
                 m_peerFrame = std::max(m_peerFrame, packet.value);
             for (size_t i = 0; i < packet.count; ++i)
@@ -1065,8 +1099,35 @@ namespace netplay
             }
             SendRepair();
             CheckSilence();
-            if ((!m_ready || m_failure.reason != EndReason::None) && (m_havePeer || !m_config.hello.host))
+            // Sends follow the game, not this 2 ms loop: a Frames packet when there is something new to say, else one
+            // a frame to resend what is not acknowledged. One every loop (500 a second each way, up to 1 KB each)
+            // filled the queue of a slow uplink's router: round trips of 600 ms, then bursts of loss.
+            const auto clock = std::chrono::steady_clock::now();
+            const auto frameTime = std::chrono::microseconds(1000000 / std::max<uint32_t>(m_config.hello.fps, 1));
+            const bool fresh = m_latest != m_sentLatest || m_hashFrame != m_sentHashFrame ||
+                               m_menuOpen != m_sentMenuOpen || m_eventSequence != m_sentEventSequence;
+            // The other side acknowledges with every packet, about one a frame: no acknowledgement for three frames
+            // while ours are in flight is loss (a Wi-Fi burst). Until it ends, the frames go three times as often, so
+            // that the few packets that cross still bring them; a clean link never pays for it.
+            if (m_latest == UINT64_MAX || m_latest <= m_ack || m_ack != m_ackSeen)
             {
+                m_ackSeen = m_ack;
+                m_ackMoved = clock;
+            }
+            const bool losing = clock - m_ackMoved >= 3 * frameTime;
+            const bool framesDue = fresh || clock - m_lastFramesSent >= (losing ? frameTime / 3 : frameTime);
+            if (m_established && m_failure.reason == EndReason::None &&
+                clock - m_lastReport >= std::chrono::seconds(30))
+            {
+                if (m_lastReport != std::chrono::steady_clock::time_point{})
+                    ReportLink();
+                m_lastReport = clock;
+            }
+            const bool helloDue = clock - m_lastHelloSent >= std::chrono::milliseconds(10);
+            if ((!m_ready || m_failure.reason != EndReason::None) && (m_havePeer || !m_config.hello.host) &&
+                (helloDue || m_failure.reason != EndReason::None))
+            {
+                m_lastHelloSent = clock;
                 Packet hello;
                 hello.hello = m_config.hello;
                 if (m_havePeer)
@@ -1089,18 +1150,31 @@ namespace netplay
                     ping.value = m_ping;
                     Send(ping);
                 }
-                if (m_ready)
+                if (m_ready && framesDue)
                 {
-                    Packet ready;
-                    ready.type = PacketType::Ready;
-                    ready.value = m_delay;
-                    Send(ready);
+                    m_lastFramesSent = clock;
+                    m_sentLatest = m_latest;
+                    m_sentHashFrame = m_hashFrame;
+                    m_sentMenuOpen = m_menuOpen;
+                    m_sentEventSequence = m_eventSequence;
+                    // Until the other game has played a frame it may still be waiting for ours (the host for the
+                    // guest's, the guest for the delay); then once a second, as the pings.
+                    if (!m_peerStarted || clock - m_lastReadySent >= std::chrono::seconds(1))
+                    {
+                        m_lastReadySent = clock;
+                        Packet ready;
+                        ready.type = PacketType::Ready;
+                        ready.value = m_delay;
+                        Send(ready);
+                    }
                     Packet frames;
                     frames.type = PacketType::Frames;
-                    if (m_latest != UINT64_MAX)
+                    // Only the frames not acknowledged yet: each packet carries them all, so the first one through
+                    // after a burst of loss brings every frame lost in it.
+                    if (m_latest != UINT64_MAX && m_latest > m_ack)
                     {
-                        const uint64_t begin = std::max(
-                            uint64_t(m_delay), m_latest >= MaxFramesInFlight ? m_latest - MaxFramesInFlight + 1 : 0);
+                        const uint64_t begin = std::max({ uint64_t(m_delay), m_ack + 1,
+                            m_latest >= MaxFramesInFlight ? m_latest - MaxFramesInFlight + 1 : 0 });
                         for (uint64_t frame = begin; frame <= m_latest; ++frame)
                             frames.pads[frames.count++] = m_local[frame % m_local.size()];
                     }
