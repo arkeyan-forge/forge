@@ -209,6 +209,16 @@ Other recipes:
   from `ARKEYAN_PORTAL_PLACE="new_14.sky,new:9"`. Prints the figures placed, the `pvp_level_NNN` opened and the fault count; the frames
   are `shot_N.ppm`. `ARKEYAN_LEVEL` cannot replace it: a pvp or challenge level started that way has no Skylander in it
   ([games/ssa/docs/100.md](../../games/ssa/docs/100.md), "Modes").
+- **Every game online** [SSA] [Giants] [SwapForce] [TrapTeam] [SuperChargers] [Imaginators]:
+  `NETPLAY_GAMES=<folder> tools/regress/netplay_all.sh <disc folder> <work dir> [--games "<ids>"] [--fps "30 60"]` (about 50 min
+  a frame rate per game; `NETPLAY_GAMES` holds kit-built games, `Arkeyan-Builder --out <folder>/<id>`, else `build-<id>/`
+  or `NETPLAY_EXE_<GAME>=`): two instances of each game in a session over the loopback, both players playing with
+  never-played figures (`tools/regress/blank_figure.py`: no dump needed), through every case of
+  `tools/regress/netplay_matrix.sh` (the bad networks of [netplay.md](../runtime/host/netplay.md#testing-a-bad-network), a
+  repaired desync, the figures swapped mid-session, a wrong password, the two players at different frame rates). Fails on a
+  checkpoint that differs, a session that ends, a fault, a guest thread that keeps the baton 20 s, and a frame rate under 25
+  at 30 FPS or 50 at 60 (two games on one computer: a GPU-bound level can stay under 50 at 60 with every checkpoint equal).
+  Results in `<work dir>/summary.tsv`; a game without a disc or a build is a SKIP. Runs in Git Bash on Windows too.
 - **The second pad starts the game** [SSA] [Giants] [SwapForce] [TrapTeam] [SuperChargers] [Imaginators]: `tools/regress/signin_pad2.sh <game> <disc> [seconds]`
   (~2.5 min, `build*/` or `EXE=`, isolated under `private/regress/signin-pad2-<game>`): only `ARKEYAN_PRESS2` presses (A every
   2 s; SSA Start and A, Imaginators Y too for its licence), Player 2 with no profile. It fails unless the game asked to sign in, Player 2 was signed in
