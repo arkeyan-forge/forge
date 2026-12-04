@@ -58,6 +58,7 @@ exe_of() {
         case $candidate in *.app | *.log | *.txt) continue ;; esac
         [ -f "$candidate" ] && [ -x "$candidate" ] && { echo "$candidate"; return; }
     done
+    return 0
 }
 
 disc_of() {
@@ -69,6 +70,7 @@ disc_of() {
         case $(basename "$candidate") in *Racing*) continue ;; esac
         case $(basename "$candidate") in *"$name"*) echo "$candidate"; return ;; esac
     done
+    return 0
 }
 
 # The per-game route: its level, both players' figures, the swap's figures, the host's presses.
