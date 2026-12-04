@@ -96,6 +96,7 @@ namespace wii::os
             t_context = context;
             static_assert(alignof(PPCContext) >= 0x40);
             auto ctx = std::make_unique<PPCContext>();
+            ctx->fpscr.loadFromHost(); // the flush-mode switches write this cache back: unseeded, it unmasks traps
             LoadRegisters(*ctx, base, context);
             const uint32_t entry = Read32(base, context + ContextSrr0);
             const uint32_t exit = uint32_t(ctx->lr);

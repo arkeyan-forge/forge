@@ -34,11 +34,13 @@ namespace
     // Faults are reported on this stack when the thread has one (threads started by PlatformStartThread and the one
     // that installed the handler), so that a stack overflow can be reported too.
     constexpr size_t AltStackSize = 64 * 1024;
+    // Keeps the block reachable for leak checkers while its thread runs: the kernel's record is not scanned.
+    thread_local void* t_altStack;
 
     void InstallAltStack()
     {
         stack_t stack{};
-        stack.ss_sp = malloc(AltStackSize);
+        stack.ss_sp = t_altStack = malloc(AltStackSize);
         stack.ss_size = AltStackSize;
         if (stack.ss_sp != nullptr && sigaltstack(&stack, nullptr) != 0)
             free(stack.ss_sp);

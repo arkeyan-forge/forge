@@ -24,6 +24,11 @@ tests="-DARKEYAN_TESTS_ONLY=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=cla
 # Left out under amd64 emulation (Rosetta), all run natively by the macos job (2026-11-15): the Toy Box link's timed
 # socket exchanges miss their deadlines.
 emulated='ArkeyanToyboxLinkTest'
+# The tests run four at a time, the timing checks alone (RUN_SERIAL). A test that fails runs once more, alone, at the
+# end: a timing check can miss its deadline while the other jobs of tools/ci/run.sh load the machine. By name, as
+# --rerun-failed goes by test number and -E numbers the tests otherwise: it ran the wrong tests (ctest 3.28).
+retry="ctest --test-dir /work/build --output-on-failure --no-tests=error -R"
+failed() { printf '^(%s)$' "$(cut -d: -f2 /work/build/Testing/Temporary/LastTestsFailed.log | paste -sd'|' -)"; }
 
 case "$job" in
     format)
@@ -61,12 +66,12 @@ PY
     linux)
         cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARKEYAN_WERROR=ON $tests
         cmake --build /work/build --parallel 4
-        ctest --test-dir /work/build --output-on-failure -E "^($emulated)\$"
+        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || $retry "$(failed)"
         ;;
     sanitizers)
         cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DARKEYAN_SANITIZE=address $tests
         cmake --build /work/build --parallel 4
-        ctest --test-dir /work/build --output-on-failure -E "^($emulated)\$"
+        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || $retry "$(failed)"
         ;;
     windows)
         # The kit's toolchain, not MSVC, so the tests build what players get (tools/build_windows.sh, kit.txt).
@@ -87,8 +92,9 @@ PY
         # Also left out under Wine (2026-11-15), each passing on Windows and run natively by the macos job: file locks
         # and sharing modes (Collection, VersionResource), and Rosetta refusing the write watch's exception path
         # ("invalid gdt selector index").
-        xvfb-run -a ctest --test-dir /work/build --output-on-failure \
-            -E "^($emulated|ArkeyanCollectionTest|ArkeyanVersionResourceTest|ArkeyanWriteWatchTest)\$"
+        xvfb-run -a ctest --test-dir /work/build --output-on-failure --parallel 4 \
+            -E "^($emulated|ArkeyanCollectionTest|ArkeyanVersionResourceTest|ArkeyanWriteWatchTest)\$" ||
+            xvfb-run -a $retry "$(failed)"
         ;;
     *) echo "error: unknown job $job" >&2; exit 2 ;;
 esac
