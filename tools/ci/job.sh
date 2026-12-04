@@ -1,15 +1,25 @@
 #!/bin/sh
 # One check inside the container of tools/ci/run.sh (tools/ci/checks.Dockerfile): format, tidy, linux, sanitizers or
-# windows. The checkout is mounted read only at /repo and copied into the job's volume (/work), so rebuilds are
-# incremental; no game data is copied (private/ stays out). CHANGED lists the changed files (format, tidy);
-# TIDY_ALL=1 checks every file of the compile database and only reports.
+# windows. The checkout is mounted read only at /repo; format reads it there, the build jobs copy it into their volume
+# (/work), so rebuilds are incremental; no game data is copied (private/ stays out). CHANGED lists the changed files
+# (format, tidy); TIDY_ALL=1 checks every file of the compile database and only reports.
 set -eu
 
 job=${1:?usage: job.sh format|tidy|linux|sanitizers|windows}
-mkdir -p /work/src
-rsync -a --delete --exclude .git --exclude '/build*' --exclude /private --exclude /dist --exclude /.scratch \
-    /repo/ /work/src/
-cd /work/src
+# No changed .cpp of ours: tidy has nothing to check, so nothing to build.
+if [ "$job" = tidy ] && [ "${TIDY_ALL:-0}" != 1 ] && ! printf '%s\n' "${CHANGED:-}" | grep -E '\.cpp$' |
+    grep -qvE '^(thirdparty|private|ArkeyanRecompLib|build)'; then
+    echo "clang-tidy: 0 file(s)"
+    exit 0
+fi
+if [ "$job" = format ]; then
+    cd /repo
+else
+    mkdir -p /work/src
+    rsync -a --delete --exclude .git --exclude '/build*' --exclude /private --exclude /dist --exclude /.scratch \
+        /repo/ /work/src/
+    cd /work/src
+fi
 tests="-DARKEYAN_TESTS_ONLY=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++"
 # Left out under amd64 emulation (Rosetta), all run natively by the macos job (2026-11-15): the Toy Box link's timed
 # socket exchanges miss their deadlines.
