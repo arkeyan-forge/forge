@@ -12,15 +12,16 @@
 # figures swapped, a wrong password, a player at the other frame rate); at 60 the cases a faster frame changes. Per
 # game: the level it starts in, the figures (SuperChargers: a SuperCharger and its vehicle for the host), the second
 # figures for the swap, and the host's presses where the menus want more than A. Results: <work dir>/<game>-<fps>/results.tsv and
-# <work dir>/summary.tsv (game, FPS, case, verdict, detail); exit status 1 when a case failed. Runs on macOS, Linux and
-# Windows (Git Bash). A run that stops can be started again: a game and FPS whose results.tsv lists every case is kept.
+# <work dir>/summary.tsv (game, FPS, case, verdict, detail); exit status 1 when a case failed, 3 when one only met a busy
+# machine (BUSY: netplay_matrix.sh's header). Runs on macOS, Linux and Windows (Git Bash). A run that stops can be
+# started again in the same work dir: it plays only the cases missing from each results.tsv and those that were BUSY.
 set -euo pipefail
 [ $# -ge 2 ] || { sed -n 2,16p "$0"; exit 2; }
 discs=$1 work=$2
 shift 2
 games="ssa giants trapteam swapforce superchargers imaginators" rates="30 60" seconds=200
-cases30="clean rtt50 rtt150 rtt250 loss2 loss5 cut5 cut60 slow desync swap badpass fpsmix"
-cases60="clean rtt150 loss2 cut5 slow desync"
+cases30="clean rtt50 rtt150 rtt250 loss2 loss5 cut5 cut60 slow uplink spikes ipv6 desync swap badpass fpsmix"
+cases60="clean rtt150 loss2 cut5 slow uplink spikes desync"
 while [ $# -gt 0 ]; do
     case $1 in
         --games) games=$2; shift 2 ;;
@@ -110,15 +111,20 @@ for game in $games; do
         cases=$cases30
         [ "$fps" = 60 ] && cases=$cases60
         out="$work/$game-$fps"
-        done_cases=$(tail -n +2 "$out/results.tsv" 2>/dev/null | cut -f1 | tr '\n' ' ' || true)
-        if [ "$(echo $done_cases)" != "$(echo $cases)" ]; then
+        # A case kept from an earlier run: a pass or a failure; one that only met a busy machine plays again.
+        done_cases=" $(awk -F'\t' 'NR > 1 && $2 != "BUSY" { printf "%s ", $1 }' "$out/results.tsv" 2>/dev/null || true) "
+        todo=""
+        for c in $cases; do
+            case $done_cases in *" $c "*) ;; *) todo="$todo $c" ;; esac
+        done
+        if [ -n "$todo" ]; then
             args=(--seconds "$seconds" --fps "$fps" --host-figure "$host_figure" --guest-figure "$guest_figure"
                 --host-swap "$host_swap" --guest-swap "$guest_swap")
             [ -n "$level" ] && args+=(--level "$level")
             [ -n "$host_press" ] && args+=(--host-press "$host_press")
-            echo "=== $game at $fps FPS: $cases ($(date +%H:%M))"
+            echo "=== $game at $fps FPS:$todo ($(date +%H:%M))"
             # shellcheck disable=SC2086
-            bash "$here/netplay_matrix.sh" "$exe" "$disc" "$out" "${args[@]}" $cases || true
+            bash "$here/netplay_matrix.sh" "$exe" "$disc" "$out" "${args[@]}" $todo || true
             # Each case keeps only its logs and hashes: the saves and data of 2 x 12 runs would fill the disk.
             for side in "$out"/*-host "$out"/*-guest; do
                 [ -d "$side" ] && rm -rf "${side:?}/data" "${side:?}/save" "${side:?}/save-backup"
@@ -129,4 +135,6 @@ for game in $games; do
 done
 echo
 awk -F'\t' 'NR > 1 { n[$4]++ } END { for (v in n) printf "%s %d  ", v, n[v]; print "" }' "$summary"
-! grep -q "	FAIL	" "$summary"
+grep -q "	FAIL	" "$summary" && exit 1
+grep -q "	BUSY	" "$summary" && exit 3
+exit 0

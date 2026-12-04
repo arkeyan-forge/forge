@@ -218,6 +218,10 @@ Other recipes:
   repaired desync, the figures swapped mid-session, a wrong password, the two players at different frame rates). Fails on a
   checkpoint that differs, a session that ends, a fault, a guest thread that keeps the baton 20 s, and a frame rate under 25
   at 30 FPS or 50 at 60 (two games on one computer: a GPU-bound level can stay under 50 at 60 with every checkpoint equal).
+  A busy computer (another build or a scan) starves both games: each case first waits up to 10 min for the CPU to be
+  under 50 % busy, records `machine N % busy` during the run, and a slow frame rate, a stalled thread or a session too
+  slow for 20 checkpoints on a machine 90 % busy or more is BUSY, not FAIL (`NETPLAY_CALM_PCT`, `NETPLAY_CALM_WAIT`,
+  `NETPLAY_BUSY_PCT`). Run it again in the same work dir and it plays only the missing and BUSY cases.
   Results in `<work dir>/summary.tsv`; a game without a disc or a build is a SKIP. Runs in Git Bash on Windows too.
 - **The second pad starts the game** [SSA] [Giants] [SwapForce] [TrapTeam] [SuperChargers] [Imaginators]: `tools/regress/signin_pad2.sh <game> <disc> [seconds]`
   (~2.5 min, `build*/` or `EXE=`, isolated under `private/regress/signin-pad2-<game>`): only `ARKEYAN_PRESS2` presses (A every

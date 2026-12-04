@@ -8,8 +8,10 @@
 #       [--host-swap <figures> --guest-swap <figures>] [--host-env VAR=value]... [--host-press <presses>]
 #       [--guest-press <presses>] [--port N] [<case> ...]
 #
-# Cases (all network cases when none is named): clean, rtt50, rtt150, rtt250, loss2, loss5, cut5, cut60, slow; and the
-# session cases, named only: desync, swap, badpass, fpsmix. Each side delays what it sends by half the round trip. A case passes
+# Cases (all network cases when none is named): clean, rtt50, rtt150, rtt250, loss2, loss5, cut5, cut60, slow, uplink
+# (each side's uplink 1 Mbit/s behind a 600 ms router queue), spikes (every 2 s, 400 ms of 90 % loss), ipv6 (the guest
+# joins [::1]); and the session cases, named only: desync, swap, badpass, fpsmix. Each side delays what it sends by half
+# the round trip; in uplink and spikes the input delay must stay at 6 frames or less. A case passes
 # when every checkpoint both games reached is equal, neither session ended before the run did, neither game faulted, no
 # guest thread keeps the baton for 20 s, the frame rate holds (25 at 30 FPS, 50 at 60, except `slow`, the 250 ms case and
 # the session cases), a 5-second cut reconnects, and a 70-second cut asks the player at the minute without ending, then
@@ -19,6 +21,11 @@
 # `badpass`: the guest gives another password; `fpsmix`: the guest plays at the other frame rate (30 against 60). In
 # both no checkpoint may be shared, each game must say the session did not form, and neither may fault. Results: <work dir>/results.tsv. Every run is isolated (scratch
 # settings, saves, data, collection, offscreen video, disk audio).
+# A busy computer: each case waits (up to NETPLAY_CALM_WAIT seconds, 600) for the CPU to be under NETPLAY_CALM_PCT % busy
+# (50), measures it during the run (`machine N % busy`, the median, both games in) and, when another program kept it at
+# NETPLAY_BUSY_PCT % or more (90), says BUSY instead of FAIL for what such a machine explains: a low frame rate, a stalled
+# thread, a session too slow for 20 checkpoints. A differing checkpoint, a fault or a session that ended stay FAIL. A
+# rerun in the same work dir keeps the other cases' rows. Exit status 1 when a case failed, 3 when one was only busy.
 # `--guest-exe` runs the guest from another build: two CPUs on one Mac, an x86_64 build under Rosetta against the arm64
 # one (docs/runtime/host/netplay.md, "A Mac and a Windows PC"). With figures, both players play (the same page,
 # "Giants"): each game starts in `--level` (when given), its player's figures go on its portal (the host's at 12 s, the
@@ -31,7 +38,7 @@
 # count guest time (a deterministic run): a busy computer does not move them, so a rerun goes the same way to the level.
 # Runs on macOS, Linux and Windows (Git Bash, a native build).
 set -euo pipefail
-[ $# -ge 3 ] || { sed -n 2,32p "$0"; exit 2; }
+[ $# -ge 3 ] || { sed -n 2,39p "$0"; exit 2; }
 exe=$1 iso=$2 work=$3
 shift 3
 seconds=70 fps=30 guest_exe="" level="" host_figure="" guest_figure="" host_swap="" guest_swap="" host_env=() cases=()
@@ -53,13 +60,15 @@ while [ $# -gt 0 ]; do
         *) cases+=("$1"); shift ;;
     esac
 done
-[ ${#cases[@]} -gt 0 ] || cases=(clean rtt50 rtt150 rtt250 loss2 loss5 cut5 cut60 slow)
+[ ${#cases[@]} -gt 0 ] || cases=(clean rtt50 rtt150 rtt250 loss2 loss5 cut5 cut60 slow uplink spikes ipv6)
 here=$(cd "$(dirname "$0")" && pwd)
 python=$(command -v python3 || command -v python)
 windows=0
 case $(uname -s) in MINGW* | MSYS* | CYGWIN*) windows=1 ;; esac
 null=/dev/null
 [ "$windows" = 1 ] && null=NUL
+# Git Bash gives a Windows program /c/... as C:/..., but not a path with an apostrophe (Spyro's Adventure's disc).
+[ "$windows" = 1 ] && iso=$(cygpath -m "$iso")
 if [ -n "$host_figure$guest_figure" ] && { [ -z "$host_figure" ] || [ -z "$guest_figure" ]; }; then
     echo "--host-figure and --guest-figure go together" >&2
     exit 2
@@ -83,13 +92,60 @@ host_press=$(awk 'BEGIN { for (t = 4; t <= 70; t += 3.5) printf "a:%.1f,", t; fo
 guest_press=$(awk 'BEGIN { for (t = 22; t <= 150; t += 5) printf "lleft:%d:1.0,", t; for (t = 24; t <= 150; t += 7) printf "a:%d,", t; for (t = 30; t <= 150; t += 9) printf "x:%d,", t }')
 [ -n "$host_presses" ] && host_press=$host_presses,
 [ -n "$guest_presses" ] && guest_press=$guest_presses,
+calm_pct=${NETPLAY_CALM_PCT:-50} calm_wait=${NETPLAY_CALM_WAIT:-600} busy_pct=${NETPLAY_BUSY_PCT:-90}
 mkdir -p "$work"
 results="$work/results.tsv"
-printf 'case\tverdict\tdetail\n' > "$results"
+if [ -f "$results" ]; then
+    awk -F'\t' -v drop=" ${cases[*]} " 'NR == 1 || index(drop, " " $1 " ") == 0' "$results" > "$results.tmp"
+    mv "$results.tmp" "$results"
+else
+    printf 'case\tverdict\tdetail\n' > "$results"
+fi
+
+# The share of every core busy over two seconds, the games included. Another program that takes the CPU (a build, a
+# scan) starves both games, which then fall short of their frame rate with no network or game cause.
+cpu_busy() {
+    if [ -r /proc/stat ]; then
+        # Linux and Git Bash: user, nice, system, idle (then iowait, irq, softirq, steal on Linux).
+        local before after
+        before=$(head -1 /proc/stat)
+        sleep 2
+        after=$(head -1 /proc/stat)
+        awk -v a="$before" -v b="$after" 'BEGIN {
+            n = split(a, x); split(b, y)
+            for (i = 2; i <= n && i <= 9; i++) { d = y[i] - x[i]; total += d; if (i == 5 || i == 6) idle += d }
+            if (total > 0) printf "%d\n", 100 * (total - idle) / total }'
+    else
+        top -l 2 -n 0 -s 2 | awk '/CPU usage/ { idle = $7 } END { sub(/%/, "", idle); if (idle != "") printf "%d\n", 100 - idle }'
+    fi
+}
+
+calm() {
+    local waited=0 quiet=0 load=0
+    while :; do
+        load=$(cpu_busy || echo 0)
+        if [ "${load:-0}" -lt "$calm_pct" ]; then quiet=$((quiet + 1)); else quiet=0; fi
+        [ "$quiet" -ge 2 ] && return 0
+        if [ "$waited" -ge "$calm_wait" ]; then
+            echo "the machine stayed ${load} % busy for ${waited} s: $case runs anyway" >&2
+            return 0
+        fi
+        [ "$waited" = 0 ] && [ "$quiet" = 0 ] && echo "waiting for a calmer machine (${load} % busy) before $case" >&2
+        sleep 3
+        waited=$((waited + 5))
+    done
+}
+
+sample_cpu() {
+    while :; do
+        cpu_busy >> "$1" || true
+        sleep 3
+    done
+}
 
 spec() {
     case $1 in
-        clean | slow | desync | swap | badpass | fpsmix) echo "" ;;
+        clean | slow | desync | swap | badpass | fpsmix | ipv6) echo "" ;;
         rtt50) echo "delay=25,jitter=5" ;;
         rtt150) echo "delay=75,jitter=15" ;;
         rtt250) echo "delay=125,jitter=20" ;;
@@ -97,6 +153,8 @@ spec() {
         loss5) echo "delay=25,jitter=5,loss=5" ;;
         cut5) echo "delay=25,cut=30000-35000" ;;
         cut60) echo "delay=25,cut=25000-95000" ;;
+        uplink) echo "delay=20,rate=1000,queue=600" ;;
+        spikes) echo "delay=25,jitter=5,burst=2000:400:90" ;;
         *) echo "unknown case $1" >&2; exit 2 ;;
     esac
 }
@@ -166,6 +224,7 @@ run() {
             for kv in ${host_env[@]+"${host_env[@]}"}; do export "$kv"; done
         else
             export ARKEYAN_NETPLAY_JOIN=127.0.0.1:$port
+            [ "$case" = ipv6 ] && export ARKEYAN_NETPLAY_JOIN="[::1]:$port"
         fi
         local bin=$exe
         [ "$role" = join ] && [ -n "$guest_exe" ] && bin=$guest_exe
@@ -195,11 +254,19 @@ for case in "${cases[@]}"; do
     slow=0
     [ "$case" = slow ] && slow=$((fps == 60 ? 12 : 25))
     host="$work/$case-host" guest="$work/$case-guest"
+    calm
+    : > "$work/$case-cpu.txt"
+    sample_cpu "$work/$case-cpu.txt" &
+    sampler=$!
     run "$host" host "$net" 0 "$case" &
+    host_run=$!
     sleep 2
     run "$guest" join "$net" "$slow" "$case"
-    wait
-    detail="" verdict=PASS
+    wait "$host_run" || true
+    kill "$sampler" 2>/dev/null || true
+    wait "$sampler" 2>/dev/null || true
+    # `slowed`: a failure a starved machine explains (BUSY instead of FAIL when the machine was busy).
+    detail="" verdict=PASS slowed=""
     # The desync case: the checkpoints from the changed byte to its repair differ, and only those.
     window="0 -1" repaired=""
     if [ "$case" = desync ]; then
@@ -235,7 +302,8 @@ EOF
                 { verdict=FAIL; detail="$detail; $(basename "$side") said nothing of the session"; }
         done
     else
-        [ "$compared" -ge 20 ] && [ "$differing" -eq 0 ] || verdict=FAIL
+        [ "$compared" -gt 0 ] && [ "$differing" -eq 0 ] || verdict=FAIL
+        [ "$compared" -ge 20 ] || { slowed=1; detail="$detail; under 20 checkpoints"; }
         for side in "$host" "$guest"; do
             if grep -aq "session ended\|session refused" "$side/stderr.log" &&
                 ! grep -a "session ended" "$side/stderr.log" | grep -q "other player quit"; then
@@ -270,7 +338,7 @@ EOF
             /waited [0-9]+ ms for [0-9]+ of the [0-9]+ listed pipelines/ || /^\[perf\] [0-9.]+ fps/ { n = 0; last = ""; next }
             END { keep(); if (most >= 10) print who }' "$side/game.log" 2>/dev/null || true)
         if [ -n "$stall" ]; then
-            verdict=FAIL
+            slowed=1
             detail="$detail; $(basename "$side") stalled: guest thread $stall kept the baton 20 s"
         fi
     done
@@ -280,11 +348,19 @@ EOF
         detail="$detail; $(basename "$side") ${rate} FPS"
         case $case in slow | rtt250 | cut60 | desync | swap | badpass | fpsmix) continue ;; esac
         if awk -v r="$rate" -v l="$low" 'BEGIN { exit !(r < l) }'; then
-            verdict=FAIL
+            slowed=1
         fi
     done
     case $case in
         cut5) grep -aq "reconnected after" "$host/stderr.log" || { verdict=FAIL; detail="$detail; no reconnection"; } ;;
+        uplink | spikes)
+            # A filled router queue shows as the input delay climbing to its ceiling.
+            for side in "$host" "$guest"; do
+                most=$(sed -n 's/.*\[netplay\] input delay [0-9]* -> \([0-9]*\) frames.*/\1/p' "$side/stderr.log" |
+                    sort -n | tail -1)
+                detail="$detail; $(basename "$side") delay up to ${most:-unchanged}"
+                [ "${most:-0}" -le 6 ] || verdict=FAIL
+            done ;;
         cut60)
             grep -aq "asking the player" "$host/stderr.log" || { verdict=FAIL; detail="$detail; the player was not asked"; }
             grep -aq "reconnected after" "$host/stderr.log" || { verdict=FAIL; detail="$detail; no reconnection"; } ;;
@@ -300,6 +376,14 @@ EOF
                     { verdict=FAIL; detail="$detail; $(basename "$side") swapped nothing"; }
             done ;;
     esac
+    busy=$(sort -n "$work/$case-cpu.txt" | awk '{ v[NR] = $1 } END { if (NR) print v[int((NR + 1) / 2)]; else print 0 }')
+    detail="$detail; machine $busy % busy"
+    if [ -n "$slowed" ] && [ "$verdict" = PASS ]; then
+        verdict=FAIL
+        [ "$busy" -ge "$busy_pct" ] && verdict=BUSY
+    fi
     printf '%s\t%s\t%s\n' "$case" "$verdict" "$detail" | tee -a "$results"
 done
-! grep -q "	FAIL	" "$results"
+grep -q "	FAIL	" "$results" && exit 1
+grep -q "	BUSY	" "$results" && exit 3
+exit 0
