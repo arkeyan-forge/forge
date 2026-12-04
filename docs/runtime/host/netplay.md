@@ -823,6 +823,21 @@ drops as too short.
 (`netplay-desync.rec`) to replay the session alone (`ARKEYAN_NETPLAY_REPLAY`); figure changes made during the session are not
 in it.
 
+[V] **The sends' pace.** A player's uplink filled up: round trips near 600 ms over IPv6 where the router opened no
+port. The session's network thread sent a Ready and a Frames packet every turn of its 2 ms loop, each Frames packet
+with the last 32 frames whether acknowledged or not: about 970 packets and 500 KB a second each way at 60 FPS (4
+Mbit/s), which a home uplink of a few Mbit/s queues in the router, then drops in bursts. Measured with
+`ArkeyanNetplaySessionTest` (`SlowUplink`, a 1 Mbit/s uplink behind a 600 ms queue, `rate=1000,queue=600` below): the
+pings reached 924 ms, the input delay its ceiling of 15, each game waited 7 s in 5. Now a Frames packet goes when there
+is something new (a frame's input, a checkpoint, the menu, a portal event), else once a frame to resend, and carries
+only the frames not acknowledged; the Ready goes until the other game has played a frame, then once a second, and a
+hello every 10 ms. The same link: 80 packets and 15 KB a second, pings under 50 ms, the delay 3. A burst of loss
+(Wi-Fi) is no worse: every packet still carries all the frames not acknowledged, and while no acknowledgement comes for
+three frames they go three times as often (`LossSpikes`, `burst=2000:400:90`: each 400 ms burst held the games about
+170 ms, 300 before the faster resends). Every 30 s of a session the game's log says how the link went, in counts and
+never an address: `[netplay] link: round trip 48 ms (40 to 70), input delay 3, sent 2400 packets and 450 KB,
+received 2410 and 452 KB, lost 3, waited 25 ms in 1800 frames (30 s)`.
+
 ## Step 7: the other games [Xbox] [Alchemy] [Giants] [TrapTeam] [SwapForce] [SuperChargers] [Imaginators]
 
 [V] **Giants.** Giants plays online with no code of its own: the lockstep, the state check and its repairs, the
@@ -914,7 +929,10 @@ specified intervals in milliseconds since the transport opened (start included, 
 omitted values are zero. Jitter is uniform, negative delays clamp to zero, and datagrams may reorder. Only sending
 is delayed: set the switch on both games to affect both directions. The same seed reproduces the random choices
 for the same sends and clock schedule. Set `ARKEYAN_NETPLAY_TEST_SLOW=40` on one game to add a 40 ms sleep each frame,
-simulating a PC that cannot keep up. Malformed values refuse the session; both switches are removed unless
+simulating a PC that cannot keep up. `rate=1000,queue=600` sends through an uplink of 1000 kbit/s (each datagram counts
+28 more bytes, its IPv4 and UDP headers) behind a router queue of 600 ms (500 when omitted, 0 for no limit): datagrams
+leave one after another and what does not fit in the queue is dropped. `burst=2000:400:90` loses 90% of what is sent
+during 400 ms of every 2000 since the transport opened. Malformed values refuse the session; both switches are removed unless
 `ARKEYAN_NETPLAY_TEST=1`. Use separate save and figure folders under `.scratch/` for each game.
 
 ## Decisions (owner, 2026-11-08)
