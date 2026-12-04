@@ -53,7 +53,7 @@ state=$({
 } | shasum | cut -c1-40)
 # amd64 for every container job: the build runs XenosRecomp's dxc-bin (x86_64 only), and Wine runs x86_64 programs.
 native=linux/amd64
-# One volume per checkout and job keeps each build incremental.
+# One volume per checkout and job keeps each build incremental; the compiler cache is one volume for every checkout.
 key=$(printf '%s' "$root" | shasum | cut -c1-8)
 
 image() { # platform
@@ -63,7 +63,7 @@ image() { # platform
 container() { # job platform
     local image=arkeyan-checks-${2#linux/}
     docker run --rm --platform "$2" -e CHANGED -e TIDY_ALL -v "$root:/repo:ro" -v "arkeyan-checks-$key-$1:/work" \
-        "$image" /repo/tools/ci/job.sh "$1"
+        -v arkeyan-checks-ccache:/ccache "$image" /repo/tools/ci/job.sh "$1"
 }
 
 # No former project name outside tools/ci/naming_allow.txt (docs/naming.md); its unit test and the renamer's with it.
