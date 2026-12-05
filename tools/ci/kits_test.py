@@ -110,8 +110,6 @@ class Kits(unittest.TestCase):
         distribution = self.root / "dist"
         distribution.mkdir()
         shutil.copyfile(path, distribution / path.name)
-        with zipfile.ZipFile(path) as archive:
-            archive.extractall(distribution)
         words = self.root / "scan-words.txt"
         words.write_text("synthetic_scan_sentinel\n")
         temporary = self.root / "temporary"
@@ -121,7 +119,9 @@ class Kits(unittest.TestCase):
         result = subprocess.run(["sh", "tools/ci/check_kit.sh", "windows-x64"], cwd=self.root,
                                 env=environment, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(result.stdout.count("kit_scan: clean:"), 2)
+        # tools/make_kit.sh scanned the folder already: only the extracted ZIP is scanned again.
+        self.assertEqual(result.stdout.count("kit_scan: clean:"), 1)
+        self.assertIn("kit_scan: clean: .scratch/ci/extract.", result.stdout)
         self.assertFalse(list((self.root / ".scratch/ci").iterdir()))
 
     def test_kit_scan_matches_whole_words_and_the_user_in_paths(self):

@@ -292,10 +292,10 @@ those lines.
 public build dependency is placed under `private/`. Both llvm-mingw host archives are pinned in
 `tools/ci/fetch_llvm_mingw.sh`; FFmpeg's source pin and minimal static LGPL recipe remain in `tools/ffmpeg/build.sh`.
 
-`check_kit.sh` scans the completed directory with `tools/kit_scan.sh`, validates the ZIP inventory and every checksum
-with `tools/ci/kits.py inventory`, re-extracts into a fresh temporary folder, verifies `files.sha256` independently,
-then scans the extracted kit. Mac program signatures and relative rpaths are checked; Mac and Linux executable modes
-are checked without starting a kit program. The inventory requires format 2, `layout_record=1`, `abi.context`, all
+`check_kit.sh` validates the ZIP inventory and every checksum with `tools/ci/kits.py inventory`, re-extracts into a
+fresh temporary folder, then scans the extracted kit with `tools/kit_scan.sh`, which checks `files.sha256` again
+(`make_kit.sh` scanned the completed directory before zipping it). Mac program signatures and relative rpaths are
+checked; Mac and Linux executable modes are checked without starting a kit program. The inventory requires format 2, `layout_record=1`, `abi.context`, all
 six `abi.policy.<id>` and game-version fields, and rejects legacy header metadata, unsafe archive entries,
 fingerprints and install-only layout record objects. It allows the required LGPL `relink/` materials.
 

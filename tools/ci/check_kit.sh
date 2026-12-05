@@ -1,5 +1,6 @@
 #!/bin/sh
-# Check the finished directory, then independently extract and verify the release ZIP without running kit programs.
+# Check the release ZIP: its inventory, then a fresh extraction scanned (tools/kit_scan.sh, which checks files.sha256),
+# without running kit programs. tools/make_kit.sh scanned the finished directory already.
 set -eu
 
 target=${1:?usage: check_kit.sh windows-x64|macos-arm64|linux-x64}
@@ -7,13 +8,11 @@ case "$target" in windows-x64 | macos-arm64 | linux-x64) ;; *) exit 2 ;; esac
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 kit=skylanders-kit-$target
-tools/kit_scan.sh "dist/$kit"
 python3 -I tools/ci/kits.py inventory "dist/$kit.zip"
 mkdir -p .scratch/ci
 temporary=$(mktemp -d .scratch/ci/extract.XXXXXXXX)
 trap 'rm -rf "$temporary"' EXIT HUP INT TERM
 unzip -q "dist/$kit.zip" -d "$temporary"
-(cd "$temporary/$kit" && shasum -a 256 -c --quiet --strict files.sha256)
 tools/kit_scan.sh "$temporary/$kit"
 case "$target" in
     macos-arm64)
