@@ -221,6 +221,11 @@ printf 'invented license\\n' > "$installation/LICENSE.TXT"
         self.assertTrue((installation / "LICENSE.TXT").is_file())
         self.assertEqual(Path(result.stdout.decode().strip()), installation.resolve())
         self.assertFalse((self.root / "private").exists())
+        # A second fetch keeps the finished installation: no extraction over a toolchain another build is using.
+        (binaries / "tar").write_text("#!/bin/sh\nexit 1\n")
+        result = subprocess.run(["sh", str(helper)], env=environment, capture_output=True)
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(Path(result.stdout.decode().strip()), installation.resolve())
 
     def service(self, draft=True):
         self.assets = {"SHA256SUMS": ("a" * 64 + "  Launcher.zip\n").encode(),
