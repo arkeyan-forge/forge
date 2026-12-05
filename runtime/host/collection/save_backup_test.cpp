@@ -7,7 +7,15 @@
 #include <cstdlib>
 #include <fstream>
 #include <string>
+#if defined(_WIN32)
+#include <chrono>
+#include <process.h>
+#include <thread>
+#include <windows.h>
+#define getpid _getpid
+#else
 #include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 using namespace savebackup;
@@ -165,6 +173,7 @@ namespace
         printf("Restore: byte for byte, with the current saves kept first\n");
     }
 
+#if !defined(_WIN32) // no permission takes reading away from the owner there
     void SafetyChecks()
     {
         if (geteuid() == 0)
@@ -195,6 +204,7 @@ namespace
         CHECK(Read(global) == "global changed" && Read(slot) == "slot changed");
         printf("Safety: a restore whose safety copy failed overwrites nothing\n");
     }
+#endif
 
     void FolderChecks()
     {
@@ -215,6 +225,68 @@ namespace
         CHECK(!fs::exists(BackupRoot(saves) / second.stamp / "00000001" / "Skylanders - Slot 1" / "SLOT.NFO"));
         printf("Folder: a replaced package is kept once, unchanged files are not backed up again\n");
     }
+
+#if defined(_WIN32)
+    // A handle that lets others read and write `file` but not delete or replace it, as an antivirus or a backup tool
+    // opens it.
+    HANDLE Hold(const fs::path& file)
+    {
+        return CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+            FILE_ATTRIBUTE_NORMAL, nullptr);
+    }
+
+    void ReplaceChecks()
+    {
+        const fs::path saves = g_scratch / "replace" / "saves";
+        const fs::path slot = saves / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT";
+        const fs::path temp = TempPath(slot);
+        Write(slot, "previous");
+
+        // Wine does not refuse the rename (sharing modes, tools/ci/job.sh): nothing to test there.
+        const fs::path probe = g_scratch / "replace" / "probe";
+        Write(probe, "a");
+        Write(TempPath(probe), "b");
+        HANDLE held = Hold(probe);
+        const bool enforced = !MoveFileExW(TempPath(probe).c_str(), probe.c_str(), MOVEFILE_REPLACE_EXISTING);
+        CloseHandle(held);
+        if (!enforced)
+        {
+            printf("Replace: skipped, this system lets a held file be replaced\n");
+            return;
+        }
+
+        // The other program lets go after a moment: the commit waits for it.
+        Write(temp, "new");
+        held = Hold(slot);
+        CHECK(held != INVALID_HANDLE_VALUE);
+        std::thread release([held] {
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            CloseHandle(held);
+        });
+        Commit commit = CommitFile(temp, slot, saves);
+        release.join();
+        CHECK(commit.ok);
+        CHECK(Read(slot) == "new");
+
+        // It never lets go: the old save stays, and the new one is kept where the next write cannot overwrite it.
+        Write(temp, "newer");
+        held = Hold(slot);
+        commit = CommitFile(temp, slot, saves);
+        CloseHandle(held);
+        CHECK(!commit.ok);
+        CHECK(Read(slot) == "new");
+        CHECK(!fs::exists(temp));
+        fs::path kept;
+        std::error_code error;
+        for (fs::recursive_directory_iterator it(BackupRoot(saves) / "unsaved", error), end; !error && it != end;
+            it.increment(error))
+            if (it->path().filename() == "SLOT.DAT")
+                kept = it->path();
+        CHECK(Read(kept) == "newer");
+        CHECK(!kept.empty() && commit.error.find(kept.string()) != std::string::npos);
+        printf("Replace: a save held open is replaced once it is let go, or kept aside\n");
+    }
+#endif
 
     void RunningChecks()
     {
@@ -251,7 +323,11 @@ int main()
     AtomicChecks();
     RotationChecks();
     RestoreChecks();
+#if defined(_WIN32)
+    ReplaceChecks();
+#else
     SafetyChecks();
+#endif
     FolderChecks();
     RunningChecks();
 

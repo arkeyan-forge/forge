@@ -995,11 +995,9 @@ if(WIN32)
 endif()
 
 # Save backups, atomic writes, restoring and the running game's marker (no game data, scratch folders only): ./ArkeyanSavesTest
-if(NOT CMAKE_SYSTEM_NAME STREQUAL "Windows")
-    add_executable(ArkeyanSavesTest host/collection/save_backup_test.cpp)
-    target_include_directories(ArkeyanSavesTest PRIVATE .)
-    target_link_libraries(ArkeyanSavesTest PRIVATE ArkeyanArtReader)
-endif()
+add_executable(ArkeyanSavesTest host/collection/save_backup_test.cpp)
+target_include_directories(ArkeyanSavesTest PRIVATE .)
+target_link_libraries(ArkeyanSavesTest PRIVATE ArkeyanArtReader)
 
 # Achievements (the XDBF reader), unlocks and play time (synthetic data, scratch folders; the discs given are only read):
 # ./ArkeyanProgressTest [<disc>.iso...]. And the achievement calls of a title on a fake guest context, against a disc:

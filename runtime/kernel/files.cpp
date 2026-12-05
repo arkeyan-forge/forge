@@ -118,7 +118,7 @@ namespace
         bool OnHost() const { return entry == nullptr; }
 
         // Puts the temporary in place of the save (save_backup.h): synced, the previous version kept as a backup, then
-        // renamed. The old save stays byte for byte as it was when anything fails.
+        // renamed. The old save stays byte for byte as it was when anything fails, and the new one is kept aside.
         void CommitWritesLocked()
         {
             if (tempPath.empty())
@@ -136,8 +136,6 @@ namespace
             if (!commit.ok)
             {
                 fprintf(stderr, "[saves] %s: %s\n", path.c_str(), commit.error.c_str());
-                std::error_code error;
-                fs::remove(tempPath, error);
             }
             else if (commit.backedUp)
             {
