@@ -517,6 +517,10 @@ target_include_directories(ArkeyanThunkSlotTest PRIVATE .)
 add_executable(ArkeyanYieldBackOffTest kernel/yield_backoff_test.cpp)
 target_include_directories(ArkeyanYieldBackOffTest PRIVATE .)
 
+# A replaced save package set aside until the game closes it, in a scratch folder: ./ArkeyanContentAsideTest
+add_executable(ArkeyanContentAsideTest kernel/content_aside_test.cpp)
+target_include_directories(ArkeyanContentAsideTest PRIVATE .)
+
 # When the stall report fires (a game swapping on without drawing), with a fake clock: ./ArkeyanStallWatchTest
 add_executable(ArkeyanStallWatchTest d3d/stall_watch_test.cpp)
 target_include_directories(ArkeyanStallWatchTest PRIVATE .)

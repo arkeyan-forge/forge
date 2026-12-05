@@ -1,6 +1,7 @@
 // XAM storage devices and content packages. The console has one hard drive, backed by a host folder (ARKEYAN_SAVE_DIR,
 // or SDL's per-user preference folder). A content package (save game...) is a subdirectory, <type>\<file name>, that
 // XamContentCreateEx mounts under the title's drive name ("lux:" for this game) for kernel/files.cpp to read and write.
+#include "kernel/content_aside.h"
 #include "kernel/files.h"
 #include "kernel/overlapped.h"
 #include "kernel/xam_enumerator.h"
@@ -93,6 +94,8 @@ namespace
         // for a drive name in use is unverified).
         if (!MountContentRoot(root, directory))
             return ErrorAlreadyExists;
+        if (netplay::SaveWritesAllowed())
+            contentaside::Recover(SaveRoot(), directory);
 
         std::error_code error;
         bool exists = fs::is_directory(directory, error);
@@ -124,8 +127,8 @@ namespace
             }
             else if (backup.copied)
                 fprintf(stderr, "[saves] backup %s\n", backup.stamp.c_str());
-            fs::remove_all(directory, error);
-            result = error ? ErrorAccessDenied : ErrorSuccess;
+            // Aside until the game closes it, not deleted: a crash before the new files land keeps the old package.
+            result = contentaside::SetAside(SaveRoot(), directory) ? ErrorSuccess : ErrorAccessDenied;
             exists = false;
             break;
         default: result = ErrorInvalidParameter; break;
@@ -228,6 +231,8 @@ PPC_FUNC(__imp__XamContentCreateEx)
 PPC_FUNC(__imp__XamContentClose)
 {
     std::string root = GuestCString(ctx.r3.u32, 64);
+    if (const fs::path folder = ContentRootFolder(root); !folder.empty() && netplay::SaveWritesAllowed())
+        contentaside::Drop(SaveRoot(), folder);
     uint32_t result = UnmountContentRoot(root) ? ErrorSuccess : ErrorFileNotFound;
     fprintf(stderr, "[content] close %s -> %u\n", root.c_str(), result);
     ctx.r3.u64 = FinishXamCall(ctx.r4.u32, result, 0, ctx.r13.u32);

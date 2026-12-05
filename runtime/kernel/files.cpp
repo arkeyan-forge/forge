@@ -590,6 +590,13 @@ bool UnmountContentRoot(const std::string& name)
     return g_mounts.erase(Lowercase(name)) != 0;
 }
 
+fs::path ContentRootFolder(const std::string& name)
+{
+    std::lock_guard lock(g_mountLock);
+    const auto found = g_mounts.find(Lowercase(name));
+    return found != g_mounts.end() ? found->second : fs::path();
+}
+
 fs::path HostFileName(std::string_view name)
 {
     if (name.empty() || name == "." || name == "..")
