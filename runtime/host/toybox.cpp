@@ -763,7 +763,8 @@ namespace
         bool visible = (netplay::SessionEndReason() != netplay::EndReason::None && !netplay::SessionContinues()) ||
                        model.open || !model.toast.empty() || !model.fps.empty() || gamemenu::Current().debugScreen ||
                        (netplay::Online() && (online.peerMenuOpen || online.backInSync ||
-                                                 toybox::OnlineBannerShown(online) || toybox::OnlineChipShown(online)));
+                                                 toybox::OnlineBannerShown(online) || toybox::OnlineChipShown(online) ||
+                                                 toybox::OnlineSlowChip(online) != netplay::SlowPc::None));
         if (!visible)
         {
             if (g_overlayShown)
@@ -1428,7 +1429,8 @@ void ToyboxUpdate()
                                                        (unsigned(online.askContinue) << 4) |
                                                        (unsigned((online.lostMs + online.waitedMs) / 1000) << 5) |
                                                        (unsigned(online.roundTripMs / 10) << 16) |
-                                                       (uint64_t(toybox::OnlineChipLate(online)) << 32)
+                                                       (uint64_t(toybox::OnlineChipLate(online)) << 32) |
+                                                       (uint64_t(toybox::OnlineSlowChip(online)) << 33)
                                                  : 0;
     if (noticeNow != onlineNotice)
     {

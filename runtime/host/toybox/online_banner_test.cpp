@@ -28,7 +28,13 @@ int main()
     Check(!OnlineChipLate(stats), "a delay the game has always allowed keeps the chip's mark orange");
     stats.delay = LateInputDelay + 1;
     Check(OnlineChipLate(stats), "a longer delay turns the chip's mark red");
+    stats.slowPc = netplay::SlowPc::ThisPc;
+    Check(OnlineSlowChip(stats) == netplay::SlowPc::ThisPc && !OnlineChipShown(stats),
+        "the slow PC's chip takes the round-trip chip's place");
     stats.waiting = true;
+    stats.waitedMs = WaitingBannerMs;
+    Check(OnlineSlowChip(stats) == netplay::SlowPc::None, "a banner hides the slow PC's chip");
+    stats.slowPc = netplay::SlowPc::None;
     stats.waitedMs = WaitingBannerMs - 1;
     Check(OnlineBannerOf(stats) == OnlineBanner::None, "a short hold passes unseen");
     stats.waitedMs = WaitingBannerMs;

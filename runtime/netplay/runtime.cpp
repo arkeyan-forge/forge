@@ -21,6 +21,7 @@
 #include "host/launcher.h"
 #include "host/profiles.h"
 #include "host/log.h"
+#include "platform/platform.h"
 #include "memory.h"
 #include <SDL3/SDL_events.h>
 #include <algorithm>
@@ -214,6 +215,7 @@ namespace netplay
                 fprintf(stderr, "[netplay] session %s: %s\n",
                     failure.reason >= EndReason::Protocol && failure.reason <= EndReason::Seats ? "refused" : "ended",
                     ReasonText(failure.reason));
+            PlatformSetProcessAhead(false);
             fflush(stderr);
             auto* session = g_activeSession.load(std::memory_order_acquire);
             const bool continues = session && session->ContinuingSolo() && !g_leftLocally.load();
@@ -490,6 +492,7 @@ namespace netplay
                         });
                     session = std::make_unique<Session>(std::move(config), std::move(transport));
                     g_activeSession.store(session.get(), std::memory_order_release);
+                    PlatformSetProcessAhead(true);
                 }
                 g_probe.store(this, std::memory_order_release);
             }

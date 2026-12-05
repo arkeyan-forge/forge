@@ -69,6 +69,11 @@ bool PlatformThreadCpuNs(uint64_t clock, uint64_t& ns);
 // (timer coalescing), 0.03 ms with it. Windows: nothing more than timeBeginPeriod(1) in PlatformInit. Linux: nothing yet.
 void PlatformSetThreadTimingCritical(uint32_t periodUs);
 
+// While a game is online, the process goes ahead of other programs: in lockstep a busy PC slows both games. Swap Force
+// at 30 FPS beside 16 busy processes: 27-29 FPS and p95 54-78 ms at normal priority, 30 FPS and p95 34 ms above it.
+// Desktop Windows: above normal priority; elsewhere nothing (macOS and Linux need administrator rights to raise it).
+void PlatformSetProcessAhead(bool ahead);
+
 // Frequency of the counter the translated mftb instruction reads (__rdtsc in ppc_context.h).
 uint64_t PlatformTimeBaseFrequency();
 
