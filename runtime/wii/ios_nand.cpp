@@ -13,6 +13,17 @@ namespace wii
 {
     namespace
     {
+        // The language the player chose, at each start: the rest of SYSCONF stays as the game left it.
+        bool SetNandLanguage(nand::FileSystem& nand, uint8_t language)
+        {
+            std::unique_ptr<nand::File> file;
+            std::vector<uint8_t> sysconf(SysconfSize);
+            return nand.Open("/shared2/sys/SYSCONF", 3, file) == nand::Ok &&
+                   file->Read(sysconf.data(), SysconfSize) == int32_t(SysconfSize) &&
+                   SetSysconfLanguage(sysconf, language) && file->Seek(0, 0) == 0 &&
+                   file->Write(sysconf.data(), SysconfSize) == int32_t(SysconfSize);
+        }
+
         uint8_t* At(ios::Buffer buffer, uint32_t size)
         {
             return buffer.address != 0 && buffer.size >= size
@@ -278,6 +289,8 @@ namespace wii
                 ready = nand.CreateFolder(folder) == nand::Ok && ready;
         if (!nand.Exists("/shared2/sys/SYSCONF"))
             ready = nand.Put("/shared2/sys/SYSCONF", MakeSysconf(settings)) && ready;
+        else if (!SetNandLanguage(nand, settings.language))
+            fprintf(stderr, "[wii] SYSCONF: the language was not set\n");
         if (!nand.Exists(SettingTextPath))
             ready = nand.Put(SettingTextPath, MakeSettingText(region)) && ready;
         return ready;

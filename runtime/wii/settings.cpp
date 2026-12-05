@@ -1,4 +1,6 @@
 #include "wii/settings.h"
+#include <algorithm>
+#include <cstddef>
 #include <cstring>
 
 namespace wii
@@ -132,5 +134,24 @@ namespace wii
             key = key << 1 | key >> 31;
         }
         return text;
+    }
+
+    uint8_t LanguageOf(std::string_view code)
+    {
+        static constexpr std::string_view Codes[] = { "ja", "en", "de", "fr", "es", "it", "nl" };
+        for (size_t i = 0; i < std::size(Codes); i++)
+            if (code == Codes[i])
+                return uint8_t(i);
+        return 1;
+    }
+
+    bool SetSysconfLanguage(std::vector<uint8_t>& sysconf, uint8_t language)
+    {
+        static constexpr uint8_t Item[] = { Byte << 5 | 6, 'I', 'P', 'L', '.', 'L', 'N', 'G' };
+        const auto found = std::search(sysconf.begin(), sysconf.end(), std::begin(Item), std::end(Item));
+        if (sysconf.end() - found <= std::ptrdiff_t(sizeof(Item)))
+            return false;
+        found[sizeof(Item)] = language;
+        return true;
     }
 }

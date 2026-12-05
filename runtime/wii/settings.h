@@ -6,6 +6,7 @@
 // "/shared2/sys/SYSCONF" and "setting.txt") and the reads of the SDK the game carries.
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace wii
@@ -25,6 +26,10 @@ namespace wii
     // byte (its type in the top 3 bits, its name's length less one below), the name, then its value: a byte, a 32-bit
     // number, or an array (its length less one first).
     std::vector<uint8_t> MakeSysconf(const ConsoleSettings& settings);
+    // The console's language for a language code ("fr", as the launcher passes the game's): one a Wii has, else English.
+    uint8_t LanguageOf(std::string_view code);
+    // Puts `language` in a SYSCONF made earlier, the rest of it as it was; false when it holds no IPL.LNG.
+    bool SetSysconfLanguage(std::vector<uint8_t>& sysconf, uint8_t language);
 
     // setting.txt, as the loader leaves it at 0x80003800: "KEY=value" lines for the console's region, encrypted by
     // its rolling key. `region` is the disc's region letter (the game ID's fourth: J, E, P, K).
