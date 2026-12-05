@@ -91,26 +91,37 @@ Two players, each on their own computer, play one Imaginators game through Arkey
 game's own Xbox 360 ones online. Two instances on one Mac kept every checkpoint equal from the title to the first level
 (`2016/level_508`) while both played: [netplay.md](../../../docs/runtime/host/netplay.md), "Swap Force, SuperChargers and Imaginators". Not tried online yet: the Creation Crystals, the hub.
 
-## The Sky Fortress wrecking ball at 60 FPS (#134, 2026-12-04) [Imaginators] [V]
+## The Sky Fortress wrecking ball at 60 FPS (#134, 2026-12-04, 2026-12-05) [Imaginators] [V]
 Above 30 FPS the wrecking ball minigame (`level_503`, the crane's panel) moved its crane twice as fast and hit half as
 hard, so the vultures were hard to knock off the ship (players' report: fine at 30). The minigame is two visual scripts
-the game runs once a frame: the crane's controller (`Level_503_CraneGame_Controller`) moves the crane a fixed step each
-frame the stick is held (its input listener's holding callback), and the ball's detector
-(`Level_503_WreckingBallDetector`) takes the distance the ball moved since its last update as the hit's speed
-(`Momentum`), the speed it sends to the vulture it hits. Above 30 FPS both now run 30 times a second:
-`games/imaginators/script_rate.cpp` (the functions and layouts in `addresses.h`).
+with steps tuned for 30 FPS. The crane's controller (`Level_503_CraneGame_Controller`) adds a fixed step to the crane's
+position each frame the stick is held (its input listener's holding callback: `XVal` += stick Y x -12.5, `YVal` +=
+stick X x 7.5, kept inside the crane's bounds); its update, once a frame, only places the crane, the ball's anchor and
+the camera from them, and its thrust on the ball is a force the physics apply (the same at any rate, below). The ball's
+detector (`Level_503_WreckingBallDetector`) takes the distance the ball moved since its last update as the hit's speed
+(`Momentum` = 1.5 x (that distance x 0.5 + its horizontal distance to the ball entity's origin x 0.04)), the speed it
+sends to the vulture it hits. Every other script update in the level runs on an interval of game time (a survey of
+the update nodes during the minigame). `games/imaginators/script_rate.cpp` (the functions and layouts in
+`addresses.h`): above 30 FPS the detector runs 30 times a second (game time), and the crane's step is scaled to the
+frame's game time, every frame. The first fix (0.10.0b3) ran both scripts 30 times a second, the crane's listener on the wall clock: the speeds
+were right, but at 60 the crane, the ball's anchor and the camera moved every second or third frame, and the ball shook
+(launcher #262); its wall clock also differed between two computers online.
 
-Measured on Windows (scripted runs to the minigame, the same presses):
+Measured on Windows (scripted runs to the minigame, the same presses; the ball's speed over 200 ms windows during 2 to 3
+minutes of the same swings, the median of its 10 s stretches; a stretch of very high swings comes now and then, at any
+rate):
 
-| | 30 FPS | 60 FPS before | 60 FPS after |
-|---|---|---|---|
-| The crane head's travel per 0.5 s push | 180 | 300-350 | 155-175 |
-| The ball's highest `Momentum` over three swings | 84 | 44-52 | 83 |
+| | 30 FPS | 60 FPS, no fix | 60 FPS, first fix | 60 FPS, now |
+|---|---|---|---|---|
+| The crane's speed (`XVal` per second, stick held) | 377 | 731 | 372 | 370-382 |
+| The crane head's moves | 12.5 every 33 ms | 12.5 every 17 ms | 21 on average every 34 ms (up to 52, 63 ms apart) | 6.25 every 16.7 ms (at most 22 ms apart) |
+| The detector's distance / the ball's speed | 0.034 s | 0.0167 s | 1/30 s | 0.0331-0.0336 s |
+| The ball's speed, median / 90th percentile | 408 / 574 | 475 / 678 | | 413 / 598, 425 / 704 (two runs) |
 
-At 60 with the fix a vulture hit by a swing leaves the ship in one hit. Explosive crates break on contact whatever the
-rate (not through `Momentum`). Not checked [?]: a vulture only pushed before the fix (strong hits knocked them off with
-either detector), the vultures' own scripts (`Level_503_Vulture_Heavy_WreckingBall`, `WreckingBallEnemyTarget`), Mac and
-Linux, a machine below 60.
+At 60 a vulture put in the ball's path leaves the ship in one hit (3 of 3). With a limit of 120 on a machine that drew
+58 frames a second, the crane's speed is 372 and the detector's distance 0.0332 s (a step scaled by the limit would have
+been half as fast). Explosive crates break on contact whatever the rate (not through `Momentum`). Not checked [?]: Mac
+and Linux, online.
 
 ## Next
 1. The hub test in `tools/test_all.sh`.

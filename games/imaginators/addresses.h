@@ -90,8 +90,9 @@
 // (+0x18) above 0 it calls the script once more than the interval has passed and keeps the rest, with -1 it calls it
 // every frame; the script's update is its callback delegate (+0x10). An input listener's, sub_829032A0(listener)
 // (CInputListener), reads its button or stick and calls its callbacks; the holding one at +0x24. A delegate is a list of
-// (target, method) pairs (count +0xC, pairs +0x14); a method's declaring class at +0x24, the class's name at +8 [V: runs
-// of 2026-12-04 in level_503].
+// (target, method) pairs (count +0xC, pairs +0x14); the target is a handle (its object at +0x14), a method's declaring
+// class at +0x24, the class's name at +8. A script object's class at +0x14 lists its fields (count +0xC, list +0x14); a
+// field's offset is the 16-bit word at +0x10, its name at +0x1C [V: runs of 2026-12-04 and 2026-12-05 in level_503].
 #define GAME_HOOK_ScriptUpdateNode sub_82DFCDC8
 #define GAME_HOOK_InputListenerUpdate sub_829032A0
 
@@ -153,12 +154,14 @@ namespace game
     constexpr uint32_t ChestManager = 0x837E8C68, ChestSystem = 0x20, ChestPile = 0x30, ListCount = 8, ListItems = 0x14;
     constexpr uint32_t ChestId = 8, ChestOpened = 0x18;
     constexpr std::string_view ChestZone = "2016/hub_2016/hub_2016";
-    // The update node and the script classes stepped by frame (games/imaginators/script_rate.cpp): the Sky Fortress
-    // wrecking ball's crane and ball detector.
+    // The update node, the input listener and the script objects of the Sky Fortress wrecking ball's crane and ball
+    // detector (games/imaginators/script_rate.cpp).
     constexpr uint32_t UpdateNodeCallback = 0x10, UpdateNodeInterval = 0x18, InputListenerHolding = 0x24;
     constexpr uint32_t DelegateCount = 0xC, DelegatePairs = 0x14, MethodDeclaringType = 0x24, TypeName = 8;
-    constexpr const char* SteppedScripts[] = { "Scripts.Graph.Level_503_CraneGame_Controller",
-        "Scripts.Graph.Level_503_WreckingBallDetector" };
+    constexpr uint32_t HandleObject = 0x14, ScriptClass = 0x14, ClassFieldCount = 0xC, ClassFields = 0x14;
+    constexpr uint32_t FieldOffset = 0x10, FieldName = 0x1C;
+    constexpr const char* CraneScript = "Scripts.Graph.Level_503_CraneGame_Controller";
+    constexpr const char* DetectorScript = "Scripts.Graph.Level_503_WreckingBallDetector";
 }
 
 // The portal library's signature check (games/imaginators/docs/toybox.md, "Signature"): sub_831FD948(work, data, 96, key)
