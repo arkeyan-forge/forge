@@ -212,6 +212,8 @@ int main(int argc, char** argv)
             h.Feed(s);
             h.Check(mode == 0 ? "flat" : mode == 1 ? "gouraud" : mode == 2 ? "alpha" : mode == 3 ? "depth" : "blend");
         }
+        // A refused pipeline falls back to the reference rasteriser, whose picture matches: these draws must be the GPU's.
+        EXPECT(h.renderer.fallbackDraws == 0);
         for (uint32_t logic = 0; logic < 4; ++logic)
             for (uint32_t compare = 0; compare < 8; ++compare)
             {

@@ -245,7 +245,9 @@ swap tables, stage texture/coordinate/raster orders, packed R8/GR16/BGR24 and pe
 Alpha rejection uses both comparisons and AND/OR/XOR/XNOR. Depth tests/writes, colour/alpha write masks and blend factors
 including reverse subtraction use pipelines cached by state. Plume has no portable logic-operation state: those draws
 read back colour/depth, run the reference rasteriser and restore both targets before subsequent GPU work.
-A pipeline that cannot be created uses the same reference fallback.
+A pipeline that cannot be created uses the same reference fallback, and its state is not asked for again: each attempt
+holds the game thread while the driver tries. The pipeline layout allows an input layout, without which D3D12 refuses
+every GX pipeline (Vulkan and Metal have no such flag).
 The shader writes TEV registers through constant indices only: on Apple Silicon, Metal lost a store through a computed
 index once the alpha test could discard, so the test saw alpha 0 while the output kept the right value.
 
@@ -282,7 +284,9 @@ GPU work and all copy-memory writes. `ARKEYAN_WII_GP_THREAD=0` uses the same ord
 GP streams render through CPU and GPU, comparing full colour/depth buffers with a two-unit tolerance. Cases include
 flat/Gouraud colour, textures and rewrites, palettes and reloads, 16 TEV stages, comparison modes, alpha logic, overlapping
 depth, blending/subtraction, logic fallback, write masks, swap tables, texture-copy formats/box filter/clear and XFB
-scaling/presentation. No GPU is a reported CTest skip (exit 77). If guest mapping fails, direct-vertex cases still run
+scaling/presentation. The first cases also check that no draw fell back to the reference (a refused pipeline would
+otherwise match it). No GPU is a reported CTest skip (exit 77), as in the container checks: run it on a PC with a GPU
+after a renderer change. If guest mapping fails, direct-vertex cases still run
 and memory-dependent cases print a skip message. `ArkeyanGxEfbTest` checks texture-copy bytes, decoded formats, stride,
 box filtering, depth, clear and rejected destinations; `ArkeyanGxThreadTest` checks finish-before-marker ordering.
 The GPU, raster and EFB tests accept `--standalone` for anonymous synthetic memory without mirrored windows.
