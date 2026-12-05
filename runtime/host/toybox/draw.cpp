@@ -14,6 +14,7 @@
 #include "host/profiles.h"
 #include "host/toybox.h"
 #include "host/toybox/look.h"
+#include "host/toybox/split_icon.h"
 #include "host/toybox/strip.h"
 #include "host/toybox/trap_villain.h"
 #include "language.h"
@@ -395,6 +396,20 @@ namespace toybox
                 center, float(diameter));
         }
 
+        // A disc of two colours, cut as a swapper's corner icon (toybox::spliticon): `upper` above, `lower` below.
+        void SplitDisc(ImVec2 center, int diameter, uint32_t upper, uint32_t lower)
+        {
+            char key[48];
+            snprintf(key, sizeof(key), "split disc %d %06X %06X", diameter, upper, lower);
+            Blit(Bake(key, diameter,
+                     [&](float dx, float dy) {
+                         ImVec4 color = Color(spliticon::Upper(dx, dy, 1, 1) ? upper : lower);
+                         color.w *= Coverage(diameter / 2.0f, std::sqrt(dx * dx + dy * dy));
+                         return color;
+                     }),
+                center, float(diameter));
+        }
+
         void Ring(ImVec2 center, int diameter, uint32_t rgb, float thickness)
         {
             char key[48];
@@ -703,6 +718,43 @@ namespace toybox
             imgui_software::Texture* texture = Bake(key, w, h, [&](float dx, float dy) {
                 uint32_t pixel = fitted.rgba[size_t(std::clamp(int((dy + h / 2.0f) * fh / h), 0, fh - 1)) * fw +
                                              size_t(std::clamp(int((dx + w / 2.0f) * fw / w), 0, fw - 1))];
+                return ImVec4((pixel & 0xFF) / 255.0f, (pixel >> 8 & 0xFF) / 255.0f, (pixel >> 16 & 0xFF) / 255.0f,
+                    (pixel >> 24 & 0xFF) / 255.0f);
+            });
+            ImVec2 min(std::round(center.x - w / 2.0f), std::round(center.y - h / 2.0f));
+            g_draw->AddImage(imgui_software::Ref(texture), min, ImVec2(min.x + w, min.y + h));
+            return true;
+        }
+
+        // Two element icons in one (a swapper of two elements, toybox::spliticon): `upper`'s above the cut, `lower`'s
+        // below, fitted into a square of `box` pixels at `center`. False when either file is missing.
+        bool SplitPictureAt(const std::string& upper, const std::string& lower, ImVec2 center, int box)
+        {
+            if (upper.empty() || lower.empty())
+                return false;
+            auto load = [](const std::string& path) -> const collection::Image& {
+                auto found = g_artworks.find(path);
+                if (found == g_artworks.end())
+                    found = g_artworks.emplace(path, collection::LoadPng(path)).first;
+                return found->second;
+            };
+            const collection::Image &top = load(upper), &bottom = load(lower);
+            if (top.Empty() || bottom.Empty())
+                return false;
+            float scale = std::min(float(box) / top.width, float(box) / top.height);
+            int w = std::max(1, int(top.width * scale)), h = std::max(1, int(top.height * scale));
+            std::string key = "picture split " + upper + " " + lower + " " + std::to_string(box);
+            collection::Image fittedTop, fittedBottom;
+            const int fw = look::Scaled(float(w), g_scale), fh = look::Scaled(float(h), g_scale);
+            if (!g_baked.count(key))
+            {
+                fittedTop = collection::Resize(top, fw, fh);
+                fittedBottom = collection::Resize(bottom, fw, fh);
+            }
+            imgui_software::Texture* texture = Bake(key, w, h, [&](float dx, float dy) {
+                const collection::Image& from = spliticon::Upper(dx, dy, float(w), float(h)) ? fittedTop : fittedBottom;
+                uint32_t pixel = from.rgba[size_t(std::clamp(int((dy + h / 2.0f) * fh / h), 0, fh - 1)) * fw +
+                                           size_t(std::clamp(int((dx + w / 2.0f) * fw / w), 0, fw - 1))];
                 return ImVec4((pixel & 0xFF) / 255.0f, (pixel >> 8 & 0xFF) / 255.0f, (pixel >> 16 & 0xFF) / 255.0f,
                     (pixel >> 24 & 0xFF) / 255.0f);
             });
@@ -1474,9 +1526,10 @@ namespace toybox
         }
 
         // The card's top left corner: the element's icon at `element` (a disc in its colour until a disc with icons is
-        // added), the figure type's icon `step` below it when there is one (a swapper's: its bottom half's movement).
-        void CornerIcons(
-            const Toy* toy, const Toy* typed, ImVec2 element, float step = 24, int size = 22, int battleClass = 0)
+        // added), cut with `lower`'s element (a swapper's bottom) when that differs; the figure type's icon `step` below
+        // it when there is one (a swapper's: its bottom half's movement).
+        void CornerIcons(const Toy* toy, const Toy* typed, const Toy* lower, ImVec2 element, float step = 24,
+            int size = 22, int battleClass = 0)
         {
             if (toy == nullptr || typed == nullptr)
                 return;
@@ -1491,13 +1544,20 @@ namespace toybox
                 }
                 return icon.path;
             };
-            const std::string& elementIcon =
-                cached("e" + (!toy->elementIcon.empty() ? toy->elementIcon
-                                 : toy->category == Category::MagicItem || toy->category == Category::Adventure
-                                     ? std::to_string(100 + int(toy->category))
-                                     : std::to_string(int(toy->element))),
-                    [toy] { return collection::ElementIconPath(ARKEYAN_GAME_ID, *toy); });
-            if (!PictureAt(elementIcon, element, size, false))
+            auto elementIconOf = [&](const Toy* of) -> const std::string& {
+                return cached("e" + (!of->elementIcon.empty() ? of->elementIcon
+                                        : of->category == Category::MagicItem || of->category == Category::Adventure
+                                            ? std::to_string(100 + int(of->category))
+                                            : std::to_string(int(of->element))),
+                    [of] { return collection::ElementIconPath(ARKEYAN_GAME_ID, *of); });
+            };
+            const std::string& elementIcon = elementIconOf(toy);
+            if (lower != nullptr && lower->element != toy->element)
+            {
+                if (!SplitPictureAt(elementIcon, elementIconOf(lower), element, size))
+                    SplitDisc(element, size * 2 / 3, ColourOf(toy), ColourOf(lower));
+            }
+            else if (!PictureAt(elementIcon, element, size, false))
                 Disc(element, size * 2 / 3, ColourOf(toy));
             // A made creation crystal: its class (the toy itself has none).
             const std::string& typeIcon =
@@ -1526,8 +1586,8 @@ namespace toybox
                 TextCentered(
                     g_bold, 12, ImVec2(cx, a.y + 124), model.CardBusy(f) ? Look::DangerText : Look::TextSoft, line);
             collection::Card card = model.CardFor(f);
-            CornerIcons(
-                f.toy, card.Swapper() ? card.second->toy : f.toy, ImVec2(a.x + 18, a.y + 18), 24, 22, f.battleClass);
+            CornerIcons(f.toy, card.Swapper() ? card.second->toy : f.toy, card.Swapper() ? card.second->toy : nullptr,
+                ImVec2(a.x + 18, a.y + 18), 24, 22, f.battleClass);
             float right = b.x - 8;
             if (int on = model.SeatOf(f.path); on >= 0)
             {
@@ -3129,7 +3189,7 @@ namespace toybox
                 Box(a, b, cursor ? Look::CardSelected : Look::Raised, Look::CardBorder, 14, 1);
                 const Toy* bottom =
                     toy->category == Category::SwapTop ? Catalogue::Get().Find(toy->type - 1000) : nullptr;
-                CornerIcons(toy, bottom != nullptr ? bottom : toy, ImVec2(x + 16, y + 17), cardHeight - 34, 20);
+                CornerIcons(toy, bottom != nullptr ? bottom : toy, bottom, ImVec2(x + 16, y + 17), cardHeight - 34, 20);
                 if (!SwapperStackOfToy(toy, 0, ImVec2(x + 60, y + cardHeight / 2), 52))
                     Portrait(toy, toy->edition, ImVec2(x + 60, y + cardHeight / 2), 48);
                 const size_t versionCount = Catalogue::Get().VersionsFor(model.game, *toy).size();

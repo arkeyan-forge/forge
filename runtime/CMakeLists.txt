@@ -353,6 +353,9 @@ target_include_directories(ArkeyanToyboxRealCopyTest PRIVATE .)
 # Which refusal a seat gives a card, for the toast and the seats a drag greys out (host/toybox/put_on.h): ./ArkeyanToyboxPutOnTest
 add_executable(ArkeyanToyboxPutOnTest host/toybox/put_on_test.cpp)
 target_include_directories(ArkeyanToyboxPutOnTest PRIVATE .)
+# The cut of a swapper's corner icon between its two elements (host/toybox/split_icon.h): ./ArkeyanToyboxSplitIconTest
+add_executable(ArkeyanToyboxSplitIconTest host/toybox/split_icon_test.cpp)
+target_include_directories(ArkeyanToyboxSplitIconTest PRIVATE .)
 # What the game shows of an online session, banner and chip (host/toybox/online_banner.h): ./ArkeyanToyboxOnlineBannerTest
 add_executable(ArkeyanToyboxOnlineBannerTest host/toybox/online_banner_test.cpp)
 target_include_directories(ArkeyanToyboxOnlineBannerTest PRIVATE .)
