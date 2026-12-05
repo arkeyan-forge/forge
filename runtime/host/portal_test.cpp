@@ -851,6 +851,46 @@ int main()
     CHECK(LoadFigure(copy, copied) && copied == figure);
     SDL_RemovePath(copy.c_str());
 
+    // A swap: a write the title sends for the lifted toy before the report that shows the new one does not reach it.
+    {
+        EmulatedPortal swap;
+        Send(swap, { 'A', 0x01 });
+        Receive(swap);
+        CHECK(swap.Place(CreateBlankFigure(14), "") == 0);
+        CHECK((Status(Receive(swap)) & 3) == 3);
+        const FigureData next = CreateBlankFigure(16);
+        CHECK(swap.Replace({ { 0, next, {} } }));
+        CHECK((Status(Receive(swap)) & 3) == 2);
+        std::vector<uint8_t> late = { 'W', 0x10, 0x08 };
+        late.resize(3 + 16, 0x5A);
+        swap.Write(late.data(), late.size());
+        CHECK(Receive(swap)[1] == 0x01);
+        CHECK((Status(Receive(swap)) & 3) == 3);
+        Send(swap, { 'Q', 0x10, 0x08 });
+        reply = Receive(swap);
+        CHECK(reply[1] == 0x10 && memcmp(&reply[3], &next[8 * 16], 16) == 0);
+    }
+
+    // A save that fails (another program has the dump open) is written again at the next report, not lost.
+    {
+        const std::string held = (std::filesystem::temp_directory_path() / "ArkeyanPortalTest_held.sky").string();
+        SDL_RemovePath(held.c_str());
+        EmulatedPortal saving;
+        Send(saving, { 'A', 0x01 });
+        Receive(saving);
+        CHECK(saving.Place(CreateBlankFigure(14), held) == 0);
+        CHECK((Status(Receive(saving)) & 3) == 3);
+        std::vector<uint8_t> block = { 'W', 0x10, 0x08 };
+        block.resize(3 + 16, 0x5A);
+        saving.Write(block.data(), block.size());
+        CHECK(Receive(saving)[1] == 0x10 && !std::filesystem::exists(held));
+        CHECK(WriteNewFigure(held, CreateBlankFigure(14))); // the other program let go
+        Receive(saving);
+        FigureData saved{};
+        CHECK(LoadFigure(held, saved) && saved[8 * 16] == 0x5A);
+        SDL_RemovePath(held.c_str());
+    }
+
     // Online, the games number players in the order their figures arrive: the joiner's changes wait, in order, until
     // a Player 1 slot holds a figure.
     {

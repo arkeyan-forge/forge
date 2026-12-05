@@ -55,8 +55,41 @@ bool EmulatedPortal::IsActive()
     return m_active;
 }
 
+// Under m_mutex. Another program reading the dump (Windows opens it unshared) makes a write fail: the figure's data
+// stays in memory and is written again at the next chance, so the end of a save is not lost.
+void EmulatedPortal::SaveUnsaved()
+{
+    for (Slot& slot : m_slots)
+        if (slot.unsaved && slot.data)
+        {
+            slot.unsaved = !SaveFigure(slot.path, *slot.data);
+            if (slot.unsaved && !slot.saveFailed)
+                fprintf(stderr, "[portal] cannot save figure %s, will retry\n", slot.path.c_str());
+            slot.saveFailed = slot.unsaved;
+        }
+}
+
+void EmulatedPortal::Remove(int slot)
+{
+    {
+        std::lock_guard lock(m_mutex);
+        SaveUnsaved();
+    }
+    PortalSlots::Remove(slot);
+}
+
+bool EmulatedPortal::Replace(const std::vector<Replacement>& replacements)
+{
+    {
+        std::lock_guard lock(m_mutex);
+        SaveUnsaved();
+    }
+    return PortalSlots::Replace(replacements);
+}
+
 EmulatedPortal::Report EmulatedPortal::StatusReport()
 {
+    SaveUnsaved();
     uint32_t status = StatusBits();
 
     Report report{};
@@ -135,8 +168,8 @@ bool EmulatedPortal::Write(const uint8_t* command, size_t size)
         if (size < 3 + FigureBlockSize || block == 0 || IsSectorTrailer(block))
             break;
         memcpy(data, command + 3, FigureBlockSize);
-        if (!m_slots[slot].path.empty() && !SaveFigure(m_slots[slot].path, *figure))
-            fprintf(stderr, "[portal] cannot save figure %s\n", m_slots[slot].path.c_str());
+        m_slots[slot].unsaved = !m_slots[slot].path.empty();
+        SaveUnsaved();
         response[1] = uint8_t(OneBlock | slot);
         break;
     }
