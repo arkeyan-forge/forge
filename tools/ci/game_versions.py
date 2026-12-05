@@ -10,8 +10,9 @@ import re
 import subprocess
 import sys
 
-GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators")
-ENGINES = {"ssa": "lux"} | {game: "alchemy" for game in GAMES if game != "ssa"}
+GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing")
+# Racing (Wii) shares no engine folder with the others.
+ENGINES = {"ssa": "lux"} | {game: "alchemy" for game in GAMES if game not in ("ssa", "racing")}
 # The tools whose changes reach a built game: the builder and what the kit packs or runs to build it.
 KIT_TOOLS = ("tools/arkeyan-builder/", "tools/abi/", "tools/shaders/", "tools/thirdparty/", "tools/ffmpeg/",
              "tools/linux/", "tools/parity/", "tools/make_kit.sh", "tools/prepare_game.sh", "tools/build_windows.sh",
@@ -32,7 +33,7 @@ def affects(path, game):
     if path.startswith("games/"):
         return path.startswith(f"games/{game}/")
     if path.startswith("engines/"):
-        return path.startswith(f"engines/{ENGINES[game]}/")
+        return game in ENGINES and path.startswith(f"engines/{ENGINES[game]}/")
     return True
 
 
@@ -53,6 +54,8 @@ def problems(since):
     changed = git("diff", "--name-only", since, "HEAD").split()
     found = []
     for game in GAMES:
+        if f"games/{game}/game.txt" not in git("ls-tree", "-r", "--name-only", since, f"games/{game}/"):
+            continue  # new since that release: nothing to bump yet
         paths = [path for path in changed if affects(path, game)]
         old, new = version(since, game), version("HEAD", game)
         shown = ".".join(map(str, new))
