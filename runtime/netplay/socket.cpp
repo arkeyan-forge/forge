@@ -45,6 +45,13 @@ namespace netplay
         {
         public:
             Udp(Socket socket, bool listen, uint16_t port) : m_socket(socket), m_listen(listen), m_port(port) {}
+            // A joiner starts with the host's address as its peer; like the host, it follows a new one (AcceptPeer).
+            void SetPeer(const sockaddr* address, SocketLength length)
+            {
+                std::memcpy(&m_peer, address, size_t(length));
+                m_peerLength = length;
+                m_accepted = true;
+            }
             void SetKnock(const sockaddr_storage& address, SocketLength length)
             {
                 m_knock = address;
@@ -78,9 +85,8 @@ namespace netplay
                 const auto* data = reinterpret_cast<const char*>(bytes.data());
                 const auto& address = m_accepted ? m_peer : m_candidate;
                 const SocketLength length = m_accepted ? m_peerLength : m_candidateLength;
-                const auto sent = m_listen ? sendto(m_socket, data, int(bytes.size()), 0,
-                                                 reinterpret_cast<const sockaddr*>(&address), length)
-                                           : send(m_socket, data, int(bytes.size()), 0);
+                const auto sent =
+                    sendto(m_socket, data, int(bytes.size()), 0, reinterpret_cast<const sockaddr*>(&address), length);
                 return sent == int(bytes.size()) || (sent < 0 && WouldBlock());
             }
             size_t Receive(std::span<uint8_t> bytes) override
@@ -221,11 +227,13 @@ namespace netplay
                     setsockopt(socket, IPPROTO_IPV6, IPV6_V6ONLY, reinterpret_cast<const char*>(&dual), sizeof(dual));
                 }
                 // A joiner whose launcher punched through its router keeps that port: the router's opening is for it.
+                // Not connected to the host: a connected socket drops the host's packets once its address changes.
                 bool bindable = true;
-                if (!listen && options.localPort)
+                if (!listen)
                 {
                     const int on = 1;
-                    setsockopt(socket, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&on), sizeof(on));
+                    if (options.localPort)
+                        setsockopt(socket, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&on), sizeof(on));
                     sockaddr_storage any{};
                     SocketLength anyLength = 0;
                     if (family == AF_INET6)
@@ -245,8 +253,7 @@ namespace netplay
                     bindable = bind(socket, reinterpret_cast<const sockaddr*>(&any), anyLength) == 0;
                 }
                 const bool opened =
-                    bindable && (listen ? bind(socket, address->ai_addr, SocketLength(address->ai_addrlen)) == 0
-                                        : connect(socket, address->ai_addr, SocketLength(address->ai_addrlen)) == 0);
+                    bindable && (!listen || bind(socket, address->ai_addr, SocketLength(address->ai_addrlen)) == 0);
                 sockaddr_storage local{};
                 SocketLength length = sizeof(local);
                 if (!opened || !Prepare(socket) ||
@@ -259,6 +266,8 @@ namespace netplay
                                            ? ntohs(reinterpret_cast<const sockaddr_in6*>(&local)->sin6_port)
                                            : ntohs(reinterpret_cast<const sockaddr_in*>(&local)->sin_port);
                 auto udp = std::make_unique<Udp>(socket, listen, bound);
+                if (!listen)
+                    udp->SetPeer(address->ai_addr, SocketLength(address->ai_addrlen));
                 if (listen && !options.knockHost.empty())
                     SetKnockTarget(*udp, family, options.knockHost, options.knockPort);
                 result = std::move(udp);
