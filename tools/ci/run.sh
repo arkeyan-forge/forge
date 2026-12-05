@@ -79,7 +79,7 @@ image() { # platform
 
 container() { # job platform
     local image=arkeyan-checks-${2#linux/}
-    docker run --rm --platform "$2" -e CHANGED -e TIDY_ALL -v "$root:/repo:ro" -v "arkeyan-checks-$key-$1:/work" \
+    docker run --rm --init --platform "$2" -e CHANGED -e TIDY_ALL -v "$root:/repo:ro" -v "arkeyan-checks-$key-$1:/work" \
         -v arkeyan-checks-ccache:/ccache "$image" /repo/tools/ci/job.sh "$1"
 }
 
