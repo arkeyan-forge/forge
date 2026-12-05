@@ -1,6 +1,7 @@
 // The Wii host's address space, executable loader and boot information, on synthetic executables; its NAND in a
 // scratch folder; the console's settings. No game data.
 // usage: ArkeyanWiiTest [scratch dir]
+#include "host/collection/save_backup.h"
 #include "wii/ax.h"
 #include "wii/ax_mix.h"
 #include "wii/boot_info.h"
@@ -534,6 +535,38 @@ namespace
         std::filesystem::remove_all(root, error);
     }
 
+    // A NAND in a saves folder: before the game's files (/title/) are written, deleted or replaced, their version not
+    // yet kept goes to a backup (save_backup.h); the SDK's temporaries (/tmp) get none.
+    void NandBackups(const std::filesystem::path& saves)
+    {
+        namespace nand = wii::nand;
+        std::error_code error;
+        std::filesystem::remove_all(saves, error);
+        std::filesystem::remove_all(savebackup::BackupRoot(saves), error);
+        nand::FileSystem fs(saves / "nand", saves);
+        const std::string save = "/title/00010000/data/save.bin", temp = "/tmp/save.bin";
+        auto write = [&](const std::string& path, uint8_t value) {
+            std::unique_ptr<nand::File> file;
+            return fs.Open(path, 2, file) == nand::Ok && file->Write(&value, 1) == 1;
+        };
+        auto backups = [&] { return savebackup::List(saves).size(); };
+        auto kept = [&](size_t at) { // the save in a backup, newest first
+            const std::vector<savebackup::Entry> list = savebackup::List(saves);
+            return at < list.size() ? savebackup::ReadFile(savebackup::BackupRoot(saves) / list[at].stamp / "nand" /
+                                                           "title" / "00010000" / "data" / "save.bin")
+                                    : std::string();
+        };
+        EXPECT(fs.CreateRoot() && fs.Put(save, { 1 }) && fs.Put(temp, { 2 }) && backups() == 0);
+        EXPECT(write(temp, 3) && backups() == 0);
+        EXPECT(fs.Rename(temp, save) == nand::Ok && backups() == 1 && kept(0) == "\x01");
+        EXPECT(write(save, 4) && backups() == 2 && kept(0) == "\x03");
+        EXPECT(fs.Delete(save) == nand::Ok && backups() == 3 && kept(0) == "\x04" && kept(2) == "\x01");
+        EXPECT(fs.Put(save, { 4 }) && write(save, 5) && backups() == 3); // the version already kept
+        EXPECT(savebackup::ReadFile(saves / "nand" / "title" / "00010000" / "data" / "save.bin") == "\x05");
+        std::filesystem::remove_all(saves, error);
+        std::filesystem::remove_all(savebackup::BackupRoot(saves), error);
+    }
+
     // SYSCONF as the SDK's settings library reads it, and setting.txt under its key.
     void ConsoleSettingsFiles()
     {
@@ -618,6 +651,7 @@ int main(int argc, char** argv)
     ProcessorHandOver();
     IosDevices();
     NandFiles(scratch / "arkeyan-wii-nand-test");
+    NandBackups(scratch / "arkeyan-wii-saves-test");
     ConsoleSettingsFiles();
     AddressSpace();
     if (g_base != nullptr)

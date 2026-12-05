@@ -74,6 +74,14 @@ the new one), 13 Shutdown; the ioctlvs 4 ReadDir (the count; with a buffer, as m
 and 12 GetUsage (the clusters and entries under a folder). A file opened by its path: Read, Write, Seek (inside the
 file only), the ioctl 11 GetFileStats (its size and position); each write goes straight to the host file.
 
+**The saves** (issue #295): started by the launcher, the game's NAND is `<saves>/nand` in its saves folder
+(`wii::ResolveLaunchPaths`), so the launcher's Saves list, Restore and "Delete saves and data" cover it as they cover
+the Xbox 360 games. Before a file under `/title/` (the game's saves) is opened for writing, deleted or renamed over, the
+files of its folder not yet kept go to `<saves>-backup/<time>/` (`savebackup::BackupFolder`,
+`runtime/host/collection/save_backup.h`); when that copy fails, the change is refused (ISFS's -103) and the old save
+stays. `/tmp` (the SDK's temporaries) and the console's files get none. While the game runs, `<saves>-backup/game.lock`
+holds its process. A NAND folder given on the command line gets neither.
+
 **What the NAND holds before the game** (`wii::PrepareNand`, each made only when missing, so the game's saves and
 changes stay): `/tmp`, `/shared2/sys`, the title's data folder (`/title/00010000/<game ID in hex>/data`, where the
 SDK's NAND library makes the game's home), the console's settings `/shared2/sys/SYSCONF` and the system menu's

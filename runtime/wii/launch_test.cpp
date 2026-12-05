@@ -87,6 +87,7 @@ int main()
     Run run = Resolve();
     CHECK(run.code == 0 && run.error.empty() && run.paths.disc == disc);
     CHECK(run.paths.nand == root / "Racing" / "saves" / "nand");
+    CHECK(run.paths.saves == root / "Racing" / "saves"); // backups and the running marker beside the NAND
     CHECK(fs::is_directory(run.paths.nand));
     std::ofstream(run.paths.nand / "retained").put('\0');
     CHECK(Resolve().code == 0 && fs::exists(run.paths.nand / "retained"));
@@ -126,6 +127,7 @@ int main()
     run = Resolve({ datadir::Text(alternate), datadir::Text(root / "explicit-nand") });
     CHECK(run.code == 0 && run.paths.disc == alternate && run.paths.nand == root / "explicit-nand");
     CHECK(fs::is_directory(run.paths.nand));
+    CHECK(run.paths.saves.empty()); // a NAND given by hand gets no backups
     WriteConfig(root / "launcher.ini", disc);
     Set("ARKEYAN_SETTINGS", datadir::Text(root / "launcher.ini"));
     run = Resolve({ datadir::Text(alternate), datadir::Text(root / "explicit-nand") });
