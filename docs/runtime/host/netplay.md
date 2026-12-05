@@ -633,7 +633,8 @@ as for any wait.
 
 Each side allows two repair attempts in a sliding sixty-second window. A third attempt, a different layout, more than
 64 differing blocks, invalid block bytes, a still-different total or a repair taking five seconds sends repeated
-`End(Desync)`. Both games then use the established solo-continuation path: local input keeps its original seat, the
+`End(Desync)`. The other game keeps one for a checkpoint it has not posted yet until it posts it, and ends at once on one
+for a checkpoint it has already passed (that checkpoint never comes again). Both games then use the established solo-continuation path: local input keeps its original seat, the
 departed pad disconnects, remote figures leave and local figure writes continue. Host title saves remain enabled;
 guest title saves stay disabled for the rest of the process. No repair buffers are created at ordinary checkpoints;
 the regular frame path retains its fixed buffers and the probe's reserved hash list.

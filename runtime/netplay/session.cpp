@@ -1102,7 +1102,8 @@ namespace netplay
                 ++m_dropped;
                 break;
             }
-            if (packet.reason == EndReason::Desync && packet.hashFrame != m_hashFrame)
+            // Kept only for a checkpoint still to come: one already passed is never posted again.
+            if (packet.reason == EndReason::Desync && packet.hashFrame > m_hashFrame)
                 m_peerEnd = { packet.reason, packet.hashFrame, packet.value, packet.hash };
             else
                 End(packet.reason, packet.hashFrame, packet.value, packet.hash);
