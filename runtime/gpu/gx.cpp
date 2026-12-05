@@ -51,7 +51,7 @@ namespace
         size_t used = 0;
     };
     std::unique_ptr<GxContext> g_gx;
-    std::set<uint64_t> g_prepared;
+    std::set<uint64_t> g_prepared, g_refused;
     constexpr uint32_t ConstantBytes = (sizeof(gpu::GxConstants) + 255) & ~255u;
     uint64_t PipelineKey(const gpu::GxDrawDesc& draw)
     {
@@ -103,7 +103,8 @@ namespace
         g.builder.addConstantBuffer(8);
         g.builder.end();
         RenderPipelineLayoutBuilder layout;
-        layout.begin();
+        // D3D12 refuses every pipeline with an input layout unless its root signature allows one.
+        layout.begin(false, true);
         layout.addDescriptorSet(g.builder);
         layout.end();
         g.layout = layout.create(g_context->device.get());
@@ -284,6 +285,8 @@ bool gpu::GxDraw(const GxDrawDesc& draw)
     if (draw.vertices.empty())
         return true;
     const uint64_t key = PipelineKey(draw);
+    if (g_refused.contains(key))
+        return false;
     if (!g_prepared.contains(key))
     {
         bool ready = false;
@@ -292,7 +295,11 @@ bool gpu::GxDraw(const GxDrawDesc& draw)
             ready = Initialize() && Pipeline(draw) != nullptr;
         });
         if (!ready)
+        {
+            // Asked once: the driver's attempt holds the game thread, and asking at every draw cost seconds a frame.
+            g_refused.insert(key);
             return false;
+        }
         g_prepared.insert(key);
     }
     GxDrawDesc snapshot = draw;
@@ -321,6 +328,7 @@ void gpu::detail::GxShutdown()
 {
     g_gx.reset();
     g_prepared.clear();
+    g_refused.clear();
 }
 void gpu::detail::GxForgetTexture(Texture* texture)
 {
