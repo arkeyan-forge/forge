@@ -29,6 +29,19 @@ PREFIX=${2:-$ROOT/private/ffmpeg/$TARGET}
 WORK=${FFMPEG_WORK:-$ROOT/private/ffmpeg/work} # make_kit.sh: $KIT_DEPS/ffmpeg/work
 JOBS=${JOBS:-4}
 
+# A prefix and an unpacked source keep a copy of the recipe they were made by (this file and arkeyan_trig.h): made by
+# another recipe, or before the copy was kept, they are made again, so that no kit ships an FFmpeg an older recipe built
+# (a Mac and a PC that decode differently break an online session).
+same_recipe() {
+    cmp -s "$ROOT/tools/ffmpeg/build.sh" "$1/build.sh" && cmp -s "$ROOT/tools/ffmpeg/arkeyan_trig.h" "$1/arkeyan_trig.h"
+}
+keep_recipe() { mkdir -p "$1" && cp "$ROOT/tools/ffmpeg/build.sh" "$ROOT/tools/ffmpeg/arkeyan_trig.h" "$1/"; }
+if [ "$TARGET" != source ] && [ -f "$PREFIX/lib/libavcodec.a" ] && [ -f "$PREFIX/lib/libavutil.a" ] &&
+    same_recipe "$PREFIX/share/ffmpeg-recipe"; then
+    echo "FFmpeg $VERSION ($TARGET) in $PREFIX is up to date"
+    exit 0
+fi
+
 mkdir -p "$WORK"
 ARCHIVE=$WORK/ffmpeg-$VERSION.tar.xz
 if [ ! -f "$ARCHIVE" ]; then
@@ -42,7 +55,10 @@ if [ "$ACTUAL" != "$SHA256" ]; then
 fi
 
 SOURCE=$WORK/ffmpeg-$VERSION
-[ -d "$SOURCE" ] || tar -xf "$ARCHIVE" -C "$WORK"
+if ! same_recipe "$SOURCE/.arkeyan-recipe"; then
+    rm -rf "${SOURCE:?}"
+    tar -xf "$ARCHIVE" -C "$WORK"
+fi
 # An online session between two systems needs the same decoded samples on both: the files that compute FFmpeg's
 # start-up tables take sine and cosine from arkeyan_trig.h, not from the C library (whose results differ in the last bit
 # between macOS, glibc and Windows). Done once per unpacked source; the tables come out as the macOS library made them.
@@ -53,6 +69,7 @@ for file in libavutil/tx_template.c libavcodec/wmaprodec.c libavcodec/sinewin_ta
         mv "$SOURCE/$file.new" "$SOURCE/$file"
     fi
 done
+keep_recipe "$SOURCE/.arkeyan-recipe"
 [ "$TARGET" != source ] || exit 0
 mkdir -p "$PREFIX"
 PREFIX=$(cd "$PREFIX" && pwd)
@@ -133,5 +150,6 @@ mkdir -p "$PREFIX/share"
     echo "license=LGPL-2.1-or-later"
     echo "configure=$*"
 } > "$PREFIX/share/ssa-ffmpeg.txt"
+keep_recipe "$PREFIX/share/ffmpeg-recipe"
 
 echo "FFmpeg $VERSION ($TARGET) installed in $PREFIX"

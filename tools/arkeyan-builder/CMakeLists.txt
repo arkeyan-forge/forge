@@ -163,4 +163,8 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME ArkeyanBlankFigureToolTest
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/regress/blank_figure_test.py)
     set_tests_properties(ArkeyanBlankFigureToolTest PROPERTIES TIMEOUT 60)
+    # The kits' FFmpeg is built again when its recipe changes (tools/ffmpeg/build.sh).
+    add_test(NAME ArkeyanFfmpegRecipeTest
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/ffmpeg/build_test.py)
+    set_tests_properties(ArkeyanFfmpegRecipeTest PROPERTIES TIMEOUT 60)
 endif()

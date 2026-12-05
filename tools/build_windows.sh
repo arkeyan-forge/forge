@@ -66,7 +66,7 @@ fi
 export LLVM_MINGW_ROOT
 
 ffmpeg=$root/private/ffmpeg/windows-x64
-[ -f "$ffmpeg/lib/libavcodec.a" ] || JOBS=$jobs tools/ffmpeg/build.sh windows-x64 "$ffmpeg"
+JOBS=$jobs tools/ffmpeg/build.sh windows-x64 "$ffmpeg"
 
 cmake -S . -B "$build" -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/x86_64-w64-mingw32-clang.cmake \
     -DLLVM_MINGW_ROOT="$LLVM_MINGW_ROOT" -DCMAKE_BUILD_TYPE=Release \

@@ -53,7 +53,7 @@ fi
 docker build --platform "linux/$arch" -t "$image" "$root/tools/linux"
 docker run --rm --platform "linux/$arch" --user "$(id -u):$(id -g)" -v "$root:/src" -e JOBS="$jobs" -e MARCH="$march" -e GAME="$game" "$image" sh -euc '
     ffmpeg=private/ffmpeg/linux-$(uname -m)
-    [ -f "$ffmpeg/lib/libavcodec.a" ] || tools/ffmpeg/build.sh host "$ffmpeg"
+    tools/ffmpeg/build.sh host "$ffmpeg"
     cmake -S . -B '"$build"' -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARKEYAN_FFMPEG_ROOT=/src/$ffmpeg -DARKEYAN_GAME="$GAME" \
         -DCMAKE_C_FLAGS="$MARCH" -DCMAKE_CXX_FLAGS="$MARCH"
     ninja -C '"$build"' -j"$JOBS" ArkeyanRuntime

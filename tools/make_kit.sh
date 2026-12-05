@@ -23,7 +23,7 @@
 # for the parity gate only (tools/parity/public.rules).
 # Every kit needs submodules and, for Windows (and the licence of every kit but Linux's), llvm-mingw 20260922
 # (LLVM_MINGW_ROOT, else $KIT_DEPS/toolchains, as tools/build_windows.sh), the minimal LGPL FFmpeg per target
-# (FFMPEG_WINDOWS, FFMPEG_MACOS, FFMPEG_LINUX, else $KIT_DEPS/ffmpeg/<target>, built when missing) and its source
+# (FFMPEG_WINDOWS, FFMPEG_MACOS, FFMPEG_LINUX, else $KIT_DEPS/ffmpeg/<target>, built when out of date) and its source
 # ($KIT_DEPS/ffmpeg/work, downloaded when missing). KIT_DEPS (default private/) holds only these public downloads and
 # builds. The Linux kit is built in Docker (tools/linux/kit.Dockerfile, in an image of the Docker host's architecture:
 # zig's clang cross-compiles for x86-64 and glibc 2.34, the compiler the player's Arkeyan-Builder downloads), KIT_DEPS
@@ -445,7 +445,7 @@ for platform in $platforms; do
         [ -x "$LLVM_MINGW_ROOT/bin/x86_64-w64-mingw32-clang" ] ||
             { echo "error: no llvm-mingw at $LLVM_MINGW_ROOT (tools/build_windows.sh downloads it)" >&2; exit 1; }
         ffmpeg=${FFMPEG_WINDOWS:-$deps/ffmpeg/windows-x64}
-        [ -f "$ffmpeg/lib/libavcodec.a" ] || LLVM_MINGW_ROOT=$LLVM_MINGW_ROOT JOBS=$jobs FFMPEG_WORK=$deps/ffmpeg/work tools/ffmpeg/build.sh windows-x64 "$ffmpeg"
+        LLVM_MINGW_ROOT=$LLVM_MINGW_ROOT JOBS=$jobs FFMPEG_WORK=$deps/ffmpeg/work tools/ffmpeg/build.sh windows-x64 "$ffmpeg"
         b=build-kit-windows
         kit=$root/dist/skylanders-kit-windows-x64
         mkdir -p "$b"
@@ -482,9 +482,9 @@ for platform in $platforms; do
         b=build-kit-macos
         kit=$root/dist/skylanders-kit-macos-arm64
         mkdir -p "$b"
-        # One FFmpeg for every game (built once, by tools/ffmpeg/build.sh).
+        # One FFmpeg for every game (built by tools/ffmpeg/build.sh, again only when its recipe changes).
         ffmpeg=${FFMPEG_MACOS:-$deps/ffmpeg/macos-arm64}
-        [ -f "$ffmpeg/lib/libavcodec.a" ] || JOBS=$jobs FFMPEG_WORK=$deps/ffmpeg/work tools/ffmpeg/build.sh host "$ffmpeg"
+        JOBS=$jobs FFMPEG_WORK=$deps/ffmpeg/work tools/ffmpeg/build.sh host "$ffmpeg"
         build_runtimes "$b" -DARKEYAN_FFMPEG_ROOT="$ffmpeg"
         # XenosRecomp finds libdxcompiler.dylib next to itself; no build rpath (into the checkout): its length would
         # move the program's code, and the kit would depend on where the checkout is.
@@ -548,7 +548,7 @@ for platform in $platforms; do
             { echo "error: the Linux kit is built in its image (tools/linux/kit.Dockerfile)" >&2; exit 1; }
         zig_version=$(/opt/zig/zig version)
         ffmpeg=${FFMPEG_LINUX:-$deps/ffmpeg/linux-x64}
-        [ -f "$ffmpeg/lib/libavcodec.a" ] || JOBS=$jobs FFMPEG_WORK=$deps/ffmpeg/work tools/ffmpeg/build.sh linux-x64 "$ffmpeg"
+        JOBS=$jobs FFMPEG_WORK=$deps/ffmpeg/work tools/ffmpeg/build.sh linux-x64 "$ffmpeg"
         b=build-kit-linux
         kit=$root/dist/skylanders-kit-linux-x64
         mkdir -p "$b/zlib/include"
