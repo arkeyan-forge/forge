@@ -1103,7 +1103,8 @@ namespace netplay
             // a frame to resend what is not acknowledged. One every loop (500 a second each way, up to 1 KB each)
             // filled the queue of a slow uplink's router: round trips of 600 ms, then bursts of loss.
             const auto clock = std::chrono::steady_clock::now();
-            const auto frameTime = std::chrono::microseconds(1000000 / std::max<uint32_t>(m_config.hello.fps, 1));
+            const auto frameTime = std::chrono::microseconds(
+                m_config.sendPaceUs ? m_config.sendPaceUs : 1000000 / std::max<uint32_t>(m_config.hello.fps, 1));
             const bool fresh = m_latest != m_sentLatest || m_hashFrame != m_sentHashFrame ||
                                m_menuOpen != m_sentMenuOpen || m_eventSequence != m_sentEventSequence;
             // The other side acknowledges with every packet, about one a frame: no acknowledgement for three frames

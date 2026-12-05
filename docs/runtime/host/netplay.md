@@ -841,7 +841,9 @@ only the frames not acknowledged; the Ready goes until the other game has played
 hello every 10 ms. The same link: 80 packets and 15 KB a second, pings under 50 ms, the delay 3. A burst of loss
 (Wi-Fi) is no worse: every packet still carries all the frames not acknowledged, and while no acknowledgement comes for
 three frames they go three times as often (`LossSpikes`, `burst=2000:400:90`: each 400 ms burst held the games about
-170 ms, 300 before the faster resends). Every 30 s of a session the game's log says how the link went, in counts and
+170 ms, 300 before the faster resends). The test's scenarios that call `Exchange` in a tight loop (`Run`, `Bursts`,
+`OnlineMenuAndStats`) resend at the 2 ms loop's pace (`SessionConfig::sendPaceUs`): once a 30 FPS frame, each lost packet
+held both sides 33 ms and the whole test took 117 s instead of 64. Every 30 s of a session the game's log says how the link went, in counts and
 never an address: `[netplay] link: round trip 48 ms (40 to 70), input delay 3, sent 2400 packets and 450 KB,
 received 2410 and 452 KB, lost 3, waited 25 ms in 1800 frames (30 s)`.
 
