@@ -588,6 +588,18 @@ namespace
         EXPECT(idle != nullptr && idle->type == 2 && idle->value.size() == 2);
         EXPECT(bias != nullptr && bias->type == 5 && bias->value.size() == 4);
 
+        // The launcher's language for the game: the console's when a Wii has it, else English. Put in a SYSCONF made
+        // earlier, it changes that one byte: the file is then the one made with that language.
+        EXPECT(wii::LanguageOf("ja") == 0 && wii::LanguageOf("en") == 1 && wii::LanguageOf("de") == 2);
+        EXPECT(wii::LanguageOf("fr") == 3 && wii::LanguageOf("es") == 4 && wii::LanguageOf("it") == 5);
+        EXPECT(wii::LanguageOf("nl") == 6 && wii::LanguageOf("sv") == 1 && wii::LanguageOf("") == 1);
+        std::vector<uint8_t> changed = file;
+        EXPECT(wii::SetSysconfLanguage(changed, 6));
+        settings.language = 6;
+        EXPECT(changed == wii::MakeSysconf(settings) && changed != file);
+        std::vector<uint8_t> none(16, 0);
+        EXPECT(!wii::SetSysconfLanguage(none, 6) && none == std::vector<uint8_t>(16, 0));
+
         const std::vector<uint8_t> europe = wii::MakeSettingText('P');
         EXPECT(europe.size() == 0x100 && europe[0] == ('A' ^ 0xFA) &&
                europe[1] == ('R' ^ 0xF4)); // the key's low byte, rotated

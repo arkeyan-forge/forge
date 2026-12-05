@@ -230,6 +230,15 @@ namespace wii::video
             g_window = SDL_CreateWindowWithProperties(properties);
             SDL_DestroyProperties(properties);
         }
+#ifndef __APPLE__ // macOS: the bundle's icon
+        // game_icon.png beside the executable (Arkeyan-Builder's, from the disc's logo), as an Xbox game's window.
+        if (const char* folder = SDL_GetBasePath(); g_window != nullptr && folder != nullptr)
+            if (SDL_Surface* icon = SDL_LoadPNG((std::string(folder) + "game_icon.png").c_str()))
+            {
+                SDL_SetWindowIcon(g_window, icon);
+                SDL_DestroySurface(icon);
+            }
+#endif
         g_ready = g_window != nullptr && gpu::Init(g_window);
         g_useGpu = gx::UseGpuRenderer(g_ready, arkeyanenv::Get("ARKEYAN_WII_RENDERER")) && TheGpuRenderer().Start();
         fprintf(stderr, "[gx] renderer %s\n", g_useGpu ? "gpu" : "cpu");

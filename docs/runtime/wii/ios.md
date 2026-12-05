@@ -88,10 +88,12 @@ The SDK's settings library (SC) reads two files, from their public description a
 - **SYSCONF** (`wii::MakeSysconf`, 16 KB): "SCv0", the item count and each item's offset (and the end's), the items,
   "SCed" in the last 4 bytes; the library keeps its index in the 76 bytes before those, so the items end before. An
   item: a byte (its type in the top 3 bits: 1 an array up to 64 KB, 2 an array up to 256 bytes, 3 a byte, 5 a 32-bit
-  number; below, its name's length less one), the name, the value (an array's length less one first). The host's:
-  the language (`IPL.LNG`, English for now), the screen (`IPL.AR` 16:9, `IPL.PGS` progressive, `IPL.E60` PAL at 60
-  Hz, `IPL.DH`), the sound (`IPL.SND` stereo), `IPL.CB`, `IPL.IDL`, `IPL.SSV`, and the remotes' (`BT.DINF` and
-  `BT.CDIF` with no remote paired, `BT.SENS`, `BT.SPKV`, `BT.MOT`, `BT.BAR`).
+  number; below, its name's length less one), the name, the value (an array's length less one first). The host's: the
+  language (`IPL.LNG`: the game's language from the launcher, `ARKEYAN_LANGUAGE` else the game's `language` in its
+  settings, written again at each start into the SYSCONF kept on the NAND; English when a Wii has no such language), the
+  screen (`IPL.AR` 16:9, `IPL.PGS` progressive, `IPL.E60` PAL at 60 Hz, `IPL.DH`), the sound (`IPL.SND` stereo),
+  `IPL.CB`, `IPL.IDL`, `IPL.SSV`, and the remotes' (`BT.DINF` and `BT.CDIF` with no remote paired, `BT.SENS`, `BT.SPKV`,
+  `BT.MOT`, `BT.BAR`).
 - **setting.txt** (`wii::MakeSettingText`, 256 bytes): the console's region as `KEY=value` lines (`AREA`, `MODEL`,
   `DVD`, `MPCH`, `CODE`, `SERNO`, `VIDEO`, `GAME`), from the disc's region letter (the game ID's fourth: J, E, K, else
   Europe), encrypted byte by byte with a rolling key (`0x73B5DBFA`, turned left by one bit after each byte). The SDK

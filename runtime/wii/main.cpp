@@ -1,5 +1,6 @@
 #include "launch.h"
 #include "host/collection/datadir.h"
+#include "host/env.h"
 #include "memory.h"
 #include "platform/platform.h"
 #include "ppc_recomp_shared.h"
@@ -67,7 +68,18 @@ namespace
 
     std::unique_ptr<wii::nand::FileSystem> g_nand;
 
-    bool LoadGame(const char* path, const std::filesystem::path& nandFolder, uint8_t*& base, uint32_t& entry)
+    // A setting of the game's own section of the launcher's settings ([racing] language), empty when missing.
+    std::string GameSetting(const LauncherConfig& config, const std::string& section, const char* key)
+    {
+        const auto found = config.find(section);
+        if (found == config.end())
+            return {};
+        const auto value = found->second.find(key);
+        return value != found->second.end() ? value->second : std::string();
+    }
+
+    bool LoadGame(const char* path, const std::filesystem::path& nandFolder, const wii::ConsoleSettings& console,
+        uint8_t*& base, uint32_t& entry)
     {
         DiscFileSystem& disc = g_disc;
         const disc::WiiDisc* wii = disc.Open(path) ? disc.Wii() : nullptr;
@@ -141,7 +153,7 @@ namespace
         for (size_t i = 0x18C; i < 0x194; i++)
             title = title << 8 | tmd[i];
         g_nand = std::make_unique<wii::nand::FileSystem>(nandFolder);
-        if (!wii::PrepareNand(*g_nand, title, wii::ConsoleSettings{}, char(info.discHeader[3])))
+        if (!wii::PrepareNand(*g_nand, title, console, char(info.discHeader[3])))
         {
             fprintf(stderr, "[wii] %s: the NAND folder could not be made\n", datadir::Text(nandFolder).c_str());
             return false;
@@ -194,22 +206,21 @@ int main(int argc, char** argv)
     }
     PlatformInit();
     PlatformInstallFaultHandler(OnFault);
+    const LauncherConfig config = LoadLauncherConfig(LauncherConfigPath());
+    // The game's language as the launcher passes it, else as its settings keep it (the Xbox host reads the same two).
+    wii::ConsoleSettings console;
+    const char* language = arkeyanenv::Get("ARKEYAN_LANGUAGE");
+    console.language =
+        wii::LanguageOf(language != nullptr ? std::string(language) : GameSetting(config, ARKEYAN_GAME_ID, "language"));
     uint8_t* base = nullptr;
     uint32_t entry = 0;
-    if (!LoadGame(datadir::Text(paths.disc).c_str(), paths.nand, base, entry))
+    if (!LoadGame(datadir::Text(paths.disc).c_str(), paths.nand, console, base, entry))
         return 1;
     g_base = base;
     wii::portal::Start();
-    {
-        // The launcher's button pictures setting for this game, as the Xbox host reads it ([<game>.input] glyphs).
-        const LauncherConfig config = LoadLauncherConfig(LauncherConfigPath());
-        std::string setting = "auto";
-        if (const auto section = config.find(std::string(ARKEYAN_GAME_ID) + ".input"); section != config.end())
-            if (const auto value = section->second.find("glyphs"); value != section->second.end())
-                setting = value->second;
-        wii::glyphs::Configure(setting);
-    }
-    if (!wii::video::Start("Arkeyan (Wii)", base))
+    // The launcher's button pictures setting for this game, as the Xbox host reads it ([<game>.input] glyphs).
+    wii::glyphs::Configure(GameSetting(config, std::string(ARKEYAN_GAME_ID) + ".input", "glyphs"));
+    if (!wii::video::Start(ARKEYAN_WINDOW_TITLE, base))
         return 1;
     // The game's first thread, on a host stack deep enough for the translated code's calls.
     PlatformStartThread(64 << 20, [base, entry] {

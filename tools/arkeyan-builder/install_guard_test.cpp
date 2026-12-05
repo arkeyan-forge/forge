@@ -822,12 +822,21 @@ static void TestWiiCompileLink(const fs::path& root)
         Put(build.options.kit / "res/fonts/synthetic.ttf", "synthetic font\n");
         Put(build.options.kit / "res/ArkeyanRuntime.icns", "synthetic icon\n");
         Put(build.options.kit / "res/racing/Info.plist", "synthetic plist\n");
-        size_t compiles = 0, links = 0, signs = 0;
+        size_t compiles = 0, links = 0, signs = 0, resources = 0;
         int result = 0;
+        // Its Windows executable takes the details and icon resource an Xbox game's does.
+        const std::vector<std::string> resource =
+            platform == "windows-x64" ? std::vector<std::string>{ "icon/game_icon.o" } : std::vector<std::string>{};
         child = [&](const std::vector<std::string>& args, const RunOptions& run) {
             if (args[0] == "codesign")
             {
                 ++signs;
+                return 0;
+            }
+            if (fs::path(args[0]).stem().string().find("windres") != std::string::npos)
+            {
+                ++resources;
+                Put(run.cwd / "game_icon.o", "synthetic resource\n");
                 return 0;
             }
             CHECK(args[0] == "fake-compiler" && args[1] == "c++");
@@ -845,9 +854,11 @@ static void TestWiiCompileLink(const fs::path& root)
             else
             {
                 ++links;
-                CHECK((args == std::vector<std::string>{ "fake-compiler", "c++", "-o", Slashes(build.exe),
-                                   "obj/ppc_func_mapping.o", "obj/ppc_recomp.0.o",
-                                   Slashes(build.options.kit / "lib/racing/runtime/main.cpp.o") }));
+                std::vector<std::string> expected{ "fake-compiler", "c++", "-o", Slashes(build.exe),
+                    "obj/ppc_func_mapping.o", "obj/ppc_recomp.0.o" };
+                expected.insert(expected.end(), resource.begin(), resource.end());
+                expected.push_back(Slashes(build.options.kit / "lib/racing/runtime/main.cpp.o"));
+                CHECK(args == expected);
                 if (result == 0)
                     Put(build.exe, "synthetic executable\n");
             }
@@ -897,7 +908,8 @@ static void TestWiiCompileLink(const fs::path& root)
         Link(build);
         CHECK(ReadText(build.work / "link.key").size() == 64);
         CHECK(!fs::exists(build.work / "shaders") && !fs::exists(build.work / "layout"));
-        CHECK(!fs::exists(build.work / "icon"));
+        // The synthetic disc has no logo: no icon, and the resource compiled once.
+        CHECK(!fs::exists(build.options.out / "game_icon.png") && resources == resource.size());
         CHECK(signs == (build.macos ? 5u : 0u));
         child = {};
     }

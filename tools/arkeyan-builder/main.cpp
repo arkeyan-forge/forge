@@ -1587,8 +1587,6 @@ namespace
 
     GameIconFiles GameIcon(const Build& build)
     {
-        if (build.game.platform == "wii")
-            return {};
         fs::path dir = build.work / "icon";
         GameIconFiles files{ build.options.out / "game_icon.png", build.options.out / "game_icon.ico",
             build.options.out / "game_icon.icns" };
@@ -1599,7 +1597,7 @@ namespace
         fs::create_directories(dir);
         DiscFileSystem fileSystem;
         if (!fileSystem.Open(Slashes(build.options.iso).c_str()))
-            Fail("not an Xbox 360 disc image: " + Slashes(build.options.iso));
+            Fail("not a disc image: " + Slashes(build.options.iso));
         art::Image logo;
         if (!art::ReadLogo(build.game.id, art::ReadFrom(fileSystem), logo) || FitLogoIcon(logo, 16).empty())
         {
@@ -1716,7 +1714,7 @@ namespace
             WriteText(build.options.out / "game.desktop",
                 GameDesktopEntry(build.game.name, Slashes(build.exe), Slashes(build.options.out / "game_icon.png")));
         std::vector<std::string> objects = ObjectList(build);
-        if (build.platform == "windows-x64" && build.game.platform != "wii")
+        if (build.platform == "windows-x64")
             objects.push_back(ExecutableResources(build));
         // The link is fresh when its command (the kit's folder aside) and the content of the kit's libraries are the same.
         std::vector<std::string> command = ExpandTemplate(build, "link.args", objects);
@@ -2408,8 +2406,6 @@ int main(int argc, char** argv)
         IdentifyGame(build);
         if (options.iconOnly)
         {
-            if (build.game.platform == "wii")
-                Fail("icon extraction is not supported for Wii games");
             Step("icon", "Making the game's icon");
             GameIconFiles files = GameIcon(build);
             EndStep();
