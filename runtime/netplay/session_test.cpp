@@ -1162,6 +1162,81 @@ namespace
         else
             Check(first.Stats().goodChecks == 4 && second.Stats().goodChecks == 4, "every late check is good");
     }
+    // The host follows a guest whose address changed, but a replayed or forged datagram from elsewhere must not move
+    // the host's traffic there.
+    void PeerMoves()
+    {
+        using namespace netplay;
+        std::string error;
+        auto listener = OpenUdp("", 0, true, error);
+        if (!listener)
+        {
+            fprintf(stderr, "SKIP peer moves: %s\n", error.c_str());
+            return;
+        }
+        auto first = OpenUdp("127.0.0.1", listener->Port(), false, error);
+        auto second = OpenUdp("127.0.0.1", listener->Port(), false, error);
+        Check(first && second, "two sender sockets");
+        const auto password = PasswordKey("room");
+        const auto guestHello = Config(false).hello;
+        const auto key = SessionKey(password, Config(true).hello.nonce, guestHello.nonce);
+        Session host(Config(true), std::move(listener));
+        uint64_t sequence = 0;
+        const auto seal = [&](PacketType type) {
+            Packet packet;
+            packet.type = type;
+            packet.sequence = ++sequence;
+            packet.hello = guestHello;
+            const bool hello = type == PacketType::Hello;
+            Datagram bytes;
+            Check(EncodePacket(packet, hello ? HelloKey(password, guestHello) : key, bytes,
+                      hello ? Cipher::None : Cipher::FromGuest),
+                "a guest packet encodes");
+            return bytes;
+        };
+        // Until it is ready the host pings its peer every loop: the socket that hears it is the peer.
+        const auto heard = [&](Transport& socket, bool pong = false) {
+            size_t count = 0;
+            Datagram bytes;
+            for (size_t size; (size = socket.Receive(bytes.bytes)) != Transport::NoDatagram;)
+            {
+                Packet packet;
+                uint64_t dropped = 0;
+                bytes.size = uint16_t(std::min(size, bytes.bytes.size()));
+                count += !pong || (DecodePacket(bytes.View(), key, packet, dropped, nullptr, Cipher::FromHost) &&
+                                      packet.type == PacketType::Pong);
+            }
+            return count;
+        };
+        const auto until = [](const std::function<bool()>& done) {
+            for (unsigned wait = 0; wait < 1000; ++wait)
+            {
+                if (done())
+                    return true;
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            return false;
+        };
+        const auto quiet = [&](Transport& socket) {
+            heard(socket);
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            return heard(socket) == 0;
+        };
+        first->Send(seal(PacketType::Hello).View());
+        const auto ping = seal(PacketType::Ping);
+        first->Send(ping.View());
+        Check(until([&] { return heard(*first, true) > 0; }), "the first address is the peer");
+        const uint64_t dropped = host.Dropped();
+        second->Send(ping.View());
+        auto forged = seal(PacketType::Ping);
+        forged.bytes[forged.size - 1] ^= 1;
+        second->Send(forged.View());
+        Check(until([&] { return host.Dropped() >= dropped + 2; }), "the replay and the forgery are dropped");
+        Check(quiet(*second) && heard(*first) > 0, "a replay or a forgery from another address leaves the peer");
+        second->Send(seal(PacketType::Ping).View());
+        Check(until([&] { return heard(*second) > 0; }), "a new authenticated packet moves the peer");
+        Check(quiet(*first), "the old address hears nothing more");
+    }
 }
 
 int main()
@@ -1287,5 +1362,6 @@ int main()
         else
             fprintf(stderr, "SKIP real UDP knock: %s\n", error.c_str());
     }
+    PeerMoves();
     std::puts("session: 600 frames, loss, duplicates, reordering, desync and timeout passed");
 }
