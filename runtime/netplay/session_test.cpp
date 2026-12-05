@@ -38,7 +38,8 @@ namespace
         std::mt19937 random{ 283 };
         bool chaos = false, silent = false, virtualTime = false, corrupt = false;
         bool stallRepair = false;
-        uint64_t repairRequests = 0, repairChunks = 0;
+        std::array<bool, 2> muted{};
+        uint64_t repairRequests = 0, repairChunks = 0, dataChunks = 0;
         std::atomic<uint64_t> time{ 2000 };
         std::array<std::atomic<bool>, 2> healthy{ true, true };
     };
@@ -60,11 +61,12 @@ namespace
                 if (type == netplay::PacketType::BlockList || type == netplay::PacketType::BlockData)
                 {
                     ++m_link.repairChunks;
+                    m_link.dataChunks += type == netplay::PacketType::BlockData;
                     if (m_link.stallRepair)
                         return true;
                 }
             }
-            if (m_link.silent || (m_link.chaos && m_link.random() % 5 == 0))
+            if (m_link.silent || m_link.muted[m_seat] || (m_link.chaos && m_link.random() % 5 == 0))
                 return true;
             netplay::Datagram packet{};
             packet.size = uint16_t(bytes.size());
@@ -1426,6 +1428,97 @@ namespace
                   failure.remoteHash == 0x1111,
             "a desync at a checkpoint already passed ends the guest at once");
     }
+    // Repair data goes only to a repair under way, and a burst of requests gets at most four windows a loop: a peer
+    // asking again and again cannot make this game send its blocks without end.
+    void RepairAnswers()
+    {
+        using namespace netplay;
+        const auto run = [](bool finish) {
+            Link link;
+            Blocks hostBlocks(80), guestBlocks = hostBlocks;
+            for (size_t i = 0; i < 64; ++i)
+            {
+                hostBlocks.bytes[i].resize(65536, uint8_t(i));
+                guestBlocks.bytes[i] = hostBlocks.bytes[i];
+                guestBlocks.bytes[i][0] ^= 0x80;
+            }
+            auto host = Config(true), guest = Config(false);
+            std::atomic<uint64_t> time{ 2000 };
+            host.now = guest.now = [&] { return time.load(); };
+            host.timeoutMs = guest.timeoutMs = 100000;
+            host.blocks = &hostBlocks;
+            guest.blocks = &guestBlocks;
+            Session first(host, std::make_unique<Wire>(link, 0));
+            Session second(guest, std::make_unique<Wire>(link, 1));
+            Check(first.WaitReady() && second.WaitReady(), "repair answers: ready");
+            const uint64_t hashes[2] = { hostBlocks.TotalHash(), guestBlocks.TotalHash() };
+            std::array<bool, 2> repaired{};
+            const auto check = [&](Session& session, size_t seat) {
+                InputFrame pads;
+                for (uint64_t f = 0; f < 30; ++f)
+                    Check(session.Exchange(f, Pad(f, seat), pads), "repair answers: frames advance");
+                repaired[seat] = session.CheckHash(30, hashes[seat]);
+            };
+            std::thread a([&] { check(first, 0); });
+            std::thread b([&] { check(second, 1); });
+            if (!finish)
+            {
+                // The host has the list and has started sending data: from now on only the requests below reach it.
+                for (bool started = false; !started; std::this_thread::sleep_for(std::chrono::milliseconds(1)))
+                {
+                    std::lock_guard lock(link.mutex);
+                    started = link.muted[1] = link.dataChunks > 0;
+                }
+            }
+            else
+            {
+                a.join();
+                b.join();
+                Check(repaired[0] && repaired[1], "repair answers: repaired");
+                std::lock_guard lock(link.mutex);
+                link.muted[1] = true;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            uint64_t before = 0;
+            {
+                std::lock_guard lock(link.mutex);
+                Check(link.dataChunks > 0, "repair answers: data sent");
+                before = link.dataChunks;
+                const auto key = SessionKey(PasswordKey(host.password), host.hello.nonce, guest.hello.nonce);
+                for (uint32_t i = 0; i < 64; ++i)
+                {
+                    Packet request;
+                    request.type = PacketType::BlockRequest;
+                    request.sequence = (uint64_t(1) << 20) + i;
+                    request.hashFrame = 30;
+                    request.stream = RepairStream::Data;
+                    request.chunk.index = i * 64;
+                    request.value = UINT64_MAX;
+                    Datagram bytes;
+                    Check(EncodePacket(request, key, bytes, Cipher::FromGuest), "repair answers: request encoded");
+                    link.queues[0].push_back(bytes);
+                }
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            uint64_t sent = 0;
+            {
+                std::lock_guard lock(link.mutex);
+                Check(link.queues[0].empty(), "repair answers: requests read");
+                sent = link.dataChunks - before;
+            }
+            if (finish)
+                Check(sent == 0, "no repair data once the repair is over");
+            else
+            {
+                Check(sent > 0 && sent <= 256, "a burst of requests gets at most four windows of chunks");
+                time += 5001; // the stalled repair ends both games
+                a.join();
+                b.join();
+            }
+        };
+        run(true);
+        run(false);
+    }
 }
 
 // A player leaves while the network is down: every end the session sends right away is lost. Until it closes it
@@ -1623,5 +1716,6 @@ int main()
     ForgedPackets();
     PeerMoves();
     PastCheckpointDesync();
+    RepairAnswers();
     std::puts("session: 600 frames, loss, duplicates, reordering, desync and timeout passed");
 }
