@@ -35,6 +35,9 @@ namespace netplay
         std::vector<Block> blocks;
         std::vector<uint8_t> outgoing, incoming, received;
         uint64_t sinceRequest = UINT64_MAX;
+        // Chunks this side may still send in answer: a window more each loop, at most the four windows one round of
+        // requests asks for (a round is at least five loops apart), so that a peer asking again and again cannot flood.
+        uint32_t answers = 4 * 64;
         bool prepared = false, verified = false, done = false;
     };
     Session::Session(SessionConfig config, std::unique_ptr<Transport> transport)
@@ -768,13 +771,17 @@ namespace netplay
         if (packet.type == PacketType::BlockRequest)
         {
             const auto stream = m_config.hello.host ? RepairStream::Data : RepairStream::List;
-            if (packet.stream != stream || repair.outgoing.empty())
+            // Once the repair is over the other side has every chunk: a request then is stale or forged.
+            if (packet.stream != stream || repair.outgoing.empty() || repair.done)
                 return;
             for (uint32_t bit = 0; bit < 64; ++bit)
             {
                 const uint64_t offset = uint64_t(packet.chunk.index + bit) * RepairChunkBytes;
                 if (!(packet.value & (uint64_t(1) << bit)) || offset >= repair.outgoing.size())
                     continue;
+                if (!repair.answers)
+                    return;
+                --repair.answers;
                 Packet chunk;
                 chunk.type = m_config.hello.host ? PacketType::BlockData : PacketType::BlockList;
                 chunk.hashFrame = repair.frame;
@@ -839,6 +846,7 @@ namespace netplay
         if (!m_repair || m_failure.reason != EndReason::None)
             return;
         auto& repair = *m_repair;
+        repair.answers = std::min<uint32_t>(repair.answers + 64, 4 * 64);
         // The host past the held frame proves it received the commit acknowledgement and released its barrier. (Its
         // inputs are no proof: those it sent before holding reach the held frame plus its delay, which may be longer
         // than the session's first one.)
