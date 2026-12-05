@@ -450,9 +450,11 @@ for platform in $platforms; do
         kit=$root/dist/skylanders-kit-windows-x64
         mkdir -p "$b"
         cross="-DCMAKE_TOOLCHAIN_FILE=$root/cmake/toolchains/x86_64-w64-mingw32-clang.cmake -DLLVM_MINGW_ROOT=$LLVM_MINGW_ROOT"
-        # A case-sensitive host (Linux): sources include <Windows.h> and <Shlwapi.h>, mingw names them in lower case.
-        # The shim's headers forward to them (CPATH: clang searches it as -I). Never on the Mac, where the names are one file.
-        [ "$(uname -s)" = Linux ] && export CPATH="$root/cmake/toolchains/mingw-case${CPATH:+:$CPATH}"
+        # A case-sensitive file system (Linux): sources include <Windows.h> and <Shlwapi.h>, mingw names them in lower
+        # case. The shim's headers forward to them (CPATH: clang searches it as -I). Never where the names are one file
+        # (the Mac, a Windows folder mounted in a container): there the shim would include itself.
+        [ -e "$LLVM_MINGW_ROOT/x86_64-w64-mingw32/include/Windows.h" ] ||
+            export CPATH="$root/cmake/toolchains/mingw-case${CPATH:+:$CPATH}"
         # shellcheck disable=SC2086 # cross is several arguments
         build_runtimes "$b" $cross -DARKEYAN_FFMPEG_ROOT="$ffmpeg"
         # XenosRecomp's own details and manifest, as Arkeyan-Builder's: a bare program is what antivirus heuristics distrust.

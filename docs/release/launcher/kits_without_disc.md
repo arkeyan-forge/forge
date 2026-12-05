@@ -276,15 +276,17 @@ pages passed the link checker.
 
 ## Step 6: candidate kit builds
 
-`tools/ci/kits_local.sh` builds the three six-game kits on an Apple Silicon Mac using step 4's `KIT_LAYOUT_RECORD=1`
-path, checks each with `tools/ci/check_kit.sh`, and with `--attach vX.Y.Z` adds them to an existing launcher draft
-(`tools/ci/kits.py publish`). It adds no builder or `make_kit.sh` recipe changes. A hosted workflow did the same from
-2026-11-13 to 2026-11-15; it was removed with the rest of the hosted CI.
+`tools/ci/kits_local.sh` builds the three six-game kits on an Apple Silicon Mac (the Windows kit alone also on any amd64
+machine, in the Linux kit image: [updates_release.md](updates_release.md#local-builds-no-hosted-ci-since-2026-11-15))
+using step 4's `KIT_LAYOUT_RECORD=1` path, checks each with `tools/ci/check_kit.sh`, and with `--attach vX.Y.Z` adds
+them to an existing launcher draft (`tools/ci/kits.py publish`). It adds no builder or `make_kit.sh` recipe changes. A
+hosted workflow did the same from 2026-11-13 to 2026-11-15; it was removed with the rest of the hosted CI.
 
 The hosted runs found two things that stay: the Mac build needs `molten-vk` (MoltenVKShaderConverter, for FSR's Metal
 shaders), and a Windows kit cross-built on a case-sensitive file system meets `#include <Windows.h>` (plume,
 XenonUtils): `tools/make_kit.sh` puts `cmake/toolchains/mingw-case/` (headers forwarding to mingw's lower-case names) on
-`CPATH` on a Linux host only. A patch to plume instead broke the re-application of `plume.patch`, whose hunk shares
+`CPATH` only when mingw's headers do not answer to `Windows.h` themselves: a Linux file system, not the Mac's nor a
+Windows folder mounted in a container, where the shim would include itself. A patch to plume instead broke the re-application of `plume.patch`, whose hunk shares
 those lines.
 
 `KIT_DEPS=/tmp/kit-deps` is the same path on the Mac and inside Docker (`make_kit.sh` mounts it at its own path);

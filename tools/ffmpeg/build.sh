@@ -119,6 +119,8 @@ windows-x64 | uwp-x64)
         TRIPLE=x86_64-w64-mingw32uwp # the wrapper defines WINAPI_FAMILY_APP and links the UWP umbrella libraries
         CFLAGS=-march=btver2
     fi
+    # A cross-compile's host compiler defaults to gcc, which the Linux kit image lacks (zig's clang only).
+    command -v gcc > /dev/null || set -- "$@" --host-cc=zig-cc
     set -- "$@" \
         --enable-cross-compile --target-os=mingw32 --arch=x86_64 \
         --cc="$TRIPLE-clang" --cxx="$TRIPLE-clang++" \

@@ -55,8 +55,8 @@ launcher's Windows build uses clang-cl and lld-link with the CRT and SDK fetched
 never pushed (Microsoft's licence covers building, not redistributing them).
 
 **Player kits** (`tools/ci/kits_local.sh [--attach vX.Y.Z] [--serial] [macos] [linux] [windows]`, an Apple Silicon
-Mac): the three kits with `KIT_LAYOUT_RECORD=1` (public headers, no disc), `KIT_DEPS=/tmp/kit-deps` (the same path in
-Docker), macOS natively, Windows cross-built with the Mac-hosted llvm-mingw, Linux in its image, built for the Docker
+Mac; the Windows kit alone also off a Mac, below): the three kits with `KIT_LAYOUT_RECORD=1` (public headers, no
+disc), `KIT_DEPS=/tmp/kit-deps` (the same path in Docker), macOS natively, Windows cross-built with the Mac-hosted llvm-mingw, Linux in its image, built for the Docker
 host's architecture (arm64 on the Mac: zig cross-compiles the x86-64 kit natively, about 9 minutes cold alone against 38
 in the former amd64 image under emulation, with the same `files.sha256` but for the configure line FFmpeg keeps,
 `--arch=x86_64`). `tools/make_kit.sh
@@ -79,6 +79,22 @@ passes `tools/ci/check_kit.sh`: the ZIP's inventory and format-2 ABI metadata, r
 unpublished. A different existing kit or a published release is refused; matching kit assets permit a retry. Format-2
 candidates still need the [parity gate](kits_without_disc.md#parity-gate-the-owners-requirement-2026-11-12)
 ([step 6](kits_without_disc.md#step-6-candidate-kit-builds)).
+
+**The Windows kit off a Mac** (any amd64 machine with Docker: Linux, or a Windows PC): the same script in the Linux kit
+image, with the llvm-mingw built for Linux, from a clone (a git worktree's `.git` names its main checkout by a path of
+the host, which the container cannot read):
+
+```sh
+docker build -q --platform linux/amd64 -t arkeyan-kit-linux-amd64 -f tools/linux/kit.Dockerfile tools/linux
+docker run --rm --init --platform linux/amd64 --user "$(id -u):$(id -g)" -v "$PWD:/src" -w /src \
+    -e KIT_SCAN_USER="$(id -un)" arkeyan-kit-linux-amd64 tools/ci/kits_local.sh windows
+```
+
+From Git Bash on Windows, put `MSYS_NO_PATHCONV=1` before `docker` and use `$(pwd -W)` for `$PWD`, and check the
+submodules out with LF line endings (`git -c core.autocrlf=false submodule update --init --recursive`):
+`cmake/patches.cmake` cannot apply the patches to CRLF files. For a release kit, mount the local word list too
+(`-v <list>:/kit_scan_words.txt:ro -e KIT_SCAN_WORDS=/kit_scan_words.txt`). The image has no `gh`: `--attach` stays on
+the Mac.
 
 ## Releases so far
 0.1.x (CI only); **v0.2.0** (2026-10-24, the first tag release; re-released after the history rewrites of that day:
