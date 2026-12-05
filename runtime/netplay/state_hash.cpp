@@ -1,8 +1,11 @@
 #include "netplay/state_hash.h"
 #include <algorithm>
-#include <thread>
+#include <array>
 #include <charconv>
+#include <condition_variable>
 #include <cstring>
+#include <mutex>
+#include <thread>
 
 namespace netplay
 {
@@ -33,6 +36,61 @@ namespace netplay
             segment(end);
             return count;
         }
+
+        // HashThreads - 1 workers started once and kept for the run (never joined: the process ends them), as the online
+        // session hashes a slice every frame. Run gives part 0 to the caller and part t to worker t.
+        class HashPool
+        {
+        public:
+            HashPool()
+            {
+                for (size_t part = 1; part < HashThreads; ++part)
+                    std::thread([this, part] { Work(part); }).detach();
+            }
+            void Run(size_t parts, void (*job)(void*, size_t), void* context)
+            {
+                std::lock_guard one(m_call);
+                {
+                    std::lock_guard guard(m_lock);
+                    m_job = job;
+                    m_context = context;
+                    m_parts = parts;
+                    m_pending = parts - 1;
+                    ++m_generation;
+                }
+                m_wake.notify_all();
+                job(context, 0);
+                std::unique_lock guard(m_lock);
+                m_done.wait(guard, [&] { return m_pending == 0; });
+            }
+
+        private:
+            void Work(size_t part)
+            {
+                uint64_t seen = 0;
+                std::unique_lock guard(m_lock);
+                for (;;)
+                {
+                    m_wake.wait(guard, [&] { return m_generation != seen; });
+                    seen = m_generation;
+                    if (part >= m_parts)
+                        continue;
+                    const auto job = m_job;
+                    void* const context = m_context;
+                    guard.unlock();
+                    job(context, part);
+                    guard.lock();
+                    if (--m_pending == 0)
+                        m_done.notify_one();
+                }
+            }
+            std::mutex m_call, m_lock;
+            std::condition_variable m_wake, m_done;
+            void (*m_job)(void*, size_t) = nullptr;
+            void* m_context = nullptr;
+            size_t m_parts = 0, m_pending = 0;
+            uint64_t m_generation = 0;
+        };
     }
     void PackBlock(
         std::span<const uint8_t> memory, uint32_t address, std::span<const Range> skips, std::vector<uint8_t>& bytes)
@@ -123,7 +181,10 @@ namespace netplay
         {
             size_t allocation, offset, size;
         };
-        std::vector<Extent> extents;
+        thread_local std::vector<Extent> kept; // no allocation once the largest frame has been seen
+        // A reference, so the workers read the caller's list, not their own thread_local one.
+        std::vector<Extent>& extents = kept;
+        extents.clear();
         size_t total = 0;
         for (size_t index = 0; index < allocations.size(); ++index)
         {
@@ -168,23 +229,19 @@ namespace netplay
             return;
         }
         // Shares of equal bytes, not of equal block counts: the image's sections end in short blocks.
-        std::vector<size_t> bounds = { 0 };
-        size_t done = 0;
-        for (size_t i = 0; i < extents.size() && bounds.size() < threads; ++i)
+        std::array<size_t, HashThreads + 1> bounds{};
+        size_t count = 1, done = 0;
+        for (size_t i = 0; i < extents.size() && count < threads; ++i)
         {
             done += extents[i].size;
-            if (done * threads >= total * bounds.size())
-                bounds.push_back(i + 1);
+            if (done * threads >= total * count)
+                bounds[count++] = i + 1;
         }
-        while (bounds.size() <= threads)
-            bounds.push_back(extents.size());
-        std::vector<std::thread> workers;
-        workers.reserve(threads - 1);
-        for (size_t t = 1; t < threads; ++t)
-            workers.emplace_back(hash, bounds[t], bounds[t + 1]);
-        hash(bounds[0], bounds[1]);
-        for (auto& worker : workers)
-            worker.join();
+        while (count <= threads)
+            bounds[count++] = extents.size();
+        auto part = [&](size_t t) { hash(bounds[t], bounds[t + 1]); };
+        static HashPool& pool = *new HashPool;
+        pool.Run(threads, [](void* context, size_t t) { (*static_cast<decltype(part)*>(context))(t); }, &part);
     }
 
     uint64_t CombineBlocks(std::span<const Block> blocks)
