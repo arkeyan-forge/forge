@@ -71,8 +71,8 @@ Compiles go through ccache (`KIT_CCACHE=1`, `KIT_CCACHE_DIR`, default `$KIT_DEPS
 compiler's `--version` (`zig version` on Linux): only a checkout at the same path reuses the cache, so build each
 release's kits in a fresh clone at one fixed path, with `KIT_CCACHE_DIR` outside it. A macOS kit built warm has the same
 `files.sha256` as one built cold (Windows and Linux not checked warm yet). Each kit
-passes `tools/ci/check_kit.sh`: scan with `tools/kit_scan.sh`, the ZIP's inventory and format-2 ABI metadata,
-re-extract, verify `files.sha256`, scan again, executable modes, Mac signatures and rpaths. `--attach` then runs
+passes `tools/ci/check_kit.sh`: the ZIP's inventory and format-2 ABI metadata, re-extract, scan with
+`tools/kit_scan.sh` (`files.sha256` included), executable modes, Mac signatures and rpaths. `--attach` then runs
 `tools/ci/kits.py publish` with the local `gh` login: it needs an existing draft holding the launcher's files and
 `SHA256SUMS`, checks the three ZIPs and their matching game versions, uploads them, merges the kit lines into
 `SHA256SUMS`, replaces the hidden games line, downloads and verifies what it uploaded, and leaves the draft
