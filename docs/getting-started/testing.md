@@ -102,7 +102,9 @@ is in git):
    translated", and `test_all.sh` shows that reason in the section's `build` row.
 4. FFmpeg: a host build builds the minimal LGPL FFmpeg into each new build folder on its first configure (~1 min);
    `-DARKEYAN_FFMPEG_ROOT=<prefix>` reuses one built with `tools/ffmpeg/build.sh`. The Windows and Linux scripts keep
-   theirs in `private/ffmpeg/<target>/`.
+   theirs in `private/ffmpeg/<target>/`. The build folder's FFmpeg and the scripts' are built again when
+   `tools/ffmpeg/` changes (a prefix keeps the recipe it was built by in `share/ffmpeg-recipe/`); a prefix given with
+   `ARKEYAN_FFMPEG_ROOT` is used as it is.
 5. For the harness: `SSA_ISO` and `GIANTS_ISO` (the discs, read only; `SWAPFORCE_ISO` too for the Swap Force section,
    with `private/swapforce/ppc/` and its shader cache: [games/swapforce/docs/boot.md](../../games/swapforce/docs/boot.md)),
    `python3` with numpy and Pillow,

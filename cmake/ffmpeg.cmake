@@ -1,10 +1,11 @@
 # XMA audio: FFmpeg's libavcodec decodes WMA Pro frames (apu/xma_decoder_ffmpeg.cpp).
 #
 # The default build uses the minimal static FFmpeg from tools/ffmpeg/build.sh (LGPL-2.1-or-later, only the WMA Pro
-# decoder, no --enable-gpl / --enable-nonfree), built into the build tree on first configure. ARKEYAN_FFMPEG_ROOT points
-# at a prefix built beforehand (Windows, Xbox, distribution); without ARKEYAN_FFMPEG_AUTOBUILD the build falls back to a
-# system FFmpeg through pkg-config. Whatever is found is checked for a GPL or non-free licence: these binaries are
-# distributed statically linked, so such an FFmpeg would relicense the whole executable.
+# decoder, no --enable-gpl / --enable-nonfree), built into the build tree when missing or out of date.
+# ARKEYAN_FFMPEG_ROOT points at a prefix built beforehand (Windows, Xbox, distribution); without
+# ARKEYAN_FFMPEG_AUTOBUILD the build falls back to a system FFmpeg through pkg-config. Whatever is found is checked for
+# a GPL or non-free licence: these binaries are distributed statically linked, so such an FFmpeg would relicense the
+# whole executable.
 #
 # ARKEYAN_FFMPEG=OFF builds without music and sound effects (apu/xma_decoder_null.cpp) and skips all of this.
 
@@ -124,14 +125,18 @@ function(arkeyan_setup_ffmpeg target)
     if(mode STREQUAL "static")
         set(libavcodec "${prefix}/lib/libavcodec.a")
         set(libavutil "${prefix}/lib/libavutil.a")
-        if(NOT EXISTS "${libavcodec}" OR NOT EXISTS "${libavutil}")
+        # The build tree's own FFmpeg goes through build.sh at every configure (it returns at once when up to date),
+        # and a change to its recipe configures again.
+        if(NOT ARKEYAN_FFMPEG_ROOT OR NOT EXISTS "${libavcodec}" OR NOT EXISTS "${libavutil}")
             if(ARKEYAN_FFMPEG_ROOT)
                 message(FATAL_ERROR
                     "${libavcodec} or ${libavutil} not found in ARKEYAN_FFMPEG_ROOT=${prefix}.\n"
                     "Build the prefix with tools/ffmpeg/build.sh ${ffmpeg_target} ${prefix}, or configure with "
                     "-DARKEYAN_FFMPEG=OFF.")
             endif()
-            message(STATUS "XMA audio: building the minimal LGPL FFmpeg ${ffmpeg_target} in ${prefix} (one time)")
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+                ${CMAKE_SOURCE_DIR}/tools/ffmpeg/build.sh ${CMAKE_SOURCE_DIR}/tools/ffmpeg/arkeyan_trig.h)
+            message(STATUS "XMA audio: the minimal LGPL FFmpeg ${ffmpeg_target} in ${prefix} (built when out of date)")
             set(env_command)
             if(ARKEYAN_FFMPEG_JOBS)
                 set(env_command ${CMAKE_COMMAND} -E env "JOBS=${ARKEYAN_FFMPEG_JOBS}")
