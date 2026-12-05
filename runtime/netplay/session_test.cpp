@@ -786,6 +786,68 @@ namespace
         guest.Stop();
     }
 
+    // A game held below its frame rate names the PC that holds it: the side that barely waits is the slow one, the side
+    // that waits most of the time on a clean link sees the other one; a load, the network or a near pace names nobody.
+    void PaceVerdict()
+    {
+        using namespace netplay;
+        using Frames = std::array<uint64_t, 3>;
+        Check(JudgePace(Frames{ 6, 6, 6 }, 30, 30, true) == SlowPc::ThisPc, "a slow game that barely waits is this PC");
+        Check(JudgePace(Frames{ 6, 6, 6 }, 2700, 30, true) == SlowPc::OtherPc,
+            "a slow game that waits on a clean link is the other PC");
+        Check(JudgePace(Frames{ 6, 6, 6 }, 2700, 30, false) == SlowPc::None, "waits on a poor link name nobody");
+        Check(JudgePace(Frames{ 6, 6, 6 }, 1200, 30, true) == SlowPc::None, "a middling wait names nobody");
+        Check(JudgePace(Frames{ 0, 6, 6 }, 30, 30, true) == SlowPc::None, "a second without a frame is a load");
+        Check(JudgePace(Frames{ 24, 24, 24 }, 0, 30, true) == SlowPc::None, "80 % of the frame rate is not slow");
+        Check(JudgePace(Frames{ 23, 24, 24 }, 0, 30, true) == SlowPc::ThisPc, "under 80 % is slow");
+        Check(JudgePace(Frames{ 40, 40, 40 }, 0, 60, true) == SlowPc::ThisPc, "the session's own frame rate counts");
+
+        Link link;
+        // Five virtual milliseconds a real one: a round trip of a few real milliseconds stays under the slow link's mark.
+        std::atomic<uint64_t> time{ 10000 };
+        const auto configure = [&](bool host) {
+            auto config = Config(host);
+            config.now = [&] { return time.load(); };
+            config.timeoutMs = 100000;
+            return config;
+        };
+        Session host(configure(true), std::make_unique<Wire>(link, 0));
+        Session guest(configure(false), std::make_unique<Wire>(link, 1));
+        Check(host.WaitReady() && guest.WaitReady(), "ready before the pace");
+        std::jthread clock([&](const std::stop_token& stop) {
+            while (!stop.stop_requested())
+            {
+                time.fetch_add(5);
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+        });
+        std::atomic<bool> slow{ true }, stop{ false };
+        const auto play = [&](Session& session, size_t seat) {
+            InputFrame pads;
+            // The host's frames take 200 virtual ms (5 FPS of 30); the guest's take none and wait for the host's.
+            for (uint64_t frame = 0; !stop && session.Exchange(frame, Pad(frame, seat), pads); ++frame)
+                if (seat == 0 && slow)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        };
+        std::jthread a([&] { play(host, 0); });
+        std::jthread b([&] { play(guest, 1); });
+        const auto until = [&](SlowPc hostSees, SlowPc guestSees) {
+            for (unsigned i = 0; i < 5000; ++i)
+            {
+                if (host.Stats().slowPc == hostSees && guest.Stats().slowPc == guestSees)
+                    return true;
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            return false;
+        };
+        Check(until(SlowPc::ThisPc, SlowPc::OtherPc), "the slow side names itself, the other side names it");
+        slow = false;
+        Check(until(SlowPc::None, SlowPc::None), "back to full speed, nobody is named");
+        stop = true;
+        host.Stop();
+        guest.Stop();
+    }
+
     void RemoteDeparture()
     {
         using namespace netplay;
@@ -1076,6 +1138,7 @@ int main()
     SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &throttling, sizeof(throttling));
 #endif
     using namespace netplay;
+    PaceVerdict();
     LateCheck(false);
     LateCheck(true);
     LateRepair(false);

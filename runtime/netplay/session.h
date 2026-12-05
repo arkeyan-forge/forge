@@ -42,6 +42,19 @@ namespace netplay
         EndReason reason = EndReason::None;
         uint64_t frame = 0, localHash = 0, remoteHash = 0;
     };
+    // From this round trip on the link itself is slow (the game shows it in a corner chip).
+    inline constexpr uint64_t SlowRoundTripMs = 120;
+    // Which PC holds an online game below its frame rate: lockstep makes both games follow the slower one.
+    enum class SlowPc : uint8_t
+    {
+        None,
+        ThisPc,
+        OtherPc,
+    };
+    // The last three whole seconds' frames and this side's input waits: under 80 % of the frame rate, with a frame in
+    // every second (a load or a held game is the Waiting banner's), a side that barely waits is the slow one, and a side
+    // that waits most of the time on a clean link sees the other one; the network or both PCs name nobody.
+    SlowPc JudgePace(const std::array<uint64_t, 3>& frames, uint64_t waitMs, uint32_t fps, bool cleanLink);
     struct SessionStats
     {
         uint64_t roundTripMs = 0, minPingMs = 0, maxPingMs = 0, goodHash = 0, goodChecks = 0;
@@ -59,6 +72,7 @@ namespace netplay
         double frameAdvantage = 0; // this side's frames ahead of the other at the last check
         uint64_t balanceSlows = 0;     // how long the game has been held for the other player's input, while waiting
         uint64_t answerMs = 60000; // the wait before the player is asked (SessionConfig::timeoutMs)
+        SlowPc slowPc = SlowPc::None;
         std::array<float, 60> pingMs{};
         size_t pingCount = 0;
     };
@@ -133,6 +147,9 @@ namespace netplay
         bool m_connectionLost = false, m_askContinue = false;
         uint64_t m_lostSince = 0, m_reconnects = 0, m_waitSince = 0, m_lastKnock = 0;
         void CheckSilence();
+        void CheckPace();
+        SlowPc m_slowPc = SlowPc::None;
+        uint64_t m_paceSecond = 0;
         void AdaptDelay(uint64_t frame);
         void BalanceAdvantage(std::unique_lock<std::mutex>& lock, uint64_t frame);
         uint64_t m_peerFrame = 0, m_balanceSlows = 0;
@@ -144,6 +161,7 @@ namespace netplay
         {
             uint64_t stamp = UINT64_MAX, sent = 0, received = 0, sentBytes = 0, receivedBytes = 0;
             uint64_t waitMs = 0, frames = 0, waited = 0, minPing = UINT64_MAX, maxPing = 0;
+            uint64_t lostBefore = 0; // the loss count when the second began
         };
         Second& Counters();
         void CountInputWait(uint64_t waited);

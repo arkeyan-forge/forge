@@ -79,8 +79,56 @@ namespace netplay
         {
             bucket = {};
             bucket.stamp = second;
+            bucket.lostBefore = m_lost;
         }
         return bucket;
+    }
+    SlowPc JudgePace(const std::array<uint64_t, 3>& frames, uint64_t waitMs, uint32_t fps, bool cleanLink)
+    {
+        uint64_t total = 0;
+        for (const uint64_t count : frames)
+        {
+            if (count == 0)
+                return SlowPc::None;
+            total += count;
+        }
+        if (total * 10 >= uint64_t(fps) * 3 * 8)
+            return SlowPc::None;
+        if (waitMs * 5 < 3000)
+            return SlowPc::ThisPc;
+        return cleanLink && waitMs * 2 > 3000 ? SlowPc::OtherPc : SlowPc::None;
+    }
+    // Once a second, on the session's own thread: the verdict on the last three whole seconds, logged when it changes.
+    void Session::CheckPace()
+    {
+        const uint64_t second = m_config.now() / 1000;
+        if (second == m_paceSecond || second < 3 || !m_established)
+            return;
+        m_paceSecond = second;
+        std::array<uint64_t, 3> frames{};
+        uint64_t waitMs = 0, lostBefore = m_lost;
+        for (uint64_t back = 1; back <= 3; ++back)
+        {
+            const auto& bucket = m_seconds[(second - back) % m_seconds.size()];
+            if (bucket.stamp != second - back)
+                continue;
+            frames[back - 1] = bucket.frames;
+            waitMs += bucket.waitMs;
+            lostBefore = bucket.lostBefore;
+        }
+        const bool clean =
+            m_rtt < SlowRoundTripMs && m_lost <= lostBefore && !m_connectionLost && !m_menuOpen && !m_peerMenuOpen;
+        const SlowPc verdict = m_failure.reason == EndReason::None
+                                   ? JudgePace(frames, waitMs, std::max<uint32_t>(m_config.hello.fps, 1), clean)
+                                   : SlowPc::None;
+        if (verdict == m_slowPc)
+            return;
+        m_slowPc = verdict;
+        static constexpr const char* Verdicts[] = { "no PC named", "this PC is slowing the game down",
+            "the other player's PC is slowing the game down" };
+        fprintf(stderr, "[netplay] %llu FPS of %u, waited %llu %% of the time: %s\n",
+            static_cast<unsigned long long>((frames[0] + frames[1] + frames[2]) / 3), m_config.hello.fps,
+            static_cast<unsigned long long>(std::min<uint64_t>(waitMs / 30, 100)), Verdicts[size_t(verdict)]);
     }
     // Every 30 s of a session, one line of how the link went, in words and counts (players share their logs): a
     // report of a slow online game then shows whether the network, the loss or the other PC held it.
@@ -147,6 +195,7 @@ namespace netplay
         stats.reconnects = m_reconnects;
         stats.waitedMs = stats.waiting ? now - m_waitSince : 0;
         stats.answerMs = m_config.timeoutMs;
+        stats.slowPc = m_slowPc;
         const auto second = now / 1000;
         uint64_t frames = 0, wait = 0, minPing = UINT64_MAX;
         for (const auto& bucket : m_seconds)
@@ -1099,6 +1148,7 @@ namespace netplay
             }
             SendRepair();
             CheckSilence();
+            CheckPace();
             // Sends follow the game, not this 2 ms loop: a Frames packet when there is something new to say, else one
             // a frame to resend what is not acknowledged. One every loop (500 a second each way, up to 1 KB each)
             // filled the queue of a slow uplink's router: round trips of 600 ms, then bursts of loss.

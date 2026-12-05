@@ -4459,11 +4459,21 @@ namespace toybox
             Fill(ImVec2(18, 18), ImVec2(18 + width, 50), look::Colour::Surface, 0.85f);
             Text(g_bold, 14, ImVec2(30, 25), Look::Text, text);
         }
-        // A slow connection: the round trip in a corner chip, its mark red once the input delay is long.
-        if (netplay::Online() && OnlineChipShown(online))
+        // A slow connection: the round trip in a corner chip, its mark red once the input delay is long. A game held
+        // below its frame rate names the slower PC there instead.
+        const netplay::SlowPc slow = netplay::Online() ? OnlineSlowChip(online) : netplay::SlowPc::None;
+        if (netplay::Online() && (OnlineChipShown(online) || slow != netplay::SlowPc::None))
         {
-            char text[32];
-            snprintf(text, sizeof(text), "%llu ms", static_cast<unsigned long long>(online.roundTripMs));
+            char text[128];
+            if (slow == netplay::SlowPc::ThisPc)
+                snprintf(text, sizeof(text), "%s",
+                    L("This PC is slowing the game down: close other programs.",
+                        "Ce PC ralentit la partie : fermez les autres programmes."));
+            else if (slow == netplay::SlowPc::OtherPc)
+                snprintf(text, sizeof(text), "%s%s%s", L("", "Le PC de "), netplay::OtherPlayerName().c_str(),
+                    L("'s PC is slowing the game down.", " ralentit la partie."));
+            else
+                snprintf(text, sizeof(text), "%llu ms", static_cast<unsigned long long>(online.roundTripMs));
             const float width = g_bold->CalcTextSizeA(14, FLT_MAX, 0, text).x + 40;
             const float right = CanvasWidth - 18.0f;
             Fill(ImVec2(right - width, 18), ImVec2(right, 50), look::Colour::Surface, 0.85f);

@@ -725,12 +725,24 @@ equal. At scale 2 the two instances share one GPU and hold 56 FPS; the online pa
 starts a GPU-bound PC one resolution scale lower (`ARKEYAN_RESOLUTION_SCALE`, this run only): two games at scales 1 and 2
 kept identical hashes. The scale cannot change in play (render targets and resolved textures keep it).
 
+[V] **Which PC is slow.** In lockstep a busy PC slows both games (Swap Force at 6 FPS on both sides over a clean 46 ms
+link, one PC at 100 % CPU), so each game names the slower PC. Once a second the session judges the last three whole
+seconds (`JudgePace`, `Session::CheckPace`). Under 80 % of the frame rate, with a frame in every second (a load is the
+Waiting banner's), a side that waits under 20 % of the time is the slow one. A side that waits over 50 % of it on a
+clean link (round trip under 120 ms, no loss, neither menu open) names the other. Anything else names nobody (the
+network, or a pace set by both). The corner chip then says "This PC is slowing the game down: close other programs." or
+"Kaos's PC is slowing the game down." in the round-trip chip's place. The log gets a line at each change: `[netplay] 9 FPS
+of 30, waited 98 % of the time: the other player's PC is slowing the game down`. Two equally slow PCs both wait under
+20 %, so each names itself. `ArkeyanNetplaySessionTest` (`PaceVerdict`) checks the rule, then two sessions with the host
+at 5 FPS: each side names the right PC, then nobody once the host is back to full speed.
+
 [V] **Security.** The session's packets after the hellos are encrypted with ChaCha20 (`netplay/chacha20.h`, our own
 code checked against RFC 8439's vectors), a key from the session key, the nonce from the sender's side and the packet's
 sequence; the tag covers the ciphertext and is checked before anything inside is read. Protocol version 4. The launcher's
 room carries a secret in its code, encrypts its own messages and refuses guessing (described in the launcher's online page).
 
-[V] **The banner.** Nothing on screen while it plays; a corner chip with the round trip from 120 ms; a banner while the
+[V] **The banner.** Nothing on screen while it plays; a corner chip with the round trip from 120 ms, or naming the slower
+PC (above); a banner while the
 game is held: "Connection lost with Kaos, reconnecting... 42 s", "Still no answer", "Waiting for Kaos's game", with Esc
 or B to continue alone, Enter or A to wait more, R or Y to play together again (`host/toybox/online_banner.h`). After a
 session the F3 menu's "Play online" reads "Play together again". Either writes `online-replay.txt` and quits; the

@@ -432,6 +432,8 @@ void PlatformSetThreadTimingCritical(uint32_t periodUs)
 #endif
 }
 
+void PlatformSetProcessAhead(bool) {}
+
 PlatformFile PlatformOpenFile(const char* path) { return open(path, O_RDONLY); }
 
 int64_t PlatformReadFile(PlatformFile file, void* buffer, uint32_t size, uint64_t offset)

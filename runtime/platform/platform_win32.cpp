@@ -417,6 +417,18 @@ void PlatformSetThreadTimingCritical(uint32_t)
     // timeBeginPeriod(1) (PlatformInit) already makes timed waits precise to about 1 ms.
 }
 
+void PlatformSetProcessAhead(bool ahead)
+{
+#if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
+    if (!SetPriorityClass(GetCurrentProcess(), ahead ? ABOVE_NORMAL_PRIORITY_CLASS : NORMAL_PRIORITY_CLASS))
+        fprintf(stderr, "[system] process priority: not changed (error %lu)\n", GetLastError());
+    else
+        fprintf(stderr, "[system] process priority: %s\n", ahead ? "above normal while online" : "normal");
+#else
+    (void)ahead;
+#endif
+}
+
 PlatformFile PlatformOpenFile(const char* path)
 {
     // CreateFile2 is the call both desktop and UWP have. A UWP app can only open paths it has access to

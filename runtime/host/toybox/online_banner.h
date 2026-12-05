@@ -18,7 +18,7 @@ namespace toybox
     // A held game shows the banner after this long: a short hold (a load, a late packet) passes unseen.
     inline constexpr uint64_t WaitingBannerMs = 3000;
     // The chip shows from this round trip on: the input delay is then three frames or more at 30 FPS.
-    inline constexpr uint64_t SlowRoundTripMs = 120;
+    inline constexpr uint64_t SlowRoundTripMs = netplay::SlowRoundTripMs;
     // Above this input delay the chip's mark turns red: the player's own presses come noticeably late.
     inline constexpr uint32_t LateInputDelay = 8;
 
@@ -36,9 +36,15 @@ namespace toybox
     {
         return OnlineBannerOf(stats) != OnlineBanner::None;
     }
+    // A game held below its frame rate names the PC that holds it, in the round-trip chip's place.
+    inline netplay::SlowPc OnlineSlowChip(const netplay::SessionStats& stats)
+    {
+        return OnlineBannerShown(stats) ? netplay::SlowPc::None : stats.slowPc;
+    }
     inline bool OnlineChipShown(const netplay::SessionStats& stats)
     {
-        return !OnlineBannerShown(stats) && stats.roundTripMs >= SlowRoundTripMs;
+        return !OnlineBannerShown(stats) && stats.slowPc == netplay::SlowPc::None &&
+               stats.roundTripMs >= SlowRoundTripMs;
     }
     inline bool OnlineChipLate(const netplay::SessionStats& stats)
     {
