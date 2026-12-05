@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <mutex>
 #include <thread>
+#include <utility>
 #include <ppc_config.h>
 #include <ppc_context.h>
 
@@ -62,6 +63,7 @@ namespace
     // Each client submits its frame from inside its callback, so the frames of one period are summed here, on the
     // driver thread, before the next client's callback runs.
     float g_mix[AudioFrameChannels * AudioFrameSamples];
+    const float g_silence[AudioFrameChannels * AudioFrameSamples] = {};
 
     uint32_t g_framesOut = 0;            // frames output so far (the driver thread)
     std::atomic<uint32_t> g_underruns;   // outputs that found the device's queue empty
@@ -79,6 +81,7 @@ namespace
             netplay::NoteEvent("audio", "start");
         }
         uint32_t ungranted = 0;
+        bool primed = false; // online: the device's queue got its first reserve
         while (true)
         {
             std::fill(std::begin(g_mix), std::end(g_mix), 0.0f);
@@ -121,9 +124,18 @@ namespace
             }
             if (granted)
                 netplay::g_audioDeliveries.Done();
-            HostAudioSubmit(g_mix);
             if (cooperative)
+            {
+                const int32_t silence = HostAudioActive() ? AudioOnlineSilenceBefore(HostAudioQueuedFrames()) : 0;
+                if (silence > 0 && std::exchange(primed, true)) // the first empty queue is the start
+                    g_underruns.fetch_add(1, std::memory_order_relaxed);
+                for (int32_t i = 0; i < silence; i++)
+                    HostAudioSubmit(g_silence);
+                if (silence >= 0)
+                    HostAudioSubmit(g_mix);
                 continue;
+            }
+            HostAudioSubmit(g_mix);
 
             // One frame per period, never a burst, like the hardware: a title may read XAudio2's SamplesPlayed as the
             // play cursor of a looping buffer (Giants mixes into a 1024-sample loop and reads SamplesPlayed mod 1024),
