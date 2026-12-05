@@ -13,6 +13,12 @@
 #include <filesystem>
 #include <string>
 #include <vector>
+#if defined(_WIN32)
+#include <process.h>
+#define getpid _getpid
+#else
+#include <unistd.h>
+#endif
 
 namespace fs = std::filesystem;
 using namespace collection;
@@ -308,10 +314,11 @@ namespace
 
 int main()
 {
-    // A scratch folder: ARKEYAN_DATA when the harness sets one, else the temporary folder.
+    // A scratch folder: ARKEYAN_DATA when the harness sets one, else the temporary folder; the process id keeps two
+    // checkouts' runs at once apart.
     const char* data = SDL_getenv_unsafe("ARKEYAN_DATA");
-    const fs::path scratch =
-        fs::path(data != nullptr && *data ? data : fs::temp_directory_path().string()) / "ArkeyanPictureLookupTest";
+    const fs::path scratch = fs::path(data != nullptr && *data ? data : fs::temp_directory_path().string()) /
+                             ("ArkeyanPictureLookupTest-" + std::to_string(getpid()));
     std::error_code error;
     fs::remove_all(scratch, error);
     SetEnv("ARKEYAN_COLLECTION", (scratch / "collection").string()); // before the catalogue reads the folder's own
