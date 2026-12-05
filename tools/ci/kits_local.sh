@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Builds the three player kits on a Mac from public sources (KIT_LAYOUT_RECORD=1: no disc, no private/<game>/), checks
+# Builds the three player kits from public sources (KIT_LAYOUT_RECORD=1: no disc, no private/<game>/), checks
 # each one, and with --attach adds them to the launcher's draft release (docs/release/launcher/updates_release.md).
 #
 #   tools/ci/kits_local.sh [--attach vX.Y.Z] [--serial] [macos] [linux] [windows]     (default: the three)
 #
-# macOS natively (Xcode's Metal compiler, Homebrew's cmake ninja rsync nasm xz molten-vk ccache), Windows
-# cross-compiled with llvm-mingw, Linux in its Docker image (tools/make_kit.sh). --attach needs `gh` logged in with write access to
+# macOS natively on an Apple Silicon Mac (Xcode's Metal compiler, Homebrew's cmake ninja rsync nasm xz molten-vk
+# ccache), Windows cross-compiled with llvm-mingw, Linux in its Docker image (tools/make_kit.sh); Windows also builds
+# inside that image on any amd64 machine. --attach needs `gh` logged in with write access to
 # KITS_LAUNCHER_REPO (default mflr0/Arkeyan-Launcher) and every kit; the draft must already hold the launcher's files
 # and SHA256SUMS (tools/release_local.sh in the launcher). The platforms build at the same time, one log each in
 # .scratch/kits/<platform>.log, and the first failure stops the others; --serial builds them one after the other, on
@@ -35,11 +36,19 @@ export MACOSX_DEPLOYMENT_TARGET=26.0
 [ -z "$tag" ] || python3 -I tools/ci/kits.py destination
 # A game that changed since the previous release must carry a new version, or the launcher never rebuilds it.
 [ -z "$tag" ] || python3 -I tools/ci/game_versions.py
-[ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] || { echo "error: needs an Apple Silicon Mac" >&2; exit 1; }
-xcrun --find metal >/dev/null
-for package in cmake ninja rsync nasm xz molten-vk ccache; do
-    brew list --versions "$package" >/dev/null || { echo "error: brew install $package" >&2; exit 1; }
-done
+case " $platforms " in
+    *" macos "*)
+        [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] ||
+            { echo "error: the macOS kit needs an Apple Silicon Mac" >&2; exit 1; }
+        xcrun --find metal >/dev/null
+        ;;
+esac
+# Off a Mac the tools come from the Linux kit image (docs/release/launcher/updates_release.md, "Player kits").
+if [ "$(uname -s)" = Darwin ]; then
+    for package in cmake ninja rsync nasm xz molten-vk ccache; do
+        brew list --versions "$package" >/dev/null || { echo "error: brew install $package" >&2; exit 1; }
+    done
+fi
 LLVM_MINGW_ROOT=$(sh tools/ci/fetch_llvm_mingw.sh)
 export LLVM_MINGW_ROOT
 

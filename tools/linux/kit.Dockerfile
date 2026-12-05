@@ -1,7 +1,8 @@
 # Builds the Linux player kit (tools/make_kit.sh linux), an x86-64 kit, in an image of the build machine's architecture
 # (amd64 or arm64): zig's clang cross-compiles, so an Apple Silicon Mac compiles natively instead of under emulation.
-# The project is mounted at /src, never copied into the image. The compiler is the one the player's Arkeyan-Builder
-# downloads: zig's bundled clang (ZIG_VERSION, checked by SHA-256), targeting glibc 2.34 (the baseline of the kit's
+# The project is mounted at /src, never copied into the image. Off a Mac, the Windows kit is built in it too
+# (tools/ci/kits_local.sh windows). The compiler is the one the player's Arkeyan-Builder downloads: zig's bundled clang
+# (ZIG_VERSION, checked by SHA-256), targeting glibc 2.34 (the baseline of the kit's
 # prebuilt dxc) with zig's own libc++, so the kit's libraries and the player's game code share one C++ library and ABI
 # (docs/tools/arkeyan-builder.md). Everything the build reads or runs for the target is amd64 (Ubuntu's multiarch
 # packages on arm64): libz.a and zlib.h, the X11, Wayland and audio headers SDL's configure looks for (SDL loads those
@@ -34,7 +35,7 @@ RUN set -eu; \
     esac; \
     apt-get update; \
     apt-get install -y --no-install-recommends \
-        cmake ninja-build make pkg-config git python3 perl curl xz-utils ca-certificates nasm file zip rsync ccache \
+        cmake ninja-build make pkg-config git python3 perl curl xz-utils ca-certificates nasm file zip unzip rsync ccache \
         binutils binutils-x86-64-linux-gnu wayland-protocols \
         $(for p in libc6 libstdc++6 zlib1g-dev \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
