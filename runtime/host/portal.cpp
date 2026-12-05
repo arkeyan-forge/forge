@@ -401,6 +401,17 @@ namespace
             }
         }
         uint64_t Failures() const { return m_failures; }
+        // Under Placed's mutex, so a real toy and an emulated slot never both take the file: one writer each.
+        bool LockForSlot(const std::string& path)
+        {
+            std::lock_guard lock(m_mutex);
+            for (const auto& [key, held] : m_onPortal)
+            {
+                if (held == path)
+                    return false;
+            }
+            return collection::Lock(path, GameId);
+        }
 
     private:
         struct Choice
@@ -434,6 +445,12 @@ namespace
     };
     bool g_keepRealCopies = false;
     CollectionCopies* g_copies; // with a mixed portal and the setting on; kept until exit
+
+    // A collection figure taken for an emulated slot: refused while it is a real toy's copy in play.
+    bool LockForSlot(const std::string& path)
+    {
+        return g_copies != nullptr ? g_copies->LockForSlot(path) : collection::Lock(path, GameId);
+    }
 
     // Figures of the collection are locked while on the portal, so that the launcher leaves them alone.
     bool InCollection(const std::string& path) { return path.rfind(collection::Folder() + "/", 0) == 0; }
@@ -626,7 +643,7 @@ namespace
             fprintf(stderr, "[portal] %s: the 2016 sector keys of a virtual toy set\n", path.c_str());
 
         bool locked = InCollection(path);
-        if (locked && !collection::Lock(path, GameId))
+        if (locked && !LockForSlot(path))
         {
             fprintf(stderr, "[portal] %s is in use by %s\n", path.c_str(), collection::GetLock(path).game.c_str());
             return -1;
@@ -982,7 +999,7 @@ bool PortalReplaceFigures(const std::vector<PortalFigureChange>& changes)
             if (InCollection(change.path))
             {
                 bool mine = collection::GetLock(change.path).mine;
-                if (!collection::Lock(change.path, GameId))
+                if (!LockForSlot(change.path))
                     return refuse();
                 if (!mine)
                     acquired.push_back(change.path);
