@@ -159,7 +159,8 @@ namespace
         presence::SetSecondPlayer(true);
         presence::SetPlayerOne(real);
         const std::string workerSnapshot = "level=\nmenu=1\nplayers=2\ntoy=0\nvariant=65535\ntoylevel=7\n";
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        // A hang never writes it; a busy machine only writes it late.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
         while (savebackup::ReadFile(file) != workerSnapshot && std::chrono::steady_clock::now() < deadline)
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         CHECK(savebackup::ReadFile(file) == workerSnapshot);

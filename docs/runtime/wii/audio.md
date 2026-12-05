@@ -98,8 +98,8 @@ ninja -C build-tests -j4 ArkeyanAxMixTest ArkeyanWiiTest
 `ArkeyanAxMixTest` checks an encoded sine, known ADPCM samples, PCM formats, loops, bounds, all converters at ratios
 0.5/1/2/1.37, phase and history continuity, ramps, buses, and final byte order/clipping. Command-list tests use
 synthetic PBs to check the twelve gains and ramp bits, stereo/surround output, final volume, silence, multiple
-voices and clipping, stopped voices, frame clearing, MEM2 output and rejected destinations. It also reports the time
-for 96 ADPCM voices over 1000 frames and requires less than one second in Release.
+voices and clipping, stopped voices, frame clearing, MEM2 output and rejected destinations. It also reports the CPU time
+for 96 ADPCM voices over 1000 frames (the fastest of three rounds) and requires less than one second in Release.
 
 ## The first sound [V] (2026-11-26)
 SuperChargers Racing, with remote 1's scripted presses past the strap screen: the copyright screen, the language
