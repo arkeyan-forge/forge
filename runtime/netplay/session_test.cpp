@@ -109,6 +109,9 @@ namespace
         config.slotPlayers[1] = 2;
         return config;
     }
+    // Scenarios that call Exchange in a tight loop resend at the session loop's 2 ms, not once a 30 FPS frame: their
+    // lost packets would otherwise each hold both sides 33 ms (Bursts took 49 s instead of 3).
+    constexpr uint32_t TightLoopPaceUs = 2000;
     netplay::Pad Pad(uint64_t frame, size_t seat)
     {
         return { { uint16_t(1 + frame + seat * 1000), uint8_t(frame), uint8_t(frame >> 1), int16_t(-int64_t(frame)),
@@ -135,6 +138,7 @@ namespace
         config.applyEvents = [&](const netplay::FrameEvents& events) { return apply(0, events); };
         auto joinConfig = Config(false);
         joinConfig.applyEvents = [&](const netplay::FrameEvents& events) { return apply(1, events); };
+        config.sendPaceUs = joinConfig.sendPaceUs = TightLoopPaceUs;
         netplay::Session first(config, std::move(host));
         netplay::Session second(joinConfig, std::move(join));
         std::array<std::array<netplay::InputFrame, 600>, 2> results{};
@@ -384,6 +388,7 @@ namespace
         auto host = Config(true), join = Config(false);
         host.now = join.now = [&] { return link.time.load(); };
         host.timeoutMs = join.timeoutMs = 100000;
+        host.sendPaceUs = join.sendPaceUs = TightLoopPaceUs;
         Session first(host, std::make_unique<Wire>(link, 0));
         Session second(join, std::make_unique<Wire>(link, 1));
         Check(first.WaitReady() && second.WaitReady(), "statistics session ready");
@@ -827,6 +832,7 @@ namespace
         auto host = Config(true), join = Config(false);
         host.delay = 8;
         host.timeoutMs = join.timeoutMs = 10000;
+        host.sendPaceUs = join.sendPaceUs = TightLoopPaceUs;
         std::array<std::array<bool, 4>, 2> known{};
         const auto prepare = [&](size_t receiver, const PortalEvent& event) {
             if (!event.figure)

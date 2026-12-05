@@ -79,6 +79,9 @@ namespace netplay
         // The side ahead (its frame past the other's, counting half the round trip) slows by a little every 30 frames,
         // so that neither runs ahead and then waits in bursts.
         bool balanceAdvantage = false;
+        // Resends go once a frame of hello.fps; a test that plays its frames as fast as it can gives its own pace in
+        // microseconds (0: the game's frame).
+        uint32_t sendPaceUs = 0;
         std::function<uint64_t()> now;
         std::function<void(const SessionFailure&)> ended;
         std::array<uint8_t, 16> slotPlayers{};
