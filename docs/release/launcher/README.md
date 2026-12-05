@@ -90,7 +90,7 @@ Clang C++20; `--recursive` clone). `ninja -C build ArkeyanLauncherTest FakeArkey
 launcher run sets `ARKEYAN_LAUNCHER_INI` and `ARKEYAN_COLLECTION` to scratch paths and `ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1`
 ([../../getting-started/testing.md](../../getting-started/testing.md)). The fake kit and the screenshot test:
 [install_flow.md](install_flow.md). After a library change here: `tools/sync_launcher.sh --check <checkout>` lists
-what differs.
+what differs; `tools/ci/run.sh` runs it (job `shared`) when an `Arkeyan-Launcher` checkout is beside this one.
 
 ## Gotchas
 - One launcher process, **one runtime process per game** (decided): a crash does not take down the launcher, each game

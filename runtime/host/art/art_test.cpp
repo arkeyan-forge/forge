@@ -1340,7 +1340,8 @@ void TestPkz(const std::filesystem::path& scratch)
                 return false;
             memcpy(out, found->second->data() + offset, size);
             return true;
-        } };
+        },
+        {} };
     art::Image logo;
     CHECK(art::ReadLogo("racing", disc, logo) && logo.rgba[0] == 0x40FFFFFFu);
     const std::filesystem::path scenes = scratch / "racing-scenes";
@@ -1379,7 +1380,7 @@ int main(int argc, char** argv)
 
     // A disc whose directory claims 1 TB for every file: refused before allocating (std::bad_alloc ended the launcher).
     art::Disc huge{ [](const std::string&) -> uint64_t { return 1ull << 40; },
-        [](const std::string&, uint64_t, size_t, uint8_t*) { return false; } };
+        [](const std::string&, uint64_t, size_t, uint8_t*) { return false; }, {} };
     art::Image noLogo;
     CHECK(!art::ReadLogo("ssa", huge, noLogo));
 

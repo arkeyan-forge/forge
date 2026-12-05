@@ -37,7 +37,7 @@ namespace art
     {
         // Bump when a picture is read or composed differently: the cached pictures (not the portraits) are made again.
         constexpr int CacheVersion =
-            6; // 6: Imaginators' logo made transparent; 5: the scenes (<cache>/scenes/); 4: Swap Force's logo from its
+            8; // 8: Imaginators' logo kept in its cloud of light; 7: Imaginators' logo cut from the title screen's picture (title_cut); 6: Imaginators' logo made transparent; 5: the scenes (<cache>/scenes/); 4: Swap Force's logo from its
         // lossless 32-bit picture
 
         std::string Lower(std::string text)
@@ -343,7 +343,8 @@ namespace art
             uint64_t hash = 0; // [icons] ...or the entry's picture of this pack hash (ExtractHashedIcons)...
             int crop[4] = {}; // ...cut to x, y, width, height
             std::string tint; // [icons] "white", "glyph", "element", "black": Tint
-            std::string underArchive, underEntry; // [icons] a plate drawn under it (Swap Force's hexagon): Under
+            std::string underArchive,
+                underEntry; // [icons] a plate drawn under the picture (Swap Force's hexagon): Under
         };
 
         // [Alchemy] A folder of material instances in an archive, each naming its texture, an entry of the same archive
@@ -388,12 +389,11 @@ namespace art
             collection::Json upgrades;
             // Imaginators' creation parts' names (game_text.cpp): the manifest's "parts" part as it is.
             collection::Json parts;
+            collection::Json levels;
             // The cards' corner icons, by key ("element_fire", "type_giant", "swap_climber"): one picture each.
             std::map<std::string, Source> icons;
             // [Alchemy] The hats' icons: materials, as the portraits' (Swap Force's collectibleicons.pak).
             std::vector<Materials> hatMaterials;
-            // A cleaner logo than the disc's, downloaded by the launcher once the disc is verified (LogoDownload).
-            std::string logoUrl;
         };
 
         std::vector<Materials> ReadMaterials(const collection::Json& json)
@@ -437,7 +437,6 @@ namespace art
                     Manifest m;
                     m.game = json["game"].AsString();
                     m.logo = ReadSource(json["logo"]);
-                    m.logoUrl = json["logo_download"]["url"].AsString();
                     m.background = ReadSource(json["background"]);
                     for (const collection::Json& group : json["scenes"].Items())
                     {
@@ -460,6 +459,7 @@ namespace art
                     m.hatMaterials = ReadMaterials(json["hats"]["materials"]);
                     m.upgrades = json["upgrades"];
                     m.parts = json["parts"];
+                    m.levels = json["levels"];
                     for (const auto& [key, icon] : json["icons"].Members())
                     {
                         Source source = ReadSource(icon);
@@ -630,6 +630,8 @@ namespace art
                     out = LightOnBlack(picture);
                 else if (source.compose == "feather")
                     out = Feather(picture);
+                else if (source.compose == "title_cut")
+                    out = TitleCut(picture);
                 else if (source.compose.empty())
                     out = std::move(picture);
                 else
@@ -1188,12 +1190,6 @@ namespace art
         return {};
     }
 
-    std::string LogoDownload(std::string_view game)
-    {
-        const Manifest* where = FindManifest(game);
-        return where != nullptr && where->logoUrl.starts_with("https://") ? where->logoUrl : std::string();
-    }
-
     std::string PickScene(const std::vector<std::string>& names, std::string_view last, uint32_t random)
     {
         std::vector<const std::string*> choices;
@@ -1201,6 +1197,184 @@ namespace art
             if (name != last || names.size() < 2)
                 choices.push_back(&name);
         return choices.empty() ? std::string() : *choices[random % choices.size()];
+    }
+
+    namespace
+    {
+        // A mask's 4-connected pieces (`on` pixels): the label of each pixel (-1: off) and each piece's size and whether it
+        // touches the picture's edge.
+        struct Pieces
+        {
+            std::vector<int> label;
+            std::vector<int> size;
+            std::vector<char> edge;
+        };
+
+        Pieces Label(const std::vector<char>& on, int w, int h)
+        {
+            Pieces out{ std::vector<int>(on.size(), -1), {}, {} };
+            std::vector<int> stack;
+            for (size_t start = 0; start < on.size(); start++)
+            {
+                if (!on[start] || out.label[start] >= 0)
+                    continue;
+                const int id = int(out.size.size());
+                out.size.push_back(0);
+                out.edge.push_back(0);
+                stack.assign(1, int(start));
+                out.label[start] = id;
+                while (!stack.empty())
+                {
+                    const int at = stack.back();
+                    stack.pop_back();
+                    out.size[id]++;
+                    const int x = at % w, y = at / w;
+                    if (x == 0 || y == 0 || x == w - 1 || y == h - 1)
+                        out.edge[id] = 1;
+                    for (const int next :
+                        { x > 0 ? at - 1 : -1, x < w - 1 ? at + 1 : -1, y > 0 ? at - w : -1, y < h - 1 ? at + w : -1 })
+                        if (next >= 0 && on[size_t(next)] && out.label[size_t(next)] < 0)
+                            out.label[size_t(next)] = id, stack.push_back(next);
+                }
+            }
+            return out;
+        }
+
+        // The mask grown by `steps` pixels (4-neighbour steps: a diamond).
+        std::vector<char> Grow(const std::vector<char>& on, int w, int h, int steps)
+        {
+            std::vector<int> distance(on.size(), -1);
+            std::vector<int> frontier;
+            for (size_t i = 0; i < on.size(); i++)
+                if (on[i])
+                    distance[i] = 0, frontier.push_back(int(i));
+            for (int step = 1; step <= steps && !frontier.empty(); step++)
+            {
+                std::vector<int> next;
+                for (const int at : frontier)
+                {
+                    const int x = at % w, y = at / w;
+                    for (const int n :
+                        { x > 0 ? at - 1 : -1, x < w - 1 ? at + 1 : -1, y > 0 ? at - w : -1, y < h - 1 ? at + w : -1 })
+                        if (n >= 0 && distance[size_t(n)] < 0)
+                            distance[size_t(n)] = step, next.push_back(n);
+                }
+                frontier = std::move(next);
+            }
+            std::vector<char> out(on.size());
+            for (size_t i = 0; i < on.size(); i++)
+                out[i] = distance[i] >= 0;
+            return out;
+        }
+
+        // The enclosed pieces of the space between walls (not touching the edge), those at least `least` times the
+        // largest one's size.
+        std::vector<char> Enclosed(const std::vector<char>& wall, int w, int h, float least)
+        {
+            std::vector<char> open(wall.size());
+            for (size_t i = 0; i < wall.size(); i++)
+                open[i] = !wall[i];
+            const Pieces pieces = Label(open, w, h);
+            int largest = 0;
+            for (size_t id = 0; id < pieces.size.size(); id++)
+                if (!pieces.edge[id])
+                    largest = std::max(largest, pieces.size[id]);
+            std::vector<char> out(wall.size(), 0);
+            for (size_t i = 0; i < wall.size(); i++)
+                if (const int id = pieces.label[i];
+                    id >= 0 && !pieces.edge[size_t(id)] && float(pieces.size[size_t(id)]) >= least * float(largest))
+                    out[i] = 1;
+            return out;
+        }
+
+        // A separable box blur of radius r.
+        std::vector<float> Blur(std::vector<float> in, int w, int h, int r)
+        {
+            std::vector<float> line;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                const int count = pass == 0 ? h : w, length = pass == 0 ? w : h;
+                const size_t step = pass == 0 ? 1 : size_t(w);
+                line.resize(size_t(length));
+                for (int k = 0; k < count; k++)
+                {
+                    const size_t base = pass == 0 ? size_t(k) * w : size_t(k);
+                    for (int i = 0; i < length; i++)
+                        line[size_t(i)] = in[base + size_t(i) * step];
+                    float sum = 0;
+                    for (int i = -r; i <= r; i++)
+                        sum += line[size_t(std::clamp(i, 0, length - 1))];
+                    for (int i = 0; i < length; i++)
+                    {
+                        in[base + size_t(i) * step] = sum / float(2 * r + 1);
+                        sum += line[size_t(std::min(i + r + 1, length - 1))] - line[size_t(std::max(i - r, 0))];
+                    }
+                }
+            }
+            return in;
+        }
+    }
+
+    Image TitleCut(const Image& picture)
+    {
+        const int w = int(picture.width), h = int(picture.height);
+        if (picture.rgba.empty())
+            return {};
+        // The title keeps the light it sits in: the bright cloud around the letters, without the burst's thin rays and bolts
+        // (opened by 4 pixels), its gaps closed (24 pixels) so the dark letters inside are enclosed, then filled. Cutting the
+        // letters out of that light broke them where their 3D sides are as bright as it.
+        std::vector<char> bright(picture.rgba.size());
+        for (size_t i = 0; i < bright.size(); i++)
+        {
+            const uint32_t t = picture.rgba[i];
+            bright[i] = 0.299f * float(t & 0xFF) + 0.587f * float(t >> 8 & 0xFF) + 0.114f * float(t >> 16 & 0xFF) > 140;
+        }
+        auto shrink = [w, h](const std::vector<char>& on, int steps) {
+            std::vector<char> off(on.size());
+            for (size_t i = 0; i < on.size(); i++)
+                off[i] = !on[i];
+            off = Grow(off, w, h, steps);
+            for (char& v : off)
+                v = !v;
+            return off;
+        };
+        std::vector<char> cloud = Grow(shrink(bright, 4), w, h, 4);
+        {
+            const Pieces pieces = Label(cloud, w, h);
+            const auto largest = std::max_element(pieces.size.begin(), pieces.size.end());
+            if (largest == pieces.size.end())
+                return {};
+            const int id = int(largest - pieces.size.begin());
+            for (size_t i = 0; i < cloud.size(); i++)
+                cloud[i] = pieces.label[i] == id;
+        }
+        cloud = shrink(Grow(cloud, w, h, 24), 24);
+        {
+            const std::vector<char> holes = Enclosed(cloud, w, h, 0.0f);
+            for (size_t i = 0; i < cloud.size(); i++)
+                cloud[i] = cloud[i] || holes[i];
+        }
+        std::vector<float> alpha(cloud.size());
+        for (size_t i = 0; i < cloud.size(); i++)
+            alpha[i] = cloud[i] ? 1.0f : 0.0f;
+        alpha = Blur(Blur(Blur(std::move(alpha), w, h, 2), w, h, 2), w, h, 2);
+        int left = w, right = -1, top = h, bottom = -1;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                if (alpha[size_t(y) * w + x] > 0.03f)
+                    left = std::min(left, x), right = std::max(right, x), top = std::min(top, y),
+                    bottom = std::max(bottom, y);
+        if (right < left || bottom < top)
+            return {};
+        Image cut{ uint32_t(right - left + 1), uint32_t(bottom - top + 1), {} };
+        cut.rgba.reserve(size_t(cut.width) * cut.height);
+        for (int y = top; y <= bottom; y++)
+            for (int x = left; x <= right; x++)
+            {
+                const size_t i = size_t(y) * w + x;
+                cut.rgba.push_back((picture.rgba[i] & 0xFFFFFFu) | uint32_t(alpha[i] * 255 + 0.5f) << 24);
+            }
+        return cut;
     }
 
     Image Feather(const Image& picture)
@@ -1275,6 +1449,12 @@ namespace art
     {
         fprintf(stderr, "[art] %.*s: logo not read (%s)\n", int(game.size()), game.data(), failure.what());
         return false;
+    }
+
+    collection::Json ReadLevelNames(std::string_view game, const Disc& disc)
+    {
+        const Manifest* where = FindManifest(game);
+        return where != nullptr ? ReadLevelNamesFrom(where->levels, disc) : collection::Json::Object();
     }
 
     Extraction Extract(std::string_view game, const Disc& disc, const std::vector<uint8_t>& titleIconPng, int parts)
@@ -1367,6 +1547,28 @@ namespace art
                 ExtractPartNames(game, where->parts, disc, file);
             }
             result.partNames = std::filesystem::is_regular_file(file, exists);
+        }
+        if ((parts & LevelNames) && where != nullptr && where->levels.IsObject())
+        {
+            std::filesystem::path data = datadir::Game(game);
+            if (!data.empty())
+            {
+                std::filesystem::path file = data / "levels.json";
+                collection::Json cached;
+                std::string text, parseError;
+                {
+                    std::ifstream in(file, std::ios::binary);
+                    text.assign(std::istreambuf_iterator<char>(in), {});
+                }
+                result.levelNames = collection::Json::Parse(text, cached, parseError) &&
+                                    cached["format"].AsInt() == 1 && cached["game"].AsString() == game &&
+                                    cached["reader"].AsInt() == LevelNamesVersion && cached["levels"].IsObject();
+                if (!result.levelNames)
+                {
+                    std::filesystem::create_directories(data, error);
+                    result.levelNames = ExtractLevelNames(game, where->levels, disc, file);
+                }
+            }
         }
         return result;
     }

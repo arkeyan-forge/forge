@@ -22,6 +22,9 @@ for f in xenos_texture alchemy_archive lux_images game_art game_text disc_langua
     pairs+=("runtime/host/art/$f.h:src/shared/art/$f.h" "runtime/host/art/$f.cpp:src/shared/art/$f.cpp")
 done
 pairs+=("runtime/host/dir_list.h:src/shared/dir_list.h" "runtime/host/env.h:src/shared/env.h")
+for f in toybox_link toybox_socket; do
+    pairs+=("runtime/host/$f.h:src/shared/$f.h" "runtime/host/$f.cpp:src/shared/$f.cpp")
+done
 pairs+=("runtime/host/runtime_names.h:src/shared/runtime_names.h")
 pairs+=("resources/collection/catalogue.json:resources/collection/catalogue.json" "cmake/embed_file.cmake:cmake/embed_file.cmake")
 # Each game's art manifest (where its pictures are on the disc), joined and built in by cmake/join_json.cmake.
