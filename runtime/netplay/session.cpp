@@ -1251,15 +1251,7 @@ namespace netplay
                     }
                 }
                 if (m_failure.reason != EndReason::None)
-                {
-                    Packet end;
-                    end.type = PacketType::End;
-                    end.reason = m_failure.reason;
-                    end.hashFrame = m_failure.frame;
-                    end.hash = m_failure.localHash;
-                    end.value = m_failure.remoteHash;
-                    Send(end);
-                }
+                    SendEnd();
             }
             if (m_failure.reason != EndReason::None)
             {
@@ -1275,9 +1267,42 @@ namespace netplay
                 }
             }
             if (m_failure.reason != EndReason::None && m_endSends >= 16)
-                m_changed.wait(lock, [&] { return stop.stop_requested(); });
+                AnswerEnded(lock, stop);
             else
                 m_changed.wait_for(lock, std::chrono::milliseconds(2));
+        }
+    }
+    void Session::SendEnd()
+    {
+        Packet end;
+        end.type = PacketType::End;
+        end.reason = m_failure.reason;
+        end.hashFrame = m_failure.frame;
+        end.hash = m_failure.localHash;
+        end.value = m_failure.remoteHash;
+        Send(end);
+    }
+    void Session::AnswerEnded(std::unique_lock<std::mutex>& lock, std::stop_token stop)
+    {
+        // The first sends can all be lost (a short Wi-Fi drop): until this game closes, each tick in which the other
+        // one is still talking gets one more end, so it ends as a quit instead of a lost connection.
+        while (!stop.stop_requested())
+        {
+            bool heard = false;
+            for (unsigned i = 0; i < 64; ++i)
+            {
+                Datagram bytes;
+                const size_t size = m_transport->Receive(bytes.bytes);
+                if (size == Transport::NoDatagram)
+                    break;
+                Packet packet;
+                heard |= size <= bytes.bytes.size() && (size <= 10 || bytes.bytes[10] != uint8_t(PacketType::Hello)) &&
+                         DecodePacket(std::span(bytes.bytes).first(size), m_key, packet, m_dropped, &m_rejected,
+                             m_config.hello.host ? Cipher::FromGuest : Cipher::FromHost);
+            }
+            if (heard)
+                SendEnd();
+            m_changed.wait_for(lock, std::chrono::milliseconds(50), [&] { return stop.stop_requested(); });
         }
     }
 }
