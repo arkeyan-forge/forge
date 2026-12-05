@@ -58,6 +58,24 @@ Rebind a right-stick key to an occupied key and check the toast names the other 
 Run the host startup/pointer unit checks with `python3 -I tools/regress/f3mouse_unit.py` and timer checks with
 `bash tools/regress/pid_timer_test.sh`; both also run in `tools/test_all.sh --quick`, without starting a game.
 
+## Two players [Xbox] (2026-12-05)
+
+User 0 is Player 1, user 1 Player 2 (`host/input.h`). `host/player_devices.h` says what each reads, from `[input]
+keyboard_player` (`ArkeyanPlayerDevicesTest`):
+
+| `keyboard_player` | Player 1 | Player 2 |
+|---|---|---|
+| `shared` (default) | the keyboard, the mouse and the first gamepad | a second gamepad, once there is one |
+| `player1` | the keyboard and the mouse | the first gamepad, once there is one |
+| `player2` | the first gamepad | the keyboard and the mouse, always connected |
+
+- A split needs `device` auto (both devices on); online play sends one local player, so it shares.
+- Split, a second gamepad is opened but unused; it becomes the first one when that one is unplugged.
+- The Toy Box's pad shortcuts and pad navigation follow the first gamepad's player, its keys work as before; while it
+  is open the other player gets no input.
+- Rumble follows each player's pad (`rumble_p1`, `rumble_p2`). The menu pointer presses for Player 1 (`PressButtons`).
+- The button glyphs stay one style per session: auto follows the last device used, by either player.
+
 ## Mouse [Xbox] (2026-11-02, all four games)
 
 Code: `host/mouse.{h,cpp}` (the names, the bindings over the game's defaults, the capture's state machine; no SDL),

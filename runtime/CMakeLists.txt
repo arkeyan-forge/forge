@@ -70,6 +70,7 @@ add_executable(ArkeyanRuntime
     ${ARKEYAN_COLLECTION_SOURCES}
     ${ARKEYAN_ART_SOURCES}
     host/input.cpp
+    host/player_devices.cpp
     host/pad_map.cpp host/toybox/pad_bindings.cpp
     host/mouse.cpp
     host/mouse_input.cpp
@@ -337,6 +338,10 @@ target_link_libraries(ArkeyanGuestFormatTest PRIVATE ArkeyanXenonUtils)
 # Physical pad shortcuts, deterministic timing and remap targets (no game data).
 add_executable(ArkeyanToyboxPadBindingsTest host/toybox/pad_bindings_test.cpp host/toybox/pad_bindings.cpp host/pad_map.cpp)
 target_include_directories(ArkeyanToyboxPadBindingsTest PRIVATE .)
+
+# Which player the keyboard and each gamepad drive ([input] keyboard_player): ./ArkeyanPlayerDevicesTest
+add_executable(ArkeyanPlayerDevicesTest host/player_devices_test.cpp host/player_devices.cpp)
+target_include_directories(ArkeyanPlayerDevicesTest PRIVATE .)
 
 # The in-game interface's toast motion and F3 menu layout (host/toybox/look.h): ./ArkeyanToyboxLookTest
 add_executable(ArkeyanToyboxLookTest host/toybox/look_test.cpp)

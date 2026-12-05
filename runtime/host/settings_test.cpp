@@ -187,6 +187,9 @@ namespace
         CheckMember(
             { "input", "device", "keyboard", "gamepad", "mouse", "auto, keyboard or gamepad", "--input", "", false },
             &RuntimeSettings::inputDevice, std::string("keyboard"), std::string("gamepad"));
+        CheckMember({ "input", "keyboard_player", "player1", "player2", "player3", "shared, player1 or player2",
+                        "--keyboard-player", "", false },
+            &RuntimeSettings::keyboardPlayer, std::string("player1"), std::string("player2"));
         CheckMember({ "input", "glyphs", "xbox360", "keyboard", "bad",
                         "auto, xbox, xbox360, xboxone, playstation, nintendo or keyboard", "--glyphs", "", false },
             &RuntimeSettings::glyphs, std::string("xbox360"), std::string("keyboard"));

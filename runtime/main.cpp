@@ -17,6 +17,7 @@
 #include "host/mouse_input.h"
 #include "host/pad_key.h"
 #include "host/pad_map.h"
+#include "host/player_devices.h"
 #include "host/portable.h"
 #include "host/portal.h"
 #include "host/sdl_hints.h"
@@ -555,9 +556,24 @@ int main(int argc, char** argv)
     mouseinput::Configure(settings, ::game::Current().mouseDefaults);
     auto wanted = [&](SDL_JoystickID id) { return settings.gamepad.empty() || IsChosenGamepad(id, settings.gamepad); };
     SDL_Gamepad* gamepad = nullptr;
-    SDL_Gamepad* secondGamepad = nullptr; // Player 2's: another pad than the first one, no keyboard
-    HostInput secondInput = input;
-    secondInput.keyboard = false;
+    SDL_Gamepad* secondGamepad = nullptr; // another pad than the first one: Player 2's unless the keyboard is a player
+    const playerdevices::Seats seats =
+        playerdevices::Assign(settings.keyboardPlayer, input.keyboard, input.gamepad, netplay::Enabled());
+    const bool split = playerdevices::Split(seats);
+    // The user the mouse's held actions and the Toy Box's pad filter go with.
+    const int keyboardUser = seats.user[1].keyboard ? 1 : 0, padUser = seats.user[1].pad == 0 ? 1 : 0;
+    if (split)
+        fprintf(
+            stderr, "[input] keyboard and mouse: Player %d; first gamepad: Player %d\n", keyboardUser + 1, padUser + 1);
+    HostInput userInput[MaxUsers];
+    auto makeUserInputs = [&] {
+        for (int user = 0; user < MaxUsers; user++)
+        {
+            userInput[user] = input;
+            userInput[user].keyboard = input.keyboard && seats.user[user].keyboard;
+        }
+    };
+    makeUserInputs();
     gpu::framestats::RegisterThread(gpu::framestats::Thread::Main, PlatformThreadCpuClock());
     while (true)
     {
@@ -614,7 +630,8 @@ int main(int argc, char** argv)
                      secondGamepad == nullptr && SDL_GetGamepadID(gamepad) != event.gdevice.which)
             {
                 secondGamepad = SDL_OpenGamepad(event.gdevice.which);
-                fprintf(stderr, "[input] second gamepad (Player 2) %s\n", GamepadText(event.gdevice.which).c_str());
+                fprintf(stderr, "[input] second gamepad (%s) %s\n",
+                    split ? "unused: the keyboard is a player" : "Player 2", GamepadText(event.gdevice.which).c_str());
             }
             if (event.type == SDL_EVENT_GAMEPAD_REMOVED && secondGamepad != nullptr &&
                 SDL_GetGamepadID(secondGamepad) == event.gdevice.which)
@@ -635,20 +652,30 @@ int main(int argc, char** argv)
         if (commands::Take(settings))
         {
             input = MakeHostInput(settings);
-            secondInput = input;
-            secondInput.keyboard = false;
+            makeUserInputs();
             mouseinput::Configure(settings, ::game::Current().mouseDefaults);
         }
-        input.raw = ToyboxWaitsForPadButton();
+        userInput[padUser].raw = ToyboxWaitsForPadButton();
         // The title gets no input while an overlay is open; physical pad shortcuts reserve their remap targets.
         mouseinput::Frame(window, ToyboxOverlayOpen(), ::game::InMenu(), ::game::Current().menuPointer);
-        GamepadState physical;
-        GamepadState state = ReadHostGamepad(input, gamepad, mouseinput::HeldActions(), &physical);
-        ToyboxFilterGamepad(state, &physical, &settings);
-        SetHostGamepad(state);
-        SetHostGamepad(ReadHostGamepad(secondInput, secondGamepad), 1, secondGamepad != nullptr);
-        SendRumble(0, gamepad, input.rumble[0]);
-        SendRumble(1, secondGamepad, input.rumble[1]);
+        SDL_Gamepad* const pads[] = { gamepad, secondGamepad };
+        SDL_Gamepad* userPad[MaxUsers] = {};
+        GamepadState state[MaxUsers], physical;
+        for (int user = 0; user < MaxUsers; user++)
+        {
+            const playerdevices::Seat& seat = seats.user[user];
+            userPad[user] = seat.pad >= 0 ? pads[seat.pad] : nullptr;
+            state[user] = ReadHostGamepad(userInput[user], userPad[user],
+                user == keyboardUser ? mouseinput::HeldActions() : nullptr, user == padUser ? &physical : nullptr);
+        }
+        ToyboxFilterGamepad(state[padUser], &physical, &settings);
+        // Split, the Toy Box's keys and the first gamepad drive the overlay: the other player stays out of the game.
+        if (split && ToyboxOverlayOpen())
+            state[1 - padUser] = {};
+        SetHostGamepad(state[0]);
+        SetHostGamepad(state[1], 1, seats.user[1].alwaysConnected || userPad[1] != nullptr);
+        SendRumble(0, userPad[0], input.rumble[0]);
+        SendRumble(1, userPad[1], input.rumble[1]);
         ToyboxUpdate();
         PresentDisplayFrame(); // paced by vsync
     }
