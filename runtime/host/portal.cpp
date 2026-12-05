@@ -51,6 +51,7 @@ namespace
     std::vector<OnlineFigure> g_onlineFigures;
     std::array<std::string, PortalSlotCount> g_onlinePlanned;
     std::array<uint8_t, PortalSlotCount> g_onlinePlayers{};
+    uint32_t g_onlinePlayerOne = 0; // the slots of Player 1's Skylander seat (not its vehicle)
     std::array<std::array<int, 2>, PortalSlotCount> g_onlineSlots{};
     uint64_t g_nextFigure = 0;
 
@@ -679,6 +680,7 @@ void PortalInit()
                     ++half, ++slot)
                 {
                     g_onlinePlayers[slot] = player;
+                    g_onlinePlayerOne |= player == 1 && seat.id.starts_with('p') ? uint32_t(1) << slot : 0;
                     g_onlineSlots[index][half] = slot;
                 }
             }
@@ -1113,12 +1115,13 @@ bool PortalApplyOnline(const netplay::FrameEvents& events)
                 replacements.push_back(std::move(replacement));
                 if (event.last)
                 {
-                    if (!g_emulated || !g_emulated->Replace(replacements))
+                    if (!g_emulated || !(host ? g_emulated->Replace(replacements)
+                                              : g_emulated->ReplaceAfter(g_onlinePlayerOne, std::move(replacements))))
                         return false;
                     replacements.clear();
                 }
             }
-            if (!replacements.empty())
+            if (!replacements.empty() || (host && !g_emulated->Flush(g_onlinePlayerOne)))
                 return false;
         }
     return true;
@@ -1136,6 +1139,10 @@ void PortalPeerLeft()
             g_emulated->Remove(slot);
             g_onlinePlanned[slot].clear();
         }
+    if (netplay::Hosting())
+        g_emulated->DropWaiting();
+    else if (!g_emulated->Flush(0))
+        fprintf(stderr, "[portal] the figures waiting for Player 1 cannot come in\n");
     for (auto& figure : g_onlineFigures)
         if (!figure.source.empty())
         {

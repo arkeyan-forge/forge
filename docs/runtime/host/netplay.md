@@ -515,6 +515,15 @@ swapper. The other player's seats stay visible and locked; changing or swapping 
 by session validation. Clear removes only the local player's seats. UI previews may show a queued local choice,
 but the guest sees it only at its scheduled frame.
 
+**The joiner is always Player 2.** The games pick their players themselves: Player 1 is the first pad pressed at the
+title ([input.md](../xbox360/input.md)) and the first figure to arrive ([portal.md](portal.md), "Which player"). So, on
+both computers at the same frame: the joiner's pad reaches the game connected but neutral until the host's pad has
+pressed a button once (`Session::Exchange`; the joiner sees "The host starts the game" meanwhile), and the joiner's
+portal changes wait, in order, until a Player 1 seat holds a figure (`PortalSlots::ReplaceAfter`; the joiner's Toy Box
+already shows its figure). When the host leaves, the waiting changes come in; when the joiner leaves, they are dropped.
+Tests: `ArkeyanNetplaySessionTest` (`JoinerWaitsForHost`), `ArkeyanPortalTest`. [?] A host press during the startup
+logos opens the pads early; a game back at its title mid-session is not checked.
+
 The authenticated protocol keeps the original hello and end layouts and extends frame packets:
 
 | Payload | Fields, little-endian |

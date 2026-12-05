@@ -851,6 +851,22 @@ int main()
     CHECK(LoadFigure(copy, copied) && copied == figure);
     SDL_RemovePath(copy.c_str());
 
+    // Online, the games number players in the order their figures arrive: the joiner's changes wait, in order, until
+    // a Player 1 slot holds a figure.
+    {
+        const uint32_t playerOne = 1; // slot 0
+        EmulatedPortal seats;
+        CHECK(seats.ReplaceAfter(playerOne, { { 1, CreateBlankFigure(14), {} } }) && !seats.Holds(1));
+        CHECK(seats.ReplaceAfter(playerOne, { { 1, std::nullopt, {} } }));
+        CHECK(seats.ReplaceAfter(playerOne, { { 2, CreateBlankFigure(16), {} } }) && !seats.Holds(2));
+        CHECK(seats.Replace({ { 0, CreateBlankFigure(0), {} } }) && seats.Flush(playerOne));
+        CHECK(seats.Holds(0) && !seats.Holds(1) && seats.Holds(2));
+        CHECK(seats.ReplaceAfter(playerOne, { { 1, CreateBlankFigure(14), {} } }) && seats.Holds(1));
+        EmulatedPortal alone; // the host left: the joiner's figures come in anyway
+        CHECK(alone.ReplaceAfter(playerOne, { { 1, CreateBlankFigure(14), {} } }) && !alone.Holds(1));
+        CHECK(alone.Flush(0) && alone.Holds(1));
+    }
+
     MixedChecks();
     RenumberChecks();
     CopyChecks();

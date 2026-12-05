@@ -4511,10 +4511,12 @@ namespace toybox
             DrawFps(model);
         const auto online = netplay::SessionStatus();
         const OnlineBanner banner = netplay::Online() ? OnlineBannerOf(online) : OnlineBanner::None;
-        if (netplay::Online() && banner == OnlineBanner::None && (online.backInSync || online.peerMenuOpen))
+        if (netplay::Online() && banner == OnlineBanner::None &&
+            (online.backInSync || online.peerMenuOpen || online.waitingForHost))
         {
-            const char* text =
-                online.backInSync ? L("Back in sync", "Synchronisation rétablie") : L("in the menu", "dans le menu");
+            const char* text = online.backInSync     ? L("Back in sync", "Synchronisation rétablie")
+                               : online.peerMenuOpen ? L("in the menu", "dans le menu")
+                                                     : L("The host starts the game", "L'hôte lance la partie");
             const float width = g_bold->CalcTextSizeA(14, FLT_MAX, 0, text).x + 24;
             Fill(ImVec2(18, 18), ImVec2(18 + width, 50), look::Colour::Surface, 0.85f);
             Text(g_bold, 14, ImVec2(30, 25), Look::Text, text);
