@@ -762,7 +762,7 @@ namespace
         const auto online = netplay::SessionStatus();
         bool visible = (netplay::SessionEndReason() != netplay::EndReason::None && !netplay::SessionContinues()) ||
                        model.open || !model.toast.empty() || !model.fps.empty() || gamemenu::Current().debugScreen ||
-                       (netplay::Online() && (online.peerMenuOpen || online.backInSync ||
+                       (netplay::Online() && (online.peerMenuOpen || online.backInSync || online.waitingForHost ||
                                                  toybox::OnlineBannerShown(online) || toybox::OnlineChipShown(online) ||
                                                  toybox::OnlineSlowChip(online) != netplay::SlowPc::None));
         if (!visible)

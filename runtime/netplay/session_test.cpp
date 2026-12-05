@@ -419,6 +419,43 @@ namespace
         link.time += 61000;
         Check(first.Stats().waitedFrames == 0 && first.Stats().waitMs == 0, "input waits expire after sixty seconds");
     }
+    // The games give Player 1 to the first pad pressed at the title: the joiner's presses reach both games only from
+    // the host's first press on, at the same frame.
+    void JoinerWaitsForHost()
+    {
+        using namespace netplay;
+        Link link;
+        auto hostConfig = Config(true), joinConfig = Config(false);
+        hostConfig.sendPaceUs = joinConfig.sendPaceUs = TightLoopPaceUs;
+        Session host(hostConfig, std::make_unique<Wire>(link, 0));
+        Session join(joinConfig, std::make_unique<Wire>(link, 1));
+        Check(host.WaitReady() && join.WaitReady(), "joiner gate session ready");
+        Check(join.Stats().waitingForHost && !host.Stats().waitingForHost, "the joiner waits for the host's press");
+        constexpr uint64_t frames = 120, firstPress = 50;
+        std::array<std::vector<InputFrame>, 2> seen{ std::vector<InputFrame>(frames), std::vector<InputFrame>(frames) };
+        auto play = [&](Session& session, size_t seat) {
+            for (uint64_t frame = 0; frame < frames; ++frame)
+            {
+                auto pad = Pad(frame, seat);
+                if (seat == 0 && frame < firstPress)
+                    pad.state = {};
+                Check(session.Exchange(frame, pad, seen[seat][frame]), "joiner gate exchange");
+            }
+        };
+        std::thread a([&] { play(host, 0); });
+        std::thread b([&] { play(join, 1); });
+        a.join();
+        b.join();
+        const uint64_t delay = host.Delay();
+        for (uint64_t frame = delay; frame < frames; ++frame)
+        {
+            Check(EncodeFrame(seen[0][frame]) == EncodeFrame(seen[1][frame]), "both games read the same gated pads");
+            Check(seen[0][frame][1].connected, "the waiting joiner's pad stays connected");
+            Check((seen[0][frame][1].state.buttons != 0) == (frame >= firstPress + delay),
+                "the joiner's presses start with the host's first");
+        }
+        Check(!join.Stats().waitingForHost, "the joiner no longer waits");
+    }
     // A dropped connection pauses both games and resumes on its own; after the wait the player is asked, and a peer
     // that answers but does not advance is waited for. With networkError the guest's own network is down: its sends
     // fail and its transport reports the error, as a Wi-Fi drop does, and the session still waits instead of ending.
@@ -1165,6 +1202,7 @@ int main()
     for (const auto text : { "", ":123", "::1:123", "[::1]", "host:0", "host:65536", "host:+2", "host:12x" })
         Check(!ParseEndpoint(text, endpointHost, port), "invalid endpoint refused");
     OnlineMenuAndStats();
+    JoinerWaitsForHost();
     Reconnection(false);
     Reconnection(true);
     AdaptiveDelay();

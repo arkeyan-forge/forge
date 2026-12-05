@@ -182,6 +182,7 @@ namespace netplay
         stats.frameAdvantage = m_advantage;
         stats.balanceSlows = m_balanceSlows;
         stats.peerMenuOpen = m_peerMenuOpen;
+        stats.waitingForHost = !m_config.hello.host && !m_hostPressed;
         stats.lost = m_lost;
         stats.rejected = m_rejected;
         const auto now = m_config.now();
@@ -534,6 +535,11 @@ namespace netplay
             const size_t seat = m_config.hello.host ? 0 : 1;
             pads[seat] = m_local[frame % m_local.size()].pad;
             pads[1 - seat] = m_remote[frame % m_remote.size()].pad;
+            // The games give Player 1 to the first pad pressed at the title: the joiner's wait for the host's first press.
+            // shortcut: a host press during the startup logos opens it early; gate on the title if players hit that.
+            m_hostPressed |= pads[0].state.buttons != 0;
+            if (!m_hostPressed)
+                pads[1].state = {};
             const uint64_t remoteEnd = m_remote[frame % m_remote.size()].events;
             if (remoteEnd < m_appliedEvent || remoteEnd - m_appliedEvent > MaxFrameEvents)
             {

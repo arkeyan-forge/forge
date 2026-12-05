@@ -49,6 +49,28 @@ public:
         }
         return true;
     }
+    // The games number players in the order their figures arrive: an online joiner's batch waits, in order, until a
+    // slot of first (a mask) holds a figure. Flush(0) applies the waiting batches whatever the slots hold. The caller
+    // serialises these calls.
+    bool ReplaceAfter(uint32_t first, std::vector<Replacement> replacements)
+    {
+        m_waiting.push_back(std::move(replacements));
+        return Flush(first);
+    }
+    bool Flush(uint32_t first)
+    {
+        bool arrived = !first;
+        for (int slot = 0; slot < SlotCount && !arrived; ++slot)
+            arrived = (first >> slot & 1) && Holds(slot);
+        if (!arrived)
+            return true;
+        for (const auto& batch : m_waiting)
+            if (!Replace(batch))
+                return false;
+        m_waiting.clear();
+        return true;
+    }
+    void DropWaiting() { m_waiting.clear(); }
 
     // Takes wanted if free, else the first free slot; -1 when full. An empty path keeps writes in memory.
     int Place(const FigureData& data, const std::string& path, int wanted = -1);
@@ -96,6 +118,7 @@ protected:
     std::mutex m_mutex;
     Slot m_slots[SlotCount];
     uint32_t m_reserved = 0;
+    std::vector<std::vector<Replacement>> m_waiting;
 };
 
 inline int PortalSlots::Place(const FigureData& data, const std::string& path, int wanted)

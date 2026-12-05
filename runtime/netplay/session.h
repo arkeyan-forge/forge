@@ -63,6 +63,7 @@ namespace netplay
         double waitMs = 0, sentPerSecond = 0, receivedPerSecond = 0, sentKB = 0, receivedKB = 0;
         uint32_t delay = 0;
         bool peerMenuOpen = false;
+        bool waitingForHost = false; // the joiner's presses wait for the host's first one
         bool repairing = false, backInSync = false, waiting = false;
         // No packet for lostMs: both games hold, the session keeps sending and resumes on the first packet back.
         bool connectionLost = false, askContinue = false;
@@ -178,6 +179,7 @@ namespace netplay
         Hello m_peer{};
         bool m_havePeer = false, m_ready = false, m_peerReady = false, m_notifiedEnd = false;
         bool m_stopping = false, m_established = false, m_menuOpen = false, m_peerMenuOpen = false;
+        bool m_hostPressed = false;
         uint64_t m_menuSequence = 0, m_rejected = 0, m_lost = 0, m_firstSequence = 0, m_uniqueReceived = 0;
         uint64_t m_goodChecks = 0, m_started = 0;
         std::array<Second, 60> m_seconds{};
