@@ -137,8 +137,9 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
   package and the texture; a scene group `{pkz, names}` the textures of one package. Racing's logo is
   `ICON_GameTitle_DA` in `FrontScreen.pkz` (512x256, CMPR then an I8 alpha: transparent around it); its scenes are its
   21 races' loading screens, `MENU_LoadingRace_<race>_D` in `Common.pkz` (640x480, the Wii's own size), and it has no
-  background (`games/racing/art.json`) [V]. Arkeyan Launcher has no reader for a Wii disc's image: at the disc
-  check it asks the kit's `Arkeyan-Builder --logo` and `--scenes` ([arkeyan-builder.md](../../tools/arkeyan-builder.md)).
+  background (`games/racing/art.json`) [V]. Arkeyan Launcher (0.10.0) reads them from the RVZ itself at the disc
+  check; the builder's `--logo` and `--scenes` remain ([arkeyan-builder.md](../../tools/arkeyan-builder.md)), and its
+  icon is fitted from that logo, as an Xbox game's.
   Not used: the channel banner (`opening.bnr`, the logo on a sky) and the front screen's own backdrop.
 - More compositions: `light_on_black` (a logo drawn opaque on black made transparent, `art::LightOnBlack`) and `feather`
   (a picture fading out from an ellipse to its edges, `art::Feather`: Imaginators' dashboard tile over its own sky).

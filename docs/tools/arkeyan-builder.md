@@ -28,7 +28,7 @@ This uses the builder's C++ linker; `tools/rso_link.py` remains the reference ([
 
 `--kit` defaults to Arkeyan-Builder's own folder; `--jobs` to what the CPU and memory allow (1 GB per compiler, 2 GB left free; [Compile memory](#compile-memory)); `--toolchain`
 is needed only for a Windows kit run on another OS (an llvm-mingw folder); on Windows and Linux it may also name an
-extracted compiler (llvm-mingw, zig) or the folder to cache the download in. A second run redoes only what changed. `--icon-only` makes the game's icon alone and stops (a check, no build). `Arkeyan-Builder --iso <disc> --menu-music <file.wav> [--kit <kit folder>]` decodes the game's main menu theme into a looping WAV and stops (Arkeyan Launcher's game page; [game_music.md](../runtime/host/game_music.md); the kit's Arkeyan-Builder links the static FFmpeg for it). `Arkeyan-Builder --iso <disc> --logo <file.png> [--kit <kit folder>]` writes the game's logo as its manifest gives it and stops; `--scenes <list.txt>` writes its scenes as `<name>.png` beside the list, and their names in it (Arkeyan Launcher asks it for a Wii disc, which it cannot read itself; [game_art.md](../runtime/host/game_art.md)).
+extracted compiler (llvm-mingw, zig) or the folder to cache the download in. A second run redoes only what changed. `--icon-only` makes the game's icon alone and stops (a check, no build). `Arkeyan-Builder --iso <disc> --menu-music <file.wav> [--kit <kit folder>]` decodes the game's main menu theme into a looping WAV and stops (Arkeyan Launcher's game page; [game_music.md](../runtime/host/game_music.md); the kit's Arkeyan-Builder links the static FFmpeg for it). `Arkeyan-Builder --iso <disc> --logo <file.png> [--kit <kit folder>]` writes the game's logo as its manifest gives it and stops; `--scenes <list.txt>` writes its scenes as `<name>.png` beside the list, and their names in it (Arkeyan Launcher before 0.10.0 asked it for a Wii disc's; [game_art.md](../runtime/host/game_art.md)).
 `--hd-textures off|2x|auto` (optional, off when absent) doubles the game's textures from the player's disc into the pack
 folder `<game data>/textures-hd/` after the build, or alone when there is no `--out`; a rerun with the same disc and
 mode is a no-op, `off` removes the folder ([hd_textures.md](hd_textures.md)).
@@ -60,7 +60,7 @@ After a successful rebuild and signing, Arkeyan-Builder removes the old executab
 keep the old install; settings, saves and launcher shortcuts stay in place. Recorded old paths resolve to the new
 filename beside them until the launcher records the rebuild.
 
-**The game's icon.** The same recipe applies to all six Xbox games: the disc's title logo (`art::ReadLogo`),
+**The game's icon.** The same recipe applies to every game, Racing included: the disc's title logo (`art::ReadLogo`),
 cropped at alpha greater than 16, centred on transparency with a margin of 1/24 of the square's size.
 Each size is rendered from the original with area averaging in premultiplied colour.
 Arkeyan-Builder writes the family beside the built game: `game_icon.png` (512 px), `game_icon.ico`
@@ -191,8 +191,8 @@ the objects with `commands/racing/link.args` and the kit's prebuilt Wii host. Th
 are embedded in the builder. `runtime=Skylanders SuperChargers Racing` in `game.txt` names the installed executable
 (and its macOS bundle). A successful link emits `@done <path>` without running the game. Compiler setup and downloads
 use the same platform toolchain as Xbox installs. There are no shader, movie-capture or code-layout-record steps;
-Wii icon, menu music and HD texture extraction are unsupported. macOS uses the kit's neutral bundle icon; Windows
-links without the Xbox icon resource step.
+Menu music and HD texture extraction are unsupported. Its icon is the Xbox games' (below), from the logo its
+manifest names in its disc's packages; the window loads the PNG as an Xbox game's.
 
 Compilation and linking use the common freshness keys: changes to generated headers, the gather header or compile
 flags rebuild the affected objects; a changed runtime library or link template relinks. Complete unchanged results
