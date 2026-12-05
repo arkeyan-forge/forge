@@ -7,7 +7,7 @@ The manifest is `games/imaginators/art.json` (names only; the reader is SuperCha
 ## Where they are [V]
 | What | Archive | Entry | Result |
 |---|---|---|---|
-| Logo | `nxeart` (the dashboard's STFS package) | `nxeslot.jpg`, `compose: feather` | the logo on its night sky, faded at its edges; the launcher shows a downloaded clean logo instead (`logo_download`, Wikimedia Commons, CC BY-SA 4.0) |
+| Logo | `nxeart` (the dashboard's STFS package) | `nxeslot.jpg`, `compose: feather` | the logo on its night sky, faded at its edges |
 | Background | `nxeart` | `nxebg.jpg` | 1920x1080, the dashboard's night sky with light streaks; also the only scene |
 | Portraits | `archives/toycollectionmaterials.pak` | `materialInstances/ToyCollection/Collection_<Toy>_<Variant>.igz` | **565** |
 | Menu theme | `archives/inter_streamed_bank.pak` | `mu_main_menu_2016_apm_heroes_all.wav,0,48000,kDefaultFormat,40,1,0,1` | 43.9 s, 48 kHz stereo, mean -15 dB, peak -0.2 dB |
