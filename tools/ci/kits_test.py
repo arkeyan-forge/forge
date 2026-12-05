@@ -1,15 +1,18 @@
 """Archive and draft-release checks with invented files and a fake release service; no network or programs run."""
+import gzip
 import hashlib
 import importlib.util
 import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
 import zipfile
+import zlib
 
 SPEC = importlib.util.spec_from_file_location("kits", Path(__file__).with_name("kits.py"))
 kits = importlib.util.module_from_spec(SPEC)
@@ -145,6 +148,26 @@ class Kits(unittest.TestCase):
         for text in ("a pointer read as fQLO@ and qlo.\n", "zorbos unzorbo zorbo_x\n", "the qlo key\n"):
             result = run(text)
             self.assertEqual(result.returncode, 0, text + result.stderr)
+
+    def test_kit_scan_reads_archives_unpacked_only(self):
+        scan = Path(__file__).parents[1] / "kit_scan.sh"
+        kit = self.root / "scan-kit"
+        kit.mkdir()
+
+        def run(data):
+            (kit / "source.tar.gz").write_bytes(data)
+            environment = dict(os.environ, KIT_SCAN_USER="qlo", KIT_SCAN_WORDS=str(self.root / "no-words.txt"))
+            return subprocess.run(["sh", str(scan), str(kit)], env=environment, capture_output=True, text=True)
+
+        # Bytes only the compressed file holds, as random ones would: a gzip header's comment, which gzip -dc drops.
+        clean = b"nothing personal\n"
+        deflate = zlib.compressobj(wbits=-15)
+        header = b"\x1f\x8b\x08\x10" + bytes(6) + b"/qlo/\0"
+        body = deflate.compress(clean) + deflate.flush()
+        result = run(header + body + struct.pack("<II", zlib.crc32(clean), len(clean)))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        users = "Us" + "ers"  # split: the tree's own scan refuses a home path written whole
+        self.assertEqual(run(gzip.compress(f"built in /{users}/qlo/forge\n".encode())).returncode, 1)
 
     def test_destination_and_checksum_validation(self):
         for tag in ("v1.2.3", "v1.2.3b1", "v1.2.3b10", "v1.2.3-beta.1"):

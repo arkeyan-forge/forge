@@ -1,7 +1,8 @@
 #!/bin/sh
 # Fails if anything personal is in a kit: the build machine's user or paths, names from a local list, e-mail
 # addresses. Binaries are read with strings (UTF-16 text too: NULs removed), text with grep,
-# and compressed archives (the corresponding-source tarballs) are decompressed first. Names of files count as well.
+# and compressed archives (the corresponding-source tarballs) only decompressed: their compressed bytes are random, and
+# read as text they spell a short user name by chance. Names of files count as well.
 # A kit's files.sha256 (tools/make_kit.sh) must list exactly its other files, with their hashes.
 #
 #   tools/kit_scan.sh <kit dir>
@@ -63,8 +64,8 @@ while IFS= read -r f; do
     case "$f" in
     *.tar.gz) scan_stream "$f" gzip -dc "$f" ;;
     *.tar.xz) scan_stream "$f" xz -dc "$f" ;;
+    *) scan_stream "$f" cat "$f" ;;
     esac
-    scan_stream "$f" cat "$f"
 done < "$tmp/files"
 
 # The kit's file list (tools/make_kit.sh), when it has one: every other file named once, each with its hash.
