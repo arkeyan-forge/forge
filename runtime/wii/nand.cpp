@@ -1,4 +1,5 @@
 #include "wii/nand.h"
+#include "host/collection/save_backup.h"
 #include <algorithm>
 #include <system_error>
 
@@ -110,6 +111,8 @@ namespace wii::nand
             return NotFound;
         if (fs::is_directory(host, error) && !fs::is_empty(host, error))
             return NotEmpty;
+        if (!fs::is_directory(host, error) && !KeepBackup(path, host.parent_path()))
+            return Failed;
         return fs::remove(host, error) ? Ok : Failed;
     }
 
@@ -125,9 +128,13 @@ namespace wii::nand
             return NotFound;
         if (fs::exists(target, error))
         {
-            if (fs::is_directory(target, error) != fs::is_directory(source, error))
+            const bool folder = fs::is_directory(target, error);
+            if (folder != fs::is_directory(source, error))
                 return Invalid;
-            fs::remove_all(target, error); // a rename replaces what was there
+            if (!KeepBackup(to, folder ? target : target.parent_path()))
+                return Failed;
+            if (folder) // a file is renamed over in one step: a crash leaves the old save or the new one
+                fs::remove_all(target, error);
         }
         fs::rename(source, target, error);
         return error ? Failed : Ok;
@@ -192,6 +199,8 @@ namespace wii::nand
             return NotFound;
         if (fs::is_directory(host, error))
             return Invalid;
+        if ((mode & 2) != 0 && !KeepBackup(path, host.parent_path()))
+            return Failed;
         std::FILE* file = std::fopen(host.string().c_str(), (mode & 2) != 0 ? "r+b" : "rb");
         if (file == nullptr)
             return Failed;
@@ -211,6 +220,18 @@ namespace wii::nand
             return false;
         const bool written = std::fwrite(data.data(), 1, data.size(), file) == data.size();
         return std::fclose(file) == 0 && written;
+    }
+
+    bool FileSystem::KeepBackup(const std::string& path, const fs::path& folder) const
+    {
+        if (m_saves.empty() || path.rfind("/title/", 0) != 0) // the game's saves only, not /tmp or the console's files
+            return true;
+        const savebackup::Backup backup = savebackup::BackupFolder(m_saves, folder);
+        if (!backup.ok)
+            fprintf(stderr, "[saves] backup failed: %s\n", backup.error.c_str());
+        else if (backup.copied)
+            fprintf(stderr, "[saves] backup %s\n", backup.stamp.c_str());
+        return backup.ok;
     }
 
     bool FileSystem::Exists(const std::string& path)

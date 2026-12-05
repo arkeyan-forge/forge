@@ -1,5 +1,6 @@
 #include "launch.h"
 #include "host/collection/datadir.h"
+#include "host/collection/save_backup.h"
 #include "host/env.h"
 #include "memory.h"
 #include "platform/platform.h"
@@ -78,8 +79,8 @@ namespace
         return value != found->second.end() ? value->second : std::string();
     }
 
-    bool LoadGame(const char* path, const std::filesystem::path& nandFolder, const wii::ConsoleSettings& console,
-        uint8_t*& base, uint32_t& entry)
+    bool LoadGame(const char* path, const std::filesystem::path& nandFolder, const std::filesystem::path& saves,
+        const wii::ConsoleSettings& console, uint8_t*& base, uint32_t& entry)
     {
         DiscFileSystem& disc = g_disc;
         const disc::WiiDisc* wii = disc.Open(path) ? disc.Wii() : nullptr;
@@ -152,7 +153,7 @@ namespace
         uint64_t title = 0;
         for (size_t i = 0x18C; i < 0x194; i++)
             title = title << 8 | tmd[i];
-        g_nand = std::make_unique<wii::nand::FileSystem>(nandFolder);
+        g_nand = std::make_unique<wii::nand::FileSystem>(nandFolder, saves);
         if (!wii::PrepareNand(*g_nand, title, console, char(info.discHeader[3])))
         {
             fprintf(stderr, "[wii] %s: the NAND folder could not be made\n", datadir::Text(nandFolder).c_str());
@@ -214,7 +215,7 @@ int main(int argc, char** argv)
         wii::LanguageOf(language != nullptr ? std::string(language) : GameSetting(config, ARKEYAN_GAME_ID, "language"));
     uint8_t* base = nullptr;
     uint32_t entry = 0;
-    if (!LoadGame(datadir::Text(paths.disc).c_str(), paths.nand, console, base, entry))
+    if (!LoadGame(datadir::Text(paths.disc).c_str(), paths.nand, paths.saves, console, base, entry))
         return 1;
     g_base = base;
     wii::portal::Start();
@@ -222,6 +223,8 @@ int main(int argc, char** argv)
     wii::glyphs::Configure(GameSetting(config, std::string(ARKEYAN_GAME_ID) + ".input", "glyphs"));
     if (!wii::video::Start(ARKEYAN_WINDOW_TITLE, base))
         return 1;
+    if (!paths.saves.empty()) // the launcher refuses to restore or delete the saves while the game runs
+        savebackup::SetGameRunning(true, paths.saves);
     // The game's first thread, on a host stack deep enough for the translated code's calls.
     PlatformStartThread(64 << 20, [base, entry] {
         wii::os::StartProcessor();
@@ -247,6 +250,8 @@ int main(int argc, char** argv)
     // ended in an abort). The NAND's files are written as the game writes them; only the logs need flushing.
     const int code = g_stop ? g_stopCode : 0;
     wii::gx::Queue().Shutdown();
+    if (!paths.saves.empty())
+        savebackup::SetGameRunning(false, paths.saves);
     fflush(nullptr);
     std::_Exit(code);
 }

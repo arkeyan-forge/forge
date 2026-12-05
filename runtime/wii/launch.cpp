@@ -26,9 +26,9 @@ namespace wii
             if (const auto section = config.find(std::string(game)); section != config.end())
                 if (const auto iso = section->second.find("iso"); iso != section->second.end())
                     paths.disc = datadir::FromText(iso->second);
-            const auto saves = savebackup::Root(game);
-            if (!saves.empty())
-                paths.nand = saves / "nand";
+            paths.saves = savebackup::Root(game);
+            if (!paths.saves.empty())
+                paths.nand = paths.saves / "nand";
         }
         std::error_code status;
         if (paths.disc.empty() || !std::filesystem::is_regular_file(paths.disc, status))

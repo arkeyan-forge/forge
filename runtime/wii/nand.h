@@ -57,7 +57,10 @@ namespace wii::nand
     class FileSystem
     {
     public:
-        explicit FileSystem(std::filesystem::path root) : m_root(std::move(root)) {}
+        // `saves`: the folder whose backups keep the game's files before they change (save_backup.h); empty, none.
+        explicit FileSystem(std::filesystem::path root, std::filesystem::path saves = {})
+            : m_root(std::move(root)), m_saves(std::move(saves))
+        {}
 
         bool CreateRoot(); // the host folder the NAND lives in, made when missing
         int32_t CreateFolder(const std::string& path);
@@ -79,6 +82,11 @@ namespace wii::nand
         bool HostPath(const std::string& path, std::filesystem::path& out) const;
 
     private:
+        // The version of the game's files in `folder` not yet kept, before a change to `path`; false when it could not
+        // be kept, and the change must not happen.
+        bool KeepBackup(const std::string& path, const std::filesystem::path& folder) const;
+
         std::filesystem::path m_root;
+        std::filesystem::path m_saves;
     };
 }
