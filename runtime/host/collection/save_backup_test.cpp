@@ -310,6 +310,15 @@ namespace
         Write(LockFile(saves), "999999999\n");
         CHECK(!GameRunning(saves));
         CHECK(!fs::exists(LockFile(saves)));
+
+        // Another copy's marker stays when this one stops; an unreadable marker is obeyed only while it is new.
+        Write(LockFile(saves), "1\n");
+        SetGameRunning(false, saves);
+        CHECK(fs::exists(LockFile(saves)));
+        Write(LockFile(saves), "");
+        CHECK(GameRunning(saves));
+        fs::last_write_time(LockFile(saves), fs::file_time_type::clock::now() - std::chrono::minutes(1));
+        CHECK(!GameRunning(saves) && !fs::exists(LockFile(saves)));
         printf("Running: restore refused while the game's marker is alive, dropped once it is gone\n");
     }
 }
