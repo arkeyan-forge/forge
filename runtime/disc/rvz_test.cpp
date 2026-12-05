@@ -519,8 +519,22 @@ int main(int argc, char** argv)
         HashDisc(crafted, stored);
         EXPECT(Write(root / "fst.rvz", MakeRvz(crafted, stored, junkA, junkB)));
         EXPECT(Write(root / "plain.iso", Bytes(4096, 0)));
+        // Sizes no file this small holds, with the header's hashes made to match: refused before any allocation.
+        auto craft = [&](size_t at, uint32_t value) {
+            Bytes file = rvz;
+            Put32(file, at, value);
+            const disc::Sha1Digest header2 = disc::Sha1::Of(&file[0x48], 0xDC);
+            memcpy(&file[16], header2.data(), 20);
+            const disc::Sha1Digest header1 = disc::Sha1::Of(file.data(), 0x34);
+            memcpy(&file[0x34], header1.data(), 20);
+            return file;
+        };
+        EXPECT(Write(root / "header2size.rvz", craft(12, 0xFFFFFFF0)));
+        EXPECT(Write(root / "entrysize.rvz", craft(0x48 + 0x94, 0x01000000)));
+        EXPECT(Write(root / "tablesize.rvz", craft(0x48 + 0xC0, 0xFFFFFFF0)));
 
-        for (const char* name : { "header.rvz", "cut.rvz", "bzip2.rvz", "fst.rvz" })
+        for (const char* name :
+            { "header.rvz", "cut.rvz", "bzip2.rvz", "fst.rvz", "header2size.rvz", "entrysize.rvz", "tablesize.rvz" })
         {
             disc::WiiDisc wii;
             std::string error;
