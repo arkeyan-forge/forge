@@ -148,6 +148,9 @@ namespace
         CHECK(!Json::Parse("{\"a\": 1,}", json, error) && error.find("line 1") == 0);
         CHECK(!Json::Parse("[1, 2]\n x", json, error) && error.find("line 2") == 0);
         CHECK(!Json::Parse("\"open", json, error));
+        // Saved again, these would write "inf" or "nan", which no JSON reader takes back.
+        CHECK(!Json::Parse("[1e400]", json, error) && !Json::Parse("[-inf]", json, error));
+        CHECK(!Json::Parse("[-nan]", json, error));
         Json object = Json::Object();
         object.Set("k", 1);
         object.Set("k", "two");

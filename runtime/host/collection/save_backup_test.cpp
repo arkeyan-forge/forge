@@ -134,6 +134,13 @@ namespace
         Backup second = BackupFile(saves, global, "20261010-130000", false);
         CHECK(first.ok && second.ok && first.stamp == "20261010-130000" && second.stamp == "20261010-130000-2");
         CHECK(Read(first.path) == "two version" && Read(second.path) == "three version");
+        // The tenth change in one second: listed, restorable and rotated like the others.
+        CHECK(IsStamp("20261001-100000-10") && IsStamp("20261001-100000-99"));
+        CHECK(!IsStamp("20261001-100000-0") && !IsStamp("20261001-100000-01"));
+        Write(BackupRoot(saves) / "20261001-100000-10" / "00000002" / "Skylanders - Global Data" / "GLOBAL.DAT", "ten");
+        CHECK(HasStamp(List(saves), "20261001-100000-10"));
+        CHECK(RestoreBackup(saves, "20261001-100000-10").ok && Read(global) == "ten");
+        CHECK(!HasStamp(List(saves), "20261001-100000-10")); // the restore rotates last: older than a week
         printf("Rotation: the last 10 plus the newest of each of the last 7 days, a second change in its own folder\n");
     }
 
