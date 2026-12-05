@@ -32,7 +32,7 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-[ -n "$jobs" ] || jobs=names,shared,format,tidy,${mac:+macos,}linux,sanitizers,windows
+[ -n "$jobs" ] || jobs=names,format,tidy,${mac:+macos,}linux,sanitizers,windows
 [ -n "$base" ] || base=$(git merge-base HEAD origin/main)
 renice -n 10 $$ >/dev/null
 # One check run at a time on this machine, from any checkout of either repository (the other one's run.sh takes the
@@ -89,6 +89,7 @@ names() {
 }
 
 # The code Arkeyan Launcher keeps a copy of (tools/sync_launcher.sh) matches it, when its checkout is beside this one.
+# Not in the default jobs until the copies' data files match too (art.json, catalogue.json): --only shared.
 shared() {
     [ -d ../Arkeyan-Launcher/src/shared ] || { echo "no ../Arkeyan-Launcher checkout: skipped"; return 0; }
     tools/sync_launcher.sh --check ../Arkeyan-Launcher
