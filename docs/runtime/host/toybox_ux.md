@@ -98,8 +98,9 @@ the pad reaches the other pages through the panel (LB / RB stay the seats here).
   level for this game and its bar, gold and play time, last played, where it sits; actions below.
 - **One card** (2026-11-20; launcher issue 189): the picture in the middle, the name below it, the level line below the
   name, after the figure's type as text (`Giant · Level 15`; `Trap Master`, `SuperCharger`, `Sensei`, `Mini`,
-  `Swapper`); top left the element's icon from a disc (a disc in its colour until one is read) and below it the icon of the type
-  that differs between figures of one category: a swapper's bottom movement, a Sensei's or a made crystal's battle
+  `Swapper`); top left the element's icon from a disc (a disc in its colour until one is read; a swapper whose halves
+  differ cuts it from top right to bottom left, the top's element above, the bottom's below, `split_icon.h`) and below
+  it the icon of the type that differs between figures of one category: a swapper's bottom movement, a Sensei's or a made crystal's battle
   class, a vehicle's or a SuperCharger's ride (Wheels, Waves, Wings), a Trap Master's T, a Giant's or a
   Mini's mark; top right the
   badges: the seat tag or padlock, then the favourite star. No variant badge: the variant is in the name. The Add
