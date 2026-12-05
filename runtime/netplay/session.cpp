@@ -1017,7 +1017,7 @@ namespace netplay
                 m_pingSamples[m_pingSamplesCount++ % m_pingSamples.size()] = { m_config.now(), m_rtt };
                 ++m_pings;
                 ++m_ping;
-                m_pingStart = m_config.now();
+                m_pingSent = false;
                 if (!m_ready && m_pings == 5)
                     SetDelay(m_config.delay ? m_config.delay : ChooseDelay(m_rtt, m_config.hello.fps));
             }
@@ -1196,9 +1196,9 @@ namespace netplay
                 if (m_failure.reason == EndReason::None &&
                     ((m_config.hello.host && !m_ready) || (m_ready && m_config.now() - m_lastPingSent >= 1000)))
                 {
-                    if (m_ready)
+                    if (!m_pingSent)
                     {
-                        ++m_ping;
+                        m_pingSent = true;
                         m_pingStart = m_config.now();
                     }
                     m_lastPingSent = m_config.now();
