@@ -28,7 +28,8 @@
 # builds. The Linux kit is built in Docker (tools/linux/kit.Dockerfile, in an image of the Docker host's architecture:
 # zig's clang cross-compiles for x86-64 and glibc 2.34, the compiler the player's Arkeyan-Builder downloads), KIT_DEPS
 # mounted. JOBS (default 6) sets the parallelism.
-# The platforms share the submodule patches, the public headers (build-kit-abi/, .scratch/abi/) and the FFmpeg source:
+# The platforms share the submodule patches, the public headers (build-kit-abi/, .scratch/abi/), the FFmpeg source and
+# its archive without tests (in $KIT_DEPS/ffmpeg/work):
 # `prepare` makes them once, and a KIT_PREPARED=1 run reuses them instead of writing them again, so that several
 # platforms can be built at the same time (tools/ci/kits_local.sh).
 # KIT_CCACHE=1 (ccache, below) reuses earlier compiles.
@@ -224,6 +225,24 @@ build_tools() { # <build dir> <extra C++ flags for XenosRecomp> <cmake args...>
     nice ninja -C "$b/xenos" -j"$jobs" XenosRecomp > "$b/xenos-build.log" 2>&1 || { tail -30 "$b/xenos-build.log"; exit 1; }
 }
 
+# The FFmpeg source as released, but for tests/ (fate reference data: not part of the library, and it holds names
+# that have no place in a kit). The build script downloads and checks the original, by its SHA-256. Made once for every
+# kit (xz takes half a minute on one core), and kept: after a change to what it leaves out, delete it.
+ffmpeg_archive=$deps/ffmpeg/work/ffmpeg-8.1.2-without-tests.tar.xz
+ffmpeg_source() {
+    [ ! -f "$ffmpeg_archive" ] || return 0
+    ffsrc=$deps/ffmpeg/work/ffmpeg-8.1.2.tar.xz
+    [ -f "$ffsrc" ] || FFMPEG_WORK=$deps/ffmpeg/work tools/ffmpeg/build.sh source
+    # Written aside, then moved: an interrupted run leaves no half archive for the next kits.
+    part=$ffmpeg_archive.$$
+    if tar --version 2>/dev/null | grep -q GNU; then # the Linux kit image: GNU tar has no @archive input
+        xz -dc "$ffsrc" | tar --delete --wildcards 'ffmpeg-8.1.2/tests' | xz > "$part"
+    else
+        tar -cJf "$part" --exclude 'ffmpeg-8.1.2/tests' "@$ffsrc"
+    fi
+    mv "$part" "$ffmpeg_archive"
+}
+
 # The platform-independent part of a kit.
 assemble() { # <build dir> <kit dir> <platform>
     b=$1
@@ -255,15 +274,8 @@ assemble() { # <build dir> <kit dir> <platform>
     # so binutils' disassembler (GPL), which nothing builds any more, is left out of the archive.
     cp LICENSE THIRD_PARTY_NOTICES.md "$kit/licenses/"
     cp tools/ffmpeg/build.sh "$kit/licenses/ffmpeg-build.sh"
-    # The FFmpeg source as released, but for tests/ (fate reference data: not part of the library, and it holds names
-    # that have no place in a kit). The build script downloads and checks the original, by its SHA-256.
-    ffsrc=$deps/ffmpeg/work/ffmpeg-8.1.2.tar.xz
-    [ -f "$ffsrc" ] || FFMPEG_WORK=$deps/ffmpeg/work tools/ffmpeg/build.sh source
-    if tar --version 2>/dev/null | grep -q GNU; then # the Linux kit image: GNU tar has no @archive input
-        xz -dc "$ffsrc" | tar --delete --wildcards 'ffmpeg-8.1.2/tests' | xz > "$kit/licenses/ffmpeg-8.1.2-without-tests.tar.xz"
-    else
-        tar -cJf "$kit/licenses/ffmpeg-8.1.2-without-tests.tar.xz" --exclude 'ffmpeg-8.1.2/tests' "@$ffsrc"
-    fi
+    ffmpeg_source
+    cp "$ffmpeg_archive" "$kit/licenses/"
     git -C thirdparty/XenonRecomp archive --format=tar.gz --prefix=XenonRecomp/ -o "$kit/licenses/XenonRecomp-source.tar.gz" HEAD \
         -- . ":(exclude)thirdparty/disasm/ppc-dis.c" ":(exclude)thirdparty/disasm/disasm.c" \
         ":(exclude)thirdparty/disasm/dis-asm.h" ":(exclude)thirdparty/disasm/ppc.h" ":(exclude)thirdparty/disasm/CMakeLists.txt"
@@ -578,9 +590,11 @@ for platform in $platforms; do
         finish "$kit" linux
         ;;
     prepare)
-        # The submodule patches (each configure applies them otherwise) and the FFmpeg source; the headers are above.
+        # The submodule patches (each configure applies them otherwise), the FFmpeg source and its archive for the kits;
+        # the headers are above.
         cmake -P cmake/patches.cmake
         FFMPEG_WORK=$deps/ffmpeg/work tools/ffmpeg/build.sh source
+        ffmpeg_source
         ;;
     *)
         echo "usage: $0 [windows] [macos] [linux] [prepare]" >&2
