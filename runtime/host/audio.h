@@ -31,6 +31,15 @@ bool HostAudioActive();
 // Frames waiting in the output queue; the audio driver paces itself on this so the device is the clock.
 uint32_t HostAudioQueuedFrames();
 
+// Online the frame hands the device all its audio frames at once (kernel/audio.cpp), so a late frame would leave it
+// nothing to play: when its queue is empty, ~64 ms of silence go first; above ~128 ms (under the XAudio2 voice's ring
+// of 32) a frame is dropped, so the sound does not drift late. Returns the silent frames to queue first, -1 to drop.
+constexpr uint32_t AudioOnlineReserve = 12, AudioOnlineMost = 24;
+constexpr int32_t AudioOnlineSilenceBefore(uint32_t queued)
+{
+    return queued == 0 ? int32_t(AudioOnlineReserve) : queued > AudioOnlineMost ? -1 : 0;
+}
+
 // The debug screen (kernel/audio.cpp): the times the device's queue was found empty since the start, and the game's
 // audio clients (XAudio's render driver clients) playing now.
 uint32_t AudioUnderruns();

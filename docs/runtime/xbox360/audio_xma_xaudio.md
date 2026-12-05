@@ -31,6 +31,11 @@ Wwise (Lux)  --voices-->  XAudio2 (XDK) --render driver client--> kernel/audio.c
   period (1/64 per frame away from **6 queued frames ~32 ms**). Bursts break titles that read XAudio2's `SamplesPlayed` as
   the cursor of a looping buffer: **[Giants]** mixes into a looping 1024-sample voice and uses `SamplesPlayed mod 1024`;
   refilling the device queue 4 frames at a time froze that cursor and the loop replayed (75.8% repeated output).
+- **Online** (cooperative netplay) the frame grants its periods at the flip and the driver renders them at once, so the
+  device gets each frame's sound in one burst. Without a reserve, a burst a few ms late left it nothing to play; now
+  12 frames of silence (~64 ms) go first whenever its queue is empty (an underrun on the debug screen, after the
+  first), and a frame is dropped while it holds more than 24 (~128 ms, under the XAudio2 voice's 32 buffers), so the
+  sound does not drift late (`AudioOnlineSilenceBefore` in `host/audio.h`, `ArkeyanAudioReserveTest`).
 - `XAudioUnregisterRenderDriverClient` takes the client's **recursive** mutex, so a callback in progress finishes first (the
   console guarantees no callback outlives it; a client may unregister from its own callback).
 - `XAudioGetSpeakerConfig` -> `0x00010001` in 5.1, `0x00000001` in stereo (below); `XAudioGetVoiceCategoryVolume` -> 1.0f;

@@ -807,6 +807,10 @@ target_include_directories(ArkeyanAudioDeviceTest PRIVATE .)
 add_executable(ArkeyanSpeakersTest host/speakers_test.cpp)
 target_include_directories(ArkeyanSpeakersTest PRIVATE .)
 
+# The online audio reserve: silence first on an empty device queue, a frame dropped past the cap (no audio device): ./ArkeyanAudioReserveTest
+add_executable(ArkeyanAudioReserveTest host/audio_reserve_test.cpp)
+target_include_directories(ArkeyanAudioReserveTest PRIVATE .)
+
 # The Toy Box link: its messages and the game's end on the loopback, with a fake window (no game data needed): ./ArkeyanToyboxLinkTest
 add_executable(ArkeyanToyboxLinkTest host/toybox_link_test.cpp host/toybox_link.cpp host/toybox_remote.cpp host/toybox_socket.cpp
     host/collection/presence.cpp)
