@@ -14,7 +14,7 @@ then the defaults.** (The older `SKY_*` and `SSA_*` names, such as `SKY_LANGUAGE
 At startup the effective configuration is logged on one line, for example:
 
 ```
-[settings] scale auto, vsync 0, fullscreen, anisotropy 16, fps limit 30, intro movies played, input keyboard, gamepad first, keys default, glyphs auto, language en, voices game
+[settings] scale auto, vsync 0, fullscreen, anisotropy 16, fps limit 30, intro movies played, input keyboard, keyboard player shared, gamepad first, keys default, glyphs auto, language en, voices game
 ```
 
 A bad value (out of range, unknown key name) is reported as `[settings] <source>: <key>=<value> is not ...; ignored`
@@ -49,6 +49,7 @@ Options take their value as the next argument or after `=` (`--scale 3`, `--scal
 | (settings file only) | d3d12, vulkan | d3d12 | `[<game id>.video] gpu_backend` (`[video]` too, the game's section wins) [Windows]: the graphics API, tried first; when it makes no device (or the shader cache has no DXIL, for D3D12) the game starts the other and logs why (`[gpu] D3D12 did not start (no device was created): trying Vulkan`). `ARKEYAN_GPU_BACKEND=d3d12\|vulkan` forces one, with no fallback. When D3D12 shows nothing at the start, the game writes `vulkan` here and `gpu_backend_note` (why, for the launcher) and restarts once (0.9.6). Ignored on macOS, Linux and Xbox. The launcher's Video tab (Windows only) and the F3 menu set it ([plume_backends.md](../runtime/gpu/plume_backends.md)) |
 | `--input D` | auto, keyboard, gamepad | auto | `[input] device` |
 | `--gamepad KEY` | pad key (`--list-gamepads`) | the first one | `[input] gamepad` |
+| `--keyboard-player P` | shared, player1, player2 | shared | `[input] keyboard_player`: `shared` gives the keyboard and the mouse to Player 1 with the first gamepad; `player1` or `player2` makes them a player of their own and the first gamepad the other one, so two people play with one gamepad. Needs `device` auto; online play shares ([input.md](../runtime/xbox360/input.md), "Two players") |
 | `--key ACTION=KEY` | SDL scancode name: a key's **place** (`W` is where a US keyboard prints W, Z on AZERTY) | see below | `[input] key_<action>`, then `[<game id>.input] key_<action>` (Arkeyan Launcher's per-game keys; the game's section wins) |
 | `--pad BUTTON=BUTTON` | a pad button, or `none`: `rb=b` makes RB do B's job | every button its own | `[<game id>.input] pad_<button>` (Arkeyan Launcher's Controller tab; `[input] pad_<button>` too, the game's section wins). Buttons: `a b x y lb rb lt rt start back ls rs dpad_up dpad_down dpad_left dpad_right` |
 | `--rumble S` | off, low, normal, strong | normal | `[<game id>.input] rumble_p1` / `rumble_p2` (Player 1, Player 2; `[input]` too): the strength of the vibration the game asks for ([input.md](../runtime/xbox360/input.md), "Remapping and rumble") |

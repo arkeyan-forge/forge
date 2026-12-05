@@ -189,6 +189,14 @@ namespace
             return true;
         }
 
+        bool KeyboardPlayer(const std::string& source, const std::string& value)
+        {
+            if (value != "shared" && value != "player1" && value != "player2")
+                return Warn(source, "keyboard_player", value, "shared, player1 or player2");
+            s.keyboardPlayer = value;
+            return true;
+        }
+
         bool Glyphs(const std::string& source, const std::string& value)
         {
             if (value != "auto" && value != "xbox" && value != "xbox360" && value != "xboxone" &&
@@ -353,6 +361,8 @@ namespace
                 s.gamepad = value;
             else if (key == "glyphs")
                 set.Glyphs(file, value);
+            else if (key == "keyboard_player")
+                set.KeyboardPlayer(file, value);
             else if (key == "mouse")
                 set.Bool(file, "mouse", value, s.mouse.enabled);
             else if (key.starts_with("mouse_"))
@@ -590,6 +600,12 @@ namespace
                 return false;
             s.gamepad = value;
         }
+        else if (option == "--keyboard-player")
+        {
+            if (!line.TakeValue())
+                return false;
+            set.KeyboardPlayer(cli, value);
+        }
         else if (option == "--glyphs")
         {
             if (!line.TakeValue())
@@ -768,6 +784,9 @@ std::string SettingsHelp(const char* program)
         "  --input <auto|keyboard|gamepad>\n"
         "                              what the game listens to (default auto: keyboard and gamepad)\n"
         "  --gamepad <key>             the gamepad to use (see --list-gamepads; default the first one)\n"
+        "  --keyboard-player <shared|player1|player2>\n"
+        "                              the keyboard and the mouse: with the first gamepad on Player 1 (default\n"
+        "                              shared), or a player of their own, the first gamepad the other one\n"
         "  --key <action>=<key>        keyboard binding, SDL key names (e.g. --key a=Space)\n"
         "  --pad <button>=<button>     the first pad button does the job of the second (e.g. --pad rb=b; none: "
         "nothing)\n"
@@ -812,13 +831,14 @@ std::string DescribeSettings(const RuntimeSettings& s)
                                                : fmt::format("{} ({}x{})", s.resolutionScale, 1120 * s.resolutionScale,
                                                      704 * s.resolutionScale);
     return fmt::format(
-               "scale {}, vsync {}, {}, anisotropy {}, fps limit {}, intro movies {}, input {}, gamepad {}, keys {}, "
+               "scale {}, vsync {}, {}, anisotropy {}, fps limit {}, intro movies {}, input {}, keyboard player {}, "
+               "gamepad {}, keys {}, "
                "glyphs {}, language {}, voices {}{}{}",
                scale, s.vsync ? 1 : 0, s.fullscreen ? "fullscreen" : "windowed", s.anisotropy, s.fpsLimit,
-               s.skipIntroMovies ? "skipped" : "played", s.inputDevice, s.gamepad.empty() ? "first" : s.gamepad,
-               keys.empty() ? "default" : keys, s.glyphs, s.language.empty() ? "game" : s.language,
-               s.voiceLanguage.empty() ? "game" : s.voiceLanguage, s.toyboxAutoOpen ? "" : ", toybox auto-open off",
-               padDescription) +
+               s.skipIntroMovies ? "skipped" : "played", s.inputDevice, s.keyboardPlayer,
+               s.gamepad.empty() ? "first" : s.gamepad, keys.empty() ? "default" : keys, s.glyphs,
+               s.language.empty() ? "game" : s.language, s.voiceLanguage.empty() ? "game" : s.voiceLanguage,
+               s.toyboxAutoOpen ? "" : ", toybox auto-open off", padDescription) +
            fmt::format(", fps auto fallback {}", s.fpsAutoFallback ? "on" : "off") +
            (s.keepRealCopies ? ", real toy copies" : "") + (s.aspectFill ? ", aspect fill" : "") +
            (s.aspectAuto ? "" : ", aspect 16:9") + (s.textureDump ? ", texture dump" : "") +
