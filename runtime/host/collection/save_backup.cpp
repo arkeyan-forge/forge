@@ -148,6 +148,22 @@ namespace savebackup
         return target.parent_path() / name;
     }
 
+#if !defined(_WIN32)
+    namespace
+    {
+        // On macOS fsync leaves the bytes in the drive's own cache, where a power cut loses them: F_FULLFSYNC flushes
+        // it, and fsync stays for a file system that refuses it.
+        bool FullSync(int fd)
+        {
+#if defined(__APPLE__)
+            if (::fcntl(fd, F_FULLFSYNC) == 0)
+                return true;
+#endif
+            return ::fsync(fd) == 0;
+        }
+    }
+#endif
+
     bool SyncFile(const fs::path& file)
     {
 #if defined(_WIN32)
@@ -165,7 +181,7 @@ namespace savebackup
             fd = ::open(file.c_str(), O_RDONLY | O_CLOEXEC);
         if (fd < 0)
             return false;
-        const bool ok = ::fsync(fd) == 0;
+        const bool ok = FullSync(fd);
         ::close(fd);
         return ok;
 #endif
@@ -180,7 +196,7 @@ namespace savebackup
         int fd = ::open(folder.c_str(), O_RDONLY | O_CLOEXEC);
         if (fd < 0)
             return false;
-        const bool ok = ::fsync(fd) == 0;
+        const bool ok = FullSync(fd);
         ::close(fd);
         return ok;
 #endif

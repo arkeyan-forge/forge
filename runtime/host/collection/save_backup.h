@@ -43,7 +43,7 @@ namespace savebackup
     //
     // The temporary sibling of `target`, in the same folder (a rename never crosses volumes).
     std::filesystem::path TempPath(const std::filesystem::path& target);
-    // Flushes `file` to the disk (fsync; FlushFileBuffers' equivalent).
+    // Flushes `file` to the disk (fsync, F_FULLFSYNC on macOS; _commit on Windows).
     bool SyncFile(const std::filesystem::path& file);
     // The parent folder's entry for `file` goes to the disk too (POSIX; a no-op on Windows, where the rename is
     // MOVEFILE_WRITE_THROUGH).
