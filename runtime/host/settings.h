@@ -48,6 +48,9 @@ struct RuntimeSettings
     bool reduceMotion = false; // [video] reduce_motion: the in-game messages fade without sliding (host/toybox/look.h)
     uint32_t volume = 100; // [<game>.audio] volume (or [audio]), 0-100: the master volume
     bool portalSound = true; // [<game>.audio] portal_sound (or [audio]): the trap's voice from the Traptanium speaker
+    // [<game>.audio] portal_sound_device (or [audio]): the output that plays that voice when the computer does (a
+    // controller's speaker), by its name; empty, or not connected: in the game's sound (host/audio.cpp)
+    std::string portalSoundDevice;
     speakers::Mode speakers =
         speakers::Auto; // [<game>.audio] speakers (or [audio]), ARKEYAN_SPEAKERS: auto, stereo, 5.1
     bool skipIntroMovies = false; // skip the start-up logos (legal, atvilogo, xpeclogo, tfb); story movies still play

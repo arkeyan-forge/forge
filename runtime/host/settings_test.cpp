@@ -669,6 +669,20 @@ int main()
           DescribeSettings(run.settings).find("portal sound off") != std::string::npos);
     run = Parse({ { "ssa.audio", { { "portal_sound", "yes" } } } }, {}, {});
     CHECK(run.ok && run.warnings.size() == 1 && run.settings.portalSound);
+    // portal_sound_device: empty by default (the voices in the game's sound); [audio], then the game's own
+    // [<game>.audio], whose empty value goes back to the game's sound. The output's name, as written.
+    CHECK(Parse({}, {}, {}).settings.portalSoundDevice.empty());
+    run = Parse({ { "audio", { { "portal_sound_device", "Speakers (Realtek(R) Audio)" } } },
+                    { "ssa.audio", { { "portal_sound_device", "Speakers (Wireless Controller)" } } } },
+        {}, {});
+    CHECK(
+        run.ok && run.warnings.empty() && run.settings.portalSoundDevice == "Speakers (Wireless Controller)" &&
+        DescribeSettings(run.settings).find("portal sound on \"Speakers (Wireless Controller)\"") != std::string::npos);
+    run = Parse({ { "audio", { { "portal_sound_device", "Speakers (Realtek(R) Audio)" } } },
+                    { "ssa.audio", { { "portal_sound_device", "" } } } },
+        {}, {});
+    CHECK(run.ok && run.settings.portalSoundDevice.empty() &&
+          DescribeSettings(run.settings).find("portal sound on") == std::string::npos);
     // speakers: auto by default; [audio], then the game's own [<game>.audio], then ARKEYAN_SPEAKERS; a bad value warns and
     // keeps the previous source's.
     run = Parse({}, {}, {});

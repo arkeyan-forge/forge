@@ -66,7 +66,8 @@ row ([gamemenu.md](../host/gamemenu.md)); it applies at the next start. Code: [`
 - **The LFE is band-limited to 120 Hz** (4th-order Butterworth, two biquads, `speakers::LfeLowPass`), as the console's Dolby
   Digital encoder does: the Alchemy games send it full-band effects (Giants: about 90 % of its power above 120 Hz before the
   filter, 8 % after), which a PCM output would give the subwoofer as they are. Gain: 1.000 at 40 Hz, 0.707 at 120 Hz, 0.0002 at 1 kHz.
-- **The portal speaker's voice** (Trap Team, [portal.md](../host/portal.md)) goes to the front pair at the stereo level.
+- **The portal speaker's voice** (Trap Team, [portal.md](../host/portal.md)) goes to the front pair at the stereo level, or to
+  the output `portal_sound_device` names while that is connected.
 - **Stereo is unchanged, bit for bit**: the fold is the same code (now `speakers::FoldToStereo`); `ArkeyanSpeakersTest` compares it
   with a verbatim copy of the 0.9.3 loop on 4000 frames (random, clipping, denormal and signed-zero samples, volumes 0-100): equal
   bytes. The device stream stays F32 stereo at 48 kHz; only 5.1 opens it at 6 channels (SDL converts if the device has another

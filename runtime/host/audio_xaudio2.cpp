@@ -32,7 +32,7 @@ namespace
     }
 }
 
-void HostAudioInit(speakers::Mode mode)
+void HostAudioInit(speakers::Mode mode, const std::string&)
 {
     IXAudio2MasteringVoice* master = nullptr;
     if (FAILED(XAudio2Create(&g_xaudio, 0, XAUDIO2_DEFAULT_PROCESSOR)) ||
