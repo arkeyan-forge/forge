@@ -37,10 +37,20 @@ namespace glyphs
         PlayStation3
     };
 
+    // How our buttons look, chosen per game (game::Adapter::glyphLook). Classic: a dark round button with the style's
+    // mark, the Xbox 360 style left to the game's own pictures. Bold: a glossy face in the button's colour inside a thick
+    // ink outline, a chunky white mark, and every picture ours, the Xbox 360 style and the Controls page's pad included.
+    enum class Look : uint8_t
+    {
+        Classic,
+        Bold
+    };
+
     // A, B, X, Y and Start first (their order indexes the key bindings). RightStick is SSA's 3D prompt (256x256, opaque,
     // the stick seen from above); LeftStickIcon and RightStickIcon are the small stick pictures of a font atlas.
-    // Controller, ArrowsLeftRight and ArrowsUpDown are drawn on the keyboard style only (pads keep the game's picture):
-    // SSA's Controls page pad (keycaps where its buttons are) and its blue arrows (the left stick's keys).
+    // ArrowsLeftRight and ArrowsUpDown are drawn on the keyboard style only (pads keep the game's picture), and so is
+    // Controller in the Classic look: SSA's Controls page pad (keycaps where its buttons are, or the style's buttons) and
+    // its blue arrows (the left stick's keys).
     enum class Glyph : uint8_t
     {
         A,
