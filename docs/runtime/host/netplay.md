@@ -447,6 +447,10 @@ ends the session after fifteen seconds. Normal play adds no frame logs or frame 
 The hello checks session protocol version, game id, the decrypted/decompressed executable image's SHA-256
 (using the same `Sha256Hex` as the loader), runtime version, OS/CPU and FPS limit. Each side supplies a fresh
 128-bit nonce. A mismatch is reported on both sides as `[netplay] session refused: <reason>`.
+A hello whose tag fails (another password) gets a refusal back while the host has no peer: a Refused packet (type 12,
+8 zero bytes) tagged with the joiner's own nonce as the key, so it holds nothing from the password, cannot be checked
+against a guess offline, and is smaller than the hello. The joiner ends with `password` after ten of them (about 100 ms;
+one damaged hello cannot end a join) instead of waiting for the timeout; the host keeps waiting.
 Every thirtieth checkpoint uses the same total and block selection as `ARKEYAN_NETPLAY_HASH`, even without a hash
 output file. Both peers wait for that checkpoint's hash before progressing. A mismatch holds both at that frame for
 step 4's repair; a failed repair logs its frame, local hash and remote hash. Dumps can be compared with
@@ -572,7 +576,7 @@ be saved.** The same persistent title-save suppression and figure handoff used f
 
 Every session end writes `<ARKEYAN_SAVE_DIR>/online-ended.txt` as `reason=<code>`, including solo continuation: **quit**
 for a peer's leave, **timeout** for a timeout or lost connection, **desync** for a failed repair. Startup refusal and
-other end codes remain `protocol`, `game`, `image`, `runtime`, `platform`, `fps`, `seats`, `transport` and `invalid`. Setup removes a stale end
+other end codes remain `protocol`, `game`, `image`, `runtime`, `platform`, `fps`, `seats`, `password`, `transport` and `invalid`. Setup removes a stale end
 marker. In solo F3, **Play online** confirms before writing `<save dir>/open-online.txt` (the game id and newline)
 and posting the normal quit event, so the launcher can open this game's Online page.
 

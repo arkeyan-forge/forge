@@ -264,5 +264,24 @@ int main()
         "round trip delay");
     Check(
         SessionKey(key, packet.hello.nonce, {}) != SessionKey(key, {}, packet.hello.nonce), "nonce order binds seats");
+    {
+        // A joiner's hello under another password: the host's refusal depends on the joiner's nonce alone.
+        Packet hello;
+        hello.hello = MakeHello("game", std::string(64, 'a'), "rt", "os", 30, false, false);
+        hello.hello.nonce[3] = 9;
+        Datagram joining, refusal, other;
+        Check(EncodePacket(hello, HelloKey(PasswordKey("another"), hello.hello), joining), "a joiner's hello");
+        Check(!DecodeHello(joining.View(), key, decoded, dropped), "another password fails the hello's tag");
+        Check(EncodeRefusal(joining.View(), refusal) && refusal.size < joining.size, "a refusal, smaller than a hello");
+        Check(EncodePacket(hello, HelloKey(key, hello.hello), joining) && EncodeRefusal(joining.View(), other) &&
+                  std::equal(refusal.View().begin(), refusal.View().end(), other.View().begin(), other.View().end()),
+            "the refusal holds nothing from either password");
+        Check(DecodeRefusal(refusal.View(), hello.hello.nonce, dropped), "the joiner reads its refusal");
+        Nonce stranger = hello.hello.nonce;
+        stranger[0] ^= 1;
+        Check(!DecodeRefusal(refusal.View(), stranger, dropped), "a refusal for another hello is dropped");
+        Check(!DecodeRefusal(joining.View(), hello.hello.nonce, dropped), "a hello is not a refusal");
+        Check(!EncodeRefusal(joining.View().first(100), refusal), "only a whole hello is refused");
+    }
     std::puts("protocol: round trips, identity refusals, 100000 malformed packets passed");
 }
