@@ -270,7 +270,10 @@ button's colour (Xbox: A green, B red, X blue, Y yellow; PlayStation: the shape'
 the letter at that place, A red, B yellow, X blue, Y green; START, BACK, the shoulders and the sticks on slate) inside a
 thick ink outline, a soft highlight, a chunky white mark; keycaps are cream with the key in ink. The Controls page's pad
 is drawn for every style, with the style's buttons where the 360's were (`glyphs::draw::Drawn` says what is ours;
-`ArkeyanGlyphDrawTest`). The Toy Box's hints draw the same pictures for a pad (`HintButton`, toybox/draw.cpp).
+`ArkeyanGlyphDrawTest`). A whole texture's button is drawn in the box of the game's own picture (its pixels at least half
+opaque, `glyphs::draw::Ink`, from the guest's base level), not across the whole texture, so it keeps the game's size on
+every screen (SSA's marks, START pill and BACK pill fill different shares of their 128x128 textures); the pad and the
+256x256 stick keep the whole texture. The Toy Box's hints draw the same pictures for a pad (`HintButton`, toybox/draw.cpp).
 
 Each game lists its glyph textures in its adapter (`game::Adapter::glyphTextures`, `games/<id>/adapter.cpp`), in two kinds:
 - **whole textures** (the texture is one button): drawn at the texture's size, with its mips;

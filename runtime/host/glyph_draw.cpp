@@ -888,13 +888,34 @@ namespace glyphs::draw
         return Levels(std::move(canvas), 1)[0];
     }
 
+    std::optional<Box> Ink(const std::vector<uint32_t>& base, uint32_t width, uint32_t height)
+    {
+        if (base.size() != size_t(width) * height)
+            return std::nullopt;
+        Box box{ width, height, 0, 0 };
+        for (uint32_t y = 0; y < height; y++)
+            for (uint32_t x = 0; x < width; x++)
+                if ((base[size_t(y) * width + x] >> 24) >= 128)
+                    box = { std::min(box.x0, x), std::min(box.y0, y), std::max(box.x1, x), std::max(box.y1, y) };
+        if (box.x0 > box.x1 || box.y0 > box.y1)
+            return std::nullopt;
+        return box;
+    }
+
     // RGBA8 levels of a whole-texture glyph; `plate`: centred, at 4/5 of the size, on an opaque dark plate (a world
     // prompt's face shows the picture through its own outline, a disc or a pill).
-    std::vector<std::vector<uint32_t>> Draw(
-        Glyph glyph, Style style, uint32_t width, uint32_t height, uint32_t levels, bool flipped, bool plate)
+    std::vector<std::vector<uint32_t>> Draw(Glyph glyph, Style style, uint32_t width, uint32_t height, uint32_t levels,
+        bool flipped, bool plate, const std::optional<Box>& inside)
     {
         Canvas canvas(width, height);
-        if (plate)
+        if (inside && !plate && inside->x1 < width && inside->y1 < height)
+        {
+            // In display rows: the canvas is turned to the stored rows below.
+            float hw = (inside->x1 - inside->x0 + 1) / 2.0f, hh = (inside->y1 - inside->y0 + 1) / 2.0f;
+            float top = float(flipped ? height - 1 - inside->y1 : inside->y0);
+            Stamp(canvas, glyph, style, inside->x0 + hw, top + hh, hw, hh);
+        }
+        else if (plate)
         {
             canvas.Fill([](float, float) { return -1.0f; }, Rgb(34, 36, 42));
             Canvas picture(width * 4 / 5, height * 4 / 5);

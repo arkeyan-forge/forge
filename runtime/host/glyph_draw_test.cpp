@@ -89,6 +89,25 @@ int main()
     EXPECT(pad != keys);
     EXPECT(pad != draw::Picture(Glyph::Controller, Style::PlayStation, 256, 256, false));
 
+    // Where the game's picture was: the box of its half-opaque pixels (a soft shadow left out), and ours drawn there only.
+    std::vector<uint32_t> game(64 * 64, 0x20000000u); // a faint shadow everywhere
+    for (uint32_t row = 20; row <= 43; row++)
+        for (uint32_t column = 4; column <= 59; column++)
+            game[size_t(row) * 64 + column] = 0xFFFFFFFFu; // a pill, as SSA's START (wider than tall)
+    std::optional<draw::Box> box = draw::Ink(game, 64, 64);
+    EXPECT(box && box->x0 == 4 && box->y0 == 20 && box->x1 == 59 && box->y1 == 43);
+    EXPECT(!draw::Ink(std::vector<uint32_t>(64 * 64, 0x20000000u), 64, 64)); // nothing drawn: no box
+    EXPECT(!draw::Ink({}, 64, 64));
+    std::vector<uint32_t> start = draw::Draw(Glyph::Start, Style::Xbox360, 64, 64, 1, false, false, box)[0];
+    EXPECT(Channel(At(start, 64, 32, 10), 3) == 0); // above the box: clear
+    EXPECT(Channel(At(start, 64, 32, 31), 3) == 255); // inside it: ours
+    EXPECT(Channel(At(start, 64, 6, 31), 3) > 0);     // to its edges
+    // A texture stored upside down keeps its box in stored rows: the box (rows 2-13) is drawn there.
+    box = draw::Box{ 8, 2, 55, 13 };
+    std::vector<uint32_t> flipped = draw::Draw(Glyph::Start, Style::Xbox360, 64, 64, 1, true, false, box)[0];
+    EXPECT(Channel(At(flipped, 64, 32, 8), 3) == 255);
+    EXPECT(Channel(At(flipped, 64, 32, 55), 3) == 0);
+
     printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

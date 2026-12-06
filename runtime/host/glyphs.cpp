@@ -537,7 +537,15 @@ namespace glyphs
 
         std::vector<std::vector<uint32_t>> image;
         if (known->cells.empty())
-            image = draw::Draw(known->glyph, style, width, height, levels, known->flipped, known->plate);
+        {
+            // The Bold look draws a button where the game's was: the same size on screen as the game's own picture,
+            // whatever share of its texture that is (SSA's marks, START pill and BACK pill differ).
+            std::optional<draw::Box> inside;
+            if (draw::CurrentLook() == Look::Bold && !known->plate && known->glyph != Glyph::Controller &&
+                known->glyph != Glyph::RightStick)
+                inside = draw::Ink(guestBase(), width, height);
+            image = draw::Draw(known->glyph, style, width, height, levels, known->flipped, known->plate, inside);
+        }
         else
         {
             std::vector<uint32_t> base = guestBase();
