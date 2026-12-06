@@ -1381,6 +1381,51 @@ namespace
         Check(until([&] { return heard(*second) > 0; }), "a new authenticated packet moves the peer");
         Check(quiet(*first), "the old address hears nothing more");
     }
+    // The host's failed repair named a checkpoint the guest has already passed: that checkpoint never comes again, so
+    // the guest ends at once as a desync, with the host's hashes.
+    void PastCheckpointDesync()
+    {
+        using namespace netplay;
+        Link link;
+        const auto host = Config(true), guest = Config(false);
+        Session first(host, std::make_unique<Wire>(link, 0));
+        Session second(guest, std::make_unique<Wire>(link, 1));
+        Check(first.WaitReady() && second.WaitReady(), "past checkpoint: ready");
+        const auto play = [&](Session& session, size_t seat) {
+            InputFrame pads;
+            for (uint64_t frame = 0; frame < 60; ++frame)
+            {
+                Check(session.Exchange(frame, Pad(frame, seat), pads), "past checkpoint: exchange");
+                if ((frame + 1) % 30 == 0)
+                    Check(session.CheckHash(frame + 1, frame + 1), "past checkpoint: in sync");
+            }
+        };
+        std::thread a([&] { play(first, 0); });
+        std::thread b([&] { play(second, 1); });
+        a.join();
+        b.join();
+        Packet end;
+        end.type = PacketType::End;
+        end.sequence = uint64_t(1) << 20;
+        end.reason = EndReason::Desync;
+        end.hashFrame = 30;
+        end.hash = 0x1111;
+        end.value = 0x2222;
+        Datagram bytes;
+        Check(EncodePacket(end, SessionKey(PasswordKey(host.password), host.hello.nonce, guest.hello.nonce), bytes,
+                  Cipher::FromHost),
+            "past checkpoint: end encoded");
+        {
+            std::lock_guard lock(link.mutex);
+            link.queues[1].push_back(bytes);
+        }
+        for (unsigned wait = 0; wait < 2000 && second.Failure().reason == EndReason::None; ++wait)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        const auto failure = second.Failure();
+        Check(failure.reason == EndReason::Desync && failure.frame == 30 && failure.localHash == 0x2222 &&
+                  failure.remoteHash == 0x1111,
+            "a desync at a checkpoint already passed ends the guest at once");
+    }
 }
 
 // A player leaves while the network is down: every end the session sends right away is lost. Until it closes it
@@ -1577,5 +1622,6 @@ int main()
     }
     ForgedPackets();
     PeerMoves();
+    PastCheckpointDesync();
     std::puts("session: 600 frames, loss, duplicates, reordering, desync and timeout passed");
 }
