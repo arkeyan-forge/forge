@@ -1054,7 +1054,10 @@ namespace toybox
         }
 
         // A game whose button pictures are all ours (glyphs::Look::Bold): the hints show the same pictures for a pad.
-        bool GamePictures() { return game::Current().glyphLook == glyphs::Look::Bold && !KeyboardStyle(); }
+        bool GamePictures()
+        {
+            return game::Current().glyphLook == glyphs::Look::Bold && !KeyboardStyle() && glyphs::draw::FontLoaded();
+        }
 
         // The game's picture of `glyph` for the style in use, `w` x `h` canvas pixels from `min`.
         void GlyphPicture(glyphs::Glyph glyph, ImVec2 min, float w, float h)

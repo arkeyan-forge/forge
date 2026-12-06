@@ -673,7 +673,8 @@ namespace glyphs::draw
                 return;
             }
             Keycap(c, cx, cy, h, h, "", h);
-            float k = h * 0.32f, top = cy - h * 0.07f, px = -dy, py = dx; // the arrow's tip along (dx, dy)
+            float k = h * 0.32f, top = Bold() ? cy : cy - h * 0.07f, px = -dy,
+                  py = dx; // the arrow's tip along (dx, dy)
             c.Fill(Polygon({ cx + dx * k, top + dy * k, cx - dx * k + px * k, top - dy * k + py * k,
                        cx - dx * k - px * k, top - dy * k - py * k }),
                 Rgb(34, 35, 44));

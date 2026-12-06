@@ -541,8 +541,10 @@ namespace glyphs
             // The Bold look draws a button where the game's was: the same size on screen as the game's own picture,
             // whatever share of its texture that is (SSA's marks, START pill and BACK pill differ).
             std::optional<draw::Box> inside;
-            if (draw::CurrentLook() == Look::Bold && !known->plate && known->glyph != Glyph::Controller &&
-                known->glyph != Glyph::RightStick)
+            // The pad, the stick and the keyboard's arrows keep the whole texture, as in the Classic look.
+            if (draw::CurrentLook() == Look::Bold && !known->plate && guestBase && known->glyph != Glyph::Controller &&
+                known->glyph != Glyph::RightStick && known->glyph != Glyph::ArrowsLeftRight &&
+                known->glyph != Glyph::ArrowsUpDown)
                 inside = draw::Ink(guestBase(), width, height);
             image = draw::Draw(known->glyph, style, width, height, levels, known->flipped, known->plate, inside);
         }
