@@ -30,9 +30,26 @@ class PlaythroughTest(unittest.TestCase):
         self.assertEqual((name, timeout, actions), ("a", 10.0, [("every", 4.0, "a"), ("play",)]))
         self.assertTrue(proof.search("log\n[level] x starts\n"))
 
+    def test_waypoint(self):
+        steps = load().parse("step a 10 x\n  to 1 -2.5 3 0.5\n")
+        self.assertEqual(steps[0][3], [("to", 1.0, -2.5, 3.0, 0.5)])
+
+    def test_hero_last_position(self):
+        hero = load().hero
+        self.assertIsNone(hero("[level] x starts\n"))
+        self.assertEqual(hero("[hero] 1.0 2.0 3.0\nother\n[hero] -4.5 0.0 6.25\n"), (-4.5, 0.0, 6.25))
+
+    def test_choose_follows_learnt_moves(self):
+        choose = load().choose
+        # A camera turned a quarter: up moves +x, right moves -z.
+        moves = {"lup": [1, 0, 0], "lright": [0, 0, -1], "ldown": [-1, 0, 0], "lleft": [0, 0, 1]}
+        self.assertEqual(choose(moves, (0, 0, 0), (5, 0.3, 0)), ("lup",))
+        self.assertEqual(choose(moves, (0, 0, 0), (0, 0, 5)), ("lleft",))
+        self.assertEqual(choose(moves, (0, 0, 0), (-5, 0, -5)), ("lright", "ldown"))
+
     def test_bad_line(self):
         playthrough = load()
-        for text in ("every 4 a\n", "step a 10\n", "step a 10 x\n  jump\n", ""):
+        for text in ("every 4 a\n", "step a 10\n", "step a 10 x\n  jump\n", "step a 10 x\n  to 1 2 3\n", ""):
             with self.assertRaises(ValueError):
                 playthrough.parse(text)
 
