@@ -199,14 +199,15 @@ void LogHeader(const RuntimeSettings& settings)
     // When the run started, in the computer's local time: a player who pastes several logs can tell them apart.
     const std::time_t now = std::time(nullptr);
     std::tm local{};
-    char started[40] = "";
+    char started[64] = "";
 #ifdef _WIN32
     const bool known = localtime_s(&local, &now) == 0;
 #else
     const bool known = localtime_r(&now, &local) != nullptr;
 #endif
-    if (known)
-        std::strftime(started, sizeof(started), ", started %Y-%m-%d %H:%M:%S (local time)", &local);
+    // strftime leaves the buffer undefined when the text does not fit.
+    if (!known || std::strftime(started, sizeof(started), ", started %Y-%m-%d %H:%M:%S (local time)", &local) == 0)
+        started[0] = '\0';
     fprintf(stderr, "[log] %s%s\n", g_path.empty() ? "no log file" : g_path.c_str(), started);
     fprintf(stderr, "[version] ArkeyanRuntime %s, build %s\n", ARKEYAN_VERSION, ARKEYAN_BUILD);
     fprintf(stderr, "[system] %s\n", SystemOsName());
