@@ -87,7 +87,10 @@ played (the one `AIInitDMA` had set when that DMA began) goes to an SDL audio st
 samples turned to the host's byte order. The device opens at the first `AIStartDMA`; with none (no audio driver) the
 game runs silent. Past 100 ms queued (the host's timers ahead of the device) a buffer is dropped rather than letting
 the delay grow. SDL's signal handlers are off: they would turn SIGINT and SIGTERM into a quit event nothing reads.
-`ArkeyanWiiAudioOutTest` (SDL's dummy driver): the byte order, the queue's bound, a buffer larger than one piece.
+The launcher's volume (`[<game>.audio] volume`, 0 to 100, read as the Xbox 360 host reads it, else 100) is the stream's
+gain, linear like the Xbox 360 host's; it has no in-game menu to change it.
+`ArkeyanWiiAudioOutTest` (SDL's dummy driver): the byte order, the queue's bound, a buffer larger than one piece, the
+volume's parsing and gain.
 
 Synthetic tests (no game data or game run):
 ```sh
