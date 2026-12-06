@@ -29,7 +29,8 @@ pid=$!; echo $pid > "$R/pid"
 (sleep 280; kill $pid 2>/dev/null; sleep 3; kill -9 $pid 2>/dev/null) &
 press() { echo "$1" >> "$R/press.txt"; sleep "${2:-2}"; }
 until [ -f "$R/shot_4.ppm" ] || ! kill -0 $pid 2>/dev/null; do sleep 2; done
-sleep 8; press "2 a" 25                               # the title -> CHOOSE PLAY
+sleep 8; press "2 a" 25                               # the title: pad 2 signs in with its own profile (#178)
+press "2 a" 8                                         # that profile's new save: its message -> CHOOSE PLAY
 press "2 down" 2; press "2 a" 6; press "2 a" 6        # Battle Mode, "requires both players": Continue
 for m in $modeKeys; do press "2 $m" 2; done; press "2 a" 7        # PICK MODE
 for ((i = 0; i < arena; i++)); do press "2 right" 2; done; press "2 a" 6   # PICK ARENA
