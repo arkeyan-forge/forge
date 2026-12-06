@@ -616,7 +616,8 @@ def describe(driver, reached, run):
 
 
 def trapteam_tutorial(iso):
-    out = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "regress", "trapteam.py"), "levels", iso],
+    out = subprocess.run([sys.executable, "-I", "-X", "utf8", os.path.join(ROOT, "tools", "regress", "trapteam.py"),
+                          "levels", iso],
                          capture_output=True, text=True).stdout.split()
     tutorials = [name for name in out if re.match(r"^level_.*_tutorial$", name)]
     return tutorials[0] if tutorials else "level_313_tutorial"

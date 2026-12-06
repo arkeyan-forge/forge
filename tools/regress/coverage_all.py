@@ -124,7 +124,8 @@ class Scheduler:
         fd, listing = tempfile.mkstemp(prefix="lease-", suffix=".json")
         with os.fdopen(fd, "w") as f:
             json.dump([{"id": i, "args": job.args} for i, job in enumerate(jobs)], f)
-        cmd = lock_command() + [sys.executable, "-I", os.path.join(REGRESS, "coverage_lease.py"), listing, str(LEASE)]
+        cmd = lock_command() + [sys.executable, "-I", "-X", "utf8", os.path.join(REGRESS, "coverage_lease.py"), listing,
+                                str(LEASE)]
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                                 start_new_session=True)
         with lock:
@@ -162,8 +163,8 @@ def kill_group(proc, sig=getattr(signal, "SIGKILL", None)):
 def scan(rundir, kind, hint, prefix=""):
     log_path = os.path.join(rundir, "game.log")
     frames = os.path.join(rundir, "frames.txt")
-    out = subprocess.run([sys.executable, "-I", os.path.join(REGRESS, "coverage_scan.py"), log_path, frames,
-                          "credits" if kind == "credits" else "level", hint, prefix],
+    out = subprocess.run([sys.executable, "-I", "-X", "utf8", os.path.join(REGRESS, "coverage_scan.py"), log_path,
+                          frames, "credits" if kind == "credits" else "level", hint, prefix],
                          capture_output=True, text=True).stdout.strip().split("\t")
     while len(out) < 3:
         out.append("")
@@ -217,7 +218,7 @@ class Game:
         os.makedirs(self.dir, exist_ok=True)
         self.tsv = os.path.join(self.dir, "coverage.tsv")
         self.catalogue_path = os.path.join(self.dir, "catalogue.tsv")
-        subprocess.run([sys.executable, "-I", os.path.join(REGRESS, "coverage_catalogue.py"), game, iso,
+        subprocess.run([sys.executable, "-I", "-X", "utf8", os.path.join(REGRESS, "coverage_catalogue.py"), game, iso,
                         self.catalogue_path], check=True)
         self.catalogue = [dict(zip(("area", "kind", "name", "route", "arg", "cap", "reason"), r))
                           for r in read_tsv(self.catalogue_path)]
@@ -422,7 +423,7 @@ class Game:
         seed = ""
         if self.game == "giants" and any(e["route"] == "cali" for e in todo):
             seed = self.seed("unlocked", "level_hub_2_stage_1",
-                             [sys.executable, "-I", os.path.join(REGRESS, "giants_unlock.py")])
+                             [sys.executable, "-I", "-X", "utf8", os.path.join(REGRESS, "giants_unlock.py")])
         if self.game == "superchargers" and todo:
             seed = self.seed("academy", "academy")
         cali = [e for e in todo if e["route"] == "cali"]

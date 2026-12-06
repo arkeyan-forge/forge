@@ -23,8 +23,9 @@
 # Ends with one line per game and the wall time (also appended to <work dir>/summary.txt). Then:
 #   tools/regress/status_report.py <work dir>/*/coverage.tsv --catalogue <work dir> ... (docs/status/STATUS.md, COVERAGE.md)
 set -u
+# Python in UTF-8 mode (-X utf8, its children too): Windows would read the scripts' text files as cp1252.
 # macOS: no idle sleep while the run lasts (a sleeping Mac stops the games; their entries then time out).
 if command -v caffeinate > /dev/null 2>&1; then
-    exec caffeinate -i python3 -I "$(cd "$(dirname "$0")" && pwd)/coverage_all.py" "$@"
+    exec caffeinate -i python3 -I -X utf8 "$(cd "$(dirname "$0")" && pwd)/coverage_all.py" "$@"
 fi
-exec python3 -I "$(cd "$(dirname "$0")" && pwd)/coverage_all.py" "$@"
+exec python3 -I -X utf8 "$(cd "$(dirname "$0")" && pwd)/coverage_all.py" "$@"
