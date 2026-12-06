@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 SCRIPT = Path(__file__).resolve().with_name("game_versions.py")
-GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators")
+GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing")
 
 
 class GameVersions(unittest.TestCase):
@@ -67,6 +67,27 @@ class GameVersions(unittest.TestCase):
         self.assertIn("swapforce:", errors)
         self.assertIn("ssa:", errors)
         self.assertNotIn("giants", errors)
+        self.assertNotIn("racing", errors)
+
+    def test_racing_has_no_engine_but_follows_the_runtime(self):
+        self.write("engines/alchemy/hook.cpp", "b\n")
+        self.bump(*(set(GAMES) - {"racing"}))
+        self.commit()
+        self.assertEqual(self.run_check()[0], 0)
+        self.write("runtime/render.cpp", "b\n")
+        self.commit()
+        code, errors = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("racing:", errors)
+
+    def test_a_game_new_since_the_release_needs_no_bump(self):
+        self.git("rm", "-q", "-r", "games/racing")
+        self.commit("v1.0.1")
+        self.write("games/racing/game.txt", "id=racing\nversion=0.1.0\n")
+        self.write("runtime/render.cpp", "b\n")
+        self.bump(*(set(GAMES) - {"racing"}))
+        self.commit()
+        self.assertEqual(self.run_check(), (0, ""))
 
     def test_docs_tests_and_dev_tools_need_no_bump(self):
         for path in ("docs/a.md", "README.md", "runtime/render_test.cpp", "tools/ci/run.sh", "tools/regress/a.sh"):
