@@ -421,6 +421,8 @@ rest of [collection.md](collection.md#copies-of-real-toys)):
 - **Both changed** (the toy played on a console, the copy here): the toy waits unseen; `PortalRealChoices` lists it and
   `PortalChooseReal` keeps one side, then the game gets the toy. The Toy Box asks
   ([toybox_ux.md](toybox_ux.md#copies-of-real-toys)).
+- **One writer.** A copy has one writer at a time: a real toy whose copy is on a virtual seat (any lock, this game's
+  too) is played directly, and a virtual seat refuses a copy a real toy plays (`CollectionCopies::LockForSlot`).
 - **A swapper**: its two halves are two toys with a copy each; placed together, the two copies become one card
   (`PairRealHalves`, when neither has a partner yet).
 - **Time to read a toy** on each portal (HID, Xbox 360 USB, Xbox One) and whether every game waits for a toy that long are

@@ -2461,6 +2461,16 @@ namespace
         CHECK(SyncRealCopy(played).path == renamed);
         CHECK(Rename(renamed, path.substr(path.find_last_of('/') + 1)));
 
+        // The copy on one of this game's emulated slots: the toy gets no copy and the file is not touched.
+        FigureData elsewhere = played;
+        mark(elsewhere, 17, 9);
+        std::string error;
+        CHECK(Lock(path, "test"));
+        CHECK(SyncRealCopy(elsewhere, &error).path.empty() && !error.empty());
+        CHECK(ChooseRealCopy(path, elsewhere, true).path.empty() && onDisk(path, played));
+        Unlock(path);
+        CHECK(SyncRealCopy(played).side == RealSide::Same);
+
         // The toy as a card shows it, from its image alone.
         Figure shown = FigureOf(played);
         CHECK(shown.type == 16 && shown.state == figure.state && shown.level == figure.level && shown.path.empty());
