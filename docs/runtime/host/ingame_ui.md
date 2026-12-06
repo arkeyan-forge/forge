@@ -52,6 +52,8 @@ screen), `model.cpp` / `menu.cpp` (the state), `toybox.cpp` (`ToyboxAchievement`
   volume, flag, quit, lock, plus), our own geometry.
 - **Button hints** follow the device in use (`glyphs::Current`): an outlined circle with A, B, X, Y (PlayStation's cross,
   circle, square, triangle drawn), outlined caps for LB/RB (L1/R1, L/R), View/Back/Share, Menu/Start/Options and for keys.
+  In a game of the Bold look (SSA, `game::Adapter::glyphLook`) a pad's hints are the game's own pictures
+  (`glyphs::draw::Picture`, baked once per style and scale); the keyboard keeps the caps (the Toy Box's keys are its own).
 
 ## Motion
 

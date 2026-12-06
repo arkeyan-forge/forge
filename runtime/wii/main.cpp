@@ -205,6 +205,22 @@ int main(int argc, char** argv)
         fprintf(stderr, "%s\n", error.c_str());
         return result;
     }
+    // One copy of the game at a time, its marker taken at once: two copies would write the same saves, and the launcher
+    // refuses to restore or delete the saves while it is held.
+    if (!paths.saves.empty())
+    {
+        if (savebackup::GameRunning(paths.saves))
+        {
+            fprintf(stderr, "%s is already running. Close it before starting it again.\n", ARKEYAN_WINDOW_TITLE);
+            return 1;
+        }
+        savebackup::SetGameRunning(true, paths.saves);
+    }
+    auto stopEarly = [&paths] {
+        if (!paths.saves.empty())
+            savebackup::SetGameRunning(false, paths.saves);
+        return 1;
+    };
     PlatformInit();
     PlatformInstallFaultHandler(OnFault);
     const LauncherConfig config = LoadLauncherConfig(LauncherConfigPath());
@@ -216,15 +232,13 @@ int main(int argc, char** argv)
     uint8_t* base = nullptr;
     uint32_t entry = 0;
     if (!LoadGame(datadir::Text(paths.disc).c_str(), paths.nand, paths.saves, console, base, entry))
-        return 1;
+        return stopEarly();
     g_base = base;
     wii::portal::Start();
     // The launcher's button pictures setting for this game, as the Xbox host reads it ([<game>.input] glyphs).
     wii::glyphs::Configure(GameSetting(config, std::string(ARKEYAN_GAME_ID) + ".input", "glyphs"));
     if (!wii::video::Start(ARKEYAN_WINDOW_TITLE, base))
-        return 1;
-    if (!paths.saves.empty()) // the launcher refuses to restore or delete the saves while the game runs
-        savebackup::SetGameRunning(true, paths.saves);
+        return stopEarly();
     // The game's first thread, on a host stack deep enough for the translated code's calls.
     PlatformStartThread(64 << 20, [base, entry] {
         wii::os::StartProcessor();

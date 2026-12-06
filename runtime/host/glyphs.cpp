@@ -50,9 +50,9 @@ namespace glyphs
             return Names[size_t(style)];
         }
 
-        // The styles we draw (every one but the game's own Xbox 360).
-        constexpr Style DrawnStyles[] = { Style::XboxOne, Style::PlayStation, Style::PlayStation3, Style::Nintendo,
-            Style::Keyboard };
+        // The styles we may draw (the Xbox 360's in the Bold look only).
+        constexpr Style DrawnStyles[] = { Style::Xbox360, Style::XboxOne, Style::PlayStation, Style::PlayStation3,
+            Style::Nintendo, Style::Keyboard };
 
         std::atomic<Style> g_style{ Style::Xbox360 };
         bool g_auto = true;
@@ -259,8 +259,8 @@ namespace glyphs
 
     namespace
     {
-        // Test aid (ARKEYAN_GLYPHS_SHEET=<file.png>): every glyph in every style, one row per style (Xbox 360: only what we draw
-        // for it, the added Start), 96x96 cells, written once at start-up with the key bindings in use.
+        // Test aid (ARKEYAN_GLYPHS_SHEET=<file.png>): every glyph in every style in the game's look, one row per style
+        // (Xbox 360 in the Classic look: only the added Start and Back), 96x96 cells, written once at start-up with the key bindings in use.
         void WriteSheet(const char* path)
         {
             constexpr uint32_t Cell = 96;
@@ -277,9 +277,8 @@ namespace glyphs
                 {
                     Glyph glyph = Glyphs[column];
                     Style style = Rows[row];
-                    bool keyboardOnly = glyph >= Glyph::Controller;
-                    if ((style == Style::Xbox360 && glyph != Glyph::Start && glyph != Glyph::Back) ||
-                        (keyboardOnly && style != Style::Keyboard))
+                    if (!draw::Drawn(glyph, style) &&
+                        !(style == Style::Xbox360 && (glyph == Glyph::Start || glyph == Glyph::Back)))
                         continue;
                     bool cell = glyph == Glyph::Start || glyph == Glyph::Back; // the square cell of a font image
                     uint32_t h = glyph == Glyph::ArrowsLeftRight ? Cell / 2 : Cell;
@@ -304,6 +303,7 @@ namespace glyphs
     void Init(const RuntimeSettings& settings)
     {
         LoadPrompts();
+        draw::SetLook(game::Current().glyphLook);
         if (!draw::LoadFont())
             fprintf(stderr, "[glyphs] the embedded Bungee font does not load: the Xbox 360 glyphs stay\n");
         for (size_t i = 0; i < std::size(g_keyActions); i++)
@@ -517,9 +517,7 @@ namespace glyphs
     {
         const Texture* known = Find(guestHash);
         Style style = Current();
-        bool keyboardOnly = known != nullptr && known->glyph >= Glyph::Controller;
-        bool draw = known != nullptr && style != Style::Xbox360 && draw::FontLoaded() &&
-                    (!keyboardOnly || style == Style::Keyboard);
+        bool draw = known != nullptr && draw::Drawn(known->glyph, style) && draw::FontLoaded();
         uint64_t wanted = draw ? Salted(guestHash, style) : guestHash;
         if (texture != nullptr && hostHash == wanted)
             return draw;
@@ -539,7 +537,17 @@ namespace glyphs
 
         std::vector<std::vector<uint32_t>> image;
         if (known->cells.empty())
-            image = draw::Draw(known->glyph, style, width, height, levels, known->flipped, known->plate);
+        {
+            // The Bold look draws a button where the game's was: the same size on screen as the game's own picture,
+            // whatever share of its texture that is (SSA's marks, START pill and BACK pill differ).
+            std::optional<draw::Box> inside;
+            // The pad, the stick and the keyboard's arrows keep the whole texture, as in the Classic look.
+            if (draw::CurrentLook() == Look::Bold && !known->plate && guestBase && known->glyph != Glyph::Controller &&
+                known->glyph != Glyph::RightStick && known->glyph != Glyph::ArrowsLeftRight &&
+                known->glyph != Glyph::ArrowsUpDown)
+                inside = draw::Ink(guestBase(), width, height);
+            image = draw::Draw(known->glyph, style, width, height, levels, known->flipped, known->plate, inside);
+        }
         else
         {
             std::vector<uint32_t> base = guestBase();
