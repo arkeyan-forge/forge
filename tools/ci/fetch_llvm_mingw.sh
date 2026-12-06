@@ -33,9 +33,19 @@ if [ ! -f "$downloads/$archive" ]; then
     mv "$downloads/$archive.part" "$downloads/$archive"
 fi
 printf '%s  %s\n' "$checksum" "$downloads/$archive" | shasum -a 256 -c - >&2
-# Always extract the checked archive, including on a repeated invocation.
-tar -xJf "$downloads/$archive" -C "$deps/toolchains"
 installation=$deps/toolchains/${archive%.tar.xz}
+# A whole extraction ends with the archive's digest in the installation: a second build sharing KIT_DEPS never extracts
+# over the toolchain a running one uses, and an extraction cut short (no digest) is done again, beside it, then moved.
+if [ "$(cat "$installation/.archive-sha256" 2>/dev/null)" != "$checksum" ]; then
+    staging=$deps/toolchains/.extract-$$
+    rm -rf "${staging:?}"
+    mkdir -p "$staging"
+    tar -xJf "$downloads/$archive" -C "$staging"
+    printf '%s\n' "$checksum" > "$staging/${archive%.tar.xz}/.archive-sha256"
+    rm -rf "${installation:?}"
+    mv "$staging/${archive%.tar.xz}" "$installation"
+    rm -rf "${staging:?}"
+fi
 [ -x "$installation/bin/x86_64-w64-mingw32-clang" ] && [ -f "$installation/LICENSE.TXT" ] ||
     { echo "error: llvm-mingw archive is missing the compiler or license" >&2; exit 1; }
 printf '%s\n' "$installation"
