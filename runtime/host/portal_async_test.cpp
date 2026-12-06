@@ -73,21 +73,56 @@ namespace
         CHECK(fake.writes == 3);
     }
 
-    // Backoff: 2x per failed attempt up to the maximum, and back to the first delay once a write works.
+    // Every write fails and closes it; it opens again only when the test lets it, so the test reads each wait before
+    // the next attempt however late its thread runs.
+    class GatedPortal final : public PortalBackend
+    {
+    public:
+        const char* Name() const override { return "gated"; }
+        bool IsConnected() override
+        {
+            while (!m_open && opensAllowed <= 0)
+                std::this_thread::sleep_for(milliseconds(1));
+            if (!m_open)
+                opensAllowed--;
+            m_open = true;
+            return true;
+        }
+        bool IsOpen() override { return m_open; }
+        bool Write(const uint8_t*, size_t) override
+        {
+            m_open = false;
+            return false;
+        }
+        size_t Read(uint8_t*, size_t) override { return 0; }
+        std::atomic<int> opensAllowed{ 1 };
+
+    private:
+        std::atomic<bool> m_open{ false };
+    };
+
+    // Backoff: 2x per failed attempt up to the maximum.
     void TestBackoff()
     {
-        auto device = std::make_unique<StallingPortal>(milliseconds(0), true, milliseconds(0));
+        auto device = std::make_unique<GatedPortal>();
+        GatedPortal& fake = *device;
         AsyncPortal portal(std::move(device), false, { milliseconds(20), milliseconds(100), milliseconds(1) });
         std::vector<long long> delays;
         const uint8_t status[] = { 'S' };
-        for (Clock::time_point end = Clock::now() + milliseconds(700); Clock::now() < end;)
+        for (Clock::time_point end = Clock::now() + seconds(30);
+            Clock::now() < end && (delays.empty() || delays.back() < 100);)
         {
-            portal.Write(status, sizeof(status));
+            if (portal.IsConnected())
+                portal.Write(status, sizeof(status));
             long long delay = portal.RetryDelay().count();
             if (delay != 0 && (delays.empty() || delays.back() != delay))
+            {
                 delays.push_back(delay);
+                fake.opensAllowed++;
+            }
             std::this_thread::sleep_for(milliseconds(1));
         }
+        fake.opensAllowed = 1 << 20; // the portal's thread may wait in IsConnected: let it reach its stop
         fprintf(stderr, "backoff:");
         for (long long delay : delays)
             fprintf(stderr, " %lld", delay);

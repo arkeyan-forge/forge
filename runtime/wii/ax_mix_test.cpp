@@ -2,13 +2,22 @@
 #include "wii/memory_map.h"
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <limits>
 #include <string>
 #include <vector>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 
 namespace
 {
@@ -733,6 +742,18 @@ namespace
         EXPECT(output[381] == 0 && output[384] == 0);
     }
 
+    double CpuSeconds()
+    {
+#ifdef _WIN32
+        FILETIME created, exited, kernel, user;
+        GetProcessTimes(GetCurrentProcess(), &created, &exited, &kernel, &user);
+        auto ticks = [](const FILETIME& t) { return uint64_t(t.dwHighDateTime) << 32 | t.dwLowDateTime; };
+        return double(ticks(kernel) + ticks(user)) * 1e-7; // 100 ns units
+#else
+        return double(std::clock()) / CLOCKS_PER_SEC; // the process's CPU time on POSIX
+#endif
+    }
+
     void Speed()
     {
         memset(g_base + ax::Cached(Data), 0x11, 1024);
@@ -755,19 +776,25 @@ namespace
                 for (auto& gain : channels)
                     gain.volume = 0x1000;
         }
-        const auto start = std::chrono::steady_clock::now();
         ax::Bus bus;
         std::array<uint8_t, 384> output{};
-        for (int frame = 0; frame < 1000; ++frame)
+        // CPU time, fastest of three rounds: other jobs on the machine take the processor, not this mixer's speed.
+        double seconds = std::numeric_limits<double>::max();
+        for (int round = 0; round < 3; ++round)
         {
-            bus = {};
-            for (auto& voice : voices)
-                ax::RenderVoice(g_base, voice, bus);
-            ax::FinalMix(bus, output.data());
+            const double start = CpuSeconds();
+            for (int frame = 0; frame < 1000; ++frame)
+            {
+                bus = {};
+                for (auto& voice : voices)
+                    ax::RenderVoice(g_base, voice, bus);
+                ax::FinalMix(bus, output.data());
+            }
+            seconds = std::min(seconds, CpuSeconds() - start);
         }
-        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-        printf("96 ADPCM voices, 1000 frames: %.3f s (output %u)\n", seconds, unsigned(output[0]));
+        printf("96 ADPCM voices, 1000 frames: %.3f s of CPU (output %u)\n", seconds, unsigned(output[0]));
 #ifdef NDEBUG
+        // 1000 frames are 3 s of sound: a third of that leaves the game's own threads room on a slow computer.
         EXPECT(seconds < 1.0);
 #endif
         EXPECT(voices[0].playing && voices[95].playing && bus.main[0][0] != 0);
