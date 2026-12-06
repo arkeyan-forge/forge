@@ -13,6 +13,7 @@
 #include "wii/processor.h"
 #include "wii/settings.h"
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <thread>
 #include <cstdio>
@@ -650,8 +651,10 @@ int main(int argc, char** argv)
         argc > 1 ? std::filesystem::path(argv[1]) : std::filesystem::temp_directory_path();
     ProcessorHandOver();
     IosDevices();
-    NandFiles(scratch / "arkeyan-wii-nand-test");
-    NandBackups(scratch / "arkeyan-wii-saves-test");
+    // Named per run: two checkouts' runs at once must not share it.
+    const std::string run = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    NandFiles(scratch / ("arkeyan-wii-nand-test-" + run));
+    NandBackups(scratch / ("arkeyan-wii-saves-test-" + run));
     ConsoleSettingsFiles();
     AddressSpace();
     if (g_base != nullptr)

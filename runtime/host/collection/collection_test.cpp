@@ -16,6 +16,7 @@
 #include <iterator>
 #include <fstream>
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -2504,10 +2505,11 @@ int main(int argc, char** argv)
     const char* sheetFolder = argc > 2 && strcmp(argv[1], "--icons") == 0 ? argv[2] : nullptr;
 
     // A scratch collection, set before the library first reads its folder: in ARKEYAN_DATA (the harness sets a
-    // scratch one), else the temporary folder. Never under the player's application data.
+    // scratch one), else the temporary folder. Never under the player's application data. Named per run: two
+    // checkouts' runs at once must not share it.
     const char* data = getenv("ARKEYAN_DATA"); // NOLINT(concurrency-mt-unsafe)
     g_scratch = (data != nullptr && *data ? std::string(data) : std::filesystem::temp_directory_path().string()) +
-                "/ArkeyanCollectionTest";
+                "/ArkeyanCollectionTest-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     RemoveTree(g_scratch);
     SDL_CreateDirectory(g_scratch.c_str());
     SetVariable("ARKEYAN_COLLECTION", g_scratch + "/Collection");
