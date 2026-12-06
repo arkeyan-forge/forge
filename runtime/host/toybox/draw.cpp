@@ -1,10 +1,12 @@
 #include "host/toybox/draw.h"
+#include "game.h"
 #include "host/toybox/online_banner.h"
 #include "host/gamemenu.h"
 #include "netplay/session_runtime.h"
 #include "host/toybox/hit.h"
 #include "host/collection/icons.h"
 #include "host/embedded_fonts.h"
+#include "host/glyph_draw.h"
 #include "host/glyphs.h"
 #include "host/imgui_software.h"
 #include "host/input.h"
@@ -1051,10 +1053,55 @@ namespace toybox
             }
         }
 
+        // A game whose button pictures are all ours (glyphs::Look::Bold): the hints show the same pictures for a pad.
+        bool GamePictures() { return game::Current().glyphLook == glyphs::Look::Bold && !KeyboardStyle(); }
+
+        // The game's picture of `glyph` for the style in use, `w` x `h` canvas pixels from `min`.
+        void GlyphPicture(glyphs::Glyph glyph, ImVec2 min, float w, float h)
+        {
+            const glyphs::Style style = glyphs::Current();
+            const std::string key = "glyph " + std::to_string(int(glyph)) + " " + std::to_string(int(style)) + " " +
+                                    std::to_string(int(w)) + "x" + std::to_string(int(h));
+            imgui_software::Texture*& texture = g_baked[key];
+            if (texture == nullptr)
+            {
+                const int pw = look::Scaled(w, g_scale), ph = look::Scaled(h, g_scale);
+                texture = new imgui_software::Texture{ pw, ph,
+                    glyphs::draw::Picture(glyph, style, uint32_t(pw), uint32_t(ph), true) };
+            }
+            g_draw->AddImage(imgui_software::Ref(texture), min, ImVec2(min.x + w, min.y + h));
+        }
+
         // Width of one hint's button part (the glyph of the device in use: an outlined circle for a face button, caps
-        // for the rest and for keys).
+        // for the rest and for keys; the game's own pictures in a Bold-look game).
         float HintButton(char button, float x, float centerY, bool draw)
         {
+            if (GamePictures())
+            {
+                using glyphs::Glyph;
+                if (button == 'L')
+                {
+                    if (draw)
+                    {
+                        GlyphPicture(Glyph::LeftBumper, ImVec2(x, centerY - 11), 36, 22);
+                        GlyphPicture(Glyph::RightBumper, ImVec2(x + 40, centerY - 11), 36, 22);
+                    }
+                    return 76;
+                }
+                if (button == 'V' || button == 'S' || button == 'F')
+                {
+                    if (draw)
+                        GlyphPicture(button == 'V' ? Glyph::Back : Glyph::Start, ImVec2(x, centerY - 12), 40, 24);
+                    return 40;
+                }
+                if (draw)
+                {
+                    static constexpr Glyph Faces[] = { Glyph::A, Glyph::B, Glyph::X, Glyph::Y };
+                    const size_t index = button == 'B' ? 1 : button == 'X' ? 2 : button == 'Y' ? 3 : 0;
+                    GlyphPicture(Faces[index], ImVec2(x - 1, centerY - 14), 28, 28);
+                }
+                return 26;
+            }
             if (KeyboardStyle())
             {
                 const std::string key = button == 'A'   ? "Enter"

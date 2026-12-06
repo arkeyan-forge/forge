@@ -16,6 +16,7 @@ namespace glyphs::draw
         stbtt_fontinfo g_font; // Bungee, built into the executable
         bool g_fontLoaded = false;
         std::array<std::string, KeyCount> g_keys; // what each keycap shows
+        Look g_look = Look::Classic;
 
         bool IsPlayStation(Style style) { return style == Style::PlayStation || style == Style::PlayStation3; }
 
@@ -278,10 +279,80 @@ namespace glyphs::draw
                 Gradient(Rgb(255, 255, 255, 0.32f), Rgb(255, 255, 255, 0.03f), cy - s * 0.38f, cy - s * 0.02f));
         }
 
+        // --- The Bold look: a glossy face in the button's colour, a thick ink outline, a soft highlight, a chunky mark. ---
+
+        const Color BoldInk = Rgb(24, 22, 32);
+        const Color Slate = Rgb(74, 92, 124); // the face of a button with no colour of its own (Start, the shoulders)
+        const Color White = Rgb(255, 255, 255);
+
+        bool Bold() { return g_look == Look::Bold; }
+
+        // `outer`: the button's shape, `inner`: its face, filled from a lighter `base` at y0 to a darker one at y1.
+        template <class Outer, class Inner>
+        void BoldShape(Canvas& c, Outer outer, Inner inner, Color base, float y0, float y1)
+        {
+            c.Fill(Grow(outer, 1.0f), Rgb(0, 0, 0, 0.3f)); // a soft edge
+            c.Fill(outer, BoldInk);
+            c.Fill(inner, Gradient(Mix(base, White, 0.3f), Mix(base, Rgb(0, 0, 0), 0.22f), y0, y1));
+        }
+        void Highlight(Canvas& c, float cx, float cy, float rx, float ry)
+        {
+            c.Fill(
+                Ellipse(cx, cy, rx, ry), Gradient(Rgb(255, 255, 255, 0.5f), Rgb(255, 255, 255, 0), cy - ry, cy + ry));
+        }
+        // A round button of diameter `s`.
+        void BoldDisc(Canvas& c, float cx, float cy, float s, Color base)
+        {
+            float r = s * 0.48f, ink = s * 0.075f;
+            BoldShape(c, Circle(cx, cy, r), Circle(cx, cy, r - ink), base, cy - r, cy + r);
+            Highlight(c, cx, cy - r * 0.42f, r * 0.58f, r * 0.28f);
+        }
+        // A rounded box (hw, hh: half sizes).
+        void BoldBox(Canvas& c, float cx, float cy, float hw, float hh, float radius, Color base)
+        {
+            float ink = std::min(hw, hh) * 0.16f;
+            BoldShape(c, RoundBox(cx, cy, hw, hh, radius),
+                RoundBox(cx, cy, hw - ink, hh - ink, std::max(radius - ink, 0.0f)), base, cy - hh, cy + hh);
+            Highlight(c, cx, cy - hh * 0.4f, (hw - ink) * 0.8f, hh * 0.28f);
+        }
+        // A white mark with an ink edge (`s`: the button's size).
+        template <class Shape>
+        void BoldMark(Canvas& c, Shape shape, float s)
+        {
+            c.Fill(Grow(shape, s * 0.04f), BoldInk);
+            c.Fill(shape, White);
+        }
+        void BoldText(Canvas& c, const std::string& text, float cx, float cy, float maxWidth, float maxHeight, float s)
+        {
+            Text(c, text, cx, cy, maxWidth, maxHeight, White, BoldInk, std::max(s * 0.045f, 1.0f));
+        }
+
+        // A face button's colour: Xbox by its letter (A green, B red, X blue, Y yellow), PlayStation by its shape's,
+        // Nintendo by the letter at that place (A red, B yellow, X blue, Y green).
+        Color FaceColour(Glyph glyph, Style style)
+        {
+            static const Color Xbox[] = { Rgb(88, 178, 52), Rgb(222, 62, 52), Rgb(50, 116, 222), Rgb(238, 182, 36) };
+            static const Color PlayStation[] = { Rgb(58, 118, 216), Rgb(218, 60, 64), Rgb(204, 88, 178),
+                Rgb(36, 166, 120) };
+            static const Color Nintendo[] = { Rgb(238, 182, 36), Rgb(222, 62, 52), Rgb(66, 166, 70),
+                Rgb(50, 116, 222) }; // south B, east A, west Y, north X
+            size_t index = size_t(glyph);
+            return style == Style::PlayStation || style == Style::PlayStation3 ? PlayStation[index]
+                   : style == Style::Nintendo                                  ? Nintendo[index]
+                                                                               : Xbox[index];
+        }
+
         // A keycap filling a box (hw, hh: half sizes) with `label`.
         void Keycap(Canvas& c, float cx, float cy, float hw, float hh, const std::string& label, float textHeight)
         {
             float s = std::min(hw, hh);
+            if (Bold()) // a cream cap, the key's name in ink
+            {
+                BoldBox(c, cx, cy, hw, hh, s * 0.3f, Rgb(246, 238, 218));
+                float ink = s * 0.16f, faceW = hw - ink * 1.4f, faceH = hh - ink * 1.4f;
+                Text(c, label, cx, cy, faceW * 1.7f, std::min(textHeight, faceH * 1.5f), BoldInk, {}, 0);
+                return;
+            }
             c.Fill(RoundBox(cx, cy, hw, hh, s * 0.3f), Rgb(0, 0, 0, 0.35f));
             c.Fill(RoundBox(cx, cy, hw - s * 0.05f, hh - s * 0.05f, s * 0.26f), Rim);
             c.Fill(RoundBox(cx, cy, hw - s * 0.13f, hh - s * 0.13f, s * 0.2f),
@@ -294,10 +365,15 @@ namespace glyphs::draw
 
         void PlayStationSymbol(Canvas& c, Glyph glyph, float cx, float cy, float s)
         {
-            float t = s * 0.075f, k = s * 0.19f;
+            float t = s * (Bold() ? 0.09f : 0.075f), k = s * 0.19f;
             auto draw = [&](auto shape, Color color) {
-                c.Fill(Grow(shape, s * 0.025f), Ink);
-                c.Fill(shape, color);
+                if (Bold())
+                    BoldMark(c, shape, s);
+                else
+                {
+                    c.Fill(Grow(shape, s * 0.025f), Ink);
+                    c.Fill(shape, color);
+                }
             };
             switch (glyph)
             {
@@ -340,23 +416,37 @@ namespace glyphs::draw
                 Keycap(c, cx, cy, s * 0.48f, s * 0.48f, g_keys[index], s * 0.36f);
                 return;
             }
+            static const char* const NintendoLetters[] = { "B", "A", "Y", "X" }; // south B, east A, west Y, north X
+            if (Bold())
+            {
+                static const char* const XboxLetters[] = { "A", "B", "X", "Y" };
+                BoldDisc(c, cx, cy, s * 0.96f, FaceColour(glyph, style));
+                if (IsPlayStation(style))
+                    PlayStationSymbol(c, glyph, cx, cy, s);
+                else
+                    BoldText(c, (style == Style::Nintendo ? NintendoLetters : XboxLetters)[index], cx, cy, s * 0.5f,
+                        s * 0.44f, s);
+                return;
+            }
             RoundButton(c, cx, cy, s * 0.96f);
             if (IsPlayStation(style))
                 PlayStationSymbol(c, glyph, cx, cy, s);
             else if (style == Style::XboxOne)
                 XboxOneLetter(c, glyph, cx, cy, s);
             else
-            {
-                static const char* const Letters[] = { "B", "A", "Y",
-                    "X" }; // Nintendo: south B, east A, west Y, north X
-                Text(c, Letters[index], cx, cy, s * 0.5f, s * 0.4f, Rgb(244, 244, 246), Ink, s * 0.03f);
-            }
+                Text(c, NintendoLetters[index], cx, cy, s * 0.5f, s * 0.4f, Rgb(244, 244, 246), Ink, s * 0.03f);
         }
 
         // A dark pill (Start or Back on PlayStation) with a label.
         void Pill(Canvas& c, float cx, float cy, float hw, float hh, const char* label, float radius = -1)
         {
             float r = radius < 0 ? hh : radius;
+            if (Bold())
+            {
+                BoldBox(c, cx, cy, hw, hh, r, Slate);
+                BoldText(c, label, cx, cy, hw * 1.45f, hh * 0.6f, std::min(hw, hh) * 2);
+                return;
+            }
             c.Fill(RoundBox(cx, cy, hw + 2, hh + 2, r + 2), Rgb(0, 0, 0, 0.35f));
             c.Fill(RoundBox(cx, cy, hw, hh, r), Rim);
             c.Fill(RoundBox(cx, cy, hw - hh * 0.12f, hh * 0.88f, r * 0.88f),
@@ -396,6 +486,56 @@ namespace glyphs::draw
         void MenuButton(Canvas& c, Style style, bool start, float hw, float hh)
         {
             float cx = c.width * 0.5f, cy = c.height * 0.5f, s = std::min(hh * 2, hw * 2);
+            if (Bold() && style != Style::Keyboard && style != Style::PlayStation3 &&
+                (style != Style::PlayStation || !start))
+            {
+                // A slate pill with a white mark: the 360's arrows, Menu and View, the touchpad, plus and minus.
+                BoldBox(c, cx, cy, hw, hh, hh, Slate);
+                float k = s * 0.2f, t = s * 0.09f, d = start ? 1.0f : -1.0f;
+                switch (style)
+                {
+                case Style::Xbox360:
+                    BoldMark(
+                        c, Polygon({ cx - d * k * 0.8f, cy - k, cx + d * k * 1.1f, cy, cx - d * k * 0.8f, cy + k }), s);
+                    break;
+                case Style::XboxOne:
+                    if (start)
+                        BoldMark(c,
+                            Union(Stroke(cx - k, cy - k * 0.7f, cx + k, cy - k * 0.7f, t),
+                                Union(Stroke(cx - k, cy, cx + k, cy, t),
+                                    Stroke(cx - k, cy + k * 0.7f, cx + k, cy + k * 0.7f, t))),
+                            s);
+                    else
+                        BoldMark(c,
+                            Union(
+                                [=](float x, float y) {
+                                    return std::abs(RoundBox(
+                                               cx - k * 0.35f, cy - k * 0.35f, k * 0.65f, k * 0.5f, s * 0.02f)(x, y)) -
+                                           t / 3;
+                                },
+                                RoundBox(cx + k * 0.35f, cy + k * 0.35f, k * 0.65f, k * 0.5f, s * 0.02f)),
+                            s);
+                    break;
+                case Style::PlayStation: // the touchpad
+                    BoldMark(
+                        c,
+                        [=](float x, float y) {
+                            return std::abs(RoundBox(cx, cy, std::min(hw * 0.55f, k * 2), k * 0.75f, k * 0.25f)(x, y)) -
+                                   t / 3;
+                        },
+                        s);
+                    break;
+                default: // Nintendo
+                    if (start)
+                        BoldMark(c,
+                            Union(Stroke(cx - k, cy, cx + k, cy, t * 1.3f), Stroke(cx, cy - k, cx, cy + k, t * 1.3f)),
+                            s);
+                    else
+                        BoldMark(c, Stroke(cx - k, cy, cx + k, cy, t * 1.3f), s);
+                    break;
+                }
+                return;
+            }
             switch (style)
             {
             case Style::Keyboard: Keycap(c, cx, cy, hw, hh, g_keys[start ? 4 : 5], hh * 0.7f); break;
@@ -480,8 +620,14 @@ namespace glyphs::draw
                     c, cx, cy, c.width * 0.48f, s * 0.36f, StickKeys(left ? 10 : 14, left ? "MOVE" : "CAM"), s * 0.3f);
                 return;
             }
-            RoundButton(c, cx, cy, s * 0.96f);
             const char* label = IsPlayStation(style) ? (left ? "L3" : "R3") : (left ? "LS" : "RS");
+            if (Bold())
+            {
+                BoldDisc(c, cx, cy, s * 0.96f, Slate);
+                BoldText(c, label, cx, cy, s * 0.58f, s * 0.36f, s);
+                return;
+            }
+            RoundButton(c, cx, cy, s * 0.96f);
             Text(c, label, cx, cy, s * 0.6f, s * 0.36f, Rgb(244, 244, 246), Ink, s * 0.03f);
         }
 
@@ -490,10 +636,15 @@ namespace glyphs::draw
         {
             float k = c.width / 256.0f, cx = 106 * k, cy = 104 * k, r = 94 * k;
             c.Fill([](float, float) { return -1.0f; }, Rgb(44, 44, 46));
-            c.Fill(Circle(cx, cy, r), Rgb(24, 24, 26));
-            c.Fill(Circle(cx, cy, r * 0.94f), Gradient(Rgb(96, 97, 100), Rgb(50, 50, 54), cy - r, cy + r));
-            c.Fill([=](float x, float y) { return std::abs(std::hypot(x - cx, y - cy) - r * 0.8f) - r * 0.03f; },
-                Rgb(0, 0, 0, 0.25f));
+            if (Bold())
+                BoldDisc(c, cx, cy, r * 2 / 0.96f, style == Style::Keyboard ? Rgb(96, 98, 108) : Slate);
+            else
+            {
+                c.Fill(Circle(cx, cy, r), Rgb(24, 24, 26));
+                c.Fill(Circle(cx, cy, r * 0.94f), Gradient(Rgb(96, 97, 100), Rgb(50, 50, 54), cy - r, cy + r));
+                c.Fill([=](float x, float y) { return std::abs(std::hypot(x - cx, y - cy) - r * 0.8f) - r * 0.03f; },
+                    Rgb(0, 0, 0, 0.25f));
+            }
             if (style == Style::Keyboard)
             {
                 // The camera keys as an inverted T: up above left, down, right.
@@ -506,7 +657,10 @@ namespace glyphs::draw
                 return;
             }
             const char* label = IsPlayStation(style) ? "R3" : "RS";
-            Text(c, label, cx, cy, r * 1.1f, r * 0.62f, Rgb(250, 248, 250), {}, 0);
+            if (Bold())
+                BoldText(c, label, cx, cy, r * 1.0f, r * 0.6f, r * 2);
+            else
+                Text(c, label, cx, cy, r * 1.1f, r * 0.62f, Rgb(250, 248, 250), {}, 0);
         }
 
         // RGBA8 levels (straight alpha) of `glyph` drawn for `style`.
@@ -535,17 +689,67 @@ namespace glyphs::draw
             ArrowKey(c, cx + key + gap, row, h, g_keys[first + 3], 1, 0);
         }
 
-        // SSA's Controls page pad (360_controller, 256x256) on the keyboard: a plain pad shape with a keycap of the bound key
-        // where each button is, so that the page's leader lines (another texture) point at keycaps. The places are the
-        // original's (centres measured on the disc's texture, in 256ths).
-        void ControllerKeys(Canvas& c)
+        void Paint(Canvas& canvas, Glyph glyph, Style style, bool cell);
+
+        // `glyph` drawn for `style` in the box (hw, hh: half sizes) centred on (cx, cy), over what the canvas holds.
+        void Stamp(Canvas& c, Glyph glyph, Style style, float cx, float cy, float hw, float hh)
+        {
+            Canvas picture(uint32_t(std::lround(hw * 2)), uint32_t(std::lround(hh * 2)));
+            Paint(picture, glyph, style, true);
+            int left = int(std::lround(cx - hw)), top = int(std::lround(cy - hh));
+            for (uint32_t y = 0; y < picture.height; y++)
+                for (uint32_t x = 0; x < picture.width; x++)
+                {
+                    int tx = left + int(x), ty = top + int(y);
+                    if (tx < 0 || ty < 0 || tx >= int(c.width) || ty >= int(c.height))
+                        continue;
+                    const float* from = &picture.pixels[(size_t(y) * picture.width + x) * 4];
+                    float* to = &c.pixels[(size_t(ty) * c.width + size_t(tx)) * 4];
+                    for (int i = 0; i < 4; i++)
+                        to[i] = from[i] + to[i] * (1 - from[3]);
+                }
+        }
+
+        // SSA's Controls page pad (360_controller, 256x256): a plain pad shape with, where each button is, a keycap of the
+        // bound key or (Bold look, a pad) the style's button, so that the page's leader lines (another texture) point at
+        // them. The places are the original's (centres measured on the disc's texture, in 256ths).
+        void ControllerKeys(Canvas& c, Style style)
         {
             float k = c.width / 256.0f;
             auto at = [&](float v) { return v * k; };
-            Color body = Rgb(70, 72, 80, 0.92f);
-            c.Fill(Union(RoundBox(at(128), at(112), at(108), at(56), at(44)),
-                       Union(Circle(at(66), at(160), at(44)), Circle(at(190), at(160), at(44)))),
-                body);
+            auto body = Union(RoundBox(at(128), at(112), at(108), at(56), at(44)),
+                Union(Circle(at(66), at(160), at(44)), Circle(at(190), at(160), at(44))));
+            if (Bold())
+            {
+                c.Fill(Grow(body, at(4)), BoldInk);
+                c.Fill(body, Gradient(Rgb(214, 218, 228), Rgb(150, 156, 172), at(56), at(204)));
+            }
+            else
+                c.Fill(body, Rgb(70, 72, 80, 0.92f));
+            if (style != Style::Keyboard)
+            {
+                auto stamp = [&](Glyph glyph, float x, float y, float hw, float hh) {
+                    Stamp(c, glyph, style, at(x), at(y), at(hw), at(hh));
+                };
+                stamp(Glyph::LeftBumper, 62.5f, 57, 17, 9);
+                stamp(Glyph::RightBumper, 193.5f, 57, 17, 9);
+                stamp(Glyph::LeftStickIcon, 62.5f, 91.5f, 15, 15);
+                stamp(Glyph::RightStickIcon, 159.5f, 131.5f, 15, 15);
+                stamp(Glyph::Back, 105.5f, 94, 12, 8);
+                stamp(Glyph::Start, 151, 94, 12, 8);
+                stamp(Glyph::A, 192.5f, 108.5f, 10, 10);
+                stamp(Glyph::B, 209.5f, 91.5f, 10, 10);
+                stamp(Glyph::X, 175, 92, 10, 10);
+                stamp(Glyph::Y, 192.5f, 75.5f, 10, 10);
+                // the d-pad: a plus in ink
+                float t = at(9), arm = at(13);
+                BoldShape(c,
+                    Union(RoundBox(at(94), at(130.5f), arm, t, at(2)), RoundBox(at(94), at(130.5f), t, arm, at(2))),
+                    Union(RoundBox(at(94), at(130.5f), arm - at(2.5f), t - at(2.5f), at(1)),
+                        RoundBox(at(94), at(130.5f), t - at(2.5f), arm - at(2.5f), at(1))),
+                    Slate, at(130.5f) - arm, at(130.5f) + arm);
+                return;
+            }
             auto cap = [&](float x, float y, float hw, float hh, const std::string& label) {
                 Keycap(c, at(x), at(y), at(hw), at(hh), label, at(hh) * 1.1f);
             };
@@ -591,7 +795,7 @@ namespace glyphs::draw
                     MenuButton(canvas, style, glyph == Glyph::Start, canvas.width * 0.48f, canvas.height * 0.32f);
             }
             else if (glyph == Glyph::Controller)
-                ControllerKeys(canvas);
+                ControllerKeys(canvas, style);
             else if (glyph == Glyph::ArrowsLeftRight || glyph == Glyph::ArrowsUpDown)
                 ArrowKeys(canvas, glyph == Glyph::ArrowsLeftRight);
             else if (glyph == Glyph::RightStick)
@@ -663,6 +867,19 @@ namespace glyphs::draw
     }
 
     const std::string& Key(size_t index) { return g_keys[index < KeyCount ? index : 0]; }
+
+    void SetLook(Look look) { g_look = look; }
+
+    Look CurrentLook() { return g_look; }
+
+    bool Drawn(Glyph glyph, Style style)
+    {
+        if (glyph == Glyph::ArrowsLeftRight || glyph == Glyph::ArrowsUpDown)
+            return style == Style::Keyboard;
+        if (glyph == Glyph::Controller && g_look == Look::Classic)
+            return style == Style::Keyboard;
+        return style != Style::Xbox360 || g_look == Look::Bold;
+    }
 
     std::vector<uint32_t> Picture(Glyph glyph, Style style, uint32_t width, uint32_t height, bool cell)
     {

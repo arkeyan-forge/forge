@@ -154,6 +154,8 @@ namespace game
         // frame from a stack object it never initialised there, whose leftover bytes differ between two computers
         // without changing the game (docs/runtime/host/netplay.md, "Two slow games"). Empty: none known.
         std::span<const std::pair<uint32_t, uint32_t>> stateCheckSkips = {};
+        // How our button pictures look in this game (host/glyphs.h, Look), the Toy Box's hints included.
+        glyphs::Look glyphLook = glyphs::Look::Classic;
     };
 
     // The adapter of the game being built, defined by games/<id>/adapter.cpp.
