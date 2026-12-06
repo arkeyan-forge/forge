@@ -584,6 +584,34 @@ static void GatherPipe(PPCContext& ctx)
     CHECK(g_gathered == 0 && pipeMemory[0x10] == 0x11 && pipeMemory[0x13] == 0x44);
 }
 
+// An invalid operation's NaN is stored with the console's sign, positive, whatever sign the host gave it (x86 negative).
+static void StoredNan(PPCContext& ctx)
+{
+    const auto get = [](uint32_t address, int bytes) {
+        uint64_t value = 0;
+        for (int i = 0; i < bytes; ++i)
+            value = value << 8 | memory[address + i];
+        return value;
+    };
+    ctx.f2.f64 = INFINITY;
+    ctx.f3.f64 = INFINITY;
+    sample_fsub(ctx, memory); // inf - inf
+    sample_stfs(ctx, memory);
+    sample_stfd(ctx, memory);
+    CHECK(get(0x200, 4) == 0x7FC00000 && get(0x208, 8) == 0x7FF8000000000000ull);
+    ctx.f1.u64 = 0xFFF8000000000000ull; // x86's default NaN, as the host left it in the register
+    sample_stfs(ctx, memory);
+    sample_stfd(ctx, memory);
+    CHECK(get(0x200, 4) == 0x7FC00000 && get(0x208, 8) == 0x7FF8000000000000ull);
+    ctx.f1.u64 = 0xFFF8000000000001ull; // a NaN with a payload is stored as it is
+    sample_stfd(ctx, memory);
+    CHECK(get(0x208, 8) == 0xFFF8000000000001ull);
+    ctx.f1.f64 = -2.5;
+    sample_stfs(ctx, memory);
+    sample_stfd(ctx, memory);
+    CHECK(get(0x200, 4) == 0xC0200000 && get(0x208, 8) == 0xC004000000000000ull);
+}
+
 int main()
 {
     static PPCContext ctx{};
@@ -607,6 +635,7 @@ int main()
     SpecialAndMultiple(ctx);
     BothHalves(ctx);
     PlainPowerPc(ctx);
+    StoredNan(ctx);
     FromElf(ctx);
 #if defined(__x86_64__) || defined(_M_X64)
     // The flush-mode switches write the cached csr back: unseeded, it unmasks every exception. An emulated x86 host

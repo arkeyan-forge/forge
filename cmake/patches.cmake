@@ -27,9 +27,10 @@ function(arkeyan_apply_patch_chain directory)
     endif()
 endfunction()
 
-# XenonRecomp: missing instructions, fixes; then the Wii's write-gather pipe, its stores the host's (write_gather_pipe).
+# XenonRecomp: missing instructions, fixes; then the Wii's write-gather pipe, its stores the host's (write_gather_pipe);
+# then the floating point stores, which write the console's default NaN on every host.
 arkeyan_apply_patch_chain(${ARKEYAN_PATCH_ROOT}/thirdparty/XenonRecomp ${ARKEYAN_PATCH_ROOT}/patches/xenonrecomp.patch
-    ${ARKEYAN_PATCH_ROOT}/patches/xenonrecomp_gather_pipe.patch)
+    ${ARKEYAN_PATCH_ROOT}/patches/xenonrecomp_gather_pipe.patch ${ARKEYAN_PATCH_ROOT}/patches/xenonrecomp_nan_sign.patch)
 # XenosRecomp: Skylanders shader conventions; shaders it cannot translate are skipped instead of aborting.
 arkeyan_apply_patch(${ARKEYAN_PATCH_ROOT}/thirdparty/XenosRecomp ${ARKEYAN_PATCH_ROOT}/patches/xenosrecomp.patch)
 # plume: MinGW headers, UWP CoreWindow swapchains, pipelines Metal rejects reported as null.

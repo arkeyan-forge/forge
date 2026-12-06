@@ -36,7 +36,11 @@ def run(command):
 def ensure_patch():
     # The chain cmake/patches.cmake applies: once the last is in, the first's reverse check fails on its context.
     command = ["git", "-C", XENON, "apply"]
-    chain = ["../../patches/xenonrecomp.patch", "../../patches/xenonrecomp_gather_pipe.patch"]
+    chain = [
+        "../../patches/xenonrecomp.patch",
+        "../../patches/xenonrecomp_gather_pipe.patch",
+        "../../patches/xenonrecomp_nan_sign.patch",
+    ]
 
     def applied(patch):
         return subprocess.run([str(p) for p in command + ["--reverse", "--check", patch]], capture_output=True).returncode == 0

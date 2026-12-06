@@ -1,0 +1,84 @@
+diff --git a/XenonRecomp/recompiler.cpp b/XenonRecomp/recompiler.cpp
+index 40d1a99..820fa3b 100644
+--- a/XenonRecomp/recompiler.cpp
++++ b/XenonRecomp/recompiler.cpp
+@@ -370,6 +370,19 @@ bool Recompiler::Recompile(
+             return "env";
+         };
+ 
++    // An invalid operation gives the console's default NaN, positive; x86 makes it negative, arm64 positive. A floating
++    // point register reaches memory only through these stores: storing the console's sign keeps two machines equal.
++    auto storedDouble = [&](size_t index)
++        {
++            return fmt::format("({0}.u64 == 0xFFF8000000000000ull ? 0x7FF8000000000000ull : {0}.u64)", f(index));
++        };
++
++    auto printStoredSingle = [&](size_t index)
++        {
++            println("\t{}.f32 = float({}.f64);", temp(), f(index));
++            println("\tif ({0}.u32 == 0xFFC00000) {0}.u32 = 0x7FC00000;", temp());
++        };
++
+     auto ea = [&]()
+         {
+             localVariables.ea = true;
+@@ -1716,13 +1729,13 @@ bool Recompiler::Recompile(
+         print("{}", mmioStore() ? "\tPPC_MM_STORE_U64(" : "\tPPC_STORE_U64(");
+         if (insn.operands[2] != 0)
+             print("{}.u32 + ", r(insn.operands[2]));
+-        println("{}, {}.u64);", int32_t(insn.operands[1]), f(insn.operands[0]));
++        println("{}, {});", int32_t(insn.operands[1]), storedDouble(insn.operands[0]));
+         break;
+ 
+     case PPC_INST_STFDU:
+         printSetFlushMode(false);
+         println("\t{} = {} + {}.u32;", ea(), int32_t(insn.operands[1]), r(insn.operands[2]));
+-        println("\tPPC_STORE_U64({}, {}.u64);", ea(), f(insn.operands[0]));
++        println("\tPPC_STORE_U64({}, {});", ea(), storedDouble(insn.operands[0]));
+         println("\t{}.u32 = {};", r(insn.operands[2]), ea());
+         break;
+ 
+@@ -1731,7 +1744,7 @@ bool Recompiler::Recompile(
+         print("{}", mmioStore() ? "\tPPC_MM_STORE_U64(" : "\tPPC_STORE_U64(");
+         if (insn.operands[1] != 0)
+             print("{}.u32 + ", r(insn.operands[1]));
+-        println("{}.u32, {}.u64);", r(insn.operands[2]), f(insn.operands[0]));
++        println("{}.u32, {});", r(insn.operands[2]), storedDouble(insn.operands[0]));
+         break;
+ 
+     case PPC_INST_STFIWX:
+@@ -1744,7 +1757,7 @@ bool Recompiler::Recompile(
+ 
+     case PPC_INST_STFS:
+         printSetFlushMode(false);
+-        println("\t{}.f32 = float({}.f64);", temp(), f(insn.operands[0]));
++        printStoredSingle(insn.operands[0]);
+         print("{}", mmioStore() ? "\tPPC_MM_STORE_U32(" : "\tPPC_STORE_U32(");
+         if (insn.operands[2] != 0)
+             print("{}.u32 + ", r(insn.operands[2]));
+@@ -1754,7 +1767,7 @@ bool Recompiler::Recompile(
+     case PPC_INST_STFSU:
+         printSetFlushMode(false);
+         println("\t{} = {} + {}.u32;", ea(), int32_t(insn.operands[1]), r(insn.operands[2]));
+-        println("\t{}.f32 = float({}.f64);", temp(), f(insn.operands[0]));
++        printStoredSingle(insn.operands[0]);
+         println("\tPPC_STORE_U32({}, {}.u32);", ea(), temp());
+         println("\t{}.u32 = {};", r(insn.operands[2]), ea());
+         break;
+@@ -1762,14 +1775,14 @@ bool Recompiler::Recompile(
+     case PPC_INST_STFSUX:
+         printSetFlushMode(false);
+         println("\t{} = {}.u32 + {}.u32;", ea(), r(insn.operands[1]), r(insn.operands[2]));
+-        println("\t{}.f32 = float({}.f64);", temp(), f(insn.operands[0]));
++        printStoredSingle(insn.operands[0]);
+         println("\tPPC_STORE_U32({}, {}.u32);", ea(), temp());
+         println("\t{}.u32 = {};", r(insn.operands[1]), ea());
+         break;
+ 
+     case PPC_INST_STFSX:
+         printSetFlushMode(false);
+-        println("\t{}.f32 = float({}.f64);", temp(), f(insn.operands[0]));
++        printStoredSingle(insn.operands[0]);
+         print("{}", mmioStore() ? "\tPPC_MM_STORE_U32(" : "\tPPC_STORE_U32(");
+         if (insn.operands[1] != 0)
+             print("{}.u32 + ", r(insn.operands[1]));

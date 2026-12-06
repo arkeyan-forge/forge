@@ -798,9 +798,15 @@ out-of-range result on NEON). Proof on one Mac: an x86_64 build under Rosetta 2 
 opts both sides in with `ARKEYAN_NETPLAY_CROSS_PLATFORM=1`) against the arm64 one. Before: the testers' pattern, the audio
 blocks `e4d60000`-`e4d80000` and `e3411000` repaired at frames 60 and 120, a desync at 210. After: no audio block
 differs, and 7 runs of 10 kept every checkpoint equal (59 to 96 each). The 3 others repaired two 256-byte blocks of
-the title's globals from the first checkpoint: see "Two slow games" below. Not seen in these runs, left too: an invalid operation's NaN is positive on arm64 and
-negative on x86, so a NaN the title stored would differ in one bit; flush-to-zero decides tininess before rounding on
-arm64, after on x86.
+the title's globals from the first checkpoint: see "Two slow games" below. (3) An invalid operation (`inf - inf`,
+`0 * inf`) gives a NaN whose sign is the CPU's: positive on the console and on arm64, negative on x86. Trap Team stores
+such pairs in its objects' state from the Activision movie on (frame 355 of a replay: `{+inf, +inf}` then `{NaN, NaN}`,
+`0xFFC00000` on the PC, `0x7FC00000` on the Mac), so a Mac with Windows session repaired them at every checkpoint and
+ended at the third. The translated floating point stores (`stfs`, `stfd` and their forms) now write the console's
+default NaN on every host ([xenonrecomp.md](../../tools/toolchain/xenonrecomp.md)): one replay of that session, built
+on both machines, keeps all 927 frames equal (before: from frame 355). Left: a vector operation's NaN (a vector
+register also holds integers, so its stores cannot tell); flush-to-zero decides tininess before rounding on arm64,
+after on x86.
 
 [V] **Two slow games.** Two runs of one x86-64 build under Rosetta, alone and without a session, differ from frame 21
 in two 256-byte blocks of the title's globals and nowhere else (1274 frames hashed every frame,
