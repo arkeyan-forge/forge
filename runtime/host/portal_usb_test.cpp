@@ -3,6 +3,7 @@
 #include "portal_usb.h"
 #include "host/windows_devices.h"
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -362,7 +363,10 @@ int main()
 #ifndef _WIN32
     // Linux: the kernel driver bound to each interface, read from sysfs (a fake one here, with symbolic links).
     {
-        const std::filesystem::path root = std::filesystem::temp_directory_path() / "ArkeyanPortalUsbTest_sys";
+        // Named per run: two checkouts' runs at once must not share it.
+        const std::filesystem::path root =
+            std::filesystem::temp_directory_path() /
+            ("ArkeyanPortalUsbTest_sys-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         std::filesystem::remove_all(root);
         const std::filesystem::path devices = root / "bus" / "usb" / "devices",
                                     drivers = root / "bus" / "usb" / "drivers";

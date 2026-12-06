@@ -398,7 +398,9 @@ int main(int argc, char** argv)
     }
     if (realDisc != nullptr)
         return CheckRealDisc(realDisc);
-    const std::filesystem::path root = scratch / "arkeyan-rvz-test";
+    // Named per run: two checkouts' runs at once must not share it.
+    const std::filesystem::path root =
+        scratch / ("arkeyan-rvz-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     std::error_code removeError;
     std::filesystem::remove_all(root, removeError);
     std::filesystem::create_directories(root);

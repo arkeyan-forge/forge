@@ -8,6 +8,7 @@
 #include "host/settings.h"
 #include "host/toybox/keys.h"
 #include "host/toybox/hit.h"
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -326,7 +327,9 @@ int main(int argc, char** argv)
     }
 
     namespace fs = std::filesystem;
-    fs::path scratch = argc > 1 ? fs::path(argv[1]) : fs::temp_directory_path() / "ArkeyanCommandsTest";
+    // Named per run: two checkouts' runs at once must not share it.
+    const std::string run = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    fs::path scratch = argc > 1 ? fs::path(argv[1]) : fs::temp_directory_path() / ("ArkeyanCommandsTest-" + run);
     fs::create_directories(scratch);
     const std::string path = (scratch / "launcher.ini").string();
     {
@@ -542,7 +545,10 @@ int main(int argc, char** argv)
     }
 
     std::error_code ignored;
-    fs::remove(path, ignored);
+    if (argc > 1)
+        fs::remove(path, ignored);
+    else
+        fs::remove_all(scratch, ignored);
     printf("%d checks, %d failures\n", g_checks, g_failures);
     printf(g_failures == 0 ? "PASS\n" : "FAIL\n");
     return g_failures == 0 ? 0 : 1;

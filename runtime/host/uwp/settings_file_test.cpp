@@ -2,6 +2,7 @@
 // own section, and the settings are read from that section, not another game's.
 // usage: ArkeyanUwpSettingsTest
 #include "host/uwp/settings_file.h"
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -34,7 +35,11 @@ int main()
     CHECK(file.find("[ssa]") == std::string::npos);
     CHECK(file.find("resolution_scale=2\n") != std::string::npos);
 
-    const std::filesystem::path path = std::filesystem::temp_directory_path() / "arkeyan_uwp_settings_test.ini";
+    // Named per run: two checkouts' runs at once must not share it.
+    const std::filesystem::path path =
+        std::filesystem::temp_directory_path() /
+        ("arkeyan_uwp_settings_test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) +
+            ".ini");
     std::ofstream(path) << file;
     LauncherConfig config;
     CHECK(UwpLoadConfig(path.string(), config));

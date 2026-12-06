@@ -3,6 +3,7 @@
 // its evolution. It works in a scratch collection with dumps it makes itself; no game data. usage: ArkeyanToyboxTrapTest
 #include "host/toybox/trap_villain.h"
 #include <SDL3/SDL.h>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -132,10 +133,11 @@ namespace
 int main()
 {
     // A scratch collection, never the player's: in ARKEYAN_DATA (test_all sets a scratch one), else the temporary folder.
+    // Named per run: two checkouts' runs at once must not share it.
     const char* data = getenv("ARKEYAN_DATA"); // NOLINT(concurrency-mt-unsafe): one thread
     std::string scratch =
         (data != nullptr && *data ? std::string(data) : std::filesystem::temp_directory_path().string()) +
-        "/ArkeyanToyboxTrapTest";
+        "/ArkeyanToyboxTrapTest-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     std::error_code ignored;
     std::filesystem::remove_all(scratch, ignored);
     std::filesystem::create_directories(scratch, ignored);

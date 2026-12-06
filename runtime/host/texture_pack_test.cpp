@@ -4,6 +4,7 @@
 #include "host/dds.h"
 #include "host/texture_pack.h"
 #include "host/collection/portable_pack.h"
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -276,7 +277,8 @@ int main()
     TestDds();
     TestHash();
     std::filesystem::path root =
-        std::filesystem::temp_directory_path() / ("ssa-texpack-test-" + std::to_string(uintmax_t(time(nullptr))));
+        std::filesystem::temp_directory_path() /
+        ("ssa-texpack-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     TestPackFolder(root);
     TestPortablePack(root);
     std::error_code error;

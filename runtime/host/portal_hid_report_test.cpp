@@ -2,8 +2,8 @@
 // through a fake libusb and a fake sysfs (no device, no game data): ./ArkeyanPortalHidReportTest
 #include "portal_hid_control.h"
 #include "portal_hid_report.h"
+#include <chrono>
 #include <cstdio>
-#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -384,9 +384,11 @@ int main(int argc, char** argv)
     CHECK(portal_hid::MacRegistryEntryId(nullptr) == 0);
 
     // A scratch folder for the fake sysfs: the argument, else one in the system's temporary folder.
-    const std::filesystem::path scratch =
-        argc > 1 ? std::filesystem::path(argv[1])
-                 : std::filesystem::temp_directory_path() / ("arkeyan-hid-test-" + std::to_string(time(nullptr)));
+    // Named per run: two checkouts' runs at once must not share it.
+    const std::string run = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+    const std::filesystem::path scratch = argc > 1
+                                              ? std::filesystem::path(argv[1])
+                                              : std::filesystem::temp_directory_path() / ("arkeyan-hid-test-" + run);
     ControlLinkChecks(scratch);
     if (argc <= 1)
         std::filesystem::remove_all(scratch);
