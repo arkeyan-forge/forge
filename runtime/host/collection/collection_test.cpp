@@ -293,7 +293,7 @@ namespace
         printf(")\n");
         for (int count : perGame)
             CHECK(count > 0);
-        CHECK(catalogue.Games().size() == 6);
+        CHECK(catalogue.Games().size() == 7);
 
         // Backward compatibility: later games take the older toys, SSA only its own set.
         CHECK(catalogue.Accepts("ssa", 14) && !catalogue.Accepts("ssa", 100) && catalogue.Accepts("ssa", 514));
@@ -2277,10 +2277,14 @@ namespace
             for (const Figure& figure : List())
                 Delete(figure.path);
         };
-        CHECK(catalogue.Games().size() == 6);
+        CHECK(catalogue.Games().size() == 7);
+        // Racing plays the other games' figures: the one game with no pack of its own.
+        CHECK(std::count_if(catalogue.Games().begin(), catalogue.Games().end(),
+                  [](const Game& game) { return game.starter.empty(); }) == 1);
         for (const Game& game : catalogue.Games())
         {
-            CHECK(!game.starter.empty());
+            if (game.starter.empty())
+                continue;
             for (const StarterFigure& starter : game.starter)
             {
                 const Toy* toy = catalogue.Find(starter.type);
@@ -2301,7 +2305,7 @@ namespace
             // The box of one game hides no other game's pack.
             for (const Game& other : catalogue.Games())
             {
-                if (&other != &game)
+                if (&other != &game && !other.starter.empty())
                     CHECK(OffersStarterPack(other.id, List(), false));
             }
         }

@@ -12,6 +12,10 @@
   "portraits": { "materials": [
     { "archive": "archives/toycollectionmaterials.pak", "folder": "temporary/buildserver/xenon/output/materialinstances/toycollection/" } ] },
   "hats": { "materials": [ { "archive": "archives/collectibletrackericons.pak", "folder": "temporary/buildserver/xenon/output/materialinstances/haticon_" } ] },
+  "levels": {
+    "kind": "igz",
+    "archive": "archives/zoneinfos.pak"
+  },
   "upgrades": { "reader": "igz", "keeps_other_path": true,
                 "archives": {
               "0": "archives/whirlwind.pak", "1": "archives/sonicboom.pak", "2": "archives/warnado.pak",
