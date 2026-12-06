@@ -1208,6 +1208,104 @@ namespace
         else
             Check(first.Stats().goodChecks == 4 && second.Stats().goodChecks == 4, "every late check is good");
     }
+    // A peer that knows the room's password passes every tag: only the session's own checks keep its events and
+    // frames from breaking the game.
+    void ForgedPackets()
+    {
+        using namespace netplay;
+        const auto password = PasswordKey("room");
+        const auto hostHello = Config(true).hello;
+        const auto key = SessionKey(password, hostHello.nonce, Config(false).hello.nonce);
+        using Sender = std::function<void(Packet)>;
+        const auto refused = [&](const char* what, const std::function<void(const Sender&, Session&)>& attack) {
+            Link link;
+            auto config = Config(false);
+            config.prepareEvent = [](bool, const PortalEvent& event) { return event.figure != 666; };
+            Session guest(config, std::make_unique<Wire>(link, 1));
+            uint64_t sequence = 0;
+            const Sender send = [&](Packet packet) {
+                packet.sequence = ++sequence;
+                const bool hello = packet.type == PacketType::Hello;
+                Datagram bytes;
+                Check(EncodePacket(packet, hello ? HelloKey(password, packet.hello) : key, bytes,
+                          hello ? Cipher::None : Cipher::FromHost),
+                    "a forged packet encodes");
+                std::lock_guard lock(link.mutex);
+                link.queues[1].push_back(bytes);
+            };
+            Packet hello;
+            hello.hello = hostHello;
+            send(hello);
+            Packet ready;
+            ready.type = PacketType::Ready;
+            ready.value = 4;
+            send(ready);
+            Check(guest.WaitReady(), "the forged host's session is ready");
+            attack(send, guest);
+            for (unsigned wait = 0; wait < 1000 && guest.Failure().reason == EndReason::None; ++wait)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            Check(guest.Failure().reason == EndReason::Invalid, what);
+        };
+        const auto event = [](uint64_t sequence, uint64_t frame, uint8_t slot = 0, bool last = true) {
+            Packet packet;
+            packet.type = PacketType::Event;
+            packet.event.sequence = sequence;
+            packet.event.frame = frame;
+            packet.event.slot = slot;
+            packet.event.figure = 1;
+            packet.event.last = last;
+            return packet;
+        };
+        // Frames from 4 (the delay) on, each with the sequence of the last event due at it.
+        const auto frames = [](std::initializer_list<uint64_t> events) {
+            Packet packet;
+            packet.type = PacketType::Frames;
+            for (const auto end : events)
+            {
+                packet.pads[packet.count] = { uint64_t(4 + packet.count), {}, end };
+                ++packet.count;
+            }
+            return packet;
+        };
+        const auto playTo = [](Session& guest, uint64_t last) {
+            InputFrame pads;
+            for (uint64_t frame = 0; frame < last; ++frame)
+                Check(guest.Exchange(frame, Pad(frame, 1), pads), "frames before the forged one play");
+            Check(!guest.Exchange(last, Pad(last, 1), pads), "the forged frame stops the session");
+        };
+        refused("an event in the other player's seat", [&](const Sender& send, Session&) { send(event(1, 0, 1)); });
+        refused("an event past the frame window", [&](const Sender& send, Session&) { send(event(1, 32)); });
+        refused("an event the game refuses", [&](const Sender& send, Session&) {
+            auto packet = event(1, 0);
+            packet.event.figure = 666;
+            send(packet);
+        });
+        refused("more events ahead than the history holds", [&](const Sender& send, Session&) {
+            for (uint64_t sequence = 1; sequence <= 513; ++sequence)
+                send(event(sequence, 0));
+        });
+        refused("more events on a frame than a batch holds", [&](const Sender& send, Session& guest) {
+            for (uint64_t sequence = 1; sequence <= MaxFrameEvents + 1; ++sequence)
+                send(event(sequence, 4, 0, sequence == MaxFrameEvents + 1));
+            send(frames({ MaxFrameEvents + 1 }));
+            playTo(guest, 4);
+        });
+        refused("a frame whose events go backwards", [&](const Sender& send, Session& guest) {
+            send(event(1, 4));
+            send(frames({ 1, 0 }));
+            playTo(guest, 5);
+        });
+        refused("an event on another frame than its frame's", [&](const Sender& send, Session& guest) {
+            send(event(1, 5));
+            send(frames({ 1 }));
+            playTo(guest, 4);
+        });
+        refused("a frame's last event without its end mark", [&](const Sender& send, Session& guest) {
+            send(event(1, 4, 0, false));
+            send(frames({ 1 }));
+            playTo(guest, 4);
+        });
+    }
 }
 
 int main()
@@ -1359,5 +1457,6 @@ int main()
         else
             fprintf(stderr, "SKIP real UDP knock: %s\n", error.c_str());
     }
+    ForgedPackets();
     std::puts("session: 600 frames, loss, duplicates, reordering, desync and timeout passed");
 }
