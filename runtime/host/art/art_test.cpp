@@ -17,6 +17,7 @@
 #include "vfs.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1392,7 +1393,9 @@ int main(int argc, char** argv)
     else
     {
         temporary = true;
-        scratch = std::filesystem::temp_directory_path() / "ArkeyanArtTest";
+        // Named per run: two checkouts' runs at once must not share it.
+        scratch = std::filesystem::temp_directory_path() /
+                  ("ArkeyanArtTest-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         SetVariable("ARKEYAN_DATA", datadir::Text(scratch));
     }
     std::filesystem::create_directories(scratch);

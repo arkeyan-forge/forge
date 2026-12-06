@@ -477,6 +477,13 @@ namespace
         AskWith(mixed, write, 'W');
         CHECK(BlockOf(real, 0, 12).at(0) == 0x5A && copies.saves == 2);
     }
+
+    // A dump in the temporary folder, named per run: two checkouts' runs at once must not share it.
+    std::string ScratchDump(const char* name)
+    {
+        static const std::string run = std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
+        return (std::filesystem::temp_directory_path() / ("ArkeyanPortalTest_" + run + "_" + name + ".sky")).string();
+    }
 }
 
 int main()
@@ -494,7 +501,7 @@ int main()
 
     // A dump on disk, so that writes can be checked for persistence.
     // In the system's temporary folder, never in the user's application data.
-    std::string path = (std::filesystem::temp_directory_path() / "ArkeyanPortalTest_figure.sky").string();
+    std::string path = ScratchDump("figure");
     CHECK(SDL_SaveFile(path.c_str(), figure.data(), figure.size()));
     FigureData loaded{};
     CHECK(LoadFigure(path, loaded) && loaded == figure);
@@ -843,7 +850,7 @@ int main()
     SDL_RemovePath(path.c_str());
 
     // An online session's copy of a figure is a new file: a save only updates a dump that exists, a new copy is created.
-    const std::string copy = (std::filesystem::temp_directory_path() / "ArkeyanPortalTest_session_copy.sky").string();
+    const std::string copy = ScratchDump("session_copy");
     SDL_RemovePath(copy.c_str());
     CHECK(!SaveFigure(copy, figure) && !std::filesystem::exists(copy));
     CHECK(WriteNewFigure(copy, figure));
@@ -873,7 +880,7 @@ int main()
 
     // A save that fails (another program has the dump open) is written again at the next report, not lost.
     {
-        const std::string held = (std::filesystem::temp_directory_path() / "ArkeyanPortalTest_held.sky").string();
+        const std::string held = ScratchDump("held");
         SDL_RemovePath(held.c_str());
         EmulatedPortal saving;
         Send(saving, { 'A', 0x01 });

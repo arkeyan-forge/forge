@@ -1056,6 +1056,22 @@ namespace
         refuse([](Hello& h) { h.runtime[0] ^= 1; }, EndReason::Runtime);
         refuse([](Hello& h) { h.platform[0] ^= 1; }, EndReason::Platform);
         refuse([](Hello& h) { h.fps = 60; }, EndReason::Fps);
+        {
+            // Another password: the host answers each hello it cannot authenticate, the joiner says so long before
+            // its timeout, and the host's room stays open for the right player.
+            Link link;
+            auto config = Config(false);
+            config.password = "another";
+            config.timeoutMs = 60000;
+            auto hostConfig = Config(true);
+            hostConfig.timeoutMs = 60000;
+            Session host(hostConfig, std::make_unique<Wire>(link, 0));
+            Session joiner(config, std::make_unique<Wire>(link, 1));
+            const auto start = std::chrono::steady_clock::now();
+            Check(!joiner.WaitReady() && joiner.Failure().reason == EndReason::Password, "a wrong password is told");
+            Check(std::chrono::steady_clock::now() - start < std::chrono::seconds(5), "without waiting the timeout");
+            Check(host.Failure().reason == EndReason::None && host.Stats().rejected > 0, "the host keeps waiting");
+        }
     }
     void TimeoutAndQuit()
     {

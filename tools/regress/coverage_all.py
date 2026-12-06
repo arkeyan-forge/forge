@@ -60,13 +60,16 @@ def read_tsv(path):
 def figure_test(game):
     build = "build" if game == "ssa" else f"build-{game}"
     for base, _, files in os.walk(os.path.join(ROOT, build)):
-        if "ArkeyanFigureTest" in files:
-            return os.path.join(base, "ArkeyanFigureTest")
+        for name in ("ArkeyanFigureTest", "ArkeyanFigureTest.exe"):
+            if name in files:
+                return os.path.join(base, name)
     return ""
 
 
 def lock_command():
     path = os.environ.get("COVERAGE_LOCK", os.path.join(os.path.dirname(ROOT), "gamelock.sh"))
+    if os.name == "nt":  # Git Bash runs the lock; Windows knows no shebang
+        return ["bash", path] if os.path.isfile(path) else []
     return [path] if os.access(path, os.X_OK) else []
 
 
@@ -122,7 +125,8 @@ class Scheduler:
         fd, listing = tempfile.mkstemp(prefix="lease-", suffix=".json")
         with os.fdopen(fd, "w") as f:
             json.dump([{"id": i, "args": job.args} for i, job in enumerate(jobs)], f)
-        cmd = lock_command() + [sys.executable, "-I", os.path.join(REGRESS, "coverage_lease.py"), listing, str(LEASE)]
+        cmd = lock_command() + [sys.executable, "-I", "-X", "utf8", os.path.join(REGRESS, "coverage_lease.py"), listing,
+                                str(LEASE)]
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                                 start_new_session=True)
         with lock:
@@ -147,9 +151,12 @@ class Scheduler:
         return [job for i, job in enumerate(jobs) if i not in reached]
 
 
-def kill_group(proc):
+def kill_group(proc, sig=getattr(signal, "SIGKILL", None)):
     try:
-        os.killpg(proc.pid, signal.SIGKILL)
+        if os.name == "nt":  # no process groups: the run, its lease and its game as one tree
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+        else:
+            os.killpg(proc.pid, sig)
     except OSError:
         pass
 
@@ -157,8 +164,8 @@ def kill_group(proc):
 def scan(rundir, kind, hint, prefix=""):
     log_path = os.path.join(rundir, "game.log")
     frames = os.path.join(rundir, "frames.txt")
-    out = subprocess.run([sys.executable, "-I", os.path.join(REGRESS, "coverage_scan.py"), log_path, frames,
-                          "credits" if kind == "credits" else "level", hint, prefix],
+    out = subprocess.run([sys.executable, "-I", "-X", "utf8", os.path.join(REGRESS, "coverage_scan.py"), log_path,
+                          frames, "credits" if kind == "credits" else "level", hint, prefix],
                          capture_output=True, text=True).stdout.strip().split("\t")
     while len(out) < 3:
         out.append("")
@@ -212,7 +219,7 @@ class Game:
         os.makedirs(self.dir, exist_ok=True)
         self.tsv = os.path.join(self.dir, "coverage.tsv")
         self.catalogue_path = os.path.join(self.dir, "catalogue.tsv")
-        subprocess.run([sys.executable, "-I", os.path.join(REGRESS, "coverage_catalogue.py"), game, iso,
+        subprocess.run([sys.executable, "-I", "-X", "utf8", os.path.join(REGRESS, "coverage_catalogue.py"), game, iso,
                         self.catalogue_path], check=True)
         self.catalogue = [dict(zip(("area", "kind", "name", "route", "arg", "cap", "reason"), r))
                           for r in read_tsv(self.catalogue_path)]
@@ -358,6 +365,9 @@ class Game:
                         [f"villain={fields[2]}"] if len(fields) > 2 else [])
                 else:
                     cmd = [tool, "--make", path, spec] + (["xp=1000", "gold=100"] if role in ("toy", "hero") else [])
+                if not os.path.exists(path) and not tool:
+                    error = f"cannot make the {role} dump: ArkeyanFigureTest is not built"
+                    break
                 if not os.path.exists(path):
                     res = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
                     if res.returncode != 0 or not os.path.exists(path):
@@ -417,7 +427,7 @@ class Game:
         seed = ""
         if self.game == "giants" and any(e["route"] == "cali" for e in todo):
             seed = self.seed("unlocked", "level_hub_2_stage_1",
-                             [sys.executable, "-I", os.path.join(REGRESS, "giants_unlock.py")])
+                             [sys.executable, "-I", "-X", "utf8", os.path.join(REGRESS, "giants_unlock.py")])
         if self.game == "superchargers" and todo:
             seed = self.seed("academy", "academy")
         cali = [e for e in todo if e["route"] == "cali"]
@@ -494,14 +504,16 @@ def main():
         with lock:
             procs = list(children)
         # A run stops its game on SIGTERM; a run still waiting for its slot (gamelock.sh survives a TERM) is killed.
-        for proc in procs:
-            try:
-                os.killpg(proc.pid, signal.SIGTERM)
-            except OSError:
-                pass
+        # Windows: Ctrl-C reaches every run of the console, each quits its game; the trees are killed at 10 s.
+        if os.name != "nt":
+            for proc in procs:
+                kill_group(proc, signal.SIGTERM)
         threading.Timer(10, lambda: [kill_group(proc) for proc in procs]).start()
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
+    if os.name == "nt":  # no sleep while the run lasts, as caffeinate on a Mac (ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
+        import ctypes
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
     os.makedirs(work, exist_ok=True)
     started = time.time()
     lines = []

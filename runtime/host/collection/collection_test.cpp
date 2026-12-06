@@ -16,6 +16,7 @@
 #include <iterator>
 #include <fstream>
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -293,7 +294,7 @@ namespace
         printf(")\n");
         for (int count : perGame)
             CHECK(count > 0);
-        CHECK(catalogue.Games().size() == 6);
+        CHECK(catalogue.Games().size() == 7);
 
         // Backward compatibility: later games take the older toys, SSA only its own set.
         CHECK(catalogue.Accepts("ssa", 14) && !catalogue.Accepts("ssa", 100) && catalogue.Accepts("ssa", 514));
@@ -2277,10 +2278,14 @@ namespace
             for (const Figure& figure : List())
                 Delete(figure.path);
         };
-        CHECK(catalogue.Games().size() == 6);
+        CHECK(catalogue.Games().size() == 7);
+        // Racing plays the other games' figures: the one game with no pack of its own.
+        CHECK(std::count_if(catalogue.Games().begin(), catalogue.Games().end(),
+                  [](const Game& game) { return game.starter.empty(); }) == 1);
         for (const Game& game : catalogue.Games())
         {
-            CHECK(!game.starter.empty());
+            if (game.starter.empty())
+                continue;
             for (const StarterFigure& starter : game.starter)
             {
                 const Toy* toy = catalogue.Find(starter.type);
@@ -2301,7 +2306,7 @@ namespace
             // The box of one game hides no other game's pack.
             for (const Game& other : catalogue.Games())
             {
-                if (&other != &game)
+                if (&other != &game && !other.starter.empty())
                     CHECK(OffersStarterPack(other.id, List(), false));
             }
         }
@@ -2504,10 +2509,11 @@ int main(int argc, char** argv)
     const char* sheetFolder = argc > 2 && strcmp(argv[1], "--icons") == 0 ? argv[2] : nullptr;
 
     // A scratch collection, set before the library first reads its folder: in ARKEYAN_DATA (the harness sets a
-    // scratch one), else the temporary folder. Never under the player's application data.
+    // scratch one), else the temporary folder. Never under the player's application data. Named per run: two
+    // checkouts' runs at once must not share it.
     const char* data = getenv("ARKEYAN_DATA"); // NOLINT(concurrency-mt-unsafe)
     g_scratch = (data != nullptr && *data ? std::string(data) : std::filesystem::temp_directory_path().string()) +
-                "/ArkeyanCollectionTest";
+                "/ArkeyanCollectionTest-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count());
     RemoveTree(g_scratch);
     SDL_CreateDirectory(g_scratch.c_str());
     SetVariable("ARKEYAN_COLLECTION", g_scratch + "/Collection");

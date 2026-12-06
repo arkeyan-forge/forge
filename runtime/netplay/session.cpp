@@ -1006,7 +1006,8 @@ namespace netplay
         case PacketType::BlockData:
         case PacketType::BlockRequest:
         case PacketType::RepairResult: ReceiveRepair(packet); break;
-        case PacketType::Hello: ++m_dropped; break;
+        case PacketType::Hello:
+        case PacketType::Refused: ++m_dropped; break;
         case PacketType::Ping:
         {
             Packet pong;
@@ -1149,10 +1150,27 @@ namespace netplay
                 Packet packet;
                 const bool bootstrap = size > 10 && bytes.bytes[10] == uint8_t(PacketType::Hello);
                 const auto view = std::span(bytes.bytes).first(size);
+                if (size > 10 && bytes.bytes[10] == uint8_t(PacketType::Refused))
+                {
+                    // Several, so that one hello damaged on the way (its tag then fails too) does not end the join.
+                    if (m_config.hello.host || m_havePeer)
+                        ++m_dropped;
+                    else if (DecodeRefusal(view, m_config.hello.nonce, m_dropped) && ++m_refusals == 10)
+                        End(EndReason::Password);
+                    continue;
+                }
+                const uint64_t rejected = m_rejected;
                 if (bootstrap ? DecodeHello(view, m_password, packet, m_dropped, &m_rejected)
                               : DecodePacket(view, m_key, packet, m_dropped, &m_rejected,
                                     m_config.hello.host ? Cipher::FromGuest : Cipher::FromHost))
                     Receive(packet, bootstrap);
+                else if (bootstrap && m_config.hello.host && !m_havePeer && m_rejected != rejected)
+                {
+                    // Sent back to that hello's sender alone (no peer yet), and smaller than it: nothing to amplify.
+                    Datagram refusal;
+                    if (EncodeRefusal(view, refusal))
+                        m_transport->Send(refusal.View());
+                }
             }
             if (!m_transport->Healthy() && (!m_ready || !m_config.askBeforeEnding))
                 End(EndReason::Transport);

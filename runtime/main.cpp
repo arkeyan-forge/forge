@@ -600,6 +600,12 @@ int main(int argc, char** argv)
             FollowWindowShape(window);
         HostAudioCheckOutput(nullptr);
         SDL_Event event;
+        if (PressFileQuit())
+        {
+            event = {};
+            event.type = SDL_EVENT_QUIT;
+            SDL_PushEvent(&event);
+        }
         while (SDL_PollEvent(&event))
         {
             mouseinput::OnEvent(event, window); // first: a quit frees the pointer before anything else

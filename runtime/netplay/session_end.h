@@ -78,6 +78,7 @@ namespace netplay
         case EndReason::Quit: return "quit";
         case EndReason::Transport: return "transport";
         case EndReason::Invalid: return "invalid";
+        case EndReason::Password: return "password";
         }
         return "invalid";
     }
@@ -90,6 +91,7 @@ namespace netplay
         case EndReason::Desync: return "The games went out of sync. Both players continue alone.";
         case EndReason::Transport: return "The connection was lost";
         case EndReason::Invalid: return "The session received invalid data";
+        case EndReason::Password: return "The room code is wrong or old";
         default: return "The online session was refused";
         }
     }

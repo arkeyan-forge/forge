@@ -457,12 +457,15 @@ keeps the rows already written (a stop with Ctrl-C or `kill` stops the games in 
 crash leaves its later figures for a new batch. Kept per entry: the log lines that matter (`logs/`, 300 lines for a
 crash or hang) and one frame (`shots/`); each run's folder is deleted. The end prints one line per game and the wall
 time (also in `<work dir>/summary.txt`). `--fsr` adds `ARKEYAN_UPSCALER=fsr3` to every run. On macOS the run holds off idle sleep (`caffeinate -i`): a Mac that slept for 6 hours in the first run (2026-11-07) froze every game in progress, whose entries then timed out and ran again.
+On Windows (Git Bash, `bash tools/regress/coverage_all.sh ...`) the games are `<name>.exe` at below-normal priority (no
+`nice`), the PC is kept awake (`SetThreadExecutionState`), the lock runs through `bash`, and a run stops its game with a
+`quit` line in its press file (the game closes as its window would; Windows has no `SIGTERM`), killed after 5 s.
 
 The report: `tools/regress/status_report.py <work dir>/*/coverage.tsv --catalogue <work dir> --platform "<name>"
 --build <id> --out docs/status/STATUS.md --coverage docs/status/COVERAGE.md`: per game and area the entries, ok, crash,
 hang, not reached, not testable and not run, the share covered over the catalogue (never over what ran), and
 COVERAGE.md, every entry not covered with its reason. Checks with no game: `tools/regress/status_report_test.py`,
-`tools/regress/coverage_scan_test.py`.
+`tools/regress/coverage_scan_test.py`, `tools/regress/coverage_windows_test.py`.
 
 ## Coverage of levels, figures and credits (`coverage.sh`, `status_report.py`)
 

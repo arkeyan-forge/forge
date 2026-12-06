@@ -67,7 +67,8 @@ namespace
         double slowest = PollLikeTheTitle(portal, milliseconds(3500));
         fprintf(stderr, "failing writes: slowest game-side call %.3f ms, %d opens, %d writes\n", slowest,
             fake.opens.load(), fake.writes.load());
-        CHECK(slowest < 5);
+        // Far under the device's 1 s stalls, and over a busy machine's preemptions.
+        CHECK(slowest < 100);
         // Open at 0, write fails at 1 s, reopen 0.2 s later, fails at 2.2 s, reopen 0.4 s later: 3 opens in 3.5 s.
         CHECK(fake.opens == 3);
         CHECK(fake.writes == 3);
@@ -140,7 +141,7 @@ namespace
         double slowest = PollLikeTheTitle(portal, milliseconds(1000), &reports);
         fprintf(stderr, "slow writes: slowest game-side call %.3f ms, %d writes, %d report(s)\n", slowest,
             fake.writes.load(), reports);
-        CHECK(slowest < 5);
+        CHECK(slowest < 100);
         CHECK(portal.IsConnected());
         CHECK(fake.opens == 1);
         CHECK(fake.writes >= 3);
@@ -185,12 +186,18 @@ namespace
             {
                 next = m_answers.front();
                 m_answers.erase(m_answers.begin());
+                m_answered++;
+                m_answerInFlight = true;
             }
-            else if (Clock::now() - m_last >= milliseconds(1))
+            else
             {
-                m_last = Clock::now();
-                next = { 'S', uint8_t(m_first ? 3 : 1), 0, 0, 0, m_counter++, 1 };
-                m_first = false;
+                m_answerInFlight = false;
+                if (Clock::now() - m_last >= milliseconds(1))
+                {
+                    m_last = Clock::now();
+                    next = { 'S', uint8_t(m_first ? 3 : 1), 0, 0, 0, uint8_t(m_counter++), 1 };
+                    m_first = false;
+                }
             }
             const size_t size = std::min(next.size(), capacity);
             std::copy(next.begin(), next.begin() + long(size), report);
@@ -201,14 +208,29 @@ namespace
             std::lock_guard lock(m_mutex);
             return m_counter;
         }
+        // The portal's thread queues what it read before it reads the device again.
+        int AnswersQueued()
+        {
+            std::lock_guard lock(m_mutex);
+            return m_answered - (m_answerInFlight ? 1 : 0);
+        }
 
     private:
         std::mutex m_mutex;
         std::vector<std::vector<uint8_t>> m_answers;
         Clock::time_point m_last{};
-        uint8_t m_counter = 0;
+        int m_counter = 0;
+        int m_answered = 0;
+        bool m_answerInFlight = false;
         bool m_first = true;
     };
+
+    // A busy machine only delays them; a hang still fails the checks that follow.
+    void WaitForReports(StreamingPortal& fake, int count)
+    {
+        for (const auto deadline = Clock::now() + seconds(30); fake.Reports() < count && Clock::now() < deadline;)
+            std::this_thread::sleep_for(milliseconds(1));
+    }
 
     // Answers before the status reports, which wait as one: the latest, with every change (issue #20, Giants' resets).
     void TestAnswersFirst()
@@ -216,9 +238,9 @@ namespace
         auto device = std::make_unique<StreamingPortal>();
         StreamingPortal& fake = *device;
         AsyncPortal portal(std::move(device), true, { milliseconds(20), milliseconds(100), milliseconds(1) });
-        // Waits for the reports rather than a fixed time: under emulation (Wine, the sanitizers) 60 ms gave fewer.
-        for (const auto deadline = Clock::now() + seconds(5); fake.Reports() < 22 && Clock::now() < deadline;)
-            std::this_thread::sleep_for(milliseconds(5));
+        // Waits for the reports rather than a fixed time: under emulation (Wine, the sanitizers) 60 ms gave fewer. One
+        // more than the 22 checked: the 22nd is queued once the device is read again.
+        WaitForReports(fake, 23);
         uint8_t report[32];
         // Sixty reports came; the one waiting still says the toy arrived (changed), and is the newest.
         CHECK(portal.Read(report, sizeof(report)) == 7 && report[0] == 'S' && report[1] == 3 && report[5] > 20);
@@ -228,11 +250,15 @@ namespace
             const uint8_t query[] = { 'Q', 0x10, block };
             portal.Write(query, sizeof(query));
             std::this_thread::sleep_for(milliseconds(12));
+            for (const auto deadline = Clock::now() + seconds(30);
+                fake.AnswersQueued() < block && Clock::now() < deadline;)
+                std::this_thread::sleep_for(milliseconds(1));
             // The title's next read is the answer, however many status reports came meanwhile.
             if (portal.Read(report, sizeof(report)) == 3 && report[0] == 'Q' && report[2] == block)
                 answered++;
         }
         CHECK(answered == 20);
+        WaitForReports(fake, fake.Reports() + 2);
         CHECK(portal.Read(report, sizeof(report)) == 7 && report[0] == 'S' && report[1] == 1);
     }
 
@@ -292,7 +318,8 @@ namespace
         {
             const uint8_t query[] = { 'Q', 0x10, block };
             portal.Write(query, sizeof(query));
-            for (Clock::time_point end = Clock::now() + milliseconds(50); Clock::now() < end;)
+            // Generous: a dropped command is never answered, a busy machine only answers late.
+            for (Clock::time_point end = Clock::now() + seconds(2); Clock::now() < end;)
             {
                 if (portal.Read(report, sizeof(report)) == 3 && report[0] == 'Q' && report[2] == block)
                 {

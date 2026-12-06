@@ -7,21 +7,21 @@
 #
 # Jobs: names, shared, format, tidy, macos, linux, sanitizers, windows, run at the same time (--serial: one after the
 # other); macos runs by default on a Mac only (--only macos runs it anywhere). A test job runs four tests at a time, and
-# a test that fails once more, alone, at the end (tools/ci/job.sh). --quick runs format and macos, off a Mac format and linux
-# (the pre-push hook). The changed files are those since --base (default: the merge base with
-# origin/main). --tidy-all lists clang-tidy's findings in every file, as a report. A job that passed on the same tree
+# a test that fails once more, alone, at the end (tools/ci/job.sh). --quick runs shared, format and macos, off a Mac
+# shared, format and linux (the pre-push hook; there shared only warns of a difference). The changed files are those
+# since --base (default: the merge base with origin/main). --tidy-all lists clang-tidy's findings in every file, as a report. A job that passed on the same tree
 # (commits, uncommitted and untracked files but the docs, submodule commits, options) is skipped; --force runs it
 # again. Logs: .scratch/checks/<job>.log. Exit code 0: every job passed. The game checks stay tools/test_all.sh.
 set -uo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root" || exit 1
-jobs=""; base=""; serial=0; force=0; export TIDY_ALL=0
+jobs=""; base=""; serial=0; force=0; quick=0; export TIDY_ALL=0
 # The macos job builds with the host's compiler: off a Mac it is a native build the tests were never meant for.
 mac=""; [ "$(uname -s)" != Darwin ] || mac=macos
 while [ $# -gt 0 ]; do
     case $1 in
-        --quick) jobs=format,${mac:-linux} ;;
+        --quick) jobs=shared,format,${mac:-linux}; quick=1 ;;
         --only) shift; jobs=${1:?--only needs a list of jobs} ;;
         --base) shift; base=${1:?--base needs a ref} ;;
         --tidy-all) TIDY_ALL=1 ;;
@@ -32,7 +32,7 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-[ -n "$jobs" ] || jobs=names,format,tidy,${mac:+macos,}linux,sanitizers,windows
+[ -n "$jobs" ] || jobs=names,shared,format,tidy,${mac:+macos,}linux,sanitizers,windows
 [ -n "$base" ] || base=$(git merge-base HEAD origin/main)
 renice -n 10 $$ >/dev/null
 # One check run at a time on this machine, from any checkout of either repository (the other one's run.sh takes the
@@ -88,11 +88,17 @@ names() {
     python3 -I tools/ci/check_names.py && python3 -I tools/ci/check_names_test.py && python3 -I tools/rename_arkeyan_test.py
 }
 
-# The code Arkeyan Launcher keeps a copy of (tools/sync_launcher.sh) matches it, when its checkout is beside this one.
-# Not in the default jobs until the copies' data files match too (art.json, catalogue.json): --only shared.
+# The code Arkeyan Launcher keeps a copy of (tools/sync_launcher.sh) matches it, when its checkout is beside this one
+# (LAUNCHER_DIR: another one, for a worktree whose sibling is not its pair).
 shared() {
-    [ -d ../Arkeyan-Launcher/src/shared ] || { echo "no ../Arkeyan-Launcher checkout: skipped"; return 0; }
-    tools/sync_launcher.sh --check ../Arkeyan-Launcher
+    local launcher=${LAUNCHER_DIR:-../Arkeyan-Launcher}
+    [ -d "$launcher/src/shared" ] || { echo "no $launcher checkout: skipped"; return 0; }
+    if [ $quick -eq 1 ]; then
+        # --quick (pre-push, pull requests) only warns: a launcher checkout behind this branch must not stop a push.
+        tools/sync_launcher.sh --check "$launcher" | sed 's/^/warning: /'
+        return 0
+    fi
+    tools/sync_launcher.sh --check "$launcher"
 }
 
 macos() {
@@ -156,6 +162,7 @@ for i in "${!names[@]}"; do
     esac
     echo "$line"
     summary+="$line"$'\n'
+    [ "$job" != shared ] || grep -s '^warning: ' "$logs/$job.log" | sed 's/^/    /'
     [ "$result" = FAIL ] || continue
     failed=1
     tail -20 "$logs/$job.log" | sed 's/^/    /'
