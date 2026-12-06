@@ -46,6 +46,8 @@ public:
             slot.path = replacement.data ? replacement.path : std::string();
             slot.data = lift ? std::nullopt : replacement.data;
             slot.pending = lift ? replacement.data : std::nullopt;
+            slot.due = false;
+            slot.unsaved = slot.saveFailed = false;
         }
         return true;
     }
@@ -109,6 +111,9 @@ protected:
         std::optional<FigureData> pending; // placed after the next report, which shows the slot empty
         std::string path;
         bool changed = false;
+        bool due = false;     // pending arrives with the next report: until then the title cannot read or write it
+        bool unsaved = false; // the host could not write data to path; retried until it can
+        bool saveFailed = false; // the last retry failed too: logged once
 
         // The figure the host has on this slot, arrived or not.
         const FigureData* Held() const { return data ? &*data : pending ? &*pending : nullptr; }
@@ -156,6 +161,8 @@ inline void PortalSlots::Remove(int slot)
     m_slots[slot].changed |= m_slots[slot].data.has_value();
     m_slots[slot].data.reset();
     m_slots[slot].pending.reset();
+    m_slots[slot].due = false;
+    m_slots[slot].unsaved = m_slots[slot].saveFailed = false;
     m_slots[slot].path.clear();
 }
 
@@ -171,6 +178,7 @@ inline void PortalSlots::Renumber()
             continue;
         if (toy.pending)
             toy.data = std::exchange(toy.pending, std::nullopt);
+        toy.due = false;
         toy.changed = true;
         m_slots[next++] = std::move(toy);
     }
@@ -213,13 +221,17 @@ inline uint32_t PortalSlots::StatusBits()
     for (int i = 0; i < SlotCount; i++)
     {
         Slot& slot = m_slots[i];
-        uint32_t bits = (slot.data ? 1 : 0) | (slot.changed ? 2 : 0);
-        slot.changed = false;
-        if (slot.pending)
+        if (slot.due)
         {
             slot.data = std::exchange(slot.pending, std::nullopt);
             slot.changed = true;
+            slot.due = false;
         }
+        uint32_t bits = (slot.data ? 1 : 0) | (slot.changed ? 2 : 0);
+        slot.changed = false;
+        // Not before this report, which shows the slot empty, is read: a write meant for the old toy must not land
+        // on the new one.
+        slot.due = slot.pending.has_value();
         status |= bits << (i * 2);
     }
     return status;

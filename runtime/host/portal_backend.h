@@ -102,6 +102,9 @@ public:
     }
 
     bool IsActive();
+    // As PortalSlots', after writing any figure a failed save left in memory.
+    void Remove(int slot);
+    bool Replace(const std::vector<Replacement>& replacements);
     // The last `C r g b` the title sent, and how many it sent (Giants fades the portal's light all the time).
     struct Light
     {
@@ -122,6 +125,7 @@ private:
     using Report = std::array<uint8_t, PortalReportSize>;
 
     Report StatusReport();
+    void SaveUnsaved();
 
     PortalModel m_model = EmulatedPortalModel("ssa");
     std::deque<Report> m_responses;
