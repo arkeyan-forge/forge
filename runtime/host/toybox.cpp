@@ -591,6 +591,8 @@ namespace
             size_t stop = text.find('\n', begin);
             std::string item = text.substr(begin, stop - begin);
             begin = stop + 1;
+            if (!item.empty() && item.back() == '\r') // a file written in text mode on Windows
+                item.pop_back();
             uint64_t at = clock;
             if (item.size() > 1 && item[0] == '+')
             {

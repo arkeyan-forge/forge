@@ -40,7 +40,8 @@ def main():
         if n > 0 and time.time() - started > lease:
             break
         t = time.time()
-        current = subprocess.Popen([sys.executable, "-I", os.path.join(HERE, "coverage_run.py")] + job["args"],
+        current = subprocess.Popen([sys.executable, "-I", "-X", "utf8", os.path.join(HERE, "coverage_run.py")]
+                                   + job["args"],
                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         out, _ = current.communicate()
         results = []

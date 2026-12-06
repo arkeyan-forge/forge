@@ -145,8 +145,8 @@ def swapforce(disc, rows):
 
 
 def trapteam(disc, rows):
-    out = subprocess.run([sys.executable, "-I", os.path.join(ROOT, "tools", "regress", "trapteam.py"), "levels",
-                          disc.path], capture_output=True, text=True, check=True).stdout.split()
+    out = subprocess.run([sys.executable, "-I", "-X", "utf8", os.path.join(ROOT, "tools", "regress", "trapteam.py"),
+                          "levels", disc.path], capture_output=True, text=True, check=True).stdout.split()
     arcs = {m.group(1) for path in disc.files if (m := re.fullmatch(r"/level/([a-z0-9_]+)\.arc", path))}
     packs = ("level_308", "level_320", "level_325", "level_327")
     for name in sorted(set(out) | {a for a in arcs if re.match(r"arena_challenge_.*_00[1-9]$", a)}):
