@@ -457,6 +457,24 @@ void TestRenameKeepsData()
     CHECK(Read(game / "saves" / "slot.sav") == "save" && Read(game / "SSARecomp.log") == "old log\n");
 }
 
+// A link inside a tree that goes: the link goes, never what it points at (on Windows a junction too, which the
+// standard library takes for a folder; this test does not build there).
+void TestRemoveTree()
+{
+    const fs::path tree = g_scratch / "remove-tree", kept = g_scratch / "remove-tree-target";
+    Write(kept / "keep.txt", "keep");
+    Write(tree / "sub" / "own.txt", "x");
+    std::error_code error;
+    fs::create_directory_symlink(kept, tree / "sub" / "link", error);
+    const bool linked = !error;
+    if (linked)
+    {
+        CHECK(IsLink(tree / "sub" / "link") && !IsLink(tree / "sub"));
+        CHECK(RemoveTree(tree, error) == 4 && !error && !fs::exists(tree) && fs::exists(kept / "keep.txt"));
+    }
+    CHECK(RemoveTree(tree, error) == (linked ? 0u : 3u) && !error);
+}
+
 int main(int argc, char** argv)
 {
     if (argc > 1 && std::string(argv[1]) == "--portable-probe")
@@ -482,6 +500,7 @@ int main(int argc, char** argv)
     TestSkylandersMerge();
     TestSkylandersStays();
     TestRenameKeepsData();
+    TestRemoveTree();
     std::error_code error;
     fs::remove_all(g_scratch, error);
     printf("datadir test: %d checks, %d failures\n", g_checks, g_failures);
