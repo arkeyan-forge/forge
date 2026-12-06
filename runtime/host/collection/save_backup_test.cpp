@@ -315,6 +315,11 @@ namespace
         Write(LockFile(saves), "1\n");
         SetGameRunning(false, saves);
         CHECK(fs::exists(LockFile(saves)));
+        // The launcher clears the marker of the game it started, and only that one.
+        ClearGameRunning(2, saves);
+        CHECK(fs::exists(LockFile(saves)));
+        ClearGameRunning(1, saves);
+        CHECK(!fs::exists(LockFile(saves)));
         Write(LockFile(saves), "");
         CHECK(GameRunning(saves));
         fs::last_write_time(LockFile(saves), fs::file_time_type::clock::now() - std::chrono::minutes(1));

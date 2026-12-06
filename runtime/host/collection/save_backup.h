@@ -124,4 +124,7 @@ namespace savebackup
     // SetGameRunning(true) writes the current process, false removes the marker only when it is this process's.
     bool GameRunning(const std::filesystem::path& saveDir = {});
     void SetGameRunning(bool running, const std::filesystem::path& saveDir = {});
+    // Removes the marker if process `pid` wrote it: the launcher, once the game it started has ended (a crash leaves the
+    // marker, and Windows reuses process ids).
+    void ClearGameRunning(long pid, const std::filesystem::path& saveDir = {});
 }

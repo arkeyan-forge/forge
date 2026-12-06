@@ -609,14 +609,22 @@ namespace savebackup
 #endif
                     ));
         if (!running)
-        {
-            // Only this process's marker: another copy of the game on these saves keeps its own.
-            if (ReadFile(lock) == text)
-                fs::remove(lock, error);
-            return;
-        }
+            return ClearGameRunning(std::strtol(text, nullptr, 10), saveDir);
         fs::create_directories(lock.parent_path(), error);
         WriteFileAtomic(lock, text, std::strlen(text));
+    }
+
+    void ClearGameRunning(long pid, const fs::path& saveDir)
+    {
+        const fs::path lock = LockFile(saveDir);
+        if (lock.empty())
+            return;
+        char text[32];
+        std::snprintf(text, sizeof(text), "%ld\n", pid);
+        // Only that process's marker: another copy of the game on these saves keeps its own.
+        std::error_code error;
+        if (ReadFile(lock) == text)
+            fs::remove(lock, error);
     }
 
     // --- Restore -----------------------------------------------------------------------------------------------------
