@@ -136,6 +136,8 @@ namespace netplay
         bool AcceptSequence(uint64_t sequence);
         void Send(Packet packet, bool bootstrap = false);
         void End(EndReason reason, uint64_t frame = 0, uint64_t local = 0, uint64_t remote = 0);
+        void SendEnd();
+        void AnswerEnded(std::unique_lock<std::mutex>& lock, std::stop_token stop);
         void SetDelay(uint32_t delay);
         bool Solo(uint64_t frame, const Pad& local, InputFrame& pads, FrameEvents* events);
         struct Repair;

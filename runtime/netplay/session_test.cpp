@@ -1308,6 +1308,48 @@ namespace
     }
 }
 
+// A player leaves while the network is down: every end the session sends right away is lost. Until it closes it
+// answers the other game with the end, so that one ends as a quit once the network is back, not as a lost
+// connection.
+void LeaveDuringDrop()
+{
+    using namespace netplay;
+    Link link;
+    const auto configure = [&](bool host) {
+        auto config = Config(host);
+        config.delay = 2;
+        config.timeoutMs = 60000;
+        config.askBeforeEnding = true;
+        return config;
+    };
+    Session host(configure(true), std::make_unique<Wire>(link, 0));
+    Session guest(configure(false), std::make_unique<Wire>(link, 1));
+    Check(host.WaitReady() && guest.WaitReady(), "ready before leaving");
+    std::atomic<bool> stop{ false };
+    std::jthread play([&] {
+        InputFrame pads;
+        for (uint64_t frame = 0; !stop && guest.Exchange(frame, ::Pad(frame, 1), pads); ++frame)
+            std::this_thread::sleep_for(std::chrono::microseconds(200));
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    {
+        std::lock_guard lock(link.mutex);
+        link.silent = true;
+    }
+    host.Stop();
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    Check(guest.Failure().reason == EndReason::None, "the ends sent during the drop are lost");
+    {
+        std::lock_guard lock(link.mutex);
+        link.silent = false;
+    }
+    for (unsigned i = 0; i < 2000 && guest.Failure().reason == EndReason::None; ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    Check(guest.Failure().reason == EndReason::Quit, "once the network is back the other game ends as a quit");
+    stop = true;
+    guest.Stop();
+}
+
 int main()
 {
 #ifdef _WIN32
@@ -1349,6 +1391,7 @@ int main()
     JoinerWaitsForHost();
     Reconnection(false);
     Reconnection(true);
+    LeaveDuringDrop();
     AdaptiveDelay();
     LongRoundTrip();
     SlowRoundTrip();
