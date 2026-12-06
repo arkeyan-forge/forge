@@ -10,6 +10,8 @@
 // the name is already mounted, unmounting if it is not.
 bool MountContentRoot(const std::string& name, const std::filesystem::path& directory);
 bool UnmountContentRoot(const std::string& name);
+// The folder a mounted content root names; empty when it is not mounted.
+std::filesystem::path ContentRootFolder(const std::string& name);
 
 // A guest file name as a host one that is valid on every host OS: characters Windows forbids and non-ASCII ones become
 // '_'. Empty for names that cannot be stored ("", ".", "..").

@@ -517,6 +517,10 @@ target_include_directories(ArkeyanThunkSlotTest PRIVATE .)
 add_executable(ArkeyanYieldBackOffTest kernel/yield_backoff_test.cpp)
 target_include_directories(ArkeyanYieldBackOffTest PRIVATE .)
 
+# A replaced save package set aside until the game closes it, in a scratch folder: ./ArkeyanContentAsideTest
+add_executable(ArkeyanContentAsideTest kernel/content_aside_test.cpp)
+target_include_directories(ArkeyanContentAsideTest PRIVATE .)
+
 # When the stall report fires (a game swapping on without drawing), with a fake clock: ./ArkeyanStallWatchTest
 add_executable(ArkeyanStallWatchTest d3d/stall_watch_test.cpp)
 target_include_directories(ArkeyanStallWatchTest PRIVATE .)
@@ -950,6 +954,11 @@ add_executable(ArkeyanWiiRemoteTest wii/remote_test.cpp)
 target_link_libraries(ArkeyanWiiRemoteTest PRIVATE ArkeyanWii)
 add_executable(ArkeyanWiiGlyphsTest wii/glyphs_test.cpp)
 target_link_libraries(ArkeyanWiiGlyphsTest PRIVATE ArkeyanWiiGlyphs)
+# The looks of our button pictures (host/glyph_draw.h): ./ArkeyanGlyphDrawTest
+add_executable(ArkeyanGlyphDrawTest host/glyph_draw_test.cpp)
+target_link_libraries(ArkeyanGlyphDrawTest PRIVATE ArkeyanWiiGlyphs)
+arkeyan_quality(ArkeyanGlyphDrawTest)
+arkeyan_add_tests(ArkeyanGlyphDrawTest)
 add_executable(ArkeyanWiiPortalSessionTest wii/portal_session_test.cpp wii/portal.cpp)
 target_compile_definitions(ArkeyanWiiPortalSessionTest PRIVATE ARKEYAN_GAME_ID="test")
 target_link_libraries(ArkeyanWiiPortalSessionTest PRIVATE ArkeyanWiiPortalHid)

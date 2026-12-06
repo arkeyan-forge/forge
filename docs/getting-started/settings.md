@@ -325,7 +325,7 @@ old one stays and the new one is kept in `<saves>-backup/unsaved/<time>/`, under
 names it (`[saves] <file>: could not replace ...; the new version is kept in ...`), and copying it over the save by
 hand restores it.
 
-Before it replaces a save, the runtime keeps the previous version in `<saves>-backup/<time>/` with the same relative
+Before it replaces or deletes a save (a slot the game deletes too), the runtime keeps the previous version in `<saves>-backup/<time>/` with the same relative
 paths (`00000002/Skylanders - Global Data/GLOBAL.DAT`). `<saves>` is `SSA/saves` (or `ARKEYAN_SAVE_DIR`), so the folder is
 `SSA/saves-backup`; `<time>` is `YYYYMMDD-HHMMSS` in local time, with `-2`, `-3`... when the same file changes twice in
 one second. Every backup logs one line: `[saves] backup 20261025-140322`. Two save files written in the same second

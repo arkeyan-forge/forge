@@ -562,7 +562,14 @@ namespace savebackup
         const std::string text = ReadFile(lock);
         const unsigned long pid = std::strtoul(text.c_str(), nullptr, 10);
         if (pid == 0)
-            return true; // just created by a game that has not written its id yet
+        {
+            // Unreadable: a marker being written is only a moment old, one left broken would stop the game for ever.
+            const auto written = fs::last_write_time(lock, error);
+            if (!error && fs::file_time_type::clock::now() - written < std::chrono::seconds(10))
+                return true;
+            fs::remove(lock, error);
+            return false;
+        }
 
         bool alive = false;
 #if defined(_WIN32)
@@ -594,12 +601,6 @@ namespace savebackup
         if (lock.empty())
             return;
         std::error_code error;
-        if (!running)
-        {
-            fs::remove(lock, error);
-            return;
-        }
-        fs::create_directories(lock.parent_path(), error);
         char text[32];
         std::snprintf(text, sizeof(text), "%ld\n",
             long(
@@ -609,7 +610,23 @@ namespace savebackup
                 getpid()
 #endif
                     ));
+        if (!running)
+            return ClearGameRunning(std::strtol(text, nullptr, 10), saveDir);
+        fs::create_directories(lock.parent_path(), error);
         WriteFileAtomic(lock, text, std::strlen(text));
+    }
+
+    void ClearGameRunning(long pid, const fs::path& saveDir)
+    {
+        const fs::path lock = LockFile(saveDir);
+        if (lock.empty())
+            return;
+        char text[32];
+        std::snprintf(text, sizeof(text), "%ld\n", pid);
+        // Only that process's marker: another copy of the game on these saves keeps its own.
+        std::error_code error;
+        if (ReadFile(lock) == text)
+            fs::remove(lock, error);
     }
 
     // --- Restore -----------------------------------------------------------------------------------------------------

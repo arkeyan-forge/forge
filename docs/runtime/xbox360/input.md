@@ -260,8 +260,20 @@ reads G in Giants and SSA's keycaps keep V; `key_a=G` for Giants: "Press G to be
 PlayStation, PS3 -> PlayStation 3, Switch Pro/Joy-Cons -> Nintendo, Xbox One/Series -> Xbox One, anything else Xbox 360).
 The change shows on the next frame (each texture is checked once a frame).
 
-**Keyboard-only glyphs** (`Glyph::Controller`, `ArrowsLeftRight`, `ArrowsUpDown`): pictures that suit every pad as they are
-but not the keyboard; on a pad style the game's picture stays.
+**Keyboard-only glyphs** (`ArrowsLeftRight`, `ArrowsUpDown`, and `Controller` in the Classic look): pictures that suit
+every pad as they are but not the keyboard; on a pad style the game's picture stays.
+
+**Looks** (`glyphs::Look`, `game::Adapter::glyphLook`, 2026-12-06; launcher #238): the styles above are drawn in a look
+chosen per game. **Classic** (every game but SSA): dark round buttons with the style's coloured mark, the `xbox360` style
+left to the game. **Bold** (SSA): every picture is ours, in every style, `xbox360` included: a glossy face in the
+button's colour (Xbox: A green, B red, X blue, Y yellow; PlayStation: the shape's colour, the shape in white; Nintendo:
+the letter at that place, A red, B yellow, X blue, Y green; START, BACK, the shoulders and the sticks on slate) inside a
+thick ink outline, a soft highlight, a chunky white mark; keycaps are cream with the key in ink. The Controls page's pad
+is drawn for every style, with the style's buttons where the 360's were (`glyphs::draw::Drawn` says what is ours;
+`ArkeyanGlyphDrawTest`). A whole texture's button is drawn in the box of the game's own picture (its pixels at least half
+opaque, `glyphs::draw::Ink`, from the guest's base level), not across the whole texture, so it keeps the game's size on
+every screen (SSA's marks, START pill and BACK pill fill different shares of their 128x128 textures); the pad, the
+256x256 stick and the keyboard's arrows keep the whole texture. The Toy Box's hints draw the same pictures for a pad (`HintButton`, toybox/draw.cpp).
 
 Each game lists its glyph textures in its adapter (`game::Adapter::glyphTextures`, `games/<id>/adapter.cpp`), in two kinds:
 - **whole textures** (the texture is one button): drawn at the texture's size, with its mips;
@@ -315,7 +327,8 @@ back_mark): the CRC-32 of the name is a key of `text/global_alllang.lxb`, whose 
 (Player 2's "Unjoin Game", 2026-10-28 [V]); back_mark is a HUD hint not reached in a run [?]. The keyboard (2026-10-28):
 - **the Controls page** (Options > Controls): its pad `360_controller` (`E27708D85EE5F3B7`, 256x256) is drawn as a plain
   pad shape with a keycap of the bound key where each button is (centres measured on the disc's texture), so the
-  page's leader lines (`controller_360line`, another texture) point at keycaps [V] (shot);
+  page's leader lines (`controller_360line`, another texture) point at keycaps [V] (shot); since the Bold look (2026-12-06)
+  every pad style gets the same pad with its own buttons there [?] (not seen in a run yet);
 - **the blue arrows** `arrow_rl` (`7BBEBB5A5444F7C2`, 64x32) and `arrow_ud` (`D6AA804FD58B90A5`, 32x32) are drawn as the
   left stick's keys (A D, W S) [V] (`arrow_ud drawn as keyboard` in a menu);
 - **the two hints that name the stick** (no string says START or BACK by word; scan of every `text/<lang>/*.lxb`):
