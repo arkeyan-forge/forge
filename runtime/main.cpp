@@ -625,6 +625,7 @@ int main(int argc, char** argv)
                 gamemenu::RememberWindowSize();
                 savebackup::SetGameRunning(false);
                 progress::EndSession();
+                texpack::LogUse("at exit"); // _Exit skips atexit handlers
                 netplay::Finish();
                 std::_Exit(0);
             }
@@ -700,6 +701,7 @@ int main(int argc, char** argv)
     gamemenu::RememberWindowSize();
     savebackup::SetGameRunning(false);
     progress::EndSession();
+    texpack::LogUse("at exit");
     netplay::Finish();
     std::_Exit(0);
 }

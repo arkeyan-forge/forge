@@ -263,8 +263,6 @@ namespace texpack
             g_state.writer = std::thread(Writer);
             atexit(Flush);
         }
-        static const bool logAtExit = (atexit([] { LogUse("at exit"); }), true);
-        (void)logAtExit;
         // First: the player's own files below replace their entries. A portable copy that holds HD textures reads its
         // own, not the folder's.
         const bool fromPack = !portablePack.empty() && !generated.empty() && IndexPack(portablePack);
