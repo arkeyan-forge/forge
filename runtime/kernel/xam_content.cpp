@@ -252,8 +252,15 @@ PPC_FUNC(__imp__XamContentDelete)
             result = ErrorInvalidName;
         else if (!fs::is_directory(SaveRoot() / type / name, error))
             result = ErrorPathNotFound;
-        else if (!netplay::SaveWritesAllowed() ||
-                 fs::remove_all(SaveRoot() / type / name, error) == static_cast<std::uintmax_t>(-1))
+        else if (!netplay::SaveWritesAllowed())
+            result = ErrorAccessDenied;
+        // A deleted slot goes to the backups first, as a replaced one does: the launcher can bring it back.
+        else if (savebackup::Backup backup = savebackup::BackupFolder(SaveRoot(), SaveRoot() / type / name); !backup.ok)
+        {
+            fprintf(stderr, "[saves] backup failed: %s\n", backup.error.c_str());
+            result = ErrorAccessDenied;
+        }
+        else if (fs::remove_all(SaveRoot() / type / name, error) == static_cast<std::uintmax_t>(-1))
             result = ErrorAccessDenied;
         fprintf(stderr, "[content] delete \"%s\" type %s -> %u\n", name.string().c_str(), type, result);
     }
