@@ -126,7 +126,9 @@ class Run:
         # is fixed: engines/alchemy/heap_guard.cpp). COVERAGE_FPS_LIMIT overrides it.
         fps = 30 if self.route == "scrace" else FPS_LIMIT.get(self.game, 60)
         fps = int(os.environ.get("COVERAGE_FPS_LIMIT", fps))
-        args = ["nice", exe_of(self.game), "--vsync", "0", "--fps-limit", str(fps), self.iso]
+        # Windows has no nice, and stopping its stand-in would leave the game running.
+        args = [] if os.name == "nt" else ["nice"]
+        args += [exe_of(self.game), "--vsync", "0", "--fps-limit", str(fps), self.iso]
         self.out = open(os.path.join(self.dir, "stdout.txt"), "w")
         # The game stays in the run's process group: a stop of the whole coverage run reaches it too.
         self.proc = subprocess.Popen(args, env=self.env, stdout=self.out, stderr=subprocess.STDOUT)

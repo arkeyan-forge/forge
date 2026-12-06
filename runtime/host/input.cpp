@@ -138,6 +138,8 @@ static void ReadPressFile()
         size_t stop = text.find('\n', start);
         std::string line = text.substr(start, stop - start);
         start = stop + 1;
+        if (!line.empty() && line.back() == '\r') // a file written in text mode on Windows
+            line.pop_back();
         int user = 0;
         if (line.size() > 2 && line[0] == '2' && line[1] == ' ')
         {
