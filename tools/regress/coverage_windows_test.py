@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check coverage_run.py's Windows side without a game: the .exe is found, and a stop asks the game to quit.
+"""Check the coverage scripts' Windows side without a game: the .exe files are found, a stop asks the game to quit.
 
   python3 -I tools/regress/coverage_windows_test.py
 """
@@ -33,6 +33,18 @@ class CoverageWindowsTest(unittest.TestCase):
             exe.chmod(0o755)
             os.environ.pop("COVERAGE_EXE_GIANTS", None)
             self.assertEqual(run.exe_of("giants"), str(exe))
+
+    def test_figure_tool_found(self):
+        spec = importlib.util.spec_from_file_location("coverage_all", HERE / "coverage_all.py")
+        coverage_all = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(coverage_all)
+        with tempfile.TemporaryDirectory() as base:
+            coverage_all.ROOT = base
+            self.assertEqual(coverage_all.figure_test("giants"), "")  # not built: each figure entry says so
+            folder = Path(base) / "build-giants" / "tests"
+            folder.mkdir(parents=True)
+            (folder / "ArkeyanFigureTest.exe").write_bytes(b"")
+            self.assertEqual(coverage_all.figure_test("giants"), str(folder / "ArkeyanFigureTest.exe"))
 
     @unittest.skipUnless(os.name == "nt", "the quit line is the Windows stop")
     def test_stop_quits(self):

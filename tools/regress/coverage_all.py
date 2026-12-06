@@ -60,8 +60,9 @@ def read_tsv(path):
 def figure_test(game):
     build = "build" if game == "ssa" else f"build-{game}"
     for base, _, files in os.walk(os.path.join(ROOT, build)):
-        if "ArkeyanFigureTest" in files:
-            return os.path.join(base, "ArkeyanFigureTest")
+        for name in ("ArkeyanFigureTest", "ArkeyanFigureTest.exe"):
+            if name in files:
+                return os.path.join(base, name)
     return ""
 
 
@@ -364,6 +365,9 @@ class Game:
                         [f"villain={fields[2]}"] if len(fields) > 2 else [])
                 else:
                     cmd = [tool, "--make", path, spec] + (["xp=1000", "gold=100"] if role in ("toy", "hero") else [])
+                if not os.path.exists(path) and not tool:
+                    error = f"cannot make the {role} dump: ArkeyanFigureTest is not built"
+                    break
                 if not os.path.exists(path):
                     res = subprocess.run(cmd, capture_output=True, text=True, cwd=ROOT)
                     if res.returncode != 0 or not os.path.exists(path):
