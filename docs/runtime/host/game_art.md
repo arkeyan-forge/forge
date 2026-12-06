@@ -143,9 +143,8 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
   Not used: the channel banner (`opening.bnr`, the logo on a sky) and the front screen's own backdrop.
 - More compositions: `light_on_black` (a logo drawn opaque on black made transparent, `art::LightOnBlack`) and `feather`
   (a picture fading out from an ellipse to its edges, `art::Feather`: Imaginators' dashboard tile over its own sky).
-- `logo_download: {url, credit}` (Imaginators): a cleaner logo the launcher downloads once the disc is verified, kept as
-  `logo-download.png` beside the cache and preferred to the disc's on the game page; the runtime and Arkeyan-Builder (the game
-  icon) keep the disc's. Credited in the launcher's README and About page.
+- `levels` (`art::LevelNames`, `art::Parts::LevelNames`): where a game's level names are, written to
+  `<data>/<Game>/levels.json`. Only Arkeyan Launcher's `art.json` files have this part yet; the code is the same in both.
 - [V] the manifests give the same 210 files as the per-game code they replaced, byte for byte (both discs, 2026-10-26). The disc is read through
 `art::Disc` (two callbacks: a file's size, a range of it): the runtime's and Arkeyan Launcher's `DiscFileSystem` both fit
 (`art::ReadFrom(disc)`), so the files need neither's headers.

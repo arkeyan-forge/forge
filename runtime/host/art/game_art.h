@@ -21,6 +21,7 @@ namespace art
     {
         std::function<uint64_t(const std::string& path)> size; // 0: no such file
         std::function<bool(const std::string& path, uint64_t offset, size_t size, uint8_t* out)> read;
+        std::function<std::vector<std::string>()> files; // optional: paths relative to the disc root
     };
 
     template <typename FileSystem>
@@ -35,6 +36,13 @@ namespace art
                 auto entry = disc.Find(path);
                 return entry != nullptr && offset + size <= entry->size &&
                        disc.Read(*entry, offset, out, uint32_t(size)) == size;
+            },
+            [&disc]() {
+                std::vector<std::string> names;
+                if constexpr (requires { disc.Files(); })
+                    for (const auto& [path, entry] : disc.Files())
+                        names.push_back(path);
+                return names;
             },
         };
     }
@@ -81,14 +89,14 @@ namespace art
     // the glow stays a glow on any background) less the burst's faint haze, cut to what is visible.
     Image LightOnBlack(const Image& picture);
 
+    // [Imaginators] The manifest's "title_cut": the title screen's logo, drawn on a burst of white light, cut out with that
+    // light: the largest bright cloud without the burst's thin rays, its gaps closed and its holes (the dark letters) filled,
+    // a soft edge. Cropped to what is visible; empty when nothing is bright.
+    Image TitleCut(const Image& picture);
+
     // [Imaginators] The manifest's "feather": a picture of the logo on the game's own sky (the dashboard's tile, the sky of
     // its backdrop) fading out from an ellipse to its edges, so that it melts into the backdrop behind it.
     Image Feather(const Image& picture);
-
-    // The https address of a cleaner logo than the disc's (the manifest's "logo_download"), empty when the game has none.
-    // Only the launcher downloads it, once the game's disc is verified; the disc's logo stays the fallback (and the game
-    // icon's source).
-    std::string LogoDownload(std::string_view game);
 
     // The game's logo alone, read from the disc as the manifest says and not cached (Arkeyan-Builder makes the game's icon from it).
     // False when `game` has no manifest or the disc has no readable logo.
@@ -118,9 +126,10 @@ namespace art
         Artworks = 4, // the large toy pictures of the games that have them (Giants: about 8 s and 60 MB the first time)
         Upgrades = 8, // the toys' upgrade names, descriptions and prices (<data>/<Game>/upgrades.json; game_text.h)
         PartNames = 16, // Imaginators' creation parts' names (<data>/<Game>/parts.json; game_text.h)
-        Icons = 32, // the element and figure-type icons of the cards
-        Hats = 64, // the hats' icons of the games that have them (HatFolder)
-        All = 127,
+        LevelNames = 32, // localized level names (<data>/<Game>/levels.json; game_text.h)
+        Icons = 64, // the element and figure-type icons of the cards
+        Hats = 128, // the hats' icons of the games that have them (HatFolder)
+        All = 255,
     };
 
     struct Extraction
@@ -130,6 +139,7 @@ namespace art
         int artworks = 0; // artwork files in its folder afterwards
         bool upgrades = false; // upgrades.json present afterwards
         bool partNames = false; // parts.json present afterwards
+        bool levelNames = false; // current levels.json present afterwards (possibly an empty mapping)
         int icons = 0; // the manifest's icons present afterwards
         int hats = 0; // hat icon files in HatFolder afterwards
     };

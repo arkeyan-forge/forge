@@ -40,6 +40,7 @@ namespace datadir
     // launcher set one (the player's Games folder, on another drive for example), else the game's own folder (Game).
     std::filesystem::path GameFiles(std::string_view id = "ssa");
     std::filesystem::path LauncherIni();
+    std::filesystem::path Kits();
     std::filesystem::path Toolchains();
     std::filesystem::path Logs();
 

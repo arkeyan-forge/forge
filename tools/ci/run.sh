@@ -5,9 +5,9 @@
 #
 #   tools/ci/run.sh [--quick] [--only job,job] [--base REF] [--tidy-all] [--serial] [--force]
 #
-# Jobs: names, format, tidy, macos, linux, sanitizers, windows, run at the same time (--serial: one after the other);
-# macos runs by default on a Mac only (--only macos runs it anywhere). A test job runs four tests at a time, and a test
-# that fails once more, alone, at the end (tools/ci/job.sh). --quick runs format and macos, off a Mac format and linux
+# Jobs: names, shared, format, tidy, macos, linux, sanitizers, windows, run at the same time (--serial: one after the
+# other); macos runs by default on a Mac only (--only macos runs it anywhere). A test job runs four tests at a time, and
+# a test that fails once more, alone, at the end (tools/ci/job.sh). --quick runs format and macos, off a Mac format and linux
 # (the pre-push hook). The changed files are those since --base (default: the merge base with
 # origin/main). --tidy-all lists clang-tidy's findings in every file, as a report. A job that passed on the same tree
 # (commits, uncommitted and untracked files but the docs, submodule commits, options) is skipped; --force runs it
@@ -88,6 +88,13 @@ names() {
     python3 -I tools/ci/check_names.py && python3 -I tools/ci/check_names_test.py && python3 -I tools/rename_arkeyan_test.py
 }
 
+# The code Arkeyan Launcher keeps a copy of (tools/sync_launcher.sh) matches it, when its checkout is beside this one.
+# Not in the default jobs until the copies' data files match too (art.json, catalogue.json): --only shared.
+shared() {
+    [ -d ../Arkeyan-Launcher/src/shared ] || { echo "no ../Arkeyan-Launcher checkout: skipped"; return 0; }
+    tools/sync_launcher.sh --check ../Arkeyan-Launcher
+}
+
 macos() {
     # No ARKEYAN_WERROR: plume's Metal header and Mac-only unused code still warn (2026-11-15); linux and windows keep it.
     cmake -S . -B build-ci-macos -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARKEYAN_WERROR=OFF -DARKEYAN_TESTS_ONLY=ON || return 1
@@ -119,14 +126,15 @@ names=(); pids=()
 for job in ${jobs//,/ }; do
     case $job in
         macos) run=macos ;;
-        names) run=names ;;
+        names | shared) run=$job ;;
         format | tidy | linux | sanitizers | windows) run="container $job $native" ;;
         *) echo "error: unknown job $job" >&2; exit 2 ;;
     esac
     rm -f "$logs/$job.result"
     names+=("$job")
-    # names reads the docs too, which the state leaves out: it always runs (a second).
-    if [ $force -eq 0 ] && [ "$job" != names ] && [ "$(cat "$logs/$job.pass" 2>/dev/null)" = "$state" ]; then
+    # names reads the docs too, and shared the other checkout, which the state leaves out: they always run (a second).
+    if [ $force -eq 0 ] && [ "$job" != names ] && [ "$job" != shared ] &&
+        [ "$(cat "$logs/$job.pass" 2>/dev/null)" = "$state" ]; then
         echo "SKIP 0" >"$logs/$job.result"
         pids+=("")
         continue

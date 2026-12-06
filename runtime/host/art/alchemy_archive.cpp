@@ -437,6 +437,8 @@ namespace art::alchemy
             if (p >= m_length)
                 return {};
             size_t want = std::min(ChunkSize, size - out.size());
+            // A deflate chunk is decoded whole even when `size` stops inside it.
+            size_t chunkSize = std::min<size_t>(ChunkSize, entry.size - out.size());
             std::vector<uint8_t> head = read(p, 7);
             if (head.size() < 7)
                 return {};
@@ -447,15 +449,17 @@ namespace art::alchemy
                 // after it, though not always the first one ([V] Imaginators: 0 to 2 more 16-byte steps, which the
                 // chunk does not say): it is the first of those whose deflate gives the next chunk's size exactly. Swap
                 // Force's (v10) start at the archive's chunk alignment instead [V: every deflated .igx of its disc].
-                std::vector<uint8_t> body = read(p + 2, n);
-                std::vector<uint8_t> chunk;
-                if (body.empty() || !lux::InflateRaw(body.data(), body.size(), chunk, ChunkSize) ||
-                    chunk.size() != want)
+                // `read` pads past the archive's end with zeros: a truncated body must not inflate.
+                if (p + 2 > m_length || n > m_length - p - 2)
                     return {};
-                out.insert(out.end(), chunk.begin(), chunk.end());
+                std::vector<uint8_t> body = read(p + 2, n), chunk;
+                if (body.size() != n || !lux::InflateRaw(body.data(), body.size(), chunk, chunkSize) ||
+                    chunk.size() != chunkSize)
+                    return {};
+                out.insert(out.end(), chunk.begin(), chunk.begin() + want);
                 uint64_t next = (p + 2 + n + 15) & ~uint64_t(15);
                 p = next;
-                size_t nextWant = std::min(ChunkSize, size - out.size());
+                size_t nextWant = std::min<size_t>(ChunkSize, entry.size - out.size());
                 const uint64_t aligned = (p + align) & ~align;
                 for (int step = 0; step < 5 && out.size() < size; step++)
                 {
