@@ -467,6 +467,14 @@ hang, not reached, not testable and not run, the share covered over the catalogu
 COVERAGE.md, every entry not covered with its reason. Checks with no game: `tools/regress/status_report_test.py`,
 `tools/regress/coverage_scan_test.py`, `tools/regress/coverage_windows_test.py`.
 
+A playthrough (`tools/regress/playthrough.py <game> "<disc>.iso" <run dir> [--route FILE]`) plays a new game in one
+continuous run, with no level jump (`ARKEYAN_LEVEL` and `ARKEYAN_NEXT_LEVEL` unset), isolated as a coverage run. Its route
+(`tools/regress/routes/<game>.route`) is a list of steps: `step <name> <timeout s> <log regex>`, then `every <s> <press>`
+and `play` lines (the hero moving, as above). A step ends when its regex matches a log line written after it started;
+each prints a row (also in `<run dir>/report.tsv`): `ok`, `crash`, `hang` or `stuck` (the timeout passed), and the run
+stops at the first one that is not `ok`. Routes so far: Giants, the menus and the first tutorial level. Check with no
+game: `tools/regress/playthrough_test.py`.
+
 ## Coverage of levels, figures and credits (`coverage.sh`, `status_report.py`)
 
 `tools/regress/coverage.sh <ssa|giants|swapforce|trapteam> "<disc>.iso" <work dir> [--levels a,b] [--figures n,m] [--no-credits]`

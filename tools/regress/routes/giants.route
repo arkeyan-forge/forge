@@ -1,0 +1,5 @@
+# Giants from New Game (tools/regress/playthrough.py). The first stretch: the menus, then the two tutorial levels.
+step title 150 ^\[level\] level_213_tutotial starts
+  every 4 a
+step tutorial 900 ^\[level\] level_214_tutotial_2 starts
+  play
