@@ -454,7 +454,7 @@ int main(int argc, char** argv)
         // subsystem must not prevent the window from being created.
         if (!SDL_Init(SDL_INIT_GAMEPAD | SDL_INIT_AUDIO))
             fprintf(stderr, "[display] SDL audio/gamepad init failed: %s\n", SDL_GetError());
-        HostAudioInit(settings.speakers);
+        HostAudioInit(settings.speakers, PortalGameHasSpeaker() ? settings.portalSoundDevice : std::string());
         gpu::g_settings = { .resolutionScale = settings.resolutionScale,
             .anisotropy = settings.anisotropy,
             .vsync = settings.vsync,

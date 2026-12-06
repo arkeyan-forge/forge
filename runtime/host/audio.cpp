@@ -28,13 +28,23 @@ namespace
     std::string g_defaultName;        // the system's default when the output was chosen
     uint64_t g_nextCheck = 0;
 
+    // The portal speaker's voice on an output of its own ([<game>.audio] portal_sound_device, a controller's speaker),
+    // while that output is connected; the main thread's, like g_device. Its own stream, so that HostAudioSubmit stays
+    // the speaker stream's one consumer.
+    std::atomic<SDL_AudioStream*> g_voiceStream;
+    std::atomic<bool> g_voiceBound; // the voice goes to g_voiceStream, not into the game's frame
+    std::string g_voiceName;
+    SDL_AudioDeviceID g_voiceDevice = 0;
+    SDL_AudioDeviceID g_voicePhysical = 0; // 0 while the voice is in the game's sound
+    constexpr SDL_AudioSpec VoiceSpec = { SDL_AUDIO_F32, 2, int(SpeakerStream::OutputRate) };
+
     std::string DefaultName()
     {
         const char* name = SDL_GetAudioDeviceName(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
         return name != nullptr ? name : "";
     }
 
-    audio_device::Choice ChooseOutput()
+    std::vector<audio_device::Output> ListOutputs()
     {
         std::vector<audio_device::Output> outputs;
         int count = 0;
@@ -47,6 +57,12 @@ namespace
             }
             SDL_free(ids);
         }
+        return outputs;
+    }
+
+    audio_device::Choice ChooseOutput()
+    {
+        std::vector<audio_device::Output> outputs = ListOutputs();
         g_defaultName = DefaultName();
         if (outputs.empty()) // a driver that lists none: its default, unless that is a portal's
             outputs.push_back({ SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, g_defaultName });
@@ -85,9 +101,59 @@ namespace
     }
 
     SDL_AudioSpec StreamSpec() { return { SDL_AUDIO_F32, int(speakers::Channels(g_layout)), 48000 }; }
+
+    // Moves the voice to its own output when that is connected, back into the game's sound when it is not. `first`:
+    // says where it goes even when nothing changed.
+    void BindVoice(bool first)
+    {
+        SDL_AudioStream* stream = g_voiceStream;
+        if (stream == nullptr)
+            return;
+        const SDL_AudioDeviceID id =
+            audio_device::FindNamed(g_voiceName, ListOutputs(), windows_devices::PortalAudioOutputNames());
+        if (!first && id == g_voicePhysical)
+            return; // still the same output, or still none
+        g_voiceBound = false;
+        SDL_UnbindAudioStream(stream);
+        if (g_voiceDevice != 0)
+            SDL_CloseAudioDevice(g_voiceDevice);
+        g_voiceDevice = 0;
+        g_voicePhysical = 0;
+        if (id == 0)
+        {
+            fprintf(stderr, "[audio] portal sound: \"%s\" not connected, in the game's sound\n", g_voiceName.c_str());
+            return;
+        }
+        g_voiceDevice = SDL_OpenAudioDevice(id, &VoiceSpec);
+        if (g_voiceDevice == 0 || !SDL_BindAudioStream(g_voiceDevice, stream))
+        {
+            fprintf(stderr, "[audio] portal sound: cannot open \"%s\": %s; in the game's sound\n", g_voiceName.c_str(),
+                SDL_GetError());
+            return;
+        }
+        g_voicePhysical = id;
+        SDL_ClearAudioStream(stream);
+        g_voiceBound = true;
+        fprintf(stderr, "[audio] portal sound on \"%s\"\n", g_voiceName.c_str());
+    }
+
+    // The voice's output keeps its own clock, not the game's: as online (host/audio.h), some silence first when its
+    // queue ran dry and a frame dropped when it is too far ahead, so the voice neither crackles nor drifts late.
+    void PutVoice(SDL_AudioStream* stream, float* voice, float gain)
+    {
+        static const float silence[AudioFrameSamples * 2] = {};
+        constexpr int frameBytes = int(sizeof(silence));
+        const int32_t before = AudioOnlineSilenceBefore(uint32_t(SDL_GetAudioStreamQueued(stream)) / frameBytes);
+        if (before < 0)
+            return;
+        for (int32_t i = 0; i < before; i++)
+            SDL_PutAudioStreamData(stream, silence, frameBytes);
+        speakers::ApplyGain(voice, AudioFrameSamples * 2, gain);
+        SDL_PutAudioStreamData(stream, voice, frameBytes);
+    }
 }
 
-void HostAudioInit(speakers::Mode mode)
+void HostAudioInit(speakers::Mode mode, const std::string& portalSoundDevice)
 {
     // The chosen device's own channel count decides auto (SDL's disk driver reports 2: tests force 5.1).
     const audio_device::Choice choice = ChooseOutput();
@@ -103,6 +169,12 @@ void HostAudioInit(speakers::Mode mode)
         return;
     g_stream = stream;
     Bind(choice, spec, "output");
+
+    if (portalSoundDevice.empty())
+        return;
+    g_voiceName = portalSoundDevice;
+    g_voiceStream = SDL_CreateAudioStream(&VoiceSpec, nullptr);
+    BindVoice(true);
 }
 
 void HostAudioCheckOutput(const SDL_Event* event)
@@ -130,6 +202,7 @@ void HostAudioCheckOutput(const SDL_Event* event)
     }
     if (!check)
         return;
+    BindVoice(false);
     const std::string before = g_defaultName;
     const audio_device::Choice choice = ChooseOutput();
     if (choice.id != 0 && choice.id == g_physical && g_bound)
@@ -157,25 +230,33 @@ void HostAudioSubmit(const float* planarFrame)
     const float gain = float(g_volume.load()) / 100.0f; // linear: 100 leaves the samples as the game mixed them
     float out[AudioFrameSamples * AudioFrameChannels];
     uint32_t count = AudioFrameSamples * 2;
+    // The portal speaker's voice when the computer plays it (host/portal_speaker.h), under the same volume: on its own
+    // output when the player chose one and it is connected, else in the game's front pair.
+    float voice[AudioFrameSamples * 2] = {};
+    HostSpeakerStream().MixInto(voice, AudioFrameSamples);
+    SDL_AudioStream* voiceStream = g_voiceBound ? g_voiceStream.load() : nullptr;
     if (g_layout == speakers::Surround)
     {
         speakers::Interleave(planarFrame, out);
         g_lfe.Process(out);
-        // The portal speaker's voice when the computer plays it (host/portal_speaker.h), on the front pair.
-        float voice[AudioFrameSamples * 2] = {};
-        HostSpeakerStream().MixInto(voice, AudioFrameSamples);
-        speakers::AddToFront(voice, out);
+        if (voiceStream == nullptr)
+            speakers::AddToFront(voice, out);
         count = AudioFrameSamples * AudioFrameChannels;
     }
     else
     {
         speakers::FoldToStereo(planarFrame, out);
-        // The portal speaker's voice when the computer plays it (host/portal_speaker.h), under the same volume.
-        HostSpeakerStream().MixInto(out, AudioFrameSamples);
+        if (voiceStream == nullptr)
+        {
+            for (uint32_t i = 0; i < AudioFrameSamples * 2; i++)
+                out[i] += voice[i];
+        }
     }
     speakers::ApplyGain(out, count, gain);
     if (stream != nullptr && g_bound)
         SDL_PutAudioStreamData(stream, out, int(count * sizeof(float)));
+    if (voiceStream != nullptr)
+        PutVoice(voiceStream, voice, gain);
     if (dump != nullptr && fwrite(out, count * sizeof(float), 1, dump) != 1)
     {
         fclose(dump);

@@ -78,4 +78,19 @@ namespace audio_device
         }
         return choice;
     }
+
+    // The output the player named for the portal sound ([<game>.audio] portal_sound_device): the first one of that exact
+    // name, 0 when the name is empty, not connected or a portal's.
+    inline uint32_t FindNamed(
+        const std::string& name, const std::vector<Output>& outputs, const std::vector<std::string>& portalNames = {})
+    {
+        if (name.empty() || IsPortal(name, portalNames))
+            return 0;
+        for (const Output& output : outputs)
+        {
+            if (output.name == name)
+                return output.id;
+        }
+        return 0;
+    }
 }

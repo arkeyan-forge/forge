@@ -345,6 +345,8 @@ namespace
                 set.Volume(file, value);
             else if (key == "portal_sound")
                 set.Bool(file, "portal_sound", value, s.portalSound);
+            else if (key == "portal_sound_device")
+                s.portalSoundDevice = value;
             else if (key == "speakers")
                 set.Speakers(file, value);
     }
@@ -853,6 +855,7 @@ std::string DescribeSettings(const RuntimeSettings& s)
                                     : "") +
            (s.reduceMotion ? ", reduced motion" : "") + (s.volume != 100 ? fmt::format(", volume {}", s.volume) : "") +
            (s.portalSound ? "" : ", portal sound off") +
+           (s.portalSoundDevice.empty() ? "" : fmt::format(", portal sound on \"{}\"", s.portalSoundDevice)) +
            (s.upscaler != upscalemode::Upscaler::Off
                    ? fmt::format(", upscaler {} {}", upscalemode::Name(s.upscaler), upscalemode::Name(s.fsrQuality))
                    : "") +

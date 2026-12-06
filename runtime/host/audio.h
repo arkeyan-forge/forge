@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 
 constexpr uint32_t AudioFrameSamples = 256; // per channel, at 48 kHz
 constexpr uint32_t AudioFrameChannels = 6;  // 5.1: FL, FR, C, LFE, BL, BR
@@ -12,7 +13,9 @@ namespace speakers
 
 // Opens the default output device, or another when the default is a portal's (on the host's main thread), in stereo or 5.1 as `mode` resolves against it
 // (host/speakers.h; the default, {}, is auto). Without it, frames are dropped and the layout stays stereo.
-void HostAudioInit(speakers::Mode mode = {});
+// `portalSoundDevice`: the output named for the portal speaker's voice ([<game>.audio] portal_sound_device), used while
+// it is connected; empty, the voice is in the game's sound (XAudio2 always).
+void HostAudioInit(speakers::Mode mode = {}, const std::string& portalSoundDevice = {});
 
 // Keeps the output off a portal's speaker as devices come and go (host/audio_device.h): the main loop calls it with each
 // SDL event, and with null once a frame (it looks at the default once a second).

@@ -64,6 +64,18 @@ int main()
     choice = Choose("Default", outputs);
     CHECK(choice.id == 2 && !choice.isDefault);
 
+    // The portal sound's own output ([<game>.audio] portal_sound_device): that exact name, never a portal's; none when
+    // the name is empty or the output is not connected.
+    const std::vector<Output> pad = { { 2, "Speakers (Realtek(R) Audio)" }, { 7, "Speakers (Wireless Controller)" },
+        { 4, "Speakers (Skylanders Portal)" }, { 9, "Speakers (Wireless Controller)" } };
+    CHECK(FindNamed("Speakers (Wireless Controller)", pad) == 7);
+    CHECK(FindNamed("Speakers (Realtek(R) Audio)", pad) == 2);
+    CHECK(FindNamed("", pad) == 0);
+    CHECK(FindNamed("speakers (wireless controller)", pad) == 0);
+    CHECK(FindNamed("Headphones (USB Audio)", pad) == 0);
+    CHECK(FindNamed("Speakers (Skylanders Portal)", pad) == 0);
+    CHECK(FindNamed("Speakers (Wireless Controller)", pad, { "Speakers (Wireless Controller)" }) == 0);
+
     printf("audio device test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
