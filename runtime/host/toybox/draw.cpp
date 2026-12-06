@@ -982,7 +982,7 @@ namespace toybox
 
         // --- Button hints ---------------------------------------------------------------------------------------------
 
-        bool KeyboardStyle() { return glyphs::Current() == glyphs::Style::Keyboard; }
+        bool KeyboardStyle() { return glyphs::MenuStyle() == glyphs::Style::Keyboard; }
 
         // A key as the launcher draws it: an outlined cap, its lower edge thicker.
         float KeyCap(ImVec2 at, float height, float size, const std::string& label)
@@ -1003,7 +1003,8 @@ namespace toybox
 
         bool PlayStationStyle()
         {
-            return glyphs::Current() == glyphs::Style::PlayStation || glyphs::Current() == glyphs::Style::PlayStation3;
+            return glyphs::MenuStyle() == glyphs::Style::PlayStation ||
+                   glyphs::MenuStyle() == glyphs::Style::PlayStation3;
         }
 
         // A face button's mark inside its outlined circle: the letter, or PlayStation's shapes (cross, circle, square,
@@ -1034,7 +1035,7 @@ namespace toybox
         // The words on the pad's other buttons, by the glyph style in use.
         std::string PadWord(char button, int which)
         {
-            const glyphs::Style style = glyphs::Current();
+            const glyphs::Style style = glyphs::MenuStyle();
             const bool ps = PlayStationStyle(), nintendo = style == glyphs::Style::Nintendo;
             switch (button)
             {
@@ -1062,7 +1063,7 @@ namespace toybox
         // The game's picture of `glyph` for the style in use, `w` x `h` canvas pixels from `min`.
         void GlyphPicture(glyphs::Glyph glyph, ImVec2 min, float w, float h)
         {
-            const glyphs::Style style = glyphs::Current();
+            const glyphs::Style style = glyphs::MenuStyle();
             const std::string key = "glyph " + std::to_string(int(glyph)) + " " + std::to_string(int(style)) + " " +
                                     std::to_string(int(w)) + "x" + std::to_string(int(h));
             imgui_software::Texture*& texture = g_baked[key];

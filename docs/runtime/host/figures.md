@@ -910,7 +910,8 @@ pairs where they are used.
 | Reset, delete | hold Enter | hold A |
 
   Mouse: click to focus, double click (or a second click) to act, right click for options, wheel to scroll.
-  While the Toy Box or the wheel is open the title gets no input from the pad (`ToyboxFilterGamepad`); buttons held
+  While the Toy Box or the wheel is open the title gets no input from the pad of the player who opened it
+  (`ToyboxFilterGamepad`; the other player plays on: [toybox_ux.md](toybox_ux.md), "Two players"); buttons held
   when it closes are held back until released. View is held back while it may become the wheel and given back to the
   title as a tap when released before 0.25 s.
 - Figure folder: the shared collection ([collection.md](collection.md)): `ARKEYAN_COLLECTION`, `ARKEYAN_FIGURES`, else
@@ -934,8 +935,8 @@ pairs where they are used.
   a tiny opaque texture. A redraw costs a few ms; nothing runs while the menu is closed.
 - Unattended checks: `ARKEYAN_TOYBOX_SCRIPT="F6:30,Right:31,Return:32,type=Ace:33,shot:34"` (key names as
   `SDL_GetKeyFromName` knows them, pressed and released; `shift+<key>`; `down=<key>` / `up=<key>`; `type=<text>`;
-  `pad=back+lright*0.8` holds pad buttons as the Toy Box sees the pad (`*` seconds, else 0.15); `click=x/y`,
-  `rclick=x/y` in canvas pixels; `hold=<scancode name>*0.5` holds a key for the game's input and logs what the game gets
+  `pad=back+lright*0.8` holds pad buttons as the Toy Box sees the first gamepad (`*` seconds, else 0.15; `pad2=`: the
+  other player's); `click=x/y`, `rclick=x/y` in canvas pixels; `hold=<scancode name>*0.5` holds a key for the game's input and logs what the game gets
   from it ([gamemenu.md](gamemenu.md), "Commands"); `shot` or `shot=<name>` = PNG of the last presented frame to
   `<ARKEYAN_TOYBOX_SHOTS>_<n or name>.png`; times in seconds since launch). `ARKEYAN_TOYBOX_SCRIPT_FILE=<file>`: lines
   appended to the file while the game runs are the same items without a time, run at once, or `+<s> <item>` that many

@@ -3,7 +3,8 @@
 // The Toy Box (docs/runtime/host/toybox_ux.md): the portal's seats, My Skylanders, figure management, and the quick swap wheel
 // over the game. Configurable physical pad shortcuts: View held for the wheel (tap reaches the game), View + Y
 // for the Toy Box, View + Start for F3 by default; shared [input] pad_wheel/pad_toybox/pad_menu. Keyboard:
-// hold Tab for the wheel, tap Tab or F6 for the Toy Box. While either is open the title gets no input from that pad.
+// hold Tab for the wheel, tap Tab or F6 for the Toy Box. Either player opens them; the player who opened them drives
+// them (host/toybox/owner.h) and the title gets no input from that player, while the other one plays on.
 // F3 (View + Start on a pad by default) opens the game menu: volume, FPS counter, the settings a player changes in play, Report a problem
 // (host/gamemenu.h); it takes the input as the Toy Box does.
 // Drawn with Dear ImGui on the CPU (host/imgui_software.h) into one image that gpu::SetOverlay blends over the game.
@@ -22,10 +23,11 @@ void ToyboxInit(SDL_Window* window);
 // Main thread, for every event: true when the menu used it (the title must not see it).
 bool ToyboxHandleEvent(const SDL_Event& event);
 
-// Main thread: physical pad shortcuts reserve their remap targets in the game-side state and return unused taps.
-// Everything is hidden while an overlay is open. Hosts without separate physical/settings values use the defaults.
-void ToyboxFilterGamepad(
-    GamepadState& state, const GamepadState* physical = nullptr, const RuntimeSettings* settings = nullptr);
+// Main thread, for each player (`user` 0 or 1): physical pad shortcuts reserve their remap targets in the game-side
+// state and return unused taps. Everything is hidden while that player drives an overlay. Hosts without separate
+// physical/settings values use the defaults.
+void ToyboxFilterGamepad(GamepadState& state, const GamepadState* physical = nullptr,
+    const RuntimeSettings* settings = nullptr, int user = 0);
 
 // Main thread, once per frame: runs ARKEYAN_TOYBOX_SCRIPT and redraws the menu when it changed.
 void ToyboxUpdate();
@@ -34,9 +36,16 @@ void ToyboxUpdate();
 // remapping, no keyboard), so the button pressed is the physical one.
 bool ToyboxWaitsForPadButton();
 
-// The F3 menu, the Toy Box or its wheel is open (including while the Commands page waits for a key or a button): the
-// game does not hold the pointer and gets no click.
+// The F3 menu, the Toy Box or its wheel is open (including while the Commands page waits for a key or a button).
 bool ToyboxOverlayOpen();
+// Main thread, every frame before ToyboxFilterGamepad: the player (0 or 1) the keyboard and the mouse are, the first
+// gamepad's player (ARKEYAN_TOYBOX_SCRIPT's "pad=" presses go with it, "pad2=" with the other one), and which players
+// have a gamepad now. Player 1 has them all by default.
+void ToyboxSetPlayers(int keyboardUser, int firstPadUser, bool pad0, bool pad1);
+// An overlay is open and this player's pad drives it.
+bool ToyboxPadDrivesOverlay(int user);
+// An overlay is open and the keyboard and mouse drive it: the game does not hold the pointer and gets no click.
+bool ToyboxKeysDriveOverlay();
 // The Toy Box's keys (SDL scancode names, RuntimeSettings::toyboxKeys: open it, add the next figure, clear the portal) and
 // whether Tab opens it too (toyboxTab). Main thread; the Commands page sets them again when it changes them.
 void ToyboxSetKeys(const std::string (&keys)[3], bool tab);

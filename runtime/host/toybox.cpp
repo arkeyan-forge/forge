@@ -21,6 +21,7 @@
 #include "host/toybox/retake.h"
 #include "host/toybox/model.h"
 #include "host/toybox/key_mask.h"
+#include "host/toybox/owner.h"
 #include "host/toybox/keys.h"
 #include "host/toybox/look.h"
 #include "host/toybox/wheel_keys.h"
@@ -74,15 +75,21 @@ namespace
     bool g_wasOpen;
     bool g_portraitsLoaded;
 
-    // Gamepad.
-    uint16_t g_lastButtons;
-    uint16_t g_heldDirection;
-    uint64_t g_nextRepeat;
-    toybox::pad::State g_padBindings;
-    bool g_wheelByPad;         // the wheel closes when View is released
+    // Gamepads, one per player: either opens the overlay, the player who opened it drives it (host/toybox/owner.h).
+    struct Pad
+    {
+        uint16_t lastButtons = 0;
+        uint16_t heldDirection = 0;
+        uint64_t nextRepeat = 0;
+        toybox::pad::State bindings;
+        bool wheelByPad = false;       // the wheel closes when View is released
+        toybox::WheelStick wheelStick; // the pad's stick aiming the wheel
+        bool swallow = false;          // the game gets nothing until every button is released
+        bool armed = false; // the Commands page waits for a pad button and every button was released since
+    };
+    Pad g_pads[2];
+    toybox::Owner g_owner;
     toybox::WheelKeys g_wheelKeys; // the stick keys pressed while the wheel is open
-    toybox::WheelStick g_wheelStick; // the pad's stick aiming the wheel
-    bool g_swallow;            // the game gets nothing until every button is released
 
     // Keyboard. The Toy Box's keys (ToyboxSetKeys): the saved key opens it; while the Tab alias is on, Tab does too (tap: the Toy Box,
     // hold: the wheel), else the open key also holds for the wheel.
@@ -106,6 +113,7 @@ namespace
         uint64_t from, to;
         uint16_t buttons;
         int16_t lx, ly;
+        bool second; // "pad2=": the player without the first gamepad
     };
     std::vector<PadPress> g_padPresses;
     struct KeyHold
@@ -116,7 +124,6 @@ namespace
         bool logged;
     };
     std::vector<KeyHold> g_keyHolds; // "hold=K": a key the game's input reads as held (ToyboxKeyboardState)
-    bool g_padArmed; // the Commands page waits for a pad button and every button was released since
 
     toybox::Model& M() { return toybox::Get(); }
 
@@ -142,11 +149,25 @@ namespace
             art::PortraitFolder(ARKEYAN_GAME_ID).string().c_str(), found.partNames ? ", the parts' names read" : "");
     }
 
-    void OpenToybox(Screen screen = Screen::Home, int seat = 0)
+    // `player`: who opened it (0 or 1), -1 when it opened by itself.
+    void OpenToybox(Screen screen, int seat, int player)
     {
         LoadPortraits();
         M().Open(screen, seat);
+        g_owner.player = player;
     }
+
+    // A player's first seat ("p1", "p2"): their Toy Box and wheel open on it.
+    int SeatOf(int player)
+    {
+        const std::vector<toybox::SeatState>& seats = M().seats;
+        for (size_t i = 0; i < seats.size(); i++)
+            if (seats[i].seat.player == player + 1 && seats[i].seat.id.starts_with('p'))
+                return int(i);
+        return 0;
+    }
+
+    bool KeysDrive() { return g_owner.KeysDrive(M().open); }
 
     // The wheel's place from a direction (x right, y up), -1 when centred.
     int PlaceOf(float x, float y)
@@ -234,13 +255,17 @@ namespace
         if (!down && key.key == SDLK_F3 && g_f3Held.exchange(false))
         {
             if (!g_f3Combo && !model.open)
+            {
                 model.OpenMenu(); // the F3 menu (docs/runtime/host/gamemenu.md)
+                g_owner.player = g_owner.keyboard;
+            }
             return;
         }
+        const bool keys = !model.open || KeysDrive();
         if (!down)
         {
             // As a d-pad: the keys still held aim; with none left the aim stays.
-            if ((g_wheelKeys.Release(key.scancode) || Arrow(key)) && model.screen == Screen::Wheel)
+            if (keys && (g_wheelKeys.Release(key.scancode) || Arrow(key)) && model.screen == Screen::Wheel)
                 AimFromArrows();
             if (key.key == SDLK_F2)
                 g_pinKey = false;
@@ -253,16 +278,19 @@ namespace
                     model.ConfirmWheel();
                 }
                 else if (!g_wheelByTab && !model.open)
-                    OpenToybox();
+                    OpenToybox(Screen::Home, SeatOf(g_owner.keyboard), g_owner.keyboard);
                 g_wheelByTab = false;
             }
             if (key.key == SDLK_RETURN || key.key == SDLK_KP_ENTER || key.key == SDLK_SPACE)
             {
                 g_acceptKeyHeld = false;
-                model.Hold(false, now);
+                if (keys)
+                    model.Hold(false, now);
             }
             return;
         }
+        if (!keys)
+            return; // the other player's menu: the keyboard plays on (ToyboxKeyboardState)
         if (model.open && model.waiting != toybox::Model::Waiting::None)
         {
             // The Commands page waits for a key or a pad button; Escape cancels.
@@ -293,7 +321,7 @@ namespace
                 g_f3Combo = false;
             }
             else if (OpenKey(key))
-                OpenToybox();
+                OpenToybox(Screen::Home, SeatOf(g_owner.keyboard), g_owner.keyboard);
             else if (HoldKey(key))
                 g_tabDown = now;
             return;
@@ -493,12 +521,12 @@ namespace
     // launch. A key name (SDL_GetKeyFromName; "shift+Right") is pressed and released; "down=Tab" / "up=Tab" press or
     // release only; "type=<text>" types; "shot" or "shot=<name>" saves a screenshot; "pad=back+lright*0.8" holds pad
     // buttons (a b x y back start lb rb up down left right, lup ldown lleft lright for the stick) for 0.8 s (0.15 s
-    // without "*"), as the Toy Box sees the pad; "click=x/y" and "rclick=x/y" click at canvas pixels, "move=x/y" moves
-    // the pointer there (hover; with the Toy Box closed, click= and move= go to the game's menu, mouse::MenuPointer),
-    // "drag=x1/y1/x2/y2" drags from one to the other and drops, "wheel=up" / "wheel=down" turn the wheel one tick (each
-    // logs the focus); "hold=K*0.5" holds a key (an SDL scancode name) for the game's input 0.5 s and logs the pad state
-    // the game gets from it; "place=<dump>", "remove=<slot>" and "remove=all" change the emulated portal
-    // (host/portal_script.h).
+    // without "*"), as the Toy Box sees the first gamepad ("pad2=": the other player's); "click=x/y" and "rclick=x/y"
+    // click at canvas pixels, "move=x/y" moves the pointer there (hover; with the Toy Box closed, click= and move= go
+    // to the game's menu, mouse::MenuPointer), "drag=x1/y1/x2/y2" drags from one to the other and drops, "wheel=up" /
+    // "wheel=down" turn the wheel one tick (each logs the focus, as "focus" does); "hold=K*0.5" holds a key (an SDL
+    // scancode name) for the game's input 0.5 s and logs the pad state the game gets from it; "place=<dump>",
+    // "remove=<slot>" and "remove=all" change the emulated portal (host/portal_script.h).
     void LoadScript()
     {
         const char* script = arkeyanenv::Get("ARKEYAN_TOYBOX_SCRIPT");
@@ -631,6 +659,11 @@ namespace
                     PortalRemoveAllFigures();
                 continue;
             }
+            if (action == "focus")
+            {
+                LogFocus();
+                continue;
+            }
             if (action == "achievement")
             {
                 if (g_achievementPreview != nullptr)
@@ -657,13 +690,14 @@ namespace
                 ToyboxHandleEvent(event);
                 continue;
             }
-            if (action.rfind("pad=", 0) == 0)
+            if (action.rfind("pad=", 0) == 0 || action.rfind("pad2=", 0) == 0)
             {
-                std::string spec = action.substr(4);
+                const bool second = action[3] == '2';
+                std::string spec = action.substr(second ? 5 : 4);
                 size_t star = spec.find('*');
                 double hold = star != std::string::npos ? atof(spec.c_str() + star + 1) : 0.15;
                 spec = spec.substr(0, star);
-                PadPress press{ clock, clock + uint64_t(hold * 1e9), 0, 0, 0 };
+                PadPress press{ clock, clock + uint64_t(hold * 1e9), 0, 0, 0, second };
                 for (size_t b = 0; b <= spec.size();)
                 {
                     size_t plus = std::min(spec.find('+', b), spec.size());
@@ -884,20 +918,23 @@ bool ToyboxHandleEvent(const SDL_Event& event)
         HandleKey(event.key, event.type == SDL_EVENT_KEY_DOWN);
         return wasOpen || model.open || toggle;
     }
+    // The mouse is the keyboard's player's: the other player's menu leaves it to the game.
     case SDL_EVENT_TEXT_INPUT:
-        if (model.open && model.screen != Screen::Wheel)
+        if (KeysDrive() && model.screen != Screen::Wheel)
             model.Type(event.text.text);
-        return model.open;
+        return KeysDrive();
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     {
         float x = 0, y = 0;
         bool inside = CanvasPoint(event.button.x, event.button.y, x, y);
-        if (model.open && (inside || model.waiting == toybox::Model::Waiting::MouseButton))
+        if (KeysDrive() && (inside || model.waiting == toybox::Model::Waiting::MouseButton))
             MouseDown(x, y, event.button.button, event.button.clicks >= 2);
-        return model.open;
+        return KeysDrive();
     }
     case SDL_EVENT_MOUSE_BUTTON_UP:
     {
+        if (model.open && !KeysDrive() && !g_mouseHeld)
+            return false;
         float x = 0, y = 0;
         bool inside = CanvasPoint(event.button.x, event.button.y, x, y);
         if (event.button.button == SDL_BUTTON_LEFT)
@@ -913,22 +950,23 @@ bool ToyboxHandleEvent(const SDL_Event& event)
     {
         float x = 0, y = 0;
         bool inside = CanvasPoint(event.motion.x, event.motion.y, x, y);
-        if (model.open)
+        if (KeysDrive())
             MouseMove(x, y, inside);
-        return model.open;
+        return KeysDrive();
     }
     case SDL_EVENT_MOUSE_WHEEL:
-        if (model.open && event.wheel.y != 0)
+        if (KeysDrive() && event.wheel.y != 0)
             MouseWheel(event.wheel.y);
-        return model.open;
+        return KeysDrive();
     default: return false;
     }
 }
 
-void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const RuntimeSettings* settings)
+void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const RuntimeSettings* settings, int user)
 {
-    if (!g_enabled)
+    if (!g_enabled || user < 0 || user > 1)
         return;
+    Pad& pad = g_pads[user];
     static const RuntimeSettings defaults;
     const RuntimeSettings& bindings = settings != nullptr ? *settings : defaults;
     SDL_Scancode stickKeys[8];
@@ -938,9 +976,10 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
     GamepadState physical = raw != nullptr ? *raw : state;
     toybox::Model& model = M();
     uint64_t now = SDL_GetTicksNS(), clock = ScriptClock();
+    const bool first = user == g_owner.firstPad;
     for (KeyHold& hold : g_keyHolds)
     {
-        if (!hold.logged && clock >= hold.from + 100'000'000 && clock < hold.to)
+        if (first && !hold.logged && clock >= hold.from + 100'000'000 && clock < hold.to)
         {
             hold.logged = true;
             fprintf(stderr,
@@ -954,7 +993,7 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
     GamepadState scripted;
     for (const PadPress& press : g_padPresses)
     {
-        if (clock >= press.from && clock < press.to)
+        if (press.second != first && clock >= press.from && clock < press.to)
         {
             scripted.buttons |= press.buttons;
             if (press.lx != 0)
@@ -969,34 +1008,43 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
     state.buttons |= mappedScript.buttons;
     state.leftTrigger = std::max(state.leftTrigger, mappedScript.leftTrigger);
     state.rightTrigger = std::max(state.rightTrigger, mappedScript.rightTrigger);
-    const auto context = !model.open                     ? toybox::pad::Context::Playing
+    // The other player's overlay leaves this pad to the game, its shortcuts held back.
+    const bool drives = g_owner.PadDrives(user, model.open);
+    const auto context = !drives                         ? toybox::pad::Context::Playing
                          : model.screen == Screen::Wheel ? toybox::pad::Context::Wheel
                                                          : toybox::pad::Context::Overlay;
     if (context != toybox::pad::Context::Wheel)
-        g_wheelStick.Reset();
-    const auto shortcut = g_padBindings.Step(bindings.toyboxPad, physical, bindings.padMap, now, context);
+        pad.wheelStick.Reset();
+    const auto shortcut = pad.bindings.Step(bindings.toyboxPad, physical, bindings.padMap, now, context);
 
     uint16_t buttons = state.buttons;
-    uint16_t pressed = buttons & ~g_lastButtons;
-    g_lastButtons = buttons;
+    uint16_t pressed = buttons & ~pad.lastButtons;
+    pad.lastButtons = buttons;
 
     // --- The game is playing: physical shortcuts held or tapped --------------------------------------------------
-    if (!model.open)
+    if (!drives)
     {
-        if (shortcut.toybox)
-            OpenToybox();
-        else if (shortcut.menu)
-            model.OpenMenu();
-        else if (shortcut.wheel)
+        if (!model.open)
         {
-            g_wheelByPad = true;
-            model.OpenWheel(0);
+            if (shortcut.toybox)
+                OpenToybox(Screen::Home, SeatOf(user), user);
+            else if (shortcut.menu)
+            {
+                model.OpenMenu();
+                g_owner.player = user;
+            }
+            else if (shortcut.wheel)
+            {
+                pad.wheelByPad = true;
+                model.OpenWheel(SeatOf(user));
+                g_owner.player = user;
+            }
+            else if (shortcut.add)
+                PortalPlaceNextFigure();
+            else if (shortcut.clear)
+                PortalRemoveAllFigures();
         }
-        else if (shortcut.add)
-            PortalPlaceNextFigure();
-        else if (shortcut.clear)
-            PortalRemoveAllFigures();
-        if (model.open)
+        if (g_owner.PadDrives(user, model.open))
         {
             state = {};
             return;
@@ -1014,8 +1062,8 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
         bool held = buttons != 0 || std::abs(state.thumbRX) > StickDeadZone ||
                     std::abs(state.thumbRY) > StickDeadZone || state.leftTrigger > TriggerDeadZone ||
                     state.rightTrigger > TriggerDeadZone;
-        g_swallow = g_swallow && held;
-        if (g_swallow)
+        pad.swallow = pad.swallow && held;
+        if (pad.swallow)
             state = {};
         return;
     }
@@ -1031,16 +1079,16 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
         const int16_t sx = right ? physical.thumbRX : physical.thumbLX,
                       sy = right ? physical.thumbRY : physical.thumbLY;
         float x = 0, y = 0;
-        if (g_wheelStick.Step(sx, sy, x, y))
+        if (pad.wheelStick.Step(sx, sy, x, y))
             model.AimWheel(PlaceOf(x, y));
         uint16_t dpad = physical.buttons & (Button::DpadUp | Button::DpadDown | Button::DpadLeft | Button::DpadRight);
         if (dpad != 0)
             model.AimWheel(PlaceOf(float((dpad & Button::DpadRight) != 0) - float((dpad & Button::DpadLeft) != 0),
                 float((dpad & Button::DpadUp) != 0) - float((dpad & Button::DpadDown) != 0)));
         model.PinFromWheel(now, (buttons & Button::X) != 0 || g_pinKey);
-        if (shortcut.confirm && g_wheelByPad)
+        if (shortcut.confirm && pad.wheelByPad)
         {
-            g_wheelByPad = false;
+            pad.wheelByPad = false;
             model.ConfirmWheel();
         }
         else if (pressed & Button::A)
@@ -1054,17 +1102,17 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
         else if (pressed & Button::RightShoulder)
             model.WheelSeat(1);
         if (!model.open)
-            g_swallow = true;
+            pad.swallow = true;
         state = {};
         return;
     }
     if (shortcut.confirm)
-        g_wheelByPad = false;
+        pad.wheelByPad = false;
 
     // --- The F3 menu's Commands page: a pad button it waits for (the first pressed after all were released), then none
     // until every button is released again --------------------------------------------------------------------------
     if (model.waiting != toybox::Model::Waiting::PadButton)
-        g_padArmed = false;
+        pad.armed = false;
     if (model.screen == Screen::Commands && (model.waiting == toybox::Model::Waiting::PadButton || model.settle))
     {
         constexpr uint8_t TriggerPressed = 30;
@@ -1073,8 +1121,8 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
         if (model.settle)
             model.settle = any;
         else if (!any)
-            g_padArmed = true;
-        else if (g_padArmed)
+            pad.armed = true;
+        else if (pad.armed)
         {
             for (int button = 0; button < PadButtonCount; button++)
             {
@@ -1083,7 +1131,7 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
                                       : (button == 6 ? physical.leftTrigger : physical.rightTrigger) > TriggerPressed;
                 if (down)
                 {
-                    g_padArmed = false;
+                    pad.armed = false;
                     model.TakePadButton(button);
                     break;
                 }
@@ -1097,7 +1145,7 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
     if (shortcut.toybox || (MenuScreen(model) && shortcut.menu))
     {
         model.Close();
-        g_swallow = true;
+        pad.swallow = true;
         state = {};
         return;
     }
@@ -1113,16 +1161,16 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
         moves |= Button::DpadRight;
     uint16_t directions = moves & (Button::DpadUp | Button::DpadDown | Button::DpadLeft | Button::DpadRight);
     uint16_t fire = 0;
-    if (directions != g_heldDirection)
+    if (directions != pad.heldDirection)
     {
-        fire = directions & ~g_heldDirection;
-        g_heldDirection = directions;
-        g_nextRepeat = now + RepeatDelay;
+        fire = directions & ~pad.heldDirection;
+        pad.heldDirection = directions;
+        pad.nextRepeat = now + RepeatDelay;
     }
-    else if (directions != 0 && now >= g_nextRepeat)
+    else if (directions != 0 && now >= pad.nextRepeat)
     {
         fire = directions;
-        g_nextRepeat = now + RepeatPeriod;
+        pad.nextRepeat = now + RepeatPeriod;
     }
     if (fire & Button::DpadUp)
         model.Run(Command::Up);
@@ -1149,7 +1197,7 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
     if (!g_acceptKeyHeld && !g_mouseHeld)
         model.Hold((buttons & Button::A) != 0, now);
     if (!model.open)
-        g_swallow = true;
+        pad.swallow = true;
     state = {};
 }
 
@@ -1204,7 +1252,8 @@ static void FollowPrompt(toybox::Model& model)
         // Left alone when the player has it open already.
         if (!model.open)
         {
-            OpenToybox(Screen::Home, seat);
+            OpenToybox(
+                Screen::Home, seat, g_owner.ForPrompt(model.seats[size_t(seat)].seat.player - 1, netplay::Enabled()));
             g_openedByPrompt = true;
         }
     };
@@ -1485,29 +1534,30 @@ void ToyboxUpdate()
     if (g_tabDown != 0 && !model.open && now - g_tabDown >= HoldForWheel)
     {
         g_wheelByTab = true;
-        model.OpenWheel(0);
+        model.OpenWheel(SeatOf(g_owner.keyboard));
+        g_owner.player = g_owner.keyboard;
         AimFromArrows();
     }
     if (model.open != g_wasOpen)
     {
         g_wasOpen = model.open;
         g_wheelKeys.Clear();
-        if (model.open && model.screen != Screen::Wheel)
+        if (KeysDrive() && model.screen != Screen::Wheel)
             SDL_StartTextInput(g_window);
         else
             SDL_StopTextInput(g_window);
     }
-    // The key caps follow the glyph style (the last device used).
-    static glyphs::Style shownStyle = glyphs::Current();
-    if (glyphs::Current() != shownStyle)
+    // The key caps follow the glyph style (the last device used, or the other player's pad driving it).
+    static glyphs::Style shownStyle = glyphs::MenuStyle();
+    if (glyphs::MenuStyle() != shownStyle)
     {
-        shownStyle = glyphs::Current();
+        shownStyle = glyphs::MenuStyle();
         model.Touch();
     }
     ServeWindow(model, now);
     model.Tick(now);
     if (model.RealChoiceWaiting() && !model.open)
-        OpenToybox(); // a real toy stays off the game until the player says which progress to keep
+        OpenToybox(Screen::Home, 0, -1); // a real toy stays off the game until a player says which progress to keep
     presence::SetSecondPlayer(std::any_of(model.seats.begin(), model.seats.end(),
         [](const toybox::SeatState& s) { return s.seat.id == "p2" && (s.physical || !s.path.empty()); }));
     Present();
@@ -1536,10 +1586,19 @@ const bool* ToyboxKeyboardState()
         keys = merged;
     }
     static toybox::KeyMask mask;
-    return mask.Apply(keys, ToyboxOverlayOpen());
+    return mask.Apply(keys, ToyboxKeysDriveOverlay());
 }
 
 bool ToyboxOverlayOpen() { return g_enabled && M().open; }
+
+void ToyboxSetPlayers(int keyboardUser, int firstPadUser, bool pad0, bool pad1)
+{
+    g_owner.Devices(keyboardUser, firstPadUser, pad0, pad1);
+}
+
+bool ToyboxPadDrivesOverlay(int user) { return g_enabled && g_owner.PadDrives(user, M().open); }
+
+bool ToyboxKeysDriveOverlay() { return g_enabled && KeysDrive(); }
 
 void ToyboxSetKeys(const std::string (&keys)[3], bool tab)
 {
