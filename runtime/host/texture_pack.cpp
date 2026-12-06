@@ -263,6 +263,8 @@ namespace texpack
             g_state.writer = std::thread(Writer);
             atexit(Flush);
         }
+        static const bool logAtExit = (atexit([] { LogUse("at exit"); }), true);
+        (void)logAtExit;
         // First: the player's own files below replace their entries. A portable copy that holds HD textures reads its
         // own, not the folder's.
         const bool fromPack = !portablePack.empty() && !generated.empty() && IndexPack(portablePack);
@@ -292,6 +294,25 @@ namespace texpack
     {
         auto it = g_state.index.find(hash);
         return it != g_state.index.end() ? &it->second : nullptr;
+    }
+
+    namespace
+    {
+        std::atomic<uint32_t> g_lookedUp{ 0 }, g_replaced{ 0 };
+    }
+
+    void NoteLookup(bool replaced)
+    {
+        g_lookedUp++;
+        g_replaced += replaced;
+    }
+
+    Use TakeUse() { return { g_lookedUp.exchange(0), g_replaced.exchange(0) }; }
+
+    void LogUse(const char* when)
+    {
+        if (Use use = TakeUse(); use.lookedUp != 0)
+            fprintf(stderr, "[texpack] %s: %u textures looked up, %u replaced\n", when, use.lookedUp, use.replaced);
     }
 
     bool ShouldDump(uint64_t hash)

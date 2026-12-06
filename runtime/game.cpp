@@ -1,5 +1,6 @@
 #include "game.h"
 #include "host/collection/presence.h"
+#include "host/texture_pack.h"
 #include "host/toybox.h"
 #include <algorithm>
 #include <atomic>
@@ -62,6 +63,7 @@ void game::LevelStarted(std::string_view name)
     const auto& menus = Current().menuLevels;
     g_inMenuLevel = std::find(menus.begin(), menus.end(), name) != menus.end();
     presence::LevelStarted(name, g_inMenuLevel);
+    texpack::LogUse(("before " + std::string(name)).c_str());
     fprintf(stderr, "[level] %.*s starts\n", int(name.size()), name.data());
     ToyboxLevelStarted();
 }
