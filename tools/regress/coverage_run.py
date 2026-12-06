@@ -359,7 +359,8 @@ def battle(driver, game, arg):
     if game == "ssa":
         if not driver.wait(90, lambda text: len(glob.glob(os.path.join(run.dir, "shots", "s_*.ppm"))) > 0):
             return -1
-        steps = [("2 a", 25), ("2 down", 2), ("2 a", 6), ("2 a", 6)]
+        # Pad 2 is signed in with a profile of its own at the title (#178): A again on its new save's message.
+        steps = [("2 a", 25), ("2 a", 8), ("2 down", 2), ("2 a", 6), ("2 a", 6)]
         steps += [(f"2 {key}", 2) for key in keys.split()] + [("2 a", 7)]
         steps += [("2 right", 2)] * int(arena or 0) + [("2 a", 6), ("2 a", 25), ("2 a", 4), ("a", 4), ("a", 30)]
         steps += [("b", 1), ("2 b", 15)]
