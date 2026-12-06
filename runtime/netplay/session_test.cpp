@@ -233,6 +233,52 @@ namespace
         Check(first.RoundTripMs() > 0 && second.RoundTripMs() > 0, "both peers measure the round trip for F3");
     }
 
+    // What reaches the host held `holdMs` (real time): a round trip that grows past the one-second ping.
+    class HeldWire : public Wire
+    {
+    public:
+        HeldWire(Link& link, size_t seat, const std::atomic<uint64_t>& holdMs) : Wire(link, seat), m_holdMs(holdMs) {}
+        size_t Receive(std::span<uint8_t> bytes) override
+        {
+            const auto now = std::chrono::steady_clock::now();
+            netplay::Datagram packet{};
+            for (size_t got; (got = Wire::Receive(packet.bytes)) != NoDatagram;)
+            {
+                packet.size = uint16_t(got);
+                m_held.push_back({ now, packet });
+            }
+            if (m_held.empty() || now - m_held.front().first < std::chrono::milliseconds(m_holdMs.load()))
+                return NoDatagram;
+            packet = m_held.front().second;
+            m_held.pop_front();
+            std::copy(packet.View().begin(), packet.View().end(), bytes.begin());
+            return packet.size;
+        }
+
+    private:
+        const std::atomic<uint64_t>& m_holdMs;
+        std::deque<std::pair<std::chrono::steady_clock::time_point, netplay::Datagram>> m_held;
+    };
+
+    void SlowRoundTrip()
+    {
+        using namespace netplay;
+        Link link;
+        std::atomic<uint64_t> holdMs{ 0 };
+        auto host = Config(true), join = Config(false);
+        host.timeoutMs = join.timeoutMs = host.lostMs = join.lostMs = 100000;
+        Session first(host, std::make_unique<HeldWire>(link, 0, holdMs));
+        Session second(join, std::make_unique<Wire>(link, 1));
+        Check(first.WaitReady() && second.WaitReady(), "ready before the round trip grows");
+        holdMs = 1500;
+        const auto start = std::chrono::steady_clock::now();
+        while (first.RoundTripMs() < 1500 && std::chrono::steady_clock::now() - start < std::chrono::seconds(8))
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        Check(first.RoundTripMs() >= 1500, "a round trip over a second is measured, not left at its old value");
+        first.Stop();
+        second.Stop();
+    }
+
     struct Blocks : netplay::BlockSource
     {
         std::vector<netplay::Block> blocks;
@@ -1207,6 +1253,7 @@ int main()
     Reconnection(true);
     AdaptiveDelay();
     LongRoundTrip();
+    SlowRoundTrip();
     SlowUplink();
     LossSpikes();
     BalancedAdvantage();

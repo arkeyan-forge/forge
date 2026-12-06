@@ -192,6 +192,7 @@ namespace netplay
         uint32_t m_delay = 0, m_pings = 0, m_endSends = 0;
         uint64_t m_sequence = 0, m_dropped = 0, m_lastReceive = 0, m_rtt = UINT64_MAX;
         uint64_t m_ping = 1, m_pingStart = 0;
+        bool m_pingSent = false; // m_ping is out, timed from m_pingStart: sent again, never replaced, until answered
         uint64_t m_next = 0, m_latest = UINT64_MAX, m_ack = 0, m_remoteAck = 0;
         std::array<FramePad, 64> m_local{}, m_remote{};
         struct EventHistory
