@@ -1330,6 +1330,31 @@ int main()
             local.localPort = free;
             auto join = OpenUdp("127.0.0.1", host->Port(), false, error, local);
             Check(join && join->Port() == free, "a joiner binds the port its launcher punched through");
+            // The host's address changes (a router that restarted): the joiner reads it and, once the session
+            // accepts it, sends there.
+            UdpOptions toJoiner;
+            toJoiner.knockHost = "127.0.0.1";
+            toJoiner.knockPort = free;
+            auto moved = OpenUdp("", 0, true, error, toJoiner);
+            Check(join && moved, "the host's new socket opens");
+            moved->Knock();
+            got = Transport::NoDatagram;
+            for (unsigned i = 0; i < 200 && got == Transport::NoDatagram; ++i)
+            {
+                got = join->Receive(bytes);
+                if (got == Transport::NoDatagram)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            Check(got == 1 && join->AcceptPeer(), "the joiner reads the host from its new address");
+            Check(join->Send(std::array<uint8_t, 3>{ 1, 2, 3 }), "the joiner sends to the host's new address");
+            got = Transport::NoDatagram;
+            for (unsigned i = 0; i < 200 && got == Transport::NoDatagram; ++i)
+            {
+                got = moved->Receive(bytes);
+                if (got == Transport::NoDatagram)
+                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            Check(got == 3, "the host's new address hears the joiner");
         }
         else
             fprintf(stderr, "SKIP real UDP knock: %s\n", error.c_str());
