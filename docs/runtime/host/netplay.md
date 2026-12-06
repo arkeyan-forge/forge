@@ -624,8 +624,9 @@ The runtime adapter uses the same virtual heaps, physical mappings and writable 
 
 The receiver requests missing chunks, up to four windows of 64 at once, and asks again only after a round trip
 (counted in session loops of 2 ms, so a test clock held still does not stall it): asking every loop would have the
-sender repeat each chunk dozens of times over a slow link. It marks each received chunk once. Requests and
-chunks may be lost, duplicated or reordered. The complete list is limited to 1,048,576 blocks; repair data is limited
+sender repeat each chunk dozens of times over a slow link. It marks each received chunk once. The sender answers only
+while its repair is under way, and at most four windows of chunks in one loop (a window more each loop), so that a peer
+asking again and again cannot flood its uplink. Requests and chunks may be lost, duplicated or reordered. The complete list is limited to 1,048,576 blocks; repair data is limited
 to 64 blocks of at most 64 KiB each. Stream sizes, chunk boundaries, final-chunk lengths, ordered unique data indices
 and whole-transfer lengths are checked before use. The complete data stream is parsed before the first block write.
 The guest recomputes its total and repeats **verify** until the host sends **commit** with the matching total. The guest
