@@ -182,7 +182,8 @@ namespace netplay
         bool m_havePeer = false, m_ready = false, m_peerReady = false, m_notifiedEnd = false;
         bool m_stopping = false, m_established = false, m_menuOpen = false, m_peerMenuOpen = false;
         bool m_hostPressed = false;
-        uint64_t m_menuSequence = 0, m_rejected = 0, m_lost = 0, m_firstSequence = 0, m_uniqueReceived = 0;
+        uint64_t m_menuSequence = 0, m_rejected = 0, m_refusals = 0, m_lost = 0, m_firstSequence = 0,
+                 m_uniqueReceived = 0;
         uint64_t m_goodChecks = 0, m_started = 0;
         std::array<Second, 60> m_seconds{};
         struct PingSample

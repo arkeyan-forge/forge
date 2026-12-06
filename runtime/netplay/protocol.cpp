@@ -55,7 +55,8 @@ namespace netplay
             case PacketType::Hello: return 232;
             case PacketType::Ping:
             case PacketType::Pong:
-            case PacketType::Ready: return 8;
+            case PacketType::Ready:
+            case PacketType::Refused: return 8;
             case PacketType::Frames: return count <= MaxFramesInFlight ? 34 + size_t(count) * 29 : 0;
             case PacketType::End: return 25;
             case PacketType::Event: return 26 + (dump ? 1024 : 0);
@@ -172,6 +173,28 @@ namespace netplay
         return DecodePacket(bytes, HelloKey(password, hello), packet, dropped, rejected);
     }
 
+    bool EncodeRefusal(std::span<const uint8_t> hello, Datagram& bytes)
+    {
+        if (hello.size() != 280)
+            return false;
+        Key joiner{};
+        std::copy_n(hello.begin() + 228, joiner.size(), joiner.begin());
+        Packet refusal;
+        refusal.type = PacketType::Refused;
+        return EncodePacket(refusal, joiner, bytes);
+    }
+
+    bool DecodeRefusal(std::span<const uint8_t> bytes, const Nonce& joiner, uint64_t& dropped)
+    {
+        Packet packet;
+        if (bytes.size() <= 10 || bytes[10] != uint8_t(PacketType::Refused))
+        {
+            ++dropped;
+            return false;
+        }
+        return DecodePacket(bytes, joiner, packet, dropped);
+    }
+
     Hello MakeHello(std::string_view game, std::string_view image, std::string_view runtime, std::string_view platform,
         uint32_t fps, bool crossPlatform, bool host)
     {
@@ -223,6 +246,7 @@ namespace netplay
         case EndReason::Quit: return "other player quit";
         case EndReason::Transport: return "UDP transport failed";
         case EndReason::Invalid: return "invalid session data";
+        case EndReason::Password: return "room password differs";
         }
         return "invalid session data";
     }
@@ -310,7 +334,8 @@ namespace netplay
             break;
         case PacketType::Ping:
         case PacketType::Pong:
-        case PacketType::Ready: out.Number(packet.value, 8); break;
+        case PacketType::Ready:
+        case PacketType::Refused: out.Number(packet.value, 8); break;
         case PacketType::Frames:
             out.Number(packet.count, 1);
             for (size_t i = 0; i < packet.count; ++i)
@@ -453,7 +478,8 @@ namespace netplay
             break;
         case PacketType::Ping:
         case PacketType::Pong:
-        case PacketType::Ready: result.value = in.Number(8); break;
+        case PacketType::Ready:
+        case PacketType::Refused: result.value = in.Number(8); break;
         case PacketType::Frames:
             result.count = uint8_t(in.Number(1));
             for (size_t i = 0; i < result.count; ++i)

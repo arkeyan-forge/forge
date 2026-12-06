@@ -212,9 +212,12 @@ namespace netplay
                 KeepDesyncInputs();
             }
             else
-                fprintf(stderr, "[netplay] session %s: %s\n",
-                    failure.reason >= EndReason::Protocol && failure.reason <= EndReason::Seats ? "refused" : "ended",
-                    ReasonText(failure.reason));
+            {
+                const bool refused = (failure.reason >= EndReason::Protocol && failure.reason <= EndReason::Seats) ||
+                                     failure.reason == EndReason::Password;
+                fprintf(
+                    stderr, "[netplay] session %s: %s\n", refused ? "refused" : "ended", ReasonText(failure.reason));
+            }
             PlatformSetProcessAhead(false);
             fflush(stderr);
             auto* session = g_activeSession.load(std::memory_order_acquire);

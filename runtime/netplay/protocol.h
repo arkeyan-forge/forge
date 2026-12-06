@@ -28,7 +28,8 @@ namespace netplay
         BlockList,
         BlockData,
         BlockRequest,
-        RepairResult
+        RepairResult,
+        Refused
     };
     enum class EndReason : uint8_t
     {
@@ -44,7 +45,8 @@ namespace netplay
         Desync,
         Quit,
         Transport,
-        Invalid
+        Invalid,
+        Password
     };
     const char* ReasonText(EndReason reason);
     struct Hello
@@ -142,5 +144,10 @@ namespace netplay
     bool EncodePacket(const Packet& packet, const Key& key, Datagram& bytes, Cipher cipher = Cipher::None);
     bool DecodePacket(std::span<const uint8_t> bytes, const Key& key, Packet& packet, uint64_t& dropped,
         uint64_t* rejected = nullptr, Cipher cipher = Cipher::None);
+    // A host's answer to a hello whose tag fails (another password), so the joiner need not wait for the timeout. It is
+    // tagged with the joiner's own nonce, never with anything from the password: it gives no guess to check offline,
+    // and only someone who saw the hello can make one.
+    bool EncodeRefusal(std::span<const uint8_t> hello, Datagram& bytes);
+    bool DecodeRefusal(std::span<const uint8_t> bytes, const Nonce& joiner, uint64_t& dropped);
     uint32_t ChooseDelay(uint64_t roundTripMs, uint32_t fps);
 }
