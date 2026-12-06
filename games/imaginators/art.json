@@ -3,13 +3,17 @@
   "game": "imaginators",
   "engine": "alchemy",
   "about": "Where Imaginators keeps its pictures and menu theme on the disc (docs/runtime/host/game_art.md, games/imaginators/docs/art.md). Names only: they are read from the player's own disc.",
-  "logo": { "package": "nxeart", "file": "nxeslot.jpg", "compose": "feather" },
+  "logo": { "archive": "archives/legal.pak", "entry": "titlelogo_2016_001`tga", "compose": "title_cut" },
   "music": { "archive": "archives/inter_streamed_bank.pak", "entry": "mu_main_menu_2016_apm_heroes_all.wav,0,48000,kDefaultFormat,40,1,0,1" },
   "background": { "package": "nxeart", "file": "nxebg.jpg" },
   "scenes": [ { "package": "nxeart", "names": [ "nxebg.jpg" ] } ],
   "portraits": { "materials": [
     { "archive": "archives/toycollectionmaterials.pak", "folder": "temporary/buildserver/xenon/output/materialinstances/toycollection/" } ] },
   "parts": { "archive": "archives/permanent.pak", "trackers": "LooseData/CollectibleTrackers.igz", "texts": "LooseData/CollectibleTrackers_" },
+  "levels": {
+    "kind": "igz",
+    "archive": "archives/zoneinfos.pak"
+  },
   "upgrades": { "reader": "igz", "keeps_other_path": true,
                 "archives": {
               "0": "archives/whirlwind.pak", "1": "archives/sonicboom.pak", "2": "archives/warnado.pak",
