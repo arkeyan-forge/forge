@@ -211,6 +211,11 @@ namespace savebackup
             if (MoveFileExW(temp.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
                 return true;
             const DWORD error = GetLastError();
+            // A read-only file refuses the same way, and stays so: no waiting on every save.
+            const DWORD attributes = GetFileAttributesW(target.c_str());
+            if (error == ERROR_ACCESS_DENIED && attributes != INVALID_FILE_ATTRIBUTES &&
+                (attributes & FILE_ATTRIBUTE_READONLY) != 0)
+                return false;
             if (attempt == 20 ||
                 (error != ERROR_ACCESS_DENIED && error != ERROR_SHARING_VIOLATION && error != ERROR_LOCK_VIOLATION))
                 return false;

@@ -291,7 +291,18 @@ namespace
                 kept = it->path();
         CHECK(Read(kept) == "newer");
         CHECK(!kept.empty() && commit.error.find(kept.string()) != std::string::npos);
-        printf("Replace: a save held open is replaced once it is let go, or kept aside\n");
+
+        // A read-only save refuses at once: waiting would only freeze every save for 5 s.
+        Write(temp, "read-only");
+        SetFileAttributesW(slot.c_str(), FILE_ATTRIBUTE_READONLY);
+        const auto start = std::chrono::steady_clock::now();
+        const bool replaced = CommitFile(temp, slot, saves).ok; // through CommitFile: windows.h renames ReplaceFile
+        const auto waited = std::chrono::steady_clock::now() - start;
+        SetFileAttributesW(slot.c_str(), FILE_ATTRIBUTE_NORMAL);
+        CHECK(replaced || waited < std::chrono::seconds(1));
+        CHECK(Read(slot) == (replaced ? "read-only" : "new"));
+        printf("Replace: a save held open is replaced once it is let go, or kept aside; a read-only one refuses at "
+               "once\n");
     }
 #endif
 
