@@ -31,7 +31,10 @@ The drive is "present" while its folder exists or can be created; without it, `X
   - `XCONTENT_DATA` (0x134 bytes): `+0x00` device id, `+0x04` content type, `+0x08` display name `WCHAR[128]`, `+0x108` file name
     `char[42]`, 2 bytes padding;
   - creation flags **low nibble = CreateFile dispositions**: 1 CREATE_NEW, 2 CREATE_ALWAYS, 3 OPEN_EXISTING, 4 OPEN_ALWAYS,
-    5 TRUNCATE_EXISTING; create/truncate-always replace an existing package with an empty one (`remove_all`);
+    5 TRUNCATE_EXISTING; create/truncate-always replace an existing package with an empty one: the old one is backed up,
+    then renamed to `<saves>/.replacing/<type>/<name>` (`kernel/content_aside.h`) and deleted only when the game closes the
+    package; a file another program holds fails the rename with nothing deleted (`ERROR_ACCESS_DENIED`), and at the next
+    mount an aside package whose new folder is missing or empty comes back;
   - results: `ERROR_PATH_NOT_FOUND` (3) for OPEN_EXISTING of a missing package, `ERROR_ALREADY_EXISTS` (183) when the root name is
     already mounted (the console's error for this is unverified), `ERROR_DEVICE_NOT_CONNECTED` (1167) for another device id,
     `ERROR_INVALID_NAME` (123); disposition out 1 = created, 2 = opened; license mask 0;
