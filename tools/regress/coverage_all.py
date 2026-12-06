@@ -67,6 +67,8 @@ def figure_test(game):
 
 def lock_command():
     path = os.environ.get("COVERAGE_LOCK", os.path.join(os.path.dirname(ROOT), "gamelock.sh"))
+    if os.name == "nt":  # Git Bash runs the lock; Windows knows no shebang
+        return ["bash", path] if os.path.isfile(path) else []
     return [path] if os.access(path, os.X_OK) else []
 
 
@@ -147,9 +149,12 @@ class Scheduler:
         return [job for i, job in enumerate(jobs) if i not in reached]
 
 
-def kill_group(proc):
+def kill_group(proc, sig=getattr(signal, "SIGKILL", None)):
     try:
-        os.killpg(proc.pid, signal.SIGKILL)
+        if os.name == "nt":  # no process groups: the run, its lease and its game as one tree
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True)
+        else:
+            os.killpg(proc.pid, sig)
     except OSError:
         pass
 
@@ -494,14 +499,16 @@ def main():
         with lock:
             procs = list(children)
         # A run stops its game on SIGTERM; a run still waiting for its slot (gamelock.sh survives a TERM) is killed.
-        for proc in procs:
-            try:
-                os.killpg(proc.pid, signal.SIGTERM)
-            except OSError:
-                pass
+        # Windows: Ctrl-C reaches every run of the console, each quits its game; the trees are killed at 10 s.
+        if os.name != "nt":
+            for proc in procs:
+                kill_group(proc, signal.SIGTERM)
         threading.Timer(10, lambda: [kill_group(proc) for proc in procs]).start()
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
+    if os.name == "nt":  # no sleep while the run lasts, as caffeinate on a Mac (ES_CONTINUOUS | ES_SYSTEM_REQUIRED)
+        import ctypes
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
     os.makedirs(work, exist_ok=True)
     started = time.time()
     lines = []

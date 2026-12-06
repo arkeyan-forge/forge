@@ -108,7 +108,8 @@ bool GamepadConnected(int user)
 
 // ARKEYAN_PRESS_FILE=<file>: lines appended to it while the game runs are presses made at once, "<button>[:<hold seconds>]"
 // for the first controller, "2 <button>[:<hold>]" for the second (an unattended run steered from outside, by looking
-// at the frames it writes; the same names as ARKEYAN_PRESS).
+// at the frames it writes; the same names as ARKEYAN_PRESS). A "quit" line closes the game (PressFileQuit).
+static bool g_pressQuit = false;
 static void ReadPressFile()
 {
     static const char* path = arkeyanenv::Get("ARKEYAN_PRESS_FILE");
@@ -147,6 +148,11 @@ static void ReadPressFile()
             line.erase(0, 2);
         }
         std::string name = line.substr(0, line.find(':'));
+        if (user == 0 && name == "quit")
+        {
+            g_pressQuit = true;
+            continue;
+        }
         size_t hold = line.find(':');
         auto length = hold != std::string::npos ? std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                                                       std::chrono::duration<double>(atof(line.c_str() + hold + 1)))
@@ -156,6 +162,13 @@ static void ReadPressFile()
         g_users[user].script.push_back({ now - g_launch, length, ButtonByName(name), x, y,
             uint8_t(name == "lt" ? 255 : 0), uint8_t(name == "rt" ? 255 : 0) });
     }
+}
+
+bool PressFileQuit()
+{
+    std::lock_guard lock(g_mutex);
+    ReadPressFile();
+    return g_pressQuit;
 }
 
 void PressButtons(uint16_t buttons, int user)

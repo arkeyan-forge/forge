@@ -3,6 +3,9 @@
 #include "host/input.h"
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <string>
 #include <thread>
 
 namespace
@@ -22,6 +25,15 @@ namespace
 
 int main()
 {
+    // ARKEYAN_PRESS_FILE is read once, at the first press of the run: set before anything reads the pads.
+    const std::filesystem::path pressFile =
+        std::filesystem::temp_directory_path() /
+        ("ArkeyanInputTest-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".txt");
+#ifdef _WIN32
+    _putenv_s("ARKEYAN_PRESS_FILE", pressFile.string().c_str());
+#else
+    setenv("ARKEYAN_PRESS_FILE", pressFile.string().c_str(), 1);
+#endif
     GamepadState held;
     held.buttons = Button::DpadUp;
     SetHostGamepad(held);
@@ -40,6 +52,19 @@ int main()
     PressButtons(Button::Start, 1);
     EXPECT(GetGamepad(packet, 1).buttons == Button::Start);
     EXPECT(GetGamepad(packet).buttons == Button::DpadUp);
+
+    // A press file written in text mode on Windows ends its lines in CRLF; "quit" asks the game to close.
+    EXPECT(!PressFileQuit());
+    if (FILE* file = fopen(pressFile.string().c_str(), "wb"))
+    {
+        fputs("a\r\nquit\r\n", file);
+        fclose(file);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(150)); // the file is read at most every 100 ms
+    EXPECT(PressFileQuit());
+    EXPECT(GetGamepad(packet).buttons == (Button::DpadUp | Button::A));
+    std::error_code ignored;
+    std::filesystem::remove(pressFile, ignored);
 
     printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

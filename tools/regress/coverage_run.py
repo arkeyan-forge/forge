@@ -52,6 +52,8 @@ def exe_of(game):
         return override
     build, name = EXES[game]
     plain = os.path.join(ROOT, build, "ArkeyanRuntime", name)
+    if os.access(plain + ".exe", os.X_OK):
+        return plain + ".exe"
     bundled = os.path.join(ROOT, build, "ArkeyanRuntime", name + ".app", "Contents", "MacOS", name)
     return plain if os.access(plain, os.X_OK) else bundled
 
@@ -131,7 +133,8 @@ class Run:
         args += [exe_of(self.game), "--vsync", "0", "--fps-limit", str(fps), self.iso]
         self.out = open(os.path.join(self.dir, "stdout.txt"), "w")
         # The game stays in the run's process group: a stop of the whole coverage run reaches it too.
-        self.proc = subprocess.Popen(args, env=self.env, stdout=self.out, stderr=subprocess.STDOUT)
+        nt = {"creationflags": subprocess.BELOW_NORMAL_PRIORITY_CLASS} if os.name == "nt" else {}
+        self.proc = subprocess.Popen(args, env=self.env, stdout=self.out, stderr=subprocess.STDOUT, **nt)
         self.start = time.time()
 
     def now(self):
@@ -171,8 +174,11 @@ class Run:
 
     def stop(self):
         if self.alive():
-            self.proc.send_signal(signal.SIGTERM)
-            for _ in range(30):
+            if os.name == "nt":  # a SIGTERM there kills at once: the game closes as its window would, saves included
+                self.press("quit")
+            else:
+                self.proc.send_signal(signal.SIGTERM)
+            for _ in range(50 if os.name == "nt" else 30):
                 if not self.alive():
                     break
                 time.sleep(0.1)
