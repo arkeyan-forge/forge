@@ -245,6 +245,13 @@ namespace
                 netplay::HashAllocations(part, holes, spread);
             }
             Check(spread == whole && nonEmpty >= 25, "a checkpoint spread over its frames hashes the same blocks");
+            // The kept workers: the threaded hash again, then from two callers at once.
+            std::vector<netplay::Block> again, left, right;
+            netplay::HashAllocations(all, holes, again);
+            std::thread other([&] { netplay::HashAllocations(all, holes, left); });
+            netplay::HashAllocations(all, holes, right);
+            other.join();
+            Check(again == whole && left == whole && right == whole, "the kept hash workers give the same blocks");
         }
         {
             // The probe's walk over a heap: the allocation holding the address, else the next one.
