@@ -399,6 +399,10 @@ int main(int argc, char** argv)
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, game.name, message.c_str(), nullptr);
         return 1;
     }
+    // Taken at once, not once the game is set up seconds later: two starts close together both passed the check and
+    // then wrote the same saves. While it is held Arkeyan Launcher also refuses to restore a backup over the saves
+    // (Settings > Game data). It holds this process id; a crash leaves it behind, and the launcher sees it is gone.
+    savebackup::SetGameRunning(true);
 
     // What is left of the command line: the disc image.
     std::vector<char*> arguments{ argv[0] };
@@ -407,7 +411,10 @@ int main(int argc, char** argv)
     std::string discPath = ResolveGameSource(
         int(arguments.size()), arguments.data(), game, arkeyanenv::Get("ARKEYAN_HEADLESS") == nullptr);
     if (discPath.empty())
+    {
+        savebackup::SetGameRunning(false);
         return 1;
+    }
 
     // ARKEYAN_NO_FPS_CAP=1 (test aid): the game's cap is not applied, to measure above it (docs/porting/debugging.md).
     gameoptions::Apply(::game::Current(), settings, arkeyanenv::Get("ARKEYAN_NO_FPS_CAP") == nullptr);
@@ -418,6 +425,7 @@ int main(int argc, char** argv)
     if (!g_disc.Open(discPath.c_str()))
     {
         fprintf(stderr, "%s is not an Xbox 360 game disc image\n", discPath.c_str());
+        savebackup::SetGameRunning(false);
         return 1;
     }
 
@@ -546,9 +554,6 @@ int main(int argc, char** argv)
     // If the Toy Box could not start, keep its worker for presence without advertising a link.
     toyboxremote::Start(PortalSessionFolder(), game.id, false);
     ToyboxSetAutoOpen(settings.toyboxAutoOpen);
-    // While the game runs, Arkeyan Launcher refuses to restore a backup over its saves (Settings > Game data,
-    // save_backup.h). The marker holds this process id; a crash leaves it behind and the launcher sees it is gone.
-    savebackup::SetGameRunning(true);
     progress::BeginSession(game.id); // play time: written every minute and at exit (collection/progress.h)
     auto mainThread = CreateGuestThread(g_module.entryPoint, 0, 0, g_module.stackSize, false, 0);
 
