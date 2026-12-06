@@ -80,7 +80,7 @@ the Xbox 360 games. Before a file under `/title/` (the game's saves) is opened f
 files of its folder not yet kept go to `<saves>-backup/<time>/` (`savebackup::BackupFolder`,
 `runtime/host/collection/save_backup.h`); when that copy fails, the change is refused (ISFS's -103) and the old save
 stays. `/tmp` (the SDK's temporaries) and the console's files get none. While the game runs, `<saves>-backup/game.lock`
-holds its process. A NAND folder given on the command line gets neither.
+holds its process, and a second copy started meanwhile stops at once. A NAND folder given on the command line gets neither.
 
 **What the NAND holds before the game** (`wii::PrepareNand`, each made only when missing, so the game's saves and
 changes stay): `/tmp`, `/shared2/sys`, the title's data folder (`/title/00010000/<game ID in hex>/data`, where the
