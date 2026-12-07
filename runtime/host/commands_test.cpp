@@ -193,6 +193,16 @@ int main(int argc, char** argv)
         keys.Set(bindings.toyboxKeys, bindings.toyboxTab);
         CHECK(keys.Hold(SDL_SCANCODE_TAB) && keys.Open(SDL_SCANCODE_F6));
         CHECK(keys.add == SDL_SCANCODE_F7 && keys.clear == SDL_SCANCODE_F8);
+        // none: no key at all, Tab included, and no fallback to F6, F7, F8.
+        config["input"] = { { "key_toybox", "none" }, { "key_toybox_add", "none" }, { "key_a", "none" } };
+        config["game.input"] = { { "key_b", "none" } };
+        bindings = commands::Read(config, "game");
+        keys.Set(bindings.toyboxKeys, bindings.toyboxTab);
+        CHECK(!bindings.toyboxTab && bindings.toyboxKeys[0] == "none" && bindings.toyboxKeys[2] == "F8");
+        CHECK(!keys.Hold(SDL_SCANCODE_TAB) && !keys.Hold(SDL_SCANCODE_F6) && !keys.Hold(SDL_SCANCODE_UNKNOWN));
+        CHECK(!keys.Open(SDL_SCANCODE_UNKNOWN) && keys.add == SDL_SCANCODE_UNKNOWN && keys.clear == SDL_SCANCODE_F8);
+        CHECK(bindings.keys[KeyIndex("a")] == "none" && bindings.keys[KeyIndex("b")] == "none");
+        config.erase("game.input");
     }
     // Both clicks and hover use the topmost drawn hit, with half-open edges and blocking backdrops.
     {

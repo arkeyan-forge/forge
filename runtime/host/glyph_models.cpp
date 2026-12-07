@@ -127,6 +127,8 @@ namespace glyphs
 
     std::string KeycapLabel(const char* plain, const char* shifted, const std::string& settingName)
     {
+        if (settingName == "none")
+            return "-"; // an action with no key
         std::string label = plain != nullptr && *plain != '\0' ? plain : settingName;
         // A number-row key types a symbol unshifted on some layouts (French: the 3 key gives '"', which Bungee draws as
         // two bars); its keycap is printed with the digit, which Shift types.

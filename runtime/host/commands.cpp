@@ -381,7 +381,8 @@ commands::Bindings commands::Read(const LauncherConfig& config, std::string_view
             continue;
         for (const auto& [key, value] : section->second)
         {
-            if (key.starts_with("key_") && SDL_GetScancodeFromName(value.c_str()) != SDL_SCANCODE_UNKNOWN)
+            if (key.starts_with("key_") &&
+                (value == "none" || SDL_GetScancodeFromName(value.c_str()) != SDL_SCANCODE_UNKNOWN))
             {
                 for (size_t i = 0; i < std::size(g_keyActions); i++)
                     if (key.compare(4, std::string::npos, g_keyActions[i].name) == 0)
@@ -401,7 +402,7 @@ commands::Bindings commands::Read(const LauncherConfig& config, std::string_view
     bindings.mouse = MouseLines(config, game);
     for (int i = 0; i < ToyboxKeyCount; i++)
         if (const std::string* value = Find(config, "input", ToyboxLines[i]);
-            value != nullptr && SDL_GetScancodeFromName(value->c_str()) != SDL_SCANCODE_UNKNOWN)
+            value != nullptr && (*value == "none" || SDL_GetScancodeFromName(value->c_str()) != SDL_SCANCODE_UNKNOWN))
         {
             bindings.toyboxKeys[i] = *value;
             bindings.toyboxTab = bindings.toyboxTab && i != 0;

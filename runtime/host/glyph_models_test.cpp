@@ -346,6 +346,7 @@ int main()
 
     // Keycaps: a French number row shows its digit, not the symbol it types without Shift (the 3 key: '"').
     EXPECT(KeycapLabel("\"", "3", "3") == "3");
+    EXPECT(KeycapLabel("", "", "none") == "-"); // an action with no key
     EXPECT(KeycapLabel("&", "1", "1") == "1");
     EXPECT(KeycapLabel("\xC3\xA9", "2", "2") == "2"); // é
     EXPECT(KeycapLabel("3", "#", "3") == "3"); // US: the digit already

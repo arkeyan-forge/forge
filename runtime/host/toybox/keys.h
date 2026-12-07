@@ -18,12 +18,16 @@ namespace toybox
             for (int i = 0; i < 3; i++)
             {
                 SDL_Scancode code = SDL_GetScancodeFromName(names[i].c_str());
-                *codes[i] = code == SDL_SCANCODE_UNKNOWN ? defaults[i] : code;
+                *codes[i] = code == SDL_SCANCODE_UNKNOWN && names[i] != "none" ? defaults[i] : code;
             }
             tab = tabAlias;
         }
 
-        bool Hold(SDL_Scancode code) const { return code == (tab ? SDL_SCANCODE_TAB : open); }
-        bool Open(SDL_Scancode code) const { return tab && code == open; }
+        // A key set to none is SDL_SCANCODE_UNKNOWN, which no key event may match.
+        bool Hold(SDL_Scancode code) const
+        {
+            return code != SDL_SCANCODE_UNKNOWN && code == (tab ? SDL_SCANCODE_TAB : open);
+        }
+        bool Open(SDL_Scancode code) const { return tab && code != SDL_SCANCODE_UNKNOWN && code == open; }
     };
 }

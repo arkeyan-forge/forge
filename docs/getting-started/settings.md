@@ -169,7 +169,8 @@ Example:
   pad has the GUID of Steam's virtual pad, and only the vendor and product tell them apart. An older value, a GUID
   alone, names the first pad with that GUID. The log's `[input] gamepad` line gives the pad's name, key, GUID (with
   the vendor and product in it: `28de:11ff` is Steam's virtual pad), real vendor and product, and type. Keyboard keys are SDL key names (`SDL_GetScancodeFromName`: `Space`, `Return`, `A`,
-  `Up`...). Escape is always back as well (the Toy Box menu uses it).
+  `Up`...), or `none` for no key (an older runtime ignores `none` with a warning and keeps the default key).
+  Escape is always back as well (the Toy Box menu uses it).
 
 Keyboard actions and their defaults: `a` Space, `b` X, `x` C, `y` V, `start` Return, `back` Backspace, `lb` Q,
 `rb` E, `lt` 1, `rt` 3, `left_up/down/left/right` W S A D (movement), `right_up/down/left/right` I K J L (camera),
@@ -193,7 +194,7 @@ or triggers on the keyboard.)
   `Mouse Right`, `Mouse Middle`, `Mouse 4`, `Mouse 5`, `Wheel Up` or `Wheel Down` (the names share the key list; any case). Once on and
   with no line, attack 1 is on the left button and attack 2 on the right (`game::Adapter::mouseDefaults`); a button stored for an action
   leaves the action that had it by default. A file without these lines reads as before.
-- **The Toy Box keys**: `[input] key_toybox` (F6), `key_toybox_add` (F7), `key_toybox_clear` (F8), SDL key names; Tab also opens the Toy
+- **The Toy Box keys**: `[input] key_toybox` (F6), `key_toybox_add` (F7), `key_toybox_clear` (F8), SDL key names or `none` (no key; `key_toybox=none` turns Tab off too); Tab also opens the Toy
   Box while `key_toybox` is not set. Tap Tab to open it, hold for 0.25 s for the quick swap wheel, release to choose. Once
   `key_toybox` is set, that key takes both the tap and hold actions and Tab is free for the game. The add and clear keys
   place the next figure and remove all figures from the emulated portal. Saved keys apply on startup and immediately after

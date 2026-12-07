@@ -243,8 +243,10 @@ namespace
         {
             const std::string action = g_keyActions[i].name;
             CheckSetting(
-                { "input", "key_" + action, "G", "H", "NotAKey", "an SDL key name", "--key", "", true, action + "=" },
-                [i](const RuntimeSettings& settings) { return settings.keys[i]; }, std::string("G"), std::string("H"));
+                { "input", "key_" + action, "G", "none", "NotAKey", "an SDL key name or none", "--key", "", true,
+                    action + "=" },
+                [i](const RuntimeSettings& settings) { return settings.keys[i]; }, std::string("G"),
+                std::string("none"));
             CheckSetting(
                 { "ssa.input", "mouse_" + action, "Mouse Left", "none", "Mouse 9",
                     "a mouse button (Mouse Left, Wheel Up...) or none", "", "", false },
@@ -264,9 +266,9 @@ namespace
         const char* const toyboxKeys[] = { "key_toybox", "key_toybox_add", "key_toybox_clear" };
         for (size_t i = 0; i < std::size(toyboxKeys); i++)
             CheckSetting(
-                { "input", toyboxKeys[i], "G", "H", "NotAKey", "an SDL key name", "", "", false },
+                { "input", toyboxKeys[i], "G", "none", "NotAKey", "an SDL key name or none", "", "", false },
                 [i](const RuntimeSettings& settings) { return settings.toyboxKeys[i]; }, std::string("G"),
-                std::string("H"));
+                std::string("none"));
         for (int i = 0; i < 2; i++)
             CheckSetting(
                 { "input", i == 0 ? "rumble_p1" : "rumble_p2", "low", "strong", "bad", "off, low, normal or strong" },
