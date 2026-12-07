@@ -362,6 +362,10 @@ target_link_libraries(ArkeyanToyboxOnlineBannerTest PRIVATE ArkeyanNetplay)
 add_executable(ArkeyanToyboxStripTest host/toybox/strip_test.cpp)
 target_include_directories(ArkeyanToyboxStripTest PRIVATE .)
 
+# The Skylander Stats screen's row order, a swapper's bottom upgrades (host/toybox/stats_rows.h): ./ArkeyanToyboxStatsRowsTest
+add_executable(ArkeyanToyboxStatsRowsTest host/toybox/stats_rows_test.cpp)
+target_include_directories(ArkeyanToyboxStatsRowsTest PRIVATE .)
+
 # The keys the game's bindings see around the Toy Box and the F3 menu (host/toybox/key_mask.h): ./ArkeyanToyboxKeyMaskTest
 add_executable(ArkeyanToyboxKeyMaskTest host/toybox/key_mask_test.cpp)
 target_include_directories(ArkeyanToyboxKeyMaskTest PRIVATE .)

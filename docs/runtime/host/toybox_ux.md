@@ -283,7 +283,9 @@ linked), search (either half finds it).
   "none yet"). It opens a list of every other dump of that half (one card each; the ones on a seat or in use are left
   out); A takes it: the card keeps its half and has the new one, and a swapper that lost the half it picked is given the old
   one. A card on the portal is lifted, changed and put back, so both tags are the new ones. Edit stats, Reset, Back up and
-  Rename act on the top; Delete sends **both** halves to the trash ("hold A").
+  Rename act on the top; Delete sends **both** halves to the trash ("hold A"). Edit stats also edits the bottom's
+  upgrades (a bottom keeps only those): its Upgrades row splits into **Top's upgrades** and **Bottom's upgrades**
+  (`stats_rows.h`); Save writes each half that changed, and a card on a seat is lifted and its halves put back together.
 - Real portal: the seats show the tags as they come (a swapper's two tags on two seats, read-only); the pairing needs the
   collection's link, which a physical toy does not have.
 
