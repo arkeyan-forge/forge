@@ -702,7 +702,7 @@ namespace
     // worst round trip of the last pings, the wait of the last half, and both sides' sends a second.
     struct LinkRun
     {
-        uint64_t worstPing = 0, settledWaitMs[2] = {}, frames = 0;
+        uint64_t worstPing = 0, settledWaitMs[2] = {}, frames = 0, delayChanges[2] = {};
         double sentPerSecond[2] = {}, sentKB[2] = {};
         uint32_t delay[2] = {};
     };
@@ -760,6 +760,7 @@ namespace
                     run.worstPing = std::max(run.worstPing, uint64_t(stats[seat].pingMs[i]));
             run.sentPerSecond[seat] = stats[seat].sentPerSecond;
             run.sentKB[seat] = stats[seat].sentKB;
+            run.delayChanges[seat] = stats[seat].delayChanges;
         }
         run.delay[0] = host.Delay();
         run.delay[1] = guest.Delay();
@@ -797,6 +798,17 @@ namespace
         // The last 300 frames are 5 s, two or three bursts: about 170 ms held in each (300 before the faster resends).
         Check(run.settledWaitMs[0] < 750 && run.settledWaitMs[1] < 750, "a burst holds the games for part of it only");
         Check(run.delay[0] <= 6 && run.delay[1] <= 6, "bursts do not leave the delay high");
+    }
+
+    // A round trip that asks for three frames at 60 and a 150 ms stall every 3 s: once a drop to three has brought the
+    // waits back, the delay stays at four instead of going up and down at each stall (nine changes before).
+    void JitterKeepsDelay()
+    {
+        const auto run = PlayOver("delay=25,jitter=3,burst=3000:150:100", 1500);
+        fprintf(stderr, "jitter: %llu/%llu delay changes\n", static_cast<unsigned long long>(run.delayChanges[0]),
+            static_cast<unsigned long long>(run.delayChanges[1]));
+        Check(run.delay[0] <= 5 && run.delay[1] <= 5, "the stalls add one frame, not more");
+        Check(run.delayChanges[0] <= 5 && run.delayChanges[1] <= 5, "the delay does not keep going up and down");
     }
 
     // The side that runs ahead slows a little every 30 frames; the pads both games read stay the same.
@@ -1626,6 +1638,7 @@ int main()
     SlowRoundTrip();
     SlowUplink();
     LossSpikes();
+    JitterKeepsDelay();
     BalancedAdvantage();
     SlowPeer();
     RemoteDeparture();
