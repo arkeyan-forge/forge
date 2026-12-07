@@ -176,6 +176,35 @@ int main(int argc, char** argv)
         CHECK(Enumerate(1, 2, &sizeOut).size() == 2 &&
               Enumerate(1, 2).front().id == list.items[1].id); // start index and count
 
+        // A request nothing implements fails every time, and its pair is logged once.
+        const fs::path log = scratch / "stderr.txt";
+        fflush(stderr);
+        const int savedErr = dup(2);
+        CHECK(freopen(log.string().c_str(), "w", stderr) != nullptr);
+        const uint32_t requests[][2] = { { 0xFB, 0x000B0006 }, { 0xFB, 0x000B0006 }, { 0xFA, 0x1 },
+            { 0xFB, 0x000B0006 } };
+        for (const auto& r : requests)
+        {
+            g_context.r3.u64 = r[0];
+            g_context.r4.u64 = r[1];
+            __imp__XMsgStartIORequest(g_context, g_base);
+            CHECK(g_context.r3.u32 == 0x80004005);
+        }
+        fflush(stderr);
+        dup2(savedErr, 2);
+        close(savedErr);
+        std::string logged;
+        if (FILE* f = fopen(log.string().c_str(), "r"))
+        {
+            for (int c; (c = fgetc(f)) != EOF;)
+                logged += char(c);
+            fclose(f);
+        }
+        size_t lines = 0;
+        for (size_t at = 0; (at = logged.find("not supported", at)) != std::string::npos; at++)
+            lines++;
+        CHECK(lines == 2);
+
         WriteUnlock(third);
         // The toast: the name, the points and the picture of the title's list.
         CHECK(g_lastNotice == list.items[2].name && g_lastPoints == list.items[2].gamerscore && g_lastPicture > 0);
