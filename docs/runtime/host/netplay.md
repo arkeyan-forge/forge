@@ -788,19 +788,30 @@ depth texel in 61 at the nearest or farthest value: no leak from the light tile 
 title's memory. (1) arm64 compilers fuse `a*b+c` into one rounding by default (`-ffp-contract=on`), and the translated
 code is full of them (`fmadds f11,f6,f6,f13` becomes `f6 * f6 + f13`), while the Windows baseline (`-march=btver2`, no
 FMA) rounds twice: every target now builds with `-ffp-contract=off` (`CMakeLists.txt`), FFmpeg too
-(`tools/ffmpeg/build.sh`). (2) FFmpeg computes its MDCT and window tables at start-up with the C library's `sin` and
+(`tools/ffmpeg/build.sh`; the 0.10.0b3 kits still held an FFmpeg built before that recipe, which forge #303 now
+rebuilds: a Mac decoded Trap Team's sounds with fused multiply-adds and went apart at frame 1385 of a replay). (2) FFmpeg computes its MDCT and window tables at start-up with the C library's `sin` and
 `cos`, which differ in the last bit between macOS, glibc and Windows; the files that build them now use
 `tools/ffmpeg/arkeyan_trig.h` (additions, multiplications and `floor` only: the same bits everywhere; on 2 million
 angles of those tables, 0 differ from the macOS library once rounded to float). Checked and the same on both already:
 the estimates (`vrefp`, `vrsqrtefp`, `fres`, `frsqrte` are exact divisions and square roots), `vmsum3fp`/`vmsum4fp`
-(simde's NEON `_mm_dp_ps` adds in DPPS's order, `(p0+p1)+(p2+p3)`), float-to-integer conversions (simde keeps x86's
+(simde's NEON `_mm_dp_ps` adds in DPPS's order, `(p0+p1)+(p2+p3)`), float-to-integer conversions (since forge #347 `fctid` rounds a half to even on arm64 too, as the console and x86 do; simde keeps x86's
 out-of-range result on NEON). Proof on one Mac: an x86_64 build under Rosetta 2 as the guest (`tools/regress/netplay_matrix.sh --guest-exe`, which
 opts both sides in with `ARKEYAN_NETPLAY_CROSS_PLATFORM=1`) against the arm64 one. Before: the testers' pattern, the audio
 blocks `e4d60000`-`e4d80000` and `e3411000` repaired at frames 60 and 120, a desync at 210. After: no audio block
 differs, and 7 runs of 10 kept every checkpoint equal (59 to 96 each). The 3 others repaired two 256-byte blocks of
-the title's globals from the first checkpoint: see "Two slow games" below. Not seen in these runs, left too: an invalid operation's NaN is positive on arm64 and
-negative on x86, so a NaN the title stored would differ in one bit; flush-to-zero decides tininess before rounding on
-arm64, after on x86.
+the title's globals from the first checkpoint: see "Two slow games" below. (3) An invalid operation (`inf - inf`,
+`0 * inf`) gives a NaN whose sign is the CPU's: positive on the console and on arm64, negative on x86. Trap Team stores
+such pairs in its objects' state from the Activision movie on (frame 355 of a replay: `{+inf, +inf}` then `{NaN, NaN}`,
+`0xFFC00000` on the PC, `0x7FC00000` on the Mac), so a Mac with Windows session repaired them at every checkpoint and
+ended at the third. The translated floating point stores (`stfs`, `stfd` and their forms) now write the console's
+default NaN on every host ([xenonrecomp.md](../../tools/toolchain/xenonrecomp.md)): one replay of that session, built
+on both machines, keeps all 927 frames equal (before: from frame 355). (4) `vexptefp` and `vlogefp` called the C
+library's `exp2f` and `log2f`, which differ in the last bit between macOS and Windows (0.45 % and 0.015 % of 7.4 million
+inputs); Spyro's Adventure mixes its sound with them, and a Mac and a PC went apart in its mixer's blocks
+(`e4d60000`-`e4d90000`) from frame 6420 of a replay. They now compute in double with additions, multiplications, one
+division and `floor` (`PPCExp2Estimate`, `PPCLog2Estimate`, [xenonrecomp.md](../../tools/toolchain/xenonrecomp.md)):
+one replay built on both, 7860 frames, no mixer block differs. Left: a vector operation's NaN (a vector register also
+holds integers, so its stores cannot tell); flush-to-zero decides tininess before rounding on arm64, after on x86.
 
 [V] **Two slow games.** Two runs of one x86-64 build under Rosetta, alone and without a session, differ from frame 21
 in two 256-byte blocks of the title's globals and nowhere else (1274 frames hashed every frame,

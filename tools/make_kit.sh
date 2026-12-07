@@ -284,6 +284,9 @@ assemble() { # <build dir> <kit dir> <platform>
         -o "$kit/licenses/libmspack-source.tar.gz" HEAD
     cp patches/xenonrecomp.patch "$kit/licenses/XenonRecomp-arkeyan.patch"
     cp patches/xenonrecomp_gather_pipe.patch "$kit/licenses/XenonRecomp-arkeyan-gather-pipe.patch" # on top of the first
+    cp patches/xenonrecomp_nan_sign.patch "$kit/licenses/XenonRecomp-arkeyan-nan-sign.patch"       # on top of the second
+    cp patches/xenonrecomp_fctid.patch "$kit/licenses/XenonRecomp-arkeyan-fctid.patch"             # on top of the third
+    cp patches/xenonrecomp_exp2_log2.patch "$kit/licenses/XenonRecomp-arkeyan-exp2-log2.patch"     # on top of the fourth
 
     # One licence file per component (resources/kit-licenses/COMPONENTS.md is the table). A missing source file stops
     # the build: a component must not be added to a kit without its licence.
