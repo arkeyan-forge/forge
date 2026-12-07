@@ -34,6 +34,12 @@ class PlaythroughTest(unittest.TestCase):
         steps = load().parse("step a 10 x\n  to 1 -2.5 3 0.5\n")
         self.assertEqual(steps[0][3], [("to", 1.0, -2.5, 3.0, 0.5)])
 
+    def test_portal_line(self):
+        playthrough = load()
+        self.assertEqual(len(playthrough.parse("portal new:112\nstep a 10 x\n  play\n")), 1)
+        with self.assertRaises(ValueError):  # only before the first step
+            playthrough.parse("step a 10 x\n  play\nportal new:112\n")
+
     def test_hero_last_position(self):
         hero = load().hero
         self.assertIsNone(hero("[level] x starts\n"))

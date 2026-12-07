@@ -472,7 +472,8 @@ continuous run, with no level jump (`ARKEYAN_LEVEL` and `ARKEYAN_NEXT_LEVEL` uns
 (`tools/regress/routes/<game>.route`) is a list of steps: `step <name> <timeout s> <log regex>`, then `every <s> <press>`
 and `play` lines (the hero moving, as above), or `to <x> <y> <z> <radius>` waypoints: the run learns what each stick
 direction does to the hero's position (`ARKEYAN_HERO_POSITION`, the Alchemy games), then holds the one that points best
-at the next waypoint, jumping when the hero gets no closer. A step ends when its regex matches a log line written after it started;
+at the next waypoint, jumping when the hero gets no closer. A `portal <figures>` line before the first step sets the
+figures on the portal (`ARKEYAN_PORTAL_PLACE`). A step ends when its regex matches a log line written after it started;
 each prints a row (also in `<run dir>/report.tsv`): `ok`, `crash`, `hang` or `stuck` (the timeout passed), and the run
 stops at the first one that is not `ok`. Routes so far: Giants, the menus and the first tutorial level. Check with no
 game: `tools/regress/playthrough_test.py`.

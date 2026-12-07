@@ -4,13 +4,15 @@ ARKEYAN_NEXT_LEVEL are never set). The run is isolated, headless and silent, as 
 
   playthrough.py <game> <disc> <run dir> [--route FILE]
 
-The route (default tools/regress/routes/<game>.route) is a list of steps:
+The route (default tools/regress/routes/<game>.route) is a list of steps, after an optional "portal <figures>" line
+(ARKEYAN_PORTAL_PLACE; coverage_run.py's figure by default):
 
   step <name> <timeout s> <regex>   the step ends when <regex> matches a log line written after it started
     every <period s> <press>        an ARKEYAN_PRESS line repeated from the step's start
     play                            the hero moves: A, the stick, the attacks, every 4 s
-    to <x> <y> <z> <radius>         walk the hero there (the next "to" once within <radius>), steered by the log's
-                                    "[hero] x y z" lines (ARKEYAN_HERO_POSITION, engines/alchemy/hero_position.cpp)
+    to <x> <y> <z> <radius>         walk the hero there (the next "to" once within <radius>, the height aside),
+                                    steered by the log's "[hero] x y z" lines (ARKEYAN_HERO_POSITION,
+                                    engines/alchemy/hero_position.cpp)
 
 Each step prints one row, also written to <run dir>/report.tsv: step, hint (ok, crash, hang, stuck), seconds since
 launch, detail. The run stops at the first step that is not ok; the game's log stays in <run dir>.
@@ -31,7 +33,7 @@ def parse(text):
     steps = []
     for number, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
-        if not line or line.startswith("#"):
+        if not line or line.startswith("#") or (line.startswith("portal ") and not steps):
             continue
         words = line.split(None, 3)
         if words[0] == "step" and len(words) == 4:
@@ -103,13 +105,19 @@ def steer(driver, points, until, end):
             if not hold((d,), 1.0):
                 return
             move = [a - b for a, b in zip(hero(run.text), here)]
-            if math.dist(move, (0, 0, 0)) > 0.5:  # a hero held by a scene does not move: learn it later
-                moves[d] = move
-            elif not hold(("a",), 0.5):
+            moves[d] = move if math.dist(move, (0, 0, 0)) > 0.5 else None  # a wall, or a scene holding the hero
+            continue
+        learnt = {d: move for d, move in moves.items() if move}
+        if len(learnt) < 2:  # held by a scene: A moves its dialogs on, then the moves are learnt again
+            moves = {}
+            if not hold(("a",), 1.0):
                 return
             continue
         target, radius = points[index][:3], points[index][3]
-        gap = math.dist(here, target)
+        # The height does not count: the axis the stick moves least is the vertical one.
+        up = min(range(3), key=lambda axis: sum(abs(move[axis]) for move in learnt.values()))
+        flat = lambda point: [v for axis, v in enumerate(point) if axis != up]  # noqa: E731
+        gap = math.dist(flat(here), flat(target))
         if gap <= radius:
             print(f"steer: reached {' '.join(f'{v:g}' for v in target)} at {run.now():.0f} s", flush=True)
             index, best, stuck = index + 1, math.inf, 0
@@ -119,7 +127,7 @@ def steer(driver, points, until, end):
         if stuck >= 8:
             moves, best, stuck = {}, math.inf, 0
             continue
-        if not hold(choose(moves, here, target) + (("a",) if stuck else ()), 0.5):
+        if not hold(choose(learnt, here, target) + (("a",) if stuck else ()), 0.5):
             return
 
 
@@ -133,12 +141,14 @@ def main():
     if args[3:5] and args[3] == "--route":
         route = args[4]
     with open(route) as f:
-        steps = parse(f.read())
+        text = f.read()
+    steps = parse(text)
+    portal = re.search(r"^portal (\S+)", text, re.M)
     os.makedirs(rundir, exist_ok=True)
     run = coverage_run.Run(game, iso, rundir, "playthrough", "", False, "")
     driver = coverage_run.Driver(run)
     rows = []
-    run.launch({"ARKEYAN_HERO_POSITION": "1"})
+    run.launch({"ARKEYAN_HERO_POSITION": "1", **({"ARKEYAN_PORTAL_PLACE": portal.group(1)} if portal else {})})
     try:
         for name, timeout, proof, actions in steps:
             begin, mark = run.now(), len(run.text)
