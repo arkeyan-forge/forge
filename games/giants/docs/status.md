@@ -5,7 +5,7 @@
 ## At a glance
 
 - **Played on:** macOS (the test suite, the owner); Windows (a 0.9.6 tester, 2026-11-12); Linux with a real portal (issue #20).
-- **Known limits:** A few challenge levels crash (#54).
+- **Known limits:** 6 of the 45 Heroic Challenges not yet checked: the game's select does not offer them.
 
 (The source of the README's game table: `python3 -I tools/game_status.py` writes it from this section and `game.txt`.)
 
@@ -22,7 +22,8 @@ The user's disc stays outside git (`private/discs/` or the path in `GIANTS_ISO`)
 
 ## Status
 Giants plays from the title to Chapter 1 and through the level tour (78 of 91 levels play to the end; the other 13 are
-challenge levels the tour starts without their set-up). Every toy type and variant the disc defines works (level 15,
+challenge levels the tour starts without their set-up; started the game's way, through Cali's select, 39 of the 45
+Heroic Challenges play with no fault on macOS and Windows: [STATUS.md](../../../docs/status/STATUS.md)). Every toy type and variant the disc defines works (level 15,
 hats, LightCore, the smart portal, Player 2 with scripted presses). Bink 2 movies are drawn; ultrawide (Hor+), fps
 limit 30/60 and HD texture packs work; shaders come from the disc (Arkeyan-Builder); the baseline is 2363 pipelines. It
 installs through Arkeyan Launcher (macOS tested) and plays online, two players each on their own computer
@@ -38,8 +39,9 @@ Feature by feature against SSA: [parity.md](parity.md); what is left: [100.md](1
   harness"); the tour: `tools/pipelines/tour_giants.sh`.
 
 ## Open problems
-- The tour cannot start a challenge level the way the game does (with its base mesh and challenge session), so it does
-  not test them; reaching them needs a save with the Heroic Challenges bought ([history.md](history.md), "Challenge levels in the tour").
+- Started alone by the tour, without their base mesh, some challenge levels fault (not a runtime bug: [history.md](history.md),
+  "Challenge levels in the tour"); the coverage starts them through Cali's select with a save that unlocks them all, and
+  that select does not offer 6 of them (003, 010, 018, 026, 030, 031): those are not tested.
 - Giants on a real Windows PC and a real Linux PC (the kits build and start it in tests: Wine, a container); the Windows and Linux icons are implemented but need a real desktop check ([100.md](100.md)).
 - Player 2 works with scripted presses; a real second pad is untried ([figures.md](../../../docs/runtime/host/figures.md), "Player 2").
 - `XMsgStartIORequest(0xFB, 0x000B0006)` is refused, about 2 per second; the `ARKEYAN_D3D_CAPTURE` log prints
