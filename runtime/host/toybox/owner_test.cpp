@@ -1,0 +1,102 @@
+// Checks who drives the open Toy Box, wheel or F3 menu when two players share the screen (host/toybox/owner.h): the
+// player who opened it, with their own pad (and keys, when the keyboard is theirs), while the other player keeps
+// playing; when it opened by itself, the keyboard and the first gamepad, as with one player. usage:
+// ArkeyanToyboxOwnerTest
+#include "host/toybox/owner.h"
+#include <cstdio>
+#include <cstdlib>
+#include <initializer_list>
+
+namespace
+{
+    int g_checks = 0, g_failures = 0;
+
+#define CHECK(condition)                                                                                               \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        g_checks++;                                                                                                    \
+        if (!(condition))                                                                                              \
+        {                                                                                                              \
+            fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #condition);                                               \
+            g_failures++;                                                                                              \
+        }                                                                                                              \
+    } while (0)
+}
+
+int main()
+{
+    using toybox::Owner;
+
+    // Closed: nobody drives it, whoever opened it last.
+    for (int player : { -1, 0, 1 })
+    {
+        const Owner closed{ 0, 0, player };
+        CHECK(!closed.PadDrives(0, false) && !closed.PadDrives(1, false) && !closed.KeysDrive(false));
+    }
+
+    // Two gamepads, the keyboard with Player 1 (the default).
+    Owner shared{ 0, 0, 1 };
+    CHECK(shared.PadDrives(1, true)); // Player 2 opened it with their pad: theirs alone
+    CHECK(!shared.PadDrives(0, true)); // Player 1's pad plays on
+    CHECK(!shared.KeysDrive(true)); // and so do Player 1's keys and mouse
+    shared.player = 0;
+    CHECK(shared.PadDrives(0, true) && shared.KeysDrive(true) && !shared.PadDrives(1, true));
+    shared.player = -1; // it opened by itself (a real toy's question): as with one player
+    CHECK(shared.PadDrives(0, true) && shared.KeysDrive(true) && !shared.PadDrives(1, true));
+
+    // The keyboard as Player 2, the first gamepad Player 1's.
+    Owner split{ 1, 0, 0 };
+    CHECK(split.PadDrives(0, true) && !split.KeysDrive(true)); // the pad opened it: the keyboard player plays on
+    CHECK(!split.PadDrives(1, true));
+    split.player = 1;
+    CHECK(split.KeysDrive(true) && !split.PadDrives(0, true)); // the keys opened it: the pad player plays on
+    split.player = -1;
+    CHECK(split.KeysDrive(true) && split.PadDrives(0, true));
+
+    // The game asks a player for a figure: theirs when they have a pad or the keyboard, else as when it opens by
+    // itself.
+    Owner prompt{ 0, 0 };
+    prompt.pads[0] = true;
+    CHECK(prompt.ForPrompt(0, false) == 0);
+    CHECK(prompt.ForPrompt(1, false) == -1); // no second gamepad: Player 1's pad and keys answer for Player 2
+    prompt.pads[1] = true;
+    CHECK(prompt.ForPrompt(1, false) == 1);
+    CHECK(prompt.ForPrompt(1, true) == -1 && prompt.ForPrompt(0, true) == -1); // online
+    CHECK(prompt.ForPrompt(-1, false) == -1 && prompt.ForPrompt(2, false) == -1);
+    Owner keys{ 1, 0 }; // the keyboard as Player 2, no second gamepad
+    keys.pads[0] = true;
+    CHECK(keys.ForPrompt(1, false) == 1);
+
+    // Player 1's pad unplugged while Player 2 has it open: Player 2's pad is now the first one, and drives it.
+    Owner unplugged;
+    unplugged.Devices(0, 0, true, true);
+    unplugged.player = 1;
+    unplugged.Devices(0, 0, true, false);
+    CHECK(unplugged.player == -1 && unplugged.PadDrives(0, true) && unplugged.KeysDrive(true));
+    // A player with no pad of their own yet (a test script's presses) keeps it.
+    Owner scripted;
+    scripted.Devices(0, 0, false, false);
+    scripted.player = 1;
+    scripted.Devices(0, 0, false, false);
+    CHECK(scripted.PadDrives(1, true) && !scripted.PadDrives(0, true));
+    // The keyboard's player keeps theirs without a pad.
+    Owner split2;
+    split2.Devices(1, 0, true, true);
+    split2.player = 1;
+    split2.Devices(1, 0, true, false);
+    CHECK(split2.player == 1 && split2.KeysDrive(true));
+
+    // The keyboard as Player 1, the first gamepad Player 2's.
+    Owner swapped{ 0, 1, 1 };
+    CHECK(swapped.PadDrives(1, true) && !swapped.KeysDrive(true) && !swapped.PadDrives(0, true));
+    swapped.player = -1;
+    CHECK(swapped.PadDrives(1, true) && swapped.KeysDrive(true) && !swapped.PadDrives(0, true));
+
+    if (g_failures != 0)
+    {
+        fprintf(stderr, "toybox owner: %d of %d checks failed\n", g_failures, g_checks);
+        return EXIT_FAILURE;
+    }
+    std::printf("toybox owner: ok (%d checks)\n", g_checks);
+    return EXIT_SUCCESS;
+}

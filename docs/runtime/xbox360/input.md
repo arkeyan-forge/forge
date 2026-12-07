@@ -14,7 +14,7 @@ Code: [`kernel/input.cpp`](../../../runtime/kernel/input.cpp) (XAM), [`host/inpu
   X_INPUT_CAPABILITIES*)` / `XamInputGetState(user, flags, X_INPUT_STATE*)` return `ERROR_DEVICE_NOT_CONNECTED` (0x48F) for
   any other user, and for user 1 without a device. [V] with `ARKEYAN_PRESS2` on Giants (a Player 2 joins, a second figure is placed and both play); a real second
   pad is untried (no second pad here). Not done: Windows.Gaming.Input on Xbox UWP (`host/uwp/main.cpp` feeds user 0 only),
-  the Toy Box filter for pad 2, the keyboard for Player 2.
+  the keyboard for Player 2.
 - Capabilities (0x14 bytes): `+0` type 1 (gamepad), `+1` subtype 1, `+4` a gamepad block with every input present
   (buttons `0xF3FF`, triggers 0xFF, sticks -1), `+0x10`/`+0x12` vibration 0xFFFF.
 - `X_INPUT_STATE`: `+0` packet number, `+4` `XINPUT_GAMEPAD`: u16 buttons, u8 left/right trigger, s16 thumbLX/LY/RX/RY.
@@ -32,8 +32,10 @@ Code: [`kernel/input.cpp`](../../../runtime/kernel/input.cpp) (XAM), [`host/inpu
   A/B/X/Y; sticks and triggers (`axis >> 7`); the keyboard's stick keys win over the pad's when non-zero.
 - Settings: `[input] device = auto|keyboard|gamepad`, `gamepad = <key>` (`host/pad_key.h`: GUID, vendor, product and rank, so Steam's
   virtual pads differ; replaces another pad when plugged in later), `key_<action>`; `--list-gamepads` prints `key  name`.
-- **The Toy Box filter**: while the Toy Box or its wheel is open `ToyboxFilterGamepad(state)` removes what they use from the title's
-  pad state and gives a *tap* of View back to the title when released within 0.25 s. After closing, input stays off until buttons
+- **The Toy Box filter**: `ToyboxFilterGamepad(state, physical, settings, user)` runs for each player. While a player drives the
+  Toy Box or its wheel (the one who opened it: [toybox_ux.md](../host/toybox_ux.md), "Two players") it removes what they use from
+  that player's pad state, the other player's going to the title, and gives a *tap* of View back to the title when released within
+  0.25 s. After closing, input stays off until buttons
   are released **and sticks/triggers are within a dead zone** (sticks past 8000 and triggers past 30 count as held): SDL and
   Windows.Gaming.Input apply no dead zone, so waiting for exactly 0 kept the title deaf forever (fixed).
 - **Toy Box keys**: `gamemenu::Init` applies the parsed `[input] key_toybox`, `key_toybox_add`, `key_toybox_clear` through
