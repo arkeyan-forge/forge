@@ -118,10 +118,17 @@ namespace
                                                                       game::UninitialisedCopyA + 4 },
         { game::UninitialisedCopyB, game::UninitialisedCopyB + 4 } };
 
+    // A level or the front end starts loading: levels\<name>\mission.str, the hub's mission_stage<n>.str (the loading
+    // wait, kernel/files.cpp OpenFile).
+    bool LoadingFile(std::string_view path)
+    {
+        return path.starts_with("\\levels\\") && path.ends_with(".str") && path.find("\\mission", 8) != path.npos;
+    }
+
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, ssa::SetVoiceLanguage, GlyphTextures,
         IntroMovies, false, nullptr, { "\\level_027", "\\." }, {}, false, {}, nullptr, LevelOfFile, 0, {}, InputRows,
         MouseDefaults, MenuLevels, 0, {}, 0, {}, true, false, 0.5f, ssa::MenuOpen, true, StateCheckSkips,
-        glyphs::Look::Bold };
+        glyphs::Look::Bold, LoadingFile };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }
