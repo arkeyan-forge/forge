@@ -163,6 +163,18 @@ namespace
         CHECK(texpack::HashName(0xABCDEF0123456789ull) == "abcdef0123456789");
     }
 
+    void TestUse()
+    {
+        texpack::TakeUse();
+        texpack::NoteLookup(true);
+        texpack::NoteLookup(false);
+        texpack::NoteLookup(true);
+        texpack::Use use = texpack::TakeUse();
+        CHECK(use.lookedUp == 3 && use.replaced == 2);
+        use = texpack::TakeUse(); // each count covers the uploads since the last one
+        CHECK(use.lookedUp == 0 && use.replaced == 0);
+    }
+
     void TestPackFolder(const std::filesystem::path& root)
     {
         std::filesystem::path dump = root / "textures-dump", packs = root / "textures";
@@ -276,6 +288,7 @@ int main()
 {
     TestDds();
     TestHash();
+    TestUse();
     std::filesystem::path root =
         std::filesystem::temp_directory_path() /
         ("ssa-texpack-test-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));

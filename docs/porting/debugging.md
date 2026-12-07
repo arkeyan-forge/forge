@@ -174,7 +174,7 @@ All logs go to stderr (= `Arkeyan.log`, flushed per line). Grep, don't read.
 | `[video]` | `kernel/video.cpp` | `present interval 0x.. seen (fps limit N)`: the title's own present interval |
 | `[shader]` | `d3d/shaders.cpp` | `vertex\|pixel object 0x..: no container at +0x..`: a shader object the runtime cannot read |
 | `[ultrawide]` | `engines/lux/ultrawide.cpp`, `games/giants/adapter.cpp` | the Hor+ changes: `texture WxH -> WxH` [SSA], `camera aspect a -> b` [Giants] |
-| `[texpack]` | `host/texture_pack.cpp`, `d3d/render.cpp` | pack index problems (`ignored <file>: the name is not 16 hex digits`), dump writes; `dumped ..: guest hash ..` with `ARKEYAN_TEXTURE_DUMP_LOG` |
+| `[texpack]` | `host/texture_pack.cpp`, `d3d/render.cpp` | pack index problems (`ignored <file>: the name is not 16 hex digits`), dump writes, `before <level>: N textures looked up, M replaced` (and `at exit`); `dumped ..: guest hash ..` with `ARKEYAN_TEXTURE_DUMP_LOG` |
 | `[saves]` | `kernel/files.cpp` | `backup <time>` before a save is replaced; `<path>: <error>` when the atomic write fails |
 | `[art]` | `host/art/game_art.cpp` | the disc pictures: `cannot write ..`, `the built-in manifests do not load: ..` |
 | `[uwp]` | UWP host | `view activated (kind N)`, `window visible/hidden`, `disc image <path>, swap chain WxH`, `figure collection <folder>`, `no Activated event after 5 s: activating the window anyway`, `SystemNavigationManager unavailable: B may send the app to Home`, `Windows.Gaming.Input unavailable: no gamepad`, `device form <Xbox\|...>` |

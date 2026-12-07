@@ -4,6 +4,7 @@
 // stereo at 32 kHz, what AX's final mix writes) queued to the host's audio device through SDL.
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace wii::audio_out
 {
@@ -20,10 +21,18 @@ namespace wii::audio_out
     bool Start();
     void Stop();
 
+    // The launcher's volume ([<game>.audio] volume) in percent: 100 when missing, not a number or over 100, as the
+    // Xbox 360 host reads it.
+    uint32_t VolumeOf(std::string_view setting);
+    // The output's volume in percent, linear like the Xbox 360 host's (100 plays the samples as AX mixed them); kept
+    // for a later Start.
+    void SetVolume(uint32_t percent);
+
     // One buffer, from any thread; ignored before Start, dropped when MostQueuedMs is queued already.
     void Play(const uint8_t* bigEndian, size_t bytes);
 
     // What the device has not played yet, in bytes of host samples (the tests'); 0 with no device.
     uint32_t Queued();
     uint64_t Dropped();
+    float Gain(); // the device's gain (the tests'); the volume's when there is no device
 }

@@ -1,6 +1,8 @@
 #include "wii/audio_out.h"
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <atomic>
+#include <charconv>
 #include <cstdio>
 #include <mutex>
 
@@ -11,6 +13,7 @@ namespace wii::audio_out
         std::mutex g_mutex;
         SDL_AudioStream* g_stream = nullptr;
         std::atomic<uint64_t> g_dropped{ 0 };
+        float g_gain = 1.0f; // under g_mutex
         constexpr uint32_t BytesPerFrame = 4; // 16-bit stereo
         constexpr uint32_t MostQueuedBytes = SampleRate * BytesPerFrame / 1000 * MostQueuedMs;
         constexpr size_t LargestBuffer = 4096; // AX's are 384 bytes; anything larger goes in pieces
@@ -42,9 +45,25 @@ namespace wii::audio_out
             fprintf(stderr, "[audio] no audio device: %s\n", SDL_GetError());
             return false;
         }
+        SDL_SetAudioStreamGain(g_stream, g_gain);
         SDL_ResumeAudioStreamDevice(g_stream);
         fprintf(stderr, "[audio] %s, 16-bit stereo at %u Hz\n", SDL_GetCurrentAudioDriver(), SampleRate);
         return true;
+    }
+
+    uint32_t VolumeOf(std::string_view setting)
+    {
+        uint32_t percent = 100;
+        const auto [end, error] = std::from_chars(setting.data(), setting.data() + setting.size(), percent);
+        return error == std::errc() && end == setting.data() + setting.size() && percent <= 100 ? percent : 100;
+    }
+
+    void SetVolume(uint32_t percent)
+    {
+        std::lock_guard lock(g_mutex);
+        g_gain = float(std::min<uint32_t>(percent, 100)) / 100.0f;
+        if (g_stream != nullptr)
+            SDL_SetAudioStreamGain(g_stream, g_gain);
     }
 
     void Stop()
@@ -82,4 +101,10 @@ namespace wii::audio_out
     }
 
     uint64_t Dropped() { return g_dropped.load(); }
+
+    float Gain()
+    {
+        std::lock_guard lock(g_mutex);
+        return g_stream != nullptr ? SDL_GetAudioStreamGain(g_stream) : g_gain;
+    }
 }

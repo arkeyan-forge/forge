@@ -660,7 +660,9 @@ namespace
             }
             cached = g_contentHashes.emplace(key, hash).first;
         }
-        return { texpack::Find(cached->second) };
+        const texpack::Replacement* replacement = texpack::Find(cached->second);
+        texpack::NoteLookup(replacement != nullptr);
+        return { replacement };
     }
 
     gpu::Texture* TextureForUntimed(

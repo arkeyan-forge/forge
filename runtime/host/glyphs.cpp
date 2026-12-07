@@ -56,6 +56,7 @@ namespace glyphs
 
         std::atomic<Style> g_style{ Style::Xbox360 };
         bool g_auto = true;
+        std::atomic<int> g_menuStyle{ -1 }; // SetMenuPad's style, -1: Current()
         bool g_xboxOnly = false; // glyphs=xbox: auto among the two Xbox styles
         bool g_keyboard = true, g_gamepad = true; // the devices the game reads (--input)
         bool g_used = false;                      // a device was used: opening a gamepad no longer switches
@@ -511,6 +512,17 @@ namespace glyphs
     }
 
     Style Current() { return g_style.load(std::memory_order_relaxed); }
+
+    void SetMenuPad(SDL_Gamepad* gamepad)
+    {
+        g_menuStyle.store(g_auto && gamepad != nullptr ? int(GamepadStyle(gamepad)) : -1, std::memory_order_relaxed);
+    }
+
+    Style MenuStyle()
+    {
+        const int style = g_menuStyle.load(std::memory_order_relaxed);
+        return style >= 0 ? Style(style) : Current();
+    }
 
     bool Replace(uint64_t guestHash, uint32_t width, uint32_t height, uint32_t levels,
         const std::function<std::vector<uint32_t>()>& guestBase, gpu::Texture*& texture, uint64_t& hostHash)

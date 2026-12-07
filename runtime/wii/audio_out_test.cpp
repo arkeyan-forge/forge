@@ -53,12 +53,29 @@ namespace
         Stop();
         EXPECT(Queued() == 0);
     }
+
+    void Volume()
+    {
+        EXPECT(VolumeOf("") == 100 && VolumeOf("40") == 40 && VolumeOf("0") == 0 && VolumeOf("100") == 100);
+        EXPECT(VolumeOf("101") == 100 && VolumeOf("-5") == 100 && VolumeOf("40%") == 100 && VolumeOf("loud") == 100);
+        SetVolume(40); // before Start: kept for the device
+        EXPECT(Gain() == 0.4f);
+        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+        EXPECT(Start());
+        EXPECT(Gain() == 0.4f);
+        SetVolume(0); // while playing
+        EXPECT(Gain() == 0.0f);
+        SetVolume(100);
+        EXPECT(Gain() == 1.0f);
+        Stop();
+    }
 }
 
 int main()
 {
     ByteOrder();
     Queue();
+    Volume();
     SDL_Quit();
     printf("audio out test: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

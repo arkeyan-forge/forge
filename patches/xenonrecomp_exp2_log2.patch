@@ -1,0 +1,105 @@
+diff --git a/XenonRecomp/recompiler.cpp b/XenonRecomp/recompiler.cpp
+index 19ba684..8d08201 100644
+--- a/XenonRecomp/recompiler.cpp
++++ b/XenonRecomp/recompiler.cpp
+@@ -2208,18 +2208,18 @@ bool Recompiler::Recompile(
+ 
+     case PPC_INST_VEXPTEFP:
+     case PPC_INST_VEXPTEFP128:
+-        // TODO: vectorize
++        // Not the C library's exp2f, whose last bit differs between hosts: PPCExp2Estimate (ppc_context.h).
+         printSetFlushMode(true);
+         for (size_t i = 0; i < 4; i++)
+-            println("\t{}.f32[{}] = exp2f({}.f32[{}]);", v(insn.operands[0]), i, v(insn.operands[1]), i);
++            println("\t{}.f32[{}] = PPCExp2Estimate({}.f32[{}]);", v(insn.operands[0]), i, v(insn.operands[1]), i);
+         break;
+ 
+     case PPC_INST_VLOGEFP:
+     case PPC_INST_VLOGEFP128:
+-        // TODO: vectorize
++        // Not the C library's log2f, whose last bit differs between hosts: PPCLog2Estimate (ppc_context.h).
+         printSetFlushMode(true);
+         for (size_t i = 0; i < 4; i++)
+-            println("\t{}.f32[{}] = log2f({}.f32[{}]);", v(insn.operands[0]), i, v(insn.operands[1]), i);
++            println("\t{}.f32[{}] = PPCLog2Estimate({}.f32[{}]);", v(insn.operands[0]), i, v(insn.operands[1]), i);
+         break;
+ 
+     case PPC_INST_VMADDCFP128:
+diff --git a/XenonUtils/ppc_context.h b/XenonUtils/ppc_context.h
+index f0e049c..d3b28db 100644
+--- a/XenonUtils/ppc_context.h
++++ b/XenonUtils/ppc_context.h
+@@ -761,6 +761,73 @@ inline simde__m128i simde_mm_vsr(simde__m128i a, simde__m128i b)
+     return simde_mm_castps_si128(simde_mm_insert_ps(simde_mm_castsi128_ps(simde_mm_srl_epi64(a, b)), simde_mm_castsi128_ps(simde_mm_srl_epi64(simde_mm_srli_si128(a, 4), b)), 0x10));
+ }
+ 
++// vexptefp and vlogefp, lane by lane. The C library's exp2f and log2f differ in the last bit between macOS and Windows,
++// and the games mix their sound with these: two computers in an online session must compute the same. Only additions,
++// multiplications, one division and floor, in an order the compiler keeps, on normal doubles: every host gets the same
++// bits, in either flush mode. A result or an input below the smallest normal float is zero, as on the console.
++inline float PPCExp2Estimate(float x)
++{
++#pragma clang fp contract(off)
++    if (x != x)
++        return x;
++    if (x >= 128.0f)
++        return __builtin_inff();
++    if (x < -126.0f)
++        return 0.0f;
++    // 2^x = 2^k e^t, k the nearest integer and t = (x - k) ln 2 in [-0.35, 0.35]; e^t by its Taylor series to t^14 (the
++    // next term is below 2^-60). The coefficients are 1/n!, rounded to the nearest double.
++    static constexpr double terms[15] = { 1.0, 1.0, 0x1.0p-1, 0x1.5555555555555p-3, 0x1.5555555555555p-5,
++        0x1.1111111111111p-7, 0x1.6c16c16c16c17p-10, 0x1.a01a01a01a01ap-13, 0x1.a01a01a01a01ap-16,
++        0x1.71de3a556c734p-19, 0x1.27e4fb7789f5cp-22, 0x1.ae64567f544e4p-26, 0x1.1eed8eff8d898p-29,
++        0x1.6124613a86d09p-33, 0x1.93974a8c07c9dp-37 };
++    const double k = floor(double(x) + 0.5);
++    const double t = (double(x) - k) * 0x1.62e42fefa39efp-1;
++    double sum = terms[14];
++    for (int n = 13; n >= 0; --n)
++        sum = terms[n] + t * sum;
++    const uint64_t scaleBits = uint64_t(int64_t(k) + 1023) << 52;
++    double scale;
++    memcpy(&scale, &scaleBits, sizeof(scale));
++    return float(sum * scale);
++}
++
++inline float PPCLog2Estimate(float x)
++{
++#pragma clang fp contract(off)
++    uint32_t bits;
++    memcpy(&bits, &x, sizeof(bits));
++    const uint32_t exponent = (bits >> 23) & 0xFF;
++    const uint32_t fraction = bits & 0x7FFFFF;
++    if (exponent == 0xFF && fraction != 0)
++        return x;
++    if (exponent == 0)
++        return -__builtin_inff();
++    if (bits >> 31)
++        return __builtin_nanf("");
++    if (exponent == 0xFF)
++        return x;
++    // x = 2^e m with m in [0.707, 1.414): ln m = 2 atanh(s), s = (m - 1) / (m + 1) in [-0.172, 0.172], by its series to
++    // s^23 (the next term is below 2^-60). The coefficients are 2/(2n + 1), rounded to the nearest double.
++    static constexpr double terms[12] = { 2.0, 0x1.5555555555555p-1, 0x1.999999999999ap-2, 0x1.2492492492492p-2,
++        0x1.c71c71c71c71cp-3, 0x1.745d1745d1746p-3, 0x1.3b13b13b13b14p-3, 0x1.1111111111111p-3, 0x1.e1e1e1e1e1e1ep-4,
++        0x1.af286bca1af28p-4, 0x1.8618618618618p-4, 0x1.642c8590b2164p-4 };
++    int e = int(exponent) - 127;
++    uint64_t mBits = uint64_t(fraction) << 29 | 0x3FF0000000000000ull;
++    if (fraction >= 0x3504F3) // m above sqrt(2): halve it
++    {
++        mBits -= 1ull << 52;
++        ++e;
++    }
++    double m;
++    memcpy(&m, &mBits, sizeof(m));
++    const double s = (m - 1.0) / (m + 1.0);
++    const double s2 = s * s;
++    double sum = terms[11];
++    for (int n = 10; n >= 0; --n)
++        sum = terms[n] + s2 * sum;
++    return float(double(e) + s * sum * 0x1.71547652b82fep+0);
++}
++
+ #if defined(__aarch64__) || defined(_M_ARM64)
+ inline uint64_t __rdtsc()
+ {

@@ -14,6 +14,8 @@
 #include "host/collection/datadir.h"
 #include "host/collection/icons.h"
 #include "host/collection/upgrades.h"
+#include "host/log.h"
+#include "host/settings.h"
 #include "vfs.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -1270,6 +1272,8 @@ void TestDiscLanguages()
 #ifdef ARKEYAN_ACCENTS_TEST
 int TestAccentedRuntimePaths(const std::filesystem::path& scratch);
 int AccentedRuntimeCase();
+
+void WriteLogHeader() { LogHeader(RuntimeSettings{}); }
 #endif
 
 // [Wii] A .pkz package built here (no game data): two textures as the reader expects them (pkz.h), read alone and

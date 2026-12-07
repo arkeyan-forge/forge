@@ -367,6 +367,10 @@ add_executable(ArkeyanToyboxKeyMaskTest host/toybox/key_mask_test.cpp)
 target_include_directories(ArkeyanToyboxKeyMaskTest PRIVATE .)
 target_link_libraries(ArkeyanToyboxKeyMaskTest PRIVATE SDL3::SDL3-static)
 
+# Who drives the overlay when two players share the screen (host/toybox/owner.h): ./ArkeyanToyboxOwnerTest
+add_executable(ArkeyanToyboxOwnerTest host/toybox/owner_test.cpp)
+target_include_directories(ArkeyanToyboxOwnerTest PRIVATE .)
+
 # The stick keys aiming the quick swap wheel (host/toybox/wheel_keys.h): ./ArkeyanToyboxWheelKeysTest
 add_executable(ArkeyanToyboxWheelKeysTest host/toybox/wheel_keys_test.cpp)
 target_include_directories(ArkeyanToyboxWheelKeysTest PRIVATE .)
@@ -1004,8 +1008,8 @@ target_link_libraries(ArkeyanChestsTest PRIVATE ArkeyanArtReader)
 
 # The launcher's presence snapshot and the worker with the link disabled (synthetic states only).
 add_executable(ArkeyanPresenceTest game.cpp host/collection/presence_test.cpp host/collection/presence.cpp
-    host/toybox_remote.cpp host/toybox_socket.cpp host/toybox_link.cpp)
-target_include_directories(ArkeyanPresenceTest PRIVATE .)
+    host/toybox_remote.cpp host/toybox_socket.cpp host/toybox_link.cpp host/dds.cpp host/texture_pack.cpp)
+target_include_directories(ArkeyanPresenceTest PRIVATE . ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
 target_link_libraries(ArkeyanPresenceTest PRIVATE ArkeyanArtReader)
 if(WIN32)
     target_link_libraries(ArkeyanPresenceTest PRIVATE ws2_32)

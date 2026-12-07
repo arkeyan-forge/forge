@@ -24,7 +24,7 @@ status page (written by `tools/game_status.py` from those pages).
 | Game | Engine | Version | Played on | Known limits |
 |---|---|---|---|---|
 | [Spyro's Adventure (SSA, 2011)](games/ssa/docs/status.md) | Lux | 0.10.3 | macOS, Windows, Linux | Some bosses and Heroic Challenges not yet confirmed (#58) |
-| [Giants (2012)](games/giants/docs/status.md) | Alchemy | 0.9.2 | macOS, Windows, Linux | A few challenge levels crash (#54) |
+| [Giants (2012)](games/giants/docs/status.md) | Alchemy | 0.9.2 | macOS, Windows, Linux | 6 of the 45 Heroic Challenges not yet checked: the game's select does not offer them |
 | [Swap Force (2013)](games/swapforce/docs/status.md) | Alchemy | 0.6.2 | macOS, Windows, Linux | A plain green picture after some minutes in Wildwoods (#84): fixed 2026-11-22, to confirm on players' machines; not every mode played |
 | [Trap Team (2014)](games/trapteam/docs/status.md) | Alchemy | 0.2.2 | macOS, Windows | Linux not tried yet; Spy Rise dark on macOS (#50); separate voice language and LB fixed in 0.9.6, to confirm (#51) |
 | [SuperChargers (2015)](games/superchargers/docs/status.md) | Alchemy | 0.2.2 | macOS, Windows, Linux | The figure owner fix of 0.9.6 to confirm with a real portal (#28) |

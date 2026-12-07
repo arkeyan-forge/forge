@@ -180,6 +180,8 @@ int main(int argc, char** argv)
         { "sample_vpkd3d128_half2_self", 0x188D26D0 },    // vpkd3d128 v4, v4, 3, 1, 3: in place
         { "sample_vpkd3d128_half2_0", 0x186D2610 },       // vpkd3d128 v3, v4, 3, 1, 0: into word 0
         { "sample_vupkd3d128_half2", 0x18AC1FF0 },        // vupkd3d128 v5, v3, 12: float16_2 back to (x, y, 0, 1)
+        { "sample_vexptefp", Vx(394, 3, 0, 4) },          // vexptefp v3, v4
+        { "sample_vlogefp", Vx(458, 3, 0, 4) },           // vlogefp v3, v4
     };
 
     // The 750CL's samples, translated with paired_singles (recompiler_750cl.inl): operands f1 = f2 op f3, c in f4.
@@ -234,6 +236,10 @@ int main(int argc, char** argv)
         { "sample_fmr_keep", (63u << 26) | (1 << 21) | (3 << 11) | (72 << 1) },               // fmr f1, f3
         // PowerPC the Xbox 360's compilers left out: fcmpo, the CR logical forms, rlwnm, mfctr, mfxer, the barriers.
         { "sample_fcmpo", (63u << 26) | (1 << 23) | (2 << 16) | (3 << 11) | (32 << 1) }, // fcmpo cr1, f2, f3
+        { "sample_fsub", (63u << 26) | (1 << 21) | (2 << 16) | (3 << 11) | (20 << 1) }, // fsub f1, f2, f3
+        { "sample_stfs", D(52, 1, 0, 0x200) }, // stfs f1, 0x200(0)
+        { "sample_stfd", D(54, 1, 0, 0x208) }, // stfd f1, 0x208(0)
+        { "sample_fctid", (63u << 26) | (1 << 21) | (2 << 11) | (814 << 1) }, // fctid f1, f2
         { "sample_cror", Cr(449, 6, 0, 1) }, // cror 4*cr1+eq, lt, gt
         { "sample_crclr", Cr(193, 6, 6, 6) }, // crclr 4*cr1+eq
         { "sample_crset", Cr(289, 6, 6, 6) }, // crset 4*cr1+eq

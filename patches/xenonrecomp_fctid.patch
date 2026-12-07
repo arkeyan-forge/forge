@@ -1,0 +1,19 @@
+diff --git a/XenonRecomp/recompiler.cpp b/XenonRecomp/recompiler.cpp
+index 820fa3b..19ba684 100644
+--- a/XenonRecomp/recompiler.cpp
++++ b/XenonRecomp/recompiler.cpp
+@@ -992,7 +992,14 @@ bool Recompiler::Recompile(
+ 
+     case PPC_INST_FCTID:
+         printSetFlushMode(false);
++        // simde's arm64 conversion rounds a half away from zero (0.5 gives 1); the console and x86 round by the current
++        // mode, a half to even by default (0.5 gives 0). nearbyint follows the mode the guest set in FPCR; a NaN gives
++        // the console's 0x8000000000000000, as x86's does.
++        out += "#if defined(__aarch64__) || defined(_M_ARM64)\n";
++        println("\t{0}.s64 = ({1}.f64 > double(LLONG_MAX)) ? LLONG_MAX : ({1}.f64 != {1}.f64) ? LLONG_MIN : int64_t(__builtin_nearbyint({1}.f64));", f(insn.operands[0]), f(insn.operands[1]));
++        out += "#else\n";
+         println("\t{}.s64 = ({}.f64 > double(LLONG_MAX)) ? LLONG_MAX : simde_mm_cvtsd_si64(simde_mm_load_sd(&{}.f64));", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[1]));
++        out += "#endif\n";
+         break;
+ 
+     case PPC_INST_FCTIDZ:

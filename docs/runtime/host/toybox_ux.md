@@ -29,7 +29,7 @@ The model:
 - **The same cards, words and order** on both sides.
 - **The level is shown for the running game**: "Level 10 (15)" in Spyro's Adventure for a figure Giants took to 15,
   "Level 15 (20)" in Giants for one Swap Force took to 20, "Level 20" in Swap Force (caps 10, 15, 20).
-- **Co-op**: a Toy Box per player (Player 1, Player 2); today one pad reaches the game (section 4).
+- **Co-op**: a Toy Box per player (Player 1, Player 2); either player opens it and drives it (section 8, "Two players").
 
 ## 1. Who uses it, and when
 
@@ -495,6 +495,20 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
   `SteamDeck=1` (Steam's Game Mode); `sdlhints::ApplyStartup` (`runtime/host/sdl_hints.cpp`) sets it to `0`. A pad uses
   the Toy Box's own keyboard. Checked by `ArkeyanSdlHintsTest`.
 
+### Two players (2026-12-06, issue #356)
+
+- **Both gamepads open them**, with the same buttons (hold View, View + Y, View + Start); the keys open them for the
+  keyboard's player. The Toy Box and the wheel open on the opener's first seat: Player 2's for Player 2.
+- **The player who opened it drives it** until it closes: their pad, and their keys and mouse when the keyboard is theirs
+  (`host/toybox/owner.h`, `ArkeyanToyboxOwnerTest`). The other player keeps playing (nothing pauses); their shortcuts do
+  nothing meanwhile and stay away from the game. With the keyboard as a player, a pad's menu leaves the keys and the
+  mouse to the game, and a keyboard's menu leaves the pad to it.
+- **Opened by the game** for a player's figure: that player drives it when they have a pad or the keyboard. Online,
+  without either, or for a real toy's question: the keyboard and the first gamepad, as with one player.
+- **Button pictures**: the second gamepad's while it drives it (`glyphs::SetMenuPad`); the game's own keep the last
+  device used.
+- Scripts: `ARKEYAN_TOYBOX_SCRIPT`'s `pad2=` presses the other player's pad as `pad=` presses the first gamepad.
+
 ### Navigation (2026-11-02, the owner's Xbox-style spec)
 
 - **Rows, top to bottom**: the seats (then Add a figure and Manage); the starter pack's banner, while it is offered
@@ -631,7 +645,7 @@ Verified:
   (`private/ux/`, not committed).
 
 Left:
-- **Player 2** needs a second controller (per-user input, XAM user 1, a second SDL pad, `ToyboxFilterGamepad` per pad).
+- **Player 2** opens and drives the Toy Box with their own pad since 2026-12-06 (section 8, "Two players").
 - The launcher shows Player 2 as a seat; the game says "needs a 2nd controller".
 - Not built: the "visiting Skylander" toast; "changed elsewhere: keep mine / take theirs";
   pause on opening; USB import/export on the Xbox; unknown toys named take effect at the next start; locks record only
