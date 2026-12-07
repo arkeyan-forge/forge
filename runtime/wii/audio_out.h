@@ -12,6 +12,8 @@ namespace wii::audio_out
     // Past this much queued (the host's timers running ahead of the device), a buffer is dropped rather than letting
     // the delay grow.
     constexpr uint32_t MostQueuedMs = 100;
+    // What the device starts from, and refills to after running dry: more than the timers' and the guest's jitter.
+    constexpr uint32_t ReserveMs = 40;
 
     // Big-endian 16-bit samples to the host's order.
     void ToHost(const uint8_t* bigEndian, size_t bytes, int16_t* out);
@@ -28,7 +30,8 @@ namespace wii::audio_out
     // for a later Start.
     void SetVolume(uint32_t percent);
 
-    // One buffer, from any thread; ignored before Start, dropped when MostQueuedMs is queued already.
+    // One buffer, from any thread; ignored before Start, dropped when MostQueuedMs is queued already. The device plays
+    // once ReserveMs is queued, and waits for it again after running dry.
     void Play(const uint8_t* bigEndian, size_t bytes);
 
     // What the device has not played yet, in bytes of host samples (the tests'); 0 with no device.

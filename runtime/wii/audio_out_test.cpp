@@ -54,6 +54,33 @@ namespace
         EXPECT(Queued() == 0);
     }
 
+    // AX's 3 ms buffers coming late and in bursts, as the timers post them: the device waits for the reserve, plays
+    // through the gaps from it, and after running dry waits for the reserve again.
+    void Reserve()
+    {
+        std::vector<uint8_t> buffer(384, 0);
+        SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
+        EXPECT(Start());
+        for (int i = 0; i < 5; i++)
+            Play(buffer.data(), buffer.size());
+        SDL_Delay(60);
+        EXPECT(Queued() == 5 * 384); // 15 ms, under the reserve: nothing played yet
+        constexpr uint32_t Reserve = SampleRate * 4 / 1000 * ReserveMs;
+        while (Queued() < Reserve)
+            Play(buffer.data(), buffer.size());
+        SDL_Delay(25); // a late interrupt: the reserve plays meanwhile
+        const uint32_t afterGap = Queued();
+        EXPECT(afterGap < Reserve && afterGap > 0);
+        SDL_Delay(100); // far longer: the device runs dry
+        const uint32_t dry = Queued(); // the resampler may keep a few bytes
+        EXPECT(dry < 384);
+        Play(buffer.data(), buffer.size());
+        Play(buffer.data(), buffer.size());
+        SDL_Delay(60);
+        EXPECT(Queued() == dry + 2 * 384); // held again until the reserve is back
+        Stop();
+    }
+
     void Volume()
     {
         EXPECT(VolumeOf("") == 100 && VolumeOf("40") == 40 && VolumeOf("0") == 0 && VolumeOf("100") == 100);
@@ -75,6 +102,7 @@ int main()
 {
     ByteOrder();
     Queue();
+    Reserve();
     Volume();
     SDL_Quit();
     printf("audio out test: %d checks, %d failures\n", checks, failures);
