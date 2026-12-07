@@ -191,8 +191,36 @@ std::string Slashes(const fs::path& path)
     return text;
 }
 #else
+#if defined(__ANDROID__) && __ANDROID_API__ < 34
+// Bionic has the posix_spawn chdir action from Android 14 only: older systems fork. The child calls only
+// async-signal-safe functions before exec (other threads may hold locks at the fork).
+pid_t SpawnInFolder(const std::vector<char*>& argv, const std::string& log, const std::string& cwd)
+{
+    pid_t pid = fork();
+    if (pid != 0)
+        return pid;
+    int in = open("/dev/null", O_RDONLY);
+    int out = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (in < 0 || out < 0 || dup2(in, 0) < 0 || dup2(out, 1) < 0 || dup2(out, 2) < 0 ||
+        (!cwd.empty() && chdir(cwd.c_str()) != 0))
+        _exit(127);
+    execve(argv[0], argv.data(), environ);
+    _exit(127);
+}
+#endif
+
 int Run(const std::vector<std::string>& args, const RunOptions& options)
 {
+#if defined(__ANDROID__) && __ANDROID_API__ < 34
+    std::vector<char*> childArgv;
+    for (const std::string& arg : args)
+        childArgv.push_back(const_cast<char*>(arg.c_str()));
+    childArgv.push_back(nullptr);
+    pid_t pid =
+        SpawnInFolder(childArgv, options.log.empty() ? "/dev/null" : options.log.string(), options.cwd.string());
+    if (pid < 0)
+        return -1;
+#else
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
     posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
@@ -217,6 +245,7 @@ int Run(const std::vector<std::string>& args, const RunOptions& options)
     posix_spawn_file_actions_destroy(&actions);
     if (error != 0)
         return -1;
+#endif
 
     auto start = std::chrono::steady_clock::now();
     int ticks = 0;
