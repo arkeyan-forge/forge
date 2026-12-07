@@ -35,7 +35,13 @@ namespace toybox
         {
             for (State& s : m_seats)
                 s = State{ s.path, s.placedAt };
+            m_realToy = false;
         }
+
+        // A real toy is on a player seat of a mixed portal. The game numbers its players by the order the figures came,
+        // which the Toy Box's seats need not follow: until the next level no ask may mark a figure.
+        void RealToy() { m_realToy = true; }
+        bool RealToyThisLevel() const { return m_realToy; }
 
         // Once a frame for each seat, before its ask is acted on.
         void Update(size_t seat, const Seat& in, uint64_t now)
@@ -57,7 +63,7 @@ namespace toybox
         }
 
         // An ask for this seat now may mark its figure out of health.
-        bool Played(size_t seat) const { return seat < m_seats.size() && m_seats[seat].played; }
+        bool Played(size_t seat) const { return !m_realToy && seat < m_seats.size() && m_seats[seat].played; }
 
     private:
         struct State
@@ -68,5 +74,6 @@ namespace toybox
             bool played = false;
         };
         std::vector<State> m_seats;
+        bool m_realToy = false;
     };
 }

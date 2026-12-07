@@ -116,6 +116,22 @@ int main()
         CHECK(play.Played(0) && !play.Played(1) && !play.Played(5));
     }
 
+    // A mixed portal: once a real toy has been on a player seat in the level, no ask marks, the toy gone or not, until
+    // the next level (the game's player numbers may not be the Toy Box's seats).
+    {
+        toybox::InPlay play;
+        uint64_t t = Run(play, playing, S, 30);
+        CHECK(play.Played(0));
+        play.RealToy();
+        CHECK(!play.Played(0) && play.RealToyThisLevel());
+        t = Run(play, playing, t, 30);
+        CHECK(!play.Played(0));
+        play.StartOver();
+        CHECK(!play.RealToyThisLevel());
+        Run(play, playing, t, 30);
+        CHECK(play.Played(0));
+    }
+
     if (g_failures == 0)
         printf("ArkeyanToyboxInPlayTest: all passed\n");
     return g_failures == 0 ? 0 : 1;
