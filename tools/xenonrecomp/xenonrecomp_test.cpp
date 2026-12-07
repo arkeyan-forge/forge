@@ -612,6 +612,20 @@ static void StoredNan(PPCContext& ctx)
     CHECK(get(0x200, 4) == 0xC0200000 && get(0x208, 8) == 0xC004000000000000ull);
 }
 
+// fctid rounds by the guest's mode, a half to even by default; simde's arm64 fallback rounded it away from zero, so a
+// Mac and a PC took the other branch of Trap Team's sine at 0.5.
+static void RoundHalfEven(PPCContext& ctx)
+{
+    const auto fctid = [&](double x) {
+        ctx.f2.f64 = x;
+        sample_fctid(ctx, nullptr);
+        return ctx.f1.s64;
+    };
+    CHECK(fctid(0.5) == 0 && fctid(1.5) == 2 && fctid(2.5) == 2 && fctid(-0.5) == 0 && fctid(-1.5) == -2);
+    CHECK(fctid(0.75) == 1 && fctid(-2.25) == -2);
+    CHECK(fctid(NAN) == LLONG_MIN && fctid(1e300) == LLONG_MAX && fctid(-1e300) == LLONG_MIN);
+}
+
 int main()
 {
     static PPCContext ctx{};
@@ -636,6 +650,7 @@ int main()
     BothHalves(ctx);
     PlainPowerPc(ctx);
     StoredNan(ctx);
+    RoundHalfEven(ctx);
     FromElf(ctx);
 #if defined(__x86_64__) || defined(_M_X64)
     // The flush-mode switches write the cached csr back: unseeded, it unmasks every exception. An emulated x86 host

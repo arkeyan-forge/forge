@@ -788,12 +788,13 @@ depth texel in 61 at the nearest or farthest value: no leak from the light tile 
 title's memory. (1) arm64 compilers fuse `a*b+c` into one rounding by default (`-ffp-contract=on`), and the translated
 code is full of them (`fmadds f11,f6,f6,f13` becomes `f6 * f6 + f13`), while the Windows baseline (`-march=btver2`, no
 FMA) rounds twice: every target now builds with `-ffp-contract=off` (`CMakeLists.txt`), FFmpeg too
-(`tools/ffmpeg/build.sh`). (2) FFmpeg computes its MDCT and window tables at start-up with the C library's `sin` and
+(`tools/ffmpeg/build.sh`; the 0.10.0b3 kits still held an FFmpeg built before that recipe, which forge #303 now
+rebuilds: a Mac decoded Trap Team's sounds with fused multiply-adds and went apart at frame 1385 of a replay). (2) FFmpeg computes its MDCT and window tables at start-up with the C library's `sin` and
 `cos`, which differ in the last bit between macOS, glibc and Windows; the files that build them now use
 `tools/ffmpeg/arkeyan_trig.h` (additions, multiplications and `floor` only: the same bits everywhere; on 2 million
 angles of those tables, 0 differ from the macOS library once rounded to float). Checked and the same on both already:
 the estimates (`vrefp`, `vrsqrtefp`, `fres`, `frsqrte` are exact divisions and square roots), `vmsum3fp`/`vmsum4fp`
-(simde's NEON `_mm_dp_ps` adds in DPPS's order, `(p0+p1)+(p2+p3)`), float-to-integer conversions (simde keeps x86's
+(simde's NEON `_mm_dp_ps` adds in DPPS's order, `(p0+p1)+(p2+p3)`), float-to-integer conversions (since forge #347 `fctid` rounds a half to even on arm64 too, as the console and x86 do; simde keeps x86's
 out-of-range result on NEON). Proof on one Mac: an x86_64 build under Rosetta 2 as the guest (`tools/regress/netplay_matrix.sh --guest-exe`, which
 opts both sides in with `ARKEYAN_NETPLAY_CROSS_PLATFORM=1`) against the arm64 one. Before: the testers' pattern, the audio
 blocks `e4d60000`-`e4d80000` and `e3411000` repaired at frames 60 and 120, a desync at 210. After: no audio block
