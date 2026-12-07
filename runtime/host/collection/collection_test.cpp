@@ -1462,6 +1462,13 @@ namespace
         CHECK(top.partner == bottom.file && bottom.partner == top.file && top.origin == "created");
         CHECK(top.variant == StandardVariant(*top.toy) && bottom.variant == StandardVariant(*bottom.toy) &&
               top.variant == 0x2000); // the standard swapper: each half under its sold id
+        // A version of the top alone: the bottom of the same version when the catalogue lists one, else the standard.
+        SwapperPaths nitro = CreateSwapper(2014, 1014, 0x2402), magna = CreateSwapper(2010, 1000, 0x2402);
+        Figure half;
+        CHECK(Read(nitro.top, half) && half.variant == 0x2402 && Read(nitro.bottom, half) && half.variant == 0x2402);
+        CHECK(Read(magna.top, half) && half.variant == 0x2402 && Read(magna.bottom, half) && half.variant == 0x2000);
+        for (const std::string& path : { nitro.top, nitro.bottom, magna.top, magna.bottom })
+            SDL_RemovePath(path.c_str());
         std::vector<Figure> list = List({ "swapforce" });
         std::vector<Card> cards = Cards(list);
         CHECK(list.size() == 2 && cards.size() == 1 && cards[0].Swapper() && cards[0].first->file == top.file);

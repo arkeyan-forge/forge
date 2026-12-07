@@ -132,7 +132,8 @@ namespace collection
     std::vector<Figure> List(const Filter& filter = {});
 
     // A new never-played swapper: both halves, linked (the toy types of a top and a bottom, 2000-2015 and 1000-1015; a
-    // variant for each). Returns the paths; both empty on failure (nothing is left behind).
+    // variant for each; none for the bottom: the top's version when the bottom has it). Returns the paths; both empty on
+    // failure (nothing is left behind).
     struct SwapperPaths
     {
         std::string top, bottom;

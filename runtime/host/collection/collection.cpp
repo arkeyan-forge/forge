@@ -850,6 +850,10 @@ namespace collection
         // No version given: the standard swapper, each half under the id it is sold with.
         if (topVariant == 0)
             topVariant = StandardVariant(*top);
+        // A top's version alone: the bottom of the same version (both halves share its id), when the catalogue has one.
+        if (bottomVariant == 0 && std::any_of(bottom->variants.begin(), bottom->variants.end(),
+                                      [&](const Variant& v) { return !v.sameTag && v.id == topVariant; }))
+            bottomVariant = topVariant;
         if (bottomVariant == 0)
             bottomVariant = StandardVariant(*bottom);
         made.top = CreateUnmarked(topType, topVariant, {});
