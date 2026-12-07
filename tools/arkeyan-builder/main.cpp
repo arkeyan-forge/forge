@@ -37,6 +37,7 @@
 #include "shader_cache_literals.h"
 #include "compile_budget.h"
 #include "sha256.h"
+#include "kit_programs.h"
 #include "toolchain_fetch.h"
 #include "background_task.h"
 #include "version_resource.h"
@@ -80,7 +81,7 @@ namespace
         "e3ad77d117a4bea19a7a3b333341824d79a5a371004a10e25b8504e7b3047666", 190725905, 750,
         "bin/x86_64-w64-mingw32-clang++.exe" };
     constexpr const char* Exe = ".exe";
-#elif defined(__linux__)
+#elif defined(__linux__) && !defined(__ANDROID__)
     // zig's clang with its own libc++ and glibc stubs: no system compiler, headers or -dev package is needed, and
     // the game targets glibc 2.34 whatever the distribution (docs/tools/arkeyan-builder.md). The kit records the same version.
     constexpr const char* ZigVersion = "0.17.0";
@@ -262,6 +263,12 @@ namespace
     // Per-game folder of a kit part: <kit>/<part>/<game id>/.
     fs::path GameDir(const Build& build, const char* part) { return build.options.kit / part / build.game.id; }
 
+    // A program the install runs: in the kit's bin/, or on Android beside Arkeyan-Builder (kit_programs.h).
+    fs::path KitProgramPath(const Build& build, const std::string& program)
+    {
+        return KitProgram(HostProgramLayout, build.options.kit, ExecutableDirectory(), program, Exe);
+    }
+
     // A command line as the freshness key sees it: the kit's folder (a new one for every update) written as <kit>.
     std::string CommandText(const Build& build, const std::vector<std::string>& args)
     {
@@ -337,7 +344,7 @@ namespace
 
     // --- toolchain -------------------------------------------------------------------------------------------------
 
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     bool HasCompiler(const fs::path& root) { return fs::exists(root / Compiler.compiler); }
     bool ToolchainReady(const fs::path& root) { return HasCompiler(root) && fs::exists(root / "ssabuild-ready.txt"); }
 
@@ -465,7 +472,7 @@ namespace
     // Before the first compile: the compiler's download, if it was started; a failed download fails the install here.
     void WaitForToolchain(Build& build)
     {
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
         if (!build.toolchainTask)
             return;
         Log("waiting for the compiler download");
@@ -495,7 +502,15 @@ namespace
             Log("compiler: " + clang.string() + " (cross build)");
             return;
         }
-#ifdef __linux__
+#if defined(__ANDROID__)
+        // clang and lld ship beside Arkeyan-Builder in the app's native library folder (tools/android/build.sh).
+        fs::path clang = KitProgramPath(build, "clang");
+        if (!fs::exists(clang))
+            Fail("no compiler at " + clang.string() + ": reinstall the launcher");
+        build.vars["CXX"] = clang.string();
+        build.vars["LD"] = KitProgramPath(build, "lld-gnu-ld").string();
+        Log("compiler: " + clang.string());
+#elif defined(__linux__)
         if (build.kit["zig"] != ZigVersion)
             Fail("the kit was built with zig " + build.kit["zig"] + ", this Arkeyan-Builder uses " + ZigVersion);
         FindOrFetchToolchain(build);
@@ -971,8 +986,8 @@ namespace
         const std::string module = wii ? "\nelf=" + Sha256File(build.work / "disc" / "main.elf") +
                                              "\nmodule=" + Sha256File(build.work / "disc" / "ppc_module_link.h")
                                        : std::string();
-        const std::string base = DiscStamp(build) + "config=" + Sha256Text(config) + "\ntranslator=" +
-                                 Sha256File(build.options.kit / "bin" / (std::string("XenonRecomp") + Exe)) +
+        const std::string base = DiscStamp(build) + "config=" + Sha256Text(config) +
+                                 "\ntranslator=" + Sha256File(KitProgramPath(build, "XenonRecomp")) +
                                  "\ncontext=" + Sha256File(build.options.kit / "share" / "ppc_context.h") + module;
         const std::string inventory = wii ? WiiTranslationInventory(ppc) : std::string();
         const std::string expected = base + (wii ? "\nwii_translation=1\n" + inventory : KitStamp(build, ppc));
@@ -1012,9 +1027,8 @@ namespace
         RunOptions run;
         run.cwd = xenon;
         run.log = build.work / "logs" / "xenonrecomp.log";
-        int result = Run({ Slashes(build.options.kit / "bin" / (std::string("XenonRecomp") + Exe)),
-                             "config/" + build.game.toml, "ppc_context.h" },
-            run);
+        int result =
+            Run({ Slashes(KitProgramPath(build, "XenonRecomp")), "config/" + build.game.toml, "ppc_context.h" }, run);
         if (result != 0 || !fs::is_regular_file(xenon / "ppc" / "ppc_config.h") ||
             (wii && !fs::is_regular_file(xenon / "ppc" / "ppc_context.h")))
         {
@@ -1229,7 +1243,7 @@ namespace
         fs::path cache = build.work / "ppc" / "shader_cache.cpp";
         // The translator and shader_common.h decide the translated text; the compiled results are kept by the text's
         // hash (below), so a new translator redoes the translation but only compiles what changed.
-        fs::path xenos = build.options.kit / "bin" / (std::string("XenosRecomp") + Exe);
+        fs::path xenos = KitProgramPath(build, "XenosRecomp");
         // Only the streams the game reads are compiled: the AIR on macOS, the SPIR-V on Linux, the DXIL and the SPIR-V
         // on Windows. ARKEYAN_WINDOWS_SHADERS=1 adds Windows' two on another OS, for a cross build of a Windows kit from this
         // run's cache (a developer check); a player's install never sets it.
@@ -2345,6 +2359,8 @@ int main(int argc, char** argv)
         bool native = build.platform == "windows-x64";
 #elif defined(__APPLE__)
         bool native = build.macos;
+#elif defined(__ANDROID__)
+        bool native = build.platform == "android-arm64";
 #elif defined(__linux__) && defined(__x86_64__)
         bool native = build.platform == "linux-x64";
 #else

@@ -112,6 +112,7 @@ what differs; `tools/ci/run.sh` runs it (job `shared`) when an `Arkeyan-Launcher
 | [kits_without_disc.md](kits_without_disc.md) | Issue #72 design: public-source kit builds, local disc layout, edition diagnostics, candidate kit builds and ordered PRs. |
 | [install_flow.md](install_flow.md) | Arkeyan Launcher's INSTALL: the kit download, Arkeyan-Builder's progress card, resume, where things live, the fake kit. |
 | [updates_release.md](updates_release.md) | The updater, the kit download and update, the release flow, the local builds. |
+| [android.md](android.md) | The arm64 Android toolchain (clang, lld, Arkeyan-Builder as `lib*.so`) and kit, and their check on a device. |
 | [collection_toybox.md](collection_toybox.md) | Arkeyan Launcher's Collection page (the library and the in-game Toy Box are runtime pages). |
 | [support_portal_probe.md](support_portal_probe.md) | Logs, the crash dialog, the portal card. |
 | Arkeyan Launcher's own `docs/` | `install.md`, `updates.md`, `collection_ui.md`, `launcher_ui.md`, `settings.md`, `support.md`, `figures_overlap.md` (in its repo). |
