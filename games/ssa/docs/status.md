@@ -46,6 +46,10 @@ frames at 30 fps from the title).
 - The real portal and performance on the tester's Windows PC (Arkeyan Launcher issues #11, #12).
 - A full playthrough by hand has not been done ([100.md](100.md), [playtest.md](playtest.md)); every story level loads and plays
   2 minutes, Kaos' final fight starts, the ending and credits play ("Story tour" above); the 2-hour soak is done ([100.md](100.md)).
+- Automated runs to the game's end (forge #275): `ARKEYAN_LEVEL_COMPLETE` ends a story level the game's way (its
+  `LevelTrigger`: save, results, next level; [level_complete.md](../../../docs/engines/lux/level_complete.md)) and
+  `coverage_all.sh --finish` uses it (2026-12-06: run in the game; `level_021`'s end hits the billboard render's freed
+  particle Action). Left: the chain through the hub's map, the Heroic Challenges.
 
 ## Difficulty (2026-10-28) [SSA] [V]
 Spyro's Adventure has no difficulty to choose: a new game starts at once and Options (General, Audio, Controls) hold none, so

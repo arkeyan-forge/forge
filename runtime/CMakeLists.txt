@@ -572,6 +572,11 @@ target_include_directories(ArkeyanFrameLimiterTest PRIVATE .)
 add_executable(ArkeyanDialogueSkipTest ${CMAKE_SOURCE_DIR}/engines/lux/tests/dialogue_skip_test.cpp)
 target_include_directories(ArkeyanDialogueSkipTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/lux)
 
+# The test-only level end: which level trigger fires, and when (engines/lux/level_complete.h; no game data):
+# ./ArkeyanLevelCompleteTest
+add_executable(ArkeyanLevelCompleteTest ${CMAKE_SOURCE_DIR}/engines/lux/tests/level_complete_test.cpp)
+target_include_directories(ArkeyanLevelCompleteTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/lux)
+
 # The Alchemy games' spoken-line skip: which presses skip a line, the game's own skip, the fast run's end
 # (engines/alchemy/dialogue_skip.h; no game data): ./ArkeyanAlchemyDialogueSkipTest
 add_executable(ArkeyanAlchemyDialogueSkipTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/dialogue_skip_test.cpp)

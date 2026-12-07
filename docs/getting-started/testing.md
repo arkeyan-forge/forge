@@ -465,7 +465,15 @@ The report: `tools/regress/status_report.py <work dir>/*/coverage.tsv --catalogu
 --build <id> --out docs/status/STATUS.md --coverage docs/status/COVERAGE.md`: per game and area the entries, ok, crash,
 hang, not reached, not testable and not run, the share covered over the catalogue (never over what ran), and
 COVERAGE.md, every entry not covered with its reason. Checks with no game: `tools/regress/status_report_test.py`,
-`tools/regress/coverage_scan_test.py`, `tools/regress/coverage_windows_test.py`.
+`tools/regress/coverage_scan_test.py`, `tools/regress/coverage_windows_test.py`, `tools/regress/coverage_run_test.py`.
+
+`--finish` plays SSA's story levels and adventure packs to their end: each is reached with a level-10 Gill Grunt
+(`ArkeyanFigureTest --make`), then `ARKEYAN_LEVEL_COMPLETE` fires the level's own end 15 s in, as soon as the hero is free
+(`COVERAGE_FINISH_SETTLE` changes the 15; no play: an idle hero dies in the Lair of Kaos' fire within a minute)
+([level_complete.md](../engines/lux/level_complete.md)), and the
+entry is ok only once that end fired and the next level loaded ("finished" in its row; the report's Finished column and
+furthest story level). `--fps <n>` runs every entry at that frame rate limit and marks the coverage file (`# fps <n>`,
+shown as "at n FPS"): run once per rate, each in a work dir of its own.
 
 ## Coverage of levels, figures and credits (`coverage.sh`, `status_report.py`)
 

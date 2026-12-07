@@ -1,5 +1,6 @@
 // Spyro's Adventure: the pointer in its menus (menus.cpp) goes in each frame right after the UI has read the pads.
 #include "game_hooks.h"
+#include "level_complete.h"
 #include "ssa.h"
 #include <ppc_config.h>
 #include <ppc_context.h>
@@ -10,5 +11,6 @@ PPC_FUNC(GAME_HOOK(Ui_ReadPads))
 {
     GAME_IMP(Ui_ReadPads)(ctx, base);
     ssa::MenuFrame();
+    lux::LevelCompleteFrame(ctx, base);
 }
 #endif

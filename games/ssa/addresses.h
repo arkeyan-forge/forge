@@ -82,9 +82,20 @@
 #define GAME_HOOK_Cinematic_Update sub_827C79A0
 #define GAME_HOOK_Cinematic_End sub_827C3338
 
+// Level end, test-only (engines/lux/level_complete.cpp): lux::LevelTrigger's field load (r3 the trigger, after the
+// original: nextLevel at +68, levelComplete at +72, mode at +76) and its firing (r3 the trigger: completion in the save,
+// the results, the switch to nextLevel). Found from the class's RTTI name, its vtable (slots 10 and 6) and the fields'
+// CRC-32 keys.
+#define GAME_HOOK_LevelTrigger_Load sub_8220B5E0
+#define GAME_FUNC_LevelTrigger_Fire sub_8220B7F0
+
 // Guest data
 namespace game
 {
+    // The level manager: the current level's CRC-32 at LevelCurrent, the one asked for at LevelRequested (sub_82808620).
+    // lux::LevelTrigger's vtable.
+    constexpr uint32_t LevelManager = 0x82CA3700, LevelCurrent = 12, LevelRequested = 16;
+    constexpr uint32_t LevelTriggerVtable = 0x820AAB20;
     // Spoken lines (engines/lux/dialogue_skip.cpp). The pads' state: four records of PadStride bytes from PadButtons
     // (the buttons pressed this frame), each connected when bit 0 of the word PadConnected bytes before is set. The mask
     // of the button that skips cutscenes (B) is at SkipMask. The game is paused while the word at PausedFlag or

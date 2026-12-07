@@ -34,10 +34,10 @@ namespace gameoptions
             // These switches inject host choices into guest execution before any guest thread starts. Pads (ARKEYAN_PRESS*)
             // and the Toy Box's script are not among them: they reach the game as exchanged inputs and portal events.
             constexpr const char* Blocked[] = { "ARKEYAN_LEVEL", "ARKEYAN_LEVEL_FROM", "ARKEYAN_NEXT_LEVEL",
-                "ARKEYAN_MOVIE_SWAP", "ARKEYAN_SKIP_MOVIES", "ARKEYAN_CLOCK_STEP", "ARKEYAN_FPS_TEST_LATE_MS",
-                "ARKEYAN_HOST_LZMA", "ARKEYAN_SWAP_WAIT", "ARKEYAN_TEST_READ_FAIL", "ARKEYAN_RESOLVE_DEFER",
-                "ARKEYAN_CLEAR_NEW_TEXTURES", "ARKEYAN_SKIP_PS", "ARKEYAN_PORTAL_MODEL", "ARKEYAN_TOYBOX_CLOCK",
-                "ARKEYAN_TOYBOX_REAL_VIEW", "ARKEYAN_CRASH_TEST", "ARKEYAN_NETPLAY_TEST_DESYNC",
+                "ARKEYAN_LEVEL_COMPLETE", "ARKEYAN_MOVIE_SWAP", "ARKEYAN_SKIP_MOVIES", "ARKEYAN_CLOCK_STEP",
+                "ARKEYAN_FPS_TEST_LATE_MS", "ARKEYAN_HOST_LZMA", "ARKEYAN_SWAP_WAIT", "ARKEYAN_TEST_READ_FAIL",
+                "ARKEYAN_RESOLVE_DEFER", "ARKEYAN_CLEAR_NEW_TEXTURES", "ARKEYAN_SKIP_PS", "ARKEYAN_PORTAL_MODEL",
+                "ARKEYAN_TOYBOX_CLOCK", "ARKEYAN_TOYBOX_REAL_VIEW", "ARKEYAN_CRASH_TEST", "ARKEYAN_NETPLAY_TEST_DESYNC",
                 "ARKEYAN_NETPLAY_TEST_NET", "ARKEYAN_NETPLAY_TEST_SLOW", "ARKEYAN_NETPLAY_TEST_DEPTH_NOISE",
                 "ARKEYAN_NETPLAY_TEST_XMA_NATIVE", "ARKEYAN_NETPLAY_TEST_HOST_RANDOM" };
             for (const char* variable : Blocked)
