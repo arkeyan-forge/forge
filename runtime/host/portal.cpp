@@ -4,6 +4,7 @@
 #include "host/portal_identity.h"
 #include "host/portal_speaker.h"
 #include "host/portal_stall.h"
+#include "host/portal_traffic.h"
 #include "host/collection/collection.h"
 #include "host/collection/datadir.h"
 #include "host/figures/figure_tag.h"
@@ -171,11 +172,7 @@ namespace
         return QueueOnlineLocked(changes);
     }
 
-    // The traffic as the title sees it (PortalSeen). Under g_mutex.
-    PortalSlotSeen g_seen[PortalSlotCount];
-
-    PortalLightState g_light; // under g_mutex
-    uint64_t g_resets = 0;    // the title's `R` commands, under g_mutex
+    PortalTraffic g_traffic; // under g_mutex
 
     // A real portal's id, from its answer to 'R' (the speaker's route). Under g_mutex.
     uint8_t g_realId[4];
@@ -208,79 +205,22 @@ namespace
 
     void ObserveReport(const uint8_t* report, size_t size)
     {
-        uint64_t now = SDL_GetTicksNS();
-        if (Real() && report[0] == 'R')
+        if (Real() && size > 0 && report[0] == 'R')
             ObserveReset(report, size);
-        if (size >= 5 && report[0] == 'S')
-        {
-            uint32_t status = uint32_t(report[1] | report[2] << 8 | report[3] << 16 | uint32_t(report[4]) << 24);
-            for (int slot = 0; slot < PortalSlotCount; slot++)
-            {
-                uint32_t bits = status >> (slot * 2) & 3;
-                bool present = (bits & 1) != 0;
-                // Arrived, or changed while present (a toy lifted and another placed between two reports).
-                if (present && (!g_seen[slot].present || (bits & 2) != 0))
-                    g_seen[slot] = { true, now };
-                else if (!present && g_seen[slot].present)
-                {
-                    // A trap leaving the portal ends its voice at once (traps are toy types 210 to 220).
-                    const FigureData& data = g_seen[slot].data;
-                    unsigned toyType = data[0x10] | data[0x11] << 8;
-                    if ((g_seen[slot].blocks >> 1 & 1) != 0 && toyType >= 210 && toyType <= 220)
-                        HostSpeakerStream().Flush();
-                    g_seen[slot] = {};
-                }
-            }
-        }
-        else if (size >= 3 + FigureBlockSize && report[0] == 'Q' && (report[1] & 0xF0) == 0x10)
-        {
-            int slot = report[1] & 0x0F;
-            size_t block = report[2];
-            if (block < FigureBlockCount)
-            {
-                memcpy(g_seen[slot].data.data() + block * FigureBlockSize, report + 3, FigureBlockSize);
-                g_seen[slot].blocks |= uint64_t(1) << block;
-                g_seen[slot].lastRead = now;
-                if (block == 0)
-                    g_seen[slot].headRead = now;
-            }
-        }
+        if (g_traffic.Report(report, size, SDL_GetTicksNS()) != 0)
+            HostSpeakerStream().Flush();
     }
 
-    // Blocks the title writes keep the copy current; `C r g b` is the portal's light; `R` a reset (PortalResets).
+    // `M` turns the speaker on (a new line: the decoder starts over) or off (what is queued plays out).
     void ObserveCommand(const uint8_t* command, size_t size)
     {
-        if (size >= 1 && command[0] == 'R')
-            g_resets++;
-        else if (size >= 1 && command[0] == 'C')
+        g_traffic.Command(command, size, SDL_GetTicksNS());
+        if (size >= 2 && command[0] == 'M')
         {
-            // Missing bytes are zero: the title sends the whole 32-byte report, the log trims trailing zeros.
-            uint8_t colour[3] = {};
-            memcpy(colour, command + 1, std::min<size_t>(size - 1, 3));
-            bool wasOn = PortalLightOn(g_light);
-            g_light.set = true;
-            g_light.r = colour[0];
-            g_light.g = colour[1];
-            g_light.b = colour[2];
-            g_light.changed = SDL_GetTicksNS();
-            if (g_light.commands++ == 0 || wasOn != PortalLightOn(g_light))
-                fprintf(stderr, "[portal] light: #%02X%02X%02X (%s)\n", colour[0], colour[1], colour[2],
-                    PortalLightOn(g_light) ? "on" : "off");
-        }
-        else if (size >= 2 && command[0] == 'M')
-        {
-            // The speaker on (a new line: the decoder starts over) or off (what is queued plays out).
             if (command[1] != 0)
                 HostSpeakerStream().Start();
             else
                 HostSpeakerStream().Stop();
-        }
-        else if (size >= 3 + FigureBlockSize && command[0] == 'W')
-        {
-            int slot = command[1] & 0x0F;
-            size_t block = command[2];
-            if (block < FigureBlockCount && (g_seen[slot].blocks >> block & 1) != 0)
-                memcpy(g_seen[slot].data.data() + block * FigureBlockSize, command + 3, FigureBlockSize);
         }
     }
 
@@ -868,13 +808,13 @@ bool PortalKeepsRealCopies() { return g_copies != nullptr; }
 PortalLightState PortalLight()
 {
     std::lock_guard lock(g_mutex);
-    return g_light;
+    return g_traffic.Light();
 }
 
 uint64_t PortalResets()
 {
     std::lock_guard lock(g_mutex);
-    return g_resets;
+    return g_traffic.Resets();
 }
 
 bool PortalIsConnected()
@@ -959,7 +899,7 @@ size_t PortalRead(uint8_t* report, size_t capacity)
 PortalSlotSeen PortalSeen(int slot)
 {
     std::lock_guard lock(g_mutex);
-    return slot >= 0 && slot < PortalSlotCount ? g_seen[slot] : PortalSlotSeen{};
+    return g_traffic.Seen(slot);
 }
 
 int PortalPlaceFigure(const std::string& path) { return Place(path, -1); }

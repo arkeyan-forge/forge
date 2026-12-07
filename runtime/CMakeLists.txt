@@ -97,6 +97,7 @@ add_executable(ArkeyanRuntime
     host/portal_mixed.cpp
     host/portal_prompt.cpp
     host/portal_speaker.cpp
+    host/portal_traffic.cpp
     host/portal_hid.cpp
     host/portal_usb.cpp
     host/windows_devices.cpp
@@ -907,7 +908,7 @@ arkeyan_quality(ArkeyanWiiGlyphs)
 add_library(ArkeyanWii STATIC wii/launch.cpp wii/audio_out.cpp wii/ax.cpp wii/ax_mix.cpp wii/boot_info.cpp wii/executable.cpp
     wii/gx_efb.cpp wii/gx_fifo.cpp wii/gx_thread.cpp wii/gx_raster.cpp wii/gx_vertex.cpp wii/hid.cpp wii/ios.cpp wii/memory_map.cpp
     wii/nand.cpp wii/module.cpp wii/portal_session.cpp wii/processor.cpp wii/remote.cpp wii/settings.cpp
-    host/portal_emulated.cpp host/portal_identity.cpp)
+    host/portal_emulated.cpp host/portal_identity.cpp host/portal_traffic.cpp)
 target_include_directories(ArkeyanWii PUBLIC .)
 target_link_libraries(ArkeyanWii PUBLIC ArkeyanWiiGlyphs)
 target_include_directories(ArkeyanWii SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
@@ -961,7 +962,7 @@ arkeyan_quality(ArkeyanGlyphDrawTest)
 arkeyan_add_tests(ArkeyanGlyphDrawTest)
 add_executable(ArkeyanWiiPortalSessionTest wii/portal_session_test.cpp wii/portal.cpp)
 target_compile_definitions(ArkeyanWiiPortalSessionTest PRIVATE ARKEYAN_GAME_ID="test")
-target_link_libraries(ArkeyanWiiPortalSessionTest PRIVATE ArkeyanWiiPortalHid)
+target_link_libraries(ArkeyanWiiPortalSessionTest PRIVATE ArkeyanWiiPortalHid SDL3::Headers)
 add_executable(ArkeyanWiiHidTest wii/hid_test.cpp)
 target_link_libraries(ArkeyanWiiHidTest PRIVATE ArkeyanWii)
 target_include_directories(ArkeyanWiiHidTest SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})

@@ -12,6 +12,7 @@
 #include "wii/boot_info.h"
 #include "wii/glyphs.h"
 #include "host/launcher.h"
+#include "host/portal.h"
 #include "wii/executable.h"
 #include "wii/ios_nand.h"
 #include "wii/nand.h"
@@ -21,6 +22,7 @@
 #include "wii/memory_map.h"
 #include "wii/os.h"
 #include "wii/portal.h"
+#include <SDL3/SDL_keyboard.h>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -236,6 +238,14 @@ int main(int argc, char** argv)
         return stopEarly();
     g_base = base;
     wii::portal::Start();
+    // The add and clear keys every game shares ([input] key_toybox_add, key_toybox_clear), F7 and F8 when not set.
+    {
+        const auto key = [&config](const char* line, SDL_Scancode fallback) {
+            const SDL_Scancode set = SDL_GetScancodeFromName(GameSetting(config, "input", line).c_str());
+            return int(set != SDL_SCANCODE_UNKNOWN ? set : fallback);
+        };
+        PortalSetHotkeys(key("key_toybox_add", SDL_SCANCODE_F7), key("key_toybox_clear", SDL_SCANCODE_F8));
+    }
     // The launcher's button pictures setting for this game, as the Xbox host reads it ([<game>.input] glyphs).
     wii::glyphs::Configure(GameSetting(config, std::string(ARKEYAN_GAME_ID) + ".input", "glyphs"));
     // The launcher's volume for this game, as the Xbox host reads it ([<game>.audio] volume).
