@@ -272,7 +272,7 @@ private:
             Write, // a block of a copy to its toy (`game`), then
             Check // read back
         } kind = Kind::None;
-        int real = -1, game = -1, block = 0, tries = 0;
+        int real = -1, game = -1, block = 0, tries = 0, refused = 0; // refused: tries answered with a failure
         bool sent = false;
         uint8_t data[FigureBlockSize] = {}; // Write and Check: the block sent
         Clock::time_point asked{};

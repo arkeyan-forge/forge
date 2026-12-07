@@ -419,9 +419,11 @@ Off by default (Arkeyan Launcher issue #132). With a real portal and the setting
 the collection (`SetCopies`; the collection's side is `CollectionCopies` in `host/portal.cpp` over `SyncRealCopy` and the
 rest of [collection.md](collection.md#copies-of-real-toys)):
 - **Placed.** A toy the real portal reports is not shown to the game yet: the mixed portal reads its 64 blocks with `Q`
-  (one command at a time, each asked again after 250 ms, given up after 4 tries) and never shows the answers. Read whole,
+  (one command at a time, each asked again after 250 ms, unanswered or refused, given up after 4 tries; a refusal
+  asked again at once used up the tries in a few milliseconds, Arkeyan Launcher issue #526) and never shows the answers. Read whole,
   the collection syncs it with its copy; then the toy arrives in the game's next status report. A toy that cannot be read
-  whole is played directly, as without the setting (`could not be read whole, played without a copy`).
+  whole is played directly, as without the setting (`could not be read whole (block N: R of T tries refused, the
+  others unanswered), played without a copy`); its copy's changes wait for the next placement.
 - **In play.** The game's `Q` and `W` of that slot are answered from the copy at once (a held slot after a reset too).
   Each block written is saved to the copy, then sent to the toy and read back (`W`, then `Q` of the same block). A write
   the toy refuses or that reads back different is kept in the copy (`did not reach the toy; kept in its copy`,
