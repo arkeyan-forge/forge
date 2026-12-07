@@ -810,7 +810,10 @@ library's `exp2f` and `log2f`, which differ in the last bit between macOS and Wi
 inputs); Spyro's Adventure mixes its sound with them, and a Mac and a PC went apart in its mixer's blocks
 (`e4d60000`-`e4d90000`) from frame 6420 of a replay. They now compute in double with additions, multiplications, one
 division and `floor` (`PPCExp2Estimate`, `PPCLog2Estimate`, [xenonrecomp.md](../../tools/toolchain/xenonrecomp.md)):
-one replay built on both, 7860 frames, no mixer block differs. Left: a vector operation's NaN (a vector register also
+one replay built on both, 7860 frames, no mixer block differs. (5) Not arithmetic: SSA's zlib calls ran on the
+system zlib on macOS and Linux and on miniz on Windows, which take different amounts of input per call (the game keeps
+that amount), so its frontend loads went apart at frame 833: miniz is now used everywhere
+([zlib.md](../../engines/lux/zlib.md)). Left: a vector operation's NaN (a vector register also
 holds integers, so its stores cannot tell); flush-to-zero decides tininess before rounding on arm64, after on x86.
 
 [V] **Two slow games.** Two runs of one x86-64 build under Rosetta, alone and without a session, differ from frame 21

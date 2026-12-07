@@ -19,9 +19,9 @@
 
 // The helpers of the hooks below; a game hooks its three zlib calls together, as the stream state lives on the host.
 #ifdef GAME_HOOK_inflate
-#ifdef ARKEYAN_INFLATE_MINIZ
-// No system zlib (Windows): miniz's inflate, public domain, from the tree. Only the declarations here; CMake compiles
-// miniz.c itself. Its stream is zlib's, field for field, so the hooks below are the same for both.
+// miniz's inflate, public domain, from the tree, on every system: the game keeps next_in and avail_in, so how much input
+// a call takes is game state, and another zlib takes another amount (#347). Only the declarations here; CMake compiles
+// miniz.c itself. Its stream is zlib's, field for field.
 #define MINIZ_HEADER_FILE_ONLY
 #define MINIZ_NO_STDIO
 #define MINIZ_NO_TIME
@@ -38,9 +38,6 @@ namespace
     int inflate(z_stream* stream, int flush) { return mz_inflate(stream, flush); }
     int inflateEnd(z_stream* stream) { return mz_inflateEnd(stream); }
 }
-#else
-#include <zlib.h>
-#endif
 
 namespace
 {
