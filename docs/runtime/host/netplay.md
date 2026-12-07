@@ -108,7 +108,7 @@ loops) as yield points; the step-0 probe finds any loop that hangs.
 | Risk | Effect | What we do |
 |---|---|---|
 | A game is not deterministic even with the scheduler (a spin loop, a host callback we missed, Havok's threads) | desyncs in that game | step 0 measures it per game with two local runs; a game ships online only with zero desync over a full scripted route |
-| One-core guest too slow at 60 FPS | online at 30 only | measured in step 0; 30 FPS is the games' native rate |
+| One-core guest too slow at 60 FPS | online under 60 | online holds 60 (the owner, 2026-12-07, not 30): where the frame goes is measured in "Frame time at 60, alone and online" below, which orders the fixes |
 | Cross-platform floating point (Mac arm64 vs PC x64) | desync between a Mac and a PC | Mac-Mac and PC-PC by default; a launcher option allows cross-platform, marked not tested; step 2 measures Mac-PC (recompiler flags if it diverges) |
 | GPU readbacks used by game logic | desync between GPU vendors | per-game audit of resolve reads (step 2) |
 | Both players must have the same disc version and language | no session between two regions | checked at join, clear message |
@@ -989,6 +989,76 @@ tutorial: at 30 FPS `clean`, `cut5` and `slow` (133 to 180 checkpoints; 28 to 30
 
 Not checked yet: two real computers, a real portal, past the first level of each, each player's own button pictures
 online (one style for the session, drawn from the lockstep frame, would give them back).
+
+## Frame time at 60, alone and online [Xbox] [TrapTeam]
+
+A real Mac-PC session of Trap Team at 60 FPS (2026-12-07) ran at 34-38 FPS on the Mac and about 49 on the PC, though each
+holds 60 alone. Online, one guest thread runs at a time (step 0c), and the flip keeps the baton while it waits. The
+table below shows where a frame's time goes, so the fixes can be done in order: the guest threads in parallel (#379), the
+GPU overlapping the guest (#380), the input delay (#381) and the slow-PC message (#382).
+
+[V] Measured 2026-12-07 on a Windows PC (Ryzen 7 5700X, 16 logical cores; Radeon RX 7600, D3D12). Trap Team,
+`level_313_tutorial`, 60 FPS, offscreen (no display, so the cadence at 60 and 120 Hz is not measured here). Each run
+lasts 150 s and follows one scripted route: presses and a figure, the level started by `ARKEYAN_LEVEL`. The numbers are
+the means of the ten 10 s `[perf]` windows after the level starts, per frame, in ms.
+- **Alone**: no online settings.
+- **Route alone, online schedule**: the route recorded in the cooperative schedule (`ARKEYAN_NETPLAY_RECORD`), then
+  replayed alone (`ARKEYAN_NETPLAY_REPLAY`).
+- **Two copies**: a session over loopback on this PC, the host on the route, the guest walking. The two copies share
+  one CPU and one GPU, so they stand in for a session and give an upper bound.
+
+The runtime is the 0.10.0 kit (30e7f31) with the two `[perf]` lines below added. The run queue (Windows' processor
+queue length) was 0 in every run except Alone at scale 2 (0.9, CPU 85 %; it held 60 anyway). Two replays first taken
+beside another build (CPU 40-50 %: 57.8 and 49.1 FPS) were run again: those are the numbers shown. CPU is the whole
+machine's use, the game's own included.
+
+| Run | Scale | FPS | Frame | Renderer | Flip | Guest code and other | Render thread's context | Main context | 57 other contexts | GPU thread busy, its GPU wait | CPU |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Alone | 1 | 60.0 | 16.7 | 3.0 | 0.0 | 13.6 | (in parallel) | | | 88 %, 0.0 | 56 % |
+| Alone | 2 | 60.0 | 16.7 | 4.4 | 0.0 | 12.3 | (in parallel) | | | 54 %, 0.0 | 85 % |
+| Route alone, online schedule | 1 | 59.8 | 16.7 | 2.3 | 3.9 | 10.4 | 12.7 | 3.2 | 0.8 | 48 %, 5.4 | 22 % |
+| Route alone, online schedule | 2 | 53.7 | 18.6 | 2.5 | 1.6 | 14.7 | 14.3 | 3.4 | 0.9 | 61 %, 9.3 | 20 % |
+| Two copies | 1 | 42.1 | 23.8 | 3.2 | 3.0 | 18.7 | 18.2 | 4.6 | 1.0 | 56 %, 11.2 | 35 % |
+| Two copies | 2 | 38.4 | 26.0 | 2.8 | 2.0 | 22.7 | 21.1 | 3.9 | 1.0 | 68 %, 16.4 | 25 % |
+| The real Mac-PC session, the PC | 1 | 49.1 | 20.4 | 1.7 | 7.2 | 11.8 | | | | 29 %, 4.0 | |
+| Mac, every run | | not measured | | | | | | | | | |
+
+Renderer, Flip ("vblank wait") and Guest code and other are the render thread's `[perf]` line. The three context columns
+are the new `[perf] guest contexts` line: the share of the wall time each context held the baton, times the frame. Context
+40 is the render thread's and context 1 the main one, in every run; none of them ever waited without the baton (none 0 %).
+The real session's row comes from the PC's log of the Mac-PC session, from boot, on a build with #360 and #361 (no context
+line); its input waits were 1.4 ms per frame (`[netplay] link`).
+
+The flip itself, the new `[perf] online flip` line (ms per frame):
+
+| Run | Scale | GPU interrupts | Inputs and checkpoints | Other threads and callbacks | Pacing |
+|---|---|---|---|---|---|
+| Route alone, online schedule | 1 | 0.00 | 0.00 | 0.60 | 3.35 |
+| Route alone, online schedule | 2 | 0.00 | 0.00 | 0.60 | 1.02 |
+| Two copies | 1 | 0.00 | 0.95 | 0.91 | 1.09 |
+| Two copies | 2 | 0.00 | 1.00 | 0.76 | 0.26 |
+
+[V] What it shows, on this PC:
+- **The guest threads run one after the other** (#379). The main context costs 3.2-4.6 ms a frame and the 57 others
+  about 1 ms, in every online run. Alone, they run beside the render thread; online, they add to it. That is 4-5.5 ms of
+  each 16.7 ms frame, at any scale, on any machine.
+- **The render thread holds the baton while it waits for the GPU** (#380). Its context grows with the GPU's load: 12.7 ms
+  at scale 1, 14.3 at scale 2, 18.2 and 21.1 with two copies on one GPU. The GPU thread's GPU wait grows at the same
+  pace (5.4, 9.3, 11.2, 16.4 ms). The flip's own GPU interrupts take 0.00 ms, so this wait happens in the render
+  thread's own turn, and no other guest thread runs meanwhile [?] (most likely its D3D calls waiting for a GPU fence:
+  not split by these lines). It is what drops the route at scale 2 to
+  54 FPS. How big it is on two real PCs, each with its own GPU, is not measured yet.
+- **The session's own frame** (#381): about 1 ms per frame of inputs and checkpoints (on loopback the inputs never
+  waited, so this is the checkpoint hash). The real session's PC waited 1.4 ms per frame for the Mac's inputs: the Mac
+  was the slower one.
+- **The pacing** is the time left in the frame, not a cost. The other threads and callbacks run during the flip take
+  0.6-0.9 ms.
+
+Order: #379 first (the largest cost that is always there), then #380 (none at scale 1 alone, up to 8 ms when the GPU is
+loaded), then #381, and #382 last (a message, no frame time).
+
+Not measured yet: the Mac, two real PCs, the cadence on a 120 Hz screen (a slightly late frame shown for three
+refreshes), the other five games.
 
 ## Testing a bad network
 

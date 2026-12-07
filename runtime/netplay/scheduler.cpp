@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <string_view>
 
 namespace netplay
@@ -40,6 +41,7 @@ namespace netplay
         Id next = None;
         uint64_t deadline = UINT64_MAX;
         uint32_t reads = 0;
+        uint64_t heldNs = 0; // time holding the baton since the last [perf] report
         std::function<bool()> ready;
         std::function<void()> location, capture;
         std::condition_variable turn; // notified when this context becomes the holder
@@ -49,7 +51,11 @@ namespace netplay
     thread_local Scheduler::Id Scheduler::t_context = None;
 
     Scheduler::Scheduler(Clock& clock, bool enabled)
-        : m_clock(clock), m_enabled(enabled), m_handover(std::chrono::steady_clock::now())
+        : m_clock(clock),
+          m_enabled(enabled),
+          m_handover(std::chrono::steady_clock::now()),
+          m_since(m_handover),
+          m_reported(m_handover)
     {
         if (enabled)
             m_watchdog = std::jthread([this](const std::stop_token& stop) {
@@ -57,6 +63,7 @@ namespace netplay
                 while (!stop.stop_requested())
                 {
                     m_changed.wait_for(lock, std::chrono::milliseconds(100));
+                    ReportHolds();
                     if (m_networkWait || m_contexts.empty() ||
                         std::chrono::steady_clock::now() - m_handover < std::chrono::seconds(2))
                         continue;
@@ -157,9 +164,50 @@ namespace netplay
         Wake();
     }
 
+    // Every 10 s (ARKEYAN_PERF_LOG=0 turns it off): the share of the wall time each guest context held the baton, the
+    // three longest by id, and the share nobody held it (every context waiting for the host: the GPU, a sleep). One
+    // context at a time is the serial part a parallel guest would remove.
+    void Scheduler::ReportHolds()
+    {
+        static const bool enabled =
+            arkeyanenv::Get("ARKEYAN_PERF_LOG") == nullptr || atoi(arkeyanenv::Get("ARKEYAN_PERF_LOG")) != 0;
+        const auto now = std::chrono::steady_clock::now();
+        const double window = double(std::chrono::duration_cast<std::chrono::nanoseconds>(now - m_reported).count());
+        if (window < 10e9)
+            return;
+        m_reported = now;
+        Id top[3] = {};
+        uint64_t held = 0;
+        for (Id id = 1; id <= m_contexts.size(); ++id)
+        {
+            held += m_contexts[id - 1]->heldNs;
+            // Insertion into the three longest: a displaced context moves down a slot.
+            for (Id candidate = id, i = 0; i < 3 && candidate != None; ++i)
+                if (top[i] == None || m_contexts[candidate - 1]->heldNs > m_contexts[top[i] - 1]->heldNs)
+                    std::swap(top[i], candidate);
+        }
+        if (enabled && !m_contexts.empty())
+        {
+            char tops[96] = "";
+            for (size_t i = 0, used = 0; i < 3 && top[i] != None && used < sizeof(tops); ++i)
+                used += size_t(snprintf(tops + used, sizeof(tops) - used, "%s%u %.0f %%", i ? ", " : "", top[i],
+                    100.0 * double(m_contexts[top[i] - 1]->heldNs) / window));
+            fprintf(stderr,
+                "[perf] guest contexts: one held the baton %.0f %% of the time (%s; %zu contexts), none %.0f %%\n",
+                100.0 * double(held) / window, tops, m_contexts.size(), 100.0 * double(m_idleNs) / window);
+        }
+        for (const auto& context : m_contexts)
+            context->heldNs = 0;
+        m_idleNs = 0;
+    }
+
     void Scheduler::Dispatch(Id yielding)
     {
         const Id previousHolder = m_holder;
+        const auto now = std::chrono::steady_clock::now();
+        (previousHolder != None ? m_contexts[previousHolder - 1]->heldNs : m_idleNs) +=
+            uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(now - m_since).count());
+        m_since = now;
         Wake();
         if (yielding != None)
         {
@@ -189,7 +237,7 @@ namespace netplay
             context.reads = 0;
         }
         if (previousHolder != None || m_holder != None)
-            m_handover = std::chrono::steady_clock::now();
+            m_handover = now;
         // Only the new holder is woken: waking every context at each handover made them all queue on the mutex.
         // With no holder (every context waits for a host completion), all of them poll again.
         if (m_holder != None)
