@@ -13,7 +13,8 @@ job) is the portable page in Arkeyan Launcher's documentation.
 ## What the player gets
 
 On an installed game's settings page (Game tab), **Export for macOS / Windows / Linux** writes the game for the system the
-launcher runs on, as one file: `Skylanders Spyro's Adventure.app` (macOS: a bundle, as every app), `.exe` (Windows),
+launcher runs on: `Skylanders Spyro's Adventure.app` (macOS: a bundle, as every app), a folder holding
+`Skylanders Spyro's Adventure.exe` and `Skylanders Spyro's Adventure.skypack` (Windows: the player moves the folder), or one
 `.AppImage` (Linux). It holds the built game (its shaders are in the executable), the disc's files as they are (no
 padding, no compression: start-up stays as fast as from the copied game data), the game's icon, the player's keys,
 settings and figures, and the HD textures when the player chose them. It plays with no disc image and no launcher: started with no argument, the game finds its data in itself.
@@ -57,8 +58,8 @@ a 32-byte trailer at the very end (`skypack1`, the index's offset and size as li
 
 | System | Where the pack is | Why |
 |---|---|---|
-| Windows | after the end of `<name>.exe` | the loader maps the PE image its headers describe and never reads the bytes after it: the 4 GB limit is the image's, the pack is read through a file handle |
-| Linux | after the end of the ELF executable (named `.AppImage`; it is not a squashfs AppImage, it needs no FUSE) | the same: the ELF loader maps its segments only |
+| Windows | `<name>/<name>.skypack`, beside `<name>/<name>.exe` (left as it is) | Windows refuses to start an executable file over 4 GB ("This app can't run on your PC"), even when the bytes past its PE image are appended data, and every disc is larger: the pack appended to the `.exe` (until 0.10.0) never started on a real PC (Wine does not check). The game still reads a pack appended to it |
+| Linux | after the end of the ELF executable (named `.AppImage`; it is not a squashfs AppImage, it needs no FUSE) | the ELF loader maps its segments only and never reads the bytes after them |
 | macOS | `<name>.app/Contents/Resources/game.skypack` | the executable stays as Arkeyan-Builder signed it; the bundle is signed again (ad hoc) so its seal covers the pack |
 
 The reader refuses a trailer that points outside the file, an index that does not parse, a name that leaves the tree
@@ -68,8 +69,11 @@ disc image (`DiscFileSystem::Open` tries a folder, then a pack, then an XDVDFS i
 
 ## How the game starts
 
-1. `portable::OwnPack()`: the program's own file (`datadir::ProgramPath()`), or `../Resources/game.skypack` when it runs from
-   `Contents/MacOS`; a pack with a `game/default.xex`. A normal build reads only the last 32 bytes of its executable.
+1. `portable::OwnPack()` (`portable::FindOwnPack` on `datadir::ProgramPath()`): `../Resources/game.skypack` when it runs from
+   `Contents/MacOS`; else `<program's stem>.skypack` beside it, or the folder's only `.skypack` (the `.exe` renamed); else the
+   program's own file. Only a pack with a `game/default.xex` counts. A normal build reads only the last 32 bytes of its
+   executable. On Windows, a game with no pack and nothing to start from adds "A portable copy needs its .skypack file in
+   the same folder." to its "Start ... from Arkeyan Launcher." message.
 2. `portable::FirstLaunch` (before the settings are read, so the keys apply at once), then the settings, the log (its line).
 3. The one-copy check (`savebackup::GameRunning()`).
 4. `ResolveGameSource`: a portable's own pack wins over everything (arguments, the copied game data, the remembered disc);
@@ -79,7 +83,8 @@ disc image (`DiscFileSystem::Open` tries a folder, then a pack, then an XDVDFS i
 
 - `ArkeyanPortablePackTest <scratch>`: a pack after a fake executable (its bytes kept) and one alone; every file read back,
   across chunks and at the end; the folders a path implies, case-insensitive lookups; not a pack, too short, a trailer past
-  the end, a cut index, unsafe names, a name twice; a cancelled write; the import (added, never over an existing figure,
+  the end, a cut index, unsafe names, a name twice; a cancelled write; `FindOwnPack` on each layout (the Windows side
+  file, the `.exe` renamed, two packs, the side file gone, a pack with no game, the appended pack, the macOS bundle); the import (added, never over an existing figure,
   nothing again the second time, no `.part` left).
 - Arkeyan Launcher's `ArkeyanLauncherTest --no-disc` runs the export on stand-ins (`PortableChecks`), and
   `ArkeyanLauncherTest --export-portable <disc> <installed game's executable> <folder> [<collection>] [<launcher.ini>]` exports a
@@ -93,7 +98,7 @@ time, each deleted after its check [V]:
 | | macOS (SSA) | Windows (Giants, under Wine) | Linux (SSA, arm64 container) |
 |---|---|---|---|
 | exported by | `ArkeyanLauncherTest --export-portable` (macOS build) | the same, Windows build under Wine | the same, Linux build in `arkeyan-linux-arm64` |
-| file | 8,166,821,125 bytes (`.app`), 53 s; `codesign --verify --deep --strict` ok | 8,406,542,295 bytes (`.exe`, above 4 GiB), 17 s; its first 51 MB are the game's exe unchanged | 8,278,720,020 bytes (`.AppImage`), 17 s; executable, the game's bytes first |
+| file | 8,166,821,125 bytes (`.app`), 53 s; `codesign --verify --deep --strict` ok | 8,406,542,295 bytes (`.exe`, above 4 GiB: the layout before the side file, refused by a real Windows 11 PC), 17 s; its first 51 MB are the game's exe unchanged | 8,278,720,020 bytes (`.AppImage`), 17 s; executable, the game's bytes first |
 | game | the build of this tree | `SGRecomp.exe` linked by Arkeyan-Builder with this tree's Windows kit (`KIT_GAMES=giants tools/make_kit.sh windows`) | `build-linux-arm64` of this tree |
 | started | moved to another folder, no argument, no `launcher.ini`, no disc path | moved, no argument | moved, no argument |
 | reached | `frontend`, then `level_027` | `title`, then `level_213_tutotial` (Vulkan through MoltenVK) | `frontend`, then `level_027` (lavapipe) |
@@ -102,5 +107,5 @@ On macOS: run A (the installed build with the disc) made the saves (`[content] c
 same user folder opened them (`-> 0 (disposition 2)`); on a new user folder it wrote its own there. Its first start added the figure
 the folder lacked and kept the one it had (that Gill kept its 500 XP; the exported one had 0), added the keys, and a second start
 imported nothing. The installed game started while the portable ran stopped at once (exit 1, "... is already running").
-Not tried: a real Windows PC (Defender and SmartScreen on an 8 GB executable), x64 Linux, a portable moved to another Mac (quarantine:
+Not tried: the Windows folder layout on a real PC, x64 Linux, a portable moved to another Mac (quarantine:
 ad hoc signed, so macOS asks once, as for any app from outside the App Store).
