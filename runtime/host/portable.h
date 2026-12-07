@@ -12,8 +12,8 @@
 
 namespace portable
 {
-    // The pack that holds this program's game data: the program itself (Windows, Linux), or game.skypack in its bundle
-    // (macOS). Empty when this program is not a portable. Looked up once.
+    // The pack that holds this program's game data (FindOwnPack): <name>.skypack beside it (Windows), the program itself
+    // (Linux), or game.skypack in its bundle (macOS). Empty when this program is not a portable. Looked up once.
     const std::string& OwnPack();
     // An entry of that pack (icon.png, portable.txt), empty when there is none.
     std::vector<uint8_t> ReadOwn(std::string_view name);

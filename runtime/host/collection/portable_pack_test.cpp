@@ -237,6 +237,49 @@ int main(int argc, char** argv)
         EXPECT(AddMissingSections(config, exported).empty());
     }
 
+    // Where a program finds its own pack. Windows: <name>.skypack beside an executable left as it is (Windows refuses to
+    // start an executable file over 4 GB, whatever follows its image).
+    {
+        const fs::path folder = root / "win" / "Skylanders Giants";
+        WriteFile(folder / "Skylanders Giants.exe", image);
+        EXPECT(WritePack(folder / ("Skylanders Giants" + std::string(SidecarExtension)), false, disc, error));
+        EXPECT(FindOwnPack(folder / "Skylanders Giants.exe", entries) == folder / "Skylanders Giants.skypack");
+        EXPECT(Find(entries, "game/default.xex") != nullptr);
+        EXPECT(ReadFile(folder / "Skylanders Giants.exe") == image);
+        // The executable renamed: the folder's only pack.
+        fs::rename(folder / "Skylanders Giants.exe", folder / "Giants.exe");
+        EXPECT(FindOwnPack(folder / "Giants.exe", entries) == folder / "Skylanders Giants.skypack");
+        // Two packs and none named after the program: neither.
+        EXPECT(WritePack(folder / "Other.skypack", false, disc, error));
+        EXPECT(FindOwnPack(folder / "Giants.exe", entries).empty());
+        // The pack gone: no pack, the executable alone is not one.
+        fs::remove(folder / "Skylanders Giants.skypack");
+        fs::remove(folder / "Other.skypack");
+        EXPECT(FindOwnPack(folder / "Giants.exe", entries).empty());
+        // A pack that is not a game's (no default.xex) is not this program's.
+        Writer writer;
+        EXPECT(writer.Open(folder / "Giants.skypack", false, error) && writer.AddText(InfoName, "x", error) &&
+               writer.Finish(error));
+        EXPECT(FindOwnPack(folder / "Giants.exe", entries).empty());
+    }
+    // Linux (and a Windows copy from before): the pack after the executable; a plain program has none.
+    {
+        const fs::path folder = root / "linux";
+        fs::create_directories(folder);
+        fs::copy_file(exe, folder / "Skylanders Giants.AppImage");
+        EXPECT(FindOwnPack(folder / "Skylanders Giants.AppImage", entries) == folder / "Skylanders Giants.AppImage");
+        WriteFile(folder / "plain", image);
+        EXPECT(FindOwnPack(folder / "plain", entries).empty() && entries.empty());
+    }
+    // macOS: game.skypack in the bundle, the executable as it is.
+    {
+        const fs::path app = root / "mac" / "Skylanders Giants.app" / "Contents";
+        WriteFile(app / "MacOS" / "Skylanders Giants", image);
+        fs::create_directories(app / "Resources");
+        EXPECT(WritePack(app / "Resources" / PackName, false, disc, error));
+        EXPECT(FindOwnPack(app / "MacOS" / "Skylanders Giants", entries) == app / "Resources" / PackName);
+    }
+
     fs::remove_all(root);
     printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

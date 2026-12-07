@@ -384,6 +384,11 @@ std::string ResolveGameSource(int argc, char** argv, const GameInfo& game, bool 
     std::string saved = config[game.id]["iso"];
     if (!saved.empty() && CheckGameSource(saved, game).status == GameSourceStatus::Ok)
         return saved;
-    ShowError(game, StartFromLauncherMessage(game, !saved.empty()), interactive);
+    std::string message = StartFromLauncherMessage(game, !saved.empty());
+#if defined(_WIN32)
+    // A portable copy whose pack was left behind when the folder's files were moved.
+    message += "\n\nA portable copy needs its .skypack file in the same folder.";
+#endif
+    ShowError(game, message, interactive);
     return {};
 }

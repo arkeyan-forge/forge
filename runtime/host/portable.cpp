@@ -23,12 +23,8 @@ namespace portable
                 const fs::path program = datadir::ProgramPath();
                 if (program.empty())
                     return found;
-                const fs::path folder = program.parent_path();
-                const fs::path pack = folder.filename() == "MacOS" && folder.parent_path().filename() == "Contents"
-                                          ? folder.parent_path() / "Resources" / PackName
-                                          : program;
                 std::vector<Entry> entries;
-                if (ReadIndex(pack, entries) && Find(entries, std::string(GamePrefix) + "default.xex") != nullptr)
+                if (const fs::path pack = FindOwnPack(program, entries); !pack.empty())
                     found = { datadir::Text(pack), std::move(entries) };
                 return found;
             }();
