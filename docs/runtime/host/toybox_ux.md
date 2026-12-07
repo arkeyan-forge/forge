@@ -284,8 +284,10 @@ linked), search (either half finds it).
   out); A takes it: the card keeps its half and has the new one, and a swapper that lost the half it picked is given the old
   one. A card on the portal is lifted, changed and put back, so both tags are the new ones. Edit stats, Reset, Back up and
   Rename act on the top; Delete sends **both** halves to the trash ("hold A").
-- Real portal: the seats show the tags as they come (a swapper's two tags on two seats, read-only); the pairing needs the
-  collection's link, which a physical toy does not have.
+- Real portal (and a mixed one's real toys): a top and a bottom read on the portal share one seat, read-only, as the game
+  plays them as one Skylander (`host/toybox/real_seats.h`): the top's picture and level, the swapper's name
+  (`SwapperName`), the bottom in `slot2`. Any top goes with any bottom, the first lone one in slot order; a tag not read
+  yet takes a player seat of its own until its type is known.
 
 ### A trap's villain [TrapTeam] (built 2026-11-02)
 

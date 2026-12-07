@@ -350,6 +350,9 @@ target_include_directories(ArkeyanToyboxRealCopyTest PRIVATE .)
 # Which refusal a seat gives a card, for the toast and the seats a drag greys out (host/toybox/put_on.h): ./ArkeyanToyboxPutOnTest
 add_executable(ArkeyanToyboxPutOnTest host/toybox/put_on_test.cpp)
 target_include_directories(ArkeyanToyboxPutOnTest PRIVATE .)
+# The seats of the real portal's toys, a swapper's two tags on one (host/toybox/real_seats.h): ./ArkeyanToyboxRealSeatsTest
+add_executable(ArkeyanToyboxRealSeatsTest host/toybox/real_seats_test.cpp)
+target_include_directories(ArkeyanToyboxRealSeatsTest PRIVATE .)
 # The cut of a swapper's corner icon between its two elements (host/toybox/split_icon.h): ./ArkeyanToyboxSplitIconTest
 add_executable(ArkeyanToyboxSplitIconTest host/toybox/split_icon_test.cpp)
 target_include_directories(ArkeyanToyboxSplitIconTest PRIVATE .)

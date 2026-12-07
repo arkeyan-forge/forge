@@ -88,7 +88,8 @@ namespace toybox
         // A swapper (Swap Force) takes two hardware slots: `path` / `slot` hold its top, these its bottom. Empty / -1 for
         // any other figure. (Appended last: SwapPlayers fills a seat by position.)
         std::string path2;
-        int slot2 = -1;
+        int slot2 = -1; // also a real swapper's bottom (its top in `slot`)
+        uint16_t physicalType2 = 0, physicalVariant2 = 0; // that bottom; 0: none
         int retakes = 0; // put on again since the last change, the game not reading it (host/toybox/retake.h)
     };
 

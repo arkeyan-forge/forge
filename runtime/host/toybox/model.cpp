@@ -5,6 +5,7 @@
 #include "host/toybox/add_list.h"
 #include "host/toybox/arrival.h"
 #include "host/toybox/look.h"
+#include "host/toybox/real_seats.h"
 #include "host/toybox/retake.h"
 #include "host/toybox/trap_villain.h"
 #include "host/toybox/version_game.h"
@@ -527,43 +528,66 @@ namespace toybox
     void Model::SeatRealToys()
     {
         // What the title read of each real toy (the traffic), on the first free seat it fits: every seat of a real portal; the
-        // seats the virtual figures left free on a mixed one.
+        // seats the virtual figures left free on a mixed one. A swapper's two tags share one seat (host/toybox/real_seats.h).
+        struct Read
+        {
+            PortalSlotSeen seen;
+            bool known = false;
+            uint16_t type = 0;
+            const Toy* toy = nullptr;
+        };
+        Read read[PortalSlotCount];
+        std::vector<realseats::Tag> tags;
         for (int slot = 0; slot < PortalSlotCount; slot++)
         {
-            PortalSlotSeen seen = PortalSeen(slot);
-            if (!seen.present || (mixed && !PortalSlotIsReal(slot)))
+            Read& r = read[slot];
+            r.seen = PortalSeen(slot);
+            if (!r.seen.present || (mixed && !PortalSlotIsReal(slot)))
             {
                 m_realLogged[slot] = 0;
                 continue;
             }
-            bool known = (seen.blocks & 2) != 0;
-            uint16_t type = known ? figures::ToyType(seen.data) : 0;
-            const Toy* toy = known ? Catalogue::Get().Find(type) : nullptr;
-            for (size_t i = 0; i < seats.size(); i++)
+            r.known = (r.seen.blocks & 2) != 0;
+            r.type = r.known ? figures::ToyType(r.seen.data) : 0;
+            r.toy = r.known ? Catalogue::Get().Find(r.type) : nullptr;
+            const Category category = r.toy != nullptr ? r.toy->category : Category::Core;
+            tags.push_back({ slot, category == Category::SwapTop      ? realseats::Half::Top
+                                   : category == Category::SwapBottom ? realseats::Half::Bottom
+                                                                      : realseats::Half::None });
+        }
+        const std::vector<realseats::Placed> placed = realseats::Seat(tags, seats.size(), [&](size_t i, size_t t) {
+            const SeatState& s = seats[i];
+            const Toy* toy = read[tags[t].slot].toy;
+            return !s.physical && (toy == nullptr ? PlayerSeat(s) : s.seat.Takes(*toy)) && !(mixed && !s.path.empty());
+        });
+        for (size_t i = 0; i < seats.size(); i++)
+        {
+            const int slot = placed[i].slot;
+            if (slot < 0)
+                continue;
+            SeatState& s = seats[i];
+            const Read& r = read[slot];
+            s.physical = true;
+            s.slot = slot;
+            s.physicalKnown = r.known;
+            s.physicalType = r.type;
+            s.physicalVariant = r.known ? figures::Variant(r.seen.data) : 0;
+            figures::FigureStats st;
+            bool progress = (r.seen.blocks & 0x1FF00) == 0x1FF00 ||
+                            (r.seen.blocks & (uint64_t(0x1FF) << 36)) == (uint64_t(0x1FF) << 36);
+            s.physicalLevel = progress && figures::ReadStats(r.seen.data, st) == figures::AreaState::Valid
+                                  ? figures::LevelForExperience(figures::TotalExperience(st), LevelCap())
+                                  : 0;
+            s.physicalGold = s.physicalLevel > 0 ? st.gold : 0;
+            s.slot2 = placed[i].slot2;
+            s.physicalType2 = s.slot2 >= 0 ? read[s.slot2].type : 0;
+            s.physicalVariant2 = s.slot2 >= 0 ? figures::Variant(read[s.slot2].seen.data) : 0;
+            if (mixed && r.known && m_realLogged[slot] != uint32_t(r.type) + 1)
             {
-                SeatState& s = seats[i];
-                bool fits = toy == nullptr ? PlayerSeat(s) : s.seat.Takes(*toy);
-                if (s.physical || !fits || (mixed && !s.path.empty()))
-                    continue;
-                s.physical = true;
-                s.slot = slot;
-                s.physicalKnown = known;
-                s.physicalType = type;
-                s.physicalVariant = known ? figures::Variant(seen.data) : 0;
-                figures::FigureStats st;
-                bool progress = (seen.blocks & 0x1FF00) == 0x1FF00 ||
-                                (seen.blocks & (uint64_t(0x1FF) << 36)) == (uint64_t(0x1FF) << 36);
-                s.physicalLevel = progress && figures::ReadStats(seen.data, st) == figures::AreaState::Valid
-                                      ? figures::LevelForExperience(figures::TotalExperience(st), LevelCap())
-                                      : 0;
-                s.physicalGold = s.physicalLevel > 0 ? st.gold : 0;
-                if (mixed && known && m_realLogged[slot] != uint32_t(type) + 1)
-                {
-                    m_realLogged[slot] = uint32_t(type) + 1;
-                    fprintf(stderr, "[toybox] %s: the game read the real portal's %s (slot %d)\n",
-                        SeatTag(int(i)).c_str(), toy != nullptr ? toy->name.c_str() : "toy", slot);
-                }
-                break;
+                m_realLogged[slot] = uint32_t(r.type) + 1;
+                fprintf(stderr, "[toybox] %s: the game read the real portal's %s (slot %d)%s\n",
+                    SeatTag(int(i)).c_str(), r.toy != nullptr ? r.toy->name.c_str() : "toy", slot,
+                    s.slot2 >= 0 ? (" with its bottom (slot " + std::to_string(s.slot2) + ")").c_str() : "");
             }
         }
     }
@@ -599,7 +623,8 @@ namespace toybox
             for (SeatState& s : seats)
             {
                 s.physical = false;
-                s.slot = -1;
+                s.slot = s.slot2 = -1;
+                s.physicalType2 = s.physicalVariant2 = 0;
             }
             SeatRealToys();
             return;
@@ -610,8 +635,9 @@ namespace toybox
             for (SeatState& s : seats)
             {
                 if (s.physical)
-                    s.slot = -1;
+                    s.slot = s.slot2 = -1;
                 s.physical = false;
+                s.physicalType2 = s.physicalVariant2 = 0;
             }
         }
 

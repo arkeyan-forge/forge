@@ -2103,6 +2103,9 @@ namespace toybox
                     label += L(" · YOUR PORTAL", " · VOTRE PORTAIL");
                     name = s.physicalKnown ? Catalogue::Get().Describe(toy, s.physicalVariant).name
                                            : L("reading...", "lecture...");
+                    if (s.physicalKnown && s.physicalType2 != 0)
+                        name = collection::SwapperName(name,
+                            Catalogue::Get().Describe(Catalogue::Get().Find(s.physicalType2), s.physicalVariant2).name);
                     if (s.physicalLevel > 0)
                         line = (French() ? "Niveau " : "Level ") + std::to_string(s.physicalLevel);
                 }
