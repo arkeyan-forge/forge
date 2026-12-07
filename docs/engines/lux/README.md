@@ -46,7 +46,7 @@ behaviour, **[SSA]** this build, **[Xbox]** platform.
 - A level frame = Z-prepass -> shadow maps -> G-buffer -> SSAO -> light pre-pass (omni, **sun tiles classified by a CPU job reading the depth resolve in guest memory**, **ambient cube rendered face by face**) -> main colour -> bloom/LUT -> UI ([level_frame_lightprepass.md](level_frame_lightprepass.md)).
 - Clears are draws inside ClearF's worker; depth-only passes have no pixel shader; Bink shaders are built at run time; depth is reversed.
 - The statically linked zlib is slow when recompiled: replace it with the host's on day one ([zlib.md](zlib.md)).
-- **Heap**: a rare free-list corruption guard (`sub_828A25F8`); the indirect-call guard logs and skips bad targets ([stubs.md](../../runtime/xbox360/stubs.md)); particles and billboards are the suspected victim ([ngl_renderer.md](ngl_renderer.md)).
+- **Heap**: a rare free-list corruption guard (`sub_828A25F8`); the indirect-call guard logs and skips bad targets ([stubs.md](../../runtime/xbox360/stubs.md)); a particle Action deleted while the frame sent before still draws it waits for that frame ([ngl_renderer.md](ngl_renderer.md)).
 - Every trap of the SSA port, numbered: [gotchas.md](../../porting/gotchas.md) (D1-D44); every rendering bug: [render_bugs.md](../../runtime/gpu/render_bugs.md).
 
 ## Pages
