@@ -19,6 +19,8 @@
 #include <fstream>
 #include <optional>
 
+void WriteLogHeader(); // art_test.cpp: settings.h and process.h cannot share a file
+
 namespace
 {
     namespace fs = std::filesystem;
@@ -190,6 +192,7 @@ int AccentedRuntimeCase()
         texpack::Configure({}, false, {}, false);
 
         LogInit();
+        WriteLogHeader();
         fprintf(stderr, "synthetic log writer marker\n");
         fflush(stderr);
         check(!LogPath().empty(), "actual log writer opens Unicode path");
@@ -224,6 +227,15 @@ int TestAccentedRuntimePaths(const std::filesystem::path& scratch)
         if (savebackup::ReadFile(root / "writer.log").find("synthetic log writer marker") == std::string::npos)
         {
             fprintf(stderr, "FAIL accents runtime: actual log writer did not write the exact Unicode path\n");
+            failures++;
+        }
+        const std::string written = savebackup::ReadFile(root / "writer.log");
+        const std::string first = written.substr(0, written.find('\n'));
+        const std::string started = " (local time)";
+        if (first.size() < started.size() || first.compare(first.size() - started.size(), started.size(), started) != 0)
+        {
+            fprintf(stderr, "FAIL accents runtime: the log's first line does not end with its start time: %s\n",
+                first.c_str());
             failures++;
         }
         std::error_code error;
