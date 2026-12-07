@@ -1072,6 +1072,9 @@ GPU interrupts column is gone from the log):
 | Two copies, before | 1 | 43.1 | 11.7 | 18.3 | 80 % | 1.3 |
 | Two copies, after | 1 | 59.6 | 0.0 | 6.8 | 68 % | 5.2 |
 
+SSA at 60, two copies (`netplay_all.sh`, clean, machine 37-48 % busy): 36.9 FPS before, 48.7 after, still short of 60
+(its renderer and the flip's other threads take the rest: #379). The six games' clean cases at 30 and 60: 0 differing.
+
 Not measured yet: the Mac, two real PCs, the cadence on a 120 Hz screen (a slightly late frame shown for three
 refreshes), the other five games.
 
