@@ -805,9 +805,13 @@ such pairs in its objects' state from the Activision movie on (frame 355 of a re
 `0xFFC00000` on the PC, `0x7FC00000` on the Mac), so a Mac with Windows session repaired them at every checkpoint and
 ended at the third. The translated floating point stores (`stfs`, `stfd` and their forms) now write the console's
 default NaN on every host ([xenonrecomp.md](../../tools/toolchain/xenonrecomp.md)): one replay of that session, built
-on both machines, keeps all 927 frames equal (before: from frame 355). Left: a vector operation's NaN (a vector
-register also holds integers, so its stores cannot tell); flush-to-zero decides tininess before rounding on arm64,
-after on x86.
+on both machines, keeps all 927 frames equal (before: from frame 355). (4) `vexptefp` and `vlogefp` called the C
+library's `exp2f` and `log2f`, which differ in the last bit between macOS and Windows (0.45 % and 0.015 % of 7.4 million
+inputs); Spyro's Adventure mixes its sound with them, and a Mac and a PC went apart in its mixer's blocks
+(`e4d60000`-`e4d90000`) from frame 6420 of a replay. They now compute in double with additions, multiplications, one
+division and `floor` (`PPCExp2Estimate`, `PPCLog2Estimate`, [xenonrecomp.md](../../tools/toolchain/xenonrecomp.md)):
+one replay built on both, 7860 frames, no mixer block differs. Left: a vector operation's NaN (a vector register also
+holds integers, so its stores cannot tell); flush-to-zero decides tininess before rounding on arm64, after on x86.
 
 [V] **Two slow games.** Two runs of one x86-64 build under Rosetta, alone and without a session, differ from frame 21
 in two 256-byte blocks of the title's globals and nowhere else (1274 frames hashed every frame,

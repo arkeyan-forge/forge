@@ -180,6 +180,8 @@ int main(int argc, char** argv)
         { "sample_vpkd3d128_half2_self", 0x188D26D0 },    // vpkd3d128 v4, v4, 3, 1, 3: in place
         { "sample_vpkd3d128_half2_0", 0x186D2610 },       // vpkd3d128 v3, v4, 3, 1, 0: into word 0
         { "sample_vupkd3d128_half2", 0x18AC1FF0 },        // vupkd3d128 v5, v3, 12: float16_2 back to (x, y, 0, 1)
+        { "sample_vexptefp", Vx(394, 3, 0, 4) },          // vexptefp v3, v4
+        { "sample_vlogefp", Vx(458, 3, 0, 4) },           // vlogefp v3, v4
     };
 
     // The 750CL's samples, translated with paired_singles (recompiler_750cl.inl): operands f1 = f2 op f3, c in f4.

@@ -626,6 +626,29 @@ static void RoundHalfEven(PPCContext& ctx)
     CHECK(fctid(NAN) == LLONG_MIN && fctid(1e300) == LLONG_MAX && fctid(-1e300) == LLONG_MIN);
 }
 
+// vexptefp and vlogefp give the same bits on every host. macOS's exp2f and Windows' log2f were one bit off on the first
+// lane of each (a Mac and a PC went apart in Spyro's Adventure's sound); the others: exact results, flushed denormals,
+// infinities, the console's NaN.
+static void SameEstimates(PPCContext& ctx)
+{
+    const auto lanes = [&](void (*sample)(PPCContext&, uint8_t*), uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
+        ctx.v4.u32[0] = a;
+        ctx.v4.u32[1] = b;
+        ctx.v4.u32[2] = c;
+        ctx.v4.u32[3] = d;
+        sample(ctx, nullptr);
+        return ctx.v3;
+    };
+    PPCVRegister r = lanes(sample_vexptefp, 0xB5E10F7E, 0x40400000, 0xC3020000, 0x7F800000); // -1.68e-6, 3, -130, inf
+    CHECK(r.u32[0] == 0x3F7FFFED && r.u32[1] == 0x41000000 && r.u32[2] == 0 && r.u32[3] == 0x7F800000);
+    r = lanes(sample_vexptefp, 0xC2FC0000, 0x43000000, 0x7FC00000, 0x00000001); // -126, 128, NaN, a denormal
+    CHECK(r.u32[0] == 0x00800000 && r.u32[1] == 0x7F800000 && r.u32[2] == 0x7FC00000 && r.u32[3] == 0x3F800000);
+    r = lanes(sample_vlogefp, 0x01A872B5, 0x41000000, 0xBF800000, 0x00000001); // 6.19e-38, 8, -1, a denormal
+    CHECK(r.u32[0] == 0xC2F7352A && r.u32[1] == 0x40400000 && r.u32[2] == 0x7FC00000 && r.u32[3] == 0xFF800000);
+    r = lanes(sample_vlogefp, 0x3F800000, 0x7F800000, 0x80000000, 0x3F3504F3); // 1, inf, -0, 1/sqrt(2)
+    CHECK(r.u32[0] == 0 && r.u32[1] == 0x7F800000 && r.u32[2] == 0xFF800000 && r.u32[3] == 0xBF000000);
+}
+
 int main()
 {
     static PPCContext ctx{};
@@ -651,6 +674,7 @@ int main()
     PlainPowerPc(ctx);
     StoredNan(ctx);
     RoundHalfEven(ctx);
+    SameEstimates(ctx);
     FromElf(ctx);
 #if defined(__x86_64__) || defined(_M_X64)
     // The flush-mode switches write the cached csr back: unseeded, it unmasks every exception. An emulated x86 host

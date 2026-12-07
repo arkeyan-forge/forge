@@ -41,6 +41,7 @@ def ensure_patch():
         "../../patches/xenonrecomp_gather_pipe.patch",
         "../../patches/xenonrecomp_nan_sign.patch",
         "../../patches/xenonrecomp_fctid.patch",
+        "../../patches/xenonrecomp_exp2_log2.patch",
     ]
 
     def applied(patch):
