@@ -1,5 +1,5 @@
 id=racing
-version=0.1.0
+version=0.1.1
 name=Skylanders SuperChargers Racing
 runtime=Skylanders SuperChargers Racing
 platform=wii
