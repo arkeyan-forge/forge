@@ -107,6 +107,28 @@ namespace wii::portal
         Save();
     }
 
+    bool Session::Replace(const std::vector<PortalFigureChange>& changes)
+    {
+        std::vector<PortalSlots::Replacement> replacements;
+        for (const PortalFigureChange& change : changes)
+        {
+            PortalSlots::Replacement replacement{ change.slot, std::nullopt, {} };
+            if (!change.path.empty())
+            {
+                FigureData data;
+                replacement.path = FigurePath(change.path);
+                if (!LoadFigure(replacement.path, data))
+                    return false;
+                replacement.data = data;
+            }
+            replacements.push_back(std::move(replacement));
+        }
+        if (!m_portal.Replace(replacements))
+            return false;
+        Save();
+        return true;
+    }
+
     void Session::Start(const char* entries)
     {
         if (entries == nullptr)

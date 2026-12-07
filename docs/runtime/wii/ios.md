@@ -46,8 +46,12 @@ working folder. Each place or remove rewrites its `<slot> <path>` lines for the 
 empty, overrides that state: comma-separated paths or names in `ARKEYAN_COLLECTION` (else `ARKEYAN_FIGURES`, else the data
 root's `Collection`). `new:<toy>[:<variant>]` creates a never-played figure there once and places it; the toy type is
 decimal, the variant hexadecimal, and an existing `new_<toy>[_<VARIANT>].sky` keeps its progress.
-`ArkeyanWiiPortalSessionTest` checks restoration, slots, malformed files, startup overrides, creation and rewrites
-in a scratch folder. The ioctls: 6 GetVersion
+`host/portal.h`'s figure functions (place, replace, remove, clear, the slot's figure) work on this emulated portal
+(`wii/portal.cpp`), and `PortalSeen`, `PortalLight` and `PortalResets` read the reports the game exchanges with any
+portal; online play, the mixed portal and copies of real toys do not exist here. `[input] key_toybox_add` and
+`key_toybox_clear` (F7, F8) place the collection's next figure and clear the portal, through an SDL event watch as on
+the Xbox host. `ArkeyanWiiPortalSessionTest` checks restoration, slots, malformed files, startup overrides, creation,
+rewrites, those functions and keys in a scratch folder. The ioctls: 6 GetVersion
 (`0x00040001`, the only version the library takes); 0 GetDeviceChange (1536 bytes: for an attached portal one entry of
 68 bytes, its size, the device number 0, then the USB device, configuration, interface and two endpoint descriptors,
 each padded to 4 bytes, vendor `0x1430`, product `0x0150`, endpoints `0x81` in and `0x02` out; then `0xFFFFFFFF`): the

@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace wii::portal
 {
@@ -17,6 +18,9 @@ namespace wii::portal
         void Start(const char* entries);
         int Place(const std::string& entry, int wanted = -1);
         void Remove(int slot);
+        // Exact slots together (an empty path takes the slot off), as host/portal.h's PortalReplaceFigures.
+        bool Replace(const std::vector<PortalFigureChange>& changes);
+        const std::filesystem::path& Collection() const { return m_collection; }
         std::string SlotPath(int slot) { return m_portal.SlotPath(slot); }
         PortalBackend& Backend() { return m_portal; }
 

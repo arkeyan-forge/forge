@@ -1,6 +1,8 @@
 #include "wii/portal_session.h"
 #include "wii/portal.h"
 #include "host/collection/datadir.h"
+#include "host/portal.h"
+#include <SDL3/SDL.h>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -195,6 +197,78 @@ namespace
         EXPECT(g_attached == nullptr);
         EXPECT(Read(root / "save" / "portal.txt") == state);
     }
+
+    void Key(SDL_Scancode key)
+    {
+        SDL_Event event{};
+        event.type = SDL_EVENT_KEY_DOWN;
+        event.key.scancode = key;
+        event.key.down = true;
+        EXPECT(SDL_PushEvent(&event));
+        SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+    }
+
+    // host/portal.h over the session, as the Toy Box and the add / clear keys use it.
+    void HostFunctions(const fs::path& root)
+    {
+        const auto collection = root / "host collection";
+        const auto folder = root / "host";
+        fs::create_directories(collection);
+        const std::string a = datadir::Text(collection / "a.sky"), b = datadir::Text(collection / "b.sky");
+        EXPECT(WriteNewFigure(a, CreateBlankFigure(1)));
+        EXPECT(WriteNewFigure(b, CreateBlankFigure(2)));
+        SetVariable("ARKEYAN_PORTAL", "emulated");
+        SetVariable("ARKEYAN_SAVE_DIR", datadir::Text(folder));
+        SetVariable("ARKEYAN_COLLECTION", datadir::Text(collection));
+        UnsetVariable("ARKEYAN_PORTAL_PLACE");
+        wii::portal::Start();
+        EXPECT(PortalIsEmulated() && PortalIsConnected() && !PortalIsMixed());
+        EXPECT(fs::path(datadir::FromText(PortalSessionFolder())) == folder);
+        EXPECT(PortalPlaceFigureAt("a.sky", 3) == 3 && PortalSlotFigure(3) == a);
+        EXPECT(Read(folder / "portal.txt") == "3 " + a + "\n");
+        EXPECT(PortalReplaceFigures({ { 3, b }, { 5, "a.sky" } }));
+        EXPECT(PortalSlotFigure(3) == b && PortalSlotFigure(5) == a);
+        EXPECT(Read(folder / "portal.txt") == "3 " + b + "\n5 " + a + "\n");
+        EXPECT(!PortalReplaceFigures({ { 3, "missing.sky" } }) && !PortalReplaceFigures({ { 3, {} }, { 3, a } }));
+        EXPECT(PortalSlotFigure(3) == b);
+        PortalRemoveFigure(5);
+        EXPECT(Read(folder / "portal.txt") == "3 " + b + "\n");
+
+        // What the title sees, through the device the game's HID reaches.
+        const uint8_t colour[] = { 'C', 1, 2, 3 }, reset[] = { 'R' }, activate[] = { 'A', 1 };
+        EXPECT(g_attached != nullptr && g_attached->Write(colour, sizeof(colour)) && g_attached->Write(reset, 1));
+        const PortalLightState light = PortalLight();
+        EXPECT(light.set && light.r == 1 && light.g == 2 && light.b == 3 && light.commands == 1 && PortalResets() == 1);
+        EXPECT(g_attached->Write(activate, sizeof(activate)));
+        uint8_t report[64];
+        for (int i = 0; i < 200 && !PortalSeen(3).present; ++i)
+        {
+            g_attached->Read(report, sizeof(report));
+            SDL_Delay(5);
+        }
+        EXPECT(PortalSeen(3).present && !PortalSeen(4).present);
+
+        // F7 places the collection's figures in turn in one slot, F8 clears the portal.
+        EXPECT(SDL_Init(SDL_INIT_EVENTS));
+        PortalSetHotkeys(SDL_SCANCODE_F7, SDL_SCANCODE_F8);
+        Key(SDL_SCANCODE_F7);
+        EXPECT(PortalSlotFigure(0) == a);
+        Key(SDL_SCANCODE_F7);
+        EXPECT(PortalSlotFigure(0) == b && PortalSlotFigure(1).empty());
+        Key(SDL_SCANCODE_F8);
+        for (int slot = 0; slot < PortalSlotCount; ++slot)
+            EXPECT(PortalSlotFigure(slot).empty());
+        EXPECT(Read(folder / "portal.txt").empty());
+        Key(SDL_SCANCODE_F7);
+        EXPECT(Read(folder / "portal.txt").find(a) != std::string::npos); // a slot whose change was reported first
+        PortalRemoveAllFigures();
+        SDL_Quit();
+
+        SetVariable("ARKEYAN_PORTAL", "none");
+        wii::portal::Start();
+        EXPECT(!PortalIsEmulated() && !PortalIsConnected() && PortalPlaceFigureAt(a, 0) == -1);
+        EXPECT(!PortalReplaceFigures({ { 0, a } }) && PortalSlotFigure(3).empty());
+    }
 }
 
 namespace wii
@@ -212,6 +286,7 @@ int main()
     Startup(root);
     Full(root);
     Folders(root);
+    HostFunctions(root);
     fs::remove_all(root);
     printf("portal session test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
