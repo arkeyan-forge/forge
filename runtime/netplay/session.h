@@ -55,6 +55,15 @@ namespace netplay
     // every second (a load or a held game is the Waiting banner's), a side that barely waits is the slow one, and a side
     // that waits most of the time on a clean link sees the other one; the network or both PCs name nobody.
     SlowPc JudgePace(const std::array<uint64_t, 3>& frames, uint64_t waitMs, uint32_t fps, bool cleanLink);
+    // The verdict the game shows, from each second's JudgePace on both sides (the other side's rides on its inputs): a PC
+    // is named only when both sides agree on it, so two slow PCs, which both barely wait, name nobody; and it changes
+    // only after three checks in a row, so a pace on the edge does not blink.
+    struct SteadyPace
+    {
+        SlowPc shown = SlowPc::None, pending = SlowPc::None;
+        uint32_t repeats = 0;
+        bool Next(SlowPc local, SlowPc peer); // true when shown changed
+    };
     struct SessionStats
     {
         uint64_t roundTripMs = 0, minPingMs = 0, maxPingMs = 0, goodHash = 0, goodChecks = 0;
@@ -98,6 +107,8 @@ namespace netplay
         // microseconds (0: the game's frame).
         uint32_t sendPaceUs = 0;
         std::function<uint64_t()> now;
+        // The game is loading (a file opened lately): its seconds judge no pace, as a second without a frame.
+        std::function<bool()> loading;
         std::function<void(const SessionFailure&)> ended;
         std::array<uint8_t, 16> slotPlayers{};
         std::function<bool(bool, const PortalEvent&)> prepareEvent;
@@ -154,7 +165,8 @@ namespace netplay
         uint64_t m_lostSince = 0, m_reconnects = 0, m_waitSince = 0, m_lastKnock = 0;
         void CheckSilence();
         void CheckPace();
-        SlowPc m_slowPc = SlowPc::None;
+        SlowPc m_localPace = SlowPc::None, m_peerPace = SlowPc::None;
+        SteadyPace m_pace;
         uint64_t m_paceSecond = 0;
         void AdaptDelay(uint64_t frame);
         void BalanceAdvantage(std::unique_lock<std::mutex>& lock, uint64_t frame);
@@ -168,6 +180,7 @@ namespace netplay
             uint64_t stamp = UINT64_MAX, sent = 0, received = 0, sentBytes = 0, receivedBytes = 0;
             uint64_t waitMs = 0, frames = 0, waited = 0, minPing = UINT64_MAX, maxPing = 0;
             uint64_t lostBefore = 0; // the loss count when the second began
+            bool loading = false;
         };
         Second& Counters();
         void CountInputWait(uint64_t waited);
