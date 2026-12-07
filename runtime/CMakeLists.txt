@@ -179,25 +179,17 @@ set_source_files_properties(host/log.cpp PROPERTIES COMPILE_DEFINITIONS "ARKEYAN
 
 add_subdirectory(gpu)
 
-# The game's zlib inflate runs as the host's (inflate.cpp): loads are mostly inflating. The system zlib when there is
-# one (macOS, Linux), else miniz from the tree (Windows).
-find_package(ZLIB QUIET)
+# The game's zlib inflate runs as the host's (inflate.cpp): loads are mostly inflating. miniz from the tree on every
+# system, never a system zlib: the game keeps how much input each call took, so another inflate (macOS's or Linux's
+# zlib) splits an online session with Windows (#347; ArkeyanInflateSplitTest).
 set(ARKEYAN_MINIZ_DIR ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/smol-v/testing/external/miniz)
-# miniz (public domain, from the tree; inflate.cpp's without zlib): a library of its own,
-# so our warning flags stay off it, and its directory is SYSTEM for the targets that include it.
+# miniz (public domain): a library of its own, so our warning flags stay off it, and its directory is SYSTEM for the
+# targets that include it.
 add_library(ArkeyanMiniz STATIC ${ARKEYAN_MINIZ_DIR}/miniz.c)
 target_compile_definitions(ArkeyanMiniz PRIVATE MINIZ_NO_STDIO MINIZ_NO_TIME MINIZ_NO_ARCHIVE_APIS MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
 target_include_directories(ArkeyanMiniz SYSTEM INTERFACE ${ARKEYAN_MINIZ_DIR})
-if(ZLIB_FOUND)
-    target_sources(ArkeyanRuntime PRIVATE inflate.cpp)
-    target_link_libraries(ArkeyanRuntime PRIVATE ZLIB::ZLIB)
-elseif(EXISTS ${ARKEYAN_MINIZ_DIR}/miniz.c)
-    target_sources(ArkeyanRuntime PRIVATE inflate.cpp)
-    target_link_libraries(ArkeyanRuntime PRIVATE ArkeyanMiniz)
-    set_source_files_properties(inflate.cpp PROPERTIES COMPILE_DEFINITIONS ARKEYAN_INFLATE_MINIZ)
-else()
-    message(STATUS "No zlib and no miniz: levels are inflated by the game's own translated zlib (slower loads)")
-endif()
+target_sources(ArkeyanRuntime PRIVATE inflate.cpp)
+target_link_libraries(ArkeyanRuntime PRIVATE ArkeyanMiniz)
 
 # XMA audio (Wwise music and sound effects) is decoded with FFmpeg's libavcodec: the minimal static LGPL build of
 # tools/ffmpeg/build.sh (built into the build tree by default, or ARKEYAN_FFMPEG_ROOT), else a system one through
@@ -442,6 +434,10 @@ target_include_directories(ArkeyanHeapViewTest PRIVATE .)
 # The float rules of an online session between two systems: no fused a*b+c, FFmpeg's tables with the same bits on
 # every computer (docs/runtime/host/netplay.md, "A Mac and a Windows PC"): ./ArkeyanFloatRulesTest
 add_executable(ArkeyanFloatRulesTest netplay/float_rules_test.cpp)
+
+# The input each inflate call takes, the same on every computer (#347): ./ArkeyanInflateSplitTest
+add_executable(ArkeyanInflateSplitTest netplay/inflate_split_test.cpp)
+target_link_libraries(ArkeyanInflateSplitTest PRIVATE ArkeyanMiniz)
 
 # The perf log's clock counts nanoseconds: ./ArkeyanClockTest
 add_executable(ArkeyanClockTest platform/clock_test.cpp)

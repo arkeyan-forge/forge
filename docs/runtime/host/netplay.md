@@ -800,7 +800,9 @@ blocks `e4d60000`-`e4d80000` and `e3411000` repaired at frames 60 and 120, a des
 differs, and 7 runs of 10 kept every checkpoint equal (59 to 96 each). The 3 others repaired two 256-byte blocks of
 the title's globals from the first checkpoint: see "Two slow games" below. Not seen in these runs, left too: an invalid operation's NaN is positive on arm64 and
 negative on x86, so a NaN the title stored would differ in one bit; flush-to-zero decides tininess before rounding on
-arm64, after on x86.
+arm64, after on x86. A third difference was not arithmetic: SSA's zlib calls ran on the system zlib on macOS and Linux
+and on miniz on Windows, which take different amounts of input per call (the game keeps that amount), so SSA's frontend
+loads went apart (#347): miniz is now used everywhere (`docs/engines/lux/zlib.md`).
 
 [V] **Two slow games.** Two runs of one x86-64 build under Rosetta, alone and without a session, differ from frame 21
 in two 256-byte blocks of the title's globals and nowhere else (1274 frames hashed every frame,
