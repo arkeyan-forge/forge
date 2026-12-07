@@ -294,6 +294,25 @@ namespace texpack
         return it != g_state.index.end() ? &it->second : nullptr;
     }
 
+    namespace
+    {
+        std::atomic<uint32_t> g_lookedUp{ 0 }, g_replaced{ 0 };
+    }
+
+    void NoteLookup(bool replaced)
+    {
+        g_lookedUp++;
+        g_replaced += replaced;
+    }
+
+    Use TakeUse() { return { g_lookedUp.exchange(0), g_replaced.exchange(0) }; }
+
+    void LogUse(const char* when)
+    {
+        if (Use use = TakeUse(); use.lookedUp != 0)
+            fprintf(stderr, "[texpack] %s: %u textures looked up, %u replaced\n", when, use.lookedUp, use.replaced);
+    }
+
     bool ShouldDump(uint64_t hash)
     {
         if (!g_state.dumping)

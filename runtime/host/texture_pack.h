@@ -58,6 +58,17 @@ namespace texpack
     // The replacement for a content hash, or null. Valid for the whole run.
     const Replacement* Find(uint64_t hash);
 
+    // The renderer's count of uploads looked up in the index: a run's log then says whether a pack is used at all.
+    void NoteLookup(bool replaced);
+    struct Use
+    {
+        uint32_t lookedUp = 0, replaced = 0;
+    };
+    // The counts since the last call, then zero.
+    Use TakeUse();
+    // "[texpack] <when>: N textures looked up, M replaced" with the counts TakeUse() takes, when anything was looked up.
+    void LogUse(const char* when);
+
     // True the first time `hash` is seen by Dump(): the renderer builds the file's data only then.
     bool ShouldDump(uint64_t hash);
     // Queues a file for the writer thread: `levels[0]` is the top level's rows, packed.

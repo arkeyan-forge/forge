@@ -17,6 +17,7 @@
 #include "host/input.h"
 #include "host/portal.h"
 #include "host/settings.h"
+#include "host/texture_pack.h"
 #include "host/toybox.h"
 #include "host/uwp/settings_file.h"
 #include "host/uwp/uwp.h"
@@ -507,6 +508,7 @@ namespace
                     PresentDisplayFrame(); // paced by vsync
             }
 
+            texpack::LogUse("at exit"); // before _Exit, which skips atexit handlers
             if (g_closed)
             {
                 netplay::Finish();

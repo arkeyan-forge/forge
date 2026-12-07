@@ -55,6 +55,10 @@ the game runs exactly as before (nothing is hashed). The pack is read at start-u
 The log says `[texpack] N replacement textures in <folder> (M invalid, K ignored; T ms)` for `textures-hd/`, then for
 `textures/`, and, for every file it can't use,
 why (`[texpack] ignored <file>: ...`). Such a file is skipped and the game's own texture is used.
+Whether a pack is used at all: `[texpack] before <level>: N textures looked up, M replaced` when a level starts (the
+uploads since the previous level) and `[texpack] at exit: ...` (since the last level). An upload counts when the
+texture could take a replacement (2D, one slice, a format a pack holds, not a render target or a texture the game
+rewrites every frame); M is how many of them a file of the index replaced.
 
 ## Formats
 
