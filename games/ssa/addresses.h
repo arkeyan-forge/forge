@@ -18,6 +18,11 @@
 #define GAME_HOOK_Ngl_SceneTraversal sub_82631098
 #define GAME_HOOK_Ngl_ListSubmit sub_822895E0
 #define GAME_HOOK_Heap_Free sub_828A25F8
+// A particle Action's scalar deleting destructor (r3 the Action, vtable 0x820BA99C), and the frame hand-off it waits
+// for (engines/lux/patches.cpp): nglListSend queues the frame, the ListSendModule job draws it.
+#define GAME_HOOK_Ngl_ListSend sub_829075F8
+#define GAME_HOOK_Ngl_ListSendModule sub_826320C8
+#define GAME_HOOK_Particle_ActionDelete sub_82261138
 
 // XMA (runtime/kernel/xma.cpp)
 #define GAME_HOOK_Xma1_Init sub_82503F40
