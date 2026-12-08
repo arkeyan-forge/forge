@@ -246,7 +246,17 @@ PPC_FUNC(__imp__XMsgStartIORequest)
 
     if (app != AchievementApp || message != WriteAchievements)
     {
-        fprintf(stderr, "[xmsg] app 0x%X message 0x%08X not supported\n", app, message);
+        // Each pair once: a title can repeat the same request every second, and players attach this log.
+        static std::pair<uint32_t, uint32_t> reported[16];
+        static size_t reportedCount;
+        const std::pair<uint32_t, uint32_t> request{ app, message };
+        std::lock_guard lock(g_lock);
+        if (reportedCount < std::size(reported) &&
+            std::find(reported, reported + reportedCount, request) == reported + reportedCount)
+        {
+            reported[reportedCount++] = request;
+            fprintf(stderr, "[xmsg] app 0x%X message 0x%08X not supported\n", app, message);
+        }
         ctx.r3.u64 = Failure;
         return;
     }
