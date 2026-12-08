@@ -35,7 +35,12 @@ Wwise (Lux)  --voices-->  XAudio2 (XDK) --render driver client--> kernel/audio.c
   device gets each frame's sound in one burst. Without a reserve, a burst a few ms late left it nothing to play; now
   12 frames of silence (~64 ms) go first whenever its queue is empty (an underrun on the debug screen, after the
   first), and a frame is dropped while it holds more than 24 (~128 ms, under the XAudio2 voice's 32 buffers), so the
-  sound does not drift late (`AudioOnlineSilenceBefore` in `host/audio.h`, `ArkeyanAudioReserveTest`).
+  sound does not drift late (`AudioOnlineSilenceBefore` in `host/audio.h`, `ArkeyanAudioReserveTest`). A late frame is
+  never made up (`netplay::FlipDue`), so each one used up part of that reserve until the next 64 ms hole: the playback
+  speed now follows the game instead (`AudioOnlineSpeed`, `HostAudioSetSpeed`: SDL's stream frequency ratio, XAudio2's
+  `SetFrequencyRatio`), 1% per frame the queue's level, smoothed over ~0.7 s, sits away from the 12-frame reserve, within
+  5%. A game a little slower than its target plays its sound a little slower and lower, with no gap; the silence and the
+  drop are left for a real stall (a load, a lost connection). The portal speaker's own output keeps the reserve rule.
 - `XAudioUnregisterRenderDriverClient` takes the client's **recursive** mutex, so a callback in progress finishes first (the
   console guarantees no callback outlives it; a client may unregister from its own callback).
 - `XAudioGetSpeakerConfig` -> `0x00010001` in 5.1, `0x00000001` in stereo (below); `XAudioGetVoiceCategoryVolume` -> 1.0f;

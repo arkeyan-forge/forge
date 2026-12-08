@@ -123,6 +123,12 @@ bool HostAudioActive() { return g_voice != nullptr; }
 
 speakers::Mode HostAudioLayout() { return g_layout; }
 
+void HostAudioSetSpeed(float speed)
+{
+    if (IXAudio2SourceVoice* voice = g_voice)
+        voice->SetFrequencyRatio(speed);
+}
+
 uint32_t HostAudioQueuedFrames()
 {
     IXAudio2SourceVoice* voice = g_voice;
