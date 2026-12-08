@@ -123,6 +123,27 @@ At 60 a vulture put in the ball's path leaves the ship in one hit (3 of 3). With
 been half as fast). Explosive crates break on contact whatever the rate (not through `Momentum`). Not checked [?]: Mac
 and Linux, online.
 
+## The Golden Arcade's Bounce ducks at 60 FPS (#407, 2026-12-08) [Imaginators] [V]
+Above 30 FPS the two `Room_2_Duck_Bounce_*` targets of the Golden Arcade's shooting gallery (`level_500`, Room 2) could
+not be broken (players' report: fine at 30). Each sits behind a wall and can only be hit by a shot passing just over it.
+A shot registers on a target's trigger when their Havok boxes overlap, and each step Havok sweeps a moving body's box
+over its motion for the step: at 60 the step is 1/60 s and the shot's box is half as long on the same path. At 30 the
+breaking shot's box reached the trigger's top by one unit of the 16-bit box; at 60 the same shot's box stopped one unit
+short. `games/imaginators/physics_box.cpp` (the box builder in `addresses.h`): above 30 FPS the builder gets a copy of
+the world's step data with a step of 1/30 s, so every moving body's box is the size it has at 30; positions and speeds
+still use the real step. Measured on Windows (scripted runs, the slingshot aimed by the stick):
+
+| | 30 FPS | 60 FPS, no fix | 60 FPS, now |
+|---|---|---|---|
+| The shot's box, x span (16-bit units) | 7-8 | 4-5 | 7.5-7.6 |
+| The shot's move per step (units) | about 100 | 47-50 | 47-50 (unchanged) |
+| `Bounce_Left` (aim 16.6, -21.0) | breaks (1 of 3 shots) | 0 of 48 | breaks on the first shot (2 runs) |
+| `Bounce_Right` (aim -16.6, the aim stepped up 0.7 at a time) | breaks in the first pass | 0 in 4 passes | breaks in the first pass (2 runs: at -19.6, at -21.0) |
+
+The other targets broke as before in the same sweeps (`Middle_Row_1` to `3`, both `Chompie`).
+Not checked [?]: other levels' triggers and moving bodies above 30 FPS (their boxes are now as at 30), Mac and Linux,
+online.
+
 ## Next
 1. The hub test in `tools/test_all.sh`.
 2. The hub at a locked 60 with the full-resolution scene (the GPU's cost, stream P); player 2's prompts; the parts' names in the
