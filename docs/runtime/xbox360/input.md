@@ -161,11 +161,13 @@ game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanGu
   10 s in play: the game reuses its lists, the pause menu takes the main menu's). A page is a list with `_hasFocus`, items and no
   placeable above it `_finalHidden` (bit 8; `_hidden`, bit 5, is not what the engine shows) or at alpha 0: a page under another
   keeps its focus but is hidden; when two are on screen, the newest wins. That is `MenuOpen` (kept 300 ms across a change of
-  page). The focused item is `_focusItem` (player 1's); a list showing fewer items than it holds (`_visibleItems`) counts as a
-  carousel. The focus moves and Accept as in Giants (`alchemymenu::Driver`), with the same log lines and `[menu] <n> Juice
-  lists (<ms>)` at each scan that finds a different number. Test: `ArkeyanJuiceMenuTest`,
-  `tools/regress/swapforce_menu_mouse.sh <disc>` (title to the tutorial with clicks and a hover, then a hover and a click on
-  OPTIONS in the pause menu). Back has no mouse button.
+  page). A list keeps each player's focus apart: `_hasFocus` is a byte per player, `_focusItem` an item per player; the page
+  is the first focused player's (a menu only Player 2 drives holds only Player 2's), and its focused item that player's. A
+  list showing fewer items than it holds (`_visibleItems`) counts as a carousel. The focus moves and Accept as in Giants
+  (`alchemymenu::Driver`), pressed on that player's controller, with the same log lines (`, player <n>` after the item count
+  for another player than the first) and `[menu] <n> Juice lists (<ms>)` at each scan that finds a different number.
+  Test: `ArkeyanJuiceMenuTest`, `tools/regress/swapforce_menu_mouse.sh <disc>` (title to the tutorial with clicks and a
+  hover, then a hover and a click on OPTIONS in the pause menu). Back has no mouse button.
 - **Gui menus** (SuperChargers, Imaginators; `engines/alchemy/gui_menu.{h,cpp}`, `gui_pointer.cpp`, started by
   `games/{superchargers,imaginators}/menus.cpp`): the Juice classes became the Gui ones (`igGuiList`, `igGuiPlaceable` with
   the same fields), but the menus no longer use the lists: the pages read as Juice lists hold no item and never the focus.

@@ -8,7 +8,7 @@
 
 namespace netplay
 {
-    inline constexpr uint16_t ProtocolVersion = 4;
+    inline constexpr uint16_t ProtocolVersion = 5;
     // 15 frames cover a round trip of about 470 ms at 60 FPS.
     inline constexpr uint32_t MaxInputDelay = 15;
     // Every Frames packet resends the frames the other side has not acknowledged yet. An acknowledgement takes a whole
@@ -114,6 +114,7 @@ namespace netplay
         std::array<FramePad, MaxFramesInFlight> pads{};
         uint8_t count = 0;
         bool menuOpen = false;
+        uint8_t pace = 0; // the sender's own pace check of its last three seconds, a SlowPc
         uint64_t eventAck = 0;
         PortalEvent event{};
         EndReason reason = EndReason::None;

@@ -156,6 +156,10 @@ namespace game
         std::span<const std::pair<uint32_t, uint32_t>> stateCheckSkips = {};
         // How our button pictures look in this game (host/glyphs.h, Look), the Toy Box's hints included.
         glyphs::Look glyphLook = glyphs::Look::Classic;
+        // True for the file whose open starts the load of a level or the front end (kernel/files.cpp OpenFile): the
+        // loading screen waits there until the pipeline list is built, so the level's first frames build none of it.
+        // nullptr: no wait but Giants' and Trap Team's (LevelOfFile LevelArcOfFile: their \level\<name>.arc).
+        bool (*LoadingFile)(std::string_view path) = nullptr;
     };
 
     // The adapter of the game being built, defined by games/<id>/adapter.cpp.

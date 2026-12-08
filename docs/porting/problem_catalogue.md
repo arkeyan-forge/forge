@@ -32,7 +32,7 @@ example [day1.md](day1.md)); the test-run rules and aids
 | x64 crash that arm64 hides | `divw`/`divd` by 0 or INT_MIN/-1 trap on x64 | divides return as on ARM64 | `patches/xenonrecomp.patch` | Xbox |
 | Fault at start on x86 only (Windows Giants under Wine): a jump-table load 4 GB off in `sub_821C7A70` | `switch (ctx.r11.u64)` on an index whose upper half is set by `addi` on a negative word (the game's `cmplwi` is 32-bit); undefined behaviour, arm64 hid it | `switch (ctx.rN.u32)` | `patches/xenonrecomp.patch` | Xbox |
 | Every `Read<float>` garbage, viewports 0,0,0,0 | `XenonUtils::ByteSwap(float)` converts numerically (D7) | swap bits | `memory.h` | Xbox |
-| SIGBUS / garbage host pc in `sub_829B71D0` (billboard render) | bad indirect target (freed particle Action?) not reproduced | guard: log and skip | `ArkeyanRecompLib/indirect_call_guard.h`, `indirect_call_guard.cpp` | Lux (cause ?) |
+| SIGBUS / garbage host pc in `sub_829B71D0` (billboard render), `[guard]` lines as a level unloads | a particle Action deleted by the game thread while the job still draws the frame sent before | the delete waits for the frames already sent to be drawn | `engines/lux/patches.cpp` | Lux |
 | HEAD crashes at main menu after an innocent change | stale prebuilt `libArkeyanRecompLib.a` | rebuild when `ppc/` changes | build | Xbox |
 | UWP `_setjmp` binds to a private CRT | translated code imports `_setjmp` | redirect to ucrtapp's | UWP build | Xbox |
 

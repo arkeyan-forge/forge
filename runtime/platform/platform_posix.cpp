@@ -6,7 +6,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
-#include <execinfo.h>
 #include <fcntl.h>
 #include <memory>
 #include <pthread.h>
@@ -15,6 +14,15 @@
 #include <sys/ucontext.h>
 #include <time.h>
 #include <unistd.h>
+// Bionic has backtrace() from Android 13 and memfd_create() from Android 11 only.
+#if !defined(__ANDROID__) || __ANDROID_API__ >= 33
+#define ARKEYAN_HAS_BACKTRACE 1
+#include <execinfo.h>
+#endif
+#if defined(__ANDROID__) && __ANDROID_API__ < 30
+#include <linux/memfd.h>
+#include <sys/syscall.h>
+#endif
 #if defined(__APPLE__)
 #include <mach/mach.h>
 #include <mach/mach_time.h>
@@ -182,8 +190,12 @@ namespace
         if (depth == 0)
         {
             // No frame record to walk (code built without frame pointers): ask the unwinder, from this handler.
+#ifdef ARKEYAN_HAS_BACKTRACE
             void* frames[64];
             backtrace_symbols_fd(frames, backtrace(frames, 64), STDERR_FILENO);
+#else
+            fprintf(stderr, "[crash] no frame record to walk\n");
+#endif
         }
 
         // Which guest function it was: the innermost recompiled one on the host stack, then its callers.
@@ -294,7 +306,9 @@ bool PlatformMapPrivate(uint8_t* address, size_t size)
 
 PlatformSharedMemory PlatformCreateSharedMemory(size_t size)
 {
-#ifdef __linux__
+#if defined(__ANDROID__) && __ANDROID_API__ < 30
+    int fd = int(syscall(__NR_memfd_create, "arkeyan", MFD_CLOEXEC));
+#elif defined(__linux__)
     int fd = memfd_create("arkeyan", MFD_CLOEXEC);
 #else
     // No memfd on macOS: a POSIX shared memory object, unlinked at once so nothing outlives the process.

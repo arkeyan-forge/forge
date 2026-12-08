@@ -37,6 +37,8 @@
 #include "shader_cache_literals.h"
 #include "compile_budget.h"
 #include "sha256.h"
+#include "kit_programs.h"
+#include "game_apk.h"
 #include "toolchain_fetch.h"
 #include "background_task.h"
 #include "version_resource.h"
@@ -58,6 +60,7 @@
 #include <set>
 #include <sstream>
 #include <string_view>
+#include <optional>
 #include <thread>
 
 namespace
@@ -80,7 +83,7 @@ namespace
         "e3ad77d117a4bea19a7a3b333341824d79a5a371004a10e25b8504e7b3047666", 190725905, 750,
         "bin/x86_64-w64-mingw32-clang++.exe" };
     constexpr const char* Exe = ".exe";
-#elif defined(__linux__)
+#elif defined(__linux__) && !defined(__ANDROID__)
     // zig's clang with its own libc++ and glibc stubs: no system compiler, headers or -dev package is needed, and
     // the game targets glibc 2.34 whatever the distribution (docs/tools/arkeyan-builder.md). The kit records the same version.
     constexpr const char* ZigVersion = "0.17.0";
@@ -241,6 +244,7 @@ namespace
         fs::path logo, scenes; // --logo <file.png>, --scenes <list.txt>: write those pictures (Pictures), no build
         std::string hdTextures; // --hd-textures <off|2x|auto>: the HD texture step (HdTextures); alone without --out
         bool editionReport = false; // --edition-report <disc>: print what the disc is (EditionReportCommand) and stop
+        fs::path apkKey; // --apk-key <file>: Android, the key that signs the game's APK (made there the first time)
     };
 
     struct Build
@@ -261,6 +265,12 @@ namespace
 
     // Per-game folder of a kit part: <kit>/<part>/<game id>/.
     fs::path GameDir(const Build& build, const char* part) { return build.options.kit / part / build.game.id; }
+
+    // A program the install runs: in the kit's bin/, or on Android beside Arkeyan-Builder (kit_programs.h).
+    fs::path KitProgramPath(const Build& build, const std::string& program)
+    {
+        return KitProgram(HostProgramLayout, build.options.kit, ExecutableDirectory(), program, Exe);
+    }
 
     // A command line as the freshness key sees it: the kit's folder (a new one for every update) written as <kit>.
     std::string CommandText(const Build& build, const std::vector<std::string>& args)
@@ -337,7 +347,7 @@ namespace
 
     // --- toolchain -------------------------------------------------------------------------------------------------
 
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     bool HasCompiler(const fs::path& root) { return fs::exists(root / Compiler.compiler); }
     bool ToolchainReady(const fs::path& root) { return HasCompiler(root) && fs::exists(root / "ssabuild-ready.txt"); }
 
@@ -465,7 +475,7 @@ namespace
     // Before the first compile: the compiler's download, if it was started; a failed download fails the install here.
     void WaitForToolchain(Build& build)
     {
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
         if (!build.toolchainTask)
             return;
         Log("waiting for the compiler download");
@@ -495,7 +505,15 @@ namespace
             Log("compiler: " + clang.string() + " (cross build)");
             return;
         }
-#ifdef __linux__
+#if defined(__ANDROID__)
+        // clang and lld ship beside Arkeyan-Builder in the app's native library folder (tools/android/build.sh).
+        fs::path clang = KitProgramPath(build, "clang");
+        if (!fs::exists(clang))
+            Fail("no compiler at " + clang.string() + ": reinstall the launcher");
+        build.vars["CXX"] = clang.string();
+        build.vars["LD"] = KitProgramPath(build, "lld-gnu-ld").string();
+        Log("compiler: " + clang.string());
+#elif defined(__linux__)
         if (build.kit["zig"] != ZigVersion)
             Fail("the kit was built with zig " + build.kit["zig"] + ", this Arkeyan-Builder uses " + ZigVersion);
         FindOrFetchToolchain(build);
@@ -971,8 +989,8 @@ namespace
         const std::string module = wii ? "\nelf=" + Sha256File(build.work / "disc" / "main.elf") +
                                              "\nmodule=" + Sha256File(build.work / "disc" / "ppc_module_link.h")
                                        : std::string();
-        const std::string base = DiscStamp(build) + "config=" + Sha256Text(config) + "\ntranslator=" +
-                                 Sha256File(build.options.kit / "bin" / (std::string("XenonRecomp") + Exe)) +
+        const std::string base = DiscStamp(build) + "config=" + Sha256Text(config) +
+                                 "\ntranslator=" + Sha256File(KitProgramPath(build, "XenonRecomp")) +
                                  "\ncontext=" + Sha256File(build.options.kit / "share" / "ppc_context.h") + module;
         const std::string inventory = wii ? WiiTranslationInventory(ppc) : std::string();
         const std::string expected = base + (wii ? "\nwii_translation=1\n" + inventory : KitStamp(build, ppc));
@@ -1012,9 +1030,8 @@ namespace
         RunOptions run;
         run.cwd = xenon;
         run.log = build.work / "logs" / "xenonrecomp.log";
-        int result = Run({ Slashes(build.options.kit / "bin" / (std::string("XenonRecomp") + Exe)),
-                             "config/" + build.game.toml, "ppc_context.h" },
-            run);
+        int result =
+            Run({ Slashes(KitProgramPath(build, "XenonRecomp")), "config/" + build.game.toml, "ppc_context.h" }, run);
         if (result != 0 || !fs::is_regular_file(xenon / "ppc" / "ppc_config.h") ||
             (wii && !fs::is_regular_file(xenon / "ppc" / "ppc_context.h")))
         {
@@ -1229,7 +1246,7 @@ namespace
         fs::path cache = build.work / "ppc" / "shader_cache.cpp";
         // The translator and shader_common.h decide the translated text; the compiled results are kept by the text's
         // hash (below), so a new translator redoes the translation but only compiles what changed.
-        fs::path xenos = build.options.kit / "bin" / (std::string("XenosRecomp") + Exe);
+        fs::path xenos = KitProgramPath(build, "XenosRecomp");
         // Only the streams the game reads are compiled: the AIR on macOS, the SPIR-V on Linux, the DXIL and the SPIR-V
         // on Windows. ARKEYAN_WINDOWS_SHADERS=1 adds Windows' two on another OS, for a cross build of a Windows kit from this
         // run's cache (a developer check); a player's install never sets it.
@@ -1267,12 +1284,8 @@ namespace
         // the same compilers only: the kit's DXC libraries (XenosRecomp checks shader_common.h itself).
         fs::path cacheStamp = shaders / "cache.txt";
         std::map<std::string, std::string> tools;
-        for (const auto& entry : fs::directory_iterator(build.options.kit / "bin"))
-        {
-            std::string file = Slashes(entry.path().filename());
-            if (file.find("XenonRecomp") == std::string::npos && file.find("XenosRecomp") == std::string::npos)
-                tools[file] = Sha256File(entry.path());
-        }
+        for (const fs::path& file : ShaderCompilerFiles(HostProgramLayout, build.options.kit, ExecutableDirectory()))
+            tools[Slashes(file.filename())] = Sha256File(file);
         std::string compilers;
         for (const auto& [name, sha] : tools)
             compilers.append(name).append("=").append(sha).append(",");
@@ -1688,6 +1701,7 @@ namespace
         fs::path res = build.options.kit / "res";
         const std::string& name = build.game.runtime; // passed as one argument, including spaces and apostrophes
         fs::path app = build.options.out / (name + ".app");
+        const bool android = build.platform == "android-arm64";
         fs::create_directories(build.options.out);
         GameIcon(build); // Linux needs the same window and shortcut icons too.
         if (build.macos)
@@ -1703,6 +1717,8 @@ namespace
             CopyTree(res / "fonts", contents / "Resources" / "fonts");
             build.exe = contents / "MacOS" / name;
         }
+        else if (android)
+            build.exe = build.work / "libgame.so"; // packed into the APK below (game_apk.h)
         else
         {
             CopyIfDifferent(res / "THIRD_PARTY_NOTICES.md", build.options.out / "THIRD_PARTY_NOTICES.md");
@@ -1765,6 +1781,29 @@ namespace
                 Fail("codesign failed");
             }
         }
+        if (android)
+        {
+            fs::path apk = build.options.out / (name + ".apk");
+            if (!fresh || !fs::exists(apk))
+            {
+                GameApk game{ build.game.id, build.game.name, KitValue(build, "game_version." + build.game.id),
+                    GameApkVersionCode(std::time(nullptr)), build.exe, build.options.kit / "android" / "classes.dex" };
+                if (!fs::is_regular_file(game.classesDex))
+                    Fail("the kit has no android/classes.dex: update the game tools");
+                try
+                {
+                    WriteGameApk(game, build.options.apkKey, apk);
+                }
+                catch (const std::exception& error)
+                {
+                    Fail(std::string("could not make the game's APK: ") + error.what());
+                }
+            }
+            WriteText(linkKey, key);
+            build.exe = apk;
+            Log(fresh ? "up to date" : Slashes(apk) + ": " + std::to_string(fs::file_size(apk) >> 20) + " MB");
+            return;
+        }
         arkeyan_builder::RemoveLegacyRuntime(build.game, build.options.out,
             build.macos                       ? ".app"
             : build.platform == "windows-x64" ? ".exe"
@@ -1783,6 +1822,33 @@ namespace
 
     // The game builds the Bink movie shaders at run time (they are in no archive): run it headless for a few seconds
     // with ARKEYAN_DUMP_SHADERS, keep the containers the cache lacks, then rebuild the cache with them.
+#ifdef __ANDROID__
+    constexpr bool InstalledGameRun = true;
+#else
+    constexpr bool InstalledGameRun = false;
+#endif
+
+    // Android: the movie pass's game, which the launcher started (@run-game), watched as Run watches a child: `run.poll`
+    // returning true asks it to quit through its press file. 0: it ended by itself; -3: asked to; -2: timed out.
+    int WatchInstalledGame(const RunOptions& run, const fs::path& presses, const fs::path& exited)
+    {
+        const auto start = std::chrono::steady_clock::now();
+        std::optional<std::chrono::steady_clock::time_point> quit;
+        while (!fs::exists(exited))
+        {
+            const auto now = std::chrono::steady_clock::now();
+            if (quit ? now - *quit > std::chrono::seconds(30) : now - start > std::chrono::seconds(run.timeoutSeconds))
+                return -2;
+            if (!quit && run.poll())
+            {
+                std::ofstream(presses, std::ios::binary | std::ios::app) << "quit\n";
+                quit = now;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        }
+        return quit ? -3 : 0;
+    }
+
     bool AddMovieShaders(Build& build)
     {
         Step("movies", "Adding the movie shaders");
@@ -1834,14 +1900,21 @@ namespace
         // run-time shaders come later (game.txt: Swap Force's loading screen, after the menus) gets an empty emulated
         // portal (without one it stops at "PORTAL DISCONNECTED") and presses, sent through ARKEYAN_PRESS_FILE once the game
         // has started (MoviePassClock).
+        // On Android the game is another app, which the launcher starts: its paths are absolute, and it always gets a
+        // press file, the only way to end it ("quit").
         const std::string portal = game.moviePortal.empty() ? "none" : game.moviePortal;
-        const std::string pressFile = game.moviePress.empty() ? "" : "presses.txt";
+        auto here = [&](const char* name) { return InstalledGameRun ? (movies / name).string() : std::string(name); };
+        const std::string pressFile = game.moviePress.empty() && !InstalledGameRun ? "" : "presses.txt";
+        const std::string dump = here("dump"), settings = here("settings.ini"), saves = here("saves"),
+                          collection = here("collection"), presses = pressFile.empty() ? "" : here("presses.txt"),
+                          data = here("data"), ini = here("none.ini"), runtimeLog = here("runtime.log");
         const std::pair<const char*, const char*> environment[] = { { "ARKEYAN_HEADLESS", "1" },
-            { "ARKEYAN_DUMP_SHADERS", "dump" }, { "ARKEYAN_SETTINGS", "settings.ini" }, { "ARKEYAN_SAVE_DIR", "saves" },
-            { "ARKEYAN_COLLECTION", "collection" }, { "ARKEYAN_PORTAL", portal.c_str() },
-            { "ARKEYAN_PORTAL_PLACE", "" }, { "SDL_AUDIO_DRIVER", "dummy" }, { "ARKEYAN_LAUNCHER_SHOTS", "" },
-            { "ARKEYAN_SKIP_MOVIES", "" }, { "ARKEYAN_PRESS", "" }, { "ARKEYAN_PRESS_FILE", pressFile.c_str() },
-            { "ARKEYAN_DATA", "data" }, { "ARKEYAN_LAUNCHER_INI", "none.ini" }, { "ARKEYAN_LOG", "runtime.log" } };
+            { "ARKEYAN_DUMP_SHADERS", dump.c_str() }, { "ARKEYAN_SETTINGS", settings.c_str() },
+            { "ARKEYAN_SAVE_DIR", saves.c_str() }, { "ARKEYAN_COLLECTION", collection.c_str() },
+            { "ARKEYAN_PORTAL", portal.c_str() }, { "ARKEYAN_PORTAL_PLACE", "" }, { "SDL_AUDIO_DRIVER", "dummy" },
+            { "ARKEYAN_LAUNCHER_SHOTS", "" }, { "ARKEYAN_SKIP_MOVIES", "" }, { "ARKEYAN_PRESS", "" },
+            { "ARKEYAN_PRESS_FILE", presses.c_str() }, { "ARKEYAN_DATA", data.c_str() },
+            { "ARKEYAN_LAUNCHER_INI", ini.c_str() }, { "ARKEYAN_LOG", runtimeLog.c_str() } };
         std::vector<std::string> previous; // the caller's values, put back after the run
         // Each name's other spellings (ARKEYAN_X, SSA_X, ARKEYAN_LAUNCHER_X...) go too: the game reads them before or after it,
         // and a launcher passes its test variables on under them (a screenshot folder there made the game skip the pass).
@@ -1860,6 +1933,30 @@ namespace
 
         if (!pressFile.empty())
             WriteText(movies / pressFile, "");
+        const fs::path exited = movies / "exited.txt";
+        if (InstalledGameRun)
+        {
+            std::vector<std::pair<std::string, std::string>> set;
+            for (const auto& [name, value] : environment)
+                if (*value != '\0')
+                    set.emplace_back(name, value);
+            const std::string request = GameRunRequest(
+                build.exe.string(), GameApkPackage(game.id), { build.options.iso.string() }, set, exited.string());
+            if (request.empty())
+                Fail("a path of the movie pass holds a line break");
+            WriteText(movies / "run.txt", request);
+            Log("the launcher installs the game and runs it once to collect the shaders it builds at run time");
+            Emit("run-game", Slashes(movies / "run.txt"));
+            // The player taps "Install" first (and grants the game its storage on a first start): the clock starts
+            // with the game's log.
+            const auto asked = std::chrono::steady_clock::now();
+            while (!fs::exists(movies / "runtime.log"))
+            {
+                if (fs::exists(exited) || std::chrono::steady_clock::now() - asked > std::chrono::minutes(15))
+                    Fail("the movie pass: the game did not start; install incomplete, retry the install");
+                std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            }
+        }
         const auto launch = std::chrono::steady_clock::now();
         MoviePassClock clock(game.moviePress, launch);
         MoviePassClock::State stopped = MoviePassClock::State::Running;
@@ -1867,7 +1964,7 @@ namespace
         uint64_t logRead = 0;
         RunOptions run;
         run.cwd = movies;
-        run.log = movies / "game.log";
+        run.log = movies / (InstalledGameRun ? "runtime.log" : "game.log");
         // A safety net only: the poll ends the run at the clock's limits.
         run.timeoutSeconds = int((MoviePassClock::StartLimit + MoviePassClock::Window).count()) + 30;
         run.poll = [&]() {
@@ -1904,8 +2001,14 @@ namespace
             // The movie shaders come together when the first movie starts: give the rest a few seconds.
             return firstNew != std::chrono::steady_clock::time_point{} && now - firstNew > std::chrono::seconds(8);
         };
-        Log("running the game headless to collect the shaders it builds at run time");
-        int result = Run({ ShortPath(build.exe), ShortPath(build.options.iso) }, run);
+        int result;
+        if (InstalledGameRun)
+            result = WatchInstalledGame(run, movies / pressFile, exited);
+        else
+        {
+            Log("running the game headless to collect the shaders it builds at run time");
+            result = Run({ ShortPath(build.exe), ShortPath(build.options.iso) }, run);
+        }
         for (size_t i = 0; i < std::size(environment); i++)
             SetEnv(environment[i].first, previous[i]);
         for (const auto& [alias, value] : older)
@@ -2253,7 +2356,7 @@ namespace
     {
         fprintf(stderr,
             "usage: Arkeyan-Builder --iso <disc image> --out <game dir> [--kit <kit dir>] [--jobs N] "
-            "[--toolchain <dir>] [--icon-only] [--hd-textures off|2x|auto]\n"
+            "[--toolchain <dir>] [--icon-only] [--hd-textures off|2x|auto] [--apk-key <file>]\n"
             "       Arkeyan-Builder --iso <disc image> --menu-music <file.wav> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --iso <disc image> --logo <file.png>|--scenes <list.txt> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --iso <disc image> --hd-textures off|2x|auto [--kit <kit dir>] [--jobs N]\n"
@@ -2289,6 +2392,8 @@ int main(int argc, char** argv)
             options.kit = PathFromUtf8(argv[++i]);
         else if (arg == "--toolchain" && hasValue)
             options.toolchain = PathFromUtf8(argv[++i]);
+        else if (arg == "--apk-key" && hasValue)
+            options.apkKey = PathFromUtf8(argv[++i]);
         else if (arg == "--icon-only")
             options.iconOnly = true;
         else if (arg == "--menu-music" && hasValue)
@@ -2331,6 +2436,8 @@ int main(int argc, char** argv)
         options.kit = fs::absolute(options.kit);
         if (!options.toolchain.empty())
             options.toolchain = fs::absolute(options.toolchain);
+        if (!options.apkKey.empty())
+            options.apkKey = fs::absolute(options.apkKey);
         if (!fs::is_regular_file(options.iso) && !fs::is_regular_file(options.iso / "gamedata.manifest"))
             Fail("no disc image at " + Slashes(options.iso));
         build.kit = ReadKeyValues(options.kit / "kit.txt");
@@ -2345,6 +2452,8 @@ int main(int argc, char** argv)
         bool native = build.platform == "windows-x64";
 #elif defined(__APPLE__)
         bool native = build.macos;
+#elif defined(__ANDROID__)
+        bool native = build.platform == "android-arm64";
 #elif defined(__linux__) && defined(__x86_64__)
         bool native = build.platform == "linux-x64";
 #else
@@ -2413,6 +2522,8 @@ int main(int argc, char** argv)
             return 0;
         }
         build.vars["GAME"] = build.game.id;
+        if (build.platform == "android-arm64" && options.apkKey.empty())
+            Fail("an Android game needs --apk-key <file>: the key that signs its APK");
         PrepareToolchain(build);
         if (build.game.platform == "wii")
         {

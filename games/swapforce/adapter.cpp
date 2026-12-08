@@ -118,10 +118,13 @@ namespace
     // Its in-game cutscenes orbit the camera at 0.3-0.5 of the picture a frame: no frame made between such frames.
     constexpr float FrameGenerationCutShift = 0.25f;
 
+    // Every zone load opens it (2-3 times), the menu background's too: the loading wait (kernel/files.cpp OpenFile).
+    bool LoadingFile(std::string_view path) { return path == "\\archives\\common_ents_zone.pak"; }
+
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, swapforce::SetVoiceLanguage, GlyphTextures,
         IntroMovies, false, nullptr, {}, GlyphImages, true, { 1280, 720 }, AlchemySetNightmareFromStart, nullptr, 0, {},
         InputRows, MouseDefaults, MenuLevels, 0, {}, 0, {}, FrameGeneration, SceneMotionLayers, FrameGenerationCutShift,
-        juicemenu::MenuOpen, true };
+        juicemenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

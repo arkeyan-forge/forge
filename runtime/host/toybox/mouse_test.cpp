@@ -7,6 +7,7 @@ namespace
 {
     std::vector<std::string> g_calls;
 }
+const char* ToyboxGameId() { return "test"; }
 void toybox::Model::Run(Command command) { g_calls.push_back("run=" + std::to_string(int(command))); }
 void toybox::Model::FocusCell(int cell, bool)
 {

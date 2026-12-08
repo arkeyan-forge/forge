@@ -267,12 +267,14 @@ namespace
             CHECK(!mixed.IsHeld(g));
     }
 
-    // A real portal whose toy can refuse writes (a toy lifted halfway, a worn tag): each 'W' fails while `failWrites` is set.
+    // A real portal whose toy can refuse writes (a toy lifted halfway, a worn tag): each 'W' fails while `failWrites` is set,
+    // and each 'Q' until `refuseReadsUntil` (a toy just put on that is not ready yet).
     class FlakyHardware final : public PortalBackend
     {
     public:
         explicit FlakyHardware(EmulatedPortal& portal) : m_portal(portal) {}
         bool failWrites = false;
+        std::chrono::steady_clock::time_point refuseReadsUntil{};
         const char* Name() const override { return "test"; }
         bool IsConnected() override { return true; }
         bool Write(const uint8_t* command, size_t size) override
@@ -280,6 +282,11 @@ namespace
             if (failWrites && size >= 3 && command[0] == 'W')
             {
                 m_failed.push_back({ 'W', 0x01, command[2] });
+                return true;
+            }
+            if (size >= 3 && command[0] == 'Q' && std::chrono::steady_clock::now() < refuseReadsUntil)
+            {
+                m_failed.push_back({ 'Q', 0x01, command[2] });
                 return true;
             }
             return m_portal.Write(command, size);
@@ -380,6 +387,14 @@ namespace
         }
     }
 
+    // Polls for that long: a refused command is asked again after the mixed portal's 250 ms wait.
+    void PollFor(PortalBackend& portal, std::chrono::milliseconds time)
+    {
+        const auto end = std::chrono::steady_clock::now() + time;
+        while (std::chrono::steady_clock::now() < end)
+            Poll(portal, 10);
+    }
+
     std::vector<uint8_t> BlockOf(EmulatedPortal& portal, int slot, int block)
     {
         std::vector<uint8_t> answer = Ask(portal, { 'Q', uint8_t(0x10 | slot), uint8_t(block) }, 'Q');
@@ -438,7 +453,7 @@ namespace
         write[2] = 10;
         written = AskWith(mixed, write, 'W');
         CHECK(written.size() >= 3 && written[1] == 0x10 && copies.saved[10 * FigureBlockSize] == 0x5A);
-        Poll(mixed, 1500);
+        PollFor(mixed, std::chrono::milliseconds(1500));
         CHECK(copies.Wrote(10, false) && !copies.Wrote(10, true) && BlockOf(real, 0, 10).at(0) != 0x5A);
         flaky.failWrites = false;
         // Block 0 and the sector trailers are never written.
@@ -476,6 +491,19 @@ namespace
         write[2] = 12;
         AskWith(mixed, write, 'W');
         CHECK(BlockOf(real, 0, 12).at(0) == 0x5A && copies.saves == 2);
+        real.Remove(0);
+        Poll(mixed, 50);
+
+        // A toy that refuses its first reads for a moment is still read whole: its copy is played, the changes made to
+        // the copy reach it (issue #526: the tries ran out in a few milliseconds and the toy was played without a copy).
+        copies.next = {};
+        copies.next.kind = RealCopies::Plan::Kind::Play;
+        const size_t placedBefore = copies.placed.size();
+        flaky.refuseReadsUntil = std::chrono::steady_clock::now() + std::chrono::milliseconds(150);
+        CHECK(real.Place(toy, {}) == 0);
+        PollFor(mixed, std::chrono::milliseconds(600));
+        CHECK(WaitArrival(mixed, 0, stray) || mixed.IsRealSlot(0));
+        CHECK(copies.placed.size() == placedBefore + 1 && copies.placed.back() == toy && mixed.IsRealSlot(0));
     }
 
     // A dump in the temporary folder, named per run: two checkouts' runs at once must not share it.

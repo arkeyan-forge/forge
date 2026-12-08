@@ -24,6 +24,10 @@
 #ifdef __APPLE__
 #include <sys/sysctl.h>
 #endif
+#ifdef __ANDROID__
+#include "host/android_device.h"
+#include <sys/system_properties.h>
+#endif
 #if defined(__x86_64__) || defined(_M_X64)
 #include <cpuid.h>
 #endif
@@ -142,6 +146,29 @@ namespace
         size_t begin = name.find_first_not_of(' ');
         return begin == std::string::npos ? "unknown" : name.substr(begin);
     }
+
+#ifdef __ANDROID__
+    std::string Property(const char* name)
+    {
+        char value[PROP_VALUE_MAX] = {};
+        return __system_property_get(name, value) > 0 ? value : "";
+    }
+
+    void LogDevice()
+    {
+        const androiddevice::Properties properties{ .manufacturer = Property("ro.product.manufacturer"),
+            .model = Property("ro.product.model"),
+            .release = Property("ro.build.version.release"),
+            .sdk = Property("ro.build.version.sdk"),
+            .socManufacturer = Property("ro.soc.manufacturer"),
+            .socModel = Property("ro.soc.model"),
+            .board = Property("ro.board.platform"),
+            .vulkan = Property("ro.hardware.vulkan"),
+            .ramMB = SDL_GetSystemRAM() };
+        for (const std::string& line : androiddevice::Lines(properties))
+            fprintf(stderr, "[device] %s\n", line.c_str());
+    }
+#endif
 }
 
 std::string LogPath() { return g_path; }
@@ -213,6 +240,9 @@ void LogHeader(const RuntimeSettings& settings)
     fprintf(stderr, "[system] %s\n", SystemOsName());
     fprintf(stderr, "[system] CPU %s, %d logical cores, AVX %s, AVX2 %s; %d MB RAM\n", SystemCpuName(),
         SDL_GetNumLogicalCPUCores(), SDL_HasAVX() ? "yes" : "no", SDL_HasAVX2() ? "yes" : "no", SDL_GetSystemRAM());
+#ifdef __ANDROID__
+    LogDevice();
+#endif
     fprintf(stderr, "[settings] %s\n", DescribeSettings(settings).c_str());
 }
 

@@ -1,6 +1,6 @@
 #include "host/toybox.h"
+#include "host/toybox_host.h"
 #include "gpu/gpu.h"
-#include "d3d/ultrawide.h"
 #include "host/art/game_art.h"
 #include "host/collection/presence.h"
 #include "host/gamemenu.h"
@@ -144,9 +144,9 @@ namespace
         // This game's portraits (and Imaginators' part names) from the player's disc, cached in its data folder
         // (docs/runtime/host/game_art.md).
         art::Extraction found = art::Extract(
-            ARKEYAN_GAME_ID, art::ReadFrom(g_disc), {}, art::Portraits | art::PartNames | art::Icons | art::Hats);
+            ToyboxGameId(), art::ReadFrom(g_disc), {}, art::Portraits | art::PartNames | art::Icons | art::Hats);
         fprintf(stderr, "[toybox] %d portraits in %s%s\n", found.portraits,
-            art::PortraitFolder(ARKEYAN_GAME_ID).string().c_str(), found.partNames ? ", the parts' names read" : "");
+            art::PortraitFolder(ToyboxGameId()).string().c_str(), found.partNames ? ", the parts' names read" : "");
     }
 
     // `player`: who opened it (0 or 1), -1 when it opened by itself.
@@ -254,7 +254,7 @@ namespace
         uint64_t now = SDL_GetTicksNS();
         if (!down && key.key == SDLK_F3 && g_f3Held.exchange(false))
         {
-            if (!g_f3Combo && !model.open)
+            if (!g_f3Combo && !model.open && ToyboxHasGameMenu())
             {
                 model.OpenMenu(); // the F3 menu (docs/runtime/host/gamemenu.md)
                 g_owner.player = g_owner.keyboard;
@@ -844,7 +844,7 @@ namespace
 
 void ToyboxInit(SDL_Window* window)
 {
-    if (window == nullptr || !PortalIsConnected() && !PortalIsEmulated())
+    if (window == nullptr || (!PortalIsConnected() && !PortalIsEmulated()))
     {
         // A real portal may still be plugged in later: the Toy Box follows it when it is.
         if (window == nullptr)
@@ -862,7 +862,7 @@ void ToyboxInit(SDL_Window* window)
     g_enabled = true;
     LoadScript();
     // The launcher's Toy Box window talks to this game (host/toybox_remote.h).
-    toyboxremote::Start(PortalSessionFolder(), ARKEYAN_GAME_ID);
+    toyboxremote::Start(PortalSessionFolder(), ToyboxGameId());
     fprintf(stderr,
         "[toybox] hold %s or View: quick swap wheel; %s or View + Y: the Toy Box; F3 or View + Start: the game menu\n",
         SDL_GetScancodeName(g_keys.tab ? SDL_SCANCODE_TAB : g_keys.open), SDL_GetScancodeName(g_keys.open));
@@ -1028,7 +1028,7 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
         {
             if (shortcut.toybox)
                 OpenToybox(Screen::Home, SeatOf(user), user);
-            else if (shortcut.menu)
+            else if (shortcut.menu && ToyboxHasGameMenu())
             {
                 model.OpenMenu();
                 g_owner.player = user;
@@ -1234,12 +1234,14 @@ static void FollowPrompt(toybox::Model& model)
     char askedId[24] = "";
     if (asked.kind == portalprompt::Kind::Player)
         snprintf(askedId, sizeof(askedId), "%s%d", asked.vehicle ? "vehicle" : "p", asked.player);
-    const bool playing = !game::InMenuLevel() && !ultrawide::MoviePlaying();
+    const bool playing = !game::InMenuLevel() && !ToyboxMoviePlaying();
     model.askedSeat = -1;
     for (size_t i = 0; i < model.seats.size(); i++)
     {
         const toybox::SeatState& s = model.seats[i];
         g_inPlay.Update(i, { s.path, s.placedAt, !s.waiting && !s.physical, s.seat.id == askedId, playing }, now);
+        if (model.mixed && s.physical && s.seat.player > 0)
+            g_inPlay.RealToy();
         if (s.seat.id == askedId)
             model.askedSeat = int(i);
     }
@@ -1276,7 +1278,12 @@ static void FollowPrompt(toybox::Model& model)
         {
             if (model.seats[i].seat.id != id)
                 continue;
-            if (!model.seats[i].path.empty() && !g_inPlay.Played(i))
+            if (!model.seats[i].path.empty() && g_inPlay.RealToyThisLevel())
+                fprintf(stderr,
+                    "[toybox] player %d: a real toy is in this level, the game's players may not be the seats: "
+                    "not out of health\n",
+                    appeared.player);
+            else if (!model.seats[i].path.empty() && !g_inPlay.Played(i))
                 fprintf(stderr, "[toybox] player %d's figure has not played in this level yet: not out of health\n",
                     appeared.player);
             else if (model.MarkOutOfHealth(int(i), appeared.defeated))
@@ -1611,6 +1618,8 @@ void ToyboxSetKeys(const std::string (&keys)[3], bool tab)
 std::string ToyboxWheelKeyName()
 {
     SDL_Scancode code = g_keys.tab ? SDL_SCANCODE_TAB : g_keys.open;
+    if (code == SDL_SCANCODE_UNKNOWN)
+        return {};
     const char* name = SDL_GetKeyName(SDL_GetKeyFromScancode(code, SDL_KMOD_NONE, false));
     return name != nullptr && *name != 0 ? name : SDL_GetScancodeName(code);
 }

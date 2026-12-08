@@ -30,7 +30,8 @@ namespace profiles
         const std::function<const char*(const char*)>& lookup, std::string_view drawnAccents = {});
 
     // The profiles of this run, read from the environment on the first call with the accents the game's font draws
-    // (game::Adapter::nameAccents). Defined in kernel/xam_user.cpp, which serves them to the game.
+    // (game::Adapter::nameAccents). Defined in kernel/xam_user.cpp, which serves them to the game (another host: the
+    // Toy Box's default, host/toybox_host/profiles.cpp).
     const std::array<Profile, 2>& Current();
 
     // The profile a pad gets when its player signs in from the game's sign-in UI: signed in, "Player" or "Player 2",

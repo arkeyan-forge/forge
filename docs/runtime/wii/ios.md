@@ -45,9 +45,15 @@ emulated portal with the SuperChargers portal's id, and `none` leaves no device.
 working folder. Each place or remove rewrites its `<slot> <path>` lines for the launcher. `ARKEYAN_PORTAL_PLACE`, even
 empty, overrides that state: comma-separated paths or names in `ARKEYAN_COLLECTION` (else `ARKEYAN_FIGURES`, else the data
 root's `Collection`). `new:<toy>[:<variant>]` creates a never-played figure there once and places it; the toy type is
-decimal, the variant hexadecimal, and an existing `new_<toy>[_<VARIANT>].sky` keeps its progress.
-`ArkeyanWiiPortalSessionTest` checks restoration, slots, malformed files, startup overrides, creation and rewrites
-in a scratch folder. The ioctls: 6 GetVersion
+decimal, the variant hexadecimal, and an existing `new_<toy>[_<VARIANT>].sky` keeps its progress. While the game
+runs, the emulated portal's figures change through the Xbox host's portal functions (`host/portal.h`, in
+`wii/portal.cpp`): place in a slot, swap several slots together, remove, clear, and F7 / F8 (`[input] key_toybox_add`,
+`key_toybox_clear`), the collection's next figure and every figure off, from `wii::video::Pump`. What the title sent and
+read is noted on the way (`PortalTraffic`, `host/portal_traffic.h`, shared with the Xbox host) for `PortalSeen`,
+`PortalLight` and `PortalResets`. No online play, mixed portal or copies of real toys on this host: those functions
+answer "none", and a real portal's seats are never changed. `ArkeyanWiiPortalSessionTest` checks restoration, slots,
+malformed files, startup overrides, creation, rewrites, the portal functions, the traffic and the keys in a scratch
+folder. The ioctls: 6 GetVersion
 (`0x00040001`, the only version the library takes); 0 GetDeviceChange (1536 bytes: for an attached portal one entry of
 68 bytes, its size, the device number 0, then the USB device, configuration, interface and two endpoint descriptors,
 each padded to 4 bytes, vendor `0x1430`, product `0x0150`, endpoints `0x81` in and `0x02` out; then `0xFFFFFFFF`): the

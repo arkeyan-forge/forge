@@ -28,7 +28,7 @@ endif()
 # Optional disc-derived icon family, generated locally by Arkeyan-Builder --icon-only. Never checked in.
 set(ARKEYAN_GAME_ICON_DIR "${CMAKE_SOURCE_DIR}/private/${ARKEYAN_GAME}/icon" CACHE PATH "Local game_icon.png/.ico/.icns folder")
 
-add_executable(ArkeyanRuntime
+set(ARKEYAN_RUNTIME_SOURCES
     apu/xma_context.cpp
     d3d/bink_display.cpp
     d3d/capture.cpp
@@ -62,7 +62,6 @@ add_executable(ArkeyanRuntime
     host/display.cpp
     host/dds.cpp
     host/glyphs.cpp
-    host/glyph_draw.cpp
     host/glyph_models.cpp
     host/glyph_assets.cpp
     host/texture_pack.cpp
@@ -71,8 +70,6 @@ add_executable(ArkeyanRuntime
     ${ARKEYAN_ART_SOURCES}
     host/input.cpp
     host/player_devices.cpp
-    host/pad_map.cpp host/toybox/pad_bindings.cpp
-    host/mouse.cpp
     host/mouse_input.cpp
     host/sdl_hints.cpp
     host/launcher.cpp
@@ -81,13 +78,11 @@ add_executable(ArkeyanRuntime
     host/portable.cpp
     host/xex_title.cpp
     host/collection/achievements.cpp
-    host/collection/presence.cpp
     host/collection/chests.cpp
     host/log.cpp
     host/gamemenu.cpp
     host/gamemenu_debug.cpp
     host/machine_state.cpp
-    host/commands.cpp
     host/report.cpp
     host/portal.cpp
     host/portal_adpcm.cpp
@@ -95,25 +90,12 @@ add_executable(ArkeyanRuntime
     host/portal_emulated.cpp
     host/portal_identity.cpp
     host/portal_mixed.cpp
-    host/portal_prompt.cpp
     host/portal_speaker.cpp
+    host/portal_traffic.cpp
     host/portal_hid.cpp
     host/portal_usb.cpp
     host/windows_devices.cpp
-    host/profiles.cpp
-    host/settings.cpp
-    host/window_size.cpp
-    host/toybox.cpp
-    host/toybox/add_list.cpp
-    host/toybox/draw.cpp
-    host/toybox/grid.cpp
-    host/toybox/menu.cpp
-    host/toybox/model.cpp
-    host/toybox/trap_villain.cpp
-    host/toybox/version_game.cpp
-    host/toybox_link.cpp
-    host/toybox_remote.cpp
-    host/toybox_socket.cpp
+    host/toybox_host_xbox.cpp
     kernel/files.cpp
     kernel/imports_giants.cpp
     kernel/imports_swapforce.cpp
@@ -142,7 +124,17 @@ add_executable(ArkeyanRuntime
     kernel/xconfig.cpp
     kernel/xma.cpp
     kernel/xmp.cpp)
-set_target_properties(ArkeyanRuntime PROPERTIES OUTPUT_NAME "${ARKEYAN_RUNTIME_NAME}")
+# Android: SDL's activity loads the runtime as libmain.so and calls its SDL_main (main.cpp).
+if(ANDROID)
+    add_library(ArkeyanRuntime SHARED ${ARKEYAN_RUNTIME_SOURCES})
+else()
+    add_executable(ArkeyanRuntime ${ARKEYAN_RUNTIME_SOURCES})
+endif()
+if(ANDROID)
+    set_target_properties(ArkeyanRuntime PROPERTIES OUTPUT_NAME main)
+else()
+    set_target_properties(ArkeyanRuntime PROPERTIES OUTPUT_NAME "${ARKEYAN_RUNTIME_NAME}")
+endif()
 if(NOT ARKEYAN_KIT_BUILD)
     if(WIN32)
         string(REPLACE "." "," ARKEYAN_GAME_VERSION_PARTS "${ARKEYAN_GAME_VERSION}.0")
@@ -224,8 +216,7 @@ if(ARKEYAN_EDITION)
     list(PREPEND ARKEYAN_GAME_INCLUDES ${ARKEYAN_GAME_DIR}/editions/${ARKEYAN_EDITION})
 endif()
 set_property(SOURCE ${ARKEYAN_ENGINE_SOURCES} ${ARKEYAN_GAME_SOURCES} APPEND PROPERTY INCLUDE_DIRECTORIES ${ARKEYAN_GAME_INCLUDES})
-# Button glyphs are drawn with the embedded Bungee (embedded_fonts.cpp, below) and stb_truetype (stb_impl.cpp).
-target_sources(ArkeyanRuntime PRIVATE host/stb_impl.cpp)
+# Button glyphs are drawn with the embedded Bungee and stb_truetype (ArkeyanGlyphDraw, below).
 target_include_directories(ArkeyanRuntime SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb) # stb's warnings are not ours
 if(ARKEYAN_UWP)
     # Xbox present test (tools/xbox/presenttest): a small separate package, built on request.
@@ -234,7 +225,8 @@ if(ARKEYAN_UWP)
     target_link_libraries(ArkeyanPresentTest PRIVATE plume)
     target_link_options(ArkeyanPresentTest PRIVATE -municode)
 endif()
-target_link_libraries(ArkeyanRuntime PRIVATE ArkeyanRecompLib ArkeyanRecompGpu ArkeyanXenonUtils fmt::fmt SDL3::SDL3-static libzstd_static)
+# The Toy Box's libraries first, so that each library is named once on the link line (macOS's linker warns).
+target_link_libraries(ArkeyanRuntime PRIVATE ArkeyanToybox ArkeyanGlyphDraw ArkeyanRecompLib ArkeyanRecompGpu ArkeyanXenonUtils fmt::fmt SDL3::SDL3-static libzstd_static)
 # ppc_context.h and ppc_config.h are XenonRecomp's output: system headers here, so their warnings stay out of ours. System
 # directories come after every -I one, so XenonUtils (which has its own ppc_context.h) is one too, after the game's.
 target_include_directories(ArkeyanRuntime SYSTEM PRIVATE ${ARKEYAN_PPC_DIR} ${ARKEYAN_XENON_UTILS})
@@ -257,9 +249,9 @@ function(arkeyan_layout_record target)
     endif()
 endfunction()
 arkeyan_layout_record(ArkeyanRuntime)
-# Linux's C library has its own byteswap.h, found before a SYSTEM directory. The executable's functions go in its
-# dynamic symbol table so that a fault report names the recompiled function (dladdr), as on macOS.
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+# Linux's C library has its own byteswap.h, found before a SYSTEM directory (Android's too). The executable's functions
+# go in its dynamic symbol table so that a fault report names the recompiled function (dladdr), as on macOS.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
     target_compile_options(ArkeyanRuntime PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
     set_target_properties(ArkeyanRuntime PROPERTIES ENABLE_EXPORTS ON)
 endif()
@@ -280,8 +272,39 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/embedded_fonts.cpp
         -DOUTPUT=${CMAKE_CURRENT_BINARY_DIR}/embedded_fonts.cpp -P ${CMAKE_SOURCE_DIR}/cmake/embed_fonts.cmake
     DEPENDS ${CMAKE_SOURCE_DIR}/cmake/embed_fonts.cmake ${ARKEYAN_OUTFIT_BOLD} ${ARKEYAN_OUTFIT_SEMIBOLD} ${ARKEYAN_BUNGEE}
     COMMENT "Embedding the Toy Box fonts")
-target_sources(ArkeyanRuntime PRIVATE host/imgui_software.cpp ${CMAKE_CURRENT_BINARY_DIR}/embedded_fonts.cpp)
-target_link_libraries(ArkeyanRuntime PRIVATE imgui)
+# The button pictures' drawing and the embedded fonts, shared by the Toy Box and the Wii host's glyphs.
+add_library(ArkeyanGlyphDraw STATIC host/glyph_draw.cpp host/stb_impl.cpp ${CMAKE_CURRENT_BINARY_DIR}/embedded_fonts.cpp)
+target_include_directories(ArkeyanGlyphDraw PUBLIC .)
+target_include_directories(ArkeyanGlyphDraw SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb
+    ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
+target_link_libraries(ArkeyanGlyphDraw PRIVATE SDL3::SDL3-static)
+arkeyan_quality(ArkeyanGlyphDraw)
+# The Toy Box as a library, with the host pieces it uses (docs/runtime/host/figures.md, "Code"):
+# every host links it. What it needs of the host (host/toybox_host.h) comes from that host, or from ArkeyanToyboxHost's
+# offline defaults (no online session, no F3 menu, no game adapter); the Xbox host defines it all and links only
+# ArkeyanToybox.
+add_library(ArkeyanToybox STATIC host/toybox.cpp host/toybox/add_list.cpp host/toybox/draw.cpp host/toybox/grid.cpp
+    host/toybox/menu.cpp host/toybox/model.cpp host/toybox/pad_bindings.cpp host/toybox/trap_villain.cpp
+    host/toybox/version_game.cpp host/toybox_link.cpp host/toybox_remote.cpp host/toybox_socket.cpp
+    host/imgui_software.cpp host/commands.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/mouse.cpp
+    host/profiles.cpp host/collection/presence.cpp host/portal_prompt.cpp)
+target_include_directories(ArkeyanToybox PUBLIC .)
+# The collection, the art and the disc (ArkeyanHostFiles) come from the host: the Xbox host compiles its own.
+target_link_libraries(ArkeyanToybox PUBLIC ArkeyanGlyphDraw ArkeyanRecompGpu ArkeyanNetplay fmt::fmt imgui SDL3::SDL3-static)
+target_include_directories(ArkeyanToybox SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb)
+arkeyan_quality(ArkeyanToybox)
+add_library(ArkeyanToyboxHost STATIC host/toybox_host/game.cpp host/toybox_host/gamemenu.cpp host/toybox_host/input.cpp
+    host/toybox_host/language.cpp host/toybox_host/netplay.cpp host/toybox_host/profiles.cpp host/toybox_host/video.cpp)
+# Headers only: a host names ArkeyanToybox first, then ArkeyanToyboxHost, so that a linker reading each library once
+# finds the defaults after the Toy Box's calls to them.
+target_include_directories(ArkeyanToyboxHost PRIVATE .)
+target_link_libraries(ArkeyanToyboxHost PRIVATE SDL3::SDL3-static)
+arkeyan_quality(ArkeyanToyboxHost)
+# The Toy Box without the Xbox host, a fake portal in the test: ./ArkeyanToyboxLibraryTest
+add_executable(ArkeyanToyboxLibraryTest host/toybox/library_test.cpp write_watch.cpp)
+target_link_libraries(ArkeyanToyboxLibraryTest PRIVATE ArkeyanToybox ArkeyanToyboxHost ArkeyanRecompGpu ArkeyanHostFiles)
+arkeyan_quality(ArkeyanToyboxLibraryTest)
+arkeyan_add_tests(ArkeyanToyboxLibraryTest)
 
 # CPU-only diagnostic overlay check; synthetic measurements, no GPU device or game is started.
 add_executable(ArkeyanDebugScreenTest host/gamemenu_debug_test.cpp host/gamemenu_debug.cpp host/imgui_software.cpp
@@ -312,6 +335,10 @@ add_executable(ArkeyanCommandsTest host/commands_test.cpp host/commands.cpp host
 target_include_directories(ArkeyanCommandsTest PRIVATE .)
 target_link_libraries(ArkeyanCommandsTest PRIVATE ArkeyanHostFiles ArkeyanXenonUtils fmt::fmt SDL3::SDL3-static)
 
+# The game log's Android device lines and the data root's folder there: ./ArkeyanAndroidDeviceTest
+add_executable(ArkeyanAndroidDeviceTest host/android_device_test.cpp)
+target_include_directories(ArkeyanAndroidDeviceTest PRIVATE .)
+target_link_libraries(ArkeyanAndroidDeviceTest PRIVATE SDL3::Headers)
 # The saved gamepad's key, shared with Arkeyan Launcher (Steam virtual pads, identical pads): ./ArkeyanPadKeyTest
 add_executable(ArkeyanPadKeyTest host/pad_key_test.cpp)
 target_include_directories(ArkeyanPadKeyTest PRIVATE .)
@@ -361,6 +388,10 @@ target_link_libraries(ArkeyanToyboxOnlineBannerTest PRIVATE ArkeyanNetplay)
 # The section strip's chips wrapping onto rows (host/toybox/strip.h): ./ArkeyanToyboxStripTest
 add_executable(ArkeyanToyboxStripTest host/toybox/strip_test.cpp)
 target_include_directories(ArkeyanToyboxStripTest PRIVATE .)
+
+# The Skylander Stats screen's row order, a swapper's bottom upgrades (host/toybox/stats_rows.h): ./ArkeyanToyboxStatsRowsTest
+add_executable(ArkeyanToyboxStatsRowsTest host/toybox/stats_rows_test.cpp)
+target_include_directories(ArkeyanToyboxStatsRowsTest PRIVATE .)
 
 # The keys the game's bindings see around the Toy Box and the F3 menu (host/toybox/key_mask.h): ./ArkeyanToyboxKeyMaskTest
 add_executable(ArkeyanToyboxKeyMaskTest host/toybox/key_mask_test.cpp)
@@ -603,6 +634,21 @@ target_include_directories(ArkeyanWindowSizeTest PRIVATE .)
 add_executable(ArkeyanSettingsTest host/settings_test.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/toybox/pad_bindings.cpp host/mouse.cpp)
 target_include_directories(ArkeyanSettingsTest PRIVATE .)
 target_link_libraries(ArkeyanSettingsTest PRIVATE fmt::fmt SDL3::SDL3-static)
+# The runtime's start without a game: the log's first lines, the window, the GPU's output in it (./ArkeyanDisplayCheck
+# [seconds], not a ctest: it opens a window). On Android the runtime-only build, libdisplaycheck.so of the check app
+# (tools/android/runtime_test.sh).
+set(ARKEYAN_DISPLAY_CHECK_SOURCES host/display_check.cpp host/display.cpp host/log.cpp host/settings.cpp
+    host/window_size.cpp host/pad_map.cpp host/toybox/pad_bindings.cpp host/mouse.cpp write_watch.cpp)
+if(ANDROID)
+    add_library(ArkeyanDisplayCheck SHARED ${ARKEYAN_DISPLAY_CHECK_SOURCES})
+    set_target_properties(ArkeyanDisplayCheck PROPERTIES OUTPUT_NAME displaycheck)
+else()
+    add_executable(ArkeyanDisplayCheck EXCLUDE_FROM_ALL ${ARKEYAN_DISPLAY_CHECK_SOURCES})
+endif()
+target_include_directories(ArkeyanDisplayCheck PRIVATE .)
+target_compile_definitions(ArkeyanDisplayCheck PRIVATE ARKEYAN_VERSION="${PROJECT_VERSION}")
+target_link_libraries(ArkeyanDisplayCheck PRIVATE ArkeyanRecompGpu ArkeyanHostFiles ArkeyanNetplay fmt::fmt
+    SDL3::SDL3-static)
 # The console's settings file (host/uwp/settings_file.cpp): defaults, the game's own section. ./ArkeyanUwpSettingsTest
 add_executable(ArkeyanUwpSettingsTest host/uwp/settings_file_test.cpp host/uwp/settings_file.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/toybox/pad_bindings.cpp host/mouse.cpp)
 target_include_directories(ArkeyanUwpSettingsTest PRIVATE .)
@@ -897,9 +943,9 @@ target_link_libraries(ArkeyanVfsTest PRIVATE ArkeyanHostFiles)
 # The Wii host's pieces (docs/runtime/wii/): its address space, the executable's loader, the boot information, the
 # guest's messages.
 # The button glyphs of the Wii host's games (wii/glyphs.h): drawn with the embedded Bungee and stb_truetype.
-add_library(ArkeyanWiiGlyphs STATIC wii/glyphs.cpp host/glyph_draw.cpp host/stb_impl.cpp
-    ${CMAKE_CURRENT_BINARY_DIR}/embedded_fonts.cpp)
+add_library(ArkeyanWiiGlyphs STATIC wii/glyphs.cpp)
 target_include_directories(ArkeyanWiiGlyphs PUBLIC .)
+target_link_libraries(ArkeyanWiiGlyphs PUBLIC ArkeyanGlyphDraw)
 target_include_directories(ArkeyanWiiGlyphs SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb
     ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
 target_link_libraries(ArkeyanWiiGlyphs PRIVATE SDL3::SDL3-static)
@@ -907,7 +953,7 @@ arkeyan_quality(ArkeyanWiiGlyphs)
 add_library(ArkeyanWii STATIC wii/launch.cpp wii/audio_out.cpp wii/ax.cpp wii/ax_mix.cpp wii/boot_info.cpp wii/executable.cpp
     wii/gx_efb.cpp wii/gx_fifo.cpp wii/gx_thread.cpp wii/gx_raster.cpp wii/gx_vertex.cpp wii/hid.cpp wii/ios.cpp wii/memory_map.cpp
     wii/nand.cpp wii/module.cpp wii/portal_session.cpp wii/processor.cpp wii/remote.cpp wii/settings.cpp
-    host/portal_emulated.cpp host/portal_identity.cpp)
+    host/portal_emulated.cpp host/portal_identity.cpp host/portal_traffic.cpp)
 target_include_directories(ArkeyanWii PUBLIC .)
 target_link_libraries(ArkeyanWii PUBLIC ArkeyanWiiGlyphs)
 target_include_directories(ArkeyanWii SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
@@ -923,12 +969,15 @@ elseif(WIN32)
     target_sources(ArkeyanWiiPortalHid PRIVATE host/portal_usb_win.cpp)
     target_compile_definitions(ArkeyanWiiPortalHid PRIVATE _WIN32_WINNT=0x0A00)
     target_link_libraries(ArkeyanWiiPortalHid PRIVATE cfgmgr32 setupapi winusb)
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
     target_sources(ArkeyanWiiPortalHid PRIVATE host/portal_usb.cpp)
 endif()
 add_executable(ArkeyanWiiLaunchTest wii/launch_test.cpp)
 target_link_libraries(ArkeyanWiiLaunchTest PRIVATE ArkeyanWii)
 arkeyan_add_tests(ArkeyanWiiLaunchTest)
+if(ANDROID)
+    set_tests_properties(ArkeyanWiiLaunchTest PROPERTIES LABELS android_app) # the test app's (top CMakeLists.txt)
+endif()
 # Synthetic executables in a mapped address space, the NAND in a scratch folder: ./ArkeyanWiiTest [scratch dir]
 add_executable(ArkeyanWiiTest wii/wii_test.cpp)
 target_link_libraries(ArkeyanWiiTest PRIVATE ArkeyanWii)
@@ -961,7 +1010,7 @@ arkeyan_quality(ArkeyanGlyphDrawTest)
 arkeyan_add_tests(ArkeyanGlyphDrawTest)
 add_executable(ArkeyanWiiPortalSessionTest wii/portal_session_test.cpp wii/portal.cpp)
 target_compile_definitions(ArkeyanWiiPortalSessionTest PRIVATE ARKEYAN_GAME_ID="test")
-target_link_libraries(ArkeyanWiiPortalSessionTest PRIVATE ArkeyanWiiPortalHid)
+target_link_libraries(ArkeyanWiiPortalSessionTest PRIVATE ArkeyanWiiPortalHid SDL3::Headers)
 add_executable(ArkeyanWiiHidTest wii/hid_test.cpp)
 target_link_libraries(ArkeyanWiiHidTest PRIVATE ArkeyanWii)
 target_include_directories(ArkeyanWiiHidTest SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
@@ -1094,9 +1143,9 @@ endif()
 # The game's version in its window title (games/<id>/game.txt, read by the top CMakeLists.txt): main.cpp only, so a new
 # version leaves the other files' compile commands (and the kit's compile.args) unchanged.
 set_source_files_properties(main.cpp host/uwp/main.cpp PROPERTIES COMPILE_DEFINITIONS ARKEYAN_GAME_VERSION="${ARKEYAN_GAME_VERSION}")
-# The game's id, for the same reason: only the files that read it (and toybox/model.h's includers) differ between games.
+# The game's id, for the same reason: only the files that read it differ between games.
 set_property(SOURCE main.cpp host/log.cpp host/portal.cpp host/portal_mixed.cpp host/gamemenu.cpp host/gamemenu_debug.cpp
-    host/toybox.cpp host/toybox/draw.cpp host/toybox/menu.cpp host/toybox/model.cpp kernel/files.cpp
+    host/toybox_host_xbox.cpp kernel/files.cpp
     kernel/xam_achievements.cpp kernel/xam_achievements_test.cpp kernel/xam_content.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     ARKEYAN_GAME_ID="${ARKEYAN_GAME}")
 

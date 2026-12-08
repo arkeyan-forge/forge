@@ -130,11 +130,14 @@ namespace
     // lower case only these four; the others drew an empty box (runs prof-scfont1 to 5).
     constexpr std::string_view NameAccents = "ÀÂÄÆÇÈÉÊËÎÏÔÖÙÛÜæéêö";
 
+    // Every zone load opens it, the menu background's too: the loading wait (kernel/files.cpp OpenFile).
+    bool LoadingFile(std::string_view path) { return path == "\\archives\\permanent_havok.pak"; }
+
     // ARKEYAN_LEVEL is zone.cpp's (the zone's name, not a file redirect: firstLevel stays empty).
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, superchargers::SetVoiceLanguage,
         GlyphTextures, IntroMovies, false, nullptr, {}, GlyphImages, true, { 1280, 720 }, nullptr, nullptr, 0, {}, {},
         {}, MenuLevels, MaxSceneWidth, GlyphPrompts, SkipButtonY, NameAccents, true, false, 0.5f, guimenu::MenuOpen,
-        true };
+        true, {}, glyphs::Look::Classic, LoadingFile };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

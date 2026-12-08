@@ -904,13 +904,55 @@ namespace
         Check(JudgePace(Frames{ 23, 24, 24 }, 0, 30, true) == SlowPc::ThisPc, "under 80 % is slow");
         Check(JudgePace(Frames{ 40, 40, 40 }, 0, 60, true) == SlowPc::ThisPc, "the session's own frame rate counts");
 
+        SteadyPace named;
+        Check(!named.Next(SlowPc::ThisPc, SlowPc::OtherPc) && !named.Next(SlowPc::ThisPc, SlowPc::OtherPc) &&
+                  named.Next(SlowPc::ThisPc, SlowPc::OtherPc) && named.shown == SlowPc::ThisPc,
+            "a PC is named after three checks in a row on which both sides agree");
+        Check(!named.Next(SlowPc::None, SlowPc::OtherPc) && named.shown == SlowPc::ThisPc,
+            "one check of nobody keeps the name");
+        SteadyPace other;
+        for (int i = 0; i < 3; ++i)
+            other.Next(SlowPc::OtherPc, SlowPc::ThisPc);
+        Check(other.shown == SlowPc::OtherPc, "the side that waits names the other once it agrees");
+        SteadyPace both, waiting, edge;
+        bool changed = false;
+        for (int i = 0; i < 10; ++i)
+        {
+            changed = both.Next(SlowPc::ThisPc, SlowPc::ThisPc) || changed;
+            changed = waiting.Next(i % 2 ? SlowPc::OtherPc : SlowPc::None, SlowPc::None) || changed;
+            changed = waiting.Next(SlowPc::None, i % 2 ? SlowPc::OtherPc : SlowPc::None) || changed;
+            // A real session's checks: 21 % of waits, nobody; 19 %, this PC; and so on.
+            changed = edge.Next(i % 2 ? SlowPc::ThisPc : SlowPc::None, SlowPc::OtherPc) || changed;
+        }
+        Check(!changed, "two slow PCs, a side that only waits, or a pace on the edge name nobody");
+        // The faster PC of a real session waited 31 to 51 % of the time: nobody, or the other PC, from one second to
+        // the next. The slow side's own check still names it, on both sides, once and for good.
+        SteadyPace slowSide, fastSide, slowAlone, fastAlone;
+        unsigned slowChanges = 0, fastChanges = 0;
+        for (int i = 0; i < 20; ++i)
+        {
+            const SlowPc flapping = i % 2 ? SlowPc::OtherPc : SlowPc::None;
+            slowChanges += slowSide.Next(SlowPc::ThisPc, flapping);
+            fastChanges += fastSide.Next(flapping, SlowPc::ThisPc);
+            slowAlone.Next(SlowPc::ThisPc, SlowPc::None);
+            fastAlone.Next(SlowPc::None, SlowPc::ThisPc);
+        }
+        Check(
+            slowSide.shown == SlowPc::ThisPc && slowChanges == 1, "a flapping faster side does not hide the slow one");
+        Check(fastSide.shown == SlowPc::OtherPc && fastChanges == 1, "the faster side names the slow one, steadily");
+        Check(slowAlone.shown == SlowPc::ThisPc && fastAlone.shown == SlowPc::OtherPc,
+            "a faster side that waits a third of the time still names the slow one");
+
         Link link;
         // Five virtual milliseconds a real one: a round trip of a few real milliseconds stays under the slow link's mark.
         std::atomic<uint64_t> time{ 10000 };
+        std::atomic<bool> loading{ false };
         const auto configure = [&](bool host) {
             auto config = Config(host);
             config.now = [&] { return time.load(); };
             config.timeoutMs = 100000;
+            if (host)
+                config.loading = [&] { return loading.load(); };
             return config;
         };
         Session host(configure(true), std::make_unique<Wire>(link, 0));
@@ -923,12 +965,12 @@ namespace
                 std::this_thread::sleep_for(std::chrono::milliseconds(1));
             }
         });
-        std::atomic<bool> slow{ true }, stop{ false };
+        std::atomic<bool> slow{ true }, slowGuest{ false }, stop{ false };
         const auto play = [&](Session& session, size_t seat) {
             InputFrame pads;
             // The host's frames take 200 virtual ms (5 FPS of 30); the guest's take none and wait for the host's.
             for (uint64_t frame = 0; !stop && session.Exchange(frame, Pad(frame, seat), pads); ++frame)
-                if (seat == 0 && slow)
+                if (seat == 0 ? slow.load() : slowGuest.load())
                     std::this_thread::sleep_for(std::chrono::milliseconds(40));
         };
         std::jthread a([&] { play(host, 0); });
@@ -942,9 +984,24 @@ namespace
             }
             return false;
         };
+        // About 25 virtual seconds without a PC named on either side.
+        const auto nobody = [&] {
+            for (unsigned i = 0; i < 5000; ++i)
+            {
+                if (host.Stats().slowPc != SlowPc::None || guest.Stats().slowPc != SlowPc::None)
+                    return false;
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            return true;
+        };
         Check(until(SlowPc::ThisPc, SlowPc::OtherPc), "the slow side names itself, the other side names it");
         slow = false;
         Check(until(SlowPc::None, SlowPc::None), "back to full speed, nobody is named");
+        slow = slowGuest = true;
+        Check(nobody(), "two equally slow PCs name nobody");
+        slowGuest = false;
+        loading = true;
+        Check(nobody(), "a slow load names nobody");
         stop = true;
         host.Stop();
         guest.Stop();

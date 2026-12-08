@@ -162,8 +162,9 @@ file name) on **both** halves in `collection.json`.
 - `Pair(a, b)` links a top and a bottom (either order; their earlier partners are left unlinked), `Unpair(path)` cuts a
   link, `ChangeHalf(keep, replacement)` is "Change the bottom / the top": the card of `keep` takes `replacement` as its
   other half. If `replacement` belonged to another swapper, that swapper takes the old half, so no card disappears.
-  `CreateSwapper(top, bottom)` makes a whole new swapper (both dumps, origin `"created"`, linked); `MatchingHalf(type)` is
-  the other half of the same swapper (2003 gives 1003).
+  `CreateSwapper(top, bottom)` makes a whole new swapper (both dumps, origin `"created"`, linked; a version given for the
+  top alone, as the Toy Box's Add does, gives the bottom of the same version when the catalogue lists one, else the
+  standard bottom); `MatchingHalf(type)` is the other half of the same swapper (2003 gives 1003).
 - Every one of them is refused while a game uses any of the dumps involved (including a partner).
 - **Cards.** `Cards(list)` is what a shelf shows: one `Card` per figure, a linked pair once. `Card::first` is the figure
   itself or the swapper's **top** (it stands for the card: picture, label, favourite, last use, level), `Card::second` the

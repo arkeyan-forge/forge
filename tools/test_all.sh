@@ -184,13 +184,13 @@ game_checks() {
     flag=""; [ "$mode" = end ] && flag=--end
     load_before=$(loadavg)
     rendered=$((seconds - ${first_frame:-0})) # the frame times start at the first present
-    if ! check "$game" "${label}fps and hang" analyze fps "$run_dir/frames.txt" "$rendered" "$fps_floor" "$window" $flag; then
+    if ! check "$game" "${label}fps and hang" analyze fps "$run_dir/frames.txt" "$rendered" "$fps_floor" "$window" "$refdir/work.txt" $flag $record; then
         if [ "$(echo "$load_before $high_load" | awk '{print ($1 >= $2)}')" = 1 ]; then
             echo "  note: load average $load_before is high: running once more for the fps check"
             sed -i.bak '$d' "$rows"
             $retry
             rendered=$((seconds - ${first_frame:-0}))
-            check "$game" "${label}fps and hang (second run, load $load_before)" analyze fps "$run_dir/frames.txt" "$rendered" "$fps_floor" "$window" $flag
+            check "$game" "${label}fps and hang (second run, load $load_before)" analyze fps "$run_dir/frames.txt" "$rendered" "$fps_floor" "$window" "$refdir/work.txt" $flag $record
         fi
     fi
     # Steady scenes (no run_name) compare with one reference frame; the moving ones (dialogue, camera; frame_set=1) with a set.

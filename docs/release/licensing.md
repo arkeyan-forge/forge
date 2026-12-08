@@ -32,7 +32,8 @@ The full notices: `THIRD_PARTY_NOTICES.md` at the repository root; the kit's per
   `-DARKEYAN_FFMPEG=OFF` builds without music and sound effects (`apu/xma_decoder_null.cpp`).
 - **Obligations**: the player links FFmpeg on their own machine from the kit's static libraries and objects, so they
   can relink; the kit carries the FFmpeg source (without `tests/`) and its build script (`THIRD_PARTY_NOTICES.md`,
-  "How the LGPL is met"). Whoever distributes binaries statically linked against LGPL FFmpeg must meet LGPL 2.1+
+  "How the LGPL is met"). The Android kit carries the same, with Arkeyan-Builder's relink files
+  ([android.md](launcher/android.md)). Whoever distributes binaries statically linked against LGPL FFmpeg must meet LGPL 2.1+
   (relinkable objects, corresponding source).
 
 ## Other third-party components
@@ -48,6 +49,14 @@ The full notices: `THIRD_PARTY_NOTICES.md` at the repository root; the kit's per
 - **llvm-mingw runtime** (Apache-2.0 with LLVM exceptions; MinGW-w64 ZPL / MIT): linked statically into the Windows
   and Xbox executables; downloaded by Arkeyan-Builder on Windows, not shipped. On Linux, **zig** (MIT) is downloaded and its
   libc++ linked statically.
+- **Android** ([launcher/android.md](launcher/android.md)): clang and lld (LLVM, Apache-2.0 with LLVM exceptions) built
+  from LLVM's source for the launcher's APK; the Android kit ships the NDK's bionic sysroot (headers and system library
+  stubs: BSD / MIT / Apache-2.0 and the like, some MPL-2.0 parts, the Linux UAPI headers),
+  libc++ / libc++abi, `libclang_rt.builtins` and `libunwind` (Apache-2.0 with LLVM exceptions), with the NDK's
+  `NOTICE` files and LLVM's licence in `licenses/`. The launcher's APK also carries XenosRecomp and the DirectX Shader
+  Compiler built from source, with SPIRV-Tools (Apache-2.0) and SPIRV-Headers (Khronos, MIT-style) inside it: their
+  licences, and those of XenosRecomp's own parts (smol-v, zstd, xxHash, fmt), are in the Android kit's `licenses/`. The GPL texts in the sysroot's `NOTICE` cover ICU's build scripts,
+  which the sysroot does not contain.
 - **DirectX Shader Compiler (dxc)** (LLVM Release License / NCSA): shader compilation on non-Apple builds; the kit ships
   it next to XenosRecomp. Its licence text (the upstream `LICENSE.TXT`, with the third-party notices) is copied from Microsoft's repository
   because `dxc-bin` has none, and is in every kit (`licenses/components/DirectXShaderCompiler-LICENSE.TXT`, listed in

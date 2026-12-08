@@ -90,7 +90,12 @@ namespace
     const char* g_backendName = "Vulkan"; // desktop Windows: or D3D12 (CreateDevice)
 #endif
 
+#if defined(__ANDROID__)
+    // Android's Vulkan surfaces offer R8G8B8A8 (and R5G6B5), not B8G8R8A8: no swap chain could be made with it.
+    constexpr RenderFormat OutputFormat = RenderFormat::R8G8B8A8_UNORM;
+#else
     constexpr RenderFormat OutputFormat = RenderFormat::B8G8R8A8_UNORM;
+#endif
     constexpr uint32_t SwapChainBufferCount = 2;
     constexpr uint64_t OffscreenFrameNs = 1'000'000'000 / 60;
 
@@ -690,6 +695,10 @@ namespace
 #elif defined(_WIN32)
         renderWindow =
             static_cast<HWND>(SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+        return renderWindow != nullptr;
+#elif defined(__ANDROID__)
+        renderWindow = static_cast<ANativeWindow*>(
+            SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr));
         return renderWindow != nullptr;
 #else
         // PLUME_SDL3_VULKAN_ENABLED: plume creates the surface through SDL.
@@ -2204,14 +2213,4 @@ bool gpu::ReadDebugSnapshot(DebugSnapshot& result, bool wait)
     result.available = true;
     ReadDebugDrawSnapshot(result);
     return true;
-}
-
-void gpu::SynchronizeGuestInterrupts()
-{
-    std::lock_guard producerLock(gpu::detail::g_producerMutex);
-    gpu::detail::RunAndWait([] {
-        std::lock_guard lock(g_mutex);
-        if (gpu::detail::g_context)
-            gpu::detail::WaitForGpu();
-    });
 }

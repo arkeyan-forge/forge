@@ -108,7 +108,7 @@ loops) as yield points; the step-0 probe finds any loop that hangs.
 | Risk | Effect | What we do |
 |---|---|---|
 | A game is not deterministic even with the scheduler (a spin loop, a host callback we missed, Havok's threads) | desyncs in that game | step 0 measures it per game with two local runs; a game ships online only with zero desync over a full scripted route |
-| One-core guest too slow at 60 FPS | online at 30 only | measured in step 0; 30 FPS is the games' native rate |
+| One-core guest too slow at 60 FPS | online under 60 | online holds 60 (the owner, 2026-12-07, not 30): where the frame goes is measured in "Frame time at 60, alone and online" below, which orders the fixes |
 | Cross-platform floating point (Mac arm64 vs PC x64) | desync between a Mac and a PC | Mac-Mac and PC-PC by default; a launcher option allows cross-platform, marked not tested; step 2 measures Mac-PC (recompiler flags if it diverges) |
 | GPU readbacks used by game logic | desync between GPU vendors | per-game audit of resolve reads (step 2) |
 | Both players must have the same disc version and language | no session between two regions | checked at join, clear message |
@@ -298,8 +298,8 @@ every context waits; a lone yield moves nothing. Spyro's Adventure at 60 FPS fro
 (a thread polled with yields for a 1 ms sleeper): when a frame stepped the clock two blanks, the sleeper's deadline had
 already passed.
 
-[V] The flip. A cooperative flip finishes the GPU commands already submitted (`gpu::SynchronizeGuestInterrupts`), then
-grants the pending graphics interrupts, the blanks and the audio periods; the graphics context runs that interrupt
+[V] The flip. A cooperative flip grants the pending graphics interrupts (queued by the guest's kick-offs, never by the
+GPU: since #380 it no longer waits for the GPU, which draws the frame while the guest runs the next one), the blanks and the audio periods; the graphics context runs that interrupt
 batch before its blanks. The flip returns once every granted callback has returned, with no host timeout and no
 wall-clock fallback. Since the blanks no longer wait for their tick, the flip then holds the baton until its blanks'
 wall time (`netplay::FlipDue`: two periods at 30 FPS, a late frame at once); the first measurements, without it, ran
@@ -387,7 +387,7 @@ twice) did not reach their first frame in deterministic mode; three causes, fixe
 | Cause | Where it showed | Fix |
 |---|---|---|
 | Before the game's first frame the host's main thread presents a stand-in every 16 ms, holding the GPU's producer lock through its vsync wait; a render thread that clears its targets meanwhile waited for the lock while holding the baton | Swap Force: the watchdog at boot, the render thread in `gpu::ClearColor` | Online, the stand-in presents only a new image (`host/display.cpp`) |
-| The Alchemy games' wait for a swap's blank (`WaitForInterruptHandled`, from the swap-wait hooks) comes before the next frame's swap, and online the interrupts come only with the frames | Swap Force, Trap Team, SuperChargers, Imaginators: every thread blocked, no frame | The wait grants what the flip would: the GPU's interrupts for the commands submitted so far (`gpu::SynchronizeGuestInterrupts`), then one blank (`kernel/video.cpp`) |
+| The Alchemy games' wait for a swap's blank (`WaitForInterruptHandled`, from the swap-wait hooks) comes before the next frame's swap, and online the interrupts come only with the frames | Swap Force, Trap Team, SuperChargers, Imaginators: every thread blocked, no frame | The wait grants what the flip would: the interrupts the kick-offs queued so far, then one blank (`kernel/video.cpp`) |
 | Bink's async decode thread polls its mailbox in a loop with no kernel call and no clock read | The watchdog with `BinkAsy*` holding the baton, 2 s at a time | A poll that found nothing yields online (`engines/alchemy/bink_poll.cpp`, `BinkAsync_Poll` in each game's `addresses.h`; Giants has no such thread) |
 | A thread waiting for its jobs to end helps the job queue in a loop with no kernel call (2026-11-29) | SuperChargers: both games frozen at the portal's first prompt, the watchdog naming the MagicMoment loading thread for good | A help that found no job yields online (`engines/alchemy/job_wait.cpp`, `JobQueue_Help` in SuperChargers' and Imaginators' `addresses.h`; Step 7) |
 
@@ -744,18 +744,26 @@ kept identical hashes. The scale cannot change in play (render targets and resol
 
 [V] **Which PC is slow.** In lockstep a busy PC slows both games (Swap Force at 6 FPS on both sides over a clean 46 ms
 link, one PC at 100 % CPU), so each game names the slower PC. Once a second the session judges the last three whole
-seconds (`JudgePace`, `Session::CheckPace`). Under 80 % of the frame rate, with a frame in every second (a load is the
-Waiting banner's), a side that waits under 20 % of the time is the slow one. A side that waits over 50 % of it on a
+seconds (`JudgePace`, `Session::CheckPace`). Under 80 % of the frame rate, with a frame in every second and no file
+opened in the last 5 s (a load names nobody, as for the 60 -> 30 fallback), a side that waits under 20 % of the time is
+the slow one. A side that waits over 50 % of it on a
 clean link (round trip under 120 ms, no loss, neither menu open) names the other. Anything else names nobody (the
 network, or a pace set by both). The corner chip then says "This PC is slowing the game down: close other programs." or
 "Kaos's PC is slowing the game down." in the round-trip chip's place. The log gets a line at each change: `[netplay] 9 FPS
-of 30, waited 98 % of the time: the other player's PC is slowing the game down`. Two equally slow PCs both wait under
-20 %, so each names itself. `ArkeyanNetplaySessionTest` (`PaceVerdict`) checks the rule, then two sessions with the host
-at 5 FPS: each side names the right PC, then nobody once the host is back to full speed.
+of 30, waited 98 % of the time: the other player's PC is slowing the game down`. Each side sends its own check with its
+inputs (beside the menu flag), and the slow side's own check decides (`SteadyPace`): a side that finds itself slow is
+named on both sides, unless the other side finds itself slow too (two equally slow PCs both wait under 20 %, and name
+nobody). A side that only waits names nobody on its own: in Spyro's Adventure with one PC slowed, the faster one waited
+42 to 51 % of the time at 30 FPS and 31 to 37 % at 60, so its own check flapped between nobody and the other PC, or
+never named it. The chip changes only after three checks in a row give the same verdict: a session on the edge logged
+21 % of waits, then 19 %, then 22 %, and the chip blinked every second.
+`ArkeyanNetplaySessionTest` (`PaceVerdict`) checks the rules, then two sessions with the host at 5 FPS: each side names
+the right PC, then nobody once the host is back to full speed, nobody with both at 5 FPS, and nobody while the slow host
+loads.
 
 [V] **Security.** The session's packets after the hellos are encrypted with ChaCha20 (`netplay/chacha20.h`, our own
 code checked against RFC 8439's vectors), a key from the session key, the nonce from the sender's side and the packet's
-sequence; the tag covers the ciphertext and is checked before anything inside is read. Protocol version 4. The launcher's
+sequence; the tag covers the ciphertext and is checked before anything inside is read. Protocol version 5 (4 before the pace check rode on the inputs). The launcher's
 room carries a secret in its code, encrypts its own messages and refuses guessing (described in the launcher's online page).
 
 [V] **The banner.** Nothing on screen while it plays; a corner chip with the round trip from 120 ms, or naming the slower
@@ -991,6 +999,94 @@ tutorial: at 30 FPS `clean`, `cut5` and `slow` (133 to 180 checkpoints; 28 to 30
 
 Not checked yet: two real computers, a real portal, past the first level of each, each player's own button pictures
 online (one style for the session, drawn from the lockstep frame, would give them back).
+
+## Frame time at 60, alone and online [Xbox] [TrapTeam]
+
+A real Mac-PC session of Trap Team at 60 FPS (2026-12-07) ran at 34-38 FPS on the Mac and about 49 on the PC, though each
+holds 60 alone. Online, one guest thread runs at a time (step 0c), and the flip keeps the baton while it waits. The
+table below shows where a frame's time goes, so the fixes can be done in order: the guest threads in parallel (#379), the
+GPU overlapping the guest (#380), the input delay (#381) and the slow-PC message (#382).
+
+[V] Measured 2026-12-07 on a Windows PC (Ryzen 7 5700X, 16 logical cores; Radeon RX 7600, D3D12). Trap Team,
+`level_313_tutorial`, 60 FPS, offscreen (no display, so the cadence at 60 and 120 Hz is not measured here). Each run
+lasts 150 s and follows one scripted route: presses and a figure, the level started by `ARKEYAN_LEVEL`. The numbers are
+the means of the ten 10 s `[perf]` windows after the level starts, per frame, in ms.
+- **Alone**: no online settings.
+- **Route alone, online schedule**: the route recorded in the cooperative schedule (`ARKEYAN_NETPLAY_RECORD`), then
+  replayed alone (`ARKEYAN_NETPLAY_REPLAY`).
+- **Two copies**: a session over loopback on this PC, the host on the route, the guest walking. The two copies share
+  one CPU and one GPU, so they stand in for a session and give an upper bound.
+
+The runtime is the 0.10.0 kit (30e7f31) with the two `[perf]` lines below added. The run queue (Windows' processor
+queue length) was 0 in every run except Alone at scale 2 (0.9, CPU 85 %; it held 60 anyway). Two replays first taken
+beside another build (CPU 40-50 %: 57.8 and 49.1 FPS) were run again: those are the numbers shown. CPU is the whole
+machine's use, the game's own included.
+
+| Run | Scale | FPS | Frame | Renderer | Flip | Guest code and other | Render thread's context | Main context | 57 other contexts | GPU thread busy, its GPU wait | CPU |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Alone | 1 | 60.0 | 16.7 | 3.0 | 0.0 | 13.6 | (in parallel) | | | 88 %, 0.0 | 56 % |
+| Alone | 2 | 60.0 | 16.7 | 4.4 | 0.0 | 12.3 | (in parallel) | | | 54 %, 0.0 | 85 % |
+| Route alone, online schedule | 1 | 59.8 | 16.7 | 2.3 | 3.9 | 10.4 | 12.7 | 3.2 | 0.8 | 48 %, 5.4 | 22 % |
+| Route alone, online schedule | 2 | 53.7 | 18.6 | 2.5 | 1.6 | 14.7 | 14.3 | 3.4 | 0.9 | 61 %, 9.3 | 20 % |
+| Two copies | 1 | 42.1 | 23.8 | 3.2 | 3.0 | 18.7 | 18.2 | 4.6 | 1.0 | 56 %, 11.2 | 35 % |
+| Two copies | 2 | 38.4 | 26.0 | 2.8 | 2.0 | 22.7 | 21.1 | 3.9 | 1.0 | 68 %, 16.4 | 25 % |
+| The real Mac-PC session, the PC | 1 | 49.1 | 20.4 | 1.7 | 7.2 | 11.8 | | | | 29 %, 4.0 | |
+| Mac, every run | | not measured | | | | | | | | | |
+
+Renderer, Flip ("vblank wait") and Guest code and other are the render thread's `[perf]` line. The three context columns
+are the new `[perf] guest contexts` line: the share of the wall time each context held the baton, times the frame. Context
+40 is the render thread's and context 1 the main one, in every run; none of them ever waited without the baton (none 0 %).
+The real session's row comes from the PC's log of the Mac-PC session, from boot, on a build with #360 and #361 (no context
+line); its input waits were 1.4 ms per frame (`[netplay] link`).
+
+The flip itself, the new `[perf] online flip` line (ms per frame):
+
+| Run | Scale | GPU interrupts | Inputs and checkpoints | Other threads and callbacks | Pacing |
+|---|---|---|---|---|---|
+| Route alone, online schedule | 1 | 0.00 | 0.00 | 0.60 | 3.35 |
+| Route alone, online schedule | 2 | 0.00 | 0.00 | 0.60 | 1.02 |
+| Two copies | 1 | 0.00 | 0.95 | 0.91 | 1.09 |
+| Two copies | 2 | 0.00 | 1.00 | 0.76 | 0.26 |
+
+[V] What it shows, on this PC:
+- **The guest threads run one after the other** (#379). The main context costs 3.2-4.6 ms a frame and the 57 others
+  about 1 ms, in every online run. Alone, they run beside the render thread; online, they add to it. That is 4-5.5 ms of
+  each 16.7 ms frame, at any scale, on any machine.
+- **The render thread holds the baton while it waits for the GPU** (#380). Its context grows with the GPU's load: 12.7 ms
+  at scale 1, 14.3 at scale 2, 18.2 and 21.1 with two copies on one GPU. The GPU thread's GPU wait grows at the same
+  pace (5.4, 9.3, 11.2, 16.4 ms). The flip's own GPU interrupts take 0.00 ms, so this wait happens in the render
+  thread's own turn, and no other guest thread runs meanwhile (the swap wait's, fixed by #380: below). It is what drops
+  the route at scale 2 to
+  54 FPS. How big it is on two real PCs, each with its own GPU, is not measured yet.
+- **The session's own frame** (#381): about 1 ms per frame of inputs and checkpoints (on loopback the inputs never
+  waited, so this is the checkpoint hash). The real session's PC waited 1.4 ms per frame for the Mac's inputs: the Mac
+  was the slower one.
+- **The pacing** is the time left in the frame, not a cost. The other threads and callbacks run during the flip take
+  0.6-0.9 ms.
+
+Order: #379 first (the largest cost that is always there), then #380 (none at scale 1 alone, up to 8 ms when the GPU is
+loaded), then #381, and #382 last (a message, no frame time).
+
+[V] **The GPU wait was the flip's and the swap wait's** (#380). The Alchemy swap wait (`WaitForInterruptHandled`) and
+the flip each waited for the GPU to finish every command submitted, holding the baton: the swap wait came first, so the
+flip's own wait found the GPU idle (0.00 ms above). Neither is needed: the interrupts and fences the guest sees come
+from its own kick-offs (`d3d/null_gpu.cpp`), the texture and vertex data are copied when submitted, and SSA's depth
+read-back is taken by request (`gpu::TakeReadback`). Since #380 neither waits, and the GPU draws a frame while the
+guest runs the next one, as alone. The same route, before and after, back to back (CPU 27-31 %, run queue 0; the
+GPU interrupts column is gone from the log):
+
+| Run | Scale | FPS | GPU wait | Render thread's guest code and other | Render thread's context | Pacing |
+|---|---|---|---|---|---|---|
+| Route alone, online schedule, before | 1 | 59.6 | 5.2 | 11.0 | 74 % | 2.6 |
+| Route alone, online schedule, after | 1 | 59.9 | 0.0 | 5.6 | 74 % | 7.9 |
+| Two copies, before | 1 | 43.1 | 11.7 | 18.3 | 80 % | 1.3 |
+| Two copies, after | 1 | 59.6 | 0.0 | 6.8 | 68 % | 5.2 |
+
+SSA at 60, two copies (`netplay_all.sh`, clean, machine 37-48 % busy): 36.9 FPS before, 48.7 after, still short of 60
+(its renderer and the flip's other threads take the rest: #379). The six games' clean cases at 30 and 60: 0 differing.
+
+Not measured yet: the Mac, two real PCs, the cadence on a 120 Hz screen (a slightly late frame shown for three
+refreshes), the other five games.
 
 ## Testing a bad network
 

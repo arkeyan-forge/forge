@@ -34,10 +34,10 @@ Class **[Lux]** behaviour, **[SSA]** addresses. Detail: [engine_notes.md](engine
 `sub_828519B0` -> 64-entry cache at `0x82AA7BC0`; recorded by `sub_82850F90`; mesh draw `sub_8285C540`; run-state setter `sub_8285F700`; direct draw `sub_8214AE58`; inherit tag setters `sub_82850C48` (OR), `sub_82850C90` (ANDC), `sub_82850CD0`/`CE8`, defaults `0x82BB46D0`.
 Menus run 5-14 buffers/frame; a level's Z-prepass ~84 replays.
 
-## Billboards and particles (the SIGBUS lead) [Lux]
+## Billboards and particles (the SIGBUS) [Lux]
 
 `sub_829B71D0` is the render callback of the **`apsBillboardNode`** node type (type record `0x820BB0B0`: name, then callbacks `0x822694A0`, `0x824CBE80`, `0x829B71D0`, ...), called by the scene traversal (`sub_82631098`, lr `0x826314C0`) on the JQ Worker thread. It calls
 `(*(this+240))->vtable[6]` (a bool: `sub_822610B0` returns `this+72 == 3`). `this+240` is a **particle-system Action** (vtable `0x820BA99C`, next to the `EnvCollideAction` / `RandomSpawnAction` / `TrajectoryAction` names); its scalar deleting destructor `sub_82261138`
 resets the vtable to the base `0x820ABE20` and frees through the small-block pool (`sub_82132CC0`, pool `0x82BB5488`). The billboard nodes are per-frame copies in two alternating arenas (`0x4121xxxx` / `0x4162xxxx`) pointing to live Actions
-(`0x44xxxxxx-0x46xxxxxx`): a particle effect destroyed by the game thread while the job thread still renders the previous frame's list would give exactly the crash (freed Action: vtable overwritten by the free list -> garbage target).
-Not proven; ~2 h of soaks in 5 runs never reproduced it. The indirect-call guard logs and skips such calls.
+(`0x44xxxxxx-0x46xxxxxx`). When a level unloads, the game thread deletes the level's Actions while the job thread still draws the frame already sent: the job then calls through a freed Action (its first word is the pool's free list, so `[guard] bad indirect call` on JQ Worker 0, lr `0x829B71F8`, `0x829B70B0`, `0x8226A964`, `0x82271DC4`; a SIGBUS without the guard). Seen on Windows and macOS with a kit build, every time `level_021` ends and when `challenge_level_013` loaded alone leaves for the hub; the dev build skips its draws (no shader cache), so it never showed there.
+Fix (`engines/lux/patches.cpp`): the Action's deleting destructor waits until every frame `nglListSend` sent before it has been drawn by `ListSendModule` (counters on both hooks; not on the thread that is drawing; at most 100 ms).

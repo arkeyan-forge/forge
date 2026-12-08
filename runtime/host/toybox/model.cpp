@@ -6,6 +6,7 @@
 #include "host/toybox/arrival.h"
 #include "host/toybox/look.h"
 #include "host/toybox/retake.h"
+#include "host/toybox/stats_rows.h"
 #include "host/toybox/trap_villain.h"
 #include "host/toybox/version_game.h"
 #include "host/portal.h"
@@ -88,41 +89,6 @@ namespace toybox
             return game != nullptr ? game->name : lock.game;
         }
 
-        // Two digits of an ISO 8601 time, as "today 10:15" or "24/10 10:15" (local time).
-        std::string When(const std::string& iso)
-        {
-            if (iso.size() < 16)
-                return {};
-            struct tm utc = {};
-            utc.tm_year = atoi(iso.substr(0, 4).c_str()) - 1900;
-            utc.tm_mon = atoi(iso.substr(5, 2).c_str()) - 1;
-            utc.tm_mday = atoi(iso.substr(8, 2).c_str());
-            utc.tm_hour = atoi(iso.substr(11, 2).c_str());
-            utc.tm_min = atoi(iso.substr(14, 2).c_str());
-#ifdef _WIN32
-            time_t t = _mkgmtime(&utc);
-            struct tm local;
-            localtime_s(&local, &t);
-            time_t now = time(nullptr);
-            struct tm today;
-            localtime_s(&today, &now);
-#else
-            time_t t = timegm(&utc);
-            struct tm local;
-            localtime_r(&t, &local);
-            time_t now = time(nullptr);
-            struct tm today;
-            localtime_r(&now, &today);
-#endif
-            char text[48];
-            if (local.tm_year == today.tm_year && local.tm_yday == today.tm_yday)
-                snprintf(text, sizeof(text), "%s %02d:%02d", L("today", "aujourd'hui"), local.tm_hour, local.tm_min);
-            else
-                snprintf(text, sizeof(text), "%02d/%02d/%04d %02d:%02d", French() ? local.tm_mday : local.tm_mon + 1,
-                    French() ? local.tm_mon + 1 : local.tm_mday, local.tm_year + 1900, local.tm_hour, local.tm_min);
-            return text;
-        }
-
         size_t Utf8Length(const std::string& text)
         {
             size_t count = 0;
@@ -189,10 +155,10 @@ namespace toybox
         if (gameInfo != nullptr)
         {
             for (const Seat& s : gameInfo->seats)
-                seats.push_back({ s });
+                seats.emplace_back().seat = s;
         }
         if (seats.empty())
-            seats.push_back({ Seat{ "p1", 1, { Category::Core } } });
+            seats.emplace_back().seat = Seat{ "p1", 1, { Category::Core } };
         // Once after the update: the never-played figures older builds made on their own go to the trash.
         if (!real && !TidyDone())
             tidied = collection::Tidy();
@@ -326,7 +292,7 @@ namespace toybox
 
     void Model::Close()
     {
-        if ((screen == Screen::Stats || screen == Screen::Upgrades) && stats.dirty)
+        if ((screen == Screen::Stats || screen == Screen::Upgrades) && stats.Changed())
             SaveStats();
         if (screen == Screen::Creation && creation.dirty)
             SaveCreation();
@@ -498,11 +464,11 @@ namespace toybox
                 f.variant);
             return text;
         }
-        std::string name = collection::NameIn(f, game);
+        std::string shown = collection::NameIn(f, game);
         std::string nickname = figures::NicknameUtf8(f.stats);
-        if (f.label.empty() && !nickname.empty() && Lower(nickname) != Lower(name))
-            name += " (" + nickname + ")";
-        return name;
+        if (f.label.empty() && !nickname.empty() && Lower(nickname) != Lower(shown))
+            shown += " (" + nickname + ")";
+        return shown;
     }
 
     std::string Model::LevelLine(const Figure& f) const
@@ -518,16 +484,20 @@ namespace toybox
 
     std::string Model::GameName() const
     {
-        std::string name = gameInfo != nullptr ? ShortGameName(*gameInfo) : game;
-        if (French() && name == "Spyro's Adventure")
+        std::string shortName = gameInfo != nullptr ? ShortGameName(*gameInfo) : game;
+        if (French() && shortName == "Spyro's Adventure")
             return "Spyro's Adventure";
-        return name;
+        return shortName;
     }
 
     void Model::SeatRealToys()
     {
         // What the title read of each real toy (the traffic), on the first free seat it fits: every seat of a real portal; the
-        // seats the virtual figures left free on a mixed one.
+        // seats the virtual figures left free on a mixed one. A swapper's half goes on the seat of a lone other half: the
+        // title plays the two tags as one Skylander.
+        auto half = [](const Toy* toy) {
+            return toy != nullptr && (toy->category == Category::SwapTop || toy->category == Category::SwapBottom);
+        };
         for (int slot = 0; slot < PortalSlotCount; slot++)
         {
             PortalSlotSeen seen = PortalSeen(slot);
@@ -538,25 +508,50 @@ namespace toybox
             }
             bool known = (seen.blocks & 2) != 0;
             uint16_t type = known ? figures::ToyType(seen.data) : 0;
+            uint16_t variant = known ? figures::Variant(seen.data) : 0;
             const Toy* toy = known ? Catalogue::Get().Find(type) : nullptr;
+            figures::FigureStats st;
+            bool progress = (seen.blocks & 0x1FF00) == 0x1FF00 ||
+                            (seen.blocks & (uint64_t(0x1FF) << 36)) == (uint64_t(0x1FF) << 36);
+            int level = progress && figures::ReadStats(seen.data, st) == figures::AreaState::Valid
+                            ? figures::LevelForExperience(figures::TotalExperience(st), LevelCap())
+                            : 0;
+            uint32_t gold = level > 0 ? st.gold : 0;
             for (size_t i = 0; i < seats.size(); i++)
             {
                 SeatState& s = seats[i];
-                bool fits = toy == nullptr ? PlayerSeat(s) : s.seat.Takes(*toy);
-                if (s.physical || !fits || (mixed && !s.path.empty()))
-                    continue;
-                s.physical = true;
-                s.slot = slot;
-                s.physicalKnown = known;
-                s.physicalType = type;
-                s.physicalVariant = known ? figures::Variant(seen.data) : 0;
-                figures::FigureStats st;
-                bool progress = (seen.blocks & 0x1FF00) == 0x1FF00 ||
-                                (seen.blocks & (uint64_t(0x1FF) << 36)) == (uint64_t(0x1FF) << 36);
-                s.physicalLevel = progress && figures::ReadStats(seen.data, st) == figures::AreaState::Valid
-                                      ? figures::LevelForExperience(figures::TotalExperience(st), LevelCap())
-                                      : 0;
-                s.physicalGold = s.physicalLevel > 0 ? st.gold : 0;
+                // shortcut: the first lone other half is the partner, right while each swapper's two tags come one after
+                // the other (they are put on joined); pair by the title's own pairing if two swappers mix their halves.
+                const Toy* other = half(toy) && s.physical && s.physicalKnown && s.slot2 < 0
+                                       ? Catalogue::Get().Find(s.physicalType)
+                                       : nullptr;
+                if (half(other) && other->category != toy->category)
+                {
+                    s.slot2 = slot;
+                    s.physicalType2 = type;
+                    s.physicalVariant2 = variant;
+                    if (toy->category == Category::SwapTop) // the top stands for the swapper: its name, its level
+                    {
+                        std::swap(s.slot, s.slot2);
+                        std::swap(s.physicalType, s.physicalType2);
+                        std::swap(s.physicalVariant, s.physicalVariant2);
+                        s.physicalLevel = level;
+                        s.physicalGold = gold;
+                    }
+                }
+                else
+                {
+                    bool fits = toy == nullptr ? PlayerSeat(s) : s.seat.Takes(*toy);
+                    if (s.physical || !fits || (mixed && !s.path.empty()))
+                        continue;
+                    s.physical = true;
+                    s.slot = slot;
+                    s.physicalKnown = known;
+                    s.physicalType = type;
+                    s.physicalVariant = variant;
+                    s.physicalLevel = level;
+                    s.physicalGold = gold;
+                }
                 if (mixed && known && m_realLogged[slot] != uint32_t(type) + 1)
                 {
                     m_realLogged[slot] = uint32_t(type) + 1;
@@ -599,7 +594,7 @@ namespace toybox
             for (SeatState& s : seats)
             {
                 s.physical = false;
-                s.slot = -1;
+                s.slot = s.slot2 = -1;
             }
             SeatRealToys();
             return;
@@ -1108,12 +1103,12 @@ namespace toybox
         if (realPortal || s.path.empty())
             return;
         const Figure* f = SeatFigure(seatIndex);
-        std::string name = f != nullptr ? FigureName(*f) : FileName(s.path);
+        std::string shown = f != nullptr ? FigureName(*f) : FileName(s.path);
         RemoveFromPortal(seatIndex);
         s.previous = s.path;
         s.path.clear();
         s.waiting = false;
-        Toast(SeatTag(seatIndex) + ": " + name + L(" taken off", " retiré"));
+        Toast(SeatTag(seatIndex) + ": " + shown + L(" taken off", " retiré"));
         if (ListShown())
         {
             Reload();
@@ -1361,27 +1356,46 @@ namespace toybox
         // The title reads blocks 0-1 (serial, toy, variant), both progress areas (8-16, 36-44) and the sector
         // trailers, not the blocks later games use [V: mask 88889FF88889FF8B on placement]. The copy keeps what was
         // read; the other blocks stay blank and the trailers get the keys of the toy's serial.
-        PortalSlotSeen seen = PortalSeen(seats[seatIndex].slot);
         constexpr uint64_t AreaA = uint64_t(0x1FF) << 8, AreaB = uint64_t(0x1FF) << 36;
-        fprintf(stderr, "[toybox] real portal copy: blocks read %016llX\n", (unsigned long long)seen.blocks);
-        if ((seen.blocks & 3) != 3 || ((seen.blocks & AreaA) != AreaA && (seen.blocks & AreaB) != AreaB))
+        std::vector<PortalSlotSeen> tags; // a real swapper: its top, then its bottom, saved as one card
+        for (int slot : { seats[seatIndex].slot, seats[seatIndex].slot2 })
         {
-            Toast(L("Not read by the game yet", "Pas encore lu par le jeu"), 5);
-            return;
+            if (slot < 0)
+                continue;
+            PortalSlotSeen seen = PortalSeen(slot);
+            fprintf(stderr, "[toybox] real portal copy: blocks read %016llX\n", (unsigned long long)seen.blocks);
+            if ((seen.blocks & 3) != 3 || ((seen.blocks & AreaA) != AreaA && (seen.blocks & AreaB) != AreaB))
+            {
+                Toast(L("Not read by the game yet", "Pas encore lu par le jeu"), 5);
+                return;
+            }
+            tags.push_back(seen);
         }
-        FigureData tag = figures::CreateFigure(figures::ToyType(seen.data), figures::Variant(seen.data));
-        for (size_t block = 0; block < FigureBlockCount; block++)
+        std::string path, error;
+        bool already = true;
+        for (const PortalSlotSeen& seen : tags)
         {
-            if (block % 4 != 3 && (seen.blocks >> block & 1) != 0)
-                memcpy(
-                    tag.data() + block * FigureBlockSize, seen.data.data() + block * FigureBlockSize, FigureBlockSize);
+            FigureData tag = figures::CreateFigure(figures::ToyType(seen.data), figures::Variant(seen.data));
+            for (size_t block = 0; block < FigureBlockCount; block++)
+            {
+                if (block % 4 != 3 && (seen.blocks >> block & 1) != 0)
+                    memcpy(tag.data() + block * FigureBlockSize, seen.data.data() + block * FigureBlockSize,
+                        FigureBlockSize);
+            }
+            figures::WriteSectorKeys(tag);
+            std::string copy = ImportTag(tag, &error);
+            if (copy.empty())
+            {
+                Toast(L("Could not save a copy: ", "Copie impossible : ") + error, 5);
+                return;
+            }
+            already = already && FindFigure(copy) >= 0;
+            if (path.empty())
+                path = copy;
+            else
+                Pair(path, copy);
         }
-        figures::WriteSectorKeys(tag);
-        std::string error;
-        std::string path = ImportTag(tag, &error);
-        if (path.empty())
-            Toast(L("Could not save a copy: ", "Copie impossible : ") + error, 5);
-        else if (FindFigure(path) >= 0)
+        if (already)
             Toast(L("Already in My Skylanders: ", "Déjà dans Mes Skylanders : ") + FileName(path), 5);
         else
         {
@@ -1697,9 +1711,9 @@ namespace toybox
         // Nothing for this seat yet: the + card first ("Not owned yet" is one line, drawn beside it).
         if (known == 0 && addCard)
             addSection({ Section::Kind::Shelf, 0, {}, 0, false, false, false }, {}, true);
-        for (size_t s = 0; s < sections.size(); s++)
+        for (size_t sectionIndex = 0; sectionIndex < sections.size(); sectionIndex++)
         {
-            const Section& section = sections[s];
+            const Section& section = sections[sectionIndex];
             std::vector<int> items;
             items.reserve(section.items.size());
             for (size_t i : section.items)
@@ -1711,7 +1725,7 @@ namespace toybox
                 header.foreign = true;
                 header.folded = !foreignOpen;
             }
-            addSection(header, items, addCard && s + 1 == known);
+            addSection(header, items, addCard && sectionIndex + 1 == known);
         }
         grid.rowHeight = 150;
         grid.headerHeight = 40;
@@ -2807,10 +2821,10 @@ namespace toybox
                 return;
             }
         }
-        std::string name;
+        std::string villainName;
         for (const collection::Villain* villain : TrapVillainsOf(figures[figure]))
             if (VillainId(*villain) == id)
-                name = villain->name;
+                villainName = villain->name;
         int s = SeatOf(path);
         int slot = s >= 0 ? seats[s].slot : -1;
         if (slot >= 0)
@@ -2826,8 +2840,8 @@ namespace toybox
         figure = FindFigure(path);
         BuildList();
         Toast(!done     ? L("Could not save: ", "Échec de l'enregistrement : ") + error
-              : evolved ? name + L(" is in the trap, evolved", " est dans le piège, évolué")
-                        : name + L(" is in the trap", " est dans le piège"));
+              : evolved ? villainName + L(" is in the trap, evolved", " est dans le piège, évolué")
+                        : villainName + L(" is in the trap", " est dans le piège"));
     }
 
     // A racing trophy's villain captured, or set free (collection::SetTrophyVillains). On the emulated portal the trophy is
@@ -3159,19 +3173,19 @@ namespace toybox
         Grid grid;
         grid.sections.push_back({ Section::Kind::Shelf, 0, {}, 0, false, false });
         screen = Screen::Half; // before the cells: CardFor shows each dump alone
-        int column = 0;
+        int cellColumn = 0;
         for (size_t i = 0; i < figures.size(); i++)
         {
             const Figure& f = figures[i];
             if ((wantBottom ? !f.IsSwapBottom() : !f.IsSwapTop()) || f.file == keep.partner || f.lock.Busy() ||
                 SeatOf(f.path) >= 0)
                 continue;
-            if (column == ListColumns)
+            if (cellColumn == ListColumns)
             {
-                column = 0;
+                cellColumn = 0;
                 grid.rows++;
             }
-            grid.cells.push_back({ Cell::Kind::Figure, int(i), 0, grid.rows, column++ });
+            grid.cells.push_back({ Cell::Kind::Figure, int(i), 0, grid.rows, cellColumn++ });
         }
         grid.rows += grid.cells.empty() ? 0 : 1;
         grid.sections[0].count = int(grid.cells.size());
@@ -3334,6 +3348,15 @@ namespace toybox
             return;
         }
         figures::ReadStats(stats.tag, stats.stats);
+        if (const Card card = CardFor(figures[index]); card.Swapper() && card.first == &figures[index])
+        {
+            FigureData bottomTag;
+            if (LoadFigure(card.second->path, bottomTag))
+            {
+                stats.bottom = FindFigure(card.second->path);
+                figures::ReadStats(bottomTag, stats.bottomStats);
+            }
+        }
         screen = Screen::Stats;
     }
 
@@ -3388,9 +3411,9 @@ namespace toybox
                                 : p.kind == figures::CrystalParamKind::Colour ? 8
                                                                               : 0;
             }
-            for (auto [name, value] :
+            for (auto [part, value] :
                 { std::pair{ "head", 18 }, { "torso", 1023 }, { "arms", 3 }, { "legs", 30 }, { "tail", 42 } })
-                c.creation[size_t(figures::CrystalParamIndex(name))] = uint16_t(value);
+                c.creation[size_t(figures::CrystalParamIndex(part))] = uint16_t(value);
             SetCrystalClass(c, 1);
             creation.dirty = true;
         }
@@ -3551,16 +3574,19 @@ namespace toybox
     std::string Model::UpgradeLanguage() const
     {
         // The running game's texts in its own language (the disc's; English or the disc's first when it has not that one).
-        std::string_view game = TextLanguage();
-        return game.empty() ? std::string(French() ? "fr" : "en") : std::string(game);
+        std::string_view language = TextLanguage();
+        return language.empty() ? std::string(French() ? "fr" : "en") : std::string(language);
     }
 
-    void Model::OpenUpgrades()
+    void Model::OpenUpgrades(bool bottom)
     {
-        const Figure& f = figures[stats.figure];
+        if (bottom && stats.bottom < 0)
+            return;
+        const Figure& f = figures[bottom ? stats.bottom : stats.figure];
         if (f.toy == nullptr)
             return;
         upgrades = {};
+        upgrades.bottom = bottom;
         upgrades.table = collection::Upgrades(*f.toy, game, UpgradeLanguage(), f.variant);
         // Three columns: the basic upgrades with the Soul Gem and the Wow Pow under them (a vehicle: the shield), then
         // the two paths (a vehicle: the weapon). A row is one upgrade; a group's title takes no row.
@@ -3569,10 +3595,10 @@ namespace toybox
         {
             using collection::UpgradePath;
             UpgradePath path = upgrades.table.upgrades[i].path;
-            int column = path == UpgradePath::First || path == UpgradePath::Weapon ? 1
-                         : path == UpgradePath::Second                             ? 2
-                                                                                   : 0;
-            upgrades.items.push_back({ UpgradeItem::Kind::Upgrade, int(i), column, rows[column]++ });
+            int pathColumn = path == UpgradePath::First || path == UpgradePath::Weapon ? 1
+                             : path == UpgradePath::Second                             ? 2
+                                                                                       : 0;
+            upgrades.items.push_back({ UpgradeItem::Kind::Upgrade, int(i), pathColumn, rows[pathColumn]++ });
         }
         int last = std::max({ rows[0], rows[1], rows[2] });
         upgrades.items.push_back({ UpgradeItem::Kind::All, 0, 0, last });
@@ -3592,7 +3618,8 @@ namespace toybox
 
     void Model::RunUpgrades(Command command)
     {
-        figures::FigureStats& s = stats.stats;
+        figures::FigureStats& s = upgrades.bottom ? stats.bottomStats : stats.stats;
+        bool& dirty = upgrades.bottom ? stats.bottomDirty : stats.dirty;
         std::vector<UpgradeItem>& items = upgrades.items;
         if (items.empty())
         {
@@ -3638,7 +3665,7 @@ namespace toybox
             else
                 bits = collection::ToggleUpgrade(table, bits, table.upgrades[item.index]);
             collection::StoreEditorBits(table, bits, s); // the Wow Pow and the other path go to the extra area
-            stats.dirty = stats.dirty || bits != before;
+            dirty = dirty || bits != before;
             break;
         }
         default: break;
@@ -3648,23 +3675,33 @@ namespace toybox
 
     void Model::SaveStats()
     {
-        if (!stats.dirty || stats.figure < 0)
+        if (!stats.Changed() || stats.figure < 0)
             return;
         std::string path = figures[stats.figure].path;
+        std::string bottomPath = stats.bottom >= 0 ? figures[stats.bottom].path : std::string();
         // A figure on the portal is lifted and put back so that the title reads the new values (it keeps what it read
-        // when the figure arrived and writes it back later).
+        // when the figure arrived and writes it back later). A swapper's two halves come back together.
         int s = SeatOf(path);
-        int slot = s >= 0 ? seats[s].slot : -1;
-        if (slot >= 0)
-            PortalRemoveFigure(slot);
+        std::vector<PortalFigureChange> back;
+        if (s >= 0 && stats.dirty && seats[s].path == path && seats[s].slot >= 0)
+            back.push_back({ seats[s].slot, path });
+        if (s >= 0 && stats.bottomDirty && !bottomPath.empty() && seats[s].path2 == bottomPath && seats[s].slot2 >= 0)
+            back.push_back({ seats[s].slot2, bottomPath });
+        for (const PortalFigureChange& change : back)
+            PortalRemoveFigure(change.slot);
         std::string error;
-        bool saved = WriteStats(path, stats.stats, &error);
-        if (slot >= 0)
-            PortalPlaceFigureAt(path, slot);
-        stats.dirty = false;
+        bool saved = !stats.dirty || WriteStats(path, stats.stats, &error);
+        if (saved && stats.bottomDirty && !bottomPath.empty())
+            saved = WriteStats(bottomPath, stats.bottomStats, &error);
+        if (back.size() == 1)
+            PortalPlaceFigureAt(back[0].path, back[0].slot);
+        else if (back.size() == 2)
+            PortalReplaceFigures(back);
+        stats.dirty = stats.bottomDirty = false;
         Toast(saved ? L("Saved", "Enregistrée") : L("Could not save: ", "Échec de l'enregistrement : ") + error);
         Reload();
         stats.figure = FindFigure(path);
+        stats.bottom = bottomPath.empty() ? -1 : FindFigure(bottomPath);
         figure = stats.figure;
         BuildList();
     }
@@ -3686,7 +3723,7 @@ namespace toybox
         if (gameInfo == nullptr || gameInfo->hats.empty())
             return hats;
         hats.push_back(0);
-        for (const auto& [number, name] : gameInfo->hats)
+        for (const auto& [number, hatName] : gameInfo->hats)
             if (number != 0)
                 hats.push_back(number);
         return hats;
@@ -3704,9 +3741,7 @@ namespace toybox
 
     void Model::RunStats(Command command)
     {
-        // Rows: 0 nickname, 1 hat, 2 level, 3 experience, 4 gold, 5 play time, 6 hero points, 7 heroic, 8 upgrades,
-        // 9 cancel, 10 save.
-        constexpr int Rows = 11;
+        // Rows: stats_rows::Row.
         figures::FigureStats& s = stats.stats;
         int step = command == Command::Left || command == Command::PreviousSection ? -1
                    : command == Command::Right || command == Command::NextSection  ? 1
@@ -3715,8 +3750,8 @@ namespace toybox
         auto clamp = [](int64_t value, int64_t high) { return uint32_t(std::clamp<int64_t>(value, 0, high)); };
         switch (command)
         {
-        case Command::Up: stats.row = (stats.row + Rows - 1) % Rows; return;
-        case Command::Down: stats.row = (stats.row + 1) % Rows; return;
+        case Command::Up: stats.row = stats_rows::Step(stats.row, -1, stats.bottom >= 0); return;
+        case Command::Down: stats.row = stats_rows::Step(stats.row, 1, stats.bottom >= 0); return;
         case Command::Back:
             SaveStats();
             screen = Screen::Figure;
@@ -3742,17 +3777,19 @@ namespace toybox
                 };
                 OpenName(entry);
             }
-            else if (stats.row == 8)
+            else if (stats.row == stats_rows::Upgrades)
                 OpenUpgrades();
-            else if (stats.row == 9)
+            else if (stats.row == stats_rows::BottomUpgrades)
+                OpenUpgrades(true);
+            else if (stats.row == stats_rows::Cancel)
             {
-                stats.dirty = false;
+                stats.dirty = stats.bottomDirty = false;
                 screen = Screen::Figure;
                 Toast(L("Changes dropped", "Changements annulés"));
             }
-            else if (stats.row == 10)
+            else if (stats.row == stats_rows::Save)
             {
-                if (!stats.dirty)
+                if (!stats.Changed())
                     Toast(L("Nothing to save", "Aucun changement à enregistrer"));
                 SaveStats();
             }
@@ -3883,14 +3920,14 @@ namespace toybox
         // "base" entry, which is never a second row of its own). Then only the versions this game tells apart: the others
         // play as the plain toy in it.
         uint16_t sold = StandardVariant(*toy);
-        Version plain{ toy->type, sold, AddName(*toy), {}, toy->edition };
+        Version plain{ toy->type, sold, AddName(*toy), {}, toy->edition, 0, {} };
         plain.owned = OwnedCount(toy->type, 0, {}) + (sold != 0 ? OwnedCount(toy->type, sold, {}) : 0);
         plain.game = VersionGame(*toy, sold);
         versions.push_back(plain);
         for (const Variant* v : Catalogue::Get().VersionsFor(game, *toy))
         {
             Version version{ toy->type, uint16_t(v->sameTag ? sold : v->id), v->name,
-                v->sameTag ? v->name : std::string(), v->kind };
+                v->sameTag ? v->name : std::string(), v->kind, 0, {} };
             version.owned = OwnedCount(version.type, version.variant, version.edition);
             version.game = VersionGame(*toy, version.variant);
             versions.push_back(version);
@@ -4140,11 +4177,11 @@ namespace toybox
         m_dirty = true;
     }
 
-    void Model::FocusKey(int row, int column)
+    void Model::FocusKey(int keyRow, int keyColumn)
     {
         name.onKeys = true;
-        name.keyRow = row;
-        name.keyColumn = column;
+        name.keyRow = keyRow;
+        name.keyColumn = keyColumn;
         RunName(Command::Accept);
         m_dirty = true;
     }

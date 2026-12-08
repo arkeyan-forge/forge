@@ -83,6 +83,7 @@ and `XMsgStartIORequestEx(app, message, overlapped, buffer, length, ?)`. Layouts
 | 0xFA | `0x0007001A` SetPlaybackController | success |
 | 0xFA | `0x0007001B` GetPlaybackController `{client, controller*, locked*}` | controller 0 (the **title**), locked 0 |
 | 0xFB | `0x000B0008` WriteAchievements via `XMsgStartIORequest` | see below |
+| other, via `XMsgStartIORequest` | | `[xmsg] app .. message .. not supported` once per app and message (the first 16 pairs), `E_FAIL` |
 | other | | one-time `[xmsg] unhandled message`, success |
 
 **Write only through non-null output pointers** (`WriteOutput` reads the pointer from the message buffer). **Why it matters
