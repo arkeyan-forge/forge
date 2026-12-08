@@ -2,7 +2,6 @@
 #include "netplay/delivery.h"
 #include "netplay/events.h"
 #include "netplay/scheduler.h"
-#include "gpu/gpu.h"
 #include "kernel/video.h"
 #include "d3d/ultrawide.h"
 #include "game.h"
@@ -249,13 +248,12 @@ static void ClockCheck()
 namespace
 {
     // Online, every 10 s (ARKEYAN_PERF_LOG=0 turns it off): where the flip ("vblank wait" in [perf]) goes per frame, to
-    // tell the GPU's interrupts, the session's frame (the wait for the other player's inputs, the checkpoint hash), the
-    // other guest contexts and callbacks run while the frame waits, and the pacing sleep apart.
+    // tell the session's frame (the wait for the other player's inputs, the checkpoint hash), the other guest contexts
+    // and callbacks run while the frame waits, and the pacing sleep apart.
     struct CooperativeFlipSplit
     {
         enum Part : uint32_t
         {
-            Interrupts,
             Input,
             OtherContexts,
             Pacing,
@@ -281,9 +279,9 @@ namespace
             auto ms = [this](Part part) { return double(ns[part]) / 1e6 / double(frames); };
             if (enabled)
                 fprintf(stderr,
-                    "[perf] online flip per frame: GPU interrupts %.1f ms, inputs and checkpoints %.1f ms, other guest "
-                    "threads and callbacks %.1f ms, pacing %.1f ms\n",
-                    ms(Interrupts), ms(Input), ms(OtherContexts), ms(Pacing));
+                    "[perf] online flip per frame: inputs and checkpoints %.1f ms, other guest threads and callbacks "
+                    "%.1f ms, pacing %.1f ms\n",
+                    ms(Input), ms(OtherContexts), ms(Pacing));
             *this = {};
             windowStart = last = SteadyNs();
         }
@@ -346,12 +344,10 @@ namespace
 
 void WaitForFlip(uint32_t presentInterval)
 {
+    // Online the GPU interrupts and fences come from the guest's own kick-offs (d3d/null_gpu.cpp), never from the GPU:
+    // the flip does not wait for the GPU, which draws this frame while the guest runs the next one, as alone.
     if (netplay::Cooperative())
-    {
         g_cooperativeFlip.Start();
-        gpu::SynchronizeGuestInterrupts();
-        g_cooperativeFlip.Lap(CooperativeFlipSplit::Interrupts);
-    }
     if (netplay::FrameDelivery())
         netplay::g_flipping.store(true, std::memory_order_release);
     // The game steps by the frame time it measures (SSA: sub_827F6628; Giants), so it keeps its speed at either limit.
@@ -457,10 +453,9 @@ void WaitForInterruptHandled(uint64_t since)
     if (netplay::Cooperative())
     {
         // Online, the interrupts come with the frames (FrameDeliveryFlip), and the wait for a swap's blank comes
-        // before the next frame's swap: it would never end. It grants what the flip would, the same way (the GPU's
-        // interrupts for the commands submitted so far, which mark the swap pending, then a blank, which shows it), at
-        // the same point of the guest's run on both computers.
-        gpu::SynchronizeGuestInterrupts();
+        // before the next frame's swap: it would never end. It grants what the flip would, the same way (the
+        // interrupts the kick-offs queued so far, which mark the swap pending, then a blank, which shows it), at the
+        // same point of the guest's run on both computers.
         bool grant;
         {
             std::lock_guard lock(g_mutex);

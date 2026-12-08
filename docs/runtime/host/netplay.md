@@ -298,8 +298,8 @@ every context waits; a lone yield moves nothing. Spyro's Adventure at 60 FPS fro
 (a thread polled with yields for a 1 ms sleeper): when a frame stepped the clock two blanks, the sleeper's deadline had
 already passed.
 
-[V] The flip. A cooperative flip finishes the GPU commands already submitted (`gpu::SynchronizeGuestInterrupts`), then
-grants the pending graphics interrupts, the blanks and the audio periods; the graphics context runs that interrupt
+[V] The flip. A cooperative flip grants the pending graphics interrupts (queued by the guest's kick-offs, never by the
+GPU: since #380 it no longer waits for the GPU, which draws the frame while the guest runs the next one), the blanks and the audio periods; the graphics context runs that interrupt
 batch before its blanks. The flip returns once every granted callback has returned, with no host timeout and no
 wall-clock fallback. Since the blanks no longer wait for their tick, the flip then holds the baton until its blanks'
 wall time (`netplay::FlipDue`: two periods at 30 FPS, a late frame at once); the first measurements, without it, ran
@@ -387,7 +387,7 @@ twice) did not reach their first frame in deterministic mode; three causes, fixe
 | Cause | Where it showed | Fix |
 |---|---|---|
 | Before the game's first frame the host's main thread presents a stand-in every 16 ms, holding the GPU's producer lock through its vsync wait; a render thread that clears its targets meanwhile waited for the lock while holding the baton | Swap Force: the watchdog at boot, the render thread in `gpu::ClearColor` | Online, the stand-in presents only a new image (`host/display.cpp`) |
-| The Alchemy games' wait for a swap's blank (`WaitForInterruptHandled`, from the swap-wait hooks) comes before the next frame's swap, and online the interrupts come only with the frames | Swap Force, Trap Team, SuperChargers, Imaginators: every thread blocked, no frame | The wait grants what the flip would: the GPU's interrupts for the commands submitted so far (`gpu::SynchronizeGuestInterrupts`), then one blank (`kernel/video.cpp`) |
+| The Alchemy games' wait for a swap's blank (`WaitForInterruptHandled`, from the swap-wait hooks) comes before the next frame's swap, and online the interrupts come only with the frames | Swap Force, Trap Team, SuperChargers, Imaginators: every thread blocked, no frame | The wait grants what the flip would: the interrupts the kick-offs queued so far, then one blank (`kernel/video.cpp`) |
 | Bink's async decode thread polls its mailbox in a loop with no kernel call and no clock read | The watchdog with `BinkAsy*` holding the baton, 2 s at a time | A poll that found nothing yields online (`engines/alchemy/bink_poll.cpp`, `BinkAsync_Poll` in each game's `addresses.h`; Giants has no such thread) |
 | A thread waiting for its jobs to end helps the job queue in a loop with no kernel call (2026-11-29) | SuperChargers: both games frozen at the portal's first prompt, the watchdog naming the MagicMoment loading thread for good | A help that found no job yields online (`engines/alchemy/job_wait.cpp`, `JobQueue_Help` in SuperChargers' and Imaginators' `addresses.h`; Step 7) |
 
@@ -1045,8 +1045,8 @@ The flip itself, the new `[perf] online flip` line (ms per frame):
 - **The render thread holds the baton while it waits for the GPU** (#380). Its context grows with the GPU's load: 12.7 ms
   at scale 1, 14.3 at scale 2, 18.2 and 21.1 with two copies on one GPU. The GPU thread's GPU wait grows at the same
   pace (5.4, 9.3, 11.2, 16.4 ms). The flip's own GPU interrupts take 0.00 ms, so this wait happens in the render
-  thread's own turn, and no other guest thread runs meanwhile [?] (most likely its D3D calls waiting for a GPU fence:
-  not split by these lines). It is what drops the route at scale 2 to
+  thread's own turn, and no other guest thread runs meanwhile (the swap wait's, fixed by #380: below). It is what drops
+  the route at scale 2 to
   54 FPS. How big it is on two real PCs, each with its own GPU, is not measured yet.
 - **The session's own frame** (#381): about 1 ms per frame of inputs and checkpoints (on loopback the inputs never
   waited, so this is the checkpoint hash). The real session's PC waited 1.4 ms per frame for the Mac's inputs: the Mac
@@ -1056,6 +1056,24 @@ The flip itself, the new `[perf] online flip` line (ms per frame):
 
 Order: #379 first (the largest cost that is always there), then #380 (none at scale 1 alone, up to 8 ms when the GPU is
 loaded), then #381, and #382 last (a message, no frame time).
+
+[V] **The GPU wait was the flip's and the swap wait's** (#380). The Alchemy swap wait (`WaitForInterruptHandled`) and
+the flip each waited for the GPU to finish every command submitted, holding the baton: the swap wait came first, so the
+flip's own wait found the GPU idle (0.00 ms above). Neither is needed: the interrupts and fences the guest sees come
+from its own kick-offs (`d3d/null_gpu.cpp`), the texture and vertex data are copied when submitted, and SSA's depth
+read-back is taken by request (`gpu::TakeReadback`). Since #380 neither waits, and the GPU draws a frame while the
+guest runs the next one, as alone. The same route, before and after, back to back (CPU 27-31 %, run queue 0; the
+GPU interrupts column is gone from the log):
+
+| Run | Scale | FPS | GPU wait | Render thread's guest code and other | Render thread's context | Pacing |
+|---|---|---|---|---|---|---|
+| Route alone, online schedule, before | 1 | 59.6 | 5.2 | 11.0 | 74 % | 2.6 |
+| Route alone, online schedule, after | 1 | 59.9 | 0.0 | 5.6 | 74 % | 7.9 |
+| Two copies, before | 1 | 43.1 | 11.7 | 18.3 | 80 % | 1.3 |
+| Two copies, after | 1 | 59.6 | 0.0 | 6.8 | 68 % | 5.2 |
+
+SSA at 60, two copies (`netplay_all.sh`, clean, machine 37-48 % busy): 36.9 FPS before, 48.7 after, still short of 60
+(its renderer and the flip's other threads take the rest: #379). The six games' clean cases at 30 and 60: 0 differing.
 
 Not measured yet: the Mac, two real PCs, the cadence on a 120 Hz screen (a slightly late frame shown for three
 refreshes), the other five games.
