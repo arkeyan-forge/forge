@@ -915,6 +915,44 @@ static void TestWiiCompileLink(const fs::path& root)
     }
 }
 
+// Android: the game links as libgame.so in the work folder, then becomes <runtime>.apk, signed with --apk-key's key
+// (made there the first time); an up-to-date link leaves the APK as it is.
+static void TestAndroidLink(const fs::path& root)
+{
+    Build build = Fixture(root);
+    build.platform = "android-arm64";
+    build.kit = { { "game_version.synthetic", "1.2.3" } };
+    build.options.apkKey = root / "keys" / "apk.key";
+    build.vars = { { "CXX", "fake-compiler" }, { "KIT", Slashes(build.options.kit) }, { "PPC", "ppc" } };
+    Put(build.work / "ppc/ppc_recomp.0.cpp", "synthetic translation\n");
+    Put(build.work / "obj/ppc_recomp.0.o", "synthetic object\n");
+    Put(GameDir(build, "commands") / "link.args",
+        "${CXX}\n-shared\n-o\n${OUT}\n${OBJECTS}\n${KIT}/lib/synthetic/runtime/main.cpp.o\n");
+    Put(build.options.kit / "lib/synthetic/runtime/main.cpp.o", "synthetic runtime\n");
+    size_t links = 0;
+    child = [&](const std::vector<std::string>& args, const RunOptions&) {
+        ++links;
+        CHECK(args[0] == "fake-compiler");
+        CHECK(ReadText(build.work / "link.rsp").find(Slashes(build.work / "libgame.so")) != std::string::npos);
+        Put(build.work / "libgame.so", "synthetic library\n");
+        return 0;
+    };
+    CHECK(Failed([&] { Link(build); }).find("android/classes.dex") != std::string::npos);
+    Put(build.options.kit / "android/classes.dex", "synthetic dex\n");
+    Link(build);
+    const fs::path apk = build.options.out / "SyntheticRuntime.apk";
+    CHECK(links == 2 && build.exe == apk && fs::is_regular_file(apk));
+    CHECK(fs::is_regular_file(build.options.apkKey));
+    const std::string bytes = ReadText(apk);
+    CHECK(bytes.find("synthetic library") != std::string::npos && bytes.find("synthetic dex") != std::string::npos);
+    CHECK(bytes.find("APK Sig Block 42") != std::string::npos);
+    CHECK(!fs::exists(build.options.out / "fonts") && !fs::exists(build.options.out / "SyntheticRuntime"));
+    const auto written = fs::last_write_time(apk);
+    Link(build);
+    CHECK(links == 2 && fs::last_write_time(apk) == written);
+    child = {};
+}
+
 // The functions' declarations every ppc_recomp file includes, precompiled once per compile and dropped after it; the
 // other files, and a game without that header, compile as before.
 static void TestSharedHeaderPch(const fs::path& root)
@@ -1020,6 +1058,7 @@ int main(int argc, char** argv)
         TestWiiTranslation(root / "wii");
         TestWiiCompileLink(root / "wii-build");
         TestSharedHeaderPch(root / "pch");
+        TestAndroidLink(root / "android");
         fs::remove_all(root);
     }
     catch (const std::exception& error)

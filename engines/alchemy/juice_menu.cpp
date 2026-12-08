@@ -6,6 +6,8 @@ namespace juicemenu
     namespace
     {
         constexpr uint32_t MaxDepth = 16, MaxListItems = 256;
+        // A list keeps each player's focus apart: _hasFocus is a byte per player, _focusItem an item per player.
+        constexpr int MaxPlayers = 4;
         constexpr float Canvas[2] = { 1280, 720 };
     }
 
@@ -130,8 +132,11 @@ namespace juicemenu
         const ListLayout* layout = List(MetaOf(list));
         if (layout == nullptr)
             return false;
-        const uint32_t hasFocus = list + layout->hasFocus.offset;
-        if (((m_memory.Word(hasFocus & ~3u) >> (24 - 8 * (hasFocus & 3))) & 0xFF) == 0)
+        int player = 0;
+        for (const uint32_t hasFocus = list + layout->hasFocus.offset; player < MaxPlayers; ++player)
+            if (((m_memory.Word((hasFocus + player) & ~3u) >> (24 - 8 * ((hasFocus + player) & 3))) & 0xFF) != 0)
+                break;
+        if (player == MaxPlayers)
             return false;
         uint32_t data = 0, visibleData = 0;
         const uint32_t count = Count(m_memory.Word(list + layout->items.offset), data);
@@ -167,7 +172,8 @@ namespace juicemenu
         }
         menu.list = list;
         menu.page.handle = list;
-        menu.page.focused = m_memory.Word(list + layout->focusItem.offset);
+        menu.player = player;
+        menu.page.focused = m_memory.Word(list + layout->focusItem.offset + 4 * uint32_t(player));
         menu.page.scrolls = visible < count;
         menu.page.items = std::span<const alchemymenu::Item>(menu.items.data(), boxes);
         return true;

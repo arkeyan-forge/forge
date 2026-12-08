@@ -262,7 +262,7 @@ Everything the game, the launcher and Arkeyan-Builder keep for the player is und
 | Windows | `%APPDATA%\Arkeyan` (everything, the built game and the compiler too) |
 | macOS | `~/Library/Application Support/Arkeyan` |
 | Linux | `$XDG_DATA_HOME/Arkeyan`, by default `~/.local/share/Arkeyan` |
-| Android | `Android/data/<app>/files/Arkeyan` on the shared storage (reachable over USB), else the app's internal `files/Arkeyan` ([android.md](../release/launcher/android.md#the-runtime)) |
+| Android | `Arkeyan` at the shared storage's root (`/sdcard/Arkeyan`, shared by the launcher and every game, reachable over USB) when the app has all files access; else `Android/data/<app>/files/Arkeyan`, else the app's internal `files/Arkeyan` ([android.md](../release/launcher/android.md#the-runtime)) |
 
 `ARKEYAN_DATA=<folder>` replaces the root (tests). **Portable mode**: a file `portable.txt` next to the launcher (on macOS, next to the
 `.app`) makes `<that folder>/data` the root: every setting, save, figure, log and built game goes there, for the launcher and the games it starts
@@ -349,8 +349,9 @@ The desktop runtime (Windows, macOS, Linux) writes everything it prints into **`
 - Windows: `%APPDATA%\Arkeyan\SSA\Arkeyan.log`
 - macOS: `~/Library/Application Support/Arkeyan/SSA/Arkeyan.log`
 - Linux: `~/.local/share/Arkeyan/SSA/Arkeyan.log`
-- Android: `Android/data/<app>/files/Arkeyan/SSA/Arkeyan.log`, with `[device]` lines after `[system]`: the model and
-  Android version, the SoC, the Vulkan driver's name, the memory
+- Android: `/sdcard/Arkeyan/SSA/Arkeyan.log` (without all files access:
+  `Android/data/<app>/files/Arkeyan/SSA/Arkeyan.log`), with `[device]` lines after `[system]`: the model and Android
+  version, the SoC, the Vulkan driver's name, the memory
 
 The previous session's log is kept next to it as `Arkeyan.prev.log`. Every line is in the file as soon as it is
 printed (stderr is the file itself; a crash loses nothing), and the file can be read while the game runs; a terminal

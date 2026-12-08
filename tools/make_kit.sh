@@ -328,11 +328,9 @@ LIST
     tar -xJOf "$kit/licenses/ffmpeg-8.1.2-without-tests.tar.xz" ffmpeg-8.1.2/COPYING.LGPLv2.1 > "$c/FFmpeg-COPYING.LGPLv2.1.txt"
     if [ "$3" = linux-x64 ]; then
         # The compiler Arkeyan-Builder downloads, and the runtime of the kit's programs (libc++, libc++abi, libunwind and
-        # compiler-rt, linked statically by zig); the libz.a of the build image, linked into the game.
+        # compiler-rt, linked statically by zig).
         cp /opt/zig/LICENSE "$c/zig-MIT.txt"
         cp /opt/zig/lib/libcxx/LICENSE.TXT "$c/llvm-libcxx-LICENSE.TXT"
-        sed -n '/Copyright (C) 1995/,/This notice may not be removed/p' /usr/include/zlib.h > "$c/zlib-License.txt"
-        grep -q 'This software is provided' "$c/zlib-License.txt" || { echo "error: no zlib licence in zlib.h" >&2; exit 1; }
     else
         cp "${LLVM_MINGW_ROOT:-$deps/toolchains/llvm-mingw-20260922-ucrt-macos-universal}/LICENSE.TXT" "$c/llvm-mingw-LICENSE.TXT"
     fi
@@ -556,13 +554,11 @@ for platform in $platforms; do
         JOBS=$jobs FFMPEG_WORK=$deps/ffmpeg/work tools/ffmpeg/build.sh linux-x64 "$ffmpeg"
         b=build-kit-linux
         kit=$root/dist/skylanders-kit-linux-x64
-        mkdir -p "$b/zlib/include"
         # The compile and link commands the kit's templates are made from start with "zig c++ -target ...", which
         # Arkeyan-Builder runs with the zig it downloads. SDL's configure finds the X11, Wayland and audio headers after zig's
-        # own libc headers (-idirafter: never the image's glibc); zlib is linked statically, its header alone.
+        # own libc headers (-idirafter: never the image's glibc).
         export CC="/opt/zig/zig cc -target x86_64-linux-gnu.2.34" CXX="/opt/zig/zig c++ -target x86_64-linux-gnu.2.34"
         export ASM="$CC"
-        cp /usr/include/zlib.h /usr/include/zconf.h "$b/zlib/include/"
         # zig's clang targets the baseline x86-64 (SSE2) when given a -target: simde then emulates every SSSE3/SSE4.1
         # operation the translated VMX code uses (pshufb for each vector load and store) in scalar loops. x86-64-v2
         # (SSSE3, SSE4.1/4.2, POPCNT: every x86-64 CPU since 2009) is the kit's Linux baseline; the flags reach the
@@ -581,8 +577,7 @@ for platform in $platforms; do
         # shellcheck disable=SC2086 # target is several arguments
         build_runtimes "$b" $target -DCMAKE_C_FLAGS="$march -idirafter /usr/include" -DCMAKE_CXX_FLAGS="$march -idirafter /usr/include" \
             -DCMAKE_LIBRARY_PATH=/usr/lib/x86_64-linux-gnu \
-            -DARKEYAN_FFMPEG_ROOT="$ffmpeg" -DZLIB_INCLUDE_DIR="$root/$b/zlib/include" \
-            -DZLIB_LIBRARY=/usr/lib/x86_64-linux-gnu/libz.a
+            -DARKEYAN_FFMPEG_ROOT="$ffmpeg"
         # XenosRecomp finds libdxcompiler.so next to itself (quoted: ninja runs the link through sh); its fmt needs <cstdlib> with zig's libc++ too.
         # shellcheck disable=SC2086
         build_tools "$b" "-include cstdlib" $target -DARKEYAN_FFMPEG_ROOT="$ffmpeg" -DCMAKE_SKIP_BUILD_RPATH=ON -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath,'\$ORIGIN'"

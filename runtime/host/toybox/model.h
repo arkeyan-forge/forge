@@ -483,7 +483,7 @@ namespace toybox
         void FocusAddCell(int cell);
         void HoverAddCell(int cell); // focus only (a click on the focused card opens its versions)
         void FocusVersion(int index);
-        void FocusKey(int row, int column);
+        void FocusKey(int keyRow, int keyColumn);
         void FocusSuggestion(int index);
         void FocusManage(int section, int item, bool panel);
         void FocusStatsRow(int row);
@@ -675,8 +675,12 @@ namespace toybox
 
     Model& Get();
     bool French();
-    // English or French by the game's text language (ARKEYAN_LANGUAGE, [ssa] language).
-    inline const char* L(const char* english, const char* french) { return French() ? french : english; }
+    // English or French by the game's text language (ARKEYAN_LANGUAGE, [ssa] language). format_arg: a printf given
+    // L(...) checks both texts against its arguments.
+    __attribute__((format_arg(1), format_arg(2))) inline const char* L(const char* english, const char* french)
+    {
+        return French() ? french : english;
+    }
     std::string ElementLabel(collection::Element element);
     std::string CategoryLabel(collection::Category category);
     std::string VariantLabel(collection::VariantKind kind);

@@ -248,6 +248,47 @@ static void ClockCheck()
 
 namespace
 {
+    // Online, every 10 s (ARKEYAN_PERF_LOG=0 turns it off): where the flip ("vblank wait" in [perf]) goes per frame, to
+    // tell the GPU's interrupts, the session's frame (the wait for the other player's inputs, the checkpoint hash), the
+    // other guest contexts and callbacks run while the frame waits, and the pacing sleep apart.
+    struct CooperativeFlipSplit
+    {
+        enum Part : uint32_t
+        {
+            Interrupts,
+            Input,
+            OtherContexts,
+            Pacing,
+            Count
+        };
+        uint64_t ns[Count] = {}, frames = 0, windowStart = 0, last = 0;
+        void Start() { last = SteadyNs(); }
+        void Lap(Part part)
+        {
+            const uint64_t now = SteadyNs();
+            ns[part] += now - last;
+            last = now;
+        }
+        void Frame()
+        {
+            static const bool enabled =
+                arkeyanenv::Get("ARKEYAN_PERF_LOG") == nullptr || atoi(arkeyanenv::Get("ARKEYAN_PERF_LOG")) != 0;
+            frames++;
+            if (windowStart == 0)
+                windowStart = last;
+            if (last - windowStart < 10'000'000'000ull)
+                return;
+            auto ms = [this](Part part) { return double(ns[part]) / 1e6 / double(frames); };
+            if (enabled)
+                fprintf(stderr,
+                    "[perf] online flip per frame: GPU interrupts %.1f ms, inputs and checkpoints %.1f ms, other guest "
+                    "threads and callbacks %.1f ms, pacing %.1f ms\n",
+                    ms(Interrupts), ms(Input), ms(OtherContexts), ms(Pacing));
+            *this = {};
+            windowStart = last = SteadyNs();
+        }
+    } g_cooperativeFlip;
+
     // Netplay: the frame grants its blanks and audio periods and returns once their guest callbacks ran, so every
     // frame of a replay holds the same ones. The blanks keep their wall-clock tick, which paces the frames.
     // The audio periods follow the blanks the frame is shown for (at least one), as the guest's time does (OnFrame).
@@ -272,6 +313,7 @@ namespace
                 return g_graphicsGranted == 0 && netplay::g_vblankDeliveries.Complete(completion.blanks) &&
                        netplay::g_audioDeliveries.Complete(completion.audio);
             });
+            g_cooperativeFlip.Lap(CooperativeFlipSplit::OtherContexts);
             // The frame keeps the baton while it waits: no other guest context runs at a wall-clock moment, so the
             // order stays the replay's.
             if (!FasterThanBlanks(g_fpsLimit))
@@ -282,6 +324,8 @@ namespace
                 FrameLimiter::WaitUntil(due, SpinNanoseconds, SteadyNs,
                     [](uint64_t ns) { std::this_thread::sleep_for(std::chrono::nanoseconds(ns)); });
             }
+            g_cooperativeFlip.Lap(CooperativeFlipSplit::Pacing);
+            g_cooperativeFlip.Frame();
             netplay::g_flipping.store(false, std::memory_order_release);
             std::lock_guard lock(g_mutex);
             g_lastFlip = g_vblanks;
@@ -303,13 +347,19 @@ namespace
 void WaitForFlip(uint32_t presentInterval)
 {
     if (netplay::Cooperative())
+    {
+        g_cooperativeFlip.Start();
         gpu::SynchronizeGuestInterrupts();
+        g_cooperativeFlip.Lap(CooperativeFlipSplit::Interrupts);
+    }
     if (netplay::FrameDelivery())
         netplay::g_flipping.store(true, std::memory_order_release);
     // The game steps by the frame time it measures (SSA: sub_827F6628; Giants), so it keeps its speed at either limit.
     uint32_t vblanks = FlipBlanks(presentInterval, g_fpsLimit, game::Current().presentsAtEveryBlank);
     if (netplay::Enabled())
         netplay::OnFrame(vblanks);
+    if (netplay::Cooperative())
+        g_cooperativeFlip.Lap(CooperativeFlipSplit::Input);
     // Test aid: delay real presents before sampling the actual vblank counter, never fabricate misses.
     static const uint32_t lateMs = [] {
         const char* value = arkeyanenv::Get("ARKEYAN_FPS_TEST_LATE_MS");

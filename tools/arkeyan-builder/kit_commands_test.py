@@ -12,7 +12,7 @@ SCRIPT = ROOT / "tools/arkeyan-builder/kit_commands.py"
 
 
 class KitCommandsTest(unittest.TestCase):
-    def tree(self, folder, wii):
+    def tree(self, folder, wii, android=False):
         build = folder / ("wii build" if wii else "xbox build")
         stub = folder / "stub headers"
         build.mkdir()
@@ -24,9 +24,14 @@ class KitCommandsTest(unittest.TestCase):
         simde = str(ROOT / "thirdparty/XenonRecomp/thirdparty/simde")
         includes = ["-isystem", str(stub), "-isystem", simde] if wii else ["-I" + str(stub), "-I" + simde]
         forced = ROOT / ("runtime/wii/gather_pipe.h" if wii else "ArkeyanRecompLib/indirect_call_guard.h")
-        compile_command = ["/tool/clang++", *includes, "-O2", "-MD", "-MT", "mapping.o", "-MF", "mapping.d",
+        # The NDK's compiler: its target and sysroot, and the runtime as a shared library (libmain.so).
+        ndk = ["--target=aarch64-none-linux-android28", "--sysroot=/ndk/sysroot"] if android else []
+        compile_command = ["/tool/clang++", *ndk, *includes, "-O2", "-MD", "-MT", "mapping.o", "-MF", "mapping.d",
                            "-include", str(forced), "-o", "mapping.o", "-c", str(stub / "ppc_func_mapping.cpp")]
-        link_command = ["/tool/clang++", obj, "-o", "Synthetic Racing", archive, "libShared.a"]
+        link_command = ["/tool/clang++", *ndk, obj, "-o", "Synthetic Racing", archive, "libShared.a"]
+        if android:
+            link_command = ["/tool/clang++", *ndk, "-shared", "-Wl,-soname,libmain.so", obj, "-o", "libmain.so",
+                            archive, "libShared.a", "-latomic", "-lm"]
         rules = ["rule compile", "  command = " + shlex.join(compile_command),
                  "rule link", "  command = " + shlex.join(link_command),
                  "rule ready", "  command = unused",
@@ -89,6 +94,25 @@ class KitCommandsTest(unittest.TestCase):
             self.assertIn("${KIT}/lib/racing/libShared.a\n", (commands / "link.args").read_text())
             self.assertEqual((kit / "lib/libShared.a").read_bytes(), b"synthetic shared library")
             self.assertEqual((kit / "lib/racing/libShared.a").read_bytes(), b"different library")
+
+    def test_android(self):
+        with tempfile.TemporaryDirectory(prefix="kit-recipes-") as temp:
+            folder = pathlib.Path(temp)
+            kit = folder / "kit"
+            build, stub, _ = self.tree(folder, False, android=True)
+            self.pack("synthetic", build, stub, kit)
+            commands = kit / "commands/synthetic"
+            # The device's clang: g++ mode and its resource folder (its name and folder say neither), the kit's
+            # sysroot, lld beside it; the library is libgame.so (the game's APK, game_apk.h).
+            device = "${CXX}\n--driver-mode=g++\n-resource-dir\n${KIT}/clang\n"
+            target = "--target=aarch64-none-linux-android28\n--sysroot=${KIT}/sysroot\n"
+            self.assertEqual((commands / "compile.args").read_text(),
+                             device + target + "-I${PPC}\n-I${KIT}/include/simde\n-O2\n-include\n"
+                             "${KIT}/include/indirect_call_guard.h\n-o\n${OBJ}\n-c\n${SRC}\n")
+            self.assertEqual((commands / "link.args").read_text(),
+                             device + "-fuse-ld=lld\n--ld-path=${LD}\n" + target +
+                             "-shared\n-Wl,-soname,libgame.so\n${KIT}/lib/synthetic/runtime/runtime_main.cpp.o\n"
+                             "-o\n${OUT}\n${OBJECTS}\n${KIT}/lib/libShared.a\n-latomic\n-lm\n")
 
 
 if __name__ == "__main__":

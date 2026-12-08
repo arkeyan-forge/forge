@@ -847,6 +847,11 @@ namespace collection
             bottom->category != Category::SwapBottom)
             return {};
         SwapperPaths made;
+        // A version for the top alone: the bottom of that version too (both halves of a swapper share its ids).
+        if (bottomVariant == 0 && topVariant != 0)
+            for (const Variant& variant : bottom->variants)
+                if (variant.id == topVariant)
+                    bottomVariant = variant.id;
         // No version given: the standard swapper, each half under the id it is sold with.
         if (topVariant == 0)
             topVariant = StandardVariant(*top);

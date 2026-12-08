@@ -120,11 +120,14 @@ namespace
         { 816, 0x21E1098D0C5EEC4Full, 2706, 0x7F26CABF048F8787ull, RbPicture, 320, 128, 0, 1, false, true, 2.55f },
     };
 
+    // Every zone load opens it, the menu background's too: the loading wait (kernel/files.cpp OpenFile).
+    bool LoadingFile(std::string_view path) { return path == "\\archives\\permanent_havok.pak"; }
+
     // ARKEYAN_LEVEL is zone.cpp's (the zone's name, not a file redirect: firstLevel stays empty).
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, imaginators::SetVoiceLanguage, GlyphTextures,
         IntroMovies, false, imaginators::SetTextLanguage, {}, GlyphImages, true, { 1280, 720 },
         AlchemySetNightmareFromStart, nullptr, 0, {}, {}, {}, MenuLevels, MaxSceneWidth, GlyphPrompts, 0, {}, true,
-        false, 0.5f, guimenu::MenuOpen, true };
+        false, 0.5f, guimenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

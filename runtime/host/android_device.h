@@ -7,7 +7,10 @@
 #include <vector>
 #ifdef __ANDROID__
 #include <SDL3/SDL_system.h>
+#include <cerrno>
 #include <cstdlib>
+#include <sys/stat.h>
+#include <unistd.h>
 #endif
 
 namespace androiddevice
@@ -45,25 +48,43 @@ namespace androiddevice
             "SoC " + soc + ", Vulkan driver " + OrUnknown(p.vulkan) + ", " + std::to_string(p.ramMB) + " MB RAM" };
     }
 
-    // The folder "Arkeyan" (the data root: settings, saves, the copied game data, the log) goes in: the app's own
-    // folder on the shared storage, which a player reaches over USB to send a log, when it is mounted; else its
-    // internal one. Empty when SDL gave neither.
-    inline std::string DataHome(const char* external, bool externalWritable, const char* internal)
+    // The folder "Arkeyan" (the data root: settings, saves, the copied game data, the log) goes in: the shared
+    // storage's root when the app may write there (the launcher and each game's APK then share one Arkeyan folder, which
+    // a player also reaches over USB); else the app's own folder on the shared storage; else its internal one. Empty
+    // when none is known.
+    inline std::string DataHome(
+        const char* shared, bool sharedWritable, const char* external, bool externalWritable, const char* internal)
     {
+        if (shared != nullptr && *shared != '\0' && sharedWritable)
+            return shared;
         if (external != nullptr && *external != '\0' && externalWritable)
             return external;
         return internal != nullptr ? internal : "";
     }
 
 #ifdef __ANDROID__
-    // Before any path is used (SDL's activity started): the data root (collection/datadir.h) in the app's own storage,
-    // since an app process has no HOME. Through XDG_DATA_HOME, as on Linux, so the programs the game starts find the
-    // same folder; a value already given (a test run's) is kept.
+    // The shared storage's root (EXTERNAL_STORAGE, set for every app process) when its Arkeyan folder can be made and
+    // written: the app has "All files access" (Android 11 and later) or the storage permission (before).
+    inline const char* SharedStorage(bool& writable)
+    {
+        const char* root = getenv("EXTERNAL_STORAGE");
+        if (root == nullptr || *root == '\0')
+            root = "/storage/emulated/0";
+        const std::string folder = std::string(root) + "/Arkeyan";
+        writable = (mkdir(folder.c_str(), 0775) == 0 || errno == EEXIST) && access(folder.c_str(), W_OK) == 0;
+        return root;
+    }
+
+    // Before any path is used (SDL's activity started): the data root (collection/datadir.h), since an app process has
+    // no HOME. Through XDG_DATA_HOME, as on Linux, so the programs the game starts find the same folder; a value
+    // already given (a test run's) is kept.
     inline void UseAppStorage()
     {
         if (const char* given = getenv("XDG_DATA_HOME"); given != nullptr && *given != '\0')
             return;
-        const std::string home = DataHome(SDL_GetAndroidExternalStoragePath(),
+        bool sharedWritable = false;
+        const char* shared = SharedStorage(sharedWritable);
+        const std::string home = DataHome(shared, sharedWritable, SDL_GetAndroidExternalStoragePath(),
             (SDL_GetAndroidExternalStorageState() & SDL_ANDROID_EXTERNAL_STORAGE_WRITE) != 0,
             SDL_GetAndroidInternalStoragePath());
         if (!home.empty())

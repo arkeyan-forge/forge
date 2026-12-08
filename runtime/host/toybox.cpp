@@ -844,7 +844,7 @@ namespace
 
 void ToyboxInit(SDL_Window* window)
 {
-    if (window == nullptr || !PortalIsConnected() && !PortalIsEmulated())
+    if (window == nullptr || (!PortalIsConnected() && !PortalIsEmulated()))
     {
         // A real portal may still be plugged in later: the Toy Box follows it when it is.
         if (window == nullptr)

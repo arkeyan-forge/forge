@@ -2,9 +2,11 @@
 #include "game_hooks.h"
 #include "memory.h"
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <ppc_config.h>
 #include <ppc_context.h>
+#include <thread>
 
 #ifdef GAME_HOOK_Heap_Free
 namespace
@@ -105,5 +107,49 @@ PPC_FUNC(GAME_HOOK(Heap_Free))
 
     if (problem != nullptr && reports++ < 32)
         fprintf(stderr, "[heap] free of 0x%08X skipped (%s), lr 0x%08X\n", payload, problem, lr);
+}
+#endif
+
+// A particle Action deleted while a frame that draws it is still queued or being drawn. The billboard nodes of a frame
+// point at live Actions, and the ListSendModule job draws that frame while the game thread builds the next one; when a
+// level unloads, the game thread deletes the level's Actions at once, and the job then called through the freed
+// Action (its first word is the pool's free list): the old SIGBUS in the billboard render, sub_829B71D0. The delete
+// waits for the frames already sent to be drawn, so no queued frame still holds the Action.
+#if defined(GAME_HOOK_Ngl_ListSend) && defined(GAME_HOOK_Ngl_ListSendModule) && defined(GAME_HOOK_Particle_ActionDelete)
+namespace
+{
+    std::atomic<uint32_t> g_framesSent{ 0 };
+    std::atomic<uint32_t> g_framesDrawn{ 0 };
+    thread_local bool t_drawing = false; // this thread runs ListSendModule (a job runs on any thread that waits)
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Ngl_ListSend));
+PPC_FUNC(GAME_HOOK(Ngl_ListSend))
+{
+    g_framesSent.fetch_add(1);
+    GAME_IMP(Ngl_ListSend)(ctx, base);
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Ngl_ListSendModule));
+PPC_FUNC(GAME_HOOK(Ngl_ListSendModule))
+{
+    t_drawing = true;
+    GAME_IMP(Ngl_ListSendModule)(ctx, base);
+    t_drawing = false;
+    g_framesDrawn.fetch_add(1);
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Particle_ActionDelete));
+PPC_FUNC(GAME_HOOK(Particle_ActionDelete))
+{
+    if (!t_drawing)
+    {
+        uint32_t sent = g_framesSent.load();
+        // shortcut: gives up after 100 ms (a frame the job never draws), if that is ever seen, wait on the job itself.
+        auto giveUp = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
+        while (int32_t(g_framesDrawn.load() - sent) < 0 && std::chrono::steady_clock::now() < giveUp)
+            std::this_thread::yield();
+    }
+    GAME_IMP(Particle_ActionDelete)(ctx, base);
 }
 #endif

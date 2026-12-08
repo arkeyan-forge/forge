@@ -24,6 +24,7 @@ namespace juicemenu
     struct Menu
     {
         uint32_t list = 0; // the igJuiceList
+        int player = 0;    // whose focus it is (0-3): the presses go to that player's controller
         alchemymenu::Page page;
         std::array<alchemymenu::Item, MaxItems> items;
     };
@@ -37,9 +38,9 @@ namespace juicemenu
         // metadata slot) is the first entry of each. Empty until the game has registered its classes.
         std::vector<uint32_t> ListVtables(uint32_t begin, uint32_t end) const;
 
-        // The page on screen among `lists` (igJuiceList objects), false when none. A list is a page while it has the
-        // focus, holds items and no placeable above it is hidden or transparent; covered pages stay focused but are
-        // hidden. When several are, the newest wins.
+        // The page on screen among `lists` (igJuiceList objects), false when none. A list is a page while a player's
+        // focus is on it (the first such player's), it holds items and no placeable above it is hidden or transparent;
+        // covered pages stay focused but are hidden. When several are, the newest wins.
         bool Read(std::span<const uint32_t> lists, Menu& menu);
 
     private:

@@ -3,7 +3,7 @@
 
   analyze.py scan   <game log> <refs dir> [--record]      faults, [guard] and [stub] lines against the allow-lists
   analyze.py opens  <game log> <text> [<text>...]         the log shows each text (a file open, a marker)
-  analyze.py fps    <frames.txt> <run seconds> <floor> <window> [--end]
+  analyze.py fps    <frames.txt> <run seconds> <floor> <window> [<work baseline>] [--end] [--record]
   analyze.py audio  <raw float32 stereo 48 kHz> <min blocks> <max repeat percent>
   analyze.py tour   <summary.tsv> <known failing levels> [--record]
   analyze.py frame  <snapshot dir> <reference.png> <min psnr dB> [--record] [--single]
@@ -73,9 +73,13 @@ def cmd_opens(log, needles):
     out(not missing, f"missing in the log: {missing}" if missing else f"found: {', '.join(needles)}")
 
 
-def cmd_fps(path, seconds, floor, window, end):
+WORK_MARGIN = 0.5  # over the baseline: 3 % between warm runs, up to +32 % cold (testing.md, "fps and hang")
+
+
+def cmd_fps(path, seconds, floor, window, end, baseline=None, record=False):
     """Frame times (ms since start, work ms, draws). Window: with --end, the last <window> s of the run; otherwise
-    +10..+40 s after the level's first frame (>= 1000 draws), as tools/perf/frames.py."""
+    +10..+40 s after the level's first frame (>= 1000 draws), as tools/perf/frames.py. With a baseline file: the median
+    work per frame over the window must stay within WORK_MARGIN of the one it holds."""
     frames = [tuple(float(x) for x in l.split()) for l in open(path) if len(l.split()) == 3]
     if len(frames) < 30:
         out(False, f"only {len(frames)} frames: the game did not render")
@@ -99,7 +103,25 @@ def cmd_fps(path, seconds, floor, window, end):
     fps = len(sel) / span
     gaps = sorted(frames[i][0] - frames[i - 1][0] for i in sel)
     p99 = gaps[int(0.99 * (len(gaps) - 1))]
-    out(fps >= floor, f"{fps:.1f} fps over {what} (floor {floor:g}), p99 gap {p99:.0f} ms, max {gaps[-1]:.0f} ms")
+    text = f"{fps:.1f} fps over {what} (floor {floor:g}), p99 gap {p99:.0f} ms, max {gaps[-1]:.0f} ms"
+    if baseline is None:
+        out(fps >= floor, text)
+    # The frame rate holds the limit on a fast machine while each frame costs more: compare the median work per frame
+    # with this machine's own (recorded with --record on a good build; machines differ too much for one number).
+    # shortcut: the work column counts the waits the game makes inside its frame (the Alchemy games wait for a blank in
+    # their own code), so a cost hidden under such a wait does not show; read the [perf] renderer time if one slips by.
+    work = sorted(frames[i][1] for i in sel)[len(sel) // 2]
+    if record:
+        os.makedirs(os.path.dirname(baseline) or ".", exist_ok=True)
+        with open(baseline, "w") as f:
+            f.write(f"{work:.2f}\n")
+        out(fps >= floor, f"{text}; work median {work:.1f} ms recorded")
+    if not os.path.exists(baseline):
+        out(fps >= floor, f"{text}; work median {work:.1f} ms, no baseline of this machine (--record writes one)")
+    base = float(open(baseline).read().split()[0])
+    out(fps >= floor and work <= base * (1 + WORK_MARGIN),
+        f"{text}; work median {work:.1f} ms, baseline {base:.1f} ms ({100 * (work / base - 1):+.0f} %, "
+        f"limit +{100 * WORK_MARGIN:.0f} %)")
 
 
 def cmd_audio(path, min_blocks, max_percent):
@@ -296,7 +318,8 @@ if __name__ == "__main__":
     elif cmd == "opens":
         cmd_opens(a[1], a[2:])
     elif cmd == "fps":
-        cmd_fps(a[1], float(a[2]), float(a[3]), float(a[4]), "--end" in flags)
+        cmd_fps(a[1], float(a[2]), float(a[3]), float(a[4]), "--end" in flags, a[5] if len(a) > 5 else None,
+                "--record" in flags)
     elif cmd == "audio":
         cmd_audio(a[1], int(a[2]), float(a[3]))
     elif cmd == "tour":

@@ -46,6 +46,7 @@ namespace netplay
         struct Context;
         void Dispatch(Id yielding = None);
         void AdvanceToNextDeadline();
+        void ReportHolds();
         void Wake();
         void Queue(Id id);
         void Await(std::unique_lock<std::mutex>& lock, Id id);
@@ -56,6 +57,9 @@ namespace netplay
         std::vector<std::unique_ptr<Context>> m_contexts;
         Id m_holder = None, m_head = None, m_tail = None;
         std::chrono::steady_clock::time_point m_handover;
+        // [perf]: since when the holder (or nobody) has the baton, the time no context held it, the last report.
+        std::chrono::steady_clock::time_point m_since, m_reported;
+        uint64_t m_idleNs = 0;
         bool m_networkWait = false;
         uint32_t m_loneYields = 0;
         std::atomic<uint64_t> m_idleWakes{ 0 };

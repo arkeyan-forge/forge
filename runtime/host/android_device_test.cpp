@@ -37,7 +37,10 @@ int main()
         .model = "sdk_gphone64_arm64",
         .release = "11",
         .sdk = "30",
+        .socManufacturer = {},
+        .socModel = {},
         .board = "goldfish_arm64",
+        .vulkan = {},
         .ramMB = 2048 };
     lines = Lines(older);
     Expect(lines[0] == "Google sdk_gphone64_arm64, Android 11 (API 30)", "the maker before the model");
@@ -48,14 +51,17 @@ int main()
     Expect(lines[1] == "SoC unknown, Vulkan driver unknown, 0 MB RAM", "nothing known: SoC");
 
     using androiddevice::DataHome;
-    Expect(DataHome("/storage/emulated/0/Android/data/a/files", true, "/data/user/0/a/files") ==
-               "/storage/emulated/0/Android/data/a/files",
-        "the shared storage when it can be written");
-    Expect(
-        DataHome("/storage/emulated/0/Android/data/a/files", false, "/data/user/0/a/files") == "/data/user/0/a/files",
+    const char* shared = "/storage/emulated/0";
+    const char* external = "/storage/emulated/0/Android/data/a/files";
+    const char* internal = "/data/user/0/a/files";
+    Expect(DataHome(shared, true, external, true, internal) == shared,
+        "the shared storage's root when the app may write there (the launcher's and every game's Arkeyan folder)");
+    Expect(DataHome(shared, false, external, true, internal) == external,
+        "the app's own folder on the shared storage without all files access");
+    Expect(DataHome(shared, false, external, false, internal) == internal,
         "the internal folder when the shared storage is read-only");
-    Expect(DataHome(nullptr, true, "/data/user/0/a/files") == "/data/user/0/a/files", "no shared storage");
-    Expect(DataHome("", true, nullptr).empty(), "nothing");
+    Expect(DataHome(nullptr, true, nullptr, true, internal) == internal, "no shared storage");
+    Expect(DataHome("", true, "", true, nullptr).empty(), "nothing");
 
     if (g_failures == 0)
         printf("ArkeyanAndroidDeviceTest: all passed\n");

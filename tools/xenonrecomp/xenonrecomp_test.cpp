@@ -624,6 +624,8 @@ static void RoundHalfEven(PPCContext& ctx)
     CHECK(fctid(0.5) == 0 && fctid(1.5) == 2 && fctid(2.5) == 2 && fctid(-0.5) == 0 && fctid(-1.5) == -2);
     CHECK(fctid(0.75) == 1 && fctid(-2.25) == -2);
     CHECK(fctid(NAN) == LLONG_MIN && fctid(1e300) == LLONG_MAX && fctid(-1e300) == LLONG_MIN);
+    // 2^63 is double(LLONG_MAX) itself: x86's conversion gives LLONG_MIN there, the console and arm64 LLONG_MAX.
+    CHECK(fctid(0x1p63) == LLONG_MAX && fctid(-0x1p63) == LLONG_MIN);
 }
 
 // vexptefp and vlogefp give the same bits on every host. macOS's exp2f and Windows' log2f were one bit off on the first
