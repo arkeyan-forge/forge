@@ -285,6 +285,13 @@ void d3d::GpuRegisters(uint32_t device, uint32_t first, uint32_t count, uint32_t
     }
 }
 
+void d3d::GpuRegisters(uint32_t device, std::span<const uint32_t> regs, uint32_t* values)
+{
+    std::lock_guard lock(g_mutex);
+    for (size_t i = 0; i < regs.size(); i++)
+        values[i] = Value(device, regs[i]);
+}
+
 const void* d3d::GpuFloatConstants(uint32_t device, uint64_t* version, const uint32_t** groupVersions)
 {
     std::lock_guard lock(g_mutex);
