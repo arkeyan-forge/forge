@@ -52,7 +52,9 @@ The full notices: `THIRD_PARTY_NOTICES.md` at the repository root; the kit's per
   from LLVM's source for the launcher's APK; the Android kit ships the NDK's bionic sysroot (headers and system library
   stubs: BSD / MIT / Apache-2.0 and the like, some MPL-2.0 parts, the Linux UAPI headers),
   libc++ / libc++abi, `libclang_rt.builtins` and `libunwind` (Apache-2.0 with LLVM exceptions), with the NDK's
-  `NOTICE` files and LLVM's licence in `licenses/`. The GPL texts in the sysroot's `NOTICE` cover ICU's build scripts,
+  `NOTICE` files and LLVM's licence in `licenses/`. The launcher's APK also carries XenosRecomp and the DirectX Shader
+  Compiler built from source, with SPIRV-Tools (Apache-2.0) and SPIRV-Headers (Khronos, MIT-style) inside it: their
+  licences, and those of XenosRecomp's own parts (smol-v, zstd, xxHash, fmt), are in the Android kit's `licenses/`. The GPL texts in the sysroot's `NOTICE` cover ICU's build scripts,
   which the sysroot does not contain.
 - **DirectX Shader Compiler (dxc)** (LLVM Release License / NCSA): shader compilation on non-Apple builds; the kit ships
   it next to XenosRecomp. Its licence text (the upstream `LICENSE.TXT`, with the third-party notices) is copied from Microsoft's repository

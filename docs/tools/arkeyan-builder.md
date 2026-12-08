@@ -153,6 +153,7 @@ Arkeyan-Builder prints one event per line on stdout, UTF-8:
 | `@progress <done> <total>` | progress of the current stage (files, or the stage's own unit) |
 | `@log <text>` | information, including the last lines of a failed tool's log |
 | `@warn <text>` | launcher-visible degradation or advice: `@warn movies-incomplete <text>` for a short movie pass that still installed the game (the launcher shows its own notice for that first word); skipped disc shaders, unavailable D3D12 versions (use Vulkan), unsupported archive entries, icon/resource fallback, or low free space; one UTF-8 line, CR/LF replaced with spaces. This can precede `@done`; the launcher should retain and show it |
+| `@run-game <file>` | Android only, in the movie pass: the launcher installs the APK the file names and runs it once as it says, while Arkeyan-Builder waits ([android.md](../release/launcher/android.md#the-shaders)) |
 | `@error <text>` | the build failed; the process exits with 1 (2 for bad arguments) |
 | `@done <path>` | the game was built; `<path>` is its executable: `<runtime>.exe`, `<runtime>.app/Contents/MacOS/<runtime>`, or `<runtime>` on Linux, with `<runtime>` from `game.txt` (the full titles listed above); exit 0 |
 

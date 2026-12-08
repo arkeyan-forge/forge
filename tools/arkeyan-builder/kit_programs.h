@@ -3,6 +3,7 @@
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 namespace arkeyan_builder
 {
@@ -22,6 +23,10 @@ namespace arkeyan_builder
     // The path of a program: <kit>/bin/<program><exe suffix>, or <self>/lib<program>.so.
     fs::path KitProgram(ProgramLayout layout, const fs::path& kit, const fs::path& self, const std::string& program,
         const std::string& exeSuffix);
+
+    // The shader compilers XenosRecomp loads, whose files key the compiled shader cache: every file of the kit's bin/
+    // but the two translators (desktop), or libdxcompiler.so beside Arkeyan-Builder (Android).
+    std::vector<fs::path> ShaderCompilerFiles(ProgramLayout layout, const fs::path& kit, const fs::path& self);
 
     // This build's layout.
     constexpr ProgramLayout HostProgramLayout =

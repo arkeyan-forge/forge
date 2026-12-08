@@ -2,10 +2,11 @@
 # Builds the Android toolchain and kit for arm64 (docs/release/launcher/android.md), in the image of
 # tools/android/Dockerfile:
 #
-#   tools/android/build.sh [toolchain] [tools] [kit] [app] [tests] [apk]   (default: the first four, in that order)
+#   tools/android/build.sh [toolchain] [tools] [shaders] [kit] [app] [tests] [apk]   (default: the first five, in order)
 #
 #   toolchain  clang and lld (LLVM_VERSION) built with the NDK for arm64 Android, as libclang.so and liblld-gnu-ld.so
 #   tools      Arkeyan-Builder and XenonRecomp, as libarkeyan-builder.so and libxenonrecomp.so
+#   shaders    the DirectX Shader Compiler (dxc_version) and XenosRecomp, as libdxcompiler.so and libxenosrecomp.so
 #   kit        dist/skylanders-kit-android-arm64/ and its .zip: bionic sysroot, clang's headers and runtime
 #              libraries, the game configs, the licences, each game's runtime (libraries, objects and command
 #              templates, against public headers: kit_format=2) and the game's classes.dex (tools/android/game/)
@@ -29,7 +30,7 @@ if [ ! -f /.dockerenv ] && [ -z "${ARKEYAN_IN_ANDROID_IMAGE:-}" ]; then
     # A git worktree names the main checkout's .git by its full path (the submodule patches need it): the checkout and
     # that .git are then mounted at their own paths instead of /src.
     src=/src
-    steps_given=" ${*:-toolchain tools kit app} "
+    steps_given=" ${*:-toolchain tools shaders kit app} "
     set -- -e ANDROID_STEPS="$*" -e KIT_GAMES="${KIT_GAMES:-}"
     common=$(cd "$(git -C "$root" rev-parse --git-common-dir)" && pwd)
     case $common in "$root"/*) ;; *) src=$root; set -- "$@" -v "$common:$common" ;; esac
@@ -54,12 +55,14 @@ src=${SRC:-/src}
 checkout=$src # toolchain() reuses $src for the LLVM source
 cd "$src"
 jobs=${JOBS:-4}
-steps=${ANDROID_STEPS:-${*:-toolchain tools kit app}}
+steps=${ANDROID_STEPS:-${*:-toolchain tools shaders kit app}}
 kit_games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators}
 api=28
 abi=arm64-v8a
 llvm_version=23.1.7
 llvm_sha256=dad1251bcc0b96000c6dc68097b571b7de9794cb77c30c0adbd35d297de6923c
+dxc_version=1.8.2407
+dxc_commit=416fab6b5c4ba956a320d9131102304da995edfc
 ndk_bin=$ANDROID_NDK/toolchains/llvm/prebuilt/linux-x86_64
 out=$src/dist/arkeyan-android-toolchain-arm64
 libs=$out/lib/$abi
@@ -119,6 +122,48 @@ tools() {
     "$ndk_bin/bin/llvm-strip" -o "$libs/libarkeyan-builder.so" "$(find "$b" -name Arkeyan-Builder -type f | head -1)"
     "$ndk_bin/bin/llvm-strip" -o "$libs/libxenonrecomp.so" "$(find "$b" -name XenonRecomp -type f | head -1)"
     echo "tools: $(ls "$libs")"
+}
+
+# The DirectX Shader Compiler, built from the source of the version the desktop kits ship (dxc-bin), and XenosRecomp
+# linked to it. Android needs SPIR-V only: no DXIL signing, no DXBC converter.
+shaders() {
+    dxc=/deps/dxc-$dxc_version
+    if [ ! -f "$dxc/.cloned" ]; then
+        rm -rf "${dxc:?}"
+        git clone -q --depth 1 --branch "v$dxc_version" --recurse-submodules --shallow-submodules \
+            https://github.com/microsoft/DirectXShaderCompiler.git "$dxc"
+        [ "$(git -C "$dxc" rev-parse HEAD)" = "$dxc_commit" ] || { echo "error: v$dxc_version is not $dxc_commit" >&2; exit 1; }
+        touch "$dxc/.cloned"
+    fi
+    b=/deps/build-dxc
+    # Its tablegen programs run on the build machine: CMake configures a native build of them with gcc, which does not
+    # read the cache file (DXC throws: exceptions and RTTI on). The NDK's libc++ forbids the std:: specialisations this
+    # older LLVM makes, harmless ones.
+    # shellcheck disable=SC2086
+    cmake -S "$dxc" -B "$b" -G Ninja -C "$dxc/cmake/caches/PredefinedParams.cmake" $android_cmake \
+        -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="-Wno-invalid-specialization $maps" \
+        -DLLVM_HOST_TRIPLE=aarch64-linux-android$api -DLLVM_APPEND_VC_REV=OFF -DHLSL_BUILD_DXILCONV=OFF \
+        -DHLSL_INCLUDE_TESTS=OFF -DSPIRV_BUILD_TESTS=OFF -DLLVM_INCLUDE_TESTS=OFF -DCLANG_INCLUDE_TESTS=OFF \
+        -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_LIBXML2=OFF \
+        -DCROSS_TOOLCHAIN_FLAGS_NATIVE="-DCMAKE_C_COMPILER=gcc;-DCMAKE_CXX_COMPILER=g++;-DLLVM_ENABLE_EH=ON;-DLLVM_ENABLE_RTTI=ON" \
+        > /deps/dxc-cmake.log 2>&1 ||
+        { tail -30 /deps/dxc-cmake.log; exit 1; }
+    nice ninja -C "$b" -j"$jobs" dxcompiler > /deps/dxc-build.log 2>&1 || { tail -40 /deps/dxc-build.log; exit 1; }
+    "$ndk_bin/bin/llvm-strip" -o "$libs/libdxcompiler.so" "$b/lib/libdxcompiler.so"
+
+    # XenosRecomp as make_kit.sh builds it (asserts on: they reject bad shaders), against that library, which it
+    # finds beside itself ($ORIGIN in a linker flag: CMake sets no rpath on Android; quoted from the build's shell).
+    cmake -P cmake/patches.cmake
+    x=/deps/build-xenos
+    # shellcheck disable=SC2086
+    cmake -S thirdparty/XenosRecomp -B "$x" -G Ninja $android_cmake -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_CXX_FLAGS_RELEASE=-O2 -DCMAKE_C_FLAGS_RELEASE=-O2 -DBUILD_SHARED_LIBS=OFF \
+        -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="-include cstdlib $maps" -DCMAKE_PROJECT_INCLUDE="$src/tools/android/dxc.cmake" \
+        -DARKEYAN_DXC_LIBRARY="$libs/libdxcompiler.so" -DCMAKE_EXE_LINKER_FLAGS="-Wl,-rpath,'\$ORIGIN'" \
+        > /deps/xenos-cmake.log 2>&1 || { tail -30 /deps/xenos-cmake.log; exit 1; }
+    nice ninja -C "$x" -j"$jobs" XenosRecomp > /deps/xenos-build.log 2>&1 || { tail -40 /deps/xenos-build.log; exit 1; }
+    "$ndk_bin/bin/llvm-strip" -o "$libs/libxenosrecomp.so" "$x/XenosRecomp/XenosRecomp"
+    echo "shaders: $(ls "$libs")"
 }
 
 # The game's Java side, for every game's APK (game_apk.h): SDL's activity classes and tools/android/game/.
@@ -199,6 +244,16 @@ kit() {
     cp "$ndk_bin/NOTICE" "$kit/licenses/android-ndk-toolchain-NOTICE.txt"
     cp "/deps/llvm-project-$llvm_version.src/llvm/LICENSE.TXT" "$kit/licenses/LLVM-LICENSE.txt"
     cp LICENSE "$kit/licenses/LICENSE.txt"
+    # XenosRecomp and its compiler (the shaders step), which ship in the launcher's APK beside clang.
+    y=thirdparty/XenosRecomp/thirdparty
+    cp resources/kit-licenses/DirectXShaderCompiler-LICENSE.TXT "$kit/licenses/"
+    cp "/deps/dxc-$dxc_version/external/SPIRV-Tools/LICENSE" "$kit/licenses/SPIRV-Tools-Apache-2.0.txt"
+    cp "/deps/dxc-$dxc_version/external/SPIRV-Headers/LICENSE" "$kit/licenses/SPIRV-Headers-LICENSE.txt"
+    cp thirdparty/XenosRecomp/LICENSE.md "$kit/licenses/XenosRecomp-MIT.txt"
+    cp "$y/smol-v/license.txt" "$kit/licenses/smol-v.txt"
+    cp "$y/zstd/LICENSE" "$kit/licenses/zstd-BSD-3-Clause.txt"
+    cp "$y/xxHash/LICENSE" "$kit/licenses/xxHash-BSD-2-Clause.txt"
+    cp "$y/fmt/LICENSE" "$kit/licenses/fmt-MIT.txt"
     revision=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
     {
         echo "platform=android-arm64"
@@ -279,7 +334,7 @@ app() {
 
 for step in $steps; do
     case $step in
-        toolchain | tools | kit | app | tests | apk) $step ;;
-        *) echo "usage: tools/android/build.sh [toolchain] [tools] [kit] [app] [tests] [apk]" >&2; exit 2 ;;
+        toolchain | tools | shaders | kit | app | tests | apk) $step ;;
+        *) echo "usage: tools/android/build.sh [toolchain] [tools] [shaders] [kit] [app] [tests] [apk]" >&2; exit 2 ;;
     esac
 done

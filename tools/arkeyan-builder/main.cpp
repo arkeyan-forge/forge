@@ -60,6 +60,7 @@
 #include <set>
 #include <sstream>
 #include <string_view>
+#include <optional>
 #include <thread>
 
 namespace
@@ -1283,12 +1284,8 @@ namespace
         // the same compilers only: the kit's DXC libraries (XenosRecomp checks shader_common.h itself).
         fs::path cacheStamp = shaders / "cache.txt";
         std::map<std::string, std::string> tools;
-        for (const auto& entry : fs::directory_iterator(build.options.kit / "bin"))
-        {
-            std::string file = Slashes(entry.path().filename());
-            if (file.find("XenonRecomp") == std::string::npos && file.find("XenosRecomp") == std::string::npos)
-                tools[file] = Sha256File(entry.path());
-        }
+        for (const fs::path& file : ShaderCompilerFiles(HostProgramLayout, build.options.kit, ExecutableDirectory()))
+            tools[Slashes(file.filename())] = Sha256File(file);
         std::string compilers;
         for (const auto& [name, sha] : tools)
             compilers.append(name).append("=").append(sha).append(",");
@@ -1825,6 +1822,33 @@ namespace
 
     // The game builds the Bink movie shaders at run time (they are in no archive): run it headless for a few seconds
     // with ARKEYAN_DUMP_SHADERS, keep the containers the cache lacks, then rebuild the cache with them.
+#ifdef __ANDROID__
+    constexpr bool InstalledGameRun = true;
+#else
+    constexpr bool InstalledGameRun = false;
+#endif
+
+    // Android: the movie pass's game, which the launcher started (@run-game), watched as Run watches a child: `run.poll`
+    // returning true asks it to quit through its press file. 0: it ended by itself; -3: asked to; -2: timed out.
+    int WatchInstalledGame(const RunOptions& run, const fs::path& presses, const fs::path& exited)
+    {
+        const auto start = std::chrono::steady_clock::now();
+        std::optional<std::chrono::steady_clock::time_point> quit;
+        while (!fs::exists(exited))
+        {
+            const auto now = std::chrono::steady_clock::now();
+            if (quit ? now - *quit > std::chrono::seconds(30) : now - start > std::chrono::seconds(run.timeoutSeconds))
+                return -2;
+            if (!quit && run.poll())
+            {
+                std::ofstream(presses, std::ios::binary | std::ios::app) << "quit\n";
+                quit = now;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        }
+        return quit ? -3 : 0;
+    }
+
     bool AddMovieShaders(Build& build)
     {
         Step("movies", "Adding the movie shaders");
@@ -1876,14 +1900,21 @@ namespace
         // run-time shaders come later (game.txt: Swap Force's loading screen, after the menus) gets an empty emulated
         // portal (without one it stops at "PORTAL DISCONNECTED") and presses, sent through ARKEYAN_PRESS_FILE once the game
         // has started (MoviePassClock).
+        // On Android the game is another app, which the launcher starts: its paths are absolute, and it always gets a
+        // press file, the only way to end it ("quit").
         const std::string portal = game.moviePortal.empty() ? "none" : game.moviePortal;
-        const std::string pressFile = game.moviePress.empty() ? "" : "presses.txt";
+        auto here = [&](const char* name) { return InstalledGameRun ? (movies / name).string() : std::string(name); };
+        const std::string pressFile = game.moviePress.empty() && !InstalledGameRun ? "" : "presses.txt";
+        const std::string dump = here("dump"), settings = here("settings.ini"), saves = here("saves"),
+                          collection = here("collection"), presses = pressFile.empty() ? "" : here("presses.txt"),
+                          data = here("data"), ini = here("none.ini"), runtimeLog = here("runtime.log");
         const std::pair<const char*, const char*> environment[] = { { "ARKEYAN_HEADLESS", "1" },
-            { "ARKEYAN_DUMP_SHADERS", "dump" }, { "ARKEYAN_SETTINGS", "settings.ini" }, { "ARKEYAN_SAVE_DIR", "saves" },
-            { "ARKEYAN_COLLECTION", "collection" }, { "ARKEYAN_PORTAL", portal.c_str() },
-            { "ARKEYAN_PORTAL_PLACE", "" }, { "SDL_AUDIO_DRIVER", "dummy" }, { "ARKEYAN_LAUNCHER_SHOTS", "" },
-            { "ARKEYAN_SKIP_MOVIES", "" }, { "ARKEYAN_PRESS", "" }, { "ARKEYAN_PRESS_FILE", pressFile.c_str() },
-            { "ARKEYAN_DATA", "data" }, { "ARKEYAN_LAUNCHER_INI", "none.ini" }, { "ARKEYAN_LOG", "runtime.log" } };
+            { "ARKEYAN_DUMP_SHADERS", dump.c_str() }, { "ARKEYAN_SETTINGS", settings.c_str() },
+            { "ARKEYAN_SAVE_DIR", saves.c_str() }, { "ARKEYAN_COLLECTION", collection.c_str() },
+            { "ARKEYAN_PORTAL", portal.c_str() }, { "ARKEYAN_PORTAL_PLACE", "" }, { "SDL_AUDIO_DRIVER", "dummy" },
+            { "ARKEYAN_LAUNCHER_SHOTS", "" }, { "ARKEYAN_SKIP_MOVIES", "" }, { "ARKEYAN_PRESS", "" },
+            { "ARKEYAN_PRESS_FILE", presses.c_str() }, { "ARKEYAN_DATA", data.c_str() },
+            { "ARKEYAN_LAUNCHER_INI", ini.c_str() }, { "ARKEYAN_LOG", runtimeLog.c_str() } };
         std::vector<std::string> previous; // the caller's values, put back after the run
         // Each name's other spellings (ARKEYAN_X, SSA_X, ARKEYAN_LAUNCHER_X...) go too: the game reads them before or after it,
         // and a launcher passes its test variables on under them (a screenshot folder there made the game skip the pass).
@@ -1902,6 +1933,30 @@ namespace
 
         if (!pressFile.empty())
             WriteText(movies / pressFile, "");
+        const fs::path exited = movies / "exited.txt";
+        if (InstalledGameRun)
+        {
+            std::vector<std::pair<std::string, std::string>> set;
+            for (const auto& [name, value] : environment)
+                if (*value != '\0')
+                    set.emplace_back(name, value);
+            const std::string request = GameRunRequest(
+                build.exe.string(), GameApkPackage(game.id), { build.options.iso.string() }, set, exited.string());
+            if (request.empty())
+                Fail("a path of the movie pass holds a line break");
+            WriteText(movies / "run.txt", request);
+            Log("the launcher installs the game and runs it once to collect the shaders it builds at run time");
+            Emit("run-game", Slashes(movies / "run.txt"));
+            // The player taps "Install" first (and grants the game its storage on a first start): the clock starts
+            // with the game's log.
+            const auto asked = std::chrono::steady_clock::now();
+            while (!fs::exists(movies / "runtime.log"))
+            {
+                if (fs::exists(exited) || std::chrono::steady_clock::now() - asked > std::chrono::minutes(15))
+                    Fail("the movie pass: the game did not start; install incomplete, retry the install");
+                std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            }
+        }
         const auto launch = std::chrono::steady_clock::now();
         MoviePassClock clock(game.moviePress, launch);
         MoviePassClock::State stopped = MoviePassClock::State::Running;
@@ -1909,7 +1964,7 @@ namespace
         uint64_t logRead = 0;
         RunOptions run;
         run.cwd = movies;
-        run.log = movies / "game.log";
+        run.log = movies / (InstalledGameRun ? "runtime.log" : "game.log");
         // A safety net only: the poll ends the run at the clock's limits.
         run.timeoutSeconds = int((MoviePassClock::StartLimit + MoviePassClock::Window).count()) + 30;
         run.poll = [&]() {
@@ -1946,8 +2001,14 @@ namespace
             // The movie shaders come together when the first movie starts: give the rest a few seconds.
             return firstNew != std::chrono::steady_clock::time_point{} && now - firstNew > std::chrono::seconds(8);
         };
-        Log("running the game headless to collect the shaders it builds at run time");
-        int result = Run({ ShortPath(build.exe), ShortPath(build.options.iso) }, run);
+        int result;
+        if (InstalledGameRun)
+            result = WatchInstalledGame(run, movies / pressFile, exited);
+        else
+        {
+            Log("running the game headless to collect the shaders it builds at run time");
+            result = Run({ ShortPath(build.exe), ShortPath(build.options.iso) }, run);
+        }
         for (size_t i = 0; i < std::size(environment); i++)
             SetEnv(environment[i].first, previous[i]);
         for (const auto& [alias, value] : older)
