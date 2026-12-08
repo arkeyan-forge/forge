@@ -70,6 +70,7 @@ namespace
     void (*g_achievementPreview)();
     gpu::Texture* g_texture;
     float g_textureScale = 0; // g_texture's size, in canvas multiples
+    float g_textureHeight = 0; // the canvas height it was drawn at
     std::vector<uint32_t> g_pixels;
     bool g_overlayShown;
     bool g_wasOpen;
@@ -186,10 +187,7 @@ namespace
         int width = 0, height = 0;
         if (g_window == nullptr || !SDL_GetWindowSize(g_window, &width, &height) || width <= 0 || height <= 0)
             return false;
-        float scale = std::min(float(width) / toybox::CanvasWidth, float(height) / toybox::CanvasHeight);
-        x = (windowX - (width - toybox::CanvasWidth * scale) / 2) / scale;
-        y = (windowY - (height - toybox::CanvasHeight * scale) / 2) / scale;
-        return x >= 0 && y >= 0 && x < toybox::CanvasWidth && y < toybox::CanvasHeight;
+        return toybox::look::WindowToCanvas(windowX, windowY, width, height, toybox::look::CanvasHeight(), x, y);
     }
 
     bool Arrow(const SDL_KeyboardEvent& key)
@@ -734,7 +732,8 @@ namespace
                 }
                 else if (action[0] != 'r') // closed: the game's menu (mouse::MenuPointer)
                 {
-                    mouse::Menu().Move(x, y, x >= 0 && y >= 0 && x < toybox::CanvasWidth && y < toybox::CanvasHeight);
+                    mouse::Menu().Move(
+                        x, y, x >= 0 && y >= 0 && x < toybox::look::CanvasWidth && y < toybox::look::CanvasHeight());
                     if (action[0] == 'c')
                         mouse::Menu().Click();
                     fprintf(
@@ -812,10 +811,11 @@ namespace
             return;
         }
         int width = 0, height = 0;
-        float scale = g_window != nullptr && SDL_GetWindowSizeInPixels(g_window, &width, &height)
-                          ? toybox::look::OverlayScale(width, height)
-                          : 1;
-        if (!model.Dirty() && g_overlayShown && scale == g_textureScale)
+        const bool sized = g_window != nullptr && SDL_GetWindowSizeInPixels(g_window, &width, &height);
+        const float canvasHeight = toybox::look::CanvasHeightFor(width, height);
+        toybox::look::SetCanvasHeight(canvasHeight);
+        float scale = sized ? toybox::look::OverlayScale(width, height) : 1;
+        if (!model.Dirty() && g_overlayShown && scale == g_textureScale && canvasHeight == g_textureHeight)
             return;
         // The debug screen's cost line counts the overlay its refresh makes drawn again (2 Hz) over the game; with a
         // menu open the drawing is the menu's.
@@ -824,13 +824,13 @@ namespace
         model.Clean();
         const int textureWidth = toybox::look::Scaled(toybox::CanvasWidth, scale);
         gpu::Texture* replaced = nullptr;
-        if (g_texture == nullptr || scale != g_textureScale)
+        if (g_texture == nullptr || scale != g_textureScale || canvasHeight != g_textureHeight)
         {
-            replaced =
-                std::exchange(g_texture, gpu::CreateTexture({ .width = uint32_t(textureWidth),
-                                             .height = uint32_t(toybox::look::Scaled(toybox::CanvasHeight, scale)),
-                                             .format = gpu::Format::R8G8B8A8_UNORM }));
+            replaced = std::exchange(g_texture, gpu::CreateTexture({ .width = uint32_t(textureWidth),
+                                                    .height = uint32_t(toybox::look::Scaled(canvasHeight, scale)),
+                                                    .format = gpu::Format::R8G8B8A8_UNORM }));
             g_textureScale = scale;
+            g_textureHeight = canvasHeight;
         }
         gpu::UploadTexture(g_texture, g_pixels.data(), uint32_t(textureWidth * 4));
         gpu::SetOverlay(g_texture);

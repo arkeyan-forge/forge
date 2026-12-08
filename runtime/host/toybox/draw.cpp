@@ -1191,8 +1191,9 @@ namespace toybox
         // The hints of a page beside the rail: a bar along its bottom, under a line, from its left (the launcher's).
         void PageFooter(const std::vector<HintItem>& hints)
         {
-            Fill(ImVec2(look::PageLeft, look::FooterTop), ImVec2(look::PageRight, look::FooterTop + 1), Look::Hairline);
-            HintsFrom(look::PageLeft, look::FooterTop + look::FooterHeight / 2, hints);
+            Fill(ImVec2(look::PageLeft, look::FooterTop()), ImVec2(look::PageRight, look::FooterTop() + 1),
+                Look::Hairline);
+            HintsFrom(look::PageLeft, look::FooterTop() + look::FooterHeight / 2, hints);
         }
 
         // --- Shared parts -----------------------------------------------------------------------------------------------
@@ -1290,8 +1291,8 @@ namespace toybox
         {
             using namespace look;
             using look::CanvasWidth, look::CanvasHeight;
-            Fill(ImVec2(0, 0), ImVec2(RailWidth, CanvasHeight), Colour::Surface);
-            Fill(ImVec2(RailWidth - 1, 0), ImVec2(RailWidth, CanvasHeight), Colour::Hairline);
+            Fill(ImVec2(0, 0), ImVec2(RailWidth, CanvasHeight()), Colour::Surface);
+            Fill(ImVec2(RailWidth - 1, 0), ImVec2(RailWidth, CanvasHeight()), Colour::Hairline);
             const float x = RailPadX, right = RailWidth - RailPadX;
             std::string title = GameTitle(model);
             float size = 17;
@@ -1323,7 +1324,7 @@ namespace toybox
                 g_hits.back().target = "rail=" + std::to_string(i);
             }
             // The profile at the bottom.
-            const float cy = CanvasHeight - 28 - 18;
+            const float cy = CanvasHeight() - 28 - 18;
             Avatar(ImVec2(x + 12 + 14, cy), 28);
             TextMiddle(g_bold, 14, x + 12 + 28 + 10, cy, Colour::TextSoft,
                 Fit(g_bold, 14, PlayerName(), right - (x + 12 + 28 + 10)));
@@ -1409,16 +1410,16 @@ namespace toybox
                 top = kind == Kind::Achievement;
                 left = kind == Kind::Figure;
                 edgeX = left ? ToastMargin : CanvasWidth - ToastMargin;
-                edgeY = top ? ToastMargin : CanvasHeight - ToastMargin;
+                edgeY = top ? ToastMargin : CanvasHeight() - ToastMargin;
                 break;
             case ToastPlace::BesideMenu:
                 left = true;
                 edgeX = ToastMargin;
-                edgeY = CanvasHeight - ToastMargin;
+                edgeY = CanvasHeight() - ToastMargin;
                 break;
             case ToastPlace::OnPage:
                 edgeX = PageRight;
-                edgeY = FooterTop - 12;
+                edgeY = FooterTop() - 12;
                 break;
             }
             const float x = left ? edgeX : edgeX - width;
@@ -1889,7 +1890,7 @@ namespace toybox
             float height = 14 + (Model::FilterRows + 1) * rowH + groupH + 6;
             ImVec2 pa(max.x - width, top + 4), pb(max.x, top + 4 + height);
             // A click outside closes it (the hits after this one are on the panel).
-            AddHit(ImVec2(0, 0), ImVec2(1280, 720), [&model] { model.CloseFilters(); });
+            AddHit(ImVec2(0, 0), ImVec2(CanvasWidth, CanvasHeight()), [&model] { model.CloseFilters(); });
             g_hits.back().hover = false;
             Panel(pa, pb);
             AddHit(pa, pb, [] {});
@@ -2005,7 +2006,7 @@ namespace toybox
         // shown, so the cards light up under the pointer again. The versions panel keeps them: its own area is over this one.
         void AddBackdropHit(Model& model)
         {
-            AddHit(ImVec2(0, 0), ImVec2(CanvasWidth, CanvasHeight), [&model] { model.addVersions = false; });
+            AddHit(ImVec2(0, 0), ImVec2(CanvasWidth, CanvasHeight()), [&model] { model.addVersions = false; });
             g_hits.back().hover = false;
         }
 
@@ -2264,7 +2265,7 @@ namespace toybox
             TextMiddle(g_bold, 14, look::PageLeft + titleWidth + 14, look::PageTop + 17, Look::TextDim,
                 model.realPortal ? L("Change the toys on your portal", "Changez les jouets sur votre portail")
                                  : L("Choose a place, then a figure", "Choisissez une place, puis une figurine"));
-            ImVec2 min(look::PageLeft, DrawSeats(model) + 20), max(look::PageRight, look::FooterTop - 8);
+            ImVec2 min(look::PageLeft, DrawSeats(model) + 20), max(look::PageRight, look::FooterTop() - 8);
             if (!model.OwnsAnything())
             {
                 DrawEmpty(model, min, max);
@@ -2694,7 +2695,7 @@ namespace toybox
             g_under = true;
             DrawFigure(model);
             g_under = false;
-            Fill(ImVec2(0, 0), ImVec2(CanvasWidth, CanvasHeight), Look::Night, 0.55f);
+            Fill(ImVec2(0, 0), ImVec2(CanvasWidth, CanvasHeight()), Look::Night, 0.55f);
             ImVec2 min(380, 120), max(900, 620);
             Panel(min, max);
             Title(L("PIN TO THE WHEEL", "ÉPINGLER SUR LA ROUE"), ImVec2(min.x + 24, min.y + 18), 26);
@@ -2739,8 +2740,9 @@ namespace toybox
             g_under = true;
             DrawFigure(model);
             g_under = false;
-            Fill(ImVec2(0, 0), ImVec2(CanvasWidth, CanvasHeight), Look::Night, 0.55f);
-            ImVec2 min(330, 110), max(950, 640);
+            Fill(ImVec2(0, 0), ImVec2(CanvasWidth, CanvasHeight()), Look::Night, 0.55f);
+            const float middle = (CanvasHeight() - look::MinCanvasHeight) / 2; // centred on a taller canvas
+            ImVec2 min(330, 110 + middle), max(950, 640 + middle);
             Panel(min, max);
             Title(L("RESTORE A BACKUP", "RESTAURER UNE SAUVEGARDE"), ImVec2(min.x + 24, min.y + 18), 26);
             float y = min.y + 70;
@@ -3008,7 +3010,9 @@ namespace toybox
                 }
             }
             const int cancel = CreationState::Rows() - 2, save = CreationState::Rows() - 1;
-            ImVec2 cancelMin(820, 636), cancelMax(1010, 680), saveMin(1030, 636), saveMax(1248, 680);
+            const float buttons = CanvasHeight() - 84; // at the bottom
+            ImVec2 cancelMin(820, buttons), cancelMax(1010, buttons + 44), saveMin(1030, buttons),
+                saveMax(1248, buttons + 44);
             PlainButton(cancelMin, cancelMax, L("Cancel", "Annuler"), 16, cs.row == cancel);
             GoldButton(saveMin, saveMax, L("Save", "Enregistrer"), 16, cs.row == save);
             AddHit(cancelMin, cancelMax, [&model, cancel] {
@@ -3086,7 +3090,9 @@ namespace toybox
                 }
             }
             // Footer: hint or the buttons.
-            ImVec2 cancelMin(820, 636), cancelMax(1010, 680), saveMin(1030, 636), saveMax(1248, 680);
+            const float buttons = CanvasHeight() - 84; // at the bottom
+            ImVec2 cancelMin(820, buttons), cancelMax(1010, buttons + 44), saveMin(1030, buttons),
+                saveMax(1248, buttons + 44);
             PlainButton(cancelMin, cancelMax, L("Cancel", "Annuler"), 16, model.stats.row == 9);
             GoldButton(saveMin, saveMax, L("Save", "Enregistrer"), 16, model.stats.row == 10);
             AddHit(cancelMin, cancelMax, [&model] {
@@ -3645,14 +3651,15 @@ namespace toybox
             if (model.dialogs.empty())
                 return;
             Dialog& dialog = model.dialogs.back();
-            AddHit(ImVec2(0, 0), ImVec2(CanvasWidth, CanvasHeight), {});
+            AddHit(ImVec2(0, 0), ImVec2(CanvasWidth, CanvasHeight()), {});
             g_hits.back().hover = false;
-            Fill(ImVec2(0, 0), ImVec2(CanvasWidth, CanvasHeight), Look::Night, 0.6f);
+            Fill(ImVec2(0, 0), ImVec2(CanvasWidth, CanvasHeight()), Look::Night, 0.6f);
             float width = 600;
             std::vector<std::string> lines =
                 dialog.text.empty() ? std::vector<std::string>() : Wrap(g_bold, 16, dialog.text, width - 56);
             float height = 80 + lines.size() * 22 + (lines.empty() ? 0 : 16) + dialog.buttons.size() * 58 + 10;
-            ImVec2 min(640 - width / 2, 360 - height / 2), max(640 + width / 2, 360 + height / 2);
+            ImVec2 min(640 - width / 2, CanvasHeight() / 2 - height / 2),
+                max(640 + width / 2, CanvasHeight() / 2 + height / 2);
             Panel(min, max);
             float y = min.y + 22;
             Text(g_display, 22, ImVec2(min.x + 28, y), Look::Gold, Fit(g_display, 22, dialog.title, width - 56));
@@ -3828,8 +3835,8 @@ namespace toybox
             }
             if (model.waiting != Model::Waiting::None)
             {
-                Fill(ImVec2(PageLeft, FooterTop), ImVec2(PageRight, FooterTop + 1), Look::Hairline);
-                TextMiddle(g_bold, Type::Small, PageLeft, FooterTop + FooterHeight / 2, Look::TextSoft,
+                Fill(ImVec2(PageLeft, FooterTop()), ImVec2(PageRight, FooterTop() + 1), Look::Hairline);
+                TextMiddle(g_bold, Type::Small, PageLeft, FooterTop() + FooterHeight / 2, Look::TextSoft,
                     model.waiting == Model::Waiting::Key
                         ? L("Press the new key (Escape cancels)", "Appuyez sur la nouvelle touche (Échap pour annuler)")
                     : model.waiting == Model::Waiting::PadButton
@@ -3852,14 +3859,14 @@ namespace toybox
             const std::vector<MenuRow> rows = model.MainRows();
             const bool online = rows.size() == look::MainRows;
             const MainLayout layout = look::Main(online, !online);
-            Fill(ImVec2(0, 0), ImVec2(MainLeft, CanvasHeight), Colour::Scrim, 0.28f);
+            Fill(ImVec2(0, 0), ImVec2(MainLeft, CanvasHeight()), Colour::Scrim, 0.28f);
             // A soft shadow on the game along the panel's edge.
             for (int i = 0; i < 8; i++)
-                Fill(ImVec2(MainLeft - 24 + i * 3, 0), ImVec2(MainLeft - 21 + i * 3, CanvasHeight), 0x000000,
+                Fill(ImVec2(MainLeft - 24 + i * 3, 0), ImVec2(MainLeft - 21 + i * 3, CanvasHeight()), 0x000000,
                     0.03f * float(i + 1));
-            Fill(ImVec2(MainLeft, 0), ImVec2(CanvasWidth, CanvasHeight), Colour::Page, 0.98f);
-            Fill(ImVec2(MainLeft, 0), ImVec2(MainLeft + 1, CanvasHeight), Colour::Hairline);
-            AddHit(ImVec2(MainLeft, 0), ImVec2(CanvasWidth, CanvasHeight), {});
+            Fill(ImVec2(MainLeft, 0), ImVec2(CanvasWidth, CanvasHeight()), Colour::Page, 0.98f);
+            Fill(ImVec2(MainLeft, 0), ImVec2(MainLeft + 1, CanvasHeight()), Colour::Hairline);
+            AddHit(ImVec2(MainLeft, 0), ImVec2(CanvasWidth, CanvasHeight()), {});
             g_hits.back().hover = false;
             const float left = MainLeft + MainPad, right = CanvasWidth - MainPad;
 
@@ -3997,7 +4004,7 @@ namespace toybox
                 return;
             model.settingsRow = std::clamp(model.settingsRow, 0, int(rows.size()) - 1);
             const float listLeft = PageLeft, listRight = PageRight - SettingsDetailWidth - SettingsDetailGap;
-            const float listTop = SettingsListTop, listBottom = FooterTop - 8;
+            const float listTop = SettingsListTop, listBottom = FooterTop() - 8;
             // The items' places from the list's top.
             std::vector<float> rowTop(rows.size()), headingTop(rows.size(), -1);
             float y = 0;
@@ -4230,7 +4237,7 @@ namespace toybox
             }
             // The grid.
             const std::vector<int> shown = model.AchievementsShown();
-            const float top = AchievementGridTop, bottom = FooterTop - 8;
+            const float top = AchievementGridTop, bottom = FooterTop() - 8;
             const float cardWidth =
                 (PageRight - PageLeft - AchievementGap * float(AchievementColumns - 1)) / float(AchievementColumns);
             const int rowCount = (int(shown.size()) + AchievementColumns - 1) / AchievementColumns;
@@ -4328,18 +4335,19 @@ namespace toybox
         // --- Over the game: the wheel, its list, the toast -------------------------------------------------------------
 
         constexpr float WheelRadius = 220;
-        const ImVec2 WheelCenter(640, 340);
+        ImVec2 WheelCenter() { return ImVec2(640, CanvasHeight() / 2 - 20); }
 
         void DrawWheel(Model& model)
         {
             WheelState& w = model.wheel;
-            Disc(WheelCenter, int(WheelRadius * 2 + 150), Look::Night, 0.72f);
+            Disc(WheelCenter(), int(WheelRadius * 2 + 150), Look::Night, 0.72f);
             const SeatState& s = model.seats[w.seat];
             const Figure* current = model.SeatFigure(w.seat);
             for (int i = 0; i < Model::WheelPlaces; i++)
             {
                 float angle = -1.5707963f + i * 6.2831853f / Model::WheelPlaces;
-                ImVec2 at(WheelCenter.x + std::cos(angle) * WheelRadius, WheelCenter.y + std::sin(angle) * WheelRadius);
+                ImVec2 at(
+                    WheelCenter().x + std::cos(angle) * WheelRadius, WheelCenter().y + std::sin(angle) * WheelRadius);
                 bool aimed = w.aimed == i;
                 int index = w.figures[i];
                 if (aimed)
@@ -4378,17 +4386,18 @@ namespace toybox
             }
             // Centre: the seat's figure; releasing here cancels.
             if (current != nullptr)
-                CardPortrait(model, *current, WheelCenter, 110);
+                CardPortrait(model, *current, WheelCenter(), 110);
             else
-                EmptySeatPicture(WheelCenter, 110);
+                EmptySeatPicture(WheelCenter(), 110);
             if (w.aimed < 0)
-                Ring(WheelCenter, 122, Look::Text, 3);
-            TextCentered(g_display, 18, ImVec2(WheelCenter.x, WheelCenter.y + 74), Look::Gold, model.SeatLabel(w.seat));
-            TextCentered(g_bold, 12, ImVec2(WheelCenter.x, WheelCenter.y + 96), Look::TextDim,
+                Ring(WheelCenter(), 122, Look::Text, 3);
+            TextCentered(
+                g_display, 18, ImVec2(WheelCenter().x, WheelCenter().y + 74), Look::Gold, model.SeatLabel(w.seat));
+            TextCentered(g_bold, 12, ImVec2(WheelCenter().x, WheelCenter().y + 96), Look::TextDim,
                 L("release here: cancel", "relâcher ici : annuler"));
             (void)s;
             // Hints under the wheel.
-            float y = 676;
+            float y = CanvasHeight() - 44;
             std::vector<HintItem> hints = { { 'A', L("Swap", "Changer") }, { 'Y', L("All", "Tout") },
                 { 'L', L("Other seat", "Autre place") }, { 'X', L("hold: pin here", "maintenir : épingler ici") },
                 { 'B', L("Cancel", "Annuler") } };
@@ -4407,7 +4416,8 @@ namespace toybox
             for (int i = 0; i < Model::WheelPlaces; i++)
             {
                 float angle = -1.5707963f + i * 6.2831853f / Model::WheelPlaces;
-                ImVec2 at(WheelCenter.x + std::cos(angle) * WheelRadius, WheelCenter.y + std::sin(angle) * WheelRadius);
+                ImVec2 at(
+                    WheelCenter().x + std::cos(angle) * WheelRadius, WheelCenter().y + std::sin(angle) * WheelRadius);
                 AddHit(ImVec2(at.x - 55, at.y - 55), ImVec2(at.x + 55, at.y + 55), [&model, i] {
                     model.AimWheel(i);
                     model.ConfirmWheel();
@@ -4417,7 +4427,7 @@ namespace toybox
 
         void DrawWheelList(Model& model)
         {
-            ImVec2 min(110, 40), max(1170, 680);
+            ImVec2 min(110, 40), max(1170, CanvasHeight() - 40);
             Panel(min, max, 0.95f);
             std::string title = model.SeatLabel(model.wheel.seat) + L(": choose", " : choisissez");
             float w = Title(title, ImVec2(min.x + 28, min.y + 18), 28);
@@ -4495,7 +4505,7 @@ namespace toybox
         ImGuiIO& io = ImGui::GetIO();
         io.IniFilename = nullptr;
         io.LogFilename = nullptr;
-        io.DisplaySize = ImVec2(CanvasWidth, CanvasHeight);
+        io.DisplaySize = ImVec2(CanvasWidth, CanvasHeight());
         ImFontConfig config;
         config.FontDataOwnedByAtlas = false;
         // Glyphs at their drawn size: a wider rasterization is for a GPU's filtering, here it would be resampled.
@@ -4658,7 +4668,7 @@ namespace toybox
                 break;
             case OnlineBanner::None: break;
             }
-            const float top = CanvasHeight - 150.0f, left = 60.0f, right = CanvasWidth - 60.0f;
+            const float top = CanvasHeight() - 150.0f, left = 60.0f, right = CanvasWidth - 60.0f;
             Fill(ImVec2(left, top), ImVec2(right, top + 112), look::Colour::Surface, 0.92f);
             Text(g_black, 20, ImVec2(left + 24, top + 16), Look::Text, title);
             Text(g_bold, 15, ImVec2(left + 24, top + 50), Look::Text, detail);
@@ -4668,13 +4678,13 @@ namespace toybox
         {
             g_hits.clear();
             g_drops.clear();
-            Fill(ImVec2(0, 0), ImVec2(CanvasWidth, CanvasHeight), look::Colour::Surface);
-            TextCentered(
-                g_black, 26, ImVec2(CanvasWidth / 2.0F, CanvasHeight / 2.0F), Look::Text, netplay::SessionEndMessage());
+            Fill(ImVec2(0, 0), ImVec2(CanvasWidth, CanvasHeight()), look::Colour::Surface);
+            TextCentered(g_black, 26, ImVec2(CanvasWidth / 2.0F, CanvasHeight() / 2.0F), Look::Text,
+                netplay::SessionEndMessage());
         }
         ImGui::Render();
         // Into the caller's buffer: once it has its size, a frame (a toast sliding in) allocates nothing.
-        imgui_software::Texture canvas{ look::Scaled(CanvasWidth, scale), look::Scaled(CanvasHeight, scale), {} };
+        imgui_software::Texture canvas{ look::Scaled(CanvasWidth, scale), look::Scaled(CanvasHeight(), scale), {} };
         canvas.pixels.swap(pixels);
         canvas.pixels.assign(size_t(canvas.width) * size_t(canvas.height), overGame ? 0 : BackgroundPixel);
         imgui_software::Render(ImGui::GetDrawData(), canvas);
@@ -4750,7 +4760,7 @@ namespace toybox
 
     int WheelPlaceAt(float x, float y)
     {
-        float dx = x - WheelCenter.x, dy = y - WheelCenter.y, distance = std::sqrt(dx * dx + dy * dy);
+        float dx = x - WheelCenter().x, dy = y - WheelCenter().y, distance = std::sqrt(dx * dx + dy * dy);
         if (distance < 70)
             return -1;
         if (distance > WheelRadius + 90)
