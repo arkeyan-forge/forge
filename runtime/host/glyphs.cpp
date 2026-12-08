@@ -100,10 +100,13 @@ namespace glyphs
             }
         }
 
-        // What a keycap shows for a bound key: its name on the current keyboard layout, shortened (KeycapLabel).
+        // What a keycap shows for a bound key: its name on the current keyboard layout, shortened (KeycapLabel); empty
+        // for an action with no key.
         std::string KeyLabel(const std::string& settingName)
         {
             SDL_Scancode scancode = SDL_GetScancodeFromName(settingName.c_str());
+            if (scancode == SDL_SCANCODE_UNKNOWN)
+                return {};
             return KeycapLabel(SDL_GetKeyName(SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, false)),
                 SDL_GetKeyName(SDL_GetKeyFromScancode(scancode, SDL_KMOD_SHIFT, false)), settingName);
         }

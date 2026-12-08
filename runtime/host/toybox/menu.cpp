@@ -169,6 +169,8 @@ namespace toybox
         // layout, the named keys in the player's language.
         std::string KeyName(const std::string& sdlName)
         {
+            if (sdlName == "none")
+                return "-";
             std::string shown = sdlName;
             if (SDL_Scancode place = SDL_GetScancodeFromName(sdlName.c_str()); place != SDL_SCANCODE_UNKNOWN)
                 if (const char* name = SDL_GetKeyName(SDL_GetKeyFromScancode(place, SDL_KMOD_NONE, false));

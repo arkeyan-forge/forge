@@ -25,9 +25,11 @@ namespace
         return "";
     }
 
+    // Two values for one key; "none" (no key) is never the same as anything.
     bool SameKey(const std::string& a, const std::string& b)
     {
-        return SDL_GetScancodeFromName(a.c_str()) == SDL_GetScancodeFromName(b.c_str());
+        const SDL_Scancode code = SDL_GetScancodeFromName(a.c_str());
+        return code != SDL_SCANCODE_UNKNOWN && code == SDL_GetScancodeFromName(b.c_str());
     }
 
     const std::string* FindLine(const LauncherConfig& config, std::string_view game, const std::string& key)
@@ -381,7 +383,7 @@ commands::Bindings commands::Read(const LauncherConfig& config, std::string_view
             continue;
         for (const auto& [key, value] : section->second)
         {
-            if (key.starts_with("key_") && SDL_GetScancodeFromName(value.c_str()) != SDL_SCANCODE_UNKNOWN)
+            if (key.starts_with("key_") && KeyValue(value))
             {
                 for (size_t i = 0; i < std::size(g_keyActions); i++)
                     if (key.compare(4, std::string::npos, g_keyActions[i].name) == 0)
@@ -400,8 +402,7 @@ commands::Bindings commands::Read(const LauncherConfig& config, std::string_view
             bindings.toyboxPad.buttons[size_t(action)] = toybox::pad::Parse(action, *value);
     bindings.mouse = MouseLines(config, game);
     for (int i = 0; i < ToyboxKeyCount; i++)
-        if (const std::string* value = Find(config, "input", ToyboxLines[i]);
-            value != nullptr && SDL_GetScancodeFromName(value->c_str()) != SDL_SCANCODE_UNKNOWN)
+        if (const std::string* value = Find(config, "input", ToyboxLines[i]); value != nullptr && KeyValue(*value))
         {
             bindings.toyboxKeys[i] = *value;
             bindings.toyboxTab = bindings.toyboxTab && i != 0;

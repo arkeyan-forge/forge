@@ -1108,7 +1108,7 @@ namespace toybox
                 }
                 return 26;
             }
-            if (KeyboardStyle())
+            if (KeyboardStyle() && (button != 'V' || !ToyboxWheelKeyName().empty())) // no wheel key: View's glyph
             {
                 const std::string key = button == 'A'   ? "Enter"
                                         : button == 'B' ? "Esc"
@@ -4392,10 +4392,12 @@ namespace toybox
             RoundRect(
                 ImVec2(640 - width / 2 - 16, y - 22), ImVec2(640 + width / 2 + 4, y + 22), Look::Night, 22, 0.85f);
             Hints(640 + width / 2, y, hints);
-            if (KeyboardStyle())
+            if (const std::string wheelKey = ToyboxWheelKeyName(); KeyboardStyle())
                 TextCentered(g_bold, 13, ImVec2(640, 30), Look::TextSoft,
-                    std::string(L("Arrows or 1-8: aim · release ", "Flèches ou 1-8 : viser · relâcher ")) +
-                        ToyboxWheelKeyName() + L(": swap · Esc: cancel", " : changer · Échap : annuler"));
+                    wheelKey.empty()
+                        ? std::string(L("Arrows or 1-8: aim · Esc: cancel", "Flèches ou 1-8 : viser · Échap : annuler"))
+                        : std::string(L("Arrows or 1-8: aim · release ", "Flèches ou 1-8 : viser · relâcher ")) +
+                              wheelKey + L(": swap · Esc: cancel", " : changer · Échap : annuler"));
             for (int i = 0; i < Model::WheelPlaces; i++)
             {
                 float angle = -1.5707963f + i * 6.2831853f / Model::WheelPlaces;
