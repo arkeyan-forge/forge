@@ -1562,6 +1562,16 @@ namespace
               !Pair(b.top, a.bottom));
         CHECK(Read(b.top, topB) && topB.partner == "1000 Boom Jet (bottom).sky");
         BreakLock(loose);
+
+        // A version for the top alone (the Toy Box's Add): the bottom of the same version when the catalogue lists
+        // one, else the standard bottom.
+        SwapperPaths nitro = CreateSwapper(2014, 1014, 0x2402); // Nitro Freeze Blade
+        CHECK(Read(nitro.top, top) && Read(nitro.bottom, bottom) && top.variant == 0x2402 && bottom.variant == 0x2402);
+        SwapperPaths unlisted = CreateSwapper(2014, 1014, 0x2403); // no Legendary Freeze Blade bottom
+        CHECK(Read(unlisted.top, top) && Read(unlisted.bottom, bottom) && top.variant == 0x2403 &&
+              bottom.variant == 0x2000);
+        for (const std::string& path : { nitro.top, nitro.bottom, unlisted.top, unlisted.bottom })
+            CHECK(Delete(path));
         for (const TrashEntry& entry : Trash())
             DeleteForGood(entry.id);
     }
