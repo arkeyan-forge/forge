@@ -42,7 +42,7 @@ changes meaning bump `PipelineListVersion` and regenerate the baseline** (an old
 
 - At startup **up to 4 threads** build the listed pipelines **while the intro movies play** (`PrecompilePipelines`; shader and pipeline creation use their own mutexes, never `g_mutex`). A draw needing one that is still
   being built waits for it (`[gpu] draw waited X ms for a listed pipeline`).
-- **Loading wait**: `gpu::WaitForPipelineList(reason)` is called by `OpenFile` after a successful open of `\levels\...\mission*.str` (every level, the frontend, the hub's `mission_stage<n>.str`): it builds keys on the loading
+- **Loading wait**: `gpu::WaitForPipelineList(reason)` is called by `OpenFile` after a successful open of the file that starts a load: `\level\<name>.arc` for the games whose `LevelOfFile` is `LevelArcOfFile`, else the one the adapter's `LoadingFile` (`runtime/game.h`) names; for SSA `\levels\...\mission*.str` (every level, the frontend, the hub's `mission_stage<n>.str`): it builds keys on the loading
   thread plus `hardware_concurrency - 1 - running` extra threads and waits for the background ones. Log `[gpu] loading (<file>) waited X ms for N of the M listed pipelines (U extra threads)`. Finite (never waits for a pipeline nobody
   builds), unlike the WideLoad hang. The other candidates (WideLoad waits `sub_82846398`, which can have zero events; the startup state machine only covers the frontend) were rejected.
 - Measured (M1 Pro, cold): built at draw time **312 -> 0**; first 3D frontend frame 667 -> 133 ms, first level frame 2564 -> 334 ms; loading added ~2.9-4.4 s only when movies are skipped (the intro movies cover it: legal screen 5 s alone).
@@ -88,7 +88,7 @@ The tours below are per game; a game the coverage harness runs can instead keep 
   ([renderer_threads.md](renderer_threads.md), "Loading and frame time per game"). `runtime/gpu/CMakeLists.txt` embeds it when the file exists **at configure time**: re-run
   `cmake build-swapforce` once after adding it; the log then says `[gpu] pipeline list: 738 pipelines (0 from
   pipelines.bin, 738 more of the baseline's 738)`.
-- **Loading wait** on `\archives\common_ents_zone.pak` (`files.cpp`): every zone load opens it (the menu background's
+- **Loading wait** on `\archives\common_ents_zone.pak` (the adapter's `LoadingFile`): every zone load opens it (the menu background's
   too, 2-3 times a load); Swap Force has no `level\` or `levels\` folder. Log `[gpu] loading
   (\archives\common_ents_zone.pak): the 711 listed pipelines are built; ...` [V].
 - Draw-time builds after a zone opens, empty list -> baseline: `barrens/brn2` 130 -> 3, `hc_verdant_01` 274 -> 7,
@@ -126,8 +126,10 @@ The tours below are per game; a game the coverage harness runs can instead keep 
   portal): +0 to +52 each. 318 of 336 entries ok, no fault; the race tracks count as not reached (loaded alone, they
   still ran and were listed), and Wolfgang, Kaos, Golden Queen and Chompy Mage (villain and Sensei) were not placed in
   that run: placed in the check below, they built nothing at draw time.
-- No loading wait (no `LevelOfFile`): the list is built at start, while the intro plays. `[gpu] pipeline list: 1631
-  pipelines ready after 88 ms` (M1 Pro, warm Metal cache; a cold cache not measured).
+- The list is built at start, while the intro plays: `[gpu] pipeline list: 1631 pipelines ready after 88 ms` (M1 Pro,
+  warm Metal cache). **Loading wait** on `\archives\permanent_havok.pak` (the adapter's `LoadingFile`): every zone load
+  opens it, the menu background's too (`[level] ... starts`, then the open). SuperChargers opens the same file at each
+  zone load and waits there too.
 - Draw-time builds, empty list -> baseline (the same coverage entries run again, M1 Pro): the hub 292 -> **0**,
   `level_508` 279 -> 0, `level_509` 315 -> 0, `level_crash` 307 -> 1, the first Sensei Realm `ea_01` 245 -> 0, the race
   track `apa1` 277 -> 1; the 13 villains on the portal: 0.
