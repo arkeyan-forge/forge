@@ -17,9 +17,11 @@ set(ARKEYAN_BUILDER_HD_SOURCES hd_upscale.cpp hd_textures.cpp ${CMAKE_SOURCE_DIR
 add_library(ArkeyanBuilderMiniz STATIC ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/smol-v/testing/external/miniz/miniz.c)
 target_compile_definitions(ArkeyanBuilderMiniz PRIVATE MINIZ_NO_STDIO MINIZ_NO_TIME MINIZ_NO_ARCHIVE_APIS MINIZ_NO_ZLIB_COMPATIBLE_NAMES)
 target_include_directories(ArkeyanBuilderMiniz SYSTEM INTERFACE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/smol-v/testing/external/miniz)
+# The game's APK on Android (game_apk.h): built on every system, so its tests run everywhere.
+set(ARKEYAN_BUILDER_APK_SOURCES game_apk.cpp apk_package.cpp apk_crypto.cpp)
 # runtime/guest_layout.cpp: the code layout record's checks, the runtime's own (#72).
 add_executable(Arkeyan-Builder main.cpp kit_programs.cpp rso_link.cpp wii_build.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp igz_shaders.cpp game_icon.cpp menu_music.cpp shader_cache_literals.cpp compile_budget.cpp
-    ${ARKEYAN_BUILDER_HD_SOURCES} ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp
+    ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES} ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp
     ${CMAKE_SOURCE_DIR}/runtime/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
 target_include_directories(Arkeyan-Builder PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)
 target_include_directories(Arkeyan-Builder SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
@@ -30,7 +32,7 @@ if(WIN32)
     target_link_libraries(Arkeyan-Builder PRIVATE winmm winhttp)
 endif()
 add_executable(ArkeyanVersionResourceTest version_resource_test.cpp accents_test.cpp kit_programs.cpp rso_link.cpp wii_build.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp
-    igz_shaders.cpp game_icon.cpp menu_music.cpp shader_cache_literals.cpp compile_budget.cpp ${ARKEYAN_BUILDER_HD_SOURCES}
+    igz_shaders.cpp game_icon.cpp menu_music.cpp shader_cache_literals.cpp compile_budget.cpp ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES}
     ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp ${CMAKE_SOURCE_DIR}/runtime/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
 target_include_directories(ArkeyanVersionResourceTest PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)
 target_include_directories(ArkeyanVersionResourceTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
@@ -72,7 +74,7 @@ arkeyan_setup_ffmpeg(ArkeyanBuilderMusicTest)
 
 # Real install steps with synthetic inputs and a fake child runner; never launches a game.
 add_executable(ArkeyanBuilderGuardTest install_guard_test.cpp kit_programs.cpp rso_link.cpp wii_build.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp igz_shaders.cpp shader_cache_literals.cpp compile_budget.cpp game_icon.cpp menu_music.cpp
-    ${ARKEYAN_BUILDER_HD_SOURCES} ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp
+    ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES} ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp
     ${CMAKE_SOURCE_DIR}/runtime/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
 target_include_directories(ArkeyanBuilderGuardTest PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)
 target_include_directories(ArkeyanBuilderGuardTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
@@ -112,6 +114,13 @@ foreach(target ArkeyanEditionTest ArkeyanEditionPrints)
     endif()
     arkeyan_quality(${target})
 endforeach()
+
+# The games' APKs on Android (apk_package.h): the signer and the binary manifest on published test vectors, and a
+# signed APK read back as a verifier would; tools/android/apk_check.sh checks its sample with the SDK's tools.
+add_executable(ArkeyanApkTest apk_test.cpp ${ARKEYAN_BUILDER_APK_SOURCES} sha256.cpp)
+arkeyan_quality(ArkeyanApkTest)
+add_test(NAME ArkeyanApkTest COMMAND ArkeyanApkTest ${CMAKE_CURRENT_BINARY_DIR}/apk-test)
+set_tests_properties(ArkeyanApkTest PROPERTIES TIMEOUT 120)
 
 # Program paths in the kit's bin/ and in Android's native library folder.
 add_executable(ArkeyanKitProgramsTest kit_programs_test.cpp kit_programs.cpp)

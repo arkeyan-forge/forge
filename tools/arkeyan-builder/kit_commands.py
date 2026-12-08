@@ -47,9 +47,15 @@ def write_args(name, args):
         f.write("\n".join(args) + "\n")
 
 
-def common(args):
+def common(args, link=False):
     """Compiler and SDK placeholders, dependency-file flags dropped."""
     result = ["${CXX}"]
+    if any(a.startswith("--target=") and "android" in a for a in args):
+        # The device's clang (docs/release/launcher/android.md): its name and folder say neither its mode nor its
+        # resource folder, and lld is beside it (${LD}).
+        result += ["--driver-mode=g++", "-resource-dir", "${KIT}/clang"]
+        if link:
+            result += ["-fuse-ld=lld", "--ld-path=${LD}"]
     i = 1
     while i < len(args):
         a = args[i]
@@ -64,6 +70,10 @@ def common(args):
         elif a == "-isysroot":
             result += ["-isysroot", "${SDK}"]
             i += 1
+        elif a.startswith("--sysroot="):
+            result.append("--sysroot=${KIT}/sysroot")  # the NDK's bionic sysroot, in the Android kit
+        elif a == "-Wl,-soname,libmain.so":
+            result.append("-Wl,-soname,libgame.so")  # the runtime's own name; the game's APK holds libgame.so
         else:
             result.append(a)
         i += 1
@@ -114,7 +124,7 @@ if not wii:
     write_args("shader_cache.args", compile_args(cache_line, {gpu: "${KIT}/include"}))
 
 link_line = commands(target)[-1]
-args = common(compiler_part(link_line))
+args = common(compiler_part(link_line), link=True)
 os.makedirs(os.path.join(kit, "lib", game, "runtime"), exist_ok=True)
 result = []
 copied = set()
@@ -127,6 +137,8 @@ while i < len(args):
         i += 1
     elif a.startswith("-Wl,--out-implib"):
         pass
+    elif a.startswith("${"):
+        result.append(a)  # common()'s placeholders
     elif a.endswith("lib" + recomp + ".a"):
         result.append("${OBJECTS}")
     elif a.endswith("libArkeyanShaderCache.a"):

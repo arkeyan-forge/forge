@@ -38,6 +38,7 @@
 #include "compile_budget.h"
 #include "sha256.h"
 #include "kit_programs.h"
+#include "game_apk.h"
 #include "toolchain_fetch.h"
 #include "background_task.h"
 #include "version_resource.h"
@@ -242,6 +243,7 @@ namespace
         fs::path logo, scenes; // --logo <file.png>, --scenes <list.txt>: write those pictures (Pictures), no build
         std::string hdTextures; // --hd-textures <off|2x|auto>: the HD texture step (HdTextures); alone without --out
         bool editionReport = false; // --edition-report <disc>: print what the disc is (EditionReportCommand) and stop
+        fs::path apkKey; // --apk-key <file>: Android, the key that signs the game's APK (made there the first time)
     };
 
     struct Build
@@ -1702,6 +1704,7 @@ namespace
         fs::path res = build.options.kit / "res";
         const std::string& name = build.game.runtime; // passed as one argument, including spaces and apostrophes
         fs::path app = build.options.out / (name + ".app");
+        const bool android = build.platform == "android-arm64";
         fs::create_directories(build.options.out);
         GameIcon(build); // Linux needs the same window and shortcut icons too.
         if (build.macos)
@@ -1717,6 +1720,8 @@ namespace
             CopyTree(res / "fonts", contents / "Resources" / "fonts");
             build.exe = contents / "MacOS" / name;
         }
+        else if (android)
+            build.exe = build.work / "libgame.so"; // packed into the APK below (game_apk.h)
         else
         {
             CopyIfDifferent(res / "THIRD_PARTY_NOTICES.md", build.options.out / "THIRD_PARTY_NOTICES.md");
@@ -1778,6 +1783,29 @@ namespace
                 LogTail(sign.log);
                 Fail("codesign failed");
             }
+        }
+        if (android)
+        {
+            fs::path apk = build.options.out / (name + ".apk");
+            if (!fresh || !fs::exists(apk))
+            {
+                GameApk game{ build.game.id, build.game.name, KitValue(build, "game_version." + build.game.id),
+                    GameApkVersionCode(std::time(nullptr)), build.exe, build.options.kit / "android" / "classes.dex" };
+                if (!fs::is_regular_file(game.classesDex))
+                    Fail("the kit has no android/classes.dex: update the game tools");
+                try
+                {
+                    WriteGameApk(game, build.options.apkKey, apk);
+                }
+                catch (const std::exception& error)
+                {
+                    Fail(std::string("could not make the game's APK: ") + error.what());
+                }
+            }
+            WriteText(linkKey, key);
+            build.exe = apk;
+            Log(fresh ? "up to date" : Slashes(apk) + ": " + std::to_string(fs::file_size(apk) >> 20) + " MB");
+            return;
         }
         arkeyan_builder::RemoveLegacyRuntime(build.game, build.options.out,
             build.macos                       ? ".app"
@@ -2267,7 +2295,7 @@ namespace
     {
         fprintf(stderr,
             "usage: Arkeyan-Builder --iso <disc image> --out <game dir> [--kit <kit dir>] [--jobs N] "
-            "[--toolchain <dir>] [--icon-only] [--hd-textures off|2x|auto]\n"
+            "[--toolchain <dir>] [--icon-only] [--hd-textures off|2x|auto] [--apk-key <file>]\n"
             "       Arkeyan-Builder --iso <disc image> --menu-music <file.wav> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --iso <disc image> --logo <file.png>|--scenes <list.txt> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --iso <disc image> --hd-textures off|2x|auto [--kit <kit dir>] [--jobs N]\n"
@@ -2303,6 +2331,8 @@ int main(int argc, char** argv)
             options.kit = PathFromUtf8(argv[++i]);
         else if (arg == "--toolchain" && hasValue)
             options.toolchain = PathFromUtf8(argv[++i]);
+        else if (arg == "--apk-key" && hasValue)
+            options.apkKey = PathFromUtf8(argv[++i]);
         else if (arg == "--icon-only")
             options.iconOnly = true;
         else if (arg == "--menu-music" && hasValue)
@@ -2345,6 +2375,8 @@ int main(int argc, char** argv)
         options.kit = fs::absolute(options.kit);
         if (!options.toolchain.empty())
             options.toolchain = fs::absolute(options.toolchain);
+        if (!options.apkKey.empty())
+            options.apkKey = fs::absolute(options.apkKey);
         if (!fs::is_regular_file(options.iso) && !fs::is_regular_file(options.iso / "gamedata.manifest"))
             Fail("no disc image at " + Slashes(options.iso));
         build.kit = ReadKeyValues(options.kit / "kit.txt");
@@ -2429,6 +2461,8 @@ int main(int argc, char** argv)
             return 0;
         }
         build.vars["GAME"] = build.game.id;
+        if (build.platform == "android-arm64" && options.apkKey.empty())
+            Fail("an Android game needs --apk-key <file>: the key that signs its APK");
         PrepareToolchain(build);
         if (build.game.platform == "wii")
         {
