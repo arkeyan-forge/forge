@@ -106,7 +106,7 @@ Collection/
 ```
 
 - Since the new Toy Box ([toybox_ux.md](toybox_ux.md)): per figure `origin` ("created", "imported", "portal") and `games`
-  (`{"ssa": {"last_used": ..., "uses": 3}}`); top level `trash` (`{"<stamp> <file>": {file, deleted, reason,
+  (`{"ssa": {"last_used": ..., "uses": 3}}`, set each time a figure is put on the portal, offline or online); top level `trash` (`{"<stamp> <file>": {file, deleted, reason,
   metadata}}`, the dumps in `trash/`, kept 30 days), `views` (`{"ssa": {"game": {group, order, show, fold_foreign},
   "wheel": {"p1": [{file, pinned} x 8]}}}`), `sorts` (`{"game": "element", "launcher": "game"}`: each app's sort,
   `GetSort`/`SetSort`, absent until changed) and `tidy_done`.
