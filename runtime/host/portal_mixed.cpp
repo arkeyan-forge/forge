@@ -229,8 +229,9 @@ void MixedPortal::EndOperation(bool done)
     {
         // Not read whole (a worn tag?): the game reads it itself, as without copies.
         fprintf(stderr,
-            "[portal] mixed: the real portal's toy in slot %d could not be read whole, played without a copy\n",
-            operation.real);
+            "[portal] mixed: the real portal's toy in slot %d could not be read whole (block %d: %d of %d tries "
+            "refused, the others unanswered), played without a copy\n",
+            operation.real, operation.block, operation.refused, operation.tries);
         m_reading[operation.real] = {};
         if (const int game = FreeGameSlot(operation.real, 0); game >= 0)
         {
@@ -247,7 +248,7 @@ void MixedPortal::EndOperation(bool done)
         m_operation = operation;
         m_operation.kind = Kind::Check;
         m_operation.sent = false;
-        m_operation.tries = 0;
+        m_operation.tries = m_operation.refused = 0;
         return;
     }
     if (operation.kind == Kind::None || !m_toys[operation.game].copy)
@@ -278,7 +279,9 @@ bool MixedPortal::TakeToyAnswer(const uint8_t* report, size_t size, Clock::time_
         const bool block = size >= 3 + FigureBlockSize;
         if (failed || (operation.kind != Kind::Write && !block))
         {
-            operation.sent = false; // asked again at once, until the tries run out
+            // Asked again after the usual wait, not at once: a toy just put on (or a portal just reset) can refuse a
+            // few commands in a row, and at once the tries ran out in a few milliseconds (issue #526).
+            operation.refused++;
             return true;
         }
         if (operation.kind == Kind::Read)
