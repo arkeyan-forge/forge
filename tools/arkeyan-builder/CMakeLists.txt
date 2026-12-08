@@ -182,4 +182,7 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME ArkeyanFfmpegRecipeTest
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/ffmpeg/build_test.py)
     set_tests_properties(ArkeyanFfmpegRecipeTest PROPERTIES TIMEOUT 60)
+    add_test(NAME ArkeyanKitRelinkTest
+        COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/arkeyan-builder/kit_relink_test.py)
+    set_tests_properties(ArkeyanKitRelinkTest PROPERTIES TIMEOUT 60)
 endif()

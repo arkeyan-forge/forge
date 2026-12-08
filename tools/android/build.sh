@@ -5,11 +5,13 @@
 #   tools/android/build.sh [toolchain] [tools] [shaders] [kit] [app] [tests] [apk]   (default: the first five, in order)
 #
 #   toolchain  clang and lld (LLVM_VERSION) built with the NDK for arm64 Android, as libclang.so and liblld-gnu-ld.so
-#   tools      Arkeyan-Builder and XenonRecomp, as libarkeyan-builder.so and libxenonrecomp.so
+#   tools      Arkeyan-Builder (with FFmpeg, for --menu-music) and XenonRecomp, as libarkeyan-builder.so and
+#              libxenonrecomp.so
 #   shaders    the DirectX Shader Compiler (dxc_version) and XenosRecomp, as libdxcompiler.so and libxenosrecomp.so
 #   kit        dist/skylanders-kit-android-arm64/ and its .zip: bionic sysroot, clang's headers and runtime
 #              libraries, the game configs, the licences, each game's runtime (libraries, objects and command
-#              templates, against public headers: kit_format=2) and the game's classes.dex (tools/android/game/)
+#              templates, against public headers: kit_format=2), the game's classes.dex (tools/android/game/), and
+#              FFmpeg's source, build script and Arkeyan-Builder's relink files (the LGPL, as the desktop kits)
 #   app        the toolchain test app (tools/android/toolchain_test/), signed with a throwaway key
 #   tests      the runtime's host tests and the display check app (the runtime-only build), for runtime_test.sh
 #   apk        ArkeyanApkTest for the device, the runtime-only build as libgame.so and the games' classes.dex, in
@@ -75,6 +77,14 @@ android_cmake="-DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK/build/cmake/android.toolchain
     -DANDROID_PLATFORM=android-$api -DANDROID_STL=c++_static"
 mkdir -p "$libs"
 
+# The minimal LGPL FFmpeg of the desktop kits (tools/ffmpeg/build.sh), for the runtimes and Arkeyan-Builder; built
+# again only when its recipe changes.
+ffmpeg=/deps/ffmpeg/android-arm64
+ffmpeg_work=/deps/ffmpeg/work
+build_ffmpeg() {
+    JOBS=$jobs FFMPEG_WORK=$ffmpeg_work sh "$checkout/tools/ffmpeg/build.sh" android-arm64 "$ffmpeg"
+}
+
 toolchain() {
     src=/deps/llvm-project-$llvm_version.src
     if [ ! -f "$src/.unpacked" ]; then
@@ -110,12 +120,12 @@ toolchain() {
 
 tools() {
     b=/deps/build-tools
-    # Arkeyan-Builder without FFmpeg for now: --menu-music needs the Android FFmpeg the runtime brings.
+    build_ffmpeg
     # -U: the same XenonRecomp output as the other kits (tools/make_kit.sh, build_tools). fmt uses free() without
     # <cstdlib>, which this libc++ does not bring in through its other headers.
     # shellcheck disable=SC2086
     cmake -S "$src" -B "$b" -G Ninja $android_cmake -DCMAKE_BUILD_TYPE=Release -DARKEYAN_TOOLS_ONLY=ON \
-        -DARKEYAN_FFMPEG=OFF -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="-UXENON_RECOMP_USE_ALIAS -include cstdlib $maps" \
+        -DARKEYAN_FFMPEG_ROOT="$ffmpeg" -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="-UXENON_RECOMP_USE_ALIAS -include cstdlib $maps" \
         > /deps/tools-cmake.log 2>&1 || { tail -30 /deps/tools-cmake.log; exit 1; }
     nice ninja -C "$b" -j"$jobs" Arkeyan-Builder XenonRecomp > /deps/tools-build.log 2>&1 ||
         { tail -40 /deps/tools-build.log; exit 1; }
@@ -182,9 +192,10 @@ game_dex() { # <output folder>
 
 # Each game's runtime, as tools/make_kit.sh builds it for the desktops (build_runtime): compiled against the public
 # headers (tools/abi/headers.py) and a game-free ppc folder, every input of libmain.so's link but the game code, packed
-# by kit_commands.py into lib/ and commands/<game>/. No FFmpeg yet (no music or sound effects on Android).
+# by kit_commands.py into lib/ and commands/<game>/.
 runtimes() {
     b=/deps/build-kit-runtime
+    build_ffmpeg
     mkdir -p "$b"
     for g in $kit_games; do
         [ -f "$b/abi/$g/ppc_config.h" ] || { echo "error: no $b/abi/$g/ppc_config.h (emitted outside the image)" >&2; exit 1; }
@@ -198,7 +209,7 @@ runtimes() {
         cmake -S . -B "$b/runtime" -G Ninja $android_cmake -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG $maps" -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG $maps" \
             -DARKEYAN_KIT_BUILD=ON -DARKEYAN_GAME="$g" -DARKEYAN_PPC_DIR="$b/stub-ppc" -DARKEYAN_LAYOUT_RECORD=ON \
-            -DARKEYAN_FFMPEG=OFF > "$b/cmake-$g.log" 2>&1 || { tail -20 "$b/cmake-$g.log"; exit 1; }
+            -DARKEYAN_FFMPEG_ROOT="$ffmpeg" > "$b/cmake-$g.log" 2>&1 || { tail -20 "$b/cmake-$g.log"; exit 1; }
         ninja -C "$b/runtime" -t commands ArkeyanRuntime | tail -1 | tr ' ' '\n' | grep -E '\.(o|a)$' |
             grep -v -E '^[-/]' | grep -v -E 'libArkeyanRecompLib|libArkeyanShaderCache|guest_layout_record' | sort -u |
             (cd "$b/runtime" && xargs nice ninja -j"$jobs") > "$b/build-$g.log" 2>&1 ||
@@ -244,6 +255,18 @@ kit() {
     cp "$ndk_bin/NOTICE" "$kit/licenses/android-ndk-toolchain-NOTICE.txt"
     cp "/deps/llvm-project-$llvm_version.src/llvm/LICENSE.TXT" "$kit/licenses/LLVM-LICENSE.txt"
     cp LICENSE "$kit/licenses/LICENSE.txt"
+    # FFmpeg (LGPL-2.1-or-later, linked statically into each game and Arkeyan-Builder): its source without tests/ (as
+    # tools/make_kit.sh), its build script and licence, and Arkeyan-Builder's objects and link recipe for a relink.
+    ffsrc=$ffmpeg_work/ffmpeg-8.1.2.tar.xz
+    ffarchive=$ffmpeg_work/ffmpeg-8.1.2-without-tests.tar.xz
+    if [ ! -f "$ffarchive" ]; then
+        xz -dc "$ffsrc" | tar --delete --wildcards 'ffmpeg-8.1.2/tests' | xz > "$ffarchive.$$"
+        mv "$ffarchive.$$" "$ffarchive"
+    fi
+    cp "$ffarchive" "$kit/licenses/"
+    cp tools/ffmpeg/build.sh "$kit/licenses/ffmpeg-build.sh"
+    tar -xJOf "$ffarchive" ffmpeg-8.1.2/COPYING.LGPLv2.1 > "$kit/licenses/FFmpeg-COPYING.LGPLv2.1.txt"
+    python3 -I tools/arkeyan-builder/kit_relink.py --pack /deps/build-tools "$kit"
     # XenosRecomp and its compiler (the shaders step), which ship in the launcher's APK beside clang.
     y=thirdparty/XenosRecomp/thirdparty
     cp resources/kit-licenses/DirectXShaderCompiler-LICENSE.TXT "$kit/licenses/"

@@ -160,6 +160,9 @@ void HostAudioInit(speakers::Mode mode, const std::string& portalSoundDevice)
     SDL_AudioSpec device{};
     int deviceChannels = choice.id != 0 && SDL_GetAudioDeviceFormat(choice.id, &device, nullptr) ? device.channels : 0;
     g_layout = speakers::Resolve(mode, deviceChannels);
+    const char* driver = SDL_GetCurrentAudioDriver();
+    fprintf(stderr, "[audio] driver %s, device rate %d Hz\n", driver != nullptr ? driver : "none",
+        deviceChannels != 0 ? device.freq : 0);
     fprintf(stderr, "[audio] speakers %s: %s (device: %d channels)\n", speakers::Name(mode), speakers::Name(g_layout),
         deviceChannels);
 
