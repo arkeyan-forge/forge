@@ -1,6 +1,6 @@
 # Ending a level from a test run in the Lux games
 
-> **Purpose:** how SSA ends a level, and the test-only switch that ends one the game's way so the coverage runs can play the story to its end · **Status:** current (2026-12-05) · **Tags:** [Lux] [SSA]
+> **Purpose:** how SSA ends a level, and the test-only switch that ends one the game's way so the coverage runs can play the story to its end · **Status:** current (2026-12-07) · **Tags:** [Lux] [SSA]
 
 Code: [`engines/lux/level_complete.cpp`](../../../engines/lux/level_complete.cpp) (the hooks),
 [`engines/lux/level_complete.h`](../../../engines/lux/level_complete.h) (which trigger fires and when, checked by
@@ -38,10 +38,34 @@ end back is logged too: `[level] level <level> end held: paused <0|1>, menu <0|1
 after the hero's health ran out: the "needs to rest" screen). Levels are CRC-32s
 (`Level_027` is `2F2FA0CC`, `Level_Hub` `D1F4E59D`).
 
+## The story as one chain (test runs only)
+
+**`ARKEYAN_LEVEL_CHAIN=<hub>,<chapter>,...`** (level names, with `ARKEYAN_LEVEL_COMPLETE`): in the hub, the same delay
+after its first frame and with the hero free, the chapter after the last one ended loads (the first when none has),
+through the level manager's own switch (`sub_82808C60` returns the manager, `sub_82808620(manager, level, 1)`, the
+call `Level_010b`'s trigger makes). After the last chapter the chain stops; the hub's chapter map is not used. Log:
+`[level] story chain: the hub <crc>, <n> chapters`, then `[level] level <hub>: the story chain loads <level>
+(ARKEYAN_LEVEL_CHAIN)`. Cleared online.
+
+**The story order** [SSA] (static reading, 2026-12-07): the save's completion bits (`sub_8276B018`, one bit per index
+of the 22-level table at `0x82AD5360`, the story's end at 22 bits) follow the levels' numbers, not the story. The
+English text's string table lists the levels' keys in chapter order, each beside its chapter's title: `level_027`
+(Chapter 1, Shattered Island, the level the frontend's mission starts), `021`, `018`, `026`, `014`, `037`, `006`,
+`001`, `019`, `038`, `017`, `009`, `040`, `034`, `023`, `002`, `032`, `000`, `024`, `039`, `025`, `010` (Chapter 22,
+Lair of Kaos), then the adventure packs `003`, `008`, `036`, `046` (Chapters 23 to 26). `coverage_run.py`'s `story`
+route holds that list.
+
+**Played through** (2026-12-07, macOS, dev build, 30 FPS, `coverage_run.py ssa <disc> <dir> story level_027`, one
+save, a level-10 Gill Grunt): the 22 chapters ended in story order, then Kaos' arena, in 41 minutes; the hub's
+mission went from `mission_stage2` to `mission_stage6` along the way (the save's story state), the story's movies
+played (`sl_sc01` to `sl_sc21`), 0 `[guard]` lines. The ending is not reached: it is the arena's cinematic
+(`Level_010b\Cinematics\Sc03_Ending`: `sl_sc30`, then `credit`), started by Kaos' defeat, and firing the arena's
+trigger skips the fight; the arena leads back to the hub's `mission_stage6`.
+
 ## Not done yet
 
-- The story as one chain (a level, the hub's chapter map, the next level, on one save): each level is still started
-  alone with `ARKEYAN_NEXT_LEVEL`, then ended.
+- The ending and credits after a chain: Kaos has to be defeated in `Level_010b` (the credits route plays both movies
+  on their own).
 - The Heroic Challenges end in their own way (no `LevelTrigger`).
 - `level_021`'s end reproduces the billboard render's freed particle Action (`sub_829B71D0`,
   [ngl_renderer.md](ngl_renderer.md)) in a game built from a kit: 10 to 15 `[guard]` lines on the JQ Worker as the level

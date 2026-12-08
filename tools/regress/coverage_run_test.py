@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Unit check for the finish route of tools/regress/coverage_run.py and coverage_all.py: when a level counts as played
-to its end, and which entries --finish plays to their end. Invented log lines, no game run.
+"""Unit check for the finish and story routes of tools/regress/coverage_run.py and coverage_all.py: when a level counts
+as played to its end, which entries --finish plays to their end, and when the story counts as played through. Invented log lines, no game run.
 
   tools/regress/coverage_run_test.py
 
@@ -24,6 +24,10 @@ LOADED = f"[level] level trigger 40001000 loaded: to {HUB}, completes, level {L2
 FIRED = f"[level] level {L27} complete: trigger 40001000 fired, to {HUB} (ARKEYAN_LEVEL_COMPLETE)\n"
 OPEN_27 = "open \\levels\\level_027\\mission.str -> 0x00000000\n"
 OPEN_HUB = "open \\levels\\level_hub\\mission_stage2.str -> 0x00000000\n"
+
+
+def ended(level):
+    return f"[level] level {crc(coverage_run.camel(level))} complete: trigger 40001000 fired, to {HUB}\n"
 
 
 def main():
@@ -55,6 +59,16 @@ def main():
     game.game, game.finish = "giants", True
     checks.append(("a game without a level-end hook, as before", game.route({"area": "story", "route": "level"})
                    == "level"))
+    story = coverage_run.story_verdict
+    whole = "".join(ended(level) for level in coverage_run.SSA_STORY + ["level_010b"]) + "open \\levels\\level_hub\\mission_stage6.str -> 0x00000000\n"
+    checks += [
+        ("the whole story", story(whole) == (True, "the story ended: 22 chapters and Kaos' arena, then level_hub (mission_stage6)")),
+        ("part of it", story(ended("level_027") + ended("level_021"))
+         == (False, "2 of 22 chapters ended (the last: level_021)")),
+        ("nothing", story("") == (False, "0 of 22 chapters ended (the last: none)")),
+        ("out of order", not story(ended("level_021") + ended("level_027"))[0]),
+        ("no arena", not story(whole.replace(ended("level_010b"), ""))[0]),
+    ]
     bad = [name for name, good in checks if not good]
     for name, good in checks:
         print(("ok:   " if good else "FAIL: ") + name)

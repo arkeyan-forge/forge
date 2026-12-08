@@ -475,6 +475,13 @@ entry is ok only once that end fired and the next level loaded ("finished" in it
 furthest story level). `--fps <n>` runs every entry at that frame rate limit and marks the coverage file (`# fps <n>`,
 shown as "at n FPS"): run once per rate, each in a work dir of its own.
 
+The whole SSA story on one save, outside the catalogue: `tools/regress/coverage_run.py ssa <disc> <run dir> story
+level_027 [--fps N]`. Chapter 1 starts as in `--finish`, each chapter ends the same way, and from the hub
+`ARKEYAN_LEVEL_CHAIN` loads the next chapter in story order, through Kaos' arena (about 40 minutes). The row is ok once
+the 22 chapters and the arena ended in order ("the story ended ..., then level_hub (mission_stage6)").
+`private/figures/new_14.sky` (the figure most routes place, Battle Mode's player 1) is made with `ArkeyanFigureTest`
+when missing.
+
 ## Coverage of levels, figures and credits (`coverage.sh`, `status_report.py`)
 
 `tools/regress/coverage.sh <ssa|giants|swapforce|trapteam> "<disc>.iso" <work dir> [--levels a,b] [--figures n,m] [--no-credits]`

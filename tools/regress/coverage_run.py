@@ -50,6 +50,12 @@ FIGURE_LEVEL = {"ssa": "level_027", "giants": "level_213_tutotial", "swapforce":
 FINISH_SETTLE = float(os.environ.get("COVERAGE_FINISH_SETTLE", 15))
 FINISH_WAIT = 120  # seconds for the results and the next level
 FINISH_XP, FINISH_UPGRADES = 33000, "027F"  # SSA's level 10; the four basic upgrades, a path's first, the Soul Gem
+# SSA's 22 chapters in story order (the game's English text lists their keys so: Chapter 1 Shattered Island is
+# level_027, Chapter 22 Lair of Kaos level_010, whose end leads to Kaos' arena, level_010b).
+SSA_STORY = ["level_027", "level_021", "level_018", "level_026", "level_014", "level_037", "level_006", "level_001",
+             "level_019", "level_038", "level_017", "level_009", "level_040", "level_034", "level_023", "level_002",
+             "level_032", "level_000", "level_024", "level_039", "level_025", "level_010"]
+STORY_WAIT = 3600  # seconds for the whole story after its first chapter loads
 FAULT = re.compile(r"Fault \(|Indirect call to unrecompiled|SIGSEGV|SIGBUS|SIGABRT|assertion failed|\[guard\]")
 
 
@@ -267,7 +273,7 @@ def menus(driver, game, route):
 
 
 def level_extra(game, route, arg):
-    if route in ("hero", "finish"):
+    if route in ("hero", "finish", "story"):
         return {"ARKEYAN_NEXT_LEVEL": camel(arg)}
     return {"ARKEYAN_LEVEL": arg}
 
@@ -495,6 +501,63 @@ def figure_list(path):
     return rows
 
 
+def figure_tool():
+    """The dev build's ArkeyanFigureTest, which makes figure files ("" when not built)."""
+    return next((os.path.join(base, "ArkeyanFigureTest") for base, _, files in os.walk(os.path.join(ROOT, "build"))
+                 if "ArkeyanFigureTest" in files), "")
+
+
+def ssa_figure():
+    """private/figures/new_14.sky, made when missing: without it Battle Mode has one figure and the Toy Box waits."""
+    path = os.path.join(ROOT, "private", "figures", "new_14.sky")
+    tool = figure_tool()
+    if not os.path.exists(path) and tool:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        subprocess.run([tool, "--make", path, "14"], capture_output=True, check=False, cwd=ROOT)
+    return path
+
+
+def story_ended(text):
+    """The story's levels whose own end fired, in the order they fired (SSA_STORY's names, level_010b for the arena)."""
+    names = {zlib.crc32(camel(level).encode()): level for level in SSA_STORY + ["level_010b"]}
+    return [names.get(int(crc, 16), crc.lower())
+            for crc in re.findall(r"^\[level\] level ([0-9A-F]{8}) complete: trigger", text, re.M)]
+
+
+def story_verdict(text):
+    """(True, detail) once every chapter ended in story order and Kaos' arena after them, else (False, how far)."""
+    ended = story_ended(text)
+    chapters = [level for level in ended if level in SSA_STORY]
+    if chapters != SSA_STORY[:len(chapters)]:
+        return False, f"not in story order: {', '.join(chapters)}"
+    after = ""
+    if ended and ended[-1] == "level_010b":
+        last = list(re.finditer(r"^\[level\] level [0-9A-F]{8} complete: trigger", text, re.M))[-1]
+        loaded = re.search(r"\\levels\\([0-9a-z_]+)\\(mission[0-9a-z_]*)\.str -> 0x00000000", text[last.end():], re.I)
+        after = f", then {loaded.group(1).lower()} ({loaded.group(2).lower()})" if loaded else ", then nothing"
+    if len(chapters) == len(SSA_STORY) and "level_010b" in ended:
+        return True, f"the story ended: {len(chapters)} chapters and Kaos' arena{after}"
+    furthest = chapters[-1] if chapters else "none"
+    return False, f"{len(chapters)} of {len(SSA_STORY)} chapters ended (the last: {furthest})"
+
+
+def story(driver):
+    """The whole story on one save: each chapter ends (ARKEYAN_LEVEL_COMPLETE), A through its results, and from the
+    hub the next one loads (ARKEYAN_LEVEL_CHAIN), until Kaos' arena ended or STORY_WAIT."""
+    run = driver.run
+    done = lambda text: "level_010b" in story_ended(text)
+    end = run.now() + STORY_WAIT
+    while not done(run.text) and run.now() < end and driver.status is None:
+        text = run.text
+        fired = text.rfind("complete: trigger")
+        started = max(text.rfind(" starts\n"), text.rfind("the story chain loads"))
+        if fired > started:  # the results, until the next level
+            run.press("a")
+        driver.wait(3, done)
+    if done(run.text):  # what follows the story: the credits, the hub
+        driver.wait(60)
+
+
 def main():
     args = sys.argv[1:]
     if len(args) < 5:
@@ -521,9 +584,11 @@ def main():
     results = []
     extra = {}
     timeout = {"superchargers": 600 if not seed else 240, "imaginators": 300, "trapteam": 200}.get(game, 150)
-    if route in ("level", "hero", "seed", "finish"):
+    if route in ("level", "hero", "seed", "finish", "story"):
         extra = level_extra(game, route, arg)
-        if route == "finish":
+        if route == "story":
+            extra["ARKEYAN_LEVEL_CHAIN"] = ",".join(["Level_Hub"] + [camel(level) for level in SSA_STORY])
+        if route in ("finish", "story"):
             # As soon as the hero is free: idle in a later level (Lair of Kaos' fire), the hero dies before a longer play.
             extra["ARKEYAN_LEVEL_COMPLETE"] = str(FINISH_SETTLE)
         if game == "superchargers" and seed:
@@ -559,22 +624,20 @@ def main():
         extra = {"ARKEYAN_PORTAL_PLACE": "new:14,new:9"}
         if game == "ssa":
             extra["ARKEYAN_PORTAL_PLACE"] = "new_14.sky,new:9"
-            subprocess.run(["cp", os.path.join(ROOT, "private", "figures", "new_14.sky"),
-                            os.path.join(rundir, "collection")], check=False)
+            subprocess.run(["cp", ssa_figure(), os.path.join(rundir, "collection")], check=False)
         target = (arg.split("/") + ["", ""])[2]
         if target:
             extra["ARKEYAN_LEVEL"] = target
             extra["ARKEYAN_LEVEL_FROM"] = {"ssa": "pvp_level_007", "giants": "pvp_level_200_two_towers"}[game]
-    if game == "ssa" and route == "finish":
+    if game == "ssa" and route in ("finish", "story"):
         # A level-1 figure dies in the later levels (Lair of Kaos) before their end: the cap, the basic upgrades, a path.
-        tool = next((os.path.join(base, "ArkeyanFigureTest") for base, _, files in os.walk(os.path.join(ROOT, "build"))
-                     if "ArkeyanFigureTest" in files), "")
+        tool = figure_tool()
         made = os.path.join(rundir, "collection", "finish_14.sky")
         if tool and subprocess.run([tool, "--make", made, "14", f"xp={FINISH_XP}", f"upgrades={FINISH_UPGRADES}"],
                                    capture_output=True, check=False, cwd=ROOT).returncode == 0:
             extra["ARKEYAN_PORTAL_PLACE"] = "finish_14.sky"
     if game == "ssa" and route != "battle":
-        src = os.path.join(ROOT, "private", "figures", "new_14.sky")
+        src = ssa_figure()
         if os.path.exists(src):
             subprocess.run(["cp", src, os.path.join(rundir, "collection")], check=False)
             extra.setdefault("ARKEYAN_PORTAL_PLACE", "new_14.sky")
@@ -594,9 +657,13 @@ def main():
         elif route == "figures":
             level = trapteam_tutorial(iso) if game == "trapteam" else FIGURE_LEVEL[game]
             reached = reach(driver, game, "level", level, timeout, bool(seed))
+        elif route == "story":
+            reached = reach(driver, game, "finish", SSA_STORY[0], timeout, bool(seed))
         else:
             reached = reach(driver, game, route, arg, timeout, bool(seed))
-        if reached >= 0 and route == "figures":
+        if reached >= 0 and route == "story":
+            story(driver)
+        elif reached >= 0 and route == "figures":
             results = figures(driver, game, arg, reached)
         elif reached >= 0 and route != "credits":
             settle = max(reached + 15, 64.0) if game == "ssa" and route != "battle" else run.now() + 8
@@ -645,6 +712,9 @@ def main():
     if route == "cali":
         opened = re.findall(r"^\[level\] (challenge_level_\d+) starts", run.text, re.M)
         detail = (f"{opened[-1]} opened; " if opened else "no challenge level opened; ") + detail
+    if route == "story" and hint == "ok":
+        ok, why = story_verdict(run.text)
+        hint, detail = ("ok" if ok else "not_reached"), f"{why}; {detail}"
     if route == "finish" and hint == "ok":
         ok, why = finished(run.text, arg)
         hint, detail = ("ok" if ok else "not_reached"), f"{why}; {detail}"

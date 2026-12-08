@@ -88,6 +88,10 @@
 // CRC-32 keys.
 #define GAME_HOOK_LevelTrigger_Load sub_8220B5E0
 #define GAME_FUNC_LevelTrigger_Fire sub_8220B7F0
+// The story chain (ARKEYAN_LEVEL_CHAIN): the level manager (returned in r3) and its switch to a level (r3 the manager,
+// r4 the level's CRC-32, r5 1), as LevelTrigger_Fire switches to nextLevel.
+#define GAME_FUNC_LevelManager_Get sub_82808C60
+#define GAME_FUNC_LevelManager_Switch sub_82808620
 
 // Guest data
 namespace game

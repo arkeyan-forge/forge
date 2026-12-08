@@ -31,36 +31,36 @@ int main()
     {
         LevelComplete end(0.0);
         end.Loaded(0x40001000, Hub, true, Level27, Level27);
-        CHECK(end.Frame(Level27, 0.0, Ready) == 0);
-        CHECK(end.Frame(Level27, 1000.0, Ready) == 0);
+        CHECK(end.Frame(Level27, 0.0, Ready).trigger == 0);
+        CHECK(end.Frame(Level27, 1000.0, Ready).trigger == 0);
     }
 
     // The hub's trigger leads nowhere (next 0): it never fires.
     {
         LevelComplete end(1.0);
         end.Loaded(0x40001630, 0, true, Hub, Hub);
-        CHECK(end.Frame(Hub, 0.0, Ready) == 0);
-        CHECK(end.Frame(Hub, 10.0, Ready) == 0);
+        CHECK(end.Frame(Hub, 0.0, Ready).trigger == 0);
+        CHECK(end.Frame(Hub, 10.0, Ready).trigger == 0);
     }
 
     // The level's completing trigger fires once, `delay` seconds after the level's first frame.
     {
         LevelComplete end(30.0);
         end.Loaded(0x40001000, Hub, true, Level27, Level27);
-        CHECK(end.Frame(Level27, 100.0, Ready) == 0);
-        CHECK(end.Frame(Level27, 129.9, Ready) == 0);
-        CHECK(end.Frame(Level27, 130.0, Ready) == 0x40001000);
-        CHECK(end.Frame(Level27, 131.0, Ready) == 0);
-        CHECK(end.Frame(Level27, 500.0, Ready) == 0);
+        CHECK(end.Frame(Level27, 100.0, Ready).trigger == 0);
+        CHECK(end.Frame(Level27, 129.9, Ready).trigger == 0);
+        CHECK(end.Frame(Level27, 130.0, Ready).trigger == 0x40001000);
+        CHECK(end.Frame(Level27, 131.0, Ready).trigger == 0);
+        CHECK(end.Frame(Level27, 500.0, Ready).trigger == 0);
     }
 
     // Not while the game is paused or the hero's controls are locked (a cinematic): it waits for them to free.
     {
         LevelComplete end(10.0);
         end.Loaded(0x40001000, Hub, true, Level27, Level27);
-        CHECK(end.Frame(Level27, 0.0, Ready) == 0);
-        CHECK(end.Frame(Level27, 20.0, LevelComplete::Free{ false }) == 0);
-        CHECK(end.Frame(Level27, 21.0, Ready) == 0x40001000);
+        CHECK(end.Frame(Level27, 0.0, Ready).trigger == 0);
+        CHECK(end.Frame(Level27, 20.0, LevelComplete::Free{ false }).trigger == 0);
+        CHECK(end.Frame(Level27, 21.0, Ready).trigger == 0x40001000);
     }
 
     // A trigger that does not complete its level, or leads back into it (level_018 has one), never fires.
@@ -68,10 +68,10 @@ int main()
         LevelComplete end(5.0);
         end.Loaded(0x40002000, Level18, true, Level18, Level18);
         end.Loaded(0x40002100, Hub, false, Level18, Level18);
-        CHECK(end.Frame(Level18, 0.0, Ready) == 0);
-        CHECK(end.Frame(Level18, 50.0, Ready) == 0);
+        CHECK(end.Frame(Level18, 0.0, Ready).trigger == 0);
+        CHECK(end.Frame(Level18, 50.0, Ready).trigger == 0);
         end.Loaded(0x40002200, Hub, true, Level18, Level18);
-        CHECK(end.Frame(Level18, 51.0, Ready) == 0x40002200);
+        CHECK(end.Frame(Level18, 51.0, Ready).trigger == 0x40002200);
     }
 
     // The hub has no trigger of its own: the level's left from before never fires there (it leads to the hub), nor in
@@ -79,47 +79,47 @@ int main()
     {
         LevelComplete end(5.0);
         end.Loaded(0x40001000, Hub, true, Level27, Level27);
-        CHECK(end.Frame(Level27, 0.0, Ready) == 0);
-        CHECK(end.Frame(Level27, 10.0, Ready) == 0x40001000);
-        CHECK(end.Frame(Hub, 20.0, Ready) == 0);
-        CHECK(end.Frame(Hub, 100.0, Ready) == 0);
-        CHECK(end.Frame(Level10, 110.0, Ready) == 0);
-        CHECK(end.Frame(Level10, 200.0, Ready) == 0);
+        CHECK(end.Frame(Level27, 0.0, Ready).trigger == 0);
+        CHECK(end.Frame(Level27, 10.0, Ready).trigger == 0x40001000);
+        CHECK(end.Frame(Hub, 20.0, Ready).trigger == 0);
+        CHECK(end.Frame(Hub, 100.0, Ready).trigger == 0);
+        CHECK(end.Frame(Level10, 110.0, Ready).trigger == 0);
+        CHECK(end.Frame(Level10, 200.0, Ready).trigger == 0);
     }
 
     // Triggers loaded while the level manager still names the level left (current) count by the level asked for.
     {
         LevelComplete end(5.0);
         end.Loaded(0x40003000, Kaos, true, Hub, Level10);
-        CHECK(end.Frame(Level10, 0.0, Ready) == 0);
-        CHECK(end.Frame(Level10, 5.0, Ready) == 0x40003000);
+        CHECK(end.Frame(Level10, 0.0, Ready).trigger == 0);
+        CHECK(end.Frame(Level10, 5.0, Ready).trigger == 0x40003000);
         // Kaos' arena, then back in the hub: the old trigger leads to the arena, the arena's own to the hub.
         end.Loaded(0x40003100, Hub, true, Level10, Kaos);
-        CHECK(end.Frame(Kaos, 6.0, Ready) == 0);
-        CHECK(end.Frame(Kaos, 11.0, Ready) == 0x40003100);
-        CHECK(end.Frame(Hub, 12.0, Ready) == 0);
-        CHECK(end.Frame(Hub, 30.0, Ready) == 0);
+        CHECK(end.Frame(Kaos, 6.0, Ready).trigger == 0);
+        CHECK(end.Frame(Kaos, 11.0, Ready).trigger == 0x40003100);
+        CHECK(end.Frame(Hub, 12.0, Ready).trigger == 0);
+        CHECK(end.Frame(Hub, 30.0, Ready).trigger == 0);
     }
 
     // No level asked for any more when the trigger loads: the level manager's current one counts.
     {
         LevelComplete end(5.0);
         end.Loaded(0x40004000, Hub, true, Level27, 0);
-        CHECK(end.Frame(Level27, 0.0, Ready) == 0);
-        CHECK(end.Frame(Level27, 5.0, Ready) == 0x40004000);
+        CHECK(end.Frame(Level27, 0.0, Ready).trigger == 0);
+        CHECK(end.Frame(Level27, 5.0, Ready).trigger == 0x40004000);
     }
 
     // A level played again (a retry, or the hub and back) fires its newest trigger, once per visit.
     {
         LevelComplete end(5.0);
         end.Loaded(0x40001000, Hub, true, Level27, Level27);
-        CHECK(end.Frame(Level27, 0.0, Ready) == 0);
-        CHECK(end.Frame(Level27, 5.0, Ready) == 0x40001000);
-        CHECK(end.Frame(Hub, 6.0, Ready) == 0);
+        CHECK(end.Frame(Level27, 0.0, Ready).trigger == 0);
+        CHECK(end.Frame(Level27, 5.0, Ready).trigger == 0x40001000);
+        CHECK(end.Frame(Hub, 6.0, Ready).trigger == 0);
         end.Loaded(0x40005000, Hub, true, Hub, Level27);
-        CHECK(end.Frame(Level27, 10.0, Ready) == 0);
-        CHECK(end.Frame(Level27, 15.0, Ready) == 0x40005000);
-        CHECK(end.Frame(Level27, 16.0, Ready) == 0);
+        CHECK(end.Frame(Level27, 10.0, Ready).trigger == 0);
+        CHECK(end.Frame(Level27, 15.0, Ready).trigger == 0x40005000);
+        CHECK(end.Frame(Level27, 16.0, Ready).trigger == 0);
     }
 
     // The list keeps the newest triggers only.
@@ -127,8 +127,47 @@ int main()
         LevelComplete end(1.0);
         for (uint32_t i = 0; i < LevelComplete::Kept + 10; i++)
             end.Loaded(0x50000000 + i * 0x100, Hub, true, Level10, Level10);
-        CHECK(end.Frame(Level10, 0.0, Ready) == 0);
-        CHECK(end.Frame(Level10, 1.0, Ready) == 0x50000000 + (LevelComplete::Kept + 9) * 0x100);
+        CHECK(end.Frame(Level10, 0.0, Ready).trigger == 0);
+        CHECK(end.Frame(Level10, 1.0, Ready).trigger == 0x50000000 + (LevelComplete::Kept + 9) * 0x100);
+    }
+
+    // The chain: in the hub, the first chapter, then after each chapter's end the next one; never past the last, and
+    // the Kaos arena's end (not a chapter) leads nowhere.
+    {
+        constexpr uint32_t Level21 = 0x21212121, Arena = 0xA4A4A4A4;
+        LevelComplete end(5.0);
+        end.Chain({ Hub, Level27, Level21, Level10 });
+        CHECK(end.Frame(Hub, 0.0, Ready).level == 0);
+        CHECK(end.Frame(Hub, 5.0, LevelComplete::Free{ false }).level == 0);
+        CHECK(end.Frame(Hub, 6.0, Ready).level == Level27);
+        CHECK(end.Frame(Hub, 7.0, Ready).level == 0);
+        end.Loaded(0x40001000, Hub, true, Level27, Level27);
+        CHECK(end.Frame(Level27, 8.0, Ready).trigger == 0);
+        CHECK(end.Frame(Level27, 13.0, Ready).trigger == 0x40001000);
+        CHECK(end.Frame(Hub, 14.0, Ready).level == 0);
+        CHECK(end.Frame(Hub, 19.0, Ready).level == Level21);
+        end.Loaded(0x40002000, Hub, true, Level21, Level21);
+        CHECK(end.Frame(Level21, 20.0, Ready).trigger == 0);
+        CHECK(end.Frame(Level21, 25.0, Ready).trigger == 0x40002000);
+        CHECK(end.Frame(Hub, 26.0, Ready).level == 0);
+        CHECK(end.Frame(Hub, 31.0, Ready).level == Level10);
+        end.Loaded(0x40003000, Arena, true, Level10, Level10);
+        CHECK(end.Frame(Level10, 32.0, Ready).trigger == 0);
+        CHECK(end.Frame(Level10, 37.0, Ready).trigger == 0x40003000);
+        end.Loaded(0x40004000, Hub, true, Level10, Arena);
+        CHECK(end.Frame(Arena, 38.0, Ready).trigger == 0);
+        CHECK(end.Frame(Arena, 43.0, Ready).trigger == 0x40004000);
+        CHECK(end.Frame(Hub, 44.0, Ready).level == 0);
+        CHECK(end.Frame(Hub, 60.0, Ready).level == 0);
+    }
+
+    // Without a chain the hub does nothing; the names hash as the game's.
+    {
+        LevelComplete end(5.0);
+        CHECK(end.Frame(Hub, 0.0, Ready).level == 0);
+        CHECK(end.Frame(Hub, 10.0, Ready).level == 0);
+        CHECK(LevelComplete::Crc("Level_Hub") == Hub);
+        CHECK(LevelComplete::Crc("Level_027") == Level27);
     }
 
     if (g_failures == 0)

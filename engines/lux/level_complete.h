@@ -3,6 +3,9 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
+#include <utility>
+#include <vector>
 
 struct PPCContext;
 
@@ -38,11 +41,21 @@ namespace lux
             m_count++;
         }
 
-        // One frame in `level` at `now` seconds: the trigger to fire now, 0 for none. Each level visit fires once.
-        uint32_t Frame(uint32_t level, double now, Free free)
+        // The story as one chain: `levels` is the hub, then the chapters in story order. In the hub the chapter after
+        // the last one ended is loaded (the first chapter when none has); after the last chapter the chain stops.
+        void Chain(std::vector<uint32_t> levels) { m_chain = std::move(levels); }
+
+        // What one frame does: fire a trigger, or switch to a level (the chain, from the hub). Zero: nothing.
+        struct Action
+        {
+            uint32_t trigger = 0, level = 0;
+        };
+
+        // One frame in `level` at `now` seconds. Each level visit acts once.
+        Action Frame(uint32_t level, double now, Free free)
         {
             if (!On())
-                return 0;
+                return {};
             if (level != m_level)
             {
                 m_level = level;
@@ -50,7 +63,7 @@ namespace lux
                 m_fired = false;
             }
             if (m_fired || now - m_since < m_delay || !free.ready)
-                return 0;
+                return {};
             size_t kept = m_count < Kept ? m_count : Kept;
             for (size_t i = 0; i < kept; i++)
             {
@@ -58,12 +71,35 @@ namespace lux
                 if (trigger.address != 0 && trigger.level == level && trigger.next != level)
                 {
                     m_fired = true;
+                    m_ended = level;
                     uint32_t address = trigger.address;
                     trigger.address = 0;
-                    return address;
+                    return { address, 0 };
                 }
             }
-            return 0;
+            if (m_chain.size() > 1 && level == m_chain[0])
+            {
+                m_fired = true;
+                if (m_ended == 0)
+                    return { 0, m_chain[1] };
+                for (size_t i = 1; i + 1 < m_chain.size(); i++)
+                    if (m_chain[i] == m_ended)
+                        return { 0, m_chain[i + 1] };
+            }
+            return {};
+        }
+
+        // A level's CRC-32 from its name ("Level_027"), as the game names levels.
+        static constexpr uint32_t Crc(std::string_view name)
+        {
+            uint32_t crc = 0xFFFFFFFF;
+            for (char c : name)
+            {
+                crc ^= uint8_t(c);
+                for (int bit = 0; bit < 8; bit++)
+                    crc = (crc >> 1) ^ (0xEDB88320 & (0 - (crc & 1)));
+            }
+            return ~crc;
         }
 
     private:
@@ -78,6 +114,8 @@ namespace lux
         uint32_t m_level = 0;
         double m_since = 0.0;
         bool m_fired = false;
+        uint32_t m_ended = 0;
+        std::vector<uint32_t> m_chain;
     };
 
     // One frame on the game's thread, after its UI has read the pads (level_complete.cpp; a no-op without
