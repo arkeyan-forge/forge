@@ -2097,12 +2097,17 @@ namespace toybox
                 if (s.physical)
                 {
                     const Toy* toy = s.physicalKnown ? Catalogue::Get().Find(s.physicalType) : nullptr;
-                    Portrait(toy,
-                        s.physicalKnown ? Catalogue::Get().Describe(toy, s.physicalVariant).kind : VariantKind::Base,
-                        picture, pictureSize, false, s.physicalVariant);
+                    const Toy* bottom = s.slot2 >= 0 ? Catalogue::Get().Find(s.physicalType2) : nullptr; // a swapper
+                    if (!SwapperStack(toy, s.physicalVariant, bottom, s.physicalVariant2, picture, pictureSize + 14))
+                        Portrait(toy,
+                            s.physicalKnown ? Catalogue::Get().Describe(toy, s.physicalVariant).kind
+                                            : VariantKind::Base,
+                            picture, pictureSize, false, s.physicalVariant);
                     label += L(" · YOUR PORTAL", " · VOTRE PORTAIL");
                     name = s.physicalKnown ? Catalogue::Get().Describe(toy, s.physicalVariant).name
                                            : L("reading...", "lecture...");
+                    if (toy != nullptr && bottom != nullptr)
+                        name = SwapperName(name, Catalogue::Get().Describe(bottom, s.physicalVariant2).name);
                     if (s.physicalLevel > 0)
                         line = (French() ? "Niveau " : "Level ") + std::to_string(s.physicalLevel);
                 }

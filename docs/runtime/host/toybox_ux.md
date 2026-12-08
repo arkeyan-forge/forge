@@ -284,8 +284,11 @@ linked), search (either half finds it).
   out); A takes it: the card keeps its half and has the new one, and a swapper that lost the half it picked is given the old
   one. A card on the portal is lifted, changed and put back, so both tags are the new ones. Edit stats, Reset, Back up and
   Rename act on the top; Delete sends **both** halves to the trash ("hold A").
-- Real portal: the seats show the tags as they come (a swapper's two tags on two seats, read-only); the pairing needs the
-  collection's link, which a physical toy does not have.
+- Real portal: the seats show the tags as they come, read-only, and a swapper's two tags share **one seat**, as the
+  title plays them (`Model::SeatRealToys`): a half joins the seat of a lone other half, the first one found (two
+  swappers' halves are put on joined, so each pair comes in one after the other). The seat shows the swapper's picture,
+  its name (`SwapperName`) and the top's level; "Save a copy to My Skylanders" saves both halves, linked as one card. A
+  lone half keeps a seat of its own.
 
 ### A trap's villain [TrapTeam] (built 2026-11-02)
 

@@ -90,6 +90,8 @@ namespace toybox
         std::string path2;
         int slot2 = -1;
         int retakes = 0; // put on again since the last change, the game not reading it (host/toybox/retake.h)
+        // A real swapper's bottom, read from `slot2` (its top in `slot`, `physicalType`): the game plays both as one.
+        uint16_t physicalType2 = 0, physicalVariant2 = 0;
     };
 
     // A modal question over the current screen.
