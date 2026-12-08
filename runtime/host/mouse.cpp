@@ -1,4 +1,5 @@
 #include "mouse.h"
+#include "host/toybox/look.h"
 #include <algorithm>
 #include <cctype>
 
@@ -160,13 +161,8 @@ namespace mouse
 
     bool CanvasPoint(float windowX, float windowY, int width, int height, float& x, float& y)
     {
-        constexpr float CanvasWidth = 1280, CanvasHeight = 720;
-        if (width <= 0 || height <= 0)
-            return false;
-        const float scale = std::min(float(width) / CanvasWidth, float(height) / CanvasHeight);
-        x = (windowX - (float(width) - CanvasWidth * scale) / 2) / scale;
-        y = (windowY - (float(height) - CanvasHeight * scale) / 2) / scale;
-        return x >= 0 && y >= 0 && x < CanvasWidth && y < CanvasHeight;
+        return toybox::look::WindowToCanvas(
+            windowX, windowY, width, height, toybox::look::CanvasHeightFor(width, height), x, y);
     }
 
     bool MenuPointer::Update(const State& state)

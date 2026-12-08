@@ -5,25 +5,53 @@
 // game's name, Outfit for everything else, a 2 px focus ring in the accent; the layouts of the full screens (a left rail
 // shared by the Toy Box, Achievements, Settings and Controls), of the F3 menu's side panel and of the corner toasts. draw.cpp
 // draws with these; the parts that are pure logic are here so that look_test.cpp checks them without fonts or a window.
-// Sizes are canvas pixels (1280x720, the overlay is letterboxed over the game at any window size).
+// Sizes are canvas pixels: 1280 wide, 720 to 1024 high after the window's shape (CanvasHeightFor), so the overlay fills a
+// 16:9 or a 4:3 window; past those shapes it is letterboxed over the game.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 
 namespace toybox::look
 {
-    constexpr float CanvasWidth = 1280, CanvasHeight = 720;
+    constexpr float CanvasWidth = 1280, MinCanvasHeight = 720, MaxCanvasHeight = 1024;
+
+    // The canvas's height for a window of `width` x `height`: its shape at 1280 wide, from 16:9 (720) to 5:4 (1024).
+    inline float CanvasHeightFor(int width, int height)
+    {
+        if (width <= 0 || height <= 0)
+            return MinCanvasHeight;
+        return std::clamp(std::round(CanvasWidth * float(height) / float(width)), MinCanvasHeight, MaxCanvasHeight);
+    }
+
+    // The height the layout uses: the host sets it from its window before each drawing (main thread only).
+    inline float g_canvasHeight = MinCanvasHeight;
+    inline float CanvasHeight() { return g_canvasHeight; }
+    inline void SetCanvasHeight(float height) { g_canvasHeight = std::clamp(height, MinCanvasHeight, MaxCanvasHeight); }
+
+    // A window point on a canvas `canvasHeight` high letterboxed into a `width` x `height` window. False outside it, or
+    // with no window.
+    inline bool WindowToCanvas(
+        float windowX, float windowY, int width, int height, float canvasHeight, float& x, float& y)
+    {
+        if (width <= 0 || height <= 0)
+            return false;
+        const float scale = std::min(float(width) / CanvasWidth, float(height) / canvasHeight);
+        x = (windowX - (float(width) - CanvasWidth * scale) / 2) / scale;
+        y = (windowY - (float(height) - canvasHeight * scale) / 2) / scale;
+        return x >= 0 && y >= 0 && x < CanvasWidth && y < canvasHeight;
+    }
 
     // TV action-safe area: 5 % of each side. What is drawn over the game while it plays (toasts, the FPS counter) stays
     // inside it; the full screens and the F3 menu's panel reach the edges, as the launcher's pages do.
-    constexpr float SafeLeft = 64, SafeTop = 36, SafeRight = CanvasWidth - 64, SafeBottom = CanvasHeight - 36;
+    constexpr float SafeLeft = 64, SafeTop = 36, SafeRight = CanvasWidth - 64;
+    inline float SafeBottom() { return CanvasHeight() - 36; }
 
     // The overlay is drawn at this multiple of the canvas for a window of `width` x `height` pixels: its letterboxed
     // size, so the present pass copies it pixel for pixel (sharp text on large and high-density screens). At least 1;
     // at most 3, as the CPU drawing costs the square of it.
     inline float OverlayScale(int width, int height)
     {
-        return std::clamp(std::min(float(width) / CanvasWidth, float(height) / CanvasHeight), 1.0f, 3.0f);
+        return std::clamp(std::min(float(width) / CanvasWidth, float(height) / CanvasHeight()), 1.0f, 3.0f);
     }
 
     // A size in canvas pixels, in whole pixels at `scale`.
@@ -176,7 +204,8 @@ namespace toybox::look
 
     // The page beside the rail: its margins and the hint bar at its bottom.
     constexpr float PageLeft = RailWidth + 36, PageRight = CanvasWidth - 36, PageTop = 32;
-    constexpr float FooterHeight = 64, FooterTop = CanvasHeight - FooterHeight;
+    constexpr float FooterHeight = 64;
+    inline float FooterTop() { return CanvasHeight() - FooterHeight; }
 
     // LB / RB on a page with no other use for them (Achievements' tabs aside): the page before or after among
     // Achievements, Settings and Controls, round the end. The Toy Box keeps LB / RB for its seats.
@@ -223,7 +252,7 @@ namespace toybox::look
             l.rowHeight[row] = row >= MainSmallFrom ? MainSmallRowHeight - (playOnline ? 2 : 0) : MainRowHeight;
             y += l.rowHeight[row] + (online ? 4 : MainRowGap);
         }
-        l.footerTop = CanvasHeight - 22 - MainFooterHeight;
+        l.footerTop = CanvasHeight() - 22 - MainFooterHeight;
         return l;
     }
 
@@ -285,7 +314,7 @@ namespace toybox::look
         CommandsLayout l;
         l.firstRow = CommandsTop;
         l.rowHeight = CommandsPitch - CommandsGap;
-        float bottom = FooterTop - (notice ? 64.0f : 12.0f);
+        float bottom = FooterTop() - (notice ? 64.0f : 12.0f);
         l.capacity = std::max(1, int((bottom - l.firstRow) / CommandsPitch));
         l.first = std::clamp(selected, 0, std::max(0, rows - 1)) / l.capacity * l.capacity;
         l.count = std::min(l.capacity, std::max(0, rows - l.first));

@@ -174,6 +174,7 @@ int main()
         EXPECT(CanvasPoint(640, 360, 1280, 720, x, y) && x == 640 && y == 360);
         EXPECT(CanvasPoint(1280, 720, 2560, 1440, x, y) && x == 640 && y == 360);
         EXPECT(CanvasPoint(1000, 360, 2000, 720, x, y) && x == 640 && y == 360); // bars left and right
+        EXPECT(CanvasPoint(640, 480, 1280, 960, x, y) && x == 640 && y == 480); // a 4:3 window: the canvas fills it
         EXPECT(!CanvasPoint(100, 360, 2000, 720, x, y));
         EXPECT(!CanvasPoint(10, 10, 0, 0, x, y));
     }

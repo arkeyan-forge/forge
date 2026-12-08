@@ -31,7 +31,26 @@ namespace
 int main()
 {
     // The safe area is 5 % of each side of the 1280x720 canvas.
-    CHECK(SafeLeft == 64 && SafeRight == 1216 && SafeTop == 36 && SafeBottom == 684);
+    CHECK(SafeLeft == 64 && SafeRight == 1216 && SafeTop == 36 && SafeBottom() == 684);
+
+    // The canvas takes the window's shape at 1280 wide, from 16:9 to 5:4; wider or taller windows letterbox it.
+    CHECK(CanvasHeightFor(1280, 720) == 720 && CanvasHeightFor(2560, 1440) == 720);
+    CHECK(CanvasHeightFor(1280, 960) == 960 && CanvasHeightFor(640, 480) == 960); // 4:3, a Wii game's window
+    CHECK(CanvasHeightFor(1440, 900) == 800 && CanvasHeightFor(3024, 1964) == 831); // 16:10, a laptop
+    CHECK(CanvasHeightFor(5120, 1440) == 720 && CanvasHeightFor(1000, 1000) == 1024 && CanvasHeightFor(0, 0) == 720);
+    {
+        float x = 0, y = 0;
+        CHECK(WindowToCanvas(640, 480, 1280, 960, 960, x, y) && x == 640 && y == 480); // fills a 4:3 window
+        CHECK(WindowToCanvas(1280, 960, 2560, 1920, 960, x, y) && x == 640 && y == 480);
+        CHECK(WindowToCanvas(640, 120, 1280, 960, 720, x, y) && x == 640 && y == 0); // a 16:9 canvas in it: bars
+        CHECK(!WindowToCanvas(640, 100, 1280, 960, 720, x, y) && !WindowToCanvas(1, 1, 0, 0, 720, x, y));
+    }
+    SetCanvasHeight(960);
+    CHECK(CanvasHeight() == 960 && SafeBottom() == 924 && FooterTop() == 896);
+    CHECK(OverlayScale(1280, 960) == 1 && OverlayScale(2560, 1920) == 2);
+    SetCanvasHeight(4000);
+    CHECK(CanvasHeight() == MaxCanvasHeight);
+    SetCanvasHeight(720);
 
     // The overlay's drawing scale: the canvas letterboxed in the window's pixels, 1 to 3, and its size at that scale.
     auto near = [](float a, float b) { return std::fabs(a - b) < 1e-4f; };
@@ -46,9 +65,9 @@ int main()
     CHECK(OverlayScale(5120, 1440) == 2); // ultrawide: the height letterboxes
     CHECK(OverlayScale(0, 0) == 1);
     CHECK(Scaled(CanvasWidth, OverlayScale(2682, 1514)) == 2682);
-    CHECK(Scaled(CanvasHeight, OverlayScale(2682, 1514)) == 1509);
+    CHECK(Scaled(CanvasHeight(), OverlayScale(2682, 1514)) == 1509);
     CHECK(Scaled(CanvasWidth, OverlayScale(3024, 1964)) == 3024 &&
-          Scaled(CanvasHeight, OverlayScale(3024, 1964)) == 1701);
+          Scaled(CanvasHeight(), OverlayScale(3024, 1964)) == 1701);
 
     // The toast, shown at 1 s for 4 s: slides in over ToastIn, rests, fades out over ToastOut.
     const uint64_t since = 1000 * Ms, until = since + 4000 * Ms;
@@ -123,7 +142,7 @@ int main()
         }
         CHECK(l.rowTop[MainSmallFrom] >= l.rowTop[MainSmallFrom - 1] + l.rowHeight[MainSmallFrom - 1] + MainSeparator);
         CHECK(l.rowTop[MainRows - 1] + l.rowHeight[MainRows - 1] + 8 <= l.footerTop);
-        CHECK(l.footerTop + MainFooterHeight <= CanvasHeight);
+        CHECK(l.footerTop + MainFooterHeight <= CanvasHeight());
     }
 
     for (bool online : { false, true })
@@ -137,10 +156,20 @@ int main()
             CHECK(layout.rowTop[row] >= layout.rowTop[row - 1] + layout.rowHeight[row - 1] + 4);
     }
 
+    // At every canvas height the F3 menu's rows stay above its hints and the hints and page footer at the bottom.
+    for (float height : { 720.0f, 800.0f, 960.0f, 1024.0f })
+    {
+        SetCanvasHeight(height);
+        const MainLayout l = Main();
+        CHECK(l.rowTop[MainRows - 1] + l.rowHeight[MainRows - 1] + 8 <= l.footerTop);
+        CHECK(l.footerTop + MainFooterHeight + 22 == CanvasHeight() && FooterTop() + FooterHeight == CanvasHeight());
+    }
+    SetCanvasHeight(720);
+
     // The rail: its five pages under the game's name, above the profile at the bottom.
     CHECK(RailRowTop(0) >= RailPadTop + RailTitleHeight);
-    CHECK(RailRowTop(int(Page::Count) - 1) + RailRowHeight + 16 <= CanvasHeight - 64);
-    CHECK(PageLeft > RailWidth && PageRight < CanvasWidth && FooterTop + FooterHeight == CanvasHeight);
+    CHECK(RailRowTop(int(Page::Count) - 1) + RailRowHeight + 16 <= CanvasHeight() - 64);
+    CHECK(PageLeft > RailWidth && PageRight < CanvasWidth && FooterTop() + FooterHeight == CanvasHeight());
     // LB / RB: Achievements, Settings, Controls, round the end; the Toy Box (LB / RB are its seats) and Performance
     // (over the game) are not pages of that cycle.
     CHECK(PageStep(Page::Achievements, 1) == Page::Settings && PageStep(Page::Settings, 1) == Page::Controls);
@@ -161,14 +190,14 @@ int main()
     CHECK(WheelScroll(380.0f, 0.0f, 900.0f, 600.0f) == 300.0f); // kept, within the ends once the list shrinks
     CHECK(WheelScroll(2, 1, 5, 3) == 2); // a grid by whole rows
     // ...and the room it has holds the rows under the title.
-    CHECK(SettingsListTop + 6 * (SettingsRowHeight + SettingsRowGap) < FooterTop);
+    CHECK(SettingsListTop + 6 * (SettingsRowHeight + SettingsRowGap) < FooterTop());
     CHECK(PageRight - PageLeft - SettingsDetailWidth - SettingsDetailGap >= 560);
 
     // Achievements: the grid keeps the focused row in view, as few rows moved as possible.
     CHECK(GridFirstRow(0, 0, 2, 10) == 0 && GridFirstRow(1, 0, 2, 10) == 0 && GridFirstRow(2, 0, 2, 10) == 1);
     CHECK(GridFirstRow(5, 1, 2, 10) == 4 && GridFirstRow(3, 4, 2, 10) == 3 && GridFirstRow(9, 0, 2, 10) == 8);
     CHECK(GridFirstRow(0, 5, 3, 2) == 0); // fewer rows than fit
-    CHECK(AchievementGridTop + AchievementCardHeight < FooterTop);
+    CHECK(AchievementGridTop + AchievementCardHeight < FooterTop());
 
     // Controls keeps a readable row height for dense bindings, and every selected row appears on a reachable page.
     for (bool notice : { false, true })
@@ -178,7 +207,7 @@ int main()
                 CommandsLayout l = Commands(rows, selected, notice);
                 CHECK(l.first <= selected && selected < l.first + l.count);
                 CHECK(l.count > 0 && l.count <= l.capacity && l.rowHeight >= 32);
-                CHECK(l.firstRow + l.count * CommandsPitch <= FooterTop - (notice ? 64 : 12) + 0.01f);
+                CHECK(l.firstRow + l.count * CommandsPitch <= FooterTop() - (notice ? 64 : 12) + 0.01f);
                 if (l.first + l.count < rows)
                     CHECK(Commands(rows, l.first + l.capacity, notice).first == l.first + l.capacity);
                 if (l.first > 0)

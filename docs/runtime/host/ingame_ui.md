@@ -25,12 +25,15 @@ screen), `model.cpp` / `menu.cpp` (the state), `toybox.cpp` (`ToyboxAchievement`
 
 ## Tokens (`look.h`)
 
-- **Canvas**: 1280x720, letterboxed 16:9 over the game at any window size (`gpu::SetOverlay`); an ultrawide window shows
-  it centred, the game around it. Sizes below are canvas pixels. It is drawn at its letterboxed size in the window's pixels
+- **Canvas**: 1280 wide, and as high as the window's shape at that width, from 720 (16:9) to 1024 (5:4)
+  (`CanvasHeightFor`, set before each drawing with `SetCanvasHeight`): it fills a 16:9 window, a 4:3 one (SuperChargers
+  Racing's, 1280x960) and a 16:10 one (800). Past those shapes it is letterboxed over the game (`gpu::SetOverlay`); an
+  ultrawide window shows it centred, the game around it. Pages keep their top; their footers, the wheel's hints and the
+  edit pages' buttons follow the bottom, and the wheel and dialogs the middle. Sizes below are canvas pixels at 720 high. It is drawn at its letterboxed size in the window's pixels
   (`OverlayScale`, 1 to 3: 1.5 at 1080p, 2 at 1440p, 3 at 4K), so the present pass copies it pixel for pixel and text
   and pictures stay sharp on large and high-density screens: fonts are rasterized at that scale
   (`DisplayFramebufferScale`, no horizontal oversampling), the pictures baked at it, lines antialiased over one pixel.
-- **Safe area** (TV action-safe, 5 % a side): x 64-1216, y 36-684. What is drawn over the game while it plays (toasts 32 px from
+- **Safe area** (TV action-safe, 5 % a side): x 64-1216, y 36 to the height less 36 (684 at 720). What is drawn over the game while it plays (toasts 32 px from
   the edges, the FPS counter) stays in its corners; the full pages and the F3 panel reach the edges, as the launcher's pages do,
   their hints in a 64 px bar at the bottom.
 - **Type**: Bungee (the launcher's title face) for page titles and the game's name; Outfit SemiBold for running text, Outfit
