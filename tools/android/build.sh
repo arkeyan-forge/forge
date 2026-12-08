@@ -2,13 +2,14 @@
 # Builds the Android toolchain and kit for arm64 (docs/release/launcher/android.md), in the image of
 # tools/android/Dockerfile:
 #
-#   tools/android/build.sh [toolchain] [tools] [kit] [app]       (default: all four, in that order)
+#   tools/android/build.sh [toolchain] [tools] [kit] [app] [tests]   (default: the first four, in that order)
 #
 #   toolchain  clang and lld (LLVM_VERSION) built with the NDK for arm64 Android, as libclang.so and liblld-gnu-ld.so
 #   tools      Arkeyan-Builder and XenonRecomp, as libarkeyan-builder.so and libxenonrecomp.so
 #   kit        dist/skylanders-kit-android-arm64/ and its .zip: bionic sysroot, clang's headers and runtime
 #              libraries, the game configs, the licences
 #   app        the toolchain test app (tools/android/toolchain_test/), signed with a throwaway key
+#   tests      the runtime's host tests and the display check app (the runtime-only build), for runtime_test.sh
 #
 # Android runs code only from an installed app's native library folder, and installs only files named lib*.so there:
 # the programs are executables under such names (dist/arkeyan-android-toolchain-arm64/lib/arm64-v8a/). lld takes its
@@ -146,13 +147,39 @@ kit() {
     echo "kit: $kit_zip ($(du -sh "$kit" | cut -f1) unpacked), toolchain: $out.zip"
 }
 
+# The runtime's host tests for arm64 Android (ARKEYAN_TESTS_ONLY) and the runtime-only build (ArkeyanDisplayCheck),
+# run on a device by tools/android/runtime_test.sh: dist/arkeyan-android-tests/ holds each test program and tests.txt
+# (tools/android/test_list.py), dist/arkeyan-test-app.apk the tests that need SDL's Java side (labelled android_app;
+# tools/android/test_app/), dist/arkeyan-display-check.apk the check app (tools/android/display_check/).
+tests() {
+    b=/deps/build-tests
+    # shellcheck disable=SC2086
+    cmake -S "$src" -B "$b" -G Ninja $android_cmake -DCMAKE_BUILD_TYPE=Release -DARKEYAN_TESTS_ONLY=ON \
+        -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="$maps" > /deps/tests-cmake.log 2>&1 ||
+        { tail -30 /deps/tests-cmake.log; exit 1; }
+    nice ninja -C "$b" -k 0 -j"$jobs" > /deps/tests-build.log 2>&1 || { tail -30 /deps/tests-build.log; exit 1; }
+    t=$src/dist/arkeyan-android-tests
+    rm -rf "${t:?}" /tmp/app-libs
+    mkdir -p "$t" /tmp/app-libs
+    (cd "$b" && ctest --show-only=json-v1) | python3 -I "$src/tools/android/test_list.py" "$b" "$t"
+    # The app's tests, as the native libraries the app loads (Android installs only lib*.so there).
+    for name in $(awk -F "$(printf '\037')" '$5 == "app" { print $6 }' "$t/tests.txt" | sed 's|^\./||; s| .*||' | sort -u); do
+        "$ndk_bin/bin/llvm-strip" -o "/tmp/app-libs/lib$name.so" "$t/$name"
+    done
+    sh "$src/tools/android/sdl_app_apk.sh" "$src/tools/android/test_app" "$src/dist/arkeyan-test-app.apk" /tmp/app-libs/*.so
+    "$ndk_bin/bin/llvm-strip" -o /tmp/libdisplaycheck.so "$b/ArkeyanRuntime/libdisplaycheck.so"
+    sh "$src/tools/android/sdl_app_apk.sh" "$src/tools/android/display_check" "$src/dist/arkeyan-display-check.apk" \
+        /tmp/libdisplaycheck.so
+    echo "tests: $(wc -l < "$t/tests.txt") in $t"
+}
+
 app() {
     sh "$src/tools/android/toolchain_test/build_apk.sh" "$libs" "$src/dist/arkeyan-toolchain-test.apk" "$kit_zip"
 }
 
 for step in $steps; do
     case $step in
-        toolchain | tools | kit | app) $step ;;
-        *) echo "usage: tools/android/build.sh [toolchain] [tools] [kit] [app]" >&2; exit 2 ;;
+        toolchain | tools | kit | app | tests) $step ;;
+        *) echo "usage: tools/android/build.sh [toolchain] [tools] [kit] [app] [tests]" >&2; exit 2 ;;
     esac
 done

@@ -354,7 +354,7 @@ static void TestMainFailure(Build& build)
     Put(build.work / "disc/stamp.txt", DiscStamp(build));
     Put(build.work / "disc/shaders.txt", DiscShaderInventory(build.work / "shaders/input"));
     fs::path toolchain = build.options.out / "toolchain";
-#if defined(_WIN32) || defined(__linux__)
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     Put(toolchain / Compiler.compiler, "synthetic compiler\n");
 #endif
     child = [&](const std::vector<std::string>& args, const RunOptions& run) {

@@ -28,7 +28,7 @@ endif()
 # Optional disc-derived icon family, generated locally by Arkeyan-Builder --icon-only. Never checked in.
 set(ARKEYAN_GAME_ICON_DIR "${CMAKE_SOURCE_DIR}/private/${ARKEYAN_GAME}/icon" CACHE PATH "Local game_icon.png/.ico/.icns folder")
 
-add_executable(ArkeyanRuntime
+set(ARKEYAN_RUNTIME_SOURCES
     apu/xma_context.cpp
     d3d/bink_display.cpp
     d3d/capture.cpp
@@ -142,7 +142,17 @@ add_executable(ArkeyanRuntime
     kernel/xconfig.cpp
     kernel/xma.cpp
     kernel/xmp.cpp)
-set_target_properties(ArkeyanRuntime PROPERTIES OUTPUT_NAME "${ARKEYAN_RUNTIME_NAME}")
+# Android: SDL's activity loads the runtime as libmain.so and calls its SDL_main (main.cpp).
+if(ANDROID)
+    add_library(ArkeyanRuntime SHARED ${ARKEYAN_RUNTIME_SOURCES})
+else()
+    add_executable(ArkeyanRuntime ${ARKEYAN_RUNTIME_SOURCES})
+endif()
+if(ANDROID)
+    set_target_properties(ArkeyanRuntime PROPERTIES OUTPUT_NAME main)
+else()
+    set_target_properties(ArkeyanRuntime PROPERTIES OUTPUT_NAME "${ARKEYAN_RUNTIME_NAME}")
+endif()
 if(NOT ARKEYAN_KIT_BUILD)
     if(WIN32)
         string(REPLACE "." "," ARKEYAN_GAME_VERSION_PARTS "${ARKEYAN_GAME_VERSION}.0")
@@ -257,9 +267,9 @@ function(arkeyan_layout_record target)
     endif()
 endfunction()
 arkeyan_layout_record(ArkeyanRuntime)
-# Linux's C library has its own byteswap.h, found before a SYSTEM directory. The executable's functions go in its
-# dynamic symbol table so that a fault report names the recompiled function (dladdr), as on macOS.
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+# Linux's C library has its own byteswap.h, found before a SYSTEM directory (Android's too). The executable's functions
+# go in its dynamic symbol table so that a fault report names the recompiled function (dladdr), as on macOS.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
     target_compile_options(ArkeyanRuntime PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
     set_target_properties(ArkeyanRuntime PROPERTIES ENABLE_EXPORTS ON)
 endif()
@@ -312,6 +322,10 @@ add_executable(ArkeyanCommandsTest host/commands_test.cpp host/commands.cpp host
 target_include_directories(ArkeyanCommandsTest PRIVATE .)
 target_link_libraries(ArkeyanCommandsTest PRIVATE ArkeyanHostFiles ArkeyanXenonUtils fmt::fmt SDL3::SDL3-static)
 
+# The game log's Android device lines and the data root's folder there: ./ArkeyanAndroidDeviceTest
+add_executable(ArkeyanAndroidDeviceTest host/android_device_test.cpp)
+target_include_directories(ArkeyanAndroidDeviceTest PRIVATE .)
+target_link_libraries(ArkeyanAndroidDeviceTest PRIVATE SDL3::Headers)
 # The saved gamepad's key, shared with Arkeyan Launcher (Steam virtual pads, identical pads): ./ArkeyanPadKeyTest
 add_executable(ArkeyanPadKeyTest host/pad_key_test.cpp)
 target_include_directories(ArkeyanPadKeyTest PRIVATE .)
@@ -603,6 +617,21 @@ target_include_directories(ArkeyanWindowSizeTest PRIVATE .)
 add_executable(ArkeyanSettingsTest host/settings_test.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/toybox/pad_bindings.cpp host/mouse.cpp)
 target_include_directories(ArkeyanSettingsTest PRIVATE .)
 target_link_libraries(ArkeyanSettingsTest PRIVATE fmt::fmt SDL3::SDL3-static)
+# The runtime's start without a game: the log's first lines, the window, the GPU's output in it (./ArkeyanDisplayCheck
+# [seconds], not a ctest: it opens a window). On Android the runtime-only build, libdisplaycheck.so of the check app
+# (tools/android/runtime_test.sh).
+set(ARKEYAN_DISPLAY_CHECK_SOURCES host/display_check.cpp host/display.cpp host/log.cpp host/settings.cpp
+    host/window_size.cpp host/pad_map.cpp host/toybox/pad_bindings.cpp host/mouse.cpp write_watch.cpp)
+if(ANDROID)
+    add_library(ArkeyanDisplayCheck SHARED ${ARKEYAN_DISPLAY_CHECK_SOURCES})
+    set_target_properties(ArkeyanDisplayCheck PROPERTIES OUTPUT_NAME displaycheck)
+else()
+    add_executable(ArkeyanDisplayCheck EXCLUDE_FROM_ALL ${ARKEYAN_DISPLAY_CHECK_SOURCES})
+endif()
+target_include_directories(ArkeyanDisplayCheck PRIVATE .)
+target_compile_definitions(ArkeyanDisplayCheck PRIVATE ARKEYAN_VERSION="${PROJECT_VERSION}")
+target_link_libraries(ArkeyanDisplayCheck PRIVATE ArkeyanRecompGpu ArkeyanHostFiles ArkeyanNetplay fmt::fmt
+    SDL3::SDL3-static)
 # The console's settings file (host/uwp/settings_file.cpp): defaults, the game's own section. ./ArkeyanUwpSettingsTest
 add_executable(ArkeyanUwpSettingsTest host/uwp/settings_file_test.cpp host/uwp/settings_file.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/toybox/pad_bindings.cpp host/mouse.cpp)
 target_include_directories(ArkeyanUwpSettingsTest PRIVATE .)
@@ -923,12 +952,15 @@ elseif(WIN32)
     target_sources(ArkeyanWiiPortalHid PRIVATE host/portal_usb_win.cpp)
     target_compile_definitions(ArkeyanWiiPortalHid PRIVATE _WIN32_WINNT=0x0A00)
     target_link_libraries(ArkeyanWiiPortalHid PRIVATE cfgmgr32 setupapi winusb)
-elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
     target_sources(ArkeyanWiiPortalHid PRIVATE host/portal_usb.cpp)
 endif()
 add_executable(ArkeyanWiiLaunchTest wii/launch_test.cpp)
 target_link_libraries(ArkeyanWiiLaunchTest PRIVATE ArkeyanWii)
 arkeyan_add_tests(ArkeyanWiiLaunchTest)
+if(ANDROID)
+    set_tests_properties(ArkeyanWiiLaunchTest PROPERTIES LABELS android_app) # the test app's (top CMakeLists.txt)
+endif()
 # Synthetic executables in a mapped address space, the NAND in a scratch folder: ./ArkeyanWiiTest [scratch dir]
 add_executable(ArkeyanWiiTest wii/wii_test.cpp)
 target_link_libraries(ArkeyanWiiTest PRIVATE ArkeyanWii)
