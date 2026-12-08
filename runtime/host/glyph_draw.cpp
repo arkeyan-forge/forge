@@ -411,11 +411,13 @@ namespace glyphs::draw
         {
             float s = float(std::min(c.width, c.height)), cx = c.width / 2.0f, cy = c.height / 2.0f;
             int index = int(glyph);
-            if (style == Style::Keyboard)
+            if (style == Style::Keyboard && !g_keys[index].empty())
             {
                 Keycap(c, cx, cy, s * 0.48f, s * 0.48f, g_keys[index], s * 0.36f);
                 return;
             }
+            if (style == Style::Keyboard) // an action with no key: the pad's button
+                style = Style::Xbox360;
             static const char* const NintendoLetters[] = { "B", "A", "Y", "X" }; // south B, east A, west Y, north X
             if (Bold())
             {
@@ -461,11 +463,13 @@ namespace glyphs::draw
         {
             int index = int(glyph) - int(Glyph::LeftBumper); // LB, RB, LT, RT
             float cx = c.width * 0.5f, cy = c.height * 0.5f, hw = c.width * 0.5f - 1, hh = c.height * 0.5f - 1;
-            if (style == Style::Keyboard)
+            if (style == Style::Keyboard && !g_keys[6 + index].empty())
             {
                 Keycap(c, cx, cy, hw, hh, g_keys[6 + index], std::min(hw, hh) * 1.1f);
                 return;
             }
+            if (style == Style::Keyboard)
+                style = Style::Xbox360;
             static const char* const Labels[4][4] = { { "LB", "RB", "LT", "RT" }, { "L1", "R1", "L2", "R2" },
                 { "L", "R", "ZL", "ZR" }, { "LB", "RB", "LT", "RT" } };
             size_t row = IsPlayStation(style) ? 1 : style == Style::Nintendo ? 2 : 0;
@@ -486,6 +490,8 @@ namespace glyphs::draw
         void MenuButton(Canvas& c, Style style, bool start, float hw, float hh)
         {
             float cx = c.width * 0.5f, cy = c.height * 0.5f, s = std::min(hh * 2, hw * 2);
+            if (style == Style::Keyboard && g_keys[start ? 4 : 5].empty())
+                style = Style::Xbox360;
             if (Bold() && style != Style::Keyboard && style != Style::PlayStation3 &&
                 (style != Style::PlayStation || !start))
             {
@@ -650,10 +656,14 @@ namespace glyphs::draw
                 // The camera keys as an inverted T: up above left, down, right.
                 float key = r * 0.42f, gap = r * 0.04f;
                 float row = cy + key * 0.5f + gap / 2;
-                Keycap(c, cx, row - key - gap, key / 2, key / 2, g_keys[14], key * 0.4f);
-                Keycap(c, cx - key - gap, row, key / 2, key / 2, g_keys[16], key * 0.4f);
-                Keycap(c, cx, row, key / 2, key / 2, g_keys[15], key * 0.4f);
-                Keycap(c, cx + key + gap, row, key / 2, key / 2, g_keys[17], key * 0.4f);
+                auto cap = [&](float x, float y, const std::string& label) {
+                    if (!label.empty())
+                        Keycap(c, x, y, key / 2, key / 2, label, key * 0.4f);
+                };
+                cap(cx, row - key - gap, g_keys[14]);
+                cap(cx - key - gap, row, g_keys[16]);
+                cap(cx, row, g_keys[15]);
+                cap(cx + key + gap, row, g_keys[17]);
                 return;
             }
             const char* label = IsPlayStation(style) ? "R3" : "RS";
@@ -667,6 +677,8 @@ namespace glyphs::draw
         // A small key of an arrow cluster: its bound key when that is one character, else an arrow (dx, dy) on the cap.
         void ArrowKey(Canvas& c, float cx, float cy, float h, const std::string& key, float dx, float dy)
         {
+            if (key.empty())
+                return;
             if (key.size() == 1)
             {
                 Keycap(c, cx, cy, h, h, key, h * 0.8f);
@@ -752,7 +764,8 @@ namespace glyphs::draw
                 return;
             }
             auto cap = [&](float x, float y, float hw, float hh, const std::string& label) {
-                Keycap(c, at(x), at(y), at(hw), at(hh), label, at(hh) * 1.1f);
+                if (!label.empty())
+                    Keycap(c, at(x), at(y), at(hw), at(hh), label, at(hh) * 1.1f);
             };
             cap(62.5f, 57, 15, 8, g_keys[6]); // LB
             cap(193.5f, 57, 15, 8, g_keys[7]); // RB

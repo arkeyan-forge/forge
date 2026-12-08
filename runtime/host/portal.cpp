@@ -598,7 +598,8 @@ namespace
 
     bool SDLCALL OnHostEvent(void*, SDL_Event* event)
     {
-        if (event->type != SDL_EVENT_KEY_DOWN || event->key.repeat)
+        // A key set to none is SDL_SCANCODE_UNKNOWN: never a hotkey.
+        if (event->type != SDL_EVENT_KEY_DOWN || event->key.repeat || event->key.scancode == SDL_SCANCODE_UNKNOWN)
             return true;
 
         if (int(event->key.scancode) == g_addKey)

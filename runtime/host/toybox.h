@@ -50,7 +50,7 @@ bool ToyboxKeysDriveOverlay();
 // whether Tab opens it too (toyboxTab). Main thread; the Commands page sets them again when it changes them.
 void ToyboxSetKeys(const std::string (&keys)[3], bool tab);
 // The current wheel hold key, as printed on the player's keyboard (also used by the Toy Box's hints).
-std::string ToyboxWheelKeyName();
+std::string ToyboxWheelKeyName(); // empty: no key holds the wheel
 
 // The keyboard as the game's input reads it: SDL_GetKeyboardState, plus the keys ARKEYAN_TOYBOX_SCRIPT holds ("hold=K"),
 // without the keys pressed while the overlay is open (toybox::KeyMask: they are its keys until released).
@@ -78,7 +78,7 @@ struct ToyboxAchievementRow
     std::string name, description; // the description unlocked, or the one the title shows while locked
     uint32_t points = 0;
     int64_t unlocked = 0; // unix time of the unlock; 0: locked
-    bool secret = false;  // locked and hidden by the title until unlocked: no name or description is shown
+    bool secret = false; // locked and hidden by the title until unlocked: no name or description is shown
 };
 // The achievements' side (kernel/xam_achievements.cpp) gives the page the title's list and the player's unlocks;
 // main thread, when the page opens (and when the F3 menu shows the count).

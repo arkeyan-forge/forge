@@ -1611,6 +1611,8 @@ void ToyboxSetKeys(const std::string (&keys)[3], bool tab)
 std::string ToyboxWheelKeyName()
 {
     SDL_Scancode code = g_keys.tab ? SDL_SCANCODE_TAB : g_keys.open;
+    if (code == SDL_SCANCODE_UNKNOWN)
+        return {};
     const char* name = SDL_GetKeyName(SDL_GetKeyFromScancode(code, SDL_KMOD_NONE, false));
     return name != nullptr && *name != 0 ? name : SDL_GetScancodeName(code);
 }
