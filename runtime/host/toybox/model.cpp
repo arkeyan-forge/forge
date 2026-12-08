@@ -493,7 +493,11 @@ namespace toybox
     void Model::SeatRealToys()
     {
         // What the title read of each real toy (the traffic), on the first free seat it fits: every seat of a real portal; the
-        // seats the virtual figures left free on a mixed one.
+        // seats the virtual figures left free on a mixed one. A swapper's half goes on the seat of a lone other half: the
+        // title plays the two tags as one Skylander.
+        auto half = [](const Toy* toy) {
+            return toy != nullptr && (toy->category == Category::SwapTop || toy->category == Category::SwapBottom);
+        };
         for (int slot = 0; slot < PortalSlotCount; slot++)
         {
             PortalSlotSeen seen = PortalSeen(slot);
@@ -504,25 +508,50 @@ namespace toybox
             }
             bool known = (seen.blocks & 2) != 0;
             uint16_t type = known ? figures::ToyType(seen.data) : 0;
+            uint16_t variant = known ? figures::Variant(seen.data) : 0;
             const Toy* toy = known ? Catalogue::Get().Find(type) : nullptr;
+            figures::FigureStats st;
+            bool progress = (seen.blocks & 0x1FF00) == 0x1FF00 ||
+                            (seen.blocks & (uint64_t(0x1FF) << 36)) == (uint64_t(0x1FF) << 36);
+            int level = progress && figures::ReadStats(seen.data, st) == figures::AreaState::Valid
+                            ? figures::LevelForExperience(figures::TotalExperience(st), LevelCap())
+                            : 0;
+            uint32_t gold = level > 0 ? st.gold : 0;
             for (size_t i = 0; i < seats.size(); i++)
             {
                 SeatState& s = seats[i];
-                bool fits = toy == nullptr ? PlayerSeat(s) : s.seat.Takes(*toy);
-                if (s.physical || !fits || (mixed && !s.path.empty()))
-                    continue;
-                s.physical = true;
-                s.slot = slot;
-                s.physicalKnown = known;
-                s.physicalType = type;
-                s.physicalVariant = known ? figures::Variant(seen.data) : 0;
-                figures::FigureStats st;
-                bool progress = (seen.blocks & 0x1FF00) == 0x1FF00 ||
-                                (seen.blocks & (uint64_t(0x1FF) << 36)) == (uint64_t(0x1FF) << 36);
-                s.physicalLevel = progress && figures::ReadStats(seen.data, st) == figures::AreaState::Valid
-                                      ? figures::LevelForExperience(figures::TotalExperience(st), LevelCap())
-                                      : 0;
-                s.physicalGold = s.physicalLevel > 0 ? st.gold : 0;
+                // shortcut: the first lone other half is the partner, right while each swapper's two tags come one after
+                // the other (they are put on joined); pair by the title's own pairing if two swappers mix their halves.
+                const Toy* other = half(toy) && s.physical && s.physicalKnown && s.slot2 < 0
+                                       ? Catalogue::Get().Find(s.physicalType)
+                                       : nullptr;
+                if (half(other) && other->category != toy->category)
+                {
+                    s.slot2 = slot;
+                    s.physicalType2 = type;
+                    s.physicalVariant2 = variant;
+                    if (toy->category == Category::SwapTop) // the top stands for the swapper: its name, its level
+                    {
+                        std::swap(s.slot, s.slot2);
+                        std::swap(s.physicalType, s.physicalType2);
+                        std::swap(s.physicalVariant, s.physicalVariant2);
+                        s.physicalLevel = level;
+                        s.physicalGold = gold;
+                    }
+                }
+                else
+                {
+                    bool fits = toy == nullptr ? PlayerSeat(s) : s.seat.Takes(*toy);
+                    if (s.physical || !fits || (mixed && !s.path.empty()))
+                        continue;
+                    s.physical = true;
+                    s.slot = slot;
+                    s.physicalKnown = known;
+                    s.physicalType = type;
+                    s.physicalVariant = variant;
+                    s.physicalLevel = level;
+                    s.physicalGold = gold;
+                }
                 if (mixed && known && m_realLogged[slot] != uint32_t(type) + 1)
                 {
                     m_realLogged[slot] = uint32_t(type) + 1;
@@ -565,7 +594,7 @@ namespace toybox
             for (SeatState& s : seats)
             {
                 s.physical = false;
-                s.slot = -1;
+                s.slot = s.slot2 = -1;
             }
             SeatRealToys();
             return;
@@ -1327,27 +1356,46 @@ namespace toybox
         // The title reads blocks 0-1 (serial, toy, variant), both progress areas (8-16, 36-44) and the sector
         // trailers, not the blocks later games use [V: mask 88889FF88889FF8B on placement]. The copy keeps what was
         // read; the other blocks stay blank and the trailers get the keys of the toy's serial.
-        PortalSlotSeen seen = PortalSeen(seats[seatIndex].slot);
         constexpr uint64_t AreaA = uint64_t(0x1FF) << 8, AreaB = uint64_t(0x1FF) << 36;
-        fprintf(stderr, "[toybox] real portal copy: blocks read %016llX\n", (unsigned long long)seen.blocks);
-        if ((seen.blocks & 3) != 3 || ((seen.blocks & AreaA) != AreaA && (seen.blocks & AreaB) != AreaB))
+        std::vector<PortalSlotSeen> tags; // a real swapper: its top, then its bottom, saved as one card
+        for (int slot : { seats[seatIndex].slot, seats[seatIndex].slot2 })
         {
-            Toast(L("Not read by the game yet", "Pas encore lu par le jeu"), 5);
-            return;
+            if (slot < 0)
+                continue;
+            PortalSlotSeen seen = PortalSeen(slot);
+            fprintf(stderr, "[toybox] real portal copy: blocks read %016llX\n", (unsigned long long)seen.blocks);
+            if ((seen.blocks & 3) != 3 || ((seen.blocks & AreaA) != AreaA && (seen.blocks & AreaB) != AreaB))
+            {
+                Toast(L("Not read by the game yet", "Pas encore lu par le jeu"), 5);
+                return;
+            }
+            tags.push_back(seen);
         }
-        FigureData tag = figures::CreateFigure(figures::ToyType(seen.data), figures::Variant(seen.data));
-        for (size_t block = 0; block < FigureBlockCount; block++)
+        std::string path, error;
+        bool already = true;
+        for (const PortalSlotSeen& seen : tags)
         {
-            if (block % 4 != 3 && (seen.blocks >> block & 1) != 0)
-                memcpy(
-                    tag.data() + block * FigureBlockSize, seen.data.data() + block * FigureBlockSize, FigureBlockSize);
+            FigureData tag = figures::CreateFigure(figures::ToyType(seen.data), figures::Variant(seen.data));
+            for (size_t block = 0; block < FigureBlockCount; block++)
+            {
+                if (block % 4 != 3 && (seen.blocks >> block & 1) != 0)
+                    memcpy(tag.data() + block * FigureBlockSize, seen.data.data() + block * FigureBlockSize,
+                        FigureBlockSize);
+            }
+            figures::WriteSectorKeys(tag);
+            std::string copy = ImportTag(tag, &error);
+            if (copy.empty())
+            {
+                Toast(L("Could not save a copy: ", "Copie impossible : ") + error, 5);
+                return;
+            }
+            already = already && FindFigure(copy) >= 0;
+            if (path.empty())
+                path = copy;
+            else
+                Pair(path, copy);
         }
-        figures::WriteSectorKeys(tag);
-        std::string error;
-        std::string path = ImportTag(tag, &error);
-        if (path.empty())
-            Toast(L("Could not save a copy: ", "Copie impossible : ") + error, 5);
-        else if (FindFigure(path) >= 0)
+        if (already)
             Toast(L("Already in My Skylanders: ", "Déjà dans Mes Skylanders : ") + FileName(path), 5);
         else
         {
