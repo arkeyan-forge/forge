@@ -84,9 +84,19 @@ bool PortalLogEnabled() { return false; }
 int PortalOnlineSlot(int, int) { return -1; }
 bool LoadFigure(const std::string&, FigureData&) { return false; }
 
+// SDL_setenv_unsafe sets only the Win32 environment on Windows, which getenv does not read.
+static void SetVariable(const char* name, const std::string& value)
+{
+#ifdef _WIN32
+    _putenv_s(name, value.c_str());
+#else
+    setenv(name, value.c_str(), 1); // NOLINT(concurrency-mt-unsafe)
+#endif
+}
+
 int main()
 {
-    const char* base = getenv("ARKEYAN_TEST_DIR");
+    const char* base = getenv("ARKEYAN_TEST_DIR"); // NOLINT(concurrency-mt-unsafe)
     std::filesystem::path scratch =
         std::filesystem::path(base != nullptr ? base : std::filesystem::temp_directory_path().string()) /
         "arkeyan-toybox-library-test";
@@ -95,12 +105,12 @@ int main()
     std::filesystem::create_directories(scratch / "collection");
     g_folder = scratch.string();
     // Scratch folders only: never the player's collection, settings or saves.
-    SDL_setenv_unsafe("ARKEYAN_COLLECTION", (scratch / "collection").string().c_str(), 1);
-    SDL_setenv_unsafe("ARKEYAN_SAVE_DIR", scratch.string().c_str(), 1);
-    SDL_setenv_unsafe("ARKEYAN_SETTINGS", (scratch / "settings.ini").string().c_str(), 1);
-    SDL_setenv_unsafe("ARKEYAN_LAUNCHER_INI", (scratch / "launcher.ini").string().c_str(), 1);
-    SDL_setenv_unsafe("ARKEYAN_DATA", (scratch / "data").string().c_str(), 1);
-    SDL_setenv_unsafe("ARKEYAN_TOYBOX_SCRIPT", "place=figure.bin:0", 1);
+    SetVariable("ARKEYAN_COLLECTION", (scratch / "collection").string());
+    SetVariable("ARKEYAN_SAVE_DIR", scratch.string());
+    SetVariable("ARKEYAN_SETTINGS", (scratch / "settings.ini").string());
+    SetVariable("ARKEYAN_LAUNCHER_INI", (scratch / "launcher.ini").string());
+    SetVariable("ARKEYAN_DATA", (scratch / "data").string());
+    SetVariable("ARKEYAN_TOYBOX_SCRIPT", "place=figure.bin:0");
     // The offscreen driver needs OpenGL for a window; the Toy Box draws on the CPU.
     SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
     if (!SDL_Init(SDL_INIT_VIDEO))
