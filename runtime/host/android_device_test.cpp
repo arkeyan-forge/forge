@@ -37,7 +37,10 @@ int main()
         .model = "sdk_gphone64_arm64",
         .release = "11",
         .sdk = "30",
+        .socManufacturer = {},
+        .socModel = {},
         .board = "goldfish_arm64",
+        .vulkan = {},
         .ramMB = 2048 };
     lines = Lines(older);
     Expect(lines[0] == "Google sdk_gphone64_arm64, Android 11 (API 30)", "the maker before the model");

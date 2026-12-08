@@ -89,41 +89,6 @@ namespace toybox
             return game != nullptr ? game->name : lock.game;
         }
 
-        // Two digits of an ISO 8601 time, as "today 10:15" or "24/10 10:15" (local time).
-        std::string When(const std::string& iso)
-        {
-            if (iso.size() < 16)
-                return {};
-            struct tm utc = {};
-            utc.tm_year = atoi(iso.substr(0, 4).c_str()) - 1900;
-            utc.tm_mon = atoi(iso.substr(5, 2).c_str()) - 1;
-            utc.tm_mday = atoi(iso.substr(8, 2).c_str());
-            utc.tm_hour = atoi(iso.substr(11, 2).c_str());
-            utc.tm_min = atoi(iso.substr(14, 2).c_str());
-#ifdef _WIN32
-            time_t t = _mkgmtime(&utc);
-            struct tm local;
-            localtime_s(&local, &t);
-            time_t now = time(nullptr);
-            struct tm today;
-            localtime_s(&today, &now);
-#else
-            time_t t = timegm(&utc);
-            struct tm local;
-            localtime_r(&t, &local);
-            time_t now = time(nullptr);
-            struct tm today;
-            localtime_r(&now, &today);
-#endif
-            char text[48];
-            if (local.tm_year == today.tm_year && local.tm_yday == today.tm_yday)
-                snprintf(text, sizeof(text), "%s %02d:%02d", L("today", "aujourd'hui"), local.tm_hour, local.tm_min);
-            else
-                snprintf(text, sizeof(text), "%02d/%02d/%04d %02d:%02d", French() ? local.tm_mday : local.tm_mon + 1,
-                    French() ? local.tm_mon + 1 : local.tm_mday, local.tm_year + 1900, local.tm_hour, local.tm_min);
-            return text;
-        }
-
         size_t Utf8Length(const std::string& text)
         {
             size_t count = 0;
@@ -190,10 +155,10 @@ namespace toybox
         if (gameInfo != nullptr)
         {
             for (const Seat& s : gameInfo->seats)
-                seats.push_back({ s });
+                seats.emplace_back().seat = s;
         }
         if (seats.empty())
-            seats.push_back({ Seat{ "p1", 1, { Category::Core } } });
+            seats.emplace_back().seat = Seat{ "p1", 1, { Category::Core } };
         // Once after the update: the never-played figures older builds made on their own go to the trash.
         if (!real && !TidyDone())
             tidied = collection::Tidy();
@@ -499,11 +464,11 @@ namespace toybox
                 f.variant);
             return text;
         }
-        std::string name = collection::NameIn(f, game);
+        std::string shown = collection::NameIn(f, game);
         std::string nickname = figures::NicknameUtf8(f.stats);
-        if (f.label.empty() && !nickname.empty() && Lower(nickname) != Lower(name))
-            name += " (" + nickname + ")";
-        return name;
+        if (f.label.empty() && !nickname.empty() && Lower(nickname) != Lower(shown))
+            shown += " (" + nickname + ")";
+        return shown;
     }
 
     std::string Model::LevelLine(const Figure& f) const
@@ -519,10 +484,10 @@ namespace toybox
 
     std::string Model::GameName() const
     {
-        std::string name = gameInfo != nullptr ? ShortGameName(*gameInfo) : game;
-        if (French() && name == "Spyro's Adventure")
+        std::string shortName = gameInfo != nullptr ? ShortGameName(*gameInfo) : game;
+        if (French() && shortName == "Spyro's Adventure")
             return "Spyro's Adventure";
-        return name;
+        return shortName;
     }
 
     void Model::SeatRealToys()
@@ -1109,12 +1074,12 @@ namespace toybox
         if (realPortal || s.path.empty())
             return;
         const Figure* f = SeatFigure(seatIndex);
-        std::string name = f != nullptr ? FigureName(*f) : FileName(s.path);
+        std::string shown = f != nullptr ? FigureName(*f) : FileName(s.path);
         RemoveFromPortal(seatIndex);
         s.previous = s.path;
         s.path.clear();
         s.waiting = false;
-        Toast(SeatTag(seatIndex) + ": " + name + L(" taken off", " retiré"));
+        Toast(SeatTag(seatIndex) + ": " + shown + L(" taken off", " retiré"));
         if (ListShown())
         {
             Reload();
@@ -1698,9 +1663,9 @@ namespace toybox
         // Nothing for this seat yet: the + card first ("Not owned yet" is one line, drawn beside it).
         if (known == 0 && addCard)
             addSection({ Section::Kind::Shelf, 0, {}, 0, false, false, false }, {}, true);
-        for (size_t s = 0; s < sections.size(); s++)
+        for (size_t sectionIndex = 0; sectionIndex < sections.size(); sectionIndex++)
         {
-            const Section& section = sections[s];
+            const Section& section = sections[sectionIndex];
             std::vector<int> items;
             items.reserve(section.items.size());
             for (size_t i : section.items)
@@ -1712,7 +1677,7 @@ namespace toybox
                 header.foreign = true;
                 header.folded = !foreignOpen;
             }
-            addSection(header, items, addCard && s + 1 == known);
+            addSection(header, items, addCard && sectionIndex + 1 == known);
         }
         grid.rowHeight = 150;
         grid.headerHeight = 40;
@@ -2808,10 +2773,10 @@ namespace toybox
                 return;
             }
         }
-        std::string name;
+        std::string villainName;
         for (const collection::Villain* villain : TrapVillainsOf(figures[figure]))
             if (VillainId(*villain) == id)
-                name = villain->name;
+                villainName = villain->name;
         int s = SeatOf(path);
         int slot = s >= 0 ? seats[s].slot : -1;
         if (slot >= 0)
@@ -2827,8 +2792,8 @@ namespace toybox
         figure = FindFigure(path);
         BuildList();
         Toast(!done     ? L("Could not save: ", "Échec de l'enregistrement : ") + error
-              : evolved ? name + L(" is in the trap, evolved", " est dans le piège, évolué")
-                        : name + L(" is in the trap", " est dans le piège"));
+              : evolved ? villainName + L(" is in the trap, evolved", " est dans le piège, évolué")
+                        : villainName + L(" is in the trap", " est dans le piège"));
     }
 
     // A racing trophy's villain captured, or set free (collection::SetTrophyVillains). On the emulated portal the trophy is
@@ -3160,19 +3125,19 @@ namespace toybox
         Grid grid;
         grid.sections.push_back({ Section::Kind::Shelf, 0, {}, 0, false, false });
         screen = Screen::Half; // before the cells: CardFor shows each dump alone
-        int column = 0;
+        int cellColumn = 0;
         for (size_t i = 0; i < figures.size(); i++)
         {
             const Figure& f = figures[i];
             if ((wantBottom ? !f.IsSwapBottom() : !f.IsSwapTop()) || f.file == keep.partner || f.lock.Busy() ||
                 SeatOf(f.path) >= 0)
                 continue;
-            if (column == ListColumns)
+            if (cellColumn == ListColumns)
             {
-                column = 0;
+                cellColumn = 0;
                 grid.rows++;
             }
-            grid.cells.push_back({ Cell::Kind::Figure, int(i), 0, grid.rows, column++ });
+            grid.cells.push_back({ Cell::Kind::Figure, int(i), 0, grid.rows, cellColumn++ });
         }
         grid.rows += grid.cells.empty() ? 0 : 1;
         grid.sections[0].count = int(grid.cells.size());
@@ -3398,9 +3363,9 @@ namespace toybox
                                 : p.kind == figures::CrystalParamKind::Colour ? 8
                                                                               : 0;
             }
-            for (auto [name, value] :
+            for (auto [part, value] :
                 { std::pair{ "head", 18 }, { "torso", 1023 }, { "arms", 3 }, { "legs", 30 }, { "tail", 42 } })
-                c.creation[size_t(figures::CrystalParamIndex(name))] = uint16_t(value);
+                c.creation[size_t(figures::CrystalParamIndex(part))] = uint16_t(value);
             SetCrystalClass(c, 1);
             creation.dirty = true;
         }
@@ -3561,8 +3526,8 @@ namespace toybox
     std::string Model::UpgradeLanguage() const
     {
         // The running game's texts in its own language (the disc's; English or the disc's first when it has not that one).
-        std::string_view game = TextLanguage();
-        return game.empty() ? std::string(French() ? "fr" : "en") : std::string(game);
+        std::string_view language = TextLanguage();
+        return language.empty() ? std::string(French() ? "fr" : "en") : std::string(language);
     }
 
     void Model::OpenUpgrades(bool bottom)
@@ -3582,10 +3547,10 @@ namespace toybox
         {
             using collection::UpgradePath;
             UpgradePath path = upgrades.table.upgrades[i].path;
-            int column = path == UpgradePath::First || path == UpgradePath::Weapon ? 1
-                         : path == UpgradePath::Second                             ? 2
-                                                                                   : 0;
-            upgrades.items.push_back({ UpgradeItem::Kind::Upgrade, int(i), column, rows[column]++ });
+            int pathColumn = path == UpgradePath::First || path == UpgradePath::Weapon ? 1
+                             : path == UpgradePath::Second                             ? 2
+                                                                                       : 0;
+            upgrades.items.push_back({ UpgradeItem::Kind::Upgrade, int(i), pathColumn, rows[pathColumn]++ });
         }
         int last = std::max({ rows[0], rows[1], rows[2] });
         upgrades.items.push_back({ UpgradeItem::Kind::All, 0, 0, last });
@@ -3710,7 +3675,7 @@ namespace toybox
         if (gameInfo == nullptr || gameInfo->hats.empty())
             return hats;
         hats.push_back(0);
-        for (const auto& [number, name] : gameInfo->hats)
+        for (const auto& [number, hatName] : gameInfo->hats)
             if (number != 0)
                 hats.push_back(number);
         return hats;
@@ -3907,14 +3872,14 @@ namespace toybox
         // "base" entry, which is never a second row of its own). Then only the versions this game tells apart: the others
         // play as the plain toy in it.
         uint16_t sold = StandardVariant(*toy);
-        Version plain{ toy->type, sold, AddName(*toy), {}, toy->edition };
+        Version plain{ toy->type, sold, AddName(*toy), {}, toy->edition, 0, {} };
         plain.owned = OwnedCount(toy->type, 0, {}) + (sold != 0 ? OwnedCount(toy->type, sold, {}) : 0);
         plain.game = VersionGame(*toy, sold);
         versions.push_back(plain);
         for (const Variant* v : Catalogue::Get().VersionsFor(game, *toy))
         {
             Version version{ toy->type, uint16_t(v->sameTag ? sold : v->id), v->name,
-                v->sameTag ? v->name : std::string(), v->kind };
+                v->sameTag ? v->name : std::string(), v->kind, 0, {} };
             version.owned = OwnedCount(version.type, version.variant, version.edition);
             version.game = VersionGame(*toy, version.variant);
             versions.push_back(version);
@@ -4164,11 +4129,11 @@ namespace toybox
         m_dirty = true;
     }
 
-    void Model::FocusKey(int row, int column)
+    void Model::FocusKey(int keyRow, int keyColumn)
     {
         name.onKeys = true;
-        name.keyRow = row;
-        name.keyColumn = column;
+        name.keyRow = keyRow;
+        name.keyColumn = keyColumn;
         RunName(Command::Accept);
         m_dirty = true;
     }
