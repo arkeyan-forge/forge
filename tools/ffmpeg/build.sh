@@ -10,6 +10,7 @@
 #   uwp-x64      Xbox One / Series X|S in Dev Mode (UWP AppContainer), with llvm-mingw: WINAPI_FAMILY_APP, no
 #                instruction above -march=btver2 in compiled code (FFmpeg's SIMD is chosen at run time)
 #   linux-x64    the Linux player kit, in its image (tools/linux/kit.Dockerfile): zig cc for glibc 2.34 (zig-cc)
+#   android-arm64  the Android kit, in its image (tools/android/Dockerfile): the NDK's clang (ANDROID_NDK), API 28
 #   source       only download, check and unpack the source (tools/make_kit.sh prepare: once for every kit)
 #
 # The default prefix is private/ffmpeg/<target>; configure the game with -DARKEYAN_FFMPEG_ROOT=<prefix>. Tested with
@@ -24,7 +25,7 @@ SHA256=464beb5e7bf0c311e68b45ae2f04e9cc2af88851abb4082231742a74d97b524c
 URL="https://ffmpeg.org/releases/ffmpeg-$VERSION.tar.xz"
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
-TARGET=${1:?usage: build.sh host|windows-x64|uwp-x64|linux-x64|source [prefix]}
+TARGET=${1:?usage: build.sh host|windows-x64|uwp-x64|linux-x64|android-arm64|source [prefix]}
 PREFIX=${2:-$ROOT/private/ffmpeg/$TARGET}
 WORK=${FFMPEG_WORK:-$ROOT/private/ffmpeg/work} # make_kit.sh: $KIT_DEPS/ffmpeg/work
 JOBS=${JOBS:-4}
@@ -127,6 +128,19 @@ windows-x64 | uwp-x64)
         --ar=llvm-ar --ranlib=llvm-ranlib --nm=llvm-nm \
         --strip=llvm-strip --extra-cflags="$CFLAGS"
     PATH=$MINGW/bin:$PATH # by name, so that the configure line (kept in the library) holds no path of this machine
+    ;;
+android-arm64)
+    NDK_BIN=${ANDROID_NDK:-}/toolchains/llvm/prebuilt/linux-x86_64/bin
+    if [ ! -x "$NDK_BIN/clang" ]; then
+        echo "error: no NDK clang in $NDK_BIN (set ANDROID_NDK)" >&2
+        exit 1
+    fi
+    # PIC: the libraries go into libmain.so and libarkeyan-builder.so.
+    set -- "$@" \
+        --enable-cross-compile --target-os=android --arch=aarch64 --enable-pic \
+        --cc=aarch64-linux-android28-clang --cxx=aarch64-linux-android28-clang++ \
+        --ar=llvm-ar --ranlib=llvm-ranlib --nm=llvm-nm --strip=llvm-strip
+    PATH=$NDK_BIN:$PATH # by name, as for llvm-mingw
     ;;
 *)
     echo "error: unknown target $TARGET" >&2

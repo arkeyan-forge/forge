@@ -32,7 +32,8 @@ The full notices: `THIRD_PARTY_NOTICES.md` at the repository root; the kit's per
   `-DARKEYAN_FFMPEG=OFF` builds without music and sound effects (`apu/xma_decoder_null.cpp`).
 - **Obligations**: the player links FFmpeg on their own machine from the kit's static libraries and objects, so they
   can relink; the kit carries the FFmpeg source (without `tests/`) and its build script (`THIRD_PARTY_NOTICES.md`,
-  "How the LGPL is met"). Whoever distributes binaries statically linked against LGPL FFmpeg must meet LGPL 2.1+
+  "How the LGPL is met"). The Android kit carries the same, with Arkeyan-Builder's relink files
+  ([android.md](launcher/android.md)). Whoever distributes binaries statically linked against LGPL FFmpeg must meet LGPL 2.1+
   (relinkable objects, corresponding source).
 
 ## Other third-party components

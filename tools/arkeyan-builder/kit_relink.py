@@ -29,6 +29,8 @@ def pack(build, kit):
         elif arg == "-isysroot":
             recipe += [arg, "${SDK}"]
             i += 1
+        elif arg.startswith("--sysroot="):  # Android: the NDK's, which the kit carries
+            recipe.append("--sysroot=${KIT}/sysroot")
         elif arg.startswith(("-ffile-prefix-map=", "-fmacro-prefix-map=", "-fdebug-prefix-map=", "-Wl,--out-implib")):
             pass
         elif not arg.startswith("-") and arg.endswith((".o", ".obj", ".res", ".a")):
@@ -54,7 +56,8 @@ def pack(build, kit):
         "for this kit's platform, then run from the kit folder:\n"
         "  python3 relink/arkeyan-builder.py --link . <C++ compiler> <output executable>\n"
         "On macOS add --sdk <SDK folder> if the recipe uses an SDK. Windows needs the\n"
-        "matching llvm-mingw compiler; Linux needs the kit's compiler and target flags.\n"
+        "matching llvm-mingw compiler; Linux needs the kit's compiler and target flags;\n"
+        "Android the launcher's clang with -resource-dir <kit>/clang.\n"
         "Objects, dependencies and the original link recipe are included. The FFmpeg\n"
         "source, build script and LGPL text are in licenses/. Arkeyan-Builder's source is the\n"
         "project source identified by kit.txt's build field. No game data is included.\n")

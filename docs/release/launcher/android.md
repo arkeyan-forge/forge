@@ -25,8 +25,15 @@ game configs, `ppc_context.h`, and the licences (the NDK's, the sysroot's and LL
 with LLVM exception, BSD and MIT parts; nothing GPL). It also holds each game's runtime and the games' Java code
 ([The game's APK](#the-games-apk)).
 
-Not yet in the kit (later steps of #302): FFmpeg (Arkeyan-Builder is built with `ARKEYAN_FFMPEG=OFF`, so `--menu-music` fails), Racing's
-runtime.
+**Sound.** The runtimes and Arkeyan-Builder link the desktop kits' minimal LGPL FFmpeg, built for arm64 Android by
+`tools/ffmpeg/build.sh android-arm64` (the NDK's clang, API 28, PIC) into `$ANDROID_DEPS/ffmpeg/android-arm64`: the
+games have music and sound effects, and `--menu-music` works on the device. As in the desktop kits, the kit holds
+FFmpeg's source without `tests/`, its build script and its licence under `licenses/`, and Arkeyan-Builder's objects and
+link recipe under `relink/` ([licensing.md](../licensing.md#ffmpeg-lgpl-21-or-later)). Sound goes out through SDL's
+AAudio driver (OpenSL ES on systems without it); SDL pauses the device when the app goes to the background and resumes
+it on return. The log's `[audio] driver ..., device rate ... Hz` line names the driver.
+
+Not yet in the kit (later steps of #302): Racing's runtime.
 
 ## Building
 `tools/android/build.sh [toolchain] [tools] [shaders] [kit] [app]` builds in the image of `tools/android/Dockerfile` (amd64: the
@@ -72,8 +79,7 @@ code, where `__linux__` is defined too):
   then the SoC (`ro.soc.*`, else `ro.board.platform`), the Vulkan driver's name (`ro.hardware.vulkan`) and the memory.
   The `[gpu] adapter` line has the driver's version. Code: `runtime/host/log.cpp`; the formatting is tested on every
   system (`ArkeyanAndroidDeviceTest`).
-- **Not done here.** FFmpeg for Android (the runtime builds with `-DARKEYAN_FFMPEG=OFF`: no music or sound effects
-  yet), the swap chain after the app goes to the background (Android destroys the window's surface), the gamepad and
+- **Not done here.** The swap chain after the app goes to the background (Android destroys the window's surface), the gamepad and
   USB portal (#365).
 
 **Checking on a device.** `tools/android/build.sh tests` builds the runtime's host tests (`ARKEYAN_TESTS_ONLY`) into
