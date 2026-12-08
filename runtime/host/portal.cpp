@@ -160,6 +160,8 @@ namespace
         {
             const auto& change = changes[index];
             g_onlinePlanned[change.slot] = change.path;
+            if (!change.path.empty() && InCollection(change.path))
+                collection::Touch(change.path, GameId); // the quick swap wheel fills from these recents
             if (auto* figure = OnlineFind(netplay::Hosting(), events[index].figure))
                 figure->announced = true;
         }
