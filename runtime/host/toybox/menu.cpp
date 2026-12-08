@@ -6,6 +6,7 @@
 #include "host/gamemenu.h"
 #include "host/settings.h"
 #include "host/toybox.h"
+#include "host/toybox_host.h"
 #include "host/profiles.h"
 #include "host/portal.h"
 #include "netplay/session_runtime.h"
@@ -155,7 +156,7 @@ namespace toybox
             g_commands = LoadLauncherConfig(path);
             commands::Migrate(g_commands);
             change(g_commands);
-            commands::Bindings bindings = commands::Read(g_commands, ARKEYAN_GAME_ID);
+            commands::Bindings bindings = commands::Read(g_commands, ToyboxGameId());
             commands::Publish(bindings);
             ToyboxSetKeys(bindings.toyboxKeys, bindings.toyboxTab);
             if (SaveLauncherConfig(path, g_commands))

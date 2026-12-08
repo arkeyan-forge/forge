@@ -1,6 +1,6 @@
 #include "host/toybox.h"
+#include "host/toybox_host.h"
 #include "gpu/gpu.h"
-#include "d3d/ultrawide.h"
 #include "host/art/game_art.h"
 #include "host/collection/presence.h"
 #include "host/gamemenu.h"
@@ -144,9 +144,9 @@ namespace
         // This game's portraits (and Imaginators' part names) from the player's disc, cached in its data folder
         // (docs/runtime/host/game_art.md).
         art::Extraction found = art::Extract(
-            ARKEYAN_GAME_ID, art::ReadFrom(g_disc), {}, art::Portraits | art::PartNames | art::Icons | art::Hats);
+            ToyboxGameId(), art::ReadFrom(g_disc), {}, art::Portraits | art::PartNames | art::Icons | art::Hats);
         fprintf(stderr, "[toybox] %d portraits in %s%s\n", found.portraits,
-            art::PortraitFolder(ARKEYAN_GAME_ID).string().c_str(), found.partNames ? ", the parts' names read" : "");
+            art::PortraitFolder(ToyboxGameId()).string().c_str(), found.partNames ? ", the parts' names read" : "");
     }
 
     // `player`: who opened it (0 or 1), -1 when it opened by itself.
@@ -254,7 +254,7 @@ namespace
         uint64_t now = SDL_GetTicksNS();
         if (!down && key.key == SDLK_F3 && g_f3Held.exchange(false))
         {
-            if (!g_f3Combo && !model.open)
+            if (!g_f3Combo && !model.open && ToyboxHasGameMenu())
             {
                 model.OpenMenu(); // the F3 menu (docs/runtime/host/gamemenu.md)
                 g_owner.player = g_owner.keyboard;
@@ -862,7 +862,7 @@ void ToyboxInit(SDL_Window* window)
     g_enabled = true;
     LoadScript();
     // The launcher's Toy Box window talks to this game (host/toybox_remote.h).
-    toyboxremote::Start(PortalSessionFolder(), ARKEYAN_GAME_ID);
+    toyboxremote::Start(PortalSessionFolder(), ToyboxGameId());
     fprintf(stderr,
         "[toybox] hold %s or View: quick swap wheel; %s or View + Y: the Toy Box; F3 or View + Start: the game menu\n",
         SDL_GetScancodeName(g_keys.tab ? SDL_SCANCODE_TAB : g_keys.open), SDL_GetScancodeName(g_keys.open));
@@ -1028,7 +1028,7 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
         {
             if (shortcut.toybox)
                 OpenToybox(Screen::Home, SeatOf(user), user);
-            else if (shortcut.menu)
+            else if (shortcut.menu && ToyboxHasGameMenu())
             {
                 model.OpenMenu();
                 g_owner.player = user;
@@ -1234,7 +1234,7 @@ static void FollowPrompt(toybox::Model& model)
     char askedId[24] = "";
     if (asked.kind == portalprompt::Kind::Player)
         snprintf(askedId, sizeof(askedId), "%s%d", asked.vehicle ? "vehicle" : "p", asked.player);
-    const bool playing = !game::InMenuLevel() && !ultrawide::MoviePlaying();
+    const bool playing = !game::InMenuLevel() && !ToyboxMoviePlaying();
     model.askedSeat = -1;
     for (size_t i = 0; i < model.seats.size(); i++)
     {
