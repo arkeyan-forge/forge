@@ -256,15 +256,17 @@ class Game:
             return "finish"
         return entry["route"]
 
-    def seed(self, name, route_arg, after=None):
-        """A save made once per work dir: Giants' hub with every challenge unlocked, SuperChargers' Academy."""
+    def seed(self, name, route_arg, after=None, route="seed", play="40"):
+        """A save made once per work dir: Giants' hub with every challenge unlocked, SuperChargers' Academy, SSA's
+        whole story (the story route, about 45 minutes)."""
         path = os.path.join(self.dir, "seed-" + name)
         if os.path.isdir(path):
             return path
         rundir = os.path.join(self.dir, "runs", "seed-" + name)
         got = []
         scheduler = Scheduler(1)
-        scheduler.submit(Job(self, rundir, "seed", route_arg, ["--play", "40", "--save-to", path],
+        args = ["--play", play, "--save-to", path] + (["--fps", str(self.fps)] if self.fps and route != "seed" else [])
+        scheduler.submit(Job(self, rundir, route, route_arg, args,
                              lambda results, seconds: got.extend(results)))
         scheduler.run()
         ok = bool(got) and got[0].get("hint") == "ok" and os.path.isdir(path)
@@ -441,6 +443,13 @@ class Game:
                              [sys.executable, "-I", "-X", "utf8", os.path.join(REGRESS, "giants_unlock.py")])
         if self.game == "superchargers" and todo:
             seed = self.seed("academy", "academy")
+        challenges = [e for e in todo if e["route"] == "challenge"]
+        if challenges:  # Bodi's challenges need the story's save (his menu's level switch: coverage_run.py)
+            story = self.seed("story", "level_027", route="story")
+            for entry in challenges if not story else []:
+                self.row(entry, "not_reached", 0, "the story save could not be made (the story route failed)", 0)
+            for entry in challenges if story else []:
+                self.single(scheduler, entry, story)
         cali = [e for e in todo if e["route"] == "cali"]
         if cali and not seed:
             for entry in cali:
@@ -452,7 +461,7 @@ class Game:
             else:
                 self.cali_chain(scheduler, cali, seed)
         for entry in todo:
-            if entry["route"] in ("figures", "cali"):
+            if entry["route"] in ("figures", "cali", "challenge"):
                 continue
             self.single(scheduler, entry, seed if self.game == "superchargers" else "")
         figures = [e for e in todo if e["route"] == "figures"]

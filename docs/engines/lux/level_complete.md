@@ -19,8 +19,9 @@ data (`sub_8276D9E0`); then with `levelComplete` set it starts the results and t
 (`0x82CA3700`) holds the current level's CRC-32 at +12 and the one asked for at +16.
 
 Each story level and adventure pack holds one trigger that completes it, to `Level_Hub` (`level_010`: to `Level_010b`;
-`level_018` has a second one back into itself). The hub, the Heroic Challenges and the arenas have none; the hub's own
-completing trigger leads nowhere (`nextLevel` 0). When a level's triggers load, the level manager already names that
+`level_018` has a second one back into itself). The hub and the arenas have none; the hub's own completing trigger
+leads nowhere (`nextLevel` 0). A Heroic Challenge has two, to `FrontEnd` (`0D2A3A2A`): its exit, which leads back to
+the hub; firing one leaves the challenge without winning it (the figure's challenge bits stay 0, 2026-12-08). When a level's triggers load, the level manager already names that
 level as both current and asked for (seen in runs, 2026-12-06).
 
 ## The switch (test runs only)
@@ -45,7 +46,24 @@ after its first frame and with the hero free, the chapter after the last one end
 through the level manager's own switch (`sub_82808C60` returns the manager, `sub_82808620(manager, level, 1)`, the
 call `Level_010b`'s trigger makes). After the last chapter the chain stops; the hub's chapter map is not used. Log:
 `[level] story chain: the hub <crc>, <n> chapters`, then `[level] level <hub>: the story chain loads <level>
-(ARKEYAN_LEVEL_CHAIN)`. Cleared online.
+(ARKEYAN_LEVEL_CHAIN)`. `ARKEYAN_LEVEL_CHAIN_WAIT=<seconds>` is the hub's wait instead of the delay, so a chained
+level can last longer than the hub's wait (a Heroic Challenge's timer). Cleared online.
+
+**The Heroic Challenges** [SSA] (2026-12-08): Bodi's script in the hub's mission (`RuinsBodiPrompt`) calls the native
+`open_challenge_menu` (`sub_82246E78`); the menu's entry N (`sub_826BC5B8`, events `EventEnterC00` to `EventEnterC31`)
+calls the same level switch with `Challenge_Level_0NN`'s CRC-32, then hands the challenge to the first player with a
+figure (`sub_827DDD90`). The chain `Level_Hub,Challenge_Level_0NN` from a story save does the switch, so the hero
+spawns with the challenge's HUD (timer, goal counter); `coverage_run.py`'s `challenge` route plays it 150 s, then its
+exit fires. The figure stores the challenges won (`heroicChallenges`, LE32 at 0x56 of its progress area, one bit per
+challenge; `ArkeyanFigureTest <dump>` prints it); the route reports it.
+
+**The 32 challenges played** (2026-12-08, macOS, a game built from a kit, `coverage_all.sh --games ssa --only
+'^challenge_level_'` at 30 and at 60, each from a story save that run made with the story route): every challenge
+loaded from the hub with Gill Grunt and its HUD (Chompy Chomp-Down: timer 2:10 to 0:38, "9 of 100"), played 150 s and
+went back to the hub, at both rates. The random presses won 6 at 30 and 5 at 60 (`008`, `023`, `025`, `026`, `030`,
+and `029` at 30): the figure's bit for challenge N is `1 << N`. The rows marked crash (6 at 30, 4 at 60) hold only
+`[guard]` lines on the JQ Worker as the hub unloads, the billboard render's freed Action of #367 and four more render
+call sites of the same kind; one hang at 60 was the Mac going to sleep (the same challenge passed again).
 
 **The story order** [SSA] (static reading, 2026-12-07): the save's completion bits (`sub_8276B018`, one bit per index
 of the 22-level table at `0x82AD5360`, the story's end at 22 bits) follow the levels' numbers, not the story. The
@@ -66,7 +84,8 @@ trigger skips the fight; the arena leads back to the hub's `mission_stage6`.
 
 - The ending and credits after a chain: Kaos has to be defeated in `Level_010b` (the credits route plays both movies
   on their own).
-- The Heroic Challenges end in their own way (no `LevelTrigger`).
+- Winning a Heroic Challenge: the route's random presses rarely meet a challenge's goal, and the game's own "challenge
+  won" call is not found yet (its achievement "New Challenger" is awarded there).
 - `level_021`'s end reproduces the billboard render's freed particle Action (`sub_829B71D0`,
   [ngl_renderer.md](ngl_renderer.md)) in a game built from a kit: 10 to 15 `[guard]` lines on the JQ Worker as the level
   unloads, 4 runs of 4 (2026-12-06); the dev build skips its draws and has none. Not caused by the switch (it happens

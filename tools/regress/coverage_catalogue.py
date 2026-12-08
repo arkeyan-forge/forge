@@ -42,10 +42,8 @@ def ssa(disc, rows):
         elif name == "level_hub":
             rows.append(("hub", "hub", name, "hero", name, "", ""))
         elif name.startswith("challenge_level_"):
-            rows.append(("heroic challenges", "challenge", name, "hero", name,
-                         "loaded alone (ARKEYAN_NEXT_LEVEL): no Skylander; Bodi's menu in the Ruins needs a story save "
-                         "(the Ruins open after chapter 1, Bodi is rescued later; SLOT.DAT's progress records unknown)",
-                         ""))
+            # From the story's save, as Bodi's menu loads it in the Ruins: the hero plays its timer out, then its exit.
+            rows.append(("heroic challenges", "challenge", name, "challenge", name, "", ""))
         elif name.startswith("pvp_level_"):
             # Battle Mode's Arena Rumble in PICK ARENA's first arena, its files this arena's (ARKEYAN_LEVEL_FROM): a new
             # save offers four arenas, the story unlocks the others.

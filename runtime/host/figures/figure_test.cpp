@@ -1344,7 +1344,8 @@ namespace
             figures::LevelForExperience(stats.experience), stats.experience, stats.gold, stats.playSeconds,
             stats.upgrades, Hex(stats.owner.data(), stats.owner.size()).c_str(), stats.sequence);
         figures::AreaState extra = figures::ReadExtraState(tag);
-        printf("  toy type %u, variant %04X\n", figures::ToyType(tag), figures::Variant(tag));
+        printf("  toy type %u, variant %04X, heroic challenges %08X, hero points %u\n", figures::ToyType(tag),
+            figures::Variant(tag), stats.heroicChallenges, stats.heroPoints);
         printf("  giants: level %d (%u XP in all, %u in the extra area), hat slots %u %u %u %u, swap force XP %u "
                "(level %d), extra %s seq %u\n",
             figures::LevelForExperience(

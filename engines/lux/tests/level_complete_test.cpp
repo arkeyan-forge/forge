@@ -161,6 +161,22 @@ int main()
         CHECK(end.Frame(Hub, 60.0, Ready).level == 0);
     }
 
+    // The hub's own wait: a Heroic Challenge plays its timer out (the delay) after a short hub.
+    {
+        constexpr uint32_t Challenge = 0x056EFD66, FrontEnd = 0x0D2A3A2A;
+        LevelComplete end(150.0);
+        end.Chain({ Hub, Challenge }, 20.0);
+        CHECK(end.Frame(Hub, 0.0, Ready).level == 0);
+        CHECK(end.Frame(Hub, 19.0, Ready).level == 0);
+        CHECK(end.Frame(Hub, 20.0, Ready).level == Challenge);
+        end.Loaded(0x40006000, FrontEnd, true, Hub, Challenge);
+        CHECK(end.Frame(Challenge, 25.0, Ready).trigger == 0);
+        CHECK(end.Frame(Challenge, 170.0, Ready).trigger == 0);
+        CHECK(end.Frame(Challenge, 175.0, Ready).trigger == 0x40006000);
+        CHECK(end.Frame(Hub, 180.0, Ready).level == 0);
+        CHECK(end.Frame(Hub, 300.0, Ready).level == 0);
+    }
+
     // Without a chain the hub does nothing; the names hash as the game's.
     {
         LevelComplete end(5.0);

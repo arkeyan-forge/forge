@@ -50,8 +50,9 @@ frames at 30 fps from the title).
   `LevelTrigger`: save, results, next level; [level_complete.md](../../../docs/engines/lux/level_complete.md)) and
   `coverage_all.sh --finish` uses it (2026-12-06: run in the game; `level_021`'s end hits the billboard render's freed
   particle Action). 2026-12-07: the whole story on one save (`ARKEYAN_LEVEL_CHAIN`, the `story` route): 22 chapters
-  in story order and Kaos' arena, back to the hub's last stage. Left: Kaos' defeat (the ending and credits), the
-  Heroic Challenges.
+  in story order and Kaos' arena, back to the hub's last stage. 2026-12-08: the 32 Heroic Challenges from that save,
+  as Bodi's menu loads them, with the hero, at 30 and 60 (the `challenge` route). Left: Kaos' defeat (the ending and
+  credits), winning a challenge on purpose.
 
 ## Difficulty (2026-10-28) [SSA] [V]
 Spyro's Adventure has no difficulty to choose: a new game starts at once and Options (General, Audio, Controls) hold none, so

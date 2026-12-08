@@ -1,7 +1,8 @@
 // The test-only level end [Lux] [SSA] (docs/engines/lux/level_complete.md, level_complete.h for the rules).
 // ARKEYAN_LEVEL_COMPLETE=<seconds>: that long after a level's first frame, once the game is not paused and the hero's
 // controls are free, the level's own lux::LevelTrigger is fired as when the hero reaches the level's end.
-// ARKEYAN_LEVEL_CHAIN=<hub>,<chapter>,...: in the hub, the chapter after the last one ended is loaded the same way.
+// ARKEYAN_LEVEL_CHAIN=<hub>,<chapter>,...: in the hub, the chapter after the last one ended is loaded the same way
+// (ARKEYAN_LEVEL_CHAIN_WAIT=<seconds> in the hub first; ARKEYAN_LEVEL_COMPLETE's otherwise).
 #include "level_complete.h"
 #include "game_hooks.h"
 #include "host/env.h"
@@ -40,9 +41,10 @@ namespace
                     chain.push_back(lux::LevelComplete::Crc(name));
                 rest = comma == std::string_view::npos ? std::string_view() : rest.substr(comma + 1);
             }
+            const char* wait = arkeyanenv::Get("ARKEYAN_LEVEL_CHAIN_WAIT");
             if (made.On() && chain.size() > 1)
                 fprintf(stderr, "[level] story chain: the hub %08X, %zu chapters\n", chain[0], chain.size() - 1);
-            made.Chain(std::move(chain));
+            made.Chain(std::move(chain), wait != nullptr ? strtod(wait, nullptr) : 0.0);
             return made;
         }();
         return end;

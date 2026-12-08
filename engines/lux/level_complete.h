@@ -43,7 +43,12 @@ namespace lux
 
         // The story as one chain: `levels` is the hub, then the chapters in story order. In the hub the chapter after
         // the last one ended is loaded (the first chapter when none has); after the last chapter the chain stops.
-        void Chain(std::vector<uint32_t> levels) { m_chain = std::move(levels); }
+        // `wait`: seconds in the hub before that (0 or less: `delay`), so a chapter can last longer than the hub's wait.
+        void Chain(std::vector<uint32_t> levels, double wait = 0.0)
+        {
+            m_chain = std::move(levels);
+            m_wait = wait > 0.0 ? wait : m_delay;
+        }
 
         // What one frame does: fire a trigger, or switch to a level (the chain, from the hub). Zero: nothing.
         struct Action
@@ -62,7 +67,21 @@ namespace lux
                 m_since = now;
                 m_fired = false;
             }
-            if (m_fired || now - m_since < m_delay || !free.ready)
+            if (m_fired || !free.ready)
+                return {};
+            if (m_chain.size() > 1 && level == m_chain[0])
+            {
+                if (now - m_since < m_wait)
+                    return {};
+                m_fired = true;
+                if (m_ended == 0)
+                    return { 0, m_chain[1] };
+                for (size_t i = 1; i + 1 < m_chain.size(); i++)
+                    if (m_chain[i] == m_ended)
+                        return { 0, m_chain[i + 1] };
+                return {};
+            }
+            if (now - m_since < m_delay)
                 return {};
             size_t kept = m_count < Kept ? m_count : Kept;
             for (size_t i = 0; i < kept; i++)
@@ -76,15 +95,6 @@ namespace lux
                     trigger.address = 0;
                     return { address, 0 };
                 }
-            }
-            if (m_chain.size() > 1 && level == m_chain[0])
-            {
-                m_fired = true;
-                if (m_ended == 0)
-                    return { 0, m_chain[1] };
-                for (size_t i = 1; i + 1 < m_chain.size(); i++)
-                    if (m_chain[i] == m_ended)
-                        return { 0, m_chain[i + 1] };
             }
             return {};
         }
@@ -109,6 +119,7 @@ namespace lux
         };
 
         double m_delay;
+        double m_wait = 0.0;
         std::array<Trigger, Kept> m_triggers{};
         size_t m_count = 0;
         uint32_t m_level = 0;
