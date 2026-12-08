@@ -270,7 +270,9 @@ linked), search (either half finds it).
 - **Which slots.** `FreeSlot(seat, half)`: the seat's own slots if free, else by seat order so that the title, which
   reads players in slot order [?], finds player 1 below player 2 whichever was put on first: in a game that has swappers
   **P1 = slots 0-1, P2 = 2-3, the magic item 4, the adventure pack 5**, the bottom in the slot after the top; the other
-  games keep one slot per seat (the seat's index). The first free slot is the fallback. **How the title reads two tags
+  games keep one slot per seat (the seat's index). The layout is `collection::SeatSlot` (`host/collection/seat_slots.h`),
+  shared with the launcher's seats and an online session's slot owners, so the three agree on every game whose seats
+  take swappers (all seven today). The first free slot is the fallback. **How the title reads two tags
   for one player** [V] (status.md, the swapper rows): it takes a top and a bottom on the portal as one character (a swapper with
   matching halves plays as that swapper, mixed halves as the mixed one; a lone half is not a character and a second
   character for the same player is "too many": `games/swapforce/docs/status.md`); which player a pair belongs to when two
