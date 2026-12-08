@@ -1240,6 +1240,8 @@ static void FollowPrompt(toybox::Model& model)
     {
         const toybox::SeatState& s = model.seats[i];
         g_inPlay.Update(i, { s.path, s.placedAt, !s.waiting && !s.physical, s.seat.id == askedId, playing }, now);
+        if (model.mixed && s.physical && s.seat.player > 0)
+            g_inPlay.RealToy();
         if (s.seat.id == askedId)
             model.askedSeat = int(i);
     }
@@ -1276,7 +1278,12 @@ static void FollowPrompt(toybox::Model& model)
         {
             if (model.seats[i].seat.id != id)
                 continue;
-            if (!model.seats[i].path.empty() && !g_inPlay.Played(i))
+            if (!model.seats[i].path.empty() && g_inPlay.RealToyThisLevel())
+                fprintf(stderr,
+                    "[toybox] player %d: a real toy is in this level, the game's players may not be the seats: "
+                    "not out of health\n",
+                    appeared.player);
+            else if (!model.seats[i].path.empty() && !g_inPlay.Played(i))
                 fprintf(stderr, "[toybox] player %d's figure has not played in this level yet: not out of health\n",
                     appeared.player);
             else if (model.MarkOutOfHealth(int(i), appeared.defeated))
