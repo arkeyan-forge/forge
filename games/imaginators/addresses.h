@@ -96,6 +96,13 @@
 #define GAME_HOOK_ScriptUpdateNode sub_82DFCDC8
 #define GAME_HOOK_InputListenerUpdate sub_829032A0
 
+// A physics body's box for the step (games/imaginators/physics_box.cpp): (r3 the body, r4 its motion, r6 the world's
+// step data: the step at +0x20, its inverse at +0x30, the substep at +0x40, its inverse at +0x50, four floats each).
+// It writes the body's 16-bit box at +0x50 (bodies 0x90 apart, the transform first, the entity at +0x8C). Found by a
+// write watch on a shot's body in level_500: called every step, on Havok's worker threads; given a step of 1/30 s at 60
+// FPS the shot's box is as long as at 30 and its path is unchanged [V: runs of 2026-12-08].
+#define GAME_HOOK_Physics_BodyBox sub_8360ADE0
+
 // "Press Start" with the Start button's picture (engines/alchemy/prompt_text.cpp, games/imaginators/docs/art.md,
 // "Button pictures"). The string table's intern (r3 the table, *0x83884D98; r4 a C string; returns the shared copy):
 // the IGZ loader's TSTR helper sub_824E3180 is Swap Force's sub_82433D90 (shape 1.00) and calls it; the intern itself
