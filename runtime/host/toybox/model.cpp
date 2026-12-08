@@ -1,6 +1,7 @@
 #include "host/toybox/model.h"
 #include "host/collection/json.h"
 #include "host/collection/presence.h"
+#include "host/collection/seat_slots.h"
 #include "host/gamemenu.h"
 #include "host/toybox/add_list.h"
 #include "host/toybox/arrival.h"
@@ -73,7 +74,7 @@ namespace toybox
         bool IsCaptured(Action action) { return action >= Action::Captured0 && action <= Action::Captured3; }
         int CapturedIndex(Action action) { return int(action) - int(Action::Captured0); }
 
-        bool PlayerSeat(const SeatState& s) { return s.seat.player > 0 && s.seat.id.starts_with('p'); }
+        bool PlayerSeat(const SeatState& s) { return collection::IsPlayerSeat(s.seat); }
 
         bool KeepsProgress(const Figure& f)
         {
@@ -784,20 +785,11 @@ namespace toybox
             }
             return false;
         };
-        // Where the seat's figures sit: the slot it had, else a place by seat order, so that the title, which reads the
-        // players in slot order, finds player 1 below player 2 whichever was put on first. A game with swappers gives a
-        // player two places (top, bottom): P1 0-1, P2 2-3, then one for each shared seat; the others one per seat.
-        bool swappers = std::any_of(seats.begin(), seats.end(), [](const SeatState& s) {
-            return std::find(s.seat.accepts.begin(), s.seat.accepts.end(), Category::SwapTop) != s.seat.accepts.end();
-        });
-        int preferred = seatIndex;
-        if (swappers)
-        {
-            preferred = 0;
-            for (int i = 0; i < seatIndex; i++)
-                preferred += PlayerSeat(seats[i]) ? 2 : 1;
-        }
-        preferred += half;
+        // Where the seat's figures sit: the slot it had, else the seat's own place (the launcher's too), so that the
+        // title, which reads the players in slot order, finds player 1 below player 2 whichever was put on first.
+        int preferred = gameInfo != nullptr ? collection::SeatSlot(*gameInfo, size_t(seatIndex), half) : -1;
+        if (preferred < 0)
+            preferred = seatIndex + half;
         int own = half == 0 ? seats[seatIndex].slot : seats[seatIndex].slot2;
         if (own >= 0 && !used(own))
             return own;

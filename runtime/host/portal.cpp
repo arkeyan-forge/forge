@@ -7,6 +7,7 @@
 #include "host/portal_traffic.h"
 #include "host/collection/collection.h"
 #include "host/collection/datadir.h"
+#include "host/collection/seat_slots.h"
 #include "host/figures/figure_tag.h"
 #include "kernel/objects.h"
 #include "netplay/clock.h"
@@ -625,23 +626,20 @@ void PortalInit()
         for (auto& slots : g_onlineSlots)
             slots.fill(-1);
         int slot = 0;
-        bool halves = false;
-        if (game)
-            for (const auto& seat : game->seats)
-                halves |= std::find(seat.accepts.begin(), seat.accepts.end(), collection::Category::SwapTop) !=
-                          seat.accepts.end();
         if (game)
             for (size_t index = 0; index < game->seats.size() && index < g_onlineSlots.size(); ++index)
             {
                 const auto& seat = game->seats[index];
                 const uint8_t player = uint8_t(seat.player);
-                for (int half = 0;
-                    half < (halves && player && seat.id.starts_with('p') ? 2 : 1) && slot < PortalSlotCount;
-                    ++half, ++slot)
+                for (int half = 0; half < collection::SeatSlotCount(*game, index); ++half)
                 {
-                    g_onlinePlayers[slot] = player;
-                    g_onlinePlayerOne |= player == 1 && seat.id.starts_with('p') ? uint32_t(1) << slot : 0;
-                    g_onlineSlots[index][half] = slot;
+                    slot = collection::SeatSlot(*game, index, half);
+                    if (slot < 0 || slot >= PortalSlotCount)
+                        break;
+                    g_onlinePlayers[size_t(slot)] = player;
+                    g_onlinePlayerOne |= player == 1 && collection::IsPlayerSeat(seat) ? uint32_t(1) << slot : 0;
+                    g_onlineSlots[index][size_t(half)] = slot;
+                    ++slot;
                 }
             }
         // Which player puts figures in which slot: a change on another player's slot is refused.

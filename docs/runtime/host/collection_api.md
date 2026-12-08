@@ -153,9 +153,10 @@ Arkeyan Launcher's rules for a swapper: list with `List()`, build the shelf with
 of a card (`Card::Halves()`) for Delete, Export, Put on the portal and the lock test (`Card::Busy()`), act on the
 **top** (`Card::first`) for label, favourite, nickname and level; "Change the bottom" lists the dumps of the other
 category (`Figure::IsSwapBottom()`) and calls `ChangeHalf(top, chosen)`; a lone half offers the same to find a partner.
-Its **portal at the next start** (`portal.txt`, `<slot> <path>` lines) puts a swapper's top and bottom in two slots: for
-Swap Force **Player 1 uses slots 0 and 1, Player 2 slots 2 and 3, the magic item 4, the adventure pack 5** (one slot per
-seat for a figure that is not a swapper: the first slot of its seat's pair); the game pairs them by the link at start
+Its **portal at the next start** (`portal.txt`, `<slot> <path>` lines) puts a swapper's top and bottom in two slots: in
+every game whose seats take swappers (`collection::SeatSlot`, `seat_slots.h`) **Player 1 uses slots 0 and 1, Player 2
+slots 2 and 3**, then one slot per other seat in order (Swap Force: the magic item 4, the adventure pack 5; a figure that
+is not a swapper takes the first slot of its seat's pair); the game pairs them by the link at start
 ([toybox_ux.md](toybox_ux.md), "Swappers").
 
 `WriteStats`, `Restore` and `ResetToNew` back the dump up first and keep the newest 10 backups. `Create` marks the

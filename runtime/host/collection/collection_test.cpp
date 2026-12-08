@@ -9,6 +9,7 @@
 #include "host/collection/icons.h"
 #include "host/collection/json.h"
 #include "host/collection/search.h"
+#include "host/collection/seat_slots.h"
 #include "host/collection/upgrades.h"
 #include "host/collection/datadir.h"
 #include "host/figures/figure_catalog.h"
@@ -569,6 +570,40 @@ namespace
         SDL_RemovePath((trap + ".lock").c_str());
         for (const std::string& path : { trap, master, mini, elite })
             CHECK(Delete(path));
+    }
+
+    // Every game's seats sit where the launcher puts them and an online session reads them: two slots for a player
+    // seat (top, bottom) wherever the seats take swappers, one for every other seat.
+    void TestSeatSlots()
+    {
+        using namespace collection;
+        const Catalogue& catalogue = Catalogue::Get();
+        const Game* ssa = catalogue.FindGame("ssa");
+        const Game* swapforce = catalogue.FindGame("swapforce");
+        const Game* superchargers = catalogue.FindGame("superchargers");
+        CHECK(ssa != nullptr && swapforce != nullptr && superchargers != nullptr);
+        if (ssa == nullptr || swapforce == nullptr || superchargers == nullptr)
+            return;
+        for (const Game* game : { ssa, swapforce }) // p1, p2, item, adventure
+        {
+            CHECK(SeatSlot(*game, 0) == 0 && SeatSlot(*game, 0, 1) == 1 && SeatSlot(*game, 1) == 2 &&
+                  SeatSlot(*game, 1, 1) == 3 && SeatSlot(*game, 2) == 4 && SeatSlot(*game, 3) == 5);
+            CHECK(SeatSlot(*game, 2, 1) == -1 && SeatSlot(*game, 4) == -1);
+            CHECK(SlotSeat(*game, 1) == 0 && SlotSeat(*game, 2) == 1 && SlotSeat(*game, 3) == 1 &&
+                  SlotSeat(*game, 4) == 2 && SlotSeat(*game, 5) == 3 && SlotSeat(*game, 6) == -1 &&
+                  SlotSeat(*game, -1) == -1);
+        }
+        // p1, vehicle1, p2, vehicle2, item, trap: a vehicle seat is a player's but takes one slot.
+        CHECK(SeatSlot(*superchargers, 1) == 2 && SeatSlot(*superchargers, 1, 1) == -1 &&
+              SeatSlot(*superchargers, 2) == 3 && SeatSlot(*superchargers, 3) == 5 && SeatSlot(*superchargers, 5) == 7);
+        for (const Game& game : catalogue.Games())
+            for (size_t seat = 0; seat < game.seats.size(); ++seat)
+                for (int half = 0; half < SeatSlotCount(game, seat); ++half)
+                    CHECK(SlotSeat(game, SeatSlot(game, seat, half)) == int(seat));
+        Game plain; // no swappers: one slot per seat
+        plain.seats = { Seat{ "p1", 1, { Category::Core } }, Seat{ "p2", 2, { Category::Core } } };
+        CHECK(SeatSlot(plain, 0) == 0 && SeatSlot(plain, 0, 1) == -1 && SeatSlot(plain, 1) == 1 &&
+              SlotSeat(plain, 1) == 1);
     }
 
     // SuperChargers' and Imaginators' toys: a plain figure's year-and-flag id reads as the toy, a crystal's shape as its
@@ -2555,6 +2590,7 @@ int main(int argc, char** argv)
     TestGiants();
     TestTrapTeam();
     TestLaterGames();
+    TestSeatSlots();
     TestUpgrades();
     TestWheel();
     TestStarterPacks();
