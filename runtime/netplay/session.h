@@ -55,9 +55,10 @@ namespace netplay
     // every second (a load or a held game is the Waiting banner's), a side that barely waits is the slow one, and a side
     // that waits most of the time on a clean link sees the other one; the network or both PCs name nobody.
     SlowPc JudgePace(const std::array<uint64_t, 3>& frames, uint64_t waitMs, uint32_t fps, bool cleanLink);
-    // The verdict the game shows, from each second's JudgePace on both sides (the other side's rides on its inputs): a PC
-    // is named only when both sides agree on it, so two slow PCs, which both barely wait, name nobody; and it changes
-    // only after three checks in a row, so a pace on the edge does not blink.
+    // The verdict the game shows, from each second's JudgePace on both sides (the other side's rides on its inputs): a
+    // side that finds itself slow (ThisPc) is named on both sides unless the other side finds itself slow too, so two
+    // slow PCs name nobody; a side that only waits (OtherPc) names nobody on its own, as a faster PC waits anywhere from
+    // a third to all of the time. It changes only after three checks in a row, so a pace on the edge does not blink.
     struct SteadyPace
     {
         SlowPc shown = SlowPc::None, pending = SlowPc::None;

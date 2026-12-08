@@ -902,16 +902,34 @@ namespace
         for (int i = 0; i < 3; ++i)
             other.Next(SlowPc::OtherPc, SlowPc::ThisPc);
         Check(other.shown == SlowPc::OtherPc, "the side that waits names the other once it agrees");
-        SteadyPace both, alone, edge;
+        SteadyPace both, waiting, edge;
         bool changed = false;
         for (int i = 0; i < 10; ++i)
         {
             changed = both.Next(SlowPc::ThisPc, SlowPc::ThisPc) || changed;
-            changed = alone.Next(SlowPc::ThisPc, SlowPc::None) || changed;
+            changed = waiting.Next(i % 2 ? SlowPc::OtherPc : SlowPc::None, SlowPc::None) || changed;
+            changed = waiting.Next(SlowPc::None, i % 2 ? SlowPc::OtherPc : SlowPc::None) || changed;
             // A real session's checks: 21 % of waits, nobody; 19 %, this PC; and so on.
             changed = edge.Next(i % 2 ? SlowPc::ThisPc : SlowPc::None, SlowPc::OtherPc) || changed;
         }
-        Check(!changed, "two slow PCs, a side the other does not confirm, or a pace on the edge name nobody");
+        Check(!changed, "two slow PCs, a side that only waits, or a pace on the edge name nobody");
+        // The faster PC of a real session waited 31 to 51 % of the time: nobody, or the other PC, from one second to
+        // the next. The slow side's own check still names it, on both sides, once and for good.
+        SteadyPace slowSide, fastSide, slowAlone, fastAlone;
+        unsigned slowChanges = 0, fastChanges = 0;
+        for (int i = 0; i < 20; ++i)
+        {
+            const SlowPc flapping = i % 2 ? SlowPc::OtherPc : SlowPc::None;
+            slowChanges += slowSide.Next(SlowPc::ThisPc, flapping);
+            fastChanges += fastSide.Next(flapping, SlowPc::ThisPc);
+            slowAlone.Next(SlowPc::ThisPc, SlowPc::None);
+            fastAlone.Next(SlowPc::None, SlowPc::ThisPc);
+        }
+        Check(
+            slowSide.shown == SlowPc::ThisPc && slowChanges == 1, "a flapping faster side does not hide the slow one");
+        Check(fastSide.shown == SlowPc::OtherPc && fastChanges == 1, "the faster side names the slow one, steadily");
+        Check(slowAlone.shown == SlowPc::ThisPc && fastAlone.shown == SlowPc::OtherPc,
+            "a faster side that waits a third of the time still names the slow one");
 
         Link link;
         // Five virtual milliseconds a real one: a round trip of a few real milliseconds stays under the slow link's mark.

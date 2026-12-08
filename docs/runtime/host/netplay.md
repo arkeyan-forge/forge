@@ -749,9 +749,12 @@ clean link (round trip under 120 ms, no loss, neither menu open) names the other
 network, or a pace set by both). The corner chip then says "This PC is slowing the game down: close other programs." or
 "Kaos's PC is slowing the game down." in the round-trip chip's place. The log gets a line at each change: `[netplay] 9 FPS
 of 30, waited 98 % of the time: the other player's PC is slowing the game down`. Each side sends its own check with its
-inputs (beside the menu flag), and a PC is named only when both checks agree (`SteadyPace`): two equally slow PCs both
-wait under 20 %, so each would name itself, and name nobody. The chip changes only after three checks in a row give the
-same verdict: a session on the edge logged 21 % of waits, then 19 %, then 22 %, and the chip blinked every second.
+inputs (beside the menu flag), and the slow side's own check decides (`SteadyPace`): a side that finds itself slow is
+named on both sides, unless the other side finds itself slow too (two equally slow PCs both wait under 20 %, and name
+nobody). A side that only waits names nobody on its own: in Spyro's Adventure with one PC slowed, the faster one waited
+42 to 51 % of the time at 30 FPS and 31 to 37 % at 60, so its own check flapped between nobody and the other PC, or
+never named it. The chip changes only after three checks in a row give the same verdict: a session on the edge logged
+21 % of waits, then 19 %, then 22 %, and the chip blinked every second.
 `ArkeyanNetplaySessionTest` (`PaceVerdict`) checks the rules, then two sessions with the host at 5 FPS: each side names
 the right PC, then nobody once the host is back to full speed, nobody with both at 5 FPS, and nobody while the slow host
 loads.

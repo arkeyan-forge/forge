@@ -103,9 +103,9 @@ namespace netplay
     }
     bool SteadyPace::Next(SlowPc local, SlowPc peer)
     {
-        const bool agree = (local == SlowPc::ThisPc && peer == SlowPc::OtherPc) ||
-                           (local == SlowPc::OtherPc && peer == SlowPc::ThisPc);
-        const SlowPc check = agree ? local : SlowPc::None;
+        const SlowPc check = local == SlowPc::ThisPc && peer != SlowPc::ThisPc   ? SlowPc::ThisPc
+                             : peer == SlowPc::ThisPc && local != SlowPc::ThisPc ? SlowPc::OtherPc
+                                                                                 : SlowPc::None;
         repeats = check == pending ? repeats + 1 : 1;
         pending = check;
         if (repeats < 3 || check == shown)
