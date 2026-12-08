@@ -1,6 +1,9 @@
 #include "wii/portal_session.h"
 #include "wii/portal.h"
 #include "host/collection/datadir.h"
+#include "host/portal.h"
+#include <SDL3/SDL_events.h>
+#include <thread>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -195,6 +198,125 @@ namespace
         EXPECT(g_attached == nullptr);
         EXPECT(Read(root / "save" / "portal.txt") == state);
     }
+
+    // The emulated portal's report until `check` holds (the portal sends a status report every 20 ms once active).
+    template <typename Check>
+    bool ReadUntil(Check check)
+    {
+        for (int poll = 0; poll < 100; ++poll)
+        {
+            uint8_t report[PortalReportSize] = {};
+            g_attached->Read(report, sizeof(report));
+            if (check())
+                return true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        return false;
+    }
+
+    bool Key(SDL_Scancode scancode, bool repeat = false)
+    {
+        SDL_Event event{};
+        event.type = SDL_EVENT_KEY_DOWN;
+        event.key.scancode = scancode;
+        event.key.repeat = repeat;
+        return wii::portal::HandleEvent(event);
+    }
+
+    // The functions the Toy Box calls (host/portal.h) on the Wii host's portal.
+    void Api(const fs::path& root)
+    {
+        const auto collection = root / "api collection";
+        const auto save = root / "api";
+        fs::create_directories(collection);
+        const std::string first = datadir::Text(collection / "a.sky");
+        const std::string second = datadir::Text(collection / "b.sky");
+        FigureData trap = CreateBlankFigure(210);
+        EXPECT(WriteNewFigure(first, CreateBlankFigure(1)));
+        EXPECT(WriteNewFigure(second, trap));
+        Write(collection / "notes.txt", "not a figure");
+        SetVariable("ARKEYAN_SAVE_DIR", datadir::Text(save));
+        SetVariable("ARKEYAN_COLLECTION", datadir::Text(collection));
+        UnsetVariable("ARKEYAN_PORTAL_PLACE");
+        SetVariable("ARKEYAN_PORTAL", "emulated");
+        wii::portal::Start();
+        EXPECT(PortalIsEmulated() && PortalIsConnected() && !PortalIsMixed());
+        EXPECT(fs::path(PortalSessionFolder()) == save);
+        EXPECT(PortalSeatWritable(1) && PortalSeatWritable(2) && !PortalSlotIsReal(0));
+
+        EXPECT(PortalPlaceFigureAt(first, 4) == 4);
+        EXPECT(PortalSlotFigure(4) == first);
+        EXPECT(Read(save / "portal.txt") == "4 " + first + "\n");
+        EXPECT(PortalPlaceFigure(second) == 0);
+        EXPECT(PortalPlaceFigureAt(datadir::Text(collection / "notes.txt"), 1) == -1);
+        EXPECT(!PortalReplaceFigures({ { 4, second }, { 4, "" } }));
+        EXPECT(!PortalReplaceFigures({ { 5, datadir::Text(collection / "notes.txt") } }));
+        EXPECT(PortalSlotFigure(4) == first && PortalSlotFigure(0) == second);
+        EXPECT(PortalReplaceFigures({ { 4, second }, { 0, "" } }));
+        EXPECT(PortalSlotFigure(4) == second && PortalSlotFigure(0).empty());
+        EXPECT(Read(save / "portal.txt") == "4 " + second + "\n");
+
+        // What the title saw: the portal's arrival, the blocks it read, the light and the resets.
+        const uint8_t reset[] = { 'R' }, activate[] = { 'A', 1 }, light[] = { 'C', 0x10, 0x20, 0x30 };
+        EXPECT(g_attached->Write(reset, sizeof(reset)) && g_attached->Write(activate, sizeof(activate)));
+        EXPECT(g_attached->Write(light, sizeof(light)));
+        EXPECT(PortalResets() == 1);
+        const PortalLightState shown = PortalLight();
+        EXPECT(shown.set && shown.r == 0x10 && shown.g == 0x20 && shown.b == 0x30 && shown.commands == 1);
+        EXPECT(ReadUntil([] { return PortalSeen(4).present; }));
+        EXPECT(!PortalSeen(0).present && !PortalSeen(-1).present && !PortalSeen(16).present);
+        for (uint8_t block : { 0, 1 })
+        {
+            const uint8_t query[] = { 'Q', 0x14, block };
+            EXPECT(g_attached->Write(query, sizeof(query)));
+            EXPECT(ReadUntil([block] { return (PortalSeen(4).blocks >> block & 1) != 0; }));
+        }
+        EXPECT(PortalSeen(4).headRead != 0 && PortalSeen(4).data[0x10] == 210);
+
+        PortalRemoveFigure(4);
+        EXPECT(PortalSlotFigure(4).empty() && Read(save / "portal.txt").empty());
+        EXPECT(ReadUntil([] { return !PortalSeen(4).present; }));
+
+        // F7 puts the folder's next figure on the portal, in the same slot each time; F8 clears it.
+        PortalSetHotkeys(SDL_SCANCODE_F7, SDL_SCANCODE_F8);
+        EXPECT(Key(SDL_SCANCODE_F7));
+        EXPECT(PortalSlotFigure(0) == first);
+        EXPECT(!Key(SDL_SCANCODE_F7, true));
+        EXPECT(PortalSlotFigure(0) == first);
+        PortalPlaceNextFigure();
+        EXPECT(PortalSlotFigure(0) == second && PortalSlotFigure(1).empty());
+        EXPECT(Key(SDL_SCANCODE_F7));
+        EXPECT(PortalSlotFigure(0) == first);
+        EXPECT(PortalPlaceFigureAt(second, 7) == 7);
+        EXPECT(!Key(SDL_SCANCODE_F9));
+        EXPECT(Key(SDL_SCANCODE_F8));
+        for (int slot = 0; slot < PortalSlotCount; ++slot)
+            EXPECT(PortalSlotFigure(slot).empty());
+        EXPECT(Read(save / "portal.txt").empty());
+        PortalSetHotkeys(SDL_SCANCODE_K, SDL_SCANCODE_L);
+        EXPECT(!Key(SDL_SCANCODE_F7) && PortalSlotFigure(0).empty());
+        // The game has not read the portal since the clear: the figure goes to a slot whose last change it saw.
+        const auto placed = [](const std::string& path) {
+            int found = -1;
+            for (int slot = 0; slot < PortalSlotCount; ++slot)
+                if (PortalSlotFigure(slot) == path)
+                    found = slot;
+            return found;
+        };
+        EXPECT(Key(SDL_SCANCODE_K) && placed(second) >= 0);
+        EXPECT(Key(SDL_SCANCODE_L) && placed(second) == -1);
+
+        // No emulated portal: nothing the Toy Box asks changes a slot.
+        SetVariable("ARKEYAN_PORTAL", "none");
+        wii::portal::Start();
+        EXPECT(!PortalIsEmulated() && !PortalIsConnected());
+        EXPECT(PortalPlaceFigureAt(first, 2) == -1 && PortalPlaceFigure(first) == -1);
+        EXPECT(!PortalReplaceFigures({ { 2, first } }));
+        EXPECT(!Key(SDL_SCANCODE_K));
+        PortalRemoveAllFigures();
+        PortalRemoveFigure(2);
+        EXPECT(PortalSlotFigure(2).empty() && Read(save / "portal.txt").empty());
+    }
 }
 
 namespace wii
@@ -212,6 +334,7 @@ int main()
     Startup(root);
     Full(root);
     Folders(root);
+    Api(root);
     fs::remove_all(root);
     printf("portal session test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

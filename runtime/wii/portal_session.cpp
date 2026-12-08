@@ -107,6 +107,51 @@ namespace wii::portal
         Save();
     }
 
+    bool Session::Replace(const std::vector<PortalFigureChange>& changes)
+    {
+        std::vector<PortalSlots::Replacement> replacements;
+        for (const PortalFigureChange& change : changes)
+        {
+            PortalSlots::Replacement replacement{ change.slot, std::nullopt, {} };
+            if (!change.path.empty())
+            {
+                replacement.path = FigurePath(change.path);
+                FigureData data;
+                if (!LoadFigure(replacement.path, data))
+                    return false;
+                replacement.data = data;
+            }
+            replacements.push_back(std::move(replacement));
+        }
+        if (!m_portal.Replace(replacements))
+            return false;
+        Save();
+        return true;
+    }
+
+    void Session::RemoveAll()
+    {
+        for (int slot = 0; slot < EmulatedPortal::SlotCount; ++slot)
+            m_portal.Remove(slot);
+        Save();
+    }
+
+    std::vector<std::string> Session::Figures() const
+    {
+        std::vector<std::string> figures;
+        std::error_code error;
+        for (const auto& entry : std::filesystem::directory_iterator(m_collection, error))
+        {
+            std::string extension = datadir::Text(entry.path().extension());
+            std::transform(extension.begin(), extension.end(), extension.begin(),
+                [](char c) { return char(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c); });
+            if (entry.is_regular_file(error) && (extension == ".sky" || extension == ".bin" || extension == ".dmp"))
+                figures.push_back(datadir::Text(entry.path()));
+        }
+        std::sort(figures.begin(), figures.end());
+        return figures;
+    }
+
     void Session::Start(const char* entries)
     {
         if (entries == nullptr)

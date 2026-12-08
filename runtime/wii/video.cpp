@@ -5,6 +5,7 @@
 #include "wii/gx_gpu.h"
 #include "wii/glyphs.h"
 #include "wii/memory_map.h"
+#include "wii/portal.h"
 #include "wii/remote.h"
 #include "gpu/gpu.h"
 #include "host/env.h"
@@ -267,6 +268,7 @@ namespace wii::video
                 g_gamepad = nullptr;
             }
             glyphs::OnEvent(event, g_gamepad);
+            portal::HandleEvent(event);
         }
         remote::First().SetHostButtons(HostButtons());
         remote::First().SetHostKeyboard(HostKeyboard());
