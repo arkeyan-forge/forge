@@ -12,6 +12,7 @@
 #include "netplay/session_runtime.h"
 #include "netplay/session_settings.h"
 #include "host/portal.h"
+#include "kernel/files.h"
 #include "kernel/video.h"
 #include "game.h"
 #include "vfs.h"
@@ -468,6 +469,14 @@ namespace netplay
                     config.askBeforeEnding = true;
                     config.adaptiveDelay = true;
                     config.balanceAdvantage = true;
+                    // As the 60 -> 30 fallback (kernel/video.cpp): the 5 s after a file opens are a load.
+                    config.loading = [] {
+                        const uint64_t opened = LastFileOpenNs();
+                        const auto now = std::chrono::steady_clock::now().time_since_epoch();
+                        return opened &&
+                               uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(now).count()) - opened <
+                                   5'000'000'000;
+                    };
                     config.slotPlayers = PortalOnlinePlayers();
                     config.prepareEvent = PortalPrepareOnline;
                     config.applyEvents = PortalApplyOnline;

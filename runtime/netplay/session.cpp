@@ -101,6 +101,18 @@ namespace netplay
             return SlowPc::ThisPc;
         return cleanLink && waitMs * 2 > 3000 ? SlowPc::OtherPc : SlowPc::None;
     }
+    bool SteadyPace::Next(SlowPc local, SlowPc peer)
+    {
+        const SlowPc check = local == SlowPc::ThisPc && peer != SlowPc::ThisPc   ? SlowPc::ThisPc
+                             : peer == SlowPc::ThisPc && local != SlowPc::ThisPc ? SlowPc::OtherPc
+                                                                                 : SlowPc::None;
+        repeats = check == pending ? repeats + 1 : 1;
+        pending = check;
+        if (repeats < 3 || check == shown)
+            return false;
+        shown = check;
+        return true;
+    }
     // Once a second, on the session's own thread: the verdict on the last three whole seconds, logged when it changes.
     void Session::CheckPace()
     {
@@ -115,18 +127,18 @@ namespace netplay
             const auto& bucket = m_seconds[(second - back) % m_seconds.size()];
             if (bucket.stamp != second - back)
                 continue;
-            frames[back - 1] = bucket.frames;
+            frames[back - 1] = bucket.loading ? 0 : bucket.frames;
             waitMs += bucket.waitMs;
             lostBefore = bucket.lostBefore;
         }
         const bool clean =
             m_rtt < SlowRoundTripMs && m_lost <= lostBefore && !m_connectionLost && !m_menuOpen && !m_peerMenuOpen;
-        const SlowPc verdict = m_failure.reason == EndReason::None
-                                   ? JudgePace(frames, waitMs, std::max<uint32_t>(m_config.hello.fps, 1), clean)
-                                   : SlowPc::None;
-        if (verdict == m_slowPc)
+        m_localPace = m_failure.reason == EndReason::None
+                          ? JudgePace(frames, waitMs, std::max<uint32_t>(m_config.hello.fps, 1), clean)
+                          : SlowPc::None;
+        if (!m_pace.Next(m_localPace, m_peerPace))
             return;
-        m_slowPc = verdict;
+        const SlowPc verdict = m_pace.shown;
         static constexpr const char* Verdicts[] = { "no PC named", "this PC is slowing the game down",
             "the other player's PC is slowing the game down" };
         fprintf(stderr, "[netplay] %llu FPS of %u, waited %llu %% of the time: %s\n",
@@ -170,6 +182,7 @@ namespace netplay
     {
         auto& counters = Counters();
         ++counters.frames;
+        counters.loading = counters.loading || (m_config.loading && m_config.loading());
         counters.waitMs += waited;
         counters.waited += waited > 0;
     }
@@ -199,7 +212,7 @@ namespace netplay
         stats.reconnects = m_reconnects;
         stats.waitedMs = stats.waiting ? now - m_waitSince : 0;
         stats.answerMs = m_config.timeoutMs;
-        stats.slowPc = m_slowPc;
+        stats.slowPc = m_pace.shown;
         const auto second = now / 1000;
         uint64_t frames = 0, wait = 0, minPing = UINT64_MAX;
         for (const auto& bucket : m_seconds)
@@ -1065,6 +1078,7 @@ namespace netplay
             {
                 m_menuSequence = packet.sequence;
                 m_peerMenuOpen = packet.menuOpen;
+                m_peerPace = SlowPc(packet.pace);
             }
             m_ack = std::max(m_ack, packet.ack);
             m_eventAck = std::max(m_eventAck, packet.eventAck);
@@ -1266,6 +1280,7 @@ namespace netplay
                     frames.hash = m_hash;
                     frames.eventAck = m_receivedEvent;
                     frames.menuOpen = m_menuOpen;
+                    frames.pace = uint8_t(m_localPace);
                     frames.value = m_next;
                     Send(frames);
                     const uint64_t end = std::min(m_eventSequence, m_eventAck + 8);

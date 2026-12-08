@@ -356,7 +356,7 @@ namespace netplay
             out.Number(packet.hashFrame, 8);
             out.Number(packet.hash, 8);
             out.Number(packet.eventAck, 8);
-            out.Number(packet.menuOpen, 1);
+            out.Number(uint8_t(packet.menuOpen | packet.pace << 1), 1);
             out.Number(packet.value, 8);
             break;
         case PacketType::Event:
@@ -502,9 +502,10 @@ namespace netplay
             result.hashFrame = in.Number(8);
             result.hash = in.Number(8);
             result.eventAck = in.Number(8);
-            if (bytes[in.at] > 1)
+            if (bytes[in.at] > 5) // the menu flag, then the sender's pace check (0 to 2)
                 return fail();
-            result.menuOpen = in.Number(1) != 0;
+            result.menuOpen = (bytes[in.at] & 1) != 0;
+            result.pace = uint8_t(in.Number(1) >> 1);
             result.value = in.Number(8);
             break;
         case PacketType::Event:

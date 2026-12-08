@@ -27,7 +27,7 @@ int main()
         0x93 };
     Check(Tag({}, vectorKey) == EmptyTag, "SipHash-2-4-128 empty message vector");
     const auto key = PasswordKey("room");
-    Check(ProtocolVersion == 4, "encrypted packets are protocol version four");
+    Check(ProtocolVersion == 5, "encrypted packets are protocol version five");
     for (auto type :
         { PacketType::BlockList, PacketType::BlockData, PacketType::BlockRequest, PacketType::RepairResult })
     {
@@ -188,6 +188,16 @@ int main()
                   decoded.menuOpen == open,
             "menu flag round trip, independent of pads");
     }
+    for (uint8_t pace : { 0, 1, 2 })
+    {
+        packet.menuOpen = pace == 1;
+        packet.pace = pace;
+        Check(EncodePacket(packet, key, bytes) && DecodePacket(bytes.View(), key, decoded, dropped) &&
+                  decoded.pace == pace && decoded.menuOpen == (pace == 1),
+            "the pace check rides beside the menu flag");
+    }
+    packet.menuOpen = false;
+    packet.pace = 0;
     const auto savedPacket = packet;
     packet = {};
     packet.type = PacketType::Event;
