@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The runtime's tests that need SDL's Java side (labelled android_app), run one per start by
+     tools/android/runtime_test.sh. extractNativeLibs: each test program is a file of the native library folder,
+     lib<test>.so, which SDL opens by its path. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.arkeyan.testapp"
+    android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="28" android:targetSdkVersion="36" />
+    <application android:label="Arkeyan tests" android:debuggable="true" android:extractNativeLibs="true">
+        <activity android:name=".TestActivity" android:exported="true" android:launchMode="singleInstance"
+            android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
+            android:theme="@android:style/Theme.NoTitleBar.Fullscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

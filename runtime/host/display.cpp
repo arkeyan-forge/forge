@@ -39,7 +39,7 @@ namespace
 #endif
     }
 
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
     // What a failed video start had to work with (issue #22: Steam's Game Mode): which display servers the game was given,
     // the drivers this SDL has, and whether Steam's own libraries come first. Names only, never a path.
     void LogLinuxVideoEnvironment()
@@ -174,7 +174,7 @@ SDL_Window* CreateDisplayWindow(const char* title, int width, int height, bool f
     SDL_WindowFlags flags =
         SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (fullscreen ? SDL_WINDOW_FULLSCREEN : 0);
     SDL_Window* window = nullptr;
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__) // Android: SDL's activity, no display server to choose
     constexpr bool linuxDesktop = true;
 #else
     constexpr bool linuxDesktop = false;
@@ -205,7 +205,7 @@ SDL_Window* CreateDisplayWindow(const char* title, int width, int height, bool f
             const std::string error = SDL_GetError();
             fprintf(stderr, "[display] SDL video init failed (requested %s): %s\n",
                 driver != nullptr ? driver : (requested.empty() ? "auto" : requested.c_str()), error.c_str());
-#if defined(__linux__)
+#if defined(__linux__) && !defined(__ANDROID__)
             if (driver == nullptr)
                 LogLinuxVideoEnvironment();
 #endif

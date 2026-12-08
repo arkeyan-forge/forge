@@ -55,6 +55,10 @@
 #include <objc/message.h>
 #include <objc/runtime.h>
 #endif
+#ifdef __ANDROID__
+#include "host/android_device.h"
+#include <SDL3/SDL_main.h> // main becomes the SDL_main SDL's activity calls
+#endif
 
 // The window went away without a close request (SDL_EVENT_WINDOW_HIDDEN: on macOS an NSWindow closed or ordered out
 // without windowShouldClose); SDL sends no SDL_EVENT_QUIT then, and the game ran on with no window. Cmd+H hides the
@@ -347,6 +351,9 @@ static void ListGamepads()
 
 int main(int argc, char** argv)
 {
+#ifdef __ANDROID__
+    androiddevice::UseAppStorage();
+#endif
     sdlhints::ApplyStartup();
     datadir::MigrateOnce(); // the older folders into <data root> (datadir.h), before any path is used
     const GameInfo& game = *FindGame(ARKEYAN_GAME_ID); // the game this runtime was built for (-DARKEYAN_GAME)

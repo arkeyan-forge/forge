@@ -36,7 +36,8 @@ target_include_directories(ArkeyanVersionResourceTest PRIVATE ${CMAKE_SOURCE_DIR
 target_include_directories(ArkeyanVersionResourceTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
 target_include_directories(ArkeyanVersionResourceTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb)
 target_link_libraries(ArkeyanVersionResourceTest PRIVATE ArkeyanHostFiles ArkeyanXenonUtils ArkeyanBuilderMiniz)
-if(NOT WIN32 OR CMAKE_HOST_WIN32)
+# No compiler on an Android device either.
+if((NOT WIN32 OR CMAKE_HOST_WIN32) AND NOT ANDROID)
     target_compile_definitions(ArkeyanVersionResourceTest PRIVATE ARKEYAN_ACCENTS_COMPILER="${CMAKE_CXX_COMPILER}")
 else()
     # A cross compiler cannot run inside the Windows process; Wine can supply a Windows-hosted one explicitly.
@@ -83,7 +84,7 @@ if(WIN32)
 endif()
 # The layout record's case compiles and links the record it writes with this compiler (none in a cross build).
 target_compile_definitions(ArkeyanBuilderGuardTest PRIVATE ARKEYAN_RUNTIME_DIR="${CMAKE_SOURCE_DIR}/runtime")
-if(NOT WIN32 OR CMAKE_HOST_WIN32)
+if((NOT WIN32 OR CMAKE_HOST_WIN32) AND NOT ANDROID)
     target_compile_definitions(ArkeyanBuilderGuardTest PRIVATE ARKEYAN_ACCENTS_COMPILER="${CMAKE_CXX_COMPILER}")
 else()
     target_compile_definitions(ArkeyanBuilderGuardTest PRIVATE ARKEYAN_ACCENTS_COMPILER="")
