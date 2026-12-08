@@ -6,6 +6,7 @@
 #include "host/toybox/arrival.h"
 #include "host/toybox/look.h"
 #include "host/toybox/retake.h"
+#include "host/toybox/stats_rows.h"
 #include "host/toybox/trap_villain.h"
 #include "host/toybox/version_game.h"
 #include "host/portal.h"
@@ -326,7 +327,7 @@ namespace toybox
 
     void Model::Close()
     {
-        if ((screen == Screen::Stats || screen == Screen::Upgrades) && stats.dirty)
+        if ((screen == Screen::Stats || screen == Screen::Upgrades) && stats.Changed())
             SaveStats();
         if (screen == Screen::Creation && creation.dirty)
             SaveCreation();
@@ -3382,6 +3383,15 @@ namespace toybox
             return;
         }
         figures::ReadStats(stats.tag, stats.stats);
+        if (const Card card = CardFor(figures[index]); card.Swapper() && card.first == &figures[index])
+        {
+            FigureData bottomTag;
+            if (LoadFigure(card.second->path, bottomTag))
+            {
+                stats.bottom = FindFigure(card.second->path);
+                figures::ReadStats(bottomTag, stats.bottomStats);
+            }
+        }
         screen = Screen::Stats;
     }
 
@@ -3603,12 +3613,15 @@ namespace toybox
         return game.empty() ? std::string(French() ? "fr" : "en") : std::string(game);
     }
 
-    void Model::OpenUpgrades()
+    void Model::OpenUpgrades(bool bottom)
     {
-        const Figure& f = figures[stats.figure];
+        if (bottom && stats.bottom < 0)
+            return;
+        const Figure& f = figures[bottom ? stats.bottom : stats.figure];
         if (f.toy == nullptr)
             return;
         upgrades = {};
+        upgrades.bottom = bottom;
         upgrades.table = collection::Upgrades(*f.toy, game, UpgradeLanguage(), f.variant);
         // Three columns: the basic upgrades with the Soul Gem and the Wow Pow under them (a vehicle: the shield), then
         // the two paths (a vehicle: the weapon). A row is one upgrade; a group's title takes no row.
@@ -3640,7 +3653,8 @@ namespace toybox
 
     void Model::RunUpgrades(Command command)
     {
-        figures::FigureStats& s = stats.stats;
+        figures::FigureStats& s = upgrades.bottom ? stats.bottomStats : stats.stats;
+        bool& dirty = upgrades.bottom ? stats.bottomDirty : stats.dirty;
         std::vector<UpgradeItem>& items = upgrades.items;
         if (items.empty())
         {
@@ -3686,7 +3700,7 @@ namespace toybox
             else
                 bits = collection::ToggleUpgrade(table, bits, table.upgrades[item.index]);
             collection::StoreEditorBits(table, bits, s); // the Wow Pow and the other path go to the extra area
-            stats.dirty = stats.dirty || bits != before;
+            dirty = dirty || bits != before;
             break;
         }
         default: break;
@@ -3696,23 +3710,33 @@ namespace toybox
 
     void Model::SaveStats()
     {
-        if (!stats.dirty || stats.figure < 0)
+        if (!stats.Changed() || stats.figure < 0)
             return;
         std::string path = figures[stats.figure].path;
+        std::string bottomPath = stats.bottom >= 0 ? figures[stats.bottom].path : std::string();
         // A figure on the portal is lifted and put back so that the title reads the new values (it keeps what it read
-        // when the figure arrived and writes it back later).
+        // when the figure arrived and writes it back later). A swapper's two halves come back together.
         int s = SeatOf(path);
-        int slot = s >= 0 ? seats[s].slot : -1;
-        if (slot >= 0)
-            PortalRemoveFigure(slot);
+        std::vector<PortalFigureChange> back;
+        if (s >= 0 && stats.dirty && seats[s].path == path && seats[s].slot >= 0)
+            back.push_back({ seats[s].slot, path });
+        if (s >= 0 && stats.bottomDirty && !bottomPath.empty() && seats[s].path2 == bottomPath && seats[s].slot2 >= 0)
+            back.push_back({ seats[s].slot2, bottomPath });
+        for (const PortalFigureChange& change : back)
+            PortalRemoveFigure(change.slot);
         std::string error;
-        bool saved = WriteStats(path, stats.stats, &error);
-        if (slot >= 0)
-            PortalPlaceFigureAt(path, slot);
-        stats.dirty = false;
+        bool saved = !stats.dirty || WriteStats(path, stats.stats, &error);
+        if (saved && stats.bottomDirty && !bottomPath.empty())
+            saved = WriteStats(bottomPath, stats.bottomStats, &error);
+        if (back.size() == 1)
+            PortalPlaceFigureAt(back[0].path, back[0].slot);
+        else if (back.size() == 2)
+            PortalReplaceFigures(back);
+        stats.dirty = stats.bottomDirty = false;
         Toast(saved ? L("Saved", "Enregistrée") : L("Could not save: ", "Échec de l'enregistrement : ") + error);
         Reload();
         stats.figure = FindFigure(path);
+        stats.bottom = bottomPath.empty() ? -1 : FindFigure(bottomPath);
         figure = stats.figure;
         BuildList();
     }
@@ -3752,9 +3776,7 @@ namespace toybox
 
     void Model::RunStats(Command command)
     {
-        // Rows: 0 nickname, 1 hat, 2 level, 3 experience, 4 gold, 5 play time, 6 hero points, 7 heroic, 8 upgrades,
-        // 9 cancel, 10 save.
-        constexpr int Rows = 11;
+        // Rows: stats_rows::Row.
         figures::FigureStats& s = stats.stats;
         int step = command == Command::Left || command == Command::PreviousSection ? -1
                    : command == Command::Right || command == Command::NextSection  ? 1
@@ -3763,8 +3785,8 @@ namespace toybox
         auto clamp = [](int64_t value, int64_t high) { return uint32_t(std::clamp<int64_t>(value, 0, high)); };
         switch (command)
         {
-        case Command::Up: stats.row = (stats.row + Rows - 1) % Rows; return;
-        case Command::Down: stats.row = (stats.row + 1) % Rows; return;
+        case Command::Up: stats.row = stats_rows::Step(stats.row, -1, stats.bottom >= 0); return;
+        case Command::Down: stats.row = stats_rows::Step(stats.row, 1, stats.bottom >= 0); return;
         case Command::Back:
             SaveStats();
             screen = Screen::Figure;
@@ -3790,17 +3812,19 @@ namespace toybox
                 };
                 OpenName(entry);
             }
-            else if (stats.row == 8)
+            else if (stats.row == stats_rows::Upgrades)
                 OpenUpgrades();
-            else if (stats.row == 9)
+            else if (stats.row == stats_rows::BottomUpgrades)
+                OpenUpgrades(true);
+            else if (stats.row == stats_rows::Cancel)
             {
-                stats.dirty = false;
+                stats.dirty = stats.bottomDirty = false;
                 screen = Screen::Figure;
                 Toast(L("Changes dropped", "Changements annulés"));
             }
-            else if (stats.row == 10)
+            else if (stats.row == stats_rows::Save)
             {
-                if (!stats.dirty)
+                if (!stats.Changed())
                     Toast(L("Nothing to save", "Aucun changement à enregistrer"));
                 SaveStats();
             }

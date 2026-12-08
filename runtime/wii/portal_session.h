@@ -1,9 +1,11 @@
 #pragma once
 
+#include "host/portal.h"
 #include "host/portal_backend.h"
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace wii::portal
 {
@@ -17,7 +19,13 @@ namespace wii::portal
         void Start(const char* entries);
         int Place(const std::string& entry, int wanted = -1);
         void Remove(int slot);
+        // Exact slots together (a swap), all or nothing: false leaves the portal as it was.
+        bool Replace(const std::vector<PortalFigureChange>& changes);
+        void RemoveAll();
+        // The collection's figure dumps (.sky, .bin, .dmp), sorted: what F7 steps through.
+        std::vector<std::string> Figures() const;
         std::string SlotPath(int slot) { return m_portal.SlotPath(slot); }
+        std::filesystem::path Folder() const { return m_state.parent_path(); }
         PortalBackend& Backend() { return m_portal; }
 
     private:

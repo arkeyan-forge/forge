@@ -194,6 +194,36 @@ int main(int argc, char** argv)
         CHECK(keys.Hold(SDL_SCANCODE_TAB) && keys.Open(SDL_SCANCODE_F6));
         CHECK(keys.add == SDL_SCANCODE_F7 && keys.clear == SDL_SCANCODE_F8);
     }
+    // "none": no key, read without a warning and without falling back to the default; key_toybox=none turns Tab off
+    // too; never a conflict; a game's none is kept even when [input] has none as well.
+    {
+        LauncherConfig config;
+        config["input"] = { { "key_a", "none" }, { "key_toybox", "none" }, { "key_toybox_add", "none" } };
+        config[section] = { { "key_x", "none" } };
+        RuntimeSettings settings;
+        std::vector<std::string> warnings;
+        std::string error;
+        CHECK(ParseSettings(
+            config, "game", [](const char*) -> const char* { return nullptr; }, 0, nullptr, settings, warnings, error));
+        CHECK(warnings.empty());
+        CHECK(settings.keys[KeyIndex("a")] == "none" && settings.keys[KeyIndex("x")] == "none");
+        CHECK(settings.toyboxKeys[0] == "none" && settings.toyboxKeys[1] == "none" && !settings.toyboxTab);
+        CHECK(SameAsParse(config));
+        toybox::Keys keys;
+        keys.Set(settings.toyboxKeys, settings.toyboxTab);
+        CHECK(keys.open == SDL_SCANCODE_UNKNOWN && keys.add == SDL_SCANCODE_UNKNOWN && keys.clear == SDL_SCANCODE_F8);
+        CHECK(!keys.Hold(SDL_SCANCODE_TAB) && !keys.Hold(SDL_SCANCODE_F6) && !keys.Hold(SDL_SCANCODE_UNKNOWN));
+        CHECK(!keys.Open(SDL_SCANCODE_F6) && !keys.Open(SDL_SCANCODE_UNKNOWN));
+        CHECK(
+            !commands::SlotConflict(config, "game", Rows, RowA) && !commands::SlotConflict(config, "game", Rows, RowX));
+        CHECK(!commands::SlotConflict(config, "game", Rows, SlotToybox));
+        config["input"]["key_b"] = "none";
+        CHECK(commands::SetKey(config, "game", Rows, RowB, "none") == -1);
+        CHECK(Value(config, section, "key_b") == "none");
+        CHECK(commands::Key(config, "game", Rows[RowB]) == "none");
+        config["input"]["key_b"] = "M";
+        CHECK(commands::Read(config, "game").keys[KeyIndex("b")] == "none");
+    }
     // Both clicks and hover use the topmost drawn hit, with half-open edges and blocking backdrops.
     {
         struct Point

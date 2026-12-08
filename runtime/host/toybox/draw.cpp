@@ -15,8 +15,10 @@
 #include "host/portal_backend.h"
 #include "host/profiles.h"
 #include "host/toybox.h"
+#include "host/toybox_host.h"
 #include "host/toybox/look.h"
 #include "host/toybox/split_icon.h"
+#include "host/toybox/stats_rows.h"
 #include "host/toybox/strip.h"
 #include "host/toybox/trap_villain.h"
 #include "language.h"
@@ -589,7 +591,7 @@ namespace toybox
             {
                 uint16_t shown = variant != 0 ? variant : collection::VariantFor(*toy, kind);
                 image = collection::TrapPicture(
-                    *toy, shown, villain, collection::PortraitPath(ARKEYAN_GAME_ID, *toy, shown));
+                    *toy, shown, villain, collection::PortraitPath(ToyboxGameId(), *toy, shown));
                 if (!image.Empty())
                 {
                     image = collection::Resize(image, 128, 128);
@@ -597,7 +599,7 @@ namespace toybox
                 }
             }
             if (image.Empty())
-                image = collection::Portrait(ARKEYAN_GAME_ID, toy, kind, 128, variant);
+                image = collection::Portrait(ToyboxGameId(), toy, kind, 128, variant);
             return g_icons.emplace(key, std::move(image)).first->second;
         }
 
@@ -690,7 +692,7 @@ namespace toybox
         {
             if (toy == nullptr)
                 return false;
-            std::string path = collection::BestPicturePath(ARKEYAN_GAME_ID, *toy, variant);
+            std::string path = collection::BestPicturePath(ToyboxGameId(), *toy, variant);
             if (path.find("/artworks/") == std::string::npos)
                 return false;
             return PictureAt(path, center, box, backing);
@@ -1106,7 +1108,7 @@ namespace toybox
                 }
                 return 26;
             }
-            if (KeyboardStyle())
+            if (KeyboardStyle() && (button != 'V' || !ToyboxWheelKeyName().empty())) // no wheel key: View's glyph
             {
                 const std::string key = button == 'A'   ? "Enter"
                                         : button == 'B' ? "Esc"
@@ -1600,7 +1602,7 @@ namespace toybox
                                         : of->category == Category::MagicItem || of->category == Category::Adventure
                                             ? std::to_string(100 + int(of->category))
                                             : std::to_string(int(of->element))),
-                    [of] { return collection::ElementIconPath(ARKEYAN_GAME_ID, *of); });
+                    [of] { return collection::ElementIconPath(ToyboxGameId(), *of); });
             };
             const std::string& elementIcon = elementIconOf(toy);
             if (lower != nullptr && lower->element != toy->element)
@@ -1612,11 +1614,10 @@ namespace toybox
                 Disc(element, size * 2 / 3, ColourOf(toy));
             // A made creation crystal: its class (the toy itself has none).
             const std::string& typeIcon =
-                battleClass != 0
-                    ? cached("c" + std::to_string(battleClass),
-                          [battleClass] { return collection::ClassIconPath(ARKEYAN_GAME_ID, battleClass); })
-                    : cached("t" + std::to_string(typed->type),
-                          [typed] { return collection::TypeIconPath(ARKEYAN_GAME_ID, *typed); });
+                battleClass != 0 ? cached("c" + std::to_string(battleClass),
+                                       [battleClass] { return collection::ClassIconPath(ToyboxGameId(), battleClass); })
+                                 : cached("t" + std::to_string(typed->type),
+                                       [typed] { return collection::TypeIconPath(ToyboxGameId(), *typed); });
             PictureAt(typeIcon, ImVec2(element.x, element.y + step), size, false);
         }
 
@@ -2791,7 +2792,7 @@ namespace toybox
             return count;
         }
 
-        std::string StatLabel(int row, int cap = figures::MaxLevel)
+        std::string StatLabel(int row, int cap = figures::MaxLevel, bool swapper = false)
         {
             switch (row)
             {
@@ -2803,7 +2804,9 @@ namespace toybox
             case 5: return L("Play Time", "Temps de jeu");
             case 6: return L("Hero Points", "Points de héros");
             case 7: return L("Heroic Challenges", "Défis héroïques");
-            case 8: return L("Upgrades", "Améliorations");
+            case stats_rows::Upgrades:
+                return swapper ? L("Top's upgrades", "Améliorations du haut") : L("Upgrades", "Améliorations");
+            case stats_rows::BottomUpgrades: return L("Bottom's upgrades", "Améliorations du bas");
             default: break;
             }
             return "";
@@ -2831,15 +2834,20 @@ namespace toybox
             case 5: return Duration(s.playSeconds);
             case 6: snprintf(text, sizeof(text), "%u", s.heroPoints); break;
             case 7: snprintf(text, sizeof(text), "%d / 32", SetBits(s.heroicChallenges)); break;
-            case 8:
+            case stats_rows::Upgrades:
+            case stats_rows::BottomUpgrades:
             {
-                const Figure& f = model.figures[model.stats.figure];
+                const bool bottom = row == stats_rows::BottomUpgrades;
+                if (bottom && model.stats.bottom < 0)
+                    return "";
+                const Figure& f = model.figures[bottom ? model.stats.bottom : model.stats.figure];
                 if (f.toy == nullptr)
                     return "";
                 collection::UpgradeTable table =
                     collection::Upgrades(*f.toy, model.game, model.UpgradeLanguage(), f.variant);
                 snprintf(text, sizeof(text), L("%d of %d", "%d sur %d"),
-                    collection::BoughtCount(table, collection::EditorBits(table, s)), int(table.upgrades.size()));
+                    collection::BoughtCount(table, collection::EditorBits(table, bottom ? model.stats.bottomStats : s)),
+                    int(table.upgrades.size()));
                 break;
             }
             default: break;
@@ -2852,7 +2860,7 @@ namespace toybox
         void StatField(Model& model, int row, ImVec2 at, float width, float height, float size, bool gold = false)
         {
             bool focused = model.stats.row == row;
-            std::string label = StatLabel(row, model.LevelCap());
+            std::string label = StatLabel(row, model.LevelCap(), model.stats.bottom >= 0);
             Text(g_bold, 13, at, gold ? Look::Gold : Look::TextDim, label);
             ImVec2 min(at.x, at.y + Measure(g_bold, 13, label).y + 6), max(at.x + width, min.y + height);
             Box(min, max, Look::Field, gold ? Look::GoldBorder : Look::Control, 12, 2);
@@ -2865,7 +2873,8 @@ namespace toybox
                 value = row == 0 ? L("(none)", "(aucun)") : "";
                 color = Look::TextDimmer;
             }
-            bool arrows = focused && row != 0 && row != 8;
+            const bool opens = row == stats_rows::Upgrades || row == stats_rows::BottomUpgrades;
+            bool arrows = focused && row != 0 && !opens;
             Text(g_black, size, ImVec2(min.x + 12, (min.y + max.y) / 2 - Measure(g_black, size, "0").y / 2), color,
                 Fit(g_black, size, value, width - 24 - (arrows ? 36 : 0)));
             if (arrows)
@@ -2875,7 +2884,7 @@ namespace toybox
                 g_draw->AddTriangleFilled(
                     ImVec2(x + 20, cy), ImVec2(x + 13, cy - 6), ImVec2(x + 13, cy + 6), Rgb(Look::Gold));
             }
-            if (row == 8) // opens the Upgrades screen
+            if (opens) // opens the Upgrades screen
                 Chevron(ImVec2(max.x - 26, (min.y + max.y) / 2), 16, focused ? Look::GoldText : Look::TextDim, 0);
             AddHit(at, ImVec2(at.x + width, max.y), [&model, row] { model.FocusStatsRow(row); });
             g_hits.back().focus = [&model, row] {
@@ -3056,7 +3065,14 @@ namespace toybox
                         StatField(model, line[i], ImVec2(x + i * (width + 14), y), width, 46, 20, line[i] == 4);
                     y += FieldHeight(46) + 18;
                 }
-                StatField(model, 8, ImVec2(x, y), Inner, 46, 20);
+                if (model.stats.bottom >= 0)
+                {
+                    float half = (Inner - 14) / 2;
+                    StatField(model, stats_rows::Upgrades, ImVec2(x, y), half, 46, 20);
+                    StatField(model, stats_rows::BottomUpgrades, ImVec2(x + half + 14, y), half, 46, 20);
+                }
+                else
+                    StatField(model, stats_rows::Upgrades, ImVec2(x, y), Inner, 46, 20);
                 y += FieldHeight(46) + 18;
                 int seatIndex = model.SeatOf(f.path);
                 std::string where = seatIndex >= 0 ? std::string(L("On the portal as ", "Sur le portail en ")) +
@@ -3081,10 +3097,11 @@ namespace toybox
                 model.FocusStatsRow(10);
             });
             TextMiddle(g_bold, 14, 32, 658, Look::TextSoft,
-                model.stats.dirty      ? L("Changed: B or Save to keep it", "Modifiée : B ou Enregistrer pour garder")
-                : model.stats.row == 8 ? L("A: choose the upgrades", "A : choisir les améliorations")
-                                       : L("Left / right: change · LB / RB or Shift: by 10",
-                                             "Gauche / droite : changer · LB / RB ou Maj : par 10"));
+                model.stats.Changed() ? L("Changed: B or Save to keep it", "Modifiée : B ou Enregistrer pour garder")
+                : model.stats.row == stats_rows::Upgrades || model.stats.row == stats_rows::BottomUpgrades
+                    ? L("A: choose the upgrades", "A : choisir les améliorations")
+                    : L("Left / right: change · LB / RB or Shift: by 10",
+                          "Gauche / droite : changer · LB / RB ou Maj : par 10"));
         }
 
         // --- Upgrades: one list per group, each upgrade's description under its name -------------------------------------
@@ -3110,10 +3127,11 @@ namespace toybox
 
         void DrawUpgrades(Model& model)
         {
-            const Figure& f = model.figures[model.stats.figure];
             UpgradesState& u = model.upgrades;
+            const bool bottom = u.bottom && model.stats.bottom >= 0;
+            const Figure& f = model.figures[bottom ? model.stats.bottom : model.stats.figure];
             const collection::UpgradeTable& table = u.table;
-            uint16_t bits = collection::EditorBits(table, model.stats.stats);
+            uint16_t bits = collection::EditorBits(table, bottom ? model.stats.bottomStats : model.stats.stats);
             const std::string language = model.UpgradeLanguage();
             Header(L("UPGRADES", "AMÉLIORATIONS"), model.FigureName(f));
             constexpr float Left = 32, Gap = 16, Width = (1216 - 2 * Gap) / 3, Top = 88, Title = 26, Card = 54,
@@ -4379,10 +4397,12 @@ namespace toybox
             RoundRect(
                 ImVec2(640 - width / 2 - 16, y - 22), ImVec2(640 + width / 2 + 4, y + 22), Look::Night, 22, 0.85f);
             Hints(640 + width / 2, y, hints);
-            if (KeyboardStyle())
+            if (const std::string wheelKey = ToyboxWheelKeyName(); KeyboardStyle())
                 TextCentered(g_bold, 13, ImVec2(640, 30), Look::TextSoft,
-                    std::string(L("Arrows or 1-8: aim · release ", "Flèches ou 1-8 : viser · relâcher ")) +
-                        ToyboxWheelKeyName() + L(": swap · Esc: cancel", " : changer · Échap : annuler"));
+                    wheelKey.empty()
+                        ? std::string(L("Arrows or 1-8: aim · Esc: cancel", "Flèches ou 1-8 : viser · Échap : annuler"))
+                        : std::string(L("Arrows or 1-8: aim · release ", "Flèches ou 1-8 : viser · relâcher ")) +
+                              wheelKey + L(": swap · Esc: cancel", " : changer · Échap : annuler"));
             for (int i = 0; i < Model::WheelPlaces; i++)
             {
                 float angle = -1.5707963f + i * 6.2831853f / Model::WheelPlaces;
@@ -4489,8 +4509,7 @@ namespace toybox
         g_mono = io.Fonts->AddFontDefaultBitmap();
         imgui_software::Init();
         // The one accent: the running game's colour (Arkeyan Launcher's), readable on the panels.
-        const GameInfo* info = FindGame(ARKEYAN_GAME_ID);
-        Look::SetAccent(info != nullptr ? info->glow : GameInfo{}.glow);
+        Look::SetAccent(::game::Current().info.glow);
         return g_bold != nullptr && g_black != nullptr && g_display != nullptr && g_title != nullptr;
     }
 

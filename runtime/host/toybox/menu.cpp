@@ -6,6 +6,7 @@
 #include "host/gamemenu.h"
 #include "host/settings.h"
 #include "host/toybox.h"
+#include "host/toybox_host.h"
 #include "host/profiles.h"
 #include "host/portal.h"
 #include "netplay/session_runtime.h"
@@ -155,7 +156,7 @@ namespace toybox
             g_commands = LoadLauncherConfig(path);
             commands::Migrate(g_commands);
             change(g_commands);
-            commands::Bindings bindings = commands::Read(g_commands, ARKEYAN_GAME_ID);
+            commands::Bindings bindings = commands::Read(g_commands, ToyboxGameId());
             commands::Publish(bindings);
             ToyboxSetKeys(bindings.toyboxKeys, bindings.toyboxTab);
             if (SaveLauncherConfig(path, g_commands))
@@ -168,6 +169,8 @@ namespace toybox
         // layout, the named keys in the player's language.
         std::string KeyName(const std::string& sdlName)
         {
+            if (sdlName == "none")
+                return "-";
             std::string shown = sdlName;
             if (SDL_Scancode place = SDL_GetScancodeFromName(sdlName.c_str()); place != SDL_SCANCODE_UNKNOWN)
                 if (const char* name = SDL_GetKeyName(SDL_GetKeyFromScancode(place, SDL_KMOD_NONE, false));
@@ -457,7 +460,7 @@ namespace toybox
                   : screen == Screen::Achievements ? MainAchievements
                   : screen == Screen::Commands     ? MainSettings
                                                    : MainToyBox;
-        if ((screen == Screen::Stats || screen == Screen::Upgrades) && stats.dirty)
+        if ((screen == Screen::Stats || screen == Screen::Upgrades) && stats.Changed())
             SaveStats();
         OpenMenu();
         menuRow = row;

@@ -9,6 +9,7 @@
 #include "host/collection/search.h"
 #include "host/collection/upgrades.h"
 #include "host/toybox.h"
+#include "host/toybox_host.h"
 #include "host/portal.h"
 #include "host/toybox_link.h"
 #include "host/toybox/grid.h"
@@ -164,6 +165,11 @@ namespace toybox
         figures::FigureStats stats;
         bool dirty = false;
         int row = 0;
+        // A swapper's bottom (index in Model::figures, -1: none): it keeps its own upgrades, edited here too.
+        int bottom = -1;
+        figures::FigureStats bottomStats;
+        bool bottomDirty = false;
+        bool Changed() const { return dirty || bottomDirty; }
     };
 
     // The creation editor: rows 0 name, 1 class, 2 element, 3 level, then the creation's parameters
@@ -199,6 +205,7 @@ namespace toybox
         collection::UpgradeTable table;
         std::vector<UpgradeItem> items;
         int cursor = 0;
+        bool bottom = false; // a swapper's bottom's (StatsState::bottomStats)
     };
 
     // One line of the F3 menu's panel or of the Settings page.
@@ -243,7 +250,7 @@ namespace toybox
     {
     public:
         // --- Data ------------------------------------------------------------------------------------------------------
-        std::string game = ARKEYAN_GAME_ID; // the game this runtime is built for ("ssa", "giants")
+        std::string game = ToyboxGameId(); // the game this runtime runs ("ssa", "giants")
         int LevelCap() const { return figures::LevelCap(game); } // the level cap of that game: 10 or 15
         std::string UpgradeLanguage() const; // the upgrades' texts: the running game's language
         // The hats of that game for the hat picker (0 first: none), empty when the catalogue lists none (Spyro's
@@ -585,7 +592,7 @@ namespace toybox
         void RunStats(Command command);
         void RunCreation(Command command);
         void SaveCreation();
-        void OpenUpgrades();
+        void OpenUpgrades(bool bottom = false);
         void RunUpgrades(Command command);
         void RunAdd(Command command);
         void RunName(Command command);

@@ -5,7 +5,8 @@
 
 namespace toybox
 {
-    // Shared interpretation of the saved Toy Box keys, including the legacy Tab alias.
+    // Shared interpretation of the saved Toy Box keys, including the legacy Tab alias; "none": no key
+    // (SDL_SCANCODE_UNKNOWN), anything else unknown: the default.
     struct Keys
     {
         SDL_Scancode open = SDL_SCANCODE_F6, add = SDL_SCANCODE_F7, clear = SDL_SCANCODE_F8;
@@ -18,12 +19,17 @@ namespace toybox
             for (int i = 0; i < 3; i++)
             {
                 SDL_Scancode code = SDL_GetScancodeFromName(names[i].c_str());
-                *codes[i] = code == SDL_SCANCODE_UNKNOWN ? defaults[i] : code;
+                *codes[i] = code != SDL_SCANCODE_UNKNOWN ? code
+                            : names[i] == "none"         ? SDL_SCANCODE_UNKNOWN
+                                                         : defaults[i];
             }
             tab = tabAlias;
         }
 
-        bool Hold(SDL_Scancode code) const { return code == (tab ? SDL_SCANCODE_TAB : open); }
-        bool Open(SDL_Scancode code) const { return tab && code == open; }
+        bool Hold(SDL_Scancode code) const
+        {
+            return code != SDL_SCANCODE_UNKNOWN && code == (tab ? SDL_SCANCODE_TAB : open);
+        }
+        bool Open(SDL_Scancode code) const { return tab && code != SDL_SCANCODE_UNKNOWN && code == open; }
     };
 }

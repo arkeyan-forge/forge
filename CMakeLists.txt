@@ -23,6 +23,12 @@ if(NOT MSVC)
     add_compile_options(-ffp-contract=off)
 endif()
 
+# Android: a test program also runs inside the test app (tools/android/runtime_test.sh), which loads it as a library
+# and calls its main; SDL's JNI_OnLoad, linked in, registers SDL's Java side with it.
+if(ANDROID)
+    add_link_options("LINKER:--export-dynamic-symbol=main" "LINKER:--export-dynamic-symbol=JNI_OnLoad")
+endif()
+
 # Warnings, sanitizers and ctest registration for our own targets (never ArkeyanRecompLib or thirdparty/).
 include(cmake/Quality.cmake)
 # The checks (tools/ci/run.sh): only the host libraries and unit tests, without private/<game>/ppc (no game data).
@@ -85,9 +91,9 @@ target_include_directories(ArkeyanXenonUtils SYSTEM
     PUBLIC ${ARKEYAN_XENON_UTILS} ${ARKEYAN_XENON_THIRDPARTY}/simde
     PRIVATE ${ARKEYAN_XENON_THIRDPARTY}/libmspack/libmspack/mspack ${ARKEYAN_XENON_THIRDPARTY}/tiny-AES-c
         ${ARKEYAN_XENON_THIRDPARTY}/TinySHA1)
-if(MINGW OR CMAKE_CXX_COMPILER MATCHES "/zig$")
+if(MINGW OR ANDROID OR CMAKE_CXX_COMPILER MATCHES "/zig$")
     # fmt's format.h calls malloc/free without including <cstdlib>, which libc++ does not pull in on mingw (nor
-    # zig's, the Linux kit's).
+    # zig's, the Linux kit's, nor the Android NDK's).
     target_compile_options(fmt PUBLIC "$<$<COMPILE_LANGUAGE:CXX>:SHELL:-include cstdlib>")
 endif()
 
@@ -271,7 +277,7 @@ set_target_properties(ArkeyanNetplayTest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${C
 
 # Our own targets only. ArkeyanRecompLib (generated code), thirdparty/, imgui and ArkeyanXenonUtils are left alone.
 arkeyan_quality(ArkeyanRuntime)
-foreach(target ArkeyanRecompGpu ArkeyanRecompGpuTest ArkeyanArtReader ArkeyanHostFiles ArkeyanTexturePackTest ArkeyanRuntimeLauncherTest ArkeyanGameDataTest ArkeyanFileListTest ArkeyanPortablePackTest ArkeyanVfsTest
+foreach(target ArkeyanRecompGpu ArkeyanRecompGpuTest ArkeyanDisplayCheck ArkeyanArtReader ArkeyanHostFiles ArkeyanTexturePackTest ArkeyanRuntimeLauncherTest ArkeyanGameDataTest ArkeyanFileListTest ArkeyanPortablePackTest ArkeyanVfsTest
         ArkeyanRvzTest ArkeyanWii ArkeyanWiiPortalHid ArkeyanWiiTest ArkeyanWiiAudioOutTest ArkeyanGxFifoTest ArkeyanGxThreadTest ArkeyanGxTextureTest ArkeyanGxVertexTest ArkeyanWiiRemoteTest ArkeyanWiiGlyphsTest ArkeyanWiiHidTest ArkeyanGxEfbTest ArkeyanGxRasterTest ArkeyanProgressTest ArkeyanAchievementsKernelTest ArkeyanGuestThreadTest)
     if(TARGET ${target})
         arkeyan_quality(${target})
@@ -280,9 +286,9 @@ endforeach()
 # The tests that build by default and need no argument (the others run from tools/test_all.sh with a disc or a scratch folder).
 arkeyan_add_tests(ArkeyanRvzTest ArkeyanWiiTest ArkeyanAxMixTest ArkeyanWiiAudioOutTest ArkeyanGxFifoTest ArkeyanGxThreadTest ArkeyanGxTextureTest ArkeyanGxVertexTest ArkeyanWiiRemoteTest ArkeyanWiiGlyphsTest ArkeyanWiiHidTest ArkeyanWiiPortalSessionTest ArkeyanGxEfbTest ArkeyanGxRasterTest ArkeyanTraceTest ArkeyanSchedulerTest ArkeyanNetplayTest ArkeyanFloatRulesTest ArkeyanInflateSplitTest ArkeyanSettingsTest ArkeyanUwpSettingsTest ArkeyanGameOptionsTest ArkeyanAudioDeviceTest ArkeyanPortalTest ArkeyanPortalAdpcmTest ArkeyanPortalHidReportTest ArkeyanPortalUsbTest ArkeyanPortalSpeakerTest ArkeyanSpeakersTest ArkeyanAudioReserveTest ArkeyanPortalAsyncTest ArkeyanFigureTest ArkeyanArtTest ArkeyanCollectionTest ArkeyanPictureLookupTest ArkeyanDatadirTest
     ArkeyanSavesTest ArkeyanGuestFormatTest ArkeyanVersionResourceTest ArkeyanRenderScaleTest ArkeyanPackSamplingTest ArkeyanUpscaleTest ArkeyanFrameGenTest ArkeyanSwapChainRecoveryTest ArkeyanGpuBackendTest ArkeyanFrameLimiterTest ArkeyanAddressProtectTest ArkeyanStallWatchTest ArkeyanFrameRateFallbackTest ArkeyanYieldBackOffTest ArkeyanContentAsideTest ArkeyanPresentModeTest ArkeyanPresentRectTest ArkeyanRangeHashTest ArkeyanIndexConvertTest ArkeyanClockTest ArkeyanCrashSymbolsTest ArkeyanHeapViewTest ArkeyanWriteWatchTest ArkeyanReadFullyTest ArkeyanTiledDepthTest ArkeyanAutoScaleTest ArkeyanFirstFrameTest
-    ArkeyanThunkSlotTest ArkeyanGuestLayoutTest ArkeyanVertexPairsTest ArkeyanFrameAnchorTest ArkeyanMrtAliasTest ArkeyanTargetWritesTest ArkeyanFloatScanTest ArkeyanStepPacerTest ArkeyanRingCursorTest ArkeyanRingRegistersTest ArkeyanUltrawideTest ArkeyanCommandsTest ArkeyanInputTest ArkeyanMouseTest ArkeyanSsaMenuTest ArkeyanAlchemyMenuTest ArkeyanJuiceMenuTest ArkeyanGuiMenuTest ArkeyanWindowSizeTest ArkeyanToyboxLookTest ArkeyanImguiSoftwareTest ArkeyanToyboxInPlayTest ArkeyanToyboxRealCopyTest ArkeyanToyboxPutOnTest ArkeyanToyboxSplitIconTest ArkeyanToyboxOnlineBannerTest ArkeyanToyboxStripTest ArkeyanToyboxKeyMaskTest ArkeyanToyboxOwnerTest ArkeyanToyboxWheelKeysTest ArkeyanToyboxWheelStickTest ArkeyanToyboxPadBindingsTest ArkeyanPlayerDevicesTest
+    ArkeyanThunkSlotTest ArkeyanGuestLayoutTest ArkeyanVertexPairsTest ArkeyanFrameAnchorTest ArkeyanMrtAliasTest ArkeyanTargetWritesTest ArkeyanFloatScanTest ArkeyanStepPacerTest ArkeyanRingCursorTest ArkeyanRingRegistersTest ArkeyanUltrawideTest ArkeyanCommandsTest ArkeyanInputTest ArkeyanMouseTest ArkeyanSsaMenuTest ArkeyanAlchemyMenuTest ArkeyanJuiceMenuTest ArkeyanGuiMenuTest ArkeyanWindowSizeTest ArkeyanToyboxLookTest ArkeyanImguiSoftwareTest ArkeyanToyboxInPlayTest ArkeyanToyboxRealCopyTest ArkeyanToyboxPutOnTest ArkeyanToyboxSplitIconTest ArkeyanToyboxOnlineBannerTest ArkeyanToyboxStripTest ArkeyanToyboxStatsRowsTest ArkeyanToyboxKeyMaskTest ArkeyanToyboxOwnerTest ArkeyanToyboxWheelKeysTest ArkeyanToyboxWheelStickTest ArkeyanToyboxPadBindingsTest ArkeyanPlayerDevicesTest
     ArkeyanToyboxSwapTest ArkeyanToyboxGridTest ArkeyanToyboxTrapTest ArkeyanToyboxVersionGameTest ArkeyanToyboxAddListTest ArkeyanGlyphModelsTest ArkeyanProfilesTest ArkeyanXamNotifyTest ArkeyanPromptTextTest ArkeyanToyboxLinkTest ArkeyanPortalScriptTest ArkeyanZoneNameTest ArkeyanLevelRedirectTest ArkeyanLiveBlocksTest ArkeyanNightmareGateTest ArkeyanDialogueSkipTest ArkeyanAlchemyDialogueSkipTest
-    ArkeyanBinkFrameTest ArkeyanBinkDisplayTest ArkeyanPresenceTest ArkeyanChestsTest ArkeyanSdlHintsTest ArkeyanPadKeyTest)
+    ArkeyanBinkFrameTest ArkeyanBinkDisplayTest ArkeyanPresenceTest ArkeyanChestsTest ArkeyanSdlHintsTest ArkeyanPadKeyTest ArkeyanAndroidDeviceTest)
 # The rasteriser test draws every case at one and several threads: minutes under the sanitizers in an emulated job.
 if(TARGET ArkeyanGxRasterTest)
     set_tests_properties(ArkeyanGxRasterTest PROPERTIES TIMEOUT 900)
@@ -299,6 +305,19 @@ if(ARKEYAN_TESTS_ONLY)
     if(EXISTS "${ARKEYAN_GAME_DIR}/tests/CMakeLists.txt")
         add_subdirectory(${ARKEYAN_GAME_DIR}/tests game-tests)
     endif()
+endif()
+
+# Android: the tests whose SDL calls need SDL's Java side, which only an app's process has (a missing file is looked up
+# in the app's assets, audio goes through the activity): tools/android/runtime_test.sh runs them in the test app. So
+# does ArkeyanWiiLaunchTest (runtime/CMakeLists.txt).
+if(ANDROID)
+    foreach(test ArkeyanArtTest ArkeyanCollectionTest ArkeyanFigureTest ArkeyanPictureLookupTest ArkeyanPortalTest
+            ArkeyanToyboxAddListTest ArkeyanToyboxTrapTest ArkeyanToyboxVersionGameTest ArkeyanWiiAudioOutTest
+            ArkeyanWiiPortalSessionTest)
+        if(TEST ${test})
+            set_tests_properties(${test} PROPERTIES LABELS android_app)
+        endif()
+    endforeach()
 endif()
 
 set_tests_properties(ArkeyanGxFifoTest ArkeyanGxThreadTest PROPERTIES ENVIRONMENT "ARKEYAN_WII_GP_THREAD=1")

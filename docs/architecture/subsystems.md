@@ -53,6 +53,7 @@ One section per subsystem of `runtime/` (paths below are relative to it unless t
 
 ## toybox (`host/toybox.cpp`, `host/toybox/{model,draw}.cpp`, `imgui_software.cpp`)
 - **Role**: the in-game figure manager ([figures.md](../runtime/host/figures.md#toy-box-menu), [toybox_ux.md](../runtime/host/toybox_ux.md)). `model` = state and logic (`Screen`, `Command`, seats, `Grid`, dialogs, name entry, Manage), `draw` = look only, `toybox.cpp` = input and frame (`ToyboxFilterGamepad`, `ToyboxHandleEvent`, `ToyboxUpdate`, script), `imgui_software` = CPU rasteriser.
+- **Library**: `ArkeyanToybox` (with the host pieces it uses), linked by every host; the host's side is `host/toybox_host.h` (the portal, `ToyboxGameId`; offline defaults for the rest in `ArkeyanToyboxHost`, which the Xbox host does not link) ([figures.md](../runtime/host/figures.md#code)).
 - **Invariants**: everything runs on the host main thread; the title gets no pad input while open; redraw only on change; a figure swap is lift + place in the same slot; sticks/triggers use dead zones when releasing the menu.
 
 ## platform (`platform/*`)

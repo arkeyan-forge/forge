@@ -203,6 +203,13 @@ int AccentedRuntimeCase()
 int TestAccentedRuntimePaths(const std::filesystem::path& scratch)
 {
     int failures = 0;
+#ifdef __ANDROID__
+    // The log writer's case runs in a child process, and SDL's file calls need the Java side only the app's own process
+    // has (tools/android/runtime_test.sh runs this test there).
+    (void)scratch;
+    printf("accents runtime: the child process case is not run on Android\n");
+    return failures;
+#endif
     for (const auto* name : { u8"données-é", u8"データ" })
     {
         const fs::path root = fs::absolute(scratch / "accents" / fs::path(name));

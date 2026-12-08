@@ -51,7 +51,7 @@ Options take their value as the next argument or after `=` (`--scale 3`, `--scal
 | `--input D` | auto, keyboard, gamepad | auto | `[input] device` |
 | `--gamepad KEY` | pad key (`--list-gamepads`) | the first one | `[input] gamepad` |
 | `--keyboard-player P` | shared, player1, player2 | shared | `[input] keyboard_player`: `shared` gives the keyboard and the mouse to Player 1 with the first gamepad; `player1` or `player2` makes them a player of their own and the first gamepad the other one, so two people play with one gamepad. Needs `device` auto; online play shares ([input.md](../runtime/xbox360/input.md), "Two players") |
-| `--key ACTION=KEY` | SDL scancode name: a key's **place** (`W` is where a US keyboard prints W, Z on AZERTY) | see below | `[input] key_<action>`, then `[<game id>.input] key_<action>` (Arkeyan Launcher's per-game keys; the game's section wins) |
+| `--key ACTION=KEY` | SDL scancode name: a key's **place** (`W` is where a US keyboard prints W, Z on AZERTY), or `none`: no key for that action (its on-screen button shows the pad's) | see below | `[input] key_<action>`, then `[<game id>.input] key_<action>` (Arkeyan Launcher's per-game keys; the game's section wins) |
 | `--pad BUTTON=BUTTON` | a pad button, or `none`: `rb=b` makes RB do B's job | every button its own | `[<game id>.input] pad_<button>` (Arkeyan Launcher's Controller tab; `[input] pad_<button>` too, the game's section wins). Buttons: `a b x y lb rb lt rt start back ls rs dpad_up dpad_down dpad_left dpad_right` |
 | `--rumble S` | off, low, normal, strong | normal | `[<game id>.input] rumble_p1` / `rumble_p2` (Player 1, Player 2; `[input]` too): the strength of the vibration the game asks for ([input.md](../runtime/xbox360/input.md), "Remapping and rumble") |
 | `--nightmare-from-start N` | 0, 1 | 0 | `[swapforce] nightmare_from_start`, `[trapteam] nightmare_from_start`, `[imaginators] nightmare_from_start` (or `ARKEYAN_NIGHTMARE_FROM_START`) [SwapForce] [TrapTeam] [Imaginators]: the Nightmare difficulty is offered before the story is beaten; the save is not changed ([history.md](../../games/swapforce/docs/history.md), "Nightmare difficulty"; [Imaginators'](../../games/imaginators/docs/status.md) and [Trap Team's status](../../games/trapteam/docs/status.md), "Nightmare"). The other games ignore it with a line in the log: Spyro's Adventure and Giants have no Nightmare, SuperChargers offers it from the start |
@@ -193,8 +193,8 @@ or triggers on the keyboard.)
   `Mouse Right`, `Mouse Middle`, `Mouse 4`, `Mouse 5`, `Wheel Up` or `Wheel Down` (the names share the key list; any case). Once on and
   with no line, attack 1 is on the left button and attack 2 on the right (`game::Adapter::mouseDefaults`); a button stored for an action
   leaves the action that had it by default. A file without these lines reads as before.
-- **The Toy Box keys**: `[input] key_toybox` (F6), `key_toybox_add` (F7), `key_toybox_clear` (F8), SDL key names; Tab also opens the Toy
-  Box while `key_toybox` is not set. Tap Tab to open it, hold for 0.25 s for the quick swap wheel, release to choose. Once
+- **The Toy Box keys**: `[input] key_toybox` (F6), `key_toybox_add` (F7), `key_toybox_clear` (F8), SDL key names or `none`
+  (no key; `key_toybox=none` leaves no key at all, Tab included); Tab also opens the Toy Box while `key_toybox` is not set. Tap Tab to open it, hold for 0.25 s for the quick swap wheel, release to choose. Once
   `key_toybox` is set, that key takes both the tap and hold actions and Tab is free for the game. The add and clear keys
   place the next figure and remove all figures from the emulated portal. Saved keys apply on startup and immediately after
   rebinding in F3 > Commands; they are shared by every game, so a game's Reset leaves them. Files without these lines keep
@@ -262,6 +262,7 @@ Everything the game, the launcher and Arkeyan-Builder keep for the player is und
 | Windows | `%APPDATA%\Arkeyan` (everything, the built game and the compiler too) |
 | macOS | `~/Library/Application Support/Arkeyan` |
 | Linux | `$XDG_DATA_HOME/Arkeyan`, by default `~/.local/share/Arkeyan` |
+| Android | `Android/data/<app>/files/Arkeyan` on the shared storage (reachable over USB), else the app's internal `files/Arkeyan` ([android.md](../release/launcher/android.md#the-runtime)) |
 
 `ARKEYAN_DATA=<folder>` replaces the root (tests). **Portable mode**: a file `portable.txt` next to the launcher (on macOS, next to the
 `.app`) makes `<that folder>/data` the root: every setting, save, figure, log and built game goes there, for the launcher and the games it starts
@@ -348,6 +349,8 @@ The desktop runtime (Windows, macOS, Linux) writes everything it prints into **`
 - Windows: `%APPDATA%\Arkeyan\SSA\Arkeyan.log`
 - macOS: `~/Library/Application Support/Arkeyan/SSA/Arkeyan.log`
 - Linux: `~/.local/share/Arkeyan/SSA/Arkeyan.log`
+- Android: `Android/data/<app>/files/Arkeyan/SSA/Arkeyan.log`, with `[device]` lines after `[system]`: the model and
+  Android version, the SoC, the Vulkan driver's name, the memory
 
 The previous session's log is kept next to it as `Arkeyan.prev.log`. Every line is in the file as soon as it is
 printed (stderr is the file itself; a crash loses nothing), and the file can be read while the game runs; a terminal

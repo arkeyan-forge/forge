@@ -22,6 +22,9 @@ struct KeyAction
 };
 extern const KeyAction g_keyActions[22];
 
+// A key_<action> or key_toybox* value the runtime takes: an SDL key name, or "none" (no key).
+bool KeyValue(const std::string& value);
+
 // How the game starts: the [video] and [input] sections of launcher.ini, the game section's languages, then the
 // command line. Precedence: command line > SSA_* variables > launcher.ini > defaults.
 struct RuntimeSettings

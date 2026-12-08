@@ -32,6 +32,11 @@ const KeyAction g_keyActions[22] = {
     { "dpad_right", "Right" },
 };
 
+bool KeyValue(const std::string& value)
+{
+    return value == "none" || SDL_GetScancodeFromName(value.c_str()) != SDL_SCANCODE_UNKNOWN;
+}
+
 namespace
 {
     bool g_skipIntroMovies = false;
@@ -212,8 +217,8 @@ namespace
             {
                 if (action != g_keyActions[i].name)
                     continue;
-                if (SDL_GetScancodeFromName(value.c_str()) == SDL_SCANCODE_UNKNOWN)
-                    return Warn(source, "key_" + action, value, "an SDL key name");
+                if (!KeyValue(value))
+                    return Warn(source, "key_" + action, value, "an SDL key name or none");
                 s.keys[i] = value;
                 return true;
             }
@@ -247,8 +252,8 @@ namespace
             {
                 if (name != Names[i])
                     continue;
-                if (SDL_GetScancodeFromName(value.c_str()) == SDL_SCANCODE_UNKNOWN)
-                    return Warn(source, name, value, "an SDL key name");
+                if (!KeyValue(value))
+                    return Warn(source, name, value, "an SDL key name or none");
                 s.toyboxKeys[i] = value;
                 if (i == 0)
                     s.toyboxTab = false;

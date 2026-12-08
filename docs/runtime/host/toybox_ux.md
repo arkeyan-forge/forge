@@ -283,7 +283,9 @@ linked), search (either half finds it).
   "none yet"). It opens a list of every other dump of that half (one card each; the ones on a seat or in use are left
   out); A takes it: the card keeps its half and has the new one, and a swapper that lost the half it picked is given the old
   one. A card on the portal is lifted, changed and put back, so both tags are the new ones. Edit stats, Reset, Back up and
-  Rename act on the top; Delete sends **both** halves to the trash ("hold A").
+  Rename act on the top; Delete sends **both** halves to the trash ("hold A"). Edit stats also edits the bottom's
+  upgrades (a bottom keeps only those): its Upgrades row splits into **Top's upgrades** and **Bottom's upgrades**
+  (`stats_rows.h`); Save writes each half that changed, and a card on a seat is lifted and its halves put back together.
 - Real portal: the seats show the tags as they come, read-only, and a swapper's two tags share **one seat**, as the
   title plays them (`Model::SeatRealToys`): a half joins the seat of a lone other half, the first one found (two
   swappers' halves are put on joined, so each pair comes in one after the other). The seat shows the swapper's picture,
@@ -687,6 +689,13 @@ health: pick another one." / "Eruptor n'a plus de vie : choisis-en un autre." (5
   game from the title with Eruptor on the portal: the tutorial's ask at its start logs that line, no cross
   (`ArkeyanToyboxInPlayTest` checks each case: seat filled before the level, level change, portal reset, menus and movies, another
   figure, two seats).
+- **Not with a real toy on a mixed portal** (launcher issue #528): the game numbers its players by the order the figures
+  reached it, and the Toy Box seats the virtual figures first and a real toy on the first free seat, so the game's Player 1
+  may be the Toy Box's Player 2. Seen: a real figure taken off, the game asked for its player, and the virtual swapper on
+  the Toy Box's Player 1 got the cross while it still played. Once a real toy has been on a player seat in the level
+  (`InPlay::RealToy`, from `FollowPrompt`), no ask marks a figure until the next level; the log says `player N: a real toy
+  is in this level, the game's players may not be the seats: not out of health`. The cross is only information, so the
+  Toy Box leaves it out where it cannot tell whose it is.
 - **The test** (`tools/regress/out_of_health.sh <game> <disc>`, in `tools/test_all.sh`, [V] on the three games): the
   Toy Box's own script has two test aids, `prompt=1d` (the game asks player 1 for 3 s and says its Skylander died; `prompt=2`
   without the d) and `level` (a level starts): an Eruptor on Player 1, `level` at 30 s, `prompt=1d` at 32 s (too early: `has not

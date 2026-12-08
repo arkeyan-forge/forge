@@ -7,6 +7,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <iterator>
+#include <string>
 #include <thread>
 
 namespace fs = std::filesystem;
@@ -26,6 +28,35 @@ namespace
     }
 #define CHECK(condition) Check((condition), #condition, __LINE__)
 
+    // The file's present inode, read after a write: a write that replaces the file leaves it as it was, one that
+    // truncates in place does not. A hard link to it; on Android, which refuses hard links, the file kept open.
+    class OldInode
+    {
+    public:
+        OldInode(const fs::path& file, const fs::path& link) : m_link(link)
+        {
+#ifdef __ANDROID__
+            m_open.open(file, std::ios::binary);
+#else
+            fs::create_hard_link(file, link);
+#endif
+        }
+
+        std::string Read()
+        {
+#ifdef __ANDROID__
+            m_open.seekg(0);
+            return std::string(std::istreambuf_iterator<char>(m_open), {});
+#else
+            return savebackup::ReadFile(m_link);
+#endif
+        }
+
+    private:
+        [[maybe_unused]] fs::path m_link; // Android: none
+        std::ifstream m_open;
+    };
+
     void WriterChecks(const fs::path& folder)
     {
         presence::Writer writer(folder);
@@ -37,13 +68,11 @@ namespace
         CHECK(savebackup::ReadFile(file) == initial);
         CHECK(!fs::exists(temp));
 
-        // A hard link keeps the previous inode: an in-place truncate would change both names.
-        const fs::path previous = folder / "previous.txt";
-        fs::create_hard_link(file, previous);
+        OldInode previous(file, folder / "previous.txt");
         state = { "test_zone\\test_stage", false, 2 };
         CHECK(writer.Write(state));
         CHECK(savebackup::ReadFile(file) == "level=test_zone\\test_stage\nmenu=0\nplayers=2\n");
-        CHECK(savebackup::ReadFile(previous) == initial);
+        CHECK(previous.Read() == initial);
         CHECK(!fs::exists(temp));
 
         // A no-op must neither rename the target nor even touch the temporary sibling.
@@ -178,11 +207,10 @@ namespace
         const fs::path file = folder / "presence.txt";
         CHECK(writer.Write(state));
         CHECK(savebackup::ReadFile(file) == "level=test\nmenu=0\nplayers=1\ntoy=42\nvariant=0\n");
-        const fs::path previous = folder / "previous.txt";
-        fs::create_hard_link(file, previous);
+        OldInode previous(file, folder / "previous.txt");
         state.toy->level = 1;
         CHECK(writer.Write(state));
-        CHECK(savebackup::ReadFile(previous) == "level=test\nmenu=0\nplayers=1\ntoy=42\nvariant=0\n");
+        CHECK(previous.Read() == "level=test\nmenu=0\nplayers=1\ntoy=42\nvariant=0\n");
         CHECK(savebackup::ReadFile(file) == "level=test\nmenu=0\nplayers=1\ntoy=42\nvariant=0\ntoylevel=1\n");
         const auto stamp = fs::last_write_time(file);
         CHECK(!writer.Write(state));
