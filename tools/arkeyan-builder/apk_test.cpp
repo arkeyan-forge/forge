@@ -6,6 +6,7 @@
 #include "apk_package.h"
 #include "game_apk.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <fstream>

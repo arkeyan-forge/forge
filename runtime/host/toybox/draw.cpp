@@ -2483,11 +2483,11 @@ namespace toybox
                 {
                     // A creation: its class and level above, the bar on the game's own 80-level table.
                     int lv = std::min(f.level, figures::MaxCrystalLevel);
-                    uint32_t from = figures::CrystalLevelExperience(lv), to = figures::CrystalLevelExperience(lv + 1);
+                    uint32_t base = figures::CrystalLevelExperience(lv), to = figures::CrystalLevelExperience(lv + 1);
                     float t =
                         lv >= figures::MaxCrystalLevel
                             ? 1.0f
-                            : std::clamp(float(f.stats.experience - from) / float(std::max(to - from, 1u)), 0.0f, 1.0f);
+                            : std::clamp(float(f.stats.experience - base) / float(std::max(to - base, 1u)), 0.0f, 1.0f);
                     RoundRect(ImVec2(x, y), ImVec2(x + w, y + 10), Look::Field, 5);
                     if (t > 0)
                         RoundRect(ImVec2(x, y), ImVec2(x + std::max(w * t, 10.0f), y + 10), Look::Bar, 5);
@@ -2563,9 +2563,10 @@ namespace toybox
             // Details (the line of the same name): what only a curious owner or a bug report needs.
             if (model.figureDetails)
             {
-                char toy[96];
-                snprintf(toy, sizeof(toy), L("Toy %u · variant %04X", "Jouet %u · variante %04X"), f.type, f.variant);
-                facts.push_back(toy);
+                char toyLine[96];
+                snprintf(toyLine, sizeof(toyLine), L("Toy %u · variant %04X", "Jouet %u · variante %04X"), f.type,
+                    f.variant);
+                facts.push_back(toyLine);
                 size_t backups = Backups(f.path).size();
                 facts.push_back(std::string(L("File: ", "Fichier : ")) + f.file + " · " + std::to_string(backups) +
                                 L(" backups", " sauvegardes"));

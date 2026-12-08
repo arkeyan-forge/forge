@@ -783,7 +783,7 @@ namespace toybox
             {
                 gamemenu::ReportResult result = gamemenu::WriteProblemReport();
                 size_t slash = result.path.find_last_of("/\\");
-                std::string name = slash == std::string::npos ? result.path : result.path.substr(slash + 1);
+                std::string file = slash == std::string::npos ? result.path : result.path.substr(slash + 1);
                 std::string folder;
                 if (slash != std::string::npos && slash > 0)
                 {
@@ -792,7 +792,7 @@ namespace toybox
                         slash - (before == std::string::npos ? 0 : before + 1));
                 }
                 if (result.ok)
-                    Toast(std::string(L("Report saved in ", "Rapport enregistré dans ")) + folder + ": " + name, 6);
+                    Toast(std::string(L("Report saved in ", "Rapport enregistré dans ")) + folder + ": " + file, 6);
                 else
                     Toast(std::string(L("Could not save the report: ", "Rapport impossible : ")) + result.error, 6);
             }
