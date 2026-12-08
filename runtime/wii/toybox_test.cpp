@@ -64,9 +64,19 @@ namespace wii
     void SetHidPortal(PortalBackend*) {}
 }
 
+// SDL_setenv_unsafe sets only the Win32 environment on Windows, which getenv does not read.
+static void SetVariable(const char* name, const std::string& value)
+{
+#ifdef _WIN32
+    _putenv_s(name, value.c_str());
+#else
+    setenv(name, value.c_str(), 1); // NOLINT(concurrency-mt-unsafe)
+#endif
+}
+
 int main()
 {
-    const char* base = getenv("ARKEYAN_TEST_DIR");
+    const char* base = getenv("ARKEYAN_TEST_DIR"); // NOLINT(concurrency-mt-unsafe)
     const fs::path scratch =
         fs::path(base != nullptr ? base : fs::temp_directory_path().string()) / "arkeyan-wii-toybox-test";
     std::error_code error;
@@ -75,15 +85,15 @@ int main()
     const std::string figure = datadir::Text(scratch / "collection" / "a.sky");
     CHECK(WriteNewFigure(figure, CreateBlankFigure(1)));
     // Scratch folders only: never the player's collection, settings or saves.
-    SDL_setenv_unsafe("ARKEYAN_COLLECTION", datadir::Text(scratch / "collection").c_str(), 1);
-    SDL_setenv_unsafe("ARKEYAN_SAVE_DIR", datadir::Text(scratch / "save").c_str(), 1);
-    SDL_setenv_unsafe("ARKEYAN_SETTINGS", datadir::Text(scratch / "settings.ini").c_str(), 1);
-    SDL_setenv_unsafe("ARKEYAN_LAUNCHER_INI", datadir::Text(scratch / "launcher.ini").c_str(), 1);
-    SDL_setenv_unsafe("ARKEYAN_DATA", datadir::Text(scratch / "data").c_str(), 1);
-    SDL_setenv_unsafe("ARKEYAN_PORTAL", "emulated", 1);
-    SDL_setenv_unsafe("ARKEYAN_LAUNCHER_NO_UPDATE_CHECK", "1", 1);
+    SetVariable("ARKEYAN_COLLECTION", datadir::Text(scratch / "collection"));
+    SetVariable("ARKEYAN_SAVE_DIR", datadir::Text(scratch / "save"));
+    SetVariable("ARKEYAN_SETTINGS", datadir::Text(scratch / "settings.ini"));
+    SetVariable("ARKEYAN_LAUNCHER_INI", datadir::Text(scratch / "launcher.ini"));
+    SetVariable("ARKEYAN_DATA", datadir::Text(scratch / "data"));
+    SetVariable("ARKEYAN_PORTAL", "emulated");
+    SetVariable("ARKEYAN_LAUNCHER_NO_UPDATE_CHECK", "1");
     // Enter held for the game from the start (A on the remote); the figure placed from the Toy Box.
-    SDL_setenv_unsafe("ARKEYAN_TOYBOX_SCRIPT", ("hold=Return*600:0,place=" + figure + ":0").c_str(), 1);
+    SetVariable("ARKEYAN_TOYBOX_SCRIPT", ("hold=Return*600:0,place=" + figure + ":0"));
     // The offscreen driver needs OpenGL for a window; the Toy Box draws on the CPU.
     SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))

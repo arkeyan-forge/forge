@@ -292,6 +292,9 @@ target_include_directories(ArkeyanToybox PUBLIC .)
 # The collection, the art and the disc (ArkeyanHostFiles) come from the host: the Xbox host compiles its own.
 target_link_libraries(ArkeyanToybox PUBLIC ArkeyanGlyphDraw ArkeyanRecompGpu ArkeyanNetplay fmt::fmt imgui SDL3::SDL3-static)
 target_include_directories(ArkeyanToybox SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb)
+if(WIN32)
+    target_link_libraries(ArkeyanToybox PUBLIC ws2_32) # host/toybox_socket.cpp
+endif()
 arkeyan_quality(ArkeyanToybox)
 add_library(ArkeyanToyboxHost STATIC host/toybox_host/game.cpp host/toybox_host/gamemenu.cpp host/toybox_host/input.cpp
     host/toybox_host/language.cpp host/toybox_host/netplay.cpp host/toybox_host/profiles.cpp host/toybox_host/video.cpp)
