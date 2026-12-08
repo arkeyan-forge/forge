@@ -4,6 +4,7 @@
 #include "host/portal.h"
 #include "host/portal_async.h"
 #include "host/portal_traffic.h"
+#include "host/toybox_host.h"
 #include "wii/os.h"
 #include "wii/portal_session.h"
 #include <SDL3/SDL_events.h>
@@ -147,6 +148,8 @@ namespace wii::portal
 
 // The host/portal.h functions the Toy Box calls, over the Wii host's portal. The Wii host has no online play, mixed
 // portal or copies of real toys: those answer "none".
+
+const char* ToyboxGameId() { return ARKEYAN_GAME_ID; }
 
 bool PortalIsEmulated()
 {

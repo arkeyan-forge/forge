@@ -9,7 +9,10 @@
 #include "wii/remote.h"
 #include "gpu/gpu.h"
 #include "host/env.h"
+#include "host/input.h"
+#include "host/toybox.h"
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <cstdio>
 #include <memory>
 #include <string>
@@ -68,6 +71,107 @@ namespace wii::video
         }
 
         SDL_Gamepad* g_gamepad = nullptr;
+        const RuntimeSettings* g_settings = nullptr;
+
+        // The first pad as the game reads it this frame: SDL's, less what the Toy Box takes (its shortcuts, its overlay).
+        struct Pad
+        {
+            bool connected = false;
+            bool down[SDL_GAMEPAD_BUTTON_COUNT] = {};
+            int16_t axis[SDL_GAMEPAD_AXIS_COUNT] = {};
+        };
+        Pad g_pad;
+
+        // The Toy Box reads a pad in the Xbox layout (host/input.h): these buttons, the sticks' Y up, triggers 0-255.
+        struct XboxButton
+        {
+            SDL_GamepadButton pad;
+            uint16_t bit;
+        };
+        constexpr XboxButton XboxButtons[] = {
+            { SDL_GAMEPAD_BUTTON_SOUTH, Button::A },
+            { SDL_GAMEPAD_BUTTON_EAST, Button::B },
+            { SDL_GAMEPAD_BUTTON_WEST, Button::X },
+            { SDL_GAMEPAD_BUTTON_NORTH, Button::Y },
+            { SDL_GAMEPAD_BUTTON_START, Button::Start },
+            { SDL_GAMEPAD_BUTTON_BACK, Button::Back },
+            { SDL_GAMEPAD_BUTTON_LEFT_STICK, Button::LeftThumb },
+            { SDL_GAMEPAD_BUTTON_RIGHT_STICK, Button::RightThumb },
+            { SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, Button::LeftShoulder },
+            { SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, Button::RightShoulder },
+            { SDL_GAMEPAD_BUTTON_DPAD_UP, Button::DpadUp },
+            { SDL_GAMEPAD_BUTTON_DPAD_DOWN, Button::DpadDown },
+            { SDL_GAMEPAD_BUTTON_DPAD_LEFT, Button::DpadLeft },
+            { SDL_GAMEPAD_BUTTON_DPAD_RIGHT, Button::DpadRight },
+        };
+
+        int16_t FlipY(int value) { return int16_t(std::clamp(-value, -32767, 32767)); }
+
+        GamepadState XboxState(const Pad& pad)
+        {
+            GamepadState state;
+            for (const XboxButton& button : XboxButtons)
+                if (pad.down[button.pad])
+                    state.buttons |= button.bit;
+            state.leftTrigger = uint8_t(std::max(0, int(pad.axis[SDL_GAMEPAD_AXIS_LEFT_TRIGGER])) >> 7);
+            state.rightTrigger = uint8_t(std::max(0, int(pad.axis[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER])) >> 7);
+            state.thumbLX = pad.axis[SDL_GAMEPAD_AXIS_LEFTX];
+            state.thumbLY = FlipY(pad.axis[SDL_GAMEPAD_AXIS_LEFTY]);
+            state.thumbRX = pad.axis[SDL_GAMEPAD_AXIS_RIGHTX];
+            state.thumbRY = FlipY(pad.axis[SDL_GAMEPAD_AXIS_RIGHTY]);
+            return state;
+        }
+
+        // Main thread, once per pump: the pad read, then given to the Toy Box (its pad shortcuts, the overlay it drives).
+        // The Wii host has one player: the keyboard and the first pad. While an overlay is open the game gets nothing.
+        void ReadPad()
+        {
+            Pad pad;
+            if (g_gamepad != nullptr && SDL_GamepadConnected(g_gamepad))
+            {
+                pad.connected = true;
+                for (int button = 0; button < SDL_GAMEPAD_BUTTON_COUNT; button++)
+                    pad.down[button] = SDL_GetGamepadButton(g_gamepad, SDL_GamepadButton(button));
+                for (int axis = 0; axis < SDL_GAMEPAD_AXIS_COUNT; axis++)
+                    pad.axis[axis] = SDL_GetGamepadAxis(g_gamepad, SDL_GamepadAxis(axis));
+            }
+            ToyboxSetPlayers(0, 0, pad.connected, false);
+            const GamepadState physical = XboxState(pad);
+            GamepadState state = physical;
+            ToyboxFilterGamepad(state, &physical, g_settings, 0);
+            if (ToyboxOverlayOpen())
+            {
+                g_pad = { .connected = pad.connected };
+                return;
+            }
+            // What the Toy Box held back (a shortcut being pressed) or gave back (a tap of it) on each button and axis.
+            for (const XboxButton& button : XboxButtons)
+                pad.down[button.pad] = (state.buttons & button.bit) != 0;
+            if (state.leftTrigger != physical.leftTrigger)
+                pad.axis[SDL_GAMEPAD_AXIS_LEFT_TRIGGER] = int16_t(state.leftTrigger * 32767 / 255);
+            if (state.rightTrigger != physical.rightTrigger)
+                pad.axis[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER] = int16_t(state.rightTrigger * 32767 / 255);
+            if (state.thumbLX != physical.thumbLX || state.thumbLY != physical.thumbLY)
+            {
+                pad.axis[SDL_GAMEPAD_AXIS_LEFTX] = state.thumbLX;
+                pad.axis[SDL_GAMEPAD_AXIS_LEFTY] = FlipY(state.thumbLY);
+            }
+            if (state.thumbRX != physical.thumbRX || state.thumbRY != physical.thumbRY)
+            {
+                pad.axis[SDL_GAMEPAD_AXIS_RIGHTX] = state.thumbRX;
+                pad.axis[SDL_GAMEPAD_AXIS_RIGHTY] = FlipY(state.thumbRY);
+            }
+            g_pad = pad;
+        }
+
+        // The keyboard as the game reads it: none while an overlay is open, and keys pressed for the overlay stay its
+        // own until released (ToyboxKeyboardState).
+        const bool* GameKeyboard()
+        {
+            static const bool none[SDL_SCANCODE_COUNT] = {};
+            const bool* keys = ToyboxKeyboardState();
+            return ToyboxOverlayOpen() ? none : keys;
+        }
 
         uint32_t HostButtons()
         {
@@ -91,11 +195,11 @@ namespace wii::video
                 { SDL_SCANCODE_LEFT, SDL_GAMEPAD_BUTTON_DPAD_LEFT, Left },
                 { SDL_SCANCODE_RIGHT, SDL_GAMEPAD_BUTTON_DPAD_RIGHT, Right },
             };
-            const bool* keys = SDL_GetKeyboardState(nullptr);
+            const bool* keys = GameKeyboard();
             uint32_t buttons = 0;
             for (const Key& key : Keys)
                 // The pad presses the remote's buttons too: the menus ask for the remote's, the races take the Classic's.
-                if (keys[key.key] || (g_gamepad != nullptr && SDL_GetGamepadButton(g_gamepad, key.pad)))
+                if (keys[key.key] || g_pad.down[key.pad])
                     buttons |= key.bit;
             return buttons;
         }
@@ -124,7 +228,7 @@ namespace wii::video
                 { SDL_SCANCODE_MINUS, &remote::Keyboard::minus },
                 { SDL_SCANCODE_H, &remote::Keyboard::h },
             };
-            const bool* down = SDL_GetKeyboardState(nullptr);
+            const bool* down = GameKeyboard();
             remote::Keyboard keys;
             for (const Key& key : Keys)
                 keys.*key.down = down[key.code];
@@ -134,7 +238,7 @@ namespace wii::video
         remote::Gamepad HostGamepad()
         {
             remote::Gamepad gamepad;
-            if (g_gamepad == nullptr || !SDL_GamepadConnected(g_gamepad))
+            if (!g_pad.connected)
                 return gamepad;
             using namespace remote::classic;
             struct Button
@@ -159,14 +263,14 @@ namespace wii::video
             };
             gamepad.connected = true;
             for (const Button& button : Buttons)
-                if (SDL_GetGamepadButton(g_gamepad, button.pad))
+                if (g_pad.down[button.pad])
                     gamepad.buttons |= button.bit;
-            gamepad.leftX = SDL_GetGamepadAxis(g_gamepad, SDL_GAMEPAD_AXIS_LEFTX);
-            gamepad.leftY = SDL_GetGamepadAxis(g_gamepad, SDL_GAMEPAD_AXIS_LEFTY);
-            gamepad.rightX = SDL_GetGamepadAxis(g_gamepad, SDL_GAMEPAD_AXIS_RIGHTX);
-            gamepad.rightY = SDL_GetGamepadAxis(g_gamepad, SDL_GAMEPAD_AXIS_RIGHTY);
-            gamepad.leftTrigger = SDL_GetGamepadAxis(g_gamepad, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
-            gamepad.rightTrigger = SDL_GetGamepadAxis(g_gamepad, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
+            gamepad.leftX = g_pad.axis[SDL_GAMEPAD_AXIS_LEFTX];
+            gamepad.leftY = g_pad.axis[SDL_GAMEPAD_AXIS_LEFTY];
+            gamepad.rightX = g_pad.axis[SDL_GAMEPAD_AXIS_RIGHTX];
+            gamepad.rightY = g_pad.axis[SDL_GAMEPAD_AXIS_RIGHTY];
+            gamepad.leftTrigger = g_pad.axis[SDL_GAMEPAD_AXIS_LEFT_TRIGGER];
+            gamepad.rightTrigger = g_pad.axis[SDL_GAMEPAD_AXIS_RIGHT_TRIGGER];
             return gamepad;
         }
 
@@ -267,14 +371,23 @@ namespace wii::video
                 SDL_CloseGamepad(g_gamepad);
                 g_gamepad = nullptr;
             }
+            // The Toy Box first (docs/runtime/wii/ios.md): an event it used is not the game's.
+            if (ToyboxHandleEvent(event))
+                continue;
             glyphs::OnEvent(event, g_gamepad);
             portal::HandleEvent(event);
         }
+        ReadPad();
         remote::First().SetHostButtons(HostButtons());
         remote::First().SetHostKeyboard(HostKeyboard());
         remote::First().SetHostGamepad(HostGamepad());
+        ToyboxUpdate();
         return true;
     }
+
+    SDL_Window* Window() { return g_window; }
+
+    void SetInputSettings(const RuntimeSettings* settings) { g_settings = settings; }
 
     void Show(const uint8_t* base, uint32_t address)
     {
