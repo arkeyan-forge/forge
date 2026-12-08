@@ -9,6 +9,7 @@
 #include "host/collection/search.h"
 #include "host/collection/upgrades.h"
 #include "host/toybox.h"
+#include "host/toybox_host.h"
 #include "host/portal.h"
 #include "host/toybox_link.h"
 #include "host/toybox/grid.h"
@@ -247,7 +248,7 @@ namespace toybox
     {
     public:
         // --- Data ------------------------------------------------------------------------------------------------------
-        std::string game = ARKEYAN_GAME_ID; // the game this runtime is built for ("ssa", "giants")
+        std::string game = ToyboxGameId(); // the game this runtime runs ("ssa", "giants")
         int LevelCap() const { return figures::LevelCap(game); } // the level cap of that game: 10 or 15
         std::string UpgradeLanguage() const; // the upgrades' texts: the running game's language
         // The hats of that game for the hat picker (0 first: none), empty when the catalogue lists none (Spyro's

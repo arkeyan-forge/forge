@@ -15,6 +15,7 @@
 #include "host/portal_backend.h"
 #include "host/profiles.h"
 #include "host/toybox.h"
+#include "host/toybox_host.h"
 #include "host/toybox/look.h"
 #include "host/toybox/split_icon.h"
 #include "host/toybox/stats_rows.h"
@@ -590,7 +591,7 @@ namespace toybox
             {
                 uint16_t shown = variant != 0 ? variant : collection::VariantFor(*toy, kind);
                 image = collection::TrapPicture(
-                    *toy, shown, villain, collection::PortraitPath(ARKEYAN_GAME_ID, *toy, shown));
+                    *toy, shown, villain, collection::PortraitPath(ToyboxGameId(), *toy, shown));
                 if (!image.Empty())
                 {
                     image = collection::Resize(image, 128, 128);
@@ -598,7 +599,7 @@ namespace toybox
                 }
             }
             if (image.Empty())
-                image = collection::Portrait(ARKEYAN_GAME_ID, toy, kind, 128, variant);
+                image = collection::Portrait(ToyboxGameId(), toy, kind, 128, variant);
             return g_icons.emplace(key, std::move(image)).first->second;
         }
 
@@ -691,7 +692,7 @@ namespace toybox
         {
             if (toy == nullptr)
                 return false;
-            std::string path = collection::BestPicturePath(ARKEYAN_GAME_ID, *toy, variant);
+            std::string path = collection::BestPicturePath(ToyboxGameId(), *toy, variant);
             if (path.find("/artworks/") == std::string::npos)
                 return false;
             return PictureAt(path, center, box, backing);
@@ -1601,7 +1602,7 @@ namespace toybox
                                         : of->category == Category::MagicItem || of->category == Category::Adventure
                                             ? std::to_string(100 + int(of->category))
                                             : std::to_string(int(of->element))),
-                    [of] { return collection::ElementIconPath(ARKEYAN_GAME_ID, *of); });
+                    [of] { return collection::ElementIconPath(ToyboxGameId(), *of); });
             };
             const std::string& elementIcon = elementIconOf(toy);
             if (lower != nullptr && lower->element != toy->element)
@@ -1613,11 +1614,10 @@ namespace toybox
                 Disc(element, size * 2 / 3, ColourOf(toy));
             // A made creation crystal: its class (the toy itself has none).
             const std::string& typeIcon =
-                battleClass != 0
-                    ? cached("c" + std::to_string(battleClass),
-                          [battleClass] { return collection::ClassIconPath(ARKEYAN_GAME_ID, battleClass); })
-                    : cached("t" + std::to_string(typed->type),
-                          [typed] { return collection::TypeIconPath(ARKEYAN_GAME_ID, *typed); });
+                battleClass != 0 ? cached("c" + std::to_string(battleClass),
+                                       [battleClass] { return collection::ClassIconPath(ToyboxGameId(), battleClass); })
+                                 : cached("t" + std::to_string(typed->type),
+                                       [typed] { return collection::TypeIconPath(ToyboxGameId(), *typed); });
             PictureAt(typeIcon, ImVec2(element.x, element.y + step), size, false);
         }
 
@@ -4502,8 +4502,7 @@ namespace toybox
         g_mono = io.Fonts->AddFontDefaultBitmap();
         imgui_software::Init();
         // The one accent: the running game's colour (Arkeyan Launcher's), readable on the panels.
-        const GameInfo* info = FindGame(ARKEYAN_GAME_ID);
-        Look::SetAccent(info != nullptr ? info->glow : GameInfo{}.glow);
+        Look::SetAccent(::game::Current().info.glow);
         return g_bold != nullptr && g_black != nullptr && g_display != nullptr && g_title != nullptr;
     }
 

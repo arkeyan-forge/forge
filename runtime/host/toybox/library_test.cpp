@@ -1,0 +1,134 @@
+// Checks the Toy Box built as a library without the Xbox host (ArkeyanToybox and its default host, no ArkeyanRuntime):
+// its open key opens it, and a place from it reaches the portal's functions (a fake emulated portal here).
+// usage: ArkeyanToyboxLibraryTest (SDL's dummy video; scratch folders from ARKEYAN_TEST_DIR or the temp folder)
+#include "host/portal.h"
+#include "host/portal_backend.h"
+#include "host/toybox.h"
+#include "host/toybox_host.h"
+#include <SDL3/SDL.h>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace
+{
+    int g_checks = 0, g_failures = 0;
+
+#define CHECK(condition)                                                                                               \
+    do                                                                                                                 \
+    {                                                                                                                  \
+        g_checks++;                                                                                                    \
+        if (!(condition))                                                                                              \
+        {                                                                                                              \
+            fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #condition);                                               \
+            g_failures++;                                                                                              \
+        }                                                                                                              \
+    } while (0)
+
+    std::vector<std::string> g_placed;
+    std::string g_folder;
+
+    void Key(SDL_Keycode key, bool down)
+    {
+        SDL_Event event{};
+        event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        event.key.key = key;
+        event.key.scancode = SDL_GetScancodeFromKey(key, nullptr);
+        event.key.down = down;
+        ToyboxHandleEvent(event);
+    }
+}
+
+// The host's game: this test's.
+const char* ToyboxGameId() { return "test"; }
+
+// A fake emulated portal: the Toy Box's places land in g_placed.
+void PortalSetKeepRealCopies(bool) {}
+std::vector<PortalRealChoice> PortalRealChoices() { return {}; }
+void PortalChooseReal(const std::string&, bool) {}
+uint64_t PortalRealWriteFailures() { return 0; }
+bool PortalKeepsRealCopies() { return false; }
+bool PortalIsConnected() { return true; }
+int PortalPlaceFigure(const std::string& path)
+{
+    g_placed.push_back(path);
+    return int(g_placed.size()) - 1;
+}
+int PortalPlaceFigureAt(const std::string& path, int) { return PortalPlaceFigure(path); }
+bool PortalReplaceFigures(const std::vector<PortalFigureChange>& changes)
+{
+    for (const PortalFigureChange& change : changes)
+        if (!change.path.empty())
+            g_placed.push_back(change.path);
+    return true;
+}
+void PortalRemoveFigure(int) {}
+void PortalPlaceNextFigure() {}
+void PortalRemoveAllFigures() { g_placed.clear(); }
+void PortalSetHotkeys(int, int) {}
+bool PortalIsEmulated() { return true; }
+bool PortalIsMixed() { return false; }
+bool PortalSlotIsReal(int) { return false; }
+std::string PortalSlotFigure(int slot)
+{
+    return slot >= 0 && slot < int(g_placed.size()) ? g_placed[size_t(slot)] : std::string();
+}
+std::string PortalSessionFolder() { return g_folder; }
+bool PortalSeatWritable(int) { return true; }
+PortalSlotSeen PortalSeen(int) { return {}; }
+PortalLightState PortalLight() { return {}; }
+uint64_t PortalResets() { return 0; }
+bool PortalLogEnabled() { return false; }
+int PortalOnlineSlot(int, int) { return -1; }
+bool LoadFigure(const std::string&, FigureData&) { return false; }
+
+int main()
+{
+    const char* base = getenv("ARKEYAN_TEST_DIR");
+    std::filesystem::path scratch =
+        std::filesystem::path(base != nullptr ? base : std::filesystem::temp_directory_path().string()) /
+        "arkeyan-toybox-library-test";
+    std::error_code error;
+    std::filesystem::remove_all(scratch, error);
+    std::filesystem::create_directories(scratch / "collection");
+    g_folder = scratch.string();
+    // Scratch folders only: never the player's collection, settings or saves.
+    SDL_setenv_unsafe("ARKEYAN_COLLECTION", (scratch / "collection").string().c_str(), 1);
+    SDL_setenv_unsafe("ARKEYAN_SAVE_DIR", scratch.string().c_str(), 1);
+    SDL_setenv_unsafe("ARKEYAN_SETTINGS", (scratch / "settings.ini").string().c_str(), 1);
+    SDL_setenv_unsafe("ARKEYAN_LAUNCHER_INI", (scratch / "launcher.ini").string().c_str(), 1);
+    SDL_setenv_unsafe("ARKEYAN_DATA", (scratch / "data").string().c_str(), 1);
+    SDL_setenv_unsafe("ARKEYAN_TOYBOX_SCRIPT", "place=figure.bin:0", 1);
+    // The offscreen driver needs OpenGL for a window; the Toy Box draws on the CPU.
+    SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+    if (!SDL_Init(SDL_INIT_VIDEO))
+    {
+        fprintf(stderr, "SKIP: no video (%s)\n", SDL_GetError());
+        return 77;
+    }
+    SDL_Window* window = SDL_CreateWindow("toybox", 1280, 720, 0);
+    if (window == nullptr)
+        fprintf(stderr, "no window: %s\n", SDL_GetError());
+    CHECK(window != nullptr);
+
+    ToyboxInit(window);
+    CHECK(!ToyboxOverlayOpen());
+    Key(SDLK_F6, true);
+    Key(SDLK_F6, false);
+    CHECK(ToyboxOverlayOpen());
+
+    ToyboxUpdate();
+    CHECK(g_placed.size() == 1 && g_placed[0] == "figure.bin");
+
+    Key(SDLK_ESCAPE, true);
+    Key(SDLK_ESCAPE, false);
+    CHECK(!ToyboxOverlayOpen());
+
+    SDL_DestroyWindow(window);
+    SDL_Quit();
+    std::filesystem::remove_all(scratch, error);
+    printf("%d checks, %d failures\n", g_checks, g_failures);
+    return g_failures == 0 ? 0 : 1;
+}
