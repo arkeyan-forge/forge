@@ -1,6 +1,6 @@
 # The multithreaded renderer, caches and performance findings
 
-> **Purpose:** how is the host renderer threaded and cached, and what did the performance work find? · **Status:** current (2026-11-14) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [TrapTeam]
+> **Purpose:** how is the host renderer threaded and cached, and what did the performance work find? · **Status:** current (2026-12-08) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [TrapTeam]
 
 Code: [`gpu/worker.cpp`](../../../runtime/gpu/worker.cpp), [`gpu/gpu.cpp`](../../../runtime/gpu/gpu.cpp), [`gpu/draw.cpp`](../../../runtime/gpu/draw.cpp),
 [`gpu/buffer_cache.cpp`](../../../runtime/gpu/buffer_cache.cpp), [`d3d/render.cpp`](../../../runtime/d3d/render.cpp). Class **[Xbox]** (host renderer) with **[Lux]** cost drivers.
@@ -790,6 +790,20 @@ So the renderer is about 15 % cheaper (ring 45 %); on the Deck that should be ab
 there). It does not make the Deck hold 60 in that view: renderer and guest code are still ~19-20 ms there, and the GPU
 thread (71 % busy, recording 9 ms) comes next. Leads [?]: `DrawDesc` is 2768 bytes, cleared in `PrepareDraw` and copied
 again into the frame arena by `gpu::Draw` for every draw (~16 MB a frame at 3000 draws; building it in the arena saves
-the copy but races a present from another producer recycling the chunk); one ring lock for all of a draw's
-`GpuRegister` reads (~25 a draw, the lock ~2 % of the thread); the draw translation off the render thread (above).
+the copy but races a present from another producer recycling the chunk); the draw translation off the render thread
+(above).
+
+`PrepareDraw` reads its ~25 registers under one ring lock (`d3d::GpuRegisters` of a list) and `PrepareVertices` a
+stream's two fetch words in one call, instead of a lock for each register (2026-12-08). On Windows (Ryzen 7 5700X,
+Radeon RX 7600, D3D12), SSA `level_027` at 60, scale 1, ~1790 draws, `tools/perf/game_perf.sh` with `FALLBACK=0`,
+before and after runs alternated on the same kit build, window 65-95 s:
+
+| Runtime | work mean, ms a frame (each run) | renderer, ms (`[perf]`) |
+|---|---|---|
+| before | 8.24, 7.89, 7.96, 8.10, 9.03 (median 8.10) | 4.4, 4.1, 4.1, 4.2, 4.8 |
+| one lock | 7.70, 7.57, 7.77, 7.66, 7.63 (median 7.66) | 3.9, 3.8, 4.0, 3.9, 3.9 |
+
+A loop of the same costs on that PC: 25 lock round trips a draw 0.36 ms a frame at 1800 draws, the arena copy of the
+2768-byte `DrawDesc` 0.17 ms, its clear 0.04 ms; the two last were left as they are. Every run with one lock is
+faster than every run before it: about 0.4 ms of the 8 a frame, 7 % of the renderer. The Deck has not been measured.
 

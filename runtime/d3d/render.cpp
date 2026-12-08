@@ -1198,23 +1198,46 @@ namespace
                     "draw's targets: a host target of its own\n",
                     slot, surfaces[slot], (unsigned long long)keys[slot]);
         }
-        uint32_t colorMask = GpuRegister(device, Reg::RB_COLOR_MASK);
+        // The draw's registers, read under one ring lock: a lock for each of them was ~7 % of the renderer's time.
+        enum : uint32_t
+        {
+            ColorMask,
+            BlendControl,
+            BlendFactor = BlendControl + 4,
+            DepthControl = BlendFactor + 4,
+            StencilRef,
+            Mode,
+            PolyOffset, // front scale and offset, then back
+            DepthInfo = PolyOffset + 4,
+            Viewport, // x scale and offset, y, z
+            Vte = Viewport + 6,
+            ColorControl,
+            AlphaRef,
+            Booleans, // vertex, then pixel shader
+            RegisterSlots = Booleans + 2
+        };
+        static constexpr auto Registers = std::to_array<uint32_t>({ Reg::RB_COLOR_MASK, Reg::RB_BLENDCONTROL0, 0x2209,
+            0x220A, 0x220B, Reg::RB_BLEND_RED, 0x2106, 0x2107, 0x2108, Reg::RB_DEPTHCONTROL, Reg::RB_STENCILREFMASK,
+            Reg::PA_SU_SC_MODE_CNTL, 0x2380, 0x2381, 0x2382, 0x2383, Reg::RB_DEPTH_INFO, 0x210F, 0x2110, 0x2111, 0x2112,
+            0x2113, 0x2114, Reg::PA_CL_VTE_CNTL, Reg::RB_COLORCONTROL, Reg::RB_ALPHA_REF, 0x4900, 0x4904 });
+        static_assert(Registers.size() == RegisterSlots);
+        uint32_t regs[RegisterSlots];
+        GpuRegisters(device, Registers, regs);
+        const uint32_t colorMask = regs[ColorMask];
         // A target the pixel shader does not write (every target without one) is masked: it keeps its contents.
         g_drawColorOutputs = ps != nullptr ? ps->colorOutputs : 0;
-        const uint32_t blendRegisters[4] = { Reg::RB_BLENDCONTROL0, 0x2209, 0x220A, 0x220B };
         for (uint32_t i = 0; i < gpu::MaxRenderTargets; i++)
         {
             gpu::Texture* target = TargetFor(device, Read32(device + Device::RenderTargets + i * 4), false);
             if (target == nullptr)
                 break;
             draw.colorTargets[i] = target;
-            draw.blend[i] = BlendFor(
-                GpuRegister(device, blendRegisters[i]), d3d::TargetWriteMask(colorMask, g_drawColorOutputs, i));
+            draw.blend[i] = BlendFor(regs[BlendControl + i], d3d::TargetWriteMask(colorMask, g_drawColorOutputs, i));
             draw.colorTargetCount++;
         }
         draw.targetClamps = d3d::TargetClamps(formats, std::min(draw.colorTargetCount, surfaceCount));
         for (uint32_t i = 0; i < 4; i++)
-            draw.blendFactor[i] = std::bit_cast<float>(GpuRegister(device, Reg::RB_BLEND_RED + i));
+            draw.blendFactor[i] = std::bit_cast<float>(regs[BlendFactor + i]);
         // ARKEYAN_LOG_SHADER=<hex hash>: says once where a pixel shader is first used (a test aid for shaders built at run time).
         static const uint64_t logShader = arkeyanenv::Get("ARKEYAN_LOG_SHADER") != nullptr
                                               ? strtoull(arkeyanenv::Get("ARKEYAN_LOG_SHADER"), nullptr, 16)
@@ -1245,12 +1268,12 @@ namespace
             }
 
         // Depth, stencil and rasteriser state.
-        uint32_t depthControl = GpuRegister(device, Reg::RB_DEPTHCONTROL);
+        uint32_t depthControl = regs[DepthControl];
         draw.depthStencil.depthEnabled = (depthControl >> 1) & 1;
         draw.depthStencil.depthWrite = (depthControl >> 2) & 1;
         draw.depthStencil.depthFunction = xenos::Compare((depthControl >> 4) & 7);
         draw.depthStencil.stencilEnabled = depthControl & 1;
-        uint32_t stencilRef = GpuRegister(device, Reg::RB_STENCILREFMASK);
+        uint32_t stencilRef = regs[StencilRef];
         draw.depthStencil.stencilReference = uint8_t(stencilRef);
         draw.depthStencil.stencilReadMask = uint8_t(stencilRef >> 8);
         draw.depthStencil.stencilWriteMask = uint8_t(stencilRef >> 16);
@@ -1263,7 +1286,7 @@ namespace
                 xenos::Compare((depthControl >> 20) & 7) }
                                     : draw.depthStencil.front;
 
-        uint32_t mode = GpuRegister(device, Reg::PA_SU_SC_MODE_CNTL);
+        uint32_t mode = regs[Mode];
         bool cullFront = mode & 1, cullBack = (mode >> 1) & 1;
         draw.raster.cullMode = cullFront && cullBack ? plume::RenderCullMode::NONE // both: nothing drawn; not handled
                                : cullFront           ? plume::RenderCullMode::FRONT
@@ -1297,9 +1320,9 @@ namespace
                 face = 1;
             if (face >= 0)
             {
-                float scale = std::bit_cast<float>(GpuRegister(device, 0x2380 + 2 * face));
-                float offset = std::bit_cast<float>(GpuRegister(device, 0x2381 + 2 * face));
-                offset *= (GpuRegister(device, Reg::RB_DEPTH_INFO) >> 16) & 1 ? float(1 << 19) : float(1 << 23);
+                float scale = std::bit_cast<float>(regs[PolyOffset + 2 * face]);
+                float offset = std::bit_cast<float>(regs[PolyOffset + 1 + 2 * face]);
+                offset *= (regs[DepthInfo] >> 16) & 1 ? float(1 << 19) : float(1 << 23);
                 draw.raster.depthBias = int32_t(std::ceil(std::fabs(offset))) * (offset < 0.0f ? -1 : 1);
                 draw.raster.slopeScaledDepthBias = scale / 16.0f * float(Scale());
                 static bool biasLogged = false;
@@ -1310,17 +1333,17 @@ namespace
                         "[render] polygon offset first used: frame %llu, pixel shader %016llX, slope scale %g, offset "
                         "%g\n",
                         (unsigned long long)g_frame, (unsigned long long)g_drawPixelShader, scale,
-                        std::bit_cast<float>(GpuRegister(device, 0x2381 + 2 * face)));
+                        std::bit_cast<float>(regs[PolyOffset + 1 + 2 * face]));
                 }
             }
         }
 
         // Viewport from the PA_CL_VPORT registers (screen = ndc * scale + offset).
-        auto regFloat = [&](uint32_t reg) { return std::bit_cast<float>(GpuRegister(device, reg)); };
-        float xScale = regFloat(0x210F), xOffset = regFloat(0x2110), yScale = regFloat(0x2111),
-              yOffset = regFloat(0x2112);
-        float zScale = regFloat(0x2113), zOffset = regFloat(0x2114);
-        uint32_t vte = GpuRegister(device, Reg::PA_CL_VTE_CNTL);
+        auto regFloat = [&](uint32_t slot) { return std::bit_cast<float>(regs[slot]); };
+        float xScale = regFloat(Viewport), xOffset = regFloat(Viewport + 1), yScale = regFloat(Viewport + 2),
+              yOffset = regFloat(Viewport + 3);
+        float zScale = regFloat(Viewport + 4), zOffset = regFloat(Viewport + 5);
+        uint32_t vte = regs[Vte];
         const gpu::TextureDesc& size = gpu::Desc(sizeTarget);
         const bool frame = IsFrameTexture(size);
         const d3d::AxisScale targetScale = TargetScale(size);
@@ -1364,11 +1387,11 @@ namespace
         draw.scissor = plume::RenderRect(scissor.left, scissor.top, scissor.right, scissor.bottom);
 
         // Alpha test (XenosRecomp clips alpha below the threshold).
-        uint32_t colorControl = GpuRegister(device, Reg::RB_COLORCONTROL);
+        uint32_t colorControl = regs[ColorControl];
         if ((colorControl >> 3) & 1)
         {
             draw.specConstants |= gpu::SpecConstant::AlphaTest;
-            draw.alphaThreshold = regFloat(Reg::RB_ALPHA_REF);
+            draw.alphaThreshold = regFloat(AlphaRef);
         }
 
         // Textures (fetch constants).
@@ -1436,8 +1459,7 @@ namespace
                         g_frameFrameRead = true;
                 }
 
-        draw.booleans = (GpuRegister(device, 0x4900) & 0xFFFF) | (GpuRegister(device, 0x4904) & 0xFFFF)
-                                                                     << 16; // bool constants
+        draw.booleans = (regs[Booleans] & 0xFFFF) | (regs[Booleans + 1] & 0xFFFF) << 16; // bool constants
 
         // Point sprites: SQ_PROGRAM_CNTL.param_gen (bit 18) puts the point coordinate in pixel shader register
         // SQ_CONTEXT_MISC.param_gen_pos (bits 8-15). Both come from the pixel shader's own header: the device's shadows of
@@ -1596,9 +1618,10 @@ namespace
                 {
                     // Stream s fetches through vertex fetch constant 95 - s.
                     stride = uint32_t(g_memory.Read<uint8_t>(device + Device::StreamStrides + stream)) * 4;
-                    uint32_t fetch = 0x4800 + (95 - stream) * 2;
-                    guest = PhysicalToGuest(GpuRegister(device, fetch) & ~3u);
-                    bytes = ((GpuRegister(device, fetch + 1) >> 2) & 0xFFFFFF) * 4;
+                    uint32_t fetch[2];
+                    GpuRegisters(device, 0x4800 + (95 - stream) * 2, 2, fetch);
+                    guest = PhysicalToGuest(fetch[0] & ~3u);
+                    bytes = ((fetch[1] >> 2) & 0xFFFFFF) * 4;
                 }
                 if (guest == 0 || stride == 0)
                     return false;

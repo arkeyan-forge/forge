@@ -6,6 +6,7 @@
 // itself (0x8213BBB8), past the device's shadow copies. The register writes in it are mirrored here: context registers
 // 0x2000-0x23FF, ALU constants 0x4000-0x47FF, fetch constants 0x4800-0x48BF, bool and loop constants 0x4900-0x4927.
 #include <cstdint>
+#include <span>
 #include <vector>
 
 namespace d3d
@@ -25,6 +26,8 @@ namespace d3d
     uint32_t GpuRegister(uint32_t device, uint32_t reg);
     // GpuRegister of `count` registers from `first`, into `values`.
     void GpuRegisters(uint32_t device, uint32_t first, uint32_t count, uint32_t* values);
+    // GpuRegister of each of `regs`, into `values`, under one lock (a lock per register was ~7 % of a draw's time).
+    void GpuRegisters(uint32_t device, std::span<const uint32_t> regs, uint32_t* values);
 
     // The 512 float constants (vertex then pixel shader) the same way, in the device's layout (big-endian), valid until
     // the next call. `version`: the same number as long as the content is the same; `groupVersions`: the same per group
