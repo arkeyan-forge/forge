@@ -1,6 +1,6 @@
 # The multithreaded renderer, caches and performance findings
 
-> **Purpose:** how is the host renderer threaded and cached, and what did the performance work find? · **Status:** current (2026-11-14) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [TrapTeam]
+> **Purpose:** how is the host renderer threaded and cached, and what did the performance work find? · **Status:** current (2026-12-08) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [TrapTeam]
 
 Code: [`gpu/worker.cpp`](../../../runtime/gpu/worker.cpp), [`gpu/gpu.cpp`](../../../runtime/gpu/gpu.cpp), [`gpu/draw.cpp`](../../../runtime/gpu/draw.cpp),
 [`gpu/buffer_cache.cpp`](../../../runtime/gpu/buffer_cache.cpp), [`d3d/render.cpp`](../../../runtime/d3d/render.cpp). Class **[Xbox]** (host renderer) with **[Lux]** cost drivers.
@@ -793,4 +793,55 @@ thread (71 % busy, recording 9 ms) comes next. Leads [?]: `DrawDesc` is 2768 byt
 again into the frame arena by `gpu::Draw` for every draw (~16 MB a frame at 3000 draws; building it in the arena saves
 the copy but races a present from another producer recycling the chunk); one ring lock for all of a draw's
 `GpuRegister` reads (~25 a draw, the lock ~2 % of the thread); the draw translation off the render thread (above).
+
+## Windows, Linux and the Steam Deck (2026-12-08) [SSA] [Giants] [SwapForce] [TrapTeam] [Lux] [Alchemy] [Xbox] [V]
+
+The Mac tables above have no counterpart on the machines players report as slow. One level of each game at limit 30
+and 60, scale 1 and 2: `tools/perf/game_perf.sh <game> <disc> <level> <fps> <out> --scale <1|2>` with `FALLBACK=0`
+(the limit held, so each number is what that limit costs), offscreen, vsync off, anisotropy 4, one game at a time,
+window 65-95 s of a 100 s run (Imaginators 115-145 s of 150 s). The split is the window's last `[perf]` lines; "work"
+is the render thread from one flip to the next swap without the vblank wait (`tools/perf/frames.py`). The load is
+Windows' CPU use and run queue (threads ready to run, `typeperf`), averaged over the window; with no game running the PC sat at
+20-25 %. Runs taken beside another build (CPU 65-76 %) were run again.
+
+**Windows**: Ryzen 7 5700X (8 cores, 16 threads), Radeon RX 7600, D3D12, Windows 11 24H2; the runtime of `496157f`.
+
+| Game, level (draws) | Limit, scale | fps | Work median / p95, ms | Render thread: renderer + guest, ms | GPU thread busy | CPU %, run queue |
+|---|---|---|---|---|---|---|
+| Giants `level_213_tutotial` (549-555) | 30, 1 | 30.0 | 4.7 / 6.3 | 1.5 + 3.6 | 4 % | 43, 0.0 |
+| | 30, 2 | 30.0 | 4.2 / 6.2 | 1.4 + 3.4 | 4 % | 39, 0.3 |
+| | 60, 1 | 60.0 | 4.0 / 5.9 | 1.2 + 2.9 | 7 % | 39, 0.0 |
+| | 60, 2 | 60.0 | 3.9 / 5.9 | 1.2 + 2.8 | 7 % | 39, 0.0 |
+| SSA `level_027` (1786) | 30, 1 | 30.0 | 10.7 / 14.0 | 5.5 + 5.2 | 29 % | 43, 0.0 |
+| | 30, 2 | 29.9 | 10.3 / 13.7 | 5.7 + 5.3 | 31 % | 40, 0.0 |
+| | 60, 1 | 60.0 | 8.0 / 9.2 | 4.1 + 3.8 | 47 % | 13, 0.0 |
+| | 60, 2 | 60.0 | 8.1 / 9.2 | 4.1 + 3.9 | 47 % | 13, 0.0 |
+| Swap Force `barrens/brn2` (1940-2000) | 30, 1 | 30.0 | 16.6 / 16.6 | 3.9 + 12.7 | 9 % | 27, 0.0 |
+| | 30, 2 | 30.0 | 16.6 / 17.0 | 3.9 + 12.7 | 9 % | 29, 0.0 |
+| | 60, 1 | 60.0 | 16.6 / 16.8 | 3.8 + 12.9 | 17 % | 28, 0.0 |
+| | 60, 2 | 60.0 | 16.6 / 16.8 | 4.7 + 12.0 | 23 % | 40, 0.0 |
+| Trap Team `level_313_tutorial` (1410) | 30, 1 | 30.0 | 16.6 / 16.6 | 3.2 + 13.5 | 8 % | 36, 0.0 |
+| | 30, 2 | 30.0 | 16.6 / 17.0 | 3.4 + 13.2 | 8 % | 38, 0.0 |
+| | 60, 1 | 60.0 | 16.6 / 16.8 | 3.4 + 13.3 | 17 % | 45, 0.0 |
+| | 60, 2 | 60.0 | 16.6 / 16.6 | 3.4 + 13.3 | 16 % | 46, 0.0 |
+| SuperChargers | - | not measured | | | | |
+| Imaginators `level_508` (1010) | 30, 1 | 30.0 | 16.6 / 16.7 | 2.4 + 14.3 | 7 % | 27, 0.0 |
+| | 30, 2 | 30.0 | 16.6 / 16.7 | 2.3 + 14.3 | 7 % | 26, 0.0 |
+| | 60, 1 | 60.0 | 16.6 / 16.6 | 2.4 + 14.3 | 15 % | 30, 0.0 |
+| | 60, 2 | 60.0 | 16.6 / 17.0 | 2.3 + 14.3 | 14 % | 28, 0.0 |
+
+Every level holds both limits at both scales here, with the GPU thread at most half busy and no wait for the GPU (0.0 ms
+in every run): this PC is far from its limits. The Alchemy games' work reads 16.6 ms and their guest time 12-14 ms
+whatever the limit, because they wait for a blank in their own code (the swap wait, above); SSA's render thread needs
+8 ms a frame at 60, 4 of them in the renderer, about what the M1 Pro needed (5.9 + 6.2 at scale 2, "Where the frame
+goes"). SSA's `level_027` drew 1786 draws a frame in these runs, not the 3300-3950 of the Deck player's view.
+SuperChargers was left out: a new game reaches its first zone only after ~330-400 s (470 s a run), and no Academy save
+was at hand for `SAVE_SEED`.
+
+**Linux PC**: not measured. **Steam Deck**: not measured.
+
+`game_perf.sh` on Windows (Git Bash): `uptime` and `ps -M` do not exist there, so the start and end load lines hold
+`typeperf`'s CPU use and run queue instead and the per-thread CPU line is missing; the disc path is passed as a Windows
+path (a `/c/...` argument reached the game unchanged); SSA and Giants place a new Gill Grunt (`new:14`) instead of
+`private/figures/new_14.sky`, which a checkout may not have. `SAMPLE=1` stays macOS only.
 
