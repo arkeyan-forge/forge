@@ -335,6 +335,29 @@ namespace
         EXPECT(menu.list == first.list);
     }
 
+    void AnotherPlayersPage()
+    {
+        // Player 2 paused in co-op: the focus (a byte per player from _hasFocus) and the focused item (one per player
+        // from _focusItem) are player 2's.
+        World world;
+        const World::Page page = world.MakePage(100, 200, 3);
+        world.memory.SetByte(page.list + 0xD4, 0);
+        world.memory.SetByte(page.list + 0xD5, 1);
+        world.memory.Set(page.list + 0xB8, page.items[2]);
+        Reader reader(world.memory);
+        Menu menu;
+        const uint32_t lists[] = { page.list };
+        EXPECT(reader.Read(lists, menu));
+        EXPECT(menu.player == 1);
+        EXPECT(menu.page.focused == page.items[2]);
+
+        // Both have it: player 1's, as before.
+        world.memory.SetByte(page.list + 0xD4, 1);
+        EXPECT(reader.Read(lists, menu));
+        EXPECT(menu.player == 0);
+        EXPECT(menu.page.focused == page.items[0]);
+    }
+
     void NotAPage()
     {
         World world;
@@ -388,6 +411,7 @@ int main()
     ScaledPanel();
     CoveredPagesAreNotOnScreen();
     NewestPageWins();
+    AnotherPlayersPage();
     NotAPage();
     ItemsOffTheList();
     ScrollingList();

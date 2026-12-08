@@ -1,6 +1,6 @@
 // The pointer in the Juice menus (juice_menu.h; docs/runtime/xbox360/input.md, "Juice menus"): the reader on guest
-// memory, the lists found by a scan of the physical heap, and the focus moved by d-pad presses on player 1's
-// controller (host/input.h, PressButtons), as in Giants (games/giants/menus.cpp).
+// memory, the lists found by a scan of the physical heap, and the focus moved by d-pad presses on the controller of the
+// player whose menu it is (host/input.h, PressButtons), as in Giants (games/giants/menus.cpp).
 #include "game.h"
 #include "host/input.h"
 #include "host/mouse.h"
@@ -73,6 +73,7 @@ namespace
     // the main menu's).
     constexpr int64_t ScanGap = 2000, PlayScanGap = 10000; // ms
     std::atomic<int64_t> g_menuSeen{ -MenuGone };
+    constexpr const char* PlayerText[] = { "", ", player 2", ", player 3", ", player 4" };
 
     void Watch()
     {
@@ -114,8 +115,9 @@ namespace
             {
                 shownList = list;
                 shownItems = open ? menu.page.items.size() : 0;
-                fprintf(stderr, "[menu] page %08X: %zu items%s\n", list, shownItems,
-                    open && menu.page.scrolls ? ", a carousel" : "");
+                fprintf(stderr, "[menu] page %08X: %zu items%s%s\n", list, shownItems,
+                    open && menu.page.scrolls ? ", a carousel" : "",
+                    open && menu.player > 0 ? PlayerText[menu.player] : "");
                 for (size_t i = 0; i < shownItems; ++i)
                 {
                     const alchemymenu::Item& item = menu.page.items[i];
@@ -132,7 +134,7 @@ namespace
             pointer.clicks = read.clicks;
             if (const uint16_t buttons = driver.Step(pointer, open ? &menu.page : nullptr, now))
             {
-                PressButtons(buttons);
+                PressButtons(buttons, open ? menu.player : 0);
                 if (buttons == Button::A)
                     fprintf(stderr, "[menu] accept\n");
                 else
