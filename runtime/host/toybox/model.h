@@ -162,6 +162,11 @@ namespace toybox
         figures::FigureStats stats;
         bool dirty = false;
         int row = 0;
+        // A swapper's bottom (index in Model::figures, -1: none): it keeps its own upgrades, edited here too.
+        int bottom = -1;
+        figures::FigureStats bottomStats;
+        bool bottomDirty = false;
+        bool Changed() const { return dirty || bottomDirty; }
     };
 
     // The creation editor: rows 0 name, 1 class, 2 element, 3 level, then the creation's parameters
@@ -197,6 +202,7 @@ namespace toybox
         collection::UpgradeTable table;
         std::vector<UpgradeItem> items;
         int cursor = 0;
+        bool bottom = false; // a swapper's bottom's (StatsState::bottomStats)
     };
 
     // One line of the F3 menu's panel or of the Settings page.
@@ -583,7 +589,7 @@ namespace toybox
         void RunStats(Command command);
         void RunCreation(Command command);
         void SaveCreation();
-        void OpenUpgrades();
+        void OpenUpgrades(bool bottom = false);
         void RunUpgrades(Command command);
         void RunAdd(Command command);
         void RunName(Command command);

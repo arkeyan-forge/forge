@@ -457,7 +457,7 @@ namespace toybox
                   : screen == Screen::Achievements ? MainAchievements
                   : screen == Screen::Commands     ? MainSettings
                                                    : MainToyBox;
-        if ((screen == Screen::Stats || screen == Screen::Upgrades) && stats.dirty)
+        if ((screen == Screen::Stats || screen == Screen::Upgrades) && stats.Changed())
             SaveStats();
         OpenMenu();
         menuRow = row;
