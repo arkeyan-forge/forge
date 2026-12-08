@@ -6,6 +6,7 @@
 #include "sha256.h"
 #include "shader_cache_literals.h"
 #include "compile_budget.h"
+#include "movie_pass.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -325,6 +326,15 @@ static void TestGames(const fs::path& root)
     CHECK(MoviePassDone("51\n", 50));
     CHECK(!MoviePassDone("", 50));
     CHECK(MoviePassDone("3\n", 0));
+    // Android: the launcher starts the installed game from this request (movie pass); a line break in a value would
+    // forge another line, so it is refused.
+    CHECK(GameRunRequest("/w/out/a b.apk", "org.arkeyan.game.ssa", { "/sdcard/Arkeyan/disc.iso" },
+              { { "ARKEYAN_HEADLESS", "1" }, { "ARKEYAN_PRESS", "" } }, "/w/movies/exited.txt") ==
+          "apk /w/out/a b.apk\npackage org.arkeyan.game.ssa\nargument /sdcard/Arkeyan/disc.iso\nenvironment "
+          "ARKEYAN_HEADLESS=1\n"
+          "environment ARKEYAN_PRESS=\nexit_file /w/movies/exited.txt\n");
+    CHECK(GameRunRequest("x", "p", { "a\nenvironment X=1" }, {}, "e").empty());
+    CHECK(GameRunRequest("x", "p", {}, { { "A", "1\r" } }, "e").empty());
     // A program of the kit the antivirus stopped: the install says which, and what to do.
     CHECK(StartErrorHint(0, "XenosRecomp").empty());
     CHECK(StartErrorHint(225, "XenosRecomp").find("Windows Security blocked XenosRecomp") != std::string::npos);

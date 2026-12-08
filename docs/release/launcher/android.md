@@ -1,6 +1,6 @@
 # Android: the toolchain and the kit
 
-> **Purpose:** how the arm64 Android toolchain, kit, runtime and the games' APKs are built and checked, and what Android allows a launcher to run · **Status:** current (2026-12-08; first three steps of the Android port, launcher issue mflr0/Arkeyan-Launcher#302) · **Tags:** none (host product)
+> **Purpose:** how the arm64 Android toolchain, kit, runtime and the games' APKs are built and checked, and what Android allows a launcher to run · **Status:** current (2026-12-08; first steps of the Android port, the shaders, launcher issue mflr0/Arkeyan-Launcher#302) · **Tags:** none (host product)
 
 ## Why a toolchain inside the app
 An Android app with a current `targetSdk` (29 and later) may neither run nor load a file of its own data folder
@@ -15,6 +15,8 @@ under such names, shipped in the launcher's APK:
 | `liblld-gnu-ld.so` | lld | lld picks its flavour from the parts of its name between hyphens: `gnu` makes it `ld.lld`; clang reaches it with `-fuse-ld=lld --ld-path=<it>` |
 | `libarkeyan-builder.so` | Arkeyan-Builder | finds the others beside itself (`tools/arkeyan-builder/kit_programs.h`); the kit by `--kit` |
 | `libxenonrecomp.so` | XenonRecomp | |
+| `libxenosrecomp.so` | XenosRecomp | loads `libdxcompiler.so` beside itself (its `RUNPATH` is `$ORIGIN`) |
+| `libdxcompiler.so` | the DirectX Shader Compiler 1.8.2407 | a library, not a program; built from source ([The shaders](#the-shaders)) |
 
 The kit (`skylanders-kit-android-arm64.zip`, data only, downloaded like the desktop kits) holds what the compiler
 reads: the bionic sysroot of the NDK at API 28 (headers, `crt*.o`, the system libraries' stubs, libc++ and libc++abi
@@ -23,14 +25,13 @@ game configs, `ppc_context.h`, and the licences (the NDK's, the sysroot's and LL
 with LLVM exception, BSD and MIT parts; nothing GPL). It also holds each game's runtime and the games' Java code
 ([The game's APK](#the-games-apk)).
 
-Not yet in the kit (later steps of #302): XenosRecomp and the shader compiler (so a game's install on the device stops
-at its shaders), FFmpeg (Arkeyan-Builder is built with `ARKEYAN_FFMPEG=OFF`, so `--menu-music` fails), Racing's
+Not yet in the kit (later steps of #302): FFmpeg (Arkeyan-Builder is built with `ARKEYAN_FFMPEG=OFF`, so `--menu-music` fails), Racing's
 runtime.
 
 ## Building
-`tools/android/build.sh [toolchain] [tools] [kit] [app]` builds in the image of `tools/android/Dockerfile` (amd64: the
+`tools/android/build.sh [toolchain] [tools] [shaders] [kit] [app]` builds in the image of `tools/android/Dockerfile` (amd64: the
 NDK r30 compiler exists for x86-64 Linux only; emulated on Apple Silicon), with the NDK's CMake toolchain file,
-`android-28`, the static libc++. `ANDROID_DEPS` (default `private/android`) keeps the LLVM source and the build
+`android-28`, the static libc++. `ANDROID_DEPS` (default `private/android`) keeps the LLVM and DXC sources and the build
 folders; `KIT_GAMES` (default the six Xbox games) the games whose runtime the kit holds. Output in `dist/`: `arkeyan-android-toolchain-arm64/lib/arm64-v8a/` (and `.zip`) for the launcher's APK,
 `skylanders-kit-android-arm64.zip` (assembled inside the image: the Linux headers hold names that differ only in
 case, which a Mac's folder cannot keep side by side), and `arkeyan-toolchain-test.apk`.
@@ -138,3 +139,38 @@ its APK. `tools/android/apk_check.sh` has the SDK's `apksigner` (v2 and v3), `aa
 sample APK. On a device, `tools/android/build.sh apk` then `tools/android/apk_device_test.sh` make the APK there
 (`ArkeyanApkTest` built for the device packs the runtime-only build as `libgame.so`), install it, grant all files access
 and start it: the log in `/sdcard/Arkeyan` must end with `[check] PASS`.
+
+## The shaders
+Arkeyan-Builder's shader step runs XenosRecomp as on the desktops, with the `spirv` stream only (Vulkan). The desktop
+kits use `dxc-bin`'s prebuilt DirectX Shader Compiler, which has no Android build, so `build.sh shaders` builds the
+same version (1.8.2407, the tag's commit checked) from Microsoft's repository with the NDK: SPIR-V and DXIL code
+generation as upstream configures them, no DXBC converter, no tests; its tablegen programs are built natively with gcc
+on the way (`CROSS_TOOLCHAIN_FLAGS_NATIVE`). The NDK's libc++ rejects the `std::is_nothrow_constructible`
+specialisations of this older LLVM: `-Wno-invalid-specialization`. XenosRecomp is configured with
+`tools/android/dxc.cmake` in place of `dxc-bin`'s targets. About 12 minutes at `-j4` on an Apple Silicon Mac
+(emulated amd64); `libdxcompiler.so` is 24 MB stripped, `libxenosrecomp.so` 0.6 MB. The shader cache's key covers the
+compiler library (`ShaderCompilerFiles`, `kit_programs.h`).
+
+Results (2026-12-08, Spyro's Adventure's 1,122 disc shaders, Android 13 arm64 emulator, 4 cores): every shader
+translated, 20 s, 146 MB peak memory (the Mac's XenosRecomp: 2.9 s on an M5 Pro); each shader's SPIR-V is
+byte-identical to the Mac's (the cache entries differ only in their configuration key, which names the streams a build
+can make: the Mac's has Metal). Not yet measured on a handheld.
+
+**The movie shaders.** The desktops collect them by running the game headless with `ARKEYAN_DUMP_SHADERS`
+(`AddMovieShaders`); an app cannot run another app, so on Android the launcher runs it. After the first link,
+Arkeyan-Builder writes `movies/run.txt` in its work folder and emits `@run-game <that file>`, one item per line:
+
+| Line | The launcher |
+|---|---|
+| `apk <path>` | installs it (the player's first "Install" tap) |
+| `package <name>` | starts its `StartActivity` with the extras below |
+| `argument <value>` | the `arguments` string array, in order |
+| `environment NAME=value` | the `environment` string array (`GameActivity` sets only `ARKEYAN_` and `SDL_` names) |
+| `exit_file <path>` | the `exit_file` string; the game creates it when it ends |
+
+The paths are under the work folder, which the game reaches only in the shared Arkeyan folder: the launcher keeps it
+there. Arkeyan-Builder waits up to 15 minutes for the game's log (`movies/runtime.log`: the install tap and, on a first
+start, the storage grant come first), then runs the same clock as the desktops on it, ends the game with a `quit` line
+in its press file and waits up to 30 s for the exit file. Then it translates, compiles and links again and emits
+`@done <apk>`: the launcher installs that APK (the second tap). Not yet tried on a device: it needs the launcher's side
+(mflr0/Arkeyan-Launcher#482).

@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace arkeyan_builder
@@ -14,6 +15,25 @@ namespace arkeyan_builder
     // The first word of the @warn event of a short movie pass that still installed the game (game.txt movie_short=warn);
     // the launcher tells the player with its own words.
     constexpr const char* MoviesIncomplete = "movies-incomplete";
+
+    // Android: the movie pass's run of the game, which the launcher installs and starts (@run-game): one item per line,
+    // "apk", "package", "argument", "environment NAME=value", "exit_file" (the game writes it when it ends). Empty when
+    // a value holds a line break.
+    inline std::string GameRunRequest(const std::string& apk, const std::string& package,
+        const std::vector<std::string>& arguments, const std::vector<std::pair<std::string, std::string>>& environment,
+        const std::string& exitFile)
+    {
+        std::string text = "apk " + apk + "\npackage " + package + "\n";
+        for (const std::string& argument : arguments)
+            text += "argument " + argument + "\n";
+        for (const auto& [name, value] : environment)
+            text += "environment " + name + "=" + value + "\n";
+        text += "exit_file " + exitFile + "\n";
+        size_t lines = 3 + arguments.size() + environment.size();
+        if (std::count(text.begin(), text.end(), '\n') != std::ptrdiff_t(lines) || text.find('\r') != std::string::npos)
+            return {};
+        return text;
+    }
 
     class MoviePassClock
     {

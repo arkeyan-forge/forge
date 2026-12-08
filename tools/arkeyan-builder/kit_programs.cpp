@@ -19,4 +19,18 @@ namespace arkeyan_builder
             return self / NativeLibraryName(program);
         return kit / "bin" / (program + exeSuffix);
     }
+
+    std::vector<fs::path> ShaderCompilerFiles(ProgramLayout layout, const fs::path& kit, const fs::path& self)
+    {
+        if (layout == ProgramLayout::NativeLibraries)
+            return { self / NativeLibraryName("dxcompiler") };
+        std::vector<fs::path> files;
+        for (const auto& entry : fs::directory_iterator(kit / "bin"))
+        {
+            std::string name = entry.path().filename().string();
+            if (name.find("XenonRecomp") == std::string::npos && name.find("XenosRecomp") == std::string::npos)
+                files.push_back(entry.path());
+        }
+        return files;
+    }
 }
