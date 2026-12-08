@@ -718,10 +718,12 @@ checkpoints that followed were equal.
 pads by frame number, so a frame skipped by a longer delay repeats the last pad sent and the pad of a frame that falls
 on one already sent is dropped; both games read the same pads for every frame. Every 30 frames the worst of the last
 three round trips sets it (one frame more at once, one less after five calm checks); waits add one frame at most (a
-slower PC's waits would not be helped by more delay). The delay goes up to 15 frames (`MaxInputDelay`, about 470 ms of
-round trip at 60 FPS). Each Frames packet also resends every frame the other side has not acknowledged, at most 32
-(`MaxFramesInFlight`); an acknowledgement takes a whole round trip, so this window, not the delay, is what keeps a long
-link at full speed. With 8 frames for both (protocol 3), a 350 ms round trip at 60 FPS held each game about 7 s in 10
+slower PC's waits would not be helped by more delay). A drop that the waits undo sooner than the calm it took doubles
+the calm the next drop needs (up to 40 checks), and a lower delay that holds 40 checks brings it back to five: a link
+whose jitter needs one frame more keeps it instead of going up and down at each burst (`JitterKeepsDelay`). The delay
+goes up to 15 frames (`MaxInputDelay`, about 470 ms of round trip at 60 FPS). Each Frames packet also resends every
+frame the other side has not acknowledged, at most 32 (`MaxFramesInFlight`); an acknowledgement takes a whole round
+trip, so this window, not the delay, is what keeps a long link at full speed. With 8 frames for both (protocol 3), a 350 ms round trip at 60 FPS held each game about 7 s in 10
 (a player's report: 40 FPS, the sound late); `ArkeyanNetplaySessionTest` (`LongRoundTrip`) covers it. Above 8 frames
 the round-trip chip's mark turns red (`OnlineChipLate`): the player's own presses come noticeably late.
 

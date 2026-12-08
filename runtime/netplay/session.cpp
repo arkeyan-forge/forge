@@ -384,7 +384,7 @@ namespace netplay
         return true;
     }
     // Every 30 frames: up by one at once when the round trip or the waits ask for it, down by one after five calm
-    // seconds. The worst of the last three round trips covers the jitter.
+    // checks, more after drops the waits undid. The worst of the last three round trips covers the jitter.
     void Session::AdaptDelay(uint64_t frame)
     {
         if (!m_config.adaptiveDelay || frame % 30 || frame == 0)
@@ -405,17 +405,29 @@ namespace netplay
         {
             ++m_localDelay;
             m_calmChecks = 0;
+            // A drop undone sooner than the calm it took: the lower delay brings the waits back, so the higher one is
+            // kept twice as long before the next try, 40 checks at most.
+            if (m_checksSinceDrop && m_checksSinceDrop <= m_calmNeeded)
+                m_calmNeeded = std::min<uint32_t>(m_calmNeeded * 2, 40);
+            m_checksSinceDrop = 0;
         }
         else if (wanted < m_localDelay && m_localDelay > 1)
         {
-            if (++m_calmChecks >= 5)
+            if (++m_calmChecks >= m_calmNeeded)
             {
                 --m_localDelay;
                 m_calmChecks = 0;
+                m_checksSinceDrop = 1;
             }
         }
         else
             m_calmChecks = 0;
+        // A lower delay that holds for 40 checks: the waits are gone, the next drop needs five calm checks again.
+        if (m_checksSinceDrop && m_localDelay == before && ++m_checksSinceDrop > 40)
+        {
+            m_calmNeeded = 5;
+            m_checksSinceDrop = 0;
+        }
         if (m_localDelay != before)
         {
             ++m_delayChanges;

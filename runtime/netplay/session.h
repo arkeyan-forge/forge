@@ -174,7 +174,7 @@ namespace netplay
         uint64_t m_peerFrame = 0, m_balanceSlows = 0;
         double m_advantage = 0, m_advantageSum = 0;
         uint32_t m_advantageCount = 0;
-        uint32_t m_localDelay = 0, m_calmChecks = 0;
+        uint32_t m_localDelay = 0, m_calmChecks = 0, m_calmNeeded = 5, m_checksSinceDrop = 0;
         uint64_t m_recentWaitMs = 0, m_delayChanges = 0;
         struct Second
         {
