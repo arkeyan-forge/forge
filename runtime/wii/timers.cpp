@@ -8,6 +8,7 @@
 #include "wii/ios.h"
 #include "wii/os.h"
 #include "ppc_recomp_shared.h"
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -26,6 +27,8 @@ namespace wii::os
         constexpr uint32_t RetraceInterrupt = 24; // the processor interface's VI interrupt
         constexpr auto RetracePeriod = std::chrono::nanoseconds(1000000000000ll / 59940);
         constexpr auto HidPeriod = std::chrono::milliseconds(1);
+        // Audio interrupts owed at most (48 ms of 3 ms buffers, past the device's reserve): a longer stall loses the rest.
+        constexpr uint32_t MostAudioDue = 16;
 
         struct Timers
         {
@@ -36,7 +39,7 @@ namespace wii::os
             std::atomic<bool> retracePending{ false };
             std::optional<Clock::time_point> audio;
             std::chrono::nanoseconds audioPeriod{ 0 };
-            std::atomic<bool> audioPending{ false };
+            std::atomic<uint32_t> audioDue{ 0 }; // interrupts owed to the processor
             Clock::time_point hid;
             std::atomic<bool> hidPending{ false };
             uint8_t* base = nullptr;
@@ -47,6 +50,17 @@ namespace wii::os
         {
             static Timers& timers = *new Timers; // its thread never ends
             return timers;
+        }
+
+        // One audio interrupt per event, the next posted after it: the DSP's resume, which the interrupt's frame posts,
+        // runs in between, so each interrupt gets the buffer AX mixed for it.
+        void PostAudio(uint8_t* base)
+        {
+            PostEvent([base] {
+                AudioInterrupt(base);
+                if (TheTimers().audioDue.fetch_sub(1) > 1)
+                    PostAudio(base);
+            });
         }
 
         void RunTimers()
@@ -86,16 +100,16 @@ namespace wii::os
                 }
                 if (timers.audio && *timers.audio <= now)
                 {
-                    *timers.audio += timers.audioPeriod;
-                    if (*timers.audio < now)
-                        *timers.audio = now + timers.audioPeriod; // far behind: no burst of buffers
-                    if (!timers.audioPending.exchange(true))
-                    {
-                        PostEvent([base] {
-                            TheTimers().audioPending = false;
-                            AudioInterrupt(base);
-                        });
-                    }
+                    // Every period passed is a buffer the device needs: none is skipped while the last event waits.
+                    uint32_t due = 0;
+                    for (; *timers.audio <= now && due < MostAudioDue; *timers.audio += timers.audioPeriod)
+                        due++;
+                    if (*timers.audio <= now)
+                        *timers.audio = now + timers.audioPeriod; // far behind (the host asleep): no longer burst
+                    const uint32_t owed = timers.audioDue.load();
+                    const uint32_t add = owed >= MostAudioDue ? 0 : std::min(due, MostAudioDue - owed);
+                    if (add != 0 && timers.audioDue.fetch_add(add) == 0)
+                        PostAudio(base);
                 }
                 if (timers.retrace && *timers.retrace <= now)
                 {

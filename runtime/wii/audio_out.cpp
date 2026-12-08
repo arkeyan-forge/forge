@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <atomic>
 #include <charconv>
+#include <chrono>
 #include <cstdio>
 #include <mutex>
 
@@ -13,10 +14,53 @@ namespace wii::audio_out
         std::mutex g_mutex;
         SDL_AudioStream* g_stream = nullptr;
         std::atomic<uint64_t> g_dropped{ 0 };
+        std::atomic<uint64_t> g_underruns{ 0 }; // device pulls the queue could not fill
+        std::atomic<bool> g_dry{ false };       // one since Play last looked
+        bool g_holding = false;                 // under g_mutex: the device paused until ReserveBytes are queued
+        // The [perf] line's window, under g_mutex.
+        struct Window
+        {
+            std::chrono::steady_clock::time_point start{};
+            uint64_t bytes = 0;
+            int queuedMin = 0, queuedMax = 0;
+            uint64_t dropped = 0, underruns = 0;
+        } g_window;
         float g_gain = 1.0f; // under g_mutex
         constexpr uint32_t BytesPerFrame = 4; // 16-bit stereo
         constexpr uint32_t MostQueuedBytes = SampleRate * BytesPerFrame / 1000 * MostQueuedMs;
+        constexpr uint32_t ReserveBytes = SampleRate * BytesPerFrame / 1000 * ReserveMs;
         constexpr size_t LargestBuffer = 4096; // AX's are 384 bytes; anything larger goes in pieces
+        constexpr auto PerfPeriod = std::chrono::seconds(5);
+
+        void SDLCALL Pulled(void*, SDL_AudioStream*, int additional, int)
+        {
+            if (additional > 0)
+            {
+                g_underruns++;
+                g_dry = true;
+            }
+        }
+
+        int Ms(int bytes) { return bytes * 1000 / int(SampleRate * BytesPerFrame); }
+
+        // Every 5 s, what the device got: the sound fed against the time passed, the queue's depth, what was lost.
+        void Measure(int queued)
+        {
+            const auto now = std::chrono::steady_clock::now();
+            Window& w = g_window;
+            if (w.start == std::chrono::steady_clock::time_point{})
+                w = { now, 0, queued, queued, g_dropped.load(), g_underruns.load() };
+            w.queuedMin = std::min(w.queuedMin, queued);
+            w.queuedMax = std::max(w.queuedMax, queued);
+            if (now - w.start < PerfPeriod)
+                return;
+            const uint64_t dropped = g_dropped.load(), underruns = g_underruns.load();
+            fprintf(stderr, "[perf] audio: %.2f s of sound in %.2f s, queued %d-%d ms, %llu underruns, %llu dropped\n",
+                double(w.bytes) / (SampleRate * BytesPerFrame), std::chrono::duration<double>(now - w.start).count(),
+                Ms(w.queuedMin), Ms(w.queuedMax), (unsigned long long)(underruns - w.underruns),
+                (unsigned long long)(dropped - w.dropped));
+            w = { now, 0, queued, queued, dropped, underruns };
+        }
     } // namespace
 
     void ToHost(const uint8_t* bigEndian, size_t bytes, int16_t* out)
@@ -46,7 +90,10 @@ namespace wii::audio_out
             return false;
         }
         SDL_SetAudioStreamGain(g_stream, g_gain);
-        SDL_ResumeAudioStreamDevice(g_stream);
+        SDL_SetAudioStreamGetCallback(g_stream, Pulled, nullptr);
+        g_window = {};
+        g_dry = false;
+        g_holding = true; // SDL opens it paused: Play starts it once the reserve is queued
         fprintf(stderr, "[audio] %s, 16-bit stereo at %u Hz\n", SDL_GetCurrentAudioDriver(), SampleRate);
         return true;
     }
@@ -79,17 +126,35 @@ namespace wii::audio_out
         std::lock_guard lock(g_mutex);
         if (g_stream == nullptr)
             return;
-        if (SDL_GetAudioStreamQueued(g_stream) >= int(MostQueuedBytes))
+        // The buffers come at the timers' pace, with the guest's and the timer thread's jitter: the device plays from
+        // a reserve, refilled after it ran dry (paused before this buffer goes in, or the device would take it alone).
+        // shortcut: the pace is not trimmed to the device's clock, so a drift between the two clocks costs one gap
+        // when the queue reaches the bottom or MostQueuedMs; pace from the queue (the Xbox 360 host's
+        // TargetQueuedFrames) if players still hear that.
+        if (g_dry.exchange(false) && !g_holding)
+        {
+            SDL_PauseAudioStreamDevice(g_stream);
+            g_holding = true;
+        }
+        const int queued = SDL_GetAudioStreamQueued(g_stream);
+        Measure(queued);
+        if (queued >= int(MostQueuedBytes))
         {
             g_dropped++;
             return;
         }
+        g_window.bytes += bytes;
         int16_t samples[LargestBuffer / 2];
         for (size_t at = 0; at < bytes; at += LargestBuffer)
         {
             const size_t piece = bytes - at < LargestBuffer ? bytes - at : LargestBuffer;
             ToHost(bigEndian + at, piece & ~size_t(1), samples);
             SDL_PutAudioStreamData(g_stream, samples, int(piece & ~size_t(1)));
+        }
+        if (g_holding && SDL_GetAudioStreamQueued(g_stream) >= int(ReserveBytes))
+        {
+            SDL_ResumeAudioStreamDevice(g_stream);
+            g_holding = false;
         }
     }
 
