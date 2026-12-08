@@ -13,6 +13,8 @@
 #include "wii/glyphs.h"
 #include "host/launcher.h"
 #include "host/portal.h"
+#include "host/settings.h"
+#include "host/toybox.h"
 #include "wii/executable.h"
 #include "wii/ios_nand.h"
 #include "wii/nand.h"
@@ -22,7 +24,6 @@
 #include "wii/memory_map.h"
 #include "wii/os.h"
 #include "wii/portal.h"
-#include <SDL3/SDL_keyboard.h>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -238,14 +239,23 @@ int main(int argc, char** argv)
         return stopEarly();
     g_base = base;
     wii::portal::Start();
-    // The add and clear keys every game shares ([input] key_toybox_add, key_toybox_clear), F7 and F8 when not set.
+    // The Toy Box's keys and pad shortcuts every game shares ([input] key_toybox, key_toybox_add, key_toybox_clear,
+    // pad_toybox...), as the Xbox host reads them. The pad's buttons are not remapped on the Wii host.
+    static RuntimeSettings settings;
     {
-        const auto key = [&config](const char* line, SDL_Scancode fallback) {
-            const SDL_Scancode set = SDL_GetScancodeFromName(GameSetting(config, "input", line).c_str());
-            return int(set != SDL_SCANCODE_UNKNOWN ? set : fallback);
-        };
-        PortalSetHotkeys(key("key_toybox_add", SDL_SCANCODE_F7), key("key_toybox_clear", SDL_SCANCODE_F8));
+        std::vector<std::string> warnings;
+        std::string settingsError;
+        char* program[] = { argv[0], nullptr };
+        if (!ParseSettings(
+                config, ARKEYAN_GAME_ID, [](const char* name) { return arkeyanenv::Get(name); }, 1, program, settings,
+                warnings, settingsError))
+            fprintf(stderr, "[settings] %s\n", settingsError.c_str());
+        for (const std::string& warning : warnings)
+            fprintf(stderr, "[settings] %s\n", warning.c_str());
+        settings.padMap = {};
     }
+    ToyboxSetKeys(settings.toyboxKeys, settings.toyboxTab);
+    wii::video::SetInputSettings(&settings);
     // The launcher's button pictures setting for this game, as the Xbox host reads it ([<game>.input] glyphs).
     wii::glyphs::Configure(GameSetting(config, std::string(ARKEYAN_GAME_ID) + ".input", "glyphs"));
     // The launcher's volume for this game, as the Xbox host reads it ([<game>.audio] volume).
@@ -253,6 +263,8 @@ int main(int argc, char** argv)
         wii::audio_out::VolumeOf(GameSetting(config, std::string(ARKEYAN_GAME_ID) + ".audio", "volume")));
     if (!wii::video::Start(ARKEYAN_WINDOW_TITLE, base))
         return stopEarly();
+    // Real portal: the seats are read-only. Not the F3 menu, nor opening by itself on the game's prompt (no game adapter).
+    ToyboxInit(wii::video::Window());
     // The game's first thread, on a host stack deep enough for the translated code's calls.
     PlatformStartThread(64 << 20, [base, entry] {
         wii::os::StartProcessor();

@@ -53,7 +53,15 @@ read is noted on the way (`PortalTraffic`, `host/portal_traffic.h`, shared with 
 `PortalLight` and `PortalResets`. No online play, mixed portal or copies of real toys on this host: those functions
 answer "none", and a real portal's seats are never changed. `ArkeyanWiiPortalSessionTest` checks restoration, slots,
 malformed files, startup overrides, creation, rewrites, the portal functions, the traffic and the keys in a scratch
-folder. The ioctls: 6 GetVersion
+folder. The Toy Box (`host/toybox.h`, the library `ArkeyanToybox` with `ArkeyanToyboxHost`'s defaults) runs over these
+functions: `ToyboxInit` after `wii::portal::Start` and the window, its keys and pad shortcuts from the launcher's
+`[input]` (`key_toybox*`, `pad_toybox*`, read by `ParseSettings`; the pad's buttons are not remapped on this host).
+`wii::video::Pump` gives it each event first (an event it used reaches nothing else), its pad shortcuts the first pad
+(`ToyboxFilterGamepad`), and calls `ToyboxUpdate`, which draws it with `gpu::SetOverlay` over either renderer; while it
+is open remote 1 and the Classic Controller get nothing from the keyboard or the pad. A real portal's seats are
+read-only; the launcher's Collection reaches it through `toybox.link`. No F3 menu and no opening by itself on the game's
+prompt. `ArkeyanWiiToyboxTest` sends its key through the pump and checks it opens, masks the game's input and places a
+figure into the session and `portal.txt`. The ioctls: 6 GetVersion
 (`0x00040001`, the only version the library takes); 0 GetDeviceChange (1536 bytes: for an attached portal one entry of
 68 bytes, its size, the device number 0, then the USB device, configuration, interface and two endpoint descriptors,
 each padded to 4 bytes, vendor `0x1430`, product `0x0150`, endpoints `0x81` in and `0x02` out; then `0xFFFFFFFF`): the

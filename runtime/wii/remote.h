@@ -85,6 +85,7 @@ namespace wii::remote
     public:
         // The host's buttons, from its input thread.
         void SetHostButtons(uint32_t buttons) { m_host.store(buttons, std::memory_order_relaxed); }
+        uint32_t HostButtons() const { return m_host.load(std::memory_order_relaxed); }
         void SetHostGamepad(const Gamepad& gamepad);
         void SetHostKeyboard(const KeyboardClassic& keyboard);
         uint32_t DeviceType() const { return 2; }

@@ -25,7 +25,8 @@ addresses in `games/<id>/addresses.h`).
   B 0x0400, A 0x0800, - 0x1000, Home 0x8000.
 
 The keyboard and the first host gamepad give remote 1's own buttons, the remote held upright, each time the window's
-events are read ([`runtime/wii/video.cpp`](../../../runtime/wii/video.cpp)); they add to the script's:
+events are read ([`runtime/wii/video.cpp`](../../../runtime/wii/video.cpp)), nothing while the Toy Box is open
+([ios.md](ios.md)); they add to the script's:
 
 | Remote | Keyboard | Gamepad |
 |---|---|---|

@@ -43,6 +43,7 @@ fences, tokens, back-pressure, shutdown and direct/queued rendering equivalence.
 queue and EFB checks without guest-memory mapping. `ArkeyanWiiRemoteTest`: remote 1's
 samples and the test script ([remotes.md](remotes.md)). `ArkeyanWiiHidTest`: USB HID descriptors and portal transfers ([ios.md](ios.md)).
 `ArkeyanWiiPortalSessionTest`: the launcher's portal state, startup figures and rewrites in a scratch folder ([ios.md](ios.md)).
+`ArkeyanWiiToyboxTest`: the Toy Box on the event pump: its key, the game's input held back, a place reaching `portal.txt` ([ios.md](ios.md)).
 `ArkeyanGxEfbTest`, `ArkeyanGxRasterTest`: the EFB's copies and
 the software renderer ([gx.md](gx.md#software-renderer)).
 `ArkeyanWiiRuntime <disc.rvz> <NAND folder>`: the boot, on the real disc (a scratch NAND folder for tests).
