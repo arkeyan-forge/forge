@@ -140,7 +140,8 @@ still use the real step. Measured on Windows (scripted runs, the slingshot aimed
 | `Bounce_Left` (aim 16.6, -21.0) | breaks (1 of 3 shots) | 0 of 48 | breaks on the first shot (2 runs) |
 | `Bounce_Right` (aim -16.6, the aim stepped up 0.7 at a time) | breaks in the first pass | 0 in 4 passes | breaks in the first pass (2 runs: at -19.6, at -21.0) |
 
-The other targets broke as before in the same sweeps (`Middle_Row_1` to `3`, both `Chompie`).
+The other targets broke as before in the same sweeps (`Middle_Row_1` to `3`, both `Chompie`); the bottom row was out of
+the sweeps' reach at both rates.
 Not checked [?]: other levels' triggers and moving bodies above 30 FPS (their boxes are now as at 30), Mac and Linux,
 online.
 
