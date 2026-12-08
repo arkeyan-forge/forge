@@ -1,6 +1,6 @@
 # Android: the toolchain and the kit
 
-> **Purpose:** how the arm64 Android toolchain, kit and runtime are built and checked, and what Android allows a launcher to run · **Status:** current (2026-12-08; first two steps of the Android port, launcher issue mflr0/Arkeyan-Launcher#302) · **Tags:** none (host product)
+> **Purpose:** how the arm64 Android toolchain, kit, runtime and the games' APKs are built and checked, and what Android allows a launcher to run · **Status:** current (2026-12-08; first three steps of the Android port, launcher issue mflr0/Arkeyan-Launcher#302) · **Tags:** none (host product)
 
 ## Why a toolchain inside the app
 An Android app with a current `targetSdk` (29 and later) may neither run nor load a file of its own data folder
@@ -20,18 +20,18 @@ The kit (`skylanders-kit-android-arm64.zip`, data only, downloaded like the desk
 reads: the bionic sysroot of the NDK at API 28 (headers, `crt*.o`, the system libraries' stubs, libc++ and libc++abi
 as static libraries), clang's own headers and the NDK's `libclang_rt.builtins` and `libunwind` under `clang/`, the
 game configs, `ppc_context.h`, and the licences (the NDK's, the sysroot's and LLVM's `NOTICE`/`LICENSE`: Apache-2.0
-with LLVM exception, BSD and MIT parts; nothing GPL).
+with LLVM exception, BSD and MIT parts; nothing GPL). It also holds each game's runtime and the games' Java code
+([The game's APK](#the-games-apk)).
 
-Not yet in the kit (later steps of #302): the runtime's libraries with their `compile.args`/`link.args` and ABI ids
-(forge #364; the runtime itself builds for Android, see [The runtime](#the-runtime)), XenosRecomp and the shader compiler, FFmpeg (Arkeyan-Builder is built with
-`ARKEYAN_FFMPEG=OFF`, so `--menu-music` fails). An app may not run or load what it links either: the game becomes an
-APK of its own (#364).
+Not yet in the kit (later steps of #302): XenosRecomp and the shader compiler (so a game's install on the device stops
+at its shaders), FFmpeg (Arkeyan-Builder is built with `ARKEYAN_FFMPEG=OFF`, so `--menu-music` fails), Racing's
+runtime.
 
 ## Building
 `tools/android/build.sh [toolchain] [tools] [kit] [app]` builds in the image of `tools/android/Dockerfile` (amd64: the
 NDK r30 compiler exists for x86-64 Linux only; emulated on Apple Silicon), with the NDK's CMake toolchain file,
 `android-28`, the static libc++. `ANDROID_DEPS` (default `private/android`) keeps the LLVM source and the build
-folders. Output in `dist/`: `arkeyan-android-toolchain-arm64/lib/arm64-v8a/` (and `.zip`) for the launcher's APK,
+folders; `KIT_GAMES` (default the six Xbox games) the games whose runtime the kit holds. Output in `dist/`: `arkeyan-android-toolchain-arm64/lib/arm64-v8a/` (and `.zip`) for the launcher's APK,
 `skylanders-kit-android-arm64.zip` (assembled inside the image: the Linux headers hold names that differ only in
 case, which a Mac's folder cannot keep side by side), and `arkeyan-toolchain-test.apk`.
 
@@ -61,17 +61,19 @@ code, where `__linux__` is defined too):
   `B8G8R8A8`, the desktops' format.
 - **Storage.** An app process has no `HOME`: before any path is used, `androiddevice::UseAppStorage()`
   (`runtime/host/android_device.h`) sets `XDG_DATA_HOME`, so the data root (settings, saves, the copied game data,
-  the log; [settings.md](../../getting-started/settings.md)) is `Android/data/<app>/files/Arkeyan` on the shared
-  storage, where a player reaches the log over USB, or the app's internal `files/Arkeyan` when the shared storage
-  cannot be written. A value already set (a test run's) is kept, and the programs the runtime starts inherit it. An
-  app cannot read another app's folders: how the launcher and the game share them is #364's.
+  the log; [settings.md](../../getting-started/settings.md)) is `Arkeyan` at the shared storage's root
+  (`/sdcard/Arkeyan`) when the app may write there, so that the launcher and every game's APK share one folder, which
+  a player also reaches over USB. An app cannot read another app's folders, so this needs "All files access"
+  (`MANAGE_EXTERNAL_STORAGE`, Android 11 and later) or the storage permission (before); the game's start activity asks
+  for it ([The game's APK](#the-games-apk)). Without it: `Android/data/<app>/files/Arkeyan`, else the app's internal
+  `files/Arkeyan`. A value already set (a test run's) is kept, and the programs the runtime starts inherit it.
 - **The log.** After `[system]`, two `[device]` lines from the system's properties: the model and the Android version,
   then the SoC (`ro.soc.*`, else `ro.board.platform`), the Vulkan driver's name (`ro.hardware.vulkan`) and the memory.
   The `[gpu] adapter` line has the driver's version. Code: `runtime/host/log.cpp`; the formatting is tested on every
   system (`ArkeyanAndroidDeviceTest`).
 - **Not done here.** FFmpeg for Android (the runtime builds with `-DARKEYAN_FFMPEG=OFF`: no music or sound effects
   yet), the swap chain after the app goes to the background (Android destroys the window's surface), the gamepad and
-  USB portal (#365), the game's APK (#364).
+  USB portal (#365).
 
 **Checking on a device.** `tools/android/build.sh tests` builds the runtime's host tests (`ARKEYAN_TESTS_ONLY`) into
 `dist/arkeyan-android-tests/` and the runtime-only build, `dist/arkeyan-display-check.apk`: SDL's activity with
@@ -97,3 +99,42 @@ test app), `ArkeyanGxGpuTest` skipped itself (no GPU for a shell process); the c
 seconds through a swap chain, its log in `Android/data/org.arkeyan.displaycheck/files/Arkeyan/SSA/Arkeyan.log`. Every
 object of `libmain.so` but the game code also compiles (the kit's public headers, `ARKEYAN_LAYOUT_RECORD=ON`). Not yet
 tried on a real device.
+
+## The game's APK
+An app may not run or load what it links, and a game is one: so each game is an APK of its own, made on the device by
+Arkeyan-Builder (`tools/arkeyan-builder/game_apk.h`), installed by the launcher. Nothing in it leaves the device.
+
+- **The library.** With an Android kit, the link makes `libgame.so` in the work folder: `link.args` is the runtime's
+  `libmain.so` link with the game code (`kit_commands.py` gives it the device clang's `--driver-mode=g++`,
+  `-resource-dir ${KIT}/clang`, lld as `${LD}`, the kit's sysroot and the `libgame.so` soname). Each game's runtime is
+  in the kit as for the desktops: objects and static libraries compiled against the public headers (`kit_format=2`,
+  [kits_without_disc.md](kits_without_disc.md)), `commands/<game>/`, the ABI ids in `kit.txt`.
+- **The package.** `org.arkeyan.game.<id>`, labelled with the game's name, its version name the game's version, its
+  version code the minutes since 2025 (Android installs an update only with a code at least the installed one's; a
+  rebuild with an older kit stays an update). Three entries, stored: `AndroidManifest.xml`, `classes.dex` (the kit's
+  `android/classes.dex`) and `lib/arm64-v8a/libgame.so`, aligned to 16 KB so that the system loads it from the APK in
+  place (`extractNativeLibs="false"`: the library is not copied out). No `resources.arsc`: the manifest names no
+  resource of its own.
+- **The manifest** is written in Android's binary XML (`apk_package.h`, `BinaryXml`): the string pool, the resource
+  map of the `android:` attributes (their ids are the platform's public ones, `aapt2 dump resources android.jar`), the
+  elements with their attributes sorted by id. Minimum API 28, target 36; Vulkan 1.1 required; `MANAGE_EXTERNAL_STORAGE`
+  and `WRITE_EXTERNAL_STORAGE` up to API 29 (with `requestLegacyExternalStorage`) for the shared Arkeyan folder.
+- **The Java side** (`tools/android/game/`, built into the kit by `build.sh kit`): `StartActivity`, the launcher's
+  entry, asks for all files access (Android's settings page from Android 11, the permission dialog before; an
+  explanation and an "Allow" button when refused), then starts `GameActivity`, SDL's activity loading `libgame.so`,
+  with the intent's extras (`arguments`, a string array, are the game's).
+- **The signature.** APK Signature Scheme v2 and v3 blocks (the v2 signer carries the v3 stripping protection
+  attribute), ECDSA P-256 with SHA-256: the content digest over 1 MB chunks, the signed data, a self-signed X.509
+  certificate (`apk_crypto.h`: P-256 arithmetic, RFC 6979 nonces, DER), all written from the published formats.
+  `--apk-key <file>` names the key the launcher keeps in its own storage: made there the first time (a text file with
+  the private key and the certificate, written aside then renamed), read after. Android updates an installed game only
+  with an APK signed by the same certificate, so the file must outlive the games; losing it means uninstalling them
+  (the data stays in the Arkeyan folder).
+
+**Checking.** `ArkeyanApkTest` (every system): SHA-256, HMAC (RFC 4231) and ECDSA P-256 (RFC 6979's vectors), the
+certificate's own signature, the key file, the manifest read back, and a signed APK read back as a verifier reads it
+(alignment, CRCs, both blocks, digest and signatures); `ArkeyanBuilderGuardTest` links a synthetic Android game into
+its APK. `tools/android/apk_check.sh` has the SDK's `apksigner` (v2 and v3), `aapt2` and `zipalign` check the test's
+sample APK. On a device, `tools/android/build.sh apk` then `tools/android/apk_device_test.sh` make the APK there
+(`ArkeyanApkTest` built for the device packs the runtime-only build as `libgame.so`), install it, grant all files access
+and start it: the log in `/sdcard/Arkeyan` must end with `[check] PASS`.

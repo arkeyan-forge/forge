@@ -2,19 +2,23 @@
 # Builds the Android toolchain and kit for arm64 (docs/release/launcher/android.md), in the image of
 # tools/android/Dockerfile:
 #
-#   tools/android/build.sh [toolchain] [tools] [kit] [app] [tests]   (default: the first four, in that order)
+#   tools/android/build.sh [toolchain] [tools] [kit] [app] [tests] [apk]   (default: the first four, in that order)
 #
 #   toolchain  clang and lld (LLVM_VERSION) built with the NDK for arm64 Android, as libclang.so and liblld-gnu-ld.so
 #   tools      Arkeyan-Builder and XenonRecomp, as libarkeyan-builder.so and libxenonrecomp.so
 #   kit        dist/skylanders-kit-android-arm64/ and its .zip: bionic sysroot, clang's headers and runtime
-#              libraries, the game configs, the licences
+#              libraries, the game configs, the licences, each game's runtime (libraries, objects and command
+#              templates, against public headers: kit_format=2) and the game's classes.dex (tools/android/game/)
 #   app        the toolchain test app (tools/android/toolchain_test/), signed with a throwaway key
 #   tests      the runtime's host tests and the display check app (the runtime-only build), for runtime_test.sh
+#   apk        ArkeyanApkTest for the device, the runtime-only build as libgame.so and the games' classes.dex, in
+#              dist/arkeyan-apk-device/, for apk_device_test.sh
 #
 # Android runs code only from an installed app's native library folder, and installs only files named lib*.so there:
 # the programs are executables under such names (dist/arkeyan-android-toolchain-arm64/lib/arm64-v8a/). lld takes its
 # flavour from the parts of its name between hyphens: "gnu" makes it ld.lld.
-# ANDROID_DEPS (default private/android) holds the LLVM source and the build folders; JOBS (default 4) the parallelism.
+# ANDROID_DEPS (default private/android) holds the LLVM source and the build folders; JOBS (default 4) the parallelism;
+# KIT_GAMES (default the six Xbox games) the games whose runtime the kit holds.
 set -eu
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -25,9 +29,21 @@ if [ ! -f /.dockerenv ] && [ -z "${ARKEYAN_IN_ANDROID_IMAGE:-}" ]; then
     # A git worktree names the main checkout's .git by its full path (the submodule patches need it): the checkout and
     # that .git are then mounted at their own paths instead of /src.
     src=/src
-    set -- -e ANDROID_STEPS="$*"
+    steps_given=" ${*:-toolchain tools kit app} "
+    set -- -e ANDROID_STEPS="$*" -e KIT_GAMES="${KIT_GAMES:-}"
     common=$(cd "$(git -C "$root" rev-parse --git-common-dir)" && pwd)
     case $common in "$root"/*) ;; *) src=$root; set -- "$@" -v "$common:$common" ;; esac
+    # The kit's runtimes are compiled against public headers (tools/abi/headers.py), emitted here with the host's
+    # compiler, as tools/make_kit.sh does.
+    case $steps_given in
+        *" kit "*)
+            for g in ${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators}; do
+                rm -rf "${deps:?}/build-kit-runtime/abi/$g"
+                python3 -I "$root/tools/abi/headers.py" emit "$g" "$deps/build-kit-runtime/abi/$g" > /dev/null ||
+                    { echo "error: tools/abi/headers.py could not emit the $g headers" >&2; exit 1; }
+            done
+            ;;
+    esac
     docker build -q -t arkeyan-android -f "$root/tools/android/Dockerfile" "$root/tools/android" > /dev/null
     # --init: the docker client passes on a SIGTERM, and a shell as PID 1 would ignore it.
     exec docker run --rm --init -u "$(id -u):$(id -g)" -e JOBS="${JOBS:-4}" -e ARKEYAN_IN_ANDROID_IMAGE=1 \
@@ -35,9 +51,11 @@ if [ ! -f /.dockerenv ] && [ -z "${ARKEYAN_IN_ANDROID_IMAGE:-}" ]; then
 fi
 
 src=${SRC:-/src}
+checkout=$src # toolchain() reuses $src for the LLVM source
 cd "$src"
 jobs=${JOBS:-4}
 steps=${ANDROID_STEPS:-${*:-toolchain tools kit app}}
+kit_games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators}
 api=28
 abi=arm64-v8a
 llvm_version=23.1.7
@@ -103,6 +121,49 @@ tools() {
     echo "tools: $(ls "$libs")"
 }
 
+# The game's Java side, for every game's APK (game_apk.h): SDL's activity classes and tools/android/game/.
+game_dex() { # <output folder>
+    w=/tmp/game-dex
+    rm -rf "${w:?}"
+    mkdir -p "$w/classes" "$1"
+    sdl_java=$checkout/thirdparty/SDL/android-project/app/src/main/java
+    # shellcheck disable=SC2046
+    javac -nowarn --release 11 -encoding utf-8 -classpath "$ANDROID_JAR" -d "$w/classes" \
+        "$sdl_java"/org/libsdl/app/*.java $(find "$checkout/tools/android/game/src" -name '*.java') 2> "$w/javac.log" ||
+        { cat "$w/javac.log"; exit 1; }
+    # shellcheck disable=SC2046
+    "$ANDROID_BUILD_TOOLS/d8" --release --min-api $api --lib "$ANDROID_JAR" --output "$1" $(find "$w/classes" -name '*.class')
+}
+
+# Each game's runtime, as tools/make_kit.sh builds it for the desktops (build_runtime): compiled against the public
+# headers (tools/abi/headers.py) and a game-free ppc folder, every input of libmain.so's link but the game code, packed
+# by kit_commands.py into lib/ and commands/<game>/. No FFmpeg yet (no music or sound effects on Android).
+runtimes() {
+    b=/deps/build-kit-runtime
+    mkdir -p "$b"
+    for g in $kit_games; do
+        [ -f "$b/abi/$g/ppc_config.h" ] || { echo "error: no $b/abi/$g/ppc_config.h (emitted outside the image)" >&2; exit 1; }
+        mkdir -p "$b/stub-ppc"
+        for header in ppc_config.h ppc_context.h; do
+            cmp -s "$b/abi/$g/$header" "$b/stub-ppc/$header" || cp "$b/abi/$g/$header" "$b/stub-ppc/"
+        done
+        [ -f "$b/stub-ppc/ppc_func_mapping.cpp" ] || : > "$b/stub-ppc/ppc_func_mapping.cpp"
+        [ -f "$b/stub-ppc/shader_cache.cpp" ] || : > "$b/stub-ppc/shader_cache.cpp"
+        # shellcheck disable=SC2086
+        cmake -S . -B "$b/runtime" -G Ninja $android_cmake -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG $maps" -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG $maps" \
+            -DARKEYAN_KIT_BUILD=ON -DARKEYAN_GAME="$g" -DARKEYAN_PPC_DIR="$b/stub-ppc" -DARKEYAN_LAYOUT_RECORD=ON \
+            -DARKEYAN_FFMPEG=OFF > "$b/cmake-$g.log" 2>&1 || { tail -20 "$b/cmake-$g.log"; exit 1; }
+        ninja -C "$b/runtime" -t commands ArkeyanRuntime | tail -1 | tr ' ' '\n' | grep -E '\.(o|a)$' |
+            grep -v -E '^[-/]' | grep -v -E 'libArkeyanRecompLib|libArkeyanShaderCache|guest_layout_record' | sort -u |
+            (cd "$b/runtime" && xargs nice ninja -j"$jobs") > "$b/build-$g.log" 2>&1 ||
+            { tail -30 "$b/build-$g.log"; exit 1; }
+        python3 -I tools/arkeyan-builder/kit_commands.py "$g" "$b/runtime" "$b/stub-ppc" "$kit"
+    done
+    # Debug info and local symbols out (they hold this machine's paths); the objects keep what the link needs.
+    find "$kit/lib" -name '*.o' -o -name '*.a' | while read -r f; do "$ndk_bin/bin/llvm-strip" -g "$f"; done
+}
+
 kit() {
     rm -rf "${kit:?}"
     mkdir -p "$kit/sysroot/usr/lib" "$kit/clang/lib/linux/aarch64" "$kit/config" "$kit/share" "$kit/licenses"
@@ -126,7 +187,13 @@ kit() {
         cp games/$g/config/* "$kit/config/$g/"
         cp "games/$g/game.txt" "$kit/config/$g/game.txt"
     done
-    cp thirdparty/XenonRecomp/XenonUtils/ppc_context.h "$kit/share/"
+    cp thirdparty/XenonRecomp/XenonUtils/ppc_context.h runtime/guest_layout.h "$kit/share/"
+    mkdir -p "$kit/include"
+    cp ArkeyanRecompLib/indirect_call_guard.h runtime/gpu/shader_cache.h "$kit/include/"
+    cp -R thirdparty/XenonRecomp/thirdparty/simde "$kit/include/simde"
+    rm -rf "$kit/include/simde/.git"
+    runtimes
+    game_dex "$kit/android"
     cp "$ANDROID_NDK/NOTICE" "$kit/licenses/android-ndk-NOTICE.txt"
     cp "$sysroot/NOTICE" "$kit/licenses/android-sysroot-NOTICE.txt"
     cp "$ndk_bin/NOTICE" "$kit/licenses/android-ndk-toolchain-NOTICE.txt"
@@ -134,8 +201,18 @@ kit() {
     cp LICENSE "$kit/licenses/LICENSE.txt"
     revision=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
     {
-        echo "kit_format=1"
         echo "platform=android-arm64"
+        echo "version=$(git describe --tags --match 'v[0-9]*' 2>/dev/null | sed 's/^v//' || echo 0.0.0)"
+        echo "games=$(echo $kit_games | tr ' ' ',')"
+        # Format 2: public headers, their ABI ids, and the record version Arkeyan-Builder writes (runtime/guest_layout.h).
+        echo "kit_format=2"
+        echo "layout_record=$(sed -n 's/.*GuestLayoutVersion = \([0-9]*\);/\1/p' runtime/guest_layout.h)"
+        for g in $kit_games; do
+            echo "game_version.$g=$(sed -n 's/^version=//p' "games/$g/game.txt")"
+            echo "abi.policy.$g=$(python3 -I tools/abi/headers.py ids "/deps/build-kit-runtime/abi/$g" | sed -n 's/^policy=//p')"
+        done
+        first=${kit_games%% *}
+        echo "abi.context=$(python3 -I tools/abi/headers.py ids "/deps/build-kit-runtime/abi/$first" | sed -n 's/^context=//p')"
         echo "android_api=$api"
         echo "clang=$llvm_version"
         echo "ndk=$(sed -n 's/^Pkg.Revision *= *//p' "$ANDROID_NDK/source.properties")"
@@ -173,13 +250,36 @@ tests() {
     echo "tests: $(wc -l < "$t/tests.txt") in $t"
 }
 
+# What tools/android/apk_device_test.sh pushes: the APK writer's test, which packs on the device, and what it packs.
+apk() {
+    d=$checkout/dist/arkeyan-apk-device
+    rm -rf "${d:?}"
+    mkdir -p "$d"
+    # A tools build of its own, and the kit step's runtime build folder.
+    # shellcheck disable=SC2086
+    cmake -S . -B /deps/build-apk-tools -G Ninja $android_cmake -DCMAKE_BUILD_TYPE=Release -DARKEYAN_TOOLS_ONLY=ON \
+        -DARKEYAN_FFMPEG=OFF -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="-UXENON_RECOMP_USE_ALIAS -include cstdlib $maps" \
+        > /deps/apk-cmake.log 2>&1 || { tail -30 /deps/apk-cmake.log; exit 1; }
+    nice ninja -C /deps/build-apk-tools -j"$jobs" ArkeyanApkTest > /deps/apk-build.log 2>&1 || { tail -30 /deps/apk-build.log; exit 1; }
+    # The runtime-only build, as the tests step makes it (a kit's runtime build has no shader cache to link).
+    # shellcheck disable=SC2086
+    cmake -S . -B /deps/build-apk-runtime -G Ninja $android_cmake -DCMAKE_BUILD_TYPE=Release -DARKEYAN_TESTS_ONLY=ON \
+        -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="$maps" >> /deps/apk-cmake.log 2>&1 || { tail -30 /deps/apk-cmake.log; exit 1; }
+    nice ninja -C /deps/build-apk-runtime -j"$jobs" ArkeyanDisplayCheck >> /deps/apk-build.log 2>&1 ||
+        { tail -30 /deps/apk-build.log; exit 1; }
+    "$ndk_bin/bin/llvm-strip" -o "$d/ArkeyanApkTest" "$(find /deps/build-apk-tools -name ArkeyanApkTest -type f | head -1)"
+    "$ndk_bin/bin/llvm-strip" -o "$d/libgame.so" /deps/build-apk-runtime/ArkeyanRuntime/libdisplaycheck.so
+    game_dex "$d"
+    echo "apk: $(ls "$d")"
+}
+
 app() {
     sh "$src/tools/android/toolchain_test/build_apk.sh" "$libs" "$src/dist/arkeyan-toolchain-test.apk" "$kit_zip"
 }
 
 for step in $steps; do
     case $step in
-        toolchain | tools | kit | app | tests) $step ;;
-        *) echo "usage: tools/android/build.sh [toolchain] [tools] [kit] [app] [tests]" >&2; exit 2 ;;
+        toolchain | tools | kit | app | tests | apk) $step ;;
+        *) echo "usage: tools/android/build.sh [toolchain] [tools] [kit] [app] [tests] [apk]" >&2; exit 2 ;;
     esac
 done

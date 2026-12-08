@@ -17,7 +17,10 @@ namespace
         0xa4506ceb, 0xbef9a3f7, 0xc67178f2 };
 
     uint32_t Rotr(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
+}
 
+namespace sha256_detail
+{
     struct Sha256
     {
         uint32_t h[8] = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
@@ -80,7 +83,7 @@ namespace
             }
         }
 
-        std::string Finish()
+        void FinishRaw(uint8_t out[32])
         {
             uint64_t bits = length * 8;
             uint8_t pad = 0x80;
@@ -93,13 +96,23 @@ namespace
                 uint8_t byte = uint8_t(bits >> (i * 8));
                 Update(&byte, 1);
             }
+            for (int i = 0; i < 32; i++)
+                out[i] = uint8_t(h[i / 4] >> (24 - 8 * (i % 4)));
+        }
+
+        std::string Finish()
+        {
+            uint8_t digest[32];
+            FinishRaw(digest);
             char hex[65];
-            for (int i = 0; i < 8; i++)
-                snprintf(hex + i * 8, 9, "%08x", h[i]);
+            for (int i = 0; i < 32; i++)
+                snprintf(hex + i * 2, 3, "%02x", digest[i]);
             return std::string(hex, 64);
         }
     };
 }
+
+using sha256_detail::Sha256;
 
 std::string Sha256File(const std::filesystem::path& path)
 {
@@ -132,4 +145,28 @@ std::string Sha256Bytes(const void* data, size_t size)
     Sha256 sha;
     sha.Update(static_cast<const uint8_t*>(data), size);
     return sha.Finish();
+}
+
+struct Sha256Hasher::State : Sha256
+{};
+
+Sha256Hasher::Sha256Hasher() : state(std::make_unique<State>()) {}
+
+Sha256Hasher::~Sha256Hasher() = default;
+
+void Sha256Hasher::Update(const void* data, size_t size) { state->Update(static_cast<const uint8_t*>(data), size); }
+
+Sha256Digest Sha256Hasher::Finish()
+{
+    Sha256Digest digest;
+    state->FinishRaw(digest.data());
+    state = std::make_unique<State>();
+    return digest;
+}
+
+Sha256Digest Sha256Raw(const void* data, size_t size)
+{
+    Sha256Hasher hasher;
+    hasher.Update(data, size);
+    return hasher.Finish();
 }
