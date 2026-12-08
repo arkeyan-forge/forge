@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstdint>
 #include <string>
 
@@ -42,6 +43,22 @@ constexpr int32_t AudioOnlineSilenceBefore(uint32_t queued)
 {
     return queued == 0 ? int32_t(AudioOnlineReserve) : queued > AudioOnlineMost ? -1 : 0;
 }
+
+// Online a late frame, or a game a little slower than its target, would still run the queue dry (~64 ms of silence each
+// time): the playback speed follows the game instead, 1% per frame the queue's level (smoothed over ~0.7 s) sits away
+// from the reserve, within 5%.
+struct AudioOnlineSpeed
+{
+    float level = float(AudioOnlineReserve);
+    float Next(uint32_t queued)
+    {
+        level += (float(queued) - level) / 128;
+        return std::clamp(1 + (level - float(AudioOnlineReserve)) / 100, 0.95f, 1.05f);
+    }
+};
+
+// The device plays the queue at `speed` times its rate (online: AudioOnlineSpeed).
+void HostAudioSetSpeed(float speed);
 
 // The debug screen (kernel/audio.cpp): the times the device's queue was found empty since the start, and the game's
 // audio clients (XAudio's render driver clients) playing now.

@@ -271,6 +271,12 @@ bool HostAudioActive() { return g_bound; }
 
 speakers::Mode HostAudioLayout() { return g_layout; }
 
+void HostAudioSetSpeed(float speed)
+{
+    if (SDL_AudioStream* stream = g_stream)
+        SDL_SetAudioStreamFrequencyRatio(stream, speed);
+}
+
 uint32_t HostAudioQueuedFrames()
 {
     SDL_AudioStream* stream = g_stream;

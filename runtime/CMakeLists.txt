@@ -857,7 +857,7 @@ target_include_directories(ArkeyanAudioDeviceTest PRIVATE .)
 add_executable(ArkeyanSpeakersTest host/speakers_test.cpp)
 target_include_directories(ArkeyanSpeakersTest PRIVATE .)
 
-# The online audio reserve: silence first on an empty device queue, a frame dropped past the cap (no audio device): ./ArkeyanAudioReserveTest
+# The online audio reserve: silence first on an empty device queue, a frame dropped past the cap, the playback speed (no audio device): ./ArkeyanAudioReserveTest
 add_executable(ArkeyanAudioReserveTest host/audio_reserve_test.cpp)
 target_include_directories(ArkeyanAudioReserveTest PRIVATE .)
 

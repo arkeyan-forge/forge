@@ -82,6 +82,7 @@ namespace
         }
         uint32_t ungranted = 0;
         bool primed = false; // online: the device's queue got its first reserve
+        AudioOnlineSpeed speed;
         while (true)
         {
             std::fill(std::begin(g_mix), std::end(g_mix), 0.0f);
@@ -126,7 +127,13 @@ namespace
                 netplay::g_audioDeliveries.Done();
             if (cooperative)
             {
-                const int32_t silence = HostAudioActive() ? AudioOnlineSilenceBefore(HostAudioQueuedFrames()) : 0;
+                int32_t silence = 0;
+                if (HostAudioActive())
+                {
+                    const uint32_t queued = HostAudioQueuedFrames();
+                    silence = AudioOnlineSilenceBefore(queued);
+                    HostAudioSetSpeed(speed.Next(queued));
+                }
                 if (silence > 0 && std::exchange(primed, true)) // the first empty queue is the start
                     g_underruns.fetch_add(1, std::memory_order_relaxed);
                 for (int32_t i = 0; i < silence; i++)
