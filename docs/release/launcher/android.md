@@ -82,6 +82,15 @@ code, where `__linux__` is defined too):
   then the SoC (`ro.soc.*`, else `ro.board.platform`), the Vulkan driver's name (`ro.hardware.vulkan`) and the memory.
   The `[gpu] adapter` line has the driver's version. Code: `runtime/host/log.cpp`; the formatting is tested on every
   system (`ArkeyanAndroidDeviceTest`).
+- **Why a pipeline fails.** A driver that refuses the translated shaders' SPIR-V fails every pipeline with
+  `VK_ERROR_UNKNOWN` and writes its reason only to logcat. On every Vulkan system the log has
+  `[gpu] Vulkan X.Y.Z: shaderInt64 ..., buffer device address ..., descriptor indexing ...; per stage ... textures, ...`
+  (what the shaders use: 64-bit addresses for their constants, three texture heaps of 16384 and a sampler heap of
+  1024, update after bind) and `[gpu] warning: the game's shaders need what this GPU lacks: ...` when something is
+  missing. The first failed pipeline logs `[gpu] pipeline failed: vertex shader <hash>, pixel shader <hash>, ...` and,
+  on Android, this process's logcat warnings and errors (`logcat -d --pid`, no permission needed), the driver's reason
+  among them; the pipeline list's end line counts the failures. Code: `runtime/gpu/vulkan_support.h`, tested on every
+  system (`ArkeyanVulkanSupportTest`).
 - **Not done here.** The swap chain after the app goes to the background (Android destroys the window's surface), the gamepad and
   USB portal (#365).
 

@@ -474,6 +474,10 @@ target_include_directories(ArkeyanReadFullyTest PRIVATE .)
 add_executable(ArkeyanHeapViewTest gpu/heap_view_test.cpp)
 target_include_directories(ArkeyanHeapViewTest PRIVATE .)
 
+# What a Vulkan device lacks for the translated shaders, and the driver's logcat lines: ./ArkeyanVulkanSupportTest
+add_executable(ArkeyanVulkanSupportTest gpu/vulkan_support_test.cpp)
+target_include_directories(ArkeyanVulkanSupportTest PRIVATE .)
+
 # The float rules of an online session between two systems: no fused a*b+c, FFmpeg's tables with the same bits on
 # every computer (docs/runtime/host/netplay.md, "A Mac and a Windows PC"): ./ArkeyanFloatRulesTest
 add_executable(ArkeyanFloatRulesTest netplay/float_rules_test.cpp)

@@ -355,6 +355,20 @@ namespace
         }
         layoutBuilder.end();
         g_draw->layout = layoutBuilder.create(&device);
+        if (vulkansupport::Device support; !g_draw->dxil && VulkanDeviceSupport(support))
+        {
+            const vulkansupport::Needs needs{ .textureSets = 3,
+                .texturesPerSet = TextureHeapSize,
+                .samplers = SamplerHeapSize,
+                .sets = 4,
+                .pushConstants = sizeof(PushConstants) };
+            fprintf(stderr, "[gpu] %s\n", vulkansupport::Line(support, needs).c_str());
+            std::string missing;
+            for (const std::string& what : vulkansupport::Missing(support, needs))
+                missing += (missing.empty() ? "" : ", ") + what;
+            if (!missing.empty())
+                fprintf(stderr, "[gpu] warning: the game's shaders need what this GPU lacks: %s\n", missing.c_str());
+        }
 #if defined(_WIN32)
         if (g_draw->dxil)
             g_draw->pointSpriteGS = device.createShader(g_pointSpritePointSpriteGSDxil,
@@ -659,6 +673,28 @@ namespace
         }
     }
 
+    std::atomic<uint32_t> g_pipelineFailures{ 0 };
+
+    // The first pipeline the driver refuses, in full: its shaders and, on Android, the driver's reason from logcat (it
+    // writes none to the game log). Later ones are only counted (the pipeline list's end line).
+    void LogPipelineFailure(const PipelineKey& key)
+    {
+        if (g_pipelineFailures.fetch_add(1) != 0)
+            return;
+        fprintf(stderr,
+            "[gpu] pipeline failed: vertex shader %016llX, pixel shader %016llX, spec constants %08X, %u color "
+            "targets, "
+            "%u inputs\n",
+            static_cast<unsigned long long>(key.vertexShader), static_cast<unsigned long long>(key.pixelShader),
+            key.specConstants, key.colorTargetCount, key.inputCount);
+#ifdef __ANDROID__
+        const std::vector<std::string> lines = vulkansupport::DriverMessages(40);
+        fprintf(stderr, "[gpu] logcat, this process's warnings and errors: %s\n", lines.empty() ? "none" : "");
+        for (const std::string& line : lines)
+            fprintf(stderr, "[gpu]   %s\n", line.c_str());
+#endif
+    }
+
     std::unique_ptr<RenderPipeline> CreatePipeline(const PipelineKey& key)
     {
         const bool objectMask = key.pixelShader == ObjectMaskShader;
@@ -752,7 +788,10 @@ namespace
         desc.cacheKey = XXH3_64bits(&key, sizeof(key)); // D3D12's pipeline library (d3d12_pipeline_cache.cpp)
         std::unique_ptr<RenderPipeline> pipeline = g_context->device->createGraphicsPipeline(desc);
         if (pipeline == nullptr)
+        {
             CheckDeviceLost();
+            LogPipelineFailure(key);
+        }
         return pipeline;
     }
 
@@ -983,8 +1022,11 @@ namespace
         BuildListedPipelines();
         if (--g_pipelineList.running == 0)
         {
-            fprintf(stderr, "[gpu] pipeline list: %zu pipelines ready after %.0f ms\n", g_pipelineList.keys.size(),
-                (SDL_GetTicksNS() - g_pipelineList.start) / 1e6);
+            fprintf(stderr, "[gpu] pipeline list: %zu pipelines ready after %.0f ms%s\n", g_pipelineList.keys.size(),
+                (SDL_GetTicksNS() - g_pipelineList.start) / 1e6,
+                g_pipelineFailures != 0
+                    ? (", " + std::to_string(g_pipelineFailures.load()) + " failed since the start").c_str()
+                    : "");
 #if defined(_WIN32)
             if (g_draw->dxil && !g_pipelineList.stop)
                 D3D12SavePipelineLibrary(*g_context->device, "after the pipeline list");
