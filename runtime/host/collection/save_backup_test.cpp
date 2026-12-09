@@ -233,6 +233,79 @@ namespace
         printf("Folder: a replaced package is kept once, unchanged files are not backed up again\n");
     }
 
+    void ImportChecks()
+    {
+        const fs::path player = g_scratch / "import" / "player";
+        const fs::path saves = player / "saves";
+        const fs::path slot1 = saves / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT";
+        const fs::path slot2 = saves / "00000002" / "Skylanders - Slot 2" / "SLOT.DAT";
+        Write(slot1, "slot one");
+        Write(slot2, "slot two");
+        Write(player / "achievements.txt", "unlocks before");
+        Write(player / "playtime.txt", "time before");
+
+        // An export: slot 1 changed, slot 3 new, slot 2 not there, unlocks but no play time.
+        const fs::path source = g_scratch / "import" / "source";
+        Write(source / "saves" / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT", "slot one imported");
+        Write(source / "saves" / "00000002" / "Skylanders - Slot 3" / "SLOT.DAT", "slot three");
+        Write(source / "achievements.txt", "unlocks imported");
+        Write(source / "saves" / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT.savetmp", "a write in flight");
+
+        // Refused while the game runs: nothing moves.
+        SetGameRunning(true, saves);
+        Restore refused = ImportSaves(saves, player, source);
+        SetGameRunning(false, saves);
+        CHECK(!refused.ok && refused.error.find("running") != std::string::npos);
+        CHECK(Read(slot1) == "slot one" && fs::exists(slot2) && List(saves).empty());
+
+        // The saves become exactly the source's.
+        Restore imported = ImportSaves(saves, player, source);
+        CHECK(imported.ok && imported.files == 3);
+        CHECK(Read(slot1) == "slot one imported");
+        CHECK(Read(saves / "00000002" / "Skylanders - Slot 3" / "SLOT.DAT") == "slot three");
+        CHECK(!fs::exists(slot2) && !fs::exists(slot2.parent_path()));
+        CHECK(!fs::exists(TempPath(slot1)));
+        CHECK(Read(player / "achievements.txt") == "unlocks imported");
+        CHECK(!fs::exists(player / "playtime.txt"));
+        CHECK(!fs::exists(saves / ProgressBackup) && !fs::exists(saves / "achievements.txt"));
+
+        // What was there is one backup, the progress files in it apart.
+        const fs::path safety = BackupRoot(saves) / imported.safetyStamp;
+        CHECK(IsStamp(imported.safetyStamp));
+        CHECK(Read(safety / "00000002" / "Skylanders - Slot 2" / "SLOT.DAT") == "slot two");
+        CHECK(Read(safety / ProgressBackup / "achievements.txt") == "unlocks before");
+        CHECK(Read(safety / ProgressBackup / "playtime.txt") == "time before");
+
+        // Restore without the progress folder leaves the progress files alone and never puts them among the saves.
+        Restore savesOnly = RestoreBackup(saves, imported.safetyStamp);
+        CHECK(savesOnly.ok && Read(slot2) == "slot two" && Read(slot1) == "slot one");
+        CHECK(!fs::exists(saves / ProgressBackup) && Read(player / "achievements.txt") == "unlocks imported");
+        // With it, they come back to their folder.
+        Restore back = RestoreBackup(saves, imported.safetyStamp, player);
+        CHECK(back.ok && Read(player / "achievements.txt") == "unlocks before");
+        CHECK(Read(player / "playtime.txt") == "time before" && !fs::exists(saves / "achievements.txt"));
+
+        // Into a game that has no saves yet: its folder is made.
+        const fs::path fresh = g_scratch / "import" / "fresh" / "saves";
+        Restore first = ImportSaves(fresh, fresh.parent_path(), source);
+        CHECK(first.ok && Read(fresh / "00000002" / "Skylanders - Slot 3" / "SLOT.DAT") == "slot three");
+        CHECK(Read(fresh.parent_path() / "achievements.txt") == "unlocks imported");
+
+        // One folder for both (ARKEYAN_SAVE_DIR): the progress files are saves there, replaced like the others.
+        const fs::path single = g_scratch / "import" / "single";
+        Write(single / "achievements.txt", "unlocks single");
+        Write(single / "playtime.txt", "time single");
+        Restore same = ImportSaves(single, single, source);
+        CHECK(
+            same.ok && Read(single / "achievements.txt") == "unlocks imported" && !fs::exists(single / "playtime.txt"));
+        CHECK(Read(BackupRoot(single) / same.safetyStamp / "playtime.txt") == "time single");
+        CHECK(RestoreBackup(single, same.safetyStamp, single).ok && Read(single / "playtime.txt") == "time single");
+
+        // Nothing to import.
+        CHECK(!ImportSaves(saves, player, g_scratch / "import" / "missing").ok);
+        printf("Import: the saves become the source's exactly, what was there kept as one backup, progress included\n");
+    }
+
 #if defined(_WIN32)
     // A handle that lets others read and write `file` but not delete or replace it, as an antivirus or a backup tool
     // opens it.
@@ -361,6 +434,7 @@ int main()
     SafetyChecks();
 #endif
     FolderChecks();
+    ImportChecks();
     RunningChecks();
 
     fs::remove_all(g_scratch);
