@@ -202,6 +202,11 @@ function(arkeyan_setup_ffmpeg target)
     if(mode STREQUAL "static")
         target_include_directories(${target} PRIVATE ${include_dirs})
         target_link_libraries(${target} PRIVATE ${library_files})
+        if(ANDROID)
+            # libgame.so is a shared library: FFmpeg's aarch64 assembly reaches its own tables PC-relative, which lld
+            # refuses against exported symbols (#457). Only these archives: SDL's JNI entry points must stay exported.
+            target_link_options(${target} PRIVATE -Wl,--exclude-libs,libavcodec.a -Wl,--exclude-libs,libavutil.a)
+        endif()
     else()
         target_link_libraries(${target} PRIVATE PkgConfig::ARKEYAN_LIBAVCODEC)
     endif()

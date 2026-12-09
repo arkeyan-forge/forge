@@ -250,6 +250,7 @@ kit() {
     cp -R thirdparty/XenonRecomp/thirdparty/simde "$kit/include/simde"
     rm -rf "$kit/include/simde/.git"
     runtimes
+    sh tools/android/link_check.sh "$kit" /deps/build-kit-runtime/link-check $kit_games
     game_dex "$kit/android"
     cp "$ANDROID_NDK/NOTICE" "$kit/licenses/android-ndk-NOTICE.txt"
     cp "$sysroot/NOTICE" "$kit/licenses/android-sysroot-NOTICE.txt"
