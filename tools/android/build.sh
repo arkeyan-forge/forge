@@ -54,7 +54,6 @@ if [ ! -f /.dockerenv ] && [ -z "${ARKEYAN_IN_ANDROID_IMAGE:-}" ]; then
 fi
 
 src=${SRC:-/src}
-checkout=$src # toolchain() reuses $src for the LLVM source
 cd "$src"
 jobs=${JOBS:-4}
 steps=${ANDROID_STEPS:-${*:-toolchain tools shaders kit app}}
@@ -82,26 +81,26 @@ mkdir -p "$libs"
 ffmpeg=/deps/ffmpeg/android-arm64
 ffmpeg_work=/deps/ffmpeg/work
 build_ffmpeg() {
-    JOBS=$jobs FFMPEG_WORK=$ffmpeg_work sh "$checkout/tools/ffmpeg/build.sh" android-arm64 "$ffmpeg"
+    JOBS=$jobs FFMPEG_WORK=$ffmpeg_work sh "$src/tools/ffmpeg/build.sh" android-arm64 "$ffmpeg"
 }
 
 toolchain() {
-    src=/deps/llvm-project-$llvm_version.src
-    if [ ! -f "$src/.unpacked" ]; then
+    llvm=/deps/llvm-project-$llvm_version.src
+    if [ ! -f "$llvm/.unpacked" ]; then
         archive=/deps/dl/llvm-project-$llvm_version.src.tar.xz
         mkdir -p /deps/dl
         [ -f "$archive" ] || curl -fsSL --retry 3 -o "$archive" \
             "https://github.com/llvm/llvm-project/releases/download/llvmorg-$llvm_version/llvm-project-$llvm_version.src.tar.xz"
         echo "$llvm_sha256  $archive" | sha256sum -c -
-        rm -rf "${src:?}"
+        rm -rf "${llvm:?}"
         tar -xJf "$archive" -C /deps
-        touch "$src/.unpacked"
+        touch "$llvm/.unpacked"
     fi
     b=/deps/build-llvm
     # Only AArch64 code is generated; nothing optional the device would have to provide (zlib, zstd, libxml2,
     # terminfo). The tablegen programs run on the build machine: CMake builds them with its own compiler.
     # shellcheck disable=SC2086
-    cmake -S "$src/llvm" -B "$b" -G Ninja $android_cmake -DCMAKE_BUILD_TYPE=Release \
+    cmake -S "$llvm/llvm" -B "$b" -G Ninja $android_cmake -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="$maps" \
         -DLLVM_ENABLE_PROJECTS="clang;lld" -DLLVM_TARGETS_TO_BUILD=AArch64 \
         -DLLVM_HOST_TRIPLE=aarch64-linux-android$api -DLLVM_DEFAULT_TARGET_TRIPLE=aarch64-linux-android$api \
@@ -181,10 +180,10 @@ game_dex() { # <output folder>
     w=/tmp/game-dex
     rm -rf "${w:?}"
     mkdir -p "$w/classes" "$1"
-    sdl_java=$checkout/thirdparty/SDL/android-project/app/src/main/java
+    sdl_java=$src/thirdparty/SDL/android-project/app/src/main/java
     # shellcheck disable=SC2046
     javac -nowarn --release 11 -encoding utf-8 -classpath "$ANDROID_JAR" -d "$w/classes" \
-        "$sdl_java"/org/libsdl/app/*.java $(find "$checkout/tools/android/game/src" -name '*.java') 2> "$w/javac.log" ||
+        "$sdl_java"/org/libsdl/app/*.java $(find "$src/tools/android/game/src" -name '*.java') 2> "$w/javac.log" ||
         { cat "$w/javac.log"; exit 1; }
     java -cp "$ANDROID_JAR:$w/classes" "$checkout/tools/android/game/check/GameLibrariesCheck.java"
     # shellcheck disable=SC2046
@@ -333,7 +332,7 @@ tests() {
 
 # What tools/android/apk_device_test.sh pushes: the APK writer's test, which packs on the device, and what it packs.
 apk() {
-    d=$checkout/dist/arkeyan-apk-device
+    d=$src/dist/arkeyan-apk-device
     rm -rf "${d:?}"
     mkdir -p "$d"
     # A tools build of its own, and the kit step's runtime build folder.
