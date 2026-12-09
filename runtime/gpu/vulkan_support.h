@@ -60,8 +60,9 @@ namespace vulkansupport
                std::to_string(n.pushConstants) + " of " + std::to_string(d.maxPushConstants) + " push constant bytes";
     }
 
-    // What the shaders use and the device lacks: 64-bit integers and buffer device addresses (every shader reads its
-    // constants through vk::RawBufferLoad), descriptor indexing and the heaps' sizes. Empty when nothing is missing.
+    // What the shaders use and the device lacks: descriptor indexing and the heaps' sizes. They read their constants at
+    // 32-bit offsets (gpu/constant_offsets.h), so shaderInt64 and buffer device addresses are only reported (Adreno has
+    // no shaderInt64). Empty when nothing is missing.
     inline std::vector<std::string> Missing(const Device& d, const Needs& n)
     {
         std::vector<std::string> missing;
@@ -70,10 +71,6 @@ namespace vulkansupport
                 missing.push_back(
                     std::to_string(need) + " " + what + " (the device allows " + std::to_string(has) + ")");
         };
-        if (!d.shaderInt64)
-            missing.emplace_back("shaderInt64");
-        if (!d.bufferDeviceAddress)
-            missing.emplace_back("buffer device address");
         if (!d.descriptorIndexing)
             missing.emplace_back("descriptor indexing");
         const uint32_t textures = n.textureSets * n.texturesPerSet;

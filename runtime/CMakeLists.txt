@@ -478,6 +478,10 @@ target_include_directories(ArkeyanHeapViewTest PRIVATE .)
 add_executable(ArkeyanVulkanSupportTest gpu/vulkan_support_test.cpp)
 target_include_directories(ArkeyanVulkanSupportTest PRIVATE .)
 
+# Vulkan: a draw's constants in one upload buffer, inside its descriptor's range: ./ArkeyanConstantOffsetsTest
+add_executable(ArkeyanConstantOffsetsTest gpu/constant_offsets_test.cpp)
+target_include_directories(ArkeyanConstantOffsetsTest PRIVATE .)
+
 # The float rules of an online session between two systems: no fused a*b+c, FFmpeg's tables with the same bits on
 # every computer (docs/runtime/host/netplay.md, "A Mac and a Windows PC"): ./ArkeyanFloatRulesTest
 add_executable(ArkeyanFloatRulesTest netplay/float_rules_test.cpp)
