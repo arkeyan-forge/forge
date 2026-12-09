@@ -141,6 +141,13 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
   check; the builder's `--logo` and `--scenes` remain ([arkeyan-builder.md](../../tools/arkeyan-builder.md)), and its
   icon is fitted from that logo, as an Xbox game's.
   Not used: the channel banner (`opening.bnr`, the logo on a sky) and the front screen's own backdrop.
+  Portraits (2026-12-09): `"portraits": {"pkz"}`, the textures the catalogue's `portraits` names for the game, read in
+  one pass (`art::PkzPictures`) and written under their disc names. Racing's `FrontScreen.pkz` holds 647
+  `ICON_Portrait_<name>[_<deco>][_Large]_DA` (64 or 128 px, `_Large` 256 or 512 px; vehicles `Vehicle_<model>`, 64 px);
+  the catalogue maps 342 to a toy or variant, the `_Large` one when there is one. A vehicle model the name does not
+  settle is the element's other SuperChargers vehicle (two per element). The SuperChargers have code names (`InkGirl` Splat, `Nitro` Spitfire,
+  `Peacock` Stormblade); those and a few decos were matched on the pictures. Dark Spyro is `Spyro_Large_DArk_Large_DA`. Figures Racing has no picture of keep their
+  name alone in the Toy Box [V].
 - More compositions: `light_on_black` (a logo drawn opaque on black made transparent, `art::LightOnBlack`) and `feather`
   (a picture fading out from an ellipse to its edges, `art::Feather`: Imaginators' dashboard tile over its own sky).
 - `levels` (`art::LevelNames`, `art::Parts::LevelNames`): where a game's level names are, written to

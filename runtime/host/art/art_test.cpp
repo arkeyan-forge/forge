@@ -1355,6 +1355,19 @@ void TestPkz(const std::filesystem::path& scratch)
     CHECK(art::WriteScenes("ssa", disc, scenes).empty()); // none of its streams on this disc
     std::filesystem::remove_all(scenes);
 
+    // The portraits the catalogue names for Racing, under their disc names; one it does not name is left out.
+    PutPkzTexture(package, "ICON_Portrait_Whirlwind_S1_Large_DA", 3, white);
+    PutPkzTexture(package, "ICON_Portrait_Whirlwind_EE_Large_DA", 4, withAlpha);
+    PutPkzTexture(package, "ICON_Portrait_Nobody_DA", 3, white);
+    const std::filesystem::path portraits = scratch / "racing-portraits";
+    SetVariable("ARKEYAN_PORTRAITS", datadir::Text(portraits));
+    CHECK(art::Extract("racing", disc, {}, art::Portraits).portraits == 2 &&
+          std::filesystem::exists(portraits / "ICON_Portrait_Whirlwind_S1_Large_DA.png") &&
+          std::filesystem::exists(portraits / "ICON_Portrait_Whirlwind_EE_Large_DA.png") &&
+          !std::filesystem::exists(portraits / "ICON_Portrait_Nobody_DA.png"));
+    SDL_unsetenv_unsafe("ARKEYAN_PORTRAITS");
+    std::filesystem::remove_all(portraits);
+
     if (const char* iso = getenv("RACING_ISO"); iso != nullptr && *iso) // NOLINT(concurrency-mt-unsafe)
     {
         DiscFileSystem racing;
@@ -1363,6 +1376,16 @@ void TestPkz(const std::filesystem::path& scratch)
               real.height >= 128 && real.rgba[0] >> 24 == 0);
         CHECK(art::WriteScenes("racing", art::ReadFrom(racing), scenes).size() == art::SceneNames("racing").size());
         std::filesystem::remove_all(scenes);
+        // Every portrait the catalogue names for Racing is on its disc.
+        SetVariable("ARKEYAN_PORTRAITS", datadir::Text(portraits));
+        const collection::Game* game = collection::Catalogue::Get().FindGame("racing");
+        std::set<std::string> names;
+        for (const auto& [key, name] : game != nullptr ? game->portraits : std::map<uint32_t, std::string>{})
+            names.insert(name);
+        CHECK(!names.empty() &&
+              art::Extract("racing", art::ReadFrom(racing), {}, art::Portraits).portraits == int(names.size()));
+        SDL_unsetenv_unsafe("ARKEYAN_PORTRAITS");
+        std::filesystem::remove_all(portraits);
     }
 }
 
