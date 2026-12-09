@@ -160,6 +160,26 @@ static std::string Translate(const std::vector<uint8_t>& program, const std::str
     return recompiler.out;
 }
 
+// A SPIR-V module some GPUs refuse: 64-bit integers or physical storage buffer addresses need shaderInt64 and buffer
+// device addresses, which Adreno lacks; every pipeline would fail there.
+static bool NeedsInt64(IDxcBlob* spirv)
+{
+    const auto* words = static_cast<const uint32_t*>(spirv->GetBufferPointer());
+    const size_t count = spirv->GetBufferSize() / 4;
+    constexpr uint32_t OpCapability = 17, Int64 = 11, PhysicalStorageBufferAddresses = 5347;
+    for (size_t i = 5; i < count;)
+    {
+        const uint32_t length = words[i] >> 16;
+        if (length == 0)
+            break;
+        if ((words[i] & 0xFFFF) == OpCapability && length == 2 && i + 1 < count &&
+            (words[i + 1] == Int64 || words[i + 1] == PhysicalStorageBufferAddresses))
+            return true;
+        i += length;
+    }
+    return false;
+}
+
 static void Compile(const std::string& source)
 {
     DxcCompiler compiler;
@@ -167,6 +187,7 @@ static void Compile(const std::string& source)
     {
         auto blob = compiler.compile(source, true, false, spirv);
         CHECK(blob != nullptr);
+        CHECK(!spirv || blob == nullptr || !NeedsInt64(blob));
         if (blob)
             blob->Release();
     }
@@ -179,6 +200,7 @@ static void CompileVertex(const std::string& source)
     {
         auto blob = compiler.compile(source, false, false, spirv);
         CHECK(blob != nullptr);
+        CHECK(!spirv || blob == nullptr || !NeedsInt64(blob));
         if (blob)
             blob->Release();
     }
@@ -261,6 +283,17 @@ static void TestVulkanInputs(const std::string& common)
     auto blob =
         compiler.compile(pulled, false, false, true); // (DXIL reads g_PulledCount from the shader's own cbuffer)
     CHECK(blob != nullptr);
+    CHECK(blob == nullptr || !NeedsInt64(blob));
+    if (blob)
+        blob->Release();
+
+    // A texcoord fetch goes through swapFloats; with the gathered vertices and the constants, nothing 64-bit is left.
+    const std::string swapped = common +
+                                "\nfloat4 shaderMain(in uint iVertexId : SV_VertexID) : SV_Position\n{\n\treturn "
+                                "swapFloats(g_SwappedTexcoords, PULLED_VERTEX(float(iVertexId)), iVertexId & 7);\n}\n";
+    blob = compiler.compile(swapped, false, false, true);
+    CHECK(blob != nullptr);
+    CHECK(blob == nullptr || !NeedsInt64(blob));
     if (blob)
         blob->Release();
 
@@ -323,7 +356,7 @@ static void DenormTexelModel(const std::string& common)
 // the alpha test, before each return, on straight shaders and on those that run their blocks in a loop.
 static void ExportClamps(const std::string& common)
 {
-    CHECK(common.find("#define g_TargetClamps             vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + "
+    CHECK(common.find("#define g_TargetClamps             g_Constants.Load<uint>(g_PushConstants.SharedConstants + "
                       "352)") != std::string::npos);
     CHECK(common.find("SharedConstants + 352)))") != std::string::npos);
     CHECK(common.find("uint g_TargetClamps : packoffset(c22.x);") != std::string::npos);
@@ -576,7 +609,10 @@ static int Corpus(const char* manifest, const char* output, const char* common, 
                 auto blob = compiler.compile(translated, recompiler.isPixelShader, false, true);
                 if (!blob)
                     throw std::runtime_error("SPIR-V compilation failed");
+                const bool int64 = NeedsInt64(blob);
                 blob->Release();
+                if (int64)
+                    throw std::runtime_error("SPIR-V needs shaderInt64");
                 ++compiled;
             }
         }

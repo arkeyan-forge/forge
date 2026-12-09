@@ -197,14 +197,14 @@ SPIR-V is stored as **smol-v** (`smolv::Encode`): decode before `createShader` (
 | 272 | `g_AlphaThreshold` |
 | 276 | `g_ParamGen` |
 | 280 | `g_PositionScale` (float2) |
-| 288 / 296 | `g_PulledVertices` (device address) / `g_PulledCount` |
+| 288 / 296 | `g_PulledVertices` (device address; Vulkan: offset in the upload buffer) / `g_PulledCount` |
 | 300 | `g_ResolutionScale` |
 | 304 | point scale (1 / viewport size, D3D12 point-sprite GS) |
 | 312 | `g_ScaledTextures`: bit n = sampler register n holds a resolve (host size = guest size x `g_ResolutionScale`); unnormalized fetches scale by it (2026-10-27) |
 | 320, 336 | a vertex shader's texture heap indices (2D x4) and sampler indices (x4): vertex texture fetch |
 | 352 | `g_TargetClamps`: how each colour export is stored, 2 bits per target (`d3d::TargetClamps`; see below) |
 
-**Metal/Vulkan**: push constants = three device addresses `{vertexShaderConstants, pixelShaderConstants, sharedConstants}` (`[[buffer(8)]]`); bindless heaps: descriptor sets 0-2 = 2D/3D/cube textures,
+**Metal**: push constants = three device addresses `{vertexShaderConstants, pixelShaderConstants, sharedConstants}` (`[[buffer(8)]]`). **Vulkan** (2026-12-09, #462): the same three fields hold 32-bit offsets (low half of each 64-bit field) into the upload buffer, bound read-only as descriptor set 4 (`ByteAddressBuffer g_Constants`, `g_Constants.Load<T>(offset)`): device addresses need `shaderInt64`, which Adreno lacks, so every pipeline failed there. Each upload buffer has its own set (`NewStaging`, `gpu/gpu.cpp`); a draw whose blocks did not land in one buffer within 2^27 bytes (the smallest `maxStorageBufferRange`) uploads them again in a new one (`gpu/constant_offsets.h`, `ArkeyanConstantOffsetsTest`). `ShaderTranslationTest` fails a SPIR-V module that declares `Int64` or `PhysicalStorageBufferAddresses` (it caught `swapFloats`'s `1ull`); all 1038 SSA disc shaders compile without either. Bindless heaps: descriptor sets 0-2 = 2D/3D/cube textures,
 set 3 = samplers (`[[buffer(0..3)]]`; `[[id(binding)]]`; Metal needs tier-2 argument buffers). **D3D12** (no device addresses): sets 0-3 = register spaces 0-3 and **four root descriptors**: CBV b0/b1/b2 in
 space 4 (VS, PS, shared constants, 256-byte aligned) and SRV `t0, space5` (pulled vertices; the shared constants' address when none). Up to **16 samplers** per draw (`MaxSamplers`), plus 4 vertex samplers (`MaxVertexSamplers`).
 Textures per slot: placeholders black for unbound slots; sampler 0 kept. Constants: 256 float4 per stage uploaded once per frame when identical banks repeat.

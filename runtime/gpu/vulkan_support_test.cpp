@@ -52,8 +52,7 @@ int main()
     device.shaderInt64 = false;
     device.bufferDeviceAddress = false;
     std::vector<std::string> missing = Missing(device, g_needs);
-    Expect(missing.size() == 2 && missing[0] == "shaderInt64" && missing[1] == "buffer device address",
-        "features the shaders use");
+    Expect(missing.empty(), "no shaderInt64 and no device addresses: the shaders read constants at 32-bit offsets");
 
     device = Capable();
     device.scalarBlockLayout = false;

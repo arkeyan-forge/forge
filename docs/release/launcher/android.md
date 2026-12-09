@@ -85,8 +85,9 @@ code, where `__linux__` is defined too):
 - **Why a pipeline fails.** A driver that refuses the translated shaders' SPIR-V fails every pipeline with
   `VK_ERROR_UNKNOWN` and writes its reason only to logcat. On every Vulkan system the log has
   `[gpu] Vulkan X.Y.Z: shaderInt64 ..., buffer device address ..., descriptor indexing ...; per stage ... textures, ...`
-  (what the shaders use: 64-bit addresses for their constants, three texture heaps of 16384 and a sampler heap of
-  1024, update after bind) and `[gpu] warning: the game's shaders need what this GPU lacks: ...` when something is
+  (`shaderInt64` and device addresses are only reported: since #462 the shaders read their constants at 32-bit offsets,
+  as Adreno has no `shaderInt64`; what they need: three texture heaps of 16384 and a sampler heap of 1024, update
+  after bind, five descriptor sets) and `[gpu] warning: the game's shaders need what this GPU lacks: ...` when something is
   missing. The first failed pipeline logs `[gpu] pipeline failed: vertex shader <hash>, pixel shader <hash>, ...` and,
   on Android, this process's logcat warnings and errors (`logcat -d --pid`, no permission needed), the driver's reason
   among them; the pipeline list's end line counts the failures. Code: `runtime/gpu/vulkan_support.h`, tested on every

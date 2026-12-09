@@ -3,6 +3,7 @@
 #include "gpu/frame_stats.h"
 #include "gpu/fsr/fsr.h"
 #include "gpu/heap_view.h"
+#include "gpu/constant_offsets.h"
 #include "../platform/platform.h"
 #include "gpu/buffer_cache.h"
 #include "gpu/context.h"
@@ -64,8 +65,9 @@ namespace
 {
     // Bindless heaps, laid out as XenosRecomp's shaders expect: descriptor set 0-2 = 2D, 3D and cube textures, set 3 =
     // samplers ([[buffer(0..3)]] on Metal, register spaces 0-3 on D3D12); push constants = three device addresses
-    // ([[buffer(8)]]). D3D12 has no device addresses: the constants are root CBVs b0-b2 in space 4 and the pulled
-    // vertices a root SRV t0 in space 5 (RootDescriptor), as XenosRecomp's HLSL declares them.
+    // ([[buffer(8)]]); on Vulkan three offsets into the upload buffer, set 4 (gpu/constant_offsets.h). D3D12 has no
+    // device addresses: the constants are root CBVs b0-b2 in space 4 and the pulled vertices a root SRV t0 in space 5
+    // (RootDescriptor), as XenosRecomp's HLSL declares them.
     constexpr uint32_t Texture2DHeap = 0;
     constexpr uint32_t Texture3DHeap = 1;
     constexpr uint32_t TextureCubeHeap = 2;
@@ -108,7 +110,7 @@ namespace
         float alphaThreshold;
         uint32_t paramGen;
         float positionScale[2];
-        uint64_t pulledVertices; // address of the float4s
+        uint64_t pulledVertices; // address of the float4s (Vulkan: their offset in the upload buffer)
         uint32_t pulledCount;
         float resolutionScale;   // point sizes and pixel positions (vPos) are in guest pixels: scaled by it
         float pointScale[2];     // D3D12 point sprites (shaders/point_sprite.hlsl): 1 / the viewport's size
@@ -165,6 +167,7 @@ namespace
         HeapSlots textureSlots[3];
         std::unique_ptr<RenderPipelineLayout> layout;
         bool dxil = false; // D3D12: root descriptors instead of push constants, shader variants, point sprites
+        bool spirv = false; // Vulkan: constants at offsets into the upload buffer's set (gpu/constant_offsets.h)
         std::unique_ptr<RenderShader> pointSpriteGS;
         gpu::Texture* placeholders[3] = {}; // 1x1 black 2D, 3D and cube textures for unused slots
         std::unique_ptr<RenderTextureView> placeholderCubeView; // the cube one as a cube (gpu/heap_view.h)
@@ -325,6 +328,7 @@ namespace
         g_draw = std::make_unique<DrawContext>();
         RenderDevice& device = *g_context->device;
         g_draw->dxil = g_context->renderInterface->getCapabilities().shaderFormat == RenderShaderFormat::DXIL;
+        g_draw->spirv = g_context->renderInterface->getCapabilities().shaderFormat == RenderShaderFormat::SPIRV;
 
         RenderPipelineLayoutBuilder layoutBuilder;
         layoutBuilder.begin(false, true);
@@ -350,6 +354,14 @@ namespace
         }
         else
         {
+            if (g_draw->spirv)
+            {
+                RenderDescriptorSetBuilder constantsBuilder; // as gpu.cpp's NewStaging makes each upload buffer's set
+                constantsBuilder.begin();
+                constantsBuilder.addByteAddressBuffer(0);
+                constantsBuilder.end();
+                layoutBuilder.addDescriptorSet(constantsBuilder);
+            }
             layoutBuilder.addPushConstant(
                 0, 4, sizeof(PushConstants), RenderShaderStageFlag::VERTEX | RenderShaderStageFlag::PIXEL);
         }
@@ -360,7 +372,7 @@ namespace
             const vulkansupport::Needs needs{ .textureSets = 3,
                 .texturesPerSet = TextureHeapSize,
                 .samplers = SamplerHeapSize,
-                .sets = 4,
+                .sets = 5, // and the upload buffer's
                 .pushConstants = sizeof(PushConstants) };
             fprintf(stderr, "[gpu] %s\n", vulkansupport::Line(support, needs).c_str());
             std::string missing;
@@ -1140,6 +1152,7 @@ namespace
         uint32_t object;
         RenderPipeline* pipeline;
         PushConstants push;
+        RenderDescriptorSet* constantsSet; // Vulkan
         RenderBufferReference roots[4];
         RenderVertexBufferView views[gpu::MaxVertexStreams];
         RenderInputSlot slots[gpu::MaxVertexStreams];
@@ -1155,6 +1168,12 @@ namespace
     std::vector<ObjectReplay> g_objectReplays;
     constexpr size_t MaxObjectReplays = 256;
 
+    // What the shaders are given to find an upload: its offset on Vulkan (gpu/constant_offsets.h), its address on Metal.
+    uint64_t AddressOf(const RenderBuffer* buffer, uint64_t offset)
+    {
+        return g_draw->spirv ? offset : buffer->getDeviceAddress() + offset;
+    }
+
     // Copies `size` bytes into this frame's upload memory and returns where they went.
     RenderBufferReference Upload(const void* data, uint64_t size, uint64_t alignment, uint64_t* address = nullptr)
     {
@@ -1165,7 +1184,7 @@ namespace
         else
             CheckDeviceLost();
         if (address != nullptr)
-            *address = buffer->getDeviceAddress() + offset;
+            *address = AddressOf(buffer, offset);
         return buffer->at(offset);
     }
 
@@ -1197,7 +1216,7 @@ namespace
         constexpr uint64_t Size = 2 * gpu::FloatConstantCount * 16;
         if (id != 0 && id == g_lastConstantsId)
         {
-            *address = g_lastConstants.ref->getDeviceAddress() + g_lastConstants.offset;
+            *address = AddressOf(g_lastConstants.ref, g_lastConstants.offset);
             return g_lastConstants;
         }
         g_lastConstantsId = id;
@@ -1205,7 +1224,7 @@ namespace
         auto it = g_frameConstants.find(hash);
         if (it != g_frameConstants.end())
         {
-            *address = it->second.ref->getDeviceAddress() + it->second.offset;
+            *address = AddressOf(it->second.ref, it->second.offset);
             g_lastConstants = it->second;
             return it->second;
         }
@@ -1226,7 +1245,7 @@ namespace
             destination[i] = SwapConstant(source[i]);
 
         RenderBufferReference reference = buffer->at(offset);
-        *address = buffer->getDeviceAddress() + offset;
+        *address = AddressOf(buffer, offset);
         g_frameConstants.emplace(hash, reference);
         g_lastConstants = reference;
         return reference;
@@ -1628,27 +1647,47 @@ void gpu::detail::DrawNow(const DrawDesc& draw)
         Transition(list, *draw.depthTarget, RenderTextureLayout::DEPTH_WRITE, RenderBarrierStage::GRAPHICS);
 
     PushConstants push;
-    RenderBufferReference vertexConstants, pixelConstants, pulledVertices;
-    if (draw.guestConstants != nullptr)
+    RenderBufferReference vertexConstants, pixelConstants, pulledVertices, sharedConstants;
+    RenderDescriptorSet* constantsSet = nullptr;
+    for (uint32_t attempt = 0;; attempt++)
     {
-        vertexConstants = pixelConstants = UploadConstants(
-            draw.guestConstants, draw.guestConstantsId, draw.guestConstantsHash, &push.vertexShaderConstants);
-        pixelConstants.offset += FloatConstantCount * 16;
-        push.pixelShaderConstants = push.vertexShaderConstants + FloatConstantCount * 16;
+        if (draw.guestConstants != nullptr)
+        {
+            vertexConstants = pixelConstants = UploadConstants(
+                draw.guestConstants, draw.guestConstantsId, draw.guestConstantsHash, &push.vertexShaderConstants);
+            pixelConstants.offset += FloatConstantCount * 16;
+            push.pixelShaderConstants = push.vertexShaderConstants + FloatConstantCount * 16;
+        }
+        else
+        {
+            vertexConstants =
+                Upload(draw.vertexConstants, FloatConstantCount * 16, ConstantAlignment, &push.vertexShaderConstants);
+            pixelConstants =
+                Upload(draw.pixelConstants, FloatConstantCount * 16, ConstantAlignment, &push.pixelShaderConstants);
+        }
+        if (draw.pulledCount != 0)
+        {
+            pulledVertices = Upload(draw.pulledVertices, uint64_t(draw.pulledCount) * 16, 16, &shared.pulledVertices);
+            shared.pulledCount = draw.pulledCount;
+        }
+        sharedConstants = Upload(&shared, sizeof(shared), ConstantAlignment, &push.sharedConstants);
+        if (!d.spirv)
+            break;
+        constantsSet = StagingSet();
+        const constantoffsets::Block blocks[] = { { vertexConstants.ref, vertexConstants.offset,
+                                                      FloatConstantCount * 16 },
+            { pixelConstants.ref, pixelConstants.offset, FloatConstantCount * 16 },
+            { draw.pulledCount != 0 ? pulledVertices.ref : nullptr, pulledVertices.offset,
+                uint64_t(draw.pulledCount) * 16 },
+            { sharedConstants.ref, sharedConstants.offset, sizeof(shared) } };
+        // The upload buffer grew between two of these uploads (or a cached bank is in an older one), or they lie past
+        // its descriptor's range: once more, all in a new buffer. A third try never comes unless one draw outgrows it.
+        if (constantoffsets::Together(blocks, constantoffsets::Range) || attempt == 2)
+            break;
+        g_frameConstants.clear();
+        g_lastConstantsId = 0;
+        RenewStaging();
     }
-    else
-    {
-        vertexConstants =
-            Upload(draw.vertexConstants, FloatConstantCount * 16, ConstantAlignment, &push.vertexShaderConstants);
-        pixelConstants =
-            Upload(draw.pixelConstants, FloatConstantCount * 16, ConstantAlignment, &push.pixelShaderConstants);
-    }
-    if (draw.pulledCount != 0)
-    {
-        pulledVertices = Upload(draw.pulledVertices, uint64_t(draw.pulledCount) * 16, 16, &shared.pulledVertices);
-        shared.pulledCount = draw.pulledCount;
-    }
-    RenderBufferReference sharedConstants = Upload(&shared, sizeof(shared), ConstantAlignment, &push.sharedConstants);
 
     RenderVertexBufferView views[MaxVertexStreams];
     RenderInputSlot slots[MaxVertexStreams];
@@ -1718,6 +1757,8 @@ void gpu::detail::DrawNow(const DrawDesc& draw)
         list.setPipeline(pipeline);
         for (uint32_t heap = 0; heap < 4; heap++)
             list.setGraphicsDescriptorSet(d.heaps[heap].get(), heap);
+        if (constantsSet != nullptr)
+            list.setGraphicsDescriptorSet(constantsSet, 4);
         list.setGraphicsPushConstants(0, &push);
     }
     if (draw.streamCount != 0)
@@ -1751,6 +1792,7 @@ void gpu::detail::DrawNow(const DrawDesc& draw)
             r.object = draw.object;
             r.pipeline = replay;
             r.push = push;
+            r.constantsSet = constantsSet;
             std::copy(std::begin(roots), std::end(roots), r.roots);
             std::copy(views, views + draw.streamCount, r.views);
             std::copy(slots, slots + draw.streamCount, r.slots);
@@ -1792,7 +1834,11 @@ uint32_t gpu::detail::ReplayObjects(Texture* depth, Texture* mask)
             for (uint32_t i = 0; i < 4; i++)
                 list.setGraphicsRootDescriptor(r.roots[i], i);
         else
+        {
+            if (r.constantsSet != nullptr)
+                list.setGraphicsDescriptorSet(r.constantsSet, 4);
             list.setGraphicsPushConstants(0, &r.push);
+        }
         if (r.streamCount != 0)
             list.setVertexBuffers(0, r.views, r.streamCount, r.slots);
         if (r.indexed)

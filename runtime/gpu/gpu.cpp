@@ -3,6 +3,7 @@
 #include "gpu/auto_scale.h"
 #include "gpu/buffer_cache.h"
 #include "gpu/context.h"
+#include "gpu/constant_offsets.h"
 #include "gpu/first_frame.h"
 #include "gpu/fsr/fsr.h"
 #include "gpu/fsr/framegen.h"
@@ -417,6 +418,7 @@ namespace gpu::detail
         g_context->perf.gpuWaitNs += SDL_GetTicksNS() - start;
         previous.submitted = 0;
         previous.retiredStaging.clear();
+        previous.retiredStagingSets.clear();
         CheckDeviceLost();
     }
 
@@ -452,6 +454,7 @@ namespace gpu::detail
     static void FrameDone()
     {
         g_context->retiredStaging.clear();
+        g_context->retiredStagingSets.clear();
         g_context->stagingUsed = 0;
         DrawFrameDone();
         GxFrameDone();
@@ -528,6 +531,8 @@ namespace gpu::detail
         std::swap(c.stagingMemory, previous.stagingMemory);
         std::swap(c.stagingCapacity, previous.stagingCapacity);
         std::swap(c.retiredStaging, previous.retiredStaging);
+        std::swap(c.stagingSet, previous.stagingSet);
+        std::swap(c.retiredStagingSets, previous.retiredStagingSets);
         std::swap(c.presentSet, previous.presentSet);
         std::swap(c.overlaySet, previous.overlaySet);
         std::swap(c.acquireSemaphore, previous.acquireSemaphore);
@@ -545,28 +550,57 @@ namespace gpu::detail
         texture.layout = layout;
     }
 
+    // Retires the current upload buffer (the GPU may still read it this frame) and makes one of `capacity` bytes.
+    static void NewStaging(Context& c, uint64_t capacity)
+    {
+        if (c.staging != nullptr)
+        {
+            if (c.stagingMemory != nullptr)
+                c.staging->unmap();
+            c.retiredStaging.push_back(std::move(c.staging));
+        }
+        if (c.stagingSet != nullptr)
+            c.retiredStagingSets.push_back(std::move(c.stagingSet));
+        const bool spirv = c.renderInterface->getCapabilities().shaderFormat == RenderShaderFormat::SPIRV;
+        RenderBufferFlags flags = RenderBufferFlag::VERTEX | RenderBufferFlag::INDEX | RenderBufferFlag::CONSTANT |
+                                  RenderBufferFlag::DEVICE_ADDRESSABLE;
+        if (spirv)
+            flags |= RenderBufferFlag::STORAGE;
+        c.stagingCapacity = capacity;
+        c.staging = c.device->createBuffer(RenderBufferDesc::UploadBuffer(c.stagingCapacity, flags));
+        c.stagingMemory = c.staging != nullptr ? static_cast<uint8_t*>(c.staging->map()) : nullptr;
+        c.stagingUsed = 0;
+        if (spirv && c.staging != nullptr)
+        {
+            RenderDescriptorSetBuilder builder;
+            builder.begin();
+            builder.addByteAddressBuffer(0);
+            builder.end();
+            c.stagingSet = builder.create(c.device.get());
+            c.stagingSet->setBuffer(0, c.staging.get(), std::min(c.stagingCapacity, constantoffsets::Range));
+        }
+    }
+
     uint64_t AllocateStaging(uint64_t size, RenderBuffer*& buffer, uint64_t alignment)
     {
         Context& c = *g_context;
         uint64_t offset = AlignUp(c.stagingUsed, alignment);
         if (c.staging == nullptr || offset + size > c.stagingCapacity)
         {
-            if (c.staging != nullptr)
-            {
-                if (c.stagingMemory != nullptr)
-                    c.staging->unmap();
-                c.retiredStaging.push_back(std::move(c.staging));
-            }
-            c.stagingCapacity = std::max({ size, c.stagingCapacity * 2, MinStagingSize });
-            c.staging = c.device->createBuffer(RenderBufferDesc::UploadBuffer(
-                c.stagingCapacity, RenderBufferFlag::VERTEX | RenderBufferFlag::INDEX | RenderBufferFlag::CONSTANT |
-                                       RenderBufferFlag::DEVICE_ADDRESSABLE));
-            c.stagingMemory = c.staging != nullptr ? static_cast<uint8_t*>(c.staging->map()) : nullptr;
+            NewStaging(c, std::max({ size, c.stagingCapacity * 2, MinStagingSize }));
             offset = 0;
         }
         c.stagingUsed = offset + size;
         buffer = c.staging.get();
         return offset;
+    }
+
+    RenderDescriptorSet* StagingSet() { return g_context->stagingSet.get(); }
+
+    void RenewStaging()
+    {
+        Context& c = *g_context;
+        NewStaging(c, std::max(c.stagingCapacity, MinStagingSize));
     }
 
     uint8_t* StagingMemory() { return g_context->stagingMemory; }
