@@ -69,6 +69,26 @@ int main()
     check(strcmp(ResultName(DxgiDeviceRemoved), "DXGI_ERROR_DEVICE_REMOVED") == 0, "device removed's name");
     check(strcmp(ResultName(int32_t(0x80004005u)), "another HRESULT") == 0, "an unknown HRESULT");
 
+    // Android: a lost surface waits for the app's return; nothing is rebuilt in the background.
+    WindowLife life;
+    life.SurfaceMade();
+    check(!life.Hold(OutOfDate, true), "out of date in the foreground: rebuilt");
+    check(life.Hold(SurfaceLost, true), "surface lost before the background event: wait");
+    check(life.Hold(NativeWindowInUse, true), "window in use before the background event: wait");
+    life.Background();
+    check(life.Hold(SurfaceLost, true) && life.Hold(OutOfDate, true), "in the background: wait");
+    check(life.Hold(SurfaceLost, false), "in the background, no surface: wait");
+    life.Foreground();
+    check(!life.Hold(SurfaceLost, true), "back: the surface is rebuilt on the new window");
+    life.SurfaceMade();
+    check(!life.Hold(SurfaceLost, false), "a failed creation is retried in the foreground");
+    check(life.Hold(SurfaceLost, true), "the new surface lost: wait for the next return");
+    WindowLife late; // the present thread sees the loss only after the app came back
+    late.SurfaceMade();
+    late.Background();
+    late.Foreground();
+    check(!late.Hold(SurfaceLost, true), "lost after a return: rebuilt at once");
+
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

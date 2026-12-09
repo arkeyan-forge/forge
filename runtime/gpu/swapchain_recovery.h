@@ -7,6 +7,7 @@
 // every 2 s, until a frame gets through. D3D12 reports the present's HRESULT the same way; a removed or reset device is
 // not the swap chain's fault and is left to the device-lost path. No plume, Vulkan or DXGI here: tested on every host
 // (swapchain_recovery_test.cpp).
+#include <atomic>
 #include <cstdint>
 
 namespace gpu::swapchain
@@ -114,5 +115,37 @@ namespace gpu::swapchain
         uint32_t m_failures = 0; // attempts in this streak
         uint32_t m_streaks = 0;
         uint64_t m_nextMs = 0;
+    };
+
+    // Android: the activity's window (ANativeWindow) goes away with the app and a new one comes with its return, but
+    // SDL's window property keeps the freed one until then. SDL queues the pause from Android's UI thread, so the
+    // present thread can see the lost surface before the main thread sees the background event. A lost surface waits
+    // for the next return (SDL_EVENT_DID_ENTER_FOREGROUND: SDL resumes only once it holds the new window), and nothing
+    // is rebuilt in the background. Background and Foreground run on the main thread, the rest on the present thread.
+    class WindowLife
+    {
+    public:
+        void Background() { m_away = true; }
+        void Foreground()
+        {
+            m_returns++;
+            m_away = false;
+        }
+        // A surface was made, or its creation tried, on the window SDL names now.
+        void SurfaceMade() { m_madeAt = m_returns; }
+        // A swap chain failed with `result` (`surface`: on a surface that was made, not a failed creation): true when it
+        // must not be rebuilt yet.
+        bool Hold(int32_t result, bool surface) const
+        {
+            if (m_away)
+                return true;
+            return surface && (result == SurfaceLost || result == NativeWindowInUse) && m_returns == m_madeAt;
+        }
+        bool Away() const { return m_away; }
+
+    private:
+        std::atomic<bool> m_away = false;
+        std::atomic<uint32_t> m_returns = 0;
+        uint32_t m_madeAt = 0;
     };
 }
