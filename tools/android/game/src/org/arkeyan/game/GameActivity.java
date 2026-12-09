@@ -34,6 +34,12 @@ public class GameActivity extends SDLActivity {
         super.onCreate(state); // loads libgame.so, which reads the environment from here on
     }
 
+    // SDL is linked into libgame.so, the APK's only library: SDL's default would look for libSDL3.so and libmain.so.
+    @Override
+    protected String[] getLibraries() {
+        return new String[] { "game" };
+    }
+
     @Override
     protected String[] getArguments() {
         String[] arguments = getIntent().getStringArrayExtra("arguments");

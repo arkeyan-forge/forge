@@ -132,7 +132,9 @@ Arkeyan-Builder (`tools/arkeyan-builder/game_apk.h`), installed by the launcher.
 - **The Java side** (`tools/android/game/`, built into the kit by `build.sh kit`): `StartActivity`, the launcher's
   entry, asks for all files access (Android's settings page from Android 11, the permission dialog before; an
   explanation and an "Allow" button when refused), then starts `GameActivity`, SDL's activity loading `libgame.so`,
-  with the intent's extras (`arguments`, a string array, are the game's).
+  with the intent's extras (`arguments`, a string array, are the game's). Its `getLibraries()` names `game` alone: SDL
+  is linked into `libgame.so`, and SDL's default would look for `libSDL3.so` and `libmain.so`. `build.sh kit` checks it
+  on the compiled classes (`tools/android/game/check/GameLibrariesCheck.java`).
 - **The signature.** APK Signature Scheme v2 and v3 blocks (the v2 signer carries the v3 stripping protection
   attribute), ECDSA P-256 with SHA-256: the content digest over 1 MB chunks, the signed data, a self-signed X.509
   certificate (`apk_crypto.h`: P-256 arithmetic, RFC 6979 nonces, DER), all written from the published formats.

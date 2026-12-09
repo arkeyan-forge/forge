@@ -186,6 +186,7 @@ game_dex() { # <output folder>
     javac -nowarn --release 11 -encoding utf-8 -classpath "$ANDROID_JAR" -d "$w/classes" \
         "$sdl_java"/org/libsdl/app/*.java $(find "$checkout/tools/android/game/src" -name '*.java') 2> "$w/javac.log" ||
         { cat "$w/javac.log"; exit 1; }
+    java -cp "$ANDROID_JAR:$w/classes" "$checkout/tools/android/game/check/GameLibrariesCheck.java"
     # shellcheck disable=SC2046
     "$ANDROID_BUILD_TOOLS/d8" --release --min-api $api --lib "$ANDROID_JAR" --output "$1" $(find "$w/classes" -name '*.class')
 }
