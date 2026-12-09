@@ -29,7 +29,10 @@ with LLVM exception, BSD and MIT parts; nothing GPL). It also holds each game's 
 `tools/ffmpeg/build.sh android-arm64` (the NDK's clang, API 28, PIC) into `$ANDROID_DEPS/ffmpeg/android-arm64`: the
 games have music and sound effects, and `--menu-music` works on the device. As in the desktop kits, the kit holds
 FFmpeg's source without `tests/`, its build script and its licence under `licenses/`, and Arkeyan-Builder's objects and
-link recipe under `relink/` ([licensing.md](../licensing.md#ffmpeg-lgpl-21-or-later)). Sound goes out through SDL's
+link recipe under `relink/` ([licensing.md](../licensing.md#ffmpeg-lgpl-21-or-later)). The game is a shared library
+(`libgame.so`): FFmpeg's archives are linked with `--exclude-libs` (`cmake/ffmpeg.cmake`), as its aarch64 assembly
+reaches its own tables PC-relative, which lld refuses against an exported symbol. `build.sh kit` checks that each
+game's runtime links as the device links it (`tools/android/link_check.sh`, the game code left out). Sound goes out through SDL's
 AAudio driver (OpenSL ES on systems without it); SDL pauses the device when the app goes to the background and resumes
 it on return. The log's `[audio] driver ..., device rate ... Hz` line names the driver.
 
