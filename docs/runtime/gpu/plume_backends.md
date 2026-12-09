@@ -90,6 +90,14 @@ are the device's, not the swap chain's: one line (`... the device is gone, not r
 no rebuild. Unit rules in `ArkeyanSwapChainRecoveryTest`; no real DXGI failure was made here. F3 >
 Fullscreen goes through `SDL_SetWindowFullscreen`; the size change then rebuilds the swap chain (`needsResize`), and a
 refusal there takes the same way back.
+**Android** (`WindowLife`) [?]: going to the background frees the activity's `ANativeWindow`, but SDL's
+`SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER` keeps the freed pointer until the return, and SDL hands the pause to the main
+loop later than the present thread sees `SURFACE_LOST`. A surface made there crashed in `ANativeWindow_acquire`. So a
+`SURFACE_LOST` or `NATIVE_WINDOW_IN_USE` on a surface made since the last return, and any failure in the background,
+waits (`[gpu] swap chain: acquire failed (...): the window is gone, waiting for the app to come back`); after
+`SDL_EVENT_DID_ENTER_FOREGROUND` (SDL resumes only once it holds the new window) the window is read again and a new
+surface made on it. `[gpu] app to the background (Android window 0x...)`, `[gpu] app back (...)` and `[gpu] swap chain
+on Android window 0x...` give the order in a device log. The old surface keeps its window alive until it is destroyed.
 **Verify** [V] on this Mac, MoltenVK build (`-DARKEYAN_MACOS_VULKAN=ON`, below): `ARKEYAN_GPU_HEADLESS_SWAPCHAIN=1` keeps a
 swap chain under SDL's offscreen driver (MoltenVK's `VK_EXT_headless_surface`), and `ARKEYAN_GPU_TEST_ACQUIRE_FAIL=<n>[:lost]`
 makes the next n acquires after the first frame fail as `OUT_OF_DATE` (or `SURFACE_LOST`) without asking the driver:

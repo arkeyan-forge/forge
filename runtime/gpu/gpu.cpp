@@ -790,6 +790,28 @@ namespace
 #endif
     }
 
+#if defined(__ANDROID__)
+    gpu::swapchain::WindowLife g_windowLife;
+
+    // On the thread that pumps SDL's events (the main loop), as SDL hands them over.
+    bool OnAppEvent(void*, SDL_Event* event)
+    {
+        if (event->type != SDL_EVENT_WILL_ENTER_BACKGROUND && event->type != SDL_EVENT_DID_ENTER_FOREGROUND)
+            return true;
+        const bool away = event->type == SDL_EVENT_WILL_ENTER_BACKGROUND;
+        if (away)
+            g_windowLife.Background();
+        else
+            g_windowLife.Foreground();
+        void* window = g_context != nullptr && g_context->window != nullptr
+                           ? SDL_GetPointerProperty(SDL_GetWindowProperties(g_context->window),
+                                 SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr)
+                           : nullptr;
+        fprintf(stderr, "[gpu] app %s (Android window %p)\n", away ? "to the background" : "back", window);
+        return true;
+    }
+#endif
+
     // VSync's mode for the window's display (gpu/present_mode.h): the refresh, the mode asked and the one in effect.
     struct PresentChoice
     {
@@ -873,6 +895,13 @@ namespace
         // The newest frame at each refresh needs a third image: one shown, one waiting, one drawn.
         double refreshHz = 0;
         const bool latest = WantedPresentMode(refreshHz) == gpu::presentmode::Mode::Latest;
+#if defined(__ANDROID__)
+        g_windowLife.SurfaceMade();
+        static ANativeWindow* logged = nullptr;
+        if (c.renderWindow != logged)
+            fprintf(stderr, "[gpu] swap chain on Android window %p\n", static_cast<void*>(c.renderWindow));
+        logged = c.renderWindow;
+#endif
 #if !defined(PLUME_D3D12_COREWINDOW)
         SDL_ClearError();
 #endif
@@ -947,6 +976,16 @@ namespace
         if (result == gpu::swapchain::Success || c.window == nullptr ||
             !SDL_GetWindowSizeInPixels(c.window, &width, &height) || width <= 0 || height <= 0)
             return;
+#if defined(__ANDROID__)
+        static bool held = false;
+        const bool hold = g_windowLife.Hold(result, !c.swapChainNoSurface);
+        if (hold && !held)
+            fprintf(stderr, "[gpu] swap chain: %s failed (%s): the window is gone, waiting for the app to come back\n",
+                what, gpu::swapchain::ResultName(result));
+        held = hold;
+        if (hold)
+            return;
+#endif
         // A removed or reset D3D12 device fails every present: a new swap chain would too.
         if (gpu::swapchain::DeviceGone(result))
         {
@@ -978,10 +1017,19 @@ namespace
             ResizeSwapChain();
             return;
         }
+#if defined(__ANDROID__)
+        // The app came back with a new ANativeWindow; the one the surface was made on may be freed.
+        RenderWindow window{};
+        if (!GetRenderWindow(c.window, window))
+            return;
+#endif
         // The swap chain goes first, then its surface (plume's destructor), then both come back.
         WaitForSubmissions();
         c.swapChainFramebuffers.clear();
         c.swapChain.reset();
+#if defined(__ANDROID__)
+        c.renderWindow = window;
+#endif
         CreateSwapChain();
     }
 
@@ -1271,6 +1319,9 @@ bool gpu::Init(SDL_Window* window, uint32_t width, uint32_t height)
         for (auto& semaphore : c.generatedAcquire)
             semaphore = c.device->createCommandSemaphore();
         c.renderWindow = renderWindow;
+#if defined(__ANDROID__)
+        SDL_AddEventWatch(OnAppEvent, nullptr);
+#endif
         CreateSwapChain();
         Step("swap chain created");
     }
