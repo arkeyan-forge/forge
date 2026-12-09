@@ -9,8 +9,9 @@ Each coverage.tsv starts with `# game <id>` and then the columns kind, name, ver
 adds area and seconds). Without --catalogue the page has one table per game by kind (levels, figures, credits: checks,
 passed, not reached, crashed, lowest frame rate). With --catalogue (coverage_all.sh's work dir, holding
 <game>/catalogue.tsv) every table is the game's whole catalogue, by area: entries, ok, crash, hang, not reached, not
-testable, not run, lowest frame rate, and the share covered is ok over the catalogue's entries (never over what was
-run). --coverage writes the page of every entry not covered, one line each with its reason. A details table lists the
+testable, not run, finished (played to the level's end: coverage_all.sh --finish), lowest frame rate, and the share
+covered is ok over the catalogue's entries (never over what was run); each game also names its furthest story level
+finished. A file whose header holds `# fps <n>` is shown as that game at n FPS. --coverage writes the page of every entry not covered, one line each with its reason. A details table lists the
 rows that did not pass; status.png is drawn with Pillow. --subset marks the page as a partial run. --state-lines
 prints one line per crash or [guard], for a status note.
 
@@ -54,6 +55,33 @@ def game_of(path):
         if game in low:
             return game
     return os.path.splitext(os.path.basename(path))[0].lower()
+
+
+def fps_of(path):
+    """The frame rate limit a coverage file was run at (its `# fps <n>` line), 0 when it does not say."""
+    try:
+        head = [line for line in open(path, errors="replace").read().splitlines()[:4] if line.startswith("#")]
+    except OSError:
+        return 0
+    for line in head:
+        match = re.match(r"#\s*fps\s+(\d+)", line)
+        if match:
+            return int(match.group(1))
+    return 0
+
+
+def is_finished(row):
+    return row is not None and row["verdict"] == "ok" and row["detail"].startswith("finished")
+
+
+def furthest_story(entries, rows):
+    """The last story level of the catalogue's order that was played to its end, or None."""
+    found = {row["entry"]: row for row in rows}
+    last = None
+    for entry in entries:
+        if entry["area"] == "story" and is_finished(found.get((entry["kind"], entry["name"]))):
+            last = entry["name"]
+    return last
 
 
 def read(path):
@@ -117,7 +145,7 @@ def catalogue_stats(entries, rows):
         if area not in stats:
             order.append(area)
             stats[area] = {v: 0 for v in FULL}
-            stats[area].update({"total": 0, "not_run": 0, "rates": []})
+            stats[area].update({"total": 0, "not_run": 0, "finished": 0, "rates": []})
         stat = stats[area]
         stat["total"] += 1
         row = found.get((entry["kind"], entry["name"]))
@@ -125,6 +153,7 @@ def catalogue_stats(entries, rows):
             stat["not_run"] += 1
             continue
         stat[row["verdict"]] += 1
+        stat["finished"] += is_finished(row)
         if row["verdict"] == "ok" and row["fps"] > 0:
             stat["rates"].append(row["fps"])
     return [(area, stats[area]) for area in order]
@@ -169,37 +198,40 @@ def catalogue_page(games, catalogues, platform, build, subset, today):
         "",
         f"Measured on {cell(platform)}, build {cell(build)}. Covered: the entry was reached the game's way and played "
         "with the hero moving, with no fault, no [guard] line and no hang. The share covered counts every entry of the "
-        "catalogue, run or not. A frame rate is the lowest one-second window of a run; other work on the same machine "
+        "catalogue, run or not. Finished: a level played, then ended the game's way (its results, the save, the next "
+        "level). A frame rate is the lowest one-second window of a run; other work on the same machine "
         "can lower it. What is not covered, and why: [COVERAGE.md](COVERAGE.md).",
         "",
     ]
     if subset:
         lines += ["**Subset:** this page covers a part of the run.", ""]
-    summary = ["| Game | Entries | Covered | Crash | Hang | Not reached | Not testable | Not run |",
-               "|---|---:|---:|---:|---:|---:|---:|---:|"]
+    summary = ["| Game | Entries | Covered | Finished | Crash | Hang | Not reached | Not testable | Not run | "
+               "Furthest story level |",
+               "|---|---:|---:|---:|---:|---:|---:|---:|---:|---|"]
     body = []
     for key, display, rows in games:
         entries = catalogues.get(key.split("-")[0], [])
         per = catalogue_stats(entries, rows)
         body += [f"## {display}", "",
-                 "| Area | Entries | OK | Crash | Hang | Not reached | Not testable | Not run | Lowest fps |",
-                 "|---|---:|---:|---:|---:|---:|---:|---:|---:|"]
-        total = {v: 0 for v in FULL + ("total", "not_run")}
+                 "| Area | Entries | OK | Finished | Crash | Hang | Not reached | Not testable | Not run | Lowest fps |",
+                 "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|"]
+        total = {v: 0 for v in FULL + ("total", "not_run", "finished")}
         rates = []
         for area, stat in per:
             low = min(stat["rates"]) if stat["rates"] else None
             rates += stat["rates"]
-            body.append(f'| {cell(area)} | {stat["total"]} | {stat["ok"]} | {stat["crash"]} | {stat["hang"]} | '
+            body.append(f'| {cell(area)} | {stat["total"]} | {stat["ok"]} | {stat["finished"]} | {stat["crash"]} | '
+                        f'{stat["hang"]} | '
                         f'{stat["not_reached"]} | {stat["not_testable"]} | {stat["not_run"]} | {fps_text(low)} |')
             for k in total:
                 total[k] += stat[k]
         body.append(f'| All | {total["total"]} | {total["ok"]} ({percent(total["ok"], total["total"])}) | '
-                    f'{total["crash"]} | {total["hang"]} | {total["not_reached"]} | {total["not_testable"]} | '
+                    f'{total["finished"]} | {total["crash"]} | {total["hang"]} | {total["not_reached"]} | {total["not_testable"]} | '
                     f'{total["not_run"]} | {fps_text(min(rates) if rates else None)} |')
         body.append("")
         summary.append(f'| {cell(display)} | {total["total"]} | {total["ok"]} ({percent(total["ok"], total["total"])})'
-                       f' | {total["crash"]} | {total["hang"]} | {total["not_reached"]} | {total["not_testable"]} | '
-                       f'{total["not_run"]} |')
+                       f' | {total["finished"]} | {total["crash"]} | {total["hang"]} | {total["not_reached"]} | '
+                       f'{total["not_testable"]} | {total["not_run"]} | {cell(furthest_story(entries, rows) or "-")} |')
     return lines + summary + [""] + body
 
 
@@ -360,7 +392,9 @@ def main(argv):
         game = game_of(path)
         key = game if game not in seen else f"{game}-{len(seen)}"
         seen.add(game)
-        games.append((key, GAMES.get(game, game.replace("_", " ").title()), read(path)))
+        fps = fps_of(path)
+        display = GAMES.get(game, game.replace("_", " ").title()) + (f" at {fps} FPS" if fps else "")
+        games.append((key, display, read(path)))
     games.sort(key=lambda item: (ORDER.get(item[0], 9), item[1]))
 
     if states:

@@ -67,8 +67,9 @@ def main():
             out.write("modes\tmode\tBattle Mode\tnone\t\t\tmenus not scripted\n")
         full = os.path.join(work, "giants", "coverage.tsv")
         with open(full, "w") as out:
-            out.write("# game giants\nkind\tname\tverdict\tlowest_fps\tdetail\tarea\tseconds\n")
-            out.write("level\tlevel_200\tok\t58.0\treached at 29 s\tstory\t67\n")
+            out.write("# game giants\n# fps 60\n# finish\nkind\tname\tverdict\tlowest_fps\tdetail\tarea\tseconds\n")
+            out.write("level\tlevel_200\tok\t58.0\tfinished: the level's end fired, then level_hub loaded; reached at "
+                      "29 s\tstory\t67\n")
             out.write(f"challenge\tchallenge_level_016\thang\t0\tno frame for 45 s; last log lines: {tmp}/x\t"
                       "heroic challenges\t200\n")
             out.write("mode\tBattle Mode\tnot_testable\t0\tmenus not scripted\tmodes\t0\n")
@@ -80,8 +81,10 @@ def main():
         text2 = open(page2).read() if run2.returncode == 0 else ""
         text3 = open(missing).read() if run2.returncode == 0 else ""
         checks += [
-            ("catalogue table", "| story | 2 | 1 | 0 | 0 | 0 | 0 | 1 | 58.0 |" in text2),
-            ("covered over the catalogue", "| All | 4 | 1 (25.0 %) | 0 | 1 | 0 | 1 | 1 |" in text2),
+            ("catalogue table", "| story | 2 | 1 | 1 | 0 | 0 | 0 | 0 | 1 | 58.0 |" in text2),
+            ("covered over the catalogue", "| All | 4 | 1 (25.0 %) | 1 | 0 | 1 | 0 | 1 | 1 |" in text2),
+            ("finished and furthest story level", "| Giants at 60 FPS | 4 | 1 (25.0 %) | 1 | 0 | 1 | 0 | 1 | 1 | "
+             "level_200 |" in text2),
             ("coverage page", "- level_201: not run" in text3 and "- Battle Mode: menus not scripted" in text3
              and "- challenge_level_016: hang: no new frame for 45 s" in text3 and "level_200" not in text3),
             ("no path in the coverage page", tmp not in text3),
