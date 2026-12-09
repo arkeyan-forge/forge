@@ -48,8 +48,8 @@ frames at 30 fps from the title).
   2 minutes, Kaos' final fight starts, the ending and credits play ("Story tour" above); the 2-hour soak is done ([100.md](100.md)).
 - Automated runs to the game's end (forge #275): `ARKEYAN_LEVEL_COMPLETE` ends a story level the game's way (its
   `LevelTrigger`: save, results, next level; [level_complete.md](../../../docs/engines/lux/level_complete.md)) and
-  `coverage_all.sh --finish` uses it (2026-12-06: run in the game; `level_021`'s end hits the billboard render's freed
-  particle Action). 2026-12-07: the whole story on one save (`ARKEYAN_LEVEL_CHAIN`, the `story` route): 22 chapters
+  `coverage_all.sh --finish` uses it (2026-12-06: run in the game; `level_021`'s end hit the billboard render's freed
+  particle Action, fixed since by #367). 2026-12-07: the whole story on one save (`ARKEYAN_LEVEL_CHAIN`, the `story` route): 22 chapters
   in story order and Kaos' arena, back to the hub's last stage. 2026-12-08: the 32 Heroic Challenges from that save,
   as Bodi's menu loads them, with the hero, at 30 and 60 (the `challenge` route). 2026-12-09: each challenge won through its won exit. Left: Kaos'
   defeat (the ending and credits).

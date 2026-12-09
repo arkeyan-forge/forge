@@ -64,7 +64,7 @@ challenge; `ArkeyanFigureTest <dump>` prints it); the route reports it.
 loaded from the hub with Gill Grunt and its HUD (Chompy Chomp-Down: timer 2:10 to 0:38, "9 of 100"), played 150 s and
 went back to the hub, at both rates. The random presses won 6 at 30 and 5 at 60 (`008`, `023`, `025`, `026`, `030`,
 and `029` at 30): the figure's bit for challenge N is `1 << N`. The rows marked crash (6 at 30, 4 at 60) hold only
-`[guard]` lines on the JQ Worker as the hub unloads, the billboard render's freed Action of #367 and four more render
+`[guard]` lines on the JQ Worker as the hub unloads, the billboard render's freed Action of #367 (fixed since, [ngl_renderer.md](ngl_renderer.md)) and four more render
 call sites of the same kind; one hang at 60 was the Mac going to sleep (the same challenge passed again). 2026-12-09, the won exit (dev build, from the
 same story save, each challenge alone): 32 of 32 won at 30 and at 60 (the figure's bit, "New Challenger"), 0
 `[guard]` lines. With 40 s before the exit, `013`, `014` and `024` were lost first by the idle hero and the route's
@@ -89,7 +89,3 @@ trigger skips the fight; the arena leads back to the hub's `mission_stage6`.
 
 - The ending and credits after a chain: Kaos has to be defeated in `Level_010b` (the credits route plays both movies
   on their own).
-- `level_021`'s end reproduces the billboard render's freed particle Action (`sub_829B71D0`,
-  [ngl_renderer.md](ngl_renderer.md)) in a game built from a kit: 10 to 15 `[guard]` lines on the JQ Worker as the level
-  unloads, 4 runs of 4 (2026-12-06); the dev build skips its draws and has none. Not caused by the switch (it happens
-  at 15, 25 and 35 s): forge #367.
