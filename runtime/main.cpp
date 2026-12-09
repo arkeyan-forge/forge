@@ -1,5 +1,6 @@
 #include "netplay/clock.h"
 #include "netplay/session_runtime.h"
+#include "host/active_device.h"
 #include "host/audio.h"
 #include "host/collection/collection.h"
 #include "host/collection/datadir.h"
@@ -92,7 +93,56 @@ struct HostInput
     PadMap padMap;                  // what each pad button does (the keyboard has its own keys)
     std::string rumble[2];          // off, low, normal, strong, per player
     bool raw = false; // the pad as it is, no keyboard and no remapping (the F3 menu's Commands page waits for a button)
+    bool pad = true; // this frame: the pad is read (Automatic reads the last device used, host/active_device.h)
 };
+
+// Whether a key of the keyboard's bindings, or Escape, is held.
+static bool KeyboardHeld(const HostInput& input)
+{
+    const bool* keys = ToyboxKeyboardState();
+    if (keys[SDL_SCANCODE_ESCAPE])
+        return true;
+    for (SDL_Scancode key : input.keys)
+        if (key != SDL_SCANCODE_UNKNOWN && keys[key])
+            return true;
+    return false;
+}
+
+// The pad as it is: no remapping, no keyboard.
+static GamepadState ReadPhysicalPad(SDL_Gamepad* gamepad)
+{
+    static const std::pair<SDL_GamepadButton, uint16_t> buttons[] = {
+        { SDL_GAMEPAD_BUTTON_DPAD_UP, Button::DpadUp },
+        { SDL_GAMEPAD_BUTTON_DPAD_DOWN, Button::DpadDown },
+        { SDL_GAMEPAD_BUTTON_DPAD_LEFT, Button::DpadLeft },
+        { SDL_GAMEPAD_BUTTON_DPAD_RIGHT, Button::DpadRight },
+        { SDL_GAMEPAD_BUTTON_START, Button::Start },
+        { SDL_GAMEPAD_BUTTON_BACK, Button::Back },
+        { SDL_GAMEPAD_BUTTON_TOUCHPAD, Button::Back }, // PS4 / PS5: the touchpad's click is BACK too (its glyph)
+        { SDL_GAMEPAD_BUTTON_LEFT_STICK, Button::LeftThumb },
+        { SDL_GAMEPAD_BUTTON_RIGHT_STICK, Button::RightThumb },
+        { SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, Button::LeftShoulder },
+        { SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, Button::RightShoulder },
+        { SDL_GAMEPAD_BUTTON_SOUTH, Button::A },
+        { SDL_GAMEPAD_BUTTON_EAST, Button::B },
+        { SDL_GAMEPAD_BUTTON_WEST, Button::X },
+        { SDL_GAMEPAD_BUTTON_NORTH, Button::Y },
+    };
+    GamepadState pad;
+    for (const auto& [sdlButton, button] : buttons)
+    {
+        if (SDL_GetGamepadButton(gamepad, sdlButton))
+            pad.buttons |= button;
+    }
+    auto axis = [&](SDL_GamepadAxis a) { return SDL_GetGamepadAxis(gamepad, a); };
+    pad.thumbLX = axis(SDL_GAMEPAD_AXIS_LEFTX);
+    pad.thumbLY = int16_t(-std::max(-32767, int(axis(SDL_GAMEPAD_AXIS_LEFTY))));
+    pad.thumbRX = axis(SDL_GAMEPAD_AXIS_RIGHTX);
+    pad.thumbRY = int16_t(-std::max(-32767, int(axis(SDL_GAMEPAD_AXIS_RIGHTY))));
+    pad.leftTrigger = uint8_t(axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >> 7);
+    pad.rightTrigger = uint8_t(axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >> 7);
+    return pad;
+}
 
 // Desktop Windows: D3D12 showed nothing (gpu/first_frame.h). Vulkan for this game from now on, then a new start: the
 // launcher starts the game again when it said it would (ARKEYAN_LAUNCHER_RESTARTS=1), else a new copy starts here. Both get
@@ -168,38 +218,11 @@ static GamepadState ReadHostGamepad(
 
     if (gamepad != nullptr)
     {
-        static const std::pair<SDL_GamepadButton, uint16_t> buttons[] = {
-            { SDL_GAMEPAD_BUTTON_DPAD_UP, Button::DpadUp },
-            { SDL_GAMEPAD_BUTTON_DPAD_DOWN, Button::DpadDown },
-            { SDL_GAMEPAD_BUTTON_DPAD_LEFT, Button::DpadLeft },
-            { SDL_GAMEPAD_BUTTON_DPAD_RIGHT, Button::DpadRight },
-            { SDL_GAMEPAD_BUTTON_START, Button::Start },
-            { SDL_GAMEPAD_BUTTON_BACK, Button::Back },
-            { SDL_GAMEPAD_BUTTON_TOUCHPAD, Button::Back }, // PS4 / PS5: the touchpad's click is BACK too (its glyph)
-            { SDL_GAMEPAD_BUTTON_LEFT_STICK, Button::LeftThumb },
-            { SDL_GAMEPAD_BUTTON_RIGHT_STICK, Button::RightThumb },
-            { SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, Button::LeftShoulder },
-            { SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, Button::RightShoulder },
-            { SDL_GAMEPAD_BUTTON_SOUTH, Button::A },
-            { SDL_GAMEPAD_BUTTON_EAST, Button::B },
-            { SDL_GAMEPAD_BUTTON_WEST, Button::X },
-            { SDL_GAMEPAD_BUTTON_NORTH, Button::Y },
-        };
-        GamepadState pad;
-        for (const auto& [sdlButton, button] : buttons)
-        {
-            if (SDL_GetGamepadButton(gamepad, sdlButton))
-                pad.buttons |= button;
-        }
-        auto axis = [&](SDL_GamepadAxis a) { return SDL_GetGamepadAxis(gamepad, a); };
-        pad.thumbLX = axis(SDL_GAMEPAD_AXIS_LEFTX);
-        pad.thumbLY = int16_t(-std::max(-32767, int(axis(SDL_GAMEPAD_AXIS_LEFTY))));
-        pad.thumbRX = axis(SDL_GAMEPAD_AXIS_RIGHTX);
-        pad.thumbRY = int16_t(-std::max(-32767, int(axis(SDL_GAMEPAD_AXIS_RIGHTY))));
-        pad.leftTrigger = uint8_t(axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER) >> 7);
-        pad.rightTrigger = uint8_t(axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) >> 7);
+        GamepadState pad = ReadPhysicalPad(gamepad);
         if (physical != nullptr)
             *physical = pad;
+        if (!input.pad && !input.raw)
+            return state;
         if (!input.raw)
             pad = RemapPad(pad, input.padMap);
         state.buttons |= pad.buttons;
@@ -586,6 +609,12 @@ int main(int argc, char** argv)
         }
     };
     makeUserInputs();
+    // Automatic on one player: the keyboard and the first gamepad take turns (host/active_device.h).
+    const bool automatic =
+        input.keyboard && input.gamepad && seats.user[keyboardUser].keyboard && seats.user[keyboardUser].pad == 0;
+    activedevice::Arbiter arbiter;
+    if (automatic)
+        glyphs::FollowDevices(&arbiter);
     gpu::framestats::RegisterThread(gpu::framestats::Thread::Main, PlatformThreadCpuClock());
     while (true)
     {
@@ -680,6 +709,18 @@ int main(int argc, char** argv)
         SDL_Gamepad* const pads[] = { gamepad, secondGamepad };
         SDL_Gamepad* userPad[MaxUsers] = {};
         GamepadState state[MaxUsers], physical[MaxUsers];
+        if (automatic)
+        {
+            const bool padHeld = gamepad != nullptr && activedevice::PadHeld(ReadPhysicalPad(gamepad));
+            if (arbiter.Update(KeyboardHeld(input), padHeld, SDL_GetTicks()))
+                fprintf(stderr, "[input] automatic: %s\n",
+                    arbiter.Active() == activedevice::Device::Gamepad ? "the gamepad" : "the keyboard");
+            const bool onPad = arbiter.Active() == activedevice::Device::Gamepad;
+            userInput[keyboardUser].keyboard = !onPad;
+            userInput[keyboardUser].pad = onPad;
+            if (arbiter.ActiveHeld())
+                glyphs::UseDevice(onPad ? gamepad : nullptr);
+        }
         for (int user = 0; user < MaxUsers; user++)
         {
             const playerdevices::Seat& seat = seats.user[user];

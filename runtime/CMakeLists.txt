@@ -70,6 +70,7 @@ set(ARKEYAN_RUNTIME_SOURCES
     ${ARKEYAN_ART_SOURCES}
     host/input.cpp
     host/player_devices.cpp
+    host/active_device.cpp
     host/mouse_input.cpp
     host/sdl_hints.cpp
     host/launcher.cpp
@@ -364,6 +365,10 @@ target_include_directories(ArkeyanToyboxPadBindingsTest PRIVATE .)
 # Which player the keyboard and each gamepad drive ([input] keyboard_player): ./ArkeyanPlayerDevicesTest
 add_executable(ArkeyanPlayerDevicesTest host/player_devices_test.cpp host/player_devices.cpp)
 target_include_directories(ArkeyanPlayerDevicesTest PRIVATE .)
+
+# Automatic input: the last device used is the one read (host/active_device.h): ./ArkeyanActiveDeviceTest
+add_executable(ArkeyanActiveDeviceTest host/active_device_test.cpp host/active_device.cpp)
+target_include_directories(ArkeyanActiveDeviceTest PRIVATE .)
 
 # The in-game interface's toast motion and F3 menu layout (host/toybox/look.h): ./ArkeyanToyboxLookTest
 add_executable(ArkeyanToyboxLookTest host/toybox/look_test.cpp)

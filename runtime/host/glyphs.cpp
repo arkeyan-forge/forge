@@ -1,4 +1,5 @@
 #include "host/glyphs.h"
+#include "host/active_device.h"
 #include "host/glyph_draw.h"
 #include "game.h"
 #include "d3d/xenos.h"
@@ -60,6 +61,12 @@ namespace glyphs
         bool g_xboxOnly = false; // glyphs=xbox: auto among the two Xbox styles
         bool g_keyboard = true, g_gamepad = true; // the devices the game reads (--input)
         bool g_used = false;                      // a device was used: opening a gamepad no longer switches
+        const activedevice::Arbiter* g_arbiter = nullptr; // FollowDevices
+
+        bool MayTake(activedevice::Device device)
+        {
+            return g_arbiter == nullptr || g_arbiter->MayTake(device, SDL_GetTicks());
+        }
 
         std::vector<Prompt> g_prompts;
 
@@ -344,7 +351,7 @@ namespace glyphs
         switch (event.type)
         {
         case SDL_EVENT_KEY_DOWN:
-            if (g_keyboard && !g_xboxOnly && !event.key.repeat)
+            if (g_keyboard && !g_xboxOnly && !event.key.repeat && MayTake(activedevice::Device::Keyboard))
             {
                 g_used = true;
                 Select(Style::Keyboard);
@@ -355,14 +362,15 @@ namespace glyphs
                 Select(GamepadStyle(gamepad));
             break;
         case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-            if (ours && SDL_GetGamepadID(gamepad) == event.gbutton.which)
+            if (ours && SDL_GetGamepadID(gamepad) == event.gbutton.which && MayTake(activedevice::Device::Gamepad))
             {
                 g_used = true;
                 Select(GamepadStyle(gamepad));
             }
             break;
         case SDL_EVENT_GAMEPAD_AXIS_MOTION:
-            if (ours && SDL_GetGamepadID(gamepad) == event.gaxis.which && std::abs(int(event.gaxis.value)) > 16000)
+            if (ours && SDL_GetGamepadID(gamepad) == event.gaxis.which && std::abs(int(event.gaxis.value)) > 16000 &&
+                MayTake(activedevice::Device::Gamepad))
             {
                 g_used = true;
                 Select(GamepadStyle(gamepad));
@@ -370,6 +378,16 @@ namespace glyphs
             break;
         default: break;
         }
+    }
+
+    void FollowDevices(const activedevice::Arbiter* arbiter) { g_arbiter = arbiter; }
+
+    void UseDevice(SDL_Gamepad* gamepad)
+    {
+        if (!g_auto || (gamepad == nullptr && g_xboxOnly))
+            return;
+        g_used = true;
+        Select(gamepad != nullptr ? GamepadStyle(gamepad) : Style::Keyboard);
     }
 
     void RunTestScript()
