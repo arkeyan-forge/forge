@@ -338,7 +338,7 @@ index d49bd32..e4f7d32 100644
 +// the validator library (dxil.dll, libdxil.so), which macOS lacks.
 +void signDxil(uint8_t* container, size_t size);
 diff --git a/XenosRecomp/main.cpp b/XenosRecomp/main.cpp
-index a8b87a6..e6cc2d9 100644
+index a8b87a6..7e4085b 100644
 --- a/XenosRecomp/main.cpp
 +++ b/XenosRecomp/main.cpp
 @@ -1,10 +1,12 @@
@@ -852,7 +852,7 @@ index 0000000..65d5a44
 +    return (fileKey & ~0xFFFull) == configuration && (fileKey & 0xF00) == 0x100 && (fileKey & streams) == streams;
 +}
 diff --git a/XenosRecomp/shader_common.h b/XenosRecomp/shader_common.h
-index 9191a28..ae67a1c 100644
+index 9191a28..756c9a1 100644
 --- a/XenosRecomp/shader_common.h
 +++ b/XenosRecomp/shader_common.h
 @@ -3,6 +3,10 @@
@@ -866,7 +866,7 @@ index 9191a28..ae67a1c 100644
  
  #ifdef UNLEASHED_RECOMP
      #define SPEC_CONSTANT_BICUBIC_GI_FILTER (1 << 2)
-@@ -17,6 +21,13 @@
+@@ -17,21 +21,55 @@
  #define FLT_MAX asfloat(0x7f7fffff)
  #endif
  
@@ -879,35 +879,57 @@ index 9191a28..ae67a1c 100644
 +
  #ifdef __spirv__
  
++// Skylanders: the constants are read at byte offsets into the host's upload buffer (descriptor set 4), not through
++// 64-bit device addresses: those need shaderInt64, which some GPUs (Adreno) lack. Each offset is the low half of a
++// 64-bit field, so the push constants keep the layout the other backends use.
  struct PushConstants
-@@ -32,6 +43,26 @@ struct PushConstants
- #define g_SwappedTexcoords         vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + 260)
- #define g_HalfPixelOffset          vk::RawBufferLoad<float2>(g_PushConstants.SharedConstants + 264)
- #define g_AlphaThreshold           vk::RawBufferLoad<float>(g_PushConstants.SharedConstants + 272)
-+#define g_PositionScale            vk::RawBufferLoad<float2>(g_PushConstants.SharedConstants + 280)
-+#define g_ResolutionScale          vk::RawBufferLoad<float>(g_PushConstants.SharedConstants + 300)
-+#define g_ParamGen                 vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + 276)
-+#define g_ScaledTextures           vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + 312)
-+#define g_MipBias                  vk::RawBufferLoad<float>(g_PushConstants.SharedConstants + 316)
-+#define g_TargetClamps             vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + 352)
+ {
+-    uint64_t VertexShaderConstants;
+-    uint64_t PixelShaderConstants;
+-    uint64_t SharedConstants;
++    uint VertexShaderConstants;
++    uint VertexShaderConstantsHigh;
++    uint PixelShaderConstants;
++    uint PixelShaderConstantsHigh;
++    uint SharedConstants;
++    uint SharedConstantsHigh;
+ };
+ 
+ [[vk::push_constant]] ConstantBuffer<PushConstants> g_PushConstants;
++[[vk::binding(0, 4)]] ByteAddressBuffer g_Constants;
+ 
+-#define g_Booleans                 vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + 256)
+-#define g_SwappedTexcoords         vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + 260)
+-#define g_HalfPixelOffset          vk::RawBufferLoad<float2>(g_PushConstants.SharedConstants + 264)
+-#define g_AlphaThreshold           vk::RawBufferLoad<float>(g_PushConstants.SharedConstants + 272)
++#define g_Booleans                 g_Constants.Load<uint>(g_PushConstants.SharedConstants + 256)
++#define g_SwappedTexcoords         g_Constants.Load<uint>(g_PushConstants.SharedConstants + 260)
++#define g_HalfPixelOffset          g_Constants.Load<float2>(g_PushConstants.SharedConstants + 264)
++#define g_AlphaThreshold           g_Constants.Load<float>(g_PushConstants.SharedConstants + 272)
++#define g_PositionScale            g_Constants.Load<float2>(g_PushConstants.SharedConstants + 280)
++#define g_ResolutionScale          g_Constants.Load<float>(g_PushConstants.SharedConstants + 300)
++#define g_ParamGen                 g_Constants.Load<uint>(g_PushConstants.SharedConstants + 276)
++#define g_ScaledTextures           g_Constants.Load<uint>(g_PushConstants.SharedConstants + 312)
++#define g_MipBias                  g_Constants.Load<float>(g_PushConstants.SharedConstants + 316)
++#define g_TargetClamps             g_Constants.Load<uint>(g_PushConstants.SharedConstants + 352)
 +// Skylanders: the vertices a fetch with a computed index reads, gathered by the host as float4s (count 0: none, and the
-+// address is then 0: never read).
-+#define g_PulledVertices           vk::RawBufferLoad<uint64_t>(g_PushConstants.SharedConstants + 288)
-+#define g_PulledCount              vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + 296)
++// offset is then 0: never read).
++#define g_PulledVertices           g_Constants.Load<uint>(g_PushConstants.SharedConstants + 288)
++#define g_PulledCount              g_Constants.Load<uint>(g_PushConstants.SharedConstants + 296)
 +
 +float4 pulledVertex(float index)
 +{
 +    uint count = g_PulledCount;
 +    if (count == 0)
 +        return float4(0.0, 0.0, 0.0, 0.0);
-+    return vk::RawBufferLoad<float4>(g_PulledVertices + uint64_t(min(uint(index), count - 1)) * 16, 16);
++    return g_Constants.Load<float4>(g_PulledVertices + min(uint(index), count - 1) * 16);
 +}
 +
 +#define PULLED_VERTEX(index) pulledVertex(index)
  
  [[vk::constant_id(0)]] const uint g_SpecConstants = 0;
  
-@@ -62,6 +93,20 @@ struct PushConstants
+@@ -62,6 +100,20 @@ struct PushConstants
  #define g_SwappedTexcoords (*(reinterpret_cast<device uint*>(g_PushConstants.SharedConstants + 260)))
  #define g_HalfPixelOffset (*(reinterpret_cast<device float2*>(g_PushConstants.SharedConstants + 264)))
  #define g_AlphaThreshold (*(reinterpret_cast<device float*>(g_PushConstants.SharedConstants + 272)))
@@ -928,7 +950,7 @@ index 9191a28..ae67a1c 100644
  
  #else
  
-@@ -69,9 +114,25 @@ struct PushConstants
+@@ -69,9 +121,25 @@ struct PushConstants
      uint g_Booleans : packoffset(c16.x); \
      uint g_SwappedTexcoords : packoffset(c16.y); \
      float2 g_HalfPixelOffset : packoffset(c16.z); \
@@ -956,7 +978,7 @@ index 9191a28..ae67a1c 100644
  
  #endif
  
-@@ -108,47 +169,89 @@ uint2 getTexture2DDimensions(texture2d<float> texture)
+@@ -108,47 +176,89 @@ uint2 getTexture2DDimensions(texture2d<float> texture)
      return uint2(texture.get_width(), texture.get_height());
  }
  
@@ -1054,7 +1076,7 @@ index 9191a28..ae67a1c 100644
  }
  
  float4 cube(float4 value, thread CubeMapData* cubeMapData)
-@@ -174,26 +277,47 @@ uint2 getTexture2DDimensions(Texture2D<float4> texture)
+@@ -174,26 +284,47 @@ uint2 getTexture2DDimensions(Texture2D<float4> texture)
      return dimensions;
  }
  
@@ -1110,7 +1132,7 @@ index 9191a28..ae67a1c 100644
  }
  
  float4 cube(float4 value, inout CubeMapData cubeMapData)
-@@ -211,11 +335,10 @@ float4 tfetchR11G11B10(uint4 value)
+@@ -211,11 +342,10 @@ float4 tfetchR11G11B10(uint4 value)
  {
      if (g_SpecConstants() & SPEC_CONSTANT_R11G11B10_NORMAL)
      {
@@ -1126,7 +1148,7 @@ index 9191a28..ae67a1c 100644
      }
      else
      {
-@@ -227,12 +350,47 @@ float4 tfetchR11G11B10(uint4 value)
+@@ -227,12 +357,47 @@ float4 tfetchR11G11B10(uint4 value)
      }
  }
  
@@ -1174,7 +1196,7 @@ index 9191a28..ae67a1c 100644
  #ifdef __air__
  #define frac(X) fract(X)
  
-@@ -257,6 +415,17 @@ float4x4 mul(T a, T b)
+@@ -257,6 +422,17 @@ float4x4 mul(T a, T b)
  }
  #endif
  
@@ -1192,8 +1214,18 @@ index 9191a28..ae67a1c 100644
  #ifdef __air__
  #define UNROLL
  #define BRANCH
+@@ -381,7 +557,8 @@ float4 tfetch2DBicubic(uint resourceDescriptorIndex, uint samplerDescriptorIndex
+ 
+ float4 swapFloats(uint swappedFloats, float4 value, uint semanticIndex)
+ {
+-    return (swappedFloats & (1ull << semanticIndex)) != 0 ? value.yxwz : value;
++    // Skylanders: no 64-bit shift (1ull): SPIR-V would need shaderInt64. A bit past 31 of the 32-bit mask is 0.
++    return semanticIndex < 32 && ((swappedFloats >> semanticIndex) & 1) != 0 ? value.yxwz : value;
+ }
+ 
+ float4 dst(float4 src0, float4 src1)
 diff --git a/XenosRecomp/shader_recompiler.cpp b/XenosRecomp/shader_recompiler.cpp
-index fd59693..9118193 100644
+index fd59693..e47f9f4 100644
 --- a/XenosRecomp/shader_recompiler.cpp
 +++ b/XenosRecomp/shader_recompiler.cpp
 @@ -1,6 +1,77 @@
@@ -1733,7 +1765,22 @@ index fd59693..9118193 100644
      out += "#ifdef __spirv__\n\n";
  
  #ifdef UNLEASHED_RECOMP
-@@ -1362,6 +1635,19 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
+@@ -1345,12 +1618,12 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
+             {
+                 uint32_t tailCount = (isPixelShader ? 224 : 256) - constantInfo->registerIndex;
+ 
+-                println("#define {}(INDEX) selectWrapper((INDEX) < {}, vk::RawBufferLoad<float4>(g_PushConstants.{}ShaderConstants + ({} + min(INDEX, {})) * 16, 0x10), 0.0)",
++                println("#define {}(INDEX) selectWrapper((INDEX) < {}, g_Constants.Load<float4>(g_PushConstants.{}ShaderConstants + ({} + min(INDEX, {})) * 16), 0.0)",
+                     constantName, tailCount, shaderName, constantInfo->registerIndex.get(), tailCount - 1);
+             }
+             else
+             {
+-                println("#define {} vk::RawBufferLoad<float4>(g_PushConstants.{}ShaderConstants + {}, 0x10)",
++                println("#define {} g_Constants.Load<float4>(g_PushConstants.{}ShaderConstants + {})",
+                     constantName, shaderName, constantInfo->registerIndex * 16);
+             }
+             
+@@ -1362,13 +1635,26 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
  
          case RegisterSet::Sampler:
          {
@@ -1741,9 +1788,9 @@ index fd59693..9118193 100644
 +            {
 +                if (constantInfo->registerIndex < VERTEX_SAMPLER_COUNT)
 +                {
-+                    println("#define {}_Texture2DDescriptorIndex vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + {})",
++                    println("#define {}_Texture2DDescriptorIndex g_Constants.Load<uint>(g_PushConstants.SharedConstants + {})",
 +                        constantName, VERTEX_TEXTURE_OFFSET + constantInfo->registerIndex * 4);
-+                    println("#define {}_SamplerDescriptorIndex vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + {})",
++                    println("#define {}_SamplerDescriptorIndex g_Constants.Load<uint>(g_PushConstants.SharedConstants + {})",
 +                        constantName, VERTEX_SAMPLER_OFFSET + constantInfo->registerIndex * 4);
 +                    samplers.emplace(VERTEX_FETCH_BASE + constantInfo->registerIndex, constantName);
 +                }
@@ -1752,7 +1799,16 @@ index fd59693..9118193 100644
 +
              for (size_t j = 0; j < std::size(TEXTURE_DIMENSIONS); j++)
              {
-                 println("#define {}_Texture{}DescriptorIndex vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + {})",
+-                println("#define {}_Texture{}DescriptorIndex vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + {})",
++                println("#define {}_Texture{}DescriptorIndex g_Constants.Load<uint>(g_PushConstants.SharedConstants + {})",
+                     constantName, TEXTURE_DIMENSIONS[j], j * 64 + constantInfo->registerIndex * 4);
+             }
+ 
+-            println("#define {}_SamplerDescriptorIndex vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + {})",
++            println("#define {}_SamplerDescriptorIndex g_Constants.Load<uint>(g_PushConstants.SharedConstants + {})",
+                 constantName, std::size(TEXTURE_DIMENSIONS) * 64 + constantInfo->registerIndex * 4);
+ 
+             samplers.emplace(constantInfo->registerIndex, constantName);
 @@ -1431,6 +1717,18 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
  
          case RegisterSet::Sampler:

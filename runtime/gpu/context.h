@@ -98,6 +98,10 @@ namespace gpu::detail
         uint64_t stagingCapacity = 0;
         uint64_t stagingUsed = 0;
         std::vector<std::unique_ptr<plume::RenderBuffer>> retiredStaging;
+        // Vulkan: each upload buffer's descriptor set (draw.cpp's set 4: the translated shaders read the draw constants
+        // at offsets into it); null on the other backends.
+        std::unique_ptr<plume::RenderDescriptorSet> stagingSet;
+        std::vector<std::unique_ptr<plume::RenderDescriptorSet>> retiredStagingSets;
 
         // The frame before, which the GPU may still be running while this one is recorded: its parts, its upload
         // memory and what its present pass used. EndFrame swaps these with this frame's.
@@ -109,6 +113,8 @@ namespace gpu::detail
             uint8_t* stagingMemory = nullptr;
             uint64_t stagingCapacity = 0;
             std::vector<std::unique_ptr<plume::RenderBuffer>> retiredStaging;
+            std::unique_ptr<plume::RenderDescriptorSet> stagingSet;
+            std::vector<std::unique_ptr<plume::RenderDescriptorSet>> retiredStagingSets;
             std::unique_ptr<plume::RenderDescriptorSet> presentSet;
             std::unique_ptr<plume::RenderDescriptorSet> overlaySet;
             std::unique_ptr<plume::RenderCommandSemaphore> acquireSemaphore;
@@ -250,6 +256,10 @@ namespace gpu::detail
     uint64_t AllocateStaging(uint64_t size, plume::RenderBuffer*& buffer, uint64_t alignment = 512);
     // The mapped memory of the buffer the last AllocateStaging returned (nullptr if it could not be mapped).
     uint8_t* StagingMemory();
+    // Vulkan: the descriptor set of the buffer the last AllocateStaging returned (nullptr on the other backends).
+    plume::RenderDescriptorSet* StagingSet();
+    // Moves the next uploads to a new buffer of the same size (draw.cpp: a draw's constants that did not land together).
+    void RenewStaging();
 
     // Called at the end of every frame: destroys the textures released during the frame (the GPU has finished it when
     // there are some, EndFrame) and forgets the frame's constant uploads.
