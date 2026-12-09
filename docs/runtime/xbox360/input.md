@@ -30,6 +30,13 @@ Code: [`kernel/input.cpp`](../../../runtime/kernel/input.cpp) (XAM), [`host/inpu
   left stick (4 keys), right stick (4 keys), d-pad (4 keys). Defaults: **a Space, b X, x C, y V, start Return, back Backspace, lb Q, rb E,
   lt 1, rt 3, left stick W S A D, right stick I K J L, d-pad arrows**; Escape is always Back as well. Gamepad: SDL south/east/west/north =
   A/B/X/Y; sticks and triggers (`axis >> 7`); the keyboard's stick keys win over the pad's when non-zero.
+- **Automatic reads the last device used** (`device = auto` with the keyboard and the first gamepad on one player,
+  `host/active_device.h`, `ArkeyanActiveDeviceTest`): each frame only one of the two is read. A device takes over when
+  it holds an input (a bound key or Escape; a pad button, a stick or trigger past 8000) and the other one has held
+  nothing for 0.5 s; while the device in use holds anything it keeps the player. A pad mapped to keys (Steam's Desktop
+  layout, a key mapper) sends one push as both a key and a stick: before, both were read and menus moved twice. The
+  mouse's held actions are always read; the Toy Box's pad shortcuts read the pad either way. The log says
+  `[input] automatic: the gamepad` (or `the keyboard`) at each change.
 - Settings: `[input] device = auto|keyboard|gamepad`, `gamepad = <key>` (`host/pad_key.h`: GUID, vendor, product and rank, so Steam's
   virtual pads differ; replaces another pad when plugged in later), `key_<action>`; `--list-gamepads` prints `key  name`.
 - **The Toy Box filter**: `ToyboxFilterGamepad(state, physical, settings, user)` runs for each player. While a player drives the
@@ -76,7 +83,8 @@ keyboard_player` (`ArkeyanPlayerDevicesTest`):
 - The Toy Box's pad shortcuts and pad navigation follow the first gamepad's player, its keys work as before; while it
   is open the other player gets no input.
 - Rumble follows each player's pad (`rumble_p1`, `rumble_p2`). The menu pointer presses for Player 1 (`PressButtons`).
-- The button glyphs stay one style per session: auto follows the last device used, by either player.
+- The button glyphs stay one style per session: auto follows the last device used, by either player. Shared, they
+  follow the device Automatic reads (above).
 
 ## Mouse [Xbox] (2026-11-02, all four games)
 
@@ -262,7 +270,9 @@ reads G in Giants and SSA's keycaps keep V; `key_a=G` for Giants: "Press G to be
 
 `auto` follows the last device used (a key press -> keyboard; a pad's family from `SDL_GetGamepadType`: PS4/PS5 ->
 PlayStation, PS3 -> PlayStation 3, Switch Pro/Joy-Cons -> Nintendo, Xbox One/Series -> Xbox One, anything else Xbox 360).
-The change shows on the next frame (each texture is checked once a frame).
+The change shows on the next frame (each texture is checked once a frame). With the keyboard and the pad on one player
+(Automatic), an input of the device not in use switches nothing until that device could take over (0.5 s after the
+other let go): a pad mapped to keys no longer flips the pictures while the stick is held.
 
 **Keyboard-only glyphs** (`ArrowsLeftRight`, `ArrowsUpDown`, and `Controller` in the Classic look): pictures that suit
 every pad as they are but not the keyboard; on a pad style the game's picture stays.

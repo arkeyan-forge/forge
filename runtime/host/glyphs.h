@@ -23,6 +23,10 @@ namespace art::alchemy
 {
     class IgzFile;
 }
+namespace activedevice
+{
+    class Arbiter;
+}
 
 namespace glyphs
 {
@@ -157,6 +161,12 @@ namespace glyphs
     // or a button / stick / trigger of the gamepad in use selects that device's style, and so does a gamepad being
     // opened before any input. With glyphs=xbox, the same among the two Xbox styles only.
     void OnEvent(const SDL_Event& event, SDL_Gamepad* gamepad);
+
+    // [input] device = auto with the keyboard and the pad on one player (host/active_device.h): OnEvent takes a device's
+    // input only when `arbiter` would let that device play, so the pictures follow the input. Null: every input.
+    void FollowDevices(const activedevice::Arbiter* arbiter);
+    // Main thread, each frame the device in use holds an input: its style (`gamepad`: that pad, null for the keyboard).
+    void UseDevice(SDL_Gamepad* gamepad);
 
     Style Current();
 
