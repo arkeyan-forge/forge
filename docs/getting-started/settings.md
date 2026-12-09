@@ -337,7 +337,13 @@ deleted when a new backup is made.
 While the game runs it holds `<saves>-backup/game.lock` with its process id. Arkeyan Launcher refuses to restore a backup
 over a running game; a marker a crash left behind is dropped once its process is gone. A restore first keeps the
 current saves in a backup folder of their own; when one of them cannot be copied (a full disk, an unreadable file or
-folder), it is refused and overwrites nothing. The backup, restore and atomic write code is
+folder), it is refused and overwrites nothing.
+
+Arkeyan Launcher also exports a game's saves to a file and imports them back (`ImportSaves`). An import makes the
+saves exactly the file's: a save the file does not hold is removed, and the player's `achievements.txt` and
+`playtime.txt` are replaced too. It is refused while the game runs, and first keeps the current saves as one backup
+with those two files in its `.progress/` folder; restoring that backup from the launcher puts them back beside the
+saves. Links in an imported folder are never followed. The backup, restore and atomic write code is
 `host/collection/save_backup.{h,cpp}`, shared with Arkeyan Launcher (Settings > Game data, its `docs/install.md`)
 through `tools/sync_launcher.sh`.
 
