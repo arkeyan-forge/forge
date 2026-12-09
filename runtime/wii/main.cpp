@@ -69,8 +69,6 @@ namespace
         wii::StopBoot(1);
     }
 
-    DiscFileSystem g_disc; // the game's disc, read for as long as it runs
-
     std::unique_ptr<wii::nand::FileSystem> g_nand;
 
     // A setting of the game's own section of the launcher's settings ([racing] language), empty when missing.

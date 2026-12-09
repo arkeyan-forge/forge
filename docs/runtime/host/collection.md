@@ -265,7 +265,7 @@ the collection folder adds toys or replaces them by toy type, and games by id. F
   505/514/519/526, items 200-207 and packs 300-304 (`docs/runtime/host/figures.md`, from the title's portal code). The later games
   accept every older toy [? true for the characters; not every older magic item or adventure pack works in later
   games; to be refined when those games run]. `names` are the title's internal names (its portrait images),
-  `images` other UI images that show a toy. `portraits` (Giants, Swap Force) names the game's picture of a toy (`"<type>"`) or of
+  `images` other UI images that show a toy. `portraits` (Giants, Swap Force, the later games, Racing) names the game's picture of a toy (`"<type>"`) or of
   one of its variants (`"<type>:<variant id>"`): a file of `<data>/<Game>/portraits/` ([game_art.md](game_art.md)).
   `artworks` (Giants, Swap Force) names its large pictures the same way: files of `<data>/<Game>/portraits/artworks/`
   (Giants: the versus screen's character art, about 1000x960; Swap Force: the face-off portraits, 640x320).
