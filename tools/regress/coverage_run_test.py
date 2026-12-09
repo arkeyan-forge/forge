@@ -21,7 +21,7 @@ def crc(name):
 
 
 L27, HUB = crc("Level_027"), crc("Level_Hub")
-LOADED = f"[level] level trigger 40001000 loaded: to {HUB}, completes, level {L27}, asked {L27}\n"
+LOADED = f"[level] level trigger 40001000 loaded: to {HUB}, completes, mode 0, level {L27}, asked {L27}\n"
 FIRED = f"[level] level {L27} complete: trigger 40001000 fired, to {HUB} (ARKEYAN_LEVEL_COMPLETE)\n"
 OPEN_27 = "open \\levels\\level_027\\mission.str -> 0x00000000\n"
 OPEN_HUB = "open \\levels\\level_hub\\mission_stage2.str -> 0x00000000\n"

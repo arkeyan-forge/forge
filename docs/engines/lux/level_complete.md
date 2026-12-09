@@ -13,15 +13,17 @@ Code: [`engines/lux/level_complete.cpp`](../../../engines/lux/level_complete.cpp
 A level's end is a **`lux::LevelTrigger`** thing in its `mission.str` (static reading, 2026-12-05): its field load
 (`sub_8220B5E0`, vtable slot 10) reads `nextLevel` (+68, a level's CRC-32), `levelComplete` (+72, a byte, 1 when
 absent) and `mode` (+76) by their CRC-32 keys. Its firing (`sub_8220B7F0`, slot 6, `r3` the trigger, no other
-argument) does what the hero reaching the end does: unless `mode` is 2 it records the level's completion in the save
-data (`sub_8276D9E0`); then with `levelComplete` set it starts the results and the switch to `nextLevel`
+argument) does what the hero reaching the end does: unless `mode` is 2 it records the level in the save data
+(`sub_8276D9E0`): `mode` 0, the level's completion; `mode` 1, a Heroic Challenge won (`sub_8276D5A0`: the challenge's
+index N in the list of challenges, `1 << N` set in each player's figure, then the "New Challenger" and "Can't stop me!"
+achievements counted from those bits, `sub_82766450`); then with `levelComplete` set it starts the results and the switch to `nextLevel`
 (`sub_826D9850`), except in `Level_010b` (Kaos' arena), which switches directly (`sub_82808620`). The level manager
 (`0x82CA3700`) holds the current level's CRC-32 at +12 and the one asked for at +16.
 
 Each story level and adventure pack holds one trigger that completes it, to `Level_Hub` (`level_010`: to `Level_010b`;
 `level_018` has a second one back into itself). The hub and the arenas have none; the hub's own completing trigger
-leads nowhere (`nextLevel` 0). A Heroic Challenge has two, to `FrontEnd` (`0D2A3A2A`): its exit, which leads back to
-the hub; firing one leaves the challenge without winning it (the figure's challenge bits stay 0, 2026-12-08). When a level's triggers load, the level manager already names that
+leads nowhere (`nextLevel` 0). A Heroic Challenge has two, to `FrontEnd` (`0D2A3A2A`), both back to the hub: won
+(`mode` 1) and lost (`mode` 2). The level end fires the won one when the level has it, else the newest trigger. When a level's triggers load, the level manager already names that
 level as both current and asked for (seen in runs, 2026-12-06).
 
 ## The switch (test runs only)
@@ -53,8 +55,8 @@ level can last longer than the hub's wait (a Heroic Challenge's timer). Cleared 
 `open_challenge_menu` (`sub_82246E78`); the menu's entry N (`sub_826BC5B8`, events `EventEnterC00` to `EventEnterC31`)
 calls the same level switch with `Challenge_Level_0NN`'s CRC-32, then hands the challenge to the first player with a
 figure (`sub_827DDD90`). The chain `Level_Hub,Challenge_Level_0NN` from a story save does the switch, so the hero
-spawns with the challenge's HUD (timer, goal counter); `coverage_run.py`'s `challenge` route plays it 150 s, then its
-exit fires. The figure stores the challenges won (`heroicChallenges`, LE32 at 0x56 of its progress area, one bit per
+spawns with the challenge's HUD (timer, goal counter); `coverage_run.py`'s `challenge` route fires its won exit 5 s
+in (2026-12-08: 150 s of play, its exit to the hub). The figure stores the challenges won (`heroicChallenges`, LE32 at 0x56 of its progress area, one bit per
 challenge; `ArkeyanFigureTest <dump>` prints it); the route reports it.
 
 **The 32 challenges played** (2026-12-08, macOS, a game built from a kit, `coverage_all.sh --games ssa --only
@@ -63,7 +65,10 @@ loaded from the hub with Gill Grunt and its HUD (Chompy Chomp-Down: timer 2:10 t
 went back to the hub, at both rates. The random presses won 6 at 30 and 5 at 60 (`008`, `023`, `025`, `026`, `030`,
 and `029` at 30): the figure's bit for challenge N is `1 << N`. The rows marked crash (6 at 30, 4 at 60) hold only
 `[guard]` lines on the JQ Worker as the hub unloads, the billboard render's freed Action of #367 and four more render
-call sites of the same kind; one hang at 60 was the Mac going to sleep (the same challenge passed again).
+call sites of the same kind; one hang at 60 was the Mac going to sleep (the same challenge passed again). 2026-12-09, the won exit (dev build, from the
+same story save, each challenge alone): 32 of 32 won at 30 and at 60 (the figure's bit, "New Challenger"), 0
+`[guard]` lines. With 40 s before the exit, `013`, `014` and `024` were lost first by the idle hero and the route's
+presses, hence 5 s and no press before the exit.
 
 **The story order** [SSA] (static reading, 2026-12-07): the save's completion bits (`sub_8276B018`, one bit per index
 of the 22-level table at `0x82AD5360`, the story's end at 22 bits) follow the levels' numbers, not the story. The
@@ -84,8 +89,6 @@ trigger skips the fight; the arena leads back to the hub's `mission_stage6`.
 
 - The ending and credits after a chain: Kaos has to be defeated in `Level_010b` (the credits route plays both movies
   on their own).
-- Winning a Heroic Challenge: the route's random presses rarely meet a challenge's goal, and the game's own "challenge
-  won" call is not found yet (its achievement "New Challenger" is awarded there).
 - `level_021`'s end reproduces the billboard render's freed particle Action (`sub_829B71D0`,
   [ngl_renderer.md](ngl_renderer.md)) in a game built from a kit: 10 to 15 `[guard]` lines on the JQ Worker as the level
   unloads, 4 runs of 4 (2026-12-06); the dev build skips its draws and has none. Not caused by the switch (it happens

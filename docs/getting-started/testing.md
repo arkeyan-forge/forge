@@ -482,8 +482,8 @@ the 22 chapters and the arena ended in order ("the story ended ..., then level_h
 <dir>` keeps its save.
 
 SSA's 32 Heroic Challenges (`challenge` route, in the catalogue) start from that story save, in the hub, as Bodi's menu
-loads them (`ARKEYAN_LEVEL_CHAIN=Level_Hub,Challenge_Level_0NN`): the hero plays 150 s (`COVERAGE_CHALLENGE_PLAY`),
-then the challenge's exit leads back to the hub. `coverage_all.sh` makes the save once per work dir with the story
+loads them (`ARKEYAN_LEVEL_CHAIN=Level_Hub,Challenge_Level_0NN`): 5 s in (`COVERAGE_CHALLENGE_PLAY`; random play
+loses some challenges within 15 s), the challenge's won exit leads back to the hub. `coverage_all.sh` makes the save once per work dir with the story
 route (`<work dir>/ssa/seed-story`; copy a save there to skip it); the row says whether the figure counts the challenge as
 won. `private/figures/new_14.sky` (the figure most routes place, Battle Mode's player 1) is made with `ArkeyanFigureTest`
 when missing.

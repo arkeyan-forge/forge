@@ -24,7 +24,7 @@ PPC_EXTERN_FUNC(GAME_FUNC_LevelManager_Switch);
 namespace
 {
     // lux::LevelTrigger: the level it leads to (CRC-32), whether reaching it completes the level.
-    constexpr uint32_t TriggerNext = 68, TriggerCompletes = 72;
+    constexpr uint32_t TriggerNext = 68, TriggerCompletes = 72, TriggerMode = 76;
 
     lux::LevelComplete& End()
     {
@@ -79,9 +79,10 @@ PPC_FUNC(GAME_HOOK(LevelTrigger_Load))
     const bool completes = g_memory.Read<uint8_t>(trigger + TriggerCompletes) != 0;
     const uint32_t current = CurrentLevel();
     const uint32_t requested = g_memory.Read<uint32_t>(game::LevelManager + game::LevelRequested);
-    fprintf(stderr, "[level] level trigger %08X loaded: to %08X%s, level %08X, asked %08X\n", trigger, next,
-        completes ? ", completes" : "", current, requested);
-    End().Loaded(trigger, next, completes, current, requested);
+    const uint32_t mode = g_memory.Read<uint32_t>(trigger + TriggerMode);
+    fprintf(stderr, "[level] level trigger %08X loaded: to %08X%s, mode %u, level %08X, asked %08X\n", trigger, next,
+        completes ? ", completes" : "", mode, current, requested);
+    End().Loaded(trigger, next, completes, current, requested, mode);
 }
 
 void lux::LevelCompleteFrame(PPCContext& ctx, uint8_t* base)

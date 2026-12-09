@@ -49,7 +49,8 @@ FIGURE_LEVEL = {"ssa": "level_027", "giants": "level_213_tutotial", "swapforce":
 # finish: seconds between the level's first frame and its end (fired once the hero is free).
 FINISH_SETTLE = float(os.environ.get("COVERAGE_FINISH_SETTLE", 15))
 FINISH_WAIT = 120  # seconds for the results and the next level
-CHALLENGE_PLAY = float(os.environ.get("COVERAGE_CHALLENGE_PLAY", 150))  # a Heroic Challenge's timer is 2-3 minutes
+# Seconds before a Heroic Challenge's won exit fires: short, since random play loses some challenges within 15 s.
+CHALLENGE_PLAY = float(os.environ.get("COVERAGE_CHALLENGE_PLAY", 5))
 FINISH_XP, FINISH_UPGRADES = 33000, "027F"  # SSA's level 10; the four basic upgrades, a path's first, the Soul Gem
 # SSA's 22 chapters in story order (the game's English text lists their keys so: Chapter 1 Shattered Island is
 # level_027, Chapter 22 Lair of Kaos level_010, whose end leads to Kaos' arena, level_010b).
@@ -703,9 +704,10 @@ def main():
             reached = reach(driver, game, route, arg, timeout, bool(seed))
         if reached >= 0 and route == "story":
             story(driver)
-        elif reached >= 0 and route == "challenge":  # played with the hero, then A until the hub is back
-            driver.play(run.now(), CHALLENGE_PLAY - 10)
-            driver.wait(CHALLENGE_PLAY - 10)
+        elif reached >= 0 and route == "challenge":  # played with the hero, the won exit, then A until the hub is back
+            driver.play(run.now(), max(0.0, CHALLENGE_PLAY - 10))
+            # No press until the exit fired: idle presses lose some challenges first (challenge_level_014).
+            driver.wait(CHALLENGE_PLAY + 60, lambda text: "complete: trigger" in text)
             back = lambda text: challenge_left(text) is not None
             end = run.now() + FINISH_WAIT
             while not back(run.text) and run.now() < end and driver.status is None:

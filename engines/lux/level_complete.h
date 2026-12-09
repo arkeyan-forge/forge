@@ -31,13 +31,17 @@ namespace lux
 
         bool On() const { return m_delay > 0.0; }
 
-        // A trigger's fields were loaded: where it leads, whether it completes the level, and the level manager's
-        // current and asked-for levels then (0: none asked for).
-        void Loaded(uint32_t trigger, uint32_t next, bool completes, uint32_t current, uint32_t requested)
+        // A trigger's mode (+76) when it is a Heroic Challenge's won exit: firing it records the win on the figure.
+        static constexpr uint32_t ChallengeWon = 1;
+
+        // A trigger's fields were loaded: where it leads, whether it completes the level, the level manager's current
+        // and asked-for levels then (0: none asked for), and its mode.
+        void Loaded(
+            uint32_t trigger, uint32_t next, bool completes, uint32_t current, uint32_t requested, uint32_t mode = 0)
         {
             if (!On() || !completes || next == 0)
                 return;
-            m_triggers[m_count % Kept] = { trigger, next, requested != 0 ? requested : current };
+            m_triggers[m_count % Kept] = { trigger, next, requested != 0 ? requested : current, mode };
             m_count++;
         }
 
@@ -83,20 +87,24 @@ namespace lux
             }
             if (now - m_since < m_delay)
                 return {};
+            // A challenge's won exit first, else the newest; the lost one would leave the challenge unwon.
+            Trigger* chosen = nullptr;
             size_t kept = m_count < Kept ? m_count : Kept;
             for (size_t i = 0; i < kept; i++)
             {
                 Trigger& trigger = m_triggers[(m_count - 1 - i) % Kept];
-                if (trigger.address != 0 && trigger.level == level && trigger.next != level)
-                {
-                    m_fired = true;
-                    m_ended = level;
-                    uint32_t address = trigger.address;
-                    trigger.address = 0;
-                    return { address, 0 };
-                }
+                if (trigger.address == 0 || trigger.level != level || trigger.next == level)
+                    continue;
+                if (chosen == nullptr || (trigger.mode == ChallengeWon && chosen->mode != ChallengeWon))
+                    chosen = &trigger;
             }
-            return {};
+            if (chosen == nullptr)
+                return {};
+            m_fired = true;
+            m_ended = level;
+            uint32_t address = chosen->address;
+            chosen->address = 0;
+            return { address, 0 };
         }
 
         // A level's CRC-32 from its name ("Level_027"), as the game names levels.
@@ -115,7 +123,7 @@ namespace lux
     private:
         struct Trigger
         {
-            uint32_t address = 0, next = 0, level = 0;
+            uint32_t address = 0, next = 0, level = 0, mode = 0;
         };
 
         double m_delay;

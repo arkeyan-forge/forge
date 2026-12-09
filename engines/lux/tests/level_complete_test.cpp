@@ -177,6 +177,18 @@ int main()
         CHECK(end.Frame(Hub, 300.0, Ready).level == 0);
     }
 
+    // A Heroic Challenge has two exits to the front end: won (mode 1) and lost (mode 2). The won one fires, whichever
+    // loaded last.
+    {
+        constexpr uint32_t Challenge = 0x9C67ACDC, FrontEnd = 0x0D2A3A2A;
+        LevelComplete end(5.0);
+        end.Loaded(0x40007000, FrontEnd, true, Challenge, Challenge, LevelComplete::ChallengeWon);
+        end.Loaded(0x40007100, FrontEnd, true, Challenge, Challenge, 2);
+        CHECK(end.Frame(Challenge, 0.0, Ready).trigger == 0);
+        CHECK(end.Frame(Challenge, 5.0, Ready).trigger == 0x40007000);
+        CHECK(end.Frame(Challenge, 6.0, Ready).trigger == 0);
+    }
+
     // Without a chain the hub does nothing; the names hash as the game's.
     {
         LevelComplete end(5.0);
