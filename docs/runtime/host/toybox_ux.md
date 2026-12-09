@@ -443,7 +443,7 @@ never-played starters older builds made are not the player's (tidied once, "Put 
 **The starter pack** (both apps, 2026-11-22): while the player has no character that first came with the game, a banner
 above the figures says "No Swap Force Skylanders yet", what that game's box holds, and has **Create starter pack**
 (`collection::OffersStarterPack`; the game chosen in the launcher, the running game here). A character is what one of
-the game's player seats takes, vehicles and a swapper's bottom alone left out: a sidekick is none in Giants, a creation
+the game's player seats takes, vehicles and a swapper's bottom alone left out: a sidekick is none in the first three games, a creation
 crystal is one. Not shown with a real portal (alone or with the virtual seats beside it). It makes only the figures the
 player lacks and puts nothing on the portal; the focus goes to the figures.
 

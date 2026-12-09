@@ -348,6 +348,14 @@ namespace
         const Seat& giantsItem = catalogue.FindGame("giants")->seats[2];
         CHECK(std::find(giantsItem.accepts.begin(), giantsItem.accepts.end(), Category::Adventure) !=
               giantsItem.accepts.end());
+        // In the first three games a mini is a sidekick: it goes on the item seat, never a player's.
+        for (const char* id : { "ssa", "giants", "swapforce" })
+        {
+            const std::vector<Seat>& seats = catalogue.FindGame(id)->seats;
+            Toy mini;
+            mini.category = Category::Mini;
+            CHECK(!seats[0].Takes(mini) && !seats[1].Takes(mini) && seats[2].Takes(mini));
+        }
 
         // What each game reads of a figure (Catalogue::Read, VersionsFor): backward compatible variants play as the game sees them.
         {
