@@ -233,17 +233,18 @@ kit() {
     cp "$sysroot/usr/lib/aarch64-linux-android"/*.a "$kit/sysroot/usr/lib/aarch64-linux-android/"
     cp -R "$sysroot/usr/lib/aarch64-linux-android/$api" "$kit/sysroot/usr/lib/aarch64-linux-android/"
     # The device clang's own headers (stddef.h, arm_neon.h, ...); the NDK's builtins and unwinder (Apache-2.0 with
-    # LLVM exception), in the layout clang looks for under -resource-dir.
+    # LLVM exception), in the layout clang looks for under -resource-dir; libatomic for link.args' -latomic.
     cp -R "/deps/build-llvm/lib/clang/${llvm_version%%.*}/include" "$kit/clang/"
     ndk_rt=$(ls -d "$ndk_bin"/lib/clang/*/lib/linux)
     cp "$ndk_rt/libclang_rt.builtins-aarch64-android.a" "$kit/clang/lib/linux/"
-    cp "$ndk_rt/aarch64/libunwind.a" "$kit/clang/lib/linux/aarch64/"
+    cp "$ndk_rt/aarch64/libunwind.a" "$ndk_rt/aarch64/libatomic.a" "$kit/clang/lib/linux/aarch64/"
     for g in ssa giants swapforce trapteam superchargers imaginators racing; do
         mkdir -p "$kit/config/$g"
         cp games/$g/config/* "$kit/config/$g/"
         cp "games/$g/game.txt" "$kit/config/$g/game.txt"
     done
-    cp thirdparty/XenonRecomp/XenonUtils/ppc_context.h runtime/guest_layout.h "$kit/share/"
+    cp thirdparty/XenonRecomp/XenonUtils/ppc_context.h thirdparty/XenosRecomp/XenosRecomp/shader_common.h \
+        runtime/guest_layout.h "$kit/share/"
     mkdir -p "$kit/include"
     cp ArkeyanRecompLib/indirect_call_guard.h runtime/gpu/shader_cache.h "$kit/include/"
     cp -R thirdparty/XenonRecomp/thirdparty/simde "$kit/include/simde"
