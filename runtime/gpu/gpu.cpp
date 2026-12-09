@@ -239,6 +239,44 @@ namespace gpu::detail
 #endif
     }
 
+    bool VulkanDeviceSupport(vulkansupport::Device& support)
+    {
+#if !defined(ARKEYAN_METAL) && !defined(PLUME_D3D12_COREWINDOW)
+        Context& c = *g_context;
+        if (c.renderInterface->getCapabilities().shaderFormat != RenderShaderFormat::SPIRV)
+            return false;
+        const auto& device = static_cast<plume::VulkanDevice&>(*c.device);
+        const RenderDeviceCapabilities& capabilities = c.device->getCapabilities();
+        // plume enables every core feature the device has, and descriptor indexing when its extension is there (the
+        // only case its properties structure may be chained).
+        VkPhysicalDeviceFeatures features{};
+        vkGetPhysicalDeviceFeatures(device.physicalDevice, &features);
+        VkPhysicalDeviceDescriptorIndexingProperties indexing{};
+        indexing.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_PROPERTIES;
+        VkPhysicalDeviceProperties2 properties{};
+        properties.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+        properties.pNext = capabilities.descriptorIndexing ? &indexing : nullptr;
+        vkGetPhysicalDeviceProperties2(device.physicalDevice, &properties);
+        const VkPhysicalDeviceLimits& limits = properties.properties.limits;
+        support = { .apiVersion = properties.properties.apiVersion,
+            .shaderInt64 = features.shaderInt64 == VK_TRUE,
+            .bufferDeviceAddress = capabilities.bufferDeviceAddress,
+            .descriptorIndexing = capabilities.descriptorIndexing,
+            .scalarBlockLayout = capabilities.scalarBlockLayout,
+            .maxStageSampledImages = indexing.maxPerStageDescriptorUpdateAfterBindSampledImages,
+            .maxSetSampledImages = indexing.maxDescriptorSetUpdateAfterBindSampledImages,
+            .maxStageSamplers = indexing.maxPerStageDescriptorUpdateAfterBindSamplers,
+            .maxSetSamplers = indexing.maxDescriptorSetUpdateAfterBindSamplers,
+            .maxStageResources = indexing.maxPerStageUpdateAfterBindResources,
+            .maxBoundSets = limits.maxBoundDescriptorSets,
+            .maxPushConstants = limits.maxPushConstantsSize };
+        return true;
+#else
+        (void)support;
+        return false;
+#endif
+    }
+
     // The debug screen's GPU time per frame (frame_stats.h): Metal reads its command buffers' own GPU start and end,
     // Vulkan and D3D12 a timestamp at each end of a command list. Nothing is done while nothing measures.
     bool MetalTiming()

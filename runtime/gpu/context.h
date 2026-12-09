@@ -3,6 +3,7 @@
 // State shared by the gpu/ sources (not part of the gpu API).
 #include "gpu/gpu.h"
 #include "gpu/swapchain_recovery.h"
+#include "gpu/vulkan_support.h"
 #include <plume_render_interface.h>
 #include <SDL3/SDL_metal.h>
 #include <atomic>
@@ -219,6 +220,8 @@ namespace gpu::detail
     // Checks for a removed device (D3D12) after a frame or any failed D3D12 call (a resource, a pipeline, a null map);
     // the first time, logs why (reason, DRED, memory) and stops GPU work. Thread-safe.
     void CheckDeviceLost();
+    // Vulkan: the features and update-after-bind limits the translated shaders depend on; false on another backend.
+    bool VulkanDeviceSupport(vulkansupport::Device& support);
 #if defined(_WIN32)
     // d3d12_diagnostics.cpp: DRED before the device is created; the removal report.
     void D3D12EnableDred();
