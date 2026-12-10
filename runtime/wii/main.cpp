@@ -254,13 +254,14 @@ int main(int argc, char** argv)
     }
     ToyboxSetKeys(settings.toyboxKeys, settings.toyboxTab);
     wii::video::SetInputSettings(&settings);
-    // The launcher's button pictures setting for this game, as the Xbox host reads it ([<game>.input] glyphs).
-    wii::glyphs::Configure(GameSetting(config, std::string(ARKEYAN_GAME_ID) + ".input", "glyphs"));
     // The launcher's volume for this game, as the Xbox host reads it ([<game>.audio] volume).
     wii::audio_out::SetVolume(
         wii::audio_out::VolumeOf(GameSetting(config, std::string(ARKEYAN_GAME_ID) + ".audio", "volume")));
     if (!wii::video::Start(ARKEYAN_WINDOW_TITLE, base))
         return stopEarly();
+    // The launcher's button pictures setting for this game, as the Xbox host reads it ([<game>.input] glyphs);
+    // after the window: SDL knows the keyboard's layout only from then on, and the keycaps name its keys.
+    wii::glyphs::Configure(GameSetting(config, std::string(ARKEYAN_GAME_ID) + ".input", "glyphs"));
     // Real portal: the seats are read-only. Not the F3 menu, nor opening by itself on the game's prompt (no game adapter).
     ToyboxInit(wii::video::Window());
     // The game's first thread, on a host stack deep enough for the translated code's calls.

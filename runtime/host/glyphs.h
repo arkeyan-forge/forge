@@ -93,6 +93,7 @@ namespace glyphs
     {
         Glyph glyph;
         uint16_t x0, y0, x1, y1;
+        bool turned = false; // stored on its side, a quarter turn clockwise (the game draws it upright)
     };
 
     // One of the game's glyph textures, by the XXH3 hash of its base level as the renderer reads it (guest layout:
@@ -219,7 +220,7 @@ namespace glyphs
     int UvMatrix(std::span<const Texture> textures, uint64_t vertexShader, std::span<const uint64_t> glyphHashes);
 
     // What a keycap shows for a bound key named `plain` on the keyboard's layout (`shifted` with Shift held; `settingName`,
-    // the setting's own name, when the layout gives none): shortened ("Bksp", "Num5"), and a number-row key's digit where
-    // the layout types a symbol without Shift (French: "3", not '"').
+    // the setting's own name, when the layout gives none): shortened ("Bksp", "Num5"; a Mac's "↩", "⌫"), and a
+    // number-row key's digit where the layout types a symbol without Shift (French: "3", not '"').
     std::string KeycapLabel(const char* plain, const char* shifted, const std::string& settingName);
 }

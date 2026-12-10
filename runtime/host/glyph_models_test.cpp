@@ -350,7 +350,13 @@ int main()
     EXPECT(KeycapLabel("\xC3\xA9", "2", "2") == "2"); // é
     EXPECT(KeycapLabel("3", "#", "3") == "3"); // US: the digit already
     EXPECT(KeycapLabel("O", "O", "O") == "O");
+#ifdef __APPLE__
+    EXPECT(KeycapLabel("Backspace", "Backspace", "Backspace") == "⌫");
+    EXPECT(KeycapLabel("Return", "Return", "Return") == "↩");
+#else
     EXPECT(KeycapLabel("Backspace", "Backspace", "Backspace") == "Bksp");
+    EXPECT(KeycapLabel("Return", "Return", "Return") == "Enter");
+#endif
     EXPECT(KeycapLabel("Keypad 5", "Keypad 5", "Keypad 5") == "Num5");
     EXPECT(KeycapLabel("", "", "Tab") == "Tab"); // no name on the layout: the setting's
     EXPECT(KeycapLabel(nullptr, nullptr, "Tab") == "Tab");

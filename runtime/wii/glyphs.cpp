@@ -60,14 +60,19 @@ namespace wii::glyphs
             }
         }
 
-        // The keys that press the Classic's buttons (remote.cpp, KeyboardToClassic), in the keycaps' order: A, B, X,
-        // Y (the pad's west and north buttons: the Classic's y and x), Start, Back, LB, RB, LT, RT, the left stick.
+        // The keys that press the Classic's buttons (video.cpp, HostKeyboard), in the keycaps' order: A, B, X, Y (the
+        // pad's west and north buttons: the Classic's y and x), Start, Back, LB, RB, LT, RT, the left stick. They are
+        // read by position, so each keycap names its key on the player's layout (AZERTY: Q is A).
         void SetKeys()
         {
-            static const char* const Keys[] = { "Enter", "Bksp", "Y", "X", "=", "-", "Z", "C", "Q", "E", "Up", "Down",
-                "Left", "Right" };
+            static constexpr SDL_Scancode Keys[] = { SDL_SCANCODE_RETURN, SDL_SCANCODE_BACKSPACE, SDL_SCANCODE_Y,
+                SDL_SCANCODE_X, SDL_SCANCODE_EQUALS, SDL_SCANCODE_MINUS, SDL_SCANCODE_Z, SDL_SCANCODE_C, SDL_SCANCODE_Q,
+                SDL_SCANCODE_E, SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT };
             for (size_t i = 0; i < std::size(Keys); i++)
-                ::glyphs::draw::SetKey(i, Keys[i]);
+                ::glyphs::draw::SetKey(
+                    i, ::glyphs::KeycapLabel(SDL_GetKeyName(SDL_GetKeyFromScancode(Keys[i], SDL_KMOD_NONE, false)),
+                           SDL_GetKeyName(SDL_GetKeyFromScancode(Keys[i], SDL_KMOD_SHIFT, false)),
+                           SDL_GetScancodeName(Keys[i])));
         }
 
         const Atlas* Find(uint64_t hash, uint32_t width, uint32_t height)
