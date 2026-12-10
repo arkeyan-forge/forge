@@ -25,7 +25,9 @@
 #include "host/settings.h"
 #include "host/xex_title.h"
 #include "host/texture_pack.h"
+#include "host/touch.h"
 #include "host/toybox.h"
+#include "host/toybox/look.h"
 #include "host/toybox_remote.h"
 #include "gpu/gpu.h"
 #include "gpu/first_frame.h"
@@ -46,9 +48,12 @@
 #include <stb_image.h>
 #include <stb_image_write.h>
 #include <cstdio>
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <cmath>
+#include <cstring>
 #include <iterator>
 #include <utility>
 #include <vector>
@@ -181,6 +186,106 @@ static HostInput MakeHostInput(const RuntimeSettings& settings)
     input.rumble[0] = settings.rumble[0];
     input.rumble[1] = settings.rumble[1];
     return input;
+}
+
+#ifdef __ANDROID__
+// The install's movie pass runs the game headless in front of the player: Android freezes an app sent to the
+// background, and the pass then times out with movies left black. A plain screen says to leave it open.
+static void DrawHeadlessNotice()
+{
+    static SDL_Renderer* renderer = [] {
+        SDL_Window* window =
+            SDL_InitSubSystem(SDL_INIT_VIDEO) ? SDL_CreateWindow("", 0, 0, SDL_WINDOW_FULLSCREEN) : nullptr;
+        return window != nullptr ? SDL_CreateRenderer(window, nullptr) : nullptr;
+    }();
+    if (renderer == nullptr)
+        return;
+    SDL_PumpEvents();
+    SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+    int width = 0, height = 0;
+    SDL_GetRenderOutputSize(renderer, &width, &height);
+    const float scale = std::max(1.0f, std::floor(float(height) / 270));
+    SDL_SetRenderScale(renderer, scale, scale);
+    SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+    SDL_RenderClear(renderer);
+    SDL_SetRenderDrawColor(renderer, 255, 255, 255, 255);
+    // The install's count of the shaders found (ARKEYAN_MOVIE_PROGRESS: "<found> <needed>"), read twice a second.
+    static std::string count;
+    static uint64_t readAt = 0;
+    if (const char* path = arkeyanenv::Get("ARKEYAN_MOVIE_PROGRESS"); path != nullptr && SDL_GetTicks() >= readAt)
+    {
+        readAt = SDL_GetTicks() + 500;
+        unsigned found = 0, needed = 0;
+        if (FILE* file = fopen(path, "rb"))
+        {
+            if (fscanf(file, "%u %u", &found, &needed) == 2 && needed != 0)
+                count = found >= needed ? "Done: you can close this screen."
+                                        : std::to_string(found) + " of " + std::to_string(needed) + " found";
+            fclose(file);
+        }
+    }
+    const char* const lines[] = { "Preparing the game's movies.", "Leave this screen open: it closes by itself.",
+        count.c_str() };
+    for (size_t i = 0; i < std::size(lines); i++)
+        SDL_RenderDebugText(renderer,
+            (float(width) / scale - float(strlen(lines[i])) * SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE) / 2,
+            float(height) / scale / 2 + float(i) * 2 * SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE -
+                SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE,
+            lines[i]);
+    SDL_RenderPresent(renderer);
+}
+#endif
+
+// The on-screen touch buttons (host/touch.h): the fingers, and the pointer events SDL makes of a touch (sent before the
+// finger's), dropped when a control takes the touch. A key or a pad button hides the buttons. True: the event is theirs.
+static bool TouchEvent(const SDL_Event& event, SDL_Window* window)
+{
+    touch::Pad& pad = touch::Current();
+    if (!pad.Enabled() || window == nullptr)
+        return false;
+    static bool pointerTaken = false; // a pointer press on a control, until its release
+    int width = 0, height = 0;
+    SDL_GetWindowSize(window, &width, &height);
+    float x = 0, y = 0;
+    auto canvas = [&](float windowX, float windowY) {
+        toybox::look::WindowToCanvas(windowX, windowY, width, height, toybox::look::CanvasHeight(), x, y);
+    };
+    switch (event.type)
+    {
+    case SDL_EVENT_FINGER_DOWN:
+        if (ToyboxOverlayOpen()) // the overlay takes the touch as a pointer
+            return false;
+        canvas(event.tfinger.x * float(width), event.tfinger.y * float(height));
+        pad.Down(event.tfinger.fingerID, x, y);
+        return true;
+    case SDL_EVENT_FINGER_MOTION:
+        canvas(event.tfinger.x * float(width), event.tfinger.y * float(height));
+        pad.Move(event.tfinger.fingerID, x, y);
+        return true;
+    case SDL_EVENT_FINGER_UP:
+    case SDL_EVENT_FINGER_CANCELED: pad.Up(event.tfinger.fingerID); return true;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        if (event.button.which != SDL_TOUCH_MOUSEID || ToyboxOverlayOpen())
+            return false;
+        canvas(event.button.x, event.button.y);
+        pointerTaken = pad.Takes(x, y);
+        return pointerTaken;
+    case SDL_EVENT_MOUSE_MOTION: return event.motion.which == SDL_TOUCH_MOUSEID && pointerTaken;
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        return event.button.which == SDL_TOUCH_MOUSEID && std::exchange(pointerTaken, false);
+    case SDL_EVENT_KEY_DOWN:
+        // Android's back and volume keys are the device's, not a keyboard in use.
+        if (event.key.scancode != SDL_SCANCODE_AC_BACK && event.key.scancode != SDL_SCANCODE_VOLUMEUP &&
+            event.key.scancode != SDL_SCANCODE_VOLUMEDOWN)
+            pad.Hide();
+        return false;
+    case SDL_EVENT_GAMEPAD_BUTTON_DOWN: pad.Hide(); return false;
+    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+        if (std::abs(event.gaxis.value) > 16000)
+            pad.Hide();
+        return false;
+    default: return false;
+    }
 }
 
 // `mouse`: the actions the mouse holds (Player 1's, host/mouse_input.h), else nullptr.
@@ -612,6 +717,10 @@ int main(int argc, char** argv)
     // Automatic on one player: the keyboard and the first gamepad take turns (host/active_device.h).
     const bool automatic =
         input.keyboard && input.gamepad && seats.user[keyboardUser].keyboard && seats.user[keyboardUser].pad == 0;
+    float touchHeight = 0; // the canvas height the touch buttons are laid out for
+    if (settings.touch.enabled)
+        fprintf(stderr, "[input] touch buttons: size %d%%, opacity %d%%, %s stick\n", settings.touch.size,
+            settings.touch.opacity, settings.touch.fixedStick ? "fixed" : "floating");
     activedevice::Arbiter arbiter;
     if (automatic)
         glyphs::FollowDevices(&arbiter);
@@ -627,6 +736,21 @@ int main(int argc, char** argv)
 
         if (headless)
         {
+#ifdef __ANDROID__
+            DrawHeadlessNotice();
+#endif
+            // The install's movie pass is over ("quit" in ARKEYAN_PRESS_FILE): on Android the game is another app, which
+            // nothing else ends. ARKEYAN_EXIT_FILE tells the install at once.
+            if (PressFileQuit())
+            {
+                if (const char* exitFile = arkeyanenv::Get("ARKEYAN_EXIT_FILE"); exitFile != nullptr && *exitFile != 0)
+                    if (FILE* file = fopen(exitFile, "wb"))
+                        fclose(file);
+                savebackup::SetGameRunning(false);
+                progress::EndSession();
+                netplay::Finish();
+                std::_Exit(0);
+            }
             SDL_Delay(16);
             continue;
         }
@@ -644,6 +768,8 @@ int main(int argc, char** argv)
         }
         while (SDL_PollEvent(&event))
         {
+            if (event.type != SDL_EVENT_QUIT && TouchEvent(event, window))
+                continue;
             mouseinput::OnEvent(event, window); // first: a quit frees the pointer before anything else
             HostAudioCheckOutput(&event);
             if (gpu::framestats::Enabled() &&
@@ -729,6 +855,25 @@ int main(int argc, char** argv)
             state[user] = ReadHostGamepad(userInput[user], userPad[user],
                 user == keyboardUser ? mouseinput::HeldActions() : nullptr, &physical[user]);
         }
+        if (settings.touch.enabled && toybox::look::CanvasHeight() != touchHeight)
+        {
+            touchHeight = toybox::look::CanvasHeight();
+            touch::Current().Configure(settings.touch, ::game::Current().inputRows, touchHeight);
+        }
+        if (touch::Current().Shown() && !ToyboxOverlayOpen())
+        {
+            const GamepadState touched = touch::Current().State();
+            GamepadState& player = state[keyboardUser];
+            player.buttons |= touched.buttons;
+            player.leftTrigger = std::max(player.leftTrigger, touched.leftTrigger);
+            player.rightTrigger = std::max(player.rightTrigger, touched.rightTrigger);
+            if (touched.thumbLX != 0 || touched.thumbLY != 0)
+                player.thumbLX = touched.thumbLX, player.thumbLY = touched.thumbLY;
+            if (touched.thumbRX != 0 || touched.thumbRY != 0)
+                player.thumbRX = touched.thumbRX, player.thumbRY = touched.thumbRY;
+        }
+        if (touch::Current().TakeToybox())
+            ToyboxOpenForKeyboardPlayer();
         ToyboxSetPlayers(keyboardUser, padUser, userPad[0] != nullptr, userPad[1] != nullptr);
         for (int user = 0; user < MaxUsers; user++)
             ToyboxFilterGamepad(state[user], &physical[user], &settings, user);

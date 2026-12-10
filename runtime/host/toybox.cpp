@@ -1,5 +1,6 @@
 #include "host/toybox.h"
 #include "host/toybox_host.h"
+#include "host/touch.h"
 #include "gpu/gpu.h"
 #include "host/art/game_art.h"
 #include "host/collection/presence.h"
@@ -797,6 +798,7 @@ namespace
         const auto online = netplay::SessionStatus();
         bool visible = (netplay::SessionEndReason() != netplay::EndReason::None && !netplay::SessionContinues()) ||
                        model.open || !model.toast.empty() || !model.fps.empty() || gamemenu::Current().debugScreen ||
+                       touch::Current().Shown() ||
                        (netplay::Online() && (online.peerMenuOpen || online.backInSync || online.waitingForHost ||
                                                  toybox::OnlineBannerShown(online) || toybox::OnlineChipShown(online) ||
                                                  toybox::OnlineSlowChip(online) != netplay::SlowPc::None));
@@ -1561,6 +1563,8 @@ void ToyboxUpdate()
         shownStyle = glyphs::MenuStyle();
         model.Touch();
     }
+    if (touch::Current().TakeChanged())
+        model.Touch();
     ServeWindow(model, now);
     model.Tick(now);
     if (model.RealChoiceWaiting() && !model.open)
@@ -1597,6 +1601,12 @@ const bool* ToyboxKeyboardState()
 }
 
 bool ToyboxOverlayOpen() { return g_enabled && M().open; }
+
+void ToyboxOpenForKeyboardPlayer()
+{
+    if (g_enabled && !M().open)
+        OpenToybox(Screen::Home, SeatOf(g_owner.keyboard), g_owner.keyboard);
+}
 
 void ToyboxSetPlayers(int keyboardUser, int firstPadUser, bool pad0, bool pad1)
 {

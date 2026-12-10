@@ -193,6 +193,9 @@ or triggers on the keyboard.)
   `Mouse Right`, `Mouse Middle`, `Mouse 4`, `Mouse 5`, `Wheel Up` or `Wheel Down` (the names share the key list; any case). Once on and
   with no line, attack 1 is on the left button and attack 2 on the right (`game::Adapter::mouseDefaults`); a button stored for an action
   leaves the action that had it by default. A file without these lines reads as before.
+- **The touch buttons** (off by default; [../runtime/xbox360/input.md](../runtime/xbox360/input.md), "Touch"): `[input] touch=1`
+  draws Player 1's buttons over the game; `touch_size` (50 to 150, 100), `touch_opacity` (10 to 100, 50) and `touch_stick`
+  (`floating`, the default, or `fixed`). Arkeyan Launcher shows them on Android only.
 - **The Toy Box keys**: `[input] key_toybox` (F6), `key_toybox_add` (F7), `key_toybox_clear` (F8), SDL key names or `none`
   (no key; `key_toybox=none` leaves no key at all, Tab included); Tab also opens the Toy Box while `key_toybox` is not set. Tap Tab to open it, hold for 0.25 s for the quick swap wheel, release to choose. Once
   `key_toybox` is set, that key takes both the tap and hold actions and Tab is free for the game. The add and clear keys

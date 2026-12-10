@@ -134,6 +134,10 @@ void ultrawide::Configure(
             g_sceneWidth = g_maxWidth / 32 * 32;
             g_sceneHeight = uint32_t(std::lround(g_sceneWidth / aspect / 8.0f)) * 8;
         }
+        // The renderer tells the frame from the scene by size: a scene of the frame's (720 x A a multiple of 32, 20:9)
+        // is made one tile wider, as with fill; the composite fits it to the frame.
+        if (g_sceneWidth == layout.frameWidth && g_sceneHeight == FrameHeight)
+            g_sceneWidth += 32;
     }
     fprintf(stderr, "[ultrawide] window %ux%u: aspect %.3f, scene %ux%u%s, frame %ux%u\n", windowWidth, windowHeight,
         layout.aspect, g_sceneWidth, g_sceneHeight,
@@ -167,8 +171,10 @@ void ultrawide::WindowSize(uint32_t width, uint32_t height, bool minimized, uint
 bool ultrawide::Follows(const Layout& layout)
 {
     // The renderer tells the frame by its guest size (1280x720): a scene of that size too (a full-resolution scene
-    // started at 16:9: Swap Force and the later games) would be widened and moved as the frame.
-    return !layout.active || g_sceneWidth != FrameWidth16x9 || g_sceneHeight != FrameHeight;
+    // started at 16:9: Swap Force and the later games) would be widened and moved as the frame; so would a scene of the
+    // new frame's size.
+    return !layout.active || (g_sceneWidth != FrameWidth16x9 && g_sceneWidth != layout.frameWidth) ||
+           g_sceneHeight != FrameHeight;
 }
 
 bool ultrawide::FrameEnd()

@@ -288,7 +288,7 @@ add_library(ArkeyanToybox STATIC host/toybox.cpp host/toybox/add_list.cpp host/t
     host/toybox/menu.cpp host/toybox/model.cpp host/toybox/pad_bindings.cpp host/toybox/trap_villain.cpp
     host/toybox/version_game.cpp host/toybox_link.cpp host/toybox_remote.cpp host/toybox_socket.cpp
     host/imgui_software.cpp host/commands.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/mouse.cpp
-    host/profiles.cpp host/collection/presence.cpp host/portal_prompt.cpp)
+    host/profiles.cpp host/collection/presence.cpp host/portal_prompt.cpp host/touch.cpp)
 target_include_directories(ArkeyanToybox PUBLIC .)
 # The collection, the art and the disc (ArkeyanHostFiles) come from the host: the Xbox host compiles its own.
 target_link_libraries(ArkeyanToybox PUBLIC ArkeyanGlyphDraw ArkeyanRecompGpu ArkeyanNetplay fmt::fmt imgui SDL3::SDL3-static)
@@ -643,6 +643,10 @@ target_include_directories(ArkeyanXamNotifyTest PRIVATE .)
 add_executable(ArkeyanInputTest host/input_test.cpp host/input.cpp)
 target_include_directories(ArkeyanInputTest PRIVATE .)
 target_link_libraries(ArkeyanInputTest PRIVATE ArkeyanNetplay) # ARKEYAN_PRESS counts guest time in a deterministic run
+
+# The on-screen touch buttons (host/touch.h; no SDL, no game data): ./ArkeyanTouchTest
+add_executable(ArkeyanTouchTest host/touch_test.cpp host/touch.cpp host/pad_map.cpp)
+target_include_directories(ArkeyanTouchTest PRIVATE .)
 
 # The mouse's names, bindings and capture (host/mouse.h; no SDL, no game data): ./ArkeyanMouseTest
 add_executable(ArkeyanMouseTest host/mouse_test.cpp host/mouse.cpp)
@@ -1160,7 +1164,7 @@ if(ARKEYAN_UWP)
     target_link_options(ArkeyanRuntime PRIVATE -municode)
     # Shared files that include SDL's headers (see ARKEYAN_UWP_DESKTOP_FAMILY in the root CMakeLists.txt).
     set_source_files_properties(host/display.cpp host/portal.cpp host/portal_emulated.cpp kernel/xam_content.cpp
-        host/settings.cpp host/uwp/settings_uwp.cpp host/uwp/settings_file.cpp host/game_options.cpp host/gamemenu_debug.cpp host/toybox.cpp host/toybox/draw.cpp host/toybox/menu.cpp host/toybox/model.cpp host/toybox/trap_villain.cpp host/uwp/gamemenu_uwp.cpp
+        host/settings.cpp host/uwp/settings_uwp.cpp host/uwp/settings_file.cpp host/game_options.cpp host/gamemenu_debug.cpp host/toybox.cpp host/toybox/draw.cpp host/touch.cpp host/toybox/menu.cpp host/toybox/model.cpp host/toybox/trap_villain.cpp host/uwp/gamemenu_uwp.cpp
         host/art/game_art.cpp host/art/game_text.cpp
         host/collection/catalogue.cpp host/collection/collection.cpp host/collection/icons.cpp
         PROPERTIES COMPILE_OPTIONS "${ARKEYAN_UWP_DESKTOP_FAMILY}")

@@ -255,6 +255,14 @@ the logos and the opening movie `fmv01` at 16:9 with black bars, the menus centr
 1040x620 in a frame capture, no `[ultrawide]` line). Limit: the HUD's dark stencil mask, drawn into the scene, is not centred and shows as a black
 shape left of the portrait. Windows and Linux are untested.
 
+**A scene of the frame's size** (2026-12-10, launcher issue 558): the renderer tells the frame from the scene by their host
+sizes (`d3d/render.cpp`, `IsFrameTexture`, `IsSceneTexture`). When 720 x A is a multiple of 32 the two are the same: 20:9
+(a phone's 3200x1440 or 2400x1080, a 1500x675 window on a Mac) gave a 1600x720 scene and a 1600x720 frame, and every scene
+target was moved as the frame. Swap Force's loading pictures then showed shifted to the right, and placing a figure in the
+tutorial showed the picture three times side by side. `Configure` now makes such a scene one 32-pixel tile wider (1632x720,
+as with fill), and `Follows` refuses a resize whose frame would be the scene's width. 32:9 (3840x1080, 2560 and 2560) was the
+same case: SuperChargers' stop at 32:9 below may have been it (not run again).
+
 ## Trap Team [Alchemy] [TrapTeam] [V] (2026-10-31)
 
 Swap Force's engine again, with its full-resolution scene (`game::Adapter::fullScene` = 1280x720, `original_resolution=1` keeps the game's 1040x620): the scene is 1280x720 at 16:9 and 720 high at the window's

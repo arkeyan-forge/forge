@@ -14,6 +14,7 @@
 #include "host/portal.h"
 #include "host/portal_backend.h"
 #include "host/profiles.h"
+#include "host/touch.h"
 #include "host/toybox.h"
 #include "host/toybox_host.h"
 #include "host/toybox/look.h"
@@ -96,6 +97,7 @@ namespace toybox
             int dragSeat = -1;
         };
         std::vector<Hit> g_hits;
+        bool g_hintBack = false; // a B hint was clicked (HintsFrom): Click runs Back
         ImVec2 g_pointer; // the mouse in canvas pixels (Pointer)
         bool g_pointerIn;
         int g_hovered = -1; // the hit under it, as last computed
@@ -458,10 +460,10 @@ namespace toybox
             Plus
         };
 
-        void DrawIcon(Icon icon, ImVec2 c, float size, uint32_t rgb, float stroke = 2)
+        void DrawIcon(Icon icon, ImVec2 c, float size, uint32_t rgb, float stroke = 2, int alpha = 255)
         {
             const float k = size / 24;
-            const ImU32 ink = Rgb(rgb);
+            const ImU32 ink = Rgb(rgb, alpha);
             const float w = std::max(1.5f, stroke * k);
             auto P = [&](float x, float y) { return ImVec2(c.x + (x - 12) * k, c.y + (y - 12) * k); };
             auto line = [&](float x0, float y0, float x1, float y1) { g_draw->AddLine(P(x0, y0), P(x1, y1), ink, w); };
@@ -1164,9 +1166,13 @@ namespace toybox
             float x = left;
             for (const HintItem& hint : hints)
             {
+                const float start = x;
                 x += HintButton(hint.button, x, centerY, true) + 8;
                 TextMiddle(g_bold, 14, x, centerY, Look::TextSoft, hint.text);
                 x += Measure(g_bold, 14, hint.text).x + 22;
+                // B's hint is a button for a pointer too: a touch screen has no B, no Escape, no right click.
+                if (hint.button == 'B')
+                    AddHit(ImVec2(start - 6, centerY - 18), ImVec2(x - 16, centerY + 18), [] { g_hintBack = true; });
             }
             return x - 22;
         }
@@ -1193,7 +1199,25 @@ namespace toybox
         {
             Fill(ImVec2(look::PageLeft, look::FooterTop()), ImVec2(look::PageRight, look::FooterTop() + 1),
                 Look::Hairline);
-            HintsFrom(look::PageLeft, look::FooterTop() + look::FooterHeight / 2, hints);
+            const float centerY = look::FooterTop() + look::FooterHeight / 2;
+            // A touch screen (host/touch.h) has no B: B's hint becomes a button at the right, when the others leave room.
+            const auto back =
+                std::find_if(hints.begin(), hints.end(), [](const HintItem& hint) { return hint.button == 'B'; });
+            if (touch::Current().Enabled() && back != hints.end())
+            {
+                std::vector<HintItem> rest = hints;
+                rest.erase(rest.begin() + (back - hints.begin()));
+                const ImVec2 min(look::PageRight - Measure(g_black, 16, back->text).x - 48, centerY - 20),
+                    max(look::PageRight, centerY + 20);
+                if (look::PageLeft + HintsWidth(rest) + 24 <= min.x)
+                {
+                    HintsFrom(look::PageLeft, centerY, rest);
+                    PlainButton(min, max, back->text, 16, false);
+                    AddHit(min, max, [] { g_hintBack = true; });
+                    return;
+                }
+            }
+            HintsFrom(look::PageLeft, centerY, hints);
         }
 
         // --- Shared parts -----------------------------------------------------------------------------------------------
@@ -4524,6 +4548,45 @@ namespace toybox
         return g_bold != nullptr && g_black != nullptr && g_display != nullptr && g_title != nullptr;
     }
 
+    namespace
+    {
+        // The on-screen touch buttons (host/touch.h), under everything else drawn over the game.
+        void DrawTouch()
+        {
+            const touch::Pad& pad = touch::Current();
+            if (!pad.Shown())
+                return;
+            const int idle = pad.Config().opacity * 255 / 100;
+            for (size_t i = 0; i < pad.Controls().size(); i++)
+            {
+                const touch::Control& control = pad.Controls()[i];
+                const int alpha = pad.Held(i) ? std::min(255, idle * 2) : idle;
+                ImVec2 center(control.x, control.y);
+                if (control.kind == touch::Kind::LeftStick || control.kind == touch::Kind::RightStick)
+                {
+                    float dx = 0, dy = 0;
+                    pad.Stick(i, center.x, center.y, dx, dy);
+                    g_draw->AddCircleFilled(center, control.radius, Rgb(Look::Night, alpha / 2), 48);
+                    g_draw->AddCircle(center, control.radius, Rgb(Look::Text, alpha), 48, 2);
+                    g_draw->AddCircleFilled(
+                        ImVec2(center.x + dx, center.y + dy), control.radius * 0.45f, Rgb(Look::Text, alpha), 32);
+                    continue;
+                }
+                g_draw->AddCircleFilled(center, control.radius, Rgb(Look::Night, alpha), 32);
+                g_draw->AddCircle(center, control.radius, Rgb(Look::Text, alpha), 32, 2);
+                if (control.kind == touch::Kind::Toybox)
+                {
+                    DrawIcon(Icon::ToyBox, center, control.radius, Look::Text, 2, alpha);
+                    continue;
+                }
+                const std::string label = touch::Label(control);
+                const float size = control.radius * (label.size() <= 2 ? 0.8f : 0.42f);
+                const ImVec2 extent = Measure(g_black, size, label);
+                Text(g_black, size, ImVec2(center.x - extent.x / 2, center.y - extent.y / 2), Look::Text, label, alpha);
+            }
+        }
+    }
+
     void Draw(Model& model, std::vector<uint32_t>& pixels, float scale)
     {
         ImGuiIO& io = ImGui::GetIO();
@@ -4550,6 +4613,7 @@ namespace toybox
             gamemenu::DrawDebugScreen({ g_black, g_mono, g_title }); // Outfit Bold, as its own test draws it
         if (!model.open)
         {
+            DrawTouch();
             DrawPrompt(model);
             DrawToast(model, ToastPlace::OverGame, true);
         }
@@ -4734,6 +4798,8 @@ namespace toybox
             std::function<void()> action = button == 3 ? hit.right : twice && hit.twice ? hit.twice : hit.left;
             if (action)
                 action();
+            if (std::exchange(g_hintBack, false))
+                model.Run(Command::Back);
             model.Touch();
             return;
         }

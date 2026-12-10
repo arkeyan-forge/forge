@@ -161,6 +161,9 @@ void SubmitDisplayFrame(std::vector<uint32_t> rgba, int width, int height)
 
 SDL_Window* CreateDisplayWindow(const char* title, int width, int height, bool fullscreen)
 {
+#ifdef __ANDROID__ // a window there keeps the system bars over the game
+    fullscreen = true;
+#endif
     // ARKEYAN_WINDOW_SIZE=<width>x<height>: the window at that size (test runs on a display of another shape, e.g.
     // 2560x1080 offscreen), neither fitted to the display nor held to the minimum; the settings decide the normal size.
     bool testSize = false;
