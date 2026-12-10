@@ -31,10 +31,11 @@ class Kits(unittest.TestCase):
 
     def kit(self, target, change=None):
         name = f"skylanders-kit-{target}"
-        metadata = f"platform={target}\ngames={','.join(kits.GAMES)}\nkit_format=2\nlayout_record=1\n"
-        metadata += "".join(f"game_version.{game}=1.2.3\n" for game in kits.GAMES)
+        games = kits.ANDROID_GAMES if target == "android-arm64" else kits.GAMES
+        metadata = f"platform={target}\ngames={','.join(games)}\nkit_format=2\nlayout_record=1\n"
+        metadata += "".join(f"game_version.{game}=1.2.3\n" for game in games)
         metadata += "abi.context=" + "b" * 64 + "\n"
-        metadata += "".join(f"abi.policy.{game}=" + "c" * 64 + "\n" for game in kits.GAMES)
+        metadata += "".join(f"abi.policy.{game}=" + "c" * 64 + "\n" for game in games)
         files = {"kit.txt": metadata.encode(), "README.txt": b"invented fixture\n",
                  "relink/README.txt": b"invented relink fixture\n"}
         if change:
@@ -63,6 +64,17 @@ class Kits(unittest.TestCase):
                 archive.writestr(name, data)
         with self.assertRaisesRegex(ValueError, "checksum mismatch"):
             kits.inventory(path)
+
+    def test_android_kit_holds_its_toolchain_files_and_no_racing(self):
+        def toolchain(files):
+            files.update({"sysroot/usr/include/stdio.h": b"invented\n", "clang/include/stddef.h": b"invented\n",
+                          "android/classes.dex": b"invented\n"})
+
+        path = self.kit("android-arm64", toolchain)
+        self.assertEqual(kits.inventory(path), dict.fromkeys(kits.ANDROID_GAMES, "1.2.3"))
+        self.assertNotIn("racing", kits.ANDROID_GAMES)
+        with self.assertRaisesRegex(ValueError, "top-level"):
+            kits.inventory(self.kit("linux-x64", toolchain))
 
     def test_rejects_traversal_symlinks_and_unwanted_inputs(self):
         for filename in ("../escape", "/absolute", "config/ssa/fingerprints.txt", "image.bin",

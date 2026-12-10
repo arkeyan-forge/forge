@@ -11,9 +11,10 @@ import subprocess
 import tempfile
 import zipfile
 
-TARGETS = ("windows-x64", "macos-arm64", "linux-x64")
+TARGETS = ("windows-x64", "macos-arm64", "linux-x64", "android-arm64")
 NAMES = tuple(f"skylanders-kit-{target}.zip" for target in TARGETS)
 GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing")
+ANDROID_GAMES = GAMES[:-1]  # Racing is not built for Android yet
 
 
 def require(condition, message):
@@ -49,6 +50,13 @@ def sha256(stream):
 def inventory(path):
     require(path.name in NAMES, "unexpected kit archive name")
     root = path.stem
+    android = root == "skylanders-kit-android-arm64"
+    games = ANDROID_GAMES if android else GAMES
+    # The Android kit carries the device compiler's sysroot and headers, and the games' classes.dex.
+    top_level = {"Arkeyan-Builder", "Arkeyan-Builder.exe", "README.txt", "kit.txt", "files.sha256", "bin", "config",
+                 "share", "include", "res", "licenses", "lib", "commands", "relink"}
+    if android:
+        top_level |= {"sysroot", "clang", "android"}
     with zipfile.ZipFile(path) as archive:
         files = {}
         seen = set()
@@ -67,10 +75,7 @@ def inventory(path):
                 continue
             require(len(parts) > 1, "kit root must be a directory")
             name = "/".join(parts[1:])
-            require(parts[1] in {"Arkeyan-Builder", "Arkeyan-Builder.exe", "README.txt", "kit.txt", "files.sha256",
-                                 "bin", "config", "share", "include", "res", "licenses", "lib", "commands",
-                                 "relink"},
-                    "unexpected kit top-level entry")
+            require(parts[1] in top_level, "unexpected kit top-level entry")
             require(name and not re.search(r"\.(xex|iso|lsa)$|(^|/)(image\.bin|shader_cache\.cpp|"
                                            r"ppc_recomp[^/]*|fingerprints\.txt)$", name), "forbidden kit input")
             require(not name.endswith(("guest_layout_record.cpp.o", "guest_layout_record.cpp.obj")),
@@ -95,15 +100,15 @@ def inventory(path):
             require(separator and key not in metadata, "malformed kit metadata")
             metadata[key] = value
         require(metadata.get("platform") == root.removeprefix("skylanders-kit-"), "wrong kit platform")
-        require(metadata.get("games", "").split(",") == list(GAMES), "kit must contain every game in order")
+        require(metadata.get("games", "").split(",") == list(games), "kit must contain every game in order")
         require(metadata.get("layout_record") == "1", "candidate needs layout_record=1")
         require(metadata.get("kit_format") == "2", "candidate needs kit_format=2")
         require(not any(key.startswith(("ppc_config_sha256.", "ppc_policy_sha256."))
                         or key in {"ppc_context_sha256", "public_headers"} for key in metadata),
                 "legacy header metadata in format 2 kit")
-        for key in ("abi.context", *(f"abi.policy.{game}" for game in GAMES)):
+        for key in ("abi.context", *(f"abi.policy.{game}" for game in games)):
             require(re.fullmatch(r"[0-9a-f]{64}", metadata.get(key, "")), "public ABI id missing or invalid")
-        versions = {game: metadata.get(f"game_version.{game}", "") for game in GAMES}
+        versions = {game: metadata.get(f"game_version.{game}", "") for game in games}
         require(all(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value) for value in versions.values()),
                 "missing or invalid game version")
         print(f"Verified {path.name}: {len(files)} files")
@@ -121,9 +126,10 @@ def asset_revisions(release):
 
 def publish(repository, tag, folder):
     destination(repository, tag)
-    require({path.name for path in folder.iterdir()} == set(NAMES), "expected exactly the three kit ZIPs")
+    require({path.name for path in folder.iterdir()} == set(NAMES), "expected exactly the kit ZIPs of every target")
     versions = [inventory(folder / name) for name in NAMES]
-    require(all(version == versions[0] for version in versions), "kits disagree on game versions")
+    require(all(versions[0][game] == value for version in versions for game, value in version.items()),
+            "kits disagree on game versions")
     # releases/tags/<tag> answers 404 for a draft: find the draft in the list of recent releases instead.
     found = [item for item in json.loads(gh("api", f"repos/{repository}/releases?per_page=100"))
              if item.get("tag_name") == tag]

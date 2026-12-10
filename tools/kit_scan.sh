@@ -8,7 +8,7 @@
 #   tools/kit_scan.sh <kit dir>
 #
 # The addresses and build paths that third parties wrote into their own files are theirs, not ours: e-mail addresses
-# are refused outside licenses/, include/simde/ and the notices (upstream copyright lines), and "/Users/<other>" paths in prebuilt
+# are refused outside licenses/, include/simde/, sysroot/ (the NDK's headers) and the notices (upstream copyright lines), and "/Users/<other>" paths in prebuilt
 # upstream binaries (dxc, the llvm-mingw runtime) are not looked for, only the words above.
 set -u
 export LC_ALL=C
@@ -46,10 +46,11 @@ scan_stream() { # <label> <command...>
     label=$1
     shift
     "$@" > "$tmp/stream" 2>/dev/null
-    { strings -a -n 4 "$tmp/stream"; tr -d '\000' < "$tmp/stream" | strings -a -n 6; } | sort -u > "$tmp/text"
+    # From stdin: given a file, Xcode's strings parses objects and refuses an Android one.
+    { strings -a -n 4 < "$tmp/stream"; tr -d '\000' < "$tmp/stream" | strings -a -n 6; } | sort -u > "$tmp/text"
     if grep -Eai "$words" "$tmp/text" > "$tmp/hits"; then report "personal string" "$label"; fi
     case "$label" in
-    "$kit/licenses/"* | "$kit/include/simde/"* | "$kit/res/THIRD_PARTY_NOTICES.md") ;;
+    "$kit/licenses/"* | "$kit/include/simde/"* | "$kit/sysroot/"* | "$kit/res/THIRD_PARTY_NOTICES.md") ;;
     *)
         # Text files: any address. Binaries hold look-alikes ("a@b.Type"): only mail providers' domains there.
         if grep -qI . "$label" 2>/dev/null; then pattern=$email; else pattern="[A-Za-z0-9._%+-]+@(gmail|googlemail|outlook|hotmail|live|icloud|me|yahoo|proton|protonmail)\\.[a-z]{2,}"; fi
