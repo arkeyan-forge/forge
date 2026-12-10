@@ -11,6 +11,12 @@ namespace activedevice
                pad.leftTrigger * 128 > DeadZone || pad.rightTrigger * 128 > DeadZone;
     }
 
+    bool KeyboardKey(int scancode)
+    {
+        constexpr int A = 0x04, Application = 0x65, LeftCtrl = 0xE0, RightGui = 0xE7;
+        return (scancode >= A && scancode <= Application) || (scancode >= LeftCtrl && scancode <= RightGui);
+    }
+
     bool Arbiter::Update(bool keyboardHeld, bool padHeld, uint64_t nowMs)
     {
         const bool activeHeld = m_active == Device::Keyboard ? keyboardHeld : padHeld;

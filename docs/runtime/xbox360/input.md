@@ -272,7 +272,11 @@ reads G in Giants and SSA's keycaps keep V; `key_a=G` for Giants: "Press G to be
 PlayStation, PS3 -> PlayStation 3, Switch Pro/Joy-Cons -> Nintendo, Xbox One/Series -> Xbox One, anything else Xbox 360).
 The change shows on the next frame (each texture is checked once a frame). With the keyboard and the pad on one player
 (Automatic), an input of the device not in use switches nothing until that device could take over (0.5 s after the
-other let go): a pad mapped to keys no longer flips the pictures while the stick is held.
+other let go): a pad mapped to keys no longer flips the pictures while the stick is held. Only a typing key counts
+(letters to the keypad, the modifiers; `activedevice::KeyboardKey`): a handheld's system or extra buttons, which Android
+sends as key presses (Back, Menu, a button SDL does not map), keep the pad's pictures. The log names each such key
+(`[glyphs] key <n> (<name>, keyboard <id>) ignored`) and the key that selects the keycaps (`[glyphs] key <name>
+(keyboard <id>)`).
 
 **Keyboard-only glyphs** (`ArrowsLeftRight`, `ArrowsUpDown`, and `Controller` in the Classic look): pictures that suit
 every pad as they are but not the keyboard; on a pad style the game's picture stays.

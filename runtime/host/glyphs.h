@@ -158,9 +158,9 @@ namespace glyphs
     // On the host's main thread, before the title runs: the glyphs setting, the input device and the key bindings.
     void Init(const RuntimeSettings& settings);
 
-    // Every host event, after the main loop has handled it (`gamepad`: the one in use). With glyphs=auto, a key press
-    // or a button / stick / trigger of the gamepad in use selects that device's style, and so does a gamepad being
-    // opened before any input. With glyphs=xbox, the same among the two Xbox styles only.
+    // Every host event, after the main loop has handled it (`gamepad`: the one in use). With glyphs=auto, a typing
+    // key's press (activedevice::KeyboardKey) or a button / stick / trigger of the gamepad in use selects that device's
+    // style, and so does a gamepad being opened before any input. With glyphs=xbox, the same among the two Xbox styles only.
     void OnEvent(const SDL_Event& event, SDL_Gamepad* gamepad);
 
     // [input] device = auto with the keyboard and the pad on one player (host/active_device.h): OnEvent takes a device's
