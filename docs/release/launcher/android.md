@@ -106,7 +106,8 @@ adb, every test (a failed one once more, alone) and the check app, whose log mus
 
 Most tests run in adb's shell. SDL's file calls look a missing path up in the app's assets, and its audio goes
 through the activity: both need SDL's Java side, which only an app's process has (a shell process crashes in
-`Android_JNI_FileOpen`). The tests that reach them are labelled `android_app` (top `CMakeLists.txt`) and run in the
+`Android_JNI_FileOpen`). Arkeyan-Builder is such a process too: code it runs checks that a file exists before an SDL
+read (`Catalogue::Get`'s optional `catalogue.json`, which crashed the hats' icons of Swap Force). The tests that reach them are labelled `android_app` (top `CMakeLists.txt`) and run in the
 test app, `dist/arkeyan-test-app.apk` (`tools/android/test_app/`): each test program is in it as `lib<test>.so`
 (bionic loads a PIE program as a library; on Android every program exports `main` and `JNI_OnLoad`), and SDL's
 activity loads it, which registers SDL's Java side with it, and calls its `main`. One start per test; its output and
