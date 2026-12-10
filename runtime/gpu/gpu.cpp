@@ -812,6 +812,26 @@ namespace
     }
 #endif
 
+    // Android: the swap chain is left alone while the app is away or its surface is lost (gpu/swapchain_recovery.h).
+    bool WindowWaiting()
+    {
+#if defined(__ANDROID__)
+        return g_windowLife.Waiting();
+#else
+        return false;
+#endif
+    }
+
+    // Android: the app came back since the surface was made, on a window that may be freed.
+    bool WindowReturned()
+    {
+#if defined(__ANDROID__)
+        return g_windowLife.Returned();
+#else
+        return false;
+#endif
+    }
+
     // VSync's mode for the window's display (gpu/present_mode.h): the refresh, the mode asked and the one in effect.
     struct PresentChoice
     {
@@ -1844,8 +1864,8 @@ namespace
         uint32_t width, height;
         if (c.swapChain != nullptr)
         {
-            if (c.swapChainNoSurface || c.swapChain->needsResize() || c.swapChain->isEmpty() ||
-                c.swapChainFramebuffers.empty())
+            if (WindowWaiting() || WindowReturned() || c.swapChainNoSurface || c.swapChain->needsResize() ||
+                c.swapChain->isEmpty() || c.swapChainFramebuffers.empty())
                 return false;
             if (int32_t result = 0; !AcquireImage(c.generatedAcquire[slot].get(), &imageIndex, result))
             {
@@ -1934,9 +1954,17 @@ void gpu::detail::PresentNow(const Texture* image)
         SDL_Delay(16);
         return;
     }
+    Context& c = *g_context;
+    // Away: the frame is dropped before any resize, which would read the window Android freed.
+    if (c.swapChain != nullptr && WindowWaiting())
+    {
+        if (c.recording || c.submitted != 0)
+            Submit();
+        SDL_Delay(16);
+        return;
+    }
     if (image != nullptr)
         SettleCopies(image);
-    Context& c = *g_context;
     // Frame generation: the frame between the last real one and this one goes first, the real one half a real frame
     // later. The lock stays held: nothing may record into this frame's command lists between the two presents.
     const Texture* generated = image != nullptr && framegen::Enabled() ? framegen::detail::Generate(image) : nullptr;
@@ -1954,15 +1982,26 @@ void gpu::detail::PresentNow(const Texture* image)
     if (c.swapChain != nullptr)
     {
         int32_t result = 0;
-        if (c.swapChainNoSurface)
+        const char* what = "acquire";
+        if (!c.swapChainNoSurface && WindowReturned())
+            SwapChainFailed("the app's return", gpu::swapchain::SurfaceLost);
+        else if (c.swapChainNoSurface)
             SwapChainFailed("making the surface", gpu::swapchain::SurfaceLost);
         else if (c.swapChain->needsResize())
+        {
             ResizeSwapChain();
+            // plume names no reason: a failed resize on a window with a size is rebuilt as a lost surface.
+            if (c.swapChainFramebuffers.empty())
+            {
+                what = "resize";
+                result = gpu::swapchain::SurfaceLost;
+            }
+        }
         // Minimised or zero-sized window: nothing to present to.
         if (c.swapChainNoSurface || c.swapChain->isEmpty() || c.swapChainFramebuffers.empty() ||
             !AcquireImage(c.acquireSemaphore.get(), &imageIndex, result))
         {
-            SwapChainFailed("acquire", result);
+            SwapChainFailed(what, result);
             if (!c.swapChain->isEmpty())
                 CountPresent(nullptr);
             if (c.recording || c.submitted != 0)

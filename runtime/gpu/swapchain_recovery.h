@@ -135,17 +135,27 @@ namespace gpu::swapchain
         void SurfaceMade() { m_madeAt = m_returns; }
         // A swap chain failed with `result` (`surface`: on a surface that was made, not a failed creation): true when it
         // must not be rebuilt yet.
-        bool Hold(int32_t result, bool surface) const
+        bool Hold(int32_t result, bool surface)
         {
             if (m_away)
                 return true;
-            return surface && (result == SurfaceLost || result == NativeWindowInUse) && m_returns == m_madeAt;
+            const uint32_t returns = m_returns;
+            if (!surface || (result != SurfaceLost && result != NativeWindowInUse) || returns != m_madeAt)
+                return false;
+            m_lostAt = returns;
+            return true;
         }
         bool Away() const { return m_away; }
+        // The present thread leaves the swap chain alone, not even a resize: its window may be freed. Away, or the
+        // surface was lost and the app has not come back since.
+        bool Waiting() const { return m_away || m_lostAt == m_returns; }
+        // The app came back since the surface was made: the surface is made again on the new window first.
+        bool Returned() const { return m_returns != m_madeAt; }
 
     private:
         std::atomic<bool> m_away = false;
         std::atomic<uint32_t> m_returns = 0;
         uint32_t m_madeAt = 0;
+        uint32_t m_lostAt = UINT32_MAX;
     };
 }
