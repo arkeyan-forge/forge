@@ -257,7 +257,7 @@ int main(int argc, char** argv)
     // The launcher's volume for this game, as the Xbox host reads it ([<game>.audio] volume).
     wii::audio_out::SetVolume(
         wii::audio_out::VolumeOf(GameSetting(config, std::string(ARKEYAN_GAME_ID) + ".audio", "volume")));
-    if (!wii::video::Start(ARKEYAN_WINDOW_TITLE, base))
+    if (!wii::video::Start(ARKEYAN_WINDOW_TITLE, base, console.wide))
         return stopEarly();
     // The launcher's button pictures setting for this game, as the Xbox host reads it ([<game>.input] glyphs);
     // after the window: SDL knows the keyboard's layout only from then on, and the keycaps name its keys.

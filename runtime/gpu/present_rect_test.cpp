@@ -35,6 +35,13 @@ namespace
 
 int main()
 {
+    // Non-square pixels: a Wii game's 640 x 528 frame shown 16:9 or 4:3, then fitted like any other.
+    using gpu::presentrect::ShownWidth;
+    CHECK(ShownWidth(640, 528, 0) == 640);
+    CHECK(ShownWidth(640, 528, 16.0f / 9.0f) == 939);
+    CHECK(ShownWidth(640, 528, 4.0f / 3.0f) == 704);
+    CHECK(Is(Fit(ShownWidth(640, 528, 16.0f / 9.0f), 528, 1280, 720, false), 0, 0, 1280, 720));
+
     // Letterbox (no fill): today's rectangle, whole image, bars on what is left.
     CHECK(Is(Fit(1280, 720, 1280, 800, false), 0, 40, 1280, 720));
     CHECK(Is(Fit(1280, 720, 1920, 1080, false), 0, 0, 1920, 1080));

@@ -294,9 +294,11 @@ namespace wii::video
         }
     } // namespace
 
-    bool Start(const char* title, uint8_t* base)
+    bool Start(const char* title, uint8_t* base, bool wide)
     {
         g_base = base;
+        gpu::g_settings.displayAspect = wide ? 16.0f / 9.0f : 4.0f / 3.0f;
+        const int windowHeight = wide ? 720 : 960;
         gx::CommandProcessor& gp = gx::Processor();
         gp.onCopy = OnCopy;
         gp.onFinish = [] {
@@ -321,7 +323,7 @@ namespace wii::video
             return false;
         }
         const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
-        g_window = SDL_CreateWindow(title, 1280, 960, flags | gpu::WindowFlags());
+        g_window = SDL_CreateWindow(title, 1280, windowHeight, flags | gpu::WindowFlags());
         if (g_window == nullptr)
         {
             // SDL's offscreen driver (the tests') has no Metal view: the renderer then draws to an offscreen target,
@@ -329,7 +331,7 @@ namespace wii::video
             SDL_PropertiesID properties = SDL_CreateProperties();
             SDL_SetStringProperty(properties, SDL_PROP_WINDOW_CREATE_TITLE_STRING, title);
             SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, 1280);
-            SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, 960);
+            SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, windowHeight);
             SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, Sint64(flags));
             SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN, true);
             g_window = SDL_CreateWindowWithProperties(properties);

@@ -10,7 +10,8 @@ struct SDL_Window;
 namespace wii::video
 {
     // On the main thread, before the game's: SDL's video, the window, the renderer, the command processor's copies.
-    bool Start(const char* title, uint8_t* base);
+    // `wide`: the console's 16:9 setting, which the game draws its 640-wide frames for (anamorphic), shown that wide.
+    bool Start(const char* title, uint8_t* base, bool wide);
 
     // On the main thread: the window's events, the Toy Box's first (host/toybox.h), and the game's input from the
     // keyboard and the first pad, none of it while an overlay is open; false once the window is closed.

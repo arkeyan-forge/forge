@@ -76,6 +76,7 @@ namespace gpu
         bool pipelineLibrary = true; // D3D12: the persistent pipeline cache (d3d12_pipeline_cache.cpp)
         uint32_t fpsLimit = 30; // the game's frame rate (fps_limit), for the [perf] log's GPU-bound hint
         bool fill = false; // [video] aspect=fill: the game's frame covers a narrower output (gpu/present_rect.h)
+        float displayAspect = 0; // the frame's shape on screen when its pixels are not square (presentrect::ShownWidth)
         uint32_t edgeSmoothing =
             0; // edgesmoothing::Mode of the game's FXAA pass (gpu/edge_smoothing.h); changed while playing
         // Desktop Windows: [<game>.video] gpu_backend, the one tried first (gpu/gpu_backend.h); ignored elsewhere.

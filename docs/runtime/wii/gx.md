@@ -121,7 +121,9 @@ konst registers share BP `0xE0`-`0xE7`, bit 23 choosing the bank).
   then clear the source rectangle when bit `0x800` is set, using the same clear registers as display copies.
   Textures are decoded again on the next draw, so copied pixels replace any previous decode at that address.
 - **The window** (`wii::video`): `VISetNextFrameBuffer`'s frame buffer, its size the last display copy's to it,
-  converted back to RGBA and shown through the host's GPU layer (Metal on the Mac); `video::Pump` reads the window's
+  converted back to RGBA and shown through the host's GPU layer (Metal on the Mac). The console's SYSCONF says 16:9
+  (`IPL.AR`), so the game draws anamorphic 640-wide frames: they are shown 16:9 wide (`gpu::Settings::displayAspect`,
+  `presentrect::ShownWidth`) in a 1280 x 720 window (4:3 and 1280 x 960 with the setting off); `video::Pump` reads the window's
   events and remote 1's buttons ([remotes.md](remotes.md)) on the main thread. `ARKEYAN_WII_FRAMES=<folder>` writes frames
   1-3 and every 60th there as PPM pictures, for the tests (they hold the game's pictures: keep them in `private/`).
 
