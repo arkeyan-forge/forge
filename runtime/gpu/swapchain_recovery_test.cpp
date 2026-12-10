@@ -89,6 +89,21 @@ int main()
     late.Foreground();
     check(!late.Hold(SurfaceLost, true), "lost after a return: rebuilt at once");
 
+    // While it waits, the present thread leaves the swap chain alone: a resize's size query reads the freed window.
+    WindowLife away;
+    away.SurfaceMade();
+    check(!away.Waiting() && !away.Returned(), "in the foreground: presented");
+    away.Background();
+    check(away.Waiting(), "in the background: no resize, no acquire");
+    away.Foreground();
+    check(!away.Waiting() && away.Returned(), "back: the surface is made again on the new window first");
+    away.SurfaceMade();
+    check(!away.Returned(), "made again: presented as usual");
+    check(away.Hold(SurfaceLost, true) && away.Waiting(), "lost before the background event: waits too");
+    away.Background();
+    away.Foreground();
+    check(!away.Waiting() && away.Returned(), "then back: made again");
+
     printf("%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }
