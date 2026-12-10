@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <initializer_list>
 
 namespace
 {
@@ -119,6 +120,16 @@ int main()
         CHECK(arbiter.MayTake(Device::Keyboard, 1000));
         CHECK(!arbiter.MayTake(Device::Gamepad, 1000 + HoldMs - 1));
         CHECK(arbiter.MayTake(Device::Gamepad, 1000 + HoldMs));
+    }
+
+    // Typing keys select the keyboard; a handheld's system buttons and media keys do not (SDL_Scancode values).
+    {
+        for (int key : { 0x04 /* A */, 0x29 /* Escape */, 0x2B /* Tab */, 0x3F /* F6 */, 0x52 /* Up */,
+                 0x58 /* keypad Enter */, 0xE1 /* left Shift */ })
+            CHECK(activedevice::KeyboardKey(key));
+        for (int key : { 0 /* unknown: Android's unmapped buttons */, 0x76 /* Menu */, 0x80 /* volume up */,
+                 0x66 /* power */, 282 /* AC Back */, 262 /* media play */ })
+            CHECK(!activedevice::KeyboardKey(key));
     }
 
     if (g_failures != 0)

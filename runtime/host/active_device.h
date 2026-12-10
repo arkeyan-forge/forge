@@ -21,6 +21,11 @@ namespace activedevice
     // Whether a pad's physical state has a button held or a stick or trigger past the dead zone.
     bool PadHeld(const GamepadState& pad);
 
+    // Whether a key press (`scancode`: an SDL_Scancode, the USB usage) is a typing keyboard's key: letters to the
+    // keypad and the modifiers. A handheld's system or extra buttons (Back, Menu, unmapped: SDL_SCANCODE_UNKNOWN) and
+    // media keys come as key presses too, while the player holds the pad.
+    bool KeyboardKey(int scancode);
+
     class Arbiter
     {
     public:

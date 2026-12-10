@@ -351,8 +351,16 @@ namespace glyphs
         switch (event.type)
         {
         case SDL_EVENT_KEY_DOWN:
-            if (g_keyboard && !g_xboxOnly && !event.key.repeat && MayTake(activedevice::Device::Keyboard))
+            if (!g_keyboard || g_xboxOnly || event.key.repeat)
+                break;
+            if (!activedevice::KeyboardKey(event.key.scancode))
+                fprintf(stderr, "[glyphs] key %d (%s, keyboard %u) ignored: not a keyboard's key\n",
+                    int(event.key.scancode), SDL_GetScancodeName(event.key.scancode), unsigned(event.key.which));
+            else if (MayTake(activedevice::Device::Keyboard))
             {
+                if (g_style.load() != Style::Keyboard)
+                    fprintf(stderr, "[glyphs] key %s (keyboard %u)\n", SDL_GetScancodeName(event.key.scancode),
+                        unsigned(event.key.which));
                 g_used = true;
                 Select(Style::Keyboard);
             }
