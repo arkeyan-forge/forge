@@ -1910,14 +1910,17 @@ namespace
         const std::string pressFile = game.moviePress.empty() && !InstalledGameRun ? "" : "presses.txt";
         const std::string dump = here("dump"), settings = here("settings.ini"), saves = here("saves"),
                           collection = here("collection"), presses = pressFile.empty() ? "" : here("presses.txt"),
-                          data = here("data"), ini = here("none.ini"), runtimeLog = here("runtime.log");
+                          data = here("data"), ini = here("none.ini"), runtimeLog = here("runtime.log"),
+                          progressFile = InstalledGameRun && game.movieShaders != 0 ? here("progress.txt") : "",
+                          exitFile = InstalledGameRun ? here("exited.txt") : "";
         const std::pair<const char*, const char*> environment[] = { { "ARKEYAN_HEADLESS", "1" },
             { "ARKEYAN_DUMP_SHADERS", dump.c_str() }, { "ARKEYAN_SETTINGS", settings.c_str() },
             { "ARKEYAN_SAVE_DIR", saves.c_str() }, { "ARKEYAN_COLLECTION", collection.c_str() },
             { "ARKEYAN_PORTAL", portal.c_str() }, { "ARKEYAN_PORTAL_PLACE", "" }, { "SDL_AUDIO_DRIVER", "dummy" },
             { "ARKEYAN_LAUNCHER_SHOTS", "" }, { "ARKEYAN_SKIP_MOVIES", "" }, { "ARKEYAN_PRESS", "" },
             { "ARKEYAN_PRESS_FILE", presses.c_str() }, { "ARKEYAN_DATA", data.c_str() },
-            { "ARKEYAN_LAUNCHER_INI", ini.c_str() }, { "ARKEYAN_LOG", runtimeLog.c_str() } };
+            { "ARKEYAN_LAUNCHER_INI", ini.c_str() }, { "ARKEYAN_LOG", runtimeLog.c_str() },
+            { "ARKEYAN_MOVIE_PROGRESS", progressFile.c_str() }, { "ARKEYAN_EXIT_FILE", exitFile.c_str() } };
         std::vector<std::string> previous; // the caller's values, put back after the run
         // Each name's other spellings (ARKEYAN_X, SSA_X, ARKEYAN_LAUNCHER_X...) go too: the game reads them before or after it,
         // and a launcher passes its test variables on under them (a screenshot folder there made the game skip the pass).
@@ -1965,6 +1968,7 @@ namespace
         MoviePassClock::State stopped = MoviePassClock::State::Running;
         std::chrono::steady_clock::time_point firstNew{};
         uint64_t logRead = 0;
+        size_t shown = SIZE_MAX; // the count last written to progressFile
         RunOptions run;
         run.cwd = movies;
         run.log = movies / (InstalledGameRun ? "runtime.log" : "game.log");
@@ -1997,6 +2001,12 @@ namespace
                 return true;
             }
             size_t found = missing().size();
+            // The game shows "<found> <needed>" on its screen (an Android player watches the pass).
+            if (!progressFile.empty() && kept + found != shown)
+            {
+                shown = kept + found;
+                WriteText(progressFile, std::to_string(shown) + " " + std::to_string(game.movieShaders) + "\n");
+            }
             if (game.movieShaders != 0)
                 return kept + found >= game.movieShaders;
             if (firstNew == std::chrono::steady_clock::time_point{} && found != 0)

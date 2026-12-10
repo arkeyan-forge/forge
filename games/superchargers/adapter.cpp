@@ -134,10 +134,27 @@ namespace
     bool LoadingFile(std::string_view path) { return path == "\\archives\\permanent_havok.pak"; }
 
     // ARKEYAN_LEVEL is zone.cpp's (the zone's name, not a file redirect: firstLevel stays empty).
+    // The game's actions on the F3 menu's Commands page and the touch buttons, as Arkeyan Launcher words them.
+    constexpr commands::Row InputRows[] = {
+        { "left_up", "Move up", "Haut", nullptr },
+        { "left_down", "Move down", "Bas", nullptr },
+        { "left_left", "Move left", "Gauche", nullptr },
+        { "left_right", "Move right", "Droite", nullptr },
+        { "a", "Jump / Drift (vehicle)", "Sauter / Glissade (véhicule)", "a" },
+        { "x", "Attack 1", "Attaque 1", "x" },
+        { "y", "Attack 2", "Attaque 2", "y" },
+        { "b", "Brake / Reverse (vehicle)", "Freiner / Reculer (véhicule)", "b" },
+        { "lb", "Drift (vehicle)", "Glissade (véhicule)", "lb" },
+        { "rb", "Interact", "Interagir", "rb" },
+        { "lt", "Switch Driver (co-op)", "Changer de pilote (coop)", "lt" },
+        { "rt", "Accelerate (vehicle)", "Accélérer (véhicule)", "rt" },
+        { "back", "My Team", "Mon équipe", "back" },
+        { "start", "Pause", "Pause", "start" },
+    };
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, superchargers::SetVoiceLanguage,
-        GlyphTextures, IntroMovies, false, nullptr, {}, GlyphImages, true, { 1280, 720 }, nullptr, nullptr, 0, {}, {},
-        {}, MenuLevels, MaxSceneWidth, GlyphPrompts, SkipButtonY, NameAccents, true, false, 0.5f, guimenu::MenuOpen,
-        true, {}, glyphs::Look::Classic, LoadingFile };
+        GlyphTextures, IntroMovies, false, nullptr, {}, GlyphImages, true, { 1280, 720 }, nullptr, nullptr, 0, {},
+        InputRows, {}, MenuLevels, MaxSceneWidth, GlyphPrompts, SkipButtonY, NameAccents, true, false, 0.5f,
+        guimenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

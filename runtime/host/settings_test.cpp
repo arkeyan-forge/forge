@@ -274,6 +274,18 @@ namespace
                 [i](const RuntimeSettings& settings) { return settings.rumble[i]; }, std::string("low"),
                 std::string("strong"));
         CheckSetting(
+            { "input", "touch", "0", "1", "yes", "0 or 1", "", "", false },
+            [](const RuntimeSettings& settings) { return settings.touch.enabled; }, false, true);
+        CheckSetting(
+            { "input", "touch_size", "50", "150", "151", "a number from 50 to 150", "", "", false },
+            [](const RuntimeSettings& settings) { return settings.touch.size; }, 50, 150);
+        CheckSetting(
+            { "input", "touch_opacity", "10", "100", "9", "a number from 10 to 100", "", "", false },
+            [](const RuntimeSettings& settings) { return settings.touch.opacity; }, 10, 100);
+        CheckSetting(
+            { "input", "touch_stick", "fixed", "floating", "bad", "floating or fixed", "", "", false },
+            [](const RuntimeSettings& settings) { return settings.touch.fixedStick; }, true, false);
+        CheckSetting(
             { "ssa.input", "mouse", "0", "1", "yes", "0 or 1", "", "", false },
             [](const RuntimeSettings& settings) { return settings.mouse.enabled; }, false, true);
     }

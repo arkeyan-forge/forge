@@ -207,6 +207,30 @@ game-menu pointer), `ArkeyanAlchemyMenuTest`, `ArkeyanJuiceMenuTest`, `ArkeyanGu
 - **By hand only** (no real mouse or keyboard in tests): Alt-Tab and Cmd-Tab while playing, a minimized window, quitting with the pointer
   held, a crash, the click that takes it back.
 
+## Touch [Xbox] (2026-12-10, all six games)
+
+Code: `host/touch.{h,cpp}` (the layout and the fingers; no SDL), `main.cpp` (`TouchEvent`: the SDL finger events, and the pointer events
+SDL makes of a touch; the state merged into the keyboard's player after `ReadHostGamepad`), `toybox/draw.cpp` (`DrawTouch`, on the Toy
+Box's canvas over the game), `game::Adapter::inputRows`. Test: `ArkeyanTouchTest`, `ArkeyanSettingsTest` (the lines).
+
+- **Off by default.** `[input] touch=1` ([settings.md](../../getting-started/settings.md)); Arkeyan Launcher's switch is on Android only.
+  The runtime does not check the system: on a desktop, a touch screen (or a Mac's trackpad, which SDL reports as fingers) drives it.
+- **The controls** are the game's actions (`inputRows`): one button per distinct action, a second button on an action already placed
+  left out (Swap Force: A, X, B, Y, LT, Back, Start, not RB, LB, RT), each with its letter only. Then the left stick, the right stick
+  when the game has actions on it (SSA), and a Toy Box button at the top centre. They sit on the 1280-wide canvas, so on a screen
+  wider than it the sides stay empty. `touch_size` scales them, `touch_opacity` sets their alpha; a held control is twice as opaque.
+- **The stick**: floating by default (it appears where the thumb lands on the left half of the screen, off the buttons; in a game
+  menu too, so the left half never points), or fixed (`touch_stick=fixed`). The right stick is always fixed.
+- **Fingers**: one per control, any number at once; a button stays held until its finger lifts, wherever it slides. The Toy Box
+  button opens the Toy Box, which then takes the touches as a pointer (SDL's pointer events); with the touch buttons on, B's
+  hint ("Close", "Back") is a button at the right of a page's footer when the other hints leave room (`PageFooter`), and
+  every B hint takes a tap (`HintsFrom`): the way out with no B, Escape or right click (`toybox/draw.cpp`).
+- **The pointer**: SDL sends a pointer press for the first finger before the finger itself; one on a control is dropped, with its
+  moves and release, so a button never clicks the game's menu under it. A touch off the controls on the right half (or anywhere with the fixed stick)
+  points in a game menu, as the mouse does.
+- **Hiding**: a key or a pad button (or a stick pushed past half) hides the controls and lets them go; the next touch brings them
+  back. Android's back and volume keys do not hide them.
+
 ## Remapping and rumble [Xbox] [V] (2026-10-28, all three games)
 
 Settings (docs/getting-started/settings.md): `[<game>.input] pad_<button>=<button>|none` and `rumble_p1` / `rumble_p2`

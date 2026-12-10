@@ -170,6 +170,23 @@ namespace
             return true;
         }
 
+        bool Percent(const std::string& source, const char* key, const std::string& value, int low, int high, int& out)
+        {
+            uint32_t n;
+            if (!ParseNumber(value, n) || n < uint32_t(low) || n > uint32_t(high))
+                return Warn(source, key, value, fmt::format("a number from {} to {}", low, high).c_str());
+            out = int(n);
+            return true;
+        }
+
+        bool TouchStick(const std::string& source, const std::string& value)
+        {
+            if (value != "floating" && value != "fixed")
+                return Warn(source, "touch_stick", value, "floating or fixed");
+            s.touch.fixedStick = value == "fixed";
+            return true;
+        }
+
         bool Volume(const std::string& source, const std::string& value)
         {
             uint32_t n;
@@ -378,6 +395,14 @@ namespace
                 set.ToyboxKey(file, key, value);
             else if (key.starts_with("key_"))
                 set.Key(file, key.substr(4), value);
+            else if (key == "touch")
+                set.Bool(file, "touch", value, s.touch.enabled);
+            else if (key == "touch_size")
+                set.Percent(file, "touch_size", value, 50, 150, s.touch.size);
+            else if (key == "touch_opacity")
+                set.Percent(file, "touch_opacity", value, 10, 100, s.touch.opacity);
+            else if (key == "touch_stick")
+                set.TouchStick(file, value);
             else if (int action = toybox::pad::Line(key); action >= 0)
                 s.toyboxPad.buttons[size_t(action)] = toybox::pad::Parse(action, value);
             else if (key.starts_with("pad_"))

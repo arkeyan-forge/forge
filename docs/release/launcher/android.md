@@ -197,6 +197,12 @@ Arkeyan-Builder writes `movies/run.txt` in its work folder and emits `@run-game 
 The paths are under the work folder, which the game reaches only in the shared Arkeyan folder: the launcher keeps it
 there. Arkeyan-Builder waits up to 15 minutes for the game's log (`movies/runtime.log`: the install tap and, on a first
 start, the storage grant come first), then runs the same clock as the desktops on it, ends the game with a `quit` line
-in its press file and waits up to 30 s for the exit file. Then it translates, compiles and links again and emits
+in its press file and waits up to 30 s for the exit file. The run also gets `ARKEYAN_MOVIE_PROGRESS` (`movies/progress.txt`,
+`<found> <target>` rewritten as shaders are dumped) and `ARKEYAN_EXIT_FILE`: a headless game on Android draws a notice
+instead of a black screen ("Preparing the game's movies. Leave this screen open: it closes by itself.", the count, then
+"Done: you can close this screen."; SDL's debug font, English only), reads the `quit` line in its headless loop and
+creates the exit file itself before it ends. The game must stay in front: in the background SDL holds its loop, and some
+systems (MIUI) freeze the app, so the pass times out and the movies stay black. Games are fullscreen on Android (a
+window keeps the system bars over them). Then it translates, compiles and links again and emits
 `@done <apk>`: the launcher installs that APK (the second tap). Not yet tried on a device: it needs the launcher's side
 (mflr0/Arkeyan-Launcher#482).

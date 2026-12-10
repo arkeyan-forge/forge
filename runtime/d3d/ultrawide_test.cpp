@@ -21,11 +21,11 @@ namespace
 
 int main()
 {
-    // A full-resolution scene (1280x720) with no bound: 32:9 gives 2560x720.
+    // A full-resolution scene (1280x720) with no bound: 32:9 gives 2560x720, the frame's size, so one tile wider.
     ultrawide::SetScene16x9(1280, 720, false);
     ultrawide::Configure(true, 3840, 1080);
     CHECK(ultrawide::Active());
-    CHECK(ultrawide::SceneWidth() == 2560 && ultrawide::SceneHeight() == 720);
+    CHECK(ultrawide::SceneWidth() == 2592 && ultrawide::SceneHeight() == 720);
     CHECK(ultrawide::FrameWidth() == 2560);
 
     // Bounded at 2048 (SuperChargers): 32:9 keeps its shape at 2048x576; the frame does not change.
@@ -38,6 +38,15 @@ int main()
     ultrawide::SetScene16x9(1280, 720, false, 2048);
     ultrawide::Configure(true, 2560, 1080);
     CHECK(ultrawide::SceneWidth() == 1696 && ultrawide::SceneHeight() == 720);
+
+    // 20:9 (a phone, 3200x1440): 720 x 2.222 is 1600, a multiple of 32. The renderer tells the frame from the scene by
+    // size, so the scene is one tile wider than the frame.
+    ultrawide::SetScene16x9(1280, 720, false);
+    ultrawide::Configure(true, 3200, 1440);
+    CHECK(ultrawide::FrameWidth() == 1600 && ultrawide::SceneWidth() == 1632 && ultrawide::SceneHeight() == 720);
+    // A later window whose frame would be the scene's width is not followed.
+    CHECK(!ultrawide::Follows(ultrawide::LayoutFor(true, 1632 * 2, 1440)));
+    CHECK(ultrawide::Follows(ultrawide::LayoutFor(true, 2560, 1080)));
 
     // 16:9: nothing is active.
     ultrawide::SetScene16x9(1280, 720, false, 2048);

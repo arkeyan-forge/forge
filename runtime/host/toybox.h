@@ -38,6 +38,8 @@ bool ToyboxWaitsForPadButton();
 
 // The F3 menu, the Toy Box or its wheel is open (including while the Commands page waits for a key or a button).
 bool ToyboxOverlayOpen();
+// Opens the Toy Box for the keyboard and mouse's player (the touch buttons' Toy Box button); open already: nothing.
+void ToyboxOpenForKeyboardPlayer();
 // Main thread, every frame before ToyboxFilterGamepad: the player (0 or 1) the keyboard and the mouse are, the first
 // gamepad's player (ARKEYAN_TOYBOX_SCRIPT's "pad=" presses go with it, "pad2=" with the other one), and which players
 // have a gamepad now. Player 1 has them all by default.

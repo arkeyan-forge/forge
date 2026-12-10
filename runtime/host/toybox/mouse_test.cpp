@@ -331,12 +331,18 @@ int main()
     g_calls.clear();
     PickSection(model, model.add, 2);
     check(model.add.scroll == model.add.HeaderY(2) && g_calls == std::vector<std::string>{ "focus add=16" });
-    printf("%d checks, %d failures\n", 54, failures);
+    // A tap on a B hint (a touch screen's only way back) runs Back, as the pad's B does.
+    g_hits.clear();
+    g_calls.clear();
+    AddHit({ 400, 600 }, { 480, 640 }, [] { g_hintBack = true; });
+    Click(model, 420, 620, 1, false);
+    check(g_calls == std::vector<std::string>{ "run=" + std::to_string(int(Command::Back)) } && !g_hintBack);
+    printf("%d checks, %d failures\n", 55, failures);
     puts(failures
              ? "FAIL: menu pointer and click"
              : "PASS: menu/Settings/rail/card/Commands hover and click, blocked and outside hits, hover focus, Add "
                "cards' hover and a click beside them while versions show, a seat's double click, an empty seat's +, "
                "drag and drop, the starter pack's button, the wheel's scroll leaving the focus, the "
-               "section badges' scroll");
+               "section badges' scroll, a B hint's tap");
     return failures ? 1 : 0;
 }

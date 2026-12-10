@@ -7,6 +7,7 @@
 #include "host/mouse.h"
 #include "host/pad_map.h"
 #include "host/speakers.h"
+#include "host/touch.h"
 #include "host/toybox/pad_bindings.h"
 #include "host/window_size.h"
 #include <cstdint>
@@ -92,6 +93,8 @@ struct RuntimeSettings
     // F8); Tab also opens it while key_toybox is not set (toyboxTab).
     std::string toyboxKeys[3] = { "F6", "F7", "F8" };
     bool toyboxTab = true;
+    // [input] touch, touch_size, touch_opacity, touch_stick: the on-screen buttons (host/touch.h)
+    touch::Settings touch;
     std::string rumble[2] = { "normal", "normal" }; // rumble_p1 / rumble_p2: off, low, normal, strong
     std::string glyphs = "auto"; // button glyphs: auto (the last device used), xbox (auto among the next two), xbox360,
     // xboxone, playstation, nintendo, keyboard

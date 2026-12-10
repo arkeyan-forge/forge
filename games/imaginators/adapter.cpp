@@ -124,10 +124,23 @@ namespace
     bool LoadingFile(std::string_view path) { return path == "\\archives\\permanent_havok.pak"; }
 
     // ARKEYAN_LEVEL is zone.cpp's (the zone's name, not a file redirect: firstLevel stays empty).
+    // The game's actions on the F3 menu's Commands page and the touch buttons, as Arkeyan Launcher words them.
+    constexpr commands::Row InputRows[] = {
+        { "left_up", "Move up", "Haut", nullptr },
+        { "left_down", "Move down", "Bas", nullptr },
+        { "left_left", "Move left", "Gauche", nullptr },
+        { "left_right", "Move right", "Droite", nullptr },
+        { "a", "Jump", "Sauter", "a" },
+        { "x", "Attack 1", "Attaque 1", "x" },
+        { "y", "Attack 2", "Attaque 2", "y" },
+        { "rb", "Interact", "Interagir", "rb" },
+        { "back", "Skylander Profile", "Profil Skylander", "back" },
+        { "start", "Pause", "Pause", "start" },
+    };
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, imaginators::SetVoiceLanguage, GlyphTextures,
         IntroMovies, false, imaginators::SetTextLanguage, {}, GlyphImages, true, { 1280, 720 },
-        AlchemySetNightmareFromStart, nullptr, 0, {}, {}, {}, MenuLevels, MaxSceneWidth, GlyphPrompts, 0, {}, true,
-        false, 0.5f, guimenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile };
+        AlchemySetNightmareFromStart, nullptr, 0, {}, InputRows, {}, MenuLevels, MaxSceneWidth, GlyphPrompts, 0, {},
+        true, false, 0.5f, guimenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }
