@@ -43,8 +43,10 @@ Not yet in the kit (later steps of #302): Racing's runtime.
 NDK r30 compiler exists for x86-64 Linux only; emulated on Apple Silicon), with the NDK's CMake toolchain file,
 `android-28`, the static libc++. `ANDROID_DEPS` (default `private/android`) keeps the LLVM and DXC sources and the build
 folders; `KIT_GAMES` (default the six Xbox games) the games whose runtime the kit holds. Output in `dist/`: `arkeyan-android-toolchain-arm64/lib/arm64-v8a/` (and `.zip`) for the launcher's APK,
-`skylanders-kit-android-arm64.zip` (assembled inside the image: the Linux headers hold names that differ only in
-case, which a Mac's folder cannot keep side by side), and `arkeyan-toolchain-test.apk`.
+`skylanders-kit-android-arm64.zip` (assembled inside the image; the Linux firewall headers, whose names differ only in
+case, are left out so a Mac can extract it for `tools/ci/check_kit.sh`), and `arkeyan-toolchain-test.apk`. The kit
+carries `files.sha256` as the desktop kits do, and `version=` from `LAUNCHER_TAG` when `tools/ci/kits_local.sh` builds
+it for a release (`android` is one of its platforms), else from `git describe`.
 
 ## Checking on a device
 `tools/android/toolchain_test.sh [adb serial]` installs the toolchain test app (`tools/android/toolchain_test/`: one

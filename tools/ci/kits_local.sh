@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Builds the three player kits from public sources (KIT_LAYOUT_RECORD=1: no disc, no private/<game>/), checks
+# Builds the player kits from public sources (KIT_LAYOUT_RECORD=1: no disc, no private/<game>/), checks
 # each one, and with --attach adds them to the launcher's draft release (docs/release/launcher/updates_release.md).
 #
-#   tools/ci/kits_local.sh [--attach vX.Y.Z] [--serial] [macos] [linux] [windows]     (default: the three)
+#   tools/ci/kits_local.sh [--attach vX.Y.Z] [--serial] [macos] [linux] [windows] [android]     (default: the four)
 #
 # macOS natively on an Apple Silicon Mac (Xcode's Metal compiler, Homebrew's cmake ninja rsync nasm xz molten-vk
 # ccache), Windows cross-compiled with llvm-mingw, Linux in its Docker image (tools/make_kit.sh); Windows also builds
-# inside that image on any amd64 machine. --attach needs `gh` logged in with write access to
+# inside that image on any amd64 machine, Android in its own image (tools/android/build.sh, its toolchain
+# cached in ANDROID_DEPS). --attach needs `gh` logged in with write access to
 # KITS_LAUNCHER_REPO (default mflr0/Arkeyan-Launcher) and every kit; the draft must already hold the launcher's files
 # and SHA256SUMS (tools/release_local.sh in the launcher). The platforms build at the same time, one log each in
 # .scratch/kits/<platform>.log, and the first failure stops the others; --serial builds them one after the other, on
@@ -22,11 +23,11 @@ platforms=""
 for arg; do
     case $arg in
         --serial) serial=1 ;;
-        macos | linux | windows) platforms="$platforms $arg" ;;
-        *) echo "usage: tools/ci/kits_local.sh [--attach vX.Y.Z] [--serial] [macos] [linux] [windows]" >&2; exit 2 ;;
+        macos | linux | windows | android) platforms="$platforms $arg" ;;
+        *) echo "usage: tools/ci/kits_local.sh [--attach vX.Y.Z] [--serial] [macos] [linux] [windows] [android]" >&2; exit 2 ;;
     esac
 done
-platforms=${platforms:-macos linux windows}
+platforms=${platforms:-macos linux windows android}
 export LAUNCHER_TAG=$tag KITS_LAUNCHER_REPO=${KITS_LAUNCHER_REPO:-mflr0/Arkeyan-Launcher}
 export JOBS=${JOBS:-4} KIT_LAYOUT_RECORD=1
 # Compiles from earlier kit builds are reused (tools/make_kit.sh, KIT_CCACHE); KIT_CCACHE=0 builds cold.
@@ -56,7 +57,12 @@ export LLVM_MINGW_ROOT
 nice tools/make_kit.sh prepare
 export KIT_PREPARED=1
 build() { # <platform>
-    case $1 in macos) target=macos-arm64 ;; linux) target=linux-x64 ;; *) target=windows-x64 ;; esac
+    case $1 in
+        android) nice tools/android/build.sh toolchain tools shaders kit && sh tools/ci/check_kit.sh android-arm64; return ;;
+        macos) target=macos-arm64 ;;
+        linux) target=linux-x64 ;;
+        *) target=windows-x64 ;;
+    esac
     nice tools/make_kit.sh "$1" && sh tools/ci/check_kit.sh "$target"
 }
 if [ $serial = 1 ]; then
@@ -109,7 +115,7 @@ if [ -n "$tag" ]; then
     rm -rf "${candidates:?}"
     mkdir -p "$candidates"
     cp dist/skylanders-kit-windows-x64.zip dist/skylanders-kit-macos-arm64.zip dist/skylanders-kit-linux-x64.zip \
-        "$candidates"/
+        dist/skylanders-kit-android-arm64.zip "$candidates"/
     python3 -I tools/ci/kits.py publish "$candidates"
     echo "kits attached to the draft $tag of $KITS_LAUNCHER_REPO"
 fi

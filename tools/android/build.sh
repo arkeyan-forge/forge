@@ -33,7 +33,7 @@ if [ ! -f /.dockerenv ] && [ -z "${ARKEYAN_IN_ANDROID_IMAGE:-}" ]; then
     # that .git are then mounted at their own paths instead of /src.
     src=/src
     steps_given=" ${*:-toolchain tools shaders kit app} "
-    set -- -e ANDROID_STEPS="$*" -e KIT_GAMES="${KIT_GAMES:-}"
+    set -- -e ANDROID_STEPS="$*" -e KIT_GAMES="${KIT_GAMES:-}" -e LAUNCHER_TAG="${LAUNCHER_TAG:-}"
     common=$(cd "$(git -C "$root" rev-parse --git-common-dir)" && pwd)
     case $common in "$root"/*) ;; *) src=$root; set -- "$@" -v "$common:$common" ;; esac
     # The kit's runtimes are compiled against public headers (tools/abi/headers.py), emitted here with the host's
@@ -229,6 +229,9 @@ kit() {
     for d in "$kit/sysroot/usr/include"/*-linux-android*; do
         case $d in */aarch64-linux-android) ;; *) rm -rf "${d:?}" ;; esac
     done
+    # The firewall headers hold names that differ only in case (xt_MARK.h, xt_mark.h), which a Mac cannot extract
+    # (tools/ci/check_kit.sh); nothing built on the device includes them.
+    rm -rf "$kit/sysroot/usr/include/linux"/netfilter*
     mkdir -p "$kit/sysroot/usr/lib/aarch64-linux-android"
     cp "$sysroot/usr/lib/aarch64-linux-android"/*.a "$kit/sysroot/usr/lib/aarch64-linux-android/"
     cp -R "$sysroot/usr/lib/aarch64-linux-android/$api" "$kit/sysroot/usr/lib/aarch64-linux-android/"
@@ -280,9 +283,11 @@ kit() {
     cp "$y/xxHash/LICENSE" "$kit/licenses/xxHash-BSD-2-Clause.txt"
     cp "$y/fmt/LICENSE" "$kit/licenses/fmt-MIT.txt"
     revision=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
+    # As tools/make_kit.sh: the release tag tools/ci/kits_local.sh attaches the kit to, else the nearest release tag.
+    version=${LAUNCHER_TAG:-$(git describe --tags --match 'v[0-9]*' 2>/dev/null || echo 0.0.0)}
     {
         echo "platform=android-arm64"
-        echo "version=$(git describe --tags --match 'v[0-9]*' 2>/dev/null | sed 's/^v//' || echo 0.0.0)"
+        echo "version=${version#v}"
         echo "games=$(echo $kit_games | tr ' ' ',')"
         # Format 2: public headers, their ABI ids, and the record version Arkeyan-Builder writes (runtime/guest_layout.h).
         echo "kit_format=2"
@@ -298,6 +303,9 @@ kit() {
         echo "ndk=$(sed -n 's/^Pkg.Revision *= *//p' "$ANDROID_NDK/source.properties")"
         echo "build=$revision"
     } > "$kit/kit.txt"
+    # The file list the desktop kits carry (tools/make_kit.sh), checked by tools/kit_scan.sh and tools/ci/kits.py.
+    (cd "$kit" && find . -type f ! -name files.sha256 | sed 's|^\./||' | LC_ALL=C sort | tr '\n' '\0' | xargs -0 sha256sum) > /tmp/files.sha256
+    mv /tmp/files.sha256 "$kit/files.sha256"
     rm -f "$kit_zip" "$out.zip"
     (cd /tmp && zip -qr -X "$kit_zip" "$(basename "$kit")")
     (cd "$src/dist" && zip -qr -X "$(basename "$out").zip" "$(basename "$out")")

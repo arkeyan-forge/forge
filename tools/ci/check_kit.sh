@@ -3,8 +3,8 @@
 # without running kit programs. tools/make_kit.sh scanned the finished directory already.
 set -eu
 
-target=${1:?usage: check_kit.sh windows-x64|macos-arm64|linux-x64}
-case "$target" in windows-x64 | macos-arm64 | linux-x64) ;; *) exit 2 ;; esac
+target=${1:?usage: check_kit.sh windows-x64|macos-arm64|linux-x64|android-arm64}
+case "$target" in windows-x64 | macos-arm64 | linux-x64 | android-arm64) ;; *) exit 2 ;; esac
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$root"
 kit=skylanders-kit-$target
