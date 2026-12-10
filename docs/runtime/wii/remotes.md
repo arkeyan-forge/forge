@@ -35,7 +35,7 @@ events are read ([`runtime/wii/video.cpp`](../../../runtime/wii/video.cpp)), not
 | 1 | 1 | west |
 | 2 | 2 | north |
 | + / - | = / - | start / back |
-| Home | H | guide |
+| Home | H | guide (Racing opens no Home menu) |
 | D-pad | arrows | D-pad |
 
 The keyboard and the same gamepad also drive the always-connected Classic Controller (the menus ask for the remote's

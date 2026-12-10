@@ -49,6 +49,13 @@ namespace game
 // The remotes' library the game reads them through: remote 1 from the host's input (runtime/wii/remote.h).
 #define GAME_HOOK_WPADProbe sub_802A4F60
 #define GAME_HOOK_KPADRead sub_8029BC70
+// The engine's Home menu (GEHomeMenu::Activate, from INInputMgrImp::ReadWIIMote on the Home button): a PC has no Wii
+// Menu to return to.
+#define GAME_HOOK_GEHomeMenu_Activate sub_80234EC0
+// The wrist-strap screen, in gamelogic.rso where it is linked (ModuleArea): its state 0 shows its windows and fades them
+// in, 1 waits for a button, 2 fades them out and hides them, 3 is the screen after it (BaseObject::SetNextState).
+#define GAME_HOOK_StrapScreenFadeIn sub_81A37D70
+#define GAME_SetNextState sub_8001B5F0
 
 // The timers: the decrementer the alarms set, and VI's start, after which its retrace interrupt runs.
 #define GAME_HOOK_PPCMtdec sub_8027AA20

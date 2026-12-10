@@ -72,6 +72,16 @@ PPC_FUNC(GAME_HOOK(LCLoadBlocks)) { wii::LockedCacheDma(base, ctx.r3.u32, ctx.r4
 PPC_FUNC(GAME_HOOK(LCStoreBlocks)) { wii::LockedCacheDma(base, ctx.r4.u32, ctx.r3.u32, ctx.r5.u32, false); }
 PPC_FUNC(GAME_HOOK(LCQueueLength)) { ctx.r3.u64 = 0; }
 PPC_FUNC(GAME_HOOK(LCQueueWait)) {}
+// The Home button opens nothing; Start keeps the game's own pause.
+PPC_FUNC(GAME_HOOK(GEHomeMenu_Activate)) {}
+// A PC has no strap: the screen goes from its first state to the one after it, its windows never shown.
+PPC_EXTERN_FUNC(GAME_SetNextState);
+PPC_FUNC(GAME_HOOK(StrapScreenFadeIn))
+{
+    ctx.r4.u64 = 3;
+    ctx.r5.s64 = -1;
+    GAME_SetNextState(ctx, base);
+}
 // psq_st f20,0(r3),0,7 then psq_st f21,0(r3),0,7: a normal, quantized by GQR7.
 PPC_FUNC(GAME_HOOK(StoreNorm))
 {

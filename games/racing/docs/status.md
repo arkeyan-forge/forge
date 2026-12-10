@@ -84,6 +84,11 @@ strap screen, then on the language menu): the wrist-strap screen, the copyright 
 language menu, the Activision movie and the title screen ("Press Any Button", its sky of clouds), as they should look,
 at about 7 frames a second on the CPU, in a window (Metal on the Mac).
 
+## No strap screen, no Home menu [V] (2026-12-10)
+The wrist-strap screen (in the module) goes from its first state to the screen after it, its windows never shown, and `GEHomeMenu::Activate` does
+nothing (`hooks.cpp`): with no press the game reaches the language menu by frame 600 (106 draws, 20 lists), and the
+Home button opens nothing. Racing runs at 30 frames a second (`[perf]`), as on the console.
+
 ## Next
 1. The GPU renderer (the frame rate), the EFB copies to textures.
 2. The audio's aux buses and effects; EXI, SI (the GameCube controllers), the remotes' pointer and extensions (the Wii
