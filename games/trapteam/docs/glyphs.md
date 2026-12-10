@@ -98,7 +98,7 @@ without modifiers); RT's default key is the scancode `3`, and on the French layo
 Bungee draws as two bars. A probe on this Mac (French layout, `SDL_GetKeyName` of each scancode, the cocoa video driver)
 gives `1 -> &`, `2 -> é`, `3 -> "`, `4 -> '` ... `0 -> à`, and the digit with Shift; under `SDL_VIDEO_DRIVER=offscreen`
 SDL keeps the US map (`3 -> 3`), which is why every scripted run showed "3". The same keycap is drawn for the 3D RT card
-and for LT (default `1`: `&` on AZERTY). **Fix:** `glyphs::KeycapLabel` (`runtime/host/glyph_models.cpp`) shows the
+and for LT (default `1`: `&` on AZERTY). **Fix:** `glyphs::KeycapLabel` (`runtime/host/glyph_draw.cpp`) shows the
 digit a number-row key types with Shift when the layout types a symbol without it (the keycap's printed digit); other keys
 are unchanged. Unit test: `ArkeyanGlyphModelsTest` (`"` with `3` gives `3`, US `3` stays, `Backspace` gives `Bksp`). Not
 seen in a window [?]: our runs are offscreen; the owner checks it on the real layout (below).

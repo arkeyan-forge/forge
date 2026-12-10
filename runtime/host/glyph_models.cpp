@@ -124,34 +124,4 @@ namespace glyphs
             }
         return true;
     }
-
-    std::string KeycapLabel(const char* plain, const char* shifted, const std::string& settingName)
-    {
-        std::string label = plain != nullptr && *plain != '\0' ? plain : settingName;
-        // A number-row key types a symbol unshifted on some layouts (French: the 3 key gives '"', which Bungee draws as
-        // two bars); its keycap is printed with the digit, which Shift types.
-        if (shifted != nullptr && shifted[0] >= '0' && shifted[0] <= '9' && shifted[1] == '\0' &&
-            !(label.size() == 1 && label[0] >= '0' && label[0] <= '9'))
-            return shifted;
-        static const std::pair<const char*, const char*> Short[] = {
-            { "Return", "Enter" },
-            { "Backspace", "Bksp" },
-            { "Escape", "Esc" },
-            { "Left Shift", "Shift" },
-            { "Right Shift", "Shift" },
-            { "Left Ctrl", "Ctrl" },
-            { "Right Ctrl", "Ctrl" },
-            { "Left Alt", "Alt" },
-            { "Right Alt", "Alt" },
-            { "Left GUI", "Cmd" },
-            { "Right GUI", "Cmd" },
-            { "CapsLock", "Caps" },
-        };
-        for (const auto& [from, to] : Short)
-            if (label == from)
-                return to;
-        if (label.starts_with("Keypad "))
-            return "Num" + label.substr(7);
-        return label;
-    }
 }

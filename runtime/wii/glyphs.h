@@ -24,9 +24,10 @@ namespace wii::glyphs
         bool coverage = false; // an I8 page that holds the pictures' coverage, beside a colour page of the same layout
     };
 
-    // The game's atlases, kept by reference (a static initialiser of the game's code may call it). Then at start, before
-    // the first frame, the `glyphs` setting ("auto": the last device used; "wii": the game's own pictures; or a style:
-    // xboxone, playstation, playstation3, nintendo, keyboard; "xbox" and "xbox360" draw the Xbox buttons).
+    // The game's atlases, kept by reference (a static initialiser of the game's code may call it). Then once SDL's
+    // video is up (the keycaps need the keyboard's layout) and before the first frame, the `glyphs` setting ("auto":
+    // the last device used; "wii": the game's own pictures; or a style: xboxone, playstation, playstation3, nintendo,
+    // keyboard; "xbox" and "xbox360" draw the Xbox buttons).
     void Register(std::span<const Atlas> atlases);
     void Configure(std::string_view setting);
 

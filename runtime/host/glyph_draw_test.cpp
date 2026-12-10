@@ -108,6 +108,22 @@ int main()
     EXPECT(Channel(At(flipped, 64, 32, 8), 3) == 255);
     EXPECT(Channel(At(flipped, 64, 32, 55), 3) == 0);
 
+    // The Mac's Return and Delete: symbols the font does not have, each its own drawing.
+    draw::SetKey(0, "↩");
+    std::vector<uint32_t> enter = draw::Picture(Glyph::A, Style::Keyboard, 59, 60, true);
+    draw::SetKey(0, "⌫");
+    EXPECT(enter != draw::Picture(Glyph::A, Style::Keyboard, 59, 60, true));
+
+    // A dash keeps a letter's scale, not blown up to fill the keycap.
+    auto inked = [](const char* key) {
+        draw::SetKey(0, key);
+        int count = 0;
+        for (uint32_t pixel : draw::Picture(Glyph::A, Style::Keyboard, 59, 60, true))
+            count += Channel(pixel, 3) == 255 && Channel(pixel, 0) < 60;
+        return count;
+    };
+    EXPECT(inked("-") < inked("H"));
+
     printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

@@ -627,6 +627,7 @@ add_executable(ArkeyanGlyphModelsTest host/glyph_models_test.cpp host/glyph_mode
 target_include_directories(ArkeyanGlyphModelsTest PRIVATE .)
 target_include_directories(ArkeyanGlyphModelsTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
 target_include_directories(ArkeyanGlyphModelsTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
+target_link_libraries(ArkeyanGlyphModelsTest PRIVATE ArkeyanGlyphDraw)
 
 # The players' profiles (host/profiles.h): the environment, the names the fonts draw, the gamer picture tile (a PNG made
 # in memory; no game data): ./ArkeyanProfilesTest
@@ -1023,7 +1024,8 @@ target_link_libraries(ArkeyanGxTextureTest PRIVATE ArkeyanWii)
 add_executable(ArkeyanWiiRemoteTest wii/remote_test.cpp)
 target_link_libraries(ArkeyanWiiRemoteTest PRIVATE ArkeyanWii)
 add_executable(ArkeyanWiiGlyphsTest wii/glyphs_test.cpp)
-target_link_libraries(ArkeyanWiiGlyphsTest PRIVATE ArkeyanWiiGlyphs)
+target_link_libraries(ArkeyanWiiGlyphsTest PRIVATE ArkeyanWiiGlyphs SDL3::Headers)
+arkeyan_add_tests(ArkeyanWiiGlyphsTest)
 # The looks of our button pictures (host/glyph_draw.h): ./ArkeyanGlyphDrawTest
 add_executable(ArkeyanGlyphDrawTest host/glyph_draw_test.cpp)
 target_link_libraries(ArkeyanGlyphDrawTest PRIVATE ArkeyanWiiGlyphs)

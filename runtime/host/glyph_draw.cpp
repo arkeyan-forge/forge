@@ -200,7 +200,10 @@ namespace glyphs::draw
             }
             if (x1 <= x0 || y1 <= y0)
                 return mask;
-            float scale = std::min(maxWidth / float(x1 - x0), maxHeight / float(y1 - y0));
+            // At most the size a capital gets: a lone dash would fill the box.
+            int hx0, hy0 = 0, hx1, hy1 = 0;
+            stbtt_GetCodepointBox(&g_font, 'H', &hx0, &hy0, &hx1, &hy1);
+            float scale = std::min(maxWidth / float(x1 - x0), maxHeight / float(std::max(y1 - y0, hy1 - hy0)));
             float originX = cx - scale * (x0 + x1) / 2, baseline = cy + scale * (y0 + y1) / 2;
 
             for (size_t i = 0; i < cps.size(); i++)
@@ -343,6 +346,28 @@ namespace glyphs::draw
         }
 
         // A keycap filling a box (hw, hh: half sizes) with `label`.
+        // A keycap's label: text, or the Mac's Return and Delete symbols, which the font does not have.
+        void KeyText(
+            Canvas& c, const std::string& label, float cx, float cy, float maxWidth, float maxHeight, Color ink)
+        {
+            const float k = std::min(maxWidth, maxHeight) * 0.5f, t = k * 0.3f;
+            if (label == "↩")
+                c.Fill(Union(Union(Stroke(cx + k, cy - k * 0.7f, cx + k, cy + k * 0.3f, t),
+                                 Stroke(cx + k, cy + k * 0.3f, cx - k * 0.4f, cy + k * 0.3f, t)),
+                           Polygon({ cx - k * 1.1f, cy + k * 0.3f, cx - k * 0.3f, cy - k * 0.4f, cx - k * 0.3f,
+                               cy + k * 1.0f })),
+                    ink);
+            else if (label == "⌫")
+                c.Fill(Union(Outline({ cx - k * 1.2f, cy, cx - k * 0.5f, cy - k * 0.75f, cx + k * 1.1f, cy - k * 0.75f,
+                                         cx + k * 1.1f, cy + k * 0.75f, cx - k * 0.5f, cy + k * 0.75f },
+                                 t * 0.8f),
+                           Union(Stroke(cx, cy - k * 0.3f, cx + k * 0.6f, cy + k * 0.3f, t * 0.8f),
+                               Stroke(cx, cy + k * 0.3f, cx + k * 0.6f, cy - k * 0.3f, t * 0.8f))),
+                    ink);
+            else
+                Text(c, label, cx, cy, maxWidth, maxHeight, ink, {}, 0);
+        }
+
         void Keycap(Canvas& c, float cx, float cy, float hw, float hh, const std::string& label, float textHeight)
         {
             float s = std::min(hw, hh);
@@ -350,7 +375,7 @@ namespace glyphs::draw
             {
                 BoldBox(c, cx, cy, hw, hh, s * 0.3f, Rgb(246, 238, 218));
                 float ink = s * 0.16f, faceW = hw - ink * 1.4f, faceH = hh - ink * 1.4f;
-                Text(c, label, cx, cy, faceW * 1.7f, std::min(textHeight, faceH * 1.5f), BoldInk, {}, 0);
+                KeyText(c, label, cx, cy, faceW * 1.7f, std::min(textHeight, faceH * 1.5f), BoldInk);
                 return;
             }
             c.Fill(RoundBox(cx, cy, hw, hh, s * 0.3f), Rgb(0, 0, 0, 0.35f));
@@ -360,7 +385,7 @@ namespace glyphs::draw
             float top = cy - s * 0.07f, faceW = hw - s * 0.24f, faceH = hh - s * 0.3f;
             c.Fill(RoundBox(cx, top, faceW, faceH, s * 0.15f),
                 Gradient(Rgb(252, 252, 254), Rgb(212, 214, 222), top - faceH, top + faceH));
-            Text(c, label, cx, top, faceW * 1.7f, std::min(textHeight, faceH * 1.5f), Rgb(34, 35, 44), {}, 0);
+            KeyText(c, label, cx, top, faceW * 1.7f, std::min(textHeight, faceH * 1.5f), Rgb(34, 35, 44));
         }
 
         void PlayStationSymbol(Canvas& c, Glyph glyph, float cx, float cy, float s)
@@ -978,7 +1003,17 @@ namespace glyphs::draw
                         x++)
                         std::fill_n(&canvas.pixels[(size_t(y) * width + x) * 4], 4, 0.0f);
             Canvas glyph(cell.x1 - cell.x0 + 1u, cell.y1 - cell.y0 + 1u);
-            Paint(glyph, cell.glyph, style, true);
+            if (cell.turned)
+            {
+                Canvas upright(glyph.height, glyph.width);
+                Paint(upright, cell.glyph, style, true);
+                for (uint32_t y = 0; y < upright.height; y++)
+                    for (uint32_t x = 0; x < upright.width; x++)
+                        std::copy_n(&upright.pixels[(size_t(y) * upright.width + x) * 4], 4,
+                            &glyph.pixels[(size_t(x) * glyph.width + glyph.width - 1 - y) * 4]);
+            }
+            else
+                Paint(glyph, cell.glyph, style, true);
             for (uint32_t y = 0; y < glyph.height; y++)
             {
                 uint32_t row = cell.y0 + (atlas.flipped ? glyph.height - 1 - y : y);
@@ -1034,4 +1069,42 @@ namespace glyphs::draw
         return out;
     }
 
+}
+
+namespace glyphs
+{
+    std::string KeycapLabel(const char* plain, const char* shifted, const std::string& settingName)
+    {
+        std::string label = plain != nullptr && *plain != '\0' ? plain : settingName;
+        // A number-row key types a symbol unshifted on some layouts (French: the 3 key gives '"', which Bungee draws as
+        // two bars); its keycap is printed with the digit, which Shift types.
+        if (shifted != nullptr && shifted[0] >= '0' && shifted[0] <= '9' && shifted[1] == '\0' &&
+            !(label.size() == 1 && label[0] >= '0' && label[0] <= '9'))
+            return shifted;
+        static const std::pair<const char*, const char*> Short[] = {
+#ifdef __APPLE__ // "return" and "delete" there, too long for a cell: drawn as symbols (Keycap)
+            { "Return", "↩" },
+            { "Backspace", "⌫" },
+#else
+            { "Return", "Enter" },
+            { "Backspace", "Bksp" },
+#endif
+            { "Left Alt", "Alt" },
+            { "Right Alt", "Alt" },
+            { "Escape", "Esc" },
+            { "Left Shift", "Shift" },
+            { "Right Shift", "Shift" },
+            { "Left Ctrl", "Ctrl" },
+            { "Right Ctrl", "Ctrl" },
+            { "Left GUI", "Cmd" },
+            { "Right GUI", "Cmd" },
+            { "CapsLock", "Caps" },
+        };
+        for (const auto& [from, to] : Short)
+            if (label == from)
+                return to;
+        if (label.starts_with("Keypad "))
+            return "Num" + label.substr(7);
+        return label;
+    }
 }

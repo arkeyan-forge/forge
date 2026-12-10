@@ -1,10 +1,19 @@
 // The Wii host's button glyphs (wii/glyphs.h) on a synthetic atlas: only listed textures and only their cells change,
 // a coverage page gets the pictures' alpha as its intensity, the game's own pictures stay untouched, the generation
-// follows the style.
+// follows the style, the keycaps name the keys on the player's layout.
 #include "wii/glyphs.h"
+#include "host/glyph_draw.h"
+#include <SDL3/SDL.h>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
+
+// SDL's own keymap (static SDL, src/events/SDL_keymap_c.h): stands in for a layout the platform would report.
+struct SDL_Keymap;
+extern "C" SDL_Keymap* SDL_CreateKeymap(bool autoRelease);
+extern "C" void SDL_SetKeymapEntry(SDL_Keymap* keymap, SDL_Scancode scancode, SDL_Keymod modstate, SDL_Keycode keycode);
+extern "C" void SDL_SetKeymap(SDL_Keymap* keymap, bool sendEvent);
 
 namespace
 {
@@ -22,7 +31,11 @@ namespace
 
     constexpr uint32_t Size = 64;
     constexpr glyphs::Cell Cells[] = { { glyphs::Glyph::A, 8, 8, 31, 31 } };
+    constexpr glyphs::Cell Upright[] = { { glyphs::Glyph::LeftTrigger, 4, 4, 43, 27 } };
+    constexpr glyphs::Cell Turned[] = { { glyphs::Glyph::LeftTrigger, 4, 4, 27, 43, true } };
     constexpr wii::glyphs::Atlas Atlases[] = {
+        { 0x4444, Size, Size, Upright, false },
+        { 0x5555, Size, Size, Turned, false },
         { 0x1111, Size, Size, Cells, false },
         { 0x2222, Size, Size, Cells, true },
     };
@@ -89,6 +102,17 @@ int main()
     std::vector<uint8_t> keys = Page(0x40);
     Check(wii::glyphs::Redraw(0x1111, Size, Size, keys.data()) && keys != colour, "the keyboard draws its own picture");
 
+    // A cell the game stores on its side gets the same picture, turned clockwise.
+    std::vector<uint8_t> upright = Page(0x40), turned = Page(0x40);
+    wii::glyphs::Redraw(0x4444, Size, Size, upright.data());
+    wii::glyphs::Redraw(0x5555, Size, Size, turned.data());
+    bool same = true;
+    for (uint32_t y = 0; y < 24; y++)
+        for (uint32_t x = 0; x < 40; x++)
+            same = same && std::memcmp(&upright[((4 + y) * Size + 4 + x) * 4],
+                               &turned[((4 + x) * Size + 4 + 23 - y) * 4], 4) == 0;
+    Check(same && upright != turned, "a turned cell holds the picture turned clockwise");
+
     const uint32_t beforeGame = wii::glyphs::Generation();
     wii::glyphs::Configure("wii");
     Check(
@@ -96,6 +120,34 @@ int main()
     std::vector<uint8_t> game = Page(0x40);
     Check(!wii::glyphs::Redraw(0x1111, Size, Size, game.data()) && !InsideChanged(game, 0x40),
         "with the game's own pictures nothing is redrawn");
+
+    // AZERTY: the keys are read by position, so the L trigger's key (Q's place) is labelled A, ZL's (Z) W, minus's ')'.
+    SDL_Keymap* azerty = SDL_CreateKeymap(true);
+    struct Moved
+    {
+        SDL_Scancode scancode;
+        SDL_Keycode plain, shifted; // SDL names a letter key by its shifted, capital keycode
+    };
+    const Moved Keys[] = { { SDL_SCANCODE_Q, SDLK_A, 'A' }, { SDL_SCANCODE_Z, SDLK_W, 'W' },
+        { SDL_SCANCODE_MINUS, SDLK_RIGHTPAREN, 0xB0 } };
+    for (const Moved& key : Keys)
+    {
+        SDL_SetKeymapEntry(azerty, key.scancode, SDL_KMOD_NONE, key.plain);
+        SDL_SetKeymapEntry(azerty, key.scancode, SDL_KMOD_SHIFT, key.shifted);
+    }
+    SDL_SetKeymap(azerty, false);
+    wii::glyphs::Configure("keyboard");
+    namespace draw = glyphs::draw;
+    Check(draw::Key(8) == "A" && draw::Key(6) == "W" && draw::Key(5) == ")", "the keycaps follow the layout");
+    Check(draw::Key(2) == "Y" && draw::Key(3) == "X" && draw::Key(4) == "=" && draw::Key(7) == "C" &&
+              draw::Key(9) == "E" && draw::Key(10) == "Up",
+        "the other keys keep their names");
+#ifdef __APPLE__
+    Check(draw::Key(0) == "↩" && draw::Key(1) == "⌫", "a Mac's Return and Delete are symbols");
+#else
+    Check(draw::Key(0) == "Enter" && draw::Key(1) == "Bksp", "Enter and Backspace, shortened");
+#endif
+    SDL_SetKeymap(nullptr, false);
 
     printf("wii glyphs test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
