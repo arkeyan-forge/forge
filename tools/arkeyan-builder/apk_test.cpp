@@ -475,6 +475,37 @@ namespace
         return nullptr;
     }
 
+    std::vector<std::string> ZipNames(const fs::path& file)
+    {
+        std::ifstream in(file, std::ios::binary);
+        Bytes zip((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+        size_t eocd = zip.size() - 22;
+        std::vector<std::string> names;
+        for (size_t cd = Get32(zip, eocd + 16), i = 0; i < Get16(zip, eocd + 10); i++)
+        {
+            size_t nameSize = Get16(zip, cd + 28);
+            names.emplace_back(zip.begin() + long(cd + 46), zip.begin() + long(cd + 46 + nameSize));
+            cd += 46 + nameSize + Get16(zip, cd + 30) + Get16(zip, cd + 32);
+        }
+        return names;
+    }
+
+    // resources.arsc read back: one package 0x7f whose only entry, mipmap/icon, is the PNG's path.
+    void IconTable()
+    {
+        Bytes table = IconResourceTable("org.arkeyan.game.ssa", "res/mipmap-xxxhdpi-v4/icon.png");
+        Expect(Get16(table, 0) == 0x0002 && Get32(table, 4) == table.size() && Get32(table, 8) == 1, "table header");
+        size_t pool = 12, package = pool + Get32(table, pool + 4);
+        Expect(Get16(table, pool) == 0x0001 && Get32(table, pool + 8) == 1, "one value string");
+        Expect(Get16(table, package) == 0x0200 && Get32(table, package + 8) == 0x7f, "package 0x7f");
+        Expect(package + Get32(table, package + 4) == table.size(), "the package ends the table");
+        size_t type = table.size() - 104;
+        Expect(Get16(table, type) == 0x0201 && table[type + 8] == 1, "type 1 (mipmap) last");
+        Expect(Get16(table, type + 20 + 14) == 640 && Get16(table, type + 20 + 24) == 4, "xxxhdpi-v4");
+        Expect(table[type + 88 + 8 + 3] == 0x03 && Get32(table, type + 88 + 8 + 4) == 0, "icon is string 0");
+        Expect(IconResource == 0x7f010000, "icon resource id");
+    }
+
     void GameApkCase(const fs::path& scratch, const fs::path& sample, const fs::path& library, const fs::path& dex)
     {
         using namespace arkeyan_builder;
@@ -483,7 +514,8 @@ namespace
         Expect(GameApkVersionCode(0) == 1, "version code before 2025");
         Expect(GameApkVersionCode(1735689600 + 100LL * 365 * 24 * 3600) < 0x7fffffffu, "version code fits a century");
 
-        GameApk game{ "ssa", "Spyro's Adventure", "0.9.16", 12345, scratch / "libgame.so", scratch / "classes.dex" };
+        GameApk game{ "ssa", "Spyro's Adventure", "0.9.16", 12345, scratch / "libgame.so", scratch / "classes.dex",
+            {} };
         XmlElement manifest = GameApkManifest(game);
         Expect(manifest.attributes[0].name == "package" && manifest.attributes[0].text == "org.arkeyan.game.ssa",
             "manifest package");
@@ -503,9 +535,26 @@ namespace
         Expect(Attribute(Child(manifest, "uses-permission", "android.permission.WRITE_EXTERNAL_STORAGE"),
                    attr::MaxSdkVersion) != nullptr,
             "the storage permission only before Android 11");
+        Expect(Attribute(application, attr::Icon) == nullptr, "no icon without one");
+
+        std::ofstream(game.classesDex, std::ios::binary) << "dex\n035";
+        WriteGameApk(game, scratch / "keys" / "apk.key", scratch / "no-icon.apk");
+        Expect(ZipNames(scratch / "no-icon.apk").size() == 3, "no icon: three entries");
+
+        game.icon = scratch / "icon.png";
+        std::ofstream(game.icon, std::ios::binary) << "\x89PNG\r\n\x1a\n";
+        manifest = GameApkManifest(game);
+        application = Child(manifest, "application");
+        Expect(Attribute(application, attr::Icon) && Attribute(application, attr::Icon)->value == IconResource &&
+                   Attribute(application, attr::Icon)->type == XmlAttribute::Type::Reference,
+            "the application's icon is @mipmap/icon");
+        WriteGameApk(game, scratch / "keys" / "apk.key", scratch / "icon.apk");
+        std::vector<std::string> names = ZipNames(scratch / "icon.apk");
+        Expect(std::count(names.begin(), names.end(), "resources.arsc") == 1 &&
+                   std::count(names.begin(), names.end(), "res/mipmap-xxxhdpi-v4/icon.png") == 1,
+            "icon: the table and the PNG");
         if (!sample.empty())
         {
-            std::ofstream(game.classesDex, std::ios::binary) << "dex\n035";
             if (!library.empty())
             {
                 game.library = library;
@@ -534,6 +583,7 @@ int main(int argc, char** argv)
         Certificate(scratch);
         BinaryManifest();
         SignedApk(scratch);
+        IconTable();
         GameApkCase(scratch, argc > 2 ? fs::path(argv[2]) : fs::path(), argc > 4 ? fs::path(argv[3]) : fs::path(),
             argc > 4 ? fs::path(argv[4]) : fs::path());
     }

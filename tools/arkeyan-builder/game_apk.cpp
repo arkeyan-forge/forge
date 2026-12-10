@@ -49,6 +49,8 @@ namespace arkeyan_builder
                 A::Int("appCategory", attr::AppCategory, 0), // game
                 A::Bool("requestLegacyExternalStorage", attr::RequestLegacyExternalStorage, true) },
             { start, play } };
+        if (!game.icon.empty())
+            application.attributes.push_back(A::Int("icon", attr::Icon, apk::IconResource, A::Type::Reference));
 
         apk::XmlElement legacyStorage = named("uses-permission", "android.permission.WRITE_EXTERNAL_STORAGE");
         legacyStorage.attributes.push_back(A::Int("maxSdkVersion", attr::MaxSdkVersion, 29));
@@ -84,6 +86,12 @@ namespace arkeyan_builder
             { "classes.dex", {}, game.classesDex, 4 },
             { "lib/arm64-v8a/libgame.so", {}, game.library, 16384 },
         };
+        if (!game.icon.empty())
+        {
+            const char* png = "res/mipmap-xxxhdpi-v4/icon.png";
+            entries.push_back({ "resources.arsc", apk::IconResourceTable(GameApkPackage(game.id), png), {}, 4 });
+            entries.push_back({ png, {}, game.icon, 4 });
+        }
         apk::WriteSignedApk(out, entries, key, GameApkMinSdk);
     }
 }

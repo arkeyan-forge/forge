@@ -16,6 +16,7 @@ namespace apk
     {
         constexpr uint32_t Theme = 0x01010000;
         constexpr uint32_t Label = 0x01010001;
+        constexpr uint32_t Icon = 0x01010002;
         constexpr uint32_t Name = 0x01010003;
         constexpr uint32_t HasCode = 0x0101000c;
         constexpr uint32_t Exported = 0x01010010;
@@ -66,6 +67,12 @@ namespace apk
 
     // The compiled form of a document whose root declares xmlns:android.
     Bytes BinaryXml(const XmlElement& root);
+
+    // @mipmap/icon in IconResourceTable's package.
+    constexpr uint32_t IconResource = 0x7f010000;
+
+    // A resources.arsc with one resource, @mipmap/icon: the PNG stored at path, for xxxhdpi screens.
+    Bytes IconResourceTable(const std::string& package, const std::string& path);
 
     struct ZipEntry
     {

@@ -388,6 +388,78 @@ namespace apk
         return out;
     }
 
+    Bytes IconResourceTable(const std::string& package, const std::string& path)
+    {
+        auto pool = [](const std::string& text) {
+            StringPool one;
+            one.Add(text);
+            return one.Chunk();
+        };
+        Bytes types = pool("mipmap"), keys = pool("icon");
+
+        Bytes spec;
+        Put16(spec, 0x0202);
+        Put16(spec, 16);
+        Put32(spec, 20);
+        Put32(spec, 1); // type id 1
+        Put32(spec, 1); // one entry
+        Put32(spec, 0x0100); // it varies with the density
+
+        const uint32_t configSize = 64, header = 20 + configSize;
+        Bytes type;
+        Put16(type, 0x0201);
+        Put16(type, uint16_t(header));
+        Put32(type, header + 4 + 8 + 8);
+        Put32(type, 1); // type id 1
+        Put32(type, 1); // one entry
+        Put32(type, header + 4);
+        Bytes config(configSize, 0);
+        config[0] = uint8_t(configSize);
+        config[14] = uint8_t(640 & 0xff); // xxxhdpi
+        config[15] = uint8_t(640 >> 8);
+        config[24] = 4; // -v4, as density qualifiers imply
+        Append(type, config);
+        Put32(type, 0); // the entry's offset
+        Put16(type, 8);
+        Put16(type, 0);
+        Put32(type, 0); // key "icon"
+        Put16(type, 8); // the value
+        type.push_back(0);
+        type.push_back(uint8_t(XmlAttribute::Type::String));
+        Put32(type, 0); // the path, string 0 of the table's pool
+
+        std::u16string name = Utf16(package);
+        if (name.size() >= 128)
+            throw std::runtime_error("the package name is too long");
+        const uint32_t packageHeader = 288;
+        Bytes pkg;
+        Put16(pkg, 0x0200);
+        Put16(pkg, uint16_t(packageHeader));
+        Put32(pkg, uint32_t(packageHeader + types.size() + keys.size() + spec.size() + type.size()));
+        Put32(pkg, IconResource >> 24);
+        for (size_t i = 0; i < 128; i++)
+            Put16(pkg, i < name.size() ? name[i] : 0);
+        Put32(pkg, packageHeader); // type strings
+        Put32(pkg, 1);             // last public type
+        Put32(pkg, uint32_t(packageHeader + types.size())); // key strings
+        Put32(pkg, 1);                                      // last public key
+        Put32(pkg, 0);                                      // type id offset
+        Append(pkg, types);
+        Append(pkg, keys);
+        Append(pkg, spec);
+        Append(pkg, type);
+
+        Bytes values = pool(path);
+        Bytes out;
+        Put16(out, 0x0002);
+        Put16(out, 12);
+        Put32(out, uint32_t(12 + values.size() + pkg.size()));
+        Put32(out, 1); // one package
+        Append(out, values);
+        Append(out, pkg);
+        return out;
+    }
+
     void WriteSignedApk(
         const fs::path& out, const std::vector<ZipEntry>& entries, const SigningKey& key, uint32_t minSdk)
     {
