@@ -11,9 +11,14 @@ namespace wii::audio_out
     constexpr uint32_t SampleRate = 32000;
     // Past this much queued (the host's timers running ahead of the device), a buffer is dropped rather than letting
     // the delay grow.
-    constexpr uint32_t MostQueuedMs = 100;
-    // What the device starts from, and refills to after running dry: more than the timers' and the guest's jitter.
-    constexpr uint32_t ReserveMs = 40;
+    constexpr uint32_t MostQueuedMs = 250;
+    // What the device starts from, and refills to after running dry: more than the guest runs without a safe point (up
+    // to ~75 ms, waiting on the time base in a cutscene) and the device takes at once (~23 ms, CoreAudio).
+    constexpr uint32_t ReserveMs = 100;
+    // The most the device's rate is trimmed by to keep the queue at the reserve: 0.2 %, a few cents of pitch.
+    constexpr float MostTrim = 0.002f;
+    // The device's rate (1: as is) for a queue of `queuedMs` on average.
+    float RateFor(float queuedMs);
 
     // Big-endian 16-bit samples to the host's order.
     void ToHost(const uint8_t* bigEndian, size_t bytes, int16_t* out);

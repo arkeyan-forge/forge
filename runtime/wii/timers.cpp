@@ -27,8 +27,8 @@ namespace wii::os
         constexpr uint32_t RetraceInterrupt = 24; // the processor interface's VI interrupt
         constexpr auto RetracePeriod = std::chrono::nanoseconds(1000000000000ll / 59940);
         constexpr auto HidPeriod = std::chrono::milliseconds(1);
-        // Audio interrupts owed at most (48 ms of 3 ms buffers, past the device's reserve): a longer stall loses the rest.
-        constexpr uint32_t MostAudioDue = 16;
+        // Audio interrupts owed at most (120 ms of 3 ms buffers, past the device's reserve): a longer stall loses the rest.
+        constexpr uint32_t MostAudioDue = 40;
 
         struct Timers
         {

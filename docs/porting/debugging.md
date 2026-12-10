@@ -156,7 +156,7 @@ All logs go to stderr (= `Arkeyan.log`, flushed per line). Grep, don't read.
 | `[xconfig]`, `[xmsg]`, `[achievement]` | XAM | `setting c/s not available` (a new XConfig the title asks), `unhandled message 0x.. to app 0x..`, `user U unlocked achievement N` |
 | `[xma]` | `kernel/xma.cpp`, `apu/` | `out of contexts`, `input buffer 0x.. is not in physical memory` (XMA buffer from the wrong allocator), `cannot open FFmpeg's WMA Pro decoder` |
 | `[audio]` | `host/audio_xaudio2.cpp` | UWP: `XAudio2 unavailable: no sound` |
-| `[perf] audio` | `wii/audio_out.cpp` | [Wii] every 5 s: the sound fed against the time passed, the queue's min-max, the device's underruns, the buffers dropped past 100 ms ([audio.md](../runtime/wii/audio.md)) |
+| `[perf] audio` | `wii/audio_out.cpp` | [Wii] every 5 s: the sound fed against the time passed, the queue's min-max, the device's underruns, the buffers dropped past 250 ms ([audio.md](../runtime/wii/audio.md)) |
 | `[language]` | `games/<id>/language.cpp` | SSA: `text eng, voices eng` at audio init; Giants: `voices fr: <archive>.bld:/FRENCH.pak loaded before ...` (once), `movie voice track 9 (fr)` |
 | `[heap]` | `patches.cpp` | `free of 0x.. skipped (block already free \| next block corrupt \| previous block corrupt), lr ..` (max 32): **keep the log**: payload and caller |
 | `[guard]` | `indirect_call_guard.cpp` | `bad indirect call to 0x.. skipped: lr .. r3 .. (*r3 ..) r31 .. (*r31 ..) thread N "name" (K so far)`: first word of r3/r31 = vtable of a C++ object; r31 reads 0 since the translations keep it as a local ([xenonrecomp.md](../tools/toolchain/xenonrecomp.md#registers-as-locals)) |
