@@ -132,10 +132,12 @@ Arkeyan-Builder (`tools/arkeyan-builder/game_apk.h`), installed by the launcher.
   [kits_without_disc.md](kits_without_disc.md)), `commands/<game>/`, the ABI ids in `kit.txt`.
 - **The package.** `org.arkeyan.game.<id>`, labelled with the game's name, its version name the game's version, its
   version code the minutes since 2025 (Android installs an update only with a code at least the installed one's; a
-  rebuild with an older kit stays an update). Three entries, stored: `AndroidManifest.xml`, `classes.dex` (the kit's
+  rebuild with an older kit stays an update). Its entries, stored: `AndroidManifest.xml`, `classes.dex` (the kit's
   `android/classes.dex`) and `lib/arm64-v8a/libgame.so`, aligned to 16 KB so that the system loads it from the APK in
-  place (`extractNativeLibs="false"`: the library is not copied out). No `resources.arsc`: the manifest names no
-  resource of its own.
+  place (`extractNativeLibs="false"`: the library is not copied out). With the game's icon (`game_icon.png`, the
+  desktops' one): `res/mipmap-xxxhdpi-v4/icon.png` and a `resources.arsc` of one resource, `@mipmap/icon`
+  (`IconResourceTable`), which the manifest's `android:icon` names; without one, Android's default icon. The icon's
+  digest is in the link key: a new icon rewrites the APK.
 - **The manifest** is written in Android's binary XML (`apk_package.h`, `BinaryXml`): the string pool, the resource
   map of the `android:` attributes (their ids are the platform's public ones, `aapt2 dump resources android.jar`), the
   elements with their attributes sorted by id. Minimum API 28, target 36; Vulkan 1.1 required; `MANAGE_EXTERNAL_STORAGE`

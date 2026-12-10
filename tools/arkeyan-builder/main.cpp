@@ -1703,7 +1703,7 @@ namespace
         fs::path app = build.options.out / (name + ".app");
         const bool android = build.platform == "android-arm64";
         fs::create_directories(build.options.out);
-        GameIcon(build); // Linux needs the same window and shortcut icons too.
+        const GameIconFiles icon = GameIcon(build); // Linux needs the same window and shortcut icons too.
         if (build.macos)
         {
             fs::path contents = app / "Contents";
@@ -1750,6 +1750,8 @@ namespace
             if (arg.rfind(kitPrefix, 0) == 0 && fs::is_regular_file(PathFromUtf8(arg.c_str()), error))
                 key += Sha256File(PathFromUtf8(arg.c_str())) + "\n";
         }
+        if (android && !icon.png.empty())
+            key += Sha256File(icon.png) + "\n"; // the APK holds it
         key = Sha256Text(key);
         fs::path linkKey = build.work / "link.key";
         std::vector<std::string> args = WithResponseFile(command, build.work / "link.rsp");
@@ -1787,7 +1789,8 @@ namespace
             if (!fresh || !fs::exists(apk))
             {
                 GameApk game{ build.game.id, build.game.name, KitValue(build, "game_version." + build.game.id),
-                    GameApkVersionCode(std::time(nullptr)), build.exe, build.options.kit / "android" / "classes.dex" };
+                    GameApkVersionCode(std::time(nullptr)), build.exe, build.options.kit / "android" / "classes.dex",
+                    icon.png };
                 if (!fs::is_regular_file(game.classesDex))
                     Fail("the kit has no android/classes.dex: update the game tools");
                 try

@@ -18,6 +18,7 @@ namespace arkeyan_builder
         uint32_t versionCode = 0;
         std::filesystem::path library;    // libgame.so
         std::filesystem::path classesDex; // the kit's android/classes.dex
+        std::filesystem::path icon;       // a PNG, or none: Android's default icon
     };
 
     constexpr uint32_t GameApkMinSdk = 28;
