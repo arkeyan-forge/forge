@@ -68,10 +68,10 @@ namespace
         constexpr uint32_t Reserve = SampleRate * 4 / 1000 * ReserveMs;
         while (Queued() < Reserve)
             Play(buffer.data(), buffer.size());
-        SDL_Delay(25); // a late interrupt: the reserve plays meanwhile
+        SDL_Delay(70); // the guest without a safe point, as in a cutscene: the reserve plays meanwhile
         const uint32_t afterGap = Queued();
-        EXPECT(afterGap < Reserve && afterGap > 0);
-        SDL_Delay(100); // far longer: the device runs dry
+        EXPECT(afterGap < Reserve && afterGap >= 384);
+        SDL_Delay(200); // far longer: the device runs dry
         const uint32_t dry = Queued(); // the resampler may keep a few bytes
         EXPECT(dry < 384);
         Play(buffer.data(), buffer.size());
@@ -79,6 +79,13 @@ namespace
         SDL_Delay(60);
         EXPECT(Queued() == dry + 2 * 384); // held again until the reserve is back
         Stop();
+    }
+
+    void Rate()
+    {
+        EXPECT(RateFor(ReserveMs) == 1.0f);
+        EXPECT(RateFor(ReserveMs * 1.5f) > 1.0f && RateFor(ReserveMs * 0.5f) < 1.0f); // too much queued: played faster
+        EXPECT(RateFor(MostQueuedMs) == 1 + MostTrim && RateFor(0) == 1 - MostTrim);
     }
 
     void Volume()
@@ -103,6 +110,7 @@ int main()
     ByteOrder();
     Queue();
     Reserve();
+    Rate();
     Volume();
     SDL_Quit();
     printf("audio out test: %d checks, %d failures\n", checks, failures);

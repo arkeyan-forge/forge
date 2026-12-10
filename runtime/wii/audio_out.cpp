@@ -4,6 +4,7 @@
 #include <atomic>
 #include <charconv>
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <mutex>
 
@@ -25,6 +26,8 @@ namespace wii::audio_out
             int queuedMin = 0, queuedMax = 0;
             uint64_t dropped = 0, underruns = 0;
         } g_window;
+        float g_queuedMs = ReserveMs; // under g_mutex: the queue's mean while the device plays
+        float g_rate = 1.0f;          // under g_mutex: the stream's
         float g_gain = 1.0f; // under g_mutex
         constexpr uint32_t BytesPerFrame = 4; // 16-bit stereo
         constexpr uint32_t MostQueuedBytes = SampleRate * BytesPerFrame / 1000 * MostQueuedMs;
@@ -39,6 +42,18 @@ namespace wii::audio_out
                 g_underruns++;
                 g_dry = true;
             }
+        }
+
+        // The host's clock and the device's drift apart: the rate follows the queue's mean (over about a second), so
+        // neither end of the queue is reached.
+        void Trim(int queued)
+        {
+            g_queuedMs += (float(queued) * 1000 / (SampleRate * BytesPerFrame) - g_queuedMs) / 256;
+            const float rate = RateFor(g_queuedMs);
+            if (std::fabs(rate - g_rate) < 0.0001f)
+                return;
+            g_rate = rate;
+            SDL_SetAudioStreamFrequencyRatio(g_stream, rate);
         }
 
         int Ms(int bytes) { return bytes * 1000 / int(SampleRate * BytesPerFrame); }
@@ -62,6 +77,8 @@ namespace wii::audio_out
             w = { now, 0, queued, queued, dropped, underruns };
         }
     } // namespace
+
+    float RateFor(float queuedMs) { return 1 + std::clamp(queuedMs / ReserveMs - 1, -1.0f, 1.0f) * MostTrim; }
 
     void ToHost(const uint8_t* bigEndian, size_t bytes, int16_t* out)
     {
@@ -93,6 +110,8 @@ namespace wii::audio_out
         SDL_SetAudioStreamGetCallback(g_stream, Pulled, nullptr);
         g_window = {};
         g_dry = false;
+        g_queuedMs = ReserveMs;
+        g_rate = 1.0f;
         g_holding = true; // SDL opens it paused: Play starts it once the reserve is queued
         fprintf(stderr, "[audio] %s, 16-bit stereo at %u Hz\n", SDL_GetCurrentAudioDriver(), SampleRate);
         return true;
@@ -128,9 +147,6 @@ namespace wii::audio_out
             return;
         // The buffers come at the timers' pace, with the guest's and the timer thread's jitter: the device plays from
         // a reserve, refilled after it ran dry (paused before this buffer goes in, or the device would take it alone).
-        // shortcut: the pace is not trimmed to the device's clock, so a drift between the two clocks costs one gap
-        // when the queue reaches the bottom or MostQueuedMs; pace from the queue (the Xbox 360 host's
-        // TargetQueuedFrames) if players still hear that.
         if (g_dry.exchange(false) && !g_holding)
         {
             SDL_PauseAudioStreamDevice(g_stream);
@@ -138,6 +154,8 @@ namespace wii::audio_out
         }
         const int queued = SDL_GetAudioStreamQueued(g_stream);
         Measure(queued);
+        if (!g_holding)
+            Trim(queued);
         if (queued >= int(MostQueuedBytes))
         {
             g_dropped++;

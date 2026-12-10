@@ -18,7 +18,7 @@ samples at 32 kHz), from the game's own code (`__AXOutInit`, `__AXOutNewFrame`, 
   registers written too), `AIStartDMA`, `AIStopDMA` are the host's; `AIGetDMABytesLeft` is 0. From `AIStartDMA` on,
   the host's timers post the interface's interrupt every buffer (3 ms), which calls the DMA callback as an event
   ([threads.md](threads.md)). An event waits for the guest's next safe point: the periods that pass meanwhile are owed,
-  not skipped (each one a buffer the device needs), up to 16 (48 ms; a longer stall loses the rest), and each owed
+  not skipped (each one a buffer the device needs), up to 40 (120 ms; a longer stall loses the rest), and each owed
   interrupt is its own event, posted after the one before ran, so the DSP's resume comes in between and AX mixes a
   buffer for each. Before (to 0.10.0b4), a period that came while the last event still waited was lost: 4.0 to 4.9 s
   of sound reached the device every 5 s in SuperChargers Racing's menus on Windows, which ran dry 26 to 180 times.
@@ -89,16 +89,19 @@ transfers and effects, the remotes' speakers.
 **The host's sound** (`runtime/wii/audio_out.{h,cpp}`): at each audio interface interrupt, the buffer the DMA just
 played (the one `AIInitDMA` had set when that DMA began) goes to an SDL audio stream, 16-bit stereo at 32 kHz, its
 samples turned to the host's byte order. The device opens at the first `AIStartDMA`; with none (no audio driver) the
-game runs silent. The device plays once 40 ms is queued (`ReserveMs`), a reserve against the guest's and the timer
-thread's jitter, and after running dry (SDL asks more than is queued) it pauses until the reserve is back: one gap
-instead of a click at each late buffer. Past 100 ms queued (the host's timers ahead of the device) a buffer is dropped
-rather than letting the delay grow. Not done: the pace is not trimmed to the device's clock (the Xbox 360 host's
-`TargetQueuedFrames`), so a drift between the two clocks costs one gap when the queue reaches either end. Every 5 s,
-`[perf] audio: <fed> s of sound in <t> s, queued <min>-<max> ms, <n> underruns, <m> dropped`. SDL's signal handlers are off: they would turn SIGINT and SIGTERM into a quit event nothing reads.
+game runs silent. The device plays once 100 ms is queued (`ReserveMs`), a reserve against the guest's and the timer
+thread's jitter: in SuperChargers Racing's cutscenes the guest waits on the time base in a loop with no safe point for
+65 to 75 ms, and CoreAudio takes ~23 ms at once (with 40 ms, to 0.10.0b5, up to 16 underruns in 5 s there). After
+running dry (SDL asks more than is queued) it pauses until the reserve is back: one gap instead of a click at each late
+buffer. The stream's rate follows the queue's mean, by 0.2 % at most (`RateFor`), so the host's clock and the device's
+drifting apart neither empty nor fill it. Past 250 ms queued a buffer is dropped rather than letting the delay grow.
+Every 5 s, `[perf] audio: <fed> s of sound in <t> s, queued <min>-<max> ms, <n> underruns, <m> dropped`. SDL's signal
+handlers are off: they would turn SIGINT and SIGTERM into a quit event nothing reads.
 The launcher's volume (`[<game>.audio] volume`, 0 to 100, read as the Xbox 360 host reads it, else 100) is the stream's
 gain, linear like the Xbox 360 host's; it has no in-game menu to change it.
 `ArkeyanWiiAudioOutTest` (SDL's dummy driver): the byte order, the queue's bound, a buffer larger than one piece, the
-reserve (held until 40 ms, played through a late buffer, held again after running dry), the volume's parsing and gain.
+reserve (held until 100 ms, played through a 70 ms stall, held again after running dry), the rate, the volume's parsing
+and gain.
 
 Synthetic tests (no game data or game run):
 ```sh
