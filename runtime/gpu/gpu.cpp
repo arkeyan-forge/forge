@@ -1076,8 +1076,8 @@ namespace
     RenderViewport FrameViewport(const gpu::TextureDesc& image, uint32_t outputWidth, uint32_t outputHeight)
     {
         const bool fill = gpu::g_settings.fill;
-        const gpu::presentrect::Rect rect =
-            gpu::presentrect::Fit(image.width, image.height, outputWidth, outputHeight, fill);
+        const uint32_t width = gpu::presentrect::ShownWidth(image.width, image.height, gpu::g_settings.displayAspect);
+        const gpu::presentrect::Rect rect = gpu::presentrect::Fit(width, image.height, outputWidth, outputHeight, fill);
         // Once per change of size (a resized window, the frame widening), from the one thread that records presents.
         static uint32_t loggedImage[2] = {}, loggedOutput[2] = {};
         if (fill && (loggedImage[0] != image.width || loggedImage[1] != image.height ||

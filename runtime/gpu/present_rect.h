@@ -45,6 +45,13 @@ namespace gpu::presentrect
         return { offset(outputWidth, width), offset(outputHeight, height), width, height };
     }
 
+    // The frame's width on screen: its height times `aspect` when its pixels are not square (a Wii game's 16:9 frame,
+    // 640 x 528), else its own (aspect 0).
+    inline uint32_t ShownWidth(uint32_t imageWidth, uint32_t imageHeight, float aspect)
+    {
+        return aspect > 0 ? std::max(uint32_t(std::lround(imageHeight * aspect)), 1u) : imageWidth;
+    }
+
     // With fill, the part of the 16:9 frame's width the output shows (1 when nothing is cut): the HUD is drawn that much
     // smaller, towards the frame's centre, so that none of it falls past the output's edges (d3d/render.cpp).
     inline float HudInset(uint32_t outputWidth, uint32_t outputHeight)
