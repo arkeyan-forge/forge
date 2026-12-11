@@ -18,6 +18,7 @@
 #include "host/toybox/put_on.h"
 #include "host/toybox/real_copy.h"
 #include "host/toybox/seat_rows.h"
+#include "host/toybox/stats_rows.h"
 #include <algorithm>
 #include <cstdint>
 #include <functional>
@@ -55,8 +56,8 @@ namespace toybox
         Pin,       // screen 7's "Pin to the wheel" place picker
         Backups,   // Figure → Restore a backup
         Swap, // Figure or Add → Swap halves: the carousel over a swapper's halves (docs/runtime/host/toybox_ux.md)
-        Stats, // Edit stats (the old sheet)
-        Upgrades, // Edit stats → Upgrades: the toy's upgrades by name
+        Stats, // Edit: every row the figure has, its upgrades inline (stats_rows.h)
+        Pick, // Edit → Hat or Villain: the choices in a grid, each with its picture
         Creation, // Imaginators: a creation crystal's editor (name, class, element, level, parts, colours)
         Add, // screen 8
         Name, // screen 9
@@ -123,7 +124,8 @@ namespace toybox
             Rename,
             Nickname,
             Search,
-            ToyName
+            ToyName,
+            Number // Edit: a number, the keyboard on its digits
         } purpose = Purpose::Rename;
         std::string text, title;
         size_t cursor = 0; // byte offset
@@ -182,11 +184,23 @@ namespace toybox
         FigureData tag{};
         figures::FigureStats stats;
         bool dirty = false;
-        int row = 0;
+        int row = 0; // the focused row (in Model::StatsRows)
+        float scroll = 0; // the list's scroll, in pixels
         // A swapper's bottom (index in Model::figures, -1: none): it keeps its own upgrades, edited here too.
         int bottom = -1;
         figures::FigureStats bottomStats;
         bool bottomDirty = false;
+        collection::UpgradeTable table, bottomTable; // the upgrades of the figure (a swapper's top) and its bottom
+        // Left / Right held on a number: the repeats so far, stats_rows::Faster.
+        int repeats = 0;
+        uint64_t steppedAt = 0;
+        int stepped = 0; // +1 / -1
+        enum class Picking
+        {
+            Hat,
+            Villain
+        } picking = Picking::Hat; // what the Pick grid chooses
+        int pick = 0, pickTop = 0; // the Pick grid's focused choice (in Model::PickItems), its first row shown
         bool Changed() const { return dirty || bottomDirty; }
     };
 
@@ -202,28 +216,6 @@ namespace toybox
         int row = 0, top = 0; // the focused row, the first row shown
         static constexpr int First = 4; // the first parameter's row
         static int Rows() { return First + int(figures::CrystalParamCount) + 2; }
-    };
-
-    // One place of the Upgrades screen's grid: an upgrade of the table, or All / None / Done.
-    struct UpgradeItem
-    {
-        enum class Kind
-        {
-            Upgrade,
-            All,
-            None,
-            Done
-        } kind = Kind::Upgrade;
-        int index = 0; // into the table's upgrades
-        int column = 0, row = 0;
-    };
-
-    struct UpgradesState
-    {
-        collection::UpgradeTable table;
-        std::vector<UpgradeItem> items;
-        int cursor = 0;
-        bool bottom = false; // a swapper's bottom's (StatsState::bottomStats)
     };
 
     // One line of the F3 menu's panel or of the Settings page.
@@ -274,6 +266,14 @@ namespace toybox
         // The hats of that game for the hat picker (0 first: none), empty when the catalogue lists none (Spyro's
         // Adventure: the number is edited); a hat's name ("Hat 7" when not listed).
         std::vector<uint16_t> Hats() const;
+        static constexpr int PickColumns = 6; // the Pick grid
+        // A choice of the Pick grid: a hat or a trap's villain, its name and picture.
+        struct PickItem
+        {
+            uint16_t id = 0;
+            std::string name, picture;
+        };
+        std::vector<PickItem> PickItems() const;
         std::string HatName(uint16_t hat) const;
         const collection::Game* gameInfo = nullptr;
         bool realPortal = false; // read-only seats from the traffic
@@ -328,6 +328,7 @@ namespace toybox
         int figure = -1; // the Figure page's figure
         int figureAction = 0;
         bool figureMore = false; // the Figure page shows its other actions (More)
+        bool figureSeats = false; // ...or Put on the portal's places (sheet::Places)
         bool figureDetails = false; // ...and the technical details (Details)
         uint8_t trapPick = 0; // a trap's Villain row: the villain chosen before A puts it in (0: the one it holds)
         int pinPlace = 0;
@@ -336,7 +337,6 @@ namespace toybox
         StatsState stats;
         SwapState swap;
         CreationState creation;
-        UpgradesState upgrades;
         Grid add; // Add a figure: characters
         std::vector<const collection::Toy*> addToys; // per cell (Cell::figure indexes it)
         bool addVersions = false;
@@ -519,7 +519,7 @@ namespace toybox
         void FocusStatsRow(int row);
         void OpenCreation(int index);
         void FocusCreationRow(int row); // mouse: a click focuses a row, a second one acts on it
-        void FocusUpgrade(int item); // a click: focus it and do it
+        void FocusPick(int index); // a click: focus it; again: take it
         void FocusDialogButton(int index);
 
         // --- What the drawing asks ----------------------------------------------------------------------------------
@@ -544,10 +544,14 @@ namespace toybox
         std::set<std::string> outOfHealth;
         std::string FigureName(const collection::Figure& f) const;
         std::vector<std::string> FigureActions() const; // the Figure page's lines
+        std::vector<stats_rows::Item> StatsRows() const; // the Edit screen's rows, for its figure
+        int64_t StatNumber(stats_rows::Row row) const; // a number row's value (Level, Gold...)
         // A trap's Villain row (host/toybox/trap_villain.h): the villains of its element, the one the row shows (chosen
         // or held; 0: none), and a villain picked with the mouse on the page's strip (put in at once).
         std::vector<const collection::Villain*> TrapVillainsOf(const collection::Figure& f) const;
         uint8_t TrapPick() const;
+        // A villain's picture: the running game's, else the one of the game whose table it comes from (Trap Team's disc).
+        std::string VillainPicture(const collection::Villain& villain, bool captured = true) const;
         void PickTrapVillain(uint8_t id);
         std::vector<std::string> ColumnRows() const; // the top row's places after the seats
         // The name of a toy on the Add a figure screen: a swapper's top is the swapper ("Boom Jet", not "Boom Jet (top)").
@@ -624,8 +628,13 @@ namespace toybox
         void RunStats(Command command);
         void RunCreation(Command command);
         void SaveCreation();
-        void OpenUpgrades(bool bottom = false);
-        void RunUpgrades(Command command);
+        void RunPick(Command command);
+        void OpenPick(StatsState::Picking picking);
+        void OpenNumber(const std::string& typed = {}); // the focused number row: the keyboard in digits
+        void SetStatNumber(stats_rows::Row row, int64_t value);
+        void AcceptVillain();
+        void OpenRename(int index, Screen back);
+        void OpenSwapFor(const collection::Figure& f);
         void RunAdd(Command command);
         void RunName(Command command);
         void RunManage(Command command);

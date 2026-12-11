@@ -21,6 +21,7 @@
 #include "host/toybox/swap_halves.h"
 #include "host/toybox/split_icon.h"
 #include "host/toybox/stats_rows.h"
+#include "host/toybox/version_game.h"
 #include "host/toybox/name_row.h"
 #include "host/toybox/strip.h"
 #include "host/toybox/trap_villain.h"
@@ -99,7 +100,7 @@ namespace toybox
             int dragSeat = -1;
         };
         std::vector<Hit> g_hits;
-        bool g_hintBack = false; // a B hint was clicked (HintsFrom): Click runs Back
+        Command g_hintCommand = Command::None; // a hint was clicked (HintsFrom): Click runs its button's command
         ImVec2 g_pointer; // the mouse in canvas pixels (Pointer)
         bool g_pointerIn;
         int g_hovered = -1; // the hit under it, as last computed
@@ -1162,6 +1163,21 @@ namespace toybox
             return hints.empty() ? 0 : width - 22;
         }
 
+        // The command a hint's button runs, as the pad does (toybox.cpp): None for the wheel's hold and LB / RB (two).
+        Command HintCommand(char button)
+        {
+            switch (button)
+            {
+            case 'A': return Command::Accept;
+            case 'B': return Command::Back;
+            case 'X': return Command::Options;
+            case 'Y': return Command::View;
+            case 'S':
+            case 'F': return Command::Start;
+            default: return Command::None;
+            }
+        }
+
         // From `left`, on `centerY`; returns the right edge.
         float HintsFrom(float left, float centerY, const std::vector<HintItem>& hints)
         {
@@ -1172,9 +1188,18 @@ namespace toybox
                 x += HintButton(hint.button, x, centerY, true) + 8;
                 TextMiddle(g_bold, 14, x, centerY, Look::TextSoft, hint.text);
                 x += Measure(g_bold, 14, hint.text).x + 22;
-                // B's hint is a button for a pointer too: a touch screen has no B, no Escape, no right click.
-                if (hint.button == 'B')
-                    AddHit(ImVec2(start - 6, centerY - 18), ImVec2(x - 16, centerY + 18), [] { g_hintBack = true; });
+                // Every hint is a button for a pointer too, as the pad's (a touch screen has no pad, no keys); LB / RB's
+                // left half goes back a section, its right half forward. The wheel's hold (V) has no command.
+                const Command command = HintCommand(hint.button);
+                const ImVec2 min(start - 6, centerY - 18), max(x - 16, centerY + 18);
+                if (hint.button == 'L')
+                {
+                    const float middle = (min.x + max.x) / 2;
+                    AddHit(min, ImVec2(middle, max.y), [] { g_hintCommand = Command::PreviousSection; });
+                    AddHit(ImVec2(middle, min.y), max, [] { g_hintCommand = Command::NextSection; });
+                }
+                else if (command != Command::None)
+                    AddHit(min, max, [command] { g_hintCommand = command; });
             }
             return x - 22;
         }
@@ -1215,7 +1240,7 @@ namespace toybox
                 {
                     HintsFrom(look::PageLeft, centerY, rest);
                     PlainButton(min, max, back->text, 16, false);
-                    AddHit(min, max, [] { g_hintBack = true; });
+                    AddHit(min, max, [] { g_hintCommand = Command::Back; });
                     return;
                 }
             }
@@ -2470,7 +2495,7 @@ namespace toybox
             {
                 ImVec2 center(left + box / 2, y + box / 2);
                 bool escaped = held != nullptr && villain != held;
-                PictureAt(collection::VillainPicturePath(model.game, *villain, !escaped), center, int(box), true);
+                PictureAt(model.VillainPicture(*villain, !escaped), center, int(box), true);
                 uint8_t id = VillainId(*villain);
                 if (id == pick)
                     Ring(center, int(box) + 6, Look::Gold, 3);
@@ -2489,25 +2514,160 @@ namespace toybox
             }
         }
 
+        // The element, or a swapper's two ("Fire / Water"), as Arkeyan Launcher's CardElementName.
+        std::string ElementsLabel(const Toy* top, const Toy* bottom)
+        {
+            if (top == nullptr || top->element >= Element::None)
+                return {};
+            std::string label = ElementLabel(top->element);
+            if (bottom != nullptr && bottom->element != top->element && bottom->element < Element::None)
+                label += " / " + ElementLabel(bottom->element);
+            return label;
+        }
+
+        // A swapper's movement, from its bottom's catalogue "swap_type", as the game's Swap Zones name it.
+        std::string SwapTypeLabel(const std::string& type)
+        {
+            static const std::pair<const char*, std::pair<const char*, const char*>> Names[] = {
+                { "bouncer", { "Bounce", "Rebond" } }, { "climber", { "Climb", "Escalade" } },
+                { "digger", { "Dig", "Creusage" } }, { "flyer", { "Rocket", "Fusée" } },
+                { "sneaker", { "Sneak", "Furtivité" } }, { "speeder", { "Speed", "Vitesse" } },
+                { "twister", { "Spin", "Tourbillon" } }, { "teleporter", { "Teleport", "Téléportation" } }
+            };
+            for (const auto& [id, name] : Names)
+                if (type == id)
+                    return L(name.first, name.second);
+            return {};
+        }
+
+        // The cards' name line, big: the element's icon left of the name, the type's right of it (name_row), centred on
+        // `cx`; the name shrinks, then is cut, to fit `width`.
+        void NameRow(Model& model, const Figure& f, float cx, float y, float size, float width)
+        {
+            const std::string full = model.FigureName(f);
+            if (f.toy == nullptr)
+            {
+                TextCentered(g_display, size, ImVec2(cx, y), 0xFFFFFF, Fit(g_display, size, full, width));
+                return;
+            }
+            const collection::Card card = model.CardFor(f);
+            const Toy* lower = card.Swapper() ? card.second->toy : nullptr;
+            const std::string& typeIcon = TypeIconOf(lower != nullptr ? lower : f.toy, f.battleClass);
+            const float icon = std::round(size * 0.9f), gap = 8;
+            const float room = name_row::Room(width, icon, gap, !typeIcon.empty());
+            float s = size;
+            while (s > 18 && Measure(g_display, s, full).x > room)
+                s -= 2;
+            const std::string name = Fit(g_display, s, full, room);
+            const float nameW = Measure(g_display, s, name).x;
+            const name_row::Row row = name_row::Place(cx, nameW, icon, gap, !typeIcon.empty());
+            ElementIconAt(f.toy, lower, ImVec2(row.element + icon / 2, y), int(icon));
+            TextCentered(g_display, s, ImVec2(row.name + nameW / 2, y), 0xFFFFFF, name);
+            PictureAt(typeIcon, ImVec2(row.type + icon / 2, y), int(icon), false);
+        }
+
+        // Arkeyan Launcher's sheet badges, as chips: the version (not the plain toy), the element(s) (a swapper's two,
+        // its icon split), then the type (a swapper's movement). Wrapped onto rows centred on `cx`; returns the height.
+        float Badges(Model& model, const Figure& f, float cx, float y, float width)
+        {
+            if (f.toy == nullptr)
+                return 0;
+            struct Chip
+            {
+                std::string text;
+                std::function<void(ImVec2, int)> mark;
+                uint32_t tint = 0; // 0: the plain chip
+            };
+            const collection::Card card = model.CardFor(f);
+            const Toy* lower = card.Swapper() ? card.second->toy : nullptr;
+            std::vector<Chip> chips;
+            const VariantKind seen = collection::KindIn(f, model.game);
+            if (!f.edition.empty())
+                chips.push_back({ f.edition, {}, 0 });
+            else if (seen != VariantKind::Base)
+                chips.push_back({ VariantLabel(seen), {}, collection::VariantKindRgb(seen) });
+            const bool family = f.toy->category == Category::MagicItem || f.toy->category == Category::Adventure ||
+                                f.toy->category == Category::Trophy;
+            if (const std::string elements = ElementsLabel(f.toy, lower); !elements.empty())
+                chips.push_back({ elements, [&f, lower](ImVec2 at, int size) { ElementIconAt(f.toy, lower, at, size); },
+                    ColourOf(f.toy) });
+            if (lower != nullptr)
+                chips.push_back({ SwapTypeLabel(lower->swapType),
+                    [lower](ImVec2 at, int size) { PictureAt(TypeIconOf(lower, 0), at, size, false); }, 0 });
+            else if (family)
+                chips.push_back({ CategoryLabel(f.toy->category),
+                    [&f](ImVec2 at, int size) { ElementIconAt(f.toy, nullptr, at, size); }, ColourOf(f.toy) });
+            else
+            {
+                std::string type = collection::CategoryTitle(f.toy->category, French());
+                if (type.empty())
+                    type = f.toy->category == Category::Core ? "Skylander" : CategoryLabel(f.toy->category);
+                const int battleClass = f.battleClass;
+                chips.push_back({ type,
+                    [&f, battleClass](
+                        ImVec2 at, int size) { PictureAt(TypeIconOf(f.toy, battleClass), at, size, false); },
+                    0 });
+            }
+            constexpr float Height = 28, Icon = 18, Pad = 10, Gap = 8;
+            auto chipWidth = [&](const Chip& chip) {
+                return Pad * 2 + (chip.mark ? Icon + 6 : 0) + Measure(g_bold, 13, chip.text).x;
+            };
+            // Rows: as many chips as fit, each row centred.
+            std::vector<std::vector<const Chip*>> rows(1);
+            float used = 0;
+            for (const Chip& chip : chips)
+            {
+                const float w = chipWidth(chip);
+                if (!rows.back().empty() && used + Gap + w > width)
+                {
+                    rows.emplace_back();
+                    used = 0;
+                }
+                used += (rows.back().empty() ? 0 : Gap) + w;
+                rows.back().push_back(&chip);
+            }
+            float top = y;
+            for (const std::vector<const Chip*>& row : rows)
+            {
+                float total = 0;
+                for (const Chip* chip : row)
+                    total += (total > 0 ? Gap : 0) + chipWidth(*chip);
+                float x = cx - total / 2;
+                for (const Chip* chip : row)
+                {
+                    const float w = chipWidth(*chip);
+                    const ImVec2 a(x, top), b(x + w, top + Height);
+                    if (chip->tint != 0)
+                        RoundRect(a, b, chip->tint, Height / 2, 0.35f);
+                    else
+                        RoundRect(a, b, Look::Raised, Height / 2);
+                    float tx = a.x + Pad;
+                    if (chip->mark)
+                    {
+                        chip->mark(ImVec2(tx + Icon / 2, top + Height / 2), int(Icon));
+                        tx += Icon + 6;
+                    }
+                    TextMiddle(g_bold, 13, tx, top + Height / 2, Look::Text, chip->text);
+                    x += w + Gap;
+                }
+                top += Height + 6;
+            }
+            return top - y;
+        }
+
         void DrawFigureInfo(Model& model, const Figure& f)
         {
             ImVec2 min(32, 88), max(520, 664);
             Panel(min, max);
             float cx = (min.x + max.x) / 2, y = min.y + 24;
             HeroPortrait(model, f, ImVec2(cx, y + 74), 148);
+            const collection::Card card = model.CardFor(f);
             y += 170;
-            std::string name = model.FigureName(f);
-            float size = 30;
-            while (size > 18 && Measure(g_display, size, name).x > max.x - min.x - 40)
-                size -= 2;
-            TextCentered(g_display, size, ImVec2(cx, y + 16), 0xFFFFFF, Fit(g_display, size, name, max.x - min.x - 32));
-            y += 42;
-            std::string toy = f.toy != nullptr ? f.toy->name : model.FigureName(f);
-            // The plain toy says no version: its name is the toy's; any other reads as the game sees it.
-            VariantKind seen = collection::KindIn(f, model.game);
-            std::string version = seen != VariantKind::Base ? VariantLabel(seen) : std::string();
-            if (!f.edition.empty())
-                version = f.edition;
+            const std::string name = model.FigureName(f);
+            NameRow(model, f, cx, y + 16, 30, max.x - min.x - 40);
+            y += 36;
+            y += Badges(model, f, cx, y, max.x - min.x - 40) + 4;
+            std::string toy = f.toy != nullptr ? f.toy->name : name;
             std::string from;
             if (f.toy != nullptr)
             {
@@ -2516,9 +2676,7 @@ namespace toybox
                        (g != nullptr ? g->name.substr(g->name.rfind("Skylanders: ", 0) == 0 ? 12 : 0) : f.toy->game);
             }
             std::string line;
-            for (const std::string& part : { toy == name ? std::string() : toy, version,
-                     f.toy != nullptr && f.toy->element < Element::None ? ElementLabel(f.toy->element) : std::string(),
-                     from })
+            for (const std::string& part : { toy == name ? std::string() : toy, from })
                 line += part.empty() ? std::string() : (line.empty() ? "" : " · ") + part;
             for (const std::string& l : Wrap(g_bold, 14, line, max.x - min.x - 48, 2))
             {
@@ -2566,7 +2724,7 @@ namespace toybox
                 }
             }
             std::vector<std::string> facts;
-            if (collection::Card card = model.CardFor(f); card.Swapper())
+            if (card.Swapper())
                 facts.push_back(std::string(L("Top: ", "Haut : ")) + WithoutHalf(card.first->DisplayName()) +
                                 L(" · Bottom: ", " · Bas : ") + WithoutHalf(card.second->DisplayName()));
             else if (f.IsSwapTop() || f.IsSwapBottom())
@@ -2630,6 +2788,12 @@ namespace toybox
                                 L(" backups", " sauvegardes"));
                 if (!f.origin.empty())
                     facts.push_back(std::string(L("Made by: ", "Origine : ")) + f.origin);
+                std::string wheels;
+                for (const Game& g : Catalogue::Get().Games())
+                    if (collection::OnWheel(g.id, f.file))
+                        wheels += (wheels.empty() ? "" : ", ") + ShortGameName(g);
+                facts.push_back(std::string(L("On the wheel: ", "Sur la roue : ")) +
+                                (wheels.empty() ? std::string(L("none", "aucune")) : wheels));
             }
             for (const std::string& fact : facts)
             {
@@ -2655,9 +2819,10 @@ namespace toybox
             Panel(min, max);
             std::vector<std::string> actions = model.FigureActions();
             float y = min.y + 20;
-            if (model.figureMore)
+            if (model.figureMore || model.figureSeats)
             {
-                TextMiddle(g_black, 18, min.x + 24, y + 14, Look::GoldText, L("More", "Plus"));
+                TextMiddle(g_black, 18, min.x + 24, y + 14, Look::GoldText,
+                    model.figureMore ? L("More", "Plus") : L("Put on the portal", "Poser sur le portail"));
                 y += 40;
             }
             float rowHeight = std::min(62.0f, (max.y - y - 20) / std::max(int(actions.size()), 1));
@@ -2682,17 +2847,6 @@ namespace toybox
                     Chevron(ImVec2(right - 6, (a.y + b.y) / 2), 14, focused ? Look::GoldText : Look::TextDim, fold);
                     right -= 28;
                 }
-                // A trap's Villain row steps with Left / Right: its two arrows, as Edit stats' fields.
-                bool stepper = focused && label == L("Villain", "Méchant");
-                float cy = (a.y + b.y) / 2, arrows = right - 20;
-                if (stepper)
-                {
-                    g_draw->AddTriangleFilled(
-                        ImVec2(arrows, cy), ImVec2(arrows + 7, cy - 6), ImVec2(arrows + 7, cy + 6), Rgb(Look::Gold));
-                    g_draw->AddTriangleFilled(ImVec2(arrows + 20, cy), ImVec2(arrows + 13, cy - 6),
-                        ImVec2(arrows + 13, cy + 6), Rgb(Look::Gold));
-                    right -= 36;
-                }
                 if (!hint.empty())
                     TextMiddle(
                         g_bold, 13, right - Measure(g_bold, 13, hint).x, (a.y + b.y) / 2, Look::TextDimmer, hint);
@@ -2711,11 +2865,6 @@ namespace toybox
                         model.Run(Command::Accept);
                     });
                 g_hits.back().focus = [&model, index] { model.FocusAction(index); };
-                if (stepper)
-                {
-                    AddHit(ImVec2(arrows - 6, a.y), ImVec2(arrows + 10, b.y), [&model] { model.Run(Command::Left); });
-                    AddHit(ImVec2(arrows + 10, a.y), ImVec2(arrows + 26, b.y), [&model] { model.Run(Command::Right); });
-                }
                 y += rowHeight;
             }
             Footer({ { 'A', L("Do it", "Valider") }, { 'B', L("Back", "Retour") } });
@@ -2725,21 +2874,6 @@ namespace toybox
         std::string HalfName(const Figure& half)
         {
             return !half.label.empty() ? half.label : WithoutHalf(half.DisplayName());
-        }
-
-        // A swapper's movement, from its bottom's catalogue "swap_type", as the game's Swap Zones name it.
-        std::string SwapTypeLabel(const std::string& type)
-        {
-            static const std::pair<const char*, std::pair<const char*, const char*>> Names[] = {
-                { "bouncer", { "Bounce", "Rebond" } }, { "climber", { "Climb", "Escalade" } },
-                { "digger", { "Dig", "Creusage" } }, { "flyer", { "Rocket", "Fusée" } },
-                { "sneaker", { "Sneak", "Furtivité" } }, { "speeder", { "Speed", "Vitesse" } },
-                { "twister", { "Spin", "Tourbillon" } }, { "teleporter", { "Teleport", "Téléportation" } }
-            };
-            for (const auto& [id, name] : Names)
-                if (type == id)
-                    return L(name.first, name.second);
-            return {};
         }
 
         // A carousel row: an arrow each side, the half between them, the next two halves either way small and dim beside
@@ -2858,52 +2992,78 @@ namespace toybox
                 from = end + 1;
             }
 
-            // The exact choices of the focused row's side.
-            const int side = std::min(swap.row, 1);
+            // Both halves' exact choices, the top's then the bottom's, as Arkeyan Launcher's: the focused row's side titled
+            // in gold, the list scrolled to it (to its focused choice while choosing).
             ImVec2 pmin(844, 88), pmax(1248, 664);
             Panel(pmin, pmax);
-            Title(side == 0 ? L("TOP", "HAUT") : L("BOTTOM", "BAS"), ImVec2(pmin.x + 20, pmin.y + 18), 22);
-            const std::vector<SwapChoice> choices = model.SwapChoices(side);
-            constexpr float RowH = 52;
-            const int fits = int((pmax.y - pmin.y - 80) / RowH);
-            const int first =
-                std::clamp((swap.choosing ? swap.choice : 0) - fits + 1, 0, std::max(0, int(choices.size()) - fits));
-            float y = pmin.y + 64;
-            for (int i = first; i < int(choices.size()) && i < first + fits; i++, y += RowH)
+            constexpr float RowH = 52, TitleH = 36;
+            const float viewTop = pmin.y + 14, viewH = pmax.y - 14 - viewTop;
+            const int focusedSide = std::min(swap.row, 1);
+            const std::vector<SwapChoice> lists[2] = { model.SwapChoices(0), model.SwapChoices(1) };
+            float sideTop[2] = {}, total = 0, targetTop = 0, targetBottom = 0;
+            for (int side = 0; side < 2; side++)
             {
-                const SwapChoice& choice = choices[size_t(i)];
-                const Figure half = model.SwapFigure(choice.half);
-                const SwapHalf& pick = swap.pick[side];
-                const bool picked =
-                    choice.half.path == pick.path && (!pick.path.empty() || choice.half.variant == pick.variant);
-                const ImVec2 a(pmin.x + 14, y), b(pmax.x - 14, y + RowH - 6);
-                FocusBox(a, b, swap.choosing && swap.choice == i, 10, picked ? Look::CardSelected : Look::Night);
-                const float middle = (a.y + b.y) / 2;
-                const bool grey = !choice.refusal.empty();
-                Portrait(half.toy, half.Kind(), ImVec2(a.x + 24, middle), 36, grey, half.variant);
-                std::string title, note;
-                if (choice.half.path.empty())
+                sideTop[side] = total;
+                total += TitleH;
+                if (swap.choosing && side == focusedSide)
                 {
-                    title = std::string(L("New: ", "Nouveau : ")) + HalfName(half);
-                    note = VariantLabel(half.Kind());
+                    targetTop = total + swap.choice * RowH;
+                    targetBottom = targetTop + RowH;
                 }
-                else
-                {
-                    title = HalfName(half);
-                    const collection::Card card = model.CardFor(half);
-                    note = !choice.refusal.empty() ? choice.refusal
-                           : card.Swapper()        ? std::string(L("Now with ", "Actuellement avec ")) +
-                                                         WithoutHalf(collection::CardName(card))
-                                                   : L("On its own", "Seule");
-                    if (choice.refusal.empty() && side == 0)
-                        note = model.LevelLine(half) + " · " + note;
-                }
-                const float textX = a.x + 50, room = b.x - 10 - textX;
-                Text(g_black, 14, ImVec2(textX, middle - 17), grey ? Look::TextDimmer : Look::Text,
-                    Fit(g_black, 14, title, room));
-                Text(g_bold, 12, ImVec2(textX, middle + 2), Look::TextDim, Fit(g_bold, 12, note, room));
-                AddHit(a, b, [&model, side, i] { model.PickSwap(side, i); });
+                total += float(lists[side].size()) * RowH + 8;
             }
+            float scroll = swap.choosing ? std::clamp(sideTop[focusedSide], targetBottom - viewH, targetTop)
+                                         : sideTop[focusedSide];
+            scroll = std::clamp(scroll, 0.0f, std::max(0.0f, total - viewH));
+            g_draw->PushClipRect(ImVec2(pmin.x, viewTop), ImVec2(pmax.x, viewTop + viewH), true);
+            for (int side = 0; side < 2; side++)
+            {
+                float y = viewTop + sideTop[side] - scroll;
+                TextMiddle(g_black, 20, pmin.x + 20, y + TitleH / 2, side == focusedSide ? Look::Gold : Look::TextDim,
+                    side == 0 ? L("TOP", "HAUT") : L("BOTTOM", "BAS"));
+                y += TitleH;
+                const std::vector<SwapChoice>& choices = lists[side];
+                for (int i = 0; i < int(choices.size()); i++, y += RowH)
+                {
+                    if (y + RowH < viewTop || y > viewTop + viewH)
+                        continue;
+                    const SwapChoice& choice = choices[size_t(i)];
+                    const Figure half = model.SwapFigure(choice.half);
+                    const SwapHalf& pick = swap.pick[side];
+                    const bool picked =
+                        choice.half.path == pick.path && (!pick.path.empty() || choice.half.variant == pick.variant);
+                    const ImVec2 a(pmin.x + 14, y), b(pmax.x - 14, y + RowH - 6);
+                    FocusBox(a, b, swap.choosing && side == focusedSide && swap.choice == i, 10,
+                        picked ? Look::CardSelected : Look::Night);
+                    const float middle = (a.y + b.y) / 2;
+                    const bool grey = !choice.refusal.empty();
+                    Portrait(half.toy, half.Kind(), ImVec2(a.x + 24, middle), 36, grey, half.variant);
+                    std::string title, note;
+                    if (choice.half.path.empty())
+                    {
+                        title = std::string(L("New: ", "Nouveau : ")) + HalfName(half);
+                        note = VariantLabel(half.Kind());
+                    }
+                    else
+                    {
+                        title = HalfName(half);
+                        const collection::Card card = model.CardFor(half);
+                        note = !choice.refusal.empty() ? choice.refusal
+                               : card.Swapper()        ? std::string(L("Now with ", "Actuellement avec ")) +
+                                                             WithoutHalf(collection::CardName(card))
+                                                       : L("On its own", "Seule");
+                        if (choice.refusal.empty() && side == 0)
+                            note = model.LevelLine(half) + " · " + note;
+                    }
+                    const float textX = a.x + 50, room = b.x - 10 - textX;
+                    Text(g_black, 14, ImVec2(textX, middle - 17), grey ? Look::TextDimmer : Look::Text,
+                        Fit(g_black, 14, title, room));
+                    Text(g_bold, 12, ImVec2(textX, middle + 2), Look::TextDim, Fit(g_bold, 12, note, room));
+                    AddHit(ImVec2(a.x, std::max(a.y, viewTop)), ImVec2(b.x, std::min(b.y, viewTop + viewH)),
+                        [&model, side, i] { model.PickSwap(side, i); });
+                }
+            }
+            g_draw->PopClipRect();
             if (swap.choosing)
                 Footer({ { 'A', L("Take it", "Prendre") }, { 'B', L("Back", "Retour") } });
             else if (swap.row == 2)
@@ -3008,115 +3168,119 @@ namespace toybox
             Footer({ { 'A', L("Restore", "Restaurer") }, { 'B', L("Back", "Retour") } });
         }
 
-        // --- Edit stats (the first Toy Box's sheet) ----------------------------------------------------------------
+        // --- Edit: one list as Arkeyan Launcher's, its upgrades inline ------------------------------------------------
 
-        int SetBits(uint32_t value)
+        // A group's title: the game's own word when the disc has it, else ours.
+        std::string UpgradeGroupTitle(const collection::UpgradeTable& table, collection::UpgradePath path)
         {
-            int count = 0;
-            for (; value != 0; value &= value - 1)
-                count++;
-            return count;
-        }
-
-        std::string StatLabel(int row, int cap = figures::MaxLevel, bool swapper = false)
-        {
-            switch (row)
+            using collection::UpgradePath;
+            switch (path)
             {
-            case 0: return L("Nickname", "Surnom");
-            case 1: return L("Hat", "Chapeau");
-            case 2: return (French() ? "Niveau (1 à " : "Level (1 to ") + std::to_string(cap) + ")";
-            case 3: return L("Experience", "Expérience");
-            case 4: return L("Gold", "Or");
-            case 5: return L("Play Time", "Temps de jeu");
-            case 6: return L("Hero Points", "Points de héros");
-            case 7: return L("Heroic Challenges", "Défis héroïques");
-            case stats_rows::Upgrades:
-                return swapper ? L("Top's upgrades", "Améliorations du haut") : L("Upgrades", "Améliorations");
-            case stats_rows::BottomUpgrades: return L("Bottom's upgrades", "Améliorations du bas");
+            case UpgradePath::First: return table.pathNames[0];
+            case UpgradePath::Second: return table.pathNames[1];
+            case UpgradePath::Shield: return L("Shield", "Bouclier");
+            case UpgradePath::Weapon: return L("Weapon", "Arme");
             default: break;
             }
-            return "";
+            if (const std::string& own = table.groupNames[int(path)]; !own.empty())
+                return own;
+            return path == UpgradePath::Basic     ? L("Basic", "De base")
+                   : path == UpgradePath::SoulGem ? L("Soul Gem", "Gemme d'âme")
+                                                  : std::string("Wow Pow");
         }
 
-        std::string StatValue(int row, const Model& model)
+        const collection::UpgradeTable& TableOf(const Model& model, stats_rows::Item item)
         {
+            return item.row == stats_rows::Row::BottomUpgrade ? model.stats.bottomTable : model.stats.table;
+        }
+
+        std::string StatLabel(const Model& model, stats_rows::Item item)
+        {
+            using stats_rows::Row;
+            const Figure& f = model.figures[model.stats.figure];
+            switch (item.row)
+            {
+            case Row::Label: return L("Name in the lists", "Nom dans les listes");
+            case Row::Nickname: return L("Nickname in the game", "Surnom dans le jeu");
+            case Row::Level:
+                return (French() ? "Niveau (1 à " : "Level (1 to ") + std::to_string(model.LevelCap()) + ")";
+            case Row::Experience: return L("Experience", "Expérience");
+            case Row::Gold: return L("Gold", "Or");
+            case Row::Hat: return L("Hat", "Chapeau");
+            case Row::HeroPoints: return L("Hero Points", "Points de héros");
+            case Row::Heroic: return L("Heroic Challenges", "Défis héroïques");
+            case Row::Villain: return L("Villain", "Méchant");
+            case Row::Evolved: return L("Evolved", "Évolué");
+            case Row::Captured:
+            {
+                const Toy* villain = Catalogue::Get().Find(f.toy->racingVillains[size_t(item.index)]);
+                return villain != nullptr ? villain->name : std::string("?");
+            }
+            case Row::SwapHalves: return L("Swap halves", "Changer les moitiés");
+            case Row::AllUpgrades: return L("All", "Tout");
+            case Row::NoUpgrades: return L("None", "Aucune");
+            case Row::Upgrade:
+            case Row::BottomUpgrade:
+                return collection::UpgradeName(
+                    TableOf(model, item).upgrades[size_t(item.index)].name, model.UpgradeLanguage());
+            default: return {};
+            }
+        }
+
+        std::string StatValue(const Model& model, stats_rows::Item item)
+        {
+            using stats_rows::Row;
             const figures::FigureStats& s = model.stats.stats;
-            const int cap = model.LevelCap();
-            char text[64] = "";
-            switch (row)
+            const Figure& f = model.figures[model.stats.figure];
+            switch (item.row)
             {
-            case 0: return figures::NicknameUtf8(s);
-            case 1:
+            case Row::Label: return f.label;
+            case Row::Nickname: return figures::NicknameUtf8(s);
+            case Row::Level:
+            case Row::Experience:
+            case Row::Gold:
+            case Row::HeroPoints: return std::to_string(model.StatNumber(item.row));
+            case Row::Heroic: return std::to_string(model.StatNumber(item.row)) + " / 32";
+            case Row::Hat:
                 // Giants and later: the hat the running game shows, by name; Spyro's Adventure: its own hat's number.
-                if (!model.Hats().empty())
-                    return model.HatName(figures::HatFor(s, model.game));
-                snprintf(text, sizeof(text), "%u", s.ssaHat);
-                break;
-            case 2:
-                snprintf(text, sizeof(text), "%d", figures::LevelForExperience(figures::ExperienceFor(s, cap), cap));
-                break;
-            case 3: snprintf(text, sizeof(text), "%u", figures::ExperienceFor(s, cap)); break;
-            case 4: snprintf(text, sizeof(text), "%u", s.gold); break;
-            case 5: return Duration(s.playSeconds);
-            case 6: snprintf(text, sizeof(text), "%u", s.heroPoints); break;
-            case 7: snprintf(text, sizeof(text), "%d / 32", SetBits(s.heroicChallenges)); break;
-            case stats_rows::Upgrades:
-            case stats_rows::BottomUpgrades:
+                return model.Hats().empty() ? std::to_string(s.ssaHat) : model.HatName(figures::HatFor(s, model.game));
+            case Row::Villain:
             {
-                const bool bottom = row == stats_rows::BottomUpgrades;
-                if (bottom && model.stats.bottom < 0)
-                    return "";
-                const Figure& f = model.figures[bottom ? model.stats.bottom : model.stats.figure];
-                if (f.toy == nullptr)
-                    return "";
-                collection::UpgradeTable table =
-                    collection::Upgrades(*f.toy, model.game, model.UpgradeLanguage(), f.variant);
-                snprintf(text, sizeof(text), L("%d of %d", "%d sur %d"),
-                    collection::BoughtCount(table, collection::EditorBits(table, bottom ? model.stats.bottomStats : s)),
-                    int(table.upgrades.size()));
-                break;
+                const uint8_t pick = model.TrapPick();
+                for (const collection::Villain* villain : model.TrapVillainsOf(f))
+                    if (VillainId(*villain) == pick)
+                        return pick != f.stats.villain
+                                   ? villain->name + L(" · A: put it in", " · A : le mettre dans le piège")
+                                   : villain->name;
+                return L("none: left / right to choose", "aucun : gauche / droite pour choisir");
             }
-            default: break;
-            }
-            return text;
-        }
-
-        float FieldHeight(float height) { return Measure(g_bold, 13, "Ag").y + 6 + height; }
-
-        void StatField(Model& model, int row, ImVec2 at, float width, float height, float size, bool gold = false)
-        {
-            bool focused = model.stats.row == row;
-            std::string label = StatLabel(row, model.LevelCap(), model.stats.bottom >= 0);
-            Text(g_bold, 13, at, gold ? Look::Gold : Look::TextDim, label);
-            ImVec2 min(at.x, at.y + Measure(g_bold, 13, label).y + 6), max(at.x + width, min.y + height);
-            Box(min, max, Look::Field, gold ? Look::GoldBorder : Look::Control, 12, 2);
-            if (focused)
-                FocusRing(min, max, 12);
-            std::string value = StatValue(row, model);
-            uint32_t color = gold ? Look::GoldText : Look::Text;
-            if (value.empty())
+            case Row::Evolved:
+                return f.stats.villain == 0     ? L("choose a villain first", "choisissez d'abord un méchant")
+                       : f.stats.villainEvolved ? L("on: its evolved look", "oui : son apparence évoluée")
+                                                : L("off", "non");
+            case Row::Captured:
+                return (figures::TrophyVillains(f.stats) >> item.index & 1) != 0
+                           ? L("captured: races in Racing", "capturé : court en mode Course")
+                           : L("not captured", "pas capturé");
+            case Row::SwapHalves:
+                return model.SeatOf(f.path) >= 0 ? L("take it off the seat first", "retirez-la d'abord de sa place")
+                                                 : L("mix the top and the bottom", "mélanger le haut et le bas");
+            case Row::Upgrade:
+            case Row::BottomUpgrade:
             {
-                value = row == 0 ? L("(none)", "(aucun)") : "";
-                color = Look::TextDimmer;
+                // The group (a swapper's bottom's says so), then the price.
+                const collection::UpgradeTable& table = TableOf(model, item);
+                const collection::Upgrade& upgrade = table.upgrades[size_t(item.index)];
+                std::string value =
+                    collection::UpgradeName(UpgradeGroupTitle(table, upgrade.path), model.UpgradeLanguage());
+                if (item.row == Row::BottomUpgrade)
+                    value = L("Bottom · ", "Bas · ") + value;
+                if (upgrade.price > 0)
+                    value += " · " + std::to_string(upgrade.price) + L(" gold", " or");
+                return value;
             }
-            const bool opens = row == stats_rows::Upgrades || row == stats_rows::BottomUpgrades;
-            bool arrows = focused && row != 0 && !opens;
-            Text(g_black, size, ImVec2(min.x + 12, (min.y + max.y) / 2 - Measure(g_black, size, "0").y / 2), color,
-                Fit(g_black, size, value, width - 24 - (arrows ? 36 : 0)));
-            if (arrows)
-            {
-                float cy = (min.y + max.y) / 2, x = max.x - 30;
-                g_draw->AddTriangleFilled(ImVec2(x, cy), ImVec2(x + 7, cy - 6), ImVec2(x + 7, cy + 6), Rgb(Look::Gold));
-                g_draw->AddTriangleFilled(
-                    ImVec2(x + 20, cy), ImVec2(x + 13, cy - 6), ImVec2(x + 13, cy + 6), Rgb(Look::Gold));
+            default: return {};
             }
-            if (opens) // opens the Upgrades screen
-                Chevron(ImVec2(max.x - 26, (min.y + max.y) / 2), 16, focused ? Look::GoldText : Look::TextDim, 0);
-            AddHit(at, ImVec2(at.x + width, max.y), [&model, row] { model.FocusStatsRow(row); });
-            g_hits.back().focus = [&model, row] {
-                model.stats.row = row;
-                model.Touch();
-            };
         }
 
         // The creation editor's rows: label and value as the game stores them (its ids; "none" for a missing part).
@@ -3255,181 +3419,304 @@ namespace toybox
 
         void DrawStats(Model& model)
         {
-            const Figure& f = model.figures[model.stats.figure];
-            Header(L("SKYLANDER STATS", "FICHE DU SKYLANDER"), model.FigureName(f));
+            using stats_rows::Row;
+            StatsState& st = model.stats;
+            const Figure& f = model.figures[st.figure];
+            Header(L("EDIT", "MODIFIER"), model.FigureName(f));
             std::string file = std::string(L("File: ", "Fichier : ")) + f.file;
             TextMiddle(g_bold, 14, 1248 - Measure(g_bold, 14, file).x, 42, Look::TextDim, Fit(g_bold, 14, file, 420));
             constexpr float Top = 88, Height = 530;
             {
+                // The sheet's top: the picture, the name between its icons, the badges, where it is.
                 constexpr float Left = 32, Width = 300, Center = Left + Width / 2;
                 Panel(ImVec2(Left, Top), ImVec2(Left + Width, Top + Height));
                 float y = Top + 24;
                 HeroPortrait(model, f, ImVec2(Center, y + 74), 148);
                 y += 176;
-                std::string name = model.FigureName(f);
-                float size = 28;
-                while (size > 18 && Measure(g_display, size, name).x > Width - 48)
-                    size -= 2;
-                TextCentered(g_display, size, ImVec2(Center, y + 14), 0xFFFFFF, Fit(g_display, size, name, Width - 32));
-                y += 40;
-                if (f.toy != nullptr && f.toy->element < Element::None)
-                    Pill(ImVec2(Center, y + 13), ElementLabel(f.toy->element), ColourOf(f.toy), 0xFFFFFF);
-                y += 40;
-                for (int row : { 0, 1 })
-                {
-                    StatField(model, row, ImVec2(Left + 24, y), Width - 48, 42, 16);
-                    y += FieldHeight(42) + 14;
-                }
-            }
-            {
-                constexpr float Left = 352, Width = 896, Inner = Width - 48;
-                Panel(ImVec2(Left, Top), ImVec2(Left + Width, Top + Height));
-                float x = Left + 24, y = Top + 24;
-                float width = (Inner - 28) / 3;
-                const int grid[2][3] = { { 2, 3, 4 }, { 5, 6, 7 } };
-                for (const auto& line : grid)
-                {
-                    for (int i = 0; i < 3; i++)
-                        StatField(model, line[i], ImVec2(x + i * (width + 14), y), width, 46, 20, line[i] == 4);
-                    y += FieldHeight(46) + 18;
-                }
-                if (model.stats.bottom >= 0)
-                {
-                    float half = (Inner - 14) / 2;
-                    StatField(model, stats_rows::Upgrades, ImVec2(x, y), half, 46, 20);
-                    StatField(model, stats_rows::BottomUpgrades, ImVec2(x + half + 14, y), half, 46, 20);
-                }
-                else
-                    StatField(model, stats_rows::Upgrades, ImVec2(x, y), Inner, 46, 20);
-                y += FieldHeight(46) + 18;
+                NameRow(model, f, Center, y + 14, 28, Width - 32);
+                y += 36;
+                y += Badges(model, f, Center, y, Width - 32) + 10;
                 int seatIndex = model.SeatOf(f.path);
                 std::string where = seatIndex >= 0 ? std::string(L("On the portal as ", "Sur le portail en ")) +
                                                          model.SeatLabel(seatIndex)
                                                    : std::string(L("Not on the portal.", "Pas sur le portail."));
-                for (const std::string& line : Wrap(g_bold, 14, where, Inner))
+                for (const std::string& line : Wrap(g_bold, 14, where, Width - 48))
                 {
-                    Text(g_bold, 14, ImVec2(x, y), Look::TextDim, line);
+                    TextCentered(g_bold, 14, ImVec2(Center, y + 8), Look::TextDim, line);
                     y += 20;
                 }
             }
-            // Footer: hint or the buttons.
+            const std::vector<stats_rows::Item> rows = model.StatsRows();
+            const int last = int(rows.size()) - 2; // Cancel and Save are the buttons
+            const std::string language = model.UpgradeLanguage();
+            {
+                constexpr float Left = 352, Width = 896, ViewTop = Top + 16, ViewHeight = Height - 32;
+                Panel(ImVec2(Left, Top), ImVec2(Left + Width, Top + Height));
+                const float x0 = Left + 20, x1 = Left + Width - 20;
+                // The list laid out from 0: each row's box, and the titles between them (an upgrades block, as the
+                // launcher's section header with its count; each group of upgrades, lit or greyed as its path).
+                struct Line
+                {
+                    int item = -1; // a row of `rows`, -1: a title
+                    ImVec2 a, b;
+                    std::string title, count;
+                    uint32_t ink = 0;
+                };
+                std::vector<Line> lines;
+                float y = 0;
+                int group = -1;
+                for (int i = 0; i < last; i++)
+                {
+                    const stats_rows::Item item = rows[size_t(i)];
+                    const bool bottom =
+                        item.row == Row::BottomUpgrade ||
+                        ((item.row == Row::AllUpgrades || item.row == Row::NoUpgrades) && item.index == 1);
+                    const collection::UpgradeTable& table = bottom ? st.bottomTable : st.table;
+                    const uint16_t bits = collection::EditorBits(table, bottom ? st.bottomStats : st.stats);
+                    if (item.row == Row::AllUpgrades)
+                    {
+                        char count[48];
+                        snprintf(count, sizeof(count), L("%d of %d", "%d sur %d"), collection::BoughtCount(table, bits),
+                            collection::MostUpgrades(table));
+                        y += 8;
+                        lines.push_back({ -1, ImVec2(x0, y), ImVec2(x1, y + 30),
+                            bottom ? L("Bottom's upgrades", "Améliorations du bas") : L("Upgrades", "Améliorations"),
+                            count, Look::Text });
+                        y += 34;
+                        lines.push_back({ i, ImVec2(x0, y), ImVec2(x0 + 120, y + 32), {}, {}, 0 });
+                        group = -1;
+                        continue;
+                    }
+                    if (item.row == Row::NoUpgrades) // beside All
+                    {
+                        lines.push_back({ i, ImVec2(x0 + 132, y), ImVec2(x0 + 252, y + 32), {}, {}, 0 });
+                        y += 40;
+                        continue;
+                    }
+                    if (item.row == Row::Upgrade || item.row == Row::BottomUpgrade)
+                    {
+                        const collection::Upgrade& u = table.upgrades[size_t(item.index)];
+                        if (int(u.path) != group)
+                        {
+                            group = int(u.path);
+                            const int chosen = collection::ChosenPath(bits);
+                            const bool path =
+                                u.path == collection::UpgradePath::First || u.path == collection::UpgradePath::Second;
+                            const bool lit = !path || chosen == 0 || chosen == int(u.path) || table.keepsOtherPath;
+                            lines.push_back({ -1, ImVec2(x0, y), ImVec2(x1, y + 26),
+                                collection::UpgradeName(UpgradeGroupTitle(table, u.path), language), {},
+                                lit ? Look::Gold : Look::TextDimmer });
+                            y += 26;
+                        }
+                        const float h = collection::UpgradeLine(u.description, language).empty() ? 34 : 52;
+                        lines.push_back({ i, ImVec2(x0, y), ImVec2(x1, y + h), {}, {}, 0 });
+                        y += h + 4;
+                        continue;
+                    }
+                    lines.push_back({ i, ImVec2(x0, y), ImVec2(x1, y + 32), {}, {}, 0 });
+                    y += 38;
+                }
+                // Scrolled so that the focused row shows, with the titles just above it.
+                const int focus = std::min(st.row, last - 1);
+                for (size_t k = 0; k < lines.size(); k++)
+                {
+                    if (lines[k].item != focus)
+                        continue;
+                    size_t first = k;
+                    while (first > 0 && lines[first - 1].item < 0)
+                        first--;
+                    if (lines[first].a.y < st.scroll)
+                        st.scroll = lines[first].a.y;
+                    if (lines[k].b.y > st.scroll + ViewHeight)
+                        st.scroll = lines[k].b.y - ViewHeight;
+                }
+                st.scroll = std::clamp(st.scroll, 0.0f, std::max(0.0f, y - ViewHeight));
+                g_draw->PushClipRect(ImVec2(Left, ViewTop), ImVec2(Left + Width, ViewTop + ViewHeight), true);
+                for (const Line& line : lines)
+                {
+                    const float dy = ViewTop - st.scroll;
+                    const ImVec2 a(line.a.x, line.a.y + dy), b(line.b.x, line.b.y + dy);
+                    if (b.y < ViewTop || a.y > ViewTop + ViewHeight)
+                        continue;
+                    const float cy = (a.y + b.y) / 2;
+                    if (line.item < 0)
+                    {
+                        TextMiddle(g_black, line.count.empty() ? 15 : 18, a.x + 4, cy, line.ink, line.title);
+                        if (!line.count.empty())
+                            TextMiddle(
+                                g_bold, 13, b.x - 4 - Measure(g_bold, 13, line.count).x, cy, Look::TextDim, line.count);
+                        continue;
+                    }
+                    const int i = line.item;
+                    const stats_rows::Item item = rows[size_t(i)];
+                    const bool focused = st.row == i && model.screen == Screen::Stats;
+                    // A hit only on what shows: the list's edges cut it.
+                    const ImVec2 ha(a.x, std::max(a.y, ViewTop)), hb(b.x, std::min(b.y, ViewTop + ViewHeight));
+                    auto hit = [&] {
+                        AddHit(ha, hb, [&model, i] { model.FocusStatsRow(i); });
+                        g_hits.back().focus = [&model, i] {
+                            model.stats.row = i;
+                            model.Touch();
+                        };
+                    };
+                    if (item.row == Row::AllUpgrades || item.row == Row::NoUpgrades)
+                    {
+                        PlainButton(a, b, StatLabel(model, item), 15, focused);
+                        hit();
+                        continue;
+                    }
+                    if (item.row == Row::Upgrade || item.row == Row::BottomUpgrade)
+                    {
+                        // The launcher's Edit: a box ticked once bought, the name, its price at the right, the
+                        // description under it; one the chosen path rules out is dim (it still toggles).
+                        const collection::UpgradeTable& table = TableOf(model, item);
+                        const collection::Upgrade& u = table.upgrades[size_t(item.index)];
+                        const uint16_t bits =
+                            collection::EditorBits(table, item.row == Row::BottomUpgrade ? st.bottomStats : st.stats);
+                        const bool bought = collection::UpgradeBought(table, bits, u),
+                                   greyed = collection::UpgradeGreyed(table, bits, u);
+                        if (focused)
+                            FocusBox(a, b, true, 10, Look::Raised);
+                        const float nameY = a.y + 17;
+                        const ImVec2 box(a.x + 12, nameY - 10), boxEnd(a.x + 32, nameY + 10);
+                        if (bought)
+                        {
+                            RoundRect(box, boxEnd, Look::Gold, 5);
+                            TextCentered(g_black, 13, ImVec2(a.x + 22, nameY), Look::GoldInk, "✓");
+                        }
+                        else
+                            Box(box, boxEnd, Look::Field, greyed ? Look::CardBorder : Look::Control, 5, 2);
+                        const std::string price =
+                            u.price > 0 ? std::to_string(u.price) + L(" gold", " or") : std::string();
+                        const float priceW = price.empty() ? 0 : Measure(g_bold, 13, price).x;
+                        if (!price.empty())
+                            TextMiddle(
+                                g_bold, 13, b.x - 12 - priceW, nameY, bought ? Look::GoldText : Look::TextDim, price);
+                        TextMiddle(g_black, 15, a.x + 44, nameY,
+                            greyed   ? Look::TextDimmer
+                            : bought ? Look::Text
+                                     : Look::TextSoft,
+                            Fit(g_black, 15, StatLabel(model, item), b.x - a.x - 44 - priceW - 24));
+                        if (const std::string text = collection::UpgradeLine(u.description, language); !text.empty())
+                            TextMiddle(g_bold, 12, a.x + 44, a.y + 38, greyed ? Look::TextDimmer : Look::TextDim,
+                                Fit(g_bold, 12, text, b.x - a.x - 56));
+                        hit();
+                        continue;
+                    }
+                    FocusBox(a, b, focused, 10, Look::Raised);
+                    const bool arrows =
+                        focused && (stats_rows::Typed(item.row) || item.row == Row::Hat || item.row == Row::Villain);
+                    std::string value = StatValue(model, item);
+                    uint32_t valueInk = Look::Text;
+                    if (value.empty())
+                    {
+                        value = item.row == Row::Label || item.row == Row::Nickname ? L("(none)", "(aucun)") : "";
+                        valueInk = Look::TextDimmer;
+                    }
+                    float right = b.x - (arrows ? 52 : 16);
+                    const std::string label = StatLabel(model, item);
+                    const float labelX = a.x + 16,
+                                labelW = std::min(Measure(g_bold, 15, label).x, (right - labelX) / 2);
+                    TextMiddle(g_bold, 15, labelX, cy, Look::TextSoft, Fit(g_bold, 15, label, labelW + 1));
+                    // A trap's villain: its picture left of its name.
+                    std::string picture;
+                    if (item.row == Row::Villain)
+                        for (const collection::Villain* villain : model.TrapVillainsOf(f))
+                            if (VillainId(*villain) == model.TrapPick())
+                                picture = model.VillainPicture(*villain);
+                    const float pictureW = picture.empty() ? 0 : 34;
+                    value = Fit(g_black, 16, value, right - labelX - labelW - 24 - pictureW);
+                    const float valueX = right - Measure(g_black, 16, value).x;
+                    if (!picture.empty())
+                        PictureAt(picture, ImVec2(valueX - 20, cy), 28, true);
+                    TextMiddle(g_black, 16, valueX, cy, valueInk, value);
+                    if (arrows)
+                    {
+                        float x = b.x - 40;
+                        g_draw->AddTriangleFilled(
+                            ImVec2(x, cy), ImVec2(x + 7, cy - 6), ImVec2(x + 7, cy + 6), Rgb(Look::Gold));
+                        g_draw->AddTriangleFilled(
+                            ImVec2(x + 20, cy), ImVec2(x + 13, cy - 6), ImVec2(x + 13, cy + 6), Rgb(Look::Gold));
+                        AddHit(ImVec2(x - 6, a.y), ImVec2(x + 10, b.y), [&model] { model.Run(Command::Left); });
+                        AddHit(ImVec2(x + 10, a.y), ImVec2(x + 26, b.y), [&model] { model.Run(Command::Right); });
+                    }
+                    hit();
+                }
+                g_draw->PopClipRect();
+            }
+            const int cancel = last, save = last + 1;
             const float buttons = CanvasHeight() - 84; // at the bottom
             ImVec2 cancelMin(820, buttons), cancelMax(1010, buttons + 44), saveMin(1030, buttons),
                 saveMax(1248, buttons + 44);
-            PlainButton(cancelMin, cancelMax, L("Cancel", "Annuler"), 16, model.stats.row == 9);
-            GoldButton(saveMin, saveMax, L("Save", "Enregistrer"), 16, model.stats.row == 10);
-            AddHit(cancelMin, cancelMax, [&model] {
-                model.FocusStatsRow(9);
-                model.FocusStatsRow(9);
+            PlainButton(cancelMin, cancelMax, L("Cancel", "Annuler"), 16, st.row == cancel);
+            GoldButton(saveMin, saveMax, L("Save", "Enregistrer"), 16, st.row == save);
+            AddHit(cancelMin, cancelMax, [&model, cancel] {
+                model.FocusStatsRow(cancel);
+                model.FocusStatsRow(cancel);
             });
-            AddHit(saveMin, saveMax, [&model] {
-                model.FocusStatsRow(10);
-                model.FocusStatsRow(10);
+            AddHit(saveMin, saveMax, [&model, save] {
+                model.FocusStatsRow(save);
+                model.FocusStatsRow(save);
             });
+            const Row focused = rows[size_t(std::clamp(st.row, 0, int(rows.size()) - 1))].row;
             TextMiddle(g_bold, 14, 32, 658, Look::TextSoft,
-                model.stats.Changed() ? L("Changed: B or Save to keep it", "Modifiée : B ou Enregistrer pour garder")
-                : model.stats.row == stats_rows::Upgrades || model.stats.row == stats_rows::BottomUpgrades
-                    ? L("A: choose the upgrades", "A : choisir les améliorations")
-                    : L("Left / right: change · LB / RB or Shift: by 10",
-                          "Gauche / droite : changer · LB / RB ou Maj : par 10"));
+                st.Changed() ? L("Changed: B or Save to keep it", "Modifiée : B ou Enregistrer pour garder")
+                : stats_rows::Typed(focused)
+                    ? L("A or the digit keys: type it · Left / right: change, hold to go faster",
+                          "A ou les chiffres : saisir · Gauche / droite : changer, maintenir pour aller plus vite")
+                : focused == Row::Hat && !model.Hats().empty()
+                    ? L("A: choose from the hats · Left / right: change",
+                          "A : choisir parmi les chapeaux · Gauche / droite : changer")
+                : focused == Row::Upgrade || focused == Row::BottomUpgrade
+                    ? L("A: buy / give back", "A : acheter / rendre")
+                : focused == Row::Villain ? L("A: choose from the villains · Left / right: change",
+                                                "A : choisir parmi les méchants · Gauche / droite : changer")
+                                          : L("A: change", "A : changer"));
         }
 
-        // --- Upgrades: one list per group, each upgrade's description under its name -------------------------------------
-
-        // A group's title: the game's own word when the disc has it, else ours.
-        std::string UpgradeGroupTitle(const collection::UpgradeTable& table, collection::UpgradePath path)
+        // Edit → Hat or Villain: the choices in a grid, each with its picture and name ("No hat" first), the one worn
+        // or held ringed in gold.
+        void DrawPick(Model& model)
         {
-            using collection::UpgradePath;
-            switch (path)
+            StatsState& st = model.stats;
+            const std::vector<Model::PickItem> items = model.PickItems();
+            const bool villains = st.picking == StatsState::Picking::Villain;
+            Header(
+                villains ? L("VILLAIN", "MÉCHANT") : L("HAT", "CHAPEAU"), model.FigureName(model.figures[st.figure]));
+            constexpr float Left = 32, Top = 88, Width = 1216, Height = 556, Gap = 12, CellH = 112;
+            constexpr int Columns = Model::PickColumns;
+            const float cellW = (Width - 40 - Gap * (Columns - 1)) / Columns;
+            Panel(ImVec2(Left, Top), ImVec2(Left + Width, Top + Height));
+            const int count = int(items.size()), shown = int((Height - 40 + Gap) / (CellH + Gap));
+            const int row = st.pick / Columns, rowCount = (count + Columns - 1) / Columns;
+            if (row < st.pickTop)
+                st.pickTop = row;
+            if (row >= st.pickTop + shown)
+                st.pickTop = row - shown + 1;
+            st.pickTop = std::clamp(st.pickTop, 0, std::max(0, rowCount - shown));
+            const uint16_t current =
+                villains ? uint16_t(model.figures[st.figure].stats.villain) : figures::HatFor(st.stats, model.game);
+            for (int i = st.pickTop * Columns; i < std::min(count, (st.pickTop + shown) * Columns); i++)
             {
-            case UpgradePath::First: return table.pathNames[0];
-            case UpgradePath::Second: return table.pathNames[1];
-            case UpgradePath::Shield: return L("Shield", "Bouclier");
-            case UpgradePath::Weapon: return L("Weapon", "Arme");
-            default: break;
+                const Model::PickItem& item = items[size_t(i)];
+                const int r = i / Columns - st.pickTop, c = i % Columns;
+                const ImVec2 a(Left + 20 + c * (cellW + Gap), Top + 20 + r * (CellH + Gap)),
+                    b(a.x + cellW, a.y + CellH);
+                FocusBox(a, b, st.pick == i, 12, item.id == current ? Look::CardSelected : Look::Raised);
+                if (item.id == current && st.pick != i)
+                    FocusRing(a, b, 12, Look::Gold);
+                PictureAt(item.picture, ImVec2((a.x + b.x) / 2, a.y + 44), 64, villains);
+                TextCentered(
+                    g_bold, 13, ImVec2((a.x + b.x) / 2, b.y - 18), Look::Text, Fit(g_bold, 13, item.name, cellW - 16));
+                AddHit(
+                    a, b, [&model, i] { model.FocusPick(i); }, {},
+                    [&model, i] {
+                        model.stats.pick = i;
+                        model.Run(Command::Accept);
+                    });
             }
-            if (const std::string& own = table.groupNames[int(path)]; !own.empty())
-                return own;
-            return path == UpgradePath::Basic     ? L("Basic", "De base")
-                   : path == UpgradePath::SoulGem ? L("Soul Gem", "Gemme d'âme")
-                                                  : std::string("Wow Pow");
-        }
-
-        void DrawUpgrades(Model& model)
-        {
-            UpgradesState& u = model.upgrades;
-            const bool bottom = u.bottom && model.stats.bottom >= 0;
-            const Figure& f = model.figures[bottom ? model.stats.bottom : model.stats.figure];
-            const collection::UpgradeTable& table = u.table;
-            uint16_t bits = collection::EditorBits(table, bottom ? model.stats.bottomStats : model.stats.stats);
-            const std::string language = model.UpgradeLanguage();
-            Header(L("UPGRADES", "AMÉLIORATIONS"), model.FigureName(f));
-            constexpr float Left = 32, Gap = 16, Width = (1216 - 2 * Gap) / 3, Top = 88, Title = 26, Card = 54,
-                            Step = 60;
-            auto columnX = [&](int column) { return Left + column * (Width + Gap); };
-            const int chosen = collection::ChosenPath(bits);
-            // Each column's groups one under the other, a title above each.
-            float y[3] = { Top, Top, Top };
-            int group[3] = { -1, -1, -1 };
-            for (size_t i = 0; i < u.items.size(); i++)
-            {
-                const UpgradeItem& item = u.items[i];
-                bool focused = int(i) == u.cursor;
-                if (item.kind != UpgradeItem::Kind::Upgrade)
-                {
-                    float x = item.column == 2 ? 1248 - 200 : columnX(item.column);
-                    ImVec2 a(x, 600), b(x + (item.column == 2 ? 200 : 180), 644);
-                    std::string label = item.kind == UpgradeItem::Kind::All    ? L("All", "Tout")
-                                        : item.kind == UpgradeItem::Kind::None ? L("None", "Aucune")
-                                                                               : L("Done", "OK");
-                    if (item.kind == UpgradeItem::Kind::Done)
-                        GoldButton(a, b, label, 16, focused);
-                    else
-                        PlainButton(a, b, label, 16, focused);
-                    int index = int(i);
-                    AddHit(a, b, [&model, index] { model.FocusUpgrade(index); });
-                    continue;
-                }
-                const collection::Upgrade& upgrade = table.upgrades[item.index];
-                float x = columnX(item.column);
-                if (group[item.column] != int(upgrade.path))
-                {
-                    group[item.column] = int(upgrade.path);
-                    bool path = upgrade.path == collection::UpgradePath::First ||
-                                upgrade.path == collection::UpgradePath::Second;
-                    bool lit = !path || chosen == 0 || chosen == int(upgrade.path) || table.keepsOtherPath;
-                    TextMiddle(g_black, 17, x, y[item.column] + Title / 2, lit ? Look::Gold : Look::TextDimmer,
-                        Fit(g_black, 17, collection::UpgradeName(UpgradeGroupTitle(table, upgrade.path), language),
-                            Width));
-                    y[item.column] += Title;
-                }
-                bool bought = collection::UpgradeBought(table, bits, upgrade),
-                     greyed = collection::UpgradeGreyed(table, bits, upgrade);
-                ImVec2 a(x, y[item.column]), b(x + Width, y[item.column] + Card);
-                y[item.column] += Step;
-                FocusBox(a, b, focused, 14, Look::Raised);
-                ImVec2 mark(a.x + 28, (a.y + b.y) / 2);
-                Disc(mark, 24, bought ? Look::Gold : Look::Field);
-                if (!bought)
-                    Ring(mark, 24, greyed ? Look::CardBorder : Look::Control, 2);
-                else
-                    TextCentered(g_black, 16, mark, Look::GoldInk, "✓");
-                uint32_t ink = greyed ? Look::TextDimmer : Look::Text;
-                std::string price = upgrade.price > 0 ? std::to_string(upgrade.price) + L(" gold", " or") : "";
-                float priceW = price.empty() ? 0 : Measure(g_bold, 12, price).x + 14;
-                std::string line = collection::UpgradeLine(upgrade.description, language);
-                float nameY = line.empty() ? (a.y + b.y) / 2 : a.y + 17;
-                TextMiddle(g_black, 15, a.x + 54, nameY, ink,
-                    Fit(g_black, 15, collection::UpgradeName(upgrade.name, language), Width - 54 - priceW - 14));
-                if (!price.empty())
-                    TextMiddle(g_bold, 12, b.x - priceW, nameY, bought ? Look::GoldText : Look::TextDimmer, price);
-                if (!line.empty())
-                    TextMiddle(g_bold, 12, a.x + 54, a.y + 38, greyed ? Look::TextDimmer : Look::TextSoft,
-                        Fit(g_bold, 12, line, Width - 54 - 14));
-                int index = int(i);
-                AddHit(a, b, [&model, index] { model.FocusUpgrade(index); });
-            }
-            Footer({ { 'A', L("Buy / give back", "Acheter / rendre") }, { 'B', L("Back", "Retour") } });
+            Footer({ { 'A', villains ? L("Put it in the trap", "Le mettre dans le piège") : L("Wear it", "Le porter") },
+                { 'B', L("Back", "Retour") } });
         }
 
         // --- Add a figure ---------------------------------------------------------------------------------------------
@@ -4841,7 +5128,7 @@ namespace toybox
             case Screen::Backups: DrawBackups(model); break;
             case Screen::Stats: DrawStats(model); break;
             case Screen::Creation: DrawCreation(model); break;
-            case Screen::Upgrades: DrawUpgrades(model); break;
+            case Screen::Pick: DrawPick(model); break;
             case Screen::Add: DrawAdd(model); break;
             case Screen::Name: DrawName(model); break;
             case Screen::Manage: DrawManage(model); break;
@@ -5011,8 +5298,8 @@ namespace toybox
             std::function<void()> action = button == 3 ? hit.right : twice && hit.twice ? hit.twice : hit.left;
             if (action)
                 action();
-            if (std::exchange(g_hintBack, false))
-                model.Run(Command::Back);
+            if (const Command command = std::exchange(g_hintCommand, Command::None); command != Command::None)
+                model.Run(command);
             model.Touch();
             return;
         }

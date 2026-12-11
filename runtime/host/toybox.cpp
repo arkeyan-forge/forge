@@ -434,8 +434,10 @@ namespace
         toybox::Model& model = M();
         if (model.waiting == toybox::Model::Waiting::MouseButton)
             model.TakeMouse(up > 0 ? mouse::WheelUp : mouse::WheelDown);
-        else if (model.screen == Screen::Stats || model.screen == Screen::Creation)
+        else if (model.screen == Screen::Creation)
             model.Run(up > 0 ? Command::Right : Command::Left);
+        else if (model.screen == Screen::Stats || model.screen == Screen::Pick) // long lists: the wheel walks them
+            model.Run(up > 0 ? Command::Up : Command::Down);
         else if (model.screen == Screen::Home || model.screen == Screen::Add || model.screen == Screen::WheelList)
             model.ScrollList(up > 0 ? -1 : 1);
         else if (model.screen == Screen::Settings || model.screen == Screen::Achievements)

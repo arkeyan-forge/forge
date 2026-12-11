@@ -95,7 +95,14 @@ the pad reaches the other pages through the panel (LB / RB stay the seats here).
   reads the toy on another seat, "<game> cannot read X" only when it reads no such toy. Script check:
   `ARKEYAN_TOYBOX_SCRIPT` `drag=x1/y1/x2/y2`.
 - **The figure sheet** (X, F2, right click; a click in the launcher when no seat is being chosen): picture, name, the
-  level for this game and its bar, gold and play time, last played, where it sits; actions below.
+  level for this game and its bar, gold and play time, last played, where it sits; actions below. The Toy Box's has the
+  launcher's shape (issue #497, `toybox::sheet`, `ArkeyanToyboxSheetTest`): **Put on the portal** (its places, the one
+  the figure sits on checked as "on it now", the others "replaces <figure>", then **Take it off**), **Edit**,
+  **Favourite**, the wheel (**Add to the wheel…** picks the place, **On the wheel** takes it off), **More** (Duplicate,
+  Back up now, Restore, Reset, Delete), **Details** (which also lists the games whose wheel has it). The name sits between
+  the cards' icons, the element's left (split for a swapper whose halves differ) and the type's right
+  (`NameRow`, `name_row.h`); under it Arkeyan Launcher's badges as chips: the version, the element(s) ("Fire / Water"),
+  the type or a swapper's movement (`Badges`). Edit's left panel shows the same.
 - **One card** (2026-11-20; launcher issue 189): the picture in the middle, the name below it, the level line below the
   name, after the figure's type as text (`Giant · Level 15`; `Trap Master`, `SuperCharger`, `Sensei`, `Mini`,
   `Swapper`); on the name's line (launcher issue 577), left of the name the element's icon from a disc (a disc in its
@@ -130,14 +137,22 @@ the pad reaches the other pages through the panel (LB / RB stay the seats here).
   A section chip (in every list) puts its section's header at the top, as LB / RB do (`Grid::ShowSection`,
   `host/toybox/grid.h`; the last sections stop where the list ends); moving the cursor scrolls the least that shows it
   (`Grid::Fix`). Checked by `ArkeyanToyboxGridTest` and `runtime/host/toybox/mouse_test.cpp`.
-  **Upgrades** (2026-10-26; one list per group 2026-11-29): the Edit sheet's "Upgrades" row (count, e.g. "4 of 11")
-  opens its own screen (`Screen::Upgrades`, `DrawUpgrades`, `RunUpgrades`): the toy's upgrades by name from
-  `collection::Upgrades`, in the running game's own texts and language (`Model::UpgradeLanguage`), one list per group
-  under its title (the game's word when the disc has one): the basic ones with the Soul Gem and the Wow Pow under them
-  (only the Wow Pow of the figure's year), beside the two paths, the chosen path lit and the other greyed (not in
-  SuperChargers and Imaginators, which keep both); a vehicle shows its shield's and weapon's five levels. Each card has
-  the upgrade's name, its price and, under them, its description (one sentence). A buys or gives back, All / None / OK
-  below. The 16 numbered boxes and their "not known yet" text are gone. The figure sheet shows a name once and no "Last played" for a
+  **Edit** (one screen since issue #497, as Arkeyan Launcher's; `Screen::Stats`, `stats_rows.h`,
+  `ArkeyanToyboxStatsRowsTest`): one list of the rows the figure has: the name in the lists, then for a character the
+  nickname, level, experience, gold, hat, hero points and, in Spyro's Adventure and Giants (the only games with them,
+  `figures::HasHeroicChallenges`), Heroic Challenges (play time is shown on the sheet, never edited), a trap's villain
+  and evolved, a trophy's captured villains, a swapper's **Swap halves** (the carousel below), then the upgrades inline,
+  a swapper's bottom's after the top's. Numbers are typed: A, or a digit key, opens the
+  on-screen keyboard on its digits; Left / Right still step (LB / RB or Shift: by 10), and held they speed up (ten, then a
+  hundred steps a press, `stats_rows::Faster`). The mouse wheel walks the list. **Hat** (Giants and later) and a trap's
+  **Villain**: A opens a grid of the choices, each with its picture and name ("No hat" first; the hats' icons
+  `collection::HatIconPath`, the villains' Trap Team's pictures), the one worn or held ringed (`Screen::Pick`); a villain
+  picked goes in at once. Spyro's Adventure's hats have no names in the catalogue, so its row stays a number.
+  **Upgrades**, as the launcher's Edit: a title with the count ("4 of 11"), **All** and **None**, then group by group
+  under its title (the game's word when the disc has one; a path the chosen one rules out is dim, not in SuperChargers
+  and Imaginators, which keep both), each upgrade a box ticked once bought, its name, its price at the right and its
+  description under it, from `collection::Upgrades` in the running game's own texts and language
+  (`Model::UpgradeLanguage`); a vehicle shows its shield's and weapon's five levels. A buys or gives back. The figure sheet shows a name once and no "Last played" for a
   figure the game never wrote.
   Texts follow the same short-text rules as the launcher (one short help line, no path in running text, none when the
   label says it); the Add screen has no help paragraph, the Edit sheet no backup note (the upgrades block waits for its
@@ -282,24 +297,24 @@ linked), search (either half finds it).
 - **Pairing what is already on the portal.** At start (`portal.txt`, `ARKEYAN_PORTAL_PLACE`) or after F7, the Toy Box gives
   each tag a seat; a top whose bottom (its collection link) is on the portal too takes both tags into one seat, and a
   bottom waits for its top. A bottom with no top on the portal, or a half that is not linked, takes a seat of its own.
-- **The Figure page** of a swapper (the top's page) shows both halves ("Top: ... · bottom: ...") and has **Swap halves**
+- **The Figure page** of a swapper (the top's page) shows both halves ("Top: ... · bottom: ..."); its Edit has **Swap halves**
   (**Changer les moitiés**; a lone half too), Arkeyan Launcher's carousel in the Toy Box (`Screen::Swap`, `Model::OpenSwap`,
   `draw.cpp` `DrawSwap`): the joined picture, beside it what Confirm gives (the swapper's name, its elements and the
   bottom's movement: Bounce, Climb, Dig, Rocket, Sneak, Speed, Spin, Teleport), a row for the top and one for the bottom,
   then Confirm. Up and down pick the row, left and right spin it through the 16 halves in the catalogue's order, round
   the ends (`swap_halves.h`); the next two halves either way sit small and dim beside it, and each row says how many of
   that half the player owns. It opens on the card's pair, on the bottom's row (a lone half: its matching half picked). A
-  spin picks the half it opened on, else a copy of the player's on its own and free, else a new one. A on a row moves
-  into the side panel: the player's copies ("Now with Blast Jet", "On its own"; a top's level first), greyed with the
+  spin picks the half it opened on, else a copy of the player's on its own and free, else a new one. The side panel lists both halves' choices, the top's then the bottom's, as the
+  launcher's (the focused row's side titled in gold and scrolled to). A on a row moves into its list: the player's copies ("Now with Blast Jet", "On its own"; a top's level first), greyed with the
   reason when it can't be taken (in use by another game, on a seat, an untouched starter), then "New: <version>" for each
   version the game tells apart. Nothing is written before Confirm (`collection::ApplySwap`, shared with the launcher): one
   half changed, the card keeps the other; both changed, the button reads **Create swapper** and the old one stays whole;
   a swapper left with one half is said in a warning beside the button. **A card on a seat can't be swapped** ("Take it
   off the seat first"). **Add a figure** has **Swap halves** too, under a swapper's versions (X): on the top and version
-  chosen, both halves new; Confirm names it and offers a seat, as Create. Edit stats, Reset, Back up and
-  Rename act on the top; Delete sends **both** halves to the trash ("hold A"). Edit stats also edits the bottom's
-  upgrades (a bottom keeps only those): its Upgrades row splits into **Top's upgrades** and **Bottom's upgrades**
-  (`stats_rows.h`); Save writes each half that changed, and a card on a seat is lifted and its halves put back together.
+  chosen, both halves new; Confirm names it and offers a seat, as Create. Edit, Reset and Back up act on the top;
+  Delete sends **both** halves to the trash ("hold A"). Edit also edits the bottom's upgrades (a bottom keeps only
+  those), listed after the top's (`stats_rows.h`); Save writes each half that changed, and a card on a seat is lifted
+  and its halves put back together.
 - Real portal: the seats show the tags as they come, read-only, and a swapper's two tags share **one seat**, as the
   title plays them (`Model::SeatRealToys`): a half joins the seat of a lone other half, the first one found (two
   swappers' halves are put on joined, so each pair comes in one after the other). The seat shows the swapper's picture,
@@ -308,16 +323,17 @@ linked), search (either half finds it).
 
 ### A trap's villain [TrapTeam] (built 2026-11-02)
 
-A trap's Figure page has, under Put on / Take off, a **Villain** row (**Méchant**) and an **Evolved** switch (**Évolué**),
+A trap's Edit has, under its name, in Trap Team and the later games that read traps (the villains from Trap Team's
+table, `Model::TrapVillainsOf`), a **Villain** row (**Méchant**) and an **Evolved** switch (**Évolué**),
 the in-game twin of Arkeyan Launcher's Edit ("villain list + Evolved switch", 0.7.1).
 - **The choices** are the villains of the trap's element from the game's own table (`Game::villains`, in its order;
   a Kaos Trap offers Kaos): `toybox::TrapVillains` (`host/toybox/trap_villain.h`), the same list the page's villain strip
   shows. Every villain of the table has a quest, so every one has the switch; with no villain held it says "choose a
   villain first".
 - **Keys.** On the Villain row Left / Right (the pad's d-pad and stick) step through the choices, round the ends; the
-  row shows the choice and "A: put it in the trap", the strip rings it in gold. A puts it in; A with nothing new chosen
-  shows the next one. On Evolved, A, Left or Right flips it and writes at once. **Mouse:** the row's two arrows step, a
-  click on a villain's picture in the strip puts that villain in.
+  row shows the choice with its picture, the sheet's strip rings it in gold. A opens the villains' grid; the one picked
+  goes in. On Evolved, A, Left or Right flips it and writes at once. **Mouse:** the row's two arrows step, a
+  click on a villain's picture in the sheet's strip puts that villain in.
 - **The write** is the shared library's (`collection::SetTrapVillain`: `figures::SelectTrapVillain`, then
   `WriteTrapStats`, a backup first). A villain chosen again keeps its own record, so its evolution
   (`toybox::KeptEvolved`); the other villains stay in the trap. The Toy Box refuses a dump in use by another process.
@@ -333,7 +349,7 @@ the in-game twin of Arkeyan Launcher's Edit ("villain list + Evolved switch", 0.
 
 ### A trophy's villains [SuperChargers] (built 2026-11-25, issue #165)
 
-A Sky, Land or Sea Trophy's Figure page has, under Put on / Take off, one row per villain it can capture (the
+A Sky, Land or Sea Trophy's Edit has, under its name, one row per villain it can capture (the
 catalogue's `racing_villains`, four each): the villain's name and **"captured: races in Racing"** or **"not captured"**
 (**capturé** / **pas capturé**), the in-game twin of Arkeyan Launcher's Edit switches. A, Left or Right flips the row and
 writes at once (`Model::PutCaptured`: `collection::SetTrophyVillains`, the trophy lifted off the emulated portal and put
@@ -427,12 +443,12 @@ on its remap target, and releasing it confirms the wheel.
   Check: `tools/regress/wheel_toybox.sh` (K held across the wheel, W aims).
 - **The player's own wheel** (2026-10-28). Why "I could not load Spyro": the wheel offered only the figures the game had *taken*
   (its recents), so a figure never played in that game was never on it, and a pin was three screens deep. Now a figure's page has
-  **Add to the wheel** / **On the wheel** (the third action in the Toy Box; Arkeyan Launcher: the sheet's `...` menu, "On the wheel: <game>", and a
+  **Add to the wheel** / **On the wheel** (on the Toy Box's sheet, where Add picks the place since issue #497; Arkeyan Launcher: the sheet's `...` menu, "On the wheel: <game>", and a
   fact row listing the games). It goes on the wheel of every player seat of the game that reads it (first empty place, else
   the first place the recents filled; a swapper's card is its top); removing it keeps the recents from bringing it back
   (`views.<game>.wheel_skipped.<seat>` in `collection.json`). The wheel shows the player's figures (pinned places, stored per game and
-  seat as before, so older pins stay), then fills what is left from the recents. All eight places pinned: "The wheel is full". The old
-  "Pin to the wheel…" (More) still picks the place. API: `OnWheel`, `SetOnWheel`, `GetWheelSkipped`
+  seat as before, so older pins stay), then fills what is left from the recents. All eight places pinned: "The wheel is full" (the launcher;
+  the Toy Box's Add to the wheel… picks the place to replace). API: `OnWheel`, `SetOnWheel`, `GetWheelSkipped`
   ([collection_api.md](collection_api.md)). Check: `tools/regress/wheel_toybox.sh` (Giants: adds Spyro, holds Tab, aims 1, releases:
   "P1: Whirlwind → Spyro").
 
@@ -441,12 +457,12 @@ on its remap target, and releasing it confirms the wheel.
 | Task | Toy Box | Launcher |
 |---|---|---|
 | Create | Add a figure: character, version, name (optional), "Put it on Player 1" | Add a figure (six games, Type menu, search) |
-| Edit | Figure → **Edit**: level, XP, gold, hero points, nickname, hat (Giants) | sheet → **Edit**: the name in the lists and the same stats, in two columns |
-| Rename (the label) | Figure → More → Rename (Edit for items) | in Edit |
+| Edit | Figure → **Edit**: one list, the name in the lists, nickname, level, XP, gold, hat (a grid), hero points, Heroic Challenges, a trap's villain, a trophy's captures, Swap halves, the upgrades | sheet → **Edit**: the name in the lists and the same stats, in two columns |
+| Rename (the label) | in Edit | in Edit |
 | Favourite | Figure → Favourite | sheet → Favourite |
 | Duplicate, back up, restore | Figure → More | sheet → `...` (Restore a backup: a submenu with date, level, gold) |
 | Reset to new, delete | Figure → More, hold A | sheet → `...` → a red bar with **Hold to reset / Hold to delete** |
-| On the wheel | Figure → **Add to the wheel** (More → Pin to the wheel picks the place) | sheet → `...` → **On the wheel: <game>** |
+| On the wheel | Figure → **Add to the wheel…** (picks the place) / **On the wheel** (takes it off); Details lists the games | sheet → `...` → **On the wheel: <game>** |
 | Trash, backups, import, export, unknown toys, tidy | Manage | `...` → each one |
 
 Every write the menus make backs the dump up first (the newest 10 kept); Delete goes to the trash for 30 days; the 37
@@ -500,6 +516,7 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
 | Toy Box: starter pack's banner | A: create the pack; up: the seats; down: the bar; LB/RB: other seat; B: close | arrows, Enter, Tab, Escape | click the button |
 | Toy Box: bar (search, Sort and filter) | left/right: the search field, Sort and filter; A: the on-screen keyboard / the panel; up: the banner when it shows, else the seats; down: the figures; LB/RB: other seat; B: clear the search, else close | arrows, Enter, Tab, Escape; typing goes into the field from any row | click the field, Sort and filter, a tag's x |
 | Toy Box: figures | d-pad: move (left/right stay in the row; up/down keep the column); up from the first row: the bar; A: put on the seat; X: the figure; LB/RB: other seat; Y: search; Start: Sort and filter; B: close | arrows, Enter, F2, Page Up/Down, F3, F4: Sort and filter, Tab, type: search, Escape: clear / close | click: focus; double click: place; drag onto a seat: place there; right click: the figure; wheel: scroll |
+| Toy Box: the hints at the bottom | each hint is the pad's button | the key it names | a click or a tap runs it, as the button does (A, B, X, Y, Start; LB/RB: the left half goes back a section, the right half forward; `HintCommand` in `draw.cpp`) |
 | Figure | up/down: action; A: do it; B: back (out of More first); LB/RB: previous/next figure | arrows, Enter, Escape | click |
 | Wheel | either stick: aim; release or A: swap; B: cancel; Y: list; LB/RB: other seat; hold X: pin | arrows, the keys bound to either stick (WASD, IJKL) or 1-8; release Tab or Enter; Escape | point, click |
 | Launcher Collection | d-pad (down from a seat to the shelf, up from its first row to the seats, the bar's search, Sort and filter and tags on the way), A, B: stop choosing / clear the search, X: the sheet (on a seat: take it off; an empty seat: Add a figure for it), Y: the search, LB/RB: choose for the other seat | Tab, arrows, Enter, Delete (seat), F2, F3, Page Up/Down, Escape | click, click an empty seat's +: Add a figure for it, right click, drag a card onto a seat or a seat onto the shelf |

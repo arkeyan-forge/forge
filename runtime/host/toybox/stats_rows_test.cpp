@@ -1,5 +1,6 @@
-// The Skylander Stats screen's row order (host/toybox/stats_rows.h): no font, window or game needed.
+// The Edit screen's rows (host/toybox/stats_rows.h): no font, window or game needed.
 #include "host/toybox/stats_rows.h"
+#include <algorithm>
 #include <cstdio>
 
 namespace
@@ -21,36 +22,55 @@ namespace
 int main()
 {
     using namespace toybox::stats_rows;
+    auto has = [](const std::vector<Item>& rows, Row row) {
+        return std::any_of(rows.begin(), rows.end(), [row](const Item& item) { return item.row == row; });
+    };
 
-    // A figure that is not a swapper: the upgrades, then Cancel; no bottom row.
-    CHECK(Step(Upgrades, 1, false) == Cancel);
-    CHECK(Step(Cancel, -1, false) == Upgrades);
-    CHECK(Step(Save, 1, false) == Nickname);
-    CHECK(Step(Nickname, -1, false) == Save);
-    CHECK(Step(BottomUpgrades, 1, false) == Nickname);
-    CHECK(Order(false).size() == 11);
+    // A character in a game with Heroic Challenges: the name in the lists first, no play time row, its upgrades inline
+    // after All and None in the order given (group by group), Cancel and Save last.
+    const std::vector<Item> plain = Rows({ .progress = true, .heroic = true, .upgrades = { 0, 2, 1 } });
+    CHECK((plain == std::vector<Item>{ { Row::Label }, { Row::Nickname }, { Row::Level }, { Row::Experience },
+                        { Row::Gold }, { Row::Hat }, { Row::HeroPoints }, { Row::Heroic }, { Row::AllUpgrades, 0 },
+                        { Row::NoUpgrades, 0 }, { Row::Upgrade, 0 }, { Row::Upgrade, 2 }, { Row::Upgrade, 1 },
+                        { Row::Cancel }, { Row::Save } }));
+    // A game with none (Swap Force and later): no Heroic Challenges row.
+    CHECK(!has(Rows({ .progress = true, .upgrades = { 0, 1, 2 } }), Row::Heroic));
 
-    // A swapper: the bottom's upgrades come after the top's, before Cancel, both ways.
-    CHECK(Step(Upgrades, 1, true) == BottomUpgrades);
-    CHECK(Step(BottomUpgrades, 1, true) == Cancel);
-    CHECK(Step(Cancel, -1, true) == BottomUpgrades);
-    CHECK(Step(BottomUpgrades, -1, true) == Upgrades);
-    CHECK(Step(Save, 1, true) == Nickname);
-    CHECK(Order(true).size() == 12);
+    // A swapper's top: Swap halves, then the top's upgrades, then the bottom's, each block after its All and None.
+    const std::vector<Item> swapper =
+        Rows({ .progress = true, .swapHalf = true, .upgrades = { 0, 1 }, .bottomUpgrades = { 0, 1 } });
+    auto at = [&](Item item) { return std::find(swapper.begin(), swapper.end(), item) - swapper.begin(); };
+    CHECK(at({ Row::HeroPoints }) < at({ Row::SwapHalves }));
+    CHECK(at({ Row::SwapHalves }) + 1 == at({ Row::AllUpgrades, 0 }));
+    CHECK(at({ Row::NoUpgrades, 0 }) + 1 == at({ Row::Upgrade, 0 }));
+    CHECK(at({ Row::Upgrade, 1 }) + 1 == at({ Row::AllUpgrades, 1 }));
+    CHECK(at({ Row::NoUpgrades, 1 }) + 1 == at({ Row::BottomUpgrade, 0 }));
+    CHECK(at({ Row::BottomUpgrade, 1 }) + 1 == at({ Row::Cancel }));
 
-    // Every row once, whichever way round.
-    for (bool swapper : { false, true })
-    {
-        int row = Nickname, seen = 0;
-        do
-        {
-            row = Step(row, 1, swapper);
-            seen++;
-        } while (row != Nickname && seen < 20);
-        CHECK(seen == int(Order(swapper).size()));
-    }
+    // A trap: its name, its villain and whether evolved; no character rows.
+    const std::vector<Item> trap = Rows({ .trap = true });
+    CHECK((trap ==
+           std::vector<Item>{ { Row::Label }, { Row::Villain }, { Row::Evolved }, { Row::Cancel }, { Row::Save } }));
+    CHECK(!has(trap, Row::Level) && !has(trap, Row::Upgrade));
+
+    // A racing trophy: one row per villain it captures.
+    const std::vector<Item> trophy = Rows({ .captured = 2 });
+    CHECK((trophy == std::vector<Item>{
+                         { Row::Label }, { Row::Captured, 0 }, { Row::Captured, 1 }, { Row::Cancel }, { Row::Save } }));
+
+    // Numbers typed; the others are not.
+    CHECK(Typed(Row::Gold) && Typed(Row::Experience) && Typed(Row::Level) && Typed(Row::HeroPoints) &&
+          Typed(Row::Heroic));
+    CHECK(!Typed(Row::Hat) && !Typed(Row::Nickname) && !Typed(Row::Upgrade));
+
+    // Held: one step, then ten, then a hundred.
+    CHECK(Faster(0) == 1 && Faster(7) == 1 && Faster(8) == 10 && Faster(23) == 10 && Faster(24) == 100);
+
+    // Heroic Challenges: the count kept as its first bits.
+    CHECK(HeroicBits(0) == 0 && HeroicBits(3) == 7 && HeroicBits(32) == 0xFFFFFFFFu && HeroicBits(40) == 0xFFFFFFFFu);
+    CHECK(HeroicCount(HeroicBits(17)) == 17 && HeroicCount(0x80000001u) == 2);
 
     printf("%d checks, %d failures\n", g_checks, g_failures);
-    puts(g_failures ? "FAIL: stats rows" : "PASS: stats rows: a swapper's bottom upgrades row, order both ways");
+    puts(g_failures ? "FAIL: stats rows" : "PASS: stats rows: one Edit screen, upgrades inline, typed numbers");
     return g_failures ? 1 : 0;
 }
