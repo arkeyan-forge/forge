@@ -27,8 +27,22 @@ emulated='ArkeyanToyboxLinkTest'
 # The tests run four at a time, the timing checks alone (RUN_SERIAL). A test that fails runs once more, alone, at the
 # end: a timing check can miss its deadline while the other jobs of tools/ci/run.sh load the machine. By name, as
 # --rerun-failed goes by test number and -E numbers the tests otherwise: it ran the wrong tests (ctest 3.28).
-retry="ctest --test-dir /work/build --output-on-failure --no-tests=error -R"
-failed() { printf '^(%s)$' "$(cut -d: -f2 /work/build/Testing/Temporary/LastTestsFailed.log | paste -sd'|' -)"; }
+# rerun [wrapper...] prints first-fail: per failed test with the load, then flaky: (passed alone) or fail: (failed
+# again); tools/ci/run.sh keeps those lines in .scratch/checks/history.tsv.
+failed() { cut -d: -f2 /work/build/Testing/Temporary/LastTestsFailed.log 2>/dev/null; }
+rerun() {
+    first=$(failed)
+    [ -n "$first" ] || return 1
+    load=$(cut -d' ' -f1 /proc/loadavg)
+    printf "first-fail: %s load=$load\n" $first
+    rc=0
+    "$@" ctest --test-dir /work/build --output-on-failure --no-tests=error -R "^($(echo $first | tr ' ' '|'))\$" || rc=$?
+    again=" "; [ $rc -eq 0 ] || again=" $(echo $(failed)) "
+    for t in $first; do
+        case $again in *" $t "*) echo "fail: $t load=$load" ;; *) echo "flaky: $t load=$load" ;; esac
+    done
+    return $rc
+}
 
 case "$job" in
     format)
@@ -66,12 +80,12 @@ PY
     linux)
         cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARKEYAN_WERROR=ON $tests
         cmake --build /work/build --parallel 4
-        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || $retry "$(failed)"
+        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || rerun
         ;;
     sanitizers)
         cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DARKEYAN_SANITIZE=address $tests
         cmake --build /work/build --parallel 4
-        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || $retry "$(failed)"
+        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || rerun
         ;;
     windows)
         # The kit's toolchain, not MSVC, so the tests build what players get (tools/build_windows.sh, kit.txt).
@@ -94,7 +108,7 @@ PY
         # ("invalid gdt selector index").
         xvfb-run -a ctest --test-dir /work/build --output-on-failure --parallel 4 \
             -E "^($emulated|ArkeyanCollectionTest|ArkeyanVersionResourceTest|ArkeyanWriteWatchTest)\$" ||
-            xvfb-run -a $retry "$(failed)"
+            rerun xvfb-run -a
         ;;
     *) echo "error: unknown job $job" >&2; exit 2 ;;
 esac

@@ -4,6 +4,7 @@
 # AddressSanitizer, and on Windows (llvm-mingw) under Wine. Natively, on a Mac only: the host tests on macOS.
 #
 #   tools/ci/run.sh [--quick] [--only job,job] [--base REF] [--tidy-all] [--serial] [--force]
+#   tools/ci/run.sh --flaky [history.tsv]
 #
 # Jobs: names, shared, format, tidy, macos, linux, sanitizers, windows, run at the same time (--serial: one after the
 # other); macos runs by default on a Mac only (--only macos runs it anywhere). A test job runs four tests at a time, and
@@ -12,6 +13,8 @@
 # since --base (default: the merge base with origin/main). --tidy-all lists clang-tidy's findings in every file, as a report. A job that passed on the same tree
 # (commits, uncommitted and untracked files but the docs, submodule commits, options) is skipped; --force runs it
 # again. Logs: .scratch/checks/<job>.log. Exit code 0: every job passed. The game checks stay tools/test_all.sh.
+# Each job run adds a line to .scratch/checks/history.tsv (date, job, commit, result, the tests that failed first, as
+# flaky:<test>:<load> or fail:<test>:<load>); --flaky reports it per job and test.
 set -uo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -19,6 +22,24 @@ cd "$root" || exit 1
 jobs=""; base=""; serial=0; force=0; quick=0; export TIDY_ALL=0
 # The macos job builds with the host's compiler: off a Mac it is a native build the tests were never meant for.
 mac=""; [ "$(uname -s)" != Darwin ] || mac=macos
+# flaky_report history.tsv: per job and test, first-attempt failures / runs of the job, how many passed alone on the
+# rerun (load) and failed again (a race, or a real failure), and the median 1-minute load at the first failure.
+flaky_report() {
+    printf '%-11s %-36s %9s %6s %6s %5s\n' job test failed flaky fail load
+    awk -F'\t' '
+        { runs[$2]++; n = split($5, t, " ")
+          for (i = 1; i <= n; i++) {
+              split(t[i], f, ":"); k = $2 " " f[2]; hit[k]++; kind[k, f[1]]++; loads[k] = loads[k] " " f[3]
+          } }
+        END {
+            for (k in hit) {
+                split(k, jt, " "); m = split(loads[k], l, " ")
+                for (i = 2; i <= m; i++)
+                    for (j = i; j > 1 && l[j - 1] + 0 > l[j] + 0; j--) { x = l[j]; l[j] = l[j - 1]; l[j - 1] = x }
+                printf "%-11s %-36s %4d/%-4d %6d %6d %5.2f\n", jt[1], jt[2], hit[k], runs[jt[1]], kind[k, "flaky"],
+                    kind[k, "fail"], m % 2 ? l[(m + 1) / 2] : (l[m / 2] + l[m / 2 + 1]) / 2
+            } }' "$1" | sort
+}
 while [ $# -gt 0 ]; do
     case $1 in
         --quick) jobs=shared,format,${mac:-linux}; quick=1 ;;
@@ -27,6 +48,7 @@ while [ $# -gt 0 ]; do
         --tidy-all) TIDY_ALL=1 ;;
         --serial) serial=1 ;;
         --force) force=1 ;;
+        --flaky) flaky_report "${2:-.scratch/checks/history.tsv}"; exit ;;
         *) echo "usage: tools/ci/run.sh [--quick] [--only job,job] [--base REF] [--tidy-all] [--serial] [--force]" >&2
             exit 2 ;;
     esac
@@ -105,8 +127,20 @@ macos() {
     # No ARKEYAN_WERROR: plume's Metal header and Mac-only unused code still warn (2026-11-15); linux and windows keep it.
     cmake -S . -B build-ci-macos -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARKEYAN_WERROR=OFF -DARKEYAN_TESTS_ONLY=ON || return 1
     cmake --build build-ci-macos --parallel 4 || return 1
-    ctest --test-dir build-ci-macos --output-on-failure --parallel 4 ||
-        ctest --test-dir build-ci-macos --output-on-failure --rerun-failed
+    ctest --test-dir build-ci-macos --output-on-failure --parallel 4 && return 0
+    # The same lines as tools/ci/job.sh's rerun.
+    local failed=build-ci-macos/Testing/Temporary/LastTestsFailed.log first again rc load t
+    first=$(cut -d: -f2 "$failed" 2>/dev/null)
+    [ -n "$first" ] || return 1
+    load=$(uptime | sed -E 's/.*load averages?: *([0-9.]+).*/\1/')
+    printf "first-fail: %s load=$load\n" $first
+    rc=0
+    ctest --test-dir build-ci-macos --output-on-failure --rerun-failed || rc=$?
+    again=" "; [ $rc -eq 0 ] || again=" $(echo $(cut -d: -f2 "$failed")) "
+    for t in $first; do
+        case $again in *" $t "*) echo "fail: $t load=$load" ;; *) echo "flaky: $t load=$load" ;; esac
+    done
+    return $rc
 }
 
 # Parallel jobs would build the shared image at the same time: it is built once, first.
@@ -163,6 +197,12 @@ for i in "${!names[@]}"; do
     echo "$line"
     summary+="$line"$'\n'
     [ "$job" != shared ] || grep -s '^warning: ' "$logs/$job.log" | sed 's/^/    /'
+    if [ "$result" != SKIP ]; then
+        grep -sE '^(flaky|fail): ' "$logs/$job.log" | sed 's/^/    /'
+        printf '%s\t%s\t%s\t%s\t%s\n' "$(date +%Y-%m-%dT%H:%M)" "$job" "$(git rev-parse --short HEAD)" "$result" \
+            "$(sed -nE 's/^(flaky|fail): ([^ ]+) load=([^ ]*)$/\1:\2:\3/p' "$logs/$job.log" | paste -sd' ' -)" \
+            >>"$logs/history.tsv"
+    fi
     [ "$result" = FAIL ] || continue
     failed=1
     tail -20 "$logs/$job.log" | sed 's/^/    /'
