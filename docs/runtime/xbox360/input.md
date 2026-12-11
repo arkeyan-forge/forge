@@ -242,7 +242,9 @@ the game's settings page, Controller tab ([settings.md](../../getting-started/se
   each pressed one adds the button it now stands for: `rb=b` gives B for RB and no RB; `a=b b=a` is a swap; two buttons on
   one are one B; `none` removes a button; LT and RT count as pressed past 30 and a button that becomes a trigger pulls it to
   255; the sticks' axes are never remapped. The button names are `a b x y lb rb lt rt start back ls rs dpad_up dpad_down
-  dpad_left dpad_right`. Unit tests: `ArkeyanSettingsTest` (parse, precedence, bad values, every case above).
+  dpad_left dpad_right`. Physical rear paddles exposed by SDL (`right_paddle1`, `left_paddle1`, `right_paddle2`,
+  `left_paddle2`) can send any of these actions through the same remap. A held assigned paddle also counts as
+  controller activity in automatic input mode. Unit tests: `ArkeyanSettingsTest` (parse, precedence, bad values, every case above).
 - **Rumble**: `XamInputSetState` stores the two motors per user; the main loop sends them to the user's SDL gamepad
   (`SDL_RumbleGamepad`, 1 s, sent again every 0.5 s while it runs, 0/0 stops it) after `ScaleRumble`: off 0, low 40 %,
   normal as asked, strong 160 % (capped at 65535). Player 1 is the first pad, Player 2 the second. The log says

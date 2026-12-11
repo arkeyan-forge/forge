@@ -6,7 +6,7 @@
 namespace
 {
     std::string KeyLine(const char* action) { return std::string("key_") + action; }
-    std::string PadLine(int button) { return std::string("pad_") + g_padButtons[button]; }
+    std::string PadLine(int button) { return std::string("pad_") + PadSourceName(button); }
 
     const std::string* Find(const LauncherConfig& config, const std::string& section, const std::string& key)
     {
@@ -354,7 +354,7 @@ void commands::Reset(LauncherConfig& config, std::string_view game, std::span<co
     std::map<std::string, std::string>& section = config[Section(game)];
     for (const KeyAction& entry : g_keyActions)
         section.erase(KeyLine(entry.name));
-    for (int button = 0; button < PadButtonCount; button++)
+    for (int button = 0; button < PadSourceCount; button++)
         section.erase(PadLine(button));
     for (const KeyAction& entry : g_keyActions)
         section.erase(std::string("mouse_") + entry.name);
@@ -391,7 +391,7 @@ commands::Bindings commands::Read(const LauncherConfig& config, std::string_view
             }
             else if (key.starts_with("pad_") && toybox::pad::Line(key) < 0)
             {
-                const int from = PadButtonIndex(std::string_view(key).substr(4)), to = PadButtonIndex(value);
+                const int from = PadSourceIndex(std::string_view(key).substr(4)), to = PadButtonIndex(value);
                 if (from >= 0 && (to >= 0 || value == "none"))
                     bindings.padMap.target[from] = int8_t(to);
             }
@@ -429,11 +429,11 @@ bool commands::Take(RuntimeSettings& settings)
                 std::string(changed.empty() ? "" : ", ") + "key_" + g_keyActions[i].name + "=" + g_published.keys[i];
         settings.keys[i] = g_published.keys[i];
     }
-    for (int i = 0; i < PadButtonCount; i++)
+    for (int i = 0; i < PadSourceCount; i++)
     {
         int8_t target = g_published.padMap.target[i];
         if (settings.padMap.target[i] != target)
-            changed += std::string(changed.empty() ? "" : ", ") + "pad_" + g_padButtons[i] + "=" +
+            changed += std::string(changed.empty() ? "" : ", ") + "pad_" + PadSourceName(i) + "=" +
                        (target < 0 ? "none" : g_padButtons[target]);
     }
     settings.padMap = g_published.padMap;
