@@ -43,15 +43,21 @@ implemented from observed calls:
   whole range must lie inside that allocation (`GuestHeap::Holds`), else `STATUS_NO_MEMORY`, as for a size larger than
   the heap (sizes in 64 bits);
 - an explicit free base: reserved at exactly that address;
-- `MEM_DECOMMIT` (0x4000) is **ignored**: decommitted pages stay reserved with their old contents (the game decommits and
-  recommits 64 KB pages of its `0x420F0000` reservation; filling decommitted pages with 0xCD changed nothing, so the game
-  never relies on recommitted pages being zero) [SSA];
+- page states (`kernel/page_states.h`, `ArkeyanPageStatesTest`): `MEM_RESERVE` (0x2000) without `MEM_COMMIT` (0x1000)
+  leaves the pages reserved, `MEM_COMMIT` commits them, `MEM_DECOMMIT` (0x4000; size 0: to the allocation's end) makes
+  them reserved again, `MEM_RELEASE` forgets them with the allocation. Only reserved pages are recorded: memory the
+  runtime hands out itself (pool allocations, host buffers) counts as committed. The host memory stays backed: a
+  decommitted page keeps its old contents (the game decommits and recommits 64 KB pages of its `0x420F0000`
+  reservation; filling decommitted pages with 0xCD changed nothing, so the game never relies on recommitted pages being
+  zero) [SSA];
 - `NtFreeVirtualMemory` checks the call against the heap's record of the block (`kernel/free_virtual.h`): a free type
   other than exactly `MEM_DECOMMIT` or `MEM_RELEASE` is `STATUS_INVALID_PARAMETER`; an address in no block (a second
   free) `STATUS_MEMORY_NOT_ALLOCATED`; a release inside a block, not at its base, `STATUS_FREE_VM_NOT_AT_BASE`, the
-  block kept; a decommit past the block's end `STATUS_MEMORY_NOT_ALLOCATED`. There is no page state: a release naming
-  part of a block frees all of it. Each kind logs once, `[kernel] NtFreeVirtualMemory: ...`;
-- `NtQueryVirtualMemory` is a stub (never called).
+  block kept; a decommit past the block's end `STATUS_MEMORY_NOT_ALLOCATED`. A release naming part of a block frees
+  all of it. Each kind logs once, `[kernel] NtFreeVirtualMemory: ...`;
+- `NtQueryVirtualMemory` answers `MEM_COMMIT` (protect read-write) or `MEM_RESERVE` (protect 0) and the run of pages in
+  that state from the queried page to the allocation's end; the image is one committed region; anything else `MEM_FREE`,
+  one page. Swap Force's XAPI heap creation asks it whether its initial region is committed.
 
 ## Physical memory (`MmAllocatePhysicalMemoryEx`)
 
