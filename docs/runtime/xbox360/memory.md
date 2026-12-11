@@ -44,6 +44,11 @@ path `memset`s the range). Rules we implemented from observed calls:
 - `MEM_DECOMMIT` (0x4000) is **ignored**: decommitted pages stay reserved with their old contents (the game decommits and
   recommits 64 KB pages of its `0x420F0000` reservation; filling decommitted pages with 0xCD changed nothing, so the game
   never relies on recommitted pages being zero) [SSA];
+- `NtFreeVirtualMemory` checks the call against the heap's record of the block (`kernel/free_virtual.h`): a free type
+  other than exactly `MEM_DECOMMIT` or `MEM_RELEASE` is `STATUS_INVALID_PARAMETER`; an address in no block (a second
+  free) `STATUS_MEMORY_NOT_ALLOCATED`; a release inside a block, not at its base, `STATUS_FREE_VM_NOT_AT_BASE`, the
+  block kept; a decommit past the block's end `STATUS_MEMORY_NOT_ALLOCATED`. There is no page state: a release naming
+  part of a block frees all of it. Each kind logs once, `[kernel] NtFreeVirtualMemory: ...`;
 - `NtQueryVirtualMemory` is a stub (never called).
 
 ## Physical memory (`MmAllocatePhysicalMemoryEx`)
@@ -76,8 +81,9 @@ path `memset`s the range). Rules we implemented from observed calls:
 - `MmQueryAllocationSize`, `MmQueryAddressProtect` (a physical allocation: the protection it was allocated with, cache attributes included, `0x404` for write-combined memory, `kernel/address_protect.h`; the image or another known allocation: `PAGE_READWRITE`; else 0). Swap Force copies every render buffer whose memory does not answer `PAGE_WRITECOMBINE`: with a plain `PAGE_READWRITE` its 247 MB pool ran out (the green picture, forge issue #84).
 - `PhysicalToGuest` is called ~4000 times per frame (vertex, index, texture addresses): a **per-thread cache of the last 8
   allocations**, invalidated by a generation counter bumped on every `MmFreePhysicalMemory`, cut it from 247 to 106 profile samples.
-- Known harmless bug: `GuestHeap::Free` zeroes `Translate(base)` where `base` is a *physical heap offset*, so freeing
-  physical memory zeroes the low virtual address of the same number (nothing lives there) instead of the freed memory.
+- `MmFreePhysicalMemory` zeroes the freed block through the window it was allocated with (`GuestHeap::Free`'s
+  `window`): the physical and 4 KB virtual heaps both start at `0x10000`, so zeroing the bare offset cleared a live
+  virtual block and left the freed bytes for the next physical allocation (forge issue #512).
 
 ## Where things live at run time [SSA]
 
