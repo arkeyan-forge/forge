@@ -70,9 +70,9 @@ namespace
     }
 }
 
-uint32_t PhysicalAlloc(uint32_t size, uint32_t alignment, uint32_t window)
+uint32_t PhysicalAlloc(uint32_t size, uint32_t alignment, uint32_t window, uint32_t minPhysical, uint32_t maxPhysical)
 {
-    uint32_t physical = g_physicalHeap.Alloc(size, alignment);
+    uint32_t physical = g_physicalHeap.Alloc(size, alignment, 0, minPhysical, maxPhysical);
     if (physical == 0)
         return 0;
 
@@ -132,14 +132,19 @@ PPC_FUNC(__imp__NtAllocateVirtualMemory)
     GuestHeap& heap = VirtualHeapFor(requested, allocationType);
     uint32_t pageSize = heap.PageSize();
     uint32_t alignedBase = requested & ~(pageSize - 1);
-    uint32_t size =
-        (g_memory.Read<uint32_t>(regionSizePointer) + (requested - alignedBase) + pageSize - 1) & ~(pageSize - 1);
+    // 64 bits: a size near 4 GB must not wrap to a small one.
+    uint64_t wanted =
+        (uint64_t(g_memory.Read<uint32_t>(regionSizePointer)) + (requested - alignedBase) + pageSize - 1) &
+        ~uint64_t(pageSize - 1);
+    uint32_t size = uint32_t(wanted);
 
     uint32_t address;
-    if (alignedBase == 0)
+    if (wanted > heap.SizeBytes())
+        address = 0;
+    else if (alignedBase == 0)
         address = heap.Alloc(size);
     else if (heap.FindAllocation(alignedBase) != 0)
-        address = alignedBase; // committing pages of an earlier reservation
+        address = heap.Holds(alignedBase, size) ? alignedBase : 0; // committing pages of an earlier reservation
     else
         address = heap.Alloc(size, 0, alignedBase);
 
@@ -182,7 +187,8 @@ PPC_FUNC(__imp__MmAllocatePhysicalMemoryEx)
 {
     uint32_t size = ctx.r4.u32;
     uint32_t protect = ctx.r5.u32;
-    uint32_t maxAddress = ctx.r7.u32;
+    uint32_t minAddress = ctx.r6.u32 & PhysicalMask;
+    uint32_t maxAddress = ctx.r7.u32 & PhysicalMask;
     uint32_t alignment = ctx.r8.u32;
 
     // The page size picks the window the allocation is addressed through.
@@ -201,18 +207,18 @@ PPC_FUNC(__imp__MmAllocatePhysicalMemoryEx)
 
     // The 0xE0000000 window addresses physical memory 0x1000 bytes further on (see PhysicalToGuest): reserve that page
     // too, so the physical range the GPU sees never overlaps the next allocation.
-    uint32_t reserved = ((size + pageSize - 1) & ~(pageSize - 1)) + (window == 0xE0000000 ? E0WindowOffset : 0);
-    uint32_t address = PhysicalAlloc(reserved, alignment > pageSize ? alignment : pageSize, window);
+    uint32_t reserved = RoundToPages(uint64_t(size) + (window == 0xE0000000 ? E0WindowOffset : 0), pageSize);
+    uint32_t address = reserved == 0 ? 0
+                                     : PhysicalAlloc(reserved, alignment > pageSize ? alignment : pageSize, window,
+                                           minAddress, maxAddress);
     if (address == 0)
     {
-        fprintf(stderr, "[kernel] MmAllocatePhysicalMemoryEx: out of memory (size 0x%08X)\n", size);
-        AllocLog(ctx, "MmAllocatePhysicalMemoryEx (size, protect, alignment)", size, protect, alignment, 0);
+        fprintf(stderr, "[kernel] MmAllocatePhysicalMemoryEx: no room (size 0x%08X, range 0x%08X-0x%08X)\n", size,
+            minAddress, maxAddress);
+        AllocLog(ctx, "MmAllocatePhysicalMemoryEx (size, min, max)", size, minAddress, maxAddress, 0);
         ctx.r3.u64 = 0;
         return;
     }
-    if ((address & PhysicalMask) + size - 1 > maxAddress)
-        fprintf(stderr, "[kernel] MmAllocatePhysicalMemoryEx: 0x%08X exceeds max address 0x%08X\n",
-            address & PhysicalMask, maxAddress);
 
     {
         std::lock_guard lock(g_windowMutex);

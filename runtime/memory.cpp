@@ -1,5 +1,6 @@
 #include "memory.h"
 #include "platform/platform.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 
@@ -47,7 +48,7 @@ GuestHeap::GuestHeap(uint32_t begin, uint32_t end, uint32_t pageSize) : m_begin(
     m_free.emplace(begin, end - begin);
 }
 
-uint32_t GuestHeap::Alloc(uint32_t size, uint32_t align, uint32_t address)
+uint32_t GuestHeap::Alloc(uint32_t size, uint32_t align, uint32_t address, uint32_t minAddress, uint32_t maxAddress)
 {
     std::lock_guard lock(m_mutex);
 
@@ -60,9 +61,12 @@ uint32_t GuestHeap::Alloc(uint32_t size, uint32_t align, uint32_t address)
     {
         auto [blockBase, blockSize] = *it;
         uint64_t blockEnd = uint64_t(blockBase) + blockSize;
-        uint64_t base = address != 0 ? address : (uint64_t(blockBase) + align - 1) & ~uint64_t(align - 1);
+        uint64_t start = address != 0 ? address : std::max<uint64_t>(blockBase, minAddress);
+        uint64_t base = address != 0 ? start : (start + align - 1) & ~uint64_t(align - 1);
         if (base < blockBase || base + size > blockEnd)
             continue;
+        if (base + size - 1 > maxAddress)
+            break; // the free blocks are in address order: every later one ends higher
 
         m_free.erase(it);
         if (base > blockBase)
@@ -130,6 +134,13 @@ uint32_t GuestHeap::FindAllocation(uint32_t address, uint32_t* size) const
     if (size != nullptr)
         *size = it->second;
     return it->first;
+}
+
+bool GuestHeap::Holds(uint32_t address, uint64_t size) const
+{
+    uint32_t allocationSize = 0;
+    uint32_t base = FindAllocation(address, &allocationSize);
+    return base != 0 && uint64_t(address) + size <= uint64_t(base) + allocationSize;
 }
 
 uint32_t GuestHeap::NextAllocation(uint32_t address, uint32_t* size) const

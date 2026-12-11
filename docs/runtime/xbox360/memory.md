@@ -37,7 +37,9 @@ Code: [`memory.{h,cpp}`](../../../runtime/memory.cpp), [`kernel/memory.cpp`](../
 path `memset`s the range). Rules we implemented from observed calls:
 
 - base 0: allocate anywhere in the 4 KB heap, or the 64 KB heap if `MEM_LARGE_PAGES` (0x20000000);
-- a base inside an existing allocation = **commit of pages of an earlier reservation** (returns the same address);
+- a base inside an existing allocation = **commit of pages of an earlier reservation** (returns the same address); the
+  whole range must lie inside that allocation (`GuestHeap::Holds`), else `STATUS_NO_MEMORY`, as for a size larger than
+  the heap (sizes in 64 bits);
 - an explicit free base: reserved at exactly that address;
 - `MEM_DECOMMIT` (0x4000) is **ignored**: decommitted pages stay reserved with their old contents (the game decommits and
   recommits 64 KB pages of its `0x420F0000` reservation; filling decommitted pages with 0xCD changed nothing, so the game
@@ -49,6 +51,8 @@ path `memset`s the range). Rules we implemented from observed calls:
 - 512 MB of physical memory is a `GuestHeap(0x10000, 0x20000000, 0x1000)` (offset 0 would read as a failed allocation).
   The **page-size flags choose the window**: `MEM_LARGE_PAGES` -> `0xA0000000` (64 KB pages), `MEM_16MB_PAGES` (0x80000000)
   -> `0xC0000000`, else `0xE0000000` (4 KB pages).
+- The size is rounded up to whole pages in 64 bits (`RoundToPages`, `memory.h`): a size whose rounding passes 4 GB fails
+  instead of wrapping to a single page (`ArkeyanGuestHeapTest`).
 - The returned **guest address** is `window | physicalOffset`; our runtime does **not** alias the windows: each physical
   allocation remembers its window (`g_physicalWindows`, keyed by physical base), and `PhysicalToGuest(physical)` turns a
   physical address (what the GPU, XMA and fetch constants hold) back into the guest address the allocation is used through.
@@ -56,6 +60,10 @@ path `memset`s the range). Rules we implemented from observed calls:
   `0xE0000000 | (physical - 0x1000)`; `MmGetPhysicalAddress(addr)` adds 0x1000 for `addr >= 0xE0000000`. E allocations
   therefore **reserve one extra page** so the physical range the GPU sees never overlaps the next allocation. Without
   this, Bink planes were read 4 KB too low (D8).
+- **The address bounds are kept**: the lowest (`r6`) and highest (`r7`) acceptable physical addresses, masked to
+  `0x1FFFFFFF`, bound the whole reserved range (the extra E page included). When nothing fits, the call returns 0 and
+  reserves nothing (`MmAllocatePhysicalMemoryEx: no room (size, range)`). No game has been seen asking for a bound tighter
+  than the whole 512 MB (forge issue #500).
 - `MmGetPhysicalAddress(a)` = `(a & 0x1FFFFFFF) + (a >= 0xE0000000 ? 0x1000 : 0)`.
 - **A read-only D3D lock** (`D3DLOCK_READONLY`) gets the cached `0xC0000000` view from the XDK (`0xC0000000 + physical`),
   which here reads other memory (zeros): the hook `GAME_HOOK_D3D_LockResource` (`d3d/resource_lock.h`) maps it to the

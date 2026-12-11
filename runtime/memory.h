@@ -62,18 +62,29 @@ private:
 
 extern GuestMemory g_memory;
 
+// `bytes` rounded up to whole pages (a power of two), or 0 when that passes 4 GiB: guest sizes are 32-bit.
+inline uint32_t RoundToPages(uint64_t bytes, uint32_t pageSize)
+{
+    uint64_t rounded = (bytes + pageSize - 1) & ~uint64_t(pageSize - 1);
+    return rounded > UINT32_MAX ? 0 : uint32_t(rounded);
+}
+
 // First-fit allocator over [begin, end) of guest memory, at page granularity. Allocations come back zeroed.
 class GuestHeap
 {
 public:
     GuestHeap(uint32_t begin, uint32_t end, uint32_t pageSize);
 
-    // Returns 0 when there is no room. A non-zero `address` requests exactly that range.
-    uint32_t Alloc(uint32_t size, uint32_t align = 0, uint32_t address = 0);
+    // Returns 0 when there is no room. A non-zero `address` requests exactly that range; otherwise the block lies in
+    // [minAddress, maxAddress], both inclusive.
+    uint32_t Alloc(uint32_t size, uint32_t align = 0, uint32_t address = 0, uint32_t minAddress = 0,
+        uint32_t maxAddress = UINT32_MAX);
     // Returns the size that was freed, 0 if `address` doesn't start an allocation.
     uint32_t Free(uint32_t address);
     // Base of the allocation containing `address`, 0 if none.
     uint32_t FindAllocation(uint32_t address, uint32_t* size = nullptr) const;
+    // Whether [address, address + size) lies wholly inside one allocation.
+    bool Holds(uint32_t address, uint64_t size) const;
     // Base of the allocation containing `address`, else of the next one; 0 if none. A walk over the allocations that
     // neither copies the map nor visits the free pages between them.
     uint32_t NextAllocation(uint32_t address, uint32_t* size = nullptr) const;
@@ -106,6 +117,8 @@ extern GuestHeap g_physicalHeap;
 
 // Allocates physical memory addressed through `window` (0xA0000000, 0xC0000000 or 0xE0000000) and returns the guest
 // address, 0 when out of memory. The window is remembered so hardware given a physical address can find it again.
-uint32_t PhysicalAlloc(uint32_t size, uint32_t alignment, uint32_t window);
+// The physical block lies in [minPhysical, maxPhysical], both inclusive.
+uint32_t PhysicalAlloc(
+    uint32_t size, uint32_t alignment, uint32_t window, uint32_t minPhysical = 0, uint32_t maxPhysical = UINT32_MAX);
 // Guest address of a physical address inside an allocation from PhysicalAlloc, 0 if there is none.
 uint32_t PhysicalToGuest(uint32_t physical);
