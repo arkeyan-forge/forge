@@ -120,7 +120,7 @@ returns 0 and logs once. **A stub that "succeeds" without writing its outputs is
 | `MmQueryAddressProtect` | implemented (`kernel/memory.cpp`) | see [memory.md](memory.md). `MmMapIoSpace` returns the guest address of the physical allocation. |
 | `MmQueryAllocationSize` | implemented (`kernel/memory.cpp`) | see [memory.md](memory.md). `MmMapIoSpace` returns the guest address of the physical allocation. |
 | `NtAllocateVirtualMemory` | implemented (`kernel/memory.cpp`) | first-fit page heaps; reserved and committed pages tracked (decommitted pages keep their contents); see [memory.md](memory.md). |
-| `NtFreeVirtualMemory` | implemented (`kernel/memory.cpp`) | first-fit page heaps; reserved and committed pages tracked (decommitted pages keep their contents); see [memory.md](memory.md). |
+| `NtFreeVirtualMemory` | implemented (`kernel/memory.cpp`) | first-fit page heaps; reserved and committed pages tracked (decommitted pages keep their contents); a bad free type, an unknown address or one inside a block returns an error status, nothing freed; see [memory.md](memory.md). |
 | `NtQueryVirtualMemory` | implemented (`kernel/memory.cpp`) | `MEM_COMMIT`, `MEM_RESERVE` or `MEM_FREE` and the run of same-state pages; see [memory.md](memory.md). |
 
 ### Network (NetDll_*)

@@ -597,6 +597,10 @@ target_include_directories(ArkeyanStallWatchTest PRIVATE .)
 add_executable(ArkeyanAddressProtectTest kernel/address_protect_test.cpp)
 target_include_directories(ArkeyanAddressProtectTest PRIVATE .)
 
+# What NtFreeVirtualMemory answers for each call (its status): ./ArkeyanFreeVirtualTest
+add_executable(ArkeyanFreeVirtualTest kernel/free_virtual_test.cpp)
+target_include_directories(ArkeyanFreeVirtualTest PRIVATE .)
+
 # What NtQueryVirtualMemory answers for reserved, committed and decommitted pages: ./ArkeyanPageStatesTest
 add_executable(ArkeyanPageStatesTest kernel/page_states_test.cpp)
 target_include_directories(ArkeyanPageStatesTest PRIVATE .)
