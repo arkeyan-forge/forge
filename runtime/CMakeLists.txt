@@ -571,6 +571,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_options(ArkeyanGuestHeapTest PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
 endif()
 
+# GuestHeap against a reference model: seeded allocs and frees, a full heap, several threads: ./ArkeyanGuestHeapModelTest
+add_executable(ArkeyanGuestHeapModelTest guest_heap_model_test.cpp memory.cpp)
+target_include_directories(ArkeyanGuestHeapModelTest PRIVATE .)
+target_include_directories(ArkeyanGuestHeapModelTest SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_options(ArkeyanGuestHeapModelTest PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
+endif()
+
 # The layout record (#72): parsed envelopes, the checks, table entries and ranges equal to the constant path, thunk slots
 # in gaps, the lookup cost both ways. Invented layouts, no game code: ./ArkeyanGuestLayoutTest
 add_executable(ArkeyanGuestLayoutTest guest_layout_test.cpp guest_layout.cpp)
@@ -600,6 +608,10 @@ target_include_directories(ArkeyanAddressProtectTest PRIVATE .)
 # What NtFreeVirtualMemory answers for each call (its status): ./ArkeyanFreeVirtualTest
 add_executable(ArkeyanFreeVirtualTest kernel/free_virtual_test.cpp)
 target_include_directories(ArkeyanFreeVirtualTest PRIVATE .)
+
+# What NtQueryVirtualMemory answers for reserved, committed and decommitted pages: ./ArkeyanPageStatesTest
+add_executable(ArkeyanPageStatesTest kernel/page_states_test.cpp)
+target_include_directories(ArkeyanPageStatesTest PRIVATE .)
 
 # The frame rate limiter's schedule and wait, with a fake clock: ./ArkeyanFrameLimiterTest
 add_executable(ArkeyanFrameLimiterTest kernel/frame_limiter_test.cpp)

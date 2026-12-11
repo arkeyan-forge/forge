@@ -10,14 +10,21 @@ target_link_libraries(ArkeyanXenonRecompSampleGen PRIVATE LibXenonAnalyse XenonU
 target_compile_options(ArkeyanXenonRecompSampleGen PRIVATE -Wno-switch -Wno-unused-variable -Wno-null-arithmetic)
 
 set(SAMPLE ${CMAKE_CURRENT_BINARY_DIR}/xenonrecomp_sample.h)
-add_custom_command(OUTPUT ${SAMPLE} COMMAND ArkeyanXenonRecompSampleGen ${SAMPLE} DEPENDS ArkeyanXenonRecompSampleGen
-    COMMENT "Translating the invented XenonRecomp samples")
-add_executable(ArkeyanXenonRecompTest xenonrecomp_test.cpp ${SAMPLE})
+# The coverage matrix (each translated opcode and the samples that execute it), a plain table other tests can read.
+set(COVERAGE ${CMAKE_CURRENT_BINARY_DIR}/xenonrecomp_coverage.tsv)
+set(TRANSLATOR ${XENON_ROOT}/thirdparty/disasm/ppc-inst.h ${XENON_ROOT}/XenonRecomp/recompiler.cpp
+    ${XENON_ROOT}/XenonRecomp/recompiler_750cl.inl)
+add_custom_command(OUTPUT ${SAMPLE} ${COVERAGE} COMMAND ArkeyanXenonRecompSampleGen ${SAMPLE} ${COVERAGE} ${TRANSLATOR}
+    DEPENDS ArkeyanXenonRecompSampleGen ${TRANSLATOR} COMMENT "Translating the invented XenonRecomp samples")
+add_executable(ArkeyanXenonRecompTest xenonrecomp_test.cpp ${SAMPLE} ${COVERAGE})
 # SYSTEM: the generated code and ppc_context.h are not held to the project's warnings.
 target_include_directories(ArkeyanXenonRecompTest SYSTEM PRIVATE ${CMAKE_CURRENT_BINARY_DIR} ${XENON_ROOT}/XenonUtils
     ${XENON_ROOT}/thirdparty/simde)
 target_compile_options(ArkeyanXenonRecompTest PRIVATE -fno-strict-aliasing)
 arkeyan_add_tests(ArkeyanXenonRecompTest)
+# A translated opcode with no sample must be listed as such in coverage.tsv: copy the build's matrix over it.
+add_test(NAME ArkeyanXenonRecompCoverage COMMAND ${CMAKE_COMMAND} -E compare_files --ignore-eol ${COVERAGE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/coverage.tsv)
 
 # The console's synchronisation idioms, translated with the games' *_as_local options, run on several host threads.
 add_executable(ArkeyanXenonRecompOrderingGen ordering_gen.cpp ${XENON_ROOT}/XenonRecomp/recompiler.cpp

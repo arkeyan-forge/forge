@@ -1,6 +1,7 @@
 #include "memory.h"
 #include "platform/platform.h"
 #include <algorithm>
+#include <bit>
 #include <cstdio>
 #include <cstdlib>
 
@@ -54,14 +55,16 @@ uint32_t GuestHeap::Alloc(uint32_t size, uint32_t align, uint32_t address, uint3
 
     size = (size + m_pageSize - 1) & ~(m_pageSize - 1);
     align = align > m_pageSize ? align : m_pageSize;
-    if (size == 0)
+    // The heap splits only at page boundaries, and the rounding below is a mask: anything else is refused.
+    if (size == 0 || !std::has_single_bit(align) || (address & (m_pageSize - 1)) != 0)
         return 0;
+    const uint64_t minPage = (uint64_t(minAddress) + m_pageSize - 1) & ~uint64_t(m_pageSize - 1);
 
     for (auto it = m_free.begin(); it != m_free.end(); ++it)
     {
         auto [blockBase, blockSize] = *it;
         uint64_t blockEnd = uint64_t(blockBase) + blockSize;
-        uint64_t start = address != 0 ? address : std::max<uint64_t>(blockBase, minAddress);
+        uint64_t start = address != 0 ? address : std::max<uint64_t>(blockBase, minPage);
         uint64_t base = address != 0 ? start : (start + align - 1) & ~uint64_t(align - 1);
         if (base < blockBase || base + size > blockEnd)
             continue;
