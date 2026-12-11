@@ -44,6 +44,11 @@ path `memset`s the range). Rules we implemented from observed calls:
 - `MEM_DECOMMIT` (0x4000) is **ignored**: decommitted pages stay reserved with their old contents (the game decommits and
   recommits 64 KB pages of its `0x420F0000` reservation; filling decommitted pages with 0xCD changed nothing, so the game
   never relies on recommitted pages being zero) [SSA];
+- `NtFreeVirtualMemory` checks the call against the heap's record of the block (`kernel/free_virtual.h`): a free type
+  other than exactly `MEM_DECOMMIT` or `MEM_RELEASE` is `STATUS_INVALID_PARAMETER`; an address in no block (a second
+  free) `STATUS_MEMORY_NOT_ALLOCATED`; a release inside a block, not at its base, `STATUS_FREE_VM_NOT_AT_BASE`, the
+  block kept; a decommit past the block's end `STATUS_MEMORY_NOT_ALLOCATED`. There is no page state: a release naming
+  part of a block frees all of it. Each kind logs once, `[kernel] NtFreeVirtualMemory: ...`;
 - `NtQueryVirtualMemory` is a stub (never called).
 
 ## Physical memory (`MmAllocatePhysicalMemoryEx`)
