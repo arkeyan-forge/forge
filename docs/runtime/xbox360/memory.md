@@ -60,6 +60,10 @@ path `memset`s the range). Rules we implemented from observed calls:
   `0xE0000000 | (physical - 0x1000)`; `MmGetPhysicalAddress(addr)` adds 0x1000 for `addr >= 0xE0000000`. E allocations
   therefore **reserve one extra page** so the physical range the GPU sees never overlaps the next allocation. Without
   this, Bink planes were read 4 KB too low (D8).
+- **The address bounds are kept**: the lowest (`r6`) and highest (`r7`) acceptable physical addresses, masked to
+  `0x1FFFFFFF`, bound the whole reserved range (the extra E page included). When nothing fits, the call returns 0 and
+  reserves nothing (`MmAllocatePhysicalMemoryEx: no room (size, range)`). No game has been seen asking for a bound tighter
+  than the whole 512 MB (forge issue #500).
 - `MmGetPhysicalAddress(a)` = `(a & 0x1FFFFFFF) + (a >= 0xE0000000 ? 0x1000 : 0)`.
 - **A read-only D3D lock** (`D3DLOCK_READONLY`) gets the cached `0xC0000000` view from the XDK (`0xC0000000 + physical`),
   which here reads other memory (zeros): the hook `GAME_HOOK_D3D_LockResource` (`d3d/resource_lock.h`) maps it to the
