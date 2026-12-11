@@ -14,8 +14,8 @@ uint16_t PadButtonMask(int button)
 
 bool PadMap::Identity() const
 {
-    for (int i = 0; i < PadButtonCount; i++)
-        if (target[i] != i)
+    for (int i = 0; i < PadSourceCount; i++)
+        if (target[i] != DefaultTarget(i))
             return false;
     return true;
 }
@@ -28,7 +28,22 @@ int PadButtonIndex(std::string_view name)
     return -1;
 }
 
-GamepadState RemapPad(const GamepadState& pad, const PadMap& map)
+const char* PadSourceName(int source)
+{
+    static constexpr const char* paddleNames[PadPaddleCount] = { "right_paddle1", "left_paddle1", "right_paddle2",
+        "left_paddle2" };
+    return source < PadButtonCount ? g_padButtons[source] : paddleNames[source - PadButtonCount];
+}
+
+int PadSourceIndex(std::string_view name)
+{
+    for (int i = 0; i < PadSourceCount; i++)
+        if (name == PadSourceName(i))
+            return i;
+    return -1;
+}
+
+GamepadState RemapPad(const GamepadState& pad, const PadMap& map, uint8_t paddles)
 {
     if (map.Identity())
         return pad;
@@ -48,14 +63,17 @@ GamepadState RemapPad(const GamepadState& pad, const PadMap& map)
         else
             out.buttons &= uint16_t(~PadButtonMask(source));
     }
-    for (int source = 0; source < PadButtonCount; source++) // what arrives
+    for (int source = 0; source < PadSourceCount; source++) // what arrives
     {
         const int target = map.target[source];
         if (target == source || target < 0)
             continue;
         const bool isTrigger = source == LT || source == RT;
-        uint8_t value = isTrigger ? (source == LT ? pad.leftTrigger : pad.rightTrigger) : 0;
-        if (isTrigger ? value <= TriggerPressed : (pad.buttons & PadButtonMask(source)) == 0)
+        const uint8_t value = isTrigger ? (source == LT ? pad.leftTrigger : pad.rightTrigger) : 0;
+        const bool down = source < PadButtonCount ? (pad.buttons & PadButtonMask(source)) != 0
+                                                  : (paddles & (1u << (source - PadButtonCount))) != 0;
+        const bool pressed = isTrigger ? value > TriggerPressed : down;
+        if (!pressed)
             continue;
         if (target == LT || target == RT)
             trigger(out, target) = std::max<uint8_t>(trigger(out, target), isTrigger ? value : 255);
