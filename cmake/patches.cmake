@@ -28,8 +28,8 @@ function(arkeyan_apply_patch_chain directory)
 endfunction()
 
 # XenonRecomp: missing instructions, fixes; then the Wii's write-gather pipe, its stores the host's (write_gather_pipe);
-# then the floating point stores, which write the console's default NaN on every host; then fctid, which rounds a half
-# to even on every host; then vexptefp and vlogefp, which give the same bits on every host.
+# then the floating point operations, which give the console's default NaN on every host; then fctid, which rounds a
+# half to even on every host; then vexptefp and vlogefp, which give the same bits on every host.
 arkeyan_apply_patch_chain(${ARKEYAN_PATCH_ROOT}/thirdparty/XenonRecomp ${ARKEYAN_PATCH_ROOT}/patches/xenonrecomp.patch
     ${ARKEYAN_PATCH_ROOT}/patches/xenonrecomp_gather_pipe.patch ${ARKEYAN_PATCH_ROOT}/patches/xenonrecomp_nan_sign.patch
     ${ARKEYAN_PATCH_ROOT}/patches/xenonrecomp_fctid.patch ${ARKEYAN_PATCH_ROOT}/patches/xenonrecomp_exp2_log2.patch)

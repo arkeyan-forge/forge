@@ -590,7 +590,8 @@ static void GatherPipe(PPCContext& ctx)
     CHECK(g_gathered == 0 && pipeMemory[0x10] == 0x11 && pipeMemory[0x13] == 0x44);
 }
 
-// An invalid operation's NaN is stored with the console's sign, positive, whatever sign the host gave it (x86 negative).
+// An invalid operation's NaN is the console's, positive, on every host (x86 makes it negative); the stores keep the
+// register's bits, which may be integer data.
 static void StoredNan(PPCContext& ctx)
 {
     const auto get = [](uint32_t address, int bytes) {
@@ -602,16 +603,37 @@ static void StoredNan(PPCContext& ctx)
     ctx.f2.f64 = INFINITY;
     ctx.f3.f64 = INFINITY;
     sample_fsub(ctx, memory); // inf - inf
+    CHECK(ctx.f1.u64 == 0x7FF8000000000000ull);
     sample_stfs(ctx, memory);
     sample_stfd(ctx, memory);
     CHECK(get(0x200, 4) == 0x7FC00000 && get(0x208, 8) == 0x7FF8000000000000ull);
-    ctx.f1.u64 = 0xFFF8000000000000ull; // x86's default NaN, as the host left it in the register
+    sample_fneg(ctx, memory); // the console's negative NaN, stored as it is
     sample_stfs(ctx, memory);
     sample_stfd(ctx, memory);
-    CHECK(get(0x200, 4) == 0x7FC00000 && get(0x208, 8) == 0x7FF8000000000000ull);
-    ctx.f1.u64 = 0xFFF8000000000001ull; // a NaN with a payload is stored as it is
+    CHECK(get(0x200, 4) == 0xFFC00000 && get(0x208, 8) == 0xFFF8000000000000ull);
+    ctx.f1.f64 = INFINITY;
+    sample_fsub_self(ctx, memory); // the destination is an input
+    CHECK(ctx.f1.u64 == 0x7FF8000000000000ull);
+    ctx.f2.u64 = 0xFFF8000000000000ull; // a NaN input propagates with its sign
+    ctx.f3.f64 = 1.0;
+    sample_fsub(ctx, memory);
+    CHECK(ctx.f1.u64 == 0xFFF8000000000000ull);
+    ctx.f2.f64 = 0.0; // fnmsubs: 0 * inf is invalid, and a NaN is not negated
+    ctx.f3.f64 = 1.0;
+    ctx.f4.f64 = INFINITY;
+    sample_fnmsubs(ctx, memory);
+    CHECK(ctx.f1.u64 == 0x7FF8000000000000ull);
+    ctx.f2.f64 = 2.0;
+    ctx.f4.f64 = 3.0;
+    sample_fnmsubs(ctx, memory);
+    CHECK(ctx.f1.f64 == -5.0);
+    ctx.f1.u64 = 0xFFF8000000000000ull; // integer data: two words 0xFFF80000, 0
     sample_stfd(ctx, memory);
-    CHECK(get(0x208, 8) == 0xFFF8000000000001ull);
+    CHECK(get(0x208, 8) == 0xFFF8000000000000ull);
+    ctx.f2.f64 = -0x1p51; // fctid's integer has the same bits
+    sample_fctid(ctx, nullptr);
+    sample_stfd(ctx, memory);
+    CHECK(get(0x208, 8) == 0xFFF8000000000000ull);
     ctx.f1.f64 = -2.5;
     sample_stfs(ctx, memory);
     sample_stfd(ctx, memory);
