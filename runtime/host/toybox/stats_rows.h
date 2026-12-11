@@ -18,6 +18,7 @@ namespace toybox::stats_rows
         Hat,
         HeroPoints,
         Heroic,
+        Gearbits, // a vehicle's
         Villain, // a trap's
         Evolved,
         Captured, // a racing trophy's villain `index`
@@ -42,11 +43,12 @@ namespace toybox::stats_rows
     {
         bool progress = false; // a character: nickname to hero points
         bool heroic = false; // ...and Heroic Challenges: the running game has them
+        bool gearbits = false; // a vehicle the game used (collection::EditsVehicle): its upgrades are the garage's
         bool trap = false; // a trap that holds villains
         int captured = 0; // a racing trophy's villains
         bool swapHalf = false; // a swapper's top or bottom
         // The upgrades by their index in the table, in the order shown (group by group).
-        std::vector<int> upgrades{}, bottomUpgrades{}; // {}: clang warns when a designated initializer leaves them out
+        std::vector<int> upgrades{}, bottomUpgrades{};
     };
 
     inline std::vector<Item> Rows(const Shape& shape)
@@ -57,6 +59,8 @@ namespace toybox::stats_rows
                 rows.push_back({ row });
         if (shape.progress && shape.heroic)
             rows.push_back({ Row::Heroic });
+        if (shape.gearbits)
+            rows.push_back({ Row::Gearbits });
         if (shape.trap)
             rows.insert(rows.end(), { { Row::Villain }, { Row::Evolved } });
         for (int i = 0; i < shape.captured; i++)
@@ -80,7 +84,7 @@ namespace toybox::stats_rows
     inline bool Typed(Row row)
     {
         return row == Row::Level || row == Row::Experience || row == Row::Gold || row == Row::HeroPoints ||
-               row == Row::Heroic;
+               row == Row::Heroic || row == Row::Gearbits;
     }
 
     // Left / Right held: how many steps one repeat makes, after `repeats` repeats in a row.

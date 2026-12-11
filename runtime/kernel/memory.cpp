@@ -1,6 +1,7 @@
 #include "memory.h"
 #include "kernel/address_protect.h"
 #include "kernel/alloc_log.h"
+#include "kernel/free_virtual.h"
 #include "netplay/events.h"
 #include <algorithm>
 #include <atomic>
@@ -27,7 +28,6 @@ namespace
     constexpr uint32_t StatusSuccess = 0;
     constexpr uint32_t StatusNoMemory = 0xC0000017;
 
-    constexpr uint32_t MemDecommit = 0x4000;
     constexpr uint32_t MemLargePages = 0x20000000;
     constexpr uint32_t Mem16MBPages = 0x80000000;
     constexpr uint32_t PageReadWrite = 0x04;
@@ -170,17 +170,37 @@ PPC_FUNC(__imp__NtFreeVirtualMemory)
     uint32_t regionSizePointer = ctx.r4.u32;
     uint32_t freeType = ctx.r5.u32;
 
-    // Decommitted pages stay reserved; their contents simply become undefined.
-    if (!(freeType & MemDecommit))
+    uint32_t address = g_memory.Read<uint32_t>(baseAddressPointer);
+    uint32_t regionSize = g_memory.Read<uint32_t>(regionSizePointer);
+    GuestHeap& heap = VirtualHeapFor(address, 0);
+    uint32_t blockSize = 0;
+    uint32_t block = heap.FindAllocation(address, &blockSize);
+    const kernel::FreeCheck check = kernel::CheckFree(freeType, address, regionSize, block, blockSize, heap.PageSize());
+
+    if (check.status != StatusSuccess || check.partial)
     {
-        uint32_t address = g_memory.Read<uint32_t>(baseAddressPointer);
-        GuestHeap& heap = VirtualHeapFor(address, 0);
-        uint32_t size = heap.Free(heap.FindAllocation(address));
+        // Once per kind of call, so a game that hits one shows it in the log without a line per frame.
+        static std::atomic<uint32_t> logged{ 0 };
+        const uint32_t kind = check.partial                                    ? 1u
+                              : check.status == kernel::StatusInvalidParameter ? 2u
+                              : check.status == kernel::StatusFreeVmNotAtBase  ? 4u
+                              : freeType == kernel::MemDecommit                ? 8u
+                                                                               : 16u;
+        if ((logged.fetch_or(kind) & kind) == 0)
+            fprintf(stderr, "[kernel] NtFreeVirtualMemory: %s (base 0x%08X size 0x%08X type 0x%X; status 0x%08X)\n",
+                check.partial ? "partial release frees the whole block" : "refused", address, regionSize, freeType,
+                check.status);
+    }
+
+    // Decommitted pages stay reserved; their contents simply become undefined.
+    if (check.release)
+    {
+        uint32_t size = heap.Free(block);
         g_memory.Write<uint32_t>(regionSizePointer, size);
         NoteAllocation("free virtual", address, size);
     }
 
-    ctx.r3.u64 = StatusSuccess;
+    ctx.r3.u64 = check.status;
 }
 
 PPC_FUNC(__imp__MmAllocatePhysicalMemoryEx)
@@ -232,13 +252,19 @@ PPC_FUNC(__imp__MmAllocatePhysicalMemoryEx)
 PPC_FUNC(__imp__MmFreePhysicalMemory)
 {
     uint32_t physical = ctx.r4.u32 & PhysicalMask;
+    uint32_t window = ctx.r4.u32 & ~PhysicalMask;
     {
         std::lock_guard lock(g_windowMutex);
-        g_physicalWindows.erase(physical);
+        auto allocated = g_physicalWindows.find(physical);
+        if (allocated != g_physicalWindows.end())
+        {
+            window = allocated->second;
+            g_physicalWindows.erase(allocated);
+        }
         g_physicalProtects.Erase(physical);
         g_windowGeneration.fetch_add(1, std::memory_order_release);
     }
-    g_physicalHeap.Free(physical);
+    g_physicalHeap.Free(physical, window);
     NoteAllocation("free physical", physical, 0);
 }
 
