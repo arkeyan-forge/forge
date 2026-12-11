@@ -46,7 +46,7 @@ namespace toybox::stats_rows
         int captured = 0; // a racing trophy's villains
         bool swapHalf = false; // a swapper's top or bottom
         // The upgrades by their index in the table, in the order shown (group by group).
-        std::vector<int> upgrades{}, bottomUpgrades{}; // {}: a shape may leave them out (-Wextra)
+        std::vector<int> upgrades, bottomUpgrades;
     };
 
     inline std::vector<Item> Rows(const Shape& shape)
