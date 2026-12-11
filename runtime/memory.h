@@ -86,8 +86,9 @@ public:
     // [minAddress, maxAddress], both inclusive.
     uint32_t Alloc(uint32_t size, uint32_t align = 0, uint32_t address = 0, uint32_t minAddress = 0,
         uint32_t maxAddress = UINT32_MAX);
-    // Returns the size that was freed, 0 if `address` doesn't start an allocation.
-    uint32_t Free(uint32_t address);
+    // Returns the size that was freed, 0 if `address` doesn't start an allocation. The freed bytes are zeroed at guest
+    // address `window | address`: a physical block is used through the window it was allocated with.
+    uint32_t Free(uint32_t address, uint32_t window = 0);
     // Base of the allocation containing `address`, 0 if none.
     uint32_t FindAllocation(uint32_t address, uint32_t* size = nullptr) const;
     // Whether [address, address + size) lies wholly inside one allocation.

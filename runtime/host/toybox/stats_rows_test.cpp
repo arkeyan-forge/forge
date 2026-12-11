@@ -28,13 +28,14 @@ int main()
 
     // A character in a game with Heroic Challenges: the name in the lists first, no play time row, its upgrades inline
     // after All and None in the order given (group by group), Cancel and Save last.
-    const std::vector<Item> plain = Rows({ .progress = true, .heroic = true, .upgrades = { 0, 2, 1 } });
+    const std::vector<Item> plain =
+        Rows({ .progress = true, .heroic = true, .upgrades = { 0, 2, 1 }, .bottomUpgrades = {} });
     CHECK((plain == std::vector<Item>{ { Row::Label }, { Row::Nickname }, { Row::Level }, { Row::Experience },
                         { Row::Gold }, { Row::Hat }, { Row::HeroPoints }, { Row::Heroic }, { Row::AllUpgrades, 0 },
                         { Row::NoUpgrades, 0 }, { Row::Upgrade, 0 }, { Row::Upgrade, 2 }, { Row::Upgrade, 1 },
                         { Row::Cancel }, { Row::Save } }));
     // A game with none (Swap Force and later): no Heroic Challenges row.
-    CHECK(!has(Rows({ .progress = true, .upgrades = { 0, 1, 2 } }), Row::Heroic));
+    CHECK(!has(Rows({ .progress = true, .upgrades = { 0, 1, 2 }, .bottomUpgrades = {} }), Row::Heroic));
 
     // A swapper's top: Swap halves, then the top's upgrades, then the bottom's, each block after its All and None.
     const std::vector<Item> swapper =
@@ -48,19 +49,27 @@ int main()
     CHECK(at({ Row::BottomUpgrade, 1 }) + 1 == at({ Row::Cancel }));
 
     // A trap: its name, its villain and whether evolved; no character rows.
-    const std::vector<Item> trap = Rows({ .trap = true });
+    const std::vector<Item> trap = Rows({ .trap = true, .upgrades = {}, .bottomUpgrades = {} });
     CHECK((trap ==
            std::vector<Item>{ { Row::Label }, { Row::Villain }, { Row::Evolved }, { Row::Cancel }, { Row::Save } }));
     CHECK(!has(trap, Row::Level) && !has(trap, Row::Upgrade));
 
     // A racing trophy: one row per villain it captures.
-    const std::vector<Item> trophy = Rows({ .captured = 2 });
+    const std::vector<Item> trophy = Rows({ .captured = 2, .upgrades = {}, .bottomUpgrades = {} });
     CHECK((trophy == std::vector<Item>{
                          { Row::Label }, { Row::Captured, 0 }, { Row::Captured, 1 }, { Row::Cancel }, { Row::Save } }));
 
+    // A driven vehicle: its gearbits, then its shield's and weapon's levels; no character rows.
+    const std::vector<Item> vehicle = Rows({ .gearbits = true, .upgrades = { 0, 5 }, .bottomUpgrades = {} });
+    CHECK((vehicle == std::vector<Item>{ { Row::Label }, { Row::Gearbits }, { Row::AllUpgrades, 0 },
+                          { Row::NoUpgrades, 0 }, { Row::Upgrade, 0 }, { Row::Upgrade, 5 }, { Row::Cancel },
+                          { Row::Save } }));
+    // One never driven: its name only.
+    CHECK((Rows({}) == std::vector<Item>{ { Row::Label }, { Row::Cancel }, { Row::Save } }));
+
     // Numbers typed; the others are not.
     CHECK(Typed(Row::Gold) && Typed(Row::Experience) && Typed(Row::Level) && Typed(Row::HeroPoints) &&
-          Typed(Row::Heroic));
+          Typed(Row::Heroic) && Typed(Row::Gearbits));
     CHECK(!Typed(Row::Hat) && !Typed(Row::Nickname) && !Typed(Row::Upgrade));
 
     // Held: one step, then ten, then a hundred.
