@@ -20,3 +20,8 @@ indent_size = 4
 
 [Makefile]
 indent_style = tab
+
+[tools/xenonrecomp/codegen_expected/*.txt]
+# the translator's output as emitted: tabs, and "// blr " keeps its space
+indent_style = tab
+trim_trailing_whitespace = false
