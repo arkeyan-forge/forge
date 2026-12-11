@@ -34,7 +34,9 @@ Code: [`memory.{h,cpp}`](../../../runtime/memory.cpp), [`kernel/memory.cpp`](../
 ## Virtual allocation (`NtAllocateVirtualMemory` / `NtFreeVirtualMemory`)
 
 `GuestHeap` is a first-fit allocator over `[begin,end)` at page granularity, allocations come back **zeroed** (the free
-path `memset`s the range). Rules we implemented from observed calls:
+path `memset`s the range). `ArkeyanGuestHeapModelTest` checks it against a page-by-page first-fit model over seeded runs
+of thousands of allocs and frees (bases, sizes, byte count, merging, double free, a full heap, four threads). Rules we
+implemented from observed calls:
 
 - base 0: allocate anywhere in the 4 KB heap, or the 64 KB heap if `MEM_LARGE_PAGES` (0x20000000);
 - a base inside an existing allocation = **commit of pages of an earlier reservation** (returns the same address); the
