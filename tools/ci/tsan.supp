@@ -1,0 +1,2 @@
+# ThreadSanitizer's known races in the tsan job's tests (tools/ci/job.sh), one entry each with the line above it saying
+# why it is not fixed. Format: race:<function or file>, https://clang.llvm.org/docs/ThreadSanitizer.html.

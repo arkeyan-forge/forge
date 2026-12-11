@@ -1584,6 +1584,13 @@ namespace
                     link.queues[0].push_back(bytes);
                 }
             }
+            // Read within 2 s (a sanitizer build is several times slower), then 100 ms for the answers.
+            for (int waited = 0; waited < 2000; waited += 10)
+            {
+                if (std::lock_guard lock(link.mutex); link.queues[0].empty())
+                    break;
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            }
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
             uint64_t sent = 0;
             {
