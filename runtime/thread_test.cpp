@@ -7,10 +7,12 @@
 #include "memory.h"
 #include "thread.h"
 #include <atomic>
+#include <csignal>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <sys/wait.h>
 #include <unistd.h>
 #ifdef ARKEYAN_LAYOUT_RECORD
 #include "guest_layout.h"
@@ -152,6 +154,43 @@ int main()
     g_module.tlsRawDataSize = 4;
     g_module.tlsRawData = g_memory.SystemAlloc(4);
     g_memory.Write<uint32_t>(g_module.tlsRawData, TlsMark);
+
+    // Strict mode, in a child: the switches are read at the first refused call, before any here. An allowed target is
+    // still skipped (r3 = 0); any other stops the game with abort().
+    {
+        char allow[] = "/tmp/arkeyan-guard-allow-XXXXXX";
+        const int fd = mkstemp(allow);
+        const char list[] = "# known\n0x12345678 # a comment\n\n";
+        CHECK(fd >= 0 && write(fd, list, sizeof(list) - 1) == ssize_t(sizeof(list) - 1));
+        close(fd);
+        FILE* childLog = tmpfile();
+        fflush(stderr);
+        const pid_t child = fork();
+        if (child == 0)
+        {
+            dup2(fileno(childLog), 2);
+            signal(SIGABRT, [](int) { _exit(86); });
+            setenv("ARKEYAN_GUARD_STRICT", "1", 1);
+            setenv("ARKEYAN_GUARD_ALLOW", allow, 1);
+            PPCContext strict{};
+            strict.r3.u64 = 5;
+            SsaBadIndirectCall(strict, g_memory.base, 0x12345678);
+            const bool skipped = strict.r3.u64 == 0 && !CallGuest(strict, 0x12345678);
+            CallGuest(strict, 0x00001000);
+            _exit(skipped ? 0 : 1); // only reached without the stop
+        }
+        int status = 0;
+        CHECK(child > 0 && waitpid(child, &status, 0) == child);
+        CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 86);
+        std::string text;
+        rewind(childLog);
+        for (int c; (c = fgetc(childLog)) != EOF;)
+            text += char(c);
+        fclose(childLog);
+        unlink(allow);
+        CHECK(Count(text, "0x12345678") == 2 && Count(text, "stopping") == 1);
+        CHECK(text.find("host call to 0x00001000 refused") != std::string::npos);
+    }
 
     // Host calls: a target in the code runs; one outside it (a corrupt callback, misaligned, past the end) is refused,
     // r3 = 0, logged once per target. Unchecked, the table read there gives a garbage host pc.
