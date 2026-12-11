@@ -110,7 +110,21 @@ namespace
         if (auto wine = ntdll != nullptr ? reinterpret_cast<WineGetVersion>(GetProcAddress(ntdll, "wine_get_version"))
                                          : nullptr)
             name += std::string(" (Wine ") + wine() + ")";
-        return name;
+#if defined(_M_ARM64) || defined(__aarch64__)
+        std::string machine = "ARM64";
+#else
+        std::string machine = "x64";
+#endif
+        // An x64 build on an Arm PC runs emulated: name the machine under it too.
+        using IsWow64Process2 = BOOL(WINAPI*)(HANDLE, USHORT*, USHORT*);
+        HMODULE kernel = GetModuleHandleW(L"kernel32.dll");
+        USHORT process = 0, native = 0;
+        if (auto get = kernel != nullptr ? reinterpret_cast<IsWow64Process2>(GetProcAddress(kernel, "IsWow64Process2"))
+                                         : nullptr;
+            get != nullptr && get(GetCurrentProcess(), &process, &native) && native == IMAGE_FILE_MACHINE_ARM64 &&
+            machine != "ARM64")
+            machine += " on ARM64";
+        return name + ", " + machine;
 #else
         std::string name = SDL_GetPlatform();
 #ifdef __APPLE__

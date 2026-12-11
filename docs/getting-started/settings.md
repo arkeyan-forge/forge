@@ -376,7 +376,7 @@ The first lines say what the game runs on (an integrated-GPU PC; the numbers are
 ```
 [log] C:\Users\...\AppData\Roaming\Arkeyan\SSA\Arkeyan.log
 [version] ArkeyanRuntime 0.1.0, build 3e66a80
-[system] Windows 10.0 build 26100
+[system] Windows 10.0 build 26100, x64
 [system] CPU AMD Ryzen AI 7 445 w/ Radeon 840M, 12 logical cores, AVX yes, AVX2 yes; 15688 MB RAM
 [settings] scale auto, vsync 1, windowed, anisotropy 1, fps limit 30, input auto, ...
 [portal] mode auto
@@ -392,7 +392,7 @@ the host stack, `[crash] guest function: sub_XXXXXXXX, called from ...`; the F3 
 previous log and that block into one file ([gamemenu.md](../runtime/host/gamemenu.md)).
 
 (`build` is the commit the runtime was configured from, `-dirty` with local changes; Wine adds `(Wine <version>)` to
-the system line.) Then every 10 s for the whole session, the `[perf]` lines (frame rate, frame time median and p95,
+the system line; on Windows it ends with the build's machine, `x64 on ARM64` when an Arm PC emulates it.) Then every 10 s for the whole session, the `[perf]` lines (frame rate, frame time median and p95,
 where a frame's time goes, the GPU thread's busy share; `gpu/gpu.cpp`, `LogPerf`); `ARKEYAN_PERF_LOG=0` turns them off.
 
 ## Pending
