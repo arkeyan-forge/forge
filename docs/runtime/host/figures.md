@@ -486,7 +486,8 @@ Crusher to the end of the rift tunnel ride, then the same with that Crypt Crushe
   in the game's pause menu (My Team, the left stick to the vehicle, Upgrades: two gauges of five), and the game's own write of the
   tag (play time, dates, sequence 9) keeps `0x0023`. `figures::VehicleShieldLevel` / `VehicleWeaponLevel`; the Toy Box card says
   "Shield 2 · Weapon 1" (`collection::LevelText`), the sheet "Gearbits: N · shield 2/5 · weapon 1/5 · driven <time>" (run `scT2`: the Vehicle 1 list shows "Crypt Crusher, Shield 2 ·
-  Weapon 1"; `ArkeyanCollectionTest`). The
+  Weapon 1"; `ArkeyanCollectionTest`). Edit, in the Toy Box and Arkeyan Launcher, changes the two gauges and the gearbits of a
+  vehicle the game used (`collection::EditsVehicle`); its mods are not mapped [?]. The
   owner's 90 SuperChargers dumps are all blank (`ArkeyanFigureTest`): nothing on them to read.
 - **Where the game changes them**: the garage of the Academy. The pause menu's My Team shows the vehicle (Blueprint: the mods
   owned per category, Upgrades: the two gauges, Ownership, Reset) but buys nothing there (its only hint is Back; A and a held A
