@@ -149,6 +149,17 @@ static GamepadState ReadPhysicalPad(SDL_Gamepad* gamepad)
     return pad;
 }
 
+static uint8_t ReadPaddles(SDL_Gamepad* gamepad)
+{
+    static constexpr SDL_GamepadButton buttons[PadPaddleCount] = { SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1,
+        SDL_GAMEPAD_BUTTON_LEFT_PADDLE1, SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2, SDL_GAMEPAD_BUTTON_LEFT_PADDLE2 };
+    uint8_t held = 0;
+    for (int i = 0; i < PadPaddleCount; i++)
+        if (SDL_GetGamepadButton(gamepad, buttons[i]))
+            held |= uint8_t(1u << i);
+    return held;
+}
+
 // Desktop Windows: D3D12 showed nothing (gpu/first_frame.h). Vulkan for this game from now on, then a new start: the
 // launcher starts the game again when it said it would (ARKEYAN_LAUNCHER_RESTARTS=1), else a new copy starts here. Both get
 // ARKEYAN_GPU_BACKEND=vulkan, so a settings file that could not be written never brings D3D12 back: no loop. Called from
@@ -329,7 +340,7 @@ static GamepadState ReadHostGamepad(
         if (!input.pad && !input.raw)
             return state;
         if (!input.raw)
-            pad = RemapPad(pad, input.padMap);
+            pad = RemapPad(pad, input.padMap, ReadPaddles(gamepad));
         state.buttons |= pad.buttons;
         if (state.thumbLX == 0)
             state.thumbLX = pad.thumbLX;
@@ -837,7 +848,13 @@ int main(int argc, char** argv)
         GamepadState state[MaxUsers], physical[MaxUsers];
         if (automatic)
         {
-            const bool padHeld = gamepad != nullptr && activedevice::PadHeld(ReadPhysicalPad(gamepad));
+            bool padHeld = false;
+            if (gamepad != nullptr)
+            {
+                const uint8_t paddles = ReadPaddles(gamepad);
+                padHeld = activedevice::PadHeld(ReadPhysicalPad(gamepad)) ||
+                          (paddles != 0 && activedevice::PadHeld(RemapPad({}, input.padMap, paddles)));
+            }
             if (arbiter.Update(KeyboardHeld(input), padHeld, SDL_GetTicks()))
                 fprintf(stderr, "[input] automatic: %s\n",
                     arbiter.Active() == activedevice::Device::Gamepad ? "the gamepad" : "the keyboard");

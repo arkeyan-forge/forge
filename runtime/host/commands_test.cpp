@@ -559,10 +559,12 @@ int main(int argc, char** argv)
         LauncherConfig config = LoadLauncherConfig(path);
         commands::SetKey(config, "game", Rows, RowB, "K");
         commands::SetPad(config, "game", Rows, PadButtonIndex("a"), PadButtonIndex("b"));
+        config["input"]["pad_left_paddle1"] = "x";
         commands::Publish(commands::Read(config, "game"));
         CHECK(commands::Take(settings));
         CHECK(settings.keys[KeyIndex("b")] == "K");
         CHECK(settings.padMap.target[PadButtonIndex("b")] == PadButtonIndex("a"));
+        CHECK(RemapPad({}, settings.padMap, 0x02).buttons == Button::X);
         CHECK(!settings.mouse.enabled); // Reset took the game's switch: [input] has none
         CHECK(settings.toyboxKeys[0] == "C" && !settings.toyboxTab); // Reset left the Toy Box's keys
         CHECK(!commands::Take(settings));

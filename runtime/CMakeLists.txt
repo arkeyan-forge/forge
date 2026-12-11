@@ -397,6 +397,10 @@ target_link_libraries(ArkeyanToyboxOnlineBannerTest PRIVATE ArkeyanNetplay)
 add_executable(ArkeyanToyboxStripTest host/toybox/strip_test.cpp)
 target_include_directories(ArkeyanToyboxStripTest PRIVATE .)
 
+# A card's name line: the element icon, the name, the type icon, centred (host/toybox/name_row.h): ./ArkeyanToyboxNameRowTest
+add_executable(ArkeyanToyboxNameRowTest host/toybox/name_row_test.cpp)
+target_include_directories(ArkeyanToyboxNameRowTest PRIVATE .)
+
 # The Skylander Stats screen's row order, a swapper's bottom upgrades (host/toybox/stats_rows.h): ./ArkeyanToyboxStatsRowsTest
 add_executable(ArkeyanToyboxStatsRowsTest host/toybox/stats_rows_test.cpp)
 target_include_directories(ArkeyanToyboxStatsRowsTest PRIVATE .)

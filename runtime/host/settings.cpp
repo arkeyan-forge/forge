@@ -282,7 +282,7 @@ namespace
         // pad_<button>=<button>|none: the pad button `button` does the job of the named one.
         bool Pad(const std::string& source, const std::string& button, const std::string& value)
         {
-            const int from = PadButtonIndex(button), to = PadButtonIndex(value);
+            const int from = PadSourceIndex(button), to = PadButtonIndex(value);
             if (from < 0)
             {
                 warnings.push_back(fmt::format("{}: no pad button \"{}\"; ignored", source, button));
@@ -839,9 +839,9 @@ std::string SettingsHelp(const char* program)
         program);
     for (const KeyAction& action : g_keyActions)
         text += fmt::format("  {:<12} {}\n", action.name, action.defaultKey);
-    text += "(Escape also works as back.)\n\nPad buttons for --pad:";
-    for (const char* button : g_padButtons)
-        text += fmt::format(" {}", button);
+    text += "(Escape also works as back.)\n\nPad sources for --pad:";
+    for (int source = 0; source < PadSourceCount; source++)
+        text += fmt::format(" {}", PadSourceName(source));
     text += "\n";
     return text;
 }
@@ -853,9 +853,9 @@ std::string DescribeSettings(const RuntimeSettings& s)
         if (s.keys[i] != g_keyActions[i].defaultKey)
             keys += fmt::format("{}{}={}", keys.empty() ? "" : ",", g_keyActions[i].name, s.keys[i]);
     std::string padDescription;
-    for (int i = 0; i < PadButtonCount; i++)
-        if (s.padMap.target[i] != i)
-            padDescription += fmt::format("{}{}->{}", padDescription.empty() ? ", pad " : ",", g_padButtons[i],
+    for (int i = 0; i < PadSourceCount; i++)
+        if (s.padMap.target[i] != PadMap::DefaultTarget(i))
+            padDescription += fmt::format("{}{}->{}", padDescription.empty() ? ", pad " : ",", PadSourceName(i),
                 s.padMap.target[i] < 0 ? "none" : g_padButtons[s.padMap.target[i]]);
     if (s.rumble[0] != "normal" || s.rumble[1] != "normal")
         padDescription += fmt::format(", rumble {}/{}", s.rumble[0], s.rumble[1]);

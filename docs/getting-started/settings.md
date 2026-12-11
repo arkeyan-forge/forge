@@ -236,6 +236,9 @@ or triggers on the keyboard.)
   presses it all the way. The sticks' axes are not remapped. Each game has its own lines (`[ssa.input]`, `[giants.input]`,
   `[swapforce.input]`, `[trapteam.input]`), edited on the game's settings page, Controller tab. The log's `[settings]` line says
   `pad rb->b`.
+  SDL rear paddles can also be remap sources: `right_paddle1`, `left_paddle1`, `right_paddle2` and
+  `left_paddle2`. They start unassigned. For example, `pad_left_paddle1=a` makes the upper left paddle send A.
+  The controller or its active layout must expose the paddle to SDL as a distinct button.
 - **Trap Team LB**: the runtime's Commands page offers LB alongside Y (Attack 3) and RB (Attack 2), for both
   keyboard and controller binding. The default keyboard key is Q; `[trapteam.input] key_lb=R` binds it to R.
   `pad_a=lb` makes the physical A send LB; a swap also needs `pad_lb=a`. Normal LB reaches the game as `0x0100`.
