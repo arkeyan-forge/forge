@@ -1,84 +1,165 @@
 diff --git a/XenonRecomp/recompiler.cpp b/XenonRecomp/recompiler.cpp
-index 40d1a99..820fa3b 100644
+index 40d1a99..51463b1 100644
 --- a/XenonRecomp/recompiler.cpp
 +++ b/XenonRecomp/recompiler.cpp
-@@ -370,6 +370,19 @@ bool Recompiler::Recompile(
-             return "env";
-         };
+@@ -959,12 +959,12 @@ bool Recompiler::Recompile(
  
-+    // An invalid operation gives the console's default NaN, positive; x86 makes it negative, arm64 positive. A floating
-+    // point register reaches memory only through these stores: storing the console's sign keeps two machines equal.
-+    auto storedDouble = [&](size_t index)
-+        {
-+            return fmt::format("({0}.u64 == 0xFFF8000000000000ull ? 0x7FF8000000000000ull : {0}.u64)", f(index));
-+        };
+     case PPC_INST_FADD:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = {}.f64 + {}.f64;", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]));
++        println("\t{0}.f64 = PPCInvalidNan({1}.f64 + {2}.f64, {1}.f64, {2}.f64);", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]));
+         break;
+ 
+     case PPC_INST_FADDS:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = double(float({}.f64 + {}.f64));", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]));
++        println("\t{0}.f64 = PPCInvalidNan(double(float({1}.f64 + {2}.f64)), {1}.f64, {2}.f64);", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]));
+         break;
+ 
+     case PPC_INST_FCFID:
+@@ -994,22 +994,22 @@ bool Recompiler::Recompile(
+ 
+     case PPC_INST_FDIV:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = {}.f64 / {}.f64;", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]));
++        println("\t{0}.f64 = PPCInvalidNan({1}.f64 / {2}.f64, {1}.f64, {2}.f64);", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]));
+         break;
+ 
+     case PPC_INST_FDIVS:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = double(float({}.f64 / {}.f64));", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]));
++        println("\t{0}.f64 = PPCInvalidNan(double(float({1}.f64 / {2}.f64)), {1}.f64, {2}.f64);", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]));
+         break;
+ 
+     case PPC_INST_FMADD:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = {}.f64 * {}.f64 + {}.f64;", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]), f(insn.operands[3]));
++        println("\t{0}.f64 = PPCInvalidNan({1}.f64 * {2}.f64 + {3}.f64, {1}.f64, {2}.f64, {3}.f64);", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]), f(insn.operands[3]));
+         break;
+ 
+     case PPC_INST_FMADDS:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = double(float({}.f64 * {}.f64 + {}.f64));", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]), f(insn.operands[3]));
++        println("\t{0}.f64 = PPCInvalidNan(double(float({1}.f64 * {2}.f64 + {3}.f64)), {1}.f64, {2}.f64, {3}.f64);", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]), f(insn.operands[3]));
+         break;
+ 
+     case PPC_INST_FMR:
+@@ -1019,22 +1019,22 @@ bool Recompiler::Recompile(
+ 
+     case PPC_INST_FMSUB:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = {}.f64 * {}.f64 - {}.f64;", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]), f(insn.operands[3]));
++        println("\t{0}.f64 = PPCInvalidNan({1}.f64 * {2}.f64 - {3}.f64, {1}.f64, {2}.f64, {3}.f64);", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]), f(insn.operands[3]));
+         break;
+ 
+     case PPC_INST_FMSUBS:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = double(float({}.f64 * {}.f64 - {}.f64));", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]), f(insn.operands[3]));
++        println("\t{0}.f64 = PPCInvalidNan(double(float({1}.f64 * {2}.f64 - {3}.f64)), {1}.f64, {2}.f64, {3}.f64);", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]), f(insn.operands[3]));
+         break;
+ 
+     case PPC_INST_FMUL:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = {}.f64 * {}.f64;", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]));
++        println("\t{0}.f64 = PPCInvalidNan({1}.f64 * {2}.f64, {1}.f64, {2}.f64);", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]));
+         break;
+ 
+     case PPC_INST_FMULS:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = double(float({}.f64 * {}.f64));", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]));
++        println("\t{0}.f64 = PPCInvalidNan(double(float({1}.f64 * {2}.f64)), {1}.f64, {2}.f64);", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]));
+         break;
+ 
+     case PPC_INST_FNABS:
+@@ -1049,17 +1049,17 @@ bool Recompiler::Recompile(
+ 
+     case PPC_INST_FNMADDS:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = double(float(-({}.f64 * {}.f64 + {}.f64)));", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]), f(insn.operands[3]));
++        println("\t{0}.f64 = PPCInvalidNan(double(float(PPCNegateNumber({1}.f64 * {2}.f64 + {3}.f64))), {1}.f64, {2}.f64, {3}.f64);", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]), f(insn.operands[3]));
+         break;
+ 
+     case PPC_INST_FNMSUB:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = -({}.f64 * {}.f64 - {}.f64);", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]), f(insn.operands[3]));
++        println("\t{0}.f64 = PPCInvalidNan(PPCNegateNumber({1}.f64 * {2}.f64 - {3}.f64), {1}.f64, {2}.f64, {3}.f64);", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]), f(insn.operands[3]));
+         break;
+ 
+     case PPC_INST_FNMSUBS:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = double(float(-({}.f64 * {}.f64 - {}.f64)));", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]), f(insn.operands[3]));
++        println("\t{0}.f64 = PPCInvalidNan(double(float(PPCNegateNumber({1}.f64 * {2}.f64 - {3}.f64))), {1}.f64, {2}.f64, {3}.f64);", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]), f(insn.operands[3]));
+         break;
+ 
+     case PPC_INST_FRES:
+@@ -1074,7 +1074,7 @@ bool Recompiler::Recompile(
+ 
+     case PPC_INST_FRSQRTE:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = 1.0 / sqrt({}.f64);", f(insn.operands[0]), f(insn.operands[1]));
++        println("\t{0}.f64 = PPCInvalidNan(1.0 / sqrt({1}.f64), {1}.f64);", f(insn.operands[0]), f(insn.operands[1]));
+         break;
+ 
+     case PPC_INST_FSEL:
+@@ -1084,22 +1084,22 @@ bool Recompiler::Recompile(
+ 
+     case PPC_INST_FSQRT:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = sqrt({}.f64);", f(insn.operands[0]), f(insn.operands[1]));
++        println("\t{0}.f64 = PPCInvalidNan(sqrt({1}.f64), {1}.f64);", f(insn.operands[0]), f(insn.operands[1]));
+         break;
+ 
+     case PPC_INST_FSQRTS:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = double(float(sqrt({}.f64)));", f(insn.operands[0]), f(insn.operands[1]));
++        println("\t{0}.f64 = PPCInvalidNan(double(float(sqrt({1}.f64))), {1}.f64);", f(insn.operands[0]), f(insn.operands[1]));
+         break;
+ 
+     case PPC_INST_FSUB:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = {}.f64 - {}.f64;", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]));
++        println("\t{0}.f64 = PPCInvalidNan({1}.f64 - {2}.f64, {1}.f64, {2}.f64);", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]));
+         break;
+ 
+     case PPC_INST_FSUBS:
+         printSetFlushMode(false);
+-        println("\t{}.f64 = double(float({}.f64 - {}.f64));", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]));
++        println("\t{0}.f64 = PPCInvalidNan(double(float({1}.f64 - {2}.f64)), {1}.f64, {2}.f64);", f(insn.operands[0]), f(insn.operands[1]), f(insn.operands[2]));
+         break;
+ 
+     case PPC_INST_LBZ:
+diff --git a/XenonUtils/ppc_context.h b/XenonUtils/ppc_context.h
+index f0e049c..3410599 100644
+--- a/XenonUtils/ppc_context.h
++++ b/XenonUtils/ppc_context.h
+@@ -523,6 +523,30 @@ struct alignas(0x40) PPCContext
+ #endif
+ };
+ 
++// An invalid operation (inf - inf, 0 * inf, sqrt(-1)) gives the default NaN: positive on the console and on arm64,
++// negative on x86. Fixed on the result, not on a store: a floating point register may hold integer bits. A NaN input
++// propagates as it is, whatever its sign.
++template <typename... Inputs>
++inline double PPCInvalidNan(double result, Inputs... inputs)
++{
++#if defined(__x86_64__) || defined(_M_X64)
++    uint64_t bits;
++    memcpy(&bits, &result, sizeof(bits));
++    if (bits == 0xFFF8000000000000ull && !(... || (inputs != inputs)))
++    {
++        bits = 0x7FF8000000000000ull;
++        memcpy(&result, &bits, sizeof(bits));
++    }
++#endif
++    return result;
++}
 +
-+    auto printStoredSingle = [&](size_t index)
-+        {
-+            println("\t{}.f32 = float({}.f64);", temp(), f(index));
-+            println("\tif ({0}.u32 == 0xFFC00000) {0}.u32 = 0x7FC00000;", temp());
-+        };
++// fnmadd and fnmsub negate a number only: a NaN keeps its sign.
++inline double PPCNegateNumber(double value)
++{
++    return value != value ? value : -value;
++}
 +
-     auto ea = [&]()
-         {
-             localVariables.ea = true;
-@@ -1716,13 +1729,13 @@ bool Recompiler::Recompile(
-         print("{}", mmioStore() ? "\tPPC_MM_STORE_U64(" : "\tPPC_STORE_U64(");
-         if (insn.operands[2] != 0)
-             print("{}.u32 + ", r(insn.operands[2]));
--        println("{}, {}.u64);", int32_t(insn.operands[1]), f(insn.operands[0]));
-+        println("{}, {});", int32_t(insn.operands[1]), storedDouble(insn.operands[0]));
-         break;
- 
-     case PPC_INST_STFDU:
-         printSetFlushMode(false);
-         println("\t{} = {} + {}.u32;", ea(), int32_t(insn.operands[1]), r(insn.operands[2]));
--        println("\tPPC_STORE_U64({}, {}.u64);", ea(), f(insn.operands[0]));
-+        println("\tPPC_STORE_U64({}, {});", ea(), storedDouble(insn.operands[0]));
-         println("\t{}.u32 = {};", r(insn.operands[2]), ea());
-         break;
- 
-@@ -1731,7 +1744,7 @@ bool Recompiler::Recompile(
-         print("{}", mmioStore() ? "\tPPC_MM_STORE_U64(" : "\tPPC_STORE_U64(");
-         if (insn.operands[1] != 0)
-             print("{}.u32 + ", r(insn.operands[1]));
--        println("{}.u32, {}.u64);", r(insn.operands[2]), f(insn.operands[0]));
-+        println("{}.u32, {});", r(insn.operands[2]), storedDouble(insn.operands[0]));
-         break;
- 
-     case PPC_INST_STFIWX:
-@@ -1744,7 +1757,7 @@ bool Recompiler::Recompile(
- 
-     case PPC_INST_STFS:
-         printSetFlushMode(false);
--        println("\t{}.f32 = float({}.f64);", temp(), f(insn.operands[0]));
-+        printStoredSingle(insn.operands[0]);
-         print("{}", mmioStore() ? "\tPPC_MM_STORE_U32(" : "\tPPC_STORE_U32(");
-         if (insn.operands[2] != 0)
-             print("{}.u32 + ", r(insn.operands[2]));
-@@ -1754,7 +1767,7 @@ bool Recompiler::Recompile(
-     case PPC_INST_STFSU:
-         printSetFlushMode(false);
-         println("\t{} = {} + {}.u32;", ea(), int32_t(insn.operands[1]), r(insn.operands[2]));
--        println("\t{}.f32 = float({}.f64);", temp(), f(insn.operands[0]));
-+        printStoredSingle(insn.operands[0]);
-         println("\tPPC_STORE_U32({}, {}.u32);", ea(), temp());
-         println("\t{}.u32 = {};", r(insn.operands[2]), ea());
-         break;
-@@ -1762,14 +1775,14 @@ bool Recompiler::Recompile(
-     case PPC_INST_STFSUX:
-         printSetFlushMode(false);
-         println("\t{} = {}.u32 + {}.u32;", ea(), r(insn.operands[1]), r(insn.operands[2]));
--        println("\t{}.f32 = float({}.f64);", temp(), f(insn.operands[0]));
-+        printStoredSingle(insn.operands[0]);
-         println("\tPPC_STORE_U32({}, {}.u32);", ea(), temp());
-         println("\t{}.u32 = {};", r(insn.operands[1]), ea());
-         break;
- 
-     case PPC_INST_STFSX:
-         printSetFlushMode(false);
--        println("\t{}.f32 = float({}.f64);", temp(), f(insn.operands[0]));
-+        printStoredSingle(insn.operands[0]);
-         print("{}", mmioStore() ? "\tPPC_MM_STORE_U32(" : "\tPPC_STORE_U32(");
-         if (insn.operands[1] != 0)
-             print("{}.u32 + ", r(insn.operands[1]));
+ #ifdef PPC_CONFIG_PAIRED_SINGLES
+ // The 750CL's quantized loads and stores. A GQR gives the type and the scale of each direction, the load's in its upper
+ // half: type 0 is a float, 4 u8, 5 u16, 6 s8, 7 s16 (1-3 are reserved, read here as a float); an integer is divided by
