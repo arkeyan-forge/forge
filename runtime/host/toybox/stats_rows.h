@@ -1,46 +1,98 @@
 #pragma once
 
-// The Skylander Stats screen's rows and the order Up and Down walk them: a swapper adds its bottom's upgrades after the
-// top's. Plain C++, so a test can drive it (ArkeyanToyboxStatsRowsTest).
-#include <algorithm>
-#include <array>
-#include <span>
+// The Edit screen's rows, in the order Up and Down walk them, as Arkeyan Launcher's Edit: what the figure has decides
+// which rows it shows, its upgrades inline (a swapper's bottom's after the top's). Plain C++, so a test can drive it
+// (ArkeyanToyboxStatsRowsTest).
+#include <cstdint>
+#include <vector>
 
 namespace toybox::stats_rows
 {
-    enum Row : int
+    enum class Row
     {
+        Label, // the name in the lists
         Nickname,
-        Hat,
         Level,
         Experience,
         Gold,
-        PlayTime,
+        Hat,
         HeroPoints,
         Heroic,
-        Upgrades, // a swapper's top's
+        Villain, // a trap's
+        Evolved,
+        Captured, // a racing trophy's villain `index`
+        SwapHalves,
+        AllUpgrades, // the upgrades block's All (`index` 0: the top's, 1: the bottom's)
+        NoUpgrades, // ...and None, beside it
+        Upgrade, // the top's (or the figure's) upgrade `index`
+        BottomUpgrade, // a swapper's bottom's upgrade `index`
         Cancel,
         Save,
-        BottomUpgrades, // a swapper only: a bottom keeps its own upgrades, the top carries the rest
     };
 
-    inline std::span<const int> Order(bool swapper)
+    struct Item
     {
-        static constexpr std::array<int, 11> Plain = { Nickname, Hat, Level, Experience, Gold, PlayTime, HeroPoints,
-            Heroic, Upgrades, Cancel, Save };
-        static constexpr std::array<int, 12> Swapper = { Nickname, Hat, Level, Experience, Gold, PlayTime, HeroPoints,
-            Heroic, Upgrades, BottomUpgrades, Cancel, Save };
-        return swapper ? std::span<const int>(Swapper) : std::span<const int>(Plain);
+        Row row = Row::Label;
+        int index = 0;
+        bool operator==(const Item&) const = default;
+    };
+
+    // What the figure has.
+    struct Shape
+    {
+        bool progress = false; // a character: nickname to hero points
+        bool heroic = false; // ...and Heroic Challenges: the running game has them
+        bool trap = false; // a trap that holds villains
+        int captured = 0; // a racing trophy's villains
+        bool swapHalf = false; // a swapper's top or bottom
+        // The upgrades by their index in the table, in the order shown (group by group).
+        std::vector<int> upgrades, bottomUpgrades;
+    };
+
+    inline std::vector<Item> Rows(const Shape& shape)
+    {
+        std::vector<Item> rows{ { Row::Label } };
+        if (shape.progress)
+            for (Row row : { Row::Nickname, Row::Level, Row::Experience, Row::Gold, Row::Hat, Row::HeroPoints })
+                rows.push_back({ row });
+        if (shape.progress && shape.heroic)
+            rows.push_back({ Row::Heroic });
+        if (shape.trap)
+            rows.insert(rows.end(), { { Row::Villain }, { Row::Evolved } });
+        for (int i = 0; i < shape.captured; i++)
+            rows.push_back({ Row::Captured, i });
+        if (shape.swapHalf)
+            rows.push_back({ Row::SwapHalves });
+        // Each block led by All and None, as the launcher's.
+        if (!shape.upgrades.empty())
+            rows.insert(rows.end(), { { Row::AllUpgrades, 0 }, { Row::NoUpgrades, 0 } });
+        for (int i : shape.upgrades)
+            rows.push_back({ Row::Upgrade, i });
+        if (!shape.bottomUpgrades.empty())
+            rows.insert(rows.end(), { { Row::AllUpgrades, 1 }, { Row::NoUpgrades, 1 } });
+        for (int i : shape.bottomUpgrades)
+            rows.push_back({ Row::BottomUpgrade, i });
+        rows.insert(rows.end(), { { Row::Cancel }, { Row::Save } });
+        return rows;
     }
 
-    // The row `by` steps (+1 Down, -1 Up) from `row`, round the ends; a row the screen does not show goes to the first.
-    inline int Step(int row, int by, bool swapper)
+    // A number the player can type (A opens the keyboard in digits) as well as step.
+    inline bool Typed(Row row)
     {
-        std::span<const int> order = Order(swapper);
-        auto at = std::find(order.begin(), order.end(), row);
-        if (at == order.end())
-            return order.front();
-        int count = int(order.size()), index = int(at - order.begin());
-        return order[size_t(((index + by) % count + count) % count)];
+        return row == Row::Level || row == Row::Experience || row == Row::Gold || row == Row::HeroPoints ||
+               row == Row::Heroic;
+    }
+
+    // Left / Right held: how many steps one repeat makes, after `repeats` repeats in a row.
+    inline int Faster(int repeats) { return repeats < 8 ? 1 : repeats < 24 ? 10 : 100; }
+
+    // The Heroic Challenges count kept as its bits: the first `count` challenges done (the games count the bits).
+    inline uint32_t HeroicBits(int count) { return count >= 32 ? 0xFFFFFFFFu : count <= 0 ? 0 : (1u << count) - 1; }
+    inline int HeroicCount(uint32_t bits)
+    {
+        int count = 0;
+        for (; bits != 0; bits &= bits - 1)
+            count++;
+        return count;
     }
 }

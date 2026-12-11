@@ -331,13 +331,21 @@ int main()
     g_calls.clear();
     PickSection(model, model.add, 2);
     check(model.add.scroll == model.add.HeaderY(2) && g_calls == std::vector<std::string>{ "focus add=16" });
-    // A tap on a B hint (a touch screen's only way back) runs Back, as the pad's B does.
-    g_hits.clear();
-    g_calls.clear();
-    AddHit({ 400, 600 }, { 480, 640 }, [] { g_hintBack = true; });
-    Click(model, 420, 620, 1, false);
-    check(g_calls == std::vector<std::string>{ "run=" + std::to_string(int(Command::Back)) } && !g_hintBack);
-    printf("%d checks, %d failures\n", 55, failures);
+    // A tap on a hint runs its button's command, as the pad does: B (a touch screen's only way back), A, X.
+    for (char button : { 'B', 'A', 'X' })
+    {
+        g_hits.clear();
+        g_calls.clear();
+        const Command command = HintCommand(button);
+        AddHit({ 400, 600 }, { 480, 640 }, [command] { g_hintCommand = command; });
+        Click(model, 420, 620, 1, false);
+        check(g_calls == std::vector<std::string>{ "run=" + std::to_string(int(command)) } &&
+              g_hintCommand == Command::None);
+    }
+    check(HintCommand('B') == Command::Back && HintCommand('A') == Command::Accept &&
+          HintCommand('X') == Command::Options && HintCommand('Y') == Command::View &&
+          HintCommand('S') == Command::Start && HintCommand('V') == Command::None);
+    printf("%d checks, %d failures\n", 58, failures);
     puts(failures
              ? "FAIL: menu pointer and click"
              : "PASS: menu/Settings/rail/card/Commands hover and click, blocked and outside hits, hover focus, Add "

@@ -7,6 +7,7 @@
 #include "host/toybox/arrival.h"
 #include "host/toybox/look.h"
 #include "host/toybox/retake.h"
+#include "host/toybox/sheet.h"
 #include "host/toybox/stats_rows.h"
 #include "host/toybox/swap_halves.h"
 #include "host/toybox/trap_villain.h"
@@ -35,32 +36,7 @@ namespace toybox
         constexpr uint64_t HoldTime = Second;         // reset, delete: A held
         constexpr uint64_t PinHoldTime = 600'000'000; // wheel: X held on a place
 
-        // The Figure page's actions: the main ones, then More (the others) and Details (the file, the toy's numbers).
-        enum class Action
-        {
-            PutOn,
-            TakeOff,
-            Unlock,
-            Villain, // a trap: the villain it holds (Left / Right choose, A puts it in)
-            Evolved, // ...and whether that villain is evolved
-            Captured0, // a racing trophy: whether it captured its first racing villain (A flips it)
-            Captured1,
-            Captured2,
-            Captured3,
-            EditStats,
-            ChangeHalf,
-            Rename,
-            Favourite,
-            Wheel,
-            Pin,
-            Duplicate,
-            BackUp,
-            Restore,
-            Reset,
-            Delete,
-            More,
-            Details
-        };
+        using sheet::Action;
 
         std::string FileName(const std::string& path) { return path.substr(path.find_last_of("/\\") + 1); }
 
@@ -72,8 +48,6 @@ namespace toybox
                 return 0;
             return std::min<size_t>(f.toy->racingVillains.size(), figures::TrophyVillainCount);
         }
-        bool IsCaptured(Action action) { return action >= Action::Captured0 && action <= Action::Captured3; }
-        int CapturedIndex(Action action) { return int(action) - int(Action::Captured0); }
 
         bool PlayerSeat(const SeatState& s) { return collection::IsPlayerSeat(s.seat); }
 
@@ -294,7 +268,7 @@ namespace toybox
 
     void Model::Close()
     {
-        if ((screen == Screen::Stats || screen == Screen::Upgrades) && stats.Changed())
+        if ((screen == Screen::Stats || screen == Screen::Pick) && stats.Changed())
             SaveStats();
         if (screen == Screen::Creation && creation.dirty)
             SaveCreation();
@@ -1839,7 +1813,7 @@ namespace toybox
         case Screen::Backups: RunBackups(command); break;
         case Screen::Stats: RunStats(command); break;
         case Screen::Creation: RunCreation(command); break;
-        case Screen::Upgrades: RunUpgrades(command); break;
+        case Screen::Pick: RunPick(command); break;
         case Screen::Add: RunAdd(command); break;
         case Screen::Name: RunName(command); break;
         case Screen::Manage: RunManage(command); break;
@@ -2325,6 +2299,11 @@ namespace toybox
             m_dirty = true;
             return;
         }
+        if (screen == Screen::Stats && utf8.size() == 1 && utf8[0] >= '0' && utf8[0] <= '9')
+        {
+            OpenNumber(utf8);
+            return;
+        }
         if (screen == Screen::Home && OwnsAnything() && !utf8.empty() && !(utf8 == " " && search.empty()))
         {
             filtersOpen = false;
@@ -2598,42 +2577,21 @@ namespace toybox
 
     namespace
     {
-        // Three main actions (put on, edit, favourite), as Arkeyan Launcher's figure sheet; the rest behind More.
+        // The sheet's lines (sheet.h): the main actions or More's.
         std::vector<Action> ActionsFor(const Model& model, const Figure& f)
         {
-            std::vector<Action> actions;
-            if (model.figureMore)
-            {
-                if (KeepsProgress(f))
-                    actions.push_back(Action::Rename);
-                for (Action a :
-                    { Action::Pin, Action::Duplicate, Action::BackUp, Action::Restore, Action::Reset, Action::Delete })
-                    actions.push_back(a);
-                if (!KeepsProgress(f))
-                    std::erase(actions, Action::Reset);
-                return actions;
-            }
-            if (!model.realPortal)
-                actions.push_back(Action::PutOn);
-            if (!model.realPortal && model.SeatOf(f.path) >= 0)
-                actions.push_back(Action::TakeOff);
-            if (f.lock.Busy())
-                actions.push_back(Action::Unlock);
-            if (!model.TrapVillainsOf(f).empty())
-            {
-                actions.push_back(Action::Villain);
-                actions.push_back(Action::Evolved);
-            }
-            for (size_t i = 0; i < CapturedRows(f); i++)
-                actions.push_back(Action(int(Action::Captured0) + int(i)));
-            actions.push_back(KeepsProgress(f) ? Action::EditStats : Action::Rename);
-            if (f.IsSwapTop() || f.IsSwapBottom())
-                actions.push_back(Action::ChangeHalf);
-            if (model.WheelPossible(f))
-                actions.push_back(Action::Wheel);
-            for (Action a : { Action::Favourite, Action::More, Action::Details })
-                actions.push_back(a);
-            return actions;
+            const sheet::Facts facts{ !model.realPortal, f.lock.Busy(), KeepsProgress(f), model.WheelPossible(f),
+                f.toy != nullptr && f.toy->category == Category::CreationCrystal };
+            return model.figureMore ? sheet::More(facts) : sheet::Main(facts);
+        }
+
+        // Put on the portal's lines: the places that take it, the one it is on.
+        std::vector<sheet::Place> PlacesFor(const Model& model, const Figure& f)
+        {
+            std::vector<bool> takes;
+            for (int i = 0; i < int(model.seats.size()); i++)
+                takes.push_back(model.Refuses(i, f.path) == puton::Refusal::None);
+            return sheet::Places(takes, model.SeatOf(f.path));
         }
     }
 
@@ -2643,7 +2601,7 @@ namespace toybox
             return;
         figure = index;
         figureAction = 0;
-        figureMore = false;
+        figureMore = figureSeats = false;
         trapPick = 0;
         screen = Screen::Figure;
         m_dirty = true;
@@ -2655,6 +2613,19 @@ namespace toybox
         if (figure < 0 || figure >= int(figures.size()))
             return lines;
         const Figure& f = figures[figure];
+        if (figureSeats)
+        {
+            for (const sheet::Place& place : PlacesFor(*this, f))
+            {
+                const Figure* on = place.seat >= 0 ? SeatFigure(place.seat) : nullptr;
+                lines.push_back(place.seat < 0 ? std::string(L("Take it off", "La retirer"))
+                                : place.here   ? SeatLabel(place.seat) + "\t" + L("on it now", "posée ici")
+                                : on != nullptr && on->path != f.path
+                                    ? SeatLabel(place.seat) + "\t" + L("replaces ", "remplace ") + FigureName(*on)
+                                    : SeatLabel(place.seat));
+            }
+            return lines;
+        }
         std::string busy =
             f.lock.Busy() ? std::string(L("in use by ", "utilisée par ")) + LockOwner(f.lock) : std::string();
         for (Action a : ActionsFor(*this, f))
@@ -2663,85 +2634,32 @@ namespace toybox
             {
             case Action::PutOn:
             {
-                const Figure* on = SeatFigure(seat);
-                std::string line = L("Put on ", "Poser en ") + SeatLabel(seat) + "\t";
-                if (on != nullptr && on->path != f.path)
-                    line += L("replaces ", "remplace ") + FigureName(*on);
-                lines.push_back(line);
+                const int on = SeatOf(f.path);
+                lines.push_back(std::string(L("Put on the portal", "Poser sur le portail")) + "\t" +
+                                (on >= 0 ? L("on ", "en ") + SeatLabel(on) : L("choose a place", "choisir une place")));
                 break;
             }
-            case Action::TakeOff:
-                lines.push_back(std::string(L("Take off ", "Retirer de ")) + SeatLabel(SeatOf(f.path)));
-                break;
             case Action::Unlock:
                 lines.push_back(std::string(L("It is not in use any more", "Elle n'est plus utilisée")) + "\t" + busy);
                 break;
-            case Action::Villain:
+            case Action::Edit:
             {
-                uint8_t pick = TrapPick();
-                const collection::Villain* chosen = nullptr;
-                for (const collection::Villain* villain : TrapVillainsOf(f))
-                    if (VillainId(*villain) == pick)
-                        chosen = villain;
-                std::string hint = chosen == nullptr
-                                       ? L("none: left / right to choose", "aucun : gauche / droite pour choisir")
-                                   : pick != f.stats.villain
-                                       ? chosen->name + L(" · A: put it in the trap", " · A : le mettre dans le piège")
-                                       : chosen->name;
-                lines.push_back(std::string(L("Villain", "Méchant")) + "\t" + (busy.empty() ? hint : busy));
-                break;
-            }
-            case Action::Evolved:
+                const bool crystal = f.toy != nullptr && f.toy->category == Category::CreationCrystal;
                 lines.push_back(
-                    std::string(L("Evolved", "Évolué")) + "\t" +
-                    (!busy.empty()               ? busy
-                        : f.stats.villain == 0   ? L("choose a villain first", "choisissez d'abord un méchant")
-                        : f.stats.villainEvolved ? L("on: its evolved look", "oui : son apparence évoluée")
-                                                 : L("off", "non")));
-                break;
-            case Action::Captured0:
-            case Action::Captured1:
-            case Action::Captured2:
-            case Action::Captured3:
-            {
-                const int bit = CapturedIndex(a);
-                const Toy* villain = Catalogue::Get().Find(f.toy->racingVillains[size_t(bit)]);
-                const bool captured = (figures::TrophyVillains(f.stats) >> bit & 1) != 0;
-                lines.push_back((villain != nullptr ? villain->name : std::string("?")) + "\t" +
-                                (!busy.empty() ? busy
-                                    : captured ? L("captured: races in Racing", "capturé : court en mode Course")
-                                               : L("not captured", "pas capturé")));
+                    std::string(L("Edit", "Modifier")) + "\t" +
+                    (!busy.empty()         ? busy
+                        : crystal          ? L("the creation: name, class, level, parts, colours",
+                                                 "la création : nom, classe, niveau, pièces, couleurs")
+                        : KeepsProgress(f) ? L("level, gold, hat, upgrades", "niveau, or, chapeau, améliorations")
+                        : !TrapVillainsOf(f).empty() ? L("name, villain", "nom, méchant")
+                        : CapturedRows(f) > 0        ? L("name, captured villains", "nom, méchants capturés")
+                                                     : L("the name in the lists", "le nom dans les listes")));
                 break;
             }
-            case Action::EditStats:
-                lines.push_back(std::string(L("Edit", "Modifier")) + "\t" +
-                                (!busy.empty() ? busy
-                                    : f.toy != nullptr && f.toy->category == Category::CreationCrystal
-                                        ? L("the creation: name, class, level, parts, colours",
-                                              "la création : nom, classe, niveau, pièces, couleurs")
-                                        : L("level, gold, nickname", "niveau, or, surnom")));
-                break;
-            case Action::ChangeHalf:
-                lines.push_back(std::string(L("Swap halves", "Changer les moitiés")) + "\t" +
-                                (!busy.empty() ? busy
-                                    : SeatOf(f.path) >= 0 || (!f.partner.empty() && SeatOf(PathOf(f.partner)) >= 0)
-                                        ? L("take it off the seat first", "retirez-la d'abord de sa place")
-                                        : L("mix the top and the bottom", "mélanger le haut et le bas")));
-                break;
-            case Action::Rename:
-                lines.push_back(std::string(L("Rename", "Renommer")) + "\t" +
-                                (busy.empty() ? L("the name in the lists", "le nom dans les listes") : busy));
-                break;
             case Action::Favourite:
                 lines.push_back(f.favourite ? std::string(L("Favourite", "Favori")) + "\t" +
                                                   L("on: shown first", "oui : en premier")
                                             : std::string(L("Add to favourites", "Ajouter aux favoris")));
-                break;
-            case Action::Wheel:
-                lines.push_back(collection::OnWheel(game, f.file)
-                                    ? std::string(L("On the wheel", "Sur la roue")) + "\t" +
-                                          L("on: A takes it off", "oui : A la retire")
-                                    : std::string(L("Add to the wheel", "Ajouter à la roue")));
                 break;
             case Action::More:
                 lines.push_back(std::string(L("More…", "Plus…")) + "\t" + L("other actions", "autres actions"));
@@ -2749,7 +2667,17 @@ namespace toybox
             case Action::Details:
                 lines.push_back(figureDetails ? L("Hide the details", "Masquer les détails") : L("Details", "Détails"));
                 break;
-            case Action::Pin: lines.push_back(L("Pin to the wheel…", "Épingler sur la roue…")); break;
+            case Action::Wheel:
+                lines.push_back(collection::OnWheel(game, f.file)
+                                    ? std::string(L("On the wheel", "Sur la roue")) + "\t" +
+                                          L("on: A takes it off", "oui : A la retire")
+                                    : std::string(L("Add to the wheel…", "Ajouter à la roue…")) + "\t" +
+                                          L("choose its place", "choisir sa place"));
+                break;
+            case Action::Rename:
+                lines.push_back(std::string(L("Rename", "Renommer")) + "\t" +
+                                (busy.empty() ? L("the name in the lists", "le nom dans les listes") : busy));
+                break;
             case Action::Duplicate: lines.push_back(L("Duplicate", "Dupliquer")); break;
             case Action::BackUp: lines.push_back(L("Back up now", "Sauvegarder maintenant")); break;
             case Action::Restore:
@@ -2776,7 +2704,28 @@ namespace toybox
 
     std::vector<const collection::Villain*> Model::TrapVillainsOf(const Figure& f) const
     {
-        return TrapVillains(Catalogue::Get().FindGame(game), f);
+        // Trap Team's table in Trap Team; in a later game that reads traps, the catalogue's table (the one game with one).
+        const Catalogue& catalogue = Catalogue::Get();
+        if (const collection::Game* running = catalogue.FindGame(game);
+            running != nullptr && !running->villains.empty())
+            return TrapVillains(running, f);
+        if (!catalogue.Accepts(game, f.type))
+            return {};
+        for (const collection::Game& g : catalogue.Games())
+            if (!g.villains.empty())
+                return TrapVillains(&g, f);
+        return {};
+    }
+
+    std::string Model::VillainPicture(const collection::Villain& villain, bool captured) const
+    {
+        if (std::string path = collection::VillainPicturePath(game, villain, captured); !path.empty())
+            return path;
+        for (const collection::Game& g : Catalogue::Get().Games())
+            if (!g.villains.empty())
+                if (std::string path = collection::VillainPicturePath(g.id, villain, captured); !path.empty())
+                    return path;
+        return {};
     }
 
     uint8_t Model::TrapPick() const
@@ -2787,15 +2736,26 @@ namespace toybox
 
     void Model::PickTrapVillain(uint8_t id)
     {
-        std::vector<Action> actions = ActionsFor(*this, figures[figure]);
-        auto row = std::find(actions.begin(), actions.end(), Action::Villain);
-        if (row == actions.end())
-            return;
-        figureAction = int(row - actions.begin());
         trapPick = id;
         if (id != figures[figure].stats.villain)
-            DoFigureAction(figureAction);
+            AcceptVillain();
         m_dirty = true;
+    }
+
+    // A puts the chosen villain in; with nothing new chosen, it shows the next one (A again puts it in).
+    void Model::AcceptVillain()
+    {
+        const Figure& f = figures[figure];
+        if (TrapPick() == 0 || TrapPick() == f.stats.villain)
+        {
+            trapPick = StepVillain(TrapVillainsOf(f), TrapPick(), 1);
+            return;
+        }
+        figures::TrapStats held;
+        FigureData tag;
+        bool evolved = LoadFigure(f.path, tag) && figures::ReadTrapStats(tag, held) == figures::AreaState::Valid &&
+                       KeptEvolved(held, TrapPick());
+        PutVillain(TrapPick(), evolved);
     }
 
     // The trap's villain written (collection::SetTrapVillain). On the emulated portal the trap is lifted and put back
@@ -2829,7 +2789,7 @@ namespace toybox
             evolved ? " evolved" : "", done ? (slot >= 0 ? ", lifted and put back" : "") : " not written");
         trapPick = 0;
         Reload();
-        figure = FindFigure(path);
+        figure = stats.figure = FindFigure(path);
         BuildList();
         Toast(!done     ? L("Could not save: ", "Échec de l'enregistrement : ") + error
               : evolved ? villainName + L(" is in the trap, evolved", " est dans le piège, évolué")
@@ -2865,7 +2825,7 @@ namespace toybox
         fprintf(stderr, "[toybox] trophy %s: villains %X%s\n", f.file.c_str(), unsigned(captured),
             done ? (slot >= 0 ? ", lifted and put back" : "") : " not written");
         Reload();
-        figure = FindFigure(path);
+        figure = stats.figure = FindFigure(path);
         BuildList();
         Toast(!done ? L("Could not save: ", "Échec de l'enregistrement : ") + error
               : on  ? villainName + L(" is captured", " est capturé")
@@ -2880,18 +2840,6 @@ namespace toybox
         case Command::Up: figureAction = (figureAction + count - 1) % count; break;
         case Command::Down: figureAction = (figureAction + 1) % count; break;
         case Command::Accept: DoFigureAction(figureAction); break;
-        case Command::Left:
-        case Command::Right:
-        {
-            // A trap's Villain row: Left / Right choose (A puts it in); its Evolved switch: either one flips it.
-            std::vector<Action> actions = ActionsFor(*this, figures[figure]);
-            Action action = figureAction < int(actions.size()) ? actions[figureAction] : Action::More;
-            if (action == Action::Villain)
-                trapPick = StepVillain(TrapVillainsOf(figures[figure]), TrapPick(), command == Command::Right ? 1 : -1);
-            else if (action == Action::Evolved || IsCaptured(action))
-                DoFigureAction(figureAction);
-            break;
-        }
         case Command::PreviousSection:
         case Command::NextSection:
         {
@@ -2914,12 +2862,13 @@ namespace toybox
             break;
         }
         case Command::Back:
-            if (figureMore)
+            if (figureMore || figureSeats)
             {
-                // Out of More: back on its line.
-                figureMore = false;
+                // Out of More or the places: back on its line.
+                const Action line = figureMore ? Action::More : Action::PutOn;
+                figureMore = figureSeats = false;
                 std::vector<Action> main = ActionsFor(*this, figures[figure]);
-                figureAction = int(std::find(main.begin(), main.end(), Action::More) - main.begin());
+                figureAction = int(std::find(main.begin(), main.end(), line) - main.begin());
                 break;
             }
             screen = Screen::Home;
@@ -2932,13 +2881,35 @@ namespace toybox
     void Model::DoFigureAction(int index)
     {
         Figure f = figures[figure];
+        std::string path = f.path;
+        if (figureSeats)
+        {
+            std::vector<sheet::Place> places = PlacesFor(*this, f);
+            if (index < 0 || index >= int(places.size()))
+                return;
+            const sheet::Place place = places[size_t(index)];
+            if (place.here)
+            {
+                RunFigure(Command::Back);
+                return;
+            }
+            if (place.seat < 0)
+                TakeOff(SeatOf(path));
+            else if (PutOn(place.seat, path))
+                seat = place.seat;
+            else
+                return; // PutOn said why
+            figureSeats = false;
+            screen = Screen::Home;
+            Refocus(path);
+            return;
+        }
         std::vector<Action> actions = ActionsFor(*this, f);
         if (index < 0 || index >= int(actions.size()))
             return;
         Action action = actions[index];
-        bool writes = action == Action::EditStats || action == Action::Rename || action == Action::Restore ||
-                      action == Action::Reset || action == Action::Delete || action == Action::ChangeHalf ||
-                      action == Action::Villain || action == Action::Evolved || IsCaptured(action);
+        bool writes = action == Action::Edit || action == Action::Rename || action == Action::Restore ||
+                      action == Action::Reset || action == Action::Delete;
         if (writes && netplay::Online())
         {
             Toast(L(
@@ -2956,7 +2927,6 @@ namespace toybox
                 }
             }
         }
-        std::string path = f.path;
         std::vector<std::string> halves;
         switch (action)
         {
@@ -2966,17 +2936,13 @@ namespace toybox
             break;
         case Action::Details: figureDetails = !figureDetails; break;
         case Action::PutOn:
-            if (PutOn(seat, path))
-            {
-                screen = Screen::Home;
-                Refocus(path);
-            }
+        {
+            figureSeats = true;
+            std::vector<sheet::Place> places = PlacesFor(*this, f);
+            auto here = std::find_if(places.begin(), places.end(), [](const sheet::Place& p) { return p.here; });
+            figureAction = here == places.end() ? 0 : int(here - places.begin());
             break;
-        case Action::TakeOff:
-            TakeOff(SeatOf(path));
-            screen = Screen::Home;
-            Refocus(path);
-            break;
+        }
         case Action::Unlock:
             Ask({ L("It is not in use any more", "Elle n'est plus utilisée"),
                 std::string(L("Only if ", "Seulement si ")) + LockOwner(f.lock) + L(" has quit.", " est fermé."),
@@ -2990,101 +2956,27 @@ namespace toybox
                     Toast(L("Free again", "Libérée"));
                 } });
             break;
-        case Action::EditStats:
+        case Action::Edit:
             if (f.toy != nullptr && f.toy->category == Category::CreationCrystal)
                 OpenCreation(figure);
             else
                 OpenStats(figure);
             break;
-        case Action::Villain:
-        {
-            // A puts the chosen villain in; with nothing new chosen, it shows the next one (A again puts it in).
-            if (TrapPick() != 0 && TrapPick() != f.stats.villain)
-            {
-                figures::TrapStats held;
-                FigureData tag;
-                bool evolved = LoadFigure(path, tag) &&
-                               figures::ReadTrapStats(tag, held) == figures::AreaState::Valid &&
-                               KeptEvolved(held, TrapPick());
-                PutVillain(TrapPick(), evolved);
-            }
-            else
-                trapPick = StepVillain(TrapVillainsOf(f), TrapPick(), 1);
-            break;
-        }
-        case Action::Evolved:
-            if (f.stats.villain == 0)
-                Toast(L("Choose a villain first", "Choisissez d'abord un méchant"));
-            else
-                PutVillain(uint8_t(f.stats.villain), !f.stats.villainEvolved);
-            break;
-        case Action::Captured0:
-        case Action::Captured1:
-        case Action::Captured2:
-        case Action::Captured3: PutCaptured(CapturedIndex(action)); break;
-        case Action::ChangeHalf:
-        {
-            // A card on a seat is taken off first: the portal never holds a pair that is no longer one.
-            const Card card = CardFor(f);
-            for (const Figure* half : card.Halves())
-                if (SeatOf(half->path) >= 0)
-                {
-                    Toast(L("Take it off the seat first", "Retirez-la d'abord de sa place"));
-                    return;
-                }
-            const Figure* top = card.first->IsSwapTop() ? card.first : nullptr;
-            const Figure* bottom = card.Swapper() ? card.second : card.first->IsSwapBottom() ? card.first : nullptr;
-            OpenSwap(top != nullptr ? top->path : std::string(), bottom != nullptr ? bottom->path : std::string(),
-                { top != nullptr ? top->path : std::string() }, { bottom != nullptr ? bottom->path : std::string() },
-                false);
-            break;
-        }
-        case Action::Rename:
-        {
-            NameEntry entry;
-            entry.purpose = NameEntry::Purpose::Rename;
-            entry.title = L("RENAME", "RENOMMER");
-            entry.text = f.label;
-            std::string base = f.toy != nullptr ? Catalogue::Get().Describe(f.toy, f.variant).name : FigureName(f);
-            entry.suggestions = { base, base + " 2", L("Player 1's ", "") + base + L("", " du Joueur 1"),
-                L("Player 2's ", "") + base + L("", " du Joueur 2") };
-            std::string nickname = figures::NicknameUtf8(f.stats);
-            if (!nickname.empty())
-                entry.suggestions.insert(entry.suggestions.begin() + 1, nickname);
-            entry.done = [this, path](bool keep, const std::string& text) {
-                screen = Screen::Figure;
-                if (!keep)
-                    return;
-                SetLabel(path, text);
-                Reload();
-                figure = FindFigure(path);
-                BuildList();
-                Toast(L("Renamed", "Renommée"));
-            };
-            OpenName(entry);
-            break;
-        }
         case Action::Favourite:
             SetFavourite(path, !f.favourite);
             Reload();
             figure = FindFigure(path);
             BuildList();
             break;
+        case Action::Rename: OpenRename(figure, Screen::Figure); break;
         case Action::Wheel:
-        {
-            bool on = !collection::OnWheel(game, f.file);
-            if (collection::SetOnWheel(game, f.file, on))
-                Toast(FigureName(f) + (on ? L(" is on the wheel", " est sur la roue")
-                                          : L(" is off the wheel", " n'est plus sur la roue")));
-            else
-                Toast(L("The wheel is full: take a figure off it first",
-                          "La roue est pleine : retirez d'abord une figurine"),
-                    4);
-            break;
-        }
-        case Action::Pin:
-            pinPlace = 0;
-            screen = Screen::Pin;
+            if (!collection::OnWheel(game, f.file))
+            {
+                pinPlace = 0;
+                screen = Screen::Pin;
+            }
+            else if (collection::SetOnWheel(game, f.file, false))
+                Toast(FigureName(f) + L(" is off the wheel", " n'est plus sur la roue"));
             break;
         case Action::Duplicate:
         {
@@ -3486,14 +3378,15 @@ namespace toybox
     void Model::OpenStats(int index)
     {
         stats = {};
-        stats.figure = index;
+        stats.figure = figure = index;
         if (!LoadFigure(figures[index].path, stats.tag))
         {
             Toast(L("Cannot read the figure's file", "Fichier de la figurine illisible"));
             return;
         }
         figures::ReadStats(stats.tag, stats.stats);
-        if (const Card card = CardFor(figures[index]); card.Swapper() && card.first == &figures[index])
+        const Figure& f = figures[index];
+        if (const Card card = CardFor(f); card.Swapper() && card.first == &f)
         {
             FigureData bottomTag;
             if (LoadFigure(card.second->path, bottomTag))
@@ -3502,7 +3395,86 @@ namespace toybox
                 figures::ReadStats(bottomTag, stats.bottomStats);
             }
         }
+        if (KeepsProgress(f) && f.toy != nullptr)
+            stats.table = collection::Upgrades(*f.toy, game, UpgradeLanguage(), f.variant);
+        if (stats.bottom >= 0 && figures[stats.bottom].toy != nullptr)
+            stats.bottomTable = collection::Upgrades(
+                *figures[stats.bottom].toy, game, UpgradeLanguage(), figures[stats.bottom].variant);
+        trapPick = 0;
         screen = Screen::Stats;
+    }
+
+    std::vector<stats_rows::Item> Model::StatsRows() const
+    {
+        if (stats.figure < 0 || stats.figure >= int(figures.size()))
+            return stats_rows::Rows({});
+        const Figure& f = figures[stats.figure];
+        stats_rows::Shape shape;
+        shape.progress = KeepsProgress(f);
+        shape.heroic = figures::HasHeroicChallenges(game);
+        shape.trap = !TrapVillainsOf(f).empty();
+        shape.captured = int(CapturedRows(f));
+        shape.swapHalf = f.IsSwapTop() || f.IsSwapBottom();
+        // Group by group, as the launcher lists them.
+        auto order = [](const collection::UpgradeTable& table) {
+            std::vector<int> indexes;
+            for (collection::UpgradePath path : collection::UpgradeGroups(table))
+                for (size_t i = 0; i < table.upgrades.size(); i++)
+                    if (table.upgrades[i].path == path)
+                        indexes.push_back(int(i));
+            return indexes;
+        };
+        shape.upgrades = order(stats.table);
+        if (stats.bottom >= 0)
+            shape.bottomUpgrades = order(stats.bottomTable);
+        return stats_rows::Rows(shape);
+    }
+
+    // Edit → the name in the lists (collection::SetLabel: the collection's, not the toy's).
+    void Model::OpenRename(int index, Screen back)
+    {
+        const Figure& f = figures[index];
+        NameEntry entry;
+        entry.purpose = NameEntry::Purpose::Rename;
+        entry.title = L("NAME IN THE LISTS", "NOM DANS LES LISTES");
+        entry.text = f.label;
+        std::string base = f.toy != nullptr ? Catalogue::Get().Describe(f.toy, f.variant).name : FigureName(f);
+        entry.suggestions = { base, base + " 2", L("Player 1's ", "") + base + L("", " du Joueur 1"),
+            L("Player 2's ", "") + base + L("", " du Joueur 2") };
+        std::string nickname = figures::NicknameUtf8(f.stats);
+        if (!nickname.empty())
+            entry.suggestions.insert(entry.suggestions.begin() + 1, nickname);
+        const std::string path = f.path, bottomPath = stats.bottom >= 0 ? figures[stats.bottom].path : std::string();
+        entry.done = [this, path, bottomPath, back](bool keep, const std::string& text) {
+            screen = back;
+            if (!keep)
+                return;
+            SetLabel(path, text);
+            Reload();
+            figure = stats.figure = FindFigure(path);
+            stats.bottom = bottomPath.empty() ? -1 : FindFigure(bottomPath);
+            BuildList();
+            Toast(L("Renamed", "Renommée"));
+        };
+        OpenName(entry);
+    }
+
+    // Edit → Swap halves: #494's carousel. A card on a seat is taken off first: the portal never holds a pair that is no
+    // longer one.
+    void Model::OpenSwapFor(const Figure& f)
+    {
+        const Card card = CardFor(f);
+        for (const Figure* half : card.Halves())
+            if (SeatOf(half->path) >= 0)
+            {
+                Toast(L("Take it off the seat first", "Retirez-la d'abord de sa place"));
+                return;
+            }
+        const Figure* top = card.first->IsSwapTop() ? card.first : nullptr;
+        const Figure* bottom = card.Swapper() ? card.second : card.first->IsSwapBottom() ? card.first : nullptr;
+        OpenSwap(top != nullptr ? top->path : std::string(), bottom != nullptr ? bottom->path : std::string(),
+            { top != nullptr ? top->path : std::string() }, { bottom != nullptr ? bottom->path : std::string() },
+            false);
     }
 
     // --- The creation editor (Imaginators' crystals) -------------------------------------------------------------------
@@ -3723,101 +3695,6 @@ namespace toybox
         return language.empty() ? std::string(French() ? "fr" : "en") : std::string(language);
     }
 
-    void Model::OpenUpgrades(bool bottom)
-    {
-        if (bottom && stats.bottom < 0)
-            return;
-        const Figure& f = figures[bottom ? stats.bottom : stats.figure];
-        if (f.toy == nullptr)
-            return;
-        upgrades = {};
-        upgrades.bottom = bottom;
-        upgrades.table = collection::Upgrades(*f.toy, game, UpgradeLanguage(), f.variant);
-        // Three columns: the basic upgrades with the Soul Gem and the Wow Pow under them (a vehicle: the shield), then
-        // the two paths (a vehicle: the weapon). A row is one upgrade; a group's title takes no row.
-        int rows[3] = {};
-        for (size_t i = 0; i < upgrades.table.upgrades.size(); i++)
-        {
-            using collection::UpgradePath;
-            UpgradePath path = upgrades.table.upgrades[i].path;
-            int pathColumn = path == UpgradePath::First || path == UpgradePath::Weapon ? 1
-                             : path == UpgradePath::Second                             ? 2
-                                                                                       : 0;
-            upgrades.items.push_back({ UpgradeItem::Kind::Upgrade, int(i), pathColumn, rows[pathColumn]++ });
-        }
-        int last = std::max({ rows[0], rows[1], rows[2] });
-        upgrades.items.push_back({ UpgradeItem::Kind::All, 0, 0, last });
-        upgrades.items.push_back({ UpgradeItem::Kind::None, 0, 1, last });
-        upgrades.items.push_back({ UpgradeItem::Kind::Done, 0, 2, last });
-        screen = Screen::Upgrades;
-        m_dirty = true;
-    }
-
-    void Model::FocusUpgrade(int item)
-    {
-        if (item < 0 || item >= int(upgrades.items.size()))
-            return;
-        upgrades.cursor = item;
-        RunUpgrades(Command::Accept);
-    }
-
-    void Model::RunUpgrades(Command command)
-    {
-        figures::FigureStats& s = upgrades.bottom ? stats.bottomStats : stats.stats;
-        bool& dirty = upgrades.bottom ? stats.bottomDirty : stats.dirty;
-        std::vector<UpgradeItem>& items = upgrades.items;
-        if (items.empty())
-        {
-            screen = Screen::Stats;
-            return;
-        }
-        auto move = [&](int dc, int dr) {
-            const UpgradeItem& from = items[upgrades.cursor];
-            int best = -1, score = 1 << 30;
-            for (size_t i = 0; i < items.size(); i++)
-            {
-                int c = items[i].column - from.column, r = items[i].row - from.row;
-                if ((dc != 0 && c * dc <= 0) || (dr != 0 && r * dr <= 0))
-                    continue;
-                int along = dc != 0 ? std::abs(c) : std::abs(r), across = dc != 0 ? std::abs(r) : std::abs(c);
-                if (along * 10 + across < score)
-                    score = along * 10 + across, best = int(i);
-            }
-            if (best >= 0)
-                upgrades.cursor = best;
-        };
-        switch (command)
-        {
-        case Command::Up: move(0, -1); break;
-        case Command::Down: move(0, 1); break;
-        case Command::Left: move(-1, 0); break;
-        case Command::Right: move(1, 0); break;
-        case Command::Back: screen = Screen::Stats; break;
-        case Command::Accept:
-        {
-            const UpgradeItem& item = items[upgrades.cursor];
-            const collection::UpgradeTable& table = upgrades.table;
-            uint16_t before = collection::EditorBits(table, s), bits = before;
-            if (item.kind == UpgradeItem::Kind::Done)
-            {
-                screen = Screen::Stats;
-                break;
-            }
-            if (item.kind == UpgradeItem::Kind::All)
-                bits = collection::AllUpgrades(table, bits);
-            else if (item.kind == UpgradeItem::Kind::None)
-                bits = collection::NoUpgrades(table, bits);
-            else
-                bits = collection::ToggleUpgrade(table, bits, table.upgrades[item.index]);
-            collection::StoreEditorBits(table, bits, s); // the Wow Pow and the other path go to the extra area
-            dirty = dirty || bits != before;
-            break;
-        }
-        default: break;
-        }
-        m_dirty = true;
-    }
-
     void Model::SaveStats()
     {
         if (!stats.Changed() || stats.figure < 0)
@@ -3851,17 +3728,6 @@ namespace toybox
         BuildList();
     }
 
-    namespace
-    {
-        int SetBits(uint32_t value)
-        {
-            int count = 0;
-            for (; value != 0; value &= value - 1)
-                count++;
-            return count;
-        }
-    }
-
     std::vector<uint16_t> Model::Hats() const
     {
         std::vector<uint16_t> hats;
@@ -3884,25 +3750,101 @@ namespace toybox
         return (French() ? "Chapeau " : "Hat ") + std::to_string(hat);
     }
 
+    int64_t Model::StatNumber(stats_rows::Row row) const
+    {
+        using stats_rows::Row;
+        const figures::FigureStats& s = stats.stats;
+        const int cap = LevelCap();
+        switch (row)
+        {
+        case Row::Level: return figures::LevelForExperience(figures::ExperienceFor(s, cap), cap);
+        case Row::Experience: return figures::ExperienceFor(s, cap);
+        case Row::Gold: return s.gold;
+        case Row::HeroPoints: return s.heroPoints;
+        case Row::Heroic: return stats_rows::HeroicCount(s.heroicChallenges);
+        default: return 0;
+        }
+    }
+
+    void Model::SetStatNumber(stats_rows::Row row, int64_t value)
+    {
+        using stats_rows::Row;
+        figures::FigureStats& s = stats.stats;
+        // Experience as the running game counts it: Spyro's Adventure changes only its own part (up to level 10), so a
+        // figure Giants took to level 15 keeps those levels (docs/runtime/host/figures.md, "Data rules").
+        const int cap = LevelCap();
+        const int64_t before = StatNumber(row);
+        auto clamp = [value](int64_t low, int64_t high) { return std::clamp<int64_t>(value, low, high); };
+        switch (row)
+        {
+        case Row::Level: figures::SetExperienceFor(s, cap, figures::LevelExperience[clamp(1, cap) - 1]); break;
+        case Row::Experience:
+            figures::SetExperienceFor(s, cap, uint32_t(clamp(0, figures::LevelExperience[cap - 1])));
+            break;
+        case Row::Gold: s.gold = uint16_t(clamp(0, figures::MaxGold)); break;
+        case Row::HeroPoints: s.heroPoints = uint16_t(clamp(0, 0xFFFF)); break;
+        case Row::Heroic: s.heroicChallenges = stats_rows::HeroicBits(int(clamp(0, 32))); break;
+        default: return;
+        }
+        stats.dirty = stats.dirty || StatNumber(row) != before;
+    }
+
+    // A on a number, or a digit typed on it: the on-screen keyboard on its digits, the number in it.
+    void Model::OpenNumber(const std::string& typed)
+    {
+        using stats_rows::Row;
+        const std::vector<stats_rows::Item> rows = StatsRows();
+        if (stats.row < 0 || stats.row >= int(rows.size()) || !stats_rows::Typed(rows[size_t(stats.row)].row))
+            return;
+        const Row row = rows[size_t(stats.row)].row;
+        NameEntry entry;
+        entry.purpose = NameEntry::Purpose::Number;
+        entry.title = row == Row::Level        ? L("LEVEL", "NIVEAU")
+                      : row == Row::Experience ? L("EXPERIENCE", "EXPÉRIENCE")
+                      : row == Row::Gold       ? L("GOLD", "OR")
+                      : row == Row::HeroPoints ? L("HERO POINTS", "POINTS DE HÉROS")
+                                               : L("HEROIC CHALLENGES", "DÉFIS HÉROÏQUES");
+        entry.text = typed.empty() ? std::to_string(StatNumber(row)) : typed;
+        entry.limit = 7;
+        entry.done = [this, row](bool keep, const std::string& text) {
+            screen = Screen::Stats;
+            std::string digits;
+            for (char c : text)
+                if (c >= '0' && c <= '9')
+                    digits += c;
+            if (keep && !digits.empty())
+                SetStatNumber(row, std::stoll(digits));
+        };
+        OpenName(entry);
+        name.symbols = true; // its first row is the digits
+        name.shift = false;
+    }
+
     void Model::RunStats(Command command)
     {
-        // Rows: stats_rows::Row.
+        using stats_rows::Row;
+        const std::vector<stats_rows::Item> rows = StatsRows();
+        const int count = int(rows.size());
+        stats.row = std::clamp(stats.row, 0, count - 1);
+        const stats_rows::Item item = rows[size_t(stats.row)];
         figures::FigureStats& s = stats.stats;
         int step = command == Command::Left || command == Command::PreviousSection ? -1
                    : command == Command::Right || command == Command::NextSection  ? 1
                                                                                    : 0;
         bool big = command == Command::PreviousSection || command == Command::NextSection;
-        auto clamp = [](int64_t value, int64_t high) { return uint32_t(std::clamp<int64_t>(value, 0, high)); };
         switch (command)
         {
-        case Command::Up: stats.row = stats_rows::Step(stats.row, -1, stats.bottom >= 0); return;
-        case Command::Down: stats.row = stats_rows::Step(stats.row, 1, stats.bottom >= 0); return;
+        case Command::Up: stats.row = (stats.row + count - 1) % count; return;
+        case Command::Down: stats.row = (stats.row + 1) % count; return;
         case Command::Back:
             SaveStats();
             screen = Screen::Figure;
             return;
         case Command::Accept:
-            if (stats.row == 0)
+            switch (item.row)
+            {
+            case Row::Label: OpenRename(stats.figure, Screen::Stats); return;
+            case Row::Nickname:
             {
                 NameEntry entry;
                 entry.purpose = NameEntry::Purpose::Nickname;
@@ -3921,36 +3863,76 @@ namespace toybox
                     stats.dirty = true;
                 };
                 OpenName(entry);
+                return;
             }
-            else if (stats.row == stats_rows::Upgrades)
-                OpenUpgrades();
-            else if (stats.row == stats_rows::BottomUpgrades)
-                OpenUpgrades(true);
-            else if (stats.row == stats_rows::Cancel)
+            case Row::Hat: OpenPick(StatsState::Picking::Hat); return;
+            case Row::Villain: OpenPick(StatsState::Picking::Villain); return;
+            case Row::Evolved:
             {
+                const Figure& f = figures[stats.figure];
+                if (f.stats.villain == 0)
+                    Toast(L("Choose a villain first", "Choisissez d'abord un méchant"));
+                else
+                    PutVillain(uint8_t(f.stats.villain), !f.stats.villainEvolved);
+                return;
+            }
+            case Row::Captured: PutCaptured(item.index); return;
+            case Row::SwapHalves:
+                SaveStats();
+                OpenSwapFor(figures[stats.figure]);
+                return;
+            case Row::AllUpgrades:
+            case Row::NoUpgrades:
+            {
+                const bool bottom = item.index == 1;
+                const collection::UpgradeTable& table = bottom ? stats.bottomTable : stats.table;
+                figures::FigureStats& target = bottom ? stats.bottomStats : stats.stats;
+                const uint16_t before = collection::EditorBits(table, target);
+                const uint16_t bits = item.row == Row::AllUpgrades ? collection::AllUpgrades(table, before)
+                                                                   : collection::NoUpgrades(table, before);
+                collection::StoreEditorBits(table, bits, target);
+                if (bits != before)
+                    (bottom ? stats.bottomDirty : stats.dirty) = true;
+                return;
+            }
+            case Row::Upgrade:
+            case Row::BottomUpgrade:
+            {
+                const bool bottom = item.row == Row::BottomUpgrade;
+                const collection::UpgradeTable& table = bottom ? stats.bottomTable : stats.table;
+                figures::FigureStats& target = bottom ? stats.bottomStats : stats.stats;
+                const uint16_t before = collection::EditorBits(table, target);
+                const uint16_t bits = collection::ToggleUpgrade(table, before, table.upgrades[size_t(item.index)]);
+                collection::StoreEditorBits(table, bits, target); // the Wow Pow and the other path go to the extra area
+                if (bits != before)
+                    (bottom ? stats.bottomDirty : stats.dirty) = true;
+                return;
+            }
+            case Row::Cancel:
                 stats.dirty = stats.bottomDirty = false;
                 screen = Screen::Figure;
                 Toast(L("Changes dropped", "Changements annulés"));
-            }
-            else if (stats.row == stats_rows::Save)
-            {
+                return;
+            case Row::Save:
                 if (!stats.Changed())
                     Toast(L("Nothing to save", "Aucun changement à enregistrer"));
                 SaveStats();
+                return;
+            default: OpenNumber(); return;
             }
-            return;
         default: break;
         }
         if (step == 0)
             return;
-        // Experience as the running game counts it: Spyro's Adventure changes only its own part (up to level 10), so a
-        // figure Giants took to level 15 keeps those levels (docs/runtime/host/figures.md, "Data rules").
-        int cap = LevelCap();
-        uint32_t maxExperience = figures::LevelExperience[cap - 1];
-        uint32_t total = figures::ExperienceFor(s, cap);
-        switch (stats.row)
+        // Held, the repeats come quicker than a player presses: the steps grow (stats_rows::Faster).
+        const uint64_t now = SDL_GetTicksNS();
+        stats.repeats = stats.stepped == step && now - stats.steppedAt < 250'000'000 ? stats.repeats + 1 : 0;
+        stats.steppedAt = now;
+        stats.stepped = step;
+        const int faster = stats_rows::Faster(stats.repeats);
+        switch (item.row)
         {
-        case 1:
+        case Row::Hat:
         {
             std::vector<uint16_t> hats = Hats();
             if (!hats.empty())
@@ -3961,30 +3943,104 @@ namespace toybox
                 figures::SetHatFor(s, game, hats[std::clamp(index + step * (big ? 10 : 1), 0, int(hats.size()) - 1)]);
             }
             else // Spyro's Adventure: its own hat by number, in the first area
-                s.ssaHat = uint16_t(clamp(int64_t(s.ssaHat) + step * (big ? 10 : 1), 0xFF));
+                s.ssaHat = uint16_t(std::clamp(int(s.ssaHat) + step * (big ? 10 : 1), 0, 0xFF));
+            stats.dirty = true;
             break;
         }
-        case 2:
+        case Row::Level: SetStatNumber(Row::Level, StatNumber(Row::Level) + step); break;
+        case Row::Experience:
+        case Row::Gold: SetStatNumber(item.row, StatNumber(item.row) + step * (big ? 1000 : 100) * faster); break;
+        case Row::HeroPoints:
+            SetStatNumber(Row::HeroPoints, StatNumber(Row::HeroPoints) + step * (big ? 10 : 1) * faster);
+            break;
+        case Row::Heroic: SetStatNumber(Row::Heroic, StatNumber(Row::Heroic) + step * (big ? 8 : 1)); break;
+        case Row::Villain: trapPick = StepVillain(TrapVillainsOf(figures[stats.figure]), TrapPick(), step); break;
+        case Row::Evolved:
+        case Row::Captured: RunStats(Command::Accept); break;
+        default: break;
+        }
+    }
+
+    // --- Edit → Hat or Villain: the choices in a grid -------------------------------------------------------------------
+
+    std::vector<Model::PickItem> Model::PickItems() const
+    {
+        std::vector<PickItem> items;
+        if (stats.figure < 0 || stats.figure >= int(figures.size()))
+            return items;
+        if (stats.picking == StatsState::Picking::Hat)
+            for (uint16_t hat : Hats())
+                items.push_back({ hat, HatName(hat), collection::HatIconPath(hat) });
+        else
+            for (const collection::Villain* villain : TrapVillainsOf(figures[stats.figure]))
+                items.push_back({ VillainId(*villain), villain->name, VillainPicture(*villain) });
+        return items;
+    }
+
+    // Giants and later: the game's hats; a trap: its element's villains. Spyro's Adventure's hats have no names: its row
+    // only steps.
+    void Model::OpenPick(StatsState::Picking picking)
+    {
+        stats.picking = picking;
+        const std::vector<PickItem> items = PickItems();
+        if (items.empty())
+            return;
+        const uint16_t current = picking == StatsState::Picking::Hat ? figures::HatFor(stats.stats, game) : TrapPick();
+        auto at =
+            std::find_if(items.begin(), items.end(), [current](const PickItem& item) { return item.id == current; });
+        stats.pick = at == items.end() ? 0 : int(at - items.begin());
+        stats.pickTop = std::max(0, stats.pick / PickColumns - 1);
+        screen = Screen::Pick;
+        m_dirty = true;
+    }
+
+    void Model::RunPick(Command command)
+    {
+        const std::vector<PickItem> items = PickItems();
+        const int count = int(items.size());
+        int& at = stats.pick;
+        if (count == 0)
         {
-            int level = std::clamp(figures::LevelForExperience(total, cap) + step, 1, cap);
-            figures::SetExperienceFor(s, cap, figures::LevelExperience[level - 1]);
-            break;
+            screen = Screen::Stats;
+            return;
         }
-        case 3:
-            figures::SetExperienceFor(s, cap, clamp(int64_t(total) + step * (big ? 1000 : 100), maxExperience));
-            break;
-        case 4: s.gold = uint16_t(clamp(int64_t(s.gold) + step * (big ? 1000 : 100), figures::MaxGold)); break;
-        case 5: s.playSeconds = clamp(int64_t(s.playSeconds) + step * (big ? 3600 : 60), 0xFFFFFFFFll); break;
-        case 6: s.heroPoints = uint16_t(clamp(int64_t(s.heroPoints) + step * (big ? 10 : 1), 0xFFFF)); break;
-        case 7:
+        switch (command)
         {
-            int count = std::clamp(SetBits(s.heroicChallenges) + step * (big ? 8 : 1), 0, 32);
-            s.heroicChallenges = count == 32 ? 0xFFFFFFFFu : (1u << count) - 1;
+        case Command::Left: at = std::max(at - 1, 0); break;
+        case Command::Right: at = std::min(at + 1, count - 1); break;
+        case Command::Up: at = at >= PickColumns ? at - PickColumns : at; break;
+        case Command::Down: at = std::min(at + PickColumns, count - 1); break;
+        case Command::Accept:
+        {
+            const uint16_t id = items[size_t(at)].id;
+            screen = Screen::Stats;
+            if (stats.picking == StatsState::Picking::Villain)
+            {
+                // Put in at once, as the sheet's strip does (the trap is written: PutVillain).
+                trapPick = uint8_t(id);
+                if (id != figures[stats.figure].stats.villain)
+                    AcceptVillain();
+            }
+            else if (figures::HatFor(stats.stats, game) != id)
+            {
+                figures::SetHatFor(stats.stats, game, id);
+                stats.dirty = true;
+            }
             break;
         }
-        default: return;
+        case Command::Back: screen = Screen::Stats; break;
+        default: break;
         }
-        stats.dirty = true;
+        m_dirty = true;
+    }
+
+    void Model::FocusPick(int index)
+    {
+        if (stats.pick == index)
+            RunPick(Command::Accept);
+        else
+            stats.pick = index;
+        m_dirty = true;
     }
 
     // --- Add a figure --------------------------------------------------------------------------------------------------

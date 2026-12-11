@@ -401,9 +401,13 @@ target_include_directories(ArkeyanToyboxStripTest PRIVATE .)
 add_executable(ArkeyanToyboxNameRowTest host/toybox/name_row_test.cpp)
 target_include_directories(ArkeyanToyboxNameRowTest PRIVATE .)
 
-# The Skylander Stats screen's row order, a swapper's bottom upgrades (host/toybox/stats_rows.h): ./ArkeyanToyboxStatsRowsTest
+# The Edit screen's rows, upgrades inline, typed numbers (host/toybox/stats_rows.h): ./ArkeyanToyboxStatsRowsTest
 add_executable(ArkeyanToyboxStatsRowsTest host/toybox/stats_rows_test.cpp)
 target_include_directories(ArkeyanToyboxStatsRowsTest PRIVATE .)
+
+# The figure sheet's actions, as Arkeyan Launcher's (host/toybox/sheet.h): ./ArkeyanToyboxSheetTest
+add_executable(ArkeyanToyboxSheetTest host/toybox/sheet_test.cpp)
+target_include_directories(ArkeyanToyboxSheetTest PRIVATE .)
 
 # The keys the game's bindings see around the Toy Box and the F3 menu (host/toybox/key_mask.h): ./ArkeyanToyboxKeyMaskTest
 add_executable(ArkeyanToyboxKeyMaskTest host/toybox/key_mask_test.cpp)
