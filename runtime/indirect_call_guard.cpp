@@ -27,15 +27,12 @@ extern "C" void SsaBadIndirectCall(PPCContext& ctx, uint8_t* base, uint32_t targ
     if (first)
     {
         // r3 is usually the callee's `this` and r31 the caller's: their first word is the vtable of a C++ object.
-        auto firstWord = [](uint32_t address) {
-            return address >= 0x10000 && address < 0xFFFF0000 ? g_memory.Read<uint32_t>(address) : 0;
-        };
 #ifdef PPC_CONFIG_NON_VOLATILE_AS_LOCAL
         uint32_t caller = 0; // r31 is the caller's local, not in the context (docs/tools/toolchain/xenonrecomp.md)
 #else
         uint32_t caller = ctx.r31.u32;
 #endif
-        uint32_t threadId = g_memory.Read<uint32_t>(CurrentKThread(ctx.r13.u32) + 0x14C);
+        uint32_t threadId = ReadableWord(ReadableWord(ctx.r13.u32 + 0x100) + 0x14C);
         char name[64] = "";
 #ifndef _WIN32
         pthread_getname_np(pthread_self(), name, sizeof(name));
@@ -43,7 +40,7 @@ extern "C" void SsaBadIndirectCall(PPCContext& ctx, uint8_t* base, uint32_t targ
         fprintf(stderr,
             "[guard] bad indirect call to 0x%08X skipped: lr 0x%08X r3 0x%08X (*r3 0x%08X) r31 0x%08X (*r31 0x%08X) "
             "thread %u \"%s\" (%llu so far)\n",
-            target, lr, object, firstWord(object), caller, firstWord(caller), threadId, name,
+            target, lr, object, ReadableWord(object), caller, ReadableWord(caller), threadId, name,
             (unsigned long long)total);
     }
     ctx.r3.u64 = 0;
