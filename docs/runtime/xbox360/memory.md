@@ -37,7 +37,9 @@ Code: [`memory.{h,cpp}`](../../../runtime/memory.cpp), [`kernel/memory.cpp`](../
 path `memset`s the range). Rules we implemented from observed calls:
 
 - base 0: allocate anywhere in the 4 KB heap, or the 64 KB heap if `MEM_LARGE_PAGES` (0x20000000);
-- a base inside an existing allocation = **commit of pages of an earlier reservation** (returns the same address);
+- a base inside an existing allocation = **commit of pages of an earlier reservation** (returns the same address); the
+  whole range must lie inside that allocation (`GuestHeap::Holds`), else `STATUS_NO_MEMORY`, as for a size larger than
+  the heap (sizes in 64 bits);
 - an explicit free base: reserved at exactly that address;
 - `MEM_DECOMMIT` (0x4000) is **ignored**: decommitted pages stay reserved with their old contents (the game decommits and
   recommits 64 KB pages of its `0x420F0000` reservation; filling decommitted pages with 0xCD changed nothing, so the game

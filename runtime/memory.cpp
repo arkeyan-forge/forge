@@ -132,6 +132,13 @@ uint32_t GuestHeap::FindAllocation(uint32_t address, uint32_t* size) const
     return it->first;
 }
 
+bool GuestHeap::Holds(uint32_t address, uint64_t size) const
+{
+    uint32_t allocationSize = 0;
+    uint32_t base = FindAllocation(address, &allocationSize);
+    return base != 0 && uint64_t(address) + size <= uint64_t(base) + allocationSize;
+}
+
 uint32_t GuestHeap::NextAllocation(uint32_t address, uint32_t* size) const
 {
     std::lock_guard lock(m_mutex);
