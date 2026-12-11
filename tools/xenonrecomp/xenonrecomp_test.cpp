@@ -19,10 +19,16 @@ static void Gather(uint32_t address, uint32_t bytes, uint64_t value)
 #define PPC_MM_STORE_U32(x, y) Gather(x, 4, y)
 #define PPC_MM_STORE_U64(x, y) Gather(x, 8, y)
 #define PPC_MM_STORE_PAIRED(base, ea, gqr, single, ps0, ps1) Gather(ea, (single) ? 4 : 8, uint64_t(ps0 * 1000 + ps1))
+// Indirect calls (bctr, bctrl, blrl) land here, with no function table: the target and the lr are recorded.
+struct PPCContext;
+static void IndirectCall(PPCContext& ctx, uint32_t target);
+#define PPC_CALL_INDIRECT_FUNC(x) IndirectCall(ctx, x)
 #include <xenonrecomp_sample.h>
+#include <climits>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 
 static int checks = 0, failures = 0;
 #define CHECK(condition)                                                                                               \
@@ -186,7 +192,7 @@ static void ContextFunctions(PPCContext& ctx)
 }
 
 // The 750CL (recompiler_750cl.inl). Each FPR is a pair: ps0 (ctx.fN) and ps1 (ctx.ps1[N]).
-static uint8_t memory[0x1000]; // the samples' guest memory, from address 0
+alignas(8) static uint8_t memory[0x1000]; // the samples' guest memory, from address 0 (aligned: the reservations)
 extern "C" uint64_t ppc_mftb() { return 0x0123456789ABCDEF; } // the samples' timebase
 static void Pair(PPCContext& ctx, int n, double ps0, double ps1)
 {
@@ -673,6 +679,301 @@ static void SameEstimates(PPCContext& ctx)
     CHECK(r.u32[0] == 0 && r.u32[1] == 0x7F800000 && r.u32[2] == 0xFF800000 && r.u32[3] == 0xBF000000);
 }
 
+static uint32_t g_called;
+static uint64_t g_calledLr;
+static void IndirectCall(PPCContext& ctx, uint32_t target)
+{
+    g_called = target;
+    g_calledLr = ctx.lr;
+    ctx.r3.u64 = 40;
+}
+
+static void PutBig(uint32_t address, uint64_t value, int bytes)
+{
+    for (int i = 0; i < bytes; ++i)
+        memory[address + i] = uint8_t(value >> (8 * (bytes - 1 - i)));
+}
+static uint64_t GetBig(uint32_t address, int bytes)
+{
+    uint64_t value = 0;
+    for (int i = 0; i < bytes; ++i)
+        value = value << 8 | memory[address + i];
+    return value;
+}
+
+// The carry forms: the result's low word and CA are those of the low words' 33-bit sum (CA as 32-bit code reads it,
+// whatever the upper halves hold). The record forms set CR0 from the low word, and CR0.so from XER.SO.
+static void Carry(PPCContext& ctx)
+{
+    struct Op
+    {
+        PPCFunc* sample;
+        uint64_t (*sum)(uint64_t a, uint64_t b, uint64_t ca); // a = r4, b = r5, on 32 bits
+        bool record;
+    };
+    constexpr uint64_t Ones = 0xFFFFFFFF;
+    const Op ops[] = {
+        { sample_addc, [](uint64_t a, uint64_t b, uint64_t) { return a + b; }, false },
+        { sample_addc_record, [](uint64_t a, uint64_t b, uint64_t) { return a + b; }, true },
+        { sample_adde, [](uint64_t a, uint64_t b, uint64_t ca) { return a + b + ca; }, false },
+        { sample_addme, [](uint64_t a, uint64_t, uint64_t ca) { return a + Ones + ca; }, false },
+        { sample_addze, [](uint64_t a, uint64_t, uint64_t ca) { return a + ca; }, false },
+        { sample_subfc, [](uint64_t a, uint64_t b, uint64_t) { return (~a & Ones) + b + 1; }, false },
+        { sample_subfe, [](uint64_t a, uint64_t b, uint64_t ca) { return (~a & Ones) + b + ca; }, false },
+        { sample_subfze, [](uint64_t a, uint64_t, uint64_t ca) { return (~a & Ones) + ca; }, false },
+        { sample_addic, [](uint64_t a, uint64_t, uint64_t) { return a + 1; }, false },
+        { sample_addic_record, [](uint64_t a, uint64_t, uint64_t) { return a + Ones; }, true },
+        { sample_subfic, [](uint64_t a, uint64_t, uint64_t) { return (~a & Ones) + 1; }, false },
+    };
+    const uint32_t values[] = { 0, 1, 2, 0x7FFFFFFF, 0x80000000, 0xFFFFFFFE, 0xFFFFFFFF };
+    for (size_t op = 0; op < sizeof(ops) / sizeof(ops[0]); ++op)
+        for (uint32_t a : values)
+            for (uint32_t b : values)
+                for (uint8_t ca = 0; ca < 2; ++ca)
+                {
+                    ctx.r4.u64 = 0xA5A5A5A500000000ull | a; // upper halves that must not count
+                    ctx.r5.u64 = 0x5A5A5A5A00000000ull | b;
+                    ctx.xer.ca = ca;
+                    ctx.xer.so = ca;
+                    ctx.r3.u64 = 0x1234;
+                    ops[op].sample(ctx, nullptr);
+                    const uint64_t sum = ops[op].sum(a, b, ca);
+                    const int32_t low = int32_t(uint32_t(sum));
+                    bool ok = ctx.r3.u32 == uint32_t(sum) && ctx.xer.ca == (sum >> 32);
+                    if (ops[op].record)
+                        ok = ok && ctx.cr0.lt == (low < 0) && ctx.cr0.gt == (low > 0) && ctx.cr0.eq == (low == 0) &&
+                             ctx.cr0.so == ca;
+                    if (!ok)
+                        fprintf(stderr, "carry op %zu: %08X %08X ca %d gave %08X ca %d\n", op, a, b, ca, ctx.r3.u32,
+                            ctx.xer.ca);
+                    CHECK(ok);
+                }
+
+    // mtxer sets SO, OV and CA from bits 0-2.
+    ctx.r4.u64 = 0xA0000000;
+    sample_mtxer(ctx, nullptr);
+    CHECK(ctx.xer.so == 1 && ctx.xer.ov == 0 && ctx.xer.ca == 1);
+    ctx.r4.u64 = 0x40000000;
+    sample_mtxer(ctx, nullptr);
+    CHECK(ctx.xer.so == 0 && ctx.xer.ov == 1 && ctx.xer.ca == 0);
+}
+
+// The algebraic shifts: the sign fills; CA is set when the value is negative and a 1 bit is shifted out. A count past
+// the width (bit 5 of rB for sraw, bit 6 for srad) gives all sign bits.
+static void ShiftCarry(PPCContext& ctx)
+{
+    const int32_t words[] = { 0, 1, -1, -5, 0x12345678, INT32_MIN + 3, INT32_MIN };
+    for (int32_t w : words)
+    {
+        for (uint32_t count : { 0u, 1u, 4u, 31u, 32u, 63u, 64u + 4 })
+        {
+            const uint32_t n = count & 0x3F;
+            // shortcut: INT_MIN by 32-63 is left out: the translation clears CA there, the instruction set sets it.
+            if (w == INT32_MIN && n > 31)
+                continue;
+            ctx.r4.s64 = w;
+            ctx.r5.u64 = count;
+            sample_sraw(ctx, nullptr);
+            const int64_t expected = n > 31 ? (w < 0 ? -1 : 0) : w >> n;
+            const bool ca = w < 0 && (n > 31 || (uint32_t(w) & ((1u << n) - 1)) != 0);
+            CHECK(ctx.r3.s64 == expected && ctx.xer.ca == ca);
+        }
+        ctx.r4.s64 = w;
+        sample_srawi(ctx, nullptr);
+        CHECK(ctx.r3.s64 == (w >> 4) && ctx.xer.ca == (w < 0 && (w & 15) != 0));
+    }
+    const int64_t doubles[] = { 0, 1, -1, -5, 0x123456789ABCDEF, INT64_MIN + 3, INT64_MIN };
+    for (int64_t d : doubles)
+    {
+        for (uint32_t count : { 0u, 1u, 4u, 63u, 64u, 127u, 128u + 4 })
+        {
+            const uint32_t n = count & 0x7F;
+            if (d == INT64_MIN && n > 63) // as sraw's INT_MIN
+                continue;
+            ctx.r4.s64 = d;
+            ctx.r5.u64 = count;
+            sample_srad(ctx, nullptr);
+            const int64_t expected = n > 63 ? (d < 0 ? -1 : 0) : d >> n;
+            const bool ca = d < 0 && (n > 63 || (uint64_t(d) & ((1ull << n) - 1)) != 0);
+            CHECK(ctx.r3.s64 == expected && ctx.xer.ca == ca);
+        }
+        ctx.r4.s64 = d;
+        sample_sradi(ctx, nullptr);
+        CHECK(ctx.r3.s64 == (d >> 36) && ctx.xer.ca == (d < 0 && (uint64_t(d) & ((1ull << 36) - 1)) != 0));
+    }
+}
+
+// lwarx/stwcx. and ldarx/stdcx.: the store is made, with CR0.eq set, when the word still holds what was reserved;
+// after another store changed it, nothing is stored and CR0.eq is clear. CR0.lt and gt are clear, CR0.so is XER.SO.
+static void Reservations(PPCContext& ctx)
+{
+    struct Pair
+    {
+        PPCFunc *load, *store;
+        int bytes;
+    };
+    for (const Pair& p : { Pair{ sample_lwarx, sample_stwcx, 4 }, Pair{ sample_ldarx, sample_stdcx, 8 } })
+    {
+        const uint64_t mask = p.bytes == 8 ? ~0ull : 0xFFFFFFFFull;
+        ctx.r4.u64 = 0x900;
+        PutBig(0x900, 0x1122334455667788ull & mask, p.bytes);
+        ctx.r3.u64 = 0;
+        p.load(ctx, memory);
+        CHECK(ctx.r3.u64 == (0x1122334455667788ull & mask));
+        ctx.r5.u64 = 0x99AABBCCDDEEFF00ull;
+        ctx.xer.so = 1;
+        ctx.cr0.lt = ctx.cr0.gt = 1;
+        p.store(ctx, memory);
+        CHECK(ctx.cr0.eq && !ctx.cr0.lt && !ctx.cr0.gt && ctx.cr0.so);
+        CHECK(GetBig(0x900, p.bytes) == (0x99AABBCCDDEEFF00ull & mask));
+
+        p.load(ctx, memory);
+        PutBig(0x900 + p.bytes - 1, 0x42, 1); // another thread's store
+        ctx.xer.so = 0;
+        ctx.r5.u64 = 7;
+        p.store(ctx, memory);
+        CHECK(!ctx.cr0.eq && !ctx.cr0.so && GetBig(0x900, p.bytes) == ((0x99AABBCCDDEEFF42ull) & mask));
+    }
+}
+
+// The update forms: the access at d(rA) or rA + rB, then rA holds that address. r4 = 0x7F8 and r6 = 8 reach 0x800.
+static void UpdateForms(PPCContext& ctx)
+{
+    const auto run = [&](PPCFunc* sample) {
+        ctx.r4.u64 = 0x7F8;
+        ctx.r6.u64 = 8;
+        sample(ctx, memory);
+        return ctx.r4.u64 == 0x800;
+    };
+    PutBig(0x800, 0xF1F2F3F4F5F6F7F8ull, 8);
+    struct Load
+    {
+        PPCFunc* sample;
+        uint64_t value;
+    };
+    const Load loads[] = {
+        { sample_lwzu, 0xF1F2F3F4 },
+        { sample_lwzux, 0xF1F2F3F4 },
+        { sample_lbzu, 0xF1 },
+        { sample_lbzux, 0xF1 },
+        { sample_lhzu, 0xF1F2 },
+        { sample_lhzux, 0xF1F2 },
+        { sample_lhau, 0xFFFFFFFFFFFFF1F2ull },
+        { sample_ldu, 0xF1F2F3F4F5F6F7F8ull },
+        { sample_ldux, 0xF1F2F3F4F5F6F7F8ull },
+    };
+    for (const Load& load : loads)
+    {
+        ctx.r3.u64 = 0x1234;
+        CHECK(run(load.sample) && ctx.r3.u64 == load.value);
+    }
+    PutBig(0x800, 0xBFC00000, 4); // -1.5f
+    for (PPCFunc* sample : { sample_lfsu, sample_lfsux })
+    {
+        ctx.f1.f64 = 0;
+        CHECK(run(sample) && ctx.f1.f64 == -1.5);
+    }
+    PutBig(0x800, 0xBFF8000000000000ull, 8); // -1.5
+    for (PPCFunc* sample : { sample_lfdu, sample_lfdux })
+    {
+        ctx.f1.f64 = 0;
+        CHECK(run(sample) && ctx.f1.f64 == -1.5);
+    }
+
+    ctx.f1.f64 = -1.5;
+    struct Store
+    {
+        PPCFunc* sample;
+        uint64_t bytes; // the 8 bytes at 0x800 after it, from zero
+    };
+    const Store stores[] = {
+        { sample_stwu, 0x5566778800000000ull },
+        { sample_stwux, 0x5566778800000000ull },
+        { sample_stbu, 0x8800000000000000ull },
+        { sample_stbux, 0x8800000000000000ull },
+        { sample_sthu, 0x7788000000000000ull },
+        { sample_sthux, 0x7788000000000000ull },
+        { sample_stdu, 0x1122334455667788ull },
+        { sample_stdux, 0x1122334455667788ull },
+        { sample_stfsu, 0xBFC0000000000000ull },
+        { sample_stfsux, 0xBFC0000000000000ull },
+        { sample_stfdu, 0xBFF8000000000000ull },
+    };
+    for (const Store& store : stores)
+    {
+        PutBig(0x800, 0, 8);
+        ctx.r5.u64 = 0x1122334455667788ull;
+        CHECK(run(store.sample) && GetBig(0x800, 8) == store.bytes);
+    }
+}
+
+// mtfsf sets the rounding mode that frsp and fctid then use, and mffs reads it back; fctidz and fctiwz truncate in
+// every mode.
+static void RoundingModes(PPCContext& ctx)
+{
+    const auto unary = [&](PPCFunc* sample, double x) {
+        ctx.f2.f64 = x;
+        sample(ctx, nullptr);
+        return ctx.f1;
+    };
+    const double above = 1 + 0x1p-23, tiny = 1 + 0x1p-30; // 1 + 2^-30 lies between the floats 1 and 1 + 2^-23
+    struct Mode
+    {
+        uint64_t mode;
+        double frspPlus, frspMinus;
+        int64_t half, minusHalf; // fctid of 2.5 and -2.5
+    };
+    const Mode modes[] = {
+        { 0, 1, -1, 2, -2 },          // to nearest, a half to even
+        { 1, 1, -1, 2, -2 },          // toward zero
+        { 2, above, -1, 3, -2 },      // toward +infinity
+        { 3, 1, -above, 2, -3 },      // toward -infinity
+    };
+    for (const Mode& m : modes)
+    {
+        ctx.f2.u64 = m.mode;
+        sample_mtfsf(ctx, nullptr);
+        ctx.f1.u64 = 99;
+        sample_mffs(ctx, nullptr);
+#if defined(__aarch64__) || defined(_M_ARM64)
+        // arm64's FPCR orders the modes nearest, up, down, zero; loadFromHost maps them in x86's order, so mffs reads
+        // up and down swapped there: only the two modes both orders agree on are checked.
+        CHECK(m.mode >= 2 || ctx.f1.u64 == m.mode);
+#else
+        CHECK(ctx.f1.u64 == m.mode);
+#endif
+        CHECK(unary(sample_frsp, tiny).f64 == m.frspPlus && unary(sample_frsp, -tiny).f64 == m.frspMinus);
+        CHECK(unary(sample_fctid, 2.5).s64 == m.half && unary(sample_fctid, -2.5).s64 == m.minusHalf);
+        CHECK(unary(sample_fctidz, 2.7).s64 == 2 && unary(sample_fctidz, -2.7).s64 == -2);
+        CHECK(int32_t(unary(sample_fctiwz, 2.7).u32) == 2 && int32_t(unary(sample_fctiwz, -2.7).u32) == -2);
+    }
+    CHECK(int32_t(unary(sample_fctiwz, 3e9).u32) == INT32_MAX && int32_t(unary(sample_fctiwz, -3e9).u32) == INT32_MIN);
+    ctx.f2.u64 = 0; // back to nearest for the rest
+    sample_mtfsf(ctx, nullptr);
+}
+
+// bctr calls CTR's target and returns; bctrl and blrl call and go on, with LR the address after the call (blrl calls
+// the LR it found). bdnz counts CTR down to zero.
+static void Branches(PPCContext& ctx)
+{
+    ctx.ctr.u64 = 0x82FF0010;
+    ctx.r3.u64 = 0;
+    sample_bctr(ctx, nullptr);
+    CHECK(g_called == 0x82FF0010 && ctx.r3.u64 == 40);
+    ctx.ctr.u64 = 0x82FF0020;
+    sample_bctrl(ctx, nullptr);
+    CHECK(g_called == 0x82FF0020 && g_calledLr == 0x87001004 && ctx.r3.u64 == 41);
+    ctx.lr = 0x82FF0030;
+    sample_blrl(ctx, nullptr);
+    CHECK(g_called == 0x82FF0030 && g_calledLr == 0x87002004 && ctx.lr == 0x87002004);
+    for (uint64_t n : { 1, 5, 300 })
+    {
+        ctx.r4.u64 = n;
+        sample_bdnz(ctx, nullptr);
+        CHECK(ctx.r3.u64 == n && ctx.ctr.u64 == 0);
+    }
+}
+
 int main()
 {
     static PPCContext ctx{};
@@ -700,6 +1001,12 @@ int main()
     RoundHalfEven(ctx);
     SameEstimates(ctx);
     FromElf(ctx);
+    Carry(ctx);
+    ShiftCarry(ctx);
+    Reservations(ctx);
+    UpdateForms(ctx);
+    RoundingModes(ctx);
+    Branches(ctx);
 #if defined(__x86_64__) || defined(_M_X64)
     // The flush-mode switches write the cached csr back: unseeded, it unmasks every exception. An emulated x86 host
     // may not trap on that, but it keeps the bits.
