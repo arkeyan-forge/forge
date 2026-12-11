@@ -232,13 +232,19 @@ PPC_FUNC(__imp__MmAllocatePhysicalMemoryEx)
 PPC_FUNC(__imp__MmFreePhysicalMemory)
 {
     uint32_t physical = ctx.r4.u32 & PhysicalMask;
+    uint32_t window = ctx.r4.u32 & ~PhysicalMask;
     {
         std::lock_guard lock(g_windowMutex);
-        g_physicalWindows.erase(physical);
+        auto allocated = g_physicalWindows.find(physical);
+        if (allocated != g_physicalWindows.end())
+        {
+            window = allocated->second;
+            g_physicalWindows.erase(allocated);
+        }
         g_physicalProtects.Erase(physical);
         g_windowGeneration.fetch_add(1, std::memory_order_release);
     }
-    g_physicalHeap.Free(physical);
+    g_physicalHeap.Free(physical, window);
     NoteAllocation("free physical", physical, 0);
 }
 
