@@ -20,6 +20,7 @@
 #include "host/toybox/look.h"
 #include "host/toybox/split_icon.h"
 #include "host/toybox/stats_rows.h"
+#include "host/toybox/name_row.h"
 #include "host/toybox/strip.h"
 #include "host/toybox/trap_villain.h"
 #include "language.h"
@@ -1603,30 +1604,29 @@ namespace toybox
             return layout.height;
         }
 
-        // The card's top left corner: the element's icon at `element` (a disc in its colour until a disc with icons is
-        // added), cut with `lower`'s element (a swapper's bottom) when that differs; the figure type's icon `step` below
-        // it when there is one (a swapper's: its bottom half's movement).
-        void CornerIcons(const Toy* toy, const Toy* typed, const Toy* lower, ImVec2 element, float step = 24,
-            int size = 22, int battleClass = 0)
+        // A missing icon is looked for again once a second: another game may read its disc meanwhile.
+        template <typename Find>
+        const std::string& CachedIcon(const std::string& key, Find find)
         {
-            if (toy == nullptr || typed == nullptr)
-                return;
-            // A missing icon is looked for again once a second: another game may read its disc meanwhile.
-            auto cached = [](const std::string& key, auto find) -> const std::string& {
-                CornerIcon& icon = g_cornerIcons[key];
-                uint64_t now = SDL_GetTicks();
-                if (icon.lookedAt == 0 || (icon.path.empty() && now - icon.lookedAt >= 1000))
-                {
-                    icon.path = find();
-                    icon.lookedAt = now;
-                }
-                return icon.path;
-            };
-            auto elementIconOf = [&](const Toy* of) -> const std::string& {
-                return cached("e" + (!of->elementIcon.empty() ? of->elementIcon
-                                        : of->category == Category::MagicItem || of->category == Category::Adventure
-                                            ? std::to_string(100 + int(of->category))
-                                            : std::to_string(int(of->element))),
+            CornerIcon& icon = g_cornerIcons[key];
+            uint64_t now = SDL_GetTicks();
+            if (icon.lookedAt == 0 || (icon.path.empty() && now - icon.lookedAt >= 1000))
+            {
+                icon.path = find();
+                icon.lookedAt = now;
+            }
+            return icon.path;
+        }
+
+        // The element's icon at `element` (a disc in its colour until a disc with icons is added), cut with `lower`'s
+        // element (a swapper's bottom) when that differs.
+        void ElementIconAt(const Toy* toy, const Toy* lower, ImVec2 element, int size)
+        {
+            auto elementIconOf = [](const Toy* of) -> const std::string& {
+                return CachedIcon("e" + (!of->elementIcon.empty() ? of->elementIcon
+                                            : of->category == Category::MagicItem || of->category == Category::Adventure
+                                                ? std::to_string(100 + int(of->category))
+                                                : std::to_string(int(of->element))),
                     [of] { return collection::ElementIconPath(ToyboxGameId(), *of); });
             };
             const std::string& elementIcon = elementIconOf(toy);
@@ -1637,17 +1637,30 @@ namespace toybox
             }
             else if (!PictureAt(elementIcon, element, size, false))
                 Disc(element, size * 2 / 3, ColourOf(toy));
-            // A made creation crystal: its class (the toy itself has none).
-            const std::string& typeIcon =
-                battleClass != 0 ? cached("c" + std::to_string(battleClass),
-                                       [battleClass] { return collection::ClassIconPath(ToyboxGameId(), battleClass); })
-                                 : cached("t" + std::to_string(typed->type),
-                                       [typed] { return collection::TypeIconPath(ToyboxGameId(), *typed); });
-            PictureAt(typeIcon, ImVec2(element.x, element.y + step), size, false);
         }
 
-        // One figure's card, the same as Arkeyan Launcher's: picture, name, level for this game; the element and type
-        // icons top left; the seat tag or padlock, then the star, top right.
+        // The figure type's icon (a swapper's: its bottom half's movement), empty when there is none.
+        const std::string& TypeIconOf(const Toy* typed, int battleClass)
+        {
+            // A made creation crystal: its class (the toy itself has none).
+            return battleClass != 0
+                       ? CachedIcon("c" + std::to_string(battleClass),
+                             [battleClass] { return collection::ClassIconPath(ToyboxGameId(), battleClass); })
+                       : CachedIcon("t" + std::to_string(typed->type),
+                             [typed] { return collection::TypeIconPath(ToyboxGameId(), *typed); });
+        }
+
+        // The Add shelf's icon column: the element's icon at `element`, the type's `step` below it.
+        void CornerIcons(const Toy* toy, const Toy* typed, const Toy* lower, ImVec2 element, float step, int size)
+        {
+            if (toy == nullptr || typed == nullptr)
+                return;
+            ElementIconAt(toy, lower, element, size);
+            PictureAt(TypeIconOf(typed, 0), ImVec2(element.x, element.y + step), size, false);
+        }
+
+        // One figure's card, the same as Arkeyan Launcher's: picture, the name between the element and type icons, level
+        // for this game; the seat tag or padlock, then the star, top right.
         void Card(Model& model, const Figure& f, ImVec2 a, ImVec2 b, bool cursor, bool grey)
         {
             float width = b.x - a.x, cx = (a.x + b.x) / 2;
@@ -1656,15 +1669,29 @@ namespace toybox
             CardPortrait(model, f, picture, 68, grey);
             if (model.OutOfHealth(f))
                 OutOfHealthCross(picture, 24);
-            TextCentered(g_black, 14, ImVec2(cx, a.y + 102), grey ? Look::TextDimmer : Look::Text,
-                Fit(g_black, 14, model.FigureName(f), width - 16));
+            collection::Card card = model.CardFor(f);
+            const Toy* typed = card.Swapper() ? card.second->toy : f.toy;
+            const uint32_t nameColour = grey ? Look::TextDimmer : Look::Text;
+            if (f.toy != nullptr && typed != nullptr)
+            {
+                const float icon = 18, gap = 4, y = a.y + 102;
+                const std::string& typeIcon = TypeIconOf(typed, f.battleClass);
+                const std::string name =
+                    Fit(g_black, 14, model.FigureName(f), name_row::Room(width - 16, icon, gap, !typeIcon.empty()));
+                const float nameWidth = Measure(g_black, 14, name).x;
+                const name_row::Row row = name_row::Place(cx, nameWidth, icon, gap, !typeIcon.empty());
+                ElementIconAt(
+                    f.toy, card.Swapper() ? card.second->toy : nullptr, ImVec2(row.element + icon / 2, y), int(icon));
+                TextCentered(g_black, 14, ImVec2(row.name + nameWidth / 2, y), nameColour, name);
+                PictureAt(typeIcon, ImVec2(row.type + icon / 2, y), int(icon), false);
+            }
+            else
+                TextCentered(
+                    g_black, 14, ImVec2(cx, a.y + 102), nameColour, Fit(g_black, 14, model.FigureName(f), width - 16));
             std::string line = Fit(g_bold, 12, model.LevelLine(f), width - 16);
             if (!line.empty())
                 TextCentered(
                     g_bold, 12, ImVec2(cx, a.y + 124), model.CardBusy(f) ? Look::DangerText : Look::TextSoft, line);
-            collection::Card card = model.CardFor(f);
-            CornerIcons(f.toy, card.Swapper() ? card.second->toy : f.toy, card.Swapper() ? card.second->toy : nullptr,
-                ImVec2(a.x + 18, a.y + 18), 24, 22, f.battleClass);
             float right = b.x - 8;
             if (int on = model.SeatOf(f.path); on >= 0)
             {
