@@ -571,6 +571,14 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_options(ArkeyanGuestHeapTest PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
 endif()
 
+# GuestHeap against a reference model: seeded allocs and frees, a full heap, several threads: ./ArkeyanGuestHeapModelTest
+add_executable(ArkeyanGuestHeapModelTest guest_heap_model_test.cpp memory.cpp)
+target_include_directories(ArkeyanGuestHeapModelTest PRIVATE .)
+target_include_directories(ArkeyanGuestHeapModelTest SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_options(ArkeyanGuestHeapModelTest PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
+endif()
+
 # The layout record (#72): parsed envelopes, the checks, table entries and ranges equal to the constant path, thunk slots
 # in gaps, the lookup cost both ways. Invented layouts, no game code: ./ArkeyanGuestLayoutTest
 add_executable(ArkeyanGuestLayoutTest guest_layout_test.cpp guest_layout.cpp)
