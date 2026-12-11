@@ -34,7 +34,9 @@ Code: [`memory.{h,cpp}`](../../../runtime/memory.cpp), [`kernel/memory.cpp`](../
 ## Virtual allocation (`NtAllocateVirtualMemory` / `NtFreeVirtualMemory`)
 
 `GuestHeap` is a first-fit allocator over `[begin,end)` at page granularity, allocations come back **zeroed** (the free
-path `memset`s the range). Rules we implemented from observed calls:
+path `memset`s the range). `ArkeyanGuestHeapModelTest` checks it against a page-by-page first-fit model over seeded runs
+of thousands of allocs and frees (bases, sizes, byte count, merging, double free, a full heap, four threads). Rules we
+implemented from observed calls:
 
 - base 0: allocate anywhere in the 4 KB heap, or the 64 KB heap if `MEM_LARGE_PAGES` (0x20000000);
 - a base inside an existing allocation = **commit of pages of an earlier reservation** (returns the same address); the
@@ -69,6 +71,9 @@ path `memset`s the range). Rules we implemented from observed calls:
   `0x1FFFFFFF`, bound the whole reserved range (the extra E page included). When nothing fits, the call returns 0 and
   reserves nothing (`MmAllocatePhysicalMemoryEx: no room (size, range)`). No game has been seen asking for a bound tighter
   than the whole 512 MB (forge issue #500).
+- **The alignment (`r8`) must be a power of two**: `GuestHeap::Alloc` aligns with a mask, so any other value fails the
+  same way (`no room`) instead of returning a block off its pages; the lowest address is rounded up to a page, and an
+  explicit base inside a page is refused. No game has been seen passing such a value (forge issue #507).
 - `MmGetPhysicalAddress(a)` = `(a & 0x1FFFFFFF) + (a >= 0xE0000000 ? 0x1000 : 0)`.
 - **A read-only D3D lock** (`D3DLOCK_READONLY`) gets the cached `0xC0000000` view from the XDK (`0xC0000000 + physical`),
   which here reads other memory (zeros): the hook `GAME_HOOK_D3D_LockResource` (`d3d/resource_lock.h`) maps it to the
