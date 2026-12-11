@@ -137,6 +137,8 @@ namespace game
     constexpr int UltrawideCompositeSlot = -1;
     constexpr bool UltrawideCompositeVpos = true;
     constexpr uint64_t UltrawideHudVertexShader = 0; // not looked for (d3d/frame_anchor.h)
+    constexpr uint32_t UltrawideHudMatrix = 0; // its position matrix: c0-c3
+    constexpr uint64_t UltrawideHudFadePixelShader = 0; // 0: every HUD draw is placed
     // The pause menu's backdrop: a 3D sheet that shows the paused scene (d3d/ultrawide.h, FillsFrame).
     constexpr uint64_t UltrawideBackdropPixelShader = 0x0185D30A5599D079ull;
     constexpr uint32_t UltrawideBackdropVposParams = 12; // its pixel constant VposParams

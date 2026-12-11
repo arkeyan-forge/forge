@@ -116,6 +116,15 @@ int main()
     CHECK(d3d::PlaceFrameDraw(two, 2, 3, topLeft) == FramePlace::Centre);
     CHECK(d3d::PlaceFrameDraw(flat, 4, 1, flatRows) == FramePlace::Centre);
 
+    // A game that widens only its fades (FadesOnly): the fade's shader over the whole frame moves; the same quad drawn
+    // by its picture shader, and a fade in a corner, stay centred; with no fade shader set, every place stands.
+    constexpr uint64_t Fade = 0x1111, Picture = 0x2222;
+    CHECK(d3d::FadesOnly(FramePlace::Whole, Fade, Fade) == FramePlace::Whole);
+    CHECK(d3d::FadesOnly(FramePlace::Whole, Fade, Picture) == FramePlace::Centre);
+    CHECK(d3d::FadesOnly(FramePlace::Left, Fade, Fade) == FramePlace::Centre);
+    CHECK(d3d::FadesOnly(FramePlace::Right, 0, Picture) == FramePlace::Right);
+    CHECK(d3d::FadesOnly(FramePlace::Whole, 0, Picture) == FramePlace::Whole);
+
     if (g_failures == 0)
         printf("frame anchor: all checks passed\n");
     return g_failures == 0 ? 0 : 1;
