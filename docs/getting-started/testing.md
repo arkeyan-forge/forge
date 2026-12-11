@@ -313,7 +313,7 @@ skipped), `format` and `tidy` (clang-format 23.1.3 and clang-tidy on the files c
 `origin/main`;
 `--base REF` for another, `--tidy-all` for the report over every file), `macos` (the `ARKEYAN_TESTS_ONLY` unit tests,
 natively; by default on a Mac only, `--only macos` runs it anywhere), and in `tools/ci/checks.Dockerfile` (amd64, as the build runs the x86_64 dxc; an ordinary user): `linux`,
-`sanitizers` (AddressSanitizer) and `windows` (llvm-mingw, the tests under Wine). `--only job,job` runs some; `--quick` is `format,macos` (`format,linux` off a Mac), which the
+`sanitizers` (AddressSanitizer), `fuzz` (see below) and `windows` (llvm-mingw, the tests under Wine). `--only job,job` runs some; `--quick` is `format,macos` (`format,linux` off a Mac), which the
 `pre-push` hook runs (`git config core.hooksPath tools/git-hooks`) after `tools/leak_scan.py` (no game data, no
 personal information in the tree; the names it looks for are in the git-ignored `private/kit_scan_words.txt`, each
 matched as a whole word, and a list word that is also an ordinary word of one file is let through by a `path:word` line of
@@ -328,6 +328,17 @@ checkout (Arkeyan Launcher's `tools/ci/run.sh` included), says whose it waits fo
 use 4 compiles each. Under emulation a few tests are left out (`tools/ci/job.sh`
 names them and why); the `macos` job runs them natively. Before a merge: `tools/ci/run.sh` and `tools/test_all.sh --quick`, both
 PASS. The kits: `tools/ci/kits_local.sh` ([updates_release.md](../release/launcher/updates_release.md)).
+
+**Fuzzing.** The parsers of untrusted input have fuzz targets in `tests/fuzz/`: an online peer's packets
+(`DecodePacket`), a figure dump (`LoadFigure` and the figure readers and writers), imported saves (`ImportSaves`, checked
+never to read or change anything through a link), deflate streams (`Inflate`) and a Wii module's link (`rso_link::Link`).
+Each `<name>_fuzz.cpp` defines `LLVMFuzzerTestOneInput`; its corpus is `tests/fuzz/<name>/`, synthetic inputs only (never
+a disc's file, a figure dump or a save). In every ordinary build the target replays its corpus once, as a ctest test, so
+each corpus file stays a regression test. `-DARKEYAN_FUZZ=ON` (LLVM's Clang, never in a kit) builds them with libFuzzer,
+AddressSanitizer and UndefinedBehaviorSanitizer instead, and their `fuzz`-labelled tests fuzz for `ARKEYAN_FUZZ_SECONDS`
+(60) each: the `fuzz` job of the full run, not `--quick`. A crash leaves its input in the build's `fuzz/` folder: fix the
+cause, and add the input to the target's corpus in the same change. A new target: an executable from
+`tests/fuzz/<name>_fuzz.cpp` in `tests/fuzz/CMakeLists.txt`, given to `arkeyan_add_fuzzers`.
 
 ## The regression harness (`tools/test_all.sh`)
 

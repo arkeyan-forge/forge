@@ -301,6 +301,10 @@ foreach(test ArkeyanAxMixTest ArkeyanPresenceTest ArkeyanRingRegistersTest Arkey
         set_tests_properties(${test} PROPERTIES RUN_SERIAL ON)
     endif()
 endforeach()
+# Android runs its tests in an app, without the source tree the corpora are read from.
+if(NOT ANDROID)
+    add_subdirectory(tests/fuzz)
+endif()
 if(ARKEYAN_TESTS_ONLY)
     set_target_properties(ArkeyanRuntime ArkeyanRecompGpuTest PROPERTIES EXCLUDE_FROM_ALL ON)
     # Adapter tests use synthetic guest calls and do not require translated game code.
