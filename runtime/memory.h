@@ -62,6 +62,13 @@ private:
 
 extern GuestMemory g_memory;
 
+// `bytes` rounded up to whole pages (a power of two), or 0 when that passes 4 GiB: guest sizes are 32-bit.
+inline uint32_t RoundToPages(uint64_t bytes, uint32_t pageSize)
+{
+    uint64_t rounded = (bytes + pageSize - 1) & ~uint64_t(pageSize - 1);
+    return rounded > UINT32_MAX ? 0 : uint32_t(rounded);
+}
+
 // First-fit allocator over [begin, end) of guest memory, at page granularity. Allocations come back zeroed.
 class GuestHeap
 {

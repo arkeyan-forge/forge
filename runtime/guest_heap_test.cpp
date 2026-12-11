@@ -40,6 +40,18 @@ int main()
     CHECK(!heap.Holds(base, 0x2000));
     CHECK(!heap.Holds(0x00200000, 0x1000)); // nothing there
 
+    // Page rounding near 4 GB (MmAllocatePhysicalMemoryEx, forge issue #501): sizes past it are refused, not wrapped.
+    for (uint32_t page : { 0x1000u, 0x10000u, 0x1000000u })
+    {
+        CHECK(RoundToPages(0, page) == 0);
+        CHECK(RoundToPages(1, page) == page);
+        CHECK(RoundToPages(page + 1, page) == 2 * page);
+        CHECK(RoundToPages(0x100000000ull - page, page) == 0x100000000ull - page);
+        CHECK(RoundToPages(0x100000000ull - page + 1, page) == 0);
+        CHECK(RoundToPages(UINT32_MAX, page) == 0);
+    }
+    CHECK(RoundToPages(0xFFFFF000ull + 0x1000, 0x1000) == 0); // the 0xE0000000 window's extra page
+
     if (g_failures == 0)
         printf("GuestHeap: all checks passed\n");
     return g_failures == 0 ? 0 : 1;
