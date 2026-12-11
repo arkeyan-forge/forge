@@ -887,12 +887,12 @@ int main()
     }
 
     {
-        LauncherConfig config;
+        LauncherConfig paddleConfig;
         CHECK(RemapPad({}, PadMap(), 0x0F).buttons == 0);
-        config["input"] = { { "pad_right_paddle1", "x" }, { "pad_left_paddle1", "rt" }, { "pad_right_paddle2", "b" },
-            { "pad_left_paddle2", "y" } };
-        config["ssa.input"]["pad_right_paddle1"] = "a";
-        const auto paddleRun = Parse(config, {}, {});
+        paddleConfig["input"] = { { "pad_right_paddle1", "x" }, { "pad_left_paddle1", "rt" },
+            { "pad_right_paddle2", "b" }, { "pad_left_paddle2", "y" } };
+        paddleConfig["ssa.input"]["pad_right_paddle1"] = "a";
+        const auto paddleRun = Parse(paddleConfig, {}, {});
         CHECK(paddleRun.ok && paddleRun.warnings.empty());
         const PadMap& map = paddleRun.settings.padMap;
         GamepadState pad;
@@ -905,7 +905,7 @@ int main()
         CHECK(RemapPad(pad, map, 0x01).buttons == Button::A);
         CHECK(RemapPad(pad, map, 0x02).rightTrigger == 255);
         CHECK(RemapPad(pad, map, 0x0C).buttons == (Button::B | Button::Y));
-        const auto off = Parse(config, {}, { "--pad", "right_paddle1=none" });
+        const auto off = Parse(paddleConfig, {}, { "--pad", "right_paddle1=none" });
         CHECK(off.ok && RemapPad(pad, off.settings.padMap, 0x01).buttons == 0);
         const auto invalid = Parse({}, {}, { "--pad", "a=right_paddle1" });
         CHECK(!invalid.ok || !invalid.warnings.empty());

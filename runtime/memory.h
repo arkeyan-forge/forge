@@ -74,6 +74,8 @@ public:
     uint32_t Free(uint32_t address);
     // Base of the allocation containing `address`, 0 if none.
     uint32_t FindAllocation(uint32_t address, uint32_t* size = nullptr) const;
+    // Whether [address, address + size) lies wholly inside one allocation.
+    bool Holds(uint32_t address, uint64_t size) const;
     // Base of the allocation containing `address`, else of the next one; 0 if none. A walk over the allocations that
     // neither copies the map nor visits the free pages between them.
     uint32_t NextAllocation(uint32_t address, uint32_t* size = nullptr) const;

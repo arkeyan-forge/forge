@@ -132,14 +132,19 @@ PPC_FUNC(__imp__NtAllocateVirtualMemory)
     GuestHeap& heap = VirtualHeapFor(requested, allocationType);
     uint32_t pageSize = heap.PageSize();
     uint32_t alignedBase = requested & ~(pageSize - 1);
-    uint32_t size =
-        (g_memory.Read<uint32_t>(regionSizePointer) + (requested - alignedBase) + pageSize - 1) & ~(pageSize - 1);
+    // 64 bits: a size near 4 GB must not wrap to a small one.
+    uint64_t wanted =
+        (uint64_t(g_memory.Read<uint32_t>(regionSizePointer)) + (requested - alignedBase) + pageSize - 1) &
+        ~uint64_t(pageSize - 1);
+    uint32_t size = uint32_t(wanted);
 
     uint32_t address;
-    if (alignedBase == 0)
+    if (wanted > heap.SizeBytes())
+        address = 0;
+    else if (alignedBase == 0)
         address = heap.Alloc(size);
     else if (heap.FindAllocation(alignedBase) != 0)
-        address = alignedBase; // committing pages of an earlier reservation
+        address = heap.Holds(alignedBase, size) ? alignedBase : 0; // committing pages of an earlier reservation
     else
         address = heap.Alloc(size, 0, alignedBase);
 
