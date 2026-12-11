@@ -813,7 +813,7 @@ the title's globals from the first checkpoint: see "Two slow games" below. (3) A
 `0 * inf`) gives a NaN whose sign is the CPU's: positive on the console and on arm64, negative on x86. Trap Team stores
 such pairs in its objects' state from the Activision movie on (frame 355 of a replay: `{+inf, +inf}` then `{NaN, NaN}`,
 `0xFFC00000` on the PC, `0x7FC00000` on the Mac), so a Mac with Windows session repaired them at every checkpoint and
-ended at the third. The translated floating point stores (`stfs`, `stfd` and their forms) now write the console's
+ended at the third. The translated floating point operations now give the console's
 default NaN on every host ([xenonrecomp.md](../../tools/toolchain/xenonrecomp.md)): one replay of that session, built
 on both machines, keeps all 927 frames equal (before: from frame 355). (4) `vexptefp` and `vlogefp` called the C
 library's `exp2f` and `log2f`, which differ in the last bit between macOS and Windows (0.45 % and 0.015 % of 7.4 million

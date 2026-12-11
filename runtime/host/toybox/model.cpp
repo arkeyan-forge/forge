@@ -2651,6 +2651,11 @@ namespace toybox
                         : crystal          ? L("the creation: name, class, level, parts, colours",
                                                  "la création : nom, classe, niveau, pièces, couleurs")
                         : KeepsProgress(f) ? L("level, gold, hat, upgrades", "niveau, or, chapeau, améliorations")
+                        : collection::EditsVehicle(f)
+                            ? L("name, gearbits, shield, weapon", "nom, gearbits, bouclier, arme")
+                        : figures::IsVehicleType(f.type)
+                            ? L("the name in the lists; drive it once in the game to edit it",
+                                  "le nom dans les listes ; conduisez-le une fois dans le jeu pour le modifier")
                         : !TrapVillainsOf(f).empty() ? L("name, villain", "nom, méchant")
                         : CapturedRows(f) > 0        ? L("name, captured villains", "nom, méchants capturés")
                                                      : L("the name in the lists", "le nom dans les listes")));
@@ -3395,7 +3400,7 @@ namespace toybox
                 figures::ReadStats(bottomTag, stats.bottomStats);
             }
         }
-        if (KeepsProgress(f) && f.toy != nullptr)
+        if ((KeepsProgress(f) || collection::EditsVehicle(f)) && f.toy != nullptr)
             stats.table = collection::Upgrades(*f.toy, game, UpgradeLanguage(), f.variant);
         if (stats.bottom >= 0 && figures[stats.bottom].toy != nullptr)
             stats.bottomTable = collection::Upgrades(
@@ -3412,6 +3417,7 @@ namespace toybox
         stats_rows::Shape shape;
         shape.progress = KeepsProgress(f);
         shape.heroic = figures::HasHeroicChallenges(game);
+        shape.gearbits = collection::EditsVehicle(f);
         shape.trap = !TrapVillainsOf(f).empty();
         shape.captured = int(CapturedRows(f));
         shape.swapHalf = f.IsSwapTop() || f.IsSwapBottom();
@@ -3762,6 +3768,7 @@ namespace toybox
         case Row::Gold: return s.gold;
         case Row::HeroPoints: return s.heroPoints;
         case Row::Heroic: return stats_rows::HeroicCount(s.heroicChallenges);
+        case Row::Gearbits: return figures::Gearbits(s);
         default: return 0;
         }
     }
@@ -3784,6 +3791,7 @@ namespace toybox
         case Row::Gold: s.gold = uint16_t(clamp(0, figures::MaxGold)); break;
         case Row::HeroPoints: s.heroPoints = uint16_t(clamp(0, 0xFFFF)); break;
         case Row::Heroic: s.heroicChallenges = stats_rows::HeroicBits(int(clamp(0, 32))); break;
+        case Row::Gearbits: figures::SetGearbits(s, uint32_t(clamp(0, figures::MaxGearbits))); break;
         default: return;
         }
         stats.dirty = stats.dirty || StatNumber(row) != before;
@@ -3803,6 +3811,7 @@ namespace toybox
                       : row == Row::Experience ? L("EXPERIENCE", "EXPÉRIENCE")
                       : row == Row::Gold       ? L("GOLD", "OR")
                       : row == Row::HeroPoints ? L("HERO POINTS", "POINTS DE HÉROS")
+                      : row == Row::Gearbits   ? L("GEARBITS", "GEARBITS")
                                                : L("HEROIC CHALLENGES", "DÉFIS HÉROÏQUES");
         entry.text = typed.empty() ? std::to_string(StatNumber(row)) : typed;
         entry.limit = 7;
@@ -3949,7 +3958,8 @@ namespace toybox
         }
         case Row::Level: SetStatNumber(Row::Level, StatNumber(Row::Level) + step); break;
         case Row::Experience:
-        case Row::Gold: SetStatNumber(item.row, StatNumber(item.row) + step * (big ? 1000 : 100) * faster); break;
+        case Row::Gold:
+        case Row::Gearbits: SetStatNumber(item.row, StatNumber(item.row) + step * (big ? 1000 : 100) * faster); break;
         case Row::HeroPoints:
             SetStatNumber(Row::HeroPoints, StatNumber(Row::HeroPoints) + step * (big ? 10 : 1) * faster);
             break;

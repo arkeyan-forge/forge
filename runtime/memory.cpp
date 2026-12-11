@@ -82,7 +82,7 @@ uint32_t GuestHeap::Alloc(uint32_t size, uint32_t align, uint32_t address, uint3
     return 0;
 }
 
-uint32_t GuestHeap::Free(uint32_t address)
+uint32_t GuestHeap::Free(uint32_t address, uint32_t window)
 {
     std::lock_guard lock(m_mutex);
 
@@ -95,7 +95,7 @@ uint32_t GuestHeap::Free(uint32_t address)
     const uint32_t freedSize = size;
     m_used.erase(used);
     m_usedBytes.fetch_sub(size, std::memory_order_relaxed);
-    memset(g_memory.Translate(base), 0, size);
+    memset(g_memory.Translate(window | base), 0, size);
 
     // Coalesce with the neighbouring free blocks.
     auto next = m_free.lower_bound(base);
