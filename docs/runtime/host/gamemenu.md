@@ -203,11 +203,13 @@ The format is Arkeyan Launcher's ([launcher integration](../../release/launcher/
    whether there was a crash. (The log's own `[version]`, `[system]`, `[gpu]` and `[settings]` lines, so what the report says is what the game logged.)
 2. **last crash**: the last `Fault (` block of the log, from this run's log or else the previous run's (a crash ends the run,
    the next start moves its log to `Arkeyan.prev.log`): the fault, the `[crash]` lines, the host stack.
-3. **launcher.ini** (the settings the game started with, and the ones the menu saved).
+3. **launcher.ini** (the settings the game started with, and the ones the menu saved), with the values of `password`,
+   `address`, `room`, `token` and `secret` shown as `<hidden>`, as in Arkeyan Launcher's report.
 4. **Arkeyan.log** and **Arkeyan.prev.log** (the last 600 KB of each).
 5. **skylauncher-game.log**: the launcher's capture of the game's output, when the game was started from it.
 
-**Redaction** (`report::Redact`, unit-tested by the harness check): the home folder becomes `~` (every spelling of its path, and
+**Redaction** (`report::Redact`; `ArkeyanReportTest`): every absolute folder `launcher.ini` names (the disc image's folder,
+the Games folder, often on another drive named after the player; never a bare drive) becomes `<folder>`, the home folder `~` (every spelling of its path, and
 `/Users/<name>`, `/home/<name>`, `C:\Users\<name>`), the account name `<user>` and the machine's name `<computer>`, whole words,
 case-insensitive; everything else is untouched. `tools/regress/f3menu.sh` fails if the report holds the real home path, the account
 name or the host name.
