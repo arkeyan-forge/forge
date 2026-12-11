@@ -141,7 +141,9 @@ the pad reaches the other pages through the panel (LB / RB stay the seats here).
   `ArkeyanToyboxStatsRowsTest`): one list of the rows the figure has: the name in the lists, then for a character the
   nickname, level, experience, gold, hat, hero points and, in Spyro's Adventure and Giants (the only games with them,
   `figures::HasHeroicChallenges`), Heroic Challenges (play time is shown on the sheet, never edited), a trap's villain
-  and evolved, a trophy's captured villains, a swapper's **Swap halves** (the carousel below), then the upgrades inline,
+  and evolved, a trophy's captured villains, a SuperChargers vehicle's **Gearbits** (once the game used it,
+  `collection::EditsVehicle`; a vehicle never driven has its name only, and the sheet says to drive it once), a swapper's
+  **Swap halves** (the carousel below), then the upgrades inline,
   a swapper's bottom's after the top's. Numbers are typed: A, or a digit key, opens the
   on-screen keyboard on its digits; Left / Right still step (LB / RB or Shift: by 10), and held they speed up (ten, then a
   hundred steps a press, `stats_rows::Faster`). The mouse wheel walks the list. **Hat** (Giants and later) and a trap's
