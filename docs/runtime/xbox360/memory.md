@@ -51,6 +51,8 @@ path `memset`s the range). Rules we implemented from observed calls:
 - 512 MB of physical memory is a `GuestHeap(0x10000, 0x20000000, 0x1000)` (offset 0 would read as a failed allocation).
   The **page-size flags choose the window**: `MEM_LARGE_PAGES` -> `0xA0000000` (64 KB pages), `MEM_16MB_PAGES` (0x80000000)
   -> `0xC0000000`, else `0xE0000000` (4 KB pages).
+- The size is rounded up to whole pages in 64 bits (`RoundToPages`, `memory.h`): a size whose rounding passes 4 GB fails
+  instead of wrapping to a single page (`ArkeyanGuestHeapTest`).
 - The returned **guest address** is `window | physicalOffset`; our runtime does **not** alias the windows: each physical
   allocation remembers its window (`g_physicalWindows`, keyed by physical base), and `PhysicalToGuest(physical)` turns a
   physical address (what the GPU, XMA and fetch constants hold) back into the guest address the allocation is used through.
