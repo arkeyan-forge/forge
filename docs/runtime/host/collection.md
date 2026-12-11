@@ -92,7 +92,13 @@ Collection/
   originals/16-1a2b3c4d.sky   a real toy's image the first time it was read (toy type, serial); never removed
 ```
 
-`collection.json` (written to a temporary file and renamed over, re-read just before each change):
+Every write of a dump or of `collection.json` goes to a temporary file, synced, then renamed over the old one as a save
+is (`savebackup::ReplaceFile`: on Windows it waits up to 5 seconds for a file another program holds open). A write that
+fails (a full disk, a folder it may not write in, a file held for good) returns false, leaves the old file whole and no
+temporary; a writer killed mid-write leaves the old file or the new one, whole. [V] (`ArkeyanCollectionTest`
+`TestFailedWrites`, `TestKilledWriter`)
+
+`collection.json` (re-read just before each change):
 
 ```json
 {

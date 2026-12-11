@@ -200,10 +200,10 @@ both build folders (`ArkeyanRuntimeLauncherTest` in SSA's only).
 | `ArkeyanPortalAsyncTest` | real-portal I/O off the title's threads with a fake device that stalls: game-side calls stay under 5 ms, retries back off 2x up to the maximum | H |
 | `ArkeyanFigureTest` | the figure library: crypto test vectors, tag encryption and progress round trips, the catalogue, cross-game round trips (SSA, Giants, SSA); `--make` writes a figure for a run, `--same-extra` compares two dumps' extra areas | H |
 | `ArkeyanArtTest` | the disc pictures: texture, archive and image readers on synthetic data; with `SSA_ISO` / `GIANTS_ISO`, each game's pictures read from its disc into a scratch `ARKEYAN_DATA` | H |
-| `ArkeyanCollectionTest` | the collection library in a scratch collection (never the player's) | H |
+| `ArkeyanCollectionTest` | the collection library in a scratch collection (never the player's), failed and killed writes included | H |
 | `ArkeyanSettingsTest` | the settings parser: `launcher.ini`, the environment, the command line, precedence and warnings | H |
 | `ArkeyanDatadirTest` | the data folder helper and its migration on fake trees (not built on Windows) | H |
-| `ArkeyanSavesTest` | save backups, atomic writes, restoring, the running game's marker (not built on Windows) | H |
+| `ArkeyanSavesTest` | save backups, atomic writes (a full disk, a held file), restoring, the running game's marker | H |
 | `ArkeyanGuestFormatTest` | the guest's printf (`kernel/guest_format.h`): flags, width, precision, `*` arguments, the Microsoft conversions, on a fake guest memory | H |
 | `ArkeyanProgressTest [<disc>...]` | the XDBF achievements reader (synthetic data, damaged data, each given disc's counts and gamerscore), the launcher's cache, the unlocks' round trip, the play time (not built on Windows) | H |
 | `ArkeyanAchievementsKernelTest <disc>` | the achievement calls of a title on a fake guest context against a disc: unlock, notice, enumeration, a second process reading it back (not built on Windows) | H |

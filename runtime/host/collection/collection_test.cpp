@@ -12,6 +12,8 @@
 #include "host/collection/seat_slots.h"
 #include "host/collection/upgrades.h"
 #include "host/collection/datadir.h"
+#include "host/collection/save_backup.h"
+#include "host/collection/write_faults.h"
 #include "host/figures/figure_catalog.h"
 #include <SDL3/SDL.h>
 #include <iterator>
@@ -25,6 +27,11 @@
 #include <set>
 #include <string>
 #include "../env.h"
+#ifdef _WIN32
+#include <thread>
+#else
+#include <unistd.h>
+#endif
 
 namespace
 {
@@ -2597,8 +2604,160 @@ namespace
     }
 }
 
+namespace
+{
+    const char* g_self; // this test's own path, to start it again as a writer to kill
+
+    bool NoTemporary(const std::string& target)
+    {
+        const std::filesystem::path path = datadir::FromText(target);
+        const std::string prefix = path.filename().string() + ".tmp.";
+        std::error_code error;
+        for (std::filesystem::directory_iterator it(path.parent_path(), error), end; !error && it != end;
+            it.increment(error))
+            if (it->path().filename().string().starts_with(prefix))
+                return false;
+        return true;
+    }
+
+    // A figure and the index written when the write cannot happen: the call says so, the old bytes stay whole and no
+    // temporary is left.
+    void TestFailedWrites()
+    {
+        using namespace collection;
+        const std::string path = Create(15), index = PathOf("collection.json");
+        CHECK(SetFavourite(path, true));
+        const std::string before = ReadText(path), indexBefore = ReadText(index);
+        FigureData changed{};
+        CHECK(before.size() >= changed.size());
+        memcpy(changed.data(), before.data(), changed.size());
+        changed[changed.size() - 1] ^= 0xFF;
+#ifdef _WIN32
+        const std::string after =
+            std::string(reinterpret_cast<const char*>(changed.data()), changed.size()) + before.substr(changed.size());
+        if (!writefaults::HeldFileRefused(datadir::FromText(g_scratch)))
+        {
+            printf("failed writes: skipped, this system lets a held file be replaced\n");
+            return;
+        }
+        // Held for a moment (an antivirus scanning it): the write waits for it, the change is not dropped.
+        HANDLE held = writefaults::Hold(datadir::FromText(path));
+        CHECK(held != INVALID_HANDLE_VALUE);
+        std::thread release([held] {
+            SDL_Delay(500);
+            CloseHandle(held);
+        });
+        CHECK(WriteRealCopy(path, changed));
+        release.join();
+        CHECK(ReadText(path) == after && NoTemporary(path));
+
+        // Held for good: refused, the file as it was.
+        held = writefaults::Hold(datadir::FromText(path));
+        CHECK(!WriteRealCopy(path, FigureData{}));
+        CloseHandle(held);
+        CHECK(ReadText(path) == after && NoTemporary(path));
+        held = writefaults::Hold(datadir::FromText(index));
+        CHECK(!SetFavourite(path, false));
+        CloseHandle(held);
+        CHECK(ReadText(index) == indexBefore && NoTemporary(index));
+#else
+        // A full disk.
+        bool written = true, favourite = true;
+        CHECK(writefaults::WithFullDisk([&] {
+            written = WriteRealCopy(path, changed);
+            favourite = SetFavourite(path, false);
+        }));
+        CHECK(!written && !favourite);
+        CHECK(ReadText(path) == before && NoTemporary(path));
+        CHECK(ReadText(index) == indexBefore && NoTemporary(index));
+
+        // A folder it may not write in (root writes anywhere: nothing to test).
+        if (geteuid() != 0)
+        {
+            const std::filesystem::path folder = datadir::FromText(Folder());
+            std::filesystem::permissions(folder,
+                std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec,
+                std::filesystem::perm_options::replace);
+            CHECK(!WriteRealCopy(path, changed));
+            CHECK(!SetFavourite(path, false));
+            std::filesystem::permissions(
+                folder, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace);
+            CHECK(ReadText(path) == before && NoTemporary(path));
+            CHECK(ReadText(index) == indexBefore && NoTemporary(index));
+        }
+#endif
+        printf("failed writes: refused or waited for, the old figure and index whole, no temporary left\n");
+    }
+
+    // The killed writer's loop: a figure and a save rewritten with two contents in turn, until it is killed.
+    int Writer(char** argv)
+    {
+        FigureData images[2];
+        for (int i = 0; i < 2; i++)
+        {
+            const std::string bytes = ReadText(argv[3 + i]);
+            if (bytes.size() != images[i].size())
+                return 1;
+            memcpy(images[i].data(), bytes.data(), bytes.size());
+        }
+        const std::string saves[2] = { std::string(256 * 1024, 'a'), std::string(128 * 1024, 'b') };
+        for (int i = 1; SDL_GetTicks() < 30000; i++) // never for ever if nobody kills it
+        {
+            collection::WriteRealCopy(argv[2], images[i % 2]);
+            savebackup::WriteFileAtomic(datadir::FromText(argv[5]), saves[i % 2].data(), saves[i % 2].size());
+        }
+        return 0;
+    }
+
+    // A process killed in the middle of its writes: the figure and the save are each the old or the new content,
+    // whole, and the next write goes through.
+    void TestKilledWriter()
+    {
+        using namespace collection;
+        const std::string figure = Create(16), save = g_scratch + "/killed/SLOT.DAT";
+        const std::string images[2] = { g_scratch + "/killed-a.bin", g_scratch + "/killed-b.bin" };
+        const std::string saves[2] = { std::string(256 * 1024, 'a'), std::string(128 * 1024, 'b') };
+        std::string bytes = ReadText(figure).substr(0, FigureData{}.size());
+        CHECK(SDL_SaveFile(images[0].c_str(), bytes.data(), bytes.size()));
+        bytes.back() ^= 0xFF;
+        CHECK(SDL_SaveFile(images[1].c_str(), bytes.data(), bytes.size()));
+        const std::string a = ReadText(images[0]), b = ReadText(images[1]);
+        CHECK(savebackup::WriteFileAtomic(datadir::FromText(save), saves[0].data(), saves[0].size()));
+
+        bool sawNew = false;
+        for (int round = 0; round < 8; round++)
+        {
+            const char* args[] = { g_self, "--writer", figure.c_str(), images[0].c_str(), images[1].c_str(),
+                save.c_str(), nullptr };
+            SDL_Process* writer = SDL_CreateProcess(args, false);
+            CHECK(writer != nullptr);
+            if (writer == nullptr)
+                return;
+            SDL_Delay(150 + 37 * round);
+            CHECK(SDL_KillProcess(writer, true));
+            SDL_WaitProcess(writer, true, nullptr);
+            SDL_DestroyProcess(writer);
+            const std::string now = ReadText(figure), saved = ReadText(save);
+            CHECK(now.substr(0, a.size()) == a || now.substr(0, b.size()) == b);
+            CHECK(saved == saves[0] || saved == saves[1]);
+            sawNew = sawNew || now.substr(0, b.size()) == b;
+        }
+        CHECK(sawNew); // the writer did run
+
+        FigureData image{};
+        memcpy(image.data(), a.data(), image.size());
+        CHECK(WriteRealCopy(figure, image) && ReadText(figure).substr(0, a.size()) == a);
+        CHECK(savebackup::WriteFileAtomic(datadir::FromText(save), "done", 4) && ReadText(save) == "done");
+        CHECK(!std::filesystem::exists(savebackup::TempPath(datadir::FromText(save))));
+        printf("killed writer: each file old or new and whole after 8 kills, the next write goes through\n");
+    }
+}
+
 int main(int argc, char** argv)
 {
+    if (argc == 6 && strcmp(argv[1], "--writer") == 0)
+        return Writer(argv);
+    g_self = argv[0];
     const char* sheetFolder = argc > 2 && strcmp(argv[1], "--icons") == 0 ? argv[2] : nullptr;
 
     // A scratch collection, set before the library first reads its folder: in ARKEYAN_DATA (the harness sets a
@@ -2643,6 +2802,8 @@ int main(int argc, char** argv)
     TestWheel();
     TestStarterPacks();
     TestRealCopies();
+    TestFailedWrites();
+    TestKilledWriter();
 
     if (arkeyanenv::Get("ARKEYAN_KEEP_COLLECTION") == nullptr)
         RemoveTree(g_scratch);
