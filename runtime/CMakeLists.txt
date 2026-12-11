@@ -443,6 +443,11 @@ add_executable(ArkeyanToyboxAddListTest host/toybox/add_list_test.cpp host/toybo
 target_include_directories(ArkeyanToyboxAddListTest PRIVATE .)
 target_link_libraries(ArkeyanToyboxAddListTest PRIVATE ArkeyanArtReader)
 
+# Swap halves: a row's spin through its side's 16 halves, what refuses a half (host/toybox/swap_halves.h): ./ArkeyanToyboxSwapHalvesTest
+add_executable(ArkeyanToyboxSwapHalvesTest host/toybox/swap_halves_test.cpp)
+target_include_directories(ArkeyanToyboxSwapHalvesTest PRIVATE .)
+target_link_libraries(ArkeyanToyboxSwapHalvesTest PRIVATE ArkeyanArtReader)
+
 # The remembered "resolution scale auto" step-down's file line: ./ArkeyanAutoScaleTest
 add_executable(ArkeyanAutoScaleTest gpu/auto_scale_test.cpp)
 target_include_directories(ArkeyanAutoScaleTest PRIVATE .)

@@ -1538,6 +1538,47 @@ namespace collection
         return true;
     }
 
+    std::string ApplySwap(const std::string& top, const std::string& bottom, const SwapHalf& newTop,
+        const SwapHalf& newBottom, std::string* error)
+    {
+        const bool topChanged = newTop.path.empty() || newTop.path != top;
+        const bool bottomChanged = newBottom.path.empty() || newBottom.path != bottom;
+        if (!topChanged && !bottomChanged)
+            return top;
+        if (newTop.path.empty() && newBottom.path.empty())
+        {
+            std::string made = CreateSwapper(newTop.type, newBottom.type, newTop.variant, newBottom.variant).top;
+            if (made.empty())
+                Refuse(error, "the figure can't be created");
+            return made;
+        }
+        std::vector<std::string> made;
+        const auto take = [&](const SwapHalf& half) {
+            if (!half.path.empty())
+                return half.path;
+            const Toy* toy = Catalogue::Get().Find(half.type);
+            std::string path = toy == nullptr
+                                   ? std::string()
+                                   : Create(half.type, half.variant != 0 ? half.variant : StandardVariant(*toy));
+            if (!path.empty())
+                made.push_back(path);
+            return path;
+        };
+        const std::string t = topChanged ? take(newTop) : top, b = bottomChanged ? take(newBottom) : bottom;
+        bool done = false;
+        if (t.empty() || b.empty())
+            Refuse(error, "the figure can't be created");
+        else if (topChanged && bottomChanged)
+            done = Pair(t, b, error);
+        else
+            done = ChangeHalf(topChanged ? b : t, topChanged ? t : b, error);
+        if (done)
+            return t;
+        for (const std::string& path : made)
+            Delete(path);
+        return {};
+    }
+
     std::vector<const Figure*> Card::Halves() const
     {
         std::vector<const Figure*> halves = { first };

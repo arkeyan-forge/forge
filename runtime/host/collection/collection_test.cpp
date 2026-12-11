@@ -1615,6 +1615,46 @@ namespace
               bottom.variant == 0x2000);
         for (const std::string& path : { nitro.top, nitro.bottom, unlisted.top, unlisted.bottom })
             CHECK(Delete(path));
+
+        // Swap halves' Confirm (ApplySwap): the pair it opened on, then the two halves picked.
+        {
+            const auto partnerOf = [](const std::string& path) {
+                Figure figure;
+                return Read(path, figure) ? figure.partner : std::string("?");
+            };
+            const auto file = [](const std::string& path) { return std::filesystem::path(path).filename().string(); };
+            SwapperPaths c = CreateSwapper(2005, 1005), d = CreateSwapper(2006, 1006);
+            // Nothing changed: nothing written.
+            CHECK(ApplySwap(c.top, c.bottom, { c.top }, { c.bottom }, &error) == c.top &&
+                  partnerOf(c.top) == file(c.bottom));
+            // One half new: the card keeps its top and takes a new bottom (the standard one); the old bottom is left on
+            // its own.
+            CHECK(
+                ApplySwap(c.top, c.bottom, { c.top }, { "", 1007, 0 }, &error) == c.top && partnerOf(c.bottom).empty());
+            const std::string made = PathOf(partnerOf(c.top));
+            Figure madeBottom;
+            CHECK(Read(made, madeBottom) && madeBottom.type == 1007 &&
+                  madeBottom.variant == StandardVariant(*Catalogue::Get().Find(1007)));
+            // One half taken from another swapper: that one gets the old half.
+            CHECK(ApplySwap(c.top, made, { c.top }, { d.bottom }, &error) == c.top &&
+                  partnerOf(c.top) == file(d.bottom) && partnerOf(d.top) == file(made));
+            // Both changed: a new swapper; the old one stays whole, the donor keeps its other half on its own.
+            CHECK(ApplySwap(c.top, d.bottom, { d.top }, { c.bottom }, &error) == d.top &&
+                  partnerOf(d.top) == file(c.bottom) && partnerOf(c.top) == file(d.bottom) && partnerOf(made).empty());
+            // Both new: a new swapper in the versions picked.
+            const std::string fresh = ApplySwap(c.top, d.bottom, { "", 2010, 0x2402 }, { "", 1014, 0x2402 }, &error);
+            Figure freshTop, freshBottom;
+            CHECK(!fresh.empty() && Read(fresh, freshTop) && freshTop.type == 2010 && freshTop.variant == 0x2402 &&
+                  Read(PathOf(freshTop.partner), freshBottom) && freshBottom.type == 1014 &&
+                  freshBottom.variant == 0x2402 && partnerOf(c.top) == file(d.bottom));
+            // Refused (two bottoms): the half made for it goes to the trash, nothing stray is left.
+            const size_t trashed = Trash().size(), listed = List().size();
+            error.clear();
+            CHECK(ApplySwap("", "", { made }, { "", 1003, 0 }, &error).empty() && !error.empty() &&
+                  Trash().size() == trashed + 1 && List().size() == listed);
+            for (const std::string& path : { c.top, c.bottom, d.top, d.bottom, made, fresh, PathOf(freshTop.partner) })
+                CHECK(Delete(path));
+        }
         for (const TrashEntry& entry : Trash())
             DeleteForGood(entry.id);
     }

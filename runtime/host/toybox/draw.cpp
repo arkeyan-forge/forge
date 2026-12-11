@@ -18,6 +18,7 @@
 #include "host/toybox.h"
 #include "host/toybox_host.h"
 #include "host/toybox/look.h"
+#include "host/toybox/swap_halves.h"
 #include "host/toybox/split_icon.h"
 #include "host/toybox/stats_rows.h"
 #include "host/toybox/strip.h"
@@ -2693,25 +2694,196 @@ namespace toybox
             Footer({ { 'A', L("Do it", "Valider") }, { 'B', L("Back", "Retour") } });
         }
 
-        // Change the bottom / the top: every dump of the other half, one card each; A takes it for this swapper.
-        void DrawHalf(Model& model)
+        // A half's own name ("Jet"): the player's label, else the catalogue's without " (top)" / " (bottom)".
+        std::string HalfName(const Figure& half)
         {
-            const Figure& f = model.figures[model.figure];
-            bool bottom = f.IsSwapTop();
-            Header(
-                L("TOY BOX", "TOY BOX"), std::string(L("My Skylanders › ", "Mes Skylanders › ")) + model.FigureName(f));
-            ImVec2 min(32, 88), max(1248, 664);
+            return !half.label.empty() ? half.label : WithoutHalf(half.DisplayName());
+        }
+
+        // A swapper's movement, from its bottom's catalogue "swap_type", as the game's Swap Zones name it.
+        std::string SwapTypeLabel(const std::string& type)
+        {
+            static const std::pair<const char*, std::pair<const char*, const char*>> Names[] = {
+                { "bouncer", { "Bounce", "Rebond" } }, { "climber", { "Climb", "Escalade" } },
+                { "digger", { "Dig", "Creusage" } }, { "flyer", { "Rocket", "Fusée" } },
+                { "sneaker", { "Sneak", "Furtivité" } }, { "speeder", { "Speed", "Vitesse" } },
+                { "twister", { "Spin", "Tourbillon" } }, { "teleporter", { "Teleport", "Téléportation" } }
+            };
+            for (const auto& [id, name] : Names)
+                if (type == id)
+                    return L(name.first, name.second);
+            return {};
+        }
+
+        // A carousel row: an arrow each side, the half between them, the next two halves either way small and dim beside
+        // it (a click goes straight there). Up and down pick the row, left and right spin it through the 16.
+        void SwapRow(Model& model, int side, float y)
+        {
+            constexpr float Left = 60, Right = 796, RowH = 64, Arrow = 32, Near = 40, Gap = 8;
+            constexpr int NearCount = 2;
+            const SwapHalf& pick = model.swap.pick[side];
+            const Figure half = model.SwapFigure(pick);
+            const bool focused = model.swap.row == side && !model.swap.choosing;
+            const float middle = y + RowH / 2;
+            Chevron(ImVec2(Left + Arrow / 2, middle), 14, Look::TextDim, 2);
+            AddHit(ImVec2(Left, y), ImVec2(Left + Arrow, y + RowH), [&model, side] { model.SpinSwap(side, -1); });
+            Chevron(ImVec2(Right - Arrow / 2, middle), 14, Look::TextDim, 0);
+            AddHit(ImVec2(Right - Arrow, y), ImVec2(Right, y + RowH), [&model, side] { model.SpinSwap(side, 1); });
+            const auto nearby = [&](int step, float x) {
+                const Toy* toy = Catalogue::Get().Find(swaphalves::Spin(side, half.type, step));
+                const ImVec2 at(x + Near / 2, middle);
+                Portrait(toy, VariantKind::Base, at, int(Near), true);
+                AddHit(ImVec2(x, y), ImVec2(x + Near, y + RowH), [&model, side, step] { model.SpinSwap(side, step); });
+            };
+            for (int i = 0; i < NearCount; i++)
+            {
+                nearby(i - NearCount, Left + Arrow + Gap + i * (Near + Gap));
+                nearby(i + 1, Right - Arrow - Gap - (NearCount - i) * (Near + Gap) + Gap);
+            }
+            const ImVec2 a(Left + Arrow + Gap + NearCount * (Near + Gap), y),
+                b(Right - Arrow - Gap - NearCount * (Near + Gap), y + RowH);
+            FocusBox(a, b, focused, 12, model.swap.row == side ? Look::CardSelected : Look::Raised);
+            const ImVec2 picture(a.x + 8 + 24, middle);
+            if (!ArtworkPicture(half.toy, half.variant, picture, 48, false))
+                Portrait(half.toy, half.Kind(), picture, 48, false, half.variant);
+            // How many of this half the player owns, at the right; under the name, the side and the top's level.
+            int owns = 0;
+            for (const Figure& f : model.figures)
+                owns += f.type == half.type ? 1 : 0;
+            const std::string count = owns == 0   ? L("not owned", "pas à vous")
+                                      : owns == 1 ? L("owned", "à vous")
+                                                  : std::string(L("owned ×", "à vous ×")) + std::to_string(owns);
+            const float countW = Measure(g_bold, 12, count).x;
+            TextMiddle(g_bold, 12, b.x - 12 - countW, middle, owns > 0 ? Look::Bar : Look::TextDimmer, count);
+            const float textX = picture.x + 32, room = b.x - 24 - countW - textX;
+            Text(g_black, 16, ImVec2(textX, middle - 20), Look::Text, Fit(g_black, 16, HalfName(half), room));
+            std::string line = side == 0 ? L("Top", "Haut") : L("Bottom", "Bas");
+            if (pick.path.empty())
+                line += L(" · New", " · Nouveau");
+            else if (side == 0)
+                line += " · " + model.LevelLine(half);
+            Text(g_bold, 12, ImVec2(textX, middle + 3), Look::TextDim, Fit(g_bold, 12, line, room));
+            AddHit(a, b, [&model, side] {
+                model.swap.row = side;
+                model.swap.choosing = false;
+                model.Run(Command::Accept);
+            });
+        }
+
+        // Swap halves: the joined picture, what Confirm gives beside it, a row for the top and one for the bottom, then
+        // Confirm; on the right the focused row's exact choices (the player's copies, then a new one in each version).
+        void DrawSwap(Model& model)
+        {
+            SwapState& swap = model.swap;
+            Header(swap.fromAdd ? L("ADD A FIGURE", "AJOUTER UNE FIGURINE") : L("TOY BOX", "TOY BOX"),
+                L("Swap halves", "Changer les moitiés"));
+            ImVec2 min(32, 88), max(824, 664);
             Panel(min, max, 0.95f);
-            Title(bottom ? L("Change the bottom", "Changer le bas") : L("Change the top", "Changer le haut"),
-                ImVec2(min.x + 28, min.y + 18), 28);
-            if (model.list.cells.empty())
-                Text(g_bold, 16, ImVec2(min.x + 28, min.y + 90), Look::TextDim,
-                    bottom ? L("No other bottom to choose: add one from Add a figure.",
-                                 "Pas d'autre bas à choisir : ajoutez-en un avec Ajouter.")
-                           : L("No other top to choose: add one from Add a figure.",
-                                 "Pas d'autre haut à choisir : ajoutez-en un avec Ajouter."));
-            DrawList(model, ImVec2(min.x + 28, min.y + 80), ImVec2(max.x - 28, max.y - 56), true, true);
-            Footer({ { 'A', L("Use this one", "Prendre celle-ci") }, { 'B', L("Back", "Retour") } });
+            Title(L("SWAP HALVES", "CHANGER LES MOITIÉS"), ImVec2(min.x + 28, min.y + 18), 26);
+            const Figure top = model.SwapFigure(swap.pick[0]), bottom = model.SwapFigure(swap.pick[1]);
+            const ImVec2 picture(min.x + 170, min.y + 196);
+            if (!SwapperStack(top.toy, top.variant, bottom.toy, bottom.variant, picture, 210))
+            {
+                Portrait(top.toy, top.Kind(), picture, 170, false, top.variant);
+                const ImVec2 corner(picture.x + 62, picture.y + 62);
+                g_draw->AddCircleFilled(corner, 38, Rgb(Look::Night), 24);
+                Portrait(bottom.toy, bottom.Kind(), corner, 70, false, bottom.variant);
+            }
+            if (top.toy != nullptr && bottom.toy != nullptr)
+            {
+                // What Confirm gives: the swapper's name, its elements and the bottom's movement (the shelf's corner icons).
+                const collection::Card card{ &top, &bottom };
+                const float x = min.x + 320, width = max.x - 28 - x;
+                Text(g_display, 24, ImVec2(x, min.y + 120), 0xFFFFFF,
+                    Fit(g_display, 24, WithoutHalf(collection::CardName(card)), width));
+                CornerIcons(top.toy, bottom.toy, bottom.toy, ImVec2(x + 12, min.y + 182), 32, 24);
+                std::string elements = ElementLabel(top.toy->element);
+                if (bottom.toy->element != top.toy->element)
+                    elements += " · " + ElementLabel(bottom.toy->element);
+                TextMiddle(g_bold, 15, x + 32, min.y + 182, Look::TextDim, elements);
+                TextMiddle(g_bold, 15, x + 32, min.y + 214, Look::TextDim, SwapTypeLabel(bottom.toy->swapType));
+            }
+            SwapRow(model, 0, min.y + 330);
+            SwapRow(model, 1, min.y + 406);
+
+            // Confirm, and the warning beside it.
+            const bool changed = model.SwapChanged(0) || model.SwapChanged(1);
+            const bool both = model.SwapChanged(0) && model.SwapChanged(1);
+            const std::string confirm = both ? L("Create swapper", "Créer le swapper") : L("Confirm", "Confirmer");
+            const ImVec2 ca(min.x + 28, max.y - 76), cb(min.x + 300, max.y - 30);
+            const bool onConfirm = swap.row == 2 && !swap.choosing;
+            if (changed && !model.SwapRefused())
+                GoldButton(ca, cb, confirm, 17, onConfirm);
+            else
+                PlainButton(ca, cb, confirm, 17, onConfirm, Look::TextDimmer);
+            AddHit(ca, cb, [&model] {
+                model.swap.row = 2;
+                model.ConfirmSwap();
+            });
+            const std::string warning = model.SwapWarning();
+            float warningY = ca.y + 4;
+            for (size_t from = 0; from < warning.size();)
+            {
+                const size_t end = std::min(warning.find('\n', from), warning.size());
+                Text(g_bold, 13, ImVec2(cb.x + 20, warningY), look::Colour::Warning,
+                    Fit(g_bold, 13, warning.substr(from, end - from), max.x - 28 - cb.x - 20));
+                warningY += 20;
+                from = end + 1;
+            }
+
+            // The exact choices of the focused row's side.
+            const int side = std::min(swap.row, 1);
+            ImVec2 pmin(844, 88), pmax(1248, 664);
+            Panel(pmin, pmax);
+            Title(side == 0 ? L("TOP", "HAUT") : L("BOTTOM", "BAS"), ImVec2(pmin.x + 20, pmin.y + 18), 22);
+            const std::vector<SwapChoice> choices = model.SwapChoices(side);
+            constexpr float RowH = 52;
+            const int fits = int((pmax.y - pmin.y - 80) / RowH);
+            const int first =
+                std::clamp((swap.choosing ? swap.choice : 0) - fits + 1, 0, std::max(0, int(choices.size()) - fits));
+            float y = pmin.y + 64;
+            for (int i = first; i < int(choices.size()) && i < first + fits; i++, y += RowH)
+            {
+                const SwapChoice& choice = choices[size_t(i)];
+                const Figure half = model.SwapFigure(choice.half);
+                const SwapHalf& pick = swap.pick[side];
+                const bool picked =
+                    choice.half.path == pick.path && (!pick.path.empty() || choice.half.variant == pick.variant);
+                const ImVec2 a(pmin.x + 14, y), b(pmax.x - 14, y + RowH - 6);
+                FocusBox(a, b, swap.choosing && swap.choice == i, 10, picked ? Look::CardSelected : Look::Night);
+                const float middle = (a.y + b.y) / 2;
+                const bool grey = !choice.refusal.empty();
+                Portrait(half.toy, half.Kind(), ImVec2(a.x + 24, middle), 36, grey, half.variant);
+                std::string title, note;
+                if (choice.half.path.empty())
+                {
+                    title = std::string(L("New: ", "Nouveau : ")) + HalfName(half);
+                    note = VariantLabel(half.Kind());
+                }
+                else
+                {
+                    title = HalfName(half);
+                    const collection::Card card = model.CardFor(half);
+                    note = !choice.refusal.empty() ? choice.refusal
+                           : card.Swapper()        ? std::string(L("Now with ", "Actuellement avec ")) +
+                                                         WithoutHalf(collection::CardName(card))
+                                                   : L("On its own", "Seule");
+                    if (choice.refusal.empty() && side == 0)
+                        note = model.LevelLine(half) + " · " + note;
+                }
+                const float textX = a.x + 50, room = b.x - 10 - textX;
+                Text(g_black, 14, ImVec2(textX, middle - 17), grey ? Look::TextDimmer : Look::Text,
+                    Fit(g_black, 14, title, room));
+                Text(g_bold, 12, ImVec2(textX, middle + 2), Look::TextDim, Fit(g_bold, 12, note, room));
+                AddHit(a, b, [&model, side, i] { model.PickSwap(side, i); });
+            }
+            if (swap.choosing)
+                Footer({ { 'A', L("Take it", "Prendre") }, { 'B', L("Back", "Retour") } });
+            else if (swap.row == 2)
+                Footer({ { 'A', confirm }, { 'B', L("Back", "Retour") } });
+            else
+                Footer({ { 'A', L("Choose a copy", "Choisir un exemplaire") }, { 'S', confirm },
+                    { 'B', L("Back", "Retour") } });
         }
 
         void DrawPin(Model& model)
@@ -3381,12 +3553,26 @@ namespace toybox
                     };
                     y += rowHeight;
                 }
+                // A swapper: mix its halves before it is made (X).
+                if (toy->category == Category::SwapTop && !model.versions.empty())
+                {
+                    const ImVec2 a(pmin.x + 16, pmax.y - 64), b(pmax.x - 16, pmax.y - 18);
+                    PlainButton(a, b, L("Swap halves", "Changer les moitiés"), 15, false);
+                    AddHit(a, b, [&model] {
+                        model.SwapFromAdd(model.versions[size_t(model.addVersions ? model.addVersion : 0)]);
+                    });
+                }
             }
             const bool onShowAll = !grid.cells.empty() && grid.cells[grid.cursor].kind == Cell::Kind::Fold;
-            Footer({ { 'A', model.addVersions ? L("Create", "Créer")
-                            : onShowAll       ? L("Show all", "Tout voir")
-                                              : L("Choose", "Choisir") },
-                { 'L', L("Section", "Section") }, { 'B', L("Back", "Retour") } });
+            std::vector<HintItem> hints{ { 'A', model.addVersions ? L("Create", "Créer")
+                                                : onShowAll       ? L("Show all", "Tout voir")
+                                                                  : L("Choose", "Choisir") } };
+            if (model.addVersions && !grid.cells.empty() && grid.cells[grid.cursor].kind == Cell::Kind::Figure &&
+                model.addToys[grid.cells[grid.cursor].figure]->category == Category::SwapTop)
+                hints.push_back({ 'X', L("Swap halves", "Changer les moitiés") });
+            hints.push_back({ 'L', L("Section", "Section") });
+            hints.push_back({ 'B', L("Back", "Retour") });
+            Footer(hints);
         }
 
         // --- Names -----------------------------------------------------------------------------------------------------
@@ -4624,7 +4810,7 @@ namespace toybox
             case Screen::Home: DrawHome(model); break;
             case Screen::Figure: DrawFigure(model); break;
             case Screen::Pin: DrawPin(model); break;
-            case Screen::Half: DrawHalf(model); break;
+            case Screen::Swap: DrawSwap(model); break;
             case Screen::Backups: DrawBackups(model); break;
             case Screen::Stats: DrawStats(model); break;
             case Screen::Creation: DrawCreation(model); break;

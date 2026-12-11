@@ -146,6 +146,7 @@ collection::Group(list, ...);                        // a linked pair once: the 
 collection::CreateSwapper(2003, 1003);               // {top, bottom} paths: both dumps, linked; MatchingHalf(2003) == 1003
 collection::Pair(top, bottom, &error); collection::Unpair(path, &error);
 collection::ChangeHalf(keep, replacement, &error);   // "Change the bottom": the card of `keep` takes `replacement`; a swapper that lost it takes the old half
+collection::ApplySwap(top, bottom, {topPath}, {"", 1007, 0}, &error); // Swap halves' Confirm: one half changed, ChangeHalf; both, a new swapper; a new half made first
 collection::Duplicate(half);                         // both halves, copies linked; Rename follows the link; Delete(half) one at a time
 ```
 

@@ -922,8 +922,8 @@ pairs where they are used.
   lines) in the save folder (`ARKEYAN_SAVE_DIR`, else the pref path; `LocalState` on the Xbox), read back at start; empty
   the first time. `ARKEYAN_PORTAL_PLACE` (tests, the launcher's `[portal] place`) replaces it with exactly its figures. No
   folder is ever placed whole. A real portal skips all of it.
-- A Swap Force swapper is one card: both halves go on the portal (two slots) and come off together, "Change the
-  bottom" / "Change the top" on its Figure page ([toybox_ux.md](toybox_ux.md#swappers-one-card-two-tags-swapforce-built-2026-10-27),
+- A Swap Force swapper is one card: both halves go on the portal (two slots) and come off together, Swap halves
+  on its Figure page ([toybox_ux.md](toybox_ux.md#swappers-one-card-two-tags-swapforce-built-2026-10-27),
   [collection.md](collection.md#swappers-two-dumps-one-card-swapforce-2026-10-27)).
 - Clear the portal (seat options, with a confirmation): every figure off, the same code as F8 (`PortalRemoveAllFigures`).
 - Rendering: Dear ImGui draw lists (no ImGui windows or widgets; navigation is the menu's own) rasterised on the CPU
@@ -959,7 +959,7 @@ pairs where they are used.
 - `tools/regress/swapper_toybox.sh` (Swap Force; `SWAPFORCE_ISO`, `build-swapforce/`, ~2 min, run by `tools/test_all.sh`):
   one linked swapper and a loose bottom in a scratch collection; the Toy Box at the portal prompt puts the swapper card on
   P1 (log: `P1: Blast Zone on slot 0 and slot 1 (bottom)`, both archives open, `the game took Blast Zone`), takes it off
-  (`taken off`), puts it on again, then the Figure page's "Change the bottom" swaps the bottom (`Halves changed`, the new
+  (`taken off`), puts it on again, takes it off, then the Figure page's Swap halves swaps the bottom (`Halves changed`, the new
   pair on P1, `collection.json` links checked). Screens of the Toy Box in `private/runs/swapper_toybox/shots_*.png`. With `SWAPPER_ART_DATA=<data folder where
   ArkeyanArtTest or the launcher already read the disc>` the run also checks that the card is drawn as its two halves stacked (the game
   itself only reads the portraits). `search_toybox.sh` takes the same variable.

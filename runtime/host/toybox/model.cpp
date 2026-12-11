@@ -8,6 +8,7 @@
 #include "host/toybox/look.h"
 #include "host/toybox/retake.h"
 #include "host/toybox/stats_rows.h"
+#include "host/toybox/swap_halves.h"
 #include "host/toybox/trap_villain.h"
 #include "host/toybox/version_game.h"
 #include "host/portal.h"
@@ -416,7 +417,7 @@ namespace toybox
 
     Card Model::CardFor(const Figure& f) const
     {
-        int index = screen == Screen::Half ? -1 : FindFigure(f.path);
+        int index = FindFigure(f.path);
         return index >= 0 ? collection::CardOf(figures, size_t(index)) : Card{ &f, nullptr };
     }
 
@@ -1834,7 +1835,7 @@ namespace toybox
         case Screen::WheelList: RunList(command, true); break;
         case Screen::Figure: RunFigure(command); break;
         case Screen::Pin: RunPin(command); break;
-        case Screen::Half: RunHalf(command); break;
+        case Screen::Swap: RunSwap(command); break;
         case Screen::Backups: RunBackups(command); break;
         case Screen::Stats: RunStats(command); break;
         case Screen::Creation: RunCreation(command); break;
@@ -2721,12 +2722,11 @@ namespace toybox
                                         : L("level, gold, nickname", "niveau, or, surnom")));
                 break;
             case Action::ChangeHalf:
-                lines.push_back(std::string(f.IsSwapTop() ? L("Change the bottom", "Changer le bas")
-                                                          : L("Change the top", "Changer le haut")) +
-                                "\t" +
-                                (busy.empty() ? (f.partner.empty() ? L("none yet", "aucun pour l'instant")
-                                                                   : L("mix halves", "mélanger les moitiés"))
-                                              : busy));
+                lines.push_back(std::string(L("Swap halves", "Changer les moitiés")) + "\t" +
+                                (!busy.empty() ? busy
+                                    : SeatOf(f.path) >= 0 || (!f.partner.empty() && SeatOf(PathOf(f.partner)) >= 0)
+                                        ? L("take it off the seat first", "retirez-la d'abord de sa place")
+                                        : L("mix the top and the bottom", "mélanger le haut et le bas")));
                 break;
             case Action::Rename:
                 lines.push_back(std::string(L("Rename", "Renommer")) + "\t" +
@@ -3022,7 +3022,23 @@ namespace toybox
         case Action::Captured1:
         case Action::Captured2:
         case Action::Captured3: PutCaptured(CapturedIndex(action)); break;
-        case Action::ChangeHalf: OpenHalf(); break;
+        case Action::ChangeHalf:
+        {
+            // A card on a seat is taken off first: the portal never holds a pair that is no longer one.
+            const Card card = CardFor(f);
+            for (const Figure* half : card.Halves())
+                if (SeatOf(half->path) >= 0)
+                {
+                    Toast(L("Take it off the seat first", "Retirez-la d'abord de sa place"));
+                    return;
+                }
+            const Figure* top = card.first->IsSwapTop() ? card.first : nullptr;
+            const Figure* bottom = card.Swapper() ? card.second : card.first->IsSwapBottom() ? card.first : nullptr;
+            OpenSwap(top != nullptr ? top->path : std::string(), bottom != nullptr ? bottom->path : std::string(),
+                { top != nullptr ? top->path : std::string() }, { bottom != nullptr ? bottom->path : std::string() },
+                false);
+            break;
+        }
         case Action::Rename:
         {
             NameEntry entry;
@@ -3156,107 +3172,244 @@ namespace toybox
 
     // --- Pin to the wheel, backups ----------------------------------------------------------------------------------------
 
-    // Change the bottom / the top: the card keeps its half and takes another dump of the other category. Every dump of
-    // that category is a card of its own here (CardFor), the ones on a seat or in use left out.
-    void Model::OpenHalf()
+    // Swap halves (docs/runtime/host/toybox_ux.md, "Swappers"), the same rules as Arkeyan Launcher's: nothing is written
+    // before Confirm (collection::ApplySwap).
+    void Model::OpenSwap(
+        const std::string& top, const std::string& bottom, SwapHalf topPick, SwapHalf bottomPick, bool fromAdd)
     {
-        const Figure& keep = figures[figure];
-        bool wantBottom = keep.IsSwapTop();
-        Grid grid;
-        grid.sections.push_back({ Section::Kind::Shelf, 0, {}, 0, false, false });
-        screen = Screen::Half; // before the cells: CardFor shows each dump alone
-        int cellColumn = 0;
-        for (size_t i = 0; i < figures.size(); i++)
-        {
-            const Figure& f = figures[i];
-            if ((wantBottom ? !f.IsSwapBottom() : !f.IsSwapTop()) || f.file == keep.partner || f.lock.Busy() ||
-                SeatOf(f.path) >= 0)
-                continue;
-            if (cellColumn == ListColumns)
-            {
-                cellColumn = 0;
-                grid.rows++;
-            }
-            grid.cells.push_back({ Cell::Kind::Figure, int(i), 0, grid.rows, cellColumn++ });
-        }
-        grid.rows += grid.cells.empty() ? 0 : 1;
-        grid.sections[0].count = int(grid.cells.size());
-        grid.rowHeight = 150;
-        grid.visibleHeight = 420;
-        list = std::move(grid);
-        FixGrid(list, 0);
+        swap = { top, bottom, { std::move(topPick), std::move(bottomPick) }, 0, false, 0, fromAdd };
+        // A half on its own opens with its matching half picked.
+        for (int side = 0; side < 2; side++)
+            if (swap.pick[side].path.empty() && swap.pick[side].type == 0)
+                swap.pick[side] = SwapDefault(side, MatchingHalf(SwapFigure(swap.pick[1 - side]).type));
+        swap.row = top.empty() ? 0 : 1; // a swapper's page was "Change the bottom": its row first
+        screen = Screen::Swap;
         m_dirty = true;
     }
 
-    void Model::RunHalf(Command command)
+    Figure Model::SwapFigure(const SwapHalf& half) const
     {
+        if (int index = FindFigure(half.path); index >= 0)
+            return figures[size_t(index)];
+        Figure made;
+        made.type = half.type;
+        made.variant = half.variant;
+        made.toy = Catalogue::Get().Find(half.type);
+        made.variantInfo = Catalogue::Get().Describe(made.toy, half.variant);
+        return made;
+    }
+
+    bool Model::SwapChanged(int side) const
+    {
+        return swap.pick[side].path.empty() || swap.pick[side].path != (side == 0 ? swap.top : swap.bottom);
+    }
+
+    std::string Model::SwapRefusal(const Figure& half) const
+    {
+        const Card card = CardFor(half);
+        bool seated = false;
+        for (const Figure* f : card.Halves())
+            seated = seated || SeatOf(f->path) >= 0;
+        switch (swaphalves::Check(card.Busy(), seated, UntouchedStarter(half)))
+        {
+        case swaphalves::Refusal::InUse:
+            for (const Figure* f : card.Halves())
+                if (f->lock.Busy())
+                    return std::string(L("In use by ", "Utilisée par ")) + LockOwner(f->lock);
+            return {};
+        case swaphalves::Refusal::OnSeat: return L("On a seat", "Sur une place");
+        case swaphalves::Refusal::Starter: return L("Untouched starter", "Figurine de départ intacte");
+        case swaphalves::Refusal::None: break;
+        }
+        return {};
+    }
+
+    // From the Figure page: the half it opened on, else a copy of the player's on its own and free, else a new one. From
+    // Add: a new one.
+    SwapHalf Model::SwapDefault(int side, uint16_t type) const
+    {
+        if (!swap.fromAdd)
+        {
+            if (int origin = FindFigure(side == 0 ? swap.top : swap.bottom);
+                origin >= 0 && figures[size_t(origin)].type == type)
+                return { figures[size_t(origin)].path };
+            for (const Figure& half : figures)
+                if (half.type == type && !CardFor(half).Swapper() && SwapRefusal(half).empty())
+                    return { half.path };
+        }
+        return { {}, type, 0 };
+    }
+
+    std::vector<SwapChoice> Model::SwapChoices(int side) const
+    {
+        std::vector<SwapChoice> choices;
+        const uint16_t type = SwapFigure(swap.pick[side]).type;
+        const Toy* toy = Catalogue::Get().Find(type);
+        if (toy == nullptr)
+            return choices;
+        for (const Figure& half : figures)
+            if (half.type == type)
+                choices.push_back({ { half.path }, SwapRefusal(half) });
+        // A new one: the standard version, then each one this game tells apart (Add a figure's versions; a same-tag edition
+        // is the standard toy).
+        choices.push_back({ { {}, type, 0 }, {} });
+        for (const Variant* v : Catalogue::Get().VersionsFor(game, *toy))
+            if (!v->sameTag)
+                choices.push_back({ { {}, type, v->id }, {} });
+        return choices;
+    }
+
+    bool Model::SwapRefused() const
+    {
+        for (int side = 0; side < 2; side++)
+            if (int index = FindFigure(swap.pick[side].path);
+                index >= 0 && SwapChanged(side) && !SwapRefusal(figures[size_t(index)]).empty())
+                return true;
+        return false;
+    }
+
+    // A swapper a half is taken from without getting one back keeps its other half on its own: said before Confirm.
+    std::string Model::SwapWarning() const
+    {
+        const bool both = SwapChanged(0) && SwapChanged(1);
+        std::string warning;
+        for (int side = 0; side < 2; side++)
+        {
+            const int index = FindFigure(swap.pick[side].path);
+            if (index < 0 || !SwapChanged(side))
+                continue;
+            const Figure& taken = figures[size_t(index)];
+            const Card card = CardFor(taken);
+            const Figure* other = !card.Swapper() ? nullptr : card.first == &taken ? card.second : card.first;
+            const std::string& kept = side == 0 ? swap.bottom : swap.top;
+            if (other != nullptr && (both ? other->path != swap.pick[1 - side].path : kept.empty()))
+                warning += (warning.empty() ? "" : "\n") + FigureName(taken) +
+                           L(" keeps its other half on its own.", " garde son autre moitié, seule.");
+        }
+        return warning;
+    }
+
+    void Model::SpinSwap(int side, int step)
+    {
+        swap.pick[side] = SwapDefault(side, swaphalves::Spin(side, SwapFigure(swap.pick[side]).type, step));
+        swap.row = side;
+        swap.choosing = false;
+        m_dirty = true;
+    }
+
+    void Model::PickSwap(int side, int choice)
+    {
+        const std::vector<SwapChoice> choices = SwapChoices(side);
+        if (choice < 0 || choice >= int(choices.size()))
+            return;
+        swap.row = side;
+        swap.choice = choice;
+        if (!choices[size_t(choice)].refusal.empty())
+        {
+            Toast(choices[size_t(choice)].refusal, 3);
+            return;
+        }
+        swap.pick[side] = choices[size_t(choice)].half;
+        swap.choosing = false;
+        m_dirty = true;
+    }
+
+    void Model::RunSwap(Command command)
+    {
+        if (swap.choosing)
+        {
+            const int count = int(SwapChoices(swap.row).size());
+            switch (command)
+            {
+            case Command::Up: swap.choice = (swap.choice + count - 1) % std::max(count, 1); break;
+            case Command::Down: swap.choice = (swap.choice + 1) % std::max(count, 1); break;
+            case Command::Accept: PickSwap(swap.row, swap.choice); break;
+            case Command::Back:
+            case Command::Left: swap.choosing = false; break;
+            default: break;
+            }
+            m_dirty = true;
+            return;
+        }
         switch (command)
         {
-        case Command::Up:
-        case Command::Down:
+        case Command::Up: swap.row = std::max(0, swap.row - 1); break;
+        case Command::Down: swap.row = std::min(2, swap.row + 1); break;
         case Command::Left:
-        case Command::Right: MoveGrid(list, command); break;
+        case Command::Right:
+            if (swap.row < 2)
+                SpinSwap(swap.row, command == Command::Right ? 1 : -1);
+            break;
         case Command::Accept:
-            if (!list.cells.empty())
+            if (swap.row == 2)
             {
-                std::string keep = figures[figure].path, chosen = figures[list.cells[list.cursor].figure].path;
-                ChangeHalfTo(keep, chosen);
+                ConfirmSwap();
+                break;
+            }
+            {
+                // The exact choices, on the one picked now.
+                const std::vector<SwapChoice> choices = SwapChoices(swap.row);
+                const SwapHalf& pick = swap.pick[swap.row];
+                swap.choice = 0;
+                for (size_t i = 0; i < choices.size(); i++)
+                    if (choices[i].half.path == pick.path &&
+                        (!pick.path.empty() || choices[i].half.variant == pick.variant))
+                        swap.choice = int(i);
+                swap.choosing = !choices.empty();
             }
             break;
+        case Command::Start: ConfirmSwap(); break;
         case Command::Back:
-            screen = Screen::Figure;
-            BuildList();
+            if (swap.fromAdd)
+                screen = Screen::Add;
+            else
+            {
+                screen = Screen::Figure;
+                BuildList();
+            }
             break;
         default: break;
         }
+        m_dirty = true;
     }
 
-    void Model::ChangeHalfTo(const std::string& keep, const std::string& replacement)
+    void Model::ConfirmSwap()
     {
-        // Keep the old card on the portal until both newly paired halves can replace it together.
-        screen = Screen::Figure;
-        int on = SeatOf(keep);
-        int other = SeatOf(replacement);
-        std::vector<std::pair<int, std::string>> cards;
-        if (on >= 0)
-            cards.push_back({ on, keep });
-        if (other >= 0 && other != on)
+        if (!SwapChanged(0) && !SwapChanged(1))
+            return;
+        if (SwapRefused())
         {
-            const SeatState& source = seats[other];
-            std::string remaining = source.path == replacement ? source.path2 : source.path;
-            if (remaining.empty() && on >= 0)
-                remaining = seats[on].path == keep ? seats[on].path2 : seats[on].path;
-            cards.push_back({ other, remaining });
+            Toast(L("A half picked can't be taken", "Une moitié choisie ne peut pas être prise"), 3);
+            return;
         }
+        if (netplay::Online())
+        {
+            Toast(L(
+                "Figure editing is unavailable during an online session", "La modification est indisponible en ligne"));
+            return;
+        }
+        const bool made = SwapChanged(0) && SwapChanged(1);
         std::string error;
-        bool done = collection::ChangeHalf(keep, replacement, &error);
-        Reload();
-        figure = FindFigure(keep);
-        if (figure >= 0 && figures[figure].IsSwapBottom() && !figures[figure].partner.empty())
-            figure = FindFigure(PathOf(figures[figure].partner)); // a card shows as its top
-        BuildList();
-        if (done && !cards.empty())
+        const std::string top = ApplySwap(swap.top, swap.bottom, swap.pick[0], swap.pick[1], &error);
+        if (top.empty())
         {
-            done = ReplaceCards(cards);
-            if (done)
-            {
-                uint64_t now = SDL_GetTicksNS();
-                for (const auto& [seatIndex, path] : cards)
-                {
-                    seats[seatIndex].placedAt = now;
-                    seats[seatIndex].retakes = 0;
-                    seats[seatIndex].waiting = !seats[seatIndex].path.empty();
-                    seats[seatIndex].late = false;
-                }
-            }
-            else
-                error = "could not replace the portal figures";
+            Toast(L("Could not change: ", "Changement impossible : ") + error, 4);
+            return;
         }
-        Toast(done ? L("Halves changed", "Moitiés changées")
-                   : L("Could not change: ", "Changement impossible : ") + error,
-            4);
-        if (figure < 0)
-            screen = Screen::Home;
+        Reload();
+        const int index = FindFigure(top);
+        if (swap.fromAdd && index >= 0)
+        {
+            NameCreated(top, FigureName(figures[size_t(index)]), 0);
+            return;
+        }
+        BuildList();
+        figure = index;
+        screen = index >= 0 ? Screen::Figure : Screen::Home;
+        if (index >= 0)
+            Toast(made ? FigureName(figures[size_t(index)]) + L(" is in My Skylanders", " est dans Mes Skylanders")
+                       : L("Halves changed", "Moitiés changées"),
+                4);
     }
 
     void Model::RunPin(Command command)
@@ -3984,6 +4137,7 @@ namespace toybox
             case Command::Up: addVersion = (addVersion + count - 1) % count; break;
             case Command::Down: addVersion = (addVersion + 1) % count; break;
             case Command::Accept: CreateFrom(versions[addVersion]); break;
+            case Command::Options: SwapFromAdd(versions[addVersion]); break;
             case Command::Back:
             case Command::Left: addVersions = false; break;
             default: break;
@@ -4033,6 +4187,20 @@ namespace toybox
         }
     }
 
+    // Add's Swap halves: on the top and version chosen, both halves new.
+    void Model::SwapFromAdd(const Version& version)
+    {
+        const Toy* top = Catalogue::Get().Find(version.type);
+        const Toy* bottom = Catalogue::Get().Find(MatchingHalf(version.type));
+        if (top == nullptr || bottom == nullptr || top->category != Category::SwapTop)
+            return;
+        uint16_t bottomVariant = 0;
+        for (const Variant& candidate : bottom->variants)
+            if (candidate.id == version.variant)
+                bottomVariant = candidate.id;
+        OpenSwap({}, {}, { {}, version.type, version.variant }, { {}, bottom->type, bottomVariant }, true);
+    }
+
     void Model::CreateFrom(const Version& version)
     {
         // A swapper: both halves, linked (docs/runtime/host/collection.md).
@@ -4053,7 +4221,12 @@ namespace toybox
         if (made != nullptr && made->category == Category::SwapTop && base.size() > 6 &&
             base.compare(base.size() - 6, 6, " (top)") == 0)
             base.erase(base.size() - 6); // a swapper's name, not its top's
-        int owned = OwnedCount(version.type, version.variant, version.edition);
+        NameCreated(path, base, OwnedCount(version.type, version.variant, version.edition));
+    }
+
+    // A figure just made from Add: its name, then the seat it goes onto.
+    void Model::NameCreated(const std::string& path, const std::string& base, int owned)
+    {
         NameEntry entry;
         entry.purpose = NameEntry::Purpose::NewFigure;
         entry.title = std::string(L("NAME THIS FIGURE", "NOMME CETTE FIGURINE"));

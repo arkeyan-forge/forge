@@ -280,11 +280,21 @@ linked), search (either half finds it).
 - **Pairing what is already on the portal.** At start (`portal.txt`, `ARKEYAN_PORTAL_PLACE`) or after F7, the Toy Box gives
   each tag a seat; a top whose bottom (its collection link) is on the portal too takes both tags into one seat, and a
   bottom waits for its top. A bottom with no top on the portal, or a half that is not linked, takes a seat of its own.
-- **The Figure page** of a swapper (the top's page) shows both halves ("Top: ... · bottom: ...") and has **Change the
-  bottom** (**Changer le bas**; on a lone bottom **Change the top** / **Changer le haut**; the hint says "mix halves" or
-  "none yet"). It opens a list of every other dump of that half (one card each; the ones on a seat or in use are left
-  out); A takes it: the card keeps its half and has the new one, and a swapper that lost the half it picked is given the old
-  one. A card on the portal is lifted, changed and put back, so both tags are the new ones. Edit stats, Reset, Back up and
+- **The Figure page** of a swapper (the top's page) shows both halves ("Top: ... · bottom: ...") and has **Swap halves**
+  (**Changer les moitiés**; a lone half too), Arkeyan Launcher's carousel in the Toy Box (`Screen::Swap`, `Model::OpenSwap`,
+  `draw.cpp` `DrawSwap`): the joined picture, beside it what Confirm gives (the swapper's name, its elements and the
+  bottom's movement: Bounce, Climb, Dig, Rocket, Sneak, Speed, Spin, Teleport), a row for the top and one for the bottom,
+  then Confirm. Up and down pick the row, left and right spin it through the 16 halves in the catalogue's order, round
+  the ends (`swap_halves.h`); the next two halves either way sit small and dim beside it, and each row says how many of
+  that half the player owns. It opens on the card's pair, on the bottom's row (a lone half: its matching half picked). A
+  spin picks the half it opened on, else a copy of the player's on its own and free, else a new one. A on a row moves
+  into the side panel: the player's copies ("Now with Blast Jet", "On its own"; a top's level first), greyed with the
+  reason when it can't be taken (in use by another game, on a seat, an untouched starter), then "New: <version>" for each
+  version the game tells apart. Nothing is written before Confirm (`collection::ApplySwap`, shared with the launcher): one
+  half changed, the card keeps the other; both changed, the button reads **Create swapper** and the old one stays whole;
+  a swapper left with one half is said in a warning beside the button. **A card on a seat can't be swapped** ("Take it
+  off the seat first"). **Add a figure** has **Swap halves** too, under a swapper's versions (X): on the top and version
+  chosen, both halves new; Confirm names it and offers a seat, as Create. Edit stats, Reset, Back up and
   Rename act on the top; Delete sends **both** halves to the trash ("hold A"). Edit stats also edits the bottom's
   upgrades (a bottom keeps only those): its Upgrades row splits into **Top's upgrades** and **Bottom's upgrades**
   (`stats_rows.h`); Save writes each half that changed, and a card on a seat is lifted and its halves put back together.
