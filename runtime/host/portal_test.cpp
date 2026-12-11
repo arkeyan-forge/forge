@@ -274,6 +274,7 @@ namespace
     public:
         explicit FlakyHardware(EmulatedPortal& portal) : m_portal(portal) {}
         bool failWrites = false;
+        bool dropNextRead = false;
         std::chrono::steady_clock::time_point refuseReadsUntil{};
         const char* Name() const override { return "test"; }
         bool IsConnected() override { return true; }
@@ -282,6 +283,11 @@ namespace
             if (failWrites && size >= 3 && command[0] == 'W')
             {
                 m_failed.push_back({ 'W', 0x01, command[2] });
+                return true;
+            }
+            if (size >= 3 && command[0] == 'Q' && dropNextRead)
+            {
+                dropNextRead = false;
                 return true;
             }
             if (size >= 3 && command[0] == 'Q' && std::chrono::steady_clock::now() < refuseReadsUntil)
@@ -504,6 +510,21 @@ namespace
         PollFor(mixed, std::chrono::milliseconds(600));
         CHECK(WaitArrival(mixed, 0, stray) || mixed.IsRealSlot(0));
         CHECK(copies.placed.size() == placedBefore + 1 && copies.placed.back() == toy && mixed.IsRealSlot(0));
+
+        real.Remove(0);
+        Poll(mixed, 50);
+        flaky.dropNextRead = true;
+        CHECK(real.Place(toy, {}) == 0);
+        PollFor(mixed, std::chrono::milliseconds(600));
+        CHECK(WaitArrival(mixed, 0, stray) || mixed.IsRealSlot(0));
+        CHECK(!flaky.dropNextRead && copies.placed.size() == placedBefore + 2 && copies.placed.back() == toy);
+
+        real.Remove(0);
+        Poll(mixed, 50);
+        CHECK(real.Place(toy, {}) == 0);
+        CHECK(NextStatus(mixed) == 0);
+        CHECK(!Ask(mixed, { 'R' }, 'R').empty());
+        CHECK(copies.placed.size() == placedBefore + 2);
     }
 
     // A dump in the temporary folder, named per run: two checkouts' runs at once must not share it.
