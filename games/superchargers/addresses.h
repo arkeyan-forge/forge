@@ -121,6 +121,8 @@ namespace game
     constexpr int UltrawideCompositeSlot = 0;
     constexpr bool UltrawideCompositeVpos = false;
     constexpr uint64_t UltrawideHudVertexShader = 0; // not looked for (d3d/frame_anchor.h)
+    constexpr uint32_t UltrawideHudMatrix = 0; // its position matrix: c0-c3
+    constexpr uint64_t UltrawideHudFadePixelShader = 0; // 0: every HUD draw is placed
     constexpr uint64_t UltrawideBackdropPixelShader = 0; // none seen (d3d/ultrawide.h, FillsFrame)
     constexpr uint32_t UltrawideBackdropVposParams = 0;
     constexpr uint64_t UltrawideBackdropDimVertexShader = 0;

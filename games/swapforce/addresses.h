@@ -160,7 +160,10 @@ namespace game
     constexpr uint32_t UltrawideCompositeVertices = 6;
     constexpr int UltrawideCompositeSlot = 0;
     constexpr bool UltrawideCompositeVpos = false;
-    constexpr uint64_t UltrawideHudVertexShader = 0; // not looked for (d3d/frame_anchor.h)
+    constexpr uint64_t UltrawideHudVertexShader = 0xDF3C5215E245B5A9ull; // JuiceStandard (the UI; d3d/frame_anchor.h)
+    constexpr uint32_t UltrawideHudMatrix = 1; // its position matrix: c1-c4 (c0.x turns the vertex colour on)
+    // Only its plain-colour quads over the whole frame (fades, flashes) are widened; its pictures stay centred.
+    constexpr uint64_t UltrawideHudFadePixelShader = 0x5706B1968D6427E5ull;
     constexpr uint64_t UltrawideBackdropPixelShader = 0; // none seen (d3d/ultrawide.h, FillsFrame)
     constexpr uint32_t UltrawideBackdropVposParams = 0;
     constexpr uint64_t UltrawideBackdropDimVertexShader = 0;

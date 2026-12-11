@@ -111,9 +111,14 @@ validation; D3D12 and Vulkan allow a viewport past the target's edges by their s
 - **Full-screen 2D**: a quad over the whole frame drawn with `game::UltrawideHudVertexShader` (Trap Team's fades and
   full-screen pages: the start-up legal page fading in, the black behind a level's loading picture) is placed `Whole`
   (`d3d/frame_anchor.h`) and covers the frame at full size; drawn smaller, it left the scene undimmed in 40-pixel bands
-  above and below. The other games have no HUD shader set (`0`): a fade or a menu drawn all in 2D there would be drawn
-  smaller with the HUD, bands above and below [?] (none seen in the SSA and Giants runs). The host overlay (Toy Box,
-  F3 menu) stays letterboxed.
+  above and below. Swap Force (launcher issue 569) sets its UI shader, JuiceStandard (`DF3C5215E245B5A9`, position
+  matrix in c1-c4: `game::UltrawideHudMatrix`; c0.x turns the vertex colour on), and moves only its plain-colour quads
+  over the whole frame (`game::UltrawideHudFadePixelShader` `5706B1968D6427E5`, `d3d::FadesOnly`): the fade into the
+  volcano cutscene after the opening movie was a black 16:9 box with the cutscene lit at the sides. Its menu pictures
+  use the same vertex shader in pieces; moved like Trap Team's corner pieces, they came apart at their seams, so they
+  stay centred [V] (2026-12-11, Mac, 1440x600). The other games have no HUD shader set (`0`): a fade or a menu drawn
+  all in 2D there would be drawn smaller with the HUD, bands above and below [?] (none seen in the SSA and Giants
+  runs). The host overlay (Toy Box, F3 menu) stays letterboxed.
 - **Log**: `[present] fill: 1280x720 in 1280x800 -> 1422x800 at -71,0`, once per change of the frame's or the output's
   size.
 - **Not done**: a taller view (Vert+, the camera showing more above and below instead of the sides cut). It needs a

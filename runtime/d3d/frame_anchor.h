@@ -59,6 +59,16 @@ namespace d3d
         return left ? FramePlace::Left : FramePlace::Right;
     }
 
+    // A game whose HUD shader also draws its menu pictures in pieces (game::UltrawideHudFadePixelShader set): only its
+    // fades and flashes, that pixel shader's draws over the whole frame, move; moved, the pictures came apart at their
+    // seams. `fadePixelShader` 0: every place stands.
+    inline FramePlace FadesOnly(FramePlace place, uint64_t fadePixelShader, uint64_t pixelShader)
+    {
+        if (fadePixelShader == 0)
+            return place;
+        return pixelShader == fadePixelShader && place == FramePlace::Whole ? place : FramePlace::Centre;
+    }
+
     // The factor on a Whole draw's clip x once its viewport covers a frame `wideRatio` times the 16:9 one's width: the
     // least stretch that still covers that frame. A draw of the frame's own size (a fade) is stretched with it (1); one
     // reaching at least `wideRatio` past the sides (Trap Team's capture flash, sheets several screens wide) keeps its

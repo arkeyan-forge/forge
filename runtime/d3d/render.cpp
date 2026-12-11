@@ -1815,13 +1815,15 @@ namespace
         return d3d::FramePlace::Centre;
     }
 
-    // Where a HUD draw of game::UltrawideHudVertexShader goes: its position matrix is in c0-c3.
+    // Where a HUD draw of game::UltrawideHudVertexShader goes: its position matrix is in
+    // c<game::UltrawideHudMatrix>-c<game::UltrawideHudMatrix + 3> (d3d::FadesOnly: a game that moves only its fades).
     d3d::FramePlace HudPlace(
         uint32_t device, uint32_t first, uint32_t count, uint32_t upData, uint32_t upStride, float* reach)
     {
         if (game::UltrawideHudVertexShader == 0 || g_drawVertexShader != game::UltrawideHudVertexShader)
             return d3d::FramePlace::Centre;
-        return PlaceByVertices(device, first, count, upData, upStride, 0, reach);
+        return d3d::FadesOnly(PlaceByVertices(device, first, count, upData, upStride, game::UltrawideHudMatrix, reach),
+            game::UltrawideHudFadePixelShader, g_drawPixelShader);
     }
 
     // Builds the host draw from the device state now. The data it points to (g_streamData, g_indexData, g_constants)
