@@ -597,6 +597,10 @@ target_include_directories(ArkeyanStallWatchTest PRIVATE .)
 add_executable(ArkeyanAddressProtectTest kernel/address_protect_test.cpp)
 target_include_directories(ArkeyanAddressProtectTest PRIVATE .)
 
+# What NtQueryVirtualMemory answers for reserved, committed and decommitted pages: ./ArkeyanPageStatesTest
+add_executable(ArkeyanPageStatesTest kernel/page_states_test.cpp)
+target_include_directories(ArkeyanPageStatesTest PRIVATE .)
+
 # The frame rate limiter's schedule and wait, with a fake clock: ./ArkeyanFrameLimiterTest
 add_executable(ArkeyanFrameLimiterTest kernel/frame_limiter_test.cpp)
 target_include_directories(ArkeyanFrameLimiterTest PRIVATE .)

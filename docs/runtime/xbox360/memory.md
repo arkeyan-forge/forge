@@ -41,10 +41,16 @@ path `memset`s the range). Rules we implemented from observed calls:
   whole range must lie inside that allocation (`GuestHeap::Holds`), else `STATUS_NO_MEMORY`, as for a size larger than
   the heap (sizes in 64 bits);
 - an explicit free base: reserved at exactly that address;
-- `MEM_DECOMMIT` (0x4000) is **ignored**: decommitted pages stay reserved with their old contents (the game decommits and
-  recommits 64 KB pages of its `0x420F0000` reservation; filling decommitted pages with 0xCD changed nothing, so the game
-  never relies on recommitted pages being zero) [SSA];
-- `NtQueryVirtualMemory` is a stub (never called).
+- page states (`kernel/page_states.h`, `ArkeyanPageStatesTest`): `MEM_RESERVE` (0x2000) without `MEM_COMMIT` (0x1000)
+  leaves the pages reserved, `MEM_COMMIT` commits them, `MEM_DECOMMIT` (0x4000; size 0: to the allocation's end) makes
+  them reserved again, `MEM_RELEASE` forgets them with the allocation. Only reserved pages are recorded: memory the
+  runtime hands out itself (pool allocations, host buffers) counts as committed. The host memory stays backed: a
+  decommitted page keeps its old contents (the game decommits and recommits 64 KB pages of its `0x420F0000`
+  reservation; filling decommitted pages with 0xCD changed nothing, so the game never relies on recommitted pages being
+  zero) [SSA];
+- `NtQueryVirtualMemory` answers `MEM_COMMIT` (protect read-write) or `MEM_RESERVE` (protect 0) and the run of pages in
+  that state from the queried page to the allocation's end; the image is one committed region; anything else `MEM_FREE`,
+  one page. Swap Force's XAPI heap creation asks it whether its initial region is committed.
 
 ## Physical memory (`MmAllocatePhysicalMemoryEx`)
 

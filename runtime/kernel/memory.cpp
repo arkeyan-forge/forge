@@ -1,6 +1,7 @@
 #include "memory.h"
 #include "kernel/address_protect.h"
 #include "kernel/alloc_log.h"
+#include "kernel/page_states.h"
 #include "netplay/events.h"
 #include <algorithm>
 #include <atomic>
@@ -27,6 +28,7 @@ namespace
     constexpr uint32_t StatusSuccess = 0;
     constexpr uint32_t StatusNoMemory = 0xC0000017;
 
+    constexpr uint32_t MemCommit = 0x1000;
     constexpr uint32_t MemDecommit = 0x4000;
     constexpr uint32_t MemLargePages = 0x20000000;
     constexpr uint32_t Mem16MBPages = 0x80000000;
@@ -42,6 +44,9 @@ namespace
     std::map<uint32_t, uint32_t> g_physicalWindows;
     // What MmQueryAddressProtect answers for each physical allocation (kernel/address_protect.h), by physical base.
     kernel::PhysicalProtects g_physicalProtects;
+    // The virtual heaps' pages reserved but not committed (kernel/page_states.h), for NtQueryVirtualMemory.
+    std::mutex g_pageStatesMutex;
+    kernel::ReservedPages g_reservedPages;
     // Bumped when a physical allocation is freed: PhysicalToGuest's per-thread cache holds for one generation.
     std::atomic<uint32_t> g_windowGeneration;
 
@@ -139,12 +144,16 @@ PPC_FUNC(__imp__NtAllocateVirtualMemory)
     uint32_t size = uint32_t(wanted);
 
     uint32_t address;
+    bool inReservation = false;
     if (wanted > heap.SizeBytes())
         address = 0;
     else if (alignedBase == 0)
         address = heap.Alloc(size);
     else if (heap.FindAllocation(alignedBase) != 0)
+    {
         address = heap.Holds(alignedBase, size) ? alignedBase : 0; // committing pages of an earlier reservation
+        inReservation = true;
+    }
     else
         address = heap.Alloc(size, 0, alignedBase);
 
@@ -155,6 +164,17 @@ PPC_FUNC(__imp__NtAllocateVirtualMemory)
             ctx, "NtAllocateVirtualMemory (base, size, type; status)", requested, size, allocationType, StatusNoMemory);
         ctx.r3.u64 = StatusNoMemory;
         return;
+    }
+
+    if (allocationType & MemCommit)
+    {
+        std::lock_guard lock(g_pageStatesMutex);
+        g_reservedPages.Commit(address, size);
+    }
+    else if (!inReservation)
+    {
+        std::lock_guard lock(g_pageStatesMutex);
+        g_reservedPages.Reserve(address, size);
     }
 
     g_memory.Write<uint32_t>(baseAddressPointer, address);
@@ -170,12 +190,37 @@ PPC_FUNC(__imp__NtFreeVirtualMemory)
     uint32_t regionSizePointer = ctx.r4.u32;
     uint32_t freeType = ctx.r5.u32;
 
-    // Decommitted pages stay reserved; their contents simply become undefined.
-    if (!(freeType & MemDecommit))
+    uint32_t address = g_memory.Read<uint32_t>(baseAddressPointer);
+    GuestHeap& heap = VirtualHeapFor(address, 0);
+    if (freeType & MemDecommit)
     {
-        uint32_t address = g_memory.Read<uint32_t>(baseAddressPointer);
-        GuestHeap& heap = VirtualHeapFor(address, 0);
-        uint32_t size = heap.Free(heap.FindAllocation(address));
+        // Decommitted pages stay reserved and keep their contents here (on the console they become undefined).
+        uint32_t allocationSize = 0;
+        uint32_t allocation = heap.FindAllocation(address, &allocationSize);
+        uint32_t pageSize = heap.PageSize();
+        uint32_t begin = address & ~(pageSize - 1);
+        uint32_t requested = g_memory.Read<uint32_t>(regionSizePointer);
+        uint64_t allocationEnd = uint64_t(allocation) + allocationSize;
+        // Size 0 decommits from the base to the allocation's end.
+        uint64_t end = requested == 0 ? allocationEnd
+                                      : std::min<uint64_t>(
+                                            (uint64_t(address) + requested + pageSize - 1) & ~uint64_t(pageSize - 1),
+                                            allocationEnd);
+        if (allocation != 0 && end > begin)
+        {
+            std::lock_guard lock(g_pageStatesMutex);
+            g_reservedPages.Reserve(begin, uint32_t(end - begin));
+        }
+    }
+    else
+    {
+        uint32_t allocation = heap.FindAllocation(address);
+        uint32_t size = heap.Free(allocation);
+        if (size != 0)
+        {
+            std::lock_guard lock(g_pageStatesMutex);
+            g_reservedPages.Commit(allocation, size); // leaves the table
+        }
         g_memory.Write<uint32_t>(regionSizePointer, size);
         NoteAllocation("free virtual", address, size);
     }
@@ -275,13 +320,13 @@ PPC_FUNC(__imp__MmQueryAddressProtect)
 }
 
 // NtQueryVirtualMemory(address, MEMORY_BASIC_INFORMATION* out, debug memory flag): base address, allocation base,
-// allocation protect, region size, state, protect, type (7 words). Every allocation here is committed and backed, so a
-// region in a heap (or in the image) is MEM_COMMIT from the queried page to the allocation's end; elsewhere MEM_FREE,
-// one page. Swap Force's XAPI heap creation (sub_82F45998) asks it whether its initial region is committed or only
+// allocation protect, region size, state, protect, type (7 words). A page of an allocation is MEM_COMMIT or MEM_RESERVE
+// (g_reservedPages), the region the run of pages in that state up to the allocation's end; elsewhere MEM_FREE, one
+// page. Swap Force's XAPI heap creation (sub_82F45998) asks it whether its initial region is committed or only
 // reserved: without an answer it built the heap at address 0. Layout and statuses as in Xenia (BSD).
 PPC_FUNC(__imp__NtQueryVirtualMemory)
 {
-    constexpr uint32_t MemCommit = 0x1000, MemFree = 0x10000, MemPrivate = 0x20000, MemImage = 0x1000000;
+    constexpr uint32_t MemReserve = 0x2000, MemFree = 0x10000, MemPrivate = 0x20000, MemImage = 0x1000000;
     constexpr uint32_t StatusInvalidParameter = 0xC000000D;
     uint32_t address = ctx.r3.u32;
     uint32_t info = ctx.r4.u32;
@@ -302,8 +347,15 @@ PPC_FUNC(__imp__NtQueryVirtualMemory)
         allocation = FindAllocation(address, &size);
     }
     bool used = allocation != 0;
-    uint32_t words[7] = { page, used ? allocation : 0, used ? PageReadWrite : 0,
-        used ? allocation + size - page : 0x1000, used ? MemCommit : MemFree, used ? PageReadWrite : 0,
+    kernel::ReservedPages::Run run{ true, used ? allocation + size - page : 0x1000 };
+    if (used && type == MemPrivate)
+    {
+        std::lock_guard lock(g_pageStatesMutex);
+        run = g_reservedPages.Query(page, uint64_t(allocation) + size);
+    }
+    uint32_t state = !used ? MemFree : run.committed ? MemCommit : MemReserve;
+    uint32_t protect = used && run.committed ? PageReadWrite : 0;
+    uint32_t words[7] = { page, used ? allocation : 0, used ? PageReadWrite : 0, run.size, state, protect,
         used ? type : 0 };
     for (int i = 0; i < 7; i++)
         g_memory.Write<uint32_t>(info + 4 * i, words[i]);

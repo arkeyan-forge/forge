@@ -119,9 +119,9 @@ returns 0 and logs once. **A stub that "succeeds" without writing its outputs is
 | `MmMapIoSpace` | implemented (`kernel/memory.cpp`) | see [memory.md](memory.md). `MmMapIoSpace` returns the guest address of the physical allocation. |
 | `MmQueryAddressProtect` | implemented (`kernel/memory.cpp`) | see [memory.md](memory.md). `MmMapIoSpace` returns the guest address of the physical allocation. |
 | `MmQueryAllocationSize` | implemented (`kernel/memory.cpp`) | see [memory.md](memory.md). `MmMapIoSpace` returns the guest address of the physical allocation. |
-| `NtAllocateVirtualMemory` | implemented (`kernel/memory.cpp`) | first-fit page heaps; MEM_DECOMMIT is ignored (pages stay reserved and keep their contents). |
-| `NtFreeVirtualMemory` | implemented (`kernel/memory.cpp`) | first-fit page heaps; MEM_DECOMMIT is ignored (pages stay reserved and keep their contents). |
-| `NtQueryVirtualMemory` | **weak stub** (returns 0, logs `[stub]` once) | never needed so far. |
+| `NtAllocateVirtualMemory` | implemented (`kernel/memory.cpp`) | first-fit page heaps; reserved and committed pages tracked (decommitted pages keep their contents); see [memory.md](memory.md). |
+| `NtFreeVirtualMemory` | implemented (`kernel/memory.cpp`) | first-fit page heaps; reserved and committed pages tracked (decommitted pages keep their contents); see [memory.md](memory.md). |
+| `NtQueryVirtualMemory` | implemented (`kernel/memory.cpp`) | `MEM_COMMIT`, `MEM_RESERVE` or `MEM_FREE` and the run of same-state pages; see [memory.md](memory.md). |
 
 ### Network (NetDll_*)
 
