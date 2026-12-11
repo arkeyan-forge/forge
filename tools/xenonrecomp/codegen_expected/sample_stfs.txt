@@ -4,7 +4,6 @@ PPC_FUNC_IMPL(__imp__sample_stfs) {
 	// stfs f1,512(0)
 	ctx.fpscr.disableFlushMode();
 	temp.f32 = float(ctx.f1.f64);
-	if (temp.u32 == 0xFFC00000) temp.u32 = 0x7FC00000;
 	PPC_STORE_U32(512, temp.u32);
 	// blr 
 	return;
