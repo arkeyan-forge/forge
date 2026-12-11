@@ -19,6 +19,23 @@ target_include_directories(ArkeyanXenonRecompTest SYSTEM PRIVATE ${CMAKE_CURRENT
 target_compile_options(ArkeyanXenonRecompTest PRIVATE -fno-strict-aliasing)
 arkeyan_add_tests(ArkeyanXenonRecompTest)
 
+# The console's synchronisation idioms, translated with the games' *_as_local options, run on several host threads.
+add_executable(ArkeyanXenonRecompOrderingGen ordering_gen.cpp ${XENON_ROOT}/XenonRecomp/recompiler.cpp
+    ${XENON_ROOT}/XenonRecomp/recompiler_config.cpp)
+target_include_directories(ArkeyanXenonRecompOrderingGen PRIVATE ${XENON_ROOT}/XenonRecomp)
+target_precompile_headers(ArkeyanXenonRecompOrderingGen REUSE_FROM ArkeyanXenonRecompSampleGen)
+target_link_libraries(ArkeyanXenonRecompOrderingGen PRIVATE LibXenonAnalyse XenonUtils fmt::fmt
+    tomlplusplus::tomlplusplus xxHash::xxhash)
+target_compile_options(ArkeyanXenonRecompOrderingGen PRIVATE -Wno-switch -Wno-unused-variable -Wno-null-arithmetic)
+set(ORDERING_SAMPLE ${CMAKE_CURRENT_BINARY_DIR}/xenonrecomp_ordering_sample.h)
+add_custom_command(OUTPUT ${ORDERING_SAMPLE} COMMAND ArkeyanXenonRecompOrderingGen ${ORDERING_SAMPLE}
+    DEPENDS ArkeyanXenonRecompOrderingGen COMMENT "Translating the invented synchronisation samples")
+add_executable(ArkeyanXenonRecompOrderingTest xenonrecomp_ordering_test.cpp ${ORDERING_SAMPLE})
+target_include_directories(ArkeyanXenonRecompOrderingTest SYSTEM PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
+    ${XENON_ROOT}/XenonUtils ${XENON_ROOT}/thirdparty/simde)
+target_compile_options(ArkeyanXenonRecompOrderingTest PRIVATE -fno-strict-aliasing)
+arkeyan_add_tests(ArkeyanXenonRecompOrderingTest)
+
 # Our PowerPC decoder (ppc_decoder.cpp, also built into XenonRecomp) on words built from the instruction-set documents.
 add_executable(ArkeyanPpcDecoderTest ppc_decoder_test.cpp ppc_decoder.cpp)
 target_include_directories(ArkeyanPpcDecoderTest SYSTEM PRIVATE ${XENON_ROOT}/thirdparty/disasm) # ppc-inst.h
