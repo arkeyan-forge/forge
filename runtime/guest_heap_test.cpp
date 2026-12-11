@@ -40,6 +40,18 @@ int main()
     CHECK(!heap.Holds(base, 0x2000));
     CHECK(!heap.Holds(0x00200000, 0x1000)); // nothing there
 
+    // Alloc inside [minAddress, maxAddress], MmAllocatePhysicalMemoryEx's bounds (forge issue #500).
+    GuestHeap bounded(0x10000, 0x40000, 0x1000);
+    CHECK(bounded.Alloc(0x8000) == 0x10000);
+    const uint64_t used = bounded.UsedBytes();
+    CHECK(bounded.Alloc(0x1000, 0, 0, 0, 0x17FFF) == 0); // every free page lies above the maximum
+    CHECK(bounded.Alloc(0x2000, 0, 0, 0, 0x18FFF) == 0); // the block would end past it
+    CHECK(bounded.UsedBytes() == used);                  // a refusal reserves nothing
+    CHECK(bounded.Alloc(0x1000, 0x4000, 0, 0x19001, 0x3FFFF) == 0x1C000); // the minimum, then the alignment
+    CHECK(bounded.Alloc(0x1000, 0, 0, 0, 0x18FFF) == 0x18000);            // the last byte on the maximum
+    CHECK(bounded.Alloc(0x1000, 0, 0, 0x1C000, 0x1CFFF) == 0);            // no room between the bounds
+    CHECK(bounded.Alloc(0x1000) == 0x19000);                              // no bounds: first fit
+
     if (g_failures == 0)
         printf("GuestHeap: all checks passed\n");
     return g_failures == 0 ? 0 : 1;
