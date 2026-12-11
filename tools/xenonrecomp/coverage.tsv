@@ -2,7 +2,7 @@
 # per level what checks it: the words ArkeyanPpcDecoderTest decodes as it, the samples holding it whose
 # emitted C++ ArkeyanXenonRecompCodegenTest compares, the samples of ArkeyanXenonRecompTest that execute
 # it (found by decoding their words); "-" is not covered yet.
-# 449 opcodes: 171 decoded, 10 codegen, 139 executed
+# 449 opcodes: 171 decoded, 10 codegen, 141 executed
 add	1	sample_ctx_funclet	sample_ctx_funclet
 addc	-	-	sample_addc,sample_addc_record
 adde	-	-	sample_adde
@@ -104,17 +104,17 @@ fmsubs	-	-	-
 fmul	1	-	-
 fmuls	-	-	-
 fnabs	-	-	-
-fneg	-	-	-
+fneg	-	-	sample_fneg
 fnmadds	1	-	-
 fnmsub	-	-	-
-fnmsubs	-	-	-
+fnmsubs	-	-	sample_fnmsubs
 fres	2	-	-
 frsp	-	-	sample_frsp
 frsqrte	-	-	-
 fsel	1	-	-
 fsqrt	-	-	-
 fsqrts	1	-	-
-fsub	-	-	sample_fsub
+fsub	-	-	sample_fsub,sample_fsub_self
 fsubs	-	-	-
 icbi	-	-	sample_icbi
 isync	1	-	sample_isync
