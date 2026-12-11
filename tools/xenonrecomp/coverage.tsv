@@ -1,6 +1,6 @@
 # opcode	samples: every PowerPC opcode the patched translator has a case for, and the samples of
 # ArkeyanXenonRecompTest that execute it, found by decoding their words; "-" is not covered yet.
-# 139 of 449 covered
+# 141 of 449 covered
 add	sample_ctx_funclet
 addc	sample_addc,sample_addc_record
 adde	sample_adde
@@ -102,17 +102,17 @@ fmsubs	-
 fmul	-
 fmuls	-
 fnabs	-
-fneg	-
+fneg	sample_fneg
 fnmadds	-
 fnmsub	-
-fnmsubs	-
+fnmsubs	sample_fnmsubs
 fres	-
 frsp	sample_frsp
 frsqrte	-
 fsel	-
 fsqrt	-
 fsqrts	-
-fsub	sample_fsub
+fsub	sample_fsub,sample_fsub_self
 fsubs	-
 icbi	sample_icbi
 isync	sample_isync
