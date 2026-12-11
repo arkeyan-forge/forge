@@ -218,7 +218,7 @@ private:
     void HoldRealToys();
     bool Identify(const uint8_t* report, size_t size); // a block 0 answer asked by Identify's query: taken, not shown
     bool AnswerCopy(int slot, const uint8_t* command, size_t size);
-    void StartReading(int real);
+    void StartReading(int real, Clock::time_point now);
     void Placed(int real, Clock::time_point now);
     void Pump(Clock::time_point now);
     bool TakeToyAnswer(const uint8_t* report, size_t size, Clock::time_point now); // ours: taken, not shown
@@ -258,8 +258,11 @@ private:
     {
         Reading state = Reading::None;
         int block = 0;
+        int unanswered = 0, refused = 0;
         FigureData image{};
+        Clock::time_point started{};
         Clock::time_point asked{};
+        std::chrono::milliseconds longestReply{};
     };
     ReadState m_reading[Slots];
     // One block command of the mixed portal's own at a time, so that a failure answer (which names no slot) is known.
@@ -273,7 +276,7 @@ private:
             Check // read back
         } kind = Kind::None;
         int real = -1, game = -1, block = 0, tries = 0, refused = 0; // refused: tries answered with a failure
-        bool sent = false;
+        bool sent = false, refusedThisTry = false;
         uint8_t data[FigureBlockSize] = {}; // Write and Check: the block sent
         Clock::time_point asked{};
     };

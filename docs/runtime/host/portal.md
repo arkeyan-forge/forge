@@ -424,6 +424,9 @@ rest of [collection.md](collection.md#copies-of-real-toys)):
   the collection syncs it with its copy; then the toy arrives in the game's next status report. A toy that cannot be read
   whole is played directly, as without the setting (`could not be read whole (block N: R of T tries refused, the
   others unanswered), played without a copy`); its copy's changes wait for the next placement.
+  A completed read logs its duration, the number of unanswered and refused attempts, and the longest wait for a
+  successful block reply. A portal reset during a read logs how many blocks had arrived when the reset interrupted it.
+  The reply time includes the time spent in the backend queue and the wait for the game's next portal poll.
 - **In play.** The game's `Q` and `W` of that slot are answered from the copy at once (a held slot after a reset too).
   Each block written is saved to the copy, then sent to the toy and read back (`W`, then `Q` of the same block). A write
   the toy refuses or that reads back different is kept in the copy (`did not reach the toy; kept in its copy`,

@@ -116,10 +116,12 @@ bool MixedPortal::AnswerCopy(int slot, const uint8_t* command, size_t size)
     return true;
 }
 
-void MixedPortal::StartReading(int real)
+void MixedPortal::StartReading(int real, Clock::time_point now)
 {
-    m_reading[real] = {};
-    m_reading[real].state = Reading::Reading;
+    ReadState& reading = m_reading[real];
+    reading = {};
+    reading.state = Reading::Reading;
+    reading.started = now;
 }
 
 void MixedPortal::Placed(int real, Clock::time_point now)
@@ -200,6 +202,8 @@ void MixedPortal::Pump(Clock::time_point now)
         EndOperation(false);
         return;
     }
+    if (m_operation.kind == Kind::Read && m_operation.sent && !m_operation.refusedThisTry)
+        m_reading[m_operation.real].unanswered++;
     const int real = m_operation.kind == Kind::Read ? m_operation.real : m_realSlot[m_operation.game];
     if (real < 0)
     {
@@ -215,6 +219,7 @@ void MixedPortal::Pump(Clock::time_point now)
         size = sizeof(command);
     }
     m_operation.sent = true;
+    m_operation.refusedThisTry = false;
     m_operation.asked = now;
     m_operation.tries++;
     m_real->Write(command, size);
@@ -281,16 +286,31 @@ bool MixedPortal::TakeToyAnswer(const uint8_t* report, size_t size, Clock::time_
         {
             // Asked again after the usual wait, not at once: a toy just put on (or a portal just reset) can refuse a
             // few commands in a row, and at once the tries ran out in a few milliseconds (issue #526).
-            operation.refused++;
+            if (!operation.refusedThisTry)
+            {
+                operation.refusedThisTry = true;
+                operation.refused++;
+                if (operation.kind == Kind::Read)
+                    m_reading[operation.real].refused++;
+            }
             return true;
         }
         if (operation.kind == Kind::Read)
         {
             ReadState& reading = m_reading[operation.real];
             memcpy(reading.image.data() + operation.block * FigureBlockSize, report + 3, FigureBlockSize);
+            const auto reply = std::chrono::duration_cast<std::chrono::milliseconds>(now - operation.asked);
+            reading.longestReply = std::max(reading.longestReply, reply);
             m_operation = {};
             if (++reading.block == int(FigureBlockCount))
+            {
+                fprintf(stderr,
+                    "[portal] mixed: the real portal's toy in slot %d read in %.3f s "
+                    "(%d blocks, %d unanswered, %d refused, longest reply %lld ms)\n",
+                    real, std::chrono::duration<double>(now - reading.started).count(), reading.block,
+                    reading.unanswered, reading.refused, static_cast<long long>(reading.longestReply.count()));
                 Placed(real, now);
+            }
         }
         else if (operation.kind == Kind::Write)
             EndOperation(true);
@@ -343,8 +363,17 @@ void MixedPortal::HoldRealToys()
     }
     for (bool& identifying : m_identifying)
         identifying = false; // the real portal numbers its toys anew
-    for (ReadState& reading : m_reading)
+    const auto now = Clock::now();
+    for (int real = 0; real < Slots; real++)
+    {
+        ReadState& reading = m_reading[real];
+        if (reading.state == Reading::Reading)
+            fprintf(stderr,
+                "[portal] mixed: a reset interrupted the read of the real portal's toy in slot %d "
+                "after %.3f s (%d of %zu blocks)\n",
+                real, std::chrono::duration<double>(now - reading.started).count(), reading.block, FigureBlockCount);
         reading = {};
+    }
     if (m_operation.kind == Operation::Kind::Read)
         m_operation = {};
     m_operation.sent = false; // a write is sent again once its toy is back
@@ -422,7 +451,7 @@ void MixedPortal::MergeStatus(uint8_t* report)
         {
             // Read whole first; the game is told it arrived after.
             if (m_reading[slot].state == Reading::None)
-                StartReading(slot);
+                StartReading(slot, now);
             continue;
         }
         const int game = FreeGameSlot(slot, virtualBits);
@@ -484,7 +513,7 @@ bool MixedPortal::Identify(const uint8_t* report, size_t size)
     }
     if (m_copies != nullptr)
     {
-        StartReading(real);
+        StartReading(real, Clock::now());
         return true;
     }
     const int game = FreeGameSlot(real, 0);
