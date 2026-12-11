@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # The host-side checks, run on a Mac (docs/getting-started/testing.md, "Checks"): no game data, no disc. In Docker
 # (tools/ci/checks.Dockerfile, amd64): clang-format and clang-tidy on the changed files, the host tests on Linux, with
-# AddressSanitizer, and on Windows (llvm-mingw) under Wine. Natively, on a Mac only: the host tests on macOS.
+# AddressSanitizer, the threaded ones with ThreadSanitizer, and on Windows (llvm-mingw) under Wine. Natively, on a Mac
+# only: the host tests on macOS.
 #
 #   tools/ci/run.sh [--quick] [--only job,job] [--base REF] [--tidy-all] [--serial] [--force]
 #
-# Jobs: names, shared, format, tidy, macos, linux, sanitizers, windows, run at the same time (--serial: one after the
+# Jobs: names, shared, format, tidy, macos, linux, sanitizers, tsan, windows, run at the same time (--serial: one after the
 # other); macos runs by default on a Mac only (--only macos runs it anywhere). A test job runs four tests at a time, and
 # a test that fails once more, alone, at the end (tools/ci/job.sh). --quick runs shared, format and macos, off a Mac
 # shared, format and linux (the pre-push hook; there shared only warns of a difference). The changed files are those
@@ -32,7 +33,7 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
-[ -n "$jobs" ] || jobs=names,shared,format,tidy,${mac:+macos,}linux,sanitizers,windows
+[ -n "$jobs" ] || jobs=names,shared,format,tidy,${mac:+macos,}linux,sanitizers,tsan,windows
 [ -n "$base" ] || base=$(git merge-base HEAD origin/main)
 renice -n 10 $$ >/dev/null
 # One check run at a time on this machine, from any checkout of either repository (the other one's run.sh takes the
@@ -78,8 +79,10 @@ image() { # platform
 }
 
 container() { # job platform
-    local image=arkeyan-checks-${2#linux/}
-    docker run --rm --init --platform "$2" -e CHANGED -e TIDY_ALL -v "$root:/repo:ro" -v "arkeyan-checks-$key-$1:/work" \
+    local image=arkeyan-checks-${2#linux/} seccomp=""
+    # The tsan job turns ASLR off (job.sh), which Docker's default seccomp profile refuses.
+    [ "$1" != tsan ] || seccomp="--security-opt seccomp=unconfined"
+    docker run --rm --init $seccomp --platform "$2" -e CHANGED -e TIDY_ALL -v "$root:/repo:ro" -v "arkeyan-checks-$key-$1:/work" \
         -v arkeyan-checks-ccache:/ccache "$image" /repo/tools/ci/job.sh "$1"
 }
 
@@ -111,7 +114,7 @@ macos() {
 
 # Parallel jobs would build the shared image at the same time: it is built once, first.
 case ",$jobs," in
-    *,format,* | *,tidy,* | *,linux,* | *,sanitizers,* | *,windows,*)
+    *,format,* | *,tidy,* | *,linux,* | *,sanitizers,* | *,tsan,* | *,windows,*)
         image $native >"$logs/image.log" 2>&1 ||
             { echo "error: image build failed: see $logs/image.log" >&2; exit 1; } ;;
 esac
@@ -133,7 +136,7 @@ for job in ${jobs//,/ }; do
     case $job in
         macos) run=macos ;;
         names | shared) run=$job ;;
-        format | tidy | linux | sanitizers | windows) run="container $job $native" ;;
+        format | tidy | linux | sanitizers | tsan | windows) run="container $job $native" ;;
         *) echo "error: unknown job $job" >&2; exit 2 ;;
     esac
     rm -f "$logs/$job.result"
