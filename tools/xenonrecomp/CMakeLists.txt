@@ -19,6 +19,24 @@ target_include_directories(ArkeyanXenonRecompTest SYSTEM PRIVATE ${CMAKE_CURRENT
 target_compile_options(ArkeyanXenonRecompTest PRIVATE -fno-strict-aliasing)
 arkeyan_add_tests(ArkeyanXenonRecompTest)
 
+# Registers as locals (docs/tools/toolchain/xenonrecomp.md): invented functions translated with and without them, run
+# from the same state, must leave the caller the same registers and memory.
+add_executable(ArkeyanXenonRecompLocalsGen locals_sample_gen.cpp ${XENON_ROOT}/XenonRecomp/recompiler.cpp
+    ${XENON_ROOT}/XenonRecomp/recompiler_config.cpp)
+target_include_directories(ArkeyanXenonRecompLocalsGen PRIVATE ${XENON_ROOT}/XenonRecomp)
+target_precompile_headers(ArkeyanXenonRecompLocalsGen PRIVATE ${XENON_ROOT}/XenonRecomp/pch.h)
+target_link_libraries(ArkeyanXenonRecompLocalsGen PRIVATE LibXenonAnalyse XenonUtils fmt::fmt tomlplusplus::tomlplusplus
+    xxHash::xxhash)
+target_compile_options(ArkeyanXenonRecompLocalsGen PRIVATE -Wno-switch -Wno-unused-variable -Wno-null-arithmetic)
+set(LOCALS_SAMPLE ${CMAKE_CURRENT_BINARY_DIR}/xenonrecomp_locals_sample.h)
+add_custom_command(OUTPUT ${LOCALS_SAMPLE} COMMAND ArkeyanXenonRecompLocalsGen ${LOCALS_SAMPLE}
+    DEPENDS ArkeyanXenonRecompLocalsGen COMMENT "Translating the invented samples with and without register locals")
+add_executable(ArkeyanXenonRecompLocalsTest locals_test.cpp ${LOCALS_SAMPLE})
+target_include_directories(ArkeyanXenonRecompLocalsTest SYSTEM PRIVATE ${CMAKE_CURRENT_BINARY_DIR}
+    ${XENON_ROOT}/XenonUtils ${XENON_ROOT}/thirdparty/simde)
+target_compile_options(ArkeyanXenonRecompLocalsTest PRIVATE -fno-strict-aliasing)
+arkeyan_add_tests(ArkeyanXenonRecompLocalsTest)
+
 # Our PowerPC decoder (ppc_decoder.cpp, also built into XenonRecomp) on words built from the instruction-set documents.
 add_executable(ArkeyanPpcDecoderTest ppc_decoder_test.cpp ppc_decoder.cpp)
 target_include_directories(ArkeyanPpcDecoderTest SYSTEM PRIVATE ${XENON_ROOT}/thirdparty/disasm) # ppc-inst.h
