@@ -207,9 +207,10 @@ PPC_FUNC(__imp__MmAllocatePhysicalMemoryEx)
 
     // The 0xE0000000 window addresses physical memory 0x1000 bytes further on (see PhysicalToGuest): reserve that page
     // too, so the physical range the GPU sees never overlaps the next allocation.
-    uint32_t reserved = ((size + pageSize - 1) & ~(pageSize - 1)) + (window == 0xE0000000 ? E0WindowOffset : 0);
-    uint32_t address =
-        PhysicalAlloc(reserved, alignment > pageSize ? alignment : pageSize, window, minAddress, maxAddress);
+    uint32_t reserved = RoundToPages(uint64_t(size) + (window == 0xE0000000 ? E0WindowOffset : 0), pageSize);
+    uint32_t address = reserved == 0 ? 0
+                                     : PhysicalAlloc(reserved, alignment > pageSize ? alignment : pageSize, window,
+                                           minAddress, maxAddress);
     if (address == 0)
     {
         fprintf(stderr, "[kernel] MmAllocatePhysicalMemoryEx: no room (size 0x%08X, range 0x%08X-0x%08X)\n", size,
