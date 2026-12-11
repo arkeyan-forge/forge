@@ -681,11 +681,14 @@ namespace
         std::string car = Create(3227), fiestaDump = Create(3400), error;
         CHECK(!SetGearbits(car, 500, &error) && error == "never used by the game");
         CHECK(!SetGearbits(fiestaDump, 500, &error) && error == "not a vehicle");
+        // Its Edit fields (shield, weapon, gearbits) only once driven; never another toy.
+        CHECK(Read(car, figure) && !EditsVehicle(figure) && Read(fiestaDump, figure) && !EditsVehicle(figure));
         figures::FigureStats used;
         used.platforms = 2;
         used.giantsExperience = 9;
         CHECK(WriteStats(car, used) && SetGearbits(car, 500) && Read(car, figure) &&
-              figures::Gearbits(figure.stats) == 500 && figure.stats.giantsExperience == 9 && !HasProgress(figure));
+              figures::Gearbits(figure.stats) == 500 && figure.stats.giantsExperience == 9 && !HasProgress(figure) &&
+              EditsVehicle(figure));
         // Its garage upgrades on the card: bits 0-4 the shield's, 5-9 the weapon's (0x0023 = shield 2, weapon 1).
         CHECK(LevelText(figure, "superchargers") == "Shield 0 · Weapon 0");
         used.upgrades = 0x0023;
