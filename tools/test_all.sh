@@ -145,6 +145,7 @@ build_and_test() { # <section> <build dir> <cmake args...>
 # run_game <game> <disc> <seconds> <press> <snapshot from frame> <extra env assignment>...
 # Starts the game isolated, waits <seconds> (or until it exits), stops it by PID. Sets run_dir, run_status, run_early and
 # first_frame (the second of the first present: ARKEYAN_FRAME_TIMES counts from it; Swap Force needs 10-17 s to get there).
+# A [guard] target not in guards.txt stops the game there (ARKEYAN_GUARD_STRICT), except under --record.
 # run_name (default: the game) names the run's folder and its references; run_save_from is a save folder to start from.
 run_game() {
     game=$1; iso=$2; seconds=$3; press=$4; snap_from=$5; shift 5
@@ -156,7 +157,8 @@ run_game() {
         ARKEYAN_COLLECTION="$run_dir/figures" ARKEYAN_FIGURES="$run_dir/figures" ARKEYAN_SAVE_DIR="$run_dir/save" ARKEYAN_LOG="$run_dir/game.log" \
         ARKEYAN_SKIP_MOVIES=1 ARKEYAN_PRESS="$press" ARKEYAN_PORTAL=emulated ARKEYAN_PORTAL_PLACE=new_14.sky ARKEYAN_TRACE_FILES=1 \
         ARKEYAN_RENDER_STATS=1 ARKEYAN_FRAME_TIMES="$run_dir/frames.txt" ARKEYAN_AUDIO_DUMP="$run_dir/audio.f32" \
-        ARKEYAN_GPU_SNAPSHOT="$run_dir/snap/s" ARKEYAN_GPU_SNAPSHOT_FROM="$snap_from" ARKEYAN_GPU_SNAPSHOT_EVERY=60 "$@" \
+        ARKEYAN_GPU_SNAPSHOT="$run_dir/snap/s" ARKEYAN_GPU_SNAPSHOT_FROM="$snap_from" ARKEYAN_GPU_SNAPSHOT_EVERY=60 \
+        ARKEYAN_GUARD_STRICT=$([ -n "$record" ] && echo 0 || echo 1) ARKEYAN_GUARD_ALLOW="$refs/$game/guards.txt" "$@" \
         nice "$root/$exe_dir/ArkeyanRuntime/$(sed -n 's/^runtime=//p' "$root/games/$game/game.txt")" --vsync 0 --fps-limit 30 --anisotropy 4 "$iso" > "$run_dir/log" 2>&1 &
     pid=$!
     elapsed=0; run_early=1; first_frame=""

@@ -205,7 +205,7 @@ instruction and no unhandled jump table**. How it works:
 ## The indirect-call guard (`ArkeyanRecompLib/indirect_call_guard.h`)
 
 Force-included (`-include`) into every `private/<id>/ppc/` translation unit (`ArkeyanRecompLib/CMakeLists.txt`), overriding the generated `PPC_CALL_INDIRECT_FUNC` (an `#ifndef` in `ppc_context.h`, so `private/<id>/ppc/` is not regenerated). Fast path: one rotate-and-compare
-(`__builtin_rotateright32(target - CODE_BASE, 2) < CODE_SIZE/4`: the rotate moves the two alignment bits to the top, so a misaligned target is out of range too), the table load, a null test. Else `SsaBadIndirectCall` logs and skips (`r3 = 0`).
+(`__builtin_rotateright32(target - CODE_BASE, 2) < CODE_SIZE/4`: the rotate moves the two alignment bits to the top, so a misaligned target is out of range too), the table load, a null test. Else `SsaBadIndirectCall` logs and skips (`r3 = 0`); with `ARKEYAN_GUARD_STRICT=1` a target not in `ARKEYAN_GUARD_ALLOW` stops the game instead ([debugging.md](../../porting/debugging.md)).
 A prebuilt library built before this change has no guard: rebuild `private/<id>/ppc/` once. Other compile options of `ArkeyanRecompLib`: `-fno-strict-aliasing -Wno-unused-label -Wno-unused-variable`; **clang only** (the code needs `__builtin_assume`, `__builtin_rotateleft*`; Homebrew's GCC mingw cannot build it); fmt's `format.h` needs `<cstdlib>` force-included under libc++/mingw.
 
 
