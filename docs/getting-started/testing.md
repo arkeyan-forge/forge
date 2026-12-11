@@ -241,7 +241,7 @@ Other recipes:
 - **A swapper through the Toy Box** [SwapForce]: `SWAPFORCE_ISO=<disc> tools/regress/swapper_toybox.sh` (~2 min,
   `build-swapforce/`, isolated under `private/runs/swapper_toybox`; also the last row of `tools/test_all.sh`'s Swap Force
   section): a linked swapper and a loose bottom in a scratch collection, the Toy Box at the portal prompt puts the
-  swapper card on P1 (both tags: slots 0 and 1), takes it off, puts it back, then "Change the bottom"; the log lines it
+  swapper card on P1 (both tags: slots 0 and 1), takes it off, puts it back, takes it off, then Swap halves; the log lines it
   checks are listed at the top of the script. `SWAPPER_ART_DATA=<scratch data folder>` (where `ArkeyanArtTest` ran with
   `SWAPFORCE_ISO`, or the launcher read the disc) copies the halves' pictures in, and the run checks the stacked picture
   (`[toybox] swapper picture ...: stacked`); `search_toybox.sh` takes it too.

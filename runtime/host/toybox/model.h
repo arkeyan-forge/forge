@@ -54,20 +54,20 @@ namespace toybox
         Figure,    // screen 7
         Pin,       // screen 7's "Pin to the wheel" place picker
         Backups,   // Figure → Restore a backup
-        Half,      // Figure → Change the bottom / the top: the halves to choose from (docs/runtime/host/toybox_ux.md)
-        Stats,     // Edit stats (the old sheet)
-        Upgrades,  // Edit stats → Upgrades: the toy's upgrades by name
-        Creation,  // Imaginators: a creation crystal's editor (name, class, element, level, parts, colours)
-        Add,       // screen 8
-        Name,      // screen 9
-        Manage,    // screen 10
-        Wheel,     // screen 4, over the game
+        Swap, // Figure or Add → Swap halves: the carousel over a swapper's halves (docs/runtime/host/toybox_ux.md)
+        Stats, // Edit stats (the old sheet)
+        Upgrades, // Edit stats → Upgrades: the toy's upgrades by name
+        Creation, // Imaginators: a creation crystal's editor (name, class, element, level, parts, colours)
+        Add, // screen 8
+        Name, // screen 9
+        Manage, // screen 10
+        Wheel, // screen 4, over the game
         WheelList, // screen 5, over the game
         Menu, // the F3 menu: a side panel over the game (docs/runtime/host/gamemenu.md)
         // The full screens beside the rail (look::Page), opened from the F3 menu or the rail.
-        Settings,     // the settings a player changes in play, in groups
+        Settings, // the settings a player changes in play, in groups
         Achievements, // the title's achievements and the player's unlocks
-        Commands,     // Controls: the keyboard, pad and mouse bindings
+        Commands, // Controls: the keyboard, pad and mouse bindings
     };
 
     // A place on the portal (catalogue seats) and what is on it.
@@ -135,6 +135,24 @@ namespace toybox
         bool shift = true;
         bool symbols = false;
         std::function<void(bool, const std::string&)> done;
+    };
+
+    // Swap halves: the pair it opened on, the halves picked (nothing is written before Confirm: collection::ApplySwap).
+    struct SwapState
+    {
+        std::string top, bottom; // empty: none (from Add, or a half on its own)
+        collection::SwapHalf pick[2]; // the top, the bottom
+        int row = 0; // 0 the top's row, 1 the bottom's, 2 Confirm
+        bool choosing = false; // the focus is in the side panel's exact choices for `row`
+        int choice = 0;
+        bool fromAdd = false; // Confirm names it and offers a seat, as Add's Create
+    };
+
+    // One line of Swap halves' side panel: one of the player's halves, else a new one in a version.
+    struct SwapChoice
+    {
+        collection::SwapHalf half;
+        std::string refusal; // why it can't be taken; empty: it can
     };
 
     struct ManageState
@@ -316,6 +334,7 @@ namespace toybox
         int backup = 0;
         std::vector<std::string> backups;
         StatsState stats;
+        SwapState swap;
         CreationState creation;
         UpgradesState upgrades;
         Grid add; // Add a figure: characters
@@ -483,6 +502,17 @@ namespace toybox
         void FocusAddCell(int cell);
         void HoverAddCell(int cell); // focus only (a click on the focused card opens its versions)
         void FocusVersion(int index);
+        void SwapFromAdd(const Version& version); // Add's Swap halves
+        // Swap halves, for the drawing and the mouse: the half a pick stands for (one of the player's, else a new one),
+        // whether a side changes, the side panel's lines, the warning over Confirm.
+        collection::Figure SwapFigure(const collection::SwapHalf& half) const;
+        bool SwapChanged(int side) const;
+        std::vector<SwapChoice> SwapChoices(int side) const;
+        std::string SwapWarning() const;
+        bool SwapRefused() const; // a half picked can't be taken
+        void SpinSwap(int side, int step);
+        void PickSwap(int side, int choice);
+        void ConfirmSwap();
         void FocusKey(int keyRow, int keyColumn);
         void FocusSuggestion(int index);
         void FocusManage(int section, int item, bool panel);
@@ -502,7 +532,7 @@ namespace toybox
         std::string SeatLabel(int index) const; // "Player 1", "Magic item"
         std::string SeatTag(int index) const; // "P1", "Item"
         // A swapper is one card: its name (FigureName), level line (LevelLine) and busy state cover both halves, and
-        // `figures` lists its top (a lone half is its own card). In the Half screen every dump is its own card.
+        // `figures` lists its top (a lone half is its own card).
         collection::Card CardFor(const collection::Figure& f) const;
         bool CardBusy(const collection::Figure& f) const;
         // Out of health (the game asked for the seat again while its figure was on it, or said the Skylander died): the
@@ -585,9 +615,11 @@ namespace toybox
         void RunFilters(Command command);
         void RunFigure(Command command);
         void RunPin(Command command);
-        void OpenHalf(); // Figure → Change the bottom / the top
-        void RunHalf(Command command);
-        void ChangeHalfTo(const std::string& keep, const std::string& replacement);
+        void OpenSwap(const std::string& top, const std::string& bottom, collection::SwapHalf topPick,
+            collection::SwapHalf bottomPick, bool fromAdd);
+        void RunSwap(Command command);
+        collection::SwapHalf SwapDefault(int side, uint16_t type) const;
+        std::string SwapRefusal(const collection::Figure& half) const;
         void RunBackups(Command command);
         void RunStats(Command command);
         void RunCreation(Command command);
@@ -642,6 +674,7 @@ namespace toybox
         void SaveStats();
         void OpenName(NameEntry entry);
         void CreateFrom(const Version& version);
+        void NameCreated(const std::string& path, const std::string& base, int owned); // then the seat it goes onto
         void SaveCopy(int seatIndex); // real portal: keep a dump of the toy
         void FollowRealCopies();
         void AskRealCopy(const PortalRealChoice& choice);
