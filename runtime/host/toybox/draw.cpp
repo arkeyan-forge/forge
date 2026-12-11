@@ -3209,6 +3209,7 @@ namespace toybox
             case Row::Hat: return L("Hat", "Chapeau");
             case Row::HeroPoints: return L("Hero Points", "Points de héros");
             case Row::Heroic: return L("Heroic Challenges", "Défis héroïques");
+            case Row::Gearbits: return L("Gearbits", "Gearbits");
             case Row::Villain: return L("Villain", "Méchant");
             case Row::Evolved: return L("Evolved", "Évolué");
             case Row::Captured:
@@ -3239,7 +3240,8 @@ namespace toybox
             case Row::Level:
             case Row::Experience:
             case Row::Gold:
-            case Row::HeroPoints: return std::to_string(model.StatNumber(item.row));
+            case Row::HeroPoints:
+            case Row::Gearbits: return std::to_string(model.StatNumber(item.row));
             case Row::Heroic: return std::to_string(model.StatNumber(item.row)) + " / 32";
             case Row::Hat:
                 // Giants and later: the hat the running game shows, by name; Spyro's Adventure: its own hat's number.

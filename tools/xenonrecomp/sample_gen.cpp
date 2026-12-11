@@ -240,6 +240,9 @@ int main(int argc, char** argv)
         { "sample_stfs", D(52, 1, 0, 0x200) }, // stfs f1, 0x200(0)
         { "sample_stfd", D(54, 1, 0, 0x208) }, // stfd f1, 0x208(0)
         { "sample_fctid", (63u << 26) | (1 << 21) | (2 << 11) | (814 << 1) }, // fctid f1, f2
+        { "sample_fsub_self", (63u << 26) | (1 << 21) | (1 << 16) | (1 << 11) | (20 << 1) }, // fsub f1, f1, f1
+        { "sample_fneg", (63u << 26) | (1 << 21) | (1 << 11) | (40 << 1) }, // fneg f1, f1
+        { "sample_fnmsubs", (59u << 26) | (1 << 21) | (2 << 16) | (3 << 11) | (4 << 6) | (30 << 1) }, // f2*f4 - f3
         { "sample_cror", Cr(449, 6, 0, 1) }, // cror 4*cr1+eq, lt, gt
         { "sample_crclr", Cr(193, 6, 6, 6) }, // crclr 4*cr1+eq
         { "sample_crset", Cr(289, 6, 6, 6) }, // crset 4*cr1+eq
