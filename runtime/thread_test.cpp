@@ -18,6 +18,8 @@
 
 LoadedModule g_module;
 
+extern "C" void SsaBadIndirectCall(PPCContext& ctx, uint8_t* base, uint32_t target); // indirect_call_guard.cpp
+
 namespace
 {
     int g_checks = 0, g_failures = 0;
@@ -167,6 +169,26 @@ int main()
     CHECK(Count(log, "refused") == 4 && log.find("0x12345678") != std::string::npos);
     CHECK(GuestCodeAddress(start) && GuestCodeAddress(uint32_t(PPC_CODE_BASE + PPC_CODE_SIZE - 4)) &&
           !GuestCodeAddress(uint32_t(PPC_CODE_BASE - 4)));
+
+    // The reports read through pointers taken from the registers: once memory is corrupt they hold anything. A null
+    // r13, a PCR whose KTHREAD word is 0, garbage r3 and r31: a report each, no second fault.
+    {
+        uint32_t pcr = g_memory.SystemAlloc(0x200);
+        log = Stderr([&] {
+            for (uint32_t r13 : { 0u, pcr, 0xFFFFFFF0u })
+            {
+                PPCContext bad{};
+                bad.r13.u64 = r13;
+                bad.r3.u64 = 5;
+                bad.r31.u64 = 0xFFFFFFFF;
+                bad.lr = 0x82000000 + r13;
+                SsaBadIndirectCall(bad, g_memory.base, 0x12345678);
+                CHECK(bad.r3.u64 == 0);
+                PrintGuestLocation(&bad);
+            }
+        });
+        CHECK(Count(log, "bad indirect call") == 3 && Count(log, "guest thread 0,") == 3);
+    }
 
     // A thread started at an address outside the code, and an APC whose routine is: refused, no crash.
     log = Stderr([&] {

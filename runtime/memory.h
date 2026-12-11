@@ -62,6 +62,13 @@ private:
 
 extern GuestMemory g_memory;
 
+// The guest word at `guest`, or 0 below 64 KiB (the no-access page) or at the top of the block: for the reports, which
+// follow pointers from registers that hold anything once memory is corrupt.
+inline uint32_t ReadableWord(uint32_t guest)
+{
+    return guest >= 0x10000 && guest < 0xFFFF0000 ? g_memory.Read<uint32_t>(guest) : 0;
+}
+
 // `bytes` rounded up to whole pages (a power of two), or 0 when that passes 4 GiB: guest sizes are 32-bit.
 inline uint32_t RoundToPages(uint64_t bytes, uint32_t pageSize)
 {
