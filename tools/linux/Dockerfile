@@ -3,7 +3,7 @@
 #
 # Native on arm64 and x86_64. On arm64 the prebuilt dxc of XenosRecomp's dxc-bin (x86_64 only) runs through the host's
 # x86 emulation (OrbStack's Rosetta, or qemu-user binfmt), which needs the amd64 C/C++ runtime next to the arm64 one.
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 
 ARG TARGETARCH
 ENV DEBIAN_FRONTEND=noninteractive

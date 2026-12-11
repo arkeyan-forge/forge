@@ -199,6 +199,7 @@ class Kits(unittest.TestCase):
         helper = self.root / "tools/ci/fetch_llvm_mingw.sh"
         helper.parent.mkdir(parents=True)
         shutil.copyfile(Path(__file__).with_name(helper.name), helper)
+        shutil.copyfile(Path(__file__).parents[1] / "pins.env", self.root / "tools/pins.env")
         archive = "llvm-mingw-20260922-ucrt-ubuntu-22.04-x86_64.tar.xz"
         dependencies = self.root / "public-deps"
         downloads = dependencies / "toolchains/download"

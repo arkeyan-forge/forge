@@ -2,7 +2,8 @@
 
 Each component's licence text is in `components/` (the full texts, with copyright lines, are also in
 `THIRD_PARTY_NOTICES.md`). "Where" says what carries it: **lib** = static libraries and objects the player's game is
-linked from (`lib/`), **tool** = a program in the kit (`bin/`, `Arkeyan-Builder`), **file** = data or headers.
+linked from (`lib/`), **tool** = a program in the kit (`bin/`, `Arkeyan-Builder`), **file** = data or headers. The exact
+version and source of each component: the release's `sbom.spdx.json`.
 
 | Component | Licence | Where | File in `components/` |
 |---|---|---|---|

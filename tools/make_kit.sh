@@ -55,6 +55,7 @@ case $layout_record/${KIT_HEADERS_FROM_PRIVATE:-0} in
 esac
 # The public build dependencies (llvm-mingw, FFmpeg and its source); a folder outside the checkout too.
 deps=${KIT_DEPS:-$root/private}
+. tools/pins.env
 # KIT_CCACHE=1: every compile goes through ccache, its cache in KIT_CCACHE_DIR (default $KIT_DEPS/ccache). The key holds
 # the flags, and with them the checkout's path (-ffile-prefix-map): only a checkout at the same path hits.
 case ${KIT_CCACHE:-0} in
@@ -332,7 +333,7 @@ LIST
         cp /opt/zig/LICENSE "$c/zig-MIT.txt"
         cp /opt/zig/lib/libcxx/LICENSE.TXT "$c/llvm-libcxx-LICENSE.TXT"
     else
-        cp "${LLVM_MINGW_ROOT:-$deps/toolchains/llvm-mingw-20260922-ucrt-macos-universal}/LICENSE.TXT" "$c/llvm-mingw-LICENSE.TXT"
+        cp "${LLVM_MINGW_ROOT:-$deps/toolchains/llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal}/LICENSE.TXT" "$c/llvm-mingw-LICENSE.TXT"
     fi
 
     {
@@ -442,7 +443,7 @@ fi
 for platform in $platforms; do
     case "$platform" in
     windows)
-        LLVM_MINGW_ROOT=${LLVM_MINGW_ROOT:-$deps/toolchains/llvm-mingw-20260922-ucrt-macos-universal}
+        LLVM_MINGW_ROOT=${LLVM_MINGW_ROOT:-$deps/toolchains/llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal}
         [ -x "$LLVM_MINGW_ROOT/bin/x86_64-w64-mingw32-clang" ] ||
             { echo "error: no llvm-mingw at $LLVM_MINGW_ROOT (tools/build_windows.sh downloads it)" >&2; exit 1; }
         ffmpeg=${FFMPEG_WINDOWS:-$deps/ffmpeg/windows-x64}
