@@ -185,4 +185,7 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME ArkeyanKitRelinkTest
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/arkeyan-builder/kit_relink_test.py)
     set_tests_properties(ArkeyanKitRelinkTest PROPERTIES TIMEOUT 60)
+    # The release's component record, and the compiler pin main.cpp shares with tools/pins.env.
+    add_test(NAME ArkeyanSbomTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/sbom_test.py)
+    set_tests_properties(ArkeyanSbomTest PROPERTIES TIMEOUT 60)
 endif()

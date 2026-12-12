@@ -8,9 +8,9 @@
 # Running it again skips what is already there.
 set -euo pipefail
 
-LLVM_MINGW_VERSION=20260922
+. "$(dirname "$0")/../pins.env"
 LLVM_MINGW_ASSET=llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal.tar.xz
-LLVM_MINGW_SHA256=52e5f5a7b131021d0c39a37a38fa380a1da7885cd04bd61afd0cd4ecfb8bc1f3
+LLVM_MINGW_SHA256=$LLVM_MINGW_SHA256_MACOS
 MSIX_PACKAGING_COMMIT=25a65f5c1690930813bcc10cdf1d59fa865f2bb1
 OSSLSIGNCODE_TAG=2.14
 JOBS=4
