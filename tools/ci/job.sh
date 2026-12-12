@@ -5,7 +5,7 @@
 # (format, tidy); TIDY_ALL=1 checks every file of the compile database and only reports.
 set -eu
 
-job=${1:?usage: job.sh format|tidy|linux|sanitizers|windows}
+job=${1:?usage: job.sh format|tidy|linux|sanitizers|fuzz|windows}
 # No changed .cpp of ours: tidy has nothing to check, so nothing to build.
 if [ "$job" = tidy ] && [ "${TIDY_ALL:-0}" != 1 ] && ! printf '%s\n' "${CHANGED:-}" | grep -E '\.cpp$' |
     grep -qvE '^(thirdparty|private|ArkeyanRecompLib|build)'; then
@@ -72,6 +72,13 @@ PY
         cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DARKEYAN_SANITIZE=address $tests
         cmake --build /work/build --parallel 4
         ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || $retry "$(failed)"
+        ;;
+    fuzz)
+        # Each fuzz target (tests/fuzz/) from its corpus for ARKEYAN_FUZZ_SECONDS; a crash leaves its input in
+        # /work/build/fuzz/ and fails the job: add it to the target's corpus with the fix.
+        cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARKEYAN_FUZZ=ON $tests
+        cmake --build /work/build --parallel 4 --target ArkeyanFuzzers
+        ctest --test-dir /work/build --output-on-failure --parallel 4 -L fuzz
         ;;
     windows)
         # The kit's toolchain, not MSVC, so the tests build what players get (tools/build_windows.sh, kit.txt).

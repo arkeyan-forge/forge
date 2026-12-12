@@ -101,6 +101,7 @@ scripts and the app bundle depend on those names.
 | Path | What |
 |---|---|
 | `CMakeLists.txt`, `cmake/` | the root project (`ARKEYAN_GAME`, `ARKEYAN_PPC_DIR`, `ARKEYAN_TOOLS_ONLY`, `ARKEYAN_UWP`...), `embed_file.cmake`, `embed_fonts.cmake`, `join_json.cmake`, `ffmpeg.cmake` (+ `ffmpeg_license_probe.c`), `toolchains/`, `mingw/` |
+| `tests/fuzz/` | fuzz targets (`<name>_fuzz.cpp`, `replay.cpp`) and their synthetic corpora ([testing.md](../getting-started/testing.md#checks-toolsci-runsh)) |
 | `patches/` | `xenonrecomp.patch`, `xenosrecomp.patch`, `plume.patch`, `plume_queue_order.patch` |
 | `thirdparty/` | submodules `XenonRecomp` (MIT), `XenosRecomp` (MIT, with `dxc-bin`, `xxHash`, `zstd`, `smol-v`), `plume` (MIT), `SDL` (zlib), `imgui`; `stb` (vendored, not a submodule); plus `plume.cmake` |
 | `resources/` | `collection/catalogue.json` (271 toys), `launcher/fonts`, `toybox/fonts` (Outfit, Bungee), `macos/{Info.plist.in,make_icon.py,ArkeyanRuntime.icns}`, `kit-licenses/` (COMPONENTS.md and licence texts) |
