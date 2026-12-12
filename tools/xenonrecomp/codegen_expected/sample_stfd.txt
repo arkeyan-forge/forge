@@ -1,0 +1,8 @@
+PPC_FUNC_IMPL(__imp__sample_stfd) {
+	PPC_FUNC_PROLOGUE();
+	// stfd f1,520(0)
+	ctx.fpscr.disableFlushMode();
+	PPC_STORE_U64(520, ctx.f1.u64);
+	// blr 
+	return;
+}

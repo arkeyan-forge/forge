@@ -1,0 +1,9 @@
+PPC_FUNC_IMPL(__imp__sample_ctx_funclet) {
+	PPC_FUNC_PROLOGUE();
+	// addi r3,r12,5
+	ctx.r3.s64 = ctx.r12.s64 + 5;
+	// add r3,r3,r30
+	ctx.r3.u64 = ctx.r3.u64 + ctx.r30.u64;
+	// blr 
+	return;
+}

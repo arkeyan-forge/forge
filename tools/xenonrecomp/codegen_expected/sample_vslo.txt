@@ -1,0 +1,12 @@
+PPC_FUNC_IMPL(__imp__sample_vslo) {
+	PPC_FUNC_PROLOGUE();
+	PPCVRegister vTemp{};
+	// vslo v3,v4,v3
+	{
+		uint32_t shift = (ctx.v3.u8[0] >> 3) & 0xF;
+		simde_mm_store_si128((simde__m128i*)vTemp.u8, simde_mm_load_si128((simde__m128i*)ctx.v4.u8));
+		for (uint32_t i = 0; i < 16; i++) ctx.v3.u8[i] = i >= shift ? vTemp.u8[i - shift] : 0;
+	}
+	// blr 
+	return;
+}

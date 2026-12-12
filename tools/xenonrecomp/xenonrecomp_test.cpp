@@ -1,4 +1,5 @@
 // Runs XenonRecomp's translation of invented samples (sample_gen.cpp) on the host against the PowerPC semantics.
+// The execution level of the translator's tests (docs/tools/toolchain/xenonrecomp.md).
 #include <cstdint>
 
 // The write-gather pipe's stores, recorded instead of made (their address is past the samples' memory).
@@ -1012,6 +1013,6 @@ int main()
     // may not trap on that, but it keeps the bits.
     CHECK((simde_mm_getcsr() & 0x1F80) == 0x1F80);
 #endif
-    printf("%d checks, %d failures\n", checks, failures);
+    printf("execution: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
