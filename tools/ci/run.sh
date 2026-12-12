@@ -6,7 +6,8 @@
 #   tools/ci/run.sh [--quick] [--only job,job] [--base REF] [--tidy-all] [--serial] [--force]
 #
 # Jobs: names, shared, format, tidy, macos, linux, sanitizers, windows, run at the same time (--serial: one after the
-# other); macos runs by default on a Mac only (--only macos runs it anywhere). A test job runs four tests at a time, and
+# other); macos runs by default on a Mac only (--only macos runs it anywhere). coverage (line and branch coverage of the
+# host tests, a report and never a gate) runs only with --only coverage. A test job runs four tests at a time, and
 # a test that fails once more, alone, at the end (tools/ci/job.sh). --quick runs shared, format and macos, off a Mac
 # shared, format and linux (the pre-push hook; there shared only warns of a difference). The changed files are those
 # since --base (default: the merge base with origin/main). --tidy-all lists clang-tidy's findings in every file, as a report. A job that passed on the same tree
@@ -111,7 +112,7 @@ macos() {
 
 # Parallel jobs would build the shared image at the same time: it is built once, first.
 case ",$jobs," in
-    *,format,* | *,tidy,* | *,linux,* | *,sanitizers,* | *,windows,*)
+    *,format,* | *,tidy,* | *,linux,* | *,sanitizers,* | *,windows,* | *,coverage,*)
         image $native >"$logs/image.log" 2>&1 ||
             { echo "error: image build failed: see $logs/image.log" >&2; exit 1; } ;;
 esac
@@ -133,7 +134,7 @@ for job in ${jobs//,/ }; do
     case $job in
         macos) run=macos ;;
         names | shared) run=$job ;;
-        format | tidy | linux | sanitizers | windows) run="container $job $native" ;;
+        format | tidy | linux | sanitizers | windows | coverage) run="container $job $native" ;;
         *) echo "error: unknown job $job" >&2; exit 2 ;;
     esac
     rm -f "$logs/$job.result"

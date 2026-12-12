@@ -313,7 +313,10 @@ skipped), `format` and `tidy` (clang-format 23.1.3 and clang-tidy on the files c
 `origin/main`;
 `--base REF` for another, `--tidy-all` for the report over every file), `macos` (the `ARKEYAN_TESTS_ONLY` unit tests,
 natively; by default on a Mac only, `--only macos` runs it anywhere), and in `tools/ci/checks.Dockerfile` (amd64, as the build runs the x86_64 dxc; an ordinary user): `linux`,
-`sanitizers` (AddressSanitizer) and `windows` (llvm-mingw, the tests under Wine). `--only job,job` runs some; `--quick` is `format,macos` (`format,linux` off a Mac), which the
+`sanitizers` (AddressSanitizer) and `windows` (llvm-mingw, the tests under Wine). `coverage` (a report, never a gate,
+run only by `--only coverage`) builds the tests with `-DARKEYAN_COVERAGE=ON` (Clang source-based coverage of the targets
+of `arkeyan_quality`) and ends its log with `llvm-cov report`'s line, function and branch counts per file,
+`thirdparty/` and the system headers left out. `--only job,job` runs some; `--quick` is `format,macos` (`format,linux` off a Mac), which the
 `pre-push` hook runs (`git config core.hooksPath tools/git-hooks`) after `tools/leak_scan.py` (no game data, no
 personal information in the tree; the names it looks for are in the git-ignored `private/kit_scan_words.txt`, each
 matched as a whole word, and a list word that is also an ordinary word of one file is let through by a `path:word` line of
