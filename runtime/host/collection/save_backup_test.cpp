@@ -2,6 +2,7 @@
 // game's marker. Every path is in a scratch folder of its own; the player's folders are never touched.
 //   ArkeyanSavesTest          Exit code 0 = pass.
 #include "host/collection/save_backup.h"
+#include "host/collection/write_faults.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -213,6 +214,26 @@ namespace
     }
 #endif
 
+#if !defined(_WIN32)
+    // A full disk: the write and the copy say so, the old save stays whole and no temporary is left.
+    void FullDiskChecks()
+    {
+        const fs::path saves = g_scratch / "full" / "saves";
+        const fs::path slot = saves / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT", from = saves / "import.dat";
+        Write(slot, "previous");
+        Write(from, "imported");
+        bool written = true, copied = true;
+        CHECK(writefaults::WithFullDisk([&] {
+            written = WriteFileAtomic(slot, "new", 3);
+            copied = CopyFileAtomic(from, slot);
+        }));
+        CHECK(!written && !copied);
+        CHECK(Read(slot) == "previous" && !fs::exists(TempPath(slot)));
+        CHECK(WriteFileAtomic(slot, "new", 3) && Read(slot) == "new");
+        printf("Full disk: a save write or copy fails, the old save whole, no temporary left\n");
+    }
+#endif
+
     void FolderChecks()
     {
         const fs::path saves = g_scratch / "folder" / "saves";
@@ -307,13 +328,7 @@ namespace
     }
 
 #if defined(_WIN32)
-    // A handle that lets others read and write `file` but not delete or replace it, as an antivirus or a backup tool
-    // opens it.
-    HANDLE Hold(const fs::path& file)
-    {
-        return CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-            FILE_ATTRIBUTE_NORMAL, nullptr);
-    }
+    using writefaults::Hold;
 
     void ReplaceChecks()
     {
@@ -432,6 +447,7 @@ int main()
     ReplaceChecks();
 #else
     SafetyChecks();
+    FullDiskChecks();
 #endif
     FolderChecks();
     ImportChecks();

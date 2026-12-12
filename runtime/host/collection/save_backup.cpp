@@ -19,6 +19,7 @@
 #include <fcntl.h>
 #include <io.h>
 #include <windows.h>
+#undef ReplaceFile // windows.h would rename savebackup::ReplaceFile: callers without it could not link
 #else
 #include <fcntl.h>
 #include <signal.h>

@@ -1,6 +1,7 @@
 #include "collection.h"
 #include "datadir.h"
 #include "json.h"
+#include "save_backup.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <atomic>
@@ -22,6 +23,7 @@
 #include <process.h>
 #include <sys/stat.h>
 #include <windows.h>
+#undef ReplaceFile // savebackup::ReplaceFile, not the Win32 one
 #else
 #include <cerrno>
 #include <csignal>
@@ -207,11 +209,10 @@ namespace collection
             else
                 close(fd);
 #endif
-            std::error_code error;
-            if (written)
-                std::filesystem::rename(temporary, target, error);
-            if (!written || error)
+            // As a save: waits for a file an antivirus holds for a moment, instead of dropping the change.
+            if (!written || !savebackup::ReplaceFile(temporary, target))
             {
+                std::error_code error;
                 std::filesystem::remove(temporary, error);
                 return false;
             }
