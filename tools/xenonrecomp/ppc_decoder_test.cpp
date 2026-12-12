@@ -1,15 +1,20 @@
 // Checks our PowerPC decoder (ppc_decoder.cpp) on words built from the instruction-set documents: every form, every
-// operand field at its limits. No game code. usage: ArkeyanPpcDecoderTest
+// operand field at its limits. No game code. The decode level of the translator's tests (docs/tools/toolchain/xenonrecomp.md).
+// usage: ArkeyanPpcDecoderTest [<list>]: with a path, writes each opcode id and its passing checks there (the coverage
+// matrix's decoded column) and exits 0.
 #include "ppc_decoder.h"
 #include <cstdio>
 #include <cstring>
+#include <fstream>
 #include <initializer_list>
+#include <map>
 #include <ppc-inst.h>
 
 namespace
 {
     constexpr uint64_t Address = 0x82000000; // where the decoded words are said to be
     int checks = 0, failures = 0;
+    std::map<int, int> g_passed; // opcode id: its passing checks
 
     // Expects the word to decode as `name` (id) with these operand values and this operand text.
     void Expect(
@@ -26,7 +31,9 @@ namespace
             ok = ok && insn.operands[i++] == value;
         for (; i < 8; i++)
             ok = ok && insn.operands[i] == 0;
-        if (!ok)
+        if (ok)
+            ++g_passed[id];
+        else
         {
             ++failures;
             fprintf(stderr, "FAIL line %d: %08X decoded as %s '%s', expected %s '%s'\n", line, word,
@@ -429,7 +436,7 @@ namespace
         EXPECT(A(4, 5, 0, 6, 0, 24), "ps_res", PPC_INST_PS_RES, OPS(5, 6), "f5,f6");
         EXPECT(A(4, 5, 0, 6, 0, 26), "ps_rsqrte", PPC_INST_PS_RSQRTE, OPS(5, 6), "f5,f6");
         unknown(__LINE__, A(4, 1, 2, 3, 4, 21)); // ps_add with a C field
-        unknown(__LINE__, A(4, 1, 2, 3, 0, 24));  // ps_res with an A field
+        unknown(__LINE__, A(4, 1, 2, 3, 0, 24)); // ps_res with an A field
 
         // X forms.
         EXPECT(X(4, 1 << 2, 2, 3, 0), "ps_cmpu0", PPC_INST_PS_CMPU0, OPS(1, 2, 3), "cr1,f2,f3");
@@ -478,7 +485,7 @@ namespace
     }
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
     Fixed();
     Branches();
@@ -488,6 +495,13 @@ int main()
     Vsldoi128Space();
     Unknown();
     PairedSingles();
-    printf("%d checks, %d failures\n", checks, failures);
+    if (argc > 1)
+    {
+        std::ofstream list(argv[1], std::ios::binary);
+        for (const auto& [id, count] : g_passed)
+            list << id << '\t' << count << '\n';
+        return 0;
+    }
+    printf("decode: %d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;
 }

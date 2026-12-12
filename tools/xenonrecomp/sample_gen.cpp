@@ -2,6 +2,7 @@
 #include "recompiler.h"
 #include <cctype>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <regex>
 #include <set>
@@ -167,7 +168,24 @@ namespace
     {
         const char* name;
         uint32_t word;
+        const char* decodes = nullptr; // the instruction, when the name is not sample_<mnemonic>[_<variant>]
     };
+
+    // The decode level, kept out of the execution test's failures: each sample's word decodes to the instruction it is
+    // named after (the record dot left out of the name).
+    bool DecodesAsNamed(const Sample& sample)
+    {
+        ppc_insn insn;
+        ppc::DecodeWord(sample.word, 0, insn);
+        std::string decoded = insn.opcode ? insn.opcode->name : "(nothing)";
+        if (decoded.back() == '.')
+            decoded.pop_back();
+        const std::string named = sample.name + strlen("sample_");
+        if (sample.decodes ? decoded == sample.decodes : named == decoded || named.rfind(decoded + '_', 0) == 0)
+            return true;
+        fprintf(stderr, "%s: %08X decodes as %s\n", sample.name, sample.word, decoded.c_str());
+        return false;
+    }
 
     // The samples holding each instruction, by the id its word decodes to (a sample's name proves nothing).
     std::map<int, std::vector<std::string>> g_executed;
@@ -189,10 +207,20 @@ namespace
         return std::string(std::istreambuf_iterator<char>(in), {});
     }
 
-    // The coverage matrix: each opcode the translator has a case for, and the samples that execute it ("-": none yet).
-    // A plain table, compared with the checked-in one by ArkeyanXenonRecompCoverage.
-    bool WriteMatrix(const char* path, const char* instructionIds, const std::vector<const char*>& translator)
+    // The coverage matrix: each opcode the translator has a case for, and per level what checks it: the decoder test's
+    // words, the samples with checked-in emitted text, the samples that execute it ("-": none yet). A plain table,
+    // compared with the checked-in one by ArkeyanXenonRecompCoverage.
+    bool WriteMatrix(const char* path, const char* decodedList, const char* expectedDir, const char* instructionIds,
+        const std::vector<const char*>& translator)
     {
+        std::map<int, int> decoded;
+        std::ifstream list(decodedList);
+        for (int id, count; list >> id >> count;)
+            decoded[id] = count;
+        std::set<std::string> expected;
+        for (const auto& entry : std::filesystem::directory_iterator(expectedDir))
+            if (entry.path().extension() == ".txt")
+                expected.insert(entry.path().stem().string());
         std::map<std::string, int> ids;
         const std::string idText = ReadText(instructionIds);
         const std::regex define(R"(#define PPC_INST_(\w+) (\d+))"), translated(R"(case PPC_INST_(\w+))");
@@ -206,7 +234,7 @@ namespace
                 cases.insert((*m)[1]);
         }
         std::string rows;
-        size_t covered = 0;
+        size_t covered = 0, decodedRows = 0, generatedRows = 0;
         for (const std::string& name : cases)
         {
             const auto id = ids.find(name);
@@ -217,24 +245,35 @@ namespace
             }
             for (char c : name)
                 rows += char(tolower(c));
-            rows += '\t';
+            const auto words = decoded.find(id->second);
+            decodedRows += words != decoded.end();
+            rows += '\t' + (words == decoded.end() ? "-" : std::to_string(words->second)) + '\t';
             const auto samples = g_executed.find(id->second);
-            if (samples == g_executed.end())
-                rows += '-';
-            else
+            std::string generated, executed;
+            if (samples != g_executed.end())
             {
                 ++covered;
-                for (size_t i = 0; i < samples->second.size(); ++i)
-                    rows += (i ? "," : "") + samples->second[i];
+                for (const std::string& sample : samples->second)
+                {
+                    executed += (executed.empty() ? "" : ",") + sample;
+                    if (expected.count(sample))
+                        generated += (generated.empty() ? "" : ",") + sample;
+                }
             }
-            rows += '\n';
+            generatedRows += !generated.empty();
+            rows += (generated.empty() ? "-" : generated) + '\t' + (executed.empty() ? "-" : executed) + '\n';
         }
         if (cases.empty())
             return false;
         std::ofstream(path, std::ios::binary)
-            << "# opcode\tsamples: every PowerPC opcode the patched translator has a case for, and the samples of\n"
-               "# ArkeyanXenonRecompTest that execute it, found by decoding their words; \"-\" is not covered yet.\n# "
-            << covered << " of " << cases.size() << " covered\n"
+            << "# opcode\tdecoded\tcodegen\texecuted: every PowerPC opcode the patched translator has a case for, and\n"
+               "# per level what checks it: the words ArkeyanPpcDecoderTest decodes as it, the samples holding it "
+               "whose\n"
+               "# emitted C++ ArkeyanXenonRecompCodegenTest compares, the samples of ArkeyanXenonRecompTest that "
+               "execute\n"
+               "# it (found by decoding their words); \"-\" is not covered yet.\n# "
+            << cases.size() << " opcodes: " << decodedRows << " decoded, " << generatedRows << " codegen, " << covered
+            << " executed\n"
             << rows;
         return true;
     }
@@ -242,10 +281,10 @@ namespace
 
 int main(int argc, char** argv)
 {
-    if (argc != 6)
+    if (argc != 8)
     {
-        fprintf(stderr, "usage: ArkeyanXenonRecompSampleGen <output header> <output matrix> <ppc-inst.h> "
-                        "<recompiler.cpp> <recompiler_750cl.inl>\n");
+        fprintf(stderr, "usage: ArkeyanXenonRecompSampleGen <output header> <output matrix> <decoded list> "
+                        "<codegen_expected dir> <ppc-inst.h> <recompiler.cpp> <recompiler_750cl.inl>\n");
         return 2;
     }
     const Sample samples[] = {
@@ -361,8 +400,8 @@ int main(int argc, char** argv)
         { "sample_psq_stu", Psq(61, 1, 3, 0, 1, 16) },
         { "sample_psq_stx", PsqX(7, 1, 3, 4, 0, 1) },
         { "sample_psq_stux", PsqX(39, 1, 3, 4, 0, 1) },
-        { "sample_mtgqr", Spr(467, 5, 913) },            // mtspr GQR1, r5
-        { "sample_mfgqr", Spr(339, 6, 913) },            // mfspr r6, GQR1
+        { "sample_mtgqr", Spr(467, 5, 913), "mtspr" },       // mtspr GQR1, r5
+        { "sample_mfgqr", Spr(339, 6, 913), "mfspr" },       // mfspr r6, GQR1
         { "sample_dcbz_l", PsX(1014, 0, 3, 4) },         // dcbz_l r3, r4
         { "sample_lmw", D(46, 29, 3, 8) },               // lmw r29, 8(r3)
         { "sample_stmw", D(47, 29, 3, 8) },              // stmw r29, 8(r3)
@@ -391,7 +430,8 @@ int main(int argc, char** argv)
         { "sample_mfctr", Spr(339, 3, 9) }, // mfctr r3
         { "sample_mfxer", Spr(339, 3, 1) }, // mfxer r3
         { "sample_mftb", Spr(371, 3, 268) }, // mftb r3: the timebase's low half
-        { "sample_mftbu", Spr(371, 3, 269) }, // mftb r3, 269 (mftbu): its high half, which 32-bit code reads apart
+        { "sample_mftbu", Spr(371, 3, 269),
+            "mftb" }, // mftb r3, 269 (mftbu): its high half, which 32-bit code reads apart
         { "sample_isync", 0x4C00012C },
         { "sample_icbi", (31u << 26) | (3 << 16) | (4 << 11) | (982 << 1) }, // icbi r3, r4
         { "sample_dcbi", (31u << 26) | (3 << 16) | (4 << 11) | (470 << 1) }, // dcbi r3, r4
@@ -405,6 +445,8 @@ int main(int argc, char** argv)
     size_t base = 0x82000000;
     for (const auto& sample : samples)
     {
+        if (!DecodesAsNamed(sample))
+            return 1;
         Note(sample.name, { sample.word });
         auto& bytes = code.emplace_back();
         for (uint32_t word : { sample.word, Blr })
@@ -461,6 +503,8 @@ int main(int argc, char** argv)
     base = 0x84000000;
     for (const auto& sample : pairedSamples)
     {
+        if (!DecodesAsNamed(sample))
+            return 1;
         Note(sample.name, { sample.word });
         auto& bytes = code.emplace_back();
         for (uint32_t word : { sample.word, Blr })
@@ -576,5 +620,5 @@ int main(int argc, char** argv)
     }
     std::ofstream(argv[1], std::ios::binary)
         << recompiler.out << locals.out << paired.out << fromElf.out << gather.out << branches.out;
-    return WriteMatrix(argv[2], argv[3], { argv[4], argv[5] }) ? 0 : 1;
+    return WriteMatrix(argv[2], argv[3], argv[4], argv[5], { argv[6], argv[7] }) ? 0 : 1;
 }
