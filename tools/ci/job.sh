@@ -1,11 +1,11 @@
 #!/bin/sh
-# One check inside the container of tools/ci/run.sh (tools/ci/checks.Dockerfile): format, tidy, linux, sanitizers or
-# windows. The checkout is mounted read only at /repo; format reads it there, the build jobs copy it into their volume
-# (/work), so rebuilds are incremental; no game data is copied (private/ stays out). CHANGED lists the changed files
-# (format, tidy); TIDY_ALL=1 checks every file of the compile database and only reports.
+# One check inside the container of tools/ci/run.sh (tools/ci/checks.Dockerfile): format, tidy, linux, sanitizers,
+# windows or coverage. The checkout is mounted read only at /repo; format reads it there, the build jobs copy it into
+# their volume (/work), so rebuilds are incremental; no game data is copied (private/ stays out). CHANGED lists the
+# changed files (format, tidy); TIDY_ALL=1 checks every file of the compile database and only reports.
 set -eu
 
-job=${1:?usage: job.sh format|tidy|linux|sanitizers|windows}
+job=${1:?usage: job.sh format|tidy|linux|sanitizers|windows|coverage}
 # No changed .cpp of ours: tidy has nothing to check, so nothing to build.
 if [ "$job" = tidy ] && [ "${TIDY_ALL:-0}" != 1 ] && ! printf '%s\n' "${CHANGED:-}" | grep -E '\.cpp$' |
     grep -qvE '^(thirdparty|private|ArkeyanRecompLib|build)'; then
@@ -72,6 +72,19 @@ PY
         cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DARKEYAN_SANITIZE=address $tests
         cmake --build /work/build --parallel 4
         ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || $retry "$(failed)"
+        ;;
+    coverage)
+        # A report, never a gate: a failing test still adds its counts. Only targets of arkeyan_quality are
+        # instrumented; the system headers' and thirdparty/'s inlined code is left out of the report.
+        cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DARKEYAN_COVERAGE=ON $tests
+        cmake --build /work/build --parallel 4
+        rm -rf /work/cov
+        LLVM_PROFILE_FILE=/work/cov/%p-%m.profraw ctest --test-dir /work/build --parallel 4 -E "^($emulated)\$" || true
+        llvm-profdata merge -sparse -o /work/cov/all.profdata /work/cov/*.profraw
+        objects=$(ctest --test-dir /work/build --show-only=json-v1 | python3 -c \
+            'import json, sys; print(" ".join("-object " + t["command"][0] for t in json.load(sys.stdin)["tests"]))')
+        llvm-cov report -instr-profile=/work/cov/all.profdata -show-branch-summary \
+            -ignore-filename-regex='(^/usr/|/thirdparty/)' $objects
         ;;
     windows)
         # The kit's toolchain, not MSVC, so the tests build what players get (tools/build_windows.sh, kit.txt).
