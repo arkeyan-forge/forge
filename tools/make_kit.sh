@@ -344,7 +344,11 @@ LIST
         # (runtime/guest_layout.h, GuestLayoutVersion).
         [ $layout_record = OFF ] || echo "kit_format=2"
         [ $layout_record = OFF ] || echo "layout_record=$(sed -n 's/.*GuestLayoutVersion = \([0-9]*\);/\1/p' runtime/guest_layout.h)"
-        if [ "$3" = linux-x64 ]; then echo "zig=$zig_version"; else echo "llvm_mingw=20260922"; fi
+        # The compiler that built the kit, as it names itself; zig= and llvm_mingw= are the one the player's build must use.
+        if [ "$3" = windows-x64 ]; then cxx=$LLVM_MINGW_ROOT/bin/x86_64-w64-mingw32-clang++; else cxx=${CXX:-c++}; fi
+        echo "compiler=$($cxx --version | head -1)"
+        if [ "$3" = linux-x64 ]; then echo "zig=$zig_version"; fi
+        if [ "$3" = windows-x64 ]; then echo "llvm_mingw=20260922"; fi
         for g in $games; do
             echo "game_version.$g=$(sed -n 's/^version=//p' games/$g/game.txt)"
             if [ $layout_record = OFF ]; then
@@ -403,8 +407,7 @@ finish() { # <kit dir> <windows|macos|linux>
         echo "error: game data in $kit" >&2
         exit 1
     fi
-    rm -f "$kit.zip"
-    (cd "$(dirname "$kit")" && COPYFILE_DISABLE=1 zip -qr -X "$(basename "$kit").zip" "$(basename "$kit")")
+    tools/kit_zip.sh "$kit"
     echo "$kit: $(du -sh "$kit" | cut -f1), $(basename "$kit").zip $(du -h "$kit.zip" | cut -f1)"
 }
 

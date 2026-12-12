@@ -181,6 +181,36 @@ class Kits(unittest.TestCase):
         users = "Us" + "ers"  # split: the tree's own scan refuses a home path written whole
         self.assertEqual(run(gzip.compress(f"built in /{users}/qlo/forge\n".encode())).returncode, 1)
 
+    @unittest.skipUnless(shutil.which("zip") and shutil.which("unzip"), "needs zip and unzip")
+    def test_kit_zip_is_the_same_whatever_the_dates_and_order(self):
+        tools = Path(__file__).parents[1]
+        checkout = tools.parent
+
+        def staged(where, names, when, sums="a\n"):
+            kit = self.root / where / "skylanders-kit-test"
+            for name in names:
+                (kit / name).parent.mkdir(parents=True, exist_ok=True)
+                (kit / name).write_text(f"{name}\n")
+                os.utime(kit / name, (when, when))
+            (kit / "files.sha256").write_text(sums)
+            os.utime(kit, (when, when))
+            subprocess.run(["sh", str(tools / "kit_zip.sh"), str(kit.resolve())], cwd=checkout, check=True)
+            return kit.with_name(kit.name + ".zip")
+
+        def repro(a, b):
+            return subprocess.run(["sh", str(tools / "kit_repro.sh"), str(a), str(b)], capture_output=True, text=True)
+
+        names = ["kit.txt", "lib/b.a", "lib/a.a", "bin/tool"]
+        first = staged("one", names, 1_000_000_000)
+        second = staged("two", list(reversed(names)), 1_700_000_000)
+        self.assertEqual(first.read_bytes(), second.read_bytes())
+        self.assertEqual(repro(first, second).returncode, 0)
+        changed = staged("three", names, 1_000_000_000, sums="b\n")
+        result = repro(first, changed)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("files.sha256", result.stdout)
+        self.assertIn("> b", result.stdout)
+
     def test_destination_and_checksum_validation(self):
         for tag in ("v1.2.3", "v1.2.3b1", "v1.2.3b10", "v1.2.3-beta.1"):
             kits.destination("release-owner/launcher", tag)

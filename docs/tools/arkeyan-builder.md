@@ -343,7 +343,7 @@ Arkeyan-Builder's output or XenonRecomp on `games/<id>/config/`; the runtime is 
 for every game; Racing also needs `ppc_recomp_shared.h` and `ppc_module_link.h`), `games/<id>/game.txt` whose hashes `games/<id>/info.cpp` accepts, and for Windows llvm-mingw 20260922
 and the minimal FFmpeg. Racing uses `ARKEYAN_WII_PPC_DIR` and the `ArkeyanWiiRuntime` target; its public metadata
 has no Xbox image hashes. The kit's version is `version=` in `make_kit.sh`; `kit.txt`
-gets `platform`, `version`, `build`, `games`, `zig` (Linux) or `llvm_mingw` (Windows and macOS),
+gets `platform`, `version`, `build`, `games`, `compiler`, `zig` (Linux) or `llvm_mingw` (Windows),
 `game_version.<id>` and `ppc_config_sha256.<id>` per game and one `ppc_context_sha256`. `KIT_LAYOUT_RECORD=1` (#72, off by
 default), including `KIT_GAMES=racing` or mixed Xbox/Wii lists, builds a format-2 kit from public sources only: Xbox
 runtimes compile with `ARKEYAN_LAYOUT_RECORD`, without a record object, and the Wii runtime keeps that option off.
