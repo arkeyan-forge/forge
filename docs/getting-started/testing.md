@@ -327,7 +327,12 @@ worktree compiles only what changed. One run at a time per machine: a run starte
 checkout (Arkeyan Launcher's `tools/ci/run.sh` included), says whose it waits for and starts when it ends; the builds
 use 4 compiles each. Under emulation a few tests are left out (`tools/ci/job.sh`
 names them and why); the `macos` job runs them natively. Before a merge: `tools/ci/run.sh` and `tools/test_all.sh --quick`, both
-PASS. The kits: `tools/ci/kits_local.sh` ([updates_release.md](../release/launcher/updates_release.md)).
+PASS. The rerun is written down: a test job prints `first-fail: <test> load=<1-minute load>` for each first failure,
+then `flaky: <test>` if it passed alone or `fail: <test>` if it failed again; the summary shows those lines under the
+job, and each job run adds a line to `.scratch/checks/history.tsv`. `tools/ci/run.sh --flaky` reports, per job and
+test, the first failures over the job's runs, passed alone vs failed again, and the median load at the failure: failing
+only under high load and passing alone is load (the deadline needs room, or `RUN_SERIAL`); failing at low load or
+alone too is a race, an issue of its own. The kits: `tools/ci/kits_local.sh` ([updates_release.md](../release/launcher/updates_release.md)).
 
 **Fuzzing.** The parsers of untrusted input have fuzz targets in `tests/fuzz/`: an online peer's packets
 (`DecodePacket`), a figure dump (`LoadFigure` and the figure readers and writers), imported saves (`ImportSaves`, checked
