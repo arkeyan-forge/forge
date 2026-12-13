@@ -27,6 +27,7 @@ target_include_directories(Arkeyan-Builder PRIVATE ${CMAKE_SOURCE_DIR}/runtime $
 target_include_directories(Arkeyan-Builder SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
 target_include_directories(Arkeyan-Builder SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb) # stb's own warnings are not ours
 target_link_libraries(Arkeyan-Builder PRIVATE ArkeyanHostFiles ArkeyanXenonUtils ArkeyanBuilderMiniz)
+target_compile_definitions(Arkeyan-Builder PRIVATE ARKEYAN_BUILDER_VERSION="${ARKEYAN_KIT_VERSION}")
 if(WIN32)
     target_compile_definitions(Arkeyan-Builder PRIVATE _WIN32_WINNT=0x0A00) # Windows 10
     target_link_libraries(Arkeyan-Builder PRIVATE winmm winhttp)

@@ -42,6 +42,10 @@
 #include "toolchain_fetch.h"
 #include "background_task.h"
 #include "version_resource.h"
+#include "capabilities.h"
+#ifndef ARKEYAN_BUILDER_VERSION // set by CMake for Arkeyan-Builder; a test that includes this file has none
+#define ARKEYAN_BUILDER_VERSION "0.0.0"
+#endif
 #include "vfs.h"
 #include <image.h>
 #include <toml++/toml.hpp>
@@ -2375,6 +2379,7 @@ namespace
             "       Arkeyan-Builder --iso <disc image> --logo <file.png>|--scenes <list.txt> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --iso <disc image> --hd-textures off|2x|auto [--kit <kit dir>] [--jobs N]\n"
             "       Arkeyan-Builder --edition-report <disc image> [--kit <kit dir>]\n"
+            "       Arkeyan-Builder --capabilities [--json]\n"
             "       Arkeyan-Builder --rso-link <elf> <rso> <module addr> <bss addr> <out.elf> "
             "[--exports <addr> <count>] [--hash <file>]\n");
     }
@@ -2382,6 +2387,16 @@ namespace
 
 int main(int argc, char** argv)
 {
+    if (argc > 1 && std::string_view(argv[1]) == "--capabilities")
+    {
+        if (argc > 3 || (argc == 3 && std::string_view(argv[2]) != "--json"))
+        {
+            Usage();
+            return 2;
+        }
+        fputs(capabilities::Json(ARKEYAN_BUILDER_VERSION).c_str(), stdout);
+        return 0;
+    }
     if (argc > 1 && std::string_view(argv[1]) == "--rso-link")
     {
         const int status = RsoLinkCommand(argc, argv);
