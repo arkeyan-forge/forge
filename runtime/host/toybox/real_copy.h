@@ -65,6 +65,9 @@ namespace toybox::realcopy
         return std::popcount(unsigned(stats.upgrades & 0x3FC)) + (stats.wowPow & 1);
     }
 
+    // With the copies off a real toy cannot be edited here: its seat's options point to the setting that allows it.
+    inline bool EditHint(bool physical, bool keepRealCopies) { return physical && !keepRealCopies; }
+
     // One question at a time, about the first toy still waiting. A question the player closed (B) comes back the next
     // time the Toy Box opens; its toy stays off the game until then.
     class Questions

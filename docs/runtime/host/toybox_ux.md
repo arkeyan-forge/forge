@@ -410,6 +410,8 @@ in My Skylanders ([portal.md](portal.md#copies-of-real-toys-portal-keep_real_cop
   time; `realcopy::Differences`), the one placed last focused (the toy when a date is missing). The side not kept is backed up (the
   last 5, Restore in the sheet). B or closing the Toy Box leaves the toy waiting; the question comes back the next time
   the Toy Box opens.
+- **The setting off**: a real toy's seat options (X, or a right click) say that turning the setting on
+  lets the toy's stats be changed here (`realcopy::EditHint`, Arkeyan Launcher issue #685).
 - **A save that did not reach the toy** (refused, or read back different): "Saved in My Skylanders. The toy is updated
   the next time it is placed.", over the game; the game goes on. `ArkeyanToyboxRealCopyTest` checks the focus, the
   order of the questions and the notice; `ArkeyanCollectionTest` an edit reaching the toy and the swapper's card.
