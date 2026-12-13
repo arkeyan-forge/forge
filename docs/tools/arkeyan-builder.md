@@ -170,6 +170,13 @@ The full failure/skip audit and proof limits are in [the install audit](../../to
 Work files stay in `<game folder>/arkeyan-work` (2-3 GB); an existing `ssabuild-work` from an older kit is reused
 in place for compatibility. The player may delete the work folder once the game runs.
 
+The game is linked into `arkeyan-work/stage/` (the runtime or its `.app`, `fonts/`, the notices), and the movie pass runs
+it there. Only once every step has passed, just before `@done`, is each staged entry copied to the game folder as
+`<name>.new` and then renamed over `<name>`. A folder is switched with two renames: `<name>` to `<name>.old`, then
+`<name>.new` to `<name>`. An install that stops early, an update above all, therefore leaves the previous game whole. At
+its start the next run finishes a folder switch that was cut between its two renames, and removes any other `.new` or
+`.old` left behind. An entry whose content has not changed is not copied again.
+
 A Windows kit run on macOS or Linux (cross build, for tests under Wine) reuses the `ppc/` and shader cache of a native
 run and stops with an `@error` saying so when they are missing, or when that run was made without `ARKEYAN_WINDOWS_SHADERS=1`
 (its cache then has no DXIL and no SPIR-V).

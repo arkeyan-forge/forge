@@ -383,6 +383,42 @@ static void TestMainFailure(Build& build)
     CHECK(!fs::exists(build.work / "movies/done.txt"));
 }
 
+// What a stopped Publish leaves, and a folder replaced whole.
+static void TestPublishRecovery(const fs::path& root)
+{
+    Build build = Fixture(root);
+    build.platform = "linux-x64";
+    const fs::path stage = StageFolder(build), out = build.options.out;
+    Put(stage / "fonts/a.ttf", "new font\n");
+    Put(stage / "SyntheticRuntime", "new game\n");
+    // Stopped between a folder's two renames: its complete copy goes in.
+    Put(out / "fonts.new/a.ttf", "new font\n");
+    Put(out / "fonts.old/a.ttf", "old font\n");
+    // Stopped while copying: the previous file stays, the partial copy goes.
+    Put(out / "SyntheticRuntime", "old game\n");
+    Put(out / "SyntheticRuntime.new", "new ga");
+    RecoverPublish(build);
+    CHECK(ReadText(out / "fonts/a.ttf") == "new font\n" && ReadText(out / "SyntheticRuntime") == "old game\n");
+    CHECK(
+        !fs::exists(out / "fonts.new") && !fs::exists(out / "fonts.old") && !fs::exists(out / "SyntheticRuntime.new"));
+    // Stopped before the copy began: nothing to do.
+    Put(out / "fonts.old/a.ttf", "old font\n");
+    fs::remove_all(out / "fonts");
+    RecoverPublish(build);
+    CHECK(ReadText(out / "fonts/a.ttf") == "old font\n" && !fs::exists(out / "fonts.old"));
+
+    Put(out / "fonts/stale.ttf", "only in the previous game\n");
+    build.exe = stage / "SyntheticRuntime";
+    Publish(build);
+    CHECK(build.exe == out / "SyntheticRuntime" && ReadText(out / "SyntheticRuntime") == "new game\n");
+    CHECK(ReadText(out / "fonts/a.ttf") == "new font\n" && !fs::exists(out / "fonts/stale.ttf"));
+    // Unchanged entries keep their file.
+    const auto time = fs::last_write_time(out / "SyntheticRuntime");
+    build.exe = stage / "SyntheticRuntime";
+    Publish(build);
+    CHECK(fs::last_write_time(out / "SyntheticRuntime") == time);
+}
+
 // kit_format=: a legacy kit, format 2 with every ABI id and a record, refused otherwise.
 static void TestKitFormat()
 {
@@ -682,7 +718,8 @@ static void TestLayoutRecord(Build& build)
     Put(build.work / "icon/game_icon.key", DiscStamp(build) + "recipe=2\n");
     Put(build.options.kit / "res/THIRD_PARTY_NOTICES.md", "invented notices\n");
     Put(build.options.kit / "res/fonts/invented.ttf", "invented font\n");
-    Put(build.exe, "previous game\n");
+    const fs::path published = build.options.out / "SyntheticRuntime";
+    Put(published, "previous game\n");
     Put(build.work / "link.key", "previous key\n");
     for (int failure : { 1, -3 })
     {
@@ -691,7 +728,7 @@ static void TestLayoutRecord(Build& build)
             return failure;
         };
         CHECK(Failed([&] { Link(build); }).find("linking failed") != std::string::npos);
-        CHECK(ReadText(build.exe) == "previous game\n");
+        CHECK(ReadText(published) == "previous game\n");
         CHECK(!fs::exists(build.work / "link.key"));
     }
     child = [&](const std::vector<std::string>&, const RunOptions&) {
@@ -699,7 +736,14 @@ static void TestLayoutRecord(Build& build)
         return 0;
     };
     Link(build);
+    // Linked but not published: an install stopped before its end (an update above all) leaves the previous game.
     CHECK(ReadText(build.exe) == "new game\n" && fs::exists(build.work / "link.key"));
+    CHECK(ReadText(published) == "previous game\n" && !fs::exists(build.options.out / "fonts"));
+    Publish(build);
+    CHECK(build.exe == published && ReadText(published) == "new game\n");
+    CHECK(ReadText(build.options.out / "fonts/invented.ttf") == "invented font\n");
+    CHECK(ReadText(build.options.out / "THIRD_PARTY_NOTICES.md") == "invented notices\n");
+    CHECK(!fs::exists(WithSuffix(published, ".new")) && !fs::exists(build.options.out / "fonts.old"));
     child = {};
     Link(build); // up to date
     Put(build.options.kit / "commands/synthetic/link.args",
@@ -1055,6 +1099,7 @@ int main(int argc, char** argv)
         TestExecutableResources(build);
         Build layout = Fixture(root / "layout");
         TestLayoutRecord(layout);
+        TestPublishRecovery(root / "publish");
         TestWiiTranslation(root / "wii");
         TestWiiCompileLink(root / "wii-build");
         TestSharedHeaderPch(root / "pch");
