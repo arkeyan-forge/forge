@@ -1,5 +1,6 @@
 // Checks the settings parser: launcher.ini, ARKEYAN_* variables (and the older SKY_* and SSA_* names) and the command line, and their precedence.
 // usage: ArkeyanSettingsTest
+#include "host/cheats.h"
 #include "host/env.h"
 #include "host/debug_screen.h"
 #include "host/gamemenu.h"
@@ -237,6 +238,20 @@ namespace
                 test.member, false, true);
     }
 
+    void CheckCheats()
+    {
+        CheckSetting(
+            { "ssa", "cheats", "gold, invincible", "none", "gold,flying",
+                "a list of cheats (gold, invincible, levels, gates)", "--cheats", "ARKEYAN_CHEATS", false },
+            [](const RuntimeSettings& settings) { return settings.cheats; },
+            uint32_t(cheats::Gold | cheats::Invincible), uint32_t(0));
+        CHECK(cheats::Parse("gates,levels") == (cheats::Gates | cheats::Levels));
+        CHECK(cheats::Format(cheats::Levels | cheats::Gold) == "gold,levels");
+        CHECK(cheats::Format(0) == "none");
+        std::string unknown;
+        CHECK(cheats::Parse(" gold ,x, ,y", &unknown) == cheats::Gold && unknown == "x,y");
+    }
+
     void CheckBindings()
     {
         for (size_t i = 0; i < std::size(g_keyActions); i++)
@@ -468,6 +483,7 @@ int main()
 {
     CheckScalarSettings();
     CheckBooleanSettings();
+    CheckCheats();
     CheckBindings();
     CheckIgnoredKeysAndErrors();
     CheckPublicationAndAliases();

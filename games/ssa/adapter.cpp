@@ -1,6 +1,7 @@
 // Spyro's Adventure's adapter: what the runtime asks of the game (runtime/game.h).
 #include "game.h"
 #include "game_hooks.h"
+#include "host/cheats.h"
 #include "host/portal.h"
 #include "d3d/ultrawide.h"
 #include "memory.h"
@@ -128,7 +129,7 @@ namespace
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, ssa::SetVoiceLanguage, GlyphTextures,
         IntroMovies, false, nullptr, { "\\level_027", "\\." }, {}, false, {}, nullptr, LevelOfFile, 0, {}, InputRows,
         MouseDefaults, MenuLevels, 0, {}, 0, {}, true, false, 0.5f, ssa::MenuOpen, true, StateCheckSkips,
-        glyphs::Look::Bold, LoadingFile };
+        glyphs::Look::Bold, LoadingFile, cheats::All };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

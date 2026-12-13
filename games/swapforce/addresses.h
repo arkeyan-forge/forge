@@ -137,11 +137,22 @@
 // The final composite (the scene into the frame) is an indexed quad here (6 indices), not Giants' 4 vertices.
 #define GAME_ULTRAWIDE_COMPOSITE_INDEXED
 
+// Cheats (engines/alchemy/cheats.cpp). The damage filter of the debug god mode: the only reader of GodModeFlag (no code
+// writes it); with the flag set it zeroes a hit (amount +36) on an actor with flag bit 27 (the heroes) unless the damage
+// says _ignoreGodMode. Its string: "Damage reduced when in God-Mode".
+#define GAME_HOOK_GodModeDamageFilter sub_82975BD0
+// The player stat change (stats, stat r4, player r5, amount f1, cap f2, mode r7: 0 add, 1 set, 2 max, 3 min,
+// sub_8298AD10): every gain and purchase. The upgrade purchase native (sub_829DF260) reads GoldStat, then adds -cost.
+#define GAME_HOOK_PlayerStatChange sub_8299DEA8
+
 #include <cstdint>
 #include <string_view>
 
 namespace game
 {
+    constexpr uint32_t GodModeFlag = 0x8320825D; // a byte, 0 in the image (GAME_HOOK_GodModeDamageFilter)
+    constexpr uint32_t GoldStat = 13; // loaded from the figure's gold (sub_82A9F050, mode 1), beside XP (stat 11)
+
     // D3D: XDK 2.0.21250 (D3D9). The device layout is Giants' (XDK 21076): every offset the runtime reads was checked in
     // Swap Force's own setters and draws (games/swapforce/docs/boot.md, "Direct3D").
     constexpr uint32_t DeviceVertexDeclaration = 0x2FD0; // SetVertexDeclaration sub_82F51E68: stw r4,0x2FD0(r3)

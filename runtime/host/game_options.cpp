@@ -1,5 +1,6 @@
 #include "host/game_options.h"
 
+#include "host/cheats.h"
 #include "host/gamemenu.h"
 #include "language.h"
 #include "netplay/session_runtime.h"
@@ -52,6 +53,9 @@ namespace gameoptions
             // The launcher gives both games the host's Nightmare choice; the guest's own settings do not count.
             const char* nightmare = arkeyanenv::Get("ARKEYAN_NIGHTMARE_FROM_START");
             settings.nightmareFromStart = nightmare != nullptr && std::string_view(nightmare) == "1";
+            // The host's cheats too (none when it gives none).
+            const char* hostCheats = arkeyanenv::Get("ARKEYAN_CHEATS");
+            settings.cheats = cheats::Parse(hostCheats != nullptr ? hostCheats : "");
             if (!test)
                 settings.skipIntroMovies = false;
         }
@@ -85,5 +89,12 @@ namespace gameoptions
             else
                 adapter.SetNightmareFromStart(true);
         }
+        if (const uint32_t unknown = settings.cheats & ~adapter.cheats; unknown != 0)
+            fprintf(
+                stderr, "%s has no cheat %s yet, ignoring it\n", adapter.info.name, cheats::Format(unknown).c_str());
+        settings.cheats &= adapter.cheats;
+        cheats::Set(settings.cheats);
+        if (settings.cheats != 0)
+            fprintf(stderr, "[cheats] on: %s (the saves are not changed)\n", cheats::Format(settings.cheats).c_str());
     }
 }

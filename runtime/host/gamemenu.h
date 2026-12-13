@@ -41,6 +41,8 @@ namespace gamemenu
         uint32_t gpuBackend = 0; // gpubackend::Backend as chosen ([<game>.video] gpu_backend), for the next start
         std::string language{}, voiceLanguage{};
         bool nightmareFromStart = false;
+        uint32_t cheats = 0; // host/cheats.h bits in force
+        uint32_t cheatsOffered = 0; // the game's (game::Adapter::cheats)
         bool gpuBackendShown = false; // desktop Windows, the one host with two backends
     };
 
@@ -110,6 +112,8 @@ namespace gamemenu
     bool SetAnisotropy(uint32_t level);
     bool SetVsync(bool on);
     bool SetSkipIntroMovies(bool on);
+    // One cheat (host/cheats.h) on or off at once, written to [<game>] cheats; refused online (the host's choice).
+    bool SetCheat(uint32_t cheat, bool on);
     // Desktop Windows' graphics API (gpu/gpu_backend.h), from the next start.
     bool SetGpuBackend(uint32_t backend);
     // Applies at once (the FXAA pass reads it every draw).
