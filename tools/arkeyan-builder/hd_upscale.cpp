@@ -376,6 +376,62 @@ namespace hdtex
                 }
         }
 
+        // The source's own grain (its difference to a [1 2 1] blur), brought to the plane's size (`shift` 1: doubled with
+        // step 2) and added `amount` times. Painted art's faint strokes and soft edges hold too little contrast for the
+        // steps above to show past the game's own magnification; each result may leave the source's 3x3 range by
+        // `room` of that range only, so a halo stays faint, and no colour goes above its alpha. Only where the source is
+        // soft: a clear edge (the warp's) or a grain already strong (rock, SSA's grass) is left as it is.
+        void AddGrain(const Plane& source, Plane& p, float amount, float room, uint32_t shift, bool wrapX, bool wrapY)
+        {
+            if (amount <= 0)
+                return;
+            int w = int(source.width), h = int(source.height);
+            Plane grain(source.width, source.height);
+            std::vector<float> channel(size_t(w) * h);
+            for (int c = 0; c < 4; c++)
+            {
+                for (size_t i = 0; i < channel.size(); i++)
+                    channel[i] = source.texels[i * 4 + size_t(c)];
+                std::vector<float> blur = Blur(channel, w, h, wrapX, wrapY);
+                for (size_t i = 0; i < channel.size(); i++)
+                    grain.texels[i * 4 + size_t(c)] = channel[i] - blur[i];
+            }
+            if (shift)
+                grain = DoubleAxis(DoubleAxis(grain, true, wrapX), false, wrapY);
+            for (uint32_t y = 0; y < p.height; y++)
+                for (uint32_t x = 0; x < p.width; x++)
+                {
+                    float lo[4] = { 1, 1, 1, 1 }, hi[4] = { 0, 0, 0, 0 };
+                    for (int dy = -1; dy <= 1; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            const float* t = source.At(uint32_t(Address(int(x >> shift) + dx, w, wrapX)),
+                                uint32_t(Address(int(y >> shift) + dy, h, wrapY)));
+                            for (int k = 0; k < 4; k++)
+                            {
+                                lo[k] = std::min(lo[k], t[k]);
+                                hi[k] = std::max(hi[k], t[k]);
+                            }
+                        }
+                    float range = 0;
+                    for (int k = 0; k < 4; k++)
+                        range = std::max(range, hi[k] - lo[k]);
+                    float soft = std::clamp((0.2f - range) / 0.1f, 0.0f, 1.0f);
+                    if (soft <= 0)
+                        continue;
+                    float* t = p.At(x, y);
+                    const float* g = grain.At(x, y);
+                    for (int k = 0; k < 4; k++)
+                    {
+                        float margin = room * (hi[k] - lo[k]);
+                        t[k] = std::clamp(t[k] + soft * amount * g[k], std::max(lo[k] - margin, 0.0f),
+                            std::min(hi[k] + margin, 1.0f));
+                    }
+                    for (int k = 0; k < 3; k++)
+                        t[k] = std::min(t[k], t[3]);
+                }
+        }
+
         // A plane back to straight alpha. `image` is the source, `shift` the plane's scale over it (1: doubled).
         art::Image ToImage(const Plane& plane, const art::Image& image, Alpha alpha, uint32_t shift)
         {
@@ -781,6 +837,7 @@ namespace hdtex
         WarpSharpen(doubled, options.warp, wrapX, wrapY);
         BackProject(source, doubled, wrapX, wrapY);
         Sharpen(doubled, options.sharpen, wrapX, wrapY);
+        AddGrain(source, doubled, options.grain, options.room, 1, wrapX, wrapY);
         return ToImage(doubled, image, alpha, 1);
     }
 
@@ -831,8 +888,11 @@ namespace hdtex
         Plane source = Premultiplied(image, alpha == Alpha::Opaque);
         if (options.deblock)
             Deblock(source);
-        Sharpen(source, options.sharpen, Tiles(source, true), Tiles(source, false));
-        levels.push_back(ToImage(source, image, alpha, 0));
+        bool wrapX = Tiles(source, true), wrapY = Tiles(source, false);
+        Plane same = source;
+        Sharpen(same, options.sharpen, wrapX, wrapY);
+        AddGrain(source, same, options.grain, options.room, 0, wrapX, wrapY);
+        levels.push_back(ToImage(same, image, alpha, 0));
         std::vector<art::Image> below = MipChain(levels.back());
         for (art::Image& level : below)
             levels.push_back(std::move(level));
