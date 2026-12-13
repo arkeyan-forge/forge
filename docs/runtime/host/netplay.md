@@ -628,7 +628,9 @@ sender repeat each chunk dozens of times over a slow link. It marks each receive
 while its repair is under way, and at most four windows of chunks in one loop (a window more each loop), so that a peer
 asking again and again cannot flood its uplink. Requests and chunks may be lost, duplicated or reordered. The complete list is limited to 1,048,576 blocks; repair data is limited
 to 64 blocks of at most 64 KiB each. Stream sizes, chunk boundaries, final-chunk lengths, ordered unique data indices
-and whole-transfer lengths are checked before use. The complete data stream is parsed before the first block write.
+and whole-transfer lengths are checked before use. The complete data stream is parsed before the first block write, each block's size included
+(`BlockSource::BlockBytes`: the block's bytes on this computer, its skipped ranges left out), so a refused repair
+leaves memory exactly as it was.
 The guest recomputes its total and repeats **verify** until the host sends **commit** with the matching total. The guest
 acknowledges commit; the host holds its barrier until that acknowledgement. Commit and its acknowledgement remain
 repeatable after success, so losing either does not strand the peer. Successful repairs increment `SessionStats::resyncs`

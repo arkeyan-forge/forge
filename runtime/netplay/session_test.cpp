@@ -309,6 +309,7 @@ namespace
                 std::copy(value.begin(), value.end(), bytes[index].begin());
             return true;
         }
+        size_t BlockBytes(size_t index) override { return index < bytes.size() ? bytes[index].size() : 0; }
         uint64_t TotalHash() override
         {
             uint64_t total = netplay::HashSeed;
@@ -323,7 +324,7 @@ namespace
     };
 
     void Repair(bool chaos, size_t differences = 1, bool layout = false, bool badTotal = false, unsigned attempts = 1,
-        bool expire = false, bool stall = false)
+        bool expire = false, bool stall = false, bool shortBlock = false)
     {
         using namespace netplay;
         Link link;
@@ -337,6 +338,9 @@ namespace
                 guestBlocks.bytes[i] = hostBlocks.bytes[i];
             }
         guestBlocks.refuseWrite = badTotal;
+        // The guest's last changed block is one byte shorter than the host's: the whole repair must be refused.
+        if (shortBlock)
+            guestBlocks.bytes[differences - 1].pop_back();
         if (layout)
             guestBlocks.blocks.back().heap = Heap::Physical;
         auto host = Config(true), guest = Config(false);
@@ -353,6 +357,7 @@ namespace
         {
             for (size_t i = 0; i < differences; ++i)
                 guestBlocks.bytes[i][0] ^= 0x80;
+            const auto guestBefore = guestBlocks.bytes;
             const auto hostHash = hostBlocks.TotalHash(), guestHash = guestBlocks.TotalHash();
             auto advance = [&](Session& session, size_t seat) {
                 InputFrame pads;
@@ -386,7 +391,8 @@ namespace
             }
             c.join();
             d.join();
-            const bool failed = layout || differences > 64 || badTotal || (attempt == 2 && !expire) || stall;
+            const bool failed =
+                layout || differences > 64 || badTotal || (attempt == 2 && !expire) || stall || shortBlock;
             Check(repaired[0] == !failed && repaired[1] == !failed, "both peers agree on repair outcome");
             if (failed)
             {
@@ -397,6 +403,7 @@ namespace
                     InputFrame pads;
                     Check(session->Exchange(frame, Pad(frame, 0), pads), "failed repair releases frame barrier");
                 }
+                Check(!shortBlock || guestBlocks.bytes == guestBefore, "refused repair leaves memory as it was");
                 break;
             }
             Check(first.Stats().resyncs == attempt + 1 && second.Stats().resyncs == attempt + 1,
@@ -1679,6 +1686,7 @@ int main()
     Repair(false, 1, false, false, 3);
     Repair(false, 1, false, false, 3, true);
     Repair(false, 64, false, false, 1, false, true);
+    Repair(false, 2, false, false, 1, false, false, true);
     std::string endpointHost;
     uint16_t port = 0;
     for (const auto text : { "127.0.0.1:47640", "[::1]:47640", "localhost:47640" })

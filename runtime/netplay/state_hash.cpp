@@ -101,10 +101,14 @@ namespace netplay
             bytes.insert(bytes.end(), part.begin(), part.end());
         });
     }
+    size_t PackedBytes(size_t size, uint32_t address, std::span<const Range> skips)
+    {
+        return Included(size, address, skips, [](size_t, size_t, size_t) {});
+    }
     bool ApplyBlock(
         std::span<uint8_t> memory, uint32_t address, std::span<const Range> skips, std::span<const uint8_t> bytes)
     {
-        if (Included(memory.size(), address, skips, [](size_t, size_t, size_t) {}) != bytes.size())
+        if (PackedBytes(memory.size(), address, skips) != bytes.size())
             return false;
         Included(memory.size(), address, skips, [&](size_t offset, size_t length, size_t packed) {
             std::memcpy(memory.data() + offset, bytes.data() + packed, length);
