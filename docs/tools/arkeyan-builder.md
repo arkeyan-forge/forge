@@ -36,6 +36,12 @@ The first `@log` line names Arkeyan-Builder's kit `version` and `build` from `ki
 `config/<id>/game.txt`, and whose loaded image is no release's `image_sha256` either (a header-only edition is accepted),
 stops at once with an `@error` listing the supported games. `Arkeyan-Builder --edition-report <disc> [--kit <kit folder>]`
 prints what the disc is, as plain text, and stops ([edition_finder.md](edition_finder.md)).
+`Arkeyan-Builder --capabilities [--json]` needs no disc or kit: it prints one JSON line and exits with code 0, for
+example `{"protocol":1,"builder":"0.10.0","capabilities":["hd_textures","edition_report","games_directory"]}`.
+`builder` is the kit's version (`ARKEYAN_KIT_VERSION`, `0.0.0` outside a kit). `protocol` changes only with the shape of
+the output, and names are only ever added (`tools/arkeyan-builder/capabilities.h`). Arkeyan Launcher reads it to know
+what a kit can do. A builder older than this answers with its usage and exit code 2, and the launcher then searches the
+builder's file for each option's name instead.
 
 **The game's title and filenames.** The `name` and `runtime` fields of each game's metadata are
 `Skylanders Spyro's Adventure`, `Skylanders Giants`, `Skylanders Swap Force`, `Skylanders Trap Team`,

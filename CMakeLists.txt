@@ -1,8 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(ArkeyanRuntime VERSION 0.1.0 LANGUAGES CXX C)
+set(ARKEYAN_KIT_VERSION "0.0.0" CACHE STRING "The kit's version (tools/make_kit.sh): Windows exe details, Arkeyan-Builder --capabilities")
 if(WIN32)
     enable_language(RC)
-    set(ARKEYAN_KIT_VERSION "0.0.0" CACHE STRING "The Windows kit executables' version (tools/make_kit.sh)")
     # A Windows version resource takes four numbers: a beta or a test kit (0.9.9b3-4-gabc1234) keeps its first three.
     string(REGEX MATCH "^[0-9]+\\.[0-9]+\\.[0-9]+" kit_version_numbers "${ARKEYAN_KIT_VERSION}")
     if(NOT kit_version_numbers)
