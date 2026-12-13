@@ -1294,7 +1294,14 @@ namespace toybox
         }
         buttons.push_back(L("Manage the collection", "Gérer la collection"));
         ids.push_back(6);
-        Ask({ SeatLabel(seatIndex), {}, buttons, 0, false, [this, ids, seatIndex](int choice) {
+        const std::string text =
+            realcopy::EditHint(s.physical, keepRealCopies)
+                ? L("To change this toy's stats, turn on Keep a copy of real toys in the launcher's Settings > "
+                    "Controls > Portal of Power.",
+                      "Pour modifier les stats de ce jouet, activez Garder une copie des vrais jouets dans Réglages > "
+                      "Commandes > Portail des Pouvoirs du launcher.")
+                : "";
+        Ask({ SeatLabel(seatIndex), text, buttons, 0, false, [this, ids, seatIndex](int choice) {
                  if (choice < 0)
                      return;
                  switch (ids[choice])
