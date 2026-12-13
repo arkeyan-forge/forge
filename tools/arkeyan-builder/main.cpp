@@ -149,16 +149,23 @@ namespace
     // Moves a freshly written file or folder into place. On Windows an antivirus (Defender) opens new files to scan them,
     // and a rename of a folder whose files are open fails with "Access is denied" until it lets go: try again for about
     // ten seconds, then copy and delete instead (a tester's compiler extraction, 2026-11-12).
-    void MoveIntoPlace(const fs::path& from, const fs::path& to)
+    bool RenameWithRetries(const fs::path& from, const fs::path& to, std::error_code& error)
     {
-        std::error_code error;
         for (int attempt = 0; attempt < 40; attempt++)
         {
             fs::rename(from, to, error);
             if (!error)
-                return;
+                return true;
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
+        return false;
+    }
+
+    void MoveIntoPlace(const fs::path& from, const fs::path& to)
+    {
+        std::error_code error;
+        if (RenameWithRetries(from, to, error))
+            return;
         const std::string renameError = error.message();
         fs::remove_all(to, error);
         fs::copy(from, to, fs::copy_options::recursive, error);
@@ -1699,14 +1706,84 @@ namespace
         return "icon/game_icon.o";
     }
 
+    // The game is linked here and copied into --out only once the whole install succeeded (Publish): an install stopped
+    // halfway, an update above all, leaves the previous game whole.
+    fs::path StageFolder(const Build& build) { return build.work / "stage"; }
+
+    fs::path WithSuffix(fs::path path, const char* suffix) { return path += suffix; }
+
+    // Copies every staged entry (the runtime or its bundle, the fonts, the notices) over its --out copy, each switched by
+    // renames. Only a folder's switch takes two renames (target to .old, .new to target); RecoverPublish finishes it.
+    void Publish(Build& build)
+    {
+        if (build.platform == "android-arm64") // the APK is written beside --out by a rename already (game_apk.h)
+            return;
+        Log("putting the game in place");
+        const fs::path stage = StageFolder(build);
+        for (const auto& entry : fs::directory_iterator(stage))
+        {
+            const fs::path target = build.options.out / entry.path().filename();
+            std::error_code error;
+            if (fs::exists(target, error) && ContentDigest(target) == ContentDigest(entry.path()))
+                continue;
+            const fs::path fresh = WithSuffix(target, ".new"), old = WithSuffix(target, ".old");
+            fs::remove_all(fresh);
+            // Permissions too: the runtime's execute bit.
+            if (entry.is_directory())
+            {
+                CopyTree(entry.path(), fresh);
+                for (const auto& file : fs::recursive_directory_iterator(entry.path()))
+                    fs::permissions(fresh / fs::relative(file.path(), entry.path()), file.status().permissions());
+            }
+            else
+            {
+                fs::copy_file(entry.path(), fresh);
+                fs::permissions(fresh, entry.status().permissions());
+            }
+            if (entry.is_directory() && fs::exists(target) && !RenameWithRetries(target, old, error))
+                Fail("could not replace " + Slashes(target) + " (" + error.message() +
+                     "): if the game is running, close it; else press Retry in a minute");
+            if (!RenameWithRetries(fresh, target, error))
+                Fail("could not put " + Slashes(target) + " in place (" + error.message() +
+                     "): if the game is running, close it; else press Retry in a minute");
+            fs::remove_all(old);
+        }
+        build.exe = build.options.out / fs::relative(build.exe, stage);
+        arkeyan_builder::RemoveLegacyRuntime(build.game, build.options.out,
+            build.macos                       ? ".app"
+            : build.platform == "windows-x64" ? ".exe"
+                                              : "");
+    }
+
+    // A Publish stopped between a folder's two renames left only <name>.old and the complete <name>.new: finish the
+    // switch. A .new without an .old is a copy that may be partial: drop it.
+    void RecoverPublish(const Build& build)
+    {
+        std::error_code error;
+        if (!fs::is_directory(StageFolder(build), error))
+            return;
+        for (const auto& entry : fs::directory_iterator(StageFolder(build)))
+        {
+            const fs::path target = build.options.out / entry.path().filename();
+            const fs::path fresh = WithSuffix(target, ".new"), old = WithSuffix(target, ".old");
+            if (fs::exists(old) && !fs::exists(target))
+                fs::rename(fs::exists(fresh) ? fresh : old, target);
+            fs::remove_all(fresh);
+            fs::remove_all(old);
+        }
+    }
+
     void Link(Build& build)
     {
         Step("link", "Linking the game");
         fs::path res = build.options.kit / "res";
         const std::string& name = build.game.runtime; // passed as one argument, including spaces and apostrophes
-        fs::path app = build.options.out / (name + ".app");
+        const fs::path stage = StageFolder(build);
+        fs::path app = stage / (name + ".app");
         const bool android = build.platform == "android-arm64";
         fs::create_directories(build.options.out);
+        if (!android)
+            fs::create_directories(stage);
         const GameIconFiles icon = GameIcon(build); // Linux needs the same window and shortcut icons too.
         if (build.macos)
         {
@@ -1725,14 +1802,15 @@ namespace
             build.exe = build.work / "libgame.so"; // packed into the APK below (game_apk.h)
         else
         {
-            CopyIfDifferent(res / "THIRD_PARTY_NOTICES.md", build.options.out / "THIRD_PARTY_NOTICES.md");
-            CopyTree(res / "fonts", build.options.out / "fonts");
-            build.exe = build.options.out / (build.platform == "windows-x64" ? name + ".exe" : name);
+            CopyIfDifferent(res / "THIRD_PARTY_NOTICES.md", stage / "THIRD_PARTY_NOTICES.md");
+            CopyTree(res / "fonts", stage / "fonts");
+            build.exe = stage / (build.platform == "windows-x64" ? name + ".exe" : name);
         }
         build.vars["OUT"] = Slashes(build.exe);
-        if (build.platform == "linux-x64")
+        if (build.platform == "linux-x64") // names the published runtime, at the same path as the previous one
             WriteText(build.options.out / "game.desktop",
-                GameDesktopEntry(build.game.name, Slashes(build.exe), Slashes(build.options.out / "game_icon.png")));
+                GameDesktopEntry(build.game.name, Slashes(build.options.out / build.exe.filename()),
+                    Slashes(build.options.out / "game_icon.png")));
         std::vector<std::string> objects = ObjectList(build);
         if (build.platform == "windows-x64")
             objects.push_back(ExecutableResources(build));
@@ -1811,10 +1889,6 @@ namespace
             Log(fresh ? "up to date" : Slashes(apk) + ": " + std::to_string(fs::file_size(apk) >> 20) + " MB");
             return;
         }
-        arkeyan_builder::RemoveLegacyRuntime(build.game, build.options.out,
-            build.macos                       ? ".app"
-            : build.platform == "windows-x64" ? ".exe"
-                                              : "");
         WriteText(linkKey, key);
         Log(fresh ? "up to date" : Slashes(build.exe) + ": " + std::to_string(fs::file_size(build.exe) >> 20) + " MB");
     }
@@ -2529,6 +2603,7 @@ int main(int argc, char** argv)
 
         build.work = WorkFolder(options.out);
         fs::create_directories(build.work / "logs");
+        RecoverPublish(build);
         build.vars["KIT"] = Slashes(options.kit);
         build.vars["PPC"] = "ppc";
         Log("Arkeyan-Builder " + build.kit["version"] + " (" + build.kit["build"] + ", " + build.platform + "), kit " +
@@ -2559,6 +2634,7 @@ int main(int argc, char** argv)
             TranslateWii(build);
             Compile(build);
             Link(build);
+            Publish(build);
             EndStep();
             Emit("done", Slashes(build.exe));
             return 0;
@@ -2585,6 +2661,7 @@ int main(int argc, char** argv)
                 std::to_string(RuntimeShaders(build.work / "shaders" / "input" / "runtime").size()) + "\n");
         if (!options.hdTextures.empty())
             HdTextures(build);
+        Publish(build);
         EndStep();
         auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - started);
         Log("finished in " + std::to_string(seconds.count()) + " s");
