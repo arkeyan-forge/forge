@@ -1,6 +1,6 @@
 # HD textures: the game's own textures doubled at install
 
-> **Purpose:** what does Arkeyan-Builder's `--hd-textures` do, what does it cost, and why our own pass rather than an upscaling model? · **Status:** current (2026-11-17) · **Tags:** [Xbox] [Alchemy] [Lux] [Giants] [SSA]
+> **Purpose:** what does Arkeyan-Builder's `--hd-textures` do, what does it cost, and why our own pass rather than an upscaling model? · **Status:** current (2026-12-13) · **Tags:** [Xbox] [Alchemy] [Lux] [Giants] [SSA]
 
 An optional install step. Arkeyan-Builder reads every texture of the player's own disc, doubles the ones that gain from
 it with our own classical pass, and writes them as a texture pack in the player's data folder,
@@ -18,7 +18,7 @@ player's machine, made from their disc.
 | `2x` | every texture that gains, up to 1024 texels a side (2048 after) |
 | `auto` | the same with 8 GB of memory or more; below, up to 512 a side |
 
-A rerun with the same disc, mode, dump and pass is a no-op (`textures-hd/hd.txt`, `recipe=`: 2 since 2026-11-17, so a
+A rerun with the same disc, mode, dump and pass is a no-op (`textures-hd/hd.txt`, `recipe=`: 3 since 2026-12-13, so a
 pack made before is redone); anything else redoes the pack. The
 player's own `textures/` wins over `textures-hd/` for the same hash. `[<game>] hd_textures` (the launcher's "Use HD textures",
 offered for all six games, SSA 2.3 GB and Giants 4.8 GB shown) alone turns `textures-hd/` on or off; `texture_packs` has no
@@ -95,11 +95,20 @@ Per texture, in premultiplied alpha (no dark fringes at cut-out edges), on float
    it. Interpolation blends neighbours: without it a doubled texture reduced back to its own size had 60 % of the
    source's grain (`ArkeyanHdTexturesTest`, a rock-like picture: 9.9 against 16.4), with it 103 %.
 6. **Unsharp mask** (amount 0.5), each result clamped to its 3x3 range: no halo.
+   Then the **grain** (recipe 3, 2026-12-13): the source's own grain (its difference to a [1 2 1] blur), doubled with step 2,
+   is added back once, only where the source is soft (its 3x3 range under 0.1, fading out at 0.2: a clear edge or a
+   strong grain, rock or SSA's grass, is left to steps 4 to 6), and each result may leave the source's 3x3 range by a
+   quarter of that range. Painted art (most of Imaginators' levels: broad gradients, faint strokes) kept its strokes'
+   contrast through steps 2 to 6 and no more, which the game's own bilinear magnification shows as well: the pack looked
+   the same ([forge#66](https://github.com/arkeyan-forge/forge/issues/66)). `ArkeyanHdTexturesTest`, a painted picture:
+   fine detail of the 2x over a bilinear 2x 1.28 with recipe 2, 1.61 with recipe 3. A stronger warp (step 4) changes
+   nothing measurable: back-projection (step 5) restores each 2x2 square's mean, so the edge's ramp stays as wide; warping
+   after it blurs grain instead (rock picture, the 2x reduced: 17.8 against 20.4).
 7. Alpha: a **cut-out** (alpha 0 or 255 but for 0.2 % of the texels) is thresholded again at 0.5 (crisp edge, the same
    coverage); a blended alpha stays graded. Under alpha 0 the colour is the source texel's, so mips and filtering show no
    black edge.
-8. **Mips** (`Levels`): the level of the source's own size is made from the source, deblocked and sharpened like the
-   2x (step 6), not from the 2x reduced; the levels below it are 2x2 boxes in premultiplied alpha. A texture drawn at
+8. **Mips** (`Levels`): the level of the source's own size is made from the source, deblocked, sharpened and
+   grained like the 2x (step 6), not from the 2x reduced; the levels below it are 2x2 boxes in premultiplied alpha. A texture drawn at
    its own size (most of a frame at 1080p and below, "On screen") samples that level: before 2026-11-17 it was the
    doubled picture's 2x2 box, softer than the game's texture (60 % of its detail), so the pack looked the same or
    blurrier there; now 121 %.
@@ -192,6 +201,17 @@ was softer than the game's own, and the top level, made of interpolated texels, 
 2 (steps 5 and 8) keeps the source's grain at both levels. Anisotropy brings more of the frame to the top level, ground
 seen at an angle above all. Frames: `private/runs/hdtex/shots/ssa-*.png` in the forge checkout used.
 
+**Recipe 3** (2026-12-13, [forge#66](https://github.com/arkeyan-forge/forge/issues/66)): the same measure on Windows
+(D3D12), offscreen 2560x1440 at scale 2, nine presented frames at the same seconds of runs with the pack off, recipe 2
+and recipe 3:
+
+| Level | Game's textures | Pack, recipe 2 | Pack, recipe 3 |
+|---|---|---|---|
+| Imaginators `level_508` (the first level, frames 70-140 s) | 1.102 | 1.123 (+2 %) | **1.159** (+5 %) |
+| SSA `level_008` (`ARKEYAN_LEVEL`, frames 50-120 s) | 1.254 | 1.358 (+8 %) | **1.412** (+13 %) |
+
+The grain at twice its strength (`grain` 2, `room` 0.5) gave 1.207 (+10 %) in Imaginators.
+
 ## An upscaling model instead (compared, not used)
 
 The owner allowed an outside upscaling model for this step (2026-11-05), on condition it wins clearly and runs on
@@ -220,9 +240,10 @@ SHA-256 and licences in `THIRD_PARTY_NOTICES.md`) stayed in `private/hdtex/ml/`.
 - `runtime/host/art/lux_images.{h,cpp}`, `ForEachPackage`: every APKF texture package of a Lux stream, undecoded.
 - `tools/arkeyan-builder/main.cpp`, `HdTextures`: the step (one job per archive or stream, each with its own disc reader).
 - `runtime/host/texture_pack.cpp`: `textures-hd/` indexed before `textures/`.
-- `ArkeyanHdTexturesTest` (no game data): the kinds, the 2x (exact flat halves, monotonic edge, no overshoot, cut-out
+- `ArkeyanHdTexturesTest` (no game data): the kinds, the 2x (exact flat halves, monotonic edges sharp and painted, no overshoot, cut-out
   coverage within 3 %, no dark fringe, tiling seams), mips, the pack's levels (the source-sized one no softer than the
-  source, within its range, a cut-out's coverage unchanged; the 2x reduced back keeps 80 % of the grain or more), BC1/BC3 round trips, the pack file, the dump reader and the
+  source, within its range but for a quarter of it, a cut-out's coverage unchanged; the 2x reduced back keeps 80 % of the
+  grain or more; a painted picture's 2x shows 1.5 times a bilinear 2x's fine detail or more, the same colours), BC1/BC3 round trips, the pack file, the dump reader and the
   Lux reader (a level-like stream: a table, another record, two tiled 8-in-16 DXT1 packages, and a bare package: the
   textures untiled, swapped and named by the renderer's hash).
   `ArkeyanTexturePackTest`: the player's file wins over `textures-hd/`. `ArkeyanPackSamplingTest`: a replacement's mip

@@ -115,26 +115,33 @@ namespace
 
     void TestUpscale()
     {
-        // A sharp vertical edge, dark | light: the halves stay exact, the edge is monotonic, nothing overshoots.
-        art::Image edge =
-            Make(64, 64, [](uint32_t x, uint32_t) { return x < 31 ? Rgba(20, 30, 40) : Rgba(220, 210, 200); });
-        art::Image up = hdtex::Upscale2x(edge, hdtex::Alpha::Opaque, hdtex::UpscaleOptions{ .deblock = false });
-        CHECK(up.width == 128 && up.height == 128);
-        bool exact = true, monotonic = true, bounded = true;
-        for (uint32_t y = 0; y < 128; y++)
+        // A vertical edge, dark | light, sharp then painted over two texels: the halves stay exact, the edge is
+        // monotonic, nothing overshoots (no halo from the grain either).
+        for (bool soft : { false, true })
         {
-            for (uint32_t x = 0; x < 128; x++)
+            art::Image edge = Make(64, 64, soft ? [](uint32_t x, uint32_t) {
+                return x < 30 ? Rgba(20, 30, 40) : x == 30 ? Rgba(87, 90, 93) : x == 31 ? Rgba(153, 150, 147)
+                                                                                         : Rgba(220, 210, 200);
+            } : [](uint32_t x, uint32_t) { return x < 31 ? Rgba(20, 30, 40) : Rgba(220, 210, 200); });
+            art::Image up = hdtex::Upscale2x(edge, hdtex::Alpha::Opaque, hdtex::UpscaleOptions{ .deblock = false });
+            CHECK(up.width == 128 && up.height == 128);
+            bool exact = true, monotonic = true, bounded = true;
+            for (uint32_t y = 0; y < 128; y++)
             {
-                uint32_t t = up.rgba[y * 128 + x];
-                bounded = bounded && C(t, 0) >= 20 && C(t, 0) <= 220 && C(t, 3) == 255;
-                if (x > 0)
-                    monotonic = monotonic && C(t, 0) >= C(up.rgba[y * 128 + x - 1], 0);
+                for (uint32_t x = 0; x < 128; x++)
+                {
+                    uint32_t t = up.rgba[y * 128 + x];
+                    bounded = bounded && C(t, 0) >= 20 && C(t, 0) <= 220 && C(t, 3) == 255;
+                    if (x > 0)
+                        monotonic = monotonic && C(t, 0) >= C(up.rgba[y * 128 + x - 1], 0);
+                }
+                exact =
+                    exact && up.rgba[y * 128 + 10] == Rgba(20, 30, 40) && up.rgba[y * 128 + 100] == Rgba(220, 210, 200);
             }
-            exact = exact && up.rgba[y * 128 + 10] == Rgba(20, 30, 40) && up.rgba[y * 128 + 100] == Rgba(220, 210, 200);
+            CHECK(exact);
+            CHECK(monotonic);
+            CHECK(bounded);
         }
-        CHECK(exact);
-        CHECK(monotonic);
-        CHECK(bounded);
 
         // A red disc on transparent: alpha stays 0 or 255, about four times the coverage, no dark fringe.
         art::Image disc = Make(64, 64, [](uint32_t x, uint32_t y) {
@@ -217,6 +224,45 @@ namespace
         return Rgba(shape + noise, shape / 2 + noise, 40 + noise / 2);
     }
 
+    uint32_t Painted(uint32_t x, uint32_t y)
+    {
+        float fx = float(x), fy = float(y);
+        float base = 110 + 50 * std::sin(fx * 0.09f) * std::cos(fy * 0.07f);
+        float strokes = 5 * std::sin(fx * 0.8f + 2 * std::sin(fy * 0.3f));
+        float edge = 40 / (1 + std::exp(-(fx + 0.3f * fy - 40) / 1.5f));
+        uint32_t v = uint32_t(std::clamp(base + strokes + edge, 0.0f, 255.0f));
+        return Rgba(v, v * 3 / 4, 60 + v / 4);
+    }
+
+    // What the game shows of the source at scale 2: bilinear magnification, texel centres kept, edges clamped.
+    art::Image Bilinear2x(const art::Image& image)
+    {
+        art::Image out;
+        out.width = image.width * 2;
+        out.height = image.height * 2;
+        auto at = [&](int x, int y, int c) {
+            x = std::clamp(x, 0, int(image.width) - 1);
+            y = std::clamp(y, 0, int(image.height) - 1);
+            return double(C(image.rgba[size_t(y) * image.width + size_t(x)], c));
+        };
+        for (uint32_t y = 0; y < out.height; y++)
+            for (uint32_t x = 0; x < out.width; x++)
+            {
+                double fx = x * 0.5 - 0.25, fy = y * 0.5 - 0.25;
+                int x0 = int(std::floor(fx)), y0 = int(std::floor(fy));
+                double tx = fx - x0, ty = fy - y0;
+                uint32_t texel = 0;
+                for (int c = 0; c < 4; c++)
+                {
+                    double v = (at(x0, y0, c) * (1 - tx) + at(x0 + 1, y0, c) * tx) * (1 - ty) +
+                               (at(x0, y0 + 1, c) * (1 - tx) + at(x0 + 1, y0 + 1, c) * tx) * ty;
+                    texel |= uint32_t(std::lround(v)) << (8 * c);
+                }
+                out.rgba.push_back(texel);
+            }
+        return out;
+    }
+
     void TestLevels()
     {
         art::Image image = Make(64, 64, Grain);
@@ -226,7 +272,7 @@ namespace
         CHECK(levels[0].width == 128 && levels[1].width == 64 && levels[1].height == 64);
         CHECK(levels.back().width == 1 && levels.back().height == 1);
         // The level of the source's size is what a texture drawn at its own size shows: no softer than the game's
-        // (a 2x2 box of the doubled picture is: it blends each texel with its neighbours), nothing outside the range
+        // (a 2x2 box of the doubled picture is: it blends each texel with its neighbours), nothing far outside the range
         // around each texel (no halo), the same colours on average.
         const art::Image& same = levels[1];
         CHECK(Detail(same) >= Detail(image));
@@ -246,8 +292,9 @@ namespace
                             lo = std::min(lo, t);
                             hi = std::max(hi, t);
                         }
-                    uint32_t v = C(same.rgba[size_t(y) * 64 + size_t(x)], c);
-                    bounded = bounded && v + 1 >= lo && v <= hi + 1;
+                    // Soft grain may leave the range by a quarter of it (UpscaleOptions::room).
+                    double v = C(same.rgba[size_t(y) * 64 + size_t(x)], c), room = 0.25 * (hi - lo) + 1;
+                    bounded = bounded && v >= lo - room && v <= hi + room;
                 }
         CHECK(bounded);
         // The doubled level keeps the grain too: reduced back to the source's size, at least as much detail as the
@@ -255,6 +302,15 @@ namespace
         CHECK(Detail(hdtex::MipChain(levels[0])[0]) >= 0.8 * Detail(image));
         printf("detail: source %.2f, level 1 %.2f, top reduced %.2f\n", Detail(image), Detail(same),
             Detail(hdtex::MipChain(levels[0])[0]));
+
+        // Soft painted art (broad gradients, faint brush strokes, a soft edge; most of Imaginators' levels): the 2x shows
+        // clearly more fine detail than the game's own bilinear magnification of the source, with the same colours.
+        art::Image painted = Make(64, 64, Painted);
+        art::Image up = hdtex::Upscale2x(painted, hdtex::Alpha::Opaque);
+        double gain = Detail(up) / Detail(Bilinear2x(painted));
+        printf("detail: painted 2x over bilinear %.2f\n", gain);
+        CHECK(gain >= 1.5); // recipe 2: 1.28
+        CHECK(MeanError(hdtex::MipChain(up)[0], painted) < 2);
 
         // A cut-out keeps its coverage at the source's size.
         art::Image disc = Make(64, 64, [](uint32_t x, uint32_t y) {
