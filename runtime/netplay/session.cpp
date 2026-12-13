@@ -762,8 +762,9 @@ namespace netplay
                 if (repair.incoming.size() - at < 8)
                     return fail();
                 const auto index = Take(repair.incoming, at, 4), size = Take(repair.incoming, at, 4);
+                // A size that is not this computer's would fail its write after earlier blocks were written.
                 if (index >= repair.blocks.size() || (i && index <= previous) || !size || size > 65536 ||
-                    size > repair.incoming.size() - at)
+                    size > repair.incoming.size() - at || size != m_config.blocks->BlockBytes(size_t(index)))
                     return fail();
                 previous = size_t(index);
                 at += size_t(size);

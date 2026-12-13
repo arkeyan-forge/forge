@@ -654,6 +654,14 @@ namespace netplay
                 return ApplyBlock({ memory, size_t(range.end - range.begin) }, uint32_t(range.begin), skips, bytes);
             }
 
+            size_t BlockBytes(size_t index) override
+            {
+                if (index >= repairRanges.size())
+                    return 0;
+                const auto range = repairRanges[index];
+                return PackedBytes(size_t(range.end - range.begin), uint32_t(range.begin), skips);
+            }
+
             void Scan(const GuestHeap& heap, Heap kind, uint32_t begin)
             {
                 // NextAllocation avoids the allocating map copy made by ForEachAllocation while the guest is held, and
