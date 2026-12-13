@@ -142,6 +142,22 @@ namespace
         CHECK(HasStamp(List(saves), "20261001-100000-10"));
         CHECK(RestoreBackup(saves, "20261001-100000-10").ok && Read(global) == "ten");
         CHECK(!HasStamp(List(saves), "20261001-100000-10")); // the restore rotates last: older than a week
+
+        // Fifteen changes in one second: "-10" and up are newer than "-9", for rotation and for the list.
+        CHECK(NewerStamp("20261020-100000-10", "20261020-100000-9") &&
+              NewerStamp("20261020-100000-2", "20261020-100000"));
+        CHECK(NewerStamp("20261020-100001", "20261020-100000-99") && !NewerStamp("20261020-100000", "20261020-100000"));
+        const fs::path burst = g_scratch / "rotation-burst" / "saves";
+        const fs::path burstFile = burst / "00000002" / "Skylanders - Global Data" / "GLOBAL.DAT";
+        for (int i = 1; i <= 15; i++)
+        {
+            Write(burstFile, "version " + std::to_string(i));
+            CHECK(BackupFile(burst, burstFile, "20261020-100000", false).copied);
+        }
+        CHECK(Rotate(BackupRoot(burst)) == 5);
+        entries = List(burst);
+        CHECK(entries.size() == 10 && entries.front().stamp == "20261020-100000-15");
+        CHECK(entries.back().stamp == "20261020-100000-6" && !HasStamp(entries, "20261020-100000-5"));
         printf("Rotation: the last 10 plus the newest of each of the last 7 days, a second change in its own folder\n");
     }
 
