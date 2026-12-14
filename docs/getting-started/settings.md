@@ -359,6 +359,14 @@ saves. Links in an imported folder are never followed. The backup, restore and a
 `host/collection/save_backup.{h,cpp}`, shared with Arkeyan Launcher (Settings > Game data, its `docs/install.md`)
 through `tools/sync_launcher.sh`.
 
+A restore or an import is all or nothing. Each new file is first written and flushed beside its save
+(`<name>.restore.savetmp`); then `<saves>-backup/restore.journal` lists the safety backup and every file about to change,
+and only then are the saves replaced or removed. When one cannot be replaced (a file held by another program, a full
+disk), every file already changed is put back from the safety backup and the error says so. A crash or a power cut
+during the replacing leaves the journal: the game's next start, or the next restore or import, puts the saves back
+first (`RecoverRestore`). A restore never removes a save its backup does not hold: most backups hold only the files
+that changed.
+
 ## The game log
 
 The desktop runtime (Windows, macOS, Linux) writes everything it prints into **`Arkeyan.log`** in its game folder

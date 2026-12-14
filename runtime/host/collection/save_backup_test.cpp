@@ -1,6 +1,7 @@
 // Unit test of the save backup library (save_backup.h): atomic writes, the backup rotation, restoring, the running
 // game's marker. Every path is in a scratch folder of its own; the player's folders are never touched.
 //   ArkeyanSavesTest          Exit code 0 = pass.
+#include "host/collection/datadir.h"
 #include "host/collection/save_backup.h"
 #include "host/collection/write_faults.h"
 #include <algorithm>
@@ -401,6 +402,90 @@ namespace
         printf("Import: the saves become the source's exactly, what was there kept as one backup, progress included\n");
     }
 
+    bool HasTemporary(const fs::path& folder)
+    {
+        std::error_code error;
+        for (fs::recursive_directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
+            if (it->path().extension() == ".savetmp")
+                return true;
+        return false;
+    }
+
+    // A restore or an import is all or nothing: one that fails part way, or is cut off, leaves the saves as they were.
+    void WholeChecks()
+    {
+        const fs::path saves = g_scratch / "whole" / "player" / "saves";
+        const fs::path journal = BackupRoot(saves) / "restore.journal";
+        const fs::path zero = saves / "00000002" / "Skylanders - Slot 0" / "SLOT.DAT";
+        const fs::path one = saves / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT";
+        const fs::path two = saves / "00000002" / "Skylanders - Slot 2" / "SLOT.DAT";
+        const fs::path three = saves / "00000002" / "Skylanders - Slot 3" / "SLOT.DAT";
+        Write(one, "one kept");
+        Write(two, "two kept");
+        CHECK(BackupFile(saves, one, "20261025-120000", false).ok);
+        CHECK(BackupFile(saves, two, "20261025-120000", false).ok);
+        Write(BackupRoot(saves) / "20261025-120000" / "00000002" / "Skylanders - Slot 0" / "SLOT.DAT", "zero");
+        Write(one, "one now");
+        Write(three, "a slot the backup does not have");
+
+        // The last file cannot be replaced (a folder has its name): the ones replaced before it are put back.
+        fs::remove(two);
+        Write(two / "inside", "two now");
+        Restore failed = RestoreBackup(saves, "20261025-120000");
+        CHECK(!failed.ok && failed.error.find("put back") != std::string::npos);
+        CHECK(Read(one) == "one now" && Read(two / "inside") == "two now");
+        CHECK(!fs::exists(zero.parent_path()) && !fs::exists(journal) && !HasTemporary(saves));
+        // A save the backup does not hold stays, after a rolled-back restore and after a good one.
+        CHECK(Read(three) == "a slot the backup does not have");
+        fs::remove_all(two);
+        Write(two, "two now");
+        Restore restored = RestoreBackup(saves, "20261025-120000");
+        CHECK(restored.ok && restored.files == 3);
+        CHECK(Read(zero) == "zero" && Read(one) == "one kept" && Read(two) == "two kept");
+        CHECK(Read(three) == "a slot the backup does not have");
+        CHECK(!fs::exists(journal) && !HasTemporary(saves));
+
+        // A restore cut off after its first replace: the game's next start puts the saves back first.
+        const std::string cut = restored.safetyStamp + "\n=" + datadir::Text(fs::absolute(one)) + "\n+" +
+                                datadir::Text(fs::absolute(zero)) + "\n";
+        Write(journal, cut);
+        Write(one.parent_path() / "SLOT.DAT.restore.savetmp", "staged");
+        SetGameRunning(true, saves);
+        SetGameRunning(false, saves);
+        CHECK(Read(one) == "one now" && Read(two) == "two kept" && !fs::exists(zero.parent_path()));
+        CHECK(!fs::exists(journal) && !HasTemporary(saves));
+        Write(journal, cut);
+        Write(zero, "zero");
+        CHECK(RecoverRestore(saves) && !fs::exists(zero) && !fs::exists(journal));
+
+        // An import the same: its copies, its removals and the progress files.
+        const fs::path player = saves.parent_path(), source = g_scratch / "whole" / "source";
+        Write(player / "achievements.txt", "unlocks before");
+        Write(source / "saves" / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT", "one imported");
+        Write(source / "saves" / "00000002" / "Skylanders - Slot 2" / "SLOT.DAT", "two imported");
+        Write(source / "achievements.txt", "unlocks imported");
+        fs::remove(two);
+        Write(two / "inside", "two now");
+        Restore refused = ImportSaves(saves, player, source);
+        CHECK(!refused.ok && refused.error.find("put back") != std::string::npos);
+        CHECK(Read(one) == "one now" && Read(two / "inside") == "two now");
+        CHECK(
+            Read(three) == "a slot the backup does not have" && Read(player / "achievements.txt") == "unlocks before");
+        CHECK(!fs::exists(journal) && !HasTemporary(saves));
+        fs::remove_all(two);
+        Write(two, "two now");
+        Restore imported = ImportSaves(saves, player, source);
+        CHECK(imported.ok && Read(one) == "one imported" && Read(two) == "two imported" && !fs::exists(three));
+        CHECK(Read(player / "achievements.txt") == "unlocks imported");
+        // Cut off after it removed slot 3 and replaced the unlocks.
+        Write(journal, imported.safetyStamp + "\n=" + datadir::Text(fs::absolute(three)) +
+                           "\n=" + datadir::Text(fs::absolute(player / "achievements.txt")) + "\n");
+        CHECK(RecoverRestore(saves) && !fs::exists(journal));
+        CHECK(
+            Read(three) == "a slot the backup does not have" && Read(player / "achievements.txt") == "unlocks before");
+        printf("Whole: a restore or an import that fails or is cut off leaves the saves as they were\n");
+    }
+
 #if defined(_WIN32)
     using writefaults::Hold;
 
@@ -532,6 +617,7 @@ int main()
 #endif
     FolderChecks();
     ImportChecks();
+    WholeChecks();
     RunningChecks();
 
     fs::remove_all(g_scratch);
