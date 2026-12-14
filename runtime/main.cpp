@@ -160,6 +160,9 @@ static uint8_t ReadPaddles(SDL_Gamepad* gamepad)
     return held;
 }
 
+// The saves' lock (save_backup.h), held from the start to the end: no second copy, restore or import meanwhile.
+static savebackup::SavesLock g_savesLock;
+
 // Desktop Windows: D3D12 showed nothing (gpu/first_frame.h). Vulkan for this game from now on, then a new start: the
 // launcher starts the game again when it said it would (ARKEYAN_LAUNCHER_RESTARTS=1), else a new copy starts here. Both get
 // ARKEYAN_GPU_BACKEND=vulkan, so a settings file that could not be written never brings D3D12 back: no loop. Called from
@@ -174,7 +177,8 @@ static void SwitchToVulkan(const char* why)
             ARKEYAN_GAME_ID);
     else
         fprintf(stderr, "[gpu] cannot write %s: Vulkan for this start only\n", path.c_str());
-    savebackup::SetGameRunning(false); // the new copy must not find this one's marker
+    savebackup::SetGameRunning(false); // the new copy must not find this one's marker, nor its lock
+    g_savesLock.Release();
     const bool launcher = arkeyanenv::Get("ARKEYAN_LAUNCHER_RESTARTS") != nullptr;
     if (launcher)
         fprintf(stderr, "[gpu] restarting with Vulkan: the launcher starts the game again\n");
@@ -536,8 +540,8 @@ int main(int argc, char** argv)
     }
 
     // One copy of the game at a time: the installed game and a portable one share the saves, and so the running game's
-    // marker (save_backup.h).
-    if (savebackup::GameRunning())
+    // marker and the saves' lock (save_backup.h). The lock also refuses a start while the launcher restores or imports.
+    if (savebackup::GameRunning() || !g_savesLock.Acquire())
     {
         const std::string message = std::string(game.name) + " is already running. Close it before starting it again.";
         fprintf(stderr, "%s\n", message.c_str());

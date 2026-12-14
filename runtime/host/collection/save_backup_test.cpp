@@ -430,7 +430,32 @@ namespace
         CHECK(GameRunning(saves));
         fs::last_write_time(LockFile(saves), fs::file_time_type::clock::now() - std::chrono::minutes(1));
         CHECK(!GameRunning(saves) && !fs::exists(LockFile(saves)));
-        printf("Running: restore refused while the game's marker is alive, dropped once it is gone\n");
+
+        // The saves' lock, with no marker (a game between its lock and its marker, or a restore in another launcher):
+        // a second taker, a restore and an import are refused and change nothing. A handle of its own is another
+        // holder, as another process's is.
+        const fs::path source = g_scratch / "running" / "import";
+        Write(source / "saves" / "00000002" / "Skylanders - Global Data" / "GLOBAL.DAT", "imported");
+        const std::size_t backups = List(saves).size();
+        {
+            SavesLock game;
+            CHECK(game.Acquire(saves));
+            SavesLock second;
+            CHECK(!second.Acquire(saves));
+            Restore restore = RestoreBackup(saves, "20261025-120000");
+            CHECK(!restore.ok && restore.error.find("running") != std::string::npos);
+            Restore import = ImportSaves(saves, {}, source);
+            CHECK(!import.ok && import.error.find("running") != std::string::npos);
+            CHECK(Read(global) == "kept" && List(saves).size() == backups);
+            game.Release();
+            CHECK(second.Acquire(saves));
+        }
+        // Released with its holder, and by the restore and the import once done.
+        CHECK(ImportSaves(saves, {}, source).ok && Read(global) == "imported");
+        CHECK(RestoreBackup(saves, "20261025-120000").ok && Read(global) == "kept");
+        SavesLock after;
+        CHECK(after.Acquire(saves));
+        printf("Running: restore refused while the game's marker is alive, dropped once it is gone; the saves' lock\n");
     }
 }
 

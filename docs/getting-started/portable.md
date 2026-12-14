@@ -75,7 +75,7 @@ disc image (`DiscFileSystem::Open` tries a folder, then a pack, then an XDVDFS i
    executable. On Windows, a game with no pack and nothing to start from adds "A portable copy needs its .skypack file in
    the same folder." to its "Start ... from Arkeyan Launcher." message.
 2. `portable::FirstLaunch` (before the settings are read, so the keys apply at once), then the settings, the log (its line).
-3. The one-copy check (`savebackup::GameRunning()`).
+3. The one-copy check (`savebackup::GameRunning()`, then the saves' lock, `savebackup::SavesLock`).
 4. `ResolveGameSource`: a portable's own pack wins over everything (arguments, the copied game data, the remembered disc);
    a damaged one says so and stops ("This portable copy of the game is damaged: ... Export it again.").
 
