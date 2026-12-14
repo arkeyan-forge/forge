@@ -272,6 +272,7 @@ namespace
         bool moviesShort = false; // the movie pass ended short and the game allows it: installed, but not stamped
         std::unique_ptr<BackgroundTask> toolchainTask; // the compiler's download, which Compile waits for
         fs::path toolchainRoot; // written by toolchainTask, read after it is waited for
+        std::string compilerVersion; // in every compile key (CompilerVersion)
     };
 
     // Per-game folder of a kit part: <kit>/<part>/<game id>/.
@@ -296,8 +297,6 @@ namespace
         }
         return text;
     }
-
-    fs::file_time_type TimeOf(const fs::path& path) { return fs::last_write_time(path); }
 
     // One argument per line, ${NAME} replaced; a line that is exactly ${OBJECTS} becomes the object list.
     std::vector<std::string> ExpandTemplate(
@@ -357,6 +356,21 @@ namespace
     }
 
     // --- toolchain -------------------------------------------------------------------------------------------------
+
+    // The first line the compiler prints about itself, for the compile keys: its path stays the same across an Xcode
+    // update (/usr/bin/clang++) or with --toolchain. The other lines name its folder, which an Android update moves.
+    std::string CompilerVersion(const Build& build, const std::vector<std::string>& command)
+    {
+        RunOptions run;
+        run.log = build.work / "logs" / "compiler_version.txt";
+        if (Run(command, run) != 0)
+        {
+            LogTail(run.log, 10);
+            Fail("the compiler does not start (" + command.front() + ")");
+        }
+        std::string text = ReadText(run.log);
+        return text.substr(0, text.find_first_of("\r\n"));
+    }
 
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     bool HasCompiler(const fs::path& root) { return fs::exists(root / Compiler.compiler); }
@@ -445,6 +459,7 @@ namespace
     {
 #ifdef _WIN32
         build.vars["CXX"] = Slashes(root / Compiler.compiler);
+        build.compilerVersion = CompilerVersion(build, { build.vars["CXX"], "--version" });
         Log("compiler: " + build.vars["CXX"]);
 #else
         // zig builds its libc++ for this target on the first link (a few minutes, once) into its global cache, next
@@ -453,6 +468,7 @@ namespace
         SetEnv("ZIG_GLOBAL_CACHE_DIR", (root.parent_path() / (std::string(Compiler.folder) + "-cache")).string());
         SetEnv("ZIG_LOCAL_CACHE_DIR", (build.work / "zig-cache").string());
         build.vars["CXX"] = (root / Compiler.compiler).string();
+        build.compilerVersion = CompilerVersion(build, { build.vars["CXX"], "version" });
         Log("compiler: " + build.vars["CXX"] + " (" + Compiler.name + ")");
 #endif
     }
@@ -513,6 +529,7 @@ namespace
             if (!fs::exists(clang))
                 Fail("a Windows kit on this OS needs --toolchain <an llvm-mingw 20260922 release for this OS>");
             build.vars["CXX"] = clang.string();
+            build.compilerVersion = CompilerVersion(build, { clang.string(), "--version" });
             Log("compiler: " + clang.string() + " (cross build)");
             return;
         }
@@ -522,6 +539,7 @@ namespace
         if (!fs::exists(clang))
             Fail("no compiler at " + clang.string() + ": reinstall the launcher");
         build.vars["CXX"] = clang.string();
+        build.compilerVersion = CompilerVersion(build, { clang.string(), "--version" });
         build.vars["LD"] = KitProgramPath(build, "lld-gnu-ld").string();
         Log("compiler: " + clang.string());
 #elif defined(__linux__)
@@ -543,6 +561,9 @@ namespace
         // The /usr/bin driver passes the SDK on; the toolchain's own clang++ would not find the headers.
         build.vars["CXX"] = "/usr/bin/clang++";
         build.vars["SDK"] = sdk;
+        if (Run({ "xcrun", "--show-sdk-version" }, run) != 0)
+            Fail("no macOS SDK found (xcrun --show-sdk-version)");
+        build.compilerVersion = CompilerVersion(build, { build.vars["CXX"], "--version" }) + ", SDK " + ReadText(out);
         Log("compiler: " + clang + ", SDK " + sdk);
         if (Run({ "xcrun", "-sdk", "macosx", "metal", "--version" }, run) != 0)
             Fail("the Metal shader compiler is missing: run xcodebuild -downloadComponent MetalToolchain (Xcode 26+)");
@@ -1381,10 +1402,10 @@ namespace
         return objects;
     }
 
-    // Compiles every ppc/*.cpp whose object is missing, older than it, or made by another command or with other headers.
-    // "Other" is decided by content: the command line with the kit's folder written as <kit>, and a digest of the
-    // ppc/ headers and of the kit's include/ (an update unpacks the kit in a new folder with new file times, and its
-    // headers are mostly the same).
+    // Compiles every ppc/*.cpp whose object is missing or made from another source, by another command or compiler, or
+    // with other headers. All decided by content, never by file times (a copied or restored file keeps an old one): the
+    // source, the command line with the kit's folder written as <kit>, the compiler's version, and a digest of the ppc/
+    // headers and of the kit's include/ (an update unpacks the kit in a new folder, and its headers are mostly the same).
     void Compile(Build& build)
     {
         Step("compile", "Compiling the game");
@@ -1402,7 +1423,8 @@ namespace
             else if (entry.path().extension() == ".cpp")
                 sources.push_back(entry.path());
         }
-        std::string headers = "include=" + ContentDigest(build.options.kit / "include") + "\n";
+        std::string headers =
+            "compiler=" + build.compilerVersion + "\ninclude=" + ContentDigest(build.options.kit / "include") + "\n";
         for (const auto& [name, sha] : headerFiles)
             headers.append(name).append("=").append(sha).append("\n");
         // The layout record (LayoutRecord): the game code's recipe, its own key with the header it includes.
@@ -1451,12 +1473,12 @@ namespace
             fs::path rsp = obj / (name + ".rsp");
             fs::path keyFile = obj / (name + ".key");
             fs::path object = obj / (name + ".o");
-            std::string key = CommandText(build, args) + headers;
+            std::string key = CommandText(build, args) + headers + "src=" + Sha256File(source) + "\n";
             if (source == record)
                 key += "layout=" + Sha256File(record.parent_path() / "guest_layout.h") + "\n";
             key = Sha256Text(key);
             args = WithResponseFile(args, rsp);
-            bool fresh = ReadText(keyFile) == key && fs::exists(object) && TimeOf(object) >= TimeOf(source);
+            bool fresh = ReadText(keyFile) == key && fs::exists(object);
             if (!fresh)
             {
                 fs::remove(object);
@@ -1834,12 +1856,16 @@ namespace
         }
         if (android && !icon.png.empty())
             key += Sha256File(icon.png) + "\n"; // the APK holds it
+        // Each object by what made it: its compile key (Compile), else (the resources) its bytes.
+        for (const std::string& object : objects)
+        {
+            fs::path objectKey = fs::path(build.work / object).replace_extension(".key");
+            key += (fs::is_regular_file(objectKey) ? ReadText(objectKey) : Sha256File(build.work / object)) + "\n";
+        }
         key = Sha256Text(key);
         fs::path linkKey = build.work / "link.key";
         std::vector<std::string> args = WithResponseFile(command, build.work / "link.rsp");
         bool fresh = fs::exists(build.exe) && ReadText(linkKey) == key;
-        for (const std::string& object : objects)
-            fresh = fresh && TimeOf(build.work / object) <= TimeOf(build.exe);
         if (!fresh)
         {
             fs::remove(linkKey);
