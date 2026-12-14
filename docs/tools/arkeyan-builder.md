@@ -43,6 +43,14 @@ the output, and names are only ever added (`tools/arkeyan-builder/capabilities.h
 what a kit can do. A builder older than this answers with its usage and exit code 2, and the launcher then searches the
 builder's file for each option's name instead.
 
+**Stopping.** Each program Arkeyan-Builder starts (the compilers, XenosRecomp, `tar`, the movie pass's game run) leads a
+process group of its own (Windows: a job of its own, nested in the launcher's), so a timeout or a stop ends it with
+whatever it started (`clang++`'s own processes, `tar`'s `xz`). On macOS, Linux and Android, `SIGTERM`, `SIGINT` and
+`SIGHUP` kill every running group, then end the builder with exit code 128 + the signal: Arkeyan Launcher's cancel
+(`SIGTERM`, then `SIGKILL` 3 s later) no longer leaves compilers running. A program that cannot start, or a wait that
+fails, makes `Run` return -1 with the system's error (`RunStartError`, per thread, errno or the Windows error), which
+the install's message names. [V] `ArkeyanBuilderProcessTest` (forge issues #571, #573).
+
 **The game's title and filenames.** The `name` and `runtime` fields of each game's metadata are
 `Skylanders Spyro's Adventure`, `Skylanders Giants`, `Skylanders Swap Force`, `Skylanders Trap Team`,
 `Skylanders SuperChargers`, `Skylanders Imaginators` and `Skylanders SuperChargers Racing`.

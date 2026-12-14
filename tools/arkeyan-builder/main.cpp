@@ -64,6 +64,7 @@
 #include <set>
 #include <sstream>
 #include <string_view>
+#include <system_error>
 #include <optional>
 #include <thread>
 
@@ -1209,7 +1210,15 @@ namespace
 
     // --- shaders ---------------------------------------------------------------------------------------------------
 
-    std::string RunStartHint(const std::string& program) { return StartErrorHint(RunStartError(), program); }
+    std::string RunStartHint(const std::string& program)
+    {
+#ifdef _WIN32
+        return StartErrorHint(RunStartError(), program);
+#else
+        const auto error = int(RunStartError());
+        return error == 0 ? "" : ": " + program + " could not start (" + std::generic_category().message(error) + ")";
+#endif
+    }
 
     std::string RuntimeShaderList(const Build& build)
     {
@@ -2461,6 +2470,7 @@ namespace
 
 int main(int argc, char** argv)
 {
+    StopChildrenOnSignal(); // a cancel ends the compilers too
     if (argc > 1 && std::string_view(argv[1]) == "--capabilities")
     {
         if (argc > 3 || (argc == 3 && std::string_view(argv[2]) != "--json"))

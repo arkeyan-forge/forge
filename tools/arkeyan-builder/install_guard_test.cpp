@@ -40,6 +40,15 @@ int GuardRun(const std::vector<std::string>& args, const RunOptions& options)
     return child(args, options);
 }
 unsigned long GuardStartError() { return startError; }
+// The start hint for an antivirus block (225, 226): Windows' advice there, the system's error elsewhere.
+static std::string Blocked(const std::string& program)
+{
+#ifdef _WIN32
+    return "Windows Security blocked " + program;
+#else
+    return program + " could not start";
+#endif
+}
 
 static void Put(const fs::path& path, const std::string& text)
 {
@@ -156,7 +165,7 @@ static void TestTranslation(Build& build)
         return -1;
     };
     std::string error = Failed([&] { TranslateShaders(build); });
-    CHECK(error.find("Windows Security blocked XenosRecomp") != std::string::npos);
+    CHECK(error.find(Blocked("XenosRecomp")) != std::string::npos);
     CHECK(!fs::exists(build.work / "shaders/stamp.txt"));
     // A successful translator may still have dropped the required shader.
     child = [&](const auto&, const RunOptions& run) {
@@ -227,7 +236,7 @@ static void TestMovies(Build& build)
     };
     std::string error = Failed([&] { AddMovieShaders(build); });
     CHECK(error.find("install incomplete") != std::string::npos);
-    CHECK(error.find("Windows Security blocked SyntheticRuntime") != std::string::npos);
+    CHECK(error.find(Blocked("SyntheticRuntime")) != std::string::npos);
     CHECK(!fs::exists(stamp));
     build.game.movieShaders = 0;
     CHECK(Failed([&] { AddMovieShaders(build); }).find("install incomplete") != std::string::npos);
@@ -315,7 +324,7 @@ static void TestShortMovies(Build& build)
         startError = 225;
         return -1;
     };
-    CHECK(Failed([&] { AddMovieShaders(build); }).find("Windows Security blocked") != std::string::npos);
+    CHECK(Failed([&] { AddMovieShaders(build); }).find(Blocked("")) != std::string::npos);
     CHECK(!build.moviesShort);
 
     // Without the key, the same short pass is still the install's error.
@@ -378,7 +387,7 @@ static void TestMainFailure(Build& build)
             "--kit", Slashes(build.options.kit), "--toolchain", Slashes(toolchain), "--jobs", "2" });
     CHECK(status == 1);
     CHECK(output.find("@error XenosRecomp failed") != std::string::npos);
-    CHECK(output.find("Windows Security blocked XenosRecomp") != std::string::npos);
+    CHECK(output.find(Blocked("XenosRecomp")) != std::string::npos);
     CHECK(output.find("@done") == std::string::npos);
     CHECK(!fs::exists(build.work / "movies/done.txt"));
 }

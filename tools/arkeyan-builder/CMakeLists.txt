@@ -157,6 +157,13 @@ arkeyan_quality(ArkeyanHdTexturesTest)
 add_test(NAME ArkeyanHdTexturesTest COMMAND ArkeyanHdTexturesTest ${CMAKE_CURRENT_BINARY_DIR}/hd-textures-test)
 set_tests_properties(ArkeyanHdTexturesTest PROPERTIES TIMEOUT 120)
 
+# Run (process.cpp): a stop ends what the child started, start errors, signals during the wait and the stop signals.
+add_executable(ArkeyanBuilderProcessTest process_test.cpp process.cpp)
+arkeyan_quality(ArkeyanBuilderProcessTest)
+add_test(NAME ArkeyanBuilderProcessTest COMMAND ArkeyanBuilderProcessTest $<TARGET_FILE:ArkeyanBuilderProcessTest>
+    ${CMAKE_CURRENT_BINARY_DIR}/process-test)
+set_tests_properties(ArkeyanBuilderProcessTest PROPERTIES TIMEOUT 120)
+
 add_executable(ArkeyanRsoLinkTest rso_link_test.cpp rso_link.cpp process.cpp)
 arkeyan_quality(ArkeyanRsoLinkTest)
 add_test(NAME ArkeyanRsoLinkTest COMMAND ArkeyanRsoLinkTest ${CMAKE_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/rso-link-test)
