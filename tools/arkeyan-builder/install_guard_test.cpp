@@ -372,6 +372,11 @@ static void TestMainFailure(Build& build)
             Put(run.log, "synthetic SDK\n");
             return 0;
         }
+        if (args.back() == "--version" || args.back() == "version")
+        {
+            Put(run.log, "synthetic compiler 1\n");
+            return 0;
+        }
         if (fs::path(args[0]).stem() == "XenonRecomp")
         {
             Put(run.cwd / "ppc/ppc_config.h", header);
@@ -1088,6 +1093,63 @@ static void TestSharedHeaderPch(const fs::path& root)
         CHECK(std::find(args.begin(), args.end(), "-include-pch") == args.end() && args != pch);
 }
 
+// An object is reused only for the same source bytes and compiler, whatever the file times say (a restored or copied
+// source keeps an old time), and the game is linked again when an object changed.
+static void TestContentKeys(const fs::path& root)
+{
+    Build build = Fixture(root);
+    build.platform = "linux-x64";
+    build.options.jobs = 1;
+    build.options.jobsGiven = true;
+    build.kit = { { "kit_format", "2" } };
+    build.vars = { { "CXX", "zig" }, { "KIT", Slashes(build.options.kit) }, { "PPC", "ppc" } };
+    build.compilerVersion = "synthetic compiler 1";
+    Put(GameDir(build, "commands") / "compile.args", "${CXX}\nc++\n-c\n${SRC}\n-o\n${OBJ}\n");
+    Put(GameDir(build, "commands") / "link.args", "${CXX}\nc++\n-o\n${OUT}\n${OBJECTS}\n");
+    Put(build.options.kit / "include/indirect_call_guard.h", "// invented\n");
+    Put(build.options.kit / "res/THIRD_PARTY_NOTICES.md", "invented notices\n");
+    fs::create_directories(build.options.kit / "res/fonts");
+    const fs::path source = build.work / "ppc/ppc_recomp.0.cpp", object = build.work / "obj/ppc_recomp.0.o";
+    Put(source, "// invented translation\n");
+    size_t compiles = 0, links = 0;
+    child = [&](const std::vector<std::string>& args, const RunOptions& run) {
+        if (args[2] == "-c") // the object is a copy of its source
+        {
+            ++compiles;
+            Put(run.cwd / args.back(), ReadText(run.cwd / args[3]));
+        }
+        else
+        {
+            ++links;
+            Put(build.exe, "invented game\n");
+        }
+        return 0;
+    };
+    auto install = [&] {
+        Compile(build);
+        Link(build);
+    };
+    install();
+    CHECK(compiles == 1 && links == 1);
+    install();
+    CHECK(compiles == 1 && links == 1); // up to date
+
+    // New bytes behind an old time: compiled and linked again.
+    const auto old = fs::last_write_time(object) - std::chrono::hours(1);
+    Put(source, "// changed translation\n");
+    fs::last_write_time(source, old);
+    install();
+    CHECK(compiles == 2 && links == 2 && ReadText(object) == "// changed translation\n");
+
+    // Another compiler at the same path (an Xcode update, a --toolchain): compiled and linked again.
+    build.compilerVersion = "synthetic compiler 2";
+    install();
+    CHECK(compiles == 3 && links == 3);
+    install();
+    CHECK(compiles == 3 && links == 3);
+    child = {};
+}
+
 int main(int argc, char** argv)
 {
     if (argc != 2)
@@ -1112,6 +1174,7 @@ int main(int argc, char** argv)
         TestWiiTranslation(root / "wii");
         TestWiiCompileLink(root / "wii-build");
         TestSharedHeaderPch(root / "pch");
+        TestContentKeys(root / "content-keys");
         TestAndroidLink(root / "android");
         fs::remove_all(root);
     }
