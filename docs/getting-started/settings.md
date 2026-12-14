@@ -338,8 +338,8 @@ Before it replaces or deletes a save (a slot the game deletes too), the runtime 
 paths (`00000002/Skylanders - Global Data/GLOBAL.DAT`). `<saves>` is `SSA/saves` (or `ARKEYAN_SAVE_DIR`), so the folder is
 `SSA/saves-backup`; `<time>` is `YYYYMMDD-HHMMSS` in local time, with `-2`, `-3`... when the same file changes twice in
 one second. Every backup logs one line: `[saves] backup 20261025-140322`. Two save files written in the same second
-share one backup folder. Rotation keeps the last 10 backups plus the newest one of each of the last 7 days; the rest is
-deleted when a new backup is made.
+share one backup folder. Rotation keeps the last 10 backups (`-10` is newer than `-9`) plus the newest one of each of
+the last 7 days; the rest is deleted when a new backup is made.
 
 While the game runs it holds `<saves>-backup/game.lock` with its process id. Arkeyan Launcher refuses to restore a backup
 over a running game; a marker a crash left behind is dropped once its process is gone. A restore first keeps the
