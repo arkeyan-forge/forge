@@ -50,6 +50,7 @@ set(ARKEYAN_RUNTIME_SOURCES
     loader.cpp
     platform/jmpbuf.cpp
     platform/timebase.cpp
+    host/pause.cpp
     ${ARKEYAN_PLATFORM_SOURCES}
     thread.cpp
     indirect_call_guard.cpp
@@ -382,6 +383,9 @@ target_include_directories(ArkeyanToyboxInPlayTest PRIVATE .)
 add_executable(ArkeyanToyboxRealCopyTest host/toybox/real_copy_test.cpp)
 target_include_directories(ArkeyanToyboxRealCopyTest PRIVATE .)
 
+# A guest clock through the Toy Box's pause (host/pause.h): ./ArkeyanPauseTest
+add_executable(ArkeyanPauseTest host/pause_test.cpp)
+target_include_directories(ArkeyanPauseTest PRIVATE .)
 # Which refusal a seat gives a card, for the toast and the seats a drag greys out (host/toybox/put_on.h): ./ArkeyanToyboxPutOnTest
 add_executable(ArkeyanToyboxPutOnTest host/toybox/put_on_test.cpp)
 target_include_directories(ArkeyanToyboxPutOnTest PRIVATE .)
@@ -1154,7 +1158,7 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Windows")
     target_include_directories(ArkeyanProgressTest PRIVATE .)
     target_link_libraries(ArkeyanProgressTest PRIVATE ArkeyanHostFiles ArkeyanXenonUtils fmt::fmt SDL3::SDL3-static)
 
-    add_executable(ArkeyanAchievementsKernelTest EXCLUDE_FROM_ALL kernel/xam_achievements_test.cpp kernel/xam_achievements.cpp kernel/objects.cpp
+    add_executable(ArkeyanAchievementsKernelTest EXCLUDE_FROM_ALL kernel/xam_achievements_test.cpp kernel/xam_achievements.cpp kernel/objects.cpp host/pause.cpp
         kernel/overlapped.cpp memory.cpp host/collection/achievements.cpp)
     target_include_directories(ArkeyanAchievementsKernelTest PRIVATE .)
     target_include_directories(ArkeyanAchievementsKernelTest SYSTEM PRIVATE ${ARKEYAN_PPC_DIR} ${ARKEYAN_XENON_UTILS}) # as ArkeyanRuntime's
@@ -1163,7 +1167,7 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Windows")
 
     # Host calls into the guest, thread memory over 2000 create/exit cycles, the dispatcher table; the game's code range,
     # no game code: ./ArkeyanGuestThreadTest
-    add_executable(ArkeyanGuestThreadTest EXCLUDE_FROM_ALL thread_test.cpp thread.cpp indirect_call_guard.cpp kernel/objects.cpp
+    add_executable(ArkeyanGuestThreadTest EXCLUDE_FROM_ALL thread_test.cpp thread.cpp indirect_call_guard.cpp kernel/objects.cpp host/pause.cpp
         memory.cpp ${ARKEYAN_PLATFORM_SOURCES})
     target_include_directories(ArkeyanGuestThreadTest PRIVATE .)
     target_include_directories(ArkeyanGuestThreadTest SYSTEM PRIVATE ${ARKEYAN_PPC_DIR} ${ARKEYAN_XENON_UTILS}) # as ArkeyanRuntime's

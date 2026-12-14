@@ -279,6 +279,7 @@ namespace toybox
         bool realPortal = false; // read-only seats from the traffic
         bool arriving = false; // the game brings a figure in (game::FigureArriving), set every frame
         int askedSeat = -1; // the seat the game's prompt asks for, -1: none; set every frame
+        int ownSeat = -1; // the opener's Skylander seat: a figure put there closes it (puton::Closes), -1: none
         // A real portal with virtual seats: its toys' seats read-only, the others as on the emulated one.
         bool mixed = false;
         // That portal keeps a copy of each real toy ([portal] keep_real_copies): no manual copy, the questions, the notice.

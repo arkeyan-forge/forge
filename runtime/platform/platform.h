@@ -76,6 +76,8 @@ void PlatformSetProcessAhead(bool ahead);
 
 // Frequency of the counter the translated mftb instruction reads (__rdtsc in ppc_context.h).
 uint64_t PlatformTimeBaseFrequency();
+// That counter, raw: the guest reads it through ppc_mftb (paused time taken out).
+uint64_t PlatformReadTimeBase();
 
 // Read-only file for positional reads, safe to use from several threads at once. -1 is never a valid file.
 using PlatformFile = intptr_t;

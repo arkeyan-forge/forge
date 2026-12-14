@@ -1019,6 +1019,8 @@ namespace
     // aspect=fill: the colour target whose copy the last swap presented (the game's frame, whatever its size: in the
     // later games the scene is 1280x720 too); its HUD draws are made smaller (ultrawide::HudInset). Compared only.
     const gpu::Texture* g_presentedTarget;
+    // The texture the last swap presented (its g_textures key; 0: black), shown again while the host pauses the game.
+    uint64_t g_presentedKey;
     // The last colour resolve into a texture, for the stall report: its frame, destination and source size.
     struct LastResolve
     {
@@ -3070,6 +3072,16 @@ namespace
     }
 }
 
+void PresentPausedGameFrame()
+{
+    {
+        std::lock_guard lock(g_mutex);
+        auto it = g_textures.find(g_presentedKey);
+        gpu::Present(it != g_textures.end() ? it->second.texture : nullptr);
+    }
+    SnapshotPresentedFrame();
+}
+
 #ifdef GAME_HOOK_D3DDevice_Swap
 PPC_FUNC_IMPL(GAME_IMP(D3DDevice_Swap));
 // D3DDevice_Swap(device, frontBufferTexture, ...): presents the texture the frame was resolved into.
@@ -3143,6 +3155,7 @@ PPC_FUNC(GAME_HOOK(D3DDevice_Swap))
             const gpu::Texture* presented = failedMovie ? nullptr : it->second.texture;
             if (!failedMovie)
                 g_presentedTarget = it->second.resolvedFrom;
+            g_presentedKey = failedMovie ? 0 : it->first;
             SetGameRendering(true);
             if (presented != nullptr)
                 DumpResolve(presented);

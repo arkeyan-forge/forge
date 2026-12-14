@@ -35,6 +35,14 @@ int main()
     const Half foreignFits[] = { { false, false, true } };
     CHECK(Check(false, true, false, foreignFits) == Refusal::CannotRead);
 
+    // Player 1 opened it (own seat 0): a Skylander there closes it; the other player's seat, a vehicle, trap or magic
+    // item seat (any other index) do not, nor does a Toy Box already closed (the wheel) or one opened by itself.
+    CHECK(Closes(true, 0, 0));
+    CHECK(!Closes(true, 1, 0));
+    CHECK(!Closes(true, 4, 0));
+    CHECK(!Closes(false, 0, 0));
+    CHECK(!Closes(true, 0, -1));
+
     // A swapper: either half refuses it, the first refusal found wins.
     const Half swapperBottomBusy[] = { fits, { true, true, true } };
     CHECK(Check(false, true, false, swapperBottomBusy) == Refusal::Busy);

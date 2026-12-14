@@ -46,4 +46,8 @@ namespace toybox::puton
         }
         return Refusal::None;
     }
+
+    // A figure put on the seat of the player who opened the Toy Box (`ownSeat`, -1: none) closes it, and the game paused
+    // under it goes on; any other seat leaves it open.
+    inline bool Closes(bool open, int seat, int ownSeat) { return open && ownSeat >= 0 && seat == ownSeat; }
 }

@@ -22,8 +22,8 @@ behaviour of the old single menu is kept: the same settings, keys, saved values,
 | **View + Start** on a pad by default (`[input] pad_menu`; View alone is the default wheel, View + Y the Toy Box; Start is kept from the game while View is down) | The configured combination again, or B |
 
 Inside the Toy Box F3 stays its "View" key (the search); the menu opens from the game, not from the Toy Box's screens. While
-the menu is open no input reaches the game from that pad (as for the Toy Box and the wheel; the game keeps running behind it:
-the runtime has no pause, and the Toy Box does not pause either).
+the menu is open no input reaches the game from that pad (as for the Toy Box and the wheel; the game keeps running behind it,
+while the Toy Box itself pauses it offline: [toybox_ux.md](toybox_ux.md#pause)).
 
 **The panel** (`Screen::Menu`, `DrawMenu`, `Model::MainRows`): the game's name (Bungee, in its accent) with "Arkeyan ·
 <version>" under it and the player's profile (`ARKEYAN_PLAYER_NAME` and its picture, else the initials; [profiles.md](profiles.md))

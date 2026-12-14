@@ -746,6 +746,22 @@ When the game asks for a figure (`[portal] toybox_auto_open`, on by default, emu
 that player's seat and closes when the prompt goes away. Delete (or X, then A) takes a figure off a seat, Delete on a
 card takes that figure off its seat, the Figure page has a "Take off" line. [portal.md](portal.md).
 
+### Pause
+
+Offline, the Toy Box drawn over the game pauses it while the player picks a figure (opened with a key, a pad combination
+or touch), always, with no setting; closing it resumes the game. It does not pause while the game asks for a figure
+(its "place a Skylander" prompt, whoever opened the Toy Box): the game is already waiting, its portal sounds go on, and
+in co-op the other player keeps playing. Online never pauses, nor do the F3 menu's pages or the launcher's Toy Box
+window (the link). A figure put on the Skylander seat of the player who opened it (the prompt's player when the prompt
+opened it) closes it (`puton::Closes`, `Model::ownSeat`); a vehicle, trap, magic item or the other player's seat leaves
+it open.
+
+`host/pause.h`: the host loop sets the pause each frame (`ToyboxPausesGame()`). While it is set, the interrupt thread
+delivers no vertical blank (graphics interrupts still go through), the audio driver calls no client and outputs
+silence, and the guest's clocks stand still: `ppc_mftb`, `KeQuerySystemTime` and the timestamp bundle read the raw time
+less the time spent paused (`hostpause::Clock`, `ArkeyanPauseTest`), so the first frame after a resume sees no long
+step. The log says `[pause] the game is paused` and `[pause] the game resumes`.
+
 ### Swapping without an empty portal (0.9.6, issue #40)
 
 The wheel, the in-game Toy Box and the window's link `put` all use `Model::PutOn`; player swaps use `SwapPlayers`.
