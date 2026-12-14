@@ -446,7 +446,8 @@ ends the session after fifteen seconds. Normal play adds no frame logs or frame 
 `ARKEYAN_NETPLAY_DETERMINISTIC=1`, `ARKEYAN_NETPLAY_DELIVERY=frame` and `ARKEYAN_NETPLAY_SCHEDULE=cooperative`.
 The hello checks session protocol version, game id, the decrypted/decompressed executable image's SHA-256
 (using the same `Sha256Hex` as the loader), runtime version, OS/CPU and FPS limit. Each side supplies a fresh
-128-bit nonce. A mismatch is reported on both sides as `[netplay] session refused: <reason>`.
+128-bit nonce from the system's cryptographic generator (`host/secure_random.h`: `BCryptGenRandom` on Windows,
+`arc4random_buf` on macOS and Android, `getrandom` on Linux); without one the session is refused. A mismatch is reported on both sides as `[netplay] session refused: <reason>`.
 A hello whose tag fails (another password) gets a refusal back while the host has no peer: a Refused packet (type 12,
 8 zero bytes) tagged with the joiner's own nonce as the key, so it holds nothing from the password, cannot be checked
 against a guess offline, and is smaller than the hello. The joiner ends with `password` after ten of them (about 100 ms;

@@ -17,10 +17,10 @@
 #include "game.h"
 #include "vfs.h"
 #include <image.h>
-#include <random>
 #include "host/env.h"
 #include "host/launcher.h"
 #include "host/profiles.h"
+#include "host/secure_random.h"
 #include "host/log.h"
 #include "platform/platform.h"
 #include "memory.h"
@@ -458,9 +458,12 @@ namespace netplay
                     SessionConfig config;
                     config.hello = MakeHello(g_gameInfo.id, Sha256Hex({ image.data.get(), size_t(image.size) }),
                         ARKEYAN_VERSION, PlatformName(), FrameRateLimit(), Network().crossPlatform, Network().host);
-                    std::random_device random;
-                    for (auto& byte : config.hello.nonce)
-                        byte = uint8_t(random());
+                    if (!securerandom::Fill(config.hello.nonce))
+                    {
+                        SessionRefuse("no secure random bytes from the system");
+                        g_probe.store(this, std::memory_order_release);
+                        return;
+                    }
                     config.password = Network().password;
                     config.delay = Network().delay;
                     // A lost connection holds both games and resumes on its own; after a minute the player decides.

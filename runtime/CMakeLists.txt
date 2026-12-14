@@ -1226,11 +1226,12 @@ set_property(SOURCE main.cpp host/log.cpp host/portal.cpp host/portal_mixed.cpp 
     kernel/xam_achievements.cpp kernel/xam_achievements_test.cpp kernel/xam_content.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     ARKEYAN_GAME_ID="${ARKEYAN_GAME}")
 
-add_library(ArkeyanNetplayTransport STATIC netplay/chacha20.cpp netplay/protocol.cpp netplay/session.cpp netplay/socket.cpp)
+add_library(ArkeyanNetplayTransport STATIC netplay/chacha20.cpp netplay/protocol.cpp netplay/session.cpp netplay/socket.cpp
+    host/secure_random.cpp)
 target_include_directories(ArkeyanNetplayTransport PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ArkeyanNetplayTransport PUBLIC ArkeyanNetplay)
 if(WIN32)
-    target_link_libraries(ArkeyanNetplayTransport PUBLIC ws2_32)
+    target_link_libraries(ArkeyanNetplayTransport PUBLIC ws2_32 bcrypt) # bcrypt: host/secure_random.cpp
 endif()
 arkeyan_quality(ArkeyanNetplayTransport)
 target_link_libraries(ArkeyanRuntime PRIVATE ArkeyanNetplayTransport)
@@ -1242,7 +1243,9 @@ if(WIN32)
     target_link_libraries(ArkeyanNetplaySessionTest PRIVATE winmm) # timeBeginPeriod
     target_compile_definitions(ArkeyanNetplaySessionTest PRIVATE _WIN32_WINNT=0x0A00) # SetProcessInformation
 endif()
-arkeyan_add_tests(ArkeyanNetplayProtocolTest ArkeyanNetplaySessionTest)
+add_executable(ArkeyanSecureRandomTest host/secure_random_test.cpp)
+target_link_libraries(ArkeyanSecureRandomTest PRIVATE ArkeyanNetplayTransport)
+arkeyan_add_tests(ArkeyanNetplayProtocolTest ArkeyanNetplaySessionTest ArkeyanSecureRandomTest)
 # Its sessions play in real time over simulated links (long round trips, a slow uplink, loss bursts).
 set_tests_properties(ArkeyanNetplaySessionTest PROPERTIES TIMEOUT 240)
 
