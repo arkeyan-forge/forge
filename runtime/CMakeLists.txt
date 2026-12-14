@@ -530,6 +530,10 @@ target_include_directories(ArkeyanRangeHashTest PRIVATE . ${CMAKE_SOURCE_DIR}/th
 add_executable(ArkeyanIndexConvertTest gpu/index_convert_test.cpp)
 target_include_directories(ArkeyanIndexConvertTest PRIVATE .)
 
+# The frame's wait for pipelines built in the background: ./ArkeyanPipelineWaitTest
+add_executable(ArkeyanPipelineWaitTest gpu/pipeline_wait_test.cpp)
+target_include_directories(ArkeyanPipelineWaitTest PRIVATE .)
+
 # 16-bit vertex component pairs back in order after the 32-bit swap: ./ArkeyanVertexPairsTest
 add_executable(ArkeyanVertexPairsTest d3d/vertex_pairs_test.cpp)
 target_include_directories(ArkeyanVertexPairsTest PRIVATE .)
