@@ -2,6 +2,7 @@
 // claim against a cancel. Synthetic kinds and a scratch folder under the test's working directory.
 #include "host/collection/chests.h"
 #include "host/collection/save_backup.h"
+#include <algorithm>
 #include <cstdio>
 #include <string_view>
 
@@ -92,7 +93,8 @@ namespace
         const chests::Status pile{ 1, { 2, 0, 1 }, 0 };
         CHECK(files.WriteStatus(pile, Kinds));
         CHECK(savebackup::ReadFile(status) == chests::FormatStatus(pile, Kinds));
-        CHECK(!fs::exists(savebackup::TempPath(status)));
+        CHECK(std::none_of(fs::directory_iterator(folder), fs::directory_iterator(),
+            [](const fs::directory_entry& entry) { return entry.path().extension() == ".savetmp"; }));
         CHECK(!files.WriteStatus(pile, Kinds));
         CHECK(files.WriteStatus({ 1, { 3, 0, 1 }, 0 }, Kinds));
 

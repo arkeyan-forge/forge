@@ -1,6 +1,7 @@
 #include "save_backup.h"
 #include "datadir.h"
 #include <algorithm>
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
@@ -18,6 +19,8 @@
 #endif
 #include <fcntl.h>
 #include <io.h>
+#include <process.h>
+#include <sys/stat.h>
 #include <windows.h>
 #undef ReplaceFile // windows.h would rename savebackup::ReplaceFile: callers without it could not link
 #else
@@ -152,11 +155,30 @@ namespace savebackup
 
     // --- Atomic files ------------------------------------------------------------------------------------------------
 
-    fs::path TempPath(const fs::path& target)
+    fs::path CreateTemp(const fs::path& target)
     {
-        fs::path name = target.filename();
-        name += ".savetmp";
-        return target.parent_path() / name;
+        // Each writer its own name: two writes of one file at once never delete or fill each other's temporary.
+        static std::atomic<unsigned> serial{ 0 };
+        for (int attempt = 0; attempt < 100; attempt++)
+        {
+            fs::path name = target.filename();
+#if defined(_WIN32)
+            name += "." + std::to_string(_getpid()) + "." + std::to_string(serial++) + ".savetmp";
+            const fs::path temp = target.parent_path() / name;
+            const int fd = _wopen(temp.c_str(), _O_WRONLY | _O_CREAT | _O_EXCL | _O_BINARY, _S_IREAD | _S_IWRITE);
+            if (fd >= 0 && _close(fd) == 0)
+                return temp;
+#else
+            name += "." + std::to_string(getpid()) + "." + std::to_string(serial++) + ".savetmp";
+            const fs::path temp = target.parent_path() / name;
+            const int fd = ::open(temp.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
+            if (fd >= 0 && ::close(fd) == 0)
+                return temp;
+#endif
+            if (fd >= 0 || errno != EEXIST)
+                return {};
+        }
+        return {};
     }
 
 #if !defined(_WIN32)
@@ -243,12 +265,16 @@ namespace savebackup
     {
         std::error_code error;
         fs::create_directories(target.parent_path(), error);
-        fs::path temp = TempPath(target);
-        fs::remove(temp, error); // a link left in its place: the write below must not follow it
+        const fs::path temp = CreateTemp(target);
+        if (temp.empty())
+            return false;
         {
             std::ofstream out(temp, std::ios::binary | std::ios::trunc);
             if (!out)
+            {
+                fs::remove(temp, error);
                 return false;
+            }
             out.write(static_cast<const char*>(data), std::streamsize(size));
             out.close();
             if (out.fail())
@@ -285,10 +311,9 @@ namespace savebackup
     bool CopyFileAtomic(const fs::path& from, const fs::path& to)
     {
         std::error_code error;
-        fs::path temp = TempPath(to);
         fs::create_directories(to.parent_path(), error);
-        fs::remove(temp, error); // as in WriteFileAtomic
-        if (!WriteStream(from, temp))
+        const fs::path temp = CreateTemp(to);
+        if (temp.empty() || !WriteStream(from, temp))
         {
             fs::remove(temp, error);
             return false;
@@ -528,7 +553,7 @@ namespace savebackup
             return commit;
         }
         const fs::path saves = Resolve(saveDir);
-        // The new version is never deleted: kept where neither the next write (TempPath) nor Rotate removes it.
+        // The new version is never deleted: kept where neither the next start (SetGameRunning) nor Rotate removes it.
         auto keep = [&](const std::string& why) {
             fs::path relative;
             if (!saves.empty() && RelativeUnder(target, saves, relative))
@@ -549,7 +574,7 @@ namespace savebackup
                     break;
                 }
             }
-            commit.error = why + "; the new version is left in " + temp.string() + " until the next save";
+            commit.error = why + "; the new version is left in " + temp.string() + " until the game starts again";
             return commit;
         };
         if (!SyncFile(temp))
@@ -648,6 +673,17 @@ namespace savebackup
             return ClearGameRunning(std::strtol(text, nullptr, 10), saveDir);
         fs::create_directories(lock.parent_path(), error);
         WriteFileAtomic(lock, text, std::strlen(text));
+        // Each temporary has a name of its own, so no later write replaces one a crash left; one written in the last
+        // minute may be another program's write in flight.
+        const auto old = fs::file_time_type::clock::now() - std::chrono::minutes(1);
+        for (fs::recursive_directory_iterator it(Resolve(saveDir), error), end; !error && it != end;
+            it.increment(error))
+        {
+            std::error_code fileError;
+            if (it->path().extension() == ".savetmp" && it->is_regular_file(fileError) &&
+                it->last_write_time(fileError) < old && !fileError)
+                fs::remove(it->path(), fileError);
+        }
     }
 
     void ClearGameRunning(long pid, const fs::path& saveDir)

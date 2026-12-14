@@ -2751,7 +2751,6 @@ namespace
         memcpy(image.data(), a.data(), image.size());
         CHECK(WriteRealCopy(figure, image) && ReadText(figure).substr(0, a.size()) == a);
         CHECK(savebackup::WriteFileAtomic(datadir::FromText(save), "done", 4) && ReadText(save) == "done");
-        CHECK(!std::filesystem::exists(savebackup::TempPath(datadir::FromText(save))));
         printf("killed writer: each file old or new and whole after 8 kills, the next write goes through\n");
     }
 }

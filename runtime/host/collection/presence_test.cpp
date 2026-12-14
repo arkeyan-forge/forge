@@ -3,6 +3,7 @@
 #include "host/collection/save_backup.h"
 #include "host/toybox_remote.h"
 #include "game.h"
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -57,33 +58,49 @@ namespace
         std::ifstream m_open;
     };
 
+    bool NoTemp(const fs::path& folder)
+    {
+        return std::none_of(fs::directory_iterator(folder), fs::directory_iterator(),
+            [](const fs::directory_entry& entry) { return entry.path().extension() == ".savetmp"; });
+    }
+
+    // A write into `folder` that fails: a file stands where the folder was; the folder is put back after.
+    template <typename Write>
+    void WithFolderGone(const fs::path& folder, Write write)
+    {
+        fs::path aside = folder;
+        aside += "-aside";
+        fs::rename(folder, aside);
+        std::ofstream(folder) << "synthetic";
+        write();
+        fs::remove(folder);
+        fs::rename(aside, folder);
+    }
+
     void WriterChecks(const fs::path& folder)
     {
         presence::Writer writer(folder);
         presence::State state;
         const fs::path file = folder / "presence.txt";
-        const fs::path temp = savebackup::TempPath(file);
         CHECK(writer.Write(state));
         const std::string initial = "level=\nmenu=1\nplayers=1\n";
         CHECK(savebackup::ReadFile(file) == initial);
-        CHECK(!fs::exists(temp));
+        CHECK(NoTemp(folder));
 
         OldInode previous(file, folder / "previous.txt");
         state = { "test_zone\\test_stage", false, 2 };
         CHECK(writer.Write(state));
         CHECK(savebackup::ReadFile(file) == "level=test_zone\\test_stage\nmenu=0\nplayers=2\n");
         CHECK(previous.Read() == initial);
-        CHECK(!fs::exists(temp));
+        CHECK(NoTemp(folder));
 
-        // A no-op must neither rename the target nor even touch the temporary sibling.
+        // A no-op must neither rename the target nor write a temporary.
         const auto stamp = fs::file_time_type::clock::now() - std::chrono::hours(24);
         fs::last_write_time(file, stamp);
         const auto savedStamp = fs::last_write_time(file);
-        std::ofstream(temp, std::ios::binary) << "untouched";
         CHECK(!writer.Write(state));
         CHECK(fs::last_write_time(file) == savedStamp);
-        CHECK(savebackup::ReadFile(temp) == "untouched");
-        fs::remove(temp);
+        CHECK(NoTemp(folder));
 
         state.players = 1;
         CHECK(writer.Write(state));
@@ -92,17 +109,14 @@ namespace
         CHECK(writer.Write(state));
         CHECK(savebackup::ReadFile(file) == "level=test_zone\\test_stage\nmenu=1\nplayers=1\n");
 
-        // An unwritable temporary sibling preserves the current file and does not cache the failed state.
+        // A failed write preserves the current file and does not cache the failed state.
         const std::string beforeFailure = savebackup::ReadFile(file);
-        fs::create_directory(temp);
-        std::ofstream(temp / "blocker") << "synthetic";
         state.level = "test_next";
-        CHECK(!writer.Write(state));
+        WithFolderGone(folder, [&] { CHECK(!writer.Write(state)); });
         CHECK(savebackup::ReadFile(file) == beforeFailure);
-        fs::remove_all(temp);
         CHECK(writer.Write(state));
         CHECK(savebackup::ReadFile(file) == "level=test_next\nmenu=1\nplayers=1\n");
-        CHECK(!fs::exists(temp));
+        CHECK(NoTemp(folder));
 
         CHECK(!writer.Write({ "test\nmenu=0", false, 1 }));
         CHECK(!writer.Write({ "test\rplayers=2", false, 1 }));
@@ -216,13 +230,9 @@ namespace
         CHECK(!writer.Write(state));
         CHECK(fs::last_write_time(file) == stamp);
 
-        const fs::path temp = savebackup::TempPath(file);
-        fs::create_directory(temp);
-        std::ofstream(temp / "blocker") << "synthetic";
         state.toy->variant = 65535;
-        CHECK(!writer.Write(state));
+        WithFolderGone(folder, [&] { CHECK(!writer.Write(state)); });
         CHECK(savebackup::ReadFile(file) == "level=test\nmenu=0\nplayers=1\ntoy=42\nvariant=0\ntoylevel=1\n");
-        fs::remove_all(temp);
         CHECK(writer.Write(state));
         CHECK(savebackup::ReadFile(file) == "level=test\nmenu=0\nplayers=1\ntoy=42\nvariant=65535\ntoylevel=1\n");
         state.toy->level = -1;
