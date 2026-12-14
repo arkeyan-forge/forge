@@ -462,15 +462,12 @@ namespace
         {
             // A save is written through a temporary in its own folder, synced and renamed over the old file when the
             // handle closes: a write that is interrupted leaves the old save untouched (save_backup.h).
-            fs::path temp = savebackup::TempPath(path);
-            if (truncate || !exists)
+            const fs::path temp = savebackup::CreateTemp(path);
+            if (temp.empty())
+                return StatusAccessDenied;
+            if (exists && !truncate && !savebackup::CopyFileAtomic(path, temp))
             {
-                std::ofstream create(temp, std::ios::binary | std::ios::trunc);
-                if (!create)
-                    return StatusAccessDenied;
-            }
-            else if (!savebackup::CopyFileAtomic(path, temp))
-            {
+                fs::remove(temp, error);
                 return StatusAccessDenied;
             }
             file.tempPath = temp;

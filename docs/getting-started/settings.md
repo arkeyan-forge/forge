@@ -323,15 +323,16 @@ Before 0.3.1 the data was spread over several folders, and until 0.10.0 the root
 
 ## Saves and their backups
 
-A save file is never written in place. `kernel/files.cpp` writes it to `<name>.savetmp` in the same folder, flushes
-that to the disk (`fsync`), and when the handle closes renames it over the save (Windows:
-`MoveFileExW(..., MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`). A crash, a power loss or a kill during a save
-therefore leaves the previous save exactly as it was: a half-written file can never be seen, and a save whose bytes
-did not change is not rewritten. On Windows another program (an antivirus, a backup or sync tool) can hold the old save
-open so that it cannot be replaced: the rename is tried again for 5 seconds. If the save still cannot be replaced, the
-old one stays and the new one is kept in `<saves>-backup/unsaved/<time>/`, under the same relative path; the log line
-names it (`[saves] <file>: could not replace ...; the new version is kept in ...`), and copying it over the save by
-hand restores it.
+A save file is never written in place. `kernel/files.cpp` writes it to a temporary of its own in the same folder,
+`<name>.<process id>.<n>.savetmp`, created only if no file has that name (two writers of one save never share one, and a
+link left there is never followed), flushes that to the disk (`fsync`), and when the handle closes renames it over the
+save (Windows: `MoveFileExW(..., MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`). A crash, a power loss or a kill
+during a save therefore leaves the previous save exactly as it was: a half-written file can never be seen, and a save
+whose bytes did not change is not rewritten. On Windows another program (an antivirus, a backup or sync tool) can hold
+the old save open so that it cannot be replaced: the rename is tried again for 5 seconds. If the save still cannot be
+replaced, the old one stays and the new one is kept in `<saves>-backup/unsaved/<time>/`, under the same relative path;
+the log line names it (`[saves] <file>: could not replace ...; the new version is kept in ...`), and copying it over the
+save by hand restores it. A temporary that a crash left behind is deleted when the game starts again.
 
 Before it replaces or deletes a save (a slot the game deletes too), the runtime keeps the previous version in `<saves>-backup/<time>/` with the same relative
 paths (`00000002/Skylanders - Global Data/GLOBAL.DAT`). `<saves>` is `SSA/saves` (or `ARKEYAN_SAVE_DIR`), so the folder is

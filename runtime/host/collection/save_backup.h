@@ -13,9 +13,9 @@
 //
 // <time> is "YYYYMMDD-HHMMSS" in local time, with "-2", "-3"... when the same file changes twice in one second.
 //
-// Writing: the game writes a save file through TempPath(target), syncs it there and calls CommitFile(), which keeps the
-// old file as a backup and renames the temporary over it. A write that is interrupted (crash, power loss, kill) leaves
-// the old file exactly as it was; a half-written save can never be seen.
+// Writing: the game writes a save file through CreateTemp(target), syncs it there and calls CommitFile(), which keeps
+// the old file as a backup and renames the temporary over it. A write that is interrupted (crash, power loss, kill)
+// leaves the old file exactly as it was; a half-written save can never be seen.
 //
 // Backups: the last 10, plus the newest one of each of the last 7 days (Rotate), and one log line per backup
 // ("[saves] backup <time>") printed by the caller.
@@ -41,8 +41,10 @@ namespace savebackup
 
     // --- Atomic files ------------------------------------------------------------------------------------------------
     //
-    // The temporary sibling of `target`, in the same folder (a rename never crosses volumes).
-    std::filesystem::path TempPath(const std::filesystem::path& target);
+    // A new, empty temporary sibling of `target`, "<name>.<pid>.<n>.savetmp" in the same folder (a rename never crosses
+    // volumes), created by this call alone: another writer's temporary, a stale one or a link is never opened. Empty
+    // when it cannot be created.
+    std::filesystem::path CreateTemp(const std::filesystem::path& target);
     // Flushes `file` to the disk (fsync, F_FULLFSYNC on macOS; _commit on Windows).
     bool SyncFile(const std::filesystem::path& file);
     // The parent folder's entry for `file` goes to the disk too (POSIX; a no-op on Windows, where the rename is
@@ -137,7 +139,8 @@ namespace savebackup
 
     // The marker of a running game: <saves>-backup/game.lock with its process id. GameRunning() also drops a marker
     // whose process is gone (a crash), and a missing marker, or one unreadable for 10 s, is not running.
-    // SetGameRunning(true) writes the current process, false removes the marker only when it is this process's.
+    // SetGameRunning(true) writes the current process and deletes the temporaries a crash left in the saves (unchanged
+    // for a minute); false removes the marker only when it is this process's.
     bool GameRunning(const std::filesystem::path& saveDir = {});
     void SetGameRunning(bool running, const std::filesystem::path& saveDir = {});
     // Removes the marker if process `pid` wrote it: the launcher, once the game it started has ended (a crash leaves the
