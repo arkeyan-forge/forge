@@ -63,6 +63,18 @@ int main()
     Expect(DataHome(nullptr, true, nullptr, true, internal) == internal, "no shared storage");
     Expect(DataHome("", true, "", true, nullptr).empty(), "nothing");
 
+    using androiddevice::LastExitLine;
+    Expect(LastExitLine("3;9;5800000;6100000;2026-12-13 10:59:12;") ==
+               "last exit: low memory, status 9, pss 5664 MB, rss 5957 MB, at 2026-12-13 10:59:12",
+        "a low memory kill");
+    Expect(LastExitLine("5;11;100;2048;2026-12-13 11:00:00;crash; in libgame") ==
+               "last exit: crash native, status 11, pss 0 MB, rss 2 MB, at 2026-12-13 11:00:00 (crash; in libgame)",
+        "the description keeps its semicolons");
+    Expect(LastExitLine("99;0;0;0;t;") == "last exit: reason 99, status 0, pss 0 MB, rss 0 MB, at t",
+        "a reason newer than the list");
+    Expect(LastExitLine(nullptr).empty() && LastExitLine("").empty() && LastExitLine("3;9").empty(),
+        "nothing or a cut value: no line");
+
     if (g_failures == 0)
         printf("ArkeyanAndroidDeviceTest: all passed\n");
     return g_failures == 0 ? 0 : 1;
