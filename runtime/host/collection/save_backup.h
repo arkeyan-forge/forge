@@ -49,8 +49,9 @@ namespace savebackup
     // MOVEFILE_WRITE_THROUGH).
     bool SyncFolder(const std::filesystem::path& folder);
     // Renames `temp` over `target`, replacing it (MoveFileExW with MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH
-    // on Windows, tried again for 5 s while another program holds `target` open without delete sharing).
-    bool ReplaceFile(const std::filesystem::path& temp, const std::filesystem::path& target);
+    // on Windows, tried again for 5 s while another program holds `target` open without delete sharing). True once the
+    // rename is done, even when the folder sync after it fails (POSIX): `synced` then says false.
+    bool ReplaceFile(const std::filesystem::path& temp, const std::filesystem::path& target, bool* synced = nullptr);
     // Writes `size` bytes to `target` atomically: a temporary sibling, synced, then renamed over it.
     bool WriteFileAtomic(const std::filesystem::path& target, const void* data, std::size_t size);
     // Copies `from` over `to` atomically (same temporary + rename).
@@ -99,7 +100,7 @@ namespace savebackup
         bool ok = false;
         bool backedUp = false; // the previous version went to <saves>-backup/<backupStamp>
         std::string backupStamp;
-        std::string error;
+        std::string error; // also set when `ok`: saved, but the folder sync after the rename failed
     };
     // Puts `temp` in place of `target`: syncs it, keeps the old target as a backup when its bytes differ, then renames.
     // An identical `temp` is dropped without a rename or a backup. On a failure `target` is left as it was and `temp`

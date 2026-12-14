@@ -340,6 +340,10 @@ one second. Every backup logs one line: `[saves] backup 20261025-140322`. Two sa
 share one backup folder. Rotation keeps the last 10 backups plus the newest one of each of the last 7 days; the rest is
 deleted when a new backup is made.
 
+On macOS and Linux the save's folder is synced too after the rename, so that the new name survives a power cut. When only
+that sync fails, the new save is already in place and counts as written (no `unsaved/` copy); the log says
+`[saves] <file>: saved, but its folder could not be synced ...`.
+
 While the game runs it holds `<saves>-backup/game.lock` with its process id. Arkeyan Launcher refuses to restore a backup
 over a running game; a marker a crash left behind is dropped once its process is gone. A restore first keeps the
 current saves in a backup folder of their own; when one of them cannot be copied (a full disk, an unreadable file or

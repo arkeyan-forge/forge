@@ -210,7 +210,21 @@ namespace
         fs::permissions(folder, fs::perms::owner_all, fs::perm_options::replace);
         CHECK(!refused.ok && !refused.error.empty() && refused.files == 0);
         CHECK(Read(global) == "global changed" && Read(slot) == "slot changed");
+
+        // A folder a file can be renamed into but that cannot be opened to sync it: the save is in place, not failed.
+        const fs::path temp = folder / "SLOT.DAT.new";
+        Write(temp, "slot synced late");
+        fs::permissions(folder, fs::perms::owner_write | fs::perms::owner_exec, fs::perm_options::replace);
+        const Commit late = CommitFile(temp, slot, saves);
+        const bool written = WriteFileAtomic(folder / "OTHER.DAT", "other", 5);
+        fs::permissions(folder, fs::perms::owner_all, fs::perm_options::replace);
+        CHECK(late.ok && late.backedUp && !late.error.empty() && written);
+        CHECK(Read(slot) == "slot synced late" && !fs::exists(temp) && Read(folder / "OTHER.DAT") == "other");
+        CHECK(Read(BackupRoot(saves) / late.backupStamp / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT") ==
+              "slot changed");
+        CHECK(!fs::exists(BackupRoot(saves) / "unsaved"));
         printf("Safety: a restore whose safety copy failed overwrites nothing\n");
+        printf("Safety: a save renamed into a folder that cannot be synced is reported saved\n");
     }
 #endif
 
