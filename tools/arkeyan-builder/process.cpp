@@ -108,6 +108,9 @@ static void AppendQuoted(std::wstring& line, const std::wstring& arg)
 int Run(const std::vector<std::string>& args, const RunOptions& options)
 {
     g_startError = 0;
+    // No modal error box with no one to answer it: a bad program would block CreateProcessW, a child's missing DLL or
+    // crash would block the child (they inherit this mode).
+    SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
     std::wstring commandLine;
     for (const std::string& arg : args)
         AppendQuoted(commandLine, Widen(arg));
