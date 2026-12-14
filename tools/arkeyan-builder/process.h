@@ -18,10 +18,14 @@ struct RunOptions
     std::function<bool()> poll;
 };
 
-// Exit code, or -1 when the program could not be started.
+// Exit code, or -1 when the program could not be started or waited for. A kill ends what the child started too: each
+// child leads a process group of its own (Windows: a job of its own).
 int Run(const std::vector<std::string>& args, const RunOptions& options = {});
-// Why the last Run could not start its program: the Windows error, 0 when it started and on other systems.
+// Why this thread's last Run returned -1: errno, or the Windows error; 0 when it did not.
 unsigned long RunStartError();
+// From then on SIGTERM, SIGINT and SIGHUP kill every running child with what it started, then end this process with
+// exit code 128 + the signal. Nothing to do on Windows (a job ends its children; Ctrl+C reaches them).
+void StopChildrenOnSignal();
 
 // Sets (or, with an empty value, removes) a variable of this process; children inherit it.
 void SetEnv(const char* name, const std::string& value);
