@@ -652,6 +652,7 @@ namespace
         CHECK(Read(made, figure) && figure.DisplayName() == "Air Angel Crystal" && !HasProgress(figure) &&
               figure.state == figures::AreaState::Blank && LevelText(figure, "imaginators") == "Ready to create" &&
               LevelText(figure, "imaginators", true) == "À créer");
+        CHECK(CreationName(figure).empty() && CardName({ &figure, nullptr }) == "Air Angel Crystal");
         CHECK(BattleClassText(4) == "Ninja" && BattleClassText(1, true) == "Chevalier" && BattleClassText(11).empty());
         // Its first creation, then an edit: the class and the level show on the card.
         figures::CrystalStats creation;
@@ -662,6 +663,26 @@ namespace
         CHECK(WriteCrystal(made, creation, &why) && Read(made, figure) && figure.state == figures::AreaState::Valid &&
               figure.level == 5 && LevelText(figure, "imaginators") == "Virtual · Sorcerer · Level 5" &&
               figures::NicknameUtf8(figure.stats) == "ZAPPER");
+        // Its creation's name first, so crystals of one element do not all read and sort alike.
+        CHECK(CreationName(figure) == "ZAPPER (Air Angel Crystal)" &&
+              CardName({ &figure, nullptr }) == "ZAPPER (Air Angel Crystal)");
+        // The game's portrait of the creation, kept by the serial; a remade one replaces it.
+        CHECK(figure.serial.size() == 8 && CreationPicturePath(figure).empty());
+        Image portrait{ 2, 2, { 0xFF0000FF, 0xFF00FF00, 0xFFFF0000, 0xFFFFFFFF } };
+        CHECK(SaveCreationPicture(figure, portrait));
+        std::string first = CreationPicturePath(figure);
+        CHECK(!first.empty() && LoadPng(first).rgba == portrait.rgba);
+        portrait.rgba[0] = 0xFF000000;
+        CHECK(SaveCreationPicture(figure, portrait));
+        std::string second = CreationPicturePath(figure);
+        CHECK(!second.empty() && second != first && !std::filesystem::exists(first) &&
+              LoadPng(second).rgba == portrait.rgba);
+        Figure notCrystal = figure;
+        notCrystal.toy = vehicle;
+        CHECK(!SaveCreationPicture(notCrystal, portrait) && CreationPicturePath(notCrystal).empty());
+        figure.label = "Mine";
+        CHECK(CreationName(figure).empty() && CardName({ &figure, nullptr }) == "Mine");
+        figure.label.clear();
         figures::CrystalStats back;
         CHECK(ReadCrystal(made, back) == figures::AreaState::Valid && back.hasRecipe && back.battleClass == 7);
         back.experience = figures::CrystalLevelExperience(42);

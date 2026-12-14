@@ -176,7 +176,11 @@ file name) on **both** halves in `collection.json`.
   itself or the swapper's **top** (it stands for the card: picture, label, favourite, last use, level), `Card::second` the
   bottom (null for any other figure). `CardName` is the top's label if the player gave one, else the swapper's name when
   both halves are the same swapper (`Wash Buckler`), else the mixed swapper's name as the game gives it (`SwapperName`:
-  `Nitro Magna Charge` over `Boom Jet` is `Nitro Magna Jet`); `CardLevelText` is the top's
+  `Nitro Magna Charge` over `Boom Jet` is `Nitro Magna Jet`); a made creation crystal without a label reads by its
+  creation's name first (`CreationName`: `Zapper (Air Angel Crystal)`), in the Toy Box and the launcher, and its name
+  sort and character key follow it; its picture is the game's HUD portrait of the creation once the game made one
+  (`CreationPicturePath`: `creations/<serial>-<time>.png` in the collection, a new name each time it is remade, so a
+  cache keyed by the path sees the change; `SaveCreationPicture`); `CardLevelText` is the top's
   `LevelText` (a figure with a category title has it first: `Giant · Level 15`, `Trap Master · Level 20`,
   `Swapper · ...`, `SuperCharger`, `Sensei`, `Mini`: `CategoryTitle`); `Card::Busy()` is true when either half is in use; `Card::Halves()` is what goes on the portal and what
   Delete and Export apply to. `Group()` shows a linked pair once (as its top: the bottom's index is left out of the

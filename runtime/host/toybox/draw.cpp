@@ -583,9 +583,21 @@ namespace toybox
         };
         std::map<std::string, CornerIcon> g_cornerIcons; // the corner icons' files, by "e<element>" / "t<type>"
 
-        // `villain`: the one a trap holds (collection::TrapPicture), 0 for any other figure.
-        const collection::Image& IconOf(const Toy* toy, VariantKind kind, uint16_t variant, uint16_t villain = 0)
+        std::map<std::string, collection::Image> g_creationIcons; // by collection::CreationPicturePath
+
+        // `villain`: the one a trap holds (collection::TrapPicture), 0 for any other figure; `picture`: a creation's
+        // own (collection::CreationPicturePath), "" for the toy's.
+        const collection::Image& IconOf(
+            const Toy* toy, VariantKind kind, uint16_t variant, uint16_t villain = 0, const std::string& picture = {})
         {
+            if (!picture.empty())
+            {
+                auto [made, added] = g_creationIcons.try_emplace(picture);
+                if (added)
+                    made->second = collection::Resize(collection::LoadPng(picture), 128, 128);
+                if (!made->second.Empty())
+                    return made->second;
+            }
             uint64_t key = uint64_t(villain) << 40 | uint64_t(toy != nullptr ? toy->type : 0xFFFF) << 24 |
                            uint64_t(variant) << 8 | uint64_t(kind);
             auto found = g_icons.find(key);
@@ -625,13 +637,13 @@ namespace toybox
 
         // The round picture: the element colour, the disc's picture (or the drawn icon) over it, bilinear.
         void Portrait(const Toy* toy, VariantKind kind, ImVec2 center, int diameter, bool grey = false,
-            uint16_t variant = 0, uint16_t villain = 0)
+            uint16_t variant = 0, uint16_t villain = 0, const std::string& picture = {})
         {
             char key[80];
             snprintf(key, sizeof(key), "portrait %u %u %d %d %d %u", toy != nullptr ? toy->type : 0xFFFF,
                 unsigned(variant), int(kind), diameter, grey ? 1 : 0, unsigned(villain));
-            const collection::Image& image = IconOf(toy, kind, variant, villain);
-            Blit(Bake(key, diameter,
+            const collection::Image& image = IconOf(toy, kind, variant, villain, picture);
+            Blit(Bake(picture.empty() ? std::string(key) : key + (" " + picture), diameter,
                      [&](float dx, float dy) {
                          float radius = diameter / 2.0f;
                          ImVec4 color = Color(ColourOf(toy));
@@ -674,7 +686,8 @@ namespace toybox
         void FigurePortrait(const Figure& f, ImVec2 center, int diameter, bool grey = false)
         {
             const bool trap = f.toy != nullptr && f.toy->category == Category::Trap;
-            Portrait(f.toy, f.Kind(), center, diameter, grey, f.variant, trap ? f.stats.villain : 0);
+            Portrait(f.toy, f.Kind(), center, diameter, grey, f.variant, trap ? f.stats.villain : 0,
+                collection::CreationPicturePath(f));
         }
 
         // A swapper's bottom half, small at the lower right of its top's picture (one card, two halves).

@@ -440,6 +440,8 @@ namespace toybox
                 f.variant);
             return text;
         }
+        if (std::string made = collection::CreationName(f); !made.empty())
+            return made;
         std::string shown = collection::NameIn(f, game);
         std::string nickname = figures::NicknameUtf8(f.stats);
         if (f.label.empty() && !nickname.empty() && Lower(nickname) != Lower(shown))

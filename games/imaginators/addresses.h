@@ -186,6 +186,12 @@ namespace game
 // destination: the engine's texture objects, their D3D texture at +4; r5 the rectangle), shrunk to 128x128 on the CPU
 // (sub_82642188) for the HUD's material. Its only caller is sub_8268AD50, called there [V: runs of 2026-11-11].
 #define GAME_HOOK_Texture_CpuCopy sub_8268CB80
+// The HUD component's shrink of that 480x480 image (r4) into its 128x128 one (r3): sub_82642188(dest, source, 128, 128, 1),
+// called from sub_82E480C8 (return address 0x82E486C0). igImage2 here: u16 width +52, height +54; format +64 (bits per
+// pixel at its +20); memory handle +76, the pixels' address at handle +12, else +4 (sub_824A1BB8). The 128x128 image is
+// 32-bit ARGB, linear, its bottom row first [V: a run of 2026-12-14].
+#define GAME_HOOK_Portrait_Shrink sub_82642188
+#define GAME_PORTRAIT_SHRINK_RETURN 0x82E486C0
 
 // The XDK's resource lock (runtime/d3d/resource_lock.cpp): (resource, ..., address, ..., flags in r8) -> the CPU address;
 // with D3DLOCK_READONLY (0x10) it returns 0xC0000000 + the physical address (the cached view, `addis r25, r11, -0x4000` at
