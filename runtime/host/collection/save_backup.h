@@ -10,6 +10,7 @@
 //   <saves>-backup/<time>/GLOBAL.DAT   the previous version of every file the game overwrote, same relative paths
 //   <saves>-backup/game.lock           the running game's process id (restoring is refused while it runs)
 //   <saves>-backup/unsaved/<time>/...  a new version whose commit failed, never rotated (CommitFile)
+//   <saves>-backup/restore.journal     a restore or an import under way (RecoverRestore)
 //
 // <time> is "YYYYMMDD-HHMMSS" in local time, with "-2", "-3"... when the same file changes twice in one second.
 //
@@ -114,11 +115,16 @@ namespace savebackup
         std::string safetyStamp; // the backup Restore made of the current saves before copying
         int files = 0;
     };
-    // Backs up the current saves, then copies <saves>-backup/<stamp> back over them. Refused while the game runs.
+    // Backs up the current saves, then copies <saves>-backup/<stamp> back over them, all or nothing: on a failure the
+    // saves are as they were. A save the backup does not hold stays. Refused while the game runs.
     // `progressFolder`: the player's progress files (ProgressFiles, progress.h's folder), kept in the safety backup under
     // <stamp>/.progress/ and put back there from it; empty leaves them, and a backup's .progress/, alone.
     Restore RestoreBackup(const std::filesystem::path& saveDir, const std::string& stamp,
         const std::filesystem::path& progressFolder = {});
+    // Puts the saves back as they were before a restore or an import that was cut off (a crash, a power cut), from its
+    // <saves>-backup/restore.journal. RestoreBackup, ImportSaves and SetGameRunning(true) call it first. False when a
+    // file could not be put back: the journal stays for the next call.
+    bool RecoverRestore(const std::filesystem::path& saveDir = {});
 
     // --- Import ------------------------------------------------------------------------------------------------------
 
@@ -127,7 +133,7 @@ namespace savebackup
     inline constexpr const char* ProgressBackup = ".progress"; // their folder in a backup
 
     // Makes the saves exactly `source`'s: <source>/saves/** (a save it does not hold goes), and its ProgressFiles in
-    // `progressFolder` (one it does not hold goes). The current saves and progress files are kept first as one backup
+    // `progressFolder` (one it does not hold goes), all or nothing as RestoreBackup. The current saves and progress files are kept first as one backup
     // (`safetyStamp`), which RestoreBackup(saveDir, stamp, progressFolder) puts back. Links are never followed. Refused
     // while the game runs, and when the safety copy fails (nothing changed then).
     Restore ImportSaves(const std::filesystem::path& saveDir, const std::filesystem::path& progressFolder,
