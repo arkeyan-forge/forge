@@ -126,6 +126,7 @@ namespace
         bool logged;
     };
     std::vector<KeyHold> g_keyHolds; // "hold=K": a key the game's input reads as held (ToyboxKeyboardState)
+    toybox::KeyMask g_keyMask; // the keys the game's bindings must not see (ToyboxKeyboardState)
 
     toybox::Model& M() { return toybox::Get(); }
 
@@ -919,6 +920,10 @@ bool ToyboxHandleEvent(const SDL_Event& event)
         // F3 held: its combination keys are the debug screen's, not the game's.
         bool toggle = HoldKey(event.key) || OpenKey(event.key) || event.key.key == SDLK_F3 || g_f3Held;
         bool wasOpen = model.open;
+        // Taken before it runs: a press that closes the overlay would otherwise reach the game (a repeat is a key held
+        // before it opened, which stays the game's).
+        if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && KeysDrive())
+            g_keyMask.Take(event.key.scancode);
         HandleKey(event.key, event.type == SDL_EVENT_KEY_DOWN);
         return wasOpen || model.open || toggle;
     }
@@ -1598,8 +1603,7 @@ const bool* ToyboxKeyboardState()
                 merged[taken] = false;
         keys = merged;
     }
-    static toybox::KeyMask mask;
-    return mask.Apply(keys, ToyboxKeysDriveOverlay());
+    return g_keyMask.Apply(keys, ToyboxKeysDriveOverlay());
 }
 
 bool ToyboxOverlayOpen() { return g_enabled && M().open; }

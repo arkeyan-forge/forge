@@ -573,7 +573,9 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
   d-pad, Space does not accept again as A, and typed letters (W, X, C, V...) are not the stick or a button. A key pressed there
   stays away from the game until it is released, even once the overlay closed (Escape closing the Toy Box gives the game no
   Back); a key held before it opened stays the game's (Backspace held for the wheel: its release swaps). `toybox::KeyMask`
-  (`runtime/host/toybox/key_mask.h`, checked by `ArkeyanToyboxKeyMaskTest`), applied by `ToyboxKeyboardState`.
+  (`runtime/host/toybox/key_mask.h`, checked by `ArkeyanToyboxKeyMaskTest`), applied by `ToyboxKeyboardState`. The key is
+  taken at its key event (`KeyMask::Take` in `ToyboxHandleEvent`), since the events run before the keyboard is read: the
+  press that closes the overlay is otherwise first seen closed (#546).
 - **Buttons whole**: "+ Add" and "Manage" are as wide as their longer label in the game's language; the seats share the rest
   (five in Trap Team: a smaller picture). **Two seat rows** (launcher #190) when the widest seat label would be cut on one
   (SuperChargers, Imaginators; a long French label too): the players' seats first (players and vehicles), then the
