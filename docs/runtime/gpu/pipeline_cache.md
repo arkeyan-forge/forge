@@ -46,7 +46,9 @@ changes meaning bump `PipelineListVersion` and regenerate the baseline** (an old
   thread plus `hardware_concurrency - 1 - running` extra threads and waits for the background ones. Log `[gpu] loading (<file>) waited X ms for N of the M listed pipelines (U extra threads)`. Finite (never waits for a pipeline nobody
   builds), unlike the WideLoad hang. The other candidates (WideLoad waits `sub_82846398`, which can have zero events; the startup state machine only covers the frontend) were rejected.
 - Measured (M1 Pro, cold): built at draw time **312 -> 0**; first 3D frontend frame 667 -> 133 ms, first level frame 2564 -> 334 ms; loading added ~2.9-4.4 s only when movies are skipped (the intro movies cover it: legal screen 5 s alone).
-  Log lines at draw time: `[gpu] pipeline built at draw time: X ms (N built at draw time, T ms in all)`.
+- **Unlisted pipelines** (a figure, effect or area no tour saw) are built on 2 background threads (`BuildInBackground`), then appended to `pipelines.bin`. The draws of a frame wait for them **8 ms in all**
+  (`gpu/pipeline_wait.h`), then a draw whose pipeline is not built yet is skipped: a new effect shows a few frames late the first time, where the inline build froze the game (38 in a burst on Android, 22-91 ms each).
+  Log line per build: `[gpu] pipeline built at draw time: X ms (N built at draw time, T ms in all, S draws skipped while building)`.
 
 ## D3D12: the persistent pipeline library (`pipelines.d3d12`)
 
