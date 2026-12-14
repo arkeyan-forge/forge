@@ -26,3 +26,6 @@ void SnapshotPresentedFrame();
 // The game's Direct3D frames are presented by the renderer (d3d/render.cpp) from now on.
 void SetGameRendering(bool active);
 bool IsGameRendering();
+// On the host's main thread while the host pauses the game (host/pause.h): presents the game's last frame again, with the
+// host overlay over it (d3d/render.cpp).
+void PresentPausedGameFrame();

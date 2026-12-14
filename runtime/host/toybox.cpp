@@ -152,23 +152,28 @@ namespace
             art::PortraitFolder(ToyboxGameId()).string().c_str(), found.partNames ? ", the parts' names read" : "");
     }
 
-    // `player`: who opened it (0 or 1), -1 when it opened by itself.
-    void OpenToybox(Screen screen, int seat, int player)
+    // A player's Skylander seat ("p1", "p2"), -1: none.
+    int OwnSeat(int player)
+    {
+        const std::vector<toybox::SeatState>& seats = M().seats;
+        for (size_t i = 0; player >= 0 && i < seats.size(); i++)
+            if (seats[i].seat.player == player + 1 && seats[i].seat.id.starts_with('p'))
+                return int(i);
+        return -1;
+    }
+
+    // A player's first seat: their Toy Box and wheel open on it.
+    int SeatOf(int player) { return std::max(OwnSeat(player), 0); }
+
+    // `player`: who opened it (0 or 1), -1 when it opened by itself; `seatPlayer`: whose Skylander closes it.
+    void OpenToybox(Screen screen, int seat, int player, int seatPlayer)
     {
         LoadPortraits();
         M().Open(screen, seat);
+        M().ownSeat = OwnSeat(seatPlayer);
         g_owner.player = player;
     }
-
-    // A player's first seat ("p1", "p2"): their Toy Box and wheel open on it.
-    int SeatOf(int player)
-    {
-        const std::vector<toybox::SeatState>& seats = M().seats;
-        for (size_t i = 0; i < seats.size(); i++)
-            if (seats[i].seat.player == player + 1 && seats[i].seat.id.starts_with('p'))
-                return int(i);
-        return 0;
-    }
+    void OpenToybox(Screen screen, int seat, int player) { OpenToybox(screen, seat, player, player); }
 
     bool KeysDrive() { return g_owner.KeysDrive(M().open); }
 
@@ -1263,8 +1268,8 @@ static void FollowPrompt(toybox::Model& model)
         // Left alone when the player has it open already.
         if (!model.open)
         {
-            OpenToybox(
-                Screen::Home, seat, g_owner.ForPrompt(model.seats[size_t(seat)].seat.player - 1, netplay::Enabled()));
+            const int asking = model.seats[size_t(seat)].seat.player - 1;
+            OpenToybox(Screen::Home, seat, g_owner.ForPrompt(asking, netplay::Enabled()), asking);
             g_openedByPrompt = true;
         }
     };
@@ -1607,6 +1612,12 @@ const bool* ToyboxKeyboardState()
 }
 
 bool ToyboxOverlayOpen() { return g_enabled && M().open; }
+
+bool ToyboxPausesGame()
+{
+    const toybox::Model& model = M();
+    return g_enabled && model.open && !MenuScreen(model) && model.prompt.empty() && !netplay::Enabled();
+}
 
 void ToyboxOpenForKeyboardPlayer()
 {

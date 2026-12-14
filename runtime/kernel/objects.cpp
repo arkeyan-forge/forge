@@ -1,4 +1,5 @@
 #include "kernel/objects.h"
+#include "host/pause.h"
 #include "netplay/clock.h"
 #include "netplay/scheduler.h"
 #include <algorithm>
@@ -68,7 +69,8 @@ uint64_t GuestSystemTime()
         return netplay::g_clock.SystemTime();
     constexpr uint64_t UnixEpochAsFileTime = 116444736000000000ull;
     auto sinceEpoch = std::chrono::system_clock::now().time_since_epoch();
-    return UnixEpochAsFileTime + std::chrono::duration_cast<std::chrono::nanoseconds>(sinceEpoch).count() / 100;
+    return hostpause::SystemTime(
+        UnixEpochAsFileTime + std::chrono::duration_cast<std::chrono::nanoseconds>(sinceEpoch).count() / 100);
 }
 
 uint32_t CreateHandle(std::shared_ptr<KernelObject> object)

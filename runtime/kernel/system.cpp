@@ -1,4 +1,5 @@
 #include "kernel/objects.h"
+#include "host/pause.h"
 #include "netplay/clock.h"
 #include "platform/platform.h"
 #include <chrono>
@@ -20,11 +21,17 @@ void StartTimeStampBundle(uint32_t bundle)
     }
     // KeTimeStampBundle: u64 InterruptTime (100 ns since boot), u64 SystemTime, u32 TickCount (ms since boot).
     std::thread([bundle] {
-        auto boot = std::chrono::steady_clock::now();
-        auto next = boot;
+        auto steady = [] {
+            return std::chrono::nanoseconds(
+                hostpause::Steady(uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch())
+                        .count())));
+        };
+        const auto boot = steady();
+        auto next = std::chrono::steady_clock::now();
         while (true)
         {
-            auto sinceBoot = std::chrono::steady_clock::now() - boot;
+            auto sinceBoot = steady() - boot;
             g_memory.Write<uint64_t>(
                 bundle + 0x0, std::chrono::duration_cast<std::chrono::nanoseconds>(sinceBoot).count() / 100);
             g_memory.Write<uint64_t>(bundle + 0x8, GuestSystemTime());

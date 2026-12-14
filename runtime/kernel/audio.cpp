@@ -2,6 +2,7 @@
 // once per audio frame (256 samples at 48 kHz) and the client answers with XAudioSubmitRenderDriverFrame.
 // Submitted frames go to the host output device (host/audio), which also paces the driver.
 #include "host/audio.h"
+#include "host/pause.h"
 #include "netplay/delivery.h"
 #include "netplay/events.h"
 #include "netplay/scheduler.h"
@@ -87,7 +88,7 @@ namespace
         {
             std::fill(std::begin(g_mix), std::end(g_mix), 0.0f);
             // Netplay: the clients render a period only when a frame granted one; the device gets silence otherwise.
-            bool granted = false, deliver = true;
+            bool granted = false, deliver = !hostpause::Paused();
             if (cooperative)
             {
                 netplay::GuestScheduler().Block([] { return netplay::g_audioDeliveries.TryTake(); });

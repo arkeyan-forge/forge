@@ -26,6 +26,7 @@
 #include "host/xex_title.h"
 #include "host/texture_pack.h"
 #include "host/touch.h"
+#include "host/pause.h"
 #include "host/toybox.h"
 #include "host/toybox/look.h"
 #include "host/toybox_remote.h"
@@ -905,7 +906,12 @@ int main(int argc, char** argv)
         SendRumble(0, userPad[0], input.rumble[0]);
         SendRumble(1, userPad[1], input.rumble[1]);
         ToyboxUpdate();
-        PresentDisplayFrame(); // paced by vsync
+        hostpause::Set(ToyboxPausesGame(), PlatformReadTimeBase());
+        // Paused, the game presents no frame, and its presents are what draw the Toy Box: present its last one here.
+        if (hostpause::Paused() && IsGameRendering())
+            PresentPausedGameFrame(); // paced by vsync
+        else
+            PresentDisplayFrame(); // paced by vsync
     }
 
     // Not exit(): the title's other threads are still running, and atexit handlers and static destructors would run

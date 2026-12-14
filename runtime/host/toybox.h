@@ -38,6 +38,9 @@ bool ToyboxWaitsForPadButton();
 
 // The F3 menu, the Toy Box or its wheel is open (including while the Commands page waits for a key or a button).
 bool ToyboxOverlayOpen();
+// Offline, the Toy Box over the game pauses it, unless the game asks for a figure (its portal sounds go on) or it shows
+// the F3 menu's pages (docs/runtime/host/toybox_ux.md, "Pause").
+bool ToyboxPausesGame();
 // Opens the Toy Box for the keyboard and mouse's player (the touch buttons' Toy Box button); open already: nothing.
 void ToyboxOpenForKeyboardPlayer();
 // Main thread, every frame before ToyboxFilterGamepad: the player (0 or 1) the keyboard and the mouse are, the first

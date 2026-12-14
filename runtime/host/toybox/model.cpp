@@ -204,6 +204,7 @@ namespace toybox
         RefreshSeats(SDL_GetTicksNS());
         open = true;
         fromMenu = false;
+        ownSeat = -1;
         seat = std::clamp(seatIndex, 0, int(seats.size()) - 1);
         if (!SeatWritable(seat))
             for (size_t index = 0; index < seats.size(); ++index)
@@ -982,6 +983,8 @@ namespace toybox
                 fprintf(stderr, "[toybox] %s: %s held: %s\n", SeatTag(seatIndex).c_str(), FigureName(f).c_str(),
                     arriving ? "the game brings a figure in" : "the last figure is not taken yet");
                 m_dirty = true;
+                if (puton::Closes(open, seatIndex, ownSeat))
+                    Close();
                 return true;
             }
         }
@@ -1047,6 +1050,8 @@ namespace toybox
             BuildList();
             Refocus(keep);
         }
+        if (puton::Closes(open, seatIndex, ownSeat))
+            Close();
         return true;
     }
 
