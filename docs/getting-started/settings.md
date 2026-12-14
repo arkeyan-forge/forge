@@ -349,7 +349,9 @@ that sync fails, the new save is already in place and counts as written (no `uns
 While the game runs it holds `<saves>-backup/game.lock` with its process id. Arkeyan Launcher refuses to restore a backup
 over a running game; a marker a crash left behind is dropped once its process is gone. A restore first keeps the
 current saves in a backup folder of their own; when one of them cannot be copied (a full disk, an unreadable file or
-folder), it is refused and overwrites nothing.
+folder), it is refused and overwrites nothing. The game also holds a lock of the system on `<saves>-backup/saves.lock`
+from its start to its end (the system lets it go even after a crash), and a restore or an import holds it for the whole
+operation: a second copy of the game, a restore or an import started meanwhile is refused at once.
 
 Arkeyan Launcher also exports a game's saves to a file and imports them back (`ImportSaves`). An import makes the
 saves exactly the file's: a save the file does not hold is removed, and the player's `achievements.txt` and
