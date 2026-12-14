@@ -100,6 +100,7 @@ struct RuntimeSettings
     // xboxone, playstation, nintendo, keyboard
     bool nightmareFromStart =
         false; // [<game>] nightmare_from_start: the hardest difficulty offered from the start (Swap Force, Trap Team, Imaginators)
+    uint32_t cheats = 0; // [<game>] cheats: cheats::Cheat bits ("gold,invincible"; host/cheats.h)
     bool toyboxAutoOpen =
         true; // the Toy Box opens by itself when the game asks for a figure ([portal] toybox_auto_open)
     bool keepRealCopies = false; // a synced copy of each real toy in the collection ([portal] keep_real_copies)

@@ -160,6 +160,9 @@ namespace game
         // loading screen waits there until the pipeline list is built, so the level's first frames build none of it.
         // nullptr: no wait but Giants' and Trap Team's (LevelOfFile LevelArcOfFile: their \level\<name>.arc).
         bool (*LoadingFile)(std::string_view path) = nullptr;
+        // [<game>] cheats the game's hooks know (host/cheats.h bits); the others are ignored, with a log line, and the
+        // launcher and the F3 menu do not offer them. 0: none.
+        uint32_t cheats = 0;
     };
 
     // The adapter of the game being built, defined by games/<id>/adapter.cpp.

@@ -657,6 +657,10 @@ target_include_directories(ArkeyanZoneNameTest PRIVATE ${CMAKE_SOURCE_DIR}/engin
 add_executable(ArkeyanNightmareGateTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/nightmare_gate_test.cpp)
 target_include_directories(ArkeyanNightmareGateTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
 
+# Which stat changes "Infinite gold" zeroes (engines/alchemy/cheat_rules.h; no game data): ./ArkeyanCheatRulesTest
+add_executable(ArkeyanCheatRulesTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/cheat_rules_test.cpp)
+target_include_directories(ArkeyanCheatRulesTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
+
 # Which TLSF blocks belong to their pool as it is now, the stale free of SuperChargers' race start dropped
 # (engines/alchemy/live_blocks.h; no game data): ./ArkeyanLiveBlocksTest
 add_executable(ArkeyanLiveBlocksTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/live_blocks_test.cpp)

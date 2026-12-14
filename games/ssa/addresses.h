@@ -94,8 +94,30 @@
 #define GAME_FUNC_LevelManager_Switch sub_82808620
 
 // Guest data
+// Cheats (engines/lux/cheats.cpp).
+// A Character's hit handler (character r3, hit r4), reached from the delegate its constructor sub_82828AB90 builds: it
+// returns before any reaction when CharacterFlags has CharacterInvulnerable (PlayerInvincibleTrigger, sub_827902A8, sets
+// it on players 0 and 1). Character_IsPlayer (character r3 -> bool): its controller at +396 is a player's.
+#define GAME_HOOK_Character_OnHit sub_82829498
+#define GAME_FUNC_Character_IsPlayer sub_82206618
+// Property::Subtract (handle r3, amount r4): the upgrade purchase (sub_8274B040) and the 1P/2P gold transfer
+// (sub_82687DA0) take gold through it; AddGold (sub_8275A440) adds to GoldProperty, capped at 65000.
+#define GAME_HOOK_Property_Subtract sub_82955438
+// SpyroElementalGate's update (gate r3, dt f1): opens when the gate's element equals ElementTable[player's element]
+// for player 0 or 1.
+#define GAME_HOOK_ElementalGate_Update sub_82754D20
+// The chapter select's refresh asks StoryFlag_Get (progress r3, hash r4 -> bool) for each chapter's "Level_NNN" CRC-32;
+// Continue (sub_826BE078) and the hub ask it too.
+#define GAME_HOOK_ChapterSelect_Refresh sub_8268D9A8
+#define GAME_HOOK_StoryFlag_Get sub_827640B0
+
 namespace game
 {
+    constexpr uint32_t CharacterFlags = 424, CharacterInvulnerable = 0x10; // GAME_HOOK_Character_OnHit
+    constexpr uint32_t GoldProperty = 0x47A91D51; // the gold property's hash (AddGold); XP is 0xAF511216
+    constexpr uint32_t GateElement = 40; // a SpyroElementalGate's element CRC
+    constexpr uint32_t ElementTable = 0x82AA5A38, ElementCount = 10; // the element CRCs, by a character's element
+
     // The level manager: the current level's CRC-32 at LevelCurrent, the one asked for at LevelRequested (sub_82808620).
     // lux::LevelTrigger's vtable.
     constexpr uint32_t LevelManager = 0x82CA3700, LevelCurrent = 12, LevelRequested = 16;
@@ -127,7 +149,7 @@ namespace game
     constexpr uint32_t LanguageCodes = 0x82AA5EBC;
     constexpr uint32_t NglCurrentScene = 0x82BB4F4C; // scene list nglListSend handed to ListSendModule
     constexpr uint32_t Engine1CriticalSection = 0x82A3CC30;
-    constexpr uint32_t UltrawideDisplayAspect = 0x82BB45EC;     // float: the video mode's width over its height
+    constexpr uint32_t UltrawideDisplayAspect = 0x82BB45EC; // float: the video mode's width over its height
     constexpr uint32_t UltrawideSceneHeaderReturn = 0x82929FCC; // sub_82929EE8's call of the texture header setup
     // Ultrawide (d3d/ultrawide.h): the 3D scene's 16:9 size, and the pass that copies it into the frame (the composite):
     // one non-indexed triangle whose pixel constant c0 (VposParams) maps 1280 pixels to the scene, from any texture slot.

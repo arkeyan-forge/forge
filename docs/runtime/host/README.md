@@ -22,6 +22,7 @@ runtime's own first-run window. The window, input and audio output are covered i
 | (design, 0.10.0) | online play in input lockstep, the deterministic netplay mode, rooms ([netplay.md](netplay.md)) |
 | `runtime/host/art/` | the disc's pictures (Lux `strm`/APKF, Alchemy IGA/IGZ, Xenos texture decoding, the PNG cache) |
 | `runtime/host/profiles.*`, `runtime/kernel/xam_user.cpp` | the player profiles (name, picture, XUID) served as the console's gamer profiles |
+| `runtime/host/cheats.h`, `engines/alchemy/cheats.cpp` | the cheats each game offers ([cheats.md](cheats.md)) |
 | `runtime/host/launcher*.cpp` | the disc check, and what a game opened on its own reads |
 | `resources/collection/catalogue.json` | every toy of the six games (271), seats and accepts per game |
 

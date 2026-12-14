@@ -3,6 +3,7 @@
 #include "d3d/upscale.h"
 #include "gpu/edge_smoothing.h"
 #include "gpu/gpu.h"
+#include "host/cheats.h"
 #include "host/gamemenu.h"
 #include "host/settings.h"
 #include "host/toybox.h"
@@ -32,6 +33,8 @@ namespace toybox
             Language,
             Voices,
             Nightmare,
+            CheatFirst, // one row per cheats::Names entry, in its order
+            CheatLast = CheatFirst + int(std::size(cheats::Names)) - 1,
             Fullscreen,
             FrameRate,
             AutoFallback,
@@ -54,10 +57,11 @@ namespace toybox
 
         std::string SectionOf(int row)
         {
-            return row <= Nightmare  ? L("Game", "Jeu")
-                   : row <= Vsync    ? L("Video", "Vidéo")
-                   : row <= Speakers ? L("Audio", "Audio")
-                                     : L("Debug", "Débogage");
+            return row <= Nightmare   ? L("Game", "Jeu")
+                   : row <= CheatLast ? L("Cheats", "Triches")
+                   : row <= Vsync     ? L("Video", "Vidéo")
+                   : row <= Speakers  ? L("Audio", "Audio")
+                                      : L("Debug", "Débogage");
         }
 
         std::string LevelLabel(uint32_t level)
@@ -87,8 +91,11 @@ namespace toybox
 
         std::string OnOff(bool on) { return on ? L("On", "Oui") : L("Off", "Non"); }
 
+        bool IsCheat(int row) { return row >= CheatFirst && row <= CheatLast; }
+        const cheats::Name& CheatOf(int row) { return cheats::Names[size_t(row - CheatFirst)]; }
+
         // The rows shown, as indexes of Row: the edge smoothing row only for a game with a known FXAA pass, the portal's sound
-        // only for a game whose portal has a speaker, the graphics API only on desktop Windows.
+        // only for a game whose portal has a speaker, the graphics API only on desktop Windows, the cheats the game has.
         std::vector<int> ShownRows()
         {
             std::vector<int> shown;
@@ -98,6 +105,7 @@ namespace toybox
                     (row != AutoFallback || gamemenu::Current().fpsLimit == 60) &&
                     (row != FsrQuality || gamemenu::Current().upscaler != 0) &&
                     (row != GpuBackend || gamemenu::Current().gpuBackendShown) &&
+                    (!IsCheat(row) || (gamemenu::Current().cheatsOffered & CheatOf(row).cheat) != 0) &&
                     ((row != Language && row != Voices && row != Nightmare) || netplay::Online()))
                     shown.push_back(row);
             return shown;
@@ -665,9 +673,18 @@ namespace toybox
         rows[Voices] = row(Kind::Choice, L("Voices", "Voix"), v.voiceLanguage, "");
         rows[Nightmare] =
             row(Kind::Toggle, L("Nightmare from start", "Cauchemar dès le début"), OnOff(v.nightmareFromStart), "");
+        for (int cheat = CheatFirst; cheat <= CheatLast; cheat++)
+            rows[size_t(cheat)] = row(Kind::Toggle, L(CheatOf(cheat).english, CheatOf(cheat).french),
+                OnOff((v.cheats & CheatOf(cheat).cheat) != 0),
+                L("Changes the game while on; the save is not changed.",
+                    "Change le jeu tant qu'il est actif ; la sauvegarde ne change pas."));
         if (netplay::Online())
+        {
             for (int locked : { FrameRate, AutoFallback, SkipIntro, Language, Voices, Nightmare })
                 rows[locked].unavailable = L("Set by the host", "Défini par l'hôte");
+            for (int cheat = CheatFirst; cheat <= CheatLast; cheat++)
+                rows[size_t(cheat)].unavailable = L("Set by the host", "Défini par l'hôte");
+        }
         return rows;
     }
 
@@ -706,7 +723,7 @@ namespace toybox
     void Model::MenuStep(int row, int step)
     {
         if (row == Language || row == Voices || row == Nightmare ||
-            (netplay::Online() && (row == FrameRate || row == AutoFallback || row == SkipIntro)))
+            (netplay::Online() && (row == FrameRate || row == AutoFallback || row == SkipIntro || IsCheat(row))))
             return;
         const gamemenu::Values& v = gamemenu::Current();
         bool saved = true;
@@ -797,7 +814,11 @@ namespace toybox
                     Toast(std::string(L("Could not save the report: ", "Rapport impossible : ")) + result.error, 6);
             }
             return;
-        default: return;
+        default:
+            if (!IsCheat(row))
+                return;
+            saved = gamemenu::SetCheat(CheatOf(row).cheat, (v.cheats & CheatOf(row).cheat) == 0);
+            break;
         }
         if (!saved)
             Toast(L("Could not save the setting (it applies to this run)",
