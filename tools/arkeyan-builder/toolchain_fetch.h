@@ -17,3 +17,27 @@ bool HttpDownload(const std::string& url, const std::filesystem::path& file,
 // each file and returns false to stop (the error is "stopped").
 bool ExtractZip(const std::filesystem::path& archive, const std::filesystem::path& folder,
     const std::function<bool(uint64_t, uint64_t)>& progress, std::string& error);
+
+// An exclusive lock on `file` between processes (LockFileEx on Windows, flock elsewhere): two installs never prepare
+// the shared compiler cache at once. The system drops it when the process ends, so a crash never leaves it held.
+class FileLock
+{
+public:
+    FileLock() = default;
+    FileLock(const FileLock&) = delete;
+    FileLock& operator=(const FileLock&) = delete;
+    ~FileLock() { Release(); }
+
+    // Waits for the lock: true once held. False when `stop` returns true first, or when `file` cannot be opened.
+    // `waiting` runs once, when the lock is taken by someone else.
+    bool Acquire(const std::filesystem::path& file, const std::function<bool()>& stop,
+        const std::function<void()>& waiting = {});
+    void Release();
+
+private:
+#ifdef _WIN32
+    void* handle_ = nullptr;
+#else
+    int fd_ = -1;
+#endif
+};

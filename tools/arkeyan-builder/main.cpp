@@ -369,6 +369,17 @@ namespace
         fs::path root = cache / Compiler.folder;
         fs::path ready = root / "ssabuild-ready.txt";
         fs::create_directories(cache);
+        // The launcher builds two games at once with one cache: the other install may be fetching this compiler, and
+        // the paths below are shared. Its result is used once it is done.
+        FileLock lock;
+        fs::path lockFile = root;
+        lockFile += ".lock";
+        if (!lock.Acquire(
+                lockFile, [&]() { return stop.load(); },
+                []() { Log("waiting for another install's compiler download"); }))
+            Fail("could not lock " + Slashes(lockFile) + " to prepare the compiler");
+        if (ToolchainReady(root))
+            return root;
         std::string url = Compiler.url;
         fs::path archive = cache / url.substr(url.rfind('/') + 1);
         if (!fs::exists(archive) || fs::file_size(archive) != Compiler.size)

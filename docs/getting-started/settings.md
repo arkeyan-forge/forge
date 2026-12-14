@@ -279,7 +279,7 @@ Everything the game, the launcher and Arkeyan-Builder keep for the player is und
 | `Collection/` | the figures, shared by every game ([collection.md](../runtime/host/collection.md)) |
 | `launcher.ini` | the settings shared by the games and the launcher |
 | `kit/<release tag>/` | the kits the launcher downloaded (older ones are deleted once a game is built with a newer one) |
-| `toolchains/` | the compilers Arkeyan-Builder downloads (Windows: llvm-mingw; the downloaded archive is deleted once extracted) |
+| `toolchains/` | the compilers Arkeyan-Builder downloads (Windows: llvm-mingw; the downloaded archive is deleted once extracted); one install at a time fetches a compiler, under `<compiler>.lock`, and another install waits for it |
 | `logs/` | the launcher's logs: `skylauncher-game.log` (what the game printed when started from the launcher, with a `.prev`), `migration.log` |
 | `SSA/`, `Giants/`, `SwapForce/` | one folder per game (`GameFolderName`): the built game (the full game title, with `.app` or `.exe` on those platforms), `install.log`, the install logs in `install-logs/`; below, `SSA/` stands for either |
 | `SSA/saves/`, `SSA/saves-backup/`, `SSA/pipelines.bin`, `SSA/portal.txt` | its saves, the previous versions kept before each save is replaced (`[saves]` below), pipeline list and last portal |
