@@ -133,11 +133,11 @@ namespace
                 return;
             }
             savebackup::Commit commit = savebackup::CommitFile(tempPath, hostPath, savebackup::Root(ARKEYAN_GAME_ID));
-            if (!commit.ok)
+            if (!commit.error.empty())
             {
                 fprintf(stderr, "[saves] %s: %s\n", path.c_str(), commit.error.c_str());
             }
-            else if (commit.backedUp)
+            if (commit.ok && commit.backedUp)
             {
                 fprintf(stderr, "[saves] backup %s\n", commit.backupStamp.c_str());
             }

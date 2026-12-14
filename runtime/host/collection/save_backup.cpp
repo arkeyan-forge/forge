@@ -235,8 +235,10 @@ namespace savebackup
 #endif
     }
 
-    bool ReplaceFile(const fs::path& temp, const fs::path& target)
+    bool ReplaceFile(const fs::path& temp, const fs::path& target, bool* synced)
     {
+        if (synced)
+            *synced = true;
 #if defined(_WIN32)
         // An antivirus or a backup tool can hold the old file open without delete sharing for a moment: wait for it.
         for (int attempt = 0;; attempt++)
@@ -257,7 +259,11 @@ namespace savebackup
 #else
         if (::rename(temp.c_str(), target.c_str()) != 0)
             return false;
-        return SyncFolder(target.parent_path());
+        // The new bytes are in place whatever the folder sync says: only their survival of a power cut is in doubt.
+        const bool folderSynced = SyncFolder(target.parent_path());
+        if (synced)
+            *synced = folderSynced;
+        return true;
 #endif
     }
 
@@ -601,9 +607,12 @@ namespace savebackup
             }
         }
 
-        if (!ReplaceFile(temp, target))
+        bool synced = true;
+        if (!ReplaceFile(temp, target, &synced))
             return keep("could not replace " + target.string());
         commit.ok = true;
+        if (!synced)
+            commit.error = "saved, but its folder could not be synced: a power cut now may still lose it";
         return commit;
     }
 
