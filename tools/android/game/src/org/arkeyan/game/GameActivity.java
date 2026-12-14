@@ -1,11 +1,18 @@
 package org.arkeyan.game;
 
+import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
+import android.os.Build;
 import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
 
 import java.io.File;
 import java.io.IOException;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
 
 import org.libsdl.app.SDLActivity;
 
@@ -30,8 +37,29 @@ public class GameActivity extends SDLActivity {
                 }
             }
         }
+        setLastExit();
         exitFile = getIntent().getStringExtra("exit_file");
         super.onCreate(state); // loads libgame.so, which reads the environment from here on
+    }
+
+    // How the app's previous process ended, for the log's header (host/android_device.h, LastExitLine): a kill by
+    // the system leaves no line of its own in the log.
+    private void setLastExit() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R)
+            return;
+        ActivityManager manager = getSystemService(ActivityManager.class);
+        List<ApplicationExitInfo> exits =
+            manager == null ? null : manager.getHistoricalProcessExitReasons(getPackageName(), 0, 1);
+        if (exits == null || exits.isEmpty())
+            return;
+        ApplicationExitInfo exit = exits.get(0);
+        String time = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date(exit.getTimestamp()));
+        String description = exit.getDescription() == null ? "" : exit.getDescription();
+        try {
+            Os.setenv("ARKEYAN_LAST_EXIT", exit.getReason() + ";" + exit.getStatus() + ";" + exit.getPss() + ";" +
+                exit.getRss() + ";" + time + ";" + description, true);
+        } catch (ErrnoException ignored) {
+        }
     }
 
     // SDL is linked into libgame.so, the APK's only library: SDL's default would look for libSDL3.so and libmain.so.
