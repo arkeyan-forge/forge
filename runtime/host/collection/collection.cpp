@@ -2213,6 +2213,15 @@ namespace collection
         return { path, RealSide::Same, copy, 0 };
     }
 
+    bool RealCopyUnchanged(const FigureData& toy)
+    {
+        FigureData copy;
+        RealLink link;
+        if (FindRealCopy(toy, copy, link).empty())
+            return true;
+        return link.behind == 0 && CompareReal(link.base, copy, {}).All() == 0;
+    }
+
     RealCopy ChooseRealCopy(const std::string& path, const FigureData& toy, bool keepToy, std::string* error)
     {
         FigureData copy;

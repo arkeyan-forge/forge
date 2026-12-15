@@ -240,6 +240,13 @@ namespace
     class CollectionCopies final : public RealCopies
     {
     public:
+        bool Unchanged(const FigureData& head) override
+        {
+            std::lock_guard lock(m_mutex);
+            const bool waiting = std::any_of(
+                m_choices.begin(), m_choices.end(), [&](const Choice& choice) { return Key(choice.toy) == Key(head); });
+            return !waiting && collection::RealCopyUnchanged(head);
+        }
         Plan Placed(const FigureData& toy) override
         {
             std::lock_guard lock(m_mutex);

@@ -2493,6 +2493,7 @@ namespace
         // Placed the first time: a new copy, linked, the toy's image; the toy's original kept apart.
         FigureData toy = figures::CreateFigure(16);
         const FigureData firstToy = toy;
+        CHECK(RealCopyUnchanged(toy));
         RealCopy first = SyncRealCopy(toy);
         const std::string path = first.path;
         CHECK(!path.empty() && first.side == RealSide::New && first.write == 0);
@@ -2507,9 +2508,13 @@ namespace
         // Placed again unchanged: nothing to do.
         RealCopy same = SyncRealCopy(toy);
         CHECK(same.path == path && same.side == RealSide::Same && same.write == 0);
+        FigureData head{};
+        memcpy(head.data(), toy.data(), 2 * FigureBlockSize);
+        CHECK(RealCopyUnchanged(head));
 
         // Played on a console: the copy takes the toy's progress, backed up first.
         mark(toy, 8, 1);
+        CHECK(RealCopyUnchanged(toy)); // only the toy changed: it wins
         size_t backups = Backups(path).size();
         RealCopy toyAhead = SyncRealCopy(toy);
         CHECK(toyAhead.side == RealSide::ToyAhead && toyAhead.image == toy && onDisk(path, toy));
@@ -2519,6 +2524,7 @@ namespace
         FigureData copy = toyAhead.image;
         mark(copy, 9, 2);
         CHECK(WriteRealCopy(path, copy));
+        CHECK(!RealCopyUnchanged(toy));
         RealCopy copyAhead = SyncRealCopy(toy);
         CHECK(copyAhead.side == RealSide::CopyAhead && copyAhead.image == copy && copyAhead.write == uint64_t(1) << 9);
         // The toy read it back: in sync.
@@ -2527,6 +2533,7 @@ namespace
         // A write the toy did not confirm: the toy may hold anything in that block, the copy still wins it.
         mark(copy, 10, 3);
         CHECK(WriteRealCopy(path, copy) && RealCopyWritten(path, copy, 10, false));
+        CHECK(!RealCopyUnchanged(copy)); // a write the toy did not confirm
         FigureData halfWritten = copy;
         mark(halfWritten, 10, 0x77);
         RealCopy retry = SyncRealCopy(halfWritten);

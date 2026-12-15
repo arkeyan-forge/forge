@@ -418,12 +418,25 @@ game and the `AsyncPortal`: the game sees one portal, the real one's toys and th
 Off by default (Arkeyan Launcher issue #132). With a real portal and the setting on, `MixedPortal` keeps a copy of each real toy in
 the collection (`SetCopies`; the collection's side is `CollectionCopies` in `host/portal.cpp` over `SyncRealCopy` and the
 rest of [collection.md](collection.md#copies-of-real-toys)):
-- **Placed.** A toy the real portal reports is not shown to the game yet: the mixed portal reads its 64 blocks with `Q`
+- **Placed, its copy unchanged** (Arkeyan Launcher issue #520): the mixed portal reads blocks 0 and 1 (who it is) and
+  asks the collection (`RealCopies::Unchanged`, `collection::RealCopyUnchanged`): when the copy still holds the last
+  sync, or there is none yet, the toy's blocks win and the toy arrives in the game at once, played directly. Each block
+  the game reads goes to the copy too; a block it writes is read again later. Once the game has left the toy alone for
+  500 ms, the mixed portal reads the blocks still missing, then syncs and the game plays the copy from then on
+  (`played at once (its copy unchanged), read whole in play in T s (N blocks read once the game had left it alone)`).
+  Lifted before that, nothing is synced: the next placement does it.
+- **Placed, its copy changed** (or a choice waiting): the toy is not shown to the game yet: the mixed portal reads its 64 blocks with `Q`
   (one command at a time, each asked again after 250 ms, unanswered or refused, given up after 4 tries; a refusal
   asked again at once used up the tries in a few milliseconds, Arkeyan Launcher issue #526) and never shows the answers. Read whole,
   the collection syncs it with its copy; then the toy arrives in the game's next status report. A toy that cannot be read
   whole is played directly, as without the setting (`could not be read whole (block N: R of T tries refused, the
   others unanswered), played without a copy`); its copy's changes wait for the next placement.
+  A completed read logs its duration, the number of unanswered and refused attempts, and the longest wait for a
+  successful block reply. A portal reset during a read logs how many blocks had arrived when the reset interrupted it.
+  The reply time includes the time spent in the backend queue and the wait for the game's next portal poll.
+- **The game's light** (`C`) is held while one of the mixed portal's block commands waits for its answer, and sent
+  right after it: a light command a few milliseconds behind a `Q` made a Traptanium portal drop the `Q` (on a Mac, 35 of
+  37 unanswered reads in one toy's log), and each drop cost the 250 ms wait (Arkeyan Launcher issue #520).
 - **In play.** The game's `Q` and `W` of that slot are answered from the copy at once (a held slot after a reset too).
   Each block written is saved to the copy, then sent to the toy and read back (`W`, then `Q` of the same block). A write
   the toy refuses or that reads back different is kept in the copy (`did not reach the toy; kept in its copy`,
@@ -436,7 +449,9 @@ rest of [collection.md](collection.md#copies-of-real-toys)):
 - **A swapper**: its two halves are two toys with a copy each; placed together, the two copies become one card
   (`PairRealHalves`, when neither has a partner yet).
 - **Time to read a toy** on each portal (HID, Xbox 360 USB, Xbox One) and whether every game waits for a toy that long are
-  not measured [?]. `ArkeyanPortalTest` (`CopyChecks`): the toy read whole before the first status that shows it, a block
+  not measured [?]. `ArkeyanPortalTest` (`InPlayChecks`): a toy with its copy unchanged shown before it is read whole,
+the game's write in its copy, the copy played after the read, nothing synced when lifted first, the light held behind
+an unanswered read [V]. `ArkeyanPortalTest` (`CopyChecks`): the toy read whole before the first status that shows it, a block
   the copy is ahead sent at placement, a game write reaching the copy and the toy, a refused write left in the copy, the
   wait for a choice, a toy with no copy played directly [V].
 
