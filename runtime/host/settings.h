@@ -79,11 +79,11 @@ struct RuntimeSettings
     // [<game>.video] or [video] gpu_backend (d3d12, vulkan): desktop Windows' graphics API, tried first, the other one
     // when it cannot start (gpu/gpu_backend.h); D3D12 when not set. ARKEYAN_GPU_BACKEND overrides it. Ignored elsewhere.
     gpubackend::Backend gpuBackend = gpubackend::RuntimeDefault;
-    std::string inputDevice = "auto"; // auto, keyboard, gamepad
-    // [input] keyboard_player: shared (the keyboard and the mouse with the first gamepad on Player 1), player1 or player2
-    // (a player of their own, the first gamepad the other one; host/player_devices.h)
+    std::string inputDevice = "auto"; // auto, separated (keyboard, gamepad: before 0.10.0, read as auto)
+    // [input] keyboard_player: shared, player1 or player2; the former two-player setting, read with device auto only
+    // (host/player_devices.h)
     std::string keyboardPlayer = "shared";
-    std::string gamepad; // host/pad_key.h key (or an older SDL GUID), empty: the first one connected
+    std::string gamepad; // [input] gamepad, before 0.10.0 the pad to use: logged, no longer used
     std::string keys[22]; // SDL key name per g_keyActions entry
     PadMap padMap; // [input] / [<game>.input] pad_<button>=<button>: what each pad button does
     toybox::pad::Bindings toyboxPad; // physical shortcuts, shared [input] only
