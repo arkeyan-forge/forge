@@ -12,6 +12,7 @@
 #include "host/toybox_host.h"
 #include "host/portal.h"
 #include "host/toybox_link.h"
+#include "host/toybox/creation_rows.h"
 #include "host/toybox/grid.h"
 #include "host/toybox/look.h"
 #include "host/toybox/nav.h"
@@ -213,9 +214,14 @@ namespace toybox
         uint16_t type = 0; // the crystal's toy type (its element): changes only on a crystal made here
         bool virtualCrystal = false; // no factory signature: made here
         bool dirty = false;
-        int row = 0, top = 0; // the focused row, the first row shown
-        static constexpr int First = 4; // the first parameter's row
-        static int Rows() { return First + int(figures::CrystalParamCount) + 2; }
+        bool made = false; // the file has a creation: a blank one is written only on Save
+        bool advanced = false; // class, element and parts shown
+        int row = 0;
+        float scroll = 0; // the list's offset, kept so the focused row shows
+        std::vector<creation_rows::Item> Rows() const
+        {
+            return creation_rows::Rows(made, advanced, figures::CrystalUpgradeCount, int(figures::CrystalParamCount));
+        }
     };
 
     // One line of the F3 menu's panel or of the Settings page.
@@ -628,7 +634,7 @@ namespace toybox
         void RunBackups(Command command);
         void RunStats(Command command);
         void RunCreation(Command command);
-        void SaveCreation();
+        void SaveCreation(bool asked); // asked: the Save row, which also writes a blank crystal's first creation
         void RunPick(Command command);
         void OpenPick(StatsState::Picking picking);
         void OpenNumber(const std::string& typed = {}); // the focused number row: the keyboard in digits

@@ -185,8 +185,7 @@ lists them, with its own texts, from its own data.
     locked whatever the extra bits, so whether the game keeps them there was not seen (its "Change path" was not tried) [?].
 - **SuperChargers' vehicles**: their garage upgrades are the field's two gauges ("SuperChargers' vehicles" below); the
   game names no level, the lists say "Level 1" to "Level 5".
-- **Not mapped**: Imaginators' creation crystals (their skills are per class, `CYOS_Class_*`, and their figure keeps
-  them in its own area, "Imaginators' creation crystals" below [?]).
+- **Imaginators' creation crystals**: their own field and numbering ("Imaginators' creation crystals", "Upgrades" below).
 
 - **Heroic challenges** (0x56): not in these tables. SSA's titles are in `text/<language>/challenge_level_NNN.lxb`
   (one file per challenge), Giants' in `global.bld`'s `Challenge_Titles`; which bit is which challenge is not checked
@@ -606,10 +605,11 @@ newer), the trap's three CRC-16 except that **0x0A covers 16 blocks** (packed 0x
 | 0x03, 16 bits | gold | [V] |
 | 0x05, 32 bits | play time, seconds | [V] |
 | 0x09 | sequence (A and B adjacent, modulo 256) | [V] |
+| 0x10, 24 bits | bits 0-13 the creation's upgrades (below), 14-18 a count of elements collected, 19-22 an accolade rank (the game's own; kept) | [V] the game's reader `sub_82D5D0B0` and writer `sub_82D5D448` |
 | 0x0A, 0x0C, 0x0E | checksums | [V] the 54 made crystals |
 | 0x20-0x3F | the creation's name, 8-bit, upper case as the game writes it, zero ended (17 characters seen) | [V] |
 | 0x40, 0x50 | last placed, created (the first area's date format) | [V] |
-| 0x60-0x6F | 6 bytes that vary per crystal (upgrades bought? Sensei training?) | [?] kept |
+| 0x60-0x6F | 6 bytes that vary per crystal | [?] kept |
 | 0x70 | `30`, then zeros, in every made crystal | [?] kept; `CreateCrystal` writes it |
 | 0x78, LE32 | `0x458D186A`: the hash of the disc's recipe format (`CCYOSRecipeFormat`) | [V] every made crystal; none on a blank one |
 | 0x7C-0xC0 | **the creation**: 74 parameters, 547 bits, least significant bit first (below) | [V] |
@@ -626,6 +626,15 @@ value is the id minus its minimum; all ones is "none" (Air Ninja has no torso pa
 colour's are their settings' own, the others the bit length of their count of values. Proof: all 54 made crystals decode with every
 value in its range or "none", nothing set after bit 547, and rewrite byte for byte. The ids name parts on the disc (the class
 archives `cyos_class_*.pak`, `materials:/CYOS/...`); their display names are not mapped [?].
+
+**Upgrades** [V] (static analysis; not yet seen in a run). Each class's character data holds the same upgrade tree
+(`CSkillsUpgradeComponentData`, ten classes read from the disc): the elemental attack's four (1000 gold each), the
+primary attack's two (700), the specialist attack's four (2000) and a fifth with no price, the Soul Gem (4000). Every
+`CSkillUpgrade` has `_toyAbilityFlagBit` -1: the game numbers them as it loads the tree (`sub_82A36548`), from bit 2 for a
+Skylander (the paths sharing their bits) and from **bit 0 for a creation** (`sub_82DF1A10`: the toy is a crystal), one
+bit each in tree order: elemental 0-3, primary 4-5, specialist 6-10, Soul Gem 11 (`EToyAbilityFlagBits`' `LastCyosUpgrade`
+is 11). The skills' names on the disc are placeholders ("Elemental Attack Upgrade 00"), so the editors name them by group.
+`figures::CrystalUpgradeGroups`, `CrystalStats::upgrades`.
 
 **Levels** [V]. Every class's character data (`archives/cyos_class_<class>.pak`, `CYOS_Class_<Class>_CharacterData.igz`, its
 `CCharacterProgressionComponentData`'s `igIntIntHashTable`) holds level -> experience for **80 levels**: 1-20 the older games' table
