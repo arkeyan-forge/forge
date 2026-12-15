@@ -3298,44 +3298,95 @@ namespace toybox
             }
         }
 
-        // The creation editor's rows: label and value as the game stores them (its ids; "none" for a missing part).
-        std::string CreationLabel(int row)
+        // An upgrade in an Edit list, as the launcher's: a box ticked once bought, the name, its price at the right, the
+        // description under it; a greyed one (the path not chosen) still toggles.
+        void UpgradeBox(ImVec2 a, ImVec2 b, bool focused, bool bought, bool greyed, const std::string& name, int gold,
+            const std::string& description)
         {
-            switch (row)
+            if (focused)
+                FocusBox(a, b, true, 10, Look::Raised);
+            const float nameY = a.y + 17;
+            const ImVec2 box(a.x + 12, nameY - 10), boxEnd(a.x + 32, nameY + 10);
+            if (bought)
             {
-            case 0: return L("Name", "Nom");
-            case 1: return L("Class", "Classe");
-            case 2: return L("Element", "Élément");
-            case 3: return L("Level", "Niveau");
-            default: break;
+                RoundRect(box, boxEnd, Look::Gold, 5);
+                TextCentered(g_black, 13, ImVec2(a.x + 22, nameY), Look::GoldInk, "✓");
             }
-            int i = row - CreationState::First;
-            return i >= 0 && i < int(figures::CrystalParamCount) ? figures::CrystalParams()[size_t(i)].name : "";
+            else
+                Box(box, boxEnd, Look::Field, greyed ? Look::CardBorder : Look::Control, 5, 2);
+            const std::string price = gold > 0 ? std::to_string(gold) + L(" gold", " or") : std::string();
+            const float priceW = price.empty() ? 0 : Measure(g_bold, 13, price).x;
+            if (!price.empty())
+                TextMiddle(g_bold, 13, b.x - 12 - priceW, nameY, bought ? Look::GoldText : Look::TextDim, price);
+            TextMiddle(g_black, 15, a.x + 44, nameY,
+                greyed   ? Look::TextDimmer
+                : bought ? Look::Text
+                         : Look::TextSoft,
+                Fit(g_black, 15, name, b.x - a.x - 44 - priceW - 24));
+            if (!description.empty())
+                TextMiddle(g_bold, 12, a.x + 44, a.y + 38, greyed ? Look::TextDimmer : Look::TextDim,
+                    Fit(g_bold, 12, description, b.x - a.x - 56));
         }
 
-        std::string CreationValue(const Model& model, int row)
+        // The creation editor's rows: label and value as the game stores them (its ids; "none" for a missing part).
+        std::string CrystalGroupTitle(size_t group)
         {
-            const figures::CrystalStats& c = model.creation.crystal;
-            switch (row)
+            static const char* const En[] = { "Elemental attack", "Primary attack", "Specialist attack", "Soul Gem" };
+            static const char* const Fr[] = { "Attaque élémentaire", "Attaque principale", "Attaque de spécialiste",
+                "Gemme d'âme" };
+            return French() ? Fr[group] : En[group];
+        }
+
+        std::string CreationLabel(creation_rows::Item item)
+        {
+            using creation_rows::Row;
+            switch (item.row)
             {
-            case 0: return c.name.empty() ? L("(none: the game asks)", "(aucun : le jeu le demande)") : c.name;
-            case 1: return collection::BattleClassText(c.battleClass, French());
-            case 2:
+            case Row::Name: return L("Name", "Nom");
+            case Row::Level: return L("Level", "Niveau");
+            case Row::Experience: return L("Experience", "Expérience");
+            case Row::Gold: return L("Gold", "Or");
+            case Row::AllUpgrades: return L("All", "Tout");
+            case Row::NoUpgrades: return L("None", "Aucune");
+            case Row::Upgrade:
+                for (size_t g = 0; g < figures::CrystalUpgradeGroups.size(); g++)
+                {
+                    const figures::CrystalUpgradeGroup& group = figures::CrystalUpgradeGroups[g];
+                    if (item.index >= group.firstBit && item.index < group.firstBit + group.count)
+                        return group.count > 1
+                                   ? L("Upgrade ", "Amélioration ") + std::to_string(item.index - group.firstBit + 1)
+                                   : CrystalGroupTitle(g);
+                }
+                return {};
+            case Row::Class: return L("Class", "Classe");
+            case Row::Element: return L("Element", "Élément");
+            case Row::Param: return figures::CrystalParams()[size_t(item.index)].name;
+            default: return {};
+            }
+        }
+
+        std::string CreationValue(const Model& model, creation_rows::Item item)
+        {
+            using creation_rows::Row;
+            const figures::CrystalStats& c = model.creation.crystal;
+            switch (item.row)
+            {
+            case Row::Name: return c.name.empty() ? L("(none: the game asks)", "(aucun : le jeu le demande)") : c.name;
+            case Row::Level: return std::to_string(figures::CrystalLevel(c.experience));
+            case Row::Experience: return std::to_string(c.experience) + L(" XP", " XP");
+            case Row::Gold: return std::to_string(c.gold);
+            case Row::Class: return collection::BattleClassText(c.battleClass, French());
+            case Row::Element:
             {
                 const Toy* toy = Catalogue::Get().Find(model.creation.type);
                 std::string element = toy != nullptr ? ElementLabel(toy->element) : std::to_string(model.creation.type);
                 return model.creation.virtualCrystal ? element : element + L(" (the toy's own)", " (celui du jouet)");
             }
-            case 3:
-                return std::to_string(figures::CrystalLevel(c.experience)) + " · " + std::to_string(c.experience) +
-                       L(" XP", " XP");
-            default: break;
+            case Row::Param: break;
+            default: return {};
             }
-            int i = row - CreationState::First;
-            if (i < 0 || i >= int(figures::CrystalParamCount))
-                return {};
-            const figures::CrystalParam& p = figures::CrystalParams()[size_t(i)];
-            uint16_t v = c.creation[size_t(i)];
+            const figures::CrystalParam& p = figures::CrystalParams()[size_t(item.index)];
+            uint16_t v = c.creation[size_t(item.index)];
             if (v == (1u << p.bits) - 1 && p.kind != figures::CrystalParamKind::Colour &&
                 p.kind != figures::CrystalParamKind::Shape)
                 return L("none", "aucune");
@@ -3375,26 +3426,167 @@ namespace toybox
                     }
             }
             {
-                constexpr float Left = 352, Width = 896, RowHeight = 38;
+                using creation_rows::Row;
+                constexpr float Left = 352, Width = 896, ViewTop = Top + 16, ViewHeight = Height - 32;
                 Panel(ImVec2(Left, Top), ImVec2(Left + Width, Top + Height));
-                const int shown = int((Height - 32) / RowHeight), last = CreationState::Rows() - 2;
-                int focus = std::min(cs.row, last - 1);
-                if (focus < cs.top)
-                    cs.top = focus;
-                if (focus >= cs.top + shown)
-                    cs.top = focus - shown + 1;
-                float y = Top + 16;
-                for (int row = cs.top; row < std::min(last, cs.top + shown); row++, y += RowHeight)
+                const std::vector<creation_rows::Item> rows = cs.Rows();
+                const int last = int(rows.size()) - 2; // Cancel and Save are the buttons
+                const float x0 = Left + 20, x1 = Left + Width - 20;
+                const figures::CrystalStats& c = cs.crystal;
+                // The list laid out from 0, as the Skylander's Edit: each row's box, and the titles between them.
+                struct Line
                 {
-                    ImVec2 a(Left + 20, y), b(Left + Width - 20, y + RowHeight - 6);
-                    bool focused = cs.row == row && model.screen == Screen::Creation;
+                    int item = -1; // a row of `rows`, -1: a title
+                    ImVec2 a, b;
+                    std::string title, count;
+                    uint32_t ink = 0;
+                };
+                std::vector<Line> lines;
+                float y = 0;
+                for (int i = 0; i < last; i++)
+                {
+                    const creation_rows::Item item = rows[size_t(i)];
+                    switch (item.row)
+                    {
+                    case Row::Tab:
+                        lines.push_back({ i, ImVec2(x0, y), ImVec2(x0 + 360, y + 36), {}, {}, 0 });
+                        y += 48;
+                        if (!cs.made && !cs.advanced)
+                        {
+                            lines.push_back({ -1, ImVec2(x0, y), ImVec2(x1, y + 26),
+                                L("A blank crystal: make its creation in Advanced first",
+                                    "Un cristal vierge : faites d'abord sa création dans Avancé"),
+                                {}, Look::TextDim });
+                            y += 26;
+                        }
+                        continue;
+                    case Row::AllUpgrades:
+                    {
+                        char count[48];
+                        snprintf(count, sizeof(count), L("%d of %d", "%d sur %d"), std::popcount(unsigned(c.upgrades)),
+                            figures::CrystalUpgradeCount);
+                        y += 8;
+                        lines.push_back({ -1, ImVec2(x0, y), ImVec2(x1, y + 30), L("Upgrades", "Améliorations"), count,
+                            Look::Text });
+                        y += 34;
+                        lines.push_back({ i, ImVec2(x0, y), ImVec2(x0 + 120, y + 32), {}, {}, 0 });
+                        continue;
+                    }
+                    case Row::NoUpgrades: // beside All
+                        lines.push_back({ i, ImVec2(x0 + 132, y), ImVec2(x0 + 252, y + 32), {}, {}, 0 });
+                        y += 40;
+                        continue;
+                    case Row::Upgrade:
+                        for (size_t g = 0; g < figures::CrystalUpgradeGroups.size(); g++)
+                            if (item.index == figures::CrystalUpgradeGroups[g].firstBit)
+                            {
+                                lines.push_back(
+                                    { -1, ImVec2(x0, y), ImVec2(x1, y + 26), CrystalGroupTitle(g), {}, Look::Gold });
+                                y += 26;
+                            }
+                        lines.push_back({ i, ImVec2(x0, y), ImVec2(x1, y + 34), {}, {}, 0 });
+                        y += 38;
+                        continue;
+                    default:
+                        lines.push_back({ i, ImVec2(x0, y), ImVec2(x1, y + 32), {}, {}, 0 });
+                        y += 38;
+                        continue;
+                    }
+                }
+                // Scrolled so that the focused row shows, with the titles just above it.
+                const int focus = std::min(cs.row, last - 1);
+                for (size_t k = 0; k < lines.size(); k++)
+                {
+                    if (lines[k].item != focus)
+                        continue;
+                    size_t first = k;
+                    while (first > 0 && lines[first - 1].item < 0)
+                        first--;
+                    if (lines[first].a.y < cs.scroll)
+                        cs.scroll = lines[first].a.y;
+                    if (lines[k].b.y > cs.scroll + ViewHeight)
+                        cs.scroll = lines[k].b.y - ViewHeight;
+                }
+                cs.scroll = std::clamp(cs.scroll, 0.0f, std::max(0.0f, y - ViewHeight));
+                g_draw->PushClipRect(ImVec2(Left, ViewTop), ImVec2(Left + Width, ViewTop + ViewHeight), true);
+                for (const Line& line : lines)
+                {
+                    const float dy = ViewTop - cs.scroll;
+                    const ImVec2 a(line.a.x, line.a.y + dy), b(line.b.x, line.b.y + dy);
+                    if (b.y < ViewTop || a.y > ViewTop + ViewHeight)
+                        continue;
+                    const float cy = (a.y + b.y) / 2;
+                    if (line.item < 0)
+                    {
+                        TextMiddle(g_black, line.count.empty() ? 15 : 18, a.x + 4, cy, line.ink, line.title);
+                        if (!line.count.empty())
+                            TextMiddle(
+                                g_bold, 13, b.x - 4 - Measure(g_bold, 13, line.count).x, cy, Look::TextDim, line.count);
+                        continue;
+                    }
+                    const int i = line.item;
+                    const creation_rows::Item item = rows[size_t(i)];
+                    const bool focused = cs.row == i && model.screen == Screen::Creation;
+                    const ImVec2 ha(a.x, std::max(a.y, ViewTop)), hb(b.x, std::min(b.y, ViewTop + ViewHeight));
+                    auto hit = [&](ImVec2 from, ImVec2 to, std::function<void()> action) {
+                        AddHit(from, to, std::move(action));
+                        g_hits.back().focus = [&model, i] {
+                            model.creation.row = i;
+                            model.Touch();
+                        };
+                    };
+                    if (item.row == Row::Tab)
+                    {
+                        // Two tabs side by side, the shown one in gold, as the launcher's Stats / Advanced.
+                        const ImVec2 mid((a.x + b.x) / 2, b.y);
+                        const ImVec2 statsMin = a, statsMax(mid.x - 4, b.y), advancedMin(mid.x + 4, a.y),
+                                     advancedMax = b;
+                        if (cs.advanced)
+                        {
+                            PlainButton(statsMin, statsMax, L("Stats", "Stats"), 15, focused);
+                            GoldButton(advancedMin, advancedMax, L("Advanced", "Avancé"), 15, false);
+                        }
+                        else
+                        {
+                            GoldButton(statsMin, statsMax, L("Stats", "Stats"), 15, false);
+                            PlainButton(advancedMin, advancedMax, L("Advanced", "Avancé"), 15, focused);
+                        }
+                        hit(statsMin, statsMax, [&model, i] {
+                            model.creation.row = i;
+                            if (model.creation.advanced)
+                                model.FocusCreationRow(i);
+                        });
+                        hit(advancedMin, advancedMax, [&model, i] {
+                            model.creation.row = i;
+                            if (!model.creation.advanced)
+                                model.FocusCreationRow(i);
+                        });
+                        continue;
+                    }
+                    if (item.row == Row::AllUpgrades || item.row == Row::NoUpgrades)
+                    {
+                        PlainButton(a, b, CreationLabel(item), 15, focused);
+                        hit(ha, hb, [&model, i] { model.FocusCreationRow(i); });
+                        continue;
+                    }
+                    if (item.row == Row::Upgrade)
+                    {
+                        int price = 0;
+                        for (const figures::CrystalUpgradeGroup& group : figures::CrystalUpgradeGroups)
+                            if (item.index >= group.firstBit && item.index < group.firstBit + group.count)
+                                price = item.index == 10 ? 0 : group.price; // the specialist's fifth has no price
+                        UpgradeBox(
+                            a, b, focused, (c.upgrades >> item.index & 1) != 0, false, CreationLabel(item), price, {});
+                        hit(ha, hb, [&model, i] { model.FocusCreationRow(i); });
+                        continue;
+                    }
                     FocusBox(a, b, focused, 10, Look::Raised);
-                    TextMiddle(g_bold, 15, a.x + 16, (a.y + b.y) / 2, Look::TextSoft, CreationLabel(row));
-                    std::string value = CreationValue(model, row);
-                    float right = b.x - (focused && row != 0 ? 52 : 16);
-                    TextMiddle(g_black, 16, right - Measure(g_black, 16, value).x, (a.y + b.y) / 2, Look::Text, value);
-                    float cy = (a.y + b.y) / 2;
-                    if (focused && row != 0)
+                    const bool arrows = focused && item.row != Row::Name;
+                    TextMiddle(g_bold, 15, a.x + 16, cy, Look::TextSoft, CreationLabel(item));
+                    std::string value = CreationValue(model, item);
+                    float right = b.x - (arrows ? 52 : 16);
+                    TextMiddle(g_black, 16, right - Measure(g_black, 16, value).x, cy, Look::Text, value);
+                    if (arrows)
                     {
                         float x = b.x - 40;
                         g_draw->AddTriangleFilled(
@@ -3404,14 +3596,11 @@ namespace toybox
                         AddHit(ImVec2(x - 6, a.y), ImVec2(x + 10, b.y), [&model] { model.Run(Command::Left); });
                         AddHit(ImVec2(x + 10, a.y), ImVec2(x + 26, b.y), [&model] { model.Run(Command::Right); });
                     }
-                    AddHit(a, b, [&model, row] { model.FocusCreationRow(row); });
-                    g_hits.back().focus = [&model, row] {
-                        model.creation.row = row;
-                        model.Touch();
-                    };
+                    hit(ha, hb, [&model, i] { model.FocusCreationRow(i); });
                 }
+                g_draw->PopClipRect();
             }
-            const int cancel = CreationState::Rows() - 2, save = CreationState::Rows() - 1;
+            const int cancel = int(cs.Rows().size()) - 2, save = cancel + 1;
             const float buttons = CanvasHeight() - 84; // at the bottom
             ImVec2 cancelMin(820, buttons), cancelMax(1010, buttons + 44), saveMin(1030, buttons),
                 saveMax(1248, buttons + 44);
@@ -3425,11 +3614,20 @@ namespace toybox
                 model.FocusCreationRow(save);
                 model.FocusCreationRow(save);
             });
+            const std::vector<creation_rows::Item> all = cs.Rows();
+            const creation_rows::Row focused = all[size_t(std::clamp(cs.row, 0, int(all.size()) - 1))].row;
+            using creation_rows::Row;
             TextMiddle(g_bold, 14, 32, 658, Look::TextSoft,
-                cs.dirty      ? L("Changed: B or Save to keep it", "Modifiée : B ou Enregistrer pour garder")
-                : cs.row == 0 ? L("A: type the name", "A : saisir le nom")
-                              : L("Left / right: change · LB / RB or Shift: by 10 · in the game's order",
-                                    "Gauche / droite : changer · LB / RB ou Maj : par 10 · dans l'ordre du jeu"));
+                cs.dirty               ? L("Changed: B or Save to keep it", "Modifiée : B ou Enregistrer pour garder")
+                : !cs.made             ? L("Blank: make its creation in Advanced, Save writes it",
+                                             "Vierge : faites sa création dans Avancé, Enregistrer l'écrit")
+                : focused == Row::Tab  ? L("A or left / right: the other tab", "A ou gauche / droite : l'autre onglet")
+                : focused == Row::Name ? L("A: type the name", "A : saisir le nom")
+                : focused == Row::Upgrade ? L("A: buy / give back", "A : acheter / rendre")
+                : focused == Row::AllUpgrades || focused == Row::NoUpgrades
+                    ? L("A: change", "A : changer")
+                    : L("Left / right: change · LB / RB or Shift: by 10 · in the game's order",
+                          "Gauche / droite : changer · LB / RB ou Maj : par 10 · dans l'ordre du jeu"));
         }
 
         void DrawStats(Model& model)
@@ -3590,31 +3788,8 @@ namespace toybox
                             collection::EditorBits(table, item.row == Row::BottomUpgrade ? st.bottomStats : st.stats);
                         const bool bought = collection::UpgradeBought(table, bits, u),
                                    greyed = collection::UpgradeGreyed(table, bits, u);
-                        if (focused)
-                            FocusBox(a, b, true, 10, Look::Raised);
-                        const float nameY = a.y + 17;
-                        const ImVec2 box(a.x + 12, nameY - 10), boxEnd(a.x + 32, nameY + 10);
-                        if (bought)
-                        {
-                            RoundRect(box, boxEnd, Look::Gold, 5);
-                            TextCentered(g_black, 13, ImVec2(a.x + 22, nameY), Look::GoldInk, "✓");
-                        }
-                        else
-                            Box(box, boxEnd, Look::Field, greyed ? Look::CardBorder : Look::Control, 5, 2);
-                        const std::string price =
-                            u.price > 0 ? std::to_string(u.price) + L(" gold", " or") : std::string();
-                        const float priceW = price.empty() ? 0 : Measure(g_bold, 13, price).x;
-                        if (!price.empty())
-                            TextMiddle(
-                                g_bold, 13, b.x - 12 - priceW, nameY, bought ? Look::GoldText : Look::TextDim, price);
-                        TextMiddle(g_black, 15, a.x + 44, nameY,
-                            greyed   ? Look::TextDimmer
-                            : bought ? Look::Text
-                                     : Look::TextSoft,
-                            Fit(g_black, 15, StatLabel(model, item), b.x - a.x - 44 - priceW - 24));
-                        if (const std::string text = collection::UpgradeLine(u.description, language); !text.empty())
-                            TextMiddle(g_bold, 12, a.x + 44, a.y + 38, greyed ? Look::TextDimmer : Look::TextDim,
-                                Fit(g_bold, 12, text, b.x - a.x - 56));
+                        UpgradeBox(a, b, focused, bought, greyed, StatLabel(model, item), u.price,
+                            collection::UpgradeLine(u.description, language));
                         hit();
                         continue;
                     }

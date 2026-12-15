@@ -272,7 +272,7 @@ namespace toybox
         if ((screen == Screen::Stats || screen == Screen::Pick) && stats.Changed())
             SaveStats();
         if (screen == Screen::Creation && creation.dirty)
-            SaveCreation();
+            SaveCreation(false);
         open = false;
         fromMenu = false;
         screen = Screen::Home;
@@ -2662,8 +2662,8 @@ namespace toybox
                 lines.push_back(
                     std::string(L("Edit", "Modifier")) + "\t" +
                     (!busy.empty()         ? busy
-                        : crystal          ? L("the creation: name, class, level, parts, colours",
-                                                 "la création : nom, classe, niveau, pièces, couleurs")
+                        : crystal          ? L("name, level, gold, upgrades; class and parts in Advanced",
+                                                 "nom, niveau, or, améliorations ; classe et pièces dans Avancé")
                         : KeepsProgress(f) ? L("level, gold, hat, upgrades", "niveau, or, chapeau, améliorations")
                         : collection::EditsVehicle(f)
                             ? L("name, gearbits, shield, weapon", "nom, gearbits, bouclier, arme")
@@ -3499,26 +3499,6 @@ namespace toybox
 
     // --- The creation editor (Imaginators' crystals) -------------------------------------------------------------------
 
-    namespace
-    {
-        // A creation's class and the powers the game numbers by class (the made crystals of the dumps: the primary
-        // power is the class's base + 0 or 1, the tertiary its base + 0 to 3) [V].
-        void SetCrystalClass(figures::CrystalStats& c, int battleClass)
-        {
-            static const int PrimaryBase[11] = { 0, 350, 0, 300, 400, 150, 50, 450, 250, 200, 100 };
-            static const int TertiaryBase[11] = { 0, 0, 24, 20, 44, 8, 40, 32, 4, 12, 28 };
-            int old = c.battleClass >= 1 && c.battleClass <= 10 ? c.battleClass : 1;
-            size_t primary = size_t(figures::CrystalParamIndex("PrimaryPower")),
-                   tertiary = size_t(figures::CrystalParamIndex("TertiaryPower"));
-            int primaryChoice = std::clamp(int(c.creation[primary]) - PrimaryBase[old], 0, 1);
-            int tertiaryChoice = std::clamp(int(c.creation[tertiary]) - TertiaryBase[old], 0, 3);
-            c.battleClass = uint8_t(battleClass);
-            c.creation[size_t(figures::CrystalParamIndex("Class"))] = uint16_t(battleClass);
-            c.creation[primary] = uint16_t(PrimaryBase[battleClass] + primaryChoice);
-            c.creation[tertiary] = uint16_t(TertiaryBase[battleClass] + tertiaryChoice);
-        }
-    }
-
     void Model::OpenCreation(int index)
     {
         creation = {};
@@ -3533,27 +3513,10 @@ namespace toybox
         figures::ReadCrystalStats(tag, creation.crystal);
         creation.type = f.type;
         creation.virtualCrystal = !figures::HasFactorySignature(tag);
-        if (!creation.crystal.hasRecipe)
-        {
-            // A blank crystal: a first creation, no gear, mid sliders, one colour, a body seen on made crystals (stored
-            // values: head 18, no torso, arms 3, legs 30, tail 42), a Knight's powers.
-            figures::CrystalStats& c = creation.crystal;
-            c.hasRecipe = true;
-            for (size_t i = 0; i < figures::CrystalParamCount; i++)
-            {
-                const figures::CrystalParam& p = figures::CrystalParams()[i];
-                uint16_t none = uint16_t((1u << p.bits) - 1);
-                c.creation[i] = p.kind == figures::CrystalParamKind::Gear     ? none
-                                : p.kind == figures::CrystalParamKind::Shape  ? 4
-                                : p.kind == figures::CrystalParamKind::Colour ? 8
-                                                                              : 0;
-            }
-            for (auto [part, value] :
-                { std::pair{ "head", 18 }, { "torso", 1023 }, { "arms", 3 }, { "legs", 30 }, { "tail", 42 } })
-                c.creation[size_t(figures::CrystalParamIndex(part))] = uint16_t(value);
-            SetCrystalClass(c, 1);
-            creation.dirty = true;
-        }
+        creation.made = creation.crystal.hasRecipe;
+        creation.advanced = !creation.made;
+        if (!creation.made)
+            figures::DefaultCreation(creation.crystal); // written only on Save
         screen = Screen::Creation;
         m_dirty = true;
     }
@@ -3569,7 +3532,11 @@ namespace toybox
 
     void Model::RunCreation(Command command)
     {
-        const int rows = CreationState::Rows(), cancel = rows - 2, save = rows - 1;
+        using creation_rows::Row;
+        const std::vector<creation_rows::Item> rows = creation.Rows();
+        const int count = int(rows.size());
+        creation.row = std::clamp(creation.row, 0, count - 1);
+        const creation_rows::Item item = rows[size_t(creation.row)];
         figures::CrystalStats& c = creation.crystal;
         int step = command == Command::Left || command == Command::PreviousSection ? -1
                    : command == Command::Right || command == Command::NextSection  ? 1
@@ -3577,14 +3544,16 @@ namespace toybox
         int by = command == Command::PreviousSection || command == Command::NextSection ? 10 : 1;
         switch (command)
         {
-        case Command::Up: creation.row = (creation.row + rows - 1) % rows; return;
-        case Command::Down: creation.row = (creation.row + 1) % rows; return;
+        case Command::Up: creation.row = (creation.row + count - 1) % count; return;
+        case Command::Down: creation.row = (creation.row + 1) % count; return;
         case Command::Back:
-            SaveCreation();
+            SaveCreation(false);
             screen = Screen::Figure;
             return;
         case Command::Accept:
-            if (creation.row == 0)
+            switch (item.row)
+            {
+            case Row::Name:
             {
                 NameEntry entry;
                 entry.purpose = NameEntry::Purpose::Nickname;
@@ -3603,28 +3572,43 @@ namespace toybox
                     creation.dirty = true;
                 };
                 OpenName(entry);
+                return;
             }
-            else if (creation.row == cancel)
-            {
+            case Row::Cancel:
                 creation.dirty = false;
                 screen = Screen::Figure;
                 Toast(L("Changes dropped", "Changements annulés"));
-            }
-            else if (creation.row == save)
-            {
-                if (!creation.dirty)
+                return;
+            case Row::Save:
+                if (!creation.dirty && creation.made)
                     Toast(L("Nothing to save", "Aucun changement à enregistrer"));
-                SaveCreation();
+                SaveCreation(true);
+                return;
+            case Row::Tab:
+                creation.advanced = !creation.advanced;
+                creation.scroll = 0;
+                return;
+            case Row::AllUpgrades: c.upgrades = figures::CrystalUpgradeMask; break;
+            case Row::NoUpgrades: c.upgrades = 0; break;
+            case Row::Upgrade: c.upgrades ^= uint16_t(1u << item.index); break;
+            default: return;
             }
+            creation.dirty = true;
+            m_dirty = true;
             return;
         default: break;
         }
         if (step == 0)
             return;
-        switch (creation.row)
+        switch (item.row)
         {
-        case 1: SetCrystalClass(c, (c.battleClass - 1 + 10 + step) % 10 + 1); break;
-        case 2:
+        case Row::Tab:
+            creation.advanced = !creation.advanced;
+            creation.scroll = 0;
+            return;
+        case Row::Upgrade: c.upgrades ^= uint16_t(1u << item.index); break;
+        case Row::Class: figures::SetCrystalClass(c, (c.battleClass - 1 + 10 + step) % 10 + 1); break;
+        case Row::Element:
             if (!creation.virtualCrystal)
             {
                 Toast(L("A real crystal keeps its element", "Un vrai cristal garde son élément"));
@@ -3633,41 +3617,46 @@ namespace toybox
             creation.type =
                 uint16_t(figures::FirstCrystalType + (creation.type - figures::FirstCrystalType + 10 + step) % 10);
             break;
-        case 3:
+        case Row::Level:
         {
             int level = std::clamp(figures::CrystalLevel(c.experience) + step * by, 1, figures::MaxCrystalLevel);
             c.experience = figures::CrystalLevelExperience(level);
             break;
         }
-        default:
+        case Row::Experience:
+            c.experience = uint32_t(std::clamp<int64_t>(
+                int64_t(c.experience) + int64_t(step) * by * 1000, 0, int64_t(figures::MaxCrystalExperience)));
+            break;
+        case Row::Gold: c.gold = uint16_t(std::clamp(int(c.gold) + step * by * 100, 0, int(figures::MaxGold))); break;
+        case Row::Param:
         {
-            int i = creation.row - CreationState::First;
-            if (i < 0 || i >= int(figures::CrystalParamCount))
-                return;
+            const int i = item.index;
             const figures::CrystalParam& p = figures::CrystalParams()[size_t(i)];
-            // The game's ids from min to max, then "none" (all ones) for the parts that may have none.
-            int none = int((1u << p.bits) - 1), count = std::min(p.max - p.min + 1, none);
-            bool canBeNone = p.kind == figures::CrystalParamKind::Gear || p.kind == figures::CrystalParamKind::Body;
-            int span = count + (canBeNone ? 1 : 0);
-            int at = c.creation[size_t(i)] == none ? count : std::min<int>(c.creation[size_t(i)], count - 1);
+            const figures::CrystalParamRange r = figures::CrystalParamValues(size_t(i), c.battleClass);
+            const int none = int((1u << p.bits) - 1), span = r.count + (r.none ? 1 : 0);
+            int at = r.none && c.creation[size_t(i)] == none
+                         ? r.count
+                         : std::clamp(int(c.creation[size_t(i)]) - r.first, 0, r.count - 1);
             at = ((at + step * by) % span + span) % span;
-            c.creation[size_t(i)] = uint16_t(at == count ? none : at);
+            c.creation[size_t(i)] = uint16_t(at == r.count ? none : r.first + at);
             if (i == figures::CrystalParamIndex("Class"))
             {
                 int chosen = std::clamp(int(c.creation[size_t(i)]), 1, 10);
                 c.creation[size_t(i)] = uint16_t(c.battleClass); // SetCrystalClass reads the old class first
-                SetCrystalClass(c, chosen);
+                figures::SetCrystalClass(c, chosen);
             }
             break;
         }
+        default: return;
         }
         creation.dirty = true;
         m_dirty = true;
     }
 
-    void Model::SaveCreation()
+    void Model::SaveCreation(bool asked)
     {
-        if (!creation.dirty || creation.figure < 0)
+        // A blank crystal's first creation is written on Save only, never by leaving.
+        if (creation.figure < 0 || !(creation.dirty || (asked && !creation.made)))
             return;
         std::string path = figures[creation.figure].path;
         int s = SeatOf(path);
@@ -3690,6 +3679,7 @@ namespace toybox
         if (slot >= 0)
             PortalPlaceFigureAt(path, slot);
         creation.dirty = false;
+        creation.made = creation.made || saved;
         Toast(saved ? L("Saved", "Enregistrée") : L("Could not save: ", "Échec de l'enregistrement : ") + error);
         Reload();
         creation.figure = FindFigure(path);

@@ -409,6 +409,10 @@ target_include_directories(ArkeyanToyboxNameRowTest PRIVATE .)
 add_executable(ArkeyanToyboxStatsRowsTest host/toybox/stats_rows_test.cpp)
 target_include_directories(ArkeyanToyboxStatsRowsTest PRIVATE .)
 
+# A creation crystal's Edit rows, the rest under Advanced (host/toybox/creation_rows.h): ./ArkeyanToyboxCreationRowsTest
+add_executable(ArkeyanToyboxCreationRowsTest host/toybox/creation_rows_test.cpp)
+target_include_directories(ArkeyanToyboxCreationRowsTest PRIVATE .)
+
 # The figure sheet's actions, as Arkeyan Launcher's (host/toybox/sheet.h): ./ArkeyanToyboxSheetTest
 add_executable(ArkeyanToyboxSheetTest host/toybox/sheet_test.cpp)
 target_include_directories(ArkeyanToyboxSheetTest PRIVATE .)
