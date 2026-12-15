@@ -217,8 +217,9 @@ namespace
 
         bool Device(const std::string& source, const std::string& value)
         {
-            if (value != "auto" && value != "keyboard" && value != "gamepad")
-                return Warn(source, "device", value, "auto, keyboard or gamepad");
+            // keyboard and gamepad: before 0.10.0, read as auto (host/player_devices.h)
+            if (value != "auto" && value != "separated" && value != "keyboard" && value != "gamepad")
+                return Warn(source, "device", value, "auto or separated");
             s.inputDevice = value;
             return true;
         }

@@ -91,10 +91,10 @@ static void OnFault(const char* description, const void* hostAddress)
     PrintGuestLocation();
 }
 
-// Keyboard bindings (settings, [input] key_<action>; Escape is also back) and the gamepad, per the input device setting.
+// Keyboard bindings (settings, [input] key_<action>; Escape is also back) and the gamepad.
 struct HostInput
 {
-    bool keyboard = true, gamepad = true;
+    bool keyboard = true; // this player reads the keyboard (host/player_devices.h)
     SDL_Scancode keys[std::size(g_keyActions)];
     PadMap padMap;                  // what each pad button does (the keyboard has its own keys)
     std::string rumble[2];          // off, low, normal, strong, per player
@@ -194,8 +194,6 @@ static void SwitchToVulkan(const char* why)
 static HostInput MakeHostInput(const RuntimeSettings& settings)
 {
     HostInput input;
-    input.keyboard = settings.inputDevice != "gamepad";
-    input.gamepad = settings.inputDevice != "keyboard";
     for (size_t i = 0; i < std::size(g_keyActions); i++)
         input.keys[i] = SDL_GetScancodeFromName(settings.keys[i].c_str());
     input.padMap = settings.padMap;
@@ -398,13 +396,6 @@ static std::string GamepadText(SDL_JoystickID id)
         if (ids[i] == id)
             return padkey::Describe(id, pads[i], keys[i]);
     return "(gone)";
-}
-
-static bool IsChosenGamepad(SDL_JoystickID id, const std::string& saved)
-{
-    std::vector<SDL_JoystickID> ids;
-    const int found = padkey::Find(padkey::Connected(&ids), saved);
-    return found >= 0 && ids[size_t(found)] == id;
 }
 
 // The size of the display the window is on (ultrawide::SceneShape: the scene is made for it when the window is
@@ -712,32 +703,29 @@ int main(int argc, char** argv)
 
     HostInput input = MakeHostInput(settings);
     mouseinput::Configure(settings, ::game::Current().mouseDefaults);
-    auto wanted = [&](SDL_JoystickID id) { return settings.gamepad.empty() || IsChosenGamepad(id, settings.gamepad); };
     SDL_Gamepad* gamepad = nullptr;
-    SDL_Gamepad* secondGamepad = nullptr; // another pad than the first one: Player 2's unless the keyboard is a player
+    SDL_Gamepad* secondGamepad = nullptr; // another pad than the first one
     SDL_Gamepad* extraPads[MaxUsers - playerdevices::SeatedUsers] = {}; // the third and fourth gamepads
-    const playerdevices::Seats seats =
-        playerdevices::Assign(settings.keyboardPlayer, input.keyboard, input.gamepad, netplay::Enabled());
-    const bool split = playerdevices::Split(seats);
+    const bool separated = playerdevices::Separated(settings.inputDevice, settings.keyboardPlayer, netplay::Enabled());
+    playerdevices::Joiner joiner;
+    playerdevices::Seats seats = playerdevices::Automatic();
     // The players of the keyboard and mouse and of the first gamepad (the mouse's held actions go with the keyboard).
-    const int keyboardUser = seats.user[1].keyboard ? 1 : 0, padUser = seats.user[1].pad == 0 ? 1 : 0;
-    if (split)
-        fprintf(
-            stderr, "[input] keyboard and mouse: Player %d; first gamepad: Player %d\n", keyboardUser + 1, padUser + 1);
-    HostInput userInput[playerdevices::SeatedUsers], extraInput;
+    int keyboardUser = 0, padUser = 0;
+    fprintf(stderr, "[input] %s\n",
+        separated ? "separated: each device is the next player on its first press"
+                  : "automatic: the keyboard, the mouse and the first gamepad are Player 1, the next gamepads Players "
+                    "2 to 4");
+    HostInput userInput[MaxUsers];
     auto makeUserInputs = [&] {
-        for (int user = 0; user < playerdevices::SeatedUsers; user++)
+        for (int user = 0; user < MaxUsers; user++)
         {
             userInput[user] = input;
-            userInput[user].keyboard = input.keyboard && seats.user[user].keyboard;
+            userInput[user].keyboard = seats.user[user].keyboard;
         }
-        extraInput = input;
-        extraInput.keyboard = false;
     };
     makeUserInputs();
     // Automatic on one player: the keyboard and the first gamepad take turns (host/active_device.h).
-    const bool automatic =
-        input.keyboard && input.gamepad && seats.user[keyboardUser].keyboard && seats.user[keyboardUser].pad == 0;
+    const bool automatic = !separated;
     float touchHeight = 0; // the canvas height the touch buttons are laid out for
     if (settings.touch.enabled)
         fprintf(stderr, "[input] touch buttons: size %d%%, opacity %d%%, %s stick\n", settings.touch.size,
@@ -812,37 +800,36 @@ int main(int argc, char** argv)
                 netplay::Finish();
                 std::_Exit(0);
             }
-            // The chosen gamepad (--gamepad) replaces another one in use when it shows up.
-            if (event.type == SDL_EVENT_GAMEPAD_ADDED && input.gamepad &&
-                (gamepad == nullptr || (!wanted(SDL_GetGamepadID(gamepad)) && wanted(event.gdevice.which))))
+            if (event.type == SDL_EVENT_GAMEPAD_ADDED && gamepad == nullptr)
             {
-                if (gamepad != nullptr)
-                    SDL_CloseGamepad(gamepad);
                 gamepad = SDL_OpenGamepad(event.gdevice.which);
                 fprintf(stderr, "[input] gamepad %s\n", GamepadText(event.gdevice.which).c_str());
             }
-            else if (event.type == SDL_EVENT_GAMEPAD_ADDED && input.gamepad && gamepad != nullptr &&
-                     secondGamepad == nullptr && SDL_GetGamepadID(gamepad) != event.gdevice.which)
+            else if (event.type == SDL_EVENT_GAMEPAD_ADDED && gamepad != nullptr && secondGamepad == nullptr &&
+                     SDL_GetGamepadID(gamepad) != event.gdevice.which)
             {
                 secondGamepad = SDL_OpenGamepad(event.gdevice.which);
-                fprintf(stderr, "[input] second gamepad (%s) %s\n",
-                    split ? "Player 3: the keyboard is a player" : "Player 2",
+                fprintf(stderr, "[input] second gamepad (%s) %s\n", separated ? "joins on its first press" : "Player 2",
                     GamepadText(event.gdevice.which).c_str());
             }
-            else if (event.type == SDL_EVENT_GAMEPAD_ADDED && input.gamepad && gamepad != nullptr &&
-                     secondGamepad != nullptr && SDL_GetGamepadID(gamepad) != event.gdevice.which &&
+            else if (event.type == SDL_EVENT_GAMEPAD_ADDED && gamepad != nullptr && secondGamepad != nullptr &&
+                     SDL_GetGamepadID(gamepad) != event.gdevice.which &&
                      SDL_GetGamepadID(secondGamepad) != event.gdevice.which)
             {
-                for (size_t i = 0; i < std::size(extraPads) - (split ? 1 : 0); i++)
+                for (size_t i = 0; i < std::size(extraPads); i++)
                     if (extraPads[i] == nullptr)
                     {
                         extraPads[i] = SDL_OpenGamepad(event.gdevice.which);
-                        fprintf(stderr, "[input] gamepad for Player %d %s\n",
-                            playerdevices::SeatedUsers + int(i) + (split ? 2 : 1),
+                        fprintf(stderr, "[input] gamepad %zu (%s) %s\n", i + 3,
+                            separated ? "joins on its first press"
+                            : i == 0  ? "Player 3"
+                                      : "Player 4",
                             GamepadText(event.gdevice.which).c_str());
                         break;
                     }
             }
+            if (event.type == SDL_EVENT_GAMEPAD_REMOVED)
+                joiner.Remove(event.gdevice.which);
             for (SDL_Gamepad*& pad : extraPads)
                 if (event.type == SDL_EVENT_GAMEPAD_REMOVED && pad != nullptr &&
                     SDL_GetGamepadID(pad) == event.gdevice.which)
@@ -875,9 +862,32 @@ int main(int argc, char** argv)
         // The title gets no input from the player driving an overlay, the other one plays on; physical pad shortcuts
         // reserve their remap targets.
         mouseinput::Frame(window, ToyboxKeysDriveOverlay(), ::game::InMenu(), ::game::Current().menuPointer);
-        SDL_Gamepad* const pads[] = { gamepad, secondGamepad };
+        SDL_Gamepad* const pads[MaxUsers] = { gamepad, secondGamepad, extraPads[0], extraPads[1] };
         SDL_Gamepad* userPad[playerdevices::SeatedUsers] = {};
         GamepadState state[playerdevices::SeatedUsers], physical[playerdevices::SeatedUsers];
+        if (separated)
+        {
+            uint32_t ids[MaxUsers] = {};
+            for (int pad = 0; pad < MaxUsers; pad++)
+                ids[pad] = pads[pad] != nullptr ? SDL_GetGamepadID(pads[pad]) : playerdevices::Joiner::None;
+            if (joiner.SeatOf(playerdevices::Joiner::Keyboard) < 0 && KeyboardHeld(input))
+                if (const int seat = joiner.Press(playerdevices::Joiner::Keyboard); seat >= 0)
+                    fprintf(stderr, "[input] the keyboard and the mouse join as Player %d\n", seat + 1);
+            for (int pad = 0; pad < MaxUsers; pad++)
+                if (pads[pad] != nullptr && joiner.SeatOf(ids[pad]) < 0 &&
+                    activedevice::PadHeld(ReadPhysicalPad(pads[pad])))
+                    if (const int seat = joiner.Press(ids[pad]); seat >= 0)
+                        fprintf(
+                            stderr, "[input] gamepad %s joins as Player %d\n", GamepadText(ids[pad]).c_str(), seat + 1);
+            seats = joiner.Assigned(ids);
+            keyboardUser = joiner.SeatOrNext(playerdevices::Joiner::Keyboard);
+            padUser = joiner.SeatOrNext(ids[0]);
+            // The Toy Box, the touch buttons and the mouse know Players 1 and 2 only.
+            keyboardUser = keyboardUser < playerdevices::SeatedUsers ? keyboardUser : 0;
+            padUser = padUser < playerdevices::SeatedUsers ? padUser : 0;
+            for (int user = 0; user < MaxUsers; user++)
+                userInput[user].keyboard = seats.user[user].keyboard;
+        }
         if (automatic)
         {
             bool padHeld = false;
@@ -932,13 +942,12 @@ int main(int argc, char** argv)
         SetHostGamepad(state[1], 1, seats.user[1].alwaysConnected || userPad[1] != nullptr);
         SendRumble(0, userPad[0], input.rumble[0]);
         SendRumble(1, userPad[1], input.rumble[1]);
-        // Players 3 and 4: the gamepads past the second, and the second too when the keyboard is a player.
-        SDL_Gamepad* const others[] = { split ? secondGamepad : extraPads[0], split ? extraPads[0] : extraPads[1] };
-        for (size_t i = 0; i < std::size(others); i++)
+        for (int user = playerdevices::SeatedUsers; user < MaxUsers; user++) // Players 3 and 4
         {
-            const int user = playerdevices::SeatedUsers + int(i);
-            SetHostGamepad(ReadHostGamepad(extraInput, others[i]), user, others[i] != nullptr);
-            SendRumble(user, others[i], input.rumble[1]); // the settings have Player 1's and Player 2's only
+            const playerdevices::Seat& seat = seats.user[user];
+            SDL_Gamepad* const pad = seat.pad >= 0 ? pads[seat.pad] : nullptr;
+            SetHostGamepad(ReadHostGamepad(userInput[user], pad), user, seat.alwaysConnected || pad != nullptr);
+            SendRumble(user, pad, input.rumble[1]); // the settings have Player 1's and Player 2's only
         }
         ToyboxUpdate();
         hostpause::Set(ToyboxPausesGame(), PlatformReadTimeBase());

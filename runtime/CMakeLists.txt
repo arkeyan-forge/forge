@@ -363,7 +363,7 @@ target_link_libraries(ArkeyanGuestFormatTest PRIVATE ArkeyanXenonUtils)
 add_executable(ArkeyanToyboxPadBindingsTest host/toybox/pad_bindings_test.cpp host/toybox/pad_bindings.cpp host/pad_map.cpp)
 target_include_directories(ArkeyanToyboxPadBindingsTest PRIVATE .)
 
-# Which player the keyboard and each gamepad drive ([input] keyboard_player): ./ArkeyanPlayerDevicesTest
+# Which player the keyboard and each gamepad drive ([input] device): ./ArkeyanPlayerDevicesTest
 add_executable(ArkeyanPlayerDevicesTest host/player_devices_test.cpp host/player_devices.cpp)
 target_include_directories(ArkeyanPlayerDevicesTest PRIVATE .)
 

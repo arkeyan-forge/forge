@@ -185,9 +185,8 @@ namespace
             { "audio", "volume", "25", "75", "101", "a number from 0 to 100" }, &RuntimeSettings::volume, 25u, 75u);
         CheckMember({ "audio", "speakers", "stereo", "5.1", "bad", "auto, stereo or 5.1", "", "ARKEYAN_SPEAKERS" },
             &RuntimeSettings::speakers, speakers::Stereo, speakers::Surround);
-        CheckMember(
-            { "input", "device", "keyboard", "gamepad", "mouse", "auto, keyboard or gamepad", "--input", "", false },
-            &RuntimeSettings::inputDevice, std::string("keyboard"), std::string("gamepad"));
+        CheckMember({ "input", "device", "separated", "gamepad", "mouse", "auto or separated", "--input", "", false },
+            &RuntimeSettings::inputDevice, std::string("separated"), std::string("gamepad"));
         CheckMember({ "input", "keyboard_player", "player1", "player2", "player3", "shared, player1 or player2",
                         "--keyboard-player", "", false },
             &RuntimeSettings::keyboardPlayer, std::string("player1"), std::string("player2"));

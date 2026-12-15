@@ -48,9 +48,9 @@ Options take their value as the next argument or after `=` (`--scale 3`, `--scal
 | (none) | off, fsr3 | off | `[<game id>.video] upscaler` (`[video]` too; or `ARKEYAN_UPSCALER`): AMD FSR 3.1 upscales the 3D scene to the window's scale; the scene's own scale comes from `fsr_quality` ([upscaling.md](../runtime/gpu/upscaling.md)). The F3 menu switches it at once, except in a game whose scene was full size at the start (Swap Force, Trap Team, SuperChargers, Imaginators with FSR off): there at the next start |
 | (none) | native, quality, balanced, performance, ultra_performance | quality | `[<game id>.video] fsr_quality` (or `ARKEYAN_FSR_QUALITY`): `native` (AMD's Native AA) keeps the scene at the window's scale, FSR as anti-aliasing (frame generation at full size); the others: the scene's scale is the window's scale over FSR's ratio (1.5, 1.7, 2, 3), rounded to a whole scale: at 1440p every preset renders at x1, at 4K quality to performance at x2 |
 | (settings file only) | d3d12, vulkan | d3d12 | `[<game id>.video] gpu_backend` (`[video]` too, the game's section wins) [Windows]: the graphics API, tried first; when it makes no device (or the shader cache has no DXIL, for D3D12) the game starts the other and logs why (`[gpu] D3D12 did not start (no device was created): trying Vulkan`). `ARKEYAN_GPU_BACKEND=d3d12\|vulkan` forces one, with no fallback. When D3D12 shows nothing at the start, the game writes `vulkan` here and `gpu_backend_note` (why, for the launcher) and restarts once (0.9.6). Ignored on macOS, Linux and Xbox. The launcher's Video tab (Windows only) and the F3 menu set it ([plume_backends.md](../runtime/gpu/plume_backends.md)) |
-| `--input D` | auto, keyboard, gamepad | auto | `[input] device` |
-| `--gamepad KEY` | pad key (`--list-gamepads`) | the first one | `[input] gamepad` |
-| `--keyboard-player P` | shared, player1, player2 | shared | `[input] keyboard_player`: `shared` gives the keyboard and the mouse to Player 1 with the first gamepad; `player1` or `player2` makes them a player of their own and the first gamepad the other one, so two people play with one gamepad. Needs `device` auto; online play shares ([input.md](../runtime/xbox360/input.md), "Two players") |
+| `--input D` | auto, separated | auto | `[input] device`: `auto` gives the keyboard, the mouse and the first gamepad to Player 1; `separated` makes each device a player of its own, in the order of their first press ([input.md](../runtime/xbox360/input.md), "Two players") |
+| `--gamepad KEY` | pad key (`--list-gamepads`) | | `[input] gamepad`: before 0.10.0 the pad to use; no longer read |
+| `--keyboard-player P` | shared, player1, player2 | shared | `[input] keyboard_player`, the former two-player setting: with `device` auto, `player1` or `player2` reads as `separated` ([input.md](../runtime/xbox360/input.md), "Two players") |
 | `--key ACTION=KEY` | SDL scancode name: a key's **place** (`W` is where a US keyboard prints W, Z on AZERTY), or `none`: no key for that action (its on-screen button shows the pad's) | see below | `[input] key_<action>`, then `[<game id>.input] key_<action>` (Arkeyan Launcher's per-game keys; the game's section wins) |
 | `--pad BUTTON=BUTTON` | a pad button, or `none`: `rb=b` makes RB do B's job | every button its own | `[<game id>.input] pad_<button>` (Arkeyan Launcher's Controller tab; `[input] pad_<button>` too, the game's section wins). Buttons: `a b x y lb rb lt rt start back ls rs dpad_up dpad_down dpad_left dpad_right` |
 | `--rumble S` | off, low, normal, strong | normal | `[<game id>.input] rumble_p1` / `rumble_p2` (Player 1, Player 2; `[input]` too): the strength of the vibration the game asks for ([input.md](../runtime/xbox360/input.md), "Remapping and rumble") |
@@ -163,9 +163,9 @@ Example:
   `Movie_Update` ends each after its first frame, as `ARKEYAN_SKIP_MOVIES` does; Giants: `atvinewlogo_640`,
   `tfb_logo_640x456`, made one frame long at `BinkOpen`; Trap Team: the same two, 2026-11-02, before which its switch did nothing) and logs `[movie] skipped <name>`. The
   story movies always play. The launcher's Settings > Graphics has the same switch.
-- **`input`**: `auto` reads the keyboard and the gamepad, `keyboard` only the keyboard, `gamepad` only the gamepad.
-  With `gamepad=<key>` that gamepad is used, and replaces another one when it is plugged in later; without it, the
-  first gamepad connected. The key (`runtime/host/pad_key.h`, shared with the launcher) is
+- **`input`**: `device` is `auto` (Player 1 the keyboard, the mouse and the first gamepad, the next gamepads Players 2
+  to 4) or `separated` (each device a player of its own, in the order of their first press; [input.md](../runtime/xbox360/input.md),
+  "Two players"). The gamepad key (`runtime/host/pad_key.h`, shared with the launcher) is
   `<SDL GUID>-<vendor>-<product>`, then `-<n>` on the n-th connected pad with the same key: under Steam Input every
   pad has the GUID of Steam's virtual pad, and only the vendor and product tell them apart. An older value, a GUID
   alone, names the first pad with that GUID. The log's `[input] gamepad` line gives the pad's name, key, GUID (with
