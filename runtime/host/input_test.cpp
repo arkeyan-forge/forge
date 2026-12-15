@@ -63,6 +63,19 @@ int main()
     std::this_thread::sleep_for(std::chrono::milliseconds(150)); // the file is read at most every 100 ms
     EXPECT(PressFileQuit());
     EXPECT(GetGamepad(packet).buttons == (Button::DpadUp | Button::A));
+
+    // Players 3 and 4 exist once a line names their pad.
+    EXPECT(!GamepadConnected(2) && !GamepadConnected(3));
+    if (FILE* file = fopen(pressFile.string().c_str(), "ab"))
+    {
+        fputs("3 start\n4 a\n", file);
+        fclose(file);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    GetGamepad(packet); // reads the file
+    EXPECT(GamepadConnected(2) && GetGamepad(packet, 2).buttons == Button::Start);
+    EXPECT(GamepadConnected(3) && GetGamepad(packet, 3).buttons == Button::A);
+    EXPECT(!GamepadConnected(4));
     std::error_code ignored;
     std::filesystem::remove(pressFile, ignored);
 

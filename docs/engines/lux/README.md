@@ -65,6 +65,7 @@ behaviour, **[SSA]** this build, **[Xbox]** platform.
 | [level_complete.md](level_complete.md) | How a level ends (`lux::LevelTrigger`), and the test switch that ends one the game's way |
 | [languages.md](languages.md) | `sku.lxb`, the language table, text/voice/movie split, hooks |
 | [portal_title_side.md](portal_title_side.md) | The title's portal driver and the protocol it expects |
+| [players.md](players.md) | How a player's character is found, where SSA stops at two players |
 | [ssa_addresses.md](ssa_addresses.md) | Every engine function and data address SSA depends on, with its role |
 | [engine_notes.md](engine_notes.md) | The archive: the 2026-10-23 knowledge base (cited as "engine_notes §n"), with a table section -> current page |
 | [../../runtime/gpu/render_bugs.md](../../runtime/gpu/render_bugs.md) | Rendering bugs and their fixes |

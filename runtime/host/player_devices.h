@@ -14,9 +14,12 @@ namespace playerdevices
         bool alwaysConnected = false; // the title sees this controller even with no gamepad
     };
 
+    // The players the keyboard and the first two gamepads drive; Players 3 and 4 take the third and fourth gamepads.
+    constexpr int SeatedUsers = 2;
+
     struct Seats
     {
-        Seat user[MaxUsers];
+        Seat user[SeatedUsers];
     };
 
     // `keyboardPlayer`: "shared" (the keyboard, the mouse and the first gamepad are Player 1, a second gamepad Player 2),
