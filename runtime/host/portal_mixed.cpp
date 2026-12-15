@@ -2,6 +2,7 @@
 #include "host/portal_backend.h"
 #include "env.h"
 #include <algorithm>
+#include <bit>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -16,6 +17,10 @@ namespace
     // The mixed portal's own block commands (the copies): asked again when unanswered, given up after a few tries.
     constexpr std::chrono::milliseconds Retry{ 250 };
     constexpr int Tries = 4;
+    // A toy played while it is read: our reads wait until the game has left it alone that long.
+    constexpr std::chrono::milliseconds Quiet{ 500 };
+    static_assert(FigureBlockCount == 64, "a read's blocks are a 64-bit mask");
+    constexpr uint64_t AllBlocks = ~uint64_t(0);
 
     bool IsSectorTrailer(size_t block) { return block % 4 == 3; }
 
@@ -63,6 +68,16 @@ bool MixedPortal::Write(const uint8_t* command, size_t size)
             return AnswerCopy(slot, command, size);
         if (const int real = m_realSlot[slot]; real >= 0)
         {
+            if (ReadState& reading = m_reading[real]; reading.state == Reading::InPlay)
+            {
+                reading.gameUsed = Clock::now();
+                if (command[0] == 'W' && size > 2 && command[2] < FigureBlockCount)
+                {
+                    // Read again after: the toy may or may not have taken it.
+                    reading.have &= ~(uint64_t(1) << command[2]);
+                    reading.stale |= uint64_t(1) << command[2];
+                }
+            }
             // The real portal's toy: its own slot number.
             uint8_t translated[PortalReportSize] = {};
             memcpy(translated, command, std::min(size, sizeof(translated)));
@@ -85,6 +100,16 @@ bool MixedPortal::Write(const uint8_t* command, size_t size)
     {
         std::lock_guard lock(m_mutex);
         HoldRealToys();
+    }
+    if (command[0] == 'C')
+    {
+        std::lock_guard lock(m_mutex);
+        if (m_operation.kind != Operation::Kind::None && m_operation.sent)
+        {
+            // Sent after our block command's answer: a light command right after it made the portal drop it (#418).
+            m_heldLight.assign(command, command + size);
+            return true;
+        }
     }
     return m_real->Write(command, size);
 }
@@ -144,21 +169,60 @@ void MixedPortal::Placed(int real, Clock::time_point now)
         return;
     }
     Map(real, game);
+    m_toys[game] = {};
+    m_toys[game].arrived = true;
+    UseCopy(game, reading.image, plan);
+    reading = {};
+}
+
+void MixedPortal::UseCopy(int game, const FigureData& image, const RealCopies::Plan& plan)
+{
+    if (plan.kind != RealCopies::Plan::Kind::Play)
+        return;
+    // Held by a reset like a toy the game has read: its serial is known.
+    Toy& toy = m_toys[game];
+    toy.known = toy.copy = true;
+    memcpy(toy.serial, image.data(), sizeof(toy.serial));
+    toy.image = plan.image;
+    for (int block = 0; block < int(FigureBlockCount); block++)
+    {
+        if ((plan.write >> block & 1) != 0)
+            m_writes.push_back({ game, block });
+    }
+}
+
+void MixedPortal::PlayWhileReading(int real, Clock::time_point now)
+{
+    ReadState& reading = m_reading[real];
+    const int game = FreeGameSlot(real, 0);
+    if (game < 0)
+    {
+        fprintf(stderr, "[portal] mixed: no free slot for the real portal's toy in slot %d\n", real);
+        reading.state = Reading::Stuck;
+        return;
+    }
+    Map(real, game);
     Toy& toy = m_toys[game];
     toy = {};
-    toy.arrived = true;
-    if (plan.kind == RealCopies::Plan::Kind::Play)
-    {
-        // Held by a reset like a toy the game has read: its serial is known.
-        toy.known = toy.copy = true;
-        memcpy(toy.serial, reading.image.data(), sizeof(toy.serial));
-        toy.image = plan.image;
-        for (int block = 0; block < int(FigureBlockCount); block++)
-        {
-            if ((plan.write >> block & 1) != 0)
-                m_writes.push_back({ game, block });
-        }
-    }
+    toy.arrived = toy.known = true; // held by a reset like a toy the game has read
+    memcpy(toy.serial, reading.image.data(), sizeof(toy.serial));
+    reading.state = Reading::InPlay;
+    reading.have = (uint64_t(1) << reading.block) - 1;
+    reading.gameUsed = now;
+}
+
+void MixedPortal::ReadInPlay(int real)
+{
+    ReadState& reading = m_reading[real];
+    const int game = m_gameSlot[real];
+    fprintf(stderr,
+        "[portal] mixed: the real portal's toy in slot %d, played at once (its copy unchanged), read whole in play in "
+        "%.3f s (%d blocks read once the game had left it alone)\n",
+        real, std::chrono::duration<double>(Clock::now() - reading.started).count(), reading.ours);
+    const RealCopies::Plan plan = m_copies->Placed(reading.image);
+    if (plan.kind == RealCopies::Plan::Kind::Play && game >= 0)
+        UseCopy(game, reading.image, plan);
+    // Wait (its copy changed meanwhile) or no copy: the toy stays played directly; a choice waits for its next placement.
     reading = {};
 }
 
@@ -166,21 +230,42 @@ void MixedPortal::Pump(Clock::time_point now)
 {
     if (m_copies == nullptr)
         return;
+    using Kind = Operation::Kind;
+    if (!m_heldLight.empty() &&
+        (m_operation.kind == Kind::None || !m_operation.sent || now - m_operation.asked >= Retry))
+    {
+        m_real->Write(m_heldLight.data(), m_heldLight.size());
+        m_heldLight.clear();
+        return; // our next command at the next poll, not right behind the light
+    }
     for (int real = 0; real < Slots; real++)
     {
         if (m_reading[real].state == Reading::Waiting && now - m_reading[real].asked >= Retry)
             Placed(real, now);
     }
-    using Kind = Operation::Kind;
     // A toy being read first: the game does not see it until then.
     for (int real = 0; real < Slots && m_operation.kind == Kind::None; real++)
     {
-        if (m_reading[real].state == Reading::Reading)
+        ReadState& reading = m_reading[real];
+        if (reading.state == Reading::InPlay && now - reading.gameUsed >= Quiet)
+        {
+            if (reading.have == AllBlocks)
+            {
+                ReadInPlay(real);
+                continue;
+            }
+            m_operation = {};
+            m_operation.kind = Kind::Read;
+            m_operation.real = real;
+            m_operation.block = std::countr_one(reading.have);
+            reading.stale &= ~(uint64_t(1) << m_operation.block);
+        }
+        else if (reading.state == Reading::Reading)
         {
             m_operation = {};
             m_operation.kind = Kind::Read;
             m_operation.real = real;
-            m_operation.block = m_reading[real].block;
+            m_operation.block = reading.block;
         }
     }
     while (m_operation.kind == Kind::None && !m_writes.empty())
@@ -301,8 +386,20 @@ bool MixedPortal::TakeToyAnswer(const uint8_t* report, size_t size, Clock::time_
             memcpy(reading.image.data() + operation.block * FigureBlockSize, report + 3, FigureBlockSize);
             const auto reply = std::chrono::duration_cast<std::chrono::milliseconds>(now - operation.asked);
             reading.longestReply = std::max(reading.longestReply, reply);
+            const int asked = operation.block;
             m_operation = {};
-            if (++reading.block == int(FigureBlockCount))
+            if (reading.state == Reading::InPlay)
+            {
+                // Not one the game wrote after we asked: that block is read again.
+                if ((reading.stale >> asked & 1) == 0)
+                {
+                    reading.have |= uint64_t(1) << asked;
+                    reading.ours++;
+                }
+            }
+            else if (++reading.block == 2 && m_copies->Unchanged(reading.image))
+                PlayWhileReading(real, now);
+            else if (reading.block == int(FigureBlockCount))
             {
                 fprintf(stderr,
                     "[portal] mixed: the real portal's toy in slot %d read in %.3f s "
@@ -321,7 +418,7 @@ bool MixedPortal::TakeToyAnswer(const uint8_t* report, size_t size, Clock::time_
     // A late answer to a command sent again, or a toy the game does not talk to itself: never the game's.
     if (failed)
         return false;
-    if (m_reading[real].state != Reading::None)
+    if (m_reading[real].state != Reading::None && m_reading[real].state != Reading::InPlay)
         return true;
     const int game = m_gameSlot[real];
     return game >= 0 && m_toys[game].copy;
@@ -424,6 +521,9 @@ void MixedPortal::MergeStatus(uint8_t* report)
                 // Gone, and said so in this report: the slot is free again.
                 m_gameSlot[slot] = m_realSlot[game] = -1;
                 Release(game);
+                if (m_operation.kind == Operation::Kind::Read && m_operation.real == slot)
+                    m_operation = {};
+                m_reading[slot] = {}; // played while read and lifted first: its copy waits for the next placement
             }
             continue;
         }
@@ -556,6 +656,16 @@ size_t MixedPortal::Read(uint8_t* report, size_t capacity)
             const int game = (report[1] & 0xF0) != 0 ? m_gameSlot[report[1] & 0x0F] : -1;
             if (game >= 0)
             {
+                // The game reading a toy played while it is read: its copy takes the block too.
+                ReadState& reading = m_reading[report[1] & 0x0F];
+                if (reading.state == Reading::InPlay && report[0] == 'Q' && size >= 3 + FigureBlockSize &&
+                    report[2] < FigureBlockCount)
+                {
+                    memcpy(reading.image.data() + report[2] * FigureBlockSize, report + 3, FigureBlockSize);
+                    reading.have |= uint64_t(1) << report[2];
+                    reading.stale &= ~(uint64_t(1) << report[2]);
+                    reading.gameUsed = Clock::now();
+                }
                 report[1] = uint8_t((report[1] & 0xF0) | game);
                 if (report[0] == 'Q' && size >= 7 && report[2] == 0)
                 {

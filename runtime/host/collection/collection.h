@@ -248,6 +248,9 @@ namespace collection
     constexpr size_t RealBackups = 5;
     // The toy read whole, just put on a real portal: its copy found or made, and synced.
     RealCopy SyncRealCopy(const FigureData& toy, std::string* error = nullptr);
+    // The toy's copy still holds the last sync (or there is none yet): the toy's blocks win, so it can be played before
+    // it is read whole. Only blocks 0 and 1 of `toy` (who it is) are used.
+    bool RealCopyUnchanged(const FigureData& toy);
     // Both changed: the player keeps the toy's progress (`keepToy`) or the copy's. The side replaced is backed up first.
     RealCopy ChooseRealCopy(const std::string& path, const FigureData& toy, bool keepToy, std::string* error = nullptr);
     // The game wrote the copy (the first 1 KB of the dump, no backup).

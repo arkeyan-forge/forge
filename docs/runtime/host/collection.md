@@ -127,6 +127,8 @@ The entry keeps the image both sides held at the last sync (`base`, hexadecimal)
 confirmed (`behind`, a 64-bit mask as hexadecimal). `SyncRealCopy` compares toy, copy and base block by block (block 0 and
 the sector trailers aside): a block that differs is the toy's change when the copy still holds the base, the copy's when
 the toy does (or never confirmed it), both when neither does.
+- `RealCopyUnchanged`: the copy still holds the base and nothing is `behind` (or there is no copy yet), so the toy's
+  blocks win; only who the toy is (blocks 0 and 1) is needed. The mixed portal then plays the toy before it is read whole.
 - First placement: a new dump `<name> (portal).sky` (origin `portal`), and `originals/<type>-<serial>.sky`, which nothing
   prunes, deletes or replaces.
 - Only the toy changed: the copy takes its image, backed up first. Only the copy changed: the toy's image is backed up and

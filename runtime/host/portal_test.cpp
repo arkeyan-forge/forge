@@ -275,11 +275,14 @@ namespace
         explicit FlakyHardware(EmulatedPortal& portal) : m_portal(portal) {}
         bool failWrites = false;
         bool dropNextRead = false;
+        std::string sent; // each command's letter, in order
         std::chrono::steady_clock::time_point refuseReadsUntil{};
         const char* Name() const override { return "test"; }
         bool IsConnected() override { return true; }
         bool Write(const uint8_t* command, size_t size) override
         {
+            if (size > 0)
+                sent += char(command[0]);
             if (failWrites && size >= 3 && command[0] == 'W')
             {
                 m_failed.push_back({ 'W', 0x01, command[2] });
@@ -320,11 +323,13 @@ namespace
     public:
         Plan next; // its image: the toy's own when `ownImage` is false
         bool ownImage = false;
+        bool unchanged = false; // the copy holds the last sync: the toy plays at once, read in play
         std::vector<FigureData> placed;
         FigureData saved{};
         int saves = 0, lifted = 0;
         std::vector<std::pair<int, bool>> toyWrites;
 
+        bool Unchanged(const FigureData&) override { return unchanged; }
         Plan Placed(const FigureData& toy) override
         {
             placed.push_back(toy);
@@ -525,6 +530,66 @@ namespace
         CHECK(NextStatus(mixed) == 0);
         CHECK(!Ask(mixed, { 'R' }, 'R').empty());
         CHECK(copies.placed.size() == placedBefore + 2);
+    }
+
+    // A toy whose copy has not changed since the last sync is played at once and read in play; the game's light waits
+    // while a block command of the mixed portal's own is unanswered (issue #418).
+    void InPlayChecks()
+    {
+        EmulatedPortal real, seats;
+        auto hardware = std::make_unique<FlakyHardware>(real);
+        FlakyHardware& flaky = *hardware;
+        MixedPortal mixed(std::move(hardware), seats);
+        TestCopies copies;
+        copies.next.kind = RealCopies::Plan::Kind::Play;
+        copies.unchanged = true;
+        mixed.SetCopies(&copies);
+        Ask(mixed, { 'R' }, 'R');
+        Ask(mixed, { 'A', 0x01 }, 'A');
+
+        // Shown after its first two blocks; meanwhile the game reads and writes the toy itself.
+        const FigureData toy = CreateBlankFigure(16);
+        CHECK(real.Place(toy, {}) == 0);
+        bool stray = false;
+        CHECK(WaitArrival(mixed, 0, stray));
+        CHECK(!stray && mixed.IsRealSlot(0) && copies.placed.empty());
+        CHECK(ToyOf(Ask(mixed, { 'Q', 0x10, 1 }, 'Q')) == 16);
+        std::vector<uint8_t> write = { 'W', 0x10, 9 };
+        write.resize(3 + FigureBlockSize, 0x5A);
+        AskWith(mixed, write, 'W');
+        CHECK(BlockOf(real, 0, 9).at(0) == 0x5A && copies.saves == 0);
+
+        // Left alone, the rest is read: the copy holds the game's write, and the game plays the copy from then on.
+        PollFor(mixed, std::chrono::milliseconds(1500));
+        CHECK(copies.placed.size() == 1 && mixed.IsRealSlot(0));
+        CHECK(!copies.placed.empty() && copies.placed[0][9 * FigureBlockSize] == 0x5A &&
+              memcmp(copies.placed[0].data(), toy.data(), 9 * FigureBlockSize) == 0);
+        write[2] = 10;
+        AskWith(mixed, write, 'W');
+        CHECK(copies.saves == 1 && copies.saved[10 * FigureBlockSize] == 0x5A);
+
+        // Lifted before it is read whole: nothing synced, the copy waits for the next placement.
+        real.Remove(0);
+        Poll(mixed, 50);
+        CHECK(real.Place(toy, {}) == 0);
+        CHECK(WaitArrival(mixed, 0, stray));
+        real.Remove(0);
+        PollFor(mixed, std::chrono::milliseconds(700));
+        CHECK(copies.placed.size() == 1 && !mixed.IsRealSlot(0));
+
+        // Read before it is shown, a block of ours unanswered: the game's light is sent after its answer, not behind it.
+        copies.unchanged = false;
+        flaky.dropNextRead = true;
+        CHECK(real.Place(toy, {}) == 0);
+        for (int i = 0; i < 200 && flaky.dropNextRead; i++)
+            Poll(mixed, 1);
+        flaky.sent.clear();
+        const uint8_t light[] = { 'C', 0x10, 0x20, 0x30 };
+        mixed.Write(light, sizeof(light));
+        CHECK(flaky.sent.empty());
+        PollFor(mixed, std::chrono::milliseconds(600));
+        CHECK(flaky.sent.size() > 1 && flaky.sent[0] == 'C' && flaky.sent.find('Q') != std::string::npos);
+        CHECK(copies.placed.size() == 2 && mixed.IsRealSlot(0));
     }
 
     // A dump in the temporary folder, named per run: two checkouts' runs at once must not share it.
@@ -966,6 +1031,7 @@ int main()
     MixedChecks();
     RenumberChecks();
     CopyChecks();
+    InPlayChecks();
     printf("portal test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
