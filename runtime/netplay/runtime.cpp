@@ -583,7 +583,7 @@ namespace netplay
                     }
                 }
                 else
-                    for (int user = 0; user < MaxUsers; ++user)
+                    for (int user = 0; user < NetUsers; ++user)
                     {
                         uint32_t ignored = 0;
                         frame[size_t(user)].state = GetGamepad(ignored, user);

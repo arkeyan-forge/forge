@@ -156,7 +156,7 @@ namespace
         frame[0].connected = false;
         latch.Latch(frame);
         Check(!latch.Get(0, packet).connected && packet == 3, "connection changes packet");
-        Check(!latch.Get(MaxUsers, packet).connected && !latch.Get(-1, packet).connected, "invalid users");
+        Check(!latch.Get(netplay::NetUsers, packet).connected && !latch.Get(-1, packet).connected, "invalid users");
         for (size_t size = 0; size < bytes.size(); ++size)
             Check(!netplay::ParseReplay(std::span(bytes).first(size), replay, error), "every truncation refused");
         for (size_t offset : { size_t(0), size_t(8), size_t(12), size_t(16), size_t(24), size_t(28), size_t(33) })
