@@ -186,6 +186,20 @@ int main()
     auto add = Press("back");
     add.buttons |= Button::X;
     CHECK(state.Step(bindings, add, map, 1).add);
+    // Take off: unbound by default, parsed and fired like Clear.
+    CHECK(Bindings{}.buttons[ToyboxTakeOff] == (Binding{ -1, -1 }) && CanUnbind(ToyboxTakeOff));
+    CHECK(Line("pad_toybox_takeoff") == ToyboxTakeOff && Parse(ToyboxTakeOff, "none") == (Binding{ -1, -1 }));
+    bindings.buttons[ToyboxTakeOff] = Parse(ToyboxTakeOff, "back+y");
+    CHECK(bindings.buttons[ToyboxTakeOff] == (Binding{ 9, 3 }));
+    bindings.buttons[Toybox] = Parse(Toybox, "back+a");
+    state = {};
+    state.Step(bindings, Press("back"), map, 0);
+    auto takeOff = Press("back");
+    takeOff.buttons |= Button::Y;
+    event = state.Step(bindings, takeOff, map, 1);
+    CHECK(event.takeOff && !event.toybox && !event.clear && !event.add);
+    bindings.buttons[Toybox] = Bindings{}.buttons[Toybox];
+    bindings.buttons[ToyboxTakeOff] = Parse(ToyboxTakeOff, "none");
     for (Context context : { Context::Overlay, Context::Wheel })
     {
         state = {};

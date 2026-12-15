@@ -588,8 +588,9 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
   places follow the 0.9.0 layout, six columns); the before/after screens in English and French: `private/toybox-pass/`
   (`INDEX.md`, not in git); the 0.9.0 screens: `private/runs/overlay/` (not in git).
 - **The Toy Box's keys are editable** (F3 > Commands, and Arkeyan Launcher's key page): `[input] key_toybox` (F6; while it is not set Tab
-  also opens it, tap, and opens the wheel, hold; once set, that key does both), `key_toybox_add` (F7), `key_toybox_clear` (F8), every
-  game (`ToyboxSetKeys`, `PortalSetHotkeys`).
+  also opens it, tap, and opens the wheel, hold; once set, that key does both), `key_toybox_add` (F7), `key_toybox_clear` (F8),
+  `key_toybox_takeoff` (F9: takes only the keyboard player's Skylander off, `Model::TakeOff` on their `p1`/`p2` seat;
+  the other figures, real figures and an empty seat are left alone), every game (`ToyboxSetKeys`, `PortalSetHotkeys`).
 
 The pad shortcuts are editable in **F3 > Commands** too: `[input] pad_wheel=back`,
 `pad_toybox=back+y`, `pad_menu=back+start` are the defaults. Each uses physical buttons, so a game's
@@ -600,8 +601,9 @@ its unused tap is returned on release; the second stays hidden while the first i
 shortcut consumes the tap. The Toy Box combination closes it too; the F3 combination closes a menu
 screen. Y and Start still do their usual jobs inside the Toy Box.
 
-`[input] pad_toybox_add` and `pad_toybox_clear` are two more combinations, `none` (not bound) by default:
-they place the folder's next figure and clear the portal, as F7 and F8 do, only while the game plays (never
+`[input] pad_toybox_add`, `pad_toybox_clear` and `pad_toybox_takeoff` are three more combinations, `none` (not bound)
+by default: they place the folder's next figure, clear the portal and take off the pressing pad's player's Skylander,
+as F7, F8 and F9 do, only while the game plays (never
 with the wheel or an overlay open). An unbound shortcut reserves no button. In F3 > Commands, pressing the
 same button twice unbinds one of them.
 

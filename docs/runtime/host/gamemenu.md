@@ -137,9 +137,9 @@ One row per action of the game, in Arkeyan Launcher's order and words (its Keybo
 label, the pad button whose job it is). Columns (`menu.cpp` `Column`, `Model::CommandHeaders`; `DrawCommands` lays out as many as
 there are): the action, the **keyboard** key (the letter its place has on the keyboard's layout, the named keys in French when the
 game's text is), the **pad** button (Xbox 360 names; the button or buttons that do the row's job now), the **mouse** button
-("Left click", "Wheel up"...; "-": none). Above the actions: the **Mouse** row (On / Off). Below them: the Toy Box's three keys (**Open the
-Toy Box**, **Add a figure**, **Clear the figures**: keyboard only, every game), three pad shortcuts
-(**Quick swap wheel**, **Open the Toy Box (pad)**, **Open the F3 menu**), **Reset to defaults** and **Back** (Escape or B goes
+("Left click", "Wheel up"...; "-": none). Above the actions: the **Mouse** row (On / Off). Below them: the Toy Box's four keys (**Open the
+Toy Box**, **Add a figure**, **Clear the figures**, **Take off your Skylander**: keyboard only, every game), the pad shortcuts
+(**Quick swap wheel**, **Open the Toy Box (pad)**, **Open the F3 menu**, and the add, clear and take-off ones), **Reset to defaults** and **Back** (Escape or B goes
 back to the panel).
 
 It is the **Controls** page beside the rail (`Screen::Commands`), opened from Settings' Commands row or the rail; LB / RB go to
@@ -154,7 +154,7 @@ the mouse, and keyboard/pad navigation reveals the selected row. A notice reserv
 | Mouse (only with the switch on, else it says so) | waits for the next mouse button or wheel tick ("Click or scroll"; Escape cancels); that click does nothing else (`Model::Waiting::MouseButton`) | `mouse_<action>=<mouse name>` (`host/mouse.h`); the action that had the button gets `none` |
 | Mouse row | flips the switch | `mouse=1` / `0` |
 | A pad shortcut | waits for one physical button for the wheel, or two buttons in order for a combination (release between presses; Escape cancels) | `[input] pad_wheel=back`, `pad_toybox=back+y`, `pad_menu=back+start` by default, `pad_toybox_add`, `pad_toybox_clear` `none` (the same button twice unbinds them, shown as "-"); shared by every game |
-| A Toy Box key | waits for the next key | `[input] key_toybox`, `key_toybox_add`, `key_toybox_clear` (F6, F7, F8 when not set; Tab opens the Toy Box too while `key_toybox` is not set, and is listed beside F6) |
+| A Toy Box key | waits for the next key | `[input] key_toybox`, `key_toybox_add`, `key_toybox_clear`, `key_toybox_takeoff` (F6, F7, F8, F9 when not set; Tab opens the Toy Box too while `key_toybox` is not set, and is listed beside F6) |
 
 - **Same file and rules as Arkeyan Launcher** (`host/commands.cpp`). `[input]` is the global layout every game inherits; a change
   here is the running game's own line in `[<game>.input]` (a key equal to the global one removes the line, so the game follows the

@@ -91,7 +91,7 @@ struct RuntimeSettings
         mouse; // [input], then [<game>.input]: mouse=0|1 (off by default), mouse_<action>=<mouse name>|none (host/mouse.h)
     // [input] key_toybox, key_toybox_add, key_toybox_clear: open the Toy Box, add the next figure, clear the portal (F6, F7,
     // F8); Tab also opens it while key_toybox is not set (toyboxTab).
-    std::string toyboxKeys[3] = { "F6", "F7", "F8" };
+    std::string toyboxKeys[4] = { "F6", "F7", "F8", "F9" };
     bool toyboxTab = true;
     // [input] touch, touch_size, touch_opacity, touch_stick: the on-screen buttons (host/touch.h)
     touch::Settings touch;
