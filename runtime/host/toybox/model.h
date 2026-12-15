@@ -472,6 +472,8 @@ namespace toybox
 
         // Wheel (toybox.cpp aims it from the stick, the arrows or 1-8).
         void OpenWheel(int seatIndex);
+        // Takes a seat's figure off the portal (the take-off shortcut too); a real portal's seats stay.
+        void TakeOff(int seatIndex);
         void AimWheel(int place); // -1: the centre
         bool WheelPossible(
             const collection::Figure& f) const; // a player seat of this game reads it: it can be on the wheel
@@ -656,7 +658,6 @@ namespace toybox
 
         // Portal.
         bool PutOn(int seatIndex, const std::string& path, bool fromWheel = false);
-        void TakeOff(int seatIndex);
         bool SwapPlayers();
         void ClearPortal();
         // Reuses the slots being replaced (available), excluding the slots already planned for another half.

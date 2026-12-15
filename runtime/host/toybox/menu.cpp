@@ -136,11 +136,13 @@ namespace toybox
             ToyboxOpen,
             ToyboxAdd,
             ToyboxClear,
+            ToyboxTakeOff,
             PadWheel,
             PadToybox,
             PadMenu,
             PadToyboxAdd,
             PadToyboxClear,
+            PadToyboxTakeOff,
             ResetLine,
             BackLine,
             ExtraCount
@@ -922,7 +924,8 @@ namespace toybox
         {
             return which == 0   ? L("Open the Toy Box", "Ouvrir la Toy Box")
                    : which == 1 ? L("Add a figure", "Ajouter une figurine")
-                                : L("Clear the figures", "Retirer les figurines");
+                   : which == 2 ? L("Clear the figures", "Retirer les figurines")
+                                : L("Take off your Skylander", "Retirer votre Skylander");
         }
 
         std::string MouseName(mouse::Button button)
@@ -1002,9 +1005,9 @@ namespace toybox
         }
         const auto shortcuts = commands::Read(g_commands, game).toyboxPad;
         const char* english[] = { "Quick swap wheel", "Open the Toy Box (pad)", "Open the F3 menu",
-            "Add a figure (pad)", "Clear the figures (pad)" };
+            "Add a figure (pad)", "Clear the figures (pad)", "Take off your Skylander (pad)" };
         const char* french[] = { "Roue de sélection", "Ouvrir la Toy Box (manette)", "Ouvrir le menu F3",
-            "Ajouter une figurine (manette)", "Retirer les figurines (manette)" };
+            "Ajouter une figurine (manette)", "Retirer les figurines (manette)", "Retirer votre Skylander (manette)" };
         for (int action = 0; action < toybox::pad::Count; ++action)
         {
             const auto binding = shortcuts.buttons[size_t(action)];
@@ -1098,6 +1101,7 @@ namespace toybox
             case ToyboxOpen:
             case ToyboxAdd:
             case ToyboxClear:
+            case ToyboxTakeOff:
                 commandColumn = KeyColumn; // keyboard only
                 waiting = Waiting::Key;
                 fprintf(stderr, "[gamemenu] commands: waiting for a key for %s\n",
@@ -1108,6 +1112,7 @@ namespace toybox
             case PadMenu:
             case PadToyboxAdd:
             case PadToyboxClear:
+            case PadToyboxTakeOff:
                 commandColumn = PadColumn;
                 g_shortcutFirst = -1;
                 waiting = Waiting::PadButton;

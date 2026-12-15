@@ -162,6 +162,13 @@ namespace
         return -1;
     }
 
+    // The take-off shortcut: only this player's Skylander leaves the portal.
+    void TakeOffOwn(int player)
+    {
+        if (int seat = OwnSeat(player); seat >= 0)
+            M().TakeOff(seat);
+    }
+
     // A player's first seat: their Toy Box and wheel open on it.
     int SeatOf(int player) { return std::max(OwnSeat(player), 0); }
 
@@ -329,6 +336,8 @@ namespace
                 OpenToybox(Screen::Home, SeatOf(g_owner.keyboard), g_owner.keyboard);
             else if (HoldKey(key))
                 g_tabDown = now;
+            else if (!key.repeat && key.scancode != SDL_SCANCODE_UNKNOWN && key.scancode == g_keys.takeOff)
+                TakeOffOwn(g_owner.keyboard);
             return;
         }
         if (model.screen == Screen::Wheel)
@@ -923,7 +932,8 @@ bool ToyboxHandleEvent(const SDL_Event& event)
     case SDL_EVENT_KEY_UP:
     {
         // F3 held: its combination keys are the debug screen's, not the game's.
-        bool toggle = HoldKey(event.key) || OpenKey(event.key) || event.key.key == SDLK_F3 || g_f3Held;
+        bool toggle = HoldKey(event.key) || OpenKey(event.key) || event.key.key == SDLK_F3 || g_f3Held ||
+                      (event.key.scancode != SDL_SCANCODE_UNKNOWN && event.key.scancode == g_keys.takeOff);
         bool wasOpen = model.open;
         // Taken before it runs: a press that closes the overlay would otherwise reach the game (a repeat is a key held
         // before it opened, which stays the game's).
@@ -1057,6 +1067,8 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
                 PortalPlaceNextFigure();
             else if (shortcut.clear)
                 PortalRemoveAllFigures();
+            else if (shortcut.takeOff)
+                TakeOffOwn(user);
         }
         if (g_owner.PadDrives(user, model.open))
         {
@@ -1634,7 +1646,7 @@ bool ToyboxPadDrivesOverlay(int user) { return g_enabled && g_owner.PadDrives(us
 
 bool ToyboxKeysDriveOverlay() { return g_enabled && KeysDrive(); }
 
-void ToyboxSetKeys(const std::string (&keys)[3], bool tab)
+void ToyboxSetKeys(const std::string (&keys)[4], bool tab)
 {
     g_keys.Set(keys, tab);
     g_tabDown = 0; // a rebind must not leave a press waiting for the old key's release

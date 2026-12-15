@@ -276,7 +276,7 @@ int main(int argc, char** argv)
         }
         CHECK(commands::SlotLabel(rows, 0, false) == "Special Power / Back");
         CHECK(commands::SlotLabel(rows, std::size(rows), false) == "Open the Toy Box");
-        CHECK(commands::SlotLabel(rows, std::size(rows) + 3, false).empty());
+        CHECK(commands::SlotLabel(rows, std::size(rows) + 4, false).empty());
         LauncherConfig config;
         CHECK(commands::SetKey(config, "game", rows, 2, "T") == -1);
     }
@@ -528,7 +528,9 @@ int main(int argc, char** argv)
         CHECK(!commands::ToyboxTab(config));
         CHECK(SameAsParse(config));
         commands::Bindings bindings = commands::Read(config, "game");
-        CHECK(bindings.toyboxKeys[0] == xKey && bindings.toyboxKeys[1] == "G" && bindings.toyboxKeys[2] == "F8");
+        CHECK(bindings.toyboxKeys[0] == xKey && bindings.toyboxKeys[1] == "G" && bindings.toyboxKeys[2] == "F8" &&
+              bindings.toyboxKeys[3] == "F9");
+        CHECK(commands::SlotLabel(Rows, std::size(Rows) + 3, false) == "Take off your Skylander");
         CHECK(!bindings.toyboxTab);
         CHECK(SaveLauncherConfig(path, config));
     }

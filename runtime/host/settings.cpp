@@ -273,10 +273,11 @@ namespace
             return false;
         }
 
-        // key_toybox, key_toybox_add, key_toybox_clear: the Toy Box's keys.
+        // key_toybox, key_toybox_add, key_toybox_clear, key_toybox_takeoff: the Toy Box's keys.
         bool ToyboxKey(const std::string& source, const std::string& name, const std::string& value)
         {
-            static const char* const Names[] = { "key_toybox", "key_toybox_add", "key_toybox_clear" };
+            static const char* const Names[] = { "key_toybox", "key_toybox_add", "key_toybox_clear",
+                "key_toybox_takeoff" };
             for (size_t i = 0; i < std::size(Names); i++)
             {
                 if (name != Names[i])

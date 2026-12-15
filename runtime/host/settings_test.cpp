@@ -277,7 +277,7 @@ namespace
                 [i](const RuntimeSettings& settings) { return settings.padMap.target[i]; }, int8_t(PadButtonIndex("b")),
                 int8_t(-1));
         }
-        const char* const toyboxKeys[] = { "key_toybox", "key_toybox_add", "key_toybox_clear" };
+        const char* const toyboxKeys[] = { "key_toybox", "key_toybox_add", "key_toybox_clear", "key_toybox_takeoff" };
         for (size_t i = 0; i < std::size(toyboxKeys); i++)
             CheckSetting(
                 { "input", toyboxKeys[i], "G", "H", "NotAKey", "an SDL key name or none", "", "", false },
@@ -868,7 +868,8 @@ int main()
     {
         Run plain = Parse(pads, {}, {});
         CHECK(!plain.settings.mouse.enabled && plain.settings.toyboxKeys[0] == "F6" &&
-              plain.settings.toyboxKeys[1] == "F7" && plain.settings.toyboxKeys[2] == "F8" && plain.settings.toyboxTab);
+              plain.settings.toyboxKeys[1] == "F7" && plain.settings.toyboxKeys[2] == "F8" &&
+              plain.settings.toyboxKeys[3] == "F9" && plain.settings.toyboxTab);
         bool none = true;
         for (bool set : plain.settings.mouse.set)
             none = none && !set;

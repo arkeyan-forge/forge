@@ -197,10 +197,11 @@ or triggers on the keyboard.)
 - **The touch buttons** (off by default; [../runtime/xbox360/input.md](../runtime/xbox360/input.md), "Touch"): `[input] touch=1`
   draws Player 1's buttons over the game; `touch_size` (50 to 150, 100), `touch_opacity` (10 to 100, 50) and `touch_stick`
   (`floating`, the default, or `fixed`). Arkeyan Launcher shows them on Android only.
-- **The Toy Box keys**: `[input] key_toybox` (F6), `key_toybox_add` (F7), `key_toybox_clear` (F8), SDL key names or `none`
+- **The Toy Box keys**: `[input] key_toybox` (F6), `key_toybox_add` (F7), `key_toybox_clear` (F8), `key_toybox_takeoff` (F9), SDL key names or `none`
   (no key; `key_toybox=none` leaves no key at all, Tab included); Tab also opens the Toy Box while `key_toybox` is not set. Tap Tab to open it, hold for 0.25 s for the quick swap wheel, release to choose. Once
   `key_toybox` is set, that key takes both the tap and hold actions and Tab is free for the game. The add and clear keys
-  place the next figure and remove all figures from the emulated portal. Saved keys apply on startup and immediately after
+  place the next figure and remove all figures from the emulated portal; the take-off key removes only the keyboard
+  player's Skylander (both halves of a swapper) and leaves every other figure. Saved keys apply on startup and immediately after
   rebinding in F3 > Commands; they are shared by every game, so a game's Reset leaves them. Files without these lines keep
   the defaults.
 - **Toy Box and menu pad shortcuts**: shared `[input] pad_wheel=back`, `pad_toybox=back+y`,
@@ -210,9 +211,9 @@ or triggers on the keyboard.)
   An unused tap of the wheel button or a combination's first button is given to the game on release;
   the second is hidden while the first is held. These shortcuts stay on the physical buttons when the
   game's controller mapping changes. Missing or invalid lines use the defaults; per-game overrides are
-  ignored. `pad_toybox_add` and `pad_toybox_clear` (two buttons, like `pad_toybox`) do what F7 and F8 do
-  while the game plays; they are `none` (not bound) by default, and `none` unbinds any two-button shortcut.
-  F3 > Commands offers five controller rows for them and applies changes immediately; a game's
+  ignored. `pad_toybox_add`, `pad_toybox_clear` and `pad_toybox_takeoff` (two buttons, like `pad_toybox`) do what F7, F8
+  and F9 do while the game plays; they are `none` (not bound) by default, and `none` unbinds any two-button shortcut.
+  F3 > Commands offers six controller rows for them and applies changes immediately; a game's
   Reset leaves them. These are shortcut settings for the launcher configuration's shared `[input]` section,
   separate from the Controller tab's `pad_<button>` remapping lines.
 - **`glyphs`**: the button glyphs the game shows (SSA: its A, B, X, Y, START and right-stick textures; Giants: the

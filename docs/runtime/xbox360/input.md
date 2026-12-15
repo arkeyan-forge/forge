@@ -48,8 +48,9 @@ Code: [`kernel/input.cpp`](../../../runtime/kernel/input.cpp) (XAM), [`host/inpu
   0.25 s. After closing, input stays off until buttons
   are released **and sticks/triggers are within a dead zone** (sticks past 8000 and triggers past 30 count as held): SDL and
   Windows.Gaming.Input apply no dead zone, so waiting for exactly 0 kept the title deaf forever (fixed).
-- **Toy Box keys**: `gamemenu::Init` applies the parsed `[input] key_toybox`, `key_toybox_add`, `key_toybox_clear` through
-  `ToyboxSetKeys`; F3 > Commands applies them again on each change. Defaults are F6/F7/F8, with Tab as a second open key:
+- **Toy Box keys**: `gamemenu::Init` applies the parsed `[input] key_toybox`, `key_toybox_add`, `key_toybox_clear`,
+  `key_toybox_takeoff` through `ToyboxSetKeys`; F3 > Commands applies them again on each change. Defaults are
+  F6/F7/F8/F9, with Tab as a second open key:
   tap for the Toy Box, hold 0.25 s for the wheel, release to choose. An explicit `key_toybox` transfers Tab's tap/hold
   behaviour to that key. Open/close, repeat suppression and release all use the same scancode; the portal event watch
   reads the configured add/clear scancodes. `ArkeyanCommandsTest` checks defaults, saved keys, Tab, reset and hit testing.
