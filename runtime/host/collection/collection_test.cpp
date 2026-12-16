@@ -693,6 +693,15 @@ namespace
         CHECK(Read(made, figure) && figure.missingSignature); // made here: no factory signature
         FigureData other3 = figures::CreateCrystal(683, 0x5209, back);
         CHECK(ReplaceDump(made, other3) && Read(made, figure) && figure.type == 683 && figure.level == 42);
+        // Reset to new: a signed crystal goes back to blank (the game's creator opens), its factory signature kept.
+        FigureData signedTag = figures::CreateCrystal(683, 0x5209, back);
+        for (size_t block : { 2, 4, 34, 62 })
+            signedTag[block * FigureBlockSize] = 0x5A;
+        CHECK(ReplaceDump(made, signedTag) && ResetToNew(made) && Read(made, figure) &&
+              figure.state == figures::AreaState::Blank && !figure.missingSignature);
+        std::string reset = ReadText(made);
+        for (size_t block : { 2, 4, 34, 62 })
+            CHECK(reset.size() == 1024 && reset[block * FigureBlockSize] == 0x5A);
         std::string other = Create(3227);
         CHECK(!WriteCrystal(other, back, &why) && why == "not a creation crystal" && Delete(other));
         // The launcher's and the Toy Box's plain crystal: no base variant in the catalogue, so variant 0; it still gets
