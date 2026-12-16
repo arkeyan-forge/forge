@@ -70,7 +70,7 @@ profile at its bottom; a click on a row opens it. **The pad** reaches it too (`M
 leftmost element (the Toy Box's first seat, grid column, search field or empty state; Achievements' first column; Controls'
 first column; a Settings row with no value to change, the others keep Left for their value) puts the focus ring on the rail's
 row of the page shown; **Up / Down** walk the five rows, **A** opens one, **Right** or **B** give the focus back to the page,
-where it was (the Toy Box stays open); the hints read Open and Back meanwhile. **B** (Esc) on a page goes back to the panel when the panel opened it, else
+where it was (the Toy Box stays open); the page's own focus ring hides and the hints read Open and Back meanwhile. **B** (Esc) on a page goes back to the panel when the panel opened it, else
 closes (the Toy Box opened with F6 or View + Y closes, as before). **LB / RB** (Page Up / Page Down) go to the page before or
 after among Achievements, Settings and Controls (`look::PageStep`), except where they already mean something: the Toy Box's
 seats, Achievements' tabs. Performance turns the debug screen on (Compact) and goes back to the game to show it; on again, it

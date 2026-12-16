@@ -39,6 +39,15 @@ namespace
         event.key.down = down;
         ToyboxHandleEvent(event);
     }
+
+    void Press(SDL_Keycode key, int times = 1)
+    {
+        for (int i = 0; i < times; i++)
+        {
+            Key(key, true);
+            Key(key, false);
+        }
+    }
 }
 
 // The host's game: this test's.
@@ -138,6 +147,36 @@ int main()
     Key(SDLK_ESCAPE, true);
     Key(SDLK_ESCAPE, false);
     CHECK(ToyboxOverlayOpen());
+
+    // The same from the first seat (Up from the empty state): Left past it is the rail, not a stop.
+    Press(SDLK_UP);
+    Press(SDLK_LEFT, 4);
+    Press(SDLK_ESCAPE);
+    CHECK(ToyboxOverlayOpen());
+
+    // The rail opens Controls, Settings and Achievements (B there would close: the panel did not open them), and Left
+    // from each page's first element comes back to the rail.
+    Press(SDLK_LEFT);
+    Press(SDLK_DOWN, 3);
+    Press(SDLK_RETURN); // Controls
+    Press(SDLK_LEFT);
+    Press(SDLK_ESCAPE);
+    CHECK(ToyboxOverlayOpen());
+    Press(SDLK_LEFT);
+    Press(SDLK_UP);
+    Press(SDLK_RETURN); // Settings: its first row (Commands) has no value to change
+    Press(SDLK_LEFT);
+    Press(SDLK_ESCAPE);
+    CHECK(ToyboxOverlayOpen());
+    Press(SDLK_LEFT);
+    Press(SDLK_UP);
+    Press(SDLK_RETURN); // Achievements
+    Press(SDLK_LEFT);
+    Press(SDLK_ESCAPE);
+    CHECK(ToyboxOverlayOpen());
+    Press(SDLK_LEFT);
+    Press(SDLK_UP);
+    Press(SDLK_RETURN); // back to the Toy Box
 
     // Down to Performance (the fifth row) and A: the debug screen goes on over the game, the Toy Box closes.
     Key(SDLK_LEFT, true);

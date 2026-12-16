@@ -366,10 +366,14 @@ namespace toybox
                 std::max(radius - inset, 0.0f), alpha);
         }
 
+        bool g_railFocus; // the rail has the pad's focus (DrawRail): the page shows no ring and the rail's hints
+
         // Focus, the one style of every screen: a ring 2 px wide in the game's accent on the element's own edge (look.h),
         // as the launcher's. The pointer's hover is a thin grey line just outside it.
         void FocusRing(ImVec2 min, ImVec2 max, float radius, uint32_t rgb = 0)
         {
+            if (g_railFocus)
+                return;
             RoundFrame(min, max, rgb != 0 ? rgb : Look::FocusRing, radius, 2);
         }
 
@@ -1226,7 +1230,6 @@ namespace toybox
         }
 
         bool g_under; // drawing the screen under an overlay: no footer
-        bool g_railFocus; // the rail has the pad's focus (DrawRail, drawn before the page's footer)
 
         // The hints of a Toy Box screen without the rail (the Figure page, Add a figure...): the bottom right.
         void Footer(const std::vector<HintItem>& hints)
@@ -1370,7 +1373,6 @@ namespace toybox
             const std::string labels[] = { "Toy Box", L("Achievements", "Succès"), L("Settings", "Réglages"),
                 L("Controls", "Commandes"), L("Performance", "Performances") };
             const Page current = model.CurrentPage();
-            g_railFocus = model.railFocus;
             for (int i = 0; i < int(Page::Count); i++)
             {
                 const Page page = Page(i);
@@ -1393,6 +1395,7 @@ namespace toybox
                 AddHit(a, b, [&model, page] { model.OpenPage(page); });
                 g_hits.back().target = "rail=" + std::to_string(i);
             }
+            g_railFocus = model.railFocus; // after the rail's own ring: the page drawn next hides its own
             // The profile at the bottom.
             const float cy = CanvasHeight() - 28 - 18;
             Avatar(ImVec2(x + 12 + 14, cy), 28);
@@ -5299,6 +5302,7 @@ namespace toybox
         ImGuiIO& io = ImGui::GetIO();
         SetScale(scale);
         io.DisplayFramebufferScale = ImVec2(scale, scale);
+        io.DisplaySize = ImVec2(CanvasWidth, CanvasHeight()); // the window's shape: past 16:9 the canvas is taller
         // Scaled up, lines (the icons) get a one-pixel antialiased edge: ImGui's line texture is sampled at the nearest
         // texel here, which leaves them jagged.
         ImGui::GetStyle().AntiAliasedLinesUseTex = scale == 1;
@@ -5310,6 +5314,7 @@ namespace toybox
         imgui_software::NewFrame();
         g_draw = ImGui::GetBackgroundDrawList();
         g_draw->_FringeScale = 1 / scale; // the edge one target pixel wide, not one canvas pixel
+        g_railFocus = false; // DrawRail sets it, on the pages beside the rail
         g_hits.clear();
         g_drops.clear();
         if (g_drag.pressed && (!model.open || model.screen != Screen::Home || !model.dialogs.empty()))

@@ -61,7 +61,7 @@ namespace toybox::nav
     // A move in a grid: Left and Right stay in the row (no wrap onto the row before or after); Up and Down go to the next
     // row that has cells, on the cell nearest `keep`, the column the player keeps (set by Left, Right and a click, not by
     // Up and Down: a short last row does not pull the focus aside for good). Returns the new cell, or -1 when the move
-    // leaves the grid (Up from its first row, Down from its last).
+    // leaves the grid (Up from its first row, Down from its last, Left or Right from a row's end: Left goes to the rail).
     inline int GridMove(const std::vector<Place>& cells, int cursor, int keep, Move move)
     {
         if (cells.empty() || cursor < 0 || cursor >= int(cells.size()))
@@ -70,7 +70,7 @@ namespace toybox::nav
         if (move == Move::Left || move == Move::Right)
         {
             int next = cursor + (move == Move::Right ? 1 : -1);
-            return next >= 0 && next < int(cells.size()) && cells[size_t(next)].row == at.row ? next : cursor;
+            return next >= 0 && next < int(cells.size()) && cells[size_t(next)].row == at.row ? next : -1;
         }
         int step = move == Move::Down ? 1 : -1;
         int lastRow = cells.back().row;
