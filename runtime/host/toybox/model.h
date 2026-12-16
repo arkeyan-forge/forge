@@ -95,6 +95,10 @@ namespace toybox
         int retakes = 0; // put on again since the last change, the game not reading it (host/toybox/retake.h)
         // A real swapper's bottom, read from `slot2` (its top in `slot`, `physicalType`): the game plays both as one.
         uint16_t physicalType2 = 0, physicalVariant2 = 0;
+        // A mixed portal: a real swapper half the game plays with this seat's lone virtual half of the other kind (one
+        // Skylander, the game pairs the halves on the portal); -1 none.
+        int realHalfSlot = -1;
+        uint16_t realHalfType = 0, realHalfVariant = 0;
     };
 
     // A modal question over the current screen.
@@ -694,6 +698,8 @@ namespace toybox
         void NameCreated(const std::string& path, const std::string& base, int owned); // then the seat it goes onto
         void SaveCopy(int seatIndex); // real portal: keep a dump of the toy
         void FollowRealCopies();
+        void AskRealSwapper(const PortalRealChoice& top, const PortalRealChoice& bottom);
+        std::string RealCopyLines(const PortalRealChoice& choice, const collection::Figure& copy, bool& toyFirst) const;
         void AskRealCopy(const PortalRealChoice& choice);
         void OpenManage();
         void RefreshManage();

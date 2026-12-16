@@ -2611,20 +2611,32 @@ namespace
         Figure shown = FigureOf(played);
         CHECK(shown.type == 16 && shown.state == figure.state && shown.level == figure.level && shown.path.empty());
 
-        // A real swapper's two halves on the portal together: their copies become one card, once.
+        // A real swapper's two halves on the portal together: their copies become one card.
         const std::string top = SyncRealCopy(figures::CreateFigure(2004)).path;
         const std::string bottom = SyncRealCopy(figures::CreateFigure(1004)).path;
         const std::string otherTop = SyncRealCopy(figures::CreateFigure(2005)).path;
-        CHECK(!top.empty() && !bottom.empty() && !otherTop.empty());
+        const std::string otherBottom = SyncRealCopy(figures::CreateFigure(1005)).path;
+        const std::string thirdTop = SyncRealCopy(figures::CreateFigure(2006)).path;
+        CHECK(!top.empty() && !bottom.empty() && !otherTop.empty() && !otherBottom.empty() && !thirdTop.empty());
+        auto partner = [](const std::string& halfPath) {
+            Figure half;
+            return Read(halfPath, half) && !half.partner.empty() ? PathOf(half.partner) : std::string();
+        };
         CHECK(PairRealHalves(top, { path }).empty());
-        CHECK(PairRealHalves(top, { path, top, bottom }) == bottom);
-        Figure half;
-        CHECK(Read(top, half) && half.partner == bottom.substr(bottom.find_last_of('/') + 1));
-        CHECK(PairRealHalves(bottom, { top, bottom }).empty());
-        // Another top beside a bottom already paired: each keeps its own.
-        CHECK(PairRealHalves(otherTop, { otherTop, bottom }).empty() && Read(otherTop, half) && half.partner.empty());
+        CHECK(PairRealHalves(top, { path, top, bottom }) == bottom && partner(top) == bottom);
+        CHECK(PairRealHalves(bottom, { top, bottom }) == top && partner(bottom) == top); // already one card
+        CHECK(PairRealHalves(otherTop, { otherTop, otherBottom }) == otherBottom);
+        // A pair on the portal keeps its halves: another top beside it is not given one.
+        CHECK(PairRealHalves(thirdTop, { thirdTop, otherTop, otherBottom }).empty() && partner(thirdTop).empty());
+        // One top with the other bottom (Wash Zone): they become the card, and the halves left (Blast top, Buckler
+        // bottom) pair up again, so no real half is alone while one of the other kind is.
+        CHECK(PairRealHalves(otherTop, { otherTop, bottom }) == bottom && partner(bottom) == otherTop);
+        CHECK(partner(top) == otherBottom && partner(otherBottom) == top && partner(thirdTop).empty());
+        // Back together as sold: the halves left go with their own (Wash top, Wash bottom) before a lone third top.
+        CHECK(PairRealHalves(top, { top, bottom }) == bottom);
+        CHECK(partner(otherTop) == otherBottom && partner(thirdTop).empty());
         CHECK(PairRealHalves(path, { path, bottom }).empty());
-        for (const std::string& made : { top, bottom, otherTop })
+        for (const std::string& made : { top, bottom, otherTop, otherBottom, thirdTop })
             Delete(made);
 
         // Deleted: unlinked, the next placement makes a new copy; the original is never deleted.

@@ -501,6 +501,8 @@ int main(int argc, char** argv)
         ParseSettings(LoadLauncherConfig(LauncherConfigPath()), game.id, getenv, argc, argv, settings, warnings, error);
     if (parsed && settings.portalProbe)
         return PortalProbeMain();
+    if (parsed && settings.portalToys)
+        return PortalToysMain();
     if (parsed && !settings.help && !settings.version && !settings.listGamepads)
     {
         LogInit();
