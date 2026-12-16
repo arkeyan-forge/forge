@@ -4,6 +4,7 @@
 #include "gpu/edge_smoothing.h"
 #include "gpu/gpu.h"
 #include "host/cheats.h"
+#include "host/complete_save.h"
 #include "host/gamemenu.h"
 #include "host/settings.h"
 #include "host/toybox.h"
@@ -35,6 +36,7 @@ namespace toybox
             Nightmare,
             CheatFirst, // one row per cheats::Names entry, in its order
             CheatLast = CheatFirst + int(std::size(cheats::Names)) - 1,
+            CompleteSave,
             Fullscreen,
             FrameRate,
             AutoFallback,
@@ -57,11 +59,11 @@ namespace toybox
 
         std::string SectionOf(int row)
         {
-            return row <= Nightmare   ? L("Game", "Jeu")
-                   : row <= CheatLast ? L("Cheats", "Triches")
-                   : row <= Vsync     ? L("Video", "Vidéo")
-                   : row <= Speakers  ? L("Audio", "Audio")
-                                      : L("Debug", "Débogage");
+            return row <= Nightmare      ? L("Game", "Jeu")
+                   : row <= CompleteSave ? L("Cheats", "Triches")
+                   : row <= Vsync        ? L("Video", "Vidéo")
+                   : row <= Speakers     ? L("Audio", "Audio")
+                                         : L("Debug", "Débogage");
         }
 
         std::string LevelLabel(uint32_t level)
@@ -106,6 +108,7 @@ namespace toybox
                     (row != FsrQuality || gamemenu::Current().upscaler != 0) &&
                     (row != GpuBackend || gamemenu::Current().gpuBackendShown) &&
                     (!IsCheat(row) || (gamemenu::Current().cheatsOffered & CheatOf(row).cheat) != 0) &&
+                    (row != CompleteSave || gamemenu::Current().completeSaveOffered) &&
                     ((row != Language && row != Voices && row != Nightmare) || netplay::Online()))
                     shown.push_back(row);
             return shown;
@@ -680,8 +683,13 @@ namespace toybox
                 OnOff((v.cheats & CheatOf(cheat).cheat) != 0),
                 L("Changes the game while on; the save is not changed.",
                     "Change le jeu tant qu'il est actif ; la sauvegarde ne change pas."));
+        rows[CompleteSave] = row(Kind::Action, L("Complete this save", "Terminer cette sauvegarde"),
+            completesave::Requested() ? L("In the hub", "Au hub") : "",
+            L("The story done in the slot you play, in the hub. That slot earns no more achievements.",
+                "L'histoire finie dans l'emplacement joué, au hub. Il ne gagne plus de succès."));
         if (netplay::Online())
         {
+            rows[CompleteSave].unavailable = L("Not online", "Pas en ligne");
             for (int locked : { FrameRate, AutoFallback, SkipIntro, Language, Voices, Nightmare })
                 rows[locked].unavailable = L("Set by the host", "Défini par l'hôte");
             for (int cheat = CheatFirst; cheat <= CheatLast; cheat++)
@@ -725,7 +733,8 @@ namespace toybox
     void Model::MenuStep(int row, int step)
     {
         if (row == Language || row == Voices || row == Nightmare ||
-            (netplay::Online() && (row == FrameRate || row == AutoFallback || row == SkipIntro || IsCheat(row))))
+            (netplay::Online() &&
+                (row == FrameRate || row == AutoFallback || row == SkipIntro || IsCheat(row) || row == CompleteSave)))
             return;
         const gamemenu::Values& v = gamemenu::Current();
         bool saved = true;
@@ -797,6 +806,24 @@ namespace toybox
         case GpuBackend: along(GpuBackends, std::size(GpuBackends), v.gpuBackend, gamemenu::SetGpuBackend); break;
         case Vsync: flip(v.vsync, gamemenu::SetVsync); break;
         case SkipIntro: flip(v.skipIntroMovies, gamemenu::SetSkipIntroMovies); break;
+        case CompleteSave:
+            if (step != 0 || completesave::Requested())
+                return;
+            Ask({ L("Complete this save?", "Terminer cette sauvegarde ?"),
+                L("Every chapter is marked done in the save slot you are playing, the next time you are in the hub. "
+                  "This cannot be undone, and that slot earns no more achievements (your other slots still do). The "
+                  "save as it was stays in the saves backups.",
+                    "Tous les chapitres sont marqués finis dans l'emplacement de sauvegarde joué, la prochaine fois "
+                    "que vous êtes au hub. C'est irréversible, et cet emplacement ne gagne plus de succès (vos autres "
+                    "emplacements, si). La sauvegarde d'avant reste dans les copies de sauvegarde."),
+                { L("Complete", "Terminer"), L("Cancel", "Annuler") }, 1, true, [this](int choice) {
+                    if (choice != 0)
+                        return;
+                    completesave::Request();
+                    fprintf(stderr, "[gamemenu] complete this save: asked\n");
+                    Toast(L("The save is completed in the hub", "La sauvegarde est terminée au hub"), 5);
+                } });
+            return;
         case -1:
             if (step == 0)
             {

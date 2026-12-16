@@ -92,6 +92,14 @@
 // r4 the level's CRC-32, r5 1), as LevelTrigger_Fire switches to nextLevel.
 #define GAME_FUNC_LevelManager_Get sub_82808C60
 #define GAME_FUNC_LevelManager_Switch sub_82808620
+// The 100% save (engines/lux/complete_save.cpp): the save's progress (returned in r3) and its record of a level's end
+// (r3 the progress, r4 the level's CRC-32, r5 1 for a Heroic Challenge won), which LevelTrigger_Fire calls unless the
+// trigger's mode is 2; the record ends by asking the save manager to save. The save manager writes and reads a slot
+// (r3 the manager, r4 a request whose first word is the slot, 0 to 3) by opening "Skylanders - Slot <n>".
+#define GAME_FUNC_Progress_Get sub_827663A0
+#define GAME_FUNC_Progress_RecordLevel sub_8276D9E0
+#define GAME_HOOK_SaveSlot_Write sub_828538E8
+#define GAME_HOOK_SaveSlot_Read sub_828539F8
 
 // Guest data
 // Cheats (engines/lux/cheats.cpp).
