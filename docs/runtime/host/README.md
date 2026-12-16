@@ -33,7 +33,8 @@ runtime's own first-run window. The window, input and audio output are covered i
   `ArkeyanRuntimeLauncherTest`, `ArkeyanProfilesTest`.
 - A game run with a figure: `ARKEYAN_PORTAL=emulated`, a scratch `ARKEYAN_COLLECTION`, `ARKEYAN_PORTAL_PLACE=<dump>.sky`,
   `ARKEYAN_PORTAL_LOG=1`; `ARKEYAN_TOYBOX_SCRIPT` drives the Toy Box ([figures.md](figures.md#tests)).
-- `--portal-probe` for real hardware ([portal_probe.md](portal_probe.md)).
+- `--portal-probe` for real hardware ([portal_probe.md](portal_probe.md)); `--portal-toys`, a real portal's toys while no
+  game runs ([portal_toys.md](portal_toys.md)).
 
 ## Gotchas
 
@@ -50,6 +51,7 @@ runtime's own first-run window. The window, input and audio output are covered i
 |---|---|
 | [portal.md](portal.md) | The portal protocol, the backends and the default mode, the portal light, the portal's identity, the prompt watcher, the overview |
 | [portal_probe.md](portal_probe.md) | `--portal-probe`: is a real portal reachable (the canonical JSON contract)? |
+| [portal_toys.md](portal_toys.md) | `--portal-toys`: read and write a real portal's toys for the launcher, no game (the JSON contract) |
 | [figures.md](figures.md) | The tag format, crypto, progress fields, levels, Giants' areas, the toys each game accepts, portraits, the Toy Box controls, tests |
 | [collection.md](collection.md) | The shared collection: one folder for every game (format, locks, backups, migration) |
 | [collection_api.md](collection_api.md) | The collection library's API for a UI (launcher, Toy Box) |

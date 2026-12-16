@@ -4,7 +4,7 @@
 
 Code: `runtime/kernel/portal.cpp` (the xam ordinals), `runtime/host/portal*.cpp` (backends, identity, prompt),
 `games/<id>/<id>_portal_prompt.*` and `games/<id>/adapter.cpp` (each game's prompt reader). The tag on a figure:
-[figures.md](figures.md). The `--portal-probe` JSON contract: [portal_probe.md](portal_probe.md). What the title's
+[figures.md](figures.md). The `--portal-probe` JSON contract: [portal_probe.md](portal_probe.md); `--portal-toys` (no game): [portal_toys.md](portal_toys.md). What the title's
 driver expects: [portal_title_side.md](../../engines/lux/portal_title_side.md). Platform notes:
 [windows.md](../../getting-started/platforms/windows.md) (HID write method),
 [xbox_uwp.md](../../getting-started/platforms/xbox_uwp.md) (console routes).

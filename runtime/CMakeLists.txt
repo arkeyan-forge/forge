@@ -92,6 +92,8 @@ set(ARKEYAN_RUNTIME_SOURCES
     host/portal_emulated.cpp
     host/portal_identity.cpp
     host/portal_mixed.cpp
+    host/portal_toys.cpp
+    host/portal_toys_main.cpp
     host/portal_speaker.cpp
     host/portal_traffic.cpp
     host/portal_hid.cpp
@@ -947,6 +949,29 @@ target_include_directories(ArkeyanToyboxLinkTest PRIVATE .)
 target_link_libraries(ArkeyanToyboxLinkTest PRIVATE ArkeyanArtReader)
 if(WIN32)
     target_link_libraries(ArkeyanToyboxLinkTest PRIVATE ws2_32)
+endif()
+
+# A real portal's toys read and written while no game runs, against the emulated portal (no game data needed): ./ArkeyanPortalToysTest
+add_executable(ArkeyanPortalToysTest host/portal_toys.cpp host/portal_toys_test.cpp host/portal_emulated.cpp host/portal_identity.cpp host/figures/figure_data.cpp)
+target_include_directories(ArkeyanPortalToysTest PRIVATE .)
+target_link_libraries(ArkeyanPortalToysTest PRIVATE SDL3::SDL3-static)
+
+# arkeyan-portal: --portal-toys alone, shipped with the launcher so a real portal's toys need no game installed
+add_executable(ArkeyanPortalTool host/portal_tool.cpp host/portal_toys_main.cpp host/portal_toys.cpp host/portal_async.cpp
+    host/portal_hid.cpp host/portal_adpcm.cpp host/portal_mixed.cpp host/portal_emulated.cpp host/portal_identity.cpp
+    host/toybox_link.cpp host/figures/figure_data.cpp)
+set_target_properties(ArkeyanPortalTool PROPERTIES OUTPUT_NAME arkeyan-portal)
+target_include_directories(ArkeyanPortalTool PRIVATE . host)
+target_link_libraries(ArkeyanPortalTool PRIVATE SDL3::SDL3-static)
+if(APPLE)
+    target_sources(ArkeyanPortalTool PRIVATE host/portal_usb.cpp host/portal_usb_mac.cpp)
+    target_link_libraries(ArkeyanPortalTool PRIVATE "-framework IOKit" "-framework CoreFoundation")
+elseif(WIN32 AND NOT ARKEYAN_UWP)
+    target_sources(ArkeyanPortalTool PRIVATE host/portal_usb.cpp host/portal_usb_win.cpp host/portal_gip_win.cpp host/windows_devices.cpp)
+    target_compile_definitions(ArkeyanPortalTool PRIVATE _WIN32_WINNT=0x0A00)
+    target_link_libraries(ArkeyanPortalTool PRIVATE cfgmgr32 setupapi winusb runtimeobject ole32)
+else()
+    target_sources(ArkeyanPortalTool PRIVATE host/portal_usb.cpp)
 endif()
 
 # Real portal I/O off the title's threads, with a fake device that stalls (no game data needed): ./ArkeyanPortalAsyncTest

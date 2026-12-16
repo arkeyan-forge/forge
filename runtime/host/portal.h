@@ -132,6 +132,11 @@ inline bool PortalLightOn(const PortalLightState& light) { return light.set && (
 // --portal-probe: looks for real portals on every transport (HID, USB), opens and queries each one, prints one JSON
 // object per line on stdout, then {"done":true,"count":N}. Returns the exit code (0). Contract: docs/runtime/host/portal_probe.md.
 int PortalProbeMain();
+// --portal-toys: the toys on a real portal while no game runs, for the launcher: JSON lines on stdout as toys are put on,
+// lifted and written, commands on stdin (`write <slot> <hex>`, `quit`). Contract: docs/runtime/host/portal_toys.md.
+int PortalToysMain();
+// `text` as a JSON string, quotes included (the --portal-probe and --portal-toys lines).
+std::string PortalJsonString(const std::string& text);
 
 // ARKEYAN_PORTAL_LOG=1 traces portal traffic and the title's own portal log.
 bool PortalLogEnabled();

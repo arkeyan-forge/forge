@@ -342,10 +342,11 @@ namespace
         const auto badOption = Parse({}, {}, { "--unknown=value", "--help" });
         CHECK(!badOption.ok && badOption.error == "unknown option --unknown (see --help)" && !badOption.settings.help);
         const auto flags = Parse({}, {},
-            { "--portal-probe=ignored", "--help=ignored", "--version", "--list-gamepads", "--fullscreen=0",
-                "--windowed=1", "-x", "a=b" });
-        CHECK(flags.ok && flags.warnings.empty() && flags.settings.portalProbe && flags.settings.help &&
-              flags.settings.version && flags.settings.listGamepads && !flags.settings.fullscreen);
+            { "--portal-probe=ignored", "--portal-toys", "--help=ignored", "--version", "--list-gamepads",
+                "--fullscreen=0", "--windowed=1", "-x", "a=b" });
+        CHECK(flags.ok && flags.warnings.empty() && flags.settings.portalProbe && flags.settings.portalToys &&
+              flags.settings.help && flags.settings.version && flags.settings.listGamepads &&
+              !flags.settings.fullscreen);
         CHECK(flags.settings.arguments == (std::vector<std::string>{ "-x", "a=b" }));
         const auto rumble = Parse({}, {}, { "--rumble=bad" });
         CHECK(rumble.ok && rumble.settings.rumble[0] == "normal" && rumble.settings.rumble[1] == "normal");

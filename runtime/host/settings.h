@@ -111,6 +111,7 @@ struct RuntimeSettings
     bool version = false; // --version
     bool listGamepads = false; // --list-gamepads
     bool portalProbe = false; // --portal-probe
+    bool portalToys = false; // --portal-toys
     std::vector<std::string> arguments; // what the settings don't consume: the disc image
 };
 

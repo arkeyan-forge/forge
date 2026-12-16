@@ -496,6 +496,24 @@ namespace toybox
                             ? figures::LevelForExperience(figures::TotalExperience(st), LevelCap())
                             : 0;
             uint32_t gold = level > 0 ? st.gold : 0;
+            // A lone virtual half of the other kind on a seat: the game plays the two as one, so the real half joins it.
+            if (mixed && half(toy))
+            {
+                const auto joined = std::find_if(seats.begin(), seats.end(), [&](const SeatState& s) {
+                    const int index = s.physical || s.path.empty() || !s.path2.empty() || s.realHalfSlot >= 0
+                                          ? -1
+                                          : FindFigure(s.path);
+                    return index >= 0 && half(figures[size_t(index)].toy) &&
+                           figures[size_t(index)].toy->category != toy->category;
+                });
+                if (joined != seats.end())
+                {
+                    joined->realHalfSlot = slot;
+                    joined->realHalfType = type;
+                    joined->realHalfVariant = variant;
+                    continue;
+                }
+            }
             for (size_t i = 0; i < seats.size(); i++)
             {
                 SeatState& s = seats[i];
@@ -586,6 +604,7 @@ namespace toybox
                 if (s.physical)
                     s.slot = -1;
                 s.physical = false;
+                s.realHalfSlot = -1;
             }
         }
 
@@ -1251,6 +1270,11 @@ namespace toybox
                 out.path = s.path;
                 out.path2 = s.path2;
                 out.taken = !s.waiting;
+                if (s.realHalfSlot >= 0)
+                {
+                    out.realHalfType = s.realHalfType;
+                    out.realHalfVariant = s.realHalfVariant;
+                }
             }
         }
         return shown;
@@ -1303,10 +1327,9 @@ namespace toybox
         ids.push_back(6);
         const std::string text =
             realcopy::EditHint(s.physical, keepRealCopies)
-                ? L("To change this toy's stats, turn on Keep a copy of real toys in the launcher's Settings > "
-                    "Controls > Portal of Power.",
-                      "Pour modifier les stats de ce jouet, activez Garder une copie des vrais jouets dans Réglages > "
-                      "Commandes > Portail des Pouvoirs du launcher.")
+                ? L("To change this toy's stats, close the game and edit it in the launcher's Collection.",
+                      "Pour modifier les stats de ce jouet, fermez le jeu et modifiez-le dans la Collection du "
+                      "launcher.")
                 : "";
         Ask({ SeatLabel(seatIndex), text, buttons, 0, false, [this, ids, seatIndex](int choice) {
                  if (choice < 0)
@@ -1332,12 +1355,35 @@ namespace toybox
              } });
     }
 
+    namespace
+    {
+        // The toy as the game read it: what it read, the other blocks blank, the trailers keyed for its serial.
+        FigureData SeenTag(const PortalSlotSeen& seen)
+        {
+            FigureData tag = figures::CreateFigure(figures::ToyType(seen.data), figures::Variant(seen.data));
+            for (size_t block = 0; block < FigureBlockCount; block++)
+            {
+                if (block % 4 != 3 && (seen.blocks >> block & 1) != 0)
+                    memcpy(tag.data() + block * FigureBlockSize, seen.data.data() + block * FigureBlockSize,
+                        FigureBlockSize);
+            }
+            figures::WriteSectorKeys(tag);
+            return tag;
+        }
+
+        // Read enough to show and edit: blocks 0-1 and a whole progress area (SaveCopy's mask).
+        bool SeenEnough(uint64_t blocks)
+        {
+            constexpr uint64_t AreaA = uint64_t(0x1FF) << 8, AreaB = uint64_t(0x1FF) << 36;
+            return (blocks & 3) == 3 && ((blocks & AreaA) == AreaA || (blocks & AreaB) == AreaB);
+        }
+    }
+
     void Model::SaveCopy(int seatIndex)
     {
         // The title reads blocks 0-1 (serial, toy, variant), both progress areas (8-16, 36-44) and the sector
         // trailers, not the blocks later games use [V: mask 88889FF88889FF8B on placement]. The copy keeps what was
         // read; the other blocks stay blank and the trailers get the keys of the toy's serial.
-        constexpr uint64_t AreaA = uint64_t(0x1FF) << 8, AreaB = uint64_t(0x1FF) << 36;
         std::vector<PortalSlotSeen> tags; // a real swapper: its top, then its bottom, saved as one card
         for (int slot : { seats[seatIndex].slot, seats[seatIndex].slot2 })
         {
@@ -1345,7 +1391,7 @@ namespace toybox
                 continue;
             PortalSlotSeen seen = PortalSeen(slot);
             fprintf(stderr, "[toybox] real portal copy: blocks read %016llX\n", (unsigned long long)seen.blocks);
-            if ((seen.blocks & 3) != 3 || ((seen.blocks & AreaA) != AreaA && (seen.blocks & AreaB) != AreaB))
+            if (!SeenEnough(seen.blocks))
             {
                 Toast(L("Not read by the game yet", "Pas encore lu par le jeu"), 5);
                 return;
@@ -1356,15 +1402,7 @@ namespace toybox
         bool already = true;
         for (const PortalSlotSeen& seen : tags)
         {
-            FigureData tag = figures::CreateFigure(figures::ToyType(seen.data), figures::Variant(seen.data));
-            for (size_t block = 0; block < FigureBlockCount; block++)
-            {
-                if (block % 4 != 3 && (seen.blocks >> block & 1) != 0)
-                    memcpy(tag.data() + block * FigureBlockSize, seen.data.data() + block * FigureBlockSize,
-                        FigureBlockSize);
-            }
-            figures::WriteSectorKeys(tag);
-            std::string copy = ImportTag(tag, &error);
+            std::string copy = ImportTag(SeenTag(seen), &error);
             if (copy.empty())
             {
                 Toast(L("Could not save a copy: ", "Copie impossible : ") + error, 5);
@@ -1408,11 +1446,23 @@ namespace toybox
             m_realWaiting = true;
             return;
         }
+        const PortalRealChoice* asked = nullptr;
         for (const PortalRealChoice& choice : choices)
-        {
             if (choice.path == next)
-                AskRealCopy(choice);
-        }
+                asked = &choice;
+        if (asked == nullptr)
+            return;
+        // A swapper's other half waiting too: one question for both.
+        Figure half, other;
+        if (collection::Read(asked->path, half) && (half.IsSwapTop() || half.IsSwapBottom()))
+            for (const PortalRealChoice& choice : choices)
+                if (&choice != asked && collection::Read(choice.path, other) &&
+                    (half.IsSwapTop() ? other.IsSwapBottom() : other.IsSwapTop()))
+                {
+                    half.IsSwapTop() ? AskRealSwapper(*asked, choice) : AskRealSwapper(choice, *asked);
+                    return;
+                }
+        AskRealCopy(*asked);
     }
 
     bool Model::RealQuestionShown() const
@@ -1422,18 +1472,9 @@ namespace toybox
         });
     }
 
-    void Model::AskRealCopy(const PortalRealChoice& choice)
+    // "Toy: ..." and "Here: ..." for the which-one-to-keep question; `toyFirst`: the toy was placed last.
+    std::string Model::RealCopyLines(const PortalRealChoice& choice, const Figure& copy, bool& toyFirst) const
     {
-        const std::string path = choice.path;
-        Figure copy;
-        if (!collection::Read(path, copy))
-        {
-            // The copy is gone or unreadable: the toy is all there is.
-            fprintf(stderr, "[toybox] real toy copy %s unreadable: the toy's progress is kept\n", path.c_str());
-            PortalChooseReal(path, true);
-            m_realQuestions.Answered();
-            return;
-        }
         const Figure toy = collection::FigureOf(choice.toy);
         const uint64_t toyPlaced = realcopy::PlacedStamp(toy.state, toy.stats);
         const uint64_t copyPlaced = realcopy::PlacedStamp(copy.state, copy.stats);
@@ -1479,14 +1520,78 @@ namespace toybox
             append(placed != 0 ? std::string(L("placed ", "posé le ")) + date : std::string(L("no date", "sans date")));
             return line;
         };
+        toyFirst = realcopy::ToyFirst(toyPlaced, copyPlaced);
+        return std::string(L("Toy: ", "Jouet : ")) + side(toy, toyPlaced) + "\n" + L("Here: ", "Ici : ") +
+               side(copy, copyPlaced);
+    }
+
+    void Model::AskRealSwapper(const PortalRealChoice& top, const PortalRealChoice& bottom)
+    {
+        Figure topCopy, bottomCopy;
+        if (!collection::Read(top.path, topCopy) || !collection::Read(bottom.path, bottomCopy))
+        {
+            AskRealCopy(top); // one half unreadable: asked (or settled) on its own
+            return;
+        }
+        bool topToyFirst = true, bottomToyFirst = true;
+        const std::string topLines = RealCopyLines(top, topCopy, topToyFirst);
+        const std::string bottomLines = RealCopyLines(bottom, bottomCopy, bottomToyFirst);
+        const std::string called = collection::SwapperName(FigureName(topCopy), FigureName(bottomCopy));
+        // One question for the swapper, a choice for each half: both from the toy, both from here, or one of each.
+        Dialog dialog{ called,
+            std::string(L("Both halves were played on the toy and here. Which progress do you keep? The other one is "
+                          "backed up.",
+                "Les deux moitiés ont été jouées sur le jouet et ici. Quelle progression garder ? L'autre est "
+                "sauvegardée.")) +
+                "\n" + L("Top. ", "Haut. ") + topLines + "\n" + L("Bottom. ", "Bas. ") + bottomLines,
+            { L("Keep the toy's", "Garder celle du jouet"), L("Keep this one", "Garder celle d'ici"),
+                L("Top from the toy, bottom from here", "Haut du jouet, bas d'ici"),
+                L("Top from here, bottom from the toy", "Haut d'ici, bas du jouet") },
+            topToyFirst && bottomToyFirst     ? 0
+            : !topToyFirst && !bottomToyFirst ? 1
+            : topToyFirst                     ? 2
+                                              : 3,
+            false, [this, topPath = top.path, bottomPath = bottom.path, called](int button) {
+                if (button < 0)
+                {
+                    m_realQuestions.Closed(topPath);
+                    m_realQuestions.Closed(bottomPath);
+                    Toast(called + L(" waits until you choose", " attend votre choix"), 5);
+                    return;
+                }
+                PortalChooseReal(topPath, button == 0 || button == 2);
+                PortalChooseReal(bottomPath, button == 0 || button == 3);
+                m_realQuestions.Answered();
+                Toast(
+                    L("Your choice is kept, the toys are updated", "Votre choix est gardé, les jouets sont mis à jour"),
+                    5);
+            } };
+        fprintf(stderr, "[toybox] which one to keep: swapper %s + %s\n", top.path.c_str(), bottom.path.c_str());
+        m_realPath = top.path;
+        m_realText = dialog.text;
+        Ask(std::move(dialog));
+    }
+
+    void Model::AskRealCopy(const PortalRealChoice& choice)
+    {
+        const std::string path = choice.path;
+        Figure copy;
+        if (!collection::Read(path, copy))
+        {
+            // The copy is gone or unreadable: the toy is all there is.
+            fprintf(stderr, "[toybox] real toy copy %s unreadable: the toy's progress is kept\n", path.c_str());
+            PortalChooseReal(path, true);
+            m_realQuestions.Answered();
+            return;
+        }
+        bool toyFirst = true;
+        const std::string lines = RealCopyLines(choice, copy, toyFirst);
         Dialog dialog{ FigureName(copy),
             std::string(L("It was played on the toy and here. Which progress do you keep? The other one is backed up.",
                 "Elle a été jouée sur le jouet et ici. Quelle progression garder ? L'autre est sauvegardée.")) +
-                "\n" + L("Toy: ", "Jouet : ") + side(toy, toyPlaced) + "\n" + L("Here: ", "Ici : ") +
-                side(copy, copyPlaced),
+                "\n" + lines,
             { L("Keep the toy's", "Garder celle du jouet"), L("Keep this one", "Garder celle d'ici") },
-            realcopy::ToyFirst(toyPlaced, copyPlaced) ? 0 : 1, false,
-            [this, path, called = FigureName(copy)](int button) {
+            toyFirst ? 0 : 1, false, [this, path, called = FigureName(copy)](int button) {
                 if (button < 0)
                 {
                     m_realQuestions.Closed(path);

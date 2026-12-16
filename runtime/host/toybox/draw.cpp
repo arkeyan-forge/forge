@@ -2203,6 +2203,20 @@ namespace toybox
                     if (s.physicalLevel > 0)
                         line = (French() ? "Niveau " : "Level ") + std::to_string(s.physicalLevel);
                 }
+                else if (f != nullptr && s.realHalfSlot >= 0 && f->toy != nullptr)
+                {
+                    // A virtual half with the real half the game plays it with: one swapper.
+                    const Toy* real = Catalogue::Get().Find(s.realHalfType);
+                    const bool top = f->IsSwapTop();
+                    SwapperStack(top ? f->toy : real, top ? f->variant : s.realHalfVariant, top ? real : f->toy,
+                        top ? s.realHalfVariant : f->variant, picture, pictureSize + 14);
+                    const std::string realName =
+                        real != nullptr ? Catalogue::Get().Describe(real, s.realHalfVariant).name : std::string();
+                    name =
+                        top ? SwapperName(model.FigureName(*f), realName) : SwapperName(realName, model.FigureName(*f));
+                    line = top ? L("bottom: your portal's toy", "bas : le jouet de votre portail")
+                               : L("top: your portal's toy", "haut : le jouet de votre portail");
+                }
                 else if (f != nullptr)
                 {
                     CardPortrait(model, *f, picture, pictureSize);

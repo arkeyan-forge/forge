@@ -749,6 +749,8 @@ namespace
                 s.listGamepads = true;
             else if (option == "--portal-probe")
                 s.portalProbe = true;
+            else if (option == "--portal-toys")
+                s.portalToys = true;
             else if (option == "--fullscreen")
                 s.fullscreen = true;
             else if (option == "--windowed")
@@ -858,6 +860,7 @@ std::string SettingsHelp(const char* program)
         "  --cheats <list>             gold, invincible, levels, gates, comma-separated (none: off)\n"
         "  --list-gamepads             print the connected gamepads and their key, then quit\n"
         "  --portal-probe              look for real portals, print one JSON line per portal, then quit\n"
+        "  --portal-toys               read and write a real portal's toys for the launcher (JSON lines), no game\n"
         "  --help                      this text\n"
         "  --version                   print the version, then quit\n"
         "\n"
