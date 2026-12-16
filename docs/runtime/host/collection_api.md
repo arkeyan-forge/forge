@@ -95,6 +95,7 @@ Changing things (every call returns false, with `error` filled when given, if re
 ```cpp
 std::string path = collection::Create(type, variant);          // new blank figure; returns its path
 collection::WriteStats(path, stats, &error);                   // refused while another program uses it
+collection::DepositGold(path, 600, &error); collection::WithdrawGold(path, 600, &error); // the gold bank; collection::BankGold()
 collection::SetNickname(path, "Ace", &error);
 collection::Rename(path, "My Gill Grunt.sky", &error);         // file, metadata and backups follow
 collection::SetLabel(path, "Ace's"); collection::SetFavourite(path, true);

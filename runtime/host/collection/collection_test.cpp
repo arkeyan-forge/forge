@@ -2732,6 +2732,78 @@ namespace
         printf("failed writes: refused or waited for, the old figure and index whole, no temporary left\n");
     }
 
+    // The gold bank: gold moves between figures through collection.json, never made or lost.
+    void TestGoldBank()
+    {
+        using namespace collection;
+        const std::string index = PathOf("collection.json");
+        auto gold = [](const std::string& path) {
+            Figure figure;
+            return Read(path, figure) ? int(figure.stats.gold) : -1;
+        };
+        auto withGold = [](uint16_t type, uint16_t amount) {
+            const std::string path = Create(type);
+            figures::FigureStats stats;
+            stats.gold = amount;
+            CHECK(WriteStats(path, stats));
+            return path;
+        };
+        const std::string rich = withGold(14, 1000), poor = withGold(15, 64900), item = Create(202);
+        CHECK(SetLabel(rich, "Banker"));
+
+        // No bank yet: 0. A deposit and a withdrawal keep the sum, and the other keys stay.
+        CHECK(BankGold() == 0);
+        std::string error;
+        CHECK(!DepositGold(rich, 1001, &error) && error == "out of range" && !DepositGold(rich, 0));
+        CHECK(DepositGold(rich, 600) && gold(rich) == 400 && BankGold() == 600);
+        CHECK(!WithdrawGold(poor, 101, &error) && error == "out of range" && gold(poor) == 64900);
+        CHECK(!WithdrawGold(rich, 601) && BankGold() == 600);
+        CHECK(WithdrawGold(poor, 100) && gold(poor) == 65000 && BankGold() == 500);
+        CHECK(WithdrawGold(rich, 500) && gold(rich) == 900 && BankGold() == 0);
+        Figure figure;
+        CHECK(
+            Read(rich, figure) && figure.label == "Banker" && ReadText(index).find("\"figures\"") != std::string::npos);
+
+        // A toy without progress, a figure a game uses.
+        CHECK(DepositGold(rich, 300) && BankGold() == 300);
+        CHECK(!DepositGold(item, 1, &error) && !WithdrawGold(item, 1) && BankGold() == 300);
+        std::string other = R"({"game": "ssa", "pid": )" + LivePid + R"(, "since": "2026-10-24T10:00:00Z"})";
+        SDL_SaveFile((rich + ".lock").c_str(), other.data(), other.size());
+        CHECK(!DepositGold(rich, 1, &error) && error == "in use by ssa");
+        CHECK(!WithdrawGold(rich, 1) && gold(rich) == 600 && BankGold() == 300);
+        BreakLock(rich);
+
+        // A collection.json that cannot be read: refused, the dump untouched; the bank reads 0 until it is repaired.
+        const std::string good = ReadText(index), dump = ReadText(rich);
+        const std::string garbage = "{\"format\": 1, \"bank\": {\"gold\": 300";
+        CHECK(SDL_SaveFile(index.c_str(), garbage.data(), garbage.size()));
+        CHECK(!DepositGold(rich, 1) && !WithdrawGold(rich, 1) && ReadText(rich) == dump && BankGold() == 0);
+        CHECK(SDL_SaveFile(index.c_str(), good.data(), good.size()) && BankGold() == 300);
+        const std::string text = "{\"format\": 1, \"bank\": {\"gold\": \"lots\"}}";
+        CHECK(SDL_SaveFile(index.c_str(), text.data(), text.size()) && BankGold() == 0);
+        CHECK(SDL_SaveFile(index.c_str(), good.data(), good.size()));
+#ifdef _WIN32
+        // The dump held for good: the deposit's credit is taken back, the withdrawal changes nothing.
+        if (writefaults::HeldFileRefused(datadir::FromText(g_scratch)))
+        {
+            HANDLE held = writefaults::Hold(datadir::FromText(rich));
+            CHECK(!DepositGold(rich, 100) && BankGold() == 300);
+            CHECK(!WithdrawGold(rich, 100) && BankGold() == 300);
+            CloseHandle(held);
+            CHECK(ReadText(rich) == dump);
+        }
+        // collection.json held: the withdrawal's dump is put back.
+        if (writefaults::HeldFileRefused(datadir::FromText(g_scratch)))
+        {
+            HANDLE held = writefaults::Hold(datadir::FromText(index));
+            CHECK(!WithdrawGold(rich, 100) && !DepositGold(rich, 100));
+            CloseHandle(held);
+            CHECK(gold(rich) == 600 && BankGold() == 300);
+        }
+#endif
+        printf("gold bank: deposits and withdrawals keep the sum, refusals change nothing\n");
+    }
+
     // The killed writer's loop: a figure and a save rewritten with two contents in turn, until it is killed.
     int Writer(char** argv)
     {
@@ -2845,6 +2917,7 @@ int main(int argc, char** argv)
     TestStarterPacks();
     TestRealCopies();
     TestFailedWrites();
+    TestGoldBank();
     TestKilledWriter();
 
     if (arkeyanenv::Get("ARKEYAN_KEEP_COLLECTION") == nullptr)
