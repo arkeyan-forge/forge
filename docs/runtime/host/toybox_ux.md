@@ -63,8 +63,9 @@ Toy Box (game, 1280x720; 0.9.0: beside the rail)          Collection (Arkeyan La
 **The 0.9.0 look** (2026-11-06; [ingame_ui.md](ingame_ui.md)): the Toy Box is the first page beside the F3 menu's rail
 (Toy Box, Achievements, Settings, Controls, Performance; [gamemenu.md](gamemenu.md)), in Arkeyan Launcher's greys with the game's
 colour as the accent; six columns of cards. Every behaviour, key and row below is unchanged; B goes back to the F3 panel when
-the panel opened the Toy Box, and closes it otherwise (F6, View + Y, the game's prompt). The rail's rows are click targets;
-the pad reaches the other pages through the panel (LB / RB stay the seats here).
+the panel opened the Toy Box, and closes it otherwise (F6, View + Y, the game's prompt). The rail's rows are click targets,
+and Left from the first seat, the first column of the grid, the search field or the empty state's choices puts the pad's focus
+on the rail ([gamemenu.md](gamemenu.md)); LB / RB stay the seats here.
 
 - **The seats are on top** in both apps, one tile per seat of the game (catalogue `games[].seats`): the seat's name, the
   figure's picture, its name and level for this game; empty: a `+` and "Empty", "A: choose" / "Choose".

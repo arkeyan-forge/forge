@@ -1226,6 +1226,7 @@ namespace toybox
         }
 
         bool g_under; // drawing the screen under an overlay: no footer
+        bool g_railFocus; // the rail has the pad's focus (DrawRail, drawn before the page's footer)
 
         // The hints of a Toy Box screen without the rail (the Figure page, Add a figure...): the bottom right.
         void Footer(const std::vector<HintItem>& hints)
@@ -1235,8 +1236,10 @@ namespace toybox
         }
 
         // The hints of a page beside the rail: a bar along its bottom, under a line, from its left (the launcher's).
-        void PageFooter(const std::vector<HintItem>& hints)
+        void PageFooter(const std::vector<HintItem>& pageHints)
         {
+            const std::vector<HintItem> railHints = { { 'A', L("Open", "Ouvrir") }, { 'B', L("Back", "Retour") } };
+            const std::vector<HintItem>& hints = g_railFocus ? railHints : pageHints;
             Fill(ImVec2(look::PageLeft, look::FooterTop()), ImVec2(look::PageRight, look::FooterTop() + 1),
                 Look::Hairline);
             const float centerY = look::FooterTop() + look::FooterHeight / 2;
@@ -1367,6 +1370,7 @@ namespace toybox
             const std::string labels[] = { "Toy Box", L("Achievements", "Succès"), L("Settings", "Réglages"),
                 L("Controls", "Commandes"), L("Performance", "Performances") };
             const Page current = model.CurrentPage();
+            g_railFocus = model.railFocus;
             for (int i = 0; i < int(Page::Count); i++)
             {
                 const Page page = Page(i);
@@ -1384,6 +1388,8 @@ namespace toybox
                     Fit(g_bold, 15, labels[i], b.x - a.x - 54));
                 if (page == Page::Performance && gamemenu::Current().debugScreen)
                     Disc(ImVec2(b.x - 14, cy), 8, Look::Accent);
+                if (model.railFocus && model.railRow == i)
+                    FocusRing(a, b, Radius::Control);
                 AddHit(a, b, [&model, page] { model.OpenPage(page); });
                 g_hits.back().target = "rail=" + std::to_string(i);
             }
@@ -5497,10 +5503,15 @@ namespace toybox
         {
             const Hit& hit = g_hits[size_t(i)];
             std::function<void()> action = button == 3 ? hit.right : twice && hit.twice ? hit.twice : hit.left;
+            // A click on the page takes the focus back from the rail; a click on a hint is the button it shows.
+            const bool rail = std::exchange(model.railFocus, false);
             if (action)
                 action();
             if (const Command command = std::exchange(g_hintCommand, Command::None); command != Command::None)
+            {
+                model.railFocus = rail;
                 model.Run(command);
+            }
             model.Touch();
             return;
         }

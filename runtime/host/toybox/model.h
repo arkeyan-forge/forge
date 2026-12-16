@@ -398,6 +398,11 @@ namespace toybox
         look::Page CurrentPage() const; // the page shown (the Toy Box for its own screens)
         bool fromMenu = false; // the full screen was opened from the F3 menu: B goes back to it
         void Leave(); // B on a page beside the rail: back to the F3 menu when it opened it, else close
+        // The rail's pad focus: Left from a page's leftmost element. Up / Down walk its rows (a look::Page), A opens
+        // one, Right or B give the focus back to the page, which kept its own.
+        bool railFocus = false;
+        int railRow = 0;
+        void FocusRail();
         // The Achievements page: the title's list (ToyboxAchievements, read when the menu or the page opens), its tab
         // (0 all, 1 unlocked, 2 locked), the focused card among the tab's and the first grid row shown.
         std::vector<ToyboxAchievementRow> achievementRows;
@@ -625,6 +630,7 @@ namespace toybox
         void Toast(const std::string& text, uint64_t seconds = 5);
         void Ask(Dialog dialog);
 
+        void RunRail(Command command);
         void RunHome(Command command);
         void RunList(Command command, bool wheelList);
         void RunBar(Command command);

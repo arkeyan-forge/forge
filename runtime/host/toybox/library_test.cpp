@@ -132,6 +132,28 @@ int main()
     ToyboxUpdate();
     CHECK(g_placed.size() == 1 && g_placed[0] == "figure.bin");
 
+    // Left from the page's leftmost element is the rail; Back there gives the focus back without closing.
+    Key(SDLK_LEFT, true);
+    Key(SDLK_LEFT, false);
+    Key(SDLK_ESCAPE, true);
+    Key(SDLK_ESCAPE, false);
+    CHECK(ToyboxOverlayOpen());
+
+    // Down to Performance (the fifth row) and A: the debug screen goes on over the game, the Toy Box closes.
+    Key(SDLK_LEFT, true);
+    Key(SDLK_LEFT, false);
+    for (int i = 0; i < 4; i++)
+    {
+        Key(SDLK_DOWN, true);
+        Key(SDLK_DOWN, false);
+    }
+    Key(SDLK_RETURN, true);
+    Key(SDLK_RETURN, false);
+    CHECK(!ToyboxOverlayOpen());
+
+    Key(SDLK_F6, true);
+    Key(SDLK_F6, false);
+    CHECK(ToyboxOverlayOpen());
     Key(SDLK_ESCAPE, true);
     Key(SDLK_ESCAPE, false);
     CHECK(!ToyboxOverlayOpen());
