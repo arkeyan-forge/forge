@@ -124,6 +124,13 @@ temporary; a writer killed mid-write leaves the old file or the new one, whole. 
   its metadata (the stats stay, they are in the dump).
 - `partner` (Swap Force halves): the file name of the other half of a swapper, see "Swappers" below.
 - `real` (a real toy's copy): `{type, serial, base, behind}`, see "Copies of real toys" below.
+- `bank` (`{"gold": 600}`): the gold bank (`BankGold`, `DepositGold`, `WithdrawGold`), gold moved from one figure
+  to another of the collection; missing or not a number reads 0. It lives only here, not on the toys: a lost
+  `collection.json` loses the balance (a corrupt one is kept as `.bad-<stamp>`), and a portable pack's import leaves the
+  local balance alone. Only toys with progress, not in use by a game; an amount out of range is refused, not clamped (at
+  most the figure's gold in, at most the bank's and up to 65000 on the figure out). A deposit credits the bank before it
+  writes the dump, a withdrawal writes the dump before it debits the bank, and either takes its first write back if the
+  second fails: a failed write never loses gold. [V] (`ArkeyanCollectionTest` `TestGoldBank`)
 
 ## Copies of real toys
 
