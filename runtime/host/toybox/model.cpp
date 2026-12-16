@@ -3133,7 +3133,12 @@ namespace toybox
         case Action::Reset:
             Ask({ L("Reset to new", "Remettre à neuf"),
                 FigureName(f) +
-                    L(" loses its level, gold and upgrades.", " perd son niveau, son or et ses améliorations."),
+                    (f.toy != nullptr && f.toy->category == Category::CreationCrystal
+                            ? L(" loses its creation, name, level, gold and upgrades: you create it again in the game.",
+                                  " perd sa création, son nom, son niveau, son or et ses améliorations : vous la "
+                                  "recréez dans le jeu.")
+                            : L(" loses its level, gold and upgrades.",
+                                  " perd son niveau, son or et ses améliorations.")),
                 { L("Hold A to reset", "Maintenez A pour remettre à neuf"), L("Cancel", "Annuler") }, 0, true,
                 [this, path](int c) {
                     if (c != 0)
