@@ -2460,9 +2460,6 @@ namespace toybox
 
         // --- Figure page ----------------------------------------------------------------------------------------------
 
-        // An Imaginators toy made here, without the factory signature: the port plays it, a real game would not.
-        std::string VirtualCrystalText() { return collection::VirtualToyText(French() ? "fr" : "en"); }
-
         // A part id's name as the game shows it (parts.json, from the disc), else "#<id>".
         std::string PartLabel(const std::string& game, int id)
         {
@@ -2759,8 +2756,8 @@ namespace toybox
                                               : L("A bottom with no top yet.", "Un bas sans haut pour l'instant."));
             std::string nickname = figures::NicknameUtf8(f.stats);
             bool crystal = f.toy != nullptr && f.toy->category == Category::CreationCrystal;
-            if (f.missingSignature)
-                facts.push_back(VirtualCrystalText());
+            if (std::string signature = collection::SignatureText(f, French()); !signature.empty())
+                facts.push_back(signature);
             if (f.realCopy)
                 facts.push_back(L("A copy of your real toy. Changes here go to the toy the next time it is placed.",
                     "Une copie de votre vrai jouet. Les changements faits ici vont sur le jouet la prochaine fois "
@@ -3433,7 +3430,7 @@ namespace toybox
                 TextCentered(g_bold, 16, ImVec2(Center, y + 8), Look::TextSoft, line);
                 y += 34;
                 if (cs.virtualCrystal)
-                    for (const std::string& l : Wrap(g_bold, 13, VirtualCrystalText(), Width - 48, 4))
+                    for (const std::string& l : Wrap(g_bold, 13, collection::SignatureText(f, French()), Width - 48, 4))
                     {
                         TextCentered(g_bold, 13, ImVec2(Center, y + 6), Look::GoldText, l);
                         y += 18;
