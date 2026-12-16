@@ -931,7 +931,7 @@ namespace
         std::filesystem::create_directories(file.parent_path());
         const char* made = R"json({"format": 1, "game": "giants", "toys": {"16": {
             "paths": [{"name": {"en": "Path A", "fr": "Voie A"}, "description": {"en": "First"}}, {"name": {"en": "Path B"}}],
-            "groups": {"0": {"fr": "Améliorations de base", "nl": "Basisupgrades"}, "3": {"en": "Soul Gem"}},
+            "groups": {"0": {"fr": "Améliorations de base", "nl": "Basisupgrades"}, "2": {"en": "BasicUpgrades"}, "3": {"en": "Soul Gem"}},
             "upgrades": [{"bit": 2, "path": 0, "price": 500, "name": {"en": "Upgrade A", "fr": "Amélioration A", "de": "Verbesserung A"}, "description": {"en": "Does A"}},
                          {"bit": 3, "path": 0, "price": 700, "name": {"fr": "Seulement B", "nl": "Alleen B"}, "description": {}},
                          {"bit": 10, "path": 4, "price": 5000, "name": {"en": "Wow"}, "description": {}, "year": 1},
@@ -945,6 +945,9 @@ namespace
         CHECK(read.pathNames[0] == "Voie A" && read.pathNames[1] == "Path B" && read.pathDescriptions[0] == "First");
         CHECK(read.groupNames[0] == "Améliorations de base" && read.groupNames[3] == "Soul Gem" &&
               read.groupNames[4].empty());
+        // Swap Force's swapper halves name their basic group like an object: the words are split, real words kept.
+        CHECK(read.groupNames[2] == "Basic Upgrades" &&
+              Upgrades(*spyro, "giants", "nl").groupNames[0] == "Basisupgrades");
         // Any language the disc has; else English; else the disc's first.
         UpgradeTable german = Upgrades(*spyro, "giants", "de");
         CHECK(german.upgrades[0].name == "Verbesserung A" && german.upgrades[1].name == "Seulement B" &&

@@ -4,6 +4,7 @@
 #include "host/toybox_remote.h"
 #include "host/toybox_socket.h"
 #include <chrono>
+#include <cstring>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
