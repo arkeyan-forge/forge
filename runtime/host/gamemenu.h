@@ -43,6 +43,7 @@ namespace gamemenu
         bool nightmareFromStart = false;
         uint32_t cheats = 0; // host/cheats.h bits in force
         uint32_t cheatsOffered = 0; // the game's (game::Adapter::cheats)
+        bool completeSaveOffered = false; // game::Adapter::completeSave
         bool gpuBackendShown = false; // desktop Windows, the one host with two backends
     };
 

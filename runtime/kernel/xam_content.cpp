@@ -7,6 +7,7 @@
 #include "kernel/xam_enumerator.h"
 #include "memory.h"
 #include "host/collection/save_backup.h"
+#include "host/complete_save.h"
 #include "netplay/session_runtime.h"
 #include "host/profiles.h"
 #include "netplay/clock.h"
@@ -99,6 +100,8 @@ namespace
 
         std::error_code error;
         bool exists = fs::is_directory(directory, error);
+        const bool wasMarked = completesave::Marked(directory);
+        bool replaced = false;
         uint32_t result = ErrorSuccess;
         if (!netplay::SaveWritesAllowed() && (!exists || creation == CreateAlways || creation == TruncateExisting))
         {
@@ -130,6 +133,7 @@ namespace
             // Aside until the game closes it, not deleted: a crash before the new files land keeps the old package.
             result = contentaside::SetAside(SaveRoot(), directory) ? ErrorSuccess : ErrorAccessDenied;
             exists = false;
+            replaced = true;
             break;
         default: result = ErrorInvalidParameter; break;
         }
@@ -143,6 +147,7 @@ namespace
             return result;
         }
         disposition = exists ? ContentOpened : ContentCreated;
+        completesave::Opened(directory, replaced, wasMarked);
         return ErrorSuccess;
     }
 }

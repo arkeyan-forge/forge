@@ -163,6 +163,8 @@ namespace game
         // [<game>] cheats the game's hooks know (host/cheats.h bits); the others are ignored, with a log line, and the
         // launcher and the F3 menu do not offer them. 0: none.
         uint32_t cheats = 0;
+        // The F3 menu's "Complete this save" (host/complete_save.h): the game's engine completes the slot in play.
+        bool completeSave = false;
     };
 
     // The adapter of the game being built, defined by games/<id>/adapter.cpp.

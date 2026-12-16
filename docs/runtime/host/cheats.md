@@ -1,6 +1,6 @@
 # Cheats
 
-> **Purpose:** which cheats each game offers, how a cheat changes the game without touching its save, and where each hook is · **Status:** current (2026-12-13) · **Tags:** [Alchemy] [SwapForce] [SuperChargers] [Imaginators]
+> **Purpose:** which cheats each game offers, how a cheat changes the game without touching its save, the one-shot 100% save, and where each hook is · **Status:** current (2026-12-16) · **Tags:** [Alchemy] [SwapForce] [SuperChargers] [Imaginators]
 
 ## What the player gets
 
@@ -17,6 +17,27 @@ F3 switches are locked ("Set by the host").
 | Every gate open | `gates` | an elemental gate opens for any figure |
 
 The figure keeps the gold it really has (a purchase took none of it), and an upgrade bought for free stays bought.
+
+## Complete this save (the 100% save)
+
+Unlike the cheats, a one-shot action that changes the save for good: the F3 menu's **Complete this save** (under
+Cheats, only for a game that offers it, not online) asks first, with A held on **Complete**: "Every chapter is marked
+done in the save slot you are playing, the next time you are in the hub. This cannot be undone, and that slot earns no
+more achievements (your other slots still do). The save as it was stays in the saves backups." The game's own code then
+completes the slot in play and saves it the usual way, so no save format is written by hand
+([../../engines/lux/complete_save.md](../../engines/lux/complete_save.md) for Spyro's Adventure, the only game so far;
+the collectibles and the other games: forge #611).
+
+- `runtime/host/complete_save.h`: the request (`Request`, taken by the engine), and the slot's mark. The engine wraps
+  the game's own slot load and save in a `SlotScope`; the kernel (`kernel/xam_content.cpp`) reports each content folder
+  opened inside one: the slot in play. A completed slot's folder holds `arkeyan_completed.txt`; the game replaces the
+  slot's folder at each save, and the kernel writes the mark into the new folder when the old one had it, or when the
+  slot was just completed. A save the engine calls a new game's drops it; a slot the game deletes takes it along; a
+  backup restored from before the action has none. `kernel/xam_achievements.cpp` keeps no unlock while the slot in play
+  has the mark, or while a completed slot waits for its save: `[achievement] user 0: achievement N (<name>) not kept (a
+  completed save)`.
+- F3: `runtime/host/toybox/menu.cpp` (the row, shown when `game::Adapter::completeSave` is set; its confirmation).
+- Test switch: `ARKEYAN_COMPLETE_SAVE=1` asks at start (cleared online, as `ARKEYAN_LEVEL`).
 
 ## Which game has which
 
@@ -52,6 +73,8 @@ keep gold, health and gates in the disc's scripts, which no hook reaches yet.
 
 ## Tests
 
+- `ArkeyanCompleteSaveTest`: SSA's story levels, and the slot's mark from save to save (a new game drops it, another
+  slot keeps its achievements).
 - `ArkeyanSettingsTest` (the three sources, an unknown name), `ArkeyanGameOptionsTest` (only the offered cheats in
   force), `ArkeyanCheatRulesTest` (which stat changes gold keeps).
 - In a game: `ARKEYAN_CHEATS=gold,invincible` with the scratch settings of

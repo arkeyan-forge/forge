@@ -641,6 +641,11 @@ target_include_directories(ArkeyanDialogueSkipTest PRIVATE ${CMAKE_SOURCE_DIR}/e
 add_executable(ArkeyanLevelCompleteTest ${CMAKE_SOURCE_DIR}/engines/lux/tests/level_complete_test.cpp)
 target_include_directories(ArkeyanLevelCompleteTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/lux)
 
+# The 100% save: the story levels it records and the slot's mark that keeps its achievements off
+# (engines/lux/complete_save.h, host/complete_save.h; no game data): ./ArkeyanCompleteSaveTest
+add_executable(ArkeyanCompleteSaveTest ${CMAKE_SOURCE_DIR}/engines/lux/tests/complete_save_test.cpp)
+target_include_directories(ArkeyanCompleteSaveTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/lux .)
+
 # The Alchemy games' spoken-line skip: which presses skip a line, the game's own skip, the fast run's end
 # (engines/alchemy/dialogue_skip.h; no game data): ./ArkeyanAlchemyDialogueSkipTest
 add_executable(ArkeyanAlchemyDialogueSkipTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/dialogue_skip_test.cpp)

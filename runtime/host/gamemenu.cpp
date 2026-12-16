@@ -81,6 +81,7 @@ void gamemenu::Init(const RuntimeSettings& settings, SDL_Window* window, const c
     g_values.voiceLanguage = settings.voiceLanguage.empty() ? "game" : settings.voiceLanguage;
     g_values.nightmareFromStart = settings.nightmareFromStart;
     g_values.cheatsOffered = ::game::Current().cheats;
+    g_values.completeSaveOffered = ::game::Current().completeSave;
     g_values.cheats = cheats::Active();
     g_values.upscaler = uint32_t(settings.upscaler);
     g_values.fsrQuality = uint32_t(settings.fsrQuality);

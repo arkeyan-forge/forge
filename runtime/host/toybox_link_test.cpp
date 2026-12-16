@@ -5,6 +5,7 @@
 #include "host/toybox_socket.h"
 #include <chrono>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <sstream>

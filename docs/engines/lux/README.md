@@ -63,6 +63,7 @@ behaviour, **[SSA]** this build, **[Xbox]** platform.
 | [frame_pacing.md](frame_pacing.md) | The variable step (`mftb`), vblank-counted time, 30 vs 60 fps |
 | [dialogue_skip.md](dialogue_skip.md) | Spoken lines in cinematics: the text box, the cinematic's clock, B skipping a line |
 | [level_complete.md](level_complete.md) | How a level ends (`lux::LevelTrigger`), and the test switch that ends one the game's way |
+| [complete_save.md](complete_save.md) | The 100% save: every story level recorded from the hub, the slot's save, its achievements off |
 | [languages.md](languages.md) | `sku.lxb`, the language table, text/voice/movie split, hooks |
 | [portal_title_side.md](portal_title_side.md) | The title's portal driver and the protocol it expects |
 | [players.md](players.md) | How a player's character is found, where SSA stops at two players |
