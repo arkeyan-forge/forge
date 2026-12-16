@@ -585,8 +585,8 @@ signature words (`docs/porting/debugging.md`, the store watch's twin): `sub_831F
 verifier, under `sub_831F27C0`. The hook (`games/imaginators/tag_signature.cpp`) answers "verified" only when **blocks 2 and 4 are
 all zero** (made here) and runs the game's own check otherwise: a signature that is there but wrong stays refused
 (`IMGTagSignatureTest`). The library keeps blocks 34 and 62 of a 600-699 toy raw (never encrypted), so a tag made here holds
-zeros there too. Such a crystal is **virtual**: its card says "Virtual · Ninja · Level 14", its sheet "Virtual: a real game would
-refuse this crystal" (`collection::VirtualToyText`, en, fr, de, it, es, nl). A 2016 toy also needs its own sector-0 trailer
+zeros there too. Every 600-699 toy's sheet (crystals and Senseis) has a signature row, "Signature: factory" or, for one made
+here, "Signature: none (a real game would refuse it)" (`collection::SignatureText`, en, fr); the card does not show it. A 2016 toy also needs its own sector-0 trailer
 (access `FF 07 80 69`, last byte `0x51`, the key the game checks with; every retail dump of the owner's has it): without it the
 game skips the check and refuses the toy, so `WriteSectorKeys` writes it for a variant of 0x5000 and up **or a toy type of 600-699**.
 The type matters: the catalogue has no plain crystal (its variants are all shapes), so the launcher's Collection and the Toy Box make

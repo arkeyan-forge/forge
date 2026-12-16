@@ -661,7 +661,7 @@ namespace
         creation.experience = 6000; // level 5
         std::string why;
         CHECK(WriteCrystal(made, creation, &why) && Read(made, figure) && figure.state == figures::AreaState::Valid &&
-              figure.level == 5 && LevelText(figure, "imaginators") == "Virtual · Sorcerer · Level 5" &&
+              figure.level == 5 && LevelText(figure, "imaginators") == "Sorcerer · Level 5" &&
               figures::NicknameUtf8(figure.stats) == "ZAPPER");
         // Its creation's name first, so crystals of one element do not all read and sort alike.
         CHECK(CreationName(figure) == "ZAPPER (Air Angel Crystal)" &&
@@ -687,13 +687,19 @@ namespace
         CHECK(ReadCrystal(made, back) == figures::AreaState::Valid && back.hasRecipe && back.battleClass == 7);
         back.experience = figures::CrystalLevelExperience(42);
         CHECK(WriteCrystal(made, back) && Read(made, figure) && figure.level == 42 &&
-              LevelText(figure, "imaginators", true) == "Virtuel · Sorcier · Niveau 42");
-        CHECK(std::string(VirtualToyText("de")).rfind("Virtuell", 0) == 0 &&
-              std::string(VirtualToyText("xx")) == VirtualToyText("en"));
+              LevelText(figure, "imaginators", true) == "Sorcier · Niveau 42");
         CHECK(Read(made, figure) && figure.missingSignature); // made here: no factory signature
+        CHECK(SignatureText(figure) == "Signature: none (a real game would refuse it)" &&
+              SignatureText(figure, true) == "Signature : aucune (un vrai jeu le refuserait)");
+        Figure signedCrystal = figure;
+        signedCrystal.missingSignature = false;
+        CHECK(SignatureText(signedCrystal) == "Signature: factory" &&
+              SignatureText(signedCrystal, true) == "Signature : d'usine");
         FigureData other3 = figures::CreateCrystal(683, 0x5209, back);
         CHECK(ReplaceDump(made, other3) && Read(made, figure) && figure.type == 683 && figure.level == 42);
         std::string other = Create(3227);
+        Figure notImaginators;
+        CHECK(Read(other, notImaginators) && SignatureText(notImaginators).empty());
         CHECK(!WriteCrystal(other, back, &why) && why == "not a creation crystal" && Delete(other));
         // The launcher's and the Toy Box's plain crystal: no base variant in the catalogue, so variant 0; it still gets
         // the 2016 sector-0 trailer (access FF 07 80 69, key byte 0x51), or the game calls it corrupted.
