@@ -562,7 +562,8 @@ What each upgrade of a figure is, with the game's own names: `collection::Upgrad
 (`host/collection/upgrades.h`, shared with Arkeyan Launcher) returns the toy's list `{ bit, path, price, name,
 description, year }` group by group in the game's order (`UpgradePath`: Basic, First, Second, SoulGem, WowPow; a
 vehicle's Shield and Weapon), the paths' names and descriptions, the groups' own names when the disc has them
-(`groupNames`: Swap Force and later, "Basic Upgrades", "Soul Gem"), `fromDisc`, `keepsOtherPath` (SuperChargers,
+(`groupNames`: Swap Force and later, "Basic Upgrades", "Soul Gem"; a name with no space, such as a Swap Force swapper
+half's "BasicUpgrades", gets one between a lowercase and an uppercase letter), `fromDisc`, `keepsOtherPath` (SuperChargers,
 Imaginators) and `vehicle`. With the figure's `variant` the list holds only the Wow Pow of its year, none for a figure
 that is not a repose. Where the figure keeps each one: [figures.md](figures.md#upgrades-lux-alchemy).
 - **The editors' bits**: one 16-bit value, `EditorBits(table, stats)`: the upgrade field's bits 0-9, then the extra
