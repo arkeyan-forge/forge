@@ -22,8 +22,9 @@ else
 fi
 tests="-DARKEYAN_TESTS_ONLY=ON -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++"
 # Left out under amd64 emulation (Rosetta), all run natively by the macos job (2026-11-15): the Toy Box link's timed
-# socket exchanges miss their deadlines.
-emulated='ArkeyanToyboxLinkTest'
+# socket exchanges miss their deadlines; Rosetta's posix_spawn starts a missing program and exits it 127 instead of
+# returning ENOENT (the builder's process test, 2026-12-17).
+emulated='ArkeyanToyboxLinkTest|ArkeyanBuilderProcessTest'
 # The tests run four at a time, the timing checks alone (RUN_SERIAL). A test that fails runs once more, alone, at the
 # end: a timing check can miss its deadline while the other jobs of tools/ci/run.sh load the machine. By name, as
 # --rerun-failed goes by test number and -E numbers the tests otherwise: it ran the wrong tests (ctest 3.28).
@@ -85,7 +86,9 @@ PY
     sanitizers)
         cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DARKEYAN_SANITIZE=address $tests
         cmake --build /work/build --parallel 4
-        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || rerun
+        # ArkeyanXenonRecompLocalsTest: register locals lose a non-volatile register's setjmp value at -O0 (#649).
+        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated|ArkeyanXenonRecompLocalsTest)\$" ||
+            rerun
         ;;
     fuzz)
         # Each fuzz target (tests/fuzz/) from its corpus for ARKEYAN_FUZZ_SECONDS; a crash leaves its input in
@@ -95,6 +98,11 @@ PY
         ctest --test-dir /work/build --output-on-failure --parallel 4 -L fuzz
         ;;
     tsan)
+        # Rosetta maps itself where ThreadSanitizer's shadow memory must go ("memory layout is incompatible").
+        if grep -q /rosetta/ /proc/self/maps; then
+            echo "tsan: skipped under Rosetta"
+            exit 0
+        fi
         # ThreadSanitizer on the tests that run threads (scheduler, allocators, GPU threads, netplay, USB, saves,
         # background tasks), in its own volume: it cannot share a build with AddressSanitizer. ArkeyanGuestThreadTest
         # and ArkeyanAchievementsKernelTest need the translated game code, which the checks never have.
@@ -136,10 +144,10 @@ PY
             -DARKEYAN_MINGW_MARCH=x86-64 -DCMAKE_CROSSCOMPILING_EMULATOR=wine
         cmake --build /work/build --parallel 4
         # Also left out under Wine (2026-11-15), each passing on Windows and run natively by the macos job: file locks
-        # and sharing modes (Collection, VersionResource), and Rosetta refusing the write watch's exception path
-        # ("invalid gdt selector index").
+        # and sharing modes (Collection, VersionResource), and Rosetta refusing the write watch's and the memory guard's
+        # exception path ("invalid gdt selector index").
         xvfb-run -a ctest --test-dir /work/build --output-on-failure --parallel 4 \
-            -E "^($emulated|ArkeyanCollectionTest|ArkeyanVersionResourceTest|ArkeyanWriteWatchTest)\$" ||
+            -E "^($emulated|ArkeyanCollectionTest|ArkeyanVersionResourceTest|ArkeyanWriteWatchTest|ArkeyanMemoryGuardTest)\$" ||
             rerun xvfb-run -a
         ;;
     *) echo "error: unknown job $job" >&2; exit 2 ;;

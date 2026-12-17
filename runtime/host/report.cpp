@@ -108,7 +108,7 @@ namespace
         return lines;
     }
 
-    std::string Stamp(const char* format)
+    [[gnu::format(strftime, 1, 0)]] std::string Stamp(const char* format)
     {
         std::time_t now = std::time(nullptr);
         std::tm parts{};
