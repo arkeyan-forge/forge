@@ -2,7 +2,7 @@
 #include "game.h"
 #include "game_hooks.h"
 #include "host/cheats.h"
-#include "host/env.h"
+#include "host/settings.h"
 #include "host/portal.h"
 #include "d3d/ultrawide.h"
 #include "memory.h"
@@ -128,15 +128,8 @@ namespace
         return path.starts_with("\\levels\\") && path.ends_with(".str") && path.find("\\mission", 8) != path.npos;
     }
 
-    // Players 3 and 4 (extra_players.cpp) are on with ARKEYAN_SSA_PLAYERS=4.
-    int LocalPlayers()
-    {
-        static const int players = [] {
-            const char* value = arkeyanenv::Get("ARKEYAN_SSA_PLAYERS");
-            return value != nullptr && std::string_view(value) == "4" ? 4 : 2;
-        }();
-        return players;
-    }
+    // Players 3 and 4 (extra_players.cpp) are on with [ssa] four_players.
+    int LocalPlayers() { return FourPlayers() ? 4 : 2; }
 
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, ssa::SetVoiceLanguage, GlyphTextures,
         IntroMovies, false, nullptr, { "\\level_027", "\\." }, {}, false, {}, nullptr, LevelOfFile, 0, {}, InputRows,

@@ -550,7 +550,7 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
   device used.
 - Scripts: `ARKEYAN_TOYBOX_SCRIPT`'s `pad2=` presses the other player's pad as `pad=` presses the first gamepad.
 - **Players 3 and 4** (a game whose adapter says it takes four, `game::Adapter::LocalPlayers`: Spyro's Adventure with
-  `ARKEYAN_SSA_PLAYERS=4`): two more seats like Player 2's, after it ("needs a 3rd controller" while there is none).
+  `[ssa] four_players`): two more seats like Player 2's, after it ("needs a 3rd controller" while there is none).
   Their own gamepads open and drive the Toy Box and the wheel on their seat, as Player 2's does, and the game asking
   them for a figure opens it on their seat.
 
