@@ -21,7 +21,8 @@
 # games must end the session there (a desync, no repair), every checkpoint before it equal. `swap`: at a third of the run (in guest time: 70 s of
 # 200), each player takes their figures off the portal and puts on the `--*-swap` ones; the games must stay equal.
 # `badpass`: the guest gives another password; `fpsmix`: the guest plays at the other frame rate (30 against 60). In
-# both no checkpoint may be shared, each game must say the session did not form, and neither may fault. Results: <work dir>/results.tsv. Every run is isolated (scratch
+# both no checkpoint may be shared, each game must say the session did not form, and neither may fault. Results: <work dir>/results.tsv; each
+# side's state check cost, frame by frame, in its cost.tsv (ARKEYAN_NETPLAY_COST). Every run is isolated (scratch
 # settings, saves, data, collection, offscreen video, disk audio).
 # A busy computer: each case waits (up to NETPLAY_CALM_WAIT seconds, 600) for the CPU to be under NETPLAY_CALM_PCT % busy
 # (50), measures it during the run (`machine N % busy`, the median, both games in) and, when another program kept it at
@@ -40,7 +41,7 @@
 # count guest time (a deterministic run): a busy computer does not move them, so a rerun goes the same way to the level.
 # Runs on macOS, Linux and Windows (Git Bash, a native build).
 set -euo pipefail
-[ $# -ge 3 ] || { sed -n 2,39p "$0"; exit 2; }
+[ $# -ge 3 ] || { sed -n 2,40p "$0"; exit 2; }
 exe=$1 iso=$2 work=$3
 shift 3
 seconds=70 fps=30 guest_exe="" level="" host_figure="" guest_figure="" host_swap="" guest_swap="" host_env=() cases=()
@@ -199,7 +200,8 @@ run() {
             ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_PORTAL=emulated ARKEYAN_SKIP_MOVIES=1 \
             ARKEYAN_NETPLAY_DETERMINISTIC=1 ARKEYAN_NETPLAY_DELIVERY=frame ARKEYAN_NETPLAY_SCHEDULE=cooperative \
             ARKEYAN_NETPLAY_PASSWORD=matrix ARKEYAN_NETPLAY_FPS="$rate" ARKEYAN_NETPLAY_TEST=1 \
-            ARKEYAN_NETPLAY_HASH="$dir/hash.txt" ARKEYAN_NETPLAY_HASH_EVERY=30 ARKEYAN_NETPLAY_DESYNC_DUMP="$dir/desync.blk"
+            ARKEYAN_NETPLAY_HASH="$dir/hash.txt" ARKEYAN_NETPLAY_HASH_EVERY=30 ARKEYAN_NETPLAY_DESYNC_DUMP="$dir/desync.blk" \
+            ARKEYAN_NETPLAY_COST="$dir/cost.tsv"
         [ -n "$net" ] && export ARKEYAN_NETPLAY_TEST_NET="$net"
         # Two builds report two platforms: both sides opt in, as two players with two systems would.
         [ -n "$guest_exe" ] && export ARKEYAN_NETPLAY_CROSS_PLATFORM=1

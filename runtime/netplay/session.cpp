@@ -790,7 +790,7 @@ namespace netplay
                 repair.changed.push_back(size_t(index));
                 at += size_t(size);
             }
-            repair.total = m_config.blocks->TotalHash();
+            repair.total = m_config.blocks->RepairedTotal();
         }
         repair.prepared = true;
     }

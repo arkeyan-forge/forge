@@ -51,6 +51,11 @@ namespace
         uint64_t id = 0;
         std::string path, source;
         bool announced = false;
+        // The guest's own figure at the last checkpoint both games agreed on (its bytes when sent, at first), what a
+        // desync gives back; `posted` waits for the hash check. `read`: its copy was read since it left the portal.
+        FigureData agreed{};
+        std::optional<FigureData> posted{};
+        bool read = false, rolledBack = false;
     };
     std::mutex g_onlineMutex;
     std::vector<OnlineFigure> g_onlineFigures;
@@ -75,6 +80,13 @@ namespace
     }
 
     bool InCollection(const std::string& path);
+
+    // After a desync the guest's game is known wrong: its figure goes back to the last agreed checkpoint, in the
+    // session's copy (the launcher copies it back) and in the player's file.
+    bool RollBack(const OnlineFigure& figure)
+    {
+        return SaveFigure(figure.path, figure.agreed) && SaveFigure(figure.source, figure.agreed);
+    }
 
     bool QueueOnlineLocked(const std::vector<PortalFigureChange>& changes)
     {
@@ -151,6 +163,7 @@ namespace
                 if (error || !WriteNewFigure(path, data))
                     return refuse("the session's copy cannot be written", path);
                 g_onlineFigures.push_back({ netplay::Hosting(), event.figure, path, change.path });
+                g_onlineFigures.back().agreed = data;
             }
         }
         for (size_t index = 0; index < count; ++index)
@@ -1095,7 +1108,35 @@ bool PortalApplyOnline(const netplay::FrameEvents& events)
     return true;
 }
 
-void PortalPeerLeft()
+void PortalCheckpoint(bool agreed)
+{
+    if (netplay::Hosting() || !g_emulated)
+        return;
+    std::lock_guard lock(g_onlineMutex);
+    for (auto& figure : g_onlineFigures)
+        if (!figure.source.empty())
+        {
+            if (agreed)
+            {
+                if (figure.posted)
+                    figure.agreed = *figure.posted;
+            }
+            else if (auto data = g_emulated->Data(figure.path))
+            {
+                figure.posted = data;
+                figure.read = false;
+            }
+            else if (!figure.read) // off the portal, its copy no longer changes: read once
+            {
+                FigureData copy;
+                figure.read = LoadFigure(figure.path, copy);
+                if (figure.read)
+                    figure.posted = copy;
+            }
+        }
+}
+
+void PortalPeerLeft(bool desync)
 {
     std::lock_guard onlineLock(g_onlineMutex);
     std::lock_guard portalLock(g_mutex);
@@ -1114,6 +1155,19 @@ void PortalPeerLeft()
     for (auto& figure : g_onlineFigures)
         if (!figure.source.empty())
         {
+            if (desync && !netplay::Hosting())
+            {
+                g_emulated->Retarget(figure.path, {}); // the solo game's writes stay in memory
+                figure.rolledBack = true;
+                if (!RollBack(figure))
+                {
+                    fprintf(stderr, "[portal] cannot finish an online figure\n");
+                    continue;
+                }
+                collection::Unlock(figure.source);
+                figure.source.clear();
+                continue;
+            }
             FigureData data;
             if (!LoadFigure(figure.path, data) || !SaveFigure(figure.source, data))
             {
@@ -1133,7 +1187,8 @@ void PortalFinishOnline()
         if (!figure.source.empty())
         {
             FigureData data;
-            if (!LoadFigure(figure.path, data) || !SaveFigure(figure.source, data))
+            if (figure.rolledBack ? !RollBack(figure)
+                                  : (!LoadFigure(figure.path, data) || !SaveFigure(figure.source, data)))
                 fprintf(stderr, "[portal] cannot flush an online figure\n");
             collection::Unlock(figure.source);
         }

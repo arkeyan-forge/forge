@@ -1,4 +1,5 @@
 #include "netplay/clock.h"
+#include "netplay/cost.h"
 #include "netplay/delivery.h"
 #include "netplay/events.h"
 #include "netplay/inputs.h"
@@ -184,6 +185,25 @@ namespace
         }
     }
 
+    void CostTest()
+    {
+        netplay::CostSeries series;
+        Check(series.Percentile(0.5) == 0 && series.max == 0, "no cost sample reads 0");
+        for (int value = 100; value >= 1; --value)
+            series.Add(float(value));
+        Check(series.Percentile(0.5) == 50 && series.Percentile(0.99) == 99 && series.Percentile(1) == 100 &&
+                  series.Percentile(0) == 1 && series.max == 100,
+            "nearest-rank percentiles of 1 to 100");
+        // Past the buffer the oldest samples go: the percentiles are those of the last Frames frames, the max of all.
+        series.Add(1000);
+        for (size_t i = 1; i < netplay::CostSeries::Frames; ++i)
+            series.Add(2);
+        Check(series.Percentile(0.5) == 2 && series.Percentile(1) == 1000 && series.max == 1000,
+            "the kept frames only, the max of every one");
+        series.Add(3);
+        Check(series.Percentile(1) == 3 && series.max == 1000, "the oldest sample goes first");
+    }
+
     void HashTest()
     {
         std::vector<uint8_t> bytes(0x20002, 0x5A);
@@ -252,6 +272,35 @@ namespace
             netplay::HashAllocations(all, holes, right);
             other.join();
             Check(again == whole && left == whole && right == whole, "the kept hash workers give the same blocks");
+            // A repair: the written blocks hashed again give the total of a whole new walk over the same memory.
+            std::vector<netplay::Block> listed;
+            std::vector<uint64_t> ends;
+            netplay::HashAllocations(all, holes, listed, 0x10000, &ends);
+            std::vector<uint8_t> packed;
+            std::vector<size_t> written;
+            for (size_t i = 0; i < listed.size(); ++i)
+            {
+                const uint32_t begin = listed[i].address;
+                // Every seventh block, and the one with the hole.
+                if (i % 7 && (begin > 0x40010000 || ends[i] <= 0x40010000))
+                    continue;
+                auto* memory = begin >= 0x50000000   ? third.data() + (begin - 0x50000000)
+                               : begin >= 0x40008000 ? second.data() + (begin - 0x40008000)
+                                                     : first.data() + (begin - 0x10000);
+                const std::span<uint8_t> block(memory, size_t(ends[i] - begin));
+                std::vector<uint8_t> changed(block.begin(), block.end());
+                for (auto& byte : changed)
+                    byte = uint8_t(~byte);
+                netplay::PackBlock(changed, begin, holes, packed);
+                Check(netplay::ApplyBlock(block, begin, holes, packed), "the repair test writes its block");
+                listed[i].hash = netplay::HashBytes(block, begin, holes);
+                written.push_back(i);
+            }
+            std::vector<netplay::Block> walked;
+            netplay::HashAllocations(all, holes, walked);
+            Check(written.size() > 3 && netplay::CombineBlocks(listed) == netplay::CombineBlocks(walked) &&
+                      netplay::CombineBlocks(walked) != netplay::CombineBlocks(whole),
+                "the repaired blocks hashed again give a new walk's total");
         }
         {
             // The probe's walk over a heap: the allocation holding the address, else the next one.
@@ -463,6 +512,7 @@ int main()
 {
     ClockTest();
     InputsTest();
+    CostTest();
     HashTest();
     BlockSizeTest();
     EventsTest();

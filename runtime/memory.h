@@ -115,6 +115,10 @@ private:
     std::map<uint32_t, uint32_t> m_used; // base -> size
 };
 
+// Bumped by every allocation and free of the guest heaps (and physical window change): the online state check plans
+// its window again only when it moved.
+inline std::atomic<uint64_t> g_allocationChanges{ 0 };
+
 // The console's virtual address ranges for 4 KB and 64 KB pages (0x70000000+ is kept for SystemAlloc).
 extern GuestHeap g_virtualHeap4K;
 extern GuestHeap g_virtualHeap64K;

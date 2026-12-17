@@ -86,9 +86,19 @@ public:
             if (slot.Held() && slot.path == from)
             {
                 slot.path = to;
+                slot.unsaved = slot.unsaved && !to.empty(); // an empty path keeps writes in memory: nothing to retry
                 found = true;
             }
         return found;
+    }
+    // The figure the host has for `path` (arrived or not), with the title's writes; empty when no slot has it.
+    std::optional<FigureData> Data(const std::string& path)
+    {
+        std::lock_guard lock(m_mutex);
+        for (const auto& slot : m_slots)
+            if (slot.Held() && slot.path == path)
+                return *slot.Held();
+        return std::nullopt;
     }
     // A real portal's reset renumbers its toys from slot 0, each arriving again (the fake real portal's tests).
     void Renumber();

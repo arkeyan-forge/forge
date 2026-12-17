@@ -1,4 +1,5 @@
 #include "netplay/clock.h"
+#include "netplay/cost.h"
 #include "netplay/delivery.h"
 #include "netplay/scheduler.h"
 #include "netplay/events.h"
@@ -241,7 +242,7 @@ namespace netplay
             if (continues)
             {
                 g_savePolicy.End(Hosting(), true, failure.reason, false);
-                PortalPeerLeft();
+                PortalPeerLeft(failure.reason == EndReason::Desync);
                 if (failure.reason == EndReason::Desync)
                     snprintf(g_endMessage.data(), g_endMessage.size(), "%s%s", EndMessage(failure.reason),
                         Hosting() ? "" : " Nothing will be saved.");
@@ -384,6 +385,29 @@ namespace netplay
             std::vector<uint64_t> ends; // each block's end, while locating blocks
             std::vector<Range> repairRanges;
             bool locatingBlocks = false;
+            bool listed = false; // `blocks` holds ListBlocks' list (WriteBlock keeps its hashes current)
+            uint64_t plannedChanges = ~0ull; // g_allocationChanges when the window was last planned
+            // What the state check costs online (the `[netplay] cost:` line, ARKEYAN_NETPLAY_COST frame by frame).
+            struct Costs
+            {
+                CostSeries frame, hash, plan, wait, file, walked;
+            };
+            struct FrameCost
+            {
+                double hashMs = 0, planMs = 0, waitMs = 0, fileMs = 0;
+                uint64_t walked = 0;
+                bool repaired = false;
+            };
+            std::unique_ptr<Costs> costs;
+            FILE* costFile = nullptr;
+            std::chrono::steady_clock::time_point lastFrame{};
+            uint64_t walkedBytes = 0; // by the last TotalHash
+            double listMs = 0, applyMs = 0, verifyMs = 0; // the last repair's parts
+
+            static double Since(std::chrono::steady_clock::time_point start)
+            {
+                return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            }
 
             Probe()
             {
@@ -472,6 +496,13 @@ namespace netplay
                     g_events.store(&*events, std::memory_order_release);
                 }
                 if (Network().enabled)
+                    costs = std::make_unique<Costs>();
+                if (const char* path = arkeyanenv::Get("ARKEYAN_NETPLAY_COST"))
+                {
+                    costFile = Open(path, "w");
+                    fputs("frame\tframe_ms\thash_ms\tplan_ms\twait_ms\tfile_ms\twalked_mb\trepaired\n", costFile);
+                }
+                if (Network().enabled)
                 {
                     const auto xex = g_disc.ReadAll("default.xex");
                     const auto image = Image::ParseImage(xex.data(), xex.size());
@@ -558,6 +589,21 @@ namespace netplay
                 {
                     g_events.store(nullptr, std::memory_order_release);
                     events->Close();
+                }
+                if (costFile)
+                    fclose(costFile);
+                if (costs && costs->frame.count)
+                {
+                    fprintf(stderr, "[netplay] cost over %zu frames (p50/p99/max):",
+                        std::min(costs->frame.count, CostSeries::Frames));
+                    const std::pair<const char*, const CostSeries*> series[] = { { "frame", &costs->frame },
+                        { "hash", &costs->hash }, { "plan", &costs->plan }, { "wait", &costs->wait },
+                        { "probe file", &costs->file } };
+                    for (const auto& [name, values] : series)
+                        fprintf(stderr, " %s %.2f/%.2f/%.2f ms,", name, values->Percentile(0.5),
+                            values->Percentile(0.99), values->max);
+                    fprintf(stderr, " walked %.1f/%.1f/%.1f MB\n", costs->walked.Percentile(0.5),
+                        costs->walked.Percentile(0.99), costs->walked.max);
                 }
                 if (hashed)
                     fprintf(stderr, "[netplay] hashes: %llu frames, mean %.3f ms, max %.3f ms\n",
@@ -671,10 +717,14 @@ namespace netplay
             std::span<const Block> ListBlocks() override
             {
                 // Extents come from the probe's allocations, never from a peer-supplied address or size.
+                const auto start = std::chrono::steady_clock::now();
                 repairRanges.clear();
                 locatingBlocks = true;
                 TotalHash();
                 locatingBlocks = false;
+                listed = true;
+                listMs = Since(start);
+                applyMs = verifyMs = 0;
                 return blocks;
             }
 
@@ -693,8 +743,24 @@ namespace netplay
                 if (index >= repairRanges.size())
                     return false;
                 const auto range = repairRanges[index];
+                const auto start = std::chrono::steady_clock::now();
                 auto* memory = static_cast<uint8_t*>(g_memory.Translate(uint32_t(range.begin)));
-                return ApplyBlock({ memory, size_t(range.end - range.begin) }, uint32_t(range.begin), skips, bytes);
+                const std::span<uint8_t> block(memory, size_t(range.end - range.begin));
+                const bool applied = ApplyBlock(block, uint32_t(range.begin), skips, bytes);
+                if (applied && listed)
+                    blocks[index].hash = HashBytes(block, range.begin, skips);
+                applyMs += Since(start);
+                return applied;
+            }
+
+            // The memory is held from ListBlocks to here, so only the written blocks changed: their hashes, kept by
+            // WriteBlock, give what a whole new walk would (the repair's second walk of 512 MB).
+            uint64_t RepairedTotal() override
+            {
+                const auto start = std::chrono::steady_clock::now();
+                const uint64_t total = listed ? CombineBlocks(blocks) : TotalHash();
+                verifyMs = Since(start);
+                return total;
             }
 
             size_t BlockBytes(size_t index) override
@@ -767,12 +833,16 @@ namespace netplay
 
             uint64_t TotalHash() override
             {
+                listed = false;
                 blocks.clear();
                 Scan(g_virtualHeap4K, Heap::Virtual4K, 0x00010000);
                 Scan(g_virtualHeap64K, Heap::Virtual64K, 0x40000000);
                 Scan(g_physicalHeap, Heap::Physical, 0x00010000);
                 for (const auto range : imageRanges)
                     Allocation(uint32_t(range.begin), uint32_t(range.end - range.begin), Heap::Image);
+                walkedBytes = 0;
+                for (const auto& allocation : allocations)
+                    walkedBytes += allocation.bytes.size();
                 HashAllocations(allocations, skips, blocks, uint32_t(blockBytes), locatingBlocks ? &ends : nullptr);
                 allocations.clear();
                 if (locatingBlocks)
@@ -786,6 +856,11 @@ namespace netplay
             // the same frame, so each block is hashed at the same moment on both sides.
             void PlanWindow()
             {
+                // The same allocations give the same parts: walk the heaps again only when one changed.
+                const uint64_t changes = g_allocationChanges.load(std::memory_order_acquire);
+                if (changes == plannedChanges)
+                    return;
+                plannedChanges = changes;
                 allocations.clear();
                 Scan(g_virtualHeap4K, Heap::Virtual4K, 0x00010000);
                 Scan(g_virtualHeap64K, Heap::Virtual64K, 0x40000000);
@@ -794,6 +869,34 @@ namespace netplay
                     Allocation(uint32_t(range.begin), uint32_t(range.end - range.begin), Heap::Image);
                 SliceAllocations(allocations, uint32_t(blockBytes), slices);
                 allocations.clear();
+            }
+
+            void RecordCost(std::chrono::steady_clock::time_point start, const FrameCost& cost)
+            {
+                const double frameMs = lastFrame == std::chrono::steady_clock::time_point{}
+                                           ? 0
+                                           : std::chrono::duration<double, std::milli>(start - lastFrame).count();
+                lastFrame = start;
+                const double walkedMb = double(cost.walked) / double(1 << 20);
+                if (costs)
+                {
+                    if (frameMs > 0)
+                        costs->frame.Add(float(frameMs));
+                    costs->hash.Add(float(cost.hashMs));
+                    costs->plan.Add(float(cost.planMs));
+                    costs->wait.Add(float(cost.waitMs));
+                    costs->file.Add(float(cost.fileMs));
+                    costs->walked.Add(float(walkedMb));
+                }
+                if (costFile)
+                {
+                    fprintf(costFile, "%llu\t%.3f\t%.3f\t%.3f\t%.3f\t%.3f\t%.2f\t%d\n",
+                        static_cast<unsigned long long>(frames), frameMs, cost.hashMs, cost.planMs, cost.waitMs,
+                        cost.fileMs, walkedMb, cost.repaired ? 1 : 0);
+                    // A game stopped from outside never reaches Finish: a window's lines at most are lost.
+                    if (frames % 30 == 0)
+                        fflush(costFile);
+                }
             }
 
             void Hash()
@@ -809,6 +912,7 @@ namespace netplay
                 if (!online && !fileHash)
                     return;
                 const auto start = std::chrono::steady_clock::now();
+                FrameCost cost;
                 if (online)
                 {
                     const uint64_t phase = frames % slices.size();
@@ -827,9 +931,12 @@ namespace netplay
                                 return;
                             }
                             postedFrame = frames;
+                            PortalCheckpoint(false);
                         }
                         discardWindow = false;
+                        const auto planned = std::chrono::steady_clock::now();
                         PlanWindow();
+                        cost.planMs = Since(planned);
                         windowBlocks.clear();
                         windowFull = false;
                     }
@@ -837,11 +944,19 @@ namespace netplay
                     {
                         NetworkWait waiting;
                         bool repaired = false;
+                        const auto waited = std::chrono::steady_clock::now();
                         if (!session->CheckPostedHash(std::exchange(postedFrame, 0), repaired))
                         {
                             SessionExit();
                             return;
                         }
+                        cost.waitMs = Since(waited);
+                        cost.repaired = repaired;
+                        if (repaired)
+                            fprintf(stderr,
+                                "[netplay] cost: the repair held the game %.1f ms: list %.1f ms, apply %.1f ms, "
+                                "verify %.1f ms, the rest the transfer\n",
+                                cost.waitMs, listMs, applyMs, verifyMs);
                         // The window's first frames were hashed before the repair.
                         if (repaired)
                         {
@@ -853,12 +968,20 @@ namespace netplay
                             windowBlocks.clear();
                             discardWindow = true;
                         }
+                        else
+                            PortalCheckpoint(true);
                     }
+                    const auto sliced = std::chrono::steady_clock::now();
                     HashAllocations(slices[phase], skips, windowBlocks, uint32_t(blockBytes));
+                    cost.hashMs = Since(sliced);
+                    for (const auto& allocation : slices[phase])
+                        cost.walked += allocation.bytes.size();
                     windowFull = phase + 1 == slices.size();
                 }
                 if (!fileHash)
                 {
+                    if (online)
+                        RecordCost(start, cost);
                     const double ms =
                         std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
                     totalMs += ms;
@@ -866,7 +989,12 @@ namespace netplay
                     ++hashed;
                     return;
                 }
+                const auto filed = std::chrono::steady_clock::now();
                 const uint64_t total = TotalHash();
+                cost.fileMs = Since(filed);
+                cost.walked += walkedBytes;
+                if (online)
+                    RecordCost(start, cost);
                 {
                     if (fprintf(totals, "%llu %016llx %016llx\n", static_cast<unsigned long long>(frames),
                             static_cast<unsigned long long>(total), static_cast<unsigned long long>(HostDigest())) < 0)
