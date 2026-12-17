@@ -573,7 +573,11 @@ Refusal and a local leave keep the existing four-second end screen/quit path (th
 the normal quit event directly). A desync holds the cooperative guest at the hash barrier with its watchdog suspended
 while step 4 attempts repair. Failed repair writes the requested block dump and releases both games into solo play.
 The end notice says **The games went out of sync. Both players continue alone.** The guest also sees **Nothing will
-be saved.** The same persistent title-save suppression and figure handoff used for a remote departure apply.
+be saved.** The same persistent title-save suppression used for a remote departure applies. The guest's own figures go
+back to the last checkpoint both games agreed on (taken when each hash is posted, kept once the check passes without a
+repair; their bytes when sent, before the first one), written to the session copies and their source files, and the
+solo game's later figure writes stay in memory (`PortalCheckpoint`, `PortalPeerLeft` in `host/portal.cpp`). The host's
+figures keep the normal handoff.
 
 Every session end writes `<ARKEYAN_SAVE_DIR>/online-ended.txt` as `reason=<code>`, including solo continuation: **quit**
 for a peer's leave, **timeout** for a timeout or lost connection, **desync** for a failed repair. Startup refusal and

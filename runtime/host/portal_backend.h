@@ -70,7 +70,7 @@ std::string ProbeUsbPortals(std::vector<PortalProbe>& portals);
 std::vector<std::string> ProbeNotes();
 
 bool LoadFigure(const std::string& path, FigureData& data);
-// Rewrites the first 1 KB of the dump in place; never creates a file.
+// Rewrites the first 1 KB of the dump (a temporary renamed over it); never creates a file.
 bool SaveFigure(const std::string& path, const FigureData& data);
 // Creates (or replaces) a dump that is a copy of the figure: an online session's copies, never a player's dump.
 bool WriteNewFigure(const std::string& path, const FigureData& data);

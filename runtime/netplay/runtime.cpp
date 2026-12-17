@@ -226,7 +226,7 @@ namespace netplay
             if (continues)
             {
                 g_savePolicy.End(Hosting(), true, failure.reason, false);
-                PortalPeerLeft();
+                PortalPeerLeft(failure.reason == EndReason::Desync);
                 if (failure.reason == EndReason::Desync)
                     snprintf(g_endMessage.data(), g_endMessage.size(), "%s%s", EndMessage(failure.reason),
                         Hosting() ? "" : " Nothing will be saved.");
@@ -787,6 +787,7 @@ namespace netplay
                                 return;
                             }
                             postedFrame = frames;
+                            PortalCheckpoint(false);
                         }
                         discardWindow = false;
                         PlanWindow();
@@ -808,6 +809,8 @@ namespace netplay
                             windowBlocks.clear();
                             discardWindow = true;
                         }
+                        else
+                            PortalCheckpoint(true);
                     }
                     HashAllocations(slices[phase], skips, windowBlocks, uint32_t(blockBytes));
                     windowFull = phase + 1 == slices.size();
