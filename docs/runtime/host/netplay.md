@@ -155,6 +155,7 @@ translated game code with the patched XenonRecomp so `mftb` calls `PPC_MFTB()` t
 | `ARKEYAN_NETPLAY_HASH=<file>` | one `<frame> <64-bit hex total>` line per frame; finalization logs count and mean/max milliseconds (exit integration below) |
 | `ARKEYAN_NETPLAY_HASH_BLOCKS=1` | also writes `<file>.blocks`, with address, heap kind and hash for each block |
 | `ARKEYAN_NETPLAY_HASH_SKIP=<start>-<end>,...` | excludes hex guest address ranges, end exclusive; `0x` optional; malformed ranges are refused |
+| `ARKEYAN_NETPLAY_COST=<file>` | online: one tab-separated line per frame, the state check's cost (frame interval, window slice hash, `PlanWindow`, late-check wait, probe-file hash, in ms; MB walked; a repair at that frame); flushed every 30 frames. The `[netplay] cost:` line at exit gives p50/p99/max of the same over the last 65536 frames, and each repair logs its parts |
 
 [V] Replay EOF returns neutral pads while retaining the last recorded connection flags (an empty recording has no
 connected pads), with one log line. Reads before the first flip return neutral, disconnected pads. Replays have a
@@ -203,7 +204,7 @@ Exit codes: 0 identical, 1 divergence, 2 invalid input.
 replayed twice. The replays differ from frame 1 (3 blocks: one 64K-heap block, two in the executable's data); from
 frame 10 on, about 145 of the 8193 blocks (2%) differ in every frame, stable to frame 1400: about 92 of 6904 physical
 blocks, 40 of 1240 in the 64K heap, 12 of 49 in the executable. Hashing the 512 MB costs about 80 ms per frame (the
-game runs at 12 FPS while it hashes). The guest scheduler is what these numbers wait for.
+game runs at 12 FPS while it hashes; one thread then, every frame: today's cost is in "What the state check costs"). The guest scheduler is what these numbers wait for.
 
 [V] Formats are our own, little-endian, version 1. Pads: `SKYPAD01` (8 bytes), u32 version, u32 game-id byte length,
 u64 frame count, u32 user count, then the ASCII game id (1–64 lowercase letters, digits or underscore). Each frame
@@ -909,6 +910,27 @@ frames, which cost 3 to 9 FPS at 60 FPS with 50 to 150 ms of round trip. The has
 window's end (`Session::PostHash`) and is compared 15 frames later (`CheckPostedHash`), when it has come within the
 input delay (at most `MaxInputDelay`, 15 frames). A repair then happens at that frame, both games at once, and the window that began
 before it is not posted. `ArkeyanNetplaySessionTest` (`LateCheck`) covers both cases.
+
+[V] **What the state check costs.** `ARKEYAN_NETPLAY_COST` (each side's `cost.tsv` in `tools/regress/netplay_matrix.sh`)
+on the Windows PC (2026-12-17), SSA online, two copies on the PC, `clean` and `desync` at 30 and 60 FPS, both sides,
+from frame 300; before and after the two changes below. Per frame the window hashes one slice, about 14 MB of the
+420 MB checkpoint.
+
+| Cost (ms) | 30 FPS before | 30 after | 60 before | 60 after |
+|---|---|---|---|---|
+| Slice hash, every frame, p50 / p99 | 0.63 / 1.17 | 0.63 / 1.22 | 0.66 / 1.29 | 0.65 / 1.22 |
+| `PlanWindow`, every 30th frame, p50 / p99 | 0.90 / 1.61 | 0 / 0.98 (5 % redone) | 0.92 / 1.65 | 0 / 0.93 (2 % redone) |
+| Late-check wait, p99 | 0 | 0 | 0 | 0 |
+| Repair on the guest: list / verify / held in all | 12.3 / 12.5 / 85 | 12.0 / 0 / 86 | 13.9 / 13.5 / 101 | 15.1 / 0 / 94 |
+| Probe file (`ARKEYAN_NETPLAY_HASH`, tests only), p50 / p99 | 15.7 / 24.0 | 14.7 / 26.9 | 17.2 / 26.7 | 15.5 / 25.7 |
+
+So the hash is about 4 % of a 60 FPS frame here at the median, the late check waits for nothing, and a repair holds
+both games about 100 ms, most of it the transfer's round trips. The two changes: a repair walks the memory once (the
+guest rehashes only the blocks it wrote, `Probe::RepairedTotal`: the memory is held from the block list to the
+verify, so the total is the same; `ArkeyanNetplayTest` checks it against a new walk), and `PlanWindow` walks the heaps
+again only when an allocation changed (`g_allocationChanges`, `ArkeyanGuestHeapTest`). Every window still hashes the
+whole checkpoint, and the probe file keeps its full `TotalHash` at each sampled frame (the matrix compares those
+totals, taken at one instant, between the two sides). Not measured yet: the Mac, the Deck, Android.
 
 [V] **A punched path.** For players without UPnP the launcher punches through both routers before the game starts
 (the launcher's online page). The game keeps that path: a joiner binds the same local port (`ARKEYAN_NETPLAY_LOCAL_PORT`,

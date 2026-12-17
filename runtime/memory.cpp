@@ -83,6 +83,7 @@ uint32_t GuestHeap::Alloc(uint32_t size, uint32_t align, uint32_t address, uint3
 
         m_used.emplace(uint32_t(base), size);
         m_usedBytes.fetch_add(size, std::memory_order_relaxed);
+        g_allocationChanges.fetch_add(1, std::memory_order_release);
         return uint32_t(base);
     }
 
@@ -102,6 +103,7 @@ uint32_t GuestHeap::Free(uint32_t address, uint32_t window)
     const uint32_t freedSize = size;
     m_used.erase(used);
     m_usedBytes.fetch_sub(size, std::memory_order_relaxed);
+    g_allocationChanges.fetch_add(1, std::memory_order_release);
     memset(g_memory.Translate(window | base), 0, size);
 
     // Coalesce with the neighbouring free blocks.
