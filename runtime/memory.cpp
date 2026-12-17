@@ -11,12 +11,13 @@ GuestHeap g_virtualHeap64K(0x40000000, 0x70000000, 0x10000);
 GuestHeap g_physicalHeap(0x00010000, 0x20000000, 0x1000); // offset 0 would read as a failed allocation
 
 static constexpr uint64_t GuestMemorySize = 0x100000000ull;
+static constexpr uint64_t TailGuardSize = 0x10000;
 static constexpr uint32_t SystemHeapBegin = 0x70000000;
 static constexpr uint32_t SystemHeapEnd = 0x80000000;
 
 void GuestMemory::Reserve()
 {
-    base = PlatformReserveMemory(GuestMemorySize);
+    base = PlatformReserveMemory(GuestMemorySize + TailGuardSize);
     if (base == nullptr)
     {
         fprintf(stderr, "Cannot reserve 4 GB of address space for guest memory\n");
@@ -25,6 +26,9 @@ void GuestMemory::Reserve()
 
     // Nothing is mapped at the bottom of the console's address space: trap null pointer accesses.
     PlatformProtectNoAccess(base, 0x10000);
+    // A guest pointer plus a guest length past 0xFFFFFFFF (memory a remote player's repair can write) faults here
+    // instead of reaching the host memory after the block.
+    PlatformProtectNoAccess(base + GuestMemorySize, TailGuardSize);
 
     m_systemNext = SystemHeapBegin;
 }

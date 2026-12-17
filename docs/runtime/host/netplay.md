@@ -666,6 +666,39 @@ real screen, two machines, other platforms. Repair copies hashed guest bytes; it
 registers, kernel objects, GPU and audio state) or make a persistently nondeterministic game deterministic: such a
 desync comes back at the next checkpoints and ends in the solo path.
 
+### What a repair can write
+
+The host of a session, once its password checks, chooses the bytes a repair writes into the joiner's guest memory, so
+a repair is a write by a remote player. It can reach only the blocks this computer hashes, at addresses this computer
+computes (`ListBlocks`, `runtime/netplay/runtime.cpp`):
+
+| Source | Guest range | What is in it |
+|---|---|---|
+| `g_virtualHeap4K` | allocations in 0x00010000-0x40000000 | the game's virtual allocations, 4 KB pages |
+| `g_virtualHeap64K` | allocations in 0x40000000-0x70000000 | the game's virtual allocations, 64 KB pages |
+| `g_physicalHeap` | its allocations, at their guest window (`PhysicalToGuest`) | physical memory: GPU resources, rings, audio buffers |
+| the image's writable sections | from the executable's section headers | the game's data and bss |
+
+Left out: the skips (`ARKEYAN_NETPLAY_HASH_SKIP`, the game's `stateCheckSkips`, the render-only ranges a game hook
+marks), whose bytes are neither packed nor written; the system heap, 0x70000000-0x80000000 (`SystemAlloc`: thread
+blocks, kernel variables), never hashed; the image's code and read-only sections. A peer's stream names a block by its
+index in this list and must give exactly that block's packed size; every check runs before the first write
+(`Session::PrepareRepair`).
+
+Host-dependent data inside those ranges, which a repair can still change: kernel dispatcher headers in game memory
+(the words the runtime writes to bind a header to its host object: a forged one makes `LookupDispatcher` bind a fresh
+object, a hang or a desync, not a host write), and any guest pointer or length a host routine reads (ring and command
+buffers, file and XMA requests, Bink). Kernel handles live in a host map, save names are cleaned per component and the
+disc is read by index. The guest reservation ends in a 64 KB guard (`GuestMemory::Reserve`): an access that runs past
+guest address 0xFFFFFFFF faults into the crash report instead of reaching the host memory after it. Each host reader
+of a guest pointer and length is still to be audited for its own bound.
+
+[V] `ArkeyanMemoryGuardTest` writes 8 bytes at 0xFFFFFFFC and at 0x8 and expects a fault on each guard (without the
+tail guard it crashed on Windows). `ArkeyanNetplaySessionTest`'s forged host (the session key, its own BlockData
+stream) sends more than 64 blocks, an index past the list, the same or a lower index, a block one byte longer or
+shorter, another block's size, an empty block, bytes after the last block, a count with no blocks and a total changed
+mid-stream: each ends in a desync with the joiner's blocks as they were.
+
 ## Step 5: speed, the Toy Box online, the version [Xbox] [SSA]
 
 [V] The scheduler's handover. Each context waits on its own condition variable and a handover wakes the new holder

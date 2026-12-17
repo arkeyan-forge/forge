@@ -589,6 +589,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_options(ArkeyanGuestHeapTest PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
 endif()
 
+# The guard pages around guest memory: an access past guest address 0xFFFFFFFF faults (#628): ./ArkeyanMemoryGuardTest
+add_executable(ArkeyanMemoryGuardTest memory_guard_test.cpp memory.cpp)
+target_include_directories(ArkeyanMemoryGuardTest PRIVATE .)
+target_include_directories(ArkeyanMemoryGuardTest SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
+target_link_libraries(ArkeyanMemoryGuardTest PRIVATE ArkeyanHostFiles)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_options(ArkeyanMemoryGuardTest PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
+endif()
+
 # GuestHeap against a reference model: seeded allocs and frees, a full heap, several threads: ./ArkeyanGuestHeapModelTest
 add_executable(ArkeyanGuestHeapModelTest guest_heap_model_test.cpp memory.cpp)
 target_include_directories(ArkeyanGuestHeapModelTest PRIVATE .)
