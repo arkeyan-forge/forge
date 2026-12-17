@@ -42,7 +42,7 @@
   each, what joining reads) and then clears its held buttons and sticks, so a controller reading that record sees
   nothing. A record is filled by `sub_82854A20` from the user's pad, each axis through a filter at +16 (set up by
   `sub_82854210` when the pad connects); held buttons at +144, pressed +148, released +152, left stick +156/+160.
-- **Players 3 and 4** [V] (2026-12-15, scripted runs; `games/ssa/extra_players.cpp`): indices 2 and 3, pad records 2
+- **Players 3 and 4** [V] (2026-12-15, scripted runs; `games/ssa/extra_players*.cpp`): indices 2 and 3, pad records 2
   and 3. A pad on an unlocked record 2 or 3 pressing A (its copy at `0x82BB6050`) joins **through Player 2's slot**:
   Player 2's figure word (ft+4), place (ft+60), block (ft+189) and the portal manager's +36/+188 are set aside, Player
   2's controller reads the joining pad's record and the joining pad takes record 1. The game then asks "Player 2" for a
@@ -66,7 +66,7 @@
   4 as Players 2 to 4 came in and the zoom (`0x82AD4020`) widened from about 4.5 to 10 as they spread: Players 3 and 4
   are framed with no change. Two targets get a weighted point (`0x827EDAD4`), more the plain mean. The pull back when
   players drift apart (`sub_827EF120`, from `0x828266A8`) and the link line (`sub_827EEA08`) take players 0 and 1 by
-  number; the P1/P2 markers and links are instances made for two (`sub_827F15F8`, handles in 16-byte tables at
+  number (below, the co-op pull); the P1/P2 markers and links are instances made for two (`sub_827F15F8`, handles in 16-byte tables at
   `0x82C4D8C4`, `0x82C4D8D4`, `0x82C4D8E4`, side by side).
 - **The HUD** [V] (2026-12-16, scripted runs): the UI library has no widget copy (`UIForm`, vtable
   `0x820B8778`, holds lists pointing into itself). The UI manager (`0x82C590B0`) has nine scene slots at +368;
@@ -99,7 +99,7 @@
   `lux::LocalPlayer` records of 80 bytes (+4816 of the object `sub_82800640` returns) hold the signed-in users.
 
 ## What else reads two players [SSA]
-Each handled in `games/ssa/extra_players.cpp` [V] (2026-12-16, scripted runs unless said):
+Each handled in `games/ssa/extra_players*.cpp` (join and play; `_hud`, `_rings`, `_figure`) [V] (2026-12-16, scripted runs unless said):
 - **45 loops** over the players that stop at 2 run on for Players 3 and 4 (`[[midasm_hook]] SsaPlayersLoop` on each
   loop's closing branch, `config/SSA.toml`): those whose index only feeds `sub_82821220`. Loops keeping a record per
   player (`sub_828EEA78`: two positions some effects read) are left at two: raising it overran the record.
@@ -130,11 +130,27 @@ r4 and the compares made on that register, so the counts are close, not exact:
 - 162 calls in 76 functions loop over the players and stop at 2: `PlayerInvincibleTrigger` (`sub_827902A8`), the
   elemental gates (`sub_82754D20`), and so on.
 - 511 calls in 137 functions ask for player 0 or 1 by number.
-- 7 calls in 6 functions ask for "the other player", `(i + 1) % 2` or `1 - i` (`sub_827EC4A0`).
+- "The other player", `(i + 1) % 2` or `1 - i`: 4 calls in 3 functions (`sub_82943C08` twice, `sub_8297A678` near the
+  cannon's reticle, `sub_82782090`), and `sub_827EC4A0` (the place a new figure's character comes in, from the figure
+  setter `sub_827F38F8`, which Players 3 and 4 reach through Player 2's slot). `sub_82821220` finds a player by its
+  controller's index: -1 matches only a player character with no controller, -2 none, so for Players 3 and 4 these
+  find no other player [V] (2026-12-17, static analysis).
 - `lux::PlayerCentroid` (vtable `0x820AB908`): the point between the players and the line drawn between them when they
   drift apart. Its setup `sub_827F15F8` builds `PlayerLink_%d_Instance` and `PlayerIdentifier_%d_Instance` for two.
 - The portal prompt knows Player 1 and Player 2 only ([ssa_portal_prompt.h](../../../games/ssa/ssa_portal_prompt.h)).
 
+## The co-op pull [SSA]
+`sub_827EF120` (each frame, dt f1, from `0x828266A8`) keeps the level's `SpyroCoopTeleport` points (a list at
+`0x82AC7BBC`) and pulls Players 1 and 2 together: when they are farther apart across (x, y of the character's node
++52) than the camera's reach (`0x82C4DAA8` +384) plus a margin (26.5 in level_027), or more than 15 apart in height
+(z), it picks one (`sub_827EBFD0`) and sets its character's state `0xE23ED288` (`sub_82205E20`), which brings it back
+towards the other. Not in a cinematic (`sub_828084C0`), not paused, and not with +424's 0x40000000 or +428's bit 0
+set on either. It never looks at Players 3 and 4: `extra_players.cpp` gives each the same test against the nearest
+other player and the same state ([coop_pull.h](../../../games/ssa/coop_pull.h)) [V] (2026-12-17, a scripted run with
+the reach lowered to 10: Player 3 walking away was taken from 10 away to about 5 from the others, the game's own
+landing). Across, the camera's edge stops a player at about 25 in level_027, so the height test is the one that acts
+there. The link line (`sub_827EEA08`) is a drawn instance per pair, made for Players 1 and 2 only.
+
 ## Left
-- The camera's pull back (`sub_827EF120`) and the link line (`sub_827EEA08`) take players 0 and 1 by number.
-- The loops not raised (per-player records) and the "other player" sites.
+- The link line between Player 3 or 4 and the others (needs their own link instances, as for the rings).
+- The loops not raised (per-player records).

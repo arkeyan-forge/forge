@@ -163,6 +163,7 @@
 #define GAME_HOOK_Present_Update sub_828D3800 // present r3
 #define GAME_HOOK_Pad_Poll sub_828989E0 // the four pads polled
 #define GAME_HOOK_Loot_Collect sub_8273B3D8 // pickup r3: a coin, food or experience taken
+#define GAME_HOOK_Coop_Update sub_827EF120 // dt f1: the co-op teleport points, and the pull of Players 1 and 2
 // And the functions they call.
 #define GAME_FUNC_Entity_RenderInstance sub_82138BA8 // out r3 (instance, reference), entity r4
 #define GAME_FUNC_Tree_Next sub_82139480 // node r3, 1 r4 -> the next node
@@ -171,6 +172,8 @@
 #define GAME_FUNC_Entity_SetHidden sub_8214F718 // entity r3, hidden r4
 #define GAME_FUNC_Entity_SetVisible sub_8214F798 // entity r3, visible r4
 #define GAME_FUNC_Entity_Destroy sub_8215AD18 // entity r3
+#define GAME_FUNC_Game_Get sub_82204058 // -> the game object (+4 bit 0: paused)
+#define GAME_FUNC_Entity_SetState sub_82205E20 // entity r3, state hash r4, 0 r5, 1 r6
 #define GAME_FUNC_Entity_Character sub_822047F8 // out r3 (character, reference), entity r4
 #define GAME_FUNC_Transform_Default sub_822072A8 // out r3, scratch r4
 #define GAME_FUNC_Property_Value sub_8220C988 // value r3 -> int
@@ -189,6 +192,7 @@
 #define GAME_FUNC_Character_AddXp sub_8275A550 // holder r3, amount r4, flag r5
 #define GAME_FUNC_Character_Input sub_8281F378 // character r3 -> its pad record
 #define GAME_FUNC_Character_SetHealth sub_82826C20 // character r3, health f1
+#define GAME_FUNC_LevelManager_Busy sub_828084C0 // level manager r3 -> true in a cinematic
 #define GAME_FUNC_Render_View sub_82856AA8 // -> the render object (+1108 the view)
 #define GAME_FUNC_Library_Instantiate sub_82878078 // out r3, library r4, name CRC r5, transform r6
 #define GAME_FUNC_Crc_OfString sub_82898750 // string r3, 0 r4 -> CRC

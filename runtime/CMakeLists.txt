@@ -901,6 +901,8 @@ add_executable(ArkeyanSsaMenuTest ${CMAKE_SOURCE_DIR}/games/ssa/menu_pointer_tes
 add_executable(ArkeyanSsaPlayerTextTest ${CMAKE_SOURCE_DIR}/games/ssa/player_text_test.cpp ${CMAKE_SOURCE_DIR}/games/ssa/player_text.cpp)
 # Players 3 and 4's ring pictures in Spyro's Adventure (games/ssa/player_ring.h; no game data): ./ArkeyanSsaPlayerRingTest
 add_executable(ArkeyanSsaPlayerRingTest ${CMAKE_SOURCE_DIR}/games/ssa/player_ring_test.cpp ${CMAKE_SOURCE_DIR}/games/ssa/player_ring.cpp)
+# The co-op pull of Players 3 and 4 in Spyro's Adventure (games/ssa/coop_pull.h; no game data): ./ArkeyanSsaCoopPullTest
+add_executable(ArkeyanSsaCoopPullTest ${CMAKE_SOURCE_DIR}/games/ssa/coop_pull_test.cpp)
 
 # The pointer in the Alchemy games' menus (engines/alchemy/menu_pointer.h; no game data): ./ArkeyanAlchemyMenuTest
 add_executable(ArkeyanAlchemyMenuTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/menu_pointer_test.cpp ${CMAKE_SOURCE_DIR}/engines/alchemy/menu_pointer.cpp)
