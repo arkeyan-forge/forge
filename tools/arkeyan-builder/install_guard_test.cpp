@@ -40,6 +40,15 @@ int GuardRun(const std::vector<std::string>& args, const RunOptions& options)
     return child(args, options);
 }
 unsigned long GuardStartError() { return startError; }
+// The start hint for an antivirus block (225, 226): Windows' advice there, the system's error elsewhere.
+static std::string Blocked(const std::string& program)
+{
+#ifdef _WIN32
+    return "Windows Security blocked " + program;
+#else
+    return program + " could not start";
+#endif
+}
 
 static void Put(const fs::path& path, const std::string& text)
 {
@@ -156,7 +165,7 @@ static void TestTranslation(Build& build)
         return -1;
     };
     std::string error = Failed([&] { TranslateShaders(build); });
-    CHECK(error.find("Windows Security blocked XenosRecomp") != std::string::npos);
+    CHECK(error.find(Blocked("XenosRecomp")) != std::string::npos);
     CHECK(!fs::exists(build.work / "shaders/stamp.txt"));
     // A successful translator may still have dropped the required shader.
     child = [&](const auto&, const RunOptions& run) {
@@ -227,7 +236,7 @@ static void TestMovies(Build& build)
     };
     std::string error = Failed([&] { AddMovieShaders(build); });
     CHECK(error.find("install incomplete") != std::string::npos);
-    CHECK(error.find("Windows Security blocked SyntheticRuntime") != std::string::npos);
+    CHECK(error.find(Blocked("SyntheticRuntime")) != std::string::npos);
     CHECK(!fs::exists(stamp));
     build.game.movieShaders = 0;
     CHECK(Failed([&] { AddMovieShaders(build); }).find("install incomplete") != std::string::npos);
@@ -315,7 +324,7 @@ static void TestShortMovies(Build& build)
         startError = 225;
         return -1;
     };
-    CHECK(Failed([&] { AddMovieShaders(build); }).find("Windows Security blocked") != std::string::npos);
+    CHECK(Failed([&] { AddMovieShaders(build); }).find(Blocked("")) != std::string::npos);
     CHECK(!build.moviesShort);
 
     // Without the key, the same short pass is still the install's error.
@@ -363,6 +372,11 @@ static void TestMainFailure(Build& build)
             Put(run.log, "synthetic SDK\n");
             return 0;
         }
+        if (args.back() == "--version" || args.back() == "version")
+        {
+            Put(run.log, "synthetic compiler 1\n");
+            return 0;
+        }
         if (fs::path(args[0]).stem() == "XenonRecomp")
         {
             Put(run.cwd / "ppc/ppc_config.h", header);
@@ -378,9 +392,45 @@ static void TestMainFailure(Build& build)
             "--kit", Slashes(build.options.kit), "--toolchain", Slashes(toolchain), "--jobs", "2" });
     CHECK(status == 1);
     CHECK(output.find("@error XenosRecomp failed") != std::string::npos);
-    CHECK(output.find("Windows Security blocked XenosRecomp") != std::string::npos);
+    CHECK(output.find(Blocked("XenosRecomp")) != std::string::npos);
     CHECK(output.find("@done") == std::string::npos);
     CHECK(!fs::exists(build.work / "movies/done.txt"));
+}
+
+// What a stopped Publish leaves, and a folder replaced whole.
+static void TestPublishRecovery(const fs::path& root)
+{
+    Build build = Fixture(root);
+    build.platform = "linux-x64";
+    const fs::path stage = StageFolder(build), out = build.options.out;
+    Put(stage / "fonts/a.ttf", "new font\n");
+    Put(stage / "SyntheticRuntime", "new game\n");
+    // Stopped between a folder's two renames: its complete copy goes in.
+    Put(out / "fonts.new/a.ttf", "new font\n");
+    Put(out / "fonts.old/a.ttf", "old font\n");
+    // Stopped while copying: the previous file stays, the partial copy goes.
+    Put(out / "SyntheticRuntime", "old game\n");
+    Put(out / "SyntheticRuntime.new", "new ga");
+    RecoverPublish(build);
+    CHECK(ReadText(out / "fonts/a.ttf") == "new font\n" && ReadText(out / "SyntheticRuntime") == "old game\n");
+    CHECK(
+        !fs::exists(out / "fonts.new") && !fs::exists(out / "fonts.old") && !fs::exists(out / "SyntheticRuntime.new"));
+    // Stopped before the copy began: nothing to do.
+    Put(out / "fonts.old/a.ttf", "old font\n");
+    fs::remove_all(out / "fonts");
+    RecoverPublish(build);
+    CHECK(ReadText(out / "fonts/a.ttf") == "old font\n" && !fs::exists(out / "fonts.old"));
+
+    Put(out / "fonts/stale.ttf", "only in the previous game\n");
+    build.exe = stage / "SyntheticRuntime";
+    Publish(build);
+    CHECK(build.exe == out / "SyntheticRuntime" && ReadText(out / "SyntheticRuntime") == "new game\n");
+    CHECK(ReadText(out / "fonts/a.ttf") == "new font\n" && !fs::exists(out / "fonts/stale.ttf"));
+    // Unchanged entries keep their file.
+    const auto time = fs::last_write_time(out / "SyntheticRuntime");
+    build.exe = stage / "SyntheticRuntime";
+    Publish(build);
+    CHECK(fs::last_write_time(out / "SyntheticRuntime") == time);
 }
 
 // kit_format=: a legacy kit, format 2 with every ABI id and a record, refused otherwise.
@@ -682,7 +732,8 @@ static void TestLayoutRecord(Build& build)
     Put(build.work / "icon/game_icon.key", DiscStamp(build) + "recipe=2\n");
     Put(build.options.kit / "res/THIRD_PARTY_NOTICES.md", "invented notices\n");
     Put(build.options.kit / "res/fonts/invented.ttf", "invented font\n");
-    Put(build.exe, "previous game\n");
+    const fs::path published = build.options.out / "SyntheticRuntime";
+    Put(published, "previous game\n");
     Put(build.work / "link.key", "previous key\n");
     for (int failure : { 1, -3 })
     {
@@ -691,7 +742,7 @@ static void TestLayoutRecord(Build& build)
             return failure;
         };
         CHECK(Failed([&] { Link(build); }).find("linking failed") != std::string::npos);
-        CHECK(ReadText(build.exe) == "previous game\n");
+        CHECK(ReadText(published) == "previous game\n");
         CHECK(!fs::exists(build.work / "link.key"));
     }
     child = [&](const std::vector<std::string>&, const RunOptions&) {
@@ -699,7 +750,14 @@ static void TestLayoutRecord(Build& build)
         return 0;
     };
     Link(build);
+    // Linked but not published: an install stopped before its end (an update above all) leaves the previous game.
     CHECK(ReadText(build.exe) == "new game\n" && fs::exists(build.work / "link.key"));
+    CHECK(ReadText(published) == "previous game\n" && !fs::exists(build.options.out / "fonts"));
+    Publish(build);
+    CHECK(build.exe == published && ReadText(published) == "new game\n");
+    CHECK(ReadText(build.options.out / "fonts/invented.ttf") == "invented font\n");
+    CHECK(ReadText(build.options.out / "THIRD_PARTY_NOTICES.md") == "invented notices\n");
+    CHECK(!fs::exists(WithSuffix(published, ".new")) && !fs::exists(build.options.out / "fonts.old"));
     child = {};
     Link(build); // up to date
     Put(build.options.kit / "commands/synthetic/link.args",
@@ -1035,6 +1093,63 @@ static void TestSharedHeaderPch(const fs::path& root)
         CHECK(std::find(args.begin(), args.end(), "-include-pch") == args.end() && args != pch);
 }
 
+// An object is reused only for the same source bytes and compiler, whatever the file times say (a restored or copied
+// source keeps an old time), and the game is linked again when an object changed.
+static void TestContentKeys(const fs::path& root)
+{
+    Build build = Fixture(root);
+    build.platform = "linux-x64";
+    build.options.jobs = 1;
+    build.options.jobsGiven = true;
+    build.kit = { { "kit_format", "2" } };
+    build.vars = { { "CXX", "zig" }, { "KIT", Slashes(build.options.kit) }, { "PPC", "ppc" } };
+    build.compilerVersion = "synthetic compiler 1";
+    Put(GameDir(build, "commands") / "compile.args", "${CXX}\nc++\n-c\n${SRC}\n-o\n${OBJ}\n");
+    Put(GameDir(build, "commands") / "link.args", "${CXX}\nc++\n-o\n${OUT}\n${OBJECTS}\n");
+    Put(build.options.kit / "include/indirect_call_guard.h", "// invented\n");
+    Put(build.options.kit / "res/THIRD_PARTY_NOTICES.md", "invented notices\n");
+    fs::create_directories(build.options.kit / "res/fonts");
+    const fs::path source = build.work / "ppc/ppc_recomp.0.cpp", object = build.work / "obj/ppc_recomp.0.o";
+    Put(source, "// invented translation\n");
+    size_t compiles = 0, links = 0;
+    child = [&](const std::vector<std::string>& args, const RunOptions& run) {
+        if (args[2] == "-c") // the object is a copy of its source
+        {
+            ++compiles;
+            Put(run.cwd / args.back(), ReadText(run.cwd / args[3]));
+        }
+        else
+        {
+            ++links;
+            Put(build.exe, "invented game\n");
+        }
+        return 0;
+    };
+    auto install = [&] {
+        Compile(build);
+        Link(build);
+    };
+    install();
+    CHECK(compiles == 1 && links == 1);
+    install();
+    CHECK(compiles == 1 && links == 1); // up to date
+
+    // New bytes behind an old time: compiled and linked again.
+    const auto old = fs::last_write_time(object) - std::chrono::hours(1);
+    Put(source, "// changed translation\n");
+    fs::last_write_time(source, old);
+    install();
+    CHECK(compiles == 2 && links == 2 && ReadText(object) == "// changed translation\n");
+
+    // Another compiler at the same path (an Xcode update, a --toolchain): compiled and linked again.
+    build.compilerVersion = "synthetic compiler 2";
+    install();
+    CHECK(compiles == 3 && links == 3);
+    install();
+    CHECK(compiles == 3 && links == 3);
+    child = {};
+}
+
 int main(int argc, char** argv)
 {
     if (argc != 2)
@@ -1055,9 +1170,11 @@ int main(int argc, char** argv)
         TestExecutableResources(build);
         Build layout = Fixture(root / "layout");
         TestLayoutRecord(layout);
+        TestPublishRecovery(root / "publish");
         TestWiiTranslation(root / "wii");
         TestWiiCompileLink(root / "wii-build");
         TestSharedHeaderPch(root / "pch");
+        TestContentKeys(root / "content-keys");
         TestAndroidLink(root / "android");
         fs::remove_all(root);
     }

@@ -36,6 +36,20 @@ The first `@log` line names Arkeyan-Builder's kit `version` and `build` from `ki
 `config/<id>/game.txt`, and whose loaded image is no release's `image_sha256` either (a header-only edition is accepted),
 stops at once with an `@error` listing the supported games. `Arkeyan-Builder --edition-report <disc> [--kit <kit folder>]`
 prints what the disc is, as plain text, and stops ([edition_finder.md](edition_finder.md)).
+`Arkeyan-Builder --capabilities [--json]` needs no disc or kit: it prints one JSON line and exits with code 0, for
+example `{"protocol":1,"builder":"0.10.0","capabilities":["hd_textures","edition_report","games_directory"]}`.
+`builder` is the kit's version (`ARKEYAN_KIT_VERSION`, `0.0.0` outside a kit). `protocol` changes only with the shape of
+the output, and names are only ever added (`tools/arkeyan-builder/capabilities.h`). Arkeyan Launcher reads it to know
+what a kit can do. A builder older than this answers with its usage and exit code 2, and the launcher then searches the
+builder's file for each option's name instead.
+
+**Stopping.** Each program Arkeyan-Builder starts (the compilers, XenosRecomp, `tar`, the movie pass's game run) leads a
+process group of its own (Windows: a job of its own, nested in the launcher's), so a timeout or a stop ends it with
+whatever it started (`clang++`'s own processes, `tar`'s `xz`). On macOS, Linux and Android, `SIGTERM`, `SIGINT` and
+`SIGHUP` kill every running group, then end the builder with exit code 128 + the signal: Arkeyan Launcher's cancel
+(`SIGTERM`, then `SIGKILL` 3 s later) no longer leaves compilers running. A program that cannot start, or a wait that
+fails, makes `Run` return -1 with the system's error (`RunStartError`, per thread, errno or the Windows error), which
+the install's message names. [V] `ArkeyanBuilderProcessTest` (forge issues #571, #573).
 
 **The game's title and filenames.** The `name` and `runtime` fields of each game's metadata are
 `Skylanders Spyro's Adventure`, `Skylanders Giants`, `Skylanders Swap Force`, `Skylanders Trap Team`,
@@ -119,14 +133,16 @@ when one of these changed; **content decides, never a file time or the kit's fol
 | `recompile` | the disc, the SHA-256 of **XenonRecomp**, of every file of `config/<id>/` but `game.txt`, of `share/ppc_context.h`, or the kit's `ppc_config_sha256.<id>` / `ppc_context_sha256` changed (a `kit_format=2` kit: the SHA-256s of the translated `ppc_config.h` and `ppc_context.h` once they carry its `abi.policy.<id>` and `abi.context`, the same values, so only a change of `config/<id>/` translates again; a policy or context that differs stops the install). The translated files are written only where they differ, so unchanged functions keep their object. A runtime-only update keeps `ppc/` |
 | `recompile`: the layout record | only with a kit whose `kit.txt` has `layout_record=`, at the end of `recompile` (no `@step` of its own, so the launcher's checklist is unchanged; #72, [kits_without_disc.md](../release/launcher/kits_without_disc.md#step-3-done-2026-11-12)): `layout/stamp.txt` differs (the disc, the SHA-256 of `ppc/ppc_config.h` and of the kit's `share/guest_layout.h`, the record version). It parses `disc/default.xex`, refuses generated bounds that are not the executable's (code range: the envelope of its code sections) or that `CheckGuestLayout` rejects, and writes `layout/guest_layout_record.cpp` (version, bounds, the image's SHA-256) beside a copy of `guest_layout.h`, only where its text changed. Another `layout_record` version or no header: the install stops ("update the game tools") |
 | `shaders` | the disc, the run-time shader list (movie pass), the SHA-256 of **XenosRecomp** or of `share/shader_common.h`, or the streams asked for (`ARKEYAN_WINDOWS_SHADERS`) changed. XenosRecomp then translates every shader again (seconds) but **compiles only the ones whose translated HLSL is new**: `shaders/cache/` holds the compiled DXIL/SPIR-V/AIR keyed by the hash of the translated text (plus pixel/vertex, point size and specialisation mask), and is emptied only when the kit's DXC libraries (`bin/`, all but the two translators) change; the translated text starts with `shader_common.h`, so a new one is covered. An entry records its streams: one with all of them (every cache of an older kit) serves any request, one made for the AIR alone is compiled again when DXIL or SPIR-V are asked for |
-| `compile` | per object: it is missing, older than its `ppc/*.cpp`, or its `obj/<name>.key` differs. The key is the SHA-256 of the compile command with the kit's folder written `<kit>`, of the content of the kit's `include/` and of the `ppc/*.h`. A new kit with the same headers and flags keeps every object. `shader_cache` is compiled from `obj/shader_cache_literals.cpp`, a copy with its byte arrays as string literals (the same bytes; clang reads Giants' 200 MB of numbers in 30 s, the literals in 2 s; `shader_cache_literals.h`), deleted after the compile; `ppc/shader_cache.cpp` stays as XenosRecomp wrote it. A layout-record kit adds `layout/guest_layout_record.cpp` with `compile.args`, as `obj/guest_layout_record.o`, its key also covering the copied `guest_layout.h`; the header is in the kit's `share/`, not `include/`, so the game objects' keys are the same with either kit |
-| `link` | `link.key` differs (the link command with the kit's folder written `<kit>`, plus the content of every kit library and runtime object it names), or an object is newer than the game. A kit whose runtime libraries changed always relinks. The link must name exactly one `guest_layout_record` object with a layout-record kit (the install's, from the object list) and none with another kit, or the install stops before linking; a failed or cancelled link leaves the previous game in place and removes `link.key` |
+| `compile` | per object: it is missing or its `obj/<name>.key` differs. The key is the SHA-256 of the source's content, of the compile command with the kit's folder written `<kit>`, of the compiler's version (the first line of `--version`, `zig version` on Linux, plus the SDK version on macOS: `/usr/bin/clang++` or a `--toolchain` keeps its path across compiler updates), of the content of the kit's `include/` and of the `ppc/*.h`. File times are not looked at: a source copied or restored with an old time is still compiled again. Hashing the sources costs about 1.3 s for Imaginators' 432 files (340 MB) with the files cached, 3.4 s from disk (Windows, forge issue #574). A new kit with the same headers and flags keeps every object. `shader_cache` is compiled from `obj/shader_cache_literals.cpp`, a copy with its byte arrays as string literals (the same bytes; clang reads Giants' 200 MB of numbers in 30 s, the literals in 2 s; `shader_cache_literals.h`), deleted after the compile; `ppc/shader_cache.cpp` stays as XenosRecomp wrote it. A layout-record kit adds `layout/guest_layout_record.cpp` with `compile.args`, as `obj/guest_layout_record.o`, its key also covering the copied `guest_layout.h`; the header is in the kit's `share/`, not `include/`, so the game objects' keys are the same with either kit |
+| `link` | `link.key` differs (the link command with the kit's folder written `<kit>`, plus the content of every kit library and runtime object it names, and each object's `.key`, or the content of an object without one, the Windows resources), never file times. A kit whose runtime libraries changed always relinks. The link must name exactly one `guest_layout_record` object with a layout-record kit (the install's, from the object list) and none with another kit, or the install stops before linking; a failed or cancelled link leaves the previous game in place and removes `link.key` |
 | `movies` | `movies/done.txt` is missing/invalid or the complete containers in `shaders/input/runtime/` number fewer than `movie_shaders`. A rerun resumes a short capture; it retries a failed rebuild before committing the marker. Required run-time translations are checked even on cached installs |
 
 So an update whose only change is the runtime (the usual case) redoes `link` and nothing else (a minute or two); a fixed
 XenonRecomp redoes `recompile` and compiles only the files whose translation changed; a fixed XenosRecomp redoes
 `shaders` and compiles only the shaders whose text changed, then the objects it feeds (`shader_cache`) and `link`. The
 `.key` files are new in 0.5.3: a game built by an older Arkeyan-Builder is rebuilt once, then updates are incremental.
+Since 0.10.0 the keys hold the source and the compiler's version: that Arkeyan-Builder's first install compiles
+everything once.
 Measured: the update from the earlier 0.8.0 candidate kit (before this change) to this Arkeyan-Builder and XenosRecomp, on an installed game, takes 2 s (SSA, Swap
 Force), 3 s (Trap Team) and 10 s (Giants): `shaders` reuses every compiled shader (none compiled), then `shader_cache` and
 `link`.
@@ -163,6 +179,13 @@ The full failure/skip audit and proof limits are in [the install audit](../../to
 
 Work files stay in `<game folder>/arkeyan-work` (2-3 GB); an existing `ssabuild-work` from an older kit is reused
 in place for compatibility. The player may delete the work folder once the game runs.
+
+The game is linked into `arkeyan-work/stage/` (the runtime or its `.app`, `fonts/`, the notices), and the movie pass runs
+it there. Only once every step has passed, just before `@done`, is each staged entry copied to the game folder as
+`<name>.new` and then renamed over `<name>`. A folder is switched with two renames: `<name>` to `<name>.old`, then
+`<name>.new` to `<name>`. An install that stops early, an update above all, therefore leaves the previous game whole. At
+its start the next run finishes a folder switch that was cut between its two renames, and removes any other `.new` or
+`.old` left behind. An entry whose content has not changed is not copied again.
 
 A Windows kit run on macOS or Linux (cross build, for tests under Wine) reuses the `ppc/` and shader cache of a native
 run and stops with an `@error` saying so when they are missing, or when that run was made without `ARKEYAN_WINDOWS_SHADERS=1`
@@ -289,6 +312,13 @@ The extracted folder (and the finished download) is moved into place by `MoveInt
 scanning the new files makes Windows refuse the rename ("Access is denied", a tester's Trap Team install, 2026-11-12), so it
 tries again for about ten seconds, then copies and deletes; if that fails too, the install stops with "another program,
 often the antivirus, keeps its files open; press Retry in a minute" [?] (not reproduced on a Windows PC yet).
+An antivirus may also quarantine some of the compiler's files after the extraction: its `--version` check still passes,
+but the compile ends with a Windows start-failure code (`0xC0000135` DLL not found, `0xC0000142`, `0xC000007B`) on every
+retry (a tester's PC, 2026-12-17; deleting the folder fixed it). `Compile` takes such a code as a broken compiler, not a
+compile error: it downloads and extracts the compiler again once (under the same lock) and compiles again; a second
+failure stops with "the compiler cannot start (<code>): one of its files is missing or blocked by an antivirus". A
+compiler given with `--toolchain` is never fetched again. [V] `ArkeyanToolchainFetchTest` (`CompilerDidNotStart`); the
+repair itself is not run on a Windows PC yet [?].
 
 ## Linux: the compiler
 
@@ -343,7 +373,7 @@ Arkeyan-Builder's output or XenonRecomp on `games/<id>/config/`; the runtime is 
 for every game; Racing also needs `ppc_recomp_shared.h` and `ppc_module_link.h`), `games/<id>/game.txt` whose hashes `games/<id>/info.cpp` accepts, and for Windows llvm-mingw 20260922
 and the minimal FFmpeg. Racing uses `ARKEYAN_WII_PPC_DIR` and the `ArkeyanWiiRuntime` target; its public metadata
 has no Xbox image hashes. The kit's version is `version=` in `make_kit.sh`; `kit.txt`
-gets `platform`, `version`, `build`, `games`, `zig` (Linux) or `llvm_mingw` (Windows and macOS),
+gets `platform`, `version`, `build`, `games`, `compiler`, `zig` (Linux) or `llvm_mingw` (Windows),
 `game_version.<id>` and `ppc_config_sha256.<id>` per game and one `ppc_context_sha256`. `KIT_LAYOUT_RECORD=1` (#72, off by
 default), including `KIT_GAMES=racing` or mixed Xbox/Wii lists, builds a format-2 kit from public sources only: Xbox
 runtimes compile with `ARKEYAN_LAYOUT_RECORD`, without a record object, and the Wii runtime keeps that option off.

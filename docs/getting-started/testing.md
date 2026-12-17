@@ -313,7 +313,7 @@ skipped), `format` and `tidy` (clang-format 23.1.3 and clang-tidy on the files c
 `origin/main`;
 `--base REF` for another, `--tidy-all` for the report over every file), `macos` (the `ARKEYAN_TESTS_ONLY` unit tests,
 natively; by default on a Mac only, `--only macos` runs it anywhere), and in `tools/ci/checks.Dockerfile` (amd64, as the build runs the x86_64 dxc; an ordinary user): `linux`,
-`sanitizers` (AddressSanitizer) and `windows` (llvm-mingw, the tests under Wine). `coverage` (a report, never a gate,
+`sanitizers` (AddressSanitizer), `fuzz` (see below) and `windows` (llvm-mingw, the tests under Wine). `coverage` (a report, never a gate,
 run only by `--only coverage`) builds the tests with `-DARKEYAN_COVERAGE=ON` (Clang source-based coverage of the targets
 of `arkeyan_quality`) and ends its log with `llvm-cov report`'s line, function and branch counts per file,
 `thirdparty/` and the system headers left out. `--only job,job` runs some; `--quick` is `format,macos` (`format,linux` off a Mac), which the
@@ -330,7 +330,23 @@ worktree compiles only what changed. One run at a time per machine: a run starte
 checkout (Arkeyan Launcher's `tools/ci/run.sh` included), says whose it waits for and starts when it ends; the builds
 use 4 compiles each. Under emulation a few tests are left out (`tools/ci/job.sh`
 names them and why); the `macos` job runs them natively. Before a merge: `tools/ci/run.sh` and `tools/test_all.sh --quick`, both
-PASS. The kits: `tools/ci/kits_local.sh` ([updates_release.md](../release/launcher/updates_release.md)).
+PASS. The rerun is written down: a test job prints `first-fail: <test> load=<1-minute load>` for each first failure,
+then `flaky: <test>` if it passed alone or `fail: <test>` if it failed again; the summary shows those lines under the
+job, and each job run adds a line to `.scratch/checks/history.tsv`. `tools/ci/run.sh --flaky` reports, per job and
+test, the first failures over the job's runs, passed alone vs failed again, and the median load at the failure: failing
+only under high load and passing alone is load (the deadline needs room, or `RUN_SERIAL`); failing at low load or
+alone too is a race, an issue of its own. The kits: `tools/ci/kits_local.sh` ([updates_release.md](../release/launcher/updates_release.md)).
+
+**Fuzzing.** The parsers of untrusted input have fuzz targets in `tests/fuzz/`: an online peer's packets
+(`DecodePacket`), a figure dump (`LoadFigure` and the figure readers and writers), imported saves (`ImportSaves`, checked
+never to read or change anything through a link), deflate streams (`Inflate`) and a Wii module's link (`rso_link::Link`).
+Each `<name>_fuzz.cpp` defines `LLVMFuzzerTestOneInput`; its corpus is `tests/fuzz/<name>/`, synthetic inputs only (never
+a disc's file, a figure dump or a save). In every ordinary build the target replays its corpus once, as a ctest test, so
+each corpus file stays a regression test. `-DARKEYAN_FUZZ=ON` (LLVM's Clang, never in a kit) builds them with libFuzzer,
+AddressSanitizer and UndefinedBehaviorSanitizer instead, and their `fuzz`-labelled tests fuzz for `ARKEYAN_FUZZ_SECONDS`
+(60) each: the `fuzz` job of the full run, not `--quick`. A crash leaves its input in the build's `fuzz/` folder: fix the
+cause, and add the input to the target's corpus in the same change. A new target: an executable from
+`tests/fuzz/<name>_fuzz.cpp` in `tests/fuzz/CMakeLists.txt`, given to `arkeyan_add_fuzzers`.
 
 ## The regression harness (`tools/test_all.sh`)
 

@@ -1,10 +1,13 @@
 // Spyro's Adventure's adapter: what the runtime asks of the game (runtime/game.h).
 #include "game.h"
 #include "game_hooks.h"
+#include "host/cheats.h"
+#include "host/env.h"
 #include "host/portal.h"
 #include "d3d/ultrawide.h"
 #include "memory.h"
 #include "ssa.h"
+#include "player_text.h"
 #include "ssa_portal_prompt.h"
 #include <atomic>
 #include <cctype>
@@ -44,7 +47,7 @@ namespace
         uint32_t text = g_memory.Read<uint32_t>(message + SsaMessageTextOffset);
         uint32_t hash = Plausible(text) ? g_memory.Read<uint32_t>(text + SsaTextHashOffset) : 0;
         seen(hash);
-        return ClassifySsa(mode, hash);
+        return ClassifySsa(mode, hash, ssaplayers::PromptStandIn());
     }
 
     // The title's Xbox glyph textures, all 2D DXT textures from the disc's .str packages (by the hash of their base level).
@@ -125,10 +128,20 @@ namespace
         return path.starts_with("\\levels\\") && path.ends_with(".str") && path.find("\\mission", 8) != path.npos;
     }
 
+    // Players 3 and 4 (extra_players.cpp) are on with ARKEYAN_SSA_PLAYERS=4.
+    int LocalPlayers()
+    {
+        static const int players = [] {
+            const char* value = arkeyanenv::Get("ARKEYAN_SSA_PLAYERS");
+            return value != nullptr && std::string_view(value) == "4" ? 4 : 2;
+        }();
+        return players;
+    }
+
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, ssa::SetVoiceLanguage, GlyphTextures,
         IntroMovies, false, nullptr, { "\\level_027", "\\." }, {}, false, {}, nullptr, LevelOfFile, 0, {}, InputRows,
         MouseDefaults, MenuLevels, 0, {}, 0, {}, true, false, 0.5f, ssa::MenuOpen, true, StateCheckSkips,
-        glyphs::Look::Bold, LoadingFile };
+        glyphs::Look::Bold, LoadingFile, cheats::All, true, LocalPlayers };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

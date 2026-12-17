@@ -42,7 +42,8 @@ A controller with no profile that presses Start at a game's title is "the active
 game says so and offers to sign in (Swap Force: CONTINUE / SIGN IN; launcher issue #292, a Steam Deck with a second pad
 in all six games). Signing in calls `XamShowSigninUI`, and the runtime signs that controller in with
 `profiles::Guest`: "Player 2", XUID `E000000000000002`, no picture, the same Player 2 the launcher gives a guest with a
-name of nothing drawable. It stays signed in until the game exits, and `profiles::Player(user)` (what every XAM call
+name of nothing drawable (pads 3 and 4: "Player 3" and "Player 4", XUIDs `E000000000000003` and `E000000000000004`;
+the launcher has no profile for them). It stays signed in until the game exits, and `profiles::Player(user)` (what every XAM call
 reads) returns it from then on. The saves are the launcher profile's folder whoever opens them: a Player 1 save opens
 for Player 2 the same way ([xam.md](../xbox360/xam.md#profile), `tools/regress/signin_pad2.sh` with `SAVE=`).
 

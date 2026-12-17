@@ -233,6 +233,9 @@ on either half is not joined: the top's picture with the bottom small in a corne
 **The best picture** (`collection::BestPicturePath`) uses the same selector as `PortraitPath`: within each game it
 prefers artwork to a portrait. `PortraitPath` prefers a portrait (SSA's larger versus portrait when `large`), with artwork
 as a fallback. The game order takes precedence over size: a later game's plain artwork never beats an earlier game's plain portrait.
+Trap Team's and Swap Force's portraits are rounded squares, the other games' discs: `collection::RoundTile` cuts a
+picture that fills its visible box (90 % of it opaque; a disc fills 79 %) to the disc inside that box, and leaves a disc
+or a cut-out figure as it is, so a card shows every game's portrait round, as the Toy Box does.
 Both icon sizes therefore choose the same game and version. This changes lookup only: existing PNG names, extraction
 and `CacheVersion` stay unchanged; no re-extraction is needed. Missing art can be added by the normal disc check.
 

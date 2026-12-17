@@ -157,6 +157,11 @@ void machine::ReadRuntime(Runtime& runtime)
 }
 machine::Heat machine::ReadHeat() { return { Thermal::Moderate, -1000 }; }
 machine::Power machine::ReadPower() { return { true, true, 54 }; }
+uint64_t machine::ReadResident(bool& known)
+{
+    known = true;
+    return 1ull << 30;
+}
 uint64_t gpu::FramesPresented() { return g_presented; }
 bool gpu::ReadDebugSnapshot(DebugSnapshot& snapshot, bool wait)
 {
@@ -324,7 +329,7 @@ int main(int argc, char** argv)
     CHECK(Value(screen.left, "audio") == "48 kHz  voices 3  buffer 16 ms  underruns 0");
     CHECK(Value(screen.right, "power") == "battery 54 %  thermal moderate");
     CHECK(Value(screen.right, "GPU") == "Test GPU (Test backend)  busy 24 %");
-    CHECK(Value(screen.right, "RAM").starts_with("game ") &&
+    CHECK(Value(screen.right, "RAM").starts_with("game 1.00 GiB") &&
           Has(Value(screen.right, "RAM"), "system 8.00 GiB of 32.00 GiB"));
     CHECK(Value(screen.right, "CPU use") == "process 50 %  system 25 %");
     CHECK(Value(screen.right, "display") == "n/a");

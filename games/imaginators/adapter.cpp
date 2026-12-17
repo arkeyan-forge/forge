@@ -5,6 +5,7 @@
 // presentIntervalPacesGame (at fps_limit 60 it held 33.3 ms a frame without it) [V]. Its menus are Gui projects, which the
 // pointer reads (menus.cpp).
 #include "game.h"
+#include "host/cheats.h"
 #include "mash_prompts.h"
 #include "host/portal.h"
 #include "imaginators.h"
@@ -140,7 +141,8 @@ namespace
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, imaginators::SetVoiceLanguage, GlyphTextures,
         IntroMovies, false, imaginators::SetTextLanguage, {}, GlyphImages, true, { 1280, 720 },
         AlchemySetNightmareFromStart, nullptr, 0, {}, InputRows, {}, MenuLevels, MaxSceneWidth, GlyphPrompts, 0, {},
-        true, false, 0.5f, guimenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile };
+        true, false, 0.5f, guimenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile,
+        cheats::Gold | cheats::Invincible | cheats::Gates };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

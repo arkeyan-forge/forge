@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
 
 namespace toybox::look
 {
@@ -190,6 +191,7 @@ namespace toybox::look
         ToyBox,
         Achievements,
         Settings,
+        Extras, // the tweaks and the cheats: Settings' list, other rows
         Controls,
         Performance,
         Count
@@ -208,15 +210,16 @@ namespace toybox::look
     inline float FooterTop() { return CanvasHeight() - FooterHeight; }
 
     // LB / RB on a page with no other use for them (Achievements' tabs aside): the page before or after among
-    // Achievements, Settings and Controls, round the end. The Toy Box keeps LB / RB for its seats.
+    // Achievements, Settings, Extras and Controls, round the end. The Toy Box keeps LB / RB for its seats.
     inline Page PageStep(Page page, int step)
     {
-        constexpr Page Cycle[] = { Page::Achievements, Page::Settings, Page::Controls };
+        constexpr Page Cycle[] = { Page::Achievements, Page::Settings, Page::Extras, Page::Controls };
+        constexpr int n = int(std::size(Cycle));
         int at = 0;
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < n; i++)
             if (Cycle[i] == page)
                 at = i;
-        return Cycle[((at + step) % 3 + 3) % 3];
+        return Cycle[((at + step) % n + n) % n];
     }
 
     // --- The F3 menu: a side panel over the running game, the game visible on its left -------------------------------------

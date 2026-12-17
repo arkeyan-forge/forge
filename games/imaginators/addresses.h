@@ -115,8 +115,24 @@
 #include <cstdint>
 #include <string_view>
 
+// Cheats (engines/alchemy/cheats.cpp). CanDamage, the damage check of the debug god mode (its option GodMode, registered
+// with 0 at start: the hook sets the byte before each check): with the byte set it zeroes a hit (amount +36) on an actor
+// whose +92 has bit 0x20000 (the heroes), unless the attack's +104 byte says to ignore god mode. Its string: "Damage
+// reduced when in God-Mode".
+#define GAME_HOOK_GodModeDamageFilter sub_82A11758
+// The player stat change (stats r3, stat r4, player r5, amount f1, cap f2, mode r7: 0 add, 1 set) and its variant with
+// an explicit cap: every gain and purchase. Gold is spent with a negative add: sub_82A2BF38, sub_82A36910, sub_82DF6B20 (the script native spendCoin).
+#define GAME_HOOK_PlayerStatChange sub_829F9238
+#define GAME_HOOK_PlayerStatChangeCapped sub_829F92D8
+// The script native testSkylanderElement (entity r3, element r4, the true and false answers' bytes r5 r6, whole figure or
+// one swapper half r7 r8): what an elemental gate's script asks.
+#define GAME_HOOK_TestSkylanderElement sub_82DEFC28
+
 namespace game
 {
+    constexpr uint32_t GodModeFlag = 0x837F83EC; // a byte (GAME_HOOK_GodModeDamageFilter)
+    constexpr uint32_t GoldStat = 13; // the player's gold, a float among the player stats
+
     // D3D: the offsets the runtime reads, Trap Team's (Giants'), carried by the strict matches above [?].
     constexpr uint32_t DeviceVertexDeclaration = 0x2FD0;
     constexpr bool DrawIndexedBaseVertex = false; // DrawIndexedVertices: (device, primitive, start, count)
@@ -186,6 +202,12 @@ namespace game
 // destination: the engine's texture objects, their D3D texture at +4; r5 the rectangle), shrunk to 128x128 on the CPU
 // (sub_82642188) for the HUD's material. Its only caller is sub_8268AD50, called there [V: runs of 2026-11-11].
 #define GAME_HOOK_Texture_CpuCopy sub_8268CB80
+// The HUD component's shrink of that 480x480 image (r4) into its 128x128 one (r3): sub_82642188(dest, source, 128, 128, 1),
+// called from sub_82E480C8 (return address 0x82E486C0). igImage2 here: u16 width +52, height +54; format +64 (bits per
+// pixel at its +20); memory handle +76, the pixels' address at handle +12, else +4 (sub_824A1BB8). The 128x128 image is
+// 32-bit ARGB, linear, its bottom row first [V: a run of 2026-12-14].
+#define GAME_HOOK_Portrait_Shrink sub_82642188
+#define GAME_PORTRAIT_SHRINK_RETURN 0x82E486C0
 
 // The XDK's resource lock (runtime/d3d/resource_lock.cpp): (resource, ..., address, ..., flags in r8) -> the CPU address;
 // with D3DLOCK_READONLY (0x10) it returns 0xC0000000 + the physical address (the cached view, `addis r25, r11, -0x4000` at

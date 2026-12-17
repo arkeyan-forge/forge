@@ -42,6 +42,8 @@ namespace
         uint64_t repairRequests = 0, repairChunks = 0, dataChunks = 0;
         std::atomic<uint64_t> time{ 2000 };
         std::array<std::atomic<bool>, 2> healthy{ true, true };
+        // Rewrites what the host sends, under the lock (a forged host): false drops the packet.
+        std::function<bool(netplay::Datagram&)> rewriteHost;
     };
     class Wire : public netplay::Transport
     {
@@ -71,6 +73,8 @@ namespace
             netplay::Datagram packet{};
             packet.size = uint16_t(bytes.size());
             std::copy(bytes.begin(), bytes.end(), packet.bytes.begin());
+            if (m_seat == 0 && m_link.rewriteHost && !m_link.rewriteHost(packet))
+                return true;
             if (m_link.corrupt && m_link.random() % 7 == 0)
                 packet.bytes[packet.size - 1] ^= 1;
             auto& queue = m_link.queues[1 - m_seat];
@@ -309,6 +313,7 @@ namespace
                 std::copy(value.begin(), value.end(), bytes[index].begin());
             return true;
         }
+        size_t BlockBytes(size_t index) override { return index < bytes.size() ? bytes[index].size() : 0; }
         uint64_t TotalHash() override
         {
             uint64_t total = netplay::HashSeed;
@@ -323,7 +328,7 @@ namespace
     };
 
     void Repair(bool chaos, size_t differences = 1, bool layout = false, bool badTotal = false, unsigned attempts = 1,
-        bool expire = false, bool stall = false)
+        bool expire = false, bool stall = false, bool shortBlock = false)
     {
         using namespace netplay;
         Link link;
@@ -337,6 +342,9 @@ namespace
                 guestBlocks.bytes[i] = hostBlocks.bytes[i];
             }
         guestBlocks.refuseWrite = badTotal;
+        // The guest's last changed block is one byte shorter than the host's: the whole repair must be refused.
+        if (shortBlock)
+            guestBlocks.bytes[differences - 1].pop_back();
         if (layout)
             guestBlocks.blocks.back().heap = Heap::Physical;
         auto host = Config(true), guest = Config(false);
@@ -353,6 +361,7 @@ namespace
         {
             for (size_t i = 0; i < differences; ++i)
                 guestBlocks.bytes[i][0] ^= 0x80;
+            const auto guestBefore = guestBlocks.bytes;
             const auto hostHash = hostBlocks.TotalHash(), guestHash = guestBlocks.TotalHash();
             auto advance = [&](Session& session, size_t seat) {
                 InputFrame pads;
@@ -386,7 +395,8 @@ namespace
             }
             c.join();
             d.join();
-            const bool failed = layout || differences > 64 || badTotal || (attempt == 2 && !expire) || stall;
+            const bool failed =
+                layout || differences > 64 || badTotal || (attempt == 2 && !expire) || stall || shortBlock;
             Check(repaired[0] == !failed && repaired[1] == !failed, "both peers agree on repair outcome");
             if (failed)
             {
@@ -397,6 +407,7 @@ namespace
                     InputFrame pads;
                     Check(session->Exchange(frame, Pad(frame, 0), pads), "failed repair releases frame barrier");
                 }
+                Check(!shortBlock || guestBlocks.bytes == guestBefore, "refused repair leaves memory as it was");
                 break;
             }
             Check(first.Stats().resyncs == attempt + 1 && second.Stats().resyncs == attempt + 1,
@@ -425,6 +436,155 @@ namespace
         {
             std::lock_guard lock(link.mutex);
             Check(link.repairRequests > 0 && link.repairChunks > 0, "repair uses requested chunks");
+        }
+    }
+
+    // A host with the session key that sends a repair stream of its own: each of its BlockData chunks is replaced by
+    // the same chunk of `forged` (past its end, dropped). Every malformed stream must end the session as a desync
+    // before the joiner writes a byte.
+    void ForgedRepair(const char* what, const std::vector<uint8_t>& forged, uint32_t changeTotalAt = UINT32_MAX)
+    {
+        using namespace netplay;
+        Link link;
+        // Blocks 0 and 1 differ, so the real stream (4 + 2 * (8 + 4097) bytes, 9 chunks) is at least as long as
+        // every forged one; block 2 has a size of its own.
+        Blocks hostBlocks(3);
+        hostBlocks.bytes[2].resize(100);
+        Blocks guestBlocks = hostBlocks;
+        guestBlocks.bytes[0][0] ^= 0x80;
+        guestBlocks.bytes[1][0] ^= 0x80;
+        const auto guestBefore = guestBlocks.bytes;
+        auto host = Config(true), guest = Config(false);
+        std::atomic<uint64_t> time{ 2000 };
+        host.now = guest.now = [&] { return time.load(); };
+        host.timeoutMs = guest.timeoutMs = 100000;
+        host.blocks = &hostBlocks;
+        guest.blocks = &guestBlocks;
+        const auto key = SessionKey(PasswordKey(host.password), host.hello.nonce, guest.hello.nonce);
+        link.rewriteHost = [&](Datagram& datagram) {
+            Packet packet;
+            uint64_t dropped = 0;
+            if (!DecodePacket(datagram.View(), key, packet, dropped, nullptr, Cipher::FromHost) ||
+                packet.type != PacketType::BlockData)
+                return true;
+            const uint64_t offset = uint64_t(packet.chunk.index) * RepairChunkBytes;
+            if (offset >= forged.size())
+                return false;
+            packet.chunk.total = uint32_t(forged.size()) + (packet.chunk.index == changeTotalAt ? RepairChunkBytes : 0);
+            packet.chunk.size = uint16_t(std::min(uint64_t(RepairChunkBytes), forged.size() - offset));
+            std::copy_n(forged.begin() + ptrdiff_t(offset), packet.chunk.size, packet.chunk.bytes.begin());
+            return EncodePacket(packet, key, datagram, Cipher::FromHost);
+        };
+        const uint64_t hashes[2] = { hostBlocks.TotalHash(), guestBlocks.TotalHash() };
+        Session first(host, std::make_unique<Wire>(link, 0));
+        Session second(guest, std::make_unique<Wire>(link, 1));
+        Check(first.WaitReady() && second.WaitReady(), "forged repair: ready");
+        std::array<bool, 2> repaired{ true, true };
+        const auto check = [&](Session& session, size_t seat) {
+            InputFrame pads;
+            for (uint64_t f = 0; f < 30; ++f)
+                Check(session.Exchange(f, Pad(f, seat), pads), "forged repair: frames advance");
+            repaired[seat] = session.CheckHash(30, hashes[seat]);
+        };
+        std::thread a([&] { check(first, 0); });
+        std::thread b([&] { check(second, 1); });
+        a.join();
+        b.join();
+        if (repaired[0] || repaired[1] || second.Failure().reason != EndReason::Desync ||
+            guestBlocks.bytes != guestBefore)
+        {
+            fprintf(stderr, "forged repair: %s\n", what);
+            Check(false, "a forged repair stream ends in a desync and leaves the joiner's memory as it was");
+        }
+    }
+    // A repair stream as the host builds it: the count, then each block's index, size and bytes.
+    std::vector<uint8_t> RepairStreamOf(
+        uint32_t count, std::initializer_list<std::pair<uint32_t, uint32_t>> blocks, size_t trailing = 0)
+    {
+        std::vector<uint8_t> bytes;
+        const auto put = [&](uint32_t value) {
+            for (int i = 0; i < 4; ++i)
+                bytes.push_back(uint8_t(value >> (8 * i)));
+        };
+        put(count);
+        for (const auto& [index, size] : blocks)
+        {
+            put(index);
+            put(size);
+            bytes.insert(bytes.end(), size, 0x5A);
+        }
+        bytes.insert(bytes.end(), trailing, 0);
+        return bytes;
+    }
+    void ForgedRepairs()
+    {
+        ForgedRepair("more blocks than a repair allows", RepairStreamOf(netplay::MaxRepairBlocks + 1, {}));
+        ForgedRepair("an index past the last block", RepairStreamOf(1, { { 3, 100 } }));
+        ForgedRepair("the same index twice", RepairStreamOf(2, { { 0, 4097 }, { 0, 4097 } }));
+        ForgedRepair("indexes going down", RepairStreamOf(2, { { 1, 4097 }, { 0, 4097 } }));
+        ForgedRepair("a block one byte longer", RepairStreamOf(1, { { 0, 4098 } }));
+        ForgedRepair("a block one byte shorter", RepairStreamOf(1, { { 0, 4096 } }));
+        ForgedRepair("the size of another block", RepairStreamOf(1, { { 0, 100 } }));
+        ForgedRepair("an empty block", RepairStreamOf(1, { { 2, 0 } }));
+        ForgedRepair("bytes after the last block", RepairStreamOf(1, { { 0, 4097 } }, 1));
+        ForgedRepair("a count with no blocks after it", RepairStreamOf(1, {}));
+        ForgedRepair("a total that changes mid-stream", RepairStreamOf(1, { { 0, 4097 } }), 1);
+    }
+
+    // What no repair can put back ends the session at once: a host-side state (digest) that differs, memory equal or not,
+    // and memory that differs again at the checkpoint after a repair. Neither game shows "Back in sync".
+    void UnrepairableDesync(bool digest, bool memoryToo)
+    {
+        using namespace netplay;
+        Link link;
+        Blocks hostBlocks(80), guestBlocks = hostBlocks;
+        auto host = Config(true), guest = Config(false);
+        std::atomic<uint64_t> time{ 2000 };
+        host.now = guest.now = [&] { return time.load(); };
+        host.timeoutMs = guest.timeoutMs = 100000;
+        host.blocks = &hostBlocks;
+        guest.blocks = &guestBlocks;
+        Session first(host, std::make_unique<Wire>(link, 0));
+        Session second(guest, std::make_unique<Wire>(link, 1));
+        Check(first.WaitReady() && second.WaitReady(), "unrepairable: ready");
+        uint64_t frame = 0;
+        // checkpoint: true when both sides passed it.
+        const auto checkpoint = [&](uint64_t guestDigest) {
+            std::array<bool, 2> passed{};
+            std::thread a([&] {
+                InputFrame pads;
+                for (uint64_t f = frame; f < frame + 30; ++f)
+                    Check(first.Exchange(f, Pad(f, 0), pads), "unrepairable: frames advance");
+                passed[0] = first.CheckHash(frame + 30, hostBlocks.TotalHash(), 5);
+            });
+            std::thread b([&] {
+                InputFrame pads;
+                for (uint64_t f = frame; f < frame + 30; ++f)
+                    Check(second.Exchange(f, Pad(f, 1), pads), "unrepairable: frames advance");
+                passed[1] = second.CheckHash(frame + 30, guestBlocks.TotalHash(), guestDigest);
+            });
+            a.join();
+            b.join();
+            frame += 30;
+            Check(passed[0] == passed[1], "unrepairable: both sides agree");
+            return passed[0];
+        };
+        if (memoryToo)
+            guestBlocks.bytes[3][0] ^= 0x80;
+        if (!digest)
+        {
+            Check(checkpoint(5), "unrepairable: the first difference is repaired");
+            Check(first.Stats().resyncs == 1 && hostBlocks.bytes == guestBlocks.bytes, "unrepairable: repaired once");
+            guestBlocks.bytes[7][0] ^= 0x80; // the same cause, still at work after the repair
+        }
+        Check(!checkpoint(digest ? 6 : 5), "unrepairable: the checkpoint fails");
+        for (auto* session : { &first, &second })
+        {
+            const auto failure = session->Failure();
+            Check(failure.reason == EndReason::Desync && failure.frame == frame && session->ContinuingSolo(),
+                "unrepairable: the session ends with a desync, both play on alone");
+            Check(session->Stats().resyncs == (digest ? 0u : 1u) && !session->Stats().repairing,
+                "unrepairable: no repair is tried");
         }
     }
 
@@ -1679,6 +1839,11 @@ int main()
     Repair(false, 1, false, false, 3);
     Repair(false, 1, false, false, 3, true);
     Repair(false, 64, false, false, 1, false, true);
+    Repair(false, 2, false, false, 1, false, false, true);
+    UnrepairableDesync(true, false);
+    UnrepairableDesync(true, true);
+    UnrepairableDesync(false, true);
+    ForgedRepairs();
     std::string endpointHost;
     uint16_t port = 0;
     for (const auto text : { "127.0.0.1:47640", "[::1]:47640", "localhost:47640" })

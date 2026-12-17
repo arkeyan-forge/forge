@@ -55,6 +55,7 @@ case $layout_record/${KIT_HEADERS_FROM_PRIVATE:-0} in
 esac
 # The public build dependencies (llvm-mingw, FFmpeg and its source); a folder outside the checkout too.
 deps=${KIT_DEPS:-$root/private}
+. tools/pins.env
 # KIT_CCACHE=1: every compile goes through ccache, its cache in KIT_CCACHE_DIR (default $KIT_DEPS/ccache). The key holds
 # the flags, and with them the checkout's path (-ffile-prefix-map): only a checkout at the same path hits.
 case ${KIT_CCACHE:-0} in
@@ -332,7 +333,7 @@ LIST
         cp /opt/zig/LICENSE "$c/zig-MIT.txt"
         cp /opt/zig/lib/libcxx/LICENSE.TXT "$c/llvm-libcxx-LICENSE.TXT"
     else
-        cp "${LLVM_MINGW_ROOT:-$deps/toolchains/llvm-mingw-20260922-ucrt-macos-universal}/LICENSE.TXT" "$c/llvm-mingw-LICENSE.TXT"
+        cp "${LLVM_MINGW_ROOT:-$deps/toolchains/llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal}/LICENSE.TXT" "$c/llvm-mingw-LICENSE.TXT"
     fi
 
     {
@@ -344,7 +345,11 @@ LIST
         # (runtime/guest_layout.h, GuestLayoutVersion).
         [ $layout_record = OFF ] || echo "kit_format=2"
         [ $layout_record = OFF ] || echo "layout_record=$(sed -n 's/.*GuestLayoutVersion = \([0-9]*\);/\1/p' runtime/guest_layout.h)"
-        if [ "$3" = linux-x64 ]; then echo "zig=$zig_version"; else echo "llvm_mingw=20260922"; fi
+        # The compiler that built the kit, as it names itself; zig= and llvm_mingw= are the one the player's build must use.
+        if [ "$3" = windows-x64 ]; then cxx=$LLVM_MINGW_ROOT/bin/x86_64-w64-mingw32-clang++; else cxx=${CXX:-c++}; fi
+        echo "compiler=$($cxx --version | head -1)"
+        if [ "$3" = linux-x64 ]; then echo "zig=$zig_version"; fi
+        if [ "$3" = windows-x64 ]; then echo "llvm_mingw=20260922"; fi
         for g in $games; do
             echo "game_version.$g=$(sed -n 's/^version=//p' games/$g/game.txt)"
             if [ $layout_record = OFF ]; then
@@ -403,8 +408,7 @@ finish() { # <kit dir> <windows|macos|linux>
         echo "error: game data in $kit" >&2
         exit 1
     fi
-    rm -f "$kit.zip"
-    (cd "$(dirname "$kit")" && COPYFILE_DISABLE=1 zip -qr -X "$(basename "$kit").zip" "$(basename "$kit")")
+    tools/kit_zip.sh "$kit"
     echo "$kit: $(du -sh "$kit" | cut -f1), $(basename "$kit").zip $(du -h "$kit.zip" | cut -f1)"
 }
 
@@ -442,7 +446,7 @@ fi
 for platform in $platforms; do
     case "$platform" in
     windows)
-        LLVM_MINGW_ROOT=${LLVM_MINGW_ROOT:-$deps/toolchains/llvm-mingw-20260922-ucrt-macos-universal}
+        LLVM_MINGW_ROOT=${LLVM_MINGW_ROOT:-$deps/toolchains/llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal}
         [ -x "$LLVM_MINGW_ROOT/bin/x86_64-w64-mingw32-clang" ] ||
             { echo "error: no llvm-mingw at $LLVM_MINGW_ROOT (tools/build_windows.sh downloads it)" >&2; exit 1; }
         ffmpeg=${FFMPEG_WINDOWS:-$deps/ffmpeg/windows-x64}

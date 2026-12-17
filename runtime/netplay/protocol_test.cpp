@@ -27,7 +27,7 @@ int main()
         0x93 };
     Check(Tag({}, vectorKey) == EmptyTag, "SipHash-2-4-128 empty message vector");
     const auto key = PasswordKey("room");
-    Check(ProtocolVersion == 5, "encrypted packets are protocol version five");
+    Check(ProtocolVersion == 6, "the host-state digest is protocol version six");
     for (auto type :
         { PacketType::BlockList, PacketType::BlockData, PacketType::BlockRequest, PacketType::RepairResult })
     {
@@ -164,6 +164,7 @@ int main()
         packet.count = uint8_t(MaxFramesInFlight);
         packet.hashFrame = 300;
         packet.hash = 1234567;
+        packet.digest = 0xFEDCBA9876543210ull;
         packet.reason = EndReason::Desync;
         for (size_t i = 0; i < packet.pads.size(); ++i)
         {
@@ -177,8 +178,8 @@ int main()
             Check(decoded.count == MaxFramesInFlight &&
                       decoded.pads[MaxFramesInFlight - 1].frame == 70 + MaxFramesInFlight - 1 &&
                       decoded.pads[7].pad.state.thumbLX == -32768 && decoded.hashFrame == 300 &&
-                      decoded.hash == 1234567,
-                "pad and hash fields");
+                      decoded.hash == 1234567 && decoded.digest == 0xFEDCBA9876543210ull,
+                "pad, hash and digest fields");
     }
     packet.type = PacketType::Frames;
     for (bool open : { false, true, false })

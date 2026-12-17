@@ -8,7 +8,7 @@
 
 namespace netplay
 {
-    inline constexpr uint16_t ProtocolVersion = 5;
+    inline constexpr uint16_t ProtocolVersion = 6;
     // 15 frames cover a round trip of about 470 ms at 60 FPS.
     inline constexpr uint32_t MaxInputDelay = 15;
     // Every Frames packet resends the frames the other side has not acknowledged yet. An acknowledgement takes a whole
@@ -110,6 +110,7 @@ namespace netplay
     {
         PacketType type = PacketType::Hello;
         uint64_t sequence = 0, ack = 0, value = 0, hashFrame = 0, hash = 0;
+        uint64_t digest = 0; // Frames: the host-side state at the checkpoint (hashFrame), beside its memory hash
         Hello hello{};
         std::array<FramePad, MaxFramesInFlight> pads{};
         uint8_t count = 0;

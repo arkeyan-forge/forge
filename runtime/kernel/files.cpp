@@ -116,6 +116,7 @@ namespace
         std::mutex lock; // guards stream and hostPath
 
         bool OnHost() const { return entry == nullptr; }
+        uint64_t Digest(uint64_t hash) const override { return netplay::Mix(netplay::Mix(hash, position), listed); }
 
         // Puts the temporary in place of the save (save_backup.h): synced, the previous version kept as a backup, then
         // renamed. The old save stays byte for byte as it was when anything fails, and the new one is kept aside.
@@ -133,11 +134,11 @@ namespace
                 return;
             }
             savebackup::Commit commit = savebackup::CommitFile(tempPath, hostPath, savebackup::Root(ARKEYAN_GAME_ID));
-            if (!commit.ok)
+            if (!commit.error.empty())
             {
                 fprintf(stderr, "[saves] %s: %s\n", path.c_str(), commit.error.c_str());
             }
-            else if (commit.backedUp)
+            if (commit.ok && commit.backedUp)
             {
                 fprintf(stderr, "[saves] backup %s\n", commit.backupStamp.c_str());
             }
@@ -462,15 +463,12 @@ namespace
         {
             // A save is written through a temporary in its own folder, synced and renamed over the old file when the
             // handle closes: a write that is interrupted leaves the old save untouched (save_backup.h).
-            fs::path temp = savebackup::TempPath(path);
-            if (truncate || !exists)
+            const fs::path temp = savebackup::CreateTemp(path);
+            if (temp.empty())
+                return StatusAccessDenied;
+            if (exists && !truncate && !savebackup::CopyFileAtomic(path, temp))
             {
-                std::ofstream create(temp, std::ios::binary | std::ios::trunc);
-                if (!create)
-                    return StatusAccessDenied;
-            }
-            else if (!savebackup::CopyFileAtomic(path, temp))
-            {
+                fs::remove(temp, error);
                 return StatusAccessDenied;
             }
             file.tempPath = temp;

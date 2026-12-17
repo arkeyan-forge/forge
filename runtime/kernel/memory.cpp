@@ -83,6 +83,8 @@ uint32_t PhysicalAlloc(uint32_t size, uint32_t alignment, uint32_t window, uint3
 
     std::lock_guard lock(g_windowMutex);
     g_physicalWindows[physical] = window;
+    // The heap counted the block before its window was known: a plan made in between left it out.
+    g_allocationChanges.fetch_add(1, std::memory_order_release);
     return window | physical;
 }
 

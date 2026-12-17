@@ -19,15 +19,6 @@
 #include "host/portal.h"
 #include "host/toybox/model.h"
 #include <imgui.h>
-#ifdef __APPLE__
-#include <mach/mach.h>
-#elif defined(_WIN32)
-#include <windows.h>
-#include <psapi.h>
-#else
-#include <fcntl.h>
-#include <unistd.h>
-#endif
 
 namespace
 {
@@ -66,46 +57,6 @@ namespace
 
     // The Full screen's cost: the measurement (frame_stats.h) and the panels, logged every ten seconds while it shows.
     uint64_t g_panelNs = 0, g_costWindow = 0, g_costMeasureBefore = 0, g_costPanelBefore = 0, g_costFramesBefore = 0;
-
-    uint64_t DebugResidentBytes(bool& known)
-    {
-        known = false;
-#ifdef __APPLE__
-        mach_task_basic_info_data_t info{};
-        mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
-        if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, reinterpret_cast<task_info_t>(&info), &count) ==
-            KERN_SUCCESS)
-        {
-            known = true;
-            return info.resident_size;
-        }
-#elif defined(_WIN32)
-#if !defined(PLUME_D3D12_COREWINDOW)
-        PROCESS_MEMORY_COUNTERS info{};
-        if (GetProcessMemoryInfo(GetCurrentProcess(), &info, sizeof(info)))
-        {
-            known = true;
-            return info.WorkingSetSize;
-        }
-#endif
-#else
-        int fd = open("/proc/self/statm", O_RDONLY | O_CLOEXEC);
-        if (fd >= 0)
-        {
-            char text[128]{};
-            ssize_t size = read(fd, text, sizeof(text) - 1);
-            close(fd);
-            unsigned long long pages = 0, resident = 0;
-            long pageSize = sysconf(_SC_PAGESIZE);
-            if (size > 0 && pageSize > 0 && sscanf(text, "%llu %llu", &pages, &resident) == 2)
-            {
-                known = true;
-                return resident * uint64_t(pageSize);
-            }
-        }
-#endif
-        return 0;
-    }
 
     const char* Words(const char* english, const char* french) { return toybox::L(english, french); }
 
@@ -361,7 +312,7 @@ namespace
         snprintf(value, sizeof(value), "%s %s %s", used, Words("of", "sur"), total);
         right.Add(Group::Machine, Words("GPU memory", "mémoire GPU"), value);
         bool residentKnown;
-        uint64_t resident = DebugResidentBytes(residentKnown);
+        uint64_t resident = machine::ReadResident(residentKnown);
         Bytes(used, sizeof(used), resident, residentKnown);
         snprintf(value, sizeof(value), "%s %s", Words("game", "jeu"), used);
         right.Add(Group::Machine, "RAM", value);
@@ -571,7 +522,7 @@ namespace
         snprintf(value, sizeof(value), "%s %s %s", used, Words("of", "sur"), total);
         right.Add(Group::Machine, Words("GPU memory", "mémoire GPU"), value);
         bool residentKnown;
-        uint64_t resident = DebugResidentBytes(residentKnown);
+        uint64_t resident = machine::ReadResident(residentKnown);
         char game[32], systemUsed[32], systemTotal[32];
         Bytes(game, sizeof(game), resident, residentKnown);
         Bytes(systemUsed, sizeof(systemUsed), system.ramUsed, system.ramKnown);

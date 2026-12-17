@@ -1,4 +1,6 @@
 #include "process.h"
+#include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <thread>
 
@@ -17,10 +19,38 @@
 extern char** environ;
 #endif
 
-#ifdef _WIN32
-static unsigned long g_startError = 0;
+// Per thread: the compile workers each run their own children.
+static thread_local unsigned long g_startError = 0;
 
 unsigned long RunStartError() { return g_startError; }
+
+static int StartFailed(unsigned long error)
+{
+    g_startError = error;
+    return -1;
+}
+
+#ifdef _WIN32
+namespace
+{
+    struct OwnedHandle
+    {
+        HANDLE handle = nullptr;
+        explicit OwnedHandle(HANDLE value) : handle(value) {}
+        OwnedHandle(const OwnedHandle&) = delete;
+        OwnedHandle& operator=(const OwnedHandle&) = delete;
+        ~OwnedHandle() { Close(); }
+        bool Valid() const { return handle != nullptr && handle != INVALID_HANDLE_VALUE; }
+        void Close()
+        {
+            if (Valid())
+                CloseHandle(handle);
+            handle = nullptr;
+        }
+    };
+} // namespace
+
+void StopChildrenOnSignal() {}
 
 static std::wstring Widen(const std::string& text)
 {
@@ -77,74 +107,103 @@ static void AppendQuoted(std::wstring& line, const std::wstring& arg)
 
 int Run(const std::vector<std::string>& args, const RunOptions& options)
 {
+    g_startError = 0;
+    // No modal error box with no one to answer it: a bad program would block CreateProcessW, a child's missing DLL or
+    // crash would block the child (they inherit this mode).
+    SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
     std::wstring commandLine;
     for (const std::string& arg : args)
         AppendQuoted(commandLine, Widen(arg));
 
     SECURITY_ATTRIBUTES inherit{ sizeof(inherit), nullptr, TRUE };
-    HANDLE output = CreateFileW(options.log.empty() ? L"NUL" : options.log.wstring().c_str(), GENERIC_WRITE,
-        FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    HANDLE input =
-        CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr);
+    OwnedHandle output(CreateFileW(options.log.empty() ? L"NUL" : options.log.wstring().c_str(), GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
+    if (!output.Valid())
+        return StartFailed(GetLastError());
+    OwnedHandle input(
+        CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &inherit, OPEN_EXISTING, 0, nullptr));
+    if (!input.Valid())
+        return StartFailed(GetLastError());
 
     // Only these two handles are inherited: children started at the same time by other threads must not keep this
     // child's log open (it could not be deleted afterwards).
-    HANDLE inherited[2] = { input, output };
+    HANDLE inherited[2] = { input.handle, output.handle };
     SIZE_T attributesSize = 0;
     InitializeProcThreadAttributeList(nullptr, 1, 0, &attributesSize);
     std::vector<char> attributes(attributesSize);
     auto* attributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(attributes.data());
-    InitializeProcThreadAttributeList(attributeList, 1, 0, &attributesSize);
-    UpdateProcThreadAttribute(
-        attributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited, sizeof(inherited), nullptr, nullptr);
+    if (!InitializeProcThreadAttributeList(attributeList, 1, 0, &attributesSize))
+        return StartFailed(GetLastError());
 
     STARTUPINFOEXW startup{};
     startup.StartupInfo.cb = sizeof(startup);
     startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
-    startup.StartupInfo.hStdInput = input;
-    startup.StartupInfo.hStdOutput = output;
-    startup.StartupInfo.hStdError = output;
+    startup.StartupInfo.hStdInput = input.handle;
+    startup.StartupInfo.hStdOutput = output.handle;
+    startup.StartupInfo.hStdError = output.handle;
     startup.lpAttributeList = attributeList;
     PROCESS_INFORMATION process{};
     std::wstring cwd = options.cwd.empty() ? std::wstring() : options.cwd.wstring();
-    BOOL started = CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, TRUE,
-        CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT, nullptr, cwd.empty() ? nullptr : cwd.c_str(),
-        &startup.StartupInfo, &process);
+    // Suspended until it is in its job, so nothing it starts escapes the job.
+    BOOL started = UpdateProcThreadAttribute(attributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherited,
+                       sizeof(inherited), nullptr, nullptr) &&
+                   CreateProcessW(nullptr, commandLine.data(), nullptr, nullptr, TRUE,
+                       CREATE_NO_WINDOW | CREATE_SUSPENDED | EXTENDED_STARTUPINFO_PRESENT, nullptr,
+                       cwd.empty() ? nullptr : cwd.c_str(), &startup.StartupInfo, &process);
+    DWORD startError = started ? 0 : GetLastError();
     DeleteProcThreadAttributeList(attributeList);
-    CloseHandle(output);
-    CloseHandle(input);
+    output.Close();
+    input.Close();
     if (!started)
-    {
-        g_startError = GetLastError();
-        return -1;
-    }
-    g_startError = 0;
-    CloseHandle(process.hThread);
+        return StartFailed(startError);
+    OwnedHandle child(process.hProcess);
+    OwnedHandle thread(process.hThread);
 
-    int result = 0;
+    // The child and every process it starts, in a job of its own (inside the launcher's: nested jobs, Windows 8);
+    // closing it at the end ends whatever is left. Without one, a stop ends the child alone.
+    OwnedHandle job(CreateJobObjectW(nullptr, nullptr));
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (job.Valid() &&
+        !(SetInformationJobObject(job.handle, JobObjectExtendedLimitInformation, &limits, sizeof(limits)) &&
+            AssignProcessToJobObject(job.handle, child.handle)))
+        job.Close();
+    auto kill = [&] { return job.Valid() ? TerminateJobObject(job.handle, 1) : TerminateProcess(child.handle, 1); };
+    if (ResumeThread(thread.handle) == DWORD(-1))
+    {
+        DWORD error = GetLastError();
+        kill();
+        return StartFailed(error);
+    }
+    thread.Close();
+
     auto start = std::chrono::steady_clock::now();
     while (true)
     {
-        if (WaitForSingleObject(process.hProcess, 500) == WAIT_OBJECT_0)
+        DWORD waited = WaitForSingleObject(child.handle, 500);
+        if (waited == WAIT_OBJECT_0)
         {
             DWORD code = 0;
-            GetExitCodeProcess(process.hProcess, &code);
-            result = int(code);
-            break;
+            if (!GetExitCodeProcess(child.handle, &code))
+                return StartFailed(GetLastError());
+            return int(code);
+        }
+        if (waited == WAIT_FAILED)
+        {
+            DWORD error = GetLastError();
+            kill();
+            return StartFailed(error);
         }
         bool timedOut = options.timeoutSeconds > 0 &&
                         std::chrono::steady_clock::now() - start > std::chrono::seconds(options.timeoutSeconds);
         bool stop = !timedOut && options.poll && options.poll();
         if (timedOut || stop)
         {
-            TerminateProcess(process.hProcess, 1);
-            WaitForSingleObject(process.hProcess, INFINITE);
-            result = timedOut ? -2 : -3;
-            break;
+            if (kill()) // a kill that failed is not waited for (the job's close still ends it)
+                WaitForSingleObject(child.handle, INFINITE);
+            return timedOut ? -2 : -3;
         }
     }
-    CloseHandle(process.hProcess);
-    return result;
 }
 
 void SetEnv(const char* name, const std::string& value)
@@ -191,72 +250,158 @@ std::string Slashes(const fs::path& path)
     return text;
 }
 #else
+// The process group of each running child (each leads its own), for the stop signals' handler: lock-free atomics only.
+static std::atomic<pid_t> g_groups[256];
+static_assert(std::atomic<pid_t>::is_always_lock_free);
+
+static void StopChildrenAndExit(int signal)
+{
+    for (std::atomic<pid_t>& group : g_groups)
+        if (pid_t pid = group.load(); pid > 0)
+            kill(-pid, SIGKILL);
+    _exit(128 + signal);
+}
+
+void StopChildrenOnSignal()
+{
+    struct sigaction action{};
+    action.sa_handler = StopChildrenAndExit;
+    sigemptyset(&action.sa_mask);
+    for (int signal : { SIGTERM, SIGINT, SIGHUP })
+        sigaction(signal, &action, nullptr);
+}
+
+namespace
+{
+    // shortcut: a signal between the child's start and this misses that child (a few microseconds); a full table too.
+    struct TrackedGroup
+    {
+        std::atomic<pid_t>* slot = nullptr;
+        explicit TrackedGroup(pid_t pid)
+        {
+            for (std::atomic<pid_t>& group : g_groups)
+                if (pid_t free = 0; group.compare_exchange_strong(free, pid))
+                {
+                    slot = &group;
+                    return;
+                }
+        }
+        TrackedGroup(const TrackedGroup&) = delete;
+        TrackedGroup& operator=(const TrackedGroup&) = delete;
+        ~TrackedGroup()
+        {
+            if (slot != nullptr)
+                slot->store(0);
+        }
+    };
+} // namespace
+
+// The child leads a process group of its own; returns 0 or the error that kept it from starting.
 #if defined(__ANDROID__) && __ANDROID_API__ < 34
 // Bionic has the posix_spawn chdir action from Android 14 only: older systems fork. The child calls only
-// async-signal-safe functions before exec (other threads may hold locks at the fork).
-pid_t SpawnInFolder(const std::vector<char*>& argv, const std::string& log, const std::string& cwd)
+// async-signal-safe functions before exec (other threads may hold locks at the fork); a setup or exec failure comes back
+// through the pipe, which the exec closes.
+static int Spawn(std::vector<char*>& argv, const std::string& log, const fs::path& cwd, pid_t* pid)
 {
-    pid_t pid = fork();
-    if (pid != 0)
-        return pid;
-    int in = open("/dev/null", O_RDONLY);
-    int out = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (in < 0 || out < 0 || dup2(in, 0) < 0 || dup2(out, 1) < 0 || dup2(out, 2) < 0 ||
-        (!cwd.empty() && chdir(cwd.c_str()) != 0))
+    int report[2];
+    if (pipe2(report, O_CLOEXEC) != 0)
+        return errno;
+    const std::string folder = cwd.string();
+    *pid = fork();
+    if (*pid == 0)
+    {
+        setpgid(0, 0);
+        int in = open("/dev/null", O_RDONLY);
+        int out = open(log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (in >= 0 && out >= 0 && dup2(in, 0) >= 0 && dup2(out, 1) >= 0 && dup2(out, 2) >= 0 &&
+            (folder.empty() || chdir(folder.c_str()) == 0))
+            execve(argv[0], argv.data(), environ);
+        int error = errno;
+        (void)!write(report[1], &error, sizeof(error));
         _exit(127);
-    execve(argv[0], argv.data(), environ);
-    _exit(127);
+    }
+    int error = *pid < 0 ? errno : 0;
+    close(report[1]);
+    if (*pid > 0)
+    {
+        ssize_t got = 0;
+        while ((got = read(report[0], &error, sizeof(error))) < 0 && errno == EINTR)
+        {}
+        if (got == ssize_t(sizeof(error)))
+            while (waitpid(*pid, nullptr, 0) < 0 && errno == EINTR)
+            {}
+        else
+            error = 0;
+    }
+    close(report[0]);
+    return error;
+}
+#else
+static int Spawn(std::vector<char*>& argv, const std::string& log, const fs::path& cwd, pid_t* pid)
+{
+    posix_spawn_file_actions_t actions;
+    if (int error = posix_spawn_file_actions_init(&actions); error != 0)
+        return error;
+    posix_spawnattr_t attributes;
+    int error = posix_spawnattr_init(&attributes);
+    if (error != 0)
+    {
+        posix_spawn_file_actions_destroy(&actions);
+        return error;
+    }
+    error = posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETPGROUP); // group 0: the child's own
+    if (error == 0)
+        error = posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
+    if (error == 0)
+        error = posix_spawn_file_actions_addopen(&actions, 1, log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (error == 0)
+        error = posix_spawn_file_actions_adddup2(&actions, 1, 2);
+    if (error == 0 && !cwd.empty())
+    {
+        // macOS 26 replaced the _np call with the POSIX one; older systems (the kit's minimum) only have the _np one.
+#if defined(__APPLE__) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000
+        error = posix_spawn_file_actions_addchdir(&actions, cwd.c_str());
+#else
+        error = posix_spawn_file_actions_addchdir_np(&actions, cwd.c_str());
+#endif
+    }
+    if (error == 0)
+        error = posix_spawnp(pid, argv[0], &actions, &attributes, argv.data(), environ);
+    posix_spawnattr_destroy(&attributes);
+    posix_spawn_file_actions_destroy(&actions);
+    return error;
 }
 #endif
 
 int Run(const std::vector<std::string>& args, const RunOptions& options)
 {
-#if defined(__ANDROID__) && __ANDROID_API__ < 34
-    std::vector<char*> childArgv;
-    for (const std::string& arg : args)
-        childArgv.push_back(const_cast<char*>(arg.c_str()));
-    childArgv.push_back(nullptr);
-    pid_t pid =
-        SpawnInFolder(childArgv, options.log.empty() ? "/dev/null" : options.log.string(), options.cwd.string());
-    if (pid < 0)
-        return -1;
-#else
-    posix_spawn_file_actions_t actions;
-    posix_spawn_file_actions_init(&actions);
-    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0);
-    std::string log = options.log.empty() ? "/dev/null" : options.log.string();
-    posix_spawn_file_actions_addopen(&actions, 1, log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    posix_spawn_file_actions_adddup2(&actions, 1, 2);
-    if (!options.cwd.empty())
-    {
-        // macOS 26 replaced the _np call with the POSIX one; older systems (the kit's minimum) only have the _np one.
-#if defined(__APPLE__) && __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000
-        posix_spawn_file_actions_addchdir(&actions, options.cwd.c_str());
-#else
-        posix_spawn_file_actions_addchdir_np(&actions, options.cwd.c_str());
-#endif
-    }
+    g_startError = 0;
     std::vector<char*> argv;
     for (const std::string& arg : args)
         argv.push_back(const_cast<char*>(arg.c_str()));
     argv.push_back(nullptr);
     pid_t pid = 0;
-    int error = posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), environ);
-    posix_spawn_file_actions_destroy(&actions);
-    if (error != 0)
-        return -1;
-#endif
+    if (int error = Spawn(argv, options.log.empty() ? "/dev/null" : options.log.string(), options.cwd, &pid);
+        error != 0)
+        return StartFailed(error);
+    TrackedGroup tracked(pid);
 
     auto start = std::chrono::steady_clock::now();
     int ticks = 0;
     while (true)
     {
         int status = 0;
-        pid_t done = waitpid(pid, &status, WNOHANG);
+        pid_t done = 0;
+        while ((done = waitpid(pid, &status, WNOHANG)) < 0 && errno == EINTR)
+        {}
         if (done == pid)
             return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
         if (done < 0)
-            return -1;
+        {
+            int error = errno;
+            kill(-pid, SIGKILL);
+            return StartFailed(error);
+        }
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
         if (++ticks % 25 != 0)
             continue;
@@ -265,14 +410,13 @@ int Run(const std::vector<std::string>& args, const RunOptions& options)
         bool stop = !timedOut && options.poll && options.poll();
         if (timedOut || stop)
         {
-            kill(pid, SIGKILL); // our own child only
-            waitpid(pid, &status, 0);
+            kill(-pid, SIGKILL); // its group: what it started too
+            while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+            {}
             return timedOut ? -2 : -3;
         }
     }
 }
-
-unsigned long RunStartError() { return 0; }
 
 void SetEnv(const char* name, const std::string& value)
 {

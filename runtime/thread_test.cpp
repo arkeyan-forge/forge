@@ -144,6 +144,31 @@ int main()
         CHECK(CloseHandle(handle) && found); // the destructor ran after the lock was released
         CHECK(!CloseHandle(handle) && CloseHandle(other));
     }
+    // netplay's checkpoint: equal tables give equal digests, and each object's own state is in it.
+    {
+        auto event = std::make_shared<Event>(false, false);
+        const uint32_t handle = CreateHandle(event);
+        const uint64_t before = DigestKernelObjects(1);
+        CHECK(DigestKernelObjects(1) == before);
+        {
+            std::lock_guard lock(g_kernelLock);
+            event->signaled = true;
+        }
+        CHECK(DigestKernelObjects(1) != before);
+        {
+            std::lock_guard lock(g_kernelLock);
+            event->signaled = false;
+        }
+        CHECK(DigestKernelObjects(1) == before);
+        event->waiters = 1;
+        event->Pulse();
+        CHECK(event->Digest(1) != Event(false, false).Digest(1));
+        CHECK(Semaphore(1, 4).Digest(1) != Semaphore(2, 4).Digest(1));
+        Mutant owned;
+        owned.Acquire(0x1000);
+        CHECK(owned.Digest(1) != Mutant().Digest(1));
+        CHECK(CloseHandle(handle) && DigestKernelObjects(1) != before);
+    }
     const uint32_t start = PPC_CODE_BASE, exit = PPC_CODE_BASE + 4, apc = PPC_CODE_BASE + 8, waits = PPC_CODE_BASE + 12;
     PPC_LOOKUP_FUNC(g_memory.base, start) = Start;
     PPC_LOOKUP_FUNC(g_memory.base, exit) = Exit;

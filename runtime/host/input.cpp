@@ -54,6 +54,8 @@ namespace
             { "right", Button::DpadRight },
             { "lb", Button::LeftShoulder },
             { "rb", Button::RightShoulder },
+            { "ls", Button::LeftThumb },
+            { "rs", Button::RightThumb },
         };
         for (const auto& [text, button] : names)
         {
@@ -107,8 +109,9 @@ bool GamepadConnected(int user)
 }
 
 // ARKEYAN_PRESS_FILE=<file>: lines appended to it while the game runs are presses made at once, "<button>[:<hold seconds>]"
-// for the first controller, "2 <button>[:<hold>]" for the second (an unattended run steered from outside, by looking
-// at the frames it writes; the same names as ARKEYAN_PRESS). A "quit" line closes the game (PressFileQuit).
+// for the first controller, "2 <button>[:<hold>]" for the second, "3 ..." and "4 ..." for the others (an unattended
+// run steered from outside, by looking at the frames it writes; the same names as ARKEYAN_PRESS). A "quit" line closes
+// the game (PressFileQuit).
 static bool g_pressQuit = false;
 static void ReadPressFile()
 {
@@ -142,9 +145,9 @@ static void ReadPressFile()
         if (!line.empty() && line.back() == '\r') // a file written in text mode on Windows
             line.pop_back();
         int user = 0;
-        if (line.size() > 2 && line[0] == '2' && line[1] == ' ')
+        if (line.size() > 2 && line[0] >= '2' && line[0] < '1' + MaxUsers && line[1] == ' ')
         {
-            user = 1;
+            user = line[0] - '1';
             line.erase(0, 2);
         }
         std::string name = line.substr(0, line.find(':'));

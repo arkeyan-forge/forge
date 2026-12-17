@@ -104,6 +104,10 @@ bool GuestCodeAddress(uint32_t target);
 // outside the code is logged once and not called: r3 = 0, and the result is false.
 bool CallGuest(PPCContext& ctx, uint32_t target);
 
+// The live guest threads by id, for netplay's checkpoint: suspend count, exit, queued APCs and what each waits for (the
+// wait's start time left out: it is the host's clock).
+uint64_t DigestGuestThreads(uint64_t hash);
+
 // The guest threads running now (started, not exited): the debug screen.
 uint32_t GuestThreadsRunning();
 

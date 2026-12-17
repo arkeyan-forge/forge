@@ -94,6 +94,15 @@ namespace
         CHECK(failures.New(1) && !failures.New(1));
         CHECK(failures.New(4) && !failures.New(4));
     }
+
+    // A real toy's seat points to the copies setting only while it is off; a virtual figure's never does.
+    void EditHintChecks()
+    {
+        using toybox::realcopy::EditHint;
+        CHECK(EditHint(true, false));
+        CHECK(!EditHint(true, true));
+        CHECK(!EditHint(false, false) && !EditHint(false, true));
+    }
 }
 
 int main()
@@ -102,6 +111,7 @@ int main()
     QuestionChecks();
     DifferenceChecks();
     FailureChecks();
+    EditHintChecks();
     if (g_failures == 0)
         printf("real copy: all checks passed\n");
     return g_failures == 0 ? 0 : 1;

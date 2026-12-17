@@ -33,6 +33,7 @@ namespace gamemenu
     bool SetAnisotropy(uint32_t) { return false; }
     bool SetVsync(bool) { return false; }
     bool SetSkipIntroMovies(bool) { return false; }
+    bool SetCheat(uint32_t, bool) { return false; }
     bool SetGpuBackend(uint32_t) { return false; }
     bool SetEdgeSmoothing(uint32_t) { return false; }
     bool SetUpscaler(uint32_t) { return false; }

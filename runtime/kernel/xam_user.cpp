@@ -46,13 +46,14 @@ namespace
 const profiles::Profile& profiles::Player(size_t user)
 {
     static const Profile nobody;
-    if (user >= Current().size())
+    if (user >= size_t(MaxUsers))
         return nobody;
-    const Profile& launcher = Current()[user];
+    const Profile& launcher = user < Current().size() ? Current()[user] : nobody;
     if (launcher.signedIn || ((g_signedInByGame.load(std::memory_order_acquire) >> user) & 1) == 0)
         return launcher;
-    static const std::array<Profile, 2> guests = { Guest(0, game::Current().nameAccents),
-        Guest(1, game::Current().nameAccents) };
+    static const std::array<Profile, MaxUsers> guests = { Guest(0, game::Current().nameAccents),
+        Guest(1, game::Current().nameAccents), Guest(2, game::Current().nameAccents),
+        Guest(3, game::Current().nameAccents) };
     return guests[user];
 }
 
@@ -88,8 +89,8 @@ namespace
     bool ProfilePicture(uint32_t userIndex, const profiles::Picture*& picture)
     {
         static std::mutex lock;
-        static profiles::Picture pictures[2];
-        static bool read[2] = {}, decoded[2] = {};
+        static profiles::Picture pictures[MaxUsers];
+        static bool read[MaxUsers] = {}, decoded[MaxUsers] = {};
         std::lock_guard guard(lock);
         if (!read[userIndex])
         {

@@ -1,452 +1,454 @@
-# opcode	samples: every PowerPC opcode the patched translator has a case for, and the samples of
-# ArkeyanXenonRecompTest that execute it, found by decoding their words; "-" is not covered yet.
-# 141 of 449 covered
-add	sample_ctx_funclet
-addc	sample_addc,sample_addc_record
-adde	sample_adde
-addi	sample_ctx_funclet,sample_gather_psq,sample_bctrl,sample_bdnz
-addic	sample_addic,sample_addic_record
-addis	-
-addme	sample_addme
-addze	sample_addze
-and	-
-andc	-
-andi	-
-andis	-
-attn	-
-b	-
-bctr	sample_bctr
-bctrl	sample_bctrl
-bdnz	sample_bdnz
-bdnzf	-
-bdnzt	-
-bdz	-
-bdzf	-
-bdzlr	-
-beq	-
-beqlr	-
-bge	-
-bgelr	-
-bgt	-
-bgtlr	-
-bl	sample_ctx_parent
-ble	-
-blelr	-
-blr	sample_ctx_funclet,sample_ctx_parent,elf,sample_gather_stw,sample_gather_sth,sample_gather_stfs,sample_gather_psq,sample_gather_mr,sample_gather_none,sample_bctr,sample_bctrl,sample_blrl,sample_bdnz
-blrl	sample_blrl
-blt	-
-bltlr	-
-bne	-
-bnectr	-
-bnelr	-
-cctpl	-
-cctpm	-
-clrldi	-
-clrlwi	-
-cmpd	-
-cmpdi	-
-cmpld	-
-cmpldi	-
-cmplw	-
-cmplwi	-
-cmpw	-
-cmpwi	-
-cntlzd	-
-cntlzw	-
-crand	-
-crandc	sample_crandc
-crclr	sample_crclr
-creqv	-
-crmove	-
-crnand	-
-crnor	sample_crnor
-crnot	sample_crnot
-cror	sample_cror
-crorc	-
-crset	sample_crset
-crxor	sample_crxor
-db16cyc	-
-dcbf	-
-dcbi	sample_dcbi
-dcbst	-
-dcbt	-
-dcbtst	-
-dcbz	-
-dcbzl	-
-dcbz_l	sample_dcbz_l
-divd	-
-divdu	-
-divw	-
-divwu	-
-eieio	-
-eqv	-
-extsb	-
-extsh	-
-extsw	-
-fabs	-
-fadd	-
-fadds	sample_fadds_fill
-fcfid	-
-fcmpo	sample_fcmpo
-fcmpu	-
-fctid	sample_fctid
-fctidz	sample_fctidz
-fctiwz	sample_fctiwz
-fdiv	-
-fdivs	-
-fmadd	-
-fmadds	-
-fmr	sample_fmr_keep
-fmsub	-
-fmsubs	-
-fmul	-
-fmuls	-
-fnabs	-
-fneg	sample_fneg
-fnmadds	-
-fnmsub	-
-fnmsubs	sample_fnmsubs
-fres	-
-frsp	sample_frsp
-frsqrte	-
-fsel	-
-fsqrt	-
-fsqrts	-
-fsub	sample_fsub,sample_fsub_self
-fsubs	-
-icbi	sample_icbi
-isync	sample_isync
-lbz	-
-lbzu	sample_lbzu
-lbzux	sample_lbzux
-lbzx	-
-ld	-
-ldarx	sample_ldarx
-ldu	sample_ldu
-ldux	sample_ldux
-ldx	-
-lfd	sample_lfd_keep
-lfdu	sample_lfdu
-lfdux	sample_lfdux
-lfdx	-
-lfs	sample_lfs_fill
-lfsu	sample_lfsu
-lfsux	sample_lfsux
-lfsx	-
-lha	-
-lhau	sample_lhau
-lhax	-
-lhbrx	-
-lhz	-
-lhzu	sample_lhzu
-lhzux	sample_lhzux
-lhzx	-
-li	sample_ctx_parent,elf,sample_bdnz
-lis	sample_gather_stw,sample_gather_sth,sample_gather_stfs,sample_gather_psq,sample_gather_mr
-lmw	sample_lmw
-lvehx	-
-lvewx	-
-lvewx128	-
-lvlx	-
-lvlx128	-
-lvrx	-
-lvrx128	-
-lvsl	-
-lvsr	-
-lvx	-
-lvx128	-
-lwa	-
-lwarx	sample_lwarx
-lwax	-
-lwbrx	-
-lwsync	-
-lwz	-
-lwzu	sample_lwzu
-lwzux	sample_lwzux
-lwzx	-
-mfcr	-
-mfctr	sample_mfctr
-mffs	sample_mffs
-mflr	-
-mfmsr	-
-mfocrf	-
-mfspr	sample_mfgqr
-mftb	sample_mftb,sample_mftbu
-mfxer	sample_mfxer
-mr	sample_gather_mr
-mtcr	-
-mtctr	sample_bdnz
-mtfsf	sample_mtfsf
-mtlr	-
-mtmsrd	-
-mtspr	sample_mtgqr
-mtxer	sample_mtxer
-mulhd	sample_mulhd,sample_mulhd_record
-mulhdu	-
-mulhw	-
-mulhwu	-
-mulld	-
-mulli	-
-mullw	-
-nand	-
-neg	-
-nop	-
-nor	-
-not	-
-or	-
-orc	-
-ori	-
-oris	-
-psq_l	sample_psq_l,sample_psq_l_single
-psq_lu	sample_psq_lu
-psq_lux	sample_psq_lux
-psq_lx	sample_psq_lx
-psq_st	sample_psq_st,sample_psq_st_single,sample_gather_psq
-psq_stu	sample_psq_stu
-psq_stux	sample_psq_stux
-psq_stx	sample_psq_stx
-ps_abs	sample_ps_abs
-ps_add	sample_ps_add,sample_ps_add_self
-ps_cmpo0	-
-ps_cmpo1	sample_ps_cmpo1
-ps_cmpu0	sample_ps_cmpu0
-ps_cmpu1	-
-ps_div	sample_ps_div
-ps_madd	sample_ps_madd
-ps_madds0	sample_ps_madds0
-ps_madds1	sample_ps_madds1
-ps_merge00	sample_ps_merge00
-ps_merge01	sample_ps_merge01
-ps_merge10	sample_ps_merge10,sample_ps_merge10_self
-ps_merge11	sample_ps_merge11
-ps_mr	sample_ps_mr
-ps_msub	sample_ps_msub
-ps_mul	sample_ps_mul
-ps_muls0	sample_ps_muls0
-ps_muls1	sample_ps_muls1
-ps_nabs	sample_ps_nabs
-ps_neg	sample_ps_neg
-ps_nmadd	sample_ps_nmadd
-ps_nmsub	sample_ps_nmsub
-ps_res	sample_ps_res
-ps_rsqrte	sample_ps_rsqrte
-ps_sel	sample_ps_sel
-ps_sub	sample_ps_sub
-ps_sum0	sample_ps_sum0
-ps_sum1	sample_ps_sum1
-rldicl	-
-rldicr	-
-rldimi	-
-rlwimi	elf
-rlwinm	-
-rlwnm	sample_rlwnm
-rotldi	-
-rotlw	-
-rotlwi	-
-sld	-
-slw	-
-srad	sample_srad
-sradi	sample_sradi
-sraw	sample_sraw
-srawi	sample_srawi
-srd	-
-srw	-
-stb	sample_gather_mr
-stbu	sample_stbu
-stbux	sample_stbux
-stbx	-
-std	-
-stdcx	sample_stdcx
-stdu	sample_stdu
-stdux	sample_stdux
-stdx	-
-stfd	sample_stfd
-stfdu	sample_stfdu
-stfdx	-
-stfiwx	-
-stfs	sample_stfs,sample_gather_stfs
-stfsu	sample_stfsu
-stfsux	sample_stfsux
-stfsx	-
-sth	sample_gather_sth
-sthbrx	-
-sthu	sample_sthu
-sthux	sample_sthux
-sthx	-
-stmw	sample_stmw
-stvehx	-
-stvewx	-
-stvewx128	-
-stvlx	-
-stvlx128	-
-stvrx	-
-stvrx128	-
-stvx	-
-stvx128	-
-stw	elf,sample_gather_stw,sample_gather_none
-stwbrx	-
-stwcx	sample_stwcx
-stwu	sample_stwu
-stwux	sample_stwux
-stwx	-
-subf	-
-subfc	sample_subfc
-subfe	sample_subfe
-subfic	sample_subfic
-subfze	sample_subfze
-sync	-
-tdlgei	-
-tdllei	-
-twi	-
-twlgei	-
-twllei	-
-vaddfp	-
-vaddfp128	-
-vaddshs	-
-vaddsws	-
-vaddubm	-
-vaddubs	-
-vadduhm	-
-vadduhs	sample_vadduhs
-vadduwm	-
-vadduws	-
-vand	-
-vand128	-
-vandc	-
-vandc128	-
-vavgsb	-
-vavgsh	-
-vavgub	-
-vavguh	-
-vcfpsxws128	-
-vcfpuxws128	-
-vcfsx	-
-vcfux	-
-vcmpbfp	-
-vcmpbfp128	-
-vcmpeqfp	-
-vcmpeqfp128	-
-vcmpequb	-
-vcmpequw	-
-vcmpequw128	-
-vcmpgefp	-
-vcmpgefp128	-
-vcmpgtfp	-
-vcmpgtfp128	-
-vcmpgtsb	sample_vcmpgtsb
-vcmpgtsh	sample_vcmpgtsh
-vcmpgtsw	-
-vcmpgtub	sample_vcmpgtub
-vcmpgtuh	sample_vcmpgtuh
-vcmpgtuw	-
-vcsxwfp128	-
-vctsxs	-
-vctuxs	-
-vcuxwfp128	-
-vexptefp	sample_vexptefp
-vexptefp128	-
-vlogefp	sample_vlogefp
-vlogefp128	-
-vmaddcfp128	-
-vmaddfp	-
-vmaddfp128	-
-vmaxfp	-
-vmaxfp128	-
-vmaxsh	-
-vmaxsw	-
-vmaxuh	-
-vminfp	-
-vminfp128	-
-vminsh	-
-vminsw	-
-vminuh	-
-vmrghb	-
-vmrghh	-
-vmrghw	-
-vmrghw128	-
-vmrglb	-
-vmrglh	-
-vmrglw	-
-vmrglw128	-
-vmsum3fp128	-
-vmsum4fp128	-
-vmulfp128	-
-vnmsubfp	-
-vnmsubfp128	-
-vnor	-
-vnor128	-
-vor	-
-vor128	-
-vperm	-
-vperm128	-
-vpermwi128	-
-vpkd3d128	sample_vpkd3d128_half2,sample_vpkd3d128_half2_self,sample_vpkd3d128_half2_0
-vpkshus	-
-vpkshus128	-
-vpkswss	-
-vpkswss128	-
-vpkuwum	sample_vpkuwum
-vpkuwum128	-
-vrefp	-
-vrefp128	-
-vrfim	-
-vrfim128	-
-vrfin	-
-vrfin128	-
-vrfip	-
-vrfip128	-
-vrfiz	-
-vrfiz128	-
-vrlimi128	-
-vrsqrtefp	-
-vrsqrtefp128	-
-vsel	-
-vsel128	-
-vslb	-
-vsldoi	-
-vsldoi128	-
-vslh	-
-vslo	sample_vslo
-vslo128	-
-vslw	-
-vslw128	-
-vspltb	-
-vsplth	-
-vspltisb	-
-vspltish	-
-vspltisw	-
-vspltisw128	-
-vspltw	-
-vspltw128	-
-vsr	-
-vsrah	-
-vsraw	-
-vsraw128	-
-vsrh	-
-vsro	sample_vsro
-vsro128	-
-vsrw	-
-vsrw128	-
-vsubfp	-
-vsubfp128	-
-vsubsbs	-
-vsubshs	-
-vsubsws	-
-vsububm	-
-vsububs	-
-vsubuhm	-
-vsubuwm	-
-vupkd3d128	sample_vupkd3d128_half2
-vupkhsb	-
-vupkhsb128	-
-vupkhsh	-
-vupkhsh128	-
-vupklsb	-
-vupklsb128	-
-vupklsh	-
-vupklsh128	-
-vxor	-
-vxor128	-
-xor	-
-xori	-
-xoris	-
+# opcode	decoded	codegen	executed: every PowerPC opcode the patched translator has a case for, and
+# per level what checks it: the words ArkeyanPpcDecoderTest decodes as it, the samples holding it whose
+# emitted C++ ArkeyanXenonRecompCodegenTest compares, the samples of ArkeyanXenonRecompTest that execute
+# it (found by decoding their words); "-" is not covered yet.
+# 449 opcodes: 171 decoded, 10 codegen, 141 executed
+add	1	sample_ctx_funclet	sample_ctx_funclet
+addc	-	-	sample_addc,sample_addc_record
+adde	-	-	sample_adde
+addi	1	sample_ctx_funclet	sample_ctx_funclet,sample_gather_psq,sample_bctrl,sample_bdnz
+addic	1	-	sample_addic,sample_addic_record
+addis	1	-	-
+addme	1	-	sample_addme
+addze	-	-	sample_addze
+and	-	-	-
+andc	-	-	-
+andi	1	-	-
+andis	-	-	-
+attn	-	-	-
+b	2	-	-
+bctr	1	-	sample_bctr
+bctrl	1	-	sample_bctrl
+bdnz	2	-	sample_bdnz
+bdnzf	1	-	-
+bdnzt	1	-	-
+bdz	1	-	-
+bdzf	-	-	-
+bdzlr	1	-	-
+beq	2	-	-
+beqlr	3	-	-
+bge	-	-	-
+bgelr	-	-	-
+bgt	1	-	-
+bgtlr	-	-	-
+bl	1	sample_ctx_parent	sample_ctx_parent
+ble	-	-	-
+blelr	-	-	-
+blr	1	sample_ctx_funclet,sample_ctx_parent	sample_ctx_funclet,sample_ctx_parent,elf,sample_gather_stw,sample_gather_sth,sample_gather_stfs,sample_gather_psq,sample_gather_mr,sample_gather_none,sample_bctr,sample_bctrl,sample_blrl,sample_bdnz
+blrl	1	-	sample_blrl
+blt	1	-	-
+bltlr	-	-	-
+bne	2	-	-
+bnectr	1	-	-
+bnelr	-	-	-
+cctpl	1	-	-
+cctpm	-	-	-
+clrldi	1	-	-
+clrlwi	1	-	-
+cmpd	-	-	-
+cmpdi	1	-	-
+cmpld	1	-	-
+cmpldi	1	-	-
+cmplw	-	-	-
+cmplwi	-	-	-
+cmpw	1	-	-
+cmpwi	2	-	-
+cntlzd	-	-	-
+cntlzw	1	-	-
+crand	-	-	-
+crandc	-	-	sample_crandc
+crclr	1	-	sample_crclr
+creqv	-	-	-
+crmove	-	-	-
+crnand	-	-	-
+crnor	1	-	sample_crnor
+crnot	1	-	sample_crnot
+cror	-	-	sample_cror
+crorc	-	-	-
+crset	1	-	sample_crset
+crxor	-	-	sample_crxor
+db16cyc	1	-	-
+dcbf	-	-	-
+dcbi	-	-	sample_dcbi
+dcbst	-	-	-
+dcbt	2	-	-
+dcbtst	-	-	-
+dcbz	1	-	-
+dcbzl	1	-	-
+dcbz_l	2	-	sample_dcbz_l
+divd	-	-	-
+divdu	-	-	-
+divw	-	-	-
+divwu	1	-	-
+eieio	1	-	-
+eqv	-	-	-
+extsb	-	-	-
+extsh	-	-	-
+extsw	1	-	-
+fabs	-	-	-
+fadd	1	-	-
+fadds	-	-	sample_fadds_fill
+fcfid	-	-	-
+fcmpo	-	-	sample_fcmpo
+fcmpu	2	-	-
+fctid	-	sample_fctid	sample_fctid
+fctidz	-	-	sample_fctidz
+fctiwz	1	-	sample_fctiwz
+fdiv	-	-	-
+fdivs	-	-	-
+fmadd	1	-	-
+fmadds	-	-	-
+fmr	1	-	sample_fmr_keep
+fmsub	-	-	-
+fmsubs	-	-	-
+fmul	1	-	-
+fmuls	-	-	-
+fnabs	-	-	-
+fneg	-	-	sample_fneg
+fnmadds	1	-	-
+fnmsub	-	-	-
+fnmsubs	-	-	sample_fnmsubs
+fres	2	-	-
+frsp	-	-	sample_frsp
+frsqrte	-	-	-
+fsel	1	-	-
+fsqrt	-	-	-
+fsqrts	1	-	-
+fsub	-	-	sample_fsub,sample_fsub_self
+fsubs	-	-	-
+icbi	-	-	sample_icbi
+isync	1	-	sample_isync
+lbz	-	-	-
+lbzu	-	-	sample_lbzu
+lbzux	-	-	sample_lbzux
+lbzx	-	-	-
+ld	1	-	-
+ldarx	-	-	sample_ldarx
+ldu	1	-	sample_ldu
+ldux	-	-	sample_ldux
+ldx	1	-	-
+lfd	1	-	sample_lfd_keep
+lfdu	-	-	sample_lfdu
+lfdux	-	-	sample_lfdux
+lfdx	-	-	-
+lfs	1	-	sample_lfs_fill
+lfsu	-	-	sample_lfsu
+lfsux	-	-	sample_lfsux
+lfsx	-	-	-
+lha	-	-	-
+lhau	-	-	sample_lhau
+lhax	-	-	-
+lhbrx	-	-	-
+lhz	-	-	-
+lhzu	-	-	sample_lhzu
+lhzux	-	-	sample_lhzux
+lhzx	-	-	-
+li	1	sample_ctx_parent	sample_ctx_parent,elf,sample_bdnz
+lis	1	-	sample_gather_stw,sample_gather_sth,sample_gather_stfs,sample_gather_psq,sample_gather_mr
+lmw	1	-	sample_lmw
+lvehx	-	-	-
+lvewx	-	-	-
+lvewx128	-	-	-
+lvlx	1	-	-
+lvlx128	-	-	-
+lvrx	-	-	-
+lvrx128	-	-	-
+lvsl	-	-	-
+lvsr	-	-	-
+lvx	1	-	-
+lvx128	1	-	-
+lwa	1	-	-
+lwarx	2	-	sample_lwarx
+lwax	-	-	-
+lwbrx	-	-	-
+lwsync	1	-	-
+lwz	2	-	-
+lwzu	1	-	sample_lwzu
+lwzux	-	-	sample_lwzux
+lwzx	-	-	-
+mfcr	1	-	-
+mfctr	-	-	sample_mfctr
+mffs	1	-	sample_mffs
+mflr	1	-	-
+mfmsr	1	-	-
+mfocrf	1	-	-
+mfspr	1	-	sample_mfgqr
+mftb	2	-	sample_mftb,sample_mftbu
+mfxer	-	-	sample_mfxer
+mr	2	-	sample_gather_mr
+mtcr	1	-	-
+mtctr	1	-	sample_bdnz
+mtfsf	3	-	sample_mtfsf
+mtlr	-	-	-
+mtmsrd	1	-	-
+mtspr	1	-	sample_mtgqr
+mtxer	1	-	sample_mtxer
+mulhd	-	-	sample_mulhd,sample_mulhd_record
+mulhdu	-	-	-
+mulhw	1	-	-
+mulhwu	-	-	-
+mulld	-	-	-
+mulli	1	-	-
+mullw	-	-	-
+nand	-	-	-
+neg	1	-	-
+nop	1	-	-
+nor	-	-	-
+not	1	-	-
+or	1	-	-
+orc	-	-	-
+ori	1	-	-
+oris	-	-	-
+psq_l	1	-	sample_psq_l,sample_psq_l_single
+psq_lu	1	-	sample_psq_lu
+psq_lux	1	-	sample_psq_lux
+psq_lx	1	-	sample_psq_lx
+psq_st	1	-	sample_psq_st,sample_psq_st_single,sample_gather_psq
+psq_stu	1	-	sample_psq_stu
+psq_stux	1	-	sample_psq_stux
+psq_stx	1	-	sample_psq_stx
+ps_abs	1	-	sample_ps_abs
+ps_add	1	-	sample_ps_add,sample_ps_add_self
+ps_cmpo0	-	-	-
+ps_cmpo1	1	-	sample_ps_cmpo1
+ps_cmpu0	1	-	sample_ps_cmpu0
+ps_cmpu1	-	-	-
+ps_div	-	-	sample_ps_div
+ps_madd	1	-	sample_ps_madd
+ps_madds0	1	-	sample_ps_madds0
+ps_madds1	-	-	sample_ps_madds1
+ps_merge00	1	-	sample_ps_merge00
+ps_merge01	1	-	sample_ps_merge01
+ps_merge10	1	-	sample_ps_merge10,sample_ps_merge10_self
+ps_merge11	1	-	sample_ps_merge11
+ps_mr	1	-	sample_ps_mr
+ps_msub	-	-	sample_ps_msub
+ps_mul	1	-	sample_ps_mul
+ps_muls0	-	-	sample_ps_muls0
+ps_muls1	1	-	sample_ps_muls1
+ps_nabs	1	-	sample_ps_nabs
+ps_neg	1	-	sample_ps_neg
+ps_nmadd	1	-	sample_ps_nmadd
+ps_nmsub	-	-	sample_ps_nmsub
+ps_res	1	-	sample_ps_res
+ps_rsqrte	1	-	sample_ps_rsqrte
+ps_sel	1	-	sample_ps_sel
+ps_sub	1	-	sample_ps_sub
+ps_sum0	1	-	sample_ps_sum0
+ps_sum1	-	-	sample_ps_sum1
+rldicl	1	-	-
+rldicr	1	-	-
+rldimi	1	-	-
+rlwimi	1	-	elf
+rlwinm	1	-	-
+rlwnm	-	-	sample_rlwnm
+rotldi	1	-	-
+rotlw	1	-	-
+rotlwi	1	-	-
+sld	-	-	-
+slw	-	-	-
+srad	-	-	sample_srad
+sradi	1	-	sample_sradi
+sraw	-	-	sample_sraw
+srawi	1	-	sample_srawi
+srd	-	-	-
+srw	-	-	-
+stb	-	-	sample_gather_mr
+stbu	-	-	sample_stbu
+stbux	-	-	sample_stbux
+stbx	-	-	-
+std	1	-	-
+stdcx	-	-	sample_stdcx
+stdu	1	-	sample_stdu
+stdux	-	-	sample_stdux
+stdx	-	-	-
+stfd	-	sample_stfd	sample_stfd
+stfdu	-	-	sample_stfdu
+stfdx	-	-	-
+stfiwx	-	-	-
+stfs	-	sample_stfs	sample_stfs,sample_gather_stfs
+stfsu	-	-	sample_stfsu
+stfsux	1	-	sample_stfsux
+stfsx	-	-	-
+sth	-	-	sample_gather_sth
+sthbrx	-	-	-
+sthu	-	-	sample_sthu
+sthux	-	-	sample_sthux
+sthx	-	-	-
+stmw	-	-	sample_stmw
+stvehx	-	-	-
+stvewx	-	-	-
+stvewx128	-	-	-
+stvlx	-	-	-
+stvlx128	-	-	-
+stvrx	1	-	-
+stvrx128	1	-	-
+stvx	-	-	-
+stvx128	-	-	-
+stw	-	-	elf,sample_gather_stw,sample_gather_none
+stwbrx	1	-	-
+stwcx	1	-	sample_stwcx
+stwu	1	-	sample_stwu
+stwux	-	-	sample_stwux
+stwx	-	-	-
+subf	1	-	-
+subfc	-	-	sample_subfc
+subfe	-	-	sample_subfe
+subfic	1	-	sample_subfic
+subfze	-	-	sample_subfze
+sync	2	-	-
+tdlgei	-	-	-
+tdllei	1	-	-
+twi	1	-	-
+twlgei	1	-	-
+twllei	-	-	-
+vaddfp	1	-	-
+vaddfp128	2	-	-
+vaddshs	-	-	-
+vaddsws	-	-	-
+vaddubm	-	-	-
+vaddubs	-	-	-
+vadduhm	-	-	-
+vadduhs	-	-	sample_vadduhs
+vadduwm	-	-	-
+vadduws	-	-	-
+vand	-	-	-
+vand128	-	-	-
+vandc	-	-	-
+vandc128	-	-	-
+vavgsb	-	-	-
+vavgsh	-	-	-
+vavgub	-	-	-
+vavguh	-	-	-
+vcfpsxws128	-	-	-
+vcfpuxws128	-	-	-
+vcfsx	-	-	-
+vcfux	1	-	-
+vcmpbfp	-	-	-
+vcmpbfp128	-	-	-
+vcmpeqfp	-	-	-
+vcmpeqfp128	-	-	-
+vcmpequb	1	-	-
+vcmpequw	1	-	-
+vcmpequw128	1	-	-
+vcmpgefp	-	-	-
+vcmpgefp128	-	-	-
+vcmpgtfp	-	-	-
+vcmpgtfp128	-	-	-
+vcmpgtsb	-	-	sample_vcmpgtsb
+vcmpgtsh	-	-	sample_vcmpgtsh
+vcmpgtsw	-	-	-
+vcmpgtub	-	-	sample_vcmpgtub
+vcmpgtuh	-	-	sample_vcmpgtuh
+vcmpgtuw	-	-	-
+vcsxwfp128	-	-	-
+vctsxs	-	-	-
+vctuxs	-	-	-
+vcuxwfp128	-	-	-
+vexptefp	-	-	sample_vexptefp
+vexptefp128	-	-	-
+vlogefp	-	-	sample_vlogefp
+vlogefp128	-	-	-
+vmaddcfp128	1	-	-
+vmaddfp	1	-	-
+vmaddfp128	1	-	-
+vmaxfp	-	-	-
+vmaxfp128	-	-	-
+vmaxsh	-	-	-
+vmaxsw	-	-	-
+vmaxuh	-	-	-
+vminfp	-	-	-
+vminfp128	-	-	-
+vminsh	-	-	-
+vminsw	-	-	-
+vminuh	-	-	-
+vmrghb	1	-	-
+vmrghh	-	-	-
+vmrghw	-	-	-
+vmrghw128	-	-	-
+vmrglb	-	-	-
+vmrglh	-	-	-
+vmrglw	-	-	-
+vmrglw128	-	-	-
+vmsum3fp128	-	-	-
+vmsum4fp128	-	-	-
+vmulfp128	-	-	-
+vnmsubfp	-	-	-
+vnmsubfp128	-	-	-
+vnor	-	-	-
+vnor128	-	-	-
+vor	-	-	-
+vor128	-	-	-
+vperm	1	-	-
+vperm128	1	-	-
+vpermwi128	1	-	-
+vpkd3d128	1	-	sample_vpkd3d128_half2,sample_vpkd3d128_half2_self,sample_vpkd3d128_half2_0
+vpkshus	-	-	-
+vpkshus128	-	-	-
+vpkswss	-	-	-
+vpkswss128	-	-	-
+vpkuwum	-	-	sample_vpkuwum
+vpkuwum128	-	-	-
+vrefp	1	-	-
+vrefp128	1	-	-
+vrfim	-	-	-
+vrfim128	-	-	-
+vrfin	-	-	-
+vrfin128	-	-	-
+vrfip	-	-	-
+vrfip128	-	-	-
+vrfiz	-	-	-
+vrfiz128	-	-	-
+vrlimi128	1	-	-
+vrsqrtefp	-	-	-
+vrsqrtefp128	-	-	-
+vsel	-	-	-
+vsel128	1	-	-
+vslb	-	-	-
+vsldoi	1	-	-
+vsldoi128	1	-	-
+vslh	-	-	-
+vslo	-	sample_vslo	sample_vslo
+vslo128	-	-	-
+vslw	-	-	-
+vslw128	-	-	-
+vspltb	-	-	-
+vsplth	-	-	-
+vspltisb	-	-	-
+vspltish	-	-	-
+vspltisw	2	-	-
+vspltisw128	1	-	-
+vspltw	1	-	-
+vspltw128	-	-	-
+vsr	-	-	-
+vsrah	-	-	-
+vsraw	-	-	-
+vsraw128	-	-	-
+vsrh	-	-	-
+vsro	-	sample_vsro	sample_vsro
+vsro128	-	-	-
+vsrw	-	-	-
+vsrw128	-	-	-
+vsubfp	-	-	-
+vsubfp128	-	-	-
+vsubsbs	-	-	-
+vsubshs	-	-	-
+vsubsws	-	-	-
+vsububm	-	-	-
+vsububs	-	-	-
+vsubuhm	-	-	-
+vsubuwm	-	-	-
+vupkd3d128	1	-	sample_vupkd3d128_half2
+vupkhsb	-	-	-
+vupkhsb128	1	-	-
+vupkhsh	-	-	-
+vupkhsh128	-	-	-
+vupklsb	-	-	-
+vupklsb128	-	-	-
+vupklsh	-	-	-
+vupklsh128	-	-	-
+vxor	-	-	-
+vxor128	-	-	-
+xor	-	-	-
+xori	-	-	-
+xoris	1	-	-
