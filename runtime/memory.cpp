@@ -1,6 +1,7 @@
 #include "memory.h"
 #include "platform/platform.h"
 #include <algorithm>
+#include <bit>
 #include <cstdio>
 #include <cstdlib>
 
@@ -10,12 +11,13 @@ GuestHeap g_virtualHeap64K(0x40000000, 0x70000000, 0x10000);
 GuestHeap g_physicalHeap(0x00010000, 0x20000000, 0x1000); // offset 0 would read as a failed allocation
 
 static constexpr uint64_t GuestMemorySize = 0x100000000ull;
+static constexpr uint64_t TailGuardSize = 0x10000;
 static constexpr uint32_t SystemHeapBegin = 0x70000000;
 static constexpr uint32_t SystemHeapEnd = 0x80000000;
 
 void GuestMemory::Reserve()
 {
-    base = PlatformReserveMemory(GuestMemorySize);
+    base = PlatformReserveMemory(GuestMemorySize + TailGuardSize);
     if (base == nullptr)
     {
         fprintf(stderr, "Cannot reserve 4 GB of address space for guest memory\n");
@@ -24,6 +26,9 @@ void GuestMemory::Reserve()
 
     // Nothing is mapped at the bottom of the console's address space: trap null pointer accesses.
     PlatformProtectNoAccess(base, 0x10000);
+    // A guest pointer plus a guest length past 0xFFFFFFFF (memory a remote player's repair can write) faults here
+    // instead of reaching the host memory after the block.
+    PlatformProtectNoAccess(base + GuestMemorySize, TailGuardSize);
 
     m_systemNext = SystemHeapBegin;
 }
@@ -54,14 +59,16 @@ uint32_t GuestHeap::Alloc(uint32_t size, uint32_t align, uint32_t address, uint3
 
     size = (size + m_pageSize - 1) & ~(m_pageSize - 1);
     align = align > m_pageSize ? align : m_pageSize;
-    if (size == 0)
+    // The heap splits only at page boundaries, and the rounding below is a mask: anything else is refused.
+    if (size == 0 || !std::has_single_bit(align) || (address & (m_pageSize - 1)) != 0)
         return 0;
+    const uint64_t minPage = (uint64_t(minAddress) + m_pageSize - 1) & ~uint64_t(m_pageSize - 1);
 
     for (auto it = m_free.begin(); it != m_free.end(); ++it)
     {
         auto [blockBase, blockSize] = *it;
         uint64_t blockEnd = uint64_t(blockBase) + blockSize;
-        uint64_t start = address != 0 ? address : std::max<uint64_t>(blockBase, minAddress);
+        uint64_t start = address != 0 ? address : std::max<uint64_t>(blockBase, minPage);
         uint64_t base = address != 0 ? start : (start + align - 1) & ~uint64_t(align - 1);
         if (base < blockBase || base + size > blockEnd)
             continue;
@@ -76,13 +83,14 @@ uint32_t GuestHeap::Alloc(uint32_t size, uint32_t align, uint32_t address, uint3
 
         m_used.emplace(uint32_t(base), size);
         m_usedBytes.fetch_add(size, std::memory_order_relaxed);
+        g_allocationChanges.fetch_add(1, std::memory_order_release);
         return uint32_t(base);
     }
 
     return 0;
 }
 
-uint32_t GuestHeap::Free(uint32_t address)
+uint32_t GuestHeap::Free(uint32_t address, uint32_t window)
 {
     std::lock_guard lock(m_mutex);
 
@@ -95,7 +103,8 @@ uint32_t GuestHeap::Free(uint32_t address)
     const uint32_t freedSize = size;
     m_used.erase(used);
     m_usedBytes.fetch_sub(size, std::memory_order_relaxed);
-    memset(g_memory.Translate(base), 0, size);
+    g_allocationChanges.fetch_add(1, std::memory_order_release);
+    memset(g_memory.Translate(window | base), 0, size);
 
     // Coalesce with the neighbouring free blocks.
     auto next = m_free.lower_bound(base);

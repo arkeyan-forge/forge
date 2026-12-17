@@ -41,6 +41,8 @@ namespace hdtex
     {
         bool deblock = true;  // the source was DXT: soften the 4x4 block seams first
         float warp = 2.0f;    // warp sharpening depth: how much a doubled edge's ramp is narrowed (0: off)
+        float grain = 1.0f;   // the source's own grain added back this many times (0: off)
+        float room = 0.25f;   // how far past the source's 3x3 range the grain may go, in parts of that range
         float sharpen = 0.5f; // unsharp amount, clamped to the neighbourhood (no halos)
     };
 

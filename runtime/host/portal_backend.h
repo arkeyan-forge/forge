@@ -70,7 +70,7 @@ std::string ProbeUsbPortals(std::vector<PortalProbe>& portals);
 std::vector<std::string> ProbeNotes();
 
 bool LoadFigure(const std::string& path, FigureData& data);
-// Rewrites the first 1 KB of the dump in place; never creates a file.
+// Rewrites the first 1 KB of the dump (a temporary renamed over it); never creates a file.
 bool SaveFigure(const std::string& path, const FigureData& data);
 // Creates (or replaces) a dump that is a copy of the figure: an online session's copies, never a player's dump.
 bool WriteNewFigure(const std::string& path, const FigureData& data);
@@ -156,6 +156,9 @@ public:
         FigureData image{};
         uint64_t write = 0; // bit n: block n of `image` to send to the toy
     };
+    // Blocks 0 and 1 of a toy just put on (who it is): its copy has not changed since the last sync (or there is none),
+    // so the game can play the toy at once while the rest is read.
+    virtual bool Unchanged(const FigureData& head) = 0;
     // The toy, read whole; asked again every 250 ms while the answer is Wait.
     virtual Plan Placed(const FigureData& toy) = 0;
     // The game wrote a block: `image` is the whole copy now.
@@ -218,8 +221,11 @@ private:
     void HoldRealToys();
     bool Identify(const uint8_t* report, size_t size); // a block 0 answer asked by Identify's query: taken, not shown
     bool AnswerCopy(int slot, const uint8_t* command, size_t size);
-    void StartReading(int real);
+    void StartReading(int real, Clock::time_point now);
     void Placed(int real, Clock::time_point now);
+    void PlayWhileReading(int real, Clock::time_point now);
+    void ReadInPlay(int real); // the toy played directly is read whole: the game plays its copy from now on
+    void UseCopy(int game, const FigureData& toy, const RealCopies::Plan& plan);
     void Pump(Clock::time_point now);
     bool TakeToyAnswer(const uint8_t* report, size_t size, Clock::time_point now); // ours: taken, not shown
     void EndOperation(bool done);
@@ -252,14 +258,21 @@ private:
         None,
         Reading,
         Waiting,
-        Stuck // read, but no slot of the game was free: left alone until it is lifted
+        Stuck, // read, but no slot of the game was free: left alone until it is lifted
+        InPlay // its copy unchanged: played directly, the copy filled from the game's reads and ours
     };
     struct ReadState
     {
         Reading state = Reading::None;
         int block = 0;
+        int unanswered = 0, refused = 0;
         FigureData image{};
+        Clock::time_point started{};
         Clock::time_point asked{};
+        std::chrono::milliseconds longestReply{};
+        uint64_t have = 0, stale = 0; // InPlay: the blocks read, and those the game wrote after we asked for them
+        int ours = 0; // InPlay: blocks read by us once the game had left it alone
+        Clock::time_point gameUsed{}; // InPlay: the game's last command to it
     };
     ReadState m_reading[Slots];
     // One block command of the mixed portal's own at a time, so that a failure answer (which names no slot) is known.
@@ -273,11 +286,12 @@ private:
             Check // read back
         } kind = Kind::None;
         int real = -1, game = -1, block = 0, tries = 0, refused = 0; // refused: tries answered with a failure
-        bool sent = false;
+        bool sent = false, refusedThisTry = false;
         uint8_t data[FigureBlockSize] = {}; // Write and Check: the block sent
         Clock::time_point asked{};
     };
     Operation m_operation;
+    std::vector<uint8_t> m_heldLight; // the game's light command, held while m_operation waits for its answer
     struct ToyWrite
     {
         int game, block;

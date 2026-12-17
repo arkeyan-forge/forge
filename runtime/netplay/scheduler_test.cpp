@@ -191,6 +191,27 @@ namespace
 
     // A handover wakes the new holder only. Waking every waiting context at each handover made SSA's forty threads
     // queue on the scheduler's mutex: online, it ran at 19 FPS with its threads mostly asleep.
+    // The checkpoint's digest: equal schedulers give equal digests, and the order of the run queue is part of it.
+    void DigestFollowsTheQueue()
+    {
+        netplay::Clock clock;
+        netplay::Scheduler a(clock), b(clock);
+        for (int i = 0; i < 4; ++i)
+        {
+            a.Register();
+            b.Register();
+        }
+        const uint64_t digest = a.Digest(1);
+        Check(digest == b.Digest(1), "equal schedulers, equal digests");
+        a.RotateQueue();
+        Check(a.Digest(1) != digest, "a context moved in the run queue changes the digest");
+        a.RotateQueue();
+        a.RotateQueue();
+        Check(a.Digest(1) == digest, "the queue back in its order gives the digest back");
+        b.Register(false);
+        Check(b.Digest(1) != digest, "one more context changes the digest");
+    }
+
     void WakesOnlyTheHolder()
     {
         netplay::Clock clock;
@@ -252,6 +273,7 @@ int main(int argc, char** argv)
         scheduler.Exit();
         return 0;
     }
+    DigestFollowsTheQueue();
     WakesOnlyTheHolder();
     const auto expected = Replay();
     const auto frameOrder = FrameCallbacks();

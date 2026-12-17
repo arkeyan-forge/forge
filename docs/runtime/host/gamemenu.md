@@ -1,6 +1,6 @@
 # The in-game menu (F3), the problem report and where a crash happened
 
-> **Purpose:** what the player gets on F3 (the side panel, the pages beside the rail: Settings, Achievements, Controls, the Toy Box; "Report a problem"), how those settings are saved and shown by Arkeyan Launcher, what is in the report file, and how a crash names the guest function · **Status:** current (2026-11-06, the 0.9.0 redesign) · **Tags:** [Xbox] [SSA] [Giants]
+> **Purpose:** what the player gets on F3 (the side panel, the pages beside the rail: Settings, Extras, Achievements, Controls, the Toy Box; "Report a problem"), how those settings are saved and shown by Arkeyan Launcher, what is in the report file, and how a crash names the guest function · **Status:** current (2026-11-06, the 0.9.0 redesign) · **Tags:** [Xbox] [SSA] [Giants]
 
 Code: `runtime/host/gamemenu.{h,cpp}` (what the rows change and save, the FPS text, the report file), `runtime/host/report.{h,cpp}`
 (the report's text and its redaction), `runtime/host/toybox/menu.cpp` (the rows and their logic), `draw.cpp` (`DrawMenu`, `DrawSettings`,
@@ -22,8 +22,8 @@ behaviour of the old single menu is kept: the same settings, keys, saved values,
 | **View + Start** on a pad by default (`[input] pad_menu`; View alone is the default wheel, View + Y the Toy Box; Start is kept from the game while View is down) | The configured combination again, or B |
 
 Inside the Toy Box F3 stays its "View" key (the search); the menu opens from the game, not from the Toy Box's screens. While
-the menu is open no input reaches the game from that pad (as for the Toy Box and the wheel; the game keeps running behind it:
-the runtime has no pause, and the Toy Box does not pause either).
+the menu is open no input reaches the game from that pad (as for the Toy Box and the wheel; the game keeps running behind it,
+while the Toy Box itself pauses it offline: [toybox_ux.md](toybox_ux.md#pause)).
 
 **The panel** (`Screen::Menu`, `DrawMenu`, `Model::MainRows`): the game's name (Bungee, in its accent) with "Arkeyan ·
 <version>" under it and the player's profile (`ARKEYAN_PLAYER_NAME` and its picture, else the initials; [profiles.md](profiles.md))
@@ -55,7 +55,7 @@ In solo play **Play online** asks **Close the game and open Online in the launch
 A failed marker write keeps the game open and reports the failure.
 
 Shared session settings (frame rate, game language, voices and Nightmare from start) are greyed out with
-**Set by the host** on the Settings page, for both players. The existing locks on startup logos and frame-rate fallback
+**Set by the host** on the Settings and Extras pages, for both players. The existing locks on startup logos and frame-rate fallback
 remain. The language, voices and Nightmare rows describe the current session values; they do not add solo controls.
 Opening F3 and its pages continues exchanging inputs: the remote menu flag travels only in frame-packet metadata,
 never in guest state. A small **in the menu** marker appears at the top left while the peer's F3 panel or a page opened
@@ -65,10 +65,14 @@ Up and Down move (round the ends), A or Enter does the row, B or Esc closes; the
 it, a click does it. Toasts show on the left of the panel, over the game.
 
 **The pages beside the rail** (`Model::OpenPage`, `look::Page`): the rail on the left lists Toy Box, Achievements, Settings,
-Controls and Performance (the page shown is lit in the accent; Performance has a dot while the debug screen is on), the
-profile at its bottom; a click on a row opens it. **B** (Esc) on a page goes back to the panel when the panel opened it, else
+Extras, Controls and Performance (the page shown is lit in the accent; Performance has a dot while the debug screen is on), the
+profile at its bottom; a click on a row opens it. **The pad** reaches it too (`Model::railFocus`): **Left** from a page's
+leftmost element (the Toy Box's first seat, grid column, search field or empty state; Achievements' first column; Controls'
+first column; a Settings row with no value to change, the others keep Left for their value) puts the focus ring on the rail's
+row of the page shown; **Up / Down** walk the six rows, **A** opens one, **Right** or **B** give the focus back to the page,
+where it was (the Toy Box stays open); the page's own focus ring hides and the hints read Open and Back meanwhile. **B** (Esc) on a page goes back to the panel when the panel opened it, else
 closes (the Toy Box opened with F6 or View + Y closes, as before). **LB / RB** (Page Up / Page Down) go to the page before or
-after among Achievements, Settings and Controls (`look::PageStep`), except where they already mean something: the Toy Box's
+after among Achievements, Settings, Extras and Controls (`look::PageStep`), except where they already mean something: the Toy Box's
 seats, Achievements' tabs. Performance turns the debug screen on (Compact) and goes back to the game to show it; on again, it
 turns it off.
 
@@ -83,7 +87,6 @@ flips or moves on. "Saved as you change them": every change writes at once, as b
 | Section | Row | Applies | Saved in launcher.ini |
 |---|---|---|---|
 | Game | Commands | opens the Controls page, below: **at once** | `[<game>.input]` `key_<action>`, `pad_<button>` |
-| Game | Skip the start-up logos * | at the next start | `skip_intro_movies` of `[<game>.video]` |
 | Video | Fullscreen | at once (`SDL_SetWindowFullscreen`) | `[<game>.video] fullscreen` |
 | Video | Frame rate (30, 60; 0.9.4: no limit above 60, an older one shows as 60, `gamemenu::NormalFrameRate`) | at once (`SetFrameRateLimit`) | `[<game>.video] fps_limit` |
 | Video | Drop to 30 FPS when needed (only at 60) | at once (`SetFpsAutoFallback`) | `[<game>.video] fps_auto_fallback` |
@@ -98,6 +101,13 @@ flips or moves on. "Saved as you change them": every change writes at once, as b
 | Debug | FPS counter | at once: a small readout, top right of the TV safe area (frames presented over the last half second, `gpu::FramesPresented`) | `[<game>.video] show_fps` |
 | Debug | Debug screen (Off, Compact, Full) | at once, below; any level hides the separate FPS counter | `[<game>.video] debug_screen` (0, 1, 2; off by default) |
 | Debug | Record a performance log | at once, below; not saved (this run only) | |
+
+**Extras** (Bonus in French; `Page::Extras`, the same list as Settings with `Model::extras` set, `OnExtras` picks its
+rows): what saves time or changes the game's rules, apart from the settings. **Tweaks**: Skip the start-up logos
+* (`skip_intro_movies` of `[<game>.video]`, at the next start), and online Nightmare from start (set by the host). A
+tweak saves time and gives nothing; a cheat changes what the game gives or its rules. **Cheats**: one
+switch per cheat the game offers, then Complete this save ([cheats.md](cheats.md)); a game with neither shows "No cheats
+for this game yet".
 
 "*" rows apply at the next start (the right panel says so). **F3 opens the menu when it is released alone**; held with G, T,
 C or R it is the debug screen's key instead (below); Shift+F3 cycles the debug screen Off, Compact, Full in play.
@@ -137,9 +147,9 @@ One row per action of the game, in Arkeyan Launcher's order and words (its Keybo
 label, the pad button whose job it is). Columns (`menu.cpp` `Column`, `Model::CommandHeaders`; `DrawCommands` lays out as many as
 there are): the action, the **keyboard** key (the letter its place has on the keyboard's layout, the named keys in French when the
 game's text is), the **pad** button (Xbox 360 names; the button or buttons that do the row's job now), the **mouse** button
-("Left click", "Wheel up"...; "-": none). Above the actions: the **Mouse** row (On / Off). Below them: the Toy Box's three keys (**Open the
-Toy Box**, **Add a figure**, **Clear the figures**: keyboard only, every game), three pad shortcuts
-(**Quick swap wheel**, **Open the Toy Box (pad)**, **Open the F3 menu**), **Reset to defaults** and **Back** (Escape or B goes
+("Left click", "Wheel up"...; "-": none). Above the actions: the **Mouse** row (On / Off). Below them: the Toy Box's four keys (**Open the
+Toy Box**, **Add a figure**, **Clear the figures**, **Take off your Skylander**: keyboard only, every game), the pad shortcuts
+(**Quick swap wheel**, **Open the Toy Box (pad)**, **Open the F3 menu**, and the add, clear and take-off ones), **Reset to defaults** and **Back** (Escape or B goes
 back to the panel).
 
 It is the **Controls** page beside the rail (`Screen::Commands`), opened from Settings' Commands row or the rail; LB / RB go to
@@ -154,7 +164,7 @@ the mouse, and keyboard/pad navigation reveals the selected row. A notice reserv
 | Mouse (only with the switch on, else it says so) | waits for the next mouse button or wheel tick ("Click or scroll"; Escape cancels); that click does nothing else (`Model::Waiting::MouseButton`) | `mouse_<action>=<mouse name>` (`host/mouse.h`); the action that had the button gets `none` |
 | Mouse row | flips the switch | `mouse=1` / `0` |
 | A pad shortcut | waits for one physical button for the wheel, or two buttons in order for a combination (release between presses; Escape cancels) | `[input] pad_wheel=back`, `pad_toybox=back+y`, `pad_menu=back+start` by default, `pad_toybox_add`, `pad_toybox_clear` `none` (the same button twice unbinds them, shown as "-"); shared by every game |
-| A Toy Box key | waits for the next key | `[input] key_toybox`, `key_toybox_add`, `key_toybox_clear` (F6, F7, F8 when not set; Tab opens the Toy Box too while `key_toybox` is not set, and is listed beside F6) |
+| A Toy Box key | waits for the next key | `[input] key_toybox`, `key_toybox_add`, `key_toybox_clear`, `key_toybox_takeoff` (F6, F7, F8, F9 when not set; Tab opens the Toy Box too while `key_toybox` is not set, and is listed beside F6) |
 
 - **Same file and rules as Arkeyan Launcher** (`host/commands.cpp`). `[input]` is the global layout every game inherits; a change
   here is the running game's own line in `[<game>.input]` (a key equal to the global one removes the line, so the game follows the

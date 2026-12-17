@@ -51,6 +51,7 @@ from source use **Arkeyan Launcher**, which downloads the kit and builds the gam
 | `engines/lux/`, `engines/alchemy/` | hooks of one engine each ([lux](engines/lux/README.md), [alchemy](engines/alchemy/README.md)) |
 | `games/<id>/` | six ports: addresses, adapter, disc identity, recompiler config, pipeline baseline and `docs/` notes; see the game table above |
 | `tools/` | scripts and small programs: `prepare_game.sh`, `make_kit.sh`, `arkeyan-builder/`, `sigmatch/`, `ppcinfo.py`, `check_docs.py`, Xbox packaging |
+| `tests/fuzz/` | fuzz targets of the parsers of untrusted input, with synthetic corpora ([testing.md](docs/getting-started/testing.md#checks-toolsci-runsh)) |
 | `docs/` | **the documentation, one tree**: start at [docs/README.md](docs/README.md) |
 | `patches/`, `thirdparty/` | our changes to the submodules; the submodules (SDL, imgui, plume, XenonRecomp, XenosRecomp) |
 | `resources/`, `cmake/`, `ArkeyanRecompLib/` | non-code assets and licences; CMake helpers; the target that compiles a game's generated code |

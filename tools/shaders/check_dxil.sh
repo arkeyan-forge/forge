@@ -8,7 +8,8 @@ set -eu
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 cache=${1:-$root/private/ssa/ppc/shader_cache.cpp}
-mingw=${LLVM_MINGW_ROOT:-$root/private/toolchains/llvm-mingw-20260922-ucrt-macos-universal}
+. "$root/tools/pins.env"
+mingw=${LLVM_MINGW_ROOT:-$root/private/toolchains/llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal}
 wine=${WINE:-$root/private/wine/wswine.bundle/bin/wine}
 export WINEPREFIX=${WINEPREFIX:-$root/private/wine/prefix} WINEDEBUG=-all
 work=$root/private/dxil-check

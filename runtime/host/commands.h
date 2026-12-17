@@ -3,8 +3,9 @@
 // The F3 menu's Commands page on launcher.ini (docs/runtime/host/gamemenu.md, "Commands"): a game's actions with their
 // keyboard key, pad button and mouse button, stored as Arkeyan Launcher stores them (its launcher/game_keys.cpp). [input]
 // is the layout every game inherits (key_<action>=<SDL scancode name>, pad_<button>=<button>|none, mouse=0|1,
-// mouse_<action>=<mouse name>|none, rumble_p1/p2) and the Toy Box's keys (key_toybox, key_toybox_add, key_toybox_clear)
-// and physical pad shortcuts (pad_wheel, pad_toybox, pad_menu, pad_toybox_add, pad_toybox_clear; shared only, never
+// mouse_<action>=<mouse name>|none, rumble_p1/p2) and the Toy Box's keys (key_toybox, key_toybox_add, key_toybox_clear,
+// key_toybox_takeoff)
+// and physical pad shortcuts (pad_wheel, pad_toybox, pad_menu, pad_toybox_add, pad_toybox_clear, pad_toybox_takeoff; shared only, never
 // remapped); [<game>.input] holds the game's own lines, which win. The page itself is host/toybox/menu.cpp.
 #include "host/launcher.h"
 #include "host/mouse.h"
@@ -53,8 +54,9 @@ namespace commands
 
     // The Toy Box's keys (all games): open it, add the next figure, clear the portal; F6, F7, F8 when not set. While
     // key_toybox is not set Tab opens it too (ToyboxTab).
-    inline constexpr int ToyboxKeyCount = 3;
-    inline constexpr const char* ToyboxLines[ToyboxKeyCount] = { "key_toybox", "key_toybox_add", "key_toybox_clear" };
+    inline constexpr int ToyboxKeyCount = 4;
+    inline constexpr const char* ToyboxLines[ToyboxKeyCount] = { "key_toybox", "key_toybox_add", "key_toybox_clear",
+        "key_toybox_takeoff" };
     std::string ToyboxKey(const LauncherConfig& config, int which);
     bool ToyboxTab(const LauncherConfig& config);
     // A shortcut button that does a job in the game: the row of that job, rows.size() for a job no row names (the D-pad),
@@ -99,7 +101,7 @@ namespace commands
         std::string keys[22]; // per g_keyActions entry
         PadMap padMap;
         mouse::Bindings mouse;
-        std::string toyboxKeys[ToyboxKeyCount] = { "F6", "F7", "F8" };
+        std::string toyboxKeys[ToyboxKeyCount] = { "F6", "F7", "F8", "F9" };
         bool toyboxTab = true;
         toybox::pad::Bindings toyboxPad;
     };

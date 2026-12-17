@@ -11,6 +11,7 @@
 #include "gpu/present_mode.h"
 #include "gpu/present_rect.h"
 #include "gpu/shader_cache.h"
+#include "host/machine_state.h"
 #include "../write_watch.h"
 #include "../platform/platform.h"
 #include <SDL3/SDL.h>
@@ -1738,14 +1739,19 @@ namespace
             auto ms = [frames](uint64_t ns) { return double(ns) / 1e6 / double(frames); };
             double meanMs = double(sum) / 1e6 / double(frames);
             double accounted = ms(total.drawNs) + ms(total.gpuWaitNs) + ms(total.presentNs);
+            // Its growth before a close the system makes (a low memory kill leaves no line of its own).
+            bool residentKnown;
+            char resident[32] = "n/a";
+            if (uint64_t bytes = machine::ReadResident(residentKnown); residentKnown)
+                snprintf(resident, sizeof(resident), "%llu MB", (unsigned long long)(bytes >> 20));
             fprintf(stderr,
                 "[perf] %.1f fps; frame median %.1f ms, p95 %.1f ms; per frame: %u draws taking %.1f ms, GPU wait %.1f "
                 "ms, "
-                "present %.1f ms, %.1f command lists, rest (guest CPU, renderer, waits) %.1f ms\n",
+                "present %.1f ms, %.1f command lists, rest (guest CPU, renderer, waits) %.1f ms; resident memory %s\n",
                 double(frames) / seconds, double(frameNs[frames / 2]) / 1e6,
                 double(frameNs[std::min(frames - 1, frames * 95 / 100)]) / 1e6, uint32_t(total.draws / frames),
                 ms(total.drawNs), ms(total.gpuWaitNs), ms(total.presentNs), double(total.flushes) / double(frames),
-                std::max(meanMs - accounted, 0.0));
+                std::max(meanMs - accounted, 0.0), resident);
             // GPU-bound: the frame rate stays under the limit while the GPU thread (or the caller, without it) spends
             // much of each frame waiting for the GPU or the present. A larger scale is then what costs: say so once,
             // after 30 s. The scale is not changed in play (render targets and resolved textures have it).

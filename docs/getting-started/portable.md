@@ -34,7 +34,7 @@ A short message says first that the copy holds the player's game, for personal u
   menu's Commands page ([gamemenu.md](../runtime/host/gamemenu.md)), which writes the same lines.
 - **Settings**: the game's other `launcher.ini` sections as it played them, in `settings.ini`: `[<game>.video]` (the
   shared `[video]` with the game's own over it, every key written, `fps_limit` included), `[<game>.audio]`, `[<game>]`
-  (the text and voice languages the launcher would pass, `hd_textures`, `nightmare_from_start`) and the shared `[input]`.
+  (the text and voice languages the launcher would pass, `hd_textures`, `nightmare_from_start`, `share_pickups`) and the shared `[input]`.
   At that first start each section goes into `launcher.ini` when the machine has none (or an empty one) for it; a
   section the machine has stays whole: its own settings win (`portable::AddMissingSections`).
 - **HD textures**: with "Include HD textures" in the export dialog, every `textures-hd/<hash>.dds` of the game is in the
@@ -75,7 +75,7 @@ disc image (`DiscFileSystem::Open` tries a folder, then a pack, then an XDVDFS i
    executable. On Windows, a game with no pack and nothing to start from adds "A portable copy needs its .skypack file in
    the same folder." to its "Start ... from Arkeyan Launcher." message.
 2. `portable::FirstLaunch` (before the settings are read, so the keys apply at once), then the settings, the log (its line).
-3. The one-copy check (`savebackup::GameRunning()`).
+3. The one-copy check (`savebackup::GameRunning()`, then the saves' lock, `savebackup::SavesLock`).
 4. `ResolveGameSource`: a portable's own pack wins over everything (arguments, the copied game data, the remembered disc);
    a damaged one says so and stops ("This portable copy of the game is damaged: ... Export it again.").
 

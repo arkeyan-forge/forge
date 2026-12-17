@@ -3,6 +3,8 @@
 // Android: the device lines of the game log and the folder the data root goes in. The formatting is plain code, tested
 // on every system (android_device_test.cpp); the values come from the system's properties (host/log.cpp) and SDL's
 // activity (main.cpp).
+#include <cstdlib>
+#include <iterator>
 #include <string>
 #include <vector>
 #ifdef __ANDROID__
@@ -46,6 +48,40 @@ namespace androiddevice
             soc += " (" + p.board + ")";
         return { model + ", " + system,
             "SoC " + soc + ", Vulkan driver " + OrUnknown(p.vulkan) + ", " + std::to_string(p.ramMB) + " MB RAM" };
+    }
+
+    // "[device] " line without the tag for the app process's last end, from ARKEYAN_LAST_EXIT, which the game's activity
+    // sets from ApplicationExitInfo (Android 11 and later) as "reason;status;pss KB;rss KB;time;description". Empty
+    // when not set or cut short.
+    inline std::string LastExitLine(const char* value)
+    {
+        // ApplicationExitInfo.REASON_*, by value.
+        static const char* const reasons[] = { "unknown", "exit self", "signaled", "low memory", "crash",
+            "crash native", "ANR", "initialization failure", "permission change", "excessive resource use",
+            "user requested", "user stopped", "dependency died", "other", "freezer", "package state change",
+            "package updated" };
+        if (value == nullptr)
+            return {};
+        std::string fields[6];
+        std::string rest = value;
+        for (int i = 0; i < 5; i++)
+        {
+            size_t end = rest.find(';');
+            if (end == std::string::npos)
+                return {};
+            fields[i] = rest.substr(0, end);
+            rest.erase(0, end + 1);
+        }
+        fields[5] = rest;
+        const long reason = std::strtol(fields[0].c_str(), nullptr, 10);
+        auto mb = [](const std::string& kb) { return std::to_string(std::strtoll(kb.c_str(), nullptr, 10) / 1024); };
+        std::string line = "last exit: ";
+        line += reason >= 0 && reason < long(std::size(reasons)) ? reasons[reason] : "reason " + std::to_string(reason);
+        line +=
+            ", status " + fields[1] + ", pss " + mb(fields[2]) + " MB, rss " + mb(fields[3]) + " MB, at " + fields[4];
+        if (!fields[5].empty())
+            line += " (" + fields[5] + ")";
+        return line;
     }
 
     // The folder "Arkeyan" (the data root: settings, saves, the copied game data, the log) goes in: the shared

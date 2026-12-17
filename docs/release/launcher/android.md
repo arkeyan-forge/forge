@@ -82,7 +82,10 @@ code, where `__linux__` is defined too):
   `files/Arkeyan`. A value already set (a test run's) is kept, and the programs the runtime starts inherit it.
 - **The log.** After `[system]`, two `[device]` lines from the system's properties: the model and the Android version,
   then the SoC (`ro.soc.*`, else `ro.board.platform`), the Vulkan driver's name (`ro.hardware.vulkan`) and the memory.
-  The `[gpu] adapter` line has the driver's version. Code: `runtime/host/log.cpp`; the formatting is tested on every
+  On Android 11 and later a third, `[device] last exit: <reason>, status, pss, rss, at <time> (<description>)`: how
+  the game's previous process ended (`ApplicationExitInfo`, read by `GameActivity` and passed as `ARKEYAN_LAST_EXIT`).
+  A kill by the system (low memory) leaves no line in the log it ended, so it shows only here, in the next run's log;
+  `[perf]` lines give the resident memory before it. The `[gpu] adapter` line has the driver's version. Code: `runtime/host/log.cpp`; the formatting is tested on every
   system (`ArkeyanAndroidDeviceTest`).
 - **Why a pipeline fails.** A driver that refuses the translated shaders' SPIR-V fails every pipeline with
   `VK_ERROR_UNKNOWN` and writes its reason only to logcat. On every Vulkan system the log has

@@ -152,9 +152,11 @@ namespace profiles
             const char *name, *picture, *xuid, *fallbackName;
             uint64_t fallbackXuid;
         };
-        constexpr Names Players[2] = {
+        constexpr Names Players[4] = {
             { "ARKEYAN_PLAYER_NAME", "ARKEYAN_PLAYER_PICTURE", "ARKEYAN_PLAYER_XUID", "Player", DefaultXuid },
             { "ARKEYAN_PLAYER2_NAME", "ARKEYAN_PLAYER2_PICTURE", "ARKEYAN_PLAYER2_XUID", "Player 2", DefaultXuid2 },
+            { nullptr, nullptr, nullptr, "Player 3", DefaultXuid3 }, // a guest only, from the game's sign-in UI
+            { nullptr, nullptr, nullptr, "Player 4", DefaultXuid4 },
         };
     }
 

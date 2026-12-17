@@ -92,7 +92,13 @@ Collection/
   originals/16-1a2b3c4d.sky   a real toy's image the first time it was read (toy type, serial); never removed
 ```
 
-`collection.json` (written to a temporary file and renamed over, re-read just before each change):
+Every write of a dump or of `collection.json` goes to a temporary file, synced, then renamed over the old one as a save
+is (`savebackup::ReplaceFile`: on Windows it waits up to 5 seconds for a file another program holds open). A write that
+fails (a full disk, a folder it may not write in, a file held for good) returns false, leaves the old file whole and no
+temporary; a writer killed mid-write leaves the old file or the new one, whole. [V] (`ArkeyanCollectionTest`
+`TestFailedWrites`, `TestKilledWriter`)
+
+`collection.json` (re-read just before each change):
 
 ```json
 {
@@ -118,6 +124,13 @@ Collection/
   its metadata (the stats stay, they are in the dump).
 - `partner` (Swap Force halves): the file name of the other half of a swapper, see "Swappers" below.
 - `real` (a real toy's copy): `{type, serial, base, behind}`, see "Copies of real toys" below.
+- `bank` (`{"gold": 600}`): the gold bank (`BankGold`, `DepositGold`, `WithdrawGold`), gold moved from one figure
+  to another of the collection; missing or not a number reads 0. It lives only here, not on the toys: a lost
+  `collection.json` loses the balance (a corrupt one is kept as `.bad-<stamp>`), and a portable pack's import leaves the
+  local balance alone. Only toys with progress, not in use by a game; an amount out of range is refused, not clamped (at
+  most the figure's gold in, at most the bank's and up to 65000 on the figure out). A deposit credits the bank before it
+  writes the dump, a withdrawal writes the dump before it debits the bank, and either takes its first write back if the
+  second fails: a failed write never loses gold. [V] (`ArkeyanCollectionTest` `TestGoldBank`)
 
 ## Copies of real toys
 
@@ -127,6 +140,8 @@ The entry keeps the image both sides held at the last sync (`base`, hexadecimal)
 confirmed (`behind`, a 64-bit mask as hexadecimal). `SyncRealCopy` compares toy, copy and base block by block (block 0 and
 the sector trailers aside): a block that differs is the toy's change when the copy still holds the base, the copy's when
 the toy does (or never confirmed it), both when neither does.
+- `RealCopyUnchanged`: the copy still holds the base and nothing is `behind` (or there is no copy yet), so the toy's
+  blocks win; only who the toy is (blocks 0 and 1) is needed. The mixed portal then plays the toy before it is read whole.
 - First placement: a new dump `<name> (portal).sky` (origin `portal`), and `originals/<type>-<serial>.sky`, which nothing
   prunes, deletes or replaces.
 - Only the toy changed: the copy takes its image, backed up first. Only the copy changed: the toy's image is backed up and
@@ -170,7 +185,11 @@ file name) on **both** halves in `collection.json`.
   itself or the swapper's **top** (it stands for the card: picture, label, favourite, last use, level), `Card::second` the
   bottom (null for any other figure). `CardName` is the top's label if the player gave one, else the swapper's name when
   both halves are the same swapper (`Wash Buckler`), else the mixed swapper's name as the game gives it (`SwapperName`:
-  `Nitro Magna Charge` over `Boom Jet` is `Nitro Magna Jet`); `CardLevelText` is the top's
+  `Nitro Magna Charge` over `Boom Jet` is `Nitro Magna Jet`); a made creation crystal without a label reads by its
+  creation's name first (`CreationName`: `Zapper (Air Angel Crystal)`), in the Toy Box and the launcher, and its name
+  sort and character key follow it; its picture is the game's HUD portrait of the creation once the game made one
+  (`CreationPicturePath`: `creations/<serial>-<time>.png` in the collection, a new name each time it is remade, so a
+  cache keyed by the path sees the change; `SaveCreationPicture`); `CardLevelText` is the top's
   `LevelText` (a figure with a category title has it first: `Giant · Level 15`, `Trap Master · Level 20`,
   `Swapper · ...`, `SuperCharger`, `Sensei`, `Mini`: `CategoryTitle`); `Card::Busy()` is true when either half is in use; `Card::Halves()` is what goes on the portal and what
   Delete and Export apply to. `Group()` shows a linked pair once (as its top: the bottom's index is left out of the
@@ -550,7 +569,8 @@ What each upgrade of a figure is, with the game's own names: `collection::Upgrad
 (`host/collection/upgrades.h`, shared with Arkeyan Launcher) returns the toy's list `{ bit, path, price, name,
 description, year }` group by group in the game's order (`UpgradePath`: Basic, First, Second, SoulGem, WowPow; a
 vehicle's Shield and Weapon), the paths' names and descriptions, the groups' own names when the disc has them
-(`groupNames`: Swap Force and later, "Basic Upgrades", "Soul Gem"), `fromDisc`, `keepsOtherPath` (SuperChargers,
+(`groupNames`: Swap Force and later, "Basic Upgrades", "Soul Gem"; a name with no space, such as a Swap Force swapper
+half's "BasicUpgrades", gets one between a lowercase and an uppercase letter), `fromDisc`, `keepsOtherPath` (SuperChargers,
 Imaginators) and `vehicle`. With the figure's `variant` the list holds only the Wow Pow of its year, none for a figure
 that is not a repose. Where the figure keeps each one: [figures.md](figures.md#upgrades-lux-alchemy).
 - **The editors' bits**: one 16-bit value, `EditorBits(table, stats)`: the upgrade field's bits 0-9, then the extra

@@ -70,6 +70,31 @@ int main()
     g_keys[SDL_SCANCODE_ESCAPE] = false;
     Frame(mask, false);
 
+    // The real order: the events run first, so Escape closes the Toy Box before the keyboard is read. Taken at its
+    // event, it stays away from the game until released; pressed again, it is the game's.
+    g_keys[SDL_SCANCODE_ESCAPE] = true;
+    mask.Take(SDL_SCANCODE_ESCAPE);
+    CHECK(!Frame(mask, false)[SDL_SCANCODE_ESCAPE]);
+    CHECK(!Frame(mask, false)[SDL_SCANCODE_ESCAPE]);
+    g_keys[SDL_SCANCODE_ESCAPE] = false;
+    Frame(mask, false);
+    g_keys[SDL_SCANCODE_ESCAPE] = true;
+    CHECK(Frame(mask, false)[SDL_SCANCODE_ESCAPE]);
+    g_keys[SDL_SCANCODE_ESCAPE] = false;
+    Frame(mask, false);
+
+    // The open key pressed again closes it the same way; pressed and released within one frame, nothing is left taken.
+    g_keys[SDL_SCANCODE_F6] = true;
+    mask.Take(SDL_SCANCODE_F6);
+    CHECK(!Frame(mask, false)[SDL_SCANCODE_F6]);
+    g_keys[SDL_SCANCODE_F6] = false;
+    mask.Take(SDL_SCANCODE_F6);
+    Frame(mask, false);
+    g_keys[SDL_SCANCODE_F6] = true;
+    CHECK(Frame(mask, false)[SDL_SCANCODE_F6]);
+    g_keys[SDL_SCANCODE_F6] = false;
+    Frame(mask, false);
+
     // A key held before it opened (Backspace held for the wheel: its release confirms the swap) stays the game's.
     g_keys[SDL_SCANCODE_BACKSPACE] = true;
     CHECK(Frame(mask, false)[SDL_SCANCODE_BACKSPACE]);

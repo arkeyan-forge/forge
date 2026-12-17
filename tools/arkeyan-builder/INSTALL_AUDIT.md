@@ -11,7 +11,8 @@ The menu music and icon commands have their own completion events and do not ins
 | Movie capture | Missing or malformed completion stamps cannot skip an incomplete capture. Only complete containers count. Empty and short captures fail (`movie_short=warn`: the install finishes with `@warn movies-incomplete` and no stamp, unless the game did not start); complete captured containers survive for retry. The run's 120 s and its presses count from the game's first file open (300 s at most to get there). The poll target includes previously retained containers. |
 | Rebuild after capture | Translation, compilation and linking must all succeed before `movies/done.txt` is written. A complete capture without a marker retries the rebuild without launching another capture. |
 | Cross build | Incomplete runtime capture fails with instructions to finish with the native kit. |
-| Compile and link | Required child failures propagate to `@error`; the install emits no `@done`. |
+| Compile and link | Required child failures propagate to `@error`; the install emits no `@done`. The game is linked into `arkeyan-work/stage/`. |
+| Publish | Runs only after every step above. It copies each staged entry to `<name>.new`, then renames it over the game folder's copy (a folder goes through `<name>.old`). A stop before this point leaves the previous game whole. The next run finishes a folder switch cut between its two renames and removes leftover `.new` and `.old` entries. |
 
 `@warn` reports skipped disc shaders, unsupported archive entries, missing D3D12 variants,
 icon/resource fallback and low free space. Warnings remain visible even when an install succeeds.

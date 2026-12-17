@@ -34,17 +34,30 @@ Code: [`memory.{h,cpp}`](../../../runtime/memory.cpp), [`kernel/memory.cpp`](../
 ## Virtual allocation (`NtAllocateVirtualMemory` / `NtFreeVirtualMemory`)
 
 `GuestHeap` is a first-fit allocator over `[begin,end)` at page granularity, allocations come back **zeroed** (the free
-path `memset`s the range). Rules we implemented from observed calls:
+path `memset`s the range). `ArkeyanGuestHeapModelTest` checks it against a page-by-page first-fit model over seeded runs
+of thousands of allocs and frees (bases, sizes, byte count, merging, double free, a full heap, four threads). Rules we
+implemented from observed calls:
 
 - base 0: allocate anywhere in the 4 KB heap, or the 64 KB heap if `MEM_LARGE_PAGES` (0x20000000);
 - a base inside an existing allocation = **commit of pages of an earlier reservation** (returns the same address); the
   whole range must lie inside that allocation (`GuestHeap::Holds`), else `STATUS_NO_MEMORY`, as for a size larger than
   the heap (sizes in 64 bits);
 - an explicit free base: reserved at exactly that address;
-- `MEM_DECOMMIT` (0x4000) is **ignored**: decommitted pages stay reserved with their old contents (the game decommits and
-  recommits 64 KB pages of its `0x420F0000` reservation; filling decommitted pages with 0xCD changed nothing, so the game
-  never relies on recommitted pages being zero) [SSA];
-- `NtQueryVirtualMemory` is a stub (never called).
+- page states (`kernel/page_states.h`, `ArkeyanPageStatesTest`): `MEM_RESERVE` (0x2000) without `MEM_COMMIT` (0x1000)
+  leaves the pages reserved, `MEM_COMMIT` commits them, `MEM_DECOMMIT` (0x4000; size 0: to the allocation's end) makes
+  them reserved again, `MEM_RELEASE` forgets them with the allocation. Only reserved pages are recorded: memory the
+  runtime hands out itself (pool allocations, host buffers) counts as committed. The host memory stays backed: a
+  decommitted page keeps its old contents (the game decommits and recommits 64 KB pages of its `0x420F0000`
+  reservation; filling decommitted pages with 0xCD changed nothing, so the game never relies on recommitted pages being
+  zero) [SSA];
+- `NtFreeVirtualMemory` checks the call against the heap's record of the block (`kernel/free_virtual.h`): a free type
+  other than exactly `MEM_DECOMMIT` or `MEM_RELEASE` is `STATUS_INVALID_PARAMETER`; an address in no block (a second
+  free) `STATUS_MEMORY_NOT_ALLOCATED`; a release inside a block, not at its base, `STATUS_FREE_VM_NOT_AT_BASE`, the
+  block kept; a decommit past the block's end `STATUS_MEMORY_NOT_ALLOCATED`. A release naming part of a block frees
+  all of it. Each kind logs once, `[kernel] NtFreeVirtualMemory: ...`;
+- `NtQueryVirtualMemory` answers `MEM_COMMIT` (protect read-write) or `MEM_RESERVE` (protect 0) and the run of pages in
+  that state from the queried page to the allocation's end; the image is one committed region; anything else `MEM_FREE`,
+  one page. Swap Force's XAPI heap creation asks it whether its initial region is committed.
 
 ## Physical memory (`MmAllocatePhysicalMemoryEx`)
 
@@ -64,6 +77,9 @@ path `memset`s the range). Rules we implemented from observed calls:
   `0x1FFFFFFF`, bound the whole reserved range (the extra E page included). When nothing fits, the call returns 0 and
   reserves nothing (`MmAllocatePhysicalMemoryEx: no room (size, range)`). No game has been seen asking for a bound tighter
   than the whole 512 MB (forge issue #500).
+- **The alignment (`r8`) must be a power of two**: `GuestHeap::Alloc` aligns with a mask, so any other value fails the
+  same way (`no room`) instead of returning a block off its pages; the lowest address is rounded up to a page, and an
+  explicit base inside a page is refused. No game has been seen passing such a value (forge issue #507).
 - `MmGetPhysicalAddress(a)` = `(a & 0x1FFFFFFF) + (a >= 0xE0000000 ? 0x1000 : 0)`.
 - **A read-only D3D lock** (`D3DLOCK_READONLY`) gets the cached `0xC0000000` view from the XDK (`0xC0000000 + physical`),
   which here reads other memory (zeros): the hook `GAME_HOOK_D3D_LockResource` (`d3d/resource_lock.h`) maps it to the
@@ -73,8 +89,9 @@ path `memset`s the range). Rules we implemented from observed calls:
 - `MmQueryAllocationSize`, `MmQueryAddressProtect` (a physical allocation: the protection it was allocated with, cache attributes included, `0x404` for write-combined memory, `kernel/address_protect.h`; the image or another known allocation: `PAGE_READWRITE`; else 0). Swap Force copies every render buffer whose memory does not answer `PAGE_WRITECOMBINE`: with a plain `PAGE_READWRITE` its 247 MB pool ran out (the green picture, forge issue #84).
 - `PhysicalToGuest` is called ~4000 times per frame (vertex, index, texture addresses): a **per-thread cache of the last 8
   allocations**, invalidated by a generation counter bumped on every `MmFreePhysicalMemory`, cut it from 247 to 106 profile samples.
-- Known harmless bug: `GuestHeap::Free` zeroes `Translate(base)` where `base` is a *physical heap offset*, so freeing
-  physical memory zeroes the low virtual address of the same number (nothing lives there) instead of the freed memory.
+- `MmFreePhysicalMemory` zeroes the freed block through the window it was allocated with (`GuestHeap::Free`'s
+  `window`): the physical and 4 KB virtual heaps both start at `0x10000`, so zeroing the bare offset cleared a live
+  virtual block and left the freed bytes for the next physical allocation (forge issue #512).
 
 ## Where things live at run time [SSA]
 

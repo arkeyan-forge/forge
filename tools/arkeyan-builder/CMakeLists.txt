@@ -27,6 +27,7 @@ target_include_directories(Arkeyan-Builder PRIVATE ${CMAKE_SOURCE_DIR}/runtime $
 target_include_directories(Arkeyan-Builder SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
 target_include_directories(Arkeyan-Builder SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb) # stb's own warnings are not ours
 target_link_libraries(Arkeyan-Builder PRIVATE ArkeyanHostFiles ArkeyanXenonUtils ArkeyanBuilderMiniz)
+target_compile_definitions(Arkeyan-Builder PRIVATE ARKEYAN_BUILDER_VERSION="${ARKEYAN_KIT_VERSION}")
 if(WIN32)
     target_compile_definitions(Arkeyan-Builder PRIVATE _WIN32_WINNT=0x0A00) # Windows 10
     target_link_libraries(Arkeyan-Builder PRIVATE winmm winhttp)
@@ -156,6 +157,13 @@ arkeyan_quality(ArkeyanHdTexturesTest)
 add_test(NAME ArkeyanHdTexturesTest COMMAND ArkeyanHdTexturesTest ${CMAKE_CURRENT_BINARY_DIR}/hd-textures-test)
 set_tests_properties(ArkeyanHdTexturesTest PROPERTIES TIMEOUT 120)
 
+# Run (process.cpp): a stop ends what the child started, start errors, signals during the wait and the stop signals.
+add_executable(ArkeyanBuilderProcessTest process_test.cpp process.cpp)
+arkeyan_quality(ArkeyanBuilderProcessTest)
+add_test(NAME ArkeyanBuilderProcessTest COMMAND ArkeyanBuilderProcessTest $<TARGET_FILE:ArkeyanBuilderProcessTest>
+    ${CMAKE_CURRENT_BINARY_DIR}/process-test)
+set_tests_properties(ArkeyanBuilderProcessTest PROPERTIES TIMEOUT 120)
+
 add_executable(ArkeyanRsoLinkTest rso_link_test.cpp rso_link.cpp process.cpp)
 arkeyan_quality(ArkeyanRsoLinkTest)
 add_test(NAME ArkeyanRsoLinkTest COMMAND ArkeyanRsoLinkTest ${CMAKE_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/rso-link-test)
@@ -185,4 +193,7 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME ArkeyanKitRelinkTest
         COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/arkeyan-builder/kit_relink_test.py)
     set_tests_properties(ArkeyanKitRelinkTest PROPERTIES TIMEOUT 60)
+    # The release's component record, and the compiler pin main.cpp shares with tools/pins.env.
+    add_test(NAME ArkeyanSbomTest COMMAND ${Python3_EXECUTABLE} -I ${CMAKE_SOURCE_DIR}/tools/sbom_test.py)
+    set_tests_properties(ArkeyanSbomTest PROPERTIES TIMEOUT 60)
 endif()

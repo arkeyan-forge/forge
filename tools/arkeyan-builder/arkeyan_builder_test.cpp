@@ -1,4 +1,5 @@
 // Disc-free checks of game selection, shader recipes and synthetic IGA/IGZ containers.
+#include "capabilities.h"
 #include "game_config.h"
 #include "game_icon.h"
 #include <stb_image.h>
@@ -27,6 +28,13 @@ static int checks = 0, failures = 0;
             fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #condition);                                               \
         }                                                                                                              \
     } while (0)
+
+// The launcher reads this line as it is (Arkeyan Launcher's game_install.cpp): its shape is a protocol.
+static void TestCapabilities()
+{
+    CHECK(capabilities::Json("0.10.0") == "{\"protocol\":1,\"builder\":\"0.10.0\",\"capabilities\":"
+                                          "[\"hd_textures\",\"edition_report\",\"games_directory\"]}\n");
+}
 
 static void Put32(std::vector<uint8_t>& bytes, size_t at, uint32_t value, bool big = true)
 {
@@ -497,6 +505,7 @@ int main(int argc, char** argv)
     }
     TestShaderCacheLiterals();
     TestCompileBudget();
+    TestCapabilities();
     printf("%d checks, %d failures\n", checks, failures);
     return failures != 0;
 }

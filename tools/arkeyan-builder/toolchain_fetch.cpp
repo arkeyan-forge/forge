@@ -10,6 +10,10 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <winhttp.h>
+#else
+#include <fcntl.h>
+#include <sys/file.h>
+#include <unistd.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -375,4 +379,65 @@ bool ExtractZip(const fs::path& archive, const fs::path& folder,
         }
     }
     return true;
+}
+
+bool FileLock::Acquire(const fs::path& file, const std::function<bool()>& stop, const std::function<void()>& waiting)
+{
+    Release();
+    for (bool first = true;; first = false)
+    {
+#ifdef _WIN32
+        // Not inheritable (no security attributes): a compiler left running never holds it.
+        HANDLE handle = CreateFileW(file.c_str(), GENERIC_READ | GENERIC_WRITE,
+            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL,
+            nullptr);
+        if (handle == INVALID_HANDLE_VALUE && GetLastError() != ERROR_SHARING_VIOLATION)
+            return false;
+        if (handle != INVALID_HANDLE_VALUE)
+        {
+            OVERLAPPED at{};
+            if (LockFileEx(handle, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &at))
+            {
+                handle_ = handle;
+                return true;
+            }
+            CloseHandle(handle);
+        }
+#else
+        // Not inherited by curl or tar: a child left running never holds it.
+        int fd = open(file.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);
+        if (fd < 0)
+            return false;
+        if (flock(fd, LOCK_EX | LOCK_NB) == 0)
+        {
+            fd_ = fd;
+            return true;
+        }
+        close(fd);
+#endif
+        if (stop())
+            return false;
+        if (first && waiting)
+            waiting();
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+}
+
+void FileLock::Release()
+{
+#ifdef _WIN32
+    if (handle_)
+        CloseHandle(handle_); // closing the handle drops its lock
+    handle_ = nullptr;
+#else
+    if (fd_ >= 0)
+        close(fd_);
+    fd_ = -1;
+#endif
+}
+
+bool CompilerDidNotStart(int exitCode)
+{
+    const uint32_t code = uint32_t(exitCode);
+    return code == 0xC0000135u || code == 0xC0000142u || code == 0xC000007Bu;
 }

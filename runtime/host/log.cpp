@@ -181,6 +181,8 @@ namespace
             .ramMB = SDL_GetSystemRAM() };
         for (const std::string& line : androiddevice::Lines(properties))
             fprintf(stderr, "[device] %s\n", line.c_str());
+        if (std::string last = androiddevice::LastExitLine(arkeyanenv::Get("ARKEYAN_LAST_EXIT")); !last.empty())
+            fprintf(stderr, "[device] %s\n", last.c_str());
     }
 #endif
 }

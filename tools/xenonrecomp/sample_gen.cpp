@@ -1,6 +1,11 @@
 // Translates invented PowerPC samples with XenonRecomp into a header for xenonrecomp_test.cpp. No game code.
 #include "recompiler.h"
+#include <cctype>
 #include <cstring>
+#include <filesystem>
+#include <map>
+#include <regex>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -45,6 +50,14 @@ namespace
     constexpr uint32_t D(uint32_t op, uint32_t t, uint32_t a, int32_t displacement)
     {
         return (op << 26) | (t << 21) | (a << 16) | (uint32_t(displacement) & 0xFFFF);
+    }
+    constexpr uint32_t X31(uint32_t xo, uint32_t t, uint32_t a, uint32_t b, uint32_t rc = 0) // X and XO forms, OE 0
+    {
+        return (31u << 26) | (t << 21) | (a << 16) | (b << 11) | (xo << 1) | rc;
+    }
+    constexpr uint32_t X63(uint32_t xo, uint32_t t, uint32_t a, uint32_t b)
+    {
+        return (63u << 26) | (t << 21) | (a << 16) | (b << 11) | (xo << 1);
     }
 
     // A minimal big-endian PowerPC ELF: .text at `base`, its function symbols, and the section names.
@@ -155,14 +168,123 @@ namespace
     {
         const char* name;
         uint32_t word;
+        const char* decodes = nullptr; // the instruction, when the name is not sample_<mnemonic>[_<variant>]
     };
+
+    // The decode level, kept out of the execution test's failures: each sample's word decodes to the instruction it is
+    // named after (the record dot left out of the name).
+    bool DecodesAsNamed(const Sample& sample)
+    {
+        ppc_insn insn;
+        ppc::DecodeWord(sample.word, 0, insn);
+        std::string decoded = insn.opcode ? insn.opcode->name : "(nothing)";
+        if (decoded.back() == '.')
+            decoded.pop_back();
+        const std::string named = sample.name + strlen("sample_");
+        if (sample.decodes ? decoded == sample.decodes : named == decoded || named.rfind(decoded + '_', 0) == 0)
+            return true;
+        fprintf(stderr, "%s: %08X decodes as %s\n", sample.name, sample.word, decoded.c_str());
+        return false;
+    }
+
+    // The samples holding each instruction, by the id its word decodes to (a sample's name proves nothing).
+    std::map<int, std::vector<std::string>> g_executed;
+    void Note(const char* name, const std::vector<uint32_t>& words)
+    {
+        for (uint32_t word : words)
+        {
+            ppc_insn insn;
+            ppc::DecodeWord(word, 0, insn);
+            auto& names = g_executed[insn.opcode ? insn.opcode->id : 0];
+            if (names.empty() || names.back() != name)
+                names.emplace_back(name);
+        }
+    }
+
+    std::string ReadText(const char* path)
+    {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    }
+
+    // The coverage matrix: each opcode the translator has a case for, and per level what checks it: the decoder test's
+    // words, the samples with checked-in emitted text, the samples that execute it ("-": none yet). A plain table,
+    // compared with the checked-in one by ArkeyanXenonRecompCoverage.
+    bool WriteMatrix(const char* path, const char* decodedList, const char* expectedDir, const char* instructionIds,
+        const std::vector<const char*>& translator)
+    {
+        std::map<int, int> decoded;
+        std::ifstream list(decodedList);
+        for (int id, count; list >> id >> count;)
+            decoded[id] = count;
+        std::set<std::string> expected;
+        for (const auto& entry : std::filesystem::directory_iterator(expectedDir))
+            if (entry.path().extension() == ".txt")
+                expected.insert(entry.path().stem().string());
+        std::map<std::string, int> ids;
+        const std::string idText = ReadText(instructionIds);
+        const std::regex define(R"(#define PPC_INST_(\w+) (\d+))"), translated(R"(case PPC_INST_(\w+))");
+        for (std::sregex_iterator m(idText.begin(), idText.end(), define), end; m != end; ++m)
+            ids[(*m)[1]] = std::stoi((*m)[2]);
+        std::set<std::string> cases;
+        for (const char* source : translator)
+        {
+            const std::string text = ReadText(source);
+            for (std::sregex_iterator m(text.begin(), text.end(), translated), end; m != end; ++m)
+                cases.insert((*m)[1]);
+        }
+        std::string rows;
+        size_t covered = 0, decodedRows = 0, generatedRows = 0;
+        for (const std::string& name : cases)
+        {
+            const auto id = ids.find(name);
+            if (id == ids.end())
+            {
+                fprintf(stderr, "PPC_INST_%s: no id\n", name.c_str());
+                return false;
+            }
+            for (char c : name)
+                rows += char(tolower(c));
+            const auto words = decoded.find(id->second);
+            decodedRows += words != decoded.end();
+            rows += '\t' + (words == decoded.end() ? "-" : std::to_string(words->second)) + '\t';
+            const auto samples = g_executed.find(id->second);
+            std::string generated, executed;
+            if (samples != g_executed.end())
+            {
+                ++covered;
+                for (const std::string& sample : samples->second)
+                {
+                    executed += (executed.empty() ? "" : ",") + sample;
+                    if (expected.count(sample))
+                        generated += (generated.empty() ? "" : ",") + sample;
+                }
+            }
+            generatedRows += !generated.empty();
+            rows += (generated.empty() ? "-" : generated) + '\t' + (executed.empty() ? "-" : executed) + '\n';
+        }
+        if (cases.empty())
+            return false;
+        std::ofstream(path, std::ios::binary)
+            << "# opcode\tdecoded\tcodegen\texecuted: every PowerPC opcode the patched translator has a case for, and\n"
+               "# per level what checks it: the words ArkeyanPpcDecoderTest decodes as it, the samples holding it "
+               "whose\n"
+               "# emitted C++ ArkeyanXenonRecompCodegenTest compares, the samples of ArkeyanXenonRecompTest that "
+               "execute\n"
+               "# it (found by decoding their words); \"-\" is not covered yet.\n# "
+            << cases.size() << " opcodes: " << decodedRows << " decoded, " << generatedRows << " codegen, " << covered
+            << " executed\n"
+            << rows;
+        return true;
+    }
 } // namespace
 
 int main(int argc, char** argv)
 {
-    if (argc != 2)
+    if (argc != 8)
     {
-        fprintf(stderr, "usage: ArkeyanXenonRecompSampleGen <output header>\n");
+        fprintf(stderr, "usage: ArkeyanXenonRecompSampleGen <output header> <output matrix> <decoded list> "
+                        "<codegen_expected dir> <ppc-inst.h> <recompiler.cpp> <recompiler_750cl.inl>\n");
         return 2;
     }
     const Sample samples[] = {
@@ -182,6 +304,59 @@ int main(int argc, char** argv)
         { "sample_vupkd3d128_half2", 0x18AC1FF0 },        // vupkd3d128 v5, v3, 12: float16_2 back to (x, y, 0, 1)
         { "sample_vexptefp", Vx(394, 3, 0, 4) },          // vexptefp v3, v4
         { "sample_vlogefp", Vx(458, 3, 0, 4) },           // vlogefp v3, v4
+        // Carry: r3 = r4 op r5 (subf*: r5 - r4); the immediate forms: addic 1, addic. -1, subfic 0.
+        { "sample_addc", X31(10, 3, 4, 5) },
+        { "sample_addc_record", X31(10, 3, 4, 5, 1) },
+        { "sample_adde", X31(138, 3, 4, 5) },
+        { "sample_addme", X31(234, 3, 4, 0) },
+        { "sample_addze", X31(202, 3, 4, 0) },
+        { "sample_subfc", X31(8, 3, 4, 5) },
+        { "sample_subfe", X31(136, 3, 4, 5) },
+        { "sample_subfze", X31(200, 3, 4, 0) },
+        { "sample_addic", D(12, 3, 4, 1) },
+        { "sample_addic_record", D(13, 3, 4, -1) },
+        { "sample_subfic", D(8, 3, 4, 0) },
+        { "sample_sraw", X31(792, 4, 3, 5) },  // sraw r3, r4, r5
+        { "sample_srawi", X31(824, 4, 3, 4) }, // srawi r3, r4, 4
+        { "sample_srad", X31(794, 4, 3, 5) },  // srad r3, r4, r5
+        { "sample_sradi", X31(413 << 1, 4, 3, 36 & 31) | ((36 >> 5) << 1) }, // sradi r3, r4, 36 (XS form)
+        { "sample_mtxer", Spr(467, 4, 1) },    // mtxer r4
+        // Reservations: lwarx r3, 0, r4; stwcx. r5, 0, r4; and the doubleword pair.
+        { "sample_lwarx", X31(20, 3, 0, 4) },
+        { "sample_stwcx", X31(150, 5, 0, 4, 1) },
+        { "sample_ldarx", X31(84, 3, 0, 4) },
+        { "sample_stdcx", X31(214, 5, 0, 4, 1) },
+        // Rounding: mtfsf 0xFF, f2; mffs f1; f1 = op f2.
+        { "sample_mtfsf", X63(711, 0, 0, 2) | (0xFF << 17) },
+        { "sample_mffs", X63(583, 1, 0, 0) },
+        { "sample_frsp", X63(12, 1, 0, 2) },
+        { "sample_fctidz", X63(815, 1, 0, 2) },
+        { "sample_fctiwz", X63(15, 1, 0, 2) },
+        // Update forms: the access at 8(r4) or r4 + r6, then r4 = that address. Loads into r3 or f1, stores r5 or f1.
+        { "sample_lwzu", D(33, 3, 4, 8) },
+        { "sample_lbzu", D(35, 3, 4, 8) },
+        { "sample_lhzu", D(41, 3, 4, 8) },
+        { "sample_lhau", D(43, 3, 4, 8) },
+        { "sample_ldu", D(58, 3, 4, 8) | 1 }, // DS form: XO 1 in the low bits
+        { "sample_lfsu", D(49, 1, 4, 8) },
+        { "sample_lfdu", D(51, 1, 4, 8) },
+        { "sample_lwzux", X31(55, 3, 4, 6) },
+        { "sample_lbzux", X31(119, 3, 4, 6) },
+        { "sample_lhzux", X31(311, 3, 4, 6) },
+        { "sample_ldux", X31(53, 3, 4, 6) },
+        { "sample_lfsux", X31(567, 1, 4, 6) },
+        { "sample_lfdux", X31(631, 1, 4, 6) },
+        { "sample_stwu", D(37, 5, 4, 8) },
+        { "sample_stbu", D(39, 5, 4, 8) },
+        { "sample_sthu", D(45, 5, 4, 8) },
+        { "sample_stdu", D(62, 5, 4, 8) | 1 },
+        { "sample_stfsu", D(53, 1, 4, 8) },
+        { "sample_stfdu", D(55, 1, 4, 8) },
+        { "sample_stwux", X31(183, 5, 4, 6) },
+        { "sample_stbux", X31(247, 5, 4, 6) },
+        { "sample_sthux", X31(439, 5, 4, 6) },
+        { "sample_stdux", X31(181, 5, 4, 6) },
+        { "sample_stfsux", X31(695, 1, 4, 6) },
     };
 
     // The 750CL's samples, translated with paired_singles (recompiler_750cl.inl): operands f1 = f2 op f3, c in f4.
@@ -225,8 +400,8 @@ int main(int argc, char** argv)
         { "sample_psq_stu", Psq(61, 1, 3, 0, 1, 16) },
         { "sample_psq_stx", PsqX(7, 1, 3, 4, 0, 1) },
         { "sample_psq_stux", PsqX(39, 1, 3, 4, 0, 1) },
-        { "sample_mtgqr", Spr(467, 5, 913) },            // mtspr GQR1, r5
-        { "sample_mfgqr", Spr(339, 6, 913) },            // mfspr r6, GQR1
+        { "sample_mtgqr", Spr(467, 5, 913), "mtspr" },       // mtspr GQR1, r5
+        { "sample_mfgqr", Spr(339, 6, 913), "mfspr" },       // mfspr r6, GQR1
         { "sample_dcbz_l", PsX(1014, 0, 3, 4) },         // dcbz_l r3, r4
         { "sample_lmw", D(46, 29, 3, 8) },               // lmw r29, 8(r3)
         { "sample_stmw", D(47, 29, 3, 8) },              // stmw r29, 8(r3)
@@ -240,6 +415,9 @@ int main(int argc, char** argv)
         { "sample_stfs", D(52, 1, 0, 0x200) }, // stfs f1, 0x200(0)
         { "sample_stfd", D(54, 1, 0, 0x208) }, // stfd f1, 0x208(0)
         { "sample_fctid", (63u << 26) | (1 << 21) | (2 << 11) | (814 << 1) }, // fctid f1, f2
+        { "sample_fsub_self", (63u << 26) | (1 << 21) | (1 << 16) | (1 << 11) | (20 << 1) }, // fsub f1, f1, f1
+        { "sample_fneg", (63u << 26) | (1 << 21) | (1 << 11) | (40 << 1) }, // fneg f1, f1
+        { "sample_fnmsubs", (59u << 26) | (1 << 21) | (2 << 16) | (3 << 11) | (4 << 6) | (30 << 1) }, // f2*f4 - f3
         { "sample_cror", Cr(449, 6, 0, 1) }, // cror 4*cr1+eq, lt, gt
         { "sample_crclr", Cr(193, 6, 6, 6) }, // crclr 4*cr1+eq
         { "sample_crset", Cr(289, 6, 6, 6) }, // crset 4*cr1+eq
@@ -252,7 +430,8 @@ int main(int argc, char** argv)
         { "sample_mfctr", Spr(339, 3, 9) }, // mfctr r3
         { "sample_mfxer", Spr(339, 3, 1) }, // mfxer r3
         { "sample_mftb", Spr(371, 3, 268) }, // mftb r3: the timebase's low half
-        { "sample_mftbu", Spr(371, 3, 269) }, // mftb r3, 269 (mftbu): its high half, which 32-bit code reads apart
+        { "sample_mftbu", Spr(371, 3, 269),
+            "mftb" }, // mftb r3, 269 (mftbu): its high half, which 32-bit code reads apart
         { "sample_isync", 0x4C00012C },
         { "sample_icbi", (31u << 26) | (3 << 16) | (4 << 11) | (982 << 1) }, // icbi r3, r4
         { "sample_dcbi", (31u << 26) | (3 << 16) | (4 << 11) | (470 << 1) }, // dcbi r3, r4
@@ -266,6 +445,9 @@ int main(int argc, char** argv)
     size_t base = 0x82000000;
     for (const auto& sample : samples)
     {
+        if (!DecodesAsNamed(sample))
+            return 1;
+        Note(sample.name, { sample.word });
         auto& bytes = code.emplace_back();
         for (uint32_t word : { sample.word, Blr })
             for (int i = 0; i < 4; i++)
@@ -296,6 +478,7 @@ int main(int argc, char** argv)
     uint32_t address = funclet;
     for (const auto& [name, words] : bodies)
     {
+        Note(name, words);
         auto& bytes = code.emplace_back();
         for (uint32_t word : words)
             for (int i = 0; i < 4; i++)
@@ -320,6 +503,9 @@ int main(int argc, char** argv)
     base = 0x84000000;
     for (const auto& sample : pairedSamples)
     {
+        if (!DecodesAsNamed(sample))
+            return 1;
+        Note(sample.name, { sample.word });
         auto& bytes = code.emplace_back();
         for (uint32_t word : { sample.word, Blr })
             for (int i = 0; i < 4; i++)
@@ -345,6 +531,7 @@ int main(int argc, char** argv)
     text.push_back(Blr);
     const std::vector<uint8_t> elf = MakeElf(elfBase, text,
         { { "a", elfBase, 8 }, { "b", elfBase + 8, 8 }, { "__save_gpr", saveGpr, 76 }, { "c", saveGpr + 76, 8 } });
+    Note("elf", text);
     Recompiler fromElf;
     fromElf.config.pairedSingles = true;
     fromElf.config.saveGpr14Address = saveGpr;
@@ -391,6 +578,7 @@ int main(int argc, char** argv)
     base = 0x86000000;
     for (const auto& [name, words] : gatherBodies)
     {
+        Note(name, words);
         auto& bytes = code.emplace_back();
         for (uint32_t word : words)
             for (int i = 0; i < 4; i++)
@@ -404,6 +592,33 @@ int main(int argc, char** argv)
         }
         base += 0x1000;
     }
-    std::ofstream(argv[1], std::ios::binary) << recompiler.out << locals.out << paired.out << fromElf.out << gather.out;
-    return 0;
+    // Indirect branches and the CTR loop, at known addresses: the test checks the lr each call leaves.
+    Recompiler branches;
+    const std::pair<const char*, std::vector<uint32_t>> branchBodies[] = {
+        { "sample_bctr", { 0x4E800420, Blr } }, // bctr: a tail call through CTR
+        { "sample_bctrl", { 0x4E800421, D(14, 3, 3, 1), Blr } }, // bctrl; addi r3, r3, 1
+        { "sample_blrl", { 0x4E800021, Blr } }, // blrl: calls LR, LR = the next instruction
+        // mtctr r4; li r3, 0; loop: addi r3, r3, 1; bdnz loop
+        { "sample_bdnz", { Spr(467, 4, 9), D(14, 3, 0, 0), D(14, 3, 3, 1), 0x4200FFFC, Blr } },
+    };
+    base = 0x87000000;
+    for (const auto& [name, words] : branchBodies)
+    {
+        Note(name, words);
+        auto& bytes = code.emplace_back();
+        for (uint32_t word : words)
+            for (int i = 0; i < 4; i++)
+                bytes.push_back(uint8_t(word >> (24 - 8 * i)));
+        branches.image.Map(name, base, uint32_t(bytes.size()), SectionFlags_Code, bytes.data());
+        branches.image.symbols.emplace(name, base, bytes.size(), Symbol_Function);
+        if (!branches.Recompile(Function(base, bytes.size())))
+        {
+            fprintf(stderr, "%s: not translated\n", name);
+            return 1;
+        }
+        base += 0x1000;
+    }
+    std::ofstream(argv[1], std::ios::binary)
+        << recompiler.out << locals.out << paired.out << fromElf.out << gather.out << branches.out;
+    return WriteMatrix(argv[2], argv[3], argv[4], argv[5], { argv[6], argv[7] }) ? 0 : 1;
 }

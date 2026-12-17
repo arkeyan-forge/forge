@@ -12,6 +12,8 @@
 #include "host/collection/seat_slots.h"
 #include "host/collection/upgrades.h"
 #include "host/collection/datadir.h"
+#include "host/collection/save_backup.h"
+#include "host/collection/write_faults.h"
 #include "host/figures/figure_catalog.h"
 #include <SDL3/SDL.h>
 #include <iterator>
@@ -25,6 +27,11 @@
 #include <set>
 #include <string>
 #include "../env.h"
+#ifdef _WIN32
+#include <thread>
+#else
+#include <unistd.h>
+#endif
 
 namespace
 {
@@ -645,6 +652,7 @@ namespace
         CHECK(Read(made, figure) && figure.DisplayName() == "Air Angel Crystal" && !HasProgress(figure) &&
               figure.state == figures::AreaState::Blank && LevelText(figure, "imaginators") == "Ready to create" &&
               LevelText(figure, "imaginators", true) == "À créer");
+        CHECK(CreationName(figure).empty() && CardName({ &figure, nullptr }) == "Air Angel Crystal");
         CHECK(BattleClassText(4) == "Ninja" && BattleClassText(1, true) == "Chevalier" && BattleClassText(11).empty());
         // Its first creation, then an edit: the class and the level show on the card.
         figures::CrystalStats creation;
@@ -653,19 +661,54 @@ namespace
         creation.experience = 6000; // level 5
         std::string why;
         CHECK(WriteCrystal(made, creation, &why) && Read(made, figure) && figure.state == figures::AreaState::Valid &&
-              figure.level == 5 && LevelText(figure, "imaginators") == "Virtual · Sorcerer · Level 5" &&
+              figure.level == 5 && LevelText(figure, "imaginators") == "Sorcerer · Level 5" &&
               figures::NicknameUtf8(figure.stats) == "ZAPPER");
+        // Its creation's name first, so crystals of one element do not all read and sort alike.
+        CHECK(CreationName(figure) == "ZAPPER (Air Angel Crystal)" &&
+              CardName({ &figure, nullptr }) == "ZAPPER (Air Angel Crystal)");
+        // The game's portrait of the creation, kept by the serial; a remade one replaces it.
+        CHECK(figure.serial.size() == 8 && CreationPicturePath(figure).empty());
+        Image portrait{ 2, 2, { 0xFF0000FF, 0xFF00FF00, 0xFFFF0000, 0xFFFFFFFF } };
+        CHECK(SaveCreationPicture(figure, portrait));
+        std::string first = CreationPicturePath(figure);
+        CHECK(!first.empty() && LoadPng(first).rgba == portrait.rgba);
+        portrait.rgba[0] = 0xFF000000;
+        CHECK(SaveCreationPicture(figure, portrait));
+        std::string second = CreationPicturePath(figure);
+        CHECK(!second.empty() && second != first && !std::filesystem::exists(first) &&
+              LoadPng(second).rgba == portrait.rgba);
+        Figure notCrystal = figure;
+        notCrystal.toy = vehicle;
+        CHECK(!SaveCreationPicture(notCrystal, portrait) && CreationPicturePath(notCrystal).empty());
+        figure.label = "Mine";
+        CHECK(CreationName(figure).empty() && CardName({ &figure, nullptr }) == "Mine");
+        figure.label.clear();
         figures::CrystalStats back;
         CHECK(ReadCrystal(made, back) == figures::AreaState::Valid && back.hasRecipe && back.battleClass == 7);
         back.experience = figures::CrystalLevelExperience(42);
         CHECK(WriteCrystal(made, back) && Read(made, figure) && figure.level == 42 &&
-              LevelText(figure, "imaginators", true) == "Virtuel · Sorcier · Niveau 42");
-        CHECK(std::string(VirtualToyText("de")).rfind("Virtuell", 0) == 0 &&
-              std::string(VirtualToyText("xx")) == VirtualToyText("en"));
+              LevelText(figure, "imaginators", true) == "Sorcier · Niveau 42");
         CHECK(Read(made, figure) && figure.missingSignature); // made here: no factory signature
+        CHECK(SignatureText(figure) == "Signature: none (a real game would refuse it)" &&
+              SignatureText(figure, true) == "Signature : aucune (un vrai jeu le refuserait)");
+        Figure signedCrystal = figure;
+        signedCrystal.missingSignature = false;
+        CHECK(SignatureText(signedCrystal) == "Signature: factory" &&
+              SignatureText(signedCrystal, true) == "Signature : d'usine");
         FigureData other3 = figures::CreateCrystal(683, 0x5209, back);
         CHECK(ReplaceDump(made, other3) && Read(made, figure) && figure.type == 683 && figure.level == 42);
+        // Reset to new: a signed crystal goes back to blank (the game's creator opens), its factory signature kept.
+        FigureData signedTag = figures::CreateCrystal(683, 0x5209, back);
+        for (size_t block : { 2, 4, 34, 62 })
+            signedTag[block * FigureBlockSize] = 0x5A;
+        CHECK(ReplaceDump(made, signedTag) && ResetToNew(made) && Read(made, figure) &&
+              figure.state == figures::AreaState::Blank && !figure.missingSignature);
+        std::string reset = ReadText(made);
+        for (size_t block : { 2, 4, 34, 62 })
+            CHECK(reset.size() == 1024 && reset[block * FigureBlockSize] == 0x5A);
         std::string other = Create(3227);
+        Figure notImaginators;
+        CHECK(Read(other, notImaginators) && SignatureText(notImaginators).empty());
         CHECK(!WriteCrystal(other, back, &why) && why == "not a creation crystal" && Delete(other));
         // The launcher's and the Toy Box's plain crystal: no base variant in the catalogue, so variant 0; it still gets
         // the 2016 sector-0 trailer (access FF 07 80 69, key byte 0x51), or the game calls it corrupted.
@@ -681,11 +724,14 @@ namespace
         std::string car = Create(3227), fiestaDump = Create(3400), error;
         CHECK(!SetGearbits(car, 500, &error) && error == "never used by the game");
         CHECK(!SetGearbits(fiestaDump, 500, &error) && error == "not a vehicle");
+        // Its Edit fields (shield, weapon, gearbits) only once driven; never another toy.
+        CHECK(Read(car, figure) && !EditsVehicle(figure) && Read(fiestaDump, figure) && !EditsVehicle(figure));
         figures::FigureStats used;
         used.platforms = 2;
         used.giantsExperience = 9;
         CHECK(WriteStats(car, used) && SetGearbits(car, 500) && Read(car, figure) &&
-              figures::Gearbits(figure.stats) == 500 && figure.stats.giantsExperience == 9 && !HasProgress(figure));
+              figures::Gearbits(figure.stats) == 500 && figure.stats.giantsExperience == 9 && !HasProgress(figure) &&
+              EditsVehicle(figure));
         // Its garage upgrades on the card: bits 0-4 the shield's, 5-9 the weapon's (0x0023 = shield 2, weapon 1).
         CHECK(LevelText(figure, "superchargers") == "Shield 0 · Weapon 0");
         used.upgrades = 0x0023;
@@ -900,7 +946,7 @@ namespace
         std::filesystem::create_directories(file.parent_path());
         const char* made = R"json({"format": 1, "game": "giants", "toys": {"16": {
             "paths": [{"name": {"en": "Path A", "fr": "Voie A"}, "description": {"en": "First"}}, {"name": {"en": "Path B"}}],
-            "groups": {"0": {"fr": "Améliorations de base", "nl": "Basisupgrades"}, "3": {"en": "Soul Gem"}},
+            "groups": {"0": {"fr": "Améliorations de base", "nl": "Basisupgrades"}, "2": {"en": "BasicUpgrades"}, "3": {"en": "Soul Gem"}},
             "upgrades": [{"bit": 2, "path": 0, "price": 500, "name": {"en": "Upgrade A", "fr": "Amélioration A", "de": "Verbesserung A"}, "description": {"en": "Does A"}},
                          {"bit": 3, "path": 0, "price": 700, "name": {"fr": "Seulement B", "nl": "Alleen B"}, "description": {}},
                          {"bit": 10, "path": 4, "price": 5000, "name": {"en": "Wow"}, "description": {}, "year": 1},
@@ -914,6 +960,9 @@ namespace
         CHECK(read.pathNames[0] == "Voie A" && read.pathNames[1] == "Path B" && read.pathDescriptions[0] == "First");
         CHECK(read.groupNames[0] == "Améliorations de base" && read.groupNames[3] == "Soul Gem" &&
               read.groupNames[4].empty());
+        // Swap Force's swapper halves name their basic group like an object: the words are split, real words kept.
+        CHECK(read.groupNames[2] == "Basic Upgrades" &&
+              Upgrades(*spyro, "giants", "nl").groupNames[0] == "Basisupgrades");
         // Any language the disc has; else English; else the disc's first.
         UpgradeTable german = Upgrades(*spyro, "giants", "de");
         CHECK(german.upgrades[0].name == "Verbesserung A" && german.upgrades[1].name == "Seulement B" &&
@@ -2462,6 +2511,7 @@ namespace
         // Placed the first time: a new copy, linked, the toy's image; the toy's original kept apart.
         FigureData toy = figures::CreateFigure(16);
         const FigureData firstToy = toy;
+        CHECK(RealCopyUnchanged(toy));
         RealCopy first = SyncRealCopy(toy);
         const std::string path = first.path;
         CHECK(!path.empty() && first.side == RealSide::New && first.write == 0);
@@ -2476,9 +2526,13 @@ namespace
         // Placed again unchanged: nothing to do.
         RealCopy same = SyncRealCopy(toy);
         CHECK(same.path == path && same.side == RealSide::Same && same.write == 0);
+        FigureData head{};
+        memcpy(head.data(), toy.data(), 2 * FigureBlockSize);
+        CHECK(RealCopyUnchanged(head));
 
         // Played on a console: the copy takes the toy's progress, backed up first.
         mark(toy, 8, 1);
+        CHECK(RealCopyUnchanged(toy)); // only the toy changed: it wins
         size_t backups = Backups(path).size();
         RealCopy toyAhead = SyncRealCopy(toy);
         CHECK(toyAhead.side == RealSide::ToyAhead && toyAhead.image == toy && onDisk(path, toy));
@@ -2488,6 +2542,7 @@ namespace
         FigureData copy = toyAhead.image;
         mark(copy, 9, 2);
         CHECK(WriteRealCopy(path, copy));
+        CHECK(!RealCopyUnchanged(toy));
         RealCopy copyAhead = SyncRealCopy(toy);
         CHECK(copyAhead.side == RealSide::CopyAhead && copyAhead.image == copy && copyAhead.write == uint64_t(1) << 9);
         // The toy read it back: in sync.
@@ -2496,6 +2551,7 @@ namespace
         // A write the toy did not confirm: the toy may hold anything in that block, the copy still wins it.
         mark(copy, 10, 3);
         CHECK(WriteRealCopy(path, copy) && RealCopyWritten(path, copy, 10, false));
+        CHECK(!RealCopyUnchanged(copy)); // a write the toy did not confirm
         FigureData halfWritten = copy;
         mark(halfWritten, 10, 0x77);
         RealCopy retry = SyncRealCopy(halfWritten);
@@ -2573,20 +2629,32 @@ namespace
         Figure shown = FigureOf(played);
         CHECK(shown.type == 16 && shown.state == figure.state && shown.level == figure.level && shown.path.empty());
 
-        // A real swapper's two halves on the portal together: their copies become one card, once.
+        // A real swapper's two halves on the portal together: their copies become one card.
         const std::string top = SyncRealCopy(figures::CreateFigure(2004)).path;
         const std::string bottom = SyncRealCopy(figures::CreateFigure(1004)).path;
         const std::string otherTop = SyncRealCopy(figures::CreateFigure(2005)).path;
-        CHECK(!top.empty() && !bottom.empty() && !otherTop.empty());
+        const std::string otherBottom = SyncRealCopy(figures::CreateFigure(1005)).path;
+        const std::string thirdTop = SyncRealCopy(figures::CreateFigure(2006)).path;
+        CHECK(!top.empty() && !bottom.empty() && !otherTop.empty() && !otherBottom.empty() && !thirdTop.empty());
+        auto partner = [](const std::string& halfPath) {
+            Figure half;
+            return Read(halfPath, half) && !half.partner.empty() ? PathOf(half.partner) : std::string();
+        };
         CHECK(PairRealHalves(top, { path }).empty());
-        CHECK(PairRealHalves(top, { path, top, bottom }) == bottom);
-        Figure half;
-        CHECK(Read(top, half) && half.partner == bottom.substr(bottom.find_last_of('/') + 1));
-        CHECK(PairRealHalves(bottom, { top, bottom }).empty());
-        // Another top beside a bottom already paired: each keeps its own.
-        CHECK(PairRealHalves(otherTop, { otherTop, bottom }).empty() && Read(otherTop, half) && half.partner.empty());
+        CHECK(PairRealHalves(top, { path, top, bottom }) == bottom && partner(top) == bottom);
+        CHECK(PairRealHalves(bottom, { top, bottom }) == top && partner(bottom) == top); // already one card
+        CHECK(PairRealHalves(otherTop, { otherTop, otherBottom }) == otherBottom);
+        // A pair on the portal keeps its halves: another top beside it is not given one.
+        CHECK(PairRealHalves(thirdTop, { thirdTop, otherTop, otherBottom }).empty() && partner(thirdTop).empty());
+        // One top with the other bottom (Wash Zone): they become the card, and the halves left (Blast top, Buckler
+        // bottom) pair up again, so no real half is alone while one of the other kind is.
+        CHECK(PairRealHalves(otherTop, { otherTop, bottom }) == bottom && partner(bottom) == otherTop);
+        CHECK(partner(top) == otherBottom && partner(otherBottom) == top && partner(thirdTop).empty());
+        // Back together as sold: the halves left go with their own (Wash top, Wash bottom) before a lone third top.
+        CHECK(PairRealHalves(top, { top, bottom }) == bottom);
+        CHECK(partner(otherTop) == otherBottom && partner(thirdTop).empty());
         CHECK(PairRealHalves(path, { path, bottom }).empty());
-        for (const std::string& made : { top, bottom, otherTop })
+        for (const std::string& made : { top, bottom, otherTop, otherBottom, thirdTop })
             Delete(made);
 
         // Deleted: unlinked, the next placement makes a new copy; the original is never deleted.
@@ -2597,8 +2665,231 @@ namespace
     }
 }
 
+namespace
+{
+    const char* g_self; // this test's own path, to start it again as a writer to kill
+
+    bool NoTemporary(const std::string& target)
+    {
+        const std::filesystem::path path = datadir::FromText(target);
+        const std::string prefix = path.filename().string() + ".tmp.";
+        std::error_code error;
+        for (std::filesystem::directory_iterator it(path.parent_path(), error), end; !error && it != end;
+            it.increment(error))
+            if (it->path().filename().string().starts_with(prefix))
+                return false;
+        return true;
+    }
+
+    // A figure and the index written when the write cannot happen: the call says so, the old bytes stay whole and no
+    // temporary is left.
+    void TestFailedWrites()
+    {
+        using namespace collection;
+        const std::string path = Create(15), index = PathOf("collection.json");
+        CHECK(SetFavourite(path, true));
+        const std::string before = ReadText(path), indexBefore = ReadText(index);
+        FigureData changed{};
+        CHECK(before.size() >= changed.size());
+        memcpy(changed.data(), before.data(), changed.size());
+        changed[changed.size() - 1] ^= 0xFF;
+#ifdef _WIN32
+        const std::string after =
+            std::string(reinterpret_cast<const char*>(changed.data()), changed.size()) + before.substr(changed.size());
+        if (!writefaults::HeldFileRefused(datadir::FromText(g_scratch)))
+        {
+            printf("failed writes: skipped, this system lets a held file be replaced\n");
+            return;
+        }
+        // Held for a moment (an antivirus scanning it): the write waits for it, the change is not dropped.
+        HANDLE held = writefaults::Hold(datadir::FromText(path));
+        CHECK(held != INVALID_HANDLE_VALUE);
+        std::thread release([held] {
+            SDL_Delay(500);
+            CloseHandle(held);
+        });
+        CHECK(WriteRealCopy(path, changed));
+        release.join();
+        CHECK(ReadText(path) == after && NoTemporary(path));
+
+        // Held for good: refused, the file as it was.
+        held = writefaults::Hold(datadir::FromText(path));
+        CHECK(!WriteRealCopy(path, FigureData{}));
+        CloseHandle(held);
+        CHECK(ReadText(path) == after && NoTemporary(path));
+        held = writefaults::Hold(datadir::FromText(index));
+        CHECK(!SetFavourite(path, false));
+        CloseHandle(held);
+        CHECK(ReadText(index) == indexBefore && NoTemporary(index));
+#else
+        // A full disk.
+        bool written = true, favourite = true;
+        CHECK(writefaults::WithFullDisk([&] {
+            written = WriteRealCopy(path, changed);
+            favourite = SetFavourite(path, false);
+        }));
+        CHECK(!written && !favourite);
+        CHECK(ReadText(path) == before && NoTemporary(path));
+        CHECK(ReadText(index) == indexBefore && NoTemporary(index));
+
+        // A folder it may not write in (root writes anywhere: nothing to test).
+        if (geteuid() != 0)
+        {
+            const std::filesystem::path folder = datadir::FromText(Folder());
+            std::filesystem::permissions(folder,
+                std::filesystem::perms::owner_read | std::filesystem::perms::owner_exec,
+                std::filesystem::perm_options::replace);
+            CHECK(!WriteRealCopy(path, changed));
+            CHECK(!SetFavourite(path, false));
+            std::filesystem::permissions(
+                folder, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace);
+            CHECK(ReadText(path) == before && NoTemporary(path));
+            CHECK(ReadText(index) == indexBefore && NoTemporary(index));
+        }
+#endif
+        printf("failed writes: refused or waited for, the old figure and index whole, no temporary left\n");
+    }
+
+    // The gold bank: gold moves between figures through collection.json, never made or lost.
+    void TestGoldBank()
+    {
+        using namespace collection;
+        const std::string index = PathOf("collection.json");
+        auto gold = [](const std::string& path) {
+            Figure figure;
+            return Read(path, figure) ? int(figure.stats.gold) : -1;
+        };
+        auto withGold = [](uint16_t type, uint16_t amount) {
+            const std::string path = Create(type);
+            figures::FigureStats stats;
+            stats.gold = amount;
+            CHECK(WriteStats(path, stats));
+            return path;
+        };
+        const std::string rich = withGold(14, 1000), poor = withGold(15, 64900), item = Create(202);
+        CHECK(SetLabel(rich, "Banker"));
+
+        // No bank yet: 0. A deposit and a withdrawal keep the sum, and the other keys stay.
+        CHECK(BankGold() == 0);
+        std::string error;
+        CHECK(!DepositGold(rich, 1001, &error) && error == "out of range" && !DepositGold(rich, 0));
+        CHECK(DepositGold(rich, 600) && gold(rich) == 400 && BankGold() == 600);
+        CHECK(!WithdrawGold(poor, 101, &error) && error == "out of range" && gold(poor) == 64900);
+        CHECK(!WithdrawGold(rich, 601) && BankGold() == 600);
+        CHECK(WithdrawGold(poor, 100) && gold(poor) == 65000 && BankGold() == 500);
+        CHECK(WithdrawGold(rich, 500) && gold(rich) == 900 && BankGold() == 0);
+        Figure figure;
+        CHECK(
+            Read(rich, figure) && figure.label == "Banker" && ReadText(index).find("\"figures\"") != std::string::npos);
+
+        // A toy without progress, a figure a game uses.
+        CHECK(DepositGold(rich, 300) && BankGold() == 300);
+        CHECK(!DepositGold(item, 1, &error) && !WithdrawGold(item, 1) && BankGold() == 300);
+        std::string other = R"({"game": "ssa", "pid": )" + LivePid + R"(, "since": "2026-10-24T10:00:00Z"})";
+        SDL_SaveFile((rich + ".lock").c_str(), other.data(), other.size());
+        CHECK(!DepositGold(rich, 1, &error) && error == "in use by ssa");
+        CHECK(!WithdrawGold(rich, 1) && gold(rich) == 600 && BankGold() == 300);
+        BreakLock(rich);
+
+        // A collection.json that cannot be read: refused, the dump untouched; the bank reads 0 until it is repaired.
+        const std::string good = ReadText(index), dump = ReadText(rich);
+        const std::string garbage = "{\"format\": 1, \"bank\": {\"gold\": 300";
+        CHECK(SDL_SaveFile(index.c_str(), garbage.data(), garbage.size()));
+        CHECK(!DepositGold(rich, 1) && !WithdrawGold(rich, 1) && ReadText(rich) == dump && BankGold() == 0);
+        CHECK(SDL_SaveFile(index.c_str(), good.data(), good.size()) && BankGold() == 300);
+        const std::string text = "{\"format\": 1, \"bank\": {\"gold\": \"lots\"}}";
+        CHECK(SDL_SaveFile(index.c_str(), text.data(), text.size()) && BankGold() == 0);
+        CHECK(SDL_SaveFile(index.c_str(), good.data(), good.size()));
+#ifdef _WIN32
+        // The dump held for good: the deposit's credit is taken back, the withdrawal changes nothing.
+        if (writefaults::HeldFileRefused(datadir::FromText(g_scratch)))
+        {
+            HANDLE held = writefaults::Hold(datadir::FromText(rich));
+            CHECK(!DepositGold(rich, 100) && BankGold() == 300);
+            CHECK(!WithdrawGold(rich, 100) && BankGold() == 300);
+            CloseHandle(held);
+            CHECK(ReadText(rich) == dump);
+        }
+        // collection.json held: the withdrawal's dump is put back.
+        if (writefaults::HeldFileRefused(datadir::FromText(g_scratch)))
+        {
+            HANDLE held = writefaults::Hold(datadir::FromText(index));
+            CHECK(!WithdrawGold(rich, 100) && !DepositGold(rich, 100));
+            CloseHandle(held);
+            CHECK(gold(rich) == 600 && BankGold() == 300);
+        }
+#endif
+        printf("gold bank: deposits and withdrawals keep the sum, refusals change nothing\n");
+    }
+
+    // The killed writer's loop: a figure and a save rewritten with two contents in turn, until it is killed.
+    int Writer(char** argv)
+    {
+        FigureData images[2];
+        for (int i = 0; i < 2; i++)
+        {
+            const std::string bytes = ReadText(argv[3 + i]);
+            if (bytes.size() != images[i].size())
+                return 1;
+            memcpy(images[i].data(), bytes.data(), bytes.size());
+        }
+        const std::string saves[2] = { std::string(256 * 1024, 'a'), std::string(128 * 1024, 'b') };
+        for (int i = 1; SDL_GetTicks() < 30000; i++) // never for ever if nobody kills it
+        {
+            collection::WriteRealCopy(argv[2], images[i % 2]);
+            savebackup::WriteFileAtomic(datadir::FromText(argv[5]), saves[i % 2].data(), saves[i % 2].size());
+        }
+        return 0;
+    }
+
+    // A process killed in the middle of its writes: the figure and the save are each the old or the new content,
+    // whole, and the next write goes through.
+    void TestKilledWriter()
+    {
+        using namespace collection;
+        const std::string figure = Create(16), save = g_scratch + "/killed/SLOT.DAT";
+        const std::string images[2] = { g_scratch + "/killed-a.bin", g_scratch + "/killed-b.bin" };
+        const std::string saves[2] = { std::string(256 * 1024, 'a'), std::string(128 * 1024, 'b') };
+        std::string bytes = ReadText(figure).substr(0, FigureData{}.size());
+        CHECK(SDL_SaveFile(images[0].c_str(), bytes.data(), bytes.size()));
+        bytes.back() ^= 0xFF;
+        CHECK(SDL_SaveFile(images[1].c_str(), bytes.data(), bytes.size()));
+        const std::string a = ReadText(images[0]), b = ReadText(images[1]);
+        CHECK(savebackup::WriteFileAtomic(datadir::FromText(save), saves[0].data(), saves[0].size()));
+
+        bool sawNew = false;
+        for (int round = 0; round < 8; round++)
+        {
+            const char* args[] = { g_self, "--writer", figure.c_str(), images[0].c_str(), images[1].c_str(),
+                save.c_str(), nullptr };
+            SDL_Process* writer = SDL_CreateProcess(args, false);
+            CHECK(writer != nullptr);
+            if (writer == nullptr)
+                return;
+            SDL_Delay(150 + 37 * round);
+            CHECK(SDL_KillProcess(writer, true));
+            SDL_WaitProcess(writer, true, nullptr);
+            SDL_DestroyProcess(writer);
+            const std::string now = ReadText(figure), saved = ReadText(save);
+            CHECK(now.substr(0, a.size()) == a || now.substr(0, b.size()) == b);
+            CHECK(saved == saves[0] || saved == saves[1]);
+            sawNew = sawNew || now.substr(0, b.size()) == b;
+        }
+        CHECK(sawNew); // the writer did run
+
+        FigureData image{};
+        memcpy(image.data(), a.data(), image.size());
+        CHECK(WriteRealCopy(figure, image) && ReadText(figure).substr(0, a.size()) == a);
+        CHECK(savebackup::WriteFileAtomic(datadir::FromText(save), "done", 4) && ReadText(save) == "done");
+        printf("killed writer: each file old or new and whole after 8 kills, the next write goes through\n");
+    }
+}
+
 int main(int argc, char** argv)
 {
+    if (argc == 6 && strcmp(argv[1], "--writer") == 0)
+        return Writer(argv);
+    g_self = argv[0];
     const char* sheetFolder = argc > 2 && strcmp(argv[1], "--icons") == 0 ? argv[2] : nullptr;
 
     // A scratch collection, set before the library first reads its folder: in ARKEYAN_DATA (the harness sets a
@@ -2643,6 +2934,9 @@ int main(int argc, char** argv)
     TestWheel();
     TestStarterPacks();
     TestRealCopies();
+    TestFailedWrites();
+    TestGoldBank();
+    TestKilledWriter();
 
     if (arkeyanenv::Get("ARKEYAN_KEEP_COLLECTION") == nullptr)
         RemoveTree(g_scratch);

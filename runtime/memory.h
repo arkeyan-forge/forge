@@ -62,6 +62,13 @@ private:
 
 extern GuestMemory g_memory;
 
+// The guest word at `guest`, or 0 below 64 KiB (the no-access page) or at the top of the block: for the reports, which
+// follow pointers from registers that hold anything once memory is corrupt.
+inline uint32_t ReadableWord(uint32_t guest)
+{
+    return guest >= 0x10000 && guest < 0xFFFF0000 ? g_memory.Read<uint32_t>(guest) : 0;
+}
+
 // `bytes` rounded up to whole pages (a power of two), or 0 when that passes 4 GiB: guest sizes are 32-bit.
 inline uint32_t RoundToPages(uint64_t bytes, uint32_t pageSize)
 {
@@ -79,8 +86,9 @@ public:
     // [minAddress, maxAddress], both inclusive.
     uint32_t Alloc(uint32_t size, uint32_t align = 0, uint32_t address = 0, uint32_t minAddress = 0,
         uint32_t maxAddress = UINT32_MAX);
-    // Returns the size that was freed, 0 if `address` doesn't start an allocation.
-    uint32_t Free(uint32_t address);
+    // Returns the size that was freed, 0 if `address` doesn't start an allocation. The freed bytes are zeroed at guest
+    // address `window | address`: a physical block is used through the window it was allocated with.
+    uint32_t Free(uint32_t address, uint32_t window = 0);
     // Base of the allocation containing `address`, 0 if none.
     uint32_t FindAllocation(uint32_t address, uint32_t* size = nullptr) const;
     // Whether [address, address + size) lies wholly inside one allocation.
@@ -106,6 +114,10 @@ private:
     std::map<uint32_t, uint32_t> m_free; // base -> size
     std::map<uint32_t, uint32_t> m_used; // base -> size
 };
+
+// Bumped by every allocation and free of the guest heaps (and physical window change): the online state check plans
+// its window again only when it moved.
+inline std::atomic<uint64_t> g_allocationChanges{ 0 };
 
 // The console's virtual address ranges for 4 KB and 64 KB pages (0x70000000+ is kept for SystemAlloc).
 extern GuestHeap g_virtualHeap4K;

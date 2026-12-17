@@ -131,7 +131,12 @@ namespace toybox
         if (gameInfo != nullptr)
         {
             for (const Seat& s : gameInfo->seats)
+            {
                 seats.emplace_back().seat = s;
+                // Players 3 and 4, past the catalogue's two: seats like Player 2's, after it.
+                for (int player = 3; s.player == 2 && s.id == "p2" && player <= localPlayers; player++)
+                    seats.emplace_back().seat = Seat{ "p" + std::to_string(player), player, s.accepts };
+            }
         }
         if (seats.empty())
             seats.emplace_back().seat = Seat{ "p1", 1, { Category::Core } };
@@ -204,6 +209,8 @@ namespace toybox
         RefreshSeats(SDL_GetTicksNS());
         open = true;
         fromMenu = false;
+        railFocus = false;
+        ownSeat = -1;
         seat = std::clamp(seatIndex, 0, int(seats.size()) - 1);
         if (!SeatWritable(seat))
             for (size_t index = 0; index < seats.size(); ++index)
@@ -271,9 +278,10 @@ namespace toybox
         if ((screen == Screen::Stats || screen == Screen::Pick) && stats.Changed())
             SaveStats();
         if (screen == Screen::Creation && creation.dirty)
-            SaveCreation();
+            SaveCreation(false);
         open = false;
         fromMenu = false;
+        railFocus = false;
         screen = Screen::Home;
         // A "which one to keep" closed unanswered waits for the next opening, or the Toy Box would open again at once.
         if (RealQuestionShown())
@@ -440,6 +448,8 @@ namespace toybox
                 f.variant);
             return text;
         }
+        if (std::string made = collection::CreationName(f); !made.empty())
+            return made;
         std::string shown = collection::NameIn(f, game);
         std::string nickname = figures::NicknameUtf8(f.stats);
         if (f.label.empty() && !nickname.empty() && Lower(nickname) != Lower(shown))
@@ -493,6 +503,24 @@ namespace toybox
                             ? figures::LevelForExperience(figures::TotalExperience(st), LevelCap())
                             : 0;
             uint32_t gold = level > 0 ? st.gold : 0;
+            // A lone virtual half of the other kind on a seat: the game plays the two as one, so the real half joins it.
+            if (mixed && half(toy))
+            {
+                const auto joined = std::find_if(seats.begin(), seats.end(), [&](const SeatState& s) {
+                    const int index = s.physical || s.path.empty() || !s.path2.empty() || s.realHalfSlot >= 0
+                                          ? -1
+                                          : FindFigure(s.path);
+                    return index >= 0 && half(figures[size_t(index)].toy) &&
+                           figures[size_t(index)].toy->category != toy->category;
+                });
+                if (joined != seats.end())
+                {
+                    joined->realHalfSlot = slot;
+                    joined->realHalfType = type;
+                    joined->realHalfVariant = variant;
+                    continue;
+                }
+            }
             for (size_t i = 0; i < seats.size(); i++)
             {
                 SeatState& s = seats[i];
@@ -583,6 +611,7 @@ namespace toybox
                 if (s.physical)
                     s.slot = -1;
                 s.physical = false;
+                s.realHalfSlot = -1;
             }
         }
 
@@ -982,6 +1011,8 @@ namespace toybox
                 fprintf(stderr, "[toybox] %s: %s held: %s\n", SeatTag(seatIndex).c_str(), FigureName(f).c_str(),
                     arriving ? "the game brings a figure in" : "the last figure is not taken yet");
                 m_dirty = true;
+                if (puton::Closes(open, seatIndex, ownSeat))
+                    Close();
                 return true;
             }
         }
@@ -1047,6 +1078,8 @@ namespace toybox
             BuildList();
             Refocus(keep);
         }
+        if (puton::Closes(open, seatIndex, ownSeat))
+            Close();
         return true;
     }
 
@@ -1244,6 +1277,11 @@ namespace toybox
                 out.path = s.path;
                 out.path2 = s.path2;
                 out.taken = !s.waiting;
+                if (s.realHalfSlot >= 0)
+                {
+                    out.realHalfType = s.realHalfType;
+                    out.realHalfVariant = s.realHalfVariant;
+                }
             }
         }
         return shown;
@@ -1294,7 +1332,13 @@ namespace toybox
         }
         buttons.push_back(L("Manage the collection", "Gérer la collection"));
         ids.push_back(6);
-        Ask({ SeatLabel(seatIndex), {}, buttons, 0, false, [this, ids, seatIndex](int choice) {
+        const std::string text =
+            realcopy::EditHint(s.physical, keepRealCopies)
+                ? L("To change this toy's stats, close the game and edit it in the launcher's Collection.",
+                      "Pour modifier les stats de ce jouet, fermez le jeu et modifiez-le dans la Collection du "
+                      "launcher.")
+                : "";
+        Ask({ SeatLabel(seatIndex), text, buttons, 0, false, [this, ids, seatIndex](int choice) {
                  if (choice < 0)
                      return;
                  switch (ids[choice])
@@ -1318,12 +1362,35 @@ namespace toybox
              } });
     }
 
+    namespace
+    {
+        // The toy as the game read it: what it read, the other blocks blank, the trailers keyed for its serial.
+        FigureData SeenTag(const PortalSlotSeen& seen)
+        {
+            FigureData tag = figures::CreateFigure(figures::ToyType(seen.data), figures::Variant(seen.data));
+            for (size_t block = 0; block < FigureBlockCount; block++)
+            {
+                if (block % 4 != 3 && (seen.blocks >> block & 1) != 0)
+                    memcpy(tag.data() + block * FigureBlockSize, seen.data.data() + block * FigureBlockSize,
+                        FigureBlockSize);
+            }
+            figures::WriteSectorKeys(tag);
+            return tag;
+        }
+
+        // Read enough to show and edit: blocks 0-1 and a whole progress area (SaveCopy's mask).
+        bool SeenEnough(uint64_t blocks)
+        {
+            constexpr uint64_t AreaA = uint64_t(0x1FF) << 8, AreaB = uint64_t(0x1FF) << 36;
+            return (blocks & 3) == 3 && ((blocks & AreaA) == AreaA || (blocks & AreaB) == AreaB);
+        }
+    }
+
     void Model::SaveCopy(int seatIndex)
     {
         // The title reads blocks 0-1 (serial, toy, variant), both progress areas (8-16, 36-44) and the sector
         // trailers, not the blocks later games use [V: mask 88889FF88889FF8B on placement]. The copy keeps what was
         // read; the other blocks stay blank and the trailers get the keys of the toy's serial.
-        constexpr uint64_t AreaA = uint64_t(0x1FF) << 8, AreaB = uint64_t(0x1FF) << 36;
         std::vector<PortalSlotSeen> tags; // a real swapper: its top, then its bottom, saved as one card
         for (int slot : { seats[seatIndex].slot, seats[seatIndex].slot2 })
         {
@@ -1331,7 +1398,7 @@ namespace toybox
                 continue;
             PortalSlotSeen seen = PortalSeen(slot);
             fprintf(stderr, "[toybox] real portal copy: blocks read %016llX\n", (unsigned long long)seen.blocks);
-            if ((seen.blocks & 3) != 3 || ((seen.blocks & AreaA) != AreaA && (seen.blocks & AreaB) != AreaB))
+            if (!SeenEnough(seen.blocks))
             {
                 Toast(L("Not read by the game yet", "Pas encore lu par le jeu"), 5);
                 return;
@@ -1342,15 +1409,7 @@ namespace toybox
         bool already = true;
         for (const PortalSlotSeen& seen : tags)
         {
-            FigureData tag = figures::CreateFigure(figures::ToyType(seen.data), figures::Variant(seen.data));
-            for (size_t block = 0; block < FigureBlockCount; block++)
-            {
-                if (block % 4 != 3 && (seen.blocks >> block & 1) != 0)
-                    memcpy(tag.data() + block * FigureBlockSize, seen.data.data() + block * FigureBlockSize,
-                        FigureBlockSize);
-            }
-            figures::WriteSectorKeys(tag);
-            std::string copy = ImportTag(tag, &error);
+            std::string copy = ImportTag(SeenTag(seen), &error);
             if (copy.empty())
             {
                 Toast(L("Could not save a copy: ", "Copie impossible : ") + error, 5);
@@ -1394,11 +1453,23 @@ namespace toybox
             m_realWaiting = true;
             return;
         }
+        const PortalRealChoice* asked = nullptr;
         for (const PortalRealChoice& choice : choices)
-        {
             if (choice.path == next)
-                AskRealCopy(choice);
-        }
+                asked = &choice;
+        if (asked == nullptr)
+            return;
+        // A swapper's other half waiting too: one question for both.
+        Figure half, other;
+        if (collection::Read(asked->path, half) && (half.IsSwapTop() || half.IsSwapBottom()))
+            for (const PortalRealChoice& choice : choices)
+                if (&choice != asked && collection::Read(choice.path, other) &&
+                    (half.IsSwapTop() ? other.IsSwapBottom() : other.IsSwapTop()))
+                {
+                    half.IsSwapTop() ? AskRealSwapper(*asked, choice) : AskRealSwapper(choice, *asked);
+                    return;
+                }
+        AskRealCopy(*asked);
     }
 
     bool Model::RealQuestionShown() const
@@ -1408,18 +1479,9 @@ namespace toybox
         });
     }
 
-    void Model::AskRealCopy(const PortalRealChoice& choice)
+    // "Toy: ..." and "Here: ..." for the which-one-to-keep question; `toyFirst`: the toy was placed last.
+    std::string Model::RealCopyLines(const PortalRealChoice& choice, const Figure& copy, bool& toyFirst) const
     {
-        const std::string path = choice.path;
-        Figure copy;
-        if (!collection::Read(path, copy))
-        {
-            // The copy is gone or unreadable: the toy is all there is.
-            fprintf(stderr, "[toybox] real toy copy %s unreadable: the toy's progress is kept\n", path.c_str());
-            PortalChooseReal(path, true);
-            m_realQuestions.Answered();
-            return;
-        }
         const Figure toy = collection::FigureOf(choice.toy);
         const uint64_t toyPlaced = realcopy::PlacedStamp(toy.state, toy.stats);
         const uint64_t copyPlaced = realcopy::PlacedStamp(copy.state, copy.stats);
@@ -1465,14 +1527,78 @@ namespace toybox
             append(placed != 0 ? std::string(L("placed ", "posé le ")) + date : std::string(L("no date", "sans date")));
             return line;
         };
+        toyFirst = realcopy::ToyFirst(toyPlaced, copyPlaced);
+        return std::string(L("Toy: ", "Jouet : ")) + side(toy, toyPlaced) + "\n" + L("Here: ", "Ici : ") +
+               side(copy, copyPlaced);
+    }
+
+    void Model::AskRealSwapper(const PortalRealChoice& top, const PortalRealChoice& bottom)
+    {
+        Figure topCopy, bottomCopy;
+        if (!collection::Read(top.path, topCopy) || !collection::Read(bottom.path, bottomCopy))
+        {
+            AskRealCopy(top); // one half unreadable: asked (or settled) on its own
+            return;
+        }
+        bool topToyFirst = true, bottomToyFirst = true;
+        const std::string topLines = RealCopyLines(top, topCopy, topToyFirst);
+        const std::string bottomLines = RealCopyLines(bottom, bottomCopy, bottomToyFirst);
+        const std::string called = collection::SwapperName(FigureName(topCopy), FigureName(bottomCopy));
+        // One question for the swapper, a choice for each half: both from the toy, both from here, or one of each.
+        Dialog dialog{ called,
+            std::string(L("Both halves were played on the toy and here. Which progress do you keep? The other one is "
+                          "backed up.",
+                "Les deux moitiés ont été jouées sur le jouet et ici. Quelle progression garder ? L'autre est "
+                "sauvegardée.")) +
+                "\n" + L("Top. ", "Haut. ") + topLines + "\n" + L("Bottom. ", "Bas. ") + bottomLines,
+            { L("Keep the toy's", "Garder celle du jouet"), L("Keep this one", "Garder celle d'ici"),
+                L("Top from the toy, bottom from here", "Haut du jouet, bas d'ici"),
+                L("Top from here, bottom from the toy", "Haut d'ici, bas du jouet") },
+            topToyFirst && bottomToyFirst     ? 0
+            : !topToyFirst && !bottomToyFirst ? 1
+            : topToyFirst                     ? 2
+                                              : 3,
+            false, [this, topPath = top.path, bottomPath = bottom.path, called](int button) {
+                if (button < 0)
+                {
+                    m_realQuestions.Closed(topPath);
+                    m_realQuestions.Closed(bottomPath);
+                    Toast(called + L(" waits until you choose", " attend votre choix"), 5);
+                    return;
+                }
+                PortalChooseReal(topPath, button == 0 || button == 2);
+                PortalChooseReal(bottomPath, button == 0 || button == 3);
+                m_realQuestions.Answered();
+                Toast(
+                    L("Your choice is kept, the toys are updated", "Votre choix est gardé, les jouets sont mis à jour"),
+                    5);
+            } };
+        fprintf(stderr, "[toybox] which one to keep: swapper %s + %s\n", top.path.c_str(), bottom.path.c_str());
+        m_realPath = top.path;
+        m_realText = dialog.text;
+        Ask(std::move(dialog));
+    }
+
+    void Model::AskRealCopy(const PortalRealChoice& choice)
+    {
+        const std::string path = choice.path;
+        Figure copy;
+        if (!collection::Read(path, copy))
+        {
+            // The copy is gone or unreadable: the toy is all there is.
+            fprintf(stderr, "[toybox] real toy copy %s unreadable: the toy's progress is kept\n", path.c_str());
+            PortalChooseReal(path, true);
+            m_realQuestions.Answered();
+            return;
+        }
+        bool toyFirst = true;
+        const std::string lines = RealCopyLines(choice, copy, toyFirst);
         Dialog dialog{ FigureName(copy),
             std::string(L("It was played on the toy and here. Which progress do you keep? The other one is backed up.",
                 "Elle a été jouée sur le jouet et ici. Quelle progression garder ? L'autre est sauvegardée.")) +
-                "\n" + L("Toy: ", "Jouet : ") + side(toy, toyPlaced) + "\n" + L("Here: ", "Ici : ") +
-                side(copy, copyPlaced),
+                "\n" + lines,
             { L("Keep the toy's", "Garder celle du jouet"), L("Keep this one", "Garder celle d'ici") },
-            realcopy::ToyFirst(toyPlaced, copyPlaced) ? 0 : 1, false,
-            [this, path, called = FigureName(copy)](int button) {
+            toyFirst ? 0 : 1, false, [this, path, called = FigureName(copy)](int button) {
                 if (button < 0)
                 {
                     m_realQuestions.Closed(path);
@@ -1803,6 +1929,13 @@ namespace toybox
             RunDialog(command);
             return;
         }
+        if (railFocus && ((screen == Screen::Home && !filtersOpen) || screen == Screen::Settings ||
+                             screen == Screen::Achievements || screen == Screen::Commands))
+        {
+            RunRail(command);
+            return;
+        }
+        railFocus = false; // the page beside the rail is gone (a screen opened by the game or the mouse)
         switch (screen)
         {
         case Screen::Home: RunHome(command); break;
@@ -2006,6 +2139,7 @@ namespace toybox
             case Command::NextSection:
                 FocusSeat(nav::SeatStep(seat, command == Command::NextSection ? 1 : -1, int(seats.size())));
                 break;
+            case Command::Left: FocusRail(); break;
             case Command::Accept: CreateStarter(); break;
             case Command::Back: Leave(); break;
             default: break;
@@ -2029,6 +2163,7 @@ namespace toybox
                 list.cursor = std::max(list.cursor - 1, 0);
                 return;
             case Command::Down: list.cursor = std::min(list.cursor + 1, EmptyChoices() - 1); return;
+            case Command::Left: FocusRail(); return;
             case Command::Back: Leave(); return;
             case Command::Accept:
                 if (list.cursor == 0)
@@ -2063,6 +2198,8 @@ namespace toybox
             int next = onButtons ? (rows.front().empty() ? -1 : rows.front().back()) : seatMove(nav::Move::Left);
             if (next >= 0)
                 FocusColumnRow(next);
+            else
+                FocusRail();
             break;
         }
         case Command::Right:
@@ -2136,7 +2273,11 @@ namespace toybox
         barColumn = std::clamp(barColumn, 0, BarCount - 1);
         switch (command)
         {
-        case Command::Left: barColumn = 0; break;
+        case Command::Left:
+            if (barColumn == 0)
+                FocusRail();
+            barColumn = 0;
+            break;
         case Command::Right: barColumn = BarCount - 1; break;
         case Command::Up: HomeStep(-1, false); break;
         case Command::Down: HomeStep(1, false); break;
@@ -2176,8 +2317,12 @@ namespace toybox
             if (!MoveGrid(grid, command) && !wheelList)
                 HomeStep(-1, false);
             break;
-        case Command::Down:
         case Command::Left:
+            // From the first column, into the rail.
+            if (!MoveGrid(grid, command) && !wheelList)
+                FocusRail();
+            break;
+        case Command::Down:
         case Command::Right: MoveGrid(grid, command); break;
         case Command::PreviousSection:
         case Command::NextSection:
@@ -2648,9 +2793,14 @@ namespace toybox
                 lines.push_back(
                     std::string(L("Edit", "Modifier")) + "\t" +
                     (!busy.empty()         ? busy
-                        : crystal          ? L("the creation: name, class, level, parts, colours",
-                                                 "la création : nom, classe, niveau, pièces, couleurs")
+                        : crystal          ? L("name, level, gold, upgrades; class and parts in Advanced",
+                                                 "nom, niveau, or, améliorations ; classe et pièces dans Avancé")
                         : KeepsProgress(f) ? L("level, gold, hat, upgrades", "niveau, or, chapeau, améliorations")
+                        : collection::EditsVehicle(f)
+                            ? L("name, gearbits, shield, weapon", "nom, gearbits, bouclier, arme")
+                        : figures::IsVehicleType(f.type)
+                            ? L("the name in the lists; drive it once in the game to edit it",
+                                  "le nom dans les listes ; conduisez-le une fois dans le jeu pour le modifier")
                         : !TrapVillainsOf(f).empty() ? L("name, villain", "nom, méchant")
                         : CapturedRows(f) > 0        ? L("name, captured villains", "nom, méchants capturés")
                                                      : L("the name in the lists", "le nom dans les listes")));
@@ -3009,7 +3159,12 @@ namespace toybox
         case Action::Reset:
             Ask({ L("Reset to new", "Remettre à neuf"),
                 FigureName(f) +
-                    L(" loses its level, gold and upgrades.", " perd son niveau, son or et ses améliorations."),
+                    (f.toy != nullptr && f.toy->category == Category::CreationCrystal
+                            ? L(" loses its creation, name, level, gold and upgrades: you create it again in the game.",
+                                  " perd sa création, son nom, son niveau, son or et ses améliorations : vous la "
+                                  "recréez dans le jeu.")
+                            : L(" loses its level, gold and upgrades.",
+                                  " perd son niveau, son or et ses améliorations.")),
                 { L("Hold A to reset", "Maintenez A pour remettre à neuf"), L("Cancel", "Annuler") }, 0, true,
                 [this, path](int c) {
                     if (c != 0)
@@ -3395,7 +3550,7 @@ namespace toybox
                 figures::ReadStats(bottomTag, stats.bottomStats);
             }
         }
-        if (KeepsProgress(f) && f.toy != nullptr)
+        if ((KeepsProgress(f) || collection::EditsVehicle(f)) && f.toy != nullptr)
             stats.table = collection::Upgrades(*f.toy, game, UpgradeLanguage(), f.variant);
         if (stats.bottom >= 0 && figures[stats.bottom].toy != nullptr)
             stats.bottomTable = collection::Upgrades(
@@ -3412,6 +3567,7 @@ namespace toybox
         stats_rows::Shape shape;
         shape.progress = KeepsProgress(f);
         shape.heroic = figures::HasHeroicChallenges(game);
+        shape.gearbits = collection::EditsVehicle(f);
         shape.trap = !TrapVillainsOf(f).empty();
         shape.captured = int(CapturedRows(f));
         shape.swapHalf = f.IsSwapTop() || f.IsSwapBottom();
@@ -3479,26 +3635,6 @@ namespace toybox
 
     // --- The creation editor (Imaginators' crystals) -------------------------------------------------------------------
 
-    namespace
-    {
-        // A creation's class and the powers the game numbers by class (the made crystals of the dumps: the primary
-        // power is the class's base + 0 or 1, the tertiary its base + 0 to 3) [V].
-        void SetCrystalClass(figures::CrystalStats& c, int battleClass)
-        {
-            static const int PrimaryBase[11] = { 0, 350, 0, 300, 400, 150, 50, 450, 250, 200, 100 };
-            static const int TertiaryBase[11] = { 0, 0, 24, 20, 44, 8, 40, 32, 4, 12, 28 };
-            int old = c.battleClass >= 1 && c.battleClass <= 10 ? c.battleClass : 1;
-            size_t primary = size_t(figures::CrystalParamIndex("PrimaryPower")),
-                   tertiary = size_t(figures::CrystalParamIndex("TertiaryPower"));
-            int primaryChoice = std::clamp(int(c.creation[primary]) - PrimaryBase[old], 0, 1);
-            int tertiaryChoice = std::clamp(int(c.creation[tertiary]) - TertiaryBase[old], 0, 3);
-            c.battleClass = uint8_t(battleClass);
-            c.creation[size_t(figures::CrystalParamIndex("Class"))] = uint16_t(battleClass);
-            c.creation[primary] = uint16_t(PrimaryBase[battleClass] + primaryChoice);
-            c.creation[tertiary] = uint16_t(TertiaryBase[battleClass] + tertiaryChoice);
-        }
-    }
-
     void Model::OpenCreation(int index)
     {
         creation = {};
@@ -3513,27 +3649,10 @@ namespace toybox
         figures::ReadCrystalStats(tag, creation.crystal);
         creation.type = f.type;
         creation.virtualCrystal = !figures::HasFactorySignature(tag);
-        if (!creation.crystal.hasRecipe)
-        {
-            // A blank crystal: a first creation, no gear, mid sliders, one colour, a body seen on made crystals (stored
-            // values: head 18, no torso, arms 3, legs 30, tail 42), a Knight's powers.
-            figures::CrystalStats& c = creation.crystal;
-            c.hasRecipe = true;
-            for (size_t i = 0; i < figures::CrystalParamCount; i++)
-            {
-                const figures::CrystalParam& p = figures::CrystalParams()[i];
-                uint16_t none = uint16_t((1u << p.bits) - 1);
-                c.creation[i] = p.kind == figures::CrystalParamKind::Gear     ? none
-                                : p.kind == figures::CrystalParamKind::Shape  ? 4
-                                : p.kind == figures::CrystalParamKind::Colour ? 8
-                                                                              : 0;
-            }
-            for (auto [part, value] :
-                { std::pair{ "head", 18 }, { "torso", 1023 }, { "arms", 3 }, { "legs", 30 }, { "tail", 42 } })
-                c.creation[size_t(figures::CrystalParamIndex(part))] = uint16_t(value);
-            SetCrystalClass(c, 1);
-            creation.dirty = true;
-        }
+        creation.made = creation.crystal.hasRecipe;
+        creation.advanced = !creation.made;
+        if (!creation.made)
+            figures::DefaultCreation(creation.crystal); // written only on Save
         screen = Screen::Creation;
         m_dirty = true;
     }
@@ -3549,7 +3668,11 @@ namespace toybox
 
     void Model::RunCreation(Command command)
     {
-        const int rows = CreationState::Rows(), cancel = rows - 2, save = rows - 1;
+        using creation_rows::Row;
+        const std::vector<creation_rows::Item> rows = creation.Rows();
+        const int count = int(rows.size());
+        creation.row = std::clamp(creation.row, 0, count - 1);
+        const creation_rows::Item item = rows[size_t(creation.row)];
         figures::CrystalStats& c = creation.crystal;
         int step = command == Command::Left || command == Command::PreviousSection ? -1
                    : command == Command::Right || command == Command::NextSection  ? 1
@@ -3557,14 +3680,16 @@ namespace toybox
         int by = command == Command::PreviousSection || command == Command::NextSection ? 10 : 1;
         switch (command)
         {
-        case Command::Up: creation.row = (creation.row + rows - 1) % rows; return;
-        case Command::Down: creation.row = (creation.row + 1) % rows; return;
+        case Command::Up: creation.row = (creation.row + count - 1) % count; return;
+        case Command::Down: creation.row = (creation.row + 1) % count; return;
         case Command::Back:
-            SaveCreation();
+            SaveCreation(false);
             screen = Screen::Figure;
             return;
         case Command::Accept:
-            if (creation.row == 0)
+            switch (item.row)
+            {
+            case Row::Name:
             {
                 NameEntry entry;
                 entry.purpose = NameEntry::Purpose::Nickname;
@@ -3583,28 +3708,43 @@ namespace toybox
                     creation.dirty = true;
                 };
                 OpenName(entry);
+                return;
             }
-            else if (creation.row == cancel)
-            {
+            case Row::Cancel:
                 creation.dirty = false;
                 screen = Screen::Figure;
                 Toast(L("Changes dropped", "Changements annulés"));
-            }
-            else if (creation.row == save)
-            {
-                if (!creation.dirty)
+                return;
+            case Row::Save:
+                if (!creation.dirty && creation.made)
                     Toast(L("Nothing to save", "Aucun changement à enregistrer"));
-                SaveCreation();
+                SaveCreation(true);
+                return;
+            case Row::Tab:
+                creation.advanced = !creation.advanced;
+                creation.scroll = 0;
+                return;
+            case Row::AllUpgrades: c.upgrades = figures::CrystalUpgradeMask; break;
+            case Row::NoUpgrades: c.upgrades = 0; break;
+            case Row::Upgrade: c.upgrades ^= uint16_t(1u << item.index); break;
+            default: return;
             }
+            creation.dirty = true;
+            m_dirty = true;
             return;
         default: break;
         }
         if (step == 0)
             return;
-        switch (creation.row)
+        switch (item.row)
         {
-        case 1: SetCrystalClass(c, (c.battleClass - 1 + 10 + step) % 10 + 1); break;
-        case 2:
+        case Row::Tab:
+            creation.advanced = !creation.advanced;
+            creation.scroll = 0;
+            return;
+        case Row::Upgrade: c.upgrades ^= uint16_t(1u << item.index); break;
+        case Row::Class: figures::SetCrystalClass(c, (c.battleClass - 1 + 10 + step) % 10 + 1); break;
+        case Row::Element:
             if (!creation.virtualCrystal)
             {
                 Toast(L("A real crystal keeps its element", "Un vrai cristal garde son élément"));
@@ -3613,41 +3753,46 @@ namespace toybox
             creation.type =
                 uint16_t(figures::FirstCrystalType + (creation.type - figures::FirstCrystalType + 10 + step) % 10);
             break;
-        case 3:
+        case Row::Level:
         {
             int level = std::clamp(figures::CrystalLevel(c.experience) + step * by, 1, figures::MaxCrystalLevel);
             c.experience = figures::CrystalLevelExperience(level);
             break;
         }
-        default:
+        case Row::Experience:
+            c.experience = uint32_t(std::clamp<int64_t>(
+                int64_t(c.experience) + int64_t(step) * by * 1000, 0, int64_t(figures::MaxCrystalExperience)));
+            break;
+        case Row::Gold: c.gold = uint16_t(std::clamp(int(c.gold) + step * by * 100, 0, int(figures::MaxGold))); break;
+        case Row::Param:
         {
-            int i = creation.row - CreationState::First;
-            if (i < 0 || i >= int(figures::CrystalParamCount))
-                return;
+            const int i = item.index;
             const figures::CrystalParam& p = figures::CrystalParams()[size_t(i)];
-            // The game's ids from min to max, then "none" (all ones) for the parts that may have none.
-            int none = int((1u << p.bits) - 1), count = std::min(p.max - p.min + 1, none);
-            bool canBeNone = p.kind == figures::CrystalParamKind::Gear || p.kind == figures::CrystalParamKind::Body;
-            int span = count + (canBeNone ? 1 : 0);
-            int at = c.creation[size_t(i)] == none ? count : std::min<int>(c.creation[size_t(i)], count - 1);
+            const figures::CrystalParamRange r = figures::CrystalParamValues(size_t(i), c.battleClass);
+            const int none = int((1u << p.bits) - 1), span = r.count + (r.none ? 1 : 0);
+            int at = r.none && c.creation[size_t(i)] == none
+                         ? r.count
+                         : std::clamp(int(c.creation[size_t(i)]) - r.first, 0, r.count - 1);
             at = ((at + step * by) % span + span) % span;
-            c.creation[size_t(i)] = uint16_t(at == count ? none : at);
+            c.creation[size_t(i)] = uint16_t(at == r.count ? none : r.first + at);
             if (i == figures::CrystalParamIndex("Class"))
             {
                 int chosen = std::clamp(int(c.creation[size_t(i)]), 1, 10);
                 c.creation[size_t(i)] = uint16_t(c.battleClass); // SetCrystalClass reads the old class first
-                SetCrystalClass(c, chosen);
+                figures::SetCrystalClass(c, chosen);
             }
             break;
         }
+        default: return;
         }
         creation.dirty = true;
         m_dirty = true;
     }
 
-    void Model::SaveCreation()
+    void Model::SaveCreation(bool asked)
     {
-        if (!creation.dirty || creation.figure < 0)
+        // A blank crystal's first creation is written on Save only, never by leaving.
+        if (creation.figure < 0 || !(creation.dirty || (asked && !creation.made)))
             return;
         std::string path = figures[creation.figure].path;
         int s = SeatOf(path);
@@ -3670,6 +3815,7 @@ namespace toybox
         if (slot >= 0)
             PortalPlaceFigureAt(path, slot);
         creation.dirty = false;
+        creation.made = creation.made || saved;
         Toast(saved ? L("Saved", "Enregistrée") : L("Could not save: ", "Échec de l'enregistrement : ") + error);
         Reload();
         creation.figure = FindFigure(path);
@@ -3762,6 +3908,7 @@ namespace toybox
         case Row::Gold: return s.gold;
         case Row::HeroPoints: return s.heroPoints;
         case Row::Heroic: return stats_rows::HeroicCount(s.heroicChallenges);
+        case Row::Gearbits: return figures::Gearbits(s);
         default: return 0;
         }
     }
@@ -3784,6 +3931,7 @@ namespace toybox
         case Row::Gold: s.gold = uint16_t(clamp(0, figures::MaxGold)); break;
         case Row::HeroPoints: s.heroPoints = uint16_t(clamp(0, 0xFFFF)); break;
         case Row::Heroic: s.heroicChallenges = stats_rows::HeroicBits(int(clamp(0, 32))); break;
+        case Row::Gearbits: figures::SetGearbits(s, uint32_t(clamp(0, figures::MaxGearbits))); break;
         default: return;
         }
         stats.dirty = stats.dirty || StatNumber(row) != before;
@@ -3803,6 +3951,7 @@ namespace toybox
                       : row == Row::Experience ? L("EXPERIENCE", "EXPÉRIENCE")
                       : row == Row::Gold       ? L("GOLD", "OR")
                       : row == Row::HeroPoints ? L("HERO POINTS", "POINTS DE HÉROS")
+                      : row == Row::Gearbits   ? L("GEARBITS", "GEARBITS")
                                                : L("HEROIC CHALLENGES", "DÉFIS HÉROÏQUES");
         entry.text = typed.empty() ? std::to_string(StatNumber(row)) : typed;
         entry.limit = 7;
@@ -3949,7 +4098,8 @@ namespace toybox
         }
         case Row::Level: SetStatNumber(Row::Level, StatNumber(Row::Level) + step); break;
         case Row::Experience:
-        case Row::Gold: SetStatNumber(item.row, StatNumber(item.row) + step * (big ? 1000 : 100) * faster); break;
+        case Row::Gold:
+        case Row::Gearbits: SetStatNumber(item.row, StatNumber(item.row) + step * (big ? 1000 : 100) * faster); break;
         case Row::HeroPoints:
             SetStatNumber(Row::HeroPoints, StatNumber(Row::HeroPoints) + step * (big ? 10 : 1) * faster);
             break;

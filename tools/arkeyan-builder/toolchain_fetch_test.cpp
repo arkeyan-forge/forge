@@ -1,12 +1,15 @@
 // ExtractZip on archives built here (no network, no game data): stored and deflated entries, directories, and every
-// refusal a hostile or damaged archive must get.
+// refusal a hostile or damaged archive must get; and the lock two installs take on one compiler cache.
 #include "toolchain_fetch.h"
 #include "host/env.h"
 #include <miniz.h>
+#include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <sstream>
+#include <thread>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -182,6 +185,41 @@ int main(int argc, char** argv)
         CHECK(calls == 1);
         CHECK(!fs::exists(root / "stop/two"));
     }
+
+    // Two installs on one compiler cache: separate opens of one lock file conflict in one process as across two, so the
+    // second waits while the first holds it, gets it once released, and gives up when its install stops.
+    {
+        fs::path file = root / "compiler.lock";
+        FileLock first, second;
+        int waits = 0;
+        CHECK(first.Acquire(file, [] { return false; }));
+        CHECK(!second.Acquire(file, [] { return true; }, [&] { ++waits; }));
+        CHECK(waits == 0);
+        std::atomic<bool> stop{ false }, got{ false };
+        std::thread other([&] { got = second.Acquire(file, [&] { return stop.load(); }, [&] { ++waits; }); });
+        std::this_thread::sleep_for(std::chrono::milliseconds(600));
+        CHECK(!got && waits == 1);
+        first.Release();
+        other.join();
+        CHECK(got);
+        std::thread stopped([&] { got = first.Acquire(file, [&] { return stop.load(); }); });
+        std::this_thread::sleep_for(std::chrono::milliseconds(300));
+        stop = true;
+        stopped.join();
+        CHECK(!got);
+        second.Release();
+        CHECK(first.Acquire(file, [] { return true; }));
+        CHECK(!FileLock().Acquire(root / "missing" / "compiler.lock", [] { return false; }));
+    }
+
+    // Windows' codes for a program it could not start, as a process exit code; a compile error is not one.
+    CHECK(CompilerDidNotStart(-1073741515)); // 0xC0000135, a DLL not found
+    CHECK(CompilerDidNotStart(int(0xC0000142u)));
+    CHECK(CompilerDidNotStart(int(0xC000007Bu)));
+    CHECK(!CompilerDidNotStart(0));
+    CHECK(!CompilerDidNotStart(1));
+    CHECK(!CompilerDidNotStart(-1));
+    CHECK(!CompilerDidNotStart(int(0xC0000005u))); // a crash of the compiler itself
 
     // The real compiler archive, when given (ARKEYAN_LLVM_ZIP): extracted, with its compiler present.
     if (const char* real = arkeyanenv::Get("ARKEYAN_LLVM_ZIP"))

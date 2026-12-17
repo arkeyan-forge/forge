@@ -2,6 +2,7 @@
 #include "host/env.h"
 #include "netplay/events.h"
 #include "netplay/session_runtime.h"
+#include "netplay/state_hash.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
@@ -345,6 +346,27 @@ namespace netplay
         context.location = location;
         context.capture = capture;
         capture();
+    }
+
+    uint64_t Scheduler::Digest(uint64_t hash)
+    {
+        std::lock_guard lock(m_mutex);
+        hash = Mix(Mix(Mix(hash, m_contexts.size()), m_holder), m_loneYields);
+        for (const auto& context : m_contexts)
+            hash = Mix(Mix(Mix(hash, uint64_t(context->state)), context->deadline), context->reads);
+        for (Id id = m_head; id != None; id = m_contexts[id - 1]->next)
+            hash = Mix(hash, id);
+        return hash;
+    }
+
+    void Scheduler::RotateQueue()
+    {
+        std::lock_guard lock(m_mutex);
+        if (m_head == None || m_head == m_tail)
+            return;
+        const Id first = m_head;
+        m_head = m_contexts[first - 1]->next;
+        Queue(first);
     }
 
     Scheduler& GuestScheduler()

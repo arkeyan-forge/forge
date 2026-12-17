@@ -31,6 +31,10 @@ namespace toybox
             return m_out;
         }
 
+        // The overlay ran this key's press: it stays the overlay's until released, even when that press closed it
+        // before `Apply` saw the key (the events run before the keyboard is read).
+        void Take(SDL_Scancode key) { m_taken[key] = true; }
+
     private:
         bool m_down[SDL_SCANCODE_COUNT] = {};
         bool m_taken[SDL_SCANCODE_COUNT] = {};

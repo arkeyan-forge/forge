@@ -1,0 +1,16 @@
+PPC_FUNC_IMPL(__imp__sample_ctx_parent) {
+	PPC_FUNC_PROLOGUE();
+	PPCRegister r12{};
+	PPCRegister r30{};
+	// li r12,100
+	r12.s64 = 100;
+	// li r30,7
+	r30.s64 = 7;
+	// bl 0x83000000
+	ctx.lr = 0x8300100C;
+	{ auto saved_r12 = ctx.r12; ctx.r12 = r12; auto saved_r30 = ctx.r30; ctx.r30 = r30; 
+	sample_ctx_funclet(ctx, base);
+	r12 = ctx.r12; ctx.r12 = saved_r12; r30 = ctx.r30; ctx.r30 = saved_r30; }
+	// blr 
+	return;
+}

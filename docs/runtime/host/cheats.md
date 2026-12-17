@@ -1,0 +1,82 @@
+# Cheats
+
+> **Purpose:** which cheats each game offers, how a cheat changes the game without touching its save, the one-shot 100% save, and where each hook is · **Status:** current (2026-12-16) · **Tags:** [Alchemy] [SwapForce] [SuperChargers] [Imaginators]
+
+## What the player gets
+
+Arkeyan Launcher's Extras tab has a Cheats section with one switch per cheat the game offers; the F3 menu's Extras page
+has the same switches under Cheats, and they apply at once. A cheat changes what the game reads while it is on, never what it
+writes: turn it off and the game is as it was. Online, the host's cheats go to both games through the lobby and the
+F3 switches are locked ("Set by the host").
+
+| Cheat | `[<game>] cheats` | What it does |
+|---|---|---|
+| Infinite gold | `gold` | a purchase costs nothing; gold picked up still counts |
+| Invincible | `invincible` | the heroes take no damage, enemies still do; a fall out of the level still counts |
+| Every level open | `levels` | every level of the map can be chosen |
+| Every gate open | `gates` | an elemental gate opens for any figure |
+
+The figure keeps the gold it really has (a purchase took none of it), and an upgrade bought for free stays bought.
+
+## Complete this save (the 100% save)
+
+Unlike the cheats, a one-shot action that changes the save for good: the F3 menu's **Complete this save** (Extras, under
+Cheats, only for a game that offers it, not online) asks first, with A held on **Complete**: "Every chapter is marked
+done in the save slot you are playing, the next time you are in the hub. This cannot be undone, and that slot earns no
+more achievements (your other slots still do). The save as it was stays in the saves backups." The game's own code then
+completes the slot in play and saves it the usual way, so no save format is written by hand
+([../../engines/lux/complete_save.md](../../engines/lux/complete_save.md) for Spyro's Adventure, the only game so far;
+the collectibles and the other games: forge #611).
+
+- `runtime/host/complete_save.h`: the request (`Request`, taken by the engine), and the slot's mark. The engine wraps
+  the game's own slot load and save in a `SlotScope`; the kernel (`kernel/xam_content.cpp`) reports each content folder
+  opened inside one: the slot in play. A completed slot's folder holds `arkeyan_completed.txt`; the game replaces the
+  slot's folder at each save, and the kernel writes the mark into the new folder when the old one had it, or when the
+  slot was just completed. A save the engine calls a new game's drops it; a slot the game deletes takes it along; a
+  backup restored from before the action has none. `kernel/xam_achievements.cpp` keeps no unlock while the slot in play
+  has the mark, or while a completed slot waits for its save: `[achievement] user 0: achievement N (<name>) not kept (a
+  completed save)`.
+- F3: `runtime/host/toybox/menu.cpp` (the row, shown when `game::Adapter::completeSave` is set; its confirmation).
+- Test switch: `ARKEYAN_COMPLETE_SAVE=1` asks at start (cleared online, as `ARKEYAN_LEVEL`).
+
+## Which game has which
+
+| Game | Gold | Invincible | Levels | Gates |
+|---|---|---|---|---|
+| Spyro's Adventure | yes | yes | yes (chapter select) | yes |
+| Giants | | | | |
+| Swap Force | yes | yes | | |
+| Trap Team | | | | |
+| SuperChargers | yes | yes | | yes |
+| Imaginators | yes | yes | | yes |
+
+A cheat a game does not offer is ignored, with a line in the log (`<game> has no cheat <name> yet`). Giants and Trap Team
+keep gold, health and gates in the disc's scripts, which no hook reaches yet.
+
+## How it works
+
+- `runtime/host/cheats.h`: the four cheats, their names in `launcher.ini` (`gold,invincible,levels,gates`, `none`) and
+  the set in force, an atomic the hooks read; `runtime/host/settings.cpp` reads `[<game>] cheats`, `ARKEYAN_CHEATS`
+  and `--cheats` (an unknown name: the whole value is ignored, with a warning); `runtime/host/game_options.cpp` keeps
+  the cheats the game's adapter offers (`game::Adapter::cheats`) and, online, takes the host's from `ARKEYAN_CHEATS`.
+- F3: `runtime/host/toybox/menu.cpp` (one row per offered cheat, on the Extras page), `runtime/host/gamemenu.cpp` (`SetCheat`: in force at
+  once, written to `[<game>] cheats`).
+- Alchemy hooks, `engines/alchemy/cheats.cpp`, each one compiled in when the game's `addresses.h` names it:
+  - `GodModeDamageFilter`: the damage check of the game's debug god mode ("Damage reduced when in God-Mode"), which
+    zeroes a hit on a hero when its flag byte (`game::GodModeFlag`) is set. The hook sets the byte from the cheat
+    before each check: the option the game registers at start writes 0 there.
+  - `PlayerStatChange` (and `PlayerStatChangeCapped`): every player stat change, gains and purchases alike; a negative
+    add to the gold stat (`game::GoldStat`, 13) becomes 0 (`engines/alchemy/cheat_rules.h`, `ArkeyanCheatRulesTest`).
+  - `TestSkylanderElement`: the script native an elemental gate asks; it answers "matches" after the game's own test.
+    The native code's element bonuses do not use it.
+- Arkeyan Launcher: the Extras tab's switches, the lobby's settings (protocol 5), `ARKEYAN_CHEATS` for an online game.
+
+## Tests
+
+- `ArkeyanCompleteSaveTest`: SSA's story levels, and the slot's mark from save to save (a new game drops it, another
+  slot keeps its achievements).
+- `ArkeyanSettingsTest` (the three sources, an unknown name), `ArkeyanGameOptionsTest` (only the offered cheats in
+  force), `ArkeyanCheatRulesTest` (which stat changes gold keeps).
+- In a game: `ARKEYAN_CHEATS=gold,invincible` with the scratch settings of
+  [testing.md](../../getting-started/testing.md); the log says `[cheats] on: gold,invincible (the saves are not
+  changed)`. Buy an upgrade: the gold stays; let an enemy hit the hero: the health stays.

@@ -4,7 +4,7 @@
 
 Code: `runtime/kernel/portal.cpp` (the xam ordinals), `runtime/host/portal*.cpp` (backends, identity, prompt),
 `games/<id>/<id>_portal_prompt.*` and `games/<id>/adapter.cpp` (each game's prompt reader). The tag on a figure:
-[figures.md](figures.md). The `--portal-probe` JSON contract: [portal_probe.md](portal_probe.md). What the title's
+[figures.md](figures.md). The `--portal-probe` JSON contract: [portal_probe.md](portal_probe.md); `--portal-toys` (no game): [portal_toys.md](portal_toys.md). What the title's
 driver expects: [portal_title_side.md](../../engines/lux/portal_title_side.md). Platform notes:
 [windows.md](../../getting-started/platforms/windows.md) (HID write method),
 [xbox_uwp.md](../../getting-started/platforms/xbox_uwp.md) (console routes).
@@ -97,7 +97,7 @@ default is `auto`** (`PortalInit`: `getenv("ARKEYAN_PORTAL")`, else `"auto"`). O
 
 | Mode | Backend | Notes |
 |---|---|---|
-| `emulated` (what `auto` falls back to when nothing is plugged in) | **EmulatedPortal**: 16 slots, serves figure dumps from the collection, writes the title's block writes back into the dump, status counter, **starts as the last session left it** (`portal.txt`) | `ARKEYAN_PORTAL_PLACE` = exactly these figures (tests) |
+| `emulated` (what `auto` falls back to when nothing is plugged in) | **EmulatedPortal**: 16 slots, serves figure dumps from the collection, writes the title's block writes back into the dump (a temporary renamed over it: a game killed mid-write keeps the old figure), status counter, **starts as the last session left it** (`portal.txt`) | `ARKEYAN_PORTAL_PLACE` = exactly these figures (tests) |
 | `hid` | **HID**: Wii, Wii U, PS3, PS4, PC portals, USB HID **`1430:0150`** (every HID model SSA to Imaginators), 32-byte input reports on the interrupt IN endpoint, commands as 32-byte output reports (SET_REPORT), through SDL's hidapi; on Windows `HidD_SetOutputReport`, on macOS a USB control SET_REPORT (below), each with `SDL_hid_write` as fallback; on Windows a portal on WinUSB through `winusb.dll` (0.9.6, "Real portals on Windows: the driver") | usage page `FF00`: enumerate-only-controllers hint lifted for the portal |
 | `usb` | Linux: **libusb-1.0** loaded at run time (LGPL, not linked; `ARKEYAN_LIBUSB`, `libusb-1.0.so.0`, `libusb-1.0.so`); Windows (0.9.6): **WinUSB** devices through `winusb.dll` and the Xbox One portal through **Windows.Gaming.Input.Custom** ("Xbox portals on Windows without libusb" below; libusb only with `ARKEYAN_LIBUSB`); macOS: **IOKit** (`host/portal_usb_mac.cpp`, nothing to install). Xbox 360 portal `1430:1F17` (also `24C6:FA00`, Xenia's list only; interrupt endpoints 0x81 in / 0x02 out, 32-byte reports with the 2-byte header, adapted from Xenia, BSD) and the Xbox One portal (GIP: framing `command, options, sequence (skips 0), LEB128 length, payload`; `1430:09AA` (Trap Team's, 2026-11-10), `1430:09AB` (Santroller's capture) and any other Activision device with a GIP interface, message `0x21` of 30 bytes; **experimental, untested on hardware**; any other `1430` device with an Xbox 360 interface counts too: "Xbox portals by what they are" below) | `ARKEYAN_PORTAL_USB=VVVV:PPPP`, `ARKEYAN_LIBUSB=<path>` |
 | `auto` (**default**) | a real portal plugged in at launch (HID first, then USB), else emulated | |
@@ -418,12 +418,25 @@ game and the `AsyncPortal`: the game sees one portal, the real one's toys and th
 Off by default (Arkeyan Launcher issue #132). With a real portal and the setting on, `MixedPortal` keeps a copy of each real toy in
 the collection (`SetCopies`; the collection's side is `CollectionCopies` in `host/portal.cpp` over `SyncRealCopy` and the
 rest of [collection.md](collection.md#copies-of-real-toys)):
-- **Placed.** A toy the real portal reports is not shown to the game yet: the mixed portal reads its 64 blocks with `Q`
+- **Placed, its copy unchanged** (Arkeyan Launcher issue #520): the mixed portal reads blocks 0 and 1 (who it is) and
+  asks the collection (`RealCopies::Unchanged`, `collection::RealCopyUnchanged`): when the copy still holds the last
+  sync, or there is none yet, the toy's blocks win and the toy arrives in the game at once, played directly. Each block
+  the game reads goes to the copy too; a block it writes is read again later. Once the game has left the toy alone for
+  500 ms, the mixed portal reads the blocks still missing, then syncs and the game plays the copy from then on
+  (`played at once (its copy unchanged), read whole in play in T s (N blocks read once the game had left it alone)`).
+  Lifted before that, nothing is synced: the next placement does it.
+- **Placed, its copy changed** (or a choice waiting): the toy is not shown to the game yet: the mixed portal reads its 64 blocks with `Q`
   (one command at a time, each asked again after 250 ms, unanswered or refused, given up after 4 tries; a refusal
   asked again at once used up the tries in a few milliseconds, Arkeyan Launcher issue #526) and never shows the answers. Read whole,
   the collection syncs it with its copy; then the toy arrives in the game's next status report. A toy that cannot be read
   whole is played directly, as without the setting (`could not be read whole (block N: R of T tries refused, the
   others unanswered), played without a copy`); its copy's changes wait for the next placement.
+  A completed read logs its duration, the number of unanswered and refused attempts, and the longest wait for a
+  successful block reply. A portal reset during a read logs how many blocks had arrived when the reset interrupted it.
+  The reply time includes the time spent in the backend queue and the wait for the game's next portal poll.
+- **The game's light** (`C`) is held while one of the mixed portal's block commands waits for its answer, and sent
+  right after it: a light command a few milliseconds behind a `Q` made a Traptanium portal drop the `Q` (on a Mac, 35 of
+  37 unanswered reads in one toy's log), and each drop cost the 250 ms wait (Arkeyan Launcher issue #520).
 - **In play.** The game's `Q` and `W` of that slot are answered from the copy at once (a held slot after a reset too).
   Each block written is saved to the copy, then sent to the toy and read back (`W`, then `Q` of the same block). A write
   the toy refuses or that reads back different is kept in the copy (`did not reach the toy; kept in its copy`,
@@ -436,7 +449,9 @@ rest of [collection.md](collection.md#copies-of-real-toys)):
 - **A swapper**: its two halves are two toys with a copy each; placed together, the two copies become one card
   (`PairRealHalves`, when neither has a partner yet).
 - **Time to read a toy** on each portal (HID, Xbox 360 USB, Xbox One) and whether every game waits for a toy that long are
-  not measured [?]. `ArkeyanPortalTest` (`CopyChecks`): the toy read whole before the first status that shows it, a block
+  not measured [?]. `ArkeyanPortalTest` (`InPlayChecks`): a toy with its copy unchanged shown before it is read whole,
+the game's write in its copy, the copy played after the read, nothing synced when lifted first, the light held behind
+an unanswered read [V]. `ArkeyanPortalTest` (`CopyChecks`): the toy read whole before the first status that shows it, a block
   the copy is ahead sent at placement, a game write reaching the copy and the toy, a refused write left in the copy, the
   wait for a choice, a toy with no copy played directly [V].
 

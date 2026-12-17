@@ -48,6 +48,9 @@ namespace machine
     };
     System ReadSystem();
 
+    // The process's resident memory, in bytes (known false: the platform does not give it).
+    uint64_t ReadResident(bool& known);
+
     // macOS: its thermal pressure level; Linux: the hottest thermal zone; Windows: unknown (no public API without WMI).
     enum class Thermal
     {

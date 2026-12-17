@@ -52,6 +52,7 @@ namespace collection
     {
         std::string path, file;
         uint16_t type = 0, variant = 0;
+        std::string serial; // the tag's (block 0, 8 lower-case hex digits)
         const Toy* toy = nullptr; // null: a toy the catalogue does not know
         VariantInfo variantInfo; // name and kind from the variant id (the toy's own edition for variant 0)
         // collection.json
@@ -94,22 +95,27 @@ namespace collection
     // variant it matches (a later repose as Series 2 in Giants). The player's own label and same-tag edition always stand.
     VariantKind KindIn(const Figure& figure, const std::string& game);
     std::string NameIn(const Figure& figure, const std::string& game);
+    // A made creation crystal: its creation's name first, then the crystal's ("Zapper (Air Angel Crystal)"); "" for
+    // any other figure, a blank crystal or one the player labelled.
+    std::string CreationName(const Figure& figure);
 
     // Whether a toy keeps a level and gold (characters, minis and sidekicks), unlike items, adventure packs and traps.
     bool HasProgress(const Figure& figure);
+    // Whether Edit offers a SuperChargers vehicle's gearbits and garage upgrades: once the game used it, since its first
+    // use writes the fields beside them (SetGearbits).
+    bool EditsVehicle(const Figure& figure);
     // The level a card shows for `game`, the same in the Toy Box and Arkeyan Launcher: "Level 6"; "Level 10 (15)" when the
     // figure's own level is above the game's cap (a figure Giants took to 15, shown in Spyro's Adventure); "New" for a
     // character never played; "Unreadable" for a damaged one; empty for toys without progress. French with `french`.
-    // A creation crystal shows its class and level instead ("Ninja · Level 14", "Virtual · ..." when made here without the
-    // factory signature), "Ready to create" when blank. A figure with a category title has it before its level
+    // A creation crystal shows its class and level instead ("Ninja · Level 14"), "Ready to create" when blank. A figure with a category title has it before its level
     // ("Giant · Level 15").
     std::string LevelText(const Figure& figure, const std::string& game, bool french = false);
     // The title a card shows before the level ("Giant", "Swapper", "Trap Master", "SuperCharger", "Sensei", "Mini"),
     // empty for the other categories. French with `french`.
     std::string CategoryTitle(Category category, bool french = false);
-    // An Imaginators toy made here, without its factory signature (Figure::missingSignature): the port plays it, a real
-    // game refuses it. By language code ("en", "fr", "de", "it", "es", "nl"; English otherwise).
-    const char* VirtualToyText(const std::string& language);
+    // An Imaginators toy's signature row ("Signature: factory"; "Signature: none (...)" when made here without it, see
+    // Figure::missingSignature: the port plays it, a real game refuses it); empty for a toy that needs none.
+    std::string SignatureText(const Figure& figure, bool french = false);
     // "Knight" ... "Bazooker" (1-10), the French names with `french`; empty otherwise.
     std::string BattleClassText(int battleClass, bool french = false);
 
@@ -172,6 +178,21 @@ namespace collection
 
     // Writes progress into the dump (both areas, docs/runtime/host/figures.md). Refused while another process uses it.
     bool WriteStats(const std::string& path, const figures::FigureStats& stats, std::string* error = nullptr);
+
+    // --- The gold bank: gold moved between figures of this collection ("bank" in collection.json) -------------------------
+
+    // The bank's gold; 0 when collection.json has none or cannot be read. It belongs to this collection, not to a toy.
+    int BankGold();
+    // The most the bank holds.
+    constexpr int MaxBankGold = INT32_MAX;
+    // `amount` (1 up to the figure's gold) moved from the figure into the bank. Refused, nothing changed, for a toy
+    // without progress, a damaged dump, a dump another process uses, a collection.json that cannot be read, or an amount
+    // out of range. A failed write never loses gold: the bank is credited first and the credit taken back if the dump
+    // cannot be written.
+    bool DepositGold(const std::string& path, int amount, std::string* error = nullptr);
+    // `amount` (1 up to the bank's gold and figures::MaxGold minus the figure's) moved from the bank onto the figure. The
+    // same refusals; the dump is written first and put back if the bank cannot be debited.
+    bool WithdrawGold(const std::string& path, int amount, std::string* error = nullptr);
     // Trap Team: makes `villain` (1-46) the trap's selected villain and sets whether it is evolved, keeping the other
     // villains it holds (figures::SelectTrapVillain). Refused while another process uses the dump, or for a
     // figure that is not a readable trap.
@@ -248,6 +269,9 @@ namespace collection
     constexpr size_t RealBackups = 5;
     // The toy read whole, just put on a real portal: its copy found or made, and synced.
     RealCopy SyncRealCopy(const FigureData& toy, std::string* error = nullptr);
+    // The toy's copy still holds the last sync (or there is none yet): the toy's blocks win, so it can be played before
+    // it is read whole. Only blocks 0 and 1 of `toy` (who it is) are used.
+    bool RealCopyUnchanged(const FigureData& toy);
     // Both changed: the player keeps the toy's progress (`keepToy`) or the copy's. The side replaced is backed up first.
     RealCopy ChooseRealCopy(const std::string& path, const FigureData& toy, bool keepToy, std::string* error = nullptr);
     // The game wrote the copy (the first 1 KB of the dump, no backup).
@@ -256,9 +280,13 @@ namespace collection
     bool RealCopyWritten(const std::string& path, const FigureData& image, int block, bool confirmed);
     // originals/<toy type>-<serial>.sky: the toy's image the first time it was read.
     std::string RealOriginalPath(const FigureData& toy);
-    // A swapper's half among the copies in play (`onPortal`): it and the other half there become one card (Pair) when
-    // neither has a partner yet. Returns the other half's path; empty when nothing was linked.
+    // A swapper's half among the copies in play (`onPortal`): it and the other half there become one card (Pair), over
+    // any earlier link (the portal shows how the toys go together now). The halves that leaves alone pair up again with
+    // lone real halves (RepairRealHalves). Returns the other half's path; empty when none is on the portal.
     std::string PairRealHalves(const std::string& path, const std::vector<std::string>& onPortal);
+    // Each lone real half of `paths` paired with a lone real half of the other kind: the same swapper as sold first (same
+    // edition, then any), then another half of `paths`, then the most recently changed. A half stays alone only when none is left.
+    void RepairRealHalves(const std::vector<std::string>& paths);
 
     // --- Swappers: two dumps, one card (docs/runtime/host/collection.md "Swappers") ------------------------------------------
 
@@ -310,7 +338,7 @@ namespace collection
     std::string SwapperName(const std::string& top, const std::string& bottom);
     // The card's name: the top's label if the player gave one; else the swapper's name when both halves are the same
     // swapper ("Wash Buckler"); else the mixed swapper's name as the game gives it, SwapperName ("Nitro Magna Jet");
-    // the figure's DisplayName for a single figure.
+    // the CreationName or else the DisplayName for a single figure.
     std::string CardName(const Card& card);
     // LevelText of the card's first figure (a swapper's top carries the level), `game` as for LevelText.
     std::string CardLevelText(const Card& card, const std::string& game, bool french = false);
