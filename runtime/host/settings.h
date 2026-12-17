@@ -79,11 +79,11 @@ struct RuntimeSettings
     // [<game>.video] or [video] gpu_backend (d3d12, vulkan): desktop Windows' graphics API, tried first, the other one
     // when it cannot start (gpu/gpu_backend.h); D3D12 when not set. ARKEYAN_GPU_BACKEND overrides it. Ignored elsewhere.
     gpubackend::Backend gpuBackend = gpubackend::RuntimeDefault;
-    std::string inputDevice = "auto"; // auto, keyboard, gamepad
-    // [input] keyboard_player: shared (the keyboard and the mouse with the first gamepad on Player 1), player1 or player2
-    // (a player of their own, the first gamepad the other one; host/player_devices.h)
+    std::string inputDevice = "auto"; // auto, separated (keyboard, gamepad: before 0.10.0, read as auto)
+    // [input] keyboard_player: shared, player1 or player2; the former two-player setting, read with device auto only
+    // (host/player_devices.h)
     std::string keyboardPlayer = "shared";
-    std::string gamepad; // host/pad_key.h key (or an older SDL GUID), empty: the first one connected
+    std::string gamepad; // [input] gamepad, before 0.10.0 the pad to use: logged, no longer used
     std::string keys[22]; // SDL key name per g_keyActions entry
     PadMap padMap; // [input] / [<game>.input] pad_<button>=<button>: what each pad button does
     toybox::pad::Bindings toyboxPad; // physical shortcuts, shared [input] only
@@ -91,7 +91,7 @@ struct RuntimeSettings
         mouse; // [input], then [<game>.input]: mouse=0|1 (off by default), mouse_<action>=<mouse name>|none (host/mouse.h)
     // [input] key_toybox, key_toybox_add, key_toybox_clear: open the Toy Box, add the next figure, clear the portal (F6, F7,
     // F8); Tab also opens it while key_toybox is not set (toyboxTab).
-    std::string toyboxKeys[3] = { "F6", "F7", "F8" };
+    std::string toyboxKeys[4] = { "F6", "F7", "F8", "F9" };
     bool toyboxTab = true;
     // [input] touch, touch_size, touch_opacity, touch_stick: the on-screen buttons (host/touch.h)
     touch::Settings touch;
@@ -100,6 +100,10 @@ struct RuntimeSettings
     // xboxone, playstation, nintendo, keyboard
     bool nightmareFromStart =
         false; // [<game>] nightmare_from_start: the hardest difficulty offered from the start (Swap Force, Trap Team, Imaginators)
+    uint32_t cheats = 0; // [<game>] cheats: cheats::Cheat bits ("gold,invincible"; host/cheats.h)
+    // [<game>] share_pickups: the gold, experience and food one player picks up go to every player, as from Swap Force on
+    // (Spyro's Adventure); on in online play.
+    bool sharePickups = true;
     bool toyboxAutoOpen =
         true; // the Toy Box opens by itself when the game asks for a figure ([portal] toybox_auto_open)
     bool keepRealCopies = false; // a synced copy of each real toy in the collection ([portal] keep_real_copies)
@@ -110,6 +114,7 @@ struct RuntimeSettings
     bool version = false; // --version
     bool listGamepads = false; // --list-gamepads
     bool portalProbe = false; // --portal-probe
+    bool portalToys = false; // --portal-toys
     std::vector<std::string> arguments; // what the settings don't consume: the disc image
 };
 
@@ -128,6 +133,8 @@ std::string DescribeSettings(const RuntimeSettings& settings);
 // Whether the last ParseSettings turned on [video] skip_intro_movies. The Bink hook (Movie_Update) uses it to end the
 // start-up logos only; story movies always play.
 bool SkipIntroMovies();
+// [<game>] share_pickups, as the game started with it.
+bool SharePickups();
 
 // Shared with the live F3 setting; safe to read from the render thread.
 bool FpsAutoFallback();

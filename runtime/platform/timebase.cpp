@@ -1,4 +1,5 @@
 #include "platform/platform.h"
+#include "host/pause.h"
 #include "netplay/clock.h"
 #include "netplay/scheduler.h"
 
@@ -36,10 +37,8 @@ uint64_t PlatformTimeBaseFrequency()
 #endif
 }
 
-extern "C" uint64_t ppc_mftb()
+uint64_t PlatformReadTimeBase()
 {
-    if (netplay::Enabled())
-        return netplay::ReadTimeBase();
 #if defined(__aarch64__)
     uint64_t value;
     __asm__ __volatile__("mrs %0, cntvct_el0" : "=r"(value) : : "memory");
@@ -49,6 +48,13 @@ extern "C" uint64_t ppc_mftb()
 #else
 #error "Unsupported host CPU"
 #endif
+}
+
+extern "C" uint64_t ppc_mftb()
+{
+    if (netplay::Enabled())
+        return netplay::ReadTimeBase();
+    return hostpause::TimeBase(PlatformReadTimeBase());
 }
 
 extern "C" void ppc_spin_hint()

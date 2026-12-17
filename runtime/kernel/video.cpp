@@ -3,6 +3,7 @@
 #include "netplay/events.h"
 #include "netplay/scheduler.h"
 #include "kernel/video.h"
+#include "host/pause.h"
 #include "d3d/ultrawide.h"
 #include "game.h"
 #include "kernel/files.h"
@@ -150,6 +151,8 @@ namespace
                 {
                     due = nextVBlank;
                     nextVBlank += VBlankPeriod;
+                    if (hostpause::Paused())
+                        continue;
                     // Netplay: a blank only when a frame granted one, so every frame holds the same blanks.
                     if (frameDelivery)
                     {

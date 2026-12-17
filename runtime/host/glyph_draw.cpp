@@ -899,6 +899,12 @@ namespace glyphs::draw
 
     bool FontLoaded() { return g_fontLoaded; }
 
+    std::vector<float> TextCoverage(
+        uint32_t width, uint32_t height, const std::string& text, float cx, float cy, float maxWidth, float maxHeight)
+    {
+        return TextMask(Canvas(width, height), text, cx, cy, maxWidth, maxHeight);
+    }
+
     void SetKey(size_t index, std::string label)
     {
         if (index < KeyCount)

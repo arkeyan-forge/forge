@@ -3,6 +3,7 @@
 #include "game.h"
 #include "host/gamemenu.h"
 #include "host/audio.h"
+#include "host/cheats.h"
 #include "host/portal.h"
 #include "host/settings.h"
 #include "kernel/video.h"
@@ -101,6 +102,12 @@ bool gamemenu::SetVsync(bool on)
 bool gamemenu::SetSkipIntroMovies(bool on)
 {
     g_values.skipIntroMovies = on;
+    return true;
+}
+bool gamemenu::SetCheat(uint32_t cheat, bool on)
+{
+    g_values.cheats = on ? g_values.cheats | cheat : g_values.cheats & ~cheat;
+    cheats::Set(g_values.cheats);
     return true;
 }
 bool gamemenu::SetEdgeSmoothing(uint32_t mode)

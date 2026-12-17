@@ -12,6 +12,7 @@
 #include "host/toybox_host.h"
 #include "host/portal.h"
 #include "host/toybox_link.h"
+#include "host/toybox/creation_rows.h"
 #include "host/toybox/grid.h"
 #include "host/toybox/look.h"
 #include "host/toybox/nav.h"
@@ -94,6 +95,10 @@ namespace toybox
         int retakes = 0; // put on again since the last change, the game not reading it (host/toybox/retake.h)
         // A real swapper's bottom, read from `slot2` (its top in `slot`, `physicalType`): the game plays both as one.
         uint16_t physicalType2 = 0, physicalVariant2 = 0;
+        // A mixed portal: a real swapper half the game plays with this seat's lone virtual half of the other kind (one
+        // Skylander, the game pairs the halves on the portal); -1 none.
+        int realHalfSlot = -1;
+        uint16_t realHalfType = 0, realHalfVariant = 0;
     };
 
     // A modal question over the current screen.
@@ -213,9 +218,14 @@ namespace toybox
         uint16_t type = 0; // the crystal's toy type (its element): changes only on a crystal made here
         bool virtualCrystal = false; // no factory signature: made here
         bool dirty = false;
-        int row = 0, top = 0; // the focused row, the first row shown
-        static constexpr int First = 4; // the first parameter's row
-        static int Rows() { return First + int(figures::CrystalParamCount) + 2; }
+        bool made = false; // the file has a creation: a blank one is written only on Save
+        bool advanced = false; // class, element and parts shown
+        int row = 0;
+        float scroll = 0; // the list's offset, kept so the focused row shows
+        std::vector<creation_rows::Item> Rows() const
+        {
+            return creation_rows::Rows(made, advanced, figures::CrystalUpgradeCount, int(figures::CrystalParamCount));
+        }
     };
 
     // One line of the F3 menu's panel or of the Settings page.
@@ -277,8 +287,10 @@ namespace toybox
         std::string HatName(uint16_t hat) const;
         const collection::Game* gameInfo = nullptr;
         bool realPortal = false; // read-only seats from the traffic
+        int localPlayers = 2; // players on this computer (game::Adapter::LocalPlayers): Players 3 and 4 get seats
         bool arriving = false; // the game brings a figure in (game::FigureArriving), set every frame
         int askedSeat = -1; // the seat the game's prompt asks for, -1: none; set every frame
+        int ownSeat = -1; // the opener's Skylander seat: a figure put there closes it (puton::Closes), -1: none
         // A real portal with virtual seats: its toys' seats read-only, the others as on the emulated one.
         bool mixed = false;
         // That portal keeps a copy of each real toy ([portal] keep_real_copies): no manual copy, the questions, the notice.
@@ -381,12 +393,18 @@ namespace toybox
         float settingsScroll = 0;
         // The row the list last scrolled to: the wheel's scroll stays until the focus moves (-1: follow it now).
         int settingsFollowed = -1;
+        bool extras = false; // the list shows the Extras page's rows (tweaks, cheats), not Settings'
         void FocusSettingsRow(int row, int step); // the mouse: focus it, then step -1 / +1 or 0 (do it)
         // A page beside the rail (from the F3 menu, the rail or LB / RB). `fromMenu`: B comes back to the panel.
         void OpenPage(look::Page page);
         look::Page CurrentPage() const; // the page shown (the Toy Box for its own screens)
         bool fromMenu = false; // the full screen was opened from the F3 menu: B goes back to it
         void Leave(); // B on a page beside the rail: back to the F3 menu when it opened it, else close
+        // The rail's pad focus: Left from a page's leftmost element. Up / Down walk its rows (a look::Page), A opens
+        // one, Right or B give the focus back to the page, which kept its own.
+        bool railFocus = false;
+        int railRow = 0;
+        void FocusRail();
         // The Achievements page: the title's list (ToyboxAchievements, read when the menu or the page opens), its tab
         // (0 all, 1 unlocked, 2 locked), the focused card among the tab's and the first grid row shown.
         std::vector<ToyboxAchievementRow> achievementRows;
@@ -465,6 +483,8 @@ namespace toybox
 
         // Wheel (toybox.cpp aims it from the stick, the arrows or 1-8).
         void OpenWheel(int seatIndex);
+        // Takes a seat's figure off the portal (the take-off shortcut too); a real portal's seats stay.
+        void TakeOff(int seatIndex);
         void AimWheel(int place); // -1: the centre
         bool WheelPossible(
             const collection::Figure& f) const; // a player seat of this game reads it: it can be on the wheel
@@ -612,6 +632,7 @@ namespace toybox
         void Toast(const std::string& text, uint64_t seconds = 5);
         void Ask(Dialog dialog);
 
+        void RunRail(Command command);
         void RunHome(Command command);
         void RunList(Command command, bool wheelList);
         void RunBar(Command command);
@@ -627,7 +648,7 @@ namespace toybox
         void RunBackups(Command command);
         void RunStats(Command command);
         void RunCreation(Command command);
-        void SaveCreation();
+        void SaveCreation(bool asked); // asked: the Save row, which also writes a blank crystal's first creation
         void RunPick(Command command);
         void OpenPick(StatsState::Picking picking);
         void OpenNumber(const std::string& typed = {}); // the focused number row: the keyboard in digits
@@ -649,7 +670,6 @@ namespace toybox
 
         // Portal.
         bool PutOn(int seatIndex, const std::string& path, bool fromWheel = false);
-        void TakeOff(int seatIndex);
         bool SwapPlayers();
         void ClearPortal();
         // Reuses the slots being replaced (available), excluding the slots already planned for another half.
@@ -686,6 +706,8 @@ namespace toybox
         void NameCreated(const std::string& path, const std::string& base, int owned); // then the seat it goes onto
         void SaveCopy(int seatIndex); // real portal: keep a dump of the toy
         void FollowRealCopies();
+        void AskRealSwapper(const PortalRealChoice& top, const PortalRealChoice& bottom);
+        std::string RealCopyLines(const PortalRealChoice& choice, const collection::Figure& copy, bool& toyFirst) const;
         void AskRealCopy(const PortalRealChoice& choice);
         void OpenManage();
         void RefreshManage();

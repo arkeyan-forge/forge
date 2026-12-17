@@ -65,7 +65,7 @@ stable. Class: **[Xbox]** carries over to every game, **[XDK]** every title link
 | a placed render target read before init removes the D3D12 device | commit render/depth targets | [Xbox] | [platforms/xbox_uwp.md](../getting-started/platforms/xbox_uwp.md) |
 | a typeless depth SRV with no view removes the D3D12 device | give it its depth plane's format | [Xbox] | [gpu/plume_backends.md](../runtime/gpu/plume_backends.md) |
 | a shader cache built on Linux has no Metal AIR (breaks the macOS build) | build it on the Mac | [Xbox] | [platforms/README.md](../getting-started/platforms/README.md) |
-| `ARKEYAN_PRESS` has no `lb`/`rb` | only `start back a b x y up down left right lup ldown lleft lright` | [Xbox] | [xbox360/input.md](../runtime/xbox360/input.md) |
+| `ARKEYAN_PRESS` has no `lb`/`rb` | it has them now, and `lt rt ls rs` | [Xbox] | [xbox360/input.md](../runtime/xbox360/input.md) |
 
 Process traps that used to be listed here (a stale prebuilt `libArkeyanRecompLib.a`, a stale shader cache after a
 XenosRecomp change, editing a running script) are not repeated here.

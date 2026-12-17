@@ -1,6 +1,7 @@
 #pragma once
 
 #include "memory.h"
+#include "netplay/state_hash.h"
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
@@ -33,6 +34,12 @@ struct KernelObject
     virtual void Acquire(uint32_t thread) {}
     // The value the console keeps in the dispatcher header's SignalState.
     virtual int32_t SignalState() const { return 0; }
+    // Mixes the host state an online session must keep equal on both computers (netplay's checkpoint). Call with
+    // g_kernelLock held.
+    virtual uint64_t Digest(uint64_t hash) const
+    {
+        return netplay::Mix(netplay::Mix(hash, header), uint32_t(SignalState()));
+    }
 
     // Mirrors the signal state into the guest header for code that reads it directly. Call with g_kernelLock held.
     void SyncHeader() const
@@ -60,6 +67,13 @@ struct Event : KernelObject
             signaled = false;
     }
     int32_t SignalState() const override { return signaled; }
+    uint64_t Digest(uint64_t hash) const override
+    {
+        for (const uint64_t word : { uint64_t(header), uint64_t(manualReset), uint64_t(signaled), uint64_t(waiters),
+                 pulseEpoch, uint64_t(pulseReleases) })
+            hash = netplay::Mix(hash, word);
+        return hash;
+    }
 
     // `epoch` is the pulseEpoch a waiter saw when it started waiting.
     bool PulsedSince(uint64_t epoch) const { return pulseEpoch != epoch && (manualReset || pulseReleases > 0); }
@@ -88,6 +102,10 @@ struct Semaphore : KernelObject
     bool IsSignaled(uint32_t) const override { return count > 0; }
     void Acquire(uint32_t) override { count--; }
     int32_t SignalState() const override { return count; }
+    uint64_t Digest(uint64_t hash) const override
+    {
+        return netplay::Mix(netplay::Mix(netplay::Mix(hash, header), uint32_t(count)), uint32_t(maximum));
+    }
 };
 
 struct Mutant : KernelObject
@@ -102,6 +120,10 @@ struct Mutant : KernelObject
         recursion++;
     }
     int32_t SignalState() const override { return owner == 0 ? 1 : 0; }
+    uint64_t Digest(uint64_t hash) const override
+    {
+        return netplay::Mix(netplay::Mix(netplay::Mix(hash, header), owner), recursion);
+    }
 };
 
 extern std::mutex g_kernelLock;
@@ -137,6 +159,12 @@ std::shared_ptr<T> LookupHandleAs(uint32_t handle)
 // header address: a header initialised again replaces the previous object.
 std::shared_ptr<KernelObject> LookupDispatcher(uint32_t header);
 void RegisterDispatcher(uint32_t header, std::shared_ptr<KernelObject> object);
+
+// The handle and dispatcher tables for netplay's checkpoint: the next handle and binding, then every object by key.
+uint64_t DigestKernelObjects(uint64_t hash);
+// The first dispatcher whose guest header no longer holds its object's signal state (0: none), after netplay's memory
+// repair copied the headers from the other computer.
+uint32_t DispatcherHeaderApart();
 
 // A user-mode APC: routine(context, argument1, argument2), run by its thread during an alertable wait.
 struct UserApc

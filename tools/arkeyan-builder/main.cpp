@@ -42,6 +42,10 @@
 #include "toolchain_fetch.h"
 #include "background_task.h"
 #include "version_resource.h"
+#include "capabilities.h"
+#ifndef ARKEYAN_BUILDER_VERSION // set by CMake for Arkeyan-Builder; a test that includes this file has none
+#define ARKEYAN_BUILDER_VERSION "0.0.0"
+#endif
 #include "vfs.h"
 #include <image.h>
 #include <toml++/toml.hpp>
@@ -60,6 +64,7 @@
 #include <set>
 #include <sstream>
 #include <string_view>
+#include <system_error>
 #include <optional>
 #include <thread>
 
@@ -142,19 +147,42 @@ namespace
 
     [[noreturn]] void Fail(const std::string& message) { throw Failure{ message }; }
 
+    // A compile whose compiler Windows could not start (CompilerDidNotStart): Compile fetches the compiler again.
+    struct CompilerNotStarted : Failure
+    {};
+
+    std::string CompileFailure(const std::string& file, int result)
+    {
+        if (CompilerDidNotStart(result))
+        {
+            char code[16];
+            snprintf(code, sizeof code, "0x%08X", unsigned(result));
+            return std::string("the compiler cannot start (") + code +
+                   "): one of its files is missing or blocked by an antivirus";
+        }
+        return "compiling " + file + " failed (exit code " + std::to_string(result) + ")";
+    }
+
     // Moves a freshly written file or folder into place. On Windows an antivirus (Defender) opens new files to scan them,
     // and a rename of a folder whose files are open fails with "Access is denied" until it lets go: try again for about
     // ten seconds, then copy and delete instead (a tester's compiler extraction, 2026-11-12).
-    void MoveIntoPlace(const fs::path& from, const fs::path& to)
+    bool RenameWithRetries(const fs::path& from, const fs::path& to, std::error_code& error)
     {
-        std::error_code error;
         for (int attempt = 0; attempt < 40; attempt++)
         {
             fs::rename(from, to, error);
             if (!error)
-                return;
+                return true;
             std::this_thread::sleep_for(std::chrono::milliseconds(250));
         }
+        return false;
+    }
+
+    void MoveIntoPlace(const fs::path& from, const fs::path& to)
+    {
+        std::error_code error;
+        if (RenameWithRetries(from, to, error))
+            return;
         const std::string renameError = error.message();
         fs::remove_all(to, error);
         fs::copy(from, to, fs::copy_options::recursive, error);
@@ -260,7 +288,8 @@ namespace
         bool cross = false; // a Windows kit driven from another OS (a developer check)
         bool moviesShort = false; // the movie pass ended short and the game allows it: installed, but not stamped
         std::unique_ptr<BackgroundTask> toolchainTask; // the compiler's download, which Compile waits for
-        fs::path toolchainRoot; // written by toolchainTask, read after it is waited for
+        fs::path toolchainRoot; // the downloaded compiler; written by toolchainTask, read after it is waited for
+        std::string compilerVersion; // in every compile key (CompilerVersion)
     };
 
     // Per-game folder of a kit part: <kit>/<part>/<game id>/.
@@ -285,8 +314,6 @@ namespace
         }
         return text;
     }
-
-    fs::file_time_type TimeOf(const fs::path& path) { return fs::last_write_time(path); }
 
     // One argument per line, ${NAME} replaced; a line that is exactly ${OBJECTS} becomes the object list.
     std::vector<std::string> ExpandTemplate(
@@ -347,6 +374,21 @@ namespace
 
     // --- toolchain -------------------------------------------------------------------------------------------------
 
+    // The first line the compiler prints about itself, for the compile keys: its path stays the same across an Xcode
+    // update (/usr/bin/clang++) or with --toolchain. The other lines name its folder, which an Android update moves.
+    std::string CompilerVersion(const Build& build, const std::vector<std::string>& command)
+    {
+        RunOptions run;
+        run.log = build.work / "logs" / "compiler_version.txt";
+        if (Run(command, run) != 0)
+        {
+            LogTail(run.log, 10);
+            Fail("the compiler does not start (" + command.front() + ")");
+        }
+        std::string text = ReadText(run.log);
+        return text.substr(0, text.find_first_of("\r\n"));
+    }
+
 #if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
     bool HasCompiler(const fs::path& root) { return fs::exists(root / Compiler.compiler); }
     bool ToolchainReady(const fs::path& root) { return HasCompiler(root) && fs::exists(root / "ssabuild-ready.txt"); }
@@ -358,6 +400,17 @@ namespace
         fs::path root = cache / Compiler.folder;
         fs::path ready = root / "ssabuild-ready.txt";
         fs::create_directories(cache);
+        // The launcher builds two games at once with one cache: the other install may be fetching this compiler, and
+        // the paths below are shared. Its result is used once it is done.
+        FileLock lock;
+        fs::path lockFile = root;
+        lockFile += ".lock";
+        if (!lock.Acquire(
+                lockFile, [&]() { return stop.load(); },
+                []() { Log("waiting for another install's compiler download"); }))
+            Fail("could not lock " + Slashes(lockFile) + " to prepare the compiler");
+        if (ToolchainReady(root))
+            return root;
         std::string url = Compiler.url;
         fs::path archive = cache / url.substr(url.rfind('/') + 1);
         if (!fs::exists(archive) || fs::file_size(archive) != Compiler.size)
@@ -434,6 +487,7 @@ namespace
     {
 #ifdef _WIN32
         build.vars["CXX"] = Slashes(root / Compiler.compiler);
+        build.compilerVersion = CompilerVersion(build, { build.vars["CXX"], "--version" });
         Log("compiler: " + build.vars["CXX"]);
 #else
         // zig builds its libc++ for this target on the first link (a few minutes, once) into its global cache, next
@@ -442,6 +496,7 @@ namespace
         SetEnv("ZIG_GLOBAL_CACHE_DIR", (root.parent_path() / (std::string(Compiler.folder) + "-cache")).string());
         SetEnv("ZIG_LOCAL_CACHE_DIR", (build.work / "zig-cache").string());
         build.vars["CXX"] = (root / Compiler.compiler).string();
+        build.compilerVersion = CompilerVersion(build, { build.vars["CXX"], "version" });
         Log("compiler: " + build.vars["CXX"] + " (" + Compiler.name + ")");
 #endif
     }
@@ -460,7 +515,10 @@ namespace
                 cache = build.work / "toolchains";
         }
         if (ToolchainReady(cache / Compiler.folder))
-            return UseToolchain(build, cache / Compiler.folder);
+        {
+            build.toolchainRoot = cache / Compiler.folder;
+            return UseToolchain(build, build.toolchainRoot);
+        }
         Log("downloading " + std::string(Compiler.name) + " beside the next steps");
         build.toolchainTask = std::make_unique<BackgroundTask>([&build, cache, logs = build.work / "logs"](
                                                                    const std::atomic<bool>& stop) {
@@ -502,6 +560,7 @@ namespace
             if (!fs::exists(clang))
                 Fail("a Windows kit on this OS needs --toolchain <an llvm-mingw 20260922 release for this OS>");
             build.vars["CXX"] = clang.string();
+            build.compilerVersion = CompilerVersion(build, { clang.string(), "--version" });
             Log("compiler: " + clang.string() + " (cross build)");
             return;
         }
@@ -511,6 +570,7 @@ namespace
         if (!fs::exists(clang))
             Fail("no compiler at " + clang.string() + ": reinstall the launcher");
         build.vars["CXX"] = clang.string();
+        build.compilerVersion = CompilerVersion(build, { clang.string(), "--version" });
         build.vars["LD"] = KitProgramPath(build, "lld-gnu-ld").string();
         Log("compiler: " + clang.string());
 #elif defined(__linux__)
@@ -532,6 +592,9 @@ namespace
         // The /usr/bin driver passes the SDK on; the toolchain's own clang++ would not find the headers.
         build.vars["CXX"] = "/usr/bin/clang++";
         build.vars["SDK"] = sdk;
+        if (Run({ "xcrun", "--show-sdk-version" }, run) != 0)
+            Fail("no macOS SDK found (xcrun --show-sdk-version)");
+        build.compilerVersion = CompilerVersion(build, { build.vars["CXX"], "--version" }) + ", SDK " + ReadText(out);
         Log("compiler: " + clang + ", SDK " + sdk);
         if (Run({ "xcrun", "-sdk", "macosx", "metal", "--version" }, run) != 0)
             Fail("the Metal shader compiler is missing: run xcodebuild -downloadComponent MetalToolchain (Xcode 26+)");
@@ -1198,7 +1261,15 @@ namespace
 
     // --- shaders ---------------------------------------------------------------------------------------------------
 
-    std::string RunStartHint(const std::string& program) { return StartErrorHint(RunStartError(), program); }
+    std::string RunStartHint(const std::string& program)
+    {
+#ifdef _WIN32
+        return StartErrorHint(RunStartError(), program);
+#else
+        const auto error = int(RunStartError());
+        return error == 0 ? "" : ": " + program + " could not start (" + std::generic_category().message(error) + ")";
+#endif
+    }
 
     std::string RuntimeShaderList(const Build& build)
     {
@@ -1370,14 +1441,12 @@ namespace
         return objects;
     }
 
-    // Compiles every ppc/*.cpp whose object is missing, older than it, or made by another command or with other headers.
-    // "Other" is decided by content: the command line with the kit's folder written as <kit>, and a digest of the
-    // ppc/ headers and of the kit's include/ (an update unpacks the kit in a new folder with new file times, and its
-    // headers are mostly the same).
-    void Compile(Build& build)
+    // Compiles every ppc/*.cpp whose object is missing or made from another source, by another command or compiler, or
+    // with other headers. All decided by content, never by file times (a copied or restored file keeps an old one): the
+    // source, the command line with the kit's folder written as <kit>, the compiler's version, and a digest of the ppc/
+    // headers and of the kit's include/ (an update unpacks the kit in a new folder, and its headers are mostly the same).
+    void CompileFiles(Build& build)
     {
-        Step("compile", "Compiling the game");
-        WaitForToolchain(build);
         fs::path ppc = build.work / "ppc";
         fs::path obj = build.work / "obj";
         fs::create_directories(obj);
@@ -1391,7 +1460,8 @@ namespace
             else if (entry.path().extension() == ".cpp")
                 sources.push_back(entry.path());
         }
-        std::string headers = "include=" + ContentDigest(build.options.kit / "include") + "\n";
+        std::string headers =
+            "compiler=" + build.compilerVersion + "\ninclude=" + ContentDigest(build.options.kit / "include") + "\n";
         for (const auto& [name, sha] : headerFiles)
             headers.append(name).append("=").append(sha).append("\n");
         // The layout record (LayoutRecord): the game code's recipe, its own key with the header it includes.
@@ -1440,12 +1510,12 @@ namespace
             fs::path rsp = obj / (name + ".rsp");
             fs::path keyFile = obj / (name + ".key");
             fs::path object = obj / (name + ".o");
-            std::string key = CommandText(build, args) + headers;
+            std::string key = CommandText(build, args) + headers + "src=" + Sha256File(source) + "\n";
             if (source == record)
                 key += "layout=" + Sha256File(record.parent_path() / "guest_layout.h") + "\n";
             key = Sha256Text(key);
             args = WithResponseFile(args, rsp);
-            bool fresh = ReadText(keyFile) == key && fs::exists(object) && TimeOf(object) >= TimeOf(source);
+            bool fresh = ReadText(keyFile) == key && fs::exists(object);
             if (!fresh)
             {
                 fs::remove(object);
@@ -1495,7 +1565,9 @@ namespace
             if (result != 0)
             {
                 LogTail(run.log, 30);
-                Fail("compiling ppc_recomp_shared.h failed (exit code " + std::to_string(result) + ")");
+                if (CompilerDidNotStart(result))
+                    throw CompilerNotStarted{ { CompileFailure("ppc_recomp_shared.h", result) } };
+                Fail(CompileFailure("ppc_recomp_shared.h", result));
             }
             std::error_code error;
             fs::remove(run.log, error);
@@ -1509,6 +1581,7 @@ namespace
         std::atomic<size_t> next = 0;
         std::atomic<size_t> finished = done;
         std::atomic<bool> failed = false;
+        bool notStarted = false;
         std::string failure;
         std::mutex failureMutex;
         std::vector<std::thread> threads;
@@ -1543,8 +1616,8 @@ namespace
                             if (!failed.exchange(true))
                             {
                                 LogTail(run.log, 30);
-                                failure = "compiling " + Slashes(job.source.filename()) + " failed (exit code " +
-                                          std::to_string(result) + ")";
+                                notStarted = CompilerDidNotStart(result);
+                                failure = CompileFailure(Slashes(job.source.filename()), result);
                             }
                             return;
                         }
@@ -1574,8 +1647,36 @@ namespace
         std::error_code error;
         fs::remove(obj / "shader_cache_literals.cpp", error);
         fs::remove(build.work / pch, error); // about 50 MB, made again for the next compile that needs it
+        if (notStarted)
+            throw CompilerNotStarted{ { failure } };
         if (failed)
             Fail(failure);
+    }
+
+    void Compile(Build& build)
+    {
+        Step("compile", "Compiling the game");
+        WaitForToolchain(build);
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+        // An antivirus that quarantined part of the downloaded compiler leaves it unable to start, on every retry,
+        // while its --version check still passes: fetch it again once. A compiler given with --toolchain is left alone.
+        try
+        {
+            return CompileFiles(build);
+        }
+        catch (const CompilerNotStarted& problem)
+        {
+            if (build.toolchainRoot.empty())
+                throw;
+            Log(problem.message + "; downloading the compiler again");
+            std::error_code error;
+            fs::remove(build.toolchainRoot / "ssabuild-ready.txt", error);
+            std::atomic<bool> stop = false;
+            build.toolchainRoot = DownloadToolchain(build.work / "logs", build.toolchainRoot.parent_path(), stop);
+            UseToolchain(build, build.toolchainRoot);
+        }
+#endif
+        CompileFiles(build);
     }
 
     void CopyTree(const fs::path& from, const fs::path& to)
@@ -1695,14 +1796,84 @@ namespace
         return "icon/game_icon.o";
     }
 
+    // The game is linked here and copied into --out only once the whole install succeeded (Publish): an install stopped
+    // halfway, an update above all, leaves the previous game whole.
+    fs::path StageFolder(const Build& build) { return build.work / "stage"; }
+
+    fs::path WithSuffix(fs::path path, const char* suffix) { return path += suffix; }
+
+    // Copies every staged entry (the runtime or its bundle, the fonts, the notices) over its --out copy, each switched by
+    // renames. Only a folder's switch takes two renames (target to .old, .new to target); RecoverPublish finishes it.
+    void Publish(Build& build)
+    {
+        if (build.platform == "android-arm64") // the APK is written beside --out by a rename already (game_apk.h)
+            return;
+        Log("putting the game in place");
+        const fs::path stage = StageFolder(build);
+        for (const auto& entry : fs::directory_iterator(stage))
+        {
+            const fs::path target = build.options.out / entry.path().filename();
+            std::error_code error;
+            if (fs::exists(target, error) && ContentDigest(target) == ContentDigest(entry.path()))
+                continue;
+            const fs::path fresh = WithSuffix(target, ".new"), old = WithSuffix(target, ".old");
+            fs::remove_all(fresh);
+            // Permissions too: the runtime's execute bit.
+            if (entry.is_directory())
+            {
+                CopyTree(entry.path(), fresh);
+                for (const auto& file : fs::recursive_directory_iterator(entry.path()))
+                    fs::permissions(fresh / fs::relative(file.path(), entry.path()), file.status().permissions());
+            }
+            else
+            {
+                fs::copy_file(entry.path(), fresh);
+                fs::permissions(fresh, entry.status().permissions());
+            }
+            if (entry.is_directory() && fs::exists(target) && !RenameWithRetries(target, old, error))
+                Fail("could not replace " + Slashes(target) + " (" + error.message() +
+                     "): if the game is running, close it; else press Retry in a minute");
+            if (!RenameWithRetries(fresh, target, error))
+                Fail("could not put " + Slashes(target) + " in place (" + error.message() +
+                     "): if the game is running, close it; else press Retry in a minute");
+            fs::remove_all(old);
+        }
+        build.exe = build.options.out / fs::relative(build.exe, stage);
+        arkeyan_builder::RemoveLegacyRuntime(build.game, build.options.out,
+            build.macos                       ? ".app"
+            : build.platform == "windows-x64" ? ".exe"
+                                              : "");
+    }
+
+    // A Publish stopped between a folder's two renames left only <name>.old and the complete <name>.new: finish the
+    // switch. A .new without an .old is a copy that may be partial: drop it.
+    void RecoverPublish(const Build& build)
+    {
+        std::error_code error;
+        if (!fs::is_directory(StageFolder(build), error))
+            return;
+        for (const auto& entry : fs::directory_iterator(StageFolder(build)))
+        {
+            const fs::path target = build.options.out / entry.path().filename();
+            const fs::path fresh = WithSuffix(target, ".new"), old = WithSuffix(target, ".old");
+            if (fs::exists(old) && !fs::exists(target))
+                fs::rename(fs::exists(fresh) ? fresh : old, target);
+            fs::remove_all(fresh);
+            fs::remove_all(old);
+        }
+    }
+
     void Link(Build& build)
     {
         Step("link", "Linking the game");
         fs::path res = build.options.kit / "res";
         const std::string& name = build.game.runtime; // passed as one argument, including spaces and apostrophes
-        fs::path app = build.options.out / (name + ".app");
+        const fs::path stage = StageFolder(build);
+        fs::path app = stage / (name + ".app");
         const bool android = build.platform == "android-arm64";
         fs::create_directories(build.options.out);
+        if (!android)
+            fs::create_directories(stage);
         const GameIconFiles icon = GameIcon(build); // Linux needs the same window and shortcut icons too.
         if (build.macos)
         {
@@ -1721,14 +1892,15 @@ namespace
             build.exe = build.work / "libgame.so"; // packed into the APK below (game_apk.h)
         else
         {
-            CopyIfDifferent(res / "THIRD_PARTY_NOTICES.md", build.options.out / "THIRD_PARTY_NOTICES.md");
-            CopyTree(res / "fonts", build.options.out / "fonts");
-            build.exe = build.options.out / (build.platform == "windows-x64" ? name + ".exe" : name);
+            CopyIfDifferent(res / "THIRD_PARTY_NOTICES.md", stage / "THIRD_PARTY_NOTICES.md");
+            CopyTree(res / "fonts", stage / "fonts");
+            build.exe = stage / (build.platform == "windows-x64" ? name + ".exe" : name);
         }
         build.vars["OUT"] = Slashes(build.exe);
-        if (build.platform == "linux-x64")
+        if (build.platform == "linux-x64") // names the published runtime, at the same path as the previous one
             WriteText(build.options.out / "game.desktop",
-                GameDesktopEntry(build.game.name, Slashes(build.exe), Slashes(build.options.out / "game_icon.png")));
+                GameDesktopEntry(build.game.name, Slashes(build.options.out / build.exe.filename()),
+                    Slashes(build.options.out / "game_icon.png")));
         std::vector<std::string> objects = ObjectList(build);
         if (build.platform == "windows-x64")
             objects.push_back(ExecutableResources(build));
@@ -1752,12 +1924,16 @@ namespace
         }
         if (android && !icon.png.empty())
             key += Sha256File(icon.png) + "\n"; // the APK holds it
+        // Each object by what made it: its compile key (Compile), else (the resources) its bytes.
+        for (const std::string& object : objects)
+        {
+            fs::path objectKey = fs::path(build.work / object).replace_extension(".key");
+            key += (fs::is_regular_file(objectKey) ? ReadText(objectKey) : Sha256File(build.work / object)) + "\n";
+        }
         key = Sha256Text(key);
         fs::path linkKey = build.work / "link.key";
         std::vector<std::string> args = WithResponseFile(command, build.work / "link.rsp");
         bool fresh = fs::exists(build.exe) && ReadText(linkKey) == key;
-        for (const std::string& object : objects)
-            fresh = fresh && TimeOf(build.work / object) <= TimeOf(build.exe);
         if (!fresh)
         {
             fs::remove(linkKey);
@@ -1807,10 +1983,6 @@ namespace
             Log(fresh ? "up to date" : Slashes(apk) + ": " + std::to_string(fs::file_size(apk) >> 20) + " MB");
             return;
         }
-        arkeyan_builder::RemoveLegacyRuntime(build.game, build.options.out,
-            build.macos                       ? ".app"
-            : build.platform == "windows-x64" ? ".exe"
-                                              : "");
         WriteText(linkKey, key);
         Log(fresh ? "up to date" : Slashes(build.exe) + ": " + std::to_string(fs::file_size(build.exe) >> 20) + " MB");
     }
@@ -2160,8 +2332,9 @@ namespace
                     dumped.push_back(entry.path());
         std::sort(dumped.begin(), dumped.end());
         // Recipe 1: hd_upscale.cpp's pass as first written; 2: the 2x back-projected onto its source and the level of
-        // the source's size made from the source (2026-11-17). A new recipe (or mode, disc, dump) redoes the pack.
-        std::string stamp = DiscStamp(build) + "recipe=2\nmode=" + hdtex::ModeName(mode) +
+        // the source's size made from the source (2026-11-17); 3: the source's grain added back where it is soft
+        // (2026-12-13). A new recipe (or mode, disc, dump) redoes the pack.
+        std::string stamp = DiscStamp(build) + "recipe=3\nmode=" + hdtex::ModeName(mode) +
                             "\nmax=" + std::to_string(maxSide) + "\ndumped=" + std::to_string(dumped.size()) + "\n";
         if (ReadText(folder / "hd.txt") == stamp)
         {
@@ -2374,6 +2547,7 @@ namespace
             "       Arkeyan-Builder --iso <disc image> --logo <file.png>|--scenes <list.txt> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --iso <disc image> --hd-textures off|2x|auto [--kit <kit dir>] [--jobs N]\n"
             "       Arkeyan-Builder --edition-report <disc image> [--kit <kit dir>]\n"
+            "       Arkeyan-Builder --capabilities [--json]\n"
             "       Arkeyan-Builder --rso-link <elf> <rso> <module addr> <bss addr> <out.elf> "
             "[--exports <addr> <count>] [--hash <file>]\n");
     }
@@ -2381,6 +2555,17 @@ namespace
 
 int main(int argc, char** argv)
 {
+    StopChildrenOnSignal(); // a cancel ends the compilers too
+    if (argc > 1 && std::string_view(argv[1]) == "--capabilities")
+    {
+        if (argc > 3 || (argc == 3 && std::string_view(argv[2]) != "--json"))
+        {
+            Usage();
+            return 2;
+        }
+        fputs(capabilities::Json(ARKEYAN_BUILDER_VERSION).c_str(), stdout);
+        return 0;
+    }
     if (argc > 1 && std::string_view(argv[1]) == "--rso-link")
     {
         const int status = RsoLinkCommand(argc, argv);
@@ -2513,6 +2698,7 @@ int main(int argc, char** argv)
 
         build.work = WorkFolder(options.out);
         fs::create_directories(build.work / "logs");
+        RecoverPublish(build);
         build.vars["KIT"] = Slashes(options.kit);
         build.vars["PPC"] = "ppc";
         Log("Arkeyan-Builder " + build.kit["version"] + " (" + build.kit["build"] + ", " + build.platform + "), kit " +
@@ -2543,6 +2729,7 @@ int main(int argc, char** argv)
             TranslateWii(build);
             Compile(build);
             Link(build);
+            Publish(build);
             EndStep();
             Emit("done", Slashes(build.exe));
             return 0;
@@ -2569,6 +2756,7 @@ int main(int argc, char** argv)
                 std::to_string(RuntimeShaders(build.work / "shaders" / "input" / "runtime").size()) + "\n");
         if (!options.hdTextures.empty())
             HdTextures(build);
+        Publish(build);
         EndStep();
         auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - started);
         Log("finished in " + std::to_string(seconds.count()) + " s");

@@ -207,12 +207,14 @@ int main()
     EXPECT(std::all_of(empty.begin(), empty.end(), [](uint8_t b) { return b == 0; }));
 
     // The profile a pad gets from the game's sign-in UI: signed in, the pad's default name and XUID, no picture; none
-    // past the two pads.
+    // past the four pads.
     Profile signedIn = Guest(1);
     EXPECT(
         signedIn.signedIn && signedIn.name == "Player 2" && signedIn.xuid == DefaultXuid2 && signedIn.picture.empty());
     EXPECT(Guest(0).signedIn && Guest(0).name == "Player" && Guest(0).xuid == DefaultXuid);
-    EXPECT(!Guest(2).signedIn && Guest(2).name.empty() && Guest(2).xuid == 0);
+    EXPECT(Guest(2).signedIn && Guest(2).name == "Player 3" && Guest(2).xuid == 0xE000000000000003ull);
+    EXPECT(Guest(3).signedIn && Guest(3).name == "Player 4" && Guest(3).xuid == 0xE000000000000004ull);
+    EXPECT(!Guest(4).signedIn && Guest(4).name.empty() && Guest(4).xuid == 0);
     // The same Player 2 the launcher gives with a name of nothing drawable.
     EXPECT(Guest(1).name == guest[1].name && Guest(1).xuid == guest[1].xuid);
 

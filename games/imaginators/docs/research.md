@@ -64,6 +64,15 @@ mapping the lock's address to the allocation's window (`GAME_HOOK_D3D_LockResour
 MoltenVK, and with a texture pack active (`[render] resolve at 0x... (1280x720) written back to guest memory` once in the
 log). The write-back is one read-back of the frame (a few ms) each time a portrait is made.
 
+**Kept as the creation's picture** (launcher #697, 2026-12-14) [V]: after step 3 the port saves the 128x128 image as the made
+crystal's picture in the collection (`GAME_HOOK_Portrait_Shrink`, `games/imaginators/creation_portrait.h`;
+`collection::SaveCreationPicture`), which the Toy Box and the launcher show instead of the tinted crystal. The call is told
+by its return address (`0x82E486C0`): the translation keeps non-volatile registers as locals, so the caller's `r30`/`r31`
+are not in `ctx`. The image (igImage2: u16 width +52, height +54, its memory handle at +76, the pixels at handle +12) is
+32-bit ARGB, linear, its **bottom row first**, its alpha not a mask; the 480x480 source is the frame's centre crop, lower
+than the HUD's picture, which is why the 128x128 one is kept. The crystal is the made one that arrived on the portal last
+(the game makes the portrait as the character arrives); a real portal's crystal has no dump, so no picture.
+
 ## The chest pile (launcher #152, 2026-11-18) [V]
 The Imaginite chests waiting in front of the Academy, and how the port adds some (`games/imaginators/chests.cpp`). Read from the
 code, then checked in runs (a new game to the hub, then a continue from its save).

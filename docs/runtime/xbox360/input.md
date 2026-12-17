@@ -8,11 +8,14 @@ Code: [`kernel/input.cpp`](../../../runtime/kernel/input.cpp) (XAM), [`host/inpu
 
 ## XAM side
 
-- **Users 0 and 1 have a device** (`host/input.cpp` keeps a state, a packet counter and a script per user). User 0 is the
+- **Users 0 to 3 can have a device** (`host/input.cpp` keeps a state, a packet counter and a script per user). User 0 is the
   keyboard and the first pad; **user 1 (Player 2) exists only while it has a device**: a second SDL gamepad (any pad but
-  the first; `main.cpp`: when the first pad goes away the second becomes user 0), or a `ARKEYAN_PRESS2` script. `XamInputGetCapabilities(user, flags,
-  X_INPUT_CAPABILITIES*)` / `XamInputGetState(user, flags, X_INPUT_STATE*)` return `ERROR_DEVICE_NOT_CONNECTED` (0x48F) for
-  any other user, and for user 1 without a device. [V] with `ARKEYAN_PRESS2` on Giants (a Player 2 joins, a second figure is placed and both play); a real second
+  the first; `main.cpp`: when the first pad goes away the second becomes user 0), or a `ARKEYAN_PRESS2` script. **Users 2
+  and 3 (Players 3 and 4)** are the third and fourth SDL gamepads (in the order they connect, never the keyboard; rumble
+  at Player 2's setting; with the keyboard a player, the second and third) or `ARKEYAN_PRESS3`, `ARKEYAN_PRESS4` and a press file's `3 ...` and `4 ...` lines. Online play
+  carries users 0 and 1 only (`netplay::NetUsers`).
+  `XamInputGetCapabilities(user, flags, X_INPUT_CAPABILITIES*)` / `XamInputGetState(user, flags, X_INPUT_STATE*)` return
+  `ERROR_DEVICE_NOT_CONNECTED` (0x48F) for any other user, and for users 1 to 3 without a device. [V] with `ARKEYAN_PRESS2` on Giants (a Player 2 joins, a second figure is placed and both play); a real second
   pad is untried (no second pad here). Not done: Windows.Gaming.Input on Xbox UWP (`host/uwp/main.cpp` feeds user 0 only),
   the keyboard for Player 2.
 - Capabilities (0x14 bytes): `+0` type 1 (gamepad), `+1` subtype 1, `+4` a gamepad block with every input present
@@ -45,8 +48,9 @@ Code: [`kernel/input.cpp`](../../../runtime/kernel/input.cpp) (XAM), [`host/inpu
   0.25 s. After closing, input stays off until buttons
   are released **and sticks/triggers are within a dead zone** (sticks past 8000 and triggers past 30 count as held): SDL and
   Windows.Gaming.Input apply no dead zone, so waiting for exactly 0 kept the title deaf forever (fixed).
-- **Toy Box keys**: `gamemenu::Init` applies the parsed `[input] key_toybox`, `key_toybox_add`, `key_toybox_clear` through
-  `ToyboxSetKeys`; F3 > Commands applies them again on each change. Defaults are F6/F7/F8, with Tab as a second open key:
+- **Toy Box keys**: `gamemenu::Init` applies the parsed `[input] key_toybox`, `key_toybox_add`, `key_toybox_clear`,
+  `key_toybox_takeoff` through `ToyboxSetKeys`; F3 > Commands applies them again on each change. Defaults are
+  F6/F7/F8/F9, with Tab as a second open key:
   tap for the Toy Box, hold 0.25 s for the wheel, release to choose. An explicit `key_toybox` transfers Tab's tap/hold
   behaviour to that key. Open/close, repeat suppression and release all use the same scancode; the portal event watch
   reads the configured add/clear scancodes. `ArkeyanCommandsTest` checks defaults, saved keys, Tab, reset and hit testing.
@@ -67,23 +71,34 @@ Rebind a right-stick key to an occupied key and check the toast names the other 
 Run the host startup/pointer unit checks with `python3 -I tools/regress/f3mouse_unit.py` and timer checks with
 `bash tools/regress/pid_timer_test.sh`; both also run in `tools/test_all.sh --quick`, without starting a game.
 
-## Two players [Xbox] (2026-12-05)
+## Two players [Xbox] (2026-12-15)
 
-User 0 is Player 1, user 1 Player 2 (`host/input.h`). `host/player_devices.h` says what each reads, from `[input]
-keyboard_player` (`ArkeyanPlayerDevicesTest`):
+Users 0 to 3 are Players 1 to 4 (`host/input.h`). `[input] device` says which device each reads
+(`host/player_devices.h`, `ArkeyanPlayerDevicesTest`):
 
-| `keyboard_player` | Player 1 | Player 2 |
+| `device` | Player 1 | Players 2 to 4 |
 |---|---|---|
-| `shared` (default) | the keyboard, the mouse and the first gamepad | a second gamepad, once there is one |
-| `player1` | the keyboard and the mouse | the first gamepad, once there is one |
-| `player2` | the first gamepad | the keyboard and the mouse, always connected |
+| `auto` (default) | the keyboard, the mouse and the first gamepad | the second, third and fourth gamepads, once there |
+| `separated` | the first device pressed | the next devices pressed, in order |
 
-- A split needs `device` auto (both devices on); online play sends one local player, so it shares.
-- Split, a second gamepad is opened but unused; it becomes the first one when that one is unplugged.
-- The Toy Box's pad shortcuts and pad navigation follow the first gamepad's player, its keys work as before; while it
-  is open the other player gets no input.
-- Rumble follows each player's pad (`rumble_p1`, `rumble_p2`). The menu pointer presses for Player 1 (`PressButtons`).
-- The button glyphs stay one style per session: auto follows the last device used, by either player. Shared, they
+- Separated: the keyboard (with the mouse) and each gamepad are controllers of their own. A device takes the first free
+  player on its first press (a bound key or Escape; a pad button, stick or trigger), as a console's "press start" does,
+  and frees it when unplugged. Player 1 is always connected; the others once a device took them. The mouse alone does
+  not join.
+- Older values: `keyboard` and `gamepad` (before 0.10.0) read as `auto`; `auto` with `keyboard_player` `player1` or
+  `player2` (the 0.10.0 betas' two-player entries) as `separated`. `[input] gamepad` (the pad to use) is no longer read.
+- Online play sends one local player: `auto`.
+- One pad listed twice (macOS): a pad connected while the game runs can come through SDL's MFi driver and its HIDAPI
+  driver both (a PS4 pad was then Players 2 and 3, #599). The HIDAPI device takes the MFi one's place, an MFi twin of an
+  open pad is left out (`host/pad_twin.h`, `ArkeyanPadTwinTest`; `[input] gamepad ... replaces the same pad`).
+- The Toy Box, the touch buttons and the mouse know Players 1 and 2: the Toy Box's pad shortcuts and pad navigation
+  follow the first gamepad's player, its keys the keyboard's (Player 1 when the keyboard is Player 3 or 4, or before
+  it joins, where it would join); while it is open the other player gets no input. With four players in Spyro's
+  Adventure (`ARKEYAN_SSA_PLAYERS=4`), Players 3 and 4 get Toy Box seats like Player 2's, driven by their own pads.
+- Rumble follows each player's pad (`rumble_p1`, `rumble_p2`; Players 3 and 4 Player 2's). The menu pointer presses
+  for Player 1 (`PressButtons`).
+- The button glyphs stay one style per session: auto follows the last device used, by any player (Players 3 and 4's
+  pads included, so a joining player's "Press A" shows their buttons once they touch their pad). Automatic, they
   follow the device Automatic reads (above).
 
 ## Mouse [Xbox] (2026-11-02, all four games)
@@ -261,12 +276,12 @@ the game's settings page, Controller tab ([settings.md](../../getting-started/se
 ## ARKEYAN_PRESS script (test aid)
 
 `ARKEYAN_PRESS="start:6,a:9,lup:20:2.5"`: `<button>:<seconds since launch>[:<hold seconds>]`, 150 ms presses unless a hold is given.
-Buttons: `start back a b x y up down left right` (d-pad); `lb rb` the shoulders, `lt rt` the triggers (full), `lup ldown lleft lright` push the **left stick** all the way. Each menu takes the first press it accepts, so a slow screen only shifts the step.
-`ARKEYAN_PRESS_FILE=<file>` reads lines appended to a file while the game runs as presses made at once (`a`, `lup:2`, `2 start` for pad 2): an
+Buttons: `start back a b x y up down left right` (d-pad); `lb rb` the shoulders, `lt rt` the triggers (full), `ls rs` the stick clicks, `lup ldown lleft lright` push the **left stick** all the way. Each menu takes the first press it accepts, so a slow screen only shifts the step.
+`ARKEYAN_PRESS_FILE=<file>` reads lines appended to a file while the game runs as presses made at once (`a`, `lup:2`, `2 start` for pad 2, `3 start` and `4 start` for pads 3 and 4): an
 unattended run steered from outside by looking at the frames it writes ([`tools/regress/live_run.sh`](../../../tools/regress/live_run.sh)).
 With it, the first controller is connected from the start [V] (2026-10-27): Swap Force's title ignored every press
 when no pad existed before the file's first line (a pad that appears later is not taken by the title).
-`ARKEYAN_PRESS2` is the same script for the second controller (user 1, Player 2): setting it makes that controller exist.
+`ARKEYAN_PRESS2` is the same script for the second controller (user 1, Player 2): setting it makes that controller exist; `ARKEYAN_PRESS3` and `ARKEYAN_PRESS4` do the same for users 2 and 3.
 **The menus belong to the first pad that presses a button at the title** [V] (2026-10-28, SSA): with `ARKEYAN_PRESS2="a:3"` and no press for pad 1, Player 2's
 pad drove CHOOSE PLAY and Battle Mode, and pad 1's `down` and `a` did nothing; steer with `2 <button>` lines ([`tools/regress/ssa_arena.sh`](../../../tools/regress/ssa_arena.sh)).
 Recipes: [testing.md](../../getting-started/testing.md).

@@ -502,6 +502,10 @@ namespace
             TrapByte(plain, copy, 3) = 0xE8; // 1000 gold
             TrapByte(plain, copy, 4) = 0x03;
             TrapByte(plain, copy, 9) = uint8_t(4 + copy);
+            // 0x10, 24 bits: upgrades 0 and 2 and 11 (0x0805), then the game's own counts above bit 13 (kept).
+            TrapByte(plain, copy, 0x10) = 0x05;
+            TrapByte(plain, copy, 0x11) = 0xC8;
+            TrapByte(plain, copy, 0x12) = 0x2A;
             const char name[] = "SIR TEST";
             for (size_t i = 0; i < sizeof(name) - 1; i++)
                 TrapByte(plain, copy, 0x20 + i) = uint8_t(name[i]);
@@ -510,7 +514,8 @@ namespace
         FigureData tag = figures::Encrypt(plain);
         CHECK(figures::ReadCrystalStats(tag, read) == AreaState::Valid);
         CHECK(read.experience == 10000 && read.gold == 1000 && read.name == "SIR TEST" && read.battleClass == 4 &&
-              read.sequence == 5 && std::string(figures::BattleClassName(read.battleClass)) == "Ninja");
+              read.sequence == 5 && std::string(figures::BattleClassName(read.battleClass)) == "Ninja" &&
+              read.upgrades == 0x0805);
         CHECK(figures::ReadStats(tag, shared) == AreaState::Valid && figures::NicknameUtf8(shared) == "SIR TEST" &&
               shared.gold == 1000);
 
@@ -519,14 +524,18 @@ namespace
         edit.name = "FIRE KNIGHT OF THE\x01 NORTH";
         edit.gold = 65535; // clamped to the games' 65000
         edit.experience = 0x1234567; // clamped to 24 bits
+        edit.upgrades = 0xFFFF; // clamped to the 12 a creation has
         FigureData written = tag;
         CHECK(figures::WriteCrystalStats(written, edit));
         CHECK(figures::ReadCrystalStats(written, read) == AreaState::Valid);
         CHECK(read.name == "FIRE KNIGHT OF THE NORTH" && read.gold == figures::MaxGold &&
-              read.experience == figures::MaxCrystalExperience && read.battleClass == 4 && read.sequence == 7);
+              read.experience == figures::MaxCrystalExperience && read.battleClass == 4 && read.sequence == 7 &&
+              read.upgrades == figures::CrystalUpgradeMask);
         FigureData after = figures::Decrypt(written);
         for (int copy = 0; copy < 2; copy++)
         {
+            CHECK(TrapByte(after, copy, 0x10) == 0xFF && TrapByte(after, copy, 0x11) == 0xCF &&
+                  TrapByte(after, copy, 0x12) == 0x2A && TrapByte(after, copy, 0x13) == 0);
             for (size_t i = 0x60; i < 0xC0; i++)
                 CHECK(TrapByte(after, copy, i) == TrapByte(plain, copy, i));
             for (size_t i = 0x140; i < 0x150; i++)
@@ -543,7 +552,8 @@ namespace
         shared.gold = 42;
         figures::WriteStats(written, shared);
         CHECK(figures::ReadCrystalStats(written, read) == AreaState::Valid && read.gold == 42 &&
-              read.name == "FIRE KNIGHT OF THE NORTH" && read.battleClass == 4);
+              read.name == "FIRE KNIGHT OF THE NORTH" && read.battleClass == 4 &&
+              read.upgrades == figures::CrystalUpgradeMask);
 
         // A damaged copy: the other one is read; both damaged: Damaged, and writing refuses.
         FigureData one = figures::Decrypt(written);
@@ -699,6 +709,24 @@ namespace
         CHECK(figures::ReadCrystalStats(tag, again) == figures::AreaState::Valid &&
               again.creation[size_t(figures::CrystalParamIndex("head"))] == 99 && again.battleClass == 7 &&
               again.creation[size_t(figures::CrystalParamIndex("tail"))] == 0x7F);
+
+        // A first creation: a Knight with a recipe; a class change keeps the powers' choice within the new class.
+        figures::CrystalStats first;
+        figures::DefaultCreation(first);
+        const size_t primary = size_t(figures::CrystalParamIndex("PrimaryPower"));
+        CHECK(first.hasRecipe && first.battleClass == 1 && first.creation[64] == 1 && first.creation[primary] == 350);
+        first.creation[primary] = 351;
+        figures::SetCrystalClass(first, 4);
+        CHECK(first.battleClass == 4 && first.creation[64] == 4 && first.creation[primary] == 401);
+        figures::SetCrystalClass(first, 99); // out of range: the last class
+        CHECK(first.battleClass == 10 && first.creation[primary] == 101);
+        // The values a part may take: a class's own powers; a gear part's ids, then none.
+        const figures::CrystalParamRange powers = figures::CrystalParamValues(primary, 4);
+        CHECK(powers.first == 400 && powers.count == 2 && !powers.none);
+        const figures::CrystalParamRange tail =
+            figures::CrystalParamValues(size_t(figures::CrystalParamIndex("tail")), 1);
+        CHECK(tail.first == 0 && tail.count == 100 && tail.none);
+        CHECK(figures::CrystalParamValues(size_t(figures::CrystalParamIndex("Class")), 3).count == 10);
     }
 
     // Choosing the villain a trap plays: the records of the others stay, the evolved flag moves with its villain.

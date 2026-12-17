@@ -64,6 +64,16 @@ int main()
     CHECK(bounded.Alloc(0x1000, 0, 0, 0x1C000, 0x1CFFF) == 0); // no room between the bounds
     CHECK(bounded.Alloc(0x1000) == 0x19000); // no bounds: first fit
 
+    // Every allocation and free tells the online state check its plan is old; a refusal does not.
+    {
+        const uint64_t before = g_allocationChanges.load();
+        CHECK(bounded.Alloc(0x1000) != 0);
+        CHECK(g_allocationChanges.load() == before + 1);
+        CHECK(bounded.Alloc(0x100000) == 0);
+        CHECK(bounded.Free(0x12345000) == 0);
+        CHECK(g_allocationChanges.load() == before + 1);
+    }
+
     // Freeing physical memory zeroes the block through its window, not the virtual block with the same number (forge
     // issue #512): the two heaps cover the same numbers, as g_virtualHeap4K and g_physicalHeap do.
     {

@@ -8,4 +8,6 @@ python3 -I "$root/tools/leak_scan.py" || exit 1
 bad=$(git log --format='%an <%ae>|%cn <%ce>' origin/main..HEAD 2>/dev/null |
     grep -v -E '^(mflr0 <mflr0@onionmail\.org>|Suolumi <[^>]+>)\|(mflr0 <mflr0@onionmail\.org>|Suolumi <[^>]+>)$')
 [ -z "$bad" ] || { echo "pre-push: commits by another identity: $bad" >&2; exit 1; }
+# Git's GIT_DIR and friends would point the tests' scratch repositories at this one.
+unset $(git rev-parse --local-env-vars)
 exec "$root/tools/ci/run.sh" --quick

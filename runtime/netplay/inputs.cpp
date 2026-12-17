@@ -36,7 +36,7 @@ namespace netplay
         Put(bytes, 8, 1, 4);
         Put(bytes, 12, gameId.size(), 4);
         Put(bytes, 16, frames, 8);
-        Put(bytes, 24, MaxUsers, 4);
+        Put(bytes, 24, NetUsers, 4);
         std::copy(gameId.begin(), gameId.end(), bytes.begin() + 28);
         return bytes;
     }
@@ -77,7 +77,7 @@ namespace netplay
         if (Get(bytes, 8, 4) != 1)
             return fail("unsupported version");
         const uint64_t idSize = Get(bytes, 12, 4), count = Get(bytes, 16, 8);
-        if (idSize == 0 || idSize > 64 || count > MaxReplayFrames || Get(bytes, 24, 4) != MaxUsers)
+        if (idSize == 0 || idSize > 64 || count > MaxReplayFrames || Get(bytes, 24, 4) != NetUsers)
             return fail("invalid game id, user count or oversize frame count");
         const uint64_t headerSize = 28 + idSize;
         if (headerSize + count * InputFrameBytes != bytes.size())
@@ -91,7 +91,7 @@ namespace netplay
         replay.gameId.assign(reinterpret_cast<const char*>(bytes.data() + 28), size_t(idSize));
         replay.frames.resize(size_t(count));
         for (size_t i = 0; i < count; ++i)
-            for (size_t user = 0; user < MaxUsers; ++user)
+            for (size_t user = 0; user < NetUsers; ++user)
             {
                 const size_t at = size_t(headerSize) + i * InputFrameBytes + user * 13;
                 auto& pad = replay.frames[i][user];
@@ -115,14 +115,14 @@ namespace netplay
             return replay.frames[size_t(index)];
         InputFrame neutral{};
         if (!replay.frames.empty())
-            for (size_t user = 0; user < MaxUsers; ++user)
+            for (size_t user = 0; user < NetUsers; ++user)
                 neutral[user].connected = replay.frames.back()[user].connected;
         return neutral;
     }
 
     void InputLatch::Latch(const InputFrame& frame)
     {
-        for (size_t user = 0; user < MaxUsers; ++user)
+        for (size_t user = 0; user < NetUsers; ++user)
             if (!Equal(frame[user], m_frame[user]))
                 ++m_packets[user];
         m_frame = frame;
@@ -131,7 +131,7 @@ namespace netplay
     Pad InputLatch::Get(int user, uint32_t& packet) const
     {
         packet = 0;
-        if (user < 0 || user >= MaxUsers)
+        if (user < 0 || user >= NetUsers)
             return {};
         packet = m_packets[size_t(user)];
         return m_frame[size_t(user)];

@@ -1,5 +1,6 @@
 // Checks the game's options both hosts apply (host/game_options.cpp): the FPS cap, the languages, Nightmare.
 // usage: ArkeyanGameOptionsTest
+#include "host/cheats.h"
 #include "host/game_options.h"
 #include "language.h"
 #include <cstdio>
@@ -56,7 +57,8 @@ int main()
         .introMovies = {},
         .SetTextLanguage = GameText,
         .SetNightmareFromStart = Nightmare,
-        .maxFpsLimit = 30 };
+        .maxFpsLimit = 30,
+        .cheats = cheats::Gold | cheats::Invincible };
     const game::Adapter open{ .info = g_info,
         .ReadPortalPrompt = nullptr,
         .ultrawide = false,
@@ -95,6 +97,16 @@ int main()
     CHECK(g_gameText.empty());
     CHECK(g_voice.empty());
     CHECK(!g_nightmare);
+
+    // Cheats: only those the game knows are put in force.
+    settings.cheats = cheats::Gold | cheats::Levels;
+    gameoptions::Apply(capped, settings, true);
+    CHECK(cheats::Active() == cheats::Gold && settings.cheats == cheats::Gold);
+    CHECK(cheats::On(cheats::Gold) && !cheats::On(cheats::Levels));
+    settings.cheats = cheats::Gold;
+    gameoptions::Apply(open, settings, true);
+    CHECK(cheats::Active() == 0);
+    g_nightmare = false;
 
     // Nothing asked: nothing set.
     g_text.clear();

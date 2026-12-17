@@ -34,15 +34,26 @@ namespace netplay
         // Bytes are packed in address order, excluding the same ranges as the hash.
         virtual bool ReadBlock(size_t index, std::vector<uint8_t>& bytes) = 0;
         virtual bool WriteBlock(size_t index, std::span<const uint8_t> bytes) = 0;
+        // The size ReadBlock gives and WriteBlock takes; 0 for an unknown index.
+        virtual size_t BlockBytes(size_t index) = 0;
         virtual uint64_t TotalHash() = 0;
+        // TotalHash() after a repair's WriteBlock calls, the memory held since ListBlocks: a source may rehash only
+        // the blocks written.
+        virtual uint64_t RepairedTotal() { return TotalHash(); }
     };
     inline constexpr uint64_t HashSeed = 0x6A09E667F3BCC909ull;
-    uint64_t Mix(uint64_t hash, uint64_t word);
+    inline uint64_t Mix(uint64_t hash, uint64_t word)
+    {
+        hash ^= word;
+        hash *= 0xD6E8FEB86659FD93ull;
+        return hash ^ (hash >> 29);
+    }
     uint64_t HashBytes(std::span<const uint8_t> bytes, uint64_t address, std::span<const Range> skips);
     // A checkpoint's total from its blocks, in order.
     uint64_t CombineBlocks(std::span<const Block> blocks);
     void PackBlock(
         std::span<const uint8_t> memory, uint32_t address, std::span<const Range> skips, std::vector<uint8_t>& bytes);
+    size_t PackedBytes(size_t size, uint32_t address, std::span<const Range> skips);
     bool ApplyBlock(
         std::span<uint8_t> memory, uint32_t address, std::span<const Range> skips, std::span<const uint8_t> bytes);
     struct Allocation

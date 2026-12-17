@@ -209,9 +209,10 @@ int main(int argc, char** argv)
     }
     // One copy of the game at a time, its marker taken at once: two copies would write the same saves, and the launcher
     // refuses to restore or delete the saves while it is held.
+    static savebackup::SavesLock savesLock; // held to the end, as the Xbox host's (runtime/main.cpp)
     if (!paths.saves.empty())
     {
-        if (savebackup::GameRunning(paths.saves))
+        if (savebackup::GameRunning(paths.saves) || !savesLock.Acquire(paths.saves))
         {
             fprintf(stderr, "%s is already running. Close it before starting it again.\n", ARKEYAN_WINDOW_TITLE);
             return 1;

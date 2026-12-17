@@ -14,6 +14,7 @@ namespace profiles
 {
     constexpr uint64_t DefaultXuid = 0xE000000000000001ull;
     constexpr uint64_t DefaultXuid2 = 0xE000000000000002ull;
+    constexpr uint64_t DefaultXuid3 = 0xE000000000000003ull, DefaultXuid4 = 0xE000000000000004ull;
     constexpr size_t MaxNameLength = 15;
 
     struct Profile
@@ -34,12 +35,12 @@ namespace profiles
     // Toy Box's default, host/toybox_host/profiles.cpp).
     const std::array<Profile, 2>& Current();
 
-    // The profile a pad gets when its player signs in from the game's sign-in UI: signed in, "Player" or "Player 2",
-    // the default XUID of that pad, no picture.
+    // The profile a pad gets when its player signs in from the game's sign-in UI: signed in, "Player", "Player 2",
+    // "Player 3" or "Player 4", the default XUID of that pad, no picture.
     Profile Guest(size_t user, std::string_view drawnAccents = {});
 
     // Who is signed in on a user now: the launcher's profile (Current), or once the game's sign-in UI signed a pad in
-    // (XamShowSigninUI), that pad's Guest profile. A user nobody is signed in on (or 2 and up) is not `signedIn`.
+    // (XamShowSigninUI), that pad's Guest profile. A user nobody is signed in on (or 4 and up) is not `signedIn`.
     // Defined in kernel/xam_user.cpp; any thread.
     const Profile& Player(size_t user);
 

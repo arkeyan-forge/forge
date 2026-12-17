@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <mutex>
@@ -1068,6 +1069,31 @@ namespace collection
         return Cut(image, x0, y0, x1, y1);
     }
 
+    Image RoundTile(const Image& image)
+    {
+        int x0, y0, x1, y1;
+        if (!VisibleBox(image, 8, x0, y0, x1, y1))
+            return image;
+        size_t filled = 0;
+        for (int y = y0; y < y1; y++)
+            for (int x = x0; x < x1; x++)
+                filled += (image.rgba[size_t(y) * image.width + x] >> 24) >= 128;
+        // A disc covers 79 % of its box, a cut-out figure less: only a square, its corners rounded or not, fills 90 %.
+        if (filled * 10 < size_t(x1 - x0) * size_t(y1 - y0) * 9)
+            return image;
+        Image out = image;
+        const float cx = (x0 + x1) / 2.0f, cy = (y0 + y1) / 2.0f, radius = std::min(x1 - x0, y1 - y0) / 2.0f;
+        for (int y = 0; y < out.height; y++)
+            for (int x = 0; x < out.width; x++)
+            {
+                uint32_t& pixel = out.rgba[size_t(y) * out.width + x];
+                const float cover =
+                    std::clamp(radius - std::hypot(x + 0.5f - cx, y + 0.5f - cy) + 0.5f, 0.0f, 1.0f); // smooth edge
+                pixel = (pixel & 0xFFFFFFu) | uint32_t(std::lround((pixel >> 24) * cover)) << 24;
+            }
+        return out;
+    }
+
     Image JoinHalves(const Image& top, const Image& bottom)
     {
         int box[4];
@@ -1220,6 +1246,36 @@ namespace collection
         if (saved)
             ForgetPictureFolders(); // the next lookup finds it
         return saved;
+    }
+
+    std::string CreationPicturePath(const Figure& figure)
+    {
+        if (figure.toy == nullptr || figure.toy->category != Category::CreationCrystal || figure.serial.empty())
+            return {};
+        const std::string folder = Folder() + "/creations/", prefix = figure.serial + "-";
+        std::lock_guard<std::mutex> lock(g_pictureFoldersLock);
+        const PictureFolder& listing = CachedPictureFolder(folder);
+        auto found = listing.files.lower_bound(prefix);
+        return found != listing.files.end() && found->first.rfind(prefix, 0) == 0 ? folder + found->second
+                                                                                  : std::string();
+    }
+
+    bool SaveCreationPicture(const Figure& figure, const Image& image)
+    {
+        if (figure.toy == nullptr || figure.toy->category != Category::CreationCrystal || figure.serial.empty())
+            return false;
+        const std::string before = CreationPicturePath(figure), folder = Folder() + "/creations";
+        std::error_code error;
+        std::filesystem::create_directories(folder, error);
+        SDL_Time now = 0;
+        SDL_GetCurrentTime(&now);
+        const std::string path = folder + "/" + figure.serial + "-" + std::to_string(now) + ".png";
+        if (!SavePng(image, path))
+            return false;
+        if (!before.empty() && before != path)
+            std::filesystem::remove(before, error);
+        ForgetPictureFolders();
+        return true;
     }
 
     Image Resize(const Image& image, int width, int height)

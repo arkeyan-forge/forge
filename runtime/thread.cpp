@@ -260,6 +260,34 @@ void ExitGuestThread(uint32_t exitCode) { throw ThreadExit{ exitCode }; }
 
 uint32_t GuestThreadsRunning() { return g_threadsRunning.load(std::memory_order_relaxed); }
 
+uint64_t DigestGuestThreads(uint64_t hash)
+{
+    // Threads are listed as their host threads start: sorted by id, given in guest order.
+    static std::vector<std::shared_ptr<GuestThread>> threads;
+    {
+        std::lock_guard lock(g_liveLock);
+        threads.assign(g_live.begin(), g_live.end());
+    }
+    std::sort(threads.begin(), threads.end(), [](const auto& a, const auto& b) { return a->id < b->id; });
+    {
+        std::lock_guard lock(g_kernelLock);
+        hash = netplay::Mix(hash, threads.size());
+        for (const auto& thread : threads)
+        {
+            const GuestWait& wait = thread->wait;
+            const bool waiting = wait.since.load(std::memory_order_acquire) != 0;
+            for (const uint64_t word : { uint64_t(thread->id), uint64_t(thread->suspendCount), uint64_t(thread->exited),
+                     uint64_t(thread->apcs.size()), uint64_t(waiting) })
+                hash = netplay::Mix(hash, word);
+            if (waiting)
+                for (const auto* field : { &wait.kind, &wait.target, &wait.count, &wait.caller, &wait.sp })
+                    hash = netplay::Mix(hash, field->load(std::memory_order_relaxed));
+        }
+    }
+    threads.clear(); // outside the lock: a thread that just ended may have its last reference here
+    return hash;
+}
+
 GuestWaitScope::GuestWaitScope(
     GuestWait::Kind kind, uint32_t target, uint32_t count, const PPCContext& ctx, uint32_t owner)
     : m_thread(t_guestThread)

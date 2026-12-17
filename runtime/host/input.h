@@ -22,12 +22,13 @@ namespace Button
     constexpr uint16_t A = 0x1000, B = 0x2000, X = 0x4000, Y = 0x8000;
 }
 
-// Two controllers: user 0 (the keyboard, the first gamepad) and user 1 (the second gamepad, Player 2). User 1 is
-// reported to the title only once it has a device (SetHostGamepad for it, or a ARKEYAN_PRESS2 script).
-constexpr int MaxUsers = 2;
+// Four controllers, as on the console: user 0 (the keyboard, the first gamepad), user 1 (the second gamepad, Player 2),
+// users 2 and 3 (the third and fourth gamepads, Players 3 and 4). Users 1 to 3 are reported to the title only once they
+// have a device (SetHostGamepad, or a script: ARKEYAN_PRESS2 to ARKEYAN_PRESS4, a press file line "3 start").
+constexpr int MaxUsers = 4;
 
 // Called on the host's main thread with the latest physical state (gamepad, keyboard) of a user. `connected` false removes
-// the device of user 1 (user 0 is always there).
+// the device of users 1 to 3 (user 0 is always there).
 void SetHostGamepad(const GamepadState& state, int user = 0, bool connected = true);
 
 // Whether the title sees a controller for this user.
@@ -37,8 +38,8 @@ bool GamepadConnected(int user);
 GamepadState GetGamepad(uint32_t& packetNumber, int user = 0);
 
 // ARKEYAN_PRESS="start:6,a:9,lup:20:3" presses a button for 150 ms at each time (seconds since launch), for unattended
-// runs; a third field holds it that many seconds. lup/ldown/lleft/lright push the left stick all the way. ARKEYAN_PRESS2 is
-// the same script for the second controller (user 1), which then exists.
+// runs; a third field holds it that many seconds. lup/ldown/lleft/lright push the left stick all the way. ARKEYAN_PRESS2
+// to ARKEYAN_PRESS4 are the same script for the other controllers (users 1 to 3), which then exist.
 void LoadInputScript(const char* script, int user = 0);
 
 // Presses these buttons on a user's controller for as long as a ARKEYAN_PRESS item (150 ms) from now, over the player's own:

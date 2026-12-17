@@ -1,6 +1,7 @@
 // Unit test of the picture lookups (icons.h): the memory of the portraits folders (a folder is read once, a picture
 // written here is found at once, one written by another process within the folder's next look, a deleted one never), and
-// which game's picture a figure shows (its original game by default, the player's choices, own pictures). Synthetic
+// which game's picture a figure shows (its original game by default, the player's choices, own pictures), and the
+// rounded square portraits cut round. Synthetic
 // pictures in a scratch folder only.
 //   ArkeyanPictureLookupTest        Exit code 0 = pass.
 #include "host/collection/catalogue.h"
@@ -8,6 +9,7 @@
 #include "host/collection/datadir.h"
 #include "host/collection/icons.h"
 #include <SDL3/SDL.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -310,6 +312,46 @@ namespace
         CHECK(RemoveOwnPicture(210, 0x3002));
         CHECK(!TrapPicture(*trap, 0x3002, 1, path).Empty());
     }
+
+    // Trap Team's and Swap Force's portraits are rounded squares: cut to the disc inside them, as the other games' are
+    // drawn; a round portrait and a cut-out figure stay as they are.
+    void TestRoundTile()
+    {
+        constexpr int Size = 128, Margin = 6;
+        auto shape = [&](auto inside) {
+            Image image{ Size, Size, std::vector<uint32_t>(size_t(Size) * Size, 0) };
+            for (int y = 0; y < Size; y++)
+                for (int x = 0; x < Size; x++)
+                    if (inside(x + 0.5f, y + 0.5f))
+                        image.rgba[size_t(y) * Size + x] = 0xFF00AA00u;
+            return image;
+        };
+        auto at = [&](const Image& image, int x, int y) { return image.rgba[size_t(y) * Size + x]; };
+        const float lo = Margin, hi = Size - Margin, corner = 16;
+        const Image tile = shape([&](float x, float y) {
+            float dx = std::max({ lo + corner - x, x - (hi - corner), 0.0f }),
+                  dy = std::max({ lo + corner - y, y - (hi - corner), 0.0f });
+            return x >= lo && x < hi && y >= lo && y < hi && dx * dx + dy * dy <= corner * corner;
+        });
+        const Image round = RoundTile(tile);
+        CHECK(round.width == Size && round.height == Size);
+        CHECK(at(round, Size / 2, Size / 2) == 0xFF00AA00u && at(round, Size / 2, Margin + 1) == 0xFF00AA00u);
+        CHECK(at(tile, Margin + 8, Margin + 8) != 0 && at(round, Margin + 8, Margin + 8) == 0x0000AA00u); // a corner
+        for (int y = 0; y < Size; y++)
+            for (int x = 0; x < Size; x++)
+                if (at(round, x, y) >> 24 != 0)
+                    CHECK((x + 0.5f - 64) * (x + 0.5f - 64) + (y + 0.5f - 64) * (y + 0.5f - 64) < 58.5f * 58.5f);
+
+        const Image disc =
+            shape([&](float x, float y) { return (x - 64) * (x - 64) + (y - 64) * (y - 64) < 58.0f * 58.0f; });
+        CHECK(RoundTile(disc).rgba == disc.rgba);
+        const Image figure = shape([&](float x, float y) { // a statue: a body and a wide base
+            return (x > 44 && x < 84 && y > 4 && y < 110) || (x > 20 && x < 108 && y >= 110 && y < 124);
+        });
+        CHECK(RoundTile(figure).rgba == figure.rgba);
+        const Image empty{ Size, Size, std::vector<uint32_t>(size_t(Size) * Size, 0) };
+        CHECK(RoundTile(empty).rgba == empty.rgba);
+    }
 }
 
 int main()
@@ -326,6 +368,7 @@ int main()
     TestOrigins();
     TestChoices(scratch / "data");
     TestTrapPicture(scratch / "data");
+    TestRoundTile();
     fs::remove_all(scratch, error);
     printf("picture lookup test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

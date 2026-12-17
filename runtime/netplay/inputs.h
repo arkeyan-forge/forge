@@ -14,8 +14,10 @@ namespace netplay
         GamepadState state{};
         bool connected = false;
     };
-    using InputFrame = std::array<Pad, MaxUsers>;
-    inline constexpr size_t InputFrameBytes = MaxUsers * 13;
+    // Online play and its replays carry Players 1 and 2 (the wire format); Players 3 and 4 stay offline.
+    inline constexpr int NetUsers = 2;
+    using InputFrame = std::array<Pad, NetUsers>;
+    inline constexpr size_t InputFrameBytes = NetUsers * 13;
     inline constexpr uint64_t MaxReplayFrames = 10000000;
     inline constexpr size_t MaxReplayBytes = 512 * 1024 * 1024;
 
@@ -38,7 +40,7 @@ namespace netplay
 
     private:
         InputFrame m_frame{};
-        std::array<uint32_t, MaxUsers> m_packets{};
+        std::array<uint32_t, NetUsers> m_packets{};
     };
 
     bool LatchedConnected(int user);

@@ -1,5 +1,6 @@
 #include "host/game_options.h"
 
+#include "host/cheats.h"
 #include "host/gamemenu.h"
 #include "language.h"
 #include "netplay/session_runtime.h"
@@ -34,13 +35,13 @@ namespace gameoptions
             // These switches inject host choices into guest execution before any guest thread starts. Pads (ARKEYAN_PRESS*)
             // and the Toy Box's script are not among them: they reach the game as exchanged inputs and portal events.
             constexpr const char* Blocked[] = { "ARKEYAN_LEVEL", "ARKEYAN_LEVEL_FROM", "ARKEYAN_NEXT_LEVEL",
-                "ARKEYAN_LEVEL_COMPLETE", "ARKEYAN_LEVEL_CHAIN", "ARKEYAN_LEVEL_CHAIN_WAIT", "ARKEYAN_MOVIE_SWAP",
-                "ARKEYAN_SKIP_MOVIES", "ARKEYAN_CLOCK_STEP", "ARKEYAN_FPS_TEST_LATE_MS", "ARKEYAN_HOST_LZMA",
-                "ARKEYAN_SWAP_WAIT", "ARKEYAN_TEST_READ_FAIL", "ARKEYAN_RESOLVE_DEFER", "ARKEYAN_CLEAR_NEW_TEXTURES",
-                "ARKEYAN_SKIP_PS", "ARKEYAN_PORTAL_MODEL", "ARKEYAN_TOYBOX_CLOCK", "ARKEYAN_TOYBOX_REAL_VIEW",
-                "ARKEYAN_CRASH_TEST", "ARKEYAN_NETPLAY_TEST_DESYNC", "ARKEYAN_NETPLAY_TEST_NET",
-                "ARKEYAN_NETPLAY_TEST_SLOW", "ARKEYAN_NETPLAY_TEST_DEPTH_NOISE", "ARKEYAN_NETPLAY_TEST_XMA_NATIVE",
-                "ARKEYAN_NETPLAY_TEST_HOST_RANDOM" };
+                "ARKEYAN_LEVEL_COMPLETE", "ARKEYAN_COMPLETE_SAVE", "ARKEYAN_LEVEL_CHAIN", "ARKEYAN_LEVEL_CHAIN_WAIT",
+                "ARKEYAN_MOVIE_SWAP", "ARKEYAN_SKIP_MOVIES", "ARKEYAN_CLOCK_STEP", "ARKEYAN_FPS_TEST_LATE_MS",
+                "ARKEYAN_HOST_LZMA", "ARKEYAN_SWAP_WAIT", "ARKEYAN_TEST_READ_FAIL", "ARKEYAN_RESOLVE_DEFER",
+                "ARKEYAN_CLEAR_NEW_TEXTURES", "ARKEYAN_SKIP_PS", "ARKEYAN_PORTAL_MODEL", "ARKEYAN_TOYBOX_CLOCK",
+                "ARKEYAN_TOYBOX_REAL_VIEW", "ARKEYAN_CRASH_TEST", "ARKEYAN_NETPLAY_TEST_DESYNC",
+                "ARKEYAN_NETPLAY_TEST_NET", "ARKEYAN_NETPLAY_TEST_SLOW", "ARKEYAN_NETPLAY_TEST_DEPTH_NOISE",
+                "ARKEYAN_NETPLAY_TEST_XMA_NATIVE", "ARKEYAN_NETPLAY_TEST_HOST_RANDOM" };
             for (const char* variable : Blocked)
             {
                 if (test)
@@ -52,6 +53,9 @@ namespace gameoptions
             // The launcher gives both games the host's Nightmare choice; the guest's own settings do not count.
             const char* nightmare = arkeyanenv::Get("ARKEYAN_NIGHTMARE_FROM_START");
             settings.nightmareFromStart = nightmare != nullptr && std::string_view(nightmare) == "1";
+            // The host's cheats too (none when it gives none).
+            const char* hostCheats = arkeyanenv::Get("ARKEYAN_CHEATS");
+            settings.cheats = cheats::Parse(hostCheats != nullptr ? hostCheats : "");
             if (!test)
                 settings.skipIntroMovies = false;
         }
@@ -85,5 +89,12 @@ namespace gameoptions
             else
                 adapter.SetNightmareFromStart(true);
         }
+        if (const uint32_t unknown = settings.cheats & ~adapter.cheats; unknown != 0)
+            fprintf(
+                stderr, "%s has no cheat %s yet, ignoring it\n", adapter.info.name, cheats::Format(unknown).c_str());
+        settings.cheats &= adapter.cheats;
+        cheats::Set(settings.cheats);
+        if (settings.cheats != 0)
+            fprintf(stderr, "[cheats] on: %s (the saves are not changed)\n", cheats::Format(settings.cheats).c_str());
     }
 }

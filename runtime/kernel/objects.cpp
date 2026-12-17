@@ -1,4 +1,5 @@
 #include "kernel/objects.h"
+#include "host/pause.h"
 #include "netplay/clock.h"
 #include "netplay/scheduler.h"
 #include <algorithm>
@@ -68,7 +69,8 @@ uint64_t GuestSystemTime()
         return netplay::g_clock.SystemTime();
     constexpr uint64_t UnixEpochAsFileTime = 116444736000000000ull;
     auto sinceEpoch = std::chrono::system_clock::now().time_since_epoch();
-    return UnixEpochAsFileTime + std::chrono::duration_cast<std::chrono::nanoseconds>(sinceEpoch).count() / 100;
+    return hostpause::SystemTime(
+        UnixEpochAsFileTime + std::chrono::duration_cast<std::chrono::nanoseconds>(sinceEpoch).count() / 100);
 }
 
 uint32_t CreateHandle(std::shared_ptr<KernelObject> object)
@@ -122,6 +124,47 @@ void RegisterDispatcher(uint32_t header, std::shared_ptr<KernelObject> object)
 {
     std::lock_guard lock(g_tableLock);
     Bind(header, std::move(object));
+}
+
+uint64_t DigestKernelObjects(uint64_t hash)
+{
+    // Copied out of the tables so that g_kernelLock is never taken under g_tableLock; sorted, as a hash map's order
+    // differs between two computers. Once per checkpoint: the copies keep their capacity.
+    static std::vector<std::pair<uint32_t, std::shared_ptr<KernelObject>>> handles, dispatchers;
+    {
+        std::lock_guard lock(g_tableLock);
+        hash = netplay::Mix(netplay::Mix(hash, g_nextHandle), g_nextBinding);
+        handles.assign(g_handles.begin(), g_handles.end());
+        dispatchers.assign(g_dispatchers.begin(), g_dispatchers.end());
+    }
+    {
+        std::lock_guard lock(g_kernelLock);
+        for (auto* table : { &handles, &dispatchers })
+        {
+            std::sort(table->begin(), table->end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+            hash = netplay::Mix(hash, table->size());
+            for (const auto& [key, object] : *table)
+                hash = object->Digest(netplay::Mix(hash, key));
+        }
+    }
+    // Outside the lock: a closed handle's last reference can be here, and a file's destructor commits a save.
+    handles.clear();
+    dispatchers.clear();
+    return hash;
+}
+
+uint32_t DispatcherHeaderApart()
+{
+    std::vector<std::pair<uint32_t, std::shared_ptr<KernelObject>>> dispatchers;
+    {
+        std::lock_guard lock(g_tableLock);
+        dispatchers.assign(g_dispatchers.begin(), g_dispatchers.end());
+    }
+    std::lock_guard lock(g_kernelLock);
+    for (const auto& [header, object] : dispatchers)
+        if (g_memory.Read<int32_t>(header + 4) != object->SignalState())
+            return header;
+    return 0;
 }
 
 uint32_t WaitForObjects(const std::vector<std::shared_ptr<KernelObject>>& objects, bool waitAll,

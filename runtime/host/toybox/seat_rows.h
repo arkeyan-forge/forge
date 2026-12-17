@@ -74,7 +74,8 @@ namespace toybox::seat_rows
 
     // A pad move from a seat: Left and Right along its row, Up and Down to the seat nearest under it in the other row
     // (`spans` by seat index, as drawn). Returns the new seat, or -1 when the move leaves the seats: Up from the first
-    // row, Down from the last, Right from the end of the first row (to Add a figure and Manage).
+    // row, Down from the last, Right from the end of the first row (to Add a figure and Manage), Left from a row's start
+    // (to the rail).
     inline int Move(
         const std::vector<std::vector<int>>& rows, const std::vector<nav::Span>& spans, int seat, nav::Move move)
     {
@@ -84,7 +85,7 @@ namespace toybox::seat_rows
         const std::vector<int>& row = rows[size_t(at.row)];
         switch (move)
         {
-        case nav::Move::Left: return at.index > 0 ? row[size_t(at.index) - 1] : seat;
+        case nav::Move::Left: return at.index > 0 ? row[size_t(at.index) - 1] : -1;
         case nav::Move::Right:
             if (at.index + 1 < int(row.size()))
                 return row[size_t(at.index) + 1];

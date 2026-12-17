@@ -4,6 +4,8 @@
 #include "host/portal_identity.h"
 #include "host/portal_speaker.h"
 #include "host/portal_stall.h"
+#include "host/portal_toys.h"
+#include "host/toybox_link.h"
 #include "host/portal_traffic.h"
 #include "host/collection/collection.h"
 #include "host/collection/datadir.h"
@@ -27,6 +29,7 @@
 #include <map>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 #include "env.h"
 
@@ -48,6 +51,11 @@ namespace
         uint64_t id = 0;
         std::string path, source;
         bool announced = false;
+        // The guest's own figure at the last checkpoint both games agreed on (its bytes when sent, at first), what a
+        // desync gives back; `posted` waits for the hash check. `read`: its copy was read since it left the portal.
+        FigureData agreed{};
+        std::optional<FigureData> posted{};
+        bool read = false, rolledBack = false;
     };
     std::mutex g_onlineMutex;
     std::vector<OnlineFigure> g_onlineFigures;
@@ -72,6 +80,13 @@ namespace
     }
 
     bool InCollection(const std::string& path);
+
+    // After a desync the guest's game is known wrong: its figure goes back to the last agreed checkpoint, in the
+    // session's copy (the launcher copies it back) and in the player's file.
+    bool RollBack(const OnlineFigure& figure)
+    {
+        return SaveFigure(figure.path, figure.agreed) && SaveFigure(figure.source, figure.agreed);
+    }
 
     bool QueueOnlineLocked(const std::vector<PortalFigureChange>& changes)
     {
@@ -148,6 +163,7 @@ namespace
                 if (error || !WriteNewFigure(path, data))
                     return refuse("the session's copy cannot be written", path);
                 g_onlineFigures.push_back({ netplay::Hosting(), event.figure, path, change.path });
+                g_onlineFigures.back().agreed = data;
             }
         }
         for (size_t index = 0; index < count; ++index)
@@ -240,6 +256,13 @@ namespace
     class CollectionCopies final : public RealCopies
     {
     public:
+        bool Unchanged(const FigureData& head) override
+        {
+            std::lock_guard lock(m_mutex);
+            const bool waiting = std::any_of(
+                m_choices.begin(), m_choices.end(), [&](const Choice& choice) { return Key(choice.toy) == Key(head); });
+            return !waiting && collection::RealCopyUnchanged(head);
+        }
         Plan Placed(const FigureData& toy) override
         {
             std::lock_guard lock(m_mutex);
@@ -1085,7 +1108,35 @@ bool PortalApplyOnline(const netplay::FrameEvents& events)
     return true;
 }
 
-void PortalPeerLeft()
+void PortalCheckpoint(bool agreed)
+{
+    if (netplay::Hosting() || !g_emulated)
+        return;
+    std::lock_guard lock(g_onlineMutex);
+    for (auto& figure : g_onlineFigures)
+        if (!figure.source.empty())
+        {
+            if (agreed)
+            {
+                if (figure.posted)
+                    figure.agreed = *figure.posted;
+            }
+            else if (auto data = g_emulated->Data(figure.path))
+            {
+                figure.posted = data;
+                figure.read = false;
+            }
+            else if (!figure.read) // off the portal, its copy no longer changes: read once
+            {
+                FigureData copy;
+                figure.read = LoadFigure(figure.path, copy);
+                if (figure.read)
+                    figure.posted = copy;
+            }
+        }
+}
+
+void PortalPeerLeft(bool desync)
 {
     std::lock_guard onlineLock(g_onlineMutex);
     std::lock_guard portalLock(g_mutex);
@@ -1104,6 +1155,19 @@ void PortalPeerLeft()
     for (auto& figure : g_onlineFigures)
         if (!figure.source.empty())
         {
+            if (desync && !netplay::Hosting())
+            {
+                g_emulated->Retarget(figure.path, {}); // the solo game's writes stay in memory
+                figure.rolledBack = true;
+                if (!RollBack(figure))
+                {
+                    fprintf(stderr, "[portal] cannot finish an online figure\n");
+                    continue;
+                }
+                collection::Unlock(figure.source);
+                figure.source.clear();
+                continue;
+            }
             FigureData data;
             if (!LoadFigure(figure.path, data) || !SaveFigure(figure.source, data))
             {
@@ -1123,7 +1187,8 @@ void PortalFinishOnline()
         if (!figure.source.empty())
         {
             FigureData data;
-            if (!LoadFigure(figure.path, data) || !SaveFigure(figure.source, data))
+            if (figure.rolledBack ? !RollBack(figure)
+                                  : (!LoadFigure(figure.path, data) || !SaveFigure(figure.source, data)))
                 fprintf(stderr, "[portal] cannot flush an online figure\n");
             collection::Unlock(figure.source);
         }
@@ -1146,28 +1211,6 @@ std::string PortalSlotFigure(int slot)
 
 bool PortalLogEnabled() { return g_log; }
 
-namespace
-{
-    std::string JsonString(const std::string& text)
-    {
-        std::string json = "\"";
-        for (unsigned char c : text)
-        {
-            if (c == '"' || c == '\\')
-                json += { '\\', char(c) };
-            else if (c < 0x20)
-            {
-                char escaped[8];
-                snprintf(escaped, sizeof(escaped), "\\u%04X", c);
-                json += escaped;
-            }
-            else
-                json += char(c);
-        }
-        return json + "\"";
-    }
-}
-
 int PortalProbeMain()
 {
     std::vector<PortalProbe> portals;
@@ -1177,11 +1220,11 @@ int PortalProbeMain()
     {
         if (!error.empty())
             printf("{\"transport\":\"%s\",\"available\":false,\"status\":%s}\n", kind,
-                JsonString("error: " + error).c_str());
+                PortalJsonString("error: " + error).c_str());
     }
     const std::vector<std::string> notes = ProbeNotes();
     for (const std::string& note : notes)
-        printf("{\"note\":%s}\n", JsonString(note).c_str());
+        printf("{\"note\":%s}\n", PortalJsonString(note).c_str());
     // For a person: one block on stderr. For the launcher: the JSON lines on stdout.
     fprintf(stderr, "portal probe: %zu portal(s) found\n", portals.size());
     for (const std::string& note : notes)
@@ -1211,21 +1254,21 @@ int PortalProbeMain()
         std::string extra;
         if (!probe.methods.empty())
         {
-            extra = ",\"write\":" + JsonString(probe.write) + ",\"methods\":{";
+            extra = ",\"write\":" + PortalJsonString(probe.write) + ",\"methods\":{";
             for (size_t i = 0; i < probe.methods.size(); i++)
-                extra +=
-                    (i > 0 ? "," : "") + JsonString(probe.methods[i].first) + ":" + JsonString(probe.methods[i].second);
+                extra += (i > 0 ? "," : "") + PortalJsonString(probe.methods[i].first) + ":" +
+                         PortalJsonString(probe.methods[i].second);
             extra += "}";
         }
         if (!probe.details.empty())
-            extra += ",\"details\":" + JsonString(probe.details);
+            extra += ",\"details\":" + PortalJsonString(probe.details);
         if (!probe.id.empty())
-            extra += ",\"id\":" + JsonString(probe.id) + ",\"model\":" + JsonString(probe.model) +
-                     ",\"verdict\":" + JsonString(probe.verdict) +
-                     ",\"verdict_reason\":" + JsonString(probe.verdictReason);
+            extra += ",\"id\":" + PortalJsonString(probe.id) + ",\"model\":" + PortalJsonString(probe.model) +
+                     ",\"verdict\":" + PortalJsonString(probe.verdict) +
+                     ",\"verdict_reason\":" + PortalJsonString(probe.verdictReason);
         printf("{\"kind\":\"%s\",\"vid\":\"%04x\",\"pid\":\"%04x\",\"product\":%s,\"opened\":%s,\"status\":%s%s}\n",
-            probe.kind, probe.vendor, probe.product, JsonString(probe.name).c_str(), probe.opened ? "true" : "false",
-            JsonString(probe.status).c_str(), extra.c_str());
+            probe.kind, probe.vendor, probe.product, PortalJsonString(probe.name).c_str(),
+            probe.opened ? "true" : "false", PortalJsonString(probe.status).c_str(), extra.c_str());
     }
     printf("{\"done\":true,\"count\":%zu}\n", portals.size());
     fflush(stdout);
