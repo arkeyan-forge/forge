@@ -100,9 +100,19 @@
 
 ## What else reads two players [SSA]
 Each handled in `games/ssa/extra_players*.cpp` (join and play; `_hud`, `_rings`, `_figure`) [V] (2026-12-16, scripted runs unless said):
-- **45 loops** over the players that stop at 2 run on for Players 3 and 4 (`[[midasm_hook]] SsaPlayersLoop` on each
+- **46 loops** over the players that stop at 2 run on for Players 3 and 4 (`[[midasm_hook]] SsaPlayersLoop` on each
   loop's closing branch, `config/SSA.toml`): those whose index only feeds `sub_82821220`. Loops keeping a record per
   player (`sub_828EEA78`: two positions some effects read) are left at two: raising it overran the record.
+- **The pause menu and the stats screen** (Start, Back): opened by `sub_826D8448`, the in-play input, which loops over
+  pad records 0 and 1 (the record's index is the player it looks up), then opens the menu for the pad `1 << index`.
+  One of the 46 loops; the UI's own button actions (a page's +1256 list, read for the pads in its +1324 mask) do not
+  open them. The menu keeps the player at +8800 (+8872 for the Skylander screen) of the game object and reads the
+  figure table and the figure models (`sub_8220FBF0`, a model list per slot at +17124 + 32 * slot), both for Players 1
+  and 2 only; player 2 there is the magic item. While a function reading +8800 or +8872 runs for Player 3 or 4
+  (`games/ssa/extra_players_menu.cpp`), the player is the slot whose model list holds its character's model (slot 1,
+  the one they join through, when neither does: a paused game loads no model), with its figure, nickname and
+  character standing in. [V] (2026-12-17, scripted runs: Player 3's Start and Back open the menus read by Player 3's
+  pad, B closes them, and the Skylander screen shows Player 3's Skylander, name and model; Player 1's unchanged).
 - **The action button** (talk, cannons): `sub_8278AFD0` keeps the two players' positions in a two-entry buffer, so
   while it runs `sub_82821220` answers players 0 and 1 with whichever of Players 1 and 3 (and 2 and 4) presses the
   button within reach, else the nearer.

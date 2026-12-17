@@ -173,6 +173,7 @@
 #define GAME_FUNC_Entity_SetVisible sub_8214F798 // entity r3, visible r4
 #define GAME_FUNC_Entity_Destroy sub_8215AD18 // entity r3
 #define GAME_FUNC_Game_Get sub_82204058 // -> the game object (+4 bit 0: paused)
+#define GAME_FUNC_FigureModels_Get sub_8220FBF0 // -> the figure models (+17124 + 32 * slot: a slot's model list)
 #define GAME_FUNC_Entity_SetState sub_82205E20 // entity r3, state hash r4, 0 r5, 1 r6
 #define GAME_FUNC_Entity_Character sub_822047F8 // out r3 (character, reference), entity r4
 #define GAME_FUNC_Transform_Default sub_822072A8 // out r3, scratch r4

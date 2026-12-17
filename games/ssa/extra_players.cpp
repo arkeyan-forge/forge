@@ -9,9 +9,8 @@
 // figure is kept from the game from then on (no "too many figures"). The player's pad record is locked like Players 1
 // and 2's (the pad poll clears the unlocked records). A figure taken off is reported the same way, so the game asks
 // again and backing out drops the player; after a level change the figure comes in again. Off unless
-// ARKEYAN_SSA_PLAYERS=4.
+// [ssa] four_players.
 #include "extra_players.h"
-#include "host/env.h"
 #include "host/settings.h"
 #include "coop_pull.h"
 #include "player_text.h"
@@ -30,17 +29,7 @@ PPC_EXTERN_FUNC(GAME_FUNC_LevelManager_Get);
 
 using namespace ssaextra;
 
-bool ssaextra::Enabled()
-{
-    static const bool on = [] {
-        const char* value = arkeyanenv::Get("ARKEYAN_SSA_PLAYERS");
-        const bool four = value != nullptr && std::strcmp(value, "4") == 0;
-        if (four)
-            fprintf(stderr, "[players] Players 3 and 4 on\n");
-        return four;
-    }();
-    return on;
-}
+bool ssaextra::Enabled() { return FourPlayers(); }
 
 bool ssaextra::ExtrasIn() { return Enabled() && (g_extra[0].character != 0 || g_extra[1].character != 0); }
 

@@ -42,6 +42,7 @@ namespace
 {
     bool g_skipIntroMovies = false;
     bool g_sharePickups = true;
+    bool g_fourPlayers = false;
     std::atomic<bool> g_fpsAutoFallback{ true };
 
     bool ParseNumber(const std::string& text, uint32_t& value)
@@ -475,6 +476,8 @@ namespace
             set.Bool(file, "nightmare_from_start", it->second, s.nightmareFromStart);
         if (auto it = game.find("share_pickups"); it != game.end())
             set.Bool(file, "share_pickups", it->second, s.sharePickups);
+        if (auto it = game.find("four_players"); it != game.end())
+            set.Bool(file, "four_players", it->second, s.fourPlayers);
         if (auto it = game.find("cheats"); it != game.end())
             set.Cheats(file, it->second);
         if (auto it = game.find("hd_textures"); it != game.end())
@@ -511,6 +514,8 @@ namespace
             set.Bool("ARKEYAN_NIGHTMARE_FROM_START", "nightmare_from_start", value, s.nightmareFromStart);
         if (const char* value = arkeyanenv::Get("ARKEYAN_SHARE_PICKUPS", getEnv))
             set.Bool("ARKEYAN_SHARE_PICKUPS", "share_pickups", value, s.sharePickups);
+        if (const char* value = arkeyanenv::Get("ARKEYAN_FOUR_PLAYERS", getEnv))
+            set.Bool("ARKEYAN_FOUR_PLAYERS", "four_players", value, s.fourPlayers);
         if (const char* value = arkeyanenv::Get("ARKEYAN_CHEATS", getEnv))
             set.Cheats("ARKEYAN_CHEATS", value);
         if (const char* value = arkeyanenv::Get("ARKEYAN_TOYBOX_AUTO_OPEN", getEnv))
@@ -733,6 +738,12 @@ namespace
                 return false;
             set.Bool(cli, "share_pickups", value, s.sharePickups);
         }
+        else if (option == "--four-players")
+        {
+            if (!line.TakeValue())
+                return false;
+            set.Bool(cli, "four_players", value, s.fourPlayers);
+        }
         else if (option == "--cheats")
         {
             if (!line.TakeValue())
@@ -818,6 +829,7 @@ bool ParseSettings(const LauncherConfig& config, const std::string& gameSection,
     }
     g_skipIntroMovies = settings.skipIntroMovies;
     g_sharePickups = settings.sharePickups;
+    g_fourPlayers = settings.fourPlayers;
     SetFpsAutoFallback(settings.fpsAutoFallback);
     return true;
 }
@@ -828,6 +840,8 @@ void SetFpsAutoFallback(bool enabled) { g_fpsAutoFallback.store(enabled); }
 bool SkipIntroMovies() { return g_skipIntroMovies; }
 
 bool SharePickups() { return g_sharePickups; }
+
+bool FourPlayers() { return g_fourPlayers; }
 
 std::string SettingsHelp(const char* program)
 {
@@ -873,6 +887,7 @@ std::string SettingsHelp(const char* program)
         "  --nightmare-from-start <0|1>\n"
         "                              Swap Force, Trap Team, Imaginators: Nightmare before the story's end\n"
         "  --share-pickups <0|1>       Spyro's Adventure: gold, experience and food for every player (default 1)\n"
+        "  --four-players <0|1>        Spyro's Adventure: Players 3 and 4 on this computer (default 0)\n"
         "  --cheats <list>             gold, invincible, levels, gates, comma-separated (none: off)\n"
         "  --list-gamepads             print the connected gamepads and their key, then quit\n"
         "  --portal-probe              look for real portals, print one JSON line per portal, then quit\n"
@@ -925,7 +940,8 @@ std::string DescribeSettings(const RuntimeSettings& s)
                    ? fmt::format(", edge smoothing {}", edgesmoothing::Name(s.edgeSmoothing))
                    : "") +
            (s.nightmareFromStart ? ", nightmare from the start" : "") + (s.sharePickups ? "" : ", pickups not shared") +
-           (s.cheats != 0 ? ", cheats " + cheats::Format(s.cheats) : "") + (s.showFps ? ", fps counter" : "") +
+           (s.fourPlayers ? ", four players" : "") + (s.cheats != 0 ? ", cheats " + cheats::Format(s.cheats) : "") +
+           (s.showFps ? ", fps counter" : "") +
            (s.debugScreen == 1      ? ", debug screen"
                : s.debugScreen == 2 ? ", debug screen full"
                                     : "") +

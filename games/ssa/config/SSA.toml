@@ -460,3 +460,11 @@ name = "SsaPlayersLoop"
 address = 0x8276C924
 registers = ["r26"]
 jump_address_on_true = 0x8276C7B4
+
+# The pause menu (Start) and the Skylander's stats (Back) in play: sub_826D8448 looks at pad records 0 and 1 (r23 the
+# record, and the player found by it).
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x826D89D4
+registers = ["r23"]
+jump_address_on_true = 0x826D8580

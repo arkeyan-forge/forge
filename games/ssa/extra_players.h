@@ -47,7 +47,7 @@ namespace ssaextra
     // During Players 3 and 4's panel update: the player slot (0 or 1) Character_OfPlayer answers with g_redirectPlayer.
     inline int g_redirectSlot = -1, g_redirectPlayer = -1;
 
-    // ARKEYAN_SSA_PLAYERS=4.
+    // [ssa] four_players.
     bool Enabled();
     // Enabled, and Player 3 or 4 in.
     bool ExtrasIn();

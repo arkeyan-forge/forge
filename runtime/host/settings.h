@@ -104,6 +104,8 @@ struct RuntimeSettings
     // [<game>] share_pickups: the gold, experience and food one player picks up go to every player, as from Swap Force on
     // (Spyro's Adventure); on in online play.
     bool sharePickups = true;
+    // [<game>] four_players: Players 3 and 4 on this computer (Spyro's Adventure, games/ssa/extra_players.cpp).
+    bool fourPlayers = false;
     bool toyboxAutoOpen =
         true; // the Toy Box opens by itself when the game asks for a figure ([portal] toybox_auto_open)
     bool keepRealCopies = false; // a synced copy of each real toy in the collection ([portal] keep_real_copies)
@@ -135,6 +137,8 @@ std::string DescribeSettings(const RuntimeSettings& settings);
 bool SkipIntroMovies();
 // [<game>] share_pickups, as the game started with it.
 bool SharePickups();
+// [<game>] four_players, as the game started with it.
+bool FourPlayers();
 
 // Shared with the live F3 setting; safe to read from the render thread.
 bool FpsAutoFallback();

@@ -94,7 +94,7 @@ Users 0 to 3 are Players 1 to 4 (`host/input.h`). `[input] device` says which de
 - The Toy Box, the touch buttons and the mouse know Players 1 and 2: the Toy Box's pad shortcuts and pad navigation
   follow the first gamepad's player, its keys the keyboard's (Player 1 when the keyboard is Player 3 or 4, or before
   it joins, where it would join); while it is open the other player gets no input. With four players in Spyro's
-  Adventure (`ARKEYAN_SSA_PLAYERS=4`), Players 3 and 4 get Toy Box seats like Player 2's, driven by their own pads.
+  Adventure (`[ssa] four_players`), Players 3 and 4 get Toy Box seats like Player 2's, driven by their own pads.
 - Rumble follows each player's pad (`rumble_p1`, `rumble_p2`; Players 3 and 4 Player 2's). The menu pointer presses
   for Player 1 (`PressButtons`).
 - The button glyphs stay one style per session: auto follows the last device used, by any player (Players 3 and 4's
