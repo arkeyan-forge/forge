@@ -1034,7 +1034,7 @@ machine's use, the game's own included.
 | Two copies | 1 | 42.1 | 23.8 | 3.2 | 3.0 | 18.7 | 18.2 | 4.6 | 1.0 | 56 %, 11.2 | 35 % |
 | Two copies | 2 | 38.4 | 26.0 | 2.8 | 2.0 | 22.7 | 21.1 | 3.9 | 1.0 | 68 %, 16.4 | 25 % |
 | The real Mac-PC session, the PC | 1 | 49.1 | 20.4 | 1.7 | 7.2 | 11.8 | | | | 29 %, 4.0 | |
-| Mac, every run | | not measured | | | | | | | | | |
+| Mac | | after #380: "On the Mac" below | | | | | | | | | |
 
 Renderer, Flip ("vblank wait") and Guest code and other are the render thread's `[perf]` line. The three context columns
 are the new `[perf] guest contexts` line: the share of the wall time each context held the baton, times the frame. Context
@@ -1088,7 +1088,28 @@ GPU interrupts column is gone from the log):
 SSA at 60, two copies (`netplay_all.sh`, clean, machine 37-48 % busy): 36.9 FPS before, 48.7 after, still short of 60
 (its renderer and the flip's other threads take the rest: #379). The six games' clean cases at 30 and 60: 0 differing.
 
-Not measured yet: the Mac, two real PCs, the cadence on a 120 Hz screen (a slightly late frame shown for three
+[V] **On the Mac** (measured 2026-12-17; Apple M1 Pro, 8 cores, Metal, macOS 27). The same level, route and windows,
+on the runtime after #380 (11c348d), so it compares with the "after" rows above. The route alone replays the PC's
+recording. The alone runs' presses start 7 s (scale 2) and 12 s (scale 1) later, since the Mac reaches the menus later.
+CPU is the whole machine's (`top`); no other program ran.
+
+| Run | Scale | FPS | Frame | Renderer | Flip | Guest code and other | Render thread's context | Main context | 57 other contexts | GPU thread busy, its GPU wait | CPU |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Alone | 1 | 59.9 | 16.7 | 2.3 | 0.0 | 9.8 | (in parallel) | | | 95 %, 0.0 | 39 % |
+| Alone | 2 | 59.7 | 16.7 | 2.2 | 0.0 | 13.4 | (in parallel) | | | 84 %, 0.1 | 37 % |
+| Route alone, online schedule | 1 | 58.9 | 16.7 | 1.9 | 8.2 | 6.9 | 11.6 | 4.3 | 1.1 | 18 %, 0.0 | 36 % |
+| Route alone, online schedule | 2 | 59.5 | 16.7 | 1.8 | 8.4 | 6.6 | 11.5 | 4.2 | 1.0 | 19 %, 0.0 | 32 % |
+
+The flip of the route alone: inputs and checkpoints 0.00 ms, other threads and callbacks 0.66 and 0.64 ms, pacing 7.5
+and 7.7 ms (scale 1 and 2). Alone at scale 1 the render thread waited 4.6 ms a frame for the GPU thread (1.1 at scale
+2), inside its guest code and other: the GPU thread records the draws on the CPU.
+- The Mac holds 60 alone and close to it in the online schedule at both scales, with 7.5 ms of pacing left: the
+  scale costs nothing here, since #380 the GPU never holds the baton (GPU wait 0.0).
+- The serial part is the same as on the PC: the main context 4.2-4.3 ms and the others 1.0-1.1 ms a frame, added to
+  the render thread's own 4 ms (its context less the pacing). The order above stands.
+- Two copies on one Mac and a real session are not in this table: the real session's 34-38 FPS came before #380.
+
+Not measured yet: two real PCs, the cadence on a 120 Hz screen (a slightly late frame shown for three
 refreshes), the other five games.
 
 ## Testing a bad network
