@@ -354,6 +354,9 @@ target_include_directories(ArkeyanPadKeyTest PRIVATE .)
 add_executable(ArkeyanPadTwinTest host/pad_twin_test.cpp)
 target_include_directories(ArkeyanPadTwinTest PRIVATE .)
 target_link_libraries(ArkeyanPadKeyTest PRIVATE SDL3::SDL3-static)
+# The game's "Report a problem" file: launcher.ini's online values and folders hidden (no game data): ./ArkeyanReportTest
+add_executable(ArkeyanReportTest host/report_test.cpp host/report.cpp)
+target_include_directories(ArkeyanReportTest PRIVATE .)
 
 # DDS reader and writer, content hash and texture pack index (no game data needed): ./ArkeyanTexturePackTest
 add_executable(ArkeyanTexturePackTest EXCLUDE_FROM_ALL host/texture_pack_test.cpp host/dds.cpp host/texture_pack.cpp)

@@ -132,11 +132,46 @@ namespace
             out += '\n';
         out += '\n';
     }
+
+    // launcher.ini with each secret or way to reach a player as "<hidden>" (as the launcher's own report), and every absolute
+    // folder it names (a disc image's own folder) added to `folders`.
+    std::string HideSettings(const std::string& text, std::vector<std::string>& folders)
+    {
+        std::istringstream lines(text);
+        std::string out;
+        for (std::string line; std::getline(lines, line);)
+        {
+            if (!line.empty() && line.back() == '\r')
+                line.pop_back();
+            size_t equals = line.find('=');
+            if (equals != std::string::npos)
+            {
+                std::string key = line.substr(0, equals), value = line.substr(equals + 1);
+                key.erase(key.find_last_not_of(" \t") + 1);
+                value.erase(0, value.find_first_not_of(" \t"));
+                std::transform(key.begin(), key.end(), key.begin(),
+                    [](char c) { return char(std::tolower(static_cast<unsigned char>(c))); });
+                for (const char* secret : { "password", "address", "room", "token", "secret" })
+                    if (key == secret)
+                        line = line.substr(0, equals + 1) + "<hidden>";
+                bool absolute = value.starts_with('/') || value.starts_with('\\') ||
+                                (value.size() > 2 && value[1] == ':' && (value[2] == '/' || value[2] == '\\'));
+                if (key == "iso")
+                    value.erase(std::min(value.size(), value.find_last_of("/\\")));
+                if (absolute && value.size() > 3) // never a bare drive: "D:" would be all over the report
+                    folders.push_back(value);
+            }
+            out += line + "\n";
+        }
+        return out;
+    }
 }
 
 std::string report::Redact(const std::string& text, const Identity& who)
 {
     std::vector<Rule> rules;
+    for (const std::string& folder : who.folders)
+        AddPath(rules, folder, "<folder>");
     AddPath(rules, who.home, "~");
     if (!who.user.empty())
     {
@@ -249,14 +284,15 @@ std::string report::Build(const Sources& sources, const Identity& who, size_t ma
 
     Section(out, crash.empty() ? "last crash" : "last crash (" + crashFrom + ")",
         crash.empty() ? "(no crash in the logs)" : crash);
-    Section(out, "launcher.ini", ReadWhole(sources.settingsFile));
+    Identity hidden = who;
+    Section(out, "launcher.ini", HideSettings(ReadWhole(sources.settingsFile), hidden.folders));
     Section(out, "Arkeyan.log", log, cut);
     Section(out, "Arkeyan.prev.log", previous, cutPrevious);
     Section(out, "skylauncher-game.log", launcherLog);
 
     while (!out.empty() && (out.back() == '\n' || out.back() == '\r'))
         out.pop_back();
-    return Redact(out, who) + "\n";
+    return Redact(out, hidden) + "\n";
 }
 
 std::string report::FileName(const std::string& gameId)
