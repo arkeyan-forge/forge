@@ -228,6 +228,8 @@ namespace
             { "ssa", "nightmare_from_start", &RuntimeSettings::nightmareFromStart, "--nightmare-from-start",
                 "ARKEYAN_NIGHTMARE_FROM_START", false },
             { "ssa", "hd_textures", &RuntimeSettings::hdTextures, "", "ARKEYAN_HD_TEXTURES", false },
+            { "ssa", "share_pickups", &RuntimeSettings::sharePickups, "--share-pickups", "ARKEYAN_SHARE_PICKUPS",
+                false },
             { "portal", "toybox_auto_open", &RuntimeSettings::toyboxAutoOpen, "", "ARKEYAN_TOYBOX_AUTO_OPEN", false },
             { "portal", "keep_real_copies", &RuntimeSettings::keepRealCopies, "", "ARKEYAN_KEEP_REAL_COPIES", false },
         };

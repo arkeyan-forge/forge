@@ -54,6 +54,8 @@ namespace
             { "right", Button::DpadRight },
             { "lb", Button::LeftShoulder },
             { "rb", Button::RightShoulder },
+            { "ls", Button::LeftThumb },
+            { "rs", Button::RightThumb },
         };
         for (const auto& [text, button] : names)
         {

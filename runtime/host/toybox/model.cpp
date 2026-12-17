@@ -131,7 +131,12 @@ namespace toybox
         if (gameInfo != nullptr)
         {
             for (const Seat& s : gameInfo->seats)
+            {
                 seats.emplace_back().seat = s;
+                // Players 3 and 4, past the catalogue's two: seats like Player 2's, after it.
+                for (int player = 3; s.player == 2 && s.id == "p2" && player <= localPlayers; player++)
+                    seats.emplace_back().seat = Seat{ "p" + std::to_string(player), player, s.accepts };
+            }
         }
         if (seats.empty())
             seats.emplace_back().seat = Seat{ "p1", 1, { Category::Core } };

@@ -101,6 +101,9 @@ struct RuntimeSettings
     bool nightmareFromStart =
         false; // [<game>] nightmare_from_start: the hardest difficulty offered from the start (Swap Force, Trap Team, Imaginators)
     uint32_t cheats = 0; // [<game>] cheats: cheats::Cheat bits ("gold,invincible"; host/cheats.h)
+    // [<game>] share_pickups: the gold, experience and food one player picks up go to every player, as from Swap Force on
+    // (Spyro's Adventure); on in online play.
+    bool sharePickups = true;
     bool toyboxAutoOpen =
         true; // the Toy Box opens by itself when the game asks for a figure ([portal] toybox_auto_open)
     bool keepRealCopies = false; // a synced copy of each real toy in the collection ([portal] keep_real_copies)
@@ -130,6 +133,8 @@ std::string DescribeSettings(const RuntimeSettings& settings);
 // Whether the last ParseSettings turned on [video] skip_intro_movies. The Bink hook (Movie_Update) uses it to end the
 // start-up logos only; story movies always play.
 bool SkipIntroMovies();
+// [<game>] share_pickups, as the game started with it.
+bool SharePickups();
 
 // Shared with the live F3 setting; safe to read from the render thread.
 bool FpsAutoFallback();

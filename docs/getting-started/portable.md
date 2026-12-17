@@ -34,7 +34,7 @@ A short message says first that the copy holds the player's game, for personal u
   menu's Commands page ([gamemenu.md](../runtime/host/gamemenu.md)), which writes the same lines.
 - **Settings**: the game's other `launcher.ini` sections as it played them, in `settings.ini`: `[<game>.video]` (the
   shared `[video]` with the game's own over it, every key written, `fps_limit` included), `[<game>.audio]`, `[<game>]`
-  (the text and voice languages the launcher would pass, `hd_textures`, `nightmare_from_start`) and the shared `[input]`.
+  (the text and voice languages the launcher would pass, `hd_textures`, `nightmare_from_start`, `share_pickups`) and the shared `[input]`.
   At that first start each section goes into `launcher.ini` when the machine has none (or an empty one) for it; a
   section the machine has stays whole: its own settings win (`portable::AddMissingSections`).
 - **HD textures**: with "Include HD textures" in the export dialog, every `textures-hd/<hash>.dds` of the game is in the

@@ -88,12 +88,17 @@ Users 0 to 3 are Players 1 to 4 (`host/input.h`). `[input] device` says which de
 - Older values: `keyboard` and `gamepad` (before 0.10.0) read as `auto`; `auto` with `keyboard_player` `player1` or
   `player2` (the 0.10.0 betas' two-player entries) as `separated`. `[input] gamepad` (the pad to use) is no longer read.
 - Online play sends one local player: `auto`.
+- One pad listed twice (macOS): a pad connected while the game runs can come through SDL's MFi driver and its HIDAPI
+  driver both (a PS4 pad was then Players 2 and 3, #599). The HIDAPI device takes the MFi one's place, an MFi twin of an
+  open pad is left out (`host/pad_twin.h`, `ArkeyanPadTwinTest`; `[input] gamepad ... replaces the same pad`).
 - The Toy Box, the touch buttons and the mouse know Players 1 and 2: the Toy Box's pad shortcuts and pad navigation
   follow the first gamepad's player, its keys the keyboard's (Player 1 when the keyboard is Player 3 or 4, or before
-  it joins, where it would join); while it is open the other player gets no input.
+  it joins, where it would join); while it is open the other player gets no input. With four players in Spyro's
+  Adventure (`ARKEYAN_SSA_PLAYERS=4`), Players 3 and 4 get Toy Box seats like Player 2's, driven by their own pads.
 - Rumble follows each player's pad (`rumble_p1`, `rumble_p2`; Players 3 and 4 Player 2's). The menu pointer presses
   for Player 1 (`PressButtons`).
-- The button glyphs stay one style per session: auto follows the last device used, by any player. Automatic, they
+- The button glyphs stay one style per session: auto follows the last device used, by any player (Players 3 and 4's
+  pads included, so a joining player's "Press A" shows their buttons once they touch their pad). Automatic, they
   follow the device Automatic reads (above).
 
 ## Mouse [Xbox] (2026-11-02, all four games)
@@ -271,7 +276,7 @@ the game's settings page, Controller tab ([settings.md](../../getting-started/se
 ## ARKEYAN_PRESS script (test aid)
 
 `ARKEYAN_PRESS="start:6,a:9,lup:20:2.5"`: `<button>:<seconds since launch>[:<hold seconds>]`, 150 ms presses unless a hold is given.
-Buttons: `start back a b x y up down left right` (d-pad); `lb rb` the shoulders, `lt rt` the triggers (full), `lup ldown lleft lright` push the **left stick** all the way. Each menu takes the first press it accepts, so a slow screen only shifts the step.
+Buttons: `start back a b x y up down left right` (d-pad); `lb rb` the shoulders, `lt rt` the triggers (full), `ls rs` the stick clicks, `lup ldown lleft lright` push the **left stick** all the way. Each menu takes the first press it accepts, so a slow screen only shifts the step.
 `ARKEYAN_PRESS_FILE=<file>` reads lines appended to a file while the game runs as presses made at once (`a`, `lup:2`, `2 start` for pad 2, `3 start` and `4 start` for pads 3 and 4): an
 unattended run steered from outside by looking at the frames it writes ([`tools/regress/live_run.sh`](../../../tools/regress/live_run.sh)).
 With it, the first controller is connected from the start [V] (2026-10-27): Swap Force's title ignored every press

@@ -38,6 +38,10 @@ namespace glyphs::draw
         bool flipped, bool plate = false, const std::optional<Box>& inside = std::nullopt);
     // One RGBA8 picture of `glyph` (`cell`: shaped for a font atlas's square cell).
     std::vector<uint32_t> Picture(Glyph glyph, Style style, uint32_t width, uint32_t height, bool cell);
+    // The coverage (0 to 1) of `text` in the font, row by row in a `width` x `height` picture: centred at (cx, cy), at
+    // most `maxWidth` by `maxHeight` (no taller than a capital). All 0 when the font is not loaded.
+    std::vector<float> TextCoverage(
+        uint32_t width, uint32_t height, const std::string& text, float cx, float cy, float maxWidth, float maxHeight);
     // RGBA8 levels of an atlas: `base` (the game's base level, R in the low byte) with its cells redrawn.
     std::vector<std::vector<uint32_t>> DrawAtlas(const Texture& atlas, Style style, const std::vector<uint32_t>& base,
         uint32_t width, uint32_t height, uint32_t levels);

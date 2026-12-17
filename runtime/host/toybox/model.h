@@ -287,6 +287,7 @@ namespace toybox
         std::string HatName(uint16_t hat) const;
         const collection::Game* gameInfo = nullptr;
         bool realPortal = false; // read-only seats from the traffic
+        int localPlayers = 2; // players on this computer (game::Adapter::LocalPlayers): Players 3 and 4 get seats
         bool arriving = false; // the game brings a figure in (game::FigureArriving), set every frame
         int askedSeat = -1; // the seat the game's prompt asks for, -1: none; set every frame
         int ownSeat = -1; // the opener's Skylander seat: a figure put there closes it (puton::Closes), -1: none
