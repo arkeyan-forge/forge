@@ -9,6 +9,7 @@
 #include "host/collection/save_backup.h"
 #include "host/display.h"
 #include "host/env.h"
+#include "host/pad_twin.h"
 #include "host/game_options.h"
 #include "host/gamemenu.h"
 #include "host/glyphs.h"
@@ -384,6 +385,13 @@ static void SendRumble(int user, SDL_Gamepad* gamepad, const std::string& streng
     lastRight[user] = right;
     lastPad[user] = gamepad;
     sentAt[user] = now;
+}
+
+static std::string GuidText(SDL_JoystickID id)
+{
+    char text[33] = {};
+    SDL_GUIDToString(SDL_GetJoystickGUIDForID(id), text, sizeof(text));
+    return text;
 }
 
 // A pad's log text (host/pad_key.h): its name, [input] gamepad= key, GUID, vendor and product.
@@ -802,6 +810,29 @@ int main(int argc, char** argv)
                 netplay::Finish();
                 std::_Exit(0);
             }
+            // A pad SDL lists twice (host/pad_twin.h): its HIDAPI device takes the MFi one's place, and an MFi device
+            // whose HIDAPI twin is open is left out.
+            if (event.type == SDL_EVENT_GAMEPAD_ADDED)
+            {
+                const std::string guid = GuidText(event.gdevice.which);
+                for (SDL_Gamepad** slot : { &gamepad, &secondGamepad, &extraPads[0], &extraPads[1] })
+                {
+                    if (*slot == nullptr || !padtwin::Twins(guid, GuidText(SDL_GetGamepadID(*slot))))
+                        continue;
+                    if (padtwin::IsHidapi(guid))
+                    {
+                        SDL_CloseGamepad(*slot);
+                        *slot = SDL_OpenGamepad(event.gdevice.which);
+                        fprintf(stderr, "[input] gamepad %s replaces the same pad seen through another driver\n",
+                            GamepadText(event.gdevice.which).c_str());
+                    }
+                    else
+                        fprintf(stderr, "[input] gamepad %s left out: the same pad is open through another driver\n",
+                            GamepadText(event.gdevice.which).c_str());
+                    event.type = SDL_EVENT_FIRST; // handled: none of the branches below takes it
+                    break;
+                }
+            }
             if (event.type == SDL_EVENT_GAMEPAD_ADDED && gamepad == nullptr)
             {
                 gamepad = SDL_OpenGamepad(event.gdevice.which);
@@ -853,6 +884,10 @@ int main(int argc, char** argv)
             }
             ToyboxHandleEvent(event);
             glyphs::OnEvent(event, gamepad);
+            // The other players' pads too: a joining player's "Press A" shows their buttons once they touch their pad.
+            for (SDL_Gamepad* pad : { secondGamepad, extraPads[0], extraPads[1] })
+                if (pad != nullptr)
+                    glyphs::OnEvent(event, pad);
         }
         // The F3 menu's Commands page changed a key or a button: in use from this frame.
         if (commands::Take(settings))
@@ -935,21 +970,40 @@ int main(int argc, char** argv)
         }
         if (touch::Current().TakeToybox())
             ToyboxOpenForKeyboardPlayer();
-        ToyboxSetPlayers(keyboardUser, padUser, userPad[0] != nullptr, userPad[1] != nullptr);
+        // Players 3 and 4, read before the Toy Box, which gives them seats like Player 2's.
+        constexpr int ExtraUsers = MaxUsers - playerdevices::SeatedUsers;
+        SDL_Gamepad* otherPad[ExtraUsers] = {};
+        bool otherIn[ExtraUsers] = {};
+        GamepadState otherState[ExtraUsers], otherPhysical[ExtraUsers];
+        for (int i = 0; i < ExtraUsers; i++)
+        {
+            const playerdevices::Seat& seat = seats.user[playerdevices::SeatedUsers + i];
+            otherPad[i] = seat.pad >= 0 ? pads[seat.pad] : nullptr;
+            otherIn[i] = seat.alwaysConnected || otherPad[i] != nullptr;
+            otherState[i] =
+                ReadHostGamepad(userInput[playerdevices::SeatedUsers + i], otherPad[i], nullptr, &otherPhysical[i]);
+        }
+        ToyboxSetPlayers(keyboardUser, padUser, userPad[0] != nullptr, userPad[1] != nullptr, otherPad[0] != nullptr,
+            otherPad[1] != nullptr);
         for (int user = 0; user < playerdevices::SeatedUsers; user++)
             ToyboxFilterGamepad(state[user], &physical[user], &settings, user);
-        // The overlay's button pictures: the second gamepad's while it drives it, else the last device used.
-        glyphs::SetMenuPad(ToyboxPadDrivesOverlay(1 - padUser) ? userPad[1 - padUser] : nullptr);
+        for (int i = 0; i < ExtraUsers; i++)
+            ToyboxFilterGamepad(otherState[i], &otherPhysical[i], &settings, playerdevices::SeatedUsers + i);
+        // The overlay's button pictures: the pad of Player 2, 3 or 4 while it drives it, else the last device used.
+        SDL_Gamepad* menuPad = ToyboxPadDrivesOverlay(1 - padUser) ? userPad[1 - padUser] : nullptr;
+        for (int i = 0; i < ExtraUsers; i++)
+            if (ToyboxPadDrivesOverlay(playerdevices::SeatedUsers + i))
+                menuPad = otherPad[i];
+        glyphs::SetMenuPad(menuPad);
         SetHostGamepad(state[0]);
         SetHostGamepad(state[1], 1, seats.user[1].alwaysConnected || userPad[1] != nullptr);
         SendRumble(0, userPad[0], input.rumble[0]);
         SendRumble(1, userPad[1], input.rumble[1]);
-        for (int user = playerdevices::SeatedUsers; user < MaxUsers; user++) // Players 3 and 4
+        for (int i = 0; i < ExtraUsers; i++)
         {
-            const playerdevices::Seat& seat = seats.user[user];
-            SDL_Gamepad* const pad = seat.pad >= 0 ? pads[seat.pad] : nullptr;
-            SetHostGamepad(ReadHostGamepad(userInput[user], pad), user, seat.alwaysConnected || pad != nullptr);
-            SendRumble(user, pad, input.rumble[1]); // the settings have Player 1's and Player 2's only
+            const int user = playerdevices::SeatedUsers + i;
+            SetHostGamepad(otherState[i], user, otherIn[i]);
+            SendRumble(user, otherPad[i], input.rumble[1]); // the settings have Player 1's and Player 2's only
         }
         ToyboxUpdate();
         hostpause::Set(ToyboxPausesGame(), PlatformReadTimeBase());

@@ -23,7 +23,7 @@ void ToyboxInit(SDL_Window* window);
 // Main thread, for every event: true when the menu used it (the title must not see it).
 bool ToyboxHandleEvent(const SDL_Event& event);
 
-// Main thread, for each player (`user` 0 or 1): physical pad shortcuts reserve their remap targets in the game-side
+// Main thread, for each player (`user` 0 to 3): physical pad shortcuts reserve their remap targets in the game-side
 // state and return unused taps. Everything is hidden while that player drives an overlay. Hosts without separate
 // physical/settings values use the defaults.
 void ToyboxFilterGamepad(GamepadState& state, const GamepadState* physical = nullptr,
@@ -44,9 +44,9 @@ bool ToyboxPausesGame();
 // Opens the Toy Box for the keyboard and mouse's player (the touch buttons' Toy Box button); open already: nothing.
 void ToyboxOpenForKeyboardPlayer();
 // Main thread, every frame before ToyboxFilterGamepad: the player (0 or 1) the keyboard and the mouse are, the first
-// gamepad's player (ARKEYAN_TOYBOX_SCRIPT's "pad=" presses go with it, "pad2=" with the other one), and which players
-// have a gamepad now. Player 1 has them all by default.
-void ToyboxSetPlayers(int keyboardUser, int firstPadUser, bool pad0, bool pad1);
+// gamepad's player (ARKEYAN_TOYBOX_SCRIPT's "pad=" presses go with it, "pad2=" with the other one of Players 1 and 2),
+// and which players have a gamepad now (Players 3 and 4: their own). Player 1 has them all by default.
+void ToyboxSetPlayers(int keyboardUser, int firstPadUser, bool pad0, bool pad1, bool pad2 = false, bool pad3 = false);
 // An overlay is open and this player's pad drives it.
 bool ToyboxPadDrivesOverlay(int user);
 // An overlay is open and the keyboard and mouse drive it: the game does not hold the pointer and gets no click.

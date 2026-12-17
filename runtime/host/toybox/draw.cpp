@@ -2244,11 +2244,14 @@ namespace toybox
                     EmptySeatPicture(picture, pictureSize);
                     name = model.realPortal ? L("None", "Aucun") : L("Empty", "Vide");
                 }
-                if (s.seat.player == 2 && s.seat.id[0] == 'p' && !s.physical && (f == nullptr || !s.waiting) &&
-                    !GamepadConnected(1) && !netplay::Online())
+                if (s.seat.player >= 2 && s.seat.player <= 4 && s.seat.id[0] == 'p' && !s.physical &&
+                    (f == nullptr || !s.waiting) && !GamepadConnected(s.seat.player - 1) && !netplay::Online())
                 {
-                    line = seatWidth < 200 ? L("No controller", "Pas de manette")
-                                           : L("needs a 2nd controller", "il faut une 2e manette");
+                    static const char* const Needs[][2] = { { "needs a 2nd controller", "il faut une 2e manette" },
+                        { "needs a 3rd controller", "il faut une 3e manette" },
+                        { "needs a 4th controller", "il faut une 4e manette" } };
+                    const auto& needs = Needs[s.seat.player - 2];
+                    line = seatWidth < 200 ? L("No controller", "Pas de manette") : L(needs[0], needs[1]);
                     lineColor = Look::TextDimmer;
                 }
                 if (!model.SeatWritable(int(i)))

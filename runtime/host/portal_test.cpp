@@ -809,6 +809,10 @@ int main()
         CHECK(ClassifySsa(4, SsaPlayer1Hash) == Prompt{});
         CHECK(ClassifySsa(2, SsaPlayer1Hash) == (Prompt{ Kind::Player, 1 }));
         CHECK(ClassifySsa(2, SsaPlayer2Hash) == (Prompt{ Kind::Player, 2 }));
+        // Player 3 or 4 joining through Player 2's slot: Player 2's text asks them (the Toy Box has no seat for them,
+        // so it leaves Player 2's figure alone).
+        CHECK(ClassifySsa(2, SsaPlayer2Hash, 3) == (Prompt{ Kind::Player, 3 }));
+        CHECK(ClassifySsa(2, SsaPlayer1Hash, 4) == (Prompt{ Kind::Player, 1 }));
         CHECK(ClassifySsa(2, 0xCE3BDD24).kind == Kind::TooMany); // "too many Skylanders"
         CHECK(ClassifySsa(2, 0).kind == Kind::TooMany);
 

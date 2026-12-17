@@ -76,6 +76,18 @@ int main()
     EXPECT(GamepadConnected(2) && GetGamepad(packet, 2).buttons == Button::Start);
     EXPECT(GamepadConnected(3) && GetGamepad(packet, 3).buttons == Button::A);
     EXPECT(!GamepadConnected(4));
+
+    // The stick clicks have names too: Spyro's Adventure's "drop out" is the right one.
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    if (FILE* file = fopen(pressFile.string().c_str(), "ab"))
+    {
+        fputs("2 rs\n3 ls\n", file);
+        fclose(file);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    GetGamepad(packet);
+    EXPECT(GetGamepad(packet, 1).buttons == Button::RightThumb);
+    EXPECT(GetGamepad(packet, 2).buttons == Button::LeftThumb);
     std::error_code ignored;
     std::filesystem::remove(pressFile, ignored);
 

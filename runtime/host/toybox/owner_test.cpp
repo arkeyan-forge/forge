@@ -62,7 +62,7 @@ int main()
     prompt.pads[1] = true;
     CHECK(prompt.ForPrompt(1, false) == 1);
     CHECK(prompt.ForPrompt(1, true) == -1 && prompt.ForPrompt(0, true) == -1); // online
-    CHECK(prompt.ForPrompt(-1, false) == -1 && prompt.ForPrompt(2, false) == -1);
+    CHECK(prompt.ForPrompt(-1, false) == -1 && prompt.ForPrompt(2, false) == -1 && prompt.ForPrompt(4, false) == -1);
     Owner keys{ 1, 0 }; // the keyboard as Player 2, no second gamepad
     keys.pads[0] = true;
     CHECK(keys.ForPrompt(1, false) == 1);
@@ -91,6 +91,16 @@ int main()
     CHECK(swapped.PadDrives(1, true) && !swapped.KeysDrive(true) && !swapped.PadDrives(0, true));
     swapped.player = -1;
     CHECK(swapped.PadDrives(1, true) && swapped.KeysDrive(true) && !swapped.PadDrives(0, true));
+
+    // Four players: Player 3 opens it with their pad and drives it alone; asked for a figure, they answer with it.
+    Owner four;
+    four.Devices(0, 0, true, true, true, true);
+    four.player = 2;
+    CHECK(four.PadDrives(2, true) && !four.PadDrives(0, true) && !four.PadDrives(1, true) && !four.PadDrives(3, true));
+    CHECK(!four.KeysDrive(true));
+    CHECK(four.ForPrompt(2, false) == 2 && four.ForPrompt(3, false) == 3);
+    four.Devices(0, 0, true, true, false, true); // Player 3's pad unplugged: the keyboard and the first gamepad take it
+    CHECK(four.player == -1 && four.PadDrives(0, true) && four.ForPrompt(2, false) == -1);
 
     if (g_failures != 0)
     {
