@@ -1,6 +1,6 @@
 # The in-game menu (F3), the problem report and where a crash happened
 
-> **Purpose:** what the player gets on F3 (the side panel, the pages beside the rail: Settings, Achievements, Controls, the Toy Box; "Report a problem"), how those settings are saved and shown by Arkeyan Launcher, what is in the report file, and how a crash names the guest function · **Status:** current (2026-11-06, the 0.9.0 redesign) · **Tags:** [Xbox] [SSA] [Giants]
+> **Purpose:** what the player gets on F3 (the side panel, the pages beside the rail: Settings, Extras, Achievements, Controls, the Toy Box; "Report a problem"), how those settings are saved and shown by Arkeyan Launcher, what is in the report file, and how a crash names the guest function · **Status:** current (2026-11-06, the 0.9.0 redesign) · **Tags:** [Xbox] [SSA] [Giants]
 
 Code: `runtime/host/gamemenu.{h,cpp}` (what the rows change and save, the FPS text, the report file), `runtime/host/report.{h,cpp}`
 (the report's text and its redaction), `runtime/host/toybox/menu.cpp` (the rows and their logic), `draw.cpp` (`DrawMenu`, `DrawSettings`,
@@ -55,7 +55,7 @@ In solo play **Play online** asks **Close the game and open Online in the launch
 A failed marker write keeps the game open and reports the failure.
 
 Shared session settings (frame rate, game language, voices and Nightmare from start) are greyed out with
-**Set by the host** on the Settings page, for both players. The existing locks on startup logos and frame-rate fallback
+**Set by the host** on the Settings and Extras pages, for both players. The existing locks on startup logos and frame-rate fallback
 remain. The language, voices and Nightmare rows describe the current session values; they do not add solo controls.
 Opening F3 and its pages continues exchanging inputs: the remote menu flag travels only in frame-packet metadata,
 never in guest state. A small **in the menu** marker appears at the top left while the peer's F3 panel or a page opened
@@ -65,10 +65,10 @@ Up and Down move (round the ends), A or Enter does the row, B or Esc closes; the
 it, a click does it. Toasts show on the left of the panel, over the game.
 
 **The pages beside the rail** (`Model::OpenPage`, `look::Page`): the rail on the left lists Toy Box, Achievements, Settings,
-Controls and Performance (the page shown is lit in the accent; Performance has a dot while the debug screen is on), the
+Extras, Controls and Performance (the page shown is lit in the accent; Performance has a dot while the debug screen is on), the
 profile at its bottom; a click on a row opens it. **B** (Esc) on a page goes back to the panel when the panel opened it, else
 closes (the Toy Box opened with F6 or View + Y closes, as before). **LB / RB** (Page Up / Page Down) go to the page before or
-after among Achievements, Settings and Controls (`look::PageStep`), except where they already mean something: the Toy Box's
+after among Achievements, Settings, Extras and Controls (`look::PageStep`), except where they already mean something: the Toy Box's
 seats, Achievements' tabs. Performance turns the debug screen on (Compact) and goes back to the game to show it; on again, it
 turns it off.
 
@@ -83,7 +83,6 @@ flips or moves on. "Saved as you change them": every change writes at once, as b
 | Section | Row | Applies | Saved in launcher.ini |
 |---|---|---|---|
 | Game | Commands | opens the Controls page, below: **at once** | `[<game>.input]` `key_<action>`, `pad_<button>` |
-| Game | Skip the start-up logos * | at the next start | `skip_intro_movies` of `[<game>.video]` |
 | Video | Fullscreen | at once (`SDL_SetWindowFullscreen`) | `[<game>.video] fullscreen` |
 | Video | Frame rate (30, 60; 0.9.4: no limit above 60, an older one shows as 60, `gamemenu::NormalFrameRate`) | at once (`SetFrameRateLimit`) | `[<game>.video] fps_limit` |
 | Video | Drop to 30 FPS when needed (only at 60) | at once (`SetFpsAutoFallback`) | `[<game>.video] fps_auto_fallback` |
@@ -98,6 +97,13 @@ flips or moves on. "Saved as you change them": every change writes at once, as b
 | Debug | FPS counter | at once: a small readout, top right of the TV safe area (frames presented over the last half second, `gpu::FramesPresented`) | `[<game>.video] show_fps` |
 | Debug | Debug screen (Off, Compact, Full) | at once, below; any level hides the separate FPS counter | `[<game>.video] debug_screen` (0, 1, 2; off by default) |
 | Debug | Record a performance log | at once, below; not saved (this run only) | |
+
+**Extras** (Bonus in French; `Page::Extras`, the same list as Settings with `Model::extras` set, `OnExtras` picks its
+rows): what saves time or changes the game's rules, apart from the settings. **Tweaks**: Skip the start-up logos
+* (`skip_intro_movies` of `[<game>.video]`, at the next start), and online Nightmare from start (set by the host). A
+tweak saves time and gives nothing; a cheat changes what the game gives or its rules. **Cheats**: one
+switch per cheat the game offers, then Complete this save ([cheats.md](cheats.md)); a game with neither shows "No cheats
+for this game yet".
 
 "*" rows apply at the next start (the right panel says so). **F3 opens the menu when it is released alone**; held with G, T,
 C or R it is the debug screen's key instead (below); Shift+F3 cycles the debug screen Off, Compact, Full in play.

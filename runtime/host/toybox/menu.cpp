@@ -25,17 +25,18 @@ namespace toybox
 {
     namespace
     {
-        // The settings, in the order the Settings page shows them, by section: Game, Video, Audio, Debug (SectionOf).
-        // Report a problem (Help) is the panel's own row.
+        // The settings, in the order their page shows them, by section (SectionOf): Game, Video, Audio, Debug on
+        // Settings, Tweaks and Cheats on Extras (OnExtras). Report a problem (Help) is the panel's own row.
         enum Row
         {
             Commands,
-            SkipIntro,
             Language,
             Voices,
+            SkipIntro,
             Nightmare,
             CheatFirst, // one row per cheats::Names entry, in its order
             CheatLast = CheatFirst + int(std::size(cheats::Names)) - 1,
+            NoCheats, // the Cheats section's note when the game offers none
             CompleteSave,
             Fullscreen,
             FrameRate,
@@ -59,7 +60,8 @@ namespace toybox
 
         std::string SectionOf(int row)
         {
-            return row <= Nightmare      ? L("Game", "Jeu")
+            return row <= Voices         ? L("Game", "Jeu")
+                   : row <= Nightmare    ? L("Tweaks", "Ajustements")
                    : row <= CompleteSave ? L("Cheats", "Triches")
                    : row <= Vsync        ? L("Video", "Vidéo")
                    : row <= Speakers     ? L("Audio", "Audio")
@@ -94,15 +96,20 @@ namespace toybox
         std::string OnOff(bool on) { return on ? L("On", "Oui") : L("Off", "Non"); }
 
         bool IsCheat(int row) { return row >= CheatFirst && row <= CheatLast; }
+        bool OnExtras(int row) { return row >= SkipIntro && row <= CompleteSave; }
         const cheats::Name& CheatOf(int row) { return cheats::Names[size_t(row - CheatFirst)]; }
 
         // The rows shown, as indexes of Row: the edge smoothing row only for a game with a known FXAA pass, the portal's sound
-        // only for a game whose portal has a speaker, the graphics API only on desktop Windows, the cheats the game has.
-        std::vector<int> ShownRows()
+        // only for a game whose portal has a speaker, the graphics API only on desktop Windows, the cheats the game has
+        // (none: a note). `extras`: the Extras page's rows, else Settings'.
+        std::vector<int> ShownRows(bool extras)
         {
+            const gamemenu::Values& v = gamemenu::Current();
+            const bool noCheats = (v.cheatsOffered & cheats::All) == 0 && !v.completeSaveOffered;
             std::vector<int> shown;
             for (int row = 0; row < RowCount; row++)
-                if ((row != EdgeSmoothing || gamemenu::Current().edgeSmoothingShown) &&
+                if (OnExtras(row) == extras && (row != NoCheats || noCheats) &&
+                    (row != EdgeSmoothing || gamemenu::Current().edgeSmoothingShown) &&
                     (row != PortalSound || gamemenu::Current().portalSoundShown) &&
                     (row != AutoFallback || gamemenu::Current().fpsLimit == 60) &&
                     (row != FsrQuality || gamemenu::Current().upscaler != 0) &&
@@ -409,7 +416,7 @@ namespace toybox
     {
         switch (screen)
         {
-        case Screen::Settings: return look::Page::Settings;
+        case Screen::Settings: return extras ? look::Page::Extras : look::Page::Settings;
         case Screen::Achievements: return look::Page::Achievements;
         case Screen::Commands: return look::Page::Controls;
         default: return look::Page::ToyBox;
@@ -438,12 +445,14 @@ namespace toybox
                 int(achievementRows.size()));
             break;
         case look::Page::Settings:
+        case look::Page::Extras:
             open = true;
             screen = Screen::Settings;
+            extras = page == look::Page::Extras;
             settingsRow = 0;
             settingsScroll = 0;
             settingsFollowed = -1;
-            fprintf(stderr, "[gamemenu] settings opened\n");
+            fprintf(stderr, "[gamemenu] %s opened\n", extras ? "extras" : "settings");
             break;
         case look::Page::Controls: OpenCommands(); break;
         case look::Page::Performance:
@@ -484,7 +493,7 @@ namespace toybox
     namespace
     {
         // The Settings page's rows: every row shown, in Row's order (the first of a section carries its heading).
-        std::vector<int> ShownSettings() { return ShownRows(); }
+        std::vector<int> ShownSettings(bool extras) { return ShownRows(extras); }
 
         template <class T>
         int IndexOf(const T* list, size_t count, T value)
@@ -506,13 +515,13 @@ namespace toybox
         }
     }
 
-    int Model::SettingsRowTotal() const { return int(ShownSettings().size()); }
+    int Model::SettingsRowTotal() const { return int(ShownSettings(extras).size()); }
 
     std::vector<MenuRow> Model::SettingsRows() const
     {
         std::vector<MenuRow> all = MenuRows();
         std::vector<MenuRow> rows;
-        for (int row : ShownSettings())
+        for (int row : ShownSettings(extras))
         {
             MenuRow shown = all[size_t(row)];
             shown.section = SectionOf(row);
@@ -683,6 +692,9 @@ namespace toybox
                 OnOff((v.cheats & CheatOf(cheat).cheat) != 0),
                 L("Changes the game while on; the save is not changed.",
                     "Change le jeu tant qu'il est actif ; la sauvegarde ne change pas."));
+        rows[NoCheats] =
+            row(Kind::Action, L("No cheats for this game yet", "Pas encore de triches pour ce jeu"), "", "");
+        rows[NoCheats].unavailable = L("Nothing to turn on here.", "Rien à activer ici.");
         rows[CompleteSave] = row(Kind::Action, L("Complete this save", "Terminer cette sauvegarde"),
             completesave::Requested() ? L("In the hub", "Au hub") : "",
             L("The story done in the slot you play, in the hub. That slot earns no more achievements.",
@@ -701,7 +713,7 @@ namespace toybox
     void Model::FocusSettingsRow(int row, int step)
     {
         settingsRow = std::clamp(row, 0, SettingsRowTotal() - 1);
-        MenuStep(ShownSettings()[size_t(settingsRow)], step);
+        MenuStep(ShownSettings(extras)[size_t(settingsRow)], step);
         m_dirty = true;
     }
 
@@ -715,13 +727,13 @@ namespace toybox
         case Command::Left:
         case Command::Right:
         case Command::Accept:
-            MenuStep(ShownSettings()[size_t(settingsRow)], command == Command::Left    ? -1
-                                                           : command == Command::Right ? 1
-                                                                                       : 0);
+            MenuStep(ShownSettings(extras)[size_t(settingsRow)], command == Command::Left    ? -1
+                                                                 : command == Command::Right ? 1
+                                                                                             : 0);
             break;
         case Command::PreviousSection:
         case Command::NextSection:
-            OpenPage(look::PageStep(look::Page::Settings, command == Command::NextSection ? 1 : -1));
+            OpenPage(look::PageStep(CurrentPage(), command == Command::NextSection ? 1 : -1));
             break;
         case Command::Back: Leave(); break;
         default: break;

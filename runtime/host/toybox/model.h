@@ -392,6 +392,7 @@ namespace toybox
         float settingsScroll = 0;
         // The row the list last scrolled to: the wheel's scroll stays until the focus moves (-1: follow it now).
         int settingsFollowed = -1;
+        bool extras = false; // the list shows the Extras page's rows (tweaks, cheats), not Settings'
         void FocusSettingsRow(int row, int step); // the mouse: focus it, then step -1 / +1 or 0 (do it)
         // A page beside the rail (from the F3 menu, the rail or LB / RB). `fromMenu`: B comes back to the panel.
         void OpenPage(look::Page page);

@@ -1363,9 +1363,10 @@ namespace toybox
             while (size > 12 && Measure(g_title, size, title).x > right - x - 24)
                 size -= 1;
             Text(g_title, size, ImVec2(x + 12, RailPadTop), Look::Accent, title);
-            static const Icon Icons[] = { Icon::ToyBox, Icon::Trophy, Icon::Sliders, Icon::Gamepad, Icon::Activity };
+            static const Icon Icons[] = { Icon::ToyBox, Icon::Trophy, Icon::Sliders, Icon::Plus, Icon::Gamepad,
+                Icon::Activity };
             const std::string labels[] = { "Toy Box", L("Achievements", "Succès"), L("Settings", "Réglages"),
-                L("Controls", "Commandes"), L("Performance", "Performances") };
+                L("Extras", "Bonus"), L("Controls", "Commandes"), L("Performance", "Performances") };
             const Page current = model.CurrentPage();
             for (int i = 0; i < int(Page::Count); i++)
             {
@@ -4716,14 +4717,15 @@ namespace toybox
             }
         }
 
-        // The Settings page: one list in groups (the focused row's value as a stepper), and what the setting does, its cost
+        // The Settings and Extras pages: one list in groups (the focused row's value as a stepper), and what the setting does, its cost
         // and when it applies on the right.
         void DrawSettings(Model& model)
         {
             using namespace look;
             using look::CanvasWidth, look::CanvasHeight;
             DrawRail(model);
-            PageTitle(L("Settings", "Réglages"), L("Saved as you change them", "Enregistré à chaque changement"));
+            PageTitle(model.extras ? L("Extras", "Bonus") : L("Settings", "Réglages"),
+                L("Saved as you change them", "Enregistré à chaque changement"));
             std::vector<MenuRow> rows = model.SettingsRows();
             if (rows.empty())
                 return;
