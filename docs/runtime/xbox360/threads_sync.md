@@ -124,4 +124,5 @@ XenonRecomp emitted **nothing** for `lwsync`, `sync`, `eieio`. The title's spin 
 store a weakly ordered CPU (ARM64) may publish before the critical section's stores, so the next owner read stale free
 lists: rare heap corruption (1 run in 10-94) in the heap coalesce `sub_828A2360`. Fix in `patches/xenonrecomp.patch`:
 `lwsync` -> acquire-release fence, `sync` -> seq-cst fence, `eieio` -> release fence (1773 sites in SSA's `private/ssa/ppc/`).
-`stwcx.`/`ldarx.` are translated as seq-cst CAS. See [toolchain/xenonrecomp.md](../../tools/toolchain/xenonrecomp.md).
+`stwcx.`/`stdcx.` are translated as seq-cst CAS; `lwarx`/`ldarx` as `volatile` loads (a plain one was hoisted out of a
+wait loop: a hang). See [toolchain/xenonrecomp.md](../../tools/toolchain/xenonrecomp.md).
