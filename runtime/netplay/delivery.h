@@ -29,6 +29,8 @@ namespace netplay
         // The flip: true once every delivery granted up to `granted` is done, false after `timeout`.
         bool Complete(uint64_t granted);
         bool WaitDone(uint64_t granted, std::chrono::nanoseconds timeout);
+        // Granted, taken, done and the remainder: netplay's checkpoint.
+        uint64_t Digest(uint64_t hash);
 
     private:
         const uint64_t m_numerator, m_divisor;

@@ -66,6 +66,22 @@ loops) as yield points; the step-0 probe finds any loop that hangs.
   an unequal final total, five seconds without completing repair or a third repair within sixty seconds ends online
   play: both continue alone; the host can save, the guest cannot. The optional desync block dump remains available on
   failure. See step 4 for the transfer and validation rules.
+- **The host-side state** (protocol 6): the simulation also lives outside guest memory, where no repair can copy it. At
+  the same barrier each PC also hashes it into a 64-bit digest that rides beside the memory hash. A different digest,
+  memory equal or not, ends online play at once like a failed repair (no repair is tried, never **Back in sync**); so
+  does memory that differs again at the first checkpoint after a repair (the cause is still at work).
+
+  | State | Checked by | After a memory repair |
+  |---|---|---|
+  | Guest heaps, writable image sections, allocation layout | memory hash | copied from the host; a layout change ends the session |
+  | Ke* dispatcher headers (the `SignalState` mirror in guest memory) | memory hash | copied; equal to their host objects, which the digest kept equal |
+  | Kernel objects: every handle and dispatcher by key, the next handle and binding; an event's state, waiters and pulses, a semaphore's count, a mutant's owner, a file's position, an enumerator's place; other objects their header and signal state | host digest | never copied: a difference ends the session |
+  | Live guest threads by id: suspend count, exit, queued APCs, what each waits for (kind, object, count, caller, stack pointer; not since when) | host digest | never copied |
+  | Scheduler: each context's state, deadline and poll count, the run queue from its head, the holder | host digest | never copied |
+  | Virtual clock (steps, idle time), vblank and audio deliveries (granted, taken, done, remainder) | host digest | never copied |
+  | A parked thread's registers and call position (the host stack: `non_volatile_as_local`) | cannot be read | impossible; a divergence there shows in what the thread waits for, or in memory |
+  | The latched inputs, figure events | exchanged, equal by construction; events not sent yet are local and left out | none needed |
+  | GPU and XMA decoder state | only through the guest memory they write (hashed, or render-only) | none needed |
 - **Input delay**: inputs are sent for frame N + D; D = 2 frames at 30 FPS (67 ms) by default, chosen at the start from
   the measured round trip (D = ceil(RTT / 2 / frame) + 1), shown in the lobby. A co-op platformer with a shared camera
   hides 60-100 ms well.
@@ -152,7 +168,7 @@ translated game code with the patched XenonRecomp so `mftb` calls `PPC_MFTB()` t
 |---|---|
 | `ARKEYAN_NETPLAY_RECORD=<file>` | writes all users' latched pads and connection flags; packet numbers come from changes, not polling rate |
 | `ARKEYAN_NETPLAY_REPLAY=<file>` | replaces live pads, SDL and every `ARKEYAN_PRESS*` source; mutually exclusive with recording; wrong game or malformed data refuses startup at the first frame |
-| `ARKEYAN_NETPLAY_HASH=<file>` | one `<frame> <64-bit hex total>` line per frame; finalization logs count and mean/max milliseconds (exit integration below) |
+| `ARKEYAN_NETPLAY_HASH=<file>` | one `<frame> <64-bit hex total> <64-bit hex host digest>` line per frame (the digest: section 4); finalization logs count and mean/max milliseconds (exit integration below) |
 | `ARKEYAN_NETPLAY_HASH_BLOCKS=1` | also writes `<file>.blocks`, with address, heap kind and hash for each block |
 | `ARKEYAN_NETPLAY_HASH_SKIP=<start>-<end>,...` | excludes hex guest address ranges, end exclusive; `0x` optional; malformed ranges are refused |
 | `ARKEYAN_NETPLAY_COST=<file>` | online: one tab-separated line per frame, the state check's cost (frame interval, window slice hash, `PlanWindow`, late-check wait, probe-file hash, in ms; MB walked; a repair at that frame); flushed every 30 frames. The `[netplay] cost:` line at exit gives p50/p99/max of the same over the last 65536 frames, and each repair logs its parts |
@@ -440,7 +456,7 @@ ends the session after fifteen seconds. Normal play adds no frame logs or frame 
 | `ARKEYAN_NETPLAY_PASSWORD=<text>` | optional shared password used to derive packet keys |
 | `ARKEYAN_NETPLAY_DELAY=<frames>` | 1–15; the host's override wins; otherwise five ping/pong probes select D = clamp(ceil(RTT / 2 / frame time) + 1, 1, 15), using the minimum measured round trip |
 | `ARKEYAN_NETPLAY_CROSS_PLATFORM=1` | both peers must opt in to allow different OS/CPU identities |
-| `ARKEYAN_NETPLAY_TEST_DESYNC=<frame>` | session tests only (removed unless `ARKEYAN_NETPLAY_TEST=1`): the guest flips one hashed byte at that checkpoint's barrier (a multiple of 30), before hashing, for the repair to put back |
+| `ARKEYAN_NETPLAY_TEST_DESYNC=<frame>[:<kind>]` | session tests only (removed unless `ARKEYAN_NETPLAY_TEST=1`), at that checkpoint's barrier (a multiple of 30) on the guest: `memory` (the default) flips one hashed byte, before hashing, for the repair to put back; `schedule` moves the first runnable thread to the end of the run queue and `clock` adds idle time to the clock, which no repair can put back (section 4, "The host-side state") |
 | `ARKEYAN_NETPLAY_DESYNC_DUMP=<file>` | on failed repair, write the held checkpoint's blocks as a `SKYBLK01` sidecar before continuing solo |
 
 [V] Startup rejects HOST together with JOIN, record or replay, and requires all three of
@@ -468,7 +484,7 @@ at most 280 bytes; step 3 extends frames and adds the reliable event channel:
 | Common header | 32: `SKYNET01` (8), wire version (2), type (1), reserved zero (1), total size (2), reserved zero (2), sequence (8), contiguous remote-input acknowledgement (8) |
 | Hello payload | 232: game id (64), image SHA-256 lowercase hex (64), runtime version (32), OS/CPU (32), FPS (4), sender nonce (16), echoed peer nonce (16), cross-platform flag (1), host flag (1), session protocol version (2); text is zero-padded |
 | Ping / pong / ready payload | 8: probe token, echoed token, or the host's chosen delay |
-| Frame payload | count (1, 0–8), then count × (frame number (8) + the existing 13-byte pad encoding), checkpoint frame (8), checkpoint hash (8); checkpoint zero means none yet |
+| Frame payload | count (1, 0–8), then count × (frame number (8) + the existing 13-byte pad encoding), checkpoint frame (8), checkpoint hash (8), host digest (8, protocol 6); checkpoint zero means none yet |
 | End payload | reason (1), checkpoint frame (8), sender hash (8), other hash (8) |
 | Authentication suffix | 16: our SipHash-2-4-128 tag over every preceding byte |
 
@@ -668,8 +684,17 @@ byte repair across skip boundaries, preservation of excluded bytes and rejection
 
 [?] Not yet seen: a desync the game itself makes (the test flips a byte the game had not read yet), the notice on a
 real screen, two machines, other platforms. Repair copies hashed guest bytes; it cannot restore host objects (thread
-registers, kernel objects, GPU and audio state) or make a persistently nondeterministic game deterministic: such a
-desync comes back at the next checkpoints and ends in the solo path.
+registers, kernel objects, GPU and audio state) or make a persistently nondeterministic game deterministic. Since
+protocol 6 the host digest (section 4) ends such a session at the checkpoint where the host side differs, and memory
+that differs again at the first checkpoint after a repair ends it there, instead of a second repair.
+
+[V] Host digest (protocol 6), Windows, 2026-12-17. Each game recorded a route alone (deterministic, 30 FPS, 120 s) and
+replayed it twice: memory totals and host digests were equal at every checkpoint of the three runs (SSA 75, Giants 25,
+Swap Force 26, Trap Team 47, SuperChargers 50, Imaginators 52). Two SSA instances in lockstep over the loopback
+(`tools/regress/netplay_matrix.sh`, digests compared too): `clean` 61 checkpoints equal; `desync` repaired at frame 1830,
+then equal to frame 3000, every kernel header equal to its object; `dschedule` and `dclock` ended both games at frame
+1800 ("host-side state differs", memory still equal), no repair. `ArkeyanNetplaySessionTest` covers a different digest
+(memory equal or not) and a memory difference right after a repair: both end with a desync, never a repair.
 
 ### What a repair can write
 
@@ -804,7 +829,7 @@ loads.
 
 [V] **Security.** The session's packets after the hellos are encrypted with ChaCha20 (`netplay/chacha20.h`, our own
 code checked against RFC 8439's vectors), a key from the session key, the nonce from the sender's side and the packet's
-sequence; the tag covers the ciphertext and is checked before anything inside is read. Protocol version 5 (4 before the pace check rode on the inputs). The launcher's
+sequence; the tag covers the ciphertext and is checked before anything inside is read. Protocol version 6 (5 before the host digest rode beside the checkpoint hash, 4 before the pace check rode on the inputs). The launcher's
 room carries a secret in its code, encrypts its own messages and refuses guessing (described in the launcher's online page).
 
 [V] **The banner.** Nothing on screen while it plays; a corner chip with the round trip from 120 ms, or naming the slower

@@ -115,13 +115,6 @@ namespace netplay
         });
         return true;
     }
-    uint64_t Mix(uint64_t hash, uint64_t word)
-    {
-        hash ^= word;
-        hash *= 0xD6E8FEB86659FD93ull;
-        return hash ^ (hash >> 29);
-    }
-
     uint64_t HashBytes(std::span<const uint8_t> bytes, uint64_t address, std::span<const Range> skips)
     {
         // Hundreds of megabytes per frame: whole words between the skipped ranges (ParseSkips sorts and merges them).

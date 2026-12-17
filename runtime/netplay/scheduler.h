@@ -41,6 +41,11 @@ namespace netplay
         void NetworkWait(bool waiting);
         // Times a waiting context woke while another held the baton (the test of the handover's wake-up).
         uint64_t IdleWakes() const { return m_idleWakes.load(std::memory_order_relaxed); }
+        // Each context's state, deadline and poll count by id, the run queue from its head and the holder: netplay's
+        // checkpoint (wall-clock counts left out).
+        uint64_t Digest(uint64_t hash);
+        // A session test's scheduling divergence: the queue's head goes to its end (nothing with fewer than two).
+        void RotateQueue();
 
     private:
         struct Context;

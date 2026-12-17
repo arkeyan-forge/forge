@@ -1,5 +1,6 @@
 #include "netplay/clock.h"
 #include "netplay/cost.h"
+#include "netplay/delivery.h"
 #include "netplay/scheduler.h"
 #include "netplay/events.h"
 #include "netplay/inputs.h"
@@ -14,6 +15,7 @@
 #include "netplay/session_settings.h"
 #include "host/portal.h"
 #include "kernel/files.h"
+#include "kernel/objects.h"
 #include "kernel/video.h"
 #include "game.h"
 #include "vfs.h"
@@ -25,6 +27,7 @@
 #include "host/log.h"
 #include "platform/platform.h"
 #include "memory.h"
+#include "thread.h"
 #include <SDL3/SDL_events.h>
 #include <algorithm>
 #include <filesystem>
@@ -63,6 +66,7 @@ namespace netplay
             uint32_t delay = 0;
             std::string address, password, dump, error;
             uint64_t testDesync = 0;
+            std::string testDesyncKind = "memory";
             UdpOptions udp; // the launcher's punched path: the joiner's local port, the host's knock target
             uint32_t testSlowMs = 0;
             std::optional<NetSim> testNet;
@@ -148,7 +152,18 @@ namespace netplay
                 if (const char* value = arkeyanenv::Get("ARKEYAN_NETPLAY_DESYNC_DUMP"))
                     dump = value;
                 if (const char* value = arkeyanenv::Get("ARKEYAN_NETPLAY_TEST_DESYNC"))
-                    testDesync = std::strtoull(value, nullptr, 10);
+                {
+                    const std::string_view text(value);
+                    const size_t colon = text.find(':');
+                    if (colon != std::string_view::npos)
+                        testDesyncKind = text.substr(colon + 1);
+                    if (!ParseCount(text.substr(0, colon), 30, UINT32_MAX, false, testDesync) || testDesync % 30 ||
+                        (testDesyncKind != "memory" && testDesyncKind != "schedule" && testDesyncKind != "clock"))
+                    {
+                        error = "ARKEYAN_NETPLAY_TEST_DESYNC is <checkpoint frame>[:memory|schedule|clock]";
+                        return;
+                    }
+                }
                 if (const char* value = arkeyanenv::Get("ARKEYAN_NETPLAY_TEST_NET"))
                 {
                     testNet.emplace();
@@ -322,6 +337,17 @@ namespace netplay
         {
             if (fseek(file, offset, origin) != 0)
                 Refuse("probe file seek failed");
+        }
+
+        // The simulation's state on the host side, outside guest memory, at a checkpoint's barrier: a scheduling or timing
+        // divergence shows here before it reaches the memory, and a memory repair cannot put it back.
+        uint64_t HostDigest()
+        {
+            uint64_t hash = DigestGuestThreads(HashSeed);
+            hash = GuestScheduler().Digest(hash);
+            hash = Mix(Mix(hash, g_clock.Steps()), g_clock.Idle());
+            hash = g_audioDeliveries.Digest(g_vblankDeliveries.Digest(hash));
+            return DigestKernelObjects(hash);
         }
 
         void WriteBundle()
@@ -659,10 +685,24 @@ namespace netplay
                 allocations.push_back({ std::span(bytes, size), address, heap });
             }
 
-            // ARKEYAN_NETPLAY_TEST_DESYNC=<frame> (a session test, ARKEYAN_NETPLAY_TEST=1): the guest flips one hashed byte at
-            // that frame's barrier, which the repair must put back before any guest code runs again.
-            void BreakOneBlock()
+            // ARKEYAN_NETPLAY_TEST_DESYNC=<frame>[:<kind>] (a session test, ARKEYAN_NETPLAY_TEST=1), at that frame's barrier on
+            // the guest: `memory` flips one hashed byte, which the repair must put back before any guest code runs again;
+            // `schedule` moves the first runnable context to the queue's end and `clock` adds idle time, which no repair
+            // can put back: the session must end.
+            void BreakState()
             {
+                if (Network().testDesyncKind == "schedule")
+                {
+                    GuestScheduler().RotateQueue();
+                    fprintf(stderr, "[netplay] test: moved the first runnable context to the end of the queue\n");
+                    return;
+                }
+                if (Network().testDesyncKind == "clock")
+                {
+                    g_clock.AdvanceTo(g_clock.Elapsed() + 1);
+                    fprintf(stderr, "[netplay] test: added idle time to the clock\n");
+                    return;
+                }
                 ListBlocks();
                 std::vector<uint8_t> bytes;
                 const size_t index = repairRanges.size() / 2;
@@ -879,13 +919,13 @@ namespace netplay
                     if (phase == 0)
                     {
                         if (!Hosting() && Network().testDesync != 0 && frames == Network().testDesync)
-                            BreakOneBlock();
+                            BreakState();
                         // The window that just ended: its hash goes out with the inputs, and is compared LateCheck
                         // frames later, when the other player's has come, so the game never holds for it. A window
                         // that saw a repair is not posted (both games repaired at the same frame).
                         if (windowFull && !discardWindow)
                         {
-                            if (!session->PostHash(frames, CombineBlocks(windowBlocks)))
+                            if (!session->PostHash(frames, CombineBlocks(windowBlocks), HostDigest()))
                             {
                                 SessionExit();
                                 return;
@@ -920,6 +960,11 @@ namespace netplay
                         // The window's first frames were hashed before the repair.
                         if (repaired)
                         {
+                            // Equal digests kept the host objects equal: the copied headers must match them.
+                            if (const uint32_t header = Network().testDesync ? DispatcherHeaderApart() : 0)
+                                fprintf(stderr,
+                                    "[netplay] test: after the repair the header at %08x is apart from its object\n",
+                                    header);
                             windowBlocks.clear();
                             discardWindow = true;
                         }
@@ -951,8 +996,8 @@ namespace netplay
                 if (online)
                     RecordCost(start, cost);
                 {
-                    if (fprintf(totals, "%llu %016llx\n", static_cast<unsigned long long>(frames),
-                            static_cast<unsigned long long>(total)) < 0)
+                    if (fprintf(totals, "%llu %016llx %016llx\n", static_cast<unsigned long long>(frames),
+                            static_cast<unsigned long long>(total), static_cast<unsigned long long>(HostDigest())) < 0)
                         Refuse("hash totals write failed");
                     if (sidecar)
                         WriteBlocks(sidecar);

@@ -42,7 +42,12 @@ namespace netplay
         virtual uint64_t RepairedTotal() { return TotalHash(); }
     };
     inline constexpr uint64_t HashSeed = 0x6A09E667F3BCC909ull;
-    uint64_t Mix(uint64_t hash, uint64_t word);
+    inline uint64_t Mix(uint64_t hash, uint64_t word)
+    {
+        hash ^= word;
+        hash *= 0xD6E8FEB86659FD93ull;
+        return hash ^ (hash >> 29);
+    }
     uint64_t HashBytes(std::span<const uint8_t> bytes, uint64_t address, std::span<const Range> skips);
     // A checkpoint's total from its blocks, in order.
     uint64_t CombineBlocks(std::span<const Block> blocks);
