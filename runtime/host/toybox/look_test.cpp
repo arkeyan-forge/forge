@@ -166,13 +166,14 @@ int main()
     }
     SetCanvasHeight(720);
 
-    // The rail: its five pages under the game's name, above the profile at the bottom.
+    // The rail: its six pages under the game's name, above the profile at the bottom.
     CHECK(RailRowTop(0) >= RailPadTop + RailTitleHeight);
     CHECK(RailRowTop(int(Page::Count) - 1) + RailRowHeight + 16 <= CanvasHeight() - 64);
     CHECK(PageLeft > RailWidth && PageRight < CanvasWidth && FooterTop() + FooterHeight == CanvasHeight());
-    // LB / RB: Achievements, Settings, Controls, round the end; the Toy Box (LB / RB are its seats) and Performance
-    // (over the game) are not pages of that cycle.
-    CHECK(PageStep(Page::Achievements, 1) == Page::Settings && PageStep(Page::Settings, 1) == Page::Controls);
+    // LB / RB: Achievements, Settings, Extras, Controls, round the end; the Toy Box (LB / RB are its seats) and
+    // Performance (over the game) are not pages of that cycle.
+    CHECK(PageStep(Page::Achievements, 1) == Page::Settings && PageStep(Page::Settings, 1) == Page::Extras);
+    CHECK(PageStep(Page::Extras, 1) == Page::Controls && PageStep(Page::Controls, -1) == Page::Extras);
     CHECK(PageStep(Page::Controls, 1) == Page::Achievements && PageStep(Page::Achievements, -1) == Page::Controls);
     CHECK(PageStep(Page::ToyBox, 1) == Page::Settings);
 
