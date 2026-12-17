@@ -57,7 +57,7 @@ namespace netplay
             case PacketType::Pong:
             case PacketType::Ready:
             case PacketType::Refused: return 8;
-            case PacketType::Frames: return count <= MaxFramesInFlight ? 34 + size_t(count) * 29 : 0;
+            case PacketType::Frames: return count <= MaxFramesInFlight ? 42 + size_t(count) * 29 : 0;
             case PacketType::End: return 25;
             case PacketType::Event: return 26 + (dump ? 1024 : 0);
             case PacketType::BlockList:
@@ -355,6 +355,7 @@ namespace netplay
             }
             out.Number(packet.hashFrame, 8);
             out.Number(packet.hash, 8);
+            out.Number(packet.digest, 8);
             out.Number(packet.eventAck, 8);
             out.Number(uint8_t(packet.menuOpen | packet.pace << 1), 1);
             out.Number(packet.value, 8);
@@ -501,6 +502,7 @@ namespace netplay
             }
             result.hashFrame = in.Number(8);
             result.hash = in.Number(8);
+            result.digest = in.Number(8);
             result.eventAck = in.Number(8);
             if (bytes[in.at] > 5) // the menu flag, then the sender's pace check (0 to 2)
                 return fail();

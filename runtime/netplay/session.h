@@ -127,10 +127,12 @@ namespace netplay
         uint64_t RoundTripMs() const;
         // A checkpoint in two steps, so that the game never holds for the other player's hash: PostHash at the
         // window's end sends ours (it rides on the inputs), CheckPostedHash a few frames later compares it with theirs,
-        // which has come by then, and repairs a difference (`repaired`). CheckHash does both at once.
-        bool PostHash(uint64_t frame, uint64_t hash);
+        // which has come by then, and repairs a difference (`repaired`). CheckHash does both at once. `digest` is the
+        // host-side state (threads, scheduler, clock, deliveries, kernel objects): no repair copies it, so a difference
+        // there ends the session, as does a memory difference at the checkpoint right after a repair.
+        bool PostHash(uint64_t frame, uint64_t hash, uint64_t digest = 0);
         bool CheckPostedHash(uint64_t frame, bool& repaired);
-        bool CheckHash(uint64_t frame, uint64_t hash);
+        bool CheckHash(uint64_t frame, uint64_t hash, uint64_t digest = 0);
         uint32_t Delay() const;
         SessionFailure Failure() const;
         uint64_t Dropped() const;
@@ -229,7 +231,8 @@ namespace netplay
         uint64_t m_reportedLost = 0;
         uint64_t m_sentLatest = UINT64_MAX - 1, m_sentHashFrame = 0, m_sentEventSequence = 0, m_ackSeen = 0;
         bool m_sentMenuOpen = false, m_peerStarted = false;
-        uint64_t m_hashFrame = 0, m_hash = 0, m_peerHashFrame = 0, m_peerHash = 0;
+        uint64_t m_hashFrame = 0, m_hash = 0, m_peerHashFrame = 0, m_peerHash = 0, m_digest = 0, m_peerDigest = 0;
+        bool m_justRepaired = false; // the last checkpoint compared was repaired
         uint64_t m_receivedSequence = 0, m_receivedMask = 0;
         SessionFailure m_failure{}, m_peerEnd{};
         std::jthread m_thread;

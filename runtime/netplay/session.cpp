@@ -608,7 +608,7 @@ namespace netplay
         ++m_next;
         return true;
     }
-    bool Session::PostHash(uint64_t frame, uint64_t hash)
+    bool Session::PostHash(uint64_t frame, uint64_t hash, uint64_t digest)
     {
         std::unique_lock lock(m_mutex);
         if (!frame || frame % 30 || frame != m_next || frame <= m_hashFrame)
@@ -618,6 +618,7 @@ namespace netplay
         }
         m_hashFrame = frame;
         m_hash = hash;
+        m_digest = digest;
         if (m_peerEnd.reason == EndReason::Desync && m_peerEnd.frame == frame)
             End(EndReason::Desync, frame, hash, m_peerEnd.remoteHash);
         m_changed.notify_all();
@@ -640,6 +641,14 @@ namespace netplay
             End(EndReason::Invalid);
             return false;
         }
+        if (m_peerDigest != m_digest || (m_peerHash != m_hash && m_justRepaired))
+        {
+            fprintf(stderr, "[netplay] %s at frame %llu: no repair\n",
+                m_peerDigest != m_digest ? "host-side state differs" : "memory differs again after a repair",
+                static_cast<unsigned long long>(frame));
+            End(EndReason::Desync, frame, m_hash, m_peerHash);
+            return false;
+        }
         if (m_peerHash != m_hash)
         {
             StartRepair();
@@ -647,14 +656,15 @@ namespace netplay
                 return false;
             repaired = true;
         }
+        m_justRepaired = repaired;
         m_goodHash = frame;
         ++m_goodChecks;
         return true;
     }
-    bool Session::CheckHash(uint64_t frame, uint64_t hash)
+    bool Session::CheckHash(uint64_t frame, uint64_t hash, uint64_t digest)
     {
         bool repaired = false;
-        return PostHash(frame, hash) && CheckPostedHash(frame, repaired);
+        return PostHash(frame, hash, digest) && CheckPostedHash(frame, repaired);
     }
     void Session::StartRepair()
     {
@@ -1110,6 +1120,7 @@ namespace netplay
             {
                 m_peerHashFrame = packet.hashFrame;
                 m_peerHash = packet.hash;
+                m_peerDigest = packet.digest;
             }
             break;
         case PacketType::Event:
@@ -1291,6 +1302,7 @@ namespace netplay
                     }
                     frames.hashFrame = m_hashFrame;
                     frames.hash = m_hash;
+                    frames.digest = m_digest;
                     frames.eventAck = m_receivedEvent;
                     frames.menuOpen = m_menuOpen;
                     frames.pace = uint8_t(m_localPace);

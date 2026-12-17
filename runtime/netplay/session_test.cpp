@@ -435,6 +435,63 @@ namespace
         }
     }
 
+    // What no repair can put back ends the session at once: a host-side state (digest) that differs, memory equal or not,
+    // and memory that differs again at the checkpoint after a repair. Neither game shows "Back in sync".
+    void UnrepairableDesync(bool digest, bool memoryToo)
+    {
+        using namespace netplay;
+        Link link;
+        Blocks hostBlocks(80), guestBlocks = hostBlocks;
+        auto host = Config(true), guest = Config(false);
+        std::atomic<uint64_t> time{ 2000 };
+        host.now = guest.now = [&] { return time.load(); };
+        host.timeoutMs = guest.timeoutMs = 100000;
+        host.blocks = &hostBlocks;
+        guest.blocks = &guestBlocks;
+        Session first(host, std::make_unique<Wire>(link, 0));
+        Session second(guest, std::make_unique<Wire>(link, 1));
+        Check(first.WaitReady() && second.WaitReady(), "unrepairable: ready");
+        uint64_t frame = 0;
+        // checkpoint: true when both sides passed it.
+        const auto checkpoint = [&](uint64_t guestDigest) {
+            std::array<bool, 2> passed{};
+            std::thread a([&] {
+                InputFrame pads;
+                for (uint64_t f = frame; f < frame + 30; ++f)
+                    Check(first.Exchange(f, Pad(f, 0), pads), "unrepairable: frames advance");
+                passed[0] = first.CheckHash(frame + 30, hostBlocks.TotalHash(), 5);
+            });
+            std::thread b([&] {
+                InputFrame pads;
+                for (uint64_t f = frame; f < frame + 30; ++f)
+                    Check(second.Exchange(f, Pad(f, 1), pads), "unrepairable: frames advance");
+                passed[1] = second.CheckHash(frame + 30, guestBlocks.TotalHash(), guestDigest);
+            });
+            a.join();
+            b.join();
+            frame += 30;
+            Check(passed[0] == passed[1], "unrepairable: both sides agree");
+            return passed[0];
+        };
+        if (memoryToo)
+            guestBlocks.bytes[3][0] ^= 0x80;
+        if (!digest)
+        {
+            Check(checkpoint(5), "unrepairable: the first difference is repaired");
+            Check(first.Stats().resyncs == 1 && hostBlocks.bytes == guestBlocks.bytes, "unrepairable: repaired once");
+            guestBlocks.bytes[7][0] ^= 0x80; // the same cause, still at work after the repair
+        }
+        Check(!checkpoint(digest ? 6 : 5), "unrepairable: the checkpoint fails");
+        for (auto* session : { &first, &second })
+        {
+            const auto failure = session->Failure();
+            Check(failure.reason == EndReason::Desync && failure.frame == frame && session->ContinuingSolo(),
+                "unrepairable: the session ends with a desync, both play on alone");
+            Check(session->Stats().resyncs == (digest ? 0u : 1u) && !session->Stats().repairing,
+                "unrepairable: no repair is tried");
+        }
+    }
+
     void OnlineMenuAndStats()
     {
         using namespace netplay;
@@ -1687,6 +1744,9 @@ int main()
     Repair(false, 1, false, false, 3, true);
     Repair(false, 64, false, false, 1, false, true);
     Repair(false, 2, false, false, 1, false, false, true);
+    UnrepairableDesync(true, false);
+    UnrepairableDesync(true, true);
+    UnrepairableDesync(false, true);
     std::string endpointHost;
     uint16_t port = 0;
     for (const auto text : { "127.0.0.1:47640", "[::1]:47640", "localhost:47640" })

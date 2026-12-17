@@ -1,6 +1,7 @@
 #include "netplay/delivery.h"
 #include "host/env.h"
 #include "netplay/clock.h"
+#include "netplay/state_hash.h"
 #include <string_view>
 
 namespace netplay
@@ -16,6 +17,14 @@ namespace netplay
             return Enabled() && value && std::string_view(value) == "frame";
         }();
         return frame;
+    }
+
+    uint64_t Deliveries::Digest(uint64_t hash)
+    {
+        std::lock_guard lock(m_mutex);
+        for (const uint64_t word : { uint64_t(m_started), m_granted, m_taken, m_done, m_remainder })
+            hash = Mix(hash, word);
+        return hash;
     }
 
     void Deliveries::Start()

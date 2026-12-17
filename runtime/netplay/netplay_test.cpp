@@ -393,6 +393,20 @@ namespace
         for (uint64_t i = 0; i < taken; ++i)
             audio.Done();
         Check(audio.WaitDone(granted, std::chrono::nanoseconds(0)), "flip released once all are done");
+        netplay::Deliveries same(48000, 256);
+        same.GrantSteps(4);
+        same.Start();
+        for (int i = 0; i < 8; ++i)
+            same.GrantSteps(1);
+        Check(same.Digest(1) != audio.Digest(1), "a delivery not taken changes the digest");
+        for (uint64_t i = 0; i < taken; ++i)
+        {
+            Check(same.TryTake(), "the same grants");
+            same.Done();
+        }
+        Check(same.Digest(1) == audio.Digest(1), "the same deliveries, the same digest");
+        same.GrantSteps(1);
+        Check(same.Digest(1) != audio.Digest(1), "a grant changes the digest");
         netplay::Deliveries vblanks(60, 1);
         vblanks.Start();
         Check(vblanks.Grant(2) == 2 && vblanks.GrantSteps(1) == 3, "vblanks per frame");

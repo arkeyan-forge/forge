@@ -116,6 +116,7 @@ namespace
         std::mutex lock; // guards stream and hostPath
 
         bool OnHost() const { return entry == nullptr; }
+        uint64_t Digest(uint64_t hash) const override { return netplay::Mix(netplay::Mix(hash, position), listed); }
 
         // Puts the temporary in place of the save (save_backup.h): synced, the previous version kept as a backup, then
         // renamed. The old save stays byte for byte as it was when anything fails, and the new one is kept aside.

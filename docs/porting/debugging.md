@@ -72,7 +72,7 @@ require `ARKEYAN_NETPLAY_DETERMINISTIC=1`. Instructions, isolation recipe and fo
 | `ARKEYAN_NETPLAY_DETERMINISTIC=1` | virtual frame time, 49.875 MHz per-thread timebase, time-stamp bundle updated on flips and frame-latched XAM pads; guest threads still run freely |
 | `ARKEYAN_NETPLAY_RECORD=<file>` | versioned little-endian pad recording, all XAM users and connection flags |
 | `ARKEYAN_NETPLAY_REPLAY=<file>` | pad replay instead of SDL / `ARKEYAN_PRESS*`; strict parser and game-id check; exclusive with record; EOF neutral with recorded connections, logged once |
-| `ARKEYAN_NETPLAY_HASH=<file>` | per-frame totals of allocated guest heaps and writable executable sections; at exit, a log line with the count and mean/max milliseconds |
+| `ARKEYAN_NETPLAY_HASH=<file>` | per-frame totals of allocated guest heaps and writable executable sections, then the host digest (threads, scheduler, clock, deliveries, kernel objects); at exit, a log line with the count and mean/max milliseconds |
 | `ARKEYAN_NETPLAY_HASH_BLOCKS=1` | address/heap/hash records in `<file>.blocks`; compare with `python3 -I tools/netplay/hash_diff.py <a> <b>` |
 | `ARKEYAN_NETPLAY_HASH_SKIP=<start>-<end>,...` | skip hex guest address ranges, end exclusive (e.g. `a0010000-a0020000`); invalid syntax refused |
 | `ARKEYAN_NETPLAY_HASH_EVERY=<n>` | hash only the frames that are a multiple of `n` (1 to 100000, default 1): a long replay at the game's own speed |
@@ -89,7 +89,7 @@ require `ARKEYAN_NETPLAY_DETERMINISTIC=1`. Instructions, isolation recipe and fo
 | `ARKEYAN_NETPLAY_PASSWORD=<text>` | optional shared password for nonce-derived SipHash-128 packet authentication |
 | `ARKEYAN_NETPLAY_DELAY=<frames>` | 1–8; host override wins, otherwise clamp(ceil(RTT / 2 / frame time) + 1, 1, 8) from five ping/pong probes |
 | `ARKEYAN_NETPLAY_CROSS_PLATFORM=1` | allow different OS/CPU identities only when both peers opt in; unverified |
-| `ARKEYAN_NETPLAY_TEST_DESYNC=<frame>` | with `ARKEYAN_NETPLAY_TEST=1` on both games: the guest flips one hashed byte at that 30-frame checkpoint, to test the repair of a short desync; [step 4](../runtime/host/netplay.md#step-4-repairing-a-short-desync) |
+| `ARKEYAN_NETPLAY_TEST_DESYNC=<frame>[:memory\|schedule\|clock]` | with `ARKEYAN_NETPLAY_TEST=1` on both games, at that 30-frame checkpoint on the guest: `memory` flips one hashed byte, to test the repair of a short desync ([step 4](../runtime/host/netplay.md#step-4-repairing-a-short-desync)); `schedule` and `clock` change the scheduler's queue or the clock, which must end the session ([the host-side state](../runtime/host/netplay.md#4-desyncs-input-delay-rollback)) |
 | `ARKEYAN_NETPLAY_TEST_NET=<spec>` | with `ARKEYAN_NETPLAY_TEST=1`: seeded send delay, jitter, loss, duplicates and timed cuts; set on both games for both directions; [testing a bad network](../runtime/host/netplay.md#testing-a-bad-network) |
 | `ARKEYAN_NETPLAY_LOCAL_PORT=<port>` | a joiner binds this UDP port first: the port its launcher punched through the router ([netplay](../runtime/host/netplay.md#step-6-a-quality-online-xbox-ssa)) |
 | `ARKEYAN_NETPLAY_PEER=<host:port>` | a host sends a one-byte knock to the joiner's public address every 100 ms until the joiner's first packet, so its own router lets the joiner in |
