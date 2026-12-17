@@ -7,9 +7,11 @@
 #     arkeyan_add_tests(ArkeyanSettingsTest ArkeyanPortalTest ...)   # tests that build by default and run without arguments
 #
 # Options: -DARKEYAN_WERROR=ON (tools/ci/run.sh), -DARKEYAN_SANITIZE=address|thread|undefined (debug runs, never in a
-# kit), -DARKEYAN_FUZZ=ON (the fuzz job of tools/ci/run.sh, Clang only, never in a kit).
+# kit), -DARKEYAN_FUZZ=ON (the fuzz job of tools/ci/run.sh, Clang only, never in a kit),
+# -DARKEYAN_COVERAGE=ON (Clang source-based coverage, tools/ci/run.sh --only coverage, never in a kit).
 
 option(ARKEYAN_WERROR "Treat warnings as errors in our targets" OFF)
+option(ARKEYAN_COVERAGE "Clang source-based coverage for our targets" OFF)
 set(ARKEYAN_SANITIZE "" CACHE STRING "Sanitizer for our targets: address, thread, undefined or empty")
 option(ARKEYAN_FUZZ "Build the fuzz targets with libFuzzer, AddressSanitizer and UndefinedBehaviorSanitizer" OFF)
 set(ARKEYAN_FUZZ_SECONDS 60 CACHE STRING "How long each fuzz test runs with ARKEYAN_FUZZ")
@@ -53,6 +55,10 @@ function(arkeyan_quality target)
         if(ARKEYAN_SANITIZE)
             target_compile_options(${target} PRIVATE -fsanitize=${ARKEYAN_SANITIZE} -fno-omit-frame-pointer)
             target_link_options(${target} PRIVATE -fsanitize=${ARKEYAN_SANITIZE})
+        endif()
+        if(ARKEYAN_COVERAGE AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+            target_compile_options(${target} PRIVATE -fprofile-instr-generate -fcoverage-mapping)
+            target_link_options(${target} PRIVATE -fprofile-instr-generate)
         endif()
     endif()
 endfunction()

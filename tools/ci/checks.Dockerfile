@@ -11,7 +11,7 @@ ARG TARGETARCH
 RUN if [ "$TARGETARCH" = amd64 ]; then dpkg --add-architecture i386; wine="wine wine64 xvfb xauth"; fi && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
-        ninja-build ccache cmake clang clang-tidy libclang-rt-18-dev git python3 python3-pip rsync curl xz-utils ca-certificates \
+        ninja-build ccache cmake clang clang-tidy libclang-rt-18-dev llvm git python3 python3-pip rsync curl xz-utils ca-certificates \
         libusb-1.0-0-dev zlib1g-dev libvulkan-dev libx11-dev ${wine:-} && \
     rm -rf /var/lib/apt/lists/* && \
     pip3 install --no-cache-dir --break-system-packages clang-format==$CLANG_FORMAT
