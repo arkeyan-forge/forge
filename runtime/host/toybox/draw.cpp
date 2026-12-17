@@ -366,10 +366,14 @@ namespace toybox
                 std::max(radius - inset, 0.0f), alpha);
         }
 
+        bool g_railFocus; // the rail has the pad's focus (DrawRail): the page shows no ring and the rail's hints
+
         // Focus, the one style of every screen: a ring 2 px wide in the game's accent on the element's own edge (look.h),
         // as the launcher's. The pointer's hover is a thin grey line just outside it.
         void FocusRing(ImVec2 min, ImVec2 max, float radius, uint32_t rgb = 0)
         {
+            if (g_railFocus)
+                return;
             RoundFrame(min, max, rgb != 0 ? rgb : Look::FocusRing, radius, 2);
         }
 
@@ -1235,8 +1239,10 @@ namespace toybox
         }
 
         // The hints of a page beside the rail: a bar along its bottom, under a line, from its left (the launcher's).
-        void PageFooter(const std::vector<HintItem>& hints)
+        void PageFooter(const std::vector<HintItem>& pageHints)
         {
+            const std::vector<HintItem> railHints = { { 'A', L("Open", "Ouvrir") }, { 'B', L("Back", "Retour") } };
+            const std::vector<HintItem>& hints = g_railFocus ? railHints : pageHints;
             Fill(ImVec2(look::PageLeft, look::FooterTop()), ImVec2(look::PageRight, look::FooterTop() + 1),
                 Look::Hairline);
             const float centerY = look::FooterTop() + look::FooterHeight / 2;
@@ -1384,9 +1390,12 @@ namespace toybox
                     Fit(g_bold, 15, labels[i], b.x - a.x - 54));
                 if (page == Page::Performance && gamemenu::Current().debugScreen)
                     Disc(ImVec2(b.x - 14, cy), 8, Look::Accent);
+                if (model.railFocus && model.railRow == i)
+                    FocusRing(a, b, Radius::Control);
                 AddHit(a, b, [&model, page] { model.OpenPage(page); });
                 g_hits.back().target = "rail=" + std::to_string(i);
             }
+            g_railFocus = model.railFocus; // after the rail's own ring: the page drawn next hides its own
             // The profile at the bottom.
             const float cy = CanvasHeight() - 28 - 18;
             Avatar(ImVec2(x + 12 + 14, cy), 28);
@@ -5296,6 +5305,7 @@ namespace toybox
         ImGuiIO& io = ImGui::GetIO();
         SetScale(scale);
         io.DisplayFramebufferScale = ImVec2(scale, scale);
+        io.DisplaySize = ImVec2(CanvasWidth, CanvasHeight()); // the window's shape: past 16:9 the canvas is taller
         // Scaled up, lines (the icons) get a one-pixel antialiased edge: ImGui's line texture is sampled at the nearest
         // texel here, which leaves them jagged.
         ImGui::GetStyle().AntiAliasedLinesUseTex = scale == 1;
@@ -5307,6 +5317,7 @@ namespace toybox
         imgui_software::NewFrame();
         g_draw = ImGui::GetBackgroundDrawList();
         g_draw->_FringeScale = 1 / scale; // the edge one target pixel wide, not one canvas pixel
+        g_railFocus = false; // DrawRail sets it, on the pages beside the rail
         g_hits.clear();
         g_drops.clear();
         if (g_drag.pressed && (!model.open || model.screen != Screen::Home || !model.dialogs.empty()))
@@ -5500,10 +5511,15 @@ namespace toybox
         {
             const Hit& hit = g_hits[size_t(i)];
             std::function<void()> action = button == 3 ? hit.right : twice && hit.twice ? hit.twice : hit.left;
+            // A click on the page takes the focus back from the rail; a click on a hint is the button it shows.
+            const bool rail = std::exchange(model.railFocus, false);
             if (action)
                 action();
             if (const Command command = std::exchange(g_hintCommand, Command::None); command != Command::None)
+            {
+                model.railFocus = rail;
                 model.Run(command);
+            }
             model.Touch();
             return;
         }

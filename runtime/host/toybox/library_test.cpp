@@ -39,6 +39,15 @@ namespace
         event.key.down = down;
         ToyboxHandleEvent(event);
     }
+
+    void Press(SDL_Keycode key, int times = 1)
+    {
+        for (int i = 0; i < times; i++)
+        {
+            Key(key, true);
+            Key(key, false);
+        }
+    }
 }
 
 // The host's game: this test's.
@@ -132,6 +141,58 @@ int main()
     ToyboxUpdate();
     CHECK(g_placed.size() == 1 && g_placed[0] == "figure.bin");
 
+    // Left from the page's leftmost element is the rail; Back there gives the focus back without closing.
+    Key(SDLK_LEFT, true);
+    Key(SDLK_LEFT, false);
+    Key(SDLK_ESCAPE, true);
+    Key(SDLK_ESCAPE, false);
+    CHECK(ToyboxOverlayOpen());
+
+    // The same from the first seat (Up from the empty state): Left past it is the rail, not a stop.
+    Press(SDLK_UP);
+    Press(SDLK_LEFT, 4);
+    Press(SDLK_ESCAPE);
+    CHECK(ToyboxOverlayOpen());
+
+    // The rail opens Controls, Settings and Achievements (B there would close: the panel did not open them), and Left
+    // from each page's first element comes back to the rail.
+    Press(SDLK_LEFT);
+    Press(SDLK_DOWN, 3);
+    Press(SDLK_RETURN); // Controls
+    Press(SDLK_LEFT);
+    Press(SDLK_ESCAPE);
+    CHECK(ToyboxOverlayOpen());
+    Press(SDLK_LEFT);
+    Press(SDLK_UP);
+    Press(SDLK_RETURN); // Settings: its first row (Commands) has no value to change
+    Press(SDLK_LEFT);
+    Press(SDLK_ESCAPE);
+    CHECK(ToyboxOverlayOpen());
+    Press(SDLK_LEFT);
+    Press(SDLK_UP);
+    Press(SDLK_RETURN); // Achievements
+    Press(SDLK_LEFT);
+    Press(SDLK_ESCAPE);
+    CHECK(ToyboxOverlayOpen());
+    Press(SDLK_LEFT);
+    Press(SDLK_UP);
+    Press(SDLK_RETURN); // back to the Toy Box
+
+    // Down to Performance (the fifth row) and A: the debug screen goes on over the game, the Toy Box closes.
+    Key(SDLK_LEFT, true);
+    Key(SDLK_LEFT, false);
+    for (int i = 0; i < 4; i++)
+    {
+        Key(SDLK_DOWN, true);
+        Key(SDLK_DOWN, false);
+    }
+    Key(SDLK_RETURN, true);
+    Key(SDLK_RETURN, false);
+    CHECK(!ToyboxOverlayOpen());
+
+    Key(SDLK_F6, true);
+    Key(SDLK_F6, false);
+    CHECK(ToyboxOverlayOpen());
     Key(SDLK_ESCAPE, true);
     Key(SDLK_ESCAPE, false);
     CHECK(!ToyboxOverlayOpen());

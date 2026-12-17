@@ -420,6 +420,7 @@ namespace toybox
     {
         // A page reached from the panel (or from another page that was) comes back to the panel with B.
         bool back = screen == Screen::Menu || fromMenu;
+        railFocus = false;
         dialogs.clear();
         waiting = Waiting::None;
         switch (page)
@@ -460,6 +461,26 @@ namespace toybox
         }
         fromMenu = back;
         m_dirty = true;
+    }
+
+    void Model::FocusRail()
+    {
+        railFocus = true;
+        railRow = int(CurrentPage());
+        m_dirty = true;
+    }
+
+    void Model::RunRail(Command command)
+    {
+        switch (command)
+        {
+        case Command::Up: railRow = std::max(railRow - 1, 0); break;
+        case Command::Down: railRow = std::min(railRow + 1, int(look::Page::Count) - 1); break;
+        case Command::Accept: OpenPage(look::Page(railRow)); break;
+        case Command::Right:
+        case Command::Back: railFocus = false; break;
+        default: break;
+        }
     }
 
     void Model::Leave()
@@ -715,6 +736,12 @@ namespace toybox
         case Command::Left:
         case Command::Right:
         case Command::Accept:
+            // Left on a row without a value to change goes into the rail.
+            if (command == Command::Left && SettingsRows()[size_t(settingsRow)].kind == MenuRow::Kind::Action)
+            {
+                FocusRail();
+                break;
+            }
             MenuStep(ShownSettings()[size_t(settingsRow)], command == Command::Left    ? -1
                                                            : command == Command::Right ? 1
                                                                                        : 0);
@@ -925,6 +952,8 @@ namespace toybox
         case Command::Left:
             if (achievementCursor % columns > 0)
                 move(achievementCursor - 1);
+            else
+                FocusRail();
             break;
         case Command::Right:
             if (achievementCursor % columns < columns - 1 && achievementCursor + 1 < count)
@@ -1083,7 +1112,11 @@ namespace toybox
         {
         case Command::Up: commandRow = (commandRow + lineCount - 1) % lineCount; break;
         case Command::Down: commandRow = (commandRow + 1) % lineCount; break;
-        case Command::Left: commandColumn = std::max(commandColumn - 1, 0); break;
+        case Command::Left:
+            if (commandColumn == 0)
+                FocusRail();
+            commandColumn = std::max(commandColumn - 1, 0);
+            break;
         case Command::Right: commandColumn = std::min(commandColumn + 1, ColumnCount - 1); break;
         case Command::Back: Leave(); break;
         case Command::PreviousSection:
