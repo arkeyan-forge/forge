@@ -147,6 +147,22 @@ namespace
 
     [[noreturn]] void Fail(const std::string& message) { throw Failure{ message }; }
 
+    // A compile whose compiler Windows could not start (CompilerDidNotStart): Compile fetches the compiler again.
+    struct CompilerNotStarted : Failure
+    {};
+
+    std::string CompileFailure(const std::string& file, int result)
+    {
+        if (CompilerDidNotStart(result))
+        {
+            char code[16];
+            snprintf(code, sizeof code, "0x%08X", unsigned(result));
+            return std::string("the compiler cannot start (") + code +
+                   "): one of its files is missing or blocked by an antivirus";
+        }
+        return "compiling " + file + " failed (exit code " + std::to_string(result) + ")";
+    }
+
     // Moves a freshly written file or folder into place. On Windows an antivirus (Defender) opens new files to scan them,
     // and a rename of a folder whose files are open fails with "Access is denied" until it lets go: try again for about
     // ten seconds, then copy and delete instead (a tester's compiler extraction, 2026-11-12).
@@ -272,7 +288,7 @@ namespace
         bool cross = false; // a Windows kit driven from another OS (a developer check)
         bool moviesShort = false; // the movie pass ended short and the game allows it: installed, but not stamped
         std::unique_ptr<BackgroundTask> toolchainTask; // the compiler's download, which Compile waits for
-        fs::path toolchainRoot; // written by toolchainTask, read after it is waited for
+        fs::path toolchainRoot; // the downloaded compiler; written by toolchainTask, read after it is waited for
         std::string compilerVersion; // in every compile key (CompilerVersion)
     };
 
@@ -499,7 +515,10 @@ namespace
                 cache = build.work / "toolchains";
         }
         if (ToolchainReady(cache / Compiler.folder))
-            return UseToolchain(build, cache / Compiler.folder);
+        {
+            build.toolchainRoot = cache / Compiler.folder;
+            return UseToolchain(build, build.toolchainRoot);
+        }
         Log("downloading " + std::string(Compiler.name) + " beside the next steps");
         build.toolchainTask = std::make_unique<BackgroundTask>([&build, cache, logs = build.work / "logs"](
                                                                    const std::atomic<bool>& stop) {
@@ -1426,10 +1445,8 @@ namespace
     // with other headers. All decided by content, never by file times (a copied or restored file keeps an old one): the
     // source, the command line with the kit's folder written as <kit>, the compiler's version, and a digest of the ppc/
     // headers and of the kit's include/ (an update unpacks the kit in a new folder, and its headers are mostly the same).
-    void Compile(Build& build)
+    void CompileFiles(Build& build)
     {
-        Step("compile", "Compiling the game");
-        WaitForToolchain(build);
         fs::path ppc = build.work / "ppc";
         fs::path obj = build.work / "obj";
         fs::create_directories(obj);
@@ -1548,7 +1565,9 @@ namespace
             if (result != 0)
             {
                 LogTail(run.log, 30);
-                Fail("compiling ppc_recomp_shared.h failed (exit code " + std::to_string(result) + ")");
+                if (CompilerDidNotStart(result))
+                    throw CompilerNotStarted{ { CompileFailure("ppc_recomp_shared.h", result) } };
+                Fail(CompileFailure("ppc_recomp_shared.h", result));
             }
             std::error_code error;
             fs::remove(run.log, error);
@@ -1562,6 +1581,7 @@ namespace
         std::atomic<size_t> next = 0;
         std::atomic<size_t> finished = done;
         std::atomic<bool> failed = false;
+        bool notStarted = false;
         std::string failure;
         std::mutex failureMutex;
         std::vector<std::thread> threads;
@@ -1596,8 +1616,8 @@ namespace
                             if (!failed.exchange(true))
                             {
                                 LogTail(run.log, 30);
-                                failure = "compiling " + Slashes(job.source.filename()) + " failed (exit code " +
-                                          std::to_string(result) + ")";
+                                notStarted = CompilerDidNotStart(result);
+                                failure = CompileFailure(Slashes(job.source.filename()), result);
                             }
                             return;
                         }
@@ -1627,8 +1647,36 @@ namespace
         std::error_code error;
         fs::remove(obj / "shader_cache_literals.cpp", error);
         fs::remove(build.work / pch, error); // about 50 MB, made again for the next compile that needs it
+        if (notStarted)
+            throw CompilerNotStarted{ { failure } };
         if (failed)
             Fail(failure);
+    }
+
+    void Compile(Build& build)
+    {
+        Step("compile", "Compiling the game");
+        WaitForToolchain(build);
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+        // An antivirus that quarantined part of the downloaded compiler leaves it unable to start, on every retry,
+        // while its --version check still passes: fetch it again once. A compiler given with --toolchain is left alone.
+        try
+        {
+            return CompileFiles(build);
+        }
+        catch (const CompilerNotStarted& problem)
+        {
+            if (build.toolchainRoot.empty())
+                throw;
+            Log(problem.message + "; downloading the compiler again");
+            std::error_code error;
+            fs::remove(build.toolchainRoot / "ssabuild-ready.txt", error);
+            std::atomic<bool> stop = false;
+            build.toolchainRoot = DownloadToolchain(build.work / "logs", build.toolchainRoot.parent_path(), stop);
+            UseToolchain(build, build.toolchainRoot);
+        }
+#endif
+        CompileFiles(build);
     }
 
     void CopyTree(const fs::path& from, const fs::path& to)

@@ -212,6 +212,15 @@ int main(int argc, char** argv)
         CHECK(!FileLock().Acquire(root / "missing" / "compiler.lock", [] { return false; }));
     }
 
+    // Windows' codes for a program it could not start, as a process exit code; a compile error is not one.
+    CHECK(CompilerDidNotStart(-1073741515)); // 0xC0000135, a DLL not found
+    CHECK(CompilerDidNotStart(int(0xC0000142u)));
+    CHECK(CompilerDidNotStart(int(0xC000007Bu)));
+    CHECK(!CompilerDidNotStart(0));
+    CHECK(!CompilerDidNotStart(1));
+    CHECK(!CompilerDidNotStart(-1));
+    CHECK(!CompilerDidNotStart(int(0xC0000005u))); // a crash of the compiler itself
+
     // The real compiler archive, when given (ARKEYAN_LLVM_ZIP): extracted, with its compiler present.
     if (const char* real = arkeyanenv::Get("ARKEYAN_LLVM_ZIP"))
     {

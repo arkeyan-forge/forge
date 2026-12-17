@@ -312,6 +312,13 @@ The extracted folder (and the finished download) is moved into place by `MoveInt
 scanning the new files makes Windows refuse the rename ("Access is denied", a tester's Trap Team install, 2026-11-12), so it
 tries again for about ten seconds, then copies and deletes; if that fails too, the install stops with "another program,
 often the antivirus, keeps its files open; press Retry in a minute" [?] (not reproduced on a Windows PC yet).
+An antivirus may also quarantine some of the compiler's files after the extraction: its `--version` check still passes,
+but the compile ends with a Windows start-failure code (`0xC0000135` DLL not found, `0xC0000142`, `0xC000007B`) on every
+retry (a tester's PC, 2026-12-17; deleting the folder fixed it). `Compile` takes such a code as a broken compiler, not a
+compile error: it downloads and extracts the compiler again once (under the same lock) and compiles again; a second
+failure stops with "the compiler cannot start (<code>): one of its files is missing or blocked by an antivirus". A
+compiler given with `--toolchain` is never fetched again. [V] `ArkeyanToolchainFetchTest` (`CompilerDidNotStart`); the
+repair itself is not run on a Windows PC yet [?].
 
 ## Linux: the compiler
 

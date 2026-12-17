@@ -435,3 +435,9 @@ void FileLock::Release()
     fd_ = -1;
 #endif
 }
+
+bool CompilerDidNotStart(int exitCode)
+{
+    const uint32_t code = uint32_t(exitCode);
+    return code == 0xC0000135u || code == 0xC0000142u || code == 0xC000007Bu;
+}
