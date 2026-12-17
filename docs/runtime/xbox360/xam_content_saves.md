@@ -64,5 +64,6 @@ The save manager singleton and its state machine are in [lux/boot_saves.md](../.
 1. The overlapped completion must exist for **every** XAM call that takes one, even synchronous ones.
 2. `XamContentCreateEx` runs on the title's thread; the APC for the completion routine is queued on **that** thread.
 3. Two games sharing one save folder collide: the multi-game plan wants a per-title-ID folder (architecture step 5).
-4. A save file's bytes go to `<file>.savetmp` and replace the file only when its handle closes (`savebackup::CommitFile`):
+4. A save file's bytes go to `<file>.<pid>.<n>.savetmp` (`savebackup::CreateTemp`) and replace the file only when its
+   handle closes (`savebackup::CommitFile`):
    `std::_Exit` while the game saves keeps the previous file whole and drops the one being written.

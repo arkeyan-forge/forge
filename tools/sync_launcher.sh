@@ -22,7 +22,7 @@ for f in xenos_texture alchemy_archive lux_images game_art game_text disc_langua
     pairs+=("runtime/host/art/$f.h:src/shared/art/$f.h" "runtime/host/art/$f.cpp:src/shared/art/$f.cpp")
 done
 pairs+=("runtime/host/dir_list.h:src/shared/dir_list.h" "runtime/host/env.h:src/shared/env.h")
-pairs+=("runtime/host/pad_key.h:src/shared/pad_key.h")
+pairs+=("runtime/host/pad_key.h:src/shared/pad_key.h" "runtime/host/cheats.h:src/shared/cheats.h")
 # The Wii disc readers (Racing's disc check and logo).
 for f in disc/rvz disc/sha1 disc/wii_disc wii/gx_texture; do
     pairs+=("runtime/$f.h:src/shared/$f.h" "runtime/$f.cpp:src/shared/$f.cpp")

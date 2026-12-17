@@ -63,8 +63,9 @@ Toy Box (game, 1280x720; 0.9.0: beside the rail)          Collection (Arkeyan La
 **The 0.9.0 look** (2026-11-06; [ingame_ui.md](ingame_ui.md)): the Toy Box is the first page beside the F3 menu's rail
 (Toy Box, Achievements, Settings, Controls, Performance; [gamemenu.md](gamemenu.md)), in Arkeyan Launcher's greys with the game's
 colour as the accent; six columns of cards. Every behaviour, key and row below is unchanged; B goes back to the F3 panel when
-the panel opened the Toy Box, and closes it otherwise (F6, View + Y, the game's prompt). The rail's rows are click targets;
-the pad reaches the other pages through the panel (LB / RB stay the seats here).
+the panel opened the Toy Box, and closes it otherwise (F6, View + Y, the game's prompt). The rail's rows are click targets,
+and Left from the first seat, the first column of the grid, the search field or the empty state's choices puts the pad's focus
+on the rail ([gamemenu.md](gamemenu.md)); LB / RB stay the seats here.
 
 - **The seats are on top** in both apps, one tile per seat of the game (catalogue `games[].seats`): the seat's name, the
   figure's picture, its name and level for this game; empty: a `+` and "Empty", "A: choose" / "Choose".
@@ -410,6 +411,8 @@ in My Skylanders ([portal.md](portal.md#copies-of-real-toys-portal-keep_real_cop
   time; `realcopy::Differences`), the one placed last focused (the toy when a date is missing). The side not kept is backed up (the
   last 5, Restore in the sheet). B or closing the Toy Box leaves the toy waiting; the question comes back the next time
   the Toy Box opens.
+- **The setting off**: a real toy's seat options (X, or a right click) say that turning the setting on
+  lets the toy's stats be changed here (`realcopy::EditHint`, Arkeyan Launcher issue #685).
 - **A save that did not reach the toy** (refused, or read back different): "Saved in My Skylanders. The toy is updated
   the next time it is placed.", over the game; the game goes on. `ArkeyanToyboxRealCopyTest` checks the focus, the
   order of the questions and the notice; `ArkeyanCollectionTest` an edit reaching the toy and the swapper's card.
@@ -546,6 +549,10 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
 - **Button pictures**: the second gamepad's while it drives it (`glyphs::SetMenuPad`); the game's own keep the last
   device used.
 - Scripts: `ARKEYAN_TOYBOX_SCRIPT`'s `pad2=` presses the other player's pad as `pad=` presses the first gamepad.
+- **Players 3 and 4** (a game whose adapter says it takes four, `game::Adapter::LocalPlayers`: Spyro's Adventure with
+  `ARKEYAN_SSA_PLAYERS=4`): two more seats like Player 2's, after it ("needs a 3rd controller" while there is none).
+  Their own gamepads open and drive the Toy Box and the wheel on their seat, as Player 2's does, and the game asking
+  them for a figure opens it on their seat.
 
 ### Navigation (2026-11-02, the owner's Xbox-style spec)
 
@@ -571,7 +578,9 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
   d-pad, Space does not accept again as A, and typed letters (W, X, C, V...) are not the stick or a button. A key pressed there
   stays away from the game until it is released, even once the overlay closed (Escape closing the Toy Box gives the game no
   Back); a key held before it opened stays the game's (Backspace held for the wheel: its release swaps). `toybox::KeyMask`
-  (`runtime/host/toybox/key_mask.h`, checked by `ArkeyanToyboxKeyMaskTest`), applied by `ToyboxKeyboardState`.
+  (`runtime/host/toybox/key_mask.h`, checked by `ArkeyanToyboxKeyMaskTest`), applied by `ToyboxKeyboardState`. The key is
+  taken at its key event (`KeyMask::Take` in `ToyboxHandleEvent`), since the events run before the keyboard is read: the
+  press that closes the overlay is otherwise first seen closed (#546).
 - **Buttons whole**: "+ Add" and "Manage" are as wide as their longer label in the game's language; the seats share the rest
   (five in Trap Team: a smaller picture). **Two seat rows** (launcher #190) when the widest seat label would be cut on one
   (SuperChargers, Imaginators; a long French label too): the players' seats first (players and vehicles), then the
@@ -584,8 +593,9 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
   places follow the 0.9.0 layout, six columns); the before/after screens in English and French: `private/toybox-pass/`
   (`INDEX.md`, not in git); the 0.9.0 screens: `private/runs/overlay/` (not in git).
 - **The Toy Box's keys are editable** (F3 > Commands, and Arkeyan Launcher's key page): `[input] key_toybox` (F6; while it is not set Tab
-  also opens it, tap, and opens the wheel, hold; once set, that key does both), `key_toybox_add` (F7), `key_toybox_clear` (F8), every
-  game (`ToyboxSetKeys`, `PortalSetHotkeys`).
+  also opens it, tap, and opens the wheel, hold; once set, that key does both), `key_toybox_add` (F7), `key_toybox_clear` (F8),
+  `key_toybox_takeoff` (F9: takes only the keyboard player's Skylander off, `Model::TakeOff` on their `p1`/`p2` seat;
+  the other figures, real figures and an empty seat are left alone), every game (`ToyboxSetKeys`, `PortalSetHotkeys`).
 
 The pad shortcuts are editable in **F3 > Commands** too: `[input] pad_wheel=back`,
 `pad_toybox=back+y`, `pad_menu=back+start` are the defaults. Each uses physical buttons, so a game's
@@ -596,8 +606,9 @@ its unused tap is returned on release; the second stays hidden while the first i
 shortcut consumes the tap. The Toy Box combination closes it too; the F3 combination closes a menu
 screen. Y and Start still do their usual jobs inside the Toy Box.
 
-`[input] pad_toybox_add` and `pad_toybox_clear` are two more combinations, `none` (not bound) by default:
-they place the folder's next figure and clear the portal, as F7 and F8 do, only while the game plays (never
+`[input] pad_toybox_add`, `pad_toybox_clear` and `pad_toybox_takeoff` are three more combinations, `none` (not bound)
+by default: they place the folder's next figure, clear the portal and take off the pressing pad's player's Skylander,
+as F7, F8 and F9 do, only while the game plays (never
 with the wheel or an overlay open). An unbound shortcut reserves no button. In F3 > Commands, pressing the
 same button twice unbinds one of them.
 
@@ -741,6 +752,22 @@ health: pick another one." / "Eruptor n'a plus de vie : choisis-en un autre." (5
 When the game asks for a figure (`[portal] toybox_auto_open`, on by default, emulated portal only) the Toy Box opens on
 that player's seat and closes when the prompt goes away. Delete (or X, then A) takes a figure off a seat, Delete on a
 card takes that figure off its seat, the Figure page has a "Take off" line. [portal.md](portal.md).
+
+### Pause
+
+Offline, the Toy Box drawn over the game pauses it while the player picks a figure (opened with a key, a pad combination
+or touch), always, with no setting; closing it resumes the game. It does not pause while the game asks for a figure
+(its "place a Skylander" prompt, whoever opened the Toy Box): the game is already waiting, its portal sounds go on, and
+in co-op the other player keeps playing. Online never pauses, nor do the F3 menu's pages or the launcher's Toy Box
+window (the link). A figure put on the Skylander seat of the player who opened it (the prompt's player when the prompt
+opened it) closes it (`puton::Closes`, `Model::ownSeat`); a vehicle, trap, magic item or the other player's seat leaves
+it open.
+
+`host/pause.h`: the host loop sets the pause each frame (`ToyboxPausesGame()`). While it is set, the interrupt thread
+delivers no vertical blank (graphics interrupts still go through), the audio driver calls no client and outputs
+silence, and the guest's clocks stand still: `ppc_mftb`, `KeQuerySystemTime` and the timestamp bundle read the raw time
+less the time spent paused (`hostpause::Clock`, `ArkeyanPauseTest`), so the first frame after a resume sees no long
+step. The log says `[pause] the game is paused` and `[pause] the game resumes`.
 
 ### Swapping without an empty portal (0.9.6, issue #40)
 

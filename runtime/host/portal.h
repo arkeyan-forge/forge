@@ -97,7 +97,11 @@ std::array<uint8_t, PortalSlotCount> PortalOnlinePlayers();
 bool PortalPrepareOnline(bool host, const netplay::PortalEvent& event);
 bool PortalApplyOnline(const netplay::FrameEvents& events);
 void PortalFinishOnline();
-void PortalPeerLeft();
+// The guest's own figures at a hash checkpoint: taken when its hash is posted, kept once both games matched there.
+void PortalCheckpoint(bool agreed);
+// The session ended and this game goes on alone; after a desync the guest's figures go back to the last agreed
+// checkpoint and the game's later writes stay in memory.
+void PortalPeerLeft(bool desync);
 
 // What the title saw of each slot, from the traffic (any portal, real or emulated): the status reports' presence and
 // the blocks it read or wrote since the toy arrived. The Toy Box uses it to tell when the title took a figure, and to
@@ -132,6 +136,11 @@ inline bool PortalLightOn(const PortalLightState& light) { return light.set && (
 // --portal-probe: looks for real portals on every transport (HID, USB), opens and queries each one, prints one JSON
 // object per line on stdout, then {"done":true,"count":N}. Returns the exit code (0). Contract: docs/runtime/host/portal_probe.md.
 int PortalProbeMain();
+// --portal-toys: the toys on a real portal while no game runs, for the launcher: JSON lines on stdout as toys are put on,
+// lifted and written, commands on stdin (`write <slot> <hex>`, `quit`). Contract: docs/runtime/host/portal_toys.md.
+int PortalToysMain();
+// `text` as a JSON string, quotes included (the --portal-probe and --portal-toys lines).
+std::string PortalJsonString(const std::string& text);
 
 // ARKEYAN_PORTAL_LOG=1 traces portal traffic and the title's own portal log.
 bool PortalLogEnabled();

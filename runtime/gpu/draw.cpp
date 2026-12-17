@@ -4,6 +4,7 @@
 #include "gpu/fsr/fsr.h"
 #include "gpu/heap_view.h"
 #include "gpu/constant_offsets.h"
+#include "gpu/pipeline_wait.h"
 #include "../platform/platform.h"
 #include "gpu/buffer_cache.h"
 #include "gpu/context.h"
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <condition_variable>
 #include <cstdio>
@@ -159,6 +161,7 @@ namespace
     {
         std::unique_ptr<RenderPipeline> pipeline; // nullptr if it could not be built
         bool ready = false;
+        bool background = false; // unlisted, built by BuildInBackground: draws wait for it within the frame's budget
     };
 
     struct DrawContext
@@ -839,7 +842,7 @@ namespace
     {
         std::ofstream file; // open for appending
         std::unordered_set<uint64_t>
-            listed; // key hashes in the baseline or the file (render thread only, after loading)
+            listed; // key hashes in the baseline or the file (under pipelineMutex after loading)
         std::vector<PipelineKey>
             keys; // to precompile: pipelines.bin's in the order the game first used them, then the baseline's
         std::atomic<size_t> next = 0; // next key a precompile thread takes
@@ -850,7 +853,8 @@ namespace
         uint64_t start = 0;
         std::mutex waitMutex; // one loading wait at a time
         // Draw-time costs: pipelines built at draw time (not listed), and draws that waited for a listed one.
-        uint32_t drawBuilds = 0, drawWaits = 0;
+        std::atomic<uint32_t> drawBuilds = 0;
+        uint32_t drawWaits = 0, drawSkips = 0;
         double drawBuildMs = 0, drawWaitMs = 0;
         std::atomic<bool> unsavedBuilds = false; // D3D12: pipelines built at draw time, not in pipelines.d3d12 yet
     } g_pipelineList;
@@ -947,54 +951,91 @@ namespace
         g_pipelineList.file.flush();
     }
 
-    // The object mask's pipelines are built on a thread of their own: a draw whose replay pipeline is not built yet is
-    // left out of the mask (its camera's motion, as before) rather than held up.
-    struct ObjectBuilds
+    // Pipelines no list holds (the game's new render states, the object mask's) are built on threads of their own: a
+    // draw whose pipeline is not built yet is skipped (or, for the mask, left out of it) rather than held up.
+    struct BackgroundBuilds
     {
+        struct Build
+        {
+            PipelineKey key;
+            bool drawn; // a draw's, added to pipelines.bin
+        };
         std::mutex mutex;
         std::condition_variable wake;
-        std::vector<PipelineKey> queue;
-        std::thread thread;
+        std::vector<Build> queue;
+        std::vector<std::thread> threads;
         bool stop = false;
-    } g_objectBuilds;
+    } g_backgroundBuilds;
+    constexpr size_t BackgroundBuildThreads = 2;
 
-    void BuildObjectPipelines()
+    // The draws of a frame wait at most this long in all (a 30 FPS frame has room for it), then skip.
+    gpu::PipelineWaitBudget g_pipelineWait(8'000'000);
+
+    void BuildPipelinesInBackground()
     {
         for (;;)
         {
-            PipelineKey key;
+            BackgroundBuilds::Build build;
             {
-                std::unique_lock lock(g_objectBuilds.mutex);
-                g_objectBuilds.wake.wait(lock, [] { return g_objectBuilds.stop || !g_objectBuilds.queue.empty(); });
-                if (g_objectBuilds.stop)
+                std::unique_lock lock(g_backgroundBuilds.mutex);
+                g_backgroundBuilds.wake.wait(
+                    lock, [] { return g_backgroundBuilds.stop || !g_backgroundBuilds.queue.empty(); });
+                if (g_backgroundBuilds.stop)
                     return;
-                key = g_objectBuilds.queue.back();
-                g_objectBuilds.queue.pop_back();
+                build = g_backgroundBuilds.queue.back();
+                g_backgroundBuilds.queue.pop_back();
             }
-            std::unique_ptr<RenderPipeline> pipeline = CreatePipeline(key);
+            uint64_t start = SDL_GetTicksNS();
+            std::unique_ptr<RenderPipeline> pipeline = CreatePipeline(build.key);
+            const uint64_t hash = XXH3_64bits(&build.key, sizeof(build.key));
             std::lock_guard lock(g_draw->pipelineMutex);
-            PipelineEntry& entry = g_draw->pipelines[XXH3_64bits(&key, sizeof(key))];
+            if (build.drawn)
+            {
+                double ms = (SDL_GetTicksNS() - start) / 1e6;
+                g_pipelineList.drawBuildMs += ms;
+                fprintf(stderr,
+                    "[gpu] pipeline built at draw time: %.1f ms (%u built at draw time, %.0f ms in all, %u draws "
+                    "skipped while building)\n",
+                    ms, ++g_pipelineList.drawBuilds, g_pipelineList.drawBuildMs, g_pipelineList.drawSkips);
+                if (pipeline != nullptr)
+                {
+                    AddToPipelineList(build.key, hash);
+                    g_pipelineList.unsavedBuilds = true;
+                }
+            }
+            PipelineEntry& entry = g_draw->pipelines[hash];
             entry.pipeline = std::move(pipeline);
             entry.ready = true;
+            g_draw->pipelineReady.notify_all();
         }
     }
 
-    void StopObjectBuilds()
+    void BuildInBackground(const PipelineKey& key, bool drawn)
+    {
+        std::lock_guard lock(g_backgroundBuilds.mutex);
+        g_backgroundBuilds.queue.push_back({ key, drawn });
+        if (g_backgroundBuilds.threads.size() < BackgroundBuildThreads)
+            g_backgroundBuilds.threads.emplace_back(BuildPipelinesInBackground);
+        g_backgroundBuilds.wake.notify_one();
+    }
+
+    void StopBackgroundBuilds()
     {
         {
-            std::lock_guard lock(g_objectBuilds.mutex);
-            g_objectBuilds.stop = true;
-            g_objectBuilds.queue.clear();
+            std::lock_guard lock(g_backgroundBuilds.mutex);
+            g_backgroundBuilds.stop = true;
+            g_backgroundBuilds.queue.clear();
         }
-        g_objectBuilds.wake.notify_all();
-        if (g_objectBuilds.thread.joinable())
-            g_objectBuilds.thread.join();
-        g_objectBuilds.stop = false;
+        g_backgroundBuilds.wake.notify_all();
+        for (std::thread& thread : g_backgroundBuilds.threads)
+            thread.join();
+        g_backgroundBuilds.threads.clear();
+        g_backgroundBuilds.stop = false;
     }
 
     void StopPrecompiling()
     {
-        StopObjectBuilds();
+        StopBackgroundBuilds();
         g_pipelineList.stop = true;
         for (std::thread& thread : g_pipelineList.threads)
             thread.join();
@@ -1066,38 +1107,34 @@ namespace
         uint64_t hash = XXH3_64bits(&key, sizeof(key));
         std::unique_lock lock(g_draw->pipelineMutex);
         auto [it, inserted] = g_draw->pipelines.try_emplace(hash);
-        PipelineEntry& entry = it->second;
-        uint64_t start = SDL_GetTicksNS();
-        if (!inserted)
+        PipelineEntry& entry = it->second; // references survive rehashing
+        if (inserted)
         {
-            // Listed: built, or being built by a precompile thread.
+            entry.background = true;
+            BuildInBackground(key, true);
+        }
+        if (entry.ready)
+            return entry.pipeline.get();
+        uint64_t start = SDL_GetTicksNS();
+        if (entry.background)
+        {
+            g_draw->pipelineReady.wait_for(
+                lock, std::chrono::nanoseconds(g_pipelineWait.Left()), [&] { return entry.ready; });
+            g_pipelineWait.Spend(SDL_GetTicksNS() - start);
             if (!entry.ready)
             {
-                g_draw->pipelineReady.wait(lock, [&] { return entry.ready; });
-                double ms = (SDL_GetTicksNS() - start) / 1e6;
-                g_pipelineList.drawWaits++;
-                g_pipelineList.drawWaitMs += ms;
-                fprintf(stderr, "[gpu] draw waited %.1f ms for a listed pipeline (%u waits, %.0f ms in all)\n", ms,
-                    g_pipelineList.drawWaits, g_pipelineList.drawWaitMs);
+                g_pipelineList.drawSkips++;
+                return nullptr;
             }
             return entry.pipeline.get();
         }
-        lock.unlock();
-        std::unique_ptr<RenderPipeline> pipeline = CreatePipeline(key);
+        // Listed: being built by a precompile thread.
+        g_draw->pipelineReady.wait(lock, [&] { return entry.ready; });
         double ms = (SDL_GetTicksNS() - start) / 1e6;
-        g_pipelineList.drawBuilds++;
-        g_pipelineList.drawBuildMs += ms;
-        fprintf(stderr, "[gpu] pipeline built at draw time: %.1f ms (%u built at draw time, %.0f ms in all)\n", ms,
-            g_pipelineList.drawBuilds, g_pipelineList.drawBuildMs);
-        if (pipeline != nullptr)
-        {
-            AddToPipelineList(key, hash);
-            g_pipelineList.unsavedBuilds = true;
-        }
-        lock.lock();
-        entry.pipeline = std::move(pipeline);
-        entry.ready = true;
-        g_draw->pipelineReady.notify_all();
+        g_pipelineList.drawWaits++;
+        g_pipelineList.drawWaitMs += ms;
+        fprintf(stderr, "[gpu] draw waited %.1f ms for a listed pipeline (%u waits, %.0f ms in all)\n", ms,
+            g_pipelineList.drawWaits, g_pipelineList.drawWaitMs);
         return entry.pipeline.get();
     }
 
@@ -1127,7 +1164,7 @@ namespace
         return key;
     }
 
-    // The replay pipeline when it is built; else asks for it (BuildObjectPipelines) and returns nullptr.
+    // The replay pipeline when it is built; else asks for it (BuildInBackground) and returns nullptr.
     RenderPipeline* ObjectPipeline(const gpu::DrawDesc& draw)
     {
         const PipelineKey key = ObjectKeyOf(draw);
@@ -1138,11 +1175,7 @@ namespace
             if (!inserted)
                 return it->second.ready ? it->second.pipeline.get() : nullptr;
         }
-        std::lock_guard lock(g_objectBuilds.mutex);
-        g_objectBuilds.queue.push_back(key);
-        if (!g_objectBuilds.thread.joinable())
-            g_objectBuilds.thread = std::thread(BuildObjectPipelines);
-        g_objectBuilds.wake.notify_one();
+        BuildInBackground(key, false);
         return nullptr;
     }
 
@@ -1397,6 +1430,7 @@ void gpu::detail::DrawFrameDone()
     g_objectReplays.clear();
     g_frameConstants.clear();
     g_lastConstantsId = 0;
+    g_pipelineWait.NewFrame();
     // ARKEYAN_RENDER_STATS=1: the deferred resolve copies, every 600 frames.
     static const bool statsOn = arkeyanenv::Get("ARKEYAN_RENDER_STATS") != nullptr;
     static uint32_t frames;
@@ -1464,7 +1498,7 @@ void gpu::WaitForPipelineList(const char* reason)
     {
         // One line per level load: the draw-time builds so far, so a tour counts them per level.
         fprintf(stderr, "[gpu] loading (%s): the %zu listed pipelines are built; %u built at draw time so far\n",
-            reason, count, g_pipelineList.drawBuilds);
+            reason, count, g_pipelineList.drawBuilds.load());
         return;
     }
 

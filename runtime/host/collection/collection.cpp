@@ -1,6 +1,7 @@
 #include "collection.h"
 #include "datadir.h"
 #include "json.h"
+#include "save_backup.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <atomic>
@@ -10,6 +11,7 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <tuple>
 #include <map>
 #include "../env.h"
 #ifdef _WIN32
@@ -22,6 +24,7 @@
 #include <process.h>
 #include <sys/stat.h>
 #include <windows.h>
+#undef ReplaceFile // savebackup::ReplaceFile, not the Win32 one
 #else
 #include <cerrno>
 #include <csignal>
@@ -207,11 +210,10 @@ namespace collection
             else
                 close(fd);
 #endif
-            std::error_code error;
-            if (written)
-                std::filesystem::rename(temporary, target, error);
-            if (!written || error)
+            // As a save: waits for a file an antivirus holds for a moment, instead of dropping the change.
+            if (!written || !savebackup::ReplaceFile(temporary, target))
             {
+                std::error_code error;
                 std::filesystem::remove(temporary, error);
                 return false;
             }
@@ -427,6 +429,15 @@ namespace collection
         return reading.seen != nullptr ? reading.seen->name : figure.toy->name;
     }
 
+    std::string CreationName(const Figure& figure)
+    {
+        if (figure.toy == nullptr || figure.toy->category != Category::CreationCrystal || !figure.label.empty() ||
+            figure.state != figures::AreaState::Valid)
+            return {};
+        std::string nickname = figures::NicknameUtf8(figure.stats);
+        return nickname.empty() ? std::string() : nickname + " (" + figure.DisplayName() + ")";
+    }
+
     bool Figure::IsSwapTop() const { return toy != nullptr && toy->category == Category::SwapTop; }
 
     bool Figure::IsSwapBottom() const { return toy != nullptr && toy->category == Category::SwapBottom; }
@@ -438,19 +449,14 @@ namespace collection
         return figures::IsVehicleType(figure.type) && figure.state == figures::AreaState::Valid;
     }
 
-    const char* VirtualToyText(const std::string& language)
+    std::string SignatureText(const Figure& figure, bool french)
     {
-        if (language == "fr")
-            return "Virtuel : un vrai jeu refuserait ce cristal";
-        if (language == "de")
-            return "Virtuell: Ein echtes Spiel würde diesen Kristall ablehnen";
-        if (language == "it")
-            return "Virtuale: un gioco vero rifiuterebbe questo cristallo";
-        if (language == "es")
-            return "Virtual: un juego real rechazaría este cristal";
-        if (language == "nl")
-            return "Virtueel: een echte game zou dit kristal weigeren";
-        return "Virtual: a real game would refuse this crystal";
+        if (!figures::NeedsFactorySignature(figure.type))
+            return {};
+        if (figure.missingSignature)
+            return french ? "Signature : aucune (un vrai jeu le refuserait)"
+                          : "Signature: none (a real game would refuse it)";
+        return french ? "Signature : d'usine" : "Signature: factory";
     }
 
     std::string BattleClassText(int battleClass, bool french)
@@ -489,8 +495,7 @@ namespace collection
             std::string text = BattleClassText(figure.battleClass, french);
             char level[32];
             snprintf(level, sizeof(level), french ? "Niveau %d" : "Level %d", figure.level);
-            std::string mark = figure.missingSignature ? (french ? "Virtuel · " : "Virtual · ") : "";
-            return mark + (text.empty() ? std::string("Imaginator") : text) + " · " + level;
+            return (text.empty() ? std::string("Imaginator") : text) + " · " + level;
         }
         if (figures::IsVehicleType(figure.type) && figure.state == figures::AreaState::Valid)
         {
@@ -711,6 +716,9 @@ namespace collection
         Figure figure;
         figure.type = figures::ToyType(tag);
         figure.variant = figures::Variant(tag);
+        char serial[9];
+        snprintf(serial, sizeof(serial), "%02x%02x%02x%02x", tag[0], tag[1], tag[2], tag[3]);
+        figure.serial = serial;
         figure.toy = catalogue.Find(figure.type);
         figure.variantInfo = catalogue.Describe(figure.toy, figure.variant);
         figure.state = figures::ReadStats(tag, figure.stats);
@@ -994,6 +1002,89 @@ namespace collection
         PruneBackups(path);
         figures::WriteStats(tag, stats);
         return SaveDump(path, tag) || Refuse(error, "cannot write the file");
+    }
+
+    namespace
+    {
+        int64_t BankGoldIn(const Json& index)
+        {
+            return std::clamp<int64_t>(index["bank"]["gold"].AsInt(), 0, MaxBankGold);
+        }
+
+        // The bank changed by `delta`, read and written at once; refused when collection.json cannot be read or the
+        // balance would leave 0..MaxBankGold.
+        bool ChangeBank(int64_t delta, std::string* error)
+        {
+            bool inRange = true;
+            const bool saved = UpdateIndex([&](Json& index) {
+                const int64_t gold = BankGoldIn(index) + delta;
+                inRange = gold >= 0 && gold <= MaxBankGold;
+                if (!inRange)
+                    return;
+                Json bank = index["bank"].IsObject() ? index["bank"] : Json::Object();
+                bank.Set("gold", gold);
+                index.Set("bank", std::move(bank));
+            });
+            if (!saved)
+                return Refuse(error, "cannot write collection.json");
+            return inRange || Refuse(error, "the bank cannot hold that");
+        }
+
+        // The figure whose gold moves: a readable toy with progress that no other process uses.
+        bool ReadForBank(const std::string& path, Figure& figure, std::string* error)
+        {
+            if (!Read(path, figure))
+                return Refuse(error, "not a figure dump");
+            if (!HasProgress(figure))
+                return Refuse(error, "this toy holds no gold");
+            if (figure.state == figures::AreaState::Damaged)
+                return Refuse(error, "damaged");
+            if (figure.lock.Busy())
+                return Refuse(error, "in use by " + figure.lock.game);
+            return true;
+        }
+    }
+
+    int BankGold() { return int(BankGoldIn(LoadJson(PathOf(IndexName)))); }
+
+    bool DepositGold(const std::string& path, int amount, std::string* error)
+    {
+        Figure figure;
+        if (!ReadForBank(path, figure, error))
+            return false;
+        if (amount <= 0 || amount > int(figure.stats.gold))
+            return Refuse(error, "out of range");
+        if (!ChangeBank(amount, error))
+            return false;
+        figures::FigureStats stats = figure.stats;
+        stats.gold = uint16_t(figure.stats.gold - amount);
+        if (WriteStats(path, stats, error))
+            return true;
+        ChangeBank(-int64_t(amount), nullptr);
+        return false;
+    }
+
+    bool WithdrawGold(const std::string& path, int amount, std::string* error)
+    {
+        Figure figure;
+        if (!ReadForBank(path, figure, error))
+            return false;
+        Json index;
+        if (!LoadIndexForWrite(PathOf(IndexName), index))
+            return Refuse(error, "cannot read collection.json");
+        if (amount <= 0 || amount > BankGoldIn(index) || amount > figures::MaxGold - int(figure.stats.gold))
+            return Refuse(error, "out of range");
+        FigureData before;
+        if (!LoadDump(path, before))
+            return Refuse(error, "not a figure dump");
+        figures::FigureStats stats = figure.stats;
+        stats.gold = uint16_t(figure.stats.gold + amount);
+        if (!WriteStats(path, stats, error))
+            return false;
+        if (ChangeBank(-int64_t(amount), error))
+            return true;
+        ReplaceDump(path, before);
+        return false;
     }
 
     bool SetTrapVillain(const std::string& path, uint8_t villain, bool evolved, std::string* error)
@@ -1391,10 +1482,12 @@ namespace collection
         if (Backup(path).empty())
             return Refuse(error, "cannot back up the dump first");
         PruneBackups(path);
-        // Sectors 1-15 hold the progress (encrypted; a zero block stays zero): cleared but for the trailers (keys).
-        for (size_t block = 4; block < FigureBlockCount; block++)
+        // Sectors 1-15 hold the progress (encrypted; a zero block stays zero): cleared but for the trailers (keys). A
+        // 2016 toy keeps its factory signature (blocks 2, 4, 34, 62) and blocks 5-6: without it the game refuses the toy.
+        bool signedToy = figures::NeedsFactorySignature(figures::ToyType(tag));
+        for (size_t block = signedToy ? 8 : 4; block < FigureBlockCount; block++)
         {
-            if (block % 4 != 3)
+            if (block % 4 != 3 && !(signedToy && (block == 34 || block == 62)))
                 memset(tag.data() + block * FigureBlockSize, 0, FigureBlockSize);
         }
         return SaveDump(path, tag) || Refuse(error, "cannot write the file");
@@ -1646,7 +1739,10 @@ namespace collection
     std::string CardName(const Card& card)
     {
         if (card.second == nullptr || !card.first->label.empty())
-            return card.first->DisplayName();
+        {
+            std::string creation = CreationName(*card.first);
+            return creation.empty() ? card.first->DisplayName() : creation;
+        }
         auto plain = [](std::string name) {
             for (const char* suffix : { " (top)", " (bottom)" })
             {
@@ -2197,6 +2293,15 @@ namespace collection
         return { path, RealSide::Same, copy, 0 };
     }
 
+    bool RealCopyUnchanged(const FigureData& toy)
+    {
+        FigureData copy;
+        RealLink link;
+        if (FindRealCopy(toy, copy, link).empty())
+            return true;
+        return link.behind == 0 && CompareReal(link.base, copy, {}).All() == 0;
+    }
+
     RealCopy ChooseRealCopy(const std::string& path, const FigureData& toy, bool keepToy, std::string* error)
     {
         FigureData copy;
@@ -2211,20 +2316,92 @@ namespace collection
 
     bool WriteRealCopy(const std::string& path, const FigureData& image) { return SaveDump(path, image); }
 
+    namespace
+    {
+        bool OtherHalf(const Figure& a, const Figure& b)
+        {
+            return (a.IsSwapTop() && b.IsSwapBottom()) || (a.IsSwapBottom() && b.IsSwapTop());
+        }
+
+        // How well `b` goes with `a`: 2 its sold half (same swapper, same edition), 1 the same swapper, 0 another.
+        int SoldPair(const Figure& a, const Figure& b)
+        {
+            if (a.type % 1000 != b.type % 1000) // a swapper's halves: top 2000 + n, bottom 1000 + n
+                return 0;
+            return a.variant == b.variant ? 2 : 1;
+        }
+
+        std::filesystem::file_time_type Changed(const std::string& path)
+        {
+            std::error_code error;
+            const std::filesystem::file_time_type time = std::filesystem::last_write_time(path, error);
+            return error ? std::filesystem::file_time_type::min() : time;
+        }
+    }
+
     std::string PairRealHalves(const std::string& path, const std::vector<std::string>& onPortal)
     {
         Figure half;
-        if (!Read(path, half) || !half.realCopy || !half.partner.empty() || !(half.IsSwapTop() || half.IsSwapBottom()))
+        if (!Read(path, half) || !half.realCopy || !(half.IsSwapTop() || half.IsSwapBottom()))
             return {};
+        auto there = [&](const std::string& file) {
+            return !file.empty() && std::find(onPortal.begin(), onPortal.end(), PathOf(file)) != onPortal.end();
+        };
+        const Figure* best = nullptr;
+        std::vector<Figure> candidates;
+        candidates.reserve(onPortal.size());
         for (const std::string& other : onPortal)
         {
             Figure candidate;
-            if (other == path || !Read(other, candidate) || !candidate.realCopy || !candidate.partner.empty())
+            if (other == path || !Read(other, candidate) || !candidate.realCopy || !OtherHalf(half, candidate))
                 continue;
-            if ((half.IsSwapTop() ? candidate.IsSwapBottom() : candidate.IsSwapTop()) && Pair(path, other))
-                return other;
+            if (candidate.partner == half.file)
+                return other; // already one card
+            if (there(candidate.partner))
+                continue; // the other half of another swapper on the portal
+            candidates.push_back(std::move(candidate));
         }
-        return {};
+        for (const Figure& candidate : candidates)
+            if (best == nullptr || SoldPair(half, candidate) > SoldPair(half, *best))
+                best = &candidate;
+        if (best == nullptr)
+            return {};
+        std::vector<std::string> left;
+        for (const std::string& file : { half.partner, best->partner })
+            if (!file.empty())
+                left.push_back(PathOf(file));
+        const std::string other = best->path;
+        if (!Pair(path, other))
+            return {};
+        RepairRealHalves(left);
+        return other;
+    }
+
+    void RepairRealHalves(const std::vector<std::string>& paths)
+    {
+        std::vector<Figure> lone;
+        for (Figure& figure : List())
+            if (figure.realCopy && figure.partner.empty() && (figure.IsSwapTop() || figure.IsSwapBottom()))
+                lone.push_back(std::move(figure));
+        for (const std::string& path : paths)
+        {
+            auto half = std::find_if(lone.begin(), lone.end(), [&](const Figure& f) { return f.path == path; });
+            if (half == lone.end())
+                continue;
+            // The sold half first, then a half split off with this one, then the most recently changed.
+            auto rank = [&](const Figure& f) {
+                return std::make_tuple(
+                    SoldPair(*half, f), std::find(paths.begin(), paths.end(), f.path) != paths.end(), Changed(f.path));
+            };
+            auto best = lone.end();
+            for (auto it = lone.begin(); it != lone.end(); ++it)
+                if (OtherHalf(*half, *it) && (best == lone.end() || rank(*it) > rank(*best)))
+                    best = it;
+            if (best == lone.end() || !Pair(half->path, best->path))
+                continue;
+            const std::string a = half->path, b = best->path;
+            std::erase_if(lone, [&](const Figure& f) { return f.path == a || f.path == b; });
+        }
     }
 
     bool RealCopyWritten(const std::string& path, const FigureData& image, int block, bool confirmed)
@@ -2474,6 +2651,8 @@ namespace collection
         // Variants and other editions of a character sort together: "Legendary Spyro" next to "Spyro".
         std::string CharacterKey(const Figure& figure)
         {
+            if (std::string creation = CreationName(figure); !creation.empty())
+                return Lower(creation); // each creation its own character, not every crystal of its shape
             std::string name = figure.toy != nullptr ? figure.toy->name : figure.file;
             for (const char* prefix : { "Legendary ", "Dark " })
             {

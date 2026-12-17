@@ -17,6 +17,8 @@ struct XamEnumerator : KernelObject
     std::vector<uint8_t> items; // itemSize bytes each
     uint32_t next = 0; // index of the next item to hand out
 
+    uint64_t Digest(uint64_t hash) const override { return netplay::Mix(netplay::Mix(hash, Total()), next); }
+
     // How many items there are in all.
     virtual uint32_t Total() const { return itemSize != 0 ? uint32_t(items.size() / itemSize) : 0; }
     // Writes up to `maxItems` items from `next` into the guest buffer; returns how many fit in `bufferSize`.

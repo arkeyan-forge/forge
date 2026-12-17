@@ -3,6 +3,7 @@
 // copies into strings, redrawn in guest memory (glyphs::MemoryImage; games/swapforce/docs/art.md, "Button pictures");
 // its menus are Juice pages, which the pointer reads (menus.cpp).
 #include "game.h"
+#include "host/cheats.h"
 #include "host/portal.h"
 #include "juice_menu.h"
 #include "memory.h"
@@ -124,7 +125,7 @@ namespace
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, swapforce::SetVoiceLanguage, GlyphTextures,
         IntroMovies, false, nullptr, {}, GlyphImages, true, { 1280, 720 }, AlchemySetNightmareFromStart, nullptr, 0, {},
         InputRows, MouseDefaults, MenuLevels, 0, {}, 0, {}, FrameGeneration, SceneMotionLayers, FrameGenerationCutShift,
-        juicemenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile };
+        juicemenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile, cheats::Gold | cheats::Invincible };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

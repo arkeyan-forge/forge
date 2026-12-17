@@ -89,7 +89,7 @@ namespace
         bool swallow = false;          // the game gets nothing until every button is released
         bool armed = false; // the Commands page waits for a pad button and every button was released since
     };
-    Pad g_pads[2];
+    Pad g_pads[4]; // the players' pads: Players 3 and 4 have their own (never the keyboard's)
     toybox::Owner g_owner;
     toybox::WheelKeys g_wheelKeys; // the stick keys pressed while the wheel is open
 
@@ -126,6 +126,7 @@ namespace
         bool logged;
     };
     std::vector<KeyHold> g_keyHolds; // "hold=K": a key the game's input reads as held (ToyboxKeyboardState)
+    toybox::KeyMask g_keyMask; // the keys the game's bindings must not see (ToyboxKeyboardState)
 
     toybox::Model& M() { return toybox::Get(); }
 
@@ -151,23 +152,35 @@ namespace
             art::PortraitFolder(ToyboxGameId()).string().c_str(), found.partNames ? ", the parts' names read" : "");
     }
 
-    // `player`: who opened it (0 or 1), -1 when it opened by itself.
-    void OpenToybox(Screen screen, int seat, int player)
+    // A player's Skylander seat ("p1", "p2"), -1: none.
+    int OwnSeat(int player)
+    {
+        const std::vector<toybox::SeatState>& seats = M().seats;
+        for (size_t i = 0; player >= 0 && i < seats.size(); i++)
+            if (seats[i].seat.player == player + 1 && seats[i].seat.id.starts_with('p'))
+                return int(i);
+        return -1;
+    }
+
+    // The take-off shortcut: only this player's Skylander leaves the portal.
+    void TakeOffOwn(int player)
+    {
+        if (int seat = OwnSeat(player); seat >= 0)
+            M().TakeOff(seat);
+    }
+
+    // A player's first seat: their Toy Box and wheel open on it.
+    int SeatOf(int player) { return std::max(OwnSeat(player), 0); }
+
+    // `player`: who opened it (0 or 1), -1 when it opened by itself; `seatPlayer`: whose Skylander closes it.
+    void OpenToybox(Screen screen, int seat, int player, int seatPlayer)
     {
         LoadPortraits();
         M().Open(screen, seat);
+        M().ownSeat = OwnSeat(seatPlayer);
         g_owner.player = player;
     }
-
-    // A player's first seat ("p1", "p2"): their Toy Box and wheel open on it.
-    int SeatOf(int player)
-    {
-        const std::vector<toybox::SeatState>& seats = M().seats;
-        for (size_t i = 0; i < seats.size(); i++)
-            if (seats[i].seat.player == player + 1 && seats[i].seat.id.starts_with('p'))
-                return int(i);
-        return 0;
-    }
+    void OpenToybox(Screen screen, int seat, int player) { OpenToybox(screen, seat, player, player); }
 
     bool KeysDrive() { return g_owner.KeysDrive(M().open); }
 
@@ -323,6 +336,8 @@ namespace
                 OpenToybox(Screen::Home, SeatOf(g_owner.keyboard), g_owner.keyboard);
             else if (HoldKey(key))
                 g_tabDown = now;
+            else if (!key.repeat && key.scancode != SDL_SCANCODE_UNKNOWN && key.scancode == g_keys.takeOff)
+                TakeOffOwn(g_owner.keyboard);
             return;
         }
         if (model.screen == Screen::Wheel)
@@ -862,6 +877,7 @@ void ToyboxInit(SDL_Window* window)
     }
     // ARKEYAN_TOYBOX_REAL_VIEW=1 (test aid): the real portal's read-only seats, from the emulated portal's traffic.
     const char* realView = arkeyanenv::Get("ARKEYAN_TOYBOX_REAL_VIEW");
+    M().localPlayers = game::Current().LocalPlayers != nullptr ? game::Current().LocalPlayers() : 2;
     M().Init(!PortalIsEmulated() || (realView != nullptr && *realView != '\0'));
     g_enabled = true;
     LoadScript();
@@ -917,8 +933,13 @@ bool ToyboxHandleEvent(const SDL_Event& event)
     case SDL_EVENT_KEY_UP:
     {
         // F3 held: its combination keys are the debug screen's, not the game's.
-        bool toggle = HoldKey(event.key) || OpenKey(event.key) || event.key.key == SDLK_F3 || g_f3Held;
+        bool toggle = HoldKey(event.key) || OpenKey(event.key) || event.key.key == SDLK_F3 || g_f3Held ||
+                      (event.key.scancode != SDL_SCANCODE_UNKNOWN && event.key.scancode == g_keys.takeOff);
         bool wasOpen = model.open;
+        // Taken before it runs: a press that closes the overlay would otherwise reach the game (a repeat is a key held
+        // before it opened, which stays the game's).
+        if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && KeysDrive())
+            g_keyMask.Take(event.key.scancode);
         HandleKey(event.key, event.type == SDL_EVENT_KEY_DOWN);
         return wasOpen || model.open || toggle;
     }
@@ -968,7 +989,7 @@ bool ToyboxHandleEvent(const SDL_Event& event)
 
 void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const RuntimeSettings* settings, int user)
 {
-    if (!g_enabled || user < 0 || user > 1)
+    if (!g_enabled || user < 0 || user > 3)
         return;
     Pad& pad = g_pads[user];
     static const RuntimeSettings defaults;
@@ -997,7 +1018,7 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
     GamepadState scripted;
     for (const PadPress& press : g_padPresses)
     {
-        if (press.second != first && clock >= press.from && clock < press.to)
+        if ((press.second ? !first && user <= 1 : first) && clock >= press.from && clock < press.to)
         {
             scripted.buttons |= press.buttons;
             if (press.lx != 0)
@@ -1047,6 +1068,8 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
                 PortalPlaceNextFigure();
             else if (shortcut.clear)
                 PortalRemoveAllFigures();
+            else if (shortcut.takeOff)
+                TakeOffOwn(user);
         }
         if (g_owner.PadDrives(user, model.open))
         {
@@ -1258,8 +1281,8 @@ static void FollowPrompt(toybox::Model& model)
         // Left alone when the player has it open already.
         if (!model.open)
         {
-            OpenToybox(
-                Screen::Home, seat, g_owner.ForPrompt(model.seats[size_t(seat)].seat.player - 1, netplay::Enabled()));
+            const int asking = model.seats[size_t(seat)].seat.player - 1;
+            OpenToybox(Screen::Home, seat, g_owner.ForPrompt(asking, netplay::Enabled()), asking);
             g_openedByPrompt = true;
         }
     };
@@ -1598,11 +1621,16 @@ const bool* ToyboxKeyboardState()
                 merged[taken] = false;
         keys = merged;
     }
-    static toybox::KeyMask mask;
-    return mask.Apply(keys, ToyboxKeysDriveOverlay());
+    return g_keyMask.Apply(keys, ToyboxKeysDriveOverlay());
 }
 
 bool ToyboxOverlayOpen() { return g_enabled && M().open; }
+
+bool ToyboxPausesGame()
+{
+    const toybox::Model& model = M();
+    return g_enabled && model.open && !MenuScreen(model) && model.prompt.empty() && !netplay::Enabled();
+}
 
 void ToyboxOpenForKeyboardPlayer()
 {
@@ -1610,16 +1638,16 @@ void ToyboxOpenForKeyboardPlayer()
         OpenToybox(Screen::Home, SeatOf(g_owner.keyboard), g_owner.keyboard);
 }
 
-void ToyboxSetPlayers(int keyboardUser, int firstPadUser, bool pad0, bool pad1)
+void ToyboxSetPlayers(int keyboardUser, int firstPadUser, bool pad0, bool pad1, bool pad2, bool pad3)
 {
-    g_owner.Devices(keyboardUser, firstPadUser, pad0, pad1);
+    g_owner.Devices(keyboardUser, firstPadUser, pad0, pad1, pad2, pad3);
 }
 
 bool ToyboxPadDrivesOverlay(int user) { return g_enabled && g_owner.PadDrives(user, M().open); }
 
 bool ToyboxKeysDriveOverlay() { return g_enabled && KeysDrive(); }
 
-void ToyboxSetKeys(const std::string (&keys)[3], bool tab)
+void ToyboxSetKeys(const std::string (&keys)[4], bool tab)
 {
     g_keys.Set(keys, tab);
     g_tabDown = 0; // a rebind must not leave a press waiting for the old key's release

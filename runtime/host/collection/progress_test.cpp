@@ -217,7 +217,8 @@ namespace
         CHECK(unlocks.size() == 2);
         if (unlocks.size() == 2)
             CHECK(unlocks[0].id == 7 && unlocks[0].time == 1000 && unlocks[1].id == 3 && unlocks[1].time == 2000);
-        CHECK(!fs::exists(folder / "achievements.txt.savetmp") &&
+        CHECK(std::none_of(fs::directory_iterator(folder), fs::directory_iterator(),
+                  [](const fs::directory_entry& entry) { return entry.path().extension() == ".savetmp"; }) &&
               fs::directory_iterator(folder) != fs::directory_iterator());
         // A damaged line is skipped, the rest is kept.
         FILE* file = fopen((folder / "achievements.txt").string().c_str(), "wb");

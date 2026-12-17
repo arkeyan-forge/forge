@@ -4,7 +4,9 @@
 #include "host/toybox_remote.h"
 #include "host/toybox_socket.h"
 #include <chrono>
+#include <cstring>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -73,8 +75,25 @@ namespace
         Check(toyboxlink::Format({ "", {} }).empty(), "no verb, no line");
         Check(toyboxlink::Format({ "put", { std::string(toyboxlink::MaxLine, 'x') } }).empty(), "too long, not sent");
 
+        {
+            uint8_t image[1024], decoded[1024];
+            for (size_t i = 0; i < sizeof(image); i++)
+                image[i] = uint8_t(i * 7);
+            const std::string hex = toyboxlink::ToHex(image, sizeof(image));
+            Check(hex.size() == 2048 && hex.substr(0, 4) == "0007", "an image in hexadecimal");
+            Check(toyboxlink::FromHex(hex, decoded, sizeof(decoded)) && memcmp(image, decoded, sizeof(image)) == 0,
+                "hex round trip");
+            Check(!toyboxlink::FromHex(hex.substr(2), decoded, sizeof(decoded)) &&
+                      !toyboxlink::FromHex(std::string(2048, 'g'), decoded, sizeof(decoded)),
+                "a short or bad image is refused");
+        }
+
         // Seats both ways.
-        toyboxlink::Seat seats[3];
+        toyboxlink::Seat seats[4];
+        seats[3].kind = toyboxlink::Seat::Kind::Virtual; // a virtual top the game plays with a real bottom
+        seats[3].path = "/c/Blast top.sky";
+        seats[3].realHalfType = 1005;
+        seats[3].realHalfVariant = 0;
         seats[1].kind = toyboxlink::Seat::Kind::Virtual;
         seats[1].path = "/c/Spyro.sky";
         seats[1].taken = true;
@@ -82,7 +101,7 @@ namespace
         seats[2].type = 30;
         seats[2].variant = 0x1801;
         seats[2].known = true;
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 4; i++)
         {
             toyboxlink::Message written = toyboxlink::SeatMessage(i, seats[i]), read;
             int index = -1;

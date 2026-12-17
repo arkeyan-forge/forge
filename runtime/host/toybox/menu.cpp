@@ -3,6 +3,8 @@
 #include "d3d/upscale.h"
 #include "gpu/edge_smoothing.h"
 #include "gpu/gpu.h"
+#include "host/cheats.h"
+#include "host/complete_save.h"
 #include "host/gamemenu.h"
 #include "host/settings.h"
 #include "host/toybox.h"
@@ -23,15 +25,19 @@ namespace toybox
 {
     namespace
     {
-        // The settings, in the order the Settings page shows them, by section: Game, Video, Audio, Debug (SectionOf).
-        // Report a problem (Help) is the panel's own row.
+        // The settings, in the order their page shows them, by section (SectionOf): Game, Video, Audio, Debug on
+        // Settings, Tweaks and Cheats on Extras (OnExtras). Report a problem (Help) is the panel's own row.
         enum Row
         {
             Commands,
-            SkipIntro,
             Language,
             Voices,
+            SkipIntro,
             Nightmare,
+            CheatFirst, // one row per cheats::Names entry, in its order
+            CheatLast = CheatFirst + int(std::size(cheats::Names)) - 1,
+            NoCheats, // the Cheats section's note when the game offers none
+            CompleteSave,
             Fullscreen,
             FrameRate,
             AutoFallback,
@@ -54,10 +60,12 @@ namespace toybox
 
         std::string SectionOf(int row)
         {
-            return row <= Nightmare  ? L("Game", "Jeu")
-                   : row <= Vsync    ? L("Video", "Vidéo")
-                   : row <= Speakers ? L("Audio", "Audio")
-                                     : L("Debug", "Débogage");
+            return row <= Voices         ? L("Game", "Jeu")
+                   : row <= Nightmare    ? L("Tweaks", "Ajustements")
+                   : row <= CompleteSave ? L("Cheats", "Triches")
+                   : row <= Vsync        ? L("Video", "Vidéo")
+                   : row <= Speakers     ? L("Audio", "Audio")
+                                         : L("Debug", "Débogage");
         }
 
         std::string LevelLabel(uint32_t level)
@@ -87,17 +95,27 @@ namespace toybox
 
         std::string OnOff(bool on) { return on ? L("On", "Oui") : L("Off", "Non"); }
 
+        bool IsCheat(int row) { return row >= CheatFirst && row <= CheatLast; }
+        bool OnExtras(int row) { return row >= SkipIntro && row <= CompleteSave; }
+        const cheats::Name& CheatOf(int row) { return cheats::Names[size_t(row - CheatFirst)]; }
+
         // The rows shown, as indexes of Row: the edge smoothing row only for a game with a known FXAA pass, the portal's sound
-        // only for a game whose portal has a speaker, the graphics API only on desktop Windows.
-        std::vector<int> ShownRows()
+        // only for a game whose portal has a speaker, the graphics API only on desktop Windows, the cheats the game has
+        // (none: a note). `extras`: the Extras page's rows, else Settings'.
+        std::vector<int> ShownRows(bool extras)
         {
+            const gamemenu::Values& v = gamemenu::Current();
+            const bool noCheats = (v.cheatsOffered & cheats::All) == 0 && !v.completeSaveOffered;
             std::vector<int> shown;
             for (int row = 0; row < RowCount; row++)
-                if ((row != EdgeSmoothing || gamemenu::Current().edgeSmoothingShown) &&
+                if (OnExtras(row) == extras && (row != NoCheats || noCheats) &&
+                    (row != EdgeSmoothing || gamemenu::Current().edgeSmoothingShown) &&
                     (row != PortalSound || gamemenu::Current().portalSoundShown) &&
                     (row != AutoFallback || gamemenu::Current().fpsLimit == 60) &&
                     (row != FsrQuality || gamemenu::Current().upscaler != 0) &&
                     (row != GpuBackend || gamemenu::Current().gpuBackendShown) &&
+                    (!IsCheat(row) || (gamemenu::Current().cheatsOffered & CheatOf(row).cheat) != 0) &&
+                    (row != CompleteSave || gamemenu::Current().completeSaveOffered) &&
                     ((row != Language && row != Voices && row != Nightmare) || netplay::Online()))
                     shown.push_back(row);
             return shown;
@@ -128,11 +146,13 @@ namespace toybox
             ToyboxOpen,
             ToyboxAdd,
             ToyboxClear,
+            ToyboxTakeOff,
             PadWheel,
             PadToybox,
             PadMenu,
             PadToyboxAdd,
             PadToyboxClear,
+            PadToyboxTakeOff,
             ResetLine,
             BackLine,
             ExtraCount
@@ -396,7 +416,7 @@ namespace toybox
     {
         switch (screen)
         {
-        case Screen::Settings: return look::Page::Settings;
+        case Screen::Settings: return extras ? look::Page::Extras : look::Page::Settings;
         case Screen::Achievements: return look::Page::Achievements;
         case Screen::Commands: return look::Page::Controls;
         default: return look::Page::ToyBox;
@@ -407,6 +427,7 @@ namespace toybox
     {
         // A page reached from the panel (or from another page that was) comes back to the panel with B.
         bool back = screen == Screen::Menu || fromMenu;
+        railFocus = false;
         dialogs.clear();
         waiting = Waiting::None;
         switch (page)
@@ -425,12 +446,14 @@ namespace toybox
                 int(achievementRows.size()));
             break;
         case look::Page::Settings:
+        case look::Page::Extras:
             open = true;
             screen = Screen::Settings;
+            extras = page == look::Page::Extras;
             settingsRow = 0;
             settingsScroll = 0;
             settingsFollowed = -1;
-            fprintf(stderr, "[gamemenu] settings opened\n");
+            fprintf(stderr, "[gamemenu] %s opened\n", extras ? "extras" : "settings");
             break;
         case look::Page::Controls: OpenCommands(); break;
         case look::Page::Performance:
@@ -447,6 +470,26 @@ namespace toybox
         }
         fromMenu = back;
         m_dirty = true;
+    }
+
+    void Model::FocusRail()
+    {
+        railFocus = true;
+        railRow = int(CurrentPage());
+        m_dirty = true;
+    }
+
+    void Model::RunRail(Command command)
+    {
+        switch (command)
+        {
+        case Command::Up: railRow = std::max(railRow - 1, 0); break;
+        case Command::Down: railRow = std::min(railRow + 1, int(look::Page::Count) - 1); break;
+        case Command::Accept: OpenPage(look::Page(railRow)); break;
+        case Command::Right:
+        case Command::Back: railFocus = false; break;
+        default: break;
+        }
     }
 
     void Model::Leave()
@@ -471,7 +514,7 @@ namespace toybox
     namespace
     {
         // The Settings page's rows: every row shown, in Row's order (the first of a section carries its heading).
-        std::vector<int> ShownSettings() { return ShownRows(); }
+        std::vector<int> ShownSettings(bool extras) { return ShownRows(extras); }
 
         template <class T>
         int IndexOf(const T* list, size_t count, T value)
@@ -493,13 +536,13 @@ namespace toybox
         }
     }
 
-    int Model::SettingsRowTotal() const { return int(ShownSettings().size()); }
+    int Model::SettingsRowTotal() const { return int(ShownSettings(extras).size()); }
 
     std::vector<MenuRow> Model::SettingsRows() const
     {
         std::vector<MenuRow> all = MenuRows();
         std::vector<MenuRow> rows;
-        for (int row : ShownSettings())
+        for (int row : ShownSettings(extras))
         {
             MenuRow shown = all[size_t(row)];
             shown.section = SectionOf(row);
@@ -665,16 +708,33 @@ namespace toybox
         rows[Voices] = row(Kind::Choice, L("Voices", "Voix"), v.voiceLanguage, "");
         rows[Nightmare] =
             row(Kind::Toggle, L("Nightmare from start", "Cauchemar dès le début"), OnOff(v.nightmareFromStart), "");
+        for (int cheat = CheatFirst; cheat <= CheatLast; cheat++)
+            rows[size_t(cheat)] = row(Kind::Toggle, L(CheatOf(cheat).english, CheatOf(cheat).french),
+                OnOff((v.cheats & CheatOf(cheat).cheat) != 0),
+                L("Changes the game while on; the save is not changed.",
+                    "Change le jeu tant qu'il est actif ; la sauvegarde ne change pas."));
+        rows[NoCheats] =
+            row(Kind::Action, L("No cheats for this game yet", "Pas encore de triches pour ce jeu"), "", "");
+        rows[NoCheats].unavailable = L("Nothing to turn on here.", "Rien à activer ici.");
+        rows[CompleteSave] = row(Kind::Action, L("Complete this save", "Terminer cette sauvegarde"),
+            completesave::Requested() ? L("In the hub", "Au hub") : "",
+            L("The story done in the slot you play, in the hub. That slot earns no more achievements.",
+                "L'histoire finie dans l'emplacement joué, au hub. Il ne gagne plus de succès."));
         if (netplay::Online())
+        {
+            rows[CompleteSave].unavailable = L("Not online", "Pas en ligne");
             for (int locked : { FrameRate, AutoFallback, SkipIntro, Language, Voices, Nightmare })
                 rows[locked].unavailable = L("Set by the host", "Défini par l'hôte");
+            for (int cheat = CheatFirst; cheat <= CheatLast; cheat++)
+                rows[size_t(cheat)].unavailable = L("Set by the host", "Défini par l'hôte");
+        }
         return rows;
     }
 
     void Model::FocusSettingsRow(int row, int step)
     {
         settingsRow = std::clamp(row, 0, SettingsRowTotal() - 1);
-        MenuStep(ShownSettings()[size_t(settingsRow)], step);
+        MenuStep(ShownSettings(extras)[size_t(settingsRow)], step);
         m_dirty = true;
     }
 
@@ -688,13 +748,19 @@ namespace toybox
         case Command::Left:
         case Command::Right:
         case Command::Accept:
-            MenuStep(ShownSettings()[size_t(settingsRow)], command == Command::Left    ? -1
-                                                           : command == Command::Right ? 1
-                                                                                       : 0);
+            // Left on a row without a value to change goes into the rail.
+            if (command == Command::Left && SettingsRows()[size_t(settingsRow)].kind == MenuRow::Kind::Action)
+            {
+                FocusRail();
+                break;
+            }
+            MenuStep(ShownSettings(extras)[size_t(settingsRow)], command == Command::Left    ? -1
+                                                                 : command == Command::Right ? 1
+                                                                                             : 0);
             break;
         case Command::PreviousSection:
         case Command::NextSection:
-            OpenPage(look::PageStep(look::Page::Settings, command == Command::NextSection ? 1 : -1));
+            OpenPage(look::PageStep(CurrentPage(), command == Command::NextSection ? 1 : -1));
             break;
         case Command::Back: Leave(); break;
         default: break;
@@ -706,7 +772,8 @@ namespace toybox
     void Model::MenuStep(int row, int step)
     {
         if (row == Language || row == Voices || row == Nightmare ||
-            (netplay::Online() && (row == FrameRate || row == AutoFallback || row == SkipIntro)))
+            (netplay::Online() &&
+                (row == FrameRate || row == AutoFallback || row == SkipIntro || IsCheat(row) || row == CompleteSave)))
             return;
         const gamemenu::Values& v = gamemenu::Current();
         bool saved = true;
@@ -778,6 +845,24 @@ namespace toybox
         case GpuBackend: along(GpuBackends, std::size(GpuBackends), v.gpuBackend, gamemenu::SetGpuBackend); break;
         case Vsync: flip(v.vsync, gamemenu::SetVsync); break;
         case SkipIntro: flip(v.skipIntroMovies, gamemenu::SetSkipIntroMovies); break;
+        case CompleteSave:
+            if (step != 0 || completesave::Requested())
+                return;
+            Ask({ L("Complete this save?", "Terminer cette sauvegarde ?"),
+                L("Every chapter is marked done in the save slot you are playing, the next time you are in the hub. "
+                  "This cannot be undone, and that slot earns no more achievements (your other slots still do). The "
+                  "save as it was stays in the saves backups.",
+                    "Tous les chapitres sont marqués finis dans l'emplacement de sauvegarde joué, la prochaine fois "
+                    "que vous êtes au hub. C'est irréversible, et cet emplacement ne gagne plus de succès (vos autres "
+                    "emplacements, si). La sauvegarde d'avant reste dans les copies de sauvegarde."),
+                { L("Complete", "Terminer"), L("Cancel", "Annuler") }, 1, true, [this](int choice) {
+                    if (choice != 0)
+                        return;
+                    completesave::Request();
+                    fprintf(stderr, "[gamemenu] complete this save: asked\n");
+                    Toast(L("The save is completed in the hub", "La sauvegarde est terminée au hub"), 5);
+                } });
+            return;
         case -1:
             if (step == 0)
             {
@@ -797,7 +882,11 @@ namespace toybox
                     Toast(std::string(L("Could not save the report: ", "Rapport impossible : ")) + result.error, 6);
             }
             return;
-        default: return;
+        default:
+            if (!IsCheat(row))
+                return;
+            saved = gamemenu::SetCheat(CheatOf(row).cheat, (v.cheats & CheatOf(row).cheat) == 0);
+            break;
         }
         if (!saved)
             Toast(L("Could not save the setting (it applies to this run)",
@@ -875,6 +964,8 @@ namespace toybox
         case Command::Left:
             if (achievementCursor % columns > 0)
                 move(achievementCursor - 1);
+            else
+                FocusRail();
             break;
         case Command::Right:
             if (achievementCursor % columns < columns - 1 && achievementCursor + 1 < count)
@@ -901,7 +992,8 @@ namespace toybox
         {
             return which == 0   ? L("Open the Toy Box", "Ouvrir la Toy Box")
                    : which == 1 ? L("Add a figure", "Ajouter une figurine")
-                                : L("Clear the figures", "Retirer les figurines");
+                   : which == 2 ? L("Clear the figures", "Retirer les figurines")
+                                : L("Take off your Skylander", "Retirer votre Skylander");
         }
 
         std::string MouseName(mouse::Button button)
@@ -981,9 +1073,9 @@ namespace toybox
         }
         const auto shortcuts = commands::Read(g_commands, game).toyboxPad;
         const char* english[] = { "Quick swap wheel", "Open the Toy Box (pad)", "Open the F3 menu",
-            "Add a figure (pad)", "Clear the figures (pad)" };
+            "Add a figure (pad)", "Clear the figures (pad)", "Take off your Skylander (pad)" };
         const char* french[] = { "Roue de sélection", "Ouvrir la Toy Box (manette)", "Ouvrir le menu F3",
-            "Ajouter une figurine (manette)", "Retirer les figurines (manette)" };
+            "Ajouter une figurine (manette)", "Retirer les figurines (manette)", "Retirer votre Skylander (manette)" };
         for (int action = 0; action < toybox::pad::Count; ++action)
         {
             const auto binding = shortcuts.buttons[size_t(action)];
@@ -1032,7 +1124,11 @@ namespace toybox
         {
         case Command::Up: commandRow = (commandRow + lineCount - 1) % lineCount; break;
         case Command::Down: commandRow = (commandRow + 1) % lineCount; break;
-        case Command::Left: commandColumn = std::max(commandColumn - 1, 0); break;
+        case Command::Left:
+            if (commandColumn == 0)
+                FocusRail();
+            commandColumn = std::max(commandColumn - 1, 0);
+            break;
         case Command::Right: commandColumn = std::min(commandColumn + 1, ColumnCount - 1); break;
         case Command::Back: Leave(); break;
         case Command::PreviousSection:
@@ -1077,6 +1173,7 @@ namespace toybox
             case ToyboxOpen:
             case ToyboxAdd:
             case ToyboxClear:
+            case ToyboxTakeOff:
                 commandColumn = KeyColumn; // keyboard only
                 waiting = Waiting::Key;
                 fprintf(stderr, "[gamemenu] commands: waiting for a key for %s\n",
@@ -1087,6 +1184,7 @@ namespace toybox
             case PadMenu:
             case PadToyboxAdd:
             case PadToyboxClear:
+            case PadToyboxTakeOff:
                 commandColumn = PadColumn;
                 g_shortcutFirst = -1;
                 waiting = Waiting::PadButton;

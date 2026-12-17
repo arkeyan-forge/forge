@@ -83,7 +83,7 @@ namespace toybox::pad
 
         // Chords win over a wheel hold sampled on the same frame. Once used, a first button cannot open again
         // until released, but the close chord can still be used inside an overlay.
-        // Add and Clear act on the game's portal: only while it plays.
+        // Add, Clear and Take off act on the game's portal: only while it plays.
         for (int action = Toybox; action < Count; ++action)
         {
             const Binding binding = bindings.buttons[size_t(action)];
@@ -96,12 +96,13 @@ namespace toybox::pad
                 event.menu = action == Menu;
                 event.add = action == ToyboxAdd;
                 event.clear = action == ToyboxClear;
+                event.takeOff = action == ToyboxTakeOff;
                 used |= held & reserved;
                 break;
             }
         }
         const int wheel = bindings.buttons[Wheel].first;
-        const bool chord = event.toybox || event.menu || event.add || event.clear;
+        const bool chord = event.toybox || event.menu || event.add || event.clear || event.takeOff;
         if (context == Context::Playing && !chord && (held & Bit(wheel)) && !(used & Bit(wheel)) &&
             now - down[size_t(wheel)] >= HoldForWheel)
         {

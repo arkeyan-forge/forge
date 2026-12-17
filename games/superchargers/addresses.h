@@ -99,8 +99,24 @@
 #include <cstdint>
 #include <string_view>
 
+// Cheats (engines/alchemy/cheats.cpp). CanDamage, the damage check of the debug god mode (its option GodMode, registered
+// with 0 at start: the hook sets the byte before each check): with the byte set it zeroes a hit (amount +36) on an actor
+// whose +92 has bit 0x20000 (the heroes), unless the attack's +100 byte says to ignore god mode. Its string: "Damage
+// reduced when in God-Mode".
+#define GAME_HOOK_GodModeDamageFilter sub_829E7300
+// The player stat change (stats r3, stat r4, player r5, amount f1, cap f2, mode r7: 0 add, 1 set) and its variant with
+// an explicit cap: every gain and purchase. Gold is spent with a negative add: sub_829E88A0 (upgrades), sub_82E28B08 (the script native spendCoin).
+#define GAME_HOOK_PlayerStatChange sub_829D2438
+#define GAME_HOOK_PlayerStatChangeCapped sub_829D24D8
+// The script native testSkylanderElement (entity r3, element r4, the true and false answers' bytes r5 r6, whole figure or
+// one swapper half r7 r8): what an elemental gate's script asks.
+#define GAME_HOOK_TestSkylanderElement sub_82E21A68
+
 namespace game
 {
+    constexpr uint32_t GodModeFlag = 0x8376C5FB; // a byte (GAME_HOOK_GodModeDamageFilter)
+    constexpr uint32_t GoldStat = 13; // the player's gold, a float among the player stats
+
     // D3D: the offsets the runtime reads, Trap Team's (Giants'), carried by the strict matches above [?].
     constexpr uint32_t DeviceVertexDeclaration = 0x2FD0;
     constexpr bool DrawIndexedBaseVertex = false; // DrawIndexedVertices: (device, primitive, start, count)

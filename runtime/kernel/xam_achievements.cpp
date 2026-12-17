@@ -8,6 +8,7 @@
 #include "kernel/xam_enumerator.h"
 #include "host/collection/achievements.h"
 #include "host/collection/progress.h"
+#include "host/complete_save.h"
 #include "host/toybox.h"
 #include "language.h"
 #include "netplay/session_runtime.h"
@@ -273,6 +274,12 @@ PPC_FUNC(__imp__XMsgStartIORequest)
         for (const achievements::Info& candidate : g_list.items)
             if (candidate.id == id)
                 info = &candidate;
+        if (completesave::AchievementsOff())
+        {
+            fprintf(stderr, "[achievement] user %u: achievement %u%s%s%s not kept (a completed save)\n", user, id,
+                info != nullptr ? " (" : "", info != nullptr ? info->name.c_str() : "", info != nullptr ? ")" : "");
+            continue;
+        }
         if (netplay::Online() && Find(g_sessionUnlocks, id) == nullptr)
             g_sessionUnlocks.push_back(
                 { id, int64_t(GuestSystemTime() / 10000000ull) - FileTimeUnixEpoch }); // the same on both computers

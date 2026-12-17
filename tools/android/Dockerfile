@@ -2,7 +2,7 @@
 # Android, and the kit's sysroot. The NDK's compiler runs only on x86-64 Linux, so the image is amd64 on any machine
 # (emulated on Apple Silicon). The project is mounted at /src and the build dependencies at /deps, never copied in.
 # The SDK's build tools and android.jar build the toolchain test app (tools/android/toolchain_test/).
-FROM --platform=linux/amd64 ubuntu:24.04
+FROM --platform=linux/amd64 ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 
 ENV DEBIAN_FRONTEND=noninteractive
 ARG NDK=r30

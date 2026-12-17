@@ -95,6 +95,7 @@ Changing things (every call returns false, with `error` filled when given, if re
 ```cpp
 std::string path = collection::Create(type, variant);          // new blank figure; returns its path
 collection::WriteStats(path, stats, &error);                   // refused while another program uses it
+collection::DepositGold(path, 600, &error); collection::WithdrawGold(path, 600, &error); // the gold bank; collection::BankGold()
 collection::SetNickname(path, "Ace", &error);
 collection::Rename(path, "My Gill Grunt.sky", &error);         // file, metadata and backups follow
 collection::SetLabel(path, "Ace's"); collection::SetFavourite(path, true);
@@ -160,8 +161,10 @@ slots 2 and 3**, then one slot per other seat in order (Swap Force: the magic it
 is not a swapper takes the first slot of its seat's pair); the game pairs them by the link at start
 ([toybox_ux.md](toybox_ux.md), "Swappers").
 
-`WriteStats`, `Restore` and `ResetToNew` back the dump up first and keep the newest 10 backups. `Create` marks the
-figure as the player's (`origin: "created"`); `Import` marks `"imported"`, `ImportTag` `"portal"`.
+`WriteStats`, `Restore` and `ResetToNew` back the dump up first and keep the newest 10 backups. `ResetToNew` clears
+sectors 1-15 but the trailers; an Imaginators toy (600-699) keeps its factory signature (blocks 2, 4, 34, 62) and
+blocks 5-6, so a reset signed crystal is blank and the game's creator opens again. `Create` marks the figure as the player's (`origin: "created"`); `Import` marks `"imported"`,
+`ImportTag` `"portal"`.
 
 Edits of stats follow `figures::FigureStats` (`docs/runtime/host/figures.md`: which fields are verified); levels come from
 `figures::LevelForExperience` and `LevelExperience`, gold is capped at `figures::MaxGold`.

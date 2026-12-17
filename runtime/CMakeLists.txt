@@ -50,6 +50,7 @@ set(ARKEYAN_RUNTIME_SOURCES
     loader.cpp
     platform/jmpbuf.cpp
     platform/timebase.cpp
+    host/pause.cpp
     ${ARKEYAN_PLATFORM_SOURCES}
     thread.cpp
     indirect_call_guard.cpp
@@ -91,6 +92,8 @@ set(ARKEYAN_RUNTIME_SOURCES
     host/portal_emulated.cpp
     host/portal_identity.cpp
     host/portal_mixed.cpp
+    host/portal_toys.cpp
+    host/portal_toys_main.cpp
     host/portal_speaker.cpp
     host/portal_traffic.cpp
     host/portal_hid.cpp
@@ -346,6 +349,10 @@ target_link_libraries(ArkeyanAndroidDeviceTest PRIVATE SDL3::Headers)
 # The saved gamepad's key, shared with Arkeyan Launcher (Steam virtual pads, identical pads): ./ArkeyanPadKeyTest
 add_executable(ArkeyanPadKeyTest host/pad_key_test.cpp)
 target_include_directories(ArkeyanPadKeyTest PRIVATE .)
+
+# One pad SDL lists twice, through its MFi and HIDAPI drivers (#599): ./ArkeyanPadTwinTest
+add_executable(ArkeyanPadTwinTest host/pad_twin_test.cpp)
+target_include_directories(ArkeyanPadTwinTest PRIVATE .)
 target_link_libraries(ArkeyanPadKeyTest PRIVATE SDL3::SDL3-static)
 
 # DDS reader and writer, content hash and texture pack index (no game data needed): ./ArkeyanTexturePackTest
@@ -362,7 +369,7 @@ target_link_libraries(ArkeyanGuestFormatTest PRIVATE ArkeyanXenonUtils)
 add_executable(ArkeyanToyboxPadBindingsTest host/toybox/pad_bindings_test.cpp host/toybox/pad_bindings.cpp host/pad_map.cpp)
 target_include_directories(ArkeyanToyboxPadBindingsTest PRIVATE .)
 
-# Which player the keyboard and each gamepad drive ([input] keyboard_player): ./ArkeyanPlayerDevicesTest
+# Which player the keyboard and each gamepad drive ([input] device): ./ArkeyanPlayerDevicesTest
 add_executable(ArkeyanPlayerDevicesTest host/player_devices_test.cpp host/player_devices.cpp)
 target_include_directories(ArkeyanPlayerDevicesTest PRIVATE .)
 
@@ -382,6 +389,9 @@ target_include_directories(ArkeyanToyboxInPlayTest PRIVATE .)
 add_executable(ArkeyanToyboxRealCopyTest host/toybox/real_copy_test.cpp)
 target_include_directories(ArkeyanToyboxRealCopyTest PRIVATE .)
 
+# A guest clock through the Toy Box's pause (host/pause.h): ./ArkeyanPauseTest
+add_executable(ArkeyanPauseTest host/pause_test.cpp)
+target_include_directories(ArkeyanPauseTest PRIVATE .)
 # Which refusal a seat gives a card, for the toast and the seats a drag greys out (host/toybox/put_on.h): ./ArkeyanToyboxPutOnTest
 add_executable(ArkeyanToyboxPutOnTest host/toybox/put_on_test.cpp)
 target_include_directories(ArkeyanToyboxPutOnTest PRIVATE .)
@@ -404,6 +414,10 @@ target_include_directories(ArkeyanToyboxNameRowTest PRIVATE .)
 # The Edit screen's rows, upgrades inline, typed numbers (host/toybox/stats_rows.h): ./ArkeyanToyboxStatsRowsTest
 add_executable(ArkeyanToyboxStatsRowsTest host/toybox/stats_rows_test.cpp)
 target_include_directories(ArkeyanToyboxStatsRowsTest PRIVATE .)
+
+# A creation crystal's Edit rows, the rest under Advanced (host/toybox/creation_rows.h): ./ArkeyanToyboxCreationRowsTest
+add_executable(ArkeyanToyboxCreationRowsTest host/toybox/creation_rows_test.cpp)
+target_include_directories(ArkeyanToyboxCreationRowsTest PRIVATE .)
 
 # The figure sheet's actions, as Arkeyan Launcher's (host/toybox/sheet.h): ./ArkeyanToyboxSheetTest
 add_executable(ArkeyanToyboxSheetTest host/toybox/sheet_test.cpp)
@@ -530,6 +544,10 @@ target_include_directories(ArkeyanRangeHashTest PRIVATE . ${CMAKE_SOURCE_DIR}/th
 add_executable(ArkeyanIndexConvertTest gpu/index_convert_test.cpp)
 target_include_directories(ArkeyanIndexConvertTest PRIVATE .)
 
+# The frame's wait for pipelines built in the background: ./ArkeyanPipelineWaitTest
+add_executable(ArkeyanPipelineWaitTest gpu/pipeline_wait_test.cpp)
+target_include_directories(ArkeyanPipelineWaitTest PRIVATE .)
+
 # 16-bit vertex component pairs back in order after the 32-bit swap: ./ArkeyanVertexPairsTest
 add_executable(ArkeyanVertexPairsTest d3d/vertex_pairs_test.cpp)
 target_include_directories(ArkeyanVertexPairsTest PRIVATE .)
@@ -571,6 +589,23 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_options(ArkeyanGuestHeapTest PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
 endif()
 
+# The guard pages around guest memory: an access past guest address 0xFFFFFFFF faults (#628): ./ArkeyanMemoryGuardTest
+add_executable(ArkeyanMemoryGuardTest memory_guard_test.cpp memory.cpp)
+target_include_directories(ArkeyanMemoryGuardTest PRIVATE .)
+target_include_directories(ArkeyanMemoryGuardTest SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
+target_link_libraries(ArkeyanMemoryGuardTest PRIVATE ArkeyanHostFiles)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_options(ArkeyanMemoryGuardTest PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
+endif()
+
+# GuestHeap against a reference model: seeded allocs and frees, a full heap, several threads: ./ArkeyanGuestHeapModelTest
+add_executable(ArkeyanGuestHeapModelTest guest_heap_model_test.cpp memory.cpp)
+target_include_directories(ArkeyanGuestHeapModelTest PRIVATE .)
+target_include_directories(ArkeyanGuestHeapModelTest SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_options(ArkeyanGuestHeapModelTest PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
+endif()
+
 # The layout record (#72): parsed envelopes, the checks, table entries and ranges equal to the constant path, thunk slots
 # in gaps, the lookup cost both ways. Invented layouts, no game code: ./ArkeyanGuestLayoutTest
 add_executable(ArkeyanGuestLayoutTest guest_layout_test.cpp guest_layout.cpp)
@@ -597,6 +632,14 @@ target_include_directories(ArkeyanStallWatchTest PRIVATE .)
 add_executable(ArkeyanAddressProtectTest kernel/address_protect_test.cpp)
 target_include_directories(ArkeyanAddressProtectTest PRIVATE .)
 
+# What NtFreeVirtualMemory answers for each call (its status): ./ArkeyanFreeVirtualTest
+add_executable(ArkeyanFreeVirtualTest kernel/free_virtual_test.cpp)
+target_include_directories(ArkeyanFreeVirtualTest PRIVATE .)
+
+# What NtQueryVirtualMemory answers for reserved, committed and decommitted pages: ./ArkeyanPageStatesTest
+add_executable(ArkeyanPageStatesTest kernel/page_states_test.cpp)
+target_include_directories(ArkeyanPageStatesTest PRIVATE .)
+
 # The frame rate limiter's schedule and wait, with a fake clock: ./ArkeyanFrameLimiterTest
 add_executable(ArkeyanFrameLimiterTest kernel/frame_limiter_test.cpp)
 target_include_directories(ArkeyanFrameLimiterTest PRIVATE .)
@@ -610,6 +653,11 @@ target_include_directories(ArkeyanDialogueSkipTest PRIVATE ${CMAKE_SOURCE_DIR}/e
 # ./ArkeyanLevelCompleteTest
 add_executable(ArkeyanLevelCompleteTest ${CMAKE_SOURCE_DIR}/engines/lux/tests/level_complete_test.cpp)
 target_include_directories(ArkeyanLevelCompleteTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/lux)
+
+# The 100% save: the story levels it records and the slot's mark that keeps its achievements off
+# (engines/lux/complete_save.h, host/complete_save.h; no game data): ./ArkeyanCompleteSaveTest
+add_executable(ArkeyanCompleteSaveTest ${CMAKE_SOURCE_DIR}/engines/lux/tests/complete_save_test.cpp)
+target_include_directories(ArkeyanCompleteSaveTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/lux .)
 
 # The Alchemy games' spoken-line skip: which presses skip a line, the game's own skip, the fast run's end
 # (engines/alchemy/dialogue_skip.h; no game data): ./ArkeyanAlchemyDialogueSkipTest
@@ -636,6 +684,10 @@ target_include_directories(ArkeyanZoneNameTest PRIVATE ${CMAKE_SOURCE_DIR}/engin
 # (engines/alchemy/nightmare_gate.h; no game data): ./ArkeyanNightmareGateTest
 add_executable(ArkeyanNightmareGateTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/nightmare_gate_test.cpp)
 target_include_directories(ArkeyanNightmareGateTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
+
+# Which stat changes "Infinite gold" zeroes (engines/alchemy/cheat_rules.h; no game data): ./ArkeyanCheatRulesTest
+add_executable(ArkeyanCheatRulesTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/cheat_rules_test.cpp)
+target_include_directories(ArkeyanCheatRulesTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
 
 # Which TLSF blocks belong to their pool as it is now, the stale free of SuperChargers' race start dropped
 # (engines/alchemy/live_blocks.h; no game data): ./ArkeyanLiveBlocksTest
@@ -845,6 +897,13 @@ target_include_directories(ArkeyanRingCursorTest PRIVATE .)
 # The pointer in Spyro's Adventure's menus (games/ssa/menu_pointer.h; no game data): ./ArkeyanSsaMenuTest
 add_executable(ArkeyanSsaMenuTest ${CMAKE_SOURCE_DIR}/games/ssa/menu_pointer_test.cpp ${CMAKE_SOURCE_DIR}/games/ssa/menu_pointer.cpp)
 
+# Players 3 and 4's portal prompt in Spyro's Adventure (games/ssa/player_text.h; no game data): ./ArkeyanSsaPlayerTextTest
+add_executable(ArkeyanSsaPlayerTextTest ${CMAKE_SOURCE_DIR}/games/ssa/player_text_test.cpp ${CMAKE_SOURCE_DIR}/games/ssa/player_text.cpp)
+# Players 3 and 4's ring pictures in Spyro's Adventure (games/ssa/player_ring.h; no game data): ./ArkeyanSsaPlayerRingTest
+add_executable(ArkeyanSsaPlayerRingTest ${CMAKE_SOURCE_DIR}/games/ssa/player_ring_test.cpp ${CMAKE_SOURCE_DIR}/games/ssa/player_ring.cpp)
+# The co-op pull of Players 3 and 4 in Spyro's Adventure (games/ssa/coop_pull.h; no game data): ./ArkeyanSsaCoopPullTest
+add_executable(ArkeyanSsaCoopPullTest ${CMAKE_SOURCE_DIR}/games/ssa/coop_pull_test.cpp)
+
 # The pointer in the Alchemy games' menus (engines/alchemy/menu_pointer.h; no game data): ./ArkeyanAlchemyMenuTest
 add_executable(ArkeyanAlchemyMenuTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/menu_pointer_test.cpp ${CMAKE_SOURCE_DIR}/engines/alchemy/menu_pointer.cpp)
 target_include_directories(ArkeyanAlchemyMenuTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
@@ -915,6 +974,29 @@ target_include_directories(ArkeyanToyboxLinkTest PRIVATE .)
 target_link_libraries(ArkeyanToyboxLinkTest PRIVATE ArkeyanArtReader)
 if(WIN32)
     target_link_libraries(ArkeyanToyboxLinkTest PRIVATE ws2_32)
+endif()
+
+# A real portal's toys read and written while no game runs, against the emulated portal (no game data needed): ./ArkeyanPortalToysTest
+add_executable(ArkeyanPortalToysTest host/portal_toys.cpp host/portal_toys_test.cpp host/portal_emulated.cpp host/portal_identity.cpp host/figures/figure_data.cpp)
+target_include_directories(ArkeyanPortalToysTest PRIVATE .)
+target_link_libraries(ArkeyanPortalToysTest PRIVATE SDL3::SDL3-static)
+
+# arkeyan-portal: --portal-toys alone, shipped with the launcher so a real portal's toys need no game installed
+add_executable(ArkeyanPortalTool host/portal_tool.cpp host/portal_toys_main.cpp host/portal_toys.cpp host/portal_async.cpp
+    host/portal_hid.cpp host/portal_adpcm.cpp host/portal_mixed.cpp host/portal_emulated.cpp host/portal_identity.cpp
+    host/toybox_link.cpp host/figures/figure_data.cpp)
+set_target_properties(ArkeyanPortalTool PROPERTIES OUTPUT_NAME arkeyan-portal)
+target_include_directories(ArkeyanPortalTool PRIVATE . host)
+target_link_libraries(ArkeyanPortalTool PRIVATE SDL3::SDL3-static)
+if(APPLE)
+    target_sources(ArkeyanPortalTool PRIVATE host/portal_usb.cpp host/portal_usb_mac.cpp)
+    target_link_libraries(ArkeyanPortalTool PRIVATE "-framework IOKit" "-framework CoreFoundation")
+elseif(WIN32 AND NOT ARKEYAN_UWP)
+    target_sources(ArkeyanPortalTool PRIVATE host/portal_usb.cpp host/portal_usb_win.cpp host/portal_gip_win.cpp host/windows_devices.cpp)
+    target_compile_definitions(ArkeyanPortalTool PRIVATE _WIN32_WINNT=0x0A00)
+    target_link_libraries(ArkeyanPortalTool PRIVATE cfgmgr32 setupapi winusb runtimeobject ole32)
+else()
+    target_sources(ArkeyanPortalTool PRIVATE host/portal_usb.cpp)
 endif()
 
 # Real portal I/O off the title's threads, with a fake device that stalls (no game data needed): ./ArkeyanPortalAsyncTest
@@ -1130,7 +1212,7 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Windows")
     target_include_directories(ArkeyanProgressTest PRIVATE .)
     target_link_libraries(ArkeyanProgressTest PRIVATE ArkeyanHostFiles ArkeyanXenonUtils fmt::fmt SDL3::SDL3-static)
 
-    add_executable(ArkeyanAchievementsKernelTest EXCLUDE_FROM_ALL kernel/xam_achievements_test.cpp kernel/xam_achievements.cpp kernel/objects.cpp
+    add_executable(ArkeyanAchievementsKernelTest EXCLUDE_FROM_ALL kernel/xam_achievements_test.cpp kernel/xam_achievements.cpp kernel/objects.cpp host/pause.cpp
         kernel/overlapped.cpp memory.cpp host/collection/achievements.cpp)
     target_include_directories(ArkeyanAchievementsKernelTest PRIVATE .)
     target_include_directories(ArkeyanAchievementsKernelTest SYSTEM PRIVATE ${ARKEYAN_PPC_DIR} ${ARKEYAN_XENON_UTILS}) # as ArkeyanRuntime's
@@ -1139,7 +1221,7 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Windows")
 
     # Host calls into the guest, thread memory over 2000 create/exit cycles, the dispatcher table; the game's code range,
     # no game code: ./ArkeyanGuestThreadTest
-    add_executable(ArkeyanGuestThreadTest EXCLUDE_FROM_ALL thread_test.cpp thread.cpp indirect_call_guard.cpp kernel/objects.cpp
+    add_executable(ArkeyanGuestThreadTest EXCLUDE_FROM_ALL thread_test.cpp thread.cpp indirect_call_guard.cpp kernel/objects.cpp host/pause.cpp
         memory.cpp ${ARKEYAN_PLATFORM_SOURCES})
     target_include_directories(ArkeyanGuestThreadTest PRIVATE .)
     target_include_directories(ArkeyanGuestThreadTest SYSTEM PRIVATE ${ARKEYAN_PPC_DIR} ${ARKEYAN_XENON_UTILS}) # as ArkeyanRuntime's
@@ -1202,11 +1284,12 @@ set_property(SOURCE main.cpp host/log.cpp host/portal.cpp host/portal_mixed.cpp 
     kernel/xam_achievements.cpp kernel/xam_achievements_test.cpp kernel/xam_content.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     ARKEYAN_GAME_ID="${ARKEYAN_GAME}")
 
-add_library(ArkeyanNetplayTransport STATIC netplay/chacha20.cpp netplay/protocol.cpp netplay/session.cpp netplay/socket.cpp)
+add_library(ArkeyanNetplayTransport STATIC netplay/chacha20.cpp netplay/protocol.cpp netplay/session.cpp netplay/socket.cpp
+    host/secure_random.cpp)
 target_include_directories(ArkeyanNetplayTransport PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ArkeyanNetplayTransport PUBLIC ArkeyanNetplay)
 if(WIN32)
-    target_link_libraries(ArkeyanNetplayTransport PUBLIC ws2_32)
+    target_link_libraries(ArkeyanNetplayTransport PUBLIC ws2_32 bcrypt) # bcrypt: host/secure_random.cpp
 endif()
 arkeyan_quality(ArkeyanNetplayTransport)
 target_link_libraries(ArkeyanRuntime PRIVATE ArkeyanNetplayTransport)
@@ -1218,7 +1301,9 @@ if(WIN32)
     target_link_libraries(ArkeyanNetplaySessionTest PRIVATE winmm) # timeBeginPeriod
     target_compile_definitions(ArkeyanNetplaySessionTest PRIVATE _WIN32_WINNT=0x0A00) # SetProcessInformation
 endif()
-arkeyan_add_tests(ArkeyanNetplayProtocolTest ArkeyanNetplaySessionTest)
+add_executable(ArkeyanSecureRandomTest host/secure_random_test.cpp)
+target_link_libraries(ArkeyanSecureRandomTest PRIVATE ArkeyanNetplayTransport)
+arkeyan_add_tests(ArkeyanNetplayProtocolTest ArkeyanNetplaySessionTest ArkeyanSecureRandomTest)
 # Its sessions play in real time over simulated links (long round trips, a slow uplink, loss bursts).
 set_tests_properties(ArkeyanNetplaySessionTest PROPERTIES TIMEOUT 240)
 

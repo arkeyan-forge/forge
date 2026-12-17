@@ -1,16 +1,19 @@
 // Unit test of the save backup library (save_backup.h): atomic writes, the backup rotation, restoring, the running
 // game's marker. Every path is in a scratch folder of its own; the player's folders are never touched.
 //   ArkeyanSavesTest          Exit code 0 = pass.
+#include "host/collection/datadir.h"
 #include "host/collection/save_backup.h"
+#include "host/collection/write_faults.h"
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <string>
+#include <thread>
 #if defined(_WIN32)
 #include <chrono>
 #include <process.h>
-#include <thread>
 #include <windows.h>
 #define getpid _getpid
 #else
@@ -49,6 +52,13 @@ namespace
         return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     }
 
+    // No temporary is left in `folder`.
+    bool NoTemp(const fs::path& folder)
+    {
+        return std::none_of(fs::directory_iterator(folder), fs::directory_iterator(),
+            [](const fs::directory_entry& entry) { return entry.path().extension() == ".savetmp"; });
+    }
+
     bool HasStamp(const std::vector<Entry>& entries, const std::string& stamp)
     {
         return std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) { return entry.stamp == stamp; });
@@ -62,7 +72,9 @@ namespace
         Write(slot, "previous");
 
         // A write that is interrupted: the temporary holds half of it, the save is still the old one, byte for byte.
-        const fs::path temp = TempPath(slot);
+        const fs::path temp = CreateTemp(slot);
+        CHECK(!temp.empty() && temp.extension() == ".savetmp" && temp.parent_path() == slot.parent_path());
+        CHECK(CreateTemp(slot) != temp); // each writer its own
         Write(temp, "half");
         CHECK(Read(slot) == "previous");
         CHECK(Read(temp) == "half");
@@ -86,12 +98,46 @@ namespace
         const fs::path other = saves / "00000002" / "Skylanders - Slot 2" / "SLOT.NFO";
         CHECK(WriteFileAtomic(other, "abc", 3));
         CHECK(Read(other) == "abc");
-        CHECK(!fs::exists(TempPath(other)));
+        CHECK(NoTemp(other.parent_path()));
 
         // No temporary is left behind by a failed read of the old version.
         CHECK(WriteFileAtomic(saves / "GLOBAL.DAT", "x", 1));
         CHECK(Read(saves / "GLOBAL.DAT") == "x");
         printf("Atomic: an interrupted write leaves the old save intact; a commit replaces it and keeps the old one\n");
+    }
+
+    // Two writers of one save at once (the game and a launcher): each write lands whole, never mixed with the other's.
+    void ConcurrentChecks()
+    {
+        const fs::path saves = g_scratch / "concurrent" / "saves";
+        const fs::path slot = saves / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT";
+        const std::string a(256 * 1024, 'A'), b(256 * 1024, 'B');
+        Write(slot, a);
+        std::atomic<int> failed{ 0 }, running{ 2 };
+        auto writer = [&](const std::string& bytes) {
+            for (int i = 0; i < 100; i++)
+                if (!WriteFileAtomic(slot, bytes.data(), bytes.size()))
+                    failed++;
+            running--;
+        };
+        std::thread one(writer, a), two(writer, b);
+        // Windows: a file being read cannot be replaced (ReplaceChecks), and a reader holds the writers up: there only
+        // the end is read.
+        int reads = 0, mixed = 0;
+#if !defined(_WIN32)
+        while (running > 0)
+        {
+            const std::string now = Read(slot);
+            reads++;
+            if (now != a && now != b)
+                mixed++;
+        }
+#endif
+        one.join();
+        two.join();
+        CHECK(failed == 0 && mixed == 0);
+        CHECK(Read(slot) == a || Read(slot) == b);
+        printf("Concurrent: two writers of one save, %d reads, each one whole\n", reads);
     }
 
     void RotationChecks()
@@ -141,6 +187,22 @@ namespace
         CHECK(HasStamp(List(saves), "20261001-100000-10"));
         CHECK(RestoreBackup(saves, "20261001-100000-10").ok && Read(global) == "ten");
         CHECK(!HasStamp(List(saves), "20261001-100000-10")); // the restore rotates last: older than a week
+
+        // Fifteen changes in one second: "-10" and up are newer than "-9", for rotation and for the list.
+        CHECK(NewerStamp("20261020-100000-10", "20261020-100000-9") &&
+              NewerStamp("20261020-100000-2", "20261020-100000"));
+        CHECK(NewerStamp("20261020-100001", "20261020-100000-99") && !NewerStamp("20261020-100000", "20261020-100000"));
+        const fs::path burst = g_scratch / "rotation-burst" / "saves";
+        const fs::path burstFile = burst / "00000002" / "Skylanders - Global Data" / "GLOBAL.DAT";
+        for (int i = 1; i <= 15; i++)
+        {
+            Write(burstFile, "version " + std::to_string(i));
+            CHECK(BackupFile(burst, burstFile, "20261020-100000", false).copied);
+        }
+        CHECK(Rotate(BackupRoot(burst)) == 5);
+        entries = List(burst);
+        CHECK(entries.size() == 10 && entries.front().stamp == "20261020-100000-15");
+        CHECK(entries.back().stamp == "20261020-100000-6" && !HasStamp(entries, "20261020-100000-5"));
         printf("Rotation: the last 10 plus the newest of each of the last 7 days, a second change in its own folder\n");
     }
 
@@ -209,7 +271,41 @@ namespace
         fs::permissions(folder, fs::perms::owner_all, fs::perm_options::replace);
         CHECK(!refused.ok && !refused.error.empty() && refused.files == 0);
         CHECK(Read(global) == "global changed" && Read(slot) == "slot changed");
+
+        // A folder a file can be renamed into but that cannot be opened to sync it: the save is in place, not failed.
+        const fs::path temp = folder / "SLOT.DAT.new";
+        Write(temp, "slot synced late");
+        fs::permissions(folder, fs::perms::owner_write | fs::perms::owner_exec, fs::perm_options::replace);
+        const Commit late = CommitFile(temp, slot, saves);
+        const bool written = WriteFileAtomic(folder / "OTHER.DAT", "other", 5);
+        fs::permissions(folder, fs::perms::owner_all, fs::perm_options::replace);
+        CHECK(late.ok && late.backedUp && !late.error.empty() && written);
+        CHECK(Read(slot) == "slot synced late" && !fs::exists(temp) && Read(folder / "OTHER.DAT") == "other");
+        CHECK(Read(BackupRoot(saves) / late.backupStamp / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT") ==
+              "slot changed");
+        CHECK(!fs::exists(BackupRoot(saves) / "unsaved"));
         printf("Safety: a restore whose safety copy failed overwrites nothing\n");
+        printf("Safety: a save renamed into a folder that cannot be synced is reported saved\n");
+    }
+#endif
+
+#if !defined(_WIN32)
+    // A full disk: the write and the copy say so, the old save stays whole and no temporary is left.
+    void FullDiskChecks()
+    {
+        const fs::path saves = g_scratch / "full" / "saves";
+        const fs::path slot = saves / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT", from = saves / "import.dat";
+        Write(slot, "previous");
+        Write(from, "imported");
+        bool written = true, copied = true;
+        CHECK(writefaults::WithFullDisk([&] {
+            written = WriteFileAtomic(slot, "new", 3);
+            copied = CopyFileAtomic(from, slot);
+        }));
+        CHECK(!written && !copied);
+        CHECK(Read(slot) == "previous" && NoTemp(slot.parent_path()));
+        CHECK(WriteFileAtomic(slot, "new", 3) && Read(slot) == "new");
+        printf("Full disk: a save write or copy fails, the old save whole, no temporary left\n");
     }
 #endif
 
@@ -264,7 +360,7 @@ namespace
         CHECK(Read(slot1) == "slot one imported");
         CHECK(Read(saves / "00000002" / "Skylanders - Slot 3" / "SLOT.DAT") == "slot three");
         CHECK(!fs::exists(slot2) && !fs::exists(slot2.parent_path()));
-        CHECK(!fs::exists(TempPath(slot1)));
+        CHECK(NoTemp(slot1.parent_path()));
         CHECK(Read(player / "achievements.txt") == "unlocks imported");
         CHECK(!fs::exists(player / "playtime.txt"));
         CHECK(!fs::exists(saves / ProgressBackup) && !fs::exists(saves / "achievements.txt"));
@@ -306,28 +402,107 @@ namespace
         printf("Import: the saves become the source's exactly, what was there kept as one backup, progress included\n");
     }
 
-#if defined(_WIN32)
-    // A handle that lets others read and write `file` but not delete or replace it, as an antivirus or a backup tool
-    // opens it.
-    HANDLE Hold(const fs::path& file)
+    bool HasTemporary(const fs::path& folder)
     {
-        return CreateFileW(file.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-            FILE_ATTRIBUTE_NORMAL, nullptr);
+        std::error_code error;
+        for (fs::recursive_directory_iterator it(folder, error), end; !error && it != end; it.increment(error))
+            if (it->path().extension() == ".savetmp")
+                return true;
+        return false;
     }
+
+    // A restore or an import is all or nothing: one that fails part way, or is cut off, leaves the saves as they were.
+    void WholeChecks()
+    {
+        const fs::path saves = g_scratch / "whole" / "player" / "saves";
+        const fs::path journal = BackupRoot(saves) / "restore.journal";
+        const fs::path zero = saves / "00000002" / "Skylanders - Slot 0" / "SLOT.DAT";
+        const fs::path one = saves / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT";
+        const fs::path two = saves / "00000002" / "Skylanders - Slot 2" / "SLOT.DAT";
+        const fs::path three = saves / "00000002" / "Skylanders - Slot 3" / "SLOT.DAT";
+        Write(one, "one kept");
+        Write(two, "two kept");
+        CHECK(BackupFile(saves, one, "20261025-120000", false).ok);
+        CHECK(BackupFile(saves, two, "20261025-120000", false).ok);
+        Write(BackupRoot(saves) / "20261025-120000" / "00000002" / "Skylanders - Slot 0" / "SLOT.DAT", "zero");
+        Write(one, "one now");
+        Write(three, "a slot the backup does not have");
+
+        // The last file cannot be replaced (a folder has its name): the ones replaced before it are put back.
+        fs::remove(two);
+        Write(two / "inside", "two now");
+        Restore failed = RestoreBackup(saves, "20261025-120000");
+        CHECK(!failed.ok && failed.error.find("put back") != std::string::npos);
+        CHECK(Read(one) == "one now" && Read(two / "inside") == "two now");
+        CHECK(!fs::exists(zero.parent_path()) && !fs::exists(journal) && !HasTemporary(saves));
+        // A save the backup does not hold stays, after a rolled-back restore and after a good one.
+        CHECK(Read(three) == "a slot the backup does not have");
+        fs::remove_all(two);
+        Write(two, "two now");
+        Restore restored = RestoreBackup(saves, "20261025-120000");
+        CHECK(restored.ok && restored.files == 3);
+        CHECK(Read(zero) == "zero" && Read(one) == "one kept" && Read(two) == "two kept");
+        CHECK(Read(three) == "a slot the backup does not have");
+        CHECK(!fs::exists(journal) && !HasTemporary(saves));
+
+        // A restore cut off after its first replace: the game's next start puts the saves back first.
+        const std::string cut = restored.safetyStamp + "\n=" + datadir::Text(fs::absolute(one)) + "\n+" +
+                                datadir::Text(fs::absolute(zero)) + "\n";
+        Write(journal, cut);
+        Write(one.parent_path() / "SLOT.DAT.restore.savetmp", "staged");
+        SetGameRunning(true, saves);
+        SetGameRunning(false, saves);
+        CHECK(Read(one) == "one now" && Read(two) == "two kept" && !fs::exists(zero.parent_path()));
+        CHECK(!fs::exists(journal) && !HasTemporary(saves));
+        Write(journal, cut);
+        Write(zero, "zero");
+        CHECK(RecoverRestore(saves) && !fs::exists(zero) && !fs::exists(journal));
+
+        // An import the same: its copies, its removals and the progress files.
+        const fs::path player = saves.parent_path(), source = g_scratch / "whole" / "source";
+        Write(player / "achievements.txt", "unlocks before");
+        Write(source / "saves" / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT", "one imported");
+        Write(source / "saves" / "00000002" / "Skylanders - Slot 2" / "SLOT.DAT", "two imported");
+        Write(source / "achievements.txt", "unlocks imported");
+        fs::remove(two);
+        Write(two / "inside", "two now");
+        Restore refused = ImportSaves(saves, player, source);
+        CHECK(!refused.ok && refused.error.find("put back") != std::string::npos);
+        CHECK(Read(one) == "one now" && Read(two / "inside") == "two now");
+        CHECK(
+            Read(three) == "a slot the backup does not have" && Read(player / "achievements.txt") == "unlocks before");
+        CHECK(!fs::exists(journal) && !HasTemporary(saves));
+        fs::remove_all(two);
+        Write(two, "two now");
+        Restore imported = ImportSaves(saves, player, source);
+        CHECK(imported.ok && Read(one) == "one imported" && Read(two) == "two imported" && !fs::exists(three));
+        CHECK(Read(player / "achievements.txt") == "unlocks imported");
+        // Cut off after it removed slot 3 and replaced the unlocks.
+        Write(journal, imported.safetyStamp + "\n=" + datadir::Text(fs::absolute(three)) +
+                           "\n=" + datadir::Text(fs::absolute(player / "achievements.txt")) + "\n");
+        CHECK(RecoverRestore(saves) && !fs::exists(journal));
+        CHECK(
+            Read(three) == "a slot the backup does not have" && Read(player / "achievements.txt") == "unlocks before");
+        printf("Whole: a restore or an import that fails or is cut off leaves the saves as they were\n");
+    }
+
+#if defined(_WIN32)
+    using writefaults::Hold;
 
     void ReplaceChecks()
     {
         const fs::path saves = g_scratch / "replace" / "saves";
         const fs::path slot = saves / "00000002" / "Skylanders - Slot 1" / "SLOT.DAT";
-        const fs::path temp = TempPath(slot);
         Write(slot, "previous");
+        const fs::path temp = CreateTemp(slot);
 
         // Wine does not refuse the rename (sharing modes, tools/ci/job.sh): nothing to test there.
         const fs::path probe = g_scratch / "replace" / "probe";
         Write(probe, "a");
-        Write(TempPath(probe), "b");
+        const fs::path probeTemp = CreateTemp(probe);
+        Write(probeTemp, "b");
         HANDLE held = Hold(probe);
-        const bool enforced = !MoveFileExW(TempPath(probe).c_str(), probe.c_str(), MOVEFILE_REPLACE_EXISTING);
+        const bool enforced = !MoveFileExW(probeTemp.c_str(), probe.c_str(), MOVEFILE_REPLACE_EXISTING);
         CloseHandle(held);
         if (!enforced)
         {
@@ -386,8 +561,13 @@ namespace
         Write(global, "kept");
         CHECK(BackupFile(saves, global, "20261025-120000", false).ok);
 
+        // The game's start deletes the temporaries a crash left, not a write still in flight.
+        const fs::path stale = CreateTemp(global), fresh = CreateTemp(global);
+        fs::last_write_time(stale, fs::file_time_type::clock::now() - std::chrono::minutes(2));
         CHECK(!GameRunning(saves));
         SetGameRunning(true, saves);
+        CHECK(!fs::exists(stale) && fs::exists(fresh));
+        fs::remove(fresh);
         CHECK(fs::exists(LockFile(saves)));
         CHECK(GameRunning(saves));
         Restore refused = RestoreBackup(saves, "20261025-120000");
@@ -415,7 +595,32 @@ namespace
         CHECK(GameRunning(saves));
         fs::last_write_time(LockFile(saves), fs::file_time_type::clock::now() - std::chrono::minutes(1));
         CHECK(!GameRunning(saves) && !fs::exists(LockFile(saves)));
-        printf("Running: restore refused while the game's marker is alive, dropped once it is gone\n");
+
+        // The saves' lock, with no marker (a game between its lock and its marker, or a restore in another launcher):
+        // a second taker, a restore and an import are refused and change nothing. A handle of its own is another
+        // holder, as another process's is.
+        const fs::path source = g_scratch / "running" / "import";
+        Write(source / "saves" / "00000002" / "Skylanders - Global Data" / "GLOBAL.DAT", "imported");
+        const std::size_t backups = List(saves).size();
+        {
+            SavesLock game;
+            CHECK(game.Acquire(saves));
+            SavesLock second;
+            CHECK(!second.Acquire(saves));
+            Restore restore = RestoreBackup(saves, "20261025-120000");
+            CHECK(!restore.ok && restore.error.find("running") != std::string::npos);
+            Restore import = ImportSaves(saves, {}, source);
+            CHECK(!import.ok && import.error.find("running") != std::string::npos);
+            CHECK(Read(global) == "kept" && List(saves).size() == backups);
+            game.Release();
+            CHECK(second.Acquire(saves));
+        }
+        // Released with its holder, and by the restore and the import once done.
+        CHECK(ImportSaves(saves, {}, source).ok && Read(global) == "imported");
+        CHECK(RestoreBackup(saves, "20261025-120000").ok && Read(global) == "kept");
+        SavesLock after;
+        CHECK(after.Acquire(saves));
+        printf("Running: restore refused while the game's marker is alive, dropped once it is gone; the saves' lock\n");
     }
 }
 
@@ -426,15 +631,18 @@ int main()
     fs::create_directories(g_scratch);
 
     AtomicChecks();
+    ConcurrentChecks();
     RotationChecks();
     RestoreChecks();
 #if defined(_WIN32)
     ReplaceChecks();
 #else
     SafetyChecks();
+    FullDiskChecks();
 #endif
     FolderChecks();
     ImportChecks();
+    WholeChecks();
     RunningChecks();
 
     fs::remove_all(g_scratch);

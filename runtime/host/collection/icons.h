@@ -114,6 +114,10 @@ namespace collection
     std::string HalfPicturePath(const Toy& toy, uint16_t variant = 0);
     // `image` cut to its visible pixels (alpha above `minAlpha`: its bounding box); unchanged when none is visible.
     Image CropToVisible(const Image& image, uint8_t minAlpha = 8);
+    // A picture that fills its visible box (Trap Team's and Swap Force's portraits are rounded squares), cut to the disc
+    // inside that box, so it shows round like the other games' portraits; any other picture (a round portrait, a cut-out
+    // figure) as it is.
+    Image RoundTile(const Image& image);
     // The two halves of a swapper joined, as the game's swap screen shows them: each half is drawn in place on one shared
     // square frame (the sizes differ between toys: both frames are brought to the larger one's size first), the top
     // composited over the bottom (straight alpha), the result cut to its visible box. No stacking, no rescaling of a half
@@ -144,5 +148,12 @@ namespace collection
 
     Image LoadPng(const std::string& path);
     bool SavePng(const Image& image, const std::string& path);
+
+    struct Figure;
+    // A made creation crystal's own picture, the game's HUD portrait of it, kept in the collection by the tag's serial
+    // (creations/<serial>-<time>.png): "" for any other figure, or before the game made one.
+    std::string CreationPicturePath(const Figure& figure);
+    // Saves it under a new name and removes the previous one, so a picture cached by its path shows a remade creation.
+    bool SaveCreationPicture(const Figure& figure, const Image& image);
     Image Resize(const Image& image, int width, int height);
 }

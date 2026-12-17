@@ -274,14 +274,23 @@ namespace
     public:
         explicit FlakyHardware(EmulatedPortal& portal) : m_portal(portal) {}
         bool failWrites = false;
+        bool dropNextRead = false;
+        std::string sent; // each command's letter, in order
         std::chrono::steady_clock::time_point refuseReadsUntil{};
         const char* Name() const override { return "test"; }
         bool IsConnected() override { return true; }
         bool Write(const uint8_t* command, size_t size) override
         {
+            if (size > 0)
+                sent += char(command[0]);
             if (failWrites && size >= 3 && command[0] == 'W')
             {
                 m_failed.push_back({ 'W', 0x01, command[2] });
+                return true;
+            }
+            if (size >= 3 && command[0] == 'Q' && dropNextRead)
+            {
+                dropNextRead = false;
                 return true;
             }
             if (size >= 3 && command[0] == 'Q' && std::chrono::steady_clock::now() < refuseReadsUntil)
@@ -314,11 +323,13 @@ namespace
     public:
         Plan next; // its image: the toy's own when `ownImage` is false
         bool ownImage = false;
+        bool unchanged = false; // the copy holds the last sync: the toy plays at once, read in play
         std::vector<FigureData> placed;
         FigureData saved{};
         int saves = 0, lifted = 0;
         std::vector<std::pair<int, bool>> toyWrites;
 
+        bool Unchanged(const FigureData&) override { return unchanged; }
         Plan Placed(const FigureData& toy) override
         {
             placed.push_back(toy);
@@ -504,6 +515,81 @@ namespace
         PollFor(mixed, std::chrono::milliseconds(600));
         CHECK(WaitArrival(mixed, 0, stray) || mixed.IsRealSlot(0));
         CHECK(copies.placed.size() == placedBefore + 1 && copies.placed.back() == toy && mixed.IsRealSlot(0));
+
+        real.Remove(0);
+        Poll(mixed, 50);
+        flaky.dropNextRead = true;
+        CHECK(real.Place(toy, {}) == 0);
+        PollFor(mixed, std::chrono::milliseconds(600));
+        CHECK(WaitArrival(mixed, 0, stray) || mixed.IsRealSlot(0));
+        CHECK(!flaky.dropNextRead && copies.placed.size() == placedBefore + 2 && copies.placed.back() == toy);
+
+        real.Remove(0);
+        Poll(mixed, 50);
+        CHECK(real.Place(toy, {}) == 0);
+        CHECK(NextStatus(mixed) == 0);
+        CHECK(!Ask(mixed, { 'R' }, 'R').empty());
+        CHECK(copies.placed.size() == placedBefore + 2);
+    }
+
+    // A toy whose copy has not changed since the last sync is played at once and read in play; the game's light waits
+    // while a block command of the mixed portal's own is unanswered (issue #418).
+    void InPlayChecks()
+    {
+        EmulatedPortal real, seats;
+        auto hardware = std::make_unique<FlakyHardware>(real);
+        FlakyHardware& flaky = *hardware;
+        MixedPortal mixed(std::move(hardware), seats);
+        TestCopies copies;
+        copies.next.kind = RealCopies::Plan::Kind::Play;
+        copies.unchanged = true;
+        mixed.SetCopies(&copies);
+        Ask(mixed, { 'R' }, 'R');
+        Ask(mixed, { 'A', 0x01 }, 'A');
+
+        // Shown after its first two blocks; meanwhile the game reads and writes the toy itself.
+        const FigureData toy = CreateBlankFigure(16);
+        CHECK(real.Place(toy, {}) == 0);
+        bool stray = false;
+        CHECK(WaitArrival(mixed, 0, stray));
+        CHECK(!stray && mixed.IsRealSlot(0) && copies.placed.empty());
+        CHECK(ToyOf(Ask(mixed, { 'Q', 0x10, 1 }, 'Q')) == 16);
+        std::vector<uint8_t> write = { 'W', 0x10, 9 };
+        write.resize(3 + FigureBlockSize, 0x5A);
+        AskWith(mixed, write, 'W');
+        CHECK(BlockOf(real, 0, 9).at(0) == 0x5A && copies.saves == 0);
+
+        // Left alone, the rest is read: the copy holds the game's write, and the game plays the copy from then on.
+        PollFor(mixed, std::chrono::milliseconds(1500));
+        CHECK(copies.placed.size() == 1 && mixed.IsRealSlot(0));
+        CHECK(!copies.placed.empty() && copies.placed[0][9 * FigureBlockSize] == 0x5A &&
+              memcmp(copies.placed[0].data(), toy.data(), 9 * FigureBlockSize) == 0);
+        write[2] = 10;
+        AskWith(mixed, write, 'W');
+        CHECK(copies.saves == 1 && copies.saved[10 * FigureBlockSize] == 0x5A);
+
+        // Lifted before it is read whole: nothing synced, the copy waits for the next placement.
+        real.Remove(0);
+        Poll(mixed, 50);
+        CHECK(real.Place(toy, {}) == 0);
+        CHECK(WaitArrival(mixed, 0, stray));
+        real.Remove(0);
+        PollFor(mixed, std::chrono::milliseconds(700));
+        CHECK(copies.placed.size() == 1 && !mixed.IsRealSlot(0));
+
+        // Read before it is shown, a block of ours unanswered: the game's light is sent after its answer, not behind it.
+        copies.unchanged = false;
+        flaky.dropNextRead = true;
+        CHECK(real.Place(toy, {}) == 0);
+        for (int i = 0; i < 200 && flaky.dropNextRead; i++)
+            Poll(mixed, 1);
+        flaky.sent.clear();
+        const uint8_t light[] = { 'C', 0x10, 0x20, 0x30 };
+        mixed.Write(light, sizeof(light));
+        CHECK(flaky.sent.empty());
+        PollFor(mixed, std::chrono::milliseconds(600));
+        CHECK(flaky.sent.size() > 1 && flaky.sent[0] == 'C' && flaky.sent.find('Q') != std::string::npos);
+        CHECK(copies.placed.size() == 2 && mixed.IsRealSlot(0));
     }
 
     // A dump in the temporary folder, named per run: two checkouts' runs at once must not share it.
@@ -723,6 +809,10 @@ int main()
         CHECK(ClassifySsa(4, SsaPlayer1Hash) == Prompt{});
         CHECK(ClassifySsa(2, SsaPlayer1Hash) == (Prompt{ Kind::Player, 1 }));
         CHECK(ClassifySsa(2, SsaPlayer2Hash) == (Prompt{ Kind::Player, 2 }));
+        // Player 3 or 4 joining through Player 2's slot: Player 2's text asks them (the Toy Box has no seat for them,
+        // so it leaves Player 2's figure alone).
+        CHECK(ClassifySsa(2, SsaPlayer2Hash, 3) == (Prompt{ Kind::Player, 3 }));
+        CHECK(ClassifySsa(2, SsaPlayer1Hash, 4) == (Prompt{ Kind::Player, 1 }));
         CHECK(ClassifySsa(2, 0xCE3BDD24).kind == Kind::TooMany); // "too many Skylanders"
         CHECK(ClassifySsa(2, 0).kind == Kind::TooMany);
 
@@ -926,6 +1016,55 @@ int main()
         SDL_RemovePath(held.c_str());
     }
 
+    // A save is a temporary renamed over the dump (a game killed mid-write leaves the old figure); bytes a tool appended
+    // after the 1 KB stay.
+    {
+        const std::string tailed = ScratchDump("tailed");
+        std::string bytes(reinterpret_cast<const char*>(figure.data()), figure.size());
+        bytes += "meta";
+        CHECK(SDL_SaveFile(tailed.c_str(), bytes.data(), bytes.size()));
+        FigureData changed = figure;
+        changed[8 * 16] = 0x5A;
+        CHECK(SaveFigure(tailed, changed));
+        size_t size = 0;
+        void* file = SDL_LoadFile(tailed.c_str(), &size);
+        CHECK(file && size == bytes.size() && memcmp(file, changed.data(), changed.size()) == 0 &&
+              memcmp(static_cast<const char*>(file) + changed.size(), "meta", 4) == 0);
+        SDL_free(file);
+        CHECK(!std::filesystem::exists(tailed + ".tmp"));
+        SDL_RemovePath(tailed.c_str());
+    }
+
+    // After an online desync the guest's figure stops reaching its file: writes stay in memory, the game still reads
+    // them, and Data gives what the title wrote (the figure as the last agreed checkpoint saw it).
+    {
+        const std::string session = ScratchDump("desync");
+        CHECK(WriteNewFigure(session, CreateBlankFigure(14)));
+        EmulatedPortal online;
+        Send(online, { 'A', 0x01 });
+        Receive(online);
+        CHECK(online.Place(CreateBlankFigure(14), session) == 0);
+        CHECK((Status(Receive(online)) & 3) == 3);
+        std::vector<uint8_t> block = { 'W', 0x10, 0x08 };
+        block.resize(3 + 16, 0x5A);
+        online.Write(block.data(), block.size());
+        CHECK(Receive(online)[1] == 0x10);
+        const auto agreed = online.Data(session);
+        CHECK(agreed && (*agreed)[8 * 16] == 0x5A && !online.Data("elsewhere"));
+        CHECK(online.Retarget(session, {}));
+        block = { 'W', 0x10, 0x08 };
+        block.resize(3 + 16, 0x6B);
+        online.Write(block.data(), block.size());
+        Receive(online);
+        Receive(online);
+        FigureData kept{};
+        CHECK(LoadFigure(session, kept) && kept[8 * 16] == 0x5A);
+        Send(online, { 'Q', 0x10, 0x08 });
+        reply = Receive(online);
+        CHECK(reply[1] == 0x10 && reply[3] == 0x6B);
+        SDL_RemovePath(session.c_str());
+    }
+
     // Online, the games number players in the order their figures arrive: the joiner's changes wait, in order, until
     // a Player 1 slot holds a figure.
     {
@@ -945,6 +1084,7 @@ int main()
     MixedChecks();
     RenumberChecks();
     CopyChecks();
+    InPlayChecks();
     printf("portal test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

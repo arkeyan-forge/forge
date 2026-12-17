@@ -1,4 +1,5 @@
 #include "host/settings.h"
+#include "host/cheats.h"
 #include "host/env.h"
 #include "netplay/session_settings.h"
 #include <SDL3/SDL.h>
@@ -40,6 +41,7 @@ bool KeyValue(const std::string& value)
 namespace
 {
     bool g_skipIntroMovies = false;
+    bool g_sharePickups = true;
     std::atomic<bool> g_fpsAutoFallback{ true };
 
     bool ParseNumber(const std::string& text, uint32_t& value)
@@ -58,6 +60,17 @@ namespace
         {
             warnings.push_back(fmt::format("{}: {}={} is not {}; ignored", source, key, value, expected));
             return false;
+        }
+
+        // A list with an unknown name is ignored whole, like any other wrong value.
+        void Cheats(const std::string& source, const std::string& value)
+        {
+            std::string unknown;
+            const uint32_t mask = cheats::Parse(value, &unknown);
+            if (unknown.empty())
+                s.cheats = mask;
+            else
+                Warn(source, "cheats", value, "a list of cheats (gold, invincible, levels, gates)");
         }
 
         bool Scale(const std::string& source, const std::string& value)
@@ -205,8 +218,9 @@ namespace
 
         bool Device(const std::string& source, const std::string& value)
         {
-            if (value != "auto" && value != "keyboard" && value != "gamepad")
-                return Warn(source, "device", value, "auto, keyboard or gamepad");
+            // keyboard and gamepad: before 0.10.0, read as auto (host/player_devices.h)
+            if (value != "auto" && value != "separated" && value != "keyboard" && value != "gamepad")
+                return Warn(source, "device", value, "auto or separated");
             s.inputDevice = value;
             return true;
         }
@@ -261,10 +275,11 @@ namespace
             return false;
         }
 
-        // key_toybox, key_toybox_add, key_toybox_clear: the Toy Box's keys.
+        // key_toybox, key_toybox_add, key_toybox_clear, key_toybox_takeoff: the Toy Box's keys.
         bool ToyboxKey(const std::string& source, const std::string& name, const std::string& value)
         {
-            static const char* const Names[] = { "key_toybox", "key_toybox_add", "key_toybox_clear" };
+            static const char* const Names[] = { "key_toybox", "key_toybox_add", "key_toybox_clear",
+                "key_toybox_takeoff" };
             for (size_t i = 0; i < std::size(Names); i++)
             {
                 if (name != Names[i])
@@ -458,6 +473,10 @@ namespace
             s.voiceLanguage = it->second;
         if (auto it = game.find("nightmare_from_start"); it != game.end())
             set.Bool(file, "nightmare_from_start", it->second, s.nightmareFromStart);
+        if (auto it = game.find("share_pickups"); it != game.end())
+            set.Bool(file, "share_pickups", it->second, s.sharePickups);
+        if (auto it = game.find("cheats"); it != game.end())
+            set.Cheats(file, it->second);
         if (auto it = game.find("hd_textures"); it != game.end())
             set.Bool(file, "hd_textures", it->second, s.hdTextures);
     }
@@ -490,6 +509,10 @@ namespace
             s.voiceLanguage = value;
         if (const char* value = arkeyanenv::Get("ARKEYAN_NIGHTMARE_FROM_START", getEnv))
             set.Bool("ARKEYAN_NIGHTMARE_FROM_START", "nightmare_from_start", value, s.nightmareFromStart);
+        if (const char* value = arkeyanenv::Get("ARKEYAN_SHARE_PICKUPS", getEnv))
+            set.Bool("ARKEYAN_SHARE_PICKUPS", "share_pickups", value, s.sharePickups);
+        if (const char* value = arkeyanenv::Get("ARKEYAN_CHEATS", getEnv))
+            set.Cheats("ARKEYAN_CHEATS", value);
         if (const char* value = arkeyanenv::Get("ARKEYAN_TOYBOX_AUTO_OPEN", getEnv))
             set.Bool("ARKEYAN_TOYBOX_AUTO_OPEN", "toybox_auto_open", value, s.toyboxAutoOpen);
         if (const char* value = arkeyanenv::Get("ARKEYAN_KEEP_REAL_COPIES", getEnv))
@@ -704,6 +727,18 @@ namespace
                 return false;
             set.Bool(cli, "nightmare_from_start", value, s.nightmareFromStart);
         }
+        else if (option == "--share-pickups")
+        {
+            if (!line.TakeValue())
+                return false;
+            set.Bool(cli, "share_pickups", value, s.sharePickups);
+        }
+        else if (option == "--cheats")
+        {
+            if (!line.TakeValue())
+                return false;
+            set.Cheats(cli, value);
+        }
         else
             return std::nullopt;
         return true;
@@ -725,6 +760,8 @@ namespace
                 s.listGamepads = true;
             else if (option == "--portal-probe")
                 s.portalProbe = true;
+            else if (option == "--portal-toys")
+                s.portalToys = true;
             else if (option == "--fullscreen")
                 s.fullscreen = true;
             else if (option == "--windowed")
@@ -775,9 +812,12 @@ bool ParseSettings(const LauncherConfig& config, const std::string& gameSection,
         settings.fpsAutoFallback = false;
         settings.fpsAutoFallbackSet = true;
         settings.nightmareFromStart = false;
+        settings.sharePickups = true;
+        settings.cheats = 0;
         settings.skipIntroMovies = false;
     }
     g_skipIntroMovies = settings.skipIntroMovies;
+    g_sharePickups = settings.sharePickups;
     SetFpsAutoFallback(settings.fpsAutoFallback);
     return true;
 }
@@ -786,6 +826,8 @@ bool FpsAutoFallback() { return g_fpsAutoFallback.load(); }
 void SetFpsAutoFallback(bool enabled) { g_fpsAutoFallback.store(enabled); }
 
 bool SkipIntroMovies() { return g_skipIntroMovies; }
+
+bool SharePickups() { return g_sharePickups; }
 
 std::string SettingsHelp(const char* program)
 {
@@ -830,8 +872,11 @@ std::string SettingsHelp(const char* program)
         "  --voice-language <code>     voice language, same codes\n"
         "  --nightmare-from-start <0|1>\n"
         "                              Swap Force, Trap Team, Imaginators: Nightmare before the story's end\n"
+        "  --share-pickups <0|1>       Spyro's Adventure: gold, experience and food for every player (default 1)\n"
+        "  --cheats <list>             gold, invincible, levels, gates, comma-separated (none: off)\n"
         "  --list-gamepads             print the connected gamepads and their key, then quit\n"
         "  --portal-probe              look for real portals, print one JSON line per portal, then quit\n"
+        "  --portal-toys               read and write a real portal's toys for the launcher (JSON lines), no game\n"
         "  --help                      this text\n"
         "  --version                   print the version, then quit\n"
         "\n"
@@ -879,7 +924,8 @@ std::string DescribeSettings(const RuntimeSettings& s)
            (s.edgeSmoothing != edgesmoothing::Auto
                    ? fmt::format(", edge smoothing {}", edgesmoothing::Name(s.edgeSmoothing))
                    : "") +
-           (s.nightmareFromStart ? ", nightmare from the start" : "") + (s.showFps ? ", fps counter" : "") +
+           (s.nightmareFromStart ? ", nightmare from the start" : "") + (s.sharePickups ? "" : ", pickups not shared") +
+           (s.cheats != 0 ? ", cheats " + cheats::Format(s.cheats) : "") + (s.showFps ? ", fps counter" : "") +
            (s.debugScreen == 1      ? ", debug screen"
                : s.debugScreen == 2 ? ", debug screen full"
                                     : "") +

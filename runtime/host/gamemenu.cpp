@@ -6,6 +6,7 @@
 #include "game.h"
 #include "game_hooks.h"
 #include "host/audio.h"
+#include "host/cheats.h"
 #include "host/collection/datadir.h"
 #include "host/debug_screen.h"
 #include "host/env.h"
@@ -79,6 +80,9 @@ void gamemenu::Init(const RuntimeSettings& settings, SDL_Window* window, const c
     g_values.language = settings.language.empty() ? "game" : settings.language;
     g_values.voiceLanguage = settings.voiceLanguage.empty() ? "game" : settings.voiceLanguage;
     g_values.nightmareFromStart = settings.nightmareFromStart;
+    g_values.cheatsOffered = ::game::Current().cheats;
+    g_values.completeSaveOffered = ::game::Current().completeSave;
+    g_values.cheats = cheats::Active();
     g_values.upscaler = uint32_t(settings.upscaler);
     g_values.fsrQuality = uint32_t(settings.fsrQuality);
     g_values.frameGeneration = settings.fsrFrameGeneration;
@@ -272,6 +276,16 @@ bool gamemenu::SetSkipIntroMovies(bool on)
         return false;
     g_values.skipIntroMovies = on;
     return SaveForNextStart("skip_intro_movies", on ? "1" : "0");
+}
+
+bool gamemenu::SetCheat(uint32_t cheat, bool on)
+{
+    if (netplay::Online() || (cheat & g_values.cheatsOffered) == 0)
+        return false;
+    g_values.cheats = on ? g_values.cheats | cheat : g_values.cheats & ~cheat;
+    cheats::Set(g_values.cheats);
+    Logged("cheats", cheats::Format(g_values.cheats));
+    return Save("", "cheats", cheats::Format(g_values.cheats));
 }
 
 bool gamemenu::SetGpuBackend(uint32_t backend)

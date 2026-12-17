@@ -10,16 +10,19 @@
 #
 # Cases (all network cases when none is named): clean, rtt50, rtt150, rtt250, loss2, loss5, cut5, cut60, slow, uplink
 # (each side's uplink 1 Mbit/s behind a 600 ms router queue), spikes (every 2 s, 400 ms of 90 % loss), ipv6 (the guest
-# joins [::1]); and the session cases, named only: desync, swap, badpass, fpsmix. Each side delays what it sends by half
+# joins [::1]); and the session cases, named only: desync, dschedule, dclock, swap, badpass, fpsmix. Each side delays what it sends by half
 # the round trip; in uplink and spikes the input delay must stay at 6 frames or less. A case passes
 # when every checkpoint both games reached is equal, neither session ended before the run did, neither game faulted, no
 # guest thread keeps the baton for 20 s, the frame rate holds (25 at 30 FPS, 50 at 60, except `slow`, the 250 ms case and
 # the session cases), a 5-second cut reconnects, and a 70-second cut asks the player at the minute without ending, then
 # reconnects. `desync`: the guest flips one hashed byte at frame 60 s in (ARKEYAN_NETPLAY_TEST_DESYNC); the repair must
-# put it back, the session going on, every other checkpoint equal. `swap`: at a third of the run (in guest time: 70 s of
+# put it back, the session going on, every other checkpoint equal. `dschedule` and `dclock`: at the same frame the guest
+# moves a runnable thread to the end of its run queue, or adds idle time to its clock, which no repair can put back: both
+# games must end the session there (a desync, no repair), every checkpoint before it equal. `swap`: at a third of the run (in guest time: 70 s of
 # 200), each player takes their figures off the portal and puts on the `--*-swap` ones; the games must stay equal.
 # `badpass`: the guest gives another password; `fpsmix`: the guest plays at the other frame rate (30 against 60). In
-# both no checkpoint may be shared, each game must say the session did not form, and neither may fault. Results: <work dir>/results.tsv. Every run is isolated (scratch
+# both no checkpoint may be shared, each game must say the session did not form, and neither may fault. Results: <work dir>/results.tsv; each
+# side's state check cost, frame by frame, in its cost.tsv (ARKEYAN_NETPLAY_COST). Every run is isolated (scratch
 # settings, saves, data, collection, offscreen video, disk audio).
 # A busy computer: each case waits (up to NETPLAY_CALM_WAIT seconds, 600) for the CPU to be under NETPLAY_CALM_PCT % busy
 # (50), measures it during the run (`machine N % busy`, the median, both games in) and, when another program kept it at
@@ -38,7 +41,7 @@
 # count guest time (a deterministic run): a busy computer does not move them, so a rerun goes the same way to the level.
 # Runs on macOS, Linux and Windows (Git Bash, a native build).
 set -euo pipefail
-[ $# -ge 3 ] || { sed -n 2,39p "$0"; exit 2; }
+[ $# -ge 3 ] || { sed -n 2,40p "$0"; exit 2; }
 exe=$1 iso=$2 work=$3
 shift 3
 seconds=70 fps=30 guest_exe="" level="" host_figure="" guest_figure="" host_swap="" guest_swap="" host_env=() cases=()
@@ -145,7 +148,7 @@ sample_cpu() {
 
 spec() {
     case $1 in
-        clean | slow | desync | swap | badpass | fpsmix | ipv6) echo "" ;;
+        clean | slow | desync | dschedule | dclock | swap | badpass | fpsmix | ipv6) echo "" ;;
         rtt50) echo "delay=25,jitter=5" ;;
         rtt150) echo "delay=75,jitter=15" ;;
         rtt250) echo "delay=125,jitter=20" ;;
@@ -197,7 +200,8 @@ run() {
             ARKEYAN_LAUNCHER_NO_UPDATE_CHECK=1 ARKEYAN_PORTAL=emulated ARKEYAN_SKIP_MOVIES=1 \
             ARKEYAN_NETPLAY_DETERMINISTIC=1 ARKEYAN_NETPLAY_DELIVERY=frame ARKEYAN_NETPLAY_SCHEDULE=cooperative \
             ARKEYAN_NETPLAY_PASSWORD=matrix ARKEYAN_NETPLAY_FPS="$rate" ARKEYAN_NETPLAY_TEST=1 \
-            ARKEYAN_NETPLAY_HASH="$dir/hash.txt" ARKEYAN_NETPLAY_HASH_EVERY=30 ARKEYAN_NETPLAY_DESYNC_DUMP="$dir/desync.blk"
+            ARKEYAN_NETPLAY_HASH="$dir/hash.txt" ARKEYAN_NETPLAY_HASH_EVERY=30 ARKEYAN_NETPLAY_DESYNC_DUMP="$dir/desync.blk" \
+            ARKEYAN_NETPLAY_COST="$dir/cost.tsv"
         [ -n "$net" ] && export ARKEYAN_NETPLAY_TEST_NET="$net"
         # Two builds report two platforms: both sides opt in, as two players with two systems would.
         [ -n "$guest_exe" ] && export ARKEYAN_NETPLAY_CROSS_PLATFORM=1
@@ -206,6 +210,8 @@ run() {
         if [ "$role" = join ]; then
             # A checkpoint every 30 frames: the 60th second of the game's time, at either frame rate.
             [ "$case" = desync ] && export ARKEYAN_NETPLAY_TEST_DESYNC=$((fps * 60))
+            [ "$case" = dschedule ] && export ARKEYAN_NETPLAY_TEST_DESYNC=$((fps * 60)):schedule
+            [ "$case" = dclock ] && export ARKEYAN_NETPLAY_TEST_DESYNC=$((fps * 60)):clock
             [ "$case" = badpass ] && export ARKEYAN_NETPLAY_PASSWORD=another
         fi
         local figure=$host_figure swap=$host_swap press=$host_press at=12
@@ -248,7 +254,7 @@ for case in "${cases[@]}"; do
     # The minute-long cut: lost at 28 s, asked at 88 s, back at 95 s.
     seconds=$base_seconds
     [ "$case" = cut60 ] && [ "$seconds" -lt 115 ] && seconds=115
-    [ "$case" = desync ] && [ "$seconds" -lt 100 ] && seconds=100
+    case $case in desync | dschedule | dclock) [ "$seconds" -lt 100 ] && seconds=100 ;; esac
     # No session forms: the refusal, or the 15 s without an answer, comes in the first minute.
     case $case in badpass | fpsmix) [ "$seconds" -gt 60 ] && seconds=60 ;; esac
     slow=0
@@ -274,12 +280,17 @@ for case in "${cases[@]}"; do
             head -1 | grep -o "[0-9]*$" || true)
         window="$((fps * 60)) ${repaired:--1}"
     fi
+    # An unrepairable divergence: the checkpoints from it on may differ (the games play on alone).
+    if [ "$case" = dschedule ] || [ "$case" = dclock ]; then
+        window="$((fps * 60)) 999999999"
+    fi
     # shellcheck disable=SC2086
     same=$("$python" -I - "$host/hash.txt" "$guest/hash.txt" $window <<'EOF'
 import sys
 def load(path):
     try:
-        return dict(line.split()[:2] for line in open(path) if line.strip())
+        # frame -> memory total and host digest
+        return {f[0]: " ".join(f[1:]) for f in (line.split() for line in open(path)) if f}
     except OSError:
         return {}
 a, b = load(sys.argv[1]), load(sys.argv[2])
@@ -305,6 +316,7 @@ EOF
         [ "$compared" -gt 0 ] && [ "$differing" -eq 0 ] || verdict=FAIL
         [ "$compared" -ge 20 ] || { slowed=1; detail="$detail; under 20 checkpoints"; }
         for side in "$host" "$guest"; do
+            [ "$case" = dschedule ] || [ "$case" = dclock ] && continue
             if grep -aq "session ended\|session refused" "$side/stderr.log" &&
                 ! grep -a "session ended" "$side/stderr.log" | grep -q "other player quit"; then
                 verdict=FAIL
@@ -346,7 +358,7 @@ EOF
     for side in "$host" "$guest"; do
         rate=$(median_fps "$side/game.log")
         detail="$detail; $(basename "$side") ${rate} FPS"
-        case $case in slow | rtt250 | cut60 | desync | swap | badpass | fpsmix) continue ;; esac
+        case $case in slow | rtt250 | cut60 | desync | dschedule | dclock | swap | badpass | fpsmix) continue ;; esac
         if awk -v r="$rate" -v l="$low" 'BEGIN { exit !(r < l) }'; then
             slowed=1
         fi
@@ -367,7 +379,21 @@ EOF
         desync)
             grep -aq "test: changed one byte" "$guest/stderr.log" || { verdict=FAIL; detail="$detail; no byte changed"; }
             grep -aq "state repaired at frame" "$host/stderr.log" "$guest/stderr.log" ||
-                { verdict=FAIL; detail="$detail; no repair"; } ;;
+                { verdict=FAIL; detail="$detail; no repair"; }
+            ! grep -aq "after the repair the header" "$host/stderr.log" "$guest/stderr.log" ||
+                { verdict=FAIL; detail="$detail; a kernel header apart from its object after the repair"; } ;;
+        dschedule | dclock)
+            grep -aq "test: moved the first runnable context\|test: added idle time" "$guest/stderr.log" ||
+                { verdict=FAIL; detail="$detail; nothing changed"; }
+            # The first side to compare ends the session for both.
+            grep -aq "host-side state differs at frame $((fps * 60))" "$host/stderr.log" "$guest/stderr.log" ||
+                { verdict=FAIL; detail="$detail; no host-side difference found"; }
+            for side in "$host" "$guest"; do
+                grep -aq "session ended: desync frame $((fps * 60))" "$side/stderr.log" ||
+                    { verdict=FAIL; detail="$detail; $(basename "$side") did not end at the change"; }
+                ! grep -aq "state repaired at frame" "$side/stderr.log" ||
+                    { verdict=FAIL; detail="$detail; $(basename "$side") repaired"; }
+            done ;;
         swap)
             for side in "$host" "$guest"; do
                 # The removal, then a placing after it: the script reached its swap in the run's time.

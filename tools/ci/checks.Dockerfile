@@ -1,7 +1,7 @@
 # The checks of tools/ci/run.sh that need Linux: clang-format and clang-tidy, the host tests on Linux and with
 # AddressSanitizer, and the Windows tests (llvm-mingw, the kit's toolchain) under Wine. amd64: the build runs
 # XenosRecomp's dxc-bin (x86_64 only). No game data: the checkout is copied into the job's volume, never into the image.
-FROM ubuntu:24.04
+FROM ubuntu:24.04@sha256:168a88cc61bdd95c8f871e3903d4e0a525e340c2b28a70dadd6d1503ecc7c391
 
 ENV DEBIAN_FRONTEND=noninteractive
 # The repository's one clang-format version (docs/CONVENTIONS.md, tools/git-hooks/pre-commit).

@@ -1,5 +1,6 @@
 // Checks the settings parser: launcher.ini, ARKEYAN_* variables (and the older SKY_* and SSA_* names) and the command line, and their precedence.
 // usage: ArkeyanSettingsTest
+#include "host/cheats.h"
 #include "host/env.h"
 #include "host/debug_screen.h"
 #include "host/gamemenu.h"
@@ -184,9 +185,8 @@ namespace
             { "audio", "volume", "25", "75", "101", "a number from 0 to 100" }, &RuntimeSettings::volume, 25u, 75u);
         CheckMember({ "audio", "speakers", "stereo", "5.1", "bad", "auto, stereo or 5.1", "", "ARKEYAN_SPEAKERS" },
             &RuntimeSettings::speakers, speakers::Stereo, speakers::Surround);
-        CheckMember(
-            { "input", "device", "keyboard", "gamepad", "mouse", "auto, keyboard or gamepad", "--input", "", false },
-            &RuntimeSettings::inputDevice, std::string("keyboard"), std::string("gamepad"));
+        CheckMember({ "input", "device", "separated", "gamepad", "mouse", "auto or separated", "--input", "", false },
+            &RuntimeSettings::inputDevice, std::string("separated"), std::string("gamepad"));
         CheckMember({ "input", "keyboard_player", "player1", "player2", "player3", "shared, player1 or player2",
                         "--keyboard-player", "", false },
             &RuntimeSettings::keyboardPlayer, std::string("player1"), std::string("player2"));
@@ -228,6 +228,8 @@ namespace
             { "ssa", "nightmare_from_start", &RuntimeSettings::nightmareFromStart, "--nightmare-from-start",
                 "ARKEYAN_NIGHTMARE_FROM_START", false },
             { "ssa", "hd_textures", &RuntimeSettings::hdTextures, "", "ARKEYAN_HD_TEXTURES", false },
+            { "ssa", "share_pickups", &RuntimeSettings::sharePickups, "--share-pickups", "ARKEYAN_SHARE_PICKUPS",
+                false },
             { "portal", "toybox_auto_open", &RuntimeSettings::toyboxAutoOpen, "", "ARKEYAN_TOYBOX_AUTO_OPEN", false },
             { "portal", "keep_real_copies", &RuntimeSettings::keepRealCopies, "", "ARKEYAN_KEEP_REAL_COPIES", false },
         };
@@ -235,6 +237,20 @@ namespace
             CheckMember(
                 { test.section, test.key, "0", "1", "yes", "0 or 1", test.option, test.environment, test.perGame },
                 test.member, false, true);
+    }
+
+    void CheckCheats()
+    {
+        CheckSetting(
+            { "ssa", "cheats", "gold, invincible", "none", "gold,flying",
+                "a list of cheats (gold, invincible, levels, gates)", "--cheats", "ARKEYAN_CHEATS", false },
+            [](const RuntimeSettings& settings) { return settings.cheats; },
+            uint32_t(cheats::Gold | cheats::Invincible), uint32_t(0));
+        CHECK(cheats::Parse("gates,levels") == (cheats::Gates | cheats::Levels));
+        CHECK(cheats::Format(cheats::Levels | cheats::Gold) == "gold,levels");
+        CHECK(cheats::Format(0) == "none");
+        std::string unknown;
+        CHECK(cheats::Parse(" gold ,x, ,y", &unknown) == cheats::Gold && unknown == "x,y");
     }
 
     void CheckBindings()
@@ -262,7 +278,7 @@ namespace
                 [i](const RuntimeSettings& settings) { return settings.padMap.target[i]; }, int8_t(PadButtonIndex("b")),
                 int8_t(-1));
         }
-        const char* const toyboxKeys[] = { "key_toybox", "key_toybox_add", "key_toybox_clear" };
+        const char* const toyboxKeys[] = { "key_toybox", "key_toybox_add", "key_toybox_clear", "key_toybox_takeoff" };
         for (size_t i = 0; i < std::size(toyboxKeys); i++)
             CheckSetting(
                 { "input", toyboxKeys[i], "G", "H", "NotAKey", "an SDL key name or none", "", "", false },
@@ -328,10 +344,11 @@ namespace
         const auto badOption = Parse({}, {}, { "--unknown=value", "--help" });
         CHECK(!badOption.ok && badOption.error == "unknown option --unknown (see --help)" && !badOption.settings.help);
         const auto flags = Parse({}, {},
-            { "--portal-probe=ignored", "--help=ignored", "--version", "--list-gamepads", "--fullscreen=0",
-                "--windowed=1", "-x", "a=b" });
-        CHECK(flags.ok && flags.warnings.empty() && flags.settings.portalProbe && flags.settings.help &&
-              flags.settings.version && flags.settings.listGamepads && !flags.settings.fullscreen);
+            { "--portal-probe=ignored", "--portal-toys", "--help=ignored", "--version", "--list-gamepads",
+                "--fullscreen=0", "--windowed=1", "-x", "a=b" });
+        CHECK(flags.ok && flags.warnings.empty() && flags.settings.portalProbe && flags.settings.portalToys &&
+              flags.settings.help && flags.settings.version && flags.settings.listGamepads &&
+              !flags.settings.fullscreen);
         CHECK(flags.settings.arguments == (std::vector<std::string>{ "-x", "a=b" }));
         const auto rumble = Parse({}, {}, { "--rumble=bad" });
         CHECK(rumble.ok && rumble.settings.rumble[0] == "normal" && rumble.settings.rumble[1] == "normal");
@@ -468,6 +485,7 @@ int main()
 {
     CheckScalarSettings();
     CheckBooleanSettings();
+    CheckCheats();
     CheckBindings();
     CheckIgnoredKeysAndErrors();
     CheckPublicationAndAliases();
@@ -852,7 +870,8 @@ int main()
     {
         Run plain = Parse(pads, {}, {});
         CHECK(!plain.settings.mouse.enabled && plain.settings.toyboxKeys[0] == "F6" &&
-              plain.settings.toyboxKeys[1] == "F7" && plain.settings.toyboxKeys[2] == "F8" && plain.settings.toyboxTab);
+              plain.settings.toyboxKeys[1] == "F7" && plain.settings.toyboxKeys[2] == "F8" &&
+              plain.settings.toyboxKeys[3] == "F9" && plain.settings.toyboxTab);
         bool none = true;
         for (bool set : plain.settings.mouse.set)
             none = none && !set;

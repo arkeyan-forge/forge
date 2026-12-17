@@ -5,6 +5,7 @@
 // interval 2 and paces itself on it, as Swap Force (the same studio's engine): presentIntervalPacesGame. Its menus are
 // Gui projects, which the pointer reads (menus.cpp).
 #include "game.h"
+#include "host/cheats.h"
 #include "mash_prompts.h"
 #include "host/portal.h"
 #include "gui_menu.h"
@@ -154,7 +155,8 @@ namespace
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, superchargers::SetVoiceLanguage,
         GlyphTextures, IntroMovies, false, nullptr, {}, GlyphImages, true, { 1280, 720 }, nullptr, nullptr, 0, {},
         InputRows, {}, MenuLevels, MaxSceneWidth, GlyphPrompts, SkipButtonY, NameAccents, true, false, 0.5f,
-        guimenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile };
+        guimenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile,
+        cheats::Gold | cheats::Invincible | cheats::Gates };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

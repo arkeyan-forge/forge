@@ -185,3 +185,278 @@ functions = [
     { address = 0x82958798, size = 0xE8 },
     { address = 0x82959C30, size = 0xE8 },
 ]
+
+# Players 3 and 4 (games/ssa/extra_players.cpp, SsaPlayersLoop): the loops over the players that stop at 2 and only
+# hand the index to the player lookup (sub_82821220), which returns no character for a player not in. Each hook sits
+# on the loop's closing blt (register: the index) and goes back to the loop's top while the index is under the
+# number of players. Loops keeping a record per player (sub_828EEA78: the two players' positions and motion that
+# some effects read, sub_828EEC08), and the HUD and the portal's, are not here.
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x828C178C
+registers = ["r29"]
+jump_address_on_true = 0x828C1704
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x828E78D0
+registers = ["r29"]
+jump_address_on_true = 0x828E77A8
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x828E9C44
+registers = ["r28"]
+jump_address_on_true = 0x828E9A7C
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x828EE724
+registers = ["r29"]
+jump_address_on_true = 0x828EE640
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x82921840
+registers = ["r26"]
+jump_address_on_true = 0x82921688
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x82924C88
+registers = ["r31"]
+jump_address_on_true = 0x82924C20
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x82949338
+registers = ["r30"]
+jump_address_on_true = 0x829492CC
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x8297BF38
+registers = ["r28"]
+jump_address_on_true = 0x8297BE2C
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x8297D740
+registers = ["r30"]
+jump_address_on_true = 0x8297D600
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x8299B9E8
+registers = ["r30"]
+jump_address_on_true = 0x8299B960
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x8299BF84
+registers = ["r29"]
+jump_address_on_true = 0x8299BEDC
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x8299CB5C
+registers = ["r29"]
+jump_address_on_true = 0x8299CAF4
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x826BCA9C
+registers = ["r31"]
+jump_address_on_true = 0x826BCA6C
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x827204F0
+registers = ["r29"]
+jump_address_on_true = 0x82720474
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x82720760
+registers = ["r29"]
+jump_address_on_true = 0x827206E4
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x827363C4
+registers = ["r30"]
+jump_address_on_true = 0x827362D0
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x82739B7C
+registers = ["r30"]
+jump_address_on_true = 0x82739B10
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x8273ACB4
+registers = ["r31"]
+jump_address_on_true = 0x8273AC48
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x8273C8A8
+registers = ["r31"]
+jump_address_on_true = 0x8273C878
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x827448EC
+registers = ["r30"]
+jump_address_on_true = 0x82744814
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x827577C0
+registers = ["r31"]
+jump_address_on_true = 0x82757700
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x8276D7E8
+registers = ["r29"]
+jump_address_on_true = 0x8276D60C
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x8276E394
+registers = ["r31"]
+jump_address_on_true = 0x8276E330
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x827764E4
+registers = ["r30"]
+jump_address_on_true = 0x82776434
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x82777EA8
+registers = ["r30"]
+jump_address_on_true = 0x82777D54
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x8277B070
+registers = ["r30"]
+jump_address_on_true = 0x8277AFF8
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x8277E898
+registers = ["r31"]
+jump_address_on_true = 0x8277E85C
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x8278552C
+registers = ["r28"]
+jump_address_on_true = 0x82785448
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x827857CC
+registers = ["r28"]
+jump_address_on_true = 0x827856F8
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x82785930
+registers = ["r28"]
+jump_address_on_true = 0x8278585C
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x82789274
+registers = ["r31"]
+jump_address_on_true = 0x82789238
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x82789424
+registers = ["r30"]
+jump_address_on_true = 0x827893E8
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x8279028C
+registers = ["r31"]
+jump_address_on_true = 0x827901FC
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x8279034C
+registers = ["r31"]
+jump_address_on_true = 0x827902BC
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x82790744
+registers = ["r31"]
+jump_address_on_true = 0x827906B4
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x827C3FBC
+registers = ["r31"]
+jump_address_on_true = 0x827C3F2C
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x827C4D20
+registers = ["r31"]
+jump_address_on_true = 0x827C4CE4
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x827C6D30
+registers = ["r31"]
+jump_address_on_true = 0x827C6CF4
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x827C7384
+registers = ["r28"]
+jump_address_on_true = 0x827C731C
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x827D8C30
+registers = ["r29"]
+jump_address_on_true = 0x827D8BD4
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x8280894C
+registers = ["r21"]
+jump_address_on_true = 0x828087FC
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x82825E54
+registers = ["r29"]
+jump_address_on_true = 0x82825D18
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x828AE7A8
+registers = ["r30"]
+jump_address_on_true = 0x828AE700
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x82730E34
+registers = ["r28"]
+jump_address_on_true = 0x82730B4C
+
+[[midasm_hook]]
+name = "SsaPlayersLoop"
+address = 0x8276C924
+registers = ["r26"]
+jump_address_on_true = 0x8276C7B4

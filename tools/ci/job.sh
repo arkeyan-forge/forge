@@ -5,7 +5,7 @@
 # (format, tidy); TIDY_ALL=1 checks every file of the compile database and only reports.
 set -eu
 
-job=${1:?usage: job.sh format|tidy|linux|sanitizers|tsan|windows}
+job=${1:?usage: job.sh format|tidy|linux|sanitizers|tsan|fuzz|windows}
 # No changed .cpp of ours: tidy has nothing to check, so nothing to build.
 if [ "$job" = tidy ] && [ "${TIDY_ALL:-0}" != 1 ] && ! printf '%s\n' "${CHANGED:-}" | grep -E '\.cpp$' |
     grep -qvE '^(thirdparty|private|ArkeyanRecompLib|build)'; then
@@ -27,8 +27,22 @@ emulated='ArkeyanToyboxLinkTest'
 # The tests run four at a time, the timing checks alone (RUN_SERIAL). A test that fails runs once more, alone, at the
 # end: a timing check can miss its deadline while the other jobs of tools/ci/run.sh load the machine. By name, as
 # --rerun-failed goes by test number and -E numbers the tests otherwise: it ran the wrong tests (ctest 3.28).
-retry="ctest --test-dir /work/build --output-on-failure --no-tests=error -R"
-failed() { printf '^(%s)$' "$(cut -d: -f2 /work/build/Testing/Temporary/LastTestsFailed.log | paste -sd'|' -)"; }
+# rerun [wrapper...] prints first-fail: per failed test with the load, then flaky: (passed alone) or fail: (failed
+# again); tools/ci/run.sh keeps those lines in .scratch/checks/history.tsv.
+failed() { cut -d: -f2 /work/build/Testing/Temporary/LastTestsFailed.log 2>/dev/null; }
+rerun() {
+    first=$(failed)
+    [ -n "$first" ] || return 1
+    load=$(cut -d' ' -f1 /proc/loadavg)
+    printf "first-fail: %s load=$load\n" $first
+    rc=0
+    "$@" ctest --test-dir /work/build --output-on-failure --no-tests=error -R "^($(echo $first | tr ' ' '|'))\$" || rc=$?
+    again=" "; [ $rc -eq 0 ] || again=" $(echo $(failed)) "
+    for t in $first; do
+        case $again in *" $t "*) echo "fail: $t load=$load" ;; *) echo "flaky: $t load=$load" ;; esac
+    done
+    return $rc
+}
 
 case "$job" in
     format)
@@ -66,12 +80,19 @@ PY
     linux)
         cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARKEYAN_WERROR=ON $tests
         cmake --build /work/build --parallel 4
-        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || $retry "$(failed)"
+        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || rerun
         ;;
     sanitizers)
         cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DARKEYAN_SANITIZE=address $tests
         cmake --build /work/build --parallel 4
-        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || $retry "$(failed)"
+        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || rerun
+        ;;
+    fuzz)
+        # Each fuzz target (tests/fuzz/) from its corpus for ARKEYAN_FUZZ_SECONDS; a crash leaves its input in
+        # /work/build/fuzz/ and fails the job: add it to the target's corpus with the fix.
+        cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DARKEYAN_FUZZ=ON $tests
+        cmake --build /work/build --parallel 4 --target ArkeyanFuzzers
+        ctest --test-dir /work/build --output-on-failure --parallel 4 -L fuzz
         ;;
     tsan)
         # ThreadSanitizer on the tests that run threads (scheduler, allocators, GPU threads, netplay, USB, saves,
@@ -94,7 +115,7 @@ PY
         norandom="setarch $(uname -m) -R"
         status=0
         $norandom ctest --test-dir /work/build --output-on-failure --no-tests=error --parallel 4 \
-            -R "^($(echo $threaded | tr ' ' '|')|ArkeyanGxQueueTest)\$" || $norandom $retry "$(failed)" || status=1
+            -R "^($(echo $threaded | tr ' ' '|')|ArkeyanGxQueueTest)\$" || rerun $norandom || status=1
         ! ls /work/tsan.* >/dev/null 2>&1 || { cat /work/tsan.*; exit 1; }
         exit $status
         ;;
@@ -119,7 +140,7 @@ PY
         # ("invalid gdt selector index").
         xvfb-run -a ctest --test-dir /work/build --output-on-failure --parallel 4 \
             -E "^($emulated|ArkeyanCollectionTest|ArkeyanVersionResourceTest|ArkeyanWriteWatchTest)\$" ||
-            xvfb-run -a $retry "$(failed)"
+            rerun xvfb-run -a
         ;;
     *) echo "error: unknown job $job" >&2; exit 2 ;;
 esac

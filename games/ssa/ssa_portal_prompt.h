@@ -15,8 +15,9 @@ namespace portalprompt
                        SsaTextHashOffset = 432;
     constexpr uint32_t SsaPlayer1Hash = 0x049B83C4, SsaPlayer2Hash = 0x9D92D27E;
 
-    // The prompt for what the title shows: its mode and the hash of the portal text.
-    Prompt ClassifySsa(uint32_t mode, uint32_t textHash);
+    // The prompt for what the title shows: its mode and the hash of the portal text. `standIn`: the player (3 or 4) who
+    // joins through Player 2's slot meanwhile (games/ssa/extra_players.cpp), whose prompt Player 2's text then is.
+    Prompt ClassifySsa(uint32_t mode, uint32_t textHash, int standIn = 0);
     // True while a figure comes in (mode 4).
     constexpr uint32_t SsaPromptArrivalMode = 4;
     inline bool SsaArriving(uint32_t mode) { return mode == SsaPromptArrivalMode; }

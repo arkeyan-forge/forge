@@ -48,13 +48,15 @@ Options take their value as the next argument or after `=` (`--scale 3`, `--scal
 | (none) | off, fsr3 | off | `[<game id>.video] upscaler` (`[video]` too; or `ARKEYAN_UPSCALER`): AMD FSR 3.1 upscales the 3D scene to the window's scale; the scene's own scale comes from `fsr_quality` ([upscaling.md](../runtime/gpu/upscaling.md)). The F3 menu switches it at once, except in a game whose scene was full size at the start (Swap Force, Trap Team, SuperChargers, Imaginators with FSR off): there at the next start |
 | (none) | native, quality, balanced, performance, ultra_performance | quality | `[<game id>.video] fsr_quality` (or `ARKEYAN_FSR_QUALITY`): `native` (AMD's Native AA) keeps the scene at the window's scale, FSR as anti-aliasing (frame generation at full size); the others: the scene's scale is the window's scale over FSR's ratio (1.5, 1.7, 2, 3), rounded to a whole scale: at 1440p every preset renders at x1, at 4K quality to performance at x2 |
 | (settings file only) | d3d12, vulkan | d3d12 | `[<game id>.video] gpu_backend` (`[video]` too, the game's section wins) [Windows]: the graphics API, tried first; when it makes no device (or the shader cache has no DXIL, for D3D12) the game starts the other and logs why (`[gpu] D3D12 did not start (no device was created): trying Vulkan`). `ARKEYAN_GPU_BACKEND=d3d12\|vulkan` forces one, with no fallback. When D3D12 shows nothing at the start, the game writes `vulkan` here and `gpu_backend_note` (why, for the launcher) and restarts once (0.9.6). Ignored on macOS, Linux and Xbox. The launcher's Video tab (Windows only) and the F3 menu set it ([plume_backends.md](../runtime/gpu/plume_backends.md)) |
-| `--input D` | auto, keyboard, gamepad | auto | `[input] device` |
-| `--gamepad KEY` | pad key (`--list-gamepads`) | the first one | `[input] gamepad` |
-| `--keyboard-player P` | shared, player1, player2 | shared | `[input] keyboard_player`: `shared` gives the keyboard and the mouse to Player 1 with the first gamepad; `player1` or `player2` makes them a player of their own and the first gamepad the other one, so two people play with one gamepad. Needs `device` auto; online play shares ([input.md](../runtime/xbox360/input.md), "Two players") |
+| `--input D` | auto, separated | auto | `[input] device`: `auto` gives the keyboard, the mouse and the first gamepad to Player 1; `separated` makes each device a player of its own, in the order of their first press ([input.md](../runtime/xbox360/input.md), "Two players") |
+| `--gamepad KEY` | pad key (`--list-gamepads`) | | `[input] gamepad`: before 0.10.0 the pad to use; no longer read |
+| `--keyboard-player P` | shared, player1, player2 | shared | `[input] keyboard_player`, the former two-player setting: with `device` auto, `player1` or `player2` reads as `separated` ([input.md](../runtime/xbox360/input.md), "Two players") |
 | `--key ACTION=KEY` | SDL scancode name: a key's **place** (`W` is where a US keyboard prints W, Z on AZERTY), or `none`: no key for that action (its on-screen button shows the pad's) | see below | `[input] key_<action>`, then `[<game id>.input] key_<action>` (Arkeyan Launcher's per-game keys; the game's section wins) |
 | `--pad BUTTON=BUTTON` | a pad button, or `none`: `rb=b` makes RB do B's job | every button its own | `[<game id>.input] pad_<button>` (Arkeyan Launcher's Controller tab; `[input] pad_<button>` too, the game's section wins). Buttons: `a b x y lb rb lt rt start back ls rs dpad_up dpad_down dpad_left dpad_right` |
 | `--rumble S` | off, low, normal, strong | normal | `[<game id>.input] rumble_p1` / `rumble_p2` (Player 1, Player 2; `[input]` too): the strength of the vibration the game asks for ([input.md](../runtime/xbox360/input.md), "Remapping and rumble") |
 | `--nightmare-from-start N` | 0, 1 | 0 | `[swapforce] nightmare_from_start`, `[trapteam] nightmare_from_start`, `[imaginators] nightmare_from_start` (or `ARKEYAN_NIGHTMARE_FROM_START`) [SwapForce] [TrapTeam] [Imaginators]: the Nightmare difficulty is offered before the story is beaten; the save is not changed ([history.md](../../games/swapforce/docs/history.md), "Nightmare difficulty"; [Imaginators'](../../games/imaginators/docs/status.md) and [Trap Team's status](../../games/trapteam/docs/status.md), "Nightmare"). The other games ignore it with a line in the log: Spyro's Adventure and Giants have no Nightmare, SuperChargers offers it from the start |
+| `--share-pickups N` | 0, 1 | 1 | `[ssa] share_pickups` (or `ARKEYAN_SHARE_PICKUPS`) [SSA]: the gold, experience and food one player picks up go to every player, the full amount each, as from Swap Force on; 0: only the player who picks them up, as the original game. Always on in online play |
+| `--cheats LIST` | gold, invincible, levels, gates, comma-separated; none | none | `[<game id>] cheats` (or `ARKEYAN_CHEATS`): what the game reads while each is on, never its save; only the cheats the game offers ([cheats.md](../runtime/host/cheats.md)) |
 | `--glyphs G` | auto, xbox, xbox360, xboxone, playstation, nintendo, keyboard | auto (Xbox: xboxone) | `[input] glyphs` |
 | `--language C` | SSA: en fr de es it nl sv no da fi; Giants: en fr de es es-419 it nl pt sv no da fi; Swap Force: en fr (others show English); Trap Team: en fr de es es-419 it nl pt sv no da fi pl ru cs ja ko zh tr (the languages of the disc: Arkeyan Launcher lists those only) | the game's | `[<game id>] language` (or `ARKEYAN_LANGUAGE`); Giants: [boot.md](../../games/giants/docs/boot.md#text-language), Trap Team: [boot.md](../../games/trapteam/docs/boot.md#language) |
 | `--voice-language C` | SSA: the same codes; Giants: en fr de es es-419 it nl pt sv no da fi; Swap Force: en fr; Trap Team: en de fr nl, only when speech in that language is on the mounted disc | SSA: English; Giants, Swap Force, Trap Team: the text's | `[<game id>] voice_language` (or `ARKEYAN_VOICE_LANGUAGE`); Trap Team detects speech in character archives, using `character/Init_Setup.bld` (then `permanent/global.bld`) for the regional text languages; absent speech logs a fallback to following text. [Trap Team checks](../../games/trapteam/docs/boot.md#lb-and-independent-voices), [Giants](../../games/giants/docs/boot.md#voice-language), [Swap Force](../../games/swapforce/docs/boot.md) |
@@ -162,9 +164,9 @@ Example:
   `Movie_Update` ends each after its first frame, as `ARKEYAN_SKIP_MOVIES` does; Giants: `atvinewlogo_640`,
   `tfb_logo_640x456`, made one frame long at `BinkOpen`; Trap Team: the same two, 2026-11-02, before which its switch did nothing) and logs `[movie] skipped <name>`. The
   story movies always play. The launcher's Settings > Graphics has the same switch.
-- **`input`**: `auto` reads the keyboard and the gamepad, `keyboard` only the keyboard, `gamepad` only the gamepad.
-  With `gamepad=<key>` that gamepad is used, and replaces another one when it is plugged in later; without it, the
-  first gamepad connected. The key (`runtime/host/pad_key.h`, shared with the launcher) is
+- **`input`**: `device` is `auto` (Player 1 the keyboard, the mouse and the first gamepad, the next gamepads Players 2
+  to 4) or `separated` (each device a player of its own, in the order of their first press; [input.md](../runtime/xbox360/input.md),
+  "Two players"). The gamepad key (`runtime/host/pad_key.h`, shared with the launcher) is
   `<SDL GUID>-<vendor>-<product>`, then `-<n>` on the n-th connected pad with the same key: under Steam Input every
   pad has the GUID of Steam's virtual pad, and only the vendor and product tell them apart. An older value, a GUID
   alone, names the first pad with that GUID. The log's `[input] gamepad` line gives the pad's name, key, GUID (with
@@ -196,10 +198,11 @@ or triggers on the keyboard.)
 - **The touch buttons** (off by default; [../runtime/xbox360/input.md](../runtime/xbox360/input.md), "Touch"): `[input] touch=1`
   draws Player 1's buttons over the game; `touch_size` (50 to 150, 100), `touch_opacity` (10 to 100, 50) and `touch_stick`
   (`floating`, the default, or `fixed`). Arkeyan Launcher shows them on Android only.
-- **The Toy Box keys**: `[input] key_toybox` (F6), `key_toybox_add` (F7), `key_toybox_clear` (F8), SDL key names or `none`
+- **The Toy Box keys**: `[input] key_toybox` (F6), `key_toybox_add` (F7), `key_toybox_clear` (F8), `key_toybox_takeoff` (F9), SDL key names or `none`
   (no key; `key_toybox=none` leaves no key at all, Tab included); Tab also opens the Toy Box while `key_toybox` is not set. Tap Tab to open it, hold for 0.25 s for the quick swap wheel, release to choose. Once
   `key_toybox` is set, that key takes both the tap and hold actions and Tab is free for the game. The add and clear keys
-  place the next figure and remove all figures from the emulated portal. Saved keys apply on startup and immediately after
+  place the next figure and remove all figures from the emulated portal; the take-off key removes only the keyboard
+  player's Skylander (both halves of a swapper) and leaves every other figure. Saved keys apply on startup and immediately after
   rebinding in F3 > Commands; they are shared by every game, so a game's Reset leaves them. Files without these lines keep
   the defaults.
 - **Toy Box and menu pad shortcuts**: shared `[input] pad_wheel=back`, `pad_toybox=back+y`,
@@ -209,9 +212,9 @@ or triggers on the keyboard.)
   An unused tap of the wheel button or a combination's first button is given to the game on release;
   the second is hidden while the first is held. These shortcuts stay on the physical buttons when the
   game's controller mapping changes. Missing or invalid lines use the defaults; per-game overrides are
-  ignored. `pad_toybox_add` and `pad_toybox_clear` (two buttons, like `pad_toybox`) do what F7 and F8 do
-  while the game plays; they are `none` (not bound) by default, and `none` unbinds any two-button shortcut.
-  F3 > Commands offers five controller rows for them and applies changes immediately; a game's
+  ignored. `pad_toybox_add`, `pad_toybox_clear` and `pad_toybox_takeoff` (two buttons, like `pad_toybox`) do what F7, F8
+  and F9 do while the game plays; they are `none` (not bound) by default, and `none` unbinds any two-button shortcut.
+  F3 > Commands offers six controller rows for them and applies changes immediately; a game's
   Reset leaves them. These are shortcut settings for the launcher configuration's shared `[input]` section,
   separate from the Controller tab's `pad_<button>` remapping lines.
 - **`glyphs`**: the button glyphs the game shows (SSA: its A, B, X, Y, START and right-stick textures; Giants: the
@@ -279,7 +282,7 @@ Everything the game, the launcher and Arkeyan-Builder keep for the player is und
 | `Collection/` | the figures, shared by every game ([collection.md](../runtime/host/collection.md)) |
 | `launcher.ini` | the settings shared by the games and the launcher |
 | `kit/<release tag>/` | the kits the launcher downloaded (older ones are deleted once a game is built with a newer one) |
-| `toolchains/` | the compilers Arkeyan-Builder downloads (Windows: llvm-mingw; the downloaded archive is deleted once extracted) |
+| `toolchains/` | the compilers Arkeyan-Builder downloads (Windows: llvm-mingw; the downloaded archive is deleted once extracted); one install at a time fetches a compiler, under `<compiler>.lock`, and another install waits for it |
 | `logs/` | the launcher's logs: `skylauncher-game.log` (what the game printed when started from the launcher, with a `.prev`), `migration.log` |
 | `SSA/`, `Giants/`, `SwapForce/` | one folder per game (`GameFolderName`): the built game (the full game title, with `.app` or `.exe` on those platforms), `install.log`, the install logs in `install-logs/`; below, `SSA/` stands for either |
 | `SSA/saves/`, `SSA/saves-backup/`, `SSA/pipelines.bin`, `SSA/portal.txt` | its saves, the previous versions kept before each save is replaced (`[saves]` below), pipeline list and last portal |
@@ -323,27 +326,34 @@ Before 0.3.1 the data was spread over several folders, and until 0.10.0 the root
 
 ## Saves and their backups
 
-A save file is never written in place. `kernel/files.cpp` writes it to `<name>.savetmp` in the same folder, flushes
-that to the disk (`fsync`), and when the handle closes renames it over the save (Windows:
-`MoveFileExW(..., MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`). A crash, a power loss or a kill during a save
-therefore leaves the previous save exactly as it was: a half-written file can never be seen, and a save whose bytes
-did not change is not rewritten. On Windows another program (an antivirus, a backup or sync tool) can hold the old save
-open so that it cannot be replaced: the rename is tried again for 5 seconds. If the save still cannot be replaced, the
-old one stays and the new one is kept in `<saves>-backup/unsaved/<time>/`, under the same relative path; the log line
-names it (`[saves] <file>: could not replace ...; the new version is kept in ...`), and copying it over the save by
-hand restores it.
+A save file is never written in place. `kernel/files.cpp` writes it to a temporary of its own in the same folder,
+`<name>.<process id>.<n>.savetmp`, created only if no file has that name (two writers of one save never share one, and a
+link left there is never followed), flushes that to the disk (`fsync`), and when the handle closes renames it over the
+save (Windows: `MoveFileExW(..., MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)`). A crash, a power loss or a kill
+during a save therefore leaves the previous save exactly as it was: a half-written file can never be seen, and a save
+whose bytes did not change is not rewritten. On Windows another program (an antivirus, a backup or sync tool) can hold
+the old save open so that it cannot be replaced: the rename is tried again for 5 seconds. If the save still cannot be
+replaced, the old one stays and the new one is kept in `<saves>-backup/unsaved/<time>/`, under the same relative path;
+the log line names it (`[saves] <file>: could not replace ...; the new version is kept in ...`), and copying it over the
+save by hand restores it. A temporary that a crash left behind is deleted when the game starts again.
 
 Before it replaces or deletes a save (a slot the game deletes too), the runtime keeps the previous version in `<saves>-backup/<time>/` with the same relative
 paths (`00000002/Skylanders - Global Data/GLOBAL.DAT`). `<saves>` is `SSA/saves` (or `ARKEYAN_SAVE_DIR`), so the folder is
 `SSA/saves-backup`; `<time>` is `YYYYMMDD-HHMMSS` in local time, with `-2`, `-3`... when the same file changes twice in
 one second. Every backup logs one line: `[saves] backup 20261025-140322`. Two save files written in the same second
-share one backup folder. Rotation keeps the last 10 backups plus the newest one of each of the last 7 days; the rest is
-deleted when a new backup is made.
+share one backup folder. Rotation keeps the last 10 backups (`-10` is newer than `-9`) plus the newest one of each of
+the last 7 days; the rest is deleted when a new backup is made.
+
+On macOS and Linux the save's folder is synced too after the rename, so that the new name survives a power cut. When only
+that sync fails, the new save is already in place and counts as written (no `unsaved/` copy); the log says
+`[saves] <file>: saved, but its folder could not be synced ...`.
 
 While the game runs it holds `<saves>-backup/game.lock` with its process id. Arkeyan Launcher refuses to restore a backup
 over a running game; a marker a crash left behind is dropped once its process is gone. A restore first keeps the
 current saves in a backup folder of their own; when one of them cannot be copied (a full disk, an unreadable file or
-folder), it is refused and overwrites nothing.
+folder), it is refused and overwrites nothing. The game also holds a lock of the system on `<saves>-backup/saves.lock`
+from its start to its end (the system lets it go even after a crash), and a restore or an import holds it for the whole
+operation: a second copy of the game, a restore or an import started meanwhile is refused at once.
 
 Arkeyan Launcher also exports a game's saves to a file and imports them back (`ImportSaves`). An import makes the
 saves exactly the file's: a save the file does not hold is removed, and the player's `achievements.txt` and
@@ -352,6 +362,14 @@ with those two files in its `.progress/` folder; restoring that backup from the 
 saves. Links in an imported folder are never followed. The backup, restore and atomic write code is
 `host/collection/save_backup.{h,cpp}`, shared with Arkeyan Launcher (Settings > Game data, its `docs/install.md`)
 through `tools/sync_launcher.sh`.
+
+A restore or an import is all or nothing. Each new file is first written and flushed beside its save
+(`<name>.restore.savetmp`); then `<saves>-backup/restore.journal` lists the safety backup and every file about to change,
+and only then are the saves replaced or removed. When one cannot be replaced (a file held by another program, a full
+disk), every file already changed is put back from the safety backup and the error says so. A crash or a power cut
+during the replacing leaves the journal: the game's next start, or the next restore or import, puts the saves back
+first (`RecoverRestore`). A restore never removes a save its backup does not hold: most backups hold only the files
+that changed.
 
 ## The game log
 
