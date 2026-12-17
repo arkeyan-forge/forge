@@ -809,6 +809,10 @@ int main()
         CHECK(ClassifySsa(4, SsaPlayer1Hash) == Prompt{});
         CHECK(ClassifySsa(2, SsaPlayer1Hash) == (Prompt{ Kind::Player, 1 }));
         CHECK(ClassifySsa(2, SsaPlayer2Hash) == (Prompt{ Kind::Player, 2 }));
+        // Player 3 or 4 joining through Player 2's slot: Player 2's text asks them (the Toy Box has no seat for them,
+        // so it leaves Player 2's figure alone).
+        CHECK(ClassifySsa(2, SsaPlayer2Hash, 3) == (Prompt{ Kind::Player, 3 }));
+        CHECK(ClassifySsa(2, SsaPlayer1Hash, 4) == (Prompt{ Kind::Player, 1 }));
         CHECK(ClassifySsa(2, 0xCE3BDD24).kind == Kind::TooMany); // "too many Skylanders"
         CHECK(ClassifySsa(2, 0).kind == Kind::TooMany);
 
@@ -1010,6 +1014,55 @@ int main()
         FigureData saved{};
         CHECK(LoadFigure(held, saved) && saved[8 * 16] == 0x5A);
         SDL_RemovePath(held.c_str());
+    }
+
+    // A save is a temporary renamed over the dump (a game killed mid-write leaves the old figure); bytes a tool appended
+    // after the 1 KB stay.
+    {
+        const std::string tailed = ScratchDump("tailed");
+        std::string bytes(reinterpret_cast<const char*>(figure.data()), figure.size());
+        bytes += "meta";
+        CHECK(SDL_SaveFile(tailed.c_str(), bytes.data(), bytes.size()));
+        FigureData changed = figure;
+        changed[8 * 16] = 0x5A;
+        CHECK(SaveFigure(tailed, changed));
+        size_t size = 0;
+        void* file = SDL_LoadFile(tailed.c_str(), &size);
+        CHECK(file && size == bytes.size() && memcmp(file, changed.data(), changed.size()) == 0 &&
+              memcmp(static_cast<const char*>(file) + changed.size(), "meta", 4) == 0);
+        SDL_free(file);
+        CHECK(!std::filesystem::exists(tailed + ".tmp"));
+        SDL_RemovePath(tailed.c_str());
+    }
+
+    // After an online desync the guest's figure stops reaching its file: writes stay in memory, the game still reads
+    // them, and Data gives what the title wrote (the figure as the last agreed checkpoint saw it).
+    {
+        const std::string session = ScratchDump("desync");
+        CHECK(WriteNewFigure(session, CreateBlankFigure(14)));
+        EmulatedPortal online;
+        Send(online, { 'A', 0x01 });
+        Receive(online);
+        CHECK(online.Place(CreateBlankFigure(14), session) == 0);
+        CHECK((Status(Receive(online)) & 3) == 3);
+        std::vector<uint8_t> block = { 'W', 0x10, 0x08 };
+        block.resize(3 + 16, 0x5A);
+        online.Write(block.data(), block.size());
+        CHECK(Receive(online)[1] == 0x10);
+        const auto agreed = online.Data(session);
+        CHECK(agreed && (*agreed)[8 * 16] == 0x5A && !online.Data("elsewhere"));
+        CHECK(online.Retarget(session, {}));
+        block = { 'W', 0x10, 0x08 };
+        block.resize(3 + 16, 0x6B);
+        online.Write(block.data(), block.size());
+        Receive(online);
+        Receive(online);
+        FigureData kept{};
+        CHECK(LoadFigure(session, kept) && kept[8 * 16] == 0x5A);
+        Send(online, { 'Q', 0x10, 0x08 });
+        reply = Receive(online);
+        CHECK(reply[1] == 0x10 && reply[3] == 0x6B);
+        SDL_RemovePath(session.c_str());
     }
 
     // Online, the games number players in the order their figures arrive: the joiner's changes wait, in order, until

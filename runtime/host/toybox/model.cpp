@@ -131,7 +131,12 @@ namespace toybox
         if (gameInfo != nullptr)
         {
             for (const Seat& s : gameInfo->seats)
+            {
                 seats.emplace_back().seat = s;
+                // Players 3 and 4, past the catalogue's two: seats like Player 2's, after it.
+                for (int player = 3; s.player == 2 && s.id == "p2" && player <= localPlayers; player++)
+                    seats.emplace_back().seat = Seat{ "p" + std::to_string(player), player, s.accepts };
+            }
         }
         if (seats.empty())
             seats.emplace_back().seat = Seat{ "p1", 1, { Category::Core } };
@@ -204,6 +209,7 @@ namespace toybox
         RefreshSeats(SDL_GetTicksNS());
         open = true;
         fromMenu = false;
+        railFocus = false;
         ownSeat = -1;
         seat = std::clamp(seatIndex, 0, int(seats.size()) - 1);
         if (!SeatWritable(seat))
@@ -275,6 +281,7 @@ namespace toybox
             SaveCreation(false);
         open = false;
         fromMenu = false;
+        railFocus = false;
         screen = Screen::Home;
         // A "which one to keep" closed unanswered waits for the next opening, or the Toy Box would open again at once.
         if (RealQuestionShown())
@@ -1922,6 +1929,13 @@ namespace toybox
             RunDialog(command);
             return;
         }
+        if (railFocus && ((screen == Screen::Home && !filtersOpen) || screen == Screen::Settings ||
+                             screen == Screen::Achievements || screen == Screen::Commands))
+        {
+            RunRail(command);
+            return;
+        }
+        railFocus = false; // the page beside the rail is gone (a screen opened by the game or the mouse)
         switch (screen)
         {
         case Screen::Home: RunHome(command); break;
@@ -2125,6 +2139,7 @@ namespace toybox
             case Command::NextSection:
                 FocusSeat(nav::SeatStep(seat, command == Command::NextSection ? 1 : -1, int(seats.size())));
                 break;
+            case Command::Left: FocusRail(); break;
             case Command::Accept: CreateStarter(); break;
             case Command::Back: Leave(); break;
             default: break;
@@ -2148,6 +2163,7 @@ namespace toybox
                 list.cursor = std::max(list.cursor - 1, 0);
                 return;
             case Command::Down: list.cursor = std::min(list.cursor + 1, EmptyChoices() - 1); return;
+            case Command::Left: FocusRail(); return;
             case Command::Back: Leave(); return;
             case Command::Accept:
                 if (list.cursor == 0)
@@ -2182,6 +2198,8 @@ namespace toybox
             int next = onButtons ? (rows.front().empty() ? -1 : rows.front().back()) : seatMove(nav::Move::Left);
             if (next >= 0)
                 FocusColumnRow(next);
+            else
+                FocusRail();
             break;
         }
         case Command::Right:
@@ -2255,7 +2273,11 @@ namespace toybox
         barColumn = std::clamp(barColumn, 0, BarCount - 1);
         switch (command)
         {
-        case Command::Left: barColumn = 0; break;
+        case Command::Left:
+            if (barColumn == 0)
+                FocusRail();
+            barColumn = 0;
+            break;
         case Command::Right: barColumn = BarCount - 1; break;
         case Command::Up: HomeStep(-1, false); break;
         case Command::Down: HomeStep(1, false); break;
@@ -2295,8 +2317,12 @@ namespace toybox
             if (!MoveGrid(grid, command) && !wheelList)
                 HomeStep(-1, false);
             break;
-        case Command::Down:
         case Command::Left:
+            // From the first column, into the rail.
+            if (!MoveGrid(grid, command) && !wheelList)
+                FocusRail();
+            break;
+        case Command::Down:
         case Command::Right: MoveGrid(grid, command); break;
         case Command::PreviousSection:
         case Command::NextSection:

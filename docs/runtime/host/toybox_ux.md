@@ -63,8 +63,9 @@ Toy Box (game, 1280x720; 0.9.0: beside the rail)          Collection (Arkeyan La
 **The 0.9.0 look** (2026-11-06; [ingame_ui.md](ingame_ui.md)): the Toy Box is the first page beside the F3 menu's rail
 (Toy Box, Achievements, Settings, Controls, Performance; [gamemenu.md](gamemenu.md)), in Arkeyan Launcher's greys with the game's
 colour as the accent; six columns of cards. Every behaviour, key and row below is unchanged; B goes back to the F3 panel when
-the panel opened the Toy Box, and closes it otherwise (F6, View + Y, the game's prompt). The rail's rows are click targets;
-the pad reaches the other pages through the panel (LB / RB stay the seats here).
+the panel opened the Toy Box, and closes it otherwise (F6, View + Y, the game's prompt). The rail's rows are click targets,
+and Left from the first seat, the first column of the grid, the search field or the empty state's choices puts the pad's focus
+on the rail ([gamemenu.md](gamemenu.md)); LB / RB stay the seats here.
 
 - **The seats are on top** in both apps, one tile per seat of the game (catalogue `games[].seats`): the seat's name, the
   figure's picture, its name and level for this game; empty: a `+` and "Empty", "A: choose" / "Choose".
@@ -548,6 +549,10 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
 - **Button pictures**: the second gamepad's while it drives it (`glyphs::SetMenuPad`); the game's own keep the last
   device used.
 - Scripts: `ARKEYAN_TOYBOX_SCRIPT`'s `pad2=` presses the other player's pad as `pad=` presses the first gamepad.
+- **Players 3 and 4** (a game whose adapter says it takes four, `game::Adapter::LocalPlayers`: Spyro's Adventure with
+  `ARKEYAN_SSA_PLAYERS=4`): two more seats like Player 2's, after it ("needs a 3rd controller" while there is none).
+  Their own gamepads open and drive the Toy Box and the wheel on their seat, as Player 2's does, and the game asking
+  them for a figure opens it on their seat.
 
 ### Navigation (2026-11-02, the owner's Xbox-style spec)
 

@@ -1,6 +1,6 @@
 # Lux: local players
 
-> **Purpose:** how Lux finds its local players, and what stands between SSA and a 3rd and 4th player (#599) · **Status:** current (2026-12-14), static analysis only, not checked in a run · **Tags:** [Lux] [SSA]
+> **Purpose:** how Lux finds its local players, and how SSA takes a 3rd and 4th player (#599) · **Status:** current (2026-12-17), static analysis and scripted runs; keys and presents for Players 3 and 4 not tried in a run · **Tags:** [Lux] [SSA]
 
 ## How the engine finds a player [Lux]
 - **Player i's character**: `sub_82821220` (out r3, index r4) calls `sub_828210D8`, which walks the character list
@@ -13,11 +13,116 @@
 - **That index** is written by `sub_827166A8` (index in r4) before a player's character is built; its retry
   `sub_827190B0` passes the index kept at +156 of the same object. Where the first index comes from (which pad, which
   figure) is not found yet.
-- **Joining** [V] (2026-12-15, three pads): any pad joins as the next free player. Pad 3 (XAM user 2) pressed A, the
-  game asked Player 2 for a figure, and pad 3 played Player 2; a pad pressed once two play gets nothing. The game's
-  player number is not the pad's user index.
+- **Pads**: four pad records of 252 bytes from `0x82BC8DE8` (`PadButtons` - 148 in `games/ssa/addresses.h`); record
+  i reads the controller at its +4, set to i at start (`sub_828545B8`). A `PlayerPad` with index p reads record p.
+  `sub_82854808` (a r3, b r4, force r5) swaps records a and b, so a pad that joins moves into its player's record: the
+  game's player number is not the pad's controller.
+- **Joining** [V] (2026-12-15, three pads): `sub_827E9780` (the portal update, called by `sub_827EB1D8`) looks at the
+  four pads; for one with A held it takes the first free player slot of **two** (`cmpwi r30,8` at `0x827E9828`), sets
+  that player's bit in the figure table's word at +8 (2 for Player 1, 4 for Player 2) and swaps the pad's record into
+  the slot. In a run, pad 3 pressed A, the game asked Player 2 for a figure and pad 3 played Player 2; a pad pressed
+  once two play gets nothing.
+- **Leaving** [V] (2026-12-15): a player's figure taken off asks that player for a figure again; the question closed
+  without one drops the player (`sub_827EE4B8` (table, player, 0) clears the bit). In the run, a third pad then
+  pressed A and was swapped into Player 2's record (`sub_82854808` (2, 1, 0)).
+- **Spawning**: `sub_827F38F8` first has the figure's character loaded (`sub_827F2E40`: a figure whose character is not
+  in the loaded list asks `sub_827DC430` for it and waits in the table's one pending slot, +140 to +152; once loaded,
+  `sub_827F3378` writes the figure into the player's word). It queues the player on the table's list at +124 (a node:
+  player at +8, a 48-byte place at +12, a byte at +60). `sub_827F3378` (from `sub_827EB1D8`) takes the queue and calls
+  `sub_827F2A68` (table r3, player r4, place r5, replace r6). That function needs the figure in the loaded list, keeps
+  the player at +136 of the table while it runs, and builds the character with `sub_828220E8`, the player passed down. A
+  `PlayerPad` is made with index 0; slot 16 of its vtable (`sub_82251A38`) then writes the player (seen for Player 2:
+  index 1, from `0x8281F1B0`). The character comes out hidden (`sub_82822738` sets +420 bit 0x200, +424 bit 8 and its
+  model's flags); the portal's arrival (`sub_827E5078`, the portal manager's mode 4) plays its effect and shows it at
+  the end (`sub_828238A0` clears them). A spawn with player 3 (the figure loaded by hand, table word 3 set for the call)
+  builds a character whose `PlayerPad` gets index 3 [V].
+- **Pad locks** [V] (2026-12-15): `sub_827F6218` sets a byte per pad record at `0x82B80828` each frame: records 0 and
+  1 are locked once their player's figure is in and not queued, records 2 and 3 are always unlocked. While record 0 or
+  1 is locked, the pad poll `sub_828989E0` copies an unlocked record to `PadButtons`' copies (`0x82BB6050`, 44 bytes
+  each, what joining reads) and then clears its held buttons and sticks, so a controller reading that record sees
+  nothing. A record is filled by `sub_82854A20` from the user's pad, each axis through a filter at +16 (set up by
+  `sub_82854210` when the pad connects); held buttons at +144, pressed +148, released +152, left stick +156/+160.
+- **Players 3 and 4** [V] (2026-12-15, scripted runs; `games/ssa/extra_players.cpp`): indices 2 and 3, pad records 2
+  and 3. A pad on an unlocked record 2 or 3 pressing A (its copy at `0x82BB6050`) joins **through Player 2's slot**:
+  Player 2's figure word (ft+4), place (ft+60), block (ft+189) and the portal manager's +36/+188 are set aside, Player
+  2's controller reads the joining pad's record and the joining pad takes record 1. The game then asks "Player 2" for a
+  figure by itself (the portal screen, the game waiting) and Player 2's line is changed to Player 3's or 4's
+  (`player_text.h`). The next figure that no place holds (`sub_82645278`; Players 3 and 4's slots masked through the
+  portal object's +5060 word so a later figure is seen) is reported placed on place 1 (`sub_827E2768` (pm, place,
+  figure): its key is the held slot's; `sub_827E24E8` (pm, place, figure, key pointer) reports one taken off): the game
+  loads it, spawns it as player 1 and plays the whole arrival (about 5 s). Then the character's `PlayerPad` gets the
+  player's index and Player 2 everything back. A figure taken off (its portal slot empty) is reported taken off from
+  place 1 with the character back on index 1: the game hides it and asks again; a new figure replaces the character,
+  backing out (pad bit 0x80, the right stick's click) drops the player. The arrival effect's per-player record
+  (`0x82C59660` + 17120 + 32p) holds lists the arrival links into: restoring it byte for byte crashed the next figure
+  change (`sub_828F3FD0` clears it for every new figure). A character's position is at +556 (x, y, z). After a
+  level change a player whose character is gone (`sub_82821220` no longer finds it) has its figure reported placed
+  again the same way, once the game lets the players move [V] (2026-12-16): during the new level's opening talk Player
+  2's character is not where Player 2 starts, so a respawn then came in far from the others. The game holds the players
+  while the level manager's +80 is set or its +116 is above 0 (what the controllers check before reading a stick).
+- **The camera** [V] (2026-12-15): it follows `lux::PlayerCentroid`'s entity (`0x82C4D8B4`; its component `0x82C4D8BC`),
+  whose targets are a list (component +60/+64, the count at +132) with no bound: every character built with a
+  `PlayerPad` joins it (`sub_8282AB90` calls `sub_827ECE28` when `Character_IsPlayer`). In a run the count went 1, 2, 3,
+  4 as Players 2 to 4 came in and the zoom (`0x82AD4020`) widened from about 4.5 to 10 as they spread: Players 3 and 4
+  are framed with no change. Two targets get a weighted point (`0x827EDAD4`), more the plain mean. The pull back when
+  players drift apart (`sub_827EF120`, from `0x828266A8`) and the link line (`sub_827EEA08`) take players 0 and 1 by
+  number; the P1/P2 markers and links are instances made for two (`sub_827F15F8`, handles in 16-byte tables at
+  `0x82C4D8C4`, `0x82C4D8D4`, `0x82C4D8E4`, side by side).
+- **The HUD** [V] (2026-12-16, scripted runs): the UI library has no widget copy (`UIForm`, vtable
+  `0x820B8778`, holds lists pointing into itself). The UI manager (`0x82C590B0`) has nine scene slots at +368;
+  `sub_82684878` (manager, slot) builds a slot's scene from the UI file, so building scene 0's file node into the free
+  slot 1 (a midasm hook on the id compare at `0x82684968`) gives a second HUD. A widget is drawn because its group is
+  active in a visible scene (`sub_826807F0`); a group's matrix (+48, translation +96/+100, used when +43 is set) moves
+  the whole group, and the game never sets it on the HUD. `sub_826D2070` (the panel update) cannot take player 2 or 3
+  (its arrays overlap), but can run with slot 0 or 1 on a scratch copy of `UIHUDMenu`'s state, `sub_82821220` redirected
+  to the real player during the call and the figure table's word and 32-byte nickname for that slot swapped in. Done
+  so: right after the game builds its HUD in slot 0, a second build becomes the game's and the first stays in slot 1,
+  its two panel groups moved up 290. The game never updates the spare's animated widgets: the coin animation it plays
+  there when gold is taken (`sub_826BBBE0` plays `0x3A57B2C5` and `0xA35EE37F` on Players 1 and 2's panels) is moved
+  on by calling the widget update (`sub_826810A0`) for each of its widgets whose time (+640) stood still.
+- **The level manager's figures** (`sub_82808C60`, `0x82CA3700`): every figure the game knows (from the save, not only
+  those on the portal; a list at +40, the id at +20 of a node) and the figures whose character is loaded (a list at +64,
+  the id at +8). The figure arriving on the portal is at +68 of the portal manager.
+- **A third figure** [V] (2026-12-15): `sub_82645278` (the portal object `0x82C5E980`) returns a figure on the portal
+  that none of its three held places (+5032, +5036, +5040) holds, 0 when there is none. The portal update keeps it at
+  +228 of the portal manager; the same answer the next frame shows "too many figures" (a HUD message, text hash
+  `0xCE3BDD24`), which stays until the figure is taken off.
+- **The figure table** (`sub_82206F48`, `0x82C58DB0`): Player 1's figure at +0, Player 2's at +4, the players' bits at
+  +8, then a 48-byte block per player from +12 (Player 2's ends at +108, where two lists start): there is no room for a
+  third player. `sub_827F38F8` (table r3, player r4, figure r5) sets a player's figure; player 2 there is the magic
+  item (`sub_827F7480`, next to the loader of `global\magicitemsetting.lxb`), not a third player.
+- **The portal manager** (the prompt object `0x82C569B0`, updated by `sub_827E9780`): the player of each of the two
+  figure positions at +40 and +44 (0 or 1; the other position gets the other player), the player asked for a figure at
+  +72 (-1: none), two bytes per player at +192 and +194; index 2 is the magic item all through. The HUD (+3260 of
+  `sub_82204058`'s object) has one panel per player at +96 and +100.
 - **Pads and profiles**: `sub_828989E0` polls four pads (`PadButtons`, `PadCount` in `games/ssa/addresses.h`); four
   `lux::LocalPlayer` records of 80 bytes (+4816 of the object `sub_82800640` returns) hold the signed-in users.
+
+## What else reads two players [SSA]
+Each handled in `games/ssa/extra_players.cpp` [V] (2026-12-16, scripted runs unless said):
+- **45 loops** over the players that stop at 2 run on for Players 3 and 4 (`[[midasm_hook]] SsaPlayersLoop` on each
+  loop's closing branch, `config/SSA.toml`): those whose index only feeds `sub_82821220`. Loops keeping a record per
+  player (`sub_828EEA78`: two positions some effects read) are left at two: raising it overran the record.
+- **The action button** (talk, cannons): `sub_8278AFD0` keeps the two players' positions in a two-entry buffer, so
+  while it runs `sub_82821220` answers players 0 and 1 with whichever of Players 1 and 3 (and 2 and 4) presses the
+  button within reach, else the nearer.
+- **Dialogs** (a soul gem, a treasure, a hat found): their "Continue" reads Players 1 and 2's records only; while the
+  game holds the players, Players 3 and 4's pressed buttons are added to those records after the pad poll.
+- **Their own figures**: a character's data handler (`lux::SpyroPlayerDataHandler`) loads and saves through its
+  player's portal place (+40/+44 of the portal manager, place 0 for none), so Players 3 and 4 had Player 2's figure.
+  While a handler of theirs runs, the toy accessors (`sub_82645800`, `sub_826456D8`, `sub_82649D58`, `sub_82649F30`)
+  take place 0 as their figure's slot.
+- **Rings**: two more `PlayerIdentifier_<n>_Instance` prefabs, made and placed as the game's (`sub_827F15F8`,
+  `sub_827F0540`), drawn with a texture of their own (green 3, yellow 4; `games/ssa/player_ring.h`) swapped into the
+  shared material for their draws only.
+- **Keys and presents** (static analysis only): the carried item's reach check `sub_8272FD38` asks Players 3 and 4
+  after 1 and 2; a present's two places take Player 3 as Player 1 and Player 4 as Player 2.
+- **Shared pickups** (`share_pickups`, on by default): the game gives a coin, a food or an experience orb
+  (`sub_8273B3D8`: type +448, amount +452) to the player who takes it only, in two-player games too. Every other player
+  gets the same amount (gold `sub_8275A440`, experience `sub_8275A550`, health `sub_82826C20`), as from Swap Force on.
+- **Difficulty** does not change with the number of players: no code found reads it for enemies or damage. The only
+  two-player events, `EventTransfer1Pto2P`, `EventTransfer2Pto1P` and `EventBorn2P`, move the HUD and place Player
+  2's character.
 
 ## Where SSA stops at two [SSA]
 From a scan of every call to `sub_82821220` (about 930 calls in 312 functions). The scan reads the instruction that sets
@@ -30,17 +135,6 @@ r4 and the compares made on that register, so the counts are close, not exact:
   drift apart. Its setup `sub_827F15F8` builds `PlayerLink_%d_Instance` and `PlayerIdentifier_%d_Instance` for two.
 - The portal prompt knows Player 1 and Player 2 only ([ssa_portal_prompt.h](../../../games/ssa/ssa_portal_prompt.h)).
 
-## What a 3rd and 4th player would take
-- **Host**: done. The third and fourth gamepads (or scripted presses) are users 2 and 3, and sign in as "Player 3" and
-  "Player 4" ([xbox360/input.md](../../runtime/xbox360/input.md)).
-- **Engine**: nothing in the lookup; the controller factory already takes 0 to 3.
-- **Game**: each of the 76 loops raised to 4 once its body is checked for two-entry arrays (a `[[midasm_hook]]` with
-  `jump_address_on_true` on the loop's branch does it without porting the function by hand), the "other player"
-  sites, the link line and its HUD, the portal prompt and how a 3rd figure is taken, the camera framing.
-- **Open**: the join code that gives a pad the next free player and stops at two (it runs on A from a pad with no
-  player, before "Player 2" is asked for a figure).
-
-## Verdict
-Possible in principle: the engine's lookup and controllers take four players, the game wires in two. Large: about 80
-functions to review one by one, plus the HUD, the camera and the portal, and nothing a player can use until all of them
-hold.
+## Left
+- The camera's pull back (`sub_827EF120`) and the link line (`sub_827EEA08`) take players 0 and 1 by number.
+- The loops not raised (per-player records) and the "other player" sites.

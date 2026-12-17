@@ -228,10 +228,10 @@ int main()
     cells.reserve(17);
     for (int i = 0; i < 17; i++)
         cells.push_back({ i / 7, i % 7 });
-    // Left and Right stay in the row: no wrap onto the row before or after.
-    CHECK(GridMove(cells, 0, 0, Move::Left) == 0);
-    CHECK(GridMove(cells, 6, 6, Move::Right) == 6);
-    CHECK(GridMove(cells, 7, 0, Move::Left) == 7);
+    // Left and Right stay in the row: no wrap onto the row before or after; a row's end leaves the grid.
+    CHECK(GridMove(cells, 0, 0, Move::Left) == -1);
+    CHECK(GridMove(cells, 6, 6, Move::Right) == -1);
+    CHECK(GridMove(cells, 7, 0, Move::Left) == -1);
     CHECK(GridMove(cells, 3, 3, Move::Right) == 4);
     // Up and Down keep the column.
     CHECK(GridMove(cells, 5, 5, Move::Down) == 12);
@@ -304,7 +304,7 @@ int main()
         CHECK(Move(two.rows, spans, 1, toybox::nav::Move::Right) == 5); // Player 2, then Vehicle 1
         CHECK(Move(two.rows, spans, 6, toybox::nav::Move::Right) == -1); // the first row's end: the buttons
         CHECK(Move(two.rows, spans, 4, toybox::nav::Move::Right) == 4); // the second row's end: stays
-        CHECK(Move(two.rows, spans, 2, toybox::nav::Move::Left) == 2); // a row's start: stays
+        CHECK(Move(two.rows, spans, 2, toybox::nav::Move::Left) == -1); // a row's start: the rail
         CHECK(Move(two.rows, spans, 5, toybox::nav::Move::Down) == 4); // Vehicle 1: Trap under it
         CHECK(Move(two.rows, spans, 6, toybox::nav::Move::Down) == 4); // Vehicle 2: nothing under, the nearest
         CHECK(Move(two.rows, spans, 3, toybox::nav::Move::Up) == 1); // Adventure: Player 2 above

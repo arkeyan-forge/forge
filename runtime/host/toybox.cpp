@@ -89,7 +89,7 @@ namespace
         bool swallow = false;          // the game gets nothing until every button is released
         bool armed = false; // the Commands page waits for a pad button and every button was released since
     };
-    Pad g_pads[2];
+    Pad g_pads[4]; // the players' pads: Players 3 and 4 have their own (never the keyboard's)
     toybox::Owner g_owner;
     toybox::WheelKeys g_wheelKeys; // the stick keys pressed while the wheel is open
 
@@ -877,6 +877,7 @@ void ToyboxInit(SDL_Window* window)
     }
     // ARKEYAN_TOYBOX_REAL_VIEW=1 (test aid): the real portal's read-only seats, from the emulated portal's traffic.
     const char* realView = arkeyanenv::Get("ARKEYAN_TOYBOX_REAL_VIEW");
+    M().localPlayers = game::Current().LocalPlayers != nullptr ? game::Current().LocalPlayers() : 2;
     M().Init(!PortalIsEmulated() || (realView != nullptr && *realView != '\0'));
     g_enabled = true;
     LoadScript();
@@ -988,7 +989,7 @@ bool ToyboxHandleEvent(const SDL_Event& event)
 
 void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const RuntimeSettings* settings, int user)
 {
-    if (!g_enabled || user < 0 || user > 1)
+    if (!g_enabled || user < 0 || user > 3)
         return;
     Pad& pad = g_pads[user];
     static const RuntimeSettings defaults;
@@ -1017,7 +1018,7 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
     GamepadState scripted;
     for (const PadPress& press : g_padPresses)
     {
-        if (press.second != first && clock >= press.from && clock < press.to)
+        if ((press.second ? !first && user <= 1 : first) && clock >= press.from && clock < press.to)
         {
             scripted.buttons |= press.buttons;
             if (press.lx != 0)
@@ -1637,9 +1638,9 @@ void ToyboxOpenForKeyboardPlayer()
         OpenToybox(Screen::Home, SeatOf(g_owner.keyboard), g_owner.keyboard);
 }
 
-void ToyboxSetPlayers(int keyboardUser, int firstPadUser, bool pad0, bool pad1)
+void ToyboxSetPlayers(int keyboardUser, int firstPadUser, bool pad0, bool pad1, bool pad2, bool pad3)
 {
-    g_owner.Devices(keyboardUser, firstPadUser, pad0, pad1);
+    g_owner.Devices(keyboardUser, firstPadUser, pad0, pad1, pad2, pad3);
 }
 
 bool ToyboxPadDrivesOverlay(int user) { return g_enabled && g_owner.PadDrives(user, M().open); }

@@ -1,10 +1,12 @@
 // A virtual Portal of Power serving figure dumps, for players without portal hardware.
 // Protocol facts come from the title's own portal driver (docs/runtime/host/portal.md) and the public protocol descriptions.
 #include "host/portal_backend.h"
+#include <SDL3/SDL_filesystem.h>
 #include <SDL3/SDL_iostream.h>
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <string>
 
 namespace
 {
@@ -36,12 +38,21 @@ bool LoadFigure(const std::string& path, FigureData& data)
 
 bool SaveFigure(const std::string& path, const FigureData& data)
 {
-    SDL_IOStream* file = SDL_IOFromFile(path.c_str(), "r+b");
+    size_t size = 0;
+    void* file = SDL_LoadFile(path.c_str(), &size);
     if (file == nullptr)
         return false;
-
-    bool written = SDL_WriteIO(file, data.data(), data.size()) == data.size();
-    return SDL_CloseIO(file) && written;
+    // Through a temporary renamed over the dump, so a game killed mid-write leaves the old figure whole; what a tool
+    // appended after the 1 KB stays.
+    std::string bytes(static_cast<const char*>(file), size);
+    SDL_free(file);
+    bytes.resize(std::max(bytes.size(), data.size()));
+    memcpy(bytes.data(), data.data(), data.size());
+    const std::string temporary = path + ".tmp";
+    if (SDL_SaveFile(temporary.c_str(), bytes.data(), bytes.size()) && SDL_RenamePath(temporary.c_str(), path.c_str()))
+        return true;
+    SDL_RemovePath(temporary.c_str());
+    return false;
 }
 
 bool WriteNewFigure(const std::string& path, const FigureData& data)

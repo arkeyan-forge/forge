@@ -349,6 +349,10 @@ target_link_libraries(ArkeyanAndroidDeviceTest PRIVATE SDL3::Headers)
 # The saved gamepad's key, shared with Arkeyan Launcher (Steam virtual pads, identical pads): ./ArkeyanPadKeyTest
 add_executable(ArkeyanPadKeyTest host/pad_key_test.cpp)
 target_include_directories(ArkeyanPadKeyTest PRIVATE .)
+
+# One pad SDL lists twice, through its MFi and HIDAPI drivers (#599): ./ArkeyanPadTwinTest
+add_executable(ArkeyanPadTwinTest host/pad_twin_test.cpp)
+target_include_directories(ArkeyanPadTwinTest PRIVATE .)
 target_link_libraries(ArkeyanPadKeyTest PRIVATE SDL3::SDL3-static)
 
 # DDS reader and writer, content hash and texture pack index (no game data needed): ./ArkeyanTexturePackTest
@@ -583,6 +587,15 @@ target_include_directories(ArkeyanGuestHeapTest PRIVATE .)
 target_include_directories(ArkeyanGuestHeapTest SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     target_compile_options(ArkeyanGuestHeapTest PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
+endif()
+
+# The guard pages around guest memory: an access past guest address 0xFFFFFFFF faults (#628): ./ArkeyanMemoryGuardTest
+add_executable(ArkeyanMemoryGuardTest memory_guard_test.cpp memory.cpp)
+target_include_directories(ArkeyanMemoryGuardTest PRIVATE .)
+target_include_directories(ArkeyanMemoryGuardTest SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
+target_link_libraries(ArkeyanMemoryGuardTest PRIVATE ArkeyanHostFiles)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    target_compile_options(ArkeyanMemoryGuardTest PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
 endif()
 
 # GuestHeap against a reference model: seeded allocs and frees, a full heap, several threads: ./ArkeyanGuestHeapModelTest
@@ -883,6 +896,11 @@ target_include_directories(ArkeyanRingCursorTest PRIVATE .)
 
 # The pointer in Spyro's Adventure's menus (games/ssa/menu_pointer.h; no game data): ./ArkeyanSsaMenuTest
 add_executable(ArkeyanSsaMenuTest ${CMAKE_SOURCE_DIR}/games/ssa/menu_pointer_test.cpp ${CMAKE_SOURCE_DIR}/games/ssa/menu_pointer.cpp)
+
+# Players 3 and 4's portal prompt in Spyro's Adventure (games/ssa/player_text.h; no game data): ./ArkeyanSsaPlayerTextTest
+add_executable(ArkeyanSsaPlayerTextTest ${CMAKE_SOURCE_DIR}/games/ssa/player_text_test.cpp ${CMAKE_SOURCE_DIR}/games/ssa/player_text.cpp)
+# Players 3 and 4's ring pictures in Spyro's Adventure (games/ssa/player_ring.h; no game data): ./ArkeyanSsaPlayerRingTest
+add_executable(ArkeyanSsaPlayerRingTest ${CMAKE_SOURCE_DIR}/games/ssa/player_ring_test.cpp ${CMAKE_SOURCE_DIR}/games/ssa/player_ring.cpp)
 
 # The pointer in the Alchemy games' menus (engines/alchemy/menu_pointer.h; no game data): ./ArkeyanAlchemyMenuTest
 add_executable(ArkeyanAlchemyMenuTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/menu_pointer_test.cpp ${CMAKE_SOURCE_DIR}/engines/alchemy/menu_pointer.cpp)

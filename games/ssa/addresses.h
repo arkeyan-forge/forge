@@ -118,6 +118,81 @@
 // Continue (sub_826BE078) and the hub ask it too.
 #define GAME_HOOK_ChapterSelect_Refresh sub_8268D9A8
 #define GAME_HOOK_StoryFlag_Get sub_827640B0
+// Players 3 and 4 (games/ssa/extra_players.cpp, docs/engines/lux/players.md). Portal_Frame (portal manager r3): each
+// frame's portal update and arrival. Portal_ExtraFigure (portal object r3 -> figure id): a figure on the portal that no
+// player holds, 0 when none. Pad_Locks: sets the pad records' lock bytes (game::PadLocks).
+#define GAME_HOOK_Portal_Frame sub_827EB1D8
+#define GAME_HOOK_Portal_ExtraFigure sub_82645278
+#define GAME_HOOK_Pad_Locks sub_827F6218
+// Pad_Swap (record r3, record r4, force r5). Portal_FigurePlaced (portal manager r3, place r4, figure r5): the portal
+// object's report of a figure placed on a place (0 or 1: the player at +40 + 4 * place; 2: the magic item), queued with
+// the key of the slot the place holds. Portal_FigureRemoved (portal manager r3, place r4, figure r5, its key r6: a
+// pointer to 4 bytes): the report of one taken off.
+// Character_OfPlayer (out r3: character, reference; player r4); Ref_Release (reference r3).
+#define GAME_FUNC_Pad_Swap sub_82854808
+#define GAME_FUNC_Portal_FigurePlaced sub_827E2768
+#define GAME_FUNC_Portal_FigureRemoved sub_827E24E8
+#define GAME_FUNC_Character_OfPlayer sub_82821220
+#define GAME_FUNC_Ref_Release sub_821395F0
+// Players 3 and 4, the rest (games/ssa/extra_players.cpp, docs/engines/lux/players.md): hooks.
+#define GAME_HOOK_Ui_LoadScene sub_82684878 // manager r3, slot r4 -> scene: builds a UI scene slot from the UI file
+#define GAME_HOOK_Hud_PanelUpdate                                                                                      \
+    sub_826D2070 // UIHUDMenu r3, slot r4, dt f1, widgets r6-r10 and stack: one player panel
+#define GAME_HOOK_Hud_Update sub_826D4788 // UIHUDMenu r3, dt f1
+#define GAME_HOOK_Hud_GoldTaken sub_826BBBE0 // UIHUDMenu r3: refreshes the gold numbers and plays the coin animations
+#define GAME_HOOK_Character_OfPlayer sub_82821220
+#define GAME_HOOK_Render_ShaderNode                                                                                    \
+    sub_8285C540 // node r3: a mesh section drawn (+12 the draw's object, +24 its material)
+#define GAME_HOOK_Render_BindTextures sub_8285F488 // a pass's texture records r3, the draw's object r4
+#define GAME_HOOK_Rings_Make sub_827F15F8 // the players' rings made at level setup
+#define GAME_HOOK_Rings_Place sub_827F0540 // the players' rings placed each frame
+#define GAME_HOOK_Rings_Destroy sub_827EBB38 // the players' rings destroyed
+#define GAME_HOOK_FigureData_Update sub_8275D370 // a character's data handler r3: finishes a load, saves
+#define GAME_HOOK_FigureData_ArrivalLoad sub_8275CD28 // handler r3: the reload when a figure arrives
+#define GAME_HOOK_FigureData_Load sub_8275CA80 // handler r3
+#define GAME_HOOK_FigureData_Reset sub_8275BEC8 // handler r3
+#define GAME_HOOK_Toy_Header sub_82645800 // portal object r3, place r4: the slot's header
+#define GAME_HOOK_Toy_Data sub_826456D8 // portal object r3, place r4: the slot's 112 bytes of figure data
+#define GAME_HOOK_Toy_QueueWrite sub_82649D58 // portal object r3, place r4
+#define GAME_HOOK_Toy_QueueReset sub_82649F30 // portal object r3, place r4
+#define GAME_HOOK_FigureTable_SetName                                                                                  \
+    sub_827F2758 // table r3, player r4: the nickname copied into the player's 32-byte block
+#define GAME_HOOK_ActionTrigger_Update sub_8278AFD0 // trigger r3, dt f1: talk, cannons
+#define GAME_HOOK_Item_PlayerInReach sub_8272FD38 // item r3 -> player 0 or 1, -1: keys, bombs
+#define GAME_HOOK_Present_Message sub_828D4330 // present r3, message r4
+#define GAME_HOOK_Present_Update sub_828D3800 // present r3
+#define GAME_HOOK_Pad_Poll sub_828989E0 // the four pads polled
+#define GAME_HOOK_Loot_Collect sub_8273B3D8 // pickup r3: a coin, food or experience taken
+// And the functions they call.
+#define GAME_FUNC_Entity_RenderInstance sub_82138BA8 // out r3 (instance, reference), entity r4
+#define GAME_FUNC_Tree_Next sub_82139480 // node r3, 1 r4 -> the next node
+#define GAME_FUNC_Entity_Position sub_8214D680 // out r3, entity r4
+#define GAME_FUNC_Entity_UpdateTransform sub_8214F568 // entity r3, -1 r4
+#define GAME_FUNC_Entity_SetHidden sub_8214F718 // entity r3, hidden r4
+#define GAME_FUNC_Entity_SetVisible sub_8214F798 // entity r3, visible r4
+#define GAME_FUNC_Entity_Destroy sub_8215AD18 // entity r3
+#define GAME_FUNC_Entity_Character sub_822047F8 // out r3 (character, reference), entity r4
+#define GAME_FUNC_Transform_Default sub_822072A8 // out r3, scratch r4
+#define GAME_FUNC_Property_Value sub_8220C988 // value r3 -> int
+#define GAME_FUNC_Handle_Assign sub_8222C388 // handle r3, object r4
+#define GAME_FUNC_Ref_Get sub_82234318 // out r3 (object, reference), handle r4
+#define GAME_FUNC_Handle_Get sub_8223B830 // out r3 (object, reference), handle r4
+#define GAME_FUNC_Character_DistanceTo sub_82240100 // character r3, point r4 -> f1
+#define GAME_FUNC_Map_Find sub_82255020 // out r3, map r4, key pointer r5
+#define GAME_FUNC_Ui_FindWidget sub_82678120 // scene r3, key r4 -> widget
+#define GAME_FUNC_Ui_FindGroup sub_82678188 // scene r3, key r4 -> group
+#define GAME_FUNC_Ui_FormatText sub_82679EC8 // text r3, format r4, value r5
+#define GAME_FUNC_Ui_ShowGroup sub_8267D6E0 // group r3, shown r4
+#define GAME_FUNC_Ui_PlayAnimation sub_8267E1A0 // group r3, hash r4 -> 1 when found
+#define GAME_FUNC_Ui_WidgetUpdate sub_826810A0 // widget r3, dt f1
+#define GAME_FUNC_Character_AddGold sub_8275A440 // holder r3, amount r4, flag r5
+#define GAME_FUNC_Character_AddXp sub_8275A550 // holder r3, amount r4, flag r5
+#define GAME_FUNC_Character_Input sub_8281F378 // character r3 -> its pad record
+#define GAME_FUNC_Character_SetHealth sub_82826C20 // character r3, health f1
+#define GAME_FUNC_Render_View sub_82856AA8 // -> the render object (+1108 the view)
+#define GAME_FUNC_Library_Instantiate sub_82878078 // out r3, library r4, name CRC r5, transform r6
+#define GAME_FUNC_Crc_OfString sub_82898750 // string r3, 0 r4 -> CRC
+#define GAME_FUNC_Property_Find sub_82954D28 // out r3, table r4, hash r5
 
 namespace game
 {
@@ -184,4 +259,12 @@ namespace game
     // Where the pass keeps its contrast threshold in the pixel constants (a float index; the minimum follows): the edge smoothing setting.
     constexpr uint32_t HostKernelThreshold = 0; // no known FXAA pass
     constexpr uint32_t DeviceGlobal = 0x82BB4F94; // holds the device pointer
+    // Players 3 and 4 (games/ssa/extra_players.cpp). The portal manager (+52 state, +56 mode: 0 in play, +60 the
+    // arrival's step, +36 and +188 Player 2's figure key and id), the figure table (+0 Player 1's figure, +4 Player
+    // 2's, +8 the players' bits 2 and 4, +12 a 48-byte place per player, +157 a 32-byte block per player), the copies
+    // of the pad records the pad poll makes for unlocked records (44 bytes each, buttons at +0), a lock byte per pad
+    // record, the portal object (four slots of 88 bytes from +4: a pointer to the slot's state at +0, 1 or 3 while a figure is there;
+    // +5032, +5036 and +5040 the slots places 0, 1 and 2 hold; +5060 a word per slot, 32 when it can be reported).
+    constexpr uint32_t PortalManager = 0x82C569B0, FigureTable = 0x82C58DB0, PadCopies = 0x82BB6050, PadCopyStride = 44,
+                       PadLocks = 0x82B80828, PortalObject = 0x82C5E980;
 }

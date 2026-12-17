@@ -97,7 +97,11 @@ std::array<uint8_t, PortalSlotCount> PortalOnlinePlayers();
 bool PortalPrepareOnline(bool host, const netplay::PortalEvent& event);
 bool PortalApplyOnline(const netplay::FrameEvents& events);
 void PortalFinishOnline();
-void PortalPeerLeft();
+// The guest's own figures at a hash checkpoint: taken when its hash is posted, kept once both games matched there.
+void PortalCheckpoint(bool agreed);
+// The session ended and this game goes on alone; after a desync the guest's figures go back to the last agreed
+// checkpoint and the game's later writes stay in memory.
+void PortalPeerLeft(bool desync);
 
 // What the title saw of each slot, from the traffic (any portal, real or emulated): the status reports' presence and
 // the blocks it read or wrote since the toy arrived. The Toy Box uses it to tell when the title took a figure, and to

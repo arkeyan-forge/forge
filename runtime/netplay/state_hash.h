@@ -37,6 +37,9 @@ namespace netplay
         // The size ReadBlock gives and WriteBlock takes; 0 for an unknown index.
         virtual size_t BlockBytes(size_t index) = 0;
         virtual uint64_t TotalHash() = 0;
+        // TotalHash() after a repair's WriteBlock calls, the memory held since ListBlocks: a source may rehash only
+        // the blocks written.
+        virtual uint64_t RepairedTotal() { return TotalHash(); }
     };
     inline constexpr uint64_t HashSeed = 0x6A09E667F3BCC909ull;
     uint64_t Mix(uint64_t hash, uint64_t word);
