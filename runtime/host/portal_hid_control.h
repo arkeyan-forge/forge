@@ -54,9 +54,10 @@ namespace portal_hid
         return address;
     }
 
-    // The first interrupt IN endpoint of interface `number` (alternate setting 0) in a raw configuration descriptor;
-    // 0 when there is none. `packetSize` gets its wMaxPacketSize.
-    inline uint8_t InEndpoint(const uint8_t* descriptor, size_t size, int number, uint16_t* packetSize = nullptr)
+    // The first interrupt IN (`in`) or OUT endpoint of interface `number` (alternate setting 0) in a raw configuration
+    // descriptor; 0 when there is none. `packetSize` gets its wMaxPacketSize.
+    inline uint8_t InterruptEndpoint(
+        const uint8_t* descriptor, size_t size, int number, bool in, uint16_t* packetSize = nullptr)
     {
         bool inside = false;
         for (size_t offset = 0; offset + 2 <= size && descriptor[offset] >= 2; offset += descriptor[offset])
@@ -65,7 +66,7 @@ namespace portal_hid
             if (entry[1] == 4 && entry[0] >= 9 && offset + 9 <= size) // interface
                 inside = entry[2] == number && entry[3] == 0;
             else if (inside && entry[1] == 5 && entry[0] >= 7 && offset + 7 <= size && (entry[3] & 3) == 3 &&
-                     (entry[2] & 0x80) != 0)
+                     ((entry[2] & 0x80) != 0) == in)
             {
                 if (packetSize != nullptr)
                     *packetSize = uint16_t(entry[4] | (entry[5] & 0x07) << 8);
@@ -87,6 +88,7 @@ namespace portal_hid
         bool Claimed() const { return m_handle != nullptr; }
         int Interface() const { return m_interface; }
         uint8_t In() const { return m_in; }
+        uint8_t Out() const { return m_out; }
 
         // Opens the portal (`vendor`:`product` at `address`; the first such device when the bus is unknown) and claims
         // its interface, which detaches the kernel's driver from it. Empty, or why not.
@@ -130,7 +132,7 @@ namespace portal_hid
             uint8_t configuration[512];
             int size = usb.control_transfer(handle, 0x80, 0x06, 0x0200, 0, configuration, sizeof(configuration), 500);
             uint16_t packet = 0;
-            const uint8_t in = size > 0 ? InEndpoint(configuration, size_t(size), number, &packet) : 0;
+            const uint8_t in = size > 0 ? InterruptEndpoint(configuration, size_t(size), number, true, &packet) : 0;
             if (in == 0)
             {
                 usb.close(handle);
@@ -147,6 +149,7 @@ namespace portal_hid
             m_handle = handle;
             m_interface = number;
             m_in = in;
+            m_out = InterruptEndpoint(configuration, size_t(size), number, false);
             m_packet = packet;
             return {};
         }
@@ -180,6 +183,22 @@ namespace portal_hid
             return -1;
         }
 
+        // One write to the interrupt OUT endpoint (the speaker's sound, Linux): empty, or why not.
+        std::string WriteInterrupt(const uint8_t* data, size_t size)
+        {
+            if (m_out == 0)
+                return m_name + ": no interrupt OUT endpoint";
+            int transferred = 0;
+            int result = m_usb->interrupt_transfer(
+                m_handle, m_out, const_cast<uint8_t*>(data), int(size), &transferred, 20); // a block lasts 4 ms
+            if (result < 0)
+                return m_name + " interrupt write: " + m_usb->error_name(result);
+            if (transferred != int(size))
+                return m_name + " interrupt write: " + std::to_string(transferred) + " of " + std::to_string(size) +
+                       " bytes";
+            return {};
+        }
+
         // The interface goes back to the kernel's HID driver (Linux: auto-detach re-attaches it on release).
         void Release()
         {
@@ -194,7 +213,7 @@ namespace portal_hid
         const portal_usb::Api* m_usb = nullptr;
         portal_usb::Handle* m_handle = nullptr;
         int m_interface = 0;
-        uint8_t m_in = 0;
+        uint8_t m_in = 0, m_out = 0;
         uint16_t m_packet = 0; // the IN endpoint's wMaxPacketSize
         std::string m_name;
         bool m_winusb = false;

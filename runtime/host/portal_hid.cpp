@@ -382,8 +382,15 @@ namespace
 #else
     constexpr bool SpeakerAvoidsHidWrite = false;
     size_t SoundReportLength(const OutputHandle&) { return 0; }
-    std::string WriteSoundReport(SDL_hid_device* device, OutputHandle&, const uint8_t* data, size_t size)
+    // `data` starts with report id 0, which hidraw drops before the OUT endpoint: the control link drops it too.
+    std::string WriteSoundReport(SDL_hid_device* device, OutputHandle& output, const uint8_t* data, size_t size)
     {
+#ifdef __linux__
+        if (output.link.Claimed())
+            return output.link.WriteInterrupt(data + 1, size - 1);
+#else
+        (void)output;
+#endif
         return SDL_hid_write(device, data, size) < 0 ? SDL_GetError() : std::string();
     }
 #endif
@@ -446,18 +453,6 @@ namespace
         return true;
     }
 
-    // Whether the control link holds the portal's interface: SDL's handle on the hidraw node is then gone (Linux), or
-    // there is none (Windows, a portal on WinUSB).
-    bool Linked(const OutputHandle& output)
-    {
-#if defined(__linux__) || defined(_WIN32)
-        return output.link.Claimed();
-#else
-        (void)output;
-        return false;
-#endif
-    }
-
     // One report, waiting up to `timeoutMs`: from the control link while it holds the interface, else from SDL's hidapi.
     // Its size, 0 for none, -1 on an error (`error` says which).
     int ReadReport(SDL_hid_device* device, OutputHandle& output, uint8_t* buffer, size_t capacity, int timeoutMs,
@@ -506,7 +501,9 @@ namespace
             }
             std::string errors;
             bool tried = false;
-            for (WriteMethod method : m_choice.Next())
+            const uint64_t now = SDL_GetTicks();
+            const bool unanswered = m_choice.Unanswered(now);
+            for (WriteMethod method : m_choice.Next(now))
             {
                 if (m_linkOnly)
                     method = WriteMethod::ControlReport; // no HID device: the control link is the only way
@@ -516,6 +513,10 @@ namespace
                 std::string error;
                 if (SendCommand(method, m_device, m_output, command, size, error))
                 {
+                    if (unanswered && method != m_choice.Last())
+                        fprintf(stderr, "[portal] hid: no answer to 'R' with %s within %llu ms, trying %s\n",
+                            MethodName(m_choice.Last()), static_cast<unsigned long long>(m_choice.AnswerMs),
+                            MethodName(method));
                     if (!m_wrote || method != m_method)
                         fprintf(stderr, "[portal] hid: wrote '%c' with %s (%zu-byte output report)\n", letter,
                             MethodName(method), m_output.length);
@@ -525,7 +526,7 @@ namespace
                             MethodName(method), errors.c_str(),
                             ++m_recovered == MaxRecoveredLines ? " (further ones not logged)" : "");
                     m_method = method;
-                    m_choice.Worked(method);
+                    m_choice.Wrote(method, letter, now);
                     m_wrote = true;
                     m_said.clear(); // working: the next failure is news
                     return true;
@@ -542,9 +543,10 @@ namespace
 
         // HID portals take the speaker's sound as 16-bit PCM at 8 kHz (little-endian) on the interrupt OUT endpoint,
         // where the console's ADPCM is decoded first: 32 samples (64 bytes) per write, 16 on Windows, whose writes are
-        // the descriptor's 33-byte reports (portal_hid::SoundSamplesPerWrite). A portal that keeps refusing it leaves
-        // the sound to the computer (portal_hid::SpeakerWrites).
-        bool TakesSound() override { return m_device != nullptr && !m_speaker.Refused() && !Linked(m_output); }
+        // the descriptor's 33-byte reports (portal_hid::SoundSamplesPerWrite); through libusb on Linux once usb-control
+        // holds the interface. A portal that keeps refusing it leaves the sound to the computer
+        // (portal_hid::SpeakerWrites).
+        bool TakesSound() override { return m_device != nullptr && !m_speaker.Refused(); }
 
         bool WriteSound(const uint8_t* block, size_t size) override
         {
@@ -617,6 +619,8 @@ namespace
             // The answer to 'R' names the portal's model: one with a speaker keeps its commands off hidapi's write.
             if (size >= 3 && buffer[0] == 'R')
                 m_choice.SetSpeaker(PortalModelHasSpeaker(buffer + 1, 2));
+            if (size > 0)
+                m_choice.Answered(char(buffer[0]));
             if (size > 0 && !m_read)
             {
                 fprintf(stderr, "[portal] hid: read the first report, '%c' (%d bytes)\n", buffer[0], size);

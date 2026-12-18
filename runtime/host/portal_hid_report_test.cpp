@@ -176,6 +176,40 @@ namespace
         linuxChoice.Opened();
         CHECK(Tries(linuxChoice) == (Methods{ Write, Control }));
 
+        // A write that goes through proves nothing: the portal's answer does (launcher issue #773: a Wii Traptanium
+        // portal on Linux takes hidapi's write and never answers it, and answers the control request).
+        using Choice = portal_hid::MethodChoice<std::size(portal_hid::LinuxMethods)>;
+        constexpr uint64_t Wait = Choice::AnswerMs;
+        auto tries = [](const Choice& choice, uint64_t now) {
+            const auto order = choice.Next(now);
+            return Methods(order.begin(), order.end());
+        };
+        Choice silent(portal_hid::LinuxMethods, false);
+        silent.Wrote(Write, 'R', 1000);
+        CHECK(!silent.Unanswered(1000 + Wait - 1) && tries(silent, 1000 + Wait - 1) == (Methods{ Write, Control }));
+        // The portal streams 'S' reports unprompted: they do not answer 'R'.
+        silent.Answered('S');
+        silent.Wrote(Write, 'R', 1200); // the game's next 'R' does not restart the wait
+        silent.Wrote(Write, 'S', 1300);
+        CHECK(silent.Unanswered(1000 + Wait) && tries(silent, 1000 + Wait) == (Methods{ Control, Write }));
+        CHECK(silent.Last() == Write);
+        silent.Wrote(Control, 'R', 2100);
+        CHECK(!silent.Unanswered(2100 + Wait - 1) && tries(silent, 2100 + Wait - 1) == (Methods{ Control, Write }));
+        silent.Answered('R');
+        CHECK(tries(silent, 9000) == (Methods{ Control, Control, Control }));
+        // A portal that answers keeps its first method; a reopen starts over.
+        Choice answers(portal_hid::LinuxMethods, false);
+        answers.Wrote(Write, 'R', 0);
+        answers.Answered('R');
+        CHECK(tries(answers, 9000) == (Methods{ Write, Write, Write }));
+        answers.Opened();
+        CHECK(!answers.Unanswered(9000) && tries(answers, 9000) == (Methods{ Write, Control }));
+        // A pending method that the control request could not replace (no libusb) stays first in line after it.
+        Choice noLibusb(portal_hid::LinuxMethods, false);
+        noLibusb.Wrote(Write, 'R', 0);
+        noLibusb.Wrote(Write, 'S', Wait); // usb-control failed, hidapi's write went through
+        CHECK(noLibusb.Unanswered(Wait) && tries(noLibusb, Wait) == (Methods{ Control, Write }));
+
         // The speaker's sound: 16 samples per write in Windows' 33-byte reports, 32 elsewhere.
         CHECK(portal_hid::SoundSamplesPerWrite(33) == 16);
         CHECK(portal_hid::SoundSamplesPerWrite(65) == 32 && portal_hid::SoundSamplesPerWrite(129) == 32);
@@ -304,6 +338,18 @@ namespace
         g_usb.readResult = 0;
         g_usb.calls.clear();
 
+        // The speaker's sound once the link holds the interface: interrupt writes to the OUT endpoint 01.
+        const uint8_t sound[64]{};
+        g_usb.readSize = 64;
+        CHECK(link.Out() == 0x01 && link.WriteInterrupt(sound, sizeof(sound)).empty());
+        CHECK(Calls({ "interrupt 1 20" }));
+        g_usb.readSize = 10;
+        CHECK(link.WriteInterrupt(sound, sizeof(sound)) == "libusb interrupt write: 10 of 64 bytes");
+        g_usb.readResult = portal_usb::ErrorTimeout;
+        CHECK(link.WriteInterrupt(sound, sizeof(sound)) == "libusb interrupt write: LIBUSB_ERROR");
+        g_usb.readResult = 0;
+        g_usb.calls.clear();
+
         // Release: the interface back to the kernel, then the handle.
         link.Release();
         CHECK(Calls({ "release 0", "close" }));
@@ -347,7 +393,8 @@ namespace
         // The IN endpoint's packet size from the descriptor.
         const uint8_t small[] = { 9, 2, 25, 0, 1, 1, 0, 0x80, 50, 9, 4, 0, 0, 1, 3, 0, 0, 0, 7, 5, 0x81, 3, 32, 0, 1 };
         uint16_t packet = 0;
-        CHECK(portal_hid::InEndpoint(small, sizeof(small), 0, &packet) == 0x81 && packet == 32);
+        CHECK(portal_hid::InterruptEndpoint(small, sizeof(small), 0, true, &packet) == 0x81 && packet == 32);
+        CHECK(portal_hid::InterruptEndpoint(small, sizeof(small), 0, false) == 0); // no OUT endpoint
     }
 }
 

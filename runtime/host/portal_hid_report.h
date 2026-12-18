@@ -65,6 +65,9 @@ namespace portal_hid
     // portal's SET_REPORT failed once as its speaker started, the fallback (hidapi's write, the interrupt OUT endpoint
     // that carries the speaker's sound) went through, and every later command went there unanswered: the portal froze.
     // When the retries fail too, the portal is closed and its reopen starts over from the first method.
+    // A write that went through proves nothing: the answer to 'R' does. On Linux a Wii Traptanium portal takes hidapi's
+    // write (its speaker's endpoint) and never answers it (launcher issue #773): an 'R' still unanswered after AnswerMs
+    // moves the next write to the next method.
     // `speakerAvoidsHidWrite`: a portal with a speaker never takes a command by hidapi's write (Windows).
     template <size_t N>
     class MethodChoice
@@ -72,6 +75,7 @@ namespace portal_hid
     public:
         static constexpr size_t Retries = 2;
         static constexpr size_t MaxTries = N + Retries;
+        static constexpr uint64_t AnswerMs = 1000; // as long as the launcher's portal test waits
 
         struct Order
         {
@@ -91,18 +95,44 @@ namespace portal_hid
         {
             m_last = (*m_methods)[0];
             m_proven = false;
+            m_pendingSince = NotPending;
         }
 
         void Worked(WriteMethod method)
         {
             m_last = method;
             m_proven = true;
+            m_pendingSince = NotPending;
         }
+
+        // `letter` went through with `method` at `nowMs`.
+        void Wrote(WriteMethod method, char letter, uint64_t nowMs)
+        {
+            if (method != m_last)
+                m_pendingSince = NotPending;
+            m_last = method;
+            if (!m_proven && letter == 'R' && m_pendingSince == NotPending)
+                m_pendingSince = nowMs;
+        }
+
+        // A report came in; its first byte is `letter`.
+        void Answered(char letter)
+        {
+            if (letter == 'R' && m_pendingSince != NotPending)
+                Worked(m_last);
+        }
+
+        bool Unanswered(uint64_t nowMs) const
+        {
+            return !m_proven && m_pendingSince != NotPending && nowMs - m_pendingSince >= AnswerMs;
+        }
+
+        WriteMethod Last() const { return m_last; }
 
         void SetSpeaker(bool speaker) { m_speaker = speaker; }
         bool Speaker() const { return m_speaker; }
 
-        Order Next() const
+        Order Next(uint64_t nowMs = 0) const
         {
             Order order;
             if (m_proven && Allowed(m_last))
@@ -111,7 +141,10 @@ namespace portal_hid
                     order.methods[order.count++] = m_last;
                 return order;
             }
-            for (WriteMethod method : TryOrder(*m_methods, m_last))
+            auto methods = TryOrder(*m_methods, m_last);
+            if (Unanswered(nowMs))
+                std::rotate(methods.begin(), methods.begin() + 1, methods.end());
+            for (WriteMethod method : methods)
                 if (Allowed(method))
                     order.methods[order.count++] = method;
             return order;
@@ -127,6 +160,8 @@ namespace portal_hid
         WriteMethod m_last;
         bool m_proven = false, m_speaker = false;
         bool m_speakerAvoidsHidWrite;
+        static constexpr uint64_t NotPending = UINT64_MAX;
+        uint64_t m_pendingSince = NotPending; // when m_last wrote an 'R' not answered yet
     };
 
     // 16-bit samples in one write of the speaker's sound. Windows' HID driver sends reports of the descriptor's output
