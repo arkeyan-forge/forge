@@ -26,7 +26,7 @@ namespace toybox
     namespace
     {
         // The settings, in the order their page shows them, by section (SectionOf): Game, Video, Audio, Debug on
-        // Settings, Tweaks and Cheats on Extras (OnExtras). Report a problem (Help) is the panel's own row.
+        // Settings, Mods and Cheats on Extras (OnExtras). Report a problem (Help) is the panel's own row.
         enum Row
         {
             Commands,
@@ -61,7 +61,7 @@ namespace toybox
         std::string SectionOf(int row)
         {
             return row <= Voices         ? L("Game", "Jeu")
-                   : row <= Nightmare    ? L("Tweaks", "Ajustements")
+                   : row <= Nightmare    ? L("Mods", "Mods")
                    : row <= CompleteSave ? L("Cheats", "Triches")
                    : row <= Vsync        ? L("Video", "Vidéo")
                    : row <= Speakers     ? L("Audio", "Audio")
