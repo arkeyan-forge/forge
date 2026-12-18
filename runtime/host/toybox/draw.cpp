@@ -3106,8 +3106,13 @@ namespace toybox
             else if (swap.row == 2)
                 Footer({ { 'A', confirm }, { 'B', L("Back", "Retour") } });
             else
-                Footer({ { 'A', L("Choose a copy", "Choisir un exemplaire") }, { 'S', confirm },
-                    { 'B', L("Back", "Retour") } });
+            {
+                std::vector<HintItem> hints{ { 'A', L("Choose a copy", "Choisir un exemplaire") }, { 'S', confirm } };
+                if (swaphalves::OffersOriginalBottom(top.type, bottom.type))
+                    hints.push_back({ 'X', L("Original bottom", "Bas d'origine") });
+                hints.push_back({ 'B', L("Back", "Retour") });
+                Footer(hints);
+            }
         }
 
         void DrawPin(Model& model)
@@ -3254,7 +3259,6 @@ namespace toybox
                 const Toy* villain = Catalogue::Get().Find(f.toy->racingVillains[size_t(item.index)]);
                 return villain != nullptr ? villain->name : std::string("?");
             }
-            case Row::SwapHalves: return L("Swap halves", "Changer les moitiés");
             case Row::AllUpgrades: return L("All", "Tout");
             case Row::NoUpgrades: return L("None", "Aucune");
             case Row::Upgrade:
@@ -3301,9 +3305,6 @@ namespace toybox
                 return (figures::TrophyVillains(f.stats) >> item.index & 1) != 0
                            ? L("captured: races in Racing", "capturé : court en mode Course")
                            : L("not captured", "pas capturé");
-            case Row::SwapHalves:
-                return model.SeatOf(f.path) >= 0 ? L("take it off the seat first", "retirez-la d'abord de sa place")
-                                                 : L("mix the top and the bottom", "mélanger le haut et le bas");
             case Row::Upgrade:
             case Row::BottomUpgrade:
             {

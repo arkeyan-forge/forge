@@ -143,8 +143,8 @@ on the rail ([gamemenu.md](gamemenu.md)); LB / RB stay the seats here.
   nickname, level, experience, gold, hat, hero points and, in Spyro's Adventure and Giants (the only games with them,
   `figures::HasHeroicChallenges`), Heroic Challenges (play time is shown on the sheet, never edited), a trap's villain
   and evolved, a trophy's captured villains, a SuperChargers vehicle's **Gearbits** (once the game used it,
-  `collection::EditsVehicle`; a vehicle never driven has its name only, and the sheet says to drive it once), a swapper's
-  **Swap halves** (the carousel below), then the upgrades inline,
+  `collection::EditsVehicle`; a vehicle never driven has its name only, and the sheet says to drive it once), then the
+  upgrades inline,
   a swapper's bottom's after the top's. Numbers are typed: A, or a digit key, opens the
   on-screen keyboard on its digits; Left / Right still step (LB / RB or Shift: by 10), and held they speed up (ten, then a
   hundred steps a press, `stats_rows::Faster`). The mouse wheel walks the list. **Hat** (Giants and later) and a trap's
@@ -300,14 +300,16 @@ linked), search (either half finds it).
 - **Pairing what is already on the portal.** At start (`portal.txt`, `ARKEYAN_PORTAL_PLACE`) or after F7, the Toy Box gives
   each tag a seat; a top whose bottom (its collection link) is on the portal too takes both tags into one seat, and a
   bottom waits for its top. A bottom with no top on the portal, or a half that is not linked, takes a seat of its own.
-- **The Figure page** of a swapper (the top's page) shows both halves ("Top: ... · bottom: ..."); its Edit has **Swap halves**
-  (**Changer les moitiés**; a lone half too), Arkeyan Launcher's carousel in the Toy Box (`Screen::Swap`, `Model::OpenSwap`,
+- **The Figure page** of a swapper (the top's page) shows both halves ("Top: ... · bottom: ..."); the line right under Edit is
+  **Swap halves** (**Changer les moitiés**; a lone half too; `sheet::Action::SwapHalves`, `ArkeyanToyboxSheetTest`), Arkeyan Launcher's carousel in the Toy Box (`Screen::Swap`, `Model::OpenSwap`,
   `draw.cpp` `DrawSwap`): the joined picture, beside it what Confirm gives (the swapper's name, its elements and the
   bottom's movement: Bounce, Climb, Dig, Rocket, Sneak, Speed, Spin, Teleport), a row for the top and one for the bottom,
   then Confirm. Up and down pick the row, left and right spin it through the 16 halves in the catalogue's order, round
   the ends (`swap_halves.h`); the next two halves either way sit small and dim beside it, and each row says how many of
   that half the player owns. It opens on the card's pair, on the bottom's row (a lone half: its matching half picked). A
-  spin picks the half it opened on, else a copy of the player's on its own and free, else a new one. The side panel lists both halves' choices, the top's then the bottom's, as the
+  spin picks the half it opened on, else a copy of the player's on its own and free, else a new one. **X: Original
+  bottom** (**Bas d'origine**, in the footer, clickable) puts back the bottom of the top's character by the same rule; it
+  shows only when another bottom is picked (`swaphalves::OffersOriginalBottom`, `Model::OriginalBottom`). The side panel lists both halves' choices, the top's then the bottom's, as the
   launcher's (the focused row's side titled in gold and scrolled to). A on a row moves into its list: the player's copies ("Now with Blast Jet", "On its own"; a top's level first), greyed with the
   reason when it can't be taken (in use by another game, on a seat, an untouched starter), then "New: <version>" for each
   version the game tells apart. Nothing is written before Confirm (`collection::ApplySwap`, shared with the launcher): one
@@ -642,7 +644,7 @@ input routing, the on-screen keyboard.
 | Seats | Player 1, Player 2, Magic item, Adventure (Giants: Item or adventure) | the same |
 | Placing | "Put on Player 1"; "Choose for Player 1" | "Put on the portal"; "Choose a figure for Player 1" |
 | A game has it | "in use by Arkeyan Launcher" (another program) | "Playing now" (the game's portal) |
-| Main actions | Put on, Edit, Favourite; More…; Details | Put on the portal, Edit, Favourite; `...`; Details |
+| Main actions | Put on, Edit, Favourite; More…; Details | Put on the portal, Edit, Swap halves (a swapper), Favourite; `...`; Details |
 
 French in game: "Niveau 10 (15)", "Joueur 1", "Objet magique", "Aventure", "Choisir pour", "Plus…", "Détails".
 

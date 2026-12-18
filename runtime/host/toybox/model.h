@@ -532,6 +532,7 @@ namespace toybox
         bool SwapRefused() const; // a half picked can't be taken
         void SpinSwap(int side, int step);
         void PickSwap(int side, int choice);
+        void OriginalBottom(); // the bottom of the top's character: the player's free copy, else a new one
         void ConfirmSwap();
         void FocusKey(int keyRow, int keyColumn);
         void FocusSuggestion(int index);

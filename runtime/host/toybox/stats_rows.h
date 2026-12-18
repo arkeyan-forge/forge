@@ -22,7 +22,6 @@ namespace toybox::stats_rows
         Villain, // a trap's
         Evolved,
         Captured, // a racing trophy's villain `index`
-        SwapHalves,
         AllUpgrades, // the upgrades block's All (`index` 0: the top's, 1: the bottom's)
         NoUpgrades, // ...and None, beside it
         Upgrade, // the top's (or the figure's) upgrade `index`
@@ -46,7 +45,6 @@ namespace toybox::stats_rows
         bool gearbits = false; // a vehicle the game used (collection::EditsVehicle): its upgrades are the garage's
         bool trap = false; // a trap that holds villains
         int captured = 0; // a racing trophy's villains
-        bool swapHalf = false; // a swapper's top or bottom
         // The upgrades by their index in the table, in the order shown (group by group).
         std::vector<int> upgrades{}, bottomUpgrades{};
     };
@@ -65,8 +63,6 @@ namespace toybox::stats_rows
             rows.insert(rows.end(), { { Row::Villain }, { Row::Evolved } });
         for (int i = 0; i < shape.captured; i++)
             rows.push_back({ Row::Captured, i });
-        if (shape.swapHalf)
-            rows.push_back({ Row::SwapHalves });
         // Each block led by All and None, as the launcher's.
         if (!shape.upgrades.empty())
             rows.insert(rows.end(), { { Row::AllUpgrades, 0 }, { Row::NoUpgrades, 0 } });
