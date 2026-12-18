@@ -32,7 +32,8 @@
   `sub_827F2A68` (table r3, player r4, place r5, replace r6). That function needs the figure in the loaded list, keeps
   the player at +136 of the table while it runs, and builds the character with `sub_828220E8`, the player passed down. A
   `PlayerPad` is made with index 0; slot 16 of its vtable (`sub_82251A38`) then writes the player (seen for Player 2:
-  index 1, from `0x8281F1B0`). The character comes out hidden (`sub_82822738` sets +420 bit 0x200, +424 bit 8 and its
+  index 1, from `0x8281F1B0`: `sub_8281F158` (character, player), the player read from the character's +388, where
+  the character build (`sub_8282AB90`) keeps it). The character comes out hidden (`sub_82822738` sets +420 bit 0x200, +424 bit 8 and its
   model's flags); the portal's arrival (`sub_827E5078`, the portal manager's mode 4) plays its effect and shows it at
   the end (`sub_828238A0` clears them). A spawn with player 3 (the figure loaded by hand, table word 3 set for the call)
   builds a character whose `PlayerPad` gets index 3 [V].
@@ -50,8 +51,9 @@
   (`player_text.h`). The next figure that no place holds (`sub_82645278`; Players 3 and 4's slots masked through the
   portal object's +5060 word so a later figure is seen) is reported placed on place 1 (`sub_827E2768` (pm, place,
   figure): its key is the held slot's; `sub_827E24E8` (pm, place, figure, key pointer) reports one taken off): the game
-  loads it, spawns it as player 1 and plays the whole arrival (about 5 s). Then the character's `PlayerPad` gets the
-  player's index and Player 2 everything back. A figure taken off (its portal slot empty) is reported taken off from
+  loads it, spawns it as player 1 and plays the whole arrival (about 5 s). Then the character's `PlayerPad` (+28) and
+  its own player number (+388, 1 from the spawn: Player 2's attacks reached Player 3, #674) get the player's index,
+  and Player 2 everything back. A figure taken off (its portal slot empty) is reported taken off from
   place 1 with the character back on index 1: the game hides it and asks again; a new figure replaces the character,
   backing out (pad bit 0x80, the right stick's click) drops the player. The arrival effect's per-player record
   (`0x82C59660` + 17120 + 32p) holds lists the arrival links into: restoring it byte for byte crashed the next figure

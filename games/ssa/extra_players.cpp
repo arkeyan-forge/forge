@@ -258,6 +258,9 @@ namespace
         const int index = g_join.index;
         const uint32_t controller = g_memory.Read<uint32_t>(character + 396);
         g_memory.Write<uint32_t>(controller + 28, uint32_t(index));
+        // The character keeps the player it was built for (Player 2's, 1) at +388 too: code reading it answered Player 2's
+        // presses.
+        g_memory.Write<uint32_t>(character + 388, uint32_t(index));
         Extra joined{ g_join.figure, character, g_join.slot, g_join.toy };
         std::memcpy(joined.name, g_memory.Translate(game::FigureTable + 157 + 32), 32);
         g_extra[index - 2] = joined;
