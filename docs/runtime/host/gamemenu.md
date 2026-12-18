@@ -103,7 +103,7 @@ flips or moves on. "Saved as you change them": every change writes at once, as b
 | Debug | Record a performance log | at once, below; not saved (this run only) | |
 
 **Extras** (Bonus in French; `Page::Extras`, the same list as Settings with `Model::extras` set, `OnExtras` picks its
-rows): what saves time or changes the game's rules, apart from the settings. **Tweaks**: Skip the start-up logos
+rows): what saves time or changes the game's rules, apart from the settings. **Mods**: Skip the start-up logos
 * (`skip_intro_movies` of `[<game>.video]`, at the next start), and online Nightmare from start (set by the host). A
 tweak saves time and gives nothing; a cheat changes what the game gives or its rules. **Cheats**: one
 switch per cheat the game offers, then Complete this save ([cheats.md](cheats.md)); a game with neither shows "No cheats
