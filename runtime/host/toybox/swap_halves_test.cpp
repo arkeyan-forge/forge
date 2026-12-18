@@ -37,6 +37,9 @@ int main()
     // A swapper on a seat can't be swapped; another game's use comes first.
     CHECK(Check(false, true) == Refusal::OnSeat && Check(true, true) == Refusal::InUse);
     CHECK(Check(false, false, true) == Refusal::Starter && Check(false, false) == Refusal::None);
+    // Original bottom: offered with a top whose own bottom is not the one picked.
+    CHECK(OffersOriginalBottom(2003, 1005) && !OffersOriginalBottom(2003, 1003));
+    CHECK(!OffersOriginalBottom(0, 1003) && !OffersOriginalBottom(1003, 1005));
     printf("swap halves test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

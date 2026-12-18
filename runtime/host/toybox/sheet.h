@@ -12,6 +12,7 @@ namespace toybox::sheet
         PutOn, // opens the portal's places (Places)
         Unlock,
         Edit,
+        SwapHalves, // a swapper or a half on its own
         Favourite,
         Wheel, // on the wheel: takes it off; off: picks its place
         More,
@@ -32,6 +33,7 @@ namespace toybox::sheet
         bool keepsProgress = true; // a character: Reset has something to reset
         bool wheelPossible = true;
         bool creation = false; // an Imaginators creation crystal
+        bool swapHalf = false; // a swapper's top or bottom
     };
 
     inline std::vector<Action> Main(const Facts& facts)
@@ -41,7 +43,10 @@ namespace toybox::sheet
             actions.push_back(Action::PutOn);
         if (facts.busy)
             actions.push_back(Action::Unlock);
-        actions.insert(actions.end(), { Action::Edit, Action::Favourite });
+        actions.push_back(Action::Edit);
+        if (facts.swapHalf)
+            actions.push_back(Action::SwapHalves);
+        actions.push_back(Action::Favourite);
         if (facts.wheelPossible)
             actions.push_back(Action::Wheel);
         actions.insert(actions.end(), { Action::More, Action::Details });

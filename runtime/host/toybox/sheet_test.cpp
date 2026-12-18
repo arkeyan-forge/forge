@@ -30,6 +30,12 @@ int main()
     CHECK((Main({ .emulated = false, .busy = true, .wheelPossible = false }) ==
            std::vector<Action>{ Action::Unlock, Action::Edit, Action::Favourite, Action::More, Action::Details }));
 
+    // A swapper or a lone half: Swap halves right under Edit; any other figure has none.
+    CHECK((Main({ .swapHalf = true }) == std::vector<Action>{ Action::PutOn, Action::Edit, Action::SwapHalves,
+                                             Action::Favourite, Action::Wheel, Action::More, Action::Details }));
+    const std::vector<Action> plain = Main({});
+    CHECK(std::count(plain.begin(), plain.end(), Action::SwapHalves) == 0);
+
     // More: the file's actions, no wheel (it is on the sheet, once); Reset only for a figure that keeps progress.
     const std::vector<Action> more = More({});
     CHECK(std::count(more.begin(), more.end(), Action::Wheel) == 0);

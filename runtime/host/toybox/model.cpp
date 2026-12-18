@@ -2726,7 +2726,7 @@ namespace toybox
         std::vector<Action> ActionsFor(const Model& model, const Figure& f)
         {
             const sheet::Facts facts{ !model.realPortal, f.lock.Busy(), KeepsProgress(f), model.WheelPossible(f),
-                f.toy != nullptr && f.toy->category == Category::CreationCrystal };
+                f.toy != nullptr && f.toy->category == Category::CreationCrystal, f.IsSwapTop() || f.IsSwapBottom() };
             return model.figureMore ? sheet::More(facts) : sheet::Main(facts);
         }
 
@@ -2806,6 +2806,13 @@ namespace toybox
                                                      : L("the name in the lists", "le nom dans les listes")));
                 break;
             }
+            case Action::SwapHalves:
+                lines.push_back(
+                    std::string(L("Swap halves", "Changer les moitiés")) + "\t" +
+                    (!busy.empty()            ? busy
+                        : SeatOf(f.path) >= 0 ? L("take it off the seat first", "retirez-la d'abord de sa place")
+                                              : L("mix the top and the bottom", "mélanger le haut et le bas")));
+                break;
             case Action::Favourite:
                 lines.push_back(f.favourite ? std::string(L("Favourite", "Favori")) + "\t" +
                                                   L("on: shown first", "oui : en premier")
@@ -3058,8 +3065,8 @@ namespace toybox
         if (index < 0 || index >= int(actions.size()))
             return;
         Action action = actions[index];
-        bool writes = action == Action::Edit || action == Action::Rename || action == Action::Restore ||
-                      action == Action::Reset || action == Action::Delete;
+        bool writes = action == Action::Edit || action == Action::SwapHalves || action == Action::Rename ||
+                      action == Action::Restore || action == Action::Reset || action == Action::Delete;
         if (writes && netplay::Online())
         {
             Toast(L(
@@ -3112,6 +3119,7 @@ namespace toybox
             else
                 OpenStats(figure);
             break;
+        case Action::SwapHalves: OpenSwapFor(f); break;
         case Action::Favourite:
             SetFavourite(path, !f.favourite);
             Reload();
@@ -3344,6 +3352,17 @@ namespace toybox
         m_dirty = true;
     }
 
+    void Model::OriginalBottom()
+    {
+        const uint16_t top = SwapFigure(swap.pick[0]).type;
+        if (!swaphalves::OffersOriginalBottom(top, SwapFigure(swap.pick[1]).type))
+            return;
+        swap.pick[1] = SwapDefault(1, MatchingHalf(top));
+        swap.row = 1;
+        swap.choosing = false;
+        m_dirty = true;
+    }
+
     void Model::PickSwap(int side, int choice)
     {
         const std::vector<SwapChoice> choices = SwapChoices(side);
@@ -3406,6 +3425,7 @@ namespace toybox
             }
             break;
         case Command::Start: ConfirmSwap(); break;
+        case Command::Options: OriginalBottom(); break;
         case Command::Back:
             if (swap.fromAdd)
                 screen = Screen::Add;
@@ -3570,7 +3590,6 @@ namespace toybox
         shape.gearbits = collection::EditsVehicle(f);
         shape.trap = !TrapVillainsOf(f).empty();
         shape.captured = int(CapturedRows(f));
-        shape.swapHalf = f.IsSwapTop() || f.IsSwapBottom();
         // Group by group, as the launcher lists them.
         auto order = [](const collection::UpgradeTable& table) {
             std::vector<int> indexes;
@@ -4026,10 +4045,6 @@ namespace toybox
                 return;
             }
             case Row::Captured: PutCaptured(item.index); return;
-            case Row::SwapHalves:
-                SaveStats();
-                OpenSwapFor(figures[stats.figure]);
-                return;
             case Row::AllUpgrades:
             case Row::NoUpgrades:
             {

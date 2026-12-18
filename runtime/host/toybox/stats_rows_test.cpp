@@ -37,12 +37,10 @@ int main()
     // A game with none (Swap Force and later): no Heroic Challenges row.
     CHECK(!has(Rows({ .progress = true, .upgrades = { 0, 1, 2 }, .bottomUpgrades = {} }), Row::Heroic));
 
-    // A swapper's top: Swap halves, then the top's upgrades, then the bottom's, each block after its All and None.
-    const std::vector<Item> swapper =
-        Rows({ .progress = true, .swapHalf = true, .upgrades = { 0, 1 }, .bottomUpgrades = { 0, 1 } });
+    // A swapper's top: no Swap halves (it is on the figure page), the top's upgrades, then the bottom's, each block after its All and None.
+    const std::vector<Item> swapper = Rows({ .progress = true, .upgrades = { 0, 1 }, .bottomUpgrades = { 0, 1 } });
     auto at = [&](Item item) { return std::find(swapper.begin(), swapper.end(), item) - swapper.begin(); };
-    CHECK(at({ Row::HeroPoints }) < at({ Row::SwapHalves }));
-    CHECK(at({ Row::SwapHalves }) + 1 == at({ Row::AllUpgrades, 0 }));
+    CHECK(at({ Row::HeroPoints }) + 1 == at({ Row::AllUpgrades, 0 }));
     CHECK(at({ Row::NoUpgrades, 0 }) + 1 == at({ Row::Upgrade, 0 }));
     CHECK(at({ Row::Upgrade, 1 }) + 1 == at({ Row::AllUpgrades, 1 }));
     CHECK(at({ Row::NoUpgrades, 1 }) + 1 == at({ Row::BottomUpgrade, 0 }));

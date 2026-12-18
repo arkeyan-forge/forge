@@ -3,6 +3,7 @@
 // Swap halves (Model::OpenSwap): a row's spin through the 16 halves of its side, and what keeps a half or a card from
 // being swapped. Plain C++ over the catalogue, so a test can drive it (ArkeyanToyboxSwapHalvesTest).
 #include "host/collection/catalogue.h"
+#include "host/collection/collection.h"
 #include <algorithm>
 #include <cstdint>
 #include <vector>
@@ -28,6 +29,13 @@ namespace toybox::swaphalves
         const int count = int(types.size());
         const int at = int(std::find(types.begin(), types.end(), type) - types.begin()) % count;
         return types[size_t(((at + step) % count + count) % count)];
+    }
+
+    // Original bottom (Model::OriginalBottom): offered with a top whose own bottom is not the one picked.
+    inline bool OffersOriginalBottom(uint16_t top, uint16_t bottom)
+    {
+        const uint16_t matching = collection::MatchingHalf(top);
+        return matching != 0 && top >= 2000 && bottom != matching;
     }
 
     enum class Refusal
