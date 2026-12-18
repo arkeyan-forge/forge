@@ -923,9 +923,11 @@ namespace
             CHECK(surface != nullptr && surface->w == surface->h && surface->w >= 32 && surface->w <= 512);
             SDL_DestroySurface(surface);
         }
-        // [SwapForce] [SuperChargers] [Imaginators] The upgrades' pictures: every upgrade of Eruptor's tree has its
-        // picture (the game's landscape preview, about 1.4:1), which UpgradeIconPath finds; read once.
-        if (strcmp(game, "swapforce") == 0 || strcmp(game, "superchargers") == 0 || strcmp(game, "imaginators") == 0)
+        // The upgrades' pictures: every upgrade of Eruptor's has its picture (Swap Force and later: the tree's landscape
+        // preview, about 1.4:1; SSA, Giants, Trap Team: the upgrade's pose), which UpgradeIconPath finds; read once.
+        const bool later =
+            strcmp(game, "swapforce") == 0 || strcmp(game, "superchargers") == 0 || strcmp(game, "imaginators") == 0;
+        const int minimumIcons = later ? 900 : strcmp(game, "ssa") == 0 ? 350 : 600;
         {
             int pictured = 0, upgrades = 0;
             for (const collection::Upgrade& upgrade :
@@ -933,13 +935,14 @@ namespace
             {
                 std::string path = collection::UpgradeIconPath(game, upgrade.icon);
                 SDL_Surface* surface = path.empty() ? nullptr : SDL_LoadPNG(path.c_str());
-                pictured += surface != nullptr && surface->w > surface->h && surface->h >= 64;
+                pictured +=
+                    surface != nullptr && (later ? surface->w > surface->h : surface->w >= 64) && surface->h >= 64;
                 upgrades++;
                 SDL_DestroySurface(surface);
             }
             printf("  %d upgrade pictures in %s; %d of Eruptor's %d upgrades have theirs\n", got.upgradeIcons,
                 datadir::Text(art::UpgradeIconFolder(game)).c_str(), pictured, upgrades);
-            CHECK(upgrades >= 12 && pictured == upgrades && got.upgradeIcons >= 900 &&
+            CHECK(upgrades >= 11 && pictured == upgrades && got.upgradeIcons >= minimumIcons &&
                   again.upgradeIcons == got.upgradeIcons);
             // [Imaginators] A creation crystal's: Quickshot's primary, specialist and Soul Gem, and a fire crystal's
             // elemental attack.

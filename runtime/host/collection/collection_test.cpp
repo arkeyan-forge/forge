@@ -1005,7 +1005,7 @@ namespace
               "zook_abilityupgrades.zook_up5a.png");
         CHECK(UpgradeIconPath("superchargers", laterTable.upgrades[1].icon).empty());
         CHECK(UpgradeIconPath("nogame", icon).empty());
-        // The picture rule: Spyro's own games (SSA, Giants) have none, so the same place's in SuperChargers is taken
+        // The picture rule: Spyro's own games (SSA, Giants) have none here, so the same place's in SuperChargers is taken
         // for the plain list another game's texts give.
         const UpgradeTable plainSpyro = Upgrades(*spyro, "giants", "en");
         const std::vector<std::string> pictures = UpgradePicturePaths(*spyro, 0, plainSpyro);
