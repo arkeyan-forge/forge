@@ -5,6 +5,7 @@
 #include "host/collection/save_backup.h"
 #include "host/collection/write_faults.h"
 #include <algorithm>
+#include <cerrno>
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -620,6 +621,13 @@ namespace
         CHECK(RestoreBackup(saves, "20261025-120000").ok && Read(global) == "kept");
         SavesLock after;
         CHECK(after.Acquire(saves));
+        // Only another holder refuses: a storage without locks (Android's shared storage answers ENOSYS) does not.
+#if defined(_WIN32)
+        CHECK(LockRefused(ERROR_LOCK_VIOLATION) && !LockRefused(ERROR_NOT_SUPPORTED));
+#else
+        CHECK(LockRefused(EWOULDBLOCK) && LockRefused(EAGAIN));
+        CHECK(!LockRefused(ENOSYS) && !LockRefused(EOPNOTSUPP) && !LockRefused(ENOLCK) && !LockRefused(EINVAL));
+#endif
         printf("Running: restore refused while the game's marker is alive, dropped once it is gone; the saves' lock\n");
     }
 }

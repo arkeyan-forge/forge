@@ -354,7 +354,8 @@ over a running game; a marker a crash left behind is dropped once its process is
 current saves in a backup folder of their own; when one of them cannot be copied (a full disk, an unreadable file or
 folder), it is refused and overwrites nothing. The game also holds a lock of the system on `<saves>-backup/saves.lock`
 from its start to its end (the system lets it go even after a crash), and a restore or an import holds it for the whole
-operation: a second copy of the game, a restore or an import started meanwhile is refused at once.
+operation: a second copy of the game, a restore or an import started meanwhile is refused at once. On a storage that
+cannot lock (Android's shared storage) the game logs `[saves] no lock on this storage` and goes on with the marker only.
 
 Arkeyan Launcher also exports a game's saves to a file and imports them back (`ImportSaves`). An import makes the
 saves exactly the file's: a save the file does not hold is removed, and the player's `achievements.txt` and
