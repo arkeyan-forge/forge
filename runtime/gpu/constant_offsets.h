@@ -1,10 +1,13 @@
 #pragma once
 
-// Vulkan: the translated shaders read a draw's constants (both float banks, the shared constants, the pulled vertices)
-// at 32-bit offsets into one upload buffer bound as descriptor set 4, not through 64-bit device addresses, which need
-// shaderInt64 (Adreno has none). gpu/draw.cpp uploads a draw's blocks again when they did not all land in one buffer
-// inside the range its descriptor covers. Plain code, tested on every system (constant_offsets_test.cpp).
+// Vulkan: each translated shader comes in two forms. One reads a draw's constants (both float banks, the shared
+// constants, the pulled vertices) through 64-bit device addresses; the other at 32-bit offsets into one upload buffer
+// bound as descriptor set 4, for GPUs without shaderInt64 (Adreno). The address form runs wherever the GPU allows it:
+// the offset form made Giants several times slower on an AMD GPU under Windows. With the offset form, gpu/draw.cpp uploads a draw's
+// blocks again when they did not all land in one buffer inside the range its descriptor covers. Plain code, tested on
+// every system (constant_offsets_test.cpp).
 #include <cstdint>
+#include <cstring>
 #include <span>
 
 namespace constantoffsets
@@ -33,5 +36,29 @@ namespace constantoffsets
             buffer = block.buffer;
         }
         return true;
+    }
+
+    // One form of a SPIR-V shader cache entry: the form count, each form's size, then the smol-v modules, the offset
+    // form first (patches/xenosrecomp.patch). Empty when the entry lacks that form or does not hold together.
+    inline std::span<const uint8_t> SpirvForm(std::span<const uint8_t> entry, bool addresses)
+    {
+        const size_t index = addresses ? 1 : 0;
+        uint32_t count = 0;
+        if (entry.size() < 4)
+            return {};
+        memcpy(&count, entry.data(), 4);
+        if (index >= count || entry.size() < 4 + uint64_t(count) * 4)
+            return {};
+        uint64_t offset = 4 + uint64_t(count) * 4;
+        uint32_t size = 0;
+        for (size_t i = 0; i <= index; i++)
+        {
+            memcpy(&size, entry.data() + 4 + i * 4, 4);
+            if (i < index)
+                offset += size;
+        }
+        if (size == 0 || offset + size > entry.size())
+            return {};
+        return entry.subspan(size_t(offset), size);
     }
 }

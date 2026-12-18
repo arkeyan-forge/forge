@@ -183,11 +183,11 @@ static bool NeedsInt64(IDxcBlob* spirv)
 static void Compile(const std::string& source)
 {
     DxcCompiler compiler;
-    for (bool spirv : { false, true })
+    for (int form : { 0, 1, 2 }) // DXIL, SPIR-V at offsets (no 64-bit integers), SPIR-V at addresses
     {
-        auto blob = compiler.compile(source, true, false, spirv);
+        auto blob = compiler.compile(source, true, false, form != 0, 0, form == 2);
         CHECK(blob != nullptr);
-        CHECK(!spirv || blob == nullptr || !NeedsInt64(blob));
+        CHECK(form != 1 || blob == nullptr || !NeedsInt64(blob));
         if (blob)
             blob->Release();
     }
@@ -196,11 +196,11 @@ static void Compile(const std::string& source)
 static void CompileVertex(const std::string& source)
 {
     DxcCompiler compiler;
-    for (bool spirv : { false, true })
+    for (int form : { 0, 1, 2 }) // DXIL, SPIR-V at offsets (no 64-bit integers), SPIR-V at addresses
     {
-        auto blob = compiler.compile(source, false, false, spirv);
+        auto blob = compiler.compile(source, false, false, form != 0, 0, form == 2);
         CHECK(blob != nullptr);
-        CHECK(!spirv || blob == nullptr || !NeedsInt64(blob));
+        CHECK(form != 1 || blob == nullptr || !NeedsInt64(blob));
         if (blob)
             blob->Release();
     }
@@ -245,8 +245,8 @@ static void CacheKey()
     CHECK(!CacheKeyCovers(configuration | 0x100 | spirv | air, configuration, dxil | spirv));
     CHECK(!CacheKeyCovers((configuration ^ 0x1000) | 0x100 | spirv, configuration, spirv));
     const std::string arguments = DxcCompiler::signature();
-    for (const char* argument :
-        { "-T vs_6_0", "-T ps_6_0", "-spirv", "-fvk-invert-y", "-Qstrip_reflect", "-DSPEC_CONSTANTS=0" })
+    for (const char* argument : { "-T vs_6_0", "-T ps_6_0", "-spirv", "-fvk-invert-y", "-Qstrip_reflect",
+             "-DSPEC_CONSTANTS=0", "-DSPIRV_ADDRESSES" })
         CHECK(arguments.find(argument) != std::string::npos);
 }
 
@@ -356,7 +356,7 @@ static void DenormTexelModel(const std::string& common)
 // the alpha test, before each return, on straight shaders and on those that run their blocks in a loop.
 static void ExportClamps(const std::string& common)
 {
-    CHECK(common.find("#define g_TargetClamps             g_Constants.Load<uint>(g_PushConstants.SharedConstants + "
+    CHECK(common.find("#define g_TargetClamps             CONSTANT_LOAD(uint, g_PushConstants.SharedConstants + "
                       "352)") != std::string::npos);
     CHECK(common.find("SharedConstants + 352)))") != std::string::npos);
     CHECK(common.find("uint g_TargetClamps : packoffset(c22.x);") != std::string::npos);
