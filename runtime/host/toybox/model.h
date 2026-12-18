@@ -86,6 +86,7 @@ namespace toybox
         bool physical = false;
         uint16_t physicalType = 0, physicalVariant = 0;
         bool physicalKnown = false; // block 1 was read
+        std::string physicalSerial; // block 0 was read: its serial, 8 hex digits
         int physicalLevel = 0;
         uint32_t physicalGold = 0;
         // A swapper (Swap Force) takes two hardware slots: `path` / `slot` hold its top, these its bottom. Empty / -1 for

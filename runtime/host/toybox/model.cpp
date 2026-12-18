@@ -553,6 +553,11 @@ namespace toybox
                     s.physicalKnown = known;
                     s.physicalType = type;
                     s.physicalVariant = variant;
+                    char serial[9] = "";
+                    if ((seen.blocks & 1) != 0) // as collection::FigureOf words it: a creation's picture is kept by it
+                        snprintf(serial, sizeof(serial), "%02x%02x%02x%02x", seen.data[0], seen.data[1], seen.data[2],
+                            seen.data[3]);
+                    s.physicalSerial = serial;
                     s.physicalLevel = level;
                     s.physicalGold = gold;
                 }
@@ -1262,6 +1267,7 @@ namespace toybox
                     out.type = shownFigure->type;
                     out.variant = shownFigure->variant;
                     out.known = true;
+                    out.serial = shownFigure->serial;
                 }
             }
             else if (s.physical)
@@ -1270,6 +1276,7 @@ namespace toybox
                 out.type = s.physicalType;
                 out.variant = s.physicalVariant;
                 out.known = s.physicalKnown;
+                out.serial = s.physicalSerial;
             }
             else if (!s.path.empty())
             {
