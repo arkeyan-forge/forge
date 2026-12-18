@@ -184,9 +184,18 @@ SPIR-V is stored as **smol-v** (`smolv::Encode`): decode before `createShader` (
   from a position: gone on Windows (AMD and NVIDIA cards), speckled and bright on the Mac, for each boomerang's flight (~1.1 s). It changes
   303 of Giants' 4442 dumped shaders (pixel shaders only). `ShaderTranslationTest` checks the order, the no-hazard
   case and a different component. Every game's cache is translated again on its next build.
+- **A full-target quad reaches the target's edges at every scale** (2026-12-18, #591) [SuperChargers] [V] (Mac): every
+  translated vertex shader ends with `output.oPos = snapToEdge(output.oPos, g_EdgeSnap)`, which moves a position less
+  than half a guest pixel inside the viewport's edge onto it. SuperChargers draws its last full-screen pass (the scene
+  under the HUD) with slightly slanted edges, its bottom 0.19 guest pixels and its lower right 0.31 short: at 720 that
+  still covers the last pixel centres, but at scale N the gap is N times wider, so at scale 3 the frame's last host row
+  (and the lower part of its last column) was never drawn and stayed black; at scale 2, the lower right column. The
+  runtime sets the tolerance (`d3d::EdgeSnap`, `ArkeyanRenderScaleTest`) only for a draw of 6 vertices or fewer whose
+  viewport covers the whole target at a scale above 1; every other draw gets 0 and is unchanged. Every game's cache
+  is translated again on its next build.
 - A shader the translator or the Metal compiler cannot handle is **reported and skipped** (`Skipped <hash> (<file>): reason`), not fatal; `N of M shaders translated`, `N of them without DXIL`.
 
-### Binding model (`SharedConstants`, 360 bytes; `shader_common.h` offsets)
+### Binding model (`SharedConstants`, 368 bytes; `shader_common.h` offsets)
 
 | Offset | Field |
 |---|---|
@@ -203,6 +212,7 @@ SPIR-V is stored as **smol-v** (`smolv::Encode`): decode before `createShader` (
 | 312 | `g_ScaledTextures`: bit n = sampler register n holds a resolve (host size = guest size x `g_ResolutionScale`); unnormalized fetches scale by it (2026-10-27) |
 | 320, 336 | a vertex shader's texture heap indices (2D x4) and sampler indices (x4): vertex texture fetch |
 | 352 | `g_TargetClamps`: how each colour export is stored, 2 bits per target (`d3d::TargetClamps`; see below) |
+| 360 | `g_EdgeSnap` (float2): `snapToEdge`'s tolerance in clip space, 0 = off (`d3d::EdgeSnap`; see above) |
 
 **Metal**: push constants = three device addresses `{vertexShaderConstants, pixelShaderConstants, sharedConstants}` (`[[buffer(8)]]`). **Vulkan**: two forms of each shader (2026-12-18, #652; `gpu/constant_offsets.h` reads the entry). Where the GPU has `shaderInt64` and buffer device addresses, the three device addresses, as on Metal (`[gpu] Vulkan shaders read their constants through device addresses`). Elsewhere (Adreno; 2026-12-09, #462) the same three fields hold 32-bit offsets (low half of each 64-bit field) into the upload buffer, bound read-only as descriptor set 4 (`ByteAddressBuffer g_Constants`, `g_Constants.Load<T>(offset)`): device addresses need `shaderInt64`, which Adreno lacks, so every pipeline failed there; with this form Giants fell from 60 to 10-33 FPS in some levels on an AMD RX 6600 XT under Windows (D3D12 held 60), hence the two. Each upload buffer has its own set (`NewStaging`, `gpu/gpu.cpp`); a draw whose blocks did not land in one buffer within 2^27 bytes (the smallest `maxStorageBufferRange`) uploads them again in a new one (`gpu/constant_offsets.h`, `ArkeyanConstantOffsetsTest`). `ShaderTranslationTest` compiles both forms and fails an offset-form module that declares `Int64` or `PhysicalStorageBufferAddresses` (it caught `swapFloats`'s `1ull`); all 1038 SSA disc shaders compile without either. Bindless heaps: descriptor sets 0-2 = 2D/3D/cube textures,
 set 3 = samplers (`[[buffer(0..3)]]`; `[[id(binding)]]`; Metal needs tier-2 argument buffers). **D3D12** (no device addresses): sets 0-3 = register spaces 0-3 and **four root descriptors**: CBV b0/b1/b2 in

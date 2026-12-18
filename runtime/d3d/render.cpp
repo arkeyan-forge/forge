@@ -1381,6 +1381,10 @@ namespace
         draw.viewport.y *= targetScale.y;
         draw.viewport.width *= targetScale.x;
         draw.viewport.height *= targetScale.y;
+        const std::array<float, 2> edgeSnap = d3d::EdgeSnap(draw.viewport.x, draw.viewport.y, draw.viewport.width,
+            draw.viewport.height, int32_t(size.width), int32_t(size.height), targetScale);
+        draw.edgeSnap[0] = edgeSnap[0];
+        draw.edgeSnap[1] = edgeSnap[1];
 
         const d3d::Rect scissor = d3d::DrawScissor(Read32(device + Device::ScissorTestEnable) != 0,
             { int32_t(Read32(device + Device::Scissor)), int32_t(Read32(device + Device::Scissor + 4)),
@@ -2014,6 +2018,9 @@ namespace
             else
                 draw.first -= vertexStart;
         }
+        // Only a quad or a rectangle snaps to the target's edges: a mesh's vertices keep their place.
+        if (count > 6)
+            draw.edgeSnap[0] = draw.edgeSnap[1] = 0.0f;
         if (!indexed && primitive == 13)
             ExpandQuads(draw, count);
         if (!indexed && primitive == 8 && upData == 0)

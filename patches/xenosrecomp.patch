@@ -877,7 +877,7 @@ index 0000000..65d5a44
 +    return (fileKey & ~0xFFFull) == configuration && (fileKey & 0xF00) == 0x100 && (fileKey & streams) == streams;
 +}
 diff --git a/XenosRecomp/shader_common.h b/XenosRecomp/shader_common.h
-index 9191a28..57c9830 100644
+index 9191a28..d49a41e 100644
 --- a/XenosRecomp/shader_common.h
 +++ b/XenosRecomp/shader_common.h
 @@ -3,6 +3,10 @@
@@ -891,7 +891,7 @@ index 9191a28..57c9830 100644
  
  #ifdef UNLEASHED_RECOMP
      #define SPEC_CONSTANT_BICUBIC_GI_FILTER (1 << 2)
-@@ -17,21 +21,71 @@
+@@ -17,21 +21,72 @@
  #define FLT_MAX asfloat(0x7f7fffff)
  #endif
  
@@ -950,6 +950,7 @@ index 9191a28..57c9830 100644
 +#define g_ScaledTextures           CONSTANT_LOAD(uint, g_PushConstants.SharedConstants + 312)
 +#define g_MipBias                  CONSTANT_LOAD(float, g_PushConstants.SharedConstants + 316)
 +#define g_TargetClamps             CONSTANT_LOAD(uint, g_PushConstants.SharedConstants + 352)
++#define g_EdgeSnap                 CONSTANT_LOAD(float2, g_PushConstants.SharedConstants + 360)
 +// Skylanders: the vertices a fetch with a computed index reads, gathered by the host as float4s (count 0: none, and the
 +// offset is then 0: never read).
 +#define g_PulledVertices           CONSTANT_LOAD(ConstantAddress, g_PushConstants.SharedConstants + 288)
@@ -967,7 +968,7 @@ index 9191a28..57c9830 100644
  
  [[vk::constant_id(0)]] const uint g_SpecConstants = 0;
  
-@@ -62,6 +116,20 @@ struct PushConstants
+@@ -62,6 +117,22 @@ struct PushConstants
  #define g_SwappedTexcoords (*(reinterpret_cast<device uint*>(g_PushConstants.SharedConstants + 260)))
  #define g_HalfPixelOffset (*(reinterpret_cast<device float2*>(g_PushConstants.SharedConstants + 264)))
  #define g_AlphaThreshold (*(reinterpret_cast<device float*>(g_PushConstants.SharedConstants + 272)))
@@ -984,11 +985,13 @@ index 9191a28..57c9830 100644
 +#define g_MipBias (*(reinterpret_cast<device float*>(g_PushConstants.SharedConstants + 316)))
 +// Skylanders: how each colour export is stored by its target's Xenos format (exportClamp), 2 bits per target.
 +#define g_TargetClamps (*(reinterpret_cast<device uint*>(g_PushConstants.SharedConstants + 352)))
++// Skylanders: snapToEdge's tolerance (0: off).
++#define g_EdgeSnap (*(reinterpret_cast<device float2*>(g_PushConstants.SharedConstants + 360)))
 +#define PULLED_VERTEX(index) (g_PulledCount != 0 ? *(reinterpret_cast<device float4*>(g_PulledVertices + min(uint(index), g_PulledCount - 1) * 16)) : float4(0.0))
  
  #else
  
-@@ -69,9 +137,25 @@ struct PushConstants
+@@ -69,9 +140,26 @@ struct PushConstants
      uint g_Booleans : packoffset(c16.x); \
      uint g_SwappedTexcoords : packoffset(c16.y); \
      float2 g_HalfPixelOffset : packoffset(c16.z); \
@@ -1000,7 +1003,8 @@ index 9191a28..57c9830 100644
 +    float g_ResolutionScale : packoffset(c18.w); \
 +    uint g_ScaledTextures : packoffset(c19.z); \
 +    float g_MipBias : packoffset(c19.w); \
-+    uint g_TargetClamps : packoffset(c22.x);
++    uint g_TargetClamps : packoffset(c22.x); \
++    float2 g_EdgeSnap : packoffset(c22.z);
 +
 +// Skylanders: D3D12 has no specialization constants. XenosRecomp compiles one DXIL shader per combination of the
 +// shader's specialization constants, each with SPEC_CONSTANTS defined to it.
@@ -1016,7 +1020,7 @@ index 9191a28..57c9830 100644
  
  #endif
  
-@@ -108,47 +192,89 @@ uint2 getTexture2DDimensions(texture2d<float> texture)
+@@ -108,47 +196,89 @@ uint2 getTexture2DDimensions(texture2d<float> texture)
      return uint2(texture.get_width(), texture.get_height());
  }
  
@@ -1028,25 +1032,25 @@ index 9191a28..57c9830 100644
                  uint samplerDescriptorIndex,
 -                float2 texCoord, float2 offset)
 +                float2 texCoord, float2 offset, float scale, float mipBias)
-+{
-+    texture2d<float> texture = textureHeap[resourceDescriptorIndex].tex;
-+    sampler sampler = samplerHeap[samplerDescriptorIndex].samp;
+ {
+     texture2d<float> texture = textureHeap[resourceDescriptorIndex].tex;
+     sampler sampler = samplerHeap[samplerDescriptorIndex].samp;
+-    return texture.sample(sampler, texCoord + offset / (float2)getTexture2DDimensions(texture));
 +    return texture.sample(sampler, texCoord + offset * scale / (float2)getTexture2DDimensions(texture), bias(mipBias));
-+}
-+
+ }
+ 
 +// Skylanders: a vertex shader's fetch, at level 0.
 +float4 tfetch2DVertex(constant Texture2DDescriptorHeap* textureHeap,
 +                      constant SamplerDescriptorHeap* samplerHeap,
 +                      uint resourceDescriptorIndex,
 +                      uint samplerDescriptorIndex,
 +                      float2 texCoord, float2 offset)
- {
-     texture2d<float> texture = textureHeap[resourceDescriptorIndex].tex;
-     sampler sampler = samplerHeap[samplerDescriptorIndex].samp;
--    return texture.sample(sampler, texCoord + offset / (float2)getTexture2DDimensions(texture));
++{
++    texture2d<float> texture = textureHeap[resourceDescriptorIndex].tex;
++    sampler sampler = samplerHeap[samplerDescriptorIndex].samp;
 +    return texture.sample(sampler, texCoord + offset / (float2)getTexture2DDimensions(texture), level(0));
- }
- 
++}
++
 +// Skylanders: the bilinear weights on the guest texel grid (the host one divided by `scale`), to go with offsets in guest texels.
  float2 getWeights2D(constant Texture2DDescriptorHeap* textureHeap,
                      constant SamplerDescriptorHeap* samplerHeap,
@@ -1114,37 +1118,41 @@ index 9191a28..57c9830 100644
  }
  
  float4 cube(float4 value, thread CubeMapData* cubeMapData)
-@@ -174,26 +300,47 @@ uint2 getTexture2DDimensions(Texture2D<float4> texture)
+@@ -174,26 +304,47 @@ uint2 getTexture2DDimensions(Texture2D<float4> texture)
      return dimensions;
  }
  
 -float4 tfetch2D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset)
 +// Skylanders: `scale` as above (offsets in guest texels).
 +float4 tfetch2D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset, float scale, float mipBias)
-+{
-+    Texture2D<float4> texture = g_Texture2DDescriptorHeap[resourceDescriptorIndex];
+ {
+     Texture2D<float4> texture = g_Texture2DDescriptorHeap[resourceDescriptorIndex];
+-    return texture.Sample(g_SamplerDescriptorHeap[samplerDescriptorIndex], texCoord + offset / getTexture2DDimensions(texture));
 +    return texture.SampleBias(g_SamplerDescriptorHeap[samplerDescriptorIndex], texCoord + offset * scale / getTexture2DDimensions(texture), mipBias);
-+}
-+
+ }
+ 
+-float2 getWeights2D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset)
 +// Skylanders: a vertex shader's fetch, at level 0.
 +float4 tfetch2DVertex(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset)
  {
      Texture2D<float4> texture = g_Texture2DDescriptorHeap[resourceDescriptorIndex];
--    return texture.Sample(g_SamplerDescriptorHeap[samplerDescriptorIndex], texCoord + offset / getTexture2DDimensions(texture));
+-    return select(isnan(texCoord), 0.0, frac(texCoord * getTexture2DDimensions(texture) + offset - 0.5));
 +    return texture.SampleLevel(g_SamplerDescriptorHeap[samplerDescriptorIndex], texCoord + offset / getTexture2DDimensions(texture), 0);
  }
  
--float2 getWeights2D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset)
+-float4 tfetch3D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord)
 +float2 getWeights2D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset, float scale)
  {
-     Texture2D<float4> texture = g_Texture2DDescriptorHeap[resourceDescriptorIndex];
--    return select(isnan(texCoord), 0.0, frac(texCoord * getTexture2DDimensions(texture) + offset - 0.5));
+-    return g_Texture3DDescriptorHeap[resourceDescriptorIndex].Sample(g_SamplerDescriptorHeap[samplerDescriptorIndex], texCoord);
++    Texture2D<float4> texture = g_Texture2DDescriptorHeap[resourceDescriptorIndex];
 +    return select(isnan(texCoord), 0.0, frac(texCoord * getTexture2DDimensions(texture) / scale + offset - 0.5));
-+}
-+
+ }
+ 
+-float4 tfetchCube(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, inout CubeMapData cubeMapData)
 +// Skylanders: unnormalized coordinates (texCoordDenorm), in texels.
 +float4 tfetch2DDenorm(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset, float scale, float mipBias)
-+{
+ {
+-    return g_TextureCubeDescriptorHeap[resourceDescriptorIndex].Sample(g_SamplerDescriptorHeap[samplerDescriptorIndex], cubeMapData.cubeMapDirections[texCoord.z]);
 +    Texture2D<float4> texture = g_Texture2DDescriptorHeap[resourceDescriptorIndex];
 +    // Skylanders: (scale - 1) / 2 keeps the fetch on the host pixel's own texel at scale N (see the Metal version).
 +    return texture.SampleBias(g_SamplerDescriptorHeap[samplerDescriptorIndex], DENORM_TEXEL(texCoord, offset, scale) / getTexture2DDimensions(texture), mipBias);
@@ -1153,24 +1161,20 @@ index 9191a28..57c9830 100644
 +float2 getWeights2DDenorm(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset, float scale)
 +{
 +    return select(isnan(texCoord), 0.0, frac(texCoord + offset - 0.5));
- }
- 
--float4 tfetch3D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord)
++}
++
 +float4 tfetch3D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, float mipBias)
- {
--    return g_Texture3DDescriptorHeap[resourceDescriptorIndex].Sample(g_SamplerDescriptorHeap[samplerDescriptorIndex], texCoord);
++{
 +    return g_Texture3DDescriptorHeap[resourceDescriptorIndex].SampleBias(g_SamplerDescriptorHeap[samplerDescriptorIndex], texCoord, mipBias);
- }
- 
--float4 tfetchCube(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, inout CubeMapData cubeMapData)
++}
++
 +float4 tfetchCube(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, inout CubeMapData cubeMapData, float mipBias)
- {
--    return g_TextureCubeDescriptorHeap[resourceDescriptorIndex].Sample(g_SamplerDescriptorHeap[samplerDescriptorIndex], cubeMapData.cubeMapDirections[texCoord.z]);
++{
 +    return g_TextureCubeDescriptorHeap[resourceDescriptorIndex].SampleBias(g_SamplerDescriptorHeap[samplerDescriptorIndex], cubeMapData.cubeMapDirections[texCoord.z], mipBias);
  }
  
  float4 cube(float4 value, inout CubeMapData cubeMapData)
-@@ -211,11 +358,10 @@ float4 tfetchR11G11B10(uint4 value)
+@@ -211,11 +362,10 @@ float4 tfetchR11G11B10(uint4 value)
  {
      if (g_SpecConstants() & SPEC_CONSTANT_R11G11B10_NORMAL)
      {
@@ -1186,7 +1190,7 @@ index 9191a28..57c9830 100644
      }
      else
      {
-@@ -227,12 +373,47 @@ float4 tfetchR11G11B10(uint4 value)
+@@ -227,12 +377,63 @@ float4 tfetchR11G11B10(uint4 value)
      }
  }
  
@@ -1231,10 +1235,26 @@ index 9191a28..57c9830 100644
 +    return mode == 0u ? value : clamped;
 +}
 +
++// Skylanders: a position less than `tolerance` (half a guest pixel, in clip space) inside the viewport's edge moves onto
++// it. A quad a game draws over the whole target a fraction of a guest pixel short still covers the guest's last row, but
++// at resolution scale N the gap is N times wider and the host's last row is left undrawn. 0: off.
++float4 snapToEdge(float4 position, float2 tolerance)
++{
++    if (position.w > 0.0)
++    {
++        float2 ndc = position.xy / position.w;
++        if (abs(ndc.x) < 1.0 && abs(ndc.x) > 1.0 - tolerance.x)
++            position.x = sign(ndc.x) * position.w;
++        if (abs(ndc.y) < 1.0 && abs(ndc.y) > 1.0 - tolerance.y)
++            position.y = sign(ndc.y) * position.w;
++    }
++    return position;
++}
++
  #ifdef __air__
  #define frac(X) fract(X)
  
-@@ -257,6 +438,17 @@ float4x4 mul(T a, T b)
+@@ -257,6 +458,17 @@ float4x4 mul(T a, T b)
  }
  #endif
  
@@ -1252,7 +1272,7 @@ index 9191a28..57c9830 100644
  #ifdef __air__
  #define UNROLL
  #define BRANCH
-@@ -381,7 +573,8 @@ float4 tfetch2DBicubic(uint resourceDescriptorIndex, uint samplerDescriptorIndex
+@@ -381,7 +593,8 @@ float4 tfetch2DBicubic(uint resourceDescriptorIndex, uint samplerDescriptorIndex
  
  float4 swapFloats(uint swappedFloats, float4 value, uint semanticIndex)
  {
@@ -1263,7 +1283,7 @@ index 9191a28..57c9830 100644
  
  float4 dst(float4 src0, float4 src1)
 diff --git a/XenosRecomp/shader_recompiler.cpp b/XenosRecomp/shader_recompiler.cpp
-index fd59693..63fbe3c 100644
+index fd59693..28921be 100644
 --- a/XenosRecomp/shader_recompiler.cpp
 +++ b/XenosRecomp/shader_recompiler.cpp
 @@ -1,6 +1,77 @@
@@ -2135,13 +2155,14 @@ index fd59693..63fbe3c 100644
                          if (findResult != boolConstants.end())
                              println("if ((g_Booleans & {}) {}= 0)", findResult->second, cfInstr.condJmp.condition ^ simpleControlFlow ? "!" : "=");
                          else
-@@ -2253,12 +2654,15 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
+@@ -2253,12 +2654,16 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
                      if (!hasMtxProjection)
                  #endif
                      {
 -                        out += "\toutput.oPos.xy += g_HalfPixelOffset * output.oPos.w;\n";
 +                        // Skylanders: g_PositionScale also turns screen-space positions (viewport transform disabled) into clip space.
 +                        out += "\toutput.oPos.xy = output.oPos.xy * g_PositionScale + g_HalfPixelOffset * output.oPos.w;\n";
++                        out += "\toutput.oPos = snapToEdge(output.oPos, g_EdgeSnap);\n";
 +                        out += "\toutput.oPointSize = pts.x * g_ResolutionScale;\n\tif (pts.z != 0.0)\n\t\toutput.oPos = float4(-2.0, -2.0, 0.0, 1.0); // kill vertex\n";
                      }
                  }
@@ -2152,7 +2173,7 @@ index fd59693..63fbe3c 100644
                      indent();
                  #ifdef UNLEASHED_RECOMP
                      if (hasMtxProjection)
-@@ -2295,15 +2699,40 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
+@@ -2295,15 +2700,41 @@ void ShaderRecompiler::recompile(const uint8_t* shaderData, const std::string_vi
          out += "\t}\n";
  
      if (!isPixelShader && hasMtxProjection)
@@ -2160,6 +2181,7 @@ index fd59693..63fbe3c 100644
 +    {
 +        // Skylanders: g_PositionScale also turns screen-space positions (viewport transform disabled) into clip space.
 +        out += "\toutput.oPos.xy = output.oPos.xy * g_PositionScale + g_HalfPixelOffset * output.oPos.w;\n";
++        out += "\toutput.oPos = snapToEdge(output.oPos, g_EdgeSnap);\n";
 +        out += "\toutput.oPointSize = pts.x * g_ResolutionScale;\n\tif (pts.z != 0.0)\n\t\toutput.oPos = float4(-2.0, -2.0, 0.0, 1.0); // kill vertex\n";
 +    }
  #endif

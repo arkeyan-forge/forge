@@ -89,6 +89,36 @@ namespace
         CHECK(whole.left == 0 && whole.top == 0 && whole.right == 1707 && whole.bottom == 1024);
     }
 
+    // A full-target quad 0.2 guest pixels short of the bottom: the guest's last row is drawn, the host's at scale 3 only
+    // once the edge is snapped (its tolerance is half a guest pixel).
+    void TestEdgeSnap()
+    {
+        const auto covered = [](float ndc, float hostPixels) {
+            return (1.0f + ndc) / 2.0f * hostPixels > hostPixels - 0.5f;
+        };
+        const float bottom = 1.0f - 0.2f * 2.0f / 720.0f;
+        CHECK(covered(bottom, 720.0f));
+        CHECK(!covered(bottom, 2160.0f));
+        for (int scale = 1; scale <= 4; scale++)
+        {
+            const float s = float(scale);
+            const std::array<float, 2> snap =
+                d3d::EdgeSnap(0, 0, 1280 * s, 720 * s, 1280 * scale, 720 * scale, { s, s });
+            if (scale == 1)
+            {
+                CHECK(snap[0] == 0.0f && snap[1] == 0.0f);
+                continue;
+            }
+            CHECK(std::fabs(snap[0] - 1.0f / 1280.0f) < 1e-7f && std::fabs(snap[1] - 1.0f / 720.0f) < 1e-7f);
+            CHECK(1.0f - bottom < snap[1]);
+        }
+        // A viewport short of the target (a HUD portrait), and a wider one (the guard band): no snap, then a snap.
+        const std::array<float, 2> part = d3d::EdgeSnap(309, 1674, 243, 243, 3840, 2160, { 3, 3 });
+        CHECK(part[0] == 0.0f && part[1] == 0.0f);
+        const std::array<float, 2> wide = d3d::EdgeSnap(-6, -6, 3852, 2172, 3840, 2160, { 3, 3 });
+        CHECK(wide[0] > 0.0f && wide[1] > 0.0f);
+    }
+
     // The upscaled scene's fractional scales (d3d/upscale.h): sizes rounded, each axis's own scale exact at the edges,
     // whole scales unchanged.
     void TestFractionalScale()
@@ -125,6 +155,7 @@ int main()
     TestHostKernel();
     TestDrawScissor();
     TestFractionalScale();
+    TestEdgeSnap();
     fprintf(stderr, "%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
