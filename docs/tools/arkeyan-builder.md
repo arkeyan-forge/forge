@@ -117,7 +117,8 @@ All current games declare a target. A short or empty capture fails with `@error`
 for the next install attempt, unless `game.txt` has `movie_short=warn` (Swap Force, Trap Team: the missing shaders only
 black out movies or a loading screen; Giants' would black out the whole picture): the install then finishes with
 `@warn movies-incomplete <text>` and `@done`, without `movies/done.txt`, so the next build runs the pass again. A game
-that does not start at all (exit -1) still fails. The legacy recipe without a target stops 8 s after its first new shader; that heuristic
+that does not start at all (exit -1) still fails. A Windows illegal-instruction exit also fails, with the CPU's SSE4.2 and
+POPCNT requirements instead of a retry suggestion. The legacy recipe without a target stops 8 s after its first new shader; that heuristic
 cannot prove completeness, and it left SuperChargers' and Imaginators' 0.9.0 installs on a slow start without Bink's two shaders (movies black,
 [render_bugs.md](../runtime/gpu/render_bugs.md)): every game now declares a target (`tools/regress/movie_targets.py`). The completion marker is written only after translation, compilation and linking succeed;
 every retained run-time shader must exist in the translated cache. A cross build needs a complete native capture.

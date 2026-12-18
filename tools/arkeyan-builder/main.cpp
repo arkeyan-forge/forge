@@ -2199,6 +2199,10 @@ namespace
         for (const auto& [alias, value] : older)
             SetEnv(alias.c_str(), value);
 
+        if (result == -1073741795) // Windows STATUS_ILLEGAL_INSTRUCTION
+            Fail("the movie pass: the game stopped on an instruction this processor does not have; "
+                 "the game needs a 64-bit CPU with SSE4.2 and POPCNT");
+
         // How the run ended, for the messages below: a timeout says where the time went.
         const std::string ended =
             stopped == MoviePassClock::State::NoStart

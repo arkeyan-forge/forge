@@ -331,6 +331,14 @@ static void TestShortMovies(Build& build)
     build.game.movieShortWarns = false;
     child = [&](const auto&, const RunOptions&) { return -2; };
     CHECK(Failed([&] { AddMovieShaders(build); }).find("(timed out) produced no new shader") != std::string::npos);
+    child = [&](const auto&, const RunOptions&) { return -1073741795; };
+    std::string error = Failed([&] { AddMovieShaders(build); });
+    CHECK(error.find("instruction this processor does not have") != std::string::npos);
+    CHECK(error.find("SSE4.2 and POPCNT") != std::string::npos);
+    CHECK(error.find("retry the install") == std::string::npos);
+    build.game.movieShortWarns = true;
+    CHECK(Failed([&] { AddMovieShaders(build); }).find("SSE4.2 and POPCNT") != std::string::npos);
+    build.game.movieShortWarns = false;
     build.game.movieShaders = 2;
     build.game.moviePress.clear();
     child = {};

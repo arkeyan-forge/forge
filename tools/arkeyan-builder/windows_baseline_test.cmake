@@ -1,0 +1,6 @@
+include(${CMAKE_CURRENT_LIST_DIR}/../../cmake/toolchains/x86_64-w64-mingw32-clang.cmake)
+foreach(flags CMAKE_C_FLAGS_INIT CMAKE_CXX_FLAGS_INIT)
+    if(NOT "${${flags}}" MATCHES "(^| )-march=x86-64-v2( |$)")
+        message(FATAL_ERROR "${flags} does not use x86-64-v2: ${${flags}}")
+    endif()
+endforeach()
