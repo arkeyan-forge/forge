@@ -94,6 +94,8 @@ else()
 endif()
 arkeyan_quality(ArkeyanBuilderGuardTest)
 add_test(NAME ArkeyanBuilderGuardTest COMMAND ArkeyanBuilderGuardTest ${CMAKE_CURRENT_BINARY_DIR}/install-guard-test)
+add_test(NAME ArkeyanWindowsBaselineTest COMMAND ${CMAKE_COMMAND} -E env --unset=ARKEYAN_MINGW_MARCH
+    ${CMAKE_COMMAND} -P ${CMAKE_SOURCE_DIR}/tools/arkeyan-builder/windows_baseline_test.cmake)
 set_tests_properties(ArkeyanBuilderGuardTest PROPERTIES TIMEOUT 120)
 arkeyan_setup_ffmpeg(ArkeyanBuilderGuardTest)
 

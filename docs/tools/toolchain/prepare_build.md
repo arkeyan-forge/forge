@@ -28,10 +28,10 @@ Derives everything the runtime build needs from the player's disc, on the build 
 | `ARKEYAN_UWP` (set by the UWP toolchain file) | UWP host instead of SDL |
 | project version | `project(ArkeyanRuntime VERSION 0.1.0)`; `ARKEYAN_VERSION` (= `PROJECT_VERSION`) appears in `--version`, the window title and the `[version]` log line |
 | `ARKEYAN_UWP_MARCH` (`btver2` default, or `x86-64-v3` for a Series-only package; also an env var) | CPU baseline; `host/uwp/cpu_check.cpp` makes an Xbox One exit cleanly with the reason in the log |
-| `ARKEYAN_MINGW_MARCH` (`btver2` default; also an env var) | the Windows desktop CPU baseline; the checks (`tools/ci/job.sh`) build their Windows tests with `x86-64`, as Rosetta runs some of clang's AVX code wrongly |
+| `ARKEYAN_MINGW_MARCH` (`x86-64-v2` default; also an env var) | the Windows desktop CPU baseline; the checks (`tools/ci/job.sh`) build their Windows tests with `x86-64`, as Rosetta runs some of clang's AVX code wrongly |
 | every target | `-ffp-contract=off` (`CMakeLists.txt`): no fused multiply-add the code does not ask for, so a Mac and a Windows PC compute the same ([netplay.md](../../runtime/host/netplay.md), "A Mac and a Windows PC") |
 | `LLVM_MINGW_ROOT` | the llvm-mingw 20260922 ucrt release (Windows/UWP cross builds) |
-| toolchains | `cmake/toolchains/x86_64-w64-mingw32-clang.cmake` (Windows desktop, `-march=btver2`), `cmake/toolchains/uwp-x64-llvm-mingw.cmake` (Xbox: `--appcontainer`, static libc++/libunwind/winpthreads, umbrella libs windowsapp/ucrtapp) |
+| toolchains | `cmake/toolchains/x86_64-w64-mingw32-clang.cmake` (Windows desktop, `-march=x86-64-v2`), `cmake/toolchains/uwp-x64-llvm-mingw.cmake` (Xbox: `--appcontainer`, static libc++/libunwind/winpthreads, umbrella libs windowsapp/ucrtapp) |
 | `CMAKE_OSX_DEPLOYMENT_TARGET` | distribution builds: 11.0 or 13.0, with `ArkeyanRecompLib` and SDL built with the same target |
 
 Build commands: macOS `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo && ninja -C build ArkeyanRuntime`; the post-build step ad-hoc signs `<runtime>.app` (`codesign --force --sign - --timestamp=none`) and replaces `build/ArkeyanRuntime/<runtime>` by a symlink into the bundle (`<runtime>` = `Skylanders Spyro's Adventure`, or `Skylanders Giants` in `build-giants`).
@@ -47,5 +47,5 @@ On the player's machine Arkeyan-Builder does the derive and build steps from the
 ## Windows and Linux builds
 
 Both scripts run `prepare_game.sh` first, so they build SSA; for Giants on Windows or Linux, use the kit.
-`tools/build_windows.sh <iso> [--shader-dump <dir>]` (cross-compile on the Mac with llvm-mingw 20260922 ucrt, downloaded and SHA-256-checked, FFmpeg for Windows, `build-win64`, Release `-O2 -march=btver2`; first build 10-30 min at -j4/-j5), output `build-win64/dist/ArkeyanRuntime/` (`"Skylanders Spyro's Adventure.exe"` 55 MB self-contained, `fonts/`, `THIRD_PARTY_NOTICES.md`).
+`tools/build_windows.sh <iso> [--shader-dump <dir>]` (cross-compile on the Mac with llvm-mingw 20260922 ucrt, downloaded and SHA-256-checked, FFmpeg for Windows, `build-win64`, Release `-O2 -march=x86-64-v2`; first build 10-30 min at -j4/-j5), output `build-win64/dist/ArkeyanRuntime/` (`"Skylanders Spyro's Adventure.exe"` 55 MB self-contained, `fonts/`, `THIRD_PARTY_NOTICES.md`).
 `tools/build_linux.sh <iso> [--arch arm64|amd64] [--shader-dump <dir>]` (Docker, Ubuntu 24.04, clang 18, Vulkan, lavapipe; `tools/linux/Dockerfile`). Details and traps: [platforms](../../getting-started/platforms/README.md).
