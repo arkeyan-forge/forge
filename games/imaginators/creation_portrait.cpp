@@ -5,7 +5,7 @@
 
 namespace imaginators
 {
-    std::string SaveCreationPortrait(const collection::Image& image)
+    bool SaveCreationPortrait(const collection::Image& image)
     {
         collection::Figure chosen;
         uint64_t newest = 0;
@@ -13,17 +13,24 @@ namespace imaginators
         {
             collection::Figure figure;
             const std::string path = PortalSlotFigure(slot);
-            const uint64_t arrived = PortalSeen(slot).arrived;
-            if (!path.empty() && collection::Read(path, figure) && figure.toy != nullptr &&
-                figure.toy->category == collection::Category::CreationCrystal &&
-                figure.state == figures::AreaState::Valid && (chosen.path.empty() || arrived > newest))
+            const PortalSlotSeen seen = PortalSeen(slot);
+            bool usable = false;
+            if (!path.empty())
+                usable = collection::Read(path, figure) && figure.state == figures::AreaState::Valid;
+            else if ((seen.blocks & 3) == 3)
+            {
+                // A real portal's toy has no dump: the blocks the game read give its type and serial, all the picture
+                // needs.
+                figure = collection::FigureOf(seen.data);
+                usable = true;
+            }
+            if (usable && figure.toy != nullptr && figure.toy->category == collection::Category::CreationCrystal &&
+                (chosen.toy == nullptr || seen.arrived > newest))
             {
                 chosen = std::move(figure);
-                newest = arrived;
+                newest = seen.arrived;
             }
         }
-        if (chosen.path.empty() || !collection::SaveCreationPicture(chosen, image))
-            return {};
-        return chosen.path;
+        return chosen.toy != nullptr && collection::SaveCreationPicture(chosen, image);
     }
 }

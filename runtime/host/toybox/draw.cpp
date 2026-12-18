@@ -2201,10 +2201,16 @@ namespace toybox
                     const Toy* toy = s.physicalKnown ? Catalogue::Get().Find(s.physicalType) : nullptr;
                     const Toy* bottom = s.slot2 >= 0 ? Catalogue::Get().Find(s.physicalType2) : nullptr; // a swapper
                     if (!SwapperStack(toy, s.physicalVariant, bottom, s.physicalVariant2, picture, pictureSize + 14))
+                    {
+                        Figure crystal;
+                        crystal.toy = toy;
+                        crystal.serial = s.physicalSerial;
                         Portrait(toy,
                             s.physicalKnown ? Catalogue::Get().Describe(toy, s.physicalVariant).kind
                                             : VariantKind::Base,
-                            picture, pictureSize, false, s.physicalVariant);
+                            picture, pictureSize, false, s.physicalVariant, 0,
+                            collection::CreationPicturePath(crystal));
+                    }
                     label += L(" · YOUR PORTAL", " · VOTRE PORTAIL");
                     name = s.physicalKnown ? Catalogue::Get().Describe(toy, s.physicalVariant).name
                                            : L("reading...", "lecture...");

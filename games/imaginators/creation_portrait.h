@@ -30,7 +30,7 @@ namespace imaginators
         }
         return image;
     }
-    // The made crystal on the portal the portrait is of: the one that arrived last (the game makes it as the character
-    // arrives). Returns its dump's path, "" when none was saved.
-    std::string SaveCreationPortrait(const collection::Image& image);
+    // Saves it for the made crystal on the portal the portrait is of: the one that arrived last (the game makes it as the
+    // character arrives). False when none was saved.
+    bool SaveCreationPortrait(const collection::Image& image);
 }

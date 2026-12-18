@@ -89,7 +89,7 @@ namespace
         }
 
         // Seats both ways.
-        toyboxlink::Seat seats[4];
+        toyboxlink::Seat seats[5];
         seats[3].kind = toyboxlink::Seat::Kind::Virtual; // a virtual top the game plays with a real bottom
         seats[3].path = "/c/Blast top.sky";
         seats[3].realHalfType = 1005;
@@ -101,7 +101,9 @@ namespace
         seats[2].type = 30;
         seats[2].variant = 0x1801;
         seats[2].known = true;
-        for (int i = 0; i < 4; i++)
+        seats[4] = seats[2]; // a real toy whose serial was read (a creation crystal's picture is found by it)
+        seats[4].serial = "0a1b2c3d";
+        for (int i = 0; i < 5; i++)
         {
             toyboxlink::Message written = toyboxlink::SeatMessage(i, seats[i]), read;
             int index = -1;
