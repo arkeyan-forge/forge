@@ -985,9 +985,57 @@ namespace
         std::filesystem::path later = UpgradeFile("superchargers");
         std::filesystem::create_directories(later.parent_path());
         const char* keeps = R"json({"format": 1, "game": "superchargers", "keeps_other_path": true, "toys": {"16": {
-            "paths": [], "upgrades": [{"bit": 6, "path": 1, "price": 1700, "name": {"fr": "A"}, "description": {}}]}}})json";
+            "paths": [], "upgrades": [{"bit": 6, "path": 1, "price": 1700, "name": {"fr": "A"}, "description": {},
+            "icon": "Zook_AbilityUpgrades.Zook_Up5a"}, {"bit": 7, "path": 1, "price": 2200, "name": {}, "description": {}}]}}})json";
         SDL_SaveFile(datadir::Text(later).c_str(), keeps, strlen(keeps));
-        CHECK(Upgrades(*spyro, "superchargers", "en").keepsOtherPath);
+        UpgradeTable laterTable = Upgrades(*spyro, "superchargers", "en");
+        CHECK(laterTable.keepsOtherPath && laterTable.upgrades.size() == 2);
+        // An upgrade's picture, in <portraits>/upgrades/ under its icon in lower case; none for one without.
+        const std::string oldPortraits = arkeyanenv::Get("ARKEYAN_PORTRAITS");
+        const std::filesystem::path portraits = std::filesystem::path(g_scratch) / "upgrade-portraits";
+        SetVariable("ARKEYAN_PORTRAITS", datadir::Text(portraits));
+        ForgetPictureFolders();
+        const std::string icon = laterTable.upgrades[0].icon;
+        CHECK(icon == "Zook_AbilityUpgrades.Zook_Up5a" && laterTable.upgrades[1].icon.empty());
+        CHECK(UpgradeIconPath("superchargers", icon).empty()); // not read from the disc yet
+        std::filesystem::create_directories(portraits / "upgrades");
+        std::ofstream(portraits / "upgrades" / "zook_abilityupgrades.zook_up5a.png") << "png";
+        ForgetPictureFolders();
+        CHECK(std::filesystem::path(UpgradeIconPath("superchargers", icon)).filename() ==
+              "zook_abilityupgrades.zook_up5a.png");
+        CHECK(UpgradeIconPath("superchargers", laterTable.upgrades[1].icon).empty());
+        CHECK(UpgradeIconPath("nogame", icon).empty());
+        // The picture rule: Spyro's own games (SSA, Giants) have none, so the same place's in SuperChargers is taken
+        // for the plain list another game's texts give.
+        const UpgradeTable plainSpyro = Upgrades(*spyro, "giants", "en");
+        const std::vector<std::string> pictures = UpgradePicturePaths(*spyro, 0, plainSpyro);
+        CHECK(pictures.size() == plainSpyro.upgrades.size());
+        for (size_t i = 0; i < pictures.size(); i++)
+        {
+            const Upgrade& upgrade = plainSpyro.upgrades[i];
+            const bool same = upgrade.path == UpgradePath::First && upgrade.bit == 6;
+            CHECK(same ? std::filesystem::path(pictures[i]).filename() == "zook_abilityupgrades.zook_up5a.png"
+                       : pictures[i].empty());
+        }
+        // A creation crystal's: the elemental attack's by element, the others by class.
+        std::filesystem::path crystals = UpgradeFile("imaginators");
+        std::filesystem::create_directories(crystals.parent_path());
+        const char* crystalFile = R"json({"format": 1, "game": "imaginators", "toys": {},
+            "crystal_classes": {"3": ["", "", "", "", "P.Primary0", "P.Primary1", "C.S0", "C.S1", "C.S2", "C.S3", "", "G.Gem"]},
+            "crystal_elements": {"fire": ["E.Fire_00", "E.Fire_01", "E.Fire_02", "E.Fire_03"]}})json";
+        SDL_SaveFile(datadir::Text(crystals).c_str(), crystalFile, strlen(crystalFile));
+        CHECK(CrystalUpgradeIcon(3, Element::Fire, 2) == "E.Fire_02" &&
+              CrystalUpgradeIcon(3, Element::Fire, 4) == "P.Primary0");
+        CHECK(CrystalUpgradeIcon(3, Element::Water, 0).empty() && CrystalUpgradeIcon(3, Element::Water, 11) == "G.Gem");
+        CHECK(CrystalUpgradeIcon(3, Element::Fire, 10).empty() && CrystalUpgradeIcon(4, Element::Fire, 6).empty() &&
+              CrystalUpgradeIcon(3, Element::Fire, 12).empty());
+        std::filesystem::remove(crystals);
+        std::filesystem::remove_all(portraits);
+        if (oldPortraits.empty())
+            UnsetVariable("ARKEYAN_PORTRAITS");
+        else
+            SetVariable("ARKEYAN_PORTRAITS", oldPortraits);
+        ForgetPictureFolders();
         std::filesystem::remove(later);
     }
 
