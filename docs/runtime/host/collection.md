@@ -590,7 +590,11 @@ that is not a repose. Where the figure keeps each one: [figures.md](figures.md#u
   writes it as a reference; SuperChargers' and Imaginators' IGZ keep it at the skill's word 9, `0x80000000 |` an index
   among the EXNM pairs whose first word has the top bit. Part `art::UpgradeIcons` writes each picture as
   `<portraits>/upgrades/<icon>.png` in lower case, found by `collection::UpgradeIconPath` (game_art.md, `UpgradeIcons`).
-  Trap Team, Giants and SSA have none in `upgrades.json` yet. Which game's picture: `collection::UpgradePicturePaths`
+  Giants and Trap Team (2026-12-18): the toy's defining call also has `unlock images`, sprites in the upgrades' order,
+  each pointing to an `AnimatableTextureDataInfo` named by the texture's source path; kept as
+  `"<archive>.<texture>"` (`"000_airdragon.airdragon_up1"`), the texture an entry of `character/<archive>.arc`. SSA:
+  the manifest's `"pictures"` names each toy's character stream and texture prefix (`"fireelf:firearcher"`), the
+  textures `<prefix>_up1` ... `_up8` in the upgrades' order; kept as `"<stream>.<texture>"`. Which game's picture: `collection::UpgradePicturePaths`
   follows the toys' picture rule (`PortraitPath`: the card's chosen game, the default choice, the original game, then
   the others), each upgrade from the first game whose upgrades of the toy have a picture in the same place (group, bit,
   Wow Pow year), whatever game the texts come from: Eruptor (SSA) shows Swap Force's.
