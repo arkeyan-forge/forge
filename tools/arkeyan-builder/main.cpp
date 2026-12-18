@@ -2556,6 +2556,8 @@ namespace
 int main(int argc, char** argv)
 {
     StopChildrenOnSignal(); // a cancel ends the compilers too
+    if (GetEnv("ARKEYAN_BUILD_PRIORITY") != "normal")
+        LowerPriority(); // a build takes every thread: the player's own programs come first
     if (argc > 1 && std::string_view(argv[1]) == "--capabilities")
     {
         if (argc > 3 || (argc == 3 && std::string_view(argv[2]) != "--json"))
@@ -2682,6 +2684,9 @@ int main(int argc, char** argv)
             Emit("done", Slashes(file));
             return 0;
         }
+        if (options.jobs == 0)
+            options.jobs = compile_budget::Jobs(std::thread::hardware_concurrency(), PhysicalMemoryBytes());
+
         if (options.out.empty()) // --hd-textures alone
         {
             IdentifyGame(build);
@@ -2692,9 +2697,6 @@ int main(int argc, char** argv)
             Emit("done", Slashes(datadir::GameFiles(build.game.id) / "textures-hd"));
             return 0;
         }
-
-        if (options.jobs == 0)
-            options.jobs = compile_budget::Jobs(std::thread::hardware_concurrency(), PhysicalMemoryBytes());
 
         build.work = WorkFolder(options.out);
         fs::create_directories(build.work / "logs");

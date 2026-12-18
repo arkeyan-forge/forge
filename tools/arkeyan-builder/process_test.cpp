@@ -18,6 +18,7 @@
 #include <poll.h>
 #include <spawn.h>
 #include <sys/time.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 extern char** environ;
@@ -134,6 +135,16 @@ int main(int argc, char** argv)
         std::this_thread::sleep_for(std::chrono::milliseconds(std::atoi(argv[3])));
         return std::atoi(argv[2]);
     }
+    if (argc == 2 && std::strcmp(argv[1], "--priority") == 0)
+    {
+#ifdef _WIN32
+        printf("%lu\n", (unsigned long)GetPriorityClass(GetCurrentProcess()));
+#else
+        errno = 0;
+        printf("%d\n", getpriority(PRIO_PROCESS, 0));
+#endif
+        return 0;
+    }
 #ifndef _WIN32
     if (argc == 4 && std::strcmp(argv[1], "--builder") == 0)
     {
@@ -247,6 +258,21 @@ int main(int argc, char** argv)
         CHECK(HoldersEndWithin(5000));
     }
 #endif
+
+    // Last, since it cannot be undone: a lowered builder starts its children lowered too.
+    {
+        CHECK(LowerPriority());
+        RunOptions options;
+        options.log = scratch / "priority.txt";
+        CHECK(Run({ self, "--priority" }, options) == 0);
+        std::string level;
+        std::ifstream(options.log) >> level;
+#ifdef _WIN32
+        CHECK(level == std::to_string(BELOW_NORMAL_PRIORITY_CLASS));
+#else
+        CHECK(!level.empty() && std::atoi(level.c_str()) >= 10);
+#endif
+    }
 
     fs::remove_all(scratch);
     printf("%d checks, %d failures\n", checks, failures);

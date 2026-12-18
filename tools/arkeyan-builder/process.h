@@ -26,6 +26,9 @@ unsigned long RunStartError();
 // From then on SIGTERM, SIGINT and SIGHUP kill every running child with what it started, then end this process with
 // exit code 128 + the signal. Nothing to do on Windows (a job ends its children; Ctrl+C reaches them).
 void StopChildrenOnSignal();
+// Lowers this process's CPU priority (Windows below normal, POSIX nice 10) so a build leaves the player's own programs
+// responsive; children inherit it. False when the system refuses.
+bool LowerPriority();
 
 // Sets (or, with an empty value, removes) a variable of this process; children inherit it.
 void SetEnv(const char* name, const std::string& value);
