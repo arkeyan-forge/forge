@@ -39,6 +39,18 @@ namespace d3d
     // A guest pixel coordinate on one axis of a target at `scale`, in host pixels.
     inline int32_t ToHost(int32_t guest, float scale) { return int32_t(std::lround(float(guest) * scale)); }
 
+    // snapToEdge's tolerance (XenosRecomp's shader_common.h): half a guest pixel in clip space on each axis, for a draw
+    // whose viewport covers the whole target at a resolution scale above 1; zero otherwise. An edge a fraction of a
+    // guest pixel short still covers the guest's last pixel centre, but at scale N it falls N times as far from the host's.
+    inline std::array<float, 2> EdgeSnap(
+        float x, float y, float width, float height, int32_t targetWidth, int32_t targetHeight, AxisScale scale)
+    {
+        if ((scale.x <= 1.0f && scale.y <= 1.0f) || width <= 0.0f || height <= 0.0f || x > 0.0f || y > 0.0f ||
+            x + width < float(targetWidth) || y + height < float(targetHeight))
+            return { 0.0f, 0.0f };
+        return { scale.x / width, scale.y / height };
+    }
+
     struct HostKernel
     {
         std::array<float, 8> constants;

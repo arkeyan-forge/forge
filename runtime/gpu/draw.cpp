@@ -123,13 +123,15 @@ namespace
             [gpu::MaxVertexSamplers]; // a vertex shader's descriptor indices (XenosRecomp VERTEX_*_OFFSET)
         uint32_t vertexSampler[gpu::MaxVertexSamplers];
         uint32_t targetClamps; // DrawDesc::targetClamps, read by the translated pixel shaders' exportClamp
+        alignas(8) float edgeSnap[2]; // DrawDesc::edgeSnap, read by the translated vertex shaders' snapToEdge
     };
     static_assert(offsetof(SharedConstants, booleans) == 256 && offsetof(SharedConstants, alphaThreshold) == 272 &&
                   offsetof(SharedConstants, positionScale) == 280 && offsetof(SharedConstants, pulledVertices) == 288 &&
                   offsetof(SharedConstants, pulledCount) == 296 && offsetof(SharedConstants, resolutionScale) == 300 &&
                   offsetof(SharedConstants, pointScale) == 304 && offsetof(SharedConstants, scaledTextures) == 312 &&
                   offsetof(SharedConstants, mipBias) == 316 && offsetof(SharedConstants, vertexTexture2D) == 320 &&
-                  offsetof(SharedConstants, vertexSampler) == 336 && offsetof(SharedConstants, targetClamps) == 352);
+                  offsetof(SharedConstants, vertexSampler) == 336 && offsetof(SharedConstants, targetClamps) == 352 &&
+                  offsetof(SharedConstants, edgeSnap) == 360);
 
     struct HeapSlots
     {
@@ -1683,6 +1685,8 @@ void gpu::detail::DrawNow(const DrawDesc& draw)
     shared.scaledTextures = draw.scaledTextures;
     shared.mipBias = draw.mipBias;
     shared.targetClamps = draw.targetClamps;
+    shared.edgeSnap[0] = draw.edgeSnap[0];
+    shared.edgeSnap[1] = draw.edgeSnap[1];
     shared.pointScale[0] = draw.viewport.width != 0.0f ? 1.0f / std::fabs(draw.viewport.width) : 0.0f;
     shared.pointScale[1] = draw.viewport.height != 0.0f ? 1.0f / std::fabs(draw.viewport.height) : 0.0f;
 
