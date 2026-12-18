@@ -170,7 +170,9 @@ namespace
         HeapSlots textureSlots[3];
         std::unique_ptr<RenderPipelineLayout> layout;
         bool dxil = false; // D3D12: root descriptors instead of push constants, shader variants, point sprites
-        bool spirv = false; // Vulkan: constants at offsets into the upload buffer's set (gpu/constant_offsets.h)
+        bool spirv = false; // Vulkan
+        bool constantOffsets =
+            false; // Vulkan: constants at offsets into the upload buffer's set (gpu/constant_offsets.h)
         std::unique_ptr<RenderShader> pointSpriteGS;
         gpu::Texture* placeholders[3] = {}; // 1x1 black 2D, 3D and cube textures for unused slots
         std::unique_ptr<RenderTextureView> placeholderCubeView; // the cube one as a cube (gpu/heap_view.h)
@@ -332,6 +334,13 @@ namespace
         RenderDevice& device = *g_context->device;
         g_draw->dxil = g_context->renderInterface->getCapabilities().shaderFormat == RenderShaderFormat::DXIL;
         g_draw->spirv = g_context->renderInterface->getCapabilities().shaderFormat == RenderShaderFormat::SPIRV;
+        vulkansupport::Device support;
+        const bool vulkan = !g_draw->dxil && VulkanDeviceSupport(support);
+        g_draw->constantOffsets = g_draw->spirv && !(vulkan && support.shaderInt64 && support.bufferDeviceAddress);
+        if (vulkan)
+            fprintf(stderr, "[gpu] Vulkan shaders read their constants %s\n",
+                g_draw->constantOffsets ? "at offsets (no shaderInt64 or device addresses)"
+                                        : "through device addresses");
 
         RenderPipelineLayoutBuilder layoutBuilder;
         layoutBuilder.begin(false, true);
@@ -370,7 +379,7 @@ namespace
         }
         layoutBuilder.end();
         g_draw->layout = layoutBuilder.create(&device);
-        if (vulkansupport::Device support; !g_draw->dxil && VulkanDeviceSupport(support))
+        if (vulkan)
         {
             const vulkansupport::Needs needs{ .textureSets = 3,
                 .texturesPerSet = TextureHeapSize,
@@ -549,10 +558,12 @@ namespace
             }
             else
             {
-                // XenosRecomp stores SPIR-V as smol-v.
-                const uint8_t* smolv = g_draw->shaderCode.data() + entry->spirvOffset;
-                std::vector<uint8_t> spirv(smolv::GetDecodedBufferSize(smolv, entry->spirvSize));
-                if (spirv.empty() || !smolv::Decode(smolv, entry->spirvSize, spirv.data(), spirv.size()))
+                // XenosRecomp stores SPIR-V as smol-v, both forms (gpu/constant_offsets.h).
+                const std::span<const uint8_t> smolv = constantoffsets::SpirvForm(
+                    std::span(g_draw->shaderCode).subspan(entry->spirvOffset, entry->spirvSize),
+                    !g_draw->constantOffsets);
+                std::vector<uint8_t> spirv(smolv.empty() ? 0 : smolv::GetDecodedBufferSize(smolv.data(), smolv.size()));
+                if (spirv.empty() || !smolv::Decode(smolv.data(), smolv.size(), spirv.data(), spirv.size()))
                 {
                     fprintf(stderr, "[gpu] shader %016llX: the shader cache entry does not decode\n",
                         (unsigned long long)hash);
@@ -1204,7 +1215,7 @@ namespace
     // What the shaders are given to find an upload: its offset on Vulkan (gpu/constant_offsets.h), its address on Metal.
     uint64_t AddressOf(const RenderBuffer* buffer, uint64_t offset)
     {
-        return g_draw->spirv ? offset : buffer->getDeviceAddress() + offset;
+        return g_draw->constantOffsets ? offset : buffer->getDeviceAddress() + offset;
     }
 
     // Copies `size` bytes into this frame's upload memory and returns where they went.
@@ -1705,7 +1716,7 @@ void gpu::detail::DrawNow(const DrawDesc& draw)
             shared.pulledCount = draw.pulledCount;
         }
         sharedConstants = Upload(&shared, sizeof(shared), ConstantAlignment, &push.sharedConstants);
-        if (!d.spirv)
+        if (!d.constantOffsets)
             break;
         constantsSet = StagingSet();
         const constantoffsets::Block blocks[] = { { vertexConstants.ref, vertexConstants.offset,

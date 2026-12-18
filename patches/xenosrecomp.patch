@@ -139,7 +139,7 @@ index 66a0326..fe57095 100644
  };
 \ No newline at end of file
 diff --git a/XenosRecomp/dxc_compiler.cpp b/XenosRecomp/dxc_compiler.cpp
-index 7c4b433..681d991 100644
+index 7c4b433..3f52e14 100644
 --- a/XenosRecomp/dxc_compiler.cpp
 +++ b/XenosRecomp/dxc_compiler.cpp
 @@ -11,14 +11,10 @@ DxcCompiler::~DxcCompiler()
@@ -148,7 +148,7 @@ index 7c4b433..681d991 100644
  
 -IDxcBlob* DxcCompiler::compile(const std::string& shaderSource, bool compilePixelShader, bool compileLibrary, bool compileSpirv)
 +// Skylanders: the arguments of one compile, kept apart so that signature() names exactly what compile() passes.
-+static std::vector<std::wstring> arguments(bool compilePixelShader, bool compileLibrary, bool compileSpirv, uint32_t specConstants)
++static std::vector<std::wstring> arguments(bool compilePixelShader, bool compileLibrary, bool compileSpirv, uint32_t specConstants, bool spirvAddresses)
  {
 -    DxcBuffer source{};
 -    source.Ptr = shaderSource.c_str();
@@ -160,7 +160,7 @@ index 7c4b433..681d991 100644
  
      const wchar_t* target = nullptr;
      if (compileLibrary)
-@@ -36,35 +32,61 @@ IDxcBlob* DxcCompiler::compile(const std::string& shaderSource, bool compilePixe
+@@ -36,35 +32,64 @@ IDxcBlob* DxcCompiler::compile(const std::string& shaderSource, bool compilePixe
  
      if (!compileLibrary)
      {
@@ -185,6 +185,9 @@ index 7c4b433..681d991 100644
          if (!compilePixelShader)
 -            args[argCount++] = L"-fvk-invert-y";
 +            args.push_back(L"-fvk-invert-y");
++
++        if (spirvAddresses)
++            args.push_back(L"-DSPIRV_ADDRESSES");
      }
      else
      {
@@ -210,20 +213,20 @@ index 7c4b433..681d991 100644
 +std::string DxcCompiler::signature()
 +{
 +    std::string text;
-+    for (bool spirv : { false, true })
++    for (int form : { 0, 1, 2 }) // DXIL, SPIR-V at offsets, SPIR-V at addresses
 +        for (bool pixel : { false, true })
-+            for (const std::wstring& argument : arguments(pixel, false, spirv, 0))
++            for (const std::wstring& argument : arguments(pixel, false, form != 0, 0, form == 2))
 +                text.append(argument.begin(), argument.end()).push_back('\n');
 +    return text;
 +}
 +
-+IDxcBlob* DxcCompiler::compile(const std::string& shaderSource, bool compilePixelShader, bool compileLibrary, bool compileSpirv, uint32_t specConstants)
++IDxcBlob* DxcCompiler::compile(const std::string& shaderSource, bool compilePixelShader, bool compileLibrary, bool compileSpirv, uint32_t specConstants, bool spirvAddresses)
 +{
 +    DxcBuffer source{};
 +    source.Ptr = shaderSource.c_str();
 +    source.Size = shaderSource.size();
 +
-+    const std::vector<std::wstring> argumentText = arguments(compilePixelShader, compileLibrary, compileSpirv, specConstants);
++    const std::vector<std::wstring> argumentText = arguments(compilePixelShader, compileLibrary, compileSpirv, specConstants, spirvAddresses);
 +    std::vector<const wchar_t*> args;
 +    for (const std::wstring& argument : argumentText)
 +        args.push_back(argument.c_str());
@@ -234,7 +237,7 @@ index 7c4b433..681d991 100644
  
      IDxcBlob* object = nullptr;
      if (SUCCEEDED(hr))
-@@ -103,3 +125,83 @@ IDxcBlob* DxcCompiler::compile(const std::string& shaderSource, bool compilePixe
+@@ -103,3 +128,83 @@ IDxcBlob* DxcCompiler::compile(const std::string& shaderSource, bool compilePixe
  
      return object;
  }
@@ -319,16 +322,17 @@ index 7c4b433..681d991 100644
 +        put32(container + 4 + i * 4, state[i]);
 +}
 diff --git a/XenosRecomp/dxc_compiler.h b/XenosRecomp/dxc_compiler.h
-index d49bd32..e4f7d32 100644
+index d49bd32..ecf6d26 100644
 --- a/XenosRecomp/dxc_compiler.h
 +++ b/XenosRecomp/dxc_compiler.h
-@@ -7,5 +7,13 @@ struct DxcCompiler
+@@ -7,5 +7,14 @@ struct DxcCompiler
      DxcCompiler();
      ~DxcCompiler();
  
 -    IDxcBlob* compile(const std::string& shaderSource, bool compilePixelShader, bool compileLibrary, bool compileSpirv);
-+    // `specConstants`: for DXIL, the value g_SpecConstants() returns (shader_common.h).
-+    IDxcBlob* compile(const std::string& shaderSource, bool compilePixelShader, bool compileLibrary, bool compileSpirv, uint32_t specConstants = 0);
++    // `specConstants`: for DXIL, the value g_SpecConstants() returns (shader_common.h). `spirvAddresses`: SPIR-V that
++    // reads its constants through device addresses (shader_common.h, SPIRV_ADDRESSES).
++    IDxcBlob* compile(const std::string& shaderSource, bool compilePixelShader, bool compileLibrary, bool compileSpirv, uint32_t specConstants = 0, bool spirvAddresses = false);
 +
 +    // Skylanders: the arguments compile() gives dxc for vertex and pixel shaders, DXIL and SPIR-V (the shader cache's key).
 +    static std::string signature();
@@ -338,7 +342,7 @@ index d49bd32..e4f7d32 100644
 +// the validator library (dxil.dll, libdxil.so), which macOS lacks.
 +void signDxil(uint8_t* container, size_t size);
 diff --git a/XenosRecomp/main.cpp b/XenosRecomp/main.cpp
-index a8b87a6..7e4085b 100644
+index a8b87a6..cb933e1 100644
 --- a/XenosRecomp/main.cpp
 +++ b/XenosRecomp/main.cpp
 @@ -1,10 +1,12 @@
@@ -354,7 +358,7 @@ index a8b87a6..7e4085b 100644
  
  #ifdef XENOS_RECOMP_AIR
  #include "air_compiler.h"
-@@ -32,43 +34,239 @@ static void writeAllBytes(const char* filePath, const void* data, size_t dataSiz
+@@ -32,43 +34,256 @@ static void writeAllBytes(const char* filePath, const void* data, size_t dataSiz
  struct RecompiledShader
  {
      uint8_t* data = nullptr;
@@ -390,7 +394,7 @@ index a8b87a6..7e4085b 100644
 +// What an entry's compiled outputs depend on besides the translated text: this format, the streams this build can make
 +// and the compilers' arguments. Bump CacheFormat when the outputs change in a way none of these show (signDxil, the
 +// entry layout). The key's low 12 bits are 0x100 | the entry's streams; the rest is this hash.
-+static constexpr uint32_t CacheFormat = 3;
++static constexpr uint32_t CacheFormat = 4;
 +static uint64_t configurationKey()
 +{
 +    std::string text = fmt::format("XenosRecomp shader cache {}\nstreams {}\n", CacheFormat, uint32_t(BuiltStreams));
@@ -402,7 +406,7 @@ index a8b87a6..7e4085b 100644
 +}
 +
 +struct ShaderCache
-+{
+ {
 +    std::filesystem::path dir;
 +    uint64_t configuration = 0; // configurationKey()
 +    uint64_t key = 0;           // what this run writes: configuration | 0x100 | the streams it compiles
@@ -485,7 +489,7 @@ index a8b87a6..7e4085b 100644
 +static ShaderCache* g_shaderCache = nullptr;
 +
 +void recompileShader(RecompiledShader& shader, const std::string_view include)
- {
++{
 +    XXH64_hash_t contentHash = 0; // Skylanders: of the translated text, 0 until it exists
 +    try
 +    {
@@ -560,18 +564,39 @@ index a8b87a6..7e4085b 100644
 +        shader.air = AirCompiler::compile(recompiler.out);
  #endif
  
+-    IDxcBlob* spirv = dxcCompiler.compile(recompiler.out, recompiler.isPixelShader, false, true);
+-    assert(spirv != nullptr);
 +    if (g_streams & StreamSpirv)
 +    {
-     IDxcBlob* spirv = dxcCompiler.compile(recompiler.out, recompiler.isPixelShader, false, true);
--    assert(spirv != nullptr);
-+    // Skylanders: skipped like a shader Metal rejects (on macOS AIR fails first; elsewhere this was a crash).
-+    if (spirv == nullptr)
-+        throw std::runtime_error("SPIR-V compilation failed");
++    // Skylanders: the entry holds both forms of shader_common.h's constant loads: the variant count, each variant's
++    // size, then the smol-v modules, the offset form first. The address form is left out if it fails.
++    std::vector<std::vector<uint8_t>> variants;
++    for (bool addresses : { false, true })
++    {
++        IDxcBlob* spirv = dxcCompiler.compile(recompiler.out, recompiler.isPixelShader, false, true, 0, addresses);
++        // Skylanders: skipped like a shader Metal rejects (on macOS AIR fails first; elsewhere this was a crash).
++        if (spirv == nullptr)
++        {
++            if (addresses)
++                break;
++            throw std::runtime_error("SPIR-V compilation failed");
++        }
  
-     bool result = smolv::Encode(spirv->GetBufferPointer(), spirv->GetBufferSize(), shader.spirv, smolv::kEncodeFlagStripDebugInfo);
-     assert(result);
+-    bool result = smolv::Encode(spirv->GetBufferPointer(), spirv->GetBufferSize(), shader.spirv, smolv::kEncodeFlagStripDebugInfo);
+-    assert(result);
++        std::vector<uint8_t>& smolv = variants.emplace_back();
++        bool result = smolv::Encode(spirv->GetBufferPointer(), spirv->GetBufferSize(), smolv, smolv::kEncodeFlagStripDebugInfo);
++        assert(result);
  
-     spirv->Release();
+-    spirv->Release();
++        spirv->Release();
++    }
++    auto appendWord = [&](uint32_t value) { shader.spirv.insert(shader.spirv.end(), reinterpret_cast<uint8_t*>(&value), reinterpret_cast<uint8_t*>(&value) + 4); };
++    appendWord(uint32_t(variants.size()));
++    for (const std::vector<uint8_t>& smolv : variants)
++        appendWord(uint32_t(smolv.size()));
++    for (const std::vector<uint8_t>& smolv : variants)
++        shader.spirv.insert(shader.spirv.end(), smolv.begin(), smolv.end());
 +    }
 +    }
 +    catch (const std::exception& exception)
@@ -604,7 +629,7 @@ index a8b87a6..7e4085b 100644
  }
  
  int main(int argc, char** argv)
-@@ -109,6 +307,39 @@ int main(int argc, char** argv)
+@@ -109,6 +324,39 @@ int main(int argc, char** argv)
      auto includeData = readAllBytes(includeInput, includeSize);
      std::string_view include(reinterpret_cast<const char*>(includeData.get()), includeSize);
  
@@ -644,7 +669,7 @@ index a8b87a6..7e4085b 100644
      if (std::filesystem::is_directory(input))
      {
          std::vector<std::unique_ptr<uint8_t[]>> files;
-@@ -185,7 +416,9 @@ int main(int argc, char** argv)
+@@ -185,7 +433,9 @@ int main(int argc, char** argv)
                          shaderHash = shaderQueue.front();
                          shaderQueue.pop_front();
                      }
@@ -655,7 +680,7 @@ index a8b87a6..7e4085b 100644
                  }
              });
          }
-@@ -194,6 +427,30 @@ int main(int argc, char** argv)
+@@ -194,6 +444,30 @@ int main(int argc, char** argv)
              thread.join();
          }
  
@@ -686,7 +711,7 @@ index a8b87a6..7e4085b 100644
          fmt::println("Creating shader cache...");
  
          StringBuffer f;
-@@ -206,6 +463,9 @@ int main(int argc, char** argv)
+@@ -206,6 +480,9 @@ int main(int argc, char** argv)
  
          for (auto& [hash, shader] : shaders)
          {
@@ -696,7 +721,7 @@ index a8b87a6..7e4085b 100644
              const std::string& fullFilename = shaderFilenames[hash];
              std::string filename = fullFilename;
              size_t shaderPos = filename.find("shader");
-@@ -215,14 +475,10 @@ int main(int argc, char** argv)
+@@ -215,14 +492,10 @@ int main(int argc, char** argv)
                  std::replace(filename.begin(), filename.end(), '\\', '/');
              }
              f.println("\t{{ 0x{:X}, {}, {}, {}, {}, {}, {}, {}, \"{}\" }},",
@@ -713,7 +738,7 @@ index a8b87a6..7e4085b 100644
  
  #ifdef XENOS_RECOMP_AIR
              air.insert(air.end(), shader.air.begin(), shader.air.end());
-@@ -233,55 +489,57 @@ int main(int argc, char** argv)
+@@ -233,55 +506,57 @@ int main(int argc, char** argv)
  
          f.println("}};");
  
@@ -852,7 +877,7 @@ index 0000000..65d5a44
 +    return (fileKey & ~0xFFFull) == configuration && (fileKey & 0xF00) == 0x100 && (fileKey & streams) == streams;
 +}
 diff --git a/XenosRecomp/shader_common.h b/XenosRecomp/shader_common.h
-index 9191a28..756c9a1 100644
+index 9191a28..57c9830 100644
 --- a/XenosRecomp/shader_common.h
 +++ b/XenosRecomp/shader_common.h
 @@ -3,6 +3,10 @@
@@ -866,7 +891,7 @@ index 9191a28..756c9a1 100644
  
  #ifdef UNLEASHED_RECOMP
      #define SPEC_CONSTANT_BICUBIC_GI_FILTER (1 << 2)
-@@ -17,21 +21,55 @@
+@@ -17,21 +21,71 @@
  #define FLT_MAX asfloat(0x7f7fffff)
  #endif
  
@@ -879,57 +904,70 @@ index 9191a28..756c9a1 100644
 +
  #ifdef __spirv__
  
-+// Skylanders: the constants are read at byte offsets into the host's upload buffer (descriptor set 4), not through
-+// 64-bit device addresses: those need shaderInt64, which some GPUs (Adreno) lack. Each offset is the low half of a
-+// 64-bit field, so the push constants keep the layout the other backends use.
++// Skylanders: two forms, both compiled (main.cpp: the SPIR-V entry). With SPIRV_ADDRESSES, the constants are read
++// through 64-bit device addresses, in 16-byte loads. Without, at byte offsets into the host's upload buffer (descriptor
++// set 4), for GPUs without shaderInt64 (Adreno); each offset is then the low half of a 64-bit field, so the push
++// constants keep one layout. The runtime takes the address form wherever the GPU has both features.
++#ifdef SPIRV_ADDRESSES
  struct PushConstants
  {
--    uint64_t VertexShaderConstants;
--    uint64_t PixelShaderConstants;
--    uint64_t SharedConstants;
+     uint64_t VertexShaderConstants;
+     uint64_t PixelShaderConstants;
+     uint64_t SharedConstants;
+ };
++typedef uint64_t ConstantAddress;
++#define CONSTANT_LOAD(T, ADDRESS) vk::RawBufferLoad<T>(ADDRESS)
++#define CONSTANT_LOAD_FLOAT4(ADDRESS) vk::RawBufferLoad<float4>(ADDRESS, 0x10)
++#else
++struct PushConstants
++{
 +    uint VertexShaderConstants;
 +    uint VertexShaderConstantsHigh;
 +    uint PixelShaderConstants;
 +    uint PixelShaderConstantsHigh;
 +    uint SharedConstants;
 +    uint SharedConstantsHigh;
- };
++};
++[[vk::binding(0, 4)]] ByteAddressBuffer g_Constants;
++typedef uint ConstantAddress;
++#define CONSTANT_LOAD(T, ADDRESS) g_Constants.Load<T>(ADDRESS)
++#define CONSTANT_LOAD_FLOAT4(ADDRESS) g_Constants.Load<float4>(ADDRESS)
++#endif
  
  [[vk::push_constant]] ConstantBuffer<PushConstants> g_PushConstants;
-+[[vk::binding(0, 4)]] ByteAddressBuffer g_Constants;
  
 -#define g_Booleans                 vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + 256)
 -#define g_SwappedTexcoords         vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + 260)
 -#define g_HalfPixelOffset          vk::RawBufferLoad<float2>(g_PushConstants.SharedConstants + 264)
 -#define g_AlphaThreshold           vk::RawBufferLoad<float>(g_PushConstants.SharedConstants + 272)
-+#define g_Booleans                 g_Constants.Load<uint>(g_PushConstants.SharedConstants + 256)
-+#define g_SwappedTexcoords         g_Constants.Load<uint>(g_PushConstants.SharedConstants + 260)
-+#define g_HalfPixelOffset          g_Constants.Load<float2>(g_PushConstants.SharedConstants + 264)
-+#define g_AlphaThreshold           g_Constants.Load<float>(g_PushConstants.SharedConstants + 272)
-+#define g_PositionScale            g_Constants.Load<float2>(g_PushConstants.SharedConstants + 280)
-+#define g_ResolutionScale          g_Constants.Load<float>(g_PushConstants.SharedConstants + 300)
-+#define g_ParamGen                 g_Constants.Load<uint>(g_PushConstants.SharedConstants + 276)
-+#define g_ScaledTextures           g_Constants.Load<uint>(g_PushConstants.SharedConstants + 312)
-+#define g_MipBias                  g_Constants.Load<float>(g_PushConstants.SharedConstants + 316)
-+#define g_TargetClamps             g_Constants.Load<uint>(g_PushConstants.SharedConstants + 352)
++#define g_Booleans                 CONSTANT_LOAD(uint, g_PushConstants.SharedConstants + 256)
++#define g_SwappedTexcoords         CONSTANT_LOAD(uint, g_PushConstants.SharedConstants + 260)
++#define g_HalfPixelOffset          CONSTANT_LOAD(float2, g_PushConstants.SharedConstants + 264)
++#define g_AlphaThreshold           CONSTANT_LOAD(float, g_PushConstants.SharedConstants + 272)
++#define g_PositionScale            CONSTANT_LOAD(float2, g_PushConstants.SharedConstants + 280)
++#define g_ResolutionScale          CONSTANT_LOAD(float, g_PushConstants.SharedConstants + 300)
++#define g_ParamGen                 CONSTANT_LOAD(uint, g_PushConstants.SharedConstants + 276)
++#define g_ScaledTextures           CONSTANT_LOAD(uint, g_PushConstants.SharedConstants + 312)
++#define g_MipBias                  CONSTANT_LOAD(float, g_PushConstants.SharedConstants + 316)
++#define g_TargetClamps             CONSTANT_LOAD(uint, g_PushConstants.SharedConstants + 352)
 +// Skylanders: the vertices a fetch with a computed index reads, gathered by the host as float4s (count 0: none, and the
 +// offset is then 0: never read).
-+#define g_PulledVertices           g_Constants.Load<uint>(g_PushConstants.SharedConstants + 288)
-+#define g_PulledCount              g_Constants.Load<uint>(g_PushConstants.SharedConstants + 296)
++#define g_PulledVertices           CONSTANT_LOAD(ConstantAddress, g_PushConstants.SharedConstants + 288)
++#define g_PulledCount              CONSTANT_LOAD(uint, g_PushConstants.SharedConstants + 296)
 +
 +float4 pulledVertex(float index)
 +{
 +    uint count = g_PulledCount;
 +    if (count == 0)
 +        return float4(0.0, 0.0, 0.0, 0.0);
-+    return g_Constants.Load<float4>(g_PulledVertices + min(uint(index), count - 1) * 16);
++    return CONSTANT_LOAD_FLOAT4(g_PulledVertices + ConstantAddress(min(uint(index), count - 1)) * 16);
 +}
 +
 +#define PULLED_VERTEX(index) pulledVertex(index)
  
  [[vk::constant_id(0)]] const uint g_SpecConstants = 0;
  
-@@ -62,6 +100,20 @@ struct PushConstants
+@@ -62,6 +116,20 @@ struct PushConstants
  #define g_SwappedTexcoords (*(reinterpret_cast<device uint*>(g_PushConstants.SharedConstants + 260)))
  #define g_HalfPixelOffset (*(reinterpret_cast<device float2*>(g_PushConstants.SharedConstants + 264)))
  #define g_AlphaThreshold (*(reinterpret_cast<device float*>(g_PushConstants.SharedConstants + 272)))
@@ -950,7 +988,7 @@ index 9191a28..756c9a1 100644
  
  #else
  
-@@ -69,9 +121,25 @@ struct PushConstants
+@@ -69,9 +137,25 @@ struct PushConstants
      uint g_Booleans : packoffset(c16.x); \
      uint g_SwappedTexcoords : packoffset(c16.y); \
      float2 g_HalfPixelOffset : packoffset(c16.z); \
@@ -978,7 +1016,7 @@ index 9191a28..756c9a1 100644
  
  #endif
  
-@@ -108,47 +176,89 @@ uint2 getTexture2DDimensions(texture2d<float> texture)
+@@ -108,47 +192,89 @@ uint2 getTexture2DDimensions(texture2d<float> texture)
      return uint2(texture.get_width(), texture.get_height());
  }
  
@@ -990,25 +1028,25 @@ index 9191a28..756c9a1 100644
                  uint samplerDescriptorIndex,
 -                float2 texCoord, float2 offset)
 +                float2 texCoord, float2 offset, float scale, float mipBias)
- {
-     texture2d<float> texture = textureHeap[resourceDescriptorIndex].tex;
-     sampler sampler = samplerHeap[samplerDescriptorIndex].samp;
--    return texture.sample(sampler, texCoord + offset / (float2)getTexture2DDimensions(texture));
++{
++    texture2d<float> texture = textureHeap[resourceDescriptorIndex].tex;
++    sampler sampler = samplerHeap[samplerDescriptorIndex].samp;
 +    return texture.sample(sampler, texCoord + offset * scale / (float2)getTexture2DDimensions(texture), bias(mipBias));
- }
- 
++}
++
 +// Skylanders: a vertex shader's fetch, at level 0.
 +float4 tfetch2DVertex(constant Texture2DDescriptorHeap* textureHeap,
 +                      constant SamplerDescriptorHeap* samplerHeap,
 +                      uint resourceDescriptorIndex,
 +                      uint samplerDescriptorIndex,
 +                      float2 texCoord, float2 offset)
-+{
-+    texture2d<float> texture = textureHeap[resourceDescriptorIndex].tex;
-+    sampler sampler = samplerHeap[samplerDescriptorIndex].samp;
+ {
+     texture2d<float> texture = textureHeap[resourceDescriptorIndex].tex;
+     sampler sampler = samplerHeap[samplerDescriptorIndex].samp;
+-    return texture.sample(sampler, texCoord + offset / (float2)getTexture2DDimensions(texture));
 +    return texture.sample(sampler, texCoord + offset / (float2)getTexture2DDimensions(texture), level(0));
-+}
-+
+ }
+ 
 +// Skylanders: the bilinear weights on the guest texel grid (the host one divided by `scale`), to go with offsets in guest texels.
  float2 getWeights2D(constant Texture2DDescriptorHeap* textureHeap,
                      constant SamplerDescriptorHeap* samplerHeap,
@@ -1076,33 +1114,31 @@ index 9191a28..756c9a1 100644
  }
  
  float4 cube(float4 value, thread CubeMapData* cubeMapData)
-@@ -174,26 +284,47 @@ uint2 getTexture2DDimensions(Texture2D<float4> texture)
+@@ -174,26 +300,47 @@ uint2 getTexture2DDimensions(Texture2D<float4> texture)
      return dimensions;
  }
  
 -float4 tfetch2D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset)
 +// Skylanders: `scale` as above (offsets in guest texels).
 +float4 tfetch2D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset, float scale, float mipBias)
- {
-     Texture2D<float4> texture = g_Texture2DDescriptorHeap[resourceDescriptorIndex];
--    return texture.Sample(g_SamplerDescriptorHeap[samplerDescriptorIndex], texCoord + offset / getTexture2DDimensions(texture));
++{
++    Texture2D<float4> texture = g_Texture2DDescriptorHeap[resourceDescriptorIndex];
 +    return texture.SampleBias(g_SamplerDescriptorHeap[samplerDescriptorIndex], texCoord + offset * scale / getTexture2DDimensions(texture), mipBias);
- }
- 
--float2 getWeights2D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset)
++}
++
 +// Skylanders: a vertex shader's fetch, at level 0.
 +float4 tfetch2DVertex(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset)
  {
      Texture2D<float4> texture = g_Texture2DDescriptorHeap[resourceDescriptorIndex];
--    return select(isnan(texCoord), 0.0, frac(texCoord * getTexture2DDimensions(texture) + offset - 0.5));
+-    return texture.Sample(g_SamplerDescriptorHeap[samplerDescriptorIndex], texCoord + offset / getTexture2DDimensions(texture));
 +    return texture.SampleLevel(g_SamplerDescriptorHeap[samplerDescriptorIndex], texCoord + offset / getTexture2DDimensions(texture), 0);
  }
  
--float4 tfetch3D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord)
+-float2 getWeights2D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset)
 +float2 getWeights2D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset, float scale)
  {
--    return g_Texture3DDescriptorHeap[resourceDescriptorIndex].Sample(g_SamplerDescriptorHeap[samplerDescriptorIndex], texCoord);
-+    Texture2D<float4> texture = g_Texture2DDescriptorHeap[resourceDescriptorIndex];
+     Texture2D<float4> texture = g_Texture2DDescriptorHeap[resourceDescriptorIndex];
+-    return select(isnan(texCoord), 0.0, frac(texCoord * getTexture2DDimensions(texture) + offset - 0.5));
 +    return select(isnan(texCoord), 0.0, frac(texCoord * getTexture2DDimensions(texture) / scale + offset - 0.5));
 +}
 +
@@ -1112,27 +1148,29 @@ index 9191a28..756c9a1 100644
 +    Texture2D<float4> texture = g_Texture2DDescriptorHeap[resourceDescriptorIndex];
 +    // Skylanders: (scale - 1) / 2 keeps the fetch on the host pixel's own texel at scale N (see the Metal version).
 +    return texture.SampleBias(g_SamplerDescriptorHeap[samplerDescriptorIndex], DENORM_TEXEL(texCoord, offset, scale) / getTexture2DDimensions(texture), mipBias);
++}
++
++float2 getWeights2DDenorm(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset, float scale)
++{
++    return select(isnan(texCoord), 0.0, frac(texCoord + offset - 0.5));
+ }
+ 
+-float4 tfetch3D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord)
++float4 tfetch3D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, float mipBias)
+ {
+-    return g_Texture3DDescriptorHeap[resourceDescriptorIndex].Sample(g_SamplerDescriptorHeap[samplerDescriptorIndex], texCoord);
++    return g_Texture3DDescriptorHeap[resourceDescriptorIndex].SampleBias(g_SamplerDescriptorHeap[samplerDescriptorIndex], texCoord, mipBias);
  }
  
 -float4 tfetchCube(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, inout CubeMapData cubeMapData)
-+float2 getWeights2DDenorm(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float2 texCoord, float2 offset, float scale)
++float4 tfetchCube(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, inout CubeMapData cubeMapData, float mipBias)
  {
 -    return g_TextureCubeDescriptorHeap[resourceDescriptorIndex].Sample(g_SamplerDescriptorHeap[samplerDescriptorIndex], cubeMapData.cubeMapDirections[texCoord.z]);
-+    return select(isnan(texCoord), 0.0, frac(texCoord + offset - 0.5));
-+}
-+
-+float4 tfetch3D(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, float mipBias)
-+{
-+    return g_Texture3DDescriptorHeap[resourceDescriptorIndex].SampleBias(g_SamplerDescriptorHeap[samplerDescriptorIndex], texCoord, mipBias);
-+}
-+
-+float4 tfetchCube(uint resourceDescriptorIndex, uint samplerDescriptorIndex, float3 texCoord, inout CubeMapData cubeMapData, float mipBias)
-+{
 +    return g_TextureCubeDescriptorHeap[resourceDescriptorIndex].SampleBias(g_SamplerDescriptorHeap[samplerDescriptorIndex], cubeMapData.cubeMapDirections[texCoord.z], mipBias);
  }
  
  float4 cube(float4 value, inout CubeMapData cubeMapData)
-@@ -211,11 +342,10 @@ float4 tfetchR11G11B10(uint4 value)
+@@ -211,11 +358,10 @@ float4 tfetchR11G11B10(uint4 value)
  {
      if (g_SpecConstants() & SPEC_CONSTANT_R11G11B10_NORMAL)
      {
@@ -1148,7 +1186,7 @@ index 9191a28..756c9a1 100644
      }
      else
      {
-@@ -227,12 +357,47 @@ float4 tfetchR11G11B10(uint4 value)
+@@ -227,12 +373,47 @@ float4 tfetchR11G11B10(uint4 value)
      }
  }
  
@@ -1196,7 +1234,7 @@ index 9191a28..756c9a1 100644
  #ifdef __air__
  #define frac(X) fract(X)
  
-@@ -257,6 +422,17 @@ float4x4 mul(T a, T b)
+@@ -257,6 +438,17 @@ float4x4 mul(T a, T b)
  }
  #endif
  
@@ -1214,7 +1252,7 @@ index 9191a28..756c9a1 100644
  #ifdef __air__
  #define UNROLL
  #define BRANCH
-@@ -381,7 +557,8 @@ float4 tfetch2DBicubic(uint resourceDescriptorIndex, uint samplerDescriptorIndex
+@@ -381,7 +573,8 @@ float4 tfetch2DBicubic(uint resourceDescriptorIndex, uint samplerDescriptorIndex
  
  float4 swapFloats(uint swappedFloats, float4 value, uint semanticIndex)
  {
@@ -1225,7 +1263,7 @@ index 9191a28..756c9a1 100644
  
  float4 dst(float4 src0, float4 src1)
 diff --git a/XenosRecomp/shader_recompiler.cpp b/XenosRecomp/shader_recompiler.cpp
-index fd59693..e47f9f4 100644
+index fd59693..63fbe3c 100644
 --- a/XenosRecomp/shader_recompiler.cpp
 +++ b/XenosRecomp/shader_recompiler.cpp
 @@ -1,6 +1,77 @@
@@ -1770,13 +1808,13 @@ index fd59693..e47f9f4 100644
                  uint32_t tailCount = (isPixelShader ? 224 : 256) - constantInfo->registerIndex;
  
 -                println("#define {}(INDEX) selectWrapper((INDEX) < {}, vk::RawBufferLoad<float4>(g_PushConstants.{}ShaderConstants + ({} + min(INDEX, {})) * 16, 0x10), 0.0)",
-+                println("#define {}(INDEX) selectWrapper((INDEX) < {}, g_Constants.Load<float4>(g_PushConstants.{}ShaderConstants + ({} + min(INDEX, {})) * 16), 0.0)",
++                println("#define {}(INDEX) selectWrapper((INDEX) < {}, CONSTANT_LOAD_FLOAT4(g_PushConstants.{}ShaderConstants + ({} + min(INDEX, {})) * 16), 0.0)",
                      constantName, tailCount, shaderName, constantInfo->registerIndex.get(), tailCount - 1);
              }
              else
              {
 -                println("#define {} vk::RawBufferLoad<float4>(g_PushConstants.{}ShaderConstants + {}, 0x10)",
-+                println("#define {} g_Constants.Load<float4>(g_PushConstants.{}ShaderConstants + {})",
++                println("#define {} CONSTANT_LOAD_FLOAT4(g_PushConstants.{}ShaderConstants + {})",
                      constantName, shaderName, constantInfo->registerIndex * 16);
              }
              
@@ -1788,9 +1826,9 @@ index fd59693..e47f9f4 100644
 +            {
 +                if (constantInfo->registerIndex < VERTEX_SAMPLER_COUNT)
 +                {
-+                    println("#define {}_Texture2DDescriptorIndex g_Constants.Load<uint>(g_PushConstants.SharedConstants + {})",
++                    println("#define {}_Texture2DDescriptorIndex CONSTANT_LOAD(uint, g_PushConstants.SharedConstants + {})",
 +                        constantName, VERTEX_TEXTURE_OFFSET + constantInfo->registerIndex * 4);
-+                    println("#define {}_SamplerDescriptorIndex g_Constants.Load<uint>(g_PushConstants.SharedConstants + {})",
++                    println("#define {}_SamplerDescriptorIndex CONSTANT_LOAD(uint, g_PushConstants.SharedConstants + {})",
 +                        constantName, VERTEX_SAMPLER_OFFSET + constantInfo->registerIndex * 4);
 +                    samplers.emplace(VERTEX_FETCH_BASE + constantInfo->registerIndex, constantName);
 +                }
@@ -1800,12 +1838,12 @@ index fd59693..e47f9f4 100644
              for (size_t j = 0; j < std::size(TEXTURE_DIMENSIONS); j++)
              {
 -                println("#define {}_Texture{}DescriptorIndex vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + {})",
-+                println("#define {}_Texture{}DescriptorIndex g_Constants.Load<uint>(g_PushConstants.SharedConstants + {})",
++                println("#define {}_Texture{}DescriptorIndex CONSTANT_LOAD(uint, g_PushConstants.SharedConstants + {})",
                      constantName, TEXTURE_DIMENSIONS[j], j * 64 + constantInfo->registerIndex * 4);
              }
  
 -            println("#define {}_SamplerDescriptorIndex vk::RawBufferLoad<uint>(g_PushConstants.SharedConstants + {})",
-+            println("#define {}_SamplerDescriptorIndex g_Constants.Load<uint>(g_PushConstants.SharedConstants + {})",
++            println("#define {}_SamplerDescriptorIndex CONSTANT_LOAD(uint, g_PushConstants.SharedConstants + {})",
                  constantName, std::size(TEXTURE_DIMENSIONS) * 64 + constantInfo->registerIndex * 4);
  
              samplers.emplace(constantInfo->registerIndex, constantName);
