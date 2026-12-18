@@ -32,6 +32,8 @@ public:
     // Sends what is due and reads every report waiting; call every few milliseconds.
     void Pump(Clock::time_point now);
     std::vector<Event> Take();
+    // A status report came since the portal was reset: it answers (an empty portal reports too).
+    bool StatusSeen() const { return m_statusSeen; }
     // How long an unanswered block command waits before it is sent again, and how many tries before giving up.
     static constexpr std::chrono::milliseconds Retry{ 250 };
     static constexpr int Tries = 4;
@@ -81,6 +83,7 @@ private:
 
     PortalBackend& m_portal;
     bool m_started = false;
+    bool m_statusSeen = false;
     Toy m_toys[Slots];
     Operation m_operation;
     std::deque<Writing> m_writes; // the front one is going on

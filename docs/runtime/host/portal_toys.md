@@ -17,6 +17,7 @@ Code: `PortalToysMain()` in `runtime/host/portal.cpp`; the protocol side, `Porta
 | `{"portal":"<transport>"}` | first, once the portal is opened (`hid`, `usb`, `fake-real`) |
 | `{"error":"no portal transport"}` | instead, then exit 1: neither HID nor USB is available here |
 | `{"connected":true}` / `false` | the portal was plugged in or out (toys on it are reported lifted) |
+| `{"status":true}` / `false` | the portal sent its first status report since it was reset (it answers; an empty portal reports too), or it went away |
 | `{"placed":<slot>,"data":"<2048 hex digits>"}` | a toy was put on and read whole: its 1 KB image |
 | `{"unreadable":<slot>}` | a toy is on, but a block never answered (4 tries, 250 ms apart): left alone until lifted |
 | `{"lifted":<slot>}` | a placed or unreadable toy left (a toy replaced between two status reports: `lifted`, then `placed`) |

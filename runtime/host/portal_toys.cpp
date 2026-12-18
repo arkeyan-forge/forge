@@ -54,6 +54,7 @@ void PortalToys::Pump(Clock::time_point now)
         for (int slot = 0; slot < Slots; slot++)
             Lift(slot);
         m_started = false;
+        m_statusSeen = false;
         return;
     }
 
@@ -65,7 +66,10 @@ void PortalToys::Pump(Clock::time_point now)
         if (size == 0)
             break;
         if (report[0] == 'S' && size >= 5)
+        {
+            m_statusSeen = true;
             Status(uint32_t(report[1] | report[2] << 8 | report[3] << 16 | uint32_t(report[4]) << 24));
+        }
         else if ((report[0] == 'Q' || report[0] == 'W') && size >= 3)
             Answer(report, size);
     }

@@ -94,7 +94,7 @@ int PortalToysMain()
         ended = true;
     }).detach();
 
-    bool wasConnected = !connected;
+    bool wasConnected = !connected, statusSeen = false;
     for (;;)
     {
         std::deque<std::string> commands;
@@ -128,6 +128,11 @@ int PortalToysMain()
         {
             printf("{\"connected\":%s}\n", now ? "true" : "false");
             wasConnected = now;
+        }
+        if (toys.StatusSeen() != statusSeen)
+        {
+            statusSeen = toys.StatusSeen();
+            printf("{\"status\":%s}\n", statusSeen ? "true" : "false");
         }
         for (const PortalToys::Event& event : toys.Take())
         {
