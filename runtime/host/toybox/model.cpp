@@ -3606,7 +3606,10 @@ namespace toybox
                         indexes.push_back(int(i));
             return indexes;
         };
-        shape.upgrades = order(stats.table);
+        shape.gauges = stats.table.vehicle && shape.gearbits;
+        shape.mods = shape.gauges && stats.table.mods.size() == 12;
+        if (!shape.gauges)
+            shape.upgrades = order(stats.table);
         if (stats.bottom >= 0)
             shape.bottomUpgrades = order(stats.bottomTable);
         return stats_rows::Rows(shape);
@@ -3700,6 +3703,13 @@ namespace toybox
         creation.row = std::clamp(creation.row, 0, count - 1);
         const creation_rows::Item item = rows[size_t(creation.row)];
         figures::CrystalStats& c = creation.crystal;
+        const Toy* crystalToy = Catalogue::Get().Find(creation.type);
+        const collection::Element element = crystalToy != nullptr ? crystalToy->element : collection::Element::Fire;
+        auto toggleMastered = [&c, element](int kind) {
+            const int chosen = collection::CrystalAttack(c, kind, element);
+            collection::SetCrystalMastered(
+                c, kind, chosen, (c.upgrades >> collection::CrystalMasteredBit(c.battleClass, kind, chosen) & 1) == 0);
+        };
         int step = command == Command::Left || command == Command::PreviousSection ? -1
                    : command == Command::Right || command == Command::NextSection  ? 1
                                                                                    : 0;
@@ -3751,8 +3761,9 @@ namespace toybox
                 creation.scroll = 0;
                 return;
             case Row::AllUpgrades: c.upgrades = figures::CrystalUpgradeMask; break;
-            case Row::NoUpgrades: c.upgrades = 0; break;
+            case Row::NoUpgrades: c.upgrades &= 1u << 10; break; // the specialist unlock stays (SetCrystalMastered)
             case Row::Upgrade: c.upgrades ^= uint16_t(1u << item.index); break;
+            case Row::Mastered: toggleMastered(item.index); break;
             default: return;
             }
             creation.dirty = true;
@@ -3769,6 +3780,14 @@ namespace toybox
             creation.scroll = 0;
             return;
         case Row::Upgrade: c.upgrades ^= uint16_t(1u << item.index); break;
+        case Row::Mastered: toggleMastered(item.index); break;
+        case Row::Attack:
+        {
+            const int attacks = std::min(figures::CrystalUpgradeGroups[size_t(item.index)].count, 4);
+            collection::SetCrystalAttack(
+                c, item.index, element, (collection::CrystalAttack(c, item.index, element) + step + attacks) % attacks);
+            break;
+        }
         case Row::Class: figures::SetCrystalClass(c, (c.battleClass - 1 + 10 + step) % 10 + 1); break;
         case Row::Element:
             if (!creation.virtualCrystal)
@@ -4079,6 +4098,21 @@ namespace toybox
                     (bottom ? stats.bottomDirty : stats.dirty) = true;
                 return;
             }
+            case Row::ModFitted:
+            case Row::Gauge: return; // Left / right
+            case Row::ModUnlocked:
+            {
+                const int kind = item.index / 4, mod = item.index % 4;
+                const uint8_t owned = figures::VehicleModsOwned(s, kind);
+                if (mod == figures::VehicleModFitted(s, kind))
+                    Toast(L("The fitted mod stays unlocked", "Le mod équipé reste débloqué"));
+                else
+                {
+                    figures::SetVehicleModsOwned(s, kind, uint8_t(owned ^ 1u << mod));
+                    stats.dirty = true;
+                }
+                return;
+            }
             case Row::Cancel:
                 stats.dirty = stats.bottomDirty = false;
                 screen = Screen::Figure;
@@ -4128,7 +4162,28 @@ namespace toybox
         case Row::Heroic: SetStatNumber(Row::Heroic, StatNumber(Row::Heroic) + step * (big ? 8 : 1)); break;
         case Row::Villain: trapPick = StepVillain(TrapVillainsOf(figures[stats.figure]), TrapPick(), step); break;
         case Row::Evolved:
-        case Row::Captured: RunStats(Command::Accept); break;
+        case Row::Captured:
+        case Row::ModUnlocked: RunStats(Command::Accept); break;
+        case Row::Gauge:
+        {
+            const uint16_t bits = collection::EditorBits(stats.table, s);
+            const int level = std::popcount(unsigned(bits >> (item.index * figures::VehicleUpgradeSteps) & 0x1F));
+            collection::StoreEditorBits(stats.table,
+                collection::VehicleLevelBits(
+                    bits, item.index, std::clamp(level + step, 0, figures::VehicleUpgradeSteps)),
+                s);
+            stats.dirty = true;
+            break;
+        }
+        case Row::ModFitted:
+        {
+            // The fitted mod is unlocked too: the game puts mod 0 back otherwise.
+            const int mod = (figures::VehicleModFitted(s, item.index) + step + 4) % 4;
+            figures::SetVehicleModFitted(s, item.index, mod);
+            figures::SetVehicleModsOwned(s, item.index, uint8_t(figures::VehicleModsOwned(s, item.index) | 1u << mod));
+            stats.dirty = true;
+            break;
+        }
         default: break;
         }
     }

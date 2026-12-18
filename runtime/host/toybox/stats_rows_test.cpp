@@ -62,6 +62,15 @@ int main()
     CHECK((vehicle == std::vector<Item>{ { Row::Label }, { Row::Gearbits }, { Row::AllUpgrades, 0 },
                           { Row::NoUpgrades, 0 }, { Row::Upgrade, 0 }, { Row::Upgrade, 5 }, { Row::Cancel },
                           { Row::Save } }));
+    // With the disc's table: the two levels, then each kind's fitted mod and its four to unlock.
+    const std::vector<Item> modded =
+        Rows({ .gearbits = true, .upgrades = {}, .bottomUpgrades = {}, .gauges = true, .mods = true });
+    CHECK((std::vector<Item>(modded.begin(), modded.begin() + 11) ==
+           std::vector<Item>{ { Row::Label }, { Row::Gearbits }, { Row::AllUpgrades, 0 }, { Row::NoUpgrades, 0 },
+               { Row::Gauge, 0 }, { Row::Gauge, 1 }, { Row::ModFitted, 0 }, { Row::ModUnlocked, 0 },
+               { Row::ModUnlocked, 1 }, { Row::ModUnlocked, 2 }, { Row::ModUnlocked, 3 } }));
+    CHECK(modded.size() == 6 + 3 * 5 + 2 && modded[16] == (Item{ Row::ModFitted, 2 }) &&
+          modded[20] == (Item{ Row::ModUnlocked, 11 }));
     // One never driven: its name only.
     CHECK((Rows({}) == std::vector<Item>{ { Row::Label }, { Row::Cancel }, { Row::Save } }));
 

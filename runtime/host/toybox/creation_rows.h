@@ -16,7 +16,9 @@ namespace toybox::creation_rows
         Gold,
         AllUpgrades,
         NoUpgrades,
-        Upgrade, // bit `index` of figures::CrystalStats::upgrades
+        Attack, // the attack of kind `index` (0 elemental, 1 primary, 2 specialist; collection::CrystalAttack)
+        Mastered, // ...and its mastery (collection::CrystalMasteredBit)
+        Upgrade, // bit `index` of figures::CrystalStats::upgrades: the Soul Gem's
         Class,
         Element,
         Param, // figures::CrystalParams()[index]
@@ -31,8 +33,8 @@ namespace toybox::creation_rows
         bool operator==(const Item&) const = default;
     };
 
-    // `made`: the crystal on file has a creation; `upgrades` and `params`: how many of each.
-    inline std::vector<Item> Rows(bool made, bool advanced, int upgrades, int params)
+    // `made`: the crystal on file has a creation; `soulGem`: its upgrade bit; `params`: how many.
+    inline std::vector<Item> Rows(bool made, bool advanced, int soulGem, int params)
     {
         std::vector<Item> rows{ { Row::Tab } };
         if (advanced)
@@ -45,8 +47,9 @@ namespace toybox::creation_rows
         {
             rows.insert(rows.end(), { { Row::Name }, { Row::Level }, { Row::Experience }, { Row::Gold },
                                         { Row::AllUpgrades }, { Row::NoUpgrades } });
-            for (int i = 0; i < upgrades; i++)
-                rows.push_back({ Row::Upgrade, i });
+            for (int kind = 0; kind < 3; kind++)
+                rows.insert(rows.end(), { { Row::Attack, kind }, { Row::Mastered, kind } });
+            rows.push_back({ Row::Upgrade, soulGem });
         }
         rows.insert(rows.end(), { { Row::Cancel }, { Row::Save } });
         return rows;

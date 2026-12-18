@@ -225,7 +225,8 @@ namespace toybox
         float scroll = 0; // the list's offset, kept so the focused row shows
         std::vector<creation_rows::Item> Rows() const
         {
-            return creation_rows::Rows(made, advanced, figures::CrystalUpgradeCount, int(figures::CrystalParamCount));
+            return creation_rows::Rows(
+                made, advanced, figures::CrystalUpgradeGroups[3].firstBit, int(figures::CrystalParamCount));
         }
     };
 
