@@ -711,6 +711,26 @@ namespace savebackup
             fs::remove(lock, error);
     }
 
+    namespace
+    {
+        // Without the lock, the game's marker (game.lock) still keeps a second copy off the saves.
+        void NoLock(const std::string& why)
+        {
+            static std::atomic<bool> said{ false };
+            if (!said.exchange(true))
+                std::fprintf(stderr, "[saves] no lock on this storage: %s\n", why.c_str());
+        }
+    }
+
+    bool LockRefused(int error)
+    {
+#if defined(_WIN32)
+        return error == ERROR_LOCK_VIOLATION;
+#else
+        return error == EWOULDBLOCK || error == EAGAIN;
+#endif
+    }
+
     bool SavesLock::Acquire(const fs::path& saveDir)
     {
         Release();
@@ -728,8 +748,12 @@ namespace savebackup
         OVERLAPPED at{};
         if (!LockFileEx(handle, LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY, 0, 1, 0, &at))
         {
+            const int failure = int(GetLastError());
             CloseHandle(handle);
-            return false;
+            if (LockRefused(failure))
+                return false;
+            NoLock(std::system_category().message(failure));
+            return true;
         }
         m_handle = reinterpret_cast<std::intptr_t>(handle);
 #else
@@ -738,8 +762,12 @@ namespace savebackup
             return true;
         if (flock(fd, LOCK_EX | LOCK_NB) != 0)
         {
+            const int failure = errno;
             ::close(fd);
-            return false;
+            if (LockRefused(failure))
+                return false;
+            NoLock(std::strerror(failure));
+            return true;
         }
         m_handle = fd;
 #endif
