@@ -580,10 +580,26 @@ that is not a repose. Where the figure keeps each one: [figures.md](figures.md#u
   field as it is.
 - **Where the texts come from**: `art::Extract` (part `art::Upgrades`, in `art::All`; `host/art/game_text.cpp`) reads
   them from the player's disc as the game's manifest says (`games/<id>/art.json`, `"upgrades"`) and writes
-  `<data>/<Game>/upgrades.json` once (game text: never shared; delete it to read the disc again). Arkeyan Launcher does it
+  `<data>/<Game>/upgrades.json` once by each `art::UpgradesVersion` (its `"version"`; game text: never shared; delete it to
+  read the disc again). Arkeyan Launcher does it
   while it checks the disc; the in-game Toy Box reads the file if it is there. Every language the disc has, by its
   two-letter code; a missing text falls back to English, then to the disc's first language (a French and Dutch disc in
   an English launcher shows French).
+- **Their pictures** (Swap Force, SuperChargers, Imaginators; 2026-12-18): a skill's `_previewImage` names a material
+  of another file, kept as the upgrade's `"icon"`, `"<file>.<material>"` (`collection::Upgrade::icon`). Swap Force's text
+  writes it as a reference; SuperChargers' and Imaginators' IGZ keep it at the skill's word 9, `0x80000000 |` an index
+  among the EXNM pairs whose first word has the top bit. Part `art::UpgradeIcons` writes each picture as
+  `<portraits>/upgrades/<icon>.png` in lower case, found by `collection::UpgradeIconPath` (game_art.md, `UpgradeIcons`).
+  Trap Team, Giants and SSA have none in `upgrades.json` yet. Which game's picture: `collection::UpgradePicturePaths`
+  follows the toys' picture rule (`PortraitPath`: the card's chosen game, the default choice, the original game, then
+  the others), each upgrade from the first game whose upgrades of the toy have a picture in the same place (group, bit,
+  Wow Pow year), whatever game the texts come from: Eruptor (SSA) shows Swap Force's.
+- **Creation crystals' pictures** (Imaginators): the manifest's `"crystals"` names each battle class's archive; its tree
+  lists the elemental attack's 4, the primary's 2, the specialist's 5 and the Soul Gem in the order of the crystal's
+  bits (figures::CrystalUpgradeGroups; each group's order taken as the bits' [?]). `upgrades.json`'s
+  `"crystal_classes"` keeps the 12 icons by class (the elemental ones and the specialist's fifth, an unlock, have none),
+  `"crystal_elements"` the elemental attack's 4 by element (`CYOS_ElementalPowersUpgrade_<Element>_0<n>Upgrade`);
+  `collection::CrystalUpgradeIcon(class, element, bit)`.
 - **The readers, by game** (the manifest's `"reader"`): SSA's `global.str` records; Giants' and Trap Team's character
   archives, the defining macro's string sets (`"macros"`; Trap Team's prices are Giants' [?]); Swap Force's character
   data as text (`"igx"`); SuperChargers' and Imaginators' as IGZ with `.lng` texts (`"igz"`, `"keeps_other_path"`). The

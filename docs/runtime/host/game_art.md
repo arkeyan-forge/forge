@@ -129,6 +129,18 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
   SuperChargers' 266 (`archives/collectibletrackericons.pak`), the same material names; Giants and Trap Team keep theirs in
   unnamed `.bld` pictures and Imaginators' disc has 3: those games show the other discs' icons, else the names alone.
   Arkeyan-Builder reads them when it builds a game (with the cards' icons), the Toy Box when it first opens.
+- `UpgradeIcons` (2026-12-18) [Alchemy]: the upgrades' pictures `upgrades.json` names (`"icon"`, and the creation
+  crystals' `"crystal_classes"` and `"crystal_elements"`: collection.md "Upgrades"), after part `Upgrades`. The material
+  file `<file>.igz` is an entry of `archives/<file>.pak` (Swap Force's `eruptor_abilityupgrades.pak`), else of the
+  archive named after the longest start of its name cut at a `_` (Imaginators' shared
+  `archives/cyos_primarypowersupgrade.pak`), its texture another (`MaterialTextures`): the root list and the name list hold the
+  materials in the same order and each material's texture object follows it in the file. v7 (Swap Force): an
+  `igTextureAttr2` whose word 15 indexes the EXID pairs, the second word the engine's name hash (FNV-1a of the lower-case
+  name) of a `textures:/` dependency; v9 (SuperChargers, Imaginators): an `igGraphicsTexture` whose word 4 indexes the
+  EXNM pairs with the top bit, the first word the texture's name. Landscape pictures, about 1.4:1 (Swap Force 368x256,
+  the later games 248x172). 996, 1769 and 2251 pictures (Imaginators' 110 crystal ones included); a few materials are
+  missing on the discs (Hex's Upgrade4, Prism Break's first skills...): those upgrades keep their text alone. A `read`
+  file (`version=`) marks the folder done.
 - Dashboard art (2026-11-05): every disc has at its root `nxeart`, an STFS package (`art/stfs.h`) holding the dashboard's
   1920x1080 backdrop `nxebg.jpg` and its tile `nxeslot.jpg`. A picture `{package, file}` reads one of them (JPEG or PNG, stb);
   `scenes` groups take `{package, names}` too. SuperChargers' clouds and Imaginators' night sky come from there (both discs) [V].
@@ -178,6 +190,7 @@ Each: `title_icon.png` is the dashboard icon of `default.xex` (its XDBF resource
 <data>/<Game>/portraits/artworks/  the large ones (Giants), named as on the disc
 <data>/<Game>/portraits/icons/     the cards' element and type icons, <key>.png
 <data>/<Game>/portraits/hats/      the hats' icons, <material>.png (catalogue "hat_icons")
+<data>/<Game>/portraits/upgrades/  the upgrades' pictures, <file>.<material>.png in lower case (upgrades.json "icon")
 ```
 - `<data>` is the shared data folder (`datadir.h`, `ARKEYAN_DATA` for tests); `ARKEYAN_PORTRAITS` overrides the
   portraits folder (tests).

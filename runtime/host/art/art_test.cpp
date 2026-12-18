@@ -923,6 +923,44 @@ namespace
             CHECK(surface != nullptr && surface->w == surface->h && surface->w >= 32 && surface->w <= 512);
             SDL_DestroySurface(surface);
         }
+        // [SwapForce] [SuperChargers] [Imaginators] The upgrades' pictures: every upgrade of Eruptor's tree has its
+        // picture (the game's landscape preview, about 1.4:1), which UpgradeIconPath finds; read once.
+        if (strcmp(game, "swapforce") == 0 || strcmp(game, "superchargers") == 0 || strcmp(game, "imaginators") == 0)
+        {
+            int pictured = 0, upgrades = 0;
+            for (const collection::Upgrade& upgrade :
+                collection::Upgrades(*collection::Catalogue::Get().Find(9), game, "en").upgrades)
+            {
+                std::string path = collection::UpgradeIconPath(game, upgrade.icon);
+                SDL_Surface* surface = path.empty() ? nullptr : SDL_LoadPNG(path.c_str());
+                pictured += surface != nullptr && surface->w > surface->h && surface->h >= 64;
+                upgrades++;
+                SDL_DestroySurface(surface);
+            }
+            printf("  %d upgrade pictures in %s; %d of Eruptor's %d upgrades have theirs\n", got.upgradeIcons,
+                datadir::Text(art::UpgradeIconFolder(game)).c_str(), pictured, upgrades);
+            CHECK(upgrades >= 12 && pictured == upgrades && got.upgradeIcons >= 900 &&
+                  again.upgradeIcons == got.upgradeIcons);
+            // [Imaginators] A creation crystal's: Quickshot's primary, specialist and Soul Gem, and a fire crystal's
+            // elemental attack.
+            if (strcmp(game, "imaginators") == 0)
+            {
+                int crystal = 0;
+                for (int bit : { 0, 3, 4, 5, 6, 9, 11 })
+                    crystal += !collection::UpgradeIconPath(
+                        game, collection::CrystalUpgradeIcon(3, collection::Element::Fire, bit))
+                                    .empty();
+                printf("  %d of 7 crystal upgrades with a picture\n", crystal);
+                CHECK(crystal == 7);
+            }
+            // A file of an older reader (no "version": no pictures named) is read again.
+            const std::string old = R"({"format": 1, "game": "x", "toys": {}})";
+            SDL_SaveFile(datadir::Text(collection::UpgradeFile(game)).c_str(), old.data(), old.size());
+            CHECK(art::Extract(game, art::ReadFrom(disc), {}, art::Upgrades).upgrades &&
+                  !collection::UpgradeIconPath(
+                      game, collection::Upgrades(*collection::Catalogue::Get().Find(9), game, "en").upgrades[0].icon)
+                      .empty());
+        }
         auto size = [](const std::string& path, int& w, int& h) {
             SDL_Surface* surface = path.empty() ? nullptr : SDL_LoadPNG(path.c_str());
             w = surface != nullptr ? surface->w : 0, h = surface != nullptr ? surface->h : 0;
