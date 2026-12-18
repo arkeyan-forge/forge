@@ -103,6 +103,11 @@ int main()
     PortalToys toys(hardware);
     Run run{ toys, {}, {} };
 
+    // The first status report after the reset tells the portal answers.
+    CHECK(!toys.StatusSeen());
+    toys.Pump(run.now);
+    CHECK(toys.StatusSeen());
+
     // Put on: read whole, then told.
     const FigureData spyro = CreateBlankFigure(14);
     const int slot = portal.Place(spyro, {});
@@ -179,6 +184,7 @@ int main()
     for (const PortalToys::Event& event : run.events)
         count += event.kind == Kind::Lifted;
     CHECK(count == 2);
+    CHECK(!toys.StatusSeen());
 
     printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
