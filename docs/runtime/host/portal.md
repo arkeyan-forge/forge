@@ -131,7 +131,8 @@ USB device behind the hidraw node from sysfs (`/sys/class/hidraw/hidrawN/device`
 `bInterfaceNumber` and the device's `busnum`/`devnum`; any `1430:0150` if that fails), opens it, reads the IN endpoint
 from the configuration descriptor and claims the interface with libusb's auto-detach, which takes it from the kernel's
 HID driver: the hidraw node goes away, so from then on the portal's reports are read by libusb from the interrupt IN
-endpoint (`ControlLink::Read`, 1 ms at least: libusb's 0 is forever) and the speaker's PCM stays with the computer.
+endpoint (`ControlLink::Read`, 1 ms at least: libusb's 0 is forever) and the speaker's PCM goes to the interrupt OUT
+endpoint (`ControlLink::WriteInterrupt`, 64 bytes, 20 ms; launcher #773) [?] (no Linux Traptanium portal here).
 Closing releases the interface and libusb gives it back to the kernel. Commands: `21 09 0200 <interface>`, 32 bytes, 500
 ms (`host/portal_hid_control.h`, `ControlLink`). Log: `[portal] hid: usb-control: interface 0 claimed through libusb
 (...)`, then `[portal] hid: wrote 'R' with usb-control`. It needs `/dev/bus/usb` access: the README's `SUBSYSTEM=="usb",
@@ -148,7 +149,11 @@ trap's sound started on a Windows Wii Traptanium portal sent that command and ev
 OUT endpoint that carries the speaker's PCM, even after a reconnect: unanswered, the portal froze (lights on or off, static
 in its speaker). On Windows a portal whose `R` answer names a speaker model never takes a command by `hid-write`. Logged:
 `[portal] hid: '<letter>' went through with <method> after: <each method's error>` (20 lines per open at most), so the
-next log says why SET_REPORT failed.
+next log says why SET_REPORT failed. **A method is proven by the portal's answer to `R`, not by a write that went
+through** (launcher #773): a Linux Wii Traptanium portal (model `02 1B`) takes `hid-write` (its speaker's endpoint) and
+never answers, so the game kept it and showed "portal not found" while the probe found `usb-control`. An `R` unanswered
+for 1 s (`MethodChoice::AnswerMs`, the probe's wait; the portal's unprompted `S` reports do not count) moves the next
+write to the next method: `[portal] hid: no answer to 'R' with hid-write within 1000 ms, trying usb-control`.
 
 **macOS: the Xbox portals through IOKit** (2026-11-09) [?] (no Xbox portal here; the code paths, the log and the device list
 were run). A Mac has no libusb ("USB (Xbox) portals can't be used: libusb-1.0 not found" before), so `portal_usb_mac.cpp`
