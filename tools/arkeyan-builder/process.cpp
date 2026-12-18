@@ -10,6 +10,7 @@
 #include <csignal>
 #include <fcntl.h>
 #include <spawn.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #ifdef __APPLE__
@@ -462,3 +463,17 @@ fs::path PathFromUtf8(const std::string& text) { return fs::path(text); }
 
 std::string Slashes(const fs::path& path) { return path.string(); }
 #endif
+
+bool LowerPriority()
+{
+#ifdef _WIN32
+    // A child created with no priority class flag inherits a below-normal parent's class.
+    return SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS) != 0;
+#else
+    errno = 0;
+    int nice = getpriority(PRIO_PROCESS, 0);
+    if (errno == 0 && nice >= 10) // already lower: raising it back is not ours to do
+        return true;
+    return setpriority(PRIO_PROCESS, 0, 10) == 0;
+#endif
+}

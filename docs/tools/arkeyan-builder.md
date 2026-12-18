@@ -251,6 +251,12 @@ in 1 GB units; a game code file holds one unit while it compiles, the shader cac
 (`shader_cache_literals.h`), at most every unit. Files take their units in their order, largest first, so the shader
 cache waits for its units instead of being overtaken. Up to kit 0.9.10b1 the rule was 2 GB per compiler: a 16 GB PC with 12
 threads compiled with 7 jobs. [V] `ArkeyanBuilderTest` (`TestCompileBudget`).
+The HD textures step alone (`--hd-textures` with no `--out`) takes the same default.
+
+**Priority:** the builder lowers its own CPU priority when it starts (below normal on Windows, nice 10 elsewhere;
+`LowerPriority`, `process.cpp`), and every compiler it starts inherits it. A build still takes every thread on an idle
+machine, but the player's own programs come first: two builds at normal priority left a 16-thread Windows PC nearly
+frozen. `ARKEYAN_BUILD_PRIORITY=normal` keeps the normal priority (benchmarks). [V] `ArkeyanBuilderProcessTest`.
 
 Peak memory per compiler (2026-11-22, measured on a Mac with the players' compilers: llvm-mingw 20260922 and zig 0.17.0,
 clang 22; Apple clang 21; the kit's flags; 315 files of the six games: the 25 largest of each and every 8th of the rest):
