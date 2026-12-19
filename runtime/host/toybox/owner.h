@@ -22,6 +22,14 @@ namespace toybox
         {
             return !online && asked >= 0 && asked <= 3 && (pads[asked] || asked == keyboard) ? asked : -1;
         }
+        // May the player who opened it change the figure on a seat of `seatPlayer` (1 to 4, 0: a shared seat)? Not
+        // another player's while that player has a pad or the keyboard: they are playing it. With one player, or when
+        // it opened by itself, every seat.
+        bool MayChange(int seatPlayer) const
+        {
+            const int other = seatPlayer - 1;
+            return player < 0 || other < 0 || other > 3 || other == player || !(pads[other] || other == keyboard);
+        }
         // Every frame: the players' devices. A player whose pad went away (unplugged; the other pad may now be the
         // first) no longer drives what they opened: the keyboard and the first gamepad take it, as when it opened by
         // itself.

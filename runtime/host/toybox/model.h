@@ -16,6 +16,7 @@
 #include "host/toybox/grid.h"
 #include "host/toybox/look.h"
 #include "host/toybox/nav.h"
+#include "host/toybox/owner.h"
 #include "host/toybox/put_on.h"
 #include "host/toybox/real_copy.h"
 #include "host/toybox/seat_rows.h"
@@ -292,6 +293,7 @@ namespace toybox
         int localPlayers = 2; // players on this computer (game::Adapter::LocalPlayers): Players 3 and 4 get seats
         bool arriving = false; // the game brings a figure in (game::FigureArriving), set every frame
         int askedSeat = -1; // the seat the game's prompt asks for, -1: none; set every frame
+        const Owner* owner = nullptr; // who drives it (toybox.cpp); nullptr: anyone
         int ownSeat = -1; // the opener's Skylander seat: a figure put there closes it (puton::Closes), -1: none
         // A real portal with virtual seats: its toys' seats read-only, the others as on the emulated one.
         bool mixed = false;

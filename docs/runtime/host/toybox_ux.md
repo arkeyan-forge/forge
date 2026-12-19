@@ -390,7 +390,7 @@ figure while player 2 plays, then place another). A swap is lift + place in the 
 ### Remove or replace
 
 - Game: on a seat, A chooses for it, X opens its options (take off, swap players, figure, clear the portal), Delete takes
-  it off. Picking a figure for an occupied seat replaces it; picking the other player's figure swaps the players.
+  it off. Picking a figure for an occupied seat replaces it; picking the other player's figure swaps the players (one player driving it alone; see "Two players").
 - Launcher: the X on a tile, Delete or the pad's X on a focused tile, the tile's right-click menu (Take it off, Choose
   another, Open its sheet), or dragging it off the tile onto the shelf. "Missing figure" for a seat whose dump is gone.
 
@@ -550,6 +550,9 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
   (`host/toybox/owner.h`, `ArkeyanToyboxOwnerTest`). The other player keeps playing (nothing pauses); their shortcuts do
   nothing meanwhile and stay away from the game. With the keyboard as a player, a pad's menu leaves the keys and the
   mouse to the game, and a keyboard's menu leaves the pad to it.
+- **Each player's seats are their own** while the other player has a pad or the keyboard (`Owner::MayChange`): the
+  driver cannot pick, drag, take off or replace the other player's figure ("Player 1 is playing it"), nor swap the
+  players; that seat shows LOCKED. With one player, when it opened by itself, and from the launcher's window, every seat.
 - **Opened by the game** for a player's figure: that player drives it when they have a pad or the keyboard. Online,
   without either, or for a real toy's question: the keyboard and the first gamepad, as with one player.
 - **Button pictures**: the second gamepad's while it drives it (`glyphs::SetMenuPad`); the game's own keep the last
