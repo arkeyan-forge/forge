@@ -471,8 +471,8 @@ Crusher to the end of the rift tunnel ride, then the same with that Crypt Crushe
 - **The character layout** [V]: the first pair (8-16, 36-44) and the extra pair (17-21, 45-49), the same checksums and sequences;
   the library reads and writes a vehicle as a character (`ReadStats`, `WriteStats`). Block 6 gets Swap Force's `01` and four bytes.
 - **First use** (181 s, when the game reads the vehicle): owner, platform `02`, the dates, `0x14 = 1`, `0x16` bit 0, and **0x4E =
-  0x33** (past the nickname's place) in the first area [V] (its meaning [?]); the extra area with **+0x03 = 9** and **+0x06 = 9** [V] (meaning
-  [?]). The play time (0x05) grows while it is driven. Fiesta, a SuperCharger, got the same first-area writes, no extra fields.
+  0x33** (past the nickname's place) in the first area [V]; the extra area with **+0x03 = 9** and **+0x06 = 9** [V]: the
+  mods fitted and owned ("The mods" below). The play time (0x05) grows while it is driven. Fiesta, a SuperCharger, got the same first-area writes, no extra fields.
 - **Gearbits: the extra area's +0x08** [V]: 0 after the first use, then 4, 13, 42, 109, 150 during the ride; with 500 written by our
   tools the game went on from it (518, 524, 539, 576, 630, 670) and the HUD showed **576** at 300 s, the value it wrote at 320 s.
   That is where a character keeps Swap Force's experience: `figures::Gearbits` / `SetGearbits` name it for a vehicle
@@ -486,8 +486,17 @@ Crusher to the end of the rift tunnel ride, then the same with that Crypt Crushe
   tag (play time, dates, sequence 9) keeps `0x0023`. `figures::VehicleShieldLevel` / `VehicleWeaponLevel`; the Toy Box card says
   "Shield 2 · Weapon 1" (`collection::LevelText`), the sheet "Gearbits: N · shield 2/5 · weapon 1/5 · driven <time>" (run `scT2`: the Vehicle 1 list shows "Crypt Crusher, Shield 2 ·
   Weapon 1"; `ArkeyanCollectionTest`). Edit, in the Toy Box and Arkeyan Launcher, changes the two gauges and the gearbits of a
-  vehicle the game used (`collection::EditsVehicle`); its mods are not mapped [?]. The
+  vehicle the game used (`collection::EditsVehicle`), and its mods. The
   owner's 90 SuperChargers dumps are all blank (`ArkeyanFigureTest`): nothing on them to read.
+- **The mods** [V] (2026-12-18: a real Hot Streak read, Sea Shadow copies edited one byte at a time and read back by the
+  game, the garage checked): four of each kind, Performance, Specialty and Horn. **Owned**, a bit per mod: the extra area's
+  +0x03 (Performance; the first use's 9 is mods 1 and 4), +0x06's low half (Specialty; Giants' Wow Pow bit and the other
+  path's three for a character) and the first area's 0x14 low half (Horns; the first use's 1). **Fitted**, the mod's index
+  from 0: 0x4E's low half (Performance), its high half (Specialty; the first use's 0x33 fits mod 4 of both) and 0x4F
+  (Horn). A fitted mod not owned is put back to 0 by the game. `figures::VehicleModsOwned` / `VehicleModFitted`;
+  `FigureStats::vehicleMods` reads 0x4E-0x4F and `WriteStats` writes them for a vehicle only (for a character they are the
+  nickname's last unit). Their names are the collectible trackers' titles (`VehicleMod_<name>_Primary01`,
+  `..._VehicleMods_<name>_Horn01`), their pictures materials of the vehicle's `<archive>_blueprints` file.
 - **Where the game changes them**: the garage of the Academy. The pause menu's My Team shows the vehicle (Blueprint: the mods
   owned per category, Upgrades: the two gauges, Ownership, Reset) but buys nothing there (its only hint is Back; A and a held A
   change no byte, `ArkeyanFigureTest --diff`). A save just after the intro (quest "Talk to Flynn") was used; the garage was not reached,

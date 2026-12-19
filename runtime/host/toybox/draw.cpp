@@ -3226,12 +3226,12 @@ namespace toybox
             {
             case UpgradePath::First: return table.pathNames[0];
             case UpgradePath::Second: return table.pathNames[1];
-            case UpgradePath::Shield: return L("Shield", "Bouclier");
-            case UpgradePath::Weapon: return L("Weapon", "Arme");
             default: break;
             }
             if (const std::string& own = table.groupNames[int(path)]; !own.empty())
-                return own;
+                return own; // a vehicle's: the disc's "Armor", "Weapons"
+            if (path == UpgradePath::Shield || path == UpgradePath::Weapon)
+                return path == UpgradePath::Shield ? L("Shield", "Bouclier") : L("Weapon", "Arme");
             return path == UpgradePath::Basic     ? L("Basic", "De base")
                    : path == UpgradePath::SoulGem ? L("Soul Gem", "Gemme d'âme")
                                                   : std::string("Wow Pow");
@@ -3271,6 +3271,14 @@ namespace toybox
             case Row::BottomUpgrade:
                 return collection::UpgradeName(
                     TableOf(model, item).upgrades[size_t(item.index)].name, model.UpgradeLanguage());
+            case Row::Gauge:
+                return UpgradeGroupTitle(model.stats.table,
+                    item.index == 0 ? collection::UpgradePath::Shield : collection::UpgradePath::Weapon);
+            case Row::ModFitted:
+                return item.index == 0   ? L("Performance mod", "Mod de performance")
+                       : item.index == 1 ? L("Specialty mod", "Mod de spécialité")
+                                         : L("Horn", "Klaxon");
+            case Row::ModUnlocked: return model.stats.table.mods[size_t(item.index)].name;
             default: return {};
             }
         }
@@ -3311,6 +3319,23 @@ namespace toybox
                 return (figures::TrophyVillains(f.stats) >> item.index & 1) != 0
                            ? L("captured: races in Racing", "capturé : court en mode Course")
                            : L("not captured", "pas capturé");
+            case Row::Gauge:
+            {
+                // The level (0-5) and the disc's name for it ("Shield 3").
+                const uint16_t bits = collection::EditorBits(model.stats.table, s);
+                const int shift = item.index * figures::VehicleUpgradeSteps;
+                const int level = std::popcount(unsigned(bits >> shift & 0x1F));
+                std::string value = std::to_string(level) + " / " + std::to_string(figures::VehicleUpgradeSteps);
+                for (const collection::Upgrade& upgrade : model.stats.table.upgrades)
+                    if (level > 0 && upgrade.bit == shift + level - 1 && !upgrade.name.empty())
+                        value += " · " + collection::UpgradeName(upgrade.name, model.UpgradeLanguage());
+                return value;
+            }
+            case Row::ModFitted:
+            {
+                const size_t mod = size_t(item.index * 4 + figures::VehicleModFitted(s, item.index));
+                return mod < model.stats.table.mods.size() ? model.stats.table.mods[mod].name : std::string();
+            }
             case Row::Upgrade:
             case Row::BottomUpgrade:
             {
@@ -3379,6 +3404,8 @@ namespace toybox
             case Row::Gold: return L("Gold", "Or");
             case Row::AllUpgrades: return L("All", "Tout");
             case Row::NoUpgrades: return L("None", "Aucune");
+            case Row::Attack: return CrystalGroupTitle(size_t(item.index));
+            case Row::Mastered: return L("Mastered", "Maîtrisée");
             case Row::Upgrade:
                 for (size_t g = 0; g < figures::CrystalUpgradeGroups.size(); g++)
                 {
@@ -3407,6 +3434,16 @@ namespace toybox
             case Row::Experience: return std::to_string(c.experience) + L(" XP", " XP");
             case Row::Gold: return std::to_string(c.gold);
             case Row::Class: return collection::BattleClassText(c.battleClass, French());
+            case Row::Attack:
+            {
+                // The attack's part name from the disc (Triple Flames...), else its number.
+                const Toy* toy = Catalogue::Get().Find(model.creation.type);
+                const collection::Element element = toy != nullptr ? toy->element : collection::Element::Fire;
+                const int attack = collection::CrystalAttack(c, item.index, element);
+                const std::string name = collection::PartName(
+                    model.game, collection::CrystalAttackPart(c, item.index, element, attack), TextLanguage());
+                return name.empty() ? L("Attack ", "Attaque ") + std::to_string(attack + 1) : name;
+            }
             case Row::Element:
             {
                 const Toy* toy = Catalogue::Get().Find(model.creation.type);
@@ -3494,8 +3531,8 @@ namespace toybox
                     case Row::AllUpgrades:
                     {
                         char count[48];
-                        snprintf(count, sizeof(count), L("%d of %d", "%d sur %d"), std::popcount(unsigned(c.upgrades)),
-                            figures::CrystalUpgradeCount);
+                        snprintf(count, sizeof(count), L("%d of %d", "%d sur %d"),
+                            std::popcount(unsigned(c.upgrades & ~(1u << 10))), figures::CrystalUpgradeCount - 1);
                         y += 8;
                         lines.push_back({ -1, ImVec2(x0, y), ImVec2(x1, y + 30), L("Upgrades", "Améliorations"), count,
                             Look::Text });
@@ -3516,6 +3553,15 @@ namespace toybox
                                 y += 26;
                             }
                         lines.push_back({ i, ImVec2(x0, y), ImVec2(x1, y + 34), {}, {}, 0 });
+                        y += 38;
+                        continue;
+                    case Row::Attack:
+                        y += 6;
+                        lines.push_back({ i, ImVec2(x0, y), ImVec2(x1, y + 32), {}, {}, 0 });
+                        y += 36;
+                        continue;
+                    case Row::Mastered:
+                        lines.push_back({ i, ImVec2(x0 + 24, y), ImVec2(x1, y + 34), {}, {}, 0 });
                         y += 38;
                         continue;
                     default:
@@ -3611,6 +3657,18 @@ namespace toybox
                         hit(ha, hb, [&model, i] { model.FocusCreationRow(i); });
                         continue;
                     }
+                    if (item.row == Row::Mastered)
+                    {
+                        // The chosen attack's mastery (the elemental's mastered form keeps its power id).
+                        const Toy* toy = Catalogue::Get().Find(cs.type);
+                        const collection::Element element = toy != nullptr ? toy->element : collection::Element::Fire;
+                        const int bit = collection::CrystalMasteredBit(
+                            c.battleClass, item.index, collection::CrystalAttack(c, item.index, element));
+                        UpgradeBox(a, b, focused, (c.upgrades >> bit & 1) != 0, false, CreationLabel(item),
+                            figures::CrystalUpgradeGroups[size_t(item.index)].price, {});
+                        hit(ha, hb, [&model, i] { model.FocusCreationRow(i); });
+                        continue;
+                    }
                     FocusBox(a, b, focused, 10, Look::Raised);
                     const bool arrows = focused && item.row != Row::Name;
                     TextMiddle(g_bold, 15, a.x + 16, cy, Look::TextSoft, CreationLabel(item));
@@ -3654,9 +3712,10 @@ namespace toybox
                                              "Vierge : faites sa création dans Avancé, Enregistrer l'écrit")
                 : focused == Row::Tab  ? L("A or left / right: the other tab", "A ou gauche / droite : l'autre onglet")
                 : focused == Row::Name ? L("A: type the name", "A : saisir le nom")
-                : focused == Row::Upgrade ? L("A: buy / give back", "A : acheter / rendre")
-                : focused == Row::AllUpgrades || focused == Row::NoUpgrades
-                    ? L("A: change", "A : changer")
+                : focused == Row::Upgrade || focused == Row::Mastered ? L("A: buy / give back", "A : acheter / rendre")
+                : focused == Row::AllUpgrades || focused == Row::NoUpgrades ? L("A: change", "A : changer")
+                : focused == Row::Attack
+                    ? L("Left / right: the attack", "Gauche / droite : l'attaque")
                     : L("Left / right: change · LB / RB or Shift: by 10 · in the game's order",
                           "Gauche / droite : changer · LB / RB ou Maj : par 10 · dans l'ordre du jeu"));
         }
@@ -3757,6 +3816,24 @@ namespace toybox
                         y += h + 4;
                         continue;
                     }
+                    if (item.row == Row::ModFitted)
+                    {
+                        if (item.index == 0)
+                        {
+                            y += 8;
+                            lines.push_back(
+                                { -1, ImVec2(x0, y), ImVec2(x1, y + 30), L("Mods", "Mods"), {}, Look::Text });
+                            y += 34;
+                        }
+                        else
+                            y += 6;
+                    }
+                    if (item.row == Row::ModUnlocked)
+                    {
+                        lines.push_back({ i, ImVec2(x0 + 24, y), ImVec2(x1, y + 34), {}, {}, 0 });
+                        y += 38;
+                        continue;
+                    }
                     lines.push_back({ i, ImVec2(x0, y), ImVec2(x1, y + 32), {}, {}, 0 });
                     y += 38;
                 }
@@ -3824,9 +3901,20 @@ namespace toybox
                         hit();
                         continue;
                     }
+                    if (item.row == Row::ModUnlocked)
+                    {
+                        // Ticked once unlocked; the fitted one says so (it stays unlocked).
+                        const int kind = item.index / 4, mod = item.index % 4;
+                        const bool fitted = mod == figures::VehicleModFitted(st.stats, kind);
+                        UpgradeBox(a, b, focused, (figures::VehicleModsOwned(st.stats, kind) >> mod & 1) != 0, false,
+                            StatLabel(model, item) + (fitted ? L(" · fitted", " · équipé") : ""), 0, {});
+                        hit();
+                        continue;
+                    }
                     FocusBox(a, b, focused, 10, Look::Raised);
                     const bool arrows =
-                        focused && (stats_rows::Typed(item.row) || item.row == Row::Hat || item.row == Row::Villain);
+                        focused && (stats_rows::Typed(item.row) || item.row == Row::Hat || item.row == Row::Villain ||
+                                       item.row == Row::Gauge || item.row == Row::ModFitted);
                     std::string value = StatValue(model, item);
                     uint32_t valueInk = Look::Text;
                     if (value.empty())
@@ -3890,6 +3978,10 @@ namespace toybox
                           "A : choisir parmi les chapeaux · Gauche / droite : changer")
                 : focused == Row::Upgrade || focused == Row::BottomUpgrade
                     ? L("A: buy / give back", "A : acheter / rendre")
+                : focused == Row::ModUnlocked ? L("A: unlock / lock", "A : débloquer / verrouiller")
+                : focused == Row::Gauge       ? L("Left / right: the level", "Gauche / droite : le niveau")
+                : focused == Row::ModFitted
+                    ? L("Left / right: the fitted mod (unlocks it)", "Gauche / droite : le mod équipé (le débloque)")
                 : focused == Row::Villain ? L("A: choose from the villains · Left / right: change",
                                                 "A : choisir parmi les méchants · Gauche / droite : changer")
                                           : L("A: change", "A : changer"));

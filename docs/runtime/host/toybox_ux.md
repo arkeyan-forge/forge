@@ -155,7 +155,11 @@ on the rail ([gamemenu.md](gamemenu.md)); LB / RB stay the seats here.
   under its title (the game's word when the disc has one; a path the chosen one rules out is dim, not in SuperChargers
   and Imaginators, which keep both), each upgrade a box ticked once bought, its name, its price at the right and its
   description under it, from `collection::Upgrades` in the running game's own texts and language
-  (`Model::UpgradeLanguage`); a vehicle shows its shield's and weapon's five levels. A buys or gives back. The figure sheet shows a name once and no "Last played" for a
+  (`Model::UpgradeLanguage`). A buys or gives back. A vehicle has two rows for its shield and weapon (left / right:
+  the level 0-5, with the disc's name for it), then its Mods: per kind (Performance, Specialty, Horn) a row whose left /
+  right fits a mod (and unlocks it), and the kind's four mods, each a box ticked once unlocked (A; the fitted one stays
+  unlocked). A made crystal has, per kind of attack, a row whose left / right picks the attack (its part name from the
+  disc), a Mastered box under it (`collection::SetCrystalMastered`), then the Soul Gem. The figure sheet shows a name once and no "Last played" for a
   figure the game never wrote.
   Texts follow the same short-text rules as the launcher (one short help line, no path in running text, none when the
   label says it); the Add screen has no help paragraph, the Edit sheet no backup note (the upgrades block waits for its

@@ -26,6 +26,9 @@ namespace toybox::stats_rows
         NoUpgrades, // ...and None, beside it
         Upgrade, // the top's (or the figure's) upgrade `index`
         BottomUpgrade, // a swapper's bottom's upgrade `index`
+        Gauge, // a vehicle's shield (`index` 0) or weapon (1) level, 0-5
+        ModFitted, // a vehicle's fitted mod of kind `index` (figures::VehicleModFitted)
+        ModUnlocked, // ...and mod `index` (kind * 4 + mod) unlocked or not (figures::VehicleModsOwned)
         Cancel,
         Save,
     };
@@ -47,6 +50,8 @@ namespace toybox::stats_rows
         int captured = 0; // a racing trophy's villains
         // The upgrades by their index in the table, in the order shown (group by group).
         std::vector<int> upgrades{}, bottomUpgrades{};
+        bool gauges = false; // a vehicle: its upgrades as two levels instead
+        bool mods = false; // ...and its mods (collection::UpgradeTable::mods read from the disc)
     };
 
     inline std::vector<Item> Rows(const Shape& shape)
@@ -64,10 +69,18 @@ namespace toybox::stats_rows
         for (int i = 0; i < shape.captured; i++)
             rows.push_back({ Row::Captured, i });
         // Each block led by All and None, as the launcher's.
-        if (!shape.upgrades.empty())
+        if (!shape.upgrades.empty() || shape.gauges)
             rows.insert(rows.end(), { { Row::AllUpgrades, 0 }, { Row::NoUpgrades, 0 } });
+        if (shape.gauges)
+            rows.insert(rows.end(), { { Row::Gauge, 0 }, { Row::Gauge, 1 } });
         for (int i : shape.upgrades)
             rows.push_back({ Row::Upgrade, i });
+        for (int kind = 0; shape.mods && kind < 3; kind++)
+        {
+            rows.push_back({ Row::ModFitted, kind });
+            for (int i = 0; i < 4; i++)
+                rows.push_back({ Row::ModUnlocked, kind * 4 + i });
+        }
         if (!shape.bottomUpgrades.empty())
             rows.insert(rows.end(), { { Row::AllUpgrades, 1 }, { Row::NoUpgrades, 1 } });
         for (int i : shape.bottomUpgrades)

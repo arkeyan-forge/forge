@@ -633,6 +633,18 @@ namespace
         figures::SetNicknameUtf8(again, "Racer");
         figures::WriteStats(tag, again);
         CHECK(figures::ReadStats(tag, stats) == figures::AreaState::Valid && figures::NicknameUtf8(stats) == "Racer");
+        // Its mods: owned bits and fitted indexes where a real Sea Shadow keeps them (0x14, 0x4E-0x4F, extra +0x03, +0x06).
+        CHECK(stats.vehicleMods == 0x0033 && figures::VehicleModFitted(stats, 1) == 3);
+        figures::SetVehicleModsOwned(stats, 0, 0x0F);
+        figures::SetVehicleModsOwned(stats, 1, 0x0B);
+        figures::SetVehicleModsOwned(stats, 2, 0x0F);
+        figures::SetVehicleModFitted(stats, 2, 2);
+        figures::WriteStats(tag, stats);
+        after = figures::Decrypt(tag);
+        CHECK(after[12 * 16 + 14] == 0x33 && after[12 * 16 + 15] == 0x02 && after[9 * 16 + 4] == 0x0F);
+        CHECK(after[17 * 16 + 3] == 0x0F && after[17 * 16 + 6] == 0x0B);
+        CHECK(figures::ReadStats(tag, again) == figures::AreaState::Valid && figures::VehicleModFitted(again, 2) == 2 &&
+              figures::VehicleModsOwned(again, 1) == 0x0B && figures::NicknameUtf8(again) == "Racer");
 
         // A racing trophy's captured villains: the first area's 0x14, bits 0-3, both copies, the byte's high bits kept.
         FigureData trophy = figures::CreateFigure(3500);
