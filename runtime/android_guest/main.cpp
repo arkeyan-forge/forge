@@ -155,10 +155,10 @@ int main(int argc, char** argv)
     SetAssets(argv[3]);
     SetRoot(argv[4]);
     MapFile(std::string("/sdcard/Android/obb/") + game::Package + "/" + obb.filename().string(), obb);
-    // The processor the game's libraries ask about: no NEON, so that they keep to the plain floating-point code.
+    // The processor the game's libraries ask about. Without NEON, FMOD's stereo mixer skips nearly every sample.
     fs::create_directories(HostPath("/proc"));
     std::ofstream(HostPath("/proc/cpuinfo"), std::ios::binary)
-        << "Processor\t: ARMv7 Processor rev 0 (v7l)\nFeatures\t: swp half thumb fastmult vfp edsp vfpv3 vfpv3d16\n"
+        << "Processor\t: ARMv7 Processor rev 0 (v7l)\nFeatures\t: swp half thumb fastmult vfp edsp neon vfpv3\n"
            "CPU implementer\t: 0x41\nCPU architecture: 7\nCPU variant\t: 0x1\nCPU part\t: 0xc08\nCPU revision\t: 0\n";
     StartProcess(argv[1]);
     PlatformInstallFaultHandler(OnFault);

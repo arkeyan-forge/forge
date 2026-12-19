@@ -172,6 +172,22 @@ namespace android
         else
             Return(ctx, std::apply(function, std::move(values)));
     }
+
+    // ---- The tables of functions a C interface gives
+    template <auto Function>
+    void Entry(ArmContext& __restrict ctx, uint8_t*)
+    {
+        Bridge(ctx, +Function);
+    }
+    // A pointer to a pointer to the table, which `fill` writes.
+    template <typename Fill>
+    uint32_t MakeTable(uint32_t entries, const Fill& fill)
+    {
+        const uint32_t table = AllocateZeroed(entries * 4), pointer = AllocateZeroed(4);
+        *Host<uint32_t>(pointer) = table;
+        fill(Host<uint32_t>(table));
+        return pointer;
+    }
 }
 
 // ANDROID_IMPORT(strlen, [](const char* text) { ... }): the system function the game imports under that name.

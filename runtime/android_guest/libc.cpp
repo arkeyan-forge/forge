@@ -1,6 +1,7 @@
 // Android's C library (bionic), as far as games import it: strings, numbers, memory, time, and GCC's helpers. The
 // files are in files.cpp, the threads in threads.cpp.
 #include "guest.h"
+#include "opensl.h"
 #include "guest_stdio.h"
 #include <algorithm>
 #include <chrono>
@@ -376,13 +377,21 @@ ANDROID_IMPORT(_exit, [](int code) {
     fflush(nullptr);
     std::_Exit(code);
 })
+namespace
+{
+    constexpr uint32_t SoundLibrary = 1; // the one handle
+}
 ANDROID_IMPORT(dlopen, [](const char* name, int) {
+    if (name != nullptr && strcmp(name, opensl::Library) == 0)
+        return SoundLibrary;
     Log("dlopen(%s)", name != nullptr ? name : "itself");
-    return 0;
+    return 0u;
 })
-ANDROID_IMPORT(dlsym, [](uint32_t, const char* name) {
-    Log("dlsym(%s)", name);
-    return 0;
+ANDROID_IMPORT(dlsym, [](uint32_t library, const char* name) {
+    const uint32_t symbol = library == SoundLibrary ? opensl::Symbol(name) : 0;
+    if (symbol == 0)
+        Log("dlsym(%s)", name);
+    return symbol;
 })
 ANDROID_IMPORT(dlclose, [](uint32_t) { return 0; })
 ANDROID_IMPORT(dladdr, []() { return 0; })
