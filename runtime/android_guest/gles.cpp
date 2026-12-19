@@ -1,0 +1,168 @@
+// OpenGL ES 2: the game's calls go to the machine's driver. What needs care is what holds guest addresses, and what a
+// desktop driver does not know.
+#include "etc1.h"
+#include "guest.h"
+#include "window.h"
+#define GL_GLEXT_PROTOTYPES 1
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_opengles2.h>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <string_view>
+#include <vector>
+
+using namespace android;
+
+// clang-format off
+// Called with the guest's own arguments.
+#define GL_FORWARDED(X) \
+    X(glActiveTexture) X(glAttachShader) X(glBindAttribLocation) X(glBindFramebuffer) X(glBindRenderbuffer) \
+    X(glBindTexture) X(glBlendEquation) X(glBlendFunc) X(glCheckFramebufferStatus) X(glClear) X(glClearColor) \
+    X(glClearDepthf) X(glClearStencil) X(glColorMask) X(glCompileShader) X(glCopyTexSubImage2D) X(glCreateProgram) \
+    X(glCreateShader) X(glCullFace) X(glDeleteBuffers) X(glDeleteFramebuffers) X(glDeleteProgram) \
+    X(glDeleteRenderbuffers) X(glDeleteShader) X(glDeleteTextures) X(glDepthFunc) X(glDepthMask) X(glDepthRangef) \
+    X(glDisable) X(glDisableVertexAttribArray) X(glDrawArrays) X(glEnable) X(glEnableVertexAttribArray) X(glFinish) \
+    X(glFramebufferRenderbuffer) X(glFramebufferTexture2D) X(glGenBuffers) X(glGenFramebuffers) \
+    X(glGenRenderbuffers) X(glGenTextures) X(glGetActiveAttrib) X(glGetActiveUniform) X(glGetAttribLocation) \
+    X(glGetError) X(glGetIntegerv) X(glGetProgramInfoLog) X(glGetProgramiv) X(glGetShaderInfoLog) X(glGetShaderiv) \
+    X(glGetUniformLocation) X(glLinkProgram) X(glPixelStorei) X(glPolygonOffset) X(glReadPixels) \
+    X(glRenderbufferStorage) X(glScissor) X(glStencilFunc) X(glStencilMask) X(glStencilOp) X(glTexParameteri) \
+    X(glUniform1fv) X(glUniform1iv) X(glUniform2fv) X(glUniform2iv) X(glUniform3fv) X(glUniform3iv) X(glUniform4fv) \
+    X(glUniform4iv) X(glUniformMatrix2fv) X(glUniformMatrix3fv) X(glUniformMatrix4fv) X(glUseProgram) X(glViewport)
+// Called by the functions below.
+#define GL_WRAPPED(X) \
+    X(glBindBuffer) X(glBufferData) X(glBufferSubData) X(glDrawElements) X(glGetString) X(glShaderSource) \
+    X(glTexImage2D) X(glVertexAttribPointer)
+// clang-format on
+
+namespace
+{
+    namespace driver
+    {
+#define GL_DECLARE(name) decltype(&::name) name;
+        GL_FORWARDED(GL_DECLARE)
+        GL_WRAPPED(GL_DECLARE)
+#undef GL_DECLARE
+    }
+    bool g_desktop; // an OpenGL 4.1 core context rather than an ES one
+    // The buffers bound: their "pointers" are offsets. The game has one context, used by one thread at a time.
+    uint32_t g_arrayBuffer, g_elementBuffer;
+
+    const void* Pointer(uint32_t buffer, uint32_t value)
+    {
+        return buffer != 0 ? reinterpret_cast<const void*>(uintptr_t(value)) : Host<const void>(value);
+    }
+}
+
+namespace android
+{
+    void LoadGl(bool desktop)
+    {
+        g_desktop = desktop;
+        std::string missing;
+#define GL_LOAD(name)                                                                                                  \
+    driver::name = reinterpret_cast<decltype(&::name)>(SDL_GL_GetProcAddress(#name));                                  \
+    if (driver::name == nullptr)                                                                                       \
+        missing += " " #name;
+        GL_FORWARDED(GL_LOAD)
+        GL_WRAPPED(GL_LOAD)
+#undef GL_LOAD
+        if (!missing.empty())
+        {
+            fprintf(stderr, "the graphics driver has no%s\n", missing.c_str());
+            std::_Exit(1);
+        }
+        Log("%s, %s", reinterpret_cast<const char*>(driver::glGetString(GL_RENDERER)),
+            reinterpret_cast<const char*>(driver::glGetString(GL_VERSION)));
+        if (!desktop)
+            return;
+        // A core context draws nothing without a vertex array; ES has one by default.
+        using GenVertexArrays = void(GL_APIENTRY*)(GLsizei, GLuint*);
+        using BindVertexArray = void(GL_APIENTRY*)(GLuint);
+        GLuint name = 0;
+        reinterpret_cast<GenVertexArrays>(SDL_GL_GetProcAddress("glGenVertexArrays"))(1, &name);
+        reinterpret_cast<BindVertexArray>(SDL_GL_GetProcAddress("glBindVertexArray"))(name);
+    }
+}
+
+#define GL_FORWARD(name)                                                                                               \
+    ARM_FUNC(imp_##name) { Bridge(ctx, driver::name); }
+GL_FORWARDED(GL_FORWARD)
+
+ANDROID_IMPORT(glGetString, [](uint32_t name) {
+    // The same answers on every machine: the game picks its textures and its code paths from them.
+    static const uint32_t vendor = CopyString("Arkeyan"), version = CopyString("OpenGL ES 2.0"),
+                          language = CopyString("OpenGL ES GLSL ES 1.00"),
+                          extensions = CopyString("GL_OES_compressed_ETC1_RGB8_texture GL_OES_depth24 "
+                                                  "GL_OES_packed_depth_stencil GL_OES_rgb8_rgba8 GL_OES_texture_npot ");
+    switch (name)
+    {
+    case GL_VERSION: return version;
+    case GL_SHADING_LANGUAGE_VERSION: return language;
+    case GL_EXTENSIONS: return extensions;
+    default: return vendor;
+    }
+})
+ANDROID_IMPORT(glBindBuffer, [](uint32_t target, uint32_t buffer) {
+    (target == GL_ELEMENT_ARRAY_BUFFER ? g_elementBuffer : g_arrayBuffer) = buffer;
+    driver::glBindBuffer(target, buffer);
+})
+ANDROID_IMPORT(glBufferData, [](uint32_t target, uint32_t size, const void* data, uint32_t usage) {
+    driver::glBufferData(target, GLsizeiptr(size), data, usage);
+})
+ANDROID_IMPORT(glBufferSubData, [](uint32_t target, uint32_t offset, uint32_t size, const void* data) {
+    driver::glBufferSubData(target, GLintptr(offset), GLsizeiptr(size), data);
+})
+ANDROID_IMPORT(glDrawElements, [](uint32_t mode, int32_t count, uint32_t type, uint32_t indices) {
+    driver::glDrawElements(mode, count, type, Pointer(g_elementBuffer, indices));
+})
+ANDROID_IMPORT(glVertexAttribPointer, [](uint32_t index, int32_t size, uint32_t type, uint32_t normalized,
+                                          int32_t stride, uint32_t pointer) {
+    driver::glVertexAttribPointer(index, size, type, GLboolean(normalized), stride, Pointer(g_arrayBuffer, pointer));
+})
+ANDROID_IMPORT(glShaderSource, [](uint32_t shader, int32_t count, const uint32_t* strings, const int32_t* lengths) {
+    std::string text;
+    for (int32_t i = 0; i < count; i++)
+    {
+        const std::string_view whole =
+            Host<const char>(strings[i]); // a length may count the final 0, refused by drivers
+        text += lengths != nullptr && lengths[i] >= 0 ? whole.substr(0, size_t(lengths[i])) : whole;
+    }
+    if (text.find("#version") == std::string::npos)
+        text.insert(0, "#version 100\n"); // ES's default, not a desktop driver's
+    const char* source = text.c_str();
+    driver::glShaderSource(shader, 1, &source, nullptr);
+})
+ANDROID_IMPORT(glTexImage2D, [](uint32_t target, int32_t level, int32_t internalFormat, int32_t width, int32_t height,
+                                 int32_t border, uint32_t format, uint32_t type, const void* pixels) {
+    // A core context dropped the luminance formats: red and green channels, read back as the same four.
+    constexpr GLenum Red = 0x1903, Green = 0x1904, Rg = 0x8227, R8 = 0x8229, Rg8 = 0x822B, Swizzle = 0x8E42;
+    if (g_desktop && (format == GL_LUMINANCE || format == GL_LUMINANCE_ALPHA || format == GL_ALPHA))
+    {
+        const bool two = format == GL_LUMINANCE_ALPHA;
+        const GLenum colour = format == GL_ALPHA ? GLenum(GL_ZERO) : Red;
+        const GLenum alpha = format == GL_ALPHA ? Red : two ? Green : GLenum(GL_ONE);
+        const GLenum bound = target == GL_TEXTURE_2D ? GL_TEXTURE_2D : GL_TEXTURE_CUBE_MAP;
+        for (GLenum channel = 0; channel < 4; channel++)
+            driver::glTexParameteri(bound, Swizzle + channel, GLint(channel < 3 ? colour : alpha));
+        internalFormat = GLint(two ? Rg8 : R8);
+        format = two ? Rg : Red;
+    }
+    driver::glTexImage2D(target, level, internalFormat, width, height, border, format, type, pixels);
+})
+// shortcut: ETC1 is decoded at loading, at eight times the memory, so that every driver shows the same; give a driver
+// that knows it the blocks (ETC2's RGB8 reads them) if memory runs short.
+ANDROID_IMPORT(glCompressedTexImage2D, [](uint32_t target, int32_t level, uint32_t format, uint32_t width,
+                                           uint32_t height, int32_t, uint32_t size, const uint8_t* data) {
+    std::vector<uint8_t> pixels;
+    if (format == GL_ETC1_RGB8_OES && data != nullptr)
+        pixels = DecodeEtc1(data, size, width, height);
+    if (pixels.empty())
+    {
+        Log("a compressed texture is not read: format %X, %ux%u, %u bytes", format, width, height, size);
+        return;
+    }
+    driver::glTexImage2D(
+        target, level, GL_RGBA, GLsizei(width), GLsizei(height), 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+})
