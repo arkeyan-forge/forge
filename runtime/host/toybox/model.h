@@ -178,7 +178,9 @@ namespace toybox
     struct WheelState
     {
         int seat = 0; // index in Model::seats
-        std::vector<collection::WheelPlace> places; // 8
+        int page = 0; // 0 to collection::WheelPages - 1
+        bool paged = false; // a page past the first holds a figure: the page dots and their hint show
+        std::vector<collection::WheelPlace> places; // 8, of `page`
         std::vector<int> figures; // per place: index in Model::figures, -1 empty
         int aimed = -1; // -1: the centre (cancel)
         uint64_t pinHoldStart = 0;
@@ -345,7 +347,7 @@ namespace toybox
         bool figureSeats = false; // ...or Put on the portal's places (sheet::Places)
         bool figureDetails = false; // ...and the technical details (Details)
         uint8_t trapPick = 0; // a trap's Villain row: the villain chosen before A puts it in (0: the one it holds)
-        int pinPlace = 0;
+        int pinPlace = 0, pinPage = 0;
         int backup = 0;
         std::vector<std::string> backups;
         StatsState stats;
@@ -492,6 +494,7 @@ namespace toybox
             const collection::Figure& f) const; // a player seat of this game reads it: it can be on the wheel
         void ConfirmWheel(); // swaps to the aimed figure (or cancels) and closes
         void WheelSeat(int step); // LB/RB: the next seat with a wheel
+        void WheelPage(int step); // LT/RT: the seat's next page
         void WheelList(); // Y: the full list for that seat
         void PinFromWheel(uint64_t now, bool held); // X held on a place
 

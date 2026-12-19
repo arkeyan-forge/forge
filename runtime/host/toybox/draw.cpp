@@ -1064,6 +1064,7 @@ namespace toybox
             switch (button)
             {
             case 'L': return which == 0 ? (ps ? "L1" : nintendo ? "L" : "LB") : (ps ? "R1" : nintendo ? "R" : "RB");
+            case 'T': return which == 0 ? (ps ? "L2" : nintendo ? "ZL" : "LT") : (ps ? "R2" : nintendo ? "ZR" : "RT");
             case 'V':
                 return style == glyphs::Style::Xbox360        ? "Back"
                        : style == glyphs::Style::PlayStation3 ? "Select"
@@ -1107,12 +1108,14 @@ namespace toybox
             if (GamePictures())
             {
                 using glyphs::Glyph;
-                if (button == 'L')
+                if (button == 'L' || button == 'T')
                 {
                     if (draw)
                     {
-                        GlyphPicture(Glyph::LeftBumper, ImVec2(x, centerY - 11), 36, 22);
-                        GlyphPicture(Glyph::RightBumper, ImVec2(x + 40, centerY - 11), 36, 22);
+                        GlyphPicture(
+                            button == 'L' ? Glyph::LeftBumper : Glyph::LeftTrigger, ImVec2(x, centerY - 11), 36, 22);
+                        GlyphPicture(button == 'L' ? Glyph::RightBumper : Glyph::RightTrigger,
+                            ImVec2(x + 40, centerY - 11), 36, 22);
                     }
                     return 76;
                 }
@@ -1137,6 +1140,7 @@ namespace toybox
                                         : button == 'X' ? "F2"
                                         : button == 'Y' ? "F3"
                                         : button == 'L' ? "PgUp PgDn"
+                                        : button == 'T' ? "Home End"
                                         : button == 'V' ? ToyboxWheelKeyName()
                                         : button == 'F' ? "F4"
                                                         : "Enter";
@@ -1145,14 +1149,14 @@ namespace toybox
                     KeyCap(ImVec2(x, centerY - 13), 26, 12, key);
                 return width;
             }
-            if (button == 'L')
+            if (button == 'L' || button == 'T')
             {
-                float first = std::max(Measure(g_black, 12, PadWord('L', 0)).x + 16, 26.0f);
-                float second = std::max(Measure(g_black, 12, PadWord('L', 1)).x + 16, 26.0f);
+                float first = std::max(Measure(g_black, 12, PadWord(button, 0)).x + 16, 26.0f);
+                float second = std::max(Measure(g_black, 12, PadWord(button, 1)).x + 16, 26.0f);
                 if (draw)
                 {
-                    KeyCap(ImVec2(x, centerY - 13), 26, 12, PadWord('L', 0));
-                    KeyCap(ImVec2(x + first + 4, centerY - 13), 26, 12, PadWord('L', 1));
+                    KeyCap(ImVec2(x, centerY - 13), 26, 12, PadWord(button, 0));
+                    KeyCap(ImVec2(x + first + 4, centerY - 13), 26, 12, PadWord(button, 1));
                 }
                 return first + 4 + second;
             }
@@ -3135,8 +3139,11 @@ namespace toybox
             Text(g_bold, 14, ImVec2(min.x + 24, min.y + 60), Look::TextDim,
                 std::string(L("Pick a place for the wheel of ", "Choisissez une place sur la roue du ")) +
                     model.SeatLabel(playerSeat) + ":");
-            std::vector<WheelPlace> places = GetWheel(model.game, model.seats[playerSeat].seat.id);
+            std::vector<WheelPlace> places = GetWheel(model.game, model.seats[playerSeat].seat.id, model.pinPage);
             places.resize(Model::WheelPlaces);
+            char page[48];
+            snprintf(page, sizeof(page), L("Page %d of %d", "Page %d sur %d"), model.pinPage + 1, WheelPages);
+            Text(g_black, 14, ImVec2(max.x - 24 - Measure(g_black, 14, page).x, min.y + 26), Look::TextDim, page);
             ImVec2 center((min.x + max.x) / 2, min.y + 290);
             for (int i = 0; i < Model::WheelPlaces; i++)
             {
@@ -3163,7 +3170,8 @@ namespace toybox
                 });
             }
             FigurePortrait(model.figures[model.figure], center, 90);
-            Footer({ { 'A', L("Pin here", "Épingler ici") }, { 'B', L("Back", "Retour") } });
+            Footer(
+                { { 'A', L("Pin here", "Épingler ici") }, { 'L', L("Page", "Page") }, { 'B', L("Back", "Retour") } });
         }
 
         void DrawBackups(Model& model)
@@ -5234,11 +5242,24 @@ namespace toybox
             TextCentered(g_bold, 12, ImVec2(WheelCenter().x, WheelCenter().y + 96), Look::TextDim,
                 L("release here: cancel", "relâcher ici : annuler"));
             (void)s;
+            // The page dots, once a page past the first holds a figure; a dot is a button for a pointer.
+            if (w.paged)
+            {
+                for (int i = 0; i < WheelPages; i++)
+                {
+                    ImVec2 at(WheelCenter().x + (i - (WheelPages - 1) / 2.0f) * 22, WheelCenter().y + 118);
+                    Disc(at, 12, i == w.page ? Look::Gold : Look::Control, 1.0f);
+                    AddHit(ImVec2(at.x - 10, at.y - 10), ImVec2(at.x + 10, at.y + 10),
+                        [&model, i] { model.WheelPage(i - model.wheel.page); });
+                }
+            }
             // Hints under the wheel.
             float y = CanvasHeight() - 44;
             std::vector<HintItem> hints = { { 'A', L("Swap", "Changer") }, { 'Y', L("All", "Tout") },
                 { 'L', L("Other seat", "Autre place") }, { 'X', L("hold: pin here", "maintenir : épingler ici") },
                 { 'B', L("Cancel", "Annuler") } };
+            if (w.paged)
+                hints.insert(hints.begin() + 3, { 'T', L("Page", "Page") });
             float width = 0;
             for (const HintItem& hint : hints)
                 width += HintButton(hint.button, 0, 0, false) + 6 + Measure(g_bold, 14, hint.text).x + 20;

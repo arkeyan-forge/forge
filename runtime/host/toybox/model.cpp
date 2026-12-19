@@ -3138,6 +3138,7 @@ namespace toybox
             if (!collection::OnWheel(game, f.file))
             {
                 pinPlace = 0;
+                pinPage = 0;
                 screen = Screen::Pin;
             }
             else if (collection::SetOnWheel(game, f.file, false))
@@ -3494,10 +3495,12 @@ namespace toybox
         case Command::Up: pinPlace = (pinPlace + WheelPlaces - 1) % WheelPlaces; break;
         case Command::Right:
         case Command::Down: pinPlace = (pinPlace + 1) % WheelPlaces; break;
+        case Command::PreviousSection: pinPage = (pinPage + collection::WheelPages - 1) % collection::WheelPages; break;
+        case Command::NextSection: pinPage = (pinPage + 1) % collection::WheelPages; break;
         case Command::Accept:
         {
             int playerSeat = PlayerSeat(seats[seat]) ? seat : 0;
-            std::vector<WheelPlace> places = GetWheel(game, seats[playerSeat].seat.id);
+            std::vector<WheelPlace> places = GetWheel(game, seats[playerSeat].seat.id, pinPage);
             std::string file = figures[figure].file;
             for (WheelPlace& place : places)
             {
@@ -3505,11 +3508,11 @@ namespace toybox
                     place = {};
             }
             places[pinPlace] = { file, true };
-            SetWheel(game, seats[playerSeat].seat.id, places);
-            char text[96];
+            SetWheel(game, seats[playerSeat].seat.id, places, pinPage);
+            char text[128];
             snprintf(text, sizeof(text),
-                L("Pinned to place %d of %s's wheel", "Épinglée à la place %d de la roue du %s"), pinPlace + 1,
-                SeatLabel(playerSeat).c_str());
+                L("Pinned to place %d, page %d of %s's wheel", "Épinglée à la place %d, page %d de la roue du %s"),
+                pinPlace + 1, pinPage + 1, SeatLabel(playerSeat).c_str());
             Toast(text);
             screen = Screen::Figure;
             break;
@@ -4979,9 +4982,16 @@ namespace toybox
                     break;
                 }
         const SeatState& s = seats[wheel.seat];
-        wheel.places = GetWheel(game, s.seat.id);
+        wheel.page = GetWheelPage(game, s.seat.id);
+        wheel.places = GetWheel(game, s.seat.id, wheel.page);
         wheel.places.resize(WheelPlaces);
-        // Places keep their figure; empty ones (and figures gone) fill from this game's recents for the seat.
+        for (int page = 1; page < collection::WheelPages && !wheel.paged; page++)
+        {
+            for (const WheelPlace& place : GetWheel(game, s.seat.id, page))
+                wheel.paged = wheel.paged || !place.file.empty();
+        }
+        // Places keep their figure; empty ones (and figures gone) on the first page fill from this game's recents for
+        // the seat. The other pages hold only what the player pinned.
         bool changed = false;
         for (WheelPlace& place : wheel.places)
         {
@@ -4992,7 +5002,7 @@ namespace toybox
             }
         }
         const std::vector<std::string> skipped = GetWheelSkipped(game, s.seat.id);
-        for (const std::string& path : Recent(game, 32))
+        for (const std::string& path : wheel.page == 0 ? Recent(game, 32) : std::vector<std::string>())
         {
             int index = FindFigure(path);
             if (index >= 0 && figures[index].IsSwapBottom() && !figures[index].partner.empty())
@@ -5011,14 +5021,14 @@ namespace toybox
             changed = true;
         }
         if (changed)
-            SetWheel(game, s.seat.id, wheel.places);
+            SetWheel(game, s.seat.id, wheel.places, wheel.page);
         for (const WheelPlace& place : wheel.places)
             wheel.figures.push_back(place.file.empty() ? -1 : FindFigure(collection::PathOf(place.file)));
         wheel.aimed = -1;
         screen = Screen::Wheel;
         open = true;
         dialogs.clear();
-        fprintf(stderr, "[toybox] wheel for %s\n", SeatTag(wheel.seat).c_str());
+        fprintf(stderr, "[toybox] wheel for %s, page %d\n", SeatTag(wheel.seat).c_str(), wheel.page + 1);
         m_dirty = true;
     }
 
@@ -5054,6 +5064,13 @@ namespace toybox
     {
         int next = (wheel.seat + step + int(seats.size())) % int(seats.size());
         OpenWheel(next);
+    }
+
+    void Model::WheelPage(int step)
+    {
+        const int pages = collection::WheelPages;
+        SetWheelPage(game, seats[wheel.seat].seat.id, (wheel.page + step + pages) % pages);
+        OpenWheel(wheel.seat);
     }
 
     void Model::WheelList()
@@ -5093,7 +5110,8 @@ namespace toybox
                 place = {};
         }
         wheel.places[wheel.aimed] = { figures[current].file, true };
-        SetWheel(game, s.seat.id, wheel.places);
+        SetWheel(game, s.seat.id, wheel.places, wheel.page);
+        wheel.paged = wheel.paged || wheel.page > 0;
         for (size_t i = 0; i < wheel.places.size(); i++)
             wheel.figures[i] = wheel.places[i].file.empty() ? -1 : FindFigure(collection::PathOf(wheel.places[i].file));
         char text[96];

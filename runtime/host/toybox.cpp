@@ -88,6 +88,7 @@ namespace
         toybox::WheelStick wheelStick; // the pad's stick aiming the wheel
         bool swallow = false;          // the game gets nothing until every button is released
         bool armed = false; // the Commands page waits for a pad button and every button was released since
+        uint8_t triggers = 0; // bit 0: LT pulled, bit 1: RT
     };
     Pad g_pads[4]; // the players' pads: Players 3 and 4 have their own (never the keyboard's)
     toybox::Owner g_owner;
@@ -352,6 +353,8 @@ namespace
                 model.WheelList();
             else if (key.key == SDLK_PAGEUP || key.key == SDLK_PAGEDOWN)
                 model.WheelSeat(key.key == SDLK_PAGEDOWN ? 1 : -1);
+            else if (key.key == SDLK_HOME || key.key == SDLK_END)
+                model.WheelPage(key.key == SDLK_END ? 1 : -1);
             else if (key.key == SDLK_F2)
                 g_pinKey = true;
             else if (Arrow(key) || (!key.repeat && g_wheelKeys.Press(key.scancode)))
@@ -1045,6 +1048,10 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
     uint16_t buttons = state.buttons;
     uint16_t pressed = buttons & ~pad.lastButtons;
     pad.lastButtons = buttons;
+    // Kept every frame, so a trigger already held when the wheel opens does not turn its page.
+    const uint8_t triggers = uint8_t(int(physical.leftTrigger > 30) | int(physical.rightTrigger > 30) << 1);
+    const uint8_t pulled = triggers & ~pad.triggers;
+    pad.triggers = triggers;
 
     // --- The game is playing: physical shortcuts held or tapped --------------------------------------------------
     if (!drives)
@@ -1128,6 +1135,10 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
             model.WheelSeat(-1);
         else if (pressed & Button::RightShoulder)
             model.WheelSeat(1);
+        else if (pulled & 1)
+            model.WheelPage(-1);
+        else if (pulled & 2)
+            model.WheelPage(1);
         if (!model.open)
             pad.swallow = true;
         state = {};

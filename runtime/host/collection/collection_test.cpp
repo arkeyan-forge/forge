@@ -834,8 +834,30 @@ namespace
         std::vector<WheelPlace> full(8);
         for (size_t i = 0; i < full.size(); i++)
             full[i] = { "x" + std::to_string(i) + ".sky", true };
-        CHECK(SetWheel("giants", "p1", full) && SetWheel("giants", "p2", full) && !SetOnWheel("giants", file, true) &&
-              !OnWheel("giants", file));
+        // Three pages: a full first page sends the figure to page 2; with every page pinned it is refused.
+        CHECK(SetWheel("giants", "p1", full) && SetWheel("giants", "p2", full) && SetOnWheel("giants", file, true) &&
+              OnWheel("giants", file) && GetWheel("giants", "p1", 1)[0].file == file &&
+              GetWheel("giants", "p1")[0].file == "x0.sky");
+        CHECK(SetOnWheel("giants", file, false) && GetWheel("giants", "p1", 1)[0].file.empty() &&
+              GetWheel("giants", "p2", 1)[0].file.empty());
+        for (int page = 1; page < WheelPages; page++)
+            CHECK(SetWheel("giants", "p1", full, page) && SetWheel("giants", "p2", full, page));
+        CHECK(!SetOnWheel("giants", file, true) && !OnWheel("giants", file));
+        // A place the recents filled on page 1 is replaced only once pages 2 and 3 are full.
+        std::vector<WheelPlace> recents(8);
+        for (size_t i = 0; i < recents.size(); i++)
+            recents[i] = { "r" + std::to_string(i) + ".sky", false };
+        CHECK(SetWheel("swapforce", "p1", recents) && SetWheel("swapforce", "p2", recents) &&
+              SetOnWheel("swapforce", file, true) && GetWheel("swapforce", "p1", 1)[0].file == file &&
+              GetWheel("swapforce", "p1")[0].file == "r0.sky");
+        CHECK(SetOnWheel("swapforce", file, false));
+        for (int page = 1; page < WheelPages; page++)
+            CHECK(SetWheel("swapforce", "p1", full, page) && SetWheel("swapforce", "p2", full, page));
+        CHECK(SetOnWheel("swapforce", file, true) && GetWheel("swapforce", "p1")[0].file == file &&
+              GetWheel("swapforce", "p1")[0].pinned);
+        // The page each seat's wheel was left on; pages 2 and 3 keep their own key, page 1 stays "wheel".
+        CHECK(GetWheelPage("ssa", "p1") == 0 && SetWheelPage("ssa", "p1", 2) && GetWheelPage("ssa", "p1") == 2 &&
+              GetWheelPage("ssa", "p2") == 0);
     }
 
     void TestUpgrades()

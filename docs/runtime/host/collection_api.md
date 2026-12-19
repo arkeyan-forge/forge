@@ -119,7 +119,8 @@ collection::Delete(path); collection::Trash(); collection::Undelete(id); collect
 collection::Duplicate(path); collection::ResetToNew(path); collection::PruneBackups(path, 10);
 collection::Import({ folder }); collection::ImportTag(tag); collection::Export(paths, folder);
 collection::GetView("ssa", "launcher"); collection::SetView(...);    // group, order, show, fold foreign (unused by the screens since 2026-10-26)
-collection::GetWheel("ssa", "p1"); collection::SetWheel(...);       // 8 places: file, pinned
+collection::GetWheel("ssa", "p1", page); collection::SetWheel(...);  // 8 places of a page (0-2, default 0): file, pinned
+collection::GetWheelPage(game, seat); collection::SetWheelPage(...);       // the page the wheel was left on
 collection::OnWheel(game, file); collection::SetOnWheel(game, file, on);  // the player's own wheel, every player seat that reads it
 collection::GetWheelSkipped(game, seat);                                    // taken off: the recents do not bring it back
 Catalogue::Get().Read(game, toy, variant); VersionsFor(game, toy); KindIn / NameIn  // what a game makes of a figure (collection.md)
