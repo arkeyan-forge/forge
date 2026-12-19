@@ -189,6 +189,61 @@ namespace
         return callbacks;
     }
 
+    // A frame of 2 blanks (30 FPS) with the Alchemy engine's mixer: a thread that sleeps 5 ms, then fills a 4-period loop up
+    // to the play cursor, which it knows modulo 4 periods only. Returns the periods the driver played again.
+    unsigned ReplayedPeriods(uint32_t blanksPerFrame)
+    {
+        netplay::Clock clock;
+        netplay::Scheduler scheduler(clock);
+        netplay::Deliveries blanks(60, 1), audio(48000, 256);
+        blanks.Start();
+        audio.Start();
+        const auto game = scheduler.Register(), mixer = scheduler.Register(), driver = scheduler.Register(),
+                   interrupt = scheduler.Register();
+        bool finished = false;
+        unsigned played = 0, mixed = 0, seen = 0, replayed = 0;
+        std::array<unsigned, 4> loop{};
+        std::thread a([&] {
+            scheduler.Enter(mixer);
+            while (!finished)
+            {
+                for (; seen % 4 != played % 4; ++seen)
+                    loop[mixed++ % 4] = 0; // mixed again, not played yet
+                scheduler.Block({}, clock.Elapsed() + 50'000);
+            }
+            scheduler.Exit();
+        });
+        std::thread b([&] {
+            scheduler.Enter(driver);
+            while (scheduler.Block([&] { return finished || audio.TryTake(); }), !finished)
+            {
+                replayed += loop[played++ % 4]++ != 0;
+                audio.Done();
+            }
+            scheduler.Exit();
+        });
+        std::thread c([&] {
+            scheduler.Enter(interrupt);
+            while (scheduler.Block([&] { return finished || blanks.TryTake(); }), !finished)
+                blanks.Done();
+            scheduler.Exit();
+        });
+        scheduler.Enter(game);
+        for (unsigned frame = 0; frame < 60; ++frame)
+        {
+            clock.Advance(1);
+            netplay::DeliverFrame(blanksPerFrame, clock, scheduler, blanks, audio, [] { return true; });
+            Check(clock.Steps() == (frame + 1) * blanksPerFrame, "a frame takes its blanks of guest time");
+        }
+        Check(played == 60 * blanksPerFrame * 25 / 8, "a frame plays its blanks' share of the sound");
+        finished = true;
+        scheduler.Exit();
+        a.join();
+        b.join();
+        c.join();
+        return replayed;
+    }
+
     // A handover wakes the new holder only. Waking every waiting context at each handover made SSA's forty threads
     // queue on the scheduler's mutex: online, it ran at 19 FPS with its threads mostly asleep.
     // The checkpoint's digest: equal schedulers give equal digests, and the order of the run queue is part of it.
@@ -275,6 +330,8 @@ int main(int argc, char** argv)
     }
     DigestFollowsTheQueue();
     WakesOnlyTheHolder();
+    Check(ReplayedPeriods(1) == 0, "a looping mixer keeps up at 60 FPS");
+    Check(ReplayedPeriods(2) == 0, "a looping mixer keeps up at 30 FPS");
     const auto expected = Replay();
     const auto frameOrder = FrameCallbacks();
     Check(expected == std::vector<unsigned>({ 0, 1, 2, 3, 10, 12, 13, 11 }), "FIFO signals and spin quantum");

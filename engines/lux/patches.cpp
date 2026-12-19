@@ -1,12 +1,11 @@
 // Fixes applied to the game's own code. Each patch says what it guards against and why it is safe.
+#include "frame_drawn.h"
 #include "game_hooks.h"
 #include "memory.h"
 #include <atomic>
-#include <chrono>
 #include <cstdio>
 #include <ppc_config.h>
 #include <ppc_context.h>
-#include <thread>
 
 #ifdef GAME_HOOK_Heap_Free
 namespace
@@ -143,13 +142,7 @@ PPC_FUNC_IMPL(GAME_IMP(Particle_ActionDelete));
 PPC_FUNC(GAME_HOOK(Particle_ActionDelete))
 {
     if (!t_drawing)
-    {
-        uint32_t sent = g_framesSent.load();
-        // shortcut: gives up after 100 ms (a frame the job never draws), if that is ever seen, wait on the job itself.
-        auto giveUp = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
-        while (int32_t(g_framesDrawn.load() - sent) < 0 && std::chrono::steady_clock::now() < giveUp)
-            std::this_thread::yield();
-    }
+        lux::WaitFrameDrawn(g_framesDrawn, g_framesSent.load(), netplay::GuestScheduler(), netplay::g_clock);
     GAME_IMP(Particle_ActionDelete)(ctx, base);
 }
 #endif

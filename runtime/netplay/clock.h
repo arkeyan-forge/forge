@@ -69,7 +69,11 @@ namespace netplay
     {
     public:
         void Advance(uint32_t presentInterval);
-        uint64_t Steps() const { return m_steps.load(std::memory_order_acquire); }
+        // A blank (1/60 s) is 4 parts: Advance goes to the start of a blank, NextPart a quarter on (DeliverFrame).
+        static constexpr uint32_t BlankParts = 4;
+        void NextPart();
+        uint64_t Parts() const { return m_parts.load(std::memory_order_acquire); }
+        uint64_t Steps() const { return Parts() / BlankParts; }
         uint64_t Elapsed() const;
         void AdvanceTo(uint64_t elapsed);
         void SetAdvanceHook(void (*hook)()) { m_advanceHook.store(hook, std::memory_order_release); }
@@ -77,7 +81,8 @@ namespace netplay
         uint64_t SystemTime() const { return EpochFileTime + Elapsed(); }
 
     private:
-        std::atomic<uint64_t> m_steps{ 0 };
+        void Hook() const;
+        std::atomic<uint64_t> m_parts{ 0 };
         std::atomic<uint64_t> m_idle{ 0 };
         std::atomic<void (*)()> m_advanceHook{ nullptr };
     };

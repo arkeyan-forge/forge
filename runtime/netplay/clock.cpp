@@ -18,13 +18,26 @@ namespace netplay
     void Clock::Advance(uint32_t presentInterval)
     {
         const uint64_t interval = presentInterval == 0 || (presentInterval & 0x80000000u) ? 1 : presentInterval;
-        m_steps.fetch_add(interval, std::memory_order_release);
+        m_parts.store((Steps() + interval) * BlankParts, std::memory_order_release);
+    }
+
+    void Clock::NextPart()
+    {
+        m_parts.fetch_add(1, std::memory_order_release);
+        Hook();
+    }
+
+    void Clock::Hook() const
+    {
+        if (const auto hook = m_advanceHook.load(std::memory_order_acquire))
+            hook();
     }
 
     uint64_t Clock::Elapsed() const
     {
-        const uint64_t steps = Steps();
-        return (steps / 60) * 10000000 + (steps % 60) * 10000000 / 60 + Idle();
+        constexpr uint64_t PerSecond = 60 * BlankParts;
+        const uint64_t parts = Parts();
+        return (parts / PerSecond) * 10000000 + (parts % PerSecond) * 10000000 / PerSecond + Idle();
     }
 
     void Clock::AdvanceTo(uint64_t elapsed)
@@ -33,8 +46,7 @@ namespace netplay
         if (elapsed > now)
         {
             m_idle.fetch_add(elapsed - now, std::memory_order_release);
-            if (const auto hook = m_advanceHook.load(std::memory_order_acquire))
-                hook();
+            Hook();
         }
     }
 
@@ -56,7 +68,9 @@ namespace netplay
             GuestScheduler().TimeBaseRead();
         thread_local ReadCursor cursor;
         CountEvent(Counter::TimeBase);
-        return cursor.Read(g_clock.Steps()) + g_clock.Idle() / 10000000 * TimeBaseFrequency +
-               g_clock.Idle() % 10000000 * TimeBaseFrequency / 10000000;
+        const uint64_t parts = g_clock.Parts();
+        return cursor.Read(parts / Clock::BlankParts) +
+               parts % Clock::BlankParts * (TimeBaseFrequency / 60 / Clock::BlankParts) +
+               g_clock.Idle() / 10000000 * TimeBaseFrequency + g_clock.Idle() % 10000000 * TimeBaseFrequency / 10000000;
     }
 }
