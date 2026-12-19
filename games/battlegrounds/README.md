@@ -6,12 +6,14 @@ The mobile game, from the player's own Android copy: version 1.3.3, `armeabi` li
 kit yet, and not one of `ARKEYAN_GAME`'s.
 
 **Status:** the library translates whole, starts, initializes the engine, the scripts and the sound, and runs its frame
-loop at 30 FPS. The tutorial plays with the mouse on Windows. No sound, no saves, no shop yet; macOS and Linux untried.
+loop at 30 FPS. The tutorial plays with the mouse on Windows. Saves are kept and
+the shop is free; no sound yet; macOS and Linux untried.
 
 | File | What |
 |---|---|
 | `hooks.cpp` | the package, the answers to the game's Java methods (screen, language, version code), the fix to the scripts' numbering |
 | `bedrock.cpp` | the publisher's online library, answered as it is without a network |
+| `offline.cpp` | what its servers kept, kept here: the saves and the purchases (`ArkeyanBattlegroundsOfflineTest`) |
 
 The host itself: [docs/runtime/android_guest/](../../docs/runtime/android_guest/README.md).
 
@@ -37,6 +39,10 @@ take about two and a half minutes to compile with four jobs.
   has (`debugWebsiteSetSubDir`): the seven after it are off by one. `hooks.cpp` takes it out of the list.
 - The sign-in is followed by events sent from `brUpdate`, not only by asking: without event 22 the game stays at
   "Connecting...". It plays as "signed in anonymously, offline" (5).
+- The game keeps its save only in Bedrock's cloud storage: `<data folder>/saves/<name>`, the game's metadata then its
+  data behind an 8-byte header. The first save comes with the first cheese; the title screen shows once there is one.
+- The shop needs `brGetConnected` to answer 1 and event 14 (the catalogue is there). Every product is free: a request
+  is a finished task, then a stored purchase with status 9 that the game reads, gives and clears.
 - An online page (`brDisplayUserInterface`) darkens the screen until its close callback, in the settings, is called.
 - The OBB keeps its own name: the game makes that name up from the package and the version.
 - The frames start only once FMOD is initialized: it tries again at every frame without a message.

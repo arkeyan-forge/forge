@@ -125,7 +125,7 @@ namespace toybox
     {
         realPortal = real;
         mixed = !real && PortalIsMixed();
-        keepRealCopies = mixed && PortalKeepsRealCopies();
+        keepRealCopies = !real && PortalKeepsRealCopies();
         gameInfo = Catalogue::Get().FindGame(game);
         seats.clear();
         if (gameInfo != nullptr)
@@ -480,6 +480,29 @@ namespace toybox
         return shortName;
     }
 
+    Model::RealToy Model::ReadRealToy(int slot) const
+    {
+        const PortalSlotSeen seen = PortalSeen(slot);
+        RealToy toy;
+        if (!seen.present)
+            return toy;
+        toy.known = (seen.blocks & 2) != 0;
+        toy.type = toy.known ? figures::ToyType(seen.data) : 0;
+        toy.variant = toy.known ? figures::Variant(seen.data) : 0;
+        figures::FigureStats st;
+        const bool progress =
+            (seen.blocks & 0x1FF00) == 0x1FF00 || (seen.blocks & (uint64_t(0x1FF) << 36)) == (uint64_t(0x1FF) << 36);
+        if (progress && figures::ReadStats(seen.data, st) == figures::AreaState::Valid)
+            toy.level = figures::LevelForExperience(figures::TotalExperience(st), LevelCap());
+        toy.gold = toy.level > 0 ? st.gold : 0;
+        char serial[9] = "";
+        if ((seen.blocks & 1) != 0) // as collection::FigureOf words it: a creation's picture is kept by it
+            snprintf(
+                serial, sizeof(serial), "%02x%02x%02x%02x", seen.data[0], seen.data[1], seen.data[2], seen.data[3]);
+        toy.serial = serial;
+        return toy;
+    }
+
     void Model::SeatRealToys()
     {
         // What the title read of each real toy (the traffic), on the first free seat it fits: every seat of a real portal; the
@@ -490,23 +513,13 @@ namespace toybox
         };
         for (int slot = 0; slot < PortalSlotCount; slot++)
         {
-            PortalSlotSeen seen = PortalSeen(slot);
-            if (!seen.present || (mixed && !PortalSlotIsReal(slot)))
+            if (!PortalSeen(slot).present || (mixed && !PortalSlotIsReal(slot)))
             {
                 m_realLogged[slot] = 0;
                 continue;
             }
-            bool known = (seen.blocks & 2) != 0;
-            uint16_t type = known ? figures::ToyType(seen.data) : 0;
-            uint16_t variant = known ? figures::Variant(seen.data) : 0;
+            const auto [known, type, variant, level, gold, serial] = ReadRealToy(slot);
             const Toy* toy = known ? Catalogue::Get().Find(type) : nullptr;
-            figures::FigureStats st;
-            bool progress = (seen.blocks & 0x1FF00) == 0x1FF00 ||
-                            (seen.blocks & (uint64_t(0x1FF) << 36)) == (uint64_t(0x1FF) << 36);
-            int level = progress && figures::ReadStats(seen.data, st) == figures::AreaState::Valid
-                            ? figures::LevelForExperience(figures::TotalExperience(st), LevelCap())
-                            : 0;
-            uint32_t gold = level > 0 ? st.gold : 0;
             // A lone virtual half of the other kind on a seat: the game plays the two as one, so the real half joins it.
             if (mixed && half(toy))
             {
@@ -557,10 +570,6 @@ namespace toybox
                     s.physicalKnown = known;
                     s.physicalType = type;
                     s.physicalVariant = variant;
-                    char serial[9] = "";
-                    if ((seen.blocks & 1) != 0) // as collection::FigureOf words it: a creation's picture is kept by it
-                        snprintf(serial, sizeof(serial), "%02x%02x%02x%02x", seen.data[0], seen.data[1], seen.data[2],
-                            seen.data[3]);
                     s.physicalSerial = serial;
                     s.physicalLevel = level;
                     s.physicalGold = gold;
@@ -587,10 +596,31 @@ namespace toybox
                 target.slot2 = PortalOnlineSlot(int(index), 1);
                 const auto path = PortalSlotFigure(target.slot);
                 const auto second = PortalSlotFigure(target.slot2);
-                if (target.path != path || target.path2 != second)
+                // A toy of the player's real portal: what the game read of it, as on a mixed portal.
+                const bool real = PortalSlotIsReal(target.slot), real2 = PortalSlotIsReal(target.slot2);
+                const bool physical = real || (real2 && path.empty());
+                const RealToy toy = physical ? ReadRealToy(real ? target.slot : target.slot2) : RealToy{};
+                const RealToy half = real2 ? ReadRealToy(target.slot2) : RealToy{};
+                if (target.path != path || target.path2 != second || target.physical != physical ||
+                    target.physicalKnown != toy.known || target.physicalType != toy.type)
                     m_dirty = true;
                 target.path = path;
                 target.path2 = second;
+                target.physical = physical;
+                target.physicalKnown = toy.known;
+                target.physicalType = toy.type;
+                target.physicalVariant = toy.variant;
+                target.physicalSerial = toy.serial;
+                target.physicalLevel = toy.level;
+                target.physicalGold = toy.gold;
+                target.realHalfSlot = !physical && half.known ? target.slot2 : -1;
+                target.realHalfType = target.physicalType2 = half.type;
+                target.realHalfVariant = target.physicalVariant2 = half.variant;
+                if (physical && !(real && half.known)) // no bottom to show
+                {
+                    target.slot = real ? target.slot : target.slot2;
+                    target.slot2 = -1;
+                }
                 target.waiting = false;
                 for (const auto& shown : { path, second })
                     if (!shown.empty() && FindFigure(shown) < 0)
@@ -602,6 +632,7 @@ namespace toybox
             }
             return;
         }
+        mixed = !realPortal && PortalIsMixed(); // an online session continued alone becomes one
         if (realPortal)
         {
             for (SeatState& s : seats)
@@ -1455,12 +1486,15 @@ namespace toybox
     void Model::FollowRealCopies()
     {
         m_realWaiting = false;
+        if (m_realFailures.New(PortalRealWriteFailures()))
+            Toast(keepRealCopies
+                      ? L("Saved in My Skylanders. The toy is updated the next time it is placed.",
+                            "Gardé dans Mes Skylanders. Le jouet sera mis à jour la prochaine fois qu'il sera posé.")
+                      : L("The toy was not fully saved. Put it back on the portal before the session ends.",
+                            "Le jouet n'est pas sauvegardé en entier. Reposez-le avant la fin de la session."),
+                6);
         if (!keepRealCopies)
             return;
-        if (m_realFailures.New(PortalRealWriteFailures()))
-            Toast(L("Saved in My Skylanders. The toy is updated the next time it is placed.",
-                      "Gardé dans Mes Skylanders. Le jouet sera mis à jour la prochaine fois qu'il sera posé."),
-                6);
         const std::vector<PortalRealChoice> choices = PortalRealChoices();
         std::vector<std::string> paths;
         paths.reserve(choices.size());
@@ -3152,6 +3186,7 @@ namespace toybox
             if (!collection::OnWheel(game, f.file))
             {
                 pinPlace = 0;
+                pinPage = 0;
                 screen = Screen::Pin;
             }
             else if (collection::SetOnWheel(game, f.file, false))
@@ -3508,10 +3543,12 @@ namespace toybox
         case Command::Up: pinPlace = (pinPlace + WheelPlaces - 1) % WheelPlaces; break;
         case Command::Right:
         case Command::Down: pinPlace = (pinPlace + 1) % WheelPlaces; break;
+        case Command::PreviousSection: pinPage = (pinPage + collection::WheelPages - 1) % collection::WheelPages; break;
+        case Command::NextSection: pinPage = (pinPage + 1) % collection::WheelPages; break;
         case Command::Accept:
         {
             int playerSeat = PlayerSeat(seats[seat]) ? seat : 0;
-            std::vector<WheelPlace> places = GetWheel(game, seats[playerSeat].seat.id);
+            std::vector<WheelPlace> places = GetWheel(game, seats[playerSeat].seat.id, pinPage);
             std::string file = figures[figure].file;
             for (WheelPlace& place : places)
             {
@@ -3519,11 +3556,11 @@ namespace toybox
                     place = {};
             }
             places[pinPlace] = { file, true };
-            SetWheel(game, seats[playerSeat].seat.id, places);
-            char text[96];
+            SetWheel(game, seats[playerSeat].seat.id, places, pinPage);
+            char text[128];
             snprintf(text, sizeof(text),
-                L("Pinned to place %d of %s's wheel", "Épinglée à la place %d de la roue du %s"), pinPlace + 1,
-                SeatLabel(playerSeat).c_str());
+                L("Pinned to place %d, page %d of %s's wheel", "Épinglée à la place %d, page %d de la roue du %s"),
+                pinPlace + 1, pinPage + 1, SeatLabel(playerSeat).c_str());
             Toast(text);
             screen = Screen::Figure;
             break;
@@ -4993,9 +5030,16 @@ namespace toybox
                     break;
                 }
         const SeatState& s = seats[wheel.seat];
-        wheel.places = GetWheel(game, s.seat.id);
+        wheel.page = GetWheelPage(game, s.seat.id);
+        wheel.places = GetWheel(game, s.seat.id, wheel.page);
         wheel.places.resize(WheelPlaces);
-        // Places keep their figure; empty ones (and figures gone) fill from this game's recents for the seat.
+        for (int page = 1; page < collection::WheelPages && !wheel.paged; page++)
+        {
+            for (const WheelPlace& place : GetWheel(game, s.seat.id, page))
+                wheel.paged = wheel.paged || !place.file.empty();
+        }
+        // Places keep their figure; empty ones (and figures gone) on the first page fill from this game's recents for
+        // the seat. The other pages hold only what the player pinned.
         bool changed = false;
         for (WheelPlace& place : wheel.places)
         {
@@ -5006,7 +5050,7 @@ namespace toybox
             }
         }
         const std::vector<std::string> skipped = GetWheelSkipped(game, s.seat.id);
-        for (const std::string& path : Recent(game, 32))
+        for (const std::string& path : wheel.page == 0 ? Recent(game, 32) : std::vector<std::string>())
         {
             int index = FindFigure(path);
             if (index >= 0 && figures[index].IsSwapBottom() && !figures[index].partner.empty())
@@ -5025,14 +5069,14 @@ namespace toybox
             changed = true;
         }
         if (changed)
-            SetWheel(game, s.seat.id, wheel.places);
+            SetWheel(game, s.seat.id, wheel.places, wheel.page);
         for (const WheelPlace& place : wheel.places)
             wheel.figures.push_back(place.file.empty() ? -1 : FindFigure(collection::PathOf(place.file)));
         wheel.aimed = -1;
         screen = Screen::Wheel;
         open = true;
         dialogs.clear();
-        fprintf(stderr, "[toybox] wheel for %s\n", SeatTag(wheel.seat).c_str());
+        fprintf(stderr, "[toybox] wheel for %s, page %d\n", SeatTag(wheel.seat).c_str(), wheel.page + 1);
         m_dirty = true;
     }
 
@@ -5068,6 +5112,13 @@ namespace toybox
     {
         int next = (wheel.seat + step + int(seats.size())) % int(seats.size());
         OpenWheel(next);
+    }
+
+    void Model::WheelPage(int step)
+    {
+        const int pages = collection::WheelPages;
+        SetWheelPage(game, seats[wheel.seat].seat.id, (wheel.page + step + pages) % pages);
+        OpenWheel(wheel.seat);
     }
 
     void Model::WheelList()
@@ -5107,7 +5158,8 @@ namespace toybox
                 place = {};
         }
         wheel.places[wheel.aimed] = { figures[current].file, true };
-        SetWheel(game, s.seat.id, wheel.places);
+        SetWheel(game, s.seat.id, wheel.places, wheel.page);
+        wheel.paged = wheel.paged || wheel.page > 0;
         for (size_t i = 0; i < wheel.places.size(); i++)
             wheel.figures[i] = wheel.places[i].file.empty() ? -1 : FindFigure(collection::PathOf(wheel.places[i].file));
         char text[96];

@@ -400,7 +400,8 @@ figure while player 2 plays, then place another). A swap is lift + place in the 
   (Edit, Reset, Delete disabled; favourite and name stay editable); "Mark as not in use" (held) breaks a stale lock.
 - A real portal: the seats show what is on it, read-only, from the title's traffic; seat options: **Save a copy to My
   Skylanders** [V] (the title reads 32 of 64 blocks, mask `88889FF88889FF8B`). A real portal with virtual seats (one
-  player real, the other virtual): [portal.md](portal.md#mixed-portal-a-real-portal-and-virtual-seats) (0.9.4).
+  player real, the other virtual): [portal.md](portal.md#mixed-portal-a-real-portal-and-virtual-seats) (0.9.4). Online,
+  the player's real toys show the same way on their own seats ([netplay.md](netplay.md), "A real portal").
 
 ### Copies of real toys
 
@@ -462,6 +463,14 @@ on its remap target, and releasing it confirms the wheel.
   the Toy Box's Add to the wheel… picks the place to replace). API: `OnWheel`, `SetOnWheel`, `GetWheelSkipped`
   ([collection_api.md](collection_api.md)). Check: `tools/regress/wheel_toybox.sh` (Giants: adds Spyro, holds Tab, aims 1, releases:
   "P1: Whirlwind → Spyro").
+- **Three pages** (issue #688): each seat's wheel has three pages of eight places per game, for separate sets
+  (favourites, completion figures...). LT / RT (Home / End on the keyboard, or a click on a dot) turn the page while
+  the wheel is open; it opens on the page last used (`views.<game>.wheel_page.<seat>`). Only page 1 fills from the
+  recents; pages 2 and 3 hold what the player pins (X held on a place, or Add to the wheel…, whose place picker turns
+  its page with LB / RB or Page Up / Down). Adding from a figure's page takes the first empty place of any page, then a
+  place page 1's recents filled. The page dots under the centre and the LT / RT hint show only once page 2 or 3 holds a
+  figure. Page 1 stays `views.<game>.wheel`, so an older build keeps reading it; pages 2 and 3 are `wheel_2`,
+  `wheel_3`. A trigger already held when the wheel opens does not turn the page.
 
 ## 6. Collection management
 
@@ -529,7 +538,7 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
 | Toy Box: figures | d-pad: move (left/right stay in the row; up/down keep the column); up from the first row: the bar; A: put on the seat; X: the figure; LB/RB: other seat; Y: search; Start: Sort and filter; B: close | arrows, Enter, F2, Page Up/Down, F3, F4: Sort and filter, Tab, type: search, Escape: clear / close | click: focus; double click: place; drag onto a seat: place there; right click: the figure; wheel: scroll |
 | Toy Box: the hints at the bottom | each hint is the pad's button | the key it names | a click or a tap runs it, as the button does (A, B, X, Y, Start; LB/RB: the left half goes back a section, the right half forward; `HintCommand` in `draw.cpp`) |
 | Figure | up/down: action; A: do it; B: back (out of More first); LB/RB: previous/next figure | arrows, Enter, Escape | click |
-| Wheel | either stick: aim; release or A: swap; B: cancel; Y: list; LB/RB: other seat; hold X: pin | arrows, the keys bound to either stick (WASD, IJKL) or 1-8; release Tab or Enter; Escape | point, click |
+| Wheel | either stick: aim; release or A: swap; B: cancel; Y: list; LB/RB: other seat; LT/RT: other page; hold X: pin | arrows, the keys bound to either stick (WASD, IJKL) or 1-8; release Tab or Enter; Escape; Home/End: other page | point, click; a page dot |
 | Launcher Collection | d-pad (down from a seat to the shelf, up from its first row to the seats, the bar's search, Sort and filter and tags on the way), A, B: stop choosing / clear the search, X: the sheet (on a seat: take it off; an empty seat: Add a figure for it), Y: the search, LB/RB: choose for the other seat | Tab, arrows, Enter, Delete (seat), F2, F3, Page Up/Down, Escape | click, click an empty seat's +: Add a figure for it, right click, drag a card onto a seat or a seat onto the shelf |
 
 - **Mouse everywhere in the Toy Box and the F3 menu** (2026-11-02): every card, seat, button, row and field is a click target, and

@@ -280,6 +280,10 @@ endif()
 
 # Battlegrounds (games/battlegrounds/README.md), built when its translation is given; not one of ARKEYAN_GAME's yet.
 set(ARKEYAN_BATTLEGROUNDS_ARM_DIR "" CACHE PATH "ArkeyanArmRecomp output of Battlegrounds (private/battlegrounds/arm)")
+add_executable(ArkeyanBattlegroundsOfflineTest games/battlegrounds/offline_test.cpp games/battlegrounds/offline.cpp)
+target_include_directories(ArkeyanBattlegroundsOfflineTest PRIVATE runtime)
+target_link_libraries(ArkeyanBattlegroundsOfflineTest PRIVATE ArkeyanHostFiles)
+arkeyan_add_tests(ArkeyanBattlegroundsOfflineTest)
 if(ARKEYAN_BATTLEGROUNDS_ARM_DIR)
     file(GLOB ARKEYAN_ARM_SOURCES CONFIGURE_DEPENDS ${ARKEYAN_BATTLEGROUNDS_ARM_DIR}/arm_recomp.*.cpp)
     add_library(ArkeyanBattlegroundsCode STATIC ${ARKEYAN_ARM_SOURCES} ${ARKEYAN_BATTLEGROUNDS_ARM_DIR}/arm_func_mapping.cpp)
@@ -287,7 +291,7 @@ if(ARKEYAN_BATTLEGROUNDS_ARM_DIR)
     target_compile_options(ArkeyanBattlegroundsCode PRIVATE -ffp-contract=off -fno-strict-aliasing -w)
     add_executable(ArkeyanBattlegrounds runtime/android_guest/main.cpp runtime/android_guest/window.cpp
         runtime/android_guest/gles.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES}
-        games/battlegrounds/hooks.cpp games/battlegrounds/bedrock.cpp)
+        games/battlegrounds/hooks.cpp games/battlegrounds/bedrock.cpp games/battlegrounds/offline.cpp)
     target_link_libraries(ArkeyanBattlegrounds PRIVATE ArkeyanBattlegroundsCode SDL3::SDL3-static)
     target_compile_definitions(ArkeyanBattlegrounds PRIVATE SDL_USE_BUILTIN_OPENGL_DEFINITIONS) # no system GLES headers
     arkeyan_android_guest(ArkeyanBattlegrounds ${ARKEYAN_BATTLEGROUNDS_ARM_DIR})
