@@ -1,0 +1,36 @@
+# games/battlegrounds/: Skylanders Battlegrounds (Android)
+
+> **Purpose:** what is in Battlegrounds' game folder, how it is translated and started, and what works · **Status:** current (2026-12-19) · **Tags:** [Android]
+
+The mobile game, from the player's own Android copy: version 1.3.3, `armeabi` library, Alchemy 7.11. Not in the player
+kit yet, and not one of `ARKEYAN_GAME`'s.
+
+**Status:** the library translates whole, starts, initializes the engine, the scripts and the sound, and runs its frame
+loop. Nothing is drawn ([`gles_null.cpp`](../../runtime/android_guest/gles_null.cpp)) and no sound is played.
+
+| File | What |
+|---|---|
+| `hooks.cpp` | the package and the answers to the game's Java methods (screen, language, version code) |
+| `bedrock.cpp` | the publisher's online library, answered as it is without a network |
+
+The host itself: [docs/runtime/android_guest/](../../docs/runtime/android_guest/README.md).
+
+## Build and run
+The library is `lib/armeabi/libBattleGrounds.so` of the APK, `<assets>` is the APK's `assets/` folder, and the OBB is the
+`main.29...obb` file. All of it stays in `private/`.
+```sh
+ninja -C build ArkeyanArmRecomp
+build/tools/armrecomp/ArkeyanArmRecomp <libBattleGrounds.so> private/battlegrounds/arm
+cmake -S . -B build -DARKEYAN_BATTLEGROUNDS_ARM_DIR=$PWD/private/battlegrounds/arm
+ninja -C build -j4 ArkeyanBattlegrounds
+build/ArkeyanBattlegrounds private/battlegrounds/arm/image.bin <OBB> <assets> <empty data folder> 20
+```
+The last argument is a duration in seconds: the program exits with 0 if a frame was presented. The 215 translated files
+take about two and a half minutes to compile with four jobs.
+
+## What the game expects
+- `getBuiltObb()` true and `getVersion()` 29: it then opens
+  `/sdcard/Android/obb/<package>/main.29.<package>.obb`; otherwise it looks for loose files and stops.
+- Bedrock's results are 0 for success and 1 for an error. A 0 from `brContentGetManifestItemsForId` without items makes
+  the start loop for ever.
+- The frames start only once FMOD is initialized: it tries again at every frame without a message.

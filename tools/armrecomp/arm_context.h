@@ -62,6 +62,12 @@ struct ArmImport
     bool data; // an object of the system library (1 KB is set aside for it), not a function
 };
 
+struct ArmExport
+{
+    const char* name;
+    uint32_t guest;
+};
+
 // The host's side. A slot of the table holds the host function of each 4 bytes from g_armCodeBase on, or ArmBadCall.
 extern ArmFunc** g_armFuncTable;
 extern uint32_t g_armCodeBase, g_armCodeSize; // ARM_CODE_BASE and ARM_CODE_SIZE of the translation's arm_config.h

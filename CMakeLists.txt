@@ -253,6 +253,44 @@ if(ARKEYAN_WII_PPC_DIR)
     arkeyan_quality(ArkeyanWiiRuntime)
 endif()
 
+# The Android host (docs/runtime/android_guest/): an Android game's own ARM library, translated by tools/armrecomp.
+set(ARKEYAN_ANDROID_GUEST_SOURCES runtime/android_guest/guest.cpp runtime/android_guest/libc.cpp
+    runtime/android_guest/threads.cpp runtime/android_guest/files.cpp runtime/android_guest/jni.cpp
+    runtime/android_guest/ndk.cpp)
+function(arkeyan_android_guest target translated)
+    target_include_directories(${target} PRIVATE runtime runtime/android_guest)
+    target_include_directories(${target} SYSTEM PRIVATE ${translated} tools/armrecomp)
+    target_compile_options(${target} PRIVATE -fno-strict-aliasing)
+    target_link_libraries(${target} PRIVATE ArkeyanHostFiles)
+    if(WIN32)
+        target_link_libraries(${target} PRIVATE synchronization)
+    endif()
+    arkeyan_quality(${target})
+endfunction()
+if(TARGET ArkeyanArmRecompSampleCode)
+    set(ARKEYAN_ARM_SAMPLE ${CMAKE_BINARY_DIR}/tools/armrecomp/library)
+    add_executable(ArkeyanAndroidGuestTest runtime/android_guest/android_guest_test.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES})
+    target_link_libraries(ArkeyanAndroidGuestTest PRIVATE ArkeyanArmRecompSampleCode)
+    add_dependencies(ArkeyanAndroidGuestTest ArkeyanArmRecompSampleCode)
+    arkeyan_android_guest(ArkeyanAndroidGuestTest ${ARKEYAN_ARM_SAMPLE})
+    add_test(NAME ArkeyanAndroidGuestTest COMMAND ArkeyanAndroidGuestTest ${ARKEYAN_ARM_SAMPLE}/image.bin
+        ${CMAKE_BINARY_DIR}/android_guest_test)
+    set_tests_properties(ArkeyanAndroidGuestTest PROPERTIES TIMEOUT 120)
+endif()
+
+# Battlegrounds (games/battlegrounds/README.md), built when its translation is given; not one of ARKEYAN_GAME's yet.
+set(ARKEYAN_BATTLEGROUNDS_ARM_DIR "" CACHE PATH "ArkeyanArmRecomp output of Battlegrounds (private/battlegrounds/arm)")
+if(ARKEYAN_BATTLEGROUNDS_ARM_DIR)
+    file(GLOB ARKEYAN_ARM_SOURCES CONFIGURE_DEPENDS ${ARKEYAN_BATTLEGROUNDS_ARM_DIR}/arm_recomp.*.cpp)
+    add_library(ArkeyanBattlegroundsCode STATIC ${ARKEYAN_ARM_SOURCES} ${ARKEYAN_BATTLEGROUNDS_ARM_DIR}/arm_func_mapping.cpp)
+    target_include_directories(ArkeyanBattlegroundsCode PRIVATE ${ARKEYAN_BATTLEGROUNDS_ARM_DIR} tools/armrecomp)
+    target_compile_options(ArkeyanBattlegroundsCode PRIVATE -ffp-contract=off -fno-strict-aliasing -w)
+    add_executable(ArkeyanBattlegrounds runtime/android_guest/main.cpp runtime/android_guest/gles_null.cpp
+        ${ARKEYAN_ANDROID_GUEST_SOURCES} games/battlegrounds/hooks.cpp games/battlegrounds/bedrock.cpp)
+    target_link_libraries(ArkeyanBattlegrounds PRIVATE ArkeyanBattlegroundsCode)
+    arkeyan_android_guest(ArkeyanBattlegrounds ${ARKEYAN_BATTLEGROUNDS_ARM_DIR})
+endif()
+
 add_library(ArkeyanNetplay STATIC runtime/netplay/clock.cpp runtime/netplay/delivery.cpp runtime/netplay/events.cpp runtime/netplay/inputs.cpp
     runtime/netplay/state_hash.cpp runtime/netplay/scheduler.cpp runtime/netplay/trace.cpp)
 target_include_directories(ArkeyanNetplay PUBLIC ${CMAKE_SOURCE_DIR}/runtime)

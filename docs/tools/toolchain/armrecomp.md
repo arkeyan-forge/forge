@@ -4,8 +4,8 @@
 
 `tools/armrecomp/`, our own code, written from ARM's public manuals: the ARMv7-A reference (DDI 0406C), the procedure
 call standard (IHI 0042) and the ELF for ARM supplement (IHI 0044). It is the counterpart of
-[XenonRecomp](xenonrecomp.md) for a game that comes as an `.so` for `armeabi` or `armeabi-v7a`. Only the translator
-exists today: nothing runs its output yet besides its test.
+[XenonRecomp](xenonrecomp.md) for a game that comes as an `.so` for `armeabi` or `armeabi-v7a`. Its
+output runs on the [Android host](../../runtime/android_guest/README.md).
 
 ```sh
 ninja -C build ArkeyanArmRecomp
@@ -20,7 +20,7 @@ word is not translated (it becomes a trap).
 | `image.bin` | the library as the Android loader would lay it out at the base address, relocated, imports filled in |
 | `arm_recomp.N.cpp` | the functions, about 768 KB of C++ per file |
 | `arm_recomp_shared.h`, `arm_config.h` | the declarations; the image's and the code's addresses |
-| `arm_func_mapping.cpp` | `g_armFunctions` (guest address to host function), `g_armImports`, `g_armInitializers` (`.init_array`, to call in order) |
+| `arm_func_mapping.cpp` | `g_armFunctions` (guest address to host function), `g_armImports`, `g_armExports` (the C functions, by name), `g_armInitializers` (`.init_array`, to call in order) |
 | `exports.txt` | the exported names and their addresses |
 
 The base is fixed at translation time (`0x10000000` by default), so addresses are constants in the C++. Imported

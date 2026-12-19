@@ -1,0 +1,183 @@
+#pragma once
+
+// The process an Android game's translated ARM code (tools/armrecomp) runs in: its memory, its threads and the calls
+// between it and the host. The guest is little-endian, as every host, so its structures are read in place.
+#include "arm_context.h"
+#include <array>
+#include <cstdint>
+#include <functional>
+#include <initializer_list>
+#include <string>
+#include <tuple>
+#include <type_traits>
+#include <unordered_map>
+#include <utility>
+
+struct ArmFuncMapping;
+
+namespace android
+{
+    extern uint8_t* g_base;
+
+    template <typename T>
+    T* Host(uint32_t guest)
+    {
+        return guest != 0 ? reinterpret_cast<T*>(g_base + guest) : nullptr;
+    }
+    inline uint32_t Guest(const void* host)
+    {
+        return host != nullptr ? uint32_t(static_cast<const uint8_t*>(host) - g_base) : 0;
+    }
+
+    // Reserves the address space, copies the image in and fills the function table.
+    void StartProcess(const std::string& imagePath);
+    void RunInitializers();
+
+    // ---- The guest's heap
+    uint32_t Allocate(uint32_t size); // 0 when full
+    void Free(uint32_t address);
+    uint32_t AllocationSize(uint32_t address);
+    uint32_t Reallocate(uint32_t address, uint32_t size);
+    uint32_t AllocateZeroed(uint32_t size);
+    uint32_t CopyString(const std::string& text);
+
+    // ---- Threads
+    struct Jump
+    {
+        jmp_buf buffer;
+        ArmContext ctx;
+    };
+    struct Thread
+    {
+        ArmContext ctx{};
+        uint32_t id = 0;
+        uint32_t errorNumber = 0; // the address of its errno
+        uint32_t result = 0; // pthread_exit's
+        std::array<uint32_t, 128> specific{}; // pthread_setspecific
+        std::unordered_map<uint32_t, Jump> jumps; // by the guest jmp_buf's address
+        jmp_buf exit;
+        std::string name;
+    };
+    constexpr uint32_t DefaultStack = 1 << 20;
+    // The calling thread, which becomes a guest one with a stack of its own if it was not.
+    Thread& Current();
+    void LogThreads(); // where each thread made its last call
+    void SetErrno(int value);
+
+    // Calls a guest function and returns its r0.
+    uint32_t Call(uint32_t function, std::initializer_list<uint32_t> arguments);
+
+    // A guest address for a host function, to store where the game looks for one.
+    uint32_t AddFunction(ArmFunc* function);
+
+    void Log(const char* format, ...) __attribute__((format(printf, 1, 2)));
+
+    // ---- A host function's arguments and result, by the soft-float convention (IHI 0042, 6.5): words in r0-r3, then
+    // on the stack; a 64-bit value starts on an even one.
+    class Arguments
+    {
+    public:
+        explicit Arguments(const ArmContext& ctx) : m_ctx(ctx) {}
+
+        uint32_t Word()
+        {
+            const uint32_t slot = m_slot++;
+            return slot < 4 ? m_ctx.r[slot] : arm::Load<uint32_t>(g_base, m_ctx.r[13] + (slot - 4) * 4);
+        }
+        uint64_t Pair()
+        {
+            m_slot = (m_slot + 1) & ~1u;
+            const uint32_t low = Word();
+            return low | uint64_t(Word()) << 32;
+        }
+        template <typename T>
+        T Next()
+        {
+            if constexpr (std::is_pointer_v<T>)
+                return Host<std::remove_pointer_t<T>>(Word());
+            else if constexpr (std::is_same_v<T, float>)
+                return std::bit_cast<float>(Word());
+            else if constexpr (std::is_same_v<T, double>)
+                return std::bit_cast<double>(Pair());
+            else if constexpr (sizeof(T) == 8)
+                return T(Pair());
+            else
+                return T(Word());
+        }
+
+    private:
+        const ArmContext& m_ctx;
+        uint32_t m_slot = 0;
+    };
+
+    // The arguments after a "...", or a va_list (a pointer to them on the stack).
+    class VarArgs
+    {
+    public:
+        explicit VarArgs(const Arguments& registers) : m_registers(registers) {}
+        VarArgs(const Arguments& registers, uint32_t list) : m_registers(registers), m_list(list) {}
+
+        uint32_t Word()
+        {
+            if (m_list == 0)
+                return m_registers.Word();
+            m_list += 4;
+            return arm::Load<uint32_t>(g_base, m_list - 4);
+        }
+        uint64_t Pair()
+        {
+            if (m_list == 0)
+                return m_registers.Pair();
+            m_list = ((m_list + 7) & ~7u) + 8;
+            return arm::Load<uint64_t>(g_base, m_list - 8);
+        }
+
+    private:
+        Arguments m_registers;
+        uint32_t m_list = 0;
+    };
+
+    template <typename R>
+    void Return(ArmContext& ctx, R value)
+    {
+        if constexpr (std::is_pointer_v<R>)
+            ctx.r[0] = Guest(value);
+        else if constexpr (std::is_same_v<R, float>)
+            ctx.r[0] = std::bit_cast<uint32_t>(value);
+        else if constexpr (sizeof(R) == 8)
+        {
+            uint64_t bits;
+            memcpy(&bits, &value, 8);
+            ctx.r[0] = uint32_t(bits);
+            ctx.r[1] = uint32_t(bits >> 32);
+        }
+        else
+            ctx.r[0] = uint32_t(value);
+    }
+
+    template <typename R, typename... A>
+    void Bridge(ArmContext& ctx, R (*function)(A...))
+    {
+        Arguments arguments(ctx);
+        auto next = [&]<typename T>(std::type_identity<T>) {
+            if constexpr (std::is_same_v<T, VarArgs>)
+                return VarArgs(arguments);
+            else
+                return arguments.Next<T>();
+        };
+        // The braces order the reads.
+        std::tuple<A...> values{ next(std::type_identity<A>{})... };
+        if constexpr (std::is_void_v<R>)
+            std::apply(function, std::move(values));
+        else
+            Return(ctx, std::apply(function, std::move(values)));
+    }
+}
+
+// ANDROID_IMPORT(strlen, [](const char* text) { ... }): the system function the game imports under that name.
+#define ANDROID_IMPORT(name, ...)                                                                                      \
+    ARM_FUNC(imp_##name)                                                                                               \
+    {                                                                                                                  \
+        (void)base;                                                                                                    \
+        android::Bridge(ctx, +__VA_ARGS__);                                                                            \
+    }
