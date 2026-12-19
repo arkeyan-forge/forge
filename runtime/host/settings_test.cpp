@@ -183,6 +183,9 @@ namespace
             &RuntimeSettings::gpuBackend, gpubackend::Backend::D3D12, gpubackend::Backend::Vulkan);
         CheckMember(
             { "audio", "volume", "25", "75", "101", "a number from 0 to 100" }, &RuntimeSettings::volume, 25u, 75u);
+        CheckMember({ "ssa", "hud_edge", "40", "100", "101", "a number from 0 to 100", "--hud-edge", "ARKEYAN_HUD_EDGE",
+                        false },
+            &RuntimeSettings::hudEdge, 40u, 100u);
         CheckMember({ "audio", "speakers", "stereo", "5.1", "bad", "auto, stereo or 5.1", "", "ARKEYAN_SPEAKERS" },
             &RuntimeSettings::speakers, speakers::Stereo, speakers::Surround);
         CheckMember({ "input", "device", "separated", "gamepad", "mouse", "auto or separated", "--input", "", false },

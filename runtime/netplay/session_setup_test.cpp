@@ -66,7 +66,7 @@ int main()
             RuntimeSettings settings;
             LauncherConfig config{ { "video", { { "aspect", "fill" }, { "fps_limit", "60" },
                                                   { "fps_auto_fallback", "1" }, { "skip_intro_movies", "1" } } },
-                { "test", { { "nightmare_from_start", "1" } } } };
+                { "test", { { "nightmare_from_start", "1" }, { "hud_edge", "100" } } } };
             std::vector<std::string> warnings;
             std::string error;
             char program[] = "test", option[] = "--fps-limit", value[] = "30";
@@ -76,7 +76,8 @@ int main()
             Check(!settings.aspectAuto && !settings.aspectFill && !settings.fpsAutoFallback &&
                       settings.fpsAutoFallbackSet,
                 "session aspect and fallback forced");
-            Check(!settings.nightmareFromStart && !settings.skipIntroMovies, "guest state options disabled");
+            Check(!settings.nightmareFromStart && !settings.skipIntroMovies && settings.hudEdge == 0,
+                "guest state options disabled");
             Check(profiles::Parse(lookup, "")[1].signedIn, "second profile signed in as user one");
         }
     env = { { "ARKEYAN_NETPLAY_JOIN", "1234" } };

@@ -23,6 +23,8 @@ void gamemenu::Init(const RuntimeSettings& settings, SDL_Window*, const char* ve
     g_values.reduceMotion = settings.reduceMotion;
     g_values.portalSound = settings.portalSound;
     g_values.portalSoundShown = PortalGameHasSpeaker();
+    g_values.hudEdge = settings.hudEdge;
+    g_values.hudEdgeShown = ::game::Current().hudEdge;
     g_values.speakers = settings.speakers;
     g_values.speakersNow = HostAudioLayout();
     HostAudioSetVolume(settings.volume);
@@ -102,6 +104,12 @@ bool gamemenu::SetVsync(bool on)
 bool gamemenu::SetSkipIntroMovies(bool on)
 {
     g_values.skipIntroMovies = on;
+    return true;
+}
+bool gamemenu::SetHudEdge(uint32_t percent)
+{
+    g_values.hudEdge = percent > 100 ? 100 : percent;
+    ::SetHudEdge(g_values.hudEdge);
     return true;
 }
 bool gamemenu::SetCheat(uint32_t cheat, bool on)

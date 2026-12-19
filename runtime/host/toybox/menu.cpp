@@ -33,6 +33,7 @@ namespace toybox
             Language,
             Voices,
             SkipIntro,
+            HudEdge,
             Nightmare,
             CheatFirst, // one row per cheats::Names entry, in its order
             CheatLast = CheatFirst + int(std::size(cheats::Names)) - 1,
@@ -114,6 +115,7 @@ namespace toybox
                     (row != AutoFallback || gamemenu::Current().fpsLimit == 60) &&
                     (row != FsrQuality || gamemenu::Current().upscaler != 0) &&
                     (row != GpuBackend || gamemenu::Current().gpuBackendShown) &&
+                    (row != HudEdge || gamemenu::Current().hudEdgeShown) &&
                     (!IsCheat(row) || (gamemenu::Current().cheatsOffered & CheatOf(row).cheat) != 0) &&
                     (row != CompleteSave || gamemenu::Current().completeSaveOffered) &&
                     ((row != Language && row != Voices && row != Nightmare) || netplay::Online()))
@@ -704,6 +706,10 @@ namespace toybox
         rows[SkipIntro] = row(Kind::Toggle, L("Skip the start-up logos", "Passer les logos de départ"),
             OnOff(v.skipIntroMovies),
             L("Straight to the title when the game starts.", "Directement à l'écran titre au démarrage."), -1, true);
+        rows[HudEdge] = row(Kind::Slider, L("HUD position", "Position de l'interface"), std::to_string(v.hudEdge),
+            L("The players' panels, from their own place (0) to the corners of the screen (100).",
+                "Les cadres des joueurs, de leur place d'origine (0) aux coins de l'écran (100)."));
+        rows[HudEdge].percent = int(v.hudEdge);
         rows[Language] = row(Kind::Choice, L("Game language", "Langue du jeu"), v.language, "");
         rows[Voices] = row(Kind::Choice, L("Voices", "Voix"), v.voiceLanguage, "");
         rows[Nightmare] =
@@ -723,6 +729,7 @@ namespace toybox
         if (netplay::Online())
         {
             rows[CompleteSave].unavailable = L("Not online", "Pas en ligne");
+            rows[HudEdge].unavailable = L("Not online", "Pas en ligne");
             for (int locked : { FrameRate, AutoFallback, SkipIntro, Language, Voices, Nightmare })
                 rows[locked].unavailable = L("Set by the host", "Défini par l'hôte");
             for (int cheat = CheatFirst; cheat <= CheatLast; cheat++)
@@ -772,8 +779,8 @@ namespace toybox
     void Model::MenuStep(int row, int step)
     {
         if (row == Language || row == Voices || row == Nightmare ||
-            (netplay::Online() &&
-                (row == FrameRate || row == AutoFallback || row == SkipIntro || IsCheat(row) || row == CompleteSave)))
+            (netplay::Online() && (row == FrameRate || row == AutoFallback || row == SkipIntro || IsCheat(row) ||
+                                      row == CompleteSave || row == HudEdge)))
             return;
         const gamemenu::Values& v = gamemenu::Current();
         bool saved = true;
@@ -796,6 +803,10 @@ namespace toybox
                 saved = gamemenu::SetVolume(uint32_t(std::clamp(int(v.volume) / 10 * 10 + step * 10, 0, 100)));
             break;
         case PortalSound: flip(v.portalSound, gamemenu::SetPortalSound); break;
+        case HudEdge:
+            if (step != 0)
+                saved = gamemenu::SetHudEdge(uint32_t(std::clamp(int(v.hudEdge) / 10 * 10 + step * 10, 0, 100)));
+            break;
         case Speakers: along(SpeakerModes, std::size(SpeakerModes), v.speakers, gamemenu::SetSpeakers); break;
         case FpsCounter: flip(v.showFps, gamemenu::SetShowFps); break;
         case DebugScreen:

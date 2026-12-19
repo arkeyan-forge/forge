@@ -44,6 +44,7 @@ namespace
     bool g_sharePickups = true;
     bool g_fourPlayers = false;
     std::atomic<bool> g_fpsAutoFallback{ true };
+    std::atomic<uint32_t> g_hudEdge{ 0 };
 
     bool ParseNumber(const std::string& text, uint32_t& value)
     {
@@ -207,6 +208,15 @@ namespace
             if (!ParseNumber(value, n) || n > 100)
                 return Warn(source, "volume", value, "a number from 0 to 100");
             s.volume = n;
+            return true;
+        }
+
+        bool HudEdge(const std::string& source, const std::string& value)
+        {
+            uint32_t n;
+            if (!ParseNumber(value, n) || n > 100)
+                return Warn(source, "hud_edge", value, "a number from 0 to 100");
+            s.hudEdge = n;
             return true;
         }
 
@@ -478,6 +488,8 @@ namespace
             set.Bool(file, "share_pickups", it->second, s.sharePickups);
         if (auto it = game.find("four_players"); it != game.end())
             set.Bool(file, "four_players", it->second, s.fourPlayers);
+        if (auto it = game.find("hud_edge"); it != game.end())
+            set.HudEdge(file, it->second);
         if (auto it = game.find("cheats"); it != game.end())
             set.Cheats(file, it->second);
         if (auto it = game.find("hd_textures"); it != game.end())
@@ -516,6 +528,8 @@ namespace
             set.Bool("ARKEYAN_SHARE_PICKUPS", "share_pickups", value, s.sharePickups);
         if (const char* value = arkeyanenv::Get("ARKEYAN_FOUR_PLAYERS", getEnv))
             set.Bool("ARKEYAN_FOUR_PLAYERS", "four_players", value, s.fourPlayers);
+        if (const char* value = arkeyanenv::Get("ARKEYAN_HUD_EDGE", getEnv))
+            set.HudEdge("ARKEYAN_HUD_EDGE", value);
         if (const char* value = arkeyanenv::Get("ARKEYAN_CHEATS", getEnv))
             set.Cheats("ARKEYAN_CHEATS", value);
         if (const char* value = arkeyanenv::Get("ARKEYAN_TOYBOX_AUTO_OPEN", getEnv))
@@ -744,6 +758,12 @@ namespace
                 return false;
             set.Bool(cli, "four_players", value, s.fourPlayers);
         }
+        else if (option == "--hud-edge")
+        {
+            if (!line.TakeValue())
+                return false;
+            set.HudEdge(cli, value);
+        }
         else if (option == "--cheats")
         {
             if (!line.TakeValue())
@@ -826,10 +846,12 @@ bool ParseSettings(const LauncherConfig& config, const std::string& gameSection,
         settings.sharePickups = true;
         settings.cheats = 0;
         settings.skipIntroMovies = false;
+        settings.hudEdge = 0; // the panels' matrices are in the checked guest state
     }
     g_skipIntroMovies = settings.skipIntroMovies;
     g_sharePickups = settings.sharePickups;
     g_fourPlayers = settings.fourPlayers;
+    g_hudEdge.store(settings.hudEdge);
     SetFpsAutoFallback(settings.fpsAutoFallback);
     return true;
 }
@@ -842,6 +864,9 @@ bool SkipIntroMovies() { return g_skipIntroMovies; }
 bool SharePickups() { return g_sharePickups; }
 
 bool FourPlayers() { return g_fourPlayers; }
+
+uint32_t HudEdge() { return g_hudEdge.load(); }
+void SetHudEdge(uint32_t percent) { g_hudEdge.store(percent > 100 ? 100 : percent); }
 
 std::string SettingsHelp(const char* program)
 {
@@ -888,6 +913,7 @@ std::string SettingsHelp(const char* program)
         "                              Swap Force, Trap Team, Imaginators: Nightmare before the story's end\n"
         "  --share-pickups <0|1>       Spyro's Adventure: gold, experience and food for every player (default 1)\n"
         "  --four-players <0|1>        Spyro's Adventure: Players 3 and 4 on this computer (default 0)\n"
+        "  --hud-edge <0-100>          Spyro's Adventure: the players' panels toward the screen's corners (default 0)\n"
         "  --cheats <list>             gold, invincible, levels, gates, comma-separated (none: off)\n"
         "  --list-gamepads             print the connected gamepads and their key, then quit\n"
         "  --portal-probe              look for real portals, print one JSON line per portal, then quit\n"
@@ -940,8 +966,8 @@ std::string DescribeSettings(const RuntimeSettings& s)
                    ? fmt::format(", edge smoothing {}", edgesmoothing::Name(s.edgeSmoothing))
                    : "") +
            (s.nightmareFromStart ? ", nightmare from the start" : "") + (s.sharePickups ? "" : ", pickups not shared") +
-           (s.fourPlayers ? ", four players" : "") + (s.cheats != 0 ? ", cheats " + cheats::Format(s.cheats) : "") +
-           (s.showFps ? ", fps counter" : "") +
+           (s.fourPlayers ? ", four players" : "") + (s.hudEdge != 0 ? fmt::format(", hud edge {}", s.hudEdge) : "") +
+           (s.cheats != 0 ? ", cheats " + cheats::Format(s.cheats) : "") + (s.showFps ? ", fps counter" : "") +
            (s.debugScreen == 1      ? ", debug screen"
                : s.debugScreen == 2 ? ", debug screen full"
                                     : "") +
