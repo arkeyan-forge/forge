@@ -62,11 +62,6 @@ namespace
     }
 
     // ---- The table's functions; the first argument is always the JNIEnv.
-    template <auto Function>
-    void Entry(ArmContext& __restrict ctx, uint8_t*)
-    {
-        Bridge(ctx, +Function);
-    }
     template <uint32_t Index>
     void Missing(ArmContext& __restrict ctx, uint8_t*)
     {
@@ -170,14 +165,6 @@ namespace
         ((table[Index] = AddFunction(Missing<Index>)), ...);
     }
 
-    // A pointer to a pointer to the table.
-    uint32_t MakeTable(uint32_t entries, const std::function<void(uint32_t*)>& fill)
-    {
-        const uint32_t table = AllocateZeroed(entries * 4), pointer = AllocateZeroed(4);
-        *Host<uint32_t>(pointer) = table;
-        fill(Host<uint32_t>(table));
-        return pointer;
-    }
 }
 
 namespace android::jni

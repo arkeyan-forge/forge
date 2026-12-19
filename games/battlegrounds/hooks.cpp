@@ -3,6 +3,7 @@
 #include "guest.h"
 #include "jni.h"
 #include "window.h"
+#include <bit>
 #include <cstring>
 #include <string>
 
@@ -32,6 +33,7 @@ namespace android::game
         jni::Answer(activity + "getTotalMemory()J", number(2048ull << 20));
         jni::Answer(activity + "getDeviceDevice()Ljava/lang/String;", text("arkeyan"));
         jni::Answer(activity + "getLanguage()Ljava/lang/String;", text("en"));
+        jni::Answer(activity + "getVolume()F", number(std::bit_cast<uint32_t>(1.0f))); // the device's: all of it
     }
 }
 

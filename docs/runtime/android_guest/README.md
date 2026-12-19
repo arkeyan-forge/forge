@@ -42,10 +42,16 @@ The game's OpenGL ES 2 calls go to the driver through SDL: an ES 2 context, or O
 (macOS, untried), which needs a vertex array, a `#version` line in the shaders and swizzles for the luminance formats.
 The game has one context, which its threads make current in turn. This path does not use plume: no overlay, no upscaler.
 
+## Sound
+`dlopen` gives one library, OpenSL ES (`opensl.cpp`): the engine, the output mix and one player of 16-bit PCM with its
+buffer queue. SDL takes the queued bytes on the device's thread (`sound.cpp`); a thread of the guest's own then calls the
+game back for each finished buffer, where FMOD mixes the next. Without a sound device, SDL's silent one keeps the time.
+
 ## Files
 `main.cpp`'s data folder is the guest's `/`. A `..` stops there, and a path cannot name another drive or a network share.
 The OBB is read from where it is (`MapFile`). `/proc/cpuinfo` is written at each start: FMOD refuses to run on a
-processor without `vfp` and `vfpv3`, and NEON is left out so that the libraries keep to their plain code.
+processor without `vfp` and `vfpv3`, and its stereo mixer gives silence without `neon`: it then mixes only the last
+samples of a block.
 
 ## Looking into a run
 - The log names what is missing: imports, Java methods (with their signature), JNI functions by index, assets.
@@ -63,4 +69,4 @@ processor without `vfp` and `vfpv3`, and NEON is left out so that the libraries 
 ## The test
 `ArkeyanAndroidGuestTest` (clang, native builds) loads the invented library of `tools/armrecomp` and calls the system
 functions as ARM code does: heap, printf and scanf, sorting with a guest callback, files and path escapes, threads, the
-JNI tables, the looper with a pipe and a touch, the ETC1 decoder. No game data.
+JNI tables, the looper with a pipe and a touch, the ETC1 decoder, a sound player. No game data.

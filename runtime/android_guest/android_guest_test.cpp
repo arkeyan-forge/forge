@@ -6,8 +6,10 @@
 #include "guest.h"
 #include "jni.h"
 #include "ndk.h"
+#include "opensl.h"
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -33,6 +35,8 @@ ARM_FUNC(imp_ALooper_pollAll);
 ARM_FUNC(imp_AMotionEvent_getPointerId);
 ARM_FUNC(imp_AMotionEvent_getX);
 ARM_FUNC(imp___aeabi_idiv);
+ARM_FUNC(imp_dlopen);
+ARM_FUNC(imp_dlsym);
 ARM_FUNC(imp_fclose);
 ARM_FUNC(imp_fopen);
 ARM_FUNC(imp_fread);
@@ -294,7 +298,90 @@ namespace
         CHECK(is(small, 3, { 134, 134, 134, 255 }) && is(small, 4, { 125, 125, 125, 255 }));
         CHECK(DecodeEtc1(sides, 8, 5, 4).empty()); // two blocks wanted
     }
+
+    // A player opened as FMOD opens it: two buffers queued, then one more from each callback.
+    uint32_t g_soundQueue, g_soundData, g_soundCalls;
+    int g_soundRate;
+    uint32_t CallInterface(uint32_t interface, uint32_t entry, std::vector<uint32_t> words)
+    {
+        words.insert(words.begin(), interface);
+        return Invoke(arm::Target(Current().ctx, *Host<uint32_t>(*Host<uint32_t>(interface) + entry * 4)), words);
+    }
+    ARM_FUNC(SoundCallback)
+    {
+        const uint32_t context = ctx.r[1];
+        *Host<uint32_t>(context) += 1;
+        CallInterface(ctx.r[0], 0, { g_soundData + 8, 8 });
+    }
+    void TestSound()
+    {
+        const uint32_t library = Invoke(imp_dlopen, { CopyString("libOpenSLES.so"), 1 });
+        CHECK(library != 0);
+        CHECK(Invoke(imp_dlopen, { CopyString("libother.so"), 1 }) == 0);
+        auto symbol = [&](const char* name) { return Invoke(imp_dlsym, { library, CopyString(name) }); };
+        auto id = [&](const char* name) { return *Host<uint32_t>(symbol(name)); };
+        const uint32_t out = AllocateZeroed(4);
+        auto created = [&] { return *Host<uint32_t>(out); };
+        CHECK(symbol("slNothing") == 0);
+
+        CHECK(Invoke(arm::Target(Current().ctx, symbol("slCreateEngine")), { out, 0, 0, 0, 0, 0 }) == 0);
+        const uint32_t engineObject = created();
+        CHECK(CallInterface(engineObject, 0, { 0 }) == 0); // Realize
+        CHECK(CallInterface(engineObject, 3, { id("SL_IID_PLAY"), out }) != 0 && created() == 0);
+        CHECK(CallInterface(engineObject, 3, { id("SL_IID_ENGINE"), out }) == 0);
+        const uint32_t engine = created();
+        CHECK(CallInterface(engine, 7, { out, 0, 0, 0 }) == 0 && created() != 0); // CreateOutputMix
+
+        const uint32_t source = AllocateZeroed(8), locator = AllocateZeroed(8), format = AllocateZeroed(28);
+        *Host<uint32_t>(source) = locator;
+        *Host<uint32_t>(source + 4) = format;
+        *Host<uint32_t>(locator + 4) = 2; // buffers
+        const uint32_t pcm[] = { 2, 2, 24000000, 16, 16, 3, 2 };
+        memcpy(Host<uint32_t>(format), pcm, sizeof(pcm));
+        *Host<uint32_t>(format + 12) = 8;
+        CHECK(CallInterface(engine, 2, { out, source, 0, 0, 0, 0 }) != 0); // 8-bit samples
+        *Host<uint32_t>(format + 12) = 16;
+        CHECK(CallInterface(engine, 2, { out, source, 0, 0, 0, 0 }) == 0);
+        CHECK(g_soundRate == 24000);
+        const uint32_t player = created();
+        CHECK(CallInterface(player, 3, { id("SL_IID_PLAY"), out }) == 0);
+        const uint32_t play = created();
+        CHECK(CallInterface(player, 3, { id("SL_IID_ANDROIDSIMPLEBUFFERQUEUE"), out }) == 0);
+        g_soundQueue = created();
+
+        g_soundData = AllocateZeroed(16);
+        memcpy(Host<char>(g_soundData), "firstbufsecond!!", 16);
+        g_soundCalls = AllocateZeroed(4);
+        CHECK(CallInterface(g_soundQueue, 3, { AddFunction(SoundCallback), g_soundCalls }) == 0);
+        CHECK(CallInterface(g_soundQueue, 0, { g_soundData, 8 }) == 0);
+        CHECK(CallInterface(g_soundQueue, 0, { g_soundData + 8, 8 }) == 0);
+        CHECK(CallInterface(g_soundQueue, 0, { g_soundData, 8 }) == 7); // full
+
+        std::array<uint8_t, 64> heard{};
+        CHECK(opensl::Take(heard.data(), 8) == 0); // not started
+        CHECK(CallInterface(play, 0, { 3 }) == 0);
+        CHECK(opensl::Take(heard.data(), 6) == 6);
+        CHECK(opensl::Take(heard.data() + 6, 4) == 4); // across two buffers
+        CHECK(memcmp(heard.data(), "firstbufse", 10) == 0);
+        // The callback runs on its own thread and queues the next buffer.
+        const uint32_t state = AllocateZeroed(8);
+        auto queued = [&] {
+            CallInterface(g_soundQueue, 2, { state });
+            return *Host<uint32_t>(state);
+        };
+        for (int i = 0; i < 2000 && queued() != 2; i++)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        CHECK(queued() == 2 && *Host<uint32_t>(state + 4) == 1 && *Host<uint32_t>(g_soundCalls) == 1);
+
+        CHECK(CallInterface(play, 0, { 2 }) == 0); // paused
+        CHECK(opensl::Take(heard.data(), 8) == 0);
+        CallInterface(player, 6, {}); // Destroy
+        CHECK(opensl::Take(heard.data(), 8) == 0 && queued() == 0);
+        CHECK(CallInterface(engine, 2, { out, source, 0, 0, 0, 0 }) == 0); // another one can be opened
+    }
 }
+
+void opensl::StartSound(int rate, int) { g_soundRate = rate; }
 
 ARM_FUNC(imp_host_add) { ctx.r[0] += ctx.r[1]; }
 
@@ -318,6 +405,7 @@ int main(int argc, char** argv)
     TestJava();
     TestLooper();
     TestEtc1();
+    TestSound();
     printf("%s: %d failures\n", g_failures == 0 ? "OK" : "FAILED", g_failures);
     fflush(stdout);
     std::_Exit(g_failures != 0);
