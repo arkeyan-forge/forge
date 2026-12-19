@@ -114,7 +114,7 @@ temporary; a writer killed mid-write leaves the old file or the new one, whole. 
 - Since the new Toy Box ([toybox_ux.md](toybox_ux.md)): per figure `origin` ("created", "imported", "portal") and `games`
   (`{"ssa": {"last_used": ..., "uses": 3}}`, set each time a figure is put on the portal, offline or online); top level `trash` (`{"<stamp> <file>": {file, deleted, reason,
   metadata}}`, the dumps in `trash/`, kept 30 days), `views` (`{"ssa": {"game": {group, order, show, fold_foreign},
-  "wheel": {"p1": [{file, pinned} x 8]}}}`), `sorts` (`{"game": "element", "launcher": "game"}`: each app's sort,
+  "wheel": {"p1": [{file, pinned} x 8]}, "wheel_2", "wheel_3": the same for pages 2 and 3, "wheel_page": {"p1": 0}}}`), `sorts` (`{"game": "element", "launcher": "game"}`: each app's sort,
   `GetSort`/`SetSort`, absent until changed) and `tidy_done`.
 - The stats (experience, level, gold, play time, nickname, hat, upgrades, hero points...) are **only** in the dump
   (`docs/runtime/host/figures.md`). Nothing in `collection.json` repeats them.
