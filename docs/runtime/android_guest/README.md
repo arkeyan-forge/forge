@@ -1,0 +1,54 @@
+# Android host: running an Android game's translated library
+
+> **Purpose:** how does an Android game's translated ARM code run without Android, and where is each piece? · **Status:** current (2026-12-19) · **Tags:** [Android]
+
+`runtime/android_guest/` is the system side of a game translated by [ArmRecomp](../../tools/toolchain/armrecomp.md).
+Not to be confused with the forge's own Android build, which runs the other games *on* Android. Battlegrounds
+([games/battlegrounds/](../../../games/battlegrounds/README.md)) is the only user: it boots into its frame loop and
+presents frames; nothing is drawn or heard yet.
+
+## The pieces
+| File | What |
+|---|---|
+| `guest.h`, `guest.cpp` | the process: address space, function table, heap, threads' contexts, calls both ways, `ANDROID_IMPORT` |
+| `libc.cpp` | bionic's C library, the compiler's `__aeabi_*` helpers, the few C++ library functions; the network is absent |
+| `threads.cpp` | pthreads, semaphores: each guest thread is a host thread |
+| `files.cpp` | descriptors, pipes, streams, folders, inside the data folder |
+| `ndk.cpp` | the log, the assets, the looper, the input queue, the window, the activity's end |
+| `jni.cpp` | the Java virtual machine's two function tables; a game answers its Java methods with `jni::Answer` |
+| `gles_null.cpp` | EGL and the OpenGL ES 2 calls that return something; the others fall to `ArmMissingImport` |
+| `main.cpp` | the start: the image, `JNI_OnLoad`, `ANativeActivity_onCreate`, then the activity's callbacks |
+| `android_game.h` | what `games/<id>/` gives: the package, the activity's class, its Java answers |
+
+## Memory and calls
+The guest gets 4 GB of reserved address space, so a guest address is an offset from `g_base`; both sides are
+little-endian and structures are read in place.
+
+| Addresses | Holds |
+|---|---|
+| 64 KB below the code | host functions with a guest address (`AddFunction`): JNI tables, callbacks |
+| `0x10000000` | the imports, the image, the imported objects |
+| `0x20000000` - `0x80000000` | small heap blocks |
+| `0x80000000` - `0xF0000000` | blocks of 1 MB or more, and the threads' stacks |
+
+`ANDROID_IMPORT(strlen, [](const char* text) {...})` answers an import: the arguments come from r0-r3 and the stack by the
+soft-float convention (a 64-bit value starts on an even word), pointers are turned into host ones, and a last `VarArgs`
+reads what follows a `...`. An import nobody answers is logged once with its caller and returns 0.
+
+## Files
+`main.cpp`'s data folder is the guest's `/`. A `..` stops there, and a path cannot name another drive or a network share.
+The OBB is read from where it is (`MapFile`). `/proc/cpuinfo` is written at each start: FMOD refuses to run on a
+processor without `vfp` and `vfpv3`, and NEON is left out so that the libraries keep to their plain code.
+
+## Looking into a run
+- The log names what is missing: imports, Java methods (with their signature), JNI functions by index, assets.
+- `ARKEYAN_ANDROID_FILES=1` logs each opened file.
+- A run with a duration ends with each thread's last call and the code addresses on its stack; `exports.txt`
+  ([ArmRecomp](../../tools/toolchain/armrecomp.md#what-it-writes)) gives their names. A fault prints the same for its
+  thread, then the host's backtrace, where each guest function is a `sub_XXXXXXXX`.
+- To trace a function, define `sub_XXXXXXXX` in a source of your own, log, and call `__imp__sub_XXXXXXXX`.
+
+## The test
+`ArkeyanAndroidGuestTest` (clang, native builds) loads the invented library of `tools/armrecomp` and calls the system
+functions as ARM code does: heap, printf and scanf, sorting with a guest callback, files and path escapes, threads, the
+JNI tables, the looper with a pipe and a touch. No game data.

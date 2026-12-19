@@ -51,7 +51,8 @@ namespace
         std::string shared = "#pragma once\n\n#include \"arm_config.h\"\n#include \"arm_context.h\"\n\n"
                              "extern const ArmFuncMapping g_armFunctions[]; // ends with { 0, nullptr }\n"
                              "extern const ArmImport g_armImports[]; // ends with a null name\n"
-                             "extern const uint32_t g_armInitializers[]; // ends with 0\n\n";
+                             "extern const uint32_t g_armInitializers[]; // ends with 0\n"
+                             "extern const ArmExport g_armExports[]; // the functions; ends with a null name\n\n";
         std::string mapping = "#include \"arm_recomp_shared.h\"\n\n";
         std::string imports = "const ArmImport g_armImports[] = {\n";
         std::string table = "const ArmFuncMapping g_armFunctions[] = {\n";
@@ -90,10 +91,16 @@ namespace
                    "    { 0, nullptr },\n};\n\nconst uint32_t g_armInitializers[] = {\n";
         for (const uint32_t initializer : image.initializers)
             mapping += fmt::format("    0x{:X}u,\n", initializer);
-        Put(folder / "arm_func_mapping.cpp", mapping + "    0,\n};\n");
+        mapping += "    0,\n};\n\nconst ArmExport g_armExports[] = {\n";
         std::string exports;
         for (const auto& [name, address] : image.exports)
+        {
             exports += fmt::format("{:08X} {}\n", address, name);
+            // The C functions, which the system finds by name; a C++ name starts with _Z.
+            if (translator.Functions().contains(address) && !name.starts_with("_Z"))
+                mapping += fmt::format("    {{ \"{}\", 0x{:X}u }},\n", name, address);
+        }
+        Put(folder / "arm_func_mapping.cpp", mapping + "    { nullptr, 0 },\n};\n");
         Put(folder / "exports.txt", exports);
         Put(folder / "image.bin", std::string(image.bytes.begin(), image.bytes.end()));
 

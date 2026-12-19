@@ -109,7 +109,7 @@ PY
         threaded='ArkeyanSchedulerTest ArkeyanGuestHeapTest ArkeyanHeapViewTest ArkeyanGxThreadTest ArkeyanRingCursorTest
             ArkeyanRingRegistersTest ArkeyanGpuBackendTest ArkeyanNetplayTest ArkeyanNetplayProtocolTest
             ArkeyanNetplaySessionTest ArkeyanNetplaySetupTest ArkeyanNetplayStartupTest ArkeyanPortalUsbTest
-            ArkeyanPortalUsbBackendTest ArkeyanSavesTest ArkeyanBackgroundTaskTest'
+            ArkeyanPortalUsbBackendTest ArkeyanSavesTest ArkeyanBackgroundTaskTest ArkeyanAndroidGuestTest'
         cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DARKEYAN_SANITIZE=thread $tests
         cmake --build /work/build --parallel 4 --target $threaded
         # A race fails the job, even when a test passes on its second try (a timing check misses its deadline more often
