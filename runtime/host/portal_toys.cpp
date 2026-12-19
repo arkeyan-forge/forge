@@ -36,6 +36,14 @@ bool PortalToys::Write(int slot, const FigureData& image)
     return true;
 }
 
+void PortalToys::Send(const uint8_t* command, size_t size)
+{
+    if (command[0] == 'C')
+        std::erase_if(m_commands, [](const std::vector<uint8_t>& waiting) { return waiting[0] == 'C'; });
+    if (m_commands.size() < 64)
+        m_commands.emplace_back(command, command + size);
+}
+
 std::vector<PortalToys::Event> PortalToys::Take() { return std::exchange(m_events, {}); }
 
 void PortalToys::Pump(Clock::time_point now)
@@ -72,6 +80,15 @@ void PortalToys::Pump(Clock::time_point now)
         }
         else if ((report[0] == 'Q' || report[0] == 'W') && size >= 3)
             Answer(report, size);
+        else if (report[0] == 'R')
+            PortalIdFromReset(report, size, m_model, m_modelLength);
+    }
+
+    if (m_started && !m_operation.sent)
+    {
+        for (const auto& command : m_commands)
+            m_portal.Write(command.data(), command.size());
+        m_commands.clear();
     }
 
     if (m_operation.kind == Operation::Kind::None)
