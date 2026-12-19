@@ -1,11 +1,13 @@
 // The Android host without a game: the invented library of tools/armrecomp as its image, and the system functions called
 // as ARM code calls them. Run with the library's image.bin and an empty folder.
 #include "arm_recomp_shared.h"
+#include "etc1.h"
 #include "files.h"
 #include "guest.h"
 #include "jni.h"
 #include "ndk.h"
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -271,6 +273,27 @@ namespace
         Invoke(imp_AInputQueue_finishEvent, { 0, given, 1 });
         CHECK(int32_t(Invoke(imp_AInputQueue_getEvent, { 0, event })) < 0);
     }
+
+    // Expected colours worked out by hand from the format's description.
+    void TestEtc1()
+    {
+        auto is = [](const std::vector<uint8_t>& image, size_t pixel, std::array<uint8_t, 4> color) {
+            return image.size() >= pixel * 4 + 4 && std::equal(color.begin(), color.end(), image.begin() + pixel * 4);
+        };
+        // Two 4-bit colours side by side, tables 0 and 7; the pixel at (0, 1) takes -large, the others +small.
+        const uint8_t sides[8] = { 0xF0, 0x0F, 0x88, 0x1C, 0, 2, 0, 2 };
+        const auto four = DecodeEtc1(sides, 8, 4, 4);
+        CHECK(four.size() == 64);
+        CHECK(is(four, 0, { 255, 2, 138, 255 }) && is(four, 1, { 255, 2, 138, 255 }));
+        CHECK(is(four, 2, { 47, 255, 183, 255 }) && is(four, 15, { 47, 255, 183, 255 }));
+        CHECK(is(four, 4, { 247, 0, 128, 255 }));
+        // A 5-bit colour above the same less one, in an image narrower and lower than its block.
+        const uint8_t stacked[8] = { 0x87, 0x87, 0x87, 3, 0, 0, 0, 0 };
+        const auto small = DecodeEtc1(stacked, 8, 2, 3);
+        CHECK(small.size() == 24);
+        CHECK(is(small, 3, { 134, 134, 134, 255 }) && is(small, 4, { 125, 125, 125, 255 }));
+        CHECK(DecodeEtc1(sides, 8, 5, 4).empty()); // two blocks wanted
+    }
 }
 
 ARM_FUNC(imp_host_add) { ctx.r[0] += ctx.r[1]; }
@@ -294,6 +317,7 @@ int main(int argc, char** argv)
     TestThreads();
     TestJava();
     TestLooper();
+    TestEtc1();
     printf("%s: %d failures\n", g_failures == 0 ? "OK" : "FAILED", g_failures);
     fflush(stdout);
     std::_Exit(g_failures != 0);

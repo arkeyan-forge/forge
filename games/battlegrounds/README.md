@@ -6,11 +6,11 @@ The mobile game, from the player's own Android copy: version 1.3.3, `armeabi` li
 kit yet, and not one of `ARKEYAN_GAME`'s.
 
 **Status:** the library translates whole, starts, initializes the engine, the scripts and the sound, and runs its frame
-loop. Nothing is drawn ([`gles_null.cpp`](../../runtime/android_guest/gles_null.cpp)) and no sound is played.
+loop at 30 FPS. The tutorial plays with the mouse on Windows. No sound, no saves, no shop yet; macOS and Linux untried.
 
 | File | What |
 |---|---|
-| `hooks.cpp` | the package and the answers to the game's Java methods (screen, language, version code) |
+| `hooks.cpp` | the package, the answers to the game's Java methods (screen, language, version code), the fix to the scripts' numbering |
 | `bedrock.cpp` | the publisher's online library, answered as it is without a network |
 
 The host itself: [docs/runtime/android_guest/](../../docs/runtime/android_guest/README.md).
@@ -33,4 +33,10 @@ take about two and a half minutes to compile with four jobs.
   `/sdcard/Android/obb/<package>/main.29.<package>.obb`; otherwise it looks for loose files and stops.
 - Bedrock's results are 0 for success and 1 for an error. A 0 from `brContentGetManifestItemsForId` without items makes
   the start loop for ever.
+- The scripts call the library's functions by number, and those of 1.3.3 were built without one function the library
+  has (`debugWebsiteSetSubDir`): the seven after it are off by one. `hooks.cpp` takes it out of the list.
+- The sign-in is followed by events sent from `brUpdate`, not only by asking: without event 22 the game stays at
+  "Connecting...". It plays as "signed in anonymously, offline" (5).
+- An online page (`brDisplayUserInterface`) darkens the screen until its close callback, in the settings, is called.
+- The OBB keeps its own name: the game makes that name up from the package and the version.
 - The frames start only once FMOD is initialized: it tries again at every frame without a message.

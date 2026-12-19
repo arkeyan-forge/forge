@@ -4,8 +4,8 @@
 
 `runtime/android_guest/` is the system side of a game translated by [ArmRecomp](../../tools/toolchain/armrecomp.md).
 Not to be confused with the forge's own Android build, which runs the other games *on* Android. Battlegrounds
-([games/battlegrounds/](../../../games/battlegrounds/README.md)) is the only user: it boots into its frame loop and
-presents frames; nothing is drawn or heard yet.
+([games/battlegrounds/](../../../games/battlegrounds/README.md)) is the only user: it draws
+and takes the mouse as a finger; nothing is heard yet.
 
 ## The pieces
 | File | What |
@@ -16,7 +16,9 @@ presents frames; nothing is drawn or heard yet.
 | `files.cpp` | descriptors, pipes, streams, folders, inside the data folder |
 | `ndk.cpp` | the log, the assets, the looper, the input queue, the window, the activity's end |
 | `jni.cpp` | the Java virtual machine's two function tables; a game answers its Java methods with `jni::Answer` |
-| `gles_null.cpp` | EGL and the OpenGL ES 2 calls that return something; the others fall to `ArmMissingImport` |
+| `window.cpp` | the window, EGL on its context, the mouse as a finger, the test hooks below |
+| `gles.cpp` | the OpenGL ES 2 calls, passed to the machine's own driver |
+| `etc1.cpp` | ETC1 textures as RGBA: desktop drivers do not read them |
 | `main.cpp` | the start: the image, `JNI_OnLoad`, `ANativeActivity_onCreate`, then the activity's callbacks |
 | `android_game.h` | what `games/<id>/` gives: the package, the activity's class, its Java answers |
 
@@ -35,6 +37,11 @@ little-endian and structures are read in place.
 soft-float convention (a 64-bit value starts on an even word), pointers are turned into host ones, and a last `VarArgs`
 reads what follows a `...`. An import nobody answers is logged once with its caller and returns 0.
 
+## Pictures
+The game's OpenGL ES 2 calls go to the driver through SDL: an ES 2 context, or OpenGL 4.1 core where there is none
+(macOS, untried), which needs a vertex array, a `#version` line in the shaders and swizzles for the luminance formats.
+The game has one context, which its threads make current in turn. This path does not use plume: no overlay, no upscaler.
+
 ## Files
 `main.cpp`'s data folder is the guest's `/`. A `..` stops there, and a path cannot name another drive or a network share.
 The OBB is read from where it is (`MapFile`). `/proc/cpuinfo` is written at each start: FMOD refuses to run on a
@@ -46,9 +53,12 @@ processor without `vfp` and `vfpv3`, and NEON is left out so that the libraries 
 - A run with a duration ends with each thread's last call and the code addresses on its stack; `exports.txt`
   ([ArmRecomp](../../tools/toolchain/armrecomp.md#what-it-writes)) gives their names. A fault prints the same for its
   thread, then the host's backtrace, where each guest function is a `sub_XXXXXXXX`.
+- `ARKEYAN_HIDDEN_WINDOW=1` keeps the window hidden. `ARKEYAN_DUMP_FRAME=f<N>` saves the picture of frame N, `e<N>` of
+  every Nth, as `<ARKEYAN_DUMP_PREFIX>frame-<frame>.bmp`.
+- `ARKEYAN_TOUCHES="300:640,600 400:660,290-860,270"` taps at frame 300 and slides at frame 400, in the picture's pixels.
 - To trace a function, define `sub_XXXXXXXX` in a source of your own, log, and call `__imp__sub_XXXXXXXX`.
 
 ## The test
 `ArkeyanAndroidGuestTest` (clang, native builds) loads the invented library of `tools/armrecomp` and calls the system
 functions as ARM code does: heap, printf and scanf, sorting with a guest callback, files and path escapes, threads, the
-JNI tables, the looper with a pipe and a touch. No game data.
+JNI tables, the looper with a pipe and a touch, the ETC1 decoder. No game data.
