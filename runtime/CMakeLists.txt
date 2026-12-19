@@ -657,6 +657,11 @@ target_include_directories(ArkeyanDialogueSkipTest PRIVATE ${CMAKE_SOURCE_DIR}/e
 add_executable(ArkeyanLevelCompleteTest ${CMAKE_SOURCE_DIR}/engines/lux/tests/level_complete_test.cpp)
 target_include_directories(ArkeyanLevelCompleteTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/lux)
 
+# The wait for a sent frame to be drawn, online and off [Lux] (engines/lux/frame_drawn.h): no game needed.
+# ./ArkeyanFrameDrawnTest
+add_executable(ArkeyanFrameDrawnTest ${CMAKE_SOURCE_DIR}/engines/lux/tests/frame_drawn_test.cpp)
+target_link_libraries(ArkeyanFrameDrawnTest PRIVATE ArkeyanNetplay)
+
 # The 100% save: the story levels it records and the slot's mark that keeps its achievements off
 # (engines/lux/complete_save.h, host/complete_save.h; no game data): ./ArkeyanCompleteSaveTest
 add_executable(ArkeyanCompleteSaveTest ${CMAKE_SOURCE_DIR}/engines/lux/tests/complete_save_test.cpp)
