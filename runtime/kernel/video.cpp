@@ -301,19 +301,13 @@ namespace
             std::lock_guard lock(g_mutex);
             g_graphicsGranted = g_vblanksRunning ? g_pending.size() : 0;
         }
-        const uint64_t audio = netplay::g_audioDeliveries.GrantSteps(steps);
-        const uint64_t blanks = netplay::g_vblankDeliveries.Grant(std::max(vblanks, 1u));
         if (netplay::Cooperative())
         {
-            struct Completion
-            {
-                uint64_t blanks, audio;
-            } completion{ blanks, audio };
-            netplay::GuestScheduler().Block([&completion] {
-                std::lock_guard lock(g_mutex);
-                return g_graphicsGranted == 0 && netplay::g_vblankDeliveries.Complete(completion.blanks) &&
-                       netplay::g_audioDeliveries.Complete(completion.audio);
-            });
+            netplay::DeliverFrame(steps, netplay::g_clock, netplay::GuestScheduler(), netplay::g_vblankDeliveries,
+                netplay::g_audioDeliveries, [] {
+                    std::lock_guard lock(g_mutex);
+                    return g_graphicsGranted == 0;
+                });
             g_cooperativeFlip.Lap(CooperativeFlipSplit::OtherContexts);
             // The frame keeps the baton while it waits: no other guest context runs at a wall-clock moment, so the
             // order stays the replay's.
@@ -333,6 +327,8 @@ namespace
             g_lastFlipNs = SteadyNs();
             return;
         }
+        const uint64_t audio = netplay::g_audioDeliveries.GrantSteps(steps);
+        const uint64_t blanks = netplay::g_vblankDeliveries.Grant(steps);
         constexpr auto Late = std::chrono::milliseconds(250);
         if (!netplay::g_vblankDeliveries.WaitDone(blanks, Late))
             netplay::NoteEvent("vblank", "late");
@@ -355,8 +351,9 @@ void WaitForFlip(uint32_t presentInterval)
         netplay::g_flipping.store(true, std::memory_order_release);
     // The game steps by the frame time it measures (SSA: sub_827F6628; Giants), so it keeps its speed at either limit.
     uint32_t vblanks = FlipBlanks(presentInterval, g_fpsLimit, game::Current().presentsAtEveryBlank);
+    // Online the frame's first blank only: the flip moves the guest's time through the rest (DeliverFrame).
     if (netplay::Enabled())
-        netplay::OnFrame(vblanks);
+        netplay::OnFrame(netplay::Cooperative() ? 1 : vblanks);
     if (netplay::Cooperative())
         g_cooperativeFlip.Lap(CooperativeFlipSplit::Input);
     // Test aid: delay real presents before sampling the actual vblank counter, never fabricate misses.

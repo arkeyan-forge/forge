@@ -4,10 +4,14 @@
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
+#include <functional>
 #include <mutex>
 
 namespace netplay
 {
+    class Clock;
+    class Scheduler;
+
     // A host-paced delivery (the vblank interrupt, the audio driver's period) counted in frames instead of wall time:
     // each frame grants its share, the delivering thread takes one per tick of its own clock, and the flip waits until
     // the guest callbacks of every grant have returned, so a frame always holds the same deliveries.
@@ -21,6 +25,8 @@ namespace netplay
         // Grants `steps` sixtieths of a second of deliveries (the remainder carries to the next grant); returns the
         // total granted so far.
         uint64_t GrantSteps(uint64_t steps);
+        // The same in parts of a sixtieth (Clock::BlankParts).
+        uint64_t GrantParts(uint64_t parts);
         // Grants `count` deliveries directly (the frame's vertical blanks).
         uint64_t Grant(uint64_t count);
         // The delivering thread: true when a granted delivery is due, to be followed by Done once its callback ran.
@@ -39,6 +45,14 @@ namespace netplay
         bool m_started = false;
         uint64_t m_remainder = 0, m_granted = 0, m_taken = 0, m_done = 0;
     };
+
+    // The cooperative flip's deliveries, for a frame shown for `blanks` blanks (at least 1), the first one begun: the
+    // guest's time moves on a quarter of a blank at a time (Clock::NextPart), each with at most one audio period. All at
+    // one moment of guest time, the 3 to 7 periods of a frame left no turn between them to the Alchemy mixer, which
+    // sleeps between its looks at the play cursor of its 4-period loop: the loop replayed (Trap Team).
+    // `interruptsDone`: the frame's graphics interrupts have run too.
+    void DeliverFrame(uint32_t blanks, Clock& clock, Scheduler& scheduler, Deliveries& vblanks, Deliveries& audio,
+        const std::function<bool()>& interruptsDone);
 
     // The cooperative flip's wall-clock pacing, since its blanks no longer wait for their tick: a frame of `blanks`
     // blanks (at least 1) is due that many periods after the previous frame was due; a late or first frame is due now.

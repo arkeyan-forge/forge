@@ -249,6 +249,13 @@ grant per tick of their own clock, and the flip returns once the grants' guest c
 and logs `vblank fallback` or `audio fallback` (a game that waits for a blank without presenting); a flip whose
 callbacks have not run in 250 ms logs `late`. Off by default: deterministic mode alone keeps 0a's wall-clock deliveries.
 
+[V] Online (the cooperative schedule) the flip hands a frame over a quarter of a blank at a time (`netplay::DeliverFrame`,
+`Clock::NextPart`), the guest's time moving with it, so each moment has at most one audio period. The Alchemy engine mixes
+into a 4-period loop from a thread that sleeps between its looks at the play cursor
+([engines/alchemy/README.md](../../engines/alchemy/README.md)): with a frame's 6 periods (30 FPS) at one moment, it never
+ran between them and the loop replayed. Trap Team's tutorial, its output recorded (`ARKEYAN_AUDIO_DUMP`, 2026-12-19): 10286 repeated periods in 73 s at 30 FPS and 949 in 43 s
+at 60 before, none after (17 in 74 s off line).
+
 [V] [SSA] [Giants] Measured 2026-11-16 on an M1 Pro (Europe discs, a loaded machine), one 10-minute recording per game
 (SSA: the fast recipe, then walking, jumping and attacking in level_027; Giants: `tools/regress/giants_press.py 600`),
 then two replays per mode, hashing every 30th frame:
