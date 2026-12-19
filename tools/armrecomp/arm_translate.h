@@ -1,0 +1,67 @@
+#pragma once
+
+// ARMv7-A machine code to C++ (docs/tools/toolchain/armrecomp.md). Finds an image's functions, follows each one's
+// control flow and writes it as a C++ function over arm_context.h. Sources: the ARM Architecture Reference Manual,
+// ARMv7-A and ARMv7-R edition (DDI 0406C), and the Procedure Call Standard for the ARM Architecture (IHI 0042).
+#include "elf_image.h"
+#include <cstdint>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace armrecomp
+{
+    struct Function
+    {
+        uint32_t begin = 0, end = 0; // up to the next function
+        std::vector<uint32_t> reached; // the instructions its control flow gets to, in order
+        std::set<uint32_t> labels;
+        std::map<uint32_t, std::vector<uint32_t>> tables; // a computed jump and its targets
+    };
+
+    struct Problem
+    {
+        uint32_t address = 0, word = 0;
+        std::string what;
+    };
+
+    class Translator
+    {
+    public:
+        explicit Translator(const Image& image) : m_image(image) {}
+
+        // Finds every function: the image's known starts, then what their code calls, jumps or points to.
+        void Analyze();
+        const std::map<uint32_t, Function>& Functions() const { return m_functions; }
+
+        // The function's C++. An instruction it cannot translate becomes a trap and a problem.
+        std::string Translate(const Function& function);
+        const std::vector<Problem>& Problems() const { return m_problems; }
+        // Calls followed by no code: they never return.
+        size_t NoReturnCalls() const { return m_noReturnCalls; }
+
+        static std::string Name(uint32_t address); // sub_XXXXXXXX
+
+    private:
+        struct Flow
+        {
+            bool next = true; // execution may go on with the following instruction
+            bool call = false;
+            std::vector<uint32_t> targets; // of a branch or of a call
+            bool table = false;
+        };
+        Flow FlowOf(uint32_t pc, uint32_t begin) const;
+        std::vector<uint32_t> TableTargets(uint32_t pc, uint32_t begin) const;
+        Function Scan(uint32_t begin, uint32_t end) const;
+        bool NeverReturns(uint32_t target) const; // abort and the like
+        uint32_t Resolve(uint32_t target) const; // through an import stub
+        void FindPointers(const Function& function, std::set<uint32_t>& found) const;
+
+        const Image& m_image;
+        std::map<uint32_t, Function> m_functions;
+        std::vector<Problem> m_problems;
+        size_t m_noReturnCalls = 0;
+        friend class Writer;
+    };
+}
