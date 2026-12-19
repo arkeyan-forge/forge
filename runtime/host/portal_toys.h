@@ -32,6 +32,8 @@ public:
     // Sends what is due and reads every report waiting; call every few milliseconds.
     void Pump(Clock::time_point now);
     std::vector<Event> Take();
+    // Deactivates the portal at the session's end: active, it keeps streaming status reports (a wireless one's battery).
+    void Stop();
     // A status report came since the portal was reset: it answers (an empty portal reports too).
     bool StatusSeen() const { return m_statusSeen; }
     // How long an unanswered block command waits before it is sent again, and how many tries before giving up.

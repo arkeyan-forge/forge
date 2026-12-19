@@ -335,6 +335,31 @@ namespace
     }
 }
 
+namespace
+{
+    // At exit: the commands queued go out before the device is let go (the deactivation must reach the portal).
+    void TestDrain()
+    {
+        auto device = std::make_unique<StallingPortal>(milliseconds(30), false, milliseconds(0));
+        StallingPortal& fake = *device;
+        CHECK(fake.IsConnected());
+        AsyncPortal portal(std::move(device), true, { milliseconds(200), milliseconds(500), milliseconds(2) });
+        const uint8_t deactivate[] = { 'A', 0x00 };
+        for (int i = 0; i < 3; i++)
+            portal.Write(deactivate, sizeof(deactivate));
+        CHECK(portal.Drain(milliseconds(1000)));
+        CHECK(fake.writes == 3);
+        // A device that never takes the command: the wait ends at its limit.
+        auto stuck = std::make_unique<StallingPortal>(milliseconds(1000), false, milliseconds(0));
+        CHECK(stuck->IsConnected());
+        AsyncPortal slow(std::move(stuck), true, { milliseconds(200), milliseconds(500), milliseconds(2) });
+        slow.Write(deactivate, sizeof(deactivate));
+        const Clock::time_point start = Clock::now();
+        CHECK(!slow.Drain(milliseconds(50)));
+        CHECK(Ms(Clock::now() - start) < 500);
+    }
+}
+
 int main()
 {
 #ifdef _WIN32
@@ -346,6 +371,7 @@ int main()
     TestDisconnected();
     TestAnswersFirst();
     TestSoundNeverDropsCommands();
+    TestDrain();
     fprintf(stderr, "%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

@@ -36,6 +36,15 @@ bool PortalToys::Write(int slot, const FigureData& image)
     return true;
 }
 
+void PortalToys::Stop()
+{
+    if (!m_started)
+        return;
+    const uint8_t deactivate[] = { 'A', 0x00 };
+    m_portal.Write(deactivate, sizeof(deactivate));
+    m_started = false;
+}
+
 std::vector<PortalToys::Event> PortalToys::Take() { return std::exchange(m_events, {}); }
 
 void PortalToys::Pump(Clock::time_point now)

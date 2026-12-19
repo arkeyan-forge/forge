@@ -39,6 +39,8 @@ bool PortalKeepsRealCopies();
 
 // False when no portal is attached; the title then asks the player to connect one.
 bool PortalIsConnected();
+// At exit: deactivates a real portal, which a computer keeps powered (an active wireless portal drains its battery).
+void PortalShutdown();
 
 // Sends one command. Returns false if the portal went away.
 bool PortalWrite(const uint8_t* command, size_t size);

@@ -39,6 +39,7 @@ namespace
     PortalBackend* g_backend;   // chosen once by PortalInit, kept until exit
     EmulatedPortal* g_emulated; // g_backend when the portal is emulated; the virtual seats of a mixed portal
     MixedPortal* g_mixed;       // g_backend when a real portal is plugged in: its toys and the virtual seats
+    AsyncPortal* g_async;       // the real portal's device, behind g_mixed or alone
     // A real portal is there (alone, or mixed with the virtual seats).
     bool Real() { return g_emulated == nullptr || g_mixed != nullptr; }
     const bool g_log = arkeyanenv::Get("ARKEYAN_PORTAL_LOG") != nullptr;
@@ -754,7 +755,9 @@ void PortalInit()
     {
         // Real portals: the device's I/O never runs on the title's threads (host/portal_async.h).
         bool connected = backend->IsOpen();
-        backend = std::make_unique<AsyncPortal>(std::move(backend), connected);
+        auto async = std::make_unique<AsyncPortal>(std::move(backend), connected);
+        g_async = async.get();
+        backend = std::move(async);
         // With the Toy Box's virtual seats beside its toys (MixedPortal), unless ARKEYAN_PORTAL_VIRTUAL=0.
         if (const char* seats = arkeyanenv::Get("ARKEYAN_PORTAL_VIRTUAL");
             seats == nullptr || std::string(seats) != "0")
@@ -839,6 +842,18 @@ uint64_t PortalResets()
 {
     std::lock_guard lock(g_mutex);
     return g_traffic.Resets();
+}
+
+void PortalShutdown()
+{
+    // Held: the title's own commands must not follow the deactivation.
+    std::lock_guard lock(g_mutex);
+    if (g_async == nullptr)
+        return;
+    const uint8_t deactivate[] = { 'A', 0x00 };
+    if (g_async->Write(deactivate, sizeof(deactivate)))
+        fprintf(stderr, "[portal] deactivated at exit%s\n",
+            g_async->Drain(std::chrono::milliseconds(250)) ? "" : " (not sent in time)");
 }
 
 bool PortalIsConnected()

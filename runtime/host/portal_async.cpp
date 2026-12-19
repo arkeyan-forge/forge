@@ -86,6 +86,13 @@ void AsyncPortal::Queue(const uint8_t* report, size_t size)
         m_reports.pop_front();
 }
 
+bool AsyncPortal::Drain(std::chrono::milliseconds timeout)
+{
+    std::unique_lock lock(m_mutex);
+    return m_wake.wait_for(lock, timeout, [&] { return !m_connected || (m_commands.empty() && !m_sending); }) &&
+           m_connected;
+}
+
 std::chrono::milliseconds AsyncPortal::RetryDelay()
 {
     std::lock_guard lock(m_mutex);
@@ -151,6 +158,7 @@ void AsyncPortal::Run()
             {
                 command = std::move(m_commands.front());
                 m_commands.pop_front();
+                m_sending = true;
             }
             else if (!m_sounds.empty())
             {
@@ -166,7 +174,13 @@ void AsyncPortal::Run()
         }
         else if (!command.bytes.empty())
         {
-            if (!m_device->Write(command.bytes.data(), command.bytes.size()))
+            const bool written = m_device->Write(command.bytes.data(), command.bytes.size());
+            {
+                std::lock_guard lock(m_mutex);
+                m_sending = false;
+            }
+            m_wake.notify_all();
+            if (!written)
             {
                 lose("a write failed");
                 continue;

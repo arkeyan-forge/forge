@@ -29,7 +29,8 @@ Code: `PortalToysMain()` in `runtime/host/portal.cpp`; the protocol side, `Porta
   serial) nor a sector trailer; each is read back. `ok` is false when one was refused, never confirmed, or the toy was lifted
   meanwhile (then `wrote` comes before `lifted`). A write to a slot without a toy read whole, or while another write to it
   runs, answers `{"wrote":<slot>,"ok":false}` at once.
-- `quit`: closes the portal and exits 0. The end of the input does the same.
+- `quit`: deactivates the portal (`A 00`, waiting up to 250 ms for it to go out), closes it and exits 0. The end of
+  the input does the same.
 
 Copies of real toys ([portal.md](portal.md), "Copies of real toys") are the launcher's side here: it syncs the image it gets
 with `collection::SyncRealCopy` and reports each written block with `collection::RealCopyWritten`.
