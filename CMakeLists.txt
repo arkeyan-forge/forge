@@ -142,6 +142,7 @@ add_subdirectory(thirdparty/XenosRecomp/thirdparty/zstd/build/cmake EXCLUDE_FROM
 if(NOT ARKEYAN_UWP)
     add_subdirectory(tools/xexdump)
     add_subdirectory(tools/abi)
+    add_subdirectory(tools/armrecomp)
     # The translated samples run on the build machine; their code needs clang's builtins.
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT CMAKE_CROSSCOMPILING)
         add_subdirectory(tools/xenonrecomp)

@@ -1,0 +1,210 @@
+#include "arm_translate.h"
+#include "arm_writer.h"
+#include <algorithm>
+#include <bit>
+#include <cstdlib>
+#include <fmt/format.h>
+
+namespace armrecomp
+{
+    namespace
+    {
+        // The immediate of a data-processing instruction ([ARM] A5.2.4).
+        uint32_t Immediate(uint32_t word) { return std::rotr(word & 0xFF, int(word >> 7 & 30)); }
+    }
+
+    std::string Translator::Name(uint32_t address) { return fmt::format("sub_{:08X}", address); }
+
+    bool Translator::NeverReturns(uint32_t target) const
+    {
+        static constexpr std::string_view Names[] = { "__stack_chk_fail", "abort", "exit", "_exit", "longjmp",
+            "__cxa_pure_virtual" };
+        const Import* import = m_image.FindImport(target);
+        return import != nullptr && std::find(std::begin(Names), std::end(Names), import->name) != std::end(Names);
+    }
+
+    // An import stub is "add ip, pc, #a; add ip, ip, #b; ldr pc, [ip, #c]!": the slot it loads is already filled in.
+    uint32_t Translator::Resolve(uint32_t target) const
+    {
+        if (!m_image.plt.Holds(target) || !m_image.plt.Holds(target + 8))
+            return target;
+        const uint32_t a = m_image.Word(target), b = m_image.Word(target + 4), c = m_image.Word(target + 8);
+        if ((a & 0xFFFFF000) != 0xE28FC000 || (b & 0xFFFFF000) != 0xE28CC000 || (c & 0xFFFFF000) != 0xE5BCF000)
+            return target;
+        return m_image.Word(target + 8 + Immediate(a) + Immediate(b) + (c & 0xFFF));
+    }
+
+    // "add<cond> pc, pc, rX, lsl #2": a switch, over the instructions that start 8 bytes further. GCC compares rX with
+    // the last case just before; without that compare, the run of plain branches found there is the table.
+    std::vector<uint32_t> Translator::TableTargets(uint32_t pc, uint32_t begin) const
+    {
+        const uint32_t index = m_image.Word(pc) & 15;
+        uint32_t count = 0;
+        for (uint32_t at = pc; at > begin && pc - at < 32 && count == 0;)
+        {
+            at -= 4;
+            const uint32_t word = m_image.Word(at);
+            if ((word & 0x0FF0F000) == 0x03500000 && (word >> 16 & 15) == index)
+                count = Immediate(word) + 1;
+        }
+        if (count == 0)
+            while (m_image.IsCode(pc + 8 + count * 4) && m_image.Word(pc + 8 + count * 4) >> 24 == 0xEA)
+                count++;
+        std::vector<uint32_t> targets;
+        for (uint32_t i = 0; i < count && m_image.IsCode(pc + 8 + i * 4); i++)
+            targets.push_back(pc + 8 + i * 4);
+        return targets;
+    }
+
+    Translator::Flow Translator::FlowOf(uint32_t pc, uint32_t begin) const
+    {
+        const uint32_t word = m_image.Word(pc);
+        const uint32_t condition = word >> 28;
+        Flow flow;
+        if (condition == 15)
+            return flow;
+        const bool conditional = condition != 14;
+        if ((word & 0x0E000000) == 0x0A000000) // b, bl
+        {
+            flow.call = (word & 1u << 24) != 0;
+            flow.targets.push_back(Resolve(pc + 8 + uint32_t(int32_t(word << 8) >> 6)));
+            flow.next = (flow.call && !NeverReturns(flow.targets[0])) || conditional;
+        }
+        else if ((word & 0x0FFFFFF0) == 0x012FFF30) // blx rX
+            flow.call = true;
+        else if ((word & 0x0FFFFFF0) == 0x008FF100) // add pc, pc, rX, lsl #2
+        {
+            flow.next = conditional;
+            flow.table = true;
+            flow.targets = TableTargets(pc, begin);
+        }
+        else if ((word & 0x0FFFFFF0) == 0x012FFF10 || // bx rX
+                 (word & 0x0FFFFFF0) == 0x01A0F000 || // mov pc, rX
+                 (word & 0x0E108000) == 0x08108000 || // ldm {..., pc}
+                 ((word & 0x0C10F000) == 0x0410F000 && (word & 0x02000010) != 0x02000010) || // ldr pc
+                 (word & 0x0FF000F0) == 0x07F000F0) // udf
+            flow.next = conditional;
+        return flow;
+    }
+
+    Function Translator::Scan(uint32_t begin, uint32_t end) const
+    {
+        Function function;
+        function.begin = begin;
+        function.end = end;
+        std::set<uint32_t> seen;
+        std::vector<uint32_t> work{ begin };
+        while (!work.empty())
+        {
+            uint32_t pc = work.back();
+            work.pop_back();
+            while (pc >= begin && pc < end && seen.insert(pc).second)
+            {
+                const Flow flow = FlowOf(pc, begin);
+                if (!flow.call)
+                    for (const uint32_t target : flow.targets)
+                        if (target >= begin && target < end)
+                        {
+                            function.labels.insert(target);
+                            work.push_back(target);
+                        }
+                if (flow.table)
+                    function.tables.emplace(pc, flow.targets);
+                pc += 4;
+                // What follows a call and decodes to nothing is data: the call never returns, whatever its name.
+                if (!flow.next || (flow.call && pc < end && !Writer::Known(m_image.Word(pc))))
+                    break;
+            }
+        }
+        function.reached.assign(seen.begin(), seen.end());
+        return function;
+    }
+
+    // Position-independent code makes a local function's address from a constant: its distance to the GOT, or to the
+    // instruction that adds pc.
+    void Translator::FindPointers(const Function& function, std::set<uint32_t>& found) const
+    {
+        std::map<uint32_t, uint32_t> constants; // register -> the last constant loaded
+        for (const uint32_t pc : function.reached)
+        {
+            const uint32_t word = m_image.Word(pc);
+            if ((word & 0x0F7F0000) == 0x051F0000) // ldr rX, [pc, #n]
+            {
+                const uint32_t offset = word & 0xFFF;
+                const uint32_t from = (word & 1u << 23) != 0 ? pc + 8 + offset : pc + 8 - offset;
+                if (!m_image.Contains(from, 4))
+                    continue;
+                const uint32_t value = m_image.Word(from);
+                constants[word >> 12 & 15] = value;
+                if (m_image.IsCode(m_image.got + value))
+                    found.insert(m_image.got + value);
+            }
+            else if ((word & 0x0FFF0FF0) == 0x008F0000) // add rX, pc, rY
+            {
+                if (auto it = constants.find(word & 15); it != constants.end() && m_image.IsCode(pc + 8 + it->second))
+                    found.insert(pc + 8 + it->second);
+            }
+        }
+    }
+
+    void Translator::Analyze()
+    {
+        std::set<uint32_t> starts = m_image.pointers;
+        for (const auto& [address, name] : m_image.functions)
+            starts.insert(address);
+
+        auto endOf = [&](uint32_t begin) {
+            uint32_t end = begin;
+            for (const Range& range : m_image.code)
+                if (range.Holds(begin))
+                    end = range.end;
+            auto next = starts.upper_bound(begin);
+            return next == starts.end() ? end : std::min(end, *next);
+        };
+
+        // A new start cuts the function it is in: both are read again, until nothing new turns up.
+        std::set<uint32_t> work = starts;
+        while (!work.empty())
+        {
+            std::set<uint32_t> found;
+            for (const uint32_t begin : work)
+            {
+                Function function = Scan(begin, endOf(begin));
+                for (const uint32_t pc : function.reached)
+                {
+                    const Flow flow = FlowOf(pc, begin);
+                    for (const uint32_t target : flow.targets)
+                        if (m_image.IsCode(target) && (flow.call || target < begin || target >= function.end))
+                            found.insert(target);
+                }
+                FindPointers(function, found);
+                m_functions[begin] = std::move(function);
+            }
+            work.clear();
+            for (const uint32_t start : found)
+                if (starts.insert(start).second)
+                    work.insert(start);
+            if (work.empty())
+            {
+                // Code that nothing above leads to, after a function's last instruction: it opens like a function
+                // ("push {..., lr}", "str lr, [sp, #-4]!").
+                for (const auto& [begin, function] : m_functions)
+                    for (uint32_t pc = function.reached.back() + 4; pc < function.end; pc += 4)
+                        if (const uint32_t word = m_image.Word(pc);
+                            (word & 0xFFFFD000) == 0xE92D4000 || word == 0xE52DE004)
+                        {
+                            work.insert(pc);
+                            break;
+                        }
+                starts.insert(work.begin(), work.end());
+            }
+            std::set<uint32_t> cut;
+            for (const uint32_t start : work)
+                if (auto it = m_functions.lower_bound(start); it != m_functions.begin())
+                    cut.insert(std::prev(it)->first);
+            work.insert(cut.begin(), cut.end());
+        }
+    }
+
+    std::string Translator::Translate(const Function& function) { return Writer(*this, function).Write(); }
+}

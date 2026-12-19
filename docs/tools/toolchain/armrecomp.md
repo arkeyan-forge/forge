@@ -1,0 +1,89 @@
+# ArmRecomp: an Android ARMv7 library to C++
+
+> **Purpose:** how does a game's native Android library become C++, and how is the translation checked? · **Status:** current (2026-12-19) · **Tags:** [Android]
+
+`tools/armrecomp/`, our own code, written from ARM's public manuals: the ARMv7-A reference (DDI 0406C), the procedure
+call standard (IHI 0042) and the ELF for ARM supplement (IHI 0044). It is the counterpart of
+[XenonRecomp](xenonrecomp.md) for a game that comes as an `.so` for `armeabi` or `armeabi-v7a`. Only the translator
+exists today: nothing runs its output yet besides its test.
+
+```sh
+ninja -C build ArkeyanArmRecomp
+build/tools/armrecomp/ArkeyanArmRecomp <library.so> private/<id>/arm [base address, hexadecimal]
+```
+The output comes from the game: it stays in `private/`, like `ppc/`. Exit code 1 and one line per instruction when some
+word is not translated (it becomes a trap).
+
+## What it writes
+| File | Holds |
+|---|---|
+| `image.bin` | the library as the Android loader would lay it out at the base address, relocated, imports filled in |
+| `arm_recomp.N.cpp` | the functions, about 768 KB of C++ per file |
+| `arm_recomp_shared.h`, `arm_config.h` | the declarations; the image's and the code's addresses |
+| `arm_func_mapping.cpp` | `g_armFunctions` (guest address to host function), `g_armImports`, `g_armInitializers` (`.init_array`, to call in order) |
+| `exports.txt` | the exported names and their addresses |
+
+The base is fixed at translation time (`0x10000000` by default), so addresses are constants in the C++. Imported
+functions get addresses just below the base, which the code can store and call like its own; imported objects (`stdout`,
+`__stack_chk_guard`) get 1 KB each after the image, for the host to fill.
+
+## The generated code
+- A guest function is `sub_XXXXXXXX`, a weak wrapper around `__imp__sub_XXXXXXXX`: a hook is a strong definition of the
+  first that may call the second, as with XenonRecomp. An import is a weak `imp_<name>` that calls `ArmMissingImport`.
+- r0-r14, the flags and the VFP/NEON bank are locals of the C++ function, read from `ArmContext` at its start. A call
+  writes r0-r3, lr and sp to the context and reads r0-r3 back; r4-r11 and d8-d15 are the callee's to preserve, so they
+  stay in locals. A hook that changes r4-r11 therefore has no effect on the caller. **d0-d7 and d16-d31 do not cross a
+  call either**: right for the soft-float convention (`EF_ARM_ABI_FLOAT_HARD` is refused), where floats travel in r0-r3.
+- A jump to another function (a tail call, or a function that runs into the next one) hands over every register with
+  `[[clang::musttail]]`.
+- After a compare, conditions test the two operands directly rather than N, Z, C and V.
+- `setjmp` is called in the generated function itself, with the buffer `ArmSetjmpBuffer` gives; the host's `longjmp`
+  restores the context it saved.
+- Compile it with clang, `-ffp-contract=off` (the guest rounds each product) and `-fno-strict-aliasing`.
+
+## Finding the functions
+The starts are the exported symbols, the relocated pointers into code, `.init_array` and the unwind index
+(`.ARM.exidx`), then, until nothing new turns up: the targets of `bl` and of branches out of a function, addresses made
+from the GOT's or from pc, and code after a function's last instruction that opens with `push {..., lr}`. Each function's
+control flow is followed from its start, so the constants between functions are never read as code. A start that is only
+a label splits a function in two; the first part then jumps to the second, with the same result.
+
+A computed jump is `add<cond> pc, pc, rX, lsl #2`, with the case count from the compare before it. A call to `abort`,
+`exit`, `longjmp` or `__stack_chk_fail` never returns; for another function that never does, what follows the call
+decodes to nothing.
+
+## Limits
+- ARM state only: no Thumb. NEON and VFP: the forms compilers emit for this kind of game; another one is reported with its
+  address and its word.
+- FPSCR's rounding mode and flush-to-zero are kept but not applied, and NEON's own flush of denormals to zero is not
+  reproduced.
+- `ldrex`/`strex` compare the value, not the reservation: a value changed and put back between the two goes unseen.
+
+## The test
+`ArkeyanArmRecompTest` (clang, native builds) runs three things, all invented:
+1. **Samples** (`arm_samples.inc`): an instruction or a short sequence, translated at build time, run from four starting
+   states (edge values, infinities and NaN included); the checksum of every register, the flags and the memory must be
+   the one recorded on an ARM processor.
+2. **A small library** (`sample_library.s`, built in `sample_library.inc`): relocations, imports, a switch, recursion,
+   tail calls, pointers made from the GOT, `setjmp`, calls that never return, d8 across a call.
+3. **Damaged libraries**: cut or with a byte changed, refused or loaded but never read out of bounds.
+
+### Recording the samples
+Add `{ "<assembly>", {}, 0 },` to `arm_samples.inc` (instructions separated by `; `, r13 is not available, a load's base
+register gets a valid address), then, with clang and lld on PATH and an ARM processor or `qemu-arm`:
+```sh
+python3 -I tools/armrecomp/record_samples.py <scratch folder> qemu-arm -cpu cortex-a9
+```
+The library, with GNU binutils for ARM (its GOT is laid out as Android's toolchain did; lld's is not):
+```sh
+arm-linux-gnueabi-as sample_library.s -o sample_library.o
+arm-linux-gnueabi-ld -shared -z max-page-size=4096 -z noexecstack --hash-style=sysv -s sample_library.o -o sample.so
+```
+`ArkeyanArmRecompSampleGen <header> <words>` translates samples from a file instead (each a count and its words, the
+format `sample_runner.cpp` reads), to compare any number of instructions with a processor.
+
+## Measures (Battlegrounds 1.3.3, `libBattleGrounds.so`, 2026-12-19)
+51,809 functions, 1,828,867 instructions, none left untranslated; 2 s to translate, 190 MB of C++ in 215 files. Compiled on a Windows
+PC with clang at `-O2`: 144 s with four jobs, about 213 MB of memory per compiler at most (three files measured), a
+31 MB program. Compared with `qemu-arm`, one instruction at a time: 12,929 words of the library, 651 mnemonics, no
+difference that is the translator's.
