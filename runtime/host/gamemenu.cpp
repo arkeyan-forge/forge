@@ -82,6 +82,8 @@ void gamemenu::Init(const RuntimeSettings& settings, SDL_Window* window, const c
     g_values.nightmareFromStart = settings.nightmareFromStart;
     g_values.cheatsOffered = ::game::Current().cheats;
     g_values.completeSaveOffered = ::game::Current().completeSave;
+    g_values.hudEdge = settings.hudEdge;
+    g_values.hudEdgeShown = ::game::Current().hudEdge;
     g_values.cheats = cheats::Active();
     g_values.upscaler = uint32_t(settings.upscaler);
     g_values.fsrQuality = uint32_t(settings.fsrQuality);
@@ -286,6 +288,14 @@ bool gamemenu::SetCheat(uint32_t cheat, bool on)
     cheats::Set(g_values.cheats);
     Logged("cheats", cheats::Format(g_values.cheats));
     return Save("", "cheats", cheats::Format(g_values.cheats));
+}
+
+bool gamemenu::SetHudEdge(uint32_t percent)
+{
+    g_values.hudEdge = percent > 100 ? 100 : percent;
+    ::SetHudEdge(g_values.hudEdge);
+    Logged("hud_edge", std::to_string(g_values.hudEdge));
+    return Save("", "hud_edge", std::to_string(g_values.hudEdge));
 }
 
 bool gamemenu::SetGpuBackend(uint32_t backend)

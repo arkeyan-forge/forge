@@ -106,6 +106,9 @@ struct RuntimeSettings
     bool sharePickups = true;
     // [<game>] four_players: Players 3 and 4 on this computer (Spyro's Adventure, games/ssa/extra_players.cpp).
     bool fourPlayers = false;
+    // [<game>] hud_edge, 0-100: the players' panels from their own place (0) to the corners of the 16:9 frame (100)
+    // (Spyro's Adventure, games/ssa/hud_edge.h); 0 in online play.
+    uint32_t hudEdge = 0;
     bool toyboxAutoOpen =
         true; // the Toy Box opens by itself when the game asks for a figure ([portal] toybox_auto_open)
     bool keepRealCopies = false; // a synced copy of each real toy in the collection ([portal] keep_real_copies)
@@ -139,6 +142,9 @@ bool SkipIntroMovies();
 bool SharePickups();
 // [<game>] four_players, as the game started with it.
 bool FourPlayers();
+// [<game>] hud_edge in force; the F3 menu changes it live. Safe to read from any thread.
+uint32_t HudEdge();
+void SetHudEdge(uint32_t percent);
 
 // Shared with the live F3 setting; safe to read from the render thread.
 bool FpsAutoFallback();

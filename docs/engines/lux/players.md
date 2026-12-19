@@ -82,6 +82,11 @@
   its two panel groups moved up 290. The game never updates the spare's animated widgets: the coin animation it plays
   there when gold is taken (`sub_826BBBE0` plays `0x3A57B2C5` and `0xA35EE37F` on Players 1 and 2's panels) is moved
   on by calling the widget update (`sub_826810A0`) for each of its widgets whose time (+640) stood still.
+- **HUD position** (`[ssa] hud_edge`, `games/ssa/hud_edge.h`): every HUD update writes each panel group's translation,
+  its place (Players 3 and 4's raised 290) moved toward its corner by the slider, only when it differs. The panels'
+  edges at their place [V] (2026-12-19, their widgets' model boxes): Player 1's left -335.7, Player 2's right 336.5,
+  bottom -193.6, top -91.6, in units of a 480-high screen (frame edges +-426.7, +-240); the group matrices are identity
+  and their dirty flag clear in play. Off (0) in online play: the matrices sit in the guest heap both computers hash.
 - **The level manager's figures** (`sub_82808C60`, `0x82CA3700`): every figure the game knows (from the save, not only
   those on the portal; a list at +40, the id at +20 of a node) and the figures whose character is loaded (a list at +64,
   the id at +8). The figure arriving on the portal is at +68 of the portal manager.

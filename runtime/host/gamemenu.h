@@ -45,6 +45,8 @@ namespace gamemenu
         uint32_t cheatsOffered = 0; // the game's (game::Adapter::cheats)
         bool completeSaveOffered = false; // game::Adapter::completeSave
         bool gpuBackendShown = false; // desktop Windows, the one host with two backends
+        uint32_t hudEdge = 0; // [<game>] hud_edge, 0-100
+        bool hudEdgeShown = false; // game::Adapter::hudEdge
     };
 
     // The frame rates the menu offers, as the launcher does, and the rate a value stands for: 60 for 60 and above and for
@@ -113,6 +115,8 @@ namespace gamemenu
     bool SetAnisotropy(uint32_t level);
     bool SetVsync(bool on);
     bool SetSkipIntroMovies(bool on);
+    // The players' panels toward the corners, 0-100, at once (written to [<game>] hud_edge).
+    bool SetHudEdge(uint32_t percent);
     // One cheat (host/cheats.h) on or off at once, written to [<game>] cheats; refused online (the host's choice).
     bool SetCheat(uint32_t cheat, bool on);
     // Desktop Windows' graphics API (gpu/gpu_backend.h), from the next start.
