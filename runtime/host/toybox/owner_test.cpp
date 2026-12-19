@@ -102,6 +102,23 @@ int main()
     four.Devices(0, 0, true, true, false, true); // Player 3's pad unplugged: the keyboard and the first gamepad take it
     CHECK(four.player == -1 && four.PadDrives(0, true) && four.ForPrompt(2, false) == -1);
 
+    // Player 2 drives it: Player 1's seat is theirs while Player 1 has a pad or the keyboard.
+    Owner seats;
+    seats.Devices(0, 0, true, true);
+    seats.player = 1;
+    CHECK(!seats.MayChange(1) && seats.MayChange(2) && seats.MayChange(0)); // 0: a shared seat (trap, magic item)
+    seats.player = 0;
+    CHECK(seats.MayChange(1) && !seats.MayChange(2));
+    seats.player = -1; // opened by itself: any seat
+    CHECK(seats.MayChange(1) && seats.MayChange(2));
+    Owner alone; // one player, one pad: Player 2's seat is free to set up
+    alone.Devices(0, 0, true, false);
+    alone.player = 0;
+    CHECK(alone.MayChange(1) && alone.MayChange(2) && alone.MayChange(3));
+    Owner keyboardP2{ 1, 0, 0 }; // Player 1 on the pad, the keyboard as Player 2
+    keyboardP2.pads[0] = true;
+    CHECK(!keyboardP2.MayChange(2) && keyboardP2.MayChange(1));
+
     if (g_failures != 0)
     {
         fprintf(stderr, "toybox owner: %d of %d checks failed\n", g_failures, g_checks);

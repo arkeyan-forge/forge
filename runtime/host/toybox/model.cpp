@@ -352,7 +352,11 @@ namespace toybox
 
     bool Model::SeatWritable(int index) const
     {
-        return index >= 0 && index < int(seats.size()) && PortalSeatWritable(seats[size_t(index)].seat.player);
+        if (index < 0 || index >= int(seats.size()))
+            return false;
+        const int player = seats[size_t(index)].seat.player;
+        // The launcher's window is not one of the players: only the in-game Toy Box keeps to its driver's seats.
+        return PortalSeatWritable(player) && (!open || m_remote || owner == nullptr || owner->MayChange(player));
     }
 
     const Figure* Model::SeatFigure(int index) const
@@ -942,6 +946,11 @@ namespace toybox
     bool Model::PutOn(int seatIndex, const std::string& path, bool fromWheel)
     {
         const int source = SeatOf(path);
+        if (source >= 0 && !SeatWritable(source) && PortalSeatWritable(seats[size_t(source)].seat.player))
+        {
+            Toast(SeatLabel(source) + L(" is playing it", " la joue"));
+            return false;
+        }
         if (!SeatWritable(seatIndex) || (source >= 0 && !SeatWritable(source)))
         {
             Toast(L("This seat belongs to the other player", "Cette place appartient à l'autre joueur"));
@@ -1135,6 +1144,11 @@ namespace toybox
         }
         if (a < 0 || b < 0 || realPortal)
             return false;
+        if (!SeatWritable(a) || !SeatWritable(b))
+        {
+            Toast(L("This seat belongs to the other player", "Cette place appartient à l'autre joueur"));
+            return false;
+        }
         if (seats[a].physical || seats[b].physical)
         {
             Toast(L(

@@ -128,7 +128,12 @@ namespace
     std::vector<KeyHold> g_keyHolds; // "hold=K": a key the game's input reads as held (ToyboxKeyboardState)
     toybox::KeyMask g_keyMask; // the keys the game's bindings must not see (ToyboxKeyboardState)
 
-    toybox::Model& M() { return toybox::Get(); }
+    toybox::Model& M()
+    {
+        toybox::Model& model = toybox::Get();
+        model.owner = &g_owner;
+        return model;
+    }
 
     // The key held for the wheel (a tap opens the Toy Box), and the key that opens the Toy Box at once.
     bool HoldKey(const SDL_KeyboardEvent& key) { return g_keys.Hold(key.scancode); }
@@ -176,9 +181,9 @@ namespace
     void OpenToybox(Screen screen, int seat, int player, int seatPlayer)
     {
         LoadPortraits();
+        g_owner.player = player; // first: Open picks a seat this player may change
         M().Open(screen, seat);
         M().ownSeat = OwnSeat(seatPlayer);
-        g_owner.player = player;
     }
     void OpenToybox(Screen screen, int seat, int player) { OpenToybox(screen, seat, player, player); }
 
@@ -1061,8 +1066,8 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
             else if (shortcut.wheel)
             {
                 pad.wheelByPad = true;
-                model.OpenWheel(SeatOf(user));
                 g_owner.player = user;
+                model.OpenWheel(SeatOf(user));
             }
             else if (shortcut.add)
                 PortalPlaceNextFigure();
@@ -1568,8 +1573,8 @@ void ToyboxUpdate()
     if (g_tabDown != 0 && !model.open && now - g_tabDown >= HoldForWheel)
     {
         g_wheelByTab = true;
-        model.OpenWheel(SeatOf(g_owner.keyboard));
         g_owner.player = g_owner.keyboard;
+        model.OpenWheel(SeatOf(g_owner.keyboard));
         AimFromArrows();
     }
     if (model.open != g_wasOpen)
