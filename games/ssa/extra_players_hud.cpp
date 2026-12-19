@@ -1,6 +1,8 @@
 // Spyro's Adventure: Players 3 and 4's HUD panels (extra_players.h).
 #include "extra_players.h"
 #include "host/input.h"
+#include "host/settings.h"
+#include "hud_edge.h"
 #include <cmath>
 #include <cstring>
 #include <utility>
@@ -384,7 +386,7 @@ namespace
         g_copyGroups[0] = g_copyGroups[1] = 0;
         ForEachNode(ctx, base, scene0 + 72, 256,
             [&](uint32_t at) { GuestCall(ctx, base, GAME_FUNC_Ui_ShowGroup, g_memory.Read<uint32_t>(at + 16), 0); });
-        constexpr float dy = 290.0f; // Players 3 and 4's panels, above Players 1 and 2's
+        constexpr float dy = ssahud::SpareRise; // Players 3 and 4's panels, above Players 1 and 2's
         for (uint32_t hash : PanelGroups)
         {
             const uint32_t group = GuestCall(ctx, base, GAME_FUNC_Ui_FindGroup, scene0, hash);
@@ -483,13 +485,44 @@ namespace
 
 }
 
-// The HUD's update (UIHUDMenu r3, dt f1): Players 3 and 4's panels after the game's.
+namespace
+{
+    // [ssa] hud_edge: each panel group's translation (its matrix's +48 and +52, then the dirty flag): its own place
+    // (Players 3 and 4's raised) moved toward its corner. The game leaves these matrices alone, so a write holds until
+    // the HUD is built again.
+    void PlacePanels()
+    {
+        const uint32_t percent = HudEdge();
+        for (uint32_t player = 0; player < 4; player++)
+        {
+            const uint32_t group = player < 2      ? g_memory.Read<uint32_t>(HudMenu + 704 + 4 * player)
+                                   : g_hudCopy > 1 ? g_copyGroups[player - 2]
+                                                   : 0;
+            if (group == 0)
+                continue;
+            const ssahud::Offset o = ssahud::EdgeOffset(player, percent);
+            const float place[2] = { o.x, o.y + (player < 2 ? 0 : ssahud::SpareRise) };
+            if (F(group + 96) == place[0] && F(group + 100) == place[1])
+                continue;
+            for (uint32_t i = 0; i < 2; i++)
+            {
+                uint32_t w;
+                std::memcpy(&w, &place[i], 4);
+                g_memory.Write<uint32_t>(group + 96 + 4 * i, w);
+            }
+            g_memory.Write<uint8_t>(group + 43, 1);
+        }
+    }
+}
+
+// The HUD's update (UIHUDMenu r3, dt f1): the panels' places, and Players 3 and 4's panels after the game's.
 PPC_FUNC_IMPL(GAME_IMP(Hud_Update));
 PPC_FUNC(GAME_HOOK(Hud_Update))
 {
     const double dt = ctx.f1.f64;
     g_gamePanels = false;
     GAME_IMP(Hud_Update)(ctx, base);
+    PlacePanels();
     if (Enabled())
         UpdateExtraPanels(ctx, base, dt);
     for (int s = 0; s < 2; s++)
