@@ -628,6 +628,15 @@ namespace toybox
     private:
         void Reload(); // figures from the collection
         void RefreshSeats(uint64_t now);
+        struct RealToy // what the title read of a real toy
+        {
+            bool known = false;
+            uint16_t type = 0, variant = 0;
+            int level = 0;
+            uint32_t gold = 0;
+            std::string serial;
+        };
+        RealToy ReadRealToy(int slot) const;
         void SeatRealToys(); // the real portal's toys on the seats (a real portal, a mixed one)
         void BuildList();
         // `forSeat`: the seat the figure made goes onto (addSeat); `fits`: only the toys it takes.

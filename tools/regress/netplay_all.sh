@@ -3,7 +3,7 @@
 # FPS, both players playing with never-played figures (no dumps needed), then one summary.
 #
 #   tools/regress/netplay_all.sh <disc dir> <work dir> [--games "giants trapteam ..."] [--fps "30 60"] [--seconds N]
-#       [--cases30 "<cases>"] [--cases60 "<cases>"]
+#       [--cases30 "<cases>"] [--cases60 "<cases>"] [--real]
 #
 # Each game's executable: NETPLAY_EXE_<GAME> (NETPLAY_EXE_SWAPFORCE=...), else a kit-built game in $NETPLAY_GAMES/<id>/
 # (Arkeyan-Builder --out <dir>/<id>), else this tree's build-<id>/ArkeyanRuntime/. Each game's disc: the first image in
@@ -15,13 +15,14 @@
 # <work dir>/summary.tsv (game, FPS, case, verdict, detail); exit status 1 when a case failed, 3 when one only met a busy
 # machine (BUSY: netplay_matrix.sh's header). Runs on macOS, Linux and Windows (Git Bash). A run that stops can be
 # started again in the same work dir: it plays only the cases missing from each results.tsv and those that were BUSY.
+# `--real`: the figures are toys on both players' real portals (netplay_matrix.sh's header).
 set -euo pipefail
-[ $# -ge 2 ] || { sed -n 2,16p "$0"; exit 2; }
+[ $# -ge 2 ] || { sed -n 2,17p "$0"; exit 2; }
 discs=$1 work=$2
 shift 2
 games="ssa giants trapteam swapforce superchargers imaginators" rates="30 60" seconds=200
 cases30="clean rtt50 rtt150 rtt250 loss2 loss5 cut5 cut60 slow uplink spikes ipv6 desync swap badpass fpsmix"
-cases60="clean rtt150 loss2 cut5 slow uplink spikes desync"
+cases60="clean rtt150 loss2 cut5 slow uplink spikes desync" real=()
 while [ $# -gt 0 ]; do
     case $1 in
         --games) games=$2; shift 2 ;;
@@ -29,6 +30,7 @@ while [ $# -gt 0 ]; do
         --seconds) seconds=$2; shift 2 ;;
         --cases30) cases30=$2; shift 2 ;;
         --cases60) cases60=$2; shift 2 ;;
+        --real) real=(--real); shift ;;
         *) echo "unknown option $1" >&2; exit 2 ;;
     esac
 done
@@ -119,7 +121,7 @@ for game in $games; do
         done
         if [ -n "$todo" ]; then
             args=(--seconds "$seconds" --fps "$fps" --host-figure "$host_figure" --guest-figure "$guest_figure"
-                --host-swap "$host_swap" --guest-swap "$guest_swap")
+                --host-swap "$host_swap" --guest-swap "$guest_swap" ${real[@]+"${real[@]}"})
             [ -n "$level" ] && args+=(--level "$level")
             [ -n "$host_press" ] && args+=(--host-press "$host_press")
             echo "=== $game at $fps FPS:$todo ($(date +%H:%M))"

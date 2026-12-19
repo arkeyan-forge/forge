@@ -6,7 +6,7 @@
 #   tools/regress/netplay_matrix.sh <runtime executable> <disc .iso> <work dir> [--seconds N] [--fps 30|60]
 #       [--guest-exe <runtime executable>] [--level <name>] [--host-figure <figures> --guest-figure <figures>]
 #       [--host-swap <figures> --guest-swap <figures>] [--host-env VAR=value]... [--host-press <presses>]
-#       [--guest-press <presses>] [--port N] [<case> ...]
+#       [--guest-press <presses>] [--port N] [--real] [<case> ...]
 #
 # Cases (all network cases when none is named): clean, rtt50, rtt150, rtt250, loss2, loss5, cut5, cut60, slow, uplink
 # (each side's uplink 1 Mbit/s behind a 600 ms router queue), spikes (every 2 s, 400 ms of 90 % loss), ipv6 (the guest
@@ -39,13 +39,15 @@
 # alone (`ARKEYAN_GLYPHS_SCRIPT=ps5:8`: the host's buttons drawn for a PlayStation pad). `--host-press` and `--guest-press`
 # replace a side's presses (`ARKEYAN_PRESS`: Imaginators' title wants Start, its licence Y). The presses and the figures
 # count guest time (a deterministic run): a busy computer does not move them, so a rerun goes the same way to the level.
+# `--real`: the figures are toys on each player's real portal (`ARKEYAN_PORTAL=fake-real`), put on and lifted by the
+# real time, instead of the Toy Box's; a case then also fails when a toy got no seat or missed a write.
 # Runs on macOS, Linux and Windows (Git Bash, a native build).
 set -euo pipefail
 [ $# -ge 3 ] || { sed -n 2,40p "$0"; exit 2; }
 exe=$1 iso=$2 work=$3
 shift 3
 seconds=70 fps=30 guest_exe="" level="" host_figure="" guest_figure="" host_swap="" guest_swap="" host_env=() cases=()
-host_presses="" guest_presses="" port=47660
+host_presses="" guest_presses="" port=47660 real=0
 while [ $# -gt 0 ]; do
     case $1 in
         --seconds) seconds=$2; shift 2 ;;
@@ -60,6 +62,7 @@ while [ $# -gt 0 ]; do
         --host-press) host_presses=$2; shift 2 ;;
         --guest-press) guest_presses=$2; shift 2 ;;
         --port) port=$2; shift 2 ;;
+        --real) real=1; shift ;;
         *) cases+=("$1"); shift ;;
     esac
 done
@@ -185,6 +188,21 @@ place() {
     done
 }
 
+# toys <collection dir> <script items>: the same figures as toys of the fake real portal, "<dump>@<on>[-<off>]".
+toys() {
+    local dir=$1 items=() item off="" name toys=()
+    [ "$windows" = 1 ] && dir=$(cygpath -m "$dir")
+    IFS=, read -ra items <<< "$2"
+    for item in "${items[@]}"; do case $item in remove=all:*) off=${item##*:} ;; esac; done
+    for item in "${items[@]}"; do
+        case $item in remove=*) continue ;; esac
+        name=${item#place=} item=${name##*:} name=${name%:*}
+        if [ -n "$off" ] && [ "$item" -lt "$off" ]; then item+="-$off"; fi
+        toys+=("$dir/$name@$item")
+    done
+    (IFS=,; echo "${toys[*]}")
+}
+
 # run <dir> <host|join> <net spec> <slow ms> <case>: one isolated instance, stopped after $seconds.
 run() {
     local dir=$1 role=$2 net=$3 slow=$4 case=$5
@@ -223,7 +241,13 @@ run() {
                 local half=$((base_seconds * 35 / 100 + (at - 12)))
                 script+="remove=all:$half,$(place "$dir/collection" "$swap" $((half + 2)))"
             fi
-            export ARKEYAN_FIGURES="$dir/collection" ARKEYAN_TOYBOX_SCRIPT="${script%,}" ARKEYAN_PRESS="${press%,}"
+            export ARKEYAN_FIGURES="$dir/collection" ARKEYAN_PRESS="${press%,}"
+            if [ "$real" = 1 ]; then
+                ARKEYAN_PORTAL=fake-real ARKEYAN_PORTAL_FAKE_REAL=$(toys "$dir/collection" "${script%,}")
+                export ARKEYAN_PORTAL ARKEYAN_PORTAL_FAKE_REAL
+            else
+                export ARKEYAN_TOYBOX_SCRIPT="${script%,}"
+            fi
         fi
         if [ "$role" = host ]; then
             export ARKEYAN_NETPLAY_HOST=$port
@@ -397,11 +421,24 @@ EOF
         swap)
             for side in "$host" "$guest"; do
                 # The removal, then a placing after it: the script reached its swap in the run's time.
+                [ "$real" = 1 ] && continue # each toy's seat is checked below
                 awk '/\[toybox\] script: remove=all/ { r = 1 } r && /\[toybox\] script: place=/ { found = 1 }
                     END { exit !found }' "$side/stderr.log" ||
                     { verdict=FAIL; detail="$detail; $(basename "$side") swapped nothing"; }
             done ;;
     esac
+    if [ "$real" = 1 ]; then
+        for side in "$host" "$guest"; do
+            log=$side/stderr.log
+            put=$(grep -ac "fake real portal: .* put on" "$log" || true)
+            seated=$(grep -ac "online: the real portal's toy .* goes on slot" "$log" || true)
+            detail="$detail; $(basename "$side") $seated of $put toys seated"
+            [ "$put" -gt 0 ] && [ "$seated" -eq "$put" ] || verdict=FAIL
+            # A toy lifted in the middle of a save misses its end, as offline.
+            [ "$case" = swap ] || ! grep -aq "does not hold all the game wrote" "$log" ||
+                { verdict=FAIL; detail="$detail; a toy missed a write"; }
+        done
+    fi
     busy=$(sort -n "$work/$case-cpu.txt" | awk '{ v[NR] = $1 } END { if (NR) print v[int((NR + 1) / 2)]; else print 0 }')
     detail="$detail; machine $busy % busy"
     if [ -n "$slowed" ] && [ "$verdict" = PASS ]; then

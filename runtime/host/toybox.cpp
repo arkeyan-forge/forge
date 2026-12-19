@@ -1283,7 +1283,7 @@ static void FollowPrompt(toybox::Model& model)
     {
         const toybox::SeatState& s = model.seats[i];
         g_inPlay.Update(i, { s.path, s.placedAt, !s.waiting && !s.physical, s.seat.id == askedId, playing }, now);
-        if (model.mixed && s.physical && s.seat.player > 0)
+        if ((model.mixed || netplay::Online()) && s.physical && s.seat.player > 0)
             g_inPlay.RealToy();
         if (s.seat.id == askedId)
             model.askedSeat = int(i);

@@ -92,6 +92,7 @@ set(ARKEYAN_RUNTIME_SOURCES
     host/portal_emulated.cpp
     host/portal_identity.cpp
     host/portal_mixed.cpp
+    host/portal_online_toys.cpp
     host/portal_toys.cpp
     host/portal_toys_main.cpp
     host/portal_speaker.cpp
@@ -990,6 +991,12 @@ endif()
 add_executable(ArkeyanPortalToysTest host/portal_toys.cpp host/portal_toys_test.cpp host/portal_emulated.cpp host/portal_identity.cpp host/figures/figure_data.cpp)
 target_include_directories(ArkeyanPortalToysTest PRIVATE .)
 target_link_libraries(ArkeyanPortalToysTest PRIVATE SDL3::SDL3-static)
+
+# A real portal's toys in an online session, against two emulated portals (no game data needed): ./ArkeyanOnlineToysTest
+add_executable(ArkeyanOnlineToysTest host/portal_online_toys.cpp host/portal_online_toys_test.cpp host/portal_toys.cpp host/portal_emulated.cpp host/portal_identity.cpp)
+target_include_directories(ArkeyanOnlineToysTest PRIVATE .)
+target_link_libraries(ArkeyanOnlineToysTest PRIVATE ArkeyanArtReader)
+arkeyan_add_tests(ArkeyanOnlineToysTest)
 
 # arkeyan-portal: --portal-toys alone, shipped with the launcher so a real portal's toys need no game installed
 add_executable(ArkeyanPortalTool host/portal_tool.cpp host/portal_toys_main.cpp host/portal_toys.cpp host/portal_async.cpp
