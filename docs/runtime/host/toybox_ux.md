@@ -400,7 +400,8 @@ figure while player 2 plays, then place another). A swap is lift + place in the 
   (Edit, Reset, Delete disabled; favourite and name stay editable); "Mark as not in use" (held) breaks a stale lock.
 - A real portal: the seats show what is on it, read-only, from the title's traffic; seat options: **Save a copy to My
   Skylanders** [V] (the title reads 32 of 64 blocks, mask `88889FF88889FF8B`). A real portal with virtual seats (one
-  player real, the other virtual): [portal.md](portal.md#mixed-portal-a-real-portal-and-virtual-seats) (0.9.4).
+  player real, the other virtual): [portal.md](portal.md#mixed-portal-a-real-portal-and-virtual-seats) (0.9.4). Online,
+  the player's real toys show the same way on their own seats ([netplay.md](netplay.md), "A real portal").
 
 ### Copies of real toys
 

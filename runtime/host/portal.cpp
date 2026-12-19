@@ -2,6 +2,7 @@
 #include "host/portal_async.h"
 #include "host/portal_backend.h"
 #include "host/portal_identity.h"
+#include "host/portal_online_toys.h"
 #include "host/portal_speaker.h"
 #include "host/portal_stall.h"
 #include "host/portal_toys.h"
@@ -64,6 +65,14 @@ namespace
     uint32_t g_onlinePlayerOne = 0; // the slots of Player 1's Skylander seat (not its vehicle)
     std::array<std::array<int, 2>, PortalSlotCount> g_onlineSlots{};
     uint64_t g_nextFigure = 0;
+    // The real portal beside the session's emulated one: its toys in play, their slots, and the portal itself.
+    OnlineToys* g_onlineToys;       // kept until exit
+    PortalBackend* g_onlineDevice;
+    std::atomic<uint32_t> g_onlineReal{ 0 };
+    // The figure the online room put on each slot: it gives its seat to a real toy, unlike one put on since.
+    std::array<std::string, PortalSlotCount> g_onlineRoom;
+    bool g_onlineDesync = false;
+    bool g_restoring;
 
     OnlineFigure* OnlineFind(bool host, uint64_t id)
     {
@@ -80,6 +89,7 @@ namespace
     }
 
     bool InCollection(const std::string& path);
+    bool LockForSlot(const std::string& path);
 
     // After a desync the guest's game is known wrong: its figure goes back to the last agreed checkpoint, in the
     // session's copy (the launcher copies it back) and in the player's file.
@@ -88,7 +98,8 @@ namespace
         return SaveFigure(figure.path, figure.agreed) && SaveFigure(figure.source, figure.agreed);
     }
 
-    bool QueueOnlineLocked(const std::vector<PortalFigureChange>& changes)
+    // `real`: for a toy of the real portal; any other change leaves its slots alone.
+    bool QueueOnlineLocked(const std::vector<PortalFigureChange>& changes, bool real = false)
     {
         if (changes.empty() || changes.size() > PortalSlotCount)
         {
@@ -119,6 +130,8 @@ namespace
                 return refuse("no such slot, or the same slot twice");
             if (!netplay::SeatAllowed(netplay::Hosting(), g_onlinePlayers[change.slot]))
                 return refuse(("slot " + std::to_string(change.slot) + " belongs to the other player").c_str());
+            if (!real && (g_onlineReal >> change.slot & 1) != 0)
+                return refuse(("slot " + std::to_string(change.slot) + " holds a real figure").c_str());
             used |= uint32_t(1) << change.slot;
             auto& event = events[count++];
             event.slot = uint8_t(change.slot);
@@ -145,11 +158,12 @@ namespace
                     return refuse("4096 figures already sent this session");
                 if (!LoadFigure(change.path, data))
                     return refuse("the figure cannot be read", change.path);
-                figures::MendVirtualToy(data);
+                if (!real)
+                    figures::MendVirtualToy(data);
                 if (InCollection(change.path))
                 {
                     const bool mine = collection::GetLock(change.path).mine;
-                    if (!collection::Lock(change.path, GameId))
+                    if (!LockForSlot(change.path))
                         return refuse("the figure is in use by another game", change.path);
                     if (!mine)
                         acquired.push_back(change.path);
@@ -177,6 +191,7 @@ namespace
         {
             const auto& change = changes[index];
             g_onlinePlanned[change.slot] = change.path;
+            g_onlineRoom[change.slot] = g_restoring ? change.path : std::string();
             if (!change.path.empty() && InCollection(change.path))
                 collection::Touch(change.path, GameId); // the quick swap wheel fills from these recents
             if (auto* figure = OnlineFind(netplay::Hosting(), events[index].figure))
@@ -259,8 +274,8 @@ namespace
         bool Unchanged(const FigureData& head) override
         {
             std::lock_guard lock(m_mutex);
-            const bool waiting = std::any_of(
-                m_choices.begin(), m_choices.end(), [&](const Choice& choice) { return Key(choice.toy) == Key(head); });
+            const bool waiting = std::any_of(m_choices.begin(), m_choices.end(),
+                [&](const Choice& choice) { return ToyKey(choice.toy) == ToyKey(head); });
             return !waiting && collection::RealCopyUnchanged(head);
         }
         Plan Placed(const FigureData& toy) override
@@ -268,8 +283,8 @@ namespace
             std::lock_guard lock(m_mutex);
             std::string error;
             collection::RealCopy copy;
-            auto waiting = std::find_if(
-                m_choices.begin(), m_choices.end(), [&](const Choice& choice) { return Key(choice.toy) == Key(toy); });
+            auto waiting = std::find_if(m_choices.begin(), m_choices.end(),
+                [&](const Choice& choice) { return ToyKey(choice.toy) == ToyKey(toy); });
             if (waiting != m_choices.end())
             {
                 if (!waiting->chosen)
@@ -297,7 +312,7 @@ namespace
                 return {};
             }
             collection::Touch(copy.path, GameId);
-            m_onPortal[Key(toy)] = copy.path;
+            m_onPortal[ToyKey(toy)] = copy.path;
             std::vector<std::string> inPlay;
             inPlay.reserve(m_onPortal.size());
             for (const auto& [key, path] : m_onPortal)
@@ -331,7 +346,7 @@ namespace
         void Lifted(const FigureData& image) override
         {
             std::lock_guard lock(m_mutex);
-            if (auto found = m_onPortal.find(Key(image)); found != m_onPortal.end())
+            if (auto found = m_onPortal.find(ToyKey(image)); found != m_onPortal.end())
             {
                 collection::Unlock(found->second);
                 m_onPortal.erase(found);
@@ -392,16 +407,10 @@ namespace
             plan.kind = Plan::Kind::Wait;
             return plan;
         }
-        // A toy: its type and serial.
-        static uint64_t Key(const FigureData& tag)
-        {
-            return uint64_t(tag[0x10] | tag[0x11] << 8) << 32 |
-                   uint32_t(tag[0] | tag[1] << 8 | tag[2] << 16 | uint32_t(tag[3]) << 24);
-        }
         std::string PathOf(const FigureData& image)
         {
             std::lock_guard lock(m_mutex);
-            auto found = m_onPortal.find(Key(image));
+            auto found = m_onPortal.find(ToyKey(image));
             return found != m_onPortal.end() ? found->second : std::string();
         }
         std::mutex m_mutex;
@@ -457,8 +466,6 @@ namespace
 
     // The emulated portal's figures from one session to the next: "<slot> <path>" lines in portal.txt in the save
     // folder (ARKEYAN_SAVE_DIR, else the user's data folder: LocalState on the Xbox), rewritten at every change.
-    bool g_restoring;
-
     std::string StatePath()
     {
         std::string folder = PortalSessionFolder();
@@ -474,7 +481,7 @@ namespace
         for (int slot = 0; slot < EmulatedPortal::SlotCount; slot++)
         {
             std::string path = g_emulated->SlotPath(slot);
-            if (!path.empty())
+            if (!path.empty() && !PortalSlotIsReal(slot))
                 text += std::to_string(slot) + " " + path + "\n";
         }
         std::string state = StatePath();
@@ -627,6 +634,210 @@ namespace
     }
 }
 
+static bool ReplaceFigures(const std::vector<PortalFigureChange>& changes, bool real);
+
+namespace
+{
+    // keep_real_copies online. The online room may have put the toy's own copy on the portal, as a file the launcher
+    // writes back to the collection at the end: its progress goes into the copy before the toy takes over, and the file
+    // follows the copy after, so that the launcher never puts an older state back.
+    class SessionCopies final : public RealCopies
+    {
+    public:
+        explicit SessionCopies(CollectionCopies& copies) : m_copies(copies) {}
+        bool Unchanged(const FigureData& head) override { return m_copies.Unchanged(head); }
+        Plan Placed(const FigureData& toy) override
+        {
+            const uint64_t key = ToyKey(toy);
+            if (const auto played = Played(key))
+                for (const auto& figure : collection::List())
+                    if (FigureData copy; figure.realCopy && LoadFigure(figure.path, copy) && ToyKey(copy) == key &&
+                                         copy != *played && !collection::GetLock(figure.path).locked)
+                        collection::WriteRealCopy(figure.path, *played);
+            Plan plan = m_copies.Placed(toy);
+            if (plan.kind == Plan::Kind::Play)
+            {
+                std::lock_guard lock(g_onlineMutex);
+                for (auto& figure : g_onlineFigures)
+                    if (FigureData data; Room(figure) && LoadFigure(figure.path, data) && ToyKey(data) == key)
+                        m_follow.emplace(std::exchange(figure.source, {}), key);
+            }
+            if (plan.kind == Plan::Kind::Play)
+                Follow(plan.image);
+            return plan;
+        }
+        void Saved(const FigureData& image) override
+        {
+            m_copies.Saved(image);
+            Follow(image);
+        }
+        void ToyWrote(const FigureData& image, int block, bool confirmed) override
+        {
+            m_copies.ToyWrote(image, block, confirmed);
+        }
+        void Lifted(const FigureData& image) override { m_copies.Lifted(image); }
+
+    private:
+        // A figure file of the session's own, from the online room.
+        static bool Room(const OnlineFigure& figure)
+        {
+            return figure.host == netplay::Hosting() && !figure.source.empty() && !InCollection(figure.source) &&
+                   datadir::FromText(figure.source).parent_path() != datadir::FromText(figure.path).parent_path();
+        }
+        static std::optional<FigureData> Played(uint64_t key)
+        {
+            std::lock_guard lock(g_onlineMutex);
+            for (const auto& figure : g_onlineFigures)
+            {
+                FigureData data, before;
+                if (!Room(figure) || !LoadFigure(figure.path, data) || ToyKey(data) != key)
+                    continue;
+                if (const auto now = g_emulated->Data(figure.path))
+                    data = *now;
+                // Only what this session changed: the collection's copy can be newer than an unplayed figure.
+                if (LoadFigure(figure.source, before) && before != data)
+                    return data;
+            }
+            return std::nullopt;
+        }
+        void Follow(const FigureData& image)
+        {
+            for (const auto& [file, key] : m_follow)
+                if (key == ToyKey(image) && !SaveFigure(file, image))
+                    fprintf(stderr, "[portal] online: cannot update %s\n", file.c_str());
+        }
+        CollectionCopies& m_copies;
+        std::map<std::string, uint64_t> m_follow; // the room's files of a toy's copy; the toys' thread only
+    };
+
+    // The real portal's toys on the session's seats. Once the other player has left, on the portal's directly.
+    class OnlineSession final : public OnlineToys::Session
+    {
+    public:
+        int Put(const std::string& file) override
+        {
+            const auto* game = collection::Catalogue::Get().FindGame(GameId);
+            FigureData data;
+            if (game == nullptr || !LoadFigure(file, data))
+                return -1;
+            std::lock_guard lock(g_onlineMutex);
+            const bool online = netplay::Online();
+            const auto use = [&](int slot) {
+                const std::string path = online ? g_onlinePlanned[size_t(slot)] : g_emulated->SlotPath(slot);
+                OnlineSlotUse held;
+                if (FigureData there; !path.empty() && LoadFigure(path, there))
+                    held.toy = collection::Catalogue::Get().Find(figures::ToyType(there));
+                if (PortalSlotIsReal(slot) || g_emulated->Holds(slot) || !path.empty())
+                    held.kind = PortalSlotIsReal(slot) || path != g_onlineRoom[size_t(slot)]
+                                    ? OnlineSlotUse::Kind::Taken
+                                    : OnlineSlotUse::Kind::Room;
+                // Its removal is on its way to both games: free already.
+                if (online && path.empty())
+                    held = {};
+                return held;
+            };
+            const std::vector<int> slots = ChooseOnlineSeat(
+                *game, collection::Catalogue::Get().Find(figures::ToyType(data)),
+                [&](int player) { return !online || netplay::SeatAllowed(netplay::Hosting(), uint8_t(player)); }, use);
+            if (slots.empty())
+                return -1;
+            std::vector<PortalFigureChange> changes{ { slots[0], file } };
+            for (size_t i = 1; i < slots.size(); i++)
+                changes.push_back({ slots[i], {} });
+            if (!(online ? QueueOnlineLocked(changes, true) : ReplaceFigures(changes, true)))
+                return -1;
+            g_onlineReal |= uint32_t(1) << slots[0];
+            return slots[0];
+        }
+        bool TakeOff(int slot) override
+        {
+            std::lock_guard lock(g_onlineMutex);
+            if (!(netplay::Online() ? QueueOnlineLocked({ { slot, {} } }, true)
+                                    : ReplaceFigures({ { slot, {} } }, true)))
+                return false;
+            g_onlineReal &= ~(uint32_t(1) << slot);
+            return true;
+        }
+        std::optional<FigureData> Image(const std::string& file) override
+        {
+            std::lock_guard lock(g_onlineMutex);
+            std::string path = file;
+            for (const auto& figure : g_onlineFigures)
+                if (figure.host == netplay::Hosting() && figure.source == file)
+                    path = figure.path;
+            if (auto data = g_emulated->Data(path))
+                return data;
+            FigureData data;
+            return LoadFigure(path, data) ? std::optional(data) : std::nullopt;
+        }
+    };
+
+    // The real portal `mode` asks for; null: emulate one. Auto mode keeps a real portal only if one is plugged in now; a
+    // forced one waits for it to be plugged in. Real mode takes whichever real portal is plugged in, else waits on the
+    // first backend available.
+    std::unique_ptr<PortalBackend> OpenPortal(const std::string& mode)
+    {
+        std::unique_ptr<PortalBackend> backend, waiting;
+        if (mode == "stall")
+            backend = std::make_unique<StallingPortal>();
+        if (mode == "fake-real") // tests: a fake real portal (portal_backend.h)
+            backend = CreateFakeRealPortal(arkeyanenv::Get("ARKEYAN_PORTAL_FAKE_REAL") != nullptr
+                                               ? arkeyanenv::Get("ARKEYAN_PORTAL_FAKE_REAL")
+                                               : "");
+        if (mode == "auto" || mode == "real" || mode == "hid")
+        {
+            backend = CreateHidPortal();
+            if (backend != nullptr && (mode == "auto" || mode == "real") && !backend->IsConnected())
+            {
+                if (mode == "real")
+                    waiting = std::move(backend);
+                backend.reset();
+            }
+        }
+        if (backend == nullptr && (mode == "auto" || mode == "real" || mode == "usb"))
+        {
+            backend = CreateUsbPortal();
+            if (backend == nullptr)
+#ifdef _WIN32
+                fprintf(stderr, "[portal] usb: neither winusb.dll nor Windows.Gaming.Input.Custom: no Xbox portal\n");
+#else
+                fprintf(stderr, "[portal] usb: libusb-1.0 not found, no Xbox 360 or Xbox One portal (install the "
+                                "libusb-1.0 package; ARKEYAN_LIBUSB=<path> names another copy)\n");
+#endif
+            if (backend != nullptr && (mode == "auto" || (mode == "real" && waiting != nullptr)) &&
+                !backend->IsConnected())
+                backend.reset();
+        }
+        if (backend == nullptr)
+            backend = std::move(waiting);
+        return backend;
+    }
+
+    // Beside the session's emulated portal, on its own threads.
+    void OpenOnlineToys(const std::string& mode)
+    {
+        std::unique_ptr<PortalBackend> device = OpenPortal(mode);
+        if (device == nullptr)
+            return;
+        fprintf(stderr, "[portal] online: the toys of the %s portal go on this player's seats\n", device->Name());
+        const bool connected = device->IsOpen();
+        g_onlineDevice = new AsyncPortal(std::move(device), connected);
+        RealCopies* copies = nullptr;
+        if (g_keepRealCopies)
+        {
+            g_copies = new CollectionCopies;
+            copies = new SessionCopies(*g_copies);
+        }
+        const std::string folder = datadir::Text(datadir::FromText(OnlinePath(netplay::Hosting(), 0)).parent_path());
+        std::error_code error;
+        std::filesystem::create_directories(datadir::FromText(folder), error);
+        auto* toys = new OnlineToys(*g_onlineDevice, *new OnlineSession, folder, copies);
+        std::lock_guard lock(g_mutex);
+        g_onlineToys = toys;
+        toys->Start();
+    }
+}
+
 std::string PortalSessionFolder()
 {
     if (const char* saves = arkeyanenv::Get("ARKEYAN_SAVE_DIR"))
@@ -640,11 +851,12 @@ void PortalInit()
 {
     netplay::PrepareSessionSetup();
     const char* modeVariable = arkeyanenv::Get("ARKEYAN_PORTAL");
-    std::string mode = modeVariable != nullptr ? modeVariable : "auto";
+    std::string mode = modeVariable != nullptr ? modeVariable : "auto", realMode;
     if (netplay::Online())
     {
-        mode = "emulated";
-        fprintf(stderr, "[portal] online session: real portals are not read; using the emulated portal\n");
+        // Both games must read the same portal at the same frames: the emulated one, whatever the hardware does.
+        realMode = std::exchange(mode, "emulated");
+        fprintf(stderr, "[portal] online session: the game reads the emulated portal\n");
         const auto* game = collection::Catalogue::Get().FindGame(GameId);
         for (auto& slots : g_onlineSlots)
             slots.fill(-1);
@@ -679,39 +891,7 @@ void PortalInit()
         return;
     }
 
-    // Auto mode keeps a real portal only if one is plugged in now; a forced one waits for it to be plugged in.
-    // Real mode takes whichever real portal is plugged in, else waits on the first backend available.
-    std::unique_ptr<PortalBackend> backend, waiting;
-    if (mode == "stall")
-        backend = std::make_unique<StallingPortal>();
-    if (mode == "fake-real") // tests: a fake real portal (portal_backend.h)
-        backend = CreateFakeRealPortal(
-            arkeyanenv::Get("ARKEYAN_PORTAL_FAKE_REAL") != nullptr ? arkeyanenv::Get("ARKEYAN_PORTAL_FAKE_REAL") : "");
-    if (mode == "auto" || mode == "real" || mode == "hid")
-    {
-        backend = CreateHidPortal();
-        if (backend != nullptr && (mode == "auto" || mode == "real") && !backend->IsConnected())
-        {
-            if (mode == "real")
-                waiting = std::move(backend);
-            backend.reset();
-        }
-    }
-    if (backend == nullptr && (mode == "auto" || mode == "real" || mode == "usb"))
-    {
-        backend = CreateUsbPortal();
-        if (backend == nullptr)
-#ifdef _WIN32
-            fprintf(stderr, "[portal] usb: neither winusb.dll nor Windows.Gaming.Input.Custom: no Xbox portal\n");
-#else
-            fprintf(stderr, "[portal] usb: libusb-1.0 not found, no Xbox 360 or Xbox One portal (install the "
-                            "libusb-1.0 package; ARKEYAN_LIBUSB=<path> names another copy)\n");
-#endif
-        if (backend != nullptr && (mode == "auto" || (mode == "real" && waiting != nullptr)) && !backend->IsConnected())
-            backend.reset();
-    }
-    if (backend == nullptr)
-        backend = std::move(waiting);
+    std::unique_ptr<PortalBackend> backend = OpenPortal(mode);
     if (backend == nullptr)
     {
         if (mode == "auto")
@@ -809,6 +989,8 @@ void PortalInit()
     // too: the launcher writes the same portal.txt, the same figure files, into both games' session folders.
     else if (g_mixed == nullptr)
         RestoreState();
+    if (!realMode.empty() && realMode != "emulated" && realMode != "none")
+        OpenOnlineToys(realMode);
     SDL_AddEventWatch(OnHostEvent, nullptr);
 }
 
@@ -825,7 +1007,10 @@ void PortalChooseReal(const std::string& path, bool keepToy)
         g_copies->Choose(path, keepToy);
 }
 
-uint64_t PortalRealWriteFailures() { return g_copies != nullptr ? g_copies->Failures() : 0; }
+uint64_t PortalRealWriteFailures()
+{
+    return g_copies != nullptr ? g_copies->Failures() : g_onlineToys != nullptr ? g_onlineToys->Failures() : 0;
+}
 
 bool PortalKeepsRealCopies() { return g_copies != nullptr; }
 
@@ -865,6 +1050,11 @@ bool PortalWrite(const uint8_t* command, size_t size)
         g_answers.push_back(answer);
         return true;
     }
+    // Online, the real portal shows what the game shows; a portal without a speaker may choke on its switch.
+    uint8_t id[4];
+    if (size > 0 && g_onlineToys != nullptr && strchr("RASQW", command[0]) == nullptr &&
+        (command[0] != 'M' || PortalModelHasSpeaker(id, g_onlineToys->Model(id))))
+        g_onlineToys->Send(command, size);
     return g_backend->Write(command, size);
 }
 
@@ -873,8 +1063,12 @@ void PortalSpeakerSound(const uint8_t* block, size_t size)
     std::lock_guard lock(g_mutex);
     if (g_backend == nullptr)
         return;
-    SpeakerRoute route =
-        ChooseSpeakerRoute(g_sound, Real(), g_realId, g_realIdLength, Real() && g_backend->TakesSound());
+    PortalBackend* device = g_onlineToys != nullptr ? g_onlineDevice : Real() ? g_backend : nullptr;
+    uint8_t onlineId[4];
+    const size_t onlineLength = g_onlineToys != nullptr ? g_onlineToys->Model(onlineId) : 0;
+    SpeakerRoute route = ChooseSpeakerRoute(g_sound, device != nullptr && device->IsOpen(),
+        g_onlineToys != nullptr ? onlineId : g_realId, g_onlineToys != nullptr ? onlineLength : g_realIdLength,
+        device != nullptr && device->TakesSound());
     if (!g_speakerRouted || route != g_speakerRoute)
     {
         fprintf(stderr, "[portal] speaker: %s\n",
@@ -887,7 +1081,7 @@ void PortalSpeakerSound(const uint8_t* block, size_t size)
         g_speakerRouted = true;
     }
     if (route == SpeakerRoute::Device)
-        g_backend->WriteSound(block, size);
+        device->WriteSound(block, size);
     else if (route == SpeakerRoute::Host)
         HostSpeakerStream().Push(block, size);
 }
@@ -930,10 +1124,8 @@ int PortalPlaceFigure(const std::string& path) { return Place(path, -1); }
 
 int PortalPlaceFigureAt(const std::string& path, int slot) { return Place(path, slot); }
 
-bool PortalReplaceFigures(const std::vector<PortalFigureChange>& changes)
+static bool ReplaceFigures(const std::vector<PortalFigureChange>& changes, bool real)
 {
-    if (netplay::Online())
-        return QueueOnline(changes);
     std::lock_guard lock(g_mutex);
     if (g_emulated == nullptr)
         return false;
@@ -949,7 +1141,7 @@ bool PortalReplaceFigures(const std::vector<PortalFigureChange>& changes)
     for (const PortalFigureChange& change : changes)
     {
         if (change.slot < 0 || change.slot >= PortalSlotCount || (used >> change.slot & 1) != 0 ||
-            PortalSlotIsReal(change.slot))
+            (!real && PortalSlotIsReal(change.slot)))
             return refuse();
         used |= uint32_t(1) << change.slot;
         previous.push_back(g_emulated->SlotPath(change.slot));
@@ -959,7 +1151,10 @@ bool PortalReplaceFigures(const std::vector<PortalFigureChange>& changes)
             FigureData data;
             if (!LoadFigure(change.path, data))
                 return refuse();
-            figures::MendVirtualToy(data);
+            if (real && g_onlineDesync)
+                replacement.path.clear(); // nothing is saved any more: the writes stay in memory
+            if (!real)
+                figures::MendVirtualToy(data);
             if (InCollection(change.path))
             {
                 bool mine = collection::GetLock(change.path).mine;
@@ -997,8 +1192,15 @@ bool PortalReplaceFigures(const std::vector<PortalFigureChange>& changes)
     return true;
 }
 
+bool PortalReplaceFigures(const std::vector<PortalFigureChange>& changes)
+{
+    return netplay::Online() ? QueueOnline(changes) : ReplaceFigures(changes, false);
+}
+
 void PortalRemoveFigure(int slot)
 {
+    if (PortalSlotIsReal(slot))
+        return;
     if (netplay::Online())
     {
         QueueOnline({ { slot, {} } });
@@ -1017,9 +1219,10 @@ void PortalRemoveAllFigures()
     {
         std::vector<PortalFigureChange> changes;
         for (int slot = 0; slot < PortalSlotCount; ++slot)
-            if (netplay::SeatAllowed(netplay::Hosting(), g_onlinePlayers[slot]))
+            if (netplay::SeatAllowed(netplay::Hosting(), g_onlinePlayers[slot]) && !PortalSlotIsReal(slot))
                 changes.push_back({ slot, {} });
-        QueueOnline(changes);
+        if (!changes.empty())
+            QueueOnline(changes);
         g_hotkeySlot = -1;
         return;
     }
@@ -1027,6 +1230,8 @@ void PortalRemoveAllFigures()
         return;
     for (int slot = 0; slot < EmulatedPortal::SlotCount; slot++)
     {
+        if (PortalSlotIsReal(slot))
+            continue;
         collection::Unlock(g_emulated->SlotPath(slot));
         g_emulated->Remove(slot);
     }
@@ -1152,6 +1357,20 @@ void PortalPeerLeft(bool desync)
         g_emulated->DropWaiting();
     else if (!g_emulated->Flush(0))
         fprintf(stderr, "[portal] the figures waiting for Player 1 cannot come in\n");
+    // A toy put on or lifted as the session ended: that change was never applied.
+    for (int slot = 0; slot < PortalSlotCount && g_onlineToys != nullptr; ++slot)
+    {
+        const std::string& planned = g_onlinePlanned[size_t(slot)];
+        if (!netplay::SeatAllowed(netplay::Hosting(), g_onlinePlayers[slot]))
+            continue;
+        if (planned.empty())
+            g_emulated->Remove(slot);
+        for (const auto& figure : g_onlineFigures)
+            if (FigureData data; !planned.empty() && figure.source == planned &&
+                                 g_emulated->SlotPath(slot) != figure.path && LoadFigure(figure.path, data))
+                g_emulated->Replace({ { slot, data, figure.path } });
+    }
+    g_onlineDesync = desync && !netplay::Hosting();
     for (auto& figure : g_onlineFigures)
         if (!figure.source.empty())
         {
@@ -1182,6 +1401,9 @@ void PortalPeerLeft(bool desync)
 
 void PortalFinishOnline()
 {
+    // First: the toys' thread needs the lock, and reads the figures where the game left them.
+    if (g_onlineToys != nullptr)
+        g_onlineToys->Finish(std::chrono::seconds(5));
     std::lock_guard lock(g_onlineMutex);
     for (const auto& figure : g_onlineFigures)
         if (!figure.source.empty())
@@ -1194,12 +1416,20 @@ void PortalFinishOnline()
         }
 }
 
-bool PortalIsMixed() { return g_mixed != nullptr; }
+// A session continued alone: the toys of the real portal play beside the virtual seats, as on a mixed portal.
+bool PortalIsMixed() { return g_mixed != nullptr || (g_onlineToys != nullptr && !netplay::Online()); }
 
-bool PortalSlotIsReal(int slot) { return g_mixed != nullptr && g_mixed->IsRealSlot(slot); }
+bool PortalSlotIsReal(int slot)
+{
+    if (g_mixed != nullptr)
+        return g_mixed->IsRealSlot(slot);
+    return slot >= 0 && slot < PortalSlotCount && (g_onlineReal >> slot & 1) != 0;
+}
 
 std::string PortalSlotFigure(int slot)
 {
+    if (PortalSlotIsReal(slot))
+        return {};
     if (netplay::Online() && slot >= 0 && slot < PortalSlotCount)
     {
         std::lock_guard lock(g_onlineMutex);

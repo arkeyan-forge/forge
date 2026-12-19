@@ -419,8 +419,7 @@ twice) did not reach their first frame in deterministic mode; three causes, fixe
 SuperChargers 70 to 2100, Imaginators 319 to 9570. SuperChargers runs slowly online: a loading thread ("MagicMoment
 Loading Thread") computes for over 2 s without a kernel call while every other thread waits for the baton [?].
 
-[?] Not measured: longer pairs of those four, a 10-minute Giants pair, Windows and Linux, a real portal (sessions use
-the emulated one).
+[?] Not measured: longer pairs of those four, a 10-minute Giants pair, Windows and Linux.
 
 ### Tracing host-sourced loads (how the portal was found)
 
@@ -534,7 +533,7 @@ isolation variables are preserved. Figure editing is unavailable for the session
 
 The launcher supplies the host as `ARKEYAN_PLAYER_*` and the guest as `ARKEYAN_PLAYER2_*` on **both** computers. XAM user 1
 uses the second profile; it remains signed in during a session even if its name is missing (the normal fallback
-profile). A session always selects the emulated portal and logs once that real portals are not read. The seats saved in the session's `portal.txt` are restored at start: the launcher writes
+profile). The game always reads the emulated portal; a real one plugged in is read beside it ("A real portal" below). The seats saved in the session's `portal.txt` are restored at start: the launcher writes
 the same file and figures into both games' session folders, so both start identical; `ARKEYAN_PORTAL_PLACE`, when provided, queues session events just like the keys.
 
 Portal place, remove, replace and clear requests from the Toy Box, its linked window, wheel and keys enter the local
@@ -552,6 +551,23 @@ portal changes wait, in order, until a Player 1 seat holds a figure (`PortalSlot
 already shows its figure). When the host leaves, the waiting changes come in; when the joiner leaves, they are dropped.
 Tests: `ArkeyanNetplaySessionTest` (`JoinerWaitsForHost`), `ArkeyanPortalTest`. [?] A host press during the startup
 logos opens the pads early; a game back at its title mid-session is not checked.
+
+**A real portal.** What the hardware does never reaches the game directly: two computers would see it on different
+frames. `OnlineToys` (`host/portal_online_toys.cpp`) opens the portal of the player's own mode (`ARKEYAN_PORTAL`; `emulated`
+and `none` open nothing) on its own threads and reads each toy whole. The toy's image then goes on a seat through the
+same event queue as a Toy Box figure, so the protocol does not change. Either player can do it.
+- **Seat.** The player's first free seat the toy fits; a swapper's half joins its other half. A figure chosen in the
+  online room gives its seat to a real toy; one put on from the Toy Box during play keeps it, and the toy waits for a
+  free seat. The Toy Box shows the toy as a real figure and refuses to replace or clear it.
+- **Saves.** Every 100 ms, the blocks the game changed go to the toy and are read back. A toy lifted too early is reported
+  in the Toy Box; put back on in the same session, it gets the missing blocks. The end of the session waits up to 5 s for
+  the last ones. After a desync the guest's toys go back to the last state both games agreed on, if still on the portal.
+- **Copies** ([portal.md](portal.md#copies-of-real-toys-portal-keep_real_copies)) work as offline, the question included.
+  When the room's figure was the toy's own copy, its progress goes into the copy first, and its session file then
+  follows the copy, so the launcher's write-back at the end never puts an older state back.
+- **Lights and sound** are copied to the real portal, between two block commands. Its answers are not shown to the game.
+- **Once the other player has left**, the toys go on the portal directly, on any free seat.
+Tests: `ArkeyanOnlineToysTest`; `tools/regress/netplay_matrix.sh --real` (two fake real portals). [?] Not run on hardware.
 
 The authenticated protocol keeps the original hello and end layouts and extends frame packets:
 
