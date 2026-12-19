@@ -10,6 +10,7 @@
 #include "ndk.h"
 #include "platform/platform.h"
 #include "window.h"
+#include <atomic>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -67,6 +68,8 @@ namespace
         return 0;
     }
 
+    std::atomic<bool> g_closing; // the player closed the window
+
     void OnFault(const char* description, const void* address)
     {
         const ArmContext& ctx = Current().ctx;
@@ -123,8 +126,18 @@ namespace
         notify(OnNativeWindowCreated, AllocateZeroed(4));
         notify(OnWindowFocusChanged, 1);
         Log("the activity is started");
-        while (!Finished())
+        while (!Finished() && !g_closing)
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        if (!Finished())
+        {
+            // What a phone sends when the player leaves; the game saves then. Each waits for the game's main thread, and
+            // OnSaveInstanceState until it is done with the pause.
+            Log("stopped after %llu frames", static_cast<unsigned long long>(FrameCount()));
+            notify(OnPause);
+            notify(OnSaveInstanceState, AllocateZeroed(4));
+            notify(OnStop);
+            Log("the activity is stopped");
+        }
         fflush(nullptr);
         std::_Exit(0);
     }
@@ -163,7 +176,17 @@ int main(int argc, char** argv)
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
-    Log("stopped after %llu frames", static_cast<unsigned long long>(FrameCount()));
+    if (FrameCount() != 0)
+    {
+        g_closing = true; // RunActivity ends the process
+        for (const auto closing = std::chrono::steady_clock::now();
+            std::chrono::steady_clock::now() - closing < std::chrono::seconds(5);)
+        {
+            PumpWindow();
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+    }
+    Log("the game did not stop by itself");
     fflush(nullptr);
-    std::_Exit(FrameCount() != 0 ? 0 : 1);
+    std::_Exit(1);
 }

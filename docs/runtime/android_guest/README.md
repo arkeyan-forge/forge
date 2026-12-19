@@ -53,6 +53,8 @@ processor without `vfp` and `vfpv3`, and NEON is left out so that the libraries 
 - A run with a duration ends with each thread's last call and the code addresses on its stack; `exports.txt`
   ([ArmRecomp](../../tools/toolchain/armrecomp.md#what-it-writes)) gives their names. A fault prints the same for its
   thread, then the host's backtrace, where each guest function is a `sub_XXXXXXXX`.
+- Closing the window pauses and stops the activity, as leaving the game on a phone does: a game may save then. The
+  program ends by itself, or after 5 seconds.
 - `ARKEYAN_HIDDEN_WINDOW=1` keeps the window hidden. `ARKEYAN_DUMP_FRAME=f<N>` saves the picture of frame N, `e<N>` of
   every Nth, as `<ARKEYAN_DUMP_PREFIX>frame-<frame>.bmp`.
 - `ARKEYAN_TOUCHES="300:640,600 400:660,290-860,270"` taps at frame 300 and slides at frame 400, in the picture's pixels.
