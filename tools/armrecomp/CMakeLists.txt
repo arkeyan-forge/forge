@@ -5,6 +5,11 @@ target_include_directories(ArkeyanArmTranslator PUBLIC ${CMAKE_CURRENT_SOURCE_DI
 target_link_libraries(ArkeyanArmTranslator PUBLIC fmt::fmt)
 add_executable(ArkeyanArmRecomp main.cpp)
 target_link_libraries(ArkeyanArmRecomp PRIVATE ArkeyanArmTranslator)
+if(WIN32 AND NOT ARKEYAN_UWP)
+    configure_file(${CMAKE_SOURCE_DIR}/tools/arkeyan-builder/armrecomp.rc.in armrecomp.rc @ONLY)
+    target_sources(ArkeyanArmRecomp PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/armrecomp.rc)
+    target_include_directories(ArkeyanArmRecomp PRIVATE ${CMAKE_SOURCE_DIR}/runtime/platform/win32)
+endif()
 arkeyan_quality(ArkeyanArmTranslator)
 arkeyan_quality(ArkeyanArmRecomp)
 

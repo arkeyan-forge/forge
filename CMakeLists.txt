@@ -189,6 +189,33 @@ target_link_libraries(ArkeyanNetSimTest PRIVATE ArkeyanNetplayTransport)
 set_target_properties(ArkeyanNetSimTest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/ArkeyanRuntime)
 arkeyan_add_tests(ArkeyanNetSimTest)
 
+# A kit's target named as games/<id>/game.txt says the player's program is (macOS: its bundle).
+function(arkeyan_installed_name target id)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/games/${id}/game.txt)
+    file(STRINGS ${CMAKE_SOURCE_DIR}/games/${id}/game.txt name REGEX "^runtime=")
+    file(STRINGS ${CMAKE_SOURCE_DIR}/games/${id}/game.txt version REGEX "^version=")
+    string(REPLACE "runtime=" "" name "${name}")
+    string(REPLACE "version=" "" version "${version}")
+    set_target_properties(${target} PROPERTIES OUTPUT_NAME "${name}")
+    if(APPLE)
+        set(ARKEYAN_MACOS_MINIMUM ${CMAKE_OSX_DEPLOYMENT_TARGET})
+        if(NOT ARKEYAN_MACOS_MINIMUM)
+            execute_process(COMMAND sw_vers -productVersion OUTPUT_VARIABLE ARKEYAN_MACOS_MINIMUM OUTPUT_STRIP_TRAILING_WHITESPACE)
+            string(REGEX REPLACE "^([0-9]+).*" "\\1.0" ARKEYAN_MACOS_MINIMUM "${ARKEYAN_MACOS_MINIMUM}")
+        endif()
+        # Info.plist.in reads it when the bundle is generated, from the target's folder.
+        set(ARKEYAN_MACOS_MINIMUM ${ARKEYAN_MACOS_MINIMUM} PARENT_SCOPE)
+        set_target_properties(${target} PROPERTIES
+            MACOSX_BUNDLE TRUE
+            MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/resources/macos/Info.plist.in
+            MACOSX_BUNDLE_BUNDLE_NAME "${name}"
+            MACOSX_BUNDLE_GUI_IDENTIFIER org.arkeyan.${id}
+            MACOSX_BUNDLE_SHORT_VERSION_STRING "${version}"
+            MACOSX_BUNDLE_BUNDLE_VERSION "${version}"
+            MACOSX_BUNDLE_ICON_FILE ArkeyanRuntime.icns)
+    endif()
+endfunction()
+
 # The Wii host (docs/runtime/wii/), built when a Wii game's translation is given: SuperChargers Racing's for now
 # (games/racing/README.md), not one of ARKEYAN_GAME's yet.
 set(ARKEYAN_WII_PPC_DIR "" CACHE PATH "XenonRecomp output of the Wii game (private/racing/ppc): builds ArkeyanWiiRuntime")
@@ -228,27 +255,7 @@ if(ARKEYAN_WII_PPC_DIR)
     set_source_files_properties(runtime/wii/main.cpp PROPERTIES
         COMPILE_DEFINITIONS "ARKEYAN_WINDOW_TITLE=\"${wii_name} v${wii_title_version}\"")
     if(ARKEYAN_KIT_BUILD)
-        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/games/racing/game.txt)
-        file(STRINGS ${CMAKE_SOURCE_DIR}/games/racing/game.txt wii_runtime REGEX "^runtime=")
-        string(REPLACE "runtime=" "" wii_runtime "${wii_runtime}")
-        set_target_properties(ArkeyanWiiRuntime PROPERTIES OUTPUT_NAME "${wii_runtime}")
-        if(APPLE)
-            set(ARKEYAN_MACOS_MINIMUM ${CMAKE_OSX_DEPLOYMENT_TARGET})
-            if(NOT ARKEYAN_MACOS_MINIMUM)
-                execute_process(COMMAND sw_vers -productVersion OUTPUT_VARIABLE ARKEYAN_MACOS_MINIMUM OUTPUT_STRIP_TRAILING_WHITESPACE)
-                string(REGEX REPLACE "^([0-9]+).*" "\\1.0" ARKEYAN_MACOS_MINIMUM "${ARKEYAN_MACOS_MINIMUM}")
-            endif()
-            file(STRINGS ${CMAKE_SOURCE_DIR}/games/racing/game.txt wii_version REGEX "^version=")
-            string(REPLACE "version=" "" wii_version "${wii_version}")
-            set_target_properties(ArkeyanWiiRuntime PROPERTIES
-                MACOSX_BUNDLE TRUE
-                MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/resources/macos/Info.plist.in
-                MACOSX_BUNDLE_BUNDLE_NAME "${wii_runtime}"
-                MACOSX_BUNDLE_GUI_IDENTIFIER org.arkeyan.racing
-                MACOSX_BUNDLE_SHORT_VERSION_STRING "${wii_version}"
-                MACOSX_BUNDLE_BUNDLE_VERSION "${wii_version}"
-                MACOSX_BUNDLE_ICON_FILE ArkeyanRuntime.icns)
-        endif()
+        arkeyan_installed_name(ArkeyanWiiRuntime racing)
     endif()
     arkeyan_quality(ArkeyanWiiRuntime)
 endif()
@@ -257,9 +264,9 @@ endif()
 set(ARKEYAN_ANDROID_GUEST_SOURCES runtime/android_guest/guest.cpp runtime/android_guest/libc.cpp
     runtime/android_guest/threads.cpp runtime/android_guest/files.cpp runtime/android_guest/jni.cpp
     runtime/android_guest/ndk.cpp runtime/android_guest/etc1.cpp runtime/android_guest/opensl.cpp)
-function(arkeyan_android_guest target translated)
+function(arkeyan_android_guest target)
     target_include_directories(${target} PRIVATE runtime runtime/android_guest)
-    target_include_directories(${target} SYSTEM PRIVATE ${translated} tools/armrecomp)
+    target_include_directories(${target} SYSTEM PRIVATE tools/armrecomp)
     target_compile_options(${target} PRIVATE -fno-strict-aliasing)
     target_link_libraries(${target} PRIVATE ArkeyanHostFiles)
     if(WIN32)
@@ -267,12 +274,16 @@ function(arkeyan_android_guest target translated)
     endif()
     arkeyan_quality(${target})
 endfunction()
+add_executable(ArkeyanAndroidLaunchTest runtime/android_guest/launch_test.cpp runtime/android_guest/launch.cpp)
+arkeyan_android_guest(ArkeyanAndroidLaunchTest)
+add_test(NAME ArkeyanAndroidLaunchTest COMMAND ArkeyanAndroidLaunchTest ${CMAKE_BINARY_DIR}/android_launch_test)
+set_tests_properties(ArkeyanAndroidLaunchTest PROPERTIES TIMEOUT 60)
 if(TARGET ArkeyanArmRecompSampleCode)
     set(ARKEYAN_ARM_SAMPLE ${CMAKE_BINARY_DIR}/tools/armrecomp/library)
     add_executable(ArkeyanAndroidGuestTest runtime/android_guest/android_guest_test.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES})
     target_link_libraries(ArkeyanAndroidGuestTest PRIVATE ArkeyanArmRecompSampleCode)
     add_dependencies(ArkeyanAndroidGuestTest ArkeyanArmRecompSampleCode)
-    arkeyan_android_guest(ArkeyanAndroidGuestTest ${ARKEYAN_ARM_SAMPLE})
+    arkeyan_android_guest(ArkeyanAndroidGuestTest)
     add_test(NAME ArkeyanAndroidGuestTest COMMAND ArkeyanAndroidGuestTest ${ARKEYAN_ARM_SAMPLE}/image.bin
         ${CMAKE_BINARY_DIR}/android_guest_test)
     set_tests_properties(ArkeyanAndroidGuestTest PROPERTIES TIMEOUT 120)
@@ -290,11 +301,14 @@ if(ARKEYAN_BATTLEGROUNDS_ARM_DIR)
     target_include_directories(ArkeyanBattlegroundsCode PRIVATE ${ARKEYAN_BATTLEGROUNDS_ARM_DIR} tools/armrecomp)
     target_compile_options(ArkeyanBattlegroundsCode PRIVATE -ffp-contract=off -fno-strict-aliasing -w)
     add_executable(ArkeyanBattlegrounds runtime/android_guest/main.cpp runtime/android_guest/window.cpp
-        runtime/android_guest/gles.cpp runtime/android_guest/sound.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES}
+        runtime/android_guest/gles.cpp runtime/android_guest/launch.cpp runtime/android_guest/sound.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES}
         games/battlegrounds/hooks.cpp games/battlegrounds/bedrock.cpp games/battlegrounds/offline.cpp)
     target_link_libraries(ArkeyanBattlegrounds PRIVATE ArkeyanBattlegroundsCode SDL3::SDL3-static)
     target_compile_definitions(ArkeyanBattlegrounds PRIVATE SDL_USE_BUILTIN_OPENGL_DEFINITIONS) # no system GLES headers
-    arkeyan_android_guest(ArkeyanBattlegrounds ${ARKEYAN_BATTLEGROUNDS_ARM_DIR})
+    arkeyan_android_guest(ArkeyanBattlegrounds)
+    if(ARKEYAN_KIT_BUILD)
+        arkeyan_installed_name(ArkeyanBattlegrounds battlegrounds)
+    endif()
 endif()
 
 add_library(ArkeyanNetplay STATIC runtime/netplay/clock.cpp runtime/netplay/delivery.cpp runtime/netplay/events.cpp runtime/netplay/inputs.cpp

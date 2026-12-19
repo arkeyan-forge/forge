@@ -5,6 +5,7 @@
 #include "arm_context.h"
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <initializer_list>
 #include <string>
@@ -30,7 +31,7 @@ namespace android
     }
 
     // Reserves the address space, copies the image in and fills the function table.
-    void StartProcess(const std::string& imagePath);
+    void StartProcess(const std::filesystem::path& imagePath);
     void RunInitializers();
 
     // ---- The guest's heap

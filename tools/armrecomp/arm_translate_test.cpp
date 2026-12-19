@@ -70,17 +70,18 @@ namespace
 
     void TestLibrary()
     {
-        const armrecomp::Image image = armrecomp::LoadElf(g_library, ARM_IMAGE_BASE);
-        Expect(image.codeBase == ARM_CODE_BASE && image.end == ARM_IMAGE_END, "the translated library is this one");
-        std::vector<uint8_t> guest(ARM_IMAGE_END + 0x10000);
-        memcpy(guest.data() + ARM_IMAGE_BASE, image.bytes.data(), image.bytes.size());
+        const armrecomp::Image image = armrecomp::LoadElf(g_library, g_armLayout.imageBase);
+        Expect(image.codeBase == g_armLayout.codeBase && image.end == g_armLayout.imageEnd,
+            "the translated library is this one");
+        std::vector<uint8_t> guest(g_armLayout.imageEnd + 0x10000);
+        memcpy(guest.data() + g_armLayout.imageBase, image.bytes.data(), image.bytes.size());
 
-        g_armCodeBase = ARM_CODE_BASE;
-        g_armCodeSize = ARM_CODE_SIZE;
-        std::vector<ArmFunc*> table(ARM_CODE_SIZE / 4, ArmBadCall);
+        g_armCodeBase = g_armLayout.codeBase;
+        g_armCodeSize = g_armLayout.codeSize;
+        std::vector<ArmFunc*> table(g_armLayout.codeSize / 4, ArmBadCall);
         g_armFuncTable = table.data();
         for (const ArmFuncMapping* f = g_armFunctions; f->host != nullptr; f++)
-            table[(f->guest - ARM_CODE_BASE) / 4] = f->host;
+            table[(f->guest - g_armLayout.codeBase) / 4] = f->host;
         bool value = false;
         for (const ArmImport* i = g_armImports; i->name != nullptr; i++)
             if (i->data && strcmp(i->name, "host_value") == 0)
@@ -133,7 +134,7 @@ namespace
 
     void TestBadLibraries()
     {
-        auto refused = [](std::vector<uint8_t> bytes, uint32_t base = ARM_IMAGE_BASE) {
+        auto refused = [](std::vector<uint8_t> bytes, uint32_t base = g_armLayout.imageBase) {
             try
             {
                 armrecomp::LoadElf(bytes, base);
@@ -146,7 +147,7 @@ namespace
         };
         const std::vector<uint8_t> whole(std::begin(g_library), std::end(g_library));
         Expect(!refused(whole), "the whole library");
-        Expect(refused({}) && refused(whole, ARM_IMAGE_BASE + 4), "an empty file, an unaligned base");
+        Expect(refused({}) && refused(whole, g_armLayout.imageBase + 4), "an empty file, an unaligned base");
         std::vector<uint8_t> x86 = whole;
         x86[18] = 3;
         Expect(refused(x86), "another processor's library");

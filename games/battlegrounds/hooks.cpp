@@ -9,6 +9,7 @@
 
 namespace android::game
 {
+    const char* const Id = "battlegrounds";
     const char* const Title = "Skylanders Battlegrounds";
     const char* const Package = "com.activision.skylanders.battlegrounds";
     const char* const ActivityClass = "com/vvisions/Ignition/IgnitionNativeActivity";

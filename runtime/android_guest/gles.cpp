@@ -17,10 +17,10 @@ using namespace android;
 // clang-format off
 // Called with the guest's own arguments.
 #define GL_FORWARDED(X) \
-    X(glActiveTexture) X(glAttachShader) X(glBindAttribLocation) X(glBindFramebuffer) X(glBindRenderbuffer) \
+    X(glActiveTexture) X(glAttachShader) X(glBindAttribLocation) X(glBindRenderbuffer) \
     X(glBindTexture) X(glBlendEquation) X(glBlendFunc) X(glCheckFramebufferStatus) X(glClear) X(glClearColor) \
     X(glClearDepthf) X(glClearStencil) X(glColorMask) X(glCompileShader) X(glCopyTexSubImage2D) X(glCreateProgram) \
-    X(glCreateShader) X(glCullFace) X(glDeleteBuffers) X(glDeleteFramebuffers) X(glDeleteProgram) \
+    X(glCreateShader) X(glCullFace) X(glDeleteBuffers) X(glDeleteProgram) \
     X(glDeleteRenderbuffers) X(glDeleteShader) X(glDeleteTextures) X(glDepthFunc) X(glDepthMask) X(glDepthRangef) \
     X(glDisable) X(glDisableVertexAttribArray) X(glDrawArrays) X(glEnable) X(glEnableVertexAttribArray) X(glFinish) \
     X(glFramebufferRenderbuffer) X(glFramebufferTexture2D) X(glGenBuffers) X(glGenFramebuffers) \
@@ -32,8 +32,10 @@ using namespace android;
     X(glUniform4iv) X(glUniformMatrix2fv) X(glUniformMatrix3fv) X(glUniformMatrix4fv) X(glUseProgram) X(glViewport)
 // Called by the functions below.
 #define GL_WRAPPED(X) \
-    X(glBindBuffer) X(glBufferData) X(glBufferSubData) X(glDrawElements) X(glGetString) X(glShaderSource) \
-    X(glTexImage2D) X(glVertexAttribPointer)
+    X(glBindBuffer) X(glBindFramebuffer) X(glBufferData) X(glBufferSubData) X(glDeleteFramebuffers) \
+    X(glDrawElements) X(glGetString) X(glShaderSource) X(glTexImage2D) X(glVertexAttribPointer)
+// Never called by the game.
+#define GL_OWN(X) X(glGetBooleanv) X(glGetFloatv)
 // clang-format on
 
 namespace
@@ -43,8 +45,15 @@ namespace
 #define GL_DECLARE(name) decltype(&::name) name;
         GL_FORWARDED(GL_DECLARE)
         GL_WRAPPED(GL_DECLARE)
+        GL_OWN(GL_DECLARE)
 #undef GL_DECLARE
     }
+    // ES 3, which the ES 2 headers do not have.
+    using BlitFramebuffer = void(GL_APIENTRY*)(
+        GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum);
+    BlitFramebuffer g_blitFramebuffer;
+    GLuint g_picture; // the framebuffer the game takes for the screen's
+    int g_pictureWidth, g_pictureHeight;
     bool g_desktop; // an OpenGL 4.1 core context rather than an ES one
     // The buffers bound: their "pointers" are offsets. The game has one context, used by one thread at a time.
     uint32_t g_arrayBuffer, g_elementBuffer;
@@ -67,7 +76,11 @@ namespace android
         missing += " " #name;
         GL_FORWARDED(GL_LOAD)
         GL_WRAPPED(GL_LOAD)
+        GL_OWN(GL_LOAD)
 #undef GL_LOAD
+        g_blitFramebuffer = reinterpret_cast<BlitFramebuffer>(SDL_GL_GetProcAddress("glBlitFramebuffer"));
+        if (g_blitFramebuffer == nullptr)
+            missing += " glBlitFramebuffer";
         if (!missing.empty())
         {
             fprintf(stderr, "the graphics driver has no%s\n", missing.c_str());
@@ -76,13 +89,72 @@ namespace android
         Log("%s, %s", reinterpret_cast<const char*>(driver::glGetString(GL_RENDERER)),
             reinterpret_cast<const char*>(driver::glGetString(GL_VERSION)));
         if (!desktop)
+        {
+            // Some Windows drivers give a window that encodes to sRGB, and ES does so unasked: the colours were pale.
+            constexpr GLenum FramebufferSrgb = 0x8DB9; // EXT_sRGB_write_control
+            driver::glDisable(FramebufferSrgb);
+            driver::glGetError(); // a driver without the extension has no such window
             return;
+        }
         // A core context draws nothing without a vertex array; ES has one by default.
         using GenVertexArrays = void(GL_APIENTRY*)(GLsizei, GLuint*);
         using BindVertexArray = void(GL_APIENTRY*)(GLuint);
         GLuint name = 0;
         reinterpret_cast<GenVertexArrays>(SDL_GL_GetProcAddress("glGenVertexArrays"))(1, &name);
         reinterpret_cast<BindVertexArray>(SDL_GL_GetProcAddress("glBindVertexArray"))(name);
+    }
+
+    void CreatePicture(int width, int height)
+    {
+        g_pictureWidth = width;
+        g_pictureHeight = height;
+        GLuint buffers[2];
+        driver::glGenRenderbuffers(2, buffers);
+        driver::glBindRenderbuffer(GL_RENDERBUFFER, buffers[0]);
+        driver::glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8_OES, width, height);
+        driver::glBindRenderbuffer(GL_RENDERBUFFER, buffers[1]);
+        driver::glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8_OES, width, height);
+        driver::glBindRenderbuffer(GL_RENDERBUFFER, 0);
+        driver::glGenFramebuffers(1, &g_picture);
+        driver::glBindFramebuffer(GL_FRAMEBUFFER, g_picture); // and the game starts with it
+        driver::glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, buffers[0]);
+        driver::glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, buffers[1]);
+        driver::glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, buffers[1]);
+        if (driver::glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+        {
+            fprintf(stderr, "the graphics driver refuses a picture of %dx%d\n", width, height);
+            std::_Exit(1);
+        }
+        driver::glViewport(0, 0, width, height);
+        driver::glScissor(0, 0, width, height);
+    }
+
+    void ShowPicture(int windowWidth, int windowHeight)
+    {
+        constexpr GLenum ReadFramebuffer = 0x8CA8, DrawFramebuffer = 0x8CA9;
+        GLint bound = 0, scissor = 0;
+        GLfloat clear[4];
+        GLboolean mask[4];
+        driver::glGetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
+        driver::glGetIntegerv(GL_SCISSOR_TEST, &scissor);
+        driver::glGetFloatv(GL_COLOR_CLEAR_VALUE, clear);
+        driver::glGetBooleanv(GL_COLOR_WRITEMASK, mask);
+
+        driver::glBindFramebuffer(ReadFramebuffer, g_picture);
+        driver::glBindFramebuffer(DrawFramebuffer, 0);
+        driver::glDisable(GL_SCISSOR_TEST);
+        driver::glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        driver::glClearColor(0, 0, 0, 1);
+        driver::glClear(GL_COLOR_BUFFER_BIT);
+        const Area to = Fit(g_pictureWidth, g_pictureHeight, windowWidth, windowHeight);
+        g_blitFramebuffer(0, 0, g_pictureWidth, g_pictureHeight, to.x, to.y, to.x + to.width, to.y + to.height,
+            GL_COLOR_BUFFER_BIT, GL_LINEAR);
+
+        driver::glBindFramebuffer(GL_FRAMEBUFFER, GLuint(bound));
+        if (scissor != 0)
+            driver::glEnable(GL_SCISSOR_TEST);
+        driver::glColorMask(mask[0], mask[1], mask[2], mask[3]);
+        driver::glClearColor(clear[0], clear[1], clear[2], clear[3]);
     }
 }
 
@@ -107,6 +179,16 @@ ANDROID_IMPORT(glGetString, [](uint32_t name) {
 ANDROID_IMPORT(glBindBuffer, [](uint32_t target, uint32_t buffer) {
     (target == GL_ELEMENT_ARRAY_BUFFER ? g_elementBuffer : g_arrayBuffer) = buffer;
     driver::glBindBuffer(target, buffer);
+})
+ANDROID_IMPORT(glBindFramebuffer, [](uint32_t target, uint32_t framebuffer) {
+    driver::glBindFramebuffer(target, framebuffer != 0 ? framebuffer : g_picture);
+})
+ANDROID_IMPORT(glDeleteFramebuffers, [](int32_t count, const uint32_t* framebuffers) {
+    driver::glDeleteFramebuffers(count, framebuffers);
+    GLint bound = 0;
+    driver::glGetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
+    if (bound == 0) // deleting the bound one binds the driver's 0
+        driver::glBindFramebuffer(GL_FRAMEBUFFER, g_picture);
 })
 ANDROID_IMPORT(glBufferData, [](uint32_t target, uint32_t size, const void* data, uint32_t usage) {
     driver::glBufferData(target, GLsizeiptr(size), data, usage);

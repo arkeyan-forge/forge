@@ -22,7 +22,8 @@ build, stub, kit = (os.path.abspath(p) for p in sys.argv[2:5])
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 target = sys.argv[5] if len(sys.argv) > 5 else "ArkeyanRuntime"
 wii = target == "ArkeyanWiiRuntime"
-recomp = "ArkeyanWiiRecompLib" if wii else "ArkeyanRecompLib"
+arm = target == "ArkeyanBattlegrounds"  # an Android game: ARM code, its host built without it
+recomp = "ArkeyanWiiRecompLib" if wii else "ArkeyanBattlegroundsCode" if arm else "ArkeyanRecompLib"
 
 
 def commands(target):
@@ -110,16 +111,22 @@ simde = os.path.join(root, "thirdparty/XenonRecomp/thirdparty/simde")
 guard = os.path.join(root, "ArkeyanRecompLib/indirect_call_guard.h")
 gpu = os.path.join(root, "runtime/gpu")
 
-ppc_target = recomp if wii else "ArkeyanRecompLib/libArkeyanRecompLib.a"
-ppc_line = next(l for l in commands(ppc_target) if "ppc_func_mapping.cpp" in l and " -c " in l)
+mapping = "arm_func_mapping.cpp" if arm else "ppc_func_mapping.cpp"
+ppc_target = recomp if wii or arm else "ArkeyanRecompLib/libArkeyanRecompLib.a"
+ppc_line = next(l for l in commands(ppc_target) if mapping in l and " -c " in l)
 includes = {stub: "${PPC}", simde: "${KIT}/include/simde", guard: "${KIT}/include/indirect_call_guard.h"}
 if wii:
     gather = os.path.join(root, "runtime/wii/gather_pipe.h")
     includes[gather] = "${KIT}/include/wii/gather_pipe.h"
     os.makedirs(os.path.join(kit, "include", "wii"), exist_ok=True)
     shutil.copyfile(gather, os.path.join(kit, "include", "wii", "gather_pipe.h"))
+if arm:
+    context = os.path.join(root, "tools/armrecomp")
+    includes[context] = "${KIT}/include/arm"
+    os.makedirs(os.path.join(kit, "include", "arm"), exist_ok=True)
+    shutil.copyfile(os.path.join(context, "arm_context.h"), os.path.join(kit, "include", "arm", "arm_context.h"))
 write_args("compile.args", compile_args(ppc_line, includes))
-if not wii:
+if not wii and not arm:
     cache_line = next(l for l in commands("ArkeyanRuntime/gpu/libArkeyanShaderCache.a") if "shader_cache.cpp" in l and " -c " in l)
     write_args("shader_cache.args", compile_args(cache_line, {gpu: "${KIT}/include"}))
 

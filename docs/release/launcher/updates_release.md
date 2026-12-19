@@ -76,7 +76,7 @@ release's kits in a fresh clone at one fixed path, with `KIT_CCACHE_DIR` outside
 passes `tools/ci/check_kit.sh`: the ZIP's inventory and format-2 ABI metadata, re-extract, scan with
 `tools/kit_scan.sh` (`files.sha256` included), executable modes, Mac signatures and rpaths. `--attach` then runs
 `tools/ci/kits.py publish` with the local `gh` login: it needs an existing draft holding the launcher's files and
-`SHA256SUMS`, checks the four ZIPs and their matching game versions (the Android kit has no Racing yet), uploads them, merges the kit lines into
+`SHA256SUMS`, checks the four ZIPs and their matching game versions (the Android kit has no Racing or Battlegrounds yet), uploads them, merges the kit lines into
 `SHA256SUMS`, replaces the hidden games line, downloads and verifies what it uploaded, and leaves the draft
 unpublished. A different existing kit or a published release is refused; matching kit assets permit a retry. Format-2
 candidates still need the [parity gate](kits_without_disc.md#parity-gate-the-owners-requirement-2026-11-12)

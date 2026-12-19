@@ -18,7 +18,7 @@ is [../release/launcher/kit_contract.md](../release/launcher/kit_contract.md); t
 
 ## Running Arkeyan-Builder
 
-    Arkeyan-Builder --iso <disc .iso, Wii .rvz or copied game data folder> --out <game folder> [--kit <kit folder>] [--jobs N] [--toolchain <folder>] [--icon-only] [--hd-textures off|2x|auto]
+    Arkeyan-Builder --iso <disc .iso, Wii .rvz, Android .xapk or .apk, or copied game data folder> --out <game folder> [--kit <kit folder>] [--jobs N] [--toolchain <folder>] [--icon-only] [--hd-textures off|2x|auto]
 
 For module-link checks outside the player flow (no kit required):
 
@@ -370,11 +370,32 @@ When a portal is listed but cannot be opened, the game logs `[portal] hid: Linux
 ([portal.md](../runtime/host/portal.md), "Linux: the Xbox portals need their own udev rule"). Arkeyan Launcher's README and
 `docs/install.md` still show the one-line HID rule: they need the same three lines (its repository).
 
+## Android games
+
+`platform=android` in `game.txt` is a game for Android ([Battlegrounds](../../games/battlegrounds/README.md)). `--iso` then
+takes an `.xapk` (a zip of the APK and its OBB) or the `.apk` with the `.obb` beside it, under the name `obb=` gives.
+
+| Key | What |
+|---|---|
+| `apk_sha256` | the accepted APKs, comma separated: they identify the game; a modified APK is refused |
+| `obb`, `obb_sha256` | the data file's name and hash, checked at each extraction |
+| `apk_library` | the game's ARMv7 code in the APK |
+| `apk_icon` | a PNG in the APK, fitted as the games' icon |
+
+`android_package.cpp` puts the code and the icon in `arkeyan-work/disc/`, and what the game reads in
+`<game folder>/game-files/` (the OBB, `assets/`). [ArmRecomp](toolchain/armrecomp.md) (`bin/ArkeyanArmRecomp`) writes its
+C++ to `arkeyan-work/ppc/`; the common compile and link steps then use `commands/<id>/`, and `game-image.bin` is put beside
+the program. Both steps have stamps, and a missing or cut file is made again. There are no shader, movie, code-layout,
+menu music, picture or HD texture steps. `ArkeyanAndroidPackageTest` covers the packages with invented archives.
+
+`make_kit.sh` builds the host (`ArkeyanBattlegrounds`) in `arm-runtime/` against an empty `arm_func_mapping.cpp`: nothing
+of the game is needed to make the kit. Format 2 has no `abi.policy.battlegrounds`. The Android kit does not have it yet.
+
 ## Making a kit
 
     tools/make_kit.sh [windows] [macos] [linux]
 
-Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers imaginators racing`). Needs the submodules,
+Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers imaginators racing battlegrounds`). Needs the submodules,
 `private/<id>/ppc/ppc_config.h` and `ppc_context.h` of every game (SSA: `tools/prepare_game.sh <disc>`; the Alchemy games:
 Arkeyan-Builder's output or XenonRecomp on `games/<id>/config/`; the runtime is compiled against these two headers, no game code; `ppc_context.h` must be the same
 for every game; Racing also needs `ppc_recomp_shared.h` and `ppc_module_link.h`), `games/<id>/game.txt` whose hashes `games/<id>/info.cpp` accepts, and for Windows llvm-mingw 20260922

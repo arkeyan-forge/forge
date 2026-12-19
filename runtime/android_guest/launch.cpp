@@ -1,0 +1,57 @@
+#include "launch.h"
+#include "host/collection/datadir.h"
+#include "host/collection/save_backup.h"
+#include <system_error>
+
+namespace android
+{
+    namespace fs = std::filesystem;
+
+    int ResolveLaunchPaths(
+        int argc, char** argv, std::string_view game, const fs::path& folder, LaunchPaths& paths, std::string& error)
+    {
+        paths = {};
+        error.clear();
+        std::error_code status;
+        if (argc >= 5)
+        {
+            paths.image = datadir::FromText(argv[1]);
+            paths.obb = datadir::FromText(argv[2]);
+            paths.assets = datadir::FromText(argv[3]);
+            paths.storage = datadir::FromText(argv[4]);
+        }
+        else if (argc != 1)
+        {
+            error = "usage: <host> [<image.bin> <OBB file> <assets folder> <data folder> [seconds]]";
+            return 2;
+        }
+        else
+        {
+            const fs::path files = folder / "game-files";
+            paths.image = folder / "game-image.bin";
+            paths.assets = files / "assets";
+            for (const auto& entry : fs::directory_iterator(files, status))
+                if (entry.path().extension() == ".obb")
+                    paths.obb = entry.path();
+            paths.saves = savebackup::Root(game);
+            if (paths.saves.empty())
+            {
+                error = "no saves folder: set ARKEYAN_SAVE_DIR";
+                return 1;
+            }
+            paths.storage = paths.saves / "device";
+        }
+        if (!fs::is_regular_file(paths.image, status) || !fs::is_regular_file(paths.obb, status))
+        {
+            error = "the game's files are missing: install the game again";
+            return 1;
+        }
+        fs::create_directories(paths.storage, status);
+        if (!fs::is_directory(paths.storage, status))
+        {
+            error = "the saves folder could not be made";
+            return 1;
+        }
+        return 0;
+    }
+}

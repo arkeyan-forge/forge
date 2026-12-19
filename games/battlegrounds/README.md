@@ -2,8 +2,8 @@
 
 > **Purpose:** what is in Battlegrounds' game folder, how it is translated and started, and what works · **Status:** current (2026-12-19) · **Tags:** [Android]
 
-The mobile game, from the player's own Android copy: version 1.3.3, `armeabi` library, Alchemy 7.11. Not in the player
-kit yet, and not one of `ARKEYAN_GAME`'s.
+The mobile game, from the player's own Android copy: version 1.3.3, `armeabi-v7a` library, Alchemy 7.11. The player kit
+builds it; it is not one of `ARKEYAN_GAME`'s.
 
 **Status:** the library translates whole, starts, initializes the engine, the scripts and the sound, and runs its frame
 loop at 30 FPS. The tutorial plays with the mouse on Windows. Saves are kept,
@@ -11,14 +11,22 @@ the shop is free and the sound plays; macOS and Linux untried.
 
 | File | What |
 |---|---|
+| `game.txt` | its name, its version and the player's files Arkeyan-Builder accepts ([Android games](../../docs/tools/arkeyan-builder.md#android-games)) |
 | `hooks.cpp` | the package, the answers to the game's Java methods (screen, language, version code), the fix to the scripts' numbering |
 | `bedrock.cpp` | the publisher's online library, answered as it is without a network |
 | `offline.cpp` | what its servers kept, kept here: the saves and the purchases (`ArkeyanBattlegroundsOfflineTest`) |
 
 The host itself: [docs/runtime/android_guest/](../../docs/runtime/android_guest/README.md).
 
-## Build and run
-The library is `lib/armeabi/libBattleGrounds.so` of the APK, `<assets>` is the APK's `assets/` folder, and the OBB is the
+## Install it
+```sh
+Arkeyan-Builder --iso <the .xapk, or the .apk with its .obb beside it> --out <game folder> --kit <kit folder>
+```
+Only the original 1.3.3 is accepted. The program then starts without arguments; its saves are in the game's saves folder
+(`device/`), or in `ARKEYAN_SAVE_DIR`.
+
+## Build and run from the source
+The library is `lib/armeabi-v7a/libBattleGrounds.so` of the APK, `<assets>` is the APK's `assets/` folder, and the OBB is the
 `main.29...obb` file. All of it stays in `private/`.
 ```sh
 ninja -C build ArkeyanArmRecomp

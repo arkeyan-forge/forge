@@ -114,6 +114,36 @@ class KitCommandsTest(unittest.TestCase):
                              "-shared\n-Wl,-soname,libgame.so\n${KIT}/lib/synthetic/runtime/runtime_main.cpp.o\n"
                              "-o\n${OUT}\n${OBJECTS}\n${KIT}/lib/libShared.a\n-latomic\n-lm\n")
 
+    def test_arm_game(self):
+        with tempfile.TemporaryDirectory(prefix="kit-recipes-") as temp:
+            folder = pathlib.Path(temp)
+            build, stub, kit = folder / "build", folder / "stub", folder / "kit"
+            for path in (build, stub):
+                path.mkdir()
+            target, archive = "ArkeyanBattlegrounds", "libArkeyanBattlegroundsCode.a"
+            obj = "CMakeFiles/" + target + ".dir/main.cpp.o"
+            compile_command = ["/tool/clang++", "-I" + str(stub), "-I" + str(ROOT / "tools/armrecomp"), "-O2",
+                               "-o", "mapping.o", "-c", str(stub / "arm_func_mapping.cpp")]
+            link_command = ["/tool/clang++", obj, "-o", "Synthetic", archive]
+            (build / "build.ninja").write_text("\n".join([
+                "rule compile", "  command = " + shlex.join(compile_command),
+                "rule link", "  command = " + shlex.join(link_command),
+                "rule ready", "  command = unused",
+                "build mapping.o: compile", "build " + archive + ": ready mapping.o", "build " + obj + ": ready",
+                "build ArkeyanBattlegroundsCode: phony " + archive,
+                "build " + target + ": link " + archive + " " + obj]) + "\n")
+            (build / obj).parent.mkdir(parents=True)
+            (build / obj).write_bytes(b"synthetic host")
+            self.pack("synthetic", build, stub, kit, target)
+            commands = kit / "commands/synthetic"
+            self.assertEqual((commands / "compile.args").read_text(),
+                             "${CXX}\n-I${PPC}\n-I${KIT}/include/arm\n-O2\n-o\n${OBJ}\n-c\n${SRC}\n")
+            self.assertEqual((commands / "link.args").read_text(),
+                             "${CXX}\n${KIT}/lib/synthetic/runtime/main.cpp.o\n-o\n${OUT}\n${OBJECTS}\n")
+            self.assertFalse((commands / "shader_cache.args").exists())
+            self.assertEqual((kit / "include/arm/arm_context.h").read_bytes(),
+                             (ROOT / "tools/armrecomp/arm_context.h").read_bytes())
+
 
 if __name__ == "__main__":
     unittest.main()

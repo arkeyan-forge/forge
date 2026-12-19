@@ -33,6 +33,7 @@
 #include "process.h"
 #include "rso_link.h"
 #include "wii_build.h"
+#include "android_package.h"
 #include "disc/wii_disc.h"
 #include "shader_cache_literals.h"
 #include "compile_budget.h"
@@ -663,6 +664,22 @@ namespace
             }
             Fail("this Wii disc is not supported by this kit (disc ID " + disc.GameId() + ")");
         }
+        if (IsAndroidPackage(build.options.iso))
+        {
+            // Beside the install when there is one; the pictures are asked for without one.
+            const fs::path scratch =
+                (build.work.empty() ? fs::temp_directory_path() : build.work) /
+                ("android-package-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+            const auto hashes = ApkHashes(build.options.iso, scratch);
+            const Game* game = FindGameByApk(games, hashes);
+            if (game == nullptr)
+                Fail("this Android package is not supported by this kit: it must be the original one, not modified"
+                     " (SHA-256 " +
+                     (hashes.empty() ? std::string("none") : hashes.front()) + ")");
+            build.game = *game;
+            Log("game: " + game->name + " (Android)");
+            return;
+        }
 
         DiscFileSystem fileSystem;
         if (!fileSystem.Open(Slashes(build.options.iso).c_str()))
@@ -742,9 +759,23 @@ namespace
             Log("hat icons: " + std::to_string(found.hats) + " in " + Slashes(art::HatFolder(build.game.id)));
     }
 
+    // The game is linked here and copied into --out only once the whole install succeeded (Publish): an install stopped
+    // halfway, an update above all, leaves the previous game whole.
+    fs::path StageFolder(const Build& build) { return build.work / "stage"; }
+
+    // What an installed Android game reads, beside its program.
+    fs::path GameFiles(const Build& build) { return build.options.out / "game-files"; }
+
     void ReadDisc(Build& build)
     {
-        Step("disc", "Reading the disc");
+        Step("disc", build.game.platform == "android" ? "Reading the game's package" : "Reading the disc");
+        if (build.game.platform == "android")
+        {
+            const bool changed = PrepareAndroidPackage(
+                build.game, build.options.iso, build.work, GameFiles(build), DiscStamp(build), Progress);
+            Log(changed ? "the game's files are unpacked" : "up to date");
+            return;
+        }
         if (build.game.platform == "wii")
         {
             disc::WiiDisc image;
@@ -972,7 +1003,7 @@ namespace
         std::stringstream games(KitValue(build, "games"));
         for (std::string id; std::getline(games, id, ',');)
             if (!id.empty() &&
-                ReadGame(id, ReadKeyValues(build.options.kit / "config" / id / "game.txt")).platform != "wii")
+                ReadGame(id, ReadKeyValues(build.options.kit / "config" / id / "game.txt")).platform == "xbox360")
                 keys.push_back("abi.policy." + id);
         for (const std::string& key : keys)
             if (!Sha256Like(KitValue(build, key)))
@@ -1140,6 +1171,44 @@ namespace
             stamp, wii ? base + "\nwii_translation=1\n" + WiiTranslationInventory(ppc) : base + KitStamp(build, ppc));
     }
 
+    // The ARM library to ppc/, where Compile takes the code of every game, and its loaded image beside the program.
+    void TranslateAndroid(Build& build)
+    {
+        ReadDisc(build);
+        Step("recompile", "Translating the game code");
+        const fs::path library = build.work / "disc" / "game.so", ppc = build.work / "ppc", stamp = ppc / "stamp.txt";
+        const fs::path translator = KitProgramPath(build, "ArkeyanArmRecomp");
+        auto expected = [&] {
+            std::map<std::string, std::string> files;
+            for (const auto& entry : fs::directory_iterator(ppc))
+                if (entry.is_regular_file() && entry.path() != stamp)
+                    files[Slashes(entry.path().filename())] = Sha256File(entry.path());
+            std::string text = "library=" + Sha256File(library) + "\ntranslator=" + Sha256File(translator) + "\n";
+            for (const auto& [name, hash] : files)
+                text.append(name).append("=").append(hash).append("\n");
+            return text;
+        };
+        if (fs::is_regular_file(stamp) && ReadText(stamp) == expected())
+            Log("up to date");
+        else
+        {
+            fs::remove_all(ppc);
+            fs::create_directories(ppc);
+            RunOptions run;
+            run.cwd = build.work;
+            run.log = build.work / "logs" / "armrecomp.log";
+            const int result = Run({ Slashes(translator), "disc/game.so", "ppc" }, run);
+            if (result != 0 || !fs::is_regular_file(ppc / "arm_func_mapping.cpp"))
+            {
+                LogTail(run.log);
+                Fail("ArkeyanArmRecomp failed (exit code " + std::to_string(result) + ")");
+            }
+            WriteText(stamp, expected());
+        }
+        fs::create_directories(StageFolder(build));
+        CopyIfDifferent(ppc / "image.bin", StageFolder(build) / "game-image.bin");
+    }
+
     void TranslateWii(Build& build)
     {
         ReadDisc(build);
@@ -1152,7 +1221,7 @@ namespace
     // ARKEYAN_LAYOUT_RECORD and no record: the install writes one (runtime/guest_layout.h), which LoadXex checks.
     bool LayoutRecordKit(const Build& build)
     {
-        return build.game.platform != "wii" && build.kit.count("layout_record") != 0;
+        return build.game.platform == "xbox360" && build.kit.count("layout_record") != 0;
     }
 
     const char* const LayoutRecordName = "guest_layout_record";
@@ -1709,13 +1778,8 @@ namespace
         if (fs::exists(files.png) && fs::exists(files.ico) && fs::exists(files.icns) && ReadText(keyFile) == key)
             return files;
         fs::create_directories(dir);
-        DiscFileSystem fileSystem;
-        if (!fileSystem.Open(Slashes(build.options.iso).c_str()))
-            Fail("not a disc image: " + Slashes(build.options.iso));
         art::Image logo;
-        if (!art::ReadLogo(build.game.id, art::ReadFrom(fileSystem), logo) || FitLogoIcon(logo, 16).empty())
-        {
-            auto png = ReadTitleMetadata(fileSystem.ReadAll("default.xex")).iconPng;
+        auto decode = [&logo](const std::vector<uint8_t>& png) {
             int width = 0, height = 0, channels = 0;
             if (auto* pixels = stbi_load_from_memory(png.data(), int(png.size()), &width, &height, &channels, 4))
             {
@@ -1725,6 +1789,18 @@ namespace
                 memcpy(logo.rgba.data(), pixels, logo.rgba.size() * 4);
                 stbi_image_free(pixels);
             }
+        };
+        DiscFileSystem fileSystem;
+        if (build.game.platform == "android")
+        {
+            const std::string png = ReadText(build.work / "disc" / "icon.png");
+            decode({ png.begin(), png.end() });
+        }
+        else if (!fileSystem.Open(Slashes(build.options.iso).c_str()))
+            Fail("not a disc image: " + Slashes(build.options.iso));
+        else if (!art::ReadLogo(build.game.id, art::ReadFrom(fileSystem), logo) || FitLogoIcon(logo, 16).empty())
+        {
+            decode(ReadTitleMetadata(fileSystem.ReadAll("default.xex")).iconPng);
             Log("icon: no readable logo, fitting the disc's title icon with the same recipe");
         }
         auto png = FitLogoIcon(logo, 512), ico = LogoIco(logo), icns = LogoIcns(logo);
@@ -1795,10 +1871,6 @@ namespace
             Log("icon: the game's own");
         return "icon/game_icon.o";
     }
-
-    // The game is linked here and copied into --out only once the whole install succeeded (Publish): an install stopped
-    // halfway, an update above all, leaves the previous game whole.
-    fs::path StageFolder(const Build& build) { return build.work / "stage"; }
 
     fs::path WithSuffix(fs::path path, const char* suffix) { return path += suffix; }
 
@@ -2545,7 +2617,7 @@ namespace
     void Usage()
     {
         fprintf(stderr,
-            "usage: Arkeyan-Builder --iso <disc image> --out <game dir> [--kit <kit dir>] [--jobs N] "
+            "usage: Arkeyan-Builder --iso <disc image|.xapk|.apk> --out <game dir> [--kit <kit dir>] [--jobs N] "
             "[--toolchain <dir>] [--icon-only] [--hd-textures off|2x|auto] [--apk-key <file>]\n"
             "       Arkeyan-Builder --iso <disc image> --menu-music <file.wav> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --iso <disc image> --logo <file.png>|--scenes <list.txt> [--kit <kit dir>]\n"
@@ -2671,8 +2743,8 @@ int main(int argc, char** argv)
         {
             options.menuMusic = fs::absolute(options.menuMusic);
             IdentifyGame(build);
-            if (build.game.platform == "wii")
-                Fail("menu music extraction is not supported for Wii games");
+            if (build.game.platform != "xbox360")
+                Fail("menu music extraction is only for Xbox 360 games");
             MenuMusic(build);
             EndStep();
             Emit("done", Slashes(options.menuMusic));
@@ -2683,6 +2755,8 @@ int main(int argc, char** argv)
             const bool scenes = options.logo.empty();
             const fs::path file = fs::absolute(scenes ? options.scenes : options.logo);
             IdentifyGame(build);
+            if (build.game.platform == "android")
+                Fail("an Android package has no logo or scenes to read");
             Pictures(build, scenes, file);
             EndStep();
             Emit("done", Slashes(file));
@@ -2694,8 +2768,8 @@ int main(int argc, char** argv)
         if (options.out.empty()) // --hd-textures alone
         {
             IdentifyGame(build);
-            if (build.game.platform == "wii")
-                Fail("HD texture extraction is not supported for Wii games");
+            if (build.game.platform != "xbox360")
+                Fail("HD texture extraction is only for Xbox 360 games");
             HdTextures(build);
             EndStep();
             Emit("done", Slashes(datadir::GameFiles(build.game.id) / "textures-hd"));
@@ -2720,6 +2794,8 @@ int main(int argc, char** argv)
         IdentifyGame(build);
         if (options.iconOnly)
         {
+            if (build.game.platform == "android")
+                ReadDisc(build); // unpacks the icon
             Step("icon", "Making the game's icon");
             GameIconFiles files = GameIcon(build);
             EndStep();
@@ -2730,9 +2806,9 @@ int main(int argc, char** argv)
         if (build.platform == "android-arm64" && options.apkKey.empty())
             Fail("an Android game needs --apk-key <file>: the key that signs its APK");
         PrepareToolchain(build);
-        if (build.game.platform == "wii")
+        if (build.game.platform != "xbox360")
         {
-            TranslateWii(build);
+            build.game.platform == "wii" ? TranslateWii(build) : TranslateAndroid(build);
             Compile(build);
             Link(build);
             Publish(build);
