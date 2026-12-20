@@ -95,6 +95,11 @@ Code: `host/portal_backend.h`, `PortalInit` (`host/portal.cpp`), one file per ba
 default is `auto`** (`PortalInit`: `getenv("ARKEYAN_PORTAL")`, else `"auto"`). On UWP the settings set `ARKEYAN_PORTAL`
 (`host/uwp/settings_uwp.cpp`).
 
+**At exit** the game sends a real portal `A 00` (deactivate) and waits up to 250 ms for it to go out (`PortalShutdown`,
+`AsyncPortal::Drain`): an Xbox 360 powers its portal off, a computer keeps USB powered, and an active portal keeps
+streaming status reports (a wireless portal's battery ran down: Arkeyan Launcher issue #799). A crash still leaves it
+active.
+
 | Mode | Backend | Notes |
 |---|---|---|
 | `emulated` (what `auto` falls back to when nothing is plugged in) | **EmulatedPortal**: 16 slots, serves figure dumps from the collection, writes the title's block writes back into the dump (a temporary renamed over it: a game killed mid-write keeps the old figure), status counter, **starts as the last session left it** (`portal.txt`) | `ARKEYAN_PORTAL_PLACE` = exactly these figures (tests) |

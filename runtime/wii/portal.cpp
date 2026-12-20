@@ -159,6 +159,8 @@ bool PortalIsEmulated()
 
 bool PortalIsConnected() { return g_observed.IsConnected(); }
 
+void PortalShutdown() {}
+
 bool PortalIsMixed() { return false; }
 
 bool PortalSlotIsReal(int) { return false; }

@@ -46,6 +46,8 @@ public:
     // Queued with the commands, in order (an `M` before the blocks it starts).
     bool WriteSound(const uint8_t* block, size_t size) override;
 
+    // Waits up to `timeout` for every queued command to reach the device; false if some did not (exit).
+    bool Drain(std::chrono::milliseconds timeout);
     // The wait before the next attempt to open the device, 0 while connected (tests).
     std::chrono::milliseconds RetryDelay();
 
@@ -69,6 +71,7 @@ private:
     const char* m_name;
     Timing m_timing;
     std::atomic<bool> m_connected, m_stop{ false }, m_takesSound{ false };
+    bool m_sending = false; // under m_mutex: a command taken from m_commands is being written
     std::mutex m_mutex;
     std::condition_variable m_wake;
     std::deque<Command> m_commands; // under m_mutex

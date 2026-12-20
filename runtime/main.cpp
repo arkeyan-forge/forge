@@ -808,6 +808,7 @@ int main(int argc, char** argv)
                 progress::EndSession();
                 texpack::LogUse("at exit"); // _Exit skips atexit handlers
                 netplay::Finish();
+                PortalShutdown();
                 std::_Exit(0);
             }
             // A pad SDL lists twice (host/pad_twin.h): its HIDAPI device takes the MFi one's place, and an MFi device
@@ -1025,5 +1026,6 @@ int main(int argc, char** argv)
     progress::EndSession();
     texpack::LogUse("at exit");
     netplay::Finish();
+    PortalShutdown();
     std::_Exit(0);
 }

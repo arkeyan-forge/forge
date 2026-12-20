@@ -186,6 +186,13 @@ int main()
     CHECK(count == 2);
     CHECK(!toys.StatusSeen());
 
+    // The session ends: the portal is deactivated (an active portal keeps streaming and drains a wireless one).
+    hardware.connected = true;
+    toys.Pump(run.now);
+    CHECK(portal.IsActive());
+    toys.Stop();
+    CHECK(!portal.IsActive());
+
     printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }

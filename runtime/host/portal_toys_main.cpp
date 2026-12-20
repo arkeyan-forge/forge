@@ -94,6 +94,12 @@ int PortalToysMain()
         ended = true;
     }).detach();
 
+    // Deactivated before the device is let go: the console powered its portal off, a computer keeps USB powered.
+    auto finish = [&toys, &portal] {
+        toys.Stop();
+        portal.Drain(std::chrono::milliseconds(250));
+        return 0;
+    };
     bool wasConnected = !connected, statusSeen = false;
     for (;;)
     {
@@ -108,7 +114,7 @@ int PortalToysMain()
             char hex[2 * sizeof(FigureData) + 1] = {};
             FigureData image{};
             if (line == "quit")
-                return 0;
+                return finish();
             if (sscanf(line.c_str(), "write %d %2048s", &slot, hex) == 2 && FromHex(hex, image))
             {
                 if (!toys.Write(slot, image))
@@ -121,7 +127,7 @@ int PortalToysMain()
         {
             std::lock_guard lock(mutex);
             if (lines.empty())
-                return 0;
+                return finish();
         }
         toys.Pump(PortalToys::Clock::now());
         if (const bool now = portal.IsConnected(); now != wasConnected)
