@@ -115,9 +115,10 @@ namespace
                 exports += fmt::format("{:08X} {}\n", address, name);
                 // The C functions, which the system finds by name; a C++ name starts with _Z.
                 if (translators[i].Functions().contains(address) && !name.starts_with("_Z"))
-                    mapping += fmt::format("    {{ \"{}\", 0x{:X}u }},\n", name, address);
+                    mapping += fmt::format(
+                        "    {{ \"{}\", 0x{:X}u, \"{}\" }},\n", name, address, libraries[i].filename().string());
             }
-        Put(folder / "arm_func_mapping.cpp", mapping + "    { nullptr, 0 },\n};\n");
+        Put(folder / "arm_func_mapping.cpp", mapping + "    { nullptr, 0, nullptr },\n};\n");
         Put(folder / "exports.txt", exports);
         std::string bytes;
         for (const Image& image : images)

@@ -63,7 +63,8 @@ The wheel is two fingers (`input.cpp`); a controller has nothing for it yet. The
 Android's Back key, which closes the game's keyboard first when it is open.
 
 ## Sound
-`dlopen` gives one library, OpenSL ES (`opensl.cpp`): the engine, the output mix and one player of 16-bit PCM with its
+`dlopen` gives the translated libraries, by file name or path, and `dlsym` their exported C functions; besides them
+it gives one library, OpenSL ES (`opensl.cpp`): the engine, the output mix and one player of 16-bit PCM with its
 buffer queue. SDL takes the queued bytes on the device's thread (`sound.cpp`); a thread of the guest's own then calls the
 game back for each finished buffer, where FMOD mixes the next. Without a sound device, SDL's silent one keeps the time.
 

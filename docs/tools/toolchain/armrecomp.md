@@ -39,7 +39,8 @@ goes after the one before it, with 64 KB left for its imported functions, and is
 - What two libraries both import from the system (`malloc`, `__stack_chk_guard`) has one address and one entry.
 - A library that uses a later one gets a missing import, reported by name at the first call: change the order.
 - `g_armExports` and `exports.txt` list the libraries' names in order; two libraries may export the same one
-  (`JNI_OnLoad`), and the address tells which is which. `g_armInitializers` runs them in order too.
+  (`JNI_OnLoad`), and each entry of `g_armExports` names its library's file, for the host's `dlsym`.
+  `g_armInitializers` runs them in order too.
 
 ## The generated code
 - A guest function is `sub_XXXXXXXX`, a weak wrapper around `__imp__sub_XXXXXXXX`: a hook is a strong definition of the

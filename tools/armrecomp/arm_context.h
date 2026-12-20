@@ -68,6 +68,7 @@ struct ArmExport
 {
     const char* name;
     uint32_t guest;
+    const char* library; // its file name, the one dlopen is given
 };
 
 // Where the loaded image and its code are.
