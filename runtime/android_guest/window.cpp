@@ -164,11 +164,6 @@ namespace
     // The left button is a finger. It starts on the picture, not on the black bars, and never while the pinch has its two.
     bool g_pressed, g_padPressed;
     Fingers g_fingers;
-    // A tap shorter than a few of the game's frames is not seen as one: its UP waits until the finger has been down
-    // that long (a real finger's tap lasts about 100 ms; adb's and some styluses' last a few).
-    constexpr uint64_t ShortestTap = 60; // ms
-    std::vector<std::pair<uint64_t, uint64_t>> g_downAt; // finger, SDL_GetTicks
-    std::vector<std::pair<uint64_t, InputEvent>> g_upLater; // when, event
     void PushMouse(int32_t action, float x, float y)
     {
         if (!OnPicture(x, y) || g_fingers.Any())
@@ -197,27 +192,11 @@ namespace
         y = std::clamp(y, 0.0f, 1.0f) * float(g_height - 1);
         std::optional<InputEvent> event;
         if (finger.type == SDL_EVENT_FINGER_DOWN)
-        {
-            event = g_fingers.Down(finger.fingerID, x, y, on);
-            if (event)
-                g_downAt.emplace_back(finger.fingerID, SDL_GetTicks());
-        }
+            event = g_fingers.Down(finger.fingerID, x, y, on, SDL_GetTicks());
         else if (finger.type == SDL_EVENT_FINGER_MOTION)
             event = g_fingers.Move(finger.fingerID, x, y);
         else
-        {
-            event = g_fingers.Up(finger.fingerID, x, y);
-            const auto down = std::find_if(
-                g_downAt.begin(), g_downAt.end(), [&](const auto& entry) { return entry.first == finger.fingerID; });
-            const uint64_t since = down != g_downAt.end() ? down->second : 0;
-            if (down != g_downAt.end())
-                g_downAt.erase(down);
-            if (event && (!g_upLater.empty() || SDL_GetTicks() < since + ShortestTap))
-            {
-                g_upLater.emplace_back(std::max(since + ShortestTap, SDL_GetTicks()), *event);
-                return;
-            }
-        }
+            event = g_fingers.Up(finger.fingerID, x, y, SDL_GetTicks());
         if (event)
             PushInput(*event);
     }
@@ -444,11 +423,8 @@ namespace android
     {
         if (const bool open = keyboard::IsOpen(); open != SDL_TextInputActive(g_window))
             open ? SDL_StartTextInput(g_window) : SDL_StopTextInput(g_window);
-        while (!g_upLater.empty() && g_upLater.front().first <= SDL_GetTicks())
-        {
-            PushInput(g_upLater.front().second);
-            g_upLater.erase(g_upLater.begin());
-        }
+        while (const std::optional<InputEvent> up = g_fingers.Lifted(SDL_GetTicks()))
+            PushInput(*up);
         SDL_Event event;
         while (SDL_PollEvent(&event))
         {

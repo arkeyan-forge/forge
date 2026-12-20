@@ -168,6 +168,17 @@ namespace
         }
         Stop(0);
     }
+
+    // Where the launcher installed the game: beside the program on a computer; on Android the APK's library folder holds
+    // only the program, and the launcher's games folder holds the rest.
+    fs::path GameFolder()
+    {
+#ifdef __ANDROID__
+        return datadir::GameFiles(game::Id);
+#else
+        return datadir::ProgramFolder();
+#endif
+    }
 }
 
 // The Toy Box's texts are the game's language.
@@ -208,7 +219,7 @@ int main(int argc, char** argv)
 #endif
     LaunchPaths paths;
     std::string error;
-    if (const int code = ResolveLaunchPaths(argc, argv, game::Id, datadir::ProgramFolder(), paths, error); code != 0)
+    if (const int code = ResolveLaunchPaths(argc, argv, game::Id, GameFolder(), paths, error); code != 0)
     {
         fprintf(stderr, "[android] %s\n", error.c_str());
         return code;
