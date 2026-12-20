@@ -6,16 +6,23 @@ The mobile game, from the player's own Android copy: version 1.3.3, `armeabi-v7a
 builds it; it is not one of `ARKEYAN_GAME`'s.
 
 **Status:** the library translates whole, starts, initializes the engine, the scripts and the sound, and runs its frame
-loop at 30 FPS. The tutorial plays with the mouse or a controller on Windows. Saves are kept,
+loop at 60 FPS (30 on a device). The tutorial plays with the mouse or a controller on Windows. Saves are kept,
 the shop is free and the sound plays. On macOS and Linux it starts and draws its first scene; the rest there is untried.
 
 | File | What |
 |---|---|
 | `game.txt` | its name, its version and the player's files Arkeyan-Builder accepts ([Android games](../../docs/tools/arkeyan-builder.md#android-games)) |
-| `hooks.cpp` | the package, the answers to the game's Java methods (screen, language, version code), the fix to the scripts' numbering |
+| `hooks.cpp` | the package, the answers to the game's Java methods (screen, language, version code), the fix to the scripts' numbering, 60 FPS |
 | `bedrock.cpp` | the publisher's online library, answered as it is without a network; [Lost Islands](../lostislands/README.md) uses it too |
 | `art.json` | its logo and background in the data file, for the launcher |
 | `offline.cpp` | what its servers kept, kept here: the saves and the purchases (`ArkeyanBattlegroundsOfflineTest`) |
+
+## 60 FPS
+The main loop sleeps to 1/30 s; `hooks.cpp` paces it to 1/60 s instead (`PaceFrame`), whatever the display's rate. The
+game keeps its speed: the loop measures the time that really went by, which the scripts, the animations and the menus
+take, the physics has steps of 1/60 s and `FixedUpdateSystem` of 1/15 s, both fed with it. Only the scripts'
+`YieldFrames` counts frames: more than one is doubled. `ComponentUpdateBalancer`, which updates some components every
+few frames, needs nothing.
 
 The host itself: [docs/runtime/android_guest/](../../docs/runtime/android_guest/README.md).
 
