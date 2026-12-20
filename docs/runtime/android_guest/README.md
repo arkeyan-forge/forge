@@ -5,7 +5,7 @@
 `runtime/android_guest/` is the system side of a game translated by [ArmRecomp](../../tools/toolchain/armrecomp.md).
 Not to be confused with the forge's own Android build, which runs the other games *on* Android. Its users
 are [Battlegrounds](../../../games/battlegrounds/README.md) and [Lost Islands](../../../games/lostislands/README.md):
-they draw, play their sound and take the mouse, the wheel and the keyboard.
+they draw, play their sound and take the mouse, the wheel, the keyboard and controllers.
 
 ## The pieces
 | File | What |
@@ -16,7 +16,8 @@ they draw, play their sound and take the mouse, the wheel and the keyboard.
 | `files.cpp` | descriptors, pipes, streams, folders, inside the data folder |
 | `ndk.cpp` | the log, the assets, the looper, the input queue, the window, the activity's end |
 | `jni.cpp` | the Java virtual machine's two function tables; a game answers its Java methods with `jni::Answer` |
-| `window.cpp` | the window, EGL on its context, the mouse as a finger, the test hooks below |
+| `window.cpp` | the window, EGL on its context, the mouse and the controllers as a finger, the test hooks below |
+| `pad_pointer.h` | the pointer a controller moves (`ArkeyanPadPointerTest`) |
 | `gles.cpp` | the OpenGL ES 2 calls, passed to the machine's own driver |
 | `input.cpp` | the wheel as two fingers, the text typed into the game's keyboard |
 | `../host/art/etc1.cpp` | ETC1 textures as RGBA: desktop drivers do not read them |
@@ -48,6 +49,16 @@ The game asks for the screen's size once, at its start. It draws a 16:9 picture 
 (`ARKEYAN_PICTURE=1280x720` sets another size), in a framebuffer that stands for number 0; each `eglSwapBuffers` copies it
 to the window, scaled, with black bars where the proportions differ. So the window can be resized and maximised at any time.
 The game has one context, which its threads make current in turn. This path does not use plume: no overlay, no upscaler.
+
+## Mouse, controllers and keys
+The games are made for touch. Battlegrounds reads only touches and the Back key: its menus (Juice) ask the touch screen,
+its scripts never call the engine's controller functions on the map or in the menus. So the host gives a game one finger:
+- the mouse's left button;
+- a pointer moved by the left stick or the directions of any controller, pressed with the lower button (A, cross): held,
+  it slides. It is drawn on the window, over the picture, from the controller's first use until the mouse moves.
+
+The wheel is two fingers (`input.cpp`); a controller has nothing for it yet. The right button (B, circle) and Escape are
+Android's Back key, which closes the game's keyboard first when it is open.
 
 ## Sound
 `dlopen` gives one library, OpenSL ES (`opensl.cpp`): the engine, the output mix and one player of 16-bit PCM with its

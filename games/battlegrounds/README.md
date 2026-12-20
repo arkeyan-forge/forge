@@ -6,8 +6,8 @@ The mobile game, from the player's own Android copy: version 1.3.3, `armeabi-v7a
 builds it; it is not one of `ARKEYAN_GAME`'s.
 
 **Status:** the library translates whole, starts, initializes the engine, the scripts and the sound, and runs its frame
-loop at 30 FPS. The tutorial plays with the mouse on Windows. Saves are kept,
-the shop is free and the sound plays; macOS and Linux untried.
+loop at 30 FPS. The tutorial plays with the mouse or a controller on Windows. Saves are kept,
+the shop is free and the sound plays. On macOS and Linux it starts and draws its first scene; the rest there is untried.
 
 | File | What |
 |---|---|

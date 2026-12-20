@@ -6,6 +6,7 @@
 #define GL_GLEXT_PROTOTYPES 1
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengles2.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -129,14 +130,37 @@ namespace android
         driver::glScissor(0, 0, width, height);
     }
 
-    void ShowPicture(int windowWidth, int windowHeight)
+    // An arrow, white with a dark edge, from rows of cleared pixels: the game's own drawing state stays as it is.
+    static void DrawPointer(const Area& picture, int windowHeight, const PointerPlace& pointer)
+    {
+        constexpr int Rows = 18;
+        const int unit = std::max(1, picture.height / 300);
+        const int left = picture.x + int(pointer.x * float(picture.width));
+        const int top = picture.y + int(pointer.y * float(picture.height));
+        driver::glEnable(GL_SCISSOR_TEST);
+        for (const int edge : { 1, 0 })
+        {
+            const float shade = edge != 0 ? 0.05f : 1.0f;
+            driver::glClearColor(shade, shade, shade, 1);
+            for (int row = 0; row < Rows; row++)
+            {
+                const int wide = row < 13 ? row + 1 : Rows - row;
+                driver::glScissor(left - edge * unit, windowHeight - top - (row + 1 + edge) * unit,
+                    (wide + 2 * edge) * unit, (1 + 2 * edge) * unit);
+                driver::glClear(GL_COLOR_BUFFER_BIT);
+            }
+        }
+    }
+
+    void ShowPicture(int windowWidth, int windowHeight, const PointerPlace& pointer)
     {
         constexpr GLenum ReadFramebuffer = 0x8CA8, DrawFramebuffer = 0x8CA9;
-        GLint bound = 0, scissor = 0;
+        GLint bound = 0, scissor = 0, box[4];
         GLfloat clear[4];
         GLboolean mask[4];
         driver::glGetIntegerv(GL_FRAMEBUFFER_BINDING, &bound);
         driver::glGetIntegerv(GL_SCISSOR_TEST, &scissor);
+        driver::glGetIntegerv(GL_SCISSOR_BOX, box);
         driver::glGetFloatv(GL_COLOR_CLEAR_VALUE, clear);
         driver::glGetBooleanv(GL_COLOR_WRITEMASK, mask);
 
@@ -149,10 +173,12 @@ namespace android
         const Area to = Fit(g_pictureWidth, g_pictureHeight, windowWidth, windowHeight);
         g_blitFramebuffer(0, 0, g_pictureWidth, g_pictureHeight, to.x, to.y, to.x + to.width, to.y + to.height,
             GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        if (pointer.x >= 0)
+            DrawPointer(to, windowHeight, pointer);
 
         driver::glBindFramebuffer(GL_FRAMEBUFFER, GLuint(bound));
-        if (scissor != 0)
-            driver::glEnable(GL_SCISSOR_TEST);
+        (scissor != 0 ? driver::glEnable : driver::glDisable)(GL_SCISSOR_TEST);
+        driver::glScissor(box[0], box[1], box[2], box[3]);
         driver::glColorMask(mask[0], mask[1], mask[2], mask[3]);
         driver::glClearColor(clear[0], clear[1], clear[2], clear[3]);
     }

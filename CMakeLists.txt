@@ -279,6 +279,8 @@ add_executable(ArkeyanAndroidLaunchTest runtime/android_guest/launch_test.cpp ru
 arkeyan_android_guest(ArkeyanAndroidLaunchTest)
 add_test(NAME ArkeyanAndroidLaunchTest COMMAND ArkeyanAndroidLaunchTest ${CMAKE_BINARY_DIR}/android_launch_test)
 set_tests_properties(ArkeyanAndroidLaunchTest PROPERTIES TIMEOUT 60)
+add_executable(ArkeyanPadPointerTest runtime/android_guest/pad_pointer_test.cpp)
+arkeyan_add_tests(ArkeyanPadPointerTest)
 if(TARGET ArkeyanArmRecompSampleCode)
     set(ARKEYAN_ARM_SAMPLE ${CMAKE_BINARY_DIR}/tools/armrecomp/library)
     add_executable(ArkeyanAndroidGuestTest runtime/android_guest/android_guest_test.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES})
