@@ -2936,7 +2936,8 @@ namespace
             CHECK(writer != nullptr);
             if (writer == nullptr)
                 return;
-            SDL_Delay(150 + 37 * round);
+            // Uneven steps: an even one can match the time of two writes, and every kill then finds the same content.
+            SDL_Delay(150 + round * (37 + 5 * round));
             CHECK(SDL_KillProcess(writer, true));
             SDL_WaitProcess(writer, true, nullptr);
             SDL_DestroyProcess(writer);
