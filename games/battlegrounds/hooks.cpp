@@ -3,6 +3,7 @@
 #include "guest.h"
 #include "jni.h"
 #include "ndk.h"
+#include "portal.h"
 #include "window.h"
 #include <bit>
 #include <cstring>
@@ -87,3 +88,23 @@ ARM_FUNC(sub_106FDF3C)
         if (const uint32_t left = arm::Load<uint32_t>(base, wait + FramesLeft); left != 0) // one of them just went by
             arm::Store<uint32_t>(base, wait + FramesLeft, left * 2 + 1);
 }
+
+// The portal: the library's own functions are empty on a phone.
+ARM_FUNC(sub_106C2B38) // portalInitialize()
+{
+    android::portal::Initialize({ .driverConstructor = 0x106B4130,
+        .driverSetMemory = 0x106B283C,
+        .driverConnected = 0x106B2A3C,
+        .driverUpdate = 0x106B3E6C,
+        .driverReportOut = 0x106B34F8,
+        .driverReportIn = 0x106B2B00,
+        .driverGetTag = 0x106B27D8,
+        .tagConstructor = 0x106B9588,
+        .tagActivate = 0x106C23BC,
+        .tagUpdate = 0x106C257C });
+}
+ARM_FUNC(sub_106C2B3C) { android::portal::Update(std::bit_cast<float>(ctx.r[0])); } // portalUpdate(float)
+ARM_FUNC(sub_106C2B44) { ctx.r[0] = android::portal::Driver(); } // portalGetDriver()
+ARM_FUNC(sub_106C2B4C) { ctx.r[0] = android::portal::TagUpdater(ctx.r[0]); } // portalGetTagUpdater(int)
+ARM_FUNC(sub_106C2B58) { ctx.r[0] = android::portal::IsConnected(); } // portalIsConnected()
+ARM_FUNC(sub_1081C320) { ctx.r[0] = 1; } // PortalController::get_SupportedByDevice()

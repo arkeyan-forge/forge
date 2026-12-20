@@ -1,12 +1,11 @@
-#include "wii/portal.h"
+#include "host/local_portal.h"
 #include "host/collection/datadir.h"
 #include "host/env.h"
 #include "host/portal.h"
 #include "host/portal_async.h"
+#include "host/portal_session.h"
 #include "host/portal_traffic.h"
 #include "host/toybox_host.h"
-#include "wii/os.h"
-#include "wii/portal_session.h"
 #include <SDL3/SDL_events.h>
 #include <SDL3/SDL_timer.h>
 #include <atomic>
@@ -17,7 +16,7 @@
 
 namespace
 {
-    // The game's portal as IOS sees it, with what the title sends and reads noted for PortalSeen, PortalLight and
+    // The game's portal as it sees it, with what the title sends and reads noted for PortalSeen, PortalLight and
     // PortalResets.
     class ObservedPortal final : public PortalBackend
     {
@@ -75,57 +74,61 @@ namespace
     };
 
     ObservedPortal g_observed;
-    std::unique_ptr<PortalBackend> g_hid;
+    std::unique_ptr<PortalBackend> g_real;
     // The emulated portal's session; the Toy Box's thread and the main thread change it, under g_sessionMutex.
     std::mutex g_sessionMutex;
-    std::unique_ptr<wii::portal::Session> g_session;
+    std::unique_ptr<localportal::Session> g_session;
     int g_hotkeyFigure = -1, g_hotkeySlot = -1;
     std::atomic<int> g_addKey{ SDL_SCANCODE_F7 }, g_clearKey{ SDL_SCANCODE_F8 };
 
-    void Attach(PortalBackend* backend)
-    {
-        g_observed.Attach(backend);
-        wii::SetHidPortal(backend != nullptr ? &g_observed : nullptr);
-    }
+    void Attach(PortalBackend* backend) { g_observed.Attach(backend); }
 }
 
-namespace wii::portal
+namespace localportal
 {
-    void Start()
+    PortalBackend* Start(std::unique_ptr<PortalBackend> (*createUsb)())
     {
         std::lock_guard lock(g_sessionMutex);
         Attach(nullptr);
         g_session.reset();
-        g_hid.reset();
+        g_real.reset();
         g_hotkeyFigure = g_hotkeySlot = -1;
         const char* choice = arkeyanenv::Get("ARKEYAN_PORTAL");
         const std::string mode = choice != nullptr ? choice : "auto";
         if (mode == "none")
         {
             fprintf(stderr, "[portal] disabled\n");
-            return;
+            return nullptr;
         }
-        if (mode == "auto" || mode == "real" || mode == "hid")
+        if (mode == "auto" || mode == "real" || mode == "hid" || (mode == "usb" && createUsb != nullptr))
         {
-            auto device = CreateHidPortal();
+            auto device = mode != "usb" ? CreateHidPortal() : nullptr;
+            const char* kind = "hid";
+            if (createUsb != nullptr && mode != "hid" && (device == nullptr || !device->IsConnected()))
+                if (auto usb = createUsb(); usb != nullptr && (device == nullptr || usb->IsConnected()))
+                {
+                    device = std::move(usb);
+                    kind = "usb";
+                }
             const bool connected = device != nullptr && device->IsConnected();
             if (device != nullptr && (connected || mode != "auto"))
             {
-                g_hid = std::make_unique<AsyncPortal>(std::move(device), connected);
-                Attach(g_hid.get());
-                fprintf(stderr, "[portal] hid%s\n", connected ? "" : " (waiting for a portal)");
-                return;
+                g_real = std::make_unique<AsyncPortal>(std::move(device), connected);
+                Attach(g_real.get());
+                fprintf(stderr, "[portal] %s%s\n", kind, connected ? "" : " (waiting for a portal)");
+                return &g_observed;
             }
             if (mode != "auto")
             {
-                fprintf(stderr, "[portal] hid unavailable\n");
-                return;
+                fprintf(stderr, "[portal] %s unavailable\n", mode.c_str());
+                return nullptr;
             }
         }
         g_session = std::make_unique<Session>(SessionFolder(ARKEYAN_GAME_ID), CollectionFolder());
         g_session->Start(arkeyanenv::Get("ARKEYAN_PORTAL_PLACE"));
         Attach(&g_session->Backend());
         fprintf(stderr, "[portal] emulated\n");
+        return &g_observed;
     }
 
     bool HandleEvent(const SDL_Event& event)
@@ -146,8 +149,8 @@ namespace wii::portal
     }
 }
 
-// The host/portal.h functions the Toy Box calls, over the Wii host's portal. The Wii host has no online play, mixed
-// portal or copies of real toys: those answer "none".
+// The host/portal.h functions the Toy Box calls, over this portal. No online play, mixed portal or
+// copies of real toys: those answer "none".
 
 const char* ToyboxGameId() { return ARKEYAN_GAME_ID; }
 
@@ -177,7 +180,7 @@ void PortalChooseReal(const std::string&, bool) {}
 
 uint64_t PortalRealWriteFailures() { return 0; }
 
-std::string PortalSessionFolder() { return datadir::Text(wii::portal::SessionFolder(ARKEYAN_GAME_ID)); }
+std::string PortalSessionFolder() { return datadir::Text(localportal::SessionFolder(ARKEYAN_GAME_ID)); }
 
 std::string PortalSlotFigure(int slot)
 {
@@ -230,7 +233,7 @@ void PortalPlaceNextFigure()
     if (figures.empty())
     {
         fprintf(stderr, "[portal] no figure dumps (.sky/.bin/.dmp) in %s\n",
-            datadir::Text(wii::portal::CollectionFolder()).c_str());
+            datadir::Text(localportal::CollectionFolder()).c_str());
         return;
     }
     g_hotkeyFigure = (g_hotkeyFigure + 1) % int(figures.size());

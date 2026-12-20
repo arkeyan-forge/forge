@@ -30,8 +30,8 @@ instructions, the game's executable, the operating system, the GX renderer, the 
 750CL mode in [`tools/xenonrecomp/ppc_decoder.cpp`](../../../tools/xenonrecomp/ppc_decoder.cpp), the instructions in
 `XenonRecomp/recompiler_750cl.inl` ([`patches/xenonrecomp.patch`](../../../patches/xenonrecomp.patch)), on with the
 config's `paired_singles`. The host: [`runtime/wii/`](../../../runtime/wii/) (`memory_map`, `executable`, `boot_info`,
-`os`, `processor`, `threads`, `timers`, `ios`, `ios_calls`, `ios_devices`, `ios_disc`, `hid`, `portal`, `portal_session`, `ios_nand`, `nand`, `settings`,
-`audio`, `ax`, `module`, `gx_fifo`, `gx_thread`, `gather_pipe.h`, `gx_vertex`, `gx_texture`, `gx_efb`, `gx_raster`, `video`, `remote`, `main`); the module's link: [`tools/rso_link.py`](../../../tools/rso_link.py), the game's bindings in `games/racing/` (`addresses.h`, `hooks.cpp`).
+`os`, `processor`, `threads`, `timers`, `ios`, `ios_calls`, `ios_devices`, `ios_disc`, `hid`, `ios_nand`, `nand`, `settings`,
+`audio`, `ax`, `module`, `gx_fifo`, `gx_thread`, `gather_pipe.h`, `gx_vertex`, `gx_texture`, `gx_efb`, `gx_raster`, `video`, `remote`, `main`), the portal in [`runtime/host/local_portal.cpp`](../../../runtime/host/local_portal.cpp); the module's link: [`tools/rso_link.py`](../../../tools/rso_link.py), the game's bindings in `games/racing/` (`addresses.h`, `hooks.cpp`).
 
 ## How to test it
 `ArkeyanRvzTest` (in `ctest` and `tools/test_all.sh`) builds synthetic images; `ArkeyanRvzTest --disc <image.rvz>`

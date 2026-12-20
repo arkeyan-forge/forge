@@ -12,7 +12,7 @@ the shop is free and the sound plays. On macOS and Linux it starts and draws its
 | File | What |
 |---|---|
 | `game.txt` | its name, its version and the player's files Arkeyan-Builder accepts ([Android games](../../docs/tools/arkeyan-builder.md#android-games)) |
-| `hooks.cpp` | the package, the answers to the game's Java methods (screen, language, version code), the fix to the scripts' numbering, 60 FPS |
+| `hooks.cpp` | the package, the answers to the game's Java methods (screen, language, version code), the fix to the scripts' numbering, 60 FPS, the portal |
 | `bedrock.cpp` | the publisher's online library, answered as it is without a network; [Lost Islands](../lostislands/README.md) uses it too |
 | `art.json` | its logo and background in the data file, for the launcher |
 | `offline.cpp` | what its servers kept, kept here: the saves and the purchases (`ArkeyanBattlegroundsOfflineTest`) |
@@ -25,6 +25,14 @@ take, the physics has steps of 1/60 s and `FixedUpdateSystem` of 1/15 s, both fe
 few frames, needs nothing.
 
 The host itself: [docs/runtime/android_guest/](../../docs/runtime/android_guest/README.md).
+
+## Figures
+The game reads the figures of a portal, as the consoles' do: one or two Skylanders of Spyro's Adventure, Giants or Swap
+Force (93 in its data, the decos it tells apart included) and the Treasure Chest, put on at any time after the tutorial.
+A new one unlocks its Skylander with its Magic Moment, and the game writes levels and abilities back into it. Its
+scripts keep the portal off on the title screen and in the tutorial (`GameFlow.powerOnPortal`). The first Swap Force
+figure opens the game's own prompt for its Swap Force tutorial, and is not unlocked before that tutorial is done. How it
+is wired: [portal.md](../../docs/runtime/android_guest/portal.md).
 
 ## Install it
 ```sh

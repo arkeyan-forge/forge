@@ -2,12 +2,18 @@
 
 #include <cstdint>
 
+struct RuntimeSettings;
+struct SDL_Window;
+typedef struct SDL_GLContextState* SDL_GLContext;
+
 namespace android
 {
     // The window that stands for the device's screen, and the OpenGL context the game draws with. All on the program's
     // main thread. Exits the process with a message when the machine has no OpenGL that runs ES 2 shaders.
     void OpenWindow(const char* title, int width, int height, bool fullscreen);
     bool PumpWindow(); // false once the player closes it
+    // The Toy Box over the game, after the portal is started. `settings` holds its pad shortcuts; kept.
+    void StartToybox(const RuntimeSettings& settings);
     // The picture the game draws. The game asks for its size once: the window shows it scaled, whatever its own size.
     void WindowSize(int& width, int& height);
 
@@ -47,4 +53,7 @@ namespace android
         float x = -1, y = 0; // parts of the picture; x is negative while it is hidden
     };
     void ShowPicture(int windowWidth, int windowHeight, const PointerPlace& pointer);
+    // overlay.cpp: the Toy Box's image over the picture, both with `game`, the game's context, current.
+    void CreateOverlay(SDL_Window* window, SDL_GLContext game, bool desktop);
+    void DrawOverlay(SDL_Window* window, SDL_GLContext game, int windowWidth, int windowHeight);
 }

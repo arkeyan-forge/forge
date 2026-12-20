@@ -3,10 +3,10 @@
 // usage: ArkeyanWiiToyboxTest (SDL's dummy video; scratch folders from ARKEYAN_TEST_DIR or the temp folder)
 #include "host/collection/datadir.h"
 #include "host/figures/figure_data.h"
+#include "host/local_portal.h"
 #include "host/portal.h"
 #include "host/portal_backend.h"
 #include "host/toybox.h"
-#include "wii/portal.h"
 #include "wii/remote.h"
 #include "wii/video.h"
 #include <SDL3/SDL.h>
@@ -58,12 +58,6 @@ namespace
     }
 }
 
-// The game's USB device list (wii/ios_devices.cpp, not in this test): the portal the emulated session attaches.
-namespace wii
-{
-    void SetHidPortal(PortalBackend*) {}
-}
-
 // SDL_setenv_unsafe sets only the Win32 environment on Windows, which getenv does not read.
 static void SetVariable(const char* name, const std::string& value)
 {
@@ -104,7 +98,7 @@ int main()
     SDL_Window* window = SDL_CreateWindow("toybox", 1280, 960, 0);
     CHECK(window != nullptr);
 
-    wii::portal::Start();
+    localportal::Start();
     CHECK(PortalIsEmulated());
     ToyboxInit(window);
 

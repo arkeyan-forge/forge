@@ -12,6 +12,7 @@
 #include "wii/boot_info.h"
 #include "wii/glyphs.h"
 #include "host/launcher.h"
+#include "host/local_portal.h"
 #include "host/portal.h"
 #include "host/settings.h"
 #include "host/toybox.h"
@@ -23,7 +24,6 @@
 #include "wii/gx_thread.h"
 #include "wii/memory_map.h"
 #include "wii/os.h"
-#include "wii/portal.h"
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -237,7 +237,7 @@ int main(int argc, char** argv)
     if (!LoadGame(datadir::Text(paths.disc).c_str(), paths.nand, paths.saves, console, base, entry))
         return stopEarly();
     g_base = base;
-    wii::portal::Start();
+    wii::SetHidPortal(localportal::Start());
     // The Toy Box's keys and pad shortcuts every game shares ([input] key_toybox, key_toybox_add, key_toybox_clear,
     // pad_toybox...), as the Xbox host reads them. The pad's buttons are not remapped on the Wii host.
     static RuntimeSettings settings;

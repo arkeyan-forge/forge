@@ -3,7 +3,7 @@
 // What a host gives the Toy Box library (ArkeyanToybox, docs/runtime/host/figures.md, "Code").
 // Every host defines:
 //   - the portal's functions of host/portal.h and LoadFigure (host/portal_backend.h) (the Xbox host: host/portal.cpp;
-//     the Wii host: wii/portal.cpp; both: host/portal_emulated.cpp);
+//     the Wii host: host/local_portal.cpp; both: host/portal_emulated.cpp);
 //   - ToyboxGameId, below;
 //   - the collection, the pictures and the disc: ArkeyanHostFiles (the Wii host links it; the Xbox host compiles them).
 // The rest the Toy Box calls (online play, the F3 menu, the game's adapter, the video's extras) has offline defaults in

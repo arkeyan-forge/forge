@@ -1378,7 +1378,7 @@ namespace toybox
             const std::string labels[] = { "Toy Box", L("Achievements", "Succès"), L("Settings", "Réglages"),
                 L("Extras", "Bonus"), L("Controls", "Commandes"), L("Performance", "Performances") };
             const Page current = model.CurrentPage();
-            for (int i = 0; i < int(Page::Count); i++)
+            for (int i = 0; i < model.RailPages(); i++)
             {
                 const Page page = Page(i);
                 ImVec2 a(x, RailRowTop(i)), b(right, RailRowTop(i) + RailRowHeight);

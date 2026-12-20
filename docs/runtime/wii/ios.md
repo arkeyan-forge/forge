@@ -37,7 +37,7 @@ OpenPartition (the ioctlv 0x8B: the game partition only; its title metadata back
 (0x8A), ClosePartition (0x8C), SetMaximumRotation (0xE3); any other command is logged once and answered as done.
 
 **`/dev/usb/hid`** (`wii::hid::HidDevice`): IOS's USB HID, version 4, as the SDK's HID library asks it (read from the
-game's code): one device, the portal (`SetHidPortal`, `wii::portal::Start`). `ARKEYAN_PORTAL=auto` (the default) takes a
+game's code): one device, the portal (`SetHidPortal`, `localportal::Start`). `ARKEYAN_PORTAL=auto` (the default) takes a
 HID portal plugged in at start, else the emulated portal; `real` or `hid` waits for a HID portal, `emulated` uses the
 emulated portal with the SuperChargers portal's id, and `none` leaves no device. The HID backend uses SDL's hidapi
 (IOKit for control reports on macOS), with device I/O on its own thread. The emulated portal restores the slots of
@@ -47,14 +47,14 @@ empty, overrides that state: comma-separated paths or names in `ARKEYAN_COLLECTI
 root's `Collection`). `new:<toy>[:<variant>]` creates a never-played figure there once and places it; the toy type is
 decimal, the variant hexadecimal, and an existing `new_<toy>[_<VARIANT>].sky` keeps its progress. While the game
 runs, the emulated portal's figures change through the Xbox host's portal functions (`host/portal.h`, in
-`wii/portal.cpp`): place in a slot, swap several slots together, remove, clear, and F7 / F8 (`[input] key_toybox_add`,
+`host/local_portal.cpp`): place in a slot, swap several slots together, remove, clear, and F7 / F8 (`[input] key_toybox_add`,
 `key_toybox_clear`), the collection's next figure and every figure off, from `wii::video::Pump`. What the title sent and
 read is noted on the way (`PortalTraffic`, `host/portal_traffic.h`, shared with the Xbox host) for `PortalSeen`,
 `PortalLight` and `PortalResets`. No online play, mixed portal or copies of real toys on this host: those functions
 answer "none", and a real portal's seats are never changed. `ArkeyanWiiPortalSessionTest` checks restoration, slots,
 malformed files, startup overrides, creation, rewrites, the portal functions, the traffic and the keys in a scratch
 folder. The Toy Box (`host/toybox.h`, the library `ArkeyanToybox` with `ArkeyanToyboxHost`'s defaults) runs over these
-functions: `ToyboxInit` after `wii::portal::Start` and the window, its keys and pad shortcuts from the launcher's
+functions: `ToyboxInit` after `localportal::Start` and the window, its keys and pad shortcuts from the launcher's
 `[input]` (`key_toybox*`, `pad_toybox*`, read by `ParseSettings`; the pad's buttons are not remapped on this host).
 `wii::video::Pump` gives it each event first (an event it used reaches nothing else), its pad shortcuts the first pad
 (`ToyboxFilterGamepad`), and calls `ToyboxUpdate`, which draws it with `gpu::SetOverlay` over either renderer; while it

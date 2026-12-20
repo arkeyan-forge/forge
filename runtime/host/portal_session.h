@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-namespace wii::portal
+namespace localportal
 {
     std::filesystem::path SessionFolder(std::string_view gameId);
     std::filesystem::path CollectionFolder();

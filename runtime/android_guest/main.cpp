@@ -10,10 +10,16 @@
 #include "launch.h"
 #include "ndk.h"
 #include "opensl.h"
+#include "portal.h"
 #include "platform/platform.h"
 #include "host/collection/datadir.h"
 #include "host/env.h"
 #include "host/launcher.h"
+#include "host/collection/catalogue.h"
+#include "host/local_portal.h"
+#include "host/portal_backend.h"
+#include "host/settings.h"
+#include "host/toybox.h"
 #include "host/collection/save_backup.h"
 #include "window.h"
 #include <atomic>
@@ -158,6 +164,27 @@ namespace
     }
 }
 
+// The Toy Box's texts are the game's language.
+static std::string g_textLanguage;
+std::string_view TextLanguage() { return g_textLanguage; }
+
+// The Toy Box's keys and pad shortcuts every game shares ([input]), as the Wii host reads them.
+static const RuntimeSettings& ToyboxSettings(const LauncherConfig& config, char* program)
+{
+    static RuntimeSettings settings;
+    std::vector<std::string> warnings;
+    std::string error;
+    char* arguments[] = { program, nullptr };
+    if (!ParseSettings(
+            config, game::Id, [](const char* name) { return arkeyanenv::Get(name); }, 1, arguments, settings, warnings,
+            error))
+        warnings.push_back(error);
+    for (const std::string& warning : warnings)
+        Log("settings: %s", warning.c_str());
+    settings.padMap = {};
+    return settings;
+}
+
 int main(int argc, char** argv)
 {
     LaunchPaths paths;
@@ -192,13 +219,24 @@ int main(int argc, char** argv)
     StartProcess(paths.image);
     PlatformInstallFaultHandler(OnFault);
     const char* language = arkeyanenv::Get("ARKEYAN_LANGUAGE");
-    const Settings settings = ReadSettings(
-        LoadLauncherConfig(LauncherConfigPath()), game::Id, language != nullptr ? language : "", game::Languages);
+    const LauncherConfig config = LoadLauncherConfig(LauncherConfigPath());
+    const Settings settings = ReadSettings(config, game::Id, language != nullptr ? language : "", game::Languages);
     SetLanguage(settings.language);
+    g_textLanguage = settings.language;
     SetFrameRate(settings.frameRate);
     opensl::SetVolume(float(settings.volume) / 100);
     Log("language %s, volume %d, %d FPS", settings.language.c_str(), settings.volume, settings.frameRate);
+    // A game the catalogue does not list reads no figures.
+    const bool figures = collection::Catalogue::Get().FindGame(game::Id) != nullptr;
+    if (figures)
+        portal::Attach(localportal::Start(CreateUsbPortal));
     OpenWindow(game::Title, 1280, 720, settings.fullscreen);
+    if (figures)
+    {
+        const RuntimeSettings& toybox = ToyboxSettings(config, argv[0]);
+        ToyboxSetKeys(toybox.toyboxKeys, toybox.toyboxTab);
+        StartToybox(toybox);
+    }
     // Never returns: the process ends with the activity.
     PlatformStartThread(64 << 20, RunActivity);
     const uint64_t seconds = argc > 5 ? strtoull(argv[5], nullptr, 10) : 0;
