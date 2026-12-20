@@ -34,5 +34,9 @@ namespace android
     void LoadGl(bool desktop);
     // gles.cpp: the picture, which is the game's framebuffer 0, and its copy to the window's.
     void CreatePicture(int width, int height);
-    void ShowPicture(int windowWidth, int windowHeight);
+    struct PointerPlace // a controller's (pad_pointer.h), drawn over the picture
+    {
+        float x = -1, y = 0; // parts of the picture; x is negative while it is hidden
+    };
+    void ShowPicture(int windowWidth, int windowHeight, const PointerPlace& pointer);
 }

@@ -1,15 +1,17 @@
-// The window, EGL, the mouse and the keyboard. The game's one EGL context is the window's.
+// The window, EGL, the mouse, the keyboard and the controllers. The game's one EGL context is the window's.
 #include "window.h"
 #include "guest.h"
 #include "host/env.h"
 #include "input.h"
 #include "ndk.h"
+#include "pad_pointer.h"
 #include <SDL3/SDL.h>
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL_main.h>
 #include <SDL3/SDL_opengles2.h>
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <deque>
@@ -29,6 +31,8 @@ namespace
     int g_openWidth, g_openHeight; // the window's first size, the unit of ARKEYAN_TOUCHES
     std::atomic<int> g_windowWidth, g_windowHeight; // in pixels, now
     std::atomic<uint64_t> g_frames;
+    PadPointer g_pad; // the main thread's
+    std::atomic<PointerPlace> g_pointer; // g_pad for the thread that draws
 
     // Saves the picture of frame N (ARKEYAN_DUMP_FRAME=f<N>) or of every Nth (e<N>), before it is shown, as
     // <ARKEYAN_DUMP_PREFIX>frame-<frame>.bmp.
@@ -143,19 +147,72 @@ namespace
     }
 
     // The left button is a finger. It starts on the picture, not on the black bars, and never while the pinch has its two.
-    bool g_pressed;
+    bool g_pressed, g_padPressed;
     void PushMouse(int32_t action, float x, float y)
     {
         if (!OnPicture(x, y))
             return;
+        g_pad.MouseMoved(x, y);
         if (action == Down)
-            g_pressed = x >= 0 && x < 1 && y >= 0 && y < 1 && !Pinching();
+            g_pressed = x >= 0 && x < 1 && y >= 0 && y < 1 && !g_padPressed && !Pinching();
         if (!g_pressed)
             return;
         if (action == Up)
             g_pressed = false;
         PushTouch(
             action, std::clamp(x, 0.0f, 1.0f) * float(g_width - 1), std::clamp(y, 0.0f, 1.0f) * float(g_height - 1));
+    }
+
+    // Android's Back key. As there, it closes an open keyboard first.
+    void PushBack(bool down)
+    {
+        static bool pushed = false;
+        if (down && keyboard::IsOpen())
+            return keyboard::Close();
+        if (down == pushed)
+            return;
+        pushed = down;
+        InputEvent event;
+        event.isKey = true;
+        event.action = down ? Down : Up;
+        event.keyCode = 4; // AKEYCODE_BACK
+        PushInput(event);
+    }
+
+    // Every controller moves the one pointer: the left stick or the directions, the lower button (A, cross) as the
+    // finger.
+    void PlayPads()
+    {
+        static auto last = std::chrono::steady_clock::now();
+        const auto now = std::chrono::steady_clock::now();
+        const float seconds = std::min(std::chrono::duration<float>(now - last).count(), 0.1f);
+        last = now;
+        float x = 0, y = 0;
+        bool finger = false;
+        int count = 0;
+        SDL_JoystickID* pads = SDL_GetGamepads(&count);
+        for (int i = 0; i < count; i++)
+        {
+            SDL_Gamepad* pad = SDL_GetGamepadFromID(pads[i]); // null until its "added" event has opened it
+            if (pad == nullptr)
+                continue;
+            auto held = [&](SDL_GamepadButton button) { return SDL_GetGamepadButton(pad, button); };
+            x += float(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX)) / 32767 +
+                 float(held(SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) - float(held(SDL_GAMEPAD_BUTTON_DPAD_LEFT));
+            y += float(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY)) / 32767 +
+                 float(held(SDL_GAMEPAD_BUTTON_DPAD_DOWN)) - float(held(SDL_GAMEPAD_BUTTON_DPAD_UP));
+            finger = finger || held(SDL_GAMEPAD_BUTTON_SOUTH);
+        }
+        SDL_free(pads);
+        finger = finger && (g_padPressed || (!g_pressed && !Pinching())); // one finger at a time
+        g_padPressed = finger;
+        const PadPointer::Touch touch = g_pad.Step(x, y, finger, seconds, float(g_width) / float(g_height));
+        if (touch != PadPointer::Touch::None)
+            PushTouch(touch == PadPointer::Touch::Down ? Down
+                      : touch == PadPointer::Touch::Up ? Up
+                                                       : Move,
+                g_pad.x * float(g_width - 1), g_pad.y * float(g_height - 1));
+        g_pointer = g_pad.shown ? PointerPlace{ g_pad.x, g_pad.y } : PointerPlace{};
     }
 
     // ARKEYAN_TYPE="<frame>:<text> ...": typed into the game's open keyboard, then Enter.
@@ -238,6 +295,8 @@ namespace android
             fprintf(stderr, "no video: %s\n", SDL_GetError());
             std::_Exit(1);
         }
+        if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD))
+            Log("no controllers: %s", SDL_GetError());
         // For a run nobody watches where SDL's offscreen driver has no OpenGL (Windows).
         const SDL_WindowFlags state = arkeyanenv::Get("ARKEYAN_HIDDEN_WINDOW") != nullptr ? SDL_WINDOW_HIDDEN
                                       : fullscreen                                        ? SDL_WINDOW_FULLSCREEN
@@ -296,25 +355,36 @@ namespace android
                     SDL_SetWindowFullscreen(g_window, (SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN) == 0);
                 else if (event.key.key == SDLK_BACKSPACE)
                     keyboard::Erase();
-                else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER || event.key.key == SDLK_ESCAPE)
+                else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER)
                     keyboard::Close();
+                else if (event.key.key == SDLK_ESCAPE && !event.key.repeat)
+                    PushBack(true);
+                break;
+            case SDL_EVENT_KEY_UP:
+                if (event.key.key == SDLK_ESCAPE)
+                    PushBack(false);
+                break;
+            case SDL_EVENT_GAMEPAD_ADDED: SDL_OpenGamepad(event.gdevice.which); break;
+            case SDL_EVENT_GAMEPAD_REMOVED: SDL_CloseGamepad(SDL_GetGamepadFromID(event.gdevice.which)); break;
+            case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+            case SDL_EVENT_GAMEPAD_BUTTON_UP:
+                if (event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST)
+                    PushBack(event.gbutton.down);
                 break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
             case SDL_EVENT_MOUSE_BUTTON_UP:
                 if (event.button.button == SDL_BUTTON_LEFT)
                     PushMouse(event.button.down ? Down : Up, event.button.x, event.button.y);
                 break;
-            case SDL_EVENT_MOUSE_MOTION:
-                if ((event.motion.state & SDL_BUTTON_LMASK) != 0)
-                    PushMouse(Move, event.motion.x, event.motion.y);
-                break;
+            case SDL_EVENT_MOUSE_MOTION: PushMouse(Move, event.motion.x, event.motion.y); break;
             case SDL_EVENT_MOUSE_WHEEL:
-                if (!g_pressed)
+                if (!g_pressed && !g_padPressed)
                     TurnWheel(event.wheel.y, event.wheel.mouse_x, event.wheel.mouse_y);
                 break;
             case SDL_EVENT_TEXT_INPUT: keyboard::Type(event.text.text); break;
             default: break;
             }
+        PlayPads();
         return true;
     }
 }
@@ -372,6 +442,6 @@ ANDROID_IMPORT(eglSwapBuffers, []() {
     PlayTouches(frame);
     PlayTyping(frame);
     PlayPinch();
-    ShowPicture(g_windowWidth, g_windowHeight);
+    ShowPicture(g_windowWidth, g_windowHeight, g_pointer);
     return SDL_GL_SwapWindow(g_window) ? 1 : 0;
 })
