@@ -46,6 +46,35 @@ namespace armrecomp
         };
     }
 
+    namespace
+    {
+        // Takes the Thumb functions out of the code, with what lies between two of them when no ARM function starts
+        // there: the local ones have no symbol. A call to them finds no function.
+        void RemoveThumb(Image& image, std::vector<Range> thumb)
+        {
+            std::sort(thumb.begin(), thumb.end(), [](const Range& a, const Range& b) { return a.begin < b.begin; });
+            for (size_t i = 0; i < thumb.size(); i++)
+            {
+                Range out = thumb[i];
+                if (i + 1 < thumb.size())
+                    if (auto next = image.functions.lower_bound(out.end);
+                        next == image.functions.end() || next->first >= thumb[i + 1].begin)
+                        out.end = std::max(out.end, thumb[i + 1].begin);
+                std::vector<Range> left;
+                for (const Range& range : image.code)
+                {
+                    if (range.begin < std::min(range.end, out.begin))
+                        left.push_back({ range.begin, std::min(range.end, out.begin) });
+                    if (std::max(range.begin, out.end) < range.end)
+                        left.push_back({ std::max(range.begin, out.end), range.end });
+                }
+                image.code = std::move(left);
+            }
+            std::erase_if(image.functions, [&](const auto& function) { return !image.IsCode(function.first); });
+            std::erase_if(image.pointers, [&](uint32_t pointer) { return !image.IsCode(pointer); });
+        }
+    }
+
     bool Image::IsCode(uint32_t address) const
     {
         return (address & 3) == 0 &&
@@ -177,6 +206,7 @@ namespace armrecomp
             Import import;
         };
         std::vector<Wanted> wanted;
+        std::vector<Range> thumb;
         for (uint32_t i = 1; i < symbolCount; i++)
         {
             const auto symbol = file.Read<Symbol>(symbols->offset + i * uint64_t(sizeof(Symbol)));
@@ -193,7 +223,12 @@ namespace armrecomp
             if (type != 2)
                 continue;
             if ((symbol.value & 1) != 0)
-                Fail("Thumb code is not supported: " + name);
+            {
+                const uint32_t begin = addresses[i] & ~3u;
+                const uint64_t end = begin + (uint64_t(symbol.size) + 7) / 4 * 4;
+                thumb.push_back({ begin, uint32_t(std::min<uint64_t>(end, UINT32_MAX)) });
+                continue;
+            }
             if (image.IsCode(addresses[i]))
                 image.functions.emplace(addresses[i], name);
         }
@@ -244,8 +279,6 @@ namespace armrecomp
                     value = addresses[symbol];
                 else
                     Fail("unknown relocation type " + std::to_string(type));
-                if (where < image.readOnlyEnd)
-                    Fail("a relocation in the code");
                 memcpy(image.bytes.data() + (where - base), &value, 4);
                 if (image.IsCode(value))
                     image.pointers.insert(value);
@@ -268,6 +301,7 @@ namespace armrecomp
                         image.functions.emplace(function, "");
                 }
         }
+        RemoveThumb(image, std::move(thumb));
         return image;
     }
 }

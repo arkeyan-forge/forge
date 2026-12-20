@@ -2,6 +2,7 @@
 // in, and a small library (sample_library.s) must load, translate, compile and run.
 #include "arm_samples.h"
 #include "arm_translate.h"
+#include "arm_writer.h"
 #include "arm_recomp_shared.h"
 #include "elf_image.h"
 #include "sample_state.h"
@@ -67,6 +68,15 @@ namespace
             Expect(sum == sample.checksum, sample.name);
         }
         printf("%zu samples\n", std::size(g_samples));
+    }
+
+    // swp: no sample, the processors that have NEON refuse it.
+    void TestSwap()
+    {
+        alignas(4) uint8_t memory[] = { 1, 2, 3, 4 };
+        Expect(arm::Swap<uint32_t>(memory, 0, 0xA0B0C0D0) == 0x04030201 && memory[3] == 0xA0, "swp");
+        Expect(arm::Swap<uint8_t>(memory, 1, 0x155) == 0xC0 && memory[1] == 0x55 && memory[2] == 0xB0, "swpb");
+        Expect(armrecomp::Writer::Known(0xE1010093) && !armrecomp::Writer::Known(0xE1110093), "swp's encoding");
     }
 
     void TestLibrary()
@@ -161,6 +171,38 @@ namespace
         Expect(!translator.Functions().contains(0x1014) && translator.Problems().empty(), "constants are not code");
     }
 
+    uint32_t Word(const std::vector<uint8_t>& bytes, size_t at)
+    {
+        uint32_t value;
+        memcpy(&value, bytes.data() + at, 4);
+        return value;
+    }
+
+    // A library may hold some Thumb code (a texture encoder, say) and constants in its code that loading changes.
+    void TestMixedLibrary()
+    {
+        const uint32_t base = g_armLayout.imageBase;
+        std::vector<uint8_t> bytes(std::begin(g_library), std::end(g_library));
+        const armrecomp::Image plain = armrecomp::LoadElf(bytes, base);
+        const uint32_t pick = plain.exports.at("pick"), isReady = plain.exports.at("is_ready");
+        int symbols = 0, relocations = 0;
+        for (size_t at = 0; at + 12 <= bytes.size(); at += 4)
+            if (Word(bytes, at) == pick - base && bytes[at + 8] == 0x12) // the symbol's value, size and kind
+                bytes[at] |= 1, symbols++;
+            else if (relocations == 0 && Word(bytes, at) > isReady - base && Word(bytes, at) < bytes.size() * 2 &&
+                     Word(bytes, at + 4) == 23) // R_ARM_RELATIVE
+            {
+                const uint32_t where = isReady + 16 - base; // the constant after its code
+                memcpy(bytes.data() + at, &where, 4);
+                relocations++;
+            }
+        Expect(symbols == 1 && relocations == 1, "the library is changed");
+        const armrecomp::Image image = armrecomp::LoadElf(bytes, base);
+        Expect(plain.IsCode(pick) && !image.IsCode(pick) && !image.functions.contains(pick), "Thumb code is left out");
+        Expect(image.IsCode(isReady), "the code around it is not");
+        Expect(image.Word(isReady + 16) == plain.Word(isReady + 16) + base, "a constant in the code is relocated");
+    }
+
     void TestBadLibraries()
     {
         auto refused = [](std::vector<uint8_t> bytes, uint32_t base = g_armLayout.imageBase) {
@@ -214,8 +256,10 @@ ARM_FUNC(imp_host_add) { ctx.r[0] += ctx.r[1]; }
 int main()
 {
     TestSamples();
+    TestSwap();
     TestLibrary();
     TestGuessedFunctions();
+    TestMixedLibrary();
     TestBadLibraries();
     printf(g_failures == 0 ? "OK\n" : "%d failures\n", g_failures);
     return g_failures == 0 ? 0 : 1;
