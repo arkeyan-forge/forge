@@ -30,6 +30,9 @@ namespace
     const uint8_t g_library[] = {
 #include "sample_library.inc"
     };
+    const uint8_t g_library2[] = {
+#include "sample_library_2.inc"
+    };
     int g_failures = 0;
     jmp_buf g_trap, g_jump;
     ArmContext g_jumpContext;
@@ -81,11 +84,16 @@ namespace
 
     void TestLibrary()
     {
-        const armrecomp::Image image = armrecomp::LoadElf(g_library, g_armLayout.imageBase);
-        Expect(image.codeBase == g_armLayout.codeBase && image.end == g_armLayout.imageEnd,
-            "the translated library is this one");
+        std::vector<armrecomp::Image> images;
+        images.push_back(armrecomp::LoadElf(g_library, g_armLayout.imageBase));
+        images.push_back(armrecomp::LoadElf(g_library2, armrecomp::BaseAfter(images[0]), images));
+        const armrecomp::Image &image = images[0], &second = images[1];
+        Expect(image.codeBase == g_armLayout.codeBase && second.end == g_armLayout.imageEnd &&
+                   second.codeEnd == g_armLayout.codeBase + g_armLayout.codeSize,
+            "the translated libraries are these");
         std::vector<uint8_t> guest(g_armLayout.imageEnd + 0x10000);
-        memcpy(guest.data() + g_armLayout.imageBase, image.bytes.data(), image.bytes.size());
+        for (const armrecomp::Image& loaded : images)
+            memcpy(guest.data() + loaded.base, loaded.bytes.data(), loaded.bytes.size());
 
         g_armCodeBase = g_armLayout.codeBase;
         g_armCodeSize = g_armLayout.codeSize;
@@ -93,16 +101,16 @@ namespace
         g_armFuncTable = table.data();
         for (const ArmFuncMapping* f = g_armFunctions; f->host != nullptr; f++)
             table[(f->guest - g_armLayout.codeBase) / 4] = f->host;
-        bool value = false;
+        int values = 0;
         for (const ArmImport* i = g_armImports; i->name != nullptr; i++)
             if (i->data && strcmp(i->name, "host_value") == 0)
             {
                 arm::Store<uint32_t>(guest.data(), i->guest, 500);
-                value = true;
+                values++;
             }
-        Expect(value, "the imported object is known");
+        Expect(values == 1, "the imported object is known, and one for both libraries");
 
-        auto call = [&](const char* name, uint32_t a, uint32_t b = 0) {
+        auto callIn = [&](const armrecomp::Image& in, const char* name, uint32_t a, uint32_t b = 0) {
             ArmContext ctx{};
             ctx.r[0] = a;
             ctx.r[1] = b;
@@ -110,9 +118,10 @@ namespace
             ctx.r[13] = stack;
             if (setjmp(g_trap) != 0)
                 return 0xDEADu;
-            arm::Target(ctx, image.exports.at(name))(ctx, guest.data());
+            arm::Target(ctx, in.exports.at(name))(ctx, guest.data());
             return ctx.r[0];
         };
+        auto call = [&](const char* name, uint32_t a, uint32_t b = 0) { return callIn(image, name, a, b); };
         Expect(call("is_ready", 0) == 0, "nothing ran yet");
         for (const uint32_t* function = g_armInitializers; *function != 0; function++)
         {
@@ -135,6 +144,17 @@ namespace
         Expect(call("checked", 1) == 1 && call("checked", 0) == 0xDEAD, "a call that never returns");
         Expect(call("checked_unknown", 1) == 1 && call("checked_unknown", 0) == 0xDEAD && g_lastImport == "host_fail",
             "an unknown call that never returns");
+
+        Expect(
+            callIn(second, "across", 10) == (55 + 10 + 1000) * 2, "another library's functions, called and jumped to");
+        Expect(callIn(second, "through_pointer", 4) == 510, "its function's address, and the object both import");
+        Expect(callIn(second, "weak_symbols", 0) == 1, "a weak symbol it has, and one nothing has");
+        Expect(callIn(second, "is_ready", 0) == 77 && call("is_ready", 0) == 5, "a name both export");
+        callIn(second, "own_import", 1);
+        Expect(g_lastImport == "host_double", "an import only the second has");
+        Expect(second.functions.size() == 10, "a local Thumb function is left out, not its neighbours");
+        Expect(callIn(second, "calls_unlisted", 4) == 7, "nor an ARM function the table does not have");
+        Expect(callIn(second, "flush", 1) == 0 && callIn(second, "other_call", 1) == 0xDEAD, "system calls");
 
         ArmContext ctx{};
         const bool trapped = setjmp(g_trap) != 0;
@@ -171,6 +191,50 @@ namespace
         Expect(!translator.Functions().contains(0x1014) && translator.Problems().empty(), "constants are not code");
     }
 
+    // A function that only ends in one that never returns does not either: what follows a call to it is data.
+    void TestNoReturn()
+    {
+        constexpr uint32_t words[] = {
+            0xEB000002, // 1000: bl 1010
+            0xE3A00001, // 1004: constants that read as code, then one that does not
+            0xE12FFF1E,
+            0xFFFEFFFF,
+            0xE92D4010, // 1010: push {r4, lr}
+            0x0A000001, // 1014: beq 1020
+            0xEB000004, // 1018: bl 1030
+            0xFFFEFFFF,
+            0xEBFFFFFC, // 1020: bl 1018, the second half of the function before
+            0xE12FFF1E, // 1024: bx lr, never reached
+            0x00000000,
+            0x00000000,
+            0xEAFFFFFE, // 1030: b 1030
+            0xE3500000, // 1034: cmp r0, #0
+            0x012FFF1E, // 1038: bxeq lr, so this one returns
+            0xEAFFFFFB, // 103C: b 1030
+            0xEBFFFFFB, // 1040: bl 1034
+            0xE12FFF1E, // 1044: bx lr
+            0xE3A03000, // 1048: mov r3, #0
+            0xE5832000, // 104C: str r2, [r3], which no process survives
+            0xE12FFF1E, // 1050: bx lr
+            0xEBFFFFFB, // 1054: bl 1048
+            0xE3A00001,
+            0xFFFEFFFF,
+        };
+        armrecomp::Image image;
+        image.base = 0x1000;
+        image.bytes.resize(sizeof words);
+        memcpy(image.bytes.data(), words, sizeof words);
+        image.code = { { 0x1000, 0x1000 + sizeof words } };
+        image.functions = { { 0x1000, "" }, { 0x1034, "" }, { 0x1040, "" }, { 0x1048, "" }, { 0x1054, "" } };
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        for (const auto& [address, function] : translator.Functions())
+            translator.Translate(function);
+        Expect(translator.Problems().empty(), "what follows a call that never returns is not read");
+        Expect(translator.Functions().at(0x1000).reached.size() == 1, "nor kept");
+        Expect(translator.Functions().at(0x1040).reached.size() == 2, "a function that may return does");
+    }
+
     uint32_t Word(const std::vector<uint8_t>& bytes, size_t at)
     {
         uint32_t value;
@@ -185,9 +249,11 @@ namespace
         std::vector<uint8_t> bytes(std::begin(g_library), std::end(g_library));
         const armrecomp::Image plain = armrecomp::LoadElf(bytes, base);
         const uint32_t pick = plain.exports.at("pick"), isReady = plain.exports.at("is_ready");
+        const uint32_t fibonacci = plain.exports.at("fibonacci"), tail = plain.exports.at("tail");
         int symbols = 0, relocations = 0;
         for (size_t at = 0; at + 12 <= bytes.size(); at += 4)
-            if (Word(bytes, at) == pick - base && bytes[at + 8] == 0x12) // the symbol's value, size and kind
+            if ((Word(bytes, at) == pick - base || Word(bytes, at) == tail - base) &&
+                bytes[at + 8] == 0x12) // the symbol's value, size and kind
                 bytes[at] |= 1, symbols++;
             else if (relocations == 0 && Word(bytes, at) > isReady - base && Word(bytes, at) < bytes.size() * 2 &&
                      Word(bytes, at + 4) == 23) // R_ARM_RELATIVE
@@ -196,10 +262,11 @@ namespace
                 memcpy(bytes.data() + at, &where, 4);
                 relocations++;
             }
-        Expect(symbols == 1 && relocations == 1, "the library is changed");
+        Expect(symbols == 2 && relocations == 1, "the library is changed");
         const armrecomp::Image image = armrecomp::LoadElf(bytes, base);
         Expect(plain.IsCode(pick) && !image.IsCode(pick) && !image.functions.contains(pick), "Thumb code is left out");
         Expect(image.IsCode(isReady), "the code around it is not");
+        Expect(image.IsCode(tail - 4) && image.IsCode(fibonacci), "nor the code between two of them, from its start");
         Expect(image.Word(isReady + 16) == plain.Word(isReady + 16) + base, "a constant in the code is relocated");
     }
 
@@ -259,6 +326,7 @@ int main()
     TestSwap();
     TestLibrary();
     TestGuessedFunctions();
+    TestNoReturn();
     TestMixedLibrary();
     TestBadLibraries();
     printf(g_failures == 0 ? "OK\n" : "%d failures\n", g_failures);

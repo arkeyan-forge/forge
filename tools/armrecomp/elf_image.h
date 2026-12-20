@@ -36,7 +36,8 @@ namespace armrecomp
         std::set<uint32_t> pointers; // relocated words that hold an address in `code`
         uint32_t got = 0; // what the code adds to a local symbol's offset
         std::vector<uint32_t> initializers; // in call order
-        std::vector<Import> imports; // by address
+        std::vector<Import> imports; // by address; some may be an earlier library's
+        std::map<uint32_t, std::string> linked; // the functions of earlier libraries it may call
         uint32_t codeBase = 0, codeEnd = 0; // the imported functions, then the image up to its last instruction
         uint32_t end = 0; // after the imported objects
 
@@ -50,6 +51,10 @@ namespace armrecomp
     constexpr uint32_t ImportedObjectSize = 1024;
 
     // Throws std::runtime_error, with what is wrong, for anything but a 32-bit little-endian ARM shared library it can
-    // place whole. `base` is page-aligned; the imported functions are just below it.
-    Image LoadElf(std::span<const uint8_t> file, uint32_t base);
+    // place whole. `base` is page-aligned; the imported functions are just below it. A symbol comes from the first library
+    // of `before` that has it, else from the system, at one address for all the libraries.
+    Image LoadElf(std::span<const uint8_t> file, uint32_t base, std::span<const Image> before = {});
+
+    // Where the library after this one goes: 64 KB are left for its imported functions.
+    uint32_t BaseAfter(const Image& image);
 }

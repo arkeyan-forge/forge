@@ -19,7 +19,7 @@ same for every game of the kit ([../arkeyan-builder.md](../arkeyan-builder.md)).
 | Page | Answers |
 |---|---|
 | [xenonrecomp.md](xenonrecomp.md) | the config option by option, the patch hunks (fences, divides, instructions, XEX loader), switch tables and packed leaves, the indirect-call guard |
-| [armrecomp.md](armrecomp.md) | an Android ARMv7 library to C++: the output, how functions are found, the limits, the test |
+| [armrecomp.md](armrecomp.md) | Android ARMv7 libraries to C++: the output, how functions are found, the limits, the test |
 | [xenosrecomp.md](xenosrecomp.md) | the shader translator patch, hunk by hunk |
 | [sigmatch.md](sigmatch.md) | finding SSA's hooks in another build; the full inventory of 293 SSA addresses with role and scope |
 | [analysis_tools.md](analysis_tools.md) | `xexdump`, `ppcinfo.py`, `find_switch_tables.py`, `xmatch.py`, `xdvdfs.py`, `lsa.py`, `ucode.py`, the DXIL check, `day1.sh`, recipes |

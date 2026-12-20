@@ -151,7 +151,7 @@ namespace armrecomp
             Line(format("goto loc_{:X};", target));
         else if (const Import* import = m_image->FindImport(target))
             Line(format("@O imp_{}(ctx, base); return;", import->name));
-        else if (m_translator->Functions().contains(target))
+        else if (m_translator->IsFunction(target))
             Line(format("@A [[clang::musttail]] return {}(ctx, base);", Translator::Name(target)));
         else
             Trap(m_pc);
@@ -170,7 +170,7 @@ namespace armrecomp
             Set(0);
             Line("@A ctx.r[0] = uint32_t(setjmp(*ArmSetjmpBuffer(ctx, r0))); @B");
         }
-        else if (import == nullptr && !m_translator->Functions().contains(target))
+        else if (import == nullptr && !m_translator->IsFunction(target))
             Trap(m_pc);
         else
             Line(format("@O ctx.r[14] = {}; {}(ctx, base); @I", Hex(m_pc + 4),
@@ -226,6 +226,16 @@ namespace armrecomp
     {
         if (m_word >> 28 == 15)
             return Unconditional();
+        if ((m_word & 0x0FFFFFFF) == 0x0F000000) // svc #0: cacheflush alone, which translated code has no use for
+        {
+            const std::string number = R(7);
+            Line(format("if ({} != 0xF0002u)", number));
+            Line("{");
+            Trap(m_pc);
+            Line("}");
+            Line(format("{} = 0;", Set(0)));
+            return true;
+        }
         switch (Bits(m_word, 27, 25))
         {
         case 0:
@@ -805,6 +815,22 @@ namespace armrecomp
         case 8: // from an integer, which is in an s register
             set(format("{}({}(f.w[{}]))", type, top ? "int32_t" : "uint32_t", SReg(m_word, 0, 5)));
             return true;
+        case 10:
+        case 11:
+        case 14:
+        case 15: // between a float and a fixed-point number, in place
+        {
+            const uint32_t size = (m_word & 15) << 1 | Bits(m_word, 5, 5);
+            if (isDouble || !top || size > 32)
+                return false;
+            const char* integer = Bit(m_word, 16) ? "uint32_t" : "int32_t";
+            const std::string scale = format("{}.0", 1ull << (32 - size));
+            if (Bit(m_word, 18))
+                Line(format("f.w[{0}] = arm::ToInt<{1}>(double(f.S({0})) * {2});", d, integer, scale));
+            else
+                set(format("float(double({}(f.w[{}])) / {})", integer, d, scale));
+            return true;
+        }
         case 12:
         case 13:
             if (!top)

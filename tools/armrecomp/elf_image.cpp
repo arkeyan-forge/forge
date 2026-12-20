@@ -48,18 +48,12 @@ namespace armrecomp
 
     namespace
     {
-        // Takes the Thumb functions out of the code, with what lies between two of them when no ARM function starts
-        // there: the local ones have no symbol. A call to them finds no function.
-        void RemoveThumb(Image& image, std::vector<Range> thumb)
+        // Takes the Thumb functions out of the code: a call to them finds no function. What lies between two of them
+        // stays, since it may be ARM code.
+        void RemoveThumb(Image& image, const std::vector<Range>& thumb)
         {
-            std::sort(thumb.begin(), thumb.end(), [](const Range& a, const Range& b) { return a.begin < b.begin; });
-            for (size_t i = 0; i < thumb.size(); i++)
+            for (const Range& out : thumb)
             {
-                Range out = thumb[i];
-                if (i + 1 < thumb.size())
-                    if (auto next = image.functions.lower_bound(out.end);
-                        next == image.functions.end() || next->first >= thumb[i + 1].begin)
-                        out.end = std::max(out.end, thumb[i + 1].begin);
                 std::vector<Range> left;
                 for (const Range& range : image.code)
                 {
@@ -102,7 +96,13 @@ namespace armrecomp
         return it != imports.end() && it->address == address ? &*it : nullptr;
     }
 
-    Image LoadElf(std::span<const uint8_t> bytes, uint32_t base)
+    uint32_t BaseAfter(const Image& image)
+    {
+        constexpr uint32_t Step = 0x10000;
+        return (image.end + Step - 1) / Step * Step + Step;
+    }
+
+    Image LoadElf(std::span<const uint8_t> bytes, uint32_t base, std::span<const Image> before)
     {
         const File file{ bytes };
         if (bytes.size() < 52 || memcmp(bytes.data(),
@@ -213,8 +213,17 @@ namespace armrecomp
             const uint32_t type = symbol.info & 15, binding = symbol.info >> 4;
             if (symbol.section == 0)
             {
-                if (binding != 2) // a weak one the system lacks stays 0, which the code tests
-                    wanted.push_back({ i, { file.Text(uint64_t(names) + symbol.name), 0, type != 2 } });
+                const std::string name = file.Text(uint64_t(names) + symbol.name);
+                for (const Image& library : before)
+                    if (auto it = library.exports.find(name); it != library.exports.end())
+                    {
+                        addresses[i] = it->second;
+                        if (library.functions.contains(it->second))
+                            image.linked.emplace(it->second, name);
+                        break;
+                    }
+                if (addresses[i] == 0 && binding != 2) // a weak one nothing has stays 0, which the code tests
+                    wanted.push_back({ i, { name, 0, type != 2 } });
                 continue;
             }
             addresses[i] = symbol.section == 0xFFF1 ? symbol.value : base + symbol.value;
@@ -225,7 +234,7 @@ namespace armrecomp
             if ((symbol.value & 1) != 0)
             {
                 const uint32_t begin = addresses[i] & ~3u;
-                const uint64_t end = begin + (uint64_t(symbol.size) + 7) / 4 * 4;
+                const uint64_t end = begin + (uint64_t(addresses[i] & 2) + symbol.size + 3) / 4 * 4;
                 thumb.push_back({ begin, uint32_t(std::min<uint64_t>(end, UINT32_MAX)) });
                 continue;
             }
@@ -240,15 +249,25 @@ namespace armrecomp
                     for (Wanted& w : wanted)
                         if (w.symbol == info >> 8)
                             w.import.data = false;
-        const auto functionCount =
-            uint32_t(std::count_if(wanted.begin(), wanted.end(), [](const Wanted& w) { return !w.import.data; }));
+        for (Wanted& w : wanted)
+            for (const Image& library : before)
+                for (const Import& import : library.imports)
+                    if (w.import.address == 0 && import.name == w.import.name && (w.import.data || !import.data))
+                        w.import = import;
+        const auto functionCount = uint32_t(std::count_if(
+            wanted.begin(), wanted.end(), [](const Wanted& w) { return !w.import.data && w.import.address == 0; }));
         image.codeBase = base - (functionCount * 4 + Page - 1) / Page * Page;
+        if (!before.empty() && image.codeBase < before.back().end)
+            Fail("no room below the library for its imported functions");
         uint32_t nextFunction = image.codeBase;
         uint32_t nextObject = (base + uint32_t(size) + Page - 1) / Page * Page;
         for (Wanted& w : wanted)
         {
-            w.import.address = w.import.data ? nextObject : nextFunction;
-            (w.import.data ? nextObject : nextFunction) += w.import.data ? ImportedObjectSize : 4;
+            if (w.import.address == 0)
+            {
+                w.import.address = w.import.data ? nextObject : nextFunction;
+                (w.import.data ? nextObject : nextFunction) += w.import.data ? ImportedObjectSize : 4;
+            }
             addresses[w.symbol] = w.import.address;
             image.imports.push_back(w.import);
         }
@@ -297,11 +316,16 @@ namespace armrecomp
                 {
                     const uint32_t entry = base + s.address + at;
                     const uint32_t function = entry + uint32_t(int32_t(image.Word(entry) << 1) >> 1);
-                    if (image.IsCode(function))
+                    if (!image.IsCode(function))
+                        continue;
+                    // The table does not say which state a function is in. An ARM one does not open with a conditional
+                    // instruction; a Thumb one reads so, or has a "push" in the low half of its first word.
+                    const uint32_t first = image.Word(function);
+                    if (first >> 28 == 14 || (first >> 28 == 15 && (first & 0xFE00) != 0xB400))
                         image.functions.emplace(function, "");
                 }
         }
-        RemoveThumb(image, std::move(thumb));
+        RemoveThumb(image, thumb);
         return image;
     }
 }
