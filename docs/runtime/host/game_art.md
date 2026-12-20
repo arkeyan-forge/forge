@@ -69,7 +69,8 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
 - A picture is `{stream, picture}` [Lux] (a `strm` file of UI images, the picture's name) or `{archive, entry, picture}`
   [Alchemy: the IGA file, a fragment of the IGZ entry's name, the end of the picture's source path; no `picture`: the
   entry's first]. `compose` names a composition step coded once ("sprite_sheet_logo": Giants' logo sheet, below);
-  `plate` is the second picture it uses.
+  `plate` is the second picture it uses. `size` is `[width, height]`: what the picture is drawn at, when its texture has
+  other proportions (Lost Islands keeps a square logo and draws it twice as wide).
 - Portraits: [Lux] `stream`, `pictures` (patterns, `{name}` = the catalogue's internal `names`, lower case) and
   `images: true` (the catalogue's `images`); [Alchemy] every square picture of the entry under `folder`, named as on
   the disc, done when every catalogue `portraits` file is there; or [Alchemy] (IGZ v7) `materials`: a list of

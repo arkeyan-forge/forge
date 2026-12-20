@@ -57,6 +57,7 @@ namespace armrecomp
         bool NeverReturns(uint32_t target) const; // abort and the like
         uint32_t Resolve(uint32_t target) const; // through an import stub
         void FindPointers(const Function& function, std::set<uint32_t>& found) const;
+        bool ReadsAsCode(const Function& function) const;
 
         const Image& m_image;
         std::map<uint32_t, Function> m_functions;

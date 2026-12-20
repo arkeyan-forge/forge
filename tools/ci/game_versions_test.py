@@ -6,7 +6,8 @@ import tempfile
 import unittest
 
 SCRIPT = Path(__file__).resolve().with_name("game_versions.py")
-GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing")
+GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "battlegrounds",
+         "lostislands")
 
 
 class GameVersions(unittest.TestCase):
@@ -88,6 +89,15 @@ class GameVersions(unittest.TestCase):
         self.bump(*(set(GAMES) - {"racing"}))
         self.commit()
         self.assertEqual(self.run_check(), (0, ""))
+
+    def test_lost_islands_follows_the_library_it_shares(self):
+        self.write("games/battlegrounds/bedrock.cpp", "b\n")
+        self.bump("battlegrounds")
+        self.commit()
+        code, errors = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("lostislands:", errors)
+        self.assertNotIn("racing", errors)
 
     def test_docs_tests_and_dev_tools_need_no_bump(self):
         for path in ("docs/a.md", "README.md", "runtime/render_test.cpp", "tools/ci/run.sh", "tools/regress/a.sh"):

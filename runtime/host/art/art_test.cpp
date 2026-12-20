@@ -543,9 +543,18 @@ namespace
             CHECK(v9 && v9->Dependencies() == std::vector<std::string>{ "textures:/JuiceStandard_Test_10.igz" });
         }
 
+        // A picture kept square and drawn twice as wide: its two halves stay halves, its transparency too.
+        {
+            const art::Image wide = art::Resized({ 2, 2, { 0xFF0000FF, 0x00FF0000, 0xFF0000FF, 0x00FF0000 } }, 4, 2);
+            CHECK(wide.width == 4 && wide.height == 2 && wide.rgba.size() == 8);
+            CHECK(wide.rgba.size() == 8 && wide.rgba[0] == 0xFF0000FF && wide.rgba[3] == 0x00FF0000 &&
+                  wide.rgba[4] == 0xFF0000FF);
+            CHECK(art::Resized({}, 4, 2).rgba.empty());
+        }
+
         // The games' manifests (games/<id>/art.json, built in): a game whose manifest exists is known.
         CHECK(art::Known("ssa") && art::Known("giants") && art::Known("swapforce") && art::Known("trapteam") &&
-              art::Known("battlegrounds"));
+              art::Known("battlegrounds") && art::Known("lostislands"));
 
         // A malformed archive: entry sizes and offsets past its end are refused before anything is allocated (they
         // allocated up to 4 GB, then read zeros), and a compressed entry can't claim more than its chunks can hold.

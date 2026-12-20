@@ -1,0 +1,12 @@
+# What Arkeyan-Builder knows about this game. No game data: the hashes identify the player's own files (version 2.0.2).
+id=lostislands
+version=0.0.1
+name=Skylanders Lost Islands
+runtime=Skylanders Lost Islands
+platform=android
+# The player gives an .xapk that holds both files, or the .apk with the .obb beside it.
+apk_sha256=e434caf889941c1f283b71d2881b7fb2dc12583719a93ccdb14b47c1f1bb1c35
+obb=main.2551671.com.activision.skylanders.lostislands.obb
+obb_sha256=cd32ad66d1c4d0552f90babab59084cfecb2246193f6e49ecb0841f83e6b41bf
+apk_library=lib/armeabi-v7a/libLostIslands.so
+apk_icon=res/drawable-xxhdpi-v4/icon.png

@@ -57,11 +57,15 @@ int main(int argc, char** argv)
     fs::remove_all(root);
     fs::create_directories(root);
 
-    const auto real = ReadGame("battlegrounds", ReadKeyValues(source / "games/battlegrounds/game.txt"));
-    CHECK(real.platform == "android" && real.name == "Skylanders Battlegrounds");
-    CHECK(real.android.apkSha256.size() == 1 && real.android.apkSha256[0].size() == 64);
-    CHECK(real.android.obbSha256.size() == 64 && real.android.obb.ends_with(".obb"));
-    CHECK(real.android.library.ends_with(".so") && real.android.icon.ends_with(".png"));
+    for (const auto& [id, name] : { std::pair<std::string, std::string>{ "battlegrounds", "Skylanders Battlegrounds" },
+             { "lostislands", "Skylanders Lost Islands" } })
+    {
+        const auto real = ReadGame(id, ReadKeyValues(source / "games" / id / "game.txt"));
+        CHECK(real.platform == "android" && real.name == name && real.runtime == name);
+        CHECK(real.android.apkSha256.size() == 1 && real.android.apkSha256[0].size() == 64);
+        CHECK(real.android.obbSha256.size() == 64 && real.android.obb.ends_with(".obb"));
+        CHECK(real.android.library.ends_with(".so") && real.android.icon.ends_with(".png"));
+    }
 
     const std::string obb(100000, 'o');
     const std::string apk = MakeZip({ { "AndroidManifest.xml", "manifest" }, { "lib/armeabi/libgame.so", "code", true },

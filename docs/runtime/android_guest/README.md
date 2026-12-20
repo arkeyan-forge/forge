@@ -3,9 +3,9 @@
 > **Purpose:** how does an Android game's translated ARM code run without Android, and where is each piece? · **Status:** current (2026-12-19) · **Tags:** [Android]
 
 `runtime/android_guest/` is the system side of a game translated by [ArmRecomp](../../tools/toolchain/armrecomp.md).
-Not to be confused with the forge's own Android build, which runs the other games *on* Android. Battlegrounds
-([games/battlegrounds/](../../../games/battlegrounds/README.md)) is the only user: it draws,
-plays its sound and takes the mouse as a finger.
+Not to be confused with the forge's own Android build, which runs the other games *on* Android. Its users
+are [Battlegrounds](../../../games/battlegrounds/README.md) and [Lost Islands](../../../games/lostislands/README.md):
+they draw, play their sound and take the mouse, the wheel and the keyboard.
 
 ## The pieces
 | File | What |
@@ -18,6 +18,7 @@ plays its sound and takes the mouse as a finger.
 | `jni.cpp` | the Java virtual machine's two function tables; a game answers its Java methods with `jni::Answer` |
 | `window.cpp` | the window, EGL on its context, the mouse as a finger, the test hooks below |
 | `gles.cpp` | the OpenGL ES 2 calls, passed to the machine's own driver |
+| `input.cpp` | the wheel as two fingers, the text typed into the game's keyboard |
 | `../host/art/etc1.cpp` | ETC1 textures as RGBA: desktop drivers do not read them |
 | `launch.cpp` | where the game's files are: beside the installed program, or the arguments (`ArkeyanAndroidLaunchTest`) |
 | `main.cpp` | the start: the image, `JNI_OnLoad`, `ANativeActivity_onCreate`, then the activity's callbacks |
@@ -78,9 +79,10 @@ samples of a block.
   every Nth, as `<ARKEYAN_DUMP_PREFIX>frame-<frame>.bmp`.
 - `ARKEYAN_TOUCHES="300:640,600 400:660,290-860,270"` taps at frame 300 and slides at frame 400, in points of a
   1280x720 picture.
+- `ARKEYAN_TYPE="350:30"` types "30" into the game's open keyboard at frame 350, then Enter.
 - To trace a function, define `sub_XXXXXXXX` in a source of your own, log, and call `__imp__sub_XXXXXXXX`.
 
 ## The test
 `ArkeyanAndroidGuestTest` (clang, native builds) loads the invented library of `tools/armrecomp` and calls the system
 functions as ARM code does: heap, printf and scanf, sorting with a guest callback, files and path escapes, threads, the
-JNI tables, the looper with a pipe and a touch, the ETC1 decoder, a sound player. No game data.
+JNI tables, the looper with a pipe and a touch, the wheel and the keyboard, the ETC1 decoder, a sound player. No game data.

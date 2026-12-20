@@ -38,6 +38,11 @@ OFFLINE(brCheckSharedCredentials)
 OFFLINE(brPreloadUserInterface)
 OFFLINE(brGetCrossPromotionUrl)
 OFFLINE(brActivateSharedContentUsage)
+OFFLINE(brGetAnalyticsUserId)
+OFFLINE(brGetFirstLogOnRewardEarned)
+OFFLINE(brGetMakeGoodReward)
+OFFLINE(brClearMakeGoodReward)
+OFFLINE(brGetEmergencyMessage)
 
 // The player's sign-in: without an account, the servers out of reach. The game follows it by events, sent from
 // brUpdate, and waits at "Connecting..." until the last one.
@@ -50,11 +55,13 @@ namespace
         LoggedInAnonymouslyOffline = 5,
     };
     constexpr uint32_t ConnectionStatusChanged = 22; // the event's number
+    constexpr uint32_t ContentDownloaded = 5;
     constexpr uint32_t CatalogueReceived = 14;
     constexpr uint32_t PageCancelled = 3; // BR_UI_CLOSE_CANCEL
     // Used by the game's main thread only.
     uint32_t g_status = LoggedOut, g_eventCallback, g_pageClosed;
     bool g_catalogueAsked;
+    int g_downloads; // over, with nothing new, and not said yet
 }
 ANDROID_IMPORT(brRegisterEventCallback, [](uint32_t callback) {
     g_eventCallback = callback;
@@ -64,10 +71,17 @@ ANDROID_IMPORT(brUpdate, []() {
     if (g_status != LoggedInAnonymouslyOffline && g_eventCallback != 0)
     {
         g_status = g_status == LoggedOut ? LoggingInAnonymously : LoggedInAnonymouslyOffline;
+        if (g_status == LoggedInAnonymouslyOffline)
+            g_downloads++; // the library looked for new content by itself then
         android::Call(g_eventCallback, { ConnectionStatusChanged, 0 });
     }
     if (g_eventCallback != 0 && std::exchange(g_catalogueAsked, false))
         android::Call(g_eventCallback, { CatalogueReceived, 0 });
+    if (g_eventCallback != 0 && g_downloads > 0)
+    {
+        g_downloads--;
+        android::Call(g_eventCallback, { ContentDownloaded, 0 });
+    }
     if (const uint32_t closed = std::exchange(g_pageClosed, 0))
         android::Call(closed, { PageCancelled });
     return 0;
@@ -105,6 +119,9 @@ OFFLINE(brContentGetFailedManifestName)
 OFFLINE(brContentClearFailedManifestName)
 OFFLINE(brContentRetryFailedContent)
 OFFLINE(brReadContentKeyFromLicenseQuery)
+OFFLINE(brGetDefaultContentManifestItemFilter)
+OFFLINE(brContentGetCachedUserResourceData)
+ACCEPTED(brContentIsNewBackgroundDownloadedContentAvailable)
 
 // Friends and Facebook
 OFFLINE(brEnableFacebook)
@@ -145,6 +162,19 @@ ANDROID_IMPORT(brGetTaskStatus, [](int16_t task, uint32_t* status) {
 ANDROID_IMPORT(brGetTaskErrorCode, [](int16_t, uint32_t* code) {
     *code = 0; // the game's "other error"
     return 0;
+})
+ANDROID_IMPORT(brIsTaskComplete, [](int16_t) { return 1; })
+ANDROID_IMPORT(brContentStartBackgroundDownload, []() {
+    g_downloads++;
+    return Done;
+})
+ANDROID_IMPORT(brGetServerTime, [](uint32_t, uint32_t* time) {
+    *time = uint32_t(std::chrono::system_clock::to_time_t(std::chrono::system_clock::now()));
+    return Done;
+})
+ANDROID_IMPORT(brGetMailboxMessages, [](uint32_t, uint32_t, uint32_t* count) {
+    *count = 0;
+    return Done;
 })
 
 // The saves: the game has no other place for them.

@@ -1,0 +1,71 @@
+// Skylanders Lost Islands' own side of the Android host (runtime/android_guest/android_game.h).
+#include "android_game.h"
+#include "guest.h"
+#include "input.h"
+#include "jni.h"
+#include "ndk.h"
+#include "window.h"
+#include <bit>
+#include <string>
+
+namespace android::game
+{
+    const char* const Id = "lostislands";
+    const char* const Title = "Skylanders Lost Islands";
+    const char* const Package = "com.activision.skylanders.lostislands";
+    const char* const ActivityClass = "com/vvisions/Ignition/IgnitionNativeActivity";
+    const char* const GameLanguages[] = { "en", "fr", "de", "es", "it" };
+    const std::span<const char* const> Languages = GameLanguages;
+
+    void Prepare()
+    {
+        auto text = [](const char* value) {
+            return [value](uint32_t, VarArgs&) -> uint64_t { return jni::NewString(value); };
+        };
+        auto number = [](uint64_t value) { return [value](uint32_t, VarArgs&) { return value; }; };
+        int width = 0, height = 0;
+        WindowSize(width, height);
+        const std::string activity = std::string(ActivityClass) + ".";
+        jni::Answer(activity + "getIntent()Landroid/content/Intent;",
+            [](uint32_t, VarArgs&) -> uint64_t { return jni::NewObject("android/content/Intent"); });
+        jni::Answer(activity + "getExternalStorageDirectory()Ljava/lang/String;", text("/sdcard"));
+        jni::Answer(activity + "getBundleId()Ljava/lang/String;", text(Package));
+        jni::Answer(activity + "getBuiltObb()Z", number(1));
+        jni::Answer(activity + "getVersion()I", number(2551671));
+        jni::Answer(activity + "getScreenWidth()I", number(uint64_t(width)));
+        jni::Answer(activity + "getScreenHeight()I", number(uint64_t(height)));
+        jni::Answer(activity + "getTotalMemory()J", number(2048ull << 20));
+        jni::Answer(activity + "getDeviceDevice()Ljava/lang/String;", text("arkeyan"));
+        jni::Answer(activity + "usingGooglePlayStore()Z", number(0));
+        jni::Answer(activity + "googlePlayIsAvailable(Z)Z", number(0));
+        jni::Answer(activity + "getPublicKey()Ljava/lang/String;", text(""));
+        jni::Answer(activity + "getVersionString()Ljava/lang/String;", text("2.0.2"));
+        jni::Answer(activity + "getOsVersion()Ljava/lang/String;", text("4.4.2"));
+        jni::Answer(activity + "getVolume()F", number(std::bit_cast<uint32_t>(1.0f)));
+        jni::Answer(activity + "cancelAllNotifications(II)V", number(0));
+        jni::Answer(activity + "scheduleLocalNotification(IIIIIIILjava/lang/String;Ljava/lang/String;)V", number(0));
+        jni::Answer("android/content/Intent.getStringExtra(Ljava/lang/String;)Ljava/lang/String;", number(0));
+        jni::Answer(activity + "showReportBox(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)I", number(0));
+        // The start waits for it, and sends it to the publisher's library: the same for everyone, no real address.
+        jni::Answer(activity + "getFakeMAC()Ljava/lang/String;", text("02:00:00:00:00:00"));
+        const std::string input = "com/vvisions/Ignition/AndroidKeyboardInterface.";
+        jni::Answer(input + "openKeyboard(I)V", [](uint32_t, VarArgs&) -> uint64_t {
+            keyboard::Open();
+            return 0;
+        });
+        jni::Answer(input + "closeKeyboard()V", [](uint32_t, VarArgs&) -> uint64_t {
+            keyboard::Close();
+            return 0;
+        });
+        jni::Answer(input + "clearKeyboardText()V", [](uint32_t, VarArgs&) -> uint64_t {
+            keyboard::Clear();
+            return 0;
+        });
+        jni::Answer(
+            input + "isKeyboardOpen()Z", [](uint32_t, VarArgs&) -> uint64_t { return keyboard::IsOpen() ? 1 : 0; });
+        jni::Answer(input + "getKeyboardText()Ljava/lang/String;",
+            [](uint32_t, VarArgs&) -> uint64_t { return jni::NewString(keyboard::Text()); });
+        jni::Answer(input + "setKeyboardTraits(I)V", number(0)); // which keys a phone shows
+        jni::Answer(activity + "getLanguage()Ljava/lang/String;", text(Language().c_str()));
+    }
+}

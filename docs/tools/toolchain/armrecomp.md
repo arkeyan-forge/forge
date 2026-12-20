@@ -45,7 +45,8 @@ functions get addresses just below the base, which the code can store and call l
 ## Finding the functions
 The starts are the exported symbols, the relocated pointers into code, `.init_array` and the unwind index
 (`.ARM.exidx`), then, until nothing new turns up: the targets of `bl` and of branches out of a function, addresses made
-from the GOT's or from pc, and code after a function's last instruction that opens with `push {..., lr}`. Each function's
+from the GOT's or from pc when what is there reads as code (a constant can fall among others by chance), and code after a
+function's last instruction that opens with `push {..., lr}`. Each function's
 control flow is followed from its start, so the constants between functions are never read as code. A start that is only
 a label splits a function in two; the first part then jumps to the second, with the same result.
 

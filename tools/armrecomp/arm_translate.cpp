@@ -147,6 +147,13 @@ namespace armrecomp
         }
     }
 
+    // A constant that is no address may still fall in the code, among other constants.
+    bool Translator::ReadsAsCode(const Function& function) const
+    {
+        return std::all_of(function.reached.begin(), function.reached.end(),
+            [this](uint32_t pc) { return Writer::Known(m_image.Word(pc)); });
+    }
+
     void Translator::Analyze()
     {
         std::set<uint32_t> starts = m_image.pointers;
@@ -177,7 +184,11 @@ namespace armrecomp
                         if (m_image.IsCode(target) && (flow.call || target < begin || target >= function.end))
                             found.insert(target);
                 }
-                FindPointers(function, found);
+                std::set<uint32_t> guessed;
+                FindPointers(function, guessed);
+                for (const uint32_t start : guessed)
+                    if (!starts.contains(start) && ReadsAsCode(Scan(start, endOf(start))))
+                        found.insert(start);
                 m_functions[begin] = std::move(function);
             }
             work.clear();

@@ -4,6 +4,7 @@
 #include "host/art/etc1.h"
 #include "files.h"
 #include "guest.h"
+#include "input.h"
 #include "jni.h"
 #include "ndk.h"
 #include "opensl.h"
@@ -279,6 +280,48 @@ namespace
         CHECK(int32_t(Invoke(imp_AInputQueue_getEvent, { 0, event })) < 0);
     }
 
+    void TestPinch()
+    {
+        auto apart = [](const InputEvent& event) { return event.pointers[1].x - event.pointers[0].x; };
+        CHECK(Pinch(640, 360, 0, 1280, 720).empty());
+        for (const float clicks : { 1.0f, -1.0f, 50.0f, -50.0f })
+        {
+            const auto events = Pinch(640, 360, clicks, 1280, 720);
+            CHECK(events.size() > 5);
+            // One finger down, the second, both moving, the second up, the first up (AMOTION_EVENT_ACTION_*).
+            CHECK(events[0].action == 0 && events[0].pointerCount == 1);
+            CHECK(events[1].action == (5 | 1 << 8) && events[1].pointerCount == 2);
+            CHECK(events[2].action == 2 && events[2].pointerCount == 2);
+            CHECK(events[events.size() - 2].action == (6 | 1 << 8) && events[events.size() - 2].pointerCount == 2);
+            CHECK(events.back().action == 1 && events.back().pointerCount == 1);
+            CHECK(events[1].pointers[0].id == 0 && events[1].pointers[1].id == 1);
+            CHECK((apart(events[events.size() - 2]) > apart(events[1])) == (clicks > 0));
+            for (const InputEvent& event : events)
+                for (uint32_t i = 0; i < event.pointerCount; i++)
+                    CHECK(event.pointers[i].x >= 0 && event.pointers[i].x < 1280 && event.pointers[i].y == 360);
+        }
+        for (const InputEvent& event : Pinch(0, 719, 3, 1280, 720)) // at the edge: both fingers stay on the surface
+            for (uint32_t i = 0; i < event.pointerCount; i++)
+                CHECK(event.pointers[i].x >= 0 && event.pointers[i].x < 1280);
+    }
+
+    void TestKeyboard()
+    {
+        keyboard::Type("lost");
+        CHECK(!keyboard::IsOpen() && keyboard::Text().empty());
+        keyboard::Open();
+        keyboard::Type("12");
+        keyboard::Type("\xC3\xA9"); // one character, two bytes
+        CHECK(keyboard::IsOpen() && keyboard::Text() == "12\xC3\xA9");
+        keyboard::Erase();
+        CHECK(keyboard::Text() == "12");
+        keyboard::Close();
+        CHECK(!keyboard::IsOpen() && keyboard::Text() == "12"); // the game reads it after
+        keyboard::Clear();
+        keyboard::Erase();
+        CHECK(keyboard::Text().empty());
+    }
+
     // Expected colours worked out by hand from the format's description.
     void TestEtc1()
     {
@@ -417,6 +460,8 @@ int main(int argc, char** argv)
     TestThreads();
     TestJava();
     TestLooper();
+    TestPinch();
+    TestKeyboard();
     TestEtc1();
     TestSound();
     TestFit();
