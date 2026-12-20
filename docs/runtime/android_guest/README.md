@@ -68,7 +68,8 @@ game back for each finished buffer, where FMOD mixes the next. Without a sound d
 ## Settings
 The launcher's settings file (`ARKEYAN_SETTINGS`, `host/launcher_config.h`) is read at the start (`ReadSettings` in
 `launch.cpp`): `[<game>.video] fullscreen`, `[<game>.audio] volume` (0 to 100) and `[<game>] language`, one of the game's
-`Languages`, else English; `ARKEYAN_LANGUAGE` wins. F11 and Alt+Enter change fullscreen for the run.
+`Languages`, else English; `ARKEYAN_LANGUAGE` wins. `[<game>.video] fps_limit` (30, or 60) is `FrameRate()` in `ndk.h`:
+only Lost Islands reads it. F11 and Alt+Enter change fullscreen for the run.
 
 ## Files
 An installed game has `game-image.bin` and `game-files/` (the OBB, `assets/`) beside its program, and keeps its storage in

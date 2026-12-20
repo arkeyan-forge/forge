@@ -69,3 +69,14 @@ namespace android::game
         jni::Answer(activity + "getLanguage()Ljava/lang/String;", text(Language().c_str()));
     }
 }
+
+// BedrockInterface::getUserConnectionStatus(), as the game's scripts ask it: the shop opens its gem packs only to a
+// player signed in with the servers in reach. The library itself still knows there are none.
+ARM_FUNC(__imp__sub_106DA4AC);
+ARM_FUNC(sub_106DA4AC)
+{
+    constexpr uint32_t LoggedInAnonymously = 3, LoggedInAnonymouslyOffline = 5;
+    __imp__sub_106DA4AC(ctx, base);
+    if (ctx.r[0] == LoggedInAnonymouslyOffline)
+        ctx.r[0] = LoggedInAnonymously;
+}

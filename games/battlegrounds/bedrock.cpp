@@ -163,6 +163,7 @@ ANDROID_IMPORT(brGetTaskErrorCode, [](int16_t, uint32_t* code) {
     *code = 0; // the game's "other error"
     return 0;
 })
+ANDROID_IMPORT(brGetApplicationInstalled, []() { return 0; }) // the publisher's other games
 ANDROID_IMPORT(brIsTaskComplete, [](int16_t) { return 1; })
 ANDROID_IMPORT(brContentStartBackgroundDownload, []() {
     g_downloads++;
@@ -251,7 +252,7 @@ ANDROID_IMPORT(brGetCloudStorageFileInformation, [](const char* name, const uint
     return 0;
 })
 
-// The shop: every product is free, and given at once.
+// The shop: every product is free, and given after a moment.
 ACCEPTED(brSetInAppPurchasingReceiptVerificationBehavior)
 ACCEPTED(brSetInAppPurchaseCatalogEntryVirtualCurrencyInfo)
 ANDROID_IMPORT(brGetConnected, []() { return 1; }) // the shop stays shut without it
@@ -265,21 +266,20 @@ ANDROID_IMPORT(brGetInAppPurchasingCatalogEntryData, [](const char* id, offline:
     return 0;
 })
 ANDROID_IMPORT(brRequestInAppPurchase, [](const char* id) {
-    offline::purchases.emplace_back(id);
+    offline::purchases.Request(id, std::chrono::steady_clock::now());
     return Done;
 })
 ANDROID_IMPORT(brGetInAppPurchasingStoredCompletedPurchaseCount, [](uint32_t* count) {
-    *count = uint32_t(offline::purchases.size());
+    *count = offline::purchases.Ready(std::chrono::steady_clock::now());
     return 0;
 })
 ANDROID_IMPORT(brGetInAppPurchasingFirstCompletedStoredPurchase, [](offline::Product* product) {
-    if (offline::purchases.empty())
+    if (offline::purchases.Ready(std::chrono::steady_clock::now()) == 0)
         return 1;
-    *product = offline::MakeProduct(offline::purchases.front(), offline::Product::Purchased);
+    *product = offline::MakeProduct(offline::purchases.First(), offline::Product::Purchased);
     return 0;
 })
 ANDROID_IMPORT(brClearInAppPurchasingFirstCompletedStoredPurchase, []() {
-    if (!offline::purchases.empty())
-        offline::purchases.pop_front();
+    offline::purchases.Clear();
     return 0;
 })

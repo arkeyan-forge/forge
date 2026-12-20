@@ -42,6 +42,22 @@ int main(int argc, char** argv)
     Check(strlen(product.id) == sizeof(product.id) - 1, "a long name is cut, and ends");
     Check(strcmp(product.price, "Free") == 0 && product.status == 9, "a product is free");
 
+    // The game opens its "purchasing" window in the frame after the request, and that window waits for the answer: one
+    // already there is taken before it, and the window never closes.
+    const auto asked = std::chrono::steady_clock::time_point(std::chrono::hours(1));
+    offline::Purchases shop;
+    shop.Request("gems", asked);
+    Check(shop.Ready(asked + std::chrono::milliseconds(100)) == 0, "a purchase takes a moment");
+    Check(shop.Ready(asked + std::chrono::seconds(1)) == 1 && shop.First() == "gems", "then is there");
+    shop.Request("gold", asked + std::chrono::seconds(5));
+    Check(shop.Ready(asked + std::chrono::seconds(5)) == 1, "the next one has its own moment");
+    shop.Clear();
+    Check(shop.Ready(asked + std::chrono::seconds(5)) == 0, "given once");
+    Check(shop.Ready(asked + std::chrono::seconds(6)) == 1 && shop.First() == "gold", "in order");
+    shop.Clear();
+    shop.Clear();
+    Check(shop.Ready(asked + std::chrono::hours(1)) == 0, "and none is left");
+
     std::filesystem::remove_all(folder);
     printf("%d failure(s)\n", g_failures);
     return g_failures != 0;

@@ -25,11 +25,12 @@ namespace android
         LaunchPaths& paths, std::string& error);
 
     // What the launcher's settings hold for this game ([<game>] language, [<game>.audio] volume, [<game>.video]
-    // fullscreen). `language` is the launcher's choice for this run (ARKEYAN_LANGUAGE), empty when there is none.
+    // fullscreen and fps_limit). `language` is the launcher's choice for this run (ARKEYAN_LANGUAGE), empty when there is none.
     struct Settings
     {
         int volume = 100; // percent
         bool fullscreen = false;
+        int frameRate = 30; // or 60
         std::string language = "en"; // one of the game's
     };
     Settings ReadSettings(const std::map<std::string, std::map<std::string, std::string>>& config,

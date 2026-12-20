@@ -70,15 +70,23 @@ int main(int argc, char** argv)
     const char* const languages[] = { "en", "fr" };
     std::map<std::string, std::map<std::string, std::string>> config;
     android::Settings settings = android::ReadSettings(config, "synthetic", "", languages);
-    Expect(settings.volume == 100 && !settings.fullscreen && settings.language == "en", "no settings");
+    Expect(settings.volume == 100 && !settings.fullscreen && settings.language == "en" && settings.frameRate == 30,
+        "no settings");
     config["synthetic"]["language"] = "fr";
     config["synthetic.audio"]["volume"] = "30";
     config["synthetic.video"]["fullscreen"] = "1";
+    config["synthetic.video"]["fps_limit"] = "60";
     config["other.audio"]["volume"] = "10";
     settings = android::ReadSettings(config, "synthetic", "", languages);
-    Expect(settings.volume == 30 && settings.fullscreen && settings.language == "fr", "the game's settings");
+    Expect(settings.volume == 30 && settings.fullscreen && settings.language == "fr" && settings.frameRate == 60,
+        "the game's settings");
     Expect(android::ReadSettings(config, "synthetic", "en", languages).language == "en", "this run's language first");
     Expect(android::ReadSettings(config, "synthetic", "nl", languages).language == "en", "a language it lacks");
+    for (const char* wrong : { "", "0", "45", "120", "display" })
+    {
+        config["synthetic.video"]["fps_limit"] = wrong;
+        Expect(android::ReadSettings(config, "synthetic", "", languages).frameRate == 30, "a rate it does not offer");
+    }
     for (const char* wrong : { "", "101", "-1", "30%", "loud" })
     {
         config["synthetic.audio"]["volume"] = wrong;
