@@ -281,6 +281,13 @@ namespace
 namespace android
 {
     uint64_t FrameCount() { return g_frames; }
+    void PaceFrame(uint32_t framesPerSecond)
+    {
+        static uint64_t due = 0;
+        const uint64_t now = SDL_GetTicksNS();
+        due = NextFrame(due, now, SDL_NS_PER_SECOND / framesPerSecond);
+        SDL_DelayPrecise(due - now);
+    }
     void WindowSize(int& width, int& height)
     {
         width = g_width;

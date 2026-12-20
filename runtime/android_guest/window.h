@@ -30,6 +30,14 @@ namespace android
 
     uint64_t FrameCount(); // eglSwapBuffers' calls
 
+    // When the frame after the one due at `due` is: a step later, or now for a late one, which is not caught up.
+    constexpr uint64_t NextFrame(uint64_t due, uint64_t now, uint64_t step)
+    {
+        return due + step > now ? due + step : now;
+    }
+    // Waits for the next frame's time. For a game's loop in place of its own limit, on the one thread that runs it.
+    void PaceFrame(uint32_t framesPerSecond);
+
     // gles.cpp: finds the driver's functions, with the context current.
     void LoadGl(bool desktop);
     // gles.cpp: the picture, which is the game's framebuffer 0, and its copy to the window's.

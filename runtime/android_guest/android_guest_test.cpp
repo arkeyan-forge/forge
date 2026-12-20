@@ -425,6 +425,14 @@ namespace
     }
 
     // The picture in a window of other proportions: whole, centred, never stretched.
+    void TestNextFrame()
+    {
+        CHECK(NextFrame(100, 103, 16) == 116); // early: waits for its time, which does not drift
+        CHECK(NextFrame(100, 116, 16) == 116);
+        CHECK(NextFrame(100, 150, 16) == 150); // late: at once, and the next ones are not rushed
+        CHECK(NextFrame(0, 5000, 16) == 5000); // the first
+    }
+
     void TestFit()
     {
         auto is = [](const Area& area, int x, int y, int width, int height) {
@@ -464,6 +472,7 @@ int main(int argc, char** argv)
     TestKeyboard();
     TestEtc1();
     TestSound();
+    TestNextFrame();
     TestFit();
     printf("%s: %d failures\n", g_failures == 0 ? "OK" : "FAILED", g_failures);
     fflush(stdout);

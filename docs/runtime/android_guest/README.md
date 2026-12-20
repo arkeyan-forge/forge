@@ -49,6 +49,8 @@ The game asks for the screen's size once, at its start. It draws a 16:9 picture 
 (`ARKEYAN_PICTURE=1280x720` sets another size), in a framebuffer that stands for number 0; each `eglSwapBuffers` copies it
 to the window, scaled, with black bars where the proportions differ. So the window can be resized and maximised at any time.
 The game has one context, which its threads make current in turn. This path does not use plume: no overlay, no upscaler.
+A game's hook replaces the wait of its own frame limit with `PaceFrame(60)`, which keeps the rate on a faster display.
+[Battlegrounds](../../../games/battlegrounds/README.md#60-fps) does.
 
 ## Mouse, controllers and keys
 The games are made for touch. Battlegrounds reads only touches and the Back key: its menus (Juice) ask the touch screen,

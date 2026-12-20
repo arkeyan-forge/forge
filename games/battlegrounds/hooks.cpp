@@ -62,3 +62,28 @@ ARM_FUNC(sub_10939A90)
     }
     __imp__sub_10939A90(ctx, base);
 }
+
+// Core::igThread::sleep(seconds): the main loop (igMain) ends a frame shorter than 1/30 s with it. The loop gives the
+// game the time that really went by, so it runs at the same speed at 60 FPS.
+ARM_FUNC(__imp__sub_1099F7B8);
+ARM_FUNC(sub_1099F7B8)
+{
+    constexpr uint32_t MainLoop = 0x106B2414;
+    if (ctx.r[14] == MainLoop)
+        android::PaceFrame(60);
+    else
+        __imp__sub_1099F7B8(ctx, base);
+}
+
+// ScriptFlow.YieldFrames(count): a script's wait, counted in frames of 1/30 s. "The next frame" (1) stays the next one.
+ARM_FUNC(__imp__sub_106FDF3C);
+ARM_FUNC(sub_106FDF3C)
+{
+    constexpr uint32_t Wait = 8, FramesLeft = 0x14; // DotNetThread's YieldObject, and its count
+    const uint32_t thread = ctx.r[1];
+    const bool starts = arm::Load<uint32_t>(base, thread + Wait) == 0;
+    __imp__sub_106FDF3C(ctx, base);
+    if (const uint32_t wait = arm::Load<uint32_t>(base, thread + Wait); starts && wait != 0)
+        if (const uint32_t left = arm::Load<uint32_t>(base, wait + FramesLeft); left != 0) // one of them just went by
+            arm::Store<uint32_t>(base, wait + FramesLeft, left * 2 + 1);
+}
