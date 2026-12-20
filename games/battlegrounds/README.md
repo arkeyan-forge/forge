@@ -13,7 +13,7 @@ the shop is free and the sound plays; macOS and Linux untried.
 |---|---|
 | `game.txt` | its name, its version and the player's files Arkeyan-Builder accepts ([Android games](../../docs/tools/arkeyan-builder.md#android-games)) |
 | `hooks.cpp` | the package, the answers to the game's Java methods (screen, language, version code), the fix to the scripts' numbering |
-| `bedrock.cpp` | the publisher's online library, answered as it is without a network |
+| `bedrock.cpp` | the publisher's online library, answered as it is without a network; [Lost Islands](../lostislands/README.md) uses it too |
 | `art.json` | its logo and background in the data file, for the launcher |
 | `offline.cpp` | what its servers kept, kept here: the saves and the purchases (`ArkeyanBattlegroundsOfflineTest`) |
 
@@ -53,6 +53,7 @@ take about two and a half minutes to compile with four jobs.
   data behind an 8-byte header. The first save comes with the first cheese; the title screen shows once there is one.
 - The shop needs `brGetConnected` to answer 1 and event 14 (the catalogue is there). Every product is free: a request
   is a finished task, then a stored purchase with status 9 that the game reads, gives and clears.
+- Event 5 (the content's download is complete) follows the sign-in and each download the game asks for, with nothing new.
 - An online page (`brDisplayUserInterface`) darkens the screen until its close callback, in the settings, is called.
 - The OBB keeps its own name: the game makes that name up from the package and the version.
 - The frames start only once FMOD is initialized: it tries again at every frame without a message.

@@ -13,8 +13,10 @@ import zipfile
 
 TARGETS = ("windows-x64", "macos-arm64", "linux-x64", "android-arm64")
 NAMES = tuple(f"skylanders-kit-{target}.zip" for target in TARGETS)
-GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "battlegrounds")
-ANDROID_GAMES = GAMES[:-2]  # Racing and Battlegrounds are not built for Android yet
+GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "battlegrounds",
+         "lostislands")
+ARM_GAMES = ("battlegrounds", "lostislands")  # Android games: no PowerPC code, no ABI id
+ANDROID_GAMES = GAMES[:-3]  # Racing and those two are not built for Android yet
 
 
 def require(condition, message):
@@ -106,7 +108,7 @@ def inventory(path):
         require(not any(key.startswith(("ppc_config_sha256.", "ppc_policy_sha256."))
                         or key in {"ppc_context_sha256", "public_headers"} for key in metadata),
                 "legacy header metadata in format 2 kit")
-        for key in ("abi.context", *(f"abi.policy.{game}" for game in games if game != "battlegrounds")):
+        for key in ("abi.context", *(f"abi.policy.{game}" for game in games if game not in ARM_GAMES)):
             require(re.fullmatch(r"[0-9a-f]{64}", metadata.get(key, "")), "public ABI id missing or invalid")
         versions = {game: metadata.get(f"game_version.{game}", "") for game in games}
         require(all(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value) for value in versions.values()),

@@ -159,6 +159,7 @@ namespace
         CHECK(!ApplyPortable() && !HasEnv("ARKEYAN_DATA"));
         CHECK(GameFolderName("ssa") == "SSA" && GameFolderName("giants") == "Giants");
         CHECK(GameFolderName("swapforce") == "SwapForce" && Game("swapforce") == Root() / "SwapForce");
+        CHECK(GameFolderName("lostislands") == "LostIslands");
         CHECK(GameFolderName("trapteam") == "TrapTeam" && Game("trapteam") == Root() / "TrapTeam");
         CHECK(GameFolderName("superchargers") == "SuperChargers");
     }

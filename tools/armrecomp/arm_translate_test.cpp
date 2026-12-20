@@ -1,6 +1,7 @@
 // The ARM translator, run on invented code: each sample of arm_samples.inc must end in the state an ARM processor ends
 // in, and a small library (sample_library.s) must load, translate, compile and run.
 #include "arm_samples.h"
+#include "arm_translate.h"
 #include "arm_recomp_shared.h"
 #include "elf_image.h"
 #include "sample_state.h"
@@ -132,6 +133,34 @@ namespace
         Expect(trapped, "a call to no function");
     }
 
+    // A constant may be a place in the code by chance, seen from the GOT: what is there must read as code.
+    void TestGuessedFunctions()
+    {
+        constexpr uint32_t words[] = {
+            0xE59F3004, // 1000: ldr r3, 100C
+            0xE59F2004, // 1004: ldr r2, 1010
+            0xE12FFF1E, // 1008: bx lr
+            0x00001014, // 100C: not a function's address
+            0x0000101C, // 1010: one
+            0x00000000,
+            0xFFFEFFFF, // 1014: constants, the second no instruction
+            0xE3A00001, // 101C: mov r0, #1
+            0xE12FFF1E, // 1020: bx lr
+        };
+        armrecomp::Image image;
+        image.base = 0x1000;
+        image.bytes.resize(sizeof words);
+        memcpy(image.bytes.data(), words, sizeof words);
+        image.code = { { 0x1000, 0x1000 + sizeof words } };
+        image.functions = { { 0x1000, "" } };
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        for (const auto& [address, function] : translator.Functions())
+            translator.Translate(function);
+        Expect(translator.Functions().contains(0x101C), "a function only a constant leads to");
+        Expect(!translator.Functions().contains(0x1014) && translator.Problems().empty(), "constants are not code");
+    }
+
     void TestBadLibraries()
     {
         auto refused = [](std::vector<uint8_t> bytes, uint32_t base = g_armLayout.imageBase) {
@@ -186,6 +215,7 @@ int main()
 {
     TestSamples();
     TestLibrary();
+    TestGuessedFunctions();
     TestBadLibraries();
     printf(g_failures == 0 ? "OK\n" : "%d failures\n", g_failures);
     return g_failures == 0 ? 0 : 1;

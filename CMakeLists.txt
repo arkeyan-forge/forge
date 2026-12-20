@@ -263,7 +263,8 @@ endif()
 # The Android host (docs/runtime/android_guest/): an Android game's own ARM library, translated by tools/armrecomp.
 set(ARKEYAN_ANDROID_GUEST_SOURCES runtime/android_guest/guest.cpp runtime/android_guest/libc.cpp
     runtime/android_guest/threads.cpp runtime/android_guest/files.cpp runtime/android_guest/jni.cpp
-    runtime/android_guest/ndk.cpp runtime/host/art/etc1.cpp runtime/android_guest/opensl.cpp)
+    runtime/android_guest/ndk.cpp runtime/android_guest/input.cpp runtime/host/art/etc1.cpp
+    runtime/android_guest/opensl.cpp)
 function(arkeyan_android_guest target)
     target_include_directories(${target} PRIVATE runtime runtime/android_guest)
     target_include_directories(${target} SYSTEM PRIVATE tools/armrecomp)
@@ -289,28 +290,37 @@ if(TARGET ArkeyanArmRecompSampleCode)
     set_tests_properties(ArkeyanAndroidGuestTest PROPERTIES TIMEOUT 120)
 endif()
 
-# Battlegrounds (games/battlegrounds/README.md), built when its translation is given; not one of ARKEYAN_GAME's yet.
-set(ARKEYAN_BATTLEGROUNDS_ARM_DIR "" CACHE PATH "ArkeyanArmRecomp output of Battlegrounds (private/battlegrounds/arm)")
+# The Android games (games/<id>/README.md), each built when its translation is given; not among ARKEYAN_GAME's yet.
 add_executable(ArkeyanBattlegroundsOfflineTest games/battlegrounds/offline_test.cpp games/battlegrounds/offline.cpp)
 target_include_directories(ArkeyanBattlegroundsOfflineTest PRIVATE runtime)
 target_link_libraries(ArkeyanBattlegroundsOfflineTest PRIVATE ArkeyanHostFiles)
 arkeyan_add_tests(ArkeyanBattlegroundsOfflineTest)
-if(ARKEYAN_BATTLEGROUNDS_ARM_DIR)
-    file(GLOB ARKEYAN_ARM_SOURCES CONFIGURE_DEPENDS ${ARKEYAN_BATTLEGROUNDS_ARM_DIR}/arm_recomp.*.cpp)
-    add_library(ArkeyanBattlegroundsCode STATIC ${ARKEYAN_ARM_SOURCES} ${ARKEYAN_BATTLEGROUNDS_ARM_DIR}/arm_func_mapping.cpp)
-    target_include_directories(ArkeyanBattlegroundsCode PRIVATE ${ARKEYAN_BATTLEGROUNDS_ARM_DIR} tools/armrecomp)
-    target_compile_options(ArkeyanBattlegroundsCode PRIVATE -ffp-contract=off -fno-strict-aliasing -w)
-    add_executable(ArkeyanBattlegrounds runtime/android_guest/main.cpp runtime/android_guest/window.cpp
+function(arkeyan_android_game target id)
+    string(TOUPPER ARKEYAN_${id}_ARM_DIR dir)
+    set(${dir} "" CACHE PATH "ArkeyanArmRecomp output of ${id} (private/${id}/arm)")
+    if(NOT ${dir})
+        return()
+    endif()
+    file(GLOB translated CONFIGURE_DEPENDS ${${dir}}/arm_recomp.*.cpp)
+    add_library(${target}Code STATIC ${translated} ${${dir}}/arm_func_mapping.cpp)
+    target_include_directories(${target}Code PRIVATE ${${dir}} tools/armrecomp)
+    target_compile_options(${target}Code PRIVATE -ffp-contract=off -fno-strict-aliasing -w)
+    add_executable(${target} runtime/android_guest/main.cpp runtime/android_guest/window.cpp
         runtime/android_guest/gles.cpp runtime/android_guest/launch.cpp runtime/android_guest/sound.cpp
         runtime/host/launcher_config.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES}
-        games/battlegrounds/hooks.cpp games/battlegrounds/bedrock.cpp games/battlegrounds/offline.cpp)
-    target_link_libraries(ArkeyanBattlegrounds PRIVATE ArkeyanBattlegroundsCode SDL3::SDL3-static)
-    target_compile_definitions(ArkeyanBattlegrounds PRIVATE SDL_USE_BUILTIN_OPENGL_DEFINITIONS) # no system GLES headers
-    arkeyan_android_guest(ArkeyanBattlegrounds)
+        games/${id}/hooks.cpp games/battlegrounds/bedrock.cpp games/battlegrounds/offline.cpp)
+    target_link_libraries(${target} PRIVATE ${target}Code SDL3::SDL3-static)
+    target_compile_definitions(${target} PRIVATE SDL_USE_BUILTIN_OPENGL_DEFINITIONS) # no system GLES headers
+    arkeyan_android_guest(${target})
     if(ARKEYAN_KIT_BUILD)
-        arkeyan_installed_name(ArkeyanBattlegrounds battlegrounds)
+        arkeyan_installed_name(${target} ${id})
+        if(APPLE) # the plist reads it in this folder's scope
+            set(ARKEYAN_MACOS_MINIMUM ${ARKEYAN_MACOS_MINIMUM} PARENT_SCOPE)
+        endif()
     endif()
-endif()
+endfunction()
+arkeyan_android_game(ArkeyanBattlegrounds battlegrounds)
+arkeyan_android_game(ArkeyanLostIslands lostislands)
 
 add_library(ArkeyanNetplay STATIC runtime/netplay/clock.cpp runtime/netplay/delivery.cpp runtime/netplay/events.cpp runtime/netplay/inputs.cpp
     runtime/netplay/state_hash.cpp runtime/netplay/scheduler.cpp runtime/netplay/trace.cpp)

@@ -372,7 +372,8 @@ When a portal is listed but cannot be opened, the game logs `[portal] hid: Linux
 
 ## Android games
 
-`platform=android` in `game.txt` is a game for Android ([Battlegrounds](../../games/battlegrounds/README.md)). `--iso` then
+`platform=android` in `game.txt` is a game for Android ([Battlegrounds](../../games/battlegrounds/README.md),
+[Lost Islands](../../games/lostislands/README.md)). `--iso` then
 takes an `.xapk` (a zip of the APK and its OBB) or the `.apk` with the `.obb` beside it, under the name `obb=` gives.
 
 | Key | What |
@@ -388,14 +389,14 @@ C++ to `arkeyan-work/ppc/`; the common compile and link steps then use `commands
 the program. Both steps have stamps, and a missing or cut file is made again. There are no shader, movie, code-layout,
 menu music, picture or HD texture steps. `ArkeyanAndroidPackageTest` covers the packages with invented archives.
 
-`make_kit.sh` builds the host (`ArkeyanBattlegrounds`) in `arm-runtime/` against an empty `arm_func_mapping.cpp`: nothing
-of the game is needed to make the kit. Format 2 has no `abi.policy.battlegrounds`. The Android kit does not have it yet.
+`make_kit.sh` builds each host (`ArkeyanBattlegrounds`, `ArkeyanLostIslands`) in `arm-runtime/` against an empty `arm_func_mapping.cpp`: nothing
+of the game is needed to make the kit. Format 2 has no `abi.policy.<id>` for them. The Android kit does not have them yet.
 
 ## Making a kit
 
     tools/make_kit.sh [windows] [macos] [linux]
 
-Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers imaginators racing battlegrounds`). Needs the submodules,
+Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers imaginators racing battlegrounds lostislands`). Needs the submodules,
 `private/<id>/ppc/ppc_config.h` and `ppc_context.h` of every game (SSA: `tools/prepare_game.sh <disc>`; the Alchemy games:
 Arkeyan-Builder's output or XenonRecomp on `games/<id>/config/`; the runtime is compiled against these two headers, no game code; `ppc_context.h` must be the same
 for every game; Racing also needs `ppc_recomp_shared.h` and `ppc_module_link.h`), `games/<id>/game.txt` whose hashes `games/<id>/info.cpp` accepts, and for Windows llvm-mingw 20260922

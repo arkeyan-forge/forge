@@ -1,7 +1,8 @@
-// The window, EGL and the mouse. The game's one EGL context is the window's.
+// The window, EGL, the mouse and the keyboard. The game's one EGL context is the window's.
 #include "window.h"
 #include "guest.h"
 #include "host/env.h"
+#include "input.h"
 #include "ndk.h"
 #include <SDL3/SDL.h>
 #define SDL_MAIN_HANDLED
@@ -11,8 +12,11 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <deque>
+#include <mutex>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace android;
@@ -93,25 +97,84 @@ namespace
         event.pointers[0] = { 0, x, y };
         PushInput(event);
     }
-    // The left button is a finger. It starts on the picture, not on the black bars.
-    void PushMouse(int32_t action, float x, float y)
+    // A point of the window as parts of the picture: 0 to 1 on it, outside on the black bars. False in an empty window.
+    bool OnPicture(float& x, float& y)
     {
-        static bool pressed = false;
         int width = 0, height = 0;
         SDL_GetWindowSize(g_window, &width, &height);
         const Area area = Fit(g_width, g_height, width, height);
         if (area.width <= 0 || area.height <= 0)
-            return;
+            return false;
         x = (x - float(area.x)) / float(area.width);
         y = (y - float(area.y)) / float(area.height);
+        return true;
+    }
+
+    // The wheel's turns since the last pinch, and what is left of that one: a game reads its fingers once a frame.
+    std::mutex g_wheelMutex;
+    float g_wheel;
+    SDL_FPoint g_wheelAt;
+    std::deque<InputEvent> g_pinch;
+    void TurnWheel(float clicks, float x, float y)
+    {
+        if (!OnPicture(x, y))
+            return;
+        std::lock_guard lock(g_wheelMutex);
+        g_wheel += clicks;
+        g_wheelAt = { std::clamp(x, 0.0f, 1.0f) * float(g_width - 1), std::clamp(y, 0.0f, 1.0f) * float(g_height - 1) };
+    }
+    void PlayPinch()
+    {
+        std::lock_guard lock(g_wheelMutex);
+        if (g_pinch.empty())
+        {
+            const auto events = Pinch(g_wheelAt.x, g_wheelAt.y, std::exchange(g_wheel, 0.0f), g_width, g_height);
+            g_pinch.assign(events.begin(), events.end());
+        }
+        if (g_pinch.empty())
+            return;
+        PushInput(g_pinch.front());
+        g_pinch.pop_front();
+    }
+    bool Pinching()
+    {
+        std::lock_guard lock(g_wheelMutex);
+        return !g_pinch.empty() || g_wheel != 0;
+    }
+
+    // The left button is a finger. It starts on the picture, not on the black bars, and never while the pinch has its two.
+    bool g_pressed;
+    void PushMouse(int32_t action, float x, float y)
+    {
+        if (!OnPicture(x, y))
+            return;
         if (action == Down)
-            pressed = x >= 0 && x < 1 && y >= 0 && y < 1;
-        if (!pressed)
+            g_pressed = x >= 0 && x < 1 && y >= 0 && y < 1 && !Pinching();
+        if (!g_pressed)
             return;
         if (action == Up)
-            pressed = false;
+            g_pressed = false;
         PushTouch(
             action, std::clamp(x, 0.0f, 1.0f) * float(g_width - 1), std::clamp(y, 0.0f, 1.0f) * float(g_height - 1));
+    }
+
+    // ARKEYAN_TYPE="<frame>:<text> ...": typed into the game's open keyboard, then Enter.
+    void PlayTyping(uint64_t frame)
+    {
+        static const std::string script = [] {
+            const char* text = arkeyanenv::Get("ARKEYAN_TYPE");
+            return std::string(text != nullptr ? text : "");
+        }();
+        if (script.empty())
+            return;
+        std::istringstream words(script);
+        for (std::string word; words >> word;)
+            if (const size_t colon = word.find(':');
+                colon != std::string::npos && strtoull(word.c_str(), nullptr, 10) == frame)
+            {
+                keyboard::Type(std::string_view(word).substr(colon + 1));
+                keyboard::Close();
+            }
     }
 
     // ARKEYAN_TOUCHES="<frame>:<x>,<y>[-<x>,<y>] ...": a tap of six frames there, or a slide to the second point.
@@ -220,6 +283,8 @@ namespace android
 
     bool PumpWindow()
     {
+        if (const bool open = keyboard::IsOpen(); open != SDL_TextInputActive(g_window))
+            open ? SDL_StartTextInput(g_window) : SDL_StopTextInput(g_window);
         SDL_Event event;
         while (SDL_PollEvent(&event))
             switch (event.type)
@@ -229,6 +294,10 @@ namespace android
                 if (!event.key.repeat && (event.key.key == SDLK_F11 ||
                                              (event.key.key == SDLK_RETURN && (event.key.mod & SDL_KMOD_ALT) != 0)))
                     SDL_SetWindowFullscreen(g_window, (SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN) == 0);
+                else if (event.key.key == SDLK_BACKSPACE)
+                    keyboard::Erase();
+                else if (event.key.key == SDLK_RETURN || event.key.key == SDLK_KP_ENTER || event.key.key == SDLK_ESCAPE)
+                    keyboard::Close();
                 break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
             case SDL_EVENT_MOUSE_BUTTON_UP:
@@ -239,6 +308,11 @@ namespace android
                 if ((event.motion.state & SDL_BUTTON_LMASK) != 0)
                     PushMouse(Move, event.motion.x, event.motion.y);
                 break;
+            case SDL_EVENT_MOUSE_WHEEL:
+                if (!g_pressed)
+                    TurnWheel(event.wheel.y, event.wheel.mouse_x, event.wheel.mouse_y);
+                break;
+            case SDL_EVENT_TEXT_INPUT: keyboard::Type(event.text.text); break;
             default: break;
             }
         return true;
@@ -296,6 +370,8 @@ ANDROID_IMPORT(eglSwapBuffers, []() {
         Log("the first frame");
     DumpFrame(frame);
     PlayTouches(frame);
+    PlayTyping(frame);
+    PlayPinch();
     ShowPicture(g_windowWidth, g_windowHeight);
     return SDL_GL_SwapWindow(g_window) ? 1 : 0;
 })

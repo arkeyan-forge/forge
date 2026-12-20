@@ -114,13 +114,18 @@ class KitCommandsTest(unittest.TestCase):
                              "-shared\n-Wl,-soname,libgame.so\n${KIT}/lib/synthetic/runtime/runtime_main.cpp.o\n"
                              "-o\n${OUT}\n${OBJECTS}\n${KIT}/lib/libShared.a\n-latomic\n-lm\n")
 
-    def test_arm_game(self):
+    def test_arm_games(self):
+        for target in ("ArkeyanBattlegrounds", "ArkeyanLostIslands"):
+            with self.subTest(target=target):
+                self.arm_game(target)
+
+    def arm_game(self, target):
         with tempfile.TemporaryDirectory(prefix="kit-recipes-") as temp:
             folder = pathlib.Path(temp)
             build, stub, kit = folder / "build", folder / "stub", folder / "kit"
             for path in (build, stub):
                 path.mkdir()
-            target, archive = "ArkeyanBattlegrounds", "libArkeyanBattlegroundsCode.a"
+            archive = "lib" + target + "Code.a"
             obj = "CMakeFiles/" + target + ".dir/main.cpp.o"
             compile_command = ["/tool/clang++", "-I" + str(stub), "-I" + str(ROOT / "tools/armrecomp"), "-O2",
                                "-o", "mapping.o", "-c", str(stub / "arm_func_mapping.cpp")]
@@ -130,7 +135,7 @@ class KitCommandsTest(unittest.TestCase):
                 "rule link", "  command = " + shlex.join(link_command),
                 "rule ready", "  command = unused",
                 "build mapping.o: compile", "build " + archive + ": ready mapping.o", "build " + obj + ": ready",
-                "build ArkeyanBattlegroundsCode: phony " + archive,
+                "build " + target + "Code: phony " + archive,
                 "build " + target + ": link " + archive + " " + obj]) + "\n")
             (build / obj).parent.mkdir(parents=True)
             (build / obj).write_bytes(b"synthetic host")
