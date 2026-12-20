@@ -2,6 +2,7 @@
 #include "android_game.h"
 #include "guest.h"
 #include "jni.h"
+#include "ndk.h"
 #include "window.h"
 #include <bit>
 #include <cstring>
@@ -13,6 +14,8 @@ namespace android::game
     const char* const Title = "Skylanders Battlegrounds";
     const char* const Package = "com.activision.skylanders.battlegrounds";
     const char* const ActivityClass = "com/vvisions/Ignition/IgnitionNativeActivity";
+    const char* const GameLanguages[] = { "en", "fr", "de", "es", "it" };
+    const std::span<const char* const> Languages = GameLanguages;
 
     void Prepare()
     {
@@ -33,7 +36,7 @@ namespace android::game
         jni::Answer(activity + "getScreenHeight()I", number(uint64_t(height)));
         jni::Answer(activity + "getTotalMemory()J", number(2048ull << 20));
         jni::Answer(activity + "getDeviceDevice()Ljava/lang/String;", text("arkeyan"));
-        jni::Answer(activity + "getLanguage()Ljava/lang/String;", text("en"));
+        jni::Answer(activity + "getLanguage()Ljava/lang/String;", text(Language().c_str()));
         jni::Answer(activity + "getVolume()F", number(std::bit_cast<uint32_t>(1.0f))); // the device's: all of it
     }
 }

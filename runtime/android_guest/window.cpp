@@ -167,7 +167,7 @@ namespace android
         height = g_height;
     }
 
-    void OpenWindow(const char* title, int width, int height)
+    void OpenWindow(const char* title, int width, int height, bool fullscreen)
     {
         SDL_SetMainReady();
         if (!SDL_Init(SDL_INIT_VIDEO))
@@ -176,7 +176,9 @@ namespace android
             std::_Exit(1);
         }
         // For a run nobody watches where SDL's offscreen driver has no OpenGL (Windows).
-        const SDL_WindowFlags hidden = arkeyanenv::Get("ARKEYAN_HIDDEN_WINDOW") != nullptr ? SDL_WINDOW_HIDDEN : 0;
+        const SDL_WindowFlags state = arkeyanenv::Get("ARKEYAN_HIDDEN_WINDOW") != nullptr ? SDL_WINDOW_HIDDEN
+                                      : fullscreen                                        ? SDL_WINDOW_FULLSCREEN
+                                                                                          : 0;
         bool desktop = false;
         for (const bool core : { false, true })
         {
@@ -189,8 +191,8 @@ namespace android
                 SDL_GL_CONTEXT_PROFILE_MASK, core ? SDL_GL_CONTEXT_PROFILE_CORE : SDL_GL_CONTEXT_PROFILE_ES);
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, core ? 4 : 3);
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, core ? 1 : 0);
-            g_window = SDL_CreateWindow(title, width, height,
-                SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | hidden);
+            g_window = SDL_CreateWindow(
+                title, width, height, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | state);
             g_context = g_window != nullptr ? SDL_GL_CreateContext(g_window) : nullptr;
             desktop = core;
             if (g_context != nullptr)
@@ -223,6 +225,11 @@ namespace android
             switch (event.type)
             {
             case SDL_EVENT_QUIT: return false;
+            case SDL_EVENT_KEY_DOWN:
+                if (!event.key.repeat && (event.key.key == SDLK_F11 ||
+                                             (event.key.key == SDLK_RETURN && (event.key.mod & SDL_KMOD_ALT) != 0)))
+                    SDL_SetWindowFullscreen(g_window, (SDL_GetWindowFlags(g_window) & SDL_WINDOW_FULLSCREEN) == 0);
+                break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
             case SDL_EVENT_MOUSE_BUTTON_UP:
                 if (event.button.button == SDL_BUTTON_LEFT)

@@ -66,6 +66,25 @@ int main(int argc, char** argv)
     Expect(Resolve(given, {}, paths) == 0 && paths.saves.empty() && paths.storage == root / "by-hand", "paths by hand");
     Expect(Resolve({ "image.bin" }, folder, paths) == 2, "too few arguments");
 
+    // The launcher's settings: a missing or wrong value leaves the default.
+    const char* const languages[] = { "en", "fr" };
+    std::map<std::string, std::map<std::string, std::string>> config;
+    android::Settings settings = android::ReadSettings(config, "synthetic", "", languages);
+    Expect(settings.volume == 100 && !settings.fullscreen && settings.language == "en", "no settings");
+    config["synthetic"]["language"] = "fr";
+    config["synthetic.audio"]["volume"] = "30";
+    config["synthetic.video"]["fullscreen"] = "1";
+    config["other.audio"]["volume"] = "10";
+    settings = android::ReadSettings(config, "synthetic", "", languages);
+    Expect(settings.volume == 30 && settings.fullscreen && settings.language == "fr", "the game's settings");
+    Expect(android::ReadSettings(config, "synthetic", "en", languages).language == "en", "this run's language first");
+    Expect(android::ReadSettings(config, "synthetic", "nl", languages).language == "en", "a language it lacks");
+    for (const char* wrong : { "", "101", "-1", "30%", "loud" })
+    {
+        config["synthetic.audio"]["volume"] = wrong;
+        Expect(android::ReadSettings(config, "synthetic", "", languages).volume == 100, "a wrong volume");
+    }
+
     std::ofstream(root / "file").put('f');
     SetSaves(root / "file");
     Expect(Resolve({}, folder, paths) == 1, "a saves folder that cannot be made");

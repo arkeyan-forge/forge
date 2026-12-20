@@ -43,6 +43,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/embedded_art_manifests.cpp
 set(ARKEYAN_ART_SOURCES
     ${ARKEYAN_RUNTIME_DIR}/host/art/alchemy_archive.cpp
     ${ARKEYAN_RUNTIME_DIR}/host/art/disc_languages.cpp
+    ${ARKEYAN_RUNTIME_DIR}/host/art/etc1.cpp
     ${ARKEYAN_RUNTIME_DIR}/host/art/game_art.cpp
     ${ARKEYAN_RUNTIME_DIR}/host/art/game_text.cpp
     ${ARKEYAN_RUNTIME_DIR}/host/art/lux_images.cpp

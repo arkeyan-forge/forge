@@ -100,6 +100,12 @@ namespace
 namespace android
 {
     void SetAssets(const fs::path& folder) { g_assets = folder; }
+    namespace
+    {
+        std::string g_language = "en";
+    }
+    void SetLanguage(const std::string& code) { g_language = code; }
+    const std::string& Language() { return g_language; }
     bool Finished() { return g_finished; }
     void PushInput(const InputEvent& event)
     {
@@ -176,7 +182,7 @@ ANDROID_IMPORT(AAsset_seek, [](uint32_t handle, int32_t offset, int origin) {
 ANDROID_IMPORT(AConfiguration_new, []() { return AllocateZeroed(4); })
 ANDROID_IMPORT(AConfiguration_delete, [](uint32_t configuration) { Free(configuration); })
 ANDROID_IMPORT(AConfiguration_fromAssetManager, []() {})
-ANDROID_IMPORT(AConfiguration_getLanguage, [](uint32_t, char* to) { memcpy(to, "en", 2); })
+ANDROID_IMPORT(AConfiguration_getLanguage, [](uint32_t, char* to) { memcpy(to, Language().data(), 2); })
 ANDROID_IMPORT(AConfiguration_getCountry, [](uint32_t, char* to) { memcpy(to, "US", 2); })
 
 // ---- The looper and the input queue

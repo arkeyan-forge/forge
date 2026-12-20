@@ -1,6 +1,6 @@
 // OpenGL ES 2: the game's calls go to the machine's driver. What needs care is what holds guest addresses, and what a
 // desktop driver does not know.
-#include "etc1.h"
+#include "host/art/etc1.h"
 #include "guest.h"
 #include "window.h"
 #define GL_GLEXT_PROTOTYPES 1
@@ -239,7 +239,7 @@ ANDROID_IMPORT(glCompressedTexImage2D, [](uint32_t target, int32_t level, uint32
                                            uint32_t height, int32_t, uint32_t size, const uint8_t* data) {
     std::vector<uint8_t> pixels;
     if (format == GL_ETC1_RGB8_OES && data != nullptr)
-        pixels = DecodeEtc1(data, size, width, height);
+        pixels = art::DecodeEtc1(data, size, width, height);
     if (pixels.empty())
     {
         Log("a compressed texture is not read: format %X, %ux%u, %u bytes", format, width, height, size);

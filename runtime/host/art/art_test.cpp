@@ -216,28 +216,31 @@ namespace
     // blocks apart). v6: Giants' layout [V]; v7: Swap Force's [V] (sections at 0x14, tags stored byte-swapped, TMHN
     // handles with a kind, the name a string index, a dependency); v8: Trap Team's [V], the same with every name in the
     // types and strings padded to 2 bytes; v9: SuperChargers' [V], v8's layout.
-    std::vector<uint8_t> MakeIgz(uint32_t format, uint32_t version = 6, bool linear = false)
+    std::vector<uint8_t> MakeIgz(uint32_t format, uint32_t version = 6, bool linear = false, bool little = false)
     {
         const bool tagged = version >= 7, v7 = version >= 7,
                    swapped = v7; // v8 and v9 as v7, names padded to 2 bytes
         std::vector<uint8_t> igz(0x800, 0);
-        memcpy(igz.data(), "IGZ\x01", 4);
-        PutBe32(igz, 4, version);
+        memcpy(igz.data(), little ? "\x01ZGI" : "IGZ\x01", 4);
+        auto Put32 = [little](std::vector<uint8_t>& bytes, size_t at, uint32_t value) {
+            little ? PutLe32(bytes, at, value) : PutBe32(bytes, at, value);
+        };
+        Put32(igz, 4, version);
         // Section 0 (fixups) at 0x800, section 1 (the pool) after it.
         std::vector<uint8_t> fixups(tagged ? 0 : 0x20, 0);
         if (!tagged)
-            PutBe32(fixups, 0x0C, 0x20); // the section's own header length
+            Put32(fixups, 0x0C, 0x20); // the section's own header length
         auto record = [&](uint32_t type, const char* tag, uint32_t count, const std::vector<uint8_t>& payload) {
             std::vector<uint8_t> head(tagged ? 16 : 24, 0);
             if (tagged)
             {
                 for (int i = 0; i < 4; i++)
-                    head[i] = uint8_t(tag[swapped ? 3 - i : i]); // v7 and v8 store the tag byte-swapped
-                PutBe32(head, 4, count), PutBe32(head, 8, uint32_t(16 + payload.size())), PutBe32(head, 12, 16);
+                    head[i] = uint8_t(tag[swapped && !little ? 3 - i : i]); // v7 and v8 store the tag byte-swapped
+                Put32(head, 4, count), Put32(head, 8, uint32_t(16 + payload.size())), Put32(head, 12, 16);
             }
             else
-                PutBe32(head, 0, type), PutBe32(head, 12, count), PutBe32(head, 16, uint32_t(24 + payload.size())),
-                    PutBe32(head, 20, 24);
+                Put32(head, 0, type), Put32(head, 12, count), Put32(head, 16, uint32_t(24 + payload.size())),
+                    Put32(head, 20, 24);
             fixups.insert(fixups.end(), head.begin(), head.end());
             fixups.insert(fixups.end(), payload.begin(), payload.end());
         };
@@ -247,7 +250,7 @@ namespace
         typeBytes.resize(20, 0);
         record(0, "TMET", 2, typeBytes);
         std::vector<uint8_t> ids;
-        PutBe32(ids, 0, format), PutBe32(ids, 4, 0);
+        Put32(ids, 0, format), Put32(ids, 4, 0);
         record(2, "EXID", 1, ids);
         // One object at pool 0 + 0x10: 3 * 4 + 4 (v6-v8 store the distance minus 4), v9 4 * 4.
         const bool v9 = version == 9;
@@ -256,8 +259,8 @@ namespace
         const uint32_t pixels =
             linear ? 2 * 32 * 16 : 0x200; // two rows of 32 blocks, or a tiled 32x32-block tile's first part
         std::vector<uint8_t> handles;
-        PutBe32(handles, 0, pixels | (swapped ? 0x50u << 24 : 0)),
-            PutBe32(handles, 4, 0x100); // at pool 0 + 0x100; v7: kind 0x50
+        Put32(handles, 0, pixels | (swapped ? 0x50u << 24 : 0)),
+            Put32(handles, 4, 0x100); // at pool 0 + 0x100; v7: kind 0x50
         record(0xA, swapped ? "TMHN" : "RHND", 1, handles);
         if (v7)
         {
@@ -270,12 +273,12 @@ namespace
         }
 
         std::vector<uint8_t> pool(0x100 + pixels, 0);
-        PutBe32(pool, 0x10, 1); // class igImage2
-        PutBe32(pool, 0x10 + 0x08, v7 ? 0 : 0x80); // the name: v7 string 0, else at pool 0 + 0x80
+        Put32(pool, 0x10, 1); // class igImage2
+        Put32(pool, 0x10 + 0x08, v7 ? 0 : 0x80); // the name: v7 string 0, else at pool 0 + 0x80
         const uint32_t later = v9 ? 4 : 0; // v9: igImage2's size, format and handle 4 bytes later
-        PutBe32(pool, 0x10 + 0x30 + later, 8 << 16 | 8); // 8 x 8
-        PutBe32(pool, 0x10 + 0x3C + later, 0x80000000); // external id 0
-        PutBe32(pool, 0x10 + 0x48 + later, 0); // handle 0
+        Put32(pool, 0x10 + 0x30 + later, 8 << 16 | 8); // 8 x 8
+        Put32(pool, 0x10 + 0x3C + later, 0x80000000); // external id 0
+        Put32(pool, 0x10 + 0x48 + later, 0); // handle 0
         if (!v7)
             memcpy(&pool[0x80], name, strlen(name));
         for (uint32_t by = 0; by < 2; by++)
@@ -283,13 +286,20 @@ namespace
                 Dxt5Block(&pool[0x100 + (linear ? (by * 32 + bx) * 16 : art::TiledOffset(bx, by, 32, 4))],
                     by == 0 ? To565(255, 0, 0) : To565(0, 0, 255), 255);
 
+        if (little) // a phone game's: 8 x 4 plain pixels, the top row as stored green, the others blue
+        {
+            Put32(pool, 0x10 + 0x30 + later, 4 << 16 | 8);
+            for (uint32_t i = 0; i < 32; i++)
+                Put32(pool, 0x100 + 4 * i, i < 8 ? 0xFF00FF00 : 0xFFFF0000);
+        }
+
         // Sections: tagged { id, offset, size, alignment } at 0x10, v7 { ?, offset, size, alignment } at 0x14; v6 { offset,
         // size, alignment, id } at 0x10.
         const size_t table = swapped ? 0x14 : 0x10, word = tagged ? 4 : 0;
         fixups.resize(std::max<size_t>(fixups.size(), 0x1C), 0);
-        PutBe32(igz, table + word, 0x800), PutBe32(igz, table + 4 + word, uint32_t(fixups.size()));
-        PutBe32(igz, table + 0x10 + word, uint32_t(0x800 + fixups.size())),
-            PutBe32(igz, table + 0x14 + word, uint32_t(pool.size()));
+        Put32(igz, table + word, 0x800), Put32(igz, table + 4 + word, uint32_t(fixups.size()));
+        Put32(igz, table + 0x10 + word, uint32_t(0x800 + fixups.size())),
+            Put32(igz, table + 0x14 + word, uint32_t(pool.size()));
         igz.insert(igz.end(), fixups.begin(), fixups.end());
         igz.insert(igz.end(), pool.begin(), pool.end());
         return igz;
@@ -298,13 +308,14 @@ namespace
     // An IGA archive: entry 0 stored ("plain.txt"), entry 1 one LZMA chunk ("packed.txt"), entry 2 a stored IGZ. v8:
     // Giants' layout [V]; v10: Swap Force's [V] (big-endian, 16-byte entries { ?, offset, size, mode }, chunks
     // 0x800-aligned); v11: Trap Team's [V] (name table at 0x28, 64-bit; 16-byte entries { offset, ?, size, mode }); v11
-    // big-endian: SuperChargers' [V] (the name table's position high word first; v10's entries and chunks).
+    // big-endian: SuperChargers' [V] (the name table's position high word first; v10's entries and chunks); v10
+    // little-endian: Battlegrounds' [V] (v11's layout, chunks 0x20-aligned).
     std::vector<uint8_t> MakeIga(const std::vector<uint8_t>& igz, uint32_t version = 8, bool bigEndian = false)
     {
-        const bool big = version == 10 || bigEndian;
-        const bool entriesAsV10 = version == 10 || (version == 11 && big);
+        const bool big = bigEndian;
+        const bool entriesAsV10 = version >= 10 && big;
         const uint32_t count = 3, header = version == 8 ? 0x34 : 0x38, entrySize = version == 8 ? 12 : 16;
-        const size_t align = big ? 0x800 : 0x100;
+        const size_t align = big ? 0x800 : version == 10 ? 0x20 : 0x100;
         auto Put32 = [big](std::vector<uint8_t>& bytes, size_t at, uint32_t value) {
             big ? PutBe32(bytes, at, value) : PutLe32(bytes, at, value);
         };
@@ -328,7 +339,7 @@ namespace
         }
         if (version == 8)
             Put32(archive, 0x1C, 0x100), Put32(archive, 0x20, uint32_t(table.size()));
-        else if (version == 10)
+        else if (version == 10 && big)
             Put32(archive, 0x2C, 0x100), Put32(archive, 0x30, uint32_t(table.size()));
         else if (big)
             Put32(archive, 0x28, 0), Put32(archive, 0x2C, 0x100), Put32(archive, 0x30, uint32_t(table.size()));
@@ -341,7 +352,7 @@ namespace
         auto entry = [&](uint32_t i, uint32_t offset, uint32_t size, uint32_t flags) {
             // The word that is no offset, size or mode is filled with a value that would break a reader taking it for one.
             size_t slot = header + 4 * count + entrySize * i;
-            if (version == 11 && !entriesAsV10)
+            if (version >= 10 && !entriesAsV10)
                 Put32(archive, slot, offset), Put32(archive, slot + 4, 0xFFFFFF00), Put32(archive, slot + 8, size),
                     Put32(archive, slot + 12, flags);
             else
@@ -402,6 +413,15 @@ namespace
         CHECK(good == archive->Count());
     }
 
+    void TestWithoutGlow()
+    {
+        // A white glow around two opaque texels: they stay as they are, cropped to them.
+        const art::Image glowing{ 4, 2, { 0x10FFFFFF, 0xFF592803, 0x60FFFFFF, 0xFFFFFFFF, 0, 0x60FFFFFF, 0, 0 } };
+        const art::Image cut = art::WithoutGlow(glowing);
+        CHECK(cut.width == 3 && cut.height == 1 && (cut.rgba == std::vector<uint32_t>{ 0xFF592803, 0, 0xFFFFFFFF }));
+        CHECK(art::WithoutGlow(art::Image{ 1, 1, { 0x60FFFFFF } }).rgba.empty());
+    }
+
     void TestAlchemy()
     {
         std::string text = Repeated();
@@ -454,13 +474,14 @@ namespace
         CHECK(!art::alchemy::IgzFile::Parse(std::vector<uint8_t>(0x900, 0)));
         CHECK(archive->Version() == 8 && archive->Verified() && file->Version() == 6 && file->Verified());
 
-        // Every version of the reader's tables reads its own fixture: IGA v8 [V], v10 [V], v11 [V] in both byte orders;
+        // Every version of the reader's tables reads its own fixture: IGA v8 [V], v10 [V] and v11 [V] in both byte orders;
         // IGZ v6 [V], v7 [V], v8 [V], v9 [V].
         // The [?] versions only check that the reader follows its table: the table itself is from public descriptions.
         auto versions = art::alchemy::IgaVersions();
-        CHECK(versions.size() == 4 && versions[0].version == 8 && versions[0].verified && versions[1].version == 10 &&
-              versions[1].verified && versions[2].version == 11 && versions[2].verified && !versions[2].bigEndian &&
-              versions[3].version == 11 && versions[3].verified && versions[3].bigEndian);
+        CHECK(versions.size() == 5 && versions[0].version == 8 && versions[0].verified && versions[1].version == 10 &&
+              versions[1].verified && versions[1].bigEndian && versions[2].version == 10 && versions[2].verified &&
+              !versions[2].bigEndian && versions[3].version == 11 && versions[3].verified && !versions[3].bigEndian &&
+              versions[4].version == 11 && versions[4].verified && versions[4].bigEndian);
         for (const art::alchemy::FormatVersion& igaVersion : versions)
             for (const art::alchemy::FormatVersion& igzVersion : art::alchemy::IgzVersions())
             {
@@ -507,12 +528,24 @@ namespace
             CHECK(v7->Dependencies() == std::vector<std::string>{ "textures:/JuiceStandard_Test_10.igz" });
         }
         {
+            // Battlegrounds' IGZ v7 [V]: little-endian, plain R8G8B8A8, its width in the low half.
+            auto phone = art::alchemy::IgzFile::Parse(MakeIgz(0x47257313, 7, false, true));
+            CHECK(phone && phone->Pictures().size() == 1);
+            art::Image decoded;
+            CHECK(phone && phone->Pictures().size() == 1 && phone->Pictures()[0].width == 8 &&
+                  phone->Pictures()[0].height == 4 &&
+                  phone->Pictures()[0].name == "levels/test/portraits/eruptor.png" &&
+                  art::alchemy::DecodePicture(*phone, phone->Pictures()[0], decoded) && decoded.rgba.size() == 32 &&
+                  decoded.rgba[0] == 0xFFFF0000 && decoded.rgba[31] == 0xFF00FF00);
+        }
+        {
             auto v9 = art::alchemy::IgzFile::Parse(MakeIgz(0xB9BCDC57, 9));
             CHECK(v9 && v9->Dependencies() == std::vector<std::string>{ "textures:/JuiceStandard_Test_10.igz" });
         }
 
         // The games' manifests (games/<id>/art.json, built in): a game whose manifest exists is known.
-        CHECK(art::Known("ssa") && art::Known("giants") && art::Known("swapforce") && art::Known("trapteam"));
+        CHECK(art::Known("ssa") && art::Known("giants") && art::Known("swapforce") && art::Known("trapteam") &&
+              art::Known("battlegrounds"));
 
         // A malformed archive: entry sizes and offsets past its end are refused before anything is allocated (they
         // allocated up to 4 GB, then read zeros), and a compressed entry can't claim more than its chunks can hold.
@@ -1440,6 +1473,7 @@ int main(int argc, char** argv)
     TestTiling();
     TestDxt();
     TestArgbAndL8();
+    TestWithoutGlow();
     TestAlchemy();
     if (const char* arc = getenv("TRAPTEAM_ARC"); arc != nullptr && *arc) // NOLINT(concurrency-mt-unsafe)
         TestRealIga(arc);

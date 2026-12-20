@@ -1,6 +1,8 @@
 #pragma once
 
 #include <filesystem>
+#include <map>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -21,4 +23,15 @@ namespace android
     // <image.bin> <OBB file> <assets folder> <data folder>. 0, or the process' exit code with `error`.
     int ResolveLaunchPaths(int argc, char** argv, std::string_view game, const std::filesystem::path& folder,
         LaunchPaths& paths, std::string& error);
+
+    // What the launcher's settings hold for this game ([<game>] language, [<game>.audio] volume, [<game>.video]
+    // fullscreen). `language` is the launcher's choice for this run (ARKEYAN_LANGUAGE), empty when there is none.
+    struct Settings
+    {
+        int volume = 100; // percent
+        bool fullscreen = false;
+        std::string language = "en"; // one of the game's
+    };
+    Settings ReadSettings(const std::map<std::string, std::map<std::string, std::string>>& config,
+        const std::string& game, const std::string& language, std::span<const char* const> languages);
 }

@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace android
+namespace art
 {
     // An ETC1 image (the Khronos data format specification, "ETC1 Compressed Texture Image Formats") as RGBA bytes.
     // Empty when `size` is too small for the dimensions.

@@ -9,8 +9,11 @@
 #include "jni.h"
 #include "launch.h"
 #include "ndk.h"
+#include "opensl.h"
 #include "platform/platform.h"
 #include "host/collection/datadir.h"
+#include "host/env.h"
+#include "host/launcher.h"
 #include "host/collection/save_backup.h"
 #include "window.h"
 #include <atomic>
@@ -188,7 +191,13 @@ int main(int argc, char** argv)
            "CPU implementer\t: 0x41\nCPU architecture: 7\nCPU variant\t: 0x1\nCPU part\t: 0xc08\nCPU revision\t: 0\n";
     StartProcess(paths.image);
     PlatformInstallFaultHandler(OnFault);
-    OpenWindow(game::Title, 1280, 720);
+    const char* language = arkeyanenv::Get("ARKEYAN_LANGUAGE");
+    const Settings settings = ReadSettings(
+        LoadLauncherConfig(LauncherConfigPath()), game::Id, language != nullptr ? language : "", game::Languages);
+    SetLanguage(settings.language);
+    opensl::SetVolume(float(settings.volume) / 100);
+    Log("language %s, volume %d", settings.language.c_str(), settings.volume);
+    OpenWindow(game::Title, 1280, 720, settings.fullscreen);
     // Never returns: the process ends with the activity.
     PlatformStartThread(64 << 20, RunActivity);
     const uint64_t seconds = argc > 5 ? strtoull(argv[5], nullptr, 10) : 0;

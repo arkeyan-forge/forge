@@ -263,7 +263,7 @@ endif()
 # The Android host (docs/runtime/android_guest/): an Android game's own ARM library, translated by tools/armrecomp.
 set(ARKEYAN_ANDROID_GUEST_SOURCES runtime/android_guest/guest.cpp runtime/android_guest/libc.cpp
     runtime/android_guest/threads.cpp runtime/android_guest/files.cpp runtime/android_guest/jni.cpp
-    runtime/android_guest/ndk.cpp runtime/android_guest/etc1.cpp runtime/android_guest/opensl.cpp)
+    runtime/android_guest/ndk.cpp runtime/host/art/etc1.cpp runtime/android_guest/opensl.cpp)
 function(arkeyan_android_guest target)
     target_include_directories(${target} PRIVATE runtime runtime/android_guest)
     target_include_directories(${target} SYSTEM PRIVATE tools/armrecomp)
@@ -301,7 +301,8 @@ if(ARKEYAN_BATTLEGROUNDS_ARM_DIR)
     target_include_directories(ArkeyanBattlegroundsCode PRIVATE ${ARKEYAN_BATTLEGROUNDS_ARM_DIR} tools/armrecomp)
     target_compile_options(ArkeyanBattlegroundsCode PRIVATE -ffp-contract=off -fno-strict-aliasing -w)
     add_executable(ArkeyanBattlegrounds runtime/android_guest/main.cpp runtime/android_guest/window.cpp
-        runtime/android_guest/gles.cpp runtime/android_guest/launch.cpp runtime/android_guest/sound.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES}
+        runtime/android_guest/gles.cpp runtime/android_guest/launch.cpp runtime/android_guest/sound.cpp
+        runtime/host/launcher_config.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES}
         games/battlegrounds/hooks.cpp games/battlegrounds/bedrock.cpp games/battlegrounds/offline.cpp)
     target_link_libraries(ArkeyanBattlegrounds PRIVATE ArkeyanBattlegroundsCode SDL3::SDL3-static)
     target_compile_definitions(ArkeyanBattlegrounds PRIVATE SDL_USE_BUILTIN_OPENGL_DEFINITIONS) # no system GLES headers
