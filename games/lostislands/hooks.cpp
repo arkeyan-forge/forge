@@ -4,6 +4,7 @@
 #include "input.h"
 #include "jni.h"
 #include "ndk.h"
+#include "portal.h"
 #include "window.h"
 #include <bit>
 #include <string>
@@ -79,4 +80,34 @@ ARM_FUNC(sub_106DA4AC)
     __imp__sub_106DA4AC(ctx, base);
     if (ctx.r[0] == LoggedInAnonymouslyOffline)
         ctx.r[0] = LoggedInAnonymously;
+}
+
+// The portal: the library's own functions are empty on a phone (docs/runtime/android_guest/portal.md).
+ARM_FUNC(sub_106B8148) // portalInitialize()
+{
+    android::portal::Initialize({ .driverConstructor = 0x106A8874,
+        .driverSetMemory = 0x106A6268,
+        .driverConnected = 0x106A6584,
+        .driverUpdate = 0x106A8520,
+        .driverReportOut = 0x106A79A4,
+        .driverReportIn = 0x106A6648,
+        .driverGetTag = 0x106A61FC,
+        .tagConstructor = 0x106AE3A8,
+        .tagActivate = 0x106B79B8,
+        .tagUpdate = 0x106B7B7C });
+}
+ARM_FUNC(sub_106B814C) { android::portal::Update(std::bit_cast<float>(ctx.r[0])); } // portalUpdate(float)
+ARM_FUNC(sub_106B8154) { ctx.r[0] = android::portal::Driver(); } // portalGetDriver()
+ARM_FUNC(sub_106B815C) { ctx.r[0] = android::portal::TagUpdater(ctx.r[0]); } // portalGetTagUpdater(int)
+ARM_FUNC(sub_106B8168) { ctx.r[0] = android::portal::IsConnected(); } // portalIsConnected()
+ARM_FUNC(sub_107FF3C8) { ctx.r[0] = 1; } // PortalController::get_SupportedByDevice()
+
+// PortalTag::get_SubType(): the game knows Dark Spyro and the four Legendary toys of Spyro's Adventure by variant 0 only,
+// and refuses the 0x0402 and 0x0403 they carry. None of its other Skylanders has these two.
+ARM_FUNC(__imp__sub_107FF8B8);
+ARM_FUNC(sub_107FF8B8)
+{
+    __imp__sub_107FF8B8(ctx, base);
+    if (ctx.r[0] == 0x0402 || ctx.r[0] == 0x0403)
+        ctx.r[0] = 0;
 }
