@@ -54,6 +54,7 @@ front bumper; the manifest selects the main loop explicitly. This is strong disc
 on a running game remains the final perceptual check. No game was started during this work.
 
 | Battlegrounds | its OBB's `Game.iga`, bank `sounds/MUSIC_Streaming.pak`, `MU_TitleScreen_01.wav` | FMOD FSB5/MPEG Layer II, 48 kHz stereo, 96.0 s; whole-track loop |
+| Lost Islands | its OBB's `Game.iga`, bank `sounds/Music_Streaming.pak`, `MU_Title_01.wav` (read as Battlegrounds') | FMOD FSB5, 48 kHz stereo, 91.2 s |
 
 ## Battlegrounds: MPEG in an Android package
 The entry is named `kAac`, but the bank holds MPEG-1 Layer II frames (FSB5 mode 11). `music::DecodeMpeg` gives them to
