@@ -18,10 +18,10 @@ plays its sound and takes the mouse as a finger.
 | `jni.cpp` | the Java virtual machine's two function tables; a game answers its Java methods with `jni::Answer` |
 | `window.cpp` | the window, EGL on its context, the mouse as a finger, the test hooks below |
 | `gles.cpp` | the OpenGL ES 2 calls, passed to the machine's own driver |
-| `etc1.cpp` | ETC1 textures as RGBA: desktop drivers do not read them |
+| `../host/art/etc1.cpp` | ETC1 textures as RGBA: desktop drivers do not read them |
 | `launch.cpp` | where the game's files are: beside the installed program, or the arguments (`ArkeyanAndroidLaunchTest`) |
 | `main.cpp` | the start: the image, `JNI_OnLoad`, `ANativeActivity_onCreate`, then the activity's callbacks |
-| `android_game.h` | what `games/<id>/` gives: the package, the activity's class, its Java answers |
+| `android_game.h` | what `games/<id>/` gives: the package, its languages, the activity's class, its Java answers |
 
 ## Memory and calls
 The guest gets 4 GB of reserved address space, so a guest address is an offset from `g_base`; both sides are
@@ -52,6 +52,11 @@ The game has one context, which its threads make current in turn. This path does
 `dlopen` gives one library, OpenSL ES (`opensl.cpp`): the engine, the output mix and one player of 16-bit PCM with its
 buffer queue. SDL takes the queued bytes on the device's thread (`sound.cpp`); a thread of the guest's own then calls the
 game back for each finished buffer, where FMOD mixes the next. Without a sound device, SDL's silent one keeps the time.
+
+## Settings
+The launcher's settings file (`ARKEYAN_SETTINGS`, `host/launcher_config.h`) is read at the start (`ReadSettings` in
+`launch.cpp`): `[<game>.video] fullscreen`, `[<game>.audio] volume` (0 to 100) and `[<game>] language`, one of the game's
+`Languages`, else English; `ARKEYAN_LANGUAGE` wins. F11 and Alt+Enter change fullscreen for the run.
 
 ## Files
 An installed game has `game-image.bin` and `game-files/` (the OBB, `assets/`) beside its program, and keeps its storage in

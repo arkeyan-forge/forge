@@ -1,6 +1,8 @@
 #include "launch.h"
 #include "host/collection/datadir.h"
 #include "host/collection/save_backup.h"
+#include <algorithm>
+#include <charconv>
 #include <system_error>
 
 namespace android
@@ -53,5 +55,29 @@ namespace android
             return 1;
         }
         return 0;
+    }
+
+    Settings ReadSettings(const std::map<std::string, std::map<std::string, std::string>>& config,
+        const std::string& game, const std::string& language, std::span<const char* const> languages)
+    {
+        auto value = [&](const std::string& section, const char* key) {
+            const auto found = config.find(section);
+            if (found == config.end())
+                return std::string();
+            const auto entry = found->second.find(key);
+            return entry != found->second.end() ? entry->second : std::string();
+        };
+        Settings settings;
+        const std::string volume = value(game + ".audio", "volume");
+        int percent = 0;
+        const auto [end, error] = std::from_chars(volume.data(), volume.data() + volume.size(), percent);
+        if (error == std::errc() && end == volume.data() + volume.size() && percent >= 0 && percent <= 100)
+            settings.volume = percent;
+        const std::string fullscreen = value(game + ".video", "fullscreen");
+        settings.fullscreen = fullscreen == "1" || fullscreen == "true";
+        const std::string wanted = !language.empty() ? language : value(game, "language");
+        if (std::find(languages.begin(), languages.end(), wanted) != languages.end())
+            settings.language = wanted;
+        return settings;
     }
 }

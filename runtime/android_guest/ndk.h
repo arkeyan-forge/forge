@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <filesystem>
+#include <string>
 
 namespace android
 {
@@ -24,6 +25,10 @@ namespace android
         std::array<Pointer, MaxPointers> pointers{};
     };
     void PushInput(const InputEvent& event);
+
+    // The device's language, two letters ("en" at first).
+    void SetLanguage(const std::string& code);
+    const std::string& Language();
 
     // ANativeActivity_finish was called.
     bool Finished();

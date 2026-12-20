@@ -14,6 +14,7 @@ the shop is free and the sound plays; macOS and Linux untried.
 | `game.txt` | its name, its version and the player's files Arkeyan-Builder accepts ([Android games](../../docs/tools/arkeyan-builder.md#android-games)) |
 | `hooks.cpp` | the package, the answers to the game's Java methods (screen, language, version code), the fix to the scripts' numbering |
 | `bedrock.cpp` | the publisher's online library, answered as it is without a network |
+| `art.json` | its logo and background in the data file, for the launcher |
 | `offline.cpp` | what its servers kept, kept here: the saves and the purchases (`ArkeyanBattlegroundsOfflineTest`) |
 
 The host itself: [docs/runtime/android_guest/](../../docs/runtime/android_guest/README.md).
@@ -23,7 +24,8 @@ The host itself: [docs/runtime/android_guest/](../../docs/runtime/android_guest/
 Arkeyan-Builder --iso <the .xapk, or the .apk with its .obb beside it> --out <game folder> --kit <kit folder>
 ```
 Only the original 1.3.3 is accepted. The program then starts without arguments; its saves are in the game's saves folder
-(`device/`), or in `ARKEYAN_SAVE_DIR`.
+(`device/`), or in `ARKEYAN_SAVE_DIR`. It speaks English, French, German, Spanish and Italian
+([settings](../../docs/runtime/android_guest/README.md#settings)).
 
 ## Build and run from the source
 The library is `lib/armeabi-v7a/libBattleGrounds.so` of the APK, `<assets>` is the APK's `assets/` folder, and the OBB is the

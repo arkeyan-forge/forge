@@ -7,6 +7,8 @@
 
 namespace
 {
+    float g_volume = 1;
+
     void Feed(void*, SDL_AudioStream* stream, int wanted, int)
     {
         std::array<uint8_t, 4096> bytes;
@@ -24,6 +26,8 @@ namespace
 
 namespace android::opensl
 {
+    void SetVolume(float volume) { g_volume = volume; }
+
     // shortcut: the system's default device, even a portal's speaker; use host/audio_device.h once figures are read.
     void StartSound(int rate, int channels)
     {
@@ -49,6 +53,7 @@ namespace android::opensl
                 return;
         }
         Log("sound: %s, %d Hz, %d channels", SDL_GetCurrentAudioDriver(), rate, channels);
+        SDL_SetAudioStreamGain(stream, g_volume);
         SDL_ResumeAudioStreamDevice(stream);
     }
 }
