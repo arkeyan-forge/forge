@@ -70,6 +70,11 @@ namespace armrecomp
         return targets;
     }
 
+    bool Translator::LinkedJump(uint32_t pc) const
+    {
+        return m_image.Contains(pc - 4, 4) && m_image.Word(pc - 4) == ((m_image.Word(pc) & 0xF0000000) | 0x01A0E00F);
+    }
+
     Translator::Flow Translator::FlowOf(uint32_t pc, uint32_t begin) const
     {
         const uint32_t word = m_image.Word(pc);
@@ -97,8 +102,9 @@ namespace armrecomp
                  (word & 0x0E108000) == 0x08108000 || // ldm {..., pc}
                  ((word & 0x0C10F000) == 0x0410F000 && (word & 0x02000010) != 0x02000010)) // ldr pc
         {
-            flow.next = conditional;
-            flow.leaves = true;
+            flow.call = LinkedJump(pc);
+            flow.next = conditional || flow.call;
+            flow.leaves = !flow.call;
         }
         else if ((word & 0x0FF000F0) == 0x07F000F0) // udf
             flow.next = conditional;

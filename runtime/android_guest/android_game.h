@@ -12,4 +12,6 @@ namespace android::game
     extern const std::span<const char* const> Languages; // the ones its data holds, English first
     // Before JNI_OnLoad: the answers to the game's Java methods (jni.h).
     void Prepare();
+    // Once the activity is started: what the game's own Java code does then (a Unity game starts its engine).
+    void Started();
 }

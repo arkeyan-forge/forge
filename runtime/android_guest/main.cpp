@@ -148,6 +148,7 @@ namespace
         notify(OnNativeWindowCreated, AllocateZeroed(4));
         notify(OnWindowFocusChanged, 1);
         Log("the activity is started");
+        game::Started();
         while (!Finished() && !g_closing)
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         if (!Finished())

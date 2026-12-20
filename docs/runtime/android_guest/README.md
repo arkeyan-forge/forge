@@ -12,11 +12,12 @@ Battlegrounds reads figures too ([portal.md](portal.md)).
 | File | What |
 |---|---|
 | `guest.h`, `guest.cpp` | the process: address space, function table, heap, threads' contexts, calls both ways, `ANDROID_IMPORT` |
+| `text.cpp` | character classes and wide characters (32 bits), the "C" locale with UTF-8 text, the same on every host |
 | `libc.cpp` | bionic's C library, the compiler's `__aeabi_*` helpers, the few C++ library functions; the network is absent |
 | `threads.cpp` | pthreads, semaphores: each guest thread is a host thread |
 | `files.cpp` | descriptors, pipes, streams, folders, inside the data folder |
 | `ndk.cpp` | the log, the assets, the looper, the input queue, the window, the activity's end |
-| `jni.cpp` | the Java virtual machine's two function tables; a game answers its Java methods with `jni::Answer` |
+| `jni.cpp` | the Java virtual machine's two function tables; a game answers its Java methods with `jni::Answer`, and calls the native methods the libraries register with `jni::Native` |
 | `window.cpp` | the window, EGL on its context, the mouse and the controllers as a finger, the test hooks below |
 | `pad_pointer.h` | the pointer a controller moves (`ArkeyanPadPointerTest`) |
 | `gles.cpp` | the OpenGL ES 2 calls, passed to the machine's own driver |
@@ -25,7 +26,7 @@ Battlegrounds reads figures too ([portal.md](portal.md)).
 | `input.cpp` | the wheel as two fingers, the text typed into the game's keyboard |
 | `../host/art/etc1.cpp` | ETC1 textures as RGBA: desktop drivers do not read them |
 | `launch.cpp` | where the game's files are: beside the installed program, or the arguments (`ArkeyanAndroidLaunchTest`) |
-| `main.cpp` | the start: the image, `JNI_OnLoad`, `ANativeActivity_onCreate`, then the activity's callbacks |
+| `main.cpp` | the start: the image, `JNI_OnLoad`, `ANativeActivity_onCreate`, the activity's callbacks, then the game's `Started` (a Unity game starts its engine from Java) |
 | `android_game.h` | what `games/<id>/` gives: the package, its languages, the activity's class, its Java answers |
 
 ## Memory and calls
@@ -38,6 +39,9 @@ little-endian and structures are read in place.
 | `0x10000000` | the imports, the image, the imported objects |
 | `0x20000000` - `0x80000000` | small heap blocks |
 | `0x80000000` - `0xF0000000` | blocks of 1 MB or more, and the threads' stacks |
+
+A heap block starts 8 bytes after an 8-byte header. `memalign` takes a larger block and puts a header of its own before
+the aligned address, which `free` and `realloc` follow back to the block.
 
 `ANDROID_IMPORT(strlen, [](const char* text) {...})` answers an import: the arguments come from r0-r3 and the stack by the
 soft-float convention (a 64-bit value starts on an even word), pointers are turned into host ones, and a last `VarArgs`
@@ -104,5 +108,5 @@ samples of a block.
 
 ## The test
 `ArkeyanAndroidGuestTest` (clang, native builds) loads the invented library of `tools/armrecomp` and calls the system
-functions as ARM code does: heap, printf and scanf, sorting with a guest callback, files and path escapes, threads, the
+functions as ARM code does: heap and aligned blocks, wide characters, printf and scanf, sorting with a guest callback, files and path escapes, threads, the
 JNI tables, the looper with a pipe and a touch, the wheel and the keyboard, the ETC1 decoder, a sound player. No game data.

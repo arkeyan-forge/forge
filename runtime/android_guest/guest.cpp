@@ -3,6 +3,7 @@
 #include "platform/platform.h"
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
@@ -29,6 +30,8 @@ namespace android
         constexpr uint32_t LargeSize = 1 << 20;
         constexpr uint32_t HeaderSize = 8; // the block's size, then Magic
         constexpr uint32_t Magic = 0x41424C4B, FreeMagic = 0x46524545;
+        // An aligned address inside a block: its own header holds its distance from the block's address.
+        constexpr uint32_t AlignedMagic = 0x414C474E;
 
         std::vector<ArmFunc*> g_table;
         std::atomic<uint32_t> g_nextFunction;
@@ -196,14 +199,42 @@ namespace android
     }
 
     uint32_t Allocate(uint32_t size) { return g_heap.Allocate(size); }
+    namespace
+    {
+        // The address of the block an aligned address is in; any other is its own.
+        uint32_t Unaligned(uint32_t address)
+        {
+            if (address >= SmallBegin + HeaderSize && address < LargeEnd &&
+                arm::Load<uint32_t>(g_base, address - 4) == AlignedMagic)
+                return address - arm::Load<uint32_t>(g_base, address - HeaderSize);
+            return address;
+        }
+    }
+    uint32_t AllocateAligned(uint32_t alignment, uint32_t size)
+    {
+        if (!std::has_single_bit(alignment) || uint64_t(size) + alignment + HeaderSize > UINT32_MAX)
+            return 0;
+        if (alignment <= HeaderSize)
+            return Allocate(size);
+        const uint32_t block = Allocate(size + alignment + HeaderSize);
+        if (block == 0)
+            return 0;
+        const uint32_t address = (block + HeaderSize + alignment - 1) & ~(alignment - 1);
+        arm::Store<uint32_t>(g_base, address - HeaderSize, address - block);
+        arm::Store<uint32_t>(g_base, address - 4, AlignedMagic);
+        return address;
+    }
     void Free(uint32_t address)
     {
         if (address != 0)
-            g_heap.Free(address);
+            g_heap.Free(Unaligned(address));
     }
     uint32_t AllocationSize(uint32_t address)
     {
-        return address != 0 ? arm::Load<uint32_t>(g_base, address - HeaderSize) - HeaderSize : 0;
+        if (address == 0)
+            return 0;
+        const uint32_t block = Unaligned(address);
+        return arm::Load<uint32_t>(g_base, block - HeaderSize) - HeaderSize - (address - block);
     }
     uint32_t AllocateZeroed(uint32_t size)
     {

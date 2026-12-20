@@ -64,7 +64,9 @@ a function's last instruction that opens with `push {..., lr}`. Each function's 
 so the constants between functions are never read as code. A start that is only a label splits a function in two; the
 first part then jumps to the second, with the same result.
 
-A computed jump is `add<cond> pc, pc, rX, lsl #2`, with the case count from the compare before it.
+A computed jump is `add<cond> pc, pc, rX, lsl #2`, with the case count from the compare before it. A jump to a register
+or to a loaded address (`bx`, `mov pc`, `ldr pc`) right after `mov lr, pc` with the same condition is a call: older
+compilers wrote indirect calls so, and the code after it runs on return (12,005 of them in Unity 4's `libunity.so`).
 
 **Calls that never return.** Compilers put constants right after them, which must not be read as code. `abort`, `exit`,
 `longjmp`, `pthread_exit` and a few others are known by name, and so is a function whose every path ends in one of them,

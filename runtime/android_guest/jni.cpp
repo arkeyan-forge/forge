@@ -23,6 +23,7 @@ namespace
     // shortcut: references are never reclaimed, free the local ones if a game makes some every frame.
     std::map<std::string, uint32_t> g_names; // classes and methods, each found once
     std::map<std::string, jni::Method> g_answers;
+    std::map<std::string, uint32_t> g_natives; // RegisterNatives'
 
     uint32_t Add(Object object)
     {
@@ -142,9 +143,13 @@ namespace
     }
     uint32_t RegisterNatives(uint32_t, uint32_t type, const uint32_t* methods, uint32_t count)
     {
+        std::lock_guard lock(g_mutex);
         for (uint32_t i = 0; i < count; i++)
-            Log("native method %s.%s%s at %08X", Get(type).text.c_str(), Host<char>(methods[i * 3]),
-                Host<char>(methods[i * 3 + 1]), methods[i * 3 + 2]);
+        {
+            const std::string name = Get(type).text + "." + Host<char>(methods[i * 3]) + Host<char>(methods[i * 3 + 1]);
+            Log("native method %s at %08X", name.c_str(), methods[i * 3 + 2]);
+            g_natives[name] = methods[i * 3 + 2];
+        }
         return 0;
     }
     uint32_t GetMachine(uint32_t, uint32_t* to)
@@ -235,6 +240,7 @@ namespace android::jni
         return environment;
     }
 
+    uint32_t Class(const std::string& name) { return AddNamed("class", name); }
     uint32_t NewObject(const std::string& className) { return Add({ className, "" }); }
     uint32_t NewString(const std::string& text) { return Add({ "java/lang/String", text }); }
     uint32_t NewBuffer(uint32_t address, uint32_t size)
@@ -249,5 +255,11 @@ namespace android::jni
     {
         std::lock_guard lock(g_mutex);
         g_answers[method] = std::move(answer);
+    }
+    uint32_t Native(const std::string& method)
+    {
+        std::lock_guard lock(g_mutex);
+        const auto it = g_natives.find(method);
+        return it != g_natives.end() ? it->second : 0;
     }
 }
