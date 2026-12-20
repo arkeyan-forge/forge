@@ -13,8 +13,8 @@ import zipfile
 
 TARGETS = ("windows-x64", "macos-arm64", "linux-x64", "android-arm64")
 NAMES = tuple(f"skylanders-kit-{target}.zip" for target in TARGETS)
-GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing")
-ANDROID_GAMES = GAMES[:-1]  # Racing is not built for Android yet
+GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "battlegrounds")
+ANDROID_GAMES = GAMES[:-2]  # Racing and Battlegrounds are not built for Android yet
 
 
 def require(condition, message):
@@ -77,7 +77,7 @@ def inventory(path):
             name = "/".join(parts[1:])
             require(parts[1] in top_level, "unexpected kit top-level entry")
             require(name and not re.search(r"\.(xex|iso|lsa)$|(^|/)(image\.bin|shader_cache\.cpp|"
-                                           r"ppc_recomp[^/]*|fingerprints\.txt)$", name), "forbidden kit input")
+                                           r"ppc_recomp[^/]*|arm_recomp[^/]*|fingerprints\.txt)$", name), "forbidden kit input")
             require(not name.endswith(("guest_layout_record.cpp.o", "guest_layout_record.cpp.obj")),
                     "layout record object in kit")
             files[name] = entry
@@ -106,7 +106,7 @@ def inventory(path):
         require(not any(key.startswith(("ppc_config_sha256.", "ppc_policy_sha256."))
                         or key in {"ppc_context_sha256", "public_headers"} for key in metadata),
                 "legacy header metadata in format 2 kit")
-        for key in ("abi.context", *(f"abi.policy.{game}" for game in games)):
+        for key in ("abi.context", *(f"abi.policy.{game}" for game in games if game != "battlegrounds")):
             require(re.fullmatch(r"[0-9a-f]{64}", metadata.get(key, "")), "public ABI id missing or invalid")
         versions = {game: metadata.get(f"game_version.{game}", "") for game in games}
         require(all(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", value) for value in versions.values()),

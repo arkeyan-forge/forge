@@ -1,12 +1,13 @@
 // The Android host without a game: the invented library of tools/armrecomp as its image, and the system functions called
 // as ARM code calls them. Run with the library's image.bin and an empty folder.
-#include "arm_recomp_shared.h"
+#include "arm_context.h"
 #include "etc1.h"
 #include "files.h"
 #include "guest.h"
 #include "jni.h"
 #include "ndk.h"
 #include "opensl.h"
+#include "window.h"
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -379,6 +380,18 @@ namespace
         CHECK(opensl::Take(heard.data(), 8) == 0 && queued() == 0);
         CHECK(CallInterface(engine, 2, { out, source, 0, 0, 0, 0 }) == 0); // another one can be opened
     }
+
+    // The picture in a window of other proportions: whole, centred, never stretched.
+    void TestFit()
+    {
+        auto is = [](const Area& area, int x, int y, int width, int height) {
+            return area.x == x && area.y == y && area.width == width && area.height == height;
+        };
+        CHECK(is(Fit(1280, 720, 2560, 1440), 0, 0, 2560, 1440));
+        CHECK(is(Fit(1280, 720, 3440, 1440), 440, 0, 2560, 1440)); // bars at the sides
+        CHECK(is(Fit(1280, 720, 1280, 1024), 0, 152, 1280, 720)); // above and below
+        CHECK(is(Fit(1280, 720, 0, 0), 0, 0, 0, 0)); // a minimised window
+    }
 }
 
 void opensl::StartSound(int rate, int) { g_soundRate = rate; }
@@ -406,6 +419,7 @@ int main(int argc, char** argv)
     TestLooper();
     TestEtc1();
     TestSound();
+    TestFit();
     printf("%s: %d failures\n", g_failures == 0 ? "OK" : "FAILED", g_failures);
     fflush(stdout);
     std::_Exit(g_failures != 0);

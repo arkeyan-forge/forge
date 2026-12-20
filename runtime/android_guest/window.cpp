@@ -21,7 +21,9 @@ namespace
 {
     SDL_Window* g_window;
     SDL_GLContext g_context;
-    int g_width, g_height; // the surface the game draws to
+    int g_width, g_height; // the picture the game draws
+    int g_openWidth, g_openHeight; // the window's first size, the unit of ARKEYAN_TOUCHES
+    std::atomic<int> g_windowWidth, g_windowHeight; // in pixels, now
     std::atomic<uint64_t> g_frames;
 
     // Saves the picture of frame N (ARKEYAN_DUMP_FRAME=f<N>) or of every Nth (e<N>), before it is shown, as
@@ -46,7 +48,42 @@ namespace
         SDL_DestroySurface(picture);
     }
 
-    // In the surface's pixels. The actions are AMOTION_EVENT_ACTION_*.
+    // SDL's event loop waits while the player drags a border on Windows; a watch is still called.
+    bool SDLCALL WatchSize(void*, SDL_Event* event)
+    {
+        if (event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
+        {
+            g_windowWidth = event->window.data1;
+            g_windowHeight = event->window.data2;
+        }
+        return true;
+    }
+
+    // ARKEYAN_PICTURE=<width>x<height>, else as large as the display: the picture stays sharp in a maximised window.
+    void ChoosePictureSize(int width, int height)
+    {
+        g_width = width;
+        g_height = height;
+        const char* wanted = arkeyanenv::Get("ARKEYAN_PICTURE");
+        int w = 0, h = 0;
+        if (wanted != nullptr && sscanf(wanted, "%dx%d", &w, &h) == 2 && w > 0 && h > 0)
+        {
+            g_width = w;
+            g_height = h;
+        }
+        else if (const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay()); mode != nullptr)
+        {
+            const Area area = Fit(
+                width, height, int(float(mode->w) * mode->pixel_density), int(float(mode->h) * mode->pixel_density));
+            if (area.width > 0 && area.height > 0)
+            {
+                g_width = area.width;
+                g_height = area.height;
+            }
+        }
+    }
+
+    // In the picture's pixels. The actions are AMOTION_EVENT_ACTION_*.
     constexpr int32_t Down = 0, Up = 1, Move = 2;
     void PushTouch(int32_t action, float x, float y)
     {
@@ -56,13 +93,25 @@ namespace
         event.pointers[0] = { 0, x, y };
         PushInput(event);
     }
-    // The left button is a finger.
+    // The left button is a finger. It starts on the picture, not on the black bars.
     void PushMouse(int32_t action, float x, float y)
     {
+        static bool pressed = false;
         int width = 0, height = 0;
         SDL_GetWindowSize(g_window, &width, &height);
+        const Area area = Fit(g_width, g_height, width, height);
+        if (area.width <= 0 || area.height <= 0)
+            return;
+        x = (x - float(area.x)) / float(area.width);
+        y = (y - float(area.y)) / float(area.height);
+        if (action == Down)
+            pressed = x >= 0 && x < 1 && y >= 0 && y < 1;
+        if (!pressed)
+            return;
+        if (action == Up)
+            pressed = false;
         PushTouch(
-            action, x * float(g_width) / float(std::max(width, 1)), y * float(g_height) / float(std::max(height, 1)));
+            action, std::clamp(x, 0.0f, 1.0f) * float(g_width - 1), std::clamp(y, 0.0f, 1.0f) * float(g_height - 1));
     }
 
     // ARKEYAN_TOUCHES="<frame>:<x>,<y>[-<x>,<y>] ...": a tap of six frames there, or a slide to the second point.
@@ -103,7 +152,8 @@ namespace
                 PushTouch(frame == touch.frame            ? Down
                           : frame == touch.frame + Length ? Up
                                                           : Move,
-                    touch.x + (touch.toX - touch.x) * part, touch.y + (touch.toY - touch.y) * part);
+                    (touch.x + (touch.toX - touch.x) * part) * float(g_width) / float(g_openWidth),
+                    (touch.y + (touch.toY - touch.y) * part) * float(g_height) / float(g_openHeight));
             }
     }
 }
@@ -133,24 +183,36 @@ namespace android
             SDL_GL_ResetAttributes();
             SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
             SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
-            // ES 2, else (macOS) OpenGL 4.1, the first desktop version that takes ES 2 shaders.
+            // ES 3, which runs ES 2 and copies a framebuffer scaled, else (macOS) OpenGL 4.1, the first desktop
+            // version that takes ES 2 shaders.
             SDL_GL_SetAttribute(
                 SDL_GL_CONTEXT_PROFILE_MASK, core ? SDL_GL_CONTEXT_PROFILE_CORE : SDL_GL_CONTEXT_PROFILE_ES);
-            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, core ? 4 : 2);
+            SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, core ? 4 : 3);
             SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, core ? 1 : 0);
-            g_window = SDL_CreateWindow(title, width, height, SDL_WINDOW_OPENGL | hidden);
+            g_window = SDL_CreateWindow(title, width, height,
+                SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | hidden);
             g_context = g_window != nullptr ? SDL_GL_CreateContext(g_window) : nullptr;
             desktop = core;
             if (g_context != nullptr)
                 break;
-            Log("no OpenGL %s: %s", core ? "4.1" : "ES 2", SDL_GetError());
+            Log("no OpenGL %s: %s", core ? "4.1" : "ES 3", SDL_GetError());
             SDL_DestroyWindow(g_window);
         }
         if (g_context == nullptr)
             std::_Exit(1);
-        SDL_GetWindowSizeInPixels(g_window, &g_width, &g_height);
+        SDL_SetWindowMinimumSize(g_window, width / 4, height / 4);
+        SDL_AddEventWatch(WatchSize, nullptr);
+        int pixelWidth = 0, pixelHeight = 0;
+        SDL_GetWindowSizeInPixels(g_window, &pixelWidth, &pixelHeight);
+        g_windowWidth = pixelWidth;
+        g_windowHeight = pixelHeight;
+        g_openWidth = width;
+        g_openHeight = height;
+        ChoosePictureSize(width, height);
         SDL_GL_SetSwapInterval(1);
         LoadGl(desktop);
+        CreatePicture(g_width, g_height);
+        Log("picture %dx%d, window %dx%d", g_width, g_height, pixelWidth, pixelHeight);
         SDL_GL_MakeCurrent(g_window, nullptr); // the game's threads take it
     }
 
@@ -227,5 +289,6 @@ ANDROID_IMPORT(eglSwapBuffers, []() {
         Log("the first frame");
     DumpFrame(frame);
     PlayTouches(frame);
+    ShowPicture(g_windowWidth, g_windowHeight);
     return SDL_GL_SwapWindow(g_window) ? 1 : 0;
 })

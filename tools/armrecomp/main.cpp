@@ -43,17 +43,11 @@ namespace
         translator.Analyze();
         fs::create_directories(folder);
 
-        Put(folder / "arm_config.h",
-            fmt::format("#pragma once\n\n#define ARM_IMAGE_BASE 0x{:X}u\n#define ARM_IMAGE_SIZE 0x{:X}u\n"
-                        "#define ARM_IMAGE_END 0x{:X}u\n#define ARM_CODE_BASE 0x{:X}u\n#define ARM_CODE_SIZE 0x{:X}u\n",
-                image.base, image.bytes.size(), image.end, image.codeBase, image.codeEnd - image.codeBase));
-
-        std::string shared = "#pragma once\n\n#include \"arm_config.h\"\n#include \"arm_context.h\"\n\n"
-                             "extern const ArmFuncMapping g_armFunctions[]; // ends with { 0, nullptr }\n"
-                             "extern const ArmImport g_armImports[]; // ends with a null name\n"
-                             "extern const uint32_t g_armInitializers[]; // ends with 0\n"
-                             "extern const ArmExport g_armExports[]; // the functions; ends with a null name\n\n";
-        std::string mapping = "#include \"arm_recomp_shared.h\"\n\n";
+        std::string shared = "#pragma once\n\n#include \"arm_context.h\"\n\n";
+        std::string mapping =
+            fmt::format("#include \"arm_recomp_shared.h\"\n\nconst ArmLayout g_armLayout = {{ 0x{:X}u, "
+                        "0x{:X}u, 0x{:X}u, 0x{:X}u, 0x{:X}u }};\n\n",
+                image.base, image.bytes.size(), image.end, image.codeBase, image.codeEnd - image.codeBase);
         std::string imports = "const ArmImport g_armImports[] = {\n";
         std::string table = "const ArmFuncMapping g_armFunctions[] = {\n";
         for (const Import& import : image.imports)

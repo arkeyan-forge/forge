@@ -10,11 +10,11 @@ import re
 import subprocess
 import sys
 
-GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing")
-# Racing (Wii) shares no engine folder with the others.
-ENGINES = {"ssa": "lux"} | {game: "alchemy" for game in GAMES if game not in ("ssa", "racing")}
+GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "battlegrounds")
+# Racing (Wii) and Battlegrounds (Android) share no engine folder with the others.
+ENGINES = {"ssa": "lux"} | {game: "alchemy" for game in GAMES if game not in ("ssa", "racing", "battlegrounds")}
 # The tools whose changes reach a built game: the builder and what the kit packs or runs to build it.
-KIT_TOOLS = ("tools/arkeyan-builder/", "tools/abi/", "tools/shaders/", "tools/thirdparty/", "tools/ffmpeg/",
+KIT_TOOLS = ("tools/arkeyan-builder/", "tools/armrecomp/", "tools/abi/", "tools/shaders/", "tools/thirdparty/", "tools/ffmpeg/",
              "tools/linux/", "tools/parity/", "tools/make_kit.sh", "tools/prepare_game.sh", "tools/build_windows.sh",
              "tools/build_linux.sh")
 NOT_BUILT = (".github/", "docs/", "tests/", "tools/git-hooks/")

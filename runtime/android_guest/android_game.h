@@ -3,6 +3,7 @@
 // What each Android game's own code (games/<id>/) gives the host.
 namespace android::game
 {
+    extern const char* const Id; // games/<id>/
     extern const char* const Title; // the window's
     extern const char* const Package; // "com.example.game"
     extern const char* const ActivityClass; // "com/example/GameActivity"

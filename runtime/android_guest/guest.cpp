@@ -1,5 +1,5 @@
 #include "guest.h"
-#include "arm_recomp_shared.h"
+#include "arm_context.h"
 #include "platform/platform.h"
 #include <algorithm>
 #include <atomic>
@@ -159,20 +159,20 @@ namespace android
         va_end(arguments);
     }
 
-    void StartProcess(const std::string& imagePath)
+    void StartProcess(const std::filesystem::path& imagePath)
     {
         g_base = PlatformReserveMemory(AddressSpace);
         std::ifstream file(imagePath, std::ios::binary);
         if (g_base == nullptr ||
-            !file.read(reinterpret_cast<char*>(g_base) + ARM_IMAGE_BASE, std::streamsize(ARM_IMAGE_SIZE)))
+            !file.read(reinterpret_cast<char*>(g_base) + g_armLayout.imageBase, std::streamsize(g_armLayout.imageSize)))
         {
             fprintf(stderr, "Cannot load the game's program\n");
             std::_Exit(1);
         }
         PlatformProtectNoAccess(g_base, 0x10000);
         // The table also covers the imports, just below the code, and the host functions, below them.
-        g_armCodeBase = ARM_CODE_BASE - HostFunctions;
-        g_armCodeSize = ARM_CODE_SIZE + HostFunctions;
+        g_armCodeBase = g_armLayout.codeBase - HostFunctions;
+        g_armCodeSize = g_armLayout.codeSize + HostFunctions;
         g_nextFunction = g_armCodeBase;
         g_table.assign(g_armCodeSize / 4, ArmBadCall);
         for (const ArmFuncMapping* f = g_armFunctions; f->host != nullptr; f++)
@@ -189,7 +189,7 @@ namespace android
     uint32_t AddFunction(ArmFunc* function)
     {
         const uint32_t address = g_nextFunction.fetch_add(4);
-        if (address >= ARM_CODE_BASE)
+        if (address >= g_armLayout.codeBase)
             abort();
         g_table[(address - g_armCodeBase) / 4] = function;
         return address;
@@ -245,7 +245,7 @@ namespace android
             for (uint32_t i = 0, found = 0; i < 1024 && found < 16; i++)
             {
                 const uint32_t word = arm::Load<uint32_t>(g_base, thread->ctx.r[13] + i * 4);
-                if (word - ARM_CODE_BASE >= ARM_CODE_SIZE || (word & 3) != 0)
+                if (word - g_armLayout.codeBase >= g_armLayout.codeSize || (word & 3) != 0)
                     continue;
                 char text[16];
                 snprintf(text, sizeof(text), " %08X", word);

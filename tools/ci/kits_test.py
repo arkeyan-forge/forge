@@ -92,7 +92,8 @@ class Kits(unittest.TestCase):
             kits.inventory(path)
 
     def test_format_2_requires_layout_and_every_public_abi_id(self):
-        for key in ("kit_format", "layout_record", "abi.context", *(f"abi.policy.{game}" for game in kits.GAMES)):
+        for key in ("kit_format", "layout_record", "abi.context",
+                    *(f"abi.policy.{game}" for game in kits.GAMES if game != "battlegrounds")): # no PowerPC code
             with self.subTest(key=key):
                 def remove(files):
                     files["kit.txt"] = b"\n".join(line for line in files["kit.txt"].split(b"\n")

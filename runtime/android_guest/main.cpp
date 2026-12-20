@@ -1,14 +1,17 @@
 // Starts an Android game's native activity as the system does (android.app.NativeActivity):
-//   <program> <image.bin> <OBB file> <assets folder> <data folder> [seconds]
-// The data folder stands for the device's storage. With `seconds`, stops after that time.
-#include "arm_recomp_shared.h"
+//   <program> [<image.bin> <OBB file> <assets folder> <data folder> [seconds]]
+// Without arguments, the installed game (launch.h). With `seconds`, stops after that time.
+#include "arm_context.h"
 #include "files.h"
 #include "android_game.h"
 #include "guest.h"
 #include "guest_stdio.h"
 #include "jni.h"
+#include "launch.h"
 #include "ndk.h"
 #include "platform/platform.h"
+#include "host/collection/datadir.h"
+#include "host/collection/save_backup.h"
 #include "window.h"
 #include <atomic>
 #include <condition_variable>
@@ -80,6 +83,16 @@ namespace
             Current().name.c_str(), ctx.r[14], ctx.r[0], ctx.r[1], ctx.r[13]);
     }
 
+    fs::path g_saves; // LaunchPaths::saves
+
+    [[noreturn]] void Stop(int code)
+    {
+        if (!g_saves.empty())
+            savebackup::SetGameRunning(false, g_saves);
+        fflush(nullptr);
+        std::_Exit(code);
+    }
+
     void RunActivity()
     {
         Current().name = "java";
@@ -138,29 +151,42 @@ namespace
             notify(OnStop);
             Log("the activity is stopped");
         }
-        fflush(nullptr);
-        std::_Exit(0);
+        Stop(0);
     }
 }
 
 int main(int argc, char** argv)
 {
-    if (argc < 5)
+    LaunchPaths paths;
+    std::string error;
+    if (const int code = ResolveLaunchPaths(argc, argv, game::Id, datadir::ProgramFolder(), paths, error); code != 0)
     {
-        fprintf(stderr, "usage: %s <image.bin> <OBB file> <assets folder> <data folder> [seconds]\n", argv[0]);
-        return 2;
+        fprintf(stderr, "[android] %s\n", error.c_str());
+        return code;
     }
-    const fs::path obb = argv[2];
+    // One copy of the game at a time, its marker taken at once: two copies would write the same saves, and the launcher
+    // refuses to restore or delete the saves while it is held.
+    static savebackup::SavesLock savesLock; // held to the end
+    if (!paths.saves.empty())
+    {
+        if (savebackup::GameRunning(paths.saves) || !savesLock.Acquire(paths.saves))
+        {
+            fprintf(stderr, "%s is already running. Close it before starting it again.\n", game::Title);
+            return 1;
+        }
+        savebackup::SetGameRunning(true, paths.saves);
+        g_saves = paths.saves;
+    }
     PlatformInit();
-    SetAssets(argv[3]);
-    SetRoot(argv[4]);
-    MapFile(std::string("/sdcard/Android/obb/") + game::Package + "/" + obb.filename().string(), obb);
+    SetAssets(paths.assets);
+    SetRoot(paths.storage);
+    MapFile(std::string("/sdcard/Android/obb/") + game::Package + "/" + paths.obb.filename().string(), paths.obb);
     // The processor the game's libraries ask about. Without NEON, FMOD's stereo mixer skips nearly every sample.
     fs::create_directories(HostPath("/proc"));
     std::ofstream(HostPath("/proc/cpuinfo"), std::ios::binary)
         << "Processor\t: ARMv7 Processor rev 0 (v7l)\nFeatures\t: swp half thumb fastmult vfp edsp neon vfpv3\n"
            "CPU implementer\t: 0x41\nCPU architecture: 7\nCPU variant\t: 0x1\nCPU part\t: 0xc08\nCPU revision\t: 0\n";
-    StartProcess(argv[1]);
+    StartProcess(paths.image);
     PlatformInstallFaultHandler(OnFault);
     OpenWindow(game::Title, 1280, 720);
     // Never returns: the process ends with the activity.
@@ -187,6 +213,5 @@ int main(int argc, char** argv)
         }
     }
     Log("the game did not stop by itself");
-    fflush(nullptr);
-    std::_Exit(1);
+    Stop(1);
 }

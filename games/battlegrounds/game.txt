@@ -1,0 +1,12 @@
+# What Arkeyan-Builder knows about this game. No game data: the hashes identify the player's own files (version 1.3.3).
+id=battlegrounds
+version=0.0.1
+name=Skylanders Battlegrounds
+runtime=Skylanders Battlegrounds
+platform=android
+# The player gives an .xapk that holds both files, or the .apk with the .obb beside it.
+apk_sha256=2df49d6056957f7d5c46219f0321045f81b3bc597bf19b3682566d7c98610a5d
+obb=main.29.com.activision.skylanders.battlegrounds.obb
+obb_sha256=61546c15ef97d9e2118c64315c7faac0b56a35d643e9c99a2386d34e71d85960
+apk_library=lib/armeabi-v7a/libBattleGrounds.so
+apk_icon=res/drawable-xxhdpi/icon.png

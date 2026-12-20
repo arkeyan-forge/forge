@@ -19,10 +19,11 @@ word is not translated (it becomes a trap).
 |---|---|
 | `image.bin` | the library as the Android loader would lay it out at the base address, relocated, imports filled in |
 | `arm_recomp.N.cpp` | the functions, about 768 KB of C++ per file |
-| `arm_recomp_shared.h`, `arm_config.h` | the declarations; the image's and the code's addresses |
-| `arm_func_mapping.cpp` | `g_armFunctions` (guest address to host function), `g_armImports`, `g_armExports` (the C functions, by name), `g_armInitializers` (`.init_array`, to call in order) |
+| `arm_recomp_shared.h` | the declarations |
+| `arm_func_mapping.cpp` | `g_armLayout` (the image's and the code's addresses), `g_armFunctions` (guest address to host function), `g_armImports`, `g_armExports` (the C functions, by name), `g_armInitializers` (`.init_array`, to call in order) |
 | `exports.txt` | the exported names and their addresses |
 
+The host reads these through `arm_context.h` and includes nothing of the translation, so a kit holds it already built.
 The base is fixed at translation time (`0x10000000` by default), so addresses are constants in the C++. Imported
 functions get addresses just below the base, which the code can store and call like its own; imported objects (`stdout`,
 `__stack_chk_guard`) get 1 KB each after the image, for the host to fill.

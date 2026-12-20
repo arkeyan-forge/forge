@@ -7,6 +7,7 @@
 #undef RunStartError
 #undef Run
 #include "rso_link_fixture.h"
+#include "zip_fixture.h"
 int Run(const std::vector<std::string>& args, const RunOptions& options); // process.cpp's, for the real compiler
 #ifdef _WIN32
 #include <io.h>
@@ -861,6 +862,58 @@ static void TestWiiTranslation(const fs::path& root)
     child = {};
 }
 
+static void TestAndroidTranslation(const fs::path& root)
+{
+    Build build = Fixture(root);
+    const std::string apk = MakeZip({ { "lib/game.so", "synthetic library" } }), obb = "synthetic data";
+    const std::map<std::string, std::string> recipe{ { "platform", "android" }, { "apk_sha256", Sha256Text(apk) },
+        { "obb", "synthetic.obb" }, { "obb_sha256", Sha256Text(obb) }, { "apk_library", "lib/game.so" } };
+    std::string text;
+    for (const auto& [key, value] : recipe)
+        text.append(key).append("=").append(value).append("\n");
+    Put(GameDir(build, "config") / "game.txt", text);
+    build.kit = { { "games", "synthetic" }, { "kit_format", "2" }, { "layout_record", "1" },
+        { "abi.context", std::string(64, 'a') } };
+    CheckKitFormat(build); // without an abi.policy
+    build.options.iso = root / "game.xapk";
+    Put(build.options.iso, MakeZip({ { "game.apk", "modified" }, { "synthetic.obb", obb } }));
+    CHECK(Failed([&] { IdentifyGame(build); }).find("must be the original one") != std::string::npos);
+    Put(build.options.iso, MakeZip({ { "game.apk", apk }, { "synthetic.obb", obb } }));
+    build.game = {};
+    IdentifyGame(build);
+    CHECK(build.game.id == "synthetic" && !LayoutRecordKit(build));
+
+    const fs::path translator = build.options.kit / "bin" / (std::string("ArkeyanArmRecomp") + Exe);
+    Put(translator, "synthetic translator\n");
+    size_t calls = 0;
+    bool broken = false;
+    child = [&](const std::vector<std::string>& args, const RunOptions& run) {
+        ++calls;
+        CHECK(args.size() == 3 && fs::path(args[0]).stem() == "ArkeyanArmRecomp");
+        CHECK(ReadText(run.cwd / args[1]) == "synthetic library" && args[2] == "ppc");
+        CHECK(fs::is_empty(run.cwd / "ppc"));
+        Put(run.cwd / "ppc/arm_func_mapping.cpp", "synthetic mapping\n");
+        Put(run.cwd / "ppc/image.bin", "synthetic image " + std::to_string(calls));
+        return broken ? 1 : 0;
+    };
+    const fs::path image = build.work / "stage/game-image.bin";
+    TranslateAndroid(build);
+    CHECK(calls == 1 && ReadText(image) == "synthetic image 1");
+    CHECK(ReadText(build.options.out / "game-files/synthetic.obb") == obb);
+    fs::remove(image);
+    TranslateAndroid(build);
+    CHECK(calls == 1 && ReadText(image) == "synthetic image 1");
+    fs::remove(build.work / "ppc/arm_func_mapping.cpp");
+    TranslateAndroid(build);
+    CHECK(calls == 2 && ReadText(image) == "synthetic image 2");
+    Put(translator, "changed translator\n");
+    broken = true;
+    CHECK(Failed([&] { TranslateAndroid(build); }).find("ArkeyanArmRecomp failed") != std::string::npos);
+    broken = false;
+    TranslateAndroid(build);
+    CHECK(calls == 4);
+    child = {};
+}
 static void TestWiiCompileLink(const fs::path& root)
 {
     for (const std::string platform : { "windows-x64", "macos-arm64", "linux-x64" })
@@ -1180,6 +1233,7 @@ int main(int argc, char** argv)
         TestLayoutRecord(layout);
         TestPublishRecovery(root / "publish");
         TestWiiTranslation(root / "wii");
+        TestAndroidTranslation(root / "android-package");
         TestWiiCompileLink(root / "wii-build");
         TestSharedHeaderPch(root / "pch");
         TestContentKeys(root / "content-keys");

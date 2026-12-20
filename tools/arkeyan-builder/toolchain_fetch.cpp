@@ -221,7 +221,8 @@ namespace
 }
 
 bool ExtractZip(const fs::path& archive, const fs::path& folder,
-    const std::function<bool(uint64_t, uint64_t)>& progress, std::string& error)
+    const std::function<bool(uint64_t, uint64_t)>& progress, std::string& error,
+    const std::function<bool(const std::string&)>& wanted)
 {
     std::ifstream in(archive, std::ios::binary);
     if (!in)
@@ -298,9 +299,11 @@ bool ExtractZip(const fs::path& archive, const fs::path& folder,
             error = "Zip64 archives are not supported";
             return false;
         }
+        p += 46 + skip;
+        if (wanted && !wanted(entry.name))
+            continue;
         total += entry.size;
         entries.push_back(std::move(entry));
-        p += 46 + skip;
     }
 
     uint64_t done = 0;

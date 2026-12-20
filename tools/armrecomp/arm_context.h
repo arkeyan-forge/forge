@@ -68,9 +68,24 @@ struct ArmExport
     uint32_t guest;
 };
 
+// Where the loaded image and its code are.
+struct ArmLayout
+{
+    uint32_t imageBase, imageSize; // the bytes of image.bin
+    uint32_t imageEnd; // with the zeroed memory after them
+    uint32_t codeBase, codeSize;
+};
+
+// The translation's side (its arm_func_mapping.cpp), so that the host is built without it.
+extern const ArmLayout g_armLayout;
+extern const ArmFuncMapping g_armFunctions[]; // ends with { 0, nullptr }
+extern const ArmImport g_armImports[]; // ends with a null name
+extern const uint32_t g_armInitializers[]; // ends with 0
+extern const ArmExport g_armExports[]; // the functions; ends with a null name
+
 // The host's side. A slot of the table holds the host function of each 4 bytes from g_armCodeBase on, or ArmBadCall.
 extern ArmFunc** g_armFuncTable;
-extern uint32_t g_armCodeBase, g_armCodeSize; // ARM_CODE_BASE and ARM_CODE_SIZE of the translation's arm_config.h
+extern uint32_t g_armCodeBase, g_armCodeSize; // g_armLayout's, or wider: a host adds its own functions
 extern "C" void ArmBadCall(ArmContext& __restrict ctx, uint8_t* base); // the target is in ctx.r[15]
 extern "C" void ArmMissingImport(ArmContext& ctx, const char* name);
 // Where a guest jmp_buf's host one is, with the registers its longjmp brings back copied from ctx.

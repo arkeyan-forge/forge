@@ -70,6 +70,16 @@ namespace arkeyan_builder
         uint32_t exportCount = 0;
     };
 
+    // platform=android (android_package.h)
+    struct AndroidRecipe
+    {
+        std::vector<std::string> apkSha256; // the accepted packages
+        std::string obb; // the data file's name
+        std::string obbSha256;
+        std::string library; // the game's code, in the APK
+        std::string icon; // a PNG in the APK
+    };
+
     // One game of the kit: config/<id>/game.txt.
     struct Game
     {
@@ -82,6 +92,7 @@ namespace arkeyan_builder
         std::string platform = "xbox360";
         std::vector<std::string> wiiIds;
         WiiRecipe wii;
+        AndroidRecipe android;
         std::vector<std::string> xexSha256; // the accepted default.xex files
         // Each of those releases' loaded image (the decrypted, decompressed basefile; same order, an empty item: not
         // known) and its label ("USA, Australia"). Another edition whose loaded image is one of these runs the same code:
@@ -191,6 +202,11 @@ namespace arkeyan_builder
         game.wii.module = uint32_t(strtoul(values["wii_module"].c_str(), nullptr, 16));
         game.wii.exports = uint32_t(strtoul(values["wii_exports"].c_str(), nullptr, 16));
         game.wii.exportCount = uint32_t(strtoul(values["wii_export_count"].c_str(), nullptr, 10));
+        game.android.apkSha256 = SplitList(values["apk_sha256"]);
+        game.android.obb = values["obb"];
+        game.android.obbSha256 = values["obb_sha256"];
+        game.android.library = values["apk_library"];
+        game.android.icon = values["apk_icon"];
         game.xexSha256 = SplitList(values["xex_sha256"]);
         game.imageSha256 = SplitList(values["image_sha256"]);
         std::stringstream labels(values["releases"]);
@@ -217,6 +233,16 @@ namespace arkeyan_builder
     {
         for (const Game& game : games)
             if (game.platform == "wii" && std::find(game.wiiIds.begin(), game.wiiIds.end(), id) != game.wiiIds.end())
+                return &game;
+        return nullptr;
+    }
+
+    inline const Game* FindGameByApk(const std::vector<Game>& games, const std::vector<std::string>& hashes)
+    {
+        for (const Game& game : games)
+            if (game.platform == "android" &&
+                std::find_first_of(game.android.apkSha256.begin(), game.android.apkSha256.end(), hashes.begin(),
+                    hashes.end()) != game.android.apkSha256.end())
                 return &game;
         return nullptr;
     }
