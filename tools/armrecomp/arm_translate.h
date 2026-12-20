@@ -50,17 +50,22 @@ namespace armrecomp
             bool call = false;
             std::vector<uint32_t> targets; // of a branch or of a call
             bool table = false;
+            bool leaves = false; // to its caller, or to an address only known at run time
         };
         Flow FlowOf(uint32_t pc, uint32_t begin) const;
         std::vector<uint32_t> TableTargets(uint32_t pc, uint32_t begin) const;
         Function Scan(uint32_t begin, uint32_t end) const;
-        bool NeverReturns(uint32_t target) const; // abort and the like
+        void FindFunctions();
+        bool FindNoReturn(); // whether there are more of them
+        bool NeverReturns(uint32_t target) const; // abort and the like, and what only ends in them
         uint32_t Resolve(uint32_t target) const; // through an import stub
+        bool IsFunction(uint32_t address) const; // of this library, or of one before it
         void FindPointers(const Function& function, std::set<uint32_t>& found) const;
         bool ReadsAsCode(const Function& function) const;
 
         const Image& m_image;
         std::map<uint32_t, Function> m_functions;
+        std::set<uint32_t> m_noReturn; // the functions control never comes back from
         std::vector<Problem> m_problems;
         size_t m_noReturnCalls = 0;
         friend class Writer;

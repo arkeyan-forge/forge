@@ -377,3 +377,7 @@
 { "fstmiax r1!, {d0-d2}", { 0xECA10B07 }, 0x95D5B666C6AB6066 },
 { "fldmiax r1!, {d0-d2}", { 0xECB10B07 }, 0x8EFEBB918122DD1E },
 { "mcr p15, 0, r3, c7, c10, 5", { 0xEE073FBA }, 0x26ADB3D5F681CCFE },
+{ "vcvt.f32.u32 s14, s14, #16", { 0xEEBB7AC8 }, 0x1574BD6B7012EC18 },
+{ "vcvt.f32.s32 s3, s3, #7", { 0xEEFA1AEC }, 0xA775853717244C6F },
+{ "vcvt.s32.f32 s5, s5, #16", { 0xEEFE2AC8 }, 0x2C7AD3C8FC807BD7 },
+{ "vcvt.u32.f32 s4, s4, #1", { 0xEEBF2AEF }, 0x309D1660F0A34082 },

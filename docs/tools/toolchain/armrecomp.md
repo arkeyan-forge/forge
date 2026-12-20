@@ -1,6 +1,6 @@
-# ArmRecomp: an Android ARMv7 library to C++
+# ArmRecomp: Android ARMv7 libraries to C++
 
-> **Purpose:** how does a game's native Android library become C++, and how is the translation checked? · **Status:** current (2026-12-19) · **Tags:** [Android]
+> **Purpose:** how do a game's native Android libraries become C++, and how is the translation checked? · **Status:** current (2026-12-20) · **Tags:** [Android]
 
 `tools/armrecomp/`, our own code, written from ARM's public manuals: the ARMv7-A reference (DDI 0406C), the procedure
 call standard (IHI 0042) and the ELF for ARM supplement (IHI 0044). It is the counterpart of
@@ -9,8 +9,11 @@ output runs on the [Android host](../../runtime/android_guest/README.md).
 
 ```sh
 ninja -C build ArkeyanArmRecomp
-build/tools/armrecomp/ArkeyanArmRecomp <library.so> private/<id>/arm [base address, hexadecimal]
+build/tools/armrecomp/ArkeyanArmRecomp <library.so> private/<id>/arm [base address, hexadecimal [library.so...]]
 ```
+A game made of several libraries names the others after the base address, each after the ones it uses: see
+[Several libraries](#several-libraries).
+
 The output comes from the game: it stays in `private/`, like `ppc/`. Exit code 1 and one line per instruction when some
 word is not translated (it becomes a trap).
 
@@ -27,6 +30,16 @@ The host reads these through `arm_context.h` (with `arm_neon.h`, the operations 
 The base is fixed at translation time (`0x10000000` by default), so addresses are constants in the C++. Imported
 functions get addresses just below the base, which the code can store and call like its own; imported objects (`stdout`,
 `__stack_chk_guard`) get 1 KB each after the image, for the host to fill.
+
+## Several libraries
+They become one program: one `image.bin`, one table of functions, so the host loads them as it loads one. Each library
+goes after the one before it, with 64 KB left for its imported functions, and is analysed on its own.
+- A symbol comes from the first earlier library that exports it, else from the system. A call from one library to
+  another is then a direct call, and a weak symbol an earlier library has is found.
+- What two libraries both import from the system (`malloc`, `__stack_chk_guard`) has one address and one entry.
+- A library that uses a later one gets a missing import, reported by name at the first call: change the order.
+- `g_armExports` and `exports.txt` list the libraries' names in order; two libraries may export the same one
+  (`JNI_OnLoad`), and the address tells which is which. `g_armInitializers` runs them in order too.
 
 ## The generated code
 - A guest function is `sub_XXXXXXXX`, a weak wrapper around `__imp__sub_XXXXXXXX`: a hook is a strong definition of the
@@ -45,18 +58,23 @@ functions get addresses just below the base, which the code can store and call l
 ## Finding the functions
 The starts are the exported symbols, the relocated pointers into code, `.init_array` and the unwind index
 (`.ARM.exidx`), then, until nothing new turns up: the targets of `bl` and of branches out of a function, addresses made
-from the GOT's or from pc when what is there reads as code (a constant can fall among others by chance), and code after a
-function's last instruction that opens with `push {..., lr}`. Each function's
-control flow is followed from its start, so the constants between functions are never read as code. A start that is only
-a label splits a function in two; the first part then jumps to the second, with the same result.
+from the GOT's or from pc when what is there reads as code (a constant can fall among others by chance), and code after
+a function's last instruction that opens with `push {..., lr}`. Each function's control flow is followed from its start,
+so the constants between functions are never read as code. A start that is only a label splits a function in two; the
+first part then jumps to the second, with the same result.
 
-A computed jump is `add<cond> pc, pc, rX, lsl #2`, with the case count from the compare before it. A call to `abort`,
-`exit`, `longjmp` or `__stack_chk_fail` never returns; for another function that never does, what follows the call
-decodes to nothing.
+A computed jump is `add<cond> pc, pc, rX, lsl #2`, with the case count from the compare before it.
+
+**Calls that never return.** Compilers put constants right after them, which must not be read as code. `abort`, `exit`,
+`longjmp`, `pthread_exit` and a few others are known by name, and so is a function whose every path ends in one of them,
+in a loop without end or in a store to address 0: each time one is found, the functions are searched again, since the
+constants may have led to false ones. The code after such a call is a trap. For any other, what follows the call decodes
+to nothing.
 
 ## Limits
-- ARM state only. Exported Thumb functions, and what lies between two of them, are left out: a call to one finds no
-  function. A Thumb function without a symbol is still read as ARM code, and its words are reported.
+- ARM state only. Exported Thumb functions are left out: a call to one finds no function. The unwind table lists the local ones without their state: those that open with what would be a conditional
+  ARM instruction are not taken for functions.
+- `svc` is `cacheflush` alone, which does nothing here; another system call is a trap.
 - NEON and VFP: the forms compilers emit for this kind of game, and the ones Unity 4's engine has by hand. Missing: the
   doubling and polynomial ones, the saturating left shifts, and the register shifts that round or saturate. Another form
   is reported with its address and its word.
@@ -71,8 +89,9 @@ decodes to nothing.
 1. **Samples** (`arm_samples.inc`): an instruction or a short sequence, translated at build time, run from four starting
    states (edge values, infinities and NaN included); the checksum of every register, the flags and the memory must be
    the one recorded on an ARM processor.
-2. **A small library** (`sample_library.s`, built in `sample_library.inc`): relocations, imports, a switch, recursion,
-   tail calls, pointers made from the GOT, `setjmp`, calls that never return, d8 across a call.
+2. **Two small libraries** (`sample_library.s` and `sample_library_2.s`, built in the `.inc` files): relocations,
+   imports, a switch, recursion, tail calls, pointers made from the GOT, `setjmp`, calls that never return, d8 across a
+   call, then one library's calls, pointers and weak symbols into the other, and a local Thumb function.
 3. **A mixed library**: the same one with a Thumb function and a relocated constant in its code.
 4. **Damaged libraries**: cut or with a byte changed, refused or loaded but never read out of bounds.
 
@@ -82,7 +101,7 @@ register gets a valid address), then, with clang and lld on PATH and an ARM proc
 ```sh
 python3 -I tools/armrecomp/record_samples.py <scratch folder> qemu-arm -cpu cortex-a9
 ```
-The library, with GNU binutils for ARM (its GOT is laid out as Android's toolchain did; lld's is not):
+The libraries (here the first), with GNU binutils for ARM (its GOT is laid out as Android's toolchain did; lld's is not):
 ```sh
 arm-linux-gnueabi-as sample_library.s -o sample_library.o
 arm-linux-gnueabi-ld -shared -z max-page-size=4096 -z noexecstack --hash-style=sysv -s sample_library.o -o sample.so
@@ -90,8 +109,12 @@ arm-linux-gnueabi-ld -shared -z max-page-size=4096 -z noexecstack --hash-style=s
 `ArkeyanArmRecompSampleGen <header> <words>` translates samples from a file instead (each a count and its words, the
 format `sample_runner.cpp` reads), to compare any number of instructions with a processor.
 
-## Measures (Battlegrounds 1.3.3, `libBattleGrounds.so`, 2026-12-19)
-51,809 functions, 1,828,867 instructions, none left untranslated; 2 s to translate, 190 MB of C++ in 215 files. Compiled on a Windows
-PC with clang at `-O2`: 144 s with four jobs, about 213 MB of memory per compiler at most (three files measured), a
-31 MB program. Compared with `qemu-arm`, one instruction at a time: 12,929 words of the library, 651 mnemonics, no
-difference that is the translator's.
+## Measures
+Unity 4.3.3's `libmono.so`, `libmain.so` and `libunity.so` in one program (2026-12-20): 37,227 functions, 2,673,801
+instructions, 521 imports, none left untranslated; 11 s to translate, 256 files.
+
+Battlegrounds 1.3.3, `libBattleGrounds.so` (2026-12-20): 51,809 functions, 1,828,594 instructions, none left
+untranslated; 8 s to translate, 190 MB of C++ in 215 files. Compiled on a Windows PC with clang at `-O2`: 144 s with
+four jobs, about 213 MB of memory per compiler at most (three files measured), a 31 MB program. Compared with
+`qemu-arm`, one instruction at a time: 12,929 words of the library, 651 mnemonics, no difference that is the
+translator's.

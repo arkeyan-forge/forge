@@ -18,9 +18,23 @@ namespace armrecomp
     bool Translator::NeverReturns(uint32_t target) const
     {
         static constexpr std::string_view Names[] = { "__stack_chk_fail", "abort", "exit", "_exit", "longjmp",
-            "__cxa_pure_virtual" };
-        const Import* import = m_image.FindImport(target);
-        return import != nullptr && std::find(std::begin(Names), std::end(Names), import->name) != std::end(Names);
+            "pthread_exit", "__cxa_pure_virtual", "mono_raise_exception" };
+        if (m_noReturn.contains(target))
+            return true;
+        auto named = [](const std::string& name) {
+            return std::find(std::begin(Names), std::end(Names), name) != std::end(Names);
+        };
+        if (const Import* import = m_image.FindImport(target))
+            return named(import->name);
+        const auto own = m_image.functions.find(target);
+        const auto other = m_image.linked.find(target);
+        return (own != m_image.functions.end() && named(own->second)) ||
+               (other != m_image.linked.end() && named(other->second));
+    }
+
+    bool Translator::IsFunction(uint32_t address) const
+    {
+        return m_functions.contains(address) || m_image.linked.contains(address);
     }
 
     // An import stub is "add ip, pc, #a; add ip, ip, #b; ldr pc, [ip, #c]!": the slot it loads is already filled in.
@@ -81,9 +95,19 @@ namespace armrecomp
         else if ((word & 0x0FFFFFF0) == 0x012FFF10 || // bx rX
                  (word & 0x0FFFFFF0) == 0x01A0F000 || // mov pc, rX
                  (word & 0x0E108000) == 0x08108000 || // ldm {..., pc}
-                 ((word & 0x0C10F000) == 0x0410F000 && (word & 0x02000010) != 0x02000010) || // ldr pc
-                 (word & 0x0FF000F0) == 0x07F000F0) // udf
+                 ((word & 0x0C10F000) == 0x0410F000 && (word & 0x02000010) != 0x02000010)) // ldr pc
+        {
             flow.next = conditional;
+            flow.leaves = true;
+        }
+        else if ((word & 0x0FF000F0) == 0x07F000F0) // udf
+            flow.next = conditional;
+        else if ((word & 0x0FF00FFF) == 0x05800000) // str rX, [rY]: to address 0, it is a crash the code wants
+        {
+            for (uint32_t at = pc - 4; at >= begin && pc - at <= 8; at -= 4)
+                if (m_image.Word(at) == (0xE3A00000 | (word >> 4 & 0xF000)))
+                    flow.next = conditional;
+        }
         return flow;
     }
 
@@ -154,8 +178,63 @@ namespace armrecomp
             [this](uint32_t pc) { return Writer::Known(m_image.Word(pc)); });
     }
 
+    bool Translator::FindNoReturn()
+    {
+        std::map<uint32_t, std::vector<uint32_t>> endsIn; // a function -> those that jump to it or run into it
+        std::set<uint32_t> returns;
+        std::vector<uint32_t> work;
+        for (const auto& [begin, function] : m_functions)
+        {
+            bool mayReturn = false;
+            auto leaveTo = [&](uint32_t target) {
+                if (m_functions.contains(target))
+                    endsIn[target].push_back(begin);
+                else
+                    mayReturn |= !NeverReturns(target);
+            };
+            const std::set<uint32_t> reached(function.reached.begin(), function.reached.end());
+            for (const uint32_t pc : reached)
+            {
+                const Flow flow = FlowOf(pc, begin);
+                mayReturn |= flow.leaves || (flow.table && flow.targets.empty());
+                if (!flow.call)
+                    for (const uint32_t target : flow.targets)
+                        if (target < begin || target >= function.end)
+                            leaveTo(target);
+                if (flow.next && pc + 4 >= function.end)
+                    leaveTo(pc + 4);
+                else if (flow.next && !reached.contains(pc + 4))
+                    mayReturn = true; // a word that decodes to nothing after a call: no proof about the callee
+            }
+            if (mayReturn && returns.insert(begin).second)
+                work.push_back(begin);
+        }
+        while (!work.empty())
+        {
+            const uint32_t function = work.back();
+            work.pop_back();
+            for (const uint32_t before : endsIn[function])
+                if (returns.insert(before).second)
+                    work.push_back(before);
+        }
+        const size_t known = m_noReturn.size();
+        for (const auto& [begin, function] : m_functions)
+            if (!returns.contains(begin))
+                m_noReturn.insert(begin);
+        return m_noReturn.size() != known;
+    }
+
+    // Data read as code after a call that never returns leads to functions that are none: all is found again.
     void Translator::Analyze()
     {
+        do
+            FindFunctions();
+        while (FindNoReturn());
+    }
+
+    void Translator::FindFunctions()
+    {
+        m_functions.clear();
         std::set<uint32_t> starts = m_image.pointers;
         for (const auto& [address, name] : m_image.functions)
             starts.insert(address);
