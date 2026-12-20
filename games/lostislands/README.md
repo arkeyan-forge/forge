@@ -11,13 +11,21 @@ age question and the tutorial on the island. The game saves, and starts again fr
 | File | What |
 |---|---|
 | `game.txt` | its name, its version and the player's files Arkeyan-Builder accepts ([Android games](../../docs/tools/arkeyan-builder.md#android-games)) |
-| `hooks.cpp` | the package, the answers to the game's Java methods (screen, language, version, keyboard) |
+| `hooks.cpp` | the package, the answers to the game's Java methods (screen, language, version, keyboard), the portal |
 | `frame_rate.cpp`, `frame_rate.h` | 60 FPS: the main loop's wait, and what the game counts in frames |
 | `art.json` | its logo and background in the data file, for the launcher |
 
 The publisher's online library and the saves are the ones of
 [Battlegrounds](../battlegrounds/README.md) (`bedrock.cpp`, `offline.cpp`): the two games call the same functions. The
 host itself: [docs/runtime/android_guest/](../../docs/runtime/android_guest/README.md).
+
+## Figures
+The game reads the figures of a portal, through its own portal screen: a click on the village's portal, from village
+level 2 on, as on a device. A figure unlocks its Skylander with its Magic Moment, and the game writes in it that it was
+used there. It takes the characters of the first four games and the sidekicks (137 in its table, and the Swappers' bottom
+halves), no magic item, trap or vehicle. Dark Spyro and the four Legendary toys of Spyro's Adventure are known by variant
+0 only: `hooks.cpp` gives that for the `0x0402` and `0x0403` they carry. How it is wired:
+[portal.md](../../docs/runtime/android_guest/portal.md).
 
 ## Install it
 ```sh
