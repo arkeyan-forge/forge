@@ -97,6 +97,19 @@ namespace
         };
         CHECK(Call(exported("apply"), { 1, 10 }) == 55); // through a table of the image
         CHECK(Call(exported("jumps"), { 100 }) == 142); // setjmp and longjmp
+
+        // The translated libraries are found by name, as an engine's loader opens the others.
+        const uint32_t second = Invoke(imp_dlopen, { CopyString("/data/app/lib/arm/sample_2.so"), 0 });
+        const uint32_t first = Invoke(imp_dlopen, { CopyString("sample.so"), 0 });
+        CHECK(second != 0 && first != 0 && first != second);
+        CHECK(Invoke(imp_dlopen, { CopyString("sample_2.so"), 0 }) == second);
+        auto symbol = [](uint32_t library, const char* name) {
+            return Invoke(imp_dlsym, { library, CopyString(name) });
+        };
+        CHECK(symbol(second, "across") == exported("across") && exported("across") != 0);
+        CHECK(symbol(first, "apply") == exported("apply"));
+        CHECK(symbol(first, "across") == 0); // only the library asked for
+        CHECK(symbol(second, "nothing") == 0);
     }
 
     void TestHeap()

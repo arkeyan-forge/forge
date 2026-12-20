@@ -379,16 +379,48 @@ ANDROID_IMPORT(_exit, [](int code) {
 })
 namespace
 {
-    constexpr uint32_t SoundLibrary = 1; // the one handle
+    constexpr uint32_t SoundLibrary = 1;
+
+    // A translated library's handle is this plus its order among the exports' libraries.
+    constexpr uint32_t FirstLibrary = 2;
+    const char* TranslatedLibrary(uint32_t handle)
+    {
+        const char* library = nullptr;
+        uint32_t next = FirstLibrary;
+        for (const ArmExport* e = g_armExports; e->name != nullptr; e++)
+            if (library == nullptr || strcmp(library, e->library) != 0) // each library's exports come together
+            {
+                library = e->library;
+                if (next++ == handle)
+                    return library;
+            }
+        return nullptr;
+    }
+    uint32_t TranslatedSymbol(uint32_t handle, const char* name)
+    {
+        const char* library = TranslatedLibrary(handle);
+        for (const ArmExport* e = g_armExports; library != nullptr && e->name != nullptr; e++)
+            if (strcmp(e->library, library) == 0 && strcmp(e->name, name) == 0)
+                return e->guest;
+        return 0;
+    }
 }
 ANDROID_IMPORT(dlopen, [](const char* name, int) {
     if (name != nullptr && strcmp(name, opensl::Library) == 0)
         return SoundLibrary;
+    if (name != nullptr)
+    {
+        const char* slash = strrchr(name, '/');
+        const char* file = slash != nullptr ? slash + 1 : name;
+        for (uint32_t handle = FirstLibrary; const char* library = TranslatedLibrary(handle); handle++)
+            if (strcmp(library, file) == 0)
+                return handle;
+    }
     Log("dlopen(%s)", name != nullptr ? name : "itself");
     return 0u;
 })
 ANDROID_IMPORT(dlsym, [](uint32_t library, const char* name) {
-    const uint32_t symbol = library == SoundLibrary ? opensl::Symbol(name) : 0;
+    const uint32_t symbol = library == SoundLibrary ? opensl::Symbol(name) : TranslatedSymbol(library, name);
     if (symbol == 0)
         Log("dlsym(%s)", name);
     return symbol;
