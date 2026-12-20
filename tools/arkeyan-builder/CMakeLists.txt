@@ -1,6 +1,7 @@
 # Arkeyan-Builder, the player kit's build driver (docs/tools/arkeyan-builder.md). It reads the disc with the runtime's XDVDFS reader and
 # default.xex with XenonUtils (without the disassembler); XenonRecomp and XenosRecomp run as separate programs. Its
-# --menu-music decodes the game's menu theme with the runtime's XMA decoder (FFmpeg's WMA Pro, LGPL: cmake/ffmpeg.cmake,
+# --menu-music decodes the game's menu theme with the runtime's XMA decoder (FFmpeg's WMA Pro, LGPL: cmake/ffmpeg.cmake;
+# a phone game's with its MPEG Layer II one,
 # the same static FFmpeg as the game's; ARKEYAN_FFMPEG=OFF builds it without, and --menu-music then fails).
 if(WIN32)
     # UTF-8 as the process code page, as for the game (SSARecomp.manifest); the kit's version in the exe's details.
@@ -63,10 +64,13 @@ set_tests_properties(ArkeyanBuilderTest PROPERTIES
 # Source metadata is read only; generated fixtures stay in the build folder.
 set_property(TEST ArkeyanBuilderTest PROPERTY ENVIRONMENT "ARKEYAN_DATA=${CMAKE_CURRENT_BINARY_DIR}/arkeyan-builder-test/data")
 include(${CMAKE_SOURCE_DIR}/cmake/ffmpeg.cmake)
+if(ARKEYAN_FFMPEG)
+    set_source_files_properties(menu_music.cpp PROPERTIES COMPILE_DEFINITIONS ARKEYAN_FFMPEG)
+endif()
 arkeyan_setup_ffmpeg(Arkeyan-Builder)
 arkeyan_setup_ffmpeg(ArkeyanVersionResourceTest)
 
-# The menu music's readers on synthetic files; with SSA_ISO / GIANTS_ISO / SWAPFORCE_ISO, each game's theme found on its
+# The menu music's readers on synthetic files; with SSA_ISO / GIANTS_ISO / SWAPFORCE_ISO / BATTLEGROUNDS_OBB, each game's theme found on its
 # disc and decoded (docs/runtime/host/game_music.md): ./ArkeyanBuilderMusicTest
 add_executable(ArkeyanBuilderMusicTest EXCLUDE_FROM_ALL menu_music_test.cpp menu_music.cpp)
 target_include_directories(ArkeyanBuilderMusicTest PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)

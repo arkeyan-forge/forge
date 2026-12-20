@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the minimal FFmpeg the runtime uses to decode XMA audio (apu/xma_decoder_ffmpeg.cpp): static libavcodec with
-# only the WMA Pro decoder, and libavutil. FFmpeg is LGPL-2.1-or-later; no GPL or non-free part is enabled. Threads
+# only the WMA Pro decoder and the MPEG Layer II one (Arkeyan-Builder's --menu-music), and libavutil. FFmpeg is LGPL-2.1-or-later; no GPL or non-free part is enabled. Threads
 # and everything else stay off: the runtime decodes one frame at a time on the thread that kicks the XMA context.
 #
 #   tools/ffmpeg/build.sh <target> [install prefix]
@@ -86,7 +86,7 @@ set -- \
     --disable-programs --disable-doc \
     --disable-avdevice --disable-avformat --disable-avfilter --disable-swresample --disable-swscale \
     --disable-network --disable-autodetect --disable-everything \
-    --enable-decoder=wmapro \
+    --enable-decoder=wmapro,mp2float \
     --disable-pthreads --disable-w32threads --disable-os2threads \
     --disable-debug
 
