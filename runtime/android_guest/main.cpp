@@ -195,8 +195,9 @@ int main(int argc, char** argv)
     const Settings settings = ReadSettings(
         LoadLauncherConfig(LauncherConfigPath()), game::Id, language != nullptr ? language : "", game::Languages);
     SetLanguage(settings.language);
+    SetFrameRate(settings.frameRate);
     opensl::SetVolume(float(settings.volume) / 100);
-    Log("language %s, volume %d", settings.language.c_str(), settings.volume);
+    Log("language %s, volume %d, %d FPS", settings.language.c_str(), settings.volume, settings.frameRate);
     OpenWindow(game::Title, 1280, 720, settings.fullscreen);
     // Never returns: the process ends with the activity.
     PlatformStartThread(64 << 20, RunActivity);

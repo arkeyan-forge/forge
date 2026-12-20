@@ -1,11 +1,13 @@
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <utility>
 
 // What the publisher's servers kept, kept here: the saves and the shop's purchases. bedrock.cpp gives them to the game.
 namespace offline
@@ -43,5 +45,22 @@ namespace offline
     Product MakeProduct(const std::string& id, Product::Status status);
 
     // The purchases the game has not given yet, first in, first out.
-    extern std::deque<std::string> purchases;
+    class Purchases
+    {
+    public:
+        using Time = std::chrono::steady_clock::time_point;
+        void Request(const std::string& id, Time now) { m_waiting.emplace_back(id, now + std::chrono::seconds(1)); }
+        // How many the game can take. A store needs a moment, and the game's "purchasing" window opens during it.
+        uint32_t Ready(Time now) const;
+        const std::string& First() const { return m_waiting.front().first; } // only when one is ready
+        void Clear()
+        {
+            if (!m_waiting.empty())
+                m_waiting.pop_front();
+        }
+
+    private:
+        std::deque<std::pair<std::string, Time>> m_waiting;
+    };
+    extern Purchases purchases;
 }

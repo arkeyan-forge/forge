@@ -2,6 +2,7 @@
 
 #include "host/collection/save_backup.h"
 
+#include <algorithm>
 #include <cstring>
 
 namespace offline
@@ -23,7 +24,11 @@ namespace offline
         }
     }
 
-    std::deque<std::string> purchases;
+    Purchases purchases;
+    uint32_t Purchases::Ready(Time now) const
+    {
+        return uint32_t(std::ranges::count_if(m_waiting, [&](const auto& purchase) { return purchase.second <= now; }));
+    }
 
     bool WriteSave(const std::filesystem::path& file, const Save& save)
     {

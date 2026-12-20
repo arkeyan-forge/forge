@@ -75,6 +75,8 @@ namespace android
             settings.volume = percent;
         const std::string fullscreen = value(game + ".video", "fullscreen");
         settings.fullscreen = fullscreen == "1" || fullscreen == "true";
+        if (value(game + ".video", "fps_limit") == "60")
+            settings.frameRate = 60;
         const std::string wanted = !language.empty() ? language : value(game, "language");
         if (std::find(languages.begin(), languages.end(), wanted) != languages.end())
             settings.language = wanted;

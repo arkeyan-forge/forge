@@ -30,6 +30,10 @@ namespace android
     void SetLanguage(const std::string& code);
     const std::string& Language();
 
+    // The frames a second the player chose, 30 or 60, for a game whose own code can change its pace.
+    void SetFrameRate(int rate);
+    int FrameRate();
+
     // ANativeActivity_finish was called.
     bool Finished();
 }

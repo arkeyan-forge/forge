@@ -103,9 +103,12 @@ namespace android
     namespace
     {
         std::string g_language = "en";
+        int g_frameRate = 30;
     }
     void SetLanguage(const std::string& code) { g_language = code; }
     const std::string& Language() { return g_language; }
+    void SetFrameRate(int rate) { g_frameRate = rate; }
+    int FrameRate() { return g_frameRate; }
     bool Finished() { return g_finished; }
     void PushInput(const InputEvent& event)
     {

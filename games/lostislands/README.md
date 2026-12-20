@@ -5,13 +5,14 @@
 The mobile game, from the player's own Android copy: version 2.0.2 (code 2551671), `armeabi-v7a` library, Alchemy. The
 player kit builds it; it is not one of `ARKEYAN_GAME`'s.
 
-**Status:** the library translates whole and runs at 30 FPS on Windows, from the title screen to the introduction, the
+**Status:** the library translates whole and runs at 30 or 60 FPS on Windows, from the title screen to the introduction, the
 age question and the tutorial on the island. The game saves, and starts again from its save. macOS and Linux untried.
 
 | File | What |
 |---|---|
 | `game.txt` | its name, its version and the player's files Arkeyan-Builder accepts ([Android games](../../docs/tools/arkeyan-builder.md#android-games)) |
 | `hooks.cpp` | the package, the answers to the game's Java methods (screen, language, version, keyboard) |
+| `frame_rate.cpp`, `frame_rate.h` | 60 FPS: the main loop's wait, and what the game counts in frames |
 | `art.json` | its logo and background in the data file, for the launcher |
 
 The publisher's online library and the saves are the ones of
@@ -46,5 +47,12 @@ The left button is a finger, the wheel zooms, and the keyboard types into the ga
   library's event 5 (the content's download is complete): one for the download the library starts by itself after the
   sign-in, one for the download the game asks for. Event 6 (failed) opens a message that asks for a connection.
 - `brGetMakeGoodReward` answers an error: a 0 makes the game read a reward nobody wrote.
+- The main loop (`igMain`) sleeps until a 30th of a second has passed. Most of the game is given the time since the last
+  frame, and its physics has a fixed step of its own, so a shorter wait is enough at 60. Counted in frames, and adjusted
+  by `frame_rate.cpp`: the menus' scrolling lists, the camera's recentring, a character's fade, the counters at the top.
 - The age question opens the keyboard (`AndroidKeyboardInterface`), reads its text at each frame and draws it.
-- The shop's products are known by name (`gempack1`...). Each purchase is given once, then cleared.
+- The shop's products are known by name (`gempack1`...). Each purchase is given once, then cleared. It is
+  ready one second after the request: the game opens its waiting window meanwhile, and an earlier answer is lost.
+- The shop asks for a player signed in (status 3 or 4) and gives up after ten seconds otherwise: `hooks.cpp` answers 3
+  to the game, while the library stays offline.
+- The launcher's page plays the title's theme, `MU_Title_01` ([game_music.md](../../docs/runtime/host/game_music.md)).

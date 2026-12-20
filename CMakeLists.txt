@@ -297,6 +297,8 @@ add_executable(ArkeyanBattlegroundsOfflineTest games/battlegrounds/offline_test.
 target_include_directories(ArkeyanBattlegroundsOfflineTest PRIVATE runtime)
 target_link_libraries(ArkeyanBattlegroundsOfflineTest PRIVATE ArkeyanHostFiles)
 arkeyan_add_tests(ArkeyanBattlegroundsOfflineTest)
+add_executable(ArkeyanLostIslandsFrameRateTest games/lostislands/frame_rate_test.cpp)
+arkeyan_add_tests(ArkeyanLostIslandsFrameRateTest)
 function(arkeyan_android_game target id)
     string(TOUPPER ARKEYAN_${id}_ARM_DIR dir)
     set(${dir} "" CACHE PATH "ArkeyanArmRecomp output of ${id} (private/${id}/arm)")
@@ -311,6 +313,9 @@ function(arkeyan_android_game target id)
         runtime/android_guest/gles.cpp runtime/android_guest/launch.cpp runtime/android_guest/sound.cpp
         runtime/host/launcher_config.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES}
         games/${id}/hooks.cpp games/battlegrounds/bedrock.cpp games/battlegrounds/offline.cpp)
+    if(EXISTS ${CMAKE_SOURCE_DIR}/games/${id}/frame_rate.cpp)
+        target_sources(${target} PRIVATE games/${id}/frame_rate.cpp)
+    endif()
     target_link_libraries(${target} PRIVATE ${target}Code SDL3::SDL3-static)
     target_compile_definitions(${target} PRIVATE SDL_USE_BUILTIN_OPENGL_DEFINITIONS) # no system GLES headers
     arkeyan_android_guest(${target})
