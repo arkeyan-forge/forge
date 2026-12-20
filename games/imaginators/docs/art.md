@@ -7,7 +7,7 @@ The manifest is `games/imaginators/art.json` (names only; the reader is SuperCha
 ## Where they are [V]
 | What | Archive | Entry | Result |
 |---|---|---|---|
-| Logo | `nxeart` (the dashboard's STFS package) | `nxeslot.jpg`, `compose: feather` | the logo on its night sky, faded at its edges |
+| Logo | `archives/legal.pak` | `TitleLogo_2016_001`, `compose: title_cut` | the title screen's logo, cut along its letters with a white outline |
 | Background | `nxeart` | `nxebg.jpg` | 1920x1080, the dashboard's night sky with light streaks; also the only scene |
 | Portraits | `archives/toycollectionmaterials.pak` | `materialInstances/ToyCollection/Collection_<Toy>_<Variant>.igz` | **565** |
 | Menu theme | `archives/inter_streamed_bank.pak` | `mu_main_menu_2016_apm_heroes_all.wav,0,48000,kDefaultFormat,40,1,0,1` | 43.9 s, 48 kHz stereo, mean -15 dB, peak -0.2 dB |
@@ -19,7 +19,7 @@ permanent: `TestDisc`'s later checks (upgrades, drawn icons) are the older games
 ## Open
 - No clean transparent 2D logo on the disc (scan of 4995 archives, 2026-11-05): the title screen's logo is a 3D model
   (`actors/UI_3D/imaginatorslogo.igz`), `legal.pak`'s `TitleLogo_2016_001` is the logo in a burst of light on black
-  (`compose: light_on_black` reads it), `prototitle.pak`'s `TitleLogo_2016` is the prototype "Skylanders 2016" one.
+  (`compose: title_cut` cuts it out), `prototitle.pak`'s `TitleLogo_2016` is the prototype "Skylanders 2016" one.
 - `imaginators_TM` and about 13,600 other `,111.igz` entries store their chunks as raw deflate (mode word top nibble 1:
   `[u16 n][n bytes]`, 0x8000 bytes out each); `IgaArchive::Read` decodes LZMA only and reads them as stored [V: the scan's
   patched reader]. A deflate branch would open them (none is needed for the launcher today).

@@ -16,6 +16,10 @@ namespace arkeyan_builder
     // The SHA-256 of `file`, or of each APK in an .xapk, which are unpacked in `scratch` for that and deleted.
     std::vector<std::string> ApkHashes(const std::filesystem::path& file, const std::filesystem::path& scratch);
 
+    // The player's OBB, to read: the one beside the .apk, or the .xapk's, unpacked in `scratch`. Throws when there is none.
+    std::filesystem::path AndroidData(
+        const Game& game, const std::filesystem::path& input, const std::filesystem::path& scratch);
+
     // Checks the player's files against game.txt, then puts the code and the icon in work/disc (game.so, icon.png) and
     // what the game reads in `files` (assets/, the OBB). False when `stamp`, which names the player's file, says that it
     // is done already.

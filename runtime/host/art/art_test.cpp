@@ -1014,9 +1014,8 @@ namespace
         int w, h;
         size(art::CachedPath(game, art::Role::Logo), w, h);
         printf("  logo %dx%d", w, h);
-        // [Imaginators] no clean logo on the disc: the dashboard's 420x320 tile (games/imaginators/docs/art.md).
-        const bool tile = strcmp(game, "imaginators") == 0;
-        CHECK(tile ? (w == 420 && h == 320) : (w >= 512 && h >= 200 && w > h));
+        // [Imaginators] the title screen's, cut along its letters (games/imaginators/docs/art.md).
+        CHECK(strcmp(game, "imaginators") == 0 ? (w == 458 && h == 243) : (w >= 512 && h >= 200 && w > h));
         // [SwapForce] No picture of the logo on the disc is larger than 872x400: the title screen's lossless 32-bit one
         // (juicestandard_title_00) is the sharpest, the DXT5 copy of it (title_10) the same size.
         CHECK(strcmp(game, "swapforce") != 0 || (w == 872 && h == 400));
@@ -1472,6 +1471,52 @@ void TestPkz(const std::filesystem::path& scratch)
     }
 }
 
+// The title screen's logo as Imaginators has it (the manifest's "title_cut"): in a burst of white light, the letters' 3D
+// sides as bright as it.
+static void TestTitleCut()
+{
+    constexpr uint32_t Black = 0xFF000000, White = 0xFFFFFFFF, Letter = 0xFF801008, Side = 0xFFE0B090,
+                       Pale = 0xFFEFE0DB;
+    art::Image burst{ 200, 100, {} };
+    for (uint32_t y = 0; y < burst.height; y++)
+        for (uint32_t x = 0; x < burst.width; x++)
+        {
+            const bool letter = y >= 36 && y < 64 && ((x >= 80 && x < 95) || (x >= 105 && x < 120)),
+                       side = y >= 36 && y < 64 && x >= 120 && x < 130;
+            const bool light = x >= 50 && x < 150 && y >= 10 && y < 90, ray = y == 50 || y == 51;
+            burst.rgba.push_back(letter ? Letter : side ? (y < 50 ? Side : Pale) : light || ray ? White : Black);
+        }
+    const art::Image cut = art::TitleCut(burst);
+    // The letters, the gap between them, the side and the 6-pixel outline: 50 by 28, then 12 more each way.
+    CHECK(cut.width >= 60 && cut.width <= 64 && cut.height >= 38 && cut.height <= 42);
+    if (cut.rgba.empty())
+        return;
+    auto at = [&](uint32_t x, uint32_t y) { return cut.rgba[size_t(y) * cut.width + x]; };
+    const uint32_t middle = cut.height / 2, start = (cut.width - 50) / 2;
+    CHECK(at(start + 7, middle) == Letter && at(start + 45, middle - 5) == Side);
+    CHECK(at(start + 45, middle + 9) == Pale); // the side fades to almost the light's colour
+    CHECK(at(start + 20, middle) == White && at(start - 3, middle) == White);
+    CHECK(at(0, 0) >> 24 < 0x10);
+    // Two letters far apart: the outline runs straight over the gap instead of dipping into it.
+    art::Image apart{ 200, 100, {} };
+    for (uint32_t y = 0; y < apart.height; y++)
+        for (uint32_t x = 0; x < apart.width; x++)
+        {
+            const bool letter = y >= 36 && y < 64 && ((x >= 70 && x < 85) || (x >= 115 && x < 130));
+            const bool light = x >= 50 && x < 150 && y >= 10 && y < 90;
+            apart.rgba.push_back(letter ? Letter : light ? White : Black);
+        }
+    const art::Image line = art::TitleCut(apart);
+    auto top = [&](uint32_t x) {
+        uint32_t y = 0;
+        while (y < line.height && line.rgba[size_t(y) * line.width + x] >> 24 < 0x80)
+            y++;
+        return y;
+    };
+    CHECK(line.width > 60 && top(line.width / 2) <= top(line.width / 2 - 22) + 2);
+    CHECK(art::TitleCut(art::Image{ 2, 1, { Black, Black } }).rgba.empty());
+}
+
 int main(int argc, char** argv)
 {
 #ifdef ARKEYAN_ACCENTS_TEST
@@ -1483,6 +1528,7 @@ int main(int argc, char** argv)
     TestDxt();
     TestArgbAndL8();
     TestWithoutGlow();
+    TestTitleCut();
     TestAlchemy();
     if (const char* arc = getenv("TRAPTEAM_ARC"); arc != nullptr && *arc) // NOLINT(concurrency-mt-unsafe)
         TestRealIga(arc);

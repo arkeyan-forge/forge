@@ -97,6 +97,21 @@ namespace arkeyan_builder
         return hashes;
     }
 
+    fs::path AndroidData(const Game& game, const fs::path& input, const fs::path& scratch)
+    {
+        fs::path obb = input.parent_path() / game.android.obb;
+        if (Extension(input) == ".xapk")
+        {
+            // shortcut: the whole file (hundreds of megabytes) for one sound; read it in place if that gets too slow.
+            Extract(input, scratch, {}, [&](const std::string& name) { return BaseName(name) == game.android.obb; });
+            const auto found = FilesIn(scratch, Extension(game.android.obb));
+            obb = found.empty() ? fs::path() : found.front();
+        }
+        if (!fs::is_regular_file(obb))
+            throw std::runtime_error("the game's data is missing: " + game.android.obb);
+        return obb;
+    }
+
     bool PrepareAndroidPackage(const Game& game, const fs::path& input, const fs::path& work, const fs::path& files,
         const std::string& stamp, const std::function<void(uint64_t, uint64_t)>& progress)
     {

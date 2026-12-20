@@ -24,7 +24,7 @@ The full notices: `THIRD_PARTY_NOTICES.md` at the repository root; the kit's per
 
 ## FFmpeg (LGPL-2.1-or-later)
 - Used for XMA / WMA Pro audio decoding in `runtime/apu/xma_decoder_ffmpeg.cpp`.
-- **Default build**: a minimal static LGPL FFmpeg 8.1.2 built by `tools/ffmpeg/build.sh` (only the `wmapro` decoder,
+- **Default build**: a minimal static LGPL FFmpeg 8.1.2 built by `tools/ffmpeg/build.sh` (only the `wmapro` and `mp2float` decoders,
   no `--enable-gpl` / `--enable-nonfree`; source URL and SHA-256 pinned in the script). CMake builds it into the build
   tree when `ARKEYAN_FFMPEG_ROOT` is not set; `-DARKEYAN_FFMPEG_ROOT=<prefix>` uses a prefix built by the same script.
 - **Licence enforcement**: the build checks `avcodec_license()` / `avcodec_configuration()` (and library strings) at

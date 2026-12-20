@@ -1,10 +1,11 @@
-// ArkeyanBuilderMusicTest: the menu music's readers (menu_music.h) on synthetic files; with SSA_ISO / GIANTS_ISO
-// (read only), each game's theme (SSA, Giants, Swap Force, Trap Team) found on its disc, decoded, and written as a looping WAV.
+// ArkeyanBuilderMusicTest: the menu music's readers (menu_music.h) on synthetic files; with SSA_ISO / GIANTS_ISO /
+// BATTLEGROUNDS_OBB (read only), each game's theme (SSA, Giants, Swap Force, Trap Team, Battlegrounds) found on its disc, decoded, and written as a looping WAV.
 #include "apu/xma_decoder.h"
 #include "menu_music.h"
 #include "vfs.h"
 #include "host/art/alchemy_archive.h"
 #include "host/env.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -155,6 +156,40 @@ static void TestPackets()
     CHECK(!music::ParseFsb5(fsb));
 }
 
+// An FSB5 bank of one MPEG sample: two silent Layer II frames (48 kHz stereo, 160 kbit/s: 480 bytes, 1152 samples each).
+static void TestMpeg()
+{
+    constexpr uint32_t FrameSize = 480, Frames = 2, Samples = 1152 * Frames;
+    std::vector<uint8_t> fsb;
+    Tag(fsb, "FSB5");
+    Put32(fsb, 1, false);
+    Put32(fsb, 1, false);
+    Put32(fsb, 8, false);
+    Put32(fsb, 0, false);
+    Put32(fsb, FrameSize * Frames, false);
+    Put32(fsb, 11, false);
+    fsb.resize(60);
+    const uint64_t field = (uint64_t(Samples) << 34) | (1 << 5) | (9 << 1);
+    Put32(fsb, uint32_t(field), false);
+    Put32(fsb, uint32_t(field >> 32), false);
+    for (uint32_t i = 0; i < Frames; i++)
+    {
+        Put32(fsb, 0xFFFD9400, true);
+        fsb.resize(fsb.size() + FrameSize - 4);
+    }
+    auto stream = music::ParseFsb5(fsb);
+    CHECK(stream && stream->mpeg && stream->channels == 2 && stream->sampleRate == 48000);
+    if (!stream)
+        return;
+    CHECK(stream->samples == Samples && stream->packets.size() == FrameSize * Frames);
+    if (CreateXmaFrameDecoder() == nullptr)
+        return; // built without FFmpeg
+    const std::vector<int16_t> pcm = music::DecodeMpeg(*stream);
+    CHECK(pcm.size() == Samples * 2 && std::all_of(pcm.begin(), pcm.end(), [](int16_t v) { return v == 0; }));
+    stream->samples++; // a cut stream fails instead of ending in silence
+    CHECK(music::DecodeMpeg(*stream).empty());
+}
+
 static void TestSynthetic()
 {
     for (bool big : { false, true })
@@ -209,12 +244,10 @@ static void TestSynthetic()
     std::filesystem::remove(path);
 }
 
-static void TestDisc(const char* game, const char* iso, uint64_t minimumSeconds)
+static void TestTheme(const char* game, const art::Disc& disc, uint64_t minimumSeconds)
 {
-    DiscFileSystem disc;
-    CHECK(disc.Open(iso));
     std::string error, source;
-    auto stream = music::ReadMenuMusic(game, art::ReadFrom(disc), error, &source);
+    auto stream = music::ReadMenuMusic(game, disc, error, &source);
     if (!stream)
         printf("  %s: %s\n", game, error.c_str());
     CHECK(stream.has_value());
@@ -224,7 +257,7 @@ static void TestDisc(const char* game, const char* iso, uint64_t minimumSeconds)
     CHECK(decoder != nullptr);
     if (!decoder)
         return;
-    std::vector<int16_t> pcm = music::Decode(*decoder, *stream);
+    std::vector<int16_t> pcm = stream->mpeg ? music::DecodeMpeg(*stream) : music::Decode(*decoder, *stream);
     double sum = 0;
     int peak = 0;
     size_t clipped = 0;
@@ -255,6 +288,13 @@ static void TestDisc(const char* game, const char* iso, uint64_t minimumSeconds)
         std::filesystem::remove(out);
     else
         printf("  kept %s\n", out.string().c_str());
+}
+
+static void TestDisc(const char* game, const char* iso, uint64_t minimumSeconds)
+{
+    DiscFileSystem disc;
+    CHECK(disc.Open(iso));
+    TestTheme(game, art::ReadFrom(disc), minimumSeconds);
 }
 
 static void TestAdaptiveDisc(const char* iso)
@@ -302,6 +342,7 @@ int main()
 {
     TestSynthetic();
     TestPackets();
+    TestMpeg();
     if (const char* iso = arkeyanenv::Get("SSA_ISO"); iso && *iso)
         TestDisc("ssa", iso, 20);
     if (const char* iso = arkeyanenv::Get("GIANTS_ISO"); iso && *iso)
@@ -313,6 +354,8 @@ int main()
     }
     if (const char* iso = arkeyanenv::Get("TRAPTEAM_ISO"); iso && *iso)
         TestDisc("trapteam", iso, 20);
+    if (const char* obb = arkeyanenv::Get("BATTLEGROUNDS_OBB"); obb && *obb)
+        TestTheme("battlegrounds", music::ReadAndroidData(obb), 20);
     printf(failures == 0 ? "ArkeyanBuilderMusicTest: all passed\n" : "ArkeyanBuilderMusicTest: %d failed\n", failures);
     return failures == 0 ? 0 : 1;
 }
