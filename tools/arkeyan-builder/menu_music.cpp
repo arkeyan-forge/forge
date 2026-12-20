@@ -7,8 +7,18 @@
 #include "host/collection/json.h"
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <memory>
+
+#ifdef ARKEYAN_FFMPEG
+extern "C"
+{
+#include <libavcodec/avcodec.h>
+}
+#endif
 
 extern const unsigned char g_embeddedArtManifests[];
 extern const size_t g_embeddedArtManifestsSize;
@@ -23,7 +33,7 @@ namespace music
         constexpr uint32_t FrameLengthBits = 15;
         constexpr uint32_t NoFrame = 0x7FFF; // a frame length of all ones: the packet's padding
         constexpr uint16_t FormatXma2 = 0x166;
-        constexpr uint32_t Fsb5ModeXma = 10;
+        constexpr uint32_t Fsb5ModeXma = 10, Fsb5ModeMpeg = 11;
 
         uint32_t Le32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | uint32_t(p[3]) << 24; }
         uint32_t Be32(const uint8_t* p) { return uint32_t(p[0]) << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
@@ -170,7 +180,7 @@ namespace music
         uint32_t version = Le32(&file[4]), count = Le32(&file[8]), headersSize = Le32(&file[12]);
         uint32_t namesSize = Le32(&file[16]), dataSize = Le32(&file[20]), mode = Le32(&file[24]);
         size_t headerSize = version == 0 ? 0x40 : 0x3C;
-        if (version > 1 || count != 1 || mode != Fsb5ModeXma || headersSize < 8 ||
+        if (version > 1 || count != 1 || (mode != Fsb5ModeXma && mode != Fsb5ModeMpeg) || headersSize < 8 ||
             headerSize + headersSize + namesSize > file.size())
             return std::nullopt;
 
@@ -184,6 +194,7 @@ namespace music
         at += 8;
         XmaStream stream;
         stream.container = "fsb5";
+        stream.mpeg = mode == Fsb5ModeMpeg;
         uint32_t rate = (field >> 1) & 0xF;
         stream.sampleRate = rate < std::size(Rates) ? Rates[rate] : 0;
         stream.channels = Channels[(field >> 5) & 3];
@@ -211,8 +222,9 @@ namespace music
         if (dataOffset >= dataSize || stream.samples == 0)
             return std::nullopt;
         size_t data = headerSize + headersSize + namesSize + size_t(dataOffset);
-        size_t length = std::min<size_t>(dataSize - dataOffset, file.size() - std::min(file.size(), data)) /
-                        PacketSize * PacketSize;
+        size_t length = std::min<size_t>(dataSize - dataOffset, file.size() - std::min(file.size(), data));
+        if (!stream.mpeg)
+            length = length / PacketSize * PacketSize;
         if (data >= file.size() || length == 0 || stream.channels == 0 || stream.channels > 10 ||
             (stream.channels > 2 && stream.channels % 2 != 0) || stream.sampleRate == 0)
             return std::nullopt;
@@ -255,6 +267,47 @@ namespace music
         return std::nullopt;
     }
 
+    art::Disc ReadAndroidData(const std::filesystem::path& path)
+    {
+        struct Data
+        {
+            std::ifstream file;
+            std::optional<art::alchemy::IgaArchive> archive;
+
+            bool Read(uint64_t offset, size_t size, uint8_t* out)
+            {
+                file.clear();
+                file.seekg(std::streamoff(offset));
+                return bool(file.read(reinterpret_cast<char*>(out), std::streamsize(size)));
+            }
+            std::optional<size_t> Find(const std::string& name) const
+            {
+                const std::optional<size_t> index = archive ? archive->Find(name) : std::nullopt;
+                return index && archive->StoredAt(*index) ? index : std::nullopt;
+            }
+        };
+        auto data = std::make_shared<Data>();
+        data->file.open(path, std::ios::binary);
+        std::error_code error;
+        const uint64_t length = std::filesystem::file_size(path, error);
+        if (data->file && !error)
+            data->archive = art::alchemy::IgaArchive::Open(
+                [raw = data.get()](uint64_t offset, size_t size, uint8_t* out) { return raw->Read(offset, size, out); },
+                length);
+        return {
+            [data](const std::string& name) -> uint64_t {
+                const auto index = data->Find(name);
+                return index ? data->archive->Size(*index) : 0;
+            },
+            [data](const std::string& name, uint64_t offset, size_t size, uint8_t* out) {
+                const auto index = data->Find(name);
+                return index && offset <= data->archive->Size(*index) && size <= data->archive->Size(*index) - offset &&
+                       data->Read(*data->archive->StoredAt(*index) + offset, size, out);
+            },
+            {},
+        };
+    }
+
     std::optional<XmaStream> ReadMenuMusic(
         std::string_view game, const art::Disc& disc, std::string& error, std::string* source)
     {
@@ -294,6 +347,27 @@ namespace music
                 error = "no archive " + archive;
                 return std::nullopt;
             }
+            // Battlegrounds keeps its sound banks in its one archive, each an archive too.
+            std::vector<uint8_t> bank;
+            if (const std::string bankName = manifest["bank"].AsString(); !bankName.empty())
+            {
+                for (size_t i = 0; i < iga->Count() && bank.empty(); i++)
+                    if (EntryMatches(iga->Name(i), bankName))
+                        bank = iga->Read(i);
+                iga = art::alchemy::IgaArchive::Open(
+                    [&bank](uint64_t offset, size_t count, uint8_t* out) {
+                        if (offset > bank.size() || count > bank.size() - offset)
+                            return false;
+                        std::copy_n(bank.begin() + std::ptrdiff_t(offset), count, out);
+                        return true;
+                    },
+                    bank.size());
+                if (!iga)
+                {
+                    error = "no sound bank " + bankName + " in " + archive;
+                    return std::nullopt;
+                }
+            }
             for (size_t i = 0; i < iga->Count() && !stream; i++)
                 if (EntryMatches(iga->Name(i), entryName))
                 {
@@ -310,7 +384,7 @@ namespace music
             return std::nullopt;
         }
         if (!stream && error.empty())
-            error = "the menu music is not an XMA2 stream this reader knows";
+            error = "the menu music is not a stream this reader knows";
         return stream;
     }
 
@@ -396,6 +470,46 @@ namespace music
             return {};
         out.resize(wanted, 0);
         return out;
+    }
+
+    std::vector<int16_t> DecodeMpeg([[maybe_unused]] const XmaStream& stream)
+    {
+#ifdef ARKEYAN_FFMPEG
+        if (stream.channels == 0 || stream.channels > 2 || stream.samples == 0 ||
+            stream.samples > uint64_t(stream.sampleRate) * 1800)
+            return {};
+        std::unique_ptr<AVCodecContext, void (*)(AVCodecContext*)> context(
+            avcodec_alloc_context3(avcodec_find_decoder_by_name("mp2float")),
+            [](AVCodecContext* c) { avcodec_free_context(&c); });
+        std::unique_ptr<AVPacket, void (*)(AVPacket*)> packet(
+            av_packet_alloc(), [](AVPacket* p) { av_packet_free(&p); });
+        std::unique_ptr<AVFrame, void (*)(AVFrame*)> frame(av_frame_alloc(), [](AVFrame* f) { av_frame_free(&f); });
+        if (!context || !packet || !frame || avcodec_open2(context.get(), nullptr, nullptr) < 0 ||
+            av_new_packet(packet.get(), int(stream.packets.size())) < 0)
+            return {};
+        // The whole stream as one packet: the decoder takes it frame by frame, each header giving its frame's length.
+        std::copy(stream.packets.begin(), stream.packets.end(), packet->data);
+        if (avcodec_send_packet(context.get(), packet.get()) < 0)
+            return {};
+        std::vector<int16_t> out;
+        const size_t wanted = size_t(stream.samples) * stream.channels;
+        out.reserve(wanted);
+        while (out.size() < wanted && avcodec_receive_frame(context.get(), frame.get()) >= 0)
+        {
+            if (frame->format != AV_SAMPLE_FMT_FLTP || uint32_t(frame->ch_layout.nb_channels) != stream.channels ||
+                uint32_t(frame->sample_rate) != stream.sampleRate)
+                return {};
+            for (int i = 0; i < frame->nb_samples && out.size() < wanted; i++)
+                for (uint32_t c = 0; c < stream.channels; c++)
+                {
+                    const float sample = reinterpret_cast<const float*>(frame->extended_data[c])[i];
+                    out.push_back(int16_t(std::lrintf(std::clamp(sample, -1.0f, 1.0f) * 32767.0f)));
+                }
+        }
+        return out.size() == wanted ? out : std::vector<int16_t>{};
+#else
+        return {};
+#endif
     }
 
     bool WriteWav(const std::filesystem::path& path, std::span<const int16_t> pcm, uint32_t sampleRate,

@@ -199,7 +199,7 @@ XMA's parameters: `block_align 4095`, 512-sample frames, **decode flags `0x10D6`
 (stereo) / 4 (mono). The first frame of a stream is silence. Accuracy vs FFmpeg's own xma2: 75 dB (title music), 78 dB (menu).
 Output: planar float -> interleaved, saturated, rounded to 16 bit.
 
-- Build: `tools/ffmpeg/build.sh <host|windows-x64|uwp-x64>`: **static LGPL-2.1+ FFmpeg 8.1.2** (SHA-256 pinned), only `wmapro`;
+- Build: `tools/ffmpeg/build.sh <host|windows-x64|uwp-x64>`: **static LGPL-2.1+ FFmpeg 8.1.2** (SHA-256 pinned), only `wmapro` and `mp2float` (the menu music of a phone game);
   configure **refuses** a GPL or non-free FFmpeg (probe `avcodec_license()` or library strings when cross-compiling).
   Homebrew's FFmpeg is GPL: linking it statically would make the binary GPL (D36). `-DARKEYAN_FFMPEG=OFF` builds the null decoder
   (`apu/xma_decoder_null.cpp`: contexts stay silent).

@@ -2318,12 +2318,30 @@ namespace
     void MenuMusic(const Build& build)
     {
         Step("music", "Reading the menu music");
-        DiscFileSystem fileSystem;
-        if (!fileSystem.Open(Slashes(build.options.iso).c_str()))
-            Fail("not an Xbox 360 disc image: " + Slashes(build.options.iso));
         std::string error, source;
-        std::optional<music::XmaStream> stream =
-            music::ReadMenuMusic(build.game.id, art::ReadFrom(fileSystem), error, &source);
+        std::optional<music::XmaStream> stream;
+        if (build.game.platform == "android")
+        {
+            // Beside the WAV, on the disk the game is on: the system's temporary folder can be in memory.
+            struct Scratch
+            {
+                fs::path folder;
+                ~Scratch()
+                {
+                    std::error_code ignored;
+                    fs::remove_all(folder, ignored);
+                }
+            } scratch{ PathFromUtf8(Slashes(build.options.menuMusic) + ".data") };
+            const fs::path data = AndroidData(build.game, build.options.iso, scratch.folder);
+            stream = music::ReadMenuMusic(build.game.id, music::ReadAndroidData(data), error, &source);
+        }
+        else
+        {
+            DiscFileSystem fileSystem;
+            if (!fileSystem.Open(Slashes(build.options.iso).c_str()))
+                Fail("not an Xbox 360 disc image: " + Slashes(build.options.iso));
+            stream = music::ReadMenuMusic(build.game.id, art::ReadFrom(fileSystem), error, &source);
+        }
         if (!stream)
             Fail("menu music: " + error);
         std::unique_ptr<XmaFrameDecoder> decoder = CreateXmaFrameDecoder();
@@ -2331,9 +2349,9 @@ namespace
             Fail("menu music: this Arkeyan-Builder was built without the XMA decoder");
         Log("menu music: " + source + " (" + stream->container + ", " + std::to_string(stream->sampleRate) + " Hz, " +
             std::to_string(stream->channels) + " channels, " + std::to_string(stream->samples) + " samples)");
-        std::vector<int16_t> pcm = music::Decode(*decoder, *stream);
+        std::vector<int16_t> pcm = stream->mpeg ? music::DecodeMpeg(*stream) : music::Decode(*decoder, *stream);
         if (pcm.empty())
-            Fail("menu music: incomplete or invalid XMA2 stream");
+            Fail("menu music: incomplete or invalid stream");
         if (!music::WriteWav(
                 build.options.menuMusic, pcm, stream->sampleRate, stream->channels, stream->loopStart, stream->loopEnd))
             Fail("menu music: cannot write " + Slashes(build.options.menuMusic));
@@ -2743,8 +2761,8 @@ int main(int argc, char** argv)
         {
             options.menuMusic = fs::absolute(options.menuMusic);
             IdentifyGame(build);
-            if (build.game.platform != "xbox360")
-                Fail("menu music extraction is only for Xbox 360 games");
+            if (build.game.platform != "xbox360" && build.game.platform != "android")
+                Fail("menu music extraction is only for Xbox 360 and Android games");
             MenuMusic(build);
             EndStep();
             Emit("done", Slashes(options.menuMusic));

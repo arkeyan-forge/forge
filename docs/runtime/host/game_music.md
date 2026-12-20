@@ -1,6 +1,6 @@
 # Each game's menu theme from the player's disc
 
-> **Purpose:** where is each game's menu music, how is it decoded, and how does Arkeyan Launcher cache it? · **Status:** current (2026-11-01) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce]
+> **Purpose:** where is each game's menu music, how is it decoded, and how does Arkeyan Launcher cache it? · **Status:** current (2026-12-20) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [Android]
 
 Arkeyan Launcher plays the visible game's theme softly. Nothing is shipped or downloaded: as with the
 [pictures](game_art.md), the kit reads the player's own disc and writes
@@ -9,10 +9,10 @@ Its speaker, fades and persistent preference are described in its `docs/launcher
 
 ## Extraction and packaging
 
-`Arkeyan-Builder --iso <disc or copied data folder> --menu-music <file.wav> [--kit <folder>]` identifies the game
-using the kit's `config/<id>/game.txt`, reads the `music` object in `games/<id>/art.json`, decodes XMA2 and
+`Arkeyan-Builder --iso <disc, copied data folder or Android package> --menu-music <file.wav> [--kit <folder>]` identifies the game
+using the kit's `config/<id>/game.txt`, reads the `music` object in `games/<id>/art.json`, decodes XMA2 (or a phone game's MPEG Layer II) and
 writes a 16-bit PCM WAV with a `smpl` loop. It prints `@done` on success; it neither builds nor starts a game.
-The manifest contains names and identifiers only. All four manifests name a stereo menu theme.
+The manifest contains names and identifiers only. Every manifest names a stereo menu theme.
 
 The disc-check worker invokes this after extracting pictures. Missing themes, older kits and unavailable
 sound devices leave the page silent with no speaker or error dialog. Failed extraction is remembered in
@@ -38,7 +38,7 @@ Arkeyan-Builder now conveys FFmpeg in a shipped executable. Kits therefore inclu
 The relink bundle is included in `tools/kit_scan.sh`'s scan. No disc audio, archives or translated game code
 are included. Relinking uses the matching platform compiler; see `relink/README.txt` inside the kit.
 
-## Sources on the four discs
+## Sources
 
 | Game | Manifest source | Decoded result |
 |---|---|---|
@@ -52,6 +52,15 @@ Trap Team uses Alchemy's IGA v11 archives and FMOD FSB5 banks with XMA audio. Th
 [archive reader](game_art.md) reads these directly. Its title archive also contains a PvP loop and a short
 front bumper; the manifest selects the main loop explicitly. This is strong disc-name evidence; listening
 on a running game remains the final perceptual check. No game was started during this work.
+
+| Battlegrounds | its OBB's `Game.iga`, bank `sounds/MUSIC_Streaming.pak`, `MU_TitleScreen_01.wav` | FMOD FSB5/MPEG Layer II, 48 kHz stereo, 96.0 s; whole-track loop |
+
+## Battlegrounds: MPEG in an Android package
+The entry is named `kAac`, but the bank holds MPEG-1 Layer II frames (FSB5 mode 11). `music::DecodeMpeg` gives them to
+FFmpeg's `mp2float` decoder, which `tools/ffmpeg/build.sh` enables for this alone. The sound bank is an archive inside
+`Game.iga`, itself stored in the OBB; the manifest's `bank` names it. An `.xapk`'s OBB (660 MB) is unpacked beside the
+WAV and deleted after (about 4 s); an `.apk`'s is read where it is. The bank's metadata names the sample as that of the
+event `MU_Title_Menu`.
 
 ## Swap Force: the menu event and its sample
 
@@ -87,9 +96,9 @@ discs: the paused implementation wrote roughly half a theme followed by zero pad
 uses the packet counts and rejects a stream that falls more than one codec frame short. The priming frame
 is omitted and the output is trimmed to the container length.
 
-`ArkeyanBuilderMusicTest` checks synthetic Wwise files in both byte orders, package lookup, WAV loops, FMOD
-channel extensions, packet counts, stream chains, padding and malformed input. With `SSA_ISO`, `GIANTS_ISO`,
-`SWAPFORCE_ISO` and `TRAPTEAM_ISO` it reads all four discs, decodes the selected themes and checks length,
+`ArkeyanBuilderMusicTest` checks synthetic Wwise files in both byte orders, package lookup, WAV loops, silent MPEG
+frames, FMOD channel extensions, packet counts, stream chains, padding and malformed input. With `SSA_ISO`, `GIANTS_ISO`,
+`SWAPFORCE_ISO`, `TRAPTEAM_ISO` and `BATTLEGROUNDS_OBB` it reads each, decodes the selected themes and checks length,
 overall level, clipping fraction and non-silent tails. It also decodes all 102 adaptive samples of Swap Force’s common streamed bank, checking their lengths and levels. This catches the old half-silent extraction.
 `ArkeyanBuilderTest` checks the existing kit/build contract. Use scratch `HOME`, `TMPDIR` and data roots,
 with `SDL_AUDIO_DRIVER=dummy`; no test starts a real game or uses the speakers.
