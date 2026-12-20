@@ -12,6 +12,7 @@ namespace android::jni
     uint32_t Environment();
 
     // References the guest holds: 0 is null.
+    uint32_t Class(const std::string& name); // as FindClass gives it: "com/example/Name"
     uint32_t NewObject(const std::string& className);
     uint32_t NewString(const std::string& text);
     uint32_t NewBuffer(uint32_t address, uint32_t size); // a direct ByteBuffer
@@ -21,4 +22,8 @@ namespace android::jni
     // method) and its arguments. A float comes back as its bits. A method without an answer is logged once and gives 0.
     using Method = std::function<uint64_t(uint32_t object, VarArgs& arguments)>;
     void Answer(const std::string& method, Method answer);
+
+    // The guest function a native method was registered with (RegisterNatives), by "class.method(signature)result";
+    // 0 if none was.
+    uint32_t Native(const std::string& method);
 }

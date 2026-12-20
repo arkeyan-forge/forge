@@ -60,6 +60,8 @@ namespace armrecomp
         bool NeverReturns(uint32_t target) const; // abort and the like, and what only ends in them
         uint32_t Resolve(uint32_t target) const; // through an import stub
         bool IsFunction(uint32_t address) const; // of this library, or of one before it
+        // A jump to a register or to a loaded address that "mov lr, pc", just before it, makes a call.
+        bool LinkedJump(uint32_t pc) const;
         void FindPointers(const Function& function, std::set<uint32_t>& found) const;
         bool ReadsAsCode(const Function& function) const;
 

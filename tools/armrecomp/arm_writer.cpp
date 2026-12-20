@@ -159,7 +159,10 @@ namespace armrecomp
 
     void Writer::JumpRegister(const std::string& target)
     {
-        Line(format("x = {}; @A [[clang::musttail]] return arm::Target(ctx, x)(ctx, base);", target));
+        if (m_translator->LinkedJump(m_pc))
+            Line(format("x = {}; @O ctx.r[14] = {}; arm::Target(ctx, x)(ctx, base); @I", target, Hex(m_pc + 4)));
+        else
+            Line(format("x = {}; @A [[clang::musttail]] return arm::Target(ctx, x)(ctx, base);", target));
     }
 
     void Writer::Call(uint32_t target)

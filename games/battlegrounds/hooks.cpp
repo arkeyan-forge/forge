@@ -18,6 +18,8 @@ namespace android::game
     const char* const GameLanguages[] = { "en", "fr", "de", "es", "it" };
     const std::span<const char* const> Languages = GameLanguages;
 
+    void Started() {}
+
     void Prepare()
     {
         auto text = [](const char* value) {

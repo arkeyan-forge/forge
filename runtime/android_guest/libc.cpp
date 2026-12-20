@@ -28,6 +28,7 @@ ANDROID_IMPORT(calloc, [](uint32_t count, uint32_t size) {
 })
 ANDROID_IMPORT(realloc, [](uint32_t address, uint32_t size) { return Reallocate(address, size); })
 ANDROID_IMPORT(free, [](uint32_t address) { Free(address); })
+ANDROID_IMPORT(memalign, [](uint32_t alignment, uint32_t size) { return AllocateAligned(alignment, size); })
 ANDROID_IMPORT(dlmalloc_usable_size, [](uint32_t address) { return AllocationSize(address); })
 ANDROID_IMPORT(_Znwj, [](uint32_t size) { return Allocate(size); })
 ANDROID_IMPORT(_Znaj, [](uint32_t size) { return Allocate(size); })

@@ -235,6 +235,41 @@ namespace
         Expect(translator.Functions().at(0x1040).reached.size() == 2, "a function that may return does");
     }
 
+    // Older compilers call through a pointer with "mov lr, pc" then a jump: the code after it runs on return.
+    void TestLinkedJump()
+    {
+        constexpr uint32_t words[] = {
+            0xE1A0E00F, // 1000: mov lr, pc
+            0xE593F014, // 1004: ldr pc, [r3, #0x14]
+            0xE3500000, // 1008: cmp r0, #0
+            0x01A0E00F, // 100C: moveq lr, pc
+            0x012FFF12, // 1010: bxeq r2
+            0xE3A0E000, // 1014: mov lr, #0, not pc
+            0xE1A0F001, // 1018: mov pc, r1: a jump still
+            0xE12FFF1E, // 101C: bx lr, never reached
+        };
+        armrecomp::Image image;
+        image.base = 0x1000;
+        image.bytes.resize(sizeof words);
+        memcpy(image.bytes.data(), words, sizeof words);
+        image.code = { { 0x1000, 0x1000 + sizeof words } };
+        image.functions = { { 0x1000, "" } };
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        const armrecomp::Function& function = translator.Functions().at(0x1000);
+        Expect(function.reached.size() == 7, "what follows a call through mov lr, pc is read");
+        const std::string code = translator.Translate(function);
+        auto count = [&](std::string_view what) {
+            size_t found = 0;
+            for (size_t at = code.find(what); at != std::string::npos; at = code.find(what, at + 1))
+                found++;
+            return found;
+        };
+        Expect(count("[[clang::musttail]] return arm::Target") == 1, "only the last jump leaves");
+        Expect(count("ctx.r[14] = 0x1008u; arm::Target") == 1 && count("ctx.r[14] = 0x1014u; arm::Target") == 1,
+            "the two others are calls");
+    }
+
     uint32_t Word(const std::vector<uint8_t>& bytes, size_t at)
     {
         uint32_t value;
@@ -327,6 +362,7 @@ int main()
     TestLibrary();
     TestGuessedFunctions();
     TestNoReturn();
+    TestLinkedJump();
     TestMixedLibrary();
     TestBadLibraries();
     printf(g_failures == 0 ? "OK\n" : "%d failures\n", g_failures);

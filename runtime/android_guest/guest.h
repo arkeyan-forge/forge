@@ -36,6 +36,7 @@ namespace android
 
     // ---- The guest's heap
     uint32_t Allocate(uint32_t size); // 0 when full
+    uint32_t AllocateAligned(uint32_t alignment, uint32_t size); // alignment: a power of two
     void Free(uint32_t address);
     uint32_t AllocationSize(uint32_t address);
     uint32_t Reallocate(uint32_t address, uint32_t size);

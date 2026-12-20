@@ -57,6 +57,14 @@ ARM_FUNC(imp_read);
 ARM_FUNC(imp_snprintf);
 ARM_FUNC(imp_sscanf);
 ARM_FUNC(imp_write);
+ARM_FUNC(imp_btowc);
+ARM_FUNC(imp_iswctype);
+ARM_FUNC(imp_mbrtowc);
+ARM_FUNC(imp_towupper);
+ARM_FUNC(imp_wcrtomb);
+ARM_FUNC(imp_wcslen);
+ARM_FUNC(imp_wctob);
+ARM_FUNC(imp_wctype);
 
 namespace
 {
@@ -130,6 +138,20 @@ namespace
         Free(0);
         const uint32_t zeroed = AllocateZeroed(100);
         CHECK(*Host<uint32_t>(zeroed) == 0 && *Host<uint32_t>(zeroed + 96) == 0);
+
+        for (const uint32_t alignment : { 4u, 16u, 64u, 4096u })
+        {
+            const uint32_t aligned = AllocateAligned(alignment, 44);
+            CHECK(aligned != 0 && aligned % alignment == 0 && AllocationSize(aligned) >= 44);
+            memset(Host<uint8_t>(aligned), 0xDD, 44);
+            const uint32_t grown = Reallocate(aligned, 2000);
+            CHECK(grown != 0 && *Host<uint8_t>(grown + 43) == 0xDD);
+            Free(grown);
+        }
+        const uint32_t page = AllocateAligned(4096, 3 << 20); // a large block
+        CHECK(page % 4096 == 0);
+        Free(page);
+        CHECK(AllocateAligned(24, 8) == 0); // not a power of two
     }
 
     void TestText()
@@ -146,6 +168,31 @@ namespace
         CHECK(Invoke(imp_sscanf, { CopyString("12 3.5"), CopyString("%d %f"), number, real }) == 2);
         CHECK(*Host<int>(number) == 12 && *Host<float>(real) == 3.5f);
         CHECK(Invoke(imp___aeabi_idiv, { uint32_t(-7), 2 }) == uint32_t(-3));
+    }
+
+    void TestWide()
+    {
+        CHECK(Invoke(imp_wctob, { 'a' }) == 'a' && Invoke(imp_wctob, { 0xE9 }) == uint32_t(-1));
+        CHECK(Invoke(imp_btowc, { 'z' }) == 'z' && Invoke(imp_btowc, { 200 }) == 0xFFFFFFFF);
+        const uint32_t digit = Invoke(imp_wctype, { CopyString("digit") });
+        const uint32_t upper = Invoke(imp_wctype, { CopyString("upper") });
+        CHECK(digit != 0 && upper != 0 && digit != upper && Invoke(imp_wctype, { CopyString("none") }) == 0);
+        CHECK(Invoke(imp_iswctype, { '7', digit }) == 1 && Invoke(imp_iswctype, { 'x', digit }) == 0);
+        CHECK(Invoke(imp_iswctype, { 0xC9, upper }) == 1); // E acute
+        CHECK(Invoke(imp_towupper, { 0xE9 }) == 0xC9 && Invoke(imp_towupper, { 'q' }) == 'Q');
+
+        const uint32_t text = CopyString("a\xC3\xA9\xE2\x82\xAC"), wide = AllocateZeroed(4);
+        CHECK(Invoke(imp_mbrtowc, { wide, text, 8, 0 }) == 1 && *Host<uint32_t>(wide) == 'a');
+        CHECK(Invoke(imp_mbrtowc, { wide, text + 1, 8, 0 }) == 2 && *Host<uint32_t>(wide) == 0xE9);
+        CHECK(Invoke(imp_mbrtowc, { wide, text + 3, 3, 0 }) == 3 && *Host<uint32_t>(wide) == 0x20AC);
+        CHECK(Invoke(imp_mbrtowc, { wide, text + 3, 2, 0 }) == uint32_t(-2)); // cut
+        CHECK(Invoke(imp_mbrtowc, { wide, text + 2, 8, 0 }) == uint32_t(-1)); // a continuation byte first
+        const uint32_t bytes = AllocateZeroed(8);
+        CHECK(Invoke(imp_wcrtomb, { bytes, 0x20AC, 0 }) == 3 && Text(bytes) == "\xE2\x82\xAC");
+        CHECK(Invoke(imp_wcrtomb, { bytes, 0xD800, 0 }) == uint32_t(-1));
+        const uint32_t string = AllocateZeroed(16);
+        Host<uint32_t>(string)[0] = 'h', Host<uint32_t>(string)[1] = 0x20AC;
+        CHECK(Invoke(imp_wcslen, { string }) == 2);
     }
 
     ARM_FUNC(CompareWords)
@@ -262,6 +309,17 @@ namespace
         const uint32_t chars = CallJni(169, { text, 0 }); // GetStringUTFChars
         CHECK(Text(chars) == "four");
         CHECK(CallJni(232, {}) == 0); // not implemented: logged, harmless
+
+        // Native methods the game registers, which the host then calls as Java would.
+        const uint32_t player = CallJni(6, { CopyString("game/Player") });
+        const uint32_t natives = AllocateZeroed(24);
+        const uint32_t entries[] = { CopyString("nativeRender"), CopyString("()Z"), 0x1234, CopyString("nativeResize"),
+            CopyString("(II)V"), 0x5678 };
+        memcpy(Host<void>(natives), entries, sizeof(entries));
+        CHECK(CallJni(215, { player, natives, 2 }) == 0); // RegisterNatives
+        CHECK(jni::Native("game/Player.nativeRender()Z") == 0x1234);
+        CHECK(jni::Native("game/Player.nativeResize(II)V") == 0x5678);
+        CHECK(jni::Native("game/Player.nativeDone()V") == 0);
     }
 
     void TestLooper()
@@ -474,6 +532,7 @@ int main(int argc, char** argv)
     StartProcess(argv[1]);
 
     TestLibrary();
+    TestWide();
     TestHeap();
     TestText();
     TestSort();

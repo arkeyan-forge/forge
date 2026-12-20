@@ -264,7 +264,7 @@ endif()
 set(ARKEYAN_ANDROID_GUEST_SOURCES runtime/android_guest/guest.cpp runtime/android_guest/libc.cpp
     runtime/android_guest/threads.cpp runtime/android_guest/files.cpp runtime/android_guest/jni.cpp
     runtime/android_guest/ndk.cpp runtime/android_guest/input.cpp runtime/host/art/etc1.cpp
-    runtime/android_guest/opensl.cpp runtime/host/pause.cpp)
+    runtime/android_guest/opensl.cpp runtime/android_guest/text.cpp runtime/host/pause.cpp)
 function(arkeyan_android_guest target)
     target_include_directories(${target} PRIVATE runtime runtime/android_guest)
     target_include_directories(${target} SYSTEM PRIVATE tools/armrecomp)
@@ -332,6 +332,7 @@ function(arkeyan_android_game target id)
 endfunction()
 arkeyan_android_game(ArkeyanBattlegrounds battlegrounds)
 arkeyan_android_game(ArkeyanLostIslands lostislands)
+arkeyan_android_game(ArkeyanCloudPatrol cloudpatrol)
 
 add_library(ArkeyanNetplay STATIC runtime/netplay/clock.cpp runtime/netplay/delivery.cpp runtime/netplay/events.cpp runtime/netplay/inputs.cpp
     runtime/netplay/state_hash.cpp runtime/netplay/scheduler.cpp runtime/netplay/trace.cpp)
