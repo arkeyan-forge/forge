@@ -4,6 +4,8 @@
 // the arithmetic C++ has no operator for. The guest is a little-endian 32-bit ARMv7-A process with the soft-float
 // calling convention: guest address A lives at base + A, arguments and results are in r0-r3 and on the stack.
 // "[ARM]" is the ARM Architecture Reference Manual, ARMv7-A and ARMv7-R edition (DDI 0406C).
+#include "arm_neon.h"
+#include <algorithm>
 #include <atomic>
 #include <bit>
 #include <cmath>
@@ -183,6 +185,12 @@ namespace arm
                            __ATOMIC_RELAXED, __ATOMIC_RELAXED)
                    ? 0
                    : 1;
+    }
+
+    template <typename T>
+    inline uint32_t Swap(uint8_t* base, uint32_t address, uint32_t value)
+    {
+        return __atomic_exchange_n(reinterpret_cast<T*>(base + address), T(value), __ATOMIC_RELAXED);
     }
 
     // ---- VFP

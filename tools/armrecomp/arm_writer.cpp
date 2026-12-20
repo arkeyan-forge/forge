@@ -39,6 +39,9 @@ namespace armrecomp
             return uint64_t(imm & 0x80) << 56 | ((imm & 0x40) != 0 ? 0x3FC0000000000000ull : 0x4000000000000000ull) |
                    uint64_t(imm & 0x3F) << 48;
         }
+        // Loads and stores of iWMMXt registers, which no ARMv7 processor has: GCC's unwinder holds them, and never gets
+        // to them.
+        bool Iwmmxt(uint32_t word) { return (word & 0x0E000E00) == 0x0C000000 && (word & 0x01200000) != 0; }
         void ReplaceAll(std::string& text, std::string_view from, const std::string& to)
         {
             for (size_t at = 0; (at = text.find(from, at)) != std::string::npos; at += to.size())
@@ -378,12 +381,18 @@ namespace armrecomp
 
     bool Writer::Synchronization()
     {
-        if (!Bit(m_word, 23))
-            return false; // swp, which ARMv7 replaced
         static constexpr const char* Types[] = { "uint32_t", "uint64_t", "uint8_t", "uint16_t" };
         const uint32_t size = Bits(m_word, 22, 21);
         const uint32_t rd = Bits(m_word, 15, 12);
         const std::string address = R(Bits(m_word, 19, 16));
+        if (!Bit(m_word, 23)) // swp, swpb
+        {
+            if ((m_word & 0x00300000) != 0 || rd == 15 || (m_word & 15) == 15)
+                return false;
+            Line(format("{} = arm::Swap<{}>(base, {}, {});", Set(rd), size == 0 ? "uint32_t" : "uint8_t", address,
+                R(m_word & 15)));
+            return true;
+        }
         if (Bit(m_word, 20))
         {
             if (rd == 15 || (size == 1 && rd >= 13))
@@ -447,6 +456,17 @@ namespace armrecomp
             const std::string from = rotation == 0 ? R(rm) : format("std::rotr({}, {})", R(rm), rotation);
             const std::string value = format("uint32_t({}({}))", type, from);
             Line(format("{} = {};", Set(rd), rn == 15 ? value : R(rn) + " + " + value));
+            return true;
+        }
+        if ((m_word & 0x0FA00030) == 0x06A00010) // ssat, usat; nothing reads the Q flag they also set
+        {
+            const uint32_t to = Bits(m_word, 20, 16);
+            const bool right = Bit(m_word, 6);
+            const uint32_t amount = Bits(m_word, 11, 7);
+            const Operand operand = ImmediateShift(R(rm), right ? 2 : 0, amount);
+            const bool isUnsigned = Bit(m_word, 22);
+            const int64_t high = (int64_t(1) << to) - 1, low = isUnsigned ? 0 : -high - 1;
+            Line(format("{} = uint32_t(std::clamp<int64_t>(int32_t({}), {}, {}));", Set(rd), operand.value, low, high));
             return true;
         }
         static constexpr struct
@@ -563,12 +583,12 @@ namespace armrecomp
     {
         const bool load = Bit(m_word, 20), up = Bit(m_word, 23), before = Bit(m_word, 24);
         const uint32_t rn = Bits(m_word, 19, 16), list = m_word & 0xFFFF;
-        if (rn == 15 || list == 0 || Bit(m_word, 22) || (!load && Bit(list, 15)))
+        if (rn == 15 || list == 0 || Bit(m_word, 22))
             return false;
         const uint32_t size = uint32_t(std::popcount(list)) * 4;
         Line(format("{{ const uint32_t start = {0}, end = start {1} {2}, a = {3};", R(rn), up ? "+" : "-", size,
             up ? (before ? "start + 4" : "start") : (before ? "end" : "end + 4")));
-        for (uint32_t i = 0, at = 0; i < 15; i++)
+        for (uint32_t i = 0, at = 0; i < (load ? 15u : 16u); i++) // a stored pc is its constant
             if (Bit(list, int(i)))
             {
                 if (load)
@@ -580,7 +600,7 @@ namespace armrecomp
         // A loaded base keeps the loaded value; a stored one was stored before it moved.
         if (Bit(m_word, 21) && !(load && Bit(list, int(rn))))
             Line(format("{} = end;", Set(rn)));
-        if (Bit(list, 15))
+        if (load && Bit(list, 15))
             Return();
         Line("}");
         return true;
@@ -594,6 +614,18 @@ namespace armrecomp
         if ((m_word & 0x0FFF0FFF) == 0x0E1D0F70 && Bits(m_word, 15, 12) != 15) // mrc: the thread pointer
         {
             Line(format("{} = ctx.tls;", Set(Bits(m_word, 15, 12))));
+            return true;
+        }
+        if ((m_word & 0x0FFF0FFF) == 0x0E070FBA || (m_word & 0x0FFF0FFF) == 0x0E070F9A) // ARMv6's dmb and dsb
+        {
+            Line("arm::Fence();");
+            return true;
+        }
+        if ((m_word & 0x0FFF0FFF) == 0x0E070F95) // ... and isb
+            return true;
+        if (Iwmmxt(m_word))
+        {
+            Trap(m_pc);
             return true;
         }
         if ((m_word & 0x0E00) != 0x0A00 || Bits(m_word, 27, 24) == 15)
@@ -642,9 +674,8 @@ namespace armrecomp
             return true;
         }
         // vldm, vstm, vpush, vpop: up from the base, or down to it with the base moved first.
-        const uint32_t count = m_word & 0xFF;
-        if (before == up || rn == 15 || count == 0 || w + count > (isDouble ? 64u : 32u) ||
-            (isDouble && (count & 1) != 0))
+        const uint32_t count = m_word & (isDouble ? 0xFE : 0xFF); // an odd one for d registers: fldmx, fstmx
+        if (before == up || rn == 15 || count == 0 || w + count > (isDouble ? 64u : 32u))
             return false;
         Line(format("{{ const uint32_t a = {}{};", R(rn), before ? format(" - {}", imm) : ""));
         if (writeBack)
@@ -683,6 +714,17 @@ namespace armrecomp
             // Between a core register and an s, or half a d.
             const uint32_t w = Bit(m_word, 8) ? DReg(m_word, 16, 7) * 2 + Bits(m_word, 21, 21) : SReg(m_word, 16, 7);
             Line(toCore ? format("{} = f.w[{}];", Set(rt), w) : format("f.w[{}] = {};", w, R(rt)));
+            return true;
+        }
+        if ((m_word & 0x0F000F1F) == 0x0E000B10 && (toCore || !Bit(m_word, 23)) && (m_word & 0x00400020) != 0)
+        {
+            // A lane of 8 or 16 bits.
+            const uint32_t d = DReg(m_word, 16, 7), low = Bits(m_word, 6, 5), high = Bits(m_word, 21, 21);
+            const bool bytes = Bit(m_word, 22);
+            const uint32_t lane = bytes ? high << 2 | low : high << 1 | low >> 1;
+            const std::string type = LaneType(bytes ? 0 : 1, Bit(m_word, 23) || !toCore);
+            Line(toCore ? format("{} = uint32_t(arm::GetLane<{}>(f.w, {}, {}));", Set(rt), type, d, lane)
+                        : format("arm::SetLane(f.w, {}, {}, {}({}));", d, lane, type, R(rt)));
             return true;
         }
         if ((m_word & 0x0F900F5F) == 0x0E800B10 && (m_word & 0x00400020) != 0x00400020) // vdup from a core register
@@ -791,10 +833,15 @@ namespace armrecomp
             Line("ctx.exclusiveAddress = 1;");
             return true;
         }
+        if (Iwmmxt(m_word))
+        {
+            Trap(m_pc);
+            return true;
+        }
         m_vfp = true;
         if ((m_word & 0xFE000000) == 0xF2000000)
-            return Bit(m_word, 23) ? NeonOther() : NeonSameLength();
-        return (m_word & 0xFF100000) == 0xF4000000 && NeonLoadStore();
+            return (Bit(m_word, 23) ? NeonOther() : NeonSameLength()) || NeonLanes();
+        return (m_word & 0xFF100000) == 0xF4000000 && (NeonLoadStore() || NeonElements());
     }
 
     bool Writer::NeonSameLength()

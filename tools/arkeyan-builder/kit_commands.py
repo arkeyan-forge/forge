@@ -124,7 +124,8 @@ if arm:
     context = os.path.join(root, "tools/armrecomp")
     includes[context] = "${KIT}/include/arm"
     os.makedirs(os.path.join(kit, "include", "arm"), exist_ok=True)
-    shutil.copyfile(os.path.join(context, "arm_context.h"), os.path.join(kit, "include", "arm", "arm_context.h"))
+    for header in ("arm_context.h", "arm_neon.h"):
+        shutil.copyfile(os.path.join(context, header), os.path.join(kit, "include", "arm", header))
 write_args("compile.args", compile_args(ppc_line, includes))
 if not wii and not arm:
     cache_line = next(l for l in commands("ArkeyanRuntime/gpu/libArkeyanShaderCache.a") if "shader_cache.cpp" in l and " -c " in l)

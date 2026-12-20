@@ -48,6 +48,16 @@ namespace armrecomp
         bool NeonImmediate();
         bool NeonOther();
         bool NeonLoadStore();
+        // arm_neon.cpp
+        bool NeonLanes();
+        bool NeonThreeSame();
+        bool NeonShift();
+        bool NeonLong();
+        bool NeonScalar();
+        bool NeonTwoRegisters();
+        bool NeonElements();
+        void Map(uint32_t count, const std::string& out, const std::string& x, const std::string& y, uint32_t d,
+            uint32_t n, uint32_t m, const std::string& body);
 
         bool Branch();
         void Call(uint32_t target);

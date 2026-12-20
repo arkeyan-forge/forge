@@ -23,7 +23,7 @@ word is not translated (it becomes a trap).
 | `arm_func_mapping.cpp` | `g_armLayout` (the image's and the code's addresses), `g_armFunctions` (guest address to host function), `g_armImports`, `g_armExports` (the C functions, by name), `g_armInitializers` (`.init_array`, to call in order) |
 | `exports.txt` | the exported names and their addresses |
 
-The host reads these through `arm_context.h` and includes nothing of the translation, so a kit holds it already built.
+The host reads these through `arm_context.h` (with `arm_neon.h`, the operations on lanes) and includes nothing of the translation, so a kit holds it already built.
 The base is fixed at translation time (`0x10000000` by default), so addresses are constants in the C++. Imported
 functions get addresses just below the base, which the code can store and call like its own; imported objects (`stdout`,
 `__stack_chk_guard`) get 1 KB each after the image, for the host to fill.
@@ -55,20 +55,26 @@ A computed jump is `add<cond> pc, pc, rX, lsl #2`, with the case count from the 
 decodes to nothing.
 
 ## Limits
-- ARM state only: no Thumb. NEON and VFP: the forms compilers emit for this kind of game; another one is reported with its
-  address and its word.
+- ARM state only. Exported Thumb functions, and what lies between two of them, are left out: a call to one finds no
+  function. A Thumb function without a symbol is still read as ARM code, and its words are reported.
+- NEON and VFP: the forms compilers emit for this kind of game, and the ones Unity 4's engine has by hand. Missing: the
+  doubling and polynomial ones, the saturating left shifts, and the register shifts that round or saturate. Another form
+  is reported with its address and its word.
+- iWMMXt loads and stores are traps: GCC's unwinder holds them for a processor no ARMv7 device has.
+- The Q flag `ssat` and `usat` set is not kept.
 - FPSCR's rounding mode and flush-to-zero are kept but not applied, and NEON's own flush of denormals to zero is not
   reproduced.
 - `ldrex`/`strex` compare the value, not the reservation: a value changed and put back between the two goes unseen.
 
 ## The test
-`ArkeyanArmRecompTest` (clang, native builds) runs three things, all invented:
+`ArkeyanArmRecompTest` (clang, native builds) runs four things, all invented:
 1. **Samples** (`arm_samples.inc`): an instruction or a short sequence, translated at build time, run from four starting
    states (edge values, infinities and NaN included); the checksum of every register, the flags and the memory must be
    the one recorded on an ARM processor.
 2. **A small library** (`sample_library.s`, built in `sample_library.inc`): relocations, imports, a switch, recursion,
    tail calls, pointers made from the GOT, `setjmp`, calls that never return, d8 across a call.
-3. **Damaged libraries**: cut or with a byte changed, refused or loaded but never read out of bounds.
+3. **A mixed library**: the same one with a Thumb function and a relocated constant in its code.
+4. **Damaged libraries**: cut or with a byte changed, refused or loaded but never read out of bounds.
 
 ### Recording the samples
 Add `{ "<assembly>", {}, 0 },` to `arm_samples.inc` (instructions separated by `; `, r13 is not available, a load's base
