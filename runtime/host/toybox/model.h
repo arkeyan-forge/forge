@@ -410,6 +410,7 @@ namespace toybox
         // one, Right or B give the focus back to the page, which kept its own.
         bool railFocus = false;
         int railRow = 0;
+        int RailPages() const;
         void FocusRail();
         // The Achievements page: the title's list (ToyboxAchievements, read when the menu or the page opens), its tab
         // (0 all, 1 unlocked, 2 locked), the focused card among the tab's and the first grid row shown.

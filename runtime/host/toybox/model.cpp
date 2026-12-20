@@ -371,6 +371,8 @@ namespace toybox
     {
         const Seat& s = seats[index].seat;
         char text[64];
+        if (s.id == "partner")
+            return collection::SeatName(s, French());
         if (s.id.starts_with('p'))
             snprintf(text, sizeof(text), L("Player %d", "Joueur %d"), s.player);
         else if (s.id.rfind("vehicle", 0) == 0)
@@ -394,6 +396,8 @@ namespace toybox
     std::string Model::SeatTag(int index) const
     {
         const Seat& s = seats[index].seat;
+        if (s.id == "partner")
+            return collection::SeatTag(s, French());
         if (s.id.starts_with('p'))
             return (French() ? "J" : "P") + std::to_string(s.player);
         if (s.id.rfind("vehicle", 0) == 0)

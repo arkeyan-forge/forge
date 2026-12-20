@@ -1,7 +1,8 @@
-#include "wii/portal_session.h"
-#include "wii/portal.h"
+#include "host/portal_session.h"
+#include "host/local_portal.h"
 #include "host/collection/datadir.h"
 #include "host/portal.h"
+#include "host/portal_backend.h"
 #include <SDL3/SDL_events.h>
 #include <thread>
 #include <chrono>
@@ -27,7 +28,7 @@ namespace
     } while (0)
 
     namespace fs = std::filesystem;
-    using wii::portal::Session;
+    using localportal::Session;
 
     void SetVariable(const char* variable, const std::string& value)
     {
@@ -177,26 +178,51 @@ namespace
         SetVariable("ARKEYAN_FIGURES", "");
         UnsetVariable("ARKEYAN_SAVE_DIR");
         UnsetVariable("SSA_SAVE_DIR");
-        EXPECT(wii::portal::SessionFolder("test") == root / "data" / "Test");
-        EXPECT(wii::portal::CollectionFolder() == root / "data" / "Collection");
+        EXPECT(localportal::SessionFolder("test") == root / "data" / "Test");
+        EXPECT(localportal::CollectionFolder() == root / "data" / "Collection");
         SetVariable("ARKEYAN_PROFILE_DIR", datadir::Text(root / "profile"));
-        EXPECT(wii::portal::SessionFolder("test") == root / "profile" / "Test");
+        EXPECT(localportal::SessionFolder("test") == root / "profile" / "Test");
         SetVariable("ARKEYAN_SAVE_DIR", datadir::Text(root / "save"));
-        EXPECT(wii::portal::SessionFolder("test") == root / "save");
+        EXPECT(localportal::SessionFolder("test") == root / "save");
         SetVariable("ARKEYAN_FIGURES", datadir::Text(root / "old collection"));
-        EXPECT(wii::portal::CollectionFolder() == root / "old collection");
+        EXPECT(localportal::CollectionFolder() == root / "old collection");
         SetVariable("ARKEYAN_COLLECTION", datadir::Text(root / "Collection"));
-        EXPECT(wii::portal::CollectionFolder() == root / "Collection");
+        EXPECT(localportal::CollectionFolder() == root / "Collection");
         SetVariable("ARKEYAN_PORTAL", "emulated");
         SetVariable("ARKEYAN_PORTAL_PLACE", "new:1");
-        wii::portal::Start();
+        g_attached = localportal::Start();
         EXPECT(g_attached != nullptr && std::string(g_attached->Name()) == "emulated");
         EXPECT(fs::exists(root / "save" / "portal.txt"));
         const std::string state = Read(root / "save" / "portal.txt");
         SetVariable("ARKEYAN_PORTAL", "none");
-        wii::portal::Start();
+        g_attached = localportal::Start();
         EXPECT(g_attached == nullptr);
         EXPECT(Read(root / "save" / "portal.txt") == state);
+    }
+
+    class FakeUsbPortal final : public PortalBackend
+    {
+    public:
+        const char* Name() const override { return "fake usb"; }
+        bool IsConnected() override { return g_plugged; }
+        bool IsOpen() override { return g_plugged; }
+        bool Write(const uint8_t*, size_t) override { return true; }
+        size_t Read(uint8_t*, size_t) override { return 0; }
+        static inline bool g_plugged = false;
+    };
+    std::unique_ptr<PortalBackend> CreateFakeUsb() { return std::make_unique<FakeUsbPortal>(); }
+
+    // The Xbox consoles' portals, on a host that gives the function that finds them.
+    void Usb()
+    {
+        SetVariable("ARKEYAN_PORTAL", "usb");
+        EXPECT(localportal::Start() != nullptr && PortalIsEmulated()); // a host without it keeps the emulated one
+        FakeUsbPortal::g_plugged = true;
+        EXPECT(localportal::Start(CreateFakeUsb) != nullptr && !PortalIsEmulated() && PortalIsConnected());
+        FakeUsbPortal::g_plugged = false;
+        EXPECT(localportal::Start(CreateFakeUsb) != nullptr && !PortalIsEmulated() && !PortalIsConnected());
+        SetVariable("ARKEYAN_PORTAL", "none");
+        localportal::Start();
     }
 
     // The emulated portal's report until `check` holds (the portal sends a status report every 20 ms once active).
@@ -220,7 +246,7 @@ namespace
         event.type = SDL_EVENT_KEY_DOWN;
         event.key.scancode = scancode;
         event.key.repeat = repeat;
-        return wii::portal::HandleEvent(event);
+        return localportal::HandleEvent(event);
     }
 
     // The functions the Toy Box calls (host/portal.h) on the Wii host's portal.
@@ -239,7 +265,7 @@ namespace
         SetVariable("ARKEYAN_COLLECTION", datadir::Text(collection));
         UnsetVariable("ARKEYAN_PORTAL_PLACE");
         SetVariable("ARKEYAN_PORTAL", "emulated");
-        wii::portal::Start();
+        g_attached = localportal::Start();
         EXPECT(PortalIsEmulated() && PortalIsConnected() && !PortalIsMixed());
         EXPECT(fs::path(PortalSessionFolder()) == save);
         EXPECT(PortalSeatWritable(1) && PortalSeatWritable(2) && !PortalSlotIsReal(0));
@@ -308,7 +334,7 @@ namespace
 
         // No emulated portal: nothing the Toy Box asks changes a slot.
         SetVariable("ARKEYAN_PORTAL", "none");
-        wii::portal::Start();
+        g_attached = localportal::Start();
         EXPECT(!PortalIsEmulated() && !PortalIsConnected());
         EXPECT(PortalPlaceFigureAt(first, 2) == -1 && PortalPlaceFigure(first) == -1);
         EXPECT(!PortalReplaceFigures({ { 2, first } }));
@@ -317,11 +343,6 @@ namespace
         PortalRemoveFigure(2);
         EXPECT(PortalSlotFigure(2).empty() && Read(save / "portal.txt").empty());
     }
-}
-
-namespace wii
-{
-    void SetHidPortal(PortalBackend* portal) { g_attached = portal; }
 }
 
 int main()
@@ -335,6 +356,7 @@ int main()
     Full(root);
     Folders(root);
     Api(root);
+    Usb();
     fs::remove_all(root);
     printf("portal session test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

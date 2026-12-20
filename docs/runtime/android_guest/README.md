@@ -6,6 +6,7 @@
 Not to be confused with the forge's own Android build, which runs the other games *on* Android. Its users
 are [Battlegrounds](../../../games/battlegrounds/README.md) and [Lost Islands](../../../games/lostislands/README.md):
 they draw, play their sound and take the mouse, the wheel, the keyboard and controllers.
+Battlegrounds reads figures too ([portal.md](portal.md)).
 
 ## The pieces
 | File | What |
@@ -19,6 +20,8 @@ they draw, play their sound and take the mouse, the wheel, the keyboard and cont
 | `window.cpp` | the window, EGL on its context, the mouse and the controllers as a finger, the test hooks below |
 | `pad_pointer.h` | the pointer a controller moves (`ArkeyanPadPointerTest`) |
 | `gles.cpp` | the OpenGL ES 2 calls, passed to the machine's own driver |
+| `overlay.cpp` | the Toy Box over the picture, with an OpenGL context of its own |
+| `portal.cpp` | the Portal of Power, for the driver the libraries hold ([portal.md](portal.md)) |
 | `input.cpp` | the wheel as two fingers, the text typed into the game's keyboard |
 | `../host/art/etc1.cpp` | ETC1 textures as RGBA: desktop drivers do not read them |
 | `launch.cpp` | where the game's files are: beside the installed program, or the arguments (`ArkeyanAndroidLaunchTest`) |
@@ -48,7 +51,9 @@ The window's sRGB encoding, which AMD's Windows driver turns on by itself in ES,
 The game asks for the screen's size once, at its start. It draws a 16:9 picture as large as the display allows
 (`ARKEYAN_PICTURE=1280x720` sets another size), in a framebuffer that stands for number 0; each `eglSwapBuffers` copies it
 to the window, scaled, with black bars where the proportions differ. So the window can be resized and maximised at any time.
-The game has one context, which its threads make current in turn. This path does not use plume: no overlay, no upscaler.
+The game has one context, which its threads make current in turn. This path does not use plume: no upscaler.
+The Toy Box hands its image to the few functions of `gpu/gpu.h` that `overlay.cpp` defines here. It is drawn after the
+copy by a second context on the same window, so the game's OpenGL state needs no saving.
 A game's hook replaces the wait of its own frame limit with `PaceFrame(60)`, which keeps the rate on a faster display.
 [Battlegrounds](../../../games/battlegrounds/README.md#60-fps) does.
 

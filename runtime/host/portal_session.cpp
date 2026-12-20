@@ -1,4 +1,4 @@
-#include "wii/portal_session.h"
+#include "host/portal_session.h"
 #include "host/collection/datadir.h"
 #include "host/env.h"
 #include <SDL3/SDL_iostream.h>
@@ -8,7 +8,7 @@
 #include <fstream>
 #include <utility>
 
-namespace wii::portal
+namespace localportal
 {
     namespace
     {

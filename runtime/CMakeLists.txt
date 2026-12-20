@@ -998,6 +998,22 @@ target_include_directories(ArkeyanOnlineToysTest PRIVATE .)
 target_link_libraries(ArkeyanOnlineToysTest PRIVATE ArkeyanArtReader)
 arkeyan_add_tests(ArkeyanOnlineToysTest)
 
+# The portals of a host without online play (host/local_portal.h): every real one, and the emulated one.
+add_library(ArkeyanLocalPortal STATIC host/portal_session.cpp host/portal_emulated.cpp host/portal_identity.cpp
+    host/portal_traffic.cpp host/portal_hid.cpp host/portal_adpcm.cpp host/portal_async.cpp host/portal_usb.cpp
+    host/windows_devices.cpp host/figures/figure_data.cpp)
+target_include_directories(ArkeyanLocalPortal PRIVATE .)
+target_link_libraries(ArkeyanLocalPortal PUBLIC ArkeyanHostFiles PRIVATE SDL3::SDL3-static)
+if(APPLE)
+    target_sources(ArkeyanLocalPortal PRIVATE host/portal_usb_mac.cpp)
+    target_link_libraries(ArkeyanLocalPortal PRIVATE "-framework IOKit" "-framework CoreFoundation")
+elseif(WIN32 AND NOT ARKEYAN_UWP)
+    target_sources(ArkeyanLocalPortal PRIVATE host/portal_usb_win.cpp host/portal_gip_win.cpp)
+    target_compile_definitions(ArkeyanLocalPortal PRIVATE _WIN32_WINNT=0x0A00)
+    target_link_libraries(ArkeyanLocalPortal PRIVATE cfgmgr32 setupapi winusb runtimeobject ole32)
+endif()
+arkeyan_quality(ArkeyanLocalPortal)
+
 # arkeyan-portal: --portal-toys alone, shipped with the launcher so a real portal's toys need no game installed
 add_executable(ArkeyanPortalTool host/portal_tool.cpp host/portal_toys_main.cpp host/portal_toys.cpp host/portal_async.cpp
     host/portal_hid.cpp host/portal_adpcm.cpp host/portal_mixed.cpp host/portal_emulated.cpp host/portal_identity.cpp
@@ -1098,7 +1114,7 @@ target_link_libraries(ArkeyanWiiGlyphs PRIVATE SDL3::SDL3-static)
 arkeyan_quality(ArkeyanWiiGlyphs)
 add_library(ArkeyanWii STATIC wii/launch.cpp wii/audio_out.cpp wii/ax.cpp wii/ax_mix.cpp wii/boot_info.cpp wii/executable.cpp
     wii/gx_efb.cpp wii/gx_fifo.cpp wii/gx_thread.cpp wii/gx_raster.cpp wii/gx_vertex.cpp wii/hid.cpp wii/ios.cpp wii/memory_map.cpp
-    wii/nand.cpp wii/module.cpp wii/portal_session.cpp wii/processor.cpp wii/remote.cpp wii/settings.cpp
+    wii/nand.cpp wii/module.cpp host/portal_session.cpp wii/processor.cpp wii/remote.cpp wii/settings.cpp
     host/portal_emulated.cpp host/portal_identity.cpp host/portal_traffic.cpp)
 target_include_directories(ArkeyanWii PUBLIC .)
 target_link_libraries(ArkeyanWii PUBLIC ArkeyanWiiGlyphs)
@@ -1155,11 +1171,11 @@ add_executable(ArkeyanGlyphDrawTest host/glyph_draw_test.cpp)
 target_link_libraries(ArkeyanGlyphDrawTest PRIVATE ArkeyanWiiGlyphs)
 arkeyan_quality(ArkeyanGlyphDrawTest)
 arkeyan_add_tests(ArkeyanGlyphDrawTest)
-add_executable(ArkeyanWiiPortalSessionTest wii/portal_session_test.cpp wii/portal.cpp)
+add_executable(ArkeyanWiiPortalSessionTest host/portal_session_test.cpp host/local_portal.cpp)
 target_compile_definitions(ArkeyanWiiPortalSessionTest PRIVATE ARKEYAN_GAME_ID="test")
 target_link_libraries(ArkeyanWiiPortalSessionTest PRIVATE ArkeyanWiiPortalHid SDL3::Headers)
 # The Toy Box on the Wii host's event pump, an emulated portal in scratch folders: ./ArkeyanWiiToyboxTest
-add_executable(ArkeyanWiiToyboxTest wii/toybox_test.cpp wii/portal.cpp write_watch.cpp)
+add_executable(ArkeyanWiiToyboxTest wii/toybox_test.cpp host/local_portal.cpp write_watch.cpp)
 target_compile_definitions(ArkeyanWiiToyboxTest PRIVATE ARKEYAN_GAME_ID="test")
 target_link_libraries(ArkeyanWiiToyboxTest PRIVATE ArkeyanWiiGpu ArkeyanWiiPortalHid ArkeyanToybox ArkeyanToyboxHost SDL3::Headers)
 arkeyan_quality(ArkeyanWiiToyboxTest)

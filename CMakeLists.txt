@@ -229,7 +229,7 @@ if(ARKEYAN_WII_PPC_DIR)
     target_compile_options(ArkeyanWiiRecompLib PRIVATE -include ${CMAKE_SOURCE_DIR}/runtime/wii/gather_pipe.h)
     add_executable(ArkeyanWiiRuntime runtime/wii/main.cpp runtime/wii/os.cpp runtime/wii/threads.cpp
         runtime/wii/ios_calls.cpp runtime/wii/ios_devices.cpp runtime/wii/ios_disc.cpp runtime/wii/ios_nand.cpp
-        runtime/wii/timers.cpp runtime/wii/audio.cpp runtime/wii/portal.cpp
+        runtime/wii/timers.cpp runtime/wii/audio.cpp runtime/host/local_portal.cpp
         runtime/host/figures/figure_data.cpp runtime/host/collection/datadir.cpp runtime/write_watch.cpp
         runtime/kernel/guest_format.cpp
         games/racing/hooks.cpp games/racing/glyphs.cpp)
@@ -264,7 +264,7 @@ endif()
 set(ARKEYAN_ANDROID_GUEST_SOURCES runtime/android_guest/guest.cpp runtime/android_guest/libc.cpp
     runtime/android_guest/threads.cpp runtime/android_guest/files.cpp runtime/android_guest/jni.cpp
     runtime/android_guest/ndk.cpp runtime/android_guest/input.cpp runtime/host/art/etc1.cpp
-    runtime/android_guest/opensl.cpp)
+    runtime/android_guest/opensl.cpp runtime/host/pause.cpp)
 function(arkeyan_android_guest target)
     target_include_directories(${target} PRIVATE runtime runtime/android_guest)
     target_include_directories(${target} SYSTEM PRIVATE tools/armrecomp)
@@ -311,13 +311,17 @@ function(arkeyan_android_game target id)
     target_compile_options(${target}Code PRIVATE -ffp-contract=off -fno-strict-aliasing -w)
     add_executable(${target} runtime/android_guest/main.cpp runtime/android_guest/window.cpp
         runtime/android_guest/gles.cpp runtime/android_guest/launch.cpp runtime/android_guest/sound.cpp
-        runtime/host/launcher_config.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES}
+        runtime/android_guest/overlay.cpp runtime/android_guest/portal.cpp runtime/host/local_portal.cpp
+        runtime/write_watch.cpp runtime/host/launcher_config.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES}
         games/${id}/hooks.cpp games/battlegrounds/bedrock.cpp games/battlegrounds/offline.cpp)
     if(EXISTS ${CMAKE_SOURCE_DIR}/games/${id}/frame_rate.cpp)
         target_sources(${target} PRIVATE games/${id}/frame_rate.cpp)
     endif()
-    target_link_libraries(${target} PRIVATE ${target}Code SDL3::SDL3-static)
-    target_compile_definitions(${target} PRIVATE SDL_USE_BUILTIN_OPENGL_DEFINITIONS) # no system GLES headers
+    # The Toy Box, then its offline defaults, in that order. overlay.cpp stands for the Xbox host's renderer.
+    target_link_libraries(${target} PRIVATE ${target}Code ArkeyanToybox ArkeyanToyboxHost ArkeyanLocalPortal
+        SDL3::SDL3-static)
+    target_compile_definitions(${target} PRIVATE ARKEYAN_GAME_ID="${id}"
+        SDL_USE_BUILTIN_OPENGL_DEFINITIONS) # no system GLES headers
     arkeyan_android_guest(${target})
     if(ARKEYAN_KIT_BUILD)
         arkeyan_installed_name(${target} ${id})

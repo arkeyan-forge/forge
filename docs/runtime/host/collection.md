@@ -283,7 +283,9 @@ the collection folder adds toys or replaces them by toy type, and games by id. F
   SSA keeps its exact set: types 0-32, the legendaries 404/416/419/430, the sidekicks
   505/514/519/526, items 200-207 and packs 300-304 (`docs/runtime/host/figures.md`, from the title's portal code). The later games
   accept every older toy [? true for the characters; not every older magic item or adventure pack works in later
-  games; to be refined when those games run]. `names` are the title's internal names (its portrait images),
+  games; to be refined when those games run]. Battlegrounds has a list too, from the toys its own data names [V]: the
+  characters of the first three games and the Treasure Chest (201), no sidekick, no other item; its second seat,
+  `partner`, is player 1's second Skylander. `names` are the title's internal names (its portrait images),
   `images` other UI images that show a toy. `portraits` (Giants, Swap Force, the later games, Racing) names the game's picture of a toy (`"<type>"`) or of
   one of its variants (`"<type>:<variant id>"`): a file of `<data>/<Game>/portraits/` ([game_art.md](game_art.md)).
   `artworks` (Giants, Swap Force) names its large pictures the same way: files of `<data>/<Game>/portraits/artworks/`

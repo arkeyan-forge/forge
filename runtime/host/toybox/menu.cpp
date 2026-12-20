@@ -474,6 +474,9 @@ namespace toybox
         m_dirty = true;
     }
 
+    // The other pages are the F3 menu's.
+    int Model::RailPages() const { return ToyboxHasGameMenu() ? int(look::Page::Count) : 1; }
+
     void Model::FocusRail()
     {
         railFocus = true;
@@ -486,7 +489,7 @@ namespace toybox
         switch (command)
         {
         case Command::Up: railRow = std::max(railRow - 1, 0); break;
-        case Command::Down: railRow = std::min(railRow + 1, int(look::Page::Count) - 1); break;
+        case Command::Down: railRow = std::min(railRow + 1, RailPages() - 1); break;
         case Command::Accept: OpenPage(look::Page(railRow)); break;
         case Command::Right:
         case Command::Back: railFocus = false; break;

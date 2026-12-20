@@ -1,5 +1,8 @@
 // The sound device, through SDL.
 #include "guest.h"
+#include "host/audio_device.h"
+#include "host/pause.h"
+#include "host/windows_devices.h"
 #include "opensl.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -12,7 +15,7 @@ namespace
     void Feed(void*, SDL_AudioStream* stream, int wanted, int)
     {
         std::array<uint8_t, 4096> bytes;
-        while (wanted > 0)
+        while (wanted > 0 && !hostpause::Paused())
         {
             const size_t size = std::min(size_t(wanted), bytes.size());
             const size_t taken = android::opensl::Take(bytes.data(), size);
@@ -22,13 +25,29 @@ namespace
             wanted -= int(taken);
         }
     }
+
+    // The system's default, followed when it changes, unless it is a portal's speaker.
+    SDL_AudioDeviceID ChooseOutput()
+    {
+        std::vector<audio_device::Output> outputs;
+        int count = 0;
+        SDL_AudioDeviceID* ids = SDL_GetAudioPlaybackDevices(&count);
+        for (int i = 0; i < count; i++)
+            if (const char* name = SDL_GetAudioDeviceName(ids[i]); name != nullptr)
+                outputs.push_back({ ids[i], name });
+        SDL_free(ids);
+        const char* name = SDL_GetAudioDeviceName(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK);
+        const audio_device::Choice choice =
+            audio_device::Choose(name != nullptr ? name : "", outputs, windows_devices::PortalAudioOutputNames());
+        return choice.skipped.empty() || choice.id == 0 || choice.isDefault ? SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK
+                                                                            : choice.id;
+    }
 }
 
 namespace android::opensl
 {
     void SetVolume(float volume) { g_volume = volume; }
 
-    // shortcut: the system's default device, even a portal's speaker; use host/audio_device.h once figures are read.
     void StartSound(int rate, int channels)
     {
         static SDL_AudioStream* stream;
@@ -40,7 +59,7 @@ namespace android::opensl
         }
         auto open = [&] {
             if (SDL_InitSubSystem(SDL_INIT_AUDIO))
-                stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, Feed, nullptr);
+                stream = SDL_OpenAudioDeviceStream(ChooseOutput(), &spec, Feed, nullptr);
             return stream != nullptr;
         };
         if (!open())

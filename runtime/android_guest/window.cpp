@@ -2,6 +2,10 @@
 #include "window.h"
 #include "guest.h"
 #include "host/env.h"
+#include "host/local_portal.h"
+#include "host/pause.h"
+#include "host/sdl_pad.h"
+#include "host/toybox.h"
 #include "input.h"
 #include "ndk.h"
 #include "pad_pointer.h"
@@ -33,6 +37,7 @@ namespace
     std::atomic<uint64_t> g_frames;
     PadPointer g_pad; // the main thread's
     std::atomic<PointerPlace> g_pointer; // g_pad for the thread that draws
+    const RuntimeSettings* g_settings; // null without the Toy Box
 
     // Saves the picture of frame N (ARKEYAN_DUMP_FRAME=f<N>) or of every Nth (e<N>), before it is shown, as
     // <ARKEYAN_DUMP_PREFIX>frame-<frame>.bmp.
@@ -189,21 +194,31 @@ namespace
         last = now;
         float x = 0, y = 0;
         bool finger = false;
+        sdlpad::Pad pad;
         int count = 0;
         SDL_JoystickID* pads = SDL_GetGamepads(&count);
         for (int i = 0; i < count; i++)
-        {
-            SDL_Gamepad* pad = SDL_GetGamepadFromID(pads[i]); // null until its "added" event has opened it
-            if (pad == nullptr)
-                continue;
-            auto held = [&](SDL_GamepadButton button) { return SDL_GetGamepadButton(pad, button); };
-            x += float(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX)) / 32767 +
-                 float(held(SDL_GAMEPAD_BUTTON_DPAD_RIGHT)) - float(held(SDL_GAMEPAD_BUTTON_DPAD_LEFT));
-            y += float(SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY)) / 32767 +
-                 float(held(SDL_GAMEPAD_BUTTON_DPAD_DOWN)) - float(held(SDL_GAMEPAD_BUTTON_DPAD_UP));
-            finger = finger || held(SDL_GAMEPAD_BUTTON_SOUTH);
-        }
+            sdlpad::Add(pad, SDL_GetGamepadFromID(pads[i])); // null until its "added" event has opened it
         SDL_free(pads);
+        if (g_settings != nullptr)
+        {
+            ToyboxSetPlayers(0, 0, pad.connected, false);
+            const GamepadState physical = sdlpad::XboxState(pad);
+            GamepadState state = physical;
+            ToyboxFilterGamepad(state, &physical, g_settings, 0);
+            if (ToyboxOverlayOpen())
+                pad = {};
+            else
+                sdlpad::Apply(pad, state, physical);
+        }
+        x = float(pad.axis[SDL_GAMEPAD_AXIS_LEFTX]) / 32767 + float(pad.down[SDL_GAMEPAD_BUTTON_DPAD_RIGHT]) -
+            float(pad.down[SDL_GAMEPAD_BUTTON_DPAD_LEFT]);
+        y = float(pad.axis[SDL_GAMEPAD_AXIS_LEFTY]) / 32767 + float(pad.down[SDL_GAMEPAD_BUTTON_DPAD_DOWN]) -
+            float(pad.down[SDL_GAMEPAD_BUTTON_DPAD_UP]);
+        finger = pad.down[SDL_GAMEPAD_BUTTON_SOUTH];
+        static bool back = false;
+        if (const bool down = pad.down[SDL_GAMEPAD_BUTTON_EAST]; down != back)
+            PushBack(back = down);
         finger = finger && (g_padPressed || (!g_pressed && !Pinching())); // one finger at a time
         g_padPressed = finger;
         const PadPointer::Touch touch = g_pad.Step(x, y, finger, seconds, float(g_width) / float(g_height));
@@ -343,8 +358,32 @@ namespace android
         SDL_GL_SetSwapInterval(1);
         LoadGl(desktop);
         CreatePicture(g_width, g_height);
+        CreateOverlay(g_window, g_context, desktop);
         Log("picture %dx%d, window %dx%d", g_width, g_height, pixelWidth, pixelHeight);
         SDL_GL_MakeCurrent(g_window, nullptr); // the game's threads take it
+    }
+
+    void StartToybox(const RuntimeSettings& settings)
+    {
+        g_settings = &settings;
+        ToyboxInit(g_window);
+    }
+
+    // True for an event the Toy Box or the portal's keys took: the game must not see it.
+    static bool ToyboxTakes(const SDL_Event& event)
+    {
+        if (g_settings == nullptr)
+            return false;
+        const bool taken = ToyboxHandleEvent(event) || localportal::HandleEvent(event);
+        if (ToyboxOverlayOpen())
+        {
+            // A finger or the Back key held as it opened is lifted: their own release goes to the Toy Box.
+            if (g_pressed)
+                PushTouch(Up, g_pad.x * float(g_width - 1), g_pad.y * float(g_height - 1));
+            g_pressed = false;
+            PushBack(false);
+        }
+        return taken;
     }
 
     bool PumpWindow()
@@ -353,9 +392,15 @@ namespace android
             open ? SDL_StartTextInput(g_window) : SDL_StopTextInput(g_window);
         SDL_Event event;
         while (SDL_PollEvent(&event))
+        {
+            if (ToyboxTakes(event))
+                continue;
             switch (event.type)
             {
-            case SDL_EVENT_QUIT: return false;
+            case SDL_EVENT_QUIT:
+                hostpause::Set(false, 0); // the game stops by itself, which takes its frames
+                g_settings = nullptr;
+                return false;
             case SDL_EVENT_KEY_DOWN:
                 if (!event.key.repeat && (event.key.key == SDLK_F11 ||
                                              (event.key.key == SDLK_RETURN && (event.key.mod & SDL_KMOD_ALT) != 0)))
@@ -373,11 +418,6 @@ namespace android
                 break;
             case SDL_EVENT_GAMEPAD_ADDED: SDL_OpenGamepad(event.gdevice.which); break;
             case SDL_EVENT_GAMEPAD_REMOVED: SDL_CloseGamepad(SDL_GetGamepadFromID(event.gdevice.which)); break;
-            case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-            case SDL_EVENT_GAMEPAD_BUTTON_UP:
-                if (event.gbutton.button == SDL_GAMEPAD_BUTTON_EAST)
-                    PushBack(event.gbutton.down);
-                break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
             case SDL_EVENT_MOUSE_BUTTON_UP:
                 if (event.button.button == SDL_BUTTON_LEFT)
@@ -391,7 +431,13 @@ namespace android
             case SDL_EVENT_TEXT_INPUT: keyboard::Type(event.text.text); break;
             default: break;
             }
+        }
         PlayPads();
+        if (g_settings != nullptr)
+        {
+            ToyboxUpdate();
+            hostpause::Set(ToyboxPausesGame(), 0);
+        }
         return true;
     }
 }
@@ -449,6 +495,14 @@ ANDROID_IMPORT(eglSwapBuffers, []() {
     PlayTouches(frame);
     PlayTyping(frame);
     PlayPinch();
-    ShowPicture(g_windowWidth, g_windowHeight, g_pointer);
-    return SDL_GL_SwapWindow(g_window) ? 1 : 0;
+    bool shown = false;
+    do // once, and again as long as the Toy Box pauses the game
+    {
+        ShowPicture(g_windowWidth, g_windowHeight, g_pointer);
+        DrawOverlay(g_window, g_context, g_windowWidth, g_windowHeight);
+        shown = SDL_GL_SwapWindow(g_window);
+        if (hostpause::Paused())
+            SDL_Delay(8); // a hidden window's swap does not wait
+    } while (hostpause::Paused());
+    return shown ? 1 : 0;
 })

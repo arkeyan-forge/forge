@@ -1,6 +1,7 @@
 // Android's C library (bionic), as far as games import it: strings, numbers, memory, time, and GCC's helpers. The
 // files are in files.cpp, the threads in threads.cpp.
 #include "guest.h"
+#include "host/pause.h"
 #include "opensl.h"
 #include "guest_stdio.h"
 #include <algorithm>
@@ -307,9 +308,11 @@ ANDROID_IMPORT(gettimeofday, [](int32_t* to, uint32_t) {
     return 0;
 })
 ANDROID_IMPORT(clock_gettime, [](int clock, int32_t* to) {
-    // 0 is CLOCK_REALTIME; the others count from some start, here the system's.
-    SplitTime(
-        clock == 0 ? Now() : std::chrono::nanoseconds(std::chrono::steady_clock::now().time_since_epoch()), to, 1);
+    // 0 is CLOCK_REALTIME; the others count from some start, here the system's, and stand still with the paused game.
+    SplitTime(clock == 0 ? Now()
+                         : std::chrono::nanoseconds(hostpause::Steady(uint64_t(
+                               std::chrono::nanoseconds(std::chrono::steady_clock::now().time_since_epoch()).count()))),
+        to, 1);
     return 0;
 })
 ANDROID_IMPORT(localtime, [](const int32_t* time) {

@@ -302,7 +302,21 @@ namespace
         printf(")\n");
         for (int count : perGame)
             CHECK(count > 0);
-        CHECK(catalogue.Games().size() == 7);
+        CHECK(catalogue.Games().size() == 8);
+
+        // Battlegrounds knows the characters up to Swap Force's and one magic item, for one player's two Skylanders.
+        for (uint16_t type : { 0, 28, 430, 115, 1015, 2015, 3015, 201 })
+            CHECK(catalogue.Accepts("battlegrounds", type));
+        for (uint16_t type : { 200, 300, 505, 540, 3200, 450 })
+            CHECK(!catalogue.Accepts("battlegrounds", type));
+        CHECK(catalogue.Accepted("battlegrounds").size() == 102);
+        if (const Game* battlegrounds = catalogue.FindGame("battlegrounds"))
+        {
+            CHECK(battlegrounds->seats.size() == 3 && SeatSlot(*battlegrounds, 1) == 2 &&
+                  SeatSlot(*battlegrounds, 2) == 4);
+            CHECK(SeatName(battlegrounds->seats[1], false) == "2nd Skylander" &&
+                  SeatTag(battlegrounds->seats[1], true) == "2e");
+        }
 
         // Backward compatibility: later games take the older toys, SSA only its own set.
         CHECK(catalogue.Accepts("ssa", 14) && !catalogue.Accepts("ssa", 100) && catalogue.Accepts("ssa", 514));
@@ -2490,10 +2504,10 @@ namespace
             for (const Figure& figure : List())
                 Delete(figure.path);
         };
-        CHECK(catalogue.Games().size() == 7);
-        // Racing plays the other games' figures: the one game with no pack of its own.
+        CHECK(catalogue.Games().size() == 8);
+        // Racing and Battlegrounds play the other games' figures: the two with no pack of their own.
         CHECK(std::count_if(catalogue.Games().begin(), catalogue.Games().end(),
-                  [](const Game& game) { return game.starter.empty(); }) == 1);
+                  [](const Game& game) { return game.starter.empty(); }) == 2);
         for (const Game& game : catalogue.Games())
         {
             if (game.starter.empty())

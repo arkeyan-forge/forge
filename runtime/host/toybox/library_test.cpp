@@ -154,40 +154,13 @@ int main()
     Press(SDLK_ESCAPE);
     CHECK(ToyboxOverlayOpen());
 
-    // The rail opens Controls, Settings and Achievements (B there would close: the panel did not open them), and Left
-    // from each page's first element comes back to the rail.
+    // Without a game menu the rail holds the Toy Box alone (the other pages are the menu's): Down stays on it, A opens
+    // it again.
     Press(SDLK_LEFT);
     Press(SDLK_DOWN, 4);
-    Press(SDLK_RETURN); // Controls
-    Press(SDLK_LEFT);
-    Press(SDLK_ESCAPE);
+    Press(SDLK_RETURN);
     CHECK(ToyboxOverlayOpen());
-    Press(SDLK_LEFT);
-    Press(SDLK_UP, 2); // past Extras, whose first row keeps Left for its switch
-    Press(SDLK_RETURN); // Settings: its first row (Commands) has no value to change
-    Press(SDLK_LEFT);
     Press(SDLK_ESCAPE);
-    CHECK(ToyboxOverlayOpen());
-    Press(SDLK_LEFT);
-    Press(SDLK_UP);
-    Press(SDLK_RETURN); // Achievements
-    Press(SDLK_LEFT);
-    Press(SDLK_ESCAPE);
-    CHECK(ToyboxOverlayOpen());
-    Press(SDLK_LEFT);
-    Press(SDLK_UP);
-    Press(SDLK_RETURN); // back to the Toy Box
-
-    // Down to Performance (the sixth row) and A: the debug screen goes on over the game, the Toy Box closes.
-    Key(SDLK_LEFT, true);
-    Key(SDLK_LEFT, false);
-    for (int i = 0; i < 5; i++)
-    {
-        Key(SDLK_DOWN, true);
-        Key(SDLK_DOWN, false);
-    }
-    Key(SDLK_RETURN, true);
-    Key(SDLK_RETURN, false);
     CHECK(!ToyboxOverlayOpen());
 
     Key(SDLK_F6, true);
