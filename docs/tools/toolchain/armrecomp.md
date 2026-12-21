@@ -1,6 +1,6 @@
 # ArmRecomp: Android ARMv7 libraries to C++
 
-> **Purpose:** how do a game's native Android libraries become C++, and how is the translation checked? · **Status:** current (2026-12-20) · **Tags:** [Android]
+> **Purpose:** how do a game's native Android libraries become C++, and how is the translation checked? · **Status:** current (2026-12-21) · **Tags:** [Android]
 
 `tools/armrecomp/`, our own code, written from ARM's public manuals: the ARMv7-A reference (DDI 0406C), the procedure
 call standard (IHI 0042) and the ELF for ARM supplement (IHI 0044). It is the counterpart of
@@ -23,7 +23,7 @@ word is not translated (it becomes a trap).
 | `image.bin` | the library as the Android loader would lay it out at the base address, relocated, imports filled in |
 | `arm_recomp.N.cpp` | the functions, about 768 KB of C++ per file |
 | `arm_recomp_shared.h` | the declarations |
-| `arm_func_mapping.cpp` | `g_armLayout` (the image's and the code's addresses), `g_armFunctions` (guest address to host function), `g_armImports`, `g_armExports` (the C functions, by name), `g_armInitializers` (`.init_array`, to call in order) |
+| `arm_func_mapping.cpp` | `g_armLayout` (the image's and the code's addresses), `g_armFunctions` (guest address to host function), `g_armImports`, `g_armExports` (the C symbols, functions and data, by name), `g_armInitializers` (`.init_array`, to call in order) |
 | `exports.txt` | the exported names and their addresses |
 
 The host reads these through `arm_context.h` (with `arm_neon.h`, the operations on lanes) and includes nothing of the translation, so a kit holds it already built.
@@ -52,6 +52,9 @@ goes after the one before it, with 64 KB left for its imported functions, and is
 - A jump to another function (a tail call, or a function that runs into the next one) hands over every register with
   `[[clang::musttail]]`.
 - After a compare, conditions test the two operands directly rather than N, Z, C and V.
+- A call into the middle of the caller's own sized symbol is a subroutine that shares its frame (a C# `finally` block,
+  which reads the caller's r11): every register goes there and back. Such a subroutine returns through the register it
+  kept lr in; a jump through a register that finds no function is then its return.
 - `setjmp` is called in the generated function itself, with the buffer `ArmSetjmpBuffer` gives; the host's `longjmp`
   restores the context it saved.
 - Compile it with clang, `-ffp-contract=off` (the guest rounds each product) and `-fno-strict-aliasing`.
@@ -64,6 +67,11 @@ a function's last instruction that opens with `push {..., lr}`. Each function's 
 so the constants between functions are never read as code. A start that is only a label splits a function in two; the
 first part then jumps to the second, with the same result.
 
+**The static symbols**, when the library kept them (`.symtab`): each function with a size is a start, even one nothing
+calls by name, and the assembler's marks say where data sits among the instructions (`$d`, until the next `$a` or
+`$t`): a table there is never read as code, nor exported as a function. A compiler that writes machine code as bytes
+gets it marked as data too, so what a function's symbol spans stays code. Mono's ahead-of-time compiler does both.
+
 A computed jump is `add<cond> pc, pc, rX, lsl #2`, with the case count from the compare before it. A jump to a register
 or to a loaded address (`bx`, `mov pc`, `ldr pc`) right after `mov lr, pc` with the same condition is a call: older
 compilers wrote indirect calls so, and the code after it runs on return (12,005 of them in Unity 4's `libunity.so`).
@@ -72,7 +80,11 @@ compilers wrote indirect calls so, and the code after it runs on return (12,005 
 `longjmp`, `pthread_exit` and a few others are known by name, and so is a function whose every path ends in one of them,
 in a loop without end or in a store to address 0: each time one is found, the functions are searched again, since the
 constants may have led to false ones. The code after such a call is a trap. For any other, what follows the call decodes
-to nothing.
+to nothing. After a call through a register, data is a runtime's stub (Mono's trampolines): the callee reads the word
+through lr, then goes on to where the stub's caller returns; translated, it comes back, so the stub returns.
+
+An undefined instruction (`udf`, and `0xE6000010`, which Mono writes for a breakpoint) is a trap; the code after it
+still runs when its condition fails.
 
 ## Limits
 - ARM state only. Exported Thumb functions are left out: a call to one finds no function. The unwind table lists the local ones without their state: those that open with what would be a conditional
@@ -92,9 +104,12 @@ to nothing.
 1. **Samples** (`arm_samples.inc`): an instruction or a short sequence, translated at build time, run from four starting
    states (edge values, infinities and NaN included); the checksum of every register, the flags and the memory must be
    the one recorded on an ARM processor.
-2. **Two small libraries** (`sample_library.s` and `sample_library_2.s`, built in the `.inc` files): relocations,
+2. **Three small libraries** (`sample_library.s`, `sample_library_2.s` and `sample_library_3.s`, built in the `.inc`
+   files): relocations,
    imports, a switch, recursion, tail calls, pointers made from the GOT, `setjmp`, calls that never return, d8 across a
-   call, then one library's calls, pointers and weak symbols into the other, and a local Thumb function.
+   call, then one library's calls, pointers and weak symbols into the other, and a local Thumb function; the third keeps its static symbols: code written as bytes, a
+   table among the instructions, a static function, a trap word, a stub with its argument after the call, a `finally`
+   subroutine.
 3. **A mixed library**: the same one with a Thumb function and a relocated constant in its code.
 4. **Damaged libraries**: cut or with a byte changed, refused or loaded but never read out of bounds.
 
@@ -104,7 +119,7 @@ register gets a valid address), then, with clang and lld on PATH and an ARM proc
 ```sh
 python3 -I tools/armrecomp/record_samples.py <scratch folder> qemu-arm -cpu cortex-a9
 ```
-The libraries (here the first), with GNU binutils for ARM (its GOT is laid out as Android's toolchain did; lld's is not):
+The libraries (here the first; the third without `-s`, which keeps its static symbols), with GNU binutils for ARM (its GOT is laid out as Android's toolchain did; lld's is not):
 ```sh
 arm-linux-gnueabi-as sample_library.s -o sample_library.o
 arm-linux-gnueabi-ld -shared -z max-page-size=4096 -z noexecstack --hash-style=sysv -s sample_library.o -o sample.so
@@ -113,6 +128,9 @@ arm-linux-gnueabi-ld -shared -z max-page-size=4096 -z noexecstack --hash-style=s
 format `sample_runner.cpp` reads), to compare any number of instructions with a processor.
 
 ## Measures
+Cloud Patrol's three libraries and its ten C# modules compiled ahead of time (2026-12-21): 87,151 functions, 4,090,518
+instructions, 521 imports, none left untranslated; 432 files.
+
 Unity 4.3.3's `libmono.so`, `libmain.so` and `libunity.so` in one program (2026-12-20): 37,227 functions, 2,673,801
 instructions, 521 imports, none left untranslated; 11 s to translate, 256 files.
 

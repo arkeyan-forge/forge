@@ -34,6 +34,8 @@ namespace android
         constexpr uint32_t AlignedMagic = 0x414C474E;
 
         std::vector<ArmFunc*> g_table;
+        std::mutex g_replacedMutex;
+        std::map<uint32_t, ArmFunc*> g_replaced; // by an address the table cannot hold
         std::atomic<uint32_t> g_nextFunction;
         std::atomic<uint32_t> g_nextThread{ 1 };
         thread_local Thread* t_thread;
@@ -196,6 +198,17 @@ namespace android
             abort();
         g_table[(address - g_armCodeBase) / 4] = function;
         return address;
+    }
+
+    void ReplaceFunction(uint32_t address, ArmFunc* function)
+    {
+        if ((address & 3) == 0 && address - g_armCodeBase < g_armCodeSize)
+            g_table[(address - g_armCodeBase) / 4] = function;
+        else
+        {
+            std::lock_guard lock(g_replacedMutex);
+            g_replaced[address] = function;
+        }
     }
 
     uint32_t Allocate(uint32_t size) { return g_heap.Allocate(size); }
@@ -375,6 +388,17 @@ extern "C" void ArmBadCall(ArmContext& __restrict ctx, uint8_t*)
         ctx.r[0] = ctx.tls;
         return;
     default: break;
+    }
+    ArmFunc* replaced = nullptr;
+    {
+        std::lock_guard lock(g_replacedMutex);
+        if (const auto it = g_replaced.find(ctx.r[15]); it != g_replaced.end())
+            replaced = it->second;
+    }
+    if (replaced != nullptr)
+    {
+        replaced(ctx, g_base);
+        return;
     }
     Log("a call to %08X, where there is no function (from before %08X)", ctx.r[15], ctx.r[14]);
     fflush(nullptr);

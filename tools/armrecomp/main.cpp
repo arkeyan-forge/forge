@@ -113,8 +113,8 @@ namespace
             for (const auto& [name, address] : images[i].exports)
             {
                 exports += fmt::format("{:08X} {}\n", address, name);
-                // The C functions, which the system finds by name; a C++ name starts with _Z.
-                if (translators[i].Functions().contains(address) && !name.starts_with("_Z"))
+                // The C symbols, functions or not, which the system finds by name; a C++ name starts with _Z.
+                if (!name.starts_with("_Z"))
                     mapping += fmt::format(
                         "    {{ \"{}\", 0x{:X}u, \"{}\" }},\n", name, address, libraries[i].filename().string());
             }

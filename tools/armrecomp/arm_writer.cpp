@@ -161,6 +161,14 @@ namespace armrecomp
     {
         if (m_translator->LinkedJump(m_pc))
             Line(format("x = {}; @O ctx.r[14] = {}; arm::Target(ctx, x)(ctx, base); @I", target, Hex(m_pc + 4)));
+        else if (m_image->InsideSymbolOf(m_function->begin, m_function->begin))
+        {
+            // A subroutine inside its caller's symbol (a finally block) returns through the register it kept lr in:
+            // to no function, but back to its caller's call, every register with it.
+            Line(format("x = {}; @A if (arm::Target(ctx, x) == ArmBadCall) return; "
+                        "[[clang::musttail]] return arm::Target(ctx, x)(ctx, base);",
+                target));
+        }
         else
             Line(format("x = {}; @A [[clang::musttail]] return arm::Target(ctx, x)(ctx, base);", target));
     }
@@ -175,6 +183,12 @@ namespace armrecomp
         }
         else if (import == nullptr && !m_translator->IsFunction(target))
             Trap(m_pc);
+        else if (m_image->InsideSymbolOf(target, m_pc))
+        {
+            // A subroutine inside the caller's own symbol, as a finally block is: it shares the caller's frame and
+            // reads any register, r11 included.
+            Line(format("@A ctx.r[14] = {}; {}(ctx, base); @B", Hex(m_pc + 4), Translator::Name(target)));
+        }
         else
             Line(format("@O ctx.r[14] = {}; {}(ctx, base); @I", Hex(m_pc + 4),
                 import != nullptr ? "imp_" + import->name : Translator::Name(target)));
@@ -452,7 +466,7 @@ namespace armrecomp
     bool Writer::Media()
     {
         const uint32_t rd = Bits(m_word, 15, 12), rn = Bits(m_word, 19, 16), rm = m_word & 15;
-        if ((m_word & 0x0FF000F0) == 0x07F000F0) // udf: __builtin_trap
+        if (Undefined(m_word))
         {
             Trap(m_pc);
             return true;
@@ -1116,7 +1130,13 @@ namespace armrecomp
             else if (i + 1 == reached.size() || reached[i + 1] != next)
             {
                 m_translator->m_noReturnCalls++;
-                Trap(next);
+                // Data after a call through a register: a runtime's stub, whose callee reads its argument there through
+                // lr, then goes on to where the stub's caller returns. Translated, the callee comes back here: the stub
+                // returns too. After a direct call, the trap shows a callee that was thought never to return.
+                if (flow.call && flow.targets.empty() && (!m_image->IsCode(next) || !Known(m_image->Word(next))))
+                    Return();
+                else
+                    Trap(next);
             }
             body += m_out;
         }

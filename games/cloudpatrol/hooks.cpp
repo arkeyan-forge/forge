@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+ARM_FUNC(imp_sigaction);
 namespace android::game
 {
     const char* const Id = "cloudpatrol";
@@ -32,9 +33,28 @@ namespace android::game
         jni::Answer("com/unity3d/player/UnityPlayer.currentActivity", number(g_activity));
         jni::Answer("*.getPackageName()Ljava/lang/String;", text(Package));
         jni::Answer("android/content/Context.POWER_SERVICE", text("power"));
+        jni::Answer("android/content/Context.WINDOW_SERVICE", text("window"));
         jni::Answer("android/os/PowerManager.FULL_WAKE_LOCK", number(26));
         jni::Answer("android/content/Context.getSystemService(Ljava/lang/String;)Ljava/lang/Object;",
-            object("android/os/PowerManager"));
+            [](uint32_t, VarArgs& arguments) -> uint64_t {
+                const std::string service = jni::StringOf(arguments.Word());
+                return jni::NewObject(service == "window" ? "android/view/WindowManager" : "android/os/PowerManager");
+            });
+        jni::Answer(
+            "android/view/WindowManager.getDefaultDisplay()Landroid/view/Display;", object("android/view/Display"));
+        // A phone of the game's time, Android 4.4.
+        jni::Answer("android/os/Build.MANUFACTURER", text("unknown"));
+        jni::Answer("android/os/Build.MODEL", text("unknown"));
+        jni::Answer("android/os/Build.DEVICE", text("unknown"));
+        jni::Answer("android/os/Build$VERSION.SDK_INT", number(19));
+        jni::Answer("android/os/Build$VERSION.RELEASE", text("4.4.4"));
+        // The screen's orientations; the game asks for landscape either way.
+        const std::pair<const char*, uint64_t> orientations[] = { { "LANDSCAPE", 0 }, { "PORTRAIT", 1 },
+            { "SENSOR", 4 }, { "SENSOR_LANDSCAPE", 6 }, { "SENSOR_PORTRAIT", 7 }, { "REVERSE_LANDSCAPE", 8 },
+            { "REVERSE_PORTRAIT", 9 }, { "FULL_SENSOR", 10 } };
+        for (const auto& [name, value] : orientations)
+            jni::Answer(std::string("android/content/pm/ActivityInfo.SCREEN_ORIENTATION_") + name, number(value));
+        jni::Answer("android/app/Activity.getRequestedOrientation()I", number(6));
         jni::Answer("android/content/pm/PackageManager.PERMISSION_GRANTED", number(0));
         jni::Answer("android/content/Context.checkCallingOrSelfPermission(Ljava/lang/String;)I", number(0));
         jni::Answer("android/content/Context.MODE_PRIVATE", number(0));
@@ -47,6 +67,15 @@ namespace android::game
     // its thread, which draws each frame until the engine says to stop.
     void Started()
     {
+        // Mono's relay of signal handlers is Thumb code, which is not translated. No signal reaches the game: the
+        // host's sigaction stands for it.
+        if (const uint32_t blocking = Export("libmono.so", "GC_end_blocking"); blocking != 0)
+            ReplaceFunction(blocking + 0x1A4D, imp_sigaction);
+        // The C# is compiled ahead of time and translated with the libraries: Mono must not make machine code itself.
+        if (const uint32_t aotOnly = Export("libmono.so", "mono_jit_set_aot_only"); aotOnly != 0)
+            Call(aotOnly, { 1 });
+        else
+            Log("Mono cannot be kept to code compiled ahead of time");
         const uint32_t environment = jni::Environment();
         auto call = [environment](const char* method, std::initializer_list<uint32_t> arguments, uint32_t object) {
             std::vector<uint32_t> words{ environment, object };

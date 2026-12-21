@@ -73,6 +73,13 @@ namespace android
     uint32_t Call(uint32_t function, std::initializer_list<uint32_t> arguments);
     uint32_t Call(uint32_t function, std::span<const uint32_t> arguments);
 
+    // A translated library's export, by its file name ("libgame.so"); 0 if it has none such.
+    uint32_t Export(const char* library, const char* name);
+
+    // A host function in place of a library's own at `address`: one the translation has not, such as Thumb code (an
+    // odd address).
+    void ReplaceFunction(uint32_t address, ArmFunc* function);
+
     // A guest address for a host function, to store where the game looks for one.
     uint32_t AddFunction(ArmFunc* function);
 

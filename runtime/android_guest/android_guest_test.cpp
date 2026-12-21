@@ -4,6 +4,7 @@
 #include "host/art/etc1.h"
 #include "files.h"
 #include "guest.h"
+#include "guest_stdio.h"
 #include "input.h"
 #include "jni.h"
 #include "ndk.h"
@@ -53,8 +54,19 @@ ARM_FUNC(imp_pthread_mutex_init);
 ARM_FUNC(imp_pthread_mutex_lock);
 ARM_FUNC(imp_pthread_mutex_unlock);
 ARM_FUNC(imp_qsort);
+ARM_FUNC(imp_bsearch);
+ARM_FUNC(imp_strlcpy);
 ARM_FUNC(imp_read);
 ARM_FUNC(imp_snprintf);
+ARM_FUNC(imp_asprintf);
+ARM_FUNC(imp_crc32);
+ARM_FUNC(imp_deflate);
+ARM_FUNC(imp_deflateEnd);
+ARM_FUNC(imp_deflateInit2_);
+ARM_FUNC(imp_inflate);
+ARM_FUNC(imp_inflateEnd);
+ARM_FUNC(imp_inflateInit2_);
+ARM_FUNC(imp_inflateReset);
 ARM_FUNC(imp_sscanf);
 ARM_FUNC(imp_write);
 ARM_FUNC(imp_btowc);
@@ -133,6 +145,17 @@ namespace
         CHECK(symbol(first, "apply") == exported("apply"));
         CHECK(symbol(first, "across") == 0); // only the library asked for
         CHECK(symbol(second, "nothing") == 0);
+        CHECK(Export("sample_2.so", "across") == exported("across") && Export("sample.so", "across") == 0);
+
+        // A library as an ahead-of-time compiler writes it: functions as bytes, and its data found by name too.
+        const uint32_t third = Invoke(imp_dlopen, { CopyString("sample_3.so"), 0 });
+        CHECK(Call(symbol(third, "from_bytes"), {}) == 7 && Call(symbol(third, "trapped"), { 0 }) == 0);
+        CHECK(Call(symbol(third, "from_bytes") + 8, {}) == 5); // a static function, by its address
+        CHECK(Call(symbol(third, "with_argument"), { 0, symbol(third, "from_bytes") }) == 7);
+        CHECK(Call(symbol(third, "with_finally"), { 41 }) == 42);
+        const uint32_t offsets = symbol(third, "offsets"), pointer = symbol(third, "table_pointer");
+        CHECK(offsets != 0 && *Host<uint32_t>(offsets) == 0x87CD4 && *Host<uint32_t>(pointer) == offsets);
+        CHECK(symbol(third, "inside") == symbol(third, "trapped") + 4);
     }
 
     void TestHeap()
@@ -179,6 +202,10 @@ namespace
         CHECK(Text(to) == "figure -7 2.50 0000BEEF|x   |-1");
         CHECK(Invoke(imp_snprintf, { to, 4, CopyString("%s"), name }) == 6);
         CHECK(Text(to) == "fig"); // cut, with its length as if it were not
+        const uint32_t made = AllocateZeroed(4);
+        CHECK(Invoke(imp_asprintf, { made, CopyString("%s-%d"), name, 7 }) == 8 &&
+              Text(*Host<uint32_t>(made)) == "figure-7");
+        Free(*Host<uint32_t>(made)); // a block of the heap
         const uint32_t number = AllocateZeroed(4), real = AllocateZeroed(4);
         CHECK(Invoke(imp_sscanf, { CopyString("12 3.5"), CopyString("%d %f"), number, real }) == 2);
         CHECK(*Host<int>(number) == 12 && *Host<float>(real) == 3.5f);
@@ -220,6 +247,13 @@ namespace
         CHECK(moved % 4096 == 0 && *Host<uint8_t>(moved) == 0x11 && *Host<uint8_t>(moved + (5 << 20) - 1) == 0);
         CHECK(Invoke(imp_munmap, { moved, 5 << 20 }) == 0 && Invoke(imp_munmap, { 0x1000, 4096 }) == uint32_t(-1));
 
+        // The C library's objects: the page size getpagesize reads, an empty environment.
+        const uint32_t pageSize = AllocateZeroed(4), environment = AllocateZeroed(4);
+        FillLibraryData("__page_size", pageSize);
+        FillLibraryData("environ", environment);
+        CHECK(*Host<uint32_t>(pageSize) == 4096 && *Host<uint32_t>(environment) != 0 &&
+              *Host<uint32_t>(*Host<uint32_t>(environment)) == 0);
+
         const uint32_t name = CopyString("MONO_PATH");
         CHECK(Invoke(imp_getenv, { name }) == 0);
         CHECK(Invoke(imp_setenv, { name, CopyString("/a"), 1 }) == 0 && Text(Invoke(imp_getenv, { name })) == "/a");
@@ -239,6 +273,44 @@ namespace
         CHECK(g_counted == 0);
         Invoke(imp___pthread_cleanup_pop, { cleanup, 1 });
         CHECK(g_counted == 5);
+
+        // A host function where the translation has none: a Thumb address.
+        ReplaceFunction(g_armLayout.codeBase + 0x101, CountCall);
+        Call(g_armLayout.codeBase + 0x101, { 3 });
+        CHECK(g_counted == 8);
+    }
+
+    // The system's zlib: raw deflate and back, as an engine reads a package's entries, a few bytes at a time.
+    void TestZlib()
+    {
+        std::string text;
+        for (int i = 0; i < 200; i++)
+            text += "cloud " + std::to_string(i % 7) + " ";
+        const uint32_t source = CopyString(text), packed = AllocateZeroed(4096), unpacked = AllocateZeroed(4096);
+        const uint32_t stream = AllocateZeroed(56);
+        auto field = [&](int i) -> uint32_t& { return Host<uint32_t>(stream)[i]; }; // next_in, avail_in, total_in...
+        CHECK(Invoke(imp_deflateInit2_, { stream, 6, 8, uint32_t(-15), 8, 0 }) == 0);
+        field(0) = source, field(1) = uint32_t(text.size()), field(3) = packed, field(4) = 4096;
+        CHECK(Invoke(imp_deflate, { stream, 4 }) == 1); // Z_FINISH: Z_STREAM_END
+        const uint32_t size = field(5);
+        CHECK(size > 0 && size < text.size() / 4 && field(2) == text.size());
+        CHECK(Invoke(imp_deflateEnd, { stream }) == 0 && field(7) == 0);
+
+        CHECK(Invoke(imp_inflateInit2_, { stream, uint32_t(-15) }) == 0 && field(7) != 0);
+        for (int round = 0; round < 2; round++)
+        {
+            field(0) = packed, field(1) = 0, field(3) = unpacked, field(4) = 4096;
+            uint32_t result = 0;
+            for (uint32_t given = 0; given < size && result == 0; given += 7)
+            {
+                field(1) += std::min(7u, size - given);
+                result = Invoke(imp_inflate, { stream, 0 });
+            }
+            CHECK(result == 1 && field(5) == text.size() && Text(unpacked) == text);
+            CHECK(Invoke(imp_inflateReset, { stream }) == 0 && field(5) == 0); // then the same again
+        }
+        CHECK(Invoke(imp_inflateEnd, { stream }) == 0 && Invoke(imp_inflate, { stream, 0 }) == uint32_t(-2));
+        CHECK(Invoke(imp_crc32, { 0, CopyString("123456789"), 9 }) == 0xCBF43926);
     }
 
     void TestWide()
@@ -279,6 +351,17 @@ namespace
         Invoke(imp_qsort, { words, 4, 4, AddFunction(CompareWords) });
         const int32_t* sorted = Host<int32_t>(words);
         CHECK(sorted[0] == -3 && sorted[1] == 0 && sorted[2] == 5 && sorted[3] == 9);
+        const uint32_t key = AllocateZeroed(4), compare = AddFunction(CompareWords);
+        for (const int32_t value : values)
+        {
+            *Host<int32_t>(key) = value;
+            CHECK(*Host<int32_t>(Invoke(imp_bsearch, { key, words, 4, 4, compare })) == value);
+        }
+        *Host<int32_t>(key) = 4;
+        CHECK(Invoke(imp_bsearch, { key, words, 4, 4, compare }) == 0);
+
+        const uint32_t to = AllocateZeroed(8);
+        CHECK(Invoke(imp_strlcpy, { to, CopyString("portal master"), 8 }) == 13 && Text(to) == "portal ");
     }
 
     void TestFiles(const fs::path& folder)
@@ -637,6 +720,7 @@ int main(int argc, char** argv)
     TestLibrary();
     TestWide();
     TestProcess();
+    TestZlib();
     TestKernelHelpers();
     TestHeap();
     TestText();

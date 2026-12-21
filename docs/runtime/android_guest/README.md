@@ -1,6 +1,6 @@
 # Android host: running an Android game's translated library
 
-> **Purpose:** how does an Android game's translated ARM code run without Android, and where is each piece? · **Status:** current (2026-12-19) · **Tags:** [Android]
+> **Purpose:** how does an Android game's translated ARM code run without Android, and where is each piece? · **Status:** current (2026-12-21) · **Tags:** [Android]
 
 `runtime/android_guest/` is the system side of a game translated by [ArmRecomp](../../tools/toolchain/armrecomp.md).
 Not to be confused with the forge's own Android build, which runs the other games *on* Android. Its users
@@ -16,6 +16,7 @@ Battlegrounds reads figures too ([portal.md](portal.md)).
 | `libc.cpp` | bionic's C library, the compiler's `__aeabi_*` helpers, the few C++ library functions; the network is absent |
 | `process.cpp` | memory maps (`mmap`, heap blocks of whole pages), the environment, ids, signals refused, no other process, threads' stacks for a garbage collector |
 | `threads.cpp` | pthreads, semaphores: each guest thread is a host thread |
+| `zlib.cpp` | zlib's stream functions and `crc32`, on miniz, for the libraries that import them |
 | `files.cpp` | descriptors, pipes, streams, folders, inside the data folder |
 | `ndk.cpp` | the log, the assets, the looper, the input queue, the window, the activity's end |
 | `jni.cpp` | the Java virtual machine's two function tables; a game answers its Java methods and fields with `jni::Answer`, and calls the native methods the libraries register with `jni::Native` |
@@ -47,7 +48,11 @@ the aligned address, which `free` and `realloc` follow back to the block.
 A call to Linux's helpers for ARM user code at the top of the address space (`0xFFFF0FA0` barrier, `0xFFFF0FC0`
 `cmpxchg`, `0xFFFF0F60` `cmpxchg64`, `0xFFFF0FE0` `get_tls`), as older compilers' atomic operations make, lands in
 `ArmBadCall`, which does it. The data folder holds a `/proc/cpuinfo` and a `/proc/self/maps` that lists the image as
-writable: a garbage collector looks there for its roots.
+writable: a garbage collector looks there for its roots, and a `/proc/stat` with four processors. The libraries' imported
+objects `__page_size` and `environ` are filled.
+
+`Export(library, name)` gives a library's exported symbol, and `ReplaceFunction(address, function)` puts a host function
+at a guest address, a Thumb one included (odd: the table holds only ARM ones, so `ArmBadCall` finds it).
 
 `ANDROID_IMPORT(strlen, [](const char* text) {...})` answers an import: the arguments come from r0-r3 and the stack by the
 soft-float convention (a 64-bit value starts on an even word), pointers are turned into host ones, and a last `VarArgs`
@@ -114,5 +119,5 @@ samples of a block.
 
 ## The test
 `ArkeyanAndroidGuestTest` (clang, native builds) loads the invented library of `tools/armrecomp` and calls the system
-functions as ARM code does: heap and aligned blocks, memory maps, the environment, threads' stacks, Linux's atomic helpers, wide characters, printf and scanf, sorting with a guest callback, files and path escapes, threads, the
+functions as ARM code does: heap and aligned blocks, memory maps, the environment, threads' stacks, Linux's atomic helpers, wide characters, printf and scanf, sorting and searching with a guest callback, zlib's streams, files and path escapes, threads, the
 JNI tables, the looper with a pipe and a touch, the wheel and the keyboard, the ETC1 decoder, a sound player. No game data.
