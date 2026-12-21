@@ -29,3 +29,4 @@ derived data `private/trapteam/`. The engine's hooks are in `engines/alchemy/`.
 | [docs/shaders.md](docs/shaders.md) | the shaders on the disc and the cache recipe |
 | [docs/complete_save.md](docs/complete_save.md) | the 100% save: where the slot keeps its progress, what the action sets |
 | [docs/glyphs.md](docs/glyphs.md) | the button pictures, their cells, what stays the 360's |
+| [docs/players.md](docs/players.md) | Players 3 and 4: what works, how, what is left |

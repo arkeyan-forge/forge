@@ -148,3 +148,10 @@ namespace game
 // Bink's async decode thread polls its mailbox (engines/alchemy/bink_poll.cpp): (thread, wait, out, size) -> 0 while no
 // message came; its caller loops on it with no kernel call in between.
 #define GAME_HOOK_BinkAsync_Poll sub_821C1808
+
+// Players 3 and 4 (games/trapteam/docs/players.md). sub_82591450 reads one user's pad (XamInputGetState) and is called
+// for each user every frame on the game thread: the per-frame step.
+#define GAME_HOOK_Players_PadRead sub_82591450
+// sub_822775D8 resizes a script list (r3: where the new count is, r4: where the list is); a list of structures makes its
+// new records. The start-up script asks for two player records.
+#define GAME_HOOK_Players_ListResize sub_822775D8
