@@ -228,3 +228,61 @@ namespace game
     // {address, bytes} (its allocate sub_8246EA48).
     constexpr uint32_t BlockPoolClass = 0x8229F520, BlockPoolFreeListOffset = 664;
 }
+
+// Players 3 and 4 (games/swapforce/extra_players.cpp, games/swapforce/docs/players.md).
+// The game: two players (sys = 0x83209B18: hero handles +0x94/+0x98, character name words +8/+0xC, the hero's player
+// at hero +0x408), a character manager with two players' slots (sub_82B150C8: masks +0x1AC hero, +0x1AD/+0x1AE swapper
+// half subs, buffers +0x1B4..+0x1D8), a ref count per character name (sub_8299C2E0 +0xC), the portal's character
+// entries (CPortalStatus +0xC, owner at entry +0x14, units at +0x14: whole 2, half 1).
+#define GAME_HOOK_Players_Poll sub_8251FCC8 // the controller manager's poll, once a frame on the game thread
+#define GAME_HOOK_Players_Pad sub_82B06CC0 // (manager, player): the player's controller record, players 0..1
+#define GAME_HOOK_Players_HeroesOf sub_829A0F48 // (sys, list out, player): the player's hero handles, -1: all
+#define GAME_HOOK_Players_StoreHandle sub_82992880 // (sys, &handle, slot): sys +0x94 + 4 * slot, -1 the first free
+#define GAME_HOOK_Players_SetCharacter sub_829BB940 // (sys, name, player, r6, r7): players 0..1; "" drops the hero
+#define GAME_HOOK_Players_LevelStart sub_829B9F48 // spawns players 1 and 2 (sub_8297CBD8, then sub_829B6D88)
+#define GAME_HOOK_Players_Name sub_829A1010 // (sys, player): the player's character name word, players 0..1
+#define GAME_HOOK_Players_IsPlayersCharacter sub_82999C10 // (sys, name): a player's character (or its half)?
+#define GAME_HOOK_Players_ResourceReset sub_82BD2958 // (sub_828570B8(), player): per-player reset in the drop
+#define GAME_HOOK_Players_TagAdd sub_82AA5608 // (portal status, tag): a whole tag makes an entry
+#define GAME_HOOK_Players_HalfPair sub_82A9EBB8 // pairs swapper halves while the entry list holds fewer than 2
+#define GAME_HOOK_Players_TagRemove sub_82AA3E88 // (portal status, tag): a figure lifted
+#define GAME_HOOK_Players_ToyRoom sub_82A91118 // (portal status): units recounted
+#define GAME_HOOK_Players_ToyCount sub_82A8AA60 // (portal status, allowed): characters over the limit
+#define GAME_HOOK_Players_HeapOfId sub_823E0B48 // (id): a character heap
+#define GAME_HOOK_Players_HeapById sub_82B163A8 // r5: a heap id
+#define GAME_HOOK_Players_ActorHeap sub_82B0D368 // r4: a heap id
+#define GAME_HOOK_Players_TableInsert sub_827D2B20 // the name map's insert (r5: &id); also its re-inserts
+#define GAME_HOOK_Players_CharacterId sub_82B18A60 // (manager, name, half): its id, 0x65 when not registered
+#define GAME_HOOK_Players_RegisterHero sub_82B166F8 // (manager, name)
+#define GAME_HOOK_Players_RegisterHalf sub_82B16988 // (manager, name, half)
+#define GAME_HOOK_Players_ReleaseHero sub_82B18AF0 // (manager, name)
+#define GAME_HOOK_Players_ReleaseHalf sub_82B18C20 // (manager, name, half)
+#define GAME_HOOK_Players_HalfUnload sub_82AA1390 // (?, id, name, ?): unloads ids 0x46..0x49 only
+#define GAME_HOOK_Players_HeroHeapCheck sub_82B0AB40 // r3: an id checked by range
+#define GAME_HOOK_Players_HeroHeapCheck2 sub_82A8CF20 // r3: an id checked by range
+#define GAME_HOOK_Players_FindAsset sub_82B18998 // (?, key "<heap id>:<name>")
+#define GAME_HOOK_Players_MakeHeap sub_82B0E408 // (desc {id, bytes, ...}): makes and names a heap (0x43: MP_HERO1)
+#define GAME_HOOK_Players_HeroHeap sub_82B0D330 // (player): the player's hero heap id, 0x42 or 0x43
+namespace game
+{
+    constexpr uint32_t PlayersSystem = 0x83209B18;
+    constexpr uint32_t PlayersSeatPads = 0x832B1CC0; // seat 0's pad, seat 1's pad, then each pad's seat (-1: none)
+    constexpr uint32_t PlayersGameState = 0x83132108; // *(+16): the stats; *(stats +16): per-player blocks [4]
+    constexpr uint32_t PlayersHeroBufferSize = 0x830E7C14; // the hero slot's buffer size
+    constexpr uint32_t PlayersHalfBufferSizes = 0x832B2D38; // two pairs of half buffer sizes (B 0/1, A 0/1)
+    constexpr uint32_t PlayersEmptyName = 0x822340F8; // ""
+    constexpr uint32_t PlayersMagicMoment = 0x83131BE0; // state +0x20 (0: idle)
+    constexpr uint32_t PlayersCharacterIdOf = 0x82B18A60; // Players_CharacterId
+    constexpr uint32_t PlayersHeroOf = 0x829B6A88; // (sys, player): the player's hero object
+    constexpr uint32_t PlayersSetCharacterFn = 0x829BB940; // Players_SetCharacter
+    constexpr uint32_t PlayersRefs = 0x8299C2E0;
+    constexpr uint32_t PlayersRefUp = 0x8297CBD8; // (refs, name, 0x65): loads and registers the character
+    constexpr uint32_t PlayersSpawn = 0x829B6D88; // (sys, name, slot, player, pos, rot)
+    constexpr uint32_t PlayersClaim = 0x82A73BD0; // (entry, player): the entry's owner
+    constexpr uint32_t PlayersStringAssign = 0x828A2618; // (word, char*): interns a string
+    constexpr uint32_t PlayersListPush = 0x824368D0; // (list, item): takes a reference
+    constexpr uint32_t PlayersHeapManager = 0x829684E8, PlayersHeapFree = 0x8295CBF0, PlayersUnload = 0x8296C3C0;
+    constexpr uint32_t PlayersTransitionDrop = 0x829C5DF0; // lr of the level change's drop of each player
+    constexpr uint32_t PlayersInsertHero = 0x82B168F0,
+                       PlayersInsertHalf = 0x82B16A9C; // lr of the registrations' inserts
+}

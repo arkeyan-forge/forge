@@ -1,0 +1,800 @@
+// Players 3 and 4 [SwapForce] with [swapforce] four_players (games/swapforce/docs/players.md).
+//
+// The game knows two players. A third or fourth controller presses A while Players 1 and 2 play: the next new figure
+// on the portal becomes that player's (its portal entry's owner 2 or 3), its character loads into a character manager
+// slot of the player's own and spawns by Player 1 through the game's spawn. Its hero handle is kept here instead of
+// the game's two-entry table; the game's per-player lookups (controller, heroes, character name) answer for players 2
+// and 3 from here. At a level change the game drops its players' heroes as player 1 does; at the next level's start
+// they spawn again. Lifting the figure drops the player.
+#include "extra_players.h"
+#include "addresses.h"
+#include "game_hooks.h"
+#include "host/input.h"
+#include "host/settings.h"
+#include "memory.h"
+#include "netplay/clock.h"
+#include "thread.h"
+#include <cctype>
+#include <chrono>
+#include <cstdio>
+#include <cstring>
+#include <ppc_config.h>
+#include <ppc_context.h>
+#include <string>
+#include <vector>
+
+bool sfplayers::FourPlayers()
+{
+    static const bool on = ::FourPlayers() && !netplay::Enabled();
+    return on;
+}
+
+namespace
+{
+    using namespace sfplayers;
+
+    uint32_t W(uint32_t a) { return g_memory.Read<uint32_t>(a); }
+
+    std::string GuestString(uint32_t a, uint32_t max = 64)
+    {
+        std::string out;
+        if (a < 0x80000000u || a >= 0xA0000000u)
+            a &= ~1u;
+        for (uint32_t i = 0; a != 0 && i < max; i++)
+        {
+            const char c = char(g_memory.Read<uint8_t>(a + i));
+            if (c == 0)
+                break;
+            out += c;
+        }
+        return out;
+    }
+    bool SameName(const std::string& a, const std::string& b)
+    {
+        if (a.size() != b.size())
+            return false;
+        for (size_t i = 0; i < a.size(); i++)
+            if (std::tolower(static_cast<unsigned char>(a[i])) != std::tolower(static_cast<unsigned char>(b[i])))
+                return false;
+        return true;
+    }
+
+    // Player 3 (0) and Player 4 (1).
+    struct Extra
+    {
+        int pad = -1;        // the controller (user), -1: not joined
+        double joinedAt = 0; // when A was pressed
+        uint32_t entry = 0;  // its portal entry, 0 while waiting for a figure
+        std::string name;    // its character
+        bool spawnDue = false;
+        uint32_t handle = 0, hero = 0;
+        uint32_t nameBuf = 0, nameWord = 0; // the name as a C string and as the game's interned word
+        std::string nameMade;
+    };
+    Extra g_extra[2];
+
+    double Now()
+    {
+        static const auto start = std::chrono::steady_clock::now();
+        return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    }
+
+    // The character manager's two players' state, swapped for an extra player's own while the game registers or
+    // releases one of its characters.
+    constexpr uint32_t StateLo = 0x1AC, StateHi = 0x1DC;
+    struct Slot
+    {
+        int refs = 0; // its characters registered (hero, halves)
+        uint8_t state[StateHi - StateLo] = {};
+        uint32_t buffers[5] = {};
+    };
+    Slot g_slots[2];
+    uint8_t g_real[StateHi - StateLo];
+    int g_inside = -1;  // the slot swapped in
+    int g_forcing = -1; // the extra player whose character loads now
+    bool g_dropping = false;
+
+    void Put32(uint8_t* p, uint32_t v)
+    {
+        p[0] = uint8_t(v >> 24);
+        p[1] = uint8_t(v >> 16);
+        p[2] = uint8_t(v >> 8);
+        p[3] = uint8_t(v);
+    }
+
+    void Enter(uint32_t manager, int e)
+    {
+        Slot& s = g_slots[e];
+        for (uint32_t o = StateLo; o < StateHi; o++)
+            g_real[o - StateLo] = g_memory.Read<uint8_t>(manager + o);
+        if (s.buffers[0] == 0)
+        {
+            const uint32_t sizes[5] = { W(game::PlayersHeroBufferSize), W(game::PlayersHalfBufferSizes + 8),
+                W(game::PlayersHalfBufferSizes + 12), W(game::PlayersHalfBufferSizes),
+                W(game::PlayersHalfBufferSizes + 4) };
+            for (int i = 0; i < 5; i++)
+                s.buffers[i] = PhysicalAlloc(sizes[i], 0x1000, 0xA0000000u);
+            fprintf(stderr, "[players] Player %d's character slot: %.1f MB\n", e + 3,
+                (sizes[0] + sizes[1] + sizes[2] + sizes[3] + sizes[4]) / 1048576.0);
+        }
+        if (s.refs == 0)
+        {
+            std::memset(s.state, 0, sizeof(s.state));
+            s.state[0] = s.state[1] = s.state[2] = 1; // one hero, one sub of each half
+            for (int i = 0; i < 5; i++)
+                Put32(s.state + 0x1B4 - StateLo + 8 * uint32_t(i), s.buffers[i]);
+        }
+        for (uint32_t o = StateLo; o < StateHi; o++)
+            g_memory.Write<uint8_t>(manager + o, s.state[o - StateLo]);
+        g_inside = e;
+    }
+    void Leave(uint32_t manager, int e)
+    {
+        for (uint32_t o = StateLo; o < StateHi; o++)
+        {
+            g_slots[e].state[o - StateLo] = g_memory.Read<uint8_t>(manager + o);
+            g_memory.Write<uint8_t>(manager + o, g_real[o - StateLo]);
+        }
+        g_inside = -1;
+    }
+    uint32_t ToSpare(uint32_t id) { return g_inside >= 0 ? SpareOf(g_inside, id) : id; }
+    // A spare id of an extra player whose slot holds characters, else -1 (the ids are the game's own otherwise).
+    int InUse(uint32_t id)
+    {
+        const int e = SpareOwner(id);
+        return e >= 0 && g_slots[e].refs > 0 ? e : -1;
+    }
+
+    // The character's id in the manager (a spare id for an extra player's), outside any swap.
+    uint32_t CharacterId(const PPCContext& ctx, uint32_t manager, uint32_t name, uint32_t half)
+    {
+        PPCContext c = ctx;
+        c.r3.u64 = manager;
+        c.r4.u64 = name;
+        c.r5.u64 = half;
+        CallGuest(c, game::PlayersCharacterIdOf);
+        return c.r3.u32;
+    }
+
+    // name fits: a 64-byte buffer of ours, or the game's own key rewritten at its length.
+    void WriteName(uint32_t buf, const std::string& name)
+    {
+        for (size_t i = 0; i <= name.size(); i++)
+            g_memory.Write<uint8_t>(buf + uint32_t(i), uint8_t(name.c_str()[i]));
+    }
+    // The extra player's character name as the game's interned word (made again after the game's drop resets it).
+    uint32_t NameWord(PPCContext& ctx, Extra& x)
+    {
+        if (x.nameBuf == 0)
+        {
+            x.nameBuf = PhysicalAlloc(64, 16, 0xA0000000u);
+            x.nameWord = PhysicalAlloc(16, 16, 0xA0000000u);
+            g_memory.Write<uint32_t>(x.nameWord, 0u);
+        }
+        if (W(x.nameWord) == 0)
+            x.nameMade.clear();
+        if (x.nameMade != x.name)
+        {
+            WriteName(x.nameBuf, x.name);
+            PPCContext c = ctx;
+            c.r3.u64 = x.nameWord;
+            c.r4.u64 = x.nameBuf;
+            CallGuest(c, game::PlayersStringAssign);
+            x.nameMade = x.name;
+        }
+        return x.nameWord;
+    }
+
+    // Drops the extra player's hero: the game's drop runs as player 1, with this hero and name in player 1's entries.
+    void Drop(PPCContext& ctx, int e)
+    {
+        Extra& x = g_extra[e];
+        if (x.handle == 0)
+            return;
+        const uint32_t sys = game::PlayersSystem, word = NameWord(ctx, x);
+        const uint32_t savedHandle = W(sys + 0x98), savedName = W(sys + 0xC);
+        g_memory.Write<uint32_t>(sys + 0x98, x.handle);
+        g_memory.Write<uint32_t>(sys + 0xC, W(word));
+        g_memory.Write<uint32_t>(word, 0u); // handed over: the drop's own name reset releases it
+        if (x.hero != 0)
+            g_memory.Write<uint32_t>(x.hero + 0x408, 1u);
+        x.handle = 0;
+        g_dropping = true;
+        PPCContext d = ctx;
+        d.r3.u64 = sys;
+        d.r4.u64 = game::PlayersEmptyName;
+        d.r5.u64 = 1;
+        d.r6.u64 = 0;
+        d.r7.u64 = 0;
+        CallGuest(d, game::PlayersSetCharacterFn);
+        g_dropping = false;
+        g_memory.Write<uint32_t>(sys + 0x98, savedHandle);
+        g_memory.Write<uint32_t>(sys + 0xC, savedName);
+        x.hero = 0;
+        fprintf(stderr, "[players] Player %d's %s dropped\n", e + 3, x.name.c_str());
+    }
+
+    // Loads the extra player's character into its slot and spawns it (pos/rot: 3 floats each, 0: the level's start).
+    void Spawn(PPCContext& ctx, int e, uint32_t pos, uint32_t rot)
+    {
+        Extra& x = g_extra[e];
+        NameWord(ctx, x);
+        WriteName(x.nameBuf, x.name);
+        // Its stats block: the game makes Players 1 and 2's.
+        // shortcut: Players 3 and 4 share Player 2's stats block; a block of their own once the HUD shows them.
+        const uint32_t blocks = W(W(W(game::PlayersGameState) + 16) + 16);
+        if (W(blocks + 4 * uint32_t(2 + e)) == 0)
+            g_memory.Write<uint32_t>(blocks + 4 * uint32_t(2 + e), W(blocks + 4));
+        g_forcing = e;
+        PPCContext c = ctx;
+        CallGuest(c, game::PlayersRefs);
+        c.r4.u64 = x.nameBuf;
+        c.r5.u64 = 0x65;
+        CallGuest(c, game::PlayersRefUp);
+        PPCContext s = ctx;
+        s.r3.u64 = game::PlayersSystem;
+        s.r4.u64 = x.nameBuf;
+        s.r5.u64 = uint32_t(2 + e);
+        s.r6.u64 = uint32_t(2 + e);
+        s.r7.u64 = pos;
+        s.r8.u64 = rot;
+        CallGuest(s, game::PlayersSpawn);
+        g_forcing = -1;
+        x.hero = s.r3.u32;
+        fprintf(stderr, "[players] Player %d's %s in (hero %08X, handle %08X, controller %d)\n", e + 3, x.name.c_str(),
+            x.hero, x.handle, x.pad + 1);
+    }
+
+    bool Playing(int e) { return g_extra[e].handle != 0; }
+    int ExtraOfPlayer(uint32_t player) { return player == 2 || player == 3 ? int(player) - 2 : -1; }
+
+    // The portal's character entries of Players 3 and 4 are taken out of the list while the game counts or pairs:
+    // it knows two players, and a swapper's halves pair only while the list holds fewer than two entries.
+    struct Hidden
+    {
+        uint32_t status = 0, list = 0, count = 0, units = 0;
+        std::vector<uint32_t> all, out;
+    };
+    bool JoinWaiting()
+    {
+        return (g_extra[0].pad >= 0 && g_extra[0].entry == 0) || (g_extra[1].pad >= 0 && g_extra[1].entry == 0);
+    }
+    // all: Players 1 and 2's entries too (a join waiting for its figure pairs halves as if no one played).
+    Hidden Hide(uint32_t status, bool units, bool all = false)
+    {
+        Hidden h;
+        h.status = status;
+        h.list = W(status + 0xC);
+        h.count = W(h.list + 8);
+        const uint32_t items = W(h.list + 0x14);
+        uint32_t kept = 0;
+        for (uint32_t i = 0; i < h.count && i < 64; i++)
+        {
+            const uint32_t it = W(items + 4 * i);
+            h.all.push_back(it);
+            if (it != 0 && int32_t(W(it + 0x14)) >= (all ? 0 : 2))
+                h.out.push_back(it);
+            else
+                g_memory.Write<uint32_t>(items + 4 * kept++, it);
+        }
+        if (h.out.empty())
+            return h;
+        g_memory.Write<uint32_t>(h.list + 8, kept);
+        if (units)
+        {
+            h.units = W(status + 0x14);
+            g_memory.Write<uint32_t>(status + 0x14, h.units - 2 * uint32_t(h.out.size()));
+        }
+        return h;
+    }
+    // Puts the whole list back as it was (the game changed nothing in it).
+    void Restore(const Hidden& h)
+    {
+        if (h.out.empty())
+            return;
+        const uint32_t items = W(h.list + 0x14);
+        for (size_t i = 0; i < h.all.size(); i++)
+            g_memory.Write<uint32_t>(items + 4 * uint32_t(i), h.all[i]);
+        g_memory.Write<uint32_t>(h.list + 8, h.count);
+        if (h.units != 0)
+            g_memory.Write<uint32_t>(h.status + 0x14, h.units);
+    }
+    // Puts the hidden entries back at the end (the game may have added one).
+    void Append(PPCContext& ctx, const Hidden& h)
+    {
+        for (uint32_t it : h.out)
+        {
+            const uint32_t n = W(h.list + 8), cap = W(h.list + 0xC);
+            if (n < cap)
+            {
+                g_memory.Write<uint32_t>(W(h.list + 0x14) + 4 * n, it);
+                g_memory.Write<uint32_t>(h.list + 8, n + 1);
+                continue;
+            }
+            PPCContext c = ctx;
+            c.r3.u64 = h.list;
+            c.r4.u64 = it;
+            CallGuest(c, game::PlayersListPush);
+            g_memory.Write<uint32_t>(it + 4, W(it + 4) - 1); // the push took a reference
+        }
+    }
+
+    // A join waiting for its figure takes the first character entry nobody owns.
+    void Claim(PPCContext& ctx, uint32_t status)
+    {
+        for (int e = 0; e < 2; e++)
+        {
+            Extra& x = g_extra[e];
+            if (x.pad < 0 || x.entry != 0)
+                continue;
+            const uint32_t list = W(status + 0xC), n = W(list + 8), items = W(list + 0x14);
+            for (uint32_t i = 0; i < n; i++)
+            {
+                const uint32_t it = W(items + 4 * i);
+                if (it == 0 || W(it + 0x14) != 0xFFFFFFFFu)
+                    continue;
+                PPCContext c = ctx;
+                c.r3.u64 = it;
+                c.r4.u64 = uint32_t(2 + e);
+                CallGuest(c, game::PlayersClaim);
+                x.entry = it;
+                x.name = GuestString(W(it + 8), 63);
+                x.spawnDue = true;
+                fprintf(stderr, "[players] Player %d's figure: %s\n", e + 3, x.name.c_str());
+                return;
+            }
+        }
+    }
+    bool InList(uint32_t status, uint32_t entry)
+    {
+        const uint32_t list = W(status + 0xC), n = W(list + 8), items = W(list + 0x14);
+        for (uint32_t i = 0; i < n; i++)
+            if (W(items + 4 * i) == entry)
+                return true;
+        return false;
+    }
+
+    void Quit(PPCContext& ctx, int e, const char* why)
+    {
+        Drop(ctx, e);
+        fprintf(stderr, "[players] Player %d leaves (%s)\n", e + 3, why);
+        g_extra[e].pad = -1;
+        g_extra[e].entry = 0;
+        g_extra[e].spawnDue = false;
+        g_extra[e].name.clear();
+    }
+
+    // Once a frame: a controller's A joins, B or the wait's end cancels a join without a figure, a claimed figure
+    // spawns.
+    void Step(PPCContext& ctx)
+    {
+        static uint16_t last[MaxUsers] = {};
+        const double now = Now();
+        const int seat0 = int32_t(W(game::PlayersSeatPads)), seat1 = int32_t(W(game::PlayersSeatPads + 4));
+        const uint32_t mm = W(game::PlayersMagicMoment);
+        const bool idle = mm == 0 || W(mm + 0x20) == 0;
+        const bool inLevel = W(game::PlayersSystem + 0x94) != 0;
+        for (int pad = 0; pad < MaxUsers; pad++)
+        {
+            uint32_t packet = 0;
+            const uint16_t buttons = GamepadConnected(pad) ? GetGamepad(packet, pad).buttons : 0;
+            const uint16_t pressed = buttons & ~last[pad];
+            last[pad] = buttons;
+            if ((pressed & Button::A) != 0 && inLevel && idle &&
+                MayJoin(pad, seat0, seat1, g_extra[0].pad, g_extra[1].pad))
+            {
+                const int e = FreeExtra(g_extra[0].pad >= 0, g_extra[1].pad >= 0);
+                if (e >= 0)
+                {
+                    g_extra[e].pad = pad;
+                    g_extra[e].joinedAt = now;
+                    fprintf(
+                        stderr, "[players] controller %d joins as Player %d: waiting for a figure\n", pad + 1, e + 3);
+                }
+            }
+            for (int e = 0; e < 2; e++)
+                if (g_extra[e].pad == pad && g_extra[e].entry == 0 && (pressed & Button::B) != 0)
+                    Quit(ctx, e, "B before a figure");
+        }
+        for (int e = 0; e < 2; e++)
+        {
+            Extra& x = g_extra[e];
+            if (x.pad >= 0 && x.entry == 0 && now - x.joinedAt > JoinWait)
+                Quit(ctx, e, "no figure");
+            if (!x.spawnDue || !inLevel)
+                continue;
+            x.spawnDue = false;
+            // By Player 1: its place and facing.
+            static uint32_t where[2] = {};
+            if (where[e] == 0)
+                where[e] = PhysicalAlloc(32, 16, 0xA0000000u);
+            PPCContext f = ctx;
+            f.r3.u64 = game::PlayersSystem;
+            f.r4.u64 = 0;
+            CallGuest(f, game::PlayersHeroOf);
+            for (uint32_t o = 0; o < 24; o += 4)
+                g_memory.Write<uint32_t>(where[e] + o, f.r3.u32 != 0 ? W(f.r3.u32 + 0x28 + o) : 0u);
+            Spawn(ctx, e, f.r3.u32 != 0 ? where[e] : 0, f.r3.u32 != 0 ? where[e] + 12 : 0);
+        }
+    }
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_Poll));
+PPC_FUNC(GAME_HOOK(Players_Poll))
+{
+    GAME_IMP(Players_Poll)(ctx, base);
+    if (sfplayers::FourPlayers())
+        Step(ctx);
+}
+
+// Players 3 and 4's controller records.
+PPC_FUNC_IMPL(GAME_IMP(Players_Pad));
+PPC_FUNC(GAME_HOOK(Players_Pad))
+{
+    const int e = ExtraOfPlayer(ctx.r4.u32);
+    if (e >= 0 && g_extra[e].pad >= 0)
+    {
+        ctx.r3.u64 = ctx.r3.u32 + 0x30 + 0x2D8 * uint32_t(g_extra[e].pad);
+        return;
+    }
+    GAME_IMP(Players_Pad)(ctx, base);
+}
+
+// Players 3 and 4's heroes.
+PPC_FUNC_IMPL(GAME_IMP(Players_HeroesOf));
+PPC_FUNC(GAME_HOOK(Players_HeroesOf))
+{
+    const uint32_t list = ctx.r4.u32;
+    const int e = ExtraOfPlayer(ctx.r5.u32);
+    GAME_IMP(Players_HeroesOf)(ctx, base);
+    if (e >= 0 && g_extra[e].handle != 0 && W(list + 8) == 0)
+    {
+        g_memory.Write<uint32_t>(list, g_extra[e].handle);
+        g_memory.Write<uint32_t>(list + 8, 1u);
+    }
+}
+
+// The spawn stores a hero's handle by slot: Players 3 and 4's are kept here.
+PPC_FUNC_IMPL(GAME_IMP(Players_StoreHandle));
+PPC_FUNC(GAME_HOOK(Players_StoreHandle))
+{
+    const int e = ExtraOfPlayer(ctx.r5.u32);
+    if (e >= 0)
+    {
+        g_extra[e].handle = W(ctx.r4.u32);
+        return;
+    }
+    GAME_IMP(Players_StoreHandle)(ctx, base);
+}
+
+// The level change drops the players' heroes (lr PlayersTransitionDrop, players 0 then 1): Players 3 and 4's go just
+// before player 1's own drop, so the game's drop has the last word on player 1's state.
+PPC_FUNC_IMPL(GAME_IMP(Players_SetCharacter));
+PPC_FUNC(GAME_HOOK(Players_SetCharacter))
+{
+    if (sfplayers::FourPlayers() && !g_dropping && uint32_t(ctx.lr) == game::PlayersTransitionDrop && ctx.r5.u32 == 1)
+    {
+        PPCContext saved = ctx;
+        for (int e = 0; e < 2; e++)
+            if (Playing(e))
+            {
+                Drop(saved, e);
+                g_extra[e].spawnDue = false;
+            }
+    }
+    GAME_IMP(Players_SetCharacter)(ctx, base);
+}
+
+// A level starts: after Players 1 and 2, Players 3 and 4 spawn at the level's start.
+PPC_FUNC_IMPL(GAME_IMP(Players_LevelStart));
+PPC_FUNC(GAME_HOOK(Players_LevelStart))
+{
+    PPCContext saved = ctx;
+    GAME_IMP(Players_LevelStart)(ctx, base);
+    if (!sfplayers::FourPlayers())
+        return;
+    for (int e = 0; e < 2; e++)
+        if (g_extra[e].entry != 0 && !g_extra[e].name.empty() && g_extra[e].handle == 0)
+            Spawn(saved, e, 0, 0);
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_Name));
+PPC_FUNC(GAME_HOOK(Players_Name))
+{
+    const int e = ExtraOfPlayer(ctx.r4.u32);
+    if (e >= 0 && !g_extra[e].name.empty())
+    {
+        ctx.r3.u64 = NameWord(ctx, g_extra[e]);
+        return;
+    }
+    GAME_IMP(Players_Name)(ctx, base);
+}
+
+// The game loads a character only for a player's name (sys +8/+C): Players 3 and 4's, and any part of theirs while
+// it loads (a swapper's halves).
+PPC_FUNC_IMPL(GAME_IMP(Players_IsPlayersCharacter));
+PPC_FUNC(GAME_HOOK(Players_IsPlayersCharacter))
+{
+    const uint32_t name = ctx.r4.u32;
+    GAME_IMP(Players_IsPlayersCharacter)(ctx, base);
+    if ((ctx.r3.u32 & 0xFF) != 0 || !sfplayers::FourPlayers())
+        return;
+    if (g_forcing >= 0)
+    {
+        ctx.r3.u64 = 1;
+        return;
+    }
+    const std::string n = GuestString(name);
+    for (const Extra& x : g_extra)
+        if (!x.name.empty() && SameName(n, x.name))
+            ctx.r3.u64 = 1;
+}
+
+// The drop as player 1 leaves player 1's own per-player state alone.
+PPC_FUNC_IMPL(GAME_IMP(Players_ResourceReset));
+PPC_FUNC(GAME_HOOK(Players_ResourceReset))
+{
+    if (g_dropping && ctx.r4.u32 == 1)
+        return;
+    GAME_IMP(Players_ResourceReset)(ctx, base);
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_TagAdd));
+PPC_FUNC(GAME_HOOK(Players_TagAdd))
+{
+    if (!sfplayers::FourPlayers())
+    {
+        GAME_IMP(Players_TagAdd)(ctx, base);
+        return;
+    }
+    PPCContext saved = ctx;
+    const Hidden h = Hide(ctx.r3.u32, false, JoinWaiting());
+    GAME_IMP(Players_TagAdd)(ctx, base);
+    Append(saved, h);
+    Claim(saved, saved.r3.u32);
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_HalfPair));
+PPC_FUNC(GAME_HOOK(Players_HalfPair))
+{
+    if (!sfplayers::FourPlayers())
+    {
+        GAME_IMP(Players_HalfPair)(ctx, base);
+        return;
+    }
+    PPCContext saved = ctx;
+    const Hidden h = Hide(ctx.r3.u32, false, JoinWaiting());
+    GAME_IMP(Players_HalfPair)(ctx, base);
+    Append(saved, h);
+    Claim(saved, saved.r3.u32);
+}
+
+// A lifted figure: its player leaves.
+PPC_FUNC_IMPL(GAME_IMP(Players_TagRemove));
+PPC_FUNC(GAME_HOOK(Players_TagRemove))
+{
+    PPCContext saved = ctx;
+    GAME_IMP(Players_TagRemove)(ctx, base);
+    if (!sfplayers::FourPlayers())
+        return;
+    for (int e = 0; e < 2; e++)
+        if (g_extra[e].entry != 0 && !InList(saved.r3.u32, g_extra[e].entry))
+            Quit(saved, e, "figure lifted");
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_ToyRoom));
+PPC_FUNC(GAME_HOOK(Players_ToyRoom))
+{
+    const Hidden h = sfplayers::FourPlayers() ? Hide(ctx.r3.u32, true) : Hidden{};
+    GAME_IMP(Players_ToyRoom)(ctx, base);
+    Restore(h);
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_ToyCount));
+PPC_FUNC(GAME_HOOK(Players_ToyCount))
+{
+    const Hidden h = sfplayers::FourPlayers() ? Hide(ctx.r3.u32, true) : Hidden{};
+    if (sfplayers::FourPlayers() && JoinWaiting())
+        ctx.r4.u64 = ctx.r4.u32 + 1; // the joining player's figure, not yet theirs
+    GAME_IMP(Players_ToyCount)(ctx, base);
+    Restore(h);
+}
+
+// While an extra player's slot is swapped in, the slot ids name its spare heaps.
+PPC_FUNC_IMPL(GAME_IMP(Players_HeapOfId));
+PPC_FUNC(GAME_HOOK(Players_HeapOfId))
+{
+    ctx.r3.u64 = ToSpare(ctx.r3.u32);
+    GAME_IMP(Players_HeapOfId)(ctx, base);
+}
+PPC_FUNC_IMPL(GAME_IMP(Players_HeapById));
+PPC_FUNC(GAME_HOOK(Players_HeapById))
+{
+    ctx.r5.u64 = ToSpare(ctx.r5.u32);
+    GAME_IMP(Players_HeapById)(ctx, base);
+}
+PPC_FUNC_IMPL(GAME_IMP(Players_ActorHeap));
+PPC_FUNC(GAME_HOOK(Players_ActorHeap))
+{
+    ctx.r4.u64 = ToSpare(ctx.r4.u32);
+    GAME_IMP(Players_ActorHeap)(ctx, base);
+}
+// Only the registrations' own inserts: the name map re-inserts its entries through the same function.
+PPC_FUNC_IMPL(GAME_IMP(Players_TableInsert));
+PPC_FUNC(GAME_HOOK(Players_TableInsert))
+{
+    if (g_inside >= 0 && (uint32_t(ctx.lr) == game::PlayersInsertHero || uint32_t(ctx.lr) == game::PlayersInsertHalf))
+        g_memory.Write<uint32_t>(ctx.r5.u32, ToSpare(W(ctx.r5.u32)));
+    GAME_IMP(Players_TableInsert)(ctx, base);
+}
+PPC_FUNC_IMPL(GAME_IMP(Players_CharacterId));
+PPC_FUNC(GAME_HOOK(Players_CharacterId))
+{
+    GAME_IMP(Players_CharacterId)(ctx, base);
+    if (g_inside >= 0 && SpareOwner(ctx.r3.u32) == g_inside)
+        ctx.r3.u64 = SlotIdOf(ctx.r3.u32);
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_RegisterHero));
+PPC_FUNC(GAME_HOOK(Players_RegisterHero))
+{
+    const int e = g_forcing;
+    if (e < 0)
+    {
+        GAME_IMP(Players_RegisterHero)(ctx, base);
+        return;
+    }
+    const uint32_t manager = ctx.r3.u32;
+    Enter(manager, e);
+    GAME_IMP(Players_RegisterHero)(ctx, base);
+    Leave(manager, e);
+    g_slots[e].refs++;
+}
+PPC_FUNC_IMPL(GAME_IMP(Players_RegisterHalf));
+PPC_FUNC(GAME_HOOK(Players_RegisterHalf))
+{
+    const int e = g_forcing;
+    if (e < 0)
+    {
+        GAME_IMP(Players_RegisterHalf)(ctx, base);
+        return;
+    }
+    const uint32_t manager = ctx.r3.u32;
+    Enter(manager, e);
+    GAME_IMP(Players_RegisterHalf)(ctx, base);
+    Leave(manager, e);
+    g_slots[e].refs++;
+}
+PPC_FUNC_IMPL(GAME_IMP(Players_ReleaseHero));
+PPC_FUNC(GAME_HOOK(Players_ReleaseHero))
+{
+    const int e = InUse(CharacterId(ctx, ctx.r3.u32, ctx.r4.u32, 0));
+    if (e < 0)
+    {
+        GAME_IMP(Players_ReleaseHero)(ctx, base);
+        return;
+    }
+    const uint32_t manager = ctx.r3.u32;
+    Enter(manager, e);
+    GAME_IMP(Players_ReleaseHero)(ctx, base);
+    Leave(manager, e);
+    g_slots[e].refs--;
+}
+PPC_FUNC_IMPL(GAME_IMP(Players_ReleaseHalf));
+PPC_FUNC(GAME_HOOK(Players_ReleaseHalf))
+{
+    const int e = InUse(CharacterId(ctx, ctx.r3.u32, ctx.r4.u32, 1));
+    if (e < 0)
+    {
+        GAME_IMP(Players_ReleaseHalf)(ctx, base);
+        return;
+    }
+    const uint32_t manager = ctx.r3.u32;
+    Enter(manager, e);
+    GAME_IMP(Players_ReleaseHalf)(ctx, base);
+    Leave(manager, e);
+    g_slots[e].refs--;
+}
+// Its id range check skips a spare id's unload: the half would stay in the ref map and never load again.
+PPC_FUNC_IMPL(GAME_IMP(Players_HalfUnload));
+PPC_FUNC(GAME_HOOK(Players_HalfUnload))
+{
+    const PPCContext saved = ctx;
+    GAME_IMP(Players_HalfUnload)(ctx, base);
+    if (SpareOwner(saved.r4.u32) < 0 || !sfplayers::FourPlayers() || (ctx.r3.u32 & 0xFF) == 0)
+        return;
+    PPCContext c = saved;
+    CallGuest(c, game::PlayersHeapManager);
+    c.r4.u64 = saved.r4.u32;
+    CallGuest(c, game::PlayersHeapFree);
+    c = saved;
+    CallGuest(c, game::PlayersRefs);
+    c.r4.u64 = saved.r5.u32;
+    c.r5.u64 = saved.r4.u32;
+    c.r6.u64 = 1;
+    CallGuest(c, game::PlayersUnload);
+}
+// Character checks by id range: a spare id answers as the slot id it stands for.
+PPC_FUNC_IMPL(GAME_IMP(Players_HeroHeapCheck));
+PPC_FUNC(GAME_HOOK(Players_HeroHeapCheck))
+{
+    if (InUse(ctx.r3.u32) >= 0)
+        ctx.r3.u64 = SlotIdOf(ctx.r3.u32);
+    GAME_IMP(Players_HeroHeapCheck)(ctx, base);
+}
+PPC_FUNC_IMPL(GAME_IMP(Players_HeroHeapCheck2));
+PPC_FUNC(GAME_HOOK(Players_HeroHeapCheck2))
+{
+    if (InUse(ctx.r3.u32) >= 0)
+        ctx.r3.u64 = SlotIdOf(ctx.r3.u32);
+    GAME_IMP(Players_HeroHeapCheck2)(ctx, base);
+}
+// An asset missed under a slot id is tried again in the extra players' heaps.
+PPC_FUNC_IMPL(GAME_IMP(Players_FindAsset));
+PPC_FUNC(GAME_HOOK(Players_FindAsset))
+{
+    const PPCContext saved = ctx;
+    GAME_IMP(Players_FindAsset)(ctx, base);
+    if (ctx.r3.u32 != 0 || (g_slots[0].refs == 0 && g_slots[1].refs == 0))
+        return;
+    const uint32_t key = saved.r4.u32;
+    const std::string text = GuestString(key, 255);
+    for (int e = 0; e < 2; e++)
+    {
+        if (g_slots[e].refs == 0)
+            continue;
+        const std::string other = SpareKey(text, e);
+        if (other.empty() || other.size() != text.size())
+            continue;
+        WriteName(key, other);
+        PPCContext again = saved;
+        GAME_IMP(Players_FindAsset)(again, base);
+        WriteName(key, text);
+        if (again.r3.u32 != 0)
+        {
+            ctx.r3.u64 = again.r3.u32;
+            return;
+        }
+    }
+}
+
+// Players 3 and 4's hero heaps, made with Player 2's description right after it.
+namespace
+{
+    bool g_heroHeaps = false;
+}
+PPC_FUNC_IMPL(GAME_IMP(Players_MakeHeap));
+PPC_FUNC(GAME_HOOK(Players_MakeHeap))
+{
+    const uint32_t desc = ctx.r3.u32;
+    PPCContext saved = ctx;
+    GAME_IMP(Players_MakeHeap)(ctx, base);
+    if (!sfplayers::FourPlayers() || g_heroHeaps || W(desc) != PlayerTwoHeroHeap)
+        return;
+    g_heroHeaps = true;
+    const PPCContext result = ctx;
+    const uint32_t copy = PhysicalAlloc(32, 16, 0xA0000000u);
+    for (uint32_t id : HeroHeaps)
+    {
+        for (uint32_t o = 0; o < 24; o += 4)
+            g_memory.Write<uint32_t>(copy + o, W(desc + o));
+        g_memory.Write<uint32_t>(copy, id);
+        PPCContext c = saved;
+        c.r3.u64 = copy;
+        CallGuest(c, 0x82B0E408u);
+        fprintf(
+            stderr, "[players] hero heap %X for Player %d: %u bytes\n", id, id == HeroHeaps[0] ? 3 : 4, W(copy + 4));
+    }
+    ctx = result;
+}
+PPC_FUNC_IMPL(GAME_IMP(Players_HeroHeap));
+PPC_FUNC(GAME_HOOK(Players_HeroHeap))
+{
+    const int e = ExtraOfPlayer(ctx.r3.u32);
+    if (e >= 0 && g_heroHeaps)
+    {
+        ctx.r3.u64 = HeroHeaps[e];
+        return;
+    }
+    GAME_IMP(Players_HeroHeap)(ctx, base);
+}

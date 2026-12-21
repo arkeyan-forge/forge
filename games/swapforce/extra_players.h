@@ -1,0 +1,83 @@
+#pragma once
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+// Players 3 and 4 in Swap Force (extra_players.cpp, games/swapforce/docs/players.md): the rules the hooks follow,
+// checked by SFPlayersTest.
+namespace sfplayers
+{
+    // [swapforce] four_players, off in online play.
+    bool FourPlayers();
+
+    // The character manager keeps two players' characters: a hero slot and a sub for each swapper half, each with a
+    // heap of its own named by an id (Player 1's hero 0x44, halves 0x46 0x47 ...). Players 3 and 4's characters
+    // register in a slot of their own: the same ids are given to the game, the heaps behind them are the spare ids'.
+    constexpr uint32_t SlotIds[6] = { 0x44, 0x38, 0x46, 0x47, 0x3A, 0x3B };
+    constexpr uint32_t SpareIds[2][6] = { { 0x21, 0x22, 0x23, 0x24, 0x25, 0x26 },
+        { 0x27, 0x29, 0x2E, 0x2F, 0x1E, 0x1F } };
+
+    // Players 1 and 2's heroes live in heaps 0x42 and 0x43 (MP_HERO0, MP_HERO1); Players 3 and 4 get heaps of the
+    // same size under ids the game leaves to its default heap.
+    constexpr uint32_t PlayerTwoHeroHeap = 0x43;
+    constexpr uint32_t HeroHeaps[2] = { 0x2C, 0x2D };
+
+    // The extra player (0: Player 3, 1: Player 4) a spare id belongs to, or -1.
+    constexpr int SpareOwner(uint32_t id)
+    {
+        for (int e = 0; e < 2; e++)
+            for (uint32_t spare : SpareIds[e])
+                if (id == spare)
+                    return e;
+        return -1;
+    }
+    // The slot id a spare id stands for, or the id itself.
+    constexpr uint32_t SlotIdOf(uint32_t id)
+    {
+        for (const auto& ids : SpareIds)
+            for (int i = 0; i < 6; i++)
+                if (id == ids[i])
+                    return SlotIds[i];
+        return id;
+    }
+    // The spare id an extra player has for a slot id, or the id itself.
+    constexpr uint32_t SpareOf(int extra, uint32_t id)
+    {
+        for (int i = 0; i < 6; i++)
+            if (id == SlotIds[i])
+                return SpareIds[extra][i];
+        return id;
+    }
+
+    // An asset key is "<heap id>:<name>", the id in decimal. The key of the same asset in an extra player's heap, or
+    // an empty string when the key names no slot id.
+    inline std::string SpareKey(std::string_view key, int extra)
+    {
+        const size_t colon = key.find(':');
+        if (colon == std::string_view::npos || colon == 0 || colon > 3)
+            return {};
+        uint32_t id = 0;
+        for (size_t i = 0; i < colon; i++)
+        {
+            if (key[i] < '0' || key[i] > '9')
+                return {};
+            id = id * 10 + uint32_t(key[i] - '0');
+        }
+        const uint32_t spare = SpareOf(extra, id);
+        if (spare == id)
+            return {};
+        return std::to_string(spare) + std::string(key.substr(colon));
+    }
+
+    // Which controller may join as Player 3 or 4: one the game gives no player (seat), that no extra player has, once
+    // Players 1 and 2 both play (with Player 2's seat free the game takes the controller itself).
+    constexpr bool MayJoin(int pad, int seatPad0, int seatPad1, int extraPad0, int extraPad1)
+    {
+        return seatPad0 >= 0 && seatPad1 >= 0 && pad != seatPad0 && pad != seatPad1 && pad != extraPad0 &&
+               pad != extraPad1;
+    }
+    // The extra player a join takes: Player 3 first, or -1 when both play.
+    constexpr int FreeExtra(bool player3, bool player4) { return !player3 ? 0 : !player4 ? 1 : -1; }
+    // A join waits this long for a figure, then lapses.
+    constexpr double JoinWait = 60;
+}

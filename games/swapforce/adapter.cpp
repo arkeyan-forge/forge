@@ -2,6 +2,7 @@
 // CMagicMoment object (swapforce_portal_prompt.h); ultrawide is ultrawide.cpp's; its button glyphs are pictures its CPU text renderer
 // copies into strings, redrawn in guest memory (glyphs::MemoryImage; games/swapforce/docs/art.md, "Button pictures");
 // its menus are Juice pages, which the pointer reads (menus.cpp).
+#include "extra_players.h"
 #include "game.h"
 #include "host/cheats.h"
 #include "host/portal.h"
@@ -122,10 +123,14 @@ namespace
     // Every zone load opens it (2-3 times), the menu background's too: the loading wait (kernel/files.cpp OpenFile).
     bool LoadingFile(std::string_view path) { return path == "\\archives\\common_ents_zone.pak"; }
 
+    // Players 3 and 4 (extra_players.cpp) are on with [swapforce] four_players.
+    int LocalPlayers() { return sfplayers::FourPlayers() ? 4 : 2; }
+
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, swapforce::SetVoiceLanguage, GlyphTextures,
         IntroMovies, false, nullptr, {}, GlyphImages, true, { 1280, 720 }, AlchemySetNightmareFromStart, nullptr, 0, {},
         InputRows, MouseDefaults, MenuLevels, 0, {}, 0, {}, FrameGeneration, SceneMotionLayers, FrameGenerationCutShift,
-        juicemenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile, cheats::Gold | cheats::Invincible };
+        juicemenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile, cheats::Gold | cheats::Invincible, false,
+        LocalPlayers };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }
