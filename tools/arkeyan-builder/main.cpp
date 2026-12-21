@@ -586,15 +586,16 @@ namespace
             Fail("Xcode's command line tools are missing: run xcode-select --install, then try again");
         std::string clang = ReadText(out);
         clang.erase(clang.find_last_not_of("\r\n ") + 1);
-        if (Run({ "xcrun", "--show-sdk-path" }, run) != 0)
-            Fail("no macOS SDK found (xcrun --show-sdk-path)");
+        // Named, not the default: a broken default (an old command line tools SDK) fails the build otherwise.
+        if (Run({ "xcrun", "--sdk", "macosx", "--show-sdk-path" }, run) != 0)
+            Fail("no macOS SDK found (xcrun --sdk macosx --show-sdk-path)");
         std::string sdk = ReadText(out);
         sdk.erase(sdk.find_last_not_of("\r\n ") + 1);
         // The /usr/bin driver passes the SDK on; the toolchain's own clang++ would not find the headers.
         build.vars["CXX"] = "/usr/bin/clang++";
         build.vars["SDK"] = sdk;
-        if (Run({ "xcrun", "--show-sdk-version" }, run) != 0)
-            Fail("no macOS SDK found (xcrun --show-sdk-version)");
+        if (Run({ "xcrun", "--sdk", "macosx", "--show-sdk-version" }, run) != 0)
+            Fail("no macOS SDK found (xcrun --sdk macosx --show-sdk-version)");
         build.compilerVersion = CompilerVersion(build, { build.vars["CXX"], "--version" }) + ", SDK " + ReadText(out);
         Log("compiler: " + clang + ", SDK " + sdk);
         if (Run({ "xcrun", "-sdk", "macosx", "metal", "--version" }, run) != 0)
