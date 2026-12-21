@@ -1,4 +1,5 @@
 #include "arm_writer.h"
+#include <algorithm>
 #include <bit>
 #include <cstdlib>
 #include <fmt/format.h>
@@ -143,6 +144,16 @@ namespace armrecomp
 
     void Writer::Return() { Line("@R return;"); }
 
+    // A loaded pc returns to the caller when it is the lr the function came with. Another function's start (a thunk
+    // that pops the method it found) is a jump there; anything else, a return address the function's own entry did
+    // not see (a function cut in two), is still a return.
+    void Writer::ReturnTo(const std::string& address)
+    {
+        Line(format("x = {}; if (x != entry && arm::Target(ctx, x) != ArmBadCall) {{", address));
+        Line("@A [[clang::musttail]] return arm::Target(ctx, x)(ctx, base); }");
+        Return();
+    }
+
     void Writer::Trap(uint32_t address) { Line(format("@A ArmTrap(ctx, {});", Hex(address))); }
 
     void Writer::Jump(uint32_t target)
@@ -159,8 +170,12 @@ namespace armrecomp
 
     void Writer::JumpRegister(const std::string& target)
     {
-        if (m_translator->LinkedJump(m_pc))
-            Line(format("x = {}; @O ctx.r[14] = {}; arm::Target(ctx, x)(ctx, base); @I", target, Hex(m_pc + 4)));
+        if (const uint32_t returns = m_translator->LinkedJump(m_pc); returns != 0)
+        {
+            Line(format("x = {}; @O ctx.r[14] = {}; arm::Target(ctx, x)(ctx, base); @I", target, Hex(returns)));
+            if (returns != m_pc + 4)
+                Jump(returns); // past the words the callee reads
+        }
         else if (m_image->InsideSymbolOf(m_function->begin, m_function->begin))
         {
             // A subroutine inside its caller's symbol (a finally block) returns through the register it kept lr in:
@@ -176,6 +191,31 @@ namespace armrecomp
     void Writer::Call(uint32_t target)
     {
         const Import* import = m_image->FindImport(target);
+        // libgcc's compares that answer in the flags, which a translated call does not carry back: compared here,
+        // as vcmp sets them (unordered: C and V). r0-r3 are kept.
+        static const std::map<std::string, std::pair<bool, bool>> flagCompares = { // double, reversed
+            { "__aeabi_cdcmple", { true, false } }, { "__aeabi_cdcmpeq", { true, false } },
+            { "__aeabi_cdrcmple", { true, true } }, { "__aeabi_cfcmple", { false, false } },
+            { "__aeabi_cfcmpeq", { false, false } }, { "__aeabi_cfrcmple", { false, true } }
+        };
+        const auto compare = std::find_if(flagCompares.begin(), flagCompares.end(), [&](const auto& entry) {
+            if (import != nullptr)
+                return import->name == entry.first;
+            const auto exported = m_image->exports.find(entry.first);
+            return exported != m_image->exports.end() && exported->second == target;
+        });
+        if (compare != flagCompares.end())
+        {
+            const auto [wide, reversed] = compare->second;
+            const std::string a = wide ? format("std::bit_cast<double>(uint64_t({}) << 32 | {})", R(1), R(0))
+                                       : format("std::bit_cast<float>({})", R(0));
+            const std::string b = wide ? format("std::bit_cast<double>(uint64_t({}) << 32 | {})", R(3), R(2))
+                                       : format("std::bit_cast<float>({})", R(1));
+            Line(format("{{ const auto fa = {}, fb = {};", reversed ? b : a, reversed ? a : b));
+            Line("n = fa < fb; z = fa == fb; c = !(fa < fb); v = fa != fa || fb != fb; }");
+            m_compared = false;
+            return;
+        }
         if (import != nullptr && (import->name == "setjmp" || import->name == "_setjmp"))
         {
             Set(0);
@@ -217,6 +257,19 @@ namespace armrecomp
         {
             if ((word & 15) == 14)
                 Return();
+            else if (const auto cases = m_function->tables.find(m_pc); cases != m_function->tables.end())
+            {
+                Line(format("switch ({})", R(word & 15))); // Mono's switch: by the case's address
+                Line("{");
+                for (const uint32_t target : cases->second)
+                {
+                    Line(format("case {}:", Hex(target)));
+                    Jump(target);
+                }
+                Line("default:");
+                JumpRegister(R(word & 15));
+                Line("}");
+            }
             else
                 JumpRegister(R(word & 15));
             return true;
@@ -243,6 +296,11 @@ namespace armrecomp
     {
         if (m_word >> 28 == 15)
             return Unconditional();
+        if (Undefined(m_word))
+        {
+            Trap(m_pc);
+            return true;
+        }
         if ((m_word & 0x0FFFFFFF) == 0x0F000000) // svc #0: cacheflush alone, which translated code has no use for
         {
             const std::string number = R(7);
@@ -466,11 +524,6 @@ namespace armrecomp
     bool Writer::Media()
     {
         const uint32_t rd = Bits(m_word, 15, 12), rn = Bits(m_word, 19, 16), rm = m_word & 15;
-        if (Undefined(m_word))
-        {
-            Trap(m_pc);
-            return true;
-        }
         if (rd == 15)
             return false;
         if ((m_word & 0x0F8003F0) == 0x06800070) // sxtb, sxth, uxtb, uxth, and their adding forms
@@ -564,7 +617,7 @@ namespace armrecomp
         else
         {
             if (rn == 13 && !before) // pop {pc}
-                Return();
+                ReturnTo("arm::Load<uint32_t>(base, a)");
             else
                 JumpRegister("arm::Load<uint32_t>(base, a)");
             Line("}");
@@ -615,7 +668,8 @@ namespace armrecomp
         const uint32_t size = uint32_t(std::popcount(list)) * 4;
         Line(format("{{ const uint32_t start = {0}, end = start {1} {2}, a = {3};", R(rn), up ? "+" : "-", size,
             up ? (before ? "start + 4" : "start") : (before ? "end" : "end + 4")));
-        for (uint32_t i = 0, at = 0; i < (load ? 15u : 16u); i++) // a stored pc is its constant
+        uint32_t at = 0;
+        for (uint32_t i = 0; i < (load ? 15u : 16u); i++) // a stored pc is its constant
             if (Bit(list, int(i)))
             {
                 if (load)
@@ -628,7 +682,7 @@ namespace armrecomp
         if (Bit(m_word, 21) && !(load && Bit(list, int(rn))))
             Line(format("{} = end;", Set(rn)));
         if (load && Bit(list, 15))
-            Return();
+            ReturnTo(format("arm::Load<uint32_t>(base, a + {})", at));
         Line("}");
         return true;
     }
@@ -1125,34 +1179,42 @@ namespace armrecomp
                 if (flow.call)
                     Trap(next);
             }
+            // Data after a call through a register, at the function's end or not: a runtime's stub, whose callee
+            // reads its argument there through lr, then goes on to where the stub's caller returns. Translated, the
+            // callee comes back here: the stub returns too.
+            else if (flow.call && flow.targets.empty() &&
+                     (next >= m_function->end || i + 1 == reached.size() || reached[i + 1] != next) &&
+                     m_translator->DataAfterCall(next, m_function->begin))
+            {
+                m_translator->m_noReturnCalls++;
+                Return();
+            }
             else if (next >= m_function->end && !(flow.call && m_image->functions.contains(next)))
                 Jump(next);
             else if (i + 1 == reached.size() || reached[i + 1] != next)
             {
                 m_translator->m_noReturnCalls++;
-                // Data after a call through a register: a runtime's stub, whose callee reads its argument there through
-                // lr, then goes on to where the stub's caller returns. Translated, the callee comes back here: the stub
-                // returns too. After a direct call, the trap shows a callee that was thought never to return.
-                if (flow.call && flow.targets.empty() && (!m_image->IsCode(next) || !Known(m_image->Word(next))))
-                    Return();
-                else
-                    Trap(next);
+                Trap(next); // after a direct call: a callee that was thought never to return
             }
             body += m_out;
         }
 
-        // Around a call: the arguments and the stack pointer go out, the results come back. r4-r11, sp and d8-d15 are
-        // the callee's to preserve (IHI 0042, 5.1), so they stay in this function's locals. A jump hands everything on.
+        // Around a call: the arguments, r4-r11 and the stack pointer go out, the results come back. r4-r11, sp and
+        // d8-d15 are the callee's to preserve (IHI 0042, 5.1), so they stay in this function's locals; the context
+        // still holds r4-r11 at each call and return, where a garbage collector reads a stopped thread's registers.
+        // A jump hands everything on.
         std::string out, in, results, all, reload;
         for (uint32_t i = 0; i < 15; i++)
         {
             if (!m_used[i])
                 continue;
             const std::string save = format("ctx.r[{0}] = r{0}; ", i), restore = format("r{0} = ctx.r[{0}]; ", i);
-            if (i < 4 || i == 13)
+            if (i < 14) // r12 too: a runtime's trampoline reads the register its caller jumped through
                 out += save;
             if (i < 4)
-                in += restore, results += save;
+                in += restore;
+            if (i < 12)
+                results += save;
             all += save;
             reload += restore;
         }
@@ -1170,7 +1232,8 @@ namespace armrecomp
             text += format("// {}\n", it->second);
         text += format("ARM_FUNC_IMPL(__imp__{})\n{{\n", name);
         text += "    [[maybe_unused]] bool n = false, z = false, c = false, v = false;\n"
-                "    [[maybe_unused]] uint32_t x = 0, ca = 0, cb = 0, fp = 0;\n";
+                "    [[maybe_unused]] uint32_t x = 0, ca = 0, cb = 0, fp = 0;\n"
+                "    [[maybe_unused]] const uint32_t entry = ctx.r[14];\n";
         for (uint32_t i = 0; i < 15; i++)
             if (m_used[i])
                 text += format("    uint32_t r{0} = ctx.r[{0}];\n", i);

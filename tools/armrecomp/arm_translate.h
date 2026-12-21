@@ -51,6 +51,7 @@ namespace armrecomp
             std::vector<uint32_t> targets; // of a branch or of a call
             bool table = false;
             bool leaves = false; // to its caller, or to an address only known at run time
+            uint32_t past = 0; // where a call returns past words of data (LinkedJump)
         };
         Flow FlowOf(uint32_t pc, uint32_t begin) const;
         std::vector<uint32_t> TableTargets(uint32_t pc, uint32_t begin) const;
@@ -60,8 +61,15 @@ namespace armrecomp
         bool NeverReturns(uint32_t target) const; // abort and the like, and what only ends in them
         uint32_t Resolve(uint32_t target) const; // through an import stub
         bool IsFunction(uint32_t address) const; // of this library, or of one before it
-        // A jump to a register or to a loaded address that "mov lr, pc", just before it, makes a call.
-        bool LinkedJump(uint32_t pc) const;
+        // A jump to a register or to a loaded address that "mov lr, pc" or "add lr, pc, #n", just before it, makes a
+        // call: where it returns, or 0.
+        uint32_t LinkedJump(uint32_t pc) const;
+        // A word that cannot be an instruction after a call: it decodes to nothing, or the function loads it.
+        bool DataAfterCall(uint32_t pc, uint32_t begin) const;
+        bool LoadedByPc(uint32_t pc, uint32_t begin) const; // an "ldr rX, [pc, #n]" just before reads this word
+        // "mov pc, rX" after "ldr rX, [rX]" from a table the GOT points at: Mono's switch, whose table is filled at
+        // load time, its cases anywhere in the function's symbol: each instruction there that is not a constant.
+        std::vector<uint32_t> LoadedTableTargets(uint32_t pc) const;
         void FindPointers(const Function& function, std::set<uint32_t>& found) const;
         bool ReadsAsCode(const Function& function) const;
 

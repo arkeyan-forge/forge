@@ -17,6 +17,7 @@ namespace android::jni
     uint32_t NewString(const std::string& text);
     uint32_t NewBuffer(uint32_t address, uint32_t size); // a direct ByteBuffer
     std::string StringOf(uint32_t object);
+    uint32_t ClassOf(uint32_t object); // its class, as FindClass gives it
 
     // Answers "class.method(signature)result", or "*.method(...)...": the object it is called on (a class for a static
     // method) and its arguments. A float comes back as its bits. A method without an answer is logged once and gives 0.

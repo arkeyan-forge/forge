@@ -301,14 +301,16 @@ namespace android
         }
     }
 
-    const Thread* FindThread(uint32_t id)
+    Thread* FindThread(uint32_t id)
     {
         std::lock_guard lock(g_allThreadsMutex);
         for (const Thread* thread : g_allThreads)
             if (thread->id == id)
-                return thread;
+                return const_cast<Thread*>(thread);
         return nullptr;
     }
+
+    void StandFor(Thread* thread) { t_thread = thread; }
 
     Thread& Current()
     {
@@ -431,6 +433,10 @@ extern "C" jmp_buf* ArmSetjmpBuffer(ArmContext& ctx, uint32_t guest)
 {
     Jump& jump = Current().jumps[guest];
     jump.ctx = ctx;
+    // The registers in the guest's buffer too, as bionic keeps them: a garbage collector calls setjmp to find its
+    // caller's registers in memory.
+    for (uint32_t i = 4; i < 15; i++)
+        arm::Store<uint32_t>(g_base, guest + i * 4, ctx.r[i]);
     return &jump.buffer;
 }
 

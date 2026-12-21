@@ -110,7 +110,12 @@ namespace
         std::unique_lock lock(g_player.mutex);
         while (true)
         {
-            g_player.changed.wait(lock, [] { return g_player.finished != 0; });
+            {
+                lock.unlock(); // the thread may be stopped by a collector meanwhile
+                Blocking blocking;
+                lock.lock();
+                g_player.changed.wait(lock, [] { return g_player.finished != 0; });
+            }
             g_player.finished--;
             if (g_player.callback == 0)
                 continue;

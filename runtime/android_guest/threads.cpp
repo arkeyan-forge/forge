@@ -30,7 +30,13 @@ namespace
             }
             if (!wait && owner != 0)
                 return false;
-            free.wait(lock, [&] { return owner == 0; });
+            if (owner != 0)
+            {
+                lock.unlock();
+                Blocking blocking;
+                lock.lock();
+                free.wait(lock, [&] { return owner == 0; });
+            }
             owner = thread;
             depth = 1;
             return true;
@@ -100,6 +106,7 @@ namespace
     {
         const std::shared_ptr<Condition> condition = g_conditions.Find(conditionAddress);
         const std::shared_ptr<Mutex> mutex = g_mutexes.Find(mutexAddress);
+        Blocking blocking;
         bool signaled = true;
         {
             std::unique_lock lock(condition->mutex);
@@ -182,6 +189,7 @@ ANDROID_IMPORT(pthread_join, [](uint32_t id, uint32_t* result) {
             return NoThread;
         started = it->second;
     }
+    Blocking blocking;
     std::unique_lock lock(started->mutex);
     started->changed.wait(lock, [&] { return started->done; });
     if (result != nullptr)
@@ -212,7 +220,20 @@ ANDROID_IMPORT(sched_yield, []() {
     return 0;
 })
 ANDROID_IMPORT(usleep, [](uint32_t microseconds) {
+    Blocking blocking;
     std::this_thread::sleep_for(std::chrono::microseconds(microseconds));
+    return 0;
+})
+ANDROID_IMPORT(sleep, [](uint32_t seconds) {
+    Blocking blocking;
+    std::this_thread::sleep_for(std::chrono::seconds(seconds));
+    return 0;
+})
+ANDROID_IMPORT(nanosleep, [](const int32_t* time, int32_t* left) {
+    Blocking blocking;
+    std::this_thread::sleep_for(std::chrono::seconds(time[0]) + std::chrono::nanoseconds(time[1]));
+    if (left != nullptr)
+        left[0] = left[1] = 0;
     return 0;
 })
 ANDROID_IMPORT(pthread_attr_init, []() { return 0; })
@@ -260,6 +281,7 @@ namespace
 }
 // The guard of a function's static object: byte 0 says it is made, byte 1 that a thread is making it.
 ANDROID_IMPORT(__cxa_guard_acquire, [](uint8_t* guard) {
+    Blocking blocking;
     std::unique_lock lock(g_guardMutex);
     g_guardChanged.wait(lock, [&] { return guard[0] != 0 || guard[1] == 0; });
     if (guard[0] != 0)
@@ -354,6 +376,7 @@ ANDROID_IMPORT(sem_post, [](uint32_t address) {
 })
 ANDROID_IMPORT(sem_wait, [](uint32_t address) {
     const auto semaphore = g_semaphores.Find(address);
+    Blocking blocking;
     std::unique_lock lock(semaphore->mutex);
     semaphore->changed.wait(lock, [&] { return semaphore->count != 0; });
     semaphore->count--;

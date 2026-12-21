@@ -70,9 +70,19 @@ namespace armrecomp
         return targets;
     }
 
-    bool Translator::LinkedJump(uint32_t pc) const
+    uint32_t Translator::LinkedJump(uint32_t pc) const
     {
-        return m_image.Contains(pc - 4, 4) && m_image.Word(pc - 4) == ((m_image.Word(pc) & 0xF0000000) | 0x01A0E00F);
+        if (!m_image.Contains(pc - 4, 4))
+            return 0;
+        const uint32_t before = m_image.Word(pc - 4), condition = m_image.Word(pc) & 0xF0000000;
+        if (before == (condition | 0x01A0E00F)) // mov lr, pc
+            return pc + 4;
+        if ((before & 0xFFFFF000) == (condition | 0x028FE000)) // add lr, pc, #n: past words the callee may read
+        {
+            const uint32_t returns = pc + 4 + std::rotr(before & 0xFF, int(before >> 8 & 15) * 2);
+            return returns > pc && m_image.Contains(returns, 4) ? returns : 0;
+        }
+        return 0;
     }
 
     Translator::Flow Translator::FlowOf(uint32_t pc, uint32_t begin) const
@@ -102,9 +112,20 @@ namespace armrecomp
                  (word & 0x0E108000) == 0x08108000 || // ldm {..., pc}
                  ((word & 0x0C10F000) == 0x0410F000 && (word & 0x02000010) != 0x02000010)) // ldr pc
         {
-            flow.call = LinkedJump(pc);
-            flow.next = conditional || flow.call;
+            if ((word & 0x0FFFFFF0) == 0x01A0F000)
+                if (std::vector<uint32_t> cases = LoadedTableTargets(pc); !cases.empty())
+                {
+                    flow.next = conditional;
+                    flow.table = true;
+                    flow.targets = std::move(cases);
+                    return flow;
+                }
+            const uint32_t returns = LinkedJump(pc);
+            flow.call = returns != 0;
+            flow.next = conditional || returns == pc + 4;
             flow.leaves = !flow.call;
+            if (returns > pc + 4)
+                flow.past = returns;
         }
         else if (Writer::Undefined(word))
             flow.next = conditional;
@@ -115,6 +136,44 @@ namespace armrecomp
                     flow.next = conditional;
         }
         return flow;
+    }
+
+    bool Translator::DataAfterCall(uint32_t pc, uint32_t begin) const
+    {
+        return !m_image.IsCode(pc) || !Writer::Known(m_image.Word(pc)) || LoadedByPc(pc, begin);
+    }
+
+    std::vector<uint32_t> Translator::LoadedTableTargets(uint32_t pc) const
+    {
+        std::vector<uint32_t> targets;
+        const uint32_t index = m_image.Word(pc) & 15;
+        auto symbol = m_image.sized.upper_bound(pc);
+        if (symbol == m_image.sized.begin() || !m_image.Contains(pc - 12, 12))
+            return targets;
+        --symbol;
+        const uint32_t load = m_image.Word(pc - 4), add = m_image.Word(pc - 8), got = m_image.Word(pc - 12);
+        if (pc >= symbol->second || load != (0xE5900000 | index << 16 | index << 12) ||
+            (add & 0xFFF0F000) != (0xE0800000 | index << 16 | index << 12) || (got & 0xFFFF0FF0) != (0xE79F0000 | 0) ||
+            (got >> 12 & 15) != (got & 15) || (got & 15) != index)
+            return targets;
+        for (uint32_t at = symbol->first; at < symbol->second; at += 4)
+            if (m_image.IsCode(at) && Writer::Known(m_image.Word(at)) && !LoadedByPc(at, symbol->first))
+                targets.push_back(at);
+        return targets;
+    }
+
+    bool Translator::LoadedByPc(uint32_t pc, uint32_t begin) const
+    {
+        for (uint32_t at = pc - 4; at >= begin && pc - at <= 64 && m_image.IsCode(at); at -= 4)
+        {
+            const uint32_t word = m_image.Word(at), up = word & 1 << 23;
+            if ((word & 0x0F7F0000) == 0x051F0000 && at + 8 + (up ? (word & 0xFFF) : -(word & 0xFFF)) == pc)
+                return true; // ldr rX, [pc, #+-n]
+            const uint32_t from = at + 8 + (up ? (word & 0xFF) * 4 : -(word & 0xFF) * 4);
+            if ((word & 0x0F3F0E00) == 0x0D1F0A00 && (pc == from || (pc == from + 4 && (word & 0x100) != 0)))
+                return true; // vldr sX or dX, [pc, #+-n]
+        }
+        return false;
     }
 
     Function Translator::Scan(uint32_t begin, uint32_t end) const
@@ -131,6 +190,11 @@ namespace armrecomp
             while (pc >= begin && pc < end && m_image.IsCode(pc) && seen.insert(pc).second)
             {
                 const Flow flow = FlowOf(pc, begin);
+                if (flow.past >= begin && flow.past < end)
+                {
+                    function.labels.insert(flow.past);
+                    work.push_back(flow.past);
+                }
                 if (!flow.call)
                     for (const uint32_t target : flow.targets)
                         if (target >= begin && target < end)
@@ -141,8 +205,8 @@ namespace armrecomp
                 if (flow.table)
                     function.tables.emplace(pc, flow.targets);
                 pc += 4;
-                // What follows a call and decodes to nothing is data: the call never returns, whatever its name.
-                if (!flow.next || (flow.call && pc < end && !Writer::Known(m_image.Word(pc))))
+                // What follows a call and is data: the call never returns, whatever its name.
+                if (!flow.next || (flow.call && pc < end && DataAfterCall(pc, begin)))
                     break;
             }
         }
@@ -250,6 +314,11 @@ namespace armrecomp
             for (const Range& range : m_image.code)
                 if (range.Holds(begin))
                     end = range.end;
+            // A function's sized symbol is read whole, past the starts inside it (a C# finally block, which its
+            // method calls): a switch may jump anywhere in it. Code there is then translated twice.
+            if (auto symbol = m_image.sized.upper_bound(begin); symbol != m_image.sized.begin())
+                if (--symbol; symbol->first <= begin && begin < symbol->second)
+                    return std::min(end, symbol->second);
             auto next = starts.upper_bound(begin);
             return next == starts.end() ? end : std::min(end, *next);
         };
@@ -266,7 +335,9 @@ namespace armrecomp
                 {
                     const Flow flow = FlowOf(pc, begin);
                     for (const uint32_t target : flow.targets)
-                        if (m_image.IsCode(target) && (flow.call || target < begin || target >= function.end))
+                        // A loaded switch's cases are any instruction of its symbol: they are labels, not starts.
+                        if (m_image.IsCode(target) && (flow.call || target < begin || target >= function.end) &&
+                            !(flow.table && !flow.call && m_image.InsideSymbolOf(target, pc)))
                             found.insert(target);
                 }
                 std::set<uint32_t> guessed;

@@ -19,16 +19,17 @@ using namespace android;
 // Called with the guest's own arguments.
 #define GL_FORWARDED(X) \
     X(glActiveTexture) X(glAttachShader) X(glBindAttribLocation) X(glBindRenderbuffer) \
-    X(glBindTexture) X(glBlendEquation) X(glBlendFunc) X(glCheckFramebufferStatus) X(glClear) X(glClearColor) \
+    X(glBindTexture) X(glBlendEquation) X(glBlendEquationSeparate) X(glBlendFunc) X(glBlendFuncSeparate) X(glCheckFramebufferStatus) X(glClear) X(glClearColor) \
     X(glClearDepthf) X(glClearStencil) X(glColorMask) X(glCompileShader) X(glCopyTexSubImage2D) X(glCreateProgram) \
     X(glCreateShader) X(glCullFace) X(glDeleteBuffers) X(glDeleteProgram) \
     X(glDeleteRenderbuffers) X(glDeleteShader) X(glDeleteTextures) X(glDepthFunc) X(glDepthMask) X(glDepthRangef) \
     X(glDisable) X(glDisableVertexAttribArray) X(glDrawArrays) X(glEnable) X(glEnableVertexAttribArray) X(glFinish) \
-    X(glFramebufferRenderbuffer) X(glFramebufferTexture2D) X(glGenBuffers) X(glGenFramebuffers) \
+    X(glFramebufferRenderbuffer) X(glFramebufferTexture2D) X(glFrontFace) X(glGenBuffers) X(glGenFramebuffers) \
     X(glGenRenderbuffers) X(glGenTextures) X(glGetActiveAttrib) X(glGetActiveUniform) X(glGetAttribLocation) \
     X(glGetError) X(glGetIntegerv) X(glGetProgramInfoLog) X(glGetProgramiv) X(glGetShaderInfoLog) X(glGetShaderiv) \
     X(glGetUniformLocation) X(glLinkProgram) X(glPixelStorei) X(glPolygonOffset) X(glReadPixels) \
-    X(glRenderbufferStorage) X(glScissor) X(glStencilFunc) X(glStencilMask) X(glStencilOp) X(glTexParameteri) \
+    X(glRenderbufferStorage) X(glScissor) X(glStencilFunc) X(glStencilFuncSeparate) X(glStencilMask) X(glStencilOp) X(glStencilOpSeparate) \
+    X(glTexParameteri) X(glTexSubImage2D) X(glUniform1i) \
     X(glUniform1fv) X(glUniform1iv) X(glUniform2fv) X(glUniform2iv) X(glUniform3fv) X(glUniform3iv) X(glUniform4fv) \
     X(glUniform4iv) X(glUniformMatrix2fv) X(glUniformMatrix3fv) X(glUniformMatrix4fv) X(glUseProgram) X(glViewport)
 // Called by the functions below.

@@ -272,6 +272,28 @@ namespace
         Expect(count("[[clang::musttail]] return arm::Target") == 1, "only the last jump leaves");
         Expect(count("ctx.r[14] = 0x1008u; arm::Target") == 1 && count("ctx.r[14] = 0x1014u; arm::Target") == 1,
             "the two others are calls");
+
+        // "add lr, pc, #4": a call that returns past a word of data, as Mono calls through an interface.
+        constexpr uint32_t past[] = {
+            0xE28FE004, // 2000: add lr, pc, #4
+            0xE511F048, // 2004: ldr pc, [r1, #-72]
+            0x00000000, // 2008: data
+            0xE2800001, // 200C: add r0, r0, #1
+            0xE12FFF1E, // 2010: bx lr
+        };
+        armrecomp::Image other;
+        other.base = 0x2000;
+        other.bytes.resize(sizeof past);
+        memcpy(other.bytes.data(), past, sizeof past);
+        other.code = { { 0x2000, 0x2000 + sizeof past } };
+        other.functions = { { 0x2000, "" } };
+        armrecomp::Translator second(other);
+        second.Analyze();
+        const armrecomp::Function& skipping = second.Functions().at(0x2000);
+        const std::string skipped = second.Translate(skipping);
+        Expect(skipping.reached.size() == 4 && skipped.find("ctx.r[14] = 0x200Cu; arm::Target") != std::string::npos &&
+                   skipped.find("goto loc_200C;") != std::string::npos,
+            "a call that returns past data, through add lr, pc");
     }
 
     uint32_t Word(const std::vector<uint8_t>& bytes, size_t at)
@@ -324,6 +346,11 @@ namespace
         Expect(translator.Functions().contains(bytes) && translator.Functions().contains(bytes + 8) &&
                    !translator.Functions().contains(table),
             "the functions, a static one nothing calls by name included");
+        const uint32_t switched = image.exports.at("got_switch");
+        Expect(translator.Functions().contains(switched) && !translator.Functions().contains(switched + 0x3C) &&
+                   !translator.Functions().contains(switched + 0x48) &&
+                   translator.Functions().at(switched).end == switched + 0x50,
+            "a loaded switch's cases stay labels of its function, read whole past the subroutine inside it");
         const armrecomp::Function& function = translator.Functions().at(trapped);
         Expect(function.reached.size() == 3, "a trap word ends the flow, the constant after it is not read");
         char trap[48];

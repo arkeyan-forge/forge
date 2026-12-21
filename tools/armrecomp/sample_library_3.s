@@ -24,7 +24,7 @@ stub:
 offsets:
     .word 0x00087CD4, 0x0C0B0A09, 0x16141514
 
-    @ cmp r0, #0; bxeq lr; then a trap word, and a constant after it.
+    @ cmp r0, #0; bxeq lr; then a trap word (bkpt), and a constant after it.
     .globl trapped
     .type trapped, %function
 trapped:
@@ -34,7 +34,7 @@ trapped:
     .type inside, %object
 inside:
     bxeq lr
-    .word 0xE6000010
+    bkpt #1
     .word 0x00087AF4
     .size trapped, . - trapped
 
@@ -46,6 +46,27 @@ with_argument:
     blx r1
     .word 0x00087AF4
     .size with_argument, . - with_argument
+
+    @ The same stub, its symbol ending before its argument, as Mono's trampolines are.
+    .globl stub_before_argument
+    .type stub_before_argument, %function
+stub_before_argument:
+    blx r1
+    .size stub_before_argument, . - stub_before_argument
+    .word 0x00087AF4
+
+    @ The same stub in a table without sizes: its argument, which it loads, reads as an instruction, and the next
+    @ stub follows. Neither may run after the call.
+    .globl pooled_stub
+    .type pooled_stub, %function
+pooled_stub:
+    ldr r2, [pc, #0]
+    blx r1
+    .word 0xE3A00063
+    .type pooled_next, %function
+pooled_next:
+    mov r0, #99
+    bx lr
 
     @ A subroutine inside its caller's symbol, as a finally block is: it reads the caller's frame in r11, and returns
     @ through a register other than lr.
@@ -68,7 +89,99 @@ with_finally:
     mov pc, ip
     .size with_finally, . - with_finally
 
+    @ Keeps r4 across a call and puts back r5, which it changes: the context holds both at the call and after the return,
+    @ where a collector reads a stopped thread's registers. ip goes along, which a runtime's trampoline reads.
+    .globl keeps_registers
+    .type keeps_registers, %function
+keeps_registers:
+    push {r4, r5, r6, lr}
+    mov r4, r0
+    mov r5, #0
+    add ip, r0, #1
+    blx r1
+    mov r0, r4
+    pop {r4, r5, r6, pc}
+    .size keeps_registers, . - keeps_registers
+
+    @ A function without a size, written as bytes (mov r0, #9; bx lr), which only a pointer reaches.
+    .type unsized, %function
+unsized:
+    .byte 0x09, 0x00, 0xA0, 0xE3, 0x1E, 0xFF, 0x2F, 0xE1
+
+    .globl after_unsized
+    .type after_unsized, %object
+after_unsized:
+    .word 0x00087AF4
+
+    @ libgcc's double compare that answers in the flags: a > b. The copy below sets them wrong on purpose: the
+    @ translation compares on the host instead, since flags do not cross a call.
+    .globl greater
+    .type greater, %function
+greater:
+    push {r4, lr}
+    bl __aeabi_cdrcmple
+    movcc r0, #1
+    movcs r0, #0
+    pop {r4, pc}
+    .size greater, . - greater
+    .globl __aeabi_cdrcmple
+    .type __aeabi_cdrcmple, %function
+__aeabi_cdrcmple:
+    cmp r0, r0
+    bx lr
+    .size __aeabi_cdrcmple, . - __aeabi_cdrcmple
+
+    @ Mono's interface thunk: it puts the method's address where r2 was saved, then jumps there with "pop {r0, r1,
+    @ pc}". r1 holds the method.
+    .globl pop_jump
+    .type pop_jump, %function
+pop_jump:
+    push {r0, r1, r2}
+    str r1, [sp, #8]
+    pop {r0, r1, pc}
+    .size pop_jump, . - pop_jump
+
+    @ Mono's switch: the table's address in the GOT, the case's address in the table, then "mov pc". The table is
+    @ filled when the code is loaded: nothing in the library points at the cases (at +0x3C, +0x44, +0x48), which follow a
+    @ subroutine inside the symbol, as a finally block is.
+    .globl got_switch
+    .type got_switch, %function
+got_switch:
+    cmp r0, #3
+    bcs 9f
+    lsl r1, r0, #2
+    ldr r0, [pc]
+    b 1f
+    .word switch_slot - (1f + 8)
+1:  ldr r0, [pc, r0]
+    add r0, r0, r1
+    ldr r0, [r0]
+    mov pc, r0
+9:  push {r4, lr}
+    bl inner
+    pop {r4, pc}
+inner:
+    mov r0, #100
+    bx lr
+case_0:
+    mov r0, #10
+    bx lr
+case_1:
+    mov r1, #1
+case_2: @ also where case 1 goes on
+    add r0, r1, #10
+    bx lr
+    .size got_switch, . - got_switch
+
     .data
+switch_slot:
+    .word switch_table
+    .globl switch_table
+switch_table:
+    .space 12
+    .globl unsized_pointer
+unsized_pointer:
+    .word unsized
     .globl table_pointer
 table_pointer:
     .word offsets
