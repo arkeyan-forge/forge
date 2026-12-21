@@ -5,6 +5,7 @@
 #include "host/cheats.h"
 #include "game.h"
 #include "extra_players.h"
+#include "portal_prompt.h"
 #include "script_menu.h"
 #include "trapteam.h"
 
@@ -124,11 +125,12 @@ namespace
 
     // presentIntervalPacesGame: at fps_limit 60 the game still held 33.3 ms a frame (cutscene runs, 29.6 fps), as Swap Force's
     // Alchemy does at interval 2. maxFpsLimit 60 until a rate above it is measured (games/trapteam/docs/research.md).
-    const game::Adapter g_adapter = { g_gameInfo, nullptr, true, trapteam::SetVoiceLanguage, GlyphTextures, IntroMovies,
-        true, trapteam::SetTextLanguage, { "\\level\\level_313_tutorial", std::string_view("\0.", 2) }, {}, true,
-        { 1280, 720 }, AlchemySetNightmareFromStart, game::LevelArcOfFile, 60, RippleSimulation, InputRows,
-        MouseDefaults, MenuLevels, 0, {}, 0, {}, true, false, 0.5f, scriptmenu::MenuOpen, true, {},
-        glyphs::Look::Classic, nullptr, cheats::Multiplier, true, LocalPlayers };
+    const game::Adapter g_adapter = { g_gameInfo, trapteam::ReadPortalPrompt, true, trapteam::SetVoiceLanguage,
+        GlyphTextures, IntroMovies, true, trapteam::SetTextLanguage,
+        { "\\level\\level_313_tutorial", std::string_view("\0.", 2) }, {}, true, { 1280, 720 },
+        AlchemySetNightmareFromStart, game::LevelArcOfFile, 60, RippleSimulation, InputRows, MouseDefaults, MenuLevels,
+        0, {}, 0, {}, true, false, 0.5f, scriptmenu::MenuOpen, true, {}, glyphs::Look::Classic, nullptr,
+        cheats::Multiplier, true, LocalPlayers };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

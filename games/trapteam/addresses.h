@@ -155,3 +155,17 @@ namespace game
 // sub_822775D8 resizes a script list (r3: where the new count is, r4: where the list is); a list of structures makes its
 // new records. The start-up script asks for two player records.
 #define GAME_HOOK_Players_ListResize sub_822775D8
+// The script's 'check value' (OpCheckValue's run; the op in r3, its path at +0x1C): the HUD's macros lay Players 3 and 4
+// out as 1 and 2 (games/trapteam/docs/players.md).
+#define GAME_HOOK_Players_CheckValue sub_82285C88
+// The script's 'set [set] to' (OpChangeMembership's run; the op in r3, the set's path at +0x1C, the item's at +0x24): a
+// menu shown for no controller in particular takes 'controller 1' and 'controller 2'; 3 and 4 too with four players.
+#define GAME_HOOK_Players_ChangeMembership sub_82278A58
+// sub_82292CD8 makes the stream types (r3: where their list goes; each has its name at +8 and its slots at +0x24): the
+// 'character' type keeps 4 Skylanders at once.
+#define GAME_HOOK_Players_StreamTypes sub_82292CD8
+// The script's 'use macro' (OpUseMacro's run; the op in r3, the macro's path at +0x1C): it runs the macro before it
+// returns.
+#define GAME_HOOK_Players_UseMacro sub_82268AF8
+// The script's 'set value' (OpSetValue's run; the op in r3, the path set at +0x1C): the join prompt's place.
+#define GAME_HOOK_Players_SetValue sub_82284A08

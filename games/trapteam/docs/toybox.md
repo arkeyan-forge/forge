@@ -1,6 +1,6 @@
 # Trap Team's Toy Box
 
-> **Purpose:** what the in-game Toy Box shows for Trap Team, how it is proved, and what is still a placeholder · **Status:** current (2026-10-31) · **Tags:** [TrapTeam] [V] [?]
+> **Purpose:** what the in-game Toy Box shows for Trap Team, how it is proved, and what is still a placeholder · **Status:** current (2026-12-21) · **Tags:** [TrapTeam] [V] [?]
 
 The same screens and code as the other games (`runtime/host/toybox/`, [toybox_ux.md](../../../docs/runtime/host/toybox_ux.md)); `runtime/` has no Trap Team case. What makes it
 Trap Team's is data: its catalogue entry ([art.md](art.md)), its pictures from the player's disc, and one sheet block.
@@ -19,6 +19,14 @@ its element shown as escaped ([V] `figures::TrapVillainVerified` is true since t
 evolved: [figures.md](../../../docs/runtime/host/figures.md#acceptance-in-the-game-2026-10-31-v)). The Toy Box only
 shows it; the launcher's Edit chooses the villain (a list) and the Evolved switch, with the trap off the portal.
 [V] Seen in the game (2026-10-31, a crafted evolved Gulper trap in the collection, the trap seat's sheet): "Holds The Gulper · Evolved" over the element's six villains. `tools/regress/trapteam_toybox.sh` does not check this row yet.
+
+## The game's prompt [V]
+When the game asks a player for a Skylander, the Toy Box opens on that player's seat ("Put on Player 3"), as in the
+other games (`runtime/host/portal_prompt.h`). The game's portal screen is a script's: 'portal ui'.'cur mode' is the
+mode shown ('need toy' while a player is asked) and 'portal ui'.'cur player state'.'player number' the player asked,
+0 to 3 ([`portal_prompt.cpp`](../portal_prompt.cpp), `trapteam::ClassifyPrompt`). [V] in a scripted four-player run
+(2026-12-21): Player 3's A opened the Toy Box on Player 3's seat. `[toybox] portal prompt: mode ..., player ...` in the
+log when the portal log is on.
 
 ## Placeholders [V]
 28 toys draw a generated icon from this disc alone (full list in `ArkeyanArtTest`'s output with `TRAPTEAM_ISO`): 8 Giants' figures (only a later repose has a picture here), Dragonfire Cannon and Scorpion
