@@ -47,6 +47,12 @@ plays 16 times faster (`lux::FastTime`, never past one step before its end, so t
 reports it) until the next line starts or the cinematic ends: every step of the cinematic still runs, only sooner. A
 line the cinematic waits for needs nothing more: once the box closes the clock goes on by itself.
 
+Each skip logs why it was allowed: `[dialogue] line skipped at <s> s (locks 0x<bits>, count <n>, cinematic <0/1>,
+its clock <0/1>)`, the word at `game::ControlLocks`, the byte at `game::ControlLockCount`, whether a locked cinematic
+held the line and whether its clock ran. A skip with cinematic 0 went through the hero's lock alone: the case to look at
+when a level's script stays stuck after one (a camera left in place once in level_039, not seen again; its lines there
+hold 0x100000 with count 3, and 0x02100000 with count 0, a bit not identified yet).
+
 Measured (`ssa_dialogue_skip.sh`): B at 45 s closes Hugo's line, the level's save follows at 45.8 s instead of ~62 s.
 
 ## Not done yet

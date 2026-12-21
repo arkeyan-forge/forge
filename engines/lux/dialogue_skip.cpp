@@ -106,17 +106,19 @@ PPC_FUNC(GAME_HOOK(TextDialog_Update))
     // A cinematic that went away without ending (its level unloaded) holds no box.
     bool held = g_cinematic != 0 && g_boxUpdates - g_cinematicAt <= 2;
     bool skippable = g_skippable != 0 && g_boxUpdates - g_skippableAt <= 2;
-    bool frozen =
-        g_memory.Read<uint32_t>(game::ControlLocks) != 0 || int8_t(g_memory.Read<uint8_t>(game::ControlLockCount)) > 0;
+    uint32_t locks = g_memory.Read<uint32_t>(game::ControlLocks);
+    int lockCount = int8_t(g_memory.Read<uint8_t>(game::ControlLockCount));
+    bool frozen = locks != 0 || lockCount > 0;
     bool locked =
         lux::LineLocked(held, skippable, frozen) && g_memory.Read<uint8_t>(box + BoxAdvance) == 0 && !Paused();
     if (g_skip.Box(playing, locked && SkipPressed(), locked, held && g_running))
     {
         g_memory.Write<uint8_t>(box + BoxDone, 1);
         g_fastCinematic = g_skip.Fast() ? g_cinematic : 0;
-        fprintf(stderr, "[dialogue] line skipped at %.3f s%s\n",
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - g_processStart).count(),
-            g_fastCinematic != 0 ? ", the cinematic plays fast" : "");
+        // Which rule let the press through, for a player's log of a skip gone wrong.
+        fprintf(stderr, "[dialogue] line skipped at %.3f s (locks 0x%08X, count %d, cinematic %d, its clock %d)%s\n",
+            std::chrono::duration<double>(std::chrono::steady_clock::now() - g_processStart).count(), locks, lockCount,
+            held, held && g_running, g_fastCinematic != 0 ? ", the cinematic plays fast" : "");
     }
     GAME_IMP(TextDialog_Update)(ctx, base);
 }
