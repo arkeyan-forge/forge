@@ -212,11 +212,20 @@ int main(int argc, char** argv)
     SetAssets(paths.assets);
     SetRoot(paths.storage);
     MapFile(std::string("/sdcard/Android/obb/") + game::Package + "/" + paths.obb.filename().string(), paths.obb);
+    // A Unity game reads its data in the package itself, kept beside the assets.
+    MapFile(std::string("/data/app/") + game::Package + "-1.apk", paths.assets.parent_path() / "game.apk");
     // The processor the game's libraries ask about. Without NEON, FMOD's stereo mixer skips nearly every sample.
     fs::create_directories(HostPath("/proc"));
     std::ofstream(HostPath("/proc/cpuinfo"), std::ios::binary)
         << "Processor\t: ARMv7 Processor rev 0 (v7l)\nFeatures\t: swp half thumb fastmult vfp edsp neon vfpv3\n"
            "CPU implementer\t: 0x41\nCPU architecture: 7\nCPU variant\t: 0x1\nCPU part\t: 0xc08\nCPU revision\t: 0\n";
+    // The process's maps, for a garbage collector: the image's data is where its roots are (code included, which it
+    // scans for nothing). Its own heap it takes with mmap.
+    fs::create_directories(HostPath("/proc/self"));
+    char map[160];
+    snprintf(map, sizeof(map), "%08x-%08x rw-p 00000000 00:00 0 /data/app-lib/%s-1/game.so\n", g_armLayout.imageBase,
+        (g_armLayout.imageEnd + 0xFFF) & ~0xFFFu, game::Package);
+    std::ofstream(HostPath("/proc/self/maps"), std::ios::binary) << map;
     StartProcess(paths.image);
     PlatformInstallFaultHandler(OnFault);
     const char* language = arkeyanenv::Get("ARKEYAN_LANGUAGE");

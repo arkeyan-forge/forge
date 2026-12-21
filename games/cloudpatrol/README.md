@@ -8,16 +8,18 @@ and Lost Islands it is a **Unity 4.3.3** game: its engine is `libunity.so`, its 
 `ArkeyanArmRecomp libmain.so <folder> 10000000 libmono.so libunity.so`
 ([several libraries](../../docs/tools/toolchain/armrecomp.md#several-libraries)). The player kit does not build it yet.
 
-**Status:** on Windows, the three libraries' initializers run, `ANativeActivity_onCreate` too, and `NativeLoader.load`
-opens the engine, whose `JNI_OnLoad` registers Unity's native methods. Unity's Java player does not call them yet, so the
-C# code never starts.
+**Status:** on Windows, the three libraries' initializers run, `ANativeActivity_onCreate` too, `NativeLoader.load`
+opens the engine, and `hooks.cpp` plays Unity's Java player: the package and the OBB, `initJni`, then a `UnityMain`
+thread that gives the surface and the size and draws. The first frame starts Mono, which stops where it makes its own
+machine code (its trampolines): C# runs only once Mono runs ahead of time, from modules translated at install.
 
 | File | What |
 |---|---|
-| `hooks.cpp` | the package, the activity's class, and what Unity's Java player does once the activity is up |
+| `hooks.cpp` | the package, the activity's class, the Java answers the engine asks for, and what Unity's Java player does (`com/unity3d/player/UnityPlayer`) |
 
 The host: [docs/runtime/android_guest/](../../docs/runtime/android_guest/README.md).
 
 ## Build it
 `cmake -DARKEYAN_CLOUDPATROL_ARM_DIR=<folder>` with the translation in `<folder>`; the program takes the image, the OBB,
-the APK's `assets` folder and a data folder, as the other Android games do.
+the APK's `assets` folder and a data folder, as the other Android games do. Unity reads its data in the package itself:
+put the APK beside the `assets` folder as `game.apk` (the game sees it at `/data/app/<package>-1.apk`).

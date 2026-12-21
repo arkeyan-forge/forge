@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <functional>
 #include <initializer_list>
+#include <span>
 #include <string>
 #include <tuple>
 #include <type_traits>
@@ -59,15 +60,18 @@ namespace android
         std::unordered_map<uint32_t, Jump> jumps; // by the guest jmp_buf's address
         jmp_buf exit;
         std::string name;
+        uint32_t stack = 0; // the lowest address of its DefaultStack bytes
     };
     constexpr uint32_t DefaultStack = 1 << 20;
     // The calling thread, which becomes a guest one with a stack of its own if it was not.
     Thread& Current();
+    const Thread* FindThread(uint32_t id); // null if there was never one
     void LogThreads(); // where each thread made its last call
     void SetErrno(int value);
 
     // Calls a guest function and returns its r0.
     uint32_t Call(uint32_t function, std::initializer_list<uint32_t> arguments);
+    uint32_t Call(uint32_t function, std::span<const uint32_t> arguments);
 
     // A guest address for a host function, to store where the game looks for one.
     uint32_t AddFunction(ArmFunc* function);

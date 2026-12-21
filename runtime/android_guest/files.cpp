@@ -3,12 +3,14 @@
 #include "guest_stdio.h"
 #include <algorithm>
 #include <condition_variable>
+#include <cstring>
 #include <cstdio>
 #include <deque>
 #include <filesystem>
 #include <map>
 #include <memory>
 #include <mutex>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -26,6 +28,7 @@ namespace
     {
         std::mutex mutex;
         FILE* host = nullptr;
+        fs::path path; // for fstat
         bool append = false;
         int32_t pushedBack = -1;
         // A pipe instead: both ends share its bytes.
@@ -106,6 +109,7 @@ namespace
         if (mode.find('b') == std::string::npos)
             mode += 'b';
         file->host = OpenHost(host, mode.c_str());
+        file->path = host;
         static const bool trace = getenv("ARKEYAN_ANDROID_FILES") != nullptr;
         if (trace)
             Log("open %s (%s): %s", path, mode.c_str(), file->host != nullptr ? "ok" : "not found");
@@ -165,6 +169,19 @@ namespace
 
 namespace android
 {
+    int32_t ReadFileAt(int32_t descriptor, uint64_t offset, uint8_t* to, uint32_t size)
+    {
+        const auto file = Find(descriptor);
+        if (file == nullptr || file->host == nullptr)
+            return -1;
+        std::lock_guard lock(file->mutex);
+        const int64_t kept = Tell(file->host);
+        if (!Seek(file->host, int64_t(offset), SEEK_SET))
+            return -1;
+        const auto count = int32_t(fread(to, 1, size, file->host));
+        Seek(file->host, kept, SEEK_SET);
+        return count;
+    }
     void SetRoot(const std::filesystem::path& folder) { g_root = folder; }
     void MapFile(const std::string& guest, const std::filesystem::path& host) { g_mapped[guest] = host; }
 
@@ -351,6 +368,66 @@ ANDROID_IMPORT(fflush, [](uint32_t stream) {
     return 0;
 })
 ANDROID_IMPORT(setvbuf, []() { return 0; })
+ANDROID_IMPORT(fdopen, [](int32_t descriptor, const char*) -> uint32_t {
+    if (Find(descriptor) == nullptr)
+        return 0;
+    const uint32_t stream = AllocateZeroed(FileSize);
+    std::lock_guard lock(g_mutex);
+    g_streams[stream] = descriptor;
+    return stream;
+})
+namespace
+{
+    int32_t GetCharacter(uint32_t stream)
+    {
+        const auto file = FindStream(stream);
+        if (file == nullptr)
+            return -1;
+        std::lock_guard lock(file->mutex);
+        if (const int32_t pushed = std::exchange(file->pushedBack, -1); pushed >= 0)
+            return pushed;
+        const int c = fgetc(file->host);
+        return c == EOF ? -1 : c;
+    }
+}
+ANDROID_IMPORT(getc, [](uint32_t stream) { return GetCharacter(stream); })
+ANDROID_IMPORT(ungetc, [](int32_t c, uint32_t stream) {
+    const auto file = FindStream(stream);
+    if (file == nullptr || c < 0)
+        return -1;
+    std::lock_guard lock(file->mutex);
+    file->pushedBack = c & 0xFF;
+    return c & 0xFF;
+})
+ANDROID_IMPORT(fgets, [](char* to, int32_t size, uint32_t stream) -> char* {
+    int32_t count = 0;
+    while (count + 1 < size)
+    {
+        const int32_t c = GetCharacter(stream);
+        if (c < 0)
+            break;
+        to[count++] = char(c);
+        if (c == '\n')
+            break;
+    }
+    if (count == 0 || size <= 0)
+        return nullptr;
+    to[count] = 0;
+    return to;
+})
+ANDROID_IMPORT(clearerr, [](uint32_t) {})
+ANDROID_IMPORT(fputc, [](int32_t c, uint32_t stream) {
+    const char byte = char(c);
+    return WriteStream(stream, &byte, 1) == 1 ? c & 0xFF : -1;
+})
+ANDROID_IMPORT(putc, [](int32_t c, uint32_t stream) {
+    const char byte = char(c);
+    return WriteStream(stream, &byte, 1) == 1 ? c & 0xFF : -1;
+})
+ANDROID_IMPORT(putchar, [](int32_t c) {
+    Print(std::string(1, char(c)));
+    return c & 0xFF;
+})
 ANDROID_IMPORT(fputs, [](const char* text, uint32_t stream) {
     WriteStream(stream, text, uint32_t(strlen(text)));
     return 0;
@@ -376,26 +453,55 @@ ANDROID_IMPORT(fprintf, [](uint32_t stream, const char* format, VarArgs argument
 })
 
 // ---- The file system
-ANDROID_IMPORT(stat, [](const char* path, GuestStat* to) {
-    const fs::path host = HostPath(path);
-    std::error_code error;
-    const fs::file_status status = fs::status(host, error);
-    if (!fs::exists(status))
-        return Fail(NotFound);
-    *to = {};
-    const bool folder = fs::is_directory(status);
-    to->mode = folder ? 0040770 : 0100660;
-    to->links = 1;
-    to->size = folder ? 4096 : int64_t(fs::file_size(host, error));
-    to->blockSize = 4096;
-    to->blocks = uint64_t(to->size + 511) / 512;
-    const auto age = fs::file_time_type::clock::now() - fs::last_write_time(host, error);
-    const auto written = std::chrono::system_clock::now() - std::chrono::duration_cast<std::chrono::seconds>(age);
-    const uint32_t seconds =
-        uint32_t(std::chrono::duration_cast<std::chrono::seconds>(written.time_since_epoch()).count());
-    to->accessed[0] = to->modified[0] = to->changed[0] = seconds;
-    return 0;
+namespace
+{
+    int32_t StatOf(const fs::path& host, GuestStat* to)
+    {
+        std::error_code error;
+        const fs::file_status status = fs::status(host, error);
+        if (!fs::exists(status))
+            return Fail(NotFound);
+        *to = {};
+        const bool folder = fs::is_directory(status);
+        to->mode = folder ? 0040770 : 0100660;
+        to->links = 1;
+        to->size = folder ? 4096 : int64_t(fs::file_size(host, error));
+        to->blockSize = 4096;
+        to->blocks = uint64_t(to->size + 511) / 512;
+        const auto age = fs::file_time_type::clock::now() - fs::last_write_time(host, error);
+        const auto written = std::chrono::system_clock::now() - std::chrono::duration_cast<std::chrono::seconds>(age);
+        const uint32_t seconds =
+            uint32_t(std::chrono::duration_cast<std::chrono::seconds>(written.time_since_epoch()).count());
+        to->accessed[0] = to->modified[0] = to->changed[0] = seconds;
+        return 0;
+    }
+}
+ANDROID_IMPORT(stat, [](const char* path, GuestStat* to) { return StatOf(HostPath(path), to); })
+ANDROID_IMPORT(lstat, [](const char* path, GuestStat* to) { return StatOf(HostPath(path), to); }) // no links here
+ANDROID_IMPORT(fstat, [](int32_t descriptor, GuestStat* to) {
+    const auto file = Find(descriptor);
+    if (file == nullptr || file->host == nullptr)
+        return Fail(BadFile);
+    std::lock_guard lock(file->mutex);
+    fflush(file->host);
+    return StatOf(file->path, to);
 })
+ANDROID_IMPORT(access, [](const char* path, int) {
+    std::error_code error;
+    return fs::exists(HostPath(path), error) ? 0 : Fail(NotFound);
+})
+ANDROID_IMPORT(getcwd, [](char* to, uint32_t size) -> char* {
+    if (to == nullptr || size < 2)
+        return nullptr;
+    strcpy(to, "/"); // the game never changes it
+    return to;
+})
+ANDROID_IMPORT(chdir, [](const char*) { return 0; })
+ANDROID_IMPORT(readlink, []() { return Fail(InvalidArgument); }) // no links
+ANDROID_IMPORT(chmod, []() { return 0; })
+ANDROID_IMPORT(utime, []() { return 0; })
+ANDROID_IMPORT(fsync, []() { return 0; })
+ANDROID_IMPORT(flock, []() { return 0; })
 ANDROID_IMPORT(mkdir, [](const char* path) {
     const fs::path host = HostPath(path);
     std::error_code error;
