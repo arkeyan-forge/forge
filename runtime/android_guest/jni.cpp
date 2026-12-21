@@ -76,11 +76,18 @@ namespace
     {
         return AddNamed("method", Get(type).text + "." + name + signature);
     }
-    uint32_t GetField(uint32_t, uint32_t type, const char* name, const char* signature)
+    uint32_t GetField(uint32_t, uint32_t type, const char* name, const char*)
     {
-        Log("Java field %s.%s %s", Get(type).text.c_str(), name, signature);
         return AddNamed("field", Get(type).text + "." + name);
     }
+    // A field's value is answered like a method, by "class.name".
+    uint64_t FieldValue(uint32_t, uint32_t object, uint32_t field)
+    {
+        VarArgs none(Arguments(Current().ctx));
+        return CallMethod(object, field, none);
+    }
+    // shortcut: every object is taken for an instance of every class; compare the classes if a game branches on it.
+    uint32_t IsInstance() { return 1; }
     uint64_t CallDots(uint32_t, uint32_t object, uint32_t method, VarArgs arguments)
     {
         return CallMethod(object, method, arguments);
@@ -205,6 +212,12 @@ namespace android::jni
             set({ 31 }, Entry<GetObjectClass>);
             set({ 33, 113 }, Entry<GetMethod>);
             set({ 94, 144 }, Entry<GetField>);
+            set({ 32 }, Entry<IsInstance>);
+            // Get<Type>Field, then GetStatic<Type>Field: Object, Boolean, Byte, Char, Short, Int, Long, Float, Double.
+            const uint32_t field = AddFunction(Entry<FieldValue>);
+            for (const uint32_t first : { 95u, 145u })
+                for (uint32_t i = 0; i < 9; i++)
+                    table[first + i] = field;
             // Call<Type>Method and CallStatic<Type>Method, each with "..." then with a va_list.
             const uint32_t dots = AddFunction(Entry<CallDots>), list = AddFunction(Entry<CallList>);
             for (const uint32_t first : { 34u, 114u })

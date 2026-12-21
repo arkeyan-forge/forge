@@ -264,7 +264,8 @@ endif()
 set(ARKEYAN_ANDROID_GUEST_SOURCES runtime/android_guest/guest.cpp runtime/android_guest/libc.cpp
     runtime/android_guest/threads.cpp runtime/android_guest/files.cpp runtime/android_guest/jni.cpp
     runtime/android_guest/ndk.cpp runtime/android_guest/input.cpp runtime/host/art/etc1.cpp
-    runtime/android_guest/opensl.cpp runtime/android_guest/text.cpp runtime/host/pause.cpp)
+    runtime/android_guest/opensl.cpp runtime/android_guest/text.cpp runtime/android_guest/process.cpp
+    runtime/host/pause.cpp)
 function(arkeyan_android_guest target)
     target_include_directories(${target} PRIVATE runtime runtime/android_guest)
     target_include_directories(${target} SYSTEM PRIVATE tools/armrecomp)

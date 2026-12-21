@@ -14,10 +14,11 @@ Battlegrounds reads figures too ([portal.md](portal.md)).
 | `guest.h`, `guest.cpp` | the process: address space, function table, heap, threads' contexts, calls both ways, `ANDROID_IMPORT` |
 | `text.cpp` | character classes and wide characters (32 bits), the "C" locale with UTF-8 text, the same on every host |
 | `libc.cpp` | bionic's C library, the compiler's `__aeabi_*` helpers, the few C++ library functions; the network is absent |
+| `process.cpp` | memory maps (`mmap`, heap blocks of whole pages), the environment, ids, signals refused, no other process, threads' stacks for a garbage collector |
 | `threads.cpp` | pthreads, semaphores: each guest thread is a host thread |
 | `files.cpp` | descriptors, pipes, streams, folders, inside the data folder |
 | `ndk.cpp` | the log, the assets, the looper, the input queue, the window, the activity's end |
-| `jni.cpp` | the Java virtual machine's two function tables; a game answers its Java methods with `jni::Answer`, and calls the native methods the libraries register with `jni::Native` |
+| `jni.cpp` | the Java virtual machine's two function tables; a game answers its Java methods and fields with `jni::Answer`, and calls the native methods the libraries register with `jni::Native` |
 | `window.cpp` | the window, EGL on its context, the mouse and the controllers as a finger, the test hooks below |
 | `pad_pointer.h` | the pointer a controller moves (`ArkeyanPadPointerTest`) |
 | `gles.cpp` | the OpenGL ES 2 calls, passed to the machine's own driver |
@@ -42,6 +43,11 @@ little-endian and structures are read in place.
 
 A heap block starts 8 bytes after an 8-byte header. `memalign` takes a larger block and puts a header of its own before
 the aligned address, which `free` and `realloc` follow back to the block.
+
+A call to Linux's helpers for ARM user code at the top of the address space (`0xFFFF0FA0` barrier, `0xFFFF0FC0`
+`cmpxchg`, `0xFFFF0F60` `cmpxchg64`, `0xFFFF0FE0` `get_tls`), as older compilers' atomic operations make, lands in
+`ArmBadCall`, which does it. The data folder holds a `/proc/cpuinfo` and a `/proc/self/maps` that lists the image as
+writable: a garbage collector looks there for its roots.
 
 `ANDROID_IMPORT(strlen, [](const char* text) {...})` answers an import: the arguments come from r0-r3 and the stack by the
 soft-float convention (a 64-bit value starts on an even word), pointers are turned into host ones, and a last `VarArgs`
@@ -108,5 +114,5 @@ samples of a block.
 
 ## The test
 `ArkeyanAndroidGuestTest` (clang, native builds) loads the invented library of `tools/armrecomp` and calls the system
-functions as ARM code does: heap and aligned blocks, wide characters, printf and scanf, sorting with a guest callback, files and path escapes, threads, the
+functions as ARM code does: heap and aligned blocks, memory maps, the environment, threads' stacks, Linux's atomic helpers, wide characters, printf and scanf, sorting with a guest callback, files and path escapes, threads, the
 JNI tables, the looper with a pipe and a touch, the wheel and the keyboard, the ETC1 decoder, a sound player. No game data.

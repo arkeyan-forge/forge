@@ -288,6 +288,15 @@ namespace android
         }
     }
 
+    const Thread* FindThread(uint32_t id)
+    {
+        std::lock_guard lock(g_allThreadsMutex);
+        for (const Thread* thread : g_allThreads)
+            if (thread->id == id)
+                return thread;
+        return nullptr;
+    }
+
     Thread& Current()
     {
         if (t_thread == nullptr)
@@ -297,7 +306,8 @@ namespace android
             t_thread->id = g_nextThread++;
             std::lock_guard lock(g_allThreadsMutex);
             g_allThreads.push_back(t_thread);
-            t_thread->ctx.r[13] = AllocateZeroed(DefaultStack) + DefaultStack - 64;
+            t_thread->stack = AllocateZeroed(DefaultStack);
+            t_thread->ctx.r[13] = t_thread->stack + DefaultStack - 64;
             t_thread->ctx.r[13] &= ~7u;
             t_thread->ctx.tls = AllocateZeroed(0x200); // bionic's slots: [0] points at itself
             arm::Store<uint32_t>(g_base, t_thread->ctx.tls, t_thread->ctx.tls);
@@ -310,6 +320,10 @@ namespace android
     void SetErrno(int value) { arm::Store<uint32_t>(g_base, Current().errorNumber, uint32_t(value)); }
 
     uint32_t Call(uint32_t function, std::initializer_list<uint32_t> arguments)
+    {
+        return Call(function, std::span<const uint32_t>(arguments.begin(), arguments.size()));
+    }
+    uint32_t Call(uint32_t function, std::span<const uint32_t> arguments)
     {
         ArmContext& ctx = Current().ctx;
         const uint32_t stack = ctx.r[13], link = ctx.r[14];
@@ -336,6 +350,32 @@ using namespace android;
 
 extern "C" void ArmBadCall(ArmContext& __restrict ctx, uint8_t*)
 {
+    // Linux's helpers for ARM user code, at fixed addresses (the kernel's kuser_helpers): older compilers' atomic
+    // operations call them. Each returns 0 when it stored.
+    switch (ctx.r[15])
+    {
+    case 0xFFFF0F60: // __kuser_cmpxchg64(old, new, address), the two values by address
+    {
+        uint64_t expected = arm::Load<uint64_t>(g_base, ctx.r[0]);
+        std::atomic_ref<uint64_t> value(*Host<uint64_t>(ctx.r[2]));
+        ctx.r[0] = value.compare_exchange_strong(expected, arm::Load<uint64_t>(g_base, ctx.r[1])) ? 0 : 1;
+        return;
+    }
+    case 0xFFFF0FA0: // __kuser_memory_barrier
+        std::atomic_thread_fence(std::memory_order_seq_cst);
+        return;
+    case 0xFFFF0FC0: // __kuser_cmpxchg(old, new, address)
+    {
+        uint32_t expected = ctx.r[0];
+        std::atomic_ref<uint32_t> value(*Host<uint32_t>(ctx.r[2]));
+        ctx.r[0] = value.compare_exchange_strong(expected, ctx.r[1]) ? 0 : 1;
+        return;
+    }
+    case 0xFFFF0FE0: // __kuser_get_tls
+        ctx.r[0] = ctx.tls;
+        return;
+    default: break;
+    }
     Log("a call to %08X, where there is no function (from before %08X)", ctx.r[15], ctx.r[14]);
     fflush(nullptr);
     std::_Exit(3);

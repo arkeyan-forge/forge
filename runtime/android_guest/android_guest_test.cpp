@@ -58,6 +58,21 @@ ARM_FUNC(imp_snprintf);
 ARM_FUNC(imp_sscanf);
 ARM_FUNC(imp_write);
 ARM_FUNC(imp_btowc);
+ARM_FUNC(imp_access);
+ARM_FUNC(imp_fgets);
+ARM_FUNC(imp_fstat);
+ARM_FUNC(imp_getc);
+ARM_FUNC(imp_getenv);
+ARM_FUNC(imp_mmap);
+ARM_FUNC(imp_mremap);
+ARM_FUNC(imp_munmap);
+ARM_FUNC(imp_open);
+ARM_FUNC(imp_pthread_attr_getstack);
+ARM_FUNC(imp_pthread_getattr_np);
+ARM_FUNC(imp_setenv);
+ARM_FUNC(imp_ungetc);
+ARM_FUNC(imp___pthread_cleanup_pop);
+ARM_FUNC(imp___pthread_cleanup_push);
 ARM_FUNC(imp_iswctype);
 ARM_FUNC(imp_mbrtowc);
 ARM_FUNC(imp_towupper);
@@ -170,6 +185,62 @@ namespace
         CHECK(Invoke(imp___aeabi_idiv, { uint32_t(-7), 2 }) == uint32_t(-3));
     }
 
+    // Linux's helpers at the top of the address space, which older code calls for its atomic operations.
+    void TestKernelHelpers()
+    {
+        const uint32_t word = AllocateZeroed(16);
+        *Host<uint32_t>(word) = 5;
+        CHECK(Call(0xFFFF0FC0, { 5, 9, word }) == 0 && *Host<uint32_t>(word) == 9); // cmpxchg
+        CHECK(Call(0xFFFF0FC0, { 5, 7, word }) != 0 && *Host<uint32_t>(word) == 9);
+        const uint32_t pair = word + 8, old = AllocateZeroed(8), next = AllocateZeroed(8);
+        *Host<uint64_t>(pair) = 0x100000002ull;
+        *Host<uint64_t>(old) = 0x100000002ull;
+        *Host<uint64_t>(next) = 0x300000004ull;
+        CHECK(Call(0xFFFF0F60, { old, next, pair }) == 0 && *Host<uint64_t>(pair) == 0x300000004ull); // cmpxchg64
+        CHECK(Call(0xFFFF0F60, { old, next, pair }) != 0);
+        Call(0xFFFF0FA0, {}); // the barrier
+        CHECK(Call(0xFFFF0FE0, {}) == Current().ctx.tls && Current().ctx.tls != 0); // get_tls
+    }
+
+    uint32_t g_counted;
+    ARM_FUNC(CountCall) { g_counted += ctx.r[0]; }
+
+    // The memory maps a runtime takes for its own heap, and what it asks of the process.
+    void TestProcess()
+    {
+        constexpr uint32_t Anonymous = 0x22, Fixed = 0x10; // MAP_PRIVATE | MAP_ANONYMOUS
+        const uint32_t map = Invoke(imp_mmap, { 0, 3 << 20, 3, Anonymous, uint32_t(-1), 0 });
+        CHECK(map != uint32_t(-1) && map % 4096 == 0 && *Host<uint32_t>(map + (3 << 20) - 4) == 0);
+        memset(Host<uint8_t>(map), 0x11, 8192);
+        CHECK(Invoke(imp_mmap, { map + 4096, 4096, 3, Anonymous | Fixed, uint32_t(-1), 0 }) == map + 4096);
+        CHECK(*Host<uint8_t>(map) == 0x11 && *Host<uint8_t>(map + 4096) == 0); // given again, zeroed
+        CHECK(Invoke(imp_mmap, { 0x1000, 4096, 3, Anonymous | Fixed, uint32_t(-1), 0 }) == uint32_t(-1)); // not ours
+        CHECK(Invoke(imp_mmap, { 0, 0, 3, Anonymous, uint32_t(-1), 0 }) == uint32_t(-1));
+        const uint32_t moved = Invoke(imp_mremap, { map, 3 << 20, 5 << 20, 1 });
+        CHECK(moved % 4096 == 0 && *Host<uint8_t>(moved) == 0x11 && *Host<uint8_t>(moved + (5 << 20) - 1) == 0);
+        CHECK(Invoke(imp_munmap, { moved, 5 << 20 }) == 0 && Invoke(imp_munmap, { 0x1000, 4096 }) == uint32_t(-1));
+
+        const uint32_t name = CopyString("MONO_PATH");
+        CHECK(Invoke(imp_getenv, { name }) == 0);
+        CHECK(Invoke(imp_setenv, { name, CopyString("/a"), 1 }) == 0 && Text(Invoke(imp_getenv, { name })) == "/a");
+        CHECK(Invoke(imp_setenv, { name, CopyString("/b"), 0 }) == 0 && Text(Invoke(imp_getenv, { name })) == "/a");
+
+        // The thread's stack, as a garbage collector finds it to scan it.
+        const uint32_t attributes = AllocateZeroed(24), base = AllocateZeroed(4), size = AllocateZeroed(4);
+        CHECK(Invoke(imp_pthread_getattr_np, { Current().id, attributes }) == 0);
+        CHECK(Invoke(imp_pthread_attr_getstack, { attributes, base, size }) == 0);
+        const uint32_t sp = Current().ctx.r[13];
+        CHECK(*Host<uint32_t>(size) == DefaultStack && sp > *Host<uint32_t>(base) &&
+              sp <= *Host<uint32_t>(base) + DefaultStack);
+
+        const uint32_t cleanup = AllocateZeroed(12);
+        Invoke(imp___pthread_cleanup_push, { cleanup, AddFunction(CountCall), 5 });
+        Invoke(imp___pthread_cleanup_pop, { cleanup, 0 });
+        CHECK(g_counted == 0);
+        Invoke(imp___pthread_cleanup_pop, { cleanup, 1 });
+        CHECK(g_counted == 5);
+    }
+
     void TestWide()
     {
         CHECK(Invoke(imp_wctob, { 'a' }) == 'a' && Invoke(imp_wctob, { 0xE9 }) == uint32_t(-1));
@@ -226,6 +297,27 @@ namespace
         const uint32_t to = AllocateZeroed(16);
         CHECK(Invoke(imp_fread, { to, 1, 16, file }) == 5 && Text(to) == "hello");
         Invoke(imp_fclose, { file });
+
+        // Lines, a character put back, and a map of the file's bytes.
+        const uint32_t lines = CopyString("/lines.txt");
+        file = Invoke(imp_fopen, { lines, write });
+        Invoke(imp_fwrite, { CopyString("one\ntwo"), 1, 7, file });
+        Invoke(imp_fclose, { file });
+        CHECK(Invoke(imp_access, { lines, 0 }) == 0 && Invoke(imp_access, { CopyString("/none"), 0 }) == uint32_t(-1));
+        file = Invoke(imp_fopen, { lines, read });
+        CHECK(Invoke(imp_fgets, { to, 16, file }) == to && Text(to) == "one\n");
+        const uint32_t t = Invoke(imp_getc, { file });
+        CHECK(t == 't' && Invoke(imp_ungetc, { t, file }) == 't');
+        CHECK(Invoke(imp_fgets, { to, 3, file }) == to && Text(to) == "tw"); // cut to the room
+        CHECK(Invoke(imp_fgets, { to, 16, file }) == to && Text(to) == "o");
+        CHECK(Invoke(imp_fgets, { to, 16, file }) == 0); // the end
+        Invoke(imp_fclose, { file });
+        const uint32_t descriptor = Invoke(imp_open, { lines, 0 });
+        const uint32_t status = AllocateZeroed(104);
+        CHECK(Invoke(imp_fstat, { descriptor, status }) == 0 && *Host<int64_t>(status + 48) == 7);
+        const uint32_t mapped = Invoke(imp_mmap, { 0, 7, 1, 2, descriptor, 4 }); // PROT_READ, MAP_PRIVATE
+        CHECK(mapped % 4096 == 0 && memcmp(Host<char>(mapped), "two\0", 4) == 0);
+        CHECK(Invoke(imp_munmap, { mapped, 4096 }) == 0);
 
         // An asset stays inside the assets' folder, a neighbour with the same start included.
         fs::create_directories(folder / "assets");
@@ -309,6 +401,17 @@ namespace
         const uint32_t chars = CallJni(169, { text, 0 }); // GetStringUTFChars
         CHECK(Text(chars) == "four");
         CHECK(CallJni(232, {}) == 0); // not implemented: logged, harmless
+
+        // Fields: answered like methods, by "class.name".
+        jni::Answer("game/Activity.MODE", [](uint32_t, VarArgs&) -> uint64_t { return 7; });
+        jni::Answer("game/Activity.current", [activity](uint32_t, VarArgs&) -> uint64_t { return activity; });
+        const uint32_t mode = CallJni(144, { type, CopyString("MODE"), CopyString("I") }); // GetStaticFieldID
+        CHECK(CallJni(150, { type, mode }) == 7); // GetStaticIntField
+        const uint32_t current = CallJni(144, { type, CopyString("current"), CopyString("Lgame/Activity;") });
+        CHECK(CallJni(145, { type, current }) == activity); // GetStaticObjectField
+        const uint32_t field = CallJni(94, { type, CopyString("MODE"), CopyString("I") }); // GetFieldID
+        CHECK(CallJni(100, { activity, field }) == 7); // GetIntField
+        CHECK(CallJni(32, { activity, type }) == 1); // IsInstanceOf
 
         // Native methods the game registers, which the host then calls as Java would.
         const uint32_t player = CallJni(6, { CopyString("game/Player") });
@@ -533,6 +636,8 @@ int main(int argc, char** argv)
 
     TestLibrary();
     TestWide();
+    TestProcess();
+    TestKernelHelpers();
     TestHeap();
     TestText();
     TestSort();

@@ -245,6 +245,11 @@ ANDROID_IMPORT(
 
 // ---- The window and the activity
 ANDROID_IMPORT(ANativeWindow_setBuffersGeometry, []() { return 0; })
+// There is one window: any non-null handle stands for it, as eglCreateWindowSurface takes any.
+ANDROID_IMPORT(ANativeWindow_fromSurface, [](uint32_t, uint32_t) {
+    static const uint32_t window = AllocateZeroed(4);
+    return window;
+})
 ANDROID_IMPORT(ANativeActivity_finish, [](uint32_t) {
     Log("the game closes itself");
     g_finished = true;
