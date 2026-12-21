@@ -15,6 +15,7 @@ under such names, shipped in the launcher's APK:
 | `liblld-gnu-ld.so` | lld | lld picks its flavour from the parts of its name between hyphens: `gnu` makes it `ld.lld`; clang reaches it with `-fuse-ld=lld --ld-path=<it>` |
 | `libarkeyan-builder.so` | Arkeyan-Builder | finds the others beside itself (`tools/arkeyan-builder/kit_programs.h`); the kit by `--kit` |
 | `libxenonrecomp.so` | XenonRecomp | |
+| `libarkeyanarmrecomp.so` | ArkeyanArmRecomp | translates a phone game's ARM library (Battlegrounds) |
 | `libxenosrecomp.so` | XenosRecomp | loads `libdxcompiler.so` beside itself (its `RUNPATH` is `$ORIGIN`) |
 | `libdxcompiler.so` | the DirectX Shader Compiler 1.8.2407 | a library, not a program; built from source ([The shaders](#the-shaders)) |
 
@@ -42,7 +43,7 @@ Not yet in the kit (later steps of #302): Racing's runtime.
 `tools/android/build.sh [toolchain] [tools] [shaders] [kit] [app]` builds in the image of `tools/android/Dockerfile` (amd64: the
 NDK r30 compiler exists for x86-64 Linux only; emulated on Apple Silicon), with the NDK's CMake toolchain file,
 `android-28`, the static libc++. `ANDROID_DEPS` (default `private/android`) keeps the LLVM and DXC sources and the build
-folders; `KIT_GAMES` (default the six Xbox games) the games whose runtime the kit holds. Output in `dist/`: `arkeyan-android-toolchain-arm64/lib/arm64-v8a/` (and `.zip`) for the launcher's APK,
+folders; `KIT_GAMES` (default the six Xbox games and Battlegrounds; an Android game needs an Xbox game beside it, for the ABI ids) the games whose runtime the kit holds. Output in `dist/`: `arkeyan-android-toolchain-arm64/lib/arm64-v8a/` (and `.zip`) for the launcher's APK,
 `skylanders-kit-android-arm64.zip` (assembled inside the image; the Linux firewall headers, whose names differ only in
 case, are left out so a Mac can extract it for `tools/ci/check_kit.sh`), and `arkeyan-toolchain-test.apk`. The kit
 carries `files.sha256` as the desktop kits do, and `version=` from `LAUNCHER_TAG` when `tools/ci/kits_local.sh` builds

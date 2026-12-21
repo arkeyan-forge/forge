@@ -282,6 +282,8 @@ add_test(NAME ArkeyanAndroidLaunchTest COMMAND ArkeyanAndroidLaunchTest ${CMAKE_
 set_tests_properties(ArkeyanAndroidLaunchTest PROPERTIES TIMEOUT 60)
 add_executable(ArkeyanPadPointerTest runtime/android_guest/pad_pointer_test.cpp)
 arkeyan_add_tests(ArkeyanPadPointerTest)
+add_executable(ArkeyanFingersTest runtime/android_guest/fingers_test.cpp)
+arkeyan_add_tests(ArkeyanFingersTest)
 if(TARGET ArkeyanArmRecompSampleCode)
     set(ARKEYAN_ARM_SAMPLE ${CMAKE_BINARY_DIR}/tools/armrecomp/library)
     add_executable(ArkeyanAndroidGuestTest runtime/android_guest/android_guest_test.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES})
@@ -310,11 +312,18 @@ function(arkeyan_android_game target id)
     add_library(${target}Code STATIC ${translated} ${${dir}}/arm_func_mapping.cpp)
     target_include_directories(${target}Code PRIVATE ${${dir}} tools/armrecomp)
     target_compile_options(${target}Code PRIVATE -ffp-contract=off -fno-strict-aliasing -w)
-    add_executable(${target} runtime/android_guest/main.cpp runtime/android_guest/window.cpp
+    set(sources runtime/android_guest/main.cpp runtime/android_guest/window.cpp
         runtime/android_guest/gles.cpp runtime/android_guest/launch.cpp runtime/android_guest/sound.cpp
         runtime/android_guest/overlay.cpp runtime/android_guest/portal.cpp runtime/host/local_portal.cpp
         runtime/write_watch.cpp runtime/host/launcher_config.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES}
         games/${id}/hooks.cpp games/battlegrounds/bedrock.cpp games/battlegrounds/offline.cpp)
+    # Android: the game's APK loads it as libgame.so, SDL's activity calls its SDL_main (main.cpp).
+    if(ANDROID)
+        add_library(${target} SHARED ${sources})
+        set_target_properties(${target} PROPERTIES OUTPUT_NAME game)
+    else()
+        add_executable(${target} ${sources})
+    endif()
     if(EXISTS ${CMAKE_SOURCE_DIR}/games/${id}/frame_rate.cpp)
         target_sources(${target} PRIVATE games/${id}/frame_rate.cpp)
     endif()

@@ -8,6 +8,7 @@ builds it; it is not one of `ARKEYAN_GAME`'s.
 **Status:** the library translates whole, starts, initializes the engine, the scripts and the sound, and runs its frame
 loop at 60 FPS (30 on a device). The tutorial plays with the mouse or a controller on Windows. Saves are kept,
 the shop is free and the sound plays. On macOS and Linux it starts and draws its first scene; the rest there is untried.
+On Android (an x86-64 emulator) it plays the tutorial full screen and sideways, with the fingers.
 
 | File | What |
 |---|---|
@@ -41,6 +42,11 @@ Arkeyan-Builder --iso <the .xapk, or the .apk with its .obb beside it> --out <ga
 Only the original 1.3.3 is accepted. The program then starts without arguments; its saves are in the game's saves folder
 (`device/`), or in `ARKEYAN_SAVE_DIR`. It speaks English, French, German, Spanish and Italian
 ([settings](../../docs/runtime/android_guest/README.md#settings)).
+
+On Android the launcher's kit does the same on the phone (`--apk-key`): the result is the app `org.arkeyan.game.battlegrounds`
+(`libgame.so`, SDL's activity), which reads `game-image.bin` and `game-files/` from the games folder
+(`ARKEYAN_GAMES_DIR`, else the data root's `Battlegrounds/`), and writes its log there too. A tap shorter than 60 ms is
+held that long, or the game, which reads its fingers once a frame, misses it (`runtime/android_guest/fingers.h`).
 
 ## Build and run from the source
 The library is `lib/armeabi-v7a/libBattleGrounds.so` of the APK, `<assets>` is the APK's `assets/` folder, and the OBB is the

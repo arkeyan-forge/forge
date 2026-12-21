@@ -5,8 +5,8 @@
 #   tools/android/build.sh [toolchain] [tools] [shaders] [kit] [app] [tests] [apk]   (default: the first five, in order)
 #
 #   toolchain  clang and lld (LLVM_VERSION) built with the NDK for arm64 Android, as libclang.so and liblld-gnu-ld.so
-#   tools      Arkeyan-Builder (with FFmpeg, for --menu-music) and XenonRecomp, as libarkeyan-builder.so and
-#              libxenonrecomp.so
+#   tools      Arkeyan-Builder (with FFmpeg, for --menu-music), XenonRecomp and ArkeyanArmRecomp, as
+#              libarkeyan-builder.so, libxenonrecomp.so and libarkeyanarmrecomp.so
 #   shaders    the DirectX Shader Compiler (dxc_version) and XenosRecomp, as libdxcompiler.so and libxenosrecomp.so
 #   kit        dist/skylanders-kit-android-arm64/ and its .zip: bionic sysroot, clang's headers and runtime
 #              libraries, the game configs, the licences, each game's runtime (libraries, objects and command
@@ -21,7 +21,8 @@
 # the programs are executables under such names (dist/arkeyan-android-toolchain-arm64/lib/arm64-v8a/). lld takes its
 # flavour from the parts of its name between hyphens: "gnu" makes it ld.lld.
 # ANDROID_DEPS (default private/android) holds the LLVM source and the build folders; JOBS (default 4) the parallelism;
-# KIT_GAMES (default the six Xbox games) the games whose runtime the kit holds.
+# KIT_GAMES (default the six Xbox games and Battlegrounds) the games whose runtime the kit holds; an Android game needs
+# an Xbox game beside it (the kit's ABI ids come from it).
 set -eu
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -40,7 +41,8 @@ if [ ! -f /.dockerenv ] && [ -z "${ARKEYAN_IN_ANDROID_IMAGE:-}" ]; then
     # compiler, as tools/make_kit.sh does.
     case $steps_given in
         *" kit "*)
-            for g in ${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators}; do
+            for g in ${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators battlegrounds}; do
+                [ "$g" != battlegrounds ] || continue # ARM code: no PowerPC headers
                 rm -rf "${deps:?}/build-kit-runtime/abi/$g"
                 python3 -I "$root/tools/abi/headers.py" emit "$g" "$deps/build-kit-runtime/abi/$g" > /dev/null ||
                     { echo "error: tools/abi/headers.py could not emit the $g headers" >&2; exit 1; }
@@ -57,7 +59,10 @@ src=${SRC:-/src}
 cd "$src"
 jobs=${JOBS:-4}
 steps=${ANDROID_STEPS:-${*:-toolchain tools shaders kit app}}
-kit_games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators}
+kit_games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators battlegrounds}
+# The games translated from PowerPC; battlegrounds is ARM (tools/make_kit.sh, android_target).
+ppc_games=$(echo "$kit_games" | tr ' ' '\n' | grep -v -x battlegrounds | tr '\n' ' ')
+ppc_games=${ppc_games% }
 api=28
 abi=arm64-v8a
 llvm_version=23.1.7
@@ -126,10 +131,11 @@ tools() {
     cmake -S "$src" -B "$b" -G Ninja $android_cmake -DCMAKE_BUILD_TYPE=Release -DARKEYAN_TOOLS_ONLY=ON \
         -DARKEYAN_FFMPEG_ROOT="$ffmpeg" -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="-UXENON_RECOMP_USE_ALIAS -include cstdlib $maps" \
         > /deps/tools-cmake.log 2>&1 || { tail -30 /deps/tools-cmake.log; exit 1; }
-    nice ninja -C "$b" -j"$jobs" Arkeyan-Builder XenonRecomp > /deps/tools-build.log 2>&1 ||
+    nice ninja -C "$b" -j"$jobs" Arkeyan-Builder XenonRecomp ArkeyanArmRecomp > /deps/tools-build.log 2>&1 ||
         { tail -40 /deps/tools-build.log; exit 1; }
     "$ndk_bin/bin/llvm-strip" -o "$libs/libarkeyan-builder.so" "$(find "$b" -name Arkeyan-Builder -type f | head -1)"
     "$ndk_bin/bin/llvm-strip" -o "$libs/libxenonrecomp.so" "$(find "$b" -name XenonRecomp -type f | head -1)"
+    "$ndk_bin/bin/llvm-strip" -o "$libs/libarkeyanarmrecomp.so" "$(find "$b" -name ArkeyanArmRecomp -type f | head -1)"
     echo "tools: $(ls "$libs")"
 }
 
@@ -198,6 +204,10 @@ runtimes() {
     build_ffmpeg
     mkdir -p "$b"
     for g in $kit_games; do
+        if [ "$g" = battlegrounds ]; then
+            arm_runtime "$b"
+            continue
+        fi
         [ -f "$b/abi/$g/ppc_config.h" ] || { echo "error: no $b/abi/$g/ppc_config.h (emitted outside the image)" >&2; exit 1; }
         mkdir -p "$b/stub-ppc"
         for header in ppc_config.h ppc_context.h; do
@@ -218,6 +228,27 @@ runtimes() {
     done
     # Debug info and local symbols out (they hold this machine's paths); the objects keep what the link needs.
     find "$kit/lib" -name '*.o' -o -name '*.a' | while read -r f; do "$ndk_bin/bin/llvm-strip" -g "$f"; done
+}
+
+# Battlegrounds' host, as tools/make_kit.sh's build_runtime builds an Android game: every input of libgame.so's link but
+# the translated code, which Arkeyan-Builder compiles from the player's package.
+arm_runtime() {
+    stub=$1/arm-stub
+    mkdir -p "$stub" "$1/stub-ppc"
+    for source in arm_func_mapping.cpp ppc_func_mapping.cpp; do
+        [ -f "$stub/$source" ] || : > "$stub/$source"
+    done
+    # shellcheck disable=SC2086
+    cmake -S . -B "$1/arm-runtime" -G Ninja $android_cmake -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG $maps" -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG $maps" \
+        -DARKEYAN_KIT_BUILD=ON -DARKEYAN_GAME=ssa -DARKEYAN_PPC_DIR="$stub" -DARKEYAN_BATTLEGROUNDS_ARM_DIR="$stub" \
+        -DARKEYAN_LAYOUT_RECORD=OFF -DARKEYAN_FFMPEG_ROOT="$ffmpeg" > "$1/cmake-battlegrounds.log" 2>&1 ||
+        { tail -20 "$1/cmake-battlegrounds.log"; exit 1; }
+    ninja -C "$1/arm-runtime" -t commands ArkeyanBattlegrounds | tail -1 | tr ' ' '\n' | grep -E '\.(o|a)$' |
+        grep -v -E '^[-/]' | grep -v libArkeyanBattlegroundsCode | sort -u |
+        (cd "$1/arm-runtime" && xargs nice ninja -j"$jobs") > "$1/build-battlegrounds.log" 2>&1 ||
+        { tail -30 "$1/build-battlegrounds.log"; exit 1; }
+    python3 -I tools/arkeyan-builder/kit_commands.py battlegrounds "$1/arm-runtime" "$stub" "$kit" ArkeyanBattlegrounds
 }
 
 kit() {
@@ -241,9 +272,9 @@ kit() {
     ndk_rt=$(ls -d "$ndk_bin"/lib/clang/*/lib/linux)
     cp "$ndk_rt/libclang_rt.builtins-aarch64-android.a" "$kit/clang/lib/linux/"
     cp "$ndk_rt/aarch64/libunwind.a" "$ndk_rt/aarch64/libatomic.a" "$kit/clang/lib/linux/aarch64/"
-    for g in ssa giants swapforce trapteam superchargers imaginators racing; do
+    for g in ssa giants swapforce trapteam superchargers imaginators racing battlegrounds; do
         mkdir -p "$kit/config/$g"
-        cp games/$g/config/* "$kit/config/$g/"
+        [ ! -d "games/$g/config" ] || cp games/$g/config/* "$kit/config/$g/"
         cp "games/$g/game.txt" "$kit/config/$g/game.txt"
     done
     cp thirdparty/XenonRecomp/XenonUtils/ppc_context.h thirdparty/XenosRecomp/XenosRecomp/shader_common.h \
@@ -294,9 +325,10 @@ kit() {
         echo "layout_record=$(sed -n 's/.*GuestLayoutVersion = \([0-9]*\);/\1/p' runtime/guest_layout.h)"
         for g in $kit_games; do
             echo "game_version.$g=$(sed -n 's/^version=//p' "games/$g/game.txt")"
+            [ "$g" != battlegrounds ] || continue
             echo "abi.policy.$g=$(python3 -I tools/abi/headers.py ids "/deps/build-kit-runtime/abi/$g" | sed -n 's/^policy=//p')"
         done
-        first=${kit_games%% *}
+        first=${ppc_games%% *}
         echo "abi.context=$(python3 -I tools/abi/headers.py ids "/deps/build-kit-runtime/abi/$first" | sed -n 's/^context=//p')"
         echo "android_api=$api"
         echo "clang=$llvm_version"

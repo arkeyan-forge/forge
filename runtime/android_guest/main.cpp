@@ -30,6 +30,12 @@
 #include <mutex>
 #include <string_view>
 #include <thread>
+#ifdef __ANDROID__
+#include "host/android_device.h"
+#include "host/runtime_names.h"
+#include <SDL3/SDL_hints.h>
+#include <SDL3/SDL_main.h> // main becomes the SDL_main the game's activity calls
+#endif
 
 namespace fs = std::filesystem;
 using namespace android;
@@ -163,6 +169,17 @@ namespace
         }
         Stop(0);
     }
+
+    // Where the launcher installed the game: beside the program on a computer; on Android the APK's library folder holds
+    // only the program, and the launcher's games folder holds the rest.
+    fs::path GameFolder()
+    {
+#ifdef __ANDROID__
+        return datadir::GameFiles(game::Id);
+#else
+        return datadir::ProgramFolder();
+#endif
+    }
 }
 
 // The Toy Box's texts are the game's language.
@@ -188,9 +205,22 @@ static const RuntimeSettings& ToyboxSettings(const LauncherConfig& config, char*
 
 int main(int argc, char** argv)
 {
+#ifdef __ANDROID__
+    // An app has no terminal: the log goes to the data root, beside the other games' (settings.md).
+    androiddevice::UseAppStorage();
+    // The phone games are played sideways, whichever way the device is turned.
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+    if (const fs::path folder = datadir::Game(game::Id); !folder.empty())
+    {
+        std::error_code made;
+        fs::create_directories(folder, made);
+        if (freopen(datadir::Text(folder / runtime_names::Log).c_str(), "w", stderr) != nullptr)
+            setvbuf(stderr, nullptr, _IOLBF, 0);
+    }
+#endif
     LaunchPaths paths;
     std::string error;
-    if (const int code = ResolveLaunchPaths(argc, argv, game::Id, datadir::ProgramFolder(), paths, error); code != 0)
+    if (const int code = ResolveLaunchPaths(argc, argv, game::Id, GameFolder(), paths, error); code != 0)
     {
         fprintf(stderr, "[android] %s\n", error.c_str());
         return code;
@@ -240,7 +270,11 @@ int main(int argc, char** argv)
     const bool figures = collection::Catalogue::Get().FindGame(game::Id) != nullptr;
     if (figures)
         portal::Attach(localportal::Start(CreateUsbPortal));
+#ifdef __ANDROID__
+    OpenWindow(game::Title, 1280, 720, true); // a phone's game has the whole screen, without the system's bars
+#else
     OpenWindow(game::Title, 1280, 720, settings.fullscreen);
+#endif
     if (figures)
     {
         const RuntimeSettings& toybox = ToyboxSettings(config, argv[0]);

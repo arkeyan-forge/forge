@@ -8,6 +8,7 @@
 #include "host/toybox.h"
 #include "input.h"
 #include "ndk.h"
+#include "fingers.h"
 #include "pad_pointer.h"
 #include <SDL3/SDL.h>
 #define SDL_MAIN_HANDLED
@@ -86,6 +87,15 @@ namespace
         }
         else if (const SDL_DisplayMode* mode = SDL_GetDesktopDisplayMode(SDL_GetPrimaryDisplay()); mode != nullptr)
         {
+#ifdef __ANDROID__
+            // A phone: the whole screen, turned sideways, as the game has it there.
+            if (mode->w > 0 && mode->h > 0)
+            {
+                g_width = std::max(mode->w, mode->h);
+                g_height = std::min(mode->w, mode->h);
+                return;
+            }
+#endif
             const Area area = Fit(
                 width, height, int(float(mode->w) * mode->pixel_density), int(float(mode->h) * mode->pixel_density));
             if (area.width > 0 && area.height > 0)
@@ -153,9 +163,10 @@ namespace
 
     // The left button is a finger. It starts on the picture, not on the black bars, and never while the pinch has its two.
     bool g_pressed, g_padPressed;
+    Fingers g_fingers;
     void PushMouse(int32_t action, float x, float y)
     {
-        if (!OnPicture(x, y))
+        if (!OnPicture(x, y) || g_fingers.Any())
             return;
         g_pad.MouseMoved(x, y);
         if (action == Down)
@@ -166,6 +177,28 @@ namespace
             g_pressed = false;
         PushTouch(
             action, std::clamp(x, 0.0f, 1.0f) * float(g_width - 1), std::clamp(y, 0.0f, 1.0f) * float(g_height - 1));
+    }
+
+    // A touch screen's fingers go to the game as they are, several at once; not while the mouse or a pad holds one.
+    void PushFinger(const SDL_TouchFingerEvent& finger)
+    {
+        int width = 0, height = 0;
+        SDL_GetWindowSize(g_window, &width, &height);
+        float x = finger.x * float(width), y = finger.y * float(height);
+        if (!OnPicture(x, y))
+            return;
+        const bool on = x >= 0 && x < 1 && y >= 0 && y < 1 && !g_pressed && !g_padPressed && !Pinching();
+        x = std::clamp(x, 0.0f, 1.0f) * float(g_width - 1);
+        y = std::clamp(y, 0.0f, 1.0f) * float(g_height - 1);
+        std::optional<InputEvent> event;
+        if (finger.type == SDL_EVENT_FINGER_DOWN)
+            event = g_fingers.Down(finger.fingerID, x, y, on, SDL_GetTicks());
+        else if (finger.type == SDL_EVENT_FINGER_MOTION)
+            event = g_fingers.Move(finger.fingerID, x, y);
+        else
+            event = g_fingers.Up(finger.fingerID, x, y, SDL_GetTicks());
+        if (event)
+            PushInput(*event);
     }
 
     // Android's Back key. As there, it closes an open keyboard first.
@@ -390,6 +423,8 @@ namespace android
     {
         if (const bool open = keyboard::IsOpen(); open != SDL_TextInputActive(g_window))
             open ? SDL_StartTextInput(g_window) : SDL_StopTextInput(g_window);
+        while (const std::optional<InputEvent> up = g_fingers.Lifted(SDL_GetTicks()))
+            PushInput(*up);
         SDL_Event event;
         while (SDL_PollEvent(&event))
         {
@@ -418,12 +453,20 @@ namespace android
                 break;
             case SDL_EVENT_GAMEPAD_ADDED: SDL_OpenGamepad(event.gdevice.which); break;
             case SDL_EVENT_GAMEPAD_REMOVED: SDL_CloseGamepad(SDL_GetGamepadFromID(event.gdevice.which)); break;
+            case SDL_EVENT_FINGER_DOWN:
+            case SDL_EVENT_FINGER_MOTION:
+            case SDL_EVENT_FINGER_UP:
+            case SDL_EVENT_FINGER_CANCELED: PushFinger(event.tfinger); break;
+            // The mouse SDL makes of a finger: the finger itself went to the game.
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
             case SDL_EVENT_MOUSE_BUTTON_UP:
-                if (event.button.button == SDL_BUTTON_LEFT)
+                if (event.button.button == SDL_BUTTON_LEFT && event.button.which != SDL_TOUCH_MOUSEID)
                     PushMouse(event.button.down ? Down : Up, event.button.x, event.button.y);
                 break;
-            case SDL_EVENT_MOUSE_MOTION: PushMouse(Move, event.motion.x, event.motion.y); break;
+            case SDL_EVENT_MOUSE_MOTION:
+                if (event.motion.which != SDL_TOUCH_MOUSEID)
+                    PushMouse(Move, event.motion.x, event.motion.y);
+                break;
             case SDL_EVENT_MOUSE_WHEEL:
                 if (!g_pressed && !g_padPressed)
                     TurnWheel(event.wheel.y, event.wheel.mouse_x, event.wheel.mouse_y);

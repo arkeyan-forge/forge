@@ -1879,7 +1879,12 @@ namespace
     void Publish(Build& build)
     {
         if (build.platform == "android-arm64") // the APK is written beside --out by a rename already (game_apk.h)
+        {
+            // An Android package's loaded image, which the game's APK reads from --out (runtime/android_guest/launch.h).
+            if (const fs::path image = StageFolder(build) / "game-image.bin"; fs::is_regular_file(image))
+                CopyIfDifferent(image, build.options.out / image.filename());
             return;
+        }
         Log("putting the game in place");
         const fs::path stage = StageFolder(build);
         for (const auto& entry : fs::directory_iterator(stage))
