@@ -30,6 +30,8 @@ namespace armrecomp
         std::vector<uint8_t> bytes; // from base, the zeroed data included
         uint32_t readOnlyEnd = 0; // what lies before it never changes: a load from there is a constant
         std::vector<Range> code; // the sections holding instructions, without the import stubs
+        std::map<uint32_t, uint32_t> data; // within `code`, words the assembler marked as data: begin -> end
+        std::map<uint32_t, uint32_t> sized; // the functions whose symbol has a size: begin -> end
         Range plt; // the import stubs
         std::map<uint32_t, std::string> functions; // known starts, with a name when the library exports one
         std::map<std::string, uint32_t> exports;
@@ -42,6 +44,8 @@ namespace armrecomp
         uint32_t end = 0; // after the imported objects
 
         bool IsCode(uint32_t address) const;
+        bool InsideSymbolOf(
+            uint32_t address, uint32_t from) const; // past the start of the sized function holding `from`
         bool Contains(uint32_t address, uint32_t size) const;
         uint32_t Word(uint32_t address) const; // throws outside the image
         const Import* FindImport(uint32_t address) const;

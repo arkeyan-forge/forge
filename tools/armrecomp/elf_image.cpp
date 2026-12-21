@@ -8,7 +8,8 @@ namespace armrecomp
     namespace
     {
         constexpr uint32_t Page = 0x1000;
-        constexpr uint32_t ShtRela = 4, ShtRel = 9, ShtDynsym = 11, ShtInitArray = 14, ShtArmExidx = 0x70000001;
+        constexpr uint32_t ShtSymtab = 2, ShtRela = 4, ShtRel = 9, ShtDynsym = 11, ShtInitArray = 14,
+                           ShtArmExidx = 0x70000001;
         constexpr uint32_t ShfAlloc = 2, ShfExecute = 4;
         constexpr uint32_t PtLoad = 1, PtDynamic = 2, PfWrite = 2;
         constexpr uint32_t DtPltGot = 3;
@@ -71,8 +72,18 @@ namespace armrecomp
 
     bool Image::IsCode(uint32_t address) const
     {
-        return (address & 3) == 0 &&
-               std::any_of(code.begin(), code.end(), [&](const Range& range) { return range.Holds(address); });
+        if ((address & 3) != 0 ||
+            std::none_of(code.begin(), code.end(), [&](const Range& range) { return range.Holds(address); }))
+            return false;
+        const auto it = data.upper_bound(address);
+        return it == data.begin() || std::prev(it)->second <= address;
+    }
+
+    bool Image::InsideSymbolOf(uint32_t address, uint32_t from) const
+    {
+        const auto it = sized.upper_bound(from);
+        return it != sized.begin() && std::prev(it)->first < address && address < std::prev(it)->second &&
+               from < std::prev(it)->second;
     }
 
     bool Image::Contains(uint32_t address, uint32_t size) const
@@ -189,14 +200,79 @@ namespace armrecomp
         }
         if (image.code.empty() || symbols == nullptr || symbols->link >= sections.size())
             Fail("no code or no symbols");
-
-        // The symbols: the exported functions are starts, the undefined ones imports.
         struct Symbol
         {
             uint32_t name, value, size;
             uint8_t info, other;
             uint16_t section;
         };
+
+        // The static symbols, when the library kept them: the assembler marks where data starts among the instructions
+        // ("$d") and where instructions start again ("$a", "$t"). Tables a compiler put in the code stay out of it, but
+        // not what a function's symbol spans: a compiler that writes its machine code as bytes has it marked as data.
+        std::vector<uint32_t> starts;
+        for (const Section& table : sections)
+        {
+            if (table.type != ShtSymtab || table.link >= sections.size())
+                continue;
+            struct Mark
+            {
+                uint32_t address, section;
+                bool data;
+                bool operator<(const Mark& other) const { return address < other.address; }
+            };
+            std::vector<Mark> marks;
+            auto& sized = image.sized;
+            for (uint32_t at = uint32_t(sizeof(Symbol)); at + sizeof(Symbol) <= table.size;
+                at += uint32_t(sizeof(Symbol)))
+            {
+                const auto symbol = file.Read<Symbol>(uint64_t(table.offset) + at);
+                if (symbol.section >= sections.size() || (sections[symbol.section].flags & ShfExecute) == 0)
+                    continue;
+                if ((symbol.info & 15) == 2 && symbol.size != 0)
+                {
+                    uint32_t& end = sized[base + (symbol.value & ~1u)];
+                    end = std::max(end, base + (symbol.value & ~1u) + symbol.size);
+                    if ((symbol.value & 1) == 0) // a start, even of a function nothing calls by name
+                        starts.push_back(base + symbol.value);
+                    continue;
+                }
+                const std::string name = file.Text(uint64_t(sections[table.link].offset) + symbol.name);
+                if (name.size() >= 2 && name[0] == '$' && (name[1] == 'a' || name[1] == 'd' || name[1] == 't') &&
+                    (name.size() == 2 || name[2] == '.'))
+                    marks.push_back({ base + symbol.value, symbol.section, name[1] == 'd' });
+            }
+            std::stable_sort(marks.begin(), marks.end());
+            for (size_t i = 0; i < marks.size(); i++)
+            {
+                if (!marks[i].data)
+                    continue;
+                const Section& s = sections[marks[i].section];
+                uint32_t end = base + s.address + s.size;
+                if (i + 1 < marks.size() && marks[i + 1].section == marks[i].section)
+                    end = std::min(end, marks[i + 1].address);
+                // What no sized function covers.
+                uint32_t at = marks[i].address;
+                auto it = sized.upper_bound(at);
+                if (it != sized.begin() && std::prev(it)->second > at)
+                    at = std::prev(it)->second;
+                for (; at < end; it++)
+                {
+                    const uint32_t stop = it == sized.end() ? end : std::min(end, it->first);
+                    if (at < stop)
+                        image.data[at] = stop;
+                    if (it == sized.end())
+                        break;
+                    at = std::max(at, it->second);
+                }
+            }
+        }
+
+        for (const uint32_t start : starts)
+            if (image.IsCode(start))
+                image.functions.emplace(start, "");
+
+        // The symbols: the exported functions are starts, the undefined ones imports.
         const uint32_t names = sections[symbols->link].offset;
         const uint32_t symbolCount = symbols->size / uint32_t(sizeof(Symbol));
         std::vector<uint32_t> addresses(symbolCount);

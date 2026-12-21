@@ -249,6 +249,10 @@ int main(int argc, char** argv)
     std::ofstream(HostPath("/proc/cpuinfo"), std::ios::binary)
         << "Processor\t: ARMv7 Processor rev 0 (v7l)\nFeatures\t: swp half thumb fastmult vfp edsp neon vfpv3\n"
            "CPU implementer\t: 0x41\nCPU architecture: 7\nCPU variant\t: 0x1\nCPU part\t: 0xc08\nCPU revision\t: 0\n";
+    // The processors' times, which a garbage collector reads to count them.
+    std::ofstream(HostPath("/proc/stat"), std::ios::binary)
+        << "cpu  0 0 0 0 0 0 0 0 0 0\ncpu0 0 0 0 0 0 0 0 0 0 0\ncpu1 0 0 0 0 0 0 0 0 0 0\n"
+           "cpu2 0 0 0 0 0 0 0 0 0 0\ncpu3 0 0 0 0 0 0 0 0 0 0\n";
     // The process's maps, for a garbage collector: the image's data is where its roots are (code included, which it
     // scans for nothing). Its own heap it takes with mmap.
     fs::create_directories(HostPath("/proc/self"));

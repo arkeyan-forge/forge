@@ -106,7 +106,7 @@ namespace armrecomp
             flow.next = conditional || flow.call;
             flow.leaves = !flow.call;
         }
-        else if ((word & 0x0FF000F0) == 0x07F000F0) // udf
+        else if (Writer::Undefined(word))
             flow.next = conditional;
         else if ((word & 0x0FF00FFF) == 0x05800000) // str rX, [rY]: to address 0, it is a crash the code wants
         {
@@ -128,7 +128,7 @@ namespace armrecomp
         {
             uint32_t pc = work.back();
             work.pop_back();
-            while (pc >= begin && pc < end && seen.insert(pc).second)
+            while (pc >= begin && pc < end && m_image.IsCode(pc) && seen.insert(pc).second)
             {
                 const Flow flow = FlowOf(pc, begin);
                 if (!flow.call)
@@ -287,7 +287,7 @@ namespace armrecomp
                 for (const auto& [begin, function] : m_functions)
                     for (uint32_t pc = function.reached.back() + 4; pc < function.end; pc += 4)
                         if (const uint32_t word = m_image.Word(pc);
-                            (word & 0xFFFFD000) == 0xE92D4000 || word == 0xE52DE004)
+                            m_image.IsCode(pc) && ((word & 0xFFFFD000) == 0xE92D4000 || word == 0xE52DE004))
                         {
                             work.insert(pc);
                             break;

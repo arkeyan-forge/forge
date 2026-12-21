@@ -33,6 +33,9 @@ namespace
     const uint8_t g_library2[] = {
 #include "sample_library_2.inc"
     };
+    const uint8_t g_library3[] = {
+#include "sample_library_3.inc"
+    };
     int g_failures = 0;
     jmp_buf g_trap, g_jump;
     ArmContext g_jumpContext;
@@ -87,9 +90,10 @@ namespace
         std::vector<armrecomp::Image> images;
         images.push_back(armrecomp::LoadElf(g_library, g_armLayout.imageBase));
         images.push_back(armrecomp::LoadElf(g_library2, armrecomp::BaseAfter(images[0]), images));
+        images.push_back(armrecomp::LoadElf(g_library3, armrecomp::BaseAfter(images[1]), images));
         const armrecomp::Image &image = images[0], &second = images[1];
-        Expect(image.codeBase == g_armLayout.codeBase && second.end == g_armLayout.imageEnd &&
-                   second.codeEnd == g_armLayout.codeBase + g_armLayout.codeSize,
+        Expect(image.codeBase == g_armLayout.codeBase && images[2].end == g_armLayout.imageEnd &&
+                   images[2].codeEnd == g_armLayout.codeBase + g_armLayout.codeSize,
             "the translated libraries are these");
         std::vector<uint8_t> guest(g_armLayout.imageEnd + 0x10000);
         for (const armrecomp::Image& loaded : images)
@@ -305,6 +309,31 @@ namespace
         Expect(image.Word(isReady + 16) == plain.Word(isReady + 16) + base, "a constant in the code is relocated");
     }
 
+    // A library as an ahead-of-time compiler writes it: data among the code, by its static symbols.
+    void TestCompiledLibrary()
+    {
+        const armrecomp::Image image = armrecomp::LoadElf(
+            std::vector<uint8_t>(std::begin(g_library3), std::end(g_library3)), g_armLayout.imageBase);
+        const uint32_t bytes = image.exports.at("from_bytes"), table = image.exports.at("offsets");
+        const uint32_t trapped = image.exports.at("trapped");
+        Expect(image.IsCode(bytes) && image.IsCode(bytes + 4), "a sized function written as bytes is code");
+        Expect(!image.IsCode(table) && !image.IsCode(table + 8), "a table among the code is not");
+        Expect(image.IsCode(trapped + 8) && !image.pointers.contains(table), "nor what a relocated pointer leads to");
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        Expect(translator.Functions().contains(bytes) && translator.Functions().contains(bytes + 8) &&
+                   !translator.Functions().contains(table),
+            "the functions, a static one nothing calls by name included");
+        const armrecomp::Function& function = translator.Functions().at(trapped);
+        Expect(function.reached.size() == 3, "a trap word ends the flow, the constant after it is not read");
+        char trap[48];
+        snprintf(trap, sizeof trap, "ArmTrap(ctx, 0x%Xu)", trapped + 8);
+        Expect(translator.Translate(function).find(trap) != std::string::npos, "the trap");
+        for (const auto& [begin, f] : translator.Functions())
+            translator.Translate(f);
+        Expect(translator.Problems().empty(), "no unknown instruction");
+    }
+
     void TestBadLibraries()
     {
         auto refused = [](std::vector<uint8_t> bytes, uint32_t base = g_armLayout.imageBase) {
@@ -363,6 +392,7 @@ int main()
     TestGuessedFunctions();
     TestNoReturn();
     TestLinkedJump();
+    TestCompiledLibrary();
     TestMixedLibrary();
     TestBadLibraries();
     printf(g_failures == 0 ? "OK\n" : "%d failures\n", g_failures);

@@ -78,6 +78,16 @@ ANDROID_IMPORT(strcasecmp, [](const char* a, const char* b) { return CompareWith
 ANDROID_IMPORT(strncasecmp, [](const char* a, const char* b, uint32_t n) { return CompareWithoutCase(a, b, n); })
 ANDROID_IMPORT(strcpy, [](char* to, const char* from) { return strcpy(to, from); })
 ANDROID_IMPORT(strncpy, [](char* to, const char* from, uint32_t count) { return strncpy(to, from, count); })
+ANDROID_IMPORT(strlcpy, [](char* to, const char* from, uint32_t size) {
+    const size_t length = strlen(from);
+    if (size != 0)
+    {
+        const size_t count = std::min<size_t>(length, size - 1);
+        memcpy(to, from, count);
+        to[count] = 0;
+    }
+    return uint32_t(length);
+})
 ANDROID_IMPORT(strcat, [](char* to, const char* from) { return strcat(to, from); })
 ANDROID_IMPORT(strncat, [](char* to, const char* from, uint32_t count) { return strncat(to, from, count); })
 ANDROID_IMPORT(strchr, [](const char* text, int c) { return static_cast<const char*>(strchr(text, c)); })
@@ -308,6 +318,11 @@ ANDROID_IMPORT(gettimeofday, [](int32_t* to, uint32_t) {
         SplitTime(Now(), to, 1000);
     return 0;
 })
+ANDROID_IMPORT(clock_getres, [](int, int32_t* to) {
+    if (to != nullptr)
+        to[0] = 0, to[1] = 1; // a nanosecond
+    return 0;
+})
 ANDROID_IMPORT(clock_gettime, [](int clock, int32_t* to) {
     // 0 is CLOCK_REALTIME; the others count from some start, here the system's, and stand still with the paused game.
     SplitTime(clock == 0 ? Now()
@@ -341,6 +356,8 @@ ANDROID_IMPORT(sysconf, [](int name) {
     case 0x28: return 0x1000; // the page size
     case 0x60:
     case 0x61: return 4; // the processors: what the phones of the time had
+    case 0x62:
+    case 0x63: return 0x40000; // the pages of memory, all free: 1 GB
     default: Log("sysconf(%X)", unsigned(name)); return -1;
     }
 })
@@ -403,11 +420,15 @@ namespace
     uint32_t TranslatedSymbol(uint32_t handle, const char* name)
     {
         const char* library = TranslatedLibrary(handle);
-        for (const ArmExport* e = g_armExports; library != nullptr && e->name != nullptr; e++)
-            if (strcmp(e->library, library) == 0 && strcmp(e->name, name) == 0)
-                return e->guest;
-        return 0;
+        return library != nullptr ? android::Export(library, name) : 0;
     }
+}
+uint32_t android::Export(const char* library, const char* name)
+{
+    for (const ArmExport* e = g_armExports; e->name != nullptr; e++)
+        if (strcmp(e->library, library) == 0 && strcmp(e->name, name) == 0)
+            return e->guest;
+    return 0;
 }
 ANDROID_IMPORT(dlopen, [](const char* name, int) {
     if (name != nullptr && strcmp(name, opensl::Library) == 0)
@@ -717,6 +738,21 @@ ANDROID_IMPORT(vsnprintf, [](char* to, uint32_t size, const char* format, uint32
     VarArgs arguments(Arguments(Current().ctx), list);
     return FormatInto(to, size, format, arguments);
 })
+// The text in a new block the game frees.
+namespace
+{
+    int32_t NewText(uint32_t* to, const std::string& text)
+    {
+        *to = CopyString(text);
+        return *to != 0 ? int32_t(text.size()) : -1;
+    }
+}
+ANDROID_IMPORT(vasprintf, [](uint32_t* to, const char* format, uint32_t list) {
+    VarArgs arguments(Arguments(Current().ctx), list);
+    return NewText(to, Format(format, arguments));
+})
+ANDROID_IMPORT(asprintf,
+    [](uint32_t* to, const char* format, VarArgs arguments) { return NewText(to, Format(format, arguments)); })
 ANDROID_IMPORT(
     sscanf, [](const char* text, const char* format, VarArgs arguments) { return Scan(text, format, arguments); })
 
@@ -734,6 +770,21 @@ ANDROID_IMPORT(qsort, [](uint32_t array, uint32_t count, uint32_t size, uint32_t
         memcpy(sorted.data() + size_t(i) * size, g_base + order[i], size);
     memcpy(g_base + array, sorted.data(), sorted.size());
 })
+ANDROID_IMPORT(bsearch, [](uint32_t key, uint32_t array, uint32_t count, uint32_t size, uint32_t compare) {
+    uint32_t low = 0, high = count;
+    while (low < high)
+    {
+        const uint32_t middle = low + (high - low) / 2, element = array + middle * size;
+        const int32_t order = int32_t(Call(compare, { key, element }));
+        if (order == 0)
+            return element;
+        if (order < 0)
+            high = middle;
+        else
+            low = middle + 1;
+    }
+    return 0u;
+})
 
 namespace android
 {
@@ -742,6 +793,10 @@ namespace android
         const std::string_view what = name;
         if (what == "__stack_chk_guard")
             *Host<uint32_t>(address) = 0x5AFE0DD5;
+        else if (what == "__page_size") // what getpagesize reads
+            *Host<uint32_t>(address) = 0x1000;
+        else if (what == "environ") // none: the game's variables are getenv's
+            *Host<uint32_t>(address) = AllocateZeroed(4);
         else if (what == "_ctype_" || what == "_tolower_tab_" || what == "_toupper_tab_")
         {
             // Each is a pointer to a table of 257 entries, the first one for EOF.

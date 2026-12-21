@@ -84,7 +84,7 @@ extern const ArmLayout g_armLayout;
 extern const ArmFuncMapping g_armFunctions[]; // ends with { 0, nullptr }
 extern const ArmImport g_armImports[]; // ends with a null name
 extern const uint32_t g_armInitializers[]; // ends with 0
-extern const ArmExport g_armExports[]; // the functions; ends with a null name
+extern const ArmExport g_armExports[]; // the C functions and data; ends with a null name
 
 // The host's side. A slot of the table holds the host function of each 4 bytes from g_armCodeBase on, or ArmBadCall.
 extern ArmFunc** g_armFuncTable;

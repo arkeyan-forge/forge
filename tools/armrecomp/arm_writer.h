@@ -15,6 +15,12 @@ namespace armrecomp
 
         // Whether the word is an instruction the writer translates.
         static bool Known(uint32_t word);
+        // A word the architecture leaves undefined, which code places to stop: udf (a compiler's trap), and the
+        // parallel add and subtract with no operation (a runtime's breakpoint, 0xE6000010).
+        static bool Undefined(uint32_t word)
+        {
+            return (word & 0x0FF000F0) == 0x07F000F0 || (word & 0x0FB00010) == 0x06000010;
+        }
 
     private:
         struct Operand
