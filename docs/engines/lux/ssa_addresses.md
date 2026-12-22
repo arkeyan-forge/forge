@@ -61,6 +61,8 @@ Detail: [engine_notes.md](engine_notes.md) §3.17 (verbatim) + `games/ssa/config
 | 0x828538E8 / 0x828539F8 | SaveSlot / LoadSlot | [V] |
 | 0x82853BC0 / CD0 / DE8 | global save exists / save / load | [V] |
 | 0x8264D488 | task switch (saves) | [V] |
+| 0x827650D0 | a level's stats for Chapter Select and the loading screen (progress, level CRC-32; hooked, [boot_saves.md](boot_saves.md#a-levels-record-and-its-stars-ssa)) | [V] |
+| 0x82764D68 / 0x82769990 | a level's record found / every record's totals filled from the level table | [V] |
 | 0x82846398 | waits for WideLoad events (count may be 0) | [V] |
 | 0x82615A68 | looks up xam 0x4A1/0x4A2 | [V] |
 | 0x8264ABB8 / 0x826488C0 | portal thread / poll | [V] |
