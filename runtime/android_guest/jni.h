@@ -27,4 +27,9 @@ namespace android::jni
     // The guest function a native method was registered with (RegisterNatives), by "class.method(signature)result";
     // 0 if none was.
     uint32_t Native(const std::string& method);
+
+    // android.content.SharedPreferences and its Editor, one file for each name in the guest's `folder`
+    // ("/data/data/<package>/shared_prefs"), written at each commit. ForgetPreferences drops what was read.
+    void AnswerPreferences(const std::string& folder);
+    void ForgetPreferences();
 }

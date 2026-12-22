@@ -282,13 +282,15 @@ namespace
             }
     }
 
-    // ARKEYAN_TOUCHES="<frame>:<x>,<y>[-<x>,<y>] ...": a tap of six frames there, or a slide to the second point.
+    // ARKEYAN_TOUCHES="<frame>:<x>,<y>[-<x>,<y>] ...": a tap of six frames there, or a slide to the second point;
+    // "<frame>:back" presses Back for six frames.
     void PlayTouches(uint64_t frame)
     {
         struct Touch
         {
             uint64_t frame;
             float x, y, toX, toY;
+            bool back;
         };
         static const std::vector<Touch> touches = [] {
             std::vector<Touch> all;
@@ -298,6 +300,14 @@ namespace
             {
                 unsigned long long at = 0;
                 Touch touch{};
+                char back[5] = {};
+                if (sscanf(word.c_str(), "%llu:%4s", &at, back) == 2 && std::string_view(back) == "back")
+                {
+                    touch.frame = at;
+                    touch.back = true;
+                    all.push_back(touch);
+                    continue;
+                }
                 const int read =
                     sscanf(word.c_str(), "%llu:%f,%f-%f,%f", &at, &touch.x, &touch.y, &touch.toX, &touch.toY);
                 if (read < 3)
@@ -314,7 +324,9 @@ namespace
         }();
         constexpr uint64_t Length = 6;
         for (const Touch& touch : touches)
-            if (frame >= touch.frame && frame <= touch.frame + Length)
+            if (touch.back && (frame == touch.frame || frame == touch.frame + Length))
+                PushBack(frame == touch.frame);
+            else if (!touch.back && frame >= touch.frame && frame <= touch.frame + Length)
             {
                 const float part = float(frame - touch.frame) / float(Length);
                 PushTouch(frame == touch.frame            ? Down

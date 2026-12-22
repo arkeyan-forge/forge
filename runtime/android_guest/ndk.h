@@ -25,6 +25,8 @@ namespace android
         std::array<Pointer, MaxPointers> pointers{};
     };
     void PushInput(const InputEvent& event);
+    // The next event, for a game that reads none through the NDK's queue (a Unity one): false when there is none.
+    bool TakeInput(InputEvent& event);
 
     // The device's language, two letters ("en" at first).
     void SetLanguage(const std::string& code);

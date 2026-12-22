@@ -48,8 +48,11 @@ goes after the one before it, with 64 KB left for its imported functions, and is
 - r0-r14, the flags and the VFP/NEON bank are locals of the C++ function, read from `ArmContext` at its start. A call
   writes r0-r12, lr and sp to the context and reads r0-r3 back; r4-r11 and d8-d15 are the callee's to preserve, so they
   stay in locals. A hook that changes r4-r11 therefore has no effect on the caller. A return writes r0-r11 too: at each
-  call and return the context holds the registers, where a garbage collector reads a stopped thread's. **d0-d7 and d16-d31 do not cross a
-  call either**: right for the soft-float convention (`EF_ARM_ABI_FLOAT_HARD` is refused), where floats travel in r0-r3.
+  call and return the context holds the registers, where a garbage collector reads a stopped thread's. A function that
+  calls keeps its sp in a local even when it never names it (a part of a function cut in two): the callee leaves its
+  own sp in the context. The VFP/NEON bank goes out and comes back at every call and return too: a library built for
+  soft-float (`EF_ARM_ABI_FLOAT_HARD` is refused) still hands floats over in s0-s3 between its own functions (Unity 4
+  passes a rectangle so), and gets them back in s0.
 - A jump to another function (a tail call, or a function that runs into the next one) hands over every register with
   `[[clang::musttail]]`.
 - After a compare, conditions test the two operands directly rather than N, Z, C and V. The flags do not cross a call:

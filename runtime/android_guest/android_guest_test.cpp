@@ -3,6 +3,7 @@
 #include "arm_context.h"
 #include "host/art/etc1.h"
 #include "files.h"
+#include "fmod_java.h"
 #include "guest.h"
 #include "guest_stdio.h"
 #include "input.h"
@@ -70,6 +71,8 @@ ARM_FUNC(imp_strlcpy);
 ARM_FUNC(imp_read);
 ARM_FUNC(imp_snprintf);
 ARM_FUNC(imp_asprintf);
+ARM_FUNC(imp_strftime);
+ARM_FUNC(imp_strtoul);
 ARM_FUNC(imp_crc32);
 ARM_FUNC(imp_deflate);
 ARM_FUNC(imp_deflateEnd);
@@ -175,6 +178,22 @@ namespace
         CHECK(Call(symbol(third, "from_bytes") + 8, {}) == 5); // a static function, by its address
         CHECK(Call(symbol(third, "with_argument"), { 0, symbol(third, "from_bytes") }) == 7);
         CHECK(Call(symbol(third, "stub_before_argument"), { 0, symbol(third, "from_bytes") }) == 7);
+        CHECK(Call(symbol(third, "split_frame"), { 42 }) == 42);
+        CHECK(Call(symbol(third, "float_through_vfp"), { std::bit_cast<uint32_t>(1.5f) }) ==
+              std::bit_cast<uint32_t>(3.0f));
+        {
+            // Scale by 2, 3, 4, then move by 10, 20, 30; two points 16 bytes apart, their extra word at +12.
+            const float matrix[16] = { 2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 4, 0, 10, 20, 30, 1 };
+            const float points[8] = { 1, 1, 1, 0, 2, 0, -1, 0 };
+            const uint32_t from = AllocateZeroed(32), table = AllocateZeroed(64), to = AllocateZeroed(40);
+            std::copy(points, points + 8, Host<float>(from));
+            std::copy(matrix, matrix + 16, Host<float>(table));
+            Host<uint32_t>(from)[3] = 0x11, Host<uint32_t>(from)[7] = 0x22;
+            Call(symbol(third, "transform_points"), { from, from + 32, from + 12, table, to, 16 });
+            const float* out = Host<float>(to);
+            CHECK(out[0] == 12 && out[1] == 23 && out[2] == 34 && Host<uint32_t>(to)[3] == 0x11);
+            CHECK(out[4] == 14 && out[5] == 20 && out[6] == 26 && Host<uint32_t>(to)[7] == 0x22);
+        }
         CHECK(Call(symbol(third, "with_finally"), { 41 }) == 42);
         CHECK(Call(symbol(third, "pooled_stub"), { 0, symbol(third, "from_bytes") }) == 7);
         const auto greater = [&](double a, double b) {
@@ -248,6 +267,18 @@ namespace
         const uint32_t number = AllocateZeroed(4), real = AllocateZeroed(4);
         CHECK(Invoke(imp_sscanf, { CopyString("12 3.5"), CopyString("%d %f"), number, real }) == 2);
         CHECK(*Host<int>(number) == 12 && *Host<float>(real) == 3.5f);
+        CHECK(Invoke(imp_strtoul, { CopyString("4000000000"), 0, 10 }) == 4000000000u);
+        CHECK(Invoke(imp_strtoul, { CopyString("-2"), 0, 10 }) == 0xFFFFFFFEu);
+        CHECK(Invoke(imp_strtoul, { CopyString("99999999999"), 0, 10 }) == 0xFFFFFFFFu);
+        const uint32_t stop = AllocateZeroed(4), hex = CopyString("ff;");
+        CHECK(Invoke(imp_strtoul, { hex, stop, 16 }) == 255 && *Host<uint32_t>(stop) == hex + 2);
+        // bionic's struct tm: 2013-07-04 09:05:03, a Thursday, then a zone the host never reads.
+        const uint32_t date = AllocateZeroed(44);
+        const int32_t fields[9] = { 3, 5, 9, 4, 6, 113, 4, 184, 0 };
+        memcpy(Host<void>(date), fields, sizeof(fields));
+        CHECK(Invoke(imp_strftime, { to, 256, CopyString("%Y-%m-%d %H:%M:%S %a %b %j %% %Q"), date }) == 36);
+        CHECK(Text(to) == "2013-07-04 09:05:03 Thu Jul 185 % %Q"); // what the host does not know is left as it is
+        CHECK(Invoke(imp_strftime, { to, 5, CopyString("%Y-%m"), date }) == 0); // too long: 0, as C says
         CHECK(Invoke(imp___aeabi_idiv, { uint32_t(-7), 2 }) == uint32_t(-3));
     }
 
@@ -630,6 +661,38 @@ namespace
         CHECK(jni::Native("game/Player.nativeRender()Z") == 0x1234);
         CHECK(jni::Native("game/Player.nativeResize(II)V") == 0x5678);
         CHECK(jni::Native("game/Player.nativeDone()V") == 0);
+
+        // SharedPreferences, kept in a file and read again.
+        jni::AnswerPreferences("/data/data/game/shared_prefs");
+        auto find = [](const char* type, const char* name, const char* signature) {
+            return CallJni(33, { CallJni(6, { CopyString(type) }), CopyString(name), CopyString(signature) });
+        };
+        auto string = [](const char* text) { return CallJni(167, { CopyString(text) }); };
+        const char *preferences = "android/content/SharedPreferences",
+                   *editing = "android/content/SharedPreferences$Editor";
+        const char* returned = "Landroid/content/SharedPreferences$Editor;";
+        const uint32_t kept = CallJni(34, { activity,
+                                              find("game/Activity", "getSharedPreferences",
+                                                  "(Ljava/lang/String;I)Landroid/content/SharedPreferences;"),
+                                              string("game.prefs"), 0 }); // CallObjectMethod
+        const uint32_t editor =
+            CallJni(34, { kept, find(preferences, "edit", (std::string("()") + returned).c_str()) });
+        CallJni(34, { editor, find(editing, "putInt", (std::string("(Ljava/lang/String;I)") + returned).c_str()),
+                        string("level"), uint32_t(-7) });
+        CallJni(34,
+            { editor,
+                find(editing, "putString", (std::string("(Ljava/lang/String;Ljava/lang/String;)") + returned).c_str()),
+                string("name\tkey"), string("a\tb\nc\\") });
+        CHECK(CallJni(37, { editor, find(editing, "commit", "()Z") }) == 1); // CallBooleanMethod
+        jni::ForgetPreferences();
+        const uint32_t getInt = find(preferences, "getInt", "(Ljava/lang/String;I)I");
+        CHECK(CallJni(49, { kept, getInt, string("level"), 3 }) == uint32_t(-7));
+        CHECK(CallJni(49, { kept, getInt, string("none"), 3 }) == 3);
+        const uint32_t name = CallJni(
+            34, { kept, find(preferences, "getString", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+                    string("name\tkey"), 0 });
+        CHECK(jni::StringOf(name) == "a\tb\nc\\");
+        CHECK(CallJni(37, { kept, find(preferences, "contains", "(Ljava/lang/String;)Z"), string("level") }) == 1);
     }
 
     void TestLooper()
@@ -659,6 +722,16 @@ namespace
         CHECK(std::bit_cast<float>(Invoke(imp_AMotionEvent_getX, { given, 0 })) == 12.5f);
         Invoke(imp_AInputQueue_finishEvent, { 0, given, 1 });
         CHECK(int32_t(Invoke(imp_AInputQueue_getEvent, { 0, event })) < 0);
+
+        // A game without the NDK's queue takes the events itself, in order.
+        InputEvent taken;
+        CHECK(!TakeInput(taken));
+        touch.action = 1;
+        PushInput(touch);
+        touch.action = 2;
+        PushInput(touch);
+        CHECK(TakeInput(taken) && taken.action == 1 && taken.pointers[0].id == 3);
+        CHECK(TakeInput(taken) && taken.action == 2 && !TakeInput(taken));
     }
 
     void TestPinch()
@@ -722,11 +795,41 @@ namespace
         CHECK(small.size() == 24);
         CHECK(is(small, 3, { 134, 134, 134, 255 }) && is(small, 4, { 125, 125, 125, 255 }));
         CHECK(art::DecodeEtc1(sides, 8, 5, 4).empty()); // two blocks wanted
+        CHECK(art::DecodeEtc2(sides, 8, 4, 4, false) == four); // ETC1 reads the same in ETC2
+    }
+
+    // ETC2's modes ETC1 lacks, and EAC's alpha; expected colours worked out by hand from the format's description.
+    void TestEtc2()
+    {
+        auto is = [](const std::vector<uint8_t>& image, size_t pixel, std::array<uint8_t, 4> color) {
+            return image.size() >= pixel * 4 + 4 && std::equal(color.begin(), color.end(), image.begin() + pixel * 4);
+        };
+        // T: red 31 + 1 leaves 0-31. Colours 13 and 8 of red, distance 6; (0, 0) takes paint 1, the others paint 0.
+        const uint8_t t[8] = { 0xF9, 0x00, 0x80, 0x03, 0, 0, 0, 1 };
+        const auto tees = art::DecodeEtc2(t, 8, 4, 4, false);
+        CHECK(is(tees, 0, { 142, 6, 6, 255 }) && is(tees, 1, { 221, 0, 0, 255 }) && is(tees, 15, { 221, 0, 0, 255 }));
+        // H: green 0 - 4. Black and red 15, distance 23; (0, 0) paint 2, (0, 1) paint 3, the others paint 0.
+        const uint8_t h[8] = { 0x00, 0x04, 0x78, 0x06, 0, 3, 0, 2 };
+        const auto aitches = art::DecodeEtc2(h, 8, 4, 4, false);
+        CHECK(is(aitches, 0, { 255, 23, 23, 255 }) && is(aitches, 4, { 232, 0, 0, 255 }));
+        CHECK(is(aitches, 1, { 23, 23, 23, 255 }));
+        // Planar: blue 0 - 4. Black at the origin, full red across, black down.
+        const uint8_t planar[8] = { 0x00, 0x00, 0x04, 0x7F, 0, 0, 0, 0 };
+        const auto plane = art::DecodeEtc2(planar, 8, 4, 4, false);
+        CHECK(is(plane, 0, { 0, 0, 0, 255 }) && is(plane, 1, { 64, 0, 0, 255 }) && is(plane, 3, { 191, 0, 0, 255 }));
+        CHECK(is(plane, 12, { 0, 0, 0, 255 }));
+        // EAC: base 128, multiplier 1, table 13; (0, 0) index 0, every other 7. Then the T block's colours.
+        uint8_t eac[16] = { 128, 0x1D, 0x1F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+        std::copy(t, t + 8, eac + 8);
+        const auto both = art::DecodeEtc2(eac, 16, 4, 4, true);
+        CHECK(is(both, 0, { 142, 6, 6, 127 }) && is(both, 1, { 221, 0, 0, 137 }) && is(both, 15, { 221, 0, 0, 137 }));
+        CHECK(art::DecodeEtc2(eac, 8, 4, 4, true).empty()); // a whole block wanted
     }
 
     // A player opened as FMOD opens it: two buffers queued, then one more from each callback.
     uint32_t g_soundQueue, g_soundData, g_soundCalls;
     int g_soundRate;
+    size_t (*g_soundTake)(uint8_t*, size_t);
     uint32_t CallInterface(uint32_t interface, uint32_t entry, std::vector<uint32_t> words)
     {
         words.insert(words.begin(), interface);
@@ -738,6 +841,42 @@ namespace
         *Host<uint32_t>(context) += 1;
         CallInterface(ctx.r[0], 0, { g_soundData + 8, 8 });
     }
+    // FMOD's Java output: four samples a block, each byte its count since the start.
+    uint32_t g_fmodBytes;
+    uint32_t FmodInitialise(uint32_t, uint32_t) { return 1; }
+    uint32_t FmodInfo(uint32_t, uint32_t, uint32_t question) { return question == 0 ? 22050 : question == 1 ? 4 : 2; }
+    uint32_t FmodProcess(uint32_t, uint32_t, uint32_t buffer)
+    {
+        // GetDirectBufferAddress, called as FMOD does: r2 still holds the buffer, which is no pointer.
+        const uint32_t address = CallJni(230, { buffer, buffer });
+        for (uint32_t i = 0; i < 16; i++)
+            Host<uint8_t>(address)[i] = uint8_t(g_fmodBytes++);
+        return 0;
+    }
+    void TestFmodJava()
+    {
+        const uint32_t type = CallJni(6, { CopyString("org/fmod/FMODAudioDevice") });
+        const uint32_t natives = AllocateZeroed(36);
+        const uint32_t entries[] = { CopyString("fmodInitJni"), CopyString("()I"), AddFunction(Entry<FmodInitialise>),
+            CopyString("fmodGetInfo"), CopyString("(I)I"), AddFunction(Entry<FmodInfo>), CopyString("fmodProcess"),
+            CopyString("(Ljava/nio/ByteBuffer;)I"), AddFunction(Entry<FmodProcess>) };
+        memcpy(Host<void>(natives), entries, sizeof(entries));
+        CHECK(CallJni(215, { type, natives, 3 }) == 0); // RegisterNatives
+        fmodjava::Start();
+        std::vector<uint8_t> played;
+        for (int wait = 0; wait < 200 && played.size() < 100; wait++)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            uint8_t part[64];
+            played.insert(played.end(), part, part + fmodjava::Take(part, sizeof(part)));
+        }
+        CHECK(g_soundRate == 22050 && g_soundTake == fmodjava::Take);
+        bool inOrder = played.size() >= 100;
+        for (size_t i = 0; i < played.size(); i++)
+            inOrder = inOrder && played[i] == uint8_t(i);
+        CHECK(inOrder);
+    }
+
     void TestSound()
     {
         const uint32_t library = Invoke(imp_dlopen, { CopyString("libOpenSLES.so"), 1 });
@@ -826,7 +965,11 @@ namespace
     }
 }
 
-void opensl::StartSound(int rate, int) { g_soundRate = rate; }
+void opensl::StartSound(int rate, int, size_t (*take)(uint8_t*, size_t))
+{
+    g_soundRate = rate;
+    g_soundTake = take;
+}
 
 ARM_FUNC(imp_host_add) { ctx.r[0] += ctx.r[1]; }
 
@@ -857,7 +1000,9 @@ int main(int argc, char** argv)
     TestPinch();
     TestKeyboard();
     TestEtc1();
+    TestEtc2();
     TestSound();
+    TestFmodJava();
     TestNextFrame();
     TestFit();
     printf("%s: %d failures\n", g_failures == 0 ? "OK" : "FAILED", g_failures);

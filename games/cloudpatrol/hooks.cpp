@@ -1,10 +1,16 @@
 // Skylanders Cloud Patrol's own side of the Android host (runtime/android_guest/android_game.h): a Unity 4 game.
 #include "android_game.h"
+#include "host/art/etc1.h"
+#include "fmod_java.h"
 #include "guest.h"
 #include "jni.h"
+#include "ndk.h"
 #include "platform/platform.h"
 #include "window.h"
 #include <algorithm>
+#include <atomic>
+#include <bit>
+#include <chrono>
 #include <string>
 #include <vector>
 
@@ -16,10 +22,57 @@ namespace android::game
     const char* const Package = "com.activision.skylanders.cloudpatrol";
     constexpr uint32_t ObbVersion = 39758; // the version code in the OBB's name
     const char* const ActivityClass = "com/vvisions/bedrock/BedrockUnityPlayerActivity";
-    const char* const GameLanguages[] = { "en" };
+    const char* const GameLanguages[] = { "en", "fr", "de", "es", "it" };
     const std::span<const char* const> Languages = GameLanguages;
 
     uint32_t g_activity; // the Java activity, which Unity also takes for its context
+
+    // Touches: Unity's Java view hands each one to the engine as a MotionEvent, whose methods read the event taken.
+    // Only the UnityMain thread injects, one event at a time.
+    InputEvent g_event;
+    uint64_t g_eventTime; // in milliseconds, as Android's uptimeMillis
+
+    void AnswerMotionEvents()
+    {
+        const std::string motion = "android/view/MotionEvent.";
+        auto number = [](auto read) { return [read](uint32_t, VarArgs&) -> uint64_t { return uint64_t(read()); }; };
+        auto pointer = [](auto read) {
+            return [read](uint32_t, VarArgs& arguments) -> uint64_t {
+                const uint32_t index = std::min(arguments.Word(), MaxPointers - 1);
+                return read(g_event.pointers[index]);
+            };
+        };
+        auto bits = [](float value) { return uint64_t(std::bit_cast<uint32_t>(value)); };
+        jni::Answer(motion + "getAction()I", number([] { return g_event.action; }));
+        jni::Answer(motion + "getActionMasked()I", number([] { return g_event.action & 0xFF; }));
+        jni::Answer(motion + "getActionIndex()I", number([] { return (g_event.action >> 8) & 0xFF; }));
+        jni::Answer(motion + "getPointerCount()I", number([] { return g_event.pointerCount; }));
+        for (const char* type : { "android/view/InputEvent.", "android/view/MotionEvent.", "android/view/KeyEvent." })
+        {
+            // SOURCE_KEYBOARD, SOURCE_TOUCHSCREEN
+            jni::Answer(type + std::string("getSource()I"), number([] { return g_event.isKey ? 0x101 : 0x1002; }));
+            jni::Answer(type + std::string("getDeviceId()I"), number([] { return 1; }));
+        }
+        // The only key is Back, which Unity gives the C# as Escape.
+        const std::string key = "android/view/KeyEvent.";
+        jni::Answer(key + "getAction()I", number([] { return g_event.action; }));
+        jni::Answer(key + "getKeyCode()I", number([] { return g_event.keyCode; }));
+        jni::Answer(key + "getMetaState()I", number([] { return 0; }));
+        jni::Answer(key + "getRepeatCount()I", number([] { return 0; }));
+        jni::Answer(key + "getEventTime()J", number([] { return g_eventTime; }));
+        jni::Answer("android/view/KeyCharacterMap.load(I)Landroid/view/KeyCharacterMap;",
+            [](uint32_t, VarArgs&) -> uint64_t { return jni::NewObject("android/view/KeyCharacterMap"); });
+        jni::Answer("android/view/KeyCharacterMap.get(II)I", number([] { return 0; })); // no character
+        jni::Answer(motion + "getPointerId(I)I", pointer([](const InputEvent::Pointer& p) { return uint64_t(p.id); }));
+        jni::Answer(motion + "getToolType(I)I", pointer([](const InputEvent::Pointer&) { return uint64_t(1); }));
+        jni::Answer(motion + "getX(I)F", pointer([bits](const InputEvent::Pointer& p) { return bits(p.x); }));
+        jni::Answer(motion + "getY(I)F", pointer([bits](const InputEvent::Pointer& p) { return bits(p.y); }));
+        jni::Answer(motion + "getX()F", number([bits] { return bits(g_event.pointers[0].x); }));
+        jni::Answer(motion + "getY()F", number([bits] { return bits(g_event.pointers[0].y); }));
+        jni::Answer(motion + "getPressure(I)F", number([bits] { return bits(1); }));
+        jni::Answer(motion + "getHistorySize()I", number([] { return 0; }));
+        jni::Answer(motion + "getEventTime()J", number([] { return g_eventTime; }));
+    }
 
     // The Java answers Unity's engine asks for while it starts.
     void Prepare()
@@ -104,10 +157,45 @@ namespace android::game
         jni::Answer("android/content/pm/PackageManager.PERMISSION_GRANTED", number(0));
         jni::Answer("android/content/Context.checkCallingOrSelfPermission(Ljava/lang/String;)I", number(0));
         jni::Answer("android/content/Context.MODE_PRIVATE", number(0));
-        jni::Answer(
-            "android/content/Context.getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;",
-            object("android/content/SharedPreferences"));
+        // Unity's PlayerPrefs, the game's save.
+        jni::AnswerPreferences(std::string("/data/data/") + Package + "/shared_prefs");
+        AnswerMotionEvents();
+        // Unity's Application.systemLanguage, from which the C# picks its text.
+        jni::Answer("java/util/Locale.getDefault()Ljava/util/Locale;", object("java/util/Locale"));
+        for (const char* method : { "getLanguage()", "toString()" })
+            jni::Answer(std::string("java/util/Locale.") + method + "Ljava/lang/String;", text(Language()));
+        jni::Answer("java/util/Locale.getCountry()Ljava/lang/String;", text(""));
+        jni::Answer("java/util/Locale.getISO3Language()Ljava/lang/String;", [](uint32_t, VarArgs&) -> uint64_t {
+            const std::string& language = Language();
+            const char* const iso3 = language == "fr"   ? "fra"
+                                     : language == "de" ? "deu"
+                                     : language == "es" ? "spa"
+                                     : language == "it" ? "ita"
+                                                        : "eng";
+            return jni::NewString(iso3);
+        });
     }
+
+    // Qonvert(source, destination): each image is { width, height, format, flags, size, data }; 0 is success. Formats
+    // seen: 24, ETC2 RGBA8 into 1, RGBA 8888.
+    ARM_FUNC(Qonvert)
+    {
+        const uint32_t* from = Host<uint32_t>(ctx.r[0]);
+        const uint32_t* to = Host<uint32_t>(ctx.r[1]);
+        std::vector<uint8_t> pixels;
+        if (from[2] == 24 && to[2] == 1 && from[5] != 0)
+            pixels = art::DecodeEtc2(Host<uint8_t>(from[5]), from[4], from[0], from[1], true);
+        if (pixels.empty() || to[5] == 0 || to[4] < pixels.size())
+        {
+            Log("Qonvert from format %u to %u (%ux%u) is not done", from[2], to[2], from[0], from[1]);
+            ctx.r[0] = 1;
+            return;
+        }
+        std::copy(pixels.begin(), pixels.end(), Host<uint8_t>(to[5]));
+        ctx.r[0] = 0;
+    }
+
+    std::atomic<bool> g_sized; // Unity asked for a size of surface: Java answers with surfaceChanged
 
     // What Unity's Java player does once its activity is up (com/unity3d/player/UnityPlayer): the engine's files, then
     // its thread, which draws each frame until the engine says to stop.
@@ -117,6 +205,9 @@ namespace android::game
         // host's sigaction stands for it.
         if (const uint32_t blocking = Export("libmono.so", "GC_end_blocking"); blocking != 0)
             ReplaceFunction(blocking + 0x1A4D, imp_sigaction);
+        // Unity decompresses ETC2 for OpenGL ES 2.0 with Qualcomm's Qonvert, Thumb code: the host decodes instead.
+        if (const uint32_t qonvert = Export("libunity.so", "Qonvert"); qonvert != 0)
+            ReplaceFunction(qonvert, Qonvert);
         // The C# is compiled ahead of time and translated with the libraries: Mono must not make machine code itself.
         if (const uint32_t aotOnly = Export("libmono.so", "mono_jit_set_aot_only"); aotOnly != 0)
             Call(aotOnly, { 1 });
@@ -146,6 +237,13 @@ namespace android::game
         call("UnityPlayer.nativeSetDefaultDisplay(I)V", { 0 }, player);
         call("UnityPlayer.nativeResume()V", {}, player);
         call("UnityPlayer.nativeFocusChanged(Z)V", { 1 }, player);
+        jni::Answer("com/unity3d/player/UnityPlayer.setScreenSize(IIZ)V", [](uint32_t, VarArgs& arguments) -> uint64_t {
+            const uint32_t width = arguments.Word(), height = arguments.Word();
+            Log("Unity asks for a %ux%u surface", width, height);
+            g_sized = true;
+            return 0;
+        });
+        fmodjava::Start(); // Unity's Java player starts FMOD's output with itself
         PlatformStartThread(16 << 20, [call, player] {
             Current().name = "UnityMain";
             int width = 0, height = 0;
@@ -154,8 +252,21 @@ namespace android::game
                 { jni::NewObject("android/view/Surface") }, player);
             const uint32_t w = uint32_t(width), h = uint32_t(height);
             call("UnityPlayer.nativeResize(IIII)V", { w, h, w, h }, player);
+            const uint32_t motion = jni::NewObject("android/view/MotionEvent"),
+                           key = jni::NewObject("android/view/KeyEvent");
             while (call("UnityPlayer.nativeRender()Z", {}, player) != 0)
-            {}
+            {
+                if (g_sized.exchange(false)) // the surface keeps the picture's size, whatever the size asked
+                    call("UnityPlayer.nativeResize(IIII)V", { w, h, w, h }, player);
+                while (TakeInput(g_event))
+                {
+                    g_eventTime = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch())
+                            .count());
+                    call("UnityPlayer.nativeInjectEvent(Landroid/view/InputEvent;)Z", { g_event.isKey ? key : motion },
+                        player);
+                }
+            }
             Log("Unity stopped drawing");
         });
     }

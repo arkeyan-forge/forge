@@ -133,6 +133,7 @@ namespace
             *isCopy = 0;
         return Get(object).address;
     }
+    uint32_t DirectBufferAddress(uint32_t, uint32_t object) { return Get(object).address; }
     template <uint32_t ElementSize>
     void GetRegion(uint32_t, uint32_t object, uint32_t start, uint32_t count, uint8_t* to)
     {
@@ -264,7 +265,7 @@ namespace android::jni
             set({ 215 }, Entry<RegisterNatives>);
             set({ 219 }, Entry<GetMachine>);
             set({ 229 }, Entry<NewDirectBuffer>);
-            set({ 230 }, Entry<ArrayElements>); // GetDirectBufferAddress has no third argument, r2 is not a pointer
+            set({ 230 }, Entry<DirectBufferAddress>); // no third argument: r2 is whatever the caller left there
         });
         return environment;
     }

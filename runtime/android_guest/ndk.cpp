@@ -118,6 +118,15 @@ namespace android
         }
         WakePipes();
     }
+    bool TakeInput(InputEvent& event)
+    {
+        std::lock_guard lock(g_inputMutex);
+        if (g_events.empty())
+            return false;
+        event = g_events.front();
+        g_events.pop_front();
+        return true;
+    }
 }
 
 ANDROID_IMPORT(__android_log_print, [](int, const char* tag, const char* format, VarArgs arguments) {
