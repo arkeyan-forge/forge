@@ -28,12 +28,18 @@ launcher's card.
 
 ## The C# ahead of time
 Mono finds a module beside each assembly (`<name>.dll.so`, by `dlopen`) and its tables by `dlsym`. They are made with
-the game's own `libmono.so`, run under `qemu-arm` with a small program that calls `mono_main` (with `GC_DONT_GC=1`):
-`--aot=full,asmonly` writes an assembly file per assembly. Before GNU binutils for ARM assemble and link them (as
-`-shared`, keeping the static symbols), each entry of mscorlib's tables of identical stubs (`specific_trampolines`,
-`static_rgctx_trampolines`, `imt_thunks`, the `plt`) gets a symbol of its own whose size spans its instructions and not
-the word after them: the translator then takes each for a function. The modules are translated with the libraries,
-after them: `ArkeyanArmRecomp libmain.so <folder> 10000000 libmono.so libunity.so libbedrock.so <modules>.dll.so`.
+the game's own `libmono.so`, translated: with `ARKEYAN_MONO_AOT=<assembly>` the program opens no window and runs
+`mono_main --aot=full,asmonly` on `mono/lib/mono/2.0/<assembly>` of its data folder (the APK's `Managed` assemblies
+copied there), which writes `aot/<assembly>.s` and ends the program
+([`mono_aot.h`](../../runtime/android_guest/mono_aot.h)). A translation of `libmain.so` and `libmono.so` alone is enough
+for it, and takes seconds: the ten assemblies compile in under 30 seconds. The kit then makes each module with LLVM
+([`tools/arkeyan-builder/mono_aot.h`](../../tools/arkeyan-builder/mono_aot.h)): each entry of a table of identical stubs
+(`specific_trampolines`, `static_rgctx_trampolines`, `imt_thunks`, the `plt`) gets a symbol of its own whose size spans
+its instructions and not the word after them, so the translator takes each for a function; the subsections are laid
+out in order (LLVM's assembler has none, and crashes on a forward difference across them); then
+`clang --target=armv7a-linux-androideabi -mfloat-abi=softfp -mfpu=vfpv3 -c` and `ld.lld -shared --hash-style=sysv`.
+The modules are translated with the libraries, after them:
+`ArkeyanArmRecomp libmain.so <folder> 10000000 libmono.so libunity.so libbedrock.so <modules>.dll.so`.
 
 Mono's own signal relay is Thumb, which the translation leaves out: `hooks.cpp` puts the host's `sigaction` at its
 address, and the signals of the garbage collector reach the game's handlers ([Signals](../../docs/runtime/android_guest/README.md#signals)).

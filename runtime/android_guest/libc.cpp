@@ -122,6 +122,11 @@ ANDROID_IMPORT(strerror_r, [](int error, char* buffer, uint32_t size) {
 })
 ANDROID_IMPORT(atoi, [](const char* text) { return int32_t(strtol(text, nullptr, 10)); })
 ANDROID_IMPORT(atol, [](const char* text) { return int32_t(strtol(text, nullptr, 10)); })
+// div_t comes back in memory: AAPCS returns a composite of more than 4 bytes through r0.
+ANDROID_IMPORT(div, [](int32_t* to, int32_t a, int32_t b) {
+    to[0] = a / b;
+    to[1] = a % b;
+})
 ANDROID_IMPORT(strtol, [](const char* text, uint32_t* end, int radix) {
     char* stop;
     const long long value = strtoll(text, &stop, radix); // a long is 32 bits here, and saturates

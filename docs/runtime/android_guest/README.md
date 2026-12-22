@@ -18,7 +18,7 @@ Battlegrounds reads figures too ([portal.md](portal.md)).
 | `signals.cpp` | signals between the game's threads (`sigaction`, the masks, `pthread_kill`, `tkill`, `sigsuspend`), as a garbage collector stops the others |
 | `threads.cpp` | pthreads, semaphores: each guest thread is a host thread |
 | `zlib.cpp` | zlib's stream functions and `crc32`, on miniz, for the libraries that import them |
-| `files.cpp` | descriptors, pipes, streams, folders, inside the data folder |
+| `files.cpp` | descriptors, pipes, streams (with their descriptor where bionic's `fileno` macro reads it), folders, inside the data folder |
 | `ndk.cpp` | the log, the assets, the looper, the input queue, the window, the activity's end |
 | `jni.cpp` | the Java virtual machine's two function tables; a game answers its Java methods and fields with `jni::Answer` (whatever the form of the call: `...`, a `va_list` or an array of `jvalue`), and calls the native methods the libraries register with `jni::Native`; a method or field found by reflection is a string that names it (`FromReflectedMethod`) |
 | `window.cpp` | the window, EGL on its context, the mouse and the controllers as a finger, the test hooks below |
@@ -29,6 +29,7 @@ Battlegrounds reads figures too ([portal.md](portal.md)).
 | `input.cpp` | the wheel as two fingers, the text typed into the game's keyboard |
 | `preferences.cpp` | Java's `SharedPreferences`, kept as text files |
 | `fmod_java.cpp` | FMOD's Java output (`org.fmod.FMODAudioDevice`) on the sound device |
+| `mono_aot.cpp` | Mono's ahead-of-time compiler, run from a Unity game's `libmono.so` for the kit (`ARKEYAN_MONO_AOT`, no window) |
 | `../host/art/etc1.cpp` | ETC1 and ETC2 (with its EAC alpha) textures as RGBA: desktop drivers do not read them |
 | `launch.cpp` | where the game's files are: beside the installed program, or the arguments (`ArkeyanAndroidLaunchTest`) |
 | `main.cpp` | the start: the image, `JNI_OnLoad`, `ANativeActivity_onCreate`, the activity's callbacks, then the game's `Started` (a Unity game starts its engine from Java); Java's `System.loadLibrary` gives a later library its `JNI_OnLoad` |

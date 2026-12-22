@@ -184,6 +184,11 @@ arkeyan_quality(ArkeyanWiiBuilderTest)
 add_test(NAME ArkeyanWiiBuilderTest COMMAND ArkeyanWiiBuilderTest ${CMAKE_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/wii-builder-test)
 set_tests_properties(ArkeyanWiiBuilderTest PROPERTIES TIMEOUT 120)
 
+# Mono's ahead-of-time assembly for LLVM's assembler (mono_aot.h).
+add_executable(ArkeyanMonoAotTest mono_aot_test.cpp mono_aot.cpp)
+arkeyan_quality(ArkeyanMonoAotTest)
+add_test(NAME ArkeyanMonoAotTest COMMAND ArkeyanMonoAotTest)
+
 # The player's Android package (android_package.h): .xapk, .apk with its .obb.
 add_executable(ArkeyanAndroidPackageTest android_package_test.cpp android_package.cpp toolchain_fetch.cpp process.cpp sha256.cpp)
 target_include_directories(ArkeyanAndroidPackageTest PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)
