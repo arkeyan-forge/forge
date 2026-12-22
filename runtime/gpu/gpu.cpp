@@ -33,6 +33,8 @@
 #include <utility>
 #include "../host/env.h"
 #if defined(ARKEYAN_METAL)
+#include <objc/message.h>
+#include <objc/runtime.h>
 #include <plume_metal.h>
 #else
 #if !defined(PLUME_D3D12_COREWINDOW)
@@ -745,6 +747,24 @@ namespace
                c.readbackRawPipeline != nullptr && c.resolveDepthPipeline != nullptr;
     }
 
+#if defined(ARKEYAN_METAL)
+    std::atomic<bool> g_displaysAsleep = false;
+
+    // Told by macOS, never asked: a question to the window server would wait with it when it hangs, the very case
+    // WatchFramesShown reports.
+    void FollowDisplaySleep()
+    {
+        const id workspace = reinterpret_cast<id (*)(Class, SEL)>(objc_msgSend)(
+            objc_getClass("NSWorkspace"), sel_registerName("sharedWorkspace"));
+        auto* center = reinterpret_cast<NS::NotificationCenter* (*)(id, SEL)>(objc_msgSend)(
+            workspace, sel_registerName("notificationCenter"));
+        center->addObserver(MTLSTR("NSWorkspaceScreensDidSleepNotification"), nullptr, nullptr,
+            ^(NS::Notification*) { g_displaysAsleep = true; });
+        center->addObserver(MTLSTR("NSWorkspaceScreensDidWakeNotification"), nullptr, nullptr,
+            ^(NS::Notification*) { g_displaysAsleep = false; });
+    }
+#endif
+
     // The native surface the backend presents to, when the window has one (not with SDL's offscreen driver).
     bool GetRenderWindow(SDL_Window* window, RenderWindow& renderWindow)
     {
@@ -757,6 +777,7 @@ namespace
         if (g_context->metalView == nullptr)
             return false;
         renderWindow = { nsWindow, SDL_Metal_GetLayer(g_context->metalView) };
+        FollowDisplaySleep();
         return true;
 #elif defined(PLUME_D3D12_COREWINDOW)
         // UWP (host/uwp): the CoreWindow, at the size the host chose for the swap chain.
@@ -1054,12 +1075,43 @@ namespace
         CreateSwapChain();
     }
 
+#if defined(ARKEYAN_METAL)
+    // One line when the display stops showing frames while the presents succeed (gpu::presentmode::ShownWatch).
+    void WatchFramesShown(uint64_t frames)
+    {
+        Context& c = *g_context;
+        static gpu::presentmode::ShownWatch watch;
+        const SDL_WindowFlags flags = SDL_GetWindowFlags(c.window);
+        const bool visible =
+            (flags & (SDL_WINDOW_HIDDEN | SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED)) == 0 && !g_displaysAsleep;
+        if (!watch.Presented(SDL_GetTicks(), frames, visible))
+            return;
+        char overlay[48] = "no overlay";
+        if (c.overlay != nullptr)
+            snprintf(overlay, sizeof(overlay), "overlay (Toy Box or menu) %ux%u", c.overlay->desc.width,
+                c.overlay->desc.height);
+        fprintf(stderr,
+            "[gpu] no frame shown on the display for 5 s, though the presents succeed: window %ux%u%s, display %.0f "
+            "Hz, each frame held %.1f ms, %s\n",
+            c.swapChain->getWidth(), c.swapChain->getHeight(),
+            (flags & SDL_WINDOW_FULLSCREEN) != 0 ? " (full screen)" : "", g_present.refreshHz,
+            1000.0 * gpu::presentmode::MinimumPresentSeconds(
+                         gpu::g_settings.vsync, g_present.refreshHz, gpu::g_settings.fpsLimit),
+            overlay);
+    }
+#endif
+
     void FramePresented()
     {
         Context& c = *g_context;
         if (plume::RenderDisplayStats stats; c.swapChain->getDisplayStats(stats))
+        {
             g_cadence.Add(stats.frames, stats.refreshes, stats.timeNs,
                 g_present.refreshHz > 0 ? uint64_t(1e9 / g_present.refreshHz) : 0);
+#if defined(ARKEYAN_METAL)
+            WatchFramesShown(stats.frames);
+#endif
+        }
         if (uint32_t attempts = c.recovery.Presented(); attempts > 0 && c.recovery.LogStreak())
             fprintf(stderr, "[gpu] swap chain: frames again after %u rebuild%s\n", attempts, attempts == 1 ? "" : "s");
     }

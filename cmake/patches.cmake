@@ -57,3 +57,5 @@ arkeyan_apply_patch(${ARKEYAN_PATCH_ROOT}/thirdparty/plume ${ARKEYAN_PATCH_ROOT}
 # and, with vsync on, a minimum time each frame stays on the display (Metal presentAfterMinimumDuration), so a 60 FPS game
 # on a 120 Hz display shows every frame for two refreshes.
 arkeyan_apply_patch(${ARKEYAN_PATCH_ROOT}/thirdparty/plume ${ARKEYAN_PATCH_ROOT}/patches/plume_present_latest.patch)
+# plume (on top of the seven above): the error of a Metal command buffer that failed, one line per kind.
+arkeyan_apply_patch(${ARKEYAN_PATCH_ROOT}/thirdparty/plume ${ARKEYAN_PATCH_ROOT}/patches/plume_metal_errors.patch)

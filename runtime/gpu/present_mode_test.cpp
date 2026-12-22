@@ -75,6 +75,33 @@ int main()
         cadence.Add(10, 0, 1'000'000'000 + 9 * 16'666'667 + 50'000'000, refreshNs);
         CHECK(cadence.held[2] == 9 && cadence.held[4] == 1 && cadence.Counted() == 10);
     }
+    // Presents that succeed while the display shows no frame, at 30 FPS from `from` to `to` ms.
+    {
+        using gpu::presentmode::ShownWatch;
+        ShownWatch watch;
+        uint64_t frames = 0;
+        const auto play = [&](uint64_t from, uint64_t to, bool shown, bool visible = true, uint64_t stepMs = 33) {
+            uint32_t said = 0;
+            for (uint64_t ms = from; ms < to; ms += stepMs)
+                said += watch.Presented(ms, frames += shown, visible);
+            return said;
+        };
+        // No frame counted yet: the backend may not count them, so nothing is concluded.
+        CHECK(play(1'000, 20'000, false) == 0);
+        // Said once, after 5 s; armed again by the next frame shown.
+        CHECK(play(20'000, 30'000, true) == 0 && play(30'000, 34'900, false) == 0);
+        CHECK(play(34'900, 35'100, false) == 1 && play(35'100, 90'000, false) == 0);
+        CHECK(play(90'000, 91'000, true) == 0 && play(91'000, 97'000, false) == 1);
+        // A hidden window or a sleeping display: never, and the 5 s start when it is visible again.
+        CHECK(play(97'000, 98'000, true) == 0 && play(98'000, 120'000, false, false) == 0);
+        CHECK(play(120'000, 124'900, false) == 0 && play(124'900, 125'200, false) == 1);
+        // No present for a while (paused, loading), then a present before the display showed the last one.
+        CHECK(play(126'000, 127'000, true) == 0 && !watch.Presented(160'000, frames, true));
+        CHECK(play(160'033, 164'900, false) == 0);
+        // A present every 10 s says nothing of the display; one a second does, and shown they are never reported.
+        CHECK(play(170'000, 171'000, true) == 0 && play(180'000, 300'000, false, true, 10'000) == 0);
+        CHECK(play(300'000, 330'000, true, true, 1'000) == 0 && play(330'000, 340'000, false, true, 1'000) == 1);
+    }
     if (g_failures == 0)
         printf("present mode: all checks passed\n");
     return g_failures == 0 ? 0 : 1;

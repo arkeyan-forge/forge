@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 
 namespace gpu::presentmode
 {
@@ -91,5 +92,27 @@ namespace gpu::presentmode
 
         // Starts a new window, keeping the last frame seen.
         void Clear() { held = {}; }
+    };
+
+    // Presents that succeed while the display shows none of the frames: the game sees no error then, whatever holds the
+    // display. Only for a backend that counts the frames shown, hence nothing before the first one.
+    struct ShownWatch
+    {
+        static constexpr uint64_t SilentMs = 5000;
+        static constexpr uint64_t GapMs = 2000; // no present for this long (paused, loading): the wait starts again
+        uint64_t lastFrames = 0, lastMs = 0, sinceMs = 0;
+        bool armed = false;
+
+        // After each present that succeeded; `visible`: the display could show it. True once per incident.
+        bool Presented(uint64_t nowMs, uint64_t frames, bool visible)
+        {
+            const bool shown = frames != lastFrames;
+            armed |= shown;
+            if (shown || !visible || nowMs - lastMs > GapMs)
+                sinceMs = nowMs;
+            lastFrames = frames;
+            lastMs = nowMs;
+            return nowMs - sinceMs >= SilentMs && std::exchange(armed, false);
+        }
     };
 }
