@@ -929,6 +929,9 @@ add_executable(ArkeyanSsaMenuTest ${CMAKE_SOURCE_DIR}/games/ssa/menu_pointer_tes
 add_executable(ArkeyanSsaPlayerTextTest ${CMAKE_SOURCE_DIR}/games/ssa/player_text_test.cpp ${CMAKE_SOURCE_DIR}/games/ssa/player_text.cpp)
 # Players 3 and 4's ring pictures in Spyro's Adventure (games/ssa/player_ring.h; no game data): ./ArkeyanSsaPlayerRingTest
 add_executable(ArkeyanSsaPlayerRingTest ${CMAKE_SOURCE_DIR}/games/ssa/player_ring_test.cpp ${CMAKE_SOURCE_DIR}/games/ssa/player_ring.cpp)
+# When a trapped hero is put back in Spyro's Adventure (games/ssa/trapped_hero.h; no game data): ./ArkeyanSsaTrappedHeroTest
+add_executable(ArkeyanSsaTrappedHeroTest ${CMAKE_SOURCE_DIR}/games/ssa/trapped_hero_test.cpp)
+arkeyan_add_tests(ArkeyanSsaTrappedHeroTest)
 # The co-op pull of Players 3 and 4 in Spyro's Adventure (games/ssa/coop_pull.h; no game data): ./ArkeyanSsaCoopPullTest
 add_executable(ArkeyanSsaCoopPullTest ${CMAKE_SOURCE_DIR}/games/ssa/coop_pull_test.cpp)
 # Dragon's Peak's area total in Spyro's Adventure (games/ssa/area_total.h; no game data): ./ArkeyanSsaAreaTotalTest

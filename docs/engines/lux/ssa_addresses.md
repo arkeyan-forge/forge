@@ -129,3 +129,6 @@ Detail: [engine_notes.md](engine_notes.md) §3.17 (verbatim) + `games/ssa/config
 | 0x826854A8 | first **packed leaf** found missing (ctr of the "Indirect call to unrecompiled guest code" at the slot menu; 27 such in all) | [V] |
 | 0x82A1E308 | XAPI file function table pointer (NtQueryDirectoryFile slot never read) | [V] |
 | 0x82B94E98 | present parameters (D3DPRESENT_PARAMETERS) | [V] |
+| 0x8283FF28 | physics step (dt f1): every body, once a frame; 0 when paused | [V] |
+| 0x826EC180 / 0x826EC840 | edge guard of a character's movement component: a move with no allowed ground below is undone ([players.md](players.md)) | [V] |
+| 0x82146E08 | body r3: set its velocity from the vector r4 | [V] |

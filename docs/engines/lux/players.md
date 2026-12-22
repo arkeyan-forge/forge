@@ -168,6 +168,23 @@ the reach lowered to 10: Player 3 walking away was taken from 10 away to about 5
 landing). Across, the camera's edge stops a player at about 25 in level_027, so the height test is the one that acts
 there. The link line (`sub_827EEA08`) is a drawn instance per pair, made for Players 1 and 2 only.
 
+## The edge guard, and a trapped hero [SSA]
+`sub_826EC840` and `sub_826EC180` (r3: the movement component, character +408) keep a hero from walking off an edge.
+Each casts a ray down from the hero; when it finds no ground the hero may stand on, it writes the last allowed x and y
+(+836, +840) back into the entity (+52, +56), keeps the current z, and stops the body. +832 is 1 on such a step, +908
+is the height above the ground found. +1082 at 0 turns the guard off (a ride, a script).
+
+A hero that sank between a wall and a steep slope is below the ground there: the ray finds none, or one far below, at
+the last allowed place too, so every step is undone whatever the stick does. The original has this at 30 as well; the
+shorter physics step at 60 FPS gets there from more places (#728; `level_006`, near (-127.7, 153.2, 8.6): +836 and +840
+frozen and +908 near 169 for 8 s).
+
+[trapped_hero.cpp](../../../games/ssa/trapped_hero.cpp) looks after each physics step (`sub_8283FF28`). When the guard
+has undone steps for 1 s with the stick held, 0.4 s of it the other way, the hero within 1 unit and touching scenery
+only, it puts the hero back at the last place on flat ground it walked away from (by 1 unit), and logs `[players]
+Player N was stuck at ...`. It uses guest state and the step's dt only, so both sides of an online game do it on the
+same step.
+
 ## Left
 - The link line between Player 3 or 4 and the others (needs their own link instances, as for the rings).
 - The loops not raised (per-player records).
