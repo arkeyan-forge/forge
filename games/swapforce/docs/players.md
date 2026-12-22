@@ -1,0 +1,78 @@
+# Players 3 and 4 in Swap Force
+
+> **Purpose:** how Swap Force gets two more local players, what works and what is left · **Status:** current (2026-12-22) · **Tags:** [Alchemy] [SwapForce] [V] [?]
+
+Code: [`games/swapforce/extra_players.cpp`](../extra_players.cpp) (the hooks and the per-frame step),
+[`games/swapforce/extra_players.h`](../extra_players.h) (the rules, checked by `SFPlayersTest`), addresses in
+[`games/swapforce/addresses.h`](../addresses.h); the panels: [`runtime/host/player_panels.h`](../../../runtime/host/player_panels.h)
+(checked by `ArkeyanPlayerPanelsTest`) drawn by the Toy Box overlay. Setting: `[swapforce] four_players` (off by
+default, ignored online; `ARKEYAN_FOUR_PLAYERS`, `--four-players`): [settings.md](../../../docs/getting-started/settings.md).
+The SSA side: [../../../docs/engines/lux/players.md](../../../docs/engines/lux/players.md).
+
+[V]: seen in scripted four-player runs on macOS (2026-12-22, `barrens/brn1`, frames and logs). [?]: read in the code
+only, or tested with a call made by hand.
+
+## What the player gets
+- A third or fourth controller presses A while Players 1 and 2 play: the panel of that player says "Place a Skylander
+  on the portal", and the next new figure put on comes in as theirs, by Player 1 [V]. B, or no figure within 60 s,
+  cancels the join; lifting the figure drops the player; they can join again [V]. Swappers are allowed [V].
+- Each player's own Skylander loads, plays and is written back to its figure: its experience and gold load into the
+  player's own counters, and the figure is saved as Players 1 and 2's are [V] (the portal writes slot 2).
+- A level change drops Players 3 and 4 with the others and spawns them again at the next level's start [V].
+- Panels: Player 3's at the top left, Player 4's at the top right, each with a colour strip (green for 3, yellow for
+  4), the name and health; "Press A to join" while a controller is free, "Place a Skylander on the portal" while
+  waiting for a figure [V]. Hidden in cutscenes and menus [V].
+- The pause menu (Start) and the Skylander screen (Back) open from Players 3 and 4's controllers, the Skylander screen
+  and its Stats with that player's own Skylander; the menus answer that controller [V].
+- Talking to characters and using objects: Player 3 or 4 near one, with Players 1 and 2 out of its reach, gets it;
+  the game records them as the player who used it [V] (one object in `brn1`; its effect on screen not checked).
+- Experience orbs: Players 1 and 2 each get their whole value (the game's own share); Players 3 and 4, alive, get it
+  too [V] (an award made by hand: Player 3 got the 500 Player 1 got).
+- Players 3 and 4 are held near Player 1: they stop 450 units away across and are put back next to Player 1 past 750
+  across or 400 up or down (`sfplayers::Leash`) [V]. The game's own co-op tether also puts a far-off Player 3 back by
+  Player 1 [V].
+- Story mode only: in Battle Mode and the other arena modes, the Swap Zones and the lock puzzles (the game mode's
+  flags, `ModeTakesFour`), no one joins and Players 3 and 4 do not spawn; they come back in Story mode [?].
+- The Toy Box gives Players 3 and 4 their seats (the adapter's `LocalPlayers`: 4).
+
+## How it works
+The game knows two players: its player system (`0x83209B18`) keeps two hero handles (+0x94, +0x98), and most per-player
+code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
+- **Join and spawn.** The step (after the controller manager's poll, `sub_8251FCC8`) reads every controller. A join
+  takes the next new portal entry (its owner set to 2 or 3), loads the character into a character manager slot of the
+  player's own, and spawns it through the game's spawn (`sub_829B6D88`) at the origin, then activates it
+  (`sub_82A755D0`), places it at Player 1's spot through the hero's position setter (vtable +0x78) and ends the
+  placement (`sub_82A83278`). Spawning at Player 1's spot directly, or placing it with rotation (+0x7C), left the hero
+  undrawn. The handle is kept here; the game's per-player lookups (controller, heroes, name) answer for 2 and 3.
+- **Counters.** The game state holds four per-player counter blocks and fills two; Players 3 and 4 get zeroed blocks of
+  their own (0x3E0 bytes) at their spawn.
+- **Figures.** A figure's update (`sub_82AA67B0`) loads its stats and asks for its saves only when its player (+0x618)
+  is 0 or 1. For 2 and 3 the hook runs the same steps after it (`sub_82A9F050`, `sub_82AA3F10`, `sub_82A9F6A0`, the save
+  states at +0x78 and `sub_82AA56C8`).
+- **Menus.** The controller-to-seat table (`0x832B1CC0`) gives Players 3 and 4's controllers seats 2 and 3; the seat's
+  controller lookups (`sub_82B068C8`, `sub_82B06900`) answer for them. The menus ask for "controller 1" and for their own
+  seat (code 15, the seats' +0x28; `sub_82BCD1E0`, `sub_82BCD2D8`): when Player 3 or 4's Start or Back opened the menu,
+  both stand for that player.
+- **Interaction.** An interaction component keeps a flag per player at +0x51 (two bytes) set by its range check
+  (`sub_82A1A9D0`) from the all-heroes list (`sub_829927E8`, two entries) and read by its use and press checks
+  (`sub_82A0EA78`, `sub_82A0EB48`, which stores the user's player at +0x28). When neither Player 1 nor 2 is in range, the
+  range check runs again with Players 3 and 4's heroes in the list; the component's flags then stand for them and the
+  other checks run with the same pair.
+- **Experience.** The pickups' attract step gives what it took in to every living hero of the all-heroes list (the stat
+  change at `0x829819C0`, stat 11); with Player 1's (or else Player 2's) award, Players 3 and 4 alive get the same.
+- **Panels.** The game's HUD has two panels; Players 3 and 4's are drawn by the runtime over the game
+  (`playerpanels`, the Toy Box overlay), from the step's state each frame.
+- **Leash.** Swap Force draws no ring under Players 1 and 2, so Players 3 and 4 get none either. The camera follows
+  Players 1 and 2 (its target list was not found), so Players 3 and 4 are held near Player 1 instead; not for 2 s after
+  a spawn (the hero is still at the origin) nor while the game holds a hero (+0x478 above 0: cutscenes, some flying
+  states).
+
+## Not done
+- **The camera** frames Players 1 and 2 only; the leash keeps Players 3 and 4 close instead.
+- **Gold**: each player has their own counter, loaded from and saved to their figure; whether a coin one player takes
+  goes to the others was not seen (no coin reached in a scripted run) [?].
+- **The link line** joins Players 1 and 2 only.
+- Not checked: a Skylander knocked out (the damage path was not reached; setting health to 0 does not knock a hero
+  out), the rest of the first level past its first area, carried items, difficulty, a real Battle Mode or Swap Zone
+  with four controllers.
+- Online: local players only.

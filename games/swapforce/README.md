@@ -23,6 +23,7 @@ derived data `private/swapforce/`. The engine's hooks are in `engines/alchemy/`.
 | [docs/boot.md](docs/boot.md) | what broke on the way to the title and to a level |
 | [docs/research.md](docs/research.md) | public research and its confidence |
 | [docs/parity.md](docs/parity.md) | feature parity against SSA |
+| [docs/players.md](docs/players.md) | Players 3 and 4 (`[swapforce] four_players`) |
 | [docs/100.md](docs/100.md) | what "100 %" means and what is left |
 | [docs/playtest.md](docs/playtest.md) | the human playtest checklist |
 | [docs/art.md](docs/art.md) | the pictures on the disc |

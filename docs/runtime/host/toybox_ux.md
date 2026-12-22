@@ -568,9 +568,13 @@ seat (Edit stats: by 10), **View** hold = wheel, **View + Y** = Toy Box.
   device used.
 - Scripts: `ARKEYAN_TOYBOX_SCRIPT`'s `pad2=` presses the other player's pad as `pad=` presses the first gamepad.
 - **Players 3 and 4** (a game whose adapter says it takes four, `game::Adapter::LocalPlayers`: Spyro's Adventure with
-  `[ssa] four_players`): two more seats like Player 2's, after it ("needs a 3rd controller" while there is none).
+  `[ssa] four_players`, Swap Force with `[swapforce] four_players`): two more seats like Player 2's, after it ("needs a 3rd controller" while there is none).
   Their own gamepads open and drive the Toy Box and the wheel on their seat, as Player 2's does, and the game asking
   them for a figure opens it on their seat.
+- **Players 3 and 4's panels** (`host/player_panels.h`): a game without panels of its own for them (Swap Force) sets
+  each one's state (hidden, "Press A to join", waiting for a figure, playing with name and health) every frame; the
+  overlay draws them over the game while the Toy Box is closed, Player 3's at the top left and Player 4's at the top
+  right (under the FPS counter), with a green or yellow strip ([players.md](../../../games/swapforce/docs/players.md)).
 
 ### Navigation (2026-11-02, the owner's Xbox-style spec)
 
