@@ -918,6 +918,10 @@ target_include_directories(ArkeyanRingRegistersTest PRIVATE .)
 add_executable(ArkeyanRingCursorTest d3d/ring_cursor_test.cpp)
 target_include_directories(ArkeyanRingCursorTest PRIVATE .)
 
+# A figure with every upgrade in Spyro's Adventure (games/ssa/upgrades.h; no game data): ./ArkeyanSsaUpgradesTest
+add_executable(ArkeyanSsaUpgradesTest ${CMAKE_SOURCE_DIR}/games/ssa/upgrades_test.cpp)
+arkeyan_add_tests(ArkeyanSsaUpgradesTest)
+
 # The pointer in Spyro's Adventure's menus (games/ssa/menu_pointer.h; no game data): ./ArkeyanSsaMenuTest
 add_executable(ArkeyanSsaMenuTest ${CMAKE_SOURCE_DIR}/games/ssa/menu_pointer_test.cpp ${CMAKE_SOURCE_DIR}/games/ssa/menu_pointer.cpp)
 
