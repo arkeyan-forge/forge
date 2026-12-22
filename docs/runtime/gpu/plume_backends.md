@@ -7,7 +7,8 @@ Code: [`gpu/gpu.cpp`](../../../runtime/gpu/gpu.cpp), `gpu/draw.cpp`, `thirdparty
 [`patches/plume_queue_order.patch`](../../../patches/plume_queue_order.patch) (59),
 [`patches/plume_vulkan_strict.patch`](../../../patches/plume_vulkan_strict.patch) (strict Vulkan drivers, below),
 [`patches/plume_swapchain_result.patch`](../../../patches/plume_swapchain_result.patch) (the swap chain's last result, below),
-[`patches/plume_d3d12_blend.patch`](../../../patches/plume_d3d12_blend.patch) (D3D12's per-target blend, below).
+[`patches/plume_d3d12_blend.patch`](../../../patches/plume_d3d12_blend.patch) (D3D12's per-target blend, below),
+[`patches/plume_metal_errors.patch`](../../../patches/plume_metal_errors.patch) (Metal's command buffer errors, below).
 Class **[Xbox]** (host side; nothing here is game-specific).
 
 ## Backends
@@ -150,6 +151,21 @@ took 1 or 3 refreshes, a visible stutter at 60 FPS. The same patch adds `setMini
 `gpu::presentmode::MinimumPresentSeconds` asks for one frame time less half a millisecond (16.17 ms at 60), so no frame
 leaves after one refresh. The log line ends with `, each frame held for its refreshes`. Not measured on a real display
 yet (offscreen has no swap chain); the `[perf] display` line on the owner's Mac is the check.
+
+### `plume_metal_errors.patch`, and a display that shows nothing (macOS) [?] (2026-12-22, issue #725)
+A Mac's picture froze, then macOS ended the session, while Swap Force ran on at 30 FPS: the presents succeeded, the
+display showed none of the frames, and the log said neither. The cause is not known; two lines now say it. Neither has
+been compiled or run on a Mac yet (written on Windows); the decision is tested in `ArkeyanPresentModeTest`.
+- `[gpu] no frame shown on the display for 5 s, though the presents succeed: window 3840x2160, display 120 Hz, each frame
+  held 32.8 ms, overlay (Toy Box or menu) 3840x2160` (`WatchFramesShown` in `gpu.cpp`, the rule in
+  `gpu::presentmode::ShownWatch`): once per incident, armed again by the next frame shown. It counts from Metal's
+  presented handlers and only after a first frame was counted. Not counted: a window that is hidden, minimised or
+  covered (SDL's flags), sleeping displays (`NSWorkspace`'s notifications: asking the window server could hang with it),
+  and any 2 s without a present (paused, loading). Metal only: D3D12's statistics were not checked for this.
+- `[gpu] Metal: "Present Command Buffer" failed with error 2: <Metal's text>`, once per error code. The patch reads the
+  status in the completed handlers that were already there: the presents and the command lists with a fence (every one
+  the runtime submits). The small acquire and wait buffers have no handler and are not read.
+Applied after the seven above.
 
 ## When D3D12 shows nothing: Vulkan instead [?] (2026-11-11, issue #27)
 A Windows player's Trap Team played its sound on a black screen in D3D12 (the 0.9.5 default) and worked in Vulkan (GPU and
