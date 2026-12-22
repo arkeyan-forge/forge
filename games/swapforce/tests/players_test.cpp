@@ -48,6 +48,8 @@ int main()
     Check(ModeTakesFour(ModeStory), "Story mode takes four");
     Check(!ModeTakesFour(8) && !ModeTakesFour(1024) && !ModeTakesFour(2048) && !ModeTakesFour(0),
         "Battle Mode, Swap Zones, lock puzzles and no mode stay two");
+    Check(!Settled(10.5, 10.0) && Settled(11.0, 10.0),
+        "a figure is claimed once its tags settle (a swapper's second half)");
     Check(FreeExtra(false, false) == 0 && FreeExtra(true, false) == 1 && FreeExtra(false, true) == 0, "free extra");
     Check(FreeExtra(true, true) == -1, "both extra players play");
 

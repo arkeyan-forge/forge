@@ -16,7 +16,8 @@ only, or tested with a call made by hand.
 - A third or fourth controller presses A while Players 1 and 2 play: the Toy Box opens on that player's seat, driven
   by their controller, and the panel says "Place a Skylander on the portal"; the figure put on comes in as theirs, by
   Player 1 [V] (2026-12-22, Player 3's Whirlwind put through the Toy Box). Closed without a figure, A asks again. B, or no figure within 60 s,
-  cancels the join; lifting the figure drops the player; they can join again [V]. Swappers are allowed [V].
+  cancels the join; lifting the figure drops the player; they can join again [V]. Swappers are allowed, with their panel showing the swapper's name [V] (2026-12-22: Players 1
+  to 3 on swappers, Player 4 on a figure, all through the Toy Box).
 - Each player's own Skylander loads, plays and is written back to its figure: its experience and gold load into the
   player's own counters, and the figure is saved as Players 1 and 2's are [V] (the portal writes slot 2).
 - A level change drops Players 3 and 4 with the others and spawns them again at the next level's start [V].
@@ -46,6 +47,17 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   (`sub_82A755D0`), places it at Player 1's spot through the hero's position setter (vtable +0x78) and ends the
   placement (`sub_82A83278`). Spawning at Player 1's spot directly, or placing it with rotation (+0x7C), left the hero
   undrawn. The handle is kept here; the game's per-player lookups (controller, heroes, name) answer for 2 and 3.
+- **Swappers.** A swapper's halves come one tag at a time, and the game pairs them (`sub_82A9EBB8`, inside the tag
+  change `sub_82AA5608`) from the portal's tags that are in no listed entry, only while the list holds fewer than two
+  entries. While a join waits, the other players' entries are taken out of the list and their tags out of the tag list
+  with them: with the tags left in, the game paired Player 1's halves again into an entry of nobody's, its check of
+  each entry's toys (`sub_82A97480`) then took Player 1's entry from them, and the game said Player 1 had too many
+  Skylanders. The figure is claimed once no tag changed for 1 s (`ClaimSettle`), so both halves are in its entry. A
+  swapper's entry is named "Shapeshifter": its panel takes the name from the halves' toy types (tag +8, +0xC).
+- **Memory.** Players 3 and 4's character sounds go to MP_SOUND (heap 0x33, 3.5 MB; Players 1 and 2 have sound heaps of
+  their own); three swappers and a figure ran it out (the game's green out-of-memory screen). With four players it is
+  made 3.5 MB larger, and so is the main pool it comes from (`sub_82B0AA30` sets its 170 MB): the console's system
+  reserve is free here.
 - **Counters.** The game state holds four per-player counter blocks and fills two; Players 3 and 4 get zeroed blocks of
   their own (0x3E0 bytes) at their spawn.
 - **Figures.** A figure's update (`sub_82AA67B0`) loads its stats and asks for its saves only when its player (+0x618)

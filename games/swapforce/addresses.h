@@ -275,6 +275,7 @@ namespace game
 #define GAME_HOOK_Players_HeroHeapCheck sub_82B0AB40 // r3: an id checked by range
 #define GAME_HOOK_Players_HeroHeapCheck2 sub_82A8CF20 // r3: an id checked by range
 #define GAME_HOOK_Players_FindAsset sub_82B18998 // (?, key "<heap id>:<name>")
+#define GAME_HOOK_Players_PoolSizes sub_82B0AA30 // sets the memory pools' sizes (MP_SOUND, the main pool...)
 #define GAME_HOOK_Players_MakeHeap sub_82B0E408 // (desc {id, bytes, ...}): makes and names a heap (0x43: MP_HERO1)
 #define GAME_HOOK_Players_HeroHeap sub_82B0D330 // (player): the player's hero heap id, 0x42 or 0x43
 #define GAME_HOOK_Players_PadOfSeat sub_82B068C8 // (seats, seat): the controller of seat 0 or 1, else -1
@@ -287,6 +288,7 @@ namespace game
     constexpr uint32_t PlayersSeatPads = 0x832B1CC0; // seat 0's pad, seat 1's pad, then each pad's seat (-1: none)
     constexpr uint32_t PlayersGameState = 0x83132108; // *(+16): the stats; *(stats +16): per-player blocks [4]
     constexpr uint32_t PlayersHeroBufferSize = 0x830E7C14; // the hero slot's buffer size
+    constexpr uint32_t PoolMainBytes = 0x831258B0; // the pool every heap comes from, 170 MB
     constexpr uint32_t PlayersHalfBufferSizes = 0x832B2D38; // two pairs of half buffer sizes (B 0/1, A 0/1)
     constexpr uint32_t PlayersEmptyName = 0x822340F8; // ""
     constexpr uint32_t PlayersMagicMoment = 0x83131BE0; // state +0x20 (0: idle)

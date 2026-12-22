@@ -26,6 +26,11 @@ namespace sfplayers
     // same size under ids the game leaves to its default heap.
     constexpr uint32_t PlayerTwoHeroHeap = 0x43;
     constexpr uint32_t HeroHeaps[2] = { 0x2C, 0x2D };
+    // Players 3 and 4's character sounds go to MP_SOUND (heap 0x33, 3.5 MB; Players 1 and 2 have sound heaps of their
+    // own): three swappers and a figure ran it out. With four players it gets this much more, and so does the pool it
+    // comes from (the console's system reserve is free here).
+    constexpr uint32_t SoundHeap = 0x33;
+    constexpr uint32_t ExtraSoundBytes = 0x380000;
 
     // The extra player (0: Player 3, 1: Player 4) a spare id belongs to, or -1.
     constexpr int SpareOwner(uint32_t id)
@@ -90,6 +95,10 @@ namespace sfplayers
     constexpr int FreeExtra(bool player3, bool player4) { return !player3 ? 0 : !player4 ? 1 : -1; }
     // A join waits this long for a figure, then lapses.
     constexpr double JoinWait = 60;
+    // The figure is claimed once no tag changed for this long: a swapper's halves come one tag at a time, and the game
+    // pairs them only while the entry they make is nobody's.
+    constexpr double ClaimSettle = 1.0;
+    constexpr bool Settled(double now, double tagChangedAt) { return now - tagChangedAt >= ClaimSettle; }
 
     // A place in the world: x and y across, z up (a hero's at +0x28).
     struct Spot

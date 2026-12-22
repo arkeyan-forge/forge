@@ -7,6 +7,8 @@
 // and 3 from here. At a level change the game drops its players' heroes as player 1 does; at the next level's start
 // they spawn again. Lifting the figure drops the player.
 #include "extra_players.h"
+#include "host/collection/catalogue.h"
+#include "host/collection/collection.h"
 #include "addresses.h"
 #include "game_hooks.h"
 #include "host/input.h"
@@ -76,6 +78,7 @@ namespace
         double askAt = 0;    // the Toy Box is asked for its figure from then (A again: asked again)
         uint32_t entry = 0;  // its portal entry, 0 while waiting for a figure
         std::string name;    // its character
+        std::string shown;   // its panel's name: a swapper's as the Toy Box gives it (its entry says "Shapeshifter")
         bool spawnDue = false;
         uint32_t handle = 0, hero = 0;
         double spawnedAt = 0;
@@ -83,6 +86,8 @@ namespace
         std::string nameMade;
     };
     Extra g_extra[2];
+    uint32_t g_portalStatus = 0; // CPortalStatus, from the tag hooks
+    double g_tagChangedAt = 0;
 
     double Now()
     {
@@ -335,6 +340,51 @@ namespace
         if (h.units != 0)
             g_memory.Write<uint32_t>(h.status + 0x14, h.units);
     }
+    // The pairing finds a swapper's halves among the portal's tags that are in no listed entry: the hidden entries' tags
+    // go out of the tag list with them, or it would pair Players 1 and 2's halves again into an entry of nobody's.
+    struct HiddenTags
+    {
+        uint32_t list = 0, count = 0;
+        std::vector<uint32_t> all;
+    };
+    HiddenTags HideTags(uint32_t status, const Hidden& h)
+    {
+        HiddenTags t;
+        if (h.out.empty())
+            return t;
+        t.list = W(status + 8);
+        t.count = W(t.list + 8);
+        const uint32_t items = W(t.list + 0x14);
+        auto inHidden = [&](uint32_t tag) {
+            for (uint32_t entry : h.out)
+            {
+                const uint32_t tags = W(entry + 0x10), n = tags != 0 ? W(tags + 8) : 0;
+                for (uint32_t k = 0; k < n; k++)
+                    if (W(W(tags + 0x14) + 4 * k) == tag)
+                        return true;
+            }
+            return false;
+        };
+        uint32_t kept = 0;
+        for (uint32_t i = 0; i < t.count && i < 64; i++)
+        {
+            const uint32_t tag = W(items + 4 * i);
+            t.all.push_back(tag);
+            if (!inHidden(tag))
+                g_memory.Write<uint32_t>(items + 4 * kept++, tag);
+        }
+        g_memory.Write<uint32_t>(t.list + 8, kept);
+        return t;
+    }
+    void RestoreTags(const HiddenTags& t)
+    {
+        if (t.list == 0)
+            return;
+        const uint32_t items = W(t.list + 0x14);
+        for (size_t i = 0; i < t.all.size(); i++)
+            g_memory.Write<uint32_t>(items + 4 * uint32_t(i), t.all[i]);
+        g_memory.Write<uint32_t>(t.list + 8, t.count);
+    }
     // Puts the hidden entries back at the end (the game may have added one).
     void Append(PPCContext& ctx, const Hidden& h)
     {
@@ -355,6 +405,24 @@ namespace
         }
     }
 
+    // A swapper entry's name from its two tags' toy types (tag +8: its data, +0xC the type), empty for one figure.
+    std::string SwapperShown(uint32_t entry)
+    {
+        const uint32_t tags = W(entry + 0x10);
+        if (tags == 0 || W(tags + 8) != 2)
+            return {};
+        std::string top, bottom;
+        for (uint32_t k = 0; k < 2; k++)
+        {
+            const uint32_t data = W(W(W(tags + 0x14) + 4 * k) + 8);
+            const collection::Toy* toy =
+                data != 0 ? collection::Catalogue::Get().Find(uint16_t(W(data + 0xC))) : nullptr;
+            if (toy == nullptr)
+                return {};
+            (toy->name.ends_with(" (top)") ? top : bottom) = toy->name;
+        }
+        return top.empty() || bottom.empty() ? std::string() : collection::SwapperName(top, bottom);
+    }
     // A join waiting for its figure takes the first character entry nobody owns.
     void Claim(PPCContext& ctx, uint32_t status)
     {
@@ -375,6 +443,7 @@ namespace
                 CallGuest(c, game::PlayersClaim);
                 x.entry = it;
                 x.name = GuestString(W(it + 8), 63);
+                x.shown = SwapperShown(it);
                 x.spawnDue = true;
                 fprintf(stderr, "[players] Player %d's figure: %s\n", e + 3, x.name.c_str());
                 return;
@@ -398,6 +467,7 @@ namespace
         g_extra[e].entry = 0;
         g_extra[e].spawnDue = false;
         g_extra[e].name.clear();
+        g_extra[e].shown.clear();
     }
 
     Spot SpotAt(uint32_t a)
@@ -478,7 +548,7 @@ namespace
             if (shown && x.hero != 0 && W(x.hero + 0x10C) == x.handle)
             {
                 p.state = playerpanels::State::Playing;
-                p.name = x.name;
+                p.name = x.shown.empty() ? x.name : x.shown;
                 for (char& c : p.name)
                     c = char(std::toupper(static_cast<unsigned char>(c)));
                 p.health = W(x.hero + 0x324);
@@ -571,6 +641,8 @@ namespace
                     x.askAt = now + 0.3; // long enough for the Toy Box to see the prompt go and come back
             }
         }
+        if (g_portalStatus != 0 && inLevel && story && JoinWaiting() && Settled(now, g_tagChangedAt))
+            Claim(ctx, g_portalStatus);
         for (int e = 0; e < 2; e++)
         {
             Extra& x = g_extra[e];
@@ -969,9 +1041,12 @@ PPC_FUNC(GAME_HOOK(Players_TagAdd))
     }
     PPCContext saved = ctx;
     const Hidden h = Hide(ctx.r3.u32, false, JoinWaiting());
+    const HiddenTags tags = HideTags(ctx.r3.u32, h); // the tag's entry may be made by pairing halves
     GAME_IMP(Players_TagAdd)(ctx, base);
+    RestoreTags(tags);
     Append(saved, h);
-    Claim(saved, saved.r3.u32);
+    g_portalStatus = saved.r3.u32;
+    g_tagChangedAt = Now();
 }
 
 PPC_FUNC_IMPL(GAME_IMP(Players_HalfPair));
@@ -984,9 +1059,10 @@ PPC_FUNC(GAME_HOOK(Players_HalfPair))
     }
     PPCContext saved = ctx;
     const Hidden h = Hide(ctx.r3.u32, false, JoinWaiting());
+    const HiddenTags tags = HideTags(ctx.r3.u32, h);
     GAME_IMP(Players_HalfPair)(ctx, base);
+    RestoreTags(tags);
     Append(saved, h);
-    Claim(saved, saved.r3.u32);
 }
 
 // A lifted figure: its player leaves.
@@ -997,6 +1073,7 @@ PPC_FUNC(GAME_HOOK(Players_TagRemove))
     GAME_IMP(Players_TagRemove)(ctx, base);
     if (!sfplayers::FourPlayers())
         return;
+    g_tagChangedAt = Now();
     for (int e = 0; e < 2; e++)
         if (g_extra[e].entry != 0 && !InList(saved.r3.u32, g_extra[e].entry))
             Quit(saved, e, "figure lifted");
@@ -1183,12 +1260,30 @@ namespace
 {
     bool g_heroHeaps = false;
 }
+PPC_FUNC_IMPL(GAME_IMP(Players_PoolSizes));
+PPC_FUNC(GAME_HOOK(Players_PoolSizes))
+{
+    GAME_IMP(Players_PoolSizes)(ctx, base);
+    if (!sfplayers::FourPlayers())
+        return;
+    g_memory.Write<uint32_t>(game::PoolMainBytes, W(game::PoolMainBytes) + ExtraSoundBytes);
+}
+
 PPC_FUNC_IMPL(GAME_IMP(Players_MakeHeap));
 PPC_FUNC(GAME_HOOK(Players_MakeHeap))
 {
     const uint32_t desc = ctx.r3.u32;
+    // The descriptor is the game's: its size is put back once the heap is made.
+    const uint32_t soundBytes = sfplayers::FourPlayers() && W(desc) == SoundHeap ? W(desc + 4) : 0;
+    if (soundBytes != 0)
+        g_memory.Write<uint32_t>(desc + 4, soundBytes + ExtraSoundBytes);
     PPCContext saved = ctx;
     GAME_IMP(Players_MakeHeap)(ctx, base);
+    if (soundBytes != 0)
+    {
+        g_memory.Write<uint32_t>(desc + 4, soundBytes);
+        fprintf(stderr, "[players] sound heap: %u bytes (four players)\n", soundBytes + ExtraSoundBytes);
+    }
     if (!sfplayers::FourPlayers() || g_heroHeaps || W(desc) != PlayerTwoHeroHeap)
         return;
     g_heroHeaps = true;
