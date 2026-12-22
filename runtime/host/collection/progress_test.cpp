@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <image.h>
 #include <map>
 #include <string>
 #include <unistd.h>
@@ -171,6 +172,52 @@ namespace
         CHECK(achievements::Read({ 1, 2, 3 }, 1, true).items.empty());
     }
 
+    // The headers of a default.xex whose title resource is `size` bytes at `address`.
+    Bytes SyntheticXex(uint32_t address, uint32_t size)
+    {
+        Bytes xex;
+        Put32(xex, 0x58455832);
+        for (int i = 0; i < 4; i++)
+            Put32(xex, 0);
+        Put32(xex, 2); // optional headers: the execution info at 0x28, the resource table at 0x40
+        Put32(xex, 0x00040006);
+        Put32(xex, 0x28);
+        Put32(xex, 0x000002FF);
+        Put32(xex, 0x40);
+        for (uint32_t field : { 0u, 0u, 0u, 0x41560001u, 0u, 0u })
+            Put32(xex, field);
+        Put32(xex, 20);
+        for (char c : std::string("41560001"))
+            xex.push_back(uint8_t(c));
+        Put32(xex, address);
+        Put32(xex, size);
+        return xex;
+    }
+
+    // The list from an executable already in memory: the file gives only the headers.
+    void LoadedChecks()
+    {
+        const Bytes xdbf = SyntheticXdbf();
+        constexpr uint32_t Base = 0x82000000, Offset = 0x20;
+        Bytes image(Offset, 0);
+        image.insert(image.end(), xdbf.begin(), xdbf.end());
+        auto read = [&](uint32_t address, uint32_t size) {
+            return achievements::ReadLoaded(SyntheticXex(address, size), image.data(), Base, image.size(), 1, true);
+        };
+        const uint32_t size = uint32_t(xdbf.size());
+        const achievements::List list = read(Base + Offset, size);
+        CHECK(list.titleId == 0x41560001 && list.items.size() == 2 && list.TotalGamerscore() == 75);
+        CHECK(!list.items.empty() && list.items[0].name == "First" && list.items[0].imagePng.size() == 4);
+        // A resource outside the image, and a file with no resource or no headers: no list.
+        CHECK(read(Base + Offset, size + 1).items.empty());
+        CHECK(read(Base - 1, size).items.empty());
+        CHECK(read(0xFFFFFFFF, size).items.empty());
+        Bytes other = SyntheticXex(Base + Offset, size);
+        other[0x44] = 'X';
+        CHECK(achievements::ReadLoaded(other, image.data(), Base, image.size(), 1, true).items.empty());
+        CHECK(achievements::ReadLoaded({}, image.data(), Base, image.size(), 1, true).items.empty());
+    }
+
     // The launcher's cache, from a default.xex of a disc (or nothing: only the empty cases).
     void CacheChecks(const fs::path& scratch, const Bytes& xex)
     {
@@ -266,6 +313,16 @@ namespace
         CHECK(!xex.empty());
         achievements::List english = achievements::Read(xex, 1, true);
         achievements::List french = achievements::Read(xex, 4, false);
+        // The runtime's way, from the image it has loaded: the same list.
+        const Image image = Image::ParseImage(xex.data(), xex.size());
+        const achievements::List loaded =
+            achievements::ReadLoaded(xex, image.data.get(), image.base, image.size, 1, true);
+        CHECK(loaded.titleId == english.titleId &&
+              std::equal(loaded.items.begin(), loaded.items.end(), english.items.begin(), english.items.end(),
+                  [](const auto& a, const auto& b) {
+                      return a.id == b.id && a.name == b.name && a.unlockedDescription == b.unlockedDescription &&
+                             a.gamerscore == b.gamerscore && a.imagePng == b.imagePng;
+                  }));
         size_t hidden =
             std::count_if(english.items.begin(), english.items.end(), [](const auto& item) { return item.hidden; });
         size_t pictures = std::count_if(
@@ -298,6 +355,7 @@ int main(int argc, char** argv)
     fs::create_directories(scratch);
 
     XdbfChecks();
+    LoadedChecks();
     CacheChecks(scratch, {});
     UnlockChecks(scratch);
     PlayTimeChecks(scratch);

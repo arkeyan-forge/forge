@@ -114,8 +114,10 @@ The flags' low three bits are the type; `0x8` means "shown while locked" (a hidd
 The runtime logs `[achievement] user U unlocked achievement N (<name>)`, adds `<id> <unix time>` to `achievements.txt` in the game's data
 folder (`ARKEYAN_SAVE_DIR` in test runs, else `<data>/<Game>/`; written atomically, the first time of an id stays, so a repeat is silent) and
 shows a notice in the Toy Box's toast, in the text language: "Achievement unlocked: <name>" or "Succès débloqué : <name>"
-(the name from the XDBF in the game's text language: en, fr, de, es, it, pt; other languages show English). The list is loaded when first needed
-and logs `[achievement] N achievements, M unlocked (gamerscore X of 1000)`.
+(the name from the XDBF in the game's text language: en, fr, de, es, it, pt; other languages show English). `LoadAchievements`
+(`main.cpp`, right after `LoadXex`) reads the list and the kept unlocks before the title starts, and logs
+`[achievement] N achievements, M unlocked (gamerscore X of 1000)`. It takes the XDBF from the image `LoadXex` decrypted into guest memory:
+decrypting `default.xex` again, at the title's first unlock, froze the game for about 200 ms (#726).
 
 **The enumeration answers from both.** `XamUserCreateAchievementEnumerator(title, user, xuid, detail flags, start, count, buffer size out,
 handle out)` builds `XACHIEVEMENT_DETAILS` (0x24 bytes: id, label*, description*, unachieved*, image id, gamerscore, FILETIME of the

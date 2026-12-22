@@ -21,6 +21,7 @@
 #include "host/toybox.h"
 #include "host/uwp/settings_file.h"
 #include "host/uwp/uwp.h"
+#include "kernel/xam_achievements.h"
 #include "loader.h"
 #include "memory.h"
 #include "platform/platform.h"
@@ -460,7 +461,11 @@ namespace
                 return S_OK;
             }
             g_memory.Reserve();
-            g_module = LoadXex(g_disc.ReadAll("default.xex"));
+            {
+                const std::vector<uint8_t> xex = g_disc.ReadAll("default.xex");
+                g_module = LoadXex(xex);
+                LoadAchievements(xex);
+            }
 
             HostAudioInit();
             // Figures: the publisher's shared collection, with LocalState\figures (older builds) copied into it once;
