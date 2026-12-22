@@ -237,6 +237,9 @@ namespace game
 #define GAME_HOOK_Players_Poll sub_8251FCC8 // the controller manager's poll, once a frame on the game thread
 #define GAME_HOOK_Players_Pad sub_82B06CC0 // (manager, player): the player's controller record, players 0..1
 #define GAME_HOOK_Players_HeroesOf sub_829A0F48 // (sys, list out, player): the player's hero handles, -1: all
+// A figure's update (toy r3, once a frame): its player at +0x618; the part that loads the figure's stats into the
+// player's counters and asks for its saves (state +0x78) runs for players 0..1 only (Players_ToyUpdate replays it).
+#define GAME_HOOK_Players_ToyUpdate sub_82AA67B0
 #define GAME_HOOK_Players_AllHeroes                                                                                    \
     sub_829927E8 // (sys, list out, player or -1): Players 1 and 2's hero objects, 2 entries
 // An interaction component (a character to talk to, a lever) keeps a flag per player at +0x51, two bytes, set by the
@@ -284,6 +287,8 @@ namespace game
     constexpr uint32_t PlayersEmptyName = 0x822340F8; // ""
     constexpr uint32_t PlayersMagicMoment = 0x83131BE0; // state +0x20 (0: idle)
     constexpr uint32_t PlayersCharacterIdOf = 0x82B18A60; // Players_CharacterId
+    constexpr uint32_t ToyLoadStats = 0x82A9F050, ToyLoadMore = 0x82AA3F10, ToyLoadRest = 0x82A9F6A0,
+                       ToySave = 0x82AA56C8; // (toy): the steps of GAME_HOOK_Players_ToyUpdate's player part
     constexpr uint32_t PlayersHeroOf = 0x829B6A88; // (sys, player): the player's hero object
     constexpr uint32_t PlayersSetCharacterFn = 0x829BB940; // Players_SetCharacter
     constexpr uint32_t PlayersRefs = 0x8299C2E0;

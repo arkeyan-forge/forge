@@ -667,6 +667,69 @@ PPC_FUNC(GAME_HOOK(Players_MenuPad))
         ctx.r3.u64 = uint32_t(g_extra[g_menuOwner].pad);
 }
 
+// Players 3 and 4's figures: the part of the figure's update the game keeps for players 0..1 (from 0x82AA68E4), the
+// same steps for players 2 and 3, whose counters are their own blocks (Spawn). It loads the figure's experience and
+// gold into the counters and moves the figure to its save states.
+PPC_FUNC_IMPL(GAME_IMP(Players_ToyUpdate));
+PPC_FUNC(GAME_HOOK(Players_ToyUpdate))
+{
+    const uint32_t toy = ctx.r3.u32;
+    const PPCContext in = ctx;
+    GAME_IMP(Players_ToyUpdate)(ctx, base);
+    const int e = ExtraOfPlayer(W(toy + 0x618));
+    if (e < 0 || !sfplayers::FourPlayers() || !Playing(e))
+        return;
+    auto byte = [&](uint32_t o) { return g_memory.Read<uint8_t>(toy + o); };
+    auto set = [&](uint32_t o, uint8_t v) { g_memory.Write<uint8_t>(toy + o, v); };
+    auto step = [&](uint32_t fn) {
+        PPCContext c = in;
+        c.r3.u64 = toy;
+        CallGuest(c, fn);
+    };
+    const uint32_t player = W(toy + 0x618);
+    if (player != W(toy + 0x34))
+    {
+        set(0x31, 0);
+        set(0x611, 0);
+    }
+    if (player != W(toy + 0x70))
+    {
+        set(0x6D, 0);
+        set(0x611, 0);
+    }
+    if (byte(0x30) != 0 && byte(0x31) == 0)
+        step(game::ToyLoadStats);
+    if (byte(0x6C) != 0 && byte(0x6D) == 0)
+        step(game::ToyLoadMore);
+    if (byte(0x74) != 0 && byte(0x75) == 0)
+        step(game::ToyLoadRest);
+    if (W(toy + 0x78) == 0x11)
+    {
+        g_memory.Write<uint32_t>(toy + 0x620, 0u);
+        // A request flag picks the next state: 0x612 -> 0xD, 0x613 -> 0xF, 0x615 -> 0x10, 0x614 -> 2.
+        constexpr struct
+        {
+            uint32_t flag, state;
+            bool busy;
+        } Requests[] = { { 0x612, 0xD, true }, { 0x613, 0xF, true }, { 0x615, 0x10, true }, { 0x614, 2, false } };
+        bool requested = false;
+        for (const auto& r : Requests)
+            if (!requested && byte(r.flag) != 0)
+            {
+                requested = true;
+                g_memory.Write<uint32_t>(toy + 0x78, r.state);
+                set(r.flag, 0);
+                if (r.busy)
+                    set(0x64D, 1);
+            }
+        if (!requested && byte(0x611) != 0)
+            step(game::ToySave);
+    }
+    const uint32_t state = W(toy + 0x78);
+    if (state != 0xC && state != 0xD && state != 0xF && state != 0x10)
+        set(0x64D, 0);
+}
+
 // Interaction (talking to a character, a lever, a door's key) checks Players 1 and 2 only. When neither is in range, the
 // range check runs again with Players 3 and 4's heroes in their place (Players_AllHeroes); the component's flags then
 // stand for Players 3 and 4, and the checks that read them run with the same pair.
