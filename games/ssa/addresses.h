@@ -100,6 +100,15 @@
 #define GAME_FUNC_Progress_RecordLevel sub_8276D9E0
 #define GAME_HOOK_SaveSlot_Write sub_828538E8
 #define GAME_HOOK_SaveSlot_Read sub_828539F8
+// "Gotta buy them all" (games/ssa/upgrades_achievement.cpp). Upgrade_Buy (character reference r3, upgrade r4 -> 0 when
+// bought) awards it when the upgrade word is 0x1FF or 0x2FF. Progress_FigureArrived (progress r3, character reference
+// r4): a figure's data read, once per arrival. Progress_Owns (progress r3, character reference r4 -> bool): the figure
+// belongs to the save. Achievements_Get (-> the achievements), Achievements_Award (achievements r3, id r4).
+#define GAME_HOOK_Upgrade_Buy sub_8274B040
+#define GAME_HOOK_Progress_FigureArrived sub_8276DFD8
+#define GAME_FUNC_Progress_Owns sub_8276D0D0
+#define GAME_FUNC_Achievements_Get sub_8264B298
+#define GAME_FUNC_Achievements_Award sub_8264B300
 
 // Guest data
 // Cheats (engines/lux/cheats.cpp).
@@ -263,6 +272,9 @@ namespace game
     constexpr uint64_t HostKernelPixelShader = 0; // no such pass
     // Where the pass keeps its contrast threshold in the pixel constants (a float index; the minimum follows): the edge smoothing setting.
     constexpr uint32_t HostKernelThreshold = 0; // no known FXAA pass
+    // "Gotta buy them all" (games/ssa/upgrades_achievement.cpp): the upgrade property's hash (games/ssa/upgrades.h), and
+    // the byte of the achievements the game reads before each award.
+    constexpr uint32_t UpgradesProperty = 0xE6DB5005, AchievementsReady = 40;
     constexpr uint32_t DeviceGlobal = 0x82BB4F94; // holds the device pointer
     // Players 3 and 4 (games/ssa/extra_players.cpp). The portal manager (+52 state, +56 mode: 0 in play, +60 the
     // arrival's step, +36 and +188 Player 2's figure key and id), the figure table (+0 Player 1's figure, +4 Player

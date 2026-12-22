@@ -95,7 +95,7 @@ upgraded in one is upgraded in the others. Giants and later add four bits in the
 | 6-8 | the chosen path's three upgrades (both paths use these bits: bit 1 says which) | 1700, 2200, 3000 |
 | 9 | the Soul Gem's ability | 4000 |
 | a swapper half | packed from bit 2: three basic upgrades 2-4 [V], the chosen path's two 5-6 [V], the Soul Gem 7 [?] | 300, 800, 1000; 1500, 2000; 3500 |
-| 10-11 | Giants: a 2-bit field (limit 3), continued in the extra area (+0x06 bits 6-8); the game clears both on a figure's first use [V]; a collection count in public descriptions [?]. **Not the Wow Pow**: that one is the extra area's +0x06 bit 0 (below) | |
+| 10-11 | a 2-bit field (limit 3). Spyro's Adventure: how many other Skylanders of the figure's element the save knows, written when an owned figure arrives, and turned into a bonus [V] (below). Giants: continued in the extra area (+0x06 bits 6-8); the game clears both on a figure's first use [V]; a collection count in public descriptions [?]. **Not the Wow Pow**: that one is the extra area's +0x06 bit 0 (below) | |
 | 12-15 | not used | |
 | extra +0x06 bit 0 | the Wow Pow (a repose figure's; Giants [V], Swap Force [V]); a Sensei's Sky-Chi power (Imaginators [?]) | 5000 |
 | extra +0x06 bits 1-3 | the path not chosen's three upgrades, which SuperChargers and Imaginators keep when the player changes path ("Change path" in their upgrade tree) [?] | |
@@ -121,6 +121,14 @@ How it was found:
   Upgrades) and in Spyro's Adventure (Back > Skylander Info > Powers); with `0x027F` SSA lists the four basic upgrades,
   **Stun Charge** (the second path's first upgrade) and Spyro's Earth Pound (the Soul Gem); a Series 2 Spyro with
   `0x067F` in Giants shows the second path's upgrade and the Soul Gem bought. Screenshots: `private/proof/` (local).
+- **Bits 10-11 in Spyro's Adventure** [V] (2026-12-22): the game keeps the field in one word with its own order
+  (`sub_82759E28`: bits 0-7 the eight upgrades, 7 the Soul Gem's, 8-9 the path chosen, 1 or 2, and bits 10-11 moved to
+  11-12). `sub_82765BD0` writes 11-12 when an owned figure arrives (`sub_8276DFD8`) and `sub_82765260` applies the
+  bonus. The purchase (`sub_8274B040`) compares the whole word with `0x1FF` or `0x2FF` to award "Gotta buy them all"
+  (achievement 28), so a figure with another Skylander of its element in the save never got it, on a console either.
+  `games/ssa/upgrades_achievement.cpp` looks at bits 0-9 alone (`games/ssa/upgrades.h`, `ArkeyanSsaUpgradesTest`), at a
+  purchase and when a figure arrives: one that is already complete counts too (the Toy Box's and the Collection's
+  included) if the save owns it.
 - **The Wow Pow** [V] (Giants, Series 2 figures, 5000 gold): **the extra area's +0x06 bit 0** (its word 1 bit 16 in
   `Init_Setup.bld`'s numbering), not the upgrade field. Proven by buying it (2026-10-27, isolated run, a Series 2 Spyro
   `16:1801` at level 15 with 60000 gold and every other upgrade, `ARKEYAN_LEVEL=level_hub_2_stage_1`, `ARKEYAN_PRESS=` A every 4 s from 8 to 44 s, `lup:50:2` (Auric's
