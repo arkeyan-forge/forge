@@ -97,6 +97,12 @@ The game's logic is the global level script over a list of player records ('port
   with two players. With four the count stayed above 1 and Player 1 or 2 never came back, panel gone. In the 'check
   value' hook, the 'Minions'.count check right after the 'combat control data'.'game timer' check sees 1 while two or
   three characters are in (`WarpEntryMinions`) [V].
+- **Warps in a row.** The tutorial's first escalator (a ramp that carries a character down) warps a rider who reaches
+  its foot back to its top until no one rides it. With two players the tether moves the other player off and it stops;
+  with four someone always rides, so all four went round for minutes, the camera jumping. A warp the game asks for a
+  player back from one less than 4 s ago (`WarpHeld`) is taken out of 'portal entry control'.'player warp controls'
+  before the 'use macro' of 'Portal - Warp Management' that follows it: the rider stays at the foot, as with two
+  players. The game's own respawns are otherwise unchanged [V].
 - **Prompts** (a chest, a cannon). 'Prompt Internal - Update' goes through 'Minions' near the prompt: it sets the
   placement 'Actor Scratch G1' to one, then 'controller ref' to 'controller 1' for Player 1's character, else
   'controller 2', and reads the button there. The 'set reference' hook (`sub_8227B2F8`; the left path at +0x1C, the

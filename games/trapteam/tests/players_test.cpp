@@ -37,6 +37,7 @@ int main()
               CaptionPlayer("object undefined", 2).empty(),
         "the game's own text for Players 1 and 2, and on other screens");
     Check(JoinPromptPlayers(0) == 0 && JoinPromptPlayers(4) == 4, "no join prompt with none or four");
+    Check(WarpHeld(0) && WarpHeld(3.9) && !WarpHeld(4) && !WarpHeld(-1), "a warp held for 4 s after a return");
     Check(WarpEntryMinions(0) == 0 && WarpEntryMinions(1) == 1 && WarpEntryMinions(3) == 1,
         "a warped player comes back with up to three others in the world");
     Check(

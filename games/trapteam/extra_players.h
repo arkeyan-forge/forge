@@ -28,6 +28,11 @@ namespace trapteam
     // one: the other player's, with two players. With four, that check sees one when two or three are in.
     constexpr uint32_t WarpEntryMinions(uint32_t minions) { return minions > 1 ? 1 : minions; }
 
+    // A warp the game asks for a player back from one less than WarpRest seconds ago is dropped: with four players an
+    // escalator's or the tether's warp otherwise lands them where the next one takes them, over and over.
+    constexpr double WarpRest = 4;
+    constexpr bool WarpHeld(double sinceEntry) { return sinceEntry >= 0 && sinceEntry < WarpRest; }
+
     // Players 3 and 4's panels sit above Players 1 and 2's: a panel and its portrait higher, in HUD units.
     // A panel's anchor (screen point and panel point, a nibble each, 0 to 8 across then down) moved to the top row.
     constexpr uint8_t TopAnchor(uint8_t anchor)

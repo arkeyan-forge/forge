@@ -15,6 +15,8 @@
 #include "portal_prompt.h"
 #include "script_objects.h"
 #include <bit>
+#include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -86,6 +88,19 @@ namespace
     {
         return { std::bit_cast<float>(W(actor + ActorPosition)), std::bit_cast<float>(W(actor + ActorPosition + 4)),
             std::bit_cast<float>(W(actor + ActorPosition + 8)) };
+    }
+
+    // When each player's character last came into the world (a join, a figure swap, a warp's return).
+    uint32_t g_entered[4];
+    std::chrono::steady_clock::time_point g_enteredAt[4];
+    void NoteEntries(uint32_t iface)
+    {
+        for (uint32_t k = 0; k < 4; k++)
+            if (const uint32_t c = Character(Record(iface, k)); c != g_entered[k])
+            {
+                g_entered[k] = c;
+                g_enteredAt[k] = std::chrono::steady_clock::now();
+            }
     }
 
     // Players 3 and 4's characters held to Player 1's (trapteam::Leash).
@@ -192,6 +207,7 @@ namespace
                 static std::once_flag once;
                 std::call_once(once, [] { fprintf(stderr, "[players] the script streams 6 Skylanders\n"); });
             }
+        NoteEntries(iface);
         const uint32_t first = Character(Record(iface, 0));
         for (int extra = 0; extra < 2; extra++)
             if (const uint32_t record = Record(iface, 2 + extra); record != 0)
@@ -445,6 +461,70 @@ namespace
     }
 }
 
+namespace
+{
+    Global g_entryControl("portal entry control");
+
+    // A warp just asked for ('Portal - Warp Player to Location' adds its 'Player Warp Control' to 'portal entry
+    // control'.'player warp controls', then runs 'Portal - Warp Management'): true to drop it (trapteam::WarpHeld).
+    bool DropWarp(uint32_t control)
+    {
+        const uint32_t iface = g_interface.Get(), data = Member(control, "player data");
+        for (uint32_t k = 0; iface != 0 && data != 0 && k < 4; k++)
+        {
+            const uint32_t record = Record(iface, k);
+            if (record == 0 || (Target(data) != record && data != record))
+                continue;
+            const double since =
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - g_enteredAt[k]).count();
+            const bool drop = Character(record) == g_entered[k] && trapteam::WarpHeld(since);
+            if (drop)
+            {
+                static std::once_flag logged;
+                std::call_once(
+                    logged, [] { fprintf(stderr, "[players] a player just back from a warp is not warped again\n"); });
+            }
+            return drop;
+        }
+        return false;
+    }
+
+    // Before 'Portal - Warp Management' runs from a 'use macro': the warps added since the last time, dropped from
+    // 'player warp controls' when DropWarp says so.
+    void PruneWarps(uint32_t op)
+    {
+        static uint32_t seen[1024];
+        static bool manage[1024];
+        const uint32_t slot = (op >> 2) & 1023;
+        if (seen[slot] != op)
+        {
+            const uint32_t path = W(op + 0x1C);
+            seen[slot] = op;
+            manage[slot] = W(path + ListCount) == 1 && NameOf(W(W(path + ListItems))) == "Portal - Warp Management";
+        }
+        if (!manage[slot])
+            return;
+        // shortcut: a control at an address seen before is not checked again; fine while warps are few at a time.
+        static uint32_t known[16];
+        static uint32_t knownAt = 0;
+        const uint32_t storage = W(Member(g_entryControl.Get(), "player warp controls") + SetStorage);
+        const uint32_t items = W(storage + ListItems), n = W(storage + ListCount);
+        uint32_t kept = 0;
+        for (uint32_t i = 0; i < n && i < 64; i++)
+        {
+            const uint32_t control = W(items + 4 * i);
+            const bool fresh = std::find(std::begin(known), std::end(known), control) == std::end(known);
+            if (fresh)
+                known[knownAt++ % 16] = control;
+            if (fresh && DropWarp(control))
+                continue;
+            g_memory.Write<uint32_t>(items + 4 * kept++, control);
+        }
+        if (kept != n && n <= 64)
+            g_memory.Write<uint32_t>(storage + ListCount, kept);
+    }
+}
+
 PPC_FUNC_IMPL(GAME_IMP(Players_ChangeMembership));
 PPC_FUNC(GAME_HOOK(Players_ChangeMembership))
 {
@@ -492,7 +572,10 @@ PPC_FUNC_IMPL(GAME_IMP(Players_UseMacro));
 PPC_FUNC(GAME_HOOK(Players_UseMacro))
 {
     if (trapteam::FourPlayers())
+    {
         JoinStep(ctx.r3.u32);
+        PruneWarps(ctx.r3.u32);
+    }
     GAME_IMP(Players_UseMacro)(ctx, base);
 }
 
