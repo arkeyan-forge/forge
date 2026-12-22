@@ -66,6 +66,8 @@ The game's logic is the global level script over a list of player records ('port
   'controller 1' and 'controller 2' (an 'add to set' op, `sub_82278A58`: the set at +0x1C, the item at +0x24). With
   four players the hook runs that op twice more with 'controller 3' and 'controller 4' (the script's controllers, vtable
   `0x821094C0`, 0x1C bytes each, in a row), so Players 3 and 4 can close the nickname dialog and the other menus.
+  A chest that opens fills its 'Controllers' (the pads whose presses open it, 'Player - Gesture - Start Gesture
+  Manager') the same way with 'controller 1' and 'controller 2': the hook adds 'controller 3' and '4' there too.
 - **Streams.** The engine's stream types (made by `sub_82292CD8`; each has its name at +8 and its slots at +0x24) give
   'character' 4 slots, and the script's 'stream load area - char'.'slots available' says the same. With four players
   a fifth Skylander (a first-time figure's welcome) took Player 1's slot and Player 1's Skylander and panel were loaded
@@ -115,6 +117,9 @@ The game's logic is the global level script over a list of player records ('port
 - **The save links** 'Assign Object to Player' writes for player 0 and for any other player (`#800000a2`, three
   references each): Players 3 and 4 write over Player 2's [?]. They are read only to clear them when that tag is taken
   off; each figure still saves its own progress [V].
+- **Jump pads** throw two characters at a time: with four on a pad, the other two are thrown about 3 s later, once
+  the first two land, and in between the tether may warp Player 2 back down to Player 1 [V]. Where the two comes from
+  is not found (not the 'find subset' of the characters on the pad, nor its 'control').
 - **The link line** ('CoOp connector minion 1' and '2' in 'Camera - Tether - Update') joins Players 1 and 2 only.
 - Not checked: a chest or cannon opened by Player 3 or 4 (no prompt in reach of a scripted run), a respawn after a
   Skylander is knocked out, the rest of the first level (a scripted run does not get

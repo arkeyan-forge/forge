@@ -442,21 +442,44 @@ namespace
         return std::string_view(s, strnlen(s, 16));
     }
 
-    // 'Menu - Draw Menu Page': a page shown for no controller in particular adds 'controller 1' then 'controller 2' to
-    // its 'active controllers'. Returns where that second item is kept, 0 for any other op. Remembered per op.
-    uint32_t SecondController(uint32_t op)
+    // Sets of controllers the game fills with 'controller 1' and 'controller 2' only (an 'add to set' op each):
+    // 'Menu - Draw Menu Page' for a page shown for no controller in particular ('active controllers'), and a chest
+    // that opens ('Controllers', the pads whose presses open it). Returns where the 'controller 2' item is kept, 0
+    // for any other op. Remembered per op.
+    enum class ControllerSet
+    {
+        None,
+        Menu,
+        Chest
+    };
+    ControllerSet SetOf(uint32_t to)
+    {
+        const uint32_t vt = W(to);
+        if (vt != ParameterVtable && vt != VariableVtable)
+            return ControllerSet::None;
+        const std::string_view name = NameAt(to, VariableName);
+        return name == "active controllers" ? ControllerSet::Menu
+               : name == "Controllers"      ? ControllerSet::Chest
+                                            : ControllerSet::None;
+    }
+    uint32_t SecondController(uint32_t op, ControllerSet& kind)
     {
         static uint32_t seen[1024], slot2[1024];
+        static ControllerSet kinds[1024];
         const uint32_t slot = (op >> 2) & 1023;
-        if (seen[slot] == op)
-            return slot2[slot];
-        const uint32_t set = W(op + 0x1C), item = W(op + MembershipPath);
-        const uint32_t to = W(set + ListItems), at = W(item + ListItems);
-        const bool is = W(set + ListCount) == 1 && W(W(to)) == ParameterVtable &&
-                        NameAt(W(to), VariableName) == "active controllers" && W(item + ListCount) == 1 &&
-                        ControllerName(W(at)) == "controller 2";
-        seen[slot] = op;
-        slot2[slot] = is ? at : 0;
+        if (seen[slot] != op)
+        {
+            const uint32_t set = W(op + 0x1C), item = W(op + MembershipPath);
+            const uint32_t to = W(set + ListItems), at = W(item + ListItems);
+            const ControllerSet k =
+                W(set + ListCount) == 1 && W(item + ListCount) == 1 && ControllerName(W(at)) == "controller 2"
+                    ? SetOf(W(to))
+                    : ControllerSet::None;
+            seen[slot] = op;
+            slot2[slot] = k != ControllerSet::None ? at : 0;
+            kinds[slot] = k;
+        }
+        kind = kinds[slot];
         return slot2[slot];
     }
 }
@@ -530,7 +553,8 @@ PPC_FUNC(GAME_HOOK(Players_ChangeMembership))
 {
     const uint32_t op = ctx.r3.u32;
     GAME_IMP(Players_ChangeMembership)(ctx, base);
-    const uint32_t at = trapteam::FourPlayers() ? SecondController(op) : 0;
+    ControllerSet kind = ControllerSet::None;
+    const uint32_t at = trapteam::FourPlayers() ? SecondController(op, kind) : 0;
     if (at == 0)
         return;
     const uint32_t second = W(at);
@@ -544,8 +568,11 @@ PPC_FUNC(GAME_HOOK(Players_ChangeMembership))
         GAME_IMP(Players_ChangeMembership)(ctx, base);
     }
     g_memory.Write<uint32_t>(at, second);
-    static std::once_flag logged;
-    std::call_once(logged, [] { fprintf(stderr, "[players] menus for any player take controllers 3 and 4\n"); });
+    static std::once_flag menus, chests;
+    std::call_once(kind == ControllerSet::Menu ? menus : chests, [kind] {
+        fprintf(stderr, kind == ControllerSet::Menu ? "[players] menus for any player take controllers 3 and 4\n"
+                                                    : "[players] chests open with Players 3 and 4's presses too\n");
+    });
 }
 
 PPC_FUNC_IMPL(GAME_IMP(Players_StreamTypes));
