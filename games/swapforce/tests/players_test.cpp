@@ -1,5 +1,6 @@
 // SFPlayersTest: the rules of Players 3 and 4 in Swap Force (extra_players.h).
 #include "extra_players.h"
+#include <cmath>
 #include <cstdio>
 
 namespace
@@ -46,6 +47,21 @@ int main()
     Check(MayJoin(3, 0, 1, 2, -1), "fourth controller with Player 3 playing");
     Check(FreeExtra(false, false) == 0 && FreeExtra(true, false) == 1 && FreeExtra(false, true) == 0, "free extra");
     Check(FreeExtra(true, true) == -1, "both extra players play");
+
+    bool warped = false;
+    const Spot p1{ 100, 200, 50 };
+    Spot at = Leash(p1, { 300, 200, 50 }, nullptr, warped);
+    Check(!warped && at.x == 300, "within the stop: left alone");
+    const Spot last{ 100 + LeashStop - 10, 200, 50 };
+    at = Leash(p1, { 100 + LeashStop + 30, 200, 60 }, &last, warped);
+    Check(!warped && at.x == last.x && at.z == 60, "walking past the stop: held at its last place");
+    const Spot farLast{ 100 + LeashStop + 50, 200, 50 };
+    at = Leash(p1, { 100 + LeashStop + 20, 200, 50 }, &farLast, warped);
+    Check(!warped && at.x == 100 + LeashStop + 20, "Player 1 walked away: free to come back");
+    at = Leash(p1, { 100 + LeashWarp + 100, 200, 50 }, &last, warped);
+    Check(warped && std::fabs(at.x - (100 + LeashLanding)) < 0.01f && at.y == 200, "too far: put by Player 1");
+    at = Leash(p1, { 120, 200, 50 - LeashWarpHeight - 1 }, &last, warped);
+    Check(warped && at.z > p1.z, "fell below: put by Player 1");
 
     if (g_failures == 0)
         std::printf("SFPlayersTest: all checks passed\n");

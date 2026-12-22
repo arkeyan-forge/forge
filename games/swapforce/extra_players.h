@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -80,4 +81,32 @@ namespace sfplayers
     constexpr int FreeExtra(bool player3, bool player4) { return !player3 ? 0 : !player4 ? 1 : -1; }
     // A join waits this long for a figure, then lapses.
     constexpr double JoinWait = 60;
+
+    // A place in the world: x and y across, z up (a hero's at +0x28).
+    struct Spot
+    {
+        float x = 0, y = 0, z = 0;
+    };
+    // The camera frames Players 1 and 2: Players 3 and 4 are held within this of Player 1, and put back by Player 1
+    // when left farther across or up or down.
+    constexpr float LeashStop = 450, LeashWarp = 750, LeashWarpHeight = 400, LeashLanding = 40;
+    // A hero just spawned stands at the world's origin until the game places it: no leash that long.
+    constexpr double LeashAfterSpawn = 2;
+
+    // Where the hero goes: back by Player 1 (LeashLanding units away, `warped`) when left too far, its last place when
+    // its own move takes it past the stop (Player 1 walking away does not drag it), else where it is.
+    inline Spot Leash(Spot anchor, Spot now, const Spot* last, bool& warped)
+    {
+        const auto away = [&](const Spot& q) { return std::hypot(q.x - anchor.x, q.y - anchor.y); };
+        const float d = away(now);
+        warped = d > LeashWarp || std::fabs(now.z - anchor.z) > LeashWarpHeight;
+        if (warped)
+        {
+            const float k = d > 1 ? LeashLanding / d : 0;
+            return { anchor.x + (now.x - anchor.x) * k, anchor.y + (now.y - anchor.y) * k, anchor.z + 20 };
+        }
+        if (last != nullptr && d > LeashStop && away(*last) < d)
+            return { last->x, last->y, now.z };
+        return now;
+    }
 }

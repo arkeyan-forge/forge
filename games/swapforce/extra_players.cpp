@@ -14,6 +14,7 @@
 #include "memory.h"
 #include "netplay/clock.h"
 #include "thread.h"
+#include <bit>
 #include <cctype>
 #include <chrono>
 #include <cstdio>
@@ -68,6 +69,7 @@ namespace
         std::string name;    // its character
         bool spawnDue = false;
         uint32_t handle = 0, hero = 0;
+        double spawnedAt = 0;
         uint32_t nameBuf = 0, nameWord = 0; // the name as a C string and as the game's interned word
         std::string nameMade;
     };
@@ -247,6 +249,7 @@ namespace
         CallGuest(s, game::PlayersSpawn);
         g_forcing = -1;
         x.hero = s.r3.u32;
+        x.spawnedAt = Now();
         if (x.hero != 0)
         {
             // Then put next to Player 1, as set-character places a swapped-in hero.
@@ -390,6 +393,61 @@ namespace
 
     // Once a frame: a controller's A joins, B or the wait's end cancels a join without a figure, a claimed figure
     // spawns.
+    Spot SpotAt(uint32_t a)
+    {
+        return { std::bit_cast<float>(W(a)), std::bit_cast<float>(W(a + 4)), std::bit_cast<float>(W(a + 8)) };
+    }
+    // Players 3 and 4's heroes kept in the camera's frame, which follows Players 1 and 2 (extra_players.h's Leash).
+    void HoldNear(PPCContext& ctx)
+    {
+        static uint32_t buffer = 0;
+        static Spot last[2];
+        static uint32_t known[2] = {};
+        PPCContext f = ctx;
+        f.r3.u64 = game::PlayersSystem;
+        f.r4.u64 = 0;
+        CallGuest(f, game::PlayersHeroOf);
+        const uint32_t one = f.r3.u32;
+        if (one == 0)
+            return;
+        for (int e = 0; e < 2; e++)
+        {
+            const Extra& x = g_extra[e];
+            // +0x478 above 0: the game holds the hero (its own position setter refuses then).
+            if (x.hero == 0 || W(x.hero + 0x10C) != x.handle || Now() - x.spawnedAt < LeashAfterSpawn ||
+                int32_t(W(x.hero + 0x478)) > 0 || int32_t(W(one + 0x478)) > 0)
+            {
+                known[e] = 0;
+                continue;
+            }
+            const Spot now = SpotAt(x.hero + 0x28);
+            bool warped = false;
+            const Spot to = Leash(SpotAt(one + 0x28), now, known[e] == x.hero ? &last[e] : nullptr, warped);
+            last[e] = to;
+            known[e] = x.hero;
+            static bool warping[2] = {};
+            const bool first = warped && !warping[e];
+            warping[e] = warped;
+            if (to.x == now.x && to.y == now.y && to.z == now.z)
+                continue;
+            if (first)
+            {
+                const Spot a = SpotAt(one + 0x28);
+                fprintf(stderr, "[players] Player %d put back by Player 1 (%.0f across, %.0f up)\n", e + 3,
+                    std::hypot(now.x - a.x, now.y - a.y), now.z - a.z);
+            }
+            if (buffer == 0)
+                buffer = PhysicalAlloc(16, 16, 0xA0000000u);
+            g_memory.Write<uint32_t>(buffer, std::bit_cast<uint32_t>(to.x));
+            g_memory.Write<uint32_t>(buffer + 4, std::bit_cast<uint32_t>(to.y));
+            g_memory.Write<uint32_t>(buffer + 8, std::bit_cast<uint32_t>(to.z));
+            PPCContext t = ctx;
+            t.r3.u64 = x.hero;
+            t.r4.u64 = buffer;
+            CallGuest(t, W(W(x.hero) + 0x78));
+        }
+    }
+
     void Step(PPCContext& ctx)
     {
         static uint16_t last[MaxUsers] = {};
@@ -440,6 +498,8 @@ namespace
                 g_memory.Write<uint32_t>(where[e] + o, f.r3.u32 != 0 ? W(f.r3.u32 + 0x28 + o) : 0u);
             Spawn(ctx, e, f.r3.u32 != 0 ? where[e] : 0, f.r3.u32 != 0 ? where[e] + 12 : 0);
         }
+        if (inLevel && idle)
+            HoldNear(ctx);
     }
 }
 
