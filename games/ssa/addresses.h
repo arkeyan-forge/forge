@@ -118,6 +118,10 @@
 // Continue (sub_826BE078) and the hub ask it too.
 #define GAME_HOOK_ChapterSelect_Refresh sub_8268D9A8
 #define GAME_HOOK_StoryFlag_Get sub_827640B0
+// A level's stats for the chapter select and the loading screen (games/ssa/area_total.cpp; progress r3, level's CRC-32
+// r4 -> stats), read from the level's record. Progress_FindRecord (out r3: record, reference; progress r4, level r5).
+#define GAME_HOOK_Progress_LevelStats sub_827650D0
+#define GAME_FUNC_Progress_FindRecord sub_82764D68
 // Players 3 and 4 (games/ssa/extra_players.cpp, docs/engines/lux/players.md). Portal_Frame (portal manager r3): each
 // frame's portal update and arrival. Portal_ExtraFigure (portal object r3 -> figure id): a figure on the portal that no
 // player holds, 0 when none. Pad_Locks: sets the pad records' lock bytes (game::PadLocks).
@@ -203,6 +207,7 @@ namespace game
 {
     constexpr uint32_t CharacterFlags = 424, CharacterInvulnerable = 0x10; // GAME_HOOK_Character_OnHit
     constexpr uint32_t GoldProperty = 0x47A91D51; // the gold property's hash (AddGold); XP is 0xAF511216
+    constexpr uint32_t AreaTotalProperty = 0xD20ED98B; // a level record's number of areas (Progress_FindRecord)
     constexpr uint32_t GateElement = 40; // a SpyroElementalGate's element CRC
     constexpr uint32_t ElementTable = 0x82AA5A38, ElementCount = 10; // the element CRCs, by a character's element
 

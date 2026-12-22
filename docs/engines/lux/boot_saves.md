@@ -1,6 +1,6 @@
 # Boot, the startup state machine, intro movies, saves
 
-> **Purpose:** how SSA boots (intro movies, the startup state machine) and how it saves · **Status:** current (2026-10-26) · **Tags:** [Lux] [SSA]
+> **Purpose:** how SSA boots (intro movies, the startup state machine) and how it saves · **Status:** current (2026-12-22) · **Tags:** [Lux] [SSA]
 
 Class **[Lux]** structure, **[SSA]** addresses. Detail: [engine_notes.md](engine_notes.md) §3.2, §3.11, §3.15.
 
@@ -29,6 +29,20 @@ startup state hangs in another game suspect an async XAM/XNet call left pending 
   Global exists/save/load `sub_82853BC0` / `CD0` / `DE8`; task switch `sub_8264D488`.
 - Content names: "Skylanders - Global Data", "Skylanders - Slot 1..4" (formatted with `vsprintf`). Files: `GLOBAL.DAT` (196 bytes), `SLOT.DAT`, `SLOT.NFO`. Flags seen: `0x13` = OpenExisting probe of a slot that doesn't exist (-> 3, normal), `0x12` create, then `0x13` reopen.
 - XAPI file calls go through a table at `*(0x82A1E308)`. `XamContentCreateEx`'s 9th argument and `NtCreateFile`'s options are both at **`r1+0x54`** (D12). Saves are time-stamped: XAPI `GetTimeZoneInformation` (`sub_822E4A18`) reads XConfig 3/1-3/7 and 3/12; `FileTimeToSystemTime` calls `RtlTimeToTimeFields`.
+
+## A level's record and its stars [SSA]
+
+The progress keeps one record per level: the best results (time, enemies, no lives lost, areas found) and the goals (area total: property
+`0xD20ED98B`). `SLOT.DAT` holds the results only: the goals come from the disc's level table (`sub_82769990`) at each load [V] (2026-12-22). Chapter Select and
+the loading screen read the record (`sub_827650D0`); the pause menu's Objectives counts the areas the level really holds. The Completion star
+(flag 0x100, `sub_82763990`) needs all four goals.
+
+- **Dragon's Peak** (`Level_046`): the table says 8 areas, the level holds 6, so Chapter Select never showed the star. `games/ssa/area_total.cpp`
+  makes the total 6 before the stats are read (`ArkeyanSsaAreaTotalTest`). An existing save shows the star without a replay; the save is not
+  changed, and a build without the correction reads it as before.
+- **Darklight Crypt** (`Level_036`): the table says 7, the level holds 8: the star can show one area early. Left as on the disc: a correction could
+  take a star away.
+- An area found is saved at once, but the record's count only when the level is finished: a level left early shows the old count in Chapter Select.
 
 ## Online, achievements, profile, region [Lux] [SSA]
 

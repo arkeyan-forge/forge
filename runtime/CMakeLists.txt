@@ -927,6 +927,9 @@ add_executable(ArkeyanSsaPlayerTextTest ${CMAKE_SOURCE_DIR}/games/ssa/player_tex
 add_executable(ArkeyanSsaPlayerRingTest ${CMAKE_SOURCE_DIR}/games/ssa/player_ring_test.cpp ${CMAKE_SOURCE_DIR}/games/ssa/player_ring.cpp)
 # The co-op pull of Players 3 and 4 in Spyro's Adventure (games/ssa/coop_pull.h; no game data): ./ArkeyanSsaCoopPullTest
 add_executable(ArkeyanSsaCoopPullTest ${CMAKE_SOURCE_DIR}/games/ssa/coop_pull_test.cpp)
+# Dragon's Peak's area total in Spyro's Adventure (games/ssa/area_total.h; no game data): ./ArkeyanSsaAreaTotalTest
+add_executable(ArkeyanSsaAreaTotalTest ${CMAKE_SOURCE_DIR}/games/ssa/area_total_test.cpp)
+arkeyan_add_tests(ArkeyanSsaAreaTotalTest)
 # The players' panels toward the corners in Spyro's Adventure (games/ssa/hud_edge.h; no game data): ./ArkeyanSsaHudEdgeTest
 add_executable(ArkeyanSsaHudEdgeTest ${CMAKE_SOURCE_DIR}/games/ssa/hud_edge_test.cpp)
 
