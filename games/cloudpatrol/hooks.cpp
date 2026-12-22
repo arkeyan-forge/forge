@@ -1,10 +1,12 @@
 // Skylanders Cloud Patrol's own side of the Android host (runtime/android_guest/android_game.h): a Unity 4 game.
 #include "android_game.h"
+#include "host/art/etc1.h"
 #include "guest.h"
 #include "jni.h"
 #include "platform/platform.h"
 #include "window.h"
 #include <algorithm>
+#include <atomic>
 #include <string>
 #include <vector>
 
@@ -109,6 +111,27 @@ namespace android::game
             object("android/content/SharedPreferences"));
     }
 
+    // Qonvert(source, destination): each image is { width, height, format, flags, size, data }; 0 is success. Formats
+    // seen: 24, ETC2 RGBA8 into 1, RGBA 8888.
+    ARM_FUNC(Qonvert)
+    {
+        const uint32_t* from = Host<uint32_t>(ctx.r[0]);
+        const uint32_t* to = Host<uint32_t>(ctx.r[1]);
+        std::vector<uint8_t> pixels;
+        if (from[2] == 24 && to[2] == 1 && from[5] != 0)
+            pixels = art::DecodeEtc2(Host<uint8_t>(from[5]), from[4], from[0], from[1], true);
+        if (pixels.empty() || to[5] == 0 || to[4] < pixels.size())
+        {
+            Log("Qonvert from format %u to %u (%ux%u) is not done", from[2], to[2], from[0], from[1]);
+            ctx.r[0] = 1;
+            return;
+        }
+        std::copy(pixels.begin(), pixels.end(), Host<uint8_t>(to[5]));
+        ctx.r[0] = 0;
+    }
+
+    std::atomic<bool> g_sized; // Unity asked for a size of surface: Java answers with surfaceChanged
+
     // What Unity's Java player does once its activity is up (com/unity3d/player/UnityPlayer): the engine's files, then
     // its thread, which draws each frame until the engine says to stop.
     void Started()
@@ -117,6 +140,9 @@ namespace android::game
         // host's sigaction stands for it.
         if (const uint32_t blocking = Export("libmono.so", "GC_end_blocking"); blocking != 0)
             ReplaceFunction(blocking + 0x1A4D, imp_sigaction);
+        // Unity decompresses ETC2 for OpenGL ES 2.0 with Qualcomm's Qonvert, Thumb code: the host decodes instead.
+        if (const uint32_t qonvert = Export("libunity.so", "Qonvert"); qonvert != 0)
+            ReplaceFunction(qonvert, Qonvert);
         // The C# is compiled ahead of time and translated with the libraries: Mono must not make machine code itself.
         if (const uint32_t aotOnly = Export("libmono.so", "mono_jit_set_aot_only"); aotOnly != 0)
             Call(aotOnly, { 1 });
@@ -146,6 +172,12 @@ namespace android::game
         call("UnityPlayer.nativeSetDefaultDisplay(I)V", { 0 }, player);
         call("UnityPlayer.nativeResume()V", {}, player);
         call("UnityPlayer.nativeFocusChanged(Z)V", { 1 }, player);
+        jni::Answer("com/unity3d/player/UnityPlayer.setScreenSize(IIZ)V", [](uint32_t, VarArgs& arguments) -> uint64_t {
+            const uint32_t width = arguments.Word(), height = arguments.Word();
+            Log("Unity asks for a %ux%u surface", width, height);
+            g_sized = true;
+            return 0;
+        });
         PlatformStartThread(16 << 20, [call, player] {
             Current().name = "UnityMain";
             int width = 0, height = 0;
@@ -155,7 +187,8 @@ namespace android::game
             const uint32_t w = uint32_t(width), h = uint32_t(height);
             call("UnityPlayer.nativeResize(IIII)V", { w, h, w, h }, player);
             while (call("UnityPlayer.nativeRender()Z", {}, player) != 0)
-            {}
+                if (g_sized.exchange(false)) // the surface keeps the picture's size, whatever the size asked
+                    call("UnityPlayer.nativeResize(IIII)V", { w, h, w, h }, player);
             Log("Unity stopped drawing");
         });
     }

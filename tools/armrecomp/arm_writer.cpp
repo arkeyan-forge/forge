@@ -1202,7 +1202,10 @@ namespace armrecomp
         // Around a call: the arguments, r4-r11 and the stack pointer go out, the results come back. r4-r11, sp and
         // d8-d15 are the callee's to preserve (IHI 0042, 5.1), so they stay in this function's locals; the context
         // still holds r4-r11 at each call and return, where a garbage collector reads a stopped thread's registers.
-        // A jump hands everything on.
+        // A jump hands everything on. A callee leaves its own sp in the context: a function that calls keeps its sp
+        // in a local even when it never names it (a part of a function cut in two).
+        if (body.find("@O ") != std::string::npos)
+            m_used.set(13);
         std::string out, in, results, all, reload;
         for (uint32_t i = 0; i < 15; i++)
         {

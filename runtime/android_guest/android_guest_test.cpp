@@ -175,6 +175,20 @@ namespace
         CHECK(Call(symbol(third, "from_bytes") + 8, {}) == 5); // a static function, by its address
         CHECK(Call(symbol(third, "with_argument"), { 0, symbol(third, "from_bytes") }) == 7);
         CHECK(Call(symbol(third, "stub_before_argument"), { 0, symbol(third, "from_bytes") }) == 7);
+        CHECK(Call(symbol(third, "split_frame"), { 42 }) == 42);
+        {
+            // Scale by 2, 3, 4, then move by 10, 20, 30; two points 16 bytes apart, their extra word at +12.
+            const float matrix[16] = { 2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 4, 0, 10, 20, 30, 1 };
+            const float points[8] = { 1, 1, 1, 0, 2, 0, -1, 0 };
+            const uint32_t from = AllocateZeroed(32), table = AllocateZeroed(64), to = AllocateZeroed(40);
+            std::copy(points, points + 8, Host<float>(from));
+            std::copy(matrix, matrix + 16, Host<float>(table));
+            Host<uint32_t>(from)[3] = 0x11, Host<uint32_t>(from)[7] = 0x22;
+            Call(symbol(third, "transform_points"), { from, from + 32, from + 12, table, to, 16 });
+            const float* out = Host<float>(to);
+            CHECK(out[0] == 12 && out[1] == 23 && out[2] == 34 && Host<uint32_t>(to)[3] == 0x11);
+            CHECK(out[4] == 14 && out[5] == 20 && out[6] == 26 && Host<uint32_t>(to)[7] == 0x22);
+        }
         CHECK(Call(symbol(third, "with_finally"), { 41 }) == 42);
         CHECK(Call(symbol(third, "pooled_stub"), { 0, symbol(third, "from_bytes") }) == 7);
         const auto greater = [&](double a, double b) {
@@ -722,6 +736,35 @@ namespace
         CHECK(small.size() == 24);
         CHECK(is(small, 3, { 134, 134, 134, 255 }) && is(small, 4, { 125, 125, 125, 255 }));
         CHECK(art::DecodeEtc1(sides, 8, 5, 4).empty()); // two blocks wanted
+        CHECK(art::DecodeEtc2(sides, 8, 4, 4, false) == four); // ETC1 reads the same in ETC2
+    }
+
+    // ETC2's modes ETC1 lacks, and EAC's alpha; expected colours worked out by hand from the format's description.
+    void TestEtc2()
+    {
+        auto is = [](const std::vector<uint8_t>& image, size_t pixel, std::array<uint8_t, 4> color) {
+            return image.size() >= pixel * 4 + 4 && std::equal(color.begin(), color.end(), image.begin() + pixel * 4);
+        };
+        // T: red 31 + 1 leaves 0-31. Colours 13 and 8 of red, distance 6; (0, 0) takes paint 1, the others paint 0.
+        const uint8_t t[8] = { 0xF9, 0x00, 0x80, 0x03, 0, 0, 0, 1 };
+        const auto tees = art::DecodeEtc2(t, 8, 4, 4, false);
+        CHECK(is(tees, 0, { 142, 6, 6, 255 }) && is(tees, 1, { 221, 0, 0, 255 }) && is(tees, 15, { 221, 0, 0, 255 }));
+        // H: green 0 - 4. Black and red 15, distance 23; (0, 0) paint 2, (0, 1) paint 3, the others paint 0.
+        const uint8_t h[8] = { 0x00, 0x04, 0x78, 0x06, 0, 3, 0, 2 };
+        const auto aitches = art::DecodeEtc2(h, 8, 4, 4, false);
+        CHECK(is(aitches, 0, { 255, 23, 23, 255 }) && is(aitches, 4, { 232, 0, 0, 255 }));
+        CHECK(is(aitches, 1, { 23, 23, 23, 255 }));
+        // Planar: blue 0 - 4. Black at the origin, full red across, black down.
+        const uint8_t planar[8] = { 0x00, 0x00, 0x04, 0x7F, 0, 0, 0, 0 };
+        const auto plane = art::DecodeEtc2(planar, 8, 4, 4, false);
+        CHECK(is(plane, 0, { 0, 0, 0, 255 }) && is(plane, 1, { 64, 0, 0, 255 }) && is(plane, 3, { 191, 0, 0, 255 }));
+        CHECK(is(plane, 12, { 0, 0, 0, 255 }));
+        // EAC: base 128, multiplier 1, table 13; (0, 0) index 0, every other 7. Then the T block's colours.
+        uint8_t eac[16] = { 128, 0x1D, 0x1F, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+        std::copy(t, t + 8, eac + 8);
+        const auto both = art::DecodeEtc2(eac, 16, 4, 4, true);
+        CHECK(is(both, 0, { 142, 6, 6, 127 }) && is(both, 1, { 221, 0, 0, 137 }) && is(both, 15, { 221, 0, 0, 137 }));
+        CHECK(art::DecodeEtc2(eac, 8, 4, 4, true).empty()); // a whole block wanted
     }
 
     // A player opened as FMOD opens it: two buffers queued, then one more from each callback.
@@ -857,6 +900,7 @@ int main(int argc, char** argv)
     TestPinch();
     TestKeyboard();
     TestEtc1();
+    TestEtc2();
     TestSound();
     TestNextFrame();
     TestFit();

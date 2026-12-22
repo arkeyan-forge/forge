@@ -47,6 +47,74 @@ with_argument:
     .word 0x00087AF4
     .size with_argument, . - with_argument
 
+    @ A function cut in three by symbols without a size; the middle part calls but never names sp: the callee leaves
+    @ its own sp in the context.
+    .globl split_frame
+    .type split_frame, %function
+split_frame:
+    push {r4, lr}
+    sub sp, sp, #8
+    str r0, [sp, #4]
+    .globl split_middle
+    .type split_middle, %function
+split_middle:
+    bl deep_stack
+    mov r1, r0
+    .globl split_tail
+    .type split_tail, %function
+split_tail:
+    ldr r0, [sp, #4]
+    add sp, sp, #8
+    pop {r4, pc}
+
+    .globl deep_stack
+    .type deep_stack, %function
+deep_stack:
+    push {r4, lr}
+    sub sp, sp, #16
+    mov r0, #7
+    bl leaf_seven
+    add sp, sp, #16
+    pop {r4, pc}
+    .size deep_stack, . - deep_stack
+
+    .globl leaf_seven
+    .type leaf_seven, %function
+leaf_seven:
+    mov r0, #7
+    bx lr
+    .size leaf_seven, . - leaf_seven
+
+    @ Points through a 4x4 matrix with NEON, as a hand-written engine loop does: transform_points(from, end, extra,
+    @ matrix, to, stride) writes x, y, z of each, then the extra word.
+    .globl transform_points
+    .type transform_points, %function
+transform_points:
+    mov ip, sp
+    vpush {d8-d15}
+    push {r4-r6}
+    vldmia r3!, {d24-d31}
+    mov r6, #12
+    ldr r3, [ip]
+    ldr r4, [ip, #4]
+    vorr q0, q15, q15
+1:  vld1.32 {d6-d7}, [r0], r4
+    vmla.f32 q0, q12, d6[0]
+    vmul.f32 q1, q13, d6[1]
+    vmul.f32 q2, q14, d7[0]
+    vadd.f32 q0, q0, q1
+    vld1.32 {d9}, [r2], r4
+    vadd.f32 q0, q0, q2
+    cmp r0, r1
+    vst1.32 {d0-d1}, [r3], r6
+    vorr q0, q15, q15
+    vst1.32 {d9[0]}, [r3]!
+    bcc 1b
+    pop {r4-r6}
+    vpop {d8-d15}
+    bx lr
+    .size transform_points, . - transform_points
+
     @ The same stub, its symbol ending before its argument, as Mono's trampolines are.
     .globl stub_before_argument
     .type stub_before_argument, %function
