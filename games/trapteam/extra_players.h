@@ -65,4 +65,12 @@ namespace trapteam
             return { last->x, now.y, last->z };
         return now;
     }
+
+    // The colour of player `index`'s marker (0 to 3) as the script stores it (0xBBGGRRAA): the game's blue and red for
+    // Players 1 and 2, green and yellow for 3 and 4 (as Spyro's Adventure's rings).
+    constexpr uint32_t MarkerColour(uint32_t index)
+    {
+        constexpr uint32_t colours[4] = { 0xFF9500FF, 0x3C46FFFF, 0x3CC828FF, 0x00D2FFFF };
+        return index < 4 ? colours[index] : 0;
+    }
 }

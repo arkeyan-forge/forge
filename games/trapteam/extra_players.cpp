@@ -5,10 +5,14 @@
 // and the game lets pads 3 and 4 join like Player 2. The portal takes as many characters as players playing, capped by
 // the mode's 'max minion tags' (2 in the story): the step raises that 2 to 4.
 #include "extra_players.h"
+#include "d3d/place_swap.h"
 #include "game_hooks.h"
+#include "host/glyph_draw.h"
 #include "host/settings.h"
+#include "marker_digits.h"
 #include "memory.h"
 #include "netplay/clock.h"
+#include "portal_prompt.h"
 #include "script_objects.h"
 #include <bit>
 #include <cmath>
@@ -24,6 +28,10 @@ bool trapteam::FourPlayers() { return ::FourPlayers() && !netplay::Enabled(); }
 
 namespace
 {
+    uint32_t g_markerFor = 0; // 2 or 3: the 'player num' whose marker is being made as Player 1's or Player 2's
+    // Players 3 and 4's marker numbers: after their colour, the macro spawns the marker, its glow, then its number.
+    uint32_t g_markerSpawns = 0, g_markerSpawnFor = 0;
+    uint32_t g_numberActor[2] = {};
     using namespace trapteam::script;
     constexpr std::string_view PlayerRecord = "Portal - Player Data";
 
@@ -72,7 +80,7 @@ namespace
 
     // A player's character: 'minion data'.'minion', a placement whose object is at +0x1C; its place at +0x3C.
     constexpr uint32_t ActorPosition = 0x3C;
-    uint32_t Character(uint32_t record) { return W(Member(Member(record, "minion data"), "minion") + 0x1C); }
+    uint32_t Character(uint32_t record) { return W(Member(Target(Member(record, "minion data")), "minion") + 0x1C); }
 
     trapteam::Spot At(uint32_t actor)
     {
@@ -105,8 +113,68 @@ namespace
     }
 
     // Each frame: the mode's cap of 2 characters becomes 4; Players 3 and 4's panels.
+    // The marker picture with a 3 and a 4 in place of its 1 and 2 (marker_digits.h). The game keeps it upside down.
+    bool RepaintMarker(std::vector<uint32_t>& rgba, uint32_t width, uint32_t height)
+    {
+        const auto numbers = trapteam::markers::Numbers(rgba, width, height);
+        if (!numbers || !glyphs::draw::FontLoaded())
+            return false;
+        // The 1's quad shows a cell half as wide as it is tall: the 3 gets that much, no more.
+        const trapteam::markers::Box boxes[2] = { trapteam::markers::Widened(
+                                                      numbers->first, numbers->first.height / 2, width),
+            trapteam::markers::Widened(numbers->second, numbers->second.height / 2, width) };
+        for (uint32_t k = 0; k < 2; k++)
+        {
+            const trapteam::markers::Box& box = boxes[k];
+            std::vector<float> coverage = glyphs::draw::TextCoverage(box.width, box.height, k == 0 ? "3" : "4",
+                float(box.width) / 2.0f, float(box.height) / 2.0f, float(box.width), float(box.height));
+            for (uint32_t y = 0; y < box.height / 2; y++)
+                std::swap_ranges(coverage.begin() + y * box.width, coverage.begin() + (y + 1) * box.width,
+                    coverage.begin() + (box.height - 1 - y) * box.width);
+            trapteam::markers::Paint(rgba, width, height, box, coverage, 3);
+        }
+        fprintf(stderr, "[players] marker numbers 3 and 4 drawn (%ux%u at %u,%u and %ux%u at %u,%u)\n", boxes[0].width,
+            boxes[0].height, boxes[0].x, boxes[0].y, boxes[1].width, boxes[1].height, boxes[1].x, boxes[1].y);
+        return true;
+    }
+
+    // Where Players 3 and 4's marker numbers stand (the actor's place, +0x3C, three floats), for the renderer.
+    constexpr uint32_t ActorVtable = 0x820F0430, ActorPlace = 0x3C;
+    void MarkerPlaces()
+    {
+        static bool ruled = false;
+        if (!ruled)
+        {
+            // The marker's parts are drawn with their place in vertex shader constant 4; the number stands 1.2 from
+            // it. Close enough to keep another player's marker, a body away, out.
+            d3d::placeswap::SetRule(
+                { .positionConstant = 4, .radius = 1.6f, .maxSize = 128, .repaint = RepaintMarker });
+            ruled = true;
+        }
+        float places[2][3];
+        uint32_t count = 0;
+        const uint32_t iface = g_interface.Get(), playing = iface != 0 ? Member(iface, "players playing") : 0;
+        for (uint32_t k = 0; k < 2; k++)
+        {
+            bool in = false;
+            for (uint32_t i = 0; i < 4 && playing != 0; i++)
+                in |= Item(playing, i) != 0 && Item(playing, i) == Record(iface, 2 + k);
+            if (!in || g_numberActor[k] == 0 || W(g_numberActor[k]) != ActorVtable)
+            {
+                g_numberActor[k] = in ? g_numberActor[k] : 0;
+                continue;
+            }
+            for (uint32_t c = 0; c < 3; c++)
+                places[count][c] = g_memory.Read<float>(g_numberActor[k] + ActorPlace + 4 * c);
+            count++;
+        }
+        d3d::placeswap::SetPlaces(places, count);
+    }
+
     void Step()
     {
+        trapteam::PortalCaption();
+        MarkerPlaces();
         const uint32_t iface = g_interface.Get();
         if (iface == 0)
             return;
@@ -217,6 +285,37 @@ namespace
         g_joinCheck = kind[slot] == 1 ? 1 : kind[slot] == 2 && g_joinCheck == 1 ? 2 : 0;
     }
 
+    // The script's program counter, which a check that fails moves past its branch, and the value the last check
+    // read ('check value' sub_82285C88).
+    constexpr uint32_t ScriptPc = 0x8284E2F4, ScriptCheckedNumber = 0x8284DFC0;
+    constexpr uint32_t CheckValueVtable = 0x8210B9D8;
+
+    // 'Minion - Create Player Marker' picks its marker by 'player num': 1 for its check against 0 (Player 1's), 2 for
+    // the next against 1 (Player 2's), else 0.
+    int MarkerCheck(uint32_t op)
+    {
+        static uint32_t first = 0, second = 0;
+        if (op == first || op == second)
+            return op == first ? 1 : 2;
+        const uint32_t path = W(op + 0x1C);
+        if (W(path) != PathVtable || W(path + ListCount) != 1)
+            return 0;
+        const uint32_t item = W(W(path + ListItems));
+        if (first == 0 && W(item) == ParameterVtable && NameAt(item, VariableName) == "player num" &&
+            NameOf(W(item + ParameterMacro)) == "Minion - Create Player Marker")
+            return first = op, 1;
+        if (first != 0 && item == first && W(item) == CheckValueVtable)
+            return second = op, 2;
+        return 0;
+    }
+
+    // The marker's colour set in 'Minion - Create Player Marker' ('C_Scratch 1').
+    bool MarkerColourSet(uint32_t op)
+    {
+        const uint32_t path = W(op + 0x1C);
+        return W(path) == PathVtable && W(path + ListCount) == 1 && NameOf(W(W(path + ListItems))) == "C_Scratch 1";
+    }
+
     // A check of 'portal player interface'.'players playing'.count: where that count is kept, else 0.
     uint32_t PlayingCountCheck(uint32_t op)
     {
@@ -243,6 +342,19 @@ PPC_FUNC(GAME_HOOK(Players_CheckValue))
             g_memory.Write<uint32_t>(count, playing);
             return;
         }
+    if (const int check = trapteam::FourPlayers() ? MarkerCheck(ctx.r3.u32) : 0; check != 0)
+    {
+        // Players 3 and 4 ('player num' 2 and 3) match neither check: the check that would have been theirs is made to
+        // pass, so Player 3's marker is made as Player 1's and Player 4's as Player 2's, in a colour of their own.
+        const uint32_t pc = W(ScriptPc);
+        GAME_IMP(Players_CheckValue)(ctx, base);
+        const uint32_t player = W(ScriptCheckedNumber);
+        if (check == 1)
+            g_markerFor = player == 2 || player == 3 ? player : 0;
+        if (W(ScriptPc) != pc && g_markerFor == uint32_t(check + 1))
+            g_memory.Write<uint32_t>(ScriptPc, pc);
+        return;
+    }
     uint32_t numbers[2] = {}, saved[2] = {};
     const uint32_t iface = trapteam::FourPlayers() && HudCheck(ctx.r3.u32) ? g_interface.Get() : 0;
     for (uint32_t extra = 0; iface != 0 && extra < 2; extra++)
@@ -392,6 +504,16 @@ PPC_FUNC(GAME_HOOK(Players_SetValue))
 {
     const uint32_t op = ctx.r3.u32;
     GAME_IMP(Players_SetValue)(ctx, base);
+    if (g_markerFor != 0 && MarkerColourSet(op))
+    {
+        const uint32_t colour = W(W(op + 0x1C)) == PathVtable ? W(W(W(op + 0x1C) + ListItems)) : 0;
+        for (uint32_t k = 0; colour != 0 && k < 16; k++)
+            if (const uint32_t v = W(colour + 4 * k); v == trapteam::MarkerColour(0) || v == trapteam::MarkerColour(1))
+                g_memory.Write<uint32_t>(colour + 4 * k, trapteam::MarkerColour(g_markerFor));
+        g_markerSpawnFor = g_markerFor;
+        g_markerSpawns = 0;
+        g_markerFor = 0;
+    }
     if (!trapteam::FourPlayers() || !PromptSet(op))
         return;
     // The game puts the prompt where Player 2's panel is; with Players 1 and 2 playing, it goes where the next
@@ -405,5 +527,18 @@ PPC_FUNC(GAME_HOOK(Players_SetValue))
     {
         g_memory.Write<uint32_t>(sprite + SpriteHeight, g_prompt.bottom);
         g_prompt = {};
+    }
+}
+
+// 'clone' (OpSpawn): the clone made is at +0x1C after it runs.
+PPC_FUNC_IMPL(GAME_IMP(Players_Spawn));
+PPC_FUNC(GAME_HOOK(Players_Spawn))
+{
+    const uint32_t op = ctx.r3.u32;
+    GAME_IMP(Players_Spawn)(ctx, base);
+    if (g_markerSpawnFor != 0 && ++g_markerSpawns == 3)
+    {
+        g_numberActor[g_markerSpawnFor - 2] = W(op + 0x1C);
+        g_markerSpawnFor = 0;
     }
 }

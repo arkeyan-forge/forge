@@ -454,6 +454,9 @@ namespace toybox
         // The game asks for a figure ("Put a Skylander for Player 1", from the prompt), empty: it does not; set by
         // toybox.cpp while the prompt lasts, shown at the top centre over the game.
         std::string prompt;
+        // The game's message for a player it has no art for (ToyboxSetCaption): white lines ('\n' between), then a yellow
+        // one, big at the centre over the game while the Toy Box is closed; both empty: none.
+        std::string caption, captionAccent;
         std::string
             toast; // shown 5 s (6 s for long ones), in the Toy Box and over the game; slides in, fades out (look.h)
         uint64_t toastSince = 0, toastUntil = 0; // shown from, until; then its fade out

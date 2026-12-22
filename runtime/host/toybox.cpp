@@ -59,6 +59,7 @@ namespace
     // ToyboxNotice (any thread) waits here for ToyboxUpdate (main thread).
     std::mutex g_noticeMutex;
     std::pair<std::string, std::string> g_notice;
+    std::pair<std::string, std::string> g_caption; // under g_noticeMutex: ToyboxSetCaption's
     bool g_noticePending;
     struct PendingAchievement
     {
@@ -822,8 +823,8 @@ namespace
         toybox::Model& model = M();
         const auto online = netplay::SessionStatus();
         bool visible = (netplay::SessionEndReason() != netplay::EndReason::None && !netplay::SessionContinues()) ||
-                       model.open || !model.toast.empty() || !model.fps.empty() || gamemenu::Current().debugScreen ||
-                       touch::Current().Shown() ||
+                       model.open || !model.toast.empty() || !model.fps.empty() || !model.caption.empty() ||
+                       gamemenu::Current().debugScreen || touch::Current().Shown() ||
                        (netplay::Online() && (online.peerMenuOpen || online.backInSync || online.waitingForHost ||
                                                  toybox::OnlineBannerShown(online) || toybox::OnlineChipShown(online) ||
                                                  toybox::OnlineSlowChip(online) != netplay::SlowPc::None));
@@ -1387,6 +1388,12 @@ void ToyboxNotice(const char* english, const char* french)
     g_noticePending = true;
 }
 
+void ToyboxSetCaption(std::string_view lines, std::string_view accent)
+{
+    std::lock_guard lock(g_noticeMutex);
+    g_caption = { std::string(lines), std::string(accent) };
+}
+
 void ToyboxAchievement(const std::string& name, uint32_t points, std::vector<uint8_t> png)
 {
     std::lock_guard lock(g_noticeMutex);
@@ -1551,6 +1558,12 @@ void ToyboxUpdate()
     }
     {
         std::lock_guard lock(g_noticeMutex);
+        if (g_caption.first != model.caption || g_caption.second != model.captionAccent)
+        {
+            model.caption = g_caption.first;
+            model.captionAccent = g_caption.second;
+            model.Touch();
+        }
         if (g_noticePending)
         {
             g_noticePending = false;

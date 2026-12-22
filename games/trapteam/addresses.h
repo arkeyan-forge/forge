@@ -169,3 +169,4 @@ namespace game
 #define GAME_HOOK_Players_UseMacro sub_82268AF8
 // The script's 'set value' (OpSetValue's run; the op in r3, the path set at +0x1C): the join prompt's place.
 #define GAME_HOOK_Players_SetValue sub_82284A08
+#define GAME_HOOK_Players_Spawn sub_82270EB0

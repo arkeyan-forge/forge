@@ -2,11 +2,34 @@
 #include "host/portal.h"
 #include "memory.h"
 #include "script_objects.h"
+#include "host/toybox.h"
 #include <cstdio>
 
 namespace
 {
     trapteam::script::Global g_portalUi("portal ui");
+
+}
+
+void trapteam::PortalCaption()
+{
+    using namespace trapteam::script;
+    static std::string_view shown;
+    const uint32_t ui = g_memory.base != nullptr ? g_portalUi.Get() : 0;
+    std::string_view player;
+    if (ui != 0)
+    {
+        const uint32_t state = Target(Member(ui, "cur player state"));
+        player = CaptionPlayer(
+            NameOf(Target(Member(ui, "cur mode"))), state != 0 ? Value(Member(state, "player number")) : ~0u);
+    }
+    if (player == shown)
+        return;
+    shown = player;
+    if (player.empty())
+        ToyboxSetCaption({}, {});
+    else
+        ToyboxSetCaption(std::string(player) + "\nPLACE A SKYLANDER ON THE", "TRAPTANIUM PORTAL");
 }
 
 portalprompt::Prompt trapteam::ReadPortalPrompt()

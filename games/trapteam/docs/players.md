@@ -1,6 +1,6 @@
 # Players 3 and 4 in Trap Team
 
-> **Purpose:** how Trap Team gets two more local players, what works and what is left · **Status:** current (2026-12-21) · **Tags:** [Alchemy] [TrapTeam] [V] [?]
+> **Purpose:** how Trap Team gets two more local players, what works and what is left · **Status:** current (2026-12-22) · **Tags:** [Alchemy] [TrapTeam] [V] [?]
 
 Code: [`games/trapteam/extra_players.cpp`](../extra_players.cpp) (the hooks and the per-frame step),
 [`games/trapteam/extra_players.h`](../extra_players.h) (the rules, checked by `TTPlayersTest`), addresses in
@@ -15,6 +15,8 @@ script or tested by the unit test only.
 - A third and a fourth controller press A: the game's own portal screen asks that player for a Skylander, and the figure
   put on comes into the level as theirs [V]. B on that screen ("Unjoin Game") drops the player, a figure taken off asks
   again, and the player can join again [V].
+- That screen says "PLAYER THREE" or "PLAYER FOUR" on a panel of ours over the game's text, whose 3D models
+  (`3D_Font_Msg_<language>_P1` and `_P2`) exist for Players 1 and 2 only (`PortalCaption`, `ToyboxSetCaption`) [V].
 - Each player's figure is loaded and written back [V] (the game saves per figure: 'portal save control'.'toys').
 - Panels: Player 3's at the top left, laid out as Player 1's, Player 4's at the top right, as Player 2's [V].
 - "Join Game": while Players 1 and 2 play and a controller is free, the game's prompt blinks where the next player's
@@ -28,8 +30,16 @@ script or tested by the unit test only.
   player's own Skylander [V].
 - Gold is shared: the script gives a pickup to every player playing ('Level - Loot - Player Award Loot' loops over
   'players playing'), so Trap Team needs no `share_pickups` [?].
-- Players 3 and 4 are held near Player 1 as the tether holds Players 1 and 2: they stop 80 units away and are put back
-  by Player 1 when left 120 across or 150 up or down [?] (the scripted runs never got that far apart).
+- Players 3 and 4 are held near Player 1 as the tether holds Players 1 and 2: they stop 80 units away [V] and are put
+  back by Player 1 when left 120 across or 150 up or down [?] (walls kept the scripted runs closer than that).
+- The marker at a character's feet: Player 3's is green with a 3, Player 4's yellow with a 4 [V].
+- Chapter Select (pause menu, Player 3's controller) reloads the level, and the four come back together with their
+  panels and markers [V].
+- Talking to characters: the dialogue's speaker is whoever of 'players playing' pressed the button ('Dialogue Internal
+  - Init Dialogue UI'), and closing it takes controllers 3 and 4 (see Menus) [?].
+- Difficulty does not follow the number of players: the script's difficulty ('DifficultyTrackerbot', 'Set Segment
+  Difficulty') never reads 'players playing', so there is nothing to extend [?].
+- The launcher's portal screen shows the seats the game's Toy Box sends, Players 3 and 4's included.
 - The Toy Box gives Players 3 and 4 their seats (the adapter's `LocalPlayers`: 4).
 
 ## How it works
@@ -67,21 +77,28 @@ The game's logic is the global level script over a list of player records ('port
   one to three play (`JoinPromptPlayers`). A macro's body runs after its 'use macro' returns, so the hook tracks the
   order of calls instead of a flag around the call. The prompt's place is set by 'set value' (`sub_82284A08`) on
   'portal ui'.'join prompt'.'prompt': after it, while Players 1 and 2 play, the sprite goes to the top left or top
-  right like the panels.
+  right like the panels. It fades in and out every few seconds, as the game's own does with two players.
+- **Markers.** 'Minion - Create Player Marker' (run for each of 'players playing' when more than one plays) checks
+  'player num' against 0 then 1 and makes `PlayerMarkerP1` (blue) or `PlayermarkerP2` (red), none else. In the 'check
+  value' hook, for 'player num' 2 the first check is made to pass and for 3 the second (the script's program counter,
+  `0x8284E2F4`, put back where the check would have jumped from), so Players 3 and 4 get Player 1's and Player 2's
+  marker. The next 'set value' on 'C_Scratch 1' (the colour) gets green or yellow (`MarkerColour`), and the third
+  'clone' after it (`sub_82270EB0`, the clone at +0x1C) is the number. The marker's parts share one 128x128 picture
+  holding the 1 and the 2; the renderer gives the draws standing within 1.6 of Players 3 and 4's numbers (vertex
+  constant 4, `d3d/place_swap.h`) a copy of it with a 3 and a 4 drawn over the 1 and the 2
+  (`trapteam::markers`, made once from the picture in memory, never shipped) [V].
 - **Tether.** 'Camera - Tether - Update' holds the placements 'Minion - Player 1' and 'Minion - Player 2' together
   ('tether horiz dist' 80, 'tether horiz dist warp' 120, 'warp vert dist ground' 150, as Giants). The step holds
   Players 3 and 4's characters ('minion data'.'minion', the object at +0x1C, its place at +0x3C, three floats, y up) to
-  Player 1's the same way (`trapteam::Leash`).
+  Player 1's the same way (`trapteam::Leash`); 'minion data' is a reference, followed to its 'minion'.
 
 ## Not done
-- **Badges.** The badge at a character's feet is made by 'Minion - Create Player Marker' for 'player num' 0
-  (`PlayerMarkerP1`, blue) or 1 (`PlayermarkerP2`, red), none else: Players 3 and 4 have none. The two are separate
-  models with the number in their art; a 3 and a 4 need models or textures of their own.
-- **The portal screen's text**: "PLAYER ONE" for Player 3 and "PLAYER TWO" for Player 4 (the game's text has "Player
-  1" and "Player 2" only).
+- **The portal screen's text** is ours, in English only: the panel is flat, not the game's 3D lettering.
 - **The save links** 'Assign Object to Player' writes for player 0 and for any other player (`#800000a2`, three
-  references each): Players 3 and 4 write over Player 2's [?]. Each figure still saves its own progress [V].
-- Not checked: a level change and respawn with four players, the rest of the first level, the shared trap for villains,
-  the link line between Players 3 or 4 and the others, difficulty by player count. Doom Challenge: its arena does not
-  start through `ARKEYAN_LEVEL` (the loading screen stays), so it was not reached.
+  references each): Players 3 and 4 write over Player 2's [?]. They are read only to clear them when that tag is taken
+  off; each figure still saves its own progress [V].
+- **The link line** ('CoOp connector minion 1' and '2' in 'Camera - Tether - Update') joins Players 1 and 2 only.
+- Not checked: a respawn after a Skylander is knocked out, the rest of the first level (a scripted run does not get
+  past its first area), the shared trap for villains, carried items. Doom Challenge: its arena does not start through
+  `ARKEYAN_LEVEL` (the loading screen stays), so it was not reached.
 - Online: local players only.

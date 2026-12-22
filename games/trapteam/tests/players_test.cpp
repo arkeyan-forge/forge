@@ -1,5 +1,6 @@
 // Players 3 and 4's rules (extra_players.h): no disc, translated code or window.
 #include "extra_players.h"
+#include "marker_digits.h"
 #include "portal_prompt.h"
 #include <cmath>
 #include <cstdio>
@@ -30,6 +31,11 @@ int main()
     Check(CharacterSlots(4, true) == 6 && CharacterSlots(4, false) == 4, "six Skylanders streamed with four players");
     Check(CharacterSlots(2, true) == 2, "another slot count is left alone");
     Check(JoinPromptPlayers(1) == 1 && JoinPromptPlayers(2) == 1 && JoinPromptPlayers(3) == 1, "join prompt to three");
+    Check(CaptionPlayer("need toy", 2) == "PLAYER THREE" && CaptionPlayer("need toy", 3) == "PLAYER FOUR",
+        "our portal text for Players 3 and 4");
+    Check(CaptionPlayer("need toy", 0).empty() && CaptionPlayer("need toy", 1).empty() &&
+              CaptionPlayer("object undefined", 2).empty(),
+        "the game's own text for Players 1 and 2, and on other screens");
     Check(JoinPromptPlayers(0) == 0 && JoinPromptPlayers(4) == 4, "no join prompt with none or four");
     Check(
         TopAnchor(0x66) == 0x00 && TopAnchor(0x88) == 0x22 && TopAnchor(0x22) == 0x22, "panels go to the top corners");
@@ -59,6 +65,37 @@ int main()
         asked.kind == portalprompt::Kind::Player && asked.player == 3, "'need toy' for player number 2 asks Player 3");
     Check(ClassifyPrompt("world", 0).kind == portalprompt::Kind::None, "no prompt in the world");
     Check(ClassifyPrompt("need toy", ~0u).kind == portalprompt::Kind::None, "no prompt without a player");
+    {
+        // A made-up marker picture: a soft dot, a bracket, a narrow "1" and a wider "2", white.
+        const uint32_t size = 64, white = 0xFFFFFFFF;
+        std::vector<uint32_t> picture(size * size, 0x00FFFFFF);
+        auto fill = [&](uint32_t x0, uint32_t y0, uint32_t w, uint32_t h, uint32_t pixel) {
+            for (uint32_t y = y0; y < y0 + h; y++)
+                for (uint32_t x = x0; x < x0 + w; x++)
+                    picture[y * size + x] = pixel;
+        };
+        fill(2, 2, 16, 16, 0x80808080);
+        fill(2, 40, 2, 10, white);
+        fill(30, 4, 4, 18, white);
+        fill(44, 2, 12, 20, white);
+        const auto numbers = markers::Numbers(picture, size, size);
+        Check(numbers && numbers->first.x == 30 && numbers->first.width == 4 && numbers->second.x == 44 &&
+                  numbers->second.height == 20,
+            "the two numbers are the biggest white shapes, left one first");
+        Check(!markers::Numbers(std::vector<uint32_t>(size * size, 0), size, size), "a picture without numbers");
+        fill(8, 26, 4, 16, white);
+        Check(!markers::Numbers(picture, size, size), "a third shape as big: not the marker picture");
+        Check(markers::Widened({ 30, 4, 4, 18 }, 9, size).x == 28 &&
+                  markers::Widened({ 30, 4, 4, 18 }, 9, size).width == 9,
+            "the 3 is widened about the 1's centre");
+        Check(markers::Widened({ 60, 4, 4, 18 }, 9, size).x == 55, "kept inside the picture");
+        std::vector<uint32_t> painted(size * size, white);
+        markers::Paint(painted, size, size, { 10, 10, 2, 2 }, { 1, 0, 0, 0.5f }, 1);
+        Check(painted[10 * size + 10] == white && painted[10 * size + 11] == 0x00FFFFFF &&
+                  painted[9 * size + 9] == 0x00FFFFFF && painted[13 * size + 13] == white &&
+                  painted[11 * size + 11] >> 24 == 128,
+            "the old number cleared with its edge, the new one drawn");
+    }
     if (failures == 0)
         printf("players: all checks passed\n");
     return failures == 0 ? 0 : 1;
