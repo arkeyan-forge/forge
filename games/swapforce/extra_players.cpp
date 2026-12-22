@@ -12,6 +12,7 @@
 #include "host/input.h"
 #include "host/player_panels.h"
 #include "host/settings.h"
+#include "juice_menu.h"
 #include "memory.h"
 #include "netplay/clock.h"
 #include "thread.h"
@@ -392,8 +393,6 @@ namespace
         g_extra[e].name.clear();
     }
 
-    // Once a frame: a controller's A joins, B or the wait's end cancels a join without a figure, a claimed figure
-    // spawns.
     Spot SpotAt(uint32_t a)
     {
         return { std::bit_cast<float>(W(a)), std::bit_cast<float>(W(a + 4)), std::bit_cast<float>(W(a + 8)) };
@@ -486,6 +485,46 @@ namespace
         }
     }
 
+    // Players 3 and 4's controllers have seats 2 and 3 in the game's controller-to-seat table (Players_PadOfSeat
+    // turns them back into controllers): the game's own Start and Back, the pause menu and the Skylander screen, answer
+    // them for their player.
+    void Seat(int seat0, int seat1)
+    {
+        static int seated[2] = { -1, -1 };
+        for (int e = 0; e < 2; e++)
+        {
+            const int pad = Playing(e) && g_extra[e].pad != seat0 && g_extra[e].pad != seat1 ? g_extra[e].pad : -1;
+            if (seated[e] >= 0 && seated[e] != pad &&
+                int32_t(W(game::PlayersSeatPads + 8 + 4 * uint32_t(seated[e]))) == 2 + e)
+                g_memory.Write<uint32_t>(game::PlayersSeatPads + 8 + 4 * uint32_t(seated[e]), ~0u);
+            seated[e] = pad;
+            if (pad >= 0 && int32_t(W(game::PlayersSeatPads + 8 + 4 * uint32_t(pad))) != 2 + e)
+                g_memory.Write<uint32_t>(game::PlayersSeatPads + 8 + 4 * uint32_t(pad), uint32_t(2 + e));
+        }
+    }
+
+    // The extra player whose Start or Back opened the menu shown (-1: none, or Player 1's or 2's): the menu, given
+    // controller 1 for any controller the game has no seat for, is theirs (Players_MenuSeat, Players_MenuPad).
+    int g_menuOwner = -1;
+    constexpr uint32_t MenuSeatCode = 15; // the seat the menu belongs to (the seats' +0x28)
+    double g_menuAsked = 0;
+
+    void FollowMenu(int pad, uint16_t pressed, double now, int seat0, int seat1)
+    {
+        if ((pressed & (Button::Start | Button::Back)) == 0 || juicemenu::MenuOpen())
+            return;
+        if (pad == seat0 || pad == seat1)
+            g_menuOwner = -1;
+        for (int e = 0; e < 2; e++)
+            if (g_extra[e].pad == pad && Playing(e))
+            {
+                g_menuOwner = e;
+                g_menuAsked = now;
+            }
+    }
+
+    // Once a frame: a controller's A joins, B or the wait's end cancels a join without a figure, a claimed figure
+    // spawns.
     void Step(PPCContext& ctx)
     {
         static uint16_t last[MaxUsers] = {};
@@ -500,6 +539,7 @@ namespace
             const uint16_t buttons = GamepadConnected(pad) ? GetGamepad(packet, pad).buttons : 0;
             const uint16_t pressed = buttons & ~last[pad];
             last[pad] = buttons;
+            FollowMenu(pad, pressed, now, seat0, seat1);
             if ((pressed & Button::A) != 0 && inLevel && idle &&
                 MayJoin(pad, seat0, seat1, g_extra[0].pad, g_extra[1].pad))
             {
@@ -539,6 +579,9 @@ namespace
         if (inLevel && idle)
             HoldNear(ctx);
         ShowPanels(ctx, inLevel && idle, seat0, seat1);
+        Seat(seat0, seat1);
+        if (g_menuOwner >= 0 && !juicemenu::MenuOpen() && now - g_menuAsked > 1.5)
+            g_menuOwner = -1;
     }
 }
 
@@ -575,6 +618,51 @@ PPC_FUNC(GAME_HOOK(Players_HeroesOf))
         g_memory.Write<uint32_t>(list, g_extra[e].handle);
         g_memory.Write<uint32_t>(list + 8, 1u);
     }
+}
+
+// A seat's controller: Players 3 and 4's for seats 2 and 3 (Seat).
+PPC_FUNC_IMPL(GAME_IMP(Players_PadOfSeat));
+PPC_FUNC(GAME_HOOK(Players_PadOfSeat))
+{
+    const int e = ExtraOfPlayer(ctx.r4.u32);
+    if (e >= 0 && sfplayers::FourPlayers() && Playing(e))
+    {
+        ctx.r3.u64 = uint32_t(g_extra[e].pad);
+        return;
+    }
+    GAME_IMP(Players_PadOfSeat)(ctx, base);
+}
+
+// The controller of the seat a menu belongs to (the seats' +0x28): the pause menu opened by Player 3 or 4 is theirs.
+PPC_FUNC_IMPL(GAME_IMP(Players_PadOfMenuSeat));
+PPC_FUNC(GAME_HOOK(Players_PadOfMenuSeat))
+{
+    const int e = ExtraOfPlayer(W(ctx.r3.u32 + 0x28));
+    if (e >= 0 && sfplayers::FourPlayers() && Playing(e))
+    {
+        ctx.r3.u64 = uint32_t(g_extra[e].pad);
+        return;
+    }
+    GAME_IMP(Players_PadOfMenuSeat)(ctx, base);
+}
+
+// A menu Player 3 or 4 opened answers to them: its controller 1 and its own seat stand for their seat and controller.
+PPC_FUNC_IMPL(GAME_IMP(Players_MenuSeat));
+PPC_FUNC(GAME_HOOK(Players_MenuSeat))
+{
+    const uint32_t code = ctx.r3.u32;
+    GAME_IMP(Players_MenuSeat)(ctx, base);
+    if ((code == 1 || code == MenuSeatCode) && g_menuOwner >= 0 && Playing(g_menuOwner))
+        ctx.r3.u64 = uint32_t(2 + g_menuOwner);
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_MenuPad));
+PPC_FUNC(GAME_HOOK(Players_MenuPad))
+{
+    const uint32_t code = ctx.r3.u32;
+    GAME_IMP(Players_MenuPad)(ctx, base);
+    if ((code == 1 || code == MenuSeatCode) && g_menuOwner >= 0 && Playing(g_menuOwner))
+        ctx.r3.u64 = uint32_t(g_extra[g_menuOwner].pad);
 }
 
 // The spawn stores a hero's handle by slot: Players 3 and 4's are kept here.

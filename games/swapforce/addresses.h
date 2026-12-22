@@ -263,6 +263,10 @@ namespace game
 #define GAME_HOOK_Players_FindAsset sub_82B18998 // (?, key "<heap id>:<name>")
 #define GAME_HOOK_Players_MakeHeap sub_82B0E408 // (desc {id, bytes, ...}): makes and names a heap (0x43: MP_HERO1)
 #define GAME_HOOK_Players_HeroHeap sub_82B0D330 // (player): the player's hero heap id, 0x42 or 0x43
+#define GAME_HOOK_Players_PadOfSeat sub_82B068C8 // (seats, seat): the controller of seat 0 or 1, else -1
+#define GAME_HOOK_Players_MenuSeat sub_82BCD1E0 // (code): the seat a menu's controller code (1-4: a pad + 1) stands for
+#define GAME_HOOK_Players_MenuPad sub_82BCD2D8 // (code): the pad a menu's controller code stands for
+#define GAME_HOOK_Players_PadOfMenuSeat sub_82B06900 // (seats): the controller of the seat at +0x28, 0 or 1, else -1
 namespace game
 {
     constexpr uint32_t PlayersSystem = 0x83209B18;
