@@ -24,6 +24,10 @@ namespace trapteam
     // The join prompt shows while one player plays; with four players, while one to three do (the check sees one).
     constexpr uint32_t JoinPromptPlayers(uint32_t playing) { return playing >= 1 && playing < 4 ? 1 : playing; }
 
+    // A warped player ('Portal - Warp Management') comes back once 'Minions' (the characters in the world) holds at most
+    // one: the other player's, with two players. With four, that check sees one when two or three are in.
+    constexpr uint32_t WarpEntryMinions(uint32_t minions) { return minions > 1 ? 1 : minions; }
+
     // Players 3 and 4's panels sit above Players 1 and 2's: a panel and its portrait higher, in HUD units.
     // A panel's anchor (screen point and panel point, a nibble each, 0 to 8 across then down) moved to the top row.
     constexpr uint8_t TopAnchor(uint8_t anchor)
@@ -49,13 +53,17 @@ namespace trapteam
     };
     constexpr float LeashStop = 80, LeashWarp = 120, LeashWarpHeight = 150, LeashLanding = 40;
 
-    // Where the character goes: back by Player 1 (LeashLanding units away, `warped`) when left too far, its last place
-    // when its own move takes it farther than the stop (Player 1 walking away does not drag it), else where it is.
+    // Where the character goes: back by Player 1 (LeashLanding units away, `warped`) when left too far across or below,
+    // its last place when its own move takes it farther than the stop (Player 1 walking away does not drag it), else
+    // where it is. Player 1 far below (falling, or being put back by the game) moves no one.
     inline Spot Leash(Spot anchor, Spot now, const Spot* last, bool& warped)
     {
+        warped = false;
+        if (now.y - anchor.y > LeashWarpHeight)
+            return now;
         const auto away = [&](const Spot& q) { return std::hypot(q.x - anchor.x, q.z - anchor.z); };
         const float d = away(now);
-        warped = d > LeashWarp || std::fabs(now.y - anchor.y) > LeashWarpHeight;
+        warped = d > LeashWarp || anchor.y - now.y > LeashWarpHeight;
         if (warped)
         {
             const float k = d > 1 ? LeashLanding / d : 0;

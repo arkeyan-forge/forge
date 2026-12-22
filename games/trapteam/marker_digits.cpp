@@ -52,6 +52,9 @@ std::optional<std::pair<trapteam::markers::Box, trapteam::markers::Box>> traptea
     if (shapes.size() < 2 || shapes[1].area < least || (shapes.size() > 2 && shapes[2].area * 5 > shapes[1].area * 3))
         return std::nullopt;
     Box a = shapes[0].box, b = shapes[1].box;
+    // Numbers stand taller than wide, both about as tall.
+    if (a.height < a.width || b.height < b.width || a.height * 4 > b.height * 5 || b.height * 4 > a.height * 5)
+        return std::nullopt;
     if (b.x < a.x)
         std::swap(a, b);
     return std::make_pair(a, b);

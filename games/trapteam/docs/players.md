@@ -90,7 +90,19 @@ The game's logic is the global level script over a list of player records ('port
 - **Tether.** 'Camera - Tether - Update' holds the placements 'Minion - Player 1' and 'Minion - Player 2' together
   ('tether horiz dist' 80, 'tether horiz dist warp' 120, 'warp vert dist ground' 150, as Giants). The step holds
   Players 3 and 4's characters ('minion data'.'minion', the object at +0x1C, its place at +0x3C, three floats, y up) to
-  Player 1's the same way (`trapteam::Leash`); 'minion data' is a reference, followed to its 'minion'.
+  Player 1's the same way (`trapteam::Leash`); 'minion data' is a reference, followed to its 'minion'. Player 1 far
+  below them (falling, or being put back by the game) pulls no one.
+- **Falls.** A fall ('Portal - Warp Player to Location', then 'Portal - Warp Management') takes the character out of
+  the world and brings it back once the delay is over and 'Minions'.count is at most 1, the other player's character
+  with two players. With four the count stayed above 1 and Player 1 or 2 never came back, panel gone. In the 'check
+  value' hook, the 'Minions'.count check right after the 'combat control data'.'game timer' check sees 1 while two or
+  three characters are in (`WarpEntryMinions`) [V].
+- **Prompts** (a chest, a cannon). 'Prompt Internal - Update' goes through 'Minions' near the prompt: it sets the
+  placement 'Actor Scratch G1' to one, then 'controller ref' to 'controller 1' for Player 1's character, else
+  'controller 2', and reads the button there. The 'set reference' hook (`sub_8227B2F8`; the left path at +0x1C, the
+  right at +0x20, each with its items at +0x14) runs the 'controller 2' set with 'controller 3' or '4' when the
+  character just set is Player 3's or 4's. The button picture ('Prompt Internal - Set Prompt Visible/Invisible')
+  still picks between Players 1 and 2's pads only.
 
 ## Not done
 - **The portal screen's text** is ours, in English only: the panel is flat, not the game's 3D lettering.
@@ -98,7 +110,8 @@ The game's logic is the global level script over a list of player records ('port
   references each): Players 3 and 4 write over Player 2's [?]. They are read only to clear them when that tag is taken
   off; each figure still saves its own progress [V].
 - **The link line** ('CoOp connector minion 1' and '2' in 'Camera - Tether - Update') joins Players 1 and 2 only.
-- Not checked: a respawn after a Skylander is knocked out, the rest of the first level (a scripted run does not get
+- Not checked: a chest or cannon opened by Player 3 or 4 (no prompt in reach of a scripted run), a respawn after a
+  Skylander is knocked out, the rest of the first level (a scripted run does not get
   past its first area), the shared trap for villains, carried items. Doom Challenge: its arena does not start through
   `ARKEYAN_LEVEL` (the loading screen stays), so it was not reached.
 - Online: local players only.

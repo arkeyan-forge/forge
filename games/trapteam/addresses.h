@@ -170,3 +170,6 @@ namespace game
 // The script's 'set value' (OpSetValue's run; the op in r3, the path set at +0x1C): the join prompt's place.
 #define GAME_HOOK_Players_SetValue sub_82284A08
 #define GAME_HOOK_Players_Spawn sub_82270EB0
+// The script's 'set reference' (OpSetReference's run; the op in r3): a prompt (a chest, a cannon) takes its trigger
+// from 'controller 1' for Player 1's character and 'controller 2' for any other.
+#define GAME_HOOK_Players_SetReference sub_8227B2F8

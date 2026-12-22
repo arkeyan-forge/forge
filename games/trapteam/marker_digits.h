@@ -16,7 +16,8 @@ namespace trapteam::markers
     };
 
     // The two numbers in a picture (RGBA8, R in the low byte): its two biggest white shapes (alpha and each channel
-    // past 200 of 255), left one first. None when the picture is not one (they are small, or a third is about as big).
+    // past 200 of 255), left one first. None when the picture is not one (they are small, wider than tall or of unlike
+    // heights, or a third is about as big).
     std::optional<std::pair<Box, Box>> Numbers(const std::vector<uint32_t>& rgba, uint32_t width, uint32_t height);
 
     // `box` grown by `margin` made clear (the old number's soft edge goes too), then white where `coverage` (0 to 1, row

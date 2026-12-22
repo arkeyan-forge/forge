@@ -316,6 +316,34 @@ namespace
         return W(path) == PathVtable && W(path + ListCount) == 1 && NameOf(W(W(path + ListItems))) == "C_Scratch 1";
     }
 
+    // 'Portal - Warp Management' brings a warped player back when the delay is over ('combat control data'.'game timer'
+    // checked) and 'Minions'.count is at most 1 (the next check). Where that count is kept for that check, else 0.
+    constexpr uint32_t SetVtable = 0x82109B48, SetCountVtable = 0x82108410;
+    uint32_t WarpMinionsCheck(uint32_t op)
+    {
+        static uint32_t timerCheck = 0; // the last check run, if it was of the game timer
+        static uint32_t seen[1024];
+        static uint8_t kind[1024]; // 1 the game timer, 2 'Minions'.count
+        const uint32_t slot = (op >> 2) & 1023;
+        if (seen[slot] != op)
+        {
+            const uint32_t path = W(op + 0x1C), items = W(path + ListItems);
+            const uint32_t first = W(items), second = W(items + 4);
+            const bool two = W(path) == PathVtable && W(path + ListCount) == 2;
+            seen[slot] = op;
+            kind[slot] = two && W(first) == ReferenceVtable && NameOf(first) == "combat control data" &&
+                                 W(second) == VariableVtable && NameAt(second, VariableName) == "game timer"
+                             ? 1
+                         : two && W(first) == SetVtable && NameOf(first) == "Minions" && W(second) == SetCountVtable
+                             ? 2
+                             : 0;
+        }
+        const bool after = kind[slot] == 2 && timerCheck != 0 && op > timerCheck && op - timerCheck < 0x100;
+        timerCheck = kind[slot] == 1 ? op : 0;
+        const uint32_t storage = after ? W(W(W(W(op + 0x1C) + ListItems)) + SetStorage) : 0;
+        return storage != 0 ? storage + ListCount : 0;
+    }
+
     // A check of 'portal player interface'.'players playing'.count: where that count is kept, else 0.
     uint32_t PlayingCountCheck(uint32_t op)
     {
@@ -342,6 +370,19 @@ PPC_FUNC(GAME_HOOK(Players_CheckValue))
             g_memory.Write<uint32_t>(count, playing);
             return;
         }
+    if (const uint32_t count = trapteam::FourPlayers() ? WarpMinionsCheck(ctx.r3.u32) : 0; count != 0)
+    {
+        const uint32_t minions = W(count);
+        g_memory.Write<uint32_t>(count, trapteam::WarpEntryMinions(minions));
+        GAME_IMP(Players_CheckValue)(ctx, base);
+        g_memory.Write<uint32_t>(count, minions);
+        if (minions > 1)
+        {
+            static std::once_flag logged;
+            std::call_once(logged, [] { fprintf(stderr, "[players] a warped player comes back with four players\n"); });
+        }
+        return;
+    }
     if (const int check = trapteam::FourPlayers() ? MarkerCheck(ctx.r3.u32) : 0; check != 0)
     {
         // Players 3 and 4 ('player num' 2 and 3) match neither check: the check that would have been theirs is made to
@@ -541,4 +582,74 @@ PPC_FUNC(GAME_HOOK(Players_Spawn))
         g_numberActor[g_markerSpawnFor - 2] = W(op + 0x1C);
         g_markerSpawnFor = 0;
     }
+}
+
+namespace
+{
+    // 'Prompt Internal - Update' (a chest, a cannon, any button prompt) goes through the characters near the prompt:
+    // it sets the placement 'Actor Scratch G1' to one, then 'controller ref' to 'controller 1' if that is Player 1's
+    // character, else to 'controller 2', and reads the button there. The set of 'controller ref' to 'controller 2' right
+    // after a set of 'Actor Scratch G1' is that choice.
+    constexpr uint32_t PlacementVtable = 0x82109610, PlacementObject = 0x1C;
+    enum class RefSet : uint8_t
+    {
+        Other,
+        Scratch,
+        PromptController
+    };
+    RefSet KindOf(uint32_t op)
+    {
+        static uint32_t seen[1024];
+        static RefSet kind[1024];
+        const uint32_t slot = (op >> 2) & 1023;
+        if (seen[slot] == op)
+            return kind[slot];
+        const uint32_t to = W(op + 0x1C), from = W(op + 0x20);
+        const uint32_t target = W(to + ListCount) == 1 ? W(W(to + ListItems)) : 0;
+        const uint32_t source = W(from + ListCount) == 1 ? W(W(from + ListItems)) : 0;
+        RefSet k = RefSet::Other;
+        if (W(target) == PlacementVtable && NameOf(target) == "Actor Scratch G1")
+            k = RefSet::Scratch;
+        else if (W(target) == VariableVtable && NameAt(target, VariableName) == "controller ref" &&
+                 ControllerName(source) == "controller 2")
+            k = RefSet::PromptController;
+        seen[slot] = op;
+        kind[slot] = k;
+        return k;
+    }
+
+    // 0 or 1 for Players 3 and 4's character, else -1.
+    int ExtraOf(uint32_t actor)
+    {
+        const uint32_t iface = g_interface.Get();
+        for (int extra = 0; actor != 0 && iface != 0 && extra < 2; extra++)
+            if (Character(Record(iface, 2 + uint32_t(extra))) == actor)
+                return extra;
+        return -1;
+    }
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_SetReference));
+PPC_FUNC(GAME_HOOK(Players_SetReference))
+{
+    static uint32_t scratch = 0; // 'Actor Scratch G1' when the last 'set reference' run was its own, else 0
+    const uint32_t op = ctx.r3.u32;
+    const RefSet kind = trapteam::FourPlayers() ? KindOf(op) : RefSet::Other;
+    const int extra = kind == RefSet::PromptController && scratch != 0 ? ExtraOf(W(scratch + PlacementObject)) : -1;
+    scratch = 0;
+    const uint32_t at = extra >= 0 ? W(op + 0x20) : 0, slot = at != 0 ? W(at + ListItems) : 0;
+    const uint32_t second = slot != 0 ? W(slot) : 0, own = second + uint32_t(1 + extra) * ControllerSize;
+    if (extra >= 0 && ControllerName(own) == (extra == 0 ? "controller 3" : "controller 4"))
+    {
+        // The game's own op, run with Player 3's or 4's controller in place of 'controller 2'.
+        g_memory.Write<uint32_t>(slot, own);
+        GAME_IMP(Players_SetReference)(ctx, base);
+        g_memory.Write<uint32_t>(slot, second);
+        static std::once_flag logged;
+        std::call_once(logged, [] { fprintf(stderr, "[players] prompts take Players 3 and 4's own buttons\n"); });
+        return;
+    }
+    GAME_IMP(Players_SetReference)(ctx, base);
+    if (kind == RefSet::Scratch)
+        scratch = W(W(op + 0x1C) + ListItems) != 0 ? W(W(W(op + 0x1C) + ListItems)) : 0;
 }

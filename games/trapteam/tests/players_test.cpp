@@ -37,6 +37,8 @@ int main()
               CaptionPlayer("object undefined", 2).empty(),
         "the game's own text for Players 1 and 2, and on other screens");
     Check(JoinPromptPlayers(0) == 0 && JoinPromptPlayers(4) == 4, "no join prompt with none or four");
+    Check(WarpEntryMinions(0) == 0 && WarpEntryMinions(1) == 1 && WarpEntryMinions(3) == 1,
+        "a warped player comes back with up to three others in the world");
     Check(
         TopAnchor(0x66) == 0x00 && TopAnchor(0x88) == 0x22 && TopAnchor(0x22) == 0x22, "panels go to the top corners");
     Check(TopHeight(96.f) == PanelDrop - 96.f, "a panel's height turns down once");
@@ -58,8 +60,10 @@ int main()
     Check(!warped && to.x == 85, "past the stop, a move back is kept");
     to = Leash(p1, Spot{ 200, 10, 0 }, nullptr, warped);
     Check(warped && std::fabs(to.x - LeashLanding) < 0.01f && to.y == 12, "left too far: back by Player 1");
-    to = Leash(p1, Spot{ 0, 10 + LeashWarpHeight + 1, 0 }, nullptr, warped);
-    Check(warped && to.y == 12, "too far up or down: back by Player 1");
+    to = Leash(p1, Spot{ 0, 10 - LeashWarpHeight - 1, 0 }, nullptr, warped);
+    Check(warped && to.y == 12, "too far down: back by Player 1");
+    to = Leash(p1, Spot{ 200, 10 + LeashWarpHeight + 1, 0 }, nullptr, warped);
+    Check(!warped && to.x == 200, "Player 1 far below (falling): no one is pulled after them");
     const portalprompt::Prompt asked = ClassifyPrompt("need toy", 2);
     Check(
         asked.kind == portalprompt::Kind::Player && asked.player == 3, "'need toy' for player number 2 asks Player 3");
@@ -83,6 +87,15 @@ int main()
                   numbers->second.height == 20,
             "the two numbers are the biggest white shapes, left one first");
         Check(!markers::Numbers(std::vector<uint32_t>(size * size, 0), size, size), "a picture without numbers");
+        std::vector<uint32_t> blobs(size * size, 0x00FFFFFF);
+        auto block = [&](uint32_t x0, uint32_t y0, uint32_t w, uint32_t h) {
+            for (uint32_t y = y0; y < y0 + h; y++)
+                for (uint32_t x = x0; x < x0 + w; x++)
+                    blobs[y * size + x] = white;
+        };
+        block(2, 2, 30, 29);
+        block(40, 40, 10, 10);
+        Check(!markers::Numbers(blobs, size, size), "a wide shape and a small square: not numbers");
         fill(8, 26, 4, 16, white);
         Check(!markers::Numbers(picture, size, size), "a third shape as big: not the marker picture");
         Check(markers::Widened({ 30, 4, 4, 18 }, 9, size).x == 28 &&
