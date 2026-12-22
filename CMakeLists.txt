@@ -267,6 +267,7 @@ set(ARKEYAN_ANDROID_GUEST_SOURCES runtime/android_guest/guest.cpp runtime/androi
     runtime/android_guest/opensl.cpp runtime/android_guest/text.cpp runtime/android_guest/process.cpp
     runtime/android_guest/signals.cpp runtime/android_guest/preferences.cpp
     runtime/android_guest/fmod_java.cpp
+    runtime/android_guest/mono_aot.cpp
     runtime/android_guest/zlib.cpp runtime/host/pause.cpp)
 function(arkeyan_android_guest target)
     target_include_directories(${target} PRIVATE runtime runtime/android_guest)

@@ -68,8 +68,20 @@ namespace arkeyan_builder
             const fs::path obb = files / game.android.obb;
             if (!fs::is_regular_file(disc / "game.so") || !fs::is_regular_file(obb))
                 return {};
-            return "code=" + Sha256File(disc / "game.so") + "\nobb=" + std::to_string(fs::file_size(obb)) +
-                   "\nassets=" +
+            std::string code = "code=" + Sha256File(disc / "game.so") + "\n";
+            for (const std::string& library : game.android.libraries)
+            {
+                if (!fs::is_regular_file(disc / BaseName(library)))
+                    return {};
+                code += "code=" + Sha256File(disc / BaseName(library)) + "\n";
+            }
+            if (!game.android.monoAssemblies.empty())
+            {
+                if (!fs::is_regular_file(files / "game.apk"))
+                    return {};
+                code += "package=" + std::to_string(fs::file_size(files / "game.apk")) + "\n";
+            }
+            return code + "obb=" + std::to_string(fs::file_size(obb)) + "\nassets=" +
                    std::to_string(fs::is_directory(files / "assets")
                                       ? std::distance(fs::recursive_directory_iterator(files / "assets"),
                                             fs::recursive_directory_iterator())
@@ -121,6 +133,8 @@ namespace arkeyan_builder
         const fs::path disc = work / "disc", stampFile = disc / "stamp.txt";
         std::string expected = stamp + "android_package=1\nobb=" + recipe.obbSha256 + "\nlibrary=" + recipe.library +
                                "\nicon=" + recipe.icon + "\n";
+        for (const std::string& library : recipe.libraries)
+            expected += "library=" + library + "\n";
         for (const std::string& hash : recipe.apkSha256)
             expected += "apk=" + hash + "\n";
         const std::string inventory = Inventory(game, disc, files);
@@ -154,16 +168,27 @@ namespace arkeyan_builder
 
         const fs::path unpacked = disc / "apk";
         Extract(*apk, unpacked, {}, [&](const std::string& name) {
-            return name == recipe.library || name == recipe.icon || name.starts_with("assets/");
+            return name == recipe.library || name == recipe.icon || name.starts_with("assets/") ||
+                   std::find(recipe.libraries.begin(), recipe.libraries.end(), name) != recipe.libraries.end();
         });
         if (!fs::is_regular_file(unpacked / recipe.library))
             throw std::runtime_error("the package has no " + recipe.library);
         fs::rename(unpacked / recipe.library, disc / "game.so");
+        for (const std::string& library : recipe.libraries)
+        {
+            if (!fs::is_regular_file(unpacked / library))
+                throw std::runtime_error("the package has no " + library);
+            fs::rename(unpacked / library, disc / BaseName(library));
+        }
         if (!recipe.icon.empty() && fs::is_regular_file(unpacked / recipe.icon))
             fs::rename(unpacked / recipe.icon, disc / "icon.png");
         fs::remove_all(files / "assets");
         if (fs::is_directory(unpacked / "assets"))
             fs::rename(unpacked / "assets", files / "assets");
+        // A Unity game reads its data in the package itself, beside the assets (runtime/android_guest/main.cpp).
+        fs::remove(files / "game.apk");
+        if (!recipe.monoAssemblies.empty())
+            fs::copy_file(*apk, files / "game.apk");
         fs::remove(files / recipe.obb);
         if (bundle)
             fs::rename(obb, files / recipe.obb);

@@ -7,6 +7,7 @@
 #include "files.h"
 #include "android_game.h"
 #include "guest.h"
+#include "mono_aot.h"
 #include "guest_stdio.h"
 #include "jni.h"
 #include "launch.h"
@@ -289,6 +290,13 @@ int main(int argc, char** argv)
     SetFrameRate(settings.frameRate);
     opensl::SetVolume(float(settings.volume) / 100);
     Log("language %s, volume %d, %d FPS", settings.language.c_str(), settings.volume, settings.frameRate);
+    if (monoaot::Asked())
+    {
+        // The kit compiling the C#, with no window, portal or sound: the game's code ends the process.
+        PlatformStartThread(64 << 20, RunActivity);
+        for (;;)
+            std::this_thread::sleep_for(std::chrono::seconds(1));
+    }
     // A game the catalogue does not list reads no figures.
     const bool figures = collection::Catalogue::Get().FindGame(game::Id) != nullptr;
     if (figures)

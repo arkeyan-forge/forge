@@ -74,6 +74,7 @@ ARM_FUNC(imp_asprintf);
 ARM_FUNC(imp_strftime);
 ARM_FUNC(imp_strtoul);
 ARM_FUNC(imp_gmtime_r);
+ARM_FUNC(imp_div);
 ARM_FUNC(imp_crc32);
 ARM_FUNC(imp_deflate);
 ARM_FUNC(imp_deflateEnd);
@@ -277,6 +278,9 @@ namespace
         CHECK(Invoke(imp_strtoul, { CopyString("99999999999"), 0, 10 }) == 0xFFFFFFFFu);
         const uint32_t stop = AllocateZeroed(4), hex = CopyString("ff;");
         CHECK(Invoke(imp_strtoul, { hex, stop, 16 }) == 255 && *Host<uint32_t>(stop) == hex + 2);
+        const uint32_t quotient = AllocateZeroed(8);
+        Invoke(imp_div, { quotient, uint32_t(-7), 2 });
+        CHECK(Host<int32_t>(quotient)[0] == -3 && Host<int32_t>(quotient)[1] == -1);
         // gmtime_r writes the caller's struct tm: 2013-07-05 04:53:20, a Friday, day 185 of the year.
         const uint32_t when = AllocateZeroed(4), parts = AllocateZeroed(44);
         *Host<int32_t>(when) = 1373000000;
@@ -461,6 +465,10 @@ namespace
         file = Invoke(imp_fopen, { path, read });
         const uint32_t to = AllocateZeroed(16);
         CHECK(Invoke(imp_fread, { to, 1, 16, file }) == 5 && Text(to) == "hello");
+        // bionic's fileno is a macro that reads the stream's _file: Mono maps a file it opened with fopen so.
+        const int16_t number = *Host<int16_t>(file + 14);
+        const uint32_t view = Invoke(imp_mmap, { 0, 5, 1, 2, uint32_t(number), 0 });
+        CHECK(number > 2 && view != 0xFFFFFFFFu && memcmp(Host<char>(view), "hello", 5) == 0);
         Invoke(imp_fclose, { file });
 
         // Lines, a character put back, and a map of the file's bytes.

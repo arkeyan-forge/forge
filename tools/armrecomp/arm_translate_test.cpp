@@ -36,6 +36,9 @@ namespace
     const uint8_t g_library3[] = {
 #include "sample_library_3.inc"
     };
+    const uint8_t g_object[] = {
+#include "sample_object.inc"
+    };
     int g_failures = 0;
     jmp_buf g_trap, g_jump;
     ArmContext g_jumpContext;
@@ -361,6 +364,29 @@ namespace
         Expect(translator.Problems().empty(), "no unknown instruction");
     }
 
+    // An assembler's object, laid out as a linker would: Mono's ahead-of-time output needs no linker of the system's.
+    void TestObject()
+    {
+        const uint32_t base = g_armLayout.imageBase;
+        const armrecomp::Image image =
+            armrecomp::LoadElf(std::vector<uint8_t>(std::begin(g_object), std::end(g_object)), base);
+        const uint32_t entry = image.exports.at("entry"), table = image.exports.at("table");
+        const uint32_t zeroed = image.exports.at("zeroed");
+        Expect(image.IsCode(entry) && !image.IsCode(table) && table >= image.readOnlyEnd, "code, then data after it");
+        Expect(image.Word(table) == entry && image.Word(table + 4) == 7 && image.pointers.contains(entry),
+            "an absolute word holds its symbol's address once loaded");
+        const uint32_t call = image.Word(entry + 4), helper = entry + 12;
+        Expect(entry + 12 + uint32_t(int32_t(call << 8) >> 6) == helper, "a call reaches its function");
+        Expect(image.Word(helper + 12) == table - (helper + 4 + 8), "a relative word, the distance to its symbol");
+        Expect(image.Contains(zeroed, 8) && image.Word(zeroed) == 0 && image.Word(zeroed + 4) == 0, "zeroed data");
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        Expect(translator.Functions().contains(entry) && translator.Functions().contains(helper), "both functions");
+        for (const auto& [begin, f] : translator.Functions())
+            translator.Translate(f);
+        Expect(translator.Problems().empty(), "no unknown instruction");
+    }
+
     void TestBadLibraries()
     {
         auto refused = [](std::vector<uint8_t> bytes, uint32_t base = g_armLayout.imageBase) {
@@ -424,6 +450,7 @@ int main()
     TestLinkedJump();
     TestCompiledLibrary();
     TestMixedLibrary();
+    TestObject();
     TestBadLibraries();
     printf(g_failures == 0 ? "OK\n" : "%d failures\n", g_failures);
     return g_failures == 0 ? 0 : 1;

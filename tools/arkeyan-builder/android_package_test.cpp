@@ -58,7 +58,7 @@ int main(int argc, char** argv)
     fs::create_directories(root);
 
     for (const auto& [id, name] : { std::pair<std::string, std::string>{ "battlegrounds", "Skylanders Battlegrounds" },
-             { "lostislands", "Skylanders Lost Islands" } })
+             { "lostislands", "Skylanders Lost Islands" }, { "cloudpatrol", "Skylanders Cloud Patrol" } })
     {
         const auto real = ReadGame(id, ReadKeyValues(source / "games" / id / "game.txt"));
         CHECK(real.platform == "android" && real.name == name && real.runtime == name);
@@ -126,6 +126,36 @@ int main(int argc, char** argv)
     refused("cut.xapk", bundle.substr(0, bundle.size() / 2), "cannot read");
     refused("empty.xapk", MakeZip({ { "readme.txt", "no game" } }), "not the original");
     refused("outside.xapk", MakeZip({ { "../synthetic.apk", apk } }), "cannot read");
+    // A game in several libraries: each beside the first, under its own name, and stamped.
+    {
+        const std::string unity =
+            MakeZip({ { "lib/armeabi/libmain.so", "loader" }, { "lib/armeabi/libmono.so", "mono" },
+                { "lib/armeabi/libengine.so", "engine", true }, { "assets/Managed/Game.dll", "csharp" } });
+        auto several = game;
+        several.android.apkSha256 = { Sha256Text(unity) };
+        several.android.library = "lib/armeabi/libmain.so";
+        several.android.libraries = { "lib/armeabi/libmono.so", "lib/armeabi/libengine.so" };
+        several.android.monoAssemblies = "assets/Managed";
+        const fs::path out = root / "several";
+        Write(out / "pair/game.apk", unity);
+        Write(out / "pair/main.1.synthetic.obb", obb);
+        bool changed = false;
+        CHECK(Prepare(several, out / "pair/game.apk", out, &changed).empty() && changed);
+        CHECK(Read(out / "work/disc/game.so") == "loader" && Read(out / "work/disc/libmono.so") == "mono" &&
+              Read(out / "work/disc/libengine.so") == "engine");
+        CHECK(Read(out / "files/assets/Managed/Game.dll") == "csharp");
+        CHECK(Read(out / "files/game.apk") == unity); // a Unity game reads its data in the package
+        CHECK(!fs::exists(root / "out/game.apk/files/game.apk")); // another game does not
+        CHECK(Prepare(several, out / "pair/game.apk", out, &changed).empty() && !changed);
+        fs::remove(out / "files/game.apk");
+        CHECK(Prepare(several, out / "pair/game.apk", out, &changed).empty() && changed);
+        CHECK(Read(out / "files/game.apk") == unity);
+        fs::remove(out / "work/disc/libengine.so");
+        CHECK(Prepare(several, out / "pair/game.apk", out, &changed).empty() && changed);
+        CHECK(Read(out / "work/disc/libengine.so") == "engine");
+        several.android.libraries.push_back("lib/armeabi/libmissing.so");
+        CHECK(Prepare(several, out / "pair/game.apk", out).find("libmissing.so") != std::string::npos);
+    }
     auto incomplete = game;
     incomplete.android.library.clear();
     CHECK(Prepare(incomplete, root / "game.xapk", root / "incomplete").find("recipe") != std::string::npos);

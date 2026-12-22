@@ -77,6 +77,10 @@ namespace arkeyan_builder
         std::string obb; // the data file's name
         std::string obbSha256;
         std::string library; // the game's code, in the APK
+        // Libraries it loads, translated after it in this order (a Unity game: libmono.so, libunity.so, ...).
+        std::vector<std::string> libraries;
+        // A Unity game's C# assemblies, a folder of the APK: compiled ahead of time by its own libmono.so (mono_aot.h).
+        std::string monoAssemblies;
         std::string icon; // a PNG in the APK
     };
 
@@ -206,6 +210,8 @@ namespace arkeyan_builder
         game.android.obb = values["obb"];
         game.android.obbSha256 = values["obb_sha256"];
         game.android.library = values["apk_library"];
+        game.android.libraries = SplitList(values["apk_libraries"]);
+        game.android.monoAssemblies = values["mono_assemblies"];
         game.android.icon = values["apk_icon"];
         game.xexSha256 = SplitList(values["xex_sha256"]);
         game.imageSha256 = SplitList(values["image_sha256"]);

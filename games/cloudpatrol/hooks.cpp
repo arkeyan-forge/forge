@@ -4,6 +4,7 @@
 #include "fmod_java.h"
 #include "guest.h"
 #include "jni.h"
+#include "mono_aot.h"
 #include "ndk.h"
 #include "platform/platform.h"
 #include "window.h"
@@ -77,6 +78,12 @@ namespace android::game
     // The Java answers Unity's engine asks for while it starts.
     void Prepare()
     {
+        // Mono's relay of signal handlers is Thumb code, which is not translated. No signal reaches the game: the
+        // host's sigaction stands for it.
+        if (const uint32_t blocking = Export("libmono.so", "GC_end_blocking"); blocking != 0)
+            ReplaceFunction(blocking + 0x1A4D, imp_sigaction);
+        // The kit compiling the C#: before libmain starts Unity, which the kit's first pass does not translate.
+        monoaot::RunIfAsked();
         auto text = [](std::string value) {
             return [value](uint32_t, VarArgs&) -> uint64_t { return jni::NewString(value); };
         };
@@ -201,10 +208,6 @@ namespace android::game
     // its thread, which draws each frame until the engine says to stop.
     void Started()
     {
-        // Mono's relay of signal handlers is Thumb code, which is not translated. No signal reaches the game: the
-        // host's sigaction stands for it.
-        if (const uint32_t blocking = Export("libmono.so", "GC_end_blocking"); blocking != 0)
-            ReplaceFunction(blocking + 0x1A4D, imp_sigaction);
         // Unity decompresses ETC2 for OpenGL ES 2.0 with Qualcomm's Qonvert, Thumb code: the host decodes instead.
         if (const uint32_t qonvert = Export("libunity.so", "Qonvert"); qonvert != 0)
             ReplaceFunction(qonvert, Qonvert);

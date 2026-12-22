@@ -21,7 +21,7 @@ target_include_directories(ArkeyanBuilderMiniz SYSTEM INTERFACE ${CMAKE_SOURCE_D
 # The game's APK on Android (game_apk.h): built on every system, so its tests run everywhere.
 set(ARKEYAN_BUILDER_APK_SOURCES game_apk.cpp apk_package.cpp apk_crypto.cpp)
 # runtime/guest_layout.cpp: the code layout record's checks, the runtime's own (#72).
-add_executable(Arkeyan-Builder main.cpp kit_programs.cpp rso_link.cpp wii_build.cpp android_package.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp igz_shaders.cpp game_icon.cpp menu_music.cpp shader_cache_literals.cpp compile_budget.cpp
+add_executable(Arkeyan-Builder main.cpp kit_programs.cpp rso_link.cpp wii_build.cpp android_package.cpp mono_aot.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp igz_shaders.cpp game_icon.cpp menu_music.cpp shader_cache_literals.cpp compile_budget.cpp
     ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES} ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp
     ${CMAKE_SOURCE_DIR}/runtime/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
 target_include_directories(Arkeyan-Builder PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)
@@ -33,7 +33,7 @@ if(WIN32)
     target_compile_definitions(Arkeyan-Builder PRIVATE _WIN32_WINNT=0x0A00) # Windows 10
     target_link_libraries(Arkeyan-Builder PRIVATE winmm winhttp)
 endif()
-add_executable(ArkeyanVersionResourceTest version_resource_test.cpp accents_test.cpp kit_programs.cpp rso_link.cpp wii_build.cpp android_package.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp
+add_executable(ArkeyanVersionResourceTest version_resource_test.cpp accents_test.cpp kit_programs.cpp rso_link.cpp wii_build.cpp android_package.cpp mono_aot.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp
     igz_shaders.cpp game_icon.cpp menu_music.cpp shader_cache_literals.cpp compile_budget.cpp ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES}
     ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp ${CMAKE_SOURCE_DIR}/runtime/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
 target_include_directories(ArkeyanVersionResourceTest PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)
@@ -78,7 +78,7 @@ target_link_libraries(ArkeyanBuilderMusicTest PRIVATE ArkeyanHostFiles)
 arkeyan_setup_ffmpeg(ArkeyanBuilderMusicTest)
 
 # Real install steps with synthetic inputs and a fake child runner; never launches a game.
-add_executable(ArkeyanBuilderGuardTest install_guard_test.cpp kit_programs.cpp rso_link.cpp wii_build.cpp android_package.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp igz_shaders.cpp shader_cache_literals.cpp compile_budget.cpp game_icon.cpp menu_music.cpp
+add_executable(ArkeyanBuilderGuardTest install_guard_test.cpp kit_programs.cpp rso_link.cpp wii_build.cpp android_package.cpp mono_aot.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp igz_shaders.cpp shader_cache_literals.cpp compile_budget.cpp game_icon.cpp menu_music.cpp
     ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES} ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp
     ${CMAKE_SOURCE_DIR}/runtime/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
 target_include_directories(ArkeyanBuilderGuardTest PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)
@@ -183,6 +183,11 @@ add_executable(ArkeyanWiiBuilderTest wii_builder_test.cpp wii_build.cpp rso_link
 arkeyan_quality(ArkeyanWiiBuilderTest)
 add_test(NAME ArkeyanWiiBuilderTest COMMAND ArkeyanWiiBuilderTest ${CMAKE_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/wii-builder-test)
 set_tests_properties(ArkeyanWiiBuilderTest PROPERTIES TIMEOUT 120)
+
+# Mono's ahead-of-time assembly for LLVM's assembler (mono_aot.h).
+add_executable(ArkeyanMonoAotTest mono_aot_test.cpp mono_aot.cpp)
+arkeyan_quality(ArkeyanMonoAotTest)
+add_test(NAME ArkeyanMonoAotTest COMMAND ArkeyanMonoAotTest)
 
 # The player's Android package (android_package.h): .xapk, .apk with its .obb.
 add_executable(ArkeyanAndroidPackageTest android_package_test.cpp android_package.cpp toolchain_fetch.cpp process.cpp sha256.cpp)

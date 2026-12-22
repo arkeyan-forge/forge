@@ -373,7 +373,7 @@ When a portal is listed but cannot be opened, the game logs `[portal] hid: Linux
 ## Android games
 
 `platform=android` in `game.txt` is a game for Android ([Battlegrounds](../../games/battlegrounds/README.md),
-[Lost Islands](../../games/lostislands/README.md)). `--iso` then
+[Lost Islands](../../games/lostislands/README.md), [Cloud Patrol](../../games/cloudpatrol/README.md)). `--iso` then
 takes an `.xapk` (a zip of the APK and its OBB) or the `.apk` with the `.obb` beside it, under the name `obb=` gives.
 
 | Key | What |
@@ -381,6 +381,8 @@ takes an `.xapk` (a zip of the APK and its OBB) or the `.apk` with the `.obb` be
 | `apk_sha256` | the accepted APKs, comma separated: they identify the game; a modified APK is refused |
 | `obb`, `obb_sha256` | the data file's name and hash, checked at each extraction |
 | `apk_library` | the game's ARMv7 code in the APK |
+| `apk_libraries` | libraries it loads, comma separated, translated after it in this order (Unity: `libmono.so`, `libunity.so`, ...) |
+| `mono_assemblies` | a Unity game's C# assemblies, a folder of the APK, compiled ahead of time (below) |
 | `apk_icon` | a PNG in the APK, fitted as the games' icon |
 
 `android_package.cpp` puts the code and the icon in `arkeyan-work/disc/`, and what the game reads in
@@ -389,7 +391,17 @@ C++ to `arkeyan-work/ppc/`; the common compile and link steps then use `commands
 the program. Both steps have stamps, and a missing or cut file is made again. There are no shader, movie, code-layout,
 menu music, picture or HD texture steps. `ArkeyanAndroidPackageTest` covers the packages with invented archives.
 
-`make_kit.sh` builds each host (`ArkeyanBattlegrounds`, `ArkeyanLostIslands`) in `arm-runtime/` against an empty `arm_func_mapping.cpp`: nothing
+**A Unity game's C# (`mono_assemblies`).** Mono runs only code compiled ahead of time, made from the player's own
+assemblies by the game's own `libmono.so`. Before `recompile`, the libraries up to `libmono.so` are translated,
+compiled and linked into a first program in `arkeyan-work/mono/` (its own `recompile`, `compile` and `link` steps; a few
+thousand functions). Then, in a `mono` step, that program runs Mono's compiler once per assembly
+(`ARKEYAN_MONO_AOT`, [`mono_aot.h`](../../runtime/android_guest/mono_aot.h): no window), `mono_aot.cpp` makes its ARM
+assembly fit LLVM's assembler, and the compiler assembles it (`--target=armv7a-linux-androideabi -c`) into
+`arkeyan-work/aot/<assembly>.so`, an object: the translator lays it out as a linker would, so no ARM linker is needed.
+The modules are translated after the libraries. The step has its stamp (the libraries' and the assemblies' hashes).
+Such a game also keeps its APK as `game-files/game.apk`: Unity reads its data in the package itself.
+
+`make_kit.sh` builds each host (`ArkeyanBattlegrounds`, `ArkeyanLostIslands`, `ArkeyanCloudPatrol`) in `arm-runtime/` against an empty `arm_func_mapping.cpp`: nothing
 of the game is needed to make the kit. Format 2 has no `abi.policy.<id>` for them. The Android kit does not have them yet.
 
 ## Making a kit

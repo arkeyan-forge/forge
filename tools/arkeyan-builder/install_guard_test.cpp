@@ -889,8 +889,8 @@ static void TestAndroidTranslation(const fs::path& root)
     bool broken = false;
     child = [&](const std::vector<std::string>& args, const RunOptions& run) {
         ++calls;
-        CHECK(args.size() == 3 && fs::path(args[0]).stem() == "ArkeyanArmRecomp");
-        CHECK(ReadText(run.cwd / args[1]) == "synthetic library" && args[2] == "ppc");
+        CHECK(args.size() == 4 && fs::path(args[0]).stem() == "ArkeyanArmRecomp");
+        CHECK(ReadText(run.cwd / args[1]) == "synthetic library" && args[2] == "ppc" && args[3] == "10000000");
         CHECK(fs::is_empty(run.cwd / "ppc"));
         Put(run.cwd / "ppc/arm_func_mapping.cpp", "synthetic mapping\n");
         Put(run.cwd / "ppc/image.bin", "synthetic image " + std::to_string(calls));

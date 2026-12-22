@@ -20,6 +20,13 @@ namespace
 {
     constexpr int NotFound = 2, IoError = 5, BadFile = 9, Exists = 17, InvalidArgument = 22;
     constexpr uint32_t FileSize = 84; // bionic's FILE, of which __sF holds three
+    // A new stream with its descriptor in _file, which bionic's fileno macro reads.
+    uint32_t NewStream(int32_t descriptor)
+    {
+        const uint32_t stream = AllocateZeroed(FileSize);
+        *Host<int16_t>(stream + 14) = int16_t(descriptor);
+        return stream;
+    }
 
     fs::path g_root;
     std::map<std::string, fs::path> g_mapped;
@@ -320,7 +327,7 @@ ANDROID_IMPORT(fopen, [](const char* path, const char* mode) -> uint32_t {
     const int32_t descriptor = Open(path, mode);
     if (descriptor < 0)
         return 0;
-    const uint32_t stream = AllocateZeroed(FileSize);
+    const uint32_t stream = NewStream(descriptor);
     std::lock_guard lock(g_mutex);
     g_streams[stream] = descriptor;
     return stream;
@@ -373,7 +380,7 @@ ANDROID_IMPORT(setvbuf, []() { return 0; })
 ANDROID_IMPORT(fdopen, [](int32_t descriptor, const char*) -> uint32_t {
     if (Find(descriptor) == nullptr)
         return 0;
-    const uint32_t stream = AllocateZeroed(FileSize);
+    const uint32_t stream = NewStream(descriptor);
     std::lock_guard lock(g_mutex);
     g_streams[stream] = descriptor;
     return stream;
