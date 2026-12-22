@@ -282,6 +282,7 @@ namespace game
 #define GAME_HOOK_Players_MenuSeat sub_82BCD1E0 // (code): the seat a menu's controller code (1-4: a pad + 1) stands for
 #define GAME_HOOK_Players_MenuPad sub_82BCD2D8 // (code): the pad a menu's controller code stands for
 #define GAME_HOOK_Players_PadOfMenuSeat sub_82B06900 // (seats): the controller of the seat at +0x28, 0 or 1, else -1
+#define GAME_HOOK_Players_HudElement sub_8266D388 // (igJuicePlaceable): runs its behaviour (+0xA4) for the frame
 namespace game
 {
     constexpr uint32_t PlayersSystem = 0x83209B18;
@@ -298,6 +299,24 @@ namespace game
                        ToySave = 0x82AA56C8; // (toy): the steps of GAME_HOOK_Players_ToyUpdate's player part
     constexpr uint32_t PlayersHeroOf = 0x829B6A88; // (sys, player): the player's hero object
     constexpr uint32_t PlayersSetCharacterFn = 0x829BB940; // Players_SetCharacter
+    // The Juice projects (igJuiceProject: +8 its root igJuicePlaceable, +0x20 the controllers it takes, a bit each;
+    // a placeable: +0x14 its project, +0x30 its position x, y on the 1280x720 canvas, +0xA0 its alpha).
+    constexpr uint32_t PlaceableHidden = 0x20, PlaceableDirty = 0x80; // a placeable's +8 bits (_hidden, _dirty)
+    constexpr uint32_t GuiManager = 0x828570B8; // (): the GUI manager, the projects' owner
+    constexpr uint32_t GuiOpen = 0x82BD0618; // (manager, name, params, layer): the project opened, 0 if none
+    constexpr uint32_t GuiOpenTop = 0x82BD2160; // (manager, name, params): the same on the manager's own layer
+    constexpr uint32_t GuiClose = 0x82BD1F80; // (manager, 0, 0, project)
+    constexpr uint32_t HandleSet = 0x82433A80; // (&handle, object): a handle to the object, cleared when it goes
+    constexpr uint32_t HandleResolve = 0x82429878; // (&handle): its object, for a handle with flags 0x03000000
+    constexpr uint32_t Player1HudName = 0x82155D2C, Player2HudName = 0x82155D10, JoinName = 0x82112328;
+    // The player HUD's behaviours (CJuiceBehaviorPlayerHud*: element icon, gold, health bar, health text, level text,
+    // nickname, portrait, portrait and elements, resurrection icons, experience bar, Turbo zone, Turbo icon), by their
+    // vtables: each keeps its player at +8.
+    constexpr uint32_t JoinBehavior = 0x8206B65C; // CJuiceBehaviorJoinGame's vtable: the "(A) JOIN" prompt
+    constexpr uint32_t JuiceAnimate =
+        0x82BEE1E0; // (behaviour, animation, placeable, loop): plays one of its animations
+    constexpr uint32_t HudPlayerBehaviors[] = { 0x8207993C, 0x8207AB0C, 0x820799D4, 0x82079A6C, 0x82079B04, 0x82079B9C,
+        0x8207AF64, 0x82079C34, 0x8207B0A4, 0x8207B6D4, 0x8207B454, 0x82079D14 };
     constexpr uint32_t PlayersRefs = 0x8299C2E0;
     constexpr uint32_t PlayersRefUp = 0x8297CBD8; // (refs, name, 0x65): loads and registers the character
     constexpr uint32_t PlayersSpawn = 0x829B6D88; // (sys, name, slot, player, pos, rot)

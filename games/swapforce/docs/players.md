@@ -21,9 +21,11 @@ only, or tested with a call made by hand.
 - Each player's own Skylander loads, plays and is written back to its figure: its experience and gold load into the
   player's own counters, and the figure is saved as Players 1 and 2's are [V] (the portal writes slot 2).
 - A level change drops Players 3 and 4 with the others and spawns them again at the next level's start [V].
-- Panels: Player 3's at the top left, Player 4's at the top right, each with a colour strip (green for 3, yellow for
-  4), the name and health; "Press A to join" while a controller is free, "Place a Skylander on the portal" while
-  waiting for a figure [V]. Hidden in cutscenes and menus [V].
+- The game's own HUD for each: Player 3's above Player 1's (bottom left), Player 4's above Player 2's (bottom right),
+  with that player's portrait, element icons, name, health, level and gold [V] (2026-12-22: Trap Rise and Whirlwind
+  beside Blast Jet and Jade Fire Bomb). While a controller is free, the game's blinking "(A) JOIN" where that player's
+  HUD comes [V]; while waiting for a figure, a panel of ours, "Place a Skylander on the portal" [V]. Hidden in
+  cutscenes and menus [?] (the HUD copies; the panel [V]).
 - The pause menu (Start) and the Skylander screen (Back) open from Players 3 and 4's controllers, the Skylander screen
   and its Stats with that player's own Skylander; the menus answer that controller [V].
 - Talking to characters and using objects: Player 3 or 4 near one, with Players 1 and 2 out of its reach, gets it;
@@ -74,8 +76,18 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   other checks run with the same pair.
 - **Experience.** The pickups' attract step gives what it took in to every living hero of the all-heroes list (the stat
   change at `0x829819C0`, stat 11); with Player 1's (or else Player 2's) award, Players 3 and 4 alive get the same.
-- **Panels.** The game's HUD has two panels; Players 3 and 4's are drawn by the runtime over the game
-  (`playerpanels`, the Toy Box overlay), from the step's state each frame.
+- **HUD.** The game opens two HUD Juice projects, "Player1Hud" and "Player2Hud" (`sub_82BD2828`, through
+  `sub_82BD0618`), and a "Join" project with Player 1's and Player 2's prompts (`sub_829BA250`). The step opens copies
+  of them for Players 3 and 4 (Player 1's HUD for Player 3, Player 2's for Player 4; closed with `sub_82BD1F80`), kept
+  through the game's own handles, so a copy the game ends with the level is opened again. Each HUD behaviour
+  (CJuiceBehaviorPlayerHud*) keeps its player at +8 and finds its hero through the player lookups, which answer for 2
+  and 3; at its start it keeps that player only when it is 0 or 1. So while a copy opens or runs
+  (`Players_HudElement`, a placeable's frame), the copied player stands for Player 3 or 4, and +8 is set to 2 or 3
+  after: the portrait and element icons, set at the start from the hero, are theirs. The join prompt (+0x18 its seat)
+  closes its project while two players play and joins its seat on a press; its "seat taken" flag (+0x20) is set on
+  the copies, which loop its blink (+0xC) instead. Each copy's root placeable is moved 130 units up (and Player 3's
+  prompt 903 to the left) and hidden with the HUD (its `_hidden` bit); a changed placeable is marked `_dirty`, or its
+  final visibility stays as it was.
 - **Leash.** Swap Force draws no ring under Players 1 and 2, so Players 3 and 4 get none either. The camera follows
   Players 1 and 2 (its target list was not found), so Players 3 and 4 are held near Player 1 instead; not for 2 s after
   a spawn (the hero is still at the origin) nor while the game holds a hero (+0x478 above 0: cutscenes, some flying

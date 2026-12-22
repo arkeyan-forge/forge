@@ -23,7 +23,9 @@
 #include <chrono>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <ppc_config.h>
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <mutex>
@@ -287,7 +289,15 @@ namespace
     }
 
     bool Playing(int e) { return g_extra[e].handle != 0; }
-    int ExtraOfPlayer(uint32_t player) { return player == 2 || player == 3 ? int(player) - 2 : -1; }
+    // While Player 3's or 4's HUD copy opens or updates, its player behaviours' player is still the copied one's (0 for
+    // Player 1's HUD, 1 for Player 2's) or, once set, theirs: both stand for that player then.
+    thread_local int t_hudFor = -1;
+    int ExtraOfPlayer(uint32_t player)
+    {
+        if (player == 2 || player == 3)
+            return int(player) - 2;
+        return t_hudFor >= 0 && player == uint32_t(t_hudFor) ? t_hudFor : -1;
+    }
 
     // The portal's character entries of Players 3 and 4 are taken out of the list while the game counts or pairs:
     // it knows two players, and a swapper's halves pair only while the list holds fewer than two entries.
@@ -525,9 +535,121 @@ namespace
         }
     }
 
-    // Players 3 and 4's panels over the game (the game's HUD has two): a free controller's "Press A to join", a joined
-    // player's figure prompt, then its Skylander's name and health (hero +0x324, of +0x328).
-    void ShowPanels(PPCContext& ctx, bool shown, int seat0, int seat1)
+    // Players 3 and 4's HUDs and join prompts are copies of the game's own Juice projects: Player 1's HUD for Player 3,
+    // Player 2's for Player 4 (their player behaviours turned to players 2 and 3, Players_HudElement), and the "(A) JOIN"
+    // prompt, each moved above Player 1's or 2's.
+    struct Copy
+    {
+        uint32_t handle = 0; // a guest word: the game's handle to the project, cleared when the game ends it
+        uint32_t project = 0;
+        float x = 0, y = 0; // where it was put last; moved by the game since: put again
+    };
+    Copy g_huds[2], g_joins[2];
+    std::atomic<uint32_t> g_hudProject[2] = {}, g_joinProject[2] = {};
+    constexpr float JoinLeft = 903; // from Player 2's prompt to Player 1's (x 1008 and 105)
+    constexpr float HudRaise = 130;                  // canvas units above Player 1's or 2's
+
+    float F(uint32_t a) { return std::bit_cast<float>(W(a)); }
+    void SetF(uint32_t a, float v) { g_memory.Write<uint32_t>(a, std::bit_cast<uint32_t>(v)); }
+
+    uint32_t Manager(const PPCContext& ctx)
+    {
+        PPCContext m = ctx;
+        CallGuest(m, game::GuiManager);
+        return m.r3.u32;
+    }
+
+    // The project still open, as the game's own HUD code finds it through its handle.
+    bool Live(const PPCContext& ctx, const Copy& c)
+    {
+        if (c.project == 0 || c.handle == 0 || W(c.handle) == 0)
+            return false;
+        const uint32_t h = W(c.handle);
+        if ((W(h) & 0x03000000u) == 0)
+            return W(h + 0x14) == c.project;
+        PPCContext r = ctx;
+        r.r3.u64 = c.handle;
+        CallGuest(r, game::HandleResolve);
+        return r.r3.u32 == c.project;
+    }
+
+    void Open(const PPCContext& ctx, Copy& c, uint32_t name, bool top, int hudFor)
+    {
+        static uint32_t params = 0;
+        if (params == 0)
+            params = PhysicalAlloc(32, 16, 0xA0000000u);
+        if (c.handle == 0)
+        {
+            c.handle = PhysicalAlloc(16, 16, 0xA0000000u);
+            g_memory.Write<uint32_t>(c.handle, 0);
+        }
+        // As the game opens its HUDs: priority 1, no layer, controller 2 (any), the rest 0.
+        const uint32_t words[8] = { 0, 1, ~0u, 0, 0, 2, 0, 0 };
+        for (uint32_t k = 0; k < 8; k++)
+            g_memory.Write<uint32_t>(params + 4 * k, words[k]);
+        PPCContext o = ctx;
+        o.r3.u64 = Manager(ctx);
+        o.r4.u64 = name;
+        o.r5.u64 = params;
+        o.r6.u64 = 0;
+        t_hudFor = hudFor;
+        CallGuest(o, top ? game::GuiOpenTop : game::GuiOpen);
+        t_hudFor = -1;
+        c.project = o.r3.u32;
+        if (c.project == 0)
+            return;
+        PPCContext h = ctx;
+        h.r3.u64 = c.handle;
+        h.r4.u64 = c.project;
+        CallGuest(h, game::HandleSet);
+        c.x = c.y = std::numeric_limits<float>::quiet_NaN();
+    }
+
+    void Close(const PPCContext& ctx, Copy& c)
+    {
+        if (Live(ctx, c))
+        {
+            PPCContext k = ctx;
+            k.r3.u64 = Manager(ctx);
+            k.r4.u64 = 0;
+            k.r5.u64 = 0;
+            k.r6.u64 = c.project;
+            CallGuest(k, game::GuiClose);
+        }
+        c.project = 0;
+    }
+
+    // Opens or closes the copy, then puts it at its place: the game's own place for it, moved by (dx, dy), and hidden
+    // while the game's HUD is. A changed placeable is marked dirty, or its final visibility is not worked out again.
+    void Keep(
+        const PPCContext& ctx, Copy& c, bool want, uint32_t name, bool top, int hudFor, float dx, float dy, bool shown)
+    {
+        if (c.project != 0 && !Live(ctx, c))
+            c.project = 0; // ended by the game: a level's end, or the prompt's own close
+        if (want && c.project == 0)
+            Open(ctx, c, name, top, hudFor);
+        else if (!want && c.project != 0)
+            Close(ctx, c);
+        const uint32_t root = c.project != 0 ? W(c.project + 8) : 0;
+        if (root == 0)
+            return;
+        const bool moved = F(root + 0x30) != c.x || F(root + 0x34) != c.y;
+        if (moved)
+        {
+            c.x = F(root + 0x30) + dx;
+            c.y = F(root + 0x34) + dy;
+            SetF(root + 0x30, c.x);
+            SetF(root + 0x34, c.y);
+        }
+        const uint32_t bits = W(root + 8);
+        const uint32_t next = shown ? bits & ~game::PlaceableHidden : bits | game::PlaceableHidden;
+        if (moved || next != bits)
+            g_memory.Write<uint32_t>(root + 8, next | game::PlaceableDirty);
+    }
+
+    // Players 3 and 4 on screen: a free controller's "(A) JOIN", a joined player's figure prompt (a panel of ours),
+    // then the game's HUD with that player's Skylander.
+    void ShowPanels(PPCContext& ctx, bool inLevel, bool shown, int seat0, int seat1)
     {
         if (shown)
         {
@@ -537,27 +659,30 @@ namespace
             CallGuest(f, game::PlayersHeroOf);
             shown = f.r3.u32 != 0 && int32_t(W(f.r3.u32 + 0x478)) <= 0; // held: a cutscene
         }
+        // The prompt once Player 2's Skylander is in, not at its seat's press: the game's own prompt is still closing.
+        PPCContext two = ctx;
+        two.r3.u64 = game::PlayersSystem;
+        two.r4.u64 = 1;
+        CallGuest(two, game::PlayersHeroOf);
         bool freePad = false;
-        for (int pad = 0; pad < MaxUsers && !freePad; pad++)
+        for (int pad = 0; pad < MaxUsers && !freePad && two.r3.u32 != 0; pad++)
             freePad = GamepadConnected(pad) && MayJoin(pad, seat0, seat1, g_extra[0].pad, g_extra[1].pad);
         const int next = FreeExtra(g_extra[0].pad >= 0, g_extra[1].pad >= 0);
         for (int e = 0; e < 2; e++)
         {
             const Extra& x = g_extra[e];
+            const bool playing = x.hero != 0 && W(x.hero + 0x10C) == x.handle;
+            const bool join = !playing && x.pad < 0 && e == next && freePad;
+            Keep(ctx, g_huds[e], playing && inLevel, e == 0 ? game::Player1HudName : game::Player2HudName, false, e, 0,
+                -HudRaise, shown);
+            g_hudProject[e].store(g_huds[e].project, std::memory_order_relaxed);
+            Keep(ctx, g_joins[e], join && inLevel, game::JoinName, true, -1, e == 0 ? -JoinLeft : 0, -HudRaise, shown);
+            g_joinProject[e].store(g_joins[e].project, std::memory_order_relaxed);
+            if (g_joins[e].project != 0)
+                g_memory.Write<uint32_t>(g_joins[e].project + 0x20, 0); // it takes no controller: the step joins
             playerpanels::Panel p;
-            if (shown && x.hero != 0 && W(x.hero + 0x10C) == x.handle)
-            {
-                p.state = playerpanels::State::Playing;
-                p.name = x.shown.empty() ? x.name : x.shown;
-                for (char& c : p.name)
-                    c = char(std::toupper(static_cast<unsigned char>(c)));
-                p.health = W(x.hero + 0x324);
-                p.maxHealth = W(x.hero + 0x328);
-            }
-            else if (shown && x.pad >= 0)
+            if (shown && !playing && x.pad >= 0)
                 p.state = playerpanels::State::Waiting;
-            else if (shown && e == next && freePad)
-                p.state = playerpanels::State::Join;
             playerpanels::Set(e, p);
         }
     }
@@ -665,7 +790,7 @@ namespace
         }
         if (inLevel && idle && story)
             HoldNear(ctx);
-        ShowPanels(ctx, inLevel && idle && story, seat0, seat1);
+        ShowPanels(ctx, inLevel && story, inLevel && idle && story, seat0, seat1);
         int waiting = 0;
         for (int e = 1; e >= 0; e--)
             if (g_extra[e].pad >= 0 && g_extra[e].entry == 0 && now >= g_extra[e].askAt && inLevel && story)
@@ -699,13 +824,63 @@ PPC_FUNC(GAME_HOOK(Players_Pad))
 }
 
 // Players 3 and 4's heroes.
+// Players 3 and 4's HUD copies read their own player: their player behaviours' player (+8) is set to 2 or 3.
+PPC_FUNC_IMPL(GAME_IMP(Players_HudElement));
+PPC_FUNC(GAME_HOOK(Players_HudElement))
+{
+    const uint32_t huds[2] = { g_hudProject[0].load(std::memory_order_relaxed),
+        g_hudProject[1].load(std::memory_order_relaxed) };
+    const uint32_t joins[2] = { g_joinProject[0].load(std::memory_order_relaxed),
+        g_joinProject[1].load(std::memory_order_relaxed) };
+    const uint32_t element = ctx.r3.u32,
+                   project = (huds[0] | huds[1] | joins[0] | joins[1]) != 0 ? W(element + 0x14) : 0;
+    const uint32_t behavior = project != 0 ? W(element + 0xA4) : 0;
+    if (behavior != 0 && (project == joins[0] || project == joins[1]) && W(behavior) == game::JoinBehavior)
+    {
+        // The project holds Player 1's prompt (bottom left, never drawn: Player 1 always plays) and Player 2's (+0x18:
+        // the player), each shown by the game while its seat is free; the copies show Player 2's, Player 3's moved to
+        // Player 1's side. A prompt's "seat taken" flag (+0x20) keeps it from closing the project while two players play
+        // and from joining its seat on a press; the copy's prompt loops its blink (+0xC) from here, the other is hidden.
+        static uint32_t looped[2] = {};
+        const uint32_t j = project == joins[0] ? 0 : 1;
+        g_memory.Write<uint8_t>(behavior + 0x20, 1);
+        if (W(behavior + 0x18) != 1)
+            SetF(element + 0xA0, 0);
+        else if (looped[j] != behavior)
+        {
+            looped[j] = behavior;
+            g_memory.Write<uint32_t>(behavior + 0x1C, 0);
+            PPCContext a = ctx;
+            a.r3.u64 = behavior;
+            a.r4.u64 = W(behavior + 0xC);
+            a.r5.u64 = element;
+            a.r6.u64 = 1;
+            CallGuest(a, game::JuiceAnimate);
+        }
+    }
+    const int e = project == 0 ? -1 : project == huds[0] ? 0 : project == huds[1] ? 1 : -1;
+    if (e < 0)
+    {
+        GAME_IMP(Players_HudElement)(ctx, base);
+        return;
+    }
+    const int outer = t_hudFor;
+    t_hudFor = e;
+    GAME_IMP(Players_HudElement)(ctx, base);
+    t_hudFor = outer;
+    // After the call: a behaviour's start keeps its player only when it is 0 or 1.
+    if (behavior != 0 && W(behavior + 8) != uint32_t(2 + e) &&
+        std::ranges::find(game::HudPlayerBehaviors, W(behavior)) != std::end(game::HudPlayerBehaviors))
+        g_memory.Write<uint32_t>(behavior + 8, uint32_t(2 + e));
+}
+
 PPC_FUNC_IMPL(GAME_IMP(Players_HeroesOf));
 PPC_FUNC(GAME_HOOK(Players_HeroesOf))
 {
-    const uint32_t list = ctx.r4.u32;
-    const int e = ExtraOfPlayer(ctx.r5.u32);
+    const uint32_t list = ctx.r4.u32, player = ctx.r5.u32;
+    const int e = ExtraOfPlayer(player);
     GAME_IMP(Players_HeroesOf)(ctx, base);
-    if (e >= 0 && g_extra[e].handle != 0 && W(list + 8) == 0)
+    if (e >= 0 && g_extra[e].handle != 0 && (W(list + 8) == 0 || player < 2))
     {
         g_memory.Write<uint32_t>(list, g_extra[e].handle);
         g_memory.Write<uint32_t>(list + 8, 1u);
