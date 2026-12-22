@@ -220,11 +220,16 @@ namespace
         Extra& x = g_extra[e];
         NameWord(ctx, x);
         WriteName(x.nameBuf, x.name);
-        // Its stats block: the game makes Players 1 and 2's.
-        // shortcut: Players 3 and 4 share Player 2's stats block; a block of their own once the HUD shows them.
+        // Its per-player counters (CGameState +16 holds four; the game fills Players 1 and 2's, 0x3E0 bytes apart).
         const uint32_t blocks = W(W(W(game::PlayersGameState) + 16) + 16);
         if (W(blocks + 4 * uint32_t(2 + e)) == 0)
-            g_memory.Write<uint32_t>(blocks + 4 * uint32_t(2 + e), W(blocks + 4));
+        {
+            const uint32_t size = W(blocks + 4) - W(blocks);
+            const uint32_t block = PhysicalAlloc(size, 16, 0xA0000000u);
+            for (uint32_t o = 0; o < size; o += 4)
+                g_memory.Write<uint32_t>(block + o, 0u);
+            g_memory.Write<uint32_t>(blocks + 4 * uint32_t(2 + e), block);
+        }
         g_forcing = e;
         PPCContext c = ctx;
         CallGuest(c, game::PlayersRefs);
@@ -236,11 +241,30 @@ namespace
         s.r4.u64 = x.nameBuf;
         s.r5.u64 = uint32_t(2 + e);
         s.r6.u64 = uint32_t(2 + e);
-        s.r7.u64 = pos;
-        s.r8.u64 = rot;
+        // At the level's own start point, as the level start does: spawned in place, the hero is never drawn.
+        s.r7.u64 = 0;
+        s.r8.u64 = 0;
         CallGuest(s, game::PlayersSpawn);
         g_forcing = -1;
         x.hero = s.r3.u32;
+        if (x.hero != 0)
+        {
+            // Then put next to Player 1, as set-character places a swapped-in hero.
+            PPCContext a = ctx;
+            a.r3.u64 = x.hero + 0x10;
+            CallGuest(a, game::PlayersActivate);
+            if (pos != 0)
+            {
+                PPCContext t = ctx;
+                t.r3.u64 = x.hero;
+                t.r4.u64 = pos;
+                CallGuest(t, W(W(x.hero) + 0x78));
+                PPCContext d = ctx;
+                d.r3.u64 = x.hero + 0x10;
+                d.r4.u64 = 0;
+                CallGuest(d, game::PlayersPlaced);
+            }
+        }
         fprintf(stderr, "[players] Player %d's %s in (hero %08X, handle %08X, controller %d)\n", e + 3, x.name.c_str(),
             x.hero, x.handle, x.pad + 1);
     }

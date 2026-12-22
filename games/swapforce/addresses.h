@@ -278,6 +278,8 @@ namespace game
     constexpr uint32_t PlayersRefs = 0x8299C2E0;
     constexpr uint32_t PlayersRefUp = 0x8297CBD8; // (refs, name, 0x65): loads and registers the character
     constexpr uint32_t PlayersSpawn = 0x829B6D88; // (sys, name, slot, player, pos, rot)
+    constexpr uint32_t PlayersActivate = 0x82A755D0; // (hero + 0x10): set-character's step after a spawn
+    constexpr uint32_t PlayersPlaced = 0x82A83278; // (hero + 0x10, 0): after the hero's placement (vtable +0x7C)
     constexpr uint32_t PlayersClaim = 0x82A73BD0; // (entry, player): the entry's owner
     constexpr uint32_t PlayersStringAssign = 0x828A2618; // (word, char*): interns a string
     constexpr uint32_t PlayersListPush = 0x824368D0; // (list, item): takes a reference
