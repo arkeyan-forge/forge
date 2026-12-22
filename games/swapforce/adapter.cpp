@@ -38,7 +38,12 @@ namespace
         }
         lastState = state;
         lastPlayer = player;
-        return ClassifySwapForce(state, player);
+        const Prompt prompt = ClassifySwapForce(state, player);
+        // The game asks Players 1 and 2 only; a joining Player 3 or 4 is asked here, as SSA's game asks them.
+        if (const int waiting = sfplayers::FourPlayers() ? sfplayers::WaitingPlayer() : 0;
+            prompt.kind == Kind::None && waiting != 0)
+            return { Kind::Player, waiting };
+        return prompt;
     }
 
     // The three start-up logos (\archives\GSBP_ATVI.bik, GSBP_Alchemy.bik, GSBP_VVisions.bk2); the story and level movies

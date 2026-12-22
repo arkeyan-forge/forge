@@ -13,8 +13,9 @@ The SSA side: [../../../docs/engines/lux/players.md](../../../docs/engines/lux/p
 only, or tested with a call made by hand.
 
 ## What the player gets
-- A third or fourth controller presses A while Players 1 and 2 play: the panel of that player says "Place a Skylander
-  on the portal", and the next new figure put on comes in as theirs, by Player 1 [V]. B, or no figure within 60 s,
+- A third or fourth controller presses A while Players 1 and 2 play: the Toy Box opens on that player's seat, driven
+  by their controller, and the panel says "Place a Skylander on the portal"; the figure put on comes in as theirs, by
+  Player 1 [V] (2026-12-22, Player 3's Whirlwind put through the Toy Box). Closed without a figure, A asks again. B, or no figure within 60 s,
   cancels the join; lifting the figure drops the player; they can join again [V]. Swappers are allowed [V].
 - Each player's own Skylander loads, plays and is written back to its figure: its experience and gold load into the
   player's own counters, and the figure is saved as Players 1 and 2's are [V] (the portal writes slot 2).
@@ -38,8 +39,9 @@ only, or tested with a call made by hand.
 ## How it works
 The game knows two players: its player system (`0x83209B18`) keeps two hero handles (+0x94, +0x98), and most per-player
 code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
-- **Join and spawn.** The step (after the controller manager's poll, `sub_8251FCC8`) reads every controller. A join
-  takes the next new portal entry (its owner set to 2 or 3), loads the character into a character manager slot of the
+- **Join and spawn.** The step (after the controller manager's poll, `sub_8251FCC8`) reads every controller. While a
+  join waits, the adapter's portal prompt asks for that player (`sfplayers::WaitingPlayer`), so the Toy Box opens on
+  their seat as for the game's own prompt. A join takes the next new portal entry (its owner set to 2 or 3), loads the character into a character manager slot of the
   player's own, and spawns it through the game's spawn (`sub_829B6D88`) at the origin, then activates it
   (`sub_82A755D0`), places it at Player 1's spot through the hero's position setter (vtable +0x78) and ends the
   placement (`sub_82A83278`). Spawning at Player 1's spot directly, or placing it with rotation (+0x7C), left the hero

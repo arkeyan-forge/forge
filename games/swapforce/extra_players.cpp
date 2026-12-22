@@ -23,10 +23,14 @@
 #include <cstring>
 #include <ppc_config.h>
 #include <array>
+#include <atomic>
 #include <mutex>
 #include <ppc_context.h>
 #include <string>
 #include <vector>
+
+static std::atomic<int> g_waitingPlayer{ 0 };
+int sfplayers::WaitingPlayer() { return g_waitingPlayer.load(std::memory_order_relaxed); }
 
 bool sfplayers::FourPlayers()
 {
@@ -69,6 +73,7 @@ namespace
     {
         int pad = -1;        // the controller (user), -1: not joined
         double joinedAt = 0; // when A was pressed
+        double askAt = 0;    // the Toy Box is asked for its figure from then (A again: asked again)
         uint32_t entry = 0;  // its portal entry, 0 while waiting for a figure
         std::string name;    // its character
         bool spawnDue = false;
@@ -550,14 +555,21 @@ namespace
                 if (e >= 0)
                 {
                     g_extra[e].pad = pad;
-                    g_extra[e].joinedAt = now;
+                    g_extra[e].joinedAt = g_extra[e].askAt = now;
                     fprintf(
                         stderr, "[players] controller %d joins as Player %d: waiting for a figure\n", pad + 1, e + 3);
                 }
             }
             for (int e = 0; e < 2; e++)
-                if (g_extra[e].pad == pad && g_extra[e].entry == 0 && (pressed & Button::B) != 0)
+            {
+                Extra& x = g_extra[e];
+                if (x.pad != pad || x.entry != 0)
+                    continue;
+                if ((pressed & Button::B) != 0)
                     Quit(ctx, e, "B before a figure");
+                else if ((pressed & Button::A) != 0 && now >= x.askAt)
+                    x.askAt = now + 0.3; // long enough for the Toy Box to see the prompt go and come back
+            }
         }
         for (int e = 0; e < 2; e++)
         {
@@ -582,6 +594,11 @@ namespace
         if (inLevel && idle && story)
             HoldNear(ctx);
         ShowPanels(ctx, inLevel && idle && story, seat0, seat1);
+        int waiting = 0;
+        for (int e = 1; e >= 0; e--)
+            if (g_extra[e].pad >= 0 && g_extra[e].entry == 0 && now >= g_extra[e].askAt && inLevel && story)
+                waiting = e + 3;
+        g_waitingPlayer.store(waiting, std::memory_order_relaxed);
         Seat(seat0, seat1);
         if (g_menuOwner >= 0 && !juicemenu::MenuOpen() && now - g_menuAsked > 1.5)
             g_menuOwner = -1;

@@ -11,6 +11,10 @@ namespace sfplayers
     // [swapforce] four_players, off in online play.
     bool FourPlayers();
 
+    // The player (3 or 4) whose join waits for a figure, 0: none. Main thread: the adapter's portal prompt asks for it,
+    // so the Toy Box opens on that player's seat for their controller.
+    int WaitingPlayer();
+
     // The character manager keeps two players' characters: a hero slot and a sub for each swapper half, each with a
     // heap of its own named by an id (Player 1's hero 0x44, halves 0x46 0x47 ...). Players 3 and 4's characters
     // register in a slot of their own: the same ids are given to the game, the heaps behind them are the spare ids'.
