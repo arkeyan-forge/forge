@@ -11,6 +11,7 @@
 namespace
 {
     float g_volume = 1;
+    size_t (*g_take)(uint8_t*, size_t) = android::opensl::Take;
 
     void Feed(void*, SDL_AudioStream* stream, int wanted, int)
     {
@@ -18,7 +19,7 @@ namespace
         while (wanted > 0 && !hostpause::Paused())
         {
             const size_t size = std::min(size_t(wanted), bytes.size());
-            const size_t taken = android::opensl::Take(bytes.data(), size);
+            const size_t taken = g_take(bytes.data(), size);
             if (taken == 0)
                 return; // SDL plays silence
             SDL_PutAudioStreamData(stream, bytes.data(), int(taken));
@@ -48,8 +49,9 @@ namespace android::opensl
 {
     void SetVolume(float volume) { g_volume = volume; }
 
-    void StartSound(int rate, int channels)
+    void StartSound(int rate, int channels, size_t (*take)(uint8_t*, size_t))
     {
+        g_take = take;
         static SDL_AudioStream* stream;
         const SDL_AudioSpec spec{ SDL_AUDIO_S16LE, channels, rate };
         if (stream != nullptr)

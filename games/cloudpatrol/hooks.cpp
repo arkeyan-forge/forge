@@ -1,6 +1,7 @@
 // Skylanders Cloud Patrol's own side of the Android host (runtime/android_guest/android_game.h): a Unity 4 game.
 #include "android_game.h"
 #include "host/art/etc1.h"
+#include "fmod_java.h"
 #include "guest.h"
 #include "jni.h"
 #include "ndk.h"
@@ -217,6 +218,7 @@ namespace android::game
             g_sized = true;
             return 0;
         });
+        fmodjava::Start(); // Unity's Java player starts FMOD's output with itself
         PlatformStartThread(16 << 20, [call, player] {
             Current().name = "UnityMain";
             int width = 0, height = 0;

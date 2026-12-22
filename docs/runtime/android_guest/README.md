@@ -27,7 +27,9 @@ Battlegrounds reads figures too ([portal.md](portal.md)).
 | `overlay.cpp` | the Toy Box over the picture, with an OpenGL context of its own |
 | `portal.cpp` | the Portal of Power, for the driver the libraries hold ([portal.md](portal.md)) |
 | `input.cpp` | the wheel as two fingers, the text typed into the game's keyboard |
-| `../host/art/etc1.cpp` | ETC1 textures as RGBA: desktop drivers do not read them |
+| `preferences.cpp` | Java's `SharedPreferences`, kept as text files |
+| `fmod_java.cpp` | FMOD's Java output (`org.fmod.FMODAudioDevice`) on the sound device |
+| `../host/art/etc1.cpp` | ETC1 and ETC2 (with its EAC alpha) textures as RGBA: desktop drivers do not read them |
 | `launch.cpp` | where the game's files are: beside the installed program, or the arguments (`ArkeyanAndroidLaunchTest`) |
 | `main.cpp` | the start: the image, `JNI_OnLoad`, `ANativeActivity_onCreate`, the activity's callbacks, then the game's `Started` (a Unity game starts its engine from Java); Java's `System.loadLibrary` gives a later library its `JNI_OnLoad` |
 | `android_game.h` | what `games/<id>/` gives: the package, its languages, the activity's class, its Java answers |
@@ -93,7 +95,9 @@ its scripts never call the engine's controller functions on the map or in the me
 - a pointer moved by the left stick or the directions of any controller, pressed with the lower button (A, cross): held,
   it slides. It is drawn on the window, over the picture, from the controller's first use until the mouse moves.
 
-The wheel is two fingers (`input.cpp`); a controller has nothing for it yet. The right button (B, circle) and Escape are
+The wheel is two fingers (`input.cpp`); a controller has nothing for it yet. A game that reads its touches from Java
+(Unity's player) takes them with `TakeInput` (`ndk.h`) instead of the looper's queue, and hands them over as
+`MotionEvent`s. The right button (B, circle) and Escape are
 Android's Back key, which closes the game's keyboard first when it is open.
 
 ## Sound
@@ -101,6 +105,9 @@ Android's Back key, which closes the game's keyboard first when it is open.
 it gives one library, OpenSL ES (`opensl.cpp`): the engine, the output mix and one player of 16-bit PCM with its
 buffer queue. SDL takes the queued bytes on the device's thread (`sound.cpp`); a thread of the guest's own then calls the
 game back for each finished buffer, where FMOD mixes the next. Without a sound device, SDL's silent one keeps the time.
+A game whose FMOD plays through Java (`org.fmod.FMODAudioDevice`, Unity's) calls `fmodjava::Start` instead
+(`fmod_java.cpp`): a thread of the guest's asks FMOD its rate and block size (`fmodGetInfo`), then each block
+(`fmodProcess`) into a direct buffer, keeping about 100 ms ahead of the device, as the class's own thread does.
 
 ## Settings
 The launcher's settings file (`ARKEYAN_SETTINGS`, `host/launcher_config.h`) is read at the start (`ReadSettings` in
@@ -109,6 +116,8 @@ The launcher's settings file (`ARKEYAN_SETTINGS`, `host/launcher_config.h`) is r
 only Lost Islands reads it. F11 and Alt+Enter change fullscreen for the run.
 
 ## Files
+`SharedPreferences` (`preferences.cpp`, for a game that keeps its settings through Java: `jni::AnswerPreferences`) are one
+text file per name in the folder the game gives, written aside then renamed, so a crash leaves the old file whole.
 An installed game has `game-image.bin` and `game-files/` (the OBB, `assets/`) beside its program, and keeps its storage in
 `<saves folder>/device`; its running marker and lock are those of the other games (`save_backup.h`).
 The storage folder is the guest's `/`. A `..` stops there, and a path cannot name another drive or a network share.
@@ -135,4 +144,5 @@ samples of a block.
 ## The test
 `ArkeyanAndroidGuestTest` (clang, native builds) loads the invented library of `tools/armrecomp` and calls the system
 functions as ARM code does: heap and aligned blocks, memory maps, the environment, threads' stacks, Linux's atomic helpers, wide characters, printf and scanf, sorting and searching with a guest callback, zlib's streams, signals to a waiting and a running thread, files and path escapes, threads, the
-JNI tables, the looper with a pipe and a touch, the wheel and the keyboard, the ETC1 decoder, a sound player. No game data.
+JNI tables, the looper with a pipe and a touch, the wheel and the keyboard, the ETC1 and ETC2 decoders, a sound player and FMOD's Java output, `strftime`, `strtoul`, the shared preferences. No
+game data.

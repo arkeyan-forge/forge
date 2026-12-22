@@ -3,6 +3,7 @@
 #include "arm_context.h"
 #include "host/art/etc1.h"
 #include "files.h"
+#include "fmod_java.h"
 #include "guest.h"
 #include "guest_stdio.h"
 #include "input.h"
@@ -828,6 +829,7 @@ namespace
     // A player opened as FMOD opens it: two buffers queued, then one more from each callback.
     uint32_t g_soundQueue, g_soundData, g_soundCalls;
     int g_soundRate;
+    size_t (*g_soundTake)(uint8_t*, size_t);
     uint32_t CallInterface(uint32_t interface, uint32_t entry, std::vector<uint32_t> words)
     {
         words.insert(words.begin(), interface);
@@ -839,6 +841,42 @@ namespace
         *Host<uint32_t>(context) += 1;
         CallInterface(ctx.r[0], 0, { g_soundData + 8, 8 });
     }
+    // FMOD's Java output: four samples a block, each byte its count since the start.
+    uint32_t g_fmodBytes;
+    uint32_t FmodInitialise(uint32_t, uint32_t) { return 1; }
+    uint32_t FmodInfo(uint32_t, uint32_t, uint32_t question) { return question == 0 ? 22050 : question == 1 ? 4 : 2; }
+    uint32_t FmodProcess(uint32_t, uint32_t, uint32_t buffer)
+    {
+        // GetDirectBufferAddress, called as FMOD does: r2 still holds the buffer, which is no pointer.
+        const uint32_t address = CallJni(230, { buffer, buffer });
+        for (uint32_t i = 0; i < 16; i++)
+            Host<uint8_t>(address)[i] = uint8_t(g_fmodBytes++);
+        return 0;
+    }
+    void TestFmodJava()
+    {
+        const uint32_t type = CallJni(6, { CopyString("org/fmod/FMODAudioDevice") });
+        const uint32_t natives = AllocateZeroed(36);
+        const uint32_t entries[] = { CopyString("fmodInitJni"), CopyString("()I"), AddFunction(Entry<FmodInitialise>),
+            CopyString("fmodGetInfo"), CopyString("(I)I"), AddFunction(Entry<FmodInfo>), CopyString("fmodProcess"),
+            CopyString("(Ljava/nio/ByteBuffer;)I"), AddFunction(Entry<FmodProcess>) };
+        memcpy(Host<void>(natives), entries, sizeof(entries));
+        CHECK(CallJni(215, { type, natives, 3 }) == 0); // RegisterNatives
+        fmodjava::Start();
+        std::vector<uint8_t> played;
+        for (int wait = 0; wait < 200 && played.size() < 100; wait++)
+        {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            uint8_t part[64];
+            played.insert(played.end(), part, part + fmodjava::Take(part, sizeof(part)));
+        }
+        CHECK(g_soundRate == 22050 && g_soundTake == fmodjava::Take);
+        bool inOrder = played.size() >= 100;
+        for (size_t i = 0; i < played.size(); i++)
+            inOrder = inOrder && played[i] == uint8_t(i);
+        CHECK(inOrder);
+    }
+
     void TestSound()
     {
         const uint32_t library = Invoke(imp_dlopen, { CopyString("libOpenSLES.so"), 1 });
@@ -927,7 +965,11 @@ namespace
     }
 }
 
-void opensl::StartSound(int rate, int) { g_soundRate = rate; }
+void opensl::StartSound(int rate, int, size_t (*take)(uint8_t*, size_t))
+{
+    g_soundRate = rate;
+    g_soundTake = take;
+}
 
 ARM_FUNC(imp_host_add) { ctx.r[0] += ctx.r[1]; }
 
@@ -960,6 +1002,7 @@ int main(int argc, char** argv)
     TestEtc1();
     TestEtc2();
     TestSound();
+    TestFmodJava();
     TestNextFrame();
     TestFit();
     printf("%s: %d failures\n", g_failures == 0 ? "OK" : "FAILED", g_failures);
