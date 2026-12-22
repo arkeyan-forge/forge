@@ -22,6 +22,8 @@
 #include <cstdio>
 #include <cstring>
 #include <ppc_config.h>
+#include <array>
+#include <mutex>
 #include <ppc_context.h>
 #include <string>
 #include <vector>
@@ -663,6 +665,100 @@ PPC_FUNC(GAME_HOOK(Players_MenuPad))
     GAME_IMP(Players_MenuPad)(ctx, base);
     if ((code == 1 || code == MenuSeatCode) && g_menuOwner >= 0 && Playing(g_menuOwner))
         ctx.r3.u64 = uint32_t(g_extra[g_menuOwner].pad);
+}
+
+// Interaction (talking to a character, a lever, a door's key) checks Players 1 and 2 only. When neither is in range, the
+// range check runs again with Players 3 and 4's heroes in their place (Players_AllHeroes); the component's flags then
+// stand for Players 3 and 4, and the checks that read them run with the same pair.
+namespace
+{
+    thread_local bool g_otherPair = false;
+    std::mutex g_pairMutex;
+    std::array<uint32_t, 64> g_otherPairComponents{}; // components whose flags are Players 3 and 4's
+
+    bool OtherPair(uint32_t component)
+    {
+        std::lock_guard lock(g_pairMutex);
+        return std::find(g_otherPairComponents.begin(), g_otherPairComponents.end(), component) !=
+               g_otherPairComponents.end();
+    }
+
+    void NoteOtherPair(uint32_t component, bool other)
+    {
+        std::lock_guard lock(g_pairMutex);
+        auto it = std::find(g_otherPairComponents.begin(), g_otherPairComponents.end(), component);
+        if (!other && it != g_otherPairComponents.end())
+            *it = 0;
+        if (other && it == g_otherPairComponents.end())
+        {
+            it = std::find(g_otherPairComponents.begin(), g_otherPairComponents.end(), 0u);
+            *(it != g_otherPairComponents.end() ? it : g_otherPairComponents.begin()) = component;
+        }
+    }
+
+    bool AnyExtraHero()
+    {
+        for (const Extra& x : g_extra)
+            if (x.hero != 0 && W(x.hero + 0x10C) == x.handle)
+                return true;
+        return false;
+    }
+
+    template <typename Original>
+    void WithPair(PPCContext& ctx, uint8_t* base, bool other, Original original)
+    {
+        g_otherPair = other;
+        original(ctx, base);
+        g_otherPair = false;
+    }
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_AllHeroes));
+PPC_FUNC(GAME_HOOK(Players_AllHeroes))
+{
+    if (!g_otherPair)
+    {
+        GAME_IMP(Players_AllHeroes)(ctx, base);
+        return;
+    }
+    for (int e = 0; e < 2; e++)
+    {
+        const Extra& x = g_extra[e];
+        const bool wanted = ctx.r5.s32 == -1 || ctx.r5.s32 == 2 + e;
+        g_memory.Write<uint32_t>(
+            ctx.r4.u32 + 4 * e, wanted && x.hero != 0 && W(x.hero + 0x10C) == x.handle ? x.hero : 0u);
+    }
+    ctx.r3.u64 = 1;
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_InteractRange));
+PPC_FUNC(GAME_HOOK(Players_InteractRange))
+{
+    const uint32_t component = ctx.r3.u32;
+    const PPCContext in = ctx;
+    GAME_IMP(Players_InteractRange)(ctx, base);
+    bool other = false;
+    if (ctx.r3.u8 == 0 && sfplayers::FourPlayers() && AnyExtraHero())
+    {
+        ctx = in;
+        WithPair(ctx, base, true, GAME_IMP(Players_InteractRange));
+        other = ctx.r3.u8 != 0;
+        if (!other)
+        {
+            ctx = in;
+            GAME_IMP(Players_InteractRange)(ctx, base); // Players 1 and 2's flags and nearest hero back
+        }
+    }
+    NoteOtherPair(component, other);
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_InteractCan));
+PPC_FUNC(GAME_HOOK(Players_InteractCan)) { WithPair(ctx, base, OtherPair(ctx.r3.u32), GAME_IMP(Players_InteractCan)); }
+
+PPC_FUNC_IMPL(GAME_IMP(Players_InteractPress));
+PPC_FUNC(GAME_HOOK(Players_InteractPress))
+{
+    WithPair(ctx, base, OtherPair(ctx.r3.u32), GAME_IMP(Players_InteractPress));
 }
 
 // The spawn stores a hero's handle by slot: Players 3 and 4's are kept here.

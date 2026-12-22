@@ -237,6 +237,13 @@ namespace game
 #define GAME_HOOK_Players_Poll sub_8251FCC8 // the controller manager's poll, once a frame on the game thread
 #define GAME_HOOK_Players_Pad sub_82B06CC0 // (manager, player): the player's controller record, players 0..1
 #define GAME_HOOK_Players_HeroesOf sub_829A0F48 // (sys, list out, player): the player's hero handles, -1: all
+#define GAME_HOOK_Players_AllHeroes                                                                                    \
+    sub_829927E8 // (sys, list out, player or -1): Players 1 and 2's hero objects, 2 entries
+// An interaction component (a character to talk to, a lever) keeps a flag per player at +0x51, two bytes, set by the
+// range check and read by the others with Players_AllHeroes' list.
+#define GAME_HOOK_Players_InteractRange sub_82A1A9D0 // (component, f1 radius, f2 margin): a player in range? sets +0x51
+#define GAME_HOOK_Players_InteractCan sub_82A0EA78 // (component): may a player in range use it?
+#define GAME_HOOK_Players_InteractPress sub_82A0EB48 // (component): a player in range pressed the key? +0x28 = player
 #define GAME_HOOK_Players_StoreHandle sub_82992880 // (sys, &handle, slot): sys +0x94 + 4 * slot, -1 the first free
 #define GAME_HOOK_Players_SetCharacter sub_829BB940 // (sys, name, player, r6, r7): players 0..1; "" drops the hero
 #define GAME_HOOK_Players_LevelStart sub_829B9F48 // spawns players 1 and 2 (sub_8297CBD8, then sub_829B6D88)
