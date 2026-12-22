@@ -176,6 +176,69 @@ with_finally:
     mov pc, ip
     .size with_finally, . - with_finally
 
+    @ A handler inside its method's symbol that nothing in the method reaches: a runtime calls it from outside (Mono's
+    @ filters and catch blocks), the method's frame in r11. It opens by keeping lr in that frame, 24 bytes in.
+    .globl with_filter
+    .type with_filter, %function
+with_filter:
+    push {r11, lr}
+    sub sp, sp, #8
+    mov r11, sp
+    mov r0, #0
+    add sp, sp, #8
+    pop {r11, pc}
+    str lr, [r11, #4]
+    ldr r0, [r11]
+    add r0, r0, #100
+    ldr ip, [r11, #4]
+    mov pc, ip
+    .size with_filter, . - with_filter
+
+    @ call_handler(frame, handler): calls a handler with a method's frame in r11, as Mono's call_filter does.
+    .globl call_handler
+    .type call_handler, %function
+call_handler:
+    push {r11, lr}
+    mov r11, r0
+    blx r1
+    pop {r11, pc}
+    .size call_handler, . - call_handler
+
+    @ with_catch(handler): a method whose callee restores a saved context into the method's catch block, as Mono's
+    @ restore_context does: every register at once, sp and pc with them. The block, 36 bytes in, reads r4 from the
+    @ context and returns from the method; coming back from the callee instead gives 0.
+    .globl with_catch
+    .type with_catch, %function
+with_catch:
+    push {r4, r11, lr}
+    sub sp, sp, #12
+    mov r11, sp
+    mov r4, #0
+    mov r1, r0
+    mov r0, r11
+    bl restores
+    mov r0, #0
+    b 2f
+    str lr, [r11, #8]
+    add r0, r4, #41
+2:
+    add sp, sp, #12
+    pop {r4, r11, pc}
+    .size with_catch, . - with_catch
+
+    @ restores(frame, handler): r4 = 1, r11 and sp the frame, pc the handler.
+    .type restores, %function
+restores:
+    sub sp, sp, #64
+    str r1, [sp, #60]
+    str r0, [sp, #52]
+    str r0, [sp, #44]
+    mov r2, #1
+    str r2, [sp, #16]
+    mov ip, sp
+    ldm ip, {r0-r15}
+    .size restores, . - restores
+
     @ Keeps r4 across a call and puts back r5, which it changes: the context holds both at the call and after the return,
     @ where a collector reads a stopped thread's registers. ip goes along, which a runtime's trampoline reads.
     .globl keeps_registers

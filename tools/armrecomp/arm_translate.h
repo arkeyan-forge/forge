@@ -64,6 +64,8 @@ namespace armrecomp
         // A jump to a register or to a loaded address that "mov lr, pc" or "add lr, pc, #n", just before it, makes a
         // call: where it returns, or 0.
         uint32_t LinkedJump(uint32_t pc) const;
+        // The end of the sized symbol starting at `begin` when it holds handlers a runtime resumes into, else 0.
+        uint32_t ResumableEnd(uint32_t begin) const;
         // A word that cannot be an instruction after a call: it decodes to nothing, or the function loads it.
         bool DataAfterCall(uint32_t pc, uint32_t begin) const;
         bool LoadedByPc(uint32_t pc, uint32_t begin) const; // an "ldr rX, [pc, #n]" just before reads this word
@@ -76,6 +78,7 @@ namespace armrecomp
         const Image& m_image;
         std::map<uint32_t, Function> m_functions;
         std::set<uint32_t> m_noReturn; // the functions control never comes back from
+        std::set<uint32_t> m_handlers; // code a runtime enters from outside its function (FindFunctions)
         std::vector<Problem> m_problems;
         size_t m_noReturnCalls = 0;
         friend class Writer;

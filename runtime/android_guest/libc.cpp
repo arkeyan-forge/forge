@@ -96,6 +96,7 @@ ANDROID_IMPORT(strncat, [](char* to, const char* from, uint32_t count) { return 
 ANDROID_IMPORT(strchr, [](const char* text, int c) { return static_cast<const char*>(strchr(text, c)); })
 ANDROID_IMPORT(strrchr, [](const char* text, int c) { return static_cast<const char*>(strrchr(text, c)); })
 ANDROID_IMPORT(strstr, [](const char* text, const char* what) { return static_cast<const char*>(strstr(text, what)); })
+ANDROID_IMPORT(strpbrk, [](const char* text, const char* set) { return static_cast<const char*>(strpbrk(text, set)); })
 ANDROID_IMPORT(strspn, [](const char* text, const char* set) { return uint32_t(strspn(text, set)); })
 ANDROID_IMPORT(strcspn, [](const char* text, const char* set) { return uint32_t(strcspn(text, set)); })
 ANDROID_IMPORT(strdup, [](const char* text) { return CopyString(text); })
@@ -120,6 +121,7 @@ ANDROID_IMPORT(strerror_r, [](int error, char* buffer, uint32_t size) {
     return 0;
 })
 ANDROID_IMPORT(atoi, [](const char* text) { return int32_t(strtol(text, nullptr, 10)); })
+ANDROID_IMPORT(atol, [](const char* text) { return int32_t(strtol(text, nullptr, 10)); })
 ANDROID_IMPORT(strtol, [](const char* text, uint32_t* end, int radix) {
     char* stop;
     const long long value = strtoll(text, &stop, radix); // a long is 32 bits here, and saturates
@@ -182,6 +184,11 @@ ANDROID_MATH1(tan)
 ANDROID_MATH1(floor)
 ANDROID_MATH1(ceil)
 ANDROID_MATH1(log10)
+ANDROID_MATH1(trunc)
+ANDROID_MATH1(round)
+ANDROID_MATH1(cosh)
+ANDROID_MATH1(sinh)
+ANDROID_MATH1(tanh)
 ANDROID_MATH2(atan2)
 ANDROID_MATH2(fmod)
 ANDROID_MATH2(pow)
@@ -323,10 +330,11 @@ namespace
         int32_t offset;
         uint32_t zone;
     };
-    uint32_t StoreTime(const tm& t)
+    uint32_t StoreTime(const tm& t, uint32_t address = 0)
     {
-        static const uint32_t address = AllocateZeroed(sizeof(GuestTm));
+        static const uint32_t shared = AllocateZeroed(sizeof(GuestTm));
         static const uint32_t zone = CopyString("UTC");
+        address = address != 0 ? address : shared;
         *Host<GuestTm>(address) = {
             { t.tm_sec, t.tm_min, t.tm_hour, t.tm_mday, t.tm_mon, t.tm_year, t.tm_wday, t.tm_yday, t.tm_isdst }, 0, zone
         };
@@ -373,6 +381,22 @@ ANDROID_IMPORT(gmtime, [](const int32_t* time) {
     const tm* t = gmtime(&value);
     return t != nullptr ? StoreTime(*t) : 0;
 })
+// The reentrant ones: the host's own copy is read at once, under one lock, then written to the caller's.
+ANDROID_IMPORT(localtime_r, [](const int32_t* time, GuestTm* to) {
+    static std::mutex mutex;
+    std::lock_guard lock(mutex);
+    const time_t value = *time;
+    const tm* t = localtime(&value);
+    return t != nullptr ? StoreTime(*t, Guest(to)) : 0;
+})
+ANDROID_IMPORT(gmtime_r, [](const int32_t* time, GuestTm* to) {
+    static std::mutex mutex;
+    std::lock_guard lock(mutex);
+    const time_t value = *time;
+    const tm* t = gmtime(&value);
+    return t != nullptr ? StoreTime(*t, Guest(to)) : 0;
+})
+ANDROID_IMPORT(difftime, [](int32_t end, int32_t start) { return double(end) - double(start); })
 ANDROID_IMPORT(mktime, [](GuestTm* time) {
     tm t{};
     t.tm_sec = time->fields[0], t.tm_min = time->fields[1], t.tm_hour = time->fields[2], t.tm_mday = time->fields[3];

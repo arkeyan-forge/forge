@@ -681,7 +681,13 @@ namespace armrecomp
         // A loaded base keeps the loaded value; a stored one was stored before it moved.
         if (Bit(m_word, 21) && !(load && Bit(list, int(rn))))
             Line(format("{} = end;", Set(rn)));
-        if (load && Bit(list, 15))
+        if (load && Bit(list, 15) && Bit(list, 13) && rn != 13)
+        {
+            // Every register at once, sp with pc: a runtime restores a saved context (Mono's restore_context), back
+            // to a frame still on the host's stack.
+            Line(format("x = arm::Load<uint32_t>(base, a + {}); @A ArmResume(ctx, base, x); return;", at));
+        }
+        else if (load && Bit(list, 15))
             ReturnTo(format("arm::Load<uint32_t>(base, a + {})", at));
         Line("}");
         return true;
@@ -1247,6 +1253,11 @@ namespace armrecomp
                 text += format("    uint32_t r{0} = ctx.r[{0}];\n", i);
         if (m_vfp)
             text += "    ArmVfp f = ctx.vfp;\n";
-        return text + body + format("}}\nARM_WEAK_FUNC({0}) {{ __imp__{0}(ctx, base); }}\n\n", name);
+        text += body + "}\n";
+        // A function a runtime resumes into (ArmResume) keeps the place to come back to.
+        if (const uint32_t end = m_translator->ResumableEnd(m_function->begin); end != 0)
+            return text + format("ARM_WEAK_FUNC({0}) {{ ArmResumable(ctx, base, __imp__{0}, {1}, {2}); }}\n\n", name,
+                              Hex(m_function->begin), Hex(end));
+        return text + format("ARM_WEAK_FUNC({0}) {{ __imp__{0}(ctx, base); }}\n\n", name);
     }
 }

@@ -302,9 +302,19 @@ namespace armrecomp
         while (FindNoReturn());
     }
 
+    uint32_t Translator::ResumableEnd(uint32_t begin) const
+    {
+        const auto symbol = m_image.sized.find(begin);
+        if (symbol == m_image.sized.end())
+            return 0;
+        const auto handler = m_handlers.upper_bound(begin);
+        return handler != m_handlers.end() && *handler < symbol->second ? symbol->second : 0;
+    }
+
     void Translator::FindFunctions()
     {
         m_functions.clear();
+        m_handlers.clear();
         std::set<uint32_t> starts = m_image.pointers;
         for (const auto& [address, name] : m_image.functions)
             starts.insert(address);
@@ -363,6 +373,24 @@ namespace armrecomp
                             work.insert(pc);
                             break;
                         }
+                // Inside a function's sized symbol, code its flow never reaches that opens by keeping lr in the
+                // frame ("str lr, [rN, #n]"): a handler a runtime calls from outside, with the method's frame in a
+                // register (Mono's filters and catch blocks, through its call_filter and restore_context).
+                for (const auto& [begin, function] : m_functions)
+                {
+                    const auto symbol = m_image.sized.find(begin);
+                    if (symbol == m_image.sized.end())
+                        continue;
+                    for (uint32_t pc = begin + 4; pc < symbol->second; pc += 4)
+                        if (const uint32_t word = m_image.Word(pc);
+                            m_image.IsCode(pc) && (word & 0xFFF0F000) == 0xE580E000 && (word >> 16 & 15) != 13 &&
+                            !starts.contains(pc) &&
+                            !std::binary_search(function.reached.begin(), function.reached.end(), pc))
+                        {
+                            work.insert(pc);
+                            m_handlers.insert(pc);
+                        }
+                }
                 starts.insert(work.begin(), work.end());
             }
             std::set<uint32_t> cut;
