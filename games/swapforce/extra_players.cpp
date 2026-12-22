@@ -10,6 +10,7 @@
 #include "addresses.h"
 #include "game_hooks.h"
 #include "host/input.h"
+#include "host/player_panels.h"
 #include "host/settings.h"
 #include "memory.h"
 #include "netplay/clock.h"
@@ -448,6 +449,43 @@ namespace
         }
     }
 
+    // Players 3 and 4's panels over the game (the game's HUD has two): a free controller's "Press A to join", a joined
+    // player's figure prompt, then its Skylander's name and health (hero +0x324, of +0x328).
+    void ShowPanels(PPCContext& ctx, bool shown, int seat0, int seat1)
+    {
+        if (shown)
+        {
+            PPCContext f = ctx;
+            f.r3.u64 = game::PlayersSystem;
+            f.r4.u64 = 0;
+            CallGuest(f, game::PlayersHeroOf);
+            shown = f.r3.u32 != 0 && int32_t(W(f.r3.u32 + 0x478)) <= 0; // held: a cutscene
+        }
+        bool freePad = false;
+        for (int pad = 0; pad < MaxUsers && !freePad; pad++)
+            freePad = GamepadConnected(pad) && MayJoin(pad, seat0, seat1, g_extra[0].pad, g_extra[1].pad);
+        const int next = FreeExtra(g_extra[0].pad >= 0, g_extra[1].pad >= 0);
+        for (int e = 0; e < 2; e++)
+        {
+            const Extra& x = g_extra[e];
+            playerpanels::Panel p;
+            if (shown && x.hero != 0 && W(x.hero + 0x10C) == x.handle)
+            {
+                p.state = playerpanels::State::Playing;
+                p.name = x.name;
+                for (char& c : p.name)
+                    c = char(std::toupper(static_cast<unsigned char>(c)));
+                p.health = W(x.hero + 0x324);
+                p.maxHealth = W(x.hero + 0x328);
+            }
+            else if (shown && x.pad >= 0)
+                p.state = playerpanels::State::Waiting;
+            else if (shown && e == next && freePad)
+                p.state = playerpanels::State::Join;
+            playerpanels::Set(e, p);
+        }
+    }
+
     void Step(PPCContext& ctx)
     {
         static uint16_t last[MaxUsers] = {};
@@ -500,6 +538,7 @@ namespace
         }
         if (inLevel && idle)
             HoldNear(ctx);
+        ShowPanels(ctx, inLevel && idle, seat0, seat1);
     }
 }
 

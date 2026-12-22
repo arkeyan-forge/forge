@@ -292,7 +292,7 @@ add_library(ArkeyanToybox STATIC host/toybox.cpp host/toybox/add_list.cpp host/t
     host/toybox/menu.cpp host/toybox/model.cpp host/toybox/pad_bindings.cpp host/toybox/trap_villain.cpp
     host/toybox/version_game.cpp host/toybox_link.cpp host/toybox_remote.cpp host/toybox_socket.cpp
     host/imgui_software.cpp host/commands.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/mouse.cpp
-    host/profiles.cpp host/collection/presence.cpp host/portal_prompt.cpp host/touch.cpp)
+    host/profiles.cpp host/collection/presence.cpp host/portal_prompt.cpp host/touch.cpp host/player_panels.cpp)
 target_include_directories(ArkeyanToybox PUBLIC .)
 # The collection, the art and the disc (ArkeyanHostFiles) come from the host: the Xbox host compiles its own.
 target_link_libraries(ArkeyanToybox PUBLIC ArkeyanGlyphDraw ArkeyanRecompGpu ArkeyanNetplay fmt::fmt imgui SDL3::SDL3-static)
@@ -402,6 +402,10 @@ target_include_directories(ArkeyanToyboxPutOnTest PRIVATE .)
 # The cut of a swapper's corner icon between its two elements (host/toybox/split_icon.h): ./ArkeyanToyboxSplitIconTest
 add_executable(ArkeyanToyboxSplitIconTest host/toybox/split_icon_test.cpp)
 target_include_directories(ArkeyanToyboxSplitIconTest PRIVATE .)
+# The extra local players' panels over the game (host/player_panels.h): ./ArkeyanPlayerPanelsTest
+add_executable(ArkeyanPlayerPanelsTest host/player_panels_test.cpp host/player_panels.cpp)
+target_include_directories(ArkeyanPlayerPanelsTest PRIVATE .)
+arkeyan_add_tests(ArkeyanPlayerPanelsTest)
 # What the game shows of an online session, banner and chip (host/toybox/online_banner.h): ./ArkeyanToyboxOnlineBannerTest
 add_executable(ArkeyanToyboxOnlineBannerTest host/toybox/online_banner_test.cpp)
 target_include_directories(ArkeyanToyboxOnlineBannerTest PRIVATE .)

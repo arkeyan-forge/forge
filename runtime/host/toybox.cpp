@@ -8,6 +8,7 @@
 #include "host/mouse.h"
 #include "netplay/session_runtime.h"
 #include "host/toybox/online_banner.h"
+#include "host/player_panels.h"
 #include "netplay/clock.h"
 #include "netplay/session_end.h"
 #include "host/glyphs.h"
@@ -822,8 +823,8 @@ namespace
         toybox::Model& model = M();
         const auto online = netplay::SessionStatus();
         bool visible = (netplay::SessionEndReason() != netplay::EndReason::None && !netplay::SessionContinues()) ||
-                       model.open || !model.toast.empty() || !model.fps.empty() || gamemenu::Current().debugScreen ||
-                       touch::Current().Shown() ||
+                       model.open || !model.toast.empty() || !model.fps.empty() || playerpanels::Shown() ||
+                       gamemenu::Current().debugScreen || touch::Current().Shown() ||
                        (netplay::Online() && (online.peerMenuOpen || online.backInSync || online.waitingForHost ||
                                                  toybox::OnlineBannerShown(online) || toybox::OnlineChipShown(online) ||
                                                  toybox::OnlineSlowChip(online) != netplay::SlowPc::None));

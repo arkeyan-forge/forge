@@ -1,6 +1,7 @@
 #include "host/toybox/draw.h"
 #include "game.h"
 #include "host/toybox/online_banner.h"
+#include "host/player_panels.h"
 #include "host/gamemenu.h"
 #include "netplay/session_runtime.h"
 #include "host/toybox/hit.h"
@@ -5178,6 +5179,51 @@ namespace toybox
                 g_black, look::Type::Small, ImVec2((min.x + max.x) / 2, (min.y + max.y) / 2), Look::Text, model.fps);
         }
 
+        // Players 3 and 4's panels (host/player_panels.h): the top corners, under the frame counter on the right.
+        void DrawPlayerPanels(const Model& model)
+        {
+            constexpr float Width = 280, Height = 60;
+            for (int i = 0; i < playerpanels::Count; i++)
+            {
+                const playerpanels::Panel p = playerpanels::Get(i);
+                if (p.state == playerpanels::State::Hidden)
+                    continue;
+                const float left = i == 0 ? look::SafeLeft : look::SafeRight - Width;
+                const float top = look::SafeTop + (i == 1 && !model.fps.empty() ? 34.0f : 0.0f);
+                const ImVec2 min(left, top), max(left + Width, top + Height);
+                const uint32_t colour = playerpanels::Colour(i);
+                RoundRect(min, max, look::Colour::Page, look::Radius::Row, 0.85f);
+                RoundRect(min, ImVec2(min.x + 8, max.y), colour, 4);
+                const std::string who = i == 0 ? L("PLAYER 3", "JOUEUR 3") : L("PLAYER 4", "JOUEUR 4");
+                Text(g_black, look::Type::Caption, ImVec2(left + 20, top + 8), colour, who);
+                switch (p.state)
+                {
+                case playerpanels::State::Join:
+                    Text(g_bold, look::Type::Body, ImVec2(left + 20, top + 28), Look::Text,
+                        L("Press A to join", "Appuyez sur A pour jouer"));
+                    break;
+                case playerpanels::State::Waiting:
+                    Text(g_bold, look::Type::Small, ImVec2(left + 20, top + 28), Look::Text,
+                        L("Place a Skylander on the portal", "Posez un Skylander sur le portail"));
+                    break;
+                case playerpanels::State::Playing:
+                {
+                    Text(g_black, look::Type::Body, ImVec2(left + 20, top + 22), Look::Text, p.name);
+                    const ImVec2 bar(left + 20, top + 44), end(left + Width - 84, top + 52);
+                    RoundRect(bar, end, look::Colour::Well, 4);
+                    const float share = playerpanels::HealthShare(p);
+                    if (share > 0)
+                        RoundRect(bar, ImVec2(bar.x + (end.x - bar.x) * share, end.y),
+                            share > 0.25f ? look::Colour::Success : look::Colour::Danger, 4);
+                    Text(g_bold, look::Type::Caption, ImVec2(end.x + 8, top + 40), look::Colour::TextSoft,
+                        std::to_string(p.health) + " / " + std::to_string(p.maxHealth));
+                    break;
+                }
+                case playerpanels::State::Hidden: break;
+                }
+            }
+        }
+
         // --- Over the game: the wheel, its list, the toast -------------------------------------------------------------
 
         constexpr float WheelRadius = 220;
@@ -5495,7 +5541,10 @@ namespace toybox
         if (g_drag.active)
             DrawDrag(model);
         if (!model.open) // it would sit on the corner buttons of the full-screen pages
+        {
             DrawFps(model);
+            DrawPlayerPanels(model);
+        }
         const auto online = netplay::SessionStatus();
         const OnlineBanner banner = netplay::Online() ? OnlineBannerOf(online) : OnlineBanner::None;
         if (netplay::Online() && banner == OnlineBanner::None &&
