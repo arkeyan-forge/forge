@@ -535,6 +535,7 @@ namespace
         const uint32_t mm = W(game::PlayersMagicMoment);
         const bool idle = mm == 0 || W(mm + 0x20) == 0;
         const bool inLevel = W(game::PlayersSystem + 0x94) != 0;
+        const bool story = ModeTakesFour(W(game::PlayersSystem + game::GameModeOffset));
         for (int pad = 0; pad < MaxUsers; pad++)
         {
             uint32_t packet = 0;
@@ -542,7 +543,7 @@ namespace
             const uint16_t pressed = buttons & ~last[pad];
             last[pad] = buttons;
             FollowMenu(pad, pressed, now, seat0, seat1);
-            if ((pressed & Button::A) != 0 && inLevel && idle &&
+            if ((pressed & Button::A) != 0 && inLevel && idle && story &&
                 MayJoin(pad, seat0, seat1, g_extra[0].pad, g_extra[1].pad))
             {
                 const int e = FreeExtra(g_extra[0].pad >= 0, g_extra[1].pad >= 0);
@@ -563,7 +564,7 @@ namespace
             Extra& x = g_extra[e];
             if (x.pad >= 0 && x.entry == 0 && now - x.joinedAt > JoinWait)
                 Quit(ctx, e, "no figure");
-            if (!x.spawnDue || !inLevel)
+            if (!x.spawnDue || !inLevel || !story)
                 continue;
             x.spawnDue = false;
             // By Player 1: its place and facing.
@@ -578,9 +579,9 @@ namespace
                 g_memory.Write<uint32_t>(where[e] + o, f.r3.u32 != 0 ? W(f.r3.u32 + 0x28 + o) : 0u);
             Spawn(ctx, e, f.r3.u32 != 0 ? where[e] : 0, f.r3.u32 != 0 ? where[e] + 12 : 0);
         }
-        if (inLevel && idle)
+        if (inLevel && idle && story)
             HoldNear(ctx);
-        ShowPanels(ctx, inLevel && idle, seat0, seat1);
+        ShowPanels(ctx, inLevel && idle && story, seat0, seat1);
         Seat(seat0, seat1);
         if (g_menuOwner >= 0 && !juicemenu::MenuOpen() && now - g_menuAsked > 1.5)
             g_menuOwner = -1;

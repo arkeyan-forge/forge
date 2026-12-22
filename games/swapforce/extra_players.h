@@ -77,6 +77,11 @@ namespace sfplayers
         return seatPad0 >= 0 && seatPad1 >= 0 && pad != seatPad0 && pad != seatPad1 && pad != extraPad0 &&
                pad != extraPad1;
     }
+    // Players 3 and 4 join and play in Story mode only (the game mode's flags, eGM_Story 1): Battle Mode and the other
+    // arena modes stay one against one, the Swap Zones (eGM_TurboZones 1024) and lock puzzles (eGM_LockPick 2048) are
+    // played alone.
+    constexpr uint32_t ModeStory = 1;
+    constexpr bool ModeTakesFour(uint32_t mode) { return mode == ModeStory; }
     // The extra player a join takes: Player 3 first, or -1 when both play.
     constexpr int FreeExtra(bool player3, bool player4) { return !player3 ? 0 : !player4 ? 1 : -1; }
     // A join waits this long for a figure, then lapses.

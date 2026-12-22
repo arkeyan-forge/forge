@@ -45,6 +45,9 @@ int main()
     Check(!MayJoin(1, 0, 1, -1, -1), "Player 2's controller");
     Check(!MayJoin(3, 0, 1, 3, -1), "Player 3's controller");
     Check(MayJoin(3, 0, 1, 2, -1), "fourth controller with Player 3 playing");
+    Check(ModeTakesFour(ModeStory), "Story mode takes four");
+    Check(!ModeTakesFour(8) && !ModeTakesFour(1024) && !ModeTakesFour(2048) && !ModeTakesFour(0),
+        "Battle Mode, Swap Zones, lock puzzles and no mode stay two");
     Check(FreeExtra(false, false) == 0 && FreeExtra(true, false) == 1 && FreeExtra(false, true) == 0, "free extra");
     Check(FreeExtra(true, true) == -1, "both extra players play");
 
