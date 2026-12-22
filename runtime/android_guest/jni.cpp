@@ -97,6 +97,14 @@ namespace
         VarArgs arguments(Arguments(Current().ctx), list);
         return CallMethod(object, method, arguments);
     }
+    uint64_t CallValues(uint32_t, uint32_t object, uint32_t method, uint32_t values)
+    {
+        VarArgs arguments = VarArgs::Values(Arguments(Current().ctx), values);
+        return CallMethod(object, method, arguments);
+    }
+    // A java.lang.reflect.Method or Field is answered as a string naming it as GetMethodID or GetFieldID would.
+    uint32_t FromReflectedMethod(uint32_t, uint32_t reflected) { return AddNamed("method", Get(reflected).text); }
+    uint32_t FromReflectedField(uint32_t, uint32_t reflected) { return AddNamed("field", Get(reflected).text); }
     uint32_t NewObjectList(uint32_t, uint32_t type) { return Add({ Get(type).text, "" }); }
     uint32_t Same(uint32_t, uint32_t object) { return object; }
     uint32_t Nothing() { return 0; }
@@ -203,11 +211,17 @@ namespace android::jni
             };
             set({ 4 }, Entry<Version>);
             set({ 6 }, Entry<FindClass>);
+            set({ 7 }, Entry<FromReflectedMethod>);
+            set({ 8 }, Entry<FromReflectedField>);
             // Exceptions, frames, releases and monitors: nothing to do.
             set({ 15, 16, 17, 19, 22, 23, 26, 191, 192, 193, 194, 195, 196, 197, 198, 217, 218, 223, 227, 228 },
                 Entry<Nothing>);
             set({ 20, 21, 25, 226 }, Entry<Same>); // PopLocalFrame and the New...Ref functions
             set({ 24 }, Entry<IsSame>);
+            // Set<Type>Field and SetStatic<Type>Field: the answers do not change.
+            for (const uint32_t first : { 104u, 154u })
+                for (uint32_t i = 0; i < 9; i++)
+                    table[first + i] = AddFunction(Entry<Nothing>);
             set({ 28, 29, 30 }, Entry<NewObjectList>);
             set({ 31 }, Entry<GetObjectClass>);
             set({ 33, 113 }, Entry<GetMethod>);
@@ -218,13 +232,15 @@ namespace android::jni
             for (const uint32_t first : { 95u, 145u })
                 for (uint32_t i = 0; i < 9; i++)
                     table[first + i] = field;
-            // Call<Type>Method and CallStatic<Type>Method, each with "..." then with a va_list.
-            const uint32_t dots = AddFunction(Entry<CallDots>), list = AddFunction(Entry<CallList>);
+            // Call<Type>Method and CallStatic<Type>Method, each with "...", a va_list, then an array of jvalue.
+            const uint32_t dots = AddFunction(Entry<CallDots>), list = AddFunction(Entry<CallList>),
+                           values = AddFunction(Entry<CallValues>);
             for (const uint32_t first : { 34u, 114u })
                 for (uint32_t i = 0; i < 10; i++)
                 {
                     table[first + i * 3] = dots;
                     table[first + i * 3 + 1] = list;
+                    table[first + i * 3 + 2] = values;
                 }
             set({ 167 }, Entry<NewStringUtf>);
             set({ 164, 168 }, Entry<StringLength>);
@@ -264,6 +280,7 @@ namespace android::jni
         return Add(buffer);
     }
     std::string StringOf(uint32_t object) { return Get(object).text; }
+    uint32_t ClassOf(uint32_t object) { return GetObjectClass(0, object); }
     void Answer(const std::string& method, Method answer)
     {
         std::lock_guard lock(g_mutex);

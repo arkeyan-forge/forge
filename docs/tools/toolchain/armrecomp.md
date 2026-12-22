@@ -46,12 +46,18 @@ goes after the one before it, with 64 KB left for its imported functions, and is
 - A guest function is `sub_XXXXXXXX`, a weak wrapper around `__imp__sub_XXXXXXXX`: a hook is a strong definition of the
   first that may call the second, as with XenonRecomp. An import is a weak `imp_<name>` that calls `ArmMissingImport`.
 - r0-r14, the flags and the VFP/NEON bank are locals of the C++ function, read from `ArmContext` at its start. A call
-  writes r0-r3, lr and sp to the context and reads r0-r3 back; r4-r11 and d8-d15 are the callee's to preserve, so they
-  stay in locals. A hook that changes r4-r11 therefore has no effect on the caller. **d0-d7 and d16-d31 do not cross a
+  writes r0-r12, lr and sp to the context and reads r0-r3 back; r4-r11 and d8-d15 are the callee's to preserve, so they
+  stay in locals. A hook that changes r4-r11 therefore has no effect on the caller. A return writes r0-r11 too: at each
+  call and return the context holds the registers, where a garbage collector reads a stopped thread's. **d0-d7 and d16-d31 do not cross a
   call either**: right for the soft-float convention (`EF_ARM_ABI_FLOAT_HARD` is refused), where floats travel in r0-r3.
 - A jump to another function (a tail call, or a function that runs into the next one) hands over every register with
   `[[clang::musttail]]`.
-- After a compare, conditions test the two operands directly rather than N, Z, C and V.
+- After a compare, conditions test the two operands directly rather than N, Z, C and V. The flags do not cross a call:
+  libgcc's compares that answer in them (`__aeabi_cdcmple`, `__aeabi_cdrcmple`, `__aeabi_cfcmple` and their `eq`
+  forms) are not called but compared in place, as `vcmp` sets them.
+- A loaded pc (`pop {..., pc}`, `ldr pc, [sp], #4`) is a return when it is the lr the function came with. Another
+  function's start is a jump there: Mono's interface thunk pops the method it found. Any other value (a return address
+  of a function cut in two) is still a return.
 - A call into the middle of the caller's own sized symbol is a subroutine that shares its frame (a C# `finally` block,
   which reads the caller's r11): every register goes there and back. Such a subroutine returns through the register it
   kept lr in; a jump through a register that finds no function is then its return.
@@ -65,29 +71,38 @@ The starts are the exported symbols, the relocated pointers into code, `.init_ar
 from the GOT's or from pc when what is there reads as code (a constant can fall among others by chance), and code after
 a function's last instruction that opens with `push {..., lr}`. Each function's control flow is followed from its start,
 so the constants between functions are never read as code. A start that is only a label splits a function in two; the
-first part then jumps to the second, with the same result.
+first part then jumps to the second, with the same result. A function that starts at a sized symbol is read up to the
+symbol's end, past the starts inside it (a C# `finally` block its method calls): their code is translated twice. A
+function given no size (a runtime's stubs written as bytes) spans up to the next symbol, when it opens with an
+instruction that always runs; a label such as a table's end (`plt_end`) is followed by data.
 
 **The static symbols**, when the library kept them (`.symtab`): each function with a size is a start, even one nothing
 calls by name, and the assembler's marks say where data sits among the instructions (`$d`, until the next `$a` or
 `$t`): a table there is never read as code, nor exported as a function. A compiler that writes machine code as bytes
 gets it marked as data too, so what a function's symbol spans stays code. Mono's ahead-of-time compiler does both.
 
-A computed jump is `add<cond> pc, pc, rX, lsl #2`, with the case count from the compare before it. A jump to a register
-or to a loaded address (`bx`, `mov pc`, `ldr pc`) right after `mov lr, pc` with the same condition is a call: older
-compilers wrote indirect calls so, and the code after it runs on return (12,005 of them in Unity 4's `libunity.so`).
+A computed jump is `add<cond> pc, pc, rX, lsl #2`, with the case count from the compare before it. Mono's switch loads
+the table's address from the GOT, then the case's address from it, and jumps with `mov pc`: the table is filled when
+the module is loaded, so any instruction of the method's symbol may be a case, and each is a label (not a constant
+that an `ldr` or `vldr` from pc reads). A jump to a register or to a loaded address (`bx`, `mov pc`, `ldr pc`) right
+after `mov lr, pc` with the same condition is a call: older compilers wrote indirect calls so, and the code after it
+runs on return (12,005 of them in Unity 4's `libunity.so`). After `add lr, pc, #n` it is a call that returns past
+words the callee may read: Mono calls through an interface so, with a word of data after the jump.
 
 **Calls that never return.** Compilers put constants right after them, which must not be read as code. `abort`, `exit`,
 `longjmp`, `pthread_exit` and a few others are known by name, and so is a function whose every path ends in one of them,
 in a loop without end or in a store to address 0: each time one is found, the functions are searched again, since the
 constants may have led to false ones. The code after such a call is a trap. For any other, what follows the call decodes
-to nothing. After a call through a register, data is a runtime's stub (Mono's trampolines): the callee reads the word
-through lr, then goes on to where the stub's caller returns; translated, it comes back, so the stub returns.
+to nothing, or is a constant an `ldr` from pc reads. After a call through a register, data is a runtime's stub (Mono's
+trampolines), even past the end of its symbol: the callee reads the word through lr, then goes on to where the stub's
+caller returns; translated, it comes back, so the stub returns.
 
-An undefined instruction (`udf`, and `0xE6000010`, which Mono writes for a breakpoint) is a trap; the code after it
-still runs when its condition fails.
+An undefined instruction (`udf`, and `0xE6000010`, which Mono writes for a breakpoint) and `bkpt` are traps; the code
+after one still runs when its condition fails.
 
 ## Limits
-- ARM state only. Exported Thumb functions are left out: a call to one finds no function. The unwind table lists the local ones without their state: those that open with what would be a conditional
+- ARM state only. Exported Thumb functions are left out: a call to one finds no function (Unity 4's `libunity.so` has
+  142, Qualcomm's texture converter `Qonvert`), unless the host replaces it (`ReplaceFunction`). The unwind table lists the local ones without their state: those that open with what would be a conditional
   ARM instruction are not taken for functions.
 - `svc` is `cacheflush` alone, which does nothing here; another system call is a trap.
 - NEON and VFP: the forms compilers emit for this kind of game, and the ones Unity 4's engine has by hand. Missing: the

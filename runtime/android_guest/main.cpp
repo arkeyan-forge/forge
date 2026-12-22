@@ -2,6 +2,8 @@
 //   <program> [<image.bin> <OBB file> <assets folder> <data folder> [seconds]]
 // Without arguments, the installed game (launch.h). With `seconds`, stops after that time.
 #include "arm_context.h"
+#include <mutex>
+#include <set>
 #include "files.h"
 #include "android_game.h"
 #include "guest.h"
@@ -96,6 +98,7 @@ namespace
             description, guest < 0x100000000ull ? "guest " : "",
             static_cast<unsigned long long>(guest < 0x100000000ull ? guest : uint64_t(address)), Current().id,
             Current().name.c_str(), ctx.r[14], ctx.r[0], ctx.r[1], ctx.r[13]);
+        LogThreads(); // where each thread was: the log of a crash shows the calls that led there
     }
 
     fs::path g_saves; // LaunchPaths::saves
@@ -125,6 +128,19 @@ namespace
             fs::create_directories(HostPath(folder.c_str()), error);
 
         const uint32_t activityObject = jni::NewObject(game::ActivityClass);
+        // Java's System.loadLibrary starts a library once: its JNI_OnLoad gets the virtual machine.
+        jni::Answer("java/lang/System.loadLibrary(Ljava/lang/String;)V", [](uint32_t, VarArgs& arguments) -> uint64_t {
+            static std::mutex mutex;
+            static std::set<std::string> loaded;
+            const std::string file = "lib" + jni::StringOf(arguments.Word()) + ".so";
+            if (std::lock_guard lock(mutex); !loaded.insert(file).second)
+                return 0;
+            if (const uint32_t onLoad = Export(file.c_str(), "JNI_OnLoad"); onLoad != 0)
+                Call(onLoad, { jni::VirtualMachine(), 0 });
+            else
+                Log("System.loadLibrary(%s): no such library", file.c_str());
+            return 0;
+        });
         game::Prepare();
         if (const uint32_t onLoad = Exported("JNI_OnLoad"); onLoad != 0)
             Call(onLoad, { jni::VirtualMachine(), 0 });
@@ -155,8 +171,11 @@ namespace
         notify(OnWindowFocusChanged, 1);
         Log("the activity is started");
         game::Started();
-        while (!Finished() && !g_closing)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        {
+            Blocking blocking;
+            while (!Finished() && !g_closing)
+                std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
         if (!Finished())
         {
             // What a phone sends when the player leaves; the game saves then. Each waits for the game's main thread, and

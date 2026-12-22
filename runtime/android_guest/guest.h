@@ -4,10 +4,13 @@
 // between it and the host. The guest is little-endian, as every host, so its structures are read in place.
 #include "arm_context.h"
 #include <array>
+#include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
 #include <initializer_list>
+#include <mutex>
 #include <span>
 #include <string>
 #include <tuple>
@@ -61,13 +64,42 @@ namespace android
         jmp_buf exit;
         std::string name;
         uint32_t stack = 0; // the lowest address of its DefaultStack bytes
+
+        // Its signals (signals.cpp), under signalMutex: by number - 1.
+        std::mutex signalMutex;
+        std::condition_variable signalChanged;
+        uint64_t pending = 0, mask = 0;
+        enum class Waiting
+        {
+            No,
+            Blocked, // in a host wait (Blocking)
+            StoodFor, // ... while another host thread runs its handlers
+            Suspended, // in sigsuspend
+        } waiting = Waiting::No;
     };
     constexpr uint32_t DefaultStack = 1 << 20;
     // The calling thread, which becomes a guest one with a stack of its own if it was not.
     Thread& Current();
-    const Thread* FindThread(uint32_t id); // null if there was never one
+    Thread* FindThread(uint32_t id); // null if there was never one
+    void StandFor(Thread* thread); // the calling host thread becomes `thread` for Current()
     void LogThreads(); // where each thread made its last call
     void SetErrno(int value);
+
+    // Around a host wait in an import: a signal sent to the thread meanwhile has its handler run at once, by another host
+    // thread standing for it, as a phone's kernel interrupts the wait. The others are handled as an import returns.
+    class Blocking
+    {
+    public:
+        Blocking();
+        ~Blocking();
+        Blocking(const Blocking&) = delete;
+        Blocking& operator=(const Blocking&) = delete;
+
+    private:
+        bool m_outer;
+    };
+    inline std::atomic<uint32_t> g_signalThreads; // how many threads have a signal pending
+    void TakeSignals(); // runs the calling thread's pending handlers
 
     // Calls a guest function and returns its r0.
     uint32_t Call(uint32_t function, std::initializer_list<uint32_t> arguments);
@@ -129,25 +161,34 @@ namespace android
     public:
         explicit VarArgs(const Arguments& registers) : m_registers(registers) {}
         VarArgs(const Arguments& registers, uint32_t list) : m_registers(registers), m_list(list) {}
+        // An array of JNI's jvalue: 8 bytes for each argument, whatever its size.
+        static VarArgs Values(const Arguments& registers, uint32_t values)
+        {
+            VarArgs arguments(registers, values);
+            arguments.m_stride = 8;
+            return arguments;
+        }
 
         uint32_t Word()
         {
             if (m_list == 0)
                 return m_registers.Word();
-            m_list += 4;
-            return arm::Load<uint32_t>(g_base, m_list - 4);
+            m_list += m_stride;
+            return arm::Load<uint32_t>(g_base, m_list - m_stride);
         }
         uint64_t Pair()
         {
             if (m_list == 0)
                 return m_registers.Pair();
-            m_list = ((m_list + 7) & ~7u) + 8;
+            if (m_stride == 4)
+                m_list = (m_list + 7) & ~7u;
+            m_list += 8;
             return arm::Load<uint64_t>(g_base, m_list - 8);
         }
 
     private:
         Arguments m_registers;
-        uint32_t m_list = 0;
+        uint32_t m_list = 0, m_stride = 4;
     };
 
     template <typename R>
@@ -184,6 +225,8 @@ namespace android
             std::apply(function, std::move(values));
         else
             Return(ctx, std::apply(function, std::move(values)));
+        if (g_signalThreads.load(std::memory_order_relaxed) != 0)
+            TakeSignals();
     }
 
     // ---- The tables of functions a C interface gives

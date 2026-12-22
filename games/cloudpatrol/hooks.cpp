@@ -4,6 +4,7 @@
 #include "jni.h"
 #include "platform/platform.h"
 #include "window.h"
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -13,6 +14,7 @@ namespace android::game
     const char* const Id = "cloudpatrol";
     const char* const Title = "Skylanders Cloud Patrol";
     const char* const Package = "com.activision.skylanders.cloudpatrol";
+    constexpr uint32_t ObbVersion = 39758; // the version code in the OBB's name
     const char* const ActivityClass = "com/vvisions/bedrock/BedrockUnityPlayerActivity";
     const char* const GameLanguages[] = { "en" };
     const std::span<const char* const> Languages = GameLanguages;
@@ -31,6 +33,50 @@ namespace android::game
         };
         g_activity = jni::NewObject(ActivityClass);
         jni::Answer("com/unity3d/player/UnityPlayer.currentActivity", number(g_activity));
+        // The C#'s AndroidJNIHelper finds methods and fields through Unity's ReflectionHelper: each found one is a
+        // string that names it, which FromReflectedMethod and FromReflectedField read.
+        const auto reflected = [](bool signed_) {
+            return [signed_](uint32_t, VarArgs& arguments) -> uint64_t {
+                const std::string type = jni::StringOf(arguments.Word()), name = jni::StringOf(arguments.Word());
+                const std::string signature = jni::StringOf(arguments.Word());
+                return jni::NewString(type + "." + name + (signed_ ? signature : ""));
+            };
+        };
+        // Bedrock, the publisher's online library, keeps its files in the folders the runtime makes.
+        jni::Answer("*.getExternalAppStorageDirectory()Ljava/lang/String;",
+            text(std::string("/sdcard/Android/data/") + Package + "/files"));
+        jni::Answer(
+            "*.getAppTempStorageDirectory()Ljava/lang/String;", text(std::string("/data/data/") + Package + "/files"));
+        // The C# finds its OBB as Google Play's downloader does: the package's version names the file.
+        jni::Answer("*.getPackageManager()Ljava/lang/Object;", object("android/content/pm/PackageManager"));
+        jni::Answer("android/content/pm/PackageManager.getPackageInfo(Ljava/lang/String;I)Ljava/lang/Object;",
+            object("android/content/pm/PackageInfo"));
+        jni::Answer("android/content/pm/PackageInfo.versionCode", number(ObbVersion));
+        jni::Answer("android/os/Environment.getExternalStorageState()Ljava/lang/String;", text("mounted"));
+        // A java.io.File is the string of its path.
+        jni::Answer("android/os/Environment.getExternalStorageDirectory()Ljava/lang/Object;", text("/sdcard"));
+        jni::Answer("*.getPath()Ljava/lang/String;",
+            [](uint32_t file, VarArgs&) -> uint64_t { return jni::NewString(jni::StringOf(file)); });
+        jni::Answer("com/prime31/EtceteraPlugin.instance()Ljava/lang/Object;", object("com/prime31/EtceteraPlugin"));
+        jni::Answer(
+            "*.getClass()Ljava/lang/Object;", [](uint32_t object, VarArgs&) { return uint64_t(jni::ClassOf(object)); });
+        jni::Answer("java/lang/Class.forName(Ljava/lang/String;)Ljava/lang/Object;", [](uint32_t, VarArgs& arguments) {
+            std::string name = jni::StringOf(arguments.Word());
+            std::replace(name.begin(), name.end(), '.', '/');
+            return uint64_t(jni::Class(name));
+        });
+        jni::Answer("com/unity3d/player/ReflectionHelper.getMethodID(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/"
+                    "String;Z)Ljava/lang/reflect/Method;",
+            reflected(true));
+        jni::Answer("com/unity3d/player/ReflectionHelper.getFieldID(Ljava/lang/Class;Ljava/lang/String;Ljava/lang/"
+                    "String;Z)Ljava/lang/reflect/Field;",
+            reflected(false));
+        jni::Answer("com/unity3d/player/ReflectionHelper.getConstructorID(Ljava/lang/Class;Ljava/lang/String;)Ljava/"
+                    "lang/reflect/Constructor;",
+            [](uint32_t, VarArgs& arguments) -> uint64_t {
+                const std::string type = jni::StringOf(arguments.Word());
+                return jni::NewString(type + ".<init>" + jni::StringOf(arguments.Word()));
+            });
         jni::Answer("*.getPackageName()Ljava/lang/String;", text(Package));
         jni::Answer("android/content/Context.POWER_SERVICE", text("power"));
         jni::Answer("android/content/Context.WINDOW_SERVICE", text("window"));
@@ -92,7 +138,9 @@ namespace android::game
         call("UnityPlayer.nativeFile(Ljava/lang/String;)V", { jni::NewString("/data/app/" + package + "-1.apk") },
             player);
         call("UnityPlayer.nativeFile(Ljava/lang/String;)V",
-            { jni::NewString("/sdcard/Android/obb/" + package + "/main.39758." + package + ".obb") }, player);
+            { jni::NewString(
+                "/sdcard/Android/obb/" + package + "/main." + std::to_string(ObbVersion) + "." + package + ".obb") },
+            player);
         call("UnityPlayer.initJni(Landroid/content/Context;)V", { g_activity }, player);
         call("UnityPlayer.nativeInitWWW(Ljava/lang/Class;)V", { jni::Class("com/unity3d/player/WWW") }, player);
         call("UnityPlayer.nativeSetDefaultDisplay(I)V", { 0 }, player);

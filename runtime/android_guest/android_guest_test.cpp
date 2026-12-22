@@ -12,6 +12,8 @@
 #include "window.h"
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <bit>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -53,6 +55,15 @@ ARM_FUNC(imp_pthread_join);
 ARM_FUNC(imp_pthread_mutex_init);
 ARM_FUNC(imp_pthread_mutex_lock);
 ARM_FUNC(imp_pthread_mutex_unlock);
+ARM_FUNC(imp_pthread_kill);
+ARM_FUNC(imp_pthread_self);
+ARM_FUNC(imp_sem_init);
+ARM_FUNC(imp_sem_post);
+ARM_FUNC(imp_sem_wait);
+ARM_FUNC(imp_sigaction);
+ARM_FUNC(imp_sigprocmask);
+ARM_FUNC(imp_sigsuspend);
+ARM_FUNC(imp_tkill);
 ARM_FUNC(imp_qsort);
 ARM_FUNC(imp_bsearch);
 ARM_FUNC(imp_strlcpy);
@@ -122,6 +133,13 @@ namespace
     }
     std::string Text(uint32_t address) { return Host<char>(address); }
 
+    uint32_t g_seenR4, g_seenR12;
+    ARM_FUNC(SeeR4)
+    {
+        g_seenR4 = ctx.r[4];
+        g_seenR12 = ctx.r[12];
+    }
+
     void TestLibrary()
     {
         auto exported = [](std::string_view name) {
@@ -132,6 +150,10 @@ namespace
         };
         CHECK(Call(exported("apply"), { 1, 10 }) == 55); // through a table of the image
         CHECK(Call(exported("jumps"), { 100 }) == 142); // setjmp and longjmp
+        const uint32_t buffer = AllocateZeroed(256);
+        Current().ctx.r[7] = 0x77;
+        ArmSetjmpBuffer(Current().ctx, buffer);
+        CHECK(Host<uint32_t>(buffer)[7] == 0x77); // where a collector finds the registers
 
         // The translated libraries are found by name, as an engine's loader opens the others.
         const uint32_t second = Invoke(imp_dlopen, { CopyString("/data/app/lib/arm/sample_2.so"), 0 });
@@ -152,10 +174,27 @@ namespace
         CHECK(Call(symbol(third, "from_bytes"), {}) == 7 && Call(symbol(third, "trapped"), { 0 }) == 0);
         CHECK(Call(symbol(third, "from_bytes") + 8, {}) == 5); // a static function, by its address
         CHECK(Call(symbol(third, "with_argument"), { 0, symbol(third, "from_bytes") }) == 7);
+        CHECK(Call(symbol(third, "stub_before_argument"), { 0, symbol(third, "from_bytes") }) == 7);
         CHECK(Call(symbol(third, "with_finally"), { 41 }) == 42);
+        CHECK(Call(symbol(third, "pooled_stub"), { 0, symbol(third, "from_bytes") }) == 7);
+        const auto greater = [&](double a, double b) {
+            const uint64_t x = std::bit_cast<uint64_t>(a), y = std::bit_cast<uint64_t>(b);
+            return Call(symbol(third, "greater"), { uint32_t(x), uint32_t(x >> 32), uint32_t(y), uint32_t(y >> 32) });
+        };
+        CHECK(greater(2.0, 1.0) == 1 && greater(1.0, 2.0) == 0 && greater(1.0, 1.0) == 0);
+        CHECK(Call(symbol(third, "pop_jump"), { 0, symbol(third, "from_bytes") }) == 7);
+        for (uint32_t i = 0; i < 3; i++)
+            Host<uint32_t>(symbol(third, "switch_table"))[i] =
+                symbol(third, "got_switch") + (i < 2 ? 0x3C + i * 8 : 0x48);
+        CHECK(Call(symbol(third, "got_switch"), { 1 }) == 11 && Call(symbol(third, "got_switch"), { 2 }) == 18 &&
+              Call(symbol(third, "got_switch"), { 3 }) == 100);
+        Current().ctx.r[5] = 0x55;
+        CHECK(Call(symbol(third, "keeps_registers"), { 0x1234, AddFunction(SeeR4) }) == 0x1234);
+        CHECK(g_seenR4 == 0x1234 && g_seenR12 == 0x1235 && Current().ctx.r[5] == 0x55);
         const uint32_t offsets = symbol(third, "offsets"), pointer = symbol(third, "table_pointer");
         CHECK(offsets != 0 && *Host<uint32_t>(offsets) == 0x87CD4 && *Host<uint32_t>(pointer) == offsets);
         CHECK(symbol(third, "inside") == symbol(third, "trapped") + 4);
+        CHECK(Call(*Host<uint32_t>(symbol(third, "unsized_pointer")), {}) == 9);
     }
 
     void TestHeap()
@@ -450,6 +489,82 @@ namespace
         CHECK(*Host<uint32_t>(g_flag) == 2000);
     }
 
+    // A collector's stop: the thread's handler answers, then waits in sigsuspend for the signal that lets it go on.
+    uint32_t g_answer, g_wake;
+    std::atomic<uint32_t> g_stoppedBy, g_stoppedSp, g_savedSp, g_restarts, g_handled;
+    ARM_FUNC(OnRestart) { g_restarts++; }
+    ARM_FUNC(OnStop)
+    {
+        g_savedSp = *Host<uint32_t>(ctx.r[2] + 32 + 13 * 4); // the ucontext's sp: where the thread stopped
+        g_stoppedSp = ctx.r[13];
+        g_stoppedBy = Invoke(imp_pthread_self, {});
+        const uint32_t mask = AllocateZeroed(4);
+        *Host<uint32_t>(mask) = ~(1u << 23); // all but SIGXCPU
+        Invoke(imp_sem_post, { g_answer });
+        Invoke(imp_sigsuspend, { mask });
+    }
+    ARM_FUNC(Sleeper)
+    {
+        Invoke(imp_sem_wait, { g_wake });
+        ctx.r[0] = 0;
+    }
+    ARM_FUNC(OnCount) { g_handled++; }
+    uint32_t Action(ArmFunc* handler, uint32_t flags)
+    {
+        const uint32_t action = AllocateZeroed(16);
+        Host<uint32_t>(action)[0] = AddFunction(handler);
+        Host<uint32_t>(action)[2] = flags;
+        return action;
+    }
+    template <typename Done>
+    bool Within(Done done)
+    {
+        for (const auto start = std::chrono::steady_clock::now();
+            std::chrono::steady_clock::now() - start < std::chrono::seconds(5);)
+            if (done())
+                return true;
+            else
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        return false;
+    }
+    void TestSignals()
+    {
+        constexpr uint32_t Stop = 30, Restart = 24, User = 10; // SIGPWR, SIGXCPU, SIGUSR1
+        g_answer = AllocateZeroed(16);
+        g_wake = AllocateZeroed(16);
+        Invoke(imp_sem_init, { g_answer, 0, 0 });
+        Invoke(imp_sem_init, { g_wake, 0, 0 });
+        CHECK(Invoke(imp_sigaction, { Stop, Action(OnStop, 4), 0 }) == 0); // SA_SIGINFO
+        CHECK(Invoke(imp_sigaction, { Restart, Action(OnRestart, 0), 0 }) == 0);
+
+        // A thread waiting in a semaphore: its handler runs on its own stack, below where it stopped.
+        const uint32_t id = AllocateZeroed(4);
+        CHECK(Invoke(imp_pthread_create, { id, 0, AddFunction(Sleeper), 0 }) == 0);
+        const uint32_t thread = *Host<uint32_t>(id);
+        CHECK(Invoke(imp_pthread_kill, { thread, Stop }) == 0);
+        Invoke(imp_sem_wait, { g_answer });
+        const Thread* stopped = FindThread(thread);
+        CHECK(g_stoppedBy == thread && stopped != nullptr);
+        CHECK(g_stoppedSp < g_savedSp);
+        CHECK(g_stoppedSp >= stopped->stack && g_savedSp < stopped->stack + DefaultStack);
+        CHECK(g_restarts == 0);
+        CHECK(Invoke(imp_tkill, { thread, Restart }) == 0);
+        CHECK(Within([] { return g_restarts == 1; }));
+        Invoke(imp_sem_post, { g_wake });
+        CHECK(Invoke(imp_pthread_join, { thread, 0 }) == 0);
+
+        // A running thread takes its signal as the import returns, once its mask lets it.
+        CHECK(Invoke(imp_sigaction, { User, Action(OnCount, 0), 0 }) == 0);
+        const uint32_t set = AllocateZeroed(4), self = Invoke(imp_pthread_self, {});
+        *Host<uint32_t>(set) = 1u << (User - 1);
+        Invoke(imp_sigprocmask, { 0, set, 0 }); // SIG_BLOCK
+        CHECK(Invoke(imp_pthread_kill, { self, User }) == 0 && g_handled == 0);
+        Invoke(imp_sigprocmask, { 1, set, 0 }); // SIG_UNBLOCK
+        CHECK(g_handled == 1);
+        CHECK(Invoke(imp_pthread_kill, { self, User }) == 0 && g_handled == 2);
+        CHECK(Invoke(imp_pthread_kill, { self, 65 }) == 22 && Invoke(imp_pthread_kill, { 9999, 0 }) == 3);
+    }
+
     uint32_t CallJni(uint32_t entry, std::vector<uint32_t> words)
     {
         const uint32_t environment = jni::Environment();
@@ -479,6 +594,15 @@ namespace
         memcpy(Host<void>(list), words, sizeof(words));
         CHECK(CallJni(50, { activity, method, list }) == 15);
         CHECK(CallJni(49, { activity, method, 1, text, 0, 10, 0 }) == 15); // CallIntMethod
+        const uint32_t values = AllocateZeroed(24); // jvalue, 8 bytes each
+        *Host<uint32_t>(values) = 1;
+        *Host<uint32_t>(values + 8) = text;
+        *Host<uint64_t>(values + 16) = 10;
+        CHECK(CallJni(51, { activity, method, values }) == 15); // CallIntMethodA
+        // A method found by reflection: a java.lang.reflect.Method that names it.
+        const uint32_t reflected = jni::NewString("game/Activity.add(ILjava/lang/String;J)I");
+        CHECK(CallJni(7, { reflected }) == method); // FromReflectedMethod
+        CHECK(jni::ClassOf(activity) == type);
         const uint32_t unknown = CallJni(33, { type, CopyString("none"), CopyString("()I") });
         CHECK(CallJni(50, { activity, unknown, list }) == 0);
         const uint32_t chars = CallJni(169, { text, 0 }); // GetStringUTFChars
@@ -727,6 +851,7 @@ int main(int argc, char** argv)
     TestSort();
     TestFiles(folder);
     TestThreads();
+    TestSignals();
     TestJava();
     TestLooper();
     TestPinch();

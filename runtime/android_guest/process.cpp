@@ -155,29 +155,8 @@ ANDROID_IMPORT(uname, [](char* to) {
 ANDROID_IMPORT(prctl, []() { return 0; }) // a thread's name, which pthread_setname_np gives too
 ANDROID_IMPORT(isatty, []() { return 0; })
 
-// ---- Signals. Nothing sends one but the game, and it only sends them to its own threads (pthread_kill), which is not
-// done yet: it is refused.
-ANDROID_IMPORT(sigaction, [](int, uint32_t, uint8_t* old) {
-    if (old != nullptr)
-        memset(old, 0, 16);
-    return 0;
-})
-ANDROID_IMPORT(sigprocmask, [](int, uint32_t, uint32_t* old) {
-    if (old != nullptr)
-        *old = 0;
-    return 0;
-})
-ANDROID_IMPORT(pthread_sigmask, [](int, uint32_t, uint32_t* old) {
-    if (old != nullptr)
-        *old = 0;
-    return 0;
-})
+// ---- Timers' signals: none (the others: signals.cpp).
 ANDROID_IMPORT(setitimer, []() { return 0; })
-ANDROID_IMPORT(pthread_kill, [](uint32_t, int signal) {
-    if (signal != 0)
-        Log("pthread_kill(%d) is not supported", signal);
-    return signal == 0 ? 0 : NotSupported;
-})
 
 // ---- Other processes: there are none.
 ANDROID_IMPORT(fork, []() { return Fail(NotSupported); })

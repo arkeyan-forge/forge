@@ -516,6 +516,8 @@ ANDROID_IMPORT(eglGetConfigAttrib, [](uint32_t, uint32_t, uint32_t attribute, in
     return 1;
 })
 ANDROID_IMPORT(eglCreateContext, []() { return 1; })
+ANDROID_IMPORT(eglGetError, []() { return 0x3000; }) // EGL_SUCCESS
+ANDROID_IMPORT(eglGetProcAddress, []() { return 0; }) // no extension's function
 ANDROID_IMPORT(eglCreateWindowSurface, []() { return 1; })
 ANDROID_IMPORT(eglDestroyContext, []() { return 1; })
 ANDROID_IMPORT(eglDestroySurface, []() { return 1; })

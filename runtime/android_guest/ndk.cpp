@@ -124,6 +124,11 @@ ANDROID_IMPORT(__android_log_print, [](int, const char* tag, const char* format,
     Log("%s: %s", tag != nullptr ? tag : "", Format(format, arguments).c_str());
     return 1;
 })
+ANDROID_IMPORT(__android_log_vprint, [](int, const char* tag, const char* format, uint32_t list) {
+    VarArgs arguments(Arguments(Current().ctx), list);
+    Log("%s: %s", tag != nullptr ? tag : "", Format(format, arguments).c_str());
+    return 1;
+})
 ANDROID_IMPORT(__android_log_write, [](int, const char* tag, const char* text) {
     Log("%s: %s", tag != nullptr ? tag : "", text);
     return 1;
@@ -188,8 +193,33 @@ ANDROID_IMPORT(AConfiguration_fromAssetManager, []() {})
 ANDROID_IMPORT(AConfiguration_getLanguage, [](uint32_t, char* to) { memcpy(to, Language().data(), 2); })
 ANDROID_IMPORT(AConfiguration_getCountry, [](uint32_t, char* to) { memcpy(to, "US", 2); })
 
+// ---- Sensors: the computer has none.
+ANDROID_IMPORT(ASensorManager_getInstance, []() {
+    static const uint32_t manager = AllocateZeroed(16);
+    return manager;
+})
+ANDROID_IMPORT(ASensorManager_getDefaultSensor, []() { return 0; })
+ANDROID_IMPORT(ASensorManager_getSensorList, [](uint32_t, uint32_t* list) {
+    if (list != nullptr)
+        *list = 0;
+    return 0;
+})
+ANDROID_IMPORT(ASensorManager_createEventQueue, []() {
+    static const uint32_t queue = AllocateZeroed(16);
+    return queue;
+})
+ANDROID_IMPORT(ASensorEventQueue_getEvents, []() { return 0; })
+
 // ---- The looper and the input queue
-ANDROID_IMPORT(ALooper_prepare, []() { return 1; })
+namespace
+{
+    thread_local bool t_looper; // the thread prepared its looper; the game has one, 1
+}
+ANDROID_IMPORT(ALooper_prepare, []() {
+    t_looper = true;
+    return 1;
+})
+ANDROID_IMPORT(ALooper_forThread, []() { return t_looper ? 1 : 0; })
 ANDROID_IMPORT(
     ALooper_addFd, [](uint32_t, int32_t descriptor, int32_t identifier, int32_t, uint32_t callback, uint32_t data) {
         std::lock_guard lock(g_looperMutex);

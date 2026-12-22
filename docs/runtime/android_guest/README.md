@@ -14,12 +14,13 @@ Battlegrounds reads figures too ([portal.md](portal.md)).
 | `guest.h`, `guest.cpp` | the process: address space, function table, heap, threads' contexts, calls both ways, `ANDROID_IMPORT` |
 | `text.cpp` | character classes and wide characters (32 bits), the "C" locale with UTF-8 text, the same on every host |
 | `libc.cpp` | bionic's C library, the compiler's `__aeabi_*` helpers, the few C++ library functions; the network is absent |
-| `process.cpp` | memory maps (`mmap`, heap blocks of whole pages), the environment, ids, signals refused, no other process, threads' stacks for a garbage collector |
+| `process.cpp` | memory maps (`mmap`, heap blocks of whole pages), the environment, ids, no other process, threads' stacks for a garbage collector |
+| `signals.cpp` | signals between the game's threads (`sigaction`, the masks, `pthread_kill`, `tkill`, `sigsuspend`), as a garbage collector stops the others |
 | `threads.cpp` | pthreads, semaphores: each guest thread is a host thread |
 | `zlib.cpp` | zlib's stream functions and `crc32`, on miniz, for the libraries that import them |
 | `files.cpp` | descriptors, pipes, streams, folders, inside the data folder |
 | `ndk.cpp` | the log, the assets, the looper, the input queue, the window, the activity's end |
-| `jni.cpp` | the Java virtual machine's two function tables; a game answers its Java methods and fields with `jni::Answer`, and calls the native methods the libraries register with `jni::Native` |
+| `jni.cpp` | the Java virtual machine's two function tables; a game answers its Java methods and fields with `jni::Answer` (whatever the form of the call: `...`, a `va_list` or an array of `jvalue`), and calls the native methods the libraries register with `jni::Native`; a method or field found by reflection is a string that names it (`FromReflectedMethod`) |
 | `window.cpp` | the window, EGL on its context, the mouse and the controllers as a finger, the test hooks below |
 | `pad_pointer.h` | the pointer a controller moves (`ArkeyanPadPointerTest`) |
 | `gles.cpp` | the OpenGL ES 2 calls, passed to the machine's own driver |
@@ -28,7 +29,7 @@ Battlegrounds reads figures too ([portal.md](portal.md)).
 | `input.cpp` | the wheel as two fingers, the text typed into the game's keyboard |
 | `../host/art/etc1.cpp` | ETC1 textures as RGBA: desktop drivers do not read them |
 | `launch.cpp` | where the game's files are: beside the installed program, or the arguments (`ArkeyanAndroidLaunchTest`) |
-| `main.cpp` | the start: the image, `JNI_OnLoad`, `ANativeActivity_onCreate`, the activity's callbacks, then the game's `Started` (a Unity game starts its engine from Java) |
+| `main.cpp` | the start: the image, `JNI_OnLoad`, `ANativeActivity_onCreate`, the activity's callbacks, then the game's `Started` (a Unity game starts its engine from Java); Java's `System.loadLibrary` gives a later library its `JNI_OnLoad` |
 | `android_game.h` | what `games/<id>/` gives: the package, its languages, the activity's class, its Java answers |
 
 ## Memory and calls
@@ -57,6 +58,19 @@ at a guest address, a Thumb one included (odd: the table holds only ARM ones, so
 `ANDROID_IMPORT(strlen, [](const char* text) {...})` answers an import: the arguments come from r0-r3 and the stack by the
 soft-float convention (a 64-bit value starts on an even word), pointers are turned into host ones, and a last `VarArgs`
 reads what follows a `...`. An import nobody answers is logged once with its caller and returns 0.
+
+## Signals
+A garbage collector stops the other threads with a signal, each answering in its handler, then waiting in `sigsuspend`
+for the one that restarts it; it then reads their stacks. A handler runs on its thread, on its guest stack below where
+it stopped, with the registers in a `ucontext_t` there:
+- a thread in translated code takes it as its next import returns;
+- a thread in a host wait (`Blocking`: a mutex, a condition, a semaphore, `usleep`, a pipe, a join) has it run at once
+  by another host thread that stands for it (`StandFor`), as a phone's kernel interrupts the wait; the wait ends only
+  once the handler is done.
+
+The translation keeps r0-r11 in the thread's context at each call and return
+([ArmRecomp](../../tools/toolchain/armrecomp.md#the-generated-code)), and `setjmp` writes them in the guest's buffer, so
+the collector finds every pointer in memory. A thread that runs for long without an import is not stopped.
 
 ## Pictures
 The game's OpenGL ES 2 calls go to the driver through SDL: an ES 3 context, which runs
@@ -103,7 +117,8 @@ processor without `vfp` and `vfpv3`, and its stereo mixer gives silence without 
 samples of a block.
 
 ## Looking into a run
-- The log names what is missing: imports, Java methods (with their signature), JNI functions by index, assets.
+- The log names what is missing: imports, Java methods (with their signature), JNI functions by index, assets. A
+  crash also lists where each thread made its last calls.
 - `ARKEYAN_ANDROID_FILES=1` logs each opened file.
 - A run with a duration ends with each thread's last call and the code addresses on its stack; `exports.txt`
   ([ArmRecomp](../../tools/toolchain/armrecomp.md#what-it-writes)) gives their names. A fault prints the same for its
@@ -119,5 +134,5 @@ samples of a block.
 
 ## The test
 `ArkeyanAndroidGuestTest` (clang, native builds) loads the invented library of `tools/armrecomp` and calls the system
-functions as ARM code does: heap and aligned blocks, memory maps, the environment, threads' stacks, Linux's atomic helpers, wide characters, printf and scanf, sorting and searching with a guest callback, zlib's streams, files and path escapes, threads, the
+functions as ARM code does: heap and aligned blocks, memory maps, the environment, threads' stacks, Linux's atomic helpers, wide characters, printf and scanf, sorting and searching with a guest callback, zlib's streams, signals to a waiting and a running thread, files and path escapes, threads, the
 JNI tables, the looper with a pipe and a touch, the wheel and the keyboard, the ETC1 decoder, a sound player. No game data.

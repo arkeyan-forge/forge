@@ -112,6 +112,10 @@ ANDROID_IMPORT(strerror, [](int error) {
     snprintf(Host<char>(text), 64, "error %d", error);
     return text;
 })
+ANDROID_IMPORT(strerror_r, [](int error, char* buffer, uint32_t size) {
+    snprintf(buffer, size, "error %d", error);
+    return 0;
+})
 ANDROID_IMPORT(atoi, [](const char* text) { return int32_t(strtol(text, nullptr, 10)); })
 ANDROID_IMPORT(strtol, [](const char* text, uint32_t* end, int radix) {
     char* stop;
@@ -172,6 +176,22 @@ ANDROID_MATH2(pow)
 ANDROID_IMPORT(rint, [](double x) { return std::nearbyint(x); })
 ANDROID_IMPORT(ldexp, [](double x, int power) { return std::ldexp(x, power); })
 ANDROID_IMPORT(ldexpf, [](float x, int power) { return std::ldexp(x, power); })
+namespace
+{
+    int32_t Classify(double x) // bionic's FP_INFINITE, FP_NAN, FP_NORMAL, FP_SUBNORMAL, FP_ZERO
+    {
+        switch (std::fpclassify(x))
+        {
+        case FP_INFINITE: return 0x01;
+        case FP_NAN: return 0x02;
+        case FP_SUBNORMAL: return 0x08;
+        case FP_ZERO: return 0x10;
+        default: return 0x04;
+        }
+    }
+}
+ANDROID_IMPORT(__fpclassifyd, [](double x) { return Classify(x); })
+ANDROID_IMPORT(__fpclassifyf, [](float x) { return Classify(x); })
 ANDROID_IMPORT(modff, [](float x, float* whole) { return std::modf(x, whole); })
 
 // ---- The compiler's helpers (IHI 0043). A conversion out of range saturates, as VFP's does.
@@ -483,6 +503,9 @@ ANDROID_IMPORT(gethostname, [](char* name, uint32_t size) {
 ANDROID_IMPORT(gethostbyname, []() { return 0; })
 ANDROID_IMPORT(gethostbyaddr, []() { return 0; })
 ANDROID_IMPORT(inet_addr, []() { return -1; })
+ANDROID_IMPORT(inet_pton, []() { return 0; }) // not an address: the caller asks getaddrinfo, which fails
+ANDROID_IMPORT(getaddrinfo, []() { return 4; }) // EAI_FAIL
+ANDROID_IMPORT(freeaddrinfo, []() {})
 
 // ---- printf and scanf
 namespace android

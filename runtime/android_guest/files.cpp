@@ -205,6 +205,7 @@ namespace android
     }
     void WaitForPipes(std::chrono::milliseconds time)
     {
+        Blocking blocking;
         std::unique_lock lock(g_pipeMutex);
         g_pipeChanged.wait_for(lock, time);
     }
@@ -246,6 +247,7 @@ ANDROID_IMPORT(read, [](int32_t descriptor, uint8_t* to, uint32_t size) {
         return Fail(BadFile);
     if (file->pipe != nullptr)
     {
+        Blocking blocking;
         std::unique_lock lock(g_pipeMutex);
         g_pipeChanged.wait(lock, [&] { return !file->pipe->empty(); });
         const uint32_t count = std::min(size, uint32_t(file->pipe->size()));

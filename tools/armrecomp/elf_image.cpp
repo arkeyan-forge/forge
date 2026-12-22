@@ -223,6 +223,11 @@ namespace armrecomp
             };
             std::vector<Mark> marks;
             auto& sized = image.sized;
+            std::map<uint32_t, uint32_t> named; // the other symbols in code: address -> its section's end
+            std::vector<uint32_t> unsized; // functions without a size: up to the next symbol
+            auto sectionEnd = [&](const Symbol& symbol) {
+                return base + sections[symbol.section].address + sections[symbol.section].size;
+            };
             for (uint32_t at = uint32_t(sizeof(Symbol)); at + sizeof(Symbol) <= table.size;
                 at += uint32_t(sizeof(Symbol)))
             {
@@ -235,12 +240,32 @@ namespace armrecomp
                     end = std::max(end, base + (symbol.value & ~1u) + symbol.size);
                     if ((symbol.value & 1) == 0) // a start, even of a function nothing calls by name
                         starts.push_back(base + symbol.value);
+                    named[base + (symbol.value & ~1u)] = sectionEnd(symbol);
                     continue;
                 }
                 const std::string name = file.Text(uint64_t(sections[table.link].offset) + symbol.name);
                 if (name.size() >= 2 && name[0] == '$' && (name[1] == 'a' || name[1] == 'd' || name[1] == 't') &&
                     (name.size() == 2 || name[2] == '.'))
                     marks.push_back({ base + symbol.value, symbol.section, name[1] == 'd' });
+                else
+                {
+                    named[base + (symbol.value & ~1u)] = sectionEnd(symbol);
+                    if ((symbol.info & 15) == 2 && (symbol.value & 1) == 0)
+                        unsized.push_back(base + symbol.value);
+                }
+            }
+            // A function a compiler gave no size (a runtime's small stubs, written as bytes) spans up to the next
+            // symbol, when it opens with an instruction that always runs: a label at a table's end ("plt_end") is
+            // followed by data.
+            for (const uint32_t start : unsized)
+            {
+                if (start < base || start - base + 4 > image.bytes.size() || (image.Word(start) >> 28) != 14)
+                    continue;
+                const auto next = named.upper_bound(start);
+                const uint32_t end = next != named.end() ? std::min(next->first, named[start]) : named[start];
+                uint32_t& known = sized[start];
+                known = std::max(known, end);
+                starts.push_back(start);
             }
             std::stable_sort(marks.begin(), marks.end());
             for (size_t i = 0; i < marks.size(); i++)
