@@ -94,6 +94,11 @@ extern "C" void ArmMissingImport(ArmContext& ctx, const char* name);
 // Where a guest jmp_buf's host one is, with the registers its longjmp brings back copied from ctx.
 extern "C" jmp_buf* ArmSetjmpBuffer(ArmContext& ctx, uint32_t guest);
 extern "C" [[noreturn]] void ArmTrap(ArmContext& ctx, uint32_t address); // an instruction the game never means to reach
+// A function whose code a runtime resumes into: runs `body`, and keeps its place for ArmResume while it runs.
+extern "C" void ArmResumable(ArmContext& ctx, uint8_t* base, ArmFunc* body, uint32_t begin, uint32_t end);
+// ctx restored whole, sp and pc with it: back to the innermost ArmResumable that holds `target` and whose frame is
+// above ctx's sp, its host frames in between dropped, to run on from `target`. Without one, a call there.
+extern "C" void ArmResume(ArmContext& ctx, uint8_t* base, uint32_t target);
 
 namespace arm
 {

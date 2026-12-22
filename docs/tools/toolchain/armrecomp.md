@@ -66,6 +66,13 @@ goes after the one before it, with 64 KB left for its imported functions, and is
   kept lr in; a jump through a register that finds no function is then its return.
 - `setjmp` is called in the generated function itself, with the buffer `ArmSetjmpBuffer` gives; the host's `longjmp`
   restores the context it saved.
+- A runtime's handler (a C# `catch` or filter block) is code inside its method's symbol that the method never reaches
+  and that opens with `str lr, [rN, #n]`: it is a start. Mono calls a filter with the method's frame in r11
+  (`call_filter`), and resumes a `catch` by loading every register at once, sp and pc with them (`restore_context`'s
+  `ldm ip, {r0-r15}`). Such an `ldm` calls `ArmResume`, and a method holding a handler runs through `ArmResumable`
+  (its weak `sub_` wrapper), which keeps its place with `setjmp`: `ArmResume` goes back there with `longjmp`, the host
+  frames of the throw dropped, and the method runs on from its handler. A host function replacing such a method loses
+  that.
 - Compile it with clang, `-ffp-contract=off` (the guest rounds each product) and `-fno-strict-aliasing`.
 
 ## Finding the functions
@@ -127,7 +134,7 @@ after one still runs when its condition fails.
    imports, a switch, recursion, tail calls, pointers made from the GOT, `setjmp`, calls that never return, d8 across a
    call, then one library's calls, pointers and weak symbols into the other, and a local Thumb function; the third keeps its static symbols: code written as bytes, a
    table among the instructions, a static function, a trap word, a stub with its argument after the call, a `finally`
-   subroutine.
+   subroutine, a filter called from outside and a `catch` block resumed into (run by `ArkeyanAndroidGuestTest`).
 3. **A mixed library**: the same one with a Thumb function and a relocated constant in its code.
 4. **Damaged libraries**: cut or with a byte changed, refused or loaded but never read out of bounds.
 

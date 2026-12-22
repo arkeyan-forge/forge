@@ -20,8 +20,10 @@ language is the launcher's (English, French, German, Spanish, Italian, through `
 cloud save are kept (`SharedPreferences`, `CloudStorage/` in the storage folder), and the first tutorials play: the
 title, the intro, a tap shoots a troll, the score counts, the next area loads.
 
-Not done: a whole playthrough, an exception the C# catches (Mono's `restore_context` returns instead of resuming the
-catching method; none seen yet), Bedrock's online answers (`BR_INVALID_PARAMETER`), the kit, the
+An exception the C# catches resumes in the catching method
+([ArmRecomp](../../docs/tools/toolchain/armrecomp.md#the-generated-code)).
+
+Not done: a whole playthrough, Bedrock's online answers (`BR_INVALID_PARAMETER`), the kit, the
 launcher's card.
 
 ## The C# ahead of time

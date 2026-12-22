@@ -73,6 +73,7 @@ ARM_FUNC(imp_snprintf);
 ARM_FUNC(imp_asprintf);
 ARM_FUNC(imp_strftime);
 ARM_FUNC(imp_strtoul);
+ARM_FUNC(imp_gmtime_r);
 ARM_FUNC(imp_crc32);
 ARM_FUNC(imp_deflate);
 ARM_FUNC(imp_deflateEnd);
@@ -195,6 +196,10 @@ namespace
             CHECK(out[4] == 14 && out[5] == 20 && out[6] == 26 && Host<uint32_t>(to)[7] == 0x22);
         }
         CHECK(Call(symbol(third, "with_finally"), { 41 }) == 42);
+        const uint32_t frame = AllocateZeroed(8);
+        *Host<uint32_t>(frame) = 5;
+        CHECK(Call(symbol(third, "call_handler"), { frame, symbol(third, "with_filter") + 24 }) == 105);
+        CHECK(Call(symbol(third, "with_catch"), { symbol(third, "with_catch") + 36 }) == 42);
         CHECK(Call(symbol(third, "pooled_stub"), { 0, symbol(third, "from_bytes") }) == 7);
         const auto greater = [&](double a, double b) {
             const uint64_t x = std::bit_cast<uint64_t>(a), y = std::bit_cast<uint64_t>(b);
@@ -272,6 +277,13 @@ namespace
         CHECK(Invoke(imp_strtoul, { CopyString("99999999999"), 0, 10 }) == 0xFFFFFFFFu);
         const uint32_t stop = AllocateZeroed(4), hex = CopyString("ff;");
         CHECK(Invoke(imp_strtoul, { hex, stop, 16 }) == 255 && *Host<uint32_t>(stop) == hex + 2);
+        // gmtime_r writes the caller's struct tm: 2013-07-05 04:53:20, a Friday, day 185 of the year.
+        const uint32_t when = AllocateZeroed(4), parts = AllocateZeroed(44);
+        *Host<int32_t>(when) = 1373000000;
+        CHECK(Invoke(imp_gmtime_r, { when, parts }) == parts);
+        const int32_t* field = Host<int32_t>(parts);
+        CHECK(field[0] == 20 && field[1] == 53 && field[2] == 4 && field[3] == 5 && field[4] == 6 && field[5] == 113 &&
+              field[6] == 5 && field[7] == 185);
         // bionic's struct tm: 2013-07-04 09:05:03, a Thursday, then a zone the host never reads.
         const uint32_t date = AllocateZeroed(44);
         const int32_t fields[9] = { 3, 5, 9, 4, 6, 113, 4, 184, 0 };

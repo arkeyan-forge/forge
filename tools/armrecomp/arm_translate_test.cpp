@@ -398,6 +398,9 @@ namespace
 extern "C" void ArmBadCall(ArmContext& __restrict, uint8_t*) { longjmp(g_trap, 1); }
 extern "C" void ArmTrap(ArmContext&, uint32_t) { longjmp(g_trap, 1); }
 extern "C" void ArmMissingImport(ArmContext&, const char* name) { g_lastImport = name; }
+// The resume itself is the Android host's (ArkeyanAndroidGuestTest runs it); here a plain call.
+extern "C" void ArmResumable(ArmContext& ctx, uint8_t* base, ArmFunc* body, uint32_t, uint32_t) { body(ctx, base); }
+extern "C" void ArmResume(ArmContext& ctx, uint8_t* base, uint32_t target) { arm::Target(ctx, target)(ctx, base); }
 extern "C" jmp_buf* ArmSetjmpBuffer(ArmContext& ctx, uint32_t)
 {
     g_jumpContext = ctx;

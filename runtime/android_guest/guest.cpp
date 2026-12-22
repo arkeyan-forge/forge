@@ -440,6 +440,42 @@ extern "C" jmp_buf* ArmSetjmpBuffer(ArmContext& ctx, uint32_t guest)
     return &jump.buffer;
 }
 
+namespace
+{
+    // The ArmResumable calls running on this thread, innermost first.
+    struct ResumePoint
+    {
+        jmp_buf buffer;
+        uint32_t begin, end, sp; // the function's symbol, and sp at its entry: its frame lies below
+        uint32_t target; // where ArmResume brings it
+        ResumePoint* outer;
+    };
+    thread_local ResumePoint* t_resumePoints;
+}
+
+extern "C" void ArmResumable(ArmContext& ctx, uint8_t* base, ArmFunc* body, uint32_t begin, uint32_t end)
+{
+    ResumePoint point{ {}, begin, end, ctx.r[13], 0, t_resumePoints };
+    // Each resume runs on from the target, which may be resumed into again.
+    if (setjmp(point.buffer) != 0)
+        body = arm::Target(ctx, static_cast<volatile uint32_t&>(point.target));
+    t_resumePoints = &point;
+    body(ctx, base);
+    t_resumePoints = point.outer;
+}
+
+extern "C" void ArmResume(ArmContext& ctx, uint8_t* base, uint32_t target)
+{
+    for (ResumePoint* point = t_resumePoints; point != nullptr; point = point->outer)
+        if (target >= point->begin && target < point->end && point->sp > ctx.r[13])
+        {
+            point->target = target;
+            t_resumePoints = point;
+            longjmp(point->buffer, 1);
+        }
+    arm::Target(ctx, target)(ctx, base);
+}
+
 ARM_FUNC(imp_longjmp)
 {
     (void)base;
