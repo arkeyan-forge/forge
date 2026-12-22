@@ -730,6 +730,38 @@ PPC_FUNC(GAME_HOOK(Players_ToyUpdate))
         set(0x64D, 0);
 }
 
+// Experience taken in: Players 1 and 2 each get its whole value; Players 3 and 4, alive, get it with the first of them.
+namespace
+{
+    // The game's own test: a hero whose +0x2A1 is set, or with health left.
+    bool Alive(uint32_t hero) { return g_memory.Read<uint8_t>(hero + 0x2A1) != 0 || int32_t(W(hero + 0x324)) > 0; }
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_StatAdd));
+PPC_FUNC(GAME_HOOK(Players_StatAdd))
+{
+    const PPCContext in = ctx;
+    GAME_IMP(Players_StatAdd)(ctx, base);
+    if (uint32_t(in.lr) != game::OrbsAward || in.r4.u32 != game::ExperienceStat || !sfplayers::FourPlayers())
+        return;
+    PPCContext h = in;
+    h.r3.u64 = game::PlayersSystem;
+    h.r4.u64 = 0;
+    CallGuest(h, game::PlayersHeroOf);
+    const uint32_t first = h.r3.u32 != 0 && Alive(h.r3.u32) ? 0 : 1;
+    if (in.r5.u32 != first)
+        return;
+    for (int e = 0; e < 2; e++)
+    {
+        const Extra& x = g_extra[e];
+        if (x.hero == 0 || W(x.hero + 0x10C) != x.handle || !Alive(x.hero))
+            continue;
+        PPCContext c = in;
+        c.r5.u64 = uint32_t(2 + e);
+        GAME_IMP(Players_StatAdd)(c, base);
+    }
+}
+
 // Interaction (talking to a character, a lever, a door's key) checks Players 1 and 2 only. When neither is in range, the
 // range check runs again with Players 3 and 4's heroes in their place (Players_AllHeroes); the component's flags then
 // stand for Players 3 and 4, and the checks that read them run with the same pair.
