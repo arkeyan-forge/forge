@@ -254,9 +254,9 @@ skips it and the HUD covers it.
    `s_t170.png` (the loading screen of the next zone). The swapforce harness runs 100 s again (`tools/test_all.sh`).
 
 ### Text and voice language, the intro movies (2026-10-27) [Xbox] [Alchemy] [SwapForce] [V]
-**What the disc holds** [V]: **two languages, English and French, for the text and for the voices** (the disc is En,Fr; the
-title's own `AllowedTextLanguages`, `AllowedMovieLanguages` and `AllowedAudioLanguages` lists, the strings of `sub_82BB4688`,
-say which it allows). Read from the disc's file list and the paks:
+**What the disc holds** [V]: **two languages for the text and for the voices, which differ by edition**: English and French on
+the (En,Fr) disc read below, French and Dutch on the Europe (Fr,Nl) one (the title's own
+`AllowedTextLanguages`, `AllowedMovieLanguages` and `AllowedAudioLanguages` lists, the strings of `sub_82BB4688`, say which it allows). Read from the disc's file list and the paks:
 - Voices: 112 `*_lv_en.pak` + 112 `*_lv_fr.pak` (level voice banks), 93 + 93 `*_en.pak`/`*_fr.pak` (`streamed_vo_<zone>`,
   `<scene>_genbank`, `loaded_vo_*_bank_v`), a few more pairs (`_ww_`, `_vo_`, `_ro_`, `_pv_`, `_hc_`, `_gb_`, `_fg_`). No other
   language suffix exists.
@@ -264,7 +264,8 @@ say which it allows). Read from the disc's file list and the paks:
   `ui/<name>_fr.igz`); there is a `LocalizationData.xmlb` reader (`sub_82B14E38`) and a "Language Screen" thread
   (`languagestartup.pak`) at start-up.
 - Movies: the 50 story, zone and cutscene `.bk2` have 5 Bink audio tracks, ids `0 1 2 5 6`; the 32 `Soul_Gem_*_Mix_360` ones
-  7 (`0 1 2 5 6 7` and one more); the logos 3 or 4 (ids 0-2/0-3). 5 is the English track and 6 the French one (below).
+  7 (`0 1 2 5 6 7` and one more); the logos 3 or 4 (ids 0-2/0-3). 5 is the disc's first language and 6 its second: English and
+  French here, **French and Dutch on the (Fr,Nl) disc** (below).
 
 **How the title picks** [V]: one language for everything, read through **`sub_823EFC68`** (`Language_Get`): it maps `XGetLanguage`
 (`sub_82F41C48`: `ExGetXConfigSetting`, category 3, setting 9) to an `IG_CORE_LANGUAGE` value (6 English, 8 French, 9 German... the same numbers as
@@ -273,7 +274,7 @@ the sound package opener, the localization data, the license text, the `SwapForc
 The abbreviation (`en`, `fr`, `de`... from the table at `0x83125BE8`, 12 bytes an entry) builds the file name.
 - **Text**: the console language does it, no hook: `--language fr` (`ARKEYAN_LANGUAGE`) gives French menus, difficulty names,
   prompts and the "PASSER" of the opening movie (GPU snapshot of the difficulty screen: "DIFFICULTÉ: FACILE, MOYENNE,
-  DIFFICILE, CAUCHEMAR", "Sélectionner / Retour"). **Every other language falls back to English, text and voices**
+  DIFFICILE, CAUCHEMAR", "Sélectionner / Retour"). **Every other language falls back to the disc's first, here English, text and voices**
   (`--language de`: the title shows "PRESS START", the voices are `*_en.pak`): the host accepts the code, the title does not
   have it. The "Language Screen" is the title's own start-up screen and is not shown with a console language it accepts.
 - **Voices**: the sound package opener **`sub_825F5B48`** builds `<set>_<abbreviation>.pak` (the strings `%s/%s_%s.pak` and
@@ -283,19 +284,36 @@ The abbreviation (`en`, `fr`, `de`... from the table at `0x83125BE8`, 12 bytes a
   for them (the best candidates score 0.18-0.57; only the movie start is a plausible match, 0.55, and it was checked by
   hand) and the three hooks below were found by strings and the call graph.
 - **Movies**: the movie start **`sub_825A71D0`** (r3 the movie, its description at +32) reads the description's language track
-  id at **+56** (5 with an English console, 6 with a French one [V]: runs) and its mode at +96 (1 for the story movies: the
-  tracks `0 1 2` and that id), and gives them to `BinkSetSoundTrack` (`sub_8307EC40`, shape 1.00 against Giants'
-  `sub_82150BF0`) just before `BinkOpen`.
+  id at **+56** and its mode at +96 (1 for the story movies: the tracks `0 1 2` and that id), and gives them to
+  `BinkSetSoundTrack` (`sub_8307EC40`, shape 1.00 against Giants' `sub_82150BF0`) just before `BinkOpen`. The id is not a
+  fixed number per language: the description's builder (`sub_82B9D9F0`) stores **5 + `sub_82B0EE90()`**, the place of
+  `Language_Get`'s language in the disc's own list (5 when it is not there).
+- **The disc's list** comes from `LocalizationData.xmlb`: its reader (`sub_82B14E38`) looks `Language_Get`'s language up in it
+  (`sub_82B0EE40`, -1 when absent) and, when the disc lacks it, forces the disc's first language (`sub_823EFDA0` sets the byte
+  and the value above). So the title needs no help with a language the disc lacks.
 
-**The hooks** (`games/swapforce/language.cpp`, `addresses.h`): `Language_SoundPak` raises a flag while the original runs and
-`Language_Get` answers with the **voice language's** value while it is up (the text and everything else keep the console's);
-`Movie_Open` puts the voice language's track id (5 or 6) in the description when it holds the text's. Setting
-`voice_language` (`--voice-language`, `ARKEYAN_VOICE_LANGUAGE`; unset = the text's language, as the game does) takes `en` or `fr`;
-any other code is refused ("unknown voice language ... using English"). Logs: `[language] sound packages: voices fr (8),
-text 6` and `[language] movie voice track 6 (fr), the text's was 5`.
+**The hooks** (`engines/alchemy/language.cpp`, shared with SuperChargers; `addresses.h`): `Language_SoundPak` and
+`Movie_LanguageIndex` (`sub_82B0EE90`) raise a flag while the original runs and `Language_Get` answers with the **voice
+language's** value while it is up (the text and everything else keep the console's); the title then names the package and
+picks the track itself, right on every edition. `Language_Find` (`sub_82B0EE40`) checks the voice language against the disc's
+list at start-up: absent, the voices follow the text (`[language] voices en unavailable on this disc; following text`).
+`Console_Language` (`XGetLanguage`) answers 16 for Dutch, 13 for Swedish, 15 for Norwegian, which the host's console gives as
+English (`runtime/kernel/xconfig.cpp`, for Spyro's Adventure). Setting `voice_language` (`--voice-language`,
+`ARKEYAN_VOICE_LANGUAGE`; unset = the text's language, as the game does). Logs: `[language] sound packages: voices nl (5)`
+and `[language] movie language index 1 (nl)`. Test: `ArkeyanAlchemyLanguageTest_swapforce`, each edition with synthetic
+guest calls.
 
-**Proof** (2026-10-27, four isolated runs of 125 s from the logos to the opening movie `fmv01` and the tutorial, an A every 2 s,
-`ARKEYAN_TRACE_FILES=1`, `ARKEYAN_AUDIO_DUMP`; `private/sfparity/voices.sh`):
+**Proof on the (Fr,Nl) disc** (2026-12-22, Windows, isolated runs of 45 s to the opening movie, `ARKEYAN_TRACE_FILES=1`):
+| Text / voices | Title | Sound packages | Movie language index (track) |
+|---|---|---|---|
+| nl / nl | "DRUK OP START" | `_nl` | 1 (6) |
+| fr / nl | "APPUYER SUR START" | `_nl` | 1 (6) |
+| nl / fr | "DRUK OP START" | `_fr` | 0 (5) |
+| fr / fr, and fr with no voices set | "APPUYER SUR START" | `_fr` | 0 (5) |
+| en / en (not on the disc) | "APPUYER SUR START" | `_fr` | 0 (5) |
+
+**Proof on the (En,Fr) disc**, with the first hooks, which wrote the track themselves (2026-10-27, four isolated runs
+of 125 s from the logos to the opening movie `fmv01` and the tutorial, an A every 2 s, `ARKEYAN_TRACE_FILES=1`, `ARKEYAN_AUDIO_DUMP`; `private/sfparity/voices.sh`):
 | Run (text / voices) | Sound packages read | Movie track | Voice banks |
 |---|---|---|---|
 | en / en (no setting) | `*_en.pak` (16 opens) | 5 | `streamed_vo_en`, `loaded_vo_common_bank_v_en`, `streamed_vo_tutorial_a_en`, `ta_*_genbank_en` |

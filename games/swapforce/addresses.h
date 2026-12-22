@@ -98,15 +98,18 @@
 // lookAtWeight +192), its constructor sub_82EEE090 and the blend `w += (target - w) * gain` read in the recompiled code.
 #define GAME_HOOK_LookAtModify sub_82F0E3B8
 
-// Languages (games/swapforce/language.cpp, boot.md "Text and voice language"): Language_Get is the title's one reader of the
-// console language, XGetLanguage mapped to an IG_CORE_LANGUAGE value (6 English, 8 French), returned in r3; Language_SoundPak
-// opens one sound package of a sound set ("<set>_<abbreviation>.pak", the abbreviation from that same value); Movie_Open
-// starts a movie (r3: the movie; its description at +32, the language's Bink track id at +56 of the description), calling
-// BinkSetSoundTrack sub_8307EC40 then BinkOpen. Found by hand (the strings "%s/%s_%s.pak", "LocalizationData.xmlb" and the
-// call graph); Giants' counterparts are not in the same place (tools/xmatch.py shape: 0.55 for Movie_Open, none for the rest).
+// Languages (engines/alchemy/language.cpp, boot.md "Text and voice language"): Console_Language is XGetLanguage;
+// Language_Get, the title's reader of it, maps it to an IG_CORE_LANGUAGE value (6 English, 8 French, 5 Dutch), returned in
+// r3; Language_SoundPak opens one sound package of a sound set ("<set>_<abbreviation>.pak", the abbreviation from that same
+// value); Language_Find (r3 the localization data, r4 a language) gives a language's place in the disc's list or -1;
+// Movie_LanguageIndex is the same for Language_Get's language, its one caller being the builder of a movie's description
+// (sub_82B9D9F0, which stores it + 5 as the voice track's Bink id at +56). Found by hand (the strings "%s/%s_%s.pak",
+// "LocalizationData.xmlb" and the call graph); Giants has no counterpart (tools/xmatch.py shape).
+#define GAME_HOOK_Console_Language sub_82F41C48
 #define GAME_HOOK_Language_Get sub_823EFC68
+#define GAME_HOOK_Language_Find sub_82B0EE40
 #define GAME_HOOK_Language_SoundPak sub_825F5B48
-#define GAME_HOOK_Movie_Open sub_825A71D0
+#define GAME_HOOK_Movie_LanguageIndex sub_82B0EE90
 
 // The string table's intern (engines/alchemy/prompt_text.cpp, art.md "Button pictures"): r3 the table (*0x83403DB0), r4
 // a C string; returns the shared copy, looked up by content (sub_823EBFF0) or allocated and copied (sub_823EC3B8,

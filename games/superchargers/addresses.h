@@ -57,15 +57,19 @@
 // and looks the zone up (above); the loader then names the zone's archive and package from that name.
 #define GAME_HOOK_Zone_Enter sub_82DF9528
 
-// Languages (games/superchargers/language.cpp, boot.md "Text and voice language"): Language_Get is the title's one reader of the
-// console language, XGetLanguage (sub_83567248) mapped to an IG_CORE_LANGUAGE value (6 English, 9 German) by a jump table,
-// returned in r3: Swap Force's sub_823EFC68 instruction for instruction (sigmatch 0.62, fuzzy only for the table's
+// Languages (engines/alchemy/language.cpp, boot.md "Text and voice language"): Console_Language is XGetLanguage;
+// Language_Get, the title's reader of it, maps it to an IG_CORE_LANGUAGE value (6 English, 9 German, 5 Dutch) by a jump
+// table, returned in r3: Swap Force's sub_823EFC68 instruction for instruction (sigmatch 0.62, fuzzy only for the table's
 // addresses). Language_SoundPak opens one sound package of a sound set, "%s/%s_%s.pak" (the string's only user, and a
-// caller of Language_Get). Movie_Open starts a movie (r3: the movie; its description at +32, the language's Bink track id at
-// +56), calling BinkOpen: BinkOpen's only caller, Swap Force's shape (Trap Team's sigmatch 0.76 points at it too).
+// caller of Language_Get). Language_Find (r3 the localization data, r4 a language) gives a language's place in the disc's
+// list or -1; Movie_LanguageIndex is the same for Language_Get's language, its one caller being the builder of a movie's
+// description (sub_82B28040, which stores it + 5 as the voice track's Bink id at +56): Swap Force's sub_82B0EE40 and
+// sub_82B0EE90, found by the call graph.
+#define GAME_HOOK_Console_Language sub_83567248
 #define GAME_HOOK_Language_Get sub_824D7E10
+#define GAME_HOOK_Language_Find sub_828A6888
 #define GAME_HOOK_Language_SoundPak sub_8276BA98
-#define GAME_HOOK_Movie_Open sub_826FB690
+#define GAME_HOOK_Movie_LanguageIndex sub_828A68F8
 
 // Ultrawide (games/superchargers/ultrawide.cpp, docs/runtime/gpu/ultrawide.md): sub_826E8718 computes a render-target pass's
 // size, Trap Team's layout (explicit +32/+36, scales +40/+44, result +92/+96; the only user of the targets' format names that

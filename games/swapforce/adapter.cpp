@@ -122,7 +122,7 @@ namespace
     // Every zone load opens it (2-3 times), the menu background's too: the loading wait (kernel/files.cpp OpenFile).
     bool LoadingFile(std::string_view path) { return path == "\\archives\\common_ents_zone.pak"; }
 
-    const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, swapforce::SetVoiceLanguage, GlyphTextures,
+    const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, AlchemySetVoiceLanguage, GlyphTextures,
         IntroMovies, false, nullptr, {}, GlyphImages, true, { 1280, 720 }, AlchemySetNightmareFromStart, nullptr, 0, {},
         InputRows, MouseDefaults, MenuLevels, 0, {}, 0, {}, FrameGeneration, SceneMotionLayers, FrameGenerationCutShift,
         juicemenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile, cheats::Gold | cheats::Invincible };

@@ -1,5 +1,5 @@
 // Imaginators: the text language from the settings and voices that follow it, or another one (games/imaginators/docs/boot.md,
-// "Text and voice language"). SuperChargers' scheme (games/superchargers/language.cpp), re-addressed: the disc has French
+// "Text and voice language"). Swap Force's scheme (engines/alchemy/language.cpp), re-addressed: the disc has French
 // and Dutch, text and voices. Language_Get turns the console language (XGetLanguage) into an IG_CORE_LANGUAGE value by a
 // jump table: French (4) is 8, Dutch is console language 16 (5), which our console does not answer (runtime/kernel/
 // xconfig.cpp gives "nl" as English with the Netherlands), so for Dutch Language_Get answers 5 itself. The voices are the

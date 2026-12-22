@@ -80,7 +80,7 @@ namespace gameoptions
                 fprintf(stderr, "%s has no voice language setting yet, ignoring \"%s\"\n", adapter.info.name,
                     settings.voiceLanguage.c_str());
             else if (!adapter.SetVoiceLanguage(settings.voiceLanguage))
-                fprintf(stderr, "unknown voice language \"%s\", using English\n", settings.voiceLanguage.c_str());
+                fprintf(stderr, "unknown voice language \"%s\", following the text\n", settings.voiceLanguage.c_str());
         }
         if (settings.nightmareFromStart)
         {
