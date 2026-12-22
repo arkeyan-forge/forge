@@ -1,0 +1,16 @@
+# What Arkeyan-Builder knows about this game. No game data: the hashes identify the player's own files (version 1.9.6).
+id=cloudpatrol
+version=0.0.1
+name=Skylanders Cloud Patrol
+runtime=Skylanders Cloud Patrol
+platform=android
+# The player gives an .xapk that holds both files, or the .apk with the .obb beside it.
+apk_sha256=3d7519cf457f95f91b3a297f6ddf1e0279be0fc738647252ae19af8f4faacd23
+obb=main.39758.com.activision.skylanders.cloudpatrol.obb
+obb_sha256=915c6f1045c734bce1a5e159073017fad40071bd043a99a4b8e54e9459935a14
+# Unity: libmain.so loads Mono, the engine and the publisher's online library, translated after it in this order.
+apk_library=lib/armeabi-v7a/libmain.so
+apk_libraries=lib/armeabi-v7a/libmono.so,lib/armeabi-v7a/libunity.so,lib/armeabi-v7a/libbedrock.so
+# The C#, compiled ahead of time on the player's machine by the game's own Mono.
+mono_assemblies=assets/bin/Data/Managed
+apk_icon=res/drawable-xxhdpi/app_icon.png

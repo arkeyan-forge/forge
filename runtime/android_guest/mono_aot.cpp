@@ -1,7 +1,9 @@
 #include "mono_aot.h"
 #include "guest.h"
+#include "files.h"
 #include "host/env.h"
 #include <cstdlib>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -25,6 +27,8 @@ namespace android::monoaot
             Log("Mono's ahead-of-time compiler: the game has no libmono.so");
             std::exit(2);
         }
+        std::error_code made; // Mono writes its output without making the folder
+        std::filesystem::create_directories(HostPath("/aot"), made);
         Call(dirs, { CopyString("/mono/lib"), CopyString("/mono/etc") });
         Call(path, { CopyString("/mono/lib/mono/2.0") });
         const std::string name = assembly;

@@ -34,6 +34,7 @@
 #include "rso_link.h"
 #include "wii_build.h"
 #include "android_package.h"
+#include "mono_aot.h"
 #include "disc/wii_disc.h"
 #include "shader_cache_literals.h"
 #include "compile_budget.h"
@@ -1173,18 +1174,30 @@ namespace
     }
 
     // The ARM library to ppc/, where Compile takes the code of every game, and its loaded image beside the program.
-    void TranslateAndroid(Build& build)
+    // The Android game's libraries as ReadDisc unpacks them: its own first, then those it loads, in game.txt's order.
+    std::vector<fs::path> AndroidLibraries(const Build& build)
     {
-        ReadDisc(build);
+        std::vector<fs::path> files{ build.work / "disc" / "game.so" };
+        for (const std::string& library : build.game.android.libraries)
+            files.push_back(build.work / "disc" / PathFromUtf8(library).filename());
+        return files;
+    }
+
+    // The libraries, then the C#'s modules, translated together (docs/tools/toolchain/armrecomp.md).
+    void TranslateAndroid(Build& build, const std::vector<fs::path>& libraries)
+    {
         Step("recompile", "Translating the game code");
-        const fs::path library = build.work / "disc" / "game.so", ppc = build.work / "ppc", stamp = ppc / "stamp.txt";
+        const fs::path ppc = build.work / "ppc", stamp = ppc / "stamp.txt";
         const fs::path translator = KitProgramPath(build, "ArkeyanArmRecomp");
         auto expected = [&] {
             std::map<std::string, std::string> files;
             for (const auto& entry : fs::directory_iterator(ppc))
                 if (entry.is_regular_file() && entry.path() != stamp)
                     files[Slashes(entry.path().filename())] = Sha256File(entry.path());
-            std::string text = "library=" + Sha256File(library) + "\ntranslator=" + Sha256File(translator) + "\n";
+            std::string text;
+            for (const fs::path& library : libraries)
+                text += "library=" + Sha256File(library) + "\n";
+            text += "translator=" + Sha256File(translator) + "\n";
             for (const auto& [name, hash] : files)
                 text.append(name).append("=").append(hash).append("\n");
             return text;
@@ -1198,7 +1211,11 @@ namespace
             RunOptions run;
             run.cwd = build.work;
             run.log = build.work / "logs" / "armrecomp.log";
-            const int result = Run({ Slashes(translator), "disc/game.so", "ppc" }, run);
+            // The first library at the translator's usual base, the others after it.
+            std::vector<std::string> command{ Slashes(translator), Slashes(libraries.front()), "ppc", "10000000" };
+            for (size_t i = 1; i < libraries.size(); i++)
+                command.push_back(Slashes(libraries[i]));
+            const int result = Run(command, run);
             if (result != 0 || !fs::is_regular_file(ppc / "arm_func_mapping.cpp"))
             {
                 LogTail(run.log);
@@ -1208,6 +1225,142 @@ namespace
         }
         fs::create_directories(StageFolder(build));
         CopyIfDifferent(ppc / "image.bin", StageFolder(build) / "game-image.bin");
+    }
+
+    void Compile(Build& build);
+    void Link(Build& build);
+
+    // The compiler assembling for the game's processor: Mono writes ARM assembly, LLVM's assembler reads it.
+    std::vector<std::string> ArmAssembler(const Build& build)
+    {
+        const std::string compiler = build.vars.at("CXX");
+        if (PathFromUtf8(compiler).filename().string().rfind("zig", 0) == 0)
+            return { compiler, "cc", "-target", "arm-linux-androideabi", "-mcpu=cortex_a9", "-c" };
+        return { compiler, "--target=armv7a-linux-androideabi", "-mfloat-abi=softfp", "-mfpu=vfpv3", "-c" };
+    }
+
+    // A Unity game's C#, compiled ahead of time by its own Mono, as its build did (games/cloudpatrol/README.md): a first
+    // program, translated from the libraries up to libmono.so, runs Mono's compiler on each assembly (mono_aot.h of the
+    // runtime), then each module is assembled; the translator reads the objects as libraries. Returns the modules.
+    std::vector<fs::path> MonoModules(Build& build)
+    {
+        const std::string& assemblies = build.game.android.monoAssemblies;
+        if (assemblies.empty())
+            return {};
+        if (build.platform == "android-arm64")
+            Fail(build.game.name + " cannot be built on Android yet");
+        std::vector<fs::path> first = AndroidLibraries(build);
+        const auto mono = std::find_if(
+            first.begin(), first.end(), [](const fs::path& file) { return file.filename() == "libmono.so"; });
+        if (mono == first.end())
+            Fail("the game's recipe has assemblies but no libmono.so: update the game tools");
+        first.erase(mono + 1, first.end());
+        std::vector<fs::path> sources;
+        for (const auto& entry : fs::directory_iterator(GameFiles(build) / PathFromUtf8(assemblies)))
+            if (entry.path().extension() == ".dll")
+                sources.push_back(entry.path());
+        std::sort(sources.begin(), sources.end());
+        if (sources.empty())
+            Fail("the game's package has no C# assemblies");
+
+        const fs::path aot = build.work / "aot", stamp = aot / "stamp.txt";
+        std::vector<fs::path> modules;
+        std::string expected = "mono_aot=1\n";
+        for (const fs::path& library : first)
+            expected += "library=" + Sha256File(library) + "\n";
+        for (const fs::path& source : sources)
+        {
+            expected += Slashes(source.filename()) + "=" + Sha256File(source) + "\n";
+            modules.push_back(aot / (source.filename().string() + ".so")); // the name Mono opens beside the assembly
+        }
+        if (ReadText(stamp) == expected &&
+            std::all_of(modules.begin(), modules.end(), [](const fs::path& m) { return fs::is_regular_file(m); }))
+            return modules;
+
+        // The first program: the game's own runtime, which compiles instead of playing when asked (mono_aot.h). The
+        // build's own steps make it, in a folder of its own.
+        struct FirstProgram
+        {
+            Build& build;
+            fs::path work, out;
+            ~FirstProgram()
+            {
+                build.work = work;
+                build.options.out = out;
+            }
+        };
+        fs::path program, programWork = build.work / "mono";
+        {
+            const FirstProgram restore{ build, build.work, build.options.out };
+            build.work = programWork;
+            build.options.out = programWork / "out";
+            fs::create_directories(build.work / "logs");
+            TranslateAndroid(build, first);
+            Compile(build);
+            Link(build);
+            program = build.exe;
+        }
+
+        Step("mono", "Compiling the game's C#");
+        fs::remove(stamp);
+        const fs::path data = aot / "data", library = data / "mono" / "lib" / "mono" / "2.0";
+        fs::remove_all(data);
+        fs::create_directories(library);
+        fs::create_directories(data / "aot");
+        for (const fs::path& source : sources)
+            fs::copy_file(source, library / source.filename());
+        fs::path obb;
+        for (const auto& entry : fs::directory_iterator(GameFiles(build)))
+            if (entry.path().extension() == ".obb")
+                obb = entry.path();
+        for (size_t i = 0; i < sources.size(); i++)
+        {
+            const std::string name = Slashes(sources[i].filename());
+            Progress(i, sources.size());
+            SetEnv("ARKEYAN_MONO_AOT", name);
+            RunOptions run;
+            run.cwd = programWork;
+            run.log = build.work / "logs" / ("mono-" + name + ".log");
+            run.timeoutSeconds = 1800;
+            const int result = Run({ Slashes(program), Slashes(programWork / "ppc" / "image.bin"), Slashes(obb),
+                                       Slashes(GameFiles(build) / "assets"), Slashes(data) },
+                run);
+            SetEnv("ARKEYAN_MONO_AOT", "");
+            const fs::path assembly = data / "aot" / (name + ".s");
+            if (result != 0 || !fs::is_regular_file(assembly))
+            {
+                LogTail(run.log);
+                Fail("Mono could not compile " + name + " (exit code " + std::to_string(result) + ")");
+            }
+            const fs::path prepared = aot / (name + ".s");
+            WriteText(prepared, PrepareMonoAssembly(ReadText(assembly)));
+            fs::remove(assembly);
+            std::vector<std::string> command = ArmAssembler(build);
+            command.insert(command.end(), { Slashes(prepared), "-o", Slashes(modules[i]) });
+            run.log = build.work / "logs" / ("assemble-" + name + ".log");
+            run.timeoutSeconds = 0;
+            if (Run(command, run) != 0 || !fs::is_regular_file(modules[i]))
+            {
+                LogTail(run.log);
+                Fail("the compiler could not assemble " + name);
+            }
+            fs::remove(prepared);
+        }
+        Progress(sources.size(), sources.size());
+        fs::remove_all(data);
+        WriteText(stamp, expected);
+        Log(std::to_string(sources.size()) + " assemblies compiled");
+        return modules;
+    }
+
+    // The package, the C#'s modules if the game has them, then the translation of all of it.
+    void TranslateAndroid(Build& build)
+    {
+        ReadDisc(build);
+        std::vector<fs::path> libraries = AndroidLibraries(build);
+        for (const fs::path& module : MonoModules(build))
+            libraries.push_back(module);
+        TranslateAndroid(build, libraries);
     }
 
     void TranslateWii(Build& build)

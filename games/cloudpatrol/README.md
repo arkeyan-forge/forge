@@ -6,7 +6,8 @@ The mobile game, from the player's own Android copy: version code 39758, `armeab
 and Lost Islands it is a **Unity 4.3.3** game: its engine is `libunity.so`, its own code is C# run by `libmono.so`, and
 `libmain.so` loads them from Java. The three are translated together, in that order:
 `ArkeyanArmRecomp libmain.so <folder> 10000000 libmono.so libunity.so libbedrock.so`
-([several libraries](../../docs/tools/toolchain/armrecomp.md#several-libraries)). The player kit does not build it yet.
+([several libraries](../../docs/tools/toolchain/armrecomp.md#several-libraries)). The player kit builds it from the
+player's APK and OBB (`game.txt`), its C# included.
 
 **Status:** on Windows, the libraries' initializers run, `ANativeActivity_onCreate` too, `NativeLoader.load` opens the
 engine, and `hooks.cpp` plays Unity's Java player: the package and the OBB, `initJni`, then a `UnityMain` thread that
@@ -23,8 +24,8 @@ title, the intro, a tap shoots a troll, the score counts, the next area loads.
 An exception the C# catches resumes in the catching method
 ([ArmRecomp](../../docs/tools/toolchain/armrecomp.md#the-generated-code)).
 
-Not done: a whole playthrough, Bedrock's online answers (`BR_INVALID_PARAMETER`), the kit, the
-launcher's card.
+Not done: a whole playthrough, Bedrock's online answers (`BR_INVALID_PARAMETER`), the launcher's card, the Android
+kit.
 
 ## The C# ahead of time
 Mono finds a module beside each assembly (`<name>.dll.so`, by `dlopen`) and its tables by `dlsym`. They are made with
@@ -37,9 +38,10 @@ for it, and takes seconds: the ten assemblies compile in under 30 seconds. The k
 (`specific_trampolines`, `static_rgctx_trampolines`, `imt_thunks`, the `plt`) gets a symbol of its own whose size spans
 its instructions and not the word after them, so the translator takes each for a function; the subsections are laid
 out in order (LLVM's assembler has none, and crashes on a forward difference across them); then
-`clang --target=armv7a-linux-androideabi -mfloat-abi=softfp -mfpu=vfpv3 -c` and `ld.lld -shared --hash-style=sysv`.
-The modules are translated with the libraries, after them:
-`ArkeyanArmRecomp libmain.so <folder> 10000000 libmono.so libunity.so libbedrock.so <modules>.dll.so`.
+`clang --target=armv7a-linux-androideabi -mfloat-abi=softfp -mfpu=vfpv3 -c`. The objects are translated with the
+libraries, after them, as they are ([several libraries](../../docs/tools/toolchain/armrecomp.md#several-libraries)):
+`ArkeyanArmRecomp libmain.so <folder> 10000000 libmono.so libunity.so libbedrock.so <modules>.dll.so`. The kit does
+all of it ([Android games](../../docs/tools/arkeyan-builder.md#android-games), `game.txt`).
 
 Mono's own signal relay is Thumb, which the translation leaves out: `hooks.cpp` puts the host's `sigaction` at its
 address, and the signals of the garbage collector reach the game's handlers ([Signals](../../docs/runtime/android_guest/README.md#signals)).

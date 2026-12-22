@@ -40,7 +40,7 @@ jobs=${JOBS:-6}
 platforms=${*:-windows macos}
 cd "$root"
 
-games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators racing battlegrounds lostislands}
+games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators racing battlegrounds lostislands cloudpatrol}
 # The code layout record (#72, docs/release/launcher/kits_without_disc.md, steps 3 and 4): off by default, the kit as
 # before. On: the runtimes' headers from public sources (headers=public), unless KIT_HEADERS_FROM_PRIVATE=1.
 case ${KIT_LAYOUT_RECORD:-0} in
@@ -88,6 +88,7 @@ android_target() {
     case $1 in
         battlegrounds) echo ArkeyanBattlegrounds ;;
         lostislands) echo ArkeyanLostIslands ;;
+        cloudpatrol) echo ArkeyanCloudPatrol ;;
     esac
 }
 ppc_games=""

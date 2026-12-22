@@ -41,6 +41,11 @@ goes after the one before it, with 64 KB left for its imported functions, and is
 - `g_armExports` and `exports.txt` list the libraries' names in order; two libraries may export the same one
   (`JNI_OnLoad`), and each entry of `g_armExports` names its library's file, for the host's `dlsym`.
   `g_armInitializers` runs them in order too.
+- A relocatable object (an assembler's `.o`, under any name) is laid out as a linker would make a shared library of it:
+  code and constants, then data on a new page, its global symbols exported, `R_ARM_CALL`, `R_ARM_JUMP24` and
+  `R_ARM_REL32` applied, each `R_ARM_ABS32` word left to the load. An object may not use a symbol it does not define.
+  It is how the kit gives Mono's ahead-of-time modules ([Cloud Patrol](../../../games/cloudpatrol/README.md)) without
+  an ARM linker.
 
 ## The generated code
 - A guest function is `sub_XXXXXXXX`, a weak wrapper around `__imp__sub_XXXXXXXX`: a hook is a strong definition of the
@@ -125,7 +130,7 @@ after one still runs when its condition fails.
 - `ldrex`/`strex` compare the value, not the reservation: a value changed and put back between the two goes unseen.
 
 ## The test
-`ArkeyanArmRecompTest` (clang, native builds) runs four things, all invented:
+`ArkeyanArmRecompTest` (clang, native builds) runs five things, all invented:
 1. **Samples** (`arm_samples.inc`): an instruction or a short sequence, translated at build time, run from four starting
    states (edge values, infinities and NaN included); the checksum of every register, the flags and the memory must be
    the one recorded on an ARM processor.
@@ -136,7 +141,8 @@ after one still runs when its condition fails.
    table among the instructions, a static function, a trap word, a stub with its argument after the call, a `finally`
    subroutine, a filter called from outside and a `catch` block resumed into (run by `ArkeyanAndroidGuestTest`).
 3. **A mixed library**: the same one with a Thumb function and a relocated constant in its code.
-4. **Damaged libraries**: cut or with a byte changed, refused or loaded but never read out of bounds.
+4. **An object** (`sample_object.s`): a call, a relative word, an absolute one and zeroed data, laid out and translated.
+5. **Damaged libraries**: cut or with a byte changed, refused or loaded but never read out of bounds.
 
 ### Recording the samples
 Add `{ "<assembly>", {}, 0 },` to `arm_samples.inc` (instructions separated by `; `, r13 is not available, a load's base

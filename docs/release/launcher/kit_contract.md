@@ -40,7 +40,7 @@ The zip holds one folder, `skylanders-kit-<platform>/` (the launcher takes the z
 | `platform` | `windows-x64`, `macos-arm64` or `linux-x64`; Arkeyan-Builder refuses a kit that is not for the machine (a Windows kit also runs under Wine / cross builds) |
 | `version` | The release the kit is built for: the tag `kits_local.sh --attach` publishes it to, without the `v` (`0.9.9`, `0.9.9b3`), else `git describe` (`0.9.9b3-4-gabc1234`); shown in Arkeyan-Builder's first `@log` line and used as the fallback for `[update] kit_tag` |
 | `build` | the git revision it was built from (`-dirty` with local changes): the launcher's "kit version" (another `build=` = "Update the game") |
-| `games` | **(0.5.0)** the games the kit builds, comma separated: `ssa,giants,swapforce,trapteam,superchargers,imaginators,racing,battlegrounds,lostislands` by default. `KIT_GAMES="ssa giants swapforce"` keeps the previous three-game set; `KIT_GAMES="ssa"` makes a one-game kit. The launcher needs a kit whose `games=` lists the requested game. One `config/<id>/game.txt` each; Arkeyan-Builder stops if it is missing |
+| `games` | **(0.5.0)** the games the kit builds, comma separated: `ssa,giants,swapforce,trapteam,superchargers,imaginators,racing,battlegrounds,lostislands,cloudpatrol` by default. `KIT_GAMES="ssa giants swapforce"` keeps the previous three-game set; `KIT_GAMES="ssa"` makes a one-game kit. The launcher needs a kit whose `games=` lists the requested game. One `config/<id>/game.txt` each; Arkeyan-Builder stops if it is missing |
 | `game_version.<id>` | **(0.5.2)** the version of each game of `games=` (`0.8.0`), from `version=` in `games/<id>/game.txt` (`make_kit.sh` refuses a game without a `X.Y.Z`). The launcher records it when it builds the game and compares it with the release's `games.json`: a higher one there is an **UPDATE**. A kit before 0.5.2 has none |
 | `compiler` | the first line of `--version` of the C++ compiler that built the kit (llvm-mingw's for Windows, `c++` or `$CXX` for macOS, zig's for Linux): two kits of one commit that differ can be told apart. Not read by the launcher or Arkeyan-Builder |
 | `llvm_mingw` | Windows kit: the llvm-mingw release the Windows compiler must be (`20260922`); the macOS kit had it until #525 |
@@ -71,7 +71,7 @@ game changed since the previous `v*` tag with the same version; its test is `pyt
 
 ## Several games in one kit (0.5.0) [Xbox]
 
-A kit builds every game of `games=` (by default `ssa,giants,swapforce,trapteam,superchargers,imaginators,racing,battlegrounds,lostislands`); the player drops a disc and **Arkeyan-Builder picks the game**. For Xbox discs:
+A kit builds every game of `games=` (by default `ssa,giants,swapforce,trapteam,superchargers,imaginators,racing,battlegrounds,lostislands,cloudpatrol`); the player drops a disc and **Arkeyan-Builder picks the game**. For Xbox discs:
 
 1. It reads `default.xex` from the disc and takes its SHA-256 (`IdentifyGame`, before anything is downloaded).
 2. It compares that with `xex_sha256=` of each `config/<id>/game.txt`. The file comes from `games/<id>/game.txt` in this repo; `make_kit.sh` checks that its hashes are the ones `games/<id>/info.cpp` (the runtime's own disc check) accepts. **An unknown disc stops at once** with `@error this disc is not one of the games these tools build (<names>): update the game tools (default.xex SHA-256 ...)`. The launcher never starts Arkeyan-Builder on a disc the kit's `games=` lacks (it fetches the right kit first), so the message is for a hand-run Arkeyan-Builder and an older launcher.
@@ -168,8 +168,8 @@ The built game's folder also holds `game_icon.png` (512 px, the disc's title log
 
 ## Android games in the kit
 
-`battlegrounds` and `lostislands` use `platform=android`. `--iso` is the player's `.xapk`, or the `.apk` with its `.obb` beside it; another
-version or a modified APK is an `@error`. The steps are `disc`, `recompile`, `compile` and `link`, then `@done <path>`. The
+`battlegrounds`, `lostislands` and `cloudpatrol` use `platform=android`. `--iso` is the player's `.xapk`, or the `.apk` with its `.obb` beside it; another
+version or a modified APK is an `@error`. The steps are `disc`, `recompile`, `compile` and `link`, then `@done <path>`; Cloud Patrol, a Unity game, has a first `recompile`, `compile` and `link` and a `mono` step before them (its C#). The
 game folder also holds `game-image.bin` and `game-files/` (about 700 MB), which the program needs. Keys and steps:
 [arkeyan-builder.md](../../tools/arkeyan-builder.md#android-games). The Windows, macOS and Linux kits have it; the Android
 kit does not yet.

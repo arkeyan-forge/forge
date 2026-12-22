@@ -11,10 +11,10 @@ import subprocess
 import sys
 
 GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "battlegrounds",
-         "lostislands")
-# Racing (Wii), Battlegrounds and Lost Islands (Android) share no engine folder with the others.
+         "lostislands", "cloudpatrol")
+# Racing (Wii), Battlegrounds, Lost Islands and Cloud Patrol (Android) share no engine folder with the others.
 ENGINES = {"ssa": "lux"} | {game: "alchemy" for game in GAMES if game not in ("ssa", *GAMES[6:])}
-# What Lost Islands builds from Battlegrounds' folder: the publisher's library, the same in both.
+# What Lost Islands and Cloud Patrol build from Battlegrounds' folder: the publisher's library, the same in both.
 SHARED = ("games/battlegrounds/bedrock.", "games/battlegrounds/offline.")
 # The tools whose changes reach a built game: the builder and what the kit packs or runs to build it.
 KIT_TOOLS = ("tools/arkeyan-builder/", "tools/armrecomp/", "tools/abi/", "tools/shaders/", "tools/thirdparty/", "tools/ffmpeg/",
@@ -34,7 +34,7 @@ def affects(path, game):
     if path.startswith("tools/"):
         return path.startswith(KIT_TOOLS)
     if path.startswith("games/"):
-        return path.startswith(f"games/{game}/") or (game == "lostislands" and path.startswith(SHARED))
+        return path.startswith(f"games/{game}/") or (game in ("lostislands", "cloudpatrol") and path.startswith(SHARED))
     if path.startswith("engines/"):
         return game in ENGINES and path.startswith(f"engines/{ENGINES[game]}/")
     return True

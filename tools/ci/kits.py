@@ -14,9 +14,9 @@ import zipfile
 TARGETS = ("windows-x64", "macos-arm64", "linux-x64", "android-arm64")
 NAMES = tuple(f"skylanders-kit-{target}.zip" for target in TARGETS)
 GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "battlegrounds",
-         "lostislands")
-ARM_GAMES = ("battlegrounds", "lostislands")  # Android games: no PowerPC code, no ABI id
-ANDROID_GAMES = GAMES[:-3]  # Racing and those two are not built for Android yet
+         "lostislands", "cloudpatrol")
+ARM_GAMES = ("battlegrounds", "lostislands", "cloudpatrol")  # Android games: no PowerPC code, no ABI id
+ANDROID_GAMES = GAMES[:-4]  # Racing and those three are not built for Android yet
 
 
 def require(condition, message):
