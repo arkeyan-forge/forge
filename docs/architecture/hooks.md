@@ -97,6 +97,7 @@ The interface stays this small on purpose: a new member needs a second game that
 | `Movie_VoiceTrack` | c | `games/ssa/language.cpp` | `sub_827F4400` | - | - | Voices in another language: the cutscenes' Bink voice track |
 | `Language_LoadPack` | c | `games/giants/language.cpp` | - | `sub_822A8590` | - | Voices in another language: the resource loader; the voice language's `<LANGUAGE>.pak` is loaded before the text language's ([boot.md](../../games/giants/docs/boot.md#voice-language)) |
 | `Movie_Open` | c | `games/giants/language.cpp` | - | `sub_823344B0` | - | Voices in another language: the story movies' Bink voice track (language + 1), set just before `BinkSetSoundTrack` |
+| `Movement_Update` | c | `games/giants/flight_level.cpp` | - | `sub_821A5A80` | - | A player's Skylander turns back to level in flight ([status.md](../../games/giants/docs/status.md), "Level flight") |
 
 ## Adding a hook
 

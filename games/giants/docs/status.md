@@ -48,6 +48,17 @@ Feature by feature against SSA: [parity.md](parity.md); what is left: [100.md](1
   Resolve/DrawIndexed arguments with SSA's layout ([boot.md](boot.md)).
 - Real portals and a real LightCore with Giants; a full playthrough by people ([playtest.md](playtest.md)).
 
+## Level flight (2026-12-22) [Giants] [V]
+A player's Skylander that takes off from a slope turns back to level in the air (`flight_level.cpp`, an improvement on the
+original). The flight scripts turn the actor's "tilts with ground" property off (movement parameters +0x44), and the
+game then leaves the lean as it is until the landing. The scripts of Warnado, Gill Grunt, Drobot, Cynder, Jet-Vac and
+Swarm set the pitch and the roll to 0 at take-off themselves; those of Spyro, Whirlwind, Sonic Boom and Sunburn do not.
+The hook on the movement update takes 120 degrees a second off the lean, the game's own limit for turning with the
+ground, while the property is off, the actor is a player's and its move type (+0x40) is 1, a flight. A lean of 7.6
+degrees is gone in 0.07 s at 30 and 60 FPS; the heading does not change. Everything else with the property off keeps
+its angle: objects, enemies, Stealth Elf's lunge, Gill Grunt's jet pack (move type 2, level from its script). Test:
+`ArkeyanGiantsFlightLevelTest`.
+
 ## Online (2026-11-29) [Giants] [V]
 Two players, each on their own computer, play one Giants game through Arkeyan Launcher's Online tab, with no code of
 Giants' own (version 0.9.0). Two instances on one Mac kept every checkpoint equal while both played, at 30 and 60 FPS,

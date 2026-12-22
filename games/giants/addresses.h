@@ -61,6 +61,11 @@
 #define GAME_HOOK_Language_Region sub_8217F2D8
 #define GAME_HOOK_Movie_Open sub_823344B0
 
+// Level flight (games/giants/flight_level.cpp): the movement update of one actor (movement parameters r3, movement state
+// r4, f1 the frame's seconds). It copies "tilts with ground" (parameters +0x44) to the state's flags; sub_82254D58 then
+// turns the actor with the ground, at most 2.0944 radians a second, only when that flag is set.
+#define GAME_HOOK_Movement_Update sub_821A5A80
+
 #include <cstdint>
 
 namespace game
@@ -80,6 +85,11 @@ namespace game
     constexpr uint32_t AppObject = 0x826F4258;
     constexpr uint32_t AppLanguageOffset = 56;
     constexpr uint32_t LanguageCodes = 0;
+    // Level flight (games/giants/flight_level.cpp): the movement parameters' actor and move type (1: a flight), the
+    // actor's angles in degrees (its heading is between them, at +76), and the flags in the movement state's first word.
+    constexpr uint32_t MovementActor = 8, MovementType = 64, MovementTypeFlight = 1;
+    constexpr uint32_t ActorPitch = 72, ActorRoll = 80;
+    constexpr uint32_t MovementPlayer = 0x1, MovementTilts = 0x10000;
     constexpr uint32_t NglCurrentScene = 0;
     constexpr uint32_t Engine1CriticalSection = 0x82627B90; // sigmatch, via Xma1_LockAll
     constexpr uint32_t DeviceGlobal = 0; // holds the device pointer
