@@ -232,6 +232,24 @@ namespace
         fprintf(stderr, "[players] Player %d's %s dropped\n", e + 3, x.name.c_str());
     }
 
+    // Moves a hero through its position setter (vtable +0x78), then gives it rot (3 floats; its own when 0): the setter
+    // also writes the position over the rotation (+0x34, and its copy at +0x58), which left a swapper lying on its side.
+    void MoveHero(const PPCContext& ctx, uint32_t hero, uint32_t pos, uint32_t rot)
+    {
+        uint32_t keep[3];
+        for (uint32_t i = 0; i < 3; i++)
+            keep[i] = rot != 0 ? W(rot + 4 * i) : W(hero + 0x34 + 4 * i);
+        PPCContext t = ctx;
+        t.r3.u64 = hero;
+        t.r4.u64 = pos;
+        CallGuest(t, W(W(hero) + 0x78));
+        for (uint32_t i = 0; i < 3; i++)
+        {
+            g_memory.Write<uint32_t>(hero + 0x34 + 4 * i, keep[i]);
+            g_memory.Write<uint32_t>(hero + 0x58 + 4 * i, keep[i]);
+        }
+    }
+
     // Loads the extra player's character into its slot and spawns it (pos/rot: 3 floats each, 0: the level's start).
     void Spawn(PPCContext& ctx, int e, uint32_t pos, uint32_t rot)
     {
@@ -274,10 +292,7 @@ namespace
             CallGuest(a, game::PlayersActivate);
             if (pos != 0)
             {
-                PPCContext t = ctx;
-                t.r3.u64 = x.hero;
-                t.r4.u64 = pos;
-                CallGuest(t, W(W(x.hero) + 0x78));
+                MoveHero(ctx, x.hero, pos, rot);
                 PPCContext d = ctx;
                 d.r3.u64 = x.hero + 0x10;
                 d.r4.u64 = 0;
@@ -528,10 +543,7 @@ namespace
             g_memory.Write<uint32_t>(buffer, std::bit_cast<uint32_t>(to.x));
             g_memory.Write<uint32_t>(buffer + 4, std::bit_cast<uint32_t>(to.y));
             g_memory.Write<uint32_t>(buffer + 8, std::bit_cast<uint32_t>(to.z));
-            PPCContext t = ctx;
-            t.r3.u64 = x.hero;
-            t.r4.u64 = buffer;
-            CallGuest(t, W(W(x.hero) + 0x78));
+            MoveHero(ctx, x.hero, buffer, 0);
         }
     }
 
@@ -547,7 +559,7 @@ namespace
     Copy g_huds[2], g_joins[2];
     std::atomic<uint32_t> g_hudProject[2] = {}, g_joinProject[2] = {};
     constexpr float JoinLeft = 903; // from Player 2's prompt to Player 1's (x 1008 and 105)
-    constexpr float HudRaise = 130;                  // canvas units above Player 1's or 2's
+    constexpr float HudRaise = 495; // canvas units from Player 1's or 2's place (bottom) to the top of the screen
 
     float F(uint32_t a) { return std::bit_cast<float>(W(a)); }
     void SetF(uint32_t a, float v) { g_memory.Write<uint32_t>(a, std::bit_cast<uint32_t>(v)); }
@@ -995,11 +1007,40 @@ PPC_FUNC(GAME_HOOK(Players_ToyUpdate))
         set(0x64D, 0);
 }
 
-// Experience taken in: Players 1 and 2 each get its whole value; Players 3 and 4, alive, get it with the first of them.
+// Experience, gold and healing taken in: the game gives each to every living hero of Players 1 and 2; Players 3 and 4,
+// alive, get it with the first of them.
 namespace
 {
     // The game's own test: a hero whose +0x2A1 is set, or with health left.
     bool Alive(uint32_t hero) { return g_memory.Read<uint8_t>(hero + 0x2A1) != 0 || int32_t(W(hero + 0x324)) > 0; }
+
+    // The player who gets a share first: Player 1, or Player 2 while Player 1 is down.
+    uint32_t FirstShared(const PPCContext& ctx)
+    {
+        PPCContext h = ctx;
+        h.r3.u64 = game::PlayersSystem;
+        h.r4.u64 = 0;
+        CallGuest(h, game::PlayersHeroOf);
+        return h.r3.u32 != 0 && Alive(h.r3.u32) ? 0 : 1;
+    }
+
+    // Runs the share again for each living extra player: as their player (r5), or with their hero (r3).
+    template <typename Imp>
+    void ShareWithExtras(const PPCContext& in, uint8_t* base, bool asHero, Imp imp)
+    {
+        for (int e = 0; e < 2; e++)
+        {
+            const Extra& x = g_extra[e];
+            if (x.hero == 0 || W(x.hero + 0x10C) != x.handle || !Alive(x.hero))
+                continue;
+            PPCContext c = in;
+            if (asHero)
+                c.r3.u64 = x.hero;
+            else
+                c.r5.u64 = uint32_t(2 + e);
+            imp(c, base);
+        }
+    }
 }
 
 PPC_FUNC_IMPL(GAME_IMP(Players_StatAdd));
@@ -1007,24 +1048,28 @@ PPC_FUNC(GAME_HOOK(Players_StatAdd))
 {
     const PPCContext in = ctx;
     GAME_IMP(Players_StatAdd)(ctx, base);
-    if (uint32_t(in.lr) != game::OrbsAward || in.r4.u32 != game::ExperienceStat || !sfplayers::FourPlayers())
-        return;
-    PPCContext h = in;
-    h.r3.u64 = game::PlayersSystem;
-    h.r4.u64 = 0;
-    CallGuest(h, game::PlayersHeroOf);
-    const uint32_t first = h.r3.u32 != 0 && Alive(h.r3.u32) ? 0 : 1;
-    if (in.r5.u32 != first)
-        return;
-    for (int e = 0; e < 2; e++)
-    {
-        const Extra& x = g_extra[e];
-        if (x.hero == 0 || W(x.hero + 0x10C) != x.handle || !Alive(x.hero))
-            continue;
-        PPCContext c = in;
-        c.r5.u64 = uint32_t(2 + e);
-        GAME_IMP(Players_StatAdd)(c, base);
-    }
+    if (uint32_t(in.lr) == game::OrbsAward && in.r4.u32 == game::ExperienceStat && sfplayers::FourPlayers() &&
+        in.r5.u32 == FirstShared(in))
+        ShareWithExtras(in, base, false, GAME_IMP(Players_StatAdd));
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_StatAddCapped));
+PPC_FUNC(GAME_HOOK(Players_StatAddCapped))
+{
+    const PPCContext in = ctx;
+    GAME_IMP(Players_StatAddCapped)(ctx, base);
+    if (uint32_t(in.lr) == game::PickupGold && in.r4.u32 == game::GoldStat && sfplayers::FourPlayers() &&
+        in.r5.u32 == FirstShared(in))
+        ShareWithExtras(in, base, false, GAME_IMP(Players_StatAddCapped));
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_Heal));
+PPC_FUNC(GAME_HOOK(Players_Heal))
+{
+    const PPCContext in = ctx;
+    GAME_IMP(Players_Heal)(ctx, base);
+    if (uint32_t(in.lr) == game::PickupHeal && sfplayers::FourPlayers() && W(in.r3.u32 + 0x408) == FirstShared(in))
+        ShareWithExtras(in, base, true, GAME_IMP(Players_Heal));
 }
 
 // Interaction (talking to a character, a lever, a door's key) checks Players 1 and 2 only. When neither is in range, the

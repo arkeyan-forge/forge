@@ -21,17 +21,18 @@ only, or tested with a call made by hand.
 - Each player's own Skylander loads, plays and is written back to its figure: its experience and gold load into the
   player's own counters, and the figure is saved as Players 1 and 2's are [V] (the portal writes slot 2).
 - A level change drops Players 3 and 4 with the others and spawns them again at the next level's start [V].
-- The game's own HUD for each: Player 3's above Player 1's (bottom left), Player 4's above Player 2's (bottom right),
-  with that player's portrait, element icons, name, health, level and gold [V] (2026-12-22: Trap Rise and Whirlwind
-  beside Blast Jet and Jade Fire Bomb). While a controller is free, the game's blinking "(A) JOIN" where that player's
+- The game's own HUD for each: Player 3's at the top left (laid out as Player 1's), Player 4's at the top right (as
+  Player 2's), with that player's portrait, element icons, name, health, level and gold [V] (2026-12-22: Jade Fire
+  Bomb and Trap Rise beside Blast Jet and Stink Kraken). While a controller is free, the game's blinking "(A) JOIN" where that player's
   HUD comes [V]; while waiting for a figure, a panel of ours, "Place a Skylander on the portal" [V]. Hidden in
   cutscenes and menus [?] (the HUD copies; the panel [V]).
 - The pause menu (Start) and the Skylander screen (Back) open from Players 3 and 4's controllers, the Skylander screen
   and its Stats with that player's own Skylander; the menus answer that controller [V].
 - Talking to characters and using objects: Player 3 or 4 near one, with Players 1 and 2 out of its reach, gets it;
   the game records them as the player who used it [V] (one object in `brn1`; its effect on screen not checked).
-- Experience orbs: Players 1 and 2 each get their whole value (the game's own share); Players 3 and 4, alive, get it
-  too [V] (an award made by hand: Player 3 got the 500 Player 1 got).
+- Experience orbs, gold and food: Players 1 and 2 each get the whole value (the game's own share); Players 3 and 4,
+  alive, get it too (experience [V], an award made by hand: Player 3 got the 500 Player 1 got; gold and food [?]).
+- Swappers stand upright on Players 3 and 4, two players' crossed halves too (Jade Fire Bomb and Stink Kraken) [V].
 - Players 3 and 4 are held near Player 1: they stop 450 units away across and are put back next to Player 1 past 750
   across or 400 up or down (`sfplayers::Leash`) [V]. The game's own co-op tether also puts a far-off Player 3 back by
   Player 1 [V].
@@ -48,7 +49,9 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   player's own, and spawns it through the game's spawn (`sub_829B6D88`) at the origin, then activates it
   (`sub_82A755D0`), places it at Player 1's spot through the hero's position setter (vtable +0x78) and ends the
   placement (`sub_82A83278`). Spawning at Player 1's spot directly, or placing it with rotation (+0x7C), left the hero
-  undrawn. The handle is kept here; the game's per-player lookups (controller, heroes, name) answer for 2 and 3.
+  undrawn. That setter also writes the position over the hero's rotation (+0x34, its copy at +0x58): a swapper kept it
+  and lay on its side (or far off, out of sight), so the rotation is put back after each move (Player 1's facing at a
+  spawn). The handle is kept here; the game's per-player lookups (controller, heroes, name) answer for 2 and 3.
 - **Swappers.** A swapper's halves come one tag at a time, and the game pairs them (`sub_82A9EBB8`, inside the tag
   change `sub_82AA5608`) from the portal's tags that are in no listed entry, only while the list holds fewer than two
   entries. While a join waits, the other players' entries are taken out of the list and their tags out of the tag list
@@ -74,8 +77,10 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   (`sub_82A0EA78`, `sub_82A0EB48`, which stores the user's player at +0x28). When neither Player 1 nor 2 is in range, the
   range check runs again with Players 3 and 4's heroes in the list; the component's flags then stand for them and the
   other checks run with the same pair.
-- **Experience.** The pickups' attract step gives what it took in to every living hero of the all-heroes list (the stat
-  change at `0x829819C0`, stat 11); with Player 1's (or else Player 2's) award, Players 3 and 4 alive get the same.
+- **Experience, gold, food.** The pickups' attract step gives what it took in to every living hero of the all-heroes
+  list (the stat change at `0x829819C0`, stat 11); a pickup's effect (`sub_82985028`) gives gold (`sub_829A2B20`,
+  stat 13) and healing (`sub_8296D8F0`) to each living hero of the same list. With Player 1's (or else Player 2's)
+  share, Players 3 and 4 alive get the same.
 - **HUD.** The game opens two HUD Juice projects, "Player1Hud" and "Player2Hud" (`sub_82BD2828`, through
   `sub_82BD0618`), and a "Join" project with Player 1's and Player 2's prompts (`sub_829BA250`). The step opens copies
   of them for Players 3 and 4 (Player 1's HUD for Player 3, Player 2's for Player 4; closed with `sub_82BD1F80`), kept
@@ -85,9 +90,9 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   (`Players_HudElement`, a placeable's frame), the copied player stands for Player 3 or 4, and +8 is set to 2 or 3
   after: the portrait and element icons, set at the start from the hero, are theirs. The join prompt (+0x18 its seat)
   closes its project while two players play and joins its seat on a press; its "seat taken" flag (+0x20) is set on
-  the copies, which loop its blink (+0xC) instead. Each copy's root placeable is moved 130 units up (and Player 3's
-  prompt 903 to the left) and hidden with the HUD (its `_hidden` bit); a changed placeable is marked `_dirty`, or its
-  final visibility stays as it was.
+  the copies, which loop its blink (+0xC) instead. Each copy's root placeable is moved 495 units up, to the top of
+  the screen (and Player 3's prompt 903 to the left), and hidden with the HUD (its `_hidden` bit); a changed
+  placeable is marked `_dirty`, or its final visibility stays as it was.
 - **Leash.** Swap Force draws no ring under Players 1 and 2, so Players 3 and 4 get none either. The camera follows
   Players 1 and 2 (its target list was not found), so Players 3 and 4 are held near Player 1 instead; not for 2 s after
   a spawn (the hero is still at the origin) nor while the game holds a hero (+0x478 above 0: cutscenes, some flying
@@ -95,8 +100,8 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
 
 ## Not done
 - **The camera** frames Players 1 and 2 only; the leash keeps Players 3 and 4 close instead.
-- **Gold**: each player has their own counter, loaded from and saved to their figure; whether a coin one player takes
-  goes to the others was not seen (no coin reached in a scripted run) [?].
+- **The portal screen** (the game's Magic Moment) is not shown for Players 3 and 4: the Toy Box asks for their figure
+  and their Skylander appears without the game's arrival.
 - **The link line** joins Players 1 and 2 only.
 - Not checked: a Skylander knocked out (the damage path was not reached; setting health to 0 does not knock a hero
   out), the rest of the first level past its first area, carried items, difficulty, a real Battle Mode or Swap Zone

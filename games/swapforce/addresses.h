@@ -244,6 +244,11 @@ namespace game
 // Players_AllHeroes' list, Player 1's first, through the stat change (stats, stat r4, player r5, amount f1, cap f2,
 // mode r7) at 0x829819C0, stat 11.
 #define GAME_HOOK_Players_StatAdd sub_829A2AB0
+// A pickup's effect (sub_82985028, the collector r26, the heroes r8: Players_AllHeroes' list) gives gold to every living
+// hero of the list through this stat change with a cap (the same arguments), at 0x82985264, stat 13, and heals each
+// (hero r3, amount f1) at 0x82985168.
+#define GAME_HOOK_Players_StatAddCapped sub_829A2B20
+#define GAME_HOOK_Players_Heal sub_8296D8F0
 #define GAME_HOOK_Players_AllHeroes                                                                                    \
     sub_829927E8 // (sys, list out, player or -1): Players 1 and 2's hero objects, 2 entries
 // An interaction component (a character to talk to, a lever) keeps a flag per player at +0x51, two bytes, set by the
@@ -295,6 +300,7 @@ namespace game
     constexpr uint32_t PlayersMagicMoment = 0x83131BE0; // state +0x20 (0: idle)
     constexpr uint32_t PlayersCharacterIdOf = 0x82B18A60; // Players_CharacterId
     constexpr uint32_t OrbsAward = 0x829819C4, ExperienceStat = 11; // the attract step's stat change
+    constexpr uint32_t PickupGold = 0x82985268, PickupHeal = 0x8298516C; // a pickup's per-hero gold and healing
     constexpr uint32_t ToyLoadStats = 0x82A9F050, ToyLoadMore = 0x82AA3F10, ToyLoadRest = 0x82A9F6A0,
                        ToySave = 0x82AA56C8; // (toy): the steps of GAME_HOOK_Players_ToyUpdate's player part
     constexpr uint32_t PlayersHeroOf = 0x829B6A88; // (sys, player): the player's hero object
