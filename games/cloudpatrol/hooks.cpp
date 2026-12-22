@@ -22,7 +22,7 @@ namespace android::game
     const char* const Package = "com.activision.skylanders.cloudpatrol";
     constexpr uint32_t ObbVersion = 39758; // the version code in the OBB's name
     const char* const ActivityClass = "com/vvisions/bedrock/BedrockUnityPlayerActivity";
-    const char* const GameLanguages[] = { "en" };
+    const char* const GameLanguages[] = { "en", "fr", "de", "es", "it" };
     const std::span<const char* const> Languages = GameLanguages;
 
     uint32_t g_activity; // the Java activity, which Unity also takes for its context
@@ -47,11 +47,22 @@ namespace android::game
         jni::Answer(motion + "getActionMasked()I", number([] { return g_event.action & 0xFF; }));
         jni::Answer(motion + "getActionIndex()I", number([] { return (g_event.action >> 8) & 0xFF; }));
         jni::Answer(motion + "getPointerCount()I", number([] { return g_event.pointerCount; }));
-        for (const char* type : { "android/view/InputEvent.", "android/view/MotionEvent." })
+        for (const char* type : { "android/view/InputEvent.", "android/view/MotionEvent.", "android/view/KeyEvent." })
         {
-            jni::Answer(type + std::string("getSource()I"), number([] { return 0x1002; })); // SOURCE_TOUCHSCREEN
+            // SOURCE_KEYBOARD, SOURCE_TOUCHSCREEN
+            jni::Answer(type + std::string("getSource()I"), number([] { return g_event.isKey ? 0x101 : 0x1002; }));
             jni::Answer(type + std::string("getDeviceId()I"), number([] { return 1; }));
         }
+        // The only key is Back, which Unity gives the C# as Escape.
+        const std::string key = "android/view/KeyEvent.";
+        jni::Answer(key + "getAction()I", number([] { return g_event.action; }));
+        jni::Answer(key + "getKeyCode()I", number([] { return g_event.keyCode; }));
+        jni::Answer(key + "getMetaState()I", number([] { return 0; }));
+        jni::Answer(key + "getRepeatCount()I", number([] { return 0; }));
+        jni::Answer(key + "getEventTime()J", number([] { return g_eventTime; }));
+        jni::Answer("android/view/KeyCharacterMap.load(I)Landroid/view/KeyCharacterMap;",
+            [](uint32_t, VarArgs&) -> uint64_t { return jni::NewObject("android/view/KeyCharacterMap"); });
+        jni::Answer("android/view/KeyCharacterMap.get(II)I", number([] { return 0; })); // no character
         jni::Answer(motion + "getPointerId(I)I", pointer([](const InputEvent::Pointer& p) { return uint64_t(p.id); }));
         jni::Answer(motion + "getToolType(I)I", pointer([](const InputEvent::Pointer&) { return uint64_t(1); }));
         jni::Answer(motion + "getX(I)F", pointer([bits](const InputEvent::Pointer& p) { return bits(p.x); }));
@@ -149,6 +160,20 @@ namespace android::game
         // Unity's PlayerPrefs, the game's save.
         jni::AnswerPreferences(std::string("/data/data/") + Package + "/shared_prefs");
         AnswerMotionEvents();
+        // Unity's Application.systemLanguage, from which the C# picks its text.
+        jni::Answer("java/util/Locale.getDefault()Ljava/util/Locale;", object("java/util/Locale"));
+        for (const char* method : { "getLanguage()", "toString()" })
+            jni::Answer(std::string("java/util/Locale.") + method + "Ljava/lang/String;", text(Language()));
+        jni::Answer("java/util/Locale.getCountry()Ljava/lang/String;", text(""));
+        jni::Answer("java/util/Locale.getISO3Language()Ljava/lang/String;", [](uint32_t, VarArgs&) -> uint64_t {
+            const std::string& language = Language();
+            const char* const iso3 = language == "fr"   ? "fra"
+                                     : language == "de" ? "deu"
+                                     : language == "es" ? "spa"
+                                     : language == "it" ? "ita"
+                                                        : "eng";
+            return jni::NewString(iso3);
+        });
     }
 
     // Qonvert(source, destination): each image is { width, height, format, flags, size, data }; 0 is success. Formats
@@ -227,7 +252,8 @@ namespace android::game
                 { jni::NewObject("android/view/Surface") }, player);
             const uint32_t w = uint32_t(width), h = uint32_t(height);
             call("UnityPlayer.nativeResize(IIII)V", { w, h, w, h }, player);
-            const uint32_t motion = jni::NewObject("android/view/MotionEvent");
+            const uint32_t motion = jni::NewObject("android/view/MotionEvent"),
+                           key = jni::NewObject("android/view/KeyEvent");
             while (call("UnityPlayer.nativeRender()Z", {}, player) != 0)
             {
                 if (g_sized.exchange(false)) // the surface keeps the picture's size, whatever the size asked
@@ -237,8 +263,8 @@ namespace android::game
                     g_eventTime = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now().time_since_epoch())
                             .count());
-                    if (!g_event.isKey)
-                        call("UnityPlayer.nativeInjectEvent(Landroid/view/InputEvent;)Z", { motion }, player);
+                    call("UnityPlayer.nativeInjectEvent(Landroid/view/InputEvent;)Z", { g_event.isKey ? key : motion },
+                        player);
                 }
             }
             Log("Unity stopped drawing");

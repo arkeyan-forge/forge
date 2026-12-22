@@ -137,7 +137,7 @@ samples of a block.
 - `ARKEYAN_HIDDEN_WINDOW=1` keeps the window hidden. `ARKEYAN_DUMP_FRAME=f<N>` saves the picture of frame N, `e<N>` of
   every Nth, as `<ARKEYAN_DUMP_PREFIX>frame-<frame>.bmp`.
 - `ARKEYAN_TOUCHES="300:640,600 400:660,290-860,270"` taps at frame 300 and slides at frame 400, in points of a
-  1280x720 picture.
+  1280x720 picture; `500:back` presses Back.
 - `ARKEYAN_TYPE="350:30"` types "30" into the game's open keyboard at frame 350, then Enter.
 - To trace a function, define `sub_XXXXXXXX` in a source of your own, log, and call `__imp__sub_XXXXXXXX`.
 

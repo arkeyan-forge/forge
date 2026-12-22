@@ -15,12 +15,13 @@ gives the surface and the size and draws. The first frame starts Mono, kept to c
 `libbedrock.so`, through Java's `System.loadLibrary`), finds its OBB as Google Play's downloader does, loads its
 ranks and starts the title's music. Unity decompresses its ETC2 textures with Qualcomm's `Qonvert`, Thumb code that is
 not translated: `hooks.cpp` decodes them on the host in its place. FMOD plays through its Java class
-([Sound](../../docs/runtime/android_guest/README.md#sound)). The touches reach Unity as `MotionEvent`s, its settings and
+([Sound](../../docs/runtime/android_guest/README.md#sound)). The touches reach Unity as `MotionEvent`s and Back as a `KeyEvent` (the pause screen), its
+language is the launcher's (English, French, German, Spanish, Italian, through `java.util.Locale`), its settings and
 cloud save are kept (`SharedPreferences`, `CloudStorage/` in the storage folder), and the first tutorials play: the
 title, the intro, a tap shoots a troll, the score counts, the next area loads.
 
 Not done: a whole playthrough, an exception the C# catches (Mono's `restore_context` returns instead of resuming the
-catching method; none seen yet), the Back key, Bedrock's online answers (`BR_INVALID_PARAMETER`), the kit, the
+catching method; none seen yet), Bedrock's online answers (`BR_INVALID_PARAMETER`), the kit, the
 launcher's card.
 
 ## The C# ahead of time
