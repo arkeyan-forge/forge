@@ -86,17 +86,22 @@ last 20 s, the sound (`analyze.py audio`), the `SUPERCHARGERS_0` save, the last 
 written: it reads `game.log` now.
 
 ## Text and voice language (2026-11-04) [Alchemy] [SuperChargers] [V]
-The disc has English and German (text and voices). The text follows the console language (`--language`, `[superchargers]`'s setting)
-as before; **the voices can now follow another one** (`[audio] voice_language`, `ARKEYAN_VOICE_LANGUAGE`): Swap Force's scheme
-(`games/swapforce/language.cpp`), re-addressed in `games/superchargers/language.cpp`:
-- `Language_Get` `sub_824D7E10`: the console language through `XGetLanguage` to an IG_CORE_LANGUAGE value by a jump table (read from the
-  image: English 6, German 9; Swap Force's code instruction for instruction). After the table, a byte global can make it answer a value
-  kept elsewhere (`0x83736550`) [?].
+The disc has two languages, text and voices: English and German on the first one read, French and Dutch on the Europe (Fr,Nl)
+one. The text follows the console language (`--language`, `[superchargers]`'s setting), **the voices can follow another one**
+(`[audio] voice_language`, `ARKEYAN_VOICE_LANGUAGE`). Swap Force's hooks, one file for both games
+(`engines/alchemy/language.cpp`; how they work: [Swap Force's boot.md](../../swapforce/docs/boot.md)):
+- `Console_Language` `sub_83567248` (`XGetLanguage`) and `Language_Get` `sub_824D7E10`: the console language to an
+  IG_CORE_LANGUAGE value by a jump table (read from the image: English 6, German 9, Dutch 5; Swap Force's code instruction for
+  instruction). After the table, a byte global can make it answer the value at `0x83736550`: the disc's first language, set
+  at start-up (`sub_828D2908`) when the disc lacks the console's.
 - `Language_SoundPak` `sub_8276BA98`: the only user of `"%s/%s_%s.pak"`; while it runs, `Language_Get` answers the voice language.
-- `Movie_Open` `sub_826FB690`: BinkOpen's only caller; the movie's description at `+32`, its language track id at `+56`: **5 English, 6
-  German** (runs `scU2` and `scU1`); the voice language's id is put there before BinkOpen.
-Run `scU1` (`ARKEYAN_LANGUAGE=de ARKEYAN_VOICE_LANGUAGE=en`): `[language] sound packages: voices en (6), text 9`; the movie track logged 6 (that
-build mapped German to 7, fixed since; the movie's voice switch is not re-run [?]).
+- `Language_Find` `sub_828A6888`: a language's place in the disc's list, -1 when absent (the voices then follow the text).
+- `Movie_LanguageIndex` `sub_828A68F8`: the same for `Language_Get`'s language; the movie description's builder (`sub_82B28040`)
+  stores it + 5 at `+56`, the Bink id of the voice track: **5 the disc's first language, 6 its second** (runs `scU2`, `scU1`).
+Run `scU1` (`ARKEYAN_LANGUAGE=de ARKEYAN_VOICE_LANGUAGE=en`): `[language] sound packages: voices en (6), text 9`; the movie's voice switch
+was not re-run on that disc [?]. On the (Fr,Nl) disc (2026-12-22, Windows) [V]: nl/nl (text/voices) "DRUK OP START", 12 sound
+packages `_nl`, movie language index 1; fr/nl "Appuie sur START", `_nl`, 1; nl/fr "DRUK OP START", `_fr`, 0. Test:
+`ArkeyanAlchemyLanguageTest_superchargers`.
 
 ## Movies: the skip (2026-11-05) [V]
 **Y ends a story movie** (`fmv01`), as Imaginators' Y: the adapter's `storyMovieSkipButton` (0x8000); a new Y press read by the title

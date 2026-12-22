@@ -39,7 +39,7 @@ the first level, on foot with Eruptor [V]. 30 fps (the default limit), 1180 draw
 The disc has French and Dutch (text and voices: `*_fr.pak` / `*_nl.pak` sound packages, no English). With the settings' language
 left to the game, it plays in French (our console answers English; the game falls back to the disc's first language) [V].
 `[imaginators] language` (`--language`, `ARKEYAN_LANGUAGE`) and `[audio] voice_language` (`ARKEYAN_VOICE_LANGUAGE`) now choose either,
-SuperChargers' scheme (`games/superchargers/language.cpp`) in `games/imaginators/language.cpp`:
+Swap Force's scheme (`engines/alchemy/language.cpp`) in `games/imaginators/language.cpp`:
 - `Language_Get` `sub_8250C898`: `XGetLanguage` (`sub_8363D968`, `ExGetXConfigSetting(3, 9)`) through SuperChargers' jump table
   (read from the image: console 1 -> 6, 3 -> 9, **4 -> 8 French**, 13 -> 23, 15 -> 17, **16 -> 5 Dutch**). Our console has no
   language 16 (`runtime/kernel/xconfig.cpp` gives "nl" as English with the Netherlands for the older games), so for Dutch the hook

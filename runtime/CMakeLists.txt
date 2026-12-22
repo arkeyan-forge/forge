@@ -677,6 +677,21 @@ target_include_directories(ArkeyanAlchemyDialogueSkipTest PRIVATE ${CMAKE_SOURCE
 add_executable(ArkeyanPromptTextTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/prompt_text_test.cpp)
 target_include_directories(ArkeyanPromptTextTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
 
+# The text and voice language per disc edition, for each game that compiles engines/alchemy/language.cpp (synthetic guest
+# calls, no game data): ./ArkeyanAlchemyLanguageTest_swapforce, _superchargers
+foreach(game swapforce superchargers)
+    set(test ArkeyanAlchemyLanguageTest_${game})
+    add_executable(${test} ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/language_test.cpp
+        ${CMAKE_SOURCE_DIR}/engines/alchemy/language.cpp)
+    target_include_directories(${test} PRIVATE ${CMAKE_SOURCE_DIR}/games/trapteam/tests/include
+        ${CMAKE_SOURCE_DIR}/games/${game} .)
+    target_include_directories(${test} SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
+    target_link_libraries(${test} PRIVATE ArkeyanXenonUtils)
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        target_compile_options(${test} PRIVATE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
+    endif()
+endforeach()
+
 # ARKEYAN_LEVEL's file redirect, the first level or ARKEYAN_LEVEL_FROM's (kernel/level_redirect.h; no game data): ./ArkeyanLevelRedirectTest
 add_executable(ArkeyanLevelRedirectTest kernel/level_redirect_test.cpp)
 target_include_directories(ArkeyanLevelRedirectTest PRIVATE .)

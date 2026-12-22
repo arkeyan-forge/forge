@@ -3,8 +3,6 @@
 #include <string_view>
 
 // SuperChargers' own code, shared by the files of games/superchargers/.
-namespace superchargers
-{
-    // Voices in another language than the text (language.cpp): "en" or "de", the two the disc has.
-    bool SetVoiceLanguage(std::string_view code);
-}
+
+// Voices in another language than the text (engines/alchemy/language.cpp), when the disc has it.
+bool AlchemySetVoiceLanguage(std::string_view code);
