@@ -3,12 +3,14 @@
 // it; a second process, "after a restart", enumerates it again from the data folder. Scratch folders only (ARKEYAN_SAVE_DIR).
 //   ArkeyanAchievementsKernelTest <game disc .iso>             Exit code 0 = pass.
 #include "kernel/objects.h"
+#include "kernel/xam_achievements.h"
 #include "host/toybox.h"
 #include "memory.h"
 #include "thread.h"
 #include "vfs.h"
 #include "host/collection/achievements.h"
 #include "host/collection/progress.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -145,10 +147,28 @@ int main(int argc, char** argv)
     fs::create_directories(scratch);
     setenv("ARKEYAN_SAVE_DIR", scratch.string().c_str(), 1); // NOLINT(concurrency-mt-unsafe)
 
-    CHECK(g_disc.Open(argv[1]));
+    DiscFileSystem disc; // not g_disc: no call below may read the disc
+    CHECK(disc.Open(argv[1]));
     g_memory.Reserve();
     g_base = g_memory.base;
-    achievements::List list = achievements::Read(g_disc.ReadAll("default.xex"), 1, false);
+    const std::vector<uint8_t> xex = disc.ReadAll("default.xex");
+    const achievements::List list = achievements::Read(xex, 1, false);
+    {
+        // As at the game's start: the title's resource in guest memory, where the headers' { name, address, size } says,
+        // then the list.
+        char name[9];
+        snprintf(name, sizeof(name), "%08X", list.titleId);
+        const auto entry = std::search(xex.begin(), xex.end(), name, name + 8);
+        CHECK(xex.end() - entry >= 16);
+        const std::vector<uint8_t> xdbf = achievements::ReadTitleXdbf(xex);
+        if (xex.end() - entry >= 16)
+        {
+            uint32_t address = 0;
+            memcpy(&address, &*entry + 8, 4);
+            memcpy(g_memory.Translate(ByteSwap(address)), xdbf.data(), xdbf.size());
+        }
+        LoadAchievements(xex);
+    }
     CHECK(list.items.size() > 3);
     uint32_t first = list.items[0].id, third = list.items[2].id;
 

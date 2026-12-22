@@ -36,6 +36,7 @@
 #include "d3d/ultrawide.h"
 #include "d3d/upscale.h"
 #include "kernel/video.h"
+#include "kernel/xam_achievements.h"
 #include "game.h"
 #include "loader.h"
 #include "memory.h"
@@ -583,7 +584,11 @@ int main(int argc, char** argv)
 
     g_memory.Reserve();
     writewatch::Init(g_memory.base, 0x100000000ull);
-    g_module = LoadXex(g_disc.ReadAll("default.xex"));
+    {
+        const std::vector<uint8_t> xex = g_disc.ReadAll("default.xex");
+        g_module = LoadXex(xex);
+        LoadAchievements(xex);
+    }
 
     if (const char* script = arkeyanenv::Get("ARKEYAN_PRESS"))
         LoadInputScript(script);

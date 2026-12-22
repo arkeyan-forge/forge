@@ -5,6 +5,7 @@
 // is unlocked") see the real state.
 #include "kernel/objects.h"
 #include "kernel/overlapped.h"
+#include "kernel/xam_achievements.h"
 #include "kernel/xam_enumerator.h"
 #include "host/collection/achievements.h"
 #include "host/collection/progress.h"
@@ -12,7 +13,6 @@
 #include "host/toybox.h"
 #include "language.h"
 #include "netplay/session_runtime.h"
-#include "vfs.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -42,36 +42,11 @@ namespace
     constexpr uint32_t FlagAchieved = 0x00020000;
     constexpr int64_t FileTimeUnixEpoch = 11644473600ll; // seconds from 1601 to 1970
 
-    // The title's list and what the player unlocked, loaded when first needed (after the settings fixed the language).
+    // The title's list and what the player unlocked, filled by LoadAchievements before the title starts.
     std::mutex g_lock;
-    bool g_loaded;
     achievements::List g_list;
     std::vector<progress::Unlock> g_unlocks;
     std::filesystem::path g_folder;
-
-    void LoadLocked()
-    {
-        if (g_loaded)
-            return;
-        g_loaded = true;
-        // With the pictures: an unlock's toast shows its own (a few kilobytes each, read once).
-        g_list = achievements::Read(g_disc.ReadAll("default.xex"), achievements::XdbfLanguage(TextLanguage()), true);
-        g_folder = progress::Folder(ARKEYAN_GAME_ID);
-        if (!g_folder.empty())
-            g_unlocks = progress::ReadUnlocks(g_folder);
-        uint32_t unlocked = 0, score = 0;
-        for (const achievements::Info& info : g_list.items)
-        {
-            for (const progress::Unlock& unlock : g_unlocks)
-                if (unlock.id == info.id)
-                {
-                    unlocked++;
-                    score += info.gamerscore;
-                }
-        }
-        fprintf(stderr, "[achievement] %zu achievements, %u unlocked (gamerscore %u of %u)\n", g_list.items.size(),
-            unlocked, score, g_list.TotalGamerscore());
-    }
 
     // Online, the title sees the unlocks of this session alone, timed by the session's clock: each player's own list
     // and the wall-clock times differ, and the title copies what it reads into its state (two games went out of sync
@@ -204,7 +179,6 @@ namespace
     void Preview()
     {
         std::lock_guard lock(g_lock);
-        LoadLocked();
         if (!g_list.items.empty())
             Announce(g_list.items.front());
     }
@@ -214,7 +188,6 @@ namespace
     std::vector<ToyboxAchievementRow> List()
     {
         std::lock_guard lock(g_lock);
-        LoadLocked();
         std::vector<ToyboxAchievementRow> rows;
         for (const achievements::Info& info : g_list.items)
         {
@@ -234,6 +207,28 @@ namespace
         return rows;
     }
     [[maybe_unused]] const bool g_listSet = (ToyboxSetAchievementList(List), true);
+}
+
+void LoadAchievements(const std::vector<uint8_t>& xex)
+{
+    std::lock_guard lock(g_lock);
+    // With the pictures: an unlock's toast shows its own (a few kilobytes each, read once).
+    g_list = achievements::ReadLoaded(xex, static_cast<const uint8_t*>(g_memory.Translate(PPC_IMAGE_BASE)),
+        PPC_IMAGE_BASE, PPC_IMAGE_SIZE, achievements::XdbfLanguage(TextLanguage()), true);
+    g_folder = progress::Folder(ARKEYAN_GAME_ID);
+    if (!g_folder.empty())
+        g_unlocks = progress::ReadUnlocks(g_folder);
+    uint32_t unlocked = 0, score = 0;
+    for (const achievements::Info& info : g_list.items)
+    {
+        if (PlayerUnlockOf(info.id) != nullptr)
+        {
+            unlocked++;
+            score += info.gamerscore;
+        }
+    }
+    fprintf(stderr, "[achievement] %zu achievements, %u unlocked (gamerscore %u of %u)\n", g_list.items.size(),
+        unlocked, score, g_list.TotalGamerscore());
 }
 
 // XMsgStartIORequest(app, message, XOVERLAPPED*, buffer, buffer size). Requests to the music player go through the
@@ -269,7 +264,6 @@ PPC_FUNC(__imp__XMsgStartIORequest)
         uint32_t user = g_memory.Read<uint32_t>(achievements + i * 8);
         uint32_t id = g_memory.Read<uint32_t>(achievements + i * 8 + 4);
         std::lock_guard lock(g_lock);
-        LoadLocked();
         const achievements::Info* info = nullptr;
         for (const achievements::Info& candidate : g_list.items)
             if (candidate.id == id)
@@ -318,7 +312,6 @@ PPC_FUNC(__imp__XamUserCreateAchievementEnumerator)
     enumerator->detailFlags = detailFlags;
     {
         std::lock_guard lock(g_lock);
-        LoadLocked();
         for (size_t i = start; i < g_list.items.size() && enumerator->rows.size() < count; i++)
         {
             const achievements::Info& info = g_list.items[i];
