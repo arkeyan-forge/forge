@@ -85,6 +85,25 @@ leaf_seven:
     bx lr
     .size leaf_seven, . - leaf_seven
 
+    @ A float handed over in s0 and given back in s0, as a library built for softfp still does between its own
+    @ functions: float_through_vfp(bits) is bits as a float, doubled, as bits.
+    .globl float_through_vfp
+    .type float_through_vfp, %function
+float_through_vfp:
+    push {r4, lr}
+    vmov s0, r0
+    bl double_s0
+    vmov r0, s0
+    pop {r4, pc}
+    .size float_through_vfp, . - float_through_vfp
+
+    .globl double_s0
+    .type double_s0, %function
+double_s0:
+    vadd.f32 s0, s0, s0
+    bx lr
+    .size double_s0, . - double_s0
+
     @ Points through a 4x4 matrix with NEON, as a hand-written engine loop does: transform_points(from, end, extra,
     @ matrix, to, stride) writes x, y, z of each, then the extra word.
     .globl transform_points

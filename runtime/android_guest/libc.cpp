@@ -9,10 +9,13 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <cxxabi.h>
 #include <limits>
 #include <mutex>
+#include <string>
+#include <string_view>
 #include <vector>
 
 // The game's own format strings, taken apart and checked before each use.
@@ -123,6 +126,15 @@ ANDROID_IMPORT(strtol, [](const char* text, uint32_t* end, int radix) {
     if (end != nullptr)
         *end = Guest(stop);
     return int32_t(std::clamp<long long>(value, INT32_MIN, INT32_MAX));
+})
+ANDROID_IMPORT(strtoul, [](const char* text, uint32_t* end, int radix) {
+    char* stop;
+    const unsigned long long value = strtoull(text, &stop, radix);
+    if (end != nullptr)
+        *end = Guest(stop);
+    // A minus sign wraps, as C says; past 32 bits saturates.
+    const bool negative = value >= 0xFFFFFFFF00000000ull;
+    return value > UINT32_MAX && !negative ? UINT32_MAX : uint32_t(value);
 })
 ANDROID_IMPORT(strtod, [](const char* text, uint32_t* end) {
     char* stop;
@@ -366,6 +378,29 @@ ANDROID_IMPORT(mktime, [](GuestTm* time) {
     t.tm_sec = time->fields[0], t.tm_min = time->fields[1], t.tm_hour = time->fields[2], t.tm_mday = time->fields[3];
     t.tm_mon = time->fields[4], t.tm_year = time->fields[5], t.tm_isdst = time->fields[8];
     return int32_t(mktime(&t));
+})
+// One conversion at a time, and only those every host knows: Windows' C library stops the process on one it does not.
+ANDROID_IMPORT(strftime, [](char* to, uint32_t size, const char* format, const GuestTm* time) {
+    tm t{};
+    t.tm_sec = time->fields[0], t.tm_min = time->fields[1], t.tm_hour = time->fields[2], t.tm_mday = time->fields[3];
+    t.tm_mon = time->fields[4], t.tm_year = time->fields[5], t.tm_wday = time->fields[6], t.tm_yday = time->fields[7];
+    t.tm_isdst = time->fields[8];
+    std::string text;
+    for (const char* c = format; *c != 0; c++)
+    {
+        if (*c != '%' || c[1] == 0 || std::string_view("aAbBdeHIjmMpSyY%").find(c[1]) == std::string_view::npos)
+        {
+            text += *c;
+            continue;
+        }
+        char one[64];
+        const char conversion[3] = { '%', *++c, 0 };
+        text.append(one, strftime(one, sizeof(one), conversion, &t));
+    }
+    if (text.size() >= size)
+        return 0u;
+    memcpy(to, text.c_str(), text.size() + 1);
+    return uint32_t(text.size());
 })
 ANDROID_IMPORT(__errno, []() { return Current().errorNumber; })
 ANDROID_IMPORT(bsd_signal, []() { return 0; })

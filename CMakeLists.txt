@@ -265,7 +265,7 @@ set(ARKEYAN_ANDROID_GUEST_SOURCES runtime/android_guest/guest.cpp runtime/androi
     runtime/android_guest/threads.cpp runtime/android_guest/files.cpp runtime/android_guest/jni.cpp
     runtime/android_guest/ndk.cpp runtime/android_guest/input.cpp runtime/host/art/etc1.cpp
     runtime/android_guest/opensl.cpp runtime/android_guest/text.cpp runtime/android_guest/process.cpp
-    runtime/android_guest/signals.cpp
+    runtime/android_guest/signals.cpp runtime/android_guest/preferences.cpp
     runtime/android_guest/zlib.cpp runtime/host/pause.cpp)
 function(arkeyan_android_guest target)
     target_include_directories(${target} PRIVATE runtime runtime/android_guest)

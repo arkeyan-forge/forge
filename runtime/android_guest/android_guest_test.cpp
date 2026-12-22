@@ -70,6 +70,8 @@ ARM_FUNC(imp_strlcpy);
 ARM_FUNC(imp_read);
 ARM_FUNC(imp_snprintf);
 ARM_FUNC(imp_asprintf);
+ARM_FUNC(imp_strftime);
+ARM_FUNC(imp_strtoul);
 ARM_FUNC(imp_crc32);
 ARM_FUNC(imp_deflate);
 ARM_FUNC(imp_deflateEnd);
@@ -176,6 +178,8 @@ namespace
         CHECK(Call(symbol(third, "with_argument"), { 0, symbol(third, "from_bytes") }) == 7);
         CHECK(Call(symbol(third, "stub_before_argument"), { 0, symbol(third, "from_bytes") }) == 7);
         CHECK(Call(symbol(third, "split_frame"), { 42 }) == 42);
+        CHECK(Call(symbol(third, "float_through_vfp"), { std::bit_cast<uint32_t>(1.5f) }) ==
+              std::bit_cast<uint32_t>(3.0f));
         {
             // Scale by 2, 3, 4, then move by 10, 20, 30; two points 16 bytes apart, their extra word at +12.
             const float matrix[16] = { 2, 0, 0, 0, 0, 3, 0, 0, 0, 0, 4, 0, 10, 20, 30, 1 };
@@ -262,6 +266,18 @@ namespace
         const uint32_t number = AllocateZeroed(4), real = AllocateZeroed(4);
         CHECK(Invoke(imp_sscanf, { CopyString("12 3.5"), CopyString("%d %f"), number, real }) == 2);
         CHECK(*Host<int>(number) == 12 && *Host<float>(real) == 3.5f);
+        CHECK(Invoke(imp_strtoul, { CopyString("4000000000"), 0, 10 }) == 4000000000u);
+        CHECK(Invoke(imp_strtoul, { CopyString("-2"), 0, 10 }) == 0xFFFFFFFEu);
+        CHECK(Invoke(imp_strtoul, { CopyString("99999999999"), 0, 10 }) == 0xFFFFFFFFu);
+        const uint32_t stop = AllocateZeroed(4), hex = CopyString("ff;");
+        CHECK(Invoke(imp_strtoul, { hex, stop, 16 }) == 255 && *Host<uint32_t>(stop) == hex + 2);
+        // bionic's struct tm: 2013-07-04 09:05:03, a Thursday, then a zone the host never reads.
+        const uint32_t date = AllocateZeroed(44);
+        const int32_t fields[9] = { 3, 5, 9, 4, 6, 113, 4, 184, 0 };
+        memcpy(Host<void>(date), fields, sizeof(fields));
+        CHECK(Invoke(imp_strftime, { to, 256, CopyString("%Y-%m-%d %H:%M:%S %a %b %j %% %Q"), date }) == 36);
+        CHECK(Text(to) == "2013-07-04 09:05:03 Thu Jul 185 % %Q"); // what the host does not know is left as it is
+        CHECK(Invoke(imp_strftime, { to, 5, CopyString("%Y-%m"), date }) == 0); // too long: 0, as C says
         CHECK(Invoke(imp___aeabi_idiv, { uint32_t(-7), 2 }) == uint32_t(-3));
     }
 
@@ -644,6 +660,38 @@ namespace
         CHECK(jni::Native("game/Player.nativeRender()Z") == 0x1234);
         CHECK(jni::Native("game/Player.nativeResize(II)V") == 0x5678);
         CHECK(jni::Native("game/Player.nativeDone()V") == 0);
+
+        // SharedPreferences, kept in a file and read again.
+        jni::AnswerPreferences("/data/data/game/shared_prefs");
+        auto find = [](const char* type, const char* name, const char* signature) {
+            return CallJni(33, { CallJni(6, { CopyString(type) }), CopyString(name), CopyString(signature) });
+        };
+        auto string = [](const char* text) { return CallJni(167, { CopyString(text) }); };
+        const char *preferences = "android/content/SharedPreferences",
+                   *editing = "android/content/SharedPreferences$Editor";
+        const char* returned = "Landroid/content/SharedPreferences$Editor;";
+        const uint32_t kept = CallJni(34, { activity,
+                                              find("game/Activity", "getSharedPreferences",
+                                                  "(Ljava/lang/String;I)Landroid/content/SharedPreferences;"),
+                                              string("game.prefs"), 0 }); // CallObjectMethod
+        const uint32_t editor =
+            CallJni(34, { kept, find(preferences, "edit", (std::string("()") + returned).c_str()) });
+        CallJni(34, { editor, find(editing, "putInt", (std::string("(Ljava/lang/String;I)") + returned).c_str()),
+                        string("level"), uint32_t(-7) });
+        CallJni(34,
+            { editor,
+                find(editing, "putString", (std::string("(Ljava/lang/String;Ljava/lang/String;)") + returned).c_str()),
+                string("name\tkey"), string("a\tb\nc\\") });
+        CHECK(CallJni(37, { editor, find(editing, "commit", "()Z") }) == 1); // CallBooleanMethod
+        jni::ForgetPreferences();
+        const uint32_t getInt = find(preferences, "getInt", "(Ljava/lang/String;I)I");
+        CHECK(CallJni(49, { kept, getInt, string("level"), 3 }) == uint32_t(-7));
+        CHECK(CallJni(49, { kept, getInt, string("none"), 3 }) == 3);
+        const uint32_t name = CallJni(
+            34, { kept, find(preferences, "getString", "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;"),
+                    string("name\tkey"), 0 });
+        CHECK(jni::StringOf(name) == "a\tb\nc\\");
+        CHECK(CallJni(37, { kept, find(preferences, "contains", "(Ljava/lang/String;)Z"), string("level") }) == 1);
     }
 
     void TestLooper()
@@ -673,6 +721,16 @@ namespace
         CHECK(std::bit_cast<float>(Invoke(imp_AMotionEvent_getX, { given, 0 })) == 12.5f);
         Invoke(imp_AInputQueue_finishEvent, { 0, given, 1 });
         CHECK(int32_t(Invoke(imp_AInputQueue_getEvent, { 0, event })) < 0);
+
+        // A game without the NDK's queue takes the events itself, in order.
+        InputEvent taken;
+        CHECK(!TakeInput(taken));
+        touch.action = 1;
+        PushInput(touch);
+        touch.action = 2;
+        PushInput(touch);
+        CHECK(TakeInput(taken) && taken.action == 1 && taken.pointers[0].id == 3);
+        CHECK(TakeInput(taken) && taken.action == 2 && !TakeInput(taken));
     }
 
     void TestPinch()

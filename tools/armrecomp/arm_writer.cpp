@@ -1221,8 +1221,13 @@ namespace armrecomp
             all += save;
             reload += restore;
         }
+        // The VFP registers go out and come back at every call too: a library built for softfp still hands floats
+        // over in s0-s3 between its own functions, and gets them back in s0.
         if (m_vfp)
+        {
+            out += "ctx.vfp = f; ", in += "f = ctx.vfp; ", results += "ctx.vfp = f; ";
             all += "ctx.vfp = f; ", reload += "f = ctx.vfp; ";
+        }
         ReplaceAll(body, "@O ", out);
         ReplaceAll(body, "@I", in);
         ReplaceAll(body, "@R ", results);

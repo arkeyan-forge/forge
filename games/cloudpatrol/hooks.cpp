@@ -3,10 +3,13 @@
 #include "host/art/etc1.h"
 #include "guest.h"
 #include "jni.h"
+#include "ndk.h"
 #include "platform/platform.h"
 #include "window.h"
 #include <algorithm>
 #include <atomic>
+#include <bit>
+#include <chrono>
 #include <string>
 #include <vector>
 
@@ -22,6 +25,42 @@ namespace android::game
     const std::span<const char* const> Languages = GameLanguages;
 
     uint32_t g_activity; // the Java activity, which Unity also takes for its context
+
+    // Touches: Unity's Java view hands each one to the engine as a MotionEvent, whose methods read the event taken.
+    // Only the UnityMain thread injects, one event at a time.
+    InputEvent g_event;
+    uint64_t g_eventTime; // in milliseconds, as Android's uptimeMillis
+
+    void AnswerMotionEvents()
+    {
+        const std::string motion = "android/view/MotionEvent.";
+        auto number = [](auto read) { return [read](uint32_t, VarArgs&) -> uint64_t { return uint64_t(read()); }; };
+        auto pointer = [](auto read) {
+            return [read](uint32_t, VarArgs& arguments) -> uint64_t {
+                const uint32_t index = std::min(arguments.Word(), MaxPointers - 1);
+                return read(g_event.pointers[index]);
+            };
+        };
+        auto bits = [](float value) { return uint64_t(std::bit_cast<uint32_t>(value)); };
+        jni::Answer(motion + "getAction()I", number([] { return g_event.action; }));
+        jni::Answer(motion + "getActionMasked()I", number([] { return g_event.action & 0xFF; }));
+        jni::Answer(motion + "getActionIndex()I", number([] { return (g_event.action >> 8) & 0xFF; }));
+        jni::Answer(motion + "getPointerCount()I", number([] { return g_event.pointerCount; }));
+        for (const char* type : { "android/view/InputEvent.", "android/view/MotionEvent." })
+        {
+            jni::Answer(type + std::string("getSource()I"), number([] { return 0x1002; })); // SOURCE_TOUCHSCREEN
+            jni::Answer(type + std::string("getDeviceId()I"), number([] { return 1; }));
+        }
+        jni::Answer(motion + "getPointerId(I)I", pointer([](const InputEvent::Pointer& p) { return uint64_t(p.id); }));
+        jni::Answer(motion + "getToolType(I)I", pointer([](const InputEvent::Pointer&) { return uint64_t(1); }));
+        jni::Answer(motion + "getX(I)F", pointer([bits](const InputEvent::Pointer& p) { return bits(p.x); }));
+        jni::Answer(motion + "getY(I)F", pointer([bits](const InputEvent::Pointer& p) { return bits(p.y); }));
+        jni::Answer(motion + "getX()F", number([bits] { return bits(g_event.pointers[0].x); }));
+        jni::Answer(motion + "getY()F", number([bits] { return bits(g_event.pointers[0].y); }));
+        jni::Answer(motion + "getPressure(I)F", number([bits] { return bits(1); }));
+        jni::Answer(motion + "getHistorySize()I", number([] { return 0; }));
+        jni::Answer(motion + "getEventTime()J", number([] { return g_eventTime; }));
+    }
 
     // The Java answers Unity's engine asks for while it starts.
     void Prepare()
@@ -106,9 +145,9 @@ namespace android::game
         jni::Answer("android/content/pm/PackageManager.PERMISSION_GRANTED", number(0));
         jni::Answer("android/content/Context.checkCallingOrSelfPermission(Ljava/lang/String;)I", number(0));
         jni::Answer("android/content/Context.MODE_PRIVATE", number(0));
-        jni::Answer(
-            "android/content/Context.getSharedPreferences(Ljava/lang/String;I)Landroid/content/SharedPreferences;",
-            object("android/content/SharedPreferences"));
+        // Unity's PlayerPrefs, the game's save.
+        jni::AnswerPreferences(std::string("/data/data/") + Package + "/shared_prefs");
+        AnswerMotionEvents();
     }
 
     // Qonvert(source, destination): each image is { width, height, format, flags, size, data }; 0 is success. Formats
@@ -186,9 +225,20 @@ namespace android::game
                 { jni::NewObject("android/view/Surface") }, player);
             const uint32_t w = uint32_t(width), h = uint32_t(height);
             call("UnityPlayer.nativeResize(IIII)V", { w, h, w, h }, player);
+            const uint32_t motion = jni::NewObject("android/view/MotionEvent");
             while (call("UnityPlayer.nativeRender()Z", {}, player) != 0)
+            {
                 if (g_sized.exchange(false)) // the surface keeps the picture's size, whatever the size asked
                     call("UnityPlayer.nativeResize(IIII)V", { w, h, w, h }, player);
+                while (TakeInput(g_event))
+                {
+                    g_eventTime = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now().time_since_epoch())
+                            .count());
+                    if (!g_event.isKey)
+                        call("UnityPlayer.nativeInjectEvent(Landroid/view/InputEvent;)Z", { motion }, player);
+                }
+            }
             Log("Unity stopped drawing");
         });
     }
