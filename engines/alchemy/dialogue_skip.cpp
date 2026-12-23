@@ -36,7 +36,7 @@ namespace
 
     bool NameIs(uint32_t pointer, std::string_view name)
     {
-        return alchemy::ScriptNameIs(pointer, name, game::ScriptNameOffset);
+        return alchemy::IsNamePointer(pointer) && alchemy::ScriptNameIs(pointer, name, game::ScriptNameOffset);
     }
 
     // A cutscene system variable: its record, once a script wrote it, and the interned name it was found by.
