@@ -243,6 +243,7 @@ namespace game
 // The pickups' attract step (GAME_HOOK_CollectAttract) gives the experience it took in to every living hero of
 // Players_AllHeroes' list, Player 1's first, through the stat change (stats, stat r4, player r5, amount f1, cap f2,
 // mode r7) at 0x829819C0, stat 11.
+#define GAME_HOOK_Players_CameraCentre sub_82A023F0 // (out, heroes[2], average, count): the camera's aim
 #define GAME_HOOK_Players_StatGet sub_8298D410 // (stats, stat, player): a counter
 #define GAME_HOOK_Players_StatAdd sub_829A2AB0
 // A pickup's effect (sub_82985028, the collector r26, the heroes r8: Players_AllHeroes' list) gives gold to every living
@@ -327,6 +328,7 @@ namespace game
     constexpr uint32_t TextFormat = 0x82574228; // (small string, format, ...): printf
     constexpr uint32_t StringAssign = 0x82433F70; // (string, text)
     constexpr uint32_t TextFree = 0x823E73A0; // (small string)
+    constexpr uint32_t HeroInState = 0x8298B288; // (hero, state): the camera leaves out a hero in state 13
     constexpr uint32_t ScreenUnjoin = 0x829C8AE0; // (mm): the portal screen's "Unjoin Game"
     constexpr uint32_t ScreenUnjoinPress = 0x82C01158; // lr of Players_MenuSeat: who pressed the screen's Unjoin
     constexpr uint32_t PlayersMagicMomentAsk = 0x829B8970; // (mm, reason, player): opens the portal screen

@@ -109,8 +109,8 @@ namespace sfplayers
         float x = 0, y = 0, z = 0;
     };
     // The camera frames Players 1 and 2: Players 3 and 4 are held within this of Player 1, and put back by Player 1
-    // when left farther across or up or down.
-    constexpr float LeashStop = 450, LeashWarp = 750, LeashWarpHeight = 400, LeashLanding = 40;
+    // when left farther across or up or down (a flying Player 1 hovers some 400 above the ground).
+    constexpr float LeashStop = 450, LeashWarp = 750, LeashWarpHeight = 1000, LeashLanding = 40;
     // A hero just spawned stands at the world's origin until the game places it: no leash that long.
     constexpr double LeashAfterSpawn = 2;
 

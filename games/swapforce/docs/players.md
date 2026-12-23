@@ -17,8 +17,8 @@ only, or tested with a call made by hand.
   player, "Player 3: PLEASE PLACE YOUR SKYLANDER on the PORTAL OF POWER" (or 4), the Toy Box opens on their seat,
   driven by their controller; the figure put on gets the game's arrival (its name and intro) and comes in by Player 1
   [V] (2026-12-23: Jade Fire Bomb for Player 3, Trap Rise for Player 4). Their X ("Unjoin Game") or B on that screen
-  cancels the join, and they can join again [V]; Player 2's X does not close it [V]. Lifting the figure drops the
-  player [V]. Swappers are allowed, with their panel showing the swapper's name [V].
+  cancels the join, and they can join again [V]; Player 2's X does not close it [V]. Lifting the figure takes their Skylander out and opens their
+  portal screen again; another figure brings them back [V]. Swappers are allowed, with their panel showing the swapper's name [V].
 - Each player's own Skylander loads, plays and is written back to its figure: its experience and gold load into the
   player's own counters, and the figure is saved as Players 1 and 2's are [V] (the portal writes slot 2).
 - A level change drops Players 3 and 4 with the others and spawns them again at the next level's start [V].
@@ -35,7 +35,7 @@ only, or tested with a call made by hand.
   alive, get it too (experience [V], an award made by hand: Player 3 got the 500 Player 1 got; gold and food [?]).
 - Swappers stand upright on Players 3 and 4, two players' crossed halves too (Jade Fire Bomb and Stink Kraken) [V].
 - Players 3 and 4 are held near Player 1: they stop 450 units away across and are put back next to Player 1 past 750
-  across or 400 up or down (`sfplayers::Leash`) [V]. The game's own co-op tether also puts a far-off Player 3 back by
+  across or 1000 up or down (`sfplayers::Leash`; a flying Player 1 hovers some 400 up) [V]. The game's own co-op tether also puts a far-off Player 3 back by
   Player 1 [V].
 - Story mode only: in Battle Mode and the other arena modes, the Swap Zones and the lock puzzles (the game mode's
   flags, `ModeTakesFour`), no one joins and Players 3 and 4 do not spawn; they come back in Story mode [?].
@@ -106,13 +106,17 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   the copies, which loop its blink (+0xC) instead. Each copy's root placeable is moved 495 units up, to the top of
   the screen (and Player 3's prompt 903 to the left), and hidden with the HUD (its `_hidden` bit); a changed
   placeable is marked `_dirty`, or its final visibility stays as it was.
-- **Leash.** Swap Force draws no ring under Players 1 and 2, so Players 3 and 4 get none either. The camera follows
-  Players 1 and 2 (its target list was not found), so Players 3 and 4 are held near Player 1 instead; not for 2 s after
+- **Camera.** The camera targeting system (vtable `0x8201B934`, its cached aim at +0x10) aims at the average place of
+  the heroes it is given, a list of two from `sub_829927E8`; the average is made in `sub_82A023F0` (out, heroes,
+  average, count), which leaves out a hero in state 13 (`sub_8298B288`). Players 3 and 4 in play are added to that
+  average and count [V] (2026-12-23: Player 3 walked off to the left stays on screen, off it without).
+- **Leash.** Swap Force draws no ring under Players 1 and 2, so Players 3 and 4 get none either. The camera does not
+  zoom out for them, so Players 3 and 4 are also held near Player 1; not for 2 s after
   a spawn (the hero is still at the origin) nor while the game holds a hero (+0x478 above 0: cutscenes, some flying
   states).
 
 ## Not done
-- **The camera** frames Players 1 and 2 only; the leash keeps Players 3 and 4 close instead.
+- **The camera** aims at all four but does not zoom out for Players 3 and 4; the leash keeps them close.
 - **The link line** joins Players 1 and 2 only.
 - Not checked: a Skylander knocked out (the damage path was not reached; setting health to 0 does not knock a hero
   out), the rest of the first level past its first area, carried items, difficulty, a real Battle Mode or Swap Zone

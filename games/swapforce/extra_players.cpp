@@ -90,6 +90,7 @@ namespace
         std::string name;    // its character
         std::string shown;   // its panel's name: a swapper's as the Toy Box gives it (its entry says "Shapeshifter")
         bool spawnDue = false;
+        bool askAgain = false; // its figure was lifted: the portal screen asks for one again
         uint32_t handle = 0, hero = 0;
         double spawnedAt = 0;
         uint32_t nameBuf = 0, nameWord = 0; // the name as a C string and as the game's interned word
@@ -537,6 +538,7 @@ namespace
         g_extra[e].pad = -1;
         g_extra[e].entry = 0;
         g_extra[e].spawnDue = false;
+        g_extra[e].askAgain = false;
         g_extra[e].name.clear();
         g_extra[e].shown.clear();
     }
@@ -811,13 +813,7 @@ namespace
                     g_extra[e].joinedAt = g_extra[e].askAt = now;
                     fprintf(
                         stderr, "[players] controller %d joins as Player %d: waiting for a figure\n", pad + 1, e + 3);
-                    // The game's own portal screen asks for their figure.
-                    g_screenFor.store(e, std::memory_order_relaxed);
-                    PPCContext q = ctx;
-                    q.r3.u64 = mm;
-                    q.r4.u64 = 0;
-                    q.r5.u64 = 1;
-                    CallGuest(q, game::PlayersMagicMomentAsk);
+                    g_extra[e].askAgain = true;
                 }
             }
             for (int e = 0; e < 2; e++)
@@ -844,6 +840,20 @@ namespace
                     x.askAt = now + 0.3; // long enough for the Toy Box to see the prompt go and come back
             }
         }
+        // The game's own portal screen asks for their figure, at a join and when it was lifted.
+        for (int e = 0; e < 2; e++)
+            if (g_extra[e].askAgain && idle && inLevel && story && mm != 0 &&
+                g_screenFor.load(std::memory_order_relaxed) < 0)
+            {
+                g_extra[e].askAgain = false;
+                g_extra[e].joinedAt = now;
+                g_screenFor.store(e, std::memory_order_relaxed);
+                PPCContext q = ctx;
+                q.r3.u64 = mm;
+                q.r4.u64 = 0;
+                q.r5.u64 = 1;
+                CallGuest(q, game::PlayersMagicMomentAsk);
+            }
         // The portal screen for Player 3 or 4 is over: without a figure, the join is.
         static bool screenOpen = false;
         if (const int e = g_screenFor.load(std::memory_order_relaxed); e >= 0 && !idle)
@@ -1401,7 +1411,7 @@ PPC_FUNC(GAME_HOOK(Players_HalfPair))
     Append(saved, h);
 }
 
-// A lifted figure: its player leaves.
+// A lifted figure: its player is asked for one again.
 PPC_FUNC_IMPL(GAME_IMP(Players_TagRemove));
 PPC_FUNC(GAME_HOOK(Players_TagRemove))
 {
@@ -1412,7 +1422,14 @@ PPC_FUNC(GAME_HOOK(Players_TagRemove))
     g_tagChangedAt = Now();
     for (int e = 0; e < 2; e++)
         if (g_extra[e].entry != 0 && !InList(saved.r3.u32, g_extra[e].entry))
-            Quit(saved, e, "figure lifted");
+        {
+            Drop(saved, e);
+            fprintf(stderr, "[players] Player %d's figure lifted: asked again\n", e + 3);
+            g_extra[e].entry = 0;
+            g_extra[e].name.clear();
+            g_extra[e].shown.clear();
+            g_extra[e].askAgain = true;
+        }
 }
 
 PPC_FUNC_IMPL(GAME_IMP(Players_ToyRoom));
@@ -1715,4 +1732,55 @@ PPC_FUNC(GAME_HOOK(Players_StatGet))
     if (const int e = t_hudFor >= 0 ? ExtraOfPlayer(ctx.r5.u32) : -1; e >= 0)
         ctx.r5.u64 = uint32_t(2 + e);
     GAME_IMP(Players_StatGet)(ctx, base);
+}
+
+// The camera aims at the average place of the heroes in a list of two (Players 1 and 2): Players 3 and 4 in play are
+// counted in, but not in the state the game leaves out (13).
+PPC_FUNC_IMPL(GAME_IMP(Players_CameraCentre));
+PPC_FUNC(GAME_HOOK(Players_CameraCentre))
+{
+    const PPCContext keep = ctx;
+    GAME_IMP(Players_CameraCentre)(ctx, base);
+    if (!sfplayers::FourPlayers())
+        return;
+    const auto F = [](uint32_t a) {
+        const uint32_t v = W(a);
+        float f;
+        memcpy(&f, &v, sizeof f);
+        return f;
+    };
+    const auto Put = [](uint32_t a, float f) {
+        uint32_t v;
+        memcpy(&v, &f, sizeof v);
+        g_memory.Write<uint32_t>(a, v);
+    };
+    const uint32_t avg = keep.r5.u32, count = keep.r6.u32;
+    int n = int32_t(W(count));
+    float sum[3] = {};
+    for (int i = 0; i < 3; i++)
+        sum[i] = F(avg + 4 * i) * float(n);
+    bool added = false;
+    for (const Extra& x : g_extra)
+    {
+        if (x.hero == 0 || W(x.hero + 0x10C) != x.handle)
+            continue;
+        PPCContext q = ctx;
+        q.r3.u64 = x.hero;
+        q.r4.u64 = 13;
+        CallGuest(q, game::HeroInState);
+        if (q.r3.u8 != 0)
+            continue;
+        for (int i = 0; i < 3; i++)
+            sum[i] += F(x.hero + 0x28 + 4 * i);
+        n++;
+        added = true;
+    }
+    if (!added)
+        return;
+    g_memory.Write<uint32_t>(count, uint32_t(n));
+    for (int i = 0; i < 3; i++)
+    {
+        Put(avg + 4 * i, sum[i] / float(n));
+        Put(keep.r3.u32 + 4 * i, sum[i] / float(n));
+    }
 }
