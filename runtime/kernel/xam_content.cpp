@@ -7,7 +7,10 @@
 #include "kernel/xam_enumerator.h"
 #include "memory.h"
 #include "host/collection/save_backup.h"
+#include "game.h"
+#include "gpu/gpu.h"
 #include "host/complete_save.h"
+#include "host/recomp_achievements.h"
 #include "netplay/session_runtime.h"
 #include "host/profiles.h"
 #include "netplay/clock.h"
@@ -51,6 +54,8 @@ namespace
     constexpr uint32_t OpenExisting = 3;
     constexpr uint32_t OpenAlways = 4;
     constexpr uint32_t TruncateExisting = 5;
+
+    constexpr uint32_t SavedGame = 1; // XCONTENTTYPE_SAVEDGAME
 
     constexpr uint32_t ContentCreated = 1;
     constexpr uint32_t ContentOpened = 2;
@@ -148,6 +153,11 @@ namespace
         }
         disposition = exists ? ContentOpened : ContentCreated;
         completesave::Opened(directory, replaced, wasMarked);
+        // The games open a save to read it with OpenExisting and write it with CreateAlways. An engine that hooks its
+        // slots (completeSave) reports the loads itself: its autosaves open the slot this way too.
+        if (creation == OpenExisting && g_memory.Read<uint32_t>(contentData + ContentDataType) == SavedGame &&
+            !game::Current().completeSave)
+            recompachievements::SaveLoaded(gpu::FramesPresented());
         return ErrorSuccess;
     }
 }

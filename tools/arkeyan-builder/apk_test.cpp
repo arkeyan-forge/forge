@@ -535,6 +535,8 @@ namespace
         Expect(Attribute(Child(manifest, "uses-permission", "android.permission.WRITE_EXTERNAL_STORAGE"),
                    attr::MaxSdkVersion) != nullptr,
             "the storage permission only before Android 11");
+        Expect(Child(manifest, "uses-permission", "android.permission.INTERNET") != nullptr,
+            "sockets allowed: RecompLauncher's channel is one on the device");
         Expect(Attribute(application, attr::Icon) == nullptr, "no icon without one");
 
         std::ofstream(game.classesDex, std::ios::binary) << "dex\n035";

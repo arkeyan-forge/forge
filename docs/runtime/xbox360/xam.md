@@ -113,7 +113,7 @@ The flags' low three bits are the type; `0x8` means "shown while locked" (a hidd
 **An unlock is kept.** `XUserWriteAchievements` = `XMsgStartIORequest(0xFB, 0x000B0008, overlapped, {count, XUSER_ACHIEVEMENT* {user, id}})`.
 The runtime logs `[achievement] user U unlocked achievement N (<name>)`, adds `<id> <unix time>` to `achievements.txt` in the game's data
 folder (`ARKEYAN_SAVE_DIR` in test runs, else `<data>/<Game>/`; written atomically, the first time of an id stays, so a repeat is silent) and
-shows a notice in the Toy Box's toast, in the text language: "Achievement unlocked: <name>" or "Succès débloqué : <name>"
+shows a notice in the Toy Box's toast (unless RecompLauncher shows it, below), in the text language: "Achievement unlocked: <name>" or "Succès débloqué : <name>"
 (the name from the XDBF in the game's text language: en, fr, de, es, it, pt; other languages show English). `LoadAchievements`
 (`main.cpp`, right after `LoadXex`) reads the list and the kept unlocks before the title starts, and logs
 `[achievement] N achievements, M unlocked (gamerscore X of 1000)`. It takes the XDBF from the image `LoadXex` decrypted into guest memory:
@@ -133,6 +133,36 @@ reading guest `0x00000008`.
 Not done: other users (only index 0 and 0xFF), other titles' achievements (`XamUserCreateAchievementEnumerator` ignores the title ID), the
 online flags, `XamUserGetAchievementImage`-style calls (no title uses them). Not seen in play yet: whether each game's own flow unlocks (a
 run to the first level of SSA did not unlock anything; the calls are tested on a fake guest context).
+
+### RecompLauncher
+
+A game started by [RecompLauncher](https://recomplauncher.com) reports its achievements to it (`host/recomp_achievements.{h,cpp}`,
+started by `LoadAchievements`): our own client of the [Recomp Achievements channel](https://github.com/elripalda/RecompAchievements/blob/main/docs/SPEC.md),
+one JSON object per line. `RL_SESSION` names the channel: a pipe on Windows, a socket path on macOS and Linux,
+`tcp:<port>:<key>` on Android (127.0.0.1, the key as the first line; the game's APK asks for `INTERNET`, which any socket
+needs). Without it nothing starts: no thread, no connection, no log line. **Never log its value: it holds a key.**
+
+A worker thread owns the connection and the game's threads only add lines to its queue, so the game never waits. A lost
+connection is tried again every 2 s; the lines not sent yet are kept in order. At exit they get 1 s (`Finish`, `main.cpp`).
+
+| Line | When |
+|---|---|
+| `hello`, `native_list` | first on every connection: `x360`, and the title's list (id, name, description, gamerscore) |
+| `native` with `earlier` | once, each unlock the player had before the start |
+| `native` | an unlock, the first time only; one refused on a completed save is not sent |
+| `save_loaded` | a save game opened with `OPEN_EXISTING` (`xam_content.cpp`): the five Alchemy games read a save with it and write one with `CREATE_ALWAYS`. Spyro's Adventure opens its slot that way around every autosave too, for the slot's header: there a load is a `SaveSlot_Read` that asks for the save's data (`engines/lux/complete_save.cpp`) |
+| `casual` | once, the first reason: a cheat on (`cheats`), "Complete this save" done (`complete_save`), a figure's level, experience, gold, hero points, challenges or upgrades changed by the player since the game started, in the game's Toy Box, the launcher's Toy Box window or its Collection page (`figure_edit`; a name or a hat does not count; the worker looks at the collection's `last_edit` file, [collection.md](../host/collection.md)), the guest of an online game (`online_guest`: the host's save) |
+
+RecompLauncher counts no unlock as Ranked after `casual`, nor for a few seconds after `save_loaded`: an autosave must
+never send one. Once it answered `quiet` and while it is connected, it shows the unlocks and our toast stays hidden. The
+mods (Players 3 and 4, Nightmare from the start) do not make a session Casual, nor does an
+edit made before the game starts. An Arkeyan Launcher from before `last_edit` does not write it: its edits are not seen.
+
+Test: `ArkeyanRecompAchievementsTest` (a small launcher of its own on each transport).
+
+Seen in runs: `0x13` for a load and `0x12` for an autosave in all six games. The unlock is the same `XMsgStartIORequest`
+call (app `0xFB`, message `0xB0008`) in the code of all six; no run has unlocked one yet in Swap Force, Trap Team and
+SuperChargers [?].
 
 **Play time** (`progress::PlaySession`, started in `main.cpp` next to the save marker): `playtime.txt` in the same folder
 (`total=<seconds>`, `last_end=<unix time>`, `sessions=<count>`), written when the game starts, at most once a minute from the main loop,

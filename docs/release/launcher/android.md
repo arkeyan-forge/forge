@@ -147,7 +147,8 @@ Arkeyan-Builder (`tools/arkeyan-builder/game_apk.h`), installed by the launcher.
 - **The manifest** is written in Android's binary XML (`apk_package.h`, `BinaryXml`): the string pool, the resource
   map of the `android:` attributes (their ids are the platform's public ones, `aapt2 dump resources android.jar`), the
   elements with their attributes sorted by id. Minimum API 28, target 36; Vulkan 1.1 required; `MANAGE_EXTERNAL_STORAGE`
-  and `WRITE_EXTERNAL_STORAGE` up to API 29 (with `requestLegacyExternalStorage`) for the shared Arkeyan folder.
+  and `WRITE_EXTERNAL_STORAGE` up to API 29 (with `requestLegacyExternalStorage`) for the shared Arkeyan folder;
+  `INTERNET` for RecompLauncher's channel, a socket on the device itself ([xam.md](../../runtime/xbox360/xam.md#recomplauncher)).
 - **The Java side** (`tools/android/game/`, built into the kit by `build.sh kit`): `StartActivity`, the launcher's
   entry, asks for all files access (Android's settings page from Android 11, the permission dialog before; an
   explanation and an "Allow" button when refused), then starts `GameActivity`, SDL's activity loading `libgame.so`,

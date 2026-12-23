@@ -87,6 +87,7 @@ Collection/
   014 Gill Grunt.sky          the dumps (.sky, .bin, .dmp): 1 KB MIFARE images, the source of truth for the stats
   014 Gill Grunt.sky.lock     while a game has the figure on its portal
   collection.json             what the dumps cannot hold (below)
+  last_edit                   written when the player changes a figure's progress (below)
   catalogue.json              optional: toys added to or corrected in the built-in catalogue
   backups/014 Gill Grunt.sky/2026-10-24T101500Z.sky
   originals/16-1a2b3c4d.sky   a real toy's image the first time it was read (toy type, serial); never removed
@@ -97,6 +98,12 @@ is (`savebackup::ReplaceFile`: on Windows it waits up to 5 seconds for a file an
 fails (a full disk, a folder it may not write in, a file held for good) returns false, leaves the old file whole and no
 temporary; a writer killed mid-write leaves the old file or the new one, whole. [V] (`ArkeyanCollectionTest`
 `TestFailedWrites`, `TestKilledWriter`)
+
+`last_edit`: only its time counts (`LastProgressEdit`). The library's edits (`WriteStats`, `WriteCrystal`, `ReplaceDump`,
+`Restore`, `ResetToNew`, the gold bank) write it when they change a figure's level, experience, gold, hero points,
+challenges or upgrades, in the game's Toy Box as in the launcher's; a name, a hat and what a game writes as it plays
+(`WriteRealCopy`, the portal) do not. A running game sees an edit made by another program with it
+([xam.md](../xbox360/xam.md#recomplauncher)).
 
 `collection.json` (re-read just before each change):
 

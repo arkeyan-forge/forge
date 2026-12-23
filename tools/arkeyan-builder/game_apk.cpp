@@ -73,8 +73,10 @@ namespace arkeyan_builder
                   { A::Int("minSdkVersion", attr::MinSdkVersion, GameApkMinSdk),
                       A::Int("targetSdkVersion", attr::TargetSdkVersion, GameApkTargetSdk) },
                   {} },
-                named("uses-permission", "android.permission.MANAGE_EXTERNAL_STORAGE"), legacyStorage, vulkan, touch,
-                gamepad, application } };
+                named("uses-permission", "android.permission.MANAGE_EXTERNAL_STORAGE"), legacyStorage,
+                named(
+                    "uses-permission", "android.permission.INTERNET"), // RecompLauncher's channel, on the device itself
+                vulkan, touch, gamepad, application } };
     }
 
     void WriteGameApk(const GameApk& game, const std::filesystem::path& keyFile, const std::filesystem::path& out)

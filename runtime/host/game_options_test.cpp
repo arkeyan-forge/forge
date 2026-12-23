@@ -2,9 +2,11 @@
 // usage: ArkeyanGameOptionsTest
 #include "host/cheats.h"
 #include "host/game_options.h"
+#include "host/recomp_achievements.h"
 #include "language.h"
 #include <cstdio>
 #include <string>
+#include <string_view>
 
 namespace
 {
@@ -98,11 +100,15 @@ int main()
     CHECK(g_voice.empty());
     CHECK(!g_nightmare);
 
-    // Cheats: only those the game knows are put in force.
+    // Cheats: only those the game knows are put in force. RecompLauncher hears of one in force (host/recomp_achievements.h).
+    settings.cheats = cheats::Levels;
+    gameoptions::Apply(capped, settings, true);
+    CHECK(cheats::Active() == 0 && recompachievements::g_casual == nullptr);
     settings.cheats = cheats::Gold | cheats::Levels;
     gameoptions::Apply(capped, settings, true);
     CHECK(cheats::Active() == cheats::Gold && settings.cheats == cheats::Gold);
     CHECK(cheats::On(cheats::Gold) && !cheats::On(cheats::Levels));
+    CHECK(std::string_view(recompachievements::g_casual.load()) == "cheats");
     settings.cheats = cheats::Gold;
     gameoptions::Apply(open, settings, true);
     CHECK(cheats::Active() == 0);

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <filesystem>
+#include <string_view>
 
 namespace
 {
@@ -68,7 +69,9 @@ int main()
     CHECK(!completesave::Requested());
     completesave::Request();
     CHECK(completesave::Requested() && completesave::TakeRequest() && !completesave::Requested());
+    CHECK(recompachievements::g_casual == nullptr);
     completesave::Completed();
+    CHECK(std::string_view(recompachievements::g_casual.load()) == "complete_save");
     CHECK(completesave::AchievementsOff());
     Open(Scope::None, global, true); // another package: neither marked nor the slot in play
     CHECK(!completesave::Marked(global));
