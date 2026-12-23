@@ -35,8 +35,11 @@ only, or tested with a call made by hand.
 - Talking to characters and using objects: Player 3 or 4 near one, with Players 1 and 2 out of its reach, gets it;
   the game records them as the player who used it [V] (one object in `brn1`; its effect on screen not checked).
 - Experience orbs, gold and food: Players 1 and 2 each get the whole value (the game's own share); Players 3 and 4,
-  alive, get it too (experience [V], an award made by hand: Player 3 got the 500 Player 1 got; gold and food [?]).
-- Swappers stand upright on Players 3 and 4, two players' crossed halves too (Jade Fire Bomb and Stink Kraken) [V].
+  alive, get it too (experience [V], an award made by hand: Player 3 got the 500 Player 1 got; gold [V], the
+  tutorial: Players 2, 3 and 4 at 34 each; food [?]).
+- Players 3 and 4 stand upright and turn as they walk, swappers and two players' crossed halves too (Jade Fire Bomb and
+  Stink Kraken) [V] (2026-12-23: their rotation stays level in `brn1` and the tutorial).
+- Players 3 and 4 arrive behind Player 1 on its floor, the tutorial ship's moving deck too [V].
 - Players 3 and 4 are held near Player 1: they stop 450 units away across and are put back next to Player 1 past 750
   across or 1000 up or down (`sfplayers::Leash`; a flying Player 1 hovers some 400 up) [V]. The game's own co-op tether also puts a far-off Player 3 back by
   Player 1 [V].
@@ -60,12 +63,17 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   cleared. The adapter reports the screen's prompt as Player 3's or 4's (`sfplayers::ScreenPlayer`).
 - **Join and spawn.** The step (after the controller manager's poll, `sub_8251FCC8`) reads every controller. A join
   opens the portal screen (above); the figure's entry comes with its owner set to 2 or 3, loads the character into a
-  character manager slot of the player's own, and spawns it through the game's spawn (`sub_829B6D88`) at the origin, then activates it
-  (`sub_82A755D0`), places it at Player 1's spot through the hero's position setter (vtable +0x78) and ends the
-  placement (`sub_82A83278`). Spawning at Player 1's spot directly, or placing it with rotation (+0x7C), left the hero
-  undrawn. That setter also writes the position over the hero's rotation (+0x34, its copy at +0x58): a swapper kept it
-  and lay on its side (or far off, out of sight), so the rotation is put back after each move (Player 1's facing at a
-  spawn). The handle is kept here; the game's per-player lookups (controller, heroes, name) answer for 2 and 3.
+  character manager slot of the player's own, and spawns it as set-character spawns a figure swapped in
+  (`sub_829BB940`): the game's spawn (`sub_829B6D88`) at its place and rotation, the activation (`sub_82A755D0`), the
+  hero's placement (vtable +0x7C, `sub_82988E38`: position through +0x54, rotation through +0x78) and its end
+  (`sub_82A83278`). The place is 40 units behind Player 1 and 150 up (`sfplayers::Behind`; the game holds Player 2's
+  arriving hero as high), the rotation level with Player 1's facing. Placed through +0x78 alone, which is the rotation
+  setter, a hero got its position as angles: it lay on its side at the world's origin, under the level, its moves
+  thrown upward or downward. On the tutorial ship the new hero still falls through the deck into the hold, 500 below,
+  once the portal screen lets it go; standing there, 300 or more below the lower of Players 1 and 2, it is placed
+  behind Player 1 again, where it stays (`CheckLanding`, twice at most in its first 20 s). At a level's start (the
+  loading thread, where a placement crashed) it spawns at the origin and the leash brings it. The handle is kept
+  here; the game's per-player lookups (controller, heroes, name) answer for 2 and 3.
 - **Swappers.** A swapper's halves come one tag at a time, and the game pairs them (`sub_82A9EBB8`, inside the tag
   change `sub_82AA5608`) from the portal's tags that are in no listed entry, only while the list holds fewer than two
   entries. While a join waits, the other players' entries are taken out of the list and their tags out of the tag list
@@ -111,8 +119,11 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   placeable is marked `_dirty`, or its final visibility stays as it was.
 - **Camera.** The camera targeting system (vtable `0x8201B934`, its cached aim at +0x10) aims at the average place of
   the heroes it is given, a list of two from `sub_829927E8`; the average is made in `sub_82A023F0` (out, heroes,
-  average, count), which leaves out a hero in state 13 (`sub_8298B288`). Players 3 and 4 in play are added to that
-  average and count [V] (2026-12-23: Player 3 walked off to the left stays on screen, off it without).
+  average, count), which leaves out a hero in state 13 (`sub_8298B288`), and returns the average over the count. Players
+  3 and 4 in play are added to that average and count, kept in the same form, while within the leash's reach (750
+  across, 1000 up or down) [V] (2026-12-23: Player 3 walked off to the left stays on screen, off it without; on the
+  tutorial ship the view is the two-player one). Counted at the origin after a spawn, or in the ship's hold, they
+  swung the camera away and down.
 - **Leash.** Swap Force draws no ring under Players 1 and 2, so Players 3 and 4 get none either. The camera does not
   zoom out for them, so Players 3 and 4 are also held near Player 1; not for 2 s after
   a spawn (the hero is still at the origin) nor while the game holds a hero (+0x478 above 0: cutscenes, some flying
@@ -121,8 +132,10 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
 ## Not done
 - **The camera** aims at all four but does not zoom out for Players 3 and 4; the leash keeps them close.
 - **The link line** joins Players 1 and 2 only.
-- Not checked: a Skylander knocked out by an enemy (only by hand), the rest of the first level past its first area, carried items, gold and food picked up with Players 3 and 4 in play (only experience, by hand), a real Battle Mode or Swap Zone
-  with four controllers.
+- **The arrival scene** of Player 3's or 4's portal screen plays on Player 2's hero (held 150 up, then dropped); theirs
+  just appears behind Player 1.
+- Not checked: a Skylander knocked out by an enemy (only by hand), the first level past the tutorial's start, carried
+  items, food picked up with Players 3 and 4 in play, a real Battle Mode or Swap Zone with four controllers.
 - **Difficulty**: the game's tuning holds one co-op scale for enemy health and one for enemy damage
   (`_enemyHealthCoopScale` +0x84, `_enemyDamageCoopScale` +0x80), so it scales for two players; where they apply was
   not traced, and three or four players get the two-player scale [?].

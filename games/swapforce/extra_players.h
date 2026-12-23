@@ -110,11 +110,36 @@ namespace sfplayers
     };
     // The camera frames Players 1 and 2: Players 3 and 4 are held within this of Player 1, and put back by Player 1
     // when left farther across or up or down (a flying Player 1 hovers some 400 above the ground).
-    constexpr float LeashStop = 450, LeashWarp = 750, LeashWarpHeight = 1000, LeashLanding = 40;
+    constexpr float LeashStop = 450, LeashWarp = 750, LeashWarpHeight = 1000, LeashLanding = 40, LandingRise = 20;
     // A Skylander out of health lies down this long before its player is asked for another figure.
     constexpr double DownFor = 3;
     // A hero just spawned stands at the world's origin until the game places it: no leash that long.
     constexpr double LeashAfterSpawn = 2;
+
+    // Player 3's or 4's hero counts in the camera's aim only this near Players 1 and 2's centre: where the leash leaves
+    // it.
+    inline bool InFrame(Spot centre, Spot hero)
+    {
+        return std::hypot(hero.x - centre.x, hero.y - centre.y) <= LeashWarp &&
+               std::fabs(hero.z - centre.z) <= LeashWarpHeight;
+    }
+
+    // Where Player 3's or 4's hero arrives: behind Player 1 (facing yaw: x cos, y sin), as high above as the game holds
+    // an arriving Skylander (Player 2's, 150). Put just above the floor, it fell through the tutorial ship's deck once
+    // the portal screen let it go.
+    constexpr float ArrivalRise = 150;
+    inline Spot Behind(Spot anchor, float yaw)
+    {
+        return { anchor.x - LeashLanding * std::cos(yaw), anchor.y - LeashLanding * std::sin(yaw),
+            anchor.z + ArrivalRise };
+    }
+
+    // After arriving, a hero is watched this long; standing this far below the lower of Players 1 and 2 (a flying one
+    // hovers some 400 up) it fell through the floor, and is put back up to this many times.
+    constexpr double LandingWatch = 20;
+    constexpr float FallThroughDepth = 300;
+    constexpr int LandingTries = 2;
+    constexpr bool FellThrough(float lowerZ, float z) { return z < lowerZ - FallThroughDepth; }
 
     // Where the hero goes: back by Player 1 (LeashLanding units away, `warped`) when left too far, its last place when
     // its own move takes it past the stop (Player 1 walking away does not drag it), else where it is.
@@ -126,7 +151,7 @@ namespace sfplayers
         if (warped)
         {
             const float k = d > 1 ? LeashLanding / d : 0;
-            return { anchor.x + (now.x - anchor.x) * k, anchor.y + (now.y - anchor.y) * k, anchor.z + 20 };
+            return { anchor.x + (now.x - anchor.x) * k, anchor.y + (now.y - anchor.y) * k, anchor.z + LandingRise };
         }
         if (last != nullptr && d > LeashStop && away(*last) < d)
             return { last->x, last->y, now.z };

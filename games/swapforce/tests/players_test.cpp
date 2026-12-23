@@ -67,6 +67,15 @@ int main()
     Check(warped && std::fabs(at.x - (100 + LeashLanding)) < 0.01f && at.y == 200, "too far: put by Player 1");
     at = Leash(p1, { 120, 200, 50 - LeashWarpHeight - 1 }, &last, warped);
     Check(warped && at.z > p1.z, "fell below: put by Player 1");
+    at = Behind(p1, 1.5707964f);
+    Check(
+        std::fabs(at.x - p1.x) < 0.01f && std::fabs(at.y - (p1.y - LeashLanding)) < 0.01f && at.z == p1.z + ArrivalRise,
+        "arrives behind Player 1, above the floor");
+    Check(InFrame(p1, { p1.x + LeashWarp - 1, p1.y, p1.z }) && !InFrame(p1, { p1.x + LeashWarp + 1, p1.y, p1.z }) &&
+              !InFrame(p1, { p1.x, p1.y, p1.z - LeashWarpHeight - 1 }),
+        "the camera counts a hero where the leash leaves it");
+    Check(!FellThrough(564, 564) && !FellThrough(564, 564 - FallThroughDepth + 10) && FellThrough(564, 64),
+        "landed on the floor, or fell through to the hold");
 
     if (g_failures == 0)
         std::printf("SFPlayersTest: all checks passed\n");

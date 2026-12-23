@@ -55,6 +55,9 @@ namespace
     using namespace sfplayers;
 
     uint32_t W(uint32_t a) { return g_memory.Read<uint32_t>(a); }
+    float F(uint32_t a) { return std::bit_cast<float>(W(a)); }
+    void SetF(uint32_t a, float v) { g_memory.Write<uint32_t>(a, std::bit_cast<uint32_t>(v)); }
+    Spot SpotAt(uint32_t a) { return { F(a), F(a + 4), F(a + 8) }; }
 
     std::string GuestString(uint32_t a, uint32_t max = 64)
     {
@@ -94,6 +97,9 @@ namespace
         double downAt = 0;     // when its Skylander was found out of health
         uint32_t handle = 0, hero = 0;
         double spawnedAt = 0;
+        bool watchLanding = false; // just arrived: it may fall through the floor
+        float lastZ = 0;
+        int putBack = 0; // times put back after falling through on arrival
         uint32_t nameBuf = 0, nameWord = 0; // the name as a C string and as the game's interned word
         std::string nameMade;
     };
@@ -264,26 +270,30 @@ namespace
         fprintf(stderr, "[players] Player %d's %s dropped\n", e + 3, x.name.c_str());
     }
 
-    // Moves a hero through its position setter (vtable +0x78), then gives it rot (3 floats; its own when 0): the setter
-    // also writes the position over the rotation (+0x34, and its copy at +0x58), which left a swapper lying on its side.
-    void MoveHero(const PPCContext& ctx, uint32_t hero, uint32_t pos, uint32_t rot)
+    // An upright rotation facing yaw, for the game's spawn and placement.
+    uint32_t Upright(float yaw)
     {
-        uint32_t keep[3];
-        for (uint32_t i = 0; i < 3; i++)
-            keep[i] = rot != 0 ? W(rot + 4 * i) : W(hero + 0x34 + 4 * i);
+        static uint32_t rot = 0;
+        if (rot == 0)
+            rot = PhysicalAlloc(16, 16, 0xA0000000u);
+        g_memory.Write<uint32_t>(rot, 0u);
+        g_memory.Write<uint32_t>(rot + 4, 0u);
+        SetF(rot + 8, yaw);
+        return rot;
+    }
+    // Places a hero as the game does (vtable +0x7C: position, then rotation), upright and facing yaw. The rotation
+    // setter alone (+0x78) given a position left the hero tilted at the world's origin, under the level.
+    void PlaceHero(const PPCContext& ctx, uint32_t hero, uint32_t pos, float yaw)
+    {
         PPCContext t = ctx;
         t.r3.u64 = hero;
         t.r4.u64 = pos;
-        CallGuest(t, W(W(hero) + 0x78));
-        for (uint32_t i = 0; i < 3; i++)
-        {
-            g_memory.Write<uint32_t>(hero + 0x34 + 4 * i, keep[i]);
-            g_memory.Write<uint32_t>(hero + 0x58 + 4 * i, keep[i]);
-        }
+        t.r5.u64 = Upright(yaw);
+        CallGuest(t, W(W(hero) + 0x7C));
     }
 
-    // Loads the extra player's character into its slot and spawns it (pos/rot: 3 floats each, 0: the level's start).
-    void Spawn(PPCContext& ctx, int e, uint32_t pos, uint32_t rot)
+    // Loads the extra player's character into its slot and spawns it (pos: 3 floats, 0: the level's start).
+    void Spawn(PPCContext& ctx, int e, uint32_t pos, float yaw)
     {
         Extra& x = g_extra[e];
         NameWord(ctx, x);
@@ -309,22 +319,23 @@ namespace
         s.r4.u64 = x.nameBuf;
         s.r5.u64 = uint32_t(2 + e);
         s.r6.u64 = uint32_t(2 + e);
-        // At the level's own start point, as the level start does: spawned in place, the hero is never drawn.
-        s.r7.u64 = 0;
-        s.r8.u64 = 0;
+        // As set-character spawns a figure swapped in: at its place (0: the level's start), then placed there.
+        s.r7.u64 = pos;
+        s.r8.u64 = pos != 0 ? Upright(yaw) : 0;
         CallGuest(s, game::PlayersSpawn);
         g_forcing = -1;
         x.hero = s.r3.u32;
         x.spawnedAt = Now();
+        x.watchLanding = true;
+        x.putBack = 0;
         if (x.hero != 0)
         {
-            // Then put next to Player 1, as set-character places a swapped-in hero.
             PPCContext a = ctx;
             a.r3.u64 = x.hero + 0x10;
             CallGuest(a, game::PlayersActivate);
             if (pos != 0)
             {
-                MoveHero(ctx, x.hero, pos, rot);
+                PlaceHero(ctx, x.hero, pos, yaw);
                 PPCContext d = ctx;
                 d.r3.u64 = x.hero + 0x10;
                 d.r4.u64 = 0;
@@ -335,20 +346,28 @@ namespace
             x.hero, x.handle, x.pad + 1);
     }
 
-    // By Player 1: its place and facing.
-    // Next to Player 1: its place and facing.
+    // Where a hero arrives by Player 1's hero `one` (extra_players.h's Behind), written to a guest buffer of ours.
+    uint32_t BehindOne(uint32_t one)
+    {
+        static uint32_t where = 0;
+        if (where == 0)
+            where = PhysicalAlloc(16, 16, 0xA0000000u);
+        const Spot at = Behind(SpotAt(one + 0x28), F(one + 0x3C));
+        SetF(where, at.x);
+        SetF(where + 4, at.y);
+        SetF(where + 8, at.z);
+        return where;
+    }
+
+    // Behind Player 1, facing its way.
     void SpawnByPlayerOne(PPCContext& ctx, int e)
     {
-        static uint32_t where[2] = {};
-        if (where[e] == 0)
-            where[e] = PhysicalAlloc(32, 16, 0xA0000000u);
         PPCContext f = ctx;
         f.r3.u64 = game::PlayersSystem;
         f.r4.u64 = 0;
         CallGuest(f, game::PlayersHeroOf);
-        for (uint32_t o = 0; o < 24; o += 4)
-            g_memory.Write<uint32_t>(where[e] + o, f.r3.u32 != 0 ? W(f.r3.u32 + 0x28 + o) : 0u);
-        Spawn(ctx, e, f.r3.u32 != 0 ? where[e] : 0, f.r3.u32 != 0 ? where[e] + 12 : 0);
+        const uint32_t one = f.r3.u32;
+        Spawn(ctx, e, one != 0 ? BehindOne(one) : 0, one != 0 ? F(one + 0x3C) : 0);
     }
 
     bool Playing(int e) { return g_extra[e].handle != 0; }
@@ -555,10 +574,46 @@ namespace
         g_extra[e].shown.clear();
     }
 
-    Spot SpotAt(uint32_t a)
+    // A hero that arrived (the portal screen, a level's start) may first fall through a moving floor (the tutorial ship's
+    // deck) into what is below: standing still there, far below Players 1 and 2, it is put behind Player 1 again, where it
+    // now stands.
+    void CheckLanding(PPCContext& ctx, double now)
     {
-        return { std::bit_cast<float>(W(a)), std::bit_cast<float>(W(a + 4)), std::bit_cast<float>(W(a + 8)) };
+        uint32_t heroes[2] = {};
+        float lower = std::numeric_limits<float>::max();
+        for (uint32_t p = 0; p < 2; p++)
+        {
+            PPCContext f = ctx;
+            f.r3.u64 = game::PlayersSystem;
+            f.r4.u64 = p;
+            CallGuest(f, game::PlayersHeroOf);
+            heroes[p] = f.r3.u32;
+            if (heroes[p] != 0)
+                lower = std::min(lower, F(heroes[p] + 0x30));
+        }
+        if (heroes[0] == 0)
+            return;
+        for (int e = 0; e < 2; e++)
+        {
+            Extra& x = g_extra[e];
+            if (x.hero == 0 || W(x.hero + 0x10C) != x.handle || !x.watchLanding)
+                continue;
+            const float z = F(x.hero + 0x30);
+            const bool still = std::fabs(z - x.lastZ) < 1;
+            x.lastZ = z;
+            if (now - x.spawnedAt > LandingWatch || x.putBack >= LandingTries)
+                x.watchLanding = false;
+            else if (still && now - x.spawnedAt >= LeashAfterSpawn && FellThrough(lower, z) &&
+                     int32_t(W(x.hero + 0x478)) <= 0)
+            {
+                PlaceHero(ctx, x.hero, BehindOne(heroes[0]), F(heroes[0] + 0x3C));
+                x.putBack++;
+                fprintf(stderr, "[players] Player %d fell through on arrival (%.0f below): put behind Player 1\n",
+                    e + 3, lower - z);
+            }
+        }
     }
+
     // Players 3 and 4's heroes kept in the camera's frame, which follows Players 1 and 2 (extra_players.h's Leash).
     void HoldNear(PPCContext& ctx)
     {
@@ -603,7 +658,7 @@ namespace
             g_memory.Write<uint32_t>(buffer, std::bit_cast<uint32_t>(to.x));
             g_memory.Write<uint32_t>(buffer + 4, std::bit_cast<uint32_t>(to.y));
             g_memory.Write<uint32_t>(buffer + 8, std::bit_cast<uint32_t>(to.z));
-            MoveHero(ctx, x.hero, buffer, 0);
+            PlaceHero(ctx, x.hero, buffer, F(x.hero + 0x3C));
         }
     }
 
@@ -620,9 +675,6 @@ namespace
     std::atomic<uint32_t> g_hudProject[2] = {}, g_joinProject[2] = {};
     constexpr float JoinLeft = 903; // from Player 2's prompt to Player 1's (x 1008 and 105)
     constexpr float HudRaise = 495; // canvas units from Player 1's or 2's place (bottom) to the top of the screen
-
-    float F(uint32_t a) { return std::bit_cast<float>(W(a)); }
-    void SetF(uint32_t a, float v) { g_memory.Write<uint32_t>(a, std::bit_cast<uint32_t>(v)); }
 
     uint32_t Manager(const PPCContext& ctx)
     {
@@ -908,7 +960,10 @@ namespace
                 AskAgain(ctx, e);
         }
         if (inLevel && idle && story)
+        {
+            CheckLanding(ctx, now);
             HoldNear(ctx);
+        }
         ShowPanels(ctx, inLevel && story, inLevel && idle && story, seat0, seat1);
         int waiting = 0;
         for (int e = 1; e >= 0; e--)
@@ -1361,7 +1416,7 @@ PPC_FUNC(GAME_HOOK(Players_LevelStart))
         return;
     for (int e = 0; e < 2; e++)
         if (g_extra[e].entry != 0 && !g_extra[e].name.empty() && g_extra[e].handle == 0)
-            Spawn(saved, e, 0, 0);
+            Spawn(saved, e, 0, 0); // on the loading thread: placed by Player 1 later, from the frame's step
 }
 
 PPC_FUNC_IMPL(GAME_IMP(Players_Name));
@@ -1759,7 +1814,7 @@ PPC_FUNC(GAME_HOOK(Players_StatGet))
 }
 
 // The camera aims at the average place of the heroes in a list of two (Players 1 and 2): Players 3 and 4 in play are
-// counted in, but not in the state the game leaves out (13).
+// counted in, but not in the state the game leaves out (13), nor while far from Players 1 and 2 (the leash brings them).
 PPC_FUNC_IMPL(GAME_IMP(Players_CameraCentre));
 PPC_FUNC(GAME_HOOK(Players_CameraCentre))
 {
@@ -1767,26 +1822,16 @@ PPC_FUNC(GAME_HOOK(Players_CameraCentre))
     GAME_IMP(Players_CameraCentre)(ctx, base);
     if (!sfplayers::FourPlayers())
         return;
-    const auto F = [](uint32_t a) {
-        const uint32_t v = W(a);
-        float f;
-        memcpy(&f, &v, sizeof f);
-        return f;
-    };
-    const auto Put = [](uint32_t a, float f) {
-        uint32_t v;
-        memcpy(&v, &f, sizeof v);
-        g_memory.Write<uint32_t>(a, v);
-    };
     const uint32_t avg = keep.r5.u32, count = keep.r6.u32;
-    int n = int32_t(W(count));
-    float sum[3] = {};
-    for (int i = 0; i < 3; i++)
-        sum[i] = F(avg + 4 * i) * float(n);
-    bool added = false;
+    const int two = int32_t(W(count));
+    if (two <= 0)
+        return;
+    const Spot centre = SpotAt(avg);
+    int n = two;
+    float sum[3] = { centre.x * float(n), centre.y * float(n), centre.z * float(n) };
     for (const Extra& x : g_extra)
     {
-        if (x.hero == 0 || W(x.hero + 0x10C) != x.handle)
+        if (x.hero == 0 || W(x.hero + 0x10C) != x.handle || !InFrame(centre, SpotAt(x.hero + 0x28)))
             continue;
         PPCContext q = ctx;
         q.r3.u64 = x.hero;
@@ -1794,17 +1839,18 @@ PPC_FUNC(GAME_HOOK(Players_CameraCentre))
         CallGuest(q, game::HeroInState);
         if (q.r3.u8 != 0)
             continue;
-        for (int i = 0; i < 3; i++)
-            sum[i] += F(x.hero + 0x28 + 4 * i);
+        sum[0] += F(x.hero + 0x28);
+        sum[1] += F(x.hero + 0x2C);
+        sum[2] += F(x.hero + 0x30);
         n++;
-        added = true;
     }
-    if (!added)
+    if (n == two)
         return;
+    // As the game's own: the count, the average, and the result the average over the count.
     g_memory.Write<uint32_t>(count, uint32_t(n));
-    for (int i = 0; i < 3; i++)
+    for (uint32_t i = 0; i < 3; i++)
     {
-        Put(avg + 4 * i, sum[i] / float(n));
-        Put(keep.r3.u32 + 4 * i, sum[i] / float(n));
+        SetF(avg + 4 * i, sum[i] / float(n));
+        SetF(keep.r3.u32 + 4 * i, sum[i] / float(n) / float(n));
     }
 }
