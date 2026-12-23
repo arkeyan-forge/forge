@@ -96,6 +96,15 @@ native=linux/amd64
 # One volume per checkout and job keeps each build incremental; the compiler cache is one volume for every checkout.
 key=$(printf '%s' "$root" | shasum | cut -c1-8)
 
+# Each job volume is labelled with its checkout: those of a checkout since deleted are removed. The lock above keeps
+# every other run out meanwhile.
+prune_volumes() {
+    local v
+    for v in $(docker volume ls -q --filter label=arkeyan.root); do
+        [ -d "$(docker volume inspect -f '{{index .Labels "arkeyan.root"}}' "$v")" ] || docker volume rm "$v" >/dev/null
+    done
+}
+
 image() { # platform
     docker build -q --platform "$1" -t "arkeyan-checks-${1#linux/}" -f tools/ci/checks.Dockerfile tools/ci >/dev/null
 }
@@ -104,6 +113,7 @@ container() { # job platform
     local image=arkeyan-checks-${2#linux/} seccomp=""
     # The tsan job turns ASLR off (job.sh), which Docker's default seccomp profile refuses.
     [ "$1" != tsan ] || seccomp="--security-opt seccomp=unconfined"
+    docker volume create --label "arkeyan.root=$root" "arkeyan-checks-$key-$1" >/dev/null || return 1
     docker run --rm --init $seccomp --platform "$2" -e CHANGED -e TIDY_ALL -v "$root:/repo:ro" -v "arkeyan-checks-$key-$1:/work" \
         -v arkeyan-checks-ccache:/ccache "$image" /repo/tools/ci/job.sh "$1"
 }
@@ -150,7 +160,8 @@ macos() {
 case ",$jobs," in
     *,format,* | *,tidy,* | *,linux,* | *,sanitizers,* | *,tsan,* | *,fuzz,* | *,windows,*)
         image $native >"$logs/image.log" 2>&1 ||
-            { echo "error: image build failed: see $logs/image.log" >&2; exit 1; } ;;
+            { echo "error: image build failed: see $logs/image.log" >&2; exit 1; }
+        prune_volumes ;;
 esac
 # run_job job command: the log, the result and, on a pass, the state it passed on.
 run_job() {
