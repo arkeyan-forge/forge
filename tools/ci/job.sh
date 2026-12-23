@@ -86,9 +86,7 @@ PY
     sanitizers)
         cmake -S . -B /work/build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DARKEYAN_SANITIZE=address $tests
         cmake --build /work/build --parallel 4
-        # ArkeyanXenonRecompLocalsTest: register locals lose a non-volatile register's setjmp value at -O0 (#649).
-        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated|ArkeyanXenonRecompLocalsTest)\$" ||
-            rerun
+        ctest --test-dir /work/build --output-on-failure --parallel 4 -E "^($emulated)\$" || rerun
         ;;
     fuzz)
         # Each fuzz target (tests/fuzz/) from its corpus for ARKEYAN_FUZZ_SECONDS; a crash leaves its input in
