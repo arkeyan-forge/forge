@@ -163,9 +163,9 @@ int main(int argc, char** argv)
             recompiler.functions.emplace_back(body.address, kept.size());
         }
         recompiler.FindContextFunctions();
-        if (locals && recompiler.contextFunctions.size() != 5) // the two helpers, the funclet, the two listed
+        if (locals && recompiler.contextFunctions.size() != 6) // helpers, funclet, the two listed, setjmp's caller
         {
-            fprintf(stderr, "%zu context functions, 5 expected\n", recompiler.contextFunctions.size());
+            fprintf(stderr, "%zu context functions, 6 expected\n", recompiler.contextFunctions.size());
             return 1;
         }
         for (const auto& fn : recompiler.functions)
