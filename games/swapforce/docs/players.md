@@ -73,8 +73,12 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   setter, a hero got its position as angles: it lay on its side at the world's origin, under the level, its moves
   thrown upward or downward. On the tutorial ship the new hero still falls through the deck into the hold, 500 below,
   once the portal screen lets it go; standing there, 300 or more below the lower of Players 1 and 2, it is placed
-  behind Player 1 again, where it stays (`CheckLanding`, twice at most in its first 20 s). At a level's start (the
-  loading thread, where a placement crashed) it spawns at the origin and the leash brings it. The handle is kept
+  behind Player 1 again, where it stays (`CheckLanding`, twice at most in its first 20 s). At a level's start it
+  spawns from the step instead, behind Player 1 (the level start runs on the loading thread, where a placement
+  crashed). The spawn leaves a hero hidden (`sub_829612B8`, hero, 0): the portal screen shows its own when it ends
+  (`sub_829B1D88`), the level start Players 1 and 2's; one spawned without the portal screen (a level's start, a
+  figure placed while waiting) is shown by the step (2026-12-24: after the tutorial's second zone, Players 3 and 4
+  were in play but not drawn). The handle is kept
   here; the game's per-player lookups (controller, heroes, name) answer for 2 and 3.
 - **Swappers.** A swapper's halves come one tag at a time, and the game pairs them (`sub_82A9EBB8`, inside the tag
   change `sub_82AA5608`) from the portal's tags that are in no listed entry, only while the list holds fewer than two

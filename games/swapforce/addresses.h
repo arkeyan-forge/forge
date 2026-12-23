@@ -338,6 +338,8 @@ namespace game
     constexpr uint32_t PlayersMagicMomentAsk = 0x829B8970; // (mm, reason, player): opens the portal screen
     constexpr uint32_t PlayersHeroOf = 0x829B6A88; // (sys, player): the player's hero object
     constexpr uint32_t PlayersAllHeroes = 0x829927E8; // GAME_HOOK_Players_AllHeroes, called back
+    // (hero, shown): the spawn leaves a hero hidden (0); the portal screen's end and the level's start show theirs (1).
+    constexpr uint32_t PlayersShowHero = 0x829612B8;
     constexpr uint32_t PlayersSetCharacterFn = 0x829BB940; // Players_SetCharacter
     // The Juice projects (igJuiceProject: +8 its root igJuicePlaceable, +0x20 the controllers it takes, a bit each;
     // a placeable: +0x14 its project, +0x30 its position x, y on the 1280x720 canvas, +0xA0 its alpha).

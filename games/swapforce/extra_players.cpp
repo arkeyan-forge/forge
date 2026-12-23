@@ -946,6 +946,13 @@ namespace
                 continue;
             x.spawnDue = false;
             SpawnByPlayerOne(ctx, e);
+            if (x.hero != 0) // no portal screen to show it
+            {
+                PPCContext h = ctx;
+                h.r3.u64 = x.hero;
+                h.r4.u64 = 1;
+                CallGuest(h, game::PlayersShowHero);
+            }
         }
         // Out of health (the game's test for Players 1 and 2, `sub_829C2888`): after its fall, they pick another figure.
         for (int e = 0; e < 2; e++)
@@ -1453,13 +1460,12 @@ SF_SCREEN_CALL(Players_HeroOf, r4)
 PPC_FUNC_IMPL(GAME_IMP(Players_LevelStart));
 PPC_FUNC(GAME_HOOK(Players_LevelStart))
 {
-    PPCContext saved = ctx;
     GAME_IMP(Players_LevelStart)(ctx, base);
     if (!sfplayers::FourPlayers())
         return;
     for (int e = 0; e < 2; e++)
         if (g_extra[e].entry != 0 && !g_extra[e].name.empty() && g_extra[e].handle == 0)
-            Spawn(saved, e, 0, 0); // on the loading thread: placed by Player 1 later, from the frame's step
+            g_extra[e].spawnDue = true; // the step spawns it, by Player 1, off the loading thread
 }
 
 PPC_FUNC_IMPL(GAME_IMP(Players_Name));
