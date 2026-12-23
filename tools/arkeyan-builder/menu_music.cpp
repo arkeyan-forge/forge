@@ -4,6 +4,7 @@
 
 #include "apu/xma_decoder.h"
 #include "host/art/alchemy_archive.h"
+#include "host/art/unity_assets.h"
 #include "host/collection/json.h"
 #include <algorithm>
 #include <cctype>
@@ -173,6 +174,49 @@ namespace music
         return stream;
     }
 
+    std::optional<XmaStream> ParseMp3(std::span<const uint8_t> file)
+    {
+        size_t at = 0;
+        if (file.size() >= 10 &&
+            std::memcmp(file.data(), "ID3", 3) == 0) // size: four 7-bit bytes, after a 10-byte header
+            at = 10 + (size_t(file[6] & 127) << 21 | size_t(file[7] & 127) << 14 | size_t(file[8] & 127) << 7 |
+                          (file[9] & 127));
+        static constexpr uint16_t Mpeg1[16] = { 0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0 };
+        static constexpr uint16_t Mpeg2[16] = { 0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160, 0 };
+        static constexpr uint32_t Rates[3] = { 44100, 48000, 32000 };
+        XmaStream stream;
+        stream.container = "mp3";
+        stream.mpeg = stream.layer3 = true;
+        const size_t first = at;
+        while (at + 4 <= file.size())
+        {
+            const uint32_t h =
+                uint32_t(file[at]) << 24 | uint32_t(file[at + 1]) << 16 | uint32_t(file[at + 2]) << 8 | file[at + 3];
+            const uint32_t version = h >> 19 & 3, rateIndex = h >> 10 & 3, bitrateIndex = h >> 12 & 15;
+            // The sync, Layer III, a known version, bitrate and rate.
+            if ((h >> 21) != 0x7FF || (h >> 17 & 3) != 1 || version == 1 || rateIndex == 3 || bitrateIndex == 0 ||
+                bitrateIndex == 15)
+                break;
+            const bool mpeg1 = version == 3;
+            const uint32_t rate = Rates[rateIndex] >> (mpeg1 ? 0 : version == 2 ? 1 : 2);
+            const uint32_t channels = (h >> 6 & 3) == 3 ? 1 : 2;
+            if (stream.sampleRate == 0)
+                stream.sampleRate = rate, stream.channels = channels;
+            else if (rate != stream.sampleRate || channels != stream.channels)
+                break;
+            const uint32_t kbps = (mpeg1 ? Mpeg1 : Mpeg2)[bitrateIndex];
+            const size_t length = (mpeg1 ? 144 : 72) * kbps * 1000 / rate + (h >> 9 & 1);
+            if (at + length > file.size())
+                break;
+            stream.samples += mpeg1 ? 1152 : 576;
+            at += length;
+        }
+        if (stream.samples == 0)
+            return std::nullopt;
+        stream.packets.assign(file.begin() + std::ptrdiff_t(first), file.begin() + std::ptrdiff_t(at));
+        return stream;
+    }
+
     std::optional<XmaStream> ParseFsb5(std::span<const uint8_t> file)
     {
         if (file.size() < 0x3C || memcmp(file.data(), "FSB5", 4) != 0)
@@ -294,6 +338,9 @@ namespace music
             data->archive = art::alchemy::IgaArchive::Open(
                 [raw = data.get()](uint64_t offset, size_t size, uint8_t* out) { return raw->Read(offset, size, out); },
                 length);
+        if (!data->archive && data->file && !error) // a Unity game's data file is a zip
+            return art::unity::ZipDisc(
+                [data](uint64_t offset, size_t size, uint8_t* out) { return data->Read(offset, size, out); }, length);
         return {
             [data](const std::string& name) -> uint64_t {
                 const auto index = data->Find(name);
@@ -313,8 +360,24 @@ namespace music
     {
         collection::Json manifest = MusicManifest(game);
         std::string package = manifest["package"].AsString(), archive = manifest["archive"].AsString();
+        const std::string unityFile = manifest["unity"].AsString();
         std::optional<XmaStream> stream;
-        if (!package.empty())
+        if (!unityFile.empty())
+        {
+            // [Unity] A sound clip of a serialized file, MP3 frames.
+            const std::string clip = manifest["entry"].AsString();
+            const std::optional<art::unity::Sound> sound = art::unity::FindSound(disc, unityFile, clip);
+            if (!sound)
+            {
+                error = "no sound " + clip + " in " + unityFile;
+                return std::nullopt;
+            }
+            if (sound->type == 13)
+                stream = ParseMp3(sound->bytes);
+            if (source != nullptr)
+                *source = unityFile + ":" + clip;
+        }
+        else if (!package.empty())
         {
             // [Lux] A Wwise stream of the file package, by its id.
             uint32_t id = uint32_t(strtoul(manifest["stream"].AsString().c_str(), nullptr, 0));
@@ -479,7 +542,7 @@ namespace music
             stream.samples > uint64_t(stream.sampleRate) * 1800)
             return {};
         std::unique_ptr<AVCodecContext, void (*)(AVCodecContext*)> context(
-            avcodec_alloc_context3(avcodec_find_decoder_by_name("mp2float")),
+            avcodec_alloc_context3(avcodec_find_decoder_by_name(stream.layer3 ? "mp3float" : "mp2float")),
             [](AVCodecContext* c) { avcodec_free_context(&c); });
         std::unique_ptr<AVPacket, void (*)(AVPacket*)> packet(
             av_packet_alloc(), [](AVPacket* p) { av_packet_free(&p); });

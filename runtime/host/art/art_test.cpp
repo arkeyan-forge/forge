@@ -554,7 +554,7 @@ namespace
 
         // The games' manifests (games/<id>/art.json, built in): a game whose manifest exists is known.
         CHECK(art::Known("ssa") && art::Known("giants") && art::Known("swapforce") && art::Known("trapteam") &&
-              art::Known("battlegrounds") && art::Known("lostislands"));
+              art::Known("battlegrounds") && art::Known("lostislands") && art::Known("cloudpatrol"));
 
         // A malformed archive: entry sizes and offsets past its end are refused before anything is allocated (they
         // allocated up to 4 GB, then read zeros), and a compressed entry can't claim more than its chunks can hold.

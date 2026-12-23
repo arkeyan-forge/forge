@@ -1086,6 +1086,12 @@ add_executable(ArkeyanFigureTest host/figures/figure_test.cpp host/portal_emulat
 target_include_directories(ArkeyanFigureTest PRIVATE .)
 target_link_libraries(ArkeyanFigureTest PRIVATE ArkeyanHostFiles plume ArkeyanXenonUtils fmt::fmt SDL3::SDL3-static)
 
+# A Unity game's data (Cloud Patrol's pictures and theme) on synthetic files; with CLOUDPATROL_OBB, the game's own:
+# ./ArkeyanUnityAssetsTest
+add_executable(ArkeyanUnityAssetsTest host/art/unity_assets_test.cpp)
+target_include_directories(ArkeyanUnityAssetsTest PRIVATE .)
+target_link_libraries(ArkeyanUnityAssetsTest PRIVATE ArkeyanArtReader)
+
 # Disc pictures: the texture, archive and image readers on synthetic data (no game data needed); with SSA_ISO and/or
 # GIANTS_ISO set, each game's pictures read from its disc into a scratch ARKEYAN_DATA: ./ArkeyanArtTest
 add_executable(ArkeyanArtTest host/art/art_test.cpp host/stb_impl.cpp)

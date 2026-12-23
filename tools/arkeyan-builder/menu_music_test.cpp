@@ -1,5 +1,6 @@
 // ArkeyanBuilderMusicTest: the menu music's readers (menu_music.h) on synthetic files; with SSA_ISO / GIANTS_ISO /
-// BATTLEGROUNDS_OBB (read only), each game's theme (SSA, Giants, Swap Force, Trap Team, Battlegrounds) found on its disc, decoded, and written as a looping WAV.
+// BATTLEGROUNDS_OBB / CLOUDPATROL_OBB (read only), each game's theme (SSA, Giants, Swap Force, Trap Team, Battlegrounds,
+// Cloud Patrol) found on its disc, decoded, and written as a looping WAV.
 #include "apu/xma_decoder.h"
 #include "menu_music.h"
 #include "vfs.h"
@@ -157,6 +158,31 @@ static void TestPackets()
 }
 
 // An FSB5 bank of one MPEG sample: two silent Layer II frames (48 kHz stereo, 160 kbit/s: 480 bytes, 1152 samples each).
+// [Unity] MP3 frames after an ID3 tag: 128 kbit/s at 44.1 kHz, stereo, 417 bytes each; a cut frame at the end is left out.
+static void TestMp3()
+{
+    std::vector<uint8_t> clip = { 'I', 'D', '3', 3, 0, 0, 0, 0, 0, 2, 0, 0 };
+    constexpr uint32_t FrameSize = 417, Frames = 3;
+    for (uint32_t i = 0; i < Frames; i++)
+    {
+        Put32(clip, 0xFFFB9000, true);
+        clip.resize(clip.size() + FrameSize - 4);
+    }
+    Put32(clip, 0xFFFB9000, true);
+    clip.resize(clip.size() + 100);
+    auto stream = music::ParseMp3(clip);
+    CHECK(stream && stream->mpeg && stream->layer3 && stream->container == "mp3");
+    if (!stream)
+        return;
+    CHECK(stream->channels == 2 && stream->sampleRate == 44100 && stream->samples == 1152 * Frames);
+    CHECK(stream->packets.size() == FrameSize * Frames && stream->packets[0] == 0xFF);
+    CHECK(!music::ParseMp3(std::vector<uint8_t>(64, 0)));
+    if (CreateXmaFrameDecoder() == nullptr)
+        return; // built without FFmpeg
+    const std::vector<int16_t> pcm = music::DecodeMpeg(*stream);
+    CHECK(pcm.size() == 1152 * Frames * 2 && std::all_of(pcm.begin(), pcm.end(), [](int16_t v) { return v == 0; }));
+}
+
 static void TestMpeg()
 {
     constexpr uint32_t FrameSize = 480, Frames = 2, Samples = 1152 * Frames;
@@ -343,6 +369,7 @@ int main()
     TestSynthetic();
     TestPackets();
     TestMpeg();
+    TestMp3();
     if (const char* iso = arkeyanenv::Get("SSA_ISO"); iso && *iso)
         TestDisc("ssa", iso, 20);
     if (const char* iso = arkeyanenv::Get("GIANTS_ISO"); iso && *iso)
@@ -356,6 +383,8 @@ int main()
         TestDisc("trapteam", iso, 20);
     if (const char* obb = arkeyanenv::Get("BATTLEGROUNDS_OBB"); obb && *obb)
         TestTheme("battlegrounds", music::ReadAndroidData(obb), 20);
+    if (const char* obb = arkeyanenv::Get("CLOUDPATROL_OBB"); obb && *obb)
+        TestTheme("cloudpatrol", music::ReadAndroidData(obb), 8);
     printf(failures == 0 ? "ArkeyanBuilderMusicTest: all passed\n" : "ArkeyanBuilderMusicTest: %d failed\n", failures);
     return failures == 0 ? 0 : 1;
 }

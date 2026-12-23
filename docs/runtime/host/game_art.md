@@ -1,6 +1,6 @@
 # Each game's pictures from the player's disc: the provider and the rule
 
-> **Purpose:** how are each game's logo, background, title icon, toy portraits and toy artworks read from the player's disc and cached? · **Status:** current (2026-10-28) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [SuperChargers]
+> **Purpose:** how are each game's logo, background, title icon, toy portraits and toy artworks read from the player's disc and cached? · **Status:** current (2026-12-23) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [SuperChargers] [Android]
 
 The game's own logo, background, title icon and toy portraits, read from the player's disc and cached in the game's
 data folder, for the in-game Toy Box and for Arkeyan Launcher (game page, sidebar, Home, collection). One flow for every
@@ -15,6 +15,7 @@ player's machine, decoded from their own disc. [Xbox] for the texture decoding, 
 | `xenos_texture.{h,cpp}` | [Xbox] Xenos texture bytes to RGBA: DXT1, DXT3, DXT5, A8R8G8B8, 8-bit; tiled (Xenia's `Tiled2D`, BSD) or linear (256-byte rows); 8-in-16 / 8-in-32 byte order; `FlipVertically`. No runtime dependency. |
 | `lux_images.{h,cpp}` | [Lux] the `strm` files (zlib) and their APKF texture packages, read by the GPU fetch constant each package carries (was `host/figures/figure_portraits.cpp`); `ForEachPackage` gives every texture package of any stream, a level's too, undecoded (Arkeyan-Builder's HD textures, [hd_textures.md](../../tools/hd_textures.md)). |
 | `alchemy_archive.{h,cpp}` | [Alchemy] **one versioned reader**: IGA archives (entries, name table, chunked LZMA; also used by Arkeyan-Builder for Giants' shaders) and IGZ files (object tables, `igImage2`, format hashes), each version a row of a table (below). Formats: [games/giants/docs/art.md](../../../games/giants/docs/art.md). |
+| `unity_assets.{h,cpp}` | [Unity] a Unity 4 game's Android data (Cloud Patrol): the zip (stored or deflated members), the serialized files (format 9, either byte order, `.splitN` parts joined), a texture by name (RGBA4444, ARGB4444, RGB24, RGBA32, ETC1, PVRTC 4bpp) and a sound clip by name. `ArkeyanUnityAssetsTest`: synthetic files; with `CLOUDPATROL_OBB`, the game's own. |
 | `pkz.{h,cpp}` | [Wii] a texture of a Goliath `.pkz` package by name (`PkzPicture`): its size and format from the package's index, CMPR colour and an I8 alpha through the GX decoder `wii/gx_texture.h`. |
 | `game_art.{h,cpp}` | The provider: `art::Extract(game, disc, titleIconPng, parts)`, `art::ReadLogo` (the logo alone, uncached: Arkeyan-Builder's icon), `art::WriteScenes` (the scenes into a given folder, uncached: a Wii game's, for the launcher), the cache folders, and the interpreter of the per-game manifests. |
 | `games/<id>/art.json` | **The manifest**: where the game keeps its logo, background and portraits (names only, no game data), built in (`cmake/join_json.cmake` + `embed_file.cmake`; Arkeyan Launcher gets them as resources/games/(id)/art.json). |
@@ -28,7 +29,7 @@ streams and a disc claiming 1 TB files.
 
 The game's main menu theme comes from the same disc at the same moment, decoded by the kit's Arkeyan-Builder: [game_music.md](game_music.md).
 
-`tools/sync_launcher.sh` copies the four pairs to Arkeyan Launcher's `src/shared/art/`, and the manifests, and `host/dir_list.h`
+`tools/sync_launcher.sh` copies the readers to Arkeyan Launcher's `src/shared/art/`, and the manifests, and `host/dir_list.h`
 (`ListDirectory(folder, error)`: the entries of one folder, never throwing: a range-for over `directory_iterator(path, error)` checks
 the error only when the iterator is built, and `operator++` throws when a later read fails, a folder the system refuses to list or
 one that vanishes mid-walk; that crashed Arkeyan Launcher 0.4.1 at start on macOS). Walks of shared code use it, or `increment(error)`.
@@ -190,6 +191,18 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
 Each: `title_icon.png` is the dashboard icon of `default.xex` (its XDBF resource), written when the caller passes it
 (Arkeyan Launcher does; the game doesn't need it). Details and formats: [figures.md](figures.md) (SSA's UI image records),
 [games/giants/docs/art.md](../../../games/giants/docs/art.md) (Giants), [games/swapforce/docs/art.md](../../../games/swapforce/docs/art.md) (Swap Force).
+
+## Unity: Cloud Patrol
+A manifest part with `"unity"` names a serialized file in the game's OBB and `"picture"` a texture (class 28) in it:
+- Logo: `assets/bin/Data/714689294234e448f8a78cd61409f04c`, `SkylandersLogo_Green_Med`: 1024x1024 PVRTC 4bpp, stored
+  square and drawn at 2:1 (`"size": [1024, 512]`), the shape the game shows it in.
+- Background: `assets/bin/Data/sharedassets76.assets`, `Sky-Cloudy` (1024x512).
+- The title theme is in the same file: [game_music.md](game_music.md).
+
+A texture's fields after its name: width, height, complete size, format, flags, 8 ints (image count, dimension,
+sampler, lightmap format, colour space), the data size, the data; rows bottom first. PVRTC 4bpp: 8-byte blocks in
+Morton order (y bits on the even positions), modulation word then colour word, colours blended between the four nearest
+block centres. [V] both pictures decode equal (within 1) to an independent decoder's, checked by eye (2026-12-23).
 
 ## The cache
 
