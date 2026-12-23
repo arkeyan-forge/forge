@@ -34,6 +34,8 @@ only, or tested with a call made by hand.
   and its Stats with that player's own Skylander; the menus answer that controller [V].
 - Talking to characters and using objects: Player 3 or 4 near one, with Players 1 and 2 out of its reach, gets it;
   the game records them as the player who used it [V] (one object in `brn1`; its effect on screen not checked).
+- Players 3 and 4 pick up experience orbs, gold and food themselves [V] (2026-12-23: in `brn1`, gold Player 4 picked up
+  reached all four counters).
 - Experience orbs, gold and food: Players 1 and 2 each get the whole value (the game's own share); Players 3 and 4,
   alive, get it too (experience [V], an award made by hand: Player 3 got the 500 Player 1 got; gold [V], the
   tutorial: Players 2, 3 and 4 at 34 each; food [?]).
@@ -117,6 +119,13 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   the copies, which loop its blink (+0xC) instead. Each copy's root placeable is moved 495 units up, to the top of
   the screen (and Player 3's prompt 903 to the left), and hidden with the HUD (its `_hidden` bit); a changed
   placeable is marked `_dirty`, or its final visibility stays as it was.
+- **Pickups.** The collectible manager's scan (`sub_82985420`) gives each pickup to the nearest of Players 1 and 2
+  (Players_AllHeroes' list, two entries) within its reach, through the pickup's effect (`sub_82985028`). It runs again
+  with Players 3 and 4's heroes in the list; their pickup's effect then gets Players 1 and 2's list, so it is shared
+  as theirs (above), and flies to the hero who took it.
+- **Loading screen.** The controller manager's poll also runs on the loading screen's render thread, which lacks the
+  game's per-thread context (thread-local slot 1, read by a hero's move): a hero placed from there crashed at the
+  tutorial's second zone. The step runs only on a thread that has it.
 - **Camera.** The camera targeting system (vtable `0x8201B934`, its cached aim at +0x10) aims at the average place of
   the heroes it is given, a list of two from `sub_829927E8`; the average is made in `sub_82A023F0` (out, heroes,
   average, count), which leaves out a hero in state 13 (`sub_8298B288`), and returns the average over the count. Players

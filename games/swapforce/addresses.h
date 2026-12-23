@@ -250,6 +250,10 @@ namespace game
 // hero of the list through this stat change with a cap (the same arguments), at 0x82985264, stat 13, and heals each
 // (hero r3, amount f1) at 0x82985168.
 #define GAME_HOOK_Players_StatAddCapped sub_829A2B20
+// The collectible manager's pickup scan (manager): each pickup goes to the nearest hero of Players_AllHeroes' list
+// within its reach (two entries), through the pickup's effect (manager, pickup, hero r5, list r6, index r7, heroes r8).
+#define GAME_HOOK_Players_PickupScan sub_82985420
+#define GAME_HOOK_Players_PickupEffect sub_82985028
 #define GAME_HOOK_Players_Heal sub_8296D8F0
 #define GAME_HOOK_Players_AllHeroes                                                                                    \
     sub_829927E8 // (sys, list out, player or -1): Players 1 and 2's hero objects, 2 entries
@@ -333,6 +337,7 @@ namespace game
     constexpr uint32_t ScreenUnjoinPress = 0x82C01158; // lr of Players_MenuSeat: who pressed the screen's Unjoin
     constexpr uint32_t PlayersMagicMomentAsk = 0x829B8970; // (mm, reason, player): opens the portal screen
     constexpr uint32_t PlayersHeroOf = 0x829B6A88; // (sys, player): the player's hero object
+    constexpr uint32_t PlayersAllHeroes = 0x829927E8; // GAME_HOOK_Players_AllHeroes, called back
     constexpr uint32_t PlayersSetCharacterFn = 0x829BB940; // Players_SetCharacter
     // The Juice projects (igJuiceProject: +8 its root igJuicePlaceable, +0x20 the controllers it takes, a bit each;
     // a placeable: +0x14 its project, +0x30 its position x, y on the 1280x720 canvas, +0xA0 its alpha).

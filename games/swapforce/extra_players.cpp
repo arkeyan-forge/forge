@@ -853,6 +853,10 @@ namespace
     // spawns.
     void Step(PPCContext& ctx)
     {
+        // The loading screen's render thread polls the controllers too, but lacks the game's per-thread context
+        // (thread-local slot 1, read by a hero's move): the step waits for the game's own thread.
+        if (const uint32_t tls = W(ctx.r13.u32); tls == 0 || W(tls + 4) == 0)
+            return;
         static uint16_t last[MaxUsers] = {};
         const double now = Now();
         const int seat0 = int32_t(W(game::PlayersSeatPads)), seat1 = int32_t(W(game::PlayersSeatPads + 4));
@@ -1305,6 +1309,45 @@ PPC_FUNC(GAME_HOOK(Players_AllHeroes))
             ctx.r4.u32 + 4 * e, wanted && x.hero != 0 && W(x.hero + 0x10C) == x.handle ? x.hero : 0u);
     }
     ctx.r3.u64 = 1;
+}
+
+// Pickups go to the nearest of Players 1 and 2 only: the scan runs again with Players 3 and 4's heroes in their place.
+// What one of them picks up then takes effect as for Players 1 and 2 (the list the effect shares out), the hero it flies
+// to being theirs.
+PPC_FUNC_IMPL(GAME_IMP(Players_PickupScan));
+PPC_FUNC(GAME_HOOK(Players_PickupScan))
+{
+    const PPCContext in = ctx;
+    GAME_IMP(Players_PickupScan)(ctx, base);
+    if (!sfplayers::FourPlayers() || g_otherPair || !AnyExtraHero())
+        return;
+    PPCContext again = in;
+    WithPair(again, base, true, GAME_IMP(Players_PickupScan));
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_PickupEffect));
+PPC_FUNC(GAME_HOOK(Players_PickupEffect))
+{
+    if (!g_otherPair)
+    {
+        GAME_IMP(Players_PickupEffect)(ctx, base);
+        return;
+    }
+    static uint32_t heroes = 0;
+    if (heroes == 0)
+        heroes = PhysicalAlloc(16, 16, 0xA0000000u);
+    g_otherPair = false;
+    PPCContext list = ctx;
+    list.r3.u64 = game::PlayersSystem;
+    list.r4.u64 = heroes;
+    list.r5.u64 = uint32_t(-1);
+    CallGuest(list, game::PlayersAllHeroes);
+    for (uint32_t i = 0; i < 2; i++) // as the scan's own list: a hero that can pick up (+880)
+        if (const uint32_t h = W(heroes + 4 * i); h != 0 && g_memory.Read<uint8_t>(h + 880) == 0)
+            g_memory.Write<uint32_t>(heroes + 4 * i, 0u);
+    ctx.r8.u64 = heroes;
+    GAME_IMP(Players_PickupEffect)(ctx, base);
+    g_otherPair = true;
 }
 
 PPC_FUNC_IMPL(GAME_IMP(Players_InteractRange));
