@@ -91,6 +91,7 @@ namespace
         std::string shown;   // its panel's name: a swapper's as the Toy Box gives it (its entry says "Shapeshifter")
         bool spawnDue = false;
         bool askAgain = false; // its figure was lifted: the portal screen asks for one again
+        double downAt = 0;     // when its Skylander was found out of health
         uint32_t handle = 0, hero = 0;
         double spawnedAt = 0;
         uint32_t nameBuf = 0, nameWord = 0; // the name as a C string and as the game's interned word
@@ -531,6 +532,17 @@ namespace
         return false;
     }
 
+    // Its Skylander out, the figure kept: the portal screen asks the player for a figure again.
+    void AskAgain(PPCContext& ctx, int e)
+    {
+        Drop(ctx, e);
+        g_extra[e].entry = 0;
+        g_extra[e].downAt = 0;
+        g_extra[e].name.clear();
+        g_extra[e].shown.clear();
+        g_extra[e].askAgain = true;
+    }
+
     void Quit(PPCContext& ctx, int e, const char* why)
     {
         Drop(ctx, e);
@@ -878,6 +890,22 @@ namespace
                 continue;
             x.spawnDue = false;
             SpawnByPlayerOne(ctx, e);
+        }
+        // Out of health (the game's test for Players 1 and 2, `sub_829C2888`): after its fall, they pick another figure.
+        for (int e = 0; e < 2; e++)
+        {
+            Extra& x = g_extra[e];
+            const bool down = x.hero != 0 && W(x.hero + 0x10C) == x.handle && inLevel && story &&
+                              g_memory.Read<uint8_t>(x.hero + 0x2A1) == 0 && int32_t(W(x.hero + 0x324)) <= 0;
+            if (!down)
+                x.downAt = 0;
+            else if (x.downAt == 0)
+            {
+                x.downAt = now;
+                fprintf(stderr, "[players] Player %d's Skylander is out of health\n", e + 3);
+            }
+            else if (now - x.downAt > sfplayers::DownFor && idle)
+                AskAgain(ctx, e);
         }
         if (inLevel && idle && story)
             HoldNear(ctx);
@@ -1423,12 +1451,8 @@ PPC_FUNC(GAME_HOOK(Players_TagRemove))
     for (int e = 0; e < 2; e++)
         if (g_extra[e].entry != 0 && !InList(saved.r3.u32, g_extra[e].entry))
         {
-            Drop(saved, e);
+            AskAgain(saved, e);
             fprintf(stderr, "[players] Player %d's figure lifted: asked again\n", e + 3);
-            g_extra[e].entry = 0;
-            g_extra[e].name.clear();
-            g_extra[e].shown.clear();
-            g_extra[e].askAgain = true;
         }
 }
 

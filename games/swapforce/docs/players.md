@@ -21,6 +21,9 @@ only, or tested with a call made by hand.
   portal screen again; another figure brings them back [V]. Swappers are allowed, with their panel showing the swapper's name [V].
 - Each player's own Skylander loads, plays and is written back to its figure: its experience and gold load into the
   player's own counters, and the figure is saved as Players 1 and 2's are [V] (the portal writes slot 2).
+- A Skylander of Player 3 or 4 out of health (no "alive" flag at +0x2A1, health at +0x324 at 0 or less, the game's
+  test for Players 1 and 2 in `sub_829C2888`) lies 3 s, then is taken out and their portal screen asks for a figure
+  again [V] (health set to 0 by hand: the game's damage path was not reached by script).
 - A level change drops Players 3 and 4 with the others and spawns them again at the next level's start [V].
 - The game's own HUD for each: Player 3's at the top left (laid out as Player 1's), Player 4's at the top right (as
   Player 2's), with that player's portrait, element icons, name, health, level and gold [V] (2026-12-22: Jade Fire
@@ -118,7 +121,11 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
 ## Not done
 - **The camera** aims at all four but does not zoom out for Players 3 and 4; the leash keeps them close.
 - **The link line** joins Players 1 and 2 only.
-- Not checked: a Skylander knocked out (the damage path was not reached; setting health to 0 does not knock a hero
-  out), the rest of the first level past its first area, carried items, difficulty, a real Battle Mode or Swap Zone
+- Not checked: a Skylander knocked out by an enemy (only by hand), the rest of the first level past its first area, carried items, gold and food picked up with Players 3 and 4 in play (only experience, by hand), a real Battle Mode or Swap Zone
   with four controllers.
+- **Difficulty**: the game's tuning holds one co-op scale for enemy health and one for enemy damage
+  (`_enemyHealthCoopScale` +0x84, `_enemyDamageCoopScale` +0x80), so it scales for two players; where they apply was
+  not traced, and three or four players get the two-player scale [?].
+- **The launcher's start portal** (the Collection page) keeps two player seats: a third Skylander on the portal at the
+  start would meet the game's two-player portal; Players 3 and 4 join in play.
 - Online: local players only.
