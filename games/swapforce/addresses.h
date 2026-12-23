@@ -243,6 +243,7 @@ namespace game
 // The pickups' attract step (GAME_HOOK_CollectAttract) gives the experience it took in to every living hero of
 // Players_AllHeroes' list, Player 1's first, through the stat change (stats, stat r4, player r5, amount f1, cap f2,
 // mode r7) at 0x829819C0, stat 11.
+#define GAME_HOOK_Players_StatGet sub_8298D410 // (stats, stat, player): a counter
 #define GAME_HOOK_Players_StatAdd sub_829A2AB0
 // A pickup's effect (sub_82985028, the collector r26, the heroes r8: Players_AllHeroes' list) gives gold to every living
 // hero of the list through this stat change with a cap (the same arguments), at 0x82985264, stat 13, and heals each
@@ -257,6 +258,25 @@ namespace game
 #define GAME_HOOK_Players_InteractCan sub_82A0EA78 // (component): may a player in range use it?
 #define GAME_HOOK_Players_InteractPress sub_82A0EB48 // (component): a player in range pressed the key? +0x28 = player
 #define GAME_HOOK_Players_StoreHandle sub_82992880 // (sys, &handle, slot): sys +0x94 + 4 * slot, -1 the first free
+// Calls of the portal screen (CMagicMoment) that pass its player on (extra_players.cpp's ScreenCode).
+#define GAME_HOOK_Screen_Call1 sub_829A10C0 // (sys, player, ...)
+#define GAME_HOOK_Screen_Call2 sub_829A35C0 // (mm, player)
+#define GAME_HOOK_Screen_Call3 sub_829B8370 // (sys, player, ...)
+#define GAME_HOOK_Screen_Call4 sub_829B9AF8 // (mm, player)
+#define GAME_HOOK_Screen_Call5 sub_829BEF58 // (mm, player)
+#define GAME_HOOK_Screen_Call6 sub_82A20E48 // (hud, player)
+#define GAME_HOOK_Screen_Call7 sub_82A90E80 // (portal, player)
+#define GAME_HOOK_Screen_Call8 sub_82A90EF0 // (portal, player)
+#define GAME_HOOK_Screen_Call9 sub_82A95410 // (portal, player)
+#define GAME_HOOK_Screen_Call10 sub_82A95558 // (portal, player)
+#define GAME_HOOK_Screen_Call11 sub_829B94D0 // (mm, player)
+#define GAME_HOOK_Screen_Call12 sub_82A90F80 // (portal, ..., r6 player)
+#define GAME_HOOK_Screen_Call13 sub_82B07780 // (manager, player)
+#define GAME_HOOK_Screen_Join sub_8298A218 // join manager vfunc 0x18: (manager, player, controller), players 0..1
+#define GAME_HOOK_Screen_Unjoin sub_8298A348 // join manager vfunc 0x1C: (manager, player)
+#define GAME_HOOK_Screen_PlayerLabel sub_82B07BE8 // (out string, manager, player): "Player 1" or "Player 2"
+#define GAME_HOOK_Screen_Text sub_82BE4BA0 // (..., r7 player)
+#define GAME_HOOK_Players_HeroOf sub_829B6A88 // (sys, player): the player's hero object
 #define GAME_HOOK_Players_SetCharacter sub_829BB940 // (sys, name, player, r6, r7): players 0..1; "" drops the hero
 #define GAME_HOOK_Players_LevelStart sub_829B9F48 // spawns players 1 and 2 (sub_8297CBD8, then sub_829B6D88)
 #define GAME_HOOK_Players_Name sub_829A1010 // (sys, player): the player's character name word, players 0..1
@@ -303,6 +323,13 @@ namespace game
     constexpr uint32_t PickupGold = 0x82985268, PickupHeal = 0x8298516C; // a pickup's per-hero gold and healing
     constexpr uint32_t ToyLoadStats = 0x82A9F050, ToyLoadMore = 0x82AA3F10, ToyLoadRest = 0x82A9F6A0,
                        ToySave = 0x82AA56C8; // (toy): the steps of GAME_HOOK_Players_ToyUpdate's player part
+    constexpr uint32_t GameText = 0x82968640; // (): the localized text table (+0x44 "Player %d")
+    constexpr uint32_t TextFormat = 0x82574228; // (small string, format, ...): printf
+    constexpr uint32_t StringAssign = 0x82433F70; // (string, text)
+    constexpr uint32_t TextFree = 0x823E73A0; // (small string)
+    constexpr uint32_t ScreenUnjoin = 0x829C8AE0; // (mm): the portal screen's "Unjoin Game"
+    constexpr uint32_t ScreenUnjoinPress = 0x82C01158; // lr of Players_MenuSeat: who pressed the screen's Unjoin
+    constexpr uint32_t PlayersMagicMomentAsk = 0x829B8970; // (mm, reason, player): opens the portal screen
     constexpr uint32_t PlayersHeroOf = 0x829B6A88; // (sys, player): the player's hero object
     constexpr uint32_t PlayersSetCharacterFn = 0x829BB940; // Players_SetCharacter
     // The Juice projects (igJuiceProject: +8 its root igJuicePlaceable, +0x20 the controllers it takes, a bit each;

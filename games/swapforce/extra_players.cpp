@@ -35,6 +35,14 @@
 
 static std::atomic<int> g_waitingPlayer{ 0 };
 int sfplayers::WaitingPlayer() { return g_waitingPlayer.load(std::memory_order_relaxed); }
+// The portal screen run for Player 3 or 4 (-1: none). It keeps two players' worth of state of its own, so it runs as
+// Player 2's, and its calls that pass that player on (ScreenCode) get Player 3's or 4's.
+static std::atomic<int> g_screenFor{ -1 };
+uint32_t sfplayers::ScreenPlayer(uint32_t player)
+{
+    const int e = g_screenFor.load(std::memory_order_relaxed);
+    return e >= 0 && player == 1 ? uint32_t(2 + e) : player;
+}
 
 bool sfplayers::FourPlayers()
 {
@@ -111,6 +119,28 @@ namespace
     int g_inside = -1;  // the slot swapped in
     int g_forcing = -1; // the extra player whose character loads now
     bool g_dropping = false;
+
+    // The portal screen's functions that read its player (start, end): their calls pass that player on.
+    struct Range
+    {
+        uint32_t begin, end;
+    };
+    constexpr Range ScreenCode[] = { { 0x829AA2C8, 0x829AA5A0 }, { 0x829AA6C0, 0x829AA858 }, { 0x829AAA98, 0x829AB218 },
+        { 0x829ADEC8, 0x829ADFCC }, { 0x829AE028, 0x829AE784 }, { 0x829B8C10, 0x829B9278 }, { 0x829B95C0, 0x829B9878 },
+        { 0x829B9A08, 0x829B9E08 }, { 0x829BDD08, 0x829BE140 }, { 0x829BE268, 0x829BE940 }, { 0x829BF6E8, 0x829BF9B8 },
+        { 0x829BFA10, 0x829BFFC8 }, { 0x829C0190, 0x829C0284 }, { 0x829C03F8, 0x829C0620 }, { 0x829C34B8, 0x829C39F8 },
+        { 0x829C3A70, 0x829C3B10 }, { 0x829C43B0, 0x829C4A98 }, { 0x829C4C08, 0x829C4EF0 }, { 0x829C8CE0, 0x829C8F00 },
+        { 0x829C9970, 0x829CA008 } };
+    uint32_t ScreenPlayer(uint32_t player, uint32_t lr)
+    {
+        const int e = g_screenFor.load(std::memory_order_relaxed);
+        if (e < 0 || player != 1)
+            return player;
+        for (const Range& r : ScreenCode)
+            if (lr >= r.begin && lr < r.end)
+                return uint32_t(2 + e);
+        return player;
+    }
 
     void Put32(uint8_t* p, uint32_t v)
     {
@@ -301,6 +331,22 @@ namespace
         }
         fprintf(stderr, "[players] Player %d's %s in (hero %08X, handle %08X, controller %d)\n", e + 3, x.name.c_str(),
             x.hero, x.handle, x.pad + 1);
+    }
+
+    // By Player 1: its place and facing.
+    // Next to Player 1: its place and facing.
+    void SpawnByPlayerOne(PPCContext& ctx, int e)
+    {
+        static uint32_t where[2] = {};
+        if (where[e] == 0)
+            where[e] = PhysicalAlloc(32, 16, 0xA0000000u);
+        PPCContext f = ctx;
+        f.r3.u64 = game::PlayersSystem;
+        f.r4.u64 = 0;
+        CallGuest(f, game::PlayersHeroOf);
+        for (uint32_t o = 0; o < 24; o += 4)
+            g_memory.Write<uint32_t>(where[e] + o, f.r3.u32 != 0 ? W(f.r3.u32 + 0x28 + o) : 0u);
+        Spawn(ctx, e, f.r3.u32 != 0 ? where[e] : 0, f.r3.u32 != 0 ? where[e] + 12 : 0);
     }
 
     bool Playing(int e) { return g_extra[e].handle != 0; }
@@ -765,6 +811,13 @@ namespace
                     g_extra[e].joinedAt = g_extra[e].askAt = now;
                     fprintf(
                         stderr, "[players] controller %d joins as Player %d: waiting for a figure\n", pad + 1, e + 3);
+                    // The game's own portal screen asks for their figure.
+                    g_screenFor.store(e, std::memory_order_relaxed);
+                    PPCContext q = ctx;
+                    q.r3.u64 = mm;
+                    q.r4.u64 = 0;
+                    q.r5.u64 = 1;
+                    CallGuest(q, game::PlayersMagicMomentAsk);
                 }
             }
             for (int e = 0; e < 2; e++)
@@ -772,40 +825,57 @@ namespace
                 Extra& x = g_extra[e];
                 if (x.pad != pad || x.entry != 0)
                     continue;
-                if ((pressed & Button::B) != 0)
+                if (g_screenFor.load(std::memory_order_relaxed) == e)
+                {
+                    // Their portal screen's "Unjoin Game" (X), or B: it listens to Player 2's controller.
+                    if ((pressed & (Button::X | Button::B)) != 0 && mm != 0 && W(mm + 0x20) == 5)
+                    {
+                        PPCContext u = ctx;
+                        u.r3.u64 = mm;
+                        CallGuest(u, game::ScreenUnjoin);
+                        // It keeps the player who left (+0x21C) to ask them back next: Player 2 here, still playing.
+                        if (W(mm + 0x21C) == 1)
+                            g_memory.Write<uint32_t>(mm + 0x21C, ~0u);
+                    }
+                }
+                else if ((pressed & Button::B) != 0)
                     Quit(ctx, e, "B before a figure");
                 else if ((pressed & Button::A) != 0 && now >= x.askAt)
                     x.askAt = now + 0.3; // long enough for the Toy Box to see the prompt go and come back
             }
         }
-        if (g_portalStatus != 0 && inLevel && story && JoinWaiting() && Settled(now, g_tagChangedAt))
+        // The portal screen for Player 3 or 4 is over: without a figure, the join is.
+        static bool screenOpen = false;
+        if (const int e = g_screenFor.load(std::memory_order_relaxed); e >= 0 && !idle)
+            screenOpen = true;
+        else if (e >= 0 && screenOpen)
+        {
+            screenOpen = false;
+            g_screenFor.store(-1, std::memory_order_relaxed);
+            if (g_extra[e].pad >= 0 && g_extra[e].entry == 0)
+                Quit(ctx, e, "portal screen closed");
+        }
+        if (g_portalStatus != 0 && inLevel && story && JoinWaiting() &&
+            g_screenFor.load(std::memory_order_relaxed) < 0 && Settled(now, g_tagChangedAt))
             Claim(ctx, g_portalStatus);
         for (int e = 0; e < 2; e++)
         {
             Extra& x = g_extra[e];
-            if (x.pad >= 0 && x.entry == 0 && now - x.joinedAt > JoinWait)
+            if (x.pad >= 0 && x.entry == 0 && now - x.joinedAt > JoinWait &&
+                g_screenFor.load(std::memory_order_relaxed) != e)
                 Quit(ctx, e, "no figure");
             if (!x.spawnDue || !inLevel || !story)
                 continue;
             x.spawnDue = false;
-            // By Player 1: its place and facing.
-            static uint32_t where[2] = {};
-            if (where[e] == 0)
-                where[e] = PhysicalAlloc(32, 16, 0xA0000000u);
-            PPCContext f = ctx;
-            f.r3.u64 = game::PlayersSystem;
-            f.r4.u64 = 0;
-            CallGuest(f, game::PlayersHeroOf);
-            for (uint32_t o = 0; o < 24; o += 4)
-                g_memory.Write<uint32_t>(where[e] + o, f.r3.u32 != 0 ? W(f.r3.u32 + 0x28 + o) : 0u);
-            Spawn(ctx, e, f.r3.u32 != 0 ? where[e] : 0, f.r3.u32 != 0 ? where[e] + 12 : 0);
+            SpawnByPlayerOne(ctx, e);
         }
         if (inLevel && idle && story)
             HoldNear(ctx);
         ShowPanels(ctx, inLevel && story, inLevel && idle && story, seat0, seat1);
         int waiting = 0;
         for (int e = 1; e >= 0; e--)
-            if (g_extra[e].pad >= 0 && g_extra[e].entry == 0 && now >= g_extra[e].askAt && inLevel && story)
+            if (g_extra[e].pad >= 0 && g_extra[e].entry == 0 && now >= g_extra[e].askAt && inLevel && story &&
+                g_screenFor.load(std::memory_order_relaxed) < 0)
                 waiting = e + 3;
         g_waitingPlayer.store(waiting, std::memory_order_relaxed);
         Seat(seat0, seat1);
@@ -826,6 +896,7 @@ PPC_FUNC(GAME_HOOK(Players_Poll))
 PPC_FUNC_IMPL(GAME_IMP(Players_Pad));
 PPC_FUNC(GAME_HOOK(Players_Pad))
 {
+    ctx.r4.u64 = ScreenPlayer(ctx.r4.u32, uint32_t(ctx.lr));
     const int e = ExtraOfPlayer(ctx.r4.u32);
     if (e >= 0 && g_extra[e].pad >= 0)
     {
@@ -930,7 +1001,14 @@ PPC_FUNC_IMPL(GAME_IMP(Players_MenuSeat));
 PPC_FUNC(GAME_HOOK(Players_MenuSeat))
 {
     const uint32_t code = ctx.r3.u32;
+    const uint32_t lr = uint32_t(ctx.lr);
     GAME_IMP(Players_MenuSeat)(ctx, base);
+    // The portal screen's "Unjoin Game" pressed: run for Player 3 or 4, the screen is theirs, not Player 2's.
+    if (const int e = g_screenFor.load(std::memory_order_relaxed); e >= 0 && lr == game::ScreenUnjoinPress)
+    {
+        ctx.r3.u64 = code == uint32_t(g_extra[e].pad + 1) ? 1u : ctx.r3.u32 == 1 ? ~0u : ctx.r3.u32;
+        return;
+    }
     if ((code == 1 || code == MenuSeatCode) && g_menuOwner >= 0 && Playing(g_menuOwner))
         ctx.r3.u64 = uint32_t(2 + g_menuOwner);
 }
@@ -1184,6 +1262,7 @@ PPC_FUNC(GAME_HOOK(Players_StoreHandle))
 PPC_FUNC_IMPL(GAME_IMP(Players_SetCharacter));
 PPC_FUNC(GAME_HOOK(Players_SetCharacter))
 {
+    ctx.r5.u64 = ScreenPlayer(ctx.r5.u32, uint32_t(ctx.lr));
     if (sfplayers::FourPlayers() && !g_dropping && uint32_t(ctx.lr) == game::PlayersTransitionDrop && ctx.r5.u32 == 1)
     {
         PPCContext saved = ctx;
@@ -1194,8 +1273,45 @@ PPC_FUNC(GAME_HOOK(Players_SetCharacter))
                 g_extra[e].spawnDue = false;
             }
     }
+    if (sfplayers::FourPlayers() && !g_dropping && (ctx.r5.u32 == 2 || ctx.r5.u32 == 3))
+    {
+        // The portal screen brings Player 3 or 4 in: the game's own set-character takes players 0 and 1 only.
+        const int e = int(ctx.r5.u32) - 2;
+        Extra& x = g_extra[e];
+        const std::string name = ctx.r4.u32 != 0 ? GuestString(ctx.r4.u32, 63) : std::string();
+        if (Playing(e))
+            Drop(ctx, e);
+        if (!name.empty() && x.pad >= 0 && g_portalStatus != 0)
+        {
+            const uint32_t list = W(g_portalStatus + 0xC), n = W(list + 8), items = W(list + 0x14);
+            for (uint32_t i = 0; i < n && x.entry == 0; i++)
+            {
+                const uint32_t it = W(items + 4 * i);
+                if (it != 0 && W(it + 0x14) == ctx.r5.u32)
+                {
+                    x.entry = it;
+                    x.name = GuestString(W(it + 8), 63);
+                    x.shown = SwapperShown(it);
+                }
+            }
+            if (x.entry != 0)
+                SpawnByPlayerOne(ctx, e);
+        }
+        return;
+    }
     GAME_IMP(Players_SetCharacter)(ctx, base);
 }
+
+// The portal screen's calls that pass its player on: Player 2's index becomes Player 3's or 4's while it runs for them.
+#define SF_SCREEN_CALL(name, reg)                                                                                      \
+    PPC_FUNC_IMPL(GAME_IMP(name));                                                                                     \
+    PPC_FUNC(GAME_HOOK(name))                                                                                          \
+    {                                                                                                                  \
+        ctx.reg.u64 = ScreenPlayer(ctx.reg.u32, uint32_t(ctx.lr));                                                     \
+        GAME_IMP(name)(ctx, base);                                                                                     \
+    }
+// The portal screen run for Player 3 or 4 asks for their hero.
+SF_SCREEN_CALL(Players_HeroOf, r4)
 
 // A level starts: after Players 1 and 2, Players 3 and 4 spawn at the level's start.
 PPC_FUNC_IMPL(GAME_IMP(Players_LevelStart));
@@ -1302,6 +1418,7 @@ PPC_FUNC(GAME_HOOK(Players_TagRemove))
 PPC_FUNC_IMPL(GAME_IMP(Players_ToyRoom));
 PPC_FUNC(GAME_HOOK(Players_ToyRoom))
 {
+    ctx.r4.u64 = ScreenPlayer(ctx.r4.u32, uint32_t(ctx.lr));
     const Hidden h = sfplayers::FourPlayers() ? Hide(ctx.r3.u32, true) : Hidden{};
     GAME_IMP(Players_ToyRoom)(ctx, base);
     Restore(h);
@@ -1532,4 +1649,70 @@ PPC_FUNC(GAME_HOOK(Players_HeroHeap))
         return;
     }
     GAME_IMP(Players_HeroHeap)(ctx, base);
+}
+
+SF_SCREEN_CALL(Screen_Call1, r4)
+SF_SCREEN_CALL(Screen_Call2, r4)
+SF_SCREEN_CALL(Screen_Call3, r4)
+SF_SCREEN_CALL(Screen_Call4, r4)
+SF_SCREEN_CALL(Screen_Call5, r4)
+SF_SCREEN_CALL(Screen_Call6, r4)
+SF_SCREEN_CALL(Screen_Call8, r4)
+SF_SCREEN_CALL(Screen_Call9, r4)
+SF_SCREEN_CALL(Screen_Call10, r4)
+SF_SCREEN_CALL(Screen_Call11, r4)
+SF_SCREEN_CALL(Screen_Join, r4)
+SF_SCREEN_CALL(Screen_Unjoin, r4)
+SF_SCREEN_CALL(Screen_Text, r7)
+SF_SCREEN_CALL(Screen_Call12, r6)
+SF_SCREEN_CALL(Screen_Call13, r4)
+
+// The portal screen's "Player N" label (players 1 and 2 only: the first player's seat or not): Player 3's or 4's.
+PPC_FUNC_IMPL(GAME_IMP(Screen_PlayerLabel));
+PPC_FUNC(GAME_HOOK(Screen_PlayerLabel))
+{
+    const uint32_t player = ScreenPlayer(ctx.r5.u32, uint32_t(ctx.lr));
+    const uint32_t out = ctx.r3.u32;
+    PPCContext keep = ctx;
+    GAME_IMP(Screen_PlayerLabel)(ctx, base);
+    if (player == keep.r5.u32 || player < 2)
+        return;
+    static uint32_t text = 0;
+    if (text == 0)
+        text = PhysicalAlloc(0x80, 16, 0xA0000000u);
+    PPCContext t = keep;
+    CallGuest(t, game::GameText);
+    uint32_t format = W(t.r3.u32 + 0x44);
+    if (format < 0x80000000u || format >= 0xA0000000u)
+        format &= ~1u;
+    t = keep;
+    t.r3.u64 = text;
+    t.r4.u64 = format;
+    t.r5.u64 = player + 1;
+    CallGuest(t, game::TextFormat);
+    t = keep;
+    t.r3.u64 = out;
+    t.r4.u64 = W(text + 8);
+    CallGuest(t, game::StringAssign);
+    t = keep;
+    t.r3.u64 = text;
+    CallGuest(t, game::TextFree);
+}
+
+// A player's portal entry and counters, asked by the portal screen or by a HUD copy opening for Player 3 or 4.
+PPC_FUNC_IMPL(GAME_IMP(Screen_Call7));
+PPC_FUNC(GAME_HOOK(Screen_Call7))
+{
+    ctx.r4.u64 = ScreenPlayer(ctx.r4.u32, uint32_t(ctx.lr));
+    if (const int e = t_hudFor >= 0 ? ExtraOfPlayer(ctx.r4.u32) : -1; e >= 0)
+        ctx.r4.u64 = uint32_t(2 + e);
+    GAME_IMP(Screen_Call7)(ctx, base);
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_StatGet));
+PPC_FUNC(GAME_HOOK(Players_StatGet))
+{
+    if (const int e = t_hudFor >= 0 ? ExtraOfPlayer(ctx.r5.u32) : -1; e >= 0)
+        ctx.r5.u64 = uint32_t(2 + e);
+    GAME_IMP(Players_StatGet)(ctx, base);
 }

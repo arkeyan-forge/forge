@@ -38,7 +38,8 @@ namespace
         }
         lastState = state;
         lastPlayer = player;
-        const Prompt prompt = ClassifySwapForce(state, player);
+        const Prompt prompt =
+            ClassifySwapForce(state, sfplayers::FourPlayers() ? sfplayers::ScreenPlayer(player) : player);
         // The game asks Players 1 and 2 only; a joining Player 3 or 4 is asked here, as SSA's game asks them.
         if (const int waiting = sfplayers::FourPlayers() ? sfplayers::WaitingPlayer() : 0;
             prompt.kind == Kind::None && waiting != 0)

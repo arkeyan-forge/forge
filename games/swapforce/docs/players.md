@@ -1,6 +1,6 @@
 # Players 3 and 4 in Swap Force
 
-> **Purpose:** how Swap Force gets two more local players, what works and what is left · **Status:** current (2026-12-22) · **Tags:** [Alchemy] [SwapForce] [V] [?]
+> **Purpose:** how Swap Force gets two more local players, what works and what is left · **Status:** current (2026-12-23) · **Tags:** [Alchemy] [SwapForce] [V] [?]
 
 Code: [`games/swapforce/extra_players.cpp`](../extra_players.cpp) (the hooks and the per-frame step),
 [`games/swapforce/extra_players.h`](../extra_players.h) (the rules, checked by `SFPlayersTest`), addresses in
@@ -13,11 +13,12 @@ The SSA side: [../../../docs/engines/lux/players.md](../../../docs/engines/lux/p
 only, or tested with a call made by hand.
 
 ## What the player gets
-- A third or fourth controller presses A while Players 1 and 2 play: the Toy Box opens on that player's seat, driven
-  by their controller, and the panel says "Place a Skylander on the portal"; the figure put on comes in as theirs, by
-  Player 1 [V] (2026-12-22, Player 3's Whirlwind put through the Toy Box). Closed without a figure, A asks again. B, or no figure within 60 s,
-  cancels the join; lifting the figure drops the player; they can join again [V]. Swappers are allowed, with their panel showing the swapper's name [V] (2026-12-22: Players 1
-  to 3 on swappers, Player 4 on a figure, all through the Toy Box).
+- A third or fourth controller presses A while Players 1 and 2 play: the game's own portal screen opens for that
+  player, "Player 3: PLEASE PLACE YOUR SKYLANDER on the PORTAL OF POWER" (or 4), the Toy Box opens on their seat,
+  driven by their controller; the figure put on gets the game's arrival (its name and intro) and comes in by Player 1
+  [V] (2026-12-23: Jade Fire Bomb for Player 3, Trap Rise for Player 4). Their X ("Unjoin Game") or B on that screen
+  cancels the join, and they can join again [V]; Player 2's X does not close it [V]. Lifting the figure drops the
+  player [V]. Swappers are allowed, with their panel showing the swapper's name [V].
 - Each player's own Skylander loads, plays and is written back to its figure: its experience and gold load into the
   player's own counters, and the figure is saved as Players 1 and 2's are [V] (the portal writes slot 2).
 - A level change drops Players 3 and 4 with the others and spawns them again at the next level's start [V].
@@ -43,10 +44,20 @@ only, or tested with a call made by hand.
 ## How it works
 The game knows two players: its player system (`0x83209B18`) keeps two hero handles (+0x94, +0x98), and most per-player
 code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
-- **Join and spawn.** The step (after the controller manager's poll, `sub_8251FCC8`) reads every controller. While a
-  join waits, the adapter's portal prompt asks for that player (`sfplayers::WaitingPlayer`), so the Toy Box opens on
-  their seat as for the game's own prompt. A join takes the next new portal entry (its owner set to 2 or 3), loads the character into a character manager slot of the
-  player's own, and spawns it through the game's spawn (`sub_829B6D88`) at the origin, then activates it
+- **Portal screen.** The game's CMagicMoment (`0x83131BE0`) is asked for a player through `sub_829B8970` (mm, reason,
+  player), which sets the player (+0x148) and starts its states. It keeps per-player arrays of two (positions at
+  +0xB8, facings at +0xD0, bytes at +0x15, words at +0x38...): asked for player 2, it wrote over its reason, an event
+  handle and a pointer, and crashed. So it is asked for Player 2's index (1), and while it runs for Player 3 or 4
+  (`ScreenFor`), its functions' calls that pass that player on (`ScreenCode`, the return address in one of its
+  functions) get 2 or 3: the portal and player lookups, the join manager (which refuses 2 and 3, so Player 2's seat is
+  not touched), set-character (ours: the claimed entry spawned as below) and the hero lookup. Its "Player N" label
+  (`sub_82B07BE8`, "Player 1" or "Player 2" only) is written again with the localized "Player %d". Its "Unjoin Game"
+  listens to Player 2's controller: the step runs it (`sub_829C8AE0`) on Player 3 or 4's X or B, the press from
+  Player 2's controller is turned away, and the player it keeps to ask back next (+0x21C, Player 2's index) is
+  cleared. The adapter reports the screen's prompt as Player 3's or 4's (`sfplayers::ScreenPlayer`).
+- **Join and spawn.** The step (after the controller manager's poll, `sub_8251FCC8`) reads every controller. A join
+  opens the portal screen (above); the figure's entry comes with its owner set to 2 or 3, loads the character into a
+  character manager slot of the player's own, and spawns it through the game's spawn (`sub_829B6D88`) at the origin, then activates it
   (`sub_82A755D0`), places it at Player 1's spot through the hero's position setter (vtable +0x78) and ends the
   placement (`sub_82A83278`). Spawning at Player 1's spot directly, or placing it with rotation (+0x7C), left the hero
   undrawn. That setter also writes the position over the hero's rotation (+0x34, its copy at +0x58): a swapper kept it
@@ -88,7 +99,9 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   (CJuiceBehaviorPlayerHud*) keeps its player at +8 and finds its hero through the player lookups, which answer for 2
   and 3; at its start it keeps that player only when it is 0 or 1. So while a copy opens or runs
   (`Players_HudElement`, a placeable's frame), the copied player stands for Player 3 or 4, and +8 is set to 2 or 3
-  after: the portrait and element icons, set at the start from the hero, are theirs. The join prompt (+0x18 its seat)
+  after: the portrait and element icons, set at the start from the hero, are theirs. The project's load event comes
+  inside the open: the name (from the player's portal entry, `sub_82A90E80`) and the counters (`sub_8298D410`) asked
+  then for the copied player answer for Player 3 or 4. The join prompt (+0x18 its seat)
   closes its project while two players play and joins its seat on a press; its "seat taken" flag (+0x20) is set on
   the copies, which loop its blink (+0xC) instead. Each copy's root placeable is moved 495 units up, to the top of
   the screen (and Player 3's prompt 903 to the left), and hidden with the HUD (its `_hidden` bit); a changed
@@ -100,8 +113,6 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
 
 ## Not done
 - **The camera** frames Players 1 and 2 only; the leash keeps Players 3 and 4 close instead.
-- **The portal screen** (the game's Magic Moment) is not shown for Players 3 and 4: the Toy Box asks for their figure
-  and their Skylander appears without the game's arrival.
 - **The link line** joins Players 1 and 2 only.
 - Not checked: a Skylander knocked out (the damage path was not reached; setting health to 0 does not knock a hero
   out), the rest of the first level past its first area, carried items, difficulty, a real Battle Mode or Swap Zone

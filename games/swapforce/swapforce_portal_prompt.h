@@ -13,14 +13,14 @@
 //   for that player's next one), 16 Error (a portal error screen: too many toys...);
 // - +0xE8 the reason (EMagicMomentReason): 0 ToyRemoved, 1 TooManyCharacterToys, 2 TooManyItemToys, 3 InvalidToy,
 //   4 ErrorOnToy, 5 PlayerDeath, 6 FirstTime, 7 MapStart...;
-// - +0x148 the player asked: 0 player 1, 1 player 2, -1 none.
+// - +0x148 the player asked: 0 player 1, 1 player 2, -1 none (2 and 3: Players 3 and 4, extra_players.cpp's mapping).
 namespace portalprompt
 {
     constexpr uint32_t SwapForceMagicMomentInstance = 0x83131BE0;
     constexpr uint32_t SwapForceStateOffset = 0x20, SwapForceReasonOffset = 0xE8, SwapForcePlayerOffset = 0x148;
     constexpr uint32_t SwapForceStateIdle = 5, SwapForceStateDead = 13, SwapForceStateError = 16;
 
-    // The prompt for a CMagicMoment state and player index (0, 1; anything else is nobody): Idle and Dead ask that
+    // The prompt for a CMagicMoment state and player index (0 to 3; anything else is nobody): Idle and Dead ask that
     // player for a Skylander; Error is a "too many" screen, not a request.
     Prompt ClassifySwapForce(uint32_t state, uint32_t player);
     // True while the game brings a figure in or takes one out (the Toy Box holds a new swap meanwhile): Activating,

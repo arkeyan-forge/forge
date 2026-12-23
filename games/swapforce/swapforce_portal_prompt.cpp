@@ -6,7 +6,7 @@ namespace portalprompt
     {
         if (state == SwapForceStateError)
             return { Kind::TooMany, 0 };
-        if ((state == SwapForceStateIdle || state == SwapForceStateDead) && player < 2)
+        if ((state == SwapForceStateIdle || state == SwapForceStateDead) && player < 4)
             return { Kind::Player, int(player) + 1, state == SwapForceStateDead };
         return {};
     }

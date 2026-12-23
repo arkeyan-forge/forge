@@ -14,6 +14,9 @@ namespace sfplayers
     // The player (3 or 4) whose join waits for a figure, 0: none. Main thread: the adapter's portal prompt asks for it,
     // so the Toy Box opens on that player's seat for their controller.
     int WaitingPlayer();
+    // The player the portal screen asks (its +0x148): Player 2's index stands for Player 3's or 4's while the screen
+    // runs for them.
+    uint32_t ScreenPlayer(uint32_t player);
 
     // The character manager keeps two players' characters: a hero slot and a sub for each swapper half, each with a
     // heap of its own named by an id (Player 1's hero 0x44, halves 0x46 0x47 ...). Players 3 and 4's characters

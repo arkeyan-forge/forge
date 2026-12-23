@@ -841,6 +841,8 @@ int main()
               !ClassifySwapForce(5, 0).defeated); // Idle is not a death
         CHECK(
             !(ClassifySwapForce(13, 0) == ClassifySwapForce(5, 0))); // so a death after an Idle prompt is a new episode
+        CHECK(ClassifySwapForce(5, 2) == (Prompt{ Kind::Player, 3 })); // a fourth-player build's Player 3
+        CHECK(ClassifySwapForce(5, 4) == Prompt{});
         CHECK(ClassifySwapForce(5, ~0u) == Prompt{}); // nobody asked
         CHECK(ClassifySwapForce(7, 0) == Prompt{}); // IdleOutro: a figure came
         CHECK(ClassifySwapForce(16, ~0u).kind == Kind::TooMany); // Error: a "too many" screen
