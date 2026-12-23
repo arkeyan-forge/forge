@@ -18,6 +18,9 @@ F3 switches are locked ("Set by the host").
 
 The figure keeps the gold it really has (a purchase took none of it), and an upgrade bought for free stays bought.
 
+A cheat on, or "Complete this save", makes the rest of the session Casual in RecompLauncher
+([../xbox360/xam.md](../xbox360/xam.md#recomplauncher)).
+
 ## Complete this save (the 100% save)
 
 Unlike the cheats, a one-shot action that changes the save for good: the F3 menu's **Complete this save** (Extras, under

@@ -7,6 +7,7 @@
 #include "game_hooks.h"
 #include "host/audio.h"
 #include "host/cheats.h"
+#include "host/recomp_achievements.h"
 #include "host/collection/datadir.h"
 #include "host/debug_screen.h"
 #include "host/env.h"
@@ -286,6 +287,8 @@ bool gamemenu::SetCheat(uint32_t cheat, bool on)
         return false;
     g_values.cheats = on ? g_values.cheats | cheat : g_values.cheats & ~cheat;
     cheats::Set(g_values.cheats);
+    if (on)
+        recompachievements::Casual("cheats");
     Logged("cheats", cheats::Format(g_values.cheats));
     return Save("", "cheats", cheats::Format(g_values.cheats));
 }

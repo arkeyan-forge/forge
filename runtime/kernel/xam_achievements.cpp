@@ -10,6 +10,7 @@
 #include "host/collection/achievements.h"
 #include "host/collection/progress.h"
 #include "host/complete_save.h"
+#include "host/recomp_achievements.h"
 #include "host/toybox.h"
 #include "language.h"
 #include "netplay/session_runtime.h"
@@ -229,6 +230,14 @@ void LoadAchievements(const std::vector<uint8_t>& xex)
     }
     fprintf(stderr, "[achievement] %zu achievements, %u unlocked (gamerscore %u of %u)\n", g_list.items.size(),
         unlocked, score, g_list.TotalGamerscore());
+
+    std::vector<recompachievements::Achievement> list;
+    std::vector<uint32_t> earlier;
+    for (const achievements::Info& info : g_list.items)
+        list.push_back({ info.id, info.name, info.unlockedDescription, info.gamerscore });
+    for (const progress::Unlock& unlock : g_unlocks)
+        earlier.push_back(unlock.id);
+    recompachievements::Start(list, earlier);
 }
 
 // XMsgStartIORequest(app, message, XOVERLAPPED*, buffer, buffer size). Requests to the music player go through the
@@ -284,7 +293,8 @@ PPC_FUNC(__imp__XMsgStartIORequest)
             g_unlocks = progress::ReadUnlocks(g_folder);
         fprintf(stderr, "[achievement] user %u unlocked achievement %u%s%s%s\n", user, id, info != nullptr ? " (" : "",
             info != nullptr ? info->name.c_str() : "", info != nullptr ? ")" : "");
-        if (added && info != nullptr)
+        recompachievements::Unlocked(id);
+        if (added && info != nullptr && !recompachievements::LauncherShowsToast())
             Announce(*info);
     }
     ctx.r3.u64 = FinishXamCall(overlapped, ErrorSuccess, 0, ctx.r13.u32);

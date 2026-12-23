@@ -4,8 +4,10 @@
 // which keeps the slot's achievements off.
 #include "complete_save.h"
 #include "game_hooks.h"
+#include "gpu/gpu.h"
 #include "host/complete_save.h"
 #include "host/env.h"
+#include "host/recomp_achievements.h"
 #include "memory.h"
 #include <cstdio>
 #include <string_view>
@@ -95,8 +97,13 @@ PPC_FUNC(GAME_HOOK(SaveSlot_Write))
 PPC_FUNC_IMPL(GAME_IMP(SaveSlot_Read));
 PPC_FUNC(GAME_HOOK(SaveSlot_Read))
 {
+    // The request's third word is how much of the save to read: 0 when only the slot's header is (the slots' menu, and
+    // after every autosave).
+    const bool whole = g_memory.Read<uint32_t>(ctx.r4.u32 + 8) != 0;
     completesave::SlotScope scope(completesave::Scope::Load);
     GAME_IMP(SaveSlot_Read)(ctx, base);
+    if (whole && uint8_t(ctx.r3.u32) != 0)
+        recompachievements::SaveLoaded(gpu::FramesPresented());
 }
 #endif
 #else

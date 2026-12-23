@@ -5,6 +5,7 @@
 // always does. Unlike the cheats it changes the save for good, so that slot earns no achievement any more: the slot's
 // folder holds MarkFile, which follows the slot from save to save and goes when a new game starts in it. Header only, so
 // the kernel, the engines, the F3 menu and the test share one state without another source file.
+#include "host/recomp_achievements.h"
 #include <atomic>
 #include <filesystem>
 #include <fstream>
@@ -41,7 +42,11 @@ namespace completesave
     inline bool TakeRequest() { return detail::g_requested.exchange(false); }
 
     // The engine completed the slot in memory: the slot's next save carries the mark.
-    inline void Completed() { detail::g_unmarked.store(true); }
+    inline void Completed()
+    {
+        detail::g_unmarked.store(true);
+        recompachievements::Casual("complete_save");
+    }
 
     // The engine's slot load or save, around the game's own call (the kernel reads it on the same thread).
     struct SlotScope

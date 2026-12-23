@@ -22,6 +22,7 @@
 #include "host/player_devices.h"
 #include "host/portable.h"
 #include "host/portal.h"
+#include "host/recomp_achievements.h"
 #include "host/sdl_hints.h"
 #include "host/settings.h"
 #include "host/xex_title.h"
@@ -773,6 +774,7 @@ int main(int argc, char** argv)
                 savebackup::SetGameRunning(false);
                 progress::EndSession();
                 netplay::Finish();
+                recompachievements::Finish();
                 std::_Exit(0);
             }
             SDL_Delay(16);
@@ -813,6 +815,7 @@ int main(int argc, char** argv)
                 progress::EndSession();
                 texpack::LogUse("at exit"); // _Exit skips atexit handlers
                 netplay::Finish();
+                recompachievements::Finish();
                 PortalShutdown();
                 std::_Exit(0);
             }
@@ -1031,6 +1034,7 @@ int main(int argc, char** argv)
     progress::EndSession();
     texpack::LogUse("at exit");
     netplay::Finish();
+    recompachievements::Finish();
     PortalShutdown();
     std::_Exit(0);
 }

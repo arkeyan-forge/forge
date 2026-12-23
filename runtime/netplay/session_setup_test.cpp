@@ -1,5 +1,6 @@
 #include "host/settings.h"
 #include "host/game_options.h"
+#include "host/recomp_achievements.h"
 #include "host/profiles.h"
 #include "netplay/session_end.h"
 #include "netplay/session_settings.h"
@@ -102,6 +103,7 @@ int main()
     gameoptions::Apply(adapter, fixed, true);
     Check(fixed.fpsLimit == 60 && !fixed.nightmareFromStart && !fixed.skipIntroMovies,
         "game options preserve session FPS and disable cheats");
+    Check(recompachievements::g_casual == nullptr, "the host plays on their own save: the session stays Ranked");
     Check(!GetEnvVar("ARKEYAN_LEVEL") && !GetEnvVar("SKY_LEVEL") && !GetEnvVar("SSA_LEVEL"),
         "guest-changing debug switches and their legacy aliases are removed");
     // Pads, scripted or not, reach the game through the exchanged inputs: both games see them at the same frame.

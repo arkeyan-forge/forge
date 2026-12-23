@@ -122,6 +122,7 @@ set(ARKEYAN_RUNTIME_SOURCES
     kernel/threads.cpp
     kernel/video.cpp
     kernel/xam.cpp
+    host/recomp_achievements.cpp
     kernel/xam_achievements.cpp
     kernel/xam_content.cpp
     kernel/xam_notify.cpp
@@ -1016,6 +1017,17 @@ if(WIN32)
     target_link_libraries(ArkeyanToyboxLinkTest PRIVATE ws2_32)
 endif()
 
+# RecompLauncher's channel (host/recomp_achievements.h): unlocks, saves loaded, Casual, a connection lost, against a small
+# launcher of the test (a pipe or a socket path, and 127.0.0.1): ./ArkeyanRecompAchievementsTest
+add_executable(ArkeyanRecompAchievementsTest host/recomp_achievements_test.cpp host/recomp_achievements.cpp
+    host/toybox_socket.cpp)
+target_include_directories(ArkeyanRecompAchievementsTest PRIVATE .)
+target_link_libraries(ArkeyanRecompAchievementsTest PRIVATE ArkeyanArtReader)
+if(WIN32)
+    target_link_libraries(ArkeyanRecompAchievementsTest PRIVATE ws2_32)
+endif()
+arkeyan_add_tests(ArkeyanRecompAchievementsTest)
+
 # A real portal's toys read and written while no game runs, against the emulated portal (no game data needed): ./ArkeyanPortalToysTest
 add_executable(ArkeyanPortalToysTest host/portal_toys.cpp host/portal_toys_test.cpp host/portal_emulated.cpp host/portal_identity.cpp host/figures/figure_data.cpp)
 target_include_directories(ArkeyanPortalToysTest PRIVATE .)
@@ -1275,7 +1287,7 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Windows")
     target_link_libraries(ArkeyanProgressTest PRIVATE ArkeyanHostFiles ArkeyanXenonUtils fmt::fmt SDL3::SDL3-static)
 
     add_executable(ArkeyanAchievementsKernelTest EXCLUDE_FROM_ALL kernel/xam_achievements_test.cpp kernel/xam_achievements.cpp kernel/objects.cpp host/pause.cpp
-        kernel/overlapped.cpp memory.cpp host/collection/achievements.cpp)
+        host/recomp_achievements.cpp host/toybox_socket.cpp kernel/overlapped.cpp memory.cpp host/collection/achievements.cpp)
     target_include_directories(ArkeyanAchievementsKernelTest PRIVATE .)
     target_include_directories(ArkeyanAchievementsKernelTest SYSTEM PRIVATE ${ARKEYAN_PPC_DIR} ${ARKEYAN_XENON_UTILS}) # as ArkeyanRuntime's
     arkeyan_tidy_standin(ArkeyanAchievementsKernelTest)
@@ -1329,7 +1341,7 @@ if(ARKEYAN_UWP)
     target_link_options(ArkeyanRuntime PRIVATE -municode)
     # Shared files that include SDL's headers (see ARKEYAN_UWP_DESKTOP_FAMILY in the root CMakeLists.txt).
     set_source_files_properties(host/display.cpp host/portal.cpp host/portal_emulated.cpp kernel/xam_content.cpp
-        host/settings.cpp host/uwp/settings_uwp.cpp host/uwp/settings_file.cpp host/game_options.cpp host/gamemenu_debug.cpp host/toybox.cpp host/toybox/draw.cpp host/touch.cpp host/toybox/menu.cpp host/toybox/model.cpp host/toybox/trap_villain.cpp host/uwp/gamemenu_uwp.cpp
+        host/recomp_achievements.cpp host/settings.cpp host/uwp/settings_uwp.cpp host/uwp/settings_file.cpp host/game_options.cpp host/gamemenu_debug.cpp host/toybox.cpp host/toybox/draw.cpp host/touch.cpp host/toybox/menu.cpp host/toybox/model.cpp host/toybox/trap_villain.cpp host/uwp/gamemenu_uwp.cpp
         host/art/game_art.cpp host/art/game_text.cpp
         host/collection/catalogue.cpp host/collection/collection.cpp host/collection/icons.cpp
         PROPERTIES COMPILE_OPTIONS "${ARKEYAN_UWP_DESKTOP_FAMILY}")

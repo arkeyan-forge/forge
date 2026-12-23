@@ -12,6 +12,7 @@
 #include "host/toybox/swap_halves.h"
 #include "host/toybox/trap_villain.h"
 #include "host/toybox/version_game.h"
+#include "host/recomp_achievements.h"
 #include "host/portal.h"
 #include "host/portal_backend.h"
 #include "language.h"
@@ -23,6 +24,7 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <tuple>
 #include "../env.h"
 
 using namespace collection;
@@ -39,6 +41,36 @@ namespace toybox
         using sheet::Action;
 
         std::string FileName(const std::string& path) { return path.substr(path.find_last_of("/\\") + 1); }
+
+        // What the player's edits of a figure must not change in a Ranked session: level and experience, gold, hero points,
+        // challenges and upgrades. Its name and its hat are free.
+        auto Progress(const std::string& path)
+        {
+            Figure figure;
+            Read(path, figure);
+            figures::FigureStats s = figure.stats;
+            if (figures::CrystalStats crystal; figures::IsCrystalType(figure.type))
+            {
+                collection::ReadCrystal(path, crystal);
+                s = {};
+                s.experience = crystal.experience;
+                s.gold = crystal.gold;
+                s.upgrades = crystal.upgrades;
+            }
+            return std::tuple(s.experience, s.giantsExperience, s.swapForceExperience, s.gold, s.upgrades, s.wowPow,
+                s.otherPathUpgrades, s.heroicChallenges, s.heroPoints);
+        }
+
+        // One write of the player's to a figure's file; RecompLauncher hears of it when it changes that progress.
+        template <typename Write>
+        bool EditProgress(const std::string& path, Write write)
+        {
+            const auto before = Progress(path);
+            const bool done = write();
+            if (Progress(path) != before)
+                recompachievements::Casual("figure_edit");
+            return done;
+        }
 
         // A racing trophy's villain rows: one per villain it can capture (Catalogue: racing_villains), none for a
         // damaged one. `index` of a Captured row: its villain's bit (figures::TrophyVillains).
@@ -3242,7 +3274,7 @@ namespace toybox
                     if (slot >= 0)
                         PortalRemoveFigure(slot);
                     std::string error;
-                    bool done = ResetToNew(path, &error);
+                    bool done = EditProgress(path, [&] { return ResetToNew(path, &error); });
                     if (slot >= 0)
                         PortalPlaceFigureAt(path, slot);
                     Reload();
@@ -3593,7 +3625,7 @@ namespace toybox
                     if (slot >= 0)
                         PortalRemoveFigure(slot);
                     std::string error;
-                    bool done = Restore(path, chosen, &error);
+                    bool done = EditProgress(path, [&] { return Restore(path, chosen, &error); });
                     if (slot >= 0)
                         PortalPlaceFigureAt(path, slot);
                     Reload();
@@ -3908,10 +3940,10 @@ namespace toybox
             const Toy* toy = Catalogue::Get().Find(creation.type);
             uint16_t shape = toy != nullptr && !toy->variants.empty() ? toy->variants.front().id : 0;
             FigureData made = figures::CreateCrystal(creation.type, shape, creation.crystal);
-            saved = collection::ReplaceDump(path, made, &error);
+            saved = EditProgress(path, [&] { return collection::ReplaceDump(path, made, &error); });
         }
         else
-            saved = collection::WriteCrystal(path, creation.crystal, &error);
+            saved = EditProgress(path, [&] { return collection::WriteCrystal(path, creation.crystal, &error); });
         if (slot >= 0)
             PortalPlaceFigureAt(path, slot);
         creation.dirty = false;
@@ -3958,9 +3990,9 @@ namespace toybox
         for (const PortalFigureChange& change : back)
             PortalRemoveFigure(change.slot);
         std::string error;
-        bool saved = !stats.dirty || WriteStats(path, stats.stats, &error);
+        bool saved = !stats.dirty || EditProgress(path, [&] { return WriteStats(path, stats.stats, &error); });
         if (saved && stats.bottomDirty && !bottomPath.empty())
-            saved = WriteStats(bottomPath, stats.bottomStats, &error);
+            saved = EditProgress(bottomPath, [&] { return WriteStats(bottomPath, stats.bottomStats, &error); });
         if (back.size() == 1)
             PortalPlaceFigureAt(back[0].path, back[0].slot);
         else if (back.size() == 2)

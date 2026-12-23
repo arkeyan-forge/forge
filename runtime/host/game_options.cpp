@@ -2,6 +2,7 @@
 
 #include "host/cheats.h"
 #include "host/gamemenu.h"
+#include "host/recomp_achievements.h"
 #include "language.h"
 #include "netplay/session_runtime.h"
 #include <SDL3/SDL.h>
@@ -29,6 +30,8 @@ namespace gameoptions
     {
         if (netplay::Online())
         {
+            if (!netplay::Hosting()) // the guest plays on the host's save
+                recompachievements::Casual("online_guest");
             // A scripted test of a session sets ARKEYAN_NETPLAY_TEST=1 on both games, so its switches are the same on both.
             const char* testing = arkeyanenv::Get("ARKEYAN_NETPLAY_TEST");
             const bool test = testing != nullptr && std::string_view(testing) == "1";
@@ -95,6 +98,9 @@ namespace gameoptions
         settings.cheats &= adapter.cheats;
         cheats::Set(settings.cheats);
         if (settings.cheats != 0)
+        {
+            recompachievements::Casual("cheats");
             fprintf(stderr, "[cheats] on: %s (the saves are not changed)\n", cheats::Format(settings.cheats).c_str());
+        }
     }
 }
