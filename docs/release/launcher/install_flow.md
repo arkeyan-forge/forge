@@ -46,7 +46,7 @@ measures, then the run; no UI), `ui/uninstall_page.cpp`.
   files in the data folder, and the older-layout folders of before 0.3.1.
 - **Safe by construction**: targets come only from the environment (the data root, `ARKEYAN_LAUNCHER_DATA`, each game's folder, the figure folder, the settings file,
   the shortcuts, the launcher); absolute, no `..`, never `/`, a folder under it, home or a folder holding it, no link at the top, strictly inside the data
-  folders; checked again when it runs. The figure folder is cleaned by name (`.sky`, `.bin`, `.dmp`, `.lock`, `collection.json`, `backups/`, `trash/`).
+  folders; checked again when it runs. The figure folder is cleaned by name (`.sky`, `.bin`, `.dmp`, `.lock`, `collection.json`, `last_edit`, `backups/`, `trash/`).
   A game running (or an install, or a figure in use) refuses the whole run.
 - **The launcher itself** goes last, by a helper started before the window quits and waiting for its process: macOS moves the `.app` (and `.old`) to `~/.Trash`
   (`/bin/sh`), Windows deletes the `.exe` (hidden PowerShell, `-EncodedCommand`, retries 20 s), Linux deletes the AppImage. Refused for a path that is not that

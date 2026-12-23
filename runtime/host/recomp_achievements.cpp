@@ -3,6 +3,7 @@
 // game's threads only add lines to its queue.
 #include "host/recomp_achievements.h"
 
+#include "host/collection/collection.h"
 #include "host/collection/json.h"
 #include "host/env.h"
 #include "host/toybox_socket.h"
@@ -50,6 +51,7 @@ namespace recompachievements
             bool running = false;
             bool stopping = false;
             bool casualQueued = false;
+            int64_t lastEdit = 0; // collection::LastProgressEdit at the start
             bool quiet = false; // said on the connection in use
         };
         // Never destroyed: the worker may still wait on it when the process ends.
@@ -94,8 +96,13 @@ namespace recompachievements
         // Before every new line and every send, so that `casual` keeps its place among the unlocks.
         void QueueCasual(State& state)
         {
+            if (state.casualQueued)
+                return;
+            // Any program's edit: the launcher's Toy Box window writes the figure's file itself.
+            if (g_casual == nullptr && collection::LastProgressEdit() != state.lastEdit)
+                Casual("figure_edit");
             const char* reason = g_casual.load();
-            if (reason == nullptr || state.casualQueued)
+            if (reason == nullptr)
                 return;
             state.casualQueued = true;
             Json message = Message("casual");
@@ -333,6 +340,7 @@ namespace recompachievements
         for (const uint32_t id : earlier)
             state.lines.push_back(NativeLine(id, true));
         state.stopping = state.casualQueued = state.quiet = false;
+        state.lastEdit = collection::LastProgressEdit();
         state.running = true;
         std::thread(Run, std::string(session)).detach();
     }

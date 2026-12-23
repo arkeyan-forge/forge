@@ -1,6 +1,7 @@
 // Checks the client of RecompLauncher's channel (host/recomp_achievements.h) against a small launcher of this test: a
 // named pipe on Windows, a socket path elsewhere, and 127.0.0.1 with its key on both (Android's). No game data.
 // usage: ArkeyanRecompAchievementsTest
+#include "host/collection/collection.h"
 #include "host/collection/json.h"
 #include "host/complete_save.h"
 #include "host/recomp_achievements.h"
@@ -297,6 +298,44 @@ namespace
         recompachievements::Finish();
     }
 
+    // A figure edited by any program that shares the collection (the launcher's Toy Box window writes the file itself):
+    // its progress makes the session Casual, not its name or its hat, nor what was edited before the start.
+    void FigureEdited()
+    {
+        const std::filesystem::path folder = collection::Folder();
+        std::filesystem::create_directories(folder);
+        const std::string path = collection::Create(16);
+        collection::Figure figure;
+        CHECK(collection::Read(path, figure));
+        figure.stats.gold = 100;
+        CHECK(collection::WriteStats(path, figure.stats));
+
+        recompachievements::g_casual = nullptr;
+        Launcher launcher(true);
+        SetSession(launcher.Session());
+        recompachievements::Start(g_list, {});
+        CHECK(launcher.Accept(3000ms));
+        CheckGreeting(launcher);
+        CHECK(collection::Read(path, figure));
+        figure.stats.giantsHat = 5;
+        CHECK(collection::WriteStats(path, figure.stats) && collection::SetNickname(path, "Ace"));
+        FigureData played = figures::CreateFigure(16);
+        CHECK(collection::Read(path, figure));
+        figure.stats.gold = 300;
+        figures::WriteStats(played, figure.stats);
+        CHECK(collection::WriteRealCopy(path, played)); // the game's own write
+        CHECK(launcher.NextLine(500ms).empty());
+
+        figure.stats.gold = 65000;
+        CHECK(collection::WriteStats(path, figure.stats));
+        recompachievements::Unlocked(7);
+        const Json casual = launcher.Next();
+        CHECK(casual["t"].AsString() == "casual" && casual["reason"].AsString() == "figure_edit");
+        CHECK(IsUnlock(launcher.Next(), 7, false));
+        recompachievements::Finish();
+        std::filesystem::remove_all(folder);
+    }
+
     // No session, or a name that is not a channel's: no connection, and the game never waits.
     void NoSession()
     {
@@ -328,10 +367,20 @@ namespace
 
 int main()
 {
+    const std::string collection =
+        (std::filesystem::temp_directory_path() /
+            ("arkeyan-recomp-collection-" + std::to_string(Clock::now().time_since_epoch().count())))
+            .string();
+#if defined(_WIN32)
+    _putenv_s("ARKEYAN_COLLECTION", collection.c_str());
+#else
+    setenv("ARKEYAN_COLLECTION", collection.c_str(), 1); // NOLINT(concurrency-mt-unsafe)
+#endif
     NoSession();
     Session(false);
     Session(true);
     CasualFromTheStart();
+    FigureEdited();
     printf("%d checks, %d failures\n", g_checks, g_failures);
     puts(g_failures ? "FAIL: RecompLauncher's channel" : "PASS: RecompLauncher's channel");
     return g_failures ? 1 : 0;

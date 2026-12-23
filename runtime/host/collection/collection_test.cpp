@@ -2842,6 +2842,59 @@ namespace
     }
 
     // The gold bank: gold moves between figures through collection.json, never made or lost.
+    // The player's edits of a figure's progress leave the mark a running game looks at (LastProgressEdit); its name, its
+    // hat, its label and what a game writes do not.
+    void TestProgressEdits()
+    {
+        using namespace collection;
+        auto edited = [] { // since the last call
+            const bool marked = LastProgressEdit() != 0;
+            SDL_RemovePath(PathOf("last_edit").c_str());
+            return marked;
+        };
+        const std::string path = Create(16);
+        Figure figure;
+        CHECK(Read(path, figure));
+        figures::FigureStats stats = figure.stats;
+        edited();
+        stats.giantsHat = 5;
+        CHECK(WriteStats(path, stats) && SetNickname(path, "Ace") && SetLabel(path, "Mine") && !edited());
+        CHECK(Read(path, figure));
+        stats = figure.stats;
+        const std::string backup = Backup(path);
+        stats.gold = 500;
+        CHECK(WriteStats(path, stats) && edited());
+        CHECK(WriteStats(path, stats) && !edited());
+        stats.experience = 33000;
+        CHECK(WriteStats(path, stats) && edited());
+        stats.upgrades = 0x0003;
+        CHECK(WriteStats(path, stats) && edited());
+        stats.heroPoints = 10;
+        CHECK(WriteStats(path, stats) && edited());
+        stats.heroicChallenges = 1;
+        CHECK(WriteStats(path, stats) && edited());
+        CHECK(DepositGold(path, 100) && edited() && WithdrawGold(path, 100) && edited());
+        CHECK(Restore(path, backup) && edited());
+        CHECK(WriteStats(path, stats) && edited() && ResetToNew(path) && edited());
+
+        FigureData played = figures::CreateFigure(16);
+        figures::WriteStats(played, stats);
+        CHECK(WriteRealCopy(path, played) && !edited()); // a game's own write
+        CHECK(ReplaceDump(path, figures::CreateFigure(16)) && edited());
+
+        const std::string crystal = Create(682, 0x5202);
+        figures::CrystalStats creation;
+        creation.name = "ZAPPER";
+        creation.battleClass = 7;
+        CHECK(WriteCrystal(crystal, creation) && ReadCrystal(crystal, creation) == figures::AreaState::Valid);
+        edited();
+        creation.name = "ACE";
+        CHECK(WriteCrystal(crystal, creation) && !edited());
+        creation.gold = 4321;
+        CHECK(WriteCrystal(crystal, creation) && edited());
+        CHECK(Delete(path) && Delete(crystal));
+    }
+
     void TestGoldBank()
     {
         using namespace collection;
@@ -3027,6 +3080,7 @@ int main(int argc, char** argv)
     TestStarterPacks();
     TestRealCopies();
     TestFailedWrites();
+    TestProgressEdits();
     TestGoldBank();
     TestKilledWriter();
 

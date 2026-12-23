@@ -151,11 +151,12 @@ connection is tried again every 2 s; the lines not sent yet are kept in order. A
 | `native` with `earlier` | once, each unlock the player had before the start |
 | `native` | an unlock, the first time only; one refused on a completed save is not sent |
 | `save_loaded` | a save game opened with `OPEN_EXISTING` (`xam_content.cpp`): the five Alchemy games read a save with it and write one with `CREATE_ALWAYS`. Spyro's Adventure opens its slot that way around every autosave too, for the slot's header: there a load is a `SaveSlot_Read` that asks for the save's data (`engines/lux/complete_save.cpp`) |
-| `casual` | once, the first reason: a cheat on (`cheats`), "Complete this save" done (`complete_save`), a figure's level, experience, gold, hero points, challenges or upgrades changed in the Toy Box (`figure_edit`; a name or a hat does not count), the guest of an online game (`online_guest`: the host's save) |
+| `casual` | once, the first reason: a cheat on (`cheats`), "Complete this save" done (`complete_save`), a figure's level, experience, gold, hero points, challenges or upgrades changed by the player since the game started, in the game's Toy Box, the launcher's Toy Box window or its Collection page (`figure_edit`; a name or a hat does not count; the worker looks at the collection's `last_edit` file, [collection.md](../host/collection.md)), the guest of an online game (`online_guest`: the host's save) |
 
 RecompLauncher counts no unlock as Ranked after `casual`, nor for a few seconds after `save_loaded`: an autosave must
 never send one. Once it answered `quiet` and while it is connected, it shows the unlocks and our toast stays hidden. The
-mods (Players 3 and 4, Nightmare from the start) do not make a session Casual, and an edit in Arkeyan Launcher is not seen.
+mods (Players 3 and 4, Nightmare from the start) do not make a session Casual, nor does an
+edit made before the game starts. An Arkeyan Launcher from before `last_edit` does not write it: its edits are not seen.
 
 Test: `ArkeyanRecompAchievementsTest` (a small launcher of its own on each transport).
 
