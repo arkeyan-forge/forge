@@ -37,15 +37,16 @@ namespace ctr::pica
         m_warned |= 1u << bit;
         std::fprintf(stderr, "[pica] %s\n", text);
     }
-    void Gpu::RunCommandList(uint32_t physical, uint32_t size)
+    void Gpu::RunCommandList(uint32_t physical, uint32_t size, const uint8_t* data)
     {
-        const uint8_t* p = Map(physical, size);
+        const uint8_t* p = data ? data : Map(physical, size);
         if (!p || (physical & 7) || (size & 7))
         {
             ++m_faults;
             return;
         }
         uint64_t offset = 0;
+        unsigned jumps = 0;
         while (offset + 8 <= size)
         {
             const uint32_t value = Load(p + offset), header = Load(p + offset + 4);
@@ -63,9 +64,33 @@ namespace ctr::pica
             Write(id, value, mask);
             if (id == 0x10 && mask)
                 return;
+            unsigned last = id;
             for (unsigned i = 0; i < extra; ++i)
-                Write(id + ((header >> 31) ? i + 1 : 0), Load(p + offset + 8 + i * 4), mask);
+            {
+                last = id + ((header >> 31) ? i + 1 : 0);
+                Write(last, Load(p + offset + 8 + i * 4), mask);
+            }
             offset += (bytes + 7) & ~uint64_t(7);
+            // A write to 0x23c or 0x23d goes on with the list its channel names (0x238 or 0x239 its size, 0x23a or
+            // 0x23b its address, both in 8 bytes).
+            const unsigned channel = id == 0x23c || last == 0x23c ? 0 : id == 0x23d || last == 0x23d ? 1 : 2;
+            if (channel < 2 && mask)
+            {
+                if (++jumps > 65536)
+                {
+                    ++m_faults;
+                    return;
+                }
+                physical = m_regs[0x23a + channel] << 3;
+                size = m_regs[0x238 + channel] << 3;
+                p = Map(physical, size);
+                if (!p)
+                {
+                    ++m_faults;
+                    return;
+                }
+                offset = 0;
+            }
         }
     }
     void Gpu::Write(unsigned id, uint32_t value, uint32_t mask)

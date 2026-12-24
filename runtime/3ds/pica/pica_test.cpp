@@ -60,6 +60,10 @@ namespace
             Write(0x4d, F24(-1));
             Write(0x6d, 1);
             Write(0x107, 0xf00);
+            Write(0x112, 15);
+            Write(0x113, 15);
+            Write(0x114, 3);
+            Write(0x115, 3);
             Write(0x102, 3);
             Write(0x8f, 0);
             Write(0x242, 2);
@@ -119,6 +123,26 @@ namespace
         Expect(f.gpu.Faults() == 2, "unaligned list rejected");
         f.gpu.RunCommandList(0, 8);
         Expect(f.gpu.Faults() == 3, "unmapped list rejected");
+        for (unsigned channel = 0; channel < 2; ++channel)
+        {
+            // A list that hands over to another through a command buffer channel, as a game's material lists do.
+            Fixture jump;
+            jump.Write(0x238 + channel, 3);
+            jump.Write(0x23a + channel, (Base + 0x100) >> 3);
+            jump.Write(0x23c + channel, 1);
+            jump.Write(0x30, 0xdead);
+            const uint32_t next[] = { 0xbeef, 0xf0031, 7, 0xf0032, 0, 0xf0010 };
+            std::memcpy(jump.memory.data() + 0x100, next, sizeof(next));
+            jump.Run();
+            Expect(jump.gpu.Register(0x31) == 0xbeef && jump.gpu.Register(0x32) == 7 && jump.gpu.Register(0x30) == 0,
+                "command buffer jump");
+        }
+        Fixture loop;
+        loop.Write(0x238, 3);
+        loop.Write(0x23a, Base >> 3);
+        loop.Write(0x23c, 1);
+        loop.Run();
+        Expect(loop.gpu.Faults() == 1, "command buffer jumping forever stopped");
     }
     void Formats()
     {
@@ -773,6 +797,38 @@ namespace
             f.Write(0x22e, 1);
             f.Run();
             Expect(f.memory[0x20000 + Morton(1, 1, 8) * 4 + 3] == stencilResults[op], "all stencil operations");
+        }
+        {
+            // The colour, depth and stencil writes turned off, the masks left on.
+            const size_t at = 0x20000 + Morton(1, 6, 8) * 4;
+            Fixture colourOff;
+            colourOff.Setup();
+            colourOff.Write(0x113, 0);
+            colourOff.Write(0x107, 0x1f00);
+            std::fill_n(colourOff.memory.data() + 0x20000, 256, uint8_t(255));
+            colourOff.Write(0x22e, 1);
+            colourOff.Run();
+            Expect(colourOff.Pixel(1, 1) == Colour{} && colourOff.memory[at + 2] != 255,
+                "colour writes off, depth written");
+            Fixture depthOff;
+            depthOff.Setup();
+            depthOff.Write(0x115, 1);
+            depthOff.Write(0x107, 0x1f00);
+            std::fill_n(depthOff.memory.data() + 0x20000, 256, uint8_t(255));
+            depthOff.Write(0x22e, 1);
+            depthOff.Run();
+            Expect(
+                depthOff.Pixel(1, 1) == Colour{ 255, 0, 0, 255 } && depthOff.memory[at + 2] == 255, "depth writes off");
+            Fixture stencilOff;
+            stencilOff.Setup();
+            stencilOff.Write(0x115, 2);
+            stencilOff.Write(0x105, 1 | (1 << 4) | (255 << 8) | (17 << 16) | (255u << 24));
+            stencilOff.Write(0x106, 2 << 8);
+            std::fill_n(stencilOff.memory.data() + 0x20000, 256, uint8_t(254));
+            stencilOff.Write(0x22e, 1);
+            stencilOff.Run();
+            Expect(stencilOff.memory[at + 3] == 254 && stencilOff.Pixel(1, 1) == Colour{ 255, 0, 0, 255 },
+                "stencil writes off");
         }
         Fixture fail;
         fail.Setup();

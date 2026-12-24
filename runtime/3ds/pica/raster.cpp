@@ -607,16 +607,20 @@ namespace ctr::pica
                       writeMask = uint8_t(stencil >> 8);
         const bool stencilPass =
             !(stencil & 1) || df != 3 || Test((stencil >> 4) & 7, reference & inputMask, dp[3] & inputMask);
-        if ((stencil & 1) && df == 3)
+        // 0x113 and 0x115 turn the colour, depth and stencil writes off whatever the masks say: a pass that only marks
+        // the stencil or the depth draws no colour.
+        if ((stencil & 1) && df == 3 && (m_regs[0x115] & 1))
         {
             const unsigned operation = (m_regs[0x106] >> (stencilPass ? (depthPass ? 8 : 4) : 0)) & 7;
             dp[3] = (dp[3] & ~writeMask) | (Stencil(operation, dp[3], reference) & writeMask);
         }
         if (!stencilPass || !depthPass)
             return;
-        if (mask & (1 << 12))
+        if ((mask & (1 << 12)) && (m_regs[0x115] & 2))
             for (unsigned i = 0; i < (df == 0 ? 2u : 3u); ++i)
                 dp[i] = uint8_t(z >> (8 * i));
+        if (!(m_regs[0x113] & 15))
+            return;
         const Colour destination = DecodeColour(dst, colourFormat), constant = RegisterColour(m_regs[0x103]);
         Colour result{};
         auto factor = [&](unsigned f, unsigned channel) {

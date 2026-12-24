@@ -36,7 +36,7 @@ namespace ctr::pica
         ~Gpu();
         Gpu(const Gpu&) = delete;
         Gpu& operator=(const Gpu&) = delete;
-        void RunCommandList(uint32_t physical, uint32_t size);
+        void RunCommandList(uint32_t physical, uint32_t size, const uint8_t* data = nullptr);
         void MemoryFill(uint32_t start, uint32_t end, uint32_t value, uint32_t control);
         void DisplayTransfer(
             uint32_t input, uint32_t output, uint32_t inputDimensions, uint32_t outputDimensions, uint32_t flags);

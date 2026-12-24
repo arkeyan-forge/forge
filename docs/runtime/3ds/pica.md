@@ -64,7 +64,9 @@ Texture units 0–2 read RGBA8, RGB8, RGB5A1, RGB565, RGBA4, IA8, HILO8, I8, A8,
 Texture format codes 2 and 3 have the opposite order from LCD/transfer format codes. Samplers implement nearest,
 bilinear, edge/border clamp, repeat and mirrored repeat. Six combiners provide independent RGB/alpha sources,
 operands, functions, scales, constants and buffer feedback. Alpha rejection precedes stencil/depth tests and writes;
-blending or a logic operation then respects individual colour write masks. Depth formats are D16, D24 and D24S8.
+blending or a logic operation then respects individual colour write masks, and the switches of 0x113 (colour) and
+0x115 (depth, stencil) turn the writes off whatever the masks say: a pass that only marks the stencil draws no
+colour. Depth formats are D16, D24 and D24S8.
 
 Per draw, the texture units the combiners read and the target buffers are looked up once; without an alpha or
 stencil test, a fragment the depth test rejects skips its texturing and combiners, and a combiner stage that only
@@ -77,12 +79,13 @@ once and draw without those effects. No buffers are allocated per vertex or pixe
 
 This is a software implementation, driven by the GPU service ([services.md](services.md)). Geometry shaders,
 fragment lighting and fog remain for later work. Cube/shadow/procedural textures, mipmap selection, 32x32 framebuffer
-tiles, command-list chaining and hardware cache/interrupt timing are not implemented. Shader arithmetic uses host
+tiles and hardware cache/interrupt timing are not implemented. A list goes on with another through the command buffer
+channels (a write to 0x23c or 0x23d; at most 65536 such jumps a list). Shader arithmetic uses host
 float precision rather than reproducing every f24 intermediate rounding and transcendental approximation. Pixel
 coverage and colour rounding have synthetic regressions; exact hardware subpixel precision is not claimed.
 
 `ArkeyanPicaTest` builds only these sources and runs entirely on synthetic memory and commands. It checks command
 masks and alignment, shader arithmetic and control flow, texture decoding, flat/textured tiled triangles, vertex
 inputs, combiners, fragment operations, fills, transfers and rotated LCD decoding. It is registered in `ctest`, the
-quality checks and `tools/test_all.sh`. The suite has 245 checks, also exercised with address and undefined-behaviour
+quality checks and `tools/test_all.sh`. The suite has 251 checks, also exercised with address and undefined-behaviour
 sanitizers. No cartridge or captured GPU commands are part of the suite.
