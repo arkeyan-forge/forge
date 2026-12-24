@@ -426,6 +426,10 @@ foreach(test ArkeyanAxMixTest ArkeyanPresenceTest ArkeyanRingRegistersTest Arkey
         set_tests_properties(${test} PROPERTIES RUN_SERIAL ON)
     endif()
 endforeach()
+# The Wii U host (docs/runtime/wiiu/): SuperChargers' Wii U edition.
+if(NOT ANDROID)
+    add_subdirectory(runtime/wiiu)
+endif()
 # Android runs its tests in an app, without the source tree the corpora are read from.
 if(NOT ANDROID)
     add_subdirectory(tests/fuzz)
