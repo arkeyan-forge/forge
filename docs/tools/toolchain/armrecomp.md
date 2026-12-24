@@ -1,6 +1,6 @@
 # ArmRecomp: Android ARMv7 libraries to C++
 
-> **Purpose:** how do a game's native Android libraries become C++, and how is the translation checked? · **Status:** current (2026-12-21) · **Tags:** [Android]
+> **Purpose:** how do a game's native Android libraries, or a 3DS program, become C++, and how is the translation checked? · **Status:** current (2026-12-24) · **Tags:** [Android]
 
 `tools/armrecomp/`, our own code, written from ARM's public manuals: the ARMv7-A reference (DDI 0406C), the procedure
 call standard (IHI 0042) and the ELF for ARM supplement (IHI 0044). It is the counterpart of
@@ -12,7 +12,7 @@ ninja -C build ArkeyanArmRecomp
 build/tools/armrecomp/ArkeyanArmRecomp <library.so> private/<id>/arm [base address, hexadecimal [library.so...]]
 ```
 A game made of several libraries names the others after the base address, each after the ones it uses: see
-[Several libraries](#several-libraries).
+[Several libraries](#several-libraries). A 3DS program: see [A 3DS program](#a-3ds-program).
 
 The output comes from the game: it stays in `private/`, like `ppc/`. Exit code 1 and one line per instruction when some
 word is not translated (it becomes a trap).
@@ -46,6 +46,27 @@ goes after the one before it, with 64 KB left for its imported functions, and is
   `R_ARM_REL32` applied, each `R_ARM_ABS32` word left to the load. An object may not use a symbol it does not define.
   It is how the kit gives Mono's ahead-of-time modules ([Cloud Patrol](../../../games/cloudpatrol/README.md)) without
   an ARM linker.
+
+## A 3DS program
+```sh
+build/ArkeyanRuntime/ArkeyanCtrTest --disc <game.3ds> --code private/3ds/<id>/code.bin --exheader private/3ds/<id>/exheader.bin
+build/tools/armrecomp/ArkeyanArmRecomp --3ds private/3ds/<id>/code.bin private/3ds/<id>/exheader.bin private/3ds/<id>/arm
+```
+The decompressed ExeFS `.code` and the extended header ([the 3DS files](../../runtime/3ds/containers.md)). `image.bin`
+is the program as Horizon lays it out: text, read-only data and data from the header's addresses (text at
+`0x00100000`), each segment on the page after the one before, then BSS right after the data, zeroed. There are no
+symbols, imports or relocations: the entry is the text's start, the read-only data and the data are constants for the
+translation (up to the data's start), and starts are found as for a library, plus the static constructors and two
+guesses. The constructors' table ends the text: words that each hold a constructor's distance from the word itself,
+backwards, which the start-up code walks (`add lr, pc, #4; add r0, r0, r4; mov pc, r0`, a call). The guesses:
+- each word of the read-only data and the data that holds an aligned address in the text (vtables, callbacks), kept
+  when the code from there reads as code;
+- each constant the code loads from pc that is such an address (the GOT's place is 0).
+A guess that is a label inside a function cuts it in two, with the same result.
+
+`svc #n` calls `ArmSystemCall(ctx, n)`, which the host defines: every register goes out to the context before and comes
+back after, so the kernel reads its arguments and writes its results there. `mrs` gives the flags and user mode
+(`0x10`); `msr` writes the flags (its other fields do nothing in user mode, nor does `cps`).
 
 ## The generated code
 - A guest function is `sub_XXXXXXXX`, a weak wrapper around `__imp__sub_XXXXXXXX`: a hook is a strong definition of the
@@ -96,11 +117,14 @@ calls by name, and the assembler's marks say where data sits among the instructi
 `$t`): a table there is never read as code, nor exported as a function. A compiler that writes machine code as bytes
 gets it marked as data too, so what a function's symbol spans stays code. Mono's ahead-of-time compiler does both.
 
-A computed jump is `add<cond> pc, pc, rX, lsl #2`, with the case count from the compare before it. Mono's switch loads
+A computed jump is `add<cond> pc, pc, rX, lsl #2`, or `ldr<cond> pc, [pc, rX, lsl #2]` with the cases' addresses in
+the words after the default's branch (the ARM compiler), with the case count from the compare before it (`ls`: up to
+the compared value, `lo`: below it). Mono's switch loads
 the table's address from the GOT, then the case's address from it, and jumps with `mov pc`: the table is filled when
 the module is loaded, so any instruction of the method's symbol may be a case, and each is a label (not a constant
 that an `ldr` or `vldr` from pc reads). A jump to a register or to a loaded address (`bx`, `mov pc`, `ldr pc`) right
-after `mov lr, pc` with the same condition is a call: older compilers wrote indirect calls so, and the code after it
+after `mov lr, pc` with the same condition is a call (or one arithmetic instruction after it that leaves lr and pc
+alone): older compilers wrote indirect calls so, and the code after it
 runs on return (12,005 of them in Unity 4's `libunity.so`). After `add lr, pc, #n` it is a call that returns past
 words the callee may read: Mono calls through an interface so, with a word of data after the jump.
 
@@ -119,7 +143,9 @@ after one still runs when its condition fails.
 - ARM state only. Exported Thumb functions are left out: a call to one finds no function (Unity 4's `libunity.so` has
   142, Qualcomm's texture converter `Qonvert`), unless the host replaces it (`ReplaceFunction`). The unwind table lists the local ones without their state: those that open with what would be a conditional
   ARM instruction are not taken for functions.
-- `svc` is `cacheflush` alone, which does nothing here; another system call is a trap.
+- An Android library's `svc` is `cacheflush` alone, which does nothing here; another system call is a trap.
+- ARMv6's parallel additions and subtractions: `uqsub8` alone. The Q and GE flags are not kept (`mrs` reads them as 0).
+- A 3DS program's Thumb functions are left out, as an Android library's: a call to one finds no function.
 - NEON and VFP: the forms compilers emit for this kind of game, and the ones Unity 4's engine has by hand. Missing: the
   doubling and polynomial ones, the saturating left shifts, and the register shifts that round or saturate. Another form
   is reported with its address and its word.
@@ -130,7 +156,7 @@ after one still runs when its condition fails.
 - `ldrex`/`strex` compare the value, not the reservation: a value changed and put back between the two goes unseen.
 
 ## The test
-`ArkeyanArmRecompTest` (clang, native builds) runs five things, all invented:
+`ArkeyanArmRecompTest` (clang, native builds) runs six things, all invented:
 1. **Samples** (`arm_samples.inc`): an instruction or a short sequence, translated at build time, run from four starting
    states (edge values, infinities and NaN included); the checksum of every register, the flags and the memory must be
    the one recorded on an ARM processor.
@@ -143,6 +169,9 @@ after one still runs when its condition fails.
 3. **A mixed library**: the same one with a Thumb function and a relocated constant in its code.
 4. **An object** (`sample_object.s`): a call, a relative word, an absolute one and zeroed data, laid out and translated.
 5. **Damaged libraries**: cut or with a byte changed, refused or loaded but never read out of bounds.
+6. **A 3DS program**: its layout, the constructors' table, an `svc` handed to the host with the registers, a function
+   only a pointer in the data leads to, a pointer to what is no code, and extended headers whose segments do not hold.
+   Next to it, the ARM compiler's switch through `ldr pc` and its call with lr set one instruction before the jump.
 
 ### Recording the samples
 Add `{ "<assembly>", {}, 0 },` to `arm_samples.inc` (instructions separated by `; `, r13 is not available, a load's base
@@ -159,6 +188,16 @@ arm-linux-gnueabi-ld -shared -z max-page-size=4096 -z noexecstack --hash-style=s
 format `sample_runner.cpp` reads), to compare any number of instructions with a processor.
 
 ## Measures
+The five 3DS games' programs (Europe, 2026-12-24), translated with `--3ds`:
+
+| Game | Functions | Instructions | Not translated | Time |
+|---|---|---|---|---|
+| Spyro's Adventure | 25,245 | 823,342 | 0 | 1.1 s |
+| Giants | 25,382 | 831,408 | 1: a pointer after a call that never returns, which is a trap | 1.1 s |
+| Swap Force | 25,869 | 848,294 | 0 | 1.1 s |
+| Trap Team | 30,255 | 1,029,406 | 0 | 1.3 s |
+| SuperChargers Racing | 25,711 | 1,446,619 | 7,956: ARMv6's parallel arithmetic, computed jumps, Thumb | 2.4 s |
+
 Cloud Patrol's three libraries and its ten C# modules compiled ahead of time (2026-12-21): 87,151 functions, 4,090,518
 instructions, 521 imports, none left untranslated; 432 files.
 

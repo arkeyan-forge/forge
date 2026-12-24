@@ -1,6 +1,8 @@
-// ArkeyanArmRecomp <library.so> <folder> [base [library.so...]]: Android ARMv7 libraries translated to one C++ program
-// (docs/tools/toolchain/armrecomp.md). The folder's content comes from the game: never share or commit it.
+// ArkeyanArmRecomp <library.so> <folder> [base [library.so...]]: Android ARMv7 libraries translated to one C++ program;
+// ArkeyanArmRecomp --3ds <code.bin> <exheader.bin> <folder>: a 3DS program (docs/tools/toolchain/armrecomp.md). The
+// folder's content comes from the game: never share or commit it.
 #include "arm_translate.h"
+#include "ctr_image.h"
 #include <cstdio>
 #include <cstdlib>
 #include <exception>
@@ -10,6 +12,7 @@
 #include <iterator>
 #include <set>
 #include <stdexcept>
+#include <string_view>
 
 namespace fs = std::filesystem;
 using namespace armrecomp;
@@ -42,11 +45,16 @@ namespace
     }
 
     // Each library may use the ones before it.
-    int Run(const std::vector<fs::path>& libraries, const fs::path& folder, uint32_t base)
+    std::vector<Image> LoadLibraries(const std::vector<fs::path>& libraries, uint32_t base)
     {
         std::vector<Image> images;
         for (const fs::path& library : libraries)
             images.push_back(LoadElf(Read(library), images.empty() ? base : BaseAfter(images.back()), images));
+        return images;
+    }
+
+    int Run(const std::vector<Image>& images, const std::vector<fs::path>& libraries, const fs::path& folder)
+    {
         std::vector<Translator> translators(images.begin(), images.end());
         const Image &first = images.front(), &last = images.back();
         fs::create_directories(folder);
@@ -143,18 +151,22 @@ namespace
 
 int main(int argc, char** argv)
 {
-    if (argc < 3)
+    const bool ctr = argc == 5 && std::string_view(argv[1]) == "--3ds";
+    if (argc < 3 || (!ctr && std::string_view(argv[1]) == "--3ds"))
     {
-        fmt::print(
-            stderr, "usage: ArkeyanArmRecomp <library.so> <folder> [base address, hexadecimal [library.so...]]\n");
+        fmt::print(stderr, "usage: ArkeyanArmRecomp <library.so> <folder> [base address, hexadecimal [library.so...]]\n"
+                           "       ArkeyanArmRecomp --3ds <code.bin> <exheader.bin> <folder>\n");
         return 2;
     }
     try
     {
+        if (ctr)
+            return Run({ LoadCtr(Read(argv[2]), Read(argv[3])) }, { argv[2] }, argv[4]);
         std::vector<fs::path> libraries{ argv[1] };
         for (int i = 4; i < argc; i++)
             libraries.emplace_back(argv[i]);
-        return Run(libraries, argv[2], argc >= 4 ? uint32_t(strtoul(argv[3], nullptr, 16)) : DefaultBase);
+        return Run(LoadLibraries(libraries, argc >= 4 ? uint32_t(strtoul(argv[3], nullptr, 16)) : DefaultBase),
+            libraries, argv[2]);
     }
     catch (const std::exception& e)
     {

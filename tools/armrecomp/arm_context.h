@@ -94,6 +94,8 @@ extern "C" void ArmMissingImport(ArmContext& ctx, const char* name);
 // Where a guest jmp_buf's host one is, with the registers its longjmp brings back copied from ctx.
 extern "C" jmp_buf* ArmSetjmpBuffer(ArmContext& ctx, uint32_t guest);
 extern "C" [[noreturn]] void ArmTrap(ArmContext& ctx, uint32_t address); // an instruction the game never means to reach
+// svc #number on a console's program (Image::systemCalls): the host's kernel reads and writes the registers in ctx.
+extern "C" void ArmSystemCall(ArmContext& ctx, uint32_t number);
 // A function whose code a runtime resumes into: runs `body`, and keeps its place for ArmResume while it runs.
 extern "C" void ArmResumable(ArmContext& ctx, uint8_t* base, ArmFunc* body, uint32_t begin, uint32_t end);
 // ctx restored whole, sp and pc with it: back to the innermost ArmResumable that holds `target` and whose frame is
@@ -169,6 +171,16 @@ namespace arm
     inline uint32_t Clz(uint32_t value) { return uint32_t(std::countl_zero(value)); }
     inline uint32_t Rbit(uint32_t value) { return __builtin_bitreverse32(value); }
     inline uint32_t Rev16(uint32_t value) { return std::rotr(__builtin_bswap32(value), 16); }
+    inline uint32_t Uqsub8(uint32_t a, uint32_t b) // each byte's difference, 0 below 0
+    {
+        uint32_t out = 0;
+        for (int shift = 0; shift < 32; shift += 8)
+        {
+            const uint32_t x = a >> shift & 0xFF, y = b >> shift & 0xFF;
+            out |= (x > y ? x - y : 0) << shift;
+        }
+        return out;
+    }
 
     // Exclusive accesses: the store is a compare-and-swap with what the load read. It also succeeds when another thread
     // wrote the same value back, which the guest's monitor would refuse; code that retries a value is correct either way.
