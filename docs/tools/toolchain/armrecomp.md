@@ -77,6 +77,28 @@ The ARM compiler's code has three more shapes the translation follows:
 back after, so the kernel reads its arguments and writes its results there. `mrs` gives the flags and user mode
 (`0x10`); `msr` writes the flags (its other fields do nothing in user mode, nor does `cps`).
 
+## Thumb
+ARMv6K Thumb (Thumb-1 and the BL/BLX pairs) is translated with the ARM code. A function is Thumb when an ARM
+`blx #imm`, a Thumb `bl`, an odd pointer or an odd symbol reaches it; a Thumb `blx` goes back to ARM. Names and the
+mapping use the even address; `arm::Target` drops bit 0 and the function table has a slot per halfword. A Thumb call
+puts its return address with bit 0 set in lr.
+- Flow: two-byte steps, four for a BL/BLX pair; `bx lr` and `pop {..., pc}` return; `bx rX` and `mov pc, rX` return
+  when rX holds the function's own lr (`pop {r3}; bx r3`), else jump; the literal pool after a branch or a return is
+  not read. Thumb `svc` goes to `ArmSystemCall` as ARM's does.
+- Writer: each data and load or store instruction is re-encoded as its ARM word and written by the ARM paths, pc read
+  as pc+4 (aligned to 4 for `ldr` literal and `add rd, pc, #`); low-register data operations set the flags, high-register
+  `add` and `mov` do not.
+- Odd constants of a program without relocations (a 3DS one) are tried as Thumb functions last, once the code calls
+  lead to is known, and kept only when they read as Thumb without running into or leaving to the ARM code found.
+- An Android library's Thumb function is translated when its symbol's code decodes as ARMv6K Thumb; a Thumb-2 one is
+  left out as before (a call to it finds no function, unless the host replaces it).
+- Not done: `setend` (little-endian only), computed Thumb jumps (switch tables), Thumb-2.
+
+`sample_thumb.s` (in `sample_thumb.inc`, the object's bytes after a `// clang-format off` line; rebuild with
+`clang -target armv6k-none-eabi -c sample_thumb.s`) is translated and run with the other sample libraries: calls both
+ways, an odd pointer, lr, flags, a loop, literals, loads and stores, a frame. Decoder checks cover branch offsets and
+malformed call pairs.
+
 ## The generated code
 - A guest function is `sub_XXXXXXXX`, a weak wrapper around `__imp__sub_XXXXXXXX`: a hook is a strong definition of the
   first that may call the second, as with XenonRecomp. An import is a weak `imp_<name>` that calls `ArmMissingImport`.
@@ -150,14 +172,10 @@ An undefined instruction (`udf`, and `0xE6000010`, which Mono writes for a break
 after one still runs when its condition fails.
 
 ## Limits
-- ARM state only. Exported Thumb functions are left out: a call to one finds no function (Unity 4's `libunity.so` has
-  142, Qualcomm's texture converter `Qonvert`), unless the host replaces it (`ReplaceFunction`). The unwind table lists the local ones without their state: those that open with what would be a conditional
-  ARM instruction are not taken for functions.
 - An Android library's `svc` is `cacheflush` alone, which does nothing here; another system call is a trap.
 - ARMv6's parallel additions and subtractions (every form, with `sel`, `sxtb16`, `uxtb16` and their adds): the GE
   bits live in the function, so a `sel` in another function than its `uadd8` reads 0; the Q flag is not kept (`mrs`
   reads them as 0). `usad8` and `usada8` are missing.
-- A 3DS program's Thumb functions are left out, as an Android library's: a call to one finds no function.
 - NEON and VFP: the forms compilers emit for this kind of game, and the ones Unity 4's engine has by hand. Missing: the
   doubling and polynomial ones, the saturating left shifts, and the register shifts that round or saturate. Another form
   is reported with its address and its word.
@@ -172,7 +190,7 @@ after one still runs when its condition fails.
 1. **Samples** (`arm_samples.inc`): an instruction or a short sequence, translated at build time, run from four starting
    states (edge values, infinities and NaN included); the checksum of every register, the flags and the memory must be
    the one recorded on an ARM processor.
-2. **Three small libraries** (`sample_library.s`, `sample_library_2.s` and `sample_library_3.s`, built in the `.inc`
+2. **Small libraries** (`sample_library.s`, `sample_library_2.s` and `sample_library_3.s` and `sample_thumb.s`, built in the `.inc`
    files): relocations,
    imports, a switch, recursion, tail calls, pointers made from the GOT, `setjmp`, calls that never return, d8 across a
    call, then one library's calls, pointers and weak symbols into the other, and a local Thumb function; the third keeps its static symbols: code written as bytes, a

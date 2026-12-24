@@ -13,7 +13,7 @@ namespace armrecomp
         uint32_t Immediate(uint32_t word) { return std::rotr(word & 0xFF, int(word >> 7 & 30)); }
     }
 
-    std::string Translator::Name(uint32_t address) { return fmt::format("sub_{:08X}", address); }
+    std::string Translator::Name(uint32_t address) { return fmt::format("sub_{:08X}", address & ~1u); }
 
     bool Translator::NeverReturns(uint32_t target) const
     {
@@ -34,12 +34,13 @@ namespace armrecomp
 
     bool Translator::ReadsWordAfterCall(uint32_t target) const
     {
-        return m_image.Contains(target, 4) && (m_image.Word(target) & 0xFFFF0FFF) == 0xE49E0004; // ldr rX, [lr], #4
+        return !m_thumb.contains(target & ~1u) && m_image.Contains(target, 4) &&
+               (m_image.Word(target) & 0xFFFF0FFF) == 0xE49E0004; // ldr rX, [lr], #4
     }
 
     bool Translator::IsFunction(uint32_t address) const
     {
-        return m_functions.contains(address) || m_image.linked.contains(address);
+        return m_functions.contains(address & ~1u) || m_image.linked.contains(address);
     }
 
     // An import stub is "add ip, pc, #a; add ip, ip, #b; ldr pc, [ip, #c]!": the slot it loads is already filled in.
@@ -129,11 +130,69 @@ namespace armrecomp
         return 0;
     }
 
+    ThumbInstruction Translator::ThumbAt(uint32_t pc) const
+    {
+        if (!m_image.Contains(pc, 2))
+            return {};
+        auto half = [&](uint32_t at) {
+            return uint16_t(m_image.bytes[at - m_image.base] | uint16_t(m_image.bytes[at - m_image.base + 1]) << 8);
+        };
+        return DecodeThumb(half(pc), m_image.Contains(pc + 2, 2) && m_image.IsCode(pc + 2) ? half(pc + 2) : 0, pc);
+    }
+
+    uint32_t Translator::Step(uint32_t pc, uint32_t begin) const
+    {
+        return m_thumb.contains(begin) ? ThumbAt(pc).size : 4;
+    }
+
     Translator::Flow Translator::FlowOf(uint32_t pc, uint32_t begin) const
     {
+        Flow flow;
+        if (m_thumb.contains(begin))
+        {
+            const auto instruction = ThumbAt(pc);
+            switch (instruction.kind)
+            {
+            case ThumbInstruction::Branch:
+                flow.targets.push_back(instruction.target | 1);
+                flow.next = instruction.condition != 14;
+                break;
+            case ThumbInstruction::Call:
+                flow.call = true;
+                flow.targets.push_back(instruction.target);
+                flow.next = !NeverReturns(instruction.target & ~1u);
+                break;
+            case ThumbInstruction::Exchange:
+                flow.call = instruction.target != 0;
+                flow.next = flow.call;
+                flow.leaves = !flow.call;
+                break;
+            case ThumbInstruction::AddPc:
+                flow.next = false;
+                flow.leaves = true;
+                break;
+            case ThumbInstruction::Invalid: flow.next = false; break;
+            default:
+                if ((instruction.word & 0xFFFF8000) == 0xE8BD8000)
+                {
+                    flow.next = false;
+                    flow.leaves = true;
+                }
+                else if (Writer::Undefined(instruction.word))
+                    flow.next = false;
+                break;
+            }
+            return flow;
+        }
         const uint32_t word = m_image.Word(pc);
         const uint32_t condition = word >> 28;
-        Flow flow;
+        if ((word & 0xFE000000) == 0xFA000000)
+        {
+            flow.call = true;
+            flow.targets.push_back((pc + 8 + uint32_t(int32_t(word << 8) >> 6) + ((word >> 23) & 2)) | 1);
+            flow.next = !NeverReturns(flow.targets[0] & ~1u);
+            return flow;
+        }
         if (condition == 15)
             return flow;
         const bool conditional = condition != 14;
@@ -231,13 +290,15 @@ namespace armrecomp
         Function function;
         function.begin = begin;
         function.end = end;
+        function.thumb = m_thumb.contains(begin);
         std::set<uint32_t> seen;
         std::vector<uint32_t> work{ begin };
         while (!work.empty())
         {
             uint32_t pc = work.back();
             work.pop_back();
-            while (pc >= begin && pc < end && m_image.IsCode(pc) && seen.insert(pc).second)
+            while (pc >= begin && pc + (function.thumb ? 2u : 4u) <= end && (function.thumb || (pc & 3) == 0) &&
+                   m_image.IsCode(pc) && seen.insert(pc).second)
             {
                 const Flow flow = FlowOf(pc, begin);
                 if (flow.past >= begin && flow.past < end)
@@ -246,17 +307,17 @@ namespace armrecomp
                     work.push_back(flow.past);
                 }
                 if (!flow.call)
-                    for (const uint32_t target : flow.targets)
-                        if (target >= begin && target < end)
+                    for (const uint32_t tagged : flow.targets)
+                        if (const uint32_t target = tagged & ~1u; target >= begin && target < end)
                         {
                             function.labels.insert(target);
                             work.push_back(target);
                         }
                 if (flow.table)
                     function.tables.emplace(pc, flow.targets);
-                pc += 4;
+                pc += Step(pc, begin);
                 // What follows a call and is data: the call never returns, whatever its name.
-                if (!flow.next || (flow.call && pc < end && DataAfterCall(pc, begin)))
+                if (!flow.next || (!function.thumb && flow.call && pc < end && DataAfterCall(pc, begin)))
                     break;
             }
         }
@@ -271,11 +332,22 @@ namespace armrecomp
         std::map<uint32_t, uint32_t> constants; // register -> the last constant loaded
         for (const uint32_t pc : function.reached)
         {
-            const uint32_t word = m_image.Word(pc);
+            uint32_t word;
+            uint32_t visiblePc = pc + 8;
+            if (function.thumb)
+            {
+                const auto instruction = ThumbAt(pc);
+                if (instruction.kind != ThumbInstruction::Common)
+                    continue;
+                word = instruction.word;
+                visiblePc = instruction.alignedPc ? (pc + 4) & ~3u : pc + 4;
+            }
+            else
+                word = m_image.Word(pc);
             if ((word & 0x0F7F0000) == 0x051F0000) // ldr rX, [pc, #n]
             {
                 const uint32_t offset = word & 0xFFF;
-                const uint32_t from = (word & 1u << 23) != 0 ? pc + 8 + offset : pc + 8 - offset;
+                const uint32_t from = (word & 1u << 23) != 0 ? visiblePc + offset : visiblePc - offset;
                 if (!m_image.Contains(from, 4))
                     continue;
                 const uint32_t value = m_image.Word(from);
@@ -286,14 +358,16 @@ namespace armrecomp
             else if ((word & 0x0FEF0000) == 0x028F0000 || (word & 0x0FEF0000) == 0x024F0000) // add, sub rX, pc, #n
             {
                 // A pointer to code outside the function: a this-adjusting thunk nothing branches to, say.
-                const uint32_t target = (word >> 22 & 1) != 0 ? pc + 8 - Immediate(word) : pc + 8 + Immediate(word);
+                const uint32_t target =
+                    (word >> 22 & 1) != 0 ? visiblePc - Immediate(word) : visiblePc + Immediate(word);
                 if (m_image.IsCode(target) && (target < function.begin || target > function.reached.back()))
                     found.insert(target);
             }
             else if ((word & 0x0FFF0FF0) == 0x008F0000) // add rX, pc, rY
             {
-                if (auto it = constants.find(word & 15); it != constants.end() && m_image.IsCode(pc + 8 + it->second))
-                    found.insert(pc + 8 + it->second);
+                if (auto it = constants.find(word & 15);
+                    it != constants.end() && m_image.IsCode(visiblePc + it->second))
+                    found.insert(visiblePc + it->second);
             }
         }
     }
@@ -306,8 +380,34 @@ namespace armrecomp
 
     bool Translator::ReadsAsCode(const Function& function) const
     {
-        return std::all_of(
-            function.reached.begin(), function.reached.end(), [this](uint32_t pc) { return Known(m_image.Word(pc)); });
+        return !function.reached.empty() &&
+               std::all_of(function.reached.begin(), function.reached.end(), [this, &function](uint32_t pc) {
+                   return m_thumb.contains(function.begin) ? ThumbAt(pc).kind != ThumbInstruction::Invalid
+                                                           : Known(m_image.Word(pc));
+               });
+    }
+
+    // A guessed Thumb function that runs into, or leaves to, the ARM code found so far is data read as Thumb.
+    bool Translator::OverlapsArm(const Function& function) const
+    {
+        auto insideArm = [&](uint32_t pc) {
+            auto holder = m_functions.upper_bound(pc);
+            if (holder == m_functions.begin())
+                return false;
+            const Function& other = std::prev(holder)->second;
+            return !other.thumb && !other.reached.empty() && pc <= other.reached.back() + 3;
+        };
+        for (const uint32_t pc : function.reached)
+        {
+            if (insideArm(pc))
+                return true;
+            for (const uint32_t target : FlowOf(pc, function.begin).targets)
+                if ((target & ~1u) != function.begin &&
+                    (insideArm(target & ~1u) ||
+                        (m_functions.contains(target & ~1u) && !m_thumb.contains(target & ~1u))))
+                    return true;
+        }
+        return false;
     }
 
     bool Translator::FindNoReturn()
@@ -330,12 +430,12 @@ namespace armrecomp
                 const Flow flow = FlowOf(pc, begin);
                 mayReturn |= flow.leaves || (flow.table && flow.targets.empty());
                 if (!flow.call)
-                    for (const uint32_t target : flow.targets)
-                        if (target < begin || target >= function.end)
+                    for (const uint32_t tagged : flow.targets)
+                        if (const uint32_t target = tagged & ~1u; target < begin || target >= function.end)
                             leaveTo(target);
-                if (flow.next && pc + 4 >= function.end)
-                    leaveTo(pc + 4);
-                else if (flow.next && !reached.contains(pc + 4))
+                if (flow.next && pc + Step(pc, begin) >= function.end)
+                    leaveTo(pc + Step(pc, begin));
+                else if (flow.next && !reached.contains(pc + Step(pc, begin)))
                     mayReturn = true; // a word that decodes to nothing after a call: no proof about the callee
             }
             if (mayReturn && returns.insert(begin).second)
@@ -377,9 +477,18 @@ namespace armrecomp
     {
         m_functions.clear();
         m_handlers.clear();
-        std::set<uint32_t> starts = m_image.pointers;
+        std::set<uint32_t> starts;
+        auto addStart = [&](uint32_t address) {
+            if ((address & 3) == 2)
+                return; // neither an ARM instruction nor marked as Thumb
+            if (address & 1)
+                m_thumb.insert(address & ~1u);
+            starts.insert(address & ~1u);
+        };
+        for (uint32_t address : m_image.pointers)
+            addStart(address);
         for (const auto& [address, name] : m_image.functions)
-            starts.insert(address);
+            addStart(address);
 
         auto endOf = [&](uint32_t begin) {
             uint32_t end = begin;
@@ -395,8 +504,13 @@ namespace armrecomp
             return next == starts.end() ? end : std::min(end, *next);
         };
 
+        // An odd constant is a Thumb function only once the code calls lead to is known: almost anything decodes as
+        // Thumb, and one read inside an ARM function would cut it.
+        std::set<uint32_t> thumbGuesses;
         for (const uint32_t guess : m_image.guesses)
-            if (!starts.contains(guess) && ReadsAsCode(Scan(guess, endOf(guess))))
+            if (guess & 1)
+                thumbGuesses.insert(guess & ~1u);
+            else if (!starts.contains(guess) && ReadsAsCode(Scan(guess, endOf(guess))))
                 starts.insert(guess);
 
         // A new start cuts the function it is in: both are read again, until nothing new turns up.
@@ -410,42 +524,68 @@ namespace armrecomp
                 for (const uint32_t pc : function.reached)
                 {
                     const Flow flow = FlowOf(pc, begin);
-                    for (const uint32_t target : flow.targets)
+                    for (const uint32_t tagged : flow.targets)
+                    {
+                        const uint32_t target = tagged & ~1u;
                         // A loaded switch's cases are any instruction of its symbol: they are labels, not starts.
                         if (m_image.IsCode(target) && (flow.call || target < begin || target >= function.end) &&
                             !(flow.table && !flow.call && m_image.InsideSymbolOf(target, pc)))
+                        {
+                            if (tagged & 1)
+                                m_thumb.insert(target);
                             found.insert(target);
+                        }
+                    }
                 }
                 std::set<uint32_t> guessed;
                 FindPointers(function, guessed);
                 for (const uint32_t start : guessed)
-                    if (!starts.contains(start) && ReadsAsCode(Scan(start, endOf(start))))
+                    if (start & 1)
+                        thumbGuesses.insert(start & ~1u);
+                    else if (!starts.contains(start) && ReadsAsCode(Scan(start, endOf(start))))
                         found.insert(start);
                 m_functions[begin] = std::move(function);
             }
             work.clear();
             for (const uint32_t start : found)
-                if (starts.insert(start).second)
+                if (starts.insert(start).second ||
+                    (m_functions.contains(start) && m_functions.at(start).thumb != m_thumb.contains(start)))
                     work.insert(start);
             if (work.empty())
             {
+                for (const uint32_t guess : thumbGuesses)
+                {
+                    auto holder = m_functions.upper_bound(guess);
+                    if (starts.contains(guess) || m_thumb.contains(guess) ||
+                        (holder != m_functions.begin() && !std::prev(holder)->second.reached.empty() &&
+                            guess <= std::prev(holder)->second.reached.back()))
+                        continue;
+                    m_thumb.insert(guess);
+                    if (const Function function = Scan(guess, endOf(guess));
+                        ReadsAsCode(function) && !OverlapsArm(function))
+                        work.insert(guess);
+                    else
+                        m_thumb.erase(guess);
+                }
+                thumbGuesses.clear();
                 // Code that nothing above leads to, after a function's last instruction: it opens like a function
                 // ("push {..., lr}", "str lr, [sp, #-4]!").
                 for (const auto& [begin, function] : m_functions)
-                    for (uint32_t pc = function.reached.back() + 4; pc < function.end; pc += 4)
-                        if (const uint32_t word = m_image.Word(pc);
-                            m_image.IsCode(pc) && ((word & 0xFFFFD000) == 0xE92D4000 || word == 0xE52DE004))
-                        {
-                            work.insert(pc);
-                            break;
-                        }
+                    if (!function.thumb && !function.reached.empty())
+                        for (uint32_t pc = function.reached.back() + 4; pc < function.end; pc += 4)
+                            if (const uint32_t word = m_image.Word(pc);
+                                m_image.IsCode(pc) && ((word & 0xFFFFD000) == 0xE92D4000 || word == 0xE52DE004))
+                            {
+                                work.insert(pc);
+                                break;
+                            }
                 // Inside a function's sized symbol, code its flow never reaches that opens by keeping lr in the
                 // frame ("str lr, [rN, #n]"): a handler a runtime calls from outside, with the method's frame in a
                 // register (Mono's filters and catch blocks, through its call_filter and restore_context).
                 for (const auto& [begin, function] : m_functions)
                 {
                     const auto symbol = m_image.sized.find(begin);
-                    if (symbol == m_image.sized.end())
+                    if (function.thumb || symbol == m_image.sized.end())
                         continue;
                     for (uint32_t pc = begin + 4; pc < symbol->second; pc += 4)
                         if (const uint32_t word = m_image.Word(pc);

@@ -21,6 +21,8 @@ extern "C" void ArmBadCall(ArmContext&, uint8_t*) {}
 
 namespace
 {
+    void HalfwordTarget(ArmContext&, uint8_t*) {}
+
     int g_failures = 0;
 
     void Expect(bool condition, const char* what)
@@ -119,6 +121,17 @@ namespace
 
 int main()
 {
+    ArmFunc* functions[] = { ArmBadCall, HalfwordTarget };
+    g_armCodeBase = 0x1000;
+    g_armCodeSize = 4;
+    g_armFuncTable = functions;
+    ArmContext lookup{};
+    Expect(arm::Target(lookup, 0x1002) == HalfwordTarget && arm::Target(lookup, 0x1003) == HalfwordTarget,
+        "Thumb targets ignore bit zero and keep bit one");
+    Expect(arm::Target(lookup, 0x1005) == ArmBadCall, "Thumb target range is checked after normalization");
+    g_armFuncTable = nullptr;
+    g_armCodeBase = g_armCodeSize = 0;
+
     uint8_t* base = PlatformReserveMemory(0x100000000ull);
     if (base == nullptr)
         return 1;

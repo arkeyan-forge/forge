@@ -179,9 +179,9 @@ namespace android
         g_armCodeBase = g_armLayout.codeBase - HostFunctions;
         g_armCodeSize = g_armLayout.codeSize + HostFunctions;
         g_nextFunction = g_armCodeBase;
-        g_table.assign(g_armCodeSize / 4, ArmBadCall);
+        g_table.assign(g_armCodeSize / 2, ArmBadCall);
         for (const ArmFuncMapping* f = g_armFunctions; f->host != nullptr; f++)
-            g_table[(f->guest - g_armCodeBase) / 4] = f->host;
+            g_table[((f->guest & ~1u) - g_armCodeBase) / 2] = f->host;
         g_armFuncTable = g_table.data();
     }
 
@@ -196,14 +196,14 @@ namespace android
         const uint32_t address = g_nextFunction.fetch_add(4);
         if (address >= g_armLayout.codeBase)
             abort();
-        g_table[(address - g_armCodeBase) / 4] = function;
+        g_table[((address & ~1u) - g_armCodeBase) / 2] = function;
         return address;
     }
 
     void ReplaceFunction(uint32_t address, ArmFunc* function)
     {
-        if ((address & 3) == 0 && address - g_armCodeBase < g_armCodeSize)
-            g_table[(address - g_armCodeBase) / 4] = function;
+        if ((address & ~1u) - g_armCodeBase < g_armCodeSize)
+            g_table[((address & ~1u) - g_armCodeBase) / 2] = function;
         else
         {
             std::lock_guard lock(g_replacedMutex);

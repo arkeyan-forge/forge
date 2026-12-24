@@ -4,6 +4,7 @@
 // control flow and writes it as a C++ function over arm_context.h. Sources: the ARM Architecture Reference Manual,
 // ARMv7-A and ARMv7-R edition (DDI 0406C), and the Procedure Call Standard for the ARM Architecture (IHI 0042).
 #include "elf_image.h"
+#include "thumb_decode.h"
 #include <cstdint>
 #include <map>
 #include <set>
@@ -15,6 +16,7 @@ namespace armrecomp
     struct Function
     {
         uint32_t begin = 0, end = 0; // up to the next function
+        bool thumb = false;
         std::vector<uint32_t> reached; // the instructions its control flow gets to, in order
         std::set<uint32_t> labels;
         std::map<uint32_t, std::vector<uint32_t>> tables; // a computed jump and its targets
@@ -53,6 +55,8 @@ namespace armrecomp
             bool leaves = false; // to its caller, or to an address only known at run time
             uint32_t past = 0; // where a call returns past words of data (LinkedJump)
         };
+        ThumbInstruction ThumbAt(uint32_t pc) const;
+        uint32_t Step(uint32_t pc, uint32_t begin) const;
         Flow FlowOf(uint32_t pc, uint32_t begin) const;
         std::vector<uint32_t> TableTargets(uint32_t pc, uint32_t begin) const;
         Function Scan(uint32_t begin, uint32_t end) const;
@@ -76,11 +80,13 @@ namespace armrecomp
         std::vector<uint32_t> LoadedTableTargets(uint32_t pc) const;
         void FindPointers(const Function& function, std::set<uint32_t>& found) const;
         bool ReadsAsCode(const Function& function) const;
+        bool OverlapsArm(const Function& function) const;
         bool Known(uint32_t word) const; // Writer::Known, and svc when the image's system calls go to the host
 
         const Image& m_image;
         std::map<uint32_t, Function> m_functions;
         std::set<uint32_t> m_noReturn; // the functions control never comes back from
+        std::set<uint32_t> m_thumb;
         std::set<uint32_t> m_handlers; // code a runtime enters from outside its function (FindFunctions)
         std::vector<Problem> m_problems;
         size_t m_noReturnCalls = 0;

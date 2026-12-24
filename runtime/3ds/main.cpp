@@ -107,9 +107,9 @@ int main(int argc, char** argv)
     PlatformProtectNoAccess(g_base, 0x10000);
     g_armCodeBase = g_armLayout.codeBase;
     g_armCodeSize = g_armLayout.codeSize;
-    g_table.assign(g_armCodeSize / 4, ArmBadCall);
+    g_table.assign(g_armCodeSize / 2, ArmBadCall);
     for (const ArmFuncMapping* f = g_armFunctions; f->host != nullptr; f++)
-        g_table[(f->guest - g_armCodeBase) / 4] = f->host;
+        g_table[((f->guest & ~1u) - g_armCodeBase) / 2] = f->host;
     g_armFuncTable = g_table.data();
 
     static ctr::Host host;

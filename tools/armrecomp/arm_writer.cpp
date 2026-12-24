@@ -69,7 +69,7 @@ namespace armrecomp
     std::string Writer::R(uint32_t index)
     {
         if (index == 15)
-            return Hex(m_pc + 8);
+            return Hex(VisiblePc());
         return Set(index);
     }
 
@@ -227,13 +227,58 @@ namespace armrecomp
         {
             // A subroutine inside the caller's own symbol, as a finally block is: it shares the caller's frame and
             // reads any register, r11 included.
-            Line(format("@A ctx.r[14] = {}; {}(ctx, base); @B", Hex(m_pc + 4), Translator::Name(target)));
+            Line(format("@A ctx.r[14] = {}; {}(ctx, base); @B", Hex(ReturnAddress()), Translator::Name(target)));
         }
         else
-            Line(format("@O ctx.r[14] = {}; {}(ctx, base); @I", Hex(m_pc + 4),
+            Line(format("@O ctx.r[14] = {}; {}(ctx, base); @I", Hex(ReturnAddress()),
                 import != nullptr ? "imp_" + import->name : Translator::Name(target)));
         if (import == nullptr && m_translator->ReadsWordAfterCall(target))
             Jump(m_pc + 8);
+    }
+
+    uint32_t Writer::VisiblePc() const
+    {
+        if (!m_function->thumb)
+            return m_pc + 8;
+        return m_translator->ThumbAt(m_pc).alignedPc ? (m_pc + 4) & ~3u : m_pc + 4;
+    }
+
+    uint32_t Writer::ReturnAddress() const
+    {
+        return m_function->thumb ? (m_pc + m_translator->ThumbAt(m_pc).size) | 1 : m_pc + 4;
+    }
+
+    bool Writer::Thumb()
+    {
+        const auto instruction = m_translator->ThumbAt(m_pc);
+        switch (instruction.kind)
+        {
+        case ThumbInstruction::Common: m_word = instruction.word; return Instruction();
+        case ThumbInstruction::Branch: Jump(instruction.target); return true;
+        case ThumbInstruction::Call: Call(instruction.target & ~1u); return true;
+        case ThumbInstruction::Exchange:
+            if (instruction.target)
+                Line(format("x = {}; @O ctx.r[14] = {}; arm::Target(ctx, x)(ctx, base); @I", R(instruction.word),
+                    Hex(ReturnAddress())));
+            else if (instruction.word == 14)
+                Return();
+            else
+                ReturnTo(R(instruction.word)); // "pop {r3}; bx r3" returns as often as it calls
+            return true;
+        case ThumbInstruction::AddPc:
+            if (!instruction.target && instruction.word == 14)
+            {
+                Return();
+                return true;
+            }
+            if (instruction.target)
+                Line(format("x = {} + {}; @A [[clang::musttail]] return arm::Target(ctx, x)(ctx, base);", R(15),
+                    R(instruction.word)));
+            else
+                ReturnTo(R(instruction.word));
+            return true;
+        default: return false;
+        }
     }
 
     bool Writer::Branch()
@@ -252,7 +297,8 @@ namespace armrecomp
         }
         if ((word & 0x0FFFFFF0) == 0x012FFF30) // blx rX
         {
-            Line(format("x = {}; @O ctx.r[14] = {}; arm::Target(ctx, x)(ctx, base); @I", R(word & 15), Hex(m_pc + 4)));
+            Line(format(
+                "x = {}; @O ctx.r[14] = {}; arm::Target(ctx, x)(ctx, base); @I", R(word & 15), Hex(ReturnAddress())));
             return true;
         }
         if ((word & 0x0FFFFFF0) != 0x008FF100 && (word & 0x0FFFFFF0) != 0x079FF100) // bx rX, mov pc, rX
@@ -296,6 +342,12 @@ namespace armrecomp
 
     bool Writer::Instruction()
     {
+        if ((m_word & 0xFE000000) == 0xFA000000)
+        {
+            if (!m_image->bytes.empty())
+                Call((m_pc + 8 + uint32_t(int32_t(m_word << 8) >> 6) + ((m_word >> 23) & 2)) & ~1u);
+            return true;
+        }
         if (m_word >> 28 == 15)
             return Unconditional();
         if (Undefined(m_word))
@@ -597,6 +649,11 @@ namespace armrecomp
             Line(format("{} = uint32_t(std::clamp<int64_t>(int32_t({}), {}, {}));", Set(rd), operand.value, low, high));
             return true;
         }
+        if ((m_word & 0x0FFF0FF0) == 0x06FF0FB0)
+        {
+            Line(format("{} = uint32_t(int32_t(int16_t(__builtin_bswap16(uint16_t({})))));", Set(rd), R(rm)));
+            return true;
+        }
         static constexpr struct
         {
             uint32_t bits;
@@ -651,7 +708,7 @@ namespace armrecomp
             return false;
         if (!Bit(m_word, 25) && rn == 15 && load && !byte && rt != 15)
         {
-            const uint32_t from = add ? m_pc + 8 + (m_word & 0xFFF) : m_pc + 8 - (m_word & 0xFFF);
+            const uint32_t from = add ? VisiblePc() + (m_word & 0xFFF) : VisiblePc() - (m_word & 0xFFF);
             if (m_image->Contains(from, 4) && from + 4 <= m_image->readOnlyEnd)
             {
                 Line(format("{} = {};", Set(rt), Hex(m_image->Word(from))));
@@ -706,7 +763,8 @@ namespace armrecomp
             Line(format(
                 "{} = arm::Load<uint32_t>(base, a); {} = arm::Load<uint32_t>(base, a + 4); }}", Set(rt), Set(rt + 1)));
         else if (pair)
-            Line("arm::Store<uint32_t>(base, a, value); arm::Store<uint32_t>(base, a + 4, second); }");
+            Line("arm::Store<uint32_t>(base, a, value); arm::Store<uint32_t>(base, a + 4, second); "
+                 "}");
         else if (load)
             Line(format("{} = uint32_t(arm::Load<{}>(base, a)); }}", Set(rt),
                 kind == 1   ? "uint16_t"
@@ -1215,17 +1273,17 @@ namespace armrecomp
         for (size_t i = 0; i < reached.size(); i++)
         {
             m_pc = reached[i];
-            m_word = m_image->Word(m_pc);
+            m_word = m_function->thumb ? 0 : m_image->Word(m_pc);
             if (m_function->labels.contains(m_pc))
             {
                 body += format("loc_{:X}:;\n", m_pc);
                 m_compared = false;
             }
-            const uint32_t condition = m_word >> 28;
+            const uint32_t condition = m_function->thumb ? m_translator->ThumbAt(m_pc).condition : m_word >> 28;
             const bool compared = m_compared;
             const std::string test = condition < Always ? Condition(condition) : "";
             m_out.clear();
-            if (!Instruction())
+            if (!(m_function->thumb ? Thumb() : Instruction()))
             {
                 m_translator->m_problems.push_back({ m_pc, m_word, "unknown instruction" });
                 m_out.clear();
@@ -1239,7 +1297,7 @@ namespace armrecomp
             }
 
             const Translator::Flow flow = m_translator->FlowOf(m_pc, m_function->begin);
-            const uint32_t next = m_pc + 4;
+            const uint32_t next = m_pc + m_translator->Step(m_pc, m_function->begin);
             if (!flow.next)
             {
                 if (flow.call && flow.past == 0)
@@ -1295,6 +1353,8 @@ namespace armrecomp
             out += "ctx.vfp = f; ", in += "f = ctx.vfp; ", results += "ctx.vfp = f; ";
             all += "ctx.vfp = f; ", reload += "f = ctx.vfp; ";
         }
+        if (m_function->thumb && m_used[14])
+            ReplaceAll(body, "ctx.r[14] = ", "ctx.r[14] = r14 = ");
         ReplaceAll(body, "@O ", out);
         ReplaceAll(body, "@I", in);
         ReplaceAll(body, "@R ", results);

@@ -88,7 +88,7 @@ extern const ArmImport g_armImports[]; // ends with a null name
 extern const uint32_t g_armInitializers[]; // ends with 0
 extern const ArmExport g_armExports[]; // the C functions and data; ends with a null name
 
-// The host's side. A slot of the table holds the host function of each 4 bytes from g_armCodeBase on, or ArmBadCall.
+// The host's side. A slot of the table holds the host function of each 2 bytes from g_armCodeBase on, or ArmBadCall.
 extern ArmFunc** g_armFuncTable;
 extern uint32_t g_armCodeBase, g_armCodeSize; // g_armLayout's, or wider: a host adds its own functions
 extern "C" void ArmBadCall(ArmContext& __restrict ctx, uint8_t* base); // the target is in ctx.r[15]
@@ -354,7 +354,7 @@ namespace arm
     inline ArmFunc* Target(ArmContext& ctx, uint32_t target)
     {
         ctx.r[15] = target;
-        const uint32_t offset = target - g_armCodeBase;
-        return offset < g_armCodeSize && (target & 3) == 0 ? g_armFuncTable[offset >> 2] : ArmBadCall;
+        const uint32_t offset = (target & ~1u) - g_armCodeBase;
+        return offset < g_armCodeSize ? g_armFuncTable[offset >> 1] : ArmBadCall;
     }
 }

@@ -38,6 +38,9 @@ namespace
     const uint8_t g_library3[] = {
 #include "sample_library_3.inc"
     };
+    const uint8_t g_thumb[] = {
+#include "sample_thumb.inc"
+    };
     const uint8_t g_object[] = {
 #include "sample_object.inc"
     };
@@ -90,15 +93,98 @@ namespace
         Expect(armrecomp::Writer::Known(0xE1010093) && !armrecomp::Writer::Known(0xE1110093), "swp's encoding");
     }
 
+    void TestThumbDecoder()
+    {
+        using namespace armrecomp;
+        struct Encoding
+        {
+            uint16_t half;
+            uint32_t arm;
+        };
+        constexpr Encoding encodings[] = { { 0x0048, 0xE1B00081 }, { 0x1888, 0xE0910002 }, { 0x1E48, 0xE2510001 },
+            { 0x20FF, 0xE3B000FF }, { 0x2800, 0xE3500000 }, { 0x4148, 0xE0B00001 }, { 0x4248, 0xE2710000 },
+            { 0x4348, 0xE0100190 }, { 0x4480, 0xE0888000 }, { 0x4680, 0xE1A08000 }, { 0x4801, 0xE59F0004 },
+            { 0x5608, 0xE19100D0 }, { 0x6008, 0xE5810000 }, { 0x8808, 0xE1D100B0 }, { 0x9801, 0xE59D0004 },
+            { 0xA001, 0xE28F0F01 }, { 0xB081, 0xE24DDF01 }, { 0xB510, 0xE92D4010 }, { 0xBD10, 0xE8BD8010 },
+            { 0xB248, 0xE6AF0071 }, { 0xBA08, 0xE6BF0F31 }, { 0xC103, 0xE8A10003 }, { 0xDF32, 0xEF000032 } };
+        for (const auto& encoding : encodings)
+        {
+            const auto instruction = DecodeThumb(encoding.half, 0, 0x1002);
+            Expect(instruction.kind == ThumbInstruction::Common && instruction.word == encoding.arm,
+                "Thumb operands and flag-setting re-encoding " + std::to_string(encoding.half));
+        }
+        for (uint32_t h = 0; h <= 0xFFFF; h++)
+        {
+            const auto instruction = DecodeThumb(uint16_t(h), 0, 0x1002);
+            if (instruction.kind == ThumbInstruction::Common && (h & 0xFF00) != 0xDF00)
+                Expect(
+                    Writer::Known(instruction.word), "Thumb common instruction has an ARM writer " + std::to_string(h));
+        }
+        Expect(DecodeThumb(0xE7FE, 0, 0x1002).target == 0x1002, "Thumb negative branch displacement");
+        Expect(DecodeThumb(0xF7FF, 0xFFFE, 0x1002).target == 0x1003, "Thumb negative BL pair");
+        Expect(DecodeThumb(0xF000, 0xE800, 0x1002).target == 0x1004, "Thumb BLX aligns its pc base");
+        Expect(DecodeThumb(0xF000, 0xE801, 0x1002).kind == ThumbInstruction::Invalid &&
+                   DecodeThumb(0xF000, 0, 0x1002).kind == ThumbInstruction::Invalid,
+            "malformed and incomplete Thumb call pairs");
+
+        Image image = LoadElf(g_thumb, 0x100000);
+        const uint32_t entry = image.exports.at("thumb_roundtrip");
+        Expect(image.Word(entry + 4) >> 24 == 0xFB && Writer::Known(0xFA000000) && Writer::Known(0xFBFFFFFF),
+            "ARM BLX immediate includes the target halfword bit");
+        image.functions.clear();
+        image.functions[entry] = "entry";
+        image.pointers.clear();
+        image.sized.clear();
+        image.guesses.clear();
+        Translator translator(image);
+        translator.Analyze();
+        bool thumb = false;
+        for (const auto& [address, function] : translator.Functions())
+        {
+            thumb |= function.thumb;
+            translator.Translate(function);
+        }
+        Expect(thumb && translator.Problems().empty(), "ARM BLX discovers Thumb without symbols");
+
+        Image svc;
+        svc.base = 0x1000;
+        svc.bytes = { 0x32, 0xDF, 0x70, 0x47, 0xFF, 0xFF };
+        svc.code = { { 0x1000, 0x1006 } };
+        svc.functions[0x1001] = "svc";
+        svc.systemCalls = true;
+        Translator calls(svc);
+        calls.Analyze();
+        const auto& function = calls.Functions().at(0x1000);
+        Expect(function.reached.size() == 2 &&
+                   calls.Translate(function).find("ArmSystemCall(ctx, 0x32u)") != std::string::npos,
+            "Thumb svc reaches the host and bx lr excludes following data");
+        svc.bytes = { 0x00, 0xE0, 0xFF, 0xFF, 0x70, 0x47 };
+        Translator pooled(svc);
+        pooled.Analyze();
+        const auto& branch = pooled.Functions().at(0x1000);
+        pooled.Translate(branch);
+        Expect(branch.reached == std::vector<uint32_t>({ 0x1000, 0x1004 }) && pooled.Problems().empty(),
+            "Thumb unconditional branches skip literal data");
+        for (const uint16_t jump : { uint16_t(0x4687), uint16_t(0x4487), uint16_t(0xBD00) })
+        {
+            svc.bytes = { uint8_t(jump), uint8_t(jump >> 8), 0xFF, 0xFF, 0xFF, 0xFF };
+            Translator leaving(svc);
+            leaving.Analyze();
+            Expect(leaving.Functions().at(0x1000).reached.size() == 1,
+                "Thumb pc writes and pop pc end the flow before data");
+        }
+    }
+
     void TestLibrary()
     {
         std::vector<armrecomp::Image> images;
         images.push_back(armrecomp::LoadElf(g_library, g_armLayout.imageBase));
         images.push_back(armrecomp::LoadElf(g_library2, armrecomp::BaseAfter(images[0]), images));
         images.push_back(armrecomp::LoadElf(g_library3, armrecomp::BaseAfter(images[1]), images));
-        const armrecomp::Image &image = images[0], &second = images[1];
-        Expect(image.codeBase == g_armLayout.codeBase && images[2].end == g_armLayout.imageEnd &&
-                   images[2].codeEnd == g_armLayout.codeBase + g_armLayout.codeSize,
+        images.push_back(armrecomp::LoadElf(g_thumb, armrecomp::BaseAfter(images[2]), images));
+        const armrecomp::Image &image = images[0], &second = images[1], &thumb = images[3];
+        Expect(image.codeBase == g_armLayout.codeBase && images[3].end == g_armLayout.imageEnd &&
+                   images[3].codeEnd == g_armLayout.codeBase + g_armLayout.codeSize,
             "the translated libraries are these");
         std::vector<uint8_t> guest(g_armLayout.imageEnd + 0x10000);
         for (const armrecomp::Image& loaded : images)
@@ -106,10 +192,10 @@ namespace
 
         g_armCodeBase = g_armLayout.codeBase;
         g_armCodeSize = g_armLayout.codeSize;
-        std::vector<ArmFunc*> table(g_armLayout.codeSize / 4, ArmBadCall);
+        std::vector<ArmFunc*> table(g_armLayout.codeSize / 2, ArmBadCall);
         g_armFuncTable = table.data();
         for (const ArmFuncMapping* f = g_armFunctions; f->host != nullptr; f++)
-            table[(f->guest - g_armLayout.codeBase) / 4] = f->host;
+            table[((f->guest & ~1u) - g_armLayout.codeBase) / 2] = f->host;
         int values = 0;
         for (const ArmImport* i = g_armImports; i->name != nullptr; i++)
             if (i->data && strcmp(i->name, "host_value") == 0)
@@ -131,6 +217,15 @@ namespace
             return ctx.r[0];
         };
         auto call = [&](const char* name, uint32_t a, uint32_t b = 0) { return callIn(image, name, a, b); };
+        Expect(callIn(thumb, "thumb_roundtrip", 5) == 25, "ARM BLX, Thumb BL and BLX, loop, literals and push/pop");
+        const uint32_t leaf = thumb.Word(thumb.exports.at("thumb_address"));
+        Expect(callIn(thumb, "thumb_pointer", 10, leaf) == 23, "an odd pointer calls Thumb at a halfword address");
+        Expect(callIn(thumb, "thumb_flags", 0) == 11 && callIn(thumb, "thumb_flags", 1) == 22,
+            "Thumb high-register mov and add preserve comparison flags");
+        Expect((callIn(thumb, "thumb_pointer", 0, thumb.exports.at("thumb_link")) & 1) == 1,
+            "Thumb register calls set the return-state bit in lr");
+        Expect(callIn(thumb, "thumb_memory", 0x7F, 0x1000) == 0x7F00,
+            "Thumb register and immediate transfers, signed loads, sp arithmetic and revsh");
         Expect(call("is_ready", 0) == 0, "nothing ran yet");
         for (const uint32_t* function = g_armInitializers; *function != 0; function++)
         {
@@ -558,7 +653,9 @@ namespace
             }
         Expect(symbols == 2 && relocations == 1, "the library is changed");
         const armrecomp::Image image = armrecomp::LoadElf(bytes, base);
-        Expect(plain.IsCode(pick) && !image.IsCode(pick) && !image.functions.contains(pick), "Thumb code is left out");
+        Expect(plain.IsCode(pick) && !image.IsCode(pick) && !image.functions.contains(pick) &&
+                   !image.functions.contains(pick | 1),
+            "Thumb code that does not decode as ARMv6K Thumb is left out");
         Expect(image.IsCode(isReady), "the code around it is not");
         Expect(image.IsCode(tail - 4) && image.IsCode(fibonacci), "nor the code between two of them, from its start");
         Expect(image.Word(isReady + 16) == plain.Word(isReady + 16) + base, "a constant in the code is relocated");
@@ -674,6 +771,7 @@ int main()
 {
     TestSamples();
     TestSwap();
+    TestThumbDecoder();
     TestLibrary();
     TestGuessedFunctions();
     TestCtrProgram();
