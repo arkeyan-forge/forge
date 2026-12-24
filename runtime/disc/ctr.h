@@ -66,6 +66,9 @@ namespace disc
         bool ExtendedHeader(std::vector<uint8_t>& out) const;
         // From `offset` in the file Open read; false past its end.
         bool Read(uint64_t offset, void* out, uint64_t size) const;
+        // The RomFS's file system (IVFC level 3) in the file, as a program reads it raw: 0 and 0 when there is none.
+        uint64_t RomFsOffset() const { return m_romFsOffset; }
+        uint64_t RomFsSize() const { return m_romFsSize; }
 
     private:
         struct ExeFsEntry
@@ -83,6 +86,7 @@ namespace disc
         Program m_program;
         std::vector<ExeFsEntry> m_exeFs;
         std::vector<File> m_files;
+        uint64_t m_romFsOffset = 0, m_romFsSize = 0;
 
         bool FindNcch(std::string& error);
         bool ReadNcch(std::string& error);

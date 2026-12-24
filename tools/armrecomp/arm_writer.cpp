@@ -232,6 +232,8 @@ namespace armrecomp
         else
             Line(format("@O ctx.r[14] = {}; {}(ctx, base); @I", Hex(m_pc + 4),
                 import != nullptr ? "imp_" + import->name : Translator::Name(target)));
+        if (import == nullptr && m_translator->ReadsWordAfterCall(target))
+            Jump(m_pc + 8);
     }
 
     bool Writer::Branch()
@@ -1226,7 +1228,7 @@ namespace armrecomp
             const uint32_t next = m_pc + 4;
             if (!flow.next)
             {
-                if (flow.call)
+                if (flow.call && flow.past == 0)
                     Trap(next);
             }
             // Data after a call through a register, at the function's end or not: a runtime's stub, whose callee
@@ -1252,11 +1254,12 @@ namespace armrecomp
         // Around a call: the arguments, r4-r11 and the stack pointer go out, the results come back. r4-r11, sp and
         // d8-d15 are the callee's to preserve (IHI 0042, 5.1), so they stay in this function's locals; the context
         // still holds r4-r11 at each call and return, where a garbage collector reads a stopped thread's registers.
-        // A jump hands everything on. A callee leaves its own sp in the context: a function that calls keeps its sp
+        // A jump hands everything on, the flags too: code a branch reaches is a function of its own when something
+        // else calls it. A callee leaves its own sp in the context: a function that calls keeps its sp
         // in a local even when it never names it (a part of a function cut in two).
         if (body.find("@O ") != std::string::npos)
             m_used.set(13);
-        std::string out, in, results, all, reload;
+        std::string out, in, results, all = "ctx.flags = arm::PackFlags(n, z, c, v); ", reload;
         for (uint32_t i = 0; i < 15; i++)
         {
             if (!m_used[i])
@@ -1289,7 +1292,8 @@ namespace armrecomp
         if (auto it = m_image->functions.find(m_function->begin); it != m_image->functions.end() && !it->second.empty())
             text += format("// {}\n", it->second);
         text += format("ARM_FUNC_IMPL(__imp__{})\n{{\n", name);
-        text += "    [[maybe_unused]] bool n = false, z = false, c = false, v = false;\n"
+        text += "    [[maybe_unused]] bool n = ctx.flags >> 3 & 1, z = ctx.flags >> 2 & 1, c = ctx.flags >> 1 & 1, "
+                "v = ctx.flags & 1;\n"
                 "    [[maybe_unused]] uint32_t x = 0, ca = 0, cb = 0, fp = 0;\n"
                 "    [[maybe_unused]] const uint32_t entry = ctx.r[14];\n";
         for (uint32_t i = 0; i < 15; i++)

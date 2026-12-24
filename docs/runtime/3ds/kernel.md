@@ -1,11 +1,10 @@
-# The 3DS host's kernel: from the entry to the first service request
+# The 3DS host's kernel: threads, memory, handles and the system calls
 
 > **Purpose:** how does a translated 3DS program start on the host, and what does each system call get back? · **Status:** current (2026-12-24) · **Tags:** none
 
 Code: [`3ds/kernel.{h,cpp}`](../../../runtime/3ds/kernel.cpp) (the system calls),
-[`3ds/main.cpp`](../../../runtime/3ds/main.cpp) (`ArkeyanCtrRuntime`). Test: `ArkeyanCtrKernelTest`. One thread, no
-service yet: the program runs until its first request to the service manager (`srv:`), which the host logs before it
-stops with exit code 0.
+[`3ds/main.cpp`](../../../runtime/3ds/main.cpp) (`ArkeyanCtrRuntime`). Test: `ArkeyanCtrKernelTest`. The services the
+program asks for: [services.md](services.md).
 
 ## Running it
 ```sh
@@ -16,7 +15,8 @@ build/ArkeyanCtrRuntime <decrypted game.3ds, .cci, .cia or .cxi>
 The program's files come from [ArkeyanCtrTest](containers.md); the translation from [ArmRecomp](../../tools/toolchain/armrecomp.md#a-3ds-program).
 `ArkeyanCtrRuntime` checks that the game file's `.code` is the one translated (text address and size), reserves 4 GiB,
 copies `.code` to `0x00100000` (BSS zeroed past it), protects the first 64 KiB against null pointers and runs the
-entry. Exit codes: 0 at the first `srv:` request, 1 when the game file cannot be used, 3 on a call to no function, a trap, `ExitProcess` or `Break`.
+entry. Exit codes: 0 when the window is closed or `ARKEYAN_3DS_SECONDS` is over, 1 when the game file cannot be used, 3
+on a call to no function, a trap, `ExitProcess` or `Break`.
 
 ## The address space
 | Address | What |
@@ -33,35 +33,36 @@ Configuration memory, read before the heap is set up: the application's memory s
 3DS: the program sizes its heap from it, and asks for nearly 4 GB when it is zero), the console's kind at `+0x14`
 (1: retail), the kernel version at `+0x02`/`+0x03` (2.29).
 
+## Threads
+Each guest thread is a host thread, but one runs at a time, as on the one core Horizon gives an application: the
+ready thread of best priority (lowest number, first come among equals) takes the core when the running one waits,
+sleeps, exits or makes a better one ready (checked at each system call). A thread blocked in a wait gives the core up
+and takes it back when woken.
+
 ## The system calls
 Arguments and results in the registers, as the translated `svc` hands them over (`r0` the result code).
 
 | svc | Call | Answer |
 |---|---|---|
-| `0x01` | `ControlMemory` | heap: success at the address asked, inside the heap; linear (`0x10000`): the next pages; anything else succeeds |
-| `0x03` | `ExitProcess` | stop, exit code 3 |
-| `0x0A` | `SleepThread` | sleeps |
-| `0x13`, `0x17`, `0x21` | `CreateMutex`, `CreateEvent`, `CreateAddressArbiter` | a new handle |
-| `0x14`, `0x18`, `0x19` | `ReleaseMutex`, `SignalEvent`, `ClearEvent` | success on a known handle |
-| `0x22` | `ArbitrateAddress` | a signal wakes nobody; a wait (word below the value; types 2 and 4 decrement first) is over at once, with a timeout for types 3 and 4, and logged |
-| `0x23` | `CloseHandle` | the handle is gone |
-| `0x27` | `DuplicateHandle` | a new handle on the same object (the current thread or process included) |
+| `0x01` | `ControlMemory` | heap: commit at the address asked; linear (`0x10000`): the next pages; map (4) copies the original to the mirror, unmap (5) copies it back |
+| `0x02` | `QueryMemory` | the region holding the address |
+| `0x03`, `0x3C` | `ExitProcess`, `Break` | stop, exit code 3 |
+| `0x08`, `0x09` | `CreateThread`, `ExitThread` | a host thread under the scheduler |
+| `0x0A`-`0x0C`, `0x11` | `SleepThread`, priorities, `GetProcessorID` | as on the console; a sleep of 0 lets others of the same priority run |
+| `0x13`-`0x1D` | mutexes, semaphores, events, timers | the objects, their reset types and their waits |
+| `0x1E`-`0x20` | memory blocks | the shared memory the services hand out, mapped where asked |
+| `0x21`, `0x22` | address arbiters | signal and wait, with timeouts |
+| `0x23`, `0x27` | `CloseHandle`, `DuplicateHandle` | |
+| `0x24`, `0x25` | `WaitSynchronization1`, `N` | any or all, with timeouts |
 | `0x28` | `GetSystemTick` | the host's clock at 268,111,856 ticks a second |
-| `0x2D` | `ConnectToPort` | a session handle, named after the port |
-| `0x32` | `SendSyncRequest` | on `srv:`: the stop; on another port: "not implemented" |
-| `0x35`, `0x37` | `GetProcessId`, `GetThreadId` | fixed ids |
-| `0x38`, `0x3A` | `GetResourceLimit`, `GetResourceLimitCurrentValues` | a handle; every value 0 |
-| `0x3C` | `Break` | stop, exit code 3 |
+| `0x2A`-`0x2C`, `0x35`-`0x3A` | system, process, thread and resource-limit queries | fixed values |
+| `0x2D`, `0x32` | `ConnectToPort`, `SendSyncRequest` | the request handed to the service ([services.md](services.md)) |
+| `0x3D`, `0x52`-`0x54` | debug output, caches | logged; nothing to do on the host |
 | any other | | logged, "not implemented" |
 
-With one thread, a wait for another thread can only end at once: an address arbiter's wait returns and the program
-tries again, which is how its locks behave when nobody holds them.
-
 ## Measures
-Spyro's Adventure (Europe, 2026-12-24), from the entry: `CreateAddressArbiter`, `GetResourceLimit`, two
-`ControlMemory` (32 MB of heap, 32 MB of linear heap), its static constructors, `ConnectToPort("srv:")`, then the
-first request (command `0x00010002`, the client's registration): exit code 0, under a second.
+Spyro's Adventure (Europe, 2026-12-24): 21 threads by the opening movie, its sound thread at priority 32 woken by the
+DSP's frames ([services.md](services.md#measures)).
 
 ## Not done
-Threads, services (the next step: `srv:` answered, then the services it hands out), the GPU, sound, input, the
-portal. Giants, Swap Force, Trap Team and SuperChargers Racing are not run yet.
+Giants, Swap Force, Trap Team and SuperChargers Racing are not run yet.

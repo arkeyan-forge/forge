@@ -41,6 +41,8 @@ struct ArmContext
     uint32_t tls; // TPIDRURO, the thread pointer
     uint32_t exclusiveAddress; // ldrex's address, 1 when no exclusive access is open
     uint64_t exclusiveValue; // ... and what it read
+    uint32_t
+        flags; // N, Z, C and V in bits 3-0, handed on by a jump: its target may be translated as a function of its own
 };
 
 using ArmFunc = void(ArmContext& __restrict ctx, uint8_t* base);
@@ -121,6 +123,11 @@ namespace arm
     inline void Store(uint8_t* base, uint32_t address, T value)
     {
         reinterpret_cast<volatile Cell<T>*>(base + address)->value = value;
+    }
+
+    inline uint32_t PackFlags(bool n, bool z, bool c, bool v)
+    {
+        return uint32_t(n) << 3 | uint32_t(z) << 2 | uint32_t(c) << 1 | uint32_t(v);
     }
 
     // ---- Shifts by a register's low byte, with the carry out ([ARM] A8.4.3, A2.2.1).

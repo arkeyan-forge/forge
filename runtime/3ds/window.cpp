@@ -1,0 +1,292 @@
+// The 3DS host's window (window.h). ARKEYAN_DUMP_FRAME=f<N> (or e<N>, every Nth) saves both screens of that frame as
+// <ARKEYAN_DUMP_PREFIX>frame-<N>.bmp. ARKEYAN_3DS_PRESS=<frame>=<what>;... holds a button (A, B, X, Y, L, R, START,
+// SELECT, UP, DOWN, LEFT, RIGHT) or a finger on the bottom screen (t<x>,<y>) for 8 frames from that frame.
+#include "window.h"
+#include "host/env.h"
+#include "kernel.h"
+#include <SDL3/SDL.h>
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+namespace ctr
+{
+    namespace
+    {
+        constexpr int TopWidth = 400, BottomWidth = 320, Height = 240;
+
+        struct Key
+        {
+            SDL_Scancode key;
+            uint32_t button;
+        };
+        constexpr Key Keys[] = {
+            { SDL_SCANCODE_X, ButtonA },
+            { SDL_SCANCODE_Z, ButtonB },
+            { SDL_SCANCODE_S, ButtonX },
+            { SDL_SCANCODE_A, ButtonY },
+            { SDL_SCANCODE_Q, ButtonL },
+            { SDL_SCANCODE_W, ButtonR },
+            { SDL_SCANCODE_RETURN, ButtonStart },
+            { SDL_SCANCODE_BACKSPACE, ButtonSelect },
+            { SDL_SCANCODE_I, ButtonUp },
+            { SDL_SCANCODE_K, ButtonDown },
+            { SDL_SCANCODE_J, ButtonLeft },
+            { SDL_SCANCODE_L, ButtonRight },
+        };
+
+        // The pad in the 3DS's layout: A to the right of the face buttons, B below.
+        struct PadButton
+        {
+            SDL_GamepadButton pad;
+            uint32_t button;
+        };
+        constexpr PadButton PadButtons[] = {
+            { SDL_GAMEPAD_BUTTON_EAST, ButtonA },
+            { SDL_GAMEPAD_BUTTON_SOUTH, ButtonB },
+            { SDL_GAMEPAD_BUTTON_NORTH, ButtonX },
+            { SDL_GAMEPAD_BUTTON_WEST, ButtonY },
+            { SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, ButtonL },
+            { SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, ButtonR },
+            { SDL_GAMEPAD_BUTTON_START, ButtonStart },
+            { SDL_GAMEPAD_BUTTON_BACK, ButtonSelect },
+            { SDL_GAMEPAD_BUTTON_DPAD_UP, ButtonUp },
+            { SDL_GAMEPAD_BUTTON_DPAD_DOWN, ButtonDown },
+            { SDL_GAMEPAD_BUTTON_DPAD_LEFT, ButtonLeft },
+            { SDL_GAMEPAD_BUTTON_DPAD_RIGHT, ButtonRight },
+        };
+
+        void ReadInput(Host& host, SDL_Renderer* renderer)
+        {
+            const bool* keys = SDL_GetKeyboardState(nullptr);
+            uint32_t buttons = 0;
+            for (const Key& key : Keys)
+                if (keys[key.key])
+                    buttons |= key.button;
+            int x = (keys[SDL_SCANCODE_RIGHT] ? 156 : 0) - (keys[SDL_SCANCODE_LEFT] ? 156 : 0);
+            int y = (keys[SDL_SCANCODE_UP] ? 156 : 0) - (keys[SDL_SCANCODE_DOWN] ? 156 : 0);
+            int count = 0;
+            SDL_JoystickID* pads = SDL_GetGamepads(&count);
+            for (int i = 0; i < count; i++)
+            {
+                SDL_Gamepad* pad = SDL_GetGamepadFromID(pads[i]);
+                if (pad == nullptr)
+                    pad = SDL_OpenGamepad(pads[i]);
+                if (pad == nullptr)
+                    continue;
+                for (const PadButton& button : PadButtons)
+                    if (SDL_GetGamepadButton(pad, button.pad))
+                        buttons |= button.button;
+                const int stickX = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) * 156 / 32767;
+                const int stickY = -SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) * 156 / 32767;
+                if (std::abs(stickX) > std::abs(x))
+                    x = stickX;
+                if (std::abs(stickY) > std::abs(y))
+                    y = stickY;
+            }
+            SDL_free(pads);
+            host.buttons = buttons;
+            host.circleX = std::clamp(x, -156, 156);
+            host.circleY = std::clamp(y, -156, 156);
+
+            // The mouse, held on the bottom screen, is a finger on it.
+            float mouseX = 0, mouseY = 0;
+            const SDL_MouseButtonFlags mouse = SDL_GetMouseState(&mouseX, &mouseY);
+            SDL_RenderCoordinatesFromWindow(renderer, mouseX, mouseY, &mouseX, &mouseY);
+            const int touchX = int(mouseX) - (TopWidth - BottomWidth) / 2, touchY = int(mouseY) - Height;
+            const bool touching = (mouse & SDL_BUTTON_LMASK) != 0 && touchX >= 0 && touchX < BottomWidth &&
+                                  touchY >= 0 && touchY < Height;
+            if (touching)
+            {
+                host.touchX = uint32_t(touchX);
+                host.touchY = uint32_t(touchY);
+            }
+            host.touching = touching;
+        }
+
+        struct Press
+        {
+            uint64_t frame = 0;
+            uint32_t buttons = 0;
+            int touchX = -1, touchY = -1;
+        };
+
+        std::vector<Press> ScriptedPresses()
+        {
+            static constexpr std::pair<const char*, uint32_t> Names[] = { { "A", ButtonA }, { "B", ButtonB },
+                { "X", ButtonX }, { "Y", ButtonY }, { "L", ButtonL }, { "R", ButtonR }, { "START", ButtonStart },
+                { "SELECT", ButtonSelect }, { "UP", ButtonUp }, { "DOWN", ButtonDown }, { "LEFT", ButtonLeft },
+                { "RIGHT", ButtonRight } };
+            std::vector<Press> presses;
+            const char* value = arkeyanenv::Get("ARKEYAN_3DS_PRESS");
+            for (const char* at = value; at != nullptr && *at != 0;)
+            {
+                Press press;
+                char* end = nullptr;
+                press.frame = strtoull(at, &end, 10);
+                if (*end != '=')
+                    break;
+                const std::string what(end + 1, strcspn(end + 1, ";"));
+                if (what.size() > 1 && what[0] == 't')
+                    sscanf(what.c_str() + 1, "%d,%d", &press.touchX, &press.touchY);
+                for (const auto& [name, button] : Names)
+                    if (what == name)
+                        press.buttons = button;
+                presses.push_back(press);
+                at = end + 1 + what.size();
+                at += *at == ';' ? 1 : 0;
+            }
+            return presses;
+        }
+
+        void Dump(uint64_t frame, const std::vector<uint32_t>& top, const std::vector<uint32_t>& bottom)
+        {
+            static const char* value = arkeyanenv::Get("ARKEYAN_DUMP_FRAME");
+            static const uint64_t wanted = value != nullptr && *value != 0 ? strtoull(value + 1, nullptr, 10) : 0;
+            if (wanted == 0 || (*value == 'e' ? frame % wanted != 0 : frame != wanted))
+                return;
+            SDL_Surface* picture = SDL_CreateSurface(TopWidth, Height * 2, SDL_PIXELFORMAT_RGBA32);
+            if (picture == nullptr)
+                return;
+            SDL_FillSurfaceRect(picture, nullptr, 0);
+            for (int y = 0; y < Height; y++)
+            {
+                auto* row = static_cast<uint8_t*>(picture->pixels) + y * picture->pitch;
+                memcpy(row, &top[size_t(y) * TopWidth], TopWidth * 4);
+                memcpy(static_cast<uint8_t*>(picture->pixels) + (y + Height) * picture->pitch +
+                           (TopWidth - BottomWidth) / 2 * 4,
+                    &bottom[size_t(y) * BottomWidth], BottomWidth * 4);
+            }
+            const char* prefix = arkeyanenv::Get("ARKEYAN_DUMP_PREFIX");
+            const std::string path =
+                std::string(prefix != nullptr ? prefix : "") + "frame-" + std::to_string(frame) + ".bmp";
+            SDL_SaveBMP(picture, path.c_str());
+            SDL_DestroySurface(picture);
+            Kernel::Log("frame %llu saved as %s", static_cast<unsigned long long>(frame), path.c_str());
+        }
+    }
+
+    PicaEngines::PicaEngines(uint8_t* base)
+        : m_gpu([base](uint32_t physical, size_t size) -> uint8_t* {
+              const uint32_t address = VirtualOf(physical);
+              if (address == 0 || size == 0 || VirtualOf(uint32_t(physical + size - 1)) != address + size - 1)
+                  return nullptr;
+              return base + address;
+          })
+    {}
+
+    void PicaEngines::RunCommandList(uint32_t address, uint32_t size)
+    {
+        std::lock_guard lock(m_lock);
+        m_gpu.RunCommandList(address, size);
+    }
+
+    void PicaEngines::MemoryFill(uint32_t start, uint32_t end, uint32_t value, uint32_t control)
+    {
+        std::lock_guard lock(m_lock);
+        m_gpu.MemoryFill(start, end, value, control);
+    }
+
+    void PicaEngines::DisplayTransfer(
+        uint32_t input, uint32_t output, uint32_t inputSize, uint32_t outputSize, uint32_t flags)
+    {
+        std::lock_guard lock(m_lock);
+        m_gpu.DisplayTransfer(input, output, inputSize, outputSize, flags);
+    }
+
+    void PicaEngines::TextureCopy(
+        uint32_t input, uint32_t output, uint32_t size, uint32_t inputLine, uint32_t outputLine, uint32_t flags)
+    {
+        std::lock_guard lock(m_lock);
+        m_gpu.TextureCopy(input, output, size, inputLine, outputLine, flags);
+    }
+
+    bool PicaEngines::Picture(const Screen& screen, int width, int height, uint32_t* rgba)
+    {
+        const uint32_t physical = PhysicalOf(screen.address);
+        if (physical == 0)
+            return false;
+        std::lock_guard lock(m_lock);
+        return m_gpu.DecodeScreen(physical, screen.format, screen.stride, width, height, rgba);
+    }
+
+    bool RunWindow(Host& host, PicaEngines& gpu, std::chrono::steady_clock::time_point end)
+    {
+        if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
+            return false;
+        // The offscreen driver of the scripted runs has no OpenGL: the window takes no graphics context, the
+        // renderer draws on the CPU.
+        const bool offscreen = SDL_strcmp(SDL_GetCurrentVideoDriver(), "offscreen") == 0;
+        SDL_PropertiesID properties = SDL_CreateProperties();
+        SDL_SetStringProperty(properties, SDL_PROP_WINDOW_CREATE_TITLE_STRING, "Arkeyan 3DS");
+        SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, TopWidth * 2);
+        SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, Height * 4);
+        SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, Sint64(SDL_WINDOW_RESIZABLE));
+        SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN, offscreen);
+        SDL_Window* window = SDL_CreateWindowWithProperties(properties);
+        SDL_DestroyProperties(properties);
+        SDL_Renderer* renderer =
+            window != nullptr ? SDL_CreateRenderer(window, offscreen ? "software" : nullptr) : nullptr;
+        if (renderer == nullptr)
+            return false;
+        SDL_SetRenderLogicalPresentation(renderer, TopWidth, Height * 2, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+        SDL_Texture* topTexture =
+            SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, TopWidth, Height);
+        SDL_Texture* bottomTexture =
+            SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, BottomWidth, Height);
+        SDL_SetTextureScaleMode(topTexture, SDL_SCALEMODE_NEAREST);
+        SDL_SetTextureScaleMode(bottomTexture, SDL_SCALEMODE_NEAREST);
+        std::vector<uint32_t> top(size_t(TopWidth) * Height, 0xFF000000),
+            bottom(size_t(BottomWidth) * Height, 0xFF000000);
+
+        const std::vector<Press> presses = ScriptedPresses();
+        auto next = std::chrono::steady_clock::now();
+        for (uint64_t frame = 1; std::chrono::steady_clock::now() < end; frame++)
+        {
+            SDL_Event event;
+            while (SDL_PollEvent(&event))
+                if (event.type == SDL_EVENT_QUIT)
+                    return true;
+            ReadInput(host, renderer);
+            for (const Press& press : presses)
+                if (frame >= press.frame && frame < press.frame + 8)
+                {
+                    host.buttons |= press.buttons;
+                    if (press.touchX >= 0)
+                    {
+                        host.touchX = uint32_t(press.touchX);
+                        host.touchY = uint32_t(press.touchY);
+                        host.touching = true;
+                    }
+                }
+            next += std::chrono::microseconds(16715); // the LCDs' 59.83 Hz
+            std::this_thread::sleep_until(next);
+            host.VBlank();
+
+            Screen topScreen, bottomScreen;
+            {
+                std::lock_guard lock(host.screensLock);
+                topScreen = host.top;
+                bottomScreen = host.bottom;
+            }
+            gpu.Picture(topScreen, TopWidth, Height, top.data());
+            gpu.Picture(bottomScreen, BottomWidth, Height, bottom.data());
+            Dump(frame, top, bottom);
+            SDL_UpdateTexture(topTexture, nullptr, top.data(), TopWidth * 4);
+            SDL_UpdateTexture(bottomTexture, nullptr, bottom.data(), BottomWidth * 4);
+            SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);
+            SDL_RenderClear(renderer);
+            const SDL_FRect topRect{ 0, 0, TopWidth, Height };
+            const SDL_FRect bottomRect{ (TopWidth - BottomWidth) / 2.0f, Height, BottomWidth, Height };
+            SDL_RenderTexture(renderer, topTexture, nullptr, &topRect);
+            SDL_RenderTexture(renderer, bottomTexture, nullptr, &bottomRect);
+            SDL_RenderPresent(renderer);
+        }
+        return true;
+    }
+}

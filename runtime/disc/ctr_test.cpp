@@ -443,6 +443,9 @@ int main(int argc, char** argv)
             EXPECT(list[i].size == contents[i]->size() && title.Read(list[i].offset, back.data(), back.size()) &&
                    back == *contents[i]);
         }
+        uint8_t level[4] = {};
+        EXPECT(title.RomFsSize() > 0x28 && title.Read(title.RomFsOffset(), level, 4) && level[0] == 0x28 &&
+               list.size() == 5 && list[0].offset > title.RomFsOffset());
     }
 
     // Encrypted content: refused with a message that says so.

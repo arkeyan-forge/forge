@@ -32,6 +32,11 @@ namespace armrecomp
                (other != m_image.linked.end() && named(other->second));
     }
 
+    bool Translator::ReadsWordAfterCall(uint32_t target) const
+    {
+        return m_image.Contains(target, 4) && (m_image.Word(target) & 0xFFFF0FFF) == 0xE49E0004; // ldr rX, [lr], #4
+    }
+
     bool Translator::IsFunction(uint32_t address) const
     {
         return m_functions.contains(address) || m_image.linked.contains(address);
@@ -56,12 +61,21 @@ namespace armrecomp
         const uint32_t jump = m_image.Word(pc), index = jump & 15;
         const bool loaded = (jump & 0x0FFFFFF0) == 0x079FF100;
         uint32_t count = 0;
-        for (uint32_t at = pc; at > begin && pc - at < 32 && count == 0;)
+        // The compare, up to 16 instructions before, as long as nothing between writes the index.
+        for (uint32_t at = pc; at > begin && pc - at < 64 && count == 0;)
         {
             at -= 4;
             const uint32_t word = m_image.Word(at);
             if ((word & 0x0FF0F000) == 0x03500000 && (word >> 16 & 15) == index)
                 count = Immediate(word) + (jump >> 28 == 3 ? 0 : 1); // lo: below the compared value; ls: up to it
+            else if ((word & 0x0E000000) == 0x08000000) // ldm, stm: the index loaded, or the base it moves
+            {
+                if ((word >> 20 & 1 && word >> index & 1) || (word >> 21 & 1 && (word >> 16 & 15) == index))
+                    break;
+            }
+            else if ((word & 0x0E000000) == 0x0A000000 ||
+                     ((word >> 12 & 15) == index && (word & 0x0D900000) != 0x01100000))
+                break; // a branch, a write to the index (or a store from it, to be safe)
         }
         if (count == 0 && !loaded)
             while (m_image.IsCode(pc + 8 + count * 4) && m_image.Word(pc + 8 + count * 4) >> 24 == 0xEA)
@@ -82,9 +96,10 @@ namespace armrecomp
         if (!m_image.Contains(pc, 4))
             return 0;
         const uint32_t condition = m_image.Word(pc) & 0xF0000000;
-        // lr may be set one instruction earlier, an arithmetic one that leaves lr and pc alone between (the ARM
-        // compiler's static constructors: add lr, pc, #4; add r0, r0, r4; mov pc, r0).
-        for (uint32_t at = pc - 4; at + 8 >= pc && m_image.Contains(at, 4); at -= 4)
+        // lr may be set up to 16 instructions earlier, with arithmetic, loads and stores between that leave lr and pc
+        // alone (the ARM compiler's static constructors: add lr, pc, #4; add r0, r0, r4; mov pc, r0; its printf
+        // loads the function to call after setting lr, its scanf pushes registers and makes its frame between).
+        for (uint32_t at = pc - 4; at + 64 >= pc && m_image.Contains(at, 4); at -= 4)
         {
             const uint32_t before = m_image.Word(at);
             if (before == (condition | 0x01A0E00F)) // mov lr, pc
@@ -94,7 +109,21 @@ namespace armrecomp
                 const uint32_t returns = at + 8 + std::rotr(before & 0xFF, int(before >> 8 & 15) * 2);
                 return returns > pc && m_image.Contains(returns, 4) ? returns : 0;
             }
-            if ((before & 0xFC000000) != 0xE0000000 || (before >> 12 & 15) >= 14)
+            if ((before & 0xFF0000F0) == 0xE0000090) // mul, mla, umull...: their results in bits 19-16 and 15-12
+            {
+                if ((before >> 16 & 15) >= 14 || (before >> 12 & 15) >= 14)
+                    return 0;
+                continue;
+            }
+            const bool arithmetic = (before & 0xFC000000) == 0xE0000000;
+            const bool single = (before & 0xFC000000) == 0xE4000000 && (before >> 16 & 15) < 14; // ldr, str
+            if ((before & 0xFE000000) == 0xE8000000) // ldm, stm: neither lr nor pc loaded, nor lr moved as the base
+            {
+                if (((before >> 20 & 1) != 0 && (before & 0xC000) != 0) || (before >> 16 & 15) >= 14)
+                    return 0;
+                continue;
+            }
+            if (!(arithmetic || single) || (before >> 12 & 15) >= 14)
                 return 0;
         }
         return 0;
@@ -113,6 +142,11 @@ namespace armrecomp
             flow.call = (word & 1u << 24) != 0;
             flow.targets.push_back(Resolve(pc + 8 + uint32_t(int32_t(word << 8) >> 6)));
             flow.next = (flow.call && !NeverReturns(flow.targets[0])) || conditional;
+            if (flow.call && ReadsWordAfterCall(flow.targets[0]))
+            {
+                flow.next = false;
+                flow.past = pc + 8;
+            }
         }
         else if ((word & 0x0FFFFFF0) == 0x012FFF30) // blx rX
             flow.call = true;
@@ -248,6 +282,13 @@ namespace armrecomp
                 constants[word >> 12 & 15] = value;
                 if (m_image.IsCode(m_image.got + value))
                     found.insert(m_image.got + value);
+            }
+            else if ((word & 0x0FEF0000) == 0x028F0000 || (word & 0x0FEF0000) == 0x024F0000) // add, sub rX, pc, #n
+            {
+                // A pointer to code outside the function: a this-adjusting thunk nothing branches to, say.
+                const uint32_t target = (word >> 22 & 1) != 0 ? pc + 8 - Immediate(word) : pc + 8 + Immediate(word);
+                if (m_image.IsCode(target) && (target < function.begin || target > function.reached.back()))
+                    found.insert(target);
             }
             else if ((word & 0x0FFF0FF0) == 0x008F0000) // add rX, pc, rY
             {

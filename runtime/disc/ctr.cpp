@@ -163,7 +163,7 @@ namespace disc
     {
         if (m_file != InvalidPlatformFile)
             PlatformCloseFile(m_file);
-        m_fileSize = m_ncch = m_programId = 0;
+        m_fileSize = m_ncch = m_programId = m_romFsOffset = m_romFsSize = 0;
         m_productCode.clear();
         m_program = {};
         m_exeFs.clear();
@@ -407,6 +407,8 @@ namespace disc
             error = "damaged RomFS: no file system";
             return false;
         }
+        m_romFsOffset = offset + level;
+        m_romFsSize = levelSize;
         const uint32_t dirAt = Le32(l3 + 0x0C), dirSize = Le32(l3 + 0x10);
         const uint32_t fileAt = Le32(l3 + 0x1C), fileSize = Le32(l3 + 0x20), dataAt = Le32(l3 + 0x24);
         if (dirSize > MetadataLimit || fileSize > MetadataLimit || dirAt + uint64_t(dirSize) > levelSize ||

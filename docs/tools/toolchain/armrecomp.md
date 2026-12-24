@@ -61,8 +61,17 @@ guesses. The constructors' table ends the text: words that each hold a construct
 backwards, which the start-up code walks (`add lr, pc, #4; add r0, r0, r4; mov pc, r0`, a call). The guesses:
 - each word of the read-only data and the data that holds an aligned address in the text (vtables, callbacks), kept
   when the code from there reads as code;
-- each constant the code loads from pc that is such an address (the GOT's place is 0).
+- each constant the code loads from pc that is such an address (the GOT's place is 0);
+- each address an `add` or `sub rX, pc, #n` makes outside the function (the this-adjusting thunks of C++).
 A guess that is a label inside a function cuts it in two, with the same result.
+
+The ARM compiler's code has three more shapes the translation follows:
+- a call through a register with lr set up to 16 instructions before the jump (`add lr, pc, #n`), other work between
+  that leaves lr and pc alone, multiplies and pushes included (its `printf` and `scanf` call their character
+  callbacks so);
+- a switch through `ldr pc, [pc, rX, lsl #2]` whose bound check is up to 16 instructions before it;
+- a call to a helper that opens with `ldr rX, [lr], #4` reads the word after the call and returns past it (its
+  floating-point exceptions): the caller goes on 8 bytes after the call.
 
 `svc #n` calls `ArmSystemCall(ctx, n)`, which the host defines: every register goes out to the context before and comes
 back after, so the kernel reads its arguments and writes its results there. `mrs` gives the flags and user mode
@@ -80,7 +89,8 @@ back after, so the kernel reads its arguments and writes its results there. `mrs
   soft-float (`EF_ARM_ABI_FLOAT_HARD` is refused) still hands floats over in s0-s3 between its own functions (Unity 4
   passes a rectangle so), and gets them back in s0.
 - A jump to another function (a tail call, or a function that runs into the next one) hands over every register with
-  `[[clang::musttail]]`.
+  `[[clang::musttail]]`, and the flags in `ctx.flags`: the ARM compiler's division branches into its own loop, which
+  other code calls as a function.
 - After a compare, conditions test the two operands directly rather than N, Z, C and V. The flags do not cross a call:
   libgcc's compares that answer in them (`__aeabi_cdcmple`, `__aeabi_cdrcmple`, `__aeabi_cfcmple` and their `eq`
   forms) are not called but compared in place, as `vcmp` sets them.
@@ -171,7 +181,8 @@ after one still runs when its condition fails.
 5. **Damaged libraries**: cut or with a byte changed, refused or loaded but never read out of bounds.
 6. **A 3DS program**: its layout, the constructors' table, an `svc` handed to the host with the registers, a function
    only a pointer in the data leads to, a pointer to what is no code, and extended headers whose segments do not hold.
-   Next to it, the ARM compiler's switch through `ldr pc` and its call with lr set one instruction before the jump.
+   Next to it, the ARM compiler's switch through `ldr pc` (its bound check near or far), its call with lr set
+   before the jump, the word after a call, a thunk only `sub rX, pc` leads to, and the flags across a jump.
 
 ### Recording the samples
 Add `{ "<assembly>", {}, 0 },` to `arm_samples.inc` (instructions separated by `; `, r13 is not available, a load's base
@@ -192,11 +203,11 @@ The five 3DS games' programs (Europe, 2026-12-24), translated with `--3ds`:
 
 | Game | Functions | Instructions | Not translated | Time |
 |---|---|---|---|---|
-| Spyro's Adventure | 25,245 | 823,342 | 0 | 1.1 s |
-| Giants | 25,382 | 831,408 | 1: a pointer after a call that never returns, which is a trap | 1.1 s |
-| Swap Force | 25,869 | 848,294 | 0 | 1.1 s |
-| Trap Team | 30,255 | 1,029,406 | 0 | 1.3 s |
-| SuperChargers Racing | 25,711 | 1,446,619 | 7,956: ARMv6's parallel arithmetic, computed jumps, Thumb | 2.4 s |
+| Spyro's Adventure | 26,019 | 831,436 | 0 | 1.1 s |
+| Giants | 26,101 | 839,391 | 1: a pointer after a call that never returns, which is a trap | 1.1 s |
+| Swap Force | 26,598 | 856,535 | 0 | 1.1 s |
+| Trap Team | 31,296 | 1,038,723 | 0 | 1.3 s |
+| SuperChargers Racing | 26,200 | 1,446,792 | 7,964: ARMv6's parallel arithmetic, computed jumps, Thumb | 2.4 s |
 
 Cloud Patrol's three libraries and its ten C# modules compiled ahead of time (2026-12-21): 87,151 functions, 4,090,518
 instructions, 521 imports, none left untranslated; 432 files.

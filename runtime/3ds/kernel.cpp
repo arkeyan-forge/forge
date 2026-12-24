@@ -1,7 +1,10 @@
 #include "kernel.h"
-#include <chrono>
+#include "ipc.h"
+#include "platform/platform.h"
 #include <cstdarg>
+#include <cstdlib>
 #include <cstdio>
+#include <cstring>
 #include <thread>
 
 namespace ctr
@@ -9,37 +12,145 @@ namespace ctr
     namespace
     {
         constexpr uint64_t TickRate = 268111856; // the ARM11's clock, which GetSystemTick counts
+        constexpr size_t HostStack = 16u << 20;  // translated frames are larger than the guest's
+        constexpr uint32_t ThreadLocalSlots = 64;
+        thread_local Thread* t_current = nullptr;
 
-        __attribute__((format(printf, 1, 2))) void Log(const char* format, ...)
+        const Clock::time_point g_start = Clock::now();
+
+        Clock::time_point Deadline(int64_t nanoseconds)
         {
-            va_list arguments;
-            va_start(arguments, format);
-            fprintf(stderr, "[3ds] ");
-            vfprintf(stderr, format, arguments);
-            fputc('\n', stderr);
-            va_end(arguments);
+            return nanoseconds < 0 ? Clock::time_point::max() : Clock::now() + std::chrono::nanoseconds(nanoseconds);
         }
+    }
+
+    uint32_t PhysicalOf(uint32_t address)
+    {
+        if (address >= LinearBase && address < LinearEnd)
+            return address - LinearBase + 0x20000000;
+        if (address >= VramBase && address < VramBase + VramSize)
+            return address - VramBase + 0x18000000;
+        return 0;
+    }
+
+    uint32_t VirtualOf(uint32_t physical)
+    {
+        if (physical >= 0x20000000 && physical < 0x20000000 + (LinearEnd - LinearBase))
+            return physical - 0x20000000 + LinearBase;
+        if (physical >= 0x18000000 && physical < 0x18000000 + VramSize)
+            return physical - 0x18000000 + VramBase;
+        return 0;
+    }
+
+    void Event::Take(Thread&)
+    {
+        if (reset != ResetType::Sticky)
+            signaled = false;
+    }
+
+    void Mutex::Take(Thread& thread)
+    {
+        owner = &thread;
+        depth++;
+    }
+
+    bool Timer::Ready(const Thread&)
+    {
+        const Clock::time_point now = Clock::now();
+        if (now >= next)
+        {
+            signaled = true;
+            next = interval.count() > 0 ? next + interval : Clock::time_point::max();
+            if (next < now) // late by more than an interval: no burst to catch up
+                next = now + interval;
+        }
+        return signaled;
+    }
+
+    void Timer::Take(Thread&)
+    {
+        if (reset != ResetType::Sticky)
+            signaled = false;
+    }
+
+    void Kernel::Log(const char* format, ...)
+    {
+        char text[512];
+        va_list arguments;
+        va_start(arguments, format);
+        vsnprintf(text, sizeof(text), format, arguments);
+        va_end(arguments);
+        fprintf(stderr, "[3ds] %s\n", text);
     }
 
     Kernel::Kernel(uint8_t* base) : m_base(base)
     {
+        const char* trace = getenv("ARKEYAN_3DS_TRACE");
+        m_trace = trace != nullptr ? atoi(trace) : 0;
         arm::Store<uint8_t>(m_base, ConfigMemory + 0x02, 0x1D); // kernel 2.29: the release the header asks for
         arm::Store<uint8_t>(m_base, ConfigMemory + 0x03, 2);
         arm::Store<uint8_t>(m_base, ConfigMemory + 0x14, 1); // a retail console
         arm::Store<uint32_t>(m_base, ConfigMemory + 0x40, ApplicationMemory);
+        for (uint32_t i = ThreadLocalSlots; i-- > 1;)
+            m_freeThreadLocal.push_back(ThreadLocalBase + i * ThreadLocalSize);
     }
 
-    uint32_t Kernel::Open(std::string kind, std::string name)
+    Thread* Kernel::Current() { return t_current; }
+
+    uint32_t Kernel::Add(std::shared_ptr<Object> object)
     {
+        std::lock_guard lock(m_lock);
         const uint32_t handle = m_nextHandle++;
-        m_handles[handle] = { std::move(kind), std::move(name) };
+        m_handles[handle] = std::move(object);
         return handle;
     }
 
-    const Kernel::Object* Kernel::Find(uint32_t handle) const
+    std::shared_ptr<Object> Kernel::Get(uint32_t handle)
     {
+        std::lock_guard lock(m_lock);
+        return Resolve(handle);
+    }
+
+    std::shared_ptr<Object> Kernel::Resolve(uint32_t handle)
+    {
+        if (handle == CurrentThread && t_current != nullptr)
+            for (const auto& [h, object] : m_handles)
+                if (object.get() == t_current)
+                    return object;
         const auto it = m_handles.find(handle);
-        return it == m_handles.end() ? nullptr : &it->second;
+        return it == m_handles.end() ? nullptr : it->second;
+    }
+
+    void Kernel::Signal(Event& event)
+    {
+        std::lock_guard lock(m_lock);
+        event.signaled = true;
+        m_changed.notify_all();
+    }
+
+    std::shared_ptr<Event> Kernel::NewEvent(ResetType reset)
+    {
+        auto event = std::make_shared<Event>();
+        event->reset = reset;
+        return event;
+    }
+
+    std::shared_ptr<SharedMemory> Kernel::NewSharedMemory(uint32_t size)
+    {
+        auto block = std::make_shared<SharedMemory>();
+        block->size = (size + 0xFFF) & ~0xFFFu;
+        return block;
+    }
+
+    uint32_t Kernel::AllocateLinear(uint32_t size)
+    {
+        std::lock_guard lock(m_lock);
+        size = (size + 0xFFF) & ~0xFFFu;
+        if (size > LinearEnd - m_linearNext)
+            return 0;
+        const uint32_t address = m_linearNext;
+        m_linearNext += size;
+        return address;
     }
 
     std::string Kernel::GuestString(uint32_t address, uint32_t limit) const
@@ -55,160 +166,592 @@ namespace ctr
         return text;
     }
 
-    Kernel::Outcome Kernel::Call(ArmContext& ctx, uint32_t number)
+    std::shared_ptr<Thread> Kernel::NewThread(int32_t priority, uint32_t stackTop, uint32_t argument)
+    {
+        std::lock_guard lock(m_lock);
+        if (m_freeThreadLocal.empty())
+            return nullptr;
+        auto thread = std::make_shared<Thread>();
+        thread->id = m_nextThread++;
+        thread->priority = priority;
+        thread->threadLocal = m_freeThreadLocal.back();
+        m_freeThreadLocal.pop_back();
+        memset(m_base + thread->threadLocal, 0, ThreadLocalSize);
+        thread->ctx.r[0] = argument;
+        thread->ctx.r[13] = stackTop & ~7u;
+        thread->ctx.tls = thread->threadLocal;
+        thread->ctx.exclusiveAddress = 1;
+        return thread;
+    }
+
+    void Kernel::TakeCore(Lock& lock, Thread& self)
+    {
+        if (m_running == &self)
+            return;
+        m_ready.push_back(&self);
+        m_changed.notify_all();
+        m_changed.wait(lock, [&] {
+            if (m_running != nullptr)
+                return false;
+            Thread* best = m_ready.front();
+            for (Thread* thread : m_ready)
+                if (thread->priority < best->priority)
+                    best = thread;
+            return best == &self;
+        });
+        std::erase(m_ready, &self);
+        m_running = &self;
+    }
+
+    void Kernel::ReleaseCore(Thread& self)
+    {
+        if (m_running == &self)
+            m_running = nullptr;
+        m_changed.notify_all();
+    }
+
+    void Kernel::Run(const std::shared_ptr<Thread>& thread, uint32_t entry)
+    {
+        t_current = thread.get();
+        {
+            Lock lock(m_lock);
+            TakeCore(lock, *thread);
+        }
+        thread->ctx.r[14] = 0; // a return from the entry ends the thread
+        arm::Target(thread->ctx, entry)(thread->ctx, m_base);
+        std::lock_guard lock(m_lock);
+        thread->exited = true;
+        ReleaseCore(*thread);
+    }
+
+    Thread& Kernel::AdoptMain()
+    {
+        auto thread = std::make_shared<Thread>();
+        thread->id = m_nextThread++;
+        thread->priority = 0x30;
+        thread->threadLocal = ThreadLocalBase;
+        thread->ctx.r[13] = StackTop;
+        thread->ctx.tls = ThreadLocalBase;
+        thread->ctx.exclusiveAddress = 1;
+        Add(thread);
+        t_current = thread.get();
+        Lock lock(m_lock);
+        TakeCore(lock, *thread);
+        return *thread;
+    }
+
+    void Kernel::Leave()
+    {
+        std::lock_guard lock(m_lock);
+        if (t_current != nullptr)
+            ReleaseCore(*t_current);
+        t_current = nullptr;
+    }
+
+    void Kernel::RunMain(uint32_t entry)
+    {
+        Thread& thread = AdoptMain();
+        arm::Target(thread.ctx, entry)(thread.ctx, m_base);
+    }
+
+    uint32_t Kernel::Wait(
+        const std::vector<std::shared_ptr<Object>>& objects, bool all, int64_t nanoseconds, uint32_t& index)
+    {
+        Thread& self = *t_current;
+        const Clock::time_point deadline = Deadline(nanoseconds);
+        Lock lock(m_lock);
+        // Back on the core before the program goes on, whatever the outcome.
+        struct Resume
+        {
+            Kernel& kernel;
+            Lock& lock;
+            Thread& self;
+            ~Resume() { kernel.TakeCore(lock, self); }
+        } resume{ *this, lock, self };
+        for (;;)
+        {
+            if (all)
+            {
+                bool ready = true;
+                for (const auto& object : objects)
+                    ready = ready && object->Ready(self);
+                if (ready)
+                {
+                    for (const auto& object : objects)
+                        object->Take(self);
+                    index = 0;
+                    return Success;
+                }
+            }
+            else
+                for (uint32_t i = 0; i < objects.size(); i++)
+                    if (objects[i]->Ready(self))
+                    {
+                        objects[i]->Take(self);
+                        index = i;
+                        return Success;
+                    }
+            Clock::time_point wake = deadline;
+            for (const auto& object : objects)
+                wake = std::min(wake, object->Due());
+            if (Clock::now() >= deadline)
+                return Timeout;
+            ReleaseCore(self);
+            if (wake == Clock::time_point::max())
+                m_changed.wait(lock);
+            else
+                m_changed.wait_until(lock, wake);
+        }
+    }
+
+    uint32_t Kernel::Arbitrate(uint32_t address, uint32_t type, int32_t value, int64_t nanoseconds)
+    {
+        Lock lock(m_lock);
+        if (type == 0) // signal: wake value of the waiters on address, in the order they came; all when negative
+        {
+            for (auto it = m_arbiterWaiters.begin(); it != m_arbiterWaiters.end() && value != 0;)
+                if ((*it)->address == address)
+                {
+                    (*it)->woken = true;
+                    it = m_arbiterWaiters.erase(it);
+                    value--;
+                }
+                else
+                    ++it;
+            m_changed.notify_all();
+            return Success;
+        }
+        if (type > 4)
+            return NotImplemented;
+        const int32_t word = int32_t(arm::Load<uint32_t>(m_base, address));
+        if (word >= value)
+            return Success;
+        if (type == 2 || type == 4)
+            arm::Store<uint32_t>(m_base, address, uint32_t(word - 1));
+        Waiter waiter{ address };
+        m_arbiterWaiters.push_back(&waiter);
+        Thread& self = *t_current;
+        ReleaseCore(self);
+        struct Resume
+        {
+            Kernel& kernel;
+            Lock& lock;
+            Thread& self;
+            ~Resume() { kernel.TakeCore(lock, self); }
+        } resume{ *this, lock, self };
+        const Clock::time_point deadline = type >= 3 ? Deadline(nanoseconds) : Clock::time_point::max();
+        while (!waiter.woken)
+        {
+            if (deadline == Clock::time_point::max())
+                m_changed.wait(lock);
+            else if (m_changed.wait_until(lock, deadline) == std::cv_status::timeout && !waiter.woken)
+            {
+                std::erase(m_arbiterWaiters, &waiter);
+                return Timeout;
+            }
+        }
+        return Success;
+    }
+
+    uint32_t Kernel::ControlMemory(uint32_t* r)
+    {
+        // The whole address space is there already, zeroed: committing is choosing the address.
+        const uint32_t operation = r[0] & 0xFF, linear = r[0] & 0x10000, size = r[3];
+        if (operation == 3 && linear)
+        {
+            const uint32_t address = AllocateLinear(size);
+            if (address == 0)
+                return InvalidAddress;
+            r[1] = address;
+            return Success;
+        }
+        if (operation == 3 && (r[1] < HeapBase || r[1] >= HeapEnd || size > HeapEnd - r[1]))
+            return InvalidAddress;
+        if (operation == 4) // map: the stack's mirror the program reads at r1 from r2
+            memcpy(m_base + r[1], m_base + r[2], size);
+        if (operation == 5) // unmap: what the program wrote to the mirror goes back
+            memcpy(m_base + r[2], m_base + r[1], size);
+        // Else a commit at the address asked for, which r1 holds already; free and protect change nothing.
+        return Success;
+    }
+
+    void Kernel::Call(ArmContext& ctx, uint32_t number)
     {
         uint32_t* r = ctx.r;
+        Thread& self = *t_current;
+        if (m_trace >= 2)
+            Log("thread %u: svc %02X (%08X %08X %08X %08X) lr %08X", self.id, number, r[0], r[1], r[2], r[3], r[14]);
+        {
+            // A thread of higher priority made ready since (by a signal, a timer, the host): it runs first.
+            Lock lock(m_lock);
+            for (Thread* thread : m_ready)
+                if (thread->priority < self.priority)
+                {
+                    ReleaseCore(self);
+                    TakeCore(lock, self);
+                    break;
+                }
+        }
         switch (number)
         {
         case 0x01: // ControlMemory(operation, address, address 2, size, permissions) -> address
+            if (m_trace >= 1)
+                Log("ControlMemory(%08X, %08X, %08X, %08X, %u)", r[0], r[1], r[2], r[3], r[4]);
+            r[0] = ControlMemory(r);
+            break;
+        case 0x02: // QueryMemory(-, -, address) -> base, size, permissions, state, page flags
+            r[1] = r[2] & ~0xFFFu;
+            r[2] = 0x1000;
+            r[3] = 3;
+            r[4] = 5;
+            r[5] = 0;
+            r[0] = Success;
+            break;
+        case 0x03: // ExitProcess()
+            if (onExit)
+                onExit("the program exited");
+            break;
+        case 0x08: // CreateThread(priority, entry, argument, stack top, processor) -> handle
         {
-            // The whole address space is there already, zeroed: committing is choosing the address.
-            const uint32_t operation = r[0] & 0xFF, linear = r[0] & 0x10000, size = r[3];
-            Log("ControlMemory(%08X, %08X, %08X, %08X, %u)", r[0], r[1], r[2], r[3], r[4]);
-            if (operation == 3 && linear)
+            const uint32_t entry = r[1];
+            auto thread = NewThread(int32_t(r[0]), r[3], r[2]);
+            if (thread == nullptr)
             {
-                if (size > LinearEnd - m_linearNext)
-                {
-                    r[0] = InvalidAddress;
-                    break;
-                }
-                r[1] = m_linearNext;
-                m_linearNext += (size + 0xFFF) & ~0xFFFu;
-            }
-            else if (operation == 3 && (r[1] < HeapBase || r[1] >= HeapEnd || size > HeapEnd - r[1]))
-            {
-                r[0] = InvalidAddress;
+                r[0] = OutOfRange;
                 break;
             }
-            // Else a commit at the address asked for, which r1 holds already; free, map and protect change nothing.
+            r[1] = Add(thread);
             r[0] = Success;
+            Log("CreateThread(%08X, argument %08X, stack %08X, priority %d, processor %d) -> thread %u", entry,
+                thread->ctx.r[0], thread->ctx.r[13], int32_t(thread->priority), int32_t(r[4]), thread->id);
+            PlatformStartThread(HostStack, [this, thread, entry] { Run(thread, entry); });
             break;
         }
-        case 0x13: // CreateMutex(locked) -> handle
-            Log("CreateMutex(%u)", r[1]);
-            r[1] = Open("mutex");
-            r[0] = Success;
-            break;
-        case 0x14: // ReleaseMutex(handle)
-        case 0x18: // SignalEvent(handle)
-        case 0x19: // ClearEvent(handle)
-            r[0] = Find(r[0]) ? Success : InvalidHandle;
-            break;
-        case 0x17: // CreateEvent(reset type) -> handle
-            r[1] = Open("event");
-            r[0] = Success;
-            Log("CreateEvent -> %08X", r[1]);
-            break;
-        case 0x21: // CreateAddressArbiter() -> handle
-            r[1] = Open("arbiter");
-            r[0] = Success;
-            Log("CreateAddressArbiter -> %08X", r[1]);
-            break;
-        case 0x22: // ArbitrateAddress(arbiter, address, type, value, nanoseconds low, high)
+        case 0x09: // ExitThread()
         {
-            // Signal (0) wakes nobody: one thread so far. A wait (1-4) happens when the word is below the value, 2 and 4
-            // decrementing it first; with no other thread to change the word, it is over at once.
-            const uint32_t type = r[2];
-            if (Find(r[0]) == nullptr || type > 4)
             {
-                r[0] = Find(r[0]) == nullptr ? InvalidHandle : NotImplemented;
-                break;
+                std::lock_guard lock(m_lock);
+                self.exited = true;
+                ReleaseCore(self);
             }
-            const int32_t value = int32_t(arm::Load<uint32_t>(m_base, r[1]));
-            const bool waits = type != 0 && value < int32_t(r[3]);
-            if (waits && (type == 2 || type == 4))
-                arm::Store<uint32_t>(m_base, r[1], uint32_t(value - 1));
-            if (waits)
-                Log("ArbitrateAddress(%08X): a wait for another thread (%d < %d), over at once", r[1], value,
-                    int32_t(r[3]));
-            r[0] = waits && type >= 3 ? Timeout : Success;
-            break;
+            for (;;) // the translated code above cannot unwind: this host thread just stays
+                std::this_thread::sleep_for(std::chrono::hours(1));
         }
-        case 0x0A: // SleepThread(nanoseconds, low then high)
+        case 0x0A: // SleepThread(nanoseconds, low then high): 0 lets the others of its priority run
+        {
+            Lock lock(m_lock);
+            ReleaseCore(self);
+            lock.unlock();
             std::this_thread::sleep_for(std::chrono::nanoseconds(int64_t(uint64_t(r[1]) << 32 | r[0])));
+            lock.lock();
+            TakeCore(lock, self);
             break;
-        case 0x27: // DuplicateHandle(handle) -> handle
-            if (r[1] == CurrentThread || r[1] == CurrentProcess)
-                r[1] = Open(r[1] == CurrentThread ? "thread" : "process");
-            else if (const Object* original = Find(r[1]))
-                r[1] = Open(original->kind, original->name);
-            else
+        }
+        case 0x0B: // GetThreadPriority(-, thread) -> priority
+        {
+            auto thread = Get<Thread>(r[1]);
+            r[1] = thread ? uint32_t(thread->priority) : 0;
+            r[0] = thread ? Success : InvalidHandle;
+            break;
+        }
+        case 0x0C: // SetThreadPriority(thread, priority)
+        {
+            std::lock_guard lock(m_lock);
+            auto thread = std::dynamic_pointer_cast<Thread>(Resolve(r[0]));
+            if (thread)
+                thread->priority = int32_t(r[1]);
+            r[0] = thread ? Success : InvalidHandle;
+            break;
+        }
+        case 0x11: // GetProcessorID() -> processor
+            r[0] = 0;
+            break;
+        case 0x13: // CreateMutex(-, locked) -> handle
+        {
+            auto mutex = std::make_shared<Mutex>();
+            if (r[1] != 0)
+                mutex->Take(self);
+            r[1] = Add(mutex);
+            r[0] = Success;
+            break;
+        }
+        case 0x14: // ReleaseMutex(mutex)
+        {
+            std::lock_guard lock(m_lock);
+            auto mutex = std::dynamic_pointer_cast<Mutex>(Resolve(r[0]));
+            if (mutex == nullptr || mutex->owner != &self)
+            {
+                r[0] = mutex == nullptr ? InvalidHandle : 0xD8E0041F;
+                break;
+            }
+            if (--mutex->depth == 0)
+                mutex->owner = nullptr;
+            m_changed.notify_all();
+            r[0] = Success;
+            break;
+        }
+        case 0x15: // CreateSemaphore(-, initial, maximum) -> handle
+        {
+            auto semaphore = std::make_shared<Semaphore>();
+            semaphore->count = int32_t(r[1]);
+            semaphore->max = int32_t(r[2]);
+            r[1] = Add(semaphore);
+            r[0] = Success;
+            break;
+        }
+        case 0x16: // ReleaseSemaphore(-, semaphore, count) -> the count before
+        {
+            std::lock_guard lock(m_lock);
+            auto semaphore = std::dynamic_pointer_cast<Semaphore>(Resolve(r[1]));
+            if (semaphore == nullptr)
             {
                 r[0] = InvalidHandle;
                 break;
             }
+            r[1] = uint32_t(semaphore->count);
+            semaphore->count = std::min(semaphore->max, semaphore->count + int32_t(r[2]));
+            m_changed.notify_all();
             r[0] = Success;
             break;
+        }
+        case 0x17: // CreateEvent(-, reset type) -> handle
+            r[1] = Add(NewEvent(ResetType(r[1] % 3)));
+            r[0] = Success;
+            break;
+        case 0x18: // SignalEvent(event)
+        case 0x19: // ClearEvent(event)
+        {
+            std::lock_guard lock(m_lock);
+            auto event = std::dynamic_pointer_cast<Event>(Resolve(r[0]));
+            if (event == nullptr)
+            {
+                r[0] = InvalidHandle;
+                break;
+            }
+            event->signaled = number == 0x18;
+            m_changed.notify_all();
+            r[0] = Success;
+            break;
+        }
+        case 0x1A: // CreateTimer(-, reset type) -> handle
+        {
+            auto timer = std::make_shared<Timer>();
+            timer->reset = ResetType(r[1] % 3);
+            r[1] = Add(timer);
+            r[0] = Success;
+            break;
+        }
+        case 0x1B: // SetTimer(timer, interval low, initial low, initial high, interval high)
+        case 0x1C: // CancelTimer(timer)
+        case 0x1D: // ClearTimer(timer)
+        {
+            std::lock_guard lock(m_lock);
+            auto timer = std::dynamic_pointer_cast<Timer>(Resolve(r[0]));
+            if (timer == nullptr)
+            {
+                r[0] = InvalidHandle;
+                break;
+            }
+            if (number == 0x1B)
+            {
+                const int64_t initial = int64_t(uint64_t(r[3]) << 32 | r[2]);
+                timer->interval = std::chrono::nanoseconds(int64_t(uint64_t(r[4]) << 32 | r[1]));
+                timer->next = Clock::now() + std::chrono::nanoseconds(std::max<int64_t>(initial, 0));
+            }
+            else if (number == 0x1C)
+                timer->next = Clock::time_point::max();
+            else
+                timer->signaled = false;
+            m_changed.notify_all();
+            r[0] = Success;
+            break;
+        }
+        case 0x1E: // CreateMemoryBlock(other's permissions, address, size, own permissions) -> handle
+        {
+            auto block = std::make_shared<SharedMemory>();
+            block->size = (r[2] + 0xFFF) & ~0xFFFu;
+            block->address = r[1] != 0 ? r[1] : AllocateLinear(block->size);
+            r[1] = Add(block);
+            r[0] = Success;
+            break;
+        }
+        case 0x1F: // MapMemoryBlock(block, address, own permissions, other's permissions)
+        {
+            std::lock_guard lock(m_lock);
+            auto block = std::dynamic_pointer_cast<SharedMemory>(Resolve(r[0]));
+            if (block == nullptr)
+            {
+                r[0] = InvalidHandle;
+                break;
+            }
+            uint32_t address = r[1];
+            if (address == 0)
+            {
+                address = m_sharedNext;
+                m_sharedNext += block->size;
+            }
+            if (block->address != 0 && block->address != address)
+                Log("MapMemoryBlock: a block at %08X mapped again at %08X, which does not follow it", block->address,
+                    address);
+            else
+                block->address = address;
+            r[0] = Success;
+            break;
+        }
+        case 0x20: // UnmapMemoryBlock(block, address)
+            r[0] = Success;
+            break;
+        case 0x21: // CreateAddressArbiter() -> handle
+            r[1] = Add(std::make_shared<Simple>("arbiter"));
+            r[0] = Success;
+            break;
+        case 0x22: // ArbitrateAddress(arbiter, address, type, value, nanoseconds low, high)
+            r[0] = Get(r[0]) == nullptr ? InvalidHandle
+                                        : Arbitrate(r[1], r[2], int32_t(r[3]), int64_t(uint64_t(r[5]) << 32 | r[4]));
+            break;
         case 0x23: // CloseHandle(handle)
+        {
+            std::lock_guard lock(m_lock);
             r[0] = m_handles.erase(r[0]) ? Success : InvalidHandle;
             break;
+        }
+        case 0x24: // WaitSynchronization1(handle, -, nanoseconds low, high)
+        {
+            auto object = Get(r[0]);
+            uint32_t index = 0;
+            r[0] = object == nullptr ? InvalidHandle
+                                     : Wait({ object }, false, int64_t(uint64_t(r[3]) << 32 | r[2]), index);
+            break;
+        }
+        case 0x25: // WaitSynchronizationN(nanoseconds low, handles, count, all, nanoseconds high) -> index
+        {
+            std::vector<std::shared_ptr<Object>> objects;
+            for (uint32_t i = 0; i < r[2] && i < 64; i++)
+                if (auto object = Get(arm::Load<uint32_t>(m_base, r[1] + i * 4)))
+                    objects.push_back(object);
+                else
+                {
+                    objects.clear();
+                    break;
+                }
+            uint32_t index = 0;
+            r[0] = objects.empty() && r[2] != 0 ? InvalidHandle
+                                                : Wait(objects, r[3] != 0, int64_t(uint64_t(r[4]) << 32 | r[0]), index);
+            r[1] = index;
+            break;
+        }
+        case 0x27: // DuplicateHandle(-, handle) -> handle
+        {
+            std::lock_guard lock(m_lock);
+            std::shared_ptr<Object> object =
+                r[1] == CurrentProcess ? std::make_shared<Simple>("process") : Resolve(r[1]);
+            if (object == nullptr)
+            {
+                r[0] = InvalidHandle;
+                break;
+            }
+            r[1] = Add(object);
+            r[0] = Success;
+            break;
+        }
         case 0x28: // GetSystemTick() -> ticks, low then high
         {
-            static const auto start = std::chrono::steady_clock::now();
-            const auto elapsed = std::chrono::steady_clock::now() - start;
-            const uint64_t ticks = uint64_t(std::chrono::duration<double>(elapsed).count() * TickRate);
+            const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - g_start);
+            const uint64_t ticks = uint64_t(elapsed.count()) / 1000 * TickRate / 1000000;
             r[0] = uint32_t(ticks);
             r[1] = uint32_t(ticks >> 32);
             break;
         }
-        case 0x2D: // ConnectToPort(name) -> session handle
+        case 0x2A: // GetSystemInfo(-, type, parameter) -> value low, high
+        case 0x2B: // GetProcessInfo(-, process, type) -> value low, high
+        case 0x2C: // GetThreadInfo(-, thread, type) -> value low, high
+            Log("svc 0x%02X(%08X, %08X) answered 0", number, r[1], r[2]);
+            r[1] = r[2] = 0;
+            r[0] = Success;
+            break;
+        case 0x2D: // ConnectToPort(-, name) -> session
         {
             const std::string name = GuestString(r[1], 12);
-            r[1] = Open("port", name);
+            auto service = makeService ? makeService(name) : nullptr;
+            if (service == nullptr)
+            {
+                Log("ConnectToPort(\"%s\"): no such port", name.c_str());
+                r[0] = 0xD88007FA;
+                break;
+            }
+            auto session = std::make_shared<Session>();
+            session->service = std::move(service);
+            r[1] = Add(session);
             r[0] = Success;
-            Log("ConnectToPort(\"%s\") -> %08X", name.c_str(), r[1]);
             break;
         }
-        case 0x32: // SendSyncRequest(session): the command is in this thread's IPC buffer
+        case 0x32: // SendSyncRequest(session): the request is in this thread's IPC buffer
         {
-            const Object* session = Find(r[0]);
+            auto session = Get<Session>(r[0]);
             if (session == nullptr)
             {
                 r[0] = InvalidHandle;
                 break;
             }
-            const uint32_t header = arm::Load<uint32_t>(m_base, ctx.tls + 0x80);
-            Log("SendSyncRequest(%08X, \"%s\"), command %08X", r[0], session->name.c_str(), header);
-            if (session->name == "srv:")
-            {
-                char reason[64];
-                snprintf(reason, sizeof(reason), "the first request to srv:, command %08X", header);
-                m_stopReason = reason;
-                return Outcome::Stop;
-            }
-            r[0] = NotImplemented;
+            Ipc ipc(m_base, self.threadLocal);
+            const uint32_t header = ipc.Header(), first = ipc.Word(1), second = ipc.Word(2);
+            session->service->Request(*this, ipc);
+            if (m_trace)
+                Log("thread %u: %s %08X (%08X %08X) -> %08X %08X %08X", self.id, session->service->Name(), header,
+                    first, second, ipc.Word(1), ipc.Word(2), ipc.Word(3));
+            r[0] = Success;
             break;
         }
-        case 0x35: // GetProcessId(process) -> id
+        case 0x35: // GetProcessId(-, process) -> id
             r[1] = 0x24;
             r[0] = Success;
             break;
-        case 0x37: // GetThreadId(thread) -> id
-            r[1] = 1;
+        case 0x36: // GetProcessIdOfThread(-, thread) -> id
+            r[1] = 0x24;
             r[0] = Success;
             break;
-        case 0x38: // GetResourceLimit(process) -> handle
-            r[1] = Open("limit");
-            r[0] = Success;
-            Log("GetResourceLimit -> %08X", r[1]);
+        case 0x37: // GetThreadId(-, thread) -> id
+        {
+            auto thread = Get<Thread>(r[1]);
+            r[1] = thread ? thread->id : 0;
+            r[0] = thread ? Success : InvalidHandle;
             break;
+        }
+        case 0x38: // GetResourceLimit(-, process) -> handle
+            r[1] = Add(std::make_shared<Simple>("limit"));
+            r[0] = Success;
+            break;
+        case 0x39: // GetResourceLimitLimitValues(values, limit, names, count)
         case 0x3A: // GetResourceLimitCurrentValues(values, limit, names, count)
+        {
+            // Per name: priority, memory, threads, events, mutexes, semaphores, timers, shared memory, arbiters, CPU.
+            static constexpr uint64_t limits[10] = { 0x18, ApplicationMemory, 32, 32, 32, 8, 8, 16, 2, 0 };
             for (uint32_t i = 0; i < r[3] && i < 16; i++)
-                arm::Store<uint64_t>(m_base, r[0] + i * 8, 0);
-            r[0] = Find(r[1]) ? Success : InvalidHandle;
+            {
+                const uint32_t name = arm::Load<uint32_t>(m_base, r[2] + i * 4);
+                const uint64_t value = number == 0x39 && name < 10 ? limits[name] : 0;
+                arm::Store<uint64_t>(m_base, r[0] + i * 8, value);
+            }
+            r[0] = Get(r[1]) ? Success : InvalidHandle;
             break;
-        case 0x03: // ExitProcess()
-            m_stopReason = "the program exited";
-            return Outcome::Exit;
+        }
         case 0x3C: // Break(reason)
-            m_stopReason = "the program broke into the debugger, reason " + std::to_string(r[0]);
-            return Outcome::Exit;
+            if (onExit)
+                onExit("the program broke into the debugger, reason " + std::to_string(r[0]));
+            break;
+        case 0x3D: // OutputDebugString(text, length)
+            Log("debug: %s", GuestString(r[0], std::min<uint32_t>(r[1], 256)).c_str());
+            break;
+        case 0x52: // InvalidateProcessDataCache
+        case 0x53: // StoreProcessDataCache
+        case 0x54: // FlushProcessDataCache: one memory on the host
+            r[0] = Success;
+            break;
         default:
             Log("svc 0x%02X is not answered (r0 %08X r1 %08X r2 %08X r3 %08X, from before %08X)", number, r[0], r[1],
                 r[2], r[3], r[14]);
             r[0] = NotImplemented;
             break;
         }
-        return Outcome::Continue;
     }
 }

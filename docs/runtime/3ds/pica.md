@@ -1,0 +1,80 @@
+# The 3DS host's PICA200 software renderer
+
+> **Purpose:** the GPU's commands, vertex shaders and pixels in guest memory · **Status:** current (2026-12-24) · **Tags:** none
+
+## On the host
+[`runtime/3ds/pica/gpu.h`](../../../runtime/3ds/pica/gpu.h) exposes `ctr::pica::Gpu`. It runs synchronously on the
+CPU. Its `Memory` callback takes a physical address and byte count and returns a writable pointer, or null for an
+unmapped span. Every access must fit VRAM (0x18000000–0x18600000) or FCRAM (0x20000000–0x28000000). The callback owns
+memory and must keep it stable throughout a call. No graphics API or game files are required.
+
+The implementation follows the public [register descriptions](https://www.3dbrew.org/wiki/GPU/Internal_Registers),
+[shader instruction formats](https://www.3dbrew.org/wiki/GPU/Shader_Instruction_Set),
+[transfer registers](https://www.3dbrew.org/wiki/GPU/External_Registers) and
+[vertex submission guide](https://www.3dbrew.org/wiki/GPU/Programming_Guide).
+
+## Commands and transfers
+
+- `RunCommandList(physical, size)`: little-endian parameter/header pairs, byte masks, repeated or consecutive extra
+  parameters and padding to eight bytes. Invalid addresses, alignment and truncated commands increment `Faults()`.
+  Register state persists between lists; the draw-array and draw-element registers trigger rendering. Finalize
+  ends the current list. `Register(id)` and `Draws()` expose state and draw counts for callers and tests.
+- `MemoryFill(start, end, value, control)`: physical byte addresses, exclusive end, with the control register's
+  16-, 24- or 32-bit repeating pattern. A final incomplete pattern writes only the remaining bytes.
+- `DisplayTransfer(input, output, inputDimensions, outputDimensions, flags)`: dimensions have width in the low
+  half and height in the high half. Addresses are physical bytes. Flags select linear-to-tiled, tiled-to-linear or
+  tiled-to-tiled copying, vertical flip, input/output format and 2x1/2x2 box reduction. Output dimensions describe
+  the rectangle before reduction. Formats 0–4 are RGBA8, RGB8, RGB565, RGB5A1 and RGBA4. Entire spans are validated
+  before writes; a transfer snapshot permits overlapping input and output.
+- `TextureCopy(input, output, size, inputDimensions, outputDimensions, flags)`: raw bytes with independent source
+  and destination row widths and gaps. Each dimension word packs width in the low half and gap in the high half,
+  both in 16-byte units. Size counts payload bytes. Zero width with no gap means contiguous copying.
+- `DecodeScreen(physical, format, stride, width, height, rgba)`: a rotated LCD buffer becomes an upright image.
+  Stride is bytes per column; the first stored pixel is the bottom left. Output words have R in bits 0–7, G in
+  8–15, B in 16–23 and A in 24–31. The caller supplies space for width times height words. Invalid input returns
+  false before writing.
+
+Transfer methods take GSP payload values, with addresses already translated to physical bytes. They do not signal
+interrupts, acquire service rights or translate virtual addresses. The service layer must supply those pieces.
+
+## Vertices and fragments
+
+Attribute loaders support signed bytes, unsigned bytes, signed shorts and floats, component alignment, padding,
+strides, fixed f24 attributes, immediate submission and 8/16-bit indices. Triangles, strips and fans feed fixed-size
+clipping arrays. The vertex interpreter accepts program/descriptor uploads, both uniform encodings, integer and
+boolean uniforms, input permutation and sparse output maps. Arithmetic, comparisons, address registers, MAD/MADI,
+conditional jumps, calls, if/else, loops and breaks run with a bounded stack and instruction budget. Invalid shaders
+increment the fault counter instead of hanging the caller.
+
+Clip-space vertices are clipped against positive w and all six view-volume planes (depth from -w through zero),
+then divided by w and mapped to the viewport. Rasterization uses pixel centres and a shared-edge inclusion rule.
+Colour and texture coordinates are perspective-correct. Face culling, scissor, flat colour, depth range and
+w-buffering precede the fragment tests. Colour/depth buffers use 8x8 Morton tiles in guest memory.
+
+Two conventions the games' data settles. Window y and texture t grow upwards, rows in memory downwards: a fragment at
+window y goes to the buffer's row height - 1 - y, and t = 0 reads the last row (a texture a game renders to reads back
+the right way up). A vector of float24 values (fixed attributes, immediate vertices, float uniforms) comes as three
+words, the first holding w and the top of z, the last the bottom of y and x, as the 32-bit uniform mode gives w first.
+
+Texture units 0–2 read RGBA8, RGB8, RGB5A1, RGB565, RGBA4, IA8, HILO8, I8, A8, IA4, I4, A4, ETC1 and ETC1A4.
+Texture format codes 2 and 3 have the opposite order from LCD/transfer format codes. Samplers implement nearest,
+bilinear, edge/border clamp, repeat and mirrored repeat. Six combiners provide independent RGB/alpha sources,
+operands, functions, scales, constants and buffer feedback. Alpha rejection precedes stencil/depth tests and writes;
+blending or a logic operation then respects individual colour write masks. Depth formats are D16, D24 and D24S8.
+
+Geometry shader requests skip the draw and report once per GPU instance. Fragment lighting and fog requests report
+once and draw without those effects. No buffers are allocated per vertex or pixel; transfers allocate one snapshot.
+
+## Limits and verification
+
+This is a synchronous software implementation, driven by the GPU service ([services.md](services.md)). Geometry shaders,
+fragment lighting and fog remain for later work. Cube/shadow/procedural textures, mipmap selection, 32x32 framebuffer
+tiles, command-list chaining and hardware cache/interrupt timing are not implemented. Shader arithmetic uses host
+float precision rather than reproducing every f24 intermediate rounding and transcendental approximation. Pixel
+coverage and colour rounding have synthetic regressions; exact hardware subpixel precision is not claimed.
+
+`ArkeyanPicaTest` builds only these sources and runs entirely on synthetic memory and commands. It checks command
+masks and alignment, shader arithmetic and control flow, texture decoding, flat/textured tiled triangles, vertex
+inputs, combiners, fragment operations, fills, transfers and rotated LCD decoding. It is registered in `ctest`, the
+quality checks and `tools/test_all.sh`. The suite has 240 checks, also exercised with address and undefined-behaviour
+sanitizers. No cartridge or captured GPU commands are part of the suite.

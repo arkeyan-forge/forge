@@ -58,6 +58,8 @@ namespace armrecomp
         Function Scan(uint32_t begin, uint32_t end) const;
         void FindFunctions();
         bool FindNoReturn(); // whether there are more of them
+        // Whether the function at target reads the word after its call through lr and returns past it.
+        bool ReadsWordAfterCall(uint32_t target) const;
         bool NeverReturns(uint32_t target) const; // abort and the like, and what only ends in them
         uint32_t Resolve(uint32_t target) const; // through an import stub
         bool IsFunction(uint32_t address) const; // of this library, or of one before it

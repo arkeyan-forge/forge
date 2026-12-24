@@ -5,6 +5,7 @@
 #include "arm_writer.h"
 #include "arm_recomp_shared.h"
 #include "ctr_image.h"
+#include <format>
 #include "elf_image.h"
 #include "sample_state.h"
 #include <cstdio>
@@ -302,6 +303,82 @@ namespace
         Expect(translator.Functions().at(0x1040).reached.size() == 2, "a function that may return does");
     }
 
+    // A function only an address made from pc leads to: the ARM compiler's this-adjusting thunks.
+    void TestPointerFromPc()
+    {
+        constexpr uint32_t words[] = {
+            0xE3500000, // 1000: cmp r0, #0
+            0x1240001C, // 1004: subne r0, r0, #28
+            0xE12FFF1E, // 1008: bx lr
+            0xE24F1014, // 100C: sub r1, pc, #20, 1000
+            0xE5801000, // 1010: str r1, [r0]
+            0xE12FFF1E, // 1014: bx lr
+        };
+        armrecomp::Image image;
+        image.base = 0x1000;
+        image.bytes.resize(sizeof words);
+        memcpy(image.bytes.data(), words, sizeof words);
+        image.code = { { 0x1000, 0x1000 + sizeof words } };
+        image.functions = { { 0x100C, "" } };
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        Expect(translator.Functions().contains(0x1000), "a function only sub rX, pc leads to");
+    }
+
+    // The ARM compiler's floating-point helpers read a word placed after their call through lr, and return past it.
+    void TestWordAfterCall()
+    {
+        constexpr uint32_t words[] = {
+            0xEB000002, // 1000: bl 1010
+            0x3EFFFFED, // 1004: the word the helper reads
+            0xE2800001, // 1008: add r0, r0, #1
+            0xE12FFF1E, // 100C: bx lr
+            0xE49E4004, // 1010: ldr r4, [lr], #4
+            0xE12FFF1E, // 1014: bx lr
+        };
+        armrecomp::Image image;
+        image.base = 0x1000;
+        image.bytes.resize(sizeof words);
+        memcpy(image.bytes.data(), words, sizeof words);
+        image.code = { { 0x1000, 0x1000 + sizeof words } };
+        image.functions = { { 0x1000, "" }, { 0x1010, "" } };
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        const std::string caller = translator.Translate(translator.Functions().at(0x1000));
+        const size_t call = caller.find("ctx.r[14] = 0x1004u; sub_00001010(ctx, base);");
+        Expect(call != std::string::npos && caller.find("goto loc_1008;", call) != std::string::npos &&
+                   caller.find("ArmTrap") == std::string::npos,
+            "the call goes on past the word its callee reads");
+    }
+
+    // A branch into code that is also a function of its own (the ARM compiler's division enters its loop that way)
+    // hands the flags on: the target may read them first.
+    void TestFlagsAcrossJump()
+    {
+        constexpr uint32_t words[] = {
+            0xE1500001, // 1000: cmp r0, r1
+            0xEA000000, // 1004: b 100C
+            0xE12FFF1E, // 1008: bx lr
+            0x23A00001, // 100C: movcs r0, #1, what another function calls
+            0xE12FFF1E, // 1010: bx lr
+        };
+        armrecomp::Image image;
+        image.base = 0x1000;
+        image.bytes.resize(sizeof words);
+        memcpy(image.bytes.data(), words, sizeof words);
+        image.code = { { 0x1000, 0x1000 + sizeof words } };
+        image.functions = { { 0x1000, "" }, { 0x100C, "" } };
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        const std::string compare = translator.Translate(translator.Functions().at(0x1000));
+        const size_t jump = compare.find("[[clang::musttail]] return sub_0000100C");
+        Expect(jump != std::string::npos &&
+                   compare.rfind("ctx.flags = arm::PackFlags(n, z, c, v);", jump) != std::string::npos,
+            "the flags go out with the jump");
+        const std::string target = translator.Translate(translator.Functions().at(0x100C));
+        Expect(target.find("c = ctx.flags >> 1 & 1") != std::string::npos, "and come in with the function");
+    }
+
     // Older compilers call through a pointer with "mov lr, pc" then a jump: the code after it runs on return.
     void TestLinkedJump()
     {
@@ -379,6 +456,32 @@ namespace
                    constructors.find("musttail]] return arm::Target") == std::string::npos,
             "a call whose lr is set one instruction before");
 
+        // Several instructions apart, loads, stores and a push among them: the ARM compiler's printf and scanf read
+        // each character.
+        constexpr uint32_t further[] = {
+            0xE28FE014, // 5000: add lr, pc, #20
+            0xE92D00F8, // 5004: push {r3, r4, r5, r6, r7}
+            0xE0280899, // 5008: mla r8, r9, r8, r0
+            0xE5810018, // 500C: str r0, [r1, #0x18]
+            0xE1A00005, // 5010: mov r0, r5
+            0xE595100C, // 5014: ldr r1, [r5, #0xc]
+            0xE1A0F001, // 5018: mov pc, r1
+            0xE2800001, // 501C: add r0, r0, #1
+            0xE12FFF1E, // 5020: bx lr
+        };
+        armrecomp::Image fifth;
+        fifth.base = 0x5000;
+        fifth.bytes.resize(sizeof further);
+        memcpy(fifth.bytes.data(), further, sizeof further);
+        fifth.code = { { 0x5000, 0x5000 + sizeof further } };
+        fifth.functions = { { 0x5000, "" } };
+        armrecomp::Translator fifthTranslator(fifth);
+        fifthTranslator.Analyze();
+        const std::string reader = fifthTranslator.Translate(fifthTranslator.Functions().at(0x5000));
+        Expect(reader.find("ctx.r[14] = 0x501Cu; arm::Target") != std::string::npos &&
+                   reader.find("musttail]] return arm::Target") == std::string::npos,
+            "a call whose lr is set several instructions before");
+
         // The ARM compiler's switch: the cases' addresses, loaded by pc from the words after the default's branch.
         constexpr uint32_t loaded[] = {
             0xE3510002, // 4000: cmp r1, #2
@@ -405,6 +508,25 @@ namespace
                    cases.find("goto loc_401C;") != std::string::npos &&
                    cases.find("goto loc_4020;") != std::string::npos,
             "a switch that loads its cases' addresses");
+
+        // Its compare may come well before, other registers written between.
+        std::vector<uint32_t> distant = { 0xE3520002 }; // 6000: cmp r2, #2
+        for (int i = 0; i < 10; i++)
+            distant.push_back(i == 5 ? 0xE88C0042 : 0xE5930000); // stm r12, {r1, r6}; ldr r0, [r3]
+        const uint32_t jump = 0x6000 + uint32_t(distant.size()) * 4;
+        distant.insert(distant.end(), { 0x379FF102, 0xEA000002, jump + 16, jump + 16, 0xE3A00001, 0xE12FFF1E });
+        armrecomp::Image sixth;
+        sixth.base = 0x6000;
+        sixth.bytes.resize(distant.size() * 4);
+        memcpy(sixth.bytes.data(), distant.data(), distant.size() * 4);
+        sixth.code = { { 0x6000, 0x6000 + uint32_t(distant.size()) * 4 } };
+        sixth.functions = { { 0x6000, "" } };
+        armrecomp::Translator sixthTranslator(sixth);
+        sixthTranslator.Analyze();
+        const std::string far = sixthTranslator.Translate(sixthTranslator.Functions().at(0x6000));
+        Expect(far.find(std::format("goto loc_{:X};", jump + 16)) != std::string::npos &&
+                   far.find("arm::Target") == std::string::npos,
+            "a switch whose compare is ten instructions before");
     }
 
     uint32_t Word(const std::vector<uint8_t>& bytes, size_t at)
@@ -555,6 +677,9 @@ int main()
     TestLibrary();
     TestGuessedFunctions();
     TestCtrProgram();
+    TestFlagsAcrossJump();
+    TestPointerFromPc();
+    TestWordAfterCall();
     TestNoReturn();
     TestLinkedJump();
     TestCompiledLibrary();
