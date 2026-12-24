@@ -178,16 +178,55 @@ namespace arm
     inline uint32_t Clz(uint32_t value) { return uint32_t(std::countl_zero(value)); }
     inline uint32_t Rbit(uint32_t value) { return __builtin_bitreverse32(value); }
     inline uint32_t Rev16(uint32_t value) { return std::rotr(__builtin_bswap32(value), 16); }
-    inline uint32_t Uqsub8(uint32_t a, uint32_t b) // each byte's difference, 0 below 0
+    // The parallel adds and subtracts ([ARM] A5.4.1). kind: 1 signed, 2 saturating, 3 halving, 5 to 7 the same
+    // unsigned; lanes: 0 add16, 1 asx, 2 sax, 3 sub16, 4 add8, 7 sub8. Only kinds 1 and 5 set the GE bits.
+    inline uint32_t Parallel(uint32_t kind, uint32_t lanes, uint32_t a, uint32_t b, uint32_t& ge)
     {
-        uint32_t out = 0;
-        for (int shift = 0; shift < 32; shift += 8)
+        const bool isUnsigned = kind >= 4;
+        const int width = lanes >= 4 ? 8 : 16, count = 32 / width;
+        const int64_t mask = (int64_t(1) << width) - 1, top = int64_t(1) << (width - 1);
+        uint32_t out = 0, flags = 0;
+        for (int i = 0; i < count; i++)
         {
-            const uint32_t x = a >> shift & 0xFF, y = b >> shift & 0xFF;
-            out |= (x > y ? x - y : 0) << shift;
+            // asx and sax pair each half of a with the other half of b, subtracting in one, adding in the other.
+            const int j = lanes == 1 || lanes == 2 ? 1 - i : i;
+            const bool subtract = lanes == 3 || lanes == 7 || (lanes == 1 && i == 0) || (lanes == 2 && i == 1);
+            int64_t x = a >> (i * width) & mask, y = b >> (j * width) & mask;
+            if (!isUnsigned)
+            {
+                x = (x ^ top) - top;
+                y = (y ^ top) - top;
+            }
+            const int64_t sum = subtract ? x - y : x + y;
+            int64_t value = sum;
+            if ((kind & 3) == 2)
+                value = std::clamp<int64_t>(sum, isUnsigned ? 0 : -top, isUnsigned ? mask : top - 1);
+            else if ((kind & 3) == 3)
+                value = sum >> 1;
+            out |= uint32_t(value & mask) << (i * width);
+            const bool set = isUnsigned && !subtract ? sum > mask : sum >= 0;
+            if (set)
+                flags |= (width == 8 ? 1u : 3u) << (i * (width / 8));
         }
+        if ((kind & 3) == 1)
+            ge = flags;
         return out;
     }
+    inline uint32_t Select(uint32_t a, uint32_t b, uint32_t ge) // sel: each byte from a where its GE bit is set
+    {
+        uint32_t out = 0;
+        for (int i = 0; i < 4; i++)
+            out |= ((ge >> i & 1) != 0 ? a : b) & 0xFFu << (i * 8);
+        return out;
+    }
+    // sxtb16, uxtb16: bytes 0 and 2 widened to halves, added half by half to rn in the adding forms.
+    inline uint32_t Bytes16(uint32_t value, bool isSigned)
+    {
+        if (!isSigned)
+            return value & 0x00FF00FFu;
+        return uint32_t(uint16_t(int8_t(value))) | uint32_t(uint16_t(int8_t(value >> 16))) << 16;
+    }
+    inline uint32_t Add16(uint32_t a, uint32_t b) { return ((a + b) & 0xFFFFu) | ((a >> 16) + (b >> 16)) << 16; }
 
     // Exclusive accesses: the store is a compare-and-swap with what the load read. It also succeeds when another thread
     // wrote the same value back, which the guest's monitor would refuse; code that retries a value is correct either way.

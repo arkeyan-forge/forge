@@ -555,14 +555,33 @@ namespace armrecomp
         const uint32_t rd = Bits(m_word, 15, 12), rn = Bits(m_word, 19, 16), rm = m_word & 15;
         if (rd == 15)
             return false;
-        if ((m_word & 0x0F8003F0) == 0x06800070) // sxtb, sxth, uxtb, uxth, and their adding forms
+        if ((m_word & 0x0F800F10) == 0x06000F10) // the parallel adds and subtracts
+        {
+            const uint32_t kind = Bits(m_word, 22, 20), lanes = Bits(m_word, 7, 5);
+            if ((kind & 3) == 0 || lanes == 5 || lanes == 6)
+                return false;
+            Line(format("{} = arm::Parallel({}, {}, {}, {}, ge);", Set(rd), kind, lanes, R(rn), R(rm)));
+            return true;
+        }
+        if ((m_word & 0x0FF00FF0) == 0x06800FB0) // sel
+        {
+            Line(format("{} = arm::Select({}, {}, ge);", Set(rd), R(rn), R(rm)));
+            return true;
+        }
+        if ((m_word & 0x0F8003F0) == 0x06800070) // sxtb, sxth, uxtb, uxth, their forms on two halves, and their adds
         {
             const uint32_t kind = Bits(m_word, 22, 20);
-            if ((kind & 3) < 2)
-                return false; // the forms on two halves
-            const std::string type = format("{}int{}_t", (kind & 4) != 0 ? "u" : "", (kind & 1) != 0 ? 16 : 8);
             const uint32_t rotation = Bits(m_word, 11, 10) * 8;
             const std::string from = rotation == 0 ? R(rm) : format("std::rotr({}, {})", R(rm), rotation);
+            if ((kind & 3) == 1)
+                return false;
+            if ((kind & 3) == 0)
+            {
+                const std::string value = format("arm::Bytes16({}, {})", from, (kind & 4) == 0);
+                Line(format("{} = {};", Set(rd), rn == 15 ? value : format("arm::Add16({}, {})", R(rn), value)));
+                return true;
+            }
+            const std::string type = format("{}int{}_t", (kind & 4) != 0 ? "u" : "", (kind & 1) != 0 ? 16 : 8);
             const std::string value = format("uint32_t({}({}))", type, from);
             Line(format("{} = {};", Set(rd), rn == 15 ? value : R(rn) + " + " + value));
             return true;
@@ -598,11 +617,6 @@ namespace armrecomp
                     amount == 0 ? 31 : amount));
             else
                 Line(format("{} = ({} & 0xFFFFu) | ({} << {} & 0xFFFF0000u);", Set(rd), R(rn), R(rm), amount));
-            return true;
-        }
-        if ((m_word & 0x0FF00FF0) == 0x06600FF0) // uqsub8
-        {
-            Line(format("{} = arm::Uqsub8({}, {});", Set(rd), R(rn), R(rm)));
             return true;
         }
         const uint32_t low = Bits(m_word, 11, 7), top = Bits(m_word, 20, 16);
@@ -1295,6 +1309,8 @@ namespace armrecomp
         text += "    [[maybe_unused]] bool n = ctx.flags >> 3 & 1, z = ctx.flags >> 2 & 1, c = ctx.flags >> 1 & 1, "
                 "v = ctx.flags & 1;\n"
                 "    [[maybe_unused]] uint32_t x = 0, ca = 0, cb = 0, fp = 0;\n"
+                // shortcut: GE is not handed on to another function; sel follows its uadd8 in the same code
+                "    [[maybe_unused]] uint32_t ge = 0;\n"
                 "    [[maybe_unused]] const uint32_t entry = ctx.r[14];\n";
         for (uint32_t i = 0; i < 15; i++)
             if (m_used[i])

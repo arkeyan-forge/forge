@@ -154,7 +154,9 @@ after one still runs when its condition fails.
   142, Qualcomm's texture converter `Qonvert`), unless the host replaces it (`ReplaceFunction`). The unwind table lists the local ones without their state: those that open with what would be a conditional
   ARM instruction are not taken for functions.
 - An Android library's `svc` is `cacheflush` alone, which does nothing here; another system call is a trap.
-- ARMv6's parallel additions and subtractions: `uqsub8` alone. The Q and GE flags are not kept (`mrs` reads them as 0).
+- ARMv6's parallel additions and subtractions (every form, with `sel`, `sxtb16`, `uxtb16` and their adds): the GE
+  bits live in the function, so a `sel` in another function than its `uadd8` reads 0; the Q flag is not kept (`mrs`
+  reads them as 0). `usad8` and `usada8` are missing.
 - A 3DS program's Thumb functions are left out, as an Android library's: a call to one finds no function.
 - NEON and VFP: the forms compilers emit for this kind of game, and the ones Unity 4's engine has by hand. Missing: the
   doubling and polynomial ones, the saturating left shifts, and the register shifts that round or saturate. Another form
