@@ -151,7 +151,10 @@ gets it marked as data too, so what a function's symbol spans stays code. Mono's
 
 A computed jump is `add<cond> pc, pc, rX, lsl #2`, or `ldr<cond> pc, [pc, rX, lsl #2]` with the cases' addresses in
 the words after the default's branch (the ARM compiler), with the case count from the compare before it (`ls`: up to
-the compared value, `lo`: below it). Mono's switch loads
+the compared value, `lo`: below it), or `add<cond> pc, rA, rB` with one register made from pc (`sub rA, pc, #n`) and
+the other loaded from the words there (`ldr rB, [rA, rI, lsl #2]`), each the distance of a case (hand-written ARM in a
+video decoder): the cases are read up to the first word that is no such distance, at most 64; with lr set before it
+is a call, else a switch by the case's address. Mono's switch loads
 the table's address from the GOT, then the case's address from it, and jumps with `mov pc`: the table is filled when
 the module is loaded, so any instruction of the method's symbol may be a case, and each is a label (not a constant
 that an `ldr` or `vldr` from pc reads). A jump to a register or to a loaded address (`bx`, `mov pc`, `ldr pc`) right
@@ -219,15 +222,15 @@ arm-linux-gnueabi-ld -shared -z max-page-size=4096 -z noexecstack --hash-style=s
 format `sample_runner.cpp` reads), to compare any number of instructions with a processor.
 
 ## Measures
-The five 3DS games' programs (Europe, 2026-12-24), translated with `--3ds`:
+The five 3DS games' programs (Europe, 2026-12-25), translated with `--3ds`:
 
 | Game | Functions | Instructions | Not translated | Time |
 |---|---|---|---|---|
-| Spyro's Adventure | 26,019 | 831,436 | 0 | 1.1 s |
-| Giants | 26,101 | 839,391 | 1: a pointer after a call that never returns, which is a trap | 1.1 s |
-| Swap Force | 26,598 | 856,535 | 0 | 1.1 s |
-| Trap Team | 31,296 | 1,038,723 | 0 | 1.3 s |
-| SuperChargers Racing | 26,200 | 1,446,792 | 7,964: ARMv6's parallel arithmetic, computed jumps, Thumb | 2.4 s |
+| Spyro's Adventure | 26,023 | 831,462 | 0 | 0.9 s |
+| Giants | 26,104 | 839,401 | 1: a pointer after a call that never returns, which is a trap | 1.2 s |
+| Swap Force | 26,603 | 856,573 | 0 | 0.9 s |
+| Trap Team | 31,303 | 1,038,925 | 0 | 1.1 s |
+| SuperChargers Racing | 26,748 | 1,459,620 | 0 (204 Thumb functions called from ARM, the video decoder's ARMv6 arithmetic and jump tables) | 1.8 s |
 
 Cloud Patrol's three libraries and its ten C# modules compiled ahead of time (2026-12-21): 87,151 functions, 4,090,518
 instructions, 521 imports, none left untranslated; 432 files.

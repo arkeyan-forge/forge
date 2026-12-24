@@ -92,6 +92,40 @@ namespace armrecomp
         return targets;
     }
 
+    // "add pc, rA, rB": one register made from pc ("sub rA, pc, #n"), the other loaded from the words there
+    // ("ldr rB, [rA, rI, lsl #2]"), each a case's distance from them (hand-written ARM, a video decoder's). The table
+    // ends at the first word that is not such a distance, or at the jump.
+    std::vector<uint32_t> Translator::AddedTableTargets(uint32_t pc, uint32_t begin) const
+    {
+        const uint32_t jump = m_image.Word(pc), a = jump >> 16 & 15, b = jump & 15;
+        uint32_t table = 0, loaded = 16;
+        for (uint32_t at = pc; at > begin && pc - at < 64 && (table == 0 || loaded == 16);)
+        {
+            at -= 4;
+            const uint32_t word = m_image.Word(at), rd = word >> 12 & 15;
+            if (table == 0 && (rd == a || rd == b) &&
+                ((word & 0x0FFF0000) == 0x024F0000 || (word & 0x0FFF0000) == 0x028F0000))
+            {
+                table = (word & 0x0FFF0000) == 0x024F0000 ? at + 8 - Immediate(word) : at + 8 + Immediate(word);
+                if (loaded != 16 && loaded == rd)
+                    return {};
+            }
+            else if (loaded == 16 && (rd == a || rd == b) && (word & 0x0FF00FF0) == 0x07900100)
+                loaded = rd; // ldr rB, [rA, rI, lsl #2]
+        }
+        if (table == 0 || loaded == 16)
+            return {};
+        std::vector<uint32_t> targets;
+        for (uint32_t i = 0; i < 64 && table + i * 4 != pc && m_image.Contains(table + i * 4, 4); i++)
+        {
+            const uint32_t target = table + m_image.Word(table + i * 4);
+            if ((target & 3) != 0 || !m_image.IsCode(target) || target == table + i * 4)
+                break;
+            targets.push_back(target);
+        }
+        return targets;
+    }
+
     uint32_t Translator::LinkedJump(uint32_t pc) const
     {
         if (!m_image.Contains(pc, 4))
@@ -209,6 +243,17 @@ namespace armrecomp
         }
         else if ((word & 0x0FFFFFF0) == 0x012FFF30) // blx rX
             flow.call = true;
+        else if ((word & 0x0FE0FFF0) == 0x0080F000) // add pc, rA, rB
+        {
+            const uint32_t returns = LinkedJump(pc);
+            flow.targets = AddedTableTargets(pc, begin);
+            flow.call = returns != 0;
+            flow.next = conditional || returns == pc + 4;
+            flow.table = !flow.call && !flow.targets.empty();
+            flow.leaves = !flow.call && flow.targets.empty();
+            if (returns > pc + 4)
+                flow.past = returns;
+        }
         else if ((word & 0x0FFFFFF0) == 0x008FF100 || // add pc, pc, rX, lsl #2
                  ((word & 0x0FFFFFF0) == 0x079FF100 && !TableTargets(pc, begin).empty())) // ldr pc, [pc, rX, lsl #2]
         {

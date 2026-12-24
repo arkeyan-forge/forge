@@ -373,6 +373,30 @@ namespace armrecomp
         switch (Bits(m_word, 27, 25))
         {
         case 0:
+            if ((m_word & 0x0FE0FFF0) == 0x0080F000) // add pc, rA, rB: a call or a switch by the case's address
+            {
+                if (m_image->bytes.empty())
+                    return true; // Known
+                const std::string target = format("{} + {}", R(Bits(m_word, 19, 16)), R(m_word & 15));
+                const auto cases = m_function->tables.find(m_pc);
+                if (cases == m_function->tables.end())
+                {
+                    JumpRegister(target);
+                    return true;
+                }
+                Line(format("x = {};", target));
+                Line("switch (x)");
+                Line("{");
+                for (const uint32_t to : cases->second)
+                {
+                    Line(format("case {}:", Hex(to)));
+                    Jump(to);
+                }
+                Line("default:");
+                JumpRegister("x");
+                Line("}");
+                return true;
+            }
             if ((m_word & 0x0FFFFFD0) == 0x012FFF10 || (m_word & 0x0FFFFFF0) == 0x01A0F000 ||
                 (m_word & 0x0FFFFFF0) == 0x008FF100)
                 return Branch();

@@ -59,6 +59,7 @@ namespace armrecomp
         uint32_t Step(uint32_t pc, uint32_t begin) const;
         Flow FlowOf(uint32_t pc, uint32_t begin) const;
         std::vector<uint32_t> TableTargets(uint32_t pc, uint32_t begin) const;
+        std::vector<uint32_t> AddedTableTargets(uint32_t pc, uint32_t begin) const;
         Function Scan(uint32_t begin, uint32_t end) const;
         void FindFunctions();
         bool FindNoReturn(); // whether there are more of them

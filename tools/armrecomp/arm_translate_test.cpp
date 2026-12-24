@@ -146,6 +146,24 @@ namespace
         }
         Expect(thumb && translator.Problems().empty(), "ARM BLX discovers Thumb without symbols");
 
+        // "add pc, rA, rB" through a table of distances from the address "sub rA, pc, #n" made.
+        Image added;
+        added.base = 0x1000;
+        for (const uint32_t word : { 0x18u, 0x20u, 0xE24F3010u, 0xE7932100u, 0xE082F003u, 0xFFFFFFFFu, 0xE3A00001u,
+                 0xE12FFF1Eu, 0xE3A00002u, 0xE12FFF1Eu })
+            for (int shift = 0; shift < 32; shift += 8)
+                added.bytes.push_back(uint8_t(word >> shift));
+        added.code = { { 0x1008, 0x1028 } };
+        added.functions[0x1008] = "switch";
+        Translator switches(added);
+        switches.Analyze();
+        const auto& switching = switches.Functions().at(0x1008);
+        const std::string text = switches.Translate(switching);
+        Expect(switching.tables.contains(0x1010) &&
+                   switching.tables.at(0x1010) == std::vector<uint32_t>({ 0x1018, 0x1020 }) &&
+                   text.find("case 0x1020u:") != std::string::npos && switches.Problems().empty(),
+            "add pc, rA, rB through a table of distances");
+
         Image svc;
         svc.base = 0x1000;
         svc.bytes = { 0x32, 0xDF, 0x70, 0x47, 0xFF, 0xFF };
