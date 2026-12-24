@@ -76,6 +76,8 @@ namespace ctr::pica
         std::vector<uint8_t> m_status;
         uint32_t m_vertexCount = 0;
         uint64_t m_draws = 0, m_faults = 0;
+        // The fragment lighting's colour for the draw, the same for every fragment (FlatLight).
+        Colour m_lit{};
         uint32_t m_warned = 0;
         uint8_t* Map(uint64_t address, uint64_t size) const;
         void Write(unsigned id, uint32_t value, uint32_t mask);
@@ -112,6 +114,8 @@ namespace ctr::pica
         // The texture units the colour combiner reads, a bit each.
         unsigned UsedTextures() const;
         Colour Combine(Colour primary, const std::array<Colour, 3>& textures);
+        // The lights' colour as if every surface faced them half way: no normals, no tables, no specular.
+        Colour FlatLight() const;
         Target PrepareTarget();
         void Raster(const Vertex& a, const Vertex& b, const Vertex& c, const Target& target,
             const std::array<Texture, 3>& units, unsigned band, unsigned bands);

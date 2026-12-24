@@ -342,7 +342,10 @@ namespace ctr::pica
             return;
         }
         if (m_regs[0x8f] & 1)
-            Warn(1, "fragment lighting requested; drawing without lighting");
+        {
+            Warn(1, "fragment lighting requested; drawn with flat lights");
+            m_lit = FlatLight();
+        }
         if ((m_regs[0xe0] & 7) == 5 || (m_regs[0xe0] & 7) == 1)
             Warn(2, "fog requested; drawing without fog");
         const uint64_t base = uint64_t(m_regs[0x200] & 0x1fffffff) * 8;

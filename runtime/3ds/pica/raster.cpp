@@ -447,6 +447,28 @@ namespace ctr::pica
             out[i] = Byte((a[i] * (1 - tx) + b[i] * tx) * (1 - ty) + (c[i] * (1 - tx) + d[i] * tx) * ty);
         return out;
     }
+    Colour Gpu::FlatLight() const
+    {
+        // Colours are 8 bits in 10-bit fields: blue at 0, green at 10, red at 20.
+        auto add = [](float* sum, uint32_t value, float scale) {
+            for (unsigned i = 0; i < 3; ++i)
+                sum[i] += float((value >> (20 - i * 10)) & 255) * scale;
+        };
+        float sum[3] = {};
+        add(sum, m_regs[0x1c0], 1);
+        const unsigned lights = (m_regs[0x1c2] & 7) + 1;
+        for (unsigned slot = 0; slot < lights; ++slot)
+        {
+            const unsigned light = (m_regs[0x1d9] >> (slot * 4)) & 7;
+            add(sum, m_regs[0x143 + light * 0x10], 1);    // ambient
+            add(sum, m_regs[0x142 + light * 0x10], 0.5f); // diffuse, half way
+        }
+        Colour lit{ 0, 0, 0, 255 };
+        for (unsigned i = 0; i < 3; ++i)
+            lit[i] = uint8_t(std::min(sum[i], 255.0f));
+        return lit;
+    }
+
     Colour Gpu::Combine(Colour primary, const std::array<Colour, 3>& textures)
     {
         Colour previous{}, buffer = RegisterColour(m_regs[0xfd]);
@@ -471,6 +493,8 @@ namespace ctr::pica
             auto source = [&](unsigned id, bool alphaSource) {
                 if (id == 0)
                     return primary;
+                if (id == 1)
+                    return m_lit;
                 if (id >= 3 && id <= 5)
                     return textures[id - 3];
                 if (id == 13)
@@ -484,6 +508,8 @@ namespace ctr::pica
                     const unsigned fallback = (sources >> (alphaSource ? 24 : 8)) & 15;
                     if (fallback == 0)
                         return primary;
+                    if (fallback == 1)
+                        return m_lit;
                     if (fallback >= 3 && fallback <= 5)
                         return textures[fallback - 3];
                     if (fallback == 14)

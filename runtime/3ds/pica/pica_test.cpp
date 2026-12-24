@@ -663,6 +663,20 @@ namespace
         buffer.Write(0x22e, 1);
         buffer.Run();
         Expect(buffer.Pixel(1, 1) == Colour{ 51, 170, 85, 255 }, "combiner buffer stage feedback");
+        Fixture lit; // fragment lighting as flat lights: the global ambient, then each light's ambient and half diffuse
+        lit.Setup();
+        lit.Write(0xc0, 0x00010001);
+        lit.Write(0x8f, 1);
+        lit.Write(0x1c0, (10 << 20) | (20 << 10) | 30);
+        lit.Write(0x1c2, 0);
+        lit.Write(0x1d9, 1);
+        lit.Write(0x153, (20 << 20) | (20 << 10) | 20);
+        lit.Write(0x152, (100 << 20) | (200 << 10) | 255);
+        lit.Write(0x22e, 1);
+        lit.Run();
+        const Colour got = lit.Pixel(1, 1);
+        Expect(got[0] == 80 && got[1] == 140 && std::abs(int(got[2]) - 177) <= 1 && got[3] == 255,
+            "fragment lighting as flat lights");
         const unsigned expectedLogic[16] = { 0, 0x24, 0x81, 0xa5, 255, 0x5a, 0x3c, 0xc3, 0xdb, 0xbd, 0x42, 0x99, 0x66,
             0x18, 0xe7, 0x7e };
         for (unsigned operation = 0; operation < 16; ++operation)

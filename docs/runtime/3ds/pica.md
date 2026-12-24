@@ -72,13 +72,15 @@ Per draw, the texture units the combiners read and the target buffers are looked
 stencil test, a fragment the depth test rejects skips its texturing and combiners, and a combiner stage that only
 passes the previous colour on is skipped.
 
-Geometry shader requests skip the draw and report once per GPU instance. Fragment lighting and fog requests report
-once and draw without those effects. No buffers are allocated per vertex or pixel; transfers allocate one snapshot.
+Geometry shader requests skip the draw and report once per GPU instance. Fragment lighting is drawn with flat lights
+(reported once): the fragment's primary colour is the global ambient plus each light's ambient and half its diffuse,
+the same for the whole draw (no normals, tables, spots or specular; the secondary colour stays black), so Giants'
+characters show their colours instead of black. Fog requests report once and draw without fog. No buffers are allocated per vertex or pixel; transfers allocate one snapshot.
 
 ## Limits and verification
 
 This is a software implementation, driven by the GPU service ([services.md](services.md)). Geometry shaders,
-fragment lighting and fog remain for later work. Cube/shadow/procedural textures, mipmap selection, 32x32 framebuffer
+real fragment lighting and fog remain for later work. Cube/shadow/procedural textures, mipmap selection, 32x32 framebuffer
 tiles and hardware cache/interrupt timing are not implemented. A list goes on with another through the command buffer
 channels (a write to 0x23c or 0x23d; at most 65536 such jumps a list). Shader arithmetic uses host
 float precision rather than reproducing every f24 intermediate rounding and transcendental approximation. Pixel

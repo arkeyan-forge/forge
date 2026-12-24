@@ -11,10 +11,10 @@ with its services. Spyro's Adventure comes first. This area grows one piece per 
 | The files: cartridge dumps (NCSD), installable titles (CIA), program contents (NCCH), ExeFS, `.code`'s compression, RomFS | done: [containers.md](containers.md) |
 | The code: ArmRecomp on the program's flat image, `svc` to the host | done: [armrecomp.md](../../tools/toolchain/armrecomp.md#a-3ds-program) |
 | The host's kernel: memory, handles, threads on one core | done: [kernel.md](kernel.md) |
-| The host's services, the window, input | Spyro's Adventure to its opening movie: [services.md](services.md) |
+| The host's services, the window, input | Spyro's Adventure into its first level, Giants into play: [services.md](services.md) |
 | The CPU renderer: PICA200 commands, shaders, textures and framebuffer transfers | done: [pica.md](pica.md) |
 | Sound: the DSP's sources mixed on the CPU, played through SDL | the movie sound; FMOD's music silent so far: [sound.md](sound.md) |
-| The portal on `ir:USER` | the emulated portal answers; a figure read: [portal.md](portal.md) |
+| The portal on `ir:USER` | the emulated portal summons figures in Spyro's Adventure and Giants: [portal.md](portal.md) |
 | Movies | not started |
 | Player kit, five game recipes and installation from decrypted dumps | done: [3DS games](../../tools/arkeyan-builder.md#3ds-games) |
 
