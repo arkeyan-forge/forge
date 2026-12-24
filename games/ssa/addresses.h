@@ -120,6 +120,7 @@
 // Property::Subtract (handle r3, amount r4): the upgrade purchase (sub_8274B040) and the 1P/2P gold transfer
 // (sub_82687DA0) take gold through it; AddGold (sub_8275A440) adds to GoldProperty, capped at 65000.
 #define GAME_HOOK_Property_Subtract sub_82955438
+#define GAME_HOOK_Character_AddGold sub_8275A440 // GAME_FUNC_Character_AddGold, for Infinite gold
 // SpyroElementalGate's update (gate r3, dt f1): opens when the gate's element equals ElementTable[player's element]
 // for player 0 or 1.
 #define GAME_HOOK_ElementalGate_Update sub_82754D20
@@ -219,6 +220,7 @@ namespace game
 {
     constexpr uint32_t CharacterFlags = 424, CharacterInvulnerable = 0x10; // GAME_HOOK_Character_OnHit
     constexpr uint32_t GoldProperty = 0x47A91D51; // the gold property's hash (AddGold); XP is 0xAF511216
+    constexpr uint32_t GoldCap = 65000; // AddGold's cap
     constexpr uint32_t AreaTotalProperty = 0xD20ED98B; // a level record's number of areas (Progress_FindRecord)
     constexpr uint32_t GateElement = 40; // a SpyroElementalGate's element CRC
     constexpr uint32_t ElementTable = 0x82AA5A38, ElementCount = 10; // the element CRCs, by a character's element

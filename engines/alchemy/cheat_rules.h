@@ -7,11 +7,14 @@ namespace alchemy
 {
     // The player stat change every gain and every purchase goes through (GAME_HOOK_PlayerStatChange): `stat` the stat's
     // index, `mode` 0 adds `amount`, 1 sets it (a figure's gold loaded), 2 and 3 clamp. "Infinite gold" zeroes a
-    // negative add to the gold stat only: gains, the figure's own gold and every other stat stay as they are.
+    // negative add to the gold stat (a purchase), then sets the gold stat to the game's cap after any change of it.
     constexpr uint32_t StatAdd = 0;
+    constexpr uint32_t StatSet = 1;
 
     inline bool KeepGold(uint32_t stat, uint32_t mode, double amount, uint32_t goldStat)
     {
         return stat == goldStat && mode == StatAdd && amount < 0;
     }
+
+    inline bool FillGold(uint32_t stat, uint32_t goldStat) { return stat == goldStat; }
 }

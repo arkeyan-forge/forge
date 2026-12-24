@@ -710,7 +710,7 @@ target_include_directories(ArkeyanZoneNameTest PRIVATE ${CMAKE_SOURCE_DIR}/engin
 add_executable(ArkeyanNightmareGateTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/nightmare_gate_test.cpp)
 target_include_directories(ArkeyanNightmareGateTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
 
-# Which stat changes "Infinite gold" zeroes (engines/alchemy/cheat_rules.h; no game data): ./ArkeyanCheatRulesTest
+# Which stat changes "Infinite gold" zeroes or fills (engines/alchemy/cheat_rules.h; no game data): ./ArkeyanCheatRulesTest
 add_executable(ArkeyanCheatRulesTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/cheat_rules_test.cpp)
 target_include_directories(ArkeyanCheatRulesTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
 
