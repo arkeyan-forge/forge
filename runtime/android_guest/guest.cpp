@@ -10,6 +10,7 @@
 #include <fstream>
 #include <map>
 #include <mutex>
+#include <utility>
 #include <set>
 #include <vector>
 
@@ -200,15 +201,13 @@ namespace android
         return address;
     }
 
-    void ReplaceFunction(uint32_t address, ArmFunc* function)
+    ArmFunc* ReplaceFunction(uint32_t address, ArmFunc* function)
     {
         if ((address & 3) == 0 && address - g_armCodeBase < g_armCodeSize)
-            g_table[(address - g_armCodeBase) / 4] = function;
-        else
-        {
-            std::lock_guard lock(g_replacedMutex);
-            g_replaced[address] = function;
-        }
+            return std::exchange(g_table[(address - g_armCodeBase) / 4], function);
+        std::lock_guard lock(g_replacedMutex);
+        ArmFunc*& entry = g_replaced[address];
+        return std::exchange(entry, function);
     }
 
     uint32_t Allocate(uint32_t size) { return g_heap.Allocate(size); }

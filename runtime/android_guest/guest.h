@@ -109,8 +109,12 @@ namespace android
     uint32_t Export(const char* library, const char* name);
 
     // A host function in place of a library's own at `address`: one the translation has not, such as Thumb code (an
-    // odd address).
-    void ReplaceFunction(uint32_t address, ArmFunc* function);
+    // odd address). Returns the function it replaces, which the new one may call; null for none.
+    ArmFunc* ReplaceFunction(uint32_t address, ArmFunc* function);
+
+    // A library the host makes, with no file of the game: dlopen finds it by its name ("libname.so", "name.so" or
+    // "name"), dlsym asks `symbol`, which gives 0 for a name it has not.
+    void AddHostLibrary(const char* name, uint32_t (*symbol)(const char* name));
 
     // A guest address for a host function, to store where the game looks for one.
     uint32_t AddFunction(ArmFunc* function);

@@ -23,6 +23,8 @@
 #include "host/portal_backend.h"
 #include "host/settings.h"
 #include "host/toybox.h"
+#include "portal_controller.h"
+#include "host/collection/progress.h"
 #include "host/collection/save_backup.h"
 #include "window.h"
 #include <atomic>
@@ -108,6 +110,7 @@ namespace
     {
         if (!g_saves.empty())
             savebackup::SetGameRunning(false, g_saves);
+        progress::EndSession();
         fflush(nullptr);
         std::_Exit(code);
     }
@@ -300,7 +303,11 @@ int main(int argc, char** argv)
     // A game the catalogue does not list reads no figures.
     const bool figures = collection::Catalogue::Get().FindGame(game::Id) != nullptr;
     if (figures)
-        portal::Attach(localportal::Start(CreateUsbPortal));
+    {
+        PortalBackend* const backend = localportal::Start(CreateUsbPortal);
+        portal::Attach(backend);
+        portalcontroller::Attach(backend); // the library a Unity game imports, offered to any that asks
+    }
 #ifdef __ANDROID__
     OpenWindow(game::Title, 1280, 720, true); // a phone's game has the whole screen, without the system's bars
 #else
@@ -312,12 +319,14 @@ int main(int argc, char** argv)
         ToyboxSetKeys(toybox.toyboxKeys, toybox.toyboxTab);
         StartToybox(toybox);
     }
+    progress::BeginSession(game::Id); // the launcher's Home offers the game played last (collection/progress.h)
     // Never returns: the process ends with the activity.
     PlatformStartThread(64 << 20, RunActivity);
     const uint64_t seconds = argc > 5 ? strtoull(argv[5], nullptr, 10) : 0;
     const auto start = std::chrono::steady_clock::now();
     while (PumpWindow())
     {
+        progress::TickSession();
         if (seconds != 0 && std::chrono::steady_clock::now() - start >= std::chrono::seconds(seconds))
         {
             LogThreads();

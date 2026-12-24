@@ -506,6 +506,34 @@ namespace
         const char* library = TranslatedLibrary(handle);
         return library != nullptr ? android::Export(library, name) : 0;
     }
+
+    // The host's own libraries: handles from here down, below any translated library's.
+    constexpr uint32_t HostLibraries = 0x7FFF0000;
+    struct HostLibrary
+    {
+        std::string name;
+        uint32_t (*symbol)(const char*);
+    };
+    std::vector<HostLibrary>& HostLibraryList()
+    {
+        static std::vector<HostLibrary> libraries;
+        return libraries;
+    }
+    // "dir/libname.so", "name.so" and "name" all name "name".
+    std::string_view LibraryStem(std::string_view file)
+    {
+        if (const size_t slash = file.rfind('/'); slash != std::string_view::npos)
+            file.remove_prefix(slash + 1);
+        if (file.starts_with("lib"))
+            file.remove_prefix(3);
+        if (file.ends_with(".so"))
+            file.remove_suffix(3);
+        return file;
+    }
+}
+void android::AddHostLibrary(const char* name, uint32_t (*symbol)(const char*))
+{
+    HostLibraryList().push_back({ std::string(LibraryStem(name)), symbol });
 }
 uint32_t android::Export(const char* library, const char* name)
 {
@@ -524,12 +552,19 @@ ANDROID_IMPORT(dlopen, [](const char* name, int) {
         for (uint32_t handle = FirstLibrary; const char* library = TranslatedLibrary(handle); handle++)
             if (strcmp(library, file) == 0)
                 return handle;
+        const std::vector<HostLibrary>& hosted = HostLibraryList();
+        for (size_t i = 0; i < hosted.size(); i++)
+            if (hosted[i].name == LibraryStem(name))
+                return HostLibraries + uint32_t(i);
     }
     Log("dlopen(%s)", name != nullptr ? name : "itself");
     return 0u;
 })
 ANDROID_IMPORT(dlsym, [](uint32_t library, const char* name) {
-    const uint32_t symbol = library == SoundLibrary ? opensl::Symbol(name) : TranslatedSymbol(library, name);
+    const std::vector<HostLibrary>& hosted = HostLibraryList();
+    const uint32_t symbol = library == SoundLibrary                   ? opensl::Symbol(name)
+                            : library - HostLibraries < hosted.size() ? hosted[library - HostLibraries].symbol(name)
+                                                                      : TranslatedSymbol(library, name);
     if (symbol == 0)
         Log("dlsym(%s)", name);
     return symbol;
