@@ -37,7 +37,10 @@ Configuration memory, read before the heap is set up: the application's memory s
 Each guest thread is a host thread, but one runs at a time, as on the one core Horizon gives an application: the
 ready thread of best priority (lowest number, first come among equals) takes the core when the running one waits,
 sleeps, exits or makes a better one ready (checked as each system call starts and ends): a thread a signal wakes runs
-before the one that signalled goes on when its priority is better, and a new thread is ready at once. A thread blocked
+before the one that signalled goes on when its priority is better, and a new thread is ready at once. A thread
+preempted that way keeps its turn before the others of its priority: Giants sets a loader's "running" flag just after
+creating it, and a loader run in between finished before the flag was set, which then stayed, the loading screen
+forever. A thread blocked
 in a wait gives the core up and takes it back when woken. A timeout of 2^62 ns or more never ends.
 
 ## The system calls

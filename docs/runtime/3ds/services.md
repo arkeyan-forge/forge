@@ -19,7 +19,7 @@ first of each command is logged.
 | `APT:U` (`:A`, `:S`) | `apt.cpp` | the lock, the notification and resume events, the start parameter; no HOME menu, no applets |
 | `fs:USER` | `fs.cpp` | the RomFS read raw (the program parses it itself), the save data in `<ARKEYAN_SAVE_DIR>/3ds/<program id>/` |
 | `gsp::Gpu` | `gsp.cpp` | the shared memory: the interrupt queues, the command queue (DMA, command lists, fills, transfers to the GPU engines, run by a thread of the host beside the program, as the console's GPU runs beside its CPU; each command, its command list and the memory a DMA reads are copied when the program queues it, since the program writes its next lists there while the slower host GPU still draws: read later, a list mixes two frames), the framebuffers each screen shows; the vertical blanks at 59.83 Hz |
-| `ir:USER` | `ir.cpp` | the wireless portal's link, answered by the host's portal ([portal.md](portal.md)) |
+| `ir:USER` | `ir.cpp` | the wireless portal's link, answered by the host's portal, the reports read through the service or written to the program's shared memory ([portal.md](portal.md)) |
 | `hid:USER` | `hid.cpp` | the pad, the circle pad and the touch screen written to shared memory at each vertical blank, and its events |
 | `dsp::DSP` | `dsp.cpp` | the component loaded, the pipe the sound library reads its structures' addresses from, the frame interrupt every 160 samples, the mixing and the SDL stream ([sound.md](sound.md)) |
 | `cfg:u`, `ptm:u`, `ac:u` | `system.cpp` | the console's region, language and model; full battery; no network |
@@ -39,7 +39,8 @@ Each vertical blank it reads the input, ticks the services, then decodes both fr
 `SDL_VIDEO_DRIVER=offscreen` draws on the CPU. `ARKEYAN_DUMP_FRAME=f<N>` (or `e<N>`, every Nth) saves both screens
 as `<ARKEYAN_DUMP_PREFIX>frame-<N>.bmp`. `ARKEYAN_3DS_PRESS=<frame>=<what>;...` holds a button (`A`, `B`, `X`, `Y`,
 `L`, `R`, `START`, `SELECT`, `UP`, `DOWN`, `LEFT`, `RIGHT`), a finger (`t<x>,<y>`, on the bottom screen) or the
-circle pad (`c<x>,<y>`, -156 to 156, up positive) for 8 frames. `ARKEYAN_3DS_SECONDS` ends the run (exit code 0). `ARKEYAN_3DS_TRACE=1` logs every request to a service and
+circle pad (`c<x>,<y>`, -156 to 156, up positive) for 8 frames, or changes the emulated portal at that frame
+(`place=<figure>` in its one place, `remove=<slot>`, `remove=all`). `ARKEYAN_3DS_SECONDS` ends the run (exit code 0). `ARKEYAN_3DS_TRACE=1` logs every request to a service and
 every `ControlMemory`, `2` every system call too.
 
 ## Measures

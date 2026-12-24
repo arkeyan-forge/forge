@@ -216,7 +216,10 @@ namespace ctr
     {
         if (Thread* best = Best(); best != nullptr && best != &self && best->priority < self.priority)
         {
+            // Preempted, it keeps its turn before the others of its priority (a creator goes on before the thread
+            // it made, even when a higher one ran in between).
             ReleaseCore(self);
+            m_ready.insert(m_ready.begin(), &self);
             TakeCore(lock, self);
         }
     }

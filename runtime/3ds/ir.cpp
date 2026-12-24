@@ -8,6 +8,7 @@
 #include "services.h"
 #include <cstdio>
 #include <cstdlib>
+#include <algorithm>
 #include <cstring>
 #include <deque>
 #include <vector>
@@ -46,6 +47,45 @@ namespace ctr
                 {
                     std::lock_guard lock(m_lock);
                     m_received.clear();
+                    ipc.Reply(Success);
+                    break;
+                }
+                case 0x0018: // InitializeIrNopShared(total size, receive size, receive packets, send size, send packets,
+                    // rate, -, shared memory)
+                    {
+                        std::lock_guard lock(m_lock);
+                        m_received.clear();
+                        m_shared = kernel.Get<SharedMemory>(ipc.Word(8));
+                        m_receiveSize = ipc.Word(2);
+                        m_receivePackets = ipc.Word(3);
+                        m_used = m_write = 0;
+                        if (m_shared == nullptr || m_receivePackets == 0 || m_receivePackets >= m_receiveSize / 8 ||
+                            uint64_t(0x20) + m_receiveSize > m_shared->size)
+                            m_shared = nullptr;
+                        if (uint8_t* shared = Shared())
+                        {
+                            memset(shared, 0, 0x20);
+                            shared[0x08] = m_status;
+                            shared[0x0E] = 1; // initialized: the program reads nothing before
+                        }
+                        ipc.Reply(Success);
+                        break;
+                    }
+                case 0x0019: // ReleaseReceivedData(count)
+                {
+                    std::lock_guard lock(m_lock);
+                    if (uint8_t* shared = Shared())
+                    {
+                        uint32_t first = Load(shared + 0x10), count = Load(shared + 0x18);
+                        for (uint32_t i = 0; i < ipc.Word(1) && count > 0; i++, count--)
+                        {
+                            m_used -= std::min(m_used, Load(shared + 0x24 + first % m_receivePackets * 8));
+                            first = (first + 1) % m_receivePackets;
+                        }
+                        Store(shared + 0x10, first);
+                        Store(shared + 0x18, count);
+                        Flush();
+                    }
                     ipc.Reply(Success);
                     break;
                 }
@@ -119,6 +159,11 @@ namespace ctr
             std::mutex m_lock;
             std::deque<std::vector<uint8_t>> m_received;
             uint8_t m_status = Stopped;
+            // InitializeIrNopShared: the received packets go to the program's shared memory, framed as the dongle
+            // frames them, rather than wait for ReceiveIrNop.
+            std::shared_ptr<SharedMemory> m_shared;
+            uint32_t m_receiveSize = 0, m_receivePackets = 0;
+            uint32_t m_used = 0, m_write = 0; // bytes of the ring the program holds; where the next packet goes
             bool m_trace = false; // ARKEYAN_3DS_TRACE: every report both ways
             struct
             {
@@ -143,6 +188,8 @@ namespace ctr
                     if (m_status == status)
                         return;
                     m_status = status;
+                    if (uint8_t* shared = Shared())
+                        shared[0x08] = status;
                 }
                 m_kernel.Signal(*m_events[2]);
             }
@@ -219,6 +266,59 @@ namespace ctr
                     m_received.pop_front();
                 m_received.emplace_back(report, report + size);
                 Trace("in ", report, size);
+                Flush();
+            }
+
+            uint8_t* Shared() const
+            {
+                return m_shared != nullptr && m_shared->address != 0 ? m_kernel.Base() + m_shared->address : nullptr;
+            }
+            static uint32_t Load(const uint8_t* at)
+            {
+                return __atomic_load_n(reinterpret_cast<const uint32_t*>(at), __ATOMIC_ACQUIRE);
+            }
+            static void Store(uint8_t* at, uint32_t value)
+            {
+                __atomic_store_n(reinterpret_cast<uint32_t*>(at), value, __ATOMIC_RELEASE);
+            }
+
+            // Under m_lock: the waiting reports into the shared memory's ring, as far as it has room. The memory holds
+            // a header at 0x10 (first packet, next packet, count), a table at 0x20 (offset in the ring, size), then the
+            // ring; a packet is 0xA5, the network id, the size (1 byte, or 2 with 0x40 set), the report, a check byte.
+            void Flush()
+            {
+                uint8_t* shared = Shared();
+                if (shared == nullptr)
+                    return;
+                uint8_t* ring = shared + 0x20 + m_receivePackets * 8;
+                const uint32_t ringSize = m_receiveSize - m_receivePackets * 8;
+                while (!m_received.empty())
+                {
+                    const std::vector<uint8_t>& report = m_received.front();
+                    const uint32_t count = Load(shared + 0x18), next = Load(shared + 0x14);
+                    std::vector<uint8_t> packet = { 0xA5, 0 };
+                    if (report.size() < 0x40)
+                        packet.push_back(uint8_t(report.size()));
+                    else
+                        packet.insert(packet.end(), { uint8_t(0x40 | report.size() >> 8), uint8_t(report.size()) });
+                    packet.insert(packet.end(), report.begin(), report.end());
+                    uint8_t check = 0;
+                    for (const uint8_t byte : packet)
+                        for (int bit = 0, value = check ^= byte; bit < 8; bit++)
+                            check = value = uint8_t(value & 0x80 ? value << 1 ^ 0x07 : value << 1);
+                    packet.push_back(check);
+                    if (count >= m_receivePackets || m_used + packet.size() > ringSize)
+                        return;
+                    for (size_t i = 0; i < packet.size(); i++)
+                        ring[(m_write + i) % ringSize] = packet[i];
+                    Store(shared + 0x20 + next % m_receivePackets * 8, m_write);
+                    Store(shared + 0x24 + next % m_receivePackets * 8, uint32_t(packet.size()));
+                    m_write = uint32_t((m_write + packet.size()) % ringSize);
+                    m_used += uint32_t(packet.size());
+                    Store(shared + 0x14, (next + 1) % m_receivePackets);
+                    Store(shared + 0x18, count + 1);
+                    m_received.pop_front();
+                }
             }
 
             void Poll()

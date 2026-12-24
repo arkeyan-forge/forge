@@ -1,10 +1,13 @@
 // The 3DS host's window (window.h). ARKEYAN_DUMP_FRAME=f<N> (or e<N>, every Nth) saves both screens of that frame as
 // <ARKEYAN_DUMP_PREFIX>frame-<N>.bmp. ARKEYAN_3DS_PRESS=<frame>=<what>;... holds a button (A, B, X, Y, L, R, START,
 // SELECT, UP, DOWN, LEFT, RIGHT), a finger on the bottom screen (t<x>,<y>) or the circle pad (c<x>,<y>, -156 to 156, up
-// positive) for 8 frames from that frame.
+// positive) for 8 frames from that frame, or changes the emulated portal at that frame (place=<figure>, remove=<slot>,
+// remove=all: the 3DS portal reads one toy at a time, so a run swaps them).
 #include "window.h"
 #include "host/env.h"
 #include "host/local_portal.h"
+#include "host/portal.h"
+#include "host/portal_script.h"
 #include "kernel.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -118,6 +121,7 @@ namespace ctr
             int touchX = -1, touchY = -1;
             bool circle = false;
             int circleX = 0, circleY = 0;
+            portalscript::Item portal;
         };
 
         std::vector<Press> ScriptedPresses()
@@ -138,6 +142,7 @@ namespace ctr
                 const std::string what(end + 1, strcspn(end + 1, ";"));
                 if (what.size() > 1 && what[0] == 't')
                     sscanf(what.c_str() + 1, "%d,%d", &press.touchX, &press.touchY);
+                press.portal = portalscript::Parse(what);
                 if (what.size() > 1 && what[0] == 'c')
                     press.circle = sscanf(what.c_str() + 1, "%d,%d", &press.circleX, &press.circleY) == 2;
                 for (const auto& [name, button] : Names)
@@ -267,6 +272,13 @@ namespace ctr
             }
             ReadInput(host, renderer);
             for (const Press& press : presses)
+            {
+                if (frame == press.frame && press.portal.kind == portalscript::Item::Kind::Place)
+                    PortalPlaceFigureAt(press.portal.path, 0); // the 3DS portal has one place
+                else if (frame == press.frame && press.portal.kind == portalscript::Item::Kind::Remove)
+                    PortalRemoveFigure(press.portal.slot);
+                else if (frame == press.frame && press.portal.kind == portalscript::Item::Kind::RemoveAll)
+                    PortalRemoveAllFigures();
                 if (frame >= press.frame && frame < press.frame + 8)
                 {
                     host.buttons |= press.buttons;
@@ -282,6 +294,7 @@ namespace ctr
                         host.circleY = std::clamp(press.circleY, -156, 156);
                     }
                 }
+            }
             next += std::chrono::microseconds(16715); // the LCDs' 59.83 Hz
             std::this_thread::sleep_until(next);
             host.VBlank();

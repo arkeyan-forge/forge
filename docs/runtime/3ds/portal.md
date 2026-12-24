@@ -25,6 +25,8 @@ there is one.
 | `AutoConnection`, `RequireConnection`, `WaitConnection` | connected (status 2) when there is a portal |
 | `SendIrNop`, `SendIrNopLarge` | the colour dropped; the report written to the portal; a read of n blocks becomes n reads of one, joined into one answer |
 | the dongle's version query | answered at once: version 1.27, the oldest the games take without a warning |
+| `InitializeIrNopShared` | the reports go to the program's shared memory instead (Giants): its status byte at `0x08`; at `0x10` the first packet, the next one and the count; at `0x20` a table of (offset in the ring, size), one entry per packet; then the ring, which holds each packet as `0xA5`, the network id, the size (one byte, or two with `0x40` set), the report and a CRC-8 |
+| `ReleaseReceivedData` | that many packets freed from the start, the waiting reports written in their place |
 | `ReceiveIrNop`, `ReceiveIrNopLarge` | the oldest report waiting (at most 32 wait), the count left; of the status reports only the newest waits: the host's portal sends one at every poll, the program reads one packet a frame, and its requests time out when their answers queue behind |
 | the receive, send and status events | signalled when a report comes, a frame goes, the status changes |
 
@@ -35,6 +37,11 @@ The portal is read at each vertical blank and after each send. `ARKEYAN_3DS_TRAC
 Spyro's Adventure (Europe, 2026-12-24): after the first dialogue of Towersight Fields the game opens `ir:USER`, asks
 the portal's version (`R`), activates it (`A`) and reads the status (`S`) of the emulated portal; with Dark Spyro on
 it, it reads the figure (two blocks at a time, then one), lights the portal and summons Dark Spyro into the level.
+
+Giants (Europe, 2026-12-24) reads one toy at a time into its Portaltron's two crystals, so a scripted run swaps
+figures (`place=`, `remove=` in [scripted runs](services.md#scripted-runs)): Drill Sergeant, then a new Jet-Vac
+(`new:100`), each block read twice; the game then plays Jet-Vac. Dark Spyro is read but never summoned there (the
+same in the first crystal): untried why.
 
 ## Not done
 The light colour is not shown. A real portal is untried; its `S` reports come as fast as the portal sends them, where

@@ -218,9 +218,20 @@ int main()
         kernel.Leave();
     });
     Call(kernel, ctx, 0x0A, { 20000000, 0 }); // it waits
+    std::atomic<int> equal{ 0 };
+    std::thread same([&] {
+        kernel.AdoptMain(); // the main thread's priority: waits for the core
+        equal = 1;
+        kernel.Leave();
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(20)); // queued behind this thread, which keeps the core
     Call(kernel, ctx, 0x18, { wake });
     Expect(ran == 1, "the woken thread of higher priority ran first");
+    Expect(equal == 0, "the preempted thread goes on before one of its priority queued earlier");
     high.join();
+    Call(kernel, ctx, 0x0A, { 20000000, 0 });
+    same.join();
+    Expect(equal == 1, "then the other one runs");
 
     // The service manager, then services through it.
     memcpy(base + HeapBase + 0x200, "srv:", 5);
@@ -275,6 +286,32 @@ int main()
     Expect(answer[0] == 'S' && answer[5] == 3 && Reply(base, ctx, 3) == 1, "the newest status, then the answer");
     Request(kernel, ctx, base, ir, { 0x00100042, 0x100, 0x100 << 4 | 0xC, HeapBase + 0x500 });
     Expect(answer[0] == 'Q' && answer[2] == 7 && Reply(base, ctx, 3) == 0, "the answer next");
+    // The same read with the received packets in shared memory (Giants): a header at 0x10 (first, next, count), a
+    // table at 0x20 (offset, size), then the packets: 0xA5, the network id, the size, the report, a check byte.
+    constexpr uint32_t IrShared = HeapBase + 0x2000;
+    Call(kernel, ctx, 0x1E, { 0, IrShared, 0x1000, 3 });
+    Expect(Request(kernel, ctx, base, ir, { 0x00180182, 0x1000, 0x800, 16, 0x400, 8, 4, 0, ctx.r[1] }) == Success &&
+               arm::Load<uint8_t>(base, IrShared + 0xE) != 0 && arm::Load<uint8_t>(base, IrShared + 8) == 2,
+        "ir:USER on shared memory, connected");
+    memcpy(base + HeapBase + 0x400, read, sizeof(read));
+    Request(kernel, ctx, base, ir, { 0x000E0042, sizeof(read), sizeof(read) << 4 | 0xA, HeapBase + 0x400 });
+    const uint32_t head = arm::Load<uint32_t>(base, IrShared + 0x10),
+                   packets = arm::Load<uint32_t>(base, IrShared + 0x18);
+    bool found = false;
+    for (uint32_t k = 0; k < packets; k++)
+    {
+        const uint32_t at = IrShared + 0x20 + (head + k) % 16 * 8;
+        const uint32_t length = arm::Load<uint32_t>(base, at + 4);
+        const uint8_t* packet = base + IrShared + 0x20 + 16 * 8 + arm::Load<uint32_t>(base, at);
+        found |= packet[0] == 0xA5 && (packet[2] & 0x40) == 0 && (packet[2] & 63) == 35 && length == 3 + 35 + 1 &&
+                 packet[3] == 'Q' && packet[4] == 0x21 && packet[5] == 4 && packet[6] == 4 && packet[22] == 5;
+    }
+    Expect(packets >= 1 && arm::Load<uint32_t>(base, IrShared + 0x14) == (head + packets) % 16 && found,
+        "the answer in shared memory");
+    Expect(Request(kernel, ctx, base, ir, { 0x00190040, packets }) == Success &&
+               arm::Load<uint32_t>(base, IrShared + 0x18) == 0 &&
+               arm::Load<uint32_t>(base, IrShared + 0x10) == (head + packets) % 16,
+        "ReleaseReceivedData frees them");
     host.portal = nullptr;
 
     // gsp::Gpu: a command list runs as it was when queued, though the program writes its next one there at once.
