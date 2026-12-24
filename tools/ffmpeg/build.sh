@@ -86,7 +86,7 @@ set -- \
     --disable-programs --disable-doc \
     --disable-avdevice --disable-avformat --disable-avfilter --disable-swresample --disable-swscale \
     --disable-network --disable-autodetect --disable-everything \
-    --enable-decoder=wmapro,mp2float \
+    --enable-decoder=wmapro,mp2float,mp3float \
     --disable-pthreads --disable-w32threads --disable-os2threads \
     --disable-debug
 

@@ -1,6 +1,6 @@
 # Each game's menu theme from the player's disc
 
-> **Purpose:** where is each game's menu music, how is it decoded, and how does Arkeyan Launcher cache it? · **Status:** current (2026-12-20) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [Android]
+> **Purpose:** where is each game's menu music, how is it decoded, and how does Arkeyan Launcher cache it? · **Status:** current (2026-12-23) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [Android]
 
 Arkeyan Launcher plays the visible game's theme softly. Nothing is shipped or downloaded: as with the
 [pictures](game_art.md), the kit reads the player's own disc and writes
@@ -55,6 +55,7 @@ on a running game remains the final perceptual check. No game was started during
 
 | Battlegrounds | its OBB's `Game.iga`, bank `sounds/MUSIC_Streaming.pak`, `MU_TitleScreen_01.wav` | FMOD FSB5/MPEG Layer II, 48 kHz stereo, 96.0 s; whole-track loop |
 | Lost Islands | its OBB's `Game.iga`, bank `sounds/Music_Streaming.pak`, `MU_Title_01.wav` (read as Battlegrounds') | FMOD FSB5, 48 kHz stereo, 91.2 s |
+| Cloud Patrol | its OBB's `assets/bin/Data/sharedassets76.assets`, the sound clip `MU_AMB_PirateHunters_Title_01` | MP3 (MPEG-1 Layer III), 48 kHz stereo, 12.5 s; whole-track loop |
 
 ## Battlegrounds: MPEG in an Android package
 The entry is named `kAac`, but the bank holds MPEG-1 Layer II frames (FSB5 mode 11). `music::DecodeMpeg` gives them to
@@ -62,6 +63,13 @@ FFmpeg's `mp2float` decoder, which `tools/ffmpeg/build.sh` enables for this alon
 `Game.iga`, itself stored in the OBB; the manifest's `bank` names it. An `.xapk`'s OBB (660 MB) is unpacked beside the
 WAV and deleted after (about 4 s); an `.apk`'s is read where it is. The bank's metadata names the sample as that of the
 event `MU_Title_Menu`.
+
+## Cloud Patrol: MP3 in a Unity package
+A Unity 4 game: its OBB is a zip of Unity's serialized files, read through `art::unity` (`runtime/host/art/unity_assets.h`;
+the [pictures](game_art.md#unity-cloud-patrol) use it too). The manifest's `unity` names the serialized file and its
+`entry` the sound clip (class 83): its type 13 is MPEG, and its bytes are MP3 frames (`music::ParseMp3` counts them,
+1152 samples each, and skips an ID3 tag). `music::DecodeMpeg` gives them to FFmpeg's `mp3float` decoder; 520 frames
+give 599,040 samples, all decoded. The clip is the one the game's title event `MU_AMB_Title` plays.
 
 ## Swap Force: the menu event and its sample
 
@@ -99,7 +107,7 @@ is omitted and the output is trimmed to the container length.
 
 `ArkeyanBuilderMusicTest` checks synthetic Wwise files in both byte orders, package lookup, WAV loops, silent MPEG
 frames, FMOD channel extensions, packet counts, stream chains, padding and malformed input. With `SSA_ISO`, `GIANTS_ISO`,
-`SWAPFORCE_ISO`, `TRAPTEAM_ISO` and `BATTLEGROUNDS_OBB` it reads each, decodes the selected themes and checks length,
+`SWAPFORCE_ISO`, `TRAPTEAM_ISO`, `BATTLEGROUNDS_OBB` and `CLOUDPATROL_OBB` it reads each, decodes the selected themes and checks length,
 overall level, clipping fraction and non-silent tails. It also decodes all 102 adaptive samples of Swap Force’s common streamed bank, checking their lengths and levels. This catches the old half-silent extraction.
 `ArkeyanBuilderTest` checks the existing kit/build contract. Use scratch `HOME`, `TMPDIR` and data roots,
 with `SDL_AUDIO_DRIVER=dummy`; no test starts a real game or uses the speakers.
