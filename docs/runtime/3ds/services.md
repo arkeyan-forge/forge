@@ -18,7 +18,8 @@ first of each command is logged.
 | `srv:` | `services.cpp` | registration, `GetServiceHandle`, the notification semaphore |
 | `APT:U` (`:A`, `:S`) | `apt.cpp` | the lock, the notification and resume events, the start parameter; no HOME menu, no applets |
 | `fs:USER` | `fs.cpp` | the RomFS read raw (the program parses it itself), the save data in `<ARKEYAN_SAVE_DIR>/3ds/<program id>/` |
-| `gsp::Gpu` | `gsp.cpp` | the shared memory: the interrupt queues, the command queue (DMA, command lists, fills, transfers to the GPU engines), the framebuffers each screen shows; the vertical blanks at 59.83 Hz |
+| `gsp::Gpu` | `gsp.cpp` | the shared memory: the interrupt queues, the command queue (DMA, command lists, fills, transfers to the GPU engines, run by a thread of the host beside the program, as the console's GPU runs beside its CPU), the framebuffers each screen shows; the vertical blanks at 59.83 Hz |
+| `ir:USER` | `ir.cpp` | the wireless portal's link, answered by the host's portal ([portal.md](portal.md)) |
 | `hid:USER` | `hid.cpp` | the pad, the circle pad and the touch screen written to shared memory at each vertical blank, and its events |
 | `dsp::DSP` | `dsp.cpp` | the component loaded, the pipe the sound library reads its structures' addresses from, the frame interrupt every 160 samples, the mixing and the SDL stream ([sound.md](sound.md)) |
 | `cfg:u`, `ptm:u`, `ac:u` | `system.cpp` | the console's region, language and model; full battery; no network |
@@ -44,8 +45,9 @@ every `ControlMemory`, `2` every system call too.
 ## Measures
 Spyro's Adventure (Europe, 2026-12-24), on this Mac: the language screen, the auto-save notice, the logos, the title,
 the save slots, then a new game's opening movie in 3D. A tap on English at frame 650 and on Play at frame 3700 get
-there in 70 seconds.
+there in 70 seconds. The window decodes a screen only when the GPU is not drawing: it keeps the last picture rather than
+wait, so the input is read at each vertical blank.
 
 ## Not done
-Sound (the DSP mixes nothing), movies through `y2r`, the portal on `ir:USER`, the HOME menu and sleep. Giants, Swap
+Movies through `y2r`, the HOME menu and sleep. Giants, Swap
 Force, Trap Team and SuperChargers Racing are not run yet.

@@ -4,6 +4,7 @@
 #include "host.h"
 #include "ipc.h"
 #include "services.h"
+#include <algorithm>
 #include <chrono>
 #include <SDL3/SDL.h>
 #include <deque>
@@ -18,7 +19,8 @@ namespace ctr
         // sources' configurations, statuses and buffers, the mixer, the output, the compressor, the debug words.
         constexpr uint16_t Structures[] = { 0xBFFF, 0x9E92, 0x8680, 0xA792, 0x9430, 0x8400, 0x8540, 0x9492, 0x8710,
             0x8410, 0xA912, 0xAA12, 0xAAD2, 0xAC52, 0xAC5C };
-        constexpr std::chrono::nanoseconds Frame(160'000'000'000 / 32728498); // 160 samples at 32,728.498 Hz
+        constexpr std::chrono::nanoseconds Frame(160'000'000'000'000 / 32728498); // 160 samples at 32,728.498 Hz
+        static_assert(Frame > std::chrono::microseconds(4800) && Frame < std::chrono::microseconds(4950));
 
         class Dsp : public StubService
         {
@@ -157,7 +159,9 @@ namespace ctr
                 auto next = std::chrono::steady_clock::now();
                 for (;;)
                 {
-                    next += Frame;
+                    // Late (the host busy, the kernel's lock held): the frames missed are gone, as on the console. A
+                    // burst of interrupts would keep the program's sound thread on the core.
+                    next = std::max(next + Frame, std::chrono::steady_clock::now());
                     std::this_thread::sleep_until(next);
                     std::shared_ptr<Event> event;
                     {

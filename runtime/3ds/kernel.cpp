@@ -1,6 +1,7 @@
 #include "kernel.h"
 #include "ipc.h"
 #include "platform/platform.h"
+#include <algorithm>
 #include <cstdarg>
 #include <cstdlib>
 #include <cstdio>
@@ -20,7 +21,10 @@ namespace ctr
 
         Clock::time_point Deadline(int64_t nanoseconds)
         {
-            return nanoseconds < 0 ? Clock::time_point::max() : Clock::now() + std::chrono::nanoseconds(nanoseconds);
+            // Negative, or past centuries (where the clock would overflow): no end.
+            constexpr int64_t Centuries = int64_t(1) << 62;
+            return nanoseconds < 0 || nanoseconds >= Centuries ? Clock::time_point::max()
+                                                               : Clock::now() + std::chrono::nanoseconds(nanoseconds);
         }
     }
 
@@ -184,23 +188,46 @@ namespace ctr
         return thread;
     }
 
+    Thread* Kernel::Best()
+    {
+        Thread* best = nullptr;
+        for (Thread* thread : m_ready) // first come first served among equals
+            if (best == nullptr || thread->priority < best->priority)
+                best = thread;
+        for (Thread* thread : m_waiting)
+            if ((best == nullptr || thread->priority < best->priority) && thread->runnable())
+                best = thread;
+        return best;
+    }
+
     void Kernel::TakeCore(Lock& lock, Thread& self)
     {
         if (m_running == &self)
             return;
-        m_ready.push_back(&self);
+        if (std::find(m_ready.begin(), m_ready.end(), &self) == m_ready.end())
+            m_ready.push_back(&self);
         m_changed.notify_all();
-        m_changed.wait(lock, [&] {
-            if (m_running != nullptr)
-                return false;
-            Thread* best = m_ready.front();
-            for (Thread* thread : m_ready)
-                if (thread->priority < best->priority)
-                    best = thread;
-            return best == &self;
-        });
+        m_changed.wait(lock, [&] { return m_running == nullptr && Best() == &self; });
         std::erase(m_ready, &self);
         m_running = &self;
+    }
+
+    void Kernel::Yield(Lock& lock, Thread& self)
+    {
+        if (Thread* best = Best(); best != nullptr && best != &self && best->priority < self.priority)
+        {
+            ReleaseCore(self);
+            TakeCore(lock, self);
+        }
+    }
+
+    template <class Wake>
+    void Kernel::Block(Thread& self, Wake wait)
+    {
+        m_waiting.push_back(&self);
+        wait();
+        std::erase(m_waiting, &self);
+        self.runnable = nullptr;
     }
 
     void Kernel::ReleaseCore(Thread& self)
@@ -297,10 +324,20 @@ namespace ctr
             if (Clock::now() >= deadline)
                 return Timeout;
             ReleaseCore(self);
-            if (wake == Clock::time_point::max())
-                m_changed.wait(lock);
-            else
-                m_changed.wait_until(lock, wake);
+            self.runnable = [&] {
+                if (Clock::now() >= deadline)
+                    return true;
+                bool ready = all;
+                for (const auto& object : objects)
+                    ready = all ? ready && object->Ready(self) : ready || object->Ready(self);
+                return ready;
+            };
+            Block(self, [&] {
+                if (wake == Clock::time_point::max())
+                    m_changed.wait(lock);
+                else
+                    m_changed.wait_until(lock, wake);
+            });
         }
     }
 
@@ -340,15 +377,19 @@ namespace ctr
             ~Resume() { kernel.TakeCore(lock, self); }
         } resume{ *this, lock, self };
         const Clock::time_point deadline = type >= 3 ? Deadline(nanoseconds) : Clock::time_point::max();
-        while (!waiter.woken)
+        self.runnable = [&] { return waiter.woken || Clock::now() >= deadline; };
+        bool timedOut = false;
+        Block(self, [&] {
+            while (!waiter.woken && !timedOut)
+                if (deadline == Clock::time_point::max())
+                    m_changed.wait(lock);
+                else if (m_changed.wait_until(lock, deadline) == std::cv_status::timeout && !waiter.woken)
+                    timedOut = true;
+        });
+        if (timedOut)
         {
-            if (deadline == Clock::time_point::max())
-                m_changed.wait(lock);
-            else if (m_changed.wait_until(lock, deadline) == std::cv_status::timeout && !waiter.woken)
-            {
-                std::erase(m_arbiterWaiters, &waiter);
-                return Timeout;
-            }
+            std::erase(m_arbiterWaiters, &waiter);
+            return Timeout;
         }
         return Success;
     }
@@ -381,17 +422,20 @@ namespace ctr
         Thread& self = *t_current;
         if (m_trace >= 2)
             Log("thread %u: svc %02X (%08X %08X %08X %08X) lr %08X", self.id, number, r[0], r[1], r[2], r[3], r[14]);
+        // A thread of higher priority made ready since (by a signal, a timer, the host) runs first; one this call made
+        // ready (a new thread, a signal) runs before the program goes on, as on the console.
+        struct Preempt
         {
-            // A thread of higher priority made ready since (by a signal, a timer, the host): it runs first.
-            Lock lock(m_lock);
-            for (Thread* thread : m_ready)
-                if (thread->priority < self.priority)
-                {
-                    ReleaseCore(self);
-                    TakeCore(lock, self);
-                    break;
-                }
-        }
+            Kernel& kernel;
+            Thread& self;
+            void operator()() const
+            {
+                Lock lock(kernel.m_lock);
+                kernel.Yield(lock, self);
+            }
+            ~Preempt() { (*this)(); }
+        } preempt{ *this, self };
+        preempt();
         switch (number)
         {
         case 0x01: // ControlMemory(operation, address, address 2, size, permissions) -> address
@@ -422,6 +466,10 @@ namespace ctr
             }
             r[1] = Add(thread);
             r[0] = Success;
+            {
+                std::lock_guard lock(m_lock);
+                m_ready.push_back(thread.get()); // ready now: before its host thread starts
+            }
             Log("CreateThread(%08X, argument %08X, stack %08X, priority %d, processor %d) -> thread %u", entry,
                 thread->ctx.r[0], thread->ctx.r[13], int32_t(thread->priority), int32_t(r[4]), thread->id);
             PlatformStartThread(HostStack, [this, thread, entry] { Run(thread, entry); });

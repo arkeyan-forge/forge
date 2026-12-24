@@ -3,7 +3,9 @@
 #include "host.h"
 #include "ipc.h"
 #include "services.h"
+#include <condition_variable>
 #include <cstring>
+#include <thread>
 
 namespace ctr
 {
@@ -58,10 +60,19 @@ namespace ctr
                         Screen{ ipc.Word(2) == 0 ? ipc.Word(3) : ipc.Word(4), ipc.Word(6) & 7, ipc.Word(5) });
                     ipc.Reply(Success);
                     break;
-                case 0x000C: // TriggerCmdReqQueue
-                    RunCommands();
+                case 0x000C: // TriggerCmdReqQueue: the GPU runs beside the program, which waits for its interrupts
+                {
+                    std::lock_guard lock(m_lock);
+                    m_pending = true;
+                    if (!m_working)
+                    {
+                        m_working = true;
+                        std::thread([this] { Work(); }).detach();
+                    }
+                    m_work.notify_one();
                     ipc.Reply(Success);
                     break;
+                }
                 case 0x0004: // ReadHWRegs(register, size) -> the registers, read as zeros, in static buffer 0
                 {
                     const uint32_t size = std::min<uint32_t>(ipc.Word(2), 0x80);
@@ -96,6 +107,8 @@ namespace ctr
             Host& m_host;
             std::shared_ptr<SharedMemory> m_memory;
             std::mutex m_lock;
+            std::condition_variable m_work;
+            bool m_pending = false, m_working = false;
             std::vector<std::shared_ptr<Event>> m_threads;
 
             uint8_t* At(uint32_t offset) const { return m_kernel.Base() + m_memory->address + offset; }
@@ -159,6 +172,19 @@ namespace ctr
                 }
                 Post(Pdc0);
                 Post(Pdc1);
+            }
+
+            void Work()
+            {
+                for (;;)
+                {
+                    {
+                        std::unique_lock lock(m_lock);
+                        m_work.wait(lock, [&] { return m_pending; });
+                        m_pending = false;
+                    }
+                    RunCommands();
+                }
             }
 
             void RunCommands()

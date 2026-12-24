@@ -1,7 +1,8 @@
 // The 3DS host's kernel and services (3ds/) called as translated code calls them, on an address space of the test's:
 // memory, configuration memory, handles, events, mutexes, semaphores, timers, the address arbiter between two
-// threads, and requests to the service manager and services through the IPC buffer.
+// threads, priority on the one core, and requests to the service manager and services through the IPC buffer.
 #include "host.h"
+#include "host/portal_backend.h"
 #include "ipc.h"
 #include "kernel.h"
 #include "platform/platform.h"
@@ -9,7 +10,9 @@
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <thread>
+#include <vector>
 
 ArmFunc** g_armFuncTable;
 uint32_t g_armCodeBase, g_armCodeSize;
@@ -53,6 +56,36 @@ namespace
     {
         return arm::Load<uint32_t>(base, ctx.tls + 0x80 + 4 * i);
     }
+
+    // A portal that answers a read of one block with 16 bytes of the block's number.
+    class BlockPortal : public PortalBackend
+    {
+    public:
+        const char* Name() const override { return "test"; }
+        bool IsConnected() override { return true; }
+        bool Write(const uint8_t* command, size_t size) override
+        {
+            if (size < 3 || command[0] != 'Q' || command[1] >> 4 != 1)
+                return true;
+            std::vector<uint8_t> answer(32, 0);
+            answer[0] = 'Q', answer[1] = command[1], answer[2] = command[2];
+            memset(answer.data() + 3, command[2], 16);
+            m_answers.push_back(answer);
+            return true;
+        }
+        size_t Read(uint8_t* report, size_t capacity) override
+        {
+            if (m_answers.empty())
+                return 0;
+            const size_t size = std::min(capacity, m_answers.front().size());
+            memcpy(report, m_answers.front().data(), size);
+            m_answers.pop_front();
+            return size;
+        }
+
+    private:
+        std::deque<std::vector<uint8_t>> m_answers;
+    };
 }
 
 int main()
@@ -144,6 +177,22 @@ int main()
         "a wait with a timeout runs out");
     Expect(Call(kernel, ctx, 0x22, { 0x1234, HeapBase, 0, 1 }) == InvalidHandle, "no arbiter");
 
+    // One core by priority: a thread of higher priority woken by a signal runs before the signaller goes on.
+    Call(kernel, ctx, 0x17, { 0, uint32_t(ResetType::OneShot) });
+    const uint32_t wake = ctx.r[1];
+    std::atomic<int> ran{ 0 };
+    std::thread high([&] {
+        Thread& thread = kernel.AdoptMain();
+        thread.priority = 0x20;
+        if (Call(kernel, thread.ctx, 0x24, { wake, 0, 0xFFFFFFFF, 0x7FFFFFFF }) == Success)
+            ran = 1;
+        kernel.Leave();
+    });
+    Call(kernel, ctx, 0x0A, { 20000000, 0 }); // it waits
+    Call(kernel, ctx, 0x18, { wake });
+    Expect(ran == 1, "the woken thread of higher priority ran first");
+    high.join();
+
     // The service manager, then services through it.
     memcpy(base + HeapBase + 0x200, "srv:", 5);
     Expect(Call(kernel, ctx, 0x2D, { 0, HeapBase + 0x200 }) == Success, "the service manager's port");
@@ -168,6 +217,25 @@ int main()
     Request(kernel, ctx, base, cfg, { 0x00010082, 1, 0x000A0002, 0, HeapBase + 0x300 });
     Expect(arm::Load<uint8_t>(base, HeapBase + 0x300) == 1, "the language: English");
     Expect(Request(kernel, ctx, base, cfg, { 0x00020000 }) == Success && Reply(base, ctx, 2) == 2, "the region");
+
+    // ir:USER: the wireless portal's read of two blocks at once, made of two reads of one block.
+    BlockPortal portal;
+    host.portal = &portal;
+    const uint32_t ir = open("ir:USER");
+    Expect(Request(kernel, ctx, base, ir, { 0x000702C0 }) == Success &&
+               Request(kernel, ctx, base, ir, { 0x00130000 }) == Success && Reply(base, ctx, 2) == 2,
+        "ir:USER connected to the portal");
+    const uint8_t read[] = { 0xFF, 0xFF, 0xFF, 'Q', 0x21, 4 };
+    memcpy(base + HeapBase + 0x400, read, sizeof(read));
+    Request(kernel, ctx, base, ir, { 0x000E0042, sizeof(read), sizeof(read) << 4 | 0xA, HeapBase + 0x400 });
+    Expect(Request(kernel, ctx, base, ir, { 0x00100042, 0x100, 0x100 << 4 | 0xC, HeapBase + 0x500 }) == Success &&
+               Reply(base, ctx, 2) == 35,
+        "the two blocks in one answer");
+    const uint8_t* answer = base + HeapBase + 0x500;
+    Expect(answer[0] == 'Q' && answer[1] == 0x21 && answer[2] == 4 && answer[3] == 4 && answer[18] == 4 &&
+               answer[19] == 5 && answer[34] == 5,
+        "the answer: the request, then block 4 and block 5");
+    host.portal = nullptr;
 
     // The rest.
     Call(kernel, ctx, 0x28, {});

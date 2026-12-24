@@ -134,6 +134,9 @@ namespace ctr
         uint32_t threadLocal = 0;
         int32_t priority = 0;
         bool exited = false;
+        // Set while it waits, under the kernel's lock: whether its wait would end now. A thread made ready by another
+        // runs before it, even before its own host thread is back on the core.
+        std::function<bool()> runnable;
         ArmContext ctx{};
         const char* Kind() const override { return "thread"; }
         bool Ready(const Thread&) override { return exited; }
@@ -204,6 +207,7 @@ namespace ctr
         // ready to, by priority, first come first served among equals.
         Thread* m_running = nullptr;
         std::vector<Thread*> m_ready;
+        std::vector<Thread*> m_waiting; // blocked, with their `runnable`
         std::vector<uint32_t> m_freeThreadLocal;
         uint32_t m_nextHandle = 0x10;
         uint32_t m_nextThread = 1;
@@ -213,6 +217,13 @@ namespace ctr
         using Lock = std::unique_lock<std::recursive_mutex>;
         void TakeCore(Lock& lock, Thread& self);
         void ReleaseCore(Thread& self);
+        // The thread to run next: of the highest priority among the ready ones and the waiting ones now runnable.
+        Thread* Best();
+        // Gives the core to a thread of higher priority, if there is one, and takes it back after.
+        void Yield(Lock& lock, Thread& self);
+        // Blocks on m_changed while `runnable` is false, seen as runnable by the others meanwhile.
+        template <class Wake>
+        void Block(Thread& self, Wake wait);
         std::shared_ptr<Thread> NewThread(int32_t priority, uint32_t stackTop, uint32_t argument);
         void Run(const std::shared_ptr<Thread>& thread, uint32_t entry);
         uint32_t Wait(

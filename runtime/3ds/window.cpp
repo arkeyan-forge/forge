@@ -3,6 +3,7 @@
 // SELECT, UP, DOWN, LEFT, RIGHT) or a finger on the bottom screen (t<x>,<y>) for 8 frames from that frame.
 #include "window.h"
 #include "host/env.h"
+#include "host/local_portal.h"
 #include "kernel.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -211,7 +212,10 @@ namespace ctr
         const uint32_t physical = PhysicalOf(screen.address);
         if (physical == 0)
             return false;
-        std::lock_guard lock(m_lock);
+        // Busy drawing: the window keeps the last picture rather than wait (and stop reading the pad) for the GPU.
+        std::unique_lock lock(m_lock, std::try_to_lock);
+        if (!lock)
+            return false;
         return m_gpu.DecodeScreen(physical, screen.format, screen.stride, width, height, rgba);
     }
 
@@ -219,6 +223,7 @@ namespace ctr
     {
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
             return false;
+        host.portal = localportal::Start(); // after SDL_Init: a real portal is found through SDL's HID
         // The offscreen driver of the scripted runs has no OpenGL: the window takes no graphics context, the
         // renderer draws on the CPU.
         const bool offscreen = SDL_strcmp(SDL_GetCurrentVideoDriver(), "offscreen") == 0;
@@ -250,8 +255,11 @@ namespace ctr
         {
             SDL_Event event;
             while (SDL_PollEvent(&event))
+            {
                 if (event.type == SDL_EVENT_QUIT)
                     return true;
+                localportal::HandleEvent(event);
+            }
             ReadInput(host, renderer);
             for (const Press& press : presses)
                 if (frame >= press.frame && frame < press.frame + 8)

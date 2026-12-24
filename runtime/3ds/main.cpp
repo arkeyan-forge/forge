@@ -6,9 +6,6 @@
 #include "kernel.h"
 #include "launch.h"
 #include "host/collection/datadir.h"
-#ifndef ARKEYAN_GAME_ID
-#define ARKEYAN_GAME_ID "3ds"
-#endif
 #include "platform/platform.h"
 #include "services.h"
 #include "window.h"

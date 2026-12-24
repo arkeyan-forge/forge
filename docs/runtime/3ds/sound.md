@@ -18,7 +18,8 @@ and shared memory updates. All state and scratch storage have fixed sizes; the m
 inside `Frame`.
 
 `dsp::DSP` ([`dsp.cpp`](../../../runtime/3ds/dsp.cpp)) owns it: one thread, started at the program's first wake of
-the firmware and kept for good (a sleep then a wake must not start a second), calls `Frame` every 160 samples, signals
+the firmware and kept for good (a sleep then a wake must not start a second), calls `Frame` every 160 samples (4.89 ms;
+a frame it is late for is skipped, not caught up), signals
 the program's interrupt event, and queues the samples on an SDL audio stream at 32728 Hz. Past a quarter second
 queued, a frame is dropped rather than played late.
 

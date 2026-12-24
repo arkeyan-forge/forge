@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+class PortalBackend;
+
 namespace disc
 {
     class CtrTitle;
@@ -59,6 +61,7 @@ namespace ctr
         GpuEngines* gpu = nullptr; // nullptr: nothing is drawn
         const disc::CtrTitle* title = nullptr;
         std::string saveFolder; // the game's save data, a folder of its own
+        std::atomic<PortalBackend*> portal{ nullptr }; // the portal the IR link reaches; nullptr: none
 
         std::mutex screensLock;
         Screen top, bottom;
