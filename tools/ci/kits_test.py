@@ -73,6 +73,7 @@ class Kits(unittest.TestCase):
         path = self.kit("android-arm64", toolchain)
         self.assertEqual(kits.inventory(path), dict.fromkeys(kits.ANDROID_GAMES, "1.2.3"))
         self.assertNotIn("racing", kits.ANDROID_GAMES)
+        self.assertIn("battlegrounds", kits.ANDROID_GAMES)
         with self.assertRaisesRegex(ValueError, "top-level"):
             kits.inventory(self.kit("linux-x64", toolchain))
 

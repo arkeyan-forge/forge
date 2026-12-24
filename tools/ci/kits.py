@@ -16,7 +16,7 @@ NAMES = tuple(f"skylanders-kit-{target}.zip" for target in TARGETS)
 GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "battlegrounds",
          "lostislands", "cloudpatrol")
 ARM_GAMES = ("battlegrounds", "lostislands", "cloudpatrol")  # Android games: no PowerPC code, no ABI id
-ANDROID_GAMES = GAMES[:-4]  # Racing and those three are not built for Android yet
+ANDROID_GAMES = GAMES[:6] + ("battlegrounds",)  # Racing, Lost Islands and Cloud Patrol are not built for Android yet
 
 
 def require(condition, message):
