@@ -3,8 +3,12 @@
 > **Purpose:** the GPU's commands, vertex shaders and pixels in guest memory · **Status:** current (2026-12-24) · **Tags:** none
 
 ## On the host
-[`runtime/3ds/pica/gpu.h`](../../../runtime/3ds/pica/gpu.h) exposes `ctr::pica::Gpu`. It runs synchronously on the
-CPU. Its `Memory` callback takes a physical address and byte count and returns a writable pointer, or null for an
+[`runtime/3ds/pica/gpu.h`](../../../runtime/3ds/pica/gpu.h) exposes `ctr::pica::Gpu`. It runs on the CPU, each call
+done when it returns. A draw uses every core (at most 8): the shader runs once per distinct vertex of the draw, the
+vertices split between the threads from 256 of them; the triangles, assembled and clipped in order, are then
+rasterized in bands of 8 rows, one band per thread, so the triangles still reach each pixel in order (a draw under
+2048 pixels stays on one thread). The threads spin 50 µs before they sleep: draws come closer together than a thread
+wakes. Its `Memory` callback takes a physical address and byte count and returns a writable pointer, or null for an
 unmapped span. Every access must fit VRAM (0x18000000–0x18600000) or FCRAM (0x20000000–0x28000000). The callback owns
 memory and must keep it stable throughout a call. No graphics API or game files are required.
 
@@ -62,12 +66,16 @@ bilinear, edge/border clamp, repeat and mirrored repeat. Six combiners provide i
 operands, functions, scales, constants and buffer feedback. Alpha rejection precedes stencil/depth tests and writes;
 blending or a logic operation then respects individual colour write masks. Depth formats are D16, D24 and D24S8.
 
+Per draw, the texture units the combiners read and the target buffers are looked up once; without an alpha or
+stencil test, a fragment the depth test rejects skips its texturing and combiners, and a combiner stage that only
+passes the previous colour on is skipped.
+
 Geometry shader requests skip the draw and report once per GPU instance. Fragment lighting and fog requests report
 once and draw without those effects. No buffers are allocated per vertex or pixel; transfers allocate one snapshot.
 
 ## Limits and verification
 
-This is a synchronous software implementation, driven by the GPU service ([services.md](services.md)). Geometry shaders,
+This is a software implementation, driven by the GPU service ([services.md](services.md)). Geometry shaders,
 fragment lighting and fog remain for later work. Cube/shadow/procedural textures, mipmap selection, 32x32 framebuffer
 tiles, command-list chaining and hardware cache/interrupt timing are not implemented. Shader arithmetic uses host
 float precision rather than reproducing every f24 intermediate rounding and transcendental approximation. Pixel
@@ -76,5 +84,5 @@ coverage and colour rounding have synthetic regressions; exact hardware subpixel
 `ArkeyanPicaTest` builds only these sources and runs entirely on synthetic memory and commands. It checks command
 masks and alignment, shader arithmetic and control flow, texture decoding, flat/textured tiled triangles, vertex
 inputs, combiners, fragment operations, fills, transfers and rotated LCD decoding. It is registered in `ctest`, the
-quality checks and `tools/test_all.sh`. The suite has 240 checks, also exercised with address and undefined-behaviour
+quality checks and `tools/test_all.sh`. The suite has 245 checks, also exercised with address and undefined-behaviour
 sanitizers. No cartridge or captured GPU commands are part of the suite.

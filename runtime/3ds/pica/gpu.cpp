@@ -22,8 +22,7 @@ namespace ctr::pica
                 Float24(((p[0] & 255) << 16) | (p[1] >> 16)), Float24(p[0] >> 8) };
         }
     }
-    Gpu::Gpu(Memory memory) : m_memory(std::move(memory)) {}
-    uint8_t* Gpu::Map(uint64_t address, uint64_t size)
+    uint8_t* Gpu::Map(uint64_t address, uint64_t size) const
     {
         const bool valid = (address >= 0x18000000 && address + size <= 0x18600000) ||
                            (address >= 0x20000000 && address + size <= 0x28000000);
@@ -134,8 +133,12 @@ namespace ctr::pica
                     if (m_immediateIndex == ((m_regs[0x242] & 15) + 1))
                     {
                         Vertex vertex;
-                        if (Transform(m_immediate, vertex))
+                        const Shaded shaded = Transform(m_immediate, vertex);
+                        if (shaded == Shaded::Ok)
                             Submit(vertex);
+                        else if (shaded == Shaded::Failed)
+                            ++m_faults;
+                        Flush();
                         m_immediateIndex = 0;
                     }
                 }
@@ -151,10 +154,11 @@ namespace ctr::pica
             m_vertexCount = 0;
             m_immediateIndex = 0;
         }
-        if (id == 0x22e && value)
-            Draw(false);
-        if (id == 0x22f && value)
-            Draw(true);
+        if ((id == 0x22e || id == 0x22f) && value)
+        {
+            Draw(id == 0x22f);
+            Flush();
+        }
     }
     void Gpu::MemoryFill(uint32_t start, uint32_t end, uint32_t value, uint32_t control)
     {
@@ -264,7 +268,7 @@ namespace ctr::pica
             }
         return true;
     }
-    bool Gpu::Transform(const std::array<Vec, 16>& attributes, Vertex& vertex)
+    Gpu::Shaded Gpu::Transform(const std::array<Vec, 16>& attributes, Vertex& vertex) const
     {
         vertex.position.fill(1);
         vertex.colour.fill(1);
@@ -274,10 +278,7 @@ namespace ctr::pica
         for (unsigned i = 0; i < ((m_regs[0x242] & 15) + 1); ++i)
             input[(m_regs[0x2bb + i / 8] >> ((i % 8) * 4)) & 15] = attributes[i];
         if (!m_shader.Run(input, output, m_regs[0x2ba] & 65535))
-        {
-            ++m_faults;
-            return false;
-        }
+            return Shaded::Failed;
         unsigned slot = 0;
         for (unsigned reg = 0; reg < 16 && slot < 7; ++reg)
         {
@@ -303,8 +304,8 @@ namespace ctr::pica
         }
         for (float c : vertex.position)
             if (!std::isfinite(c))
-                return false;
-        return true;
+                return Shaded::Infinite;
+        return Shaded::Ok;
     }
     void Gpu::Draw(bool indexed)
     {
@@ -334,64 +335,101 @@ namespace ctr::pica
             ++m_faults;
             return;
         }
+        m_order.clear();
+        if (indexed && m_slot.empty())
+        {
+            m_slot.resize(0x10000);
+            m_slotTag.assign(0x10000, 0);
+        }
         for (uint32_t n = 0; n < count; ++n)
         {
             const uint32_t index =
                 indexed ? (indexBytes == 1 ? indices[n] : indices[n * 2] | uint32_t(indices[n * 2 + 1]) << 8)
                         : n + m_regs[0x22a];
-            std::array<Vec, 16> attributes{};
-            for (unsigned attribute = 0; attribute < 12; ++attribute)
-                if (m_regs[0x202] & (1u << (16 + attribute)))
-                    attributes[attribute] = m_fixed[attribute];
-            for (unsigned loader = 0; loader < 12; ++loader)
+            if (indexed)
             {
-                const unsigned r = 0x203 + loader * 3;
-                const uint32_t config = m_regs[r + 2];
-                const uint64_t mapping = m_regs[r + 1] | uint64_t(config & 65535) << 32;
-                const unsigned stride = (config >> 16) & 255, components = config >> 28;
-                uint64_t offset = 0;
-                for (unsigned i = 0; i < components && i < 12; ++i)
-                {
-                    const unsigned attribute = (mapping >> (i * 4)) & 15;
-                    if (attribute >= 12)
-                    {
-                        offset = (offset + 3) & ~uint64_t(3);
-                        offset += (attribute - 11) * 4;
-                        continue;
-                    }
-                    const unsigned format = (m_regs[0x201 + attribute / 8] >> ((attribute % 8) * 4)) & 15;
-                    const unsigned type = format & 3, channels = (format >> 2) + 1,
-                                   bytes = type == 3   ? 4
-                                           : type == 2 ? 2
-                                                       : 1;
-                    offset = (offset + bytes - 1) & ~uint64_t(bytes - 1);
-                    const uint8_t* p = Map(base + m_regs[r] + uint64_t(index) * stride + offset, channels * bytes);
-                    if (!p)
-                    {
-                        ++m_faults;
-                        return;
-                    }
-                    Vec v{ 0, 0, 0, 1 };
-                    for (unsigned c = 0; c < channels; ++c)
-                    {
-                        if (type == 0)
-                            v[c] = float(int8_t(p[c]));
-                        if (type == 1)
-                            v[c] = float(p[c]);
-                        if (type == 2)
-                            v[c] = float(int16_t(p[c * 2] | unsigned(p[c * 2 + 1]) << 8));
-                        if (type == 3)
-                            v[c] = std::bit_cast<float>(Load(p + c * 4));
-                    }
-                    attributes[attribute] = v;
-                    offset += channels * bytes;
-                }
+                if (m_slotTag[index] == m_draws)
+                    continue;
+                m_slotTag[index] = m_draws;
+                m_slot[index] = uint32_t(m_order.size());
             }
-            Vertex vertex;
-            if (!Transform(attributes, vertex))
-                return;
-            Submit(vertex);
+            m_order.push_back(index);
         }
+        m_shaded.resize(m_order.size());
+        m_status.resize(m_order.size());
+        auto shade = [&](unsigned band, unsigned bands) {
+            for (size_t k = band; k < m_order.size(); k += bands)
+                m_status[k] = uint8_t(Shade(m_order[k], m_shaded[k]));
+        };
+        if (m_order.size() < 256) // fewer vertices are shaded sooner than the threads wake
+            shade(0, 1);
+        else
+        {
+            const unsigned bands = Bands();
+            Parallel([&](unsigned band) { shade(band, bands); });
+        }
+        for (uint32_t n = 0; n < count; ++n)
+        {
+            const uint32_t k =
+                indexed ? m_slot[indexBytes == 1 ? indices[n] : indices[n * 2] | uint32_t(indices[n * 2 + 1]) << 8] : n;
+            if (m_status[k] != Shaded::Ok)
+            {
+                if (m_status[k] != Shaded::Infinite)
+                    ++m_faults;
+                return;
+            }
+            Submit(m_shaded[k]);
+        }
+    }
+    Gpu::Shaded Gpu::Shade(uint32_t index, Vertex& vertex) const
+    {
+        const uint64_t base = uint64_t(m_regs[0x200] & 0x1fffffff) * 8;
+        std::array<Vec, 16> attributes{};
+        for (unsigned attribute = 0; attribute < 12; ++attribute)
+            if (m_regs[0x202] & (1u << (16 + attribute)))
+                attributes[attribute] = m_fixed[attribute];
+        for (unsigned loader = 0; loader < 12; ++loader)
+        {
+            const unsigned r = 0x203 + loader * 3;
+            const uint32_t config = m_regs[r + 2];
+            const uint64_t mapping = m_regs[r + 1] | uint64_t(config & 65535) << 32;
+            const unsigned stride = (config >> 16) & 255, components = config >> 28;
+            uint64_t offset = 0;
+            for (unsigned i = 0; i < components && i < 12; ++i)
+            {
+                const unsigned attribute = (mapping >> (i * 4)) & 15;
+                if (attribute >= 12)
+                {
+                    offset = (offset + 3) & ~uint64_t(3);
+                    offset += (attribute - 11) * 4;
+                    continue;
+                }
+                const unsigned format = (m_regs[0x201 + attribute / 8] >> ((attribute % 8) * 4)) & 15;
+                const unsigned type = format & 3, channels = (format >> 2) + 1,
+                               bytes = type == 3   ? 4
+                                       : type == 2 ? 2
+                                                   : 1;
+                offset = (offset + bytes - 1) & ~uint64_t(bytes - 1);
+                const uint8_t* p = Map(base + m_regs[r] + uint64_t(index) * stride + offset, channels * bytes);
+                if (!p)
+                    return Shaded::Unmapped;
+                Vec v{ 0, 0, 0, 1 };
+                for (unsigned c = 0; c < channels; ++c)
+                {
+                    if (type == 0)
+                        v[c] = float(int8_t(p[c]));
+                    if (type == 1)
+                        v[c] = float(p[c]);
+                    if (type == 2)
+                        v[c] = float(int16_t(p[c * 2] | unsigned(p[c * 2 + 1]) << 8));
+                    if (type == 3)
+                        v[c] = std::bit_cast<float>(Load(p + c * 4));
+                }
+                attributes[attribute] = v;
+                offset += channels * bytes;
+            }
+        }
+        return Transform(attributes, vertex);
     }
     void Gpu::Submit(const Vertex& vertex)
     {

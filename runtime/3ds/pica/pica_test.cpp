@@ -405,6 +405,64 @@ namespace
             f.Run();
             Expect(f.Pixel(1, 1) == Colour{ 255, 0, 0, 255 }, "index buffer widths");
         }
+        {
+            // The shaded vertices an indexed draw keeps are its own: the next draw reads the buffer again.
+            Fixture f;
+            f.Setup();
+            uint8_t* indices = f.memory.data() + 0x31000;
+            indices[0] = 0, indices[1] = 1, indices[2] = 2, indices[3] = 2, indices[4] = 1, indices[5] = 0;
+            f.Write(0x228, 6);
+            f.Write(0x227, 0x1000);
+            f.Write(0x22f, 1);
+            f.Run();
+            Expect(f.Pixel(1, 1) == Colour{ 255, 0, 0, 255 }, "indexed draw reusing its vertices");
+            for (unsigned n = 0; n < 3; ++n)
+            {
+                const float blue[4] = { 0, 0, 1, 1 };
+                std::memcpy(f.memory.data() + 0x30000 + n * 48 + 16, blue, sizeof(blue));
+            }
+            f.Write(0x22f, 1);
+            f.Run();
+            Expect(f.Pixel(1, 1) == Colour{ 0, 0, 255, 255 }, "the next draw shades its vertices again");
+        }
+        {
+            // 363 vertices: shaded on several threads, then assembled in order.
+            Fixture f;
+            f.Setup();
+            const float red[3][12] = { { -1, -1, -0.5f, 1, 1, 0, 0, 1, 0, 0, 0, 1 },
+                { 1, -1, -0.5f, 1, 1, 0, 0, 1, 1, 0, 0, 1 }, { -1, 1, -0.5f, 1, 1, 0, 0, 1, 0, 1, 0, 1 } };
+            for (unsigned n = 0; n < 128; ++n)
+                std::memcpy(f.memory.data() + 0x30000 + n * sizeof(red), red, sizeof(red));
+            // The last triangle blue: drawn last, it must stay on top.
+            for (unsigned n = 360; n < 363; ++n)
+            {
+                const float blue[4] = { 0, 0, 1, 1 };
+                std::memcpy(f.memory.data() + 0x30000 + n * 48 + 16, blue, sizeof(blue));
+            }
+            f.Write(0x228, 363);
+            f.Write(0x22e, 1);
+            f.Run();
+            Expect(f.gpu.Faults() == 0 && f.Pixel(1, 1) == Colour{ 0, 0, 255, 255 }, "large draw shaded in parallel");
+        }
+        {
+            // 64 x 64: bands of rows on several threads, every row drawn.
+            Fixture f;
+            f.Setup();
+            f.Write(0x11e, 64 | (63 << 12) | (1 << 24));
+            f.Write(0x41, F24(32));
+            f.Write(0x43, F24(32));
+            const float quad[3][12] = { { -1, -1, -0.5f, 1, 1, 0, 0, 1, 0, 0, 0, 1 },
+                { 3, -1, -0.5f, 1, 1, 0, 0, 1, 1, 0, 0, 1 }, { -1, 3, -0.5f, 1, 1, 0, 0, 1, 0, 1, 0, 1 } };
+            std::memcpy(f.memory.data() + 0x30000, quad, sizeof(quad));
+            f.Write(0x22e, 1);
+            f.Run();
+            unsigned drawn = 0;
+            for (unsigned y = 0; y < 64; ++y)
+                for (unsigned x = 0; x < 64; ++x)
+                    drawn +=
+                        DecodeColour(f.memory.data() + 0x10000 + Morton(x, y, 64) * 4, 0) == Colour{ 255, 0, 0, 255 };
+            Expect(drawn == 64 * 64, "large target drawn in every band");
+        }
         for (unsigned mode = 0; mode < 3; ++mode)
         {
             Fixture f;
@@ -672,6 +730,9 @@ namespace
         etc[1] = 0x43;
         DecodeTexel(etc.data(), etc.size(), 8, 8, 13, 0, 1, colour);
         Expect(colour[3] == 34, "ETC alpha column order");
+        etc[0] = 0x51;
+        DecodeTexel(etc.data(), etc.size(), 8, 8, 13, 0, 1, colour);
+        Expect(colour[3] == 85, "ETC block replaced at the same address");
         uint8_t rgb565[2] = { 0, 0x40 };
         Expect(DecodeColour(rgb565, 2)[0] == 66, "five bit replication");
     }

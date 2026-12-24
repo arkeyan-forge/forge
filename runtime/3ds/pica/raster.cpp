@@ -1,6 +1,11 @@
 #include "gpu.h"
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
+#include <mutex>
+#include <thread>
 
 namespace ctr::pica
 {
@@ -64,6 +69,16 @@ namespace ctr::pica
     }
     void Gpu::Triangle(const Vertex& a, const Vertex& b, const Vertex& c)
     {
+        auto inside = [](const Vertex& v) {
+            const auto& p = v.position;
+            return p[3] - 1e-6f >= 0 && -p[2] >= 0 && p[2] + p[3] >= 0 && p[0] + p[3] >= 0 && p[3] - p[0] >= 0 &&
+                   p[1] + p[3] >= 0 && p[3] - p[1] >= 0;
+        };
+        if (inside(a) && inside(b) && inside(c)) // most triangles: nothing to clip
+        {
+            m_batch.push_back({ a, b, c });
+            return;
+        }
         std::array<Vertex, 12> polygon{}, next{};
         polygon[0] = a;
         polygon[1] = b;
@@ -114,9 +129,136 @@ namespace ctr::pica
             count = used;
         }
         for (unsigned i = 1; i + 1 < count; ++i)
-            Raster(polygon[0], polygon[i], polygon[i + 1]);
+            m_batch.push_back({ polygon[0], polygon[i], polygon[i + 1] });
     }
-    void Gpu::Raster(const Vertex& a, const Vertex& b, const Vertex& c)
+    namespace
+    {
+        constexpr float SerialPixels = 2048; // below that many pixels a batch is rasterized on one thread
+    }
+    struct Gpu::Workers
+    {
+        // Draws come a few microseconds apart, sooner than a sleeping thread wakes: a worker spins that long first.
+        static constexpr auto Spin = std::chrono::microseconds(50);
+        std::vector<std::thread> threads;
+        std::mutex lock;
+        std::condition_variable start;
+        const std::function<void(unsigned)>* job = nullptr;
+        std::atomic<uint64_t> generation{ 0 };
+        std::atomic<unsigned> busy{ 0 }, sleeping{ 0 };
+        std::atomic<bool> stop{ false };
+        static void Relax()
+        {
+#if defined(__aarch64__)
+            __asm__ __volatile__("yield");
+#elif defined(__x86_64__)
+            __builtin_ia32_pause();
+#endif
+        }
+        explicit Workers(unsigned count)
+        {
+            for (unsigned n = 0; n < count; ++n)
+                threads.emplace_back([this, n] {
+                    uint64_t seen = 0;
+                    for (;;)
+                    {
+                        const auto until = std::chrono::steady_clock::now() + Spin;
+                        for (unsigned spin = 0; generation == seen && !stop; ++spin)
+                        {
+                            Relax();
+                            if ((spin & 255) == 0 && std::chrono::steady_clock::now() > until)
+                            {
+                                std::unique_lock guard(lock);
+                                ++sleeping;
+                                start.wait(guard, [&] { return stop || generation != seen; });
+                                --sleeping;
+                            }
+                        }
+                        if (stop)
+                            return;
+                        seen = generation;
+                        (*job)(n + 1);
+                        --busy;
+                    }
+                });
+        }
+        ~Workers()
+        {
+            stop = true;
+            {
+                std::lock_guard guard(lock);
+            }
+            start.notify_all();
+            for (auto& thread : threads)
+                thread.join();
+        }
+        // Band 0 runs on the calling thread, the others on the workers.
+        void Run(const std::function<void(unsigned)>& work)
+        {
+            job = &work;
+            busy = unsigned(threads.size());
+            ++generation;
+            if (sleeping > 0)
+            {
+                {
+                    std::lock_guard guard(lock);
+                }
+                start.notify_all();
+            }
+            work(0);
+            while (busy > 0)
+                Relax();
+        }
+    };
+    Gpu::Gpu(Memory memory) : m_memory(std::move(memory)) {}
+    Gpu::~Gpu() = default;
+    void Gpu::Parallel(const std::function<void(unsigned)>& work)
+    {
+        if (!m_workers)
+            m_workers = std::make_unique<Workers>(Bands() - 1);
+        m_workers->Run(work);
+    }
+    unsigned Gpu::Bands() const { return std::clamp(std::thread::hardware_concurrency(), 2u, 8u); }
+    void Gpu::Flush()
+    {
+        if (m_batch.empty())
+            return;
+        const Target target = PrepareTarget();
+        if (target.colour)
+        {
+            // Waking the threads costs more than a few small triangles: those are drawn here alone.
+            const float halfWidth = Float24(m_regs[0x41]), halfHeight = Float24(m_regs[0x43]);
+            float pixels = 0;
+            for (const auto& t : m_batch)
+            {
+                float x[3], y[3];
+                for (unsigned i = 0; i < 3; ++i)
+                {
+                    x[i] = t[i].position[0] / t[i].position[3] * halfWidth;
+                    y[i] = t[i].position[1] / t[i].position[3] * halfHeight;
+                }
+                pixels += std::abs((x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0])) / 2;
+            }
+            const unsigned used = UsedTextures();
+            std::array<Texture, 3> units{};
+            for (unsigned unit = 0; unit < 3; ++unit)
+                if (used & (1u << unit))
+                    units[unit] = Prepare(unit);
+            if (!(pixels >= SerialPixels)) // NaN too
+                for (const auto& t : m_batch)
+                    Raster(t[0], t[1], t[2], target, units, 0, 1);
+            else
+            {
+                const unsigned bands = Bands();
+                Parallel([&](unsigned band) {
+                    for (const auto& t : m_batch)
+                        Raster(t[0], t[1], t[2], target, units, band, bands);
+                });
+            }
+        }
+        m_batch.clear();
+    }
+    void Gpu::Raster(const Vertex& a, const Vertex& b, const Vertex& c, const Target& target,
+        const std::array<Texture, 3>& units, unsigned band, unsigned bands)
     {
         const Vertex* vertices[] = { &a, &b, &c };
         float x[3], y[3], z[3], iw[3];
@@ -141,6 +283,7 @@ namespace ctr::pica
         const float area = edge(x[0], y[0], x[1], y[1], x[2], y[2]);
         if (!std::isfinite(area) || area == 0)
             return;
+        const float perArea = 1 / area;
         const unsigned cull = m_regs[0x40] & 3;
         if ((cull == 1 && area > 0) || (cull == 2 && area < 0))
             return;
@@ -149,16 +292,24 @@ namespace ctr::pica
         const int bottom = int(std::clamp(std::floor(std::min({ y[0], y[1], y[2] })), 0.0f, float(height)));
         const int top = int(std::min(float(height - 1), std::ceil(std::max({ y[0], y[1], y[2] }))));
         const unsigned scissor = m_regs[0x65] & 3;
+        const bool early = (m_regs[0x107] & 1) && target.depth && !(m_regs[0x104] & 1) &&
+                           !((m_regs[0x105] & 1) && target.depthFormat == 3);
         for (int py = bottom; py <= top; ++py)
+        {
+            if (unsigned(py / 8) % bands != band)
+            {
+                py |= 7;
+                continue;
+            }
             for (int px = left; px <= right; ++px)
             {
                 const bool inside = px >= int(m_regs[0x66] & 1023) && py >= int((m_regs[0x66] >> 16) & 1023) &&
                                     px <= int(m_regs[0x67] & 1023) && py <= int((m_regs[0x67] >> 16) & 1023);
                 if ((scissor == 1 && inside) || (scissor == 3 && !inside))
                     continue;
-                float bary[3] = { edge(x[1], y[1], x[2], y[2], px + 0.5f, py + 0.5f) / area,
-                    edge(x[2], y[2], x[0], y[0], px + 0.5f, py + 0.5f) / area,
-                    edge(x[0], y[0], x[1], y[1], px + 0.5f, py + 0.5f) / area };
+                float bary[3] = { edge(x[1], y[1], x[2], y[2], px + 0.5f, py + 0.5f) * perArea,
+                    edge(x[2], y[2], x[0], y[0], px + 0.5f, py + 0.5f) * perArea,
+                    edge(x[0], y[0], x[1], y[1], px + 0.5f, py + 0.5f) * perArea };
                 bool covered = true;
                 for (unsigned i = 0; i < 3; ++i)
                 {
@@ -185,6 +336,8 @@ namespace ctr::pica
                 depth = (m_regs[0x4c] & 1) ? depth * Float24(m_regs[0x4d]) + Float24(m_regs[0x4e]) : -depth;
                 if (!(m_regs[0x6d] & 1))
                     depth /= inverse;
+                if (early && Hidden(target, unsigned(px), unsigned(py), depth))
+                    continue;
                 Colour primary{};
                 std::array<Colour, 3> textures{};
                 for (unsigned channel = 0; channel < 4; ++channel)
@@ -196,6 +349,8 @@ namespace ctr::pica
                 }
                 for (unsigned unit = 0; unit < 3; ++unit)
                 {
+                    if (!units[unit].data)
+                        continue;
                     const unsigned coordinate = unit == 2 && (m_regs[0x80] & (1 << 13)) ? 1 : unit;
                     float u = 0, v = 0;
                     for (unsigned i = 0; i < 3; ++i)
@@ -203,26 +358,56 @@ namespace ctr::pica
                         u += bary[i] * iw[i] * vertices[i]->uv[coordinate][0];
                         v += bary[i] * iw[i] * vertices[i]->uv[coordinate][1];
                     }
-                    textures[unit] = Sample(unit, u / inverse, v / inverse);
+                    textures[unit] = Sample(units[unit], u / inverse, v / inverse);
                 }
-                Fragment(unsigned(px), unsigned(py), depth, Combine(primary, textures));
+                Fragment(target, unsigned(px), unsigned(py), depth, Combine(primary, textures));
             }
+        }
     }
-    Colour Gpu::Sample(unsigned unit, float u, float v)
+    Gpu::Texture Gpu::Prepare(unsigned unit)
     {
-        if (!(m_regs[0x80] & (1 << unit)) || !std::isfinite(u) || !std::isfinite(v))
-            return {};
+        Texture texture;
+        if (!(m_regs[0x80] & (1 << unit)))
+            return texture;
         const unsigned base = unit == 0 ? 0x81 : unit == 1 ? 0x91 : 0x99;
-        const uint32_t dim = m_regs[base + 1], config = m_regs[base + 2];
-        const unsigned width = (dim >> 16) & 2047, height = dim & 2047;
-        const unsigned format = m_regs[unit == 0 ? 0x8e : unit == 1 ? 0x96 : 0x9e] & 15;
-        if (!width || !height || format > 13)
-            return {};
+        const uint32_t dim = m_regs[base + 1];
+        texture.width = (dim >> 16) & 2047;
+        texture.height = dim & 2047;
+        texture.format = m_regs[unit == 0 ? 0x8e : unit == 1 ? 0x96 : 0x9e] & 15;
+        texture.config = m_regs[base + 2];
+        texture.border = m_regs[base];
+        if (!texture.width || !texture.height || texture.format > 13)
+            return texture;
         static constexpr unsigned bits[] = { 32, 24, 16, 16, 16, 16, 16, 8, 8, 8, 4, 4, 4, 8 };
-        const uint64_t size = uint64_t((width + 7) / 8) * ((height + 7) / 8) * 64 * bits[format] / 8;
-        const uint8_t* data = Map(uint64_t(m_regs[base + 4] & 0xfffffff) * 8, size);
-        if (!data)
+        texture.size = uint64_t((texture.width + 7) / 8) * ((texture.height + 7) / 8) * 64 * bits[texture.format] / 8;
+        texture.data = Map(uint64_t(m_regs[base + 4] & 0xfffffff) * 8, texture.size);
+        return texture;
+    }
+    unsigned Gpu::UsedTextures() const
+    {
+        unsigned used = 0;
+        for (unsigned stage = 0; stage < 6; ++stage)
+        {
+            const uint32_t sources = m_regs[stage < 4 ? 0xc0 + stage * 8 : 0xf0 + (stage - 4) * 8];
+            for (unsigned i = 0; i < 6; ++i)
+            {
+                unsigned id = (sources >> ((i < 3 ? 0 : 16) + (i % 3) * 4)) & 15;
+                if (id == 15 && stage == 0) // the first stage's "previous" stands for another source
+                    id = (sources >> (i < 3 ? 8 : 24)) & 15;
+                if (id >= 3 && id <= 5)
+                    used |= 1u << (id - 3);
+            }
+        }
+        return used;
+    }
+    Colour Gpu::Sample(const Texture& texture, float u, float v)
+    {
+        if (!std::isfinite(u) || !std::isfinite(v))
             return {};
+        const uint8_t* data = texture.data;
+        const uint64_t size = texture.size;
+        const unsigned width = texture.width, height = texture.height, format = texture.format;
+        const uint32_t config = texture.config;
         auto wrap = [](int value, int extent, unsigned mode, int& out) {
             if (mode == 0)
                 out = std::clamp(value, 0, extent - 1);
@@ -245,7 +430,7 @@ namespace ctr::pica
             int wx, wy;
             Colour colour{};
             if (!wrap(x, int(width), (config >> 12) & 3, wx) || !wrap(y, int(height), (config >> 8) & 3, wy))
-                return RegisterColour(m_regs[base]);
+                return RegisterColour(texture.border);
             // t grows upwards, rows in memory downwards.
             DecodeTexel(data, size, width, height, format, unsigned(wx), height - 1 - unsigned(wy), colour);
             return colour;
@@ -279,6 +464,10 @@ namespace ctr::pica
                 if (m_regs[0xe0] & (1u << (11 + stage)))
                     buffer[3] = previous[3];
             }
+            // The previous stage's colour replaced by itself: the stages a game leaves unused.
+            if (stage && (sources & 0xf000f) == 0xf000f && (operands & 0x700f) == 0 && (functions & 0xf000f) == 0 &&
+                (scales & 0x30003) == 0)
+                continue;
             auto source = [&](unsigned id, bool alphaSource) {
                 if (id == 0)
                     return primary;
@@ -358,29 +547,55 @@ namespace ctr::pica
         }
         return previous;
     }
-    void Gpu::Fragment(unsigned x, unsigned y, float depth, Colour colour)
+    Gpu::Target Gpu::PrepareTarget()
+    {
+        Target target;
+        target.width = m_regs[0x11e] & 2047;
+        target.height = ((m_regs[0x11e] >> 12) & 1023) + 1;
+        const unsigned format = (m_regs[0x117] >> 16) & 7;
+        target.format = format == 2 ? 3 : format == 3 ? 2 : format;
+        target.bytes = PixelBytes(target.format);
+        target.depthFormat = m_regs[0x116] & 3;
+        target.depthBytes = target.depthFormat == 0 ? 2 : target.depthFormat == 2 ? 3 : target.depthFormat == 3 ? 4 : 0;
+        if (!target.width || !target.bytes || !target.depthBytes)
+            return target;
+        const uint64_t pixels = uint64_t((target.width + 7) / 8) * ((target.height + 7) / 8) * 64;
+        const bool needDepth = (m_regs[0x107] & 0x1001) || ((m_regs[0x105] & 1) && target.depthFormat == 3);
+        if (needDepth)
+        {
+            target.depth = Map(uint64_t(m_regs[0x11c] & 0xfffffff) * 8, pixels * target.depthBytes);
+            if (!target.depth)
+                return target;
+        }
+        target.colour = Map(uint64_t(m_regs[0x11d] & 0xfffffff) * 8, pixels * target.bytes);
+        return target;
+    }
+    bool Gpu::Hidden(const Target& target, unsigned x, unsigned y, float depth) const
+    {
+        if (!std::isfinite(depth))
+            return true;
+        const uint8_t* dp = target.depth + uint64_t(Morton(x, target.height - 1 - y, target.width)) * target.depthBytes;
+        const uint32_t maxDepth = target.depthFormat == 0 ? 65535 : 16777215;
+        const unsigned z = unsigned(double(std::clamp(depth, 0.0f, 1.0f)) * maxDepth);
+        unsigned old = 0;
+        for (unsigned i = 0; i < (target.depthFormat == 0 ? 2u : 3u); ++i)
+            old |= unsigned(dp[i]) << (8 * i);
+        return !Test((m_regs[0x107] >> 4) & 7, z, old);
+    }
+    void Gpu::Fragment(const Target& target, unsigned x, unsigned y, float depth, Colour colour)
     {
         const unsigned alpha = m_regs[0x104];
         if ((alpha & 1) && !Test((alpha >> 4) & 7, colour[3], (alpha >> 8) & 255))
             return;
-        const unsigned width = m_regs[0x11e] & 2047, height = ((m_regs[0x11e] >> 12) & 1023) + 1;
-        y = height - 1 - y; // window y grows upwards, the buffer's rows downwards, as a texture's
-        const uint64_t index = Morton(x, y, width);
-        const unsigned format = (m_regs[0x117] >> 16) & 7;
-        const unsigned colourFormat = format == 2 ? 3 : format == 3 ? 2 : format;
-        const unsigned bytes = PixelBytes(colourFormat), df = m_regs[0x116] & 3,
-                       db = df == 0   ? 2
-                            : df == 2 ? 3
-                            : df == 3 ? 4
-                                      : 0;
-        if (!bytes || !db || !std::isfinite(depth))
+        y = target.height - 1 - y; // window y grows upwards, the buffer's rows downwards, as a texture's
+        const uint64_t index = Morton(x, y, target.width);
+        const unsigned colourFormat = target.format, bytes = target.bytes, df = target.depthFormat,
+                       db = target.depthBytes;
+        if (!std::isfinite(depth))
             return;
-        uint8_t* dst = Map(uint64_t(m_regs[0x11d] & 0xfffffff) * 8 + index * bytes, bytes);
+        uint8_t* dst = target.colour + index * bytes;
         const uint32_t mask = m_regs[0x107], stencil = m_regs[0x105];
-        const bool needDepth = (mask & 0x1001) || ((stencil & 1) && df == 3);
-        uint8_t* dp = needDepth ? Map(uint64_t(m_regs[0x11c] & 0xfffffff) * 8 + index * db, db) : nullptr;
-        if (!dst || (needDepth && !dp))
-            return;
+        uint8_t* dp = target.depth ? target.depth + index * db : nullptr;
         const uint32_t maxDepth = df == 0 ? 65535 : 16777215;
         const unsigned z = unsigned(double(std::clamp(depth, 0.0f, 1.0f)) * maxDepth);
         unsigned old = 0;

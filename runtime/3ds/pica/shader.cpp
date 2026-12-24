@@ -35,23 +35,122 @@ namespace ctr::pica
         int address[3]{};
         bool comparison[2]{};
         output = {};
+        static constexpr Vec Ones{ 1, 1, 1, 1 };
         auto source = [&](unsigned id, unsigned index, uint32_t descriptor, unsigned slot) {
-            Vec v{};
+            const Vec* v;
             if (id >= 32)
             {
                 int offset = index ? address[index - 1] : 0;
                 if (offset < -128 || offset > 127)
                     offset = 0;
                 const unsigned uniform = (id - 32 + unsigned(offset)) & 127;
-                v = uniform < 96 ? floats[uniform] : Vec{ 1, 1, 1, 1 };
+                v = uniform < 96 ? &floats[uniform] : &Ones;
             }
             else
-                v = id < 16 ? input[id] : temporary[id - 16];
-            const unsigned shift = 4 + slot * 9;
-            Vec result{};
-            for (unsigned c = 0; c < 4; ++c)
-                result[c] = v[(descriptor >> (shift + 1 + 6 - c * 2)) & 3] * ((descriptor >> shift) & 1 ? -1.0f : 1.0f);
-            return result;
+                v = id < 16 ? &input[id] : &temporary[id - 16];
+            const unsigned shift = 4 + slot * 9, select = descriptor >> (shift + 1);
+            const float sign = (descriptor >> shift) & 1 ? -1.0f : 1.0f;
+            return Vec{ (*v)[(select >> 6) & 3] * sign, (*v)[(select >> 4) & 3] * sign, (*v)[(select >> 2) & 3] * sign,
+                (*v)[select & 3] * sign };
+        };
+        auto Arithmetic = [&](uint32_t word, uint32_t op) {
+            const bool mad = op >= 0x30, inverse = op == 0x18 || op == 0x19 || op == 0x1a || op == 0x1b;
+            const uint32_t descriptor = descriptors[word & (mad ? 31 : 127)];
+            const unsigned index = (word >> (mad ? 22 : 19)) & 3;
+            Vec a{}, b{}, c{}, result{};
+            unsigned destination = (word >> 21) & 31;
+            if (mad)
+            {
+                const bool inverted = op < 0x38;
+                destination = (word >> 24) & 31;
+                a = source((word >> 17) & 31, 0, descriptor, 0);
+                b = source((word >> (inverted ? 12 : 10)) & (inverted ? 31 : 127), inverted ? 0 : index, descriptor, 1);
+                c = source((word >> 5) & (inverted ? 127 : 31), inverted ? index : 0, descriptor, 2);
+                for (unsigned i = 0; i < 4; ++i)
+                    result[i] = Multiply(a[i], b[i]) + c[i];
+            }
+            else
+            {
+                a = source((word >> (inverse ? 14 : 12)) & (inverse ? 31 : 127), inverse ? 0 : index, descriptor, 0);
+                b = source((word >> 7) & (inverse ? 127 : 31), inverse ? index : 0, descriptor, 1);
+                if (op >= 0x2e)
+                {
+                    comparison[0] = Compare(a[0], b[0], (word >> 24) & 7);
+                    comparison[1] = Compare(a[1], b[1], (word >> 21) & 7);
+                    return true;
+                }
+                unsigned arithmetic = op;
+                if (inverse)
+                    arithmetic = op == 0x18 ? 3 : op == 0x19 ? 4 : op == 0x1a ? 9 : 10;
+                float dot = 0;
+                if (arithmetic >= 1 && arithmetic <= 3)
+                {
+                    const unsigned n = arithmetic == 1 ? 3 : 4;
+                    for (unsigned i = 0; i < n; ++i)
+                        dot += Multiply(arithmetic == 3 && i == 3 ? 1 : a[i], b[i]);
+                }
+                switch (arithmetic)
+                {
+                case 0:
+                    for (unsigned i = 0; i < 4; ++i)
+                        result[i] = a[i] + b[i];
+                    break;
+                case 1:
+                case 2:
+                case 3: result.fill(dot); break;
+                case 4: result = { 1, Multiply(a[1], b[1]), a[2], b[3] }; break;
+                case 5: result.fill(std::exp2(a[0])); break;
+                case 6: result.fill(std::log2(a[0])); break;
+                case 7:
+                    result = { std::max(a[0], 0.0f), std::clamp(a[1], -127.9961f, 127.9961f), 0, std::max(a[3], 0.0f) };
+                    comparison[0] = a[0] >= 0;
+                    comparison[1] = a[3] >= 0;
+                    break;
+                case 8:
+                    for (unsigned i = 0; i < 4; ++i)
+                        result[i] = Multiply(a[i], b[i]);
+                    break;
+                case 9:
+                    for (unsigned i = 0; i < 4; ++i)
+                        result[i] = a[i] >= b[i] ? 1 : 0;
+                    break;
+                case 10:
+                    for (unsigned i = 0; i < 4; ++i)
+                        result[i] = a[i] < b[i] ? 1 : 0;
+                    break;
+                case 11:
+                    for (unsigned i = 0; i < 4; ++i)
+                        result[i] = std::floor(a[i]);
+                    break;
+                case 12:
+                    for (unsigned i = 0; i < 4; ++i)
+                        result[i] = std::max(a[i], b[i]);
+                    break;
+                case 13:
+                    for (unsigned i = 0; i < 4; ++i)
+                        result[i] = std::min(a[i], b[i]);
+                    break;
+                case 14: result.fill(1 / a[0]); break;
+                case 15: result.fill(1 / std::sqrt(a[0])); break;
+                case 18:
+                case 19: result = a; break;
+                default: return false;
+                }
+            }
+            if (op == 0x12)
+            {
+                for (unsigned i = 0; i < 2; ++i)
+                    if (descriptor & (8 >> i))
+                        address[i] = std::isfinite(a[i]) ? int(std::clamp(a[i], -32768.0f, 32767.0f)) : 0;
+            }
+            else
+            {
+                Vec& out = destination < 16 ? output[destination] : temporary[destination - 16];
+                for (unsigned i = 0; i < 4; ++i)
+                    if (descriptor & (8 >> i))
+                        out[i] = result[i];
+            }
+            return true;
         };
         for (unsigned budget = 0; budget < 65536; ++budget)
         {
@@ -74,6 +173,14 @@ namespace ctr::pica
             if (pc >= code.size())
                 return false;
             const uint32_t word = code[pc++], op = word >> 26;
+            if (op == 0x22)
+                return true;
+            if (op < 0x20 || op >= 0x2e)
+            {
+                if (!Arithmetic(word, op))
+                    return false;
+                continue;
+            }
             const unsigned target = (word >> 10) & 4095, count = word & 255;
             const bool cx = comparison[0] == bool((word >> 25) & 1), cy = comparison[1] == bool((word >> 24) & 1);
             bool condition = false;
@@ -85,8 +192,6 @@ namespace ctr::pica
             case 3: condition = cy; break;
             }
             const bool uniform = (booleans >> ((word >> 22) & 15)) & 1;
-            if (op == 0x22)
-                return true;
             if (op == 0x21)
                 continue;
             if (op == 0x20 || op == 0x23)
@@ -132,87 +237,7 @@ namespace ctr::pica
                     pc = target;
                 continue;
             }
-            if (op == 0x2a || op == 0x2b)
-                return false;
-            const bool mad = op >= 0x30, inverse = op == 0x18 || op == 0x19 || op == 0x1a || op == 0x1b;
-            const uint32_t descriptor = descriptors[word & (mad ? 31 : 127)];
-            const unsigned index = (word >> (mad ? 22 : 19)) & 3;
-            Vec a{}, b{}, c{}, result{};
-            unsigned destination = (word >> 21) & 31;
-            if (mad)
-            {
-                const bool inverted = op < 0x38;
-                destination = (word >> 24) & 31;
-                a = source((word >> 17) & 31, 0, descriptor, 0);
-                b = source((word >> (inverted ? 12 : 10)) & (inverted ? 31 : 127), inverted ? 0 : index, descriptor, 1);
-                c = source((word >> 5) & (inverted ? 127 : 31), inverted ? index : 0, descriptor, 2);
-                for (unsigned i = 0; i < 4; ++i)
-                    result[i] = Multiply(a[i], b[i]) + c[i];
-            }
-            else
-            {
-                a = source((word >> (inverse ? 14 : 12)) & (inverse ? 31 : 127), inverse ? 0 : index, descriptor, 0);
-                b = source((word >> 7) & (inverse ? 127 : 31), inverse ? index : 0, descriptor, 1);
-                if (op >= 0x2e)
-                {
-                    comparison[0] = Compare(a[0], b[0], (word >> 24) & 7);
-                    comparison[1] = Compare(a[1], b[1], (word >> 21) & 7);
-                    continue;
-                }
-                unsigned arithmetic = op;
-                if (inverse)
-                    arithmetic = op == 0x18 ? 3 : op == 0x19 ? 4 : op == 0x1a ? 9 : 10;
-                float dot = 0;
-                if (arithmetic >= 1 && arithmetic <= 3)
-                {
-                    const unsigned n = arithmetic == 1 ? 3 : 4;
-                    for (unsigned i = 0; i < n; ++i)
-                        dot += Multiply(arithmetic == 3 && i == 3 ? 1 : a[i], b[i]);
-                }
-                for (unsigned i = 0; i < 4; ++i)
-                {
-                    switch (arithmetic)
-                    {
-                    case 0: result[i] = a[i] + b[i]; break;
-                    case 1:
-                    case 2:
-                    case 3: result[i] = dot; break;
-                    case 4: result = { 1, Multiply(a[1], b[1]), a[2], b[3] }; break;
-                    case 5: result[i] = std::exp2(a[0]); break;
-                    case 6: result[i] = std::log2(a[0]); break;
-                    case 7:
-                        result = { std::max(a[0], 0.0f), std::clamp(a[1], -127.9961f, 127.9961f), 0,
-                            std::max(a[3], 0.0f) };
-                        comparison[0] = a[0] >= 0;
-                        comparison[1] = a[3] >= 0;
-                        break;
-                    case 8: result[i] = Multiply(a[i], b[i]); break;
-                    case 9: result[i] = a[i] >= b[i] ? 1 : 0; break;
-                    case 10: result[i] = a[i] < b[i] ? 1 : 0; break;
-                    case 11: result[i] = std::floor(a[i]); break;
-                    case 12: result[i] = std::max(a[i], b[i]); break;
-                    case 13: result[i] = std::min(a[i], b[i]); break;
-                    case 14: result[i] = 1 / a[0]; break;
-                    case 15: result[i] = 1 / std::sqrt(a[0]); break;
-                    case 18:
-                    case 19: result[i] = a[i]; break;
-                    default: return false;
-                    }
-                }
-            }
-            if (op == 0x12)
-            {
-                for (unsigned i = 0; i < 2; ++i)
-                    if (descriptor & (8 >> i))
-                        address[i] = std::isfinite(a[i]) ? int(std::clamp(a[i], -32768.0f, 32767.0f)) : 0;
-            }
-            else
-            {
-                Vec& out = destination < 16 ? output[destination] : temporary[destination - 16];
-                for (unsigned i = 0; i < 4; ++i)
-                    if (descriptor & (8 >> i))
-                        out[i] = result[i];
-            }
+            return false; // 0x2a, 0x2b and the rest: not vertex shader instructions
         }
         return false;
     }
