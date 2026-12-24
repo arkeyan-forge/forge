@@ -387,7 +387,7 @@ namespace armrecomp
                 Line(format("x = {};", target));
                 Line("switch (x)");
                 Line("{");
-                for (const uint32_t to : cases->second)
+                for (const uint32_t to : std::set<uint32_t>(cases->second.begin(), cases->second.end()))
                 {
                     Line(format("case {}:", Hex(to)));
                     Jump(to);
