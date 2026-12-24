@@ -15,6 +15,7 @@ with its services. Spyro's Adventure comes first. This area grows one piece per 
 | The CPU renderer: PICA200 commands, shaders, textures and framebuffer transfers | done: [pica.md](pica.md) |
 | Sound: the DSP's sources mixed on the CPU, played through SDL | the movie sound; FMOD's music silent so far: [sound.md](sound.md) |
 | Movies, the portal on `ir:USER` | not started |
+| Player kit, five game recipes and installation from decrypted dumps | done: [3DS games](../../tools/arkeyan-builder.md#3ds-games) |
 
 ## Where the code is
 [`runtime/disc/ctr.{h,cpp}`](../../../runtime/disc/ctr.cpp): the readers (`disc::CtrTitle`, `disc::CtrDecompressCode`).

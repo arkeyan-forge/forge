@@ -22,7 +22,7 @@ build, stub, kit = (os.path.abspath(p) for p in sys.argv[2:5])
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 target = sys.argv[5] if len(sys.argv) > 5 else "ArkeyanRuntime"
 wii = target == "ArkeyanWiiRuntime"
-arm = not wii and target != "ArkeyanRuntime"  # an Android game: ARM code, its host built without it
+arm = not wii and target != "ArkeyanRuntime"  # ARM code, its host built without it
 recomp = "ArkeyanWiiRecompLib" if wii else target + "Code" if arm else "ArkeyanRecompLib"
 
 

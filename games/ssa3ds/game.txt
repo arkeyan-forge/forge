@@ -1,0 +1,7 @@
+id=ssa3ds
+version=0.0.1
+name=Skylanders Spyro's Adventure (3DS)
+runtime=Skylanders Spyro's Adventure (3DS)
+platform=3ds
+ctr_products=CTR-P-ASPP
+code_sha256=60bbc10fbe0f7d23a64fda80a56b63f2e393f0c3de4427ab56bd2ee61a8e5b07

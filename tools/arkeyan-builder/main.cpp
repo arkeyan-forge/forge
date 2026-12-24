@@ -34,6 +34,7 @@
 #include "rso_link.h"
 #include "wii_build.h"
 #include "android_package.h"
+#include "ctr_package.h"
 #include "mono_aot.h"
 #include "disc/wii_disc.h"
 #include "shader_cache_literals.h"
@@ -180,7 +181,7 @@ namespace
         return false;
     }
 
-    void MoveIntoPlace(const fs::path& from, const fs::path& to)
+    [[maybe_unused]] void MoveIntoPlace(const fs::path& from, const fs::path& to)
     {
         std::error_code error;
         if (RenameWithRetries(from, to, error))
@@ -652,6 +653,12 @@ namespace
         std::string extension = build.options.iso.extension().string();
         std::transform(extension.begin(), extension.end(), extension.begin(),
             [](unsigned char c) { return char(std::tolower(c)); });
+        if (IsCtrPackage(build.options.iso))
+        {
+            build.game = *IdentifyCtr(games, build.options.iso);
+            Log("game: " + build.game.name + " (3DS)");
+            return;
+        }
         if (extension == ".rvz")
         {
             disc::WiiDisc disc;
@@ -771,6 +778,13 @@ namespace
     void ReadDisc(Build& build)
     {
         Step("disc", build.game.platform == "android" ? "Reading the game's package" : "Reading the disc");
+        if (build.game.platform == "3ds")
+        {
+            const bool changed =
+                PrepareCtrPackage(build.game, build.options.iso, build.work, GameFiles(build), DiscStamp(build));
+            Log(changed ? "the game's files are unpacked" : "up to date");
+            return;
+        }
         if (build.game.platform == "android")
         {
             const bool changed = PrepareAndroidPackage(
@@ -1363,6 +1377,41 @@ namespace
         TranslateAndroid(build, libraries);
     }
 
+    void TranslateCtr(Build& build)
+    {
+        ReadDisc(build);
+        Step("recompile", "Translating the game code");
+        const fs::path ppc = build.work / "ppc", stamp = ppc / "stamp.txt";
+        const fs::path translator = KitProgramPath(build, "ArkeyanArmRecomp");
+        auto expected = [&] {
+            std::string text = "ctr=1\ntranslator=" + Sha256File(translator) + "\n";
+            for (const char* name : { "code.bin", "exheader.bin" })
+                text += std::string(name) + "=" + Sha256File(build.work / "disc" / name) + "\n";
+            std::map<std::string, std::string> files;
+            if (fs::is_directory(ppc))
+                for (const auto& entry : fs::directory_iterator(ppc))
+                    if (entry.is_regular_file() && entry.path() != stamp)
+                        files[entry.path().filename().string()] = Sha256File(entry.path());
+            for (const auto& [name, hash] : files)
+                text += name + "=" + hash + "\n";
+            return text;
+        };
+        if (fs::is_regular_file(ppc / "arm_func_mapping.cpp") && ReadText(stamp) == expected())
+            return;
+        fs::remove_all(ppc);
+        fs::create_directories(ppc);
+        RunOptions run;
+        run.cwd = build.work;
+        run.log = build.work / "logs" / "armrecomp.log";
+        const int result = Run({ Slashes(translator), "--3ds", "disc/code.bin", "disc/exheader.bin", "ppc" }, run);
+        if (result != 0 || !fs::is_regular_file(ppc / "arm_func_mapping.cpp"))
+        {
+            LogTail(run.log);
+            Fail("ArkeyanArmRecomp failed (exit code " + std::to_string(result) + ")");
+        }
+        WriteText(stamp, expected());
+    }
+
     void TranslateWii(Build& build)
     {
         ReadDisc(build);
@@ -1924,6 +1973,8 @@ namespace
 
     GameIconFiles GameIcon(const Build& build)
     {
+        if (build.game.platform == "3ds")
+            return {};
         fs::path dir = build.work / "icon";
         GameIconFiles files{ build.options.out / "game_icon.png", build.options.out / "game_icon.ico",
             build.options.out / "game_icon.icns" };
@@ -2985,7 +3036,10 @@ int main(int argc, char** argv)
         PrepareToolchain(build);
         if (build.game.platform != "xbox360")
         {
-            build.game.platform == "wii" ? TranslateWii(build) : TranslateAndroid(build);
+            if (build.game.platform == "3ds")
+                TranslateCtr(build);
+            else
+                build.game.platform == "wii" ? TranslateWii(build) : TranslateAndroid(build);
             Compile(build);
             Link(build);
             Publish(build);

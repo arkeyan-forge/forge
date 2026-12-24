@@ -474,3 +474,18 @@ checks the old shader recipes and movie defaults. Synthetic IGA v8/v10/v11 and I
 bytes, pixel/vertex pairing, unsupported input and deduplication across archives. Fixtures stay in the build folder.
 These tests do not prove a full disc extraction, native/cross linking or the run-time collection; those require separate
 validation with the player's disc.
+
+## 3DS games
+
+The kit includes `ssa3ds`, `giants3ds`, `swapforce3ds`, `trapteam3ds` and `racing3ds`.
+Give `--iso` your own decrypted `.3ds`, `.cci`, `.cia` or `.cxi` dump. The product code and the SHA-256 of the
+uncompressed `.code` must match a supported edition in `config/<id>/game.txt`; encrypted or unknown editions are refused.
+
+The disc step writes `arkeyan-work/disc/code.bin` and `exheader.bin`, and copies the dump to
+`<out>/game-files/game.3ds`. Stamps check these outputs before reusing them. `ArkeyanArmRecomp --3ds` translates
+the program, then the common compile and link steps build the game against the kit's host. No shader, movie,
+layout, picture or HD pass runs. The installed program finds the copied dump beside it without arguments;
+saves use the game's usual player folder, or `ARKEYAN_SAVE_DIR` when set, under `3ds/<program id>`.
+
+The European editions currently supported are CTR-P-ASPP, CTR-P-AG6P, CTR-P-BSFP, CTR-P-BS9P and CTR-P-BL5P.
+The [3DS runtime status](../runtime/3ds/README.md) records the current host limitations.
