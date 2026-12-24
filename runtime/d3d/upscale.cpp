@@ -78,7 +78,8 @@ namespace
 
     float PresetScale(upscalemode::Quality quality)
     {
-        return upscalemode::SceneScale(g_windowFrameScale, quality, OutputGuestWidth(), ultrawide::SceneWidth());
+        return upscalemode::SceneScale(g_windowFrameScale, quality, OutputGuestWidth(), OutputGuestHeight(),
+            ultrawide::SceneWidth(), ultrawide::SceneHeight());
     }
 
     bool g_sceneIsFrame; // the scene at the frame's size this run: FSR waits for the next start
