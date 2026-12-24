@@ -1,6 +1,6 @@
 # The ARM translator (docs/tools/toolchain/armrecomp.md), and its output checked on the host: invented samples and an
 # invented library are translated at build time, then run by ArkeyanArmRecompTest.
-add_library(ArkeyanArmTranslator STATIC elf_image.cpp arm_translate.cpp arm_writer.cpp
+add_library(ArkeyanArmTranslator STATIC elf_image.cpp ctr_image.cpp arm_translate.cpp arm_writer.cpp
     arm_neon.cpp)
 target_include_directories(ArkeyanArmTranslator PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(ArkeyanArmTranslator PUBLIC fmt::fmt)

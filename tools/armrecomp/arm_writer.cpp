@@ -253,7 +253,7 @@ namespace armrecomp
             Line(format("x = {}; @O ctx.r[14] = {}; arm::Target(ctx, x)(ctx, base); @I", R(word & 15), Hex(m_pc + 4)));
             return true;
         }
-        if ((word & 0x0FFFFFF0) != 0x008FF100) // bx rX, mov pc, rX
+        if ((word & 0x0FFFFFF0) != 0x008FF100 && (word & 0x0FFFFFF0) != 0x079FF100) // bx rX, mov pc, rX
         {
             if ((word & 15) == 14)
                 Return();
@@ -274,7 +274,7 @@ namespace armrecomp
                 JumpRegister(R(word & 15));
             return true;
         }
-        const auto table = m_function->tables.find(m_pc); // add pc, pc, rX, lsl #2
+        const auto table = m_function->tables.find(m_pc); // add pc, pc, rX, lsl #2; ldr pc, [pc, rX, lsl #2]
         if (table == m_function->tables.end() || table->second.empty())
             return false;
         Line(format("switch ({})", R(word & 15)));
@@ -299,6 +299,11 @@ namespace armrecomp
         if (Undefined(m_word))
         {
             Trap(m_pc);
+            return true;
+        }
+        if ((m_word & 0x0F000000) == 0x0F000000 && m_image->systemCalls) // svc: the host's kernel, every register
+        {
+            Line(format("@A ArmSystemCall(ctx, {}); @B", Hex(m_word & 0xFFFFFF)));
             return true;
         }
         if ((m_word & 0x0FFFFFFF) == 0x0F000000) // svc #0: cacheflush alone, which translated code has no use for
@@ -343,7 +348,10 @@ namespace armrecomp
                 return true;
             return (m_word & 0x01900000) != 0x01000000 && DataProcessing();
         case 2: return LoadStore();
-        case 3: return Bit(m_word, 4) ? Media() : LoadStore();
+        case 3:
+            if ((m_word & 0x0FFFFFF0) == 0x079FF100 && m_function->tables.contains(m_pc))
+                return Branch();
+            return Bit(m_word, 4) ? Media() : LoadStore();
         case 4: return LoadStoreMultiple();
         case 5: return Branch();
         default: return Vfp();
@@ -501,6 +509,25 @@ namespace armrecomp
     bool Writer::Miscellaneous()
     {
         const uint32_t rd = Bits(m_word, 15, 12);
+        // The status register as user mode sees it: the flags, and the mode. Q and GE are not kept.
+        if ((m_word & 0x0FFF0FFF) == 0x010F0000 && rd != 15) // mrs rd, cpsr
+        {
+            Line(format("{} = uint32_t(n) << 31 | uint32_t(z) << 30 | uint32_t(c) << 29 | uint32_t(v) << 28 | 0x10u;",
+                Set(rd)));
+            return true;
+        }
+        if ((m_word & 0x0FF0FFF0) == 0x0120F000) // msr cpsr_<fields>, rm: user mode writes the flags alone
+        {
+            if (Bit(m_word, 19))
+            {
+                const std::string rm = R(m_word & 15);
+                Line(format("n = {0} >> 31; z = ({0} >> 30 & 1) != 0; c = ({0} >> 29 & 1) != 0; v = ({0} >> 28 & 1) "
+                            "!= 0;",
+                    rm));
+                m_compared = false;
+            }
+            return true;
+        }
         if ((m_word & 0x0FFF0FF0) == 0x016F0F10 && rd != 15)
         {
             Line(format("{} = arm::Clz({});", Set(rd), R(m_word & 15)));
@@ -561,6 +588,21 @@ namespace armrecomp
                 Line(format("{} = {}({});", Set(rd), reversal.function, R(rm)));
                 return true;
             }
+        if ((m_word & 0x0FF00030) == 0x06800010) // pkhbt, pkhtb: a half of each
+        {
+            const uint32_t amount = Bits(m_word, 11, 7);
+            if (Bit(m_word, 6))
+                Line(format("{} = ({} & 0xFFFF0000u) | (uint32_t(int32_t({}) >> {}) & 0xFFFFu);", Set(rd), R(rn), R(rm),
+                    amount == 0 ? 31 : amount));
+            else
+                Line(format("{} = ({} & 0xFFFFu) | ({} << {} & 0xFFFF0000u);", Set(rd), R(rn), R(rm), amount));
+            return true;
+        }
+        if ((m_word & 0x0FF00FF0) == 0x06600FF0) // uqsub8
+        {
+            Line(format("{} = arm::Uqsub8({}, {});", Set(rd), R(rn), R(rm)));
+            return true;
+        }
         const uint32_t low = Bits(m_word, 11, 7), top = Bits(m_word, 20, 16);
         if ((m_word & 0x0FA00070) == 0x07A00050) // sbfx, ubfx
         {
@@ -930,6 +972,8 @@ namespace armrecomp
             return true;
         }
         if ((m_word & 0xFFFFFFF0) == 0xF57FF060 || (m_word & 0xFD30F000) == 0xF510F000) // isb; pld, pldw
+            return true;
+        if ((m_word & 0xFFF1FE20) == 0xF1000000) // cps: nothing in user mode
             return true;
         if (m_word == 0xF57FF01F) // clrex
         {

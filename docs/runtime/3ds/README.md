@@ -9,7 +9,7 @@ with its services. Spyro's Adventure comes first. This area grows one piece per 
 | Piece | State |
 |---|---|
 | The files: cartridge dumps (NCSD), installable titles (CIA), program contents (NCCH), ExeFS, `.code`'s compression, RomFS | done: [containers.md](containers.md) |
-| The code: ArmRecomp on the program's flat image, `svc` to the host | not started |
+| The code: ArmRecomp on the program's flat image, `svc` to the host | done: [armrecomp.md](../../tools/toolchain/armrecomp.md#a-3ds-program) |
 | The host: kernel, services, the GPU, sound, input, the portal on `ir:USER` | not started |
 
 ## Where the code is

@@ -4,6 +4,7 @@
 #include "arm_translate.h"
 #include "arm_writer.h"
 #include "arm_recomp_shared.h"
+#include "ctr_image.h"
 #include "elf_image.h"
 #include "sample_state.h"
 #include <cstdio>
@@ -198,6 +199,65 @@ namespace
         Expect(!translator.Functions().contains(0x1014) && translator.Problems().empty(), "constants are not code");
     }
 
+    // A 3DS program: .code at its extended header's addresses, svc to the host, a function only a vtable leads to.
+    void TestCtrProgram()
+    {
+        constexpr uint32_t text[] = {
+            0xE3A00005, // 100000: mov r0, #5
+            0xEF000032, // 100004: svc 0x32
+            0xE2800001, // 100008: add r0, r0, #1
+            0xE12FFF1E, // 10000C: bx lr
+            0xE3A00007, // 100010: mov r0, #7, only the read-only data points here
+            0xE12FFF1E, // 100014: bx lr
+            0xFFFEFFFF, // 100018: no instruction, though the data points here
+            0xE12FFF1E,
+            0xE3A00009, // 100020: mov r0, #9, a static constructor
+            0xE12FFF1E, // 100024: bx lr
+            0xFFFFFFF8, // 100028: the constructors' table, each word relative to itself: 100020
+        };
+        std::vector<uint8_t> code(0x2000 + 4);
+        memcpy(code.data(), text, sizeof text);
+        const uint32_t pointers[] = { 0x100010, 0x100018 };
+        memcpy(code.data() + 0x1000, pointers, sizeof pointers);
+        std::vector<uint8_t> header(0x400);
+        const uint32_t segments[] = { 0x100000, 1, sizeof text, 0x10000, 0x101000, 1, 8, 0, 0x102000, 1, 4, 0x10 };
+        memcpy(header.data() + 0x10, segments, sizeof segments); // text, stack, read-only, -, data, bss
+        const armrecomp::Image image = armrecomp::LoadCtr(code, header);
+        Expect(image.base == 0x100000 && image.end == 0x103000 && image.readOnlyEnd == 0x102000, "the layout");
+        Expect(image.systemCalls && image.functions.contains(0x100000), "the entry, svc to the host");
+        Expect(image.functions.contains(0x100020) && image.code.back().end == 0x100028, "the constructors' table");
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        Expect(translator.Functions().contains(0x100010), "a function only a pointer in the data leads to");
+        Expect(!translator.Functions().contains(0x100018), "a pointer to what is no code");
+        const std::string entry = translator.Translate(translator.Functions().at(0x100000));
+        Expect(translator.Problems().empty(), "svc translated");
+        Expect(entry.find("ctx.r[0] = r0; ArmSystemCall(ctx, 0x32u); r0 = ctx.r[0];") != std::string::npos,
+            "the registers handed to the kernel and back");
+
+        bool refused = false;
+        try
+        {
+            armrecomp::LoadCtr(std::span(code).first(0x1000), header);
+        }
+        catch (const std::runtime_error&)
+        {
+            refused = true;
+        }
+        Expect(refused, ".code shorter than its segments");
+        refused = false;
+        header[0x21] = 0x20; // read-only data at 0x102000, a page past the text
+        try
+        {
+            armrecomp::LoadCtr(code, header);
+        }
+        catch (const std::runtime_error&)
+        {
+            refused = true;
+        }
+        Expect(refused, "segments that do not follow each other");
+    }
+
     // A function that only ends in one that never returns does not either: what follows a call to it is data.
     void TestNoReturn()
     {
@@ -297,6 +357,54 @@ namespace
         Expect(skipping.reached.size() == 4 && skipped.find("ctx.r[14] = 0x200Cu; arm::Target") != std::string::npos &&
                    skipped.find("goto loc_200C;") != std::string::npos,
             "a call that returns past data, through add lr, pc");
+
+        // lr set one instruction before the jump: the ARM compiler's static constructors' loop.
+        constexpr uint32_t apart[] = {
+            0xE28FE004, // 3000: add lr, pc, #4
+            0xE0800004, // 3004: add r0, r0, r4
+            0xE1A0F000, // 3008: mov pc, r0
+            0xE2800001, // 300C: add r0, r0, #1
+            0xE12FFF1E, // 3010: bx lr
+        };
+        armrecomp::Image third;
+        third.base = 0x3000;
+        third.bytes.resize(sizeof apart);
+        memcpy(third.bytes.data(), apart, sizeof apart);
+        third.code = { { 0x3000, 0x3000 + sizeof apart } };
+        third.functions = { { 0x3000, "" } };
+        armrecomp::Translator thirdTranslator(third);
+        thirdTranslator.Analyze();
+        const std::string constructors = thirdTranslator.Translate(thirdTranslator.Functions().at(0x3000));
+        Expect(constructors.find("ctx.r[14] = 0x300Cu; arm::Target") != std::string::npos &&
+                   constructors.find("musttail]] return arm::Target") == std::string::npos,
+            "a call whose lr is set one instruction before");
+
+        // The ARM compiler's switch: the cases' addresses, loaded by pc from the words after the default's branch.
+        constexpr uint32_t loaded[] = {
+            0xE3510002, // 4000: cmp r1, #2
+            0x379FF101, // 4004: ldrlo pc, [pc, r1, lsl #2]
+            0xEA000004, // 4008: b 4020
+            0x00004014, // 400C: case 0
+            0x0000401C, // 4010: case 1
+            0xE3A00001, // 4014: mov r0, #1
+            0xE12FFF1E, // 4018: bx lr
+            0xE3A00002, // 401C: mov r0, #2
+            0xE12FFF1E, // 4020: bx lr
+        };
+        armrecomp::Image fourth;
+        fourth.base = 0x4000;
+        fourth.bytes.resize(sizeof loaded);
+        memcpy(fourth.bytes.data(), loaded, sizeof loaded);
+        fourth.code = { { 0x4000, 0x4000 + sizeof loaded } };
+        fourth.functions = { { 0x4000, "" } };
+        armrecomp::Translator fourthTranslator(fourth);
+        fourthTranslator.Analyze();
+        const std::string cases = fourthTranslator.Translate(fourthTranslator.Functions().at(0x4000));
+        Expect(fourthTranslator.Problems().empty() && cases.find("case 0x0u:") == std::string::npos &&
+                   cases.find("goto loc_4014;") != std::string::npos &&
+                   cases.find("goto loc_401C;") != std::string::npos &&
+                   cases.find("goto loc_4020;") != std::string::npos,
+            "a switch that loads its cases' addresses");
     }
 
     uint32_t Word(const std::vector<uint8_t>& bytes, size_t at)
@@ -446,6 +554,7 @@ int main()
     TestSwap();
     TestLibrary();
     TestGuessedFunctions();
+    TestCtrProgram();
     TestNoReturn();
     TestLinkedJump();
     TestCompiledLibrary();
