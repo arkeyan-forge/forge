@@ -347,6 +347,27 @@ arkeyan_android_game(ArkeyanBattlegrounds battlegrounds)
 arkeyan_android_game(ArkeyanLostIslands lostislands)
 arkeyan_android_game(ArkeyanCloudPatrol cloudpatrol)
 
+# The 3DS host (docs/runtime/3ds/): a 3DS game's program, translated by tools/armrecomp --3ds, run on the host's kernel.
+add_executable(ArkeyanCtrKernelTest runtime/3ds/kernel_test.cpp runtime/3ds/kernel.cpp)
+target_include_directories(ArkeyanCtrKernelTest PRIVATE runtime)
+target_include_directories(ArkeyanCtrKernelTest SYSTEM PRIVATE tools/armrecomp)
+target_compile_options(ArkeyanCtrKernelTest PRIVATE -fno-strict-aliasing)
+target_link_libraries(ArkeyanCtrKernelTest PRIVATE ArkeyanHostFiles)
+arkeyan_add_tests(ArkeyanCtrKernelTest)
+set(ARKEYAN_3DS_ARM_DIR "" CACHE PATH "ArkeyanArmRecomp --3ds output of a 3DS game (private/3ds/<id>/arm)")
+if(ARKEYAN_3DS_ARM_DIR)
+    file(GLOB translated CONFIGURE_DEPENDS ${ARKEYAN_3DS_ARM_DIR}/arm_recomp.*.cpp)
+    add_library(ArkeyanCtrCode STATIC ${translated} ${ARKEYAN_3DS_ARM_DIR}/arm_func_mapping.cpp)
+    target_include_directories(ArkeyanCtrCode PRIVATE ${ARKEYAN_3DS_ARM_DIR} tools/armrecomp)
+    target_compile_options(ArkeyanCtrCode PRIVATE -ffp-contract=off -fno-strict-aliasing -w)
+    add_executable(ArkeyanCtrRuntime runtime/3ds/main.cpp runtime/3ds/kernel.cpp)
+    target_include_directories(ArkeyanCtrRuntime PRIVATE runtime)
+    target_include_directories(ArkeyanCtrRuntime SYSTEM PRIVATE tools/armrecomp)
+    target_compile_options(ArkeyanCtrRuntime PRIVATE -fno-strict-aliasing)
+    target_link_libraries(ArkeyanCtrRuntime PRIVATE ArkeyanCtrCode ArkeyanHostFiles)
+    arkeyan_quality(ArkeyanCtrRuntime)
+endif()
+
 add_library(ArkeyanNetplay STATIC runtime/netplay/clock.cpp runtime/netplay/delivery.cpp runtime/netplay/events.cpp runtime/netplay/inputs.cpp
     runtime/netplay/state_hash.cpp runtime/netplay/scheduler.cpp runtime/netplay/trace.cpp)
 target_include_directories(ArkeyanNetplay PUBLIC ${CMAKE_SOURCE_DIR}/runtime)
@@ -375,7 +396,7 @@ set_target_properties(ArkeyanNetplayTest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${C
 # Our own targets only. ArkeyanRecompLib (generated code), thirdparty/, imgui and ArkeyanXenonUtils are left alone.
 arkeyan_quality(ArkeyanRuntime)
 foreach(target ArkeyanRecompGpu ArkeyanRecompGpuTest ArkeyanDisplayCheck ArkeyanArtReader ArkeyanHostFiles ArkeyanTexturePackTest ArkeyanRuntimeLauncherTest ArkeyanGameDataTest ArkeyanFileListTest ArkeyanPortablePackTest ArkeyanVfsTest
-        ArkeyanRvzTest ArkeyanCtrTest ArkeyanWii ArkeyanWiiPortalHid ArkeyanWiiTest ArkeyanWiiAudioOutTest ArkeyanGxFifoTest ArkeyanGxThreadTest ArkeyanGxTextureTest ArkeyanGxVertexTest ArkeyanWiiRemoteTest ArkeyanWiiGlyphsTest ArkeyanWiiHidTest ArkeyanGxEfbTest ArkeyanGxRasterTest ArkeyanProgressTest ArkeyanAchievementsKernelTest ArkeyanGuestThreadTest)
+        ArkeyanRvzTest ArkeyanCtrTest ArkeyanCtrKernelTest ArkeyanWii ArkeyanWiiPortalHid ArkeyanWiiTest ArkeyanWiiAudioOutTest ArkeyanGxFifoTest ArkeyanGxThreadTest ArkeyanGxTextureTest ArkeyanGxVertexTest ArkeyanWiiRemoteTest ArkeyanWiiGlyphsTest ArkeyanWiiHidTest ArkeyanGxEfbTest ArkeyanGxRasterTest ArkeyanProgressTest ArkeyanAchievementsKernelTest ArkeyanGuestThreadTest)
     if(TARGET ${target})
         arkeyan_quality(${target})
     endif()
