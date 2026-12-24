@@ -350,6 +350,22 @@ namespace
         Expect(entry.find("ctx.r[0] = r0; ArmSystemCall(ctx, 0x32u); r0 = ctx.r[0];") != std::string::npos,
             "the registers handed to the kernel and back");
 
+        // The same table at the read-only data's end instead.
+        std::vector<uint8_t> late = code;
+        std::vector<uint8_t> lateHeader = header;
+        const uint32_t lateSizes[] = { sizeof text - 4, 0x18 };
+        memcpy(lateHeader.data() + 0x18, &lateSizes[0], 4);
+        memcpy(lateHeader.data() + 0x28, &lateSizes[1], 4);
+        for (uint32_t i = 0; i < 4; i++)
+        {
+            const uint32_t at = 0x101008 + i * 4, distance = (i % 2 == 0 ? 0x100020 : 0x100010) - at;
+            memcpy(late.data() + (at - 0x100000), &distance, 4);
+        }
+        const armrecomp::Image lateImage = armrecomp::LoadCtr(late, lateHeader);
+        Expect(lateImage.functions.contains(0x100020) && lateImage.functions.contains(0x100010) &&
+                   lateImage.code.back().end == 0x100028,
+            "the constructors' table at the read-only data's end");
+
         bool refused = false;
         try
         {

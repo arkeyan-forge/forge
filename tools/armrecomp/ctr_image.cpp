@@ -56,7 +56,7 @@ namespace armrecomp
         image.bytes.resize(end - image.base);
         image.readOnlyEnd = data.address;
         // The static constructors, which the ARM compiler's start-up code calls: a table at the text's end whose words
-        // each hold a function's distance from the word itself, backwards.
+        // each hold a function's distance from the word itself (odd: a Thumb function), backwards.
         uint32_t codeEnd = text.address + text.size;
         std::map<uint32_t, std::string> constructors;
         for (uint32_t at = codeEnd - 4; codeEnd % 4 == 0 && text.size >= 4 && at >= text.address; at -= 4)
@@ -67,6 +67,20 @@ namespace armrecomp
             constructors[target];
             codeEnd = at;
         }
+        // A later compiler puts the table at the read-only data's end instead; four entries at least, so that the
+        // last constants there are not taken for one.
+        std::vector<uint32_t> late;
+        for (uint32_t at = (readOnly.address + readOnly.size & ~3u) - 4; readOnly.size >= 4 && at >= readOnly.address;
+            at -= 4)
+        {
+            const uint32_t target = at + image.Word(at);
+            if (target < text.address || target >= codeEnd || ((target & 1) == 0 && target % 4 != 0))
+                break;
+            late.push_back(target);
+        }
+        if (late.size() >= 4)
+            for (const uint32_t target : late)
+                constructors[target];
         image.code = { { text.address, codeEnd } };
         image.codeBase = text.address;
         image.codeEnd = text.address + text.size;

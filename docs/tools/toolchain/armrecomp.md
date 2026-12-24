@@ -58,7 +58,8 @@ is the program as Horizon lays it out: text, read-only data and data from the he
 symbols, imports or relocations: the entry is the text's start, the read-only data and the data are constants for the
 translation (up to the data's start), and starts are found as for a library, plus the static constructors and two
 guesses. The constructors' table ends the text: words that each hold a constructor's distance from the word itself,
-backwards, which the start-up code walks (`add lr, pc, #4; add r0, r0, r4; mov pc, r0`, a call). The guesses:
+backwards, which the start-up code walks (`add lr, pc, #4; add r0, r0, r4; mov pc, r0`, a call). SuperChargers Racing's is at the
+read-only data's end instead (four entries at least), some of them Thumb functions (odd). The guesses:
 - each word of the read-only data and the data that holds an aligned address in the text (vtables, callbacks), kept
   when the code from there reads as code;
 - each constant the code loads from pc that is such an address (the GOT's place is 0);
