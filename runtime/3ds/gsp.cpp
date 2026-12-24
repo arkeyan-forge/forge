@@ -3,7 +3,9 @@
 #include "host.h"
 #include "ipc.h"
 #include "services.h"
+#include <algorithm>
 #include <condition_variable>
+#include <deque>
 #include <cstring>
 #include <thread>
 
@@ -52,6 +54,7 @@ namespace ctr
                 {
                     std::lock_guard lock(m_lock);
                     m_threads.clear();
+                    m_copied.clear();
                     ipc.Reply(Success);
                     break;
                 }
@@ -63,7 +66,7 @@ namespace ctr
                 case 0x000C: // TriggerCmdReqQueue: the GPU runs beside the program, which waits for its interrupts
                 {
                     std::lock_guard lock(m_lock);
-                    m_pending = true;
+                    Copy();
                     if (!m_working)
                     {
                         m_working = true;
@@ -108,7 +111,17 @@ namespace ctr
             std::shared_ptr<SharedMemory> m_memory;
             std::mutex m_lock;
             std::condition_variable m_work;
-            bool m_pending = false, m_working = false;
+            bool m_working = false;
+            // The commands taken from the shared queues when the program asked for them, with the command lists and
+            // the memory to copy as they were then: the program writes its next ones there while the GPU draws.
+            struct Queued
+            {
+                uint32_t thread;
+                uint32_t command[8];
+                std::vector<uint8_t> data;
+            };
+            std::deque<Queued> m_queue;
+            std::vector<uint32_t> m_copied; // per thread, the commands in m_queue its shared queue still counts
             std::vector<std::shared_ptr<Event>> m_threads;
 
             uint8_t* At(uint32_t offset) const { return m_kernel.Base() + m_memory->address + offset; }
@@ -169,65 +182,87 @@ namespace ctr
                     if (m_memory->address == 0 || m_threads.empty())
                         return;
                     TakeFramebuffers();
+                    if (m_working)
+                    {
+                        Copy(); // the commands added while the GPU draws, taken soon
+                        m_work.notify_one();
+                    }
                 }
                 Post(Pdc0);
                 Post(Pdc1);
+            }
+
+            // Under m_lock.
+            void Copy()
+            {
+                if (m_memory->address == 0)
+                    return;
+                m_copied.resize(m_threads.size());
+                for (uint32_t thread = 0; thread < m_threads.size(); thread++)
+                {
+                    const uint32_t seen = __atomic_load_n(
+                                       reinterpret_cast<uint32_t*>(At(0x800 + thread * 0x200)), __ATOMIC_ACQUIRE),
+                                   index = seen & 0xFF, count = seen >> 8 & 0xFF;
+                    for (uint32_t k = m_copied[thread]; k < count; k++)
+                    {
+                        Queued queued{ thread, {}, {} };
+                        memcpy(queued.command, At(0x800 + thread * 0x200 + 0x20 + (index + k) % CommandEntries * 0x20),
+                            sizeof(queued.command));
+                        const uint32_t kind = queued.command[0] & 0xFF, address = queued.command[1];
+                        const uint32_t size = kind == 0x01 ? queued.command[2] : kind == 0x00 ? queued.command[3] : 0;
+                        // Not a copy out of VRAM: an earlier command may still be drawing what it reads.
+                        const bool vram = address >= VramBase && address < VramBase + VramSize;
+                        if (size != 0 && size <= 0x4000000 && uint64_t(address) + size <= 0x100000000ull && !vram)
+                            queued.data.assign(m_kernel.Base() + address, m_kernel.Base() + address + size);
+                        m_queue.push_back(std::move(queued));
+                    }
+                    m_copied[thread] = std::max(m_copied[thread], count);
+                }
             }
 
             void Work()
             {
                 for (;;)
                 {
+                    Queued queued;
                     {
                         std::unique_lock lock(m_lock);
-                        m_work.wait(lock, [&] { return m_pending; });
-                        m_pending = false;
+                        m_work.wait(lock, [&] { return !m_queue.empty(); });
+                        queued = std::move(m_queue.front());
+                        m_queue.pop_front();
                     }
-                    RunCommands();
+                    Run(queued.command, queued.data);
+                    std::lock_guard lock(m_lock);
+                    if (queued.thread >= m_copied.size() || m_memory->address == 0)
+                        continue;
+                    m_copied[queued.thread]--;
+                    auto* header = reinterpret_cast<uint32_t*>(At(0x800 + queued.thread * 0x200));
+                    uint32_t seen = __atomic_load_n(header, __ATOMIC_ACQUIRE), next;
+                    do
+                        next = (seen & ~0xFFFFu) | ((seen & 0xFF) + 1) % CommandEntries |
+                               (((seen >> 8 & 0xFF) - 1) & 0xFF) << 8;
+                    while (
+                        !__atomic_compare_exchange_n(header, &seen, next, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE));
+                    // The program asks again only for a queue it finds empty: what it added since waits here.
+                    Copy();
                 }
             }
 
-            void RunCommands()
-            {
-                for (uint32_t thread = 0;; thread++)
-                {
-                    {
-                        std::lock_guard lock(m_lock);
-                        if (thread >= m_threads.size() || m_memory->address == 0)
-                            return;
-                    }
-                    auto* header = reinterpret_cast<uint32_t*>(At(0x800 + thread * 0x200));
-                    for (;;)
-                    {
-                        uint32_t seen = __atomic_load_n(header, __ATOMIC_ACQUIRE);
-                        const uint32_t index = seen & 0xFF, count = seen >> 8 & 0xFF;
-                        if (count == 0)
-                            break;
-                        uint32_t command[8];
-                        memcpy(command, At(0x800 + thread * 0x200 + 0x20 + index * 0x20), sizeof(command));
-                        Run(command);
-                        uint32_t next;
-                        do
-                            next = (seen & ~0xFFFFu) | ((seen & 0xFF) + 1) % CommandEntries |
-                                   (((seen >> 8 & 0xFF) - 1) & 0xFF) << 8;
-                        while (!__atomic_compare_exchange_n(
-                            header, &seen, next, false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE));
-                    }
-                }
-            }
-
-            void Run(const uint32_t* command)
+            void Run(const uint32_t* command, const std::vector<uint8_t>& data)
             {
                 GpuEngines* gpu = m_host.gpu;
                 switch (command[0] & 0xFF)
                 {
                 case 0x00: // RequestDma(source, destination, size)
-                    memmove(m_kernel.Base() + command[2], m_kernel.Base() + command[1], command[3]);
+                    if (data.empty())
+                        memmove(m_kernel.Base() + command[2], m_kernel.Base() + command[1], command[3]);
+                    else
+                        memcpy(m_kernel.Base() + command[2], data.data(), data.size());
                     Post(Dma);
                     break;
                 case 0x01: // ProcessCommandList(address, size, flags)
                     if (gpu)
-                        gpu->RunCommandList(PhysicalOf(command[1]), command[2]);
+                        gpu->RunCommandList(PhysicalOf(command[1]), command[2], data.empty() ? nullptr : data.data());
                     Post(P3d);
                     break;
                 case 0x02: // MemoryFill(start, value, end) twice, then both controls

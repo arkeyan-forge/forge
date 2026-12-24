@@ -8,6 +8,7 @@
 #include "platform/platform.h"
 #include "services.h"
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstring>
 #include <deque>
@@ -56,6 +57,28 @@ namespace
     {
         return arm::Load<uint32_t>(base, ctx.tls + 0x80 + 4 * i);
     }
+
+    // GPU engines that read a command list only once the test lets them, after the program wrote over it.
+    struct HeldEngines : ctr::GpuEngines
+    {
+        uint8_t* base = nullptr;
+        std::atomic<bool> release{ false }, done{ false };
+        std::atomic<int> runs{ 0 };
+        std::vector<uint8_t> seen;
+        void RunCommandList(uint32_t address, uint32_t size, const uint8_t* data) override
+        {
+            while (!release)
+                std::this_thread::yield();
+            const uint8_t* from = data ? data : base + ctr::VirtualOf(address);
+            if (runs == 0)
+                seen.assign(from, from + size);
+            done = true;
+            runs++;
+        }
+        void MemoryFill(uint32_t, uint32_t, uint32_t, uint32_t) override {}
+        void DisplayTransfer(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) override {}
+        void TextureCopy(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) override {}
+    };
 
     // A portal that answers a read of one block with 16 bytes of the block's number.
     class BlockPortal : public PortalBackend
@@ -253,6 +276,38 @@ int main()
     Request(kernel, ctx, base, ir, { 0x00100042, 0x100, 0x100 << 4 | 0xC, HeapBase + 0x500 });
     Expect(answer[0] == 'Q' && answer[2] == 7 && Reply(base, ctx, 3) == 0, "the answer next");
     host.portal = nullptr;
+
+    // gsp::Gpu: a command list runs as it was when queued, though the program writes its next one there at once.
+    HeldEngines engines;
+    engines.base = base;
+    host.gpu = &engines;
+    const uint32_t gsp = open("gsp::Gpu");
+    Call(kernel, ctx, 0x17, { 0, uint32_t(ResetType::OneShot) });
+    Request(kernel, ctx, base, gsp, { 0x00130042, 1, 0, ctx.r[1] });
+    constexpr uint32_t Shared = SharedBase + 0x200000;
+    Expect(Call(kernel, ctx, 0x1F, { Reply(base, ctx, 4), Shared, 3, 3 }) == Success, "gsp::Gpu's shared memory");
+    arm::Store<uint32_t>(base, LinearBase + 0x100, 0x11111111);
+    arm::Store<uint32_t>(base, LinearBase + 0x104, 0x22222222);
+    const uint32_t list[8] = { 0x01, LinearBase + 0x100, 8 };
+    for (uint32_t i = 0; i < 8; i++)
+        arm::Store<uint32_t>(base, Shared + 0x820 + i * 4, list[i]);
+    arm::Store<uint32_t>(base, Shared + 0x800, 1 << 8);
+    Expect(Request(kernel, ctx, base, gsp, { 0x000C0000 }) == Success, "TriggerCmdReqQueue");
+    arm::Store<uint32_t>(base, LinearBase + 0x100, 0x33333333);
+    // The next command, queued while the GPU is busy, without asking again: the GPU service takes it by itself.
+    for (uint32_t i = 0; i < 8; i++)
+        arm::Store<uint32_t>(base, Shared + 0x840 + i * 4, list[i]);
+    arm::Store<uint32_t>(base, Shared + 0x800, 2 << 8);
+    engines.release = true;
+    for (int i = 0; i < 2000 && !engines.done; i++)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    Expect(engines.done && engines.seen.size() == 8 && engines.seen[0] == 0x11 && engines.seen[4] == 0x22,
+        "the command list as it was queued");
+    for (int i = 0; i < 2000 && arm::Load<uint32_t>(base, Shared + 0x800) >> 8 & 0xFF; i++)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    Expect((arm::Load<uint32_t>(base, Shared + 0x800) >> 8 & 0xFF) == 0 && engines.runs == 2,
+        "the queue emptied, the command queued later run too");
+    host.gpu = nullptr;
 
     // The rest.
     Call(kernel, ctx, 0x28, {});

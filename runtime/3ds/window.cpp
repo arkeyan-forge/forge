@@ -1,6 +1,7 @@
 // The 3DS host's window (window.h). ARKEYAN_DUMP_FRAME=f<N> (or e<N>, every Nth) saves both screens of that frame as
 // <ARKEYAN_DUMP_PREFIX>frame-<N>.bmp. ARKEYAN_3DS_PRESS=<frame>=<what>;... holds a button (A, B, X, Y, L, R, START,
-// SELECT, UP, DOWN, LEFT, RIGHT) or a finger on the bottom screen (t<x>,<y>) for 8 frames from that frame.
+// SELECT, UP, DOWN, LEFT, RIGHT), a finger on the bottom screen (t<x>,<y>) or the circle pad (c<x>,<y>, -156 to 156, up
+// positive) for 8 frames from that frame.
 #include "window.h"
 #include "host/env.h"
 #include "host/local_portal.h"
@@ -115,6 +116,8 @@ namespace ctr
             uint64_t frame = 0;
             uint32_t buttons = 0;
             int touchX = -1, touchY = -1;
+            bool circle = false;
+            int circleX = 0, circleY = 0;
         };
 
         std::vector<Press> ScriptedPresses()
@@ -135,6 +138,8 @@ namespace ctr
                 const std::string what(end + 1, strcspn(end + 1, ";"));
                 if (what.size() > 1 && what[0] == 't')
                     sscanf(what.c_str() + 1, "%d,%d", &press.touchX, &press.touchY);
+                if (what.size() > 1 && what[0] == 'c')
+                    press.circle = sscanf(what.c_str() + 1, "%d,%d", &press.circleX, &press.circleY) == 2;
                 for (const auto& [name, button] : Names)
                     if (what == name)
                         press.buttons = button;
@@ -181,10 +186,10 @@ namespace ctr
           })
     {}
 
-    void PicaEngines::RunCommandList(uint32_t address, uint32_t size)
+    void PicaEngines::RunCommandList(uint32_t address, uint32_t size, const uint8_t* data)
     {
         std::lock_guard lock(m_lock);
-        m_gpu.RunCommandList(address, size);
+        m_gpu.RunCommandList(address, size, data);
     }
 
     void PicaEngines::MemoryFill(uint32_t start, uint32_t end, uint32_t value, uint32_t control)
@@ -270,6 +275,11 @@ namespace ctr
                         host.touchX = uint32_t(press.touchX);
                         host.touchY = uint32_t(press.touchY);
                         host.touching = true;
+                    }
+                    if (press.circle)
+                    {
+                        host.circleX = std::clamp(press.circleX, -156, 156);
+                        host.circleY = std::clamp(press.circleY, -156, 156);
                     }
                 }
             next += std::chrono::microseconds(16715); // the LCDs' 59.83 Hz

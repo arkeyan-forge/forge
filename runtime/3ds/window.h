@@ -13,7 +13,7 @@ namespace ctr
     {
     public:
         explicit PicaEngines(uint8_t* base);
-        void RunCommandList(uint32_t address, uint32_t size) override;
+        void RunCommandList(uint32_t address, uint32_t size, const uint8_t* data) override;
         void MemoryFill(uint32_t start, uint32_t end, uint32_t value, uint32_t control) override;
         void DisplayTransfer(
             uint32_t input, uint32_t output, uint32_t inputSize, uint32_t outputSize, uint32_t flags) override;
