@@ -254,6 +254,23 @@ int main()
     Expect(Request(kernel, ctx, base, apt, { 0x000D0080, 0x300, 0x1000 }) == Success && Reply(base, ctx, 3) == 1,
         "the wake-up parameter");
     Expect(Request(kernel, ctx, base, apt, { 0x000D0080, 0x300, 0x1000 }) != Success, "only once");
+    // A library applet (the error display): its response to the program's request, then its exit with the buffer.
+    Request(kernel, ctx, base, apt, { 0x00180040, 0x406 });
+    Expect(Request(kernel, ctx, base, apt, { 0x00090040, 0x406 }) == Success && Reply(base, ctx, 2) == 1,
+        "the library applet is registered once prepared");
+    Request(kernel, ctx, base, apt, { 0x000C0104, 0x300, 0x406, 2, 0, 0, 0, 2, 0 });
+    Expect(Call(kernel, ctx, 0x24, { parameter, 0, 0, 0 }) == Success &&
+               Request(kernel, ctx, base, apt, { 0x000D0080, 0x300, 0x1000 }) == Success &&
+               Reply(base, ctx, 2) == 0x406 && Reply(base, ctx, 3) == 3,
+        "the library applet's response");
+    arm::Store<uint32_t>(base, HeapBase + 0x600, 0x201);
+    Request(kernel, ctx, base, apt, { 0x001E0084, 0x406, 4, 0, 0, 4 << 14 | 2, HeapBase + 0x600 });
+    arm::Store<uint32_t>(base, ctx.tls + 0x184, HeapBase + 0x700);
+    Expect(Call(kernel, ctx, 0x24, { parameter, 0, 0, 0 }) == Success &&
+               Request(kernel, ctx, base, apt, { 0x000D0080, 0x300, 0x1000 }) == Success &&
+               Reply(base, ctx, 2) == 0x406 && Reply(base, ctx, 3) == 10 && Reply(base, ctx, 4) == 4 &&
+               arm::Load<uint32_t>(base, HeapBase + 0x700) == 0x201,
+        "the library applet closes at once, its buffer given back");
     Request(kernel, ctx, base, cfg, { 0x00010082, 1, 0x000A0002, 0, HeapBase + 0x300 });
     Expect(arm::Load<uint8_t>(base, HeapBase + 0x300) == 1, "the language: English");
     Expect(Request(kernel, ctx, base, cfg, { 0x00020000 }) == Success && Reply(base, ctx, 2) == 2, "the region");

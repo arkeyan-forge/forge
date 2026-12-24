@@ -16,7 +16,7 @@ first of each command is logged.
 | Service | File | Answered |
 |---|---|---|
 | `srv:` | `services.cpp` | registration, `GetServiceHandle`, the notification semaphore |
-| `APT:U` (`:A`, `:S`) | `apt.cpp` | the lock, the notification and resume events, the start parameter; no HOME menu, no applets |
+| `APT:U` (`:A`, `:S`) | `apt.cpp` | the lock, the notification and resume events, the start parameter; no HOME menu; a library applet (the error display Swap Force and Trap Team open after their StreetPass read) answers the program's request and closes as it starts, its buffer given back |
 | `fs:USER` | `fs.cpp` | the RomFS read raw (the program parses it itself), the save data in `<ARKEYAN_SAVE_DIR>/3ds/<program id>/` |
 | `gsp::Gpu` | `gsp.cpp` | the shared memory: the interrupt queues, the command queue (DMA, command lists, fills, transfers to the GPU engines, run by a thread of the host beside the program, as the console's GPU runs beside its CPU; each command, its command list and the memory a DMA reads are copied when the program queues it, since the program writes its next lists there while the slower host GPU still draws: read later, a list mixes two frames), the framebuffers each screen shows; the vertical blanks at 59.83 Hz |
 | `ir:USER` | `ir.cpp` | the wireless portal's link, answered by the host's portal, the reports read through the service or written to the program's shared memory ([portal.md](portal.md)) |
