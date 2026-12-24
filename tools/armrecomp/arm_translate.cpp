@@ -50,37 +50,52 @@ namespace armrecomp
 
     // "add<cond> pc, pc, rX, lsl #2": a switch, over the instructions that start 8 bytes further. GCC compares rX with
     // the last case just before; without that compare, the run of plain branches found there is the table.
+    // "ldr<cond> pc, [pc, rX, lsl #2]" (the ARM compiler) loads the case's address from the words there instead.
     std::vector<uint32_t> Translator::TableTargets(uint32_t pc, uint32_t begin) const
     {
-        const uint32_t index = m_image.Word(pc) & 15;
+        const uint32_t jump = m_image.Word(pc), index = jump & 15;
+        const bool loaded = (jump & 0x0FFFFFF0) == 0x079FF100;
         uint32_t count = 0;
         for (uint32_t at = pc; at > begin && pc - at < 32 && count == 0;)
         {
             at -= 4;
             const uint32_t word = m_image.Word(at);
             if ((word & 0x0FF0F000) == 0x03500000 && (word >> 16 & 15) == index)
-                count = Immediate(word) + 1;
+                count = Immediate(word) + (jump >> 28 == 3 ? 0 : 1); // lo: below the compared value; ls: up to it
         }
-        if (count == 0)
+        if (count == 0 && !loaded)
             while (m_image.IsCode(pc + 8 + count * 4) && m_image.Word(pc + 8 + count * 4) >> 24 == 0xEA)
                 count++;
         std::vector<uint32_t> targets;
-        for (uint32_t i = 0; i < count && m_image.IsCode(pc + 8 + i * 4); i++)
-            targets.push_back(pc + 8 + i * 4);
+        for (uint32_t i = 0; i < count && m_image.Contains(pc + 8 + i * 4, 4); i++)
+        {
+            const uint32_t target = loaded ? m_image.Word(pc + 8 + i * 4) : pc + 8 + i * 4;
+            if (!m_image.IsCode(target))
+                return {};
+            targets.push_back(target);
+        }
         return targets;
     }
 
     uint32_t Translator::LinkedJump(uint32_t pc) const
     {
-        if (!m_image.Contains(pc - 4, 4))
+        if (!m_image.Contains(pc, 4))
             return 0;
-        const uint32_t before = m_image.Word(pc - 4), condition = m_image.Word(pc) & 0xF0000000;
-        if (before == (condition | 0x01A0E00F)) // mov lr, pc
-            return pc + 4;
-        if ((before & 0xFFFFF000) == (condition | 0x028FE000)) // add lr, pc, #n: past words the callee may read
+        const uint32_t condition = m_image.Word(pc) & 0xF0000000;
+        // lr may be set one instruction earlier, an arithmetic one that leaves lr and pc alone between (the ARM
+        // compiler's static constructors: add lr, pc, #4; add r0, r0, r4; mov pc, r0).
+        for (uint32_t at = pc - 4; at + 8 >= pc && m_image.Contains(at, 4); at -= 4)
         {
-            const uint32_t returns = pc + 4 + std::rotr(before & 0xFF, int(before >> 8 & 15) * 2);
-            return returns > pc && m_image.Contains(returns, 4) ? returns : 0;
+            const uint32_t before = m_image.Word(at);
+            if (before == (condition | 0x01A0E00F)) // mov lr, pc
+                return at + 8 == pc + 4 ? pc + 4 : 0;
+            if ((before & 0xFFFFF000) == (condition | 0x028FE000)) // add lr, pc, #n: past words the callee may read
+            {
+                const uint32_t returns = at + 8 + std::rotr(before & 0xFF, int(before >> 8 & 15) * 2);
+                return returns > pc && m_image.Contains(returns, 4) ? returns : 0;
+            }
+            if ((before & 0xFC000000) != 0xE0000000 || (before >> 12 & 15) >= 14)
+                return 0;
         }
         return 0;
     }
@@ -101,7 +116,8 @@ namespace armrecomp
         }
         else if ((word & 0x0FFFFFF0) == 0x012FFF30) // blx rX
             flow.call = true;
-        else if ((word & 0x0FFFFFF0) == 0x008FF100) // add pc, pc, rX, lsl #2
+        else if ((word & 0x0FFFFFF0) == 0x008FF100 || // add pc, pc, rX, lsl #2
+                 ((word & 0x0FFFFFF0) == 0x079FF100 && !TableTargets(pc, begin).empty())) // ldr pc, [pc, rX, lsl #2]
         {
             flow.next = conditional;
             flow.table = true;
@@ -140,7 +156,7 @@ namespace armrecomp
 
     bool Translator::DataAfterCall(uint32_t pc, uint32_t begin) const
     {
-        return !m_image.IsCode(pc) || !Writer::Known(m_image.Word(pc)) || LoadedByPc(pc, begin);
+        return !m_image.IsCode(pc) || !Known(m_image.Word(pc)) || LoadedByPc(pc, begin);
     }
 
     std::vector<uint32_t> Translator::LoadedTableTargets(uint32_t pc) const
@@ -157,7 +173,7 @@ namespace armrecomp
             (got >> 12 & 15) != (got & 15) || (got & 15) != index)
             return targets;
         for (uint32_t at = symbol->first; at < symbol->second; at += 4)
-            if (m_image.IsCode(at) && Writer::Known(m_image.Word(at)) && !LoadedByPc(at, symbol->first))
+            if (m_image.IsCode(at) && Known(m_image.Word(at)) && !LoadedByPc(at, symbol->first))
                 targets.push_back(at);
         return targets;
     }
@@ -242,10 +258,15 @@ namespace armrecomp
     }
 
     // A constant that is no address may still fall in the code, among other constants.
+    bool Translator::Known(uint32_t word) const
+    {
+        return Writer::Known(word) || (m_image.systemCalls && word >> 28 != 15 && (word & 0x0F000000) == 0x0F000000);
+    }
+
     bool Translator::ReadsAsCode(const Function& function) const
     {
-        return std::all_of(function.reached.begin(), function.reached.end(),
-            [this](uint32_t pc) { return Writer::Known(m_image.Word(pc)); });
+        return std::all_of(
+            function.reached.begin(), function.reached.end(), [this](uint32_t pc) { return Known(m_image.Word(pc)); });
     }
 
     bool Translator::FindNoReturn()
@@ -332,6 +353,10 @@ namespace armrecomp
             auto next = starts.upper_bound(begin);
             return next == starts.end() ? end : std::min(end, *next);
         };
+
+        for (const uint32_t guess : m_image.guesses)
+            if (!starts.contains(guess) && ReadsAsCode(Scan(guess, endOf(guess))))
+                starts.insert(guess);
 
         // A new start cuts the function it is in: both are read again, until nothing new turns up.
         std::set<uint32_t> work = starts;

@@ -42,6 +42,9 @@ namespace armrecomp
         std::map<uint32_t, std::string> linked; // the functions of earlier libraries it may call
         uint32_t codeBase = 0, codeEnd = 0; // the imported functions, then the image up to its last instruction
         uint32_t end = 0; // after the imported objects
+        // Words that may be the address of a function (a program without relocations): a start when it reads as code.
+        std::set<uint32_t> guesses;
+        bool systemCalls = false; // svc goes to the host's kernel (a console's), not Linux's cacheflush
 
         bool IsCode(uint32_t address) const;
         bool InsideSymbolOf(

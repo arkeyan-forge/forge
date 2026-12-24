@@ -74,6 +74,7 @@ namespace armrecomp
         std::vector<uint32_t> LoadedTableTargets(uint32_t pc) const;
         void FindPointers(const Function& function, std::set<uint32_t>& found) const;
         bool ReadsAsCode(const Function& function) const;
+        bool Known(uint32_t word) const; // Writer::Known, and svc when the image's system calls go to the host
 
         const Image& m_image;
         std::map<uint32_t, Function> m_functions;

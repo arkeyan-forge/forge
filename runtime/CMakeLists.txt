@@ -1260,6 +1260,12 @@ add_executable(ArkeyanRvzTest disc/rvz_test.cpp)
 target_include_directories(ArkeyanRvzTest PRIVATE .)
 target_link_libraries(ArkeyanRvzTest PRIVATE ArkeyanHostFiles)
 
+# The 3DS reader on synthetic NCCH, NCSD and CIA files, encrypted and damaged ones too: ./ArkeyanCtrTest [scratch dir];
+# with --disc <file> [--code <out>] [--exheader <out>], what a real decrypted dump holds.
+add_executable(ArkeyanCtrTest disc/ctr_test.cpp)
+target_include_directories(ArkeyanCtrTest PRIVATE .)
+target_link_libraries(ArkeyanCtrTest PRIVATE ArkeyanHostFiles)
+
 # The portable game's pack and the game's reader of it (synthetic files, scratch folders only): ./ArkeyanPortablePackTest <scratch dir>
 add_executable(ArkeyanPortablePackTest host/collection/portable_pack_test.cpp)
 target_include_directories(ArkeyanPortablePackTest PRIVATE .)
