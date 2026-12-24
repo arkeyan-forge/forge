@@ -348,7 +348,7 @@ arkeyan_android_game(ArkeyanLostIslands lostislands)
 arkeyan_android_game(ArkeyanCloudPatrol cloudpatrol)
 
 # The 3DS host (docs/runtime/3ds/): a 3DS game's program, translated by tools/armrecomp --3ds, run on the host's kernel.
-set(ARKEYAN_3DS_HOST_SOURCES runtime/3ds/kernel.cpp runtime/3ds/services.cpp runtime/3ds/apt.cpp runtime/3ds/dsp.cpp runtime/3ds/fs.cpp
+set(ARKEYAN_3DS_HOST_SOURCES runtime/3ds/kernel.cpp runtime/3ds/services.cpp runtime/3ds/apt.cpp runtime/3ds/dsp.cpp runtime/3ds/dsp_mixer.cpp runtime/3ds/fs.cpp
     runtime/3ds/gsp.cpp runtime/3ds/hid.cpp runtime/3ds/system.cpp)
 add_executable(ArkeyanCtrKernelTest runtime/3ds/kernel_test.cpp ${ARKEYAN_3DS_HOST_SOURCES})
 target_include_directories(ArkeyanCtrKernelTest PRIVATE runtime)
@@ -361,6 +361,9 @@ set(ARKEYAN_3DS_PICA_SOURCES runtime/3ds/pica/gpu.cpp runtime/3ds/pica/formats.c
 add_executable(ArkeyanPicaTest runtime/3ds/pica/pica_test.cpp ${ARKEYAN_3DS_PICA_SOURCES})
 arkeyan_add_tests(ArkeyanPicaTest)
 arkeyan_quality(ArkeyanPicaTest)
+add_executable(ArkeyanCtrDspTest runtime/3ds/dsp_mixer_test.cpp runtime/3ds/dsp_mixer.cpp)
+arkeyan_add_tests(ArkeyanCtrDspTest)
+arkeyan_quality(ArkeyanCtrDspTest)
 set(ARKEYAN_3DS_ARM_DIR "" CACHE PATH "ArkeyanArmRecomp --3ds output of a 3DS game (private/3ds/<id>/arm)")
 if(ARKEYAN_3DS_ARM_DIR)
     file(GLOB translated CONFIGURE_DEPENDS ${ARKEYAN_3DS_ARM_DIR}/arm_recomp.*.cpp)
