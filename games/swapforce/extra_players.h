@@ -1,8 +1,10 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // Players 3 and 4 in Swap Force (extra_players.cpp, games/swapforce/docs/players.md): the rules the hooks follow,
 // checked by SFPlayersTest.
@@ -34,6 +36,7 @@ namespace sfplayers
     // comes from (the console's system reserve is free here).
     constexpr uint32_t SoundHeap = 0x33;
     constexpr uint32_t ExtraSoundBytes = 0x380000;
+    constexpr uint32_t ExtraPoolBytes = 32u << 20; // the physical pool grows by this with four players
 
     // The extra player (0: Player 3, 1: Player 4) a spare id belongs to, or -1.
     constexpr int SpareOwner(uint32_t id)
@@ -156,5 +159,32 @@ namespace sfplayers
         if (last != nullptr && d > LeashStop && away(*last) < d)
             return { last->x, last->y, now.z };
         return now;
+    }
+
+    // Rings: Players 3 and 4 get Players 1 and 2's (light blue and red, each a small picture of one colour, the number
+    // is part of the ring's shape), and the renderer gives the draws at their feet that picture repainted green and
+    // yellow (d3d/place_swap.h), as bright as the colour it replaces. RGBA8, R in the low byte.
+    constexpr uint32_t RingPictureSize = 16;
+    constexpr float RingPlaceRadius = 20;
+    inline bool RepaintRing(std::vector<uint32_t>& rgba, uint32_t width, uint32_t height)
+    {
+        if (width > RingPictureSize || height > RingPictureSize || rgba.empty())
+            return false;
+        const uint32_t first = rgba[0];
+        const int r = int(first & 0xFF), g = int((first >> 8) & 0xFF), b = int((first >> 16) & 0xFF);
+        for (uint32_t v : rgba)
+            if (std::abs(int(v & 0xFF) - r) > 8 || std::abs(int((v >> 8) & 0xFF) - g) > 8 ||
+                std::abs(int((v >> 16) & 0xFF) - b) > 8)
+                return false;
+        const bool blue = b > r + 60 && g > r + 40, red = r > 2 * g + 40 && r > 2 * b + 40;
+        if (!blue && !red)
+            return false;
+        const uint32_t peak = uint32_t(blue ? b : r);
+        // Player 2's red is darker than it shows: the yellow is made brighter to show as bright.
+        const uint32_t nr = blue ? peak / 5 : std::min(255u, peak * 8 / 5),
+                       ng = blue ? peak : std::min(255u, peak * 7 / 5), nb = blue ? peak / 4 : 0;
+        for (uint32_t& v : rgba)
+            v = (v & 0xFF000000u) | (nb << 16) | (ng << 8) | nr;
+        return true;
     }
 }

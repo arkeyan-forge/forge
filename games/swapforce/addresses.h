@@ -262,6 +262,9 @@ namespace game
 #define GAME_HOOK_Players_InteractRange sub_82A1A9D0 // (component, f1 radius, f2 margin): a player in range? sets +0x51
 #define GAME_HOOK_Players_InteractCan sub_82A0EA78 // (component): may a player in range use it?
 #define GAME_HOOK_Players_InteractPress sub_82A0EB48 // (component): a player in range pressed the key? +0x28 = player
+// (component): does a hero of Players 1 and 2 hold the component's button (input +0x45C, +12, held bits at +12)? An
+// interaction held or mashed (a chest) goes on while one does.
+#define GAME_HOOK_Players_InteractHeld sub_82A154C8
 #define GAME_HOOK_Players_StoreHandle sub_82992880 // (sys, &handle, slot): sys +0x94 + 4 * slot, -1 the first free
 // Calls of the portal screen (CMagicMoment) that pass its player on (extra_players.cpp's ScreenCode).
 #define GAME_HOOK_Screen_Call1 sub_829A10C0 // (sys, player, ...)
@@ -304,8 +307,16 @@ namespace game
 #define GAME_HOOK_Players_HalfUnload sub_82AA1390 // (?, id, name, ?): unloads ids 0x46..0x49 only
 #define GAME_HOOK_Players_HeroHeapCheck sub_82B0AB40 // r3: an id checked by range
 #define GAME_HOOK_Players_HeroHeapCheck2 sub_82A8CF20 // r3: an id checked by range
+// (pool): the heap id of a memory pool; the player tests below check it against the players' heaps (0x42..0x4B)
+#define GAME_HOOK_Players_HeapIdOfPool sub_82B0CF70
+// (system): shows the players' rings, in co-op only when heroes 0 and 1 look alike or flag 0x40 of +1124 asks
+#define GAME_HOOK_Players_Rings sub_829B7158
+// (system, hero, used[4]): a hero's ring, Player 2's (Player2RingEffect) for player 1, Player 1's for any other
+#define GAME_HOOK_Players_RingOf sub_82992D20
 #define GAME_HOOK_Players_FindAsset sub_82B18998 // (?, key "<heap id>:<name>")
 #define GAME_HOOK_Players_PoolSizes sub_82B0AA30 // sets the memory pools' sizes (MP_SOUND, the main pool...)
+// (this, bytes): the physical pool (pool 10, 247 MB) the game makes at boot, from XPhysicalAlloc(bytes, write-combined)
+#define GAME_HOOK_Players_PhysicalPool sub_82426790
 #define GAME_HOOK_Players_MakeHeap sub_82B0E408 // (desc {id, bytes, ...}): makes and names a heap (0x43: MP_HERO1)
 #define GAME_HOOK_Players_HeroHeap sub_82B0D330 // (player): the player's hero heap id, 0x42 or 0x43
 #define GAME_HOOK_Players_PadOfSeat sub_82B068C8 // (seats, seat): the controller of seat 0 or 1, else -1
@@ -319,6 +330,12 @@ namespace game
     constexpr uint32_t PlayersSeatPads = 0x832B1CC0; // seat 0's pad, seat 1's pad, then each pad's seat (-1: none)
     constexpr uint32_t PlayersGameState = 0x83132108; // *(+16): the stats; *(stats +16): per-player blocks [4]
     constexpr uint32_t PlayersHeroBufferSize = 0x830E7C14; // the hero slot's buffer size
+    // Return addresses of the player tests on a heap id (Players_HeapIdOfPool).
+    inline constexpr uint32_t PlayersHeapTestReturns[] = {
+        0x829973F0, // a component only players' heroes get
+        0x82A1CC38, // a hero's behaviour handlers: _playerOnly ones (ground detection, take-hit logic) need a player
+        0x82C4CF3C, // a native the game's scripts call
+    };
     constexpr uint32_t PoolMainBytes = 0x831258B0; // the pool every heap comes from, 170 MB
     constexpr uint32_t PlayersHalfBufferSizes = 0x832B2D38; // two pairs of half buffer sizes (B 0/1, A 0/1)
     constexpr uint32_t PlayersEmptyName = 0x822340F8; // ""

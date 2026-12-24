@@ -7,6 +7,7 @@
 // and 3 from here. At a level change the game drops its players' heroes as player 1 does; at the next level's start
 // they spawn again. Lifting the figure drops the player.
 #include "extra_players.h"
+#include "d3d/place_swap.h"
 #include "host/collection/catalogue.h"
 #include "host/collection/collection.h"
 #include "addresses.h"
@@ -851,6 +852,7 @@ namespace
 
     // Once a frame: a controller's A joins, B or the wait's end cancels a join without a figure, a claimed figure
     // spawns.
+    void RingPlaces();
     void Step(PPCContext& ctx)
     {
         // The loading screen's render thread polls the controllers too, but lacks the game's per-thread context
@@ -970,6 +972,7 @@ namespace
             else if (now - x.downAt > sfplayers::DownFor && idle)
                 AskAgain(ctx, e);
         }
+        RingPlaces();
         if (inLevel && idle && story)
         {
             CheckLanding(ctx, now);
@@ -1283,6 +1286,35 @@ namespace
         }
     }
 
+    // The flags (+0x51, a byte per hero) each pair got at a component's last range check, 0 when out of range.
+    struct PairFlags
+    {
+        uint32_t component = 0;
+        uint16_t flags[2] = {};
+    };
+    std::array<PairFlags, 64> g_pairFlags{};
+    size_t g_pairFlagsNext = 0;
+    void NoteFlags(uint32_t component, uint16_t ones, uint16_t extras)
+    {
+        std::lock_guard lock(g_pairMutex);
+        auto it = std::find_if(
+            g_pairFlags.begin(), g_pairFlags.end(), [&](const PairFlags& p) { return p.component == component; });
+        if (it == g_pairFlags.end())
+        {
+            it = g_pairFlags.begin() + g_pairFlagsNext;
+            g_pairFlagsNext = (g_pairFlagsNext + 1) % g_pairFlags.size();
+        }
+        *it = { component, { ones, extras } };
+    }
+    uint16_t FlagsOf(uint32_t component, bool other)
+    {
+        std::lock_guard lock(g_pairMutex);
+        for (const PairFlags& p : g_pairFlags)
+            if (p.component == component)
+                return p.flags[other ? 1 : 0];
+        return 0;
+    }
+
     bool AnyExtraHero()
     {
         for (const Extra& x : g_extra)
@@ -1297,6 +1329,27 @@ namespace
         g_otherPair = other;
         original(ctx, base);
         g_otherPair = false;
+    }
+
+    // A check of a component (r3) by the pair its range check chose, then, when that fails, by the other pair in range
+    // with the flags it got: an elemental gate refuses Players 1 and 2 near it but takes Player 3 of its element.
+    template <typename Original>
+    void EitherPair(PPCContext& ctx, uint8_t* base, Original original)
+    {
+        const uint32_t component = ctx.r3.u32;
+        const bool other = OtherPair(component);
+        const PPCContext in = ctx;
+        WithPair(ctx, base, other, original);
+        const uint16_t alt = ctx.r3.u8 == 0 && sfplayers::FourPlayers() ? FlagsOf(component, !other) : 0;
+        if (alt == 0)
+            return;
+        const uint16_t kept = g_memory.Read<uint16_t>(component + 0x51);
+        g_memory.Write<uint16_t>(component + 0x51, alt);
+        PPCContext again = in;
+        WithPair(again, base, !other, original);
+        g_memory.Write<uint16_t>(component + 0x51, kept);
+        if (again.r3.u8 != 0)
+            ctx = again;
     }
 }
 
@@ -1363,28 +1416,58 @@ PPC_FUNC(GAME_HOOK(Players_InteractRange))
     const uint32_t component = ctx.r3.u32;
     const PPCContext in = ctx;
     GAME_IMP(Players_InteractRange)(ctx, base);
-    bool other = false;
-    if (ctx.r3.u8 == 0 && sfplayers::FourPlayers() && AnyExtraHero())
+    if (!sfplayers::FourPlayers() || !AnyExtraHero())
+    {
+        NoteOtherPair(component, false);
+        return;
+    }
+    const bool ones = ctx.r3.u8 != 0;
+    const uint16_t onesFlags = ones ? g_memory.Read<uint16_t>(component + 0x51) : 0;
+    const float onesNear = F(component + 48); // the nearest hero's distance, squared
+    PPCContext t = in;
+    WithPair(t, base, true, GAME_IMP(Players_InteractRange));
+    const bool extras = t.r3.u8 != 0;
+    const uint16_t extrasFlags = extras ? g_memory.Read<uint16_t>(component + 0x51) : 0;
+    const bool other = extras && (!ones || F(component + 48) < onesNear);
+    if (other)
+        ctx = t;
+    else
     {
         ctx = in;
-        WithPair(ctx, base, true, GAME_IMP(Players_InteractRange));
-        other = ctx.r3.u8 != 0;
-        if (!other)
-        {
-            ctx = in;
-            GAME_IMP(Players_InteractRange)(ctx, base); // Players 1 and 2's flags and nearest hero back
-        }
+        GAME_IMP(Players_InteractRange)(ctx, base); // Players 1 and 2's flags and nearest hero back
     }
     NoteOtherPair(component, other);
+    NoteFlags(component, onesFlags, extrasFlags);
 }
 
 PPC_FUNC_IMPL(GAME_IMP(Players_InteractCan));
-PPC_FUNC(GAME_HOOK(Players_InteractCan)) { WithPair(ctx, base, OtherPair(ctx.r3.u32), GAME_IMP(Players_InteractCan)); }
+PPC_FUNC(GAME_HOOK(Players_InteractCan)) { EitherPair(ctx, base, GAME_IMP(Players_InteractCan)); }
 
 PPC_FUNC_IMPL(GAME_IMP(Players_InteractPress));
-PPC_FUNC(GAME_HOOK(Players_InteractPress))
+PPC_FUNC(GAME_HOOK(Players_InteractPress)) { EitherPair(ctx, base, GAME_IMP(Players_InteractPress)); }
+
+// An interaction held or mashed checks Players 1 and 2's held buttons only: Players 3 and 4's count too, by the same
+// test (the button's bit, or the left shoulder's for button 7).
+PPC_FUNC_IMPL(GAME_IMP(Players_InteractHeld));
+PPC_FUNC(GAME_HOOK(Players_InteractHeld))
 {
-    WithPair(ctx, base, OtherPair(ctx.r3.u32), GAME_IMP(Players_InteractPress));
+    const uint32_t component = ctx.r3.u32;
+    GAME_IMP(Players_InteractHeld)(ctx, base);
+    if (ctx.r3.u8 != 0 || !sfplayers::FourPlayers())
+        return;
+    const uint32_t button = W(W(component + 12) + 84);
+    for (const Extra& x : g_extra)
+    {
+        if (x.hero == 0 || W(x.hero + 0x10C) != x.handle)
+            continue;
+        const uint32_t input = W(x.hero + 0x45C), state = input != 0 ? W(input + 12) : 0;
+        const uint32_t held = state != 0 ? W(state + 12) : 0;
+        if ((held & (1u << (button & 31))) != 0 || ((held & 0x800) != 0 && button == 7))
+        {
+            ctx.r3.u64 = 1;
+            return;
+        }
+    }
 }
 
 // The spawn stores a hero's handle by slot: Players 3 and 4's are kept here.
@@ -1708,6 +1791,22 @@ PPC_FUNC(GAME_HOOK(Players_HeroHeapCheck2))
         ctx.r3.u64 = SlotIdOf(ctx.r3.u32);
     GAME_IMP(Players_HeroHeapCheck2)(ctx, base);
 }
+// Players 3 and 4's heroes live in heaps of their own: the game's player tests are given Player 2's heap ids instead.
+PPC_FUNC_IMPL(GAME_IMP(Players_HeapIdOfPool));
+PPC_FUNC(GAME_HOOK(Players_HeapIdOfPool))
+{
+    const uint32_t lr = uint32_t(ctx.lr);
+    GAME_IMP(Players_HeapIdOfPool)(ctx, base);
+    if (!sfplayers::FourPlayers() ||
+        std::find(std::begin(game::PlayersHeapTestReturns), std::end(game::PlayersHeapTestReturns), lr) ==
+            std::end(game::PlayersHeapTestReturns))
+        return;
+    const uint32_t id = ctx.r3.u32;
+    if (id == HeroHeaps[0] || id == HeroHeaps[1])
+        ctx.r3.u64 = PlayerTwoHeroHeap;
+    else if (SpareOwner(id) >= 0)
+        ctx.r3.u64 = SlotIdOf(id);
+}
 // An asset missed under a slot id is tried again in the extra players' heaps.
 PPC_FUNC_IMPL(GAME_IMP(Players_FindAsset));
 PPC_FUNC(GAME_HOOK(Players_FindAsset))
@@ -1749,6 +1848,16 @@ PPC_FUNC(GAME_HOOK(Players_PoolSizes))
     if (!sfplayers::FourPlayers())
         return;
     g_memory.Write<uint32_t>(game::PoolMainBytes, W(game::PoolMainBytes) + ExtraSoundBytes);
+}
+
+// Players 3 and 4's figures load into the physical pool too: four swappers and a fifth figure ran it out (the green
+// out-of-memory screen). With four players it is made larger, from the console's memory the game leaves unused.
+PPC_FUNC_IMPL(GAME_IMP(Players_PhysicalPool));
+PPC_FUNC(GAME_HOOK(Players_PhysicalPool))
+{
+    if (sfplayers::FourPlayers())
+        ctx.r4.u64 = ctx.r4.u32 + ExtraPoolBytes;
+    GAME_IMP(Players_PhysicalPool)(ctx, base);
 }
 
 PPC_FUNC_IMPL(GAME_IMP(Players_MakeHeap));
@@ -1901,5 +2010,62 @@ PPC_FUNC(GAME_HOOK(Players_CameraCentre))
     {
         SetF(avg + 4 * i, sum[i] / float(n));
         SetF(keep.r3.u32 + 4 * i, sum[i] / float(n) / float(n));
+    }
+}
+
+// Rings for Players 3 and 4: on while either plays (the game shows them in co-op only for heroes alike), Player 3's
+// from Player 1's ring and Player 4's from Player 2's.
+PPC_FUNC_IMPL(GAME_IMP(Players_Rings));
+PPC_FUNC(GAME_HOOK(Players_Rings))
+{
+    constexpr uint32_t RingFlags = 1124, RingsWanted = 0x40;
+    const uint32_t system = ctx.r3.u32;
+    const uint8_t flags = g_memory.Read<uint8_t>(system + RingFlags);
+    const bool force = sfplayers::FourPlayers() && (Playing(0) || Playing(1));
+    if (force)
+        g_memory.Write<uint8_t>(system + RingFlags, flags | RingsWanted);
+    GAME_IMP(Players_Rings)(ctx, base);
+    if (force)
+        g_memory.Write<uint8_t>(system + RingFlags, flags);
+}
+PPC_FUNC_IMPL(GAME_IMP(Players_RingOf));
+PPC_FUNC(GAME_HOOK(Players_RingOf))
+{
+    const uint32_t hero = ctx.r4.u32;
+    const bool four =
+        sfplayers::FourPlayers() && hero != 0 && hero == g_extra[1].hero && W(hero + 0x10C) == g_extra[1].handle;
+    if (four)
+        g_memory.Write<uint32_t>(hero + 1032, 1);
+    GAME_IMP(Players_RingOf)(ctx, base);
+    if (four)
+        g_memory.Write<uint32_t>(hero + 1032, 3);
+}
+
+namespace
+{
+    // The places of Players 3 and 4's rings, for the renderer's repainted copy of the ring's picture.
+    void RingPlaces()
+    {
+        static bool ruled = false;
+        if (!ruled)
+        {
+            // The ring's draws hold their place in vertex shader constant 4.
+            d3d::placeswap::SetRule({ .positionConstant = 4,
+                .radius = sfplayers::RingPlaceRadius,
+                .maxSize = sfplayers::RingPictureSize,
+                .repaint = sfplayers::RepaintRing });
+            ruled = true;
+        }
+        float places[2][3];
+        uint32_t count = 0;
+        for (const Extra& x : g_extra)
+            if (sfplayers::FourPlayers() && x.hero != 0 && W(x.hero + 0x10C) == x.handle)
+            {
+                places[count][0] = F(x.hero + 0x28);
+                places[count][1] = F(x.hero + 0x2C);
+                places[count][2] = F(x.hero + 0x30);
+                count++;
+            }
+        d3d::placeswap::SetPlaces(places, count);
     }
 }

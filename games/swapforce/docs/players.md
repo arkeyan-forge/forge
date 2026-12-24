@@ -48,6 +48,15 @@ only, or tested with a call made by hand.
 - Story mode only: in Battle Mode and the other arena modes, the Swap Zones and the lock puzzles (the game mode's
   flags, `ModeTakesFour`), no one joins and Players 3 and 4 do not spawn; they come back in Story mode [?].
 - The Toy Box gives Players 3 and 4 their seats (the adapter's `LocalPlayers`: 4).
+- A ring at each player's feet while Player 3 or 4 plays: Player 3's green, Player 4's yellow, beside Player 1's blue
+  and Player 2's red [V] (2026-12-24, four Trigger Happy). Player 3's still shows Player 1's number, 1, and Player 4's
+  Player 2's, 2 (see "Not done").
+- Players 3 and 4 jump and land as Players 1 and 2 do [V] (2026-12-24: Player 3 rises and lands with Player 1, no put
+  back after the jump).
+- Four swappers and a fifth figure no longer run out of memory [V] (2026-12-24: a swap of Player 1's figure, then the
+  tutorial's second part and the Turbo Zones loaded).
+- Objects the game gives players only: the tutorial's cannon takes Player 3's presses (RT) with Player 1 400 away [V];
+  a chest mashed by Player 3 or 4 [?] and an elemental gate [?] were not reached by script.
 
 ## How it works
 The game knows two players: its player system (`0x83209B18`) keeps two hero handles (+0x94, +0x98), and most per-player
@@ -90,7 +99,18 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
 - **Memory.** Players 3 and 4's character sounds go to MP_SOUND (heap 0x33, 3.5 MB; Players 1 and 2 have sound heaps of
   their own); three swappers and a figure ran it out (the game's green out-of-memory screen). With four players it is
   made 3.5 MB larger, and so is the main pool it comes from (`sub_82B0AA30` sets its 170 MB): the console's system
-  reserve is free here.
+  reserve is free here. Their figures' art goes to the physical pool (pool 10, 247 MB, made at boot by `sub_82426790`
+  from XPhysicalAlloc): four swappers and a fifth figure ran it out at a level change (19 KB free, a 92 KB block asked).
+  With four players it is made 32 MB larger (`ExtraPoolBytes`); the console's 512 MB of physical memory then peaks at
+  492 MB with four swappers in.
+- **Players' heaps.** Players 3 and 4's heroes live in heaps of their own (0x2C, 0x2D), and the game tells a player's
+  hero by its heap: the heap id of the hero's memory pool (`sub_82B0CF70`) within the players' heaps, 0x42 to 0x4B
+  (three tests, at `0x829973F0`, `0x82A1CC38` and `0x82C4CF3C`, a native the scripts call). Elsewhere a hero is not a
+  player's: its behaviour handlers marked `_playerOnly` are left out when it is made (`sub_82A1C988` passes the test
+  to `sub_82AAEB70`): the ground detection (CDetectGroundHandler, whose air step `sub_82AB5838` ends a fall), the
+  take-hit logic and immunity, the respawn history, a button listener. Without the ground detection a jump never
+  ended: the stuck-falling check (`sub_82A4A828`) lifted the hero 150 and dropped it again. At those three tests only,
+  Players 3 and 4's hero heaps answer as Player 2's (0x43) and their halves' heaps as the slot ids they stand for.
 - **Counters.** The game state holds four per-player counter blocks and fills two; Players 3 and 4 get zeroed blocks of
   their own (0x3E0 bytes) at their spawn.
 - **Figures.** A figure's update (`sub_82AA67B0`) loads its stats and asks for its saves only when its player (+0x618)
@@ -102,9 +122,17 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   both stand for that player.
 - **Interaction.** An interaction component keeps a flag per player at +0x51 (two bytes) set by its range check
   (`sub_82A1A9D0`) from the all-heroes list (`sub_829927E8`, two entries) and read by its use and press checks
-  (`sub_82A0EA78`, `sub_82A0EB48`, which stores the user's player at +0x28). When neither Player 1 nor 2 is in range, the
-  range check runs again with Players 3 and 4's heroes in the list; the component's flags then stand for them and the
-  other checks run with the same pair.
+  (`sub_82A0EA78`, `sub_82A0EB48`, which stores the user's player at +0x28). The range check runs again with Players 3
+  and 4's heroes in the list; the pair whose nearest hero is nearer keeps the component's flags, and the other checks
+  run with that pair. When a check fails for that pair, it runs again with the other pair's flags (a gate that refuses
+  the nearer pair's heroes). An object held or mashed asks whether a hero of Players 1 and 2 holds its button
+  (`sub_82A154C8`, the hero's input +0x45C, held bits at +12 of its +12); Players 3 and 4's held buttons count too.
+- **Rings.** The players' system shows the rings (`sub_829B7158`) in co-op only when heroes 0 and 1 look alike or flag
+  0x40 of its +1124 asks: the flag is set while Player 3 or 4 plays. A hero's ring (`sub_82992D20`) is Player 2's
+  (Player2RingEffect) for player 1 and Player 1's for anyone else: Player 4's is made as player 1's. A ring is a model,
+  its number part of the shape, coloured by a 16x16 picture of one colour (light blue, Player 2's dark red), drawn with
+  its place in vertex shader constant 4. The renderer gives the draws within 20 of Players 3 and 4's places a copy of
+  that picture in green or yellow (`sfplayers::RepaintRing`, `d3d/place_swap.h`, made from the picture in memory).
 - **Experience, gold, food.** The pickups' attract step gives what it took in to every living hero of the all-heroes
   list (the stat change at `0x829819C0`, stat 11); a pickup's effect (`sub_82985028`) gives gold (`sub_829A2B20`,
   stat 13) and healing (`sub_8296D8F0`) to each living hero of the same list. With Player 1's (or else Player 2's)
@@ -137,14 +165,17 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   across, 1000 up or down) [V] (2026-12-23: Player 3 walked off to the left stays on screen, off it without; on the
   tutorial ship the view is the two-player one). Counted at the origin after a spawn, or in the ship's hold, they
   swung the camera away and down.
-- **Leash.** Swap Force draws no ring under Players 1 and 2, so Players 3 and 4 get none either. The camera does not
-  zoom out for them, so Players 3 and 4 are also held near Player 1; not for 2 s after
+- **Leash.** The camera does not zoom out for Players 3 and 4, so they are also held near Player 1; not for 2 s after
   a spawn (the hero is still at the origin) nor while the game holds a hero (+0x478 above 0: cutscenes, some flying
   states).
 
 ## Not done
 - **The camera** aims at all four but does not zoom out for Players 3 and 4; the leash keeps them close.
 - **The link line** joins Players 1 and 2 only.
+- **The rings' numbers**: a ring's number is part of its model (no picture holds it), so Player 3's green ring shows 1
+  and Player 4's yellow one 2.
+- **Elemental gates** were not reached by script: the interaction checks they go through take Players 3 and 4 (the
+  tutorial's cannon), but no gate was tried.
 - **The arrival scene** of Player 3's or 4's portal screen plays on Player 2's hero (held 150 up, then dropped); theirs
   just appears behind Player 1.
 - Not checked: a Skylander knocked out by an enemy (only by hand), the first level past the tutorial's start, carried

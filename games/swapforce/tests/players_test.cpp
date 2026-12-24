@@ -77,6 +77,15 @@ int main()
     Check(!FellThrough(564, 564) && !FellThrough(564, 564 - FallThroughDepth + 10) && FellThrough(564, 64),
         "landed on the floor, or fell through to the hold");
 
+    {
+        std::vector<uint32_t> blue(16 * 16, 0xFFD6BA62u), red(16 * 16, 0xFF000078u), grey(16 * 16, 0xFF808080u);
+        Check(RepaintRing(blue, 16, 16) && blue[0] == 0xFF35D62Au && blue[255] == blue[0], "Player 1's ring: green");
+        Check(RepaintRing(red, 16, 16) && red[0] == 0xFF00A8C0u, "Player 2's ring: yellow");
+        Check(!RepaintRing(grey, 16, 16), "a grey picture is left");
+        std::vector<uint32_t> big(32 * 32, 0xFFD6BA62u), mixed(16 * 16, 0xFFD6BA62u);
+        mixed[7] = 0xFFFFFFFFu;
+        Check(!RepaintRing(big, 32, 32) && !RepaintRing(mixed, 16, 16), "only small pictures of one colour");
+    }
     if (g_failures == 0)
         std::printf("SFPlayersTest: all checks passed\n");
     return g_failures == 0 ? 0 : 1;
