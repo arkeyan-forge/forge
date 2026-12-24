@@ -2845,7 +2845,7 @@ namespace
     void Usage()
     {
         fprintf(stderr,
-            "usage: Arkeyan-Builder --iso <disc image|.xapk|.apk> --out <game dir> [--kit <kit dir>] [--jobs N] "
+            "usage: Arkeyan-Builder --iso <disc image|.xapk|.apk|.3ds> --out <game dir> [--kit <kit dir>] [--jobs N] "
             "[--toolchain <dir>] [--icon-only] [--hd-textures off|2x|auto] [--apk-key <file>]\n"
             "       Arkeyan-Builder --iso <disc image> --menu-music <file.wav> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --iso <disc image> --logo <file.png>|--scenes <list.txt> [--kit <kit dir>]\n"
