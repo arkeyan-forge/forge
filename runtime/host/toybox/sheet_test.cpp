@@ -39,10 +39,10 @@ int main()
     // More: the file's actions, no wheel (it is on the sheet, once); Reset only for a figure that keeps progress.
     const std::vector<Action> more = More({});
     CHECK(std::count(more.begin(), more.end(), Action::Wheel) == 0);
-    CHECK((more ==
-           std::vector<Action>{ Action::Duplicate, Action::BackUp, Action::Restore, Action::Reset, Action::Delete }));
+    CHECK((more == std::vector<Action>{ Action::Move, Action::Duplicate, Action::BackUp, Action::Restore, Action::Reset,
+                       Action::Delete }));
     CHECK((More({ .keepsProgress = false, .wheelPossible = false }) ==
-           std::vector<Action>{ Action::Duplicate, Action::BackUp, Action::Restore, Action::Delete }));
+           std::vector<Action>{ Action::Move, Action::Duplicate, Action::BackUp, Action::Restore, Action::Delete }));
     // A creation crystal's Edit is the creation: its name in the lists stays in More.
     CHECK(More({ .creation = true }).front() == Action::Rename);
     CHECK(std::count(more.begin(), more.end(), Action::Rename) == 0);
