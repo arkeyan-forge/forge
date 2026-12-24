@@ -302,7 +302,7 @@ namespace
         printf(")\n");
         for (int count : perGame)
             CHECK(count > 0);
-        CHECK(catalogue.Games().size() == 9);
+        CHECK(catalogue.Games().size() == 10);
 
         // Battlegrounds knows the characters up to Swap Force's and one magic item, for one player's two Skylanders.
         for (uint16_t type : { 0, 28, 430, 115, 1015, 2015, 3015, 201 })
@@ -324,6 +324,13 @@ namespace
         for (uint16_t type : { 200, 201, 300, 3200, 3400 })
             CHECK(!catalogue.Accepts("lostislands", type));
         CHECK(catalogue.Accepted("lostislands").size() == 153);
+
+        // Cloud Patrol knows the first two games' Skylanders, four Legendaries and the first magic items.
+        for (uint16_t type : { 0, 32, 100, 115, 200, 207, 404, 430 })
+            CHECK(catalogue.Accepts("cloudpatrol", type));
+        for (uint16_t type : { 33, 208, 450, 1000, 3000 })
+            CHECK(!catalogue.Accepts("cloudpatrol", type));
+        CHECK(catalogue.Accepted("cloudpatrol").size() == 61);
 
         // Backward compatibility: later games take the older toys, SSA only its own set.
         CHECK(catalogue.Accepts("ssa", 14) && !catalogue.Accepts("ssa", 100) && catalogue.Accepts("ssa", 514));
@@ -2511,10 +2518,10 @@ namespace
             for (const Figure& figure : List())
                 Delete(figure.path);
         };
-        CHECK(catalogue.Games().size() == 9);
-        // Racing and the phone games play the other games' figures: the three with no pack of their own.
+        CHECK(catalogue.Games().size() == 10);
+        // Racing and the phone games play the other games' figures: the four with no pack of their own.
         CHECK(std::count_if(catalogue.Games().begin(), catalogue.Games().end(),
-                  [](const Game& game) { return game.starter.empty(); }) == 3);
+                  [](const Game& game) { return game.starter.empty(); }) == 4);
         for (const Game& game : catalogue.Games())
         {
             if (game.starter.empty())

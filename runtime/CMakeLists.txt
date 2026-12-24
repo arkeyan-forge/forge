@@ -1042,7 +1042,7 @@ arkeyan_add_tests(ArkeyanOnlineToysTest)
 # The portals of a host without online play (host/local_portal.h): every real one, and the emulated one.
 add_library(ArkeyanLocalPortal STATIC host/portal_session.cpp host/portal_emulated.cpp host/portal_identity.cpp
     host/portal_traffic.cpp host/portal_hid.cpp host/portal_adpcm.cpp host/portal_async.cpp host/portal_usb.cpp
-    host/windows_devices.cpp host/figures/figure_data.cpp)
+    host/windows_devices.cpp host/figures/figure_data.cpp host/portal_toys.cpp)
 target_include_directories(ArkeyanLocalPortal PRIVATE .)
 target_link_libraries(ArkeyanLocalPortal PUBLIC ArkeyanHostFiles PRIVATE SDL3::SDL3-static)
 if(APPLE)

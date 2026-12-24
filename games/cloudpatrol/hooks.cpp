@@ -27,6 +27,7 @@ namespace android::game
     const std::span<const char* const> Languages = GameLanguages;
 
     uint32_t g_activity; // the Java activity, which Unity also takes for its context
+    void AnswerToyLinks(); // toy_link.cpp
 
     // Touches: Unity's Java view hands each one to the engine as a MotionEvent, whose methods read the event taken.
     // Only the UnityMain thread injects, one event at a time.
@@ -84,6 +85,7 @@ namespace android::game
             ReplaceFunction(blocking + 0x1A4D, imp_sigaction);
         // The kit compiling the C#: before libmain starts Unity, which the kit's first pass does not translate.
         monoaot::RunIfAsked();
+        AnswerToyLinks();
         auto text = [](std::string value) {
             return [value](uint32_t, VarArgs&) -> uint64_t { return jni::NewString(value); };
         };

@@ -1,6 +1,6 @@
 # games/cloudpatrol/: Skylanders Cloud Patrol (Android)
 
-> **Purpose:** what is in Cloud Patrol's game folder and how far the port goes · **Status:** current (2026-12-23) · **Tags:** [Android]
+> **Purpose:** what is in Cloud Patrol's game folder and how far the port goes · **Status:** current (2026-12-24) · **Tags:** [Android]
 
 The mobile game, from the player's own Android copy: version code 39758, `armeabi-v7a` libraries. Unlike Battlegrounds
 and Lost Islands it is a **Unity 4.3.3** game: its engine is `libunity.so`, its own code is C# run by `libmono.so`, and
@@ -26,7 +26,10 @@ compilers (llvm-mingw's clang, Xcode's clang, zig) assemble the C# into the same
 An exception the C# catches resumes in the catching method
 ([ArmRecomp](../../docs/tools/toolchain/armrecomp.md#the-generated-code)).
 
-Not done: a whole playthrough, Bedrock's online answers (`BR_INVALID_PARAMETER`), the launcher's card for every
+A figure on the portal or in the Toy Box unlocks its Skylander: the portal library and the toy link are answered on
+the host ([portal.md](../../docs/runtime/android_guest/portal.md#a-unity-game-the-portalcontroller-library)).
+
+Not done: a whole playthrough, Bedrock's other online answers (`BR_INVALID_PARAMETER`), the launcher's card for every
 player (hidden behind a switch until the game plays whole), the Android kit.
 
 ## The C# ahead of time

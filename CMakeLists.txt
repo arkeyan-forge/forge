@@ -287,6 +287,12 @@ add_executable(ArkeyanPadPointerTest runtime/android_guest/pad_pointer_test.cpp)
 arkeyan_add_tests(ArkeyanPadPointerTest)
 add_executable(ArkeyanFingersTest runtime/android_guest/fingers_test.cpp)
 arkeyan_add_tests(ArkeyanFingersTest)
+add_executable(ArkeyanPortalControllerTest runtime/android_guest/portal_controller_test.cpp
+    runtime/android_guest/portal_controller.cpp runtime/host/portal_toys.cpp runtime/host/portal_emulated.cpp
+    runtime/host/portal_identity.cpp runtime/host/figures/figure_data.cpp)
+target_include_directories(ArkeyanPortalControllerTest PRIVATE runtime runtime/android_guest)
+target_link_libraries(ArkeyanPortalControllerTest PRIVATE SDL3::SDL3-static)
+arkeyan_add_tests(ArkeyanPortalControllerTest)
 if(TARGET ArkeyanArmRecompSampleCode)
     set(ARKEYAN_ARM_SAMPLE ${CMAKE_BINARY_DIR}/tools/armrecomp/library)
     add_executable(ArkeyanAndroidGuestTest runtime/android_guest/android_guest_test.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES})
@@ -318,6 +324,7 @@ function(arkeyan_android_game target id)
     set(sources runtime/android_guest/main.cpp runtime/android_guest/window.cpp
         runtime/android_guest/gles.cpp runtime/android_guest/launch.cpp runtime/android_guest/sound.cpp
         runtime/android_guest/overlay.cpp runtime/android_guest/portal.cpp runtime/host/local_portal.cpp
+        runtime/android_guest/portal_controller.cpp runtime/android_guest/portal_controller_library.cpp
         runtime/write_watch.cpp runtime/host/launcher_config.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES}
         games/${id}/hooks.cpp games/battlegrounds/bedrock.cpp games/battlegrounds/offline.cpp)
     # Android: the game's APK loads it as libgame.so, SDL's activity calls its SDL_main (main.cpp).
@@ -327,9 +334,11 @@ function(arkeyan_android_game target id)
     else()
         add_executable(${target} ${sources})
     endif()
-    if(EXISTS ${CMAKE_SOURCE_DIR}/games/${id}/frame_rate.cpp)
-        target_sources(${target} PRIVATE games/${id}/frame_rate.cpp)
-    endif()
+    foreach(part frame_rate toy_link)
+        if(EXISTS ${CMAKE_SOURCE_DIR}/games/${id}/${part}.cpp)
+            target_sources(${target} PRIVATE games/${id}/${part}.cpp)
+        endif()
+    endforeach()
     # The Toy Box, then its offline defaults, in that order. overlay.cpp stands for the Xbox host's renderer.
     target_link_libraries(${target} PRIVATE ${target}Code ArkeyanToybox ArkeyanToyboxHost ArkeyanLocalPortal
         SDL3::SDL3-static)
