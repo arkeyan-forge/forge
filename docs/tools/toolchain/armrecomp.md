@@ -92,7 +92,7 @@ puts its return address with bit 0 set in lr.
 - Thumb is known from a call (`blx #imm`, `bl`), an odd constructor, or an ARM veneer (`add r12, pc, #1; bx r12`); an
   odd address `add rX, pc` makes for anything else is data (a string). A bare odd constant of a program without
   relocations (a 3DS one) is tried last, once the code calls lead to is known, and only in a program known to hold
-  Thumb, when it opens with `push {..., lr}` and neither runs into nor leaves to the ARM code found.
+  Thumb, when it reaches a return (`bx lr`, `pop {..., pc}`) and neither runs into nor leaves to the ARM code found.
 - An Android library's Thumb function is translated when its symbol's code decodes as ARMv6K Thumb; a Thumb-2 one is
   left out as before (a call to it finds no function, unless the host replaces it).
 - Not done: `setend` (little-endian only), computed Thumb jumps (switch tables), Thumb-2.

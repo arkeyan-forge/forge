@@ -617,16 +617,24 @@ namespace armrecomp
                 for (const uint32_t guess : thumbGuesses)
                 {
                     auto holder = m_functions.upper_bound(guess);
-                    // A bare odd constant: only in a program known to hold Thumb code, and only a function that keeps
-                    // lr ("push {..., lr}"), the one shape data rarely has.
-                    if (!hasThumb || !m_image.Contains(guess, 2) ||
-                        (m_image.Word(guess & ~3u) >> (guess & 2) * 8 & 0xFF00) != 0xB500 || starts.contains(guess) ||
+                    // A bare odd constant: only in a program known to hold Thumb code.
+                    if (!hasThumb || starts.contains(guess) ||
                         (holder != m_functions.begin() && !std::prev(holder)->second.reached.empty() &&
                             guess <= std::prev(holder)->second.reached.back()))
                         continue;
                     m_thumb.insert(guess);
+                    // ... and only code that returns ("bx lr", "pop {..., pc}"), which data rarely holds.
+                    auto returns = [&](const Function& function) {
+                        return std::any_of(function.reached.begin(), function.reached.end(), [&](uint32_t pc) {
+                            const ThumbInstruction instruction = ThumbAt(pc);
+                            return (instruction.kind == ThumbInstruction::Exchange && instruction.word == 14 &&
+                                       instruction.target == 0) ||
+                                   (instruction.kind == ThumbInstruction::Common &&
+                                       (instruction.word & 0xFFFF8000) == 0xE8BD8000);
+                        });
+                    };
                     if (const Function function = Scan(guess, endOf(guess));
-                        ReadsAsCode(function) && !OverlapsArm(function))
+                        ReadsAsCode(function) && returns(function) && !OverlapsArm(function))
                         work.insert(guess);
                     else
                         m_thumb.erase(guess);
