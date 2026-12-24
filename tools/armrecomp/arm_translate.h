@@ -79,7 +79,8 @@ namespace armrecomp
         // "mov pc, rX" after "ldr rX, [rX]" from a table the GOT points at: Mono's switch, whose table is filled at
         // load time, its cases anywhere in the function's symbol: each instruction there that is not a constant.
         std::vector<uint32_t> LoadedTableTargets(uint32_t pc) const;
-        void FindPointers(const Function& function, std::set<uint32_t>& found) const;
+        // made: the addresses "add rX, pc, #n" makes, such as an ARM veneer's Thumb target ("add r12, pc, #1; bx r12").
+        void FindPointers(const Function& function, std::set<uint32_t>& found, std::set<uint32_t>& made) const;
         bool ReadsAsCode(const Function& function) const;
         bool OverlapsArm(const Function& function) const;
         bool Known(uint32_t word) const; // Writer::Known, and svc when the image's system calls go to the host

@@ -372,7 +372,7 @@ namespace armrecomp
 
     // Position-independent code makes a local function's address from a constant: its distance to the GOT, or to the
     // instruction that adds pc.
-    void Translator::FindPointers(const Function& function, std::set<uint32_t>& found) const
+    void Translator::FindPointers(const Function& function, std::set<uint32_t>& found, std::set<uint32_t>& made) const
     {
         std::map<uint32_t, uint32_t> constants; // register -> the last constant loaded
         for (const uint32_t pc : function.reached)
@@ -406,7 +406,14 @@ namespace armrecomp
                 const uint32_t target =
                     (word >> 22 & 1) != 0 ? visiblePc - Immediate(word) : visiblePc + Immediate(word);
                 if (m_image.IsCode(target) && (target < function.begin || target > function.reached.back()))
-                    found.insert(target);
+                {
+                    // Odd: a Thumb function only behind a veneer, "bx rX" next; else a pointer to odd data (a string).
+                    if ((target & 1) == 0)
+                        found.insert(target);
+                    else if (!function.thumb && m_image.Contains(pc + 4, 4) &&
+                             m_image.Word(pc + 4) == (0xE12FFF10 | (word >> 12 & 15)))
+                        made.insert(target);
+                }
             }
             else if ((word & 0x0FFF0FF0) == 0x008F0000) // add rX, pc, rY
             {
@@ -522,6 +529,7 @@ namespace armrecomp
     {
         m_functions.clear();
         m_handlers.clear();
+        m_thumb.clear(); // found again each round
         std::set<uint32_t> starts;
         auto addStart = [&](uint32_t address) {
             if ((address & 3) == 2)
@@ -582,8 +590,14 @@ namespace armrecomp
                         }
                     }
                 }
-                std::set<uint32_t> guessed;
-                FindPointers(function, guessed);
+                std::set<uint32_t> guessed, made;
+                FindPointers(function, guessed, made);
+                for (const uint32_t start : made)
+                    if (!function.thumb)
+                    {
+                        m_thumb.insert(start & ~1u);
+                        found.insert(start & ~1u);
+                    }
                 for (const uint32_t start : guessed)
                     if (start & 1)
                         thumbGuesses.insert(start & ~1u);
@@ -598,10 +612,15 @@ namespace armrecomp
                     work.insert(start);
             if (work.empty())
             {
+                const bool hasThumb = std::any_of(
+                    m_functions.begin(), m_functions.end(), [](const auto& entry) { return entry.second.thumb; });
                 for (const uint32_t guess : thumbGuesses)
                 {
                     auto holder = m_functions.upper_bound(guess);
-                    if (starts.contains(guess) || m_thumb.contains(guess) ||
+                    // A bare odd constant: only in a program known to hold Thumb code, and only a function that keeps
+                    // lr ("push {..., lr}"), the one shape data rarely has.
+                    if (!hasThumb || !m_image.Contains(guess, 2) ||
+                        (m_image.Word(guess & ~3u) >> (guess & 2) * 8 & 0xFF00) != 0xB500 || starts.contains(guess) ||
                         (holder != m_functions.begin() && !std::prev(holder)->second.reached.empty() &&
                             guess <= std::prev(holder)->second.reached.back()))
                         continue;

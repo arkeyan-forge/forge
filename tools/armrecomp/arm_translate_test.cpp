@@ -146,6 +146,21 @@ namespace
         }
         Expect(thumb && translator.Problems().empty(), "ARM BLX discovers Thumb without symbols");
 
+        // An ARM veneer to Thumb ("add r12, pc, #1; bx r12"); an odd address made for a string is no Thumb.
+        Image veneer;
+        veneer.base = 0x1000;
+        for (const uint32_t word : { 0xE28FC001u, 0xE12FFF1Cu, 0x46C04770u, 0xE28F0001u, 0xE12FFF1Eu, 0x46C04770u })
+            for (int shift = 0; shift < 32; shift += 8)
+                veneer.bytes.push_back(uint8_t(word >> shift));
+        veneer.code = { { 0x1000, 0x1018 } };
+        veneer.functions[0x1000] = "veneer";
+        veneer.functions[0x100C] = "string";
+        Translator veneers(veneer);
+        veneers.Analyze();
+        Expect(veneers.Functions().contains(0x1008) && veneers.Functions().at(0x1008).thumb &&
+                   !veneers.Functions().contains(0x1014),
+            "a veneer's Thumb target is a function, an odd string address is not");
+
         // "add pc, rA, rB" through a table of distances from the address "sub rA, pc, #n" made; two cases share one.
         Image added;
         added.base = 0x1000;
