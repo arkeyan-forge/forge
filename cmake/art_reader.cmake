@@ -59,9 +59,9 @@ target_include_directories(ArkeyanArtReader PUBLIC ${ARKEYAN_RUNTIME_DIR})
 target_include_directories(ArkeyanArtReader SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb) # a dashboard backdrop is a JPEG
 target_link_libraries(ArkeyanArtReader PUBLIC SDL3::SDL3-static)
 
-# A Wii disc's RVZ image (disc/wii_disc.h), read by vfs.cpp; zstd unpacks its groups.
+# A Wii disc's RVZ image (disc/wii_disc.h), read by vfs.cpp, zstd unpacking its groups; a 3DS game's files (disc/ctr.h).
 set(ARKEYAN_DISC_SOURCES ${ARKEYAN_RUNTIME_DIR}/disc/rvz.cpp ${ARKEYAN_RUNTIME_DIR}/disc/sha1.cpp
-    ${ARKEYAN_RUNTIME_DIR}/disc/wii_disc.cpp)
+    ${ARKEYAN_RUNTIME_DIR}/disc/wii_disc.cpp ${ARKEYAN_RUNTIME_DIR}/disc/ctr.cpp)
 # The disc reader and the host OS layer, built once for the unit tests and Arkeyan-Builder instead of into each target.
 # ArkeyanArtReader is the collection library too: the tests link it rather than compile ARKEYAN_COLLECTION_SOURCES.
 if(WIN32)
