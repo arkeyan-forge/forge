@@ -73,6 +73,12 @@ namespace
             m_answers.push_back(answer);
             return true;
         }
+        void Status(uint8_t counter)
+        {
+            std::vector<uint8_t> status(32, 0);
+            status[0] = 'S', status[1] = 1, status[5] = counter, status[6] = 1;
+            m_answers.push_back(status);
+        }
         size_t Read(uint8_t* report, size_t capacity) override
         {
             if (m_answers.empty())
@@ -235,6 +241,17 @@ int main()
     Expect(answer[0] == 'Q' && answer[1] == 0x21 && answer[2] == 4 && answer[3] == 4 && answer[18] == 4 &&
                answer[19] == 5 && answer[34] == 5,
         "the answer: the request, then block 4 and block 5");
+    // The status the portal sends by itself, many a frame: only the newest waits, not to delay the answers.
+    portal.Status(1);
+    portal.Status(2);
+    portal.Status(3);
+    const uint8_t query[] = { 0xFF, 0xFF, 0xFF, 'Q', 0x10, 7 };
+    memcpy(base + HeapBase + 0x400, query, sizeof(query));
+    Request(kernel, ctx, base, ir, { 0x000E0042, sizeof(query), sizeof(query) << 4 | 0xA, HeapBase + 0x400 });
+    Request(kernel, ctx, base, ir, { 0x00100042, 0x100, 0x100 << 4 | 0xC, HeapBase + 0x500 });
+    Expect(answer[0] == 'S' && answer[5] == 3 && Reply(base, ctx, 3) == 1, "the newest status, then the answer");
+    Request(kernel, ctx, base, ir, { 0x00100042, 0x100, 0x100 << 4 | 0xC, HeapBase + 0x500 });
+    Expect(answer[0] == 'Q' && answer[2] == 7 && Reply(base, ctx, 3) == 0, "the answer next");
     host.portal = nullptr;
 
     // The rest.

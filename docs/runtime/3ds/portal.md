@@ -25,7 +25,7 @@ there is one.
 | `AutoConnection`, `RequireConnection`, `WaitConnection` | connected (status 2) when there is a portal |
 | `SendIrNop`, `SendIrNopLarge` | the colour dropped; the report written to the portal; a read of n blocks becomes n reads of one, joined into one answer |
 | the dongle's version query | answered at once: version 1.27, the oldest the games take without a warning |
-| `ReceiveIrNop`, `ReceiveIrNopLarge` | the oldest report waiting (at most 32 wait), the count left |
+| `ReceiveIrNop`, `ReceiveIrNopLarge` | the oldest report waiting (at most 32 wait), the count left; of the status reports only the newest waits: the host's portal sends one at every poll, the program reads one packet a frame, and its requests time out when their answers queue behind |
 | the receive, send and status events | signalled when a report comes, a frame goes, the status changes |
 
 The portal is read at each vertical blank and after each send. `ARKEYAN_3DS_TRACE=1` logs every frame both ways
@@ -34,7 +34,7 @@ The portal is read at each vertical blank and after each send. `ARKEYAN_3DS_TRAC
 ## Measures
 Spyro's Adventure (Europe, 2026-12-24): after the first dialogue of Towersight Fields the game opens `ir:USER`, asks
 the portal's version (`R`), activates it (`A`) and reads the status (`S`) of the emulated portal; with Dark Spyro on
-it, it reads the figure two blocks at a time.
+it, it reads the figure (two blocks at a time, then one), lights the portal and summons Dark Spyro into the level.
 
 ## Not done
 The light colour is not shown. A real portal is untried; its `S` reports come as fast as the portal sends them, where

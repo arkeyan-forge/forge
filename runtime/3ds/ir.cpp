@@ -211,6 +211,10 @@ namespace ctr
             // Under m_lock.
             void Queue(const uint8_t* report, size_t size)
             {
+                // The host's portal sends its status at every poll, the program reads one packet a frame: an older
+                // status would only delay the answers behind it.
+                if (size > 0 && report[0] == 'S')
+                    std::erase_if(m_received, [](const std::vector<uint8_t>& queued) { return queued[0] == 'S'; });
                 if (m_received.size() == MostQueued)
                     m_received.pop_front();
                 m_received.emplace_back(report, report + size);
