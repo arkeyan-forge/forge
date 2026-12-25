@@ -63,7 +63,10 @@ the collectibles and the other games: forge #611).
 | Imaginators | yes | yes | | yes | yes |
 
 A cheat a game does not offer is ignored, with a line in the log (`<game> has no cheat <name> yet`). Giants and Trap Team
-keep gold, health and gates in the disc's scripts, which no hook reaches yet.
+keep gold, health and gates in the disc's scripts, which no hook reaches yet. Their gains too: a coin is the scripts' award macro, which writes
+the figure's save value itself; the script value hooks Trap Team has (its nightmare gate, its dialogue skip) never saw
+the gain's amount in a run, and Giants has no such hook yet. SuperChargers' gearbits in the rift tunnel are not the gold
+stat and are not multiplied.
 
 ## How it works
 
