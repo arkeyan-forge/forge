@@ -42,6 +42,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/embedded_art_manifests.cpp
     COMMENT "Embedding the art manifests" VERBATIM)
 set(ARKEYAN_ART_SOURCES
     ${ARKEYAN_RUNTIME_DIR}/host/art/alchemy_archive.cpp
+    ${ARKEYAN_RUNTIME_DIR}/host/art/cafe_texture.cpp
     ${ARKEYAN_RUNTIME_DIR}/host/art/disc_languages.cpp
     ${ARKEYAN_RUNTIME_DIR}/host/art/etc1.cpp
     ${ARKEYAN_RUNTIME_DIR}/host/art/game_art.cpp
@@ -52,6 +53,8 @@ set(ARKEYAN_ART_SOURCES
     ${ARKEYAN_RUNTIME_DIR}/host/art/unity_assets.cpp
     ${ARKEYAN_RUNTIME_DIR}/host/art/xenos_texture.cpp
     ${ARKEYAN_RUNTIME_DIR}/wii/gx_texture.cpp # a Wii disc's pictures (pkz.h; ArkeyanWii takes it from here)
+    ${ARKEYAN_RUNTIME_DIR}/wiiu/surface/layout.cpp # a Wii U game's (cafe_texture.h)
+    ${ARKEYAN_RUNTIME_DIR}/wiiu/surface/tiling.cpp
     ${CMAKE_CURRENT_BINARY_DIR}/embedded_art_manifests.cpp)
 
 # The pictures' readers as a library, for Arkeyan-Builder (the game's icon is made from the disc's logo: tools/arkeyan-builder).
@@ -60,9 +63,10 @@ target_include_directories(ArkeyanArtReader PUBLIC ${ARKEYAN_RUNTIME_DIR})
 target_include_directories(ArkeyanArtReader SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb) # a dashboard backdrop is a JPEG
 target_link_libraries(ArkeyanArtReader PUBLIC SDL3::SDL3-static)
 
-# A Wii disc's RVZ image (disc/wii_disc.h), read by vfs.cpp, zstd unpacking its groups; a 3DS game's files (disc/ctr.h).
+# A Wii disc's RVZ image (disc/wii_disc.h), read by vfs.cpp, zstd unpacking its groups; a Wii U
+# game's folders (disc/wiiu_title.h); a 3DS game's files (disc/ctr.h).
 set(ARKEYAN_DISC_SOURCES ${ARKEYAN_RUNTIME_DIR}/disc/rvz.cpp ${ARKEYAN_RUNTIME_DIR}/disc/sha1.cpp
-    ${ARKEYAN_RUNTIME_DIR}/disc/wii_disc.cpp ${ARKEYAN_RUNTIME_DIR}/disc/ctr.cpp)
+    ${ARKEYAN_RUNTIME_DIR}/disc/wii_disc.cpp ${ARKEYAN_RUNTIME_DIR}/disc/wiiu_title.cpp ${ARKEYAN_RUNTIME_DIR}/disc/ctr.cpp)
 # The disc reader and the host OS layer, built once for the unit tests and Arkeyan-Builder instead of into each target.
 # ArkeyanArtReader is the collection library too: the tests link it rather than compile ARKEYAN_COLLECTION_SOURCES.
 if(WIN32)
