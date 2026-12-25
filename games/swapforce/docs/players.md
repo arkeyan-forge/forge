@@ -42,15 +42,18 @@ only, or tested with a call made by hand.
 - Players 3 and 4 stand upright and turn as they walk, swappers and two players' crossed halves too (Jade Fire Bomb and
   Stink Kraken) [V] (2026-12-23: their rotation stays level in `brn1` and the tutorial).
 - Players 3 and 4 arrive behind Player 1 on its floor, the tutorial ship's moving deck too [V].
-- Players 3 and 4 are held near Player 1: they stop 450 units away across and are put back next to Player 1 past 750
-  across or 1000 up or down (`sfplayers::Leash`; a flying Player 1 hovers some 400 up) [V]. The game's own co-op tether also puts a far-off Player 3 back by
-  Player 1 [V].
+- A tether holds the four together without pulling anyone along: a player walking 450 units away across from Player 3
+  or 4 (or Player 3 or 4 from anyone) stops there [V] (2026-12-25: Player 1 stopped 450 from Player 3). Players 1 and 2
+  keep the game's own tether between them. Player 3 or 4 is put back by the nearest player only when lost (past 750
+  across or 1000 up or down from everyone: a fall, a lift that took the others; a flying Player 1 hovers some 400 up)
+  [V], or when their controller sat idle 5 s while holding someone back [V] (2026-12-25: idle Player 3 brought to
+  Player 1 after 5 s). The game's own co-op tether also puts a far-off Player 3 back by Player 1 [V].
 - Story mode only: in Battle Mode and the other arena modes, the Swap Zones and the lock puzzles (the game mode's
   flags, `ModeTakesFour`), no one joins and Players 3 and 4 do not spawn; they come back in Story mode [?].
 - The Toy Box gives Players 3 and 4 their seats (the adapter's `LocalPlayers`: 4).
 - A ring at each player's feet while Player 3 or 4 plays: Player 3's green, Player 4's yellow, beside Player 1's blue
-  and Player 2's red [V] (2026-12-24, four Trigger Happy). Player 3's still shows Player 1's number, 1, and Player 4's
-  Player 2's, 2 (see "Not done").
+  and Player 2's red [V] (2026-12-24, four Trigger Happy), with the numbers 3 and 4 [V] (2026-12-25: the 4 read on
+  screen; the 3 checked on the ring's model taken from a run, too small to read in a screenshot).
 - Players 3 and 4 jump and land as Players 1 and 2 do [V] (2026-12-24: Player 3 rises and lands with Player 1, no put
   back after the jump).
 - Four swappers and a fifth figure no longer run out of memory [V] (2026-12-24: a swap of Player 1's figure, then the
@@ -133,6 +136,10 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   its number part of the shape, coloured by a 16x16 picture of one colour (light blue, Player 2's dark red), drawn with
   its place in vertex shader constant 4. The renderer gives the draws within 20 of Players 3 and 4's places a copy of
   that picture in green or yellow (`sfplayers::RepaintRing`, `d3d/place_swap.h`, made from the picture in memory).
+  The number is a block about 4 above the flat band (model y up; it reads with x to its right, z down it), inside a
+  second outline model that lies lower; the renderer gives the ring model drawn at Player 3's or 4's place a reshaped
+  copy, written once to guest memory of its own (`sfplayers::ReshapeRing`): the old number's triangles out, a 3 or 4
+  of blocks in its box, as high, with the old number's top and side normals.
 - **Experience, gold, food.** The pickups' attract step gives what it took in to every living hero of the all-heroes
   list (the stat change at `0x829819C0`, stat 11); a pickup's effect (`sub_82985028`) gives gold (`sub_829A2B20`,
   stat 13) and healing (`sub_8296D8F0`) to each living hero of the same list. With Player 1's (or else Player 2's)
@@ -161,19 +168,18 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
 - **Camera.** The camera targeting system (vtable `0x8201B934`, its cached aim at +0x10) aims at the average place of
   the heroes it is given, a list of two from `sub_829927E8`; the average is made in `sub_82A023F0` (out, heroes,
   average, count), which leaves out a hero in state 13 (`sub_8298B288`), and returns the average over the count. Players
-  3 and 4 in play are added to that average and count, kept in the same form, while within the leash's reach (750
+  3 and 4 in play are added to that average and count, kept in the same form, while within the tether's reach (750
   across, 1000 up or down) [V] (2026-12-23: Player 3 walked off to the left stays on screen, off it without; on the
   tutorial ship the view is the two-player one). Counted at the origin after a spawn, or in the ship's hold, they
   swung the camera away and down.
-- **Leash.** The camera does not zoom out for Players 3 and 4, so they are also held near Player 1; not for 2 s after
-  a spawn (the hero is still at the origin) nor while the game holds a hero (+0x478 above 0: cutscenes, some flying
-  states).
+- **Tether.** The camera does not zoom out for Players 3 and 4, so the four are held together (`sfplayers::HeldBy`):
+  each step, a hero whose own move took it past 450 across from another (a pair with Player 3 or 4) goes back to its
+  last place; a hero that only moved closer is left. Not for 2 s after a spawn (the hero is still at the origin) nor
+  while the game holds any hero (+0x478 above 0: cutscenes, some flying states).
 
 ## Not done
-- **The camera** aims at all four but does not zoom out for Players 3 and 4; the leash keeps them close.
+- **The camera** aims at all four but does not zoom out for Players 3 and 4; the tether keeps them close.
 - **The link line** joins Players 1 and 2 only.
-- **The rings' numbers**: a ring's number is part of its model (no picture holds it), so Player 3's green ring shows 1
-  and Player 4's yellow one 2.
 - **Elemental gates** were not reached by script: the interaction checks they go through take Players 3 and 4 (the
   tutorial's cannon), but no gate was tried.
 - **The arrival scene** of Player 3's or 4's portal screen plays on Player 2's hero (held 150 up, then dropped); theirs

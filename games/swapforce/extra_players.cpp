@@ -615,51 +615,99 @@ namespace
         }
     }
 
-    // Players 3 and 4's heroes kept in the camera's frame, which follows Players 1 and 2 (extra_players.h's Leash).
+    double g_padTouchedAt[MaxUsers] = {};
+    bool Touched(const GamepadState& s)
+    {
+        constexpr int Dead = 8000;
+        return s.buttons != 0 || s.leftTrigger > 30 || s.rightTrigger > 30 || std::abs(s.thumbLX) > Dead ||
+               std::abs(s.thumbLY) > Dead || std::abs(s.thumbRX) > Dead || std::abs(s.thumbRY) > Dead;
+    }
+
+    // The tether between the four players (extra_players.h, HeldBy).
     void HoldNear(PPCContext& ctx)
     {
         static uint32_t buffer = 0;
-        static Spot last[2];
-        static uint32_t known[2] = {};
-        PPCContext f = ctx;
-        f.r3.u64 = game::PlayersSystem;
-        f.r4.u64 = 0;
-        CallGuest(f, game::PlayersHeroOf);
-        const uint32_t one = f.r3.u32;
-        if (one == 0)
-            return;
-        for (int e = 0; e < 2; e++)
+        static Spot last[4];
+        static uint32_t known[4] = {};
+        static double holdingSince[4] = {};
+        const double now = Now();
+        uint32_t heroes[4] = {};
+        for (int p = 0; p < 2; p++)
         {
-            const Extra& x = g_extra[e];
-            // +0x478 above 0: the game holds the hero (its own position setter refuses then).
-            if (x.hero == 0 || W(x.hero + 0x10C) != x.handle || Now() - x.spawnedAt < LeashAfterSpawn ||
-                int32_t(W(x.hero + 0x478)) > 0 || int32_t(W(one + 0x478)) > 0)
+            PPCContext f = ctx;
+            f.r3.u64 = game::PlayersSystem;
+            f.r4.u64 = uint64_t(p);
+            CallGuest(f, game::PlayersHeroOf);
+            heroes[p] = f.r3.u32;
+        }
+        for (int e = 0; e < 2; e++)
+            if (const Extra& x = g_extra[e];
+                x.hero != 0 && W(x.hero + 0x10C) == x.handle && now - x.spawnedAt >= LeashAfterSpawn)
+                heroes[e + 2] = x.hero;
+        bool in[4] = {}, gameHolds = heroes[0] == 0;
+        Spot at[4];
+        for (int p = 0; p < 4; p++)
+            if (heroes[p] != 0)
             {
-                known[e] = 0;
-                continue;
+                in[p] = true;
+                at[p] = SpotAt(heroes[p] + 0x28);
+                // +0x478 above 0: the game holds the hero (scenes, some flying states; its position setter refuses).
+                gameHolds = gameHolds || int32_t(W(heroes[p] + 0x478)) > 0;
             }
-            const Spot now = SpotAt(x.hero + 0x28);
-            bool warped = false;
-            const Spot to = Leash(SpotAt(one + 0x28), now, known[e] == x.hero ? &last[e] : nullptr, warped);
-            last[e] = to;
-            known[e] = x.hero;
-            static bool warping[2] = {};
-            const bool first = warped && !warping[e];
-            warping[e] = warped;
-            if (to.x == now.x && to.y == now.y && to.z == now.z)
-                continue;
-            if (first)
-            {
-                const Spot a = SpotAt(one + 0x28);
-                fprintf(stderr, "[players] Player %d put back by Player 1 (%.0f across, %.0f up)\n", e + 3,
-                    std::hypot(now.x - a.x, now.y - a.y), now.z - a.z);
-            }
-            if (buffer == 0)
-                buffer = PhysicalAlloc(16, 16, 0xA0000000u);
+        if (gameHolds)
+        {
+            std::fill(std::begin(known), std::end(known), 0u);
+            std::fill(std::begin(holdingSince), std::end(holdingSince), 0.0);
+            return;
+        }
+        if (buffer == 0)
+            buffer = PhysicalAlloc(16, 16, 0xA0000000u);
+        auto place = [&](int p, Spot to) {
             g_memory.Write<uint32_t>(buffer, std::bit_cast<uint32_t>(to.x));
             g_memory.Write<uint32_t>(buffer + 4, std::bit_cast<uint32_t>(to.y));
             g_memory.Write<uint32_t>(buffer + 8, std::bit_cast<uint32_t>(to.z));
-            PlaceHero(ctx, x.hero, buffer, F(x.hero + 0x3C));
+            PlaceHero(ctx, heroes[p], buffer, F(heroes[p] + 0x3C));
+            at[p] = to;
+        };
+        bool holding[4] = {};
+        int heldOf[4] = { -1, -1, -1, -1 };
+        for (int p = 0; p < 4; p++)
+        {
+            if (!in[p])
+                continue;
+            if (const int nearest = p >= 2 ? LostFrom(at, in, p) : -1; nearest >= 0)
+            {
+                fprintf(stderr, "[players] Player %d lost (%.0f across, %.0f up from Player %d): put back\n", p + 1,
+                    Across(at[p], at[nearest]), at[p].z - at[nearest].z, nearest + 1);
+                place(p, Beside(at[nearest], at[p]));
+            }
+            else if (const int by = known[p] == heroes[p] ? HeldBy(at, in, p, last[p]) : -1; by >= 0)
+            {
+                place(p, { last[p].x, last[p].y, at[p].z });
+                holding[by] = true;
+                heldOf[by] = p;
+            }
+        }
+        for (int p = 0; p < 4; p++)
+        {
+            if (in[p])
+                last[p] = at[p];
+            known[p] = heroes[p];
+            // Only a player left idle (or whose Skylander is stuck) is brought over: one who plays is never pulled.
+            const int pad = p >= 2 ? g_extra[p - 2].pad : -1;
+            const bool idle = pad >= 0 && pad < MaxUsers && now - g_padTouchedAt[pad] >= HoldFor;
+            if (!holding[p] || !idle)
+                holdingSince[p] = 0;
+            else if (holdingSince[p] == 0)
+                holdingSince[p] = now;
+            else if (now - holdingSince[p] >= HoldFor)
+            {
+                const int q = heldOf[p];
+                fprintf(stderr, "[players] Player %d held Player %d back %.0f s: put by them\n", p + 1, q + 1, HoldFor);
+                place(p, Beside(at[q], at[p]));
+                last[p] = at[p];
+                holdingSince[p] = 0;
+            }
         }
     }
 
@@ -869,7 +917,10 @@ namespace
         for (int pad = 0; pad < MaxUsers; pad++)
         {
             uint32_t packet = 0;
-            const uint16_t buttons = GamepadConnected(pad) ? GetGamepad(packet, pad).buttons : 0;
+            const GamepadState state = GamepadConnected(pad) ? GetGamepad(packet, pad) : GamepadState{};
+            const uint16_t buttons = state.buttons;
+            if (Touched(state))
+                g_padTouchedAt[pad] = now;
             const uint16_t pressed = buttons & ~last[pad];
             last[pad] = buttons;
             FollowMenu(pad, pressed, now, seat0, seat1);
@@ -2049,23 +2100,28 @@ namespace
         static bool ruled = false;
         if (!ruled)
         {
-            // The ring's draws hold their place in vertex shader constant 4.
+            // The ring's draws hold their place in vertex shader constant 4; a reshaped ring takes some 4 KB.
+            constexpr uint32_t MeshBytes = 64 * 1024;
             d3d::placeswap::SetRule({ .positionConstant = 4,
                 .radius = sfplayers::RingPlaceRadius,
                 .maxSize = sfplayers::RingPictureSize,
-                .repaint = sfplayers::RepaintRing });
+                .repaint = sfplayers::RepaintRing,
+                .reshape = sfplayers::ReshapeRing,
+                .meshSpace = PhysicalAlloc(MeshBytes, 32, 0xA0000000u),
+                .meshBytes = MeshBytes });
             ruled = true;
         }
-        float places[2][3];
-        uint32_t count = 0;
-        for (const Extra& x : g_extra)
-            if (sfplayers::FourPlayers() && x.hero != 0 && W(x.hero + 0x10C) == x.handle)
+        // Place 0 is Player 3's, 1 Player 4's (their numbers); one not in play stands far off.
+        float places[2][3] = { { 1e30f, 1e30f, 1e30f }, { 1e30f, 1e30f, 1e30f } };
+        bool any = false;
+        for (int e = 0; e < 2; e++)
+            if (const Extra& x = g_extra[e]; sfplayers::FourPlayers() && x.hero != 0 && W(x.hero + 0x10C) == x.handle)
             {
-                places[count][0] = F(x.hero + 0x28);
-                places[count][1] = F(x.hero + 0x2C);
-                places[count][2] = F(x.hero + 0x30);
-                count++;
+                places[e][0] = F(x.hero + 0x28);
+                places[e][1] = F(x.hero + 0x2C);
+                places[e][2] = F(x.hero + 0x30);
+                any = true;
             }
-        d3d::placeswap::SetPlaces(places, count);
+        d3d::placeswap::SetPlaces(places, any ? 2 : 0);
     }
 }

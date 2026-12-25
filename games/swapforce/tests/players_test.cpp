@@ -53,20 +53,29 @@ int main()
     Check(FreeExtra(false, false) == 0 && FreeExtra(true, false) == 1 && FreeExtra(false, true) == 0, "free extra");
     Check(FreeExtra(true, true) == -1, "both extra players play");
 
-    bool warped = false;
     const Spot p1{ 100, 200, 50 };
-    Spot at = Leash(p1, { 300, 200, 50 }, nullptr, warped);
-    Check(!warped && at.x == 300, "within the stop: left alone");
-    const Spot last{ 100 + LeashStop - 10, 200, 50 };
-    at = Leash(p1, { 100 + LeashStop + 30, 200, 60 }, &last, warped);
-    Check(!warped && at.x == last.x && at.z == 60, "walking past the stop: held at its last place");
-    const Spot farLast{ 100 + LeashStop + 50, 200, 50 };
-    at = Leash(p1, { 100 + LeashStop + 20, 200, 50 }, &farLast, warped);
-    Check(!warped && at.x == 100 + LeashStop + 20, "Player 1 walked away: free to come back");
-    at = Leash(p1, { 100 + LeashWarp + 100, 200, 50 }, &last, warped);
-    Check(warped && std::fabs(at.x - (100 + LeashLanding)) < 0.01f && at.y == 200, "too far: put by Player 1");
-    at = Leash(p1, { 120, 200, 50 - LeashWarpHeight - 1 }, &last, warped);
-    Check(warped && at.z > p1.z, "fell below: put by Player 1");
+    {
+        Spot now[4] = { p1, { 100, 300, 50 }, { 300, 200, 50 }, {} };
+        const bool in[4] = { true, true, true, false };
+        Check(HeldBy(now, in, 2, { 290, 200, 50 }) == -1, "within the stop: left alone");
+        now[2] = { 100 + LeashStop + 30, 200, 60 };
+        Check(HeldBy(now, in, 2, { 100 + LeashStop - 10, 200, 50 }) == 0, "Player 3 walking past the stop: held");
+        Check(HeldBy(now, in, 0, { 110, 200, 50 }) == 2, "Player 1 walking away from Player 3: held too");
+        Check(HeldBy(now, in, 2, { 100 + LeashStop + 50, 200, 50 }) == -1, "coming back is free");
+        const Spot two[4] = { { 100, 200, 50 }, { 100 + LeashStop + 30, 200, 50 }, {}, {} };
+        const bool onlyTwo[4] = { true, true, false, false };
+        Check(HeldBy(two, onlyTwo, 1, { 100 + LeashStop - 10, 200, 50 }) == -1, "Players 1 and 2: the game's tether");
+        now[2] = { 100 + LeashWarp + 100, 200, 50 };
+        Check(LostFrom(now, in, 2) == 0, "too far from everyone: put by the nearest");
+        now[1] = { 100 + LeashWarp + 150, 250, 50 };
+        Check(LostFrom(now, in, 2) == -1, "near Player 2: not lost");
+        now[2] = { 120, 200, 50 - LeashWarpHeight - 1 };
+        now[1] = { 120, 260, 50 };
+        Check(LostFrom(now, in, 2) == 0, "fell below everyone: lost");
+        const Spot at = Beside(p1, { 100 + LeashWarp + 100, 200, 50 });
+        Check(std::fabs(at.x - (100 + LeashLanding)) < 0.01f && at.y == 200 && at.z > p1.z, "put beside, above");
+    }
+    Spot at;
     at = Behind(p1, 1.5707964f);
     Check(
         std::fabs(at.x - p1.x) < 0.01f && std::fabs(at.y - (p1.y - LeashLanding)) < 0.01f && at.z == p1.z + ArrivalRise,
@@ -85,6 +94,63 @@ int main()
         std::vector<uint32_t> big(32 * 32, 0xFFD6BA62u), mixed(16 * 16, 0xFFD6BA62u);
         mixed[7] = 0xFFFFFFFFu;
         Check(!RepaintRing(big, 32, 32) && !RepaintRing(mixed, 16, 16), "only small pictures of one colour");
+    }
+    {
+        // A ring: a flat band triangle (y 1.27) and a raised number (a box x -1..5, z 40..62, y 5..7, its top only).
+        using namespace sfplayers;
+        std::vector<uint8_t> vertices;
+        auto add = [&](float x, float y, float z) {
+            vertices.resize(vertices.size() + RingVertexBytes);
+            uint8_t* v = &vertices[vertices.size() - RingVertexBytes];
+            PutBig(v, std::bit_cast<uint32_t>(x)), PutBig(v + 4, std::bit_cast<uint32_t>(y));
+            PutBig(v + 8, std::bit_cast<uint32_t>(z)), PutBig(v + 20, 0x1FF002FEu);
+        };
+        add(-50, 1.27f, 0), add(50, 1.27f, 0), add(0, 1.27f, -50);
+        add(-1, 7, 40), add(-1, 7, 62), add(5, 7, 62), add(5, 5, 40);
+        const std::vector<uint16_t> ring = { 0, 1, 2, 3, 4, 5, 5, 6, 3 };
+        std::vector<uint8_t> three = vertices, outline(vertices.begin(), vertices.begin() + 3 * RingVertexBytes);
+        std::vector<uint16_t> threeIndices = ring, outlineIndices = { 0, 1, 2 };
+        Check(ReshapeRing(0, three, RingVertexBytes, threeIndices), "Player 3's ring reshaped");
+        Check(three.size() == (7 + 4 * 20) * RingVertexBytes, "a 3: four blocks of five faces");
+        Check(threeIndices.size() == 3 + 4 * 30 && threeIndices[0] == 0 && threeIndices[2] == 2,
+            "the band kept, the old number's triangles gone");
+        bool inside = true, up = true, copied = true;
+        for (size_t v = 7; v < three.size() / RingVertexBytes; v++)
+        {
+            const uint8_t* p = &three[v * RingVertexBytes];
+            const float x = BigFloat(p), y = BigFloat(p + 4), z = BigFloat(p + 8);
+            inside =
+                inside && std::fabs(x - 2) <= 22 * DigitWidth / 2 + 0.01f && z >= 40 && z <= 62 && y >= 5 && y <= 7;
+            copied = copied && p[20] == 0x1F && p[23] == 0xFE;
+        }
+        for (size_t t = 3; t < threeIndices.size(); t += 3)
+        {
+            const uint8_t *a = &three[threeIndices[t] * RingVertexBytes],
+                          *b = &three[threeIndices[t + 1] * RingVertexBytes],
+                          *c = &three[threeIndices[t + 2] * RingVertexBytes];
+            const uint32_t normal = uint32_t(a[12]) << 24 | uint32_t(a[13]) << 16 | uint32_t(a[14]) << 8 | a[15];
+            if (normal != 511u << 10)
+                continue;
+            const float ux = BigFloat(b) - BigFloat(a), uz = BigFloat(b + 8) - BigFloat(a + 8),
+                        vx = BigFloat(c) - BigFloat(a), vz = BigFloat(c + 8) - BigFloat(a + 8);
+            up = up && uz * vx - ux * vz > 0;
+        }
+        Check(inside, "the 3 in the old number's box");
+        Check(up, "its top wound facing up");
+        Check(copied, "the rest of each vertex copied");
+        std::vector<uint8_t> four = vertices;
+        std::vector<uint16_t> fourIndices = ring;
+        Check(ReshapeRing(1, four, RingVertexBytes, fourIndices) && four.size() == (7 + 3 * 20) * RingVertexBytes,
+            "Player 4's ring: a 4 of three blocks");
+        Check(!ReshapeRing(0, outline, RingVertexBytes, outlineIndices), "a flat band is left");
+        std::vector<uint8_t> lined;
+        std::swap(lined, vertices);
+        add(-50, -0.39f, 0), add(50, -0.39f, 0), add(0, 1.27f, -50), add(10, 1.27f, -50);
+        std::swap(lined, vertices);
+        std::vector<uint16_t> linedIndices = { 0, 1, 2, 2, 3, 0 };
+        Check(!ReshapeRing(0, lined, RingVertexBytes, linedIndices), "the outline, partly higher, is left");
+        Check(!ReshapeRing(2, three, RingVertexBytes, threeIndices), "only places 0 and 1");
+        Check(!ReshapeRing(0, vertices, 28, threeIndices), "another vertex layout is left");
     }
     if (g_failures == 0)
         std::printf("SFPlayersTest: all checks passed\n");

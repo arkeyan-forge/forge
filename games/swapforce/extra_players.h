@@ -1,7 +1,10 @@
 #pragma once
 #include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -111,9 +114,12 @@ namespace sfplayers
     {
         float x = 0, y = 0, z = 0;
     };
-    // The camera frames Players 1 and 2: Players 3 and 4 are held within this of Player 1, and put back by Player 1
-    // when left farther across or up or down (a flying Player 1 hovers some 400 above the ground).
+    // The tether between the four (the camera frames Players 1 and 2): no player's own move takes them past LeashStop
+    // across from another; Player 3 or 4 left farther from every other player across or up or down (a fall, a lift that
+    // took the others; a flying Player 1 hovers some 400 above the ground) is put back by the nearest, and so is one
+    // whose controller was left idle HoldFor seconds while holding another back.
     constexpr float LeashStop = 450, LeashWarp = 750, LeashWarpHeight = 1000, LeashLanding = 40, LandingRise = 20;
+    constexpr double HoldFor = 5;
     // A Skylander out of health lies down this long before its player is asked for another figure.
     constexpr double DownFor = 3;
     // A hero just spawned stands at the world's origin until the game places it: no leash that long.
@@ -144,21 +150,42 @@ namespace sfplayers
     constexpr int LandingTries = 2;
     constexpr bool FellThrough(float lowerZ, float z) { return z < lowerZ - FallThroughDepth; }
 
-    // Where the hero goes: back by Player 1 (LeashLanding units away, `warped`) when left too far, its last place when
-    // its own move takes it past the stop (Player 1 walking away does not drag it), else where it is.
-    inline Spot Leash(Spot anchor, Spot now, const Spot* last, bool& warped)
+    inline float Across(Spot a, Spot b) { return std::hypot(a.x - b.x, a.y - b.y); }
+
+    // The player (0 to 3, `in` play) whose distance across player p's move from `last` to now[p] takes past LeashStop,
+    // -1 for none: p stays at `last` (no one is pulled along by another's move). Players 1 and 2 keep the game's own
+    // tether between them.
+    inline int HeldBy(const Spot (&now)[4], const bool (&in)[4], int p, Spot last)
     {
-        const auto away = [&](const Spot& q) { return std::hypot(q.x - anchor.x, q.y - anchor.y); };
-        const float d = away(now);
-        warped = d > LeashWarp || std::fabs(now.z - anchor.z) > LeashWarpHeight;
-        if (warped)
+        for (int q = 0; q < 4; q++)
+            if (q != p && in[q] && (p >= 2 || q >= 2))
+                if (const float d = Across(now[p], now[q]); d > LeashStop && Across(last, now[q]) < d)
+                    return q;
+        return -1;
+    }
+
+    // The nearest other player in play to p, across, when p is farther than LeashWarp across or LeashWarpHeight up or
+    // down from every one; -1: not lost.
+    inline int LostFrom(const Spot (&now)[4], const bool (&in)[4], int p)
+    {
+        int nearest = -1;
+        for (int q = 0; q < 4; q++)
         {
-            const float k = d > 1 ? LeashLanding / d : 0;
-            return { anchor.x + (now.x - anchor.x) * k, anchor.y + (now.y - anchor.y) * k, anchor.z + LandingRise };
+            if (q == p || !in[q])
+                continue;
+            if (Across(now[p], now[q]) <= LeashWarp && std::fabs(now[p].z - now[q].z) <= LeashWarpHeight)
+                return -1;
+            if (nearest < 0 || Across(now[p], now[q]) < Across(now[p], now[nearest]))
+                nearest = q;
         }
-        if (last != nullptr && d > LeashStop && away(*last) < d)
-            return { last->x, last->y, now.z };
-        return now;
+        return nearest;
+    }
+
+    // Where a hero put back goes: LeashLanding from `anchor`, on its side, a little above.
+    inline Spot Beside(Spot anchor, Spot from)
+    {
+        const float d = Across(anchor, from), k = d > 1 ? LeashLanding / d : 0;
+        return { anchor.x + (from.x - anchor.x) * k, anchor.y + (from.y - anchor.y) * k, anchor.z + LandingRise };
     }
 
     // Rings: Players 3 and 4 get Players 1 and 2's (light blue and red, each a small picture of one colour, the number
@@ -185,6 +212,111 @@ namespace sfplayers
                        ng = blue ? peak : std::min(255u, peak * 7 / 5), nb = blue ? peak / 4 : 0;
         for (uint32_t& v : rgba)
             v = (v & 0xFF000000u) | (nb << 16) | (ng << 8) | nr;
+        return true;
+    }
+
+    // A ring's number is part of its model: a block raised above the flat ring (model y up; the number reads with x to
+    // its right, z down it). ReshapeRing takes the number's triangles out and puts Player 3's or 4's (place 0 or 1) in
+    // its box, built of blocks as high as the old one, with the same top and side normals. Vertices: 24 bytes, position
+    // (3 big-endian floats), normal (a big-endian word, 10 bits each, x lowest), then texture coordinates and tangent,
+    // copied from the old number.
+    struct Block
+    {
+        float left, top, right, bottom; // in heights of the number, from its top left
+    };
+    constexpr float DigitWidth = 0.62f;
+    inline std::vector<Block> DigitBlocks(uint32_t digit)
+    {
+        constexpr float w = DigitWidth, s = 0.21f;
+        if (digit == 3)
+            return { { 0, 0, w, s }, { 0.12f, 0.5f - s / 2, w, 0.5f + s / 2 }, { 0, 1 - s, w, 1 }, { w - s, 0, w, 1 } };
+        if (digit == 4)
+            return { { 0, 0, s, 0.66f }, { 0, 0.66f - s, w, 0.66f }, { w - s, 0, w, 1 } };
+        return {};
+    }
+    constexpr uint32_t RingVertexBytes = 24;
+    constexpr float RaisedBy = 2.5f; // the number stands some 4 above the band, the band some 1.7 above the outline
+    inline float BigFloat(const uint8_t* p)
+    {
+        const uint32_t word = uint32_t(p[0]) << 24 | uint32_t(p[1]) << 16 | uint32_t(p[2]) << 8 | p[3];
+        float f;
+        std::memcpy(&f, &word, 4);
+        return f;
+    }
+    inline void PutBig(uint8_t* p, uint32_t word)
+    {
+        p[0] = uint8_t(word >> 24), p[1] = uint8_t(word >> 16), p[2] = uint8_t(word >> 8), p[3] = uint8_t(word);
+    }
+    inline bool ReshapeRing(
+        uint32_t place, std::vector<uint8_t>& vertices, uint32_t stride, std::vector<uint16_t>& indices)
+    {
+        const std::vector<Block> blocks = DigitBlocks(place + 3);
+        const size_t count = vertices.size() / RingVertexBytes;
+        if (stride != RingVertexBytes || blocks.empty() || count < 3 || indices.size() % 3 != 0)
+            return false;
+        auto at = [&](size_t v, int k) { return BigFloat(&vertices[v * RingVertexBytes + k * 4]); };
+        float ringY = at(0, 1), minX = at(0, 0), maxX = at(0, 0);
+        for (size_t v = 1; v < count; v++)
+            ringY = std::min(ringY, at(v, 1)), minX = std::min(minX, at(v, 0)), maxX = std::max(maxX, at(v, 0));
+        std::vector<bool> raised(count);
+        size_t first = count;
+        float left = 1e9f, right = -1e9f, top = 1e9f, bottom = -1e9f, low = 1e9f, high = -1e9f;
+        for (size_t v = 0; v < count; v++)
+            if (at(v, 1) > ringY + RaisedBy)
+            {
+                raised[v] = true;
+                first = std::min(first, v);
+                left = std::min(left, at(v, 0)), right = std::max(right, at(v, 0));
+                top = std::min(top, at(v, 2)), bottom = std::max(bottom, at(v, 2));
+                low = std::min(low, at(v, 1)), high = std::max(high, at(v, 1));
+            }
+        // The ring's outline is flat too, and lies lower than the band: the number is a small part of the ring.
+        if (first == count || right - left > (maxX - minX) / 3 || count + blocks.size() * 20 > 0xFFFF)
+            return false;
+        std::vector<uint16_t> kept;
+        for (size_t t = 0; t < indices.size(); t += 3)
+        {
+            if (indices[t] >= count || indices[t + 1] >= count || indices[t + 2] >= count)
+                return false;
+            if (!(raised[indices[t]] && raised[indices[t + 1]] && raised[indices[t + 2]]))
+                kept.insert(kept.end(), indices.begin() + long(t), indices.begin() + long(t) + 3);
+        }
+        const float height = bottom - top, x0 = (left + right) / 2 - height * DigitWidth / 2;
+        const std::vector<uint8_t> model(
+            vertices.begin() + long(first * RingVertexBytes), vertices.begin() + long((first + 1) * RingVertexBytes));
+        vertices.resize(count * RingVertexBytes);
+        // Four corners facing `normal` (x, y, z: -1, 0 or 1), as two triangles wound as the model's.
+        using Quad = std::array<std::array<float, 3>, 4>;
+        auto face = [&](const Quad& p, int nx, int ny, int nz) {
+            const auto base = uint16_t(vertices.size() / RingVertexBytes);
+            for (const auto& c : p)
+            {
+                vertices.insert(vertices.end(), model.begin(), model.end());
+                uint8_t* v = &vertices[vertices.size() - RingVertexBytes];
+                for (int k = 0; k < 3; k++)
+                    PutBig(v + k * 4, std::bit_cast<uint32_t>(c[k]));
+                auto bits = [](int n) { return uint32_t(n > 0 ? 511 : n < 0 ? 513 : 0); };
+                PutBig(v + 12, bits(nx) | bits(ny) << 10 | bits(nz) << 20);
+            }
+            const float a[3] = { p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2] },
+                        b[3] = { p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2] };
+            const float along = (a[1] * b[2] - a[2] * b[1]) * float(nx) + (a[2] * b[0] - a[0] * b[2]) * float(ny) +
+                                (a[0] * b[1] - a[1] * b[0]) * float(nz);
+            const uint16_t order[6] = { 0, 1, 2, 2, 3, 0 }, flipped[6] = { 0, 2, 1, 2, 0, 3 };
+            for (uint16_t k : along > 0 ? order : flipped)
+                kept.push_back(uint16_t(base + k));
+        };
+        for (const Block& k : blocks)
+        {
+            const float l = x0 + k.left * height, r = x0 + k.right * height, t = top + k.top * height,
+                        b = top + k.bottom * height;
+            face(Quad{ { { l, high, t }, { l, high, b }, { r, high, b }, { r, high, t } } }, 0, 1, 0);
+            face(Quad{ { { l, high, t }, { r, high, t }, { r, low, t }, { l, low, t } } }, 0, 0, -1);
+            face(Quad{ { { r, high, b }, { l, high, b }, { l, low, b }, { r, low, b } } }, 0, 0, 1);
+            face(Quad{ { { l, high, b }, { l, high, t }, { l, low, t }, { l, low, b } } }, -1, 0, 0);
+            face(Quad{ { { r, high, t }, { r, high, b }, { r, low, b }, { r, low, t } } }, 1, 0, 0);
+        }
+        indices = std::move(kept);
         return true;
     }
 }
