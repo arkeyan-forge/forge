@@ -168,10 +168,10 @@ The built game's folder also holds `game_icon.png` (512 px, the disc's title log
 
 ## Android games in the kit
 
-`superchargers_wiiu` uses `platform=wiiu`. `--iso` is the player's decrypted game folder (`code/`, `content/`, `meta/`), and
-the optional `--update <folder>` its update's; without it the builder makes the version of the game folder alone. The same
+`superchargers_wiiu` uses `platform=wiiu`. `--iso` is the player's decrypted game folder (`code/`, `content/`, `meta/`) or `.wua`, and
+the optional `--update <folder or .wua>` its update's; without it the builder makes the version of the game folder alone. The same
 `--out` with or without `--update` makes the other version there. Steps: `toolchain`, `disc`, `recompile`, `shaders`, `compile`,
-`link`. The runtime takes the same folders: `<runtime> <game folder> [<update folder>]`.
+`link`. The runtime takes the same folders or archives: `<runtime> <game> [<update>]`.
 
 `battlegrounds`, `lostislands` and `cloudpatrol` use `platform=android`. `--iso` is the player's `.xapk`, or the `.apk` with its `.obb` beside it; another
 version or a modified APK is an `@error`. The steps are `disc`, `recompile`, `compile` and `link`, then `@done <path>`; Cloud Patrol, a Unity game, has a first `recompile`, `compile` and `link` and a `mono` step before them (its C#). The

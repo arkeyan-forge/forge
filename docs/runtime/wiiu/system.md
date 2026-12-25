@@ -9,7 +9,7 @@
 
 ## Files (`runtime/wiiu/system/`, `runtime/disc/wiiu_title.h`)
 - `/vol/content` is the game's folder, with the update's files over it when the player has added the update. Both folders are only read.
-- The game's folder has `code/`, `content/` and `meta/`. A wrong folder, or an update alone, is refused with its reason.
+- The game's folder has `code/`, `content/` and `meta/`. A `.wua` holds the same and is read in place ([title_archive.md](title_archive.md)). A wrong folder, or an update alone, is refused with its reason.
 - The network, the console's shop and the friends are answered as on a console without a connection.
 
 ## Saves

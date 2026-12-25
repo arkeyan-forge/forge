@@ -38,6 +38,7 @@
 #include "mono_aot.h"
 #include "disc/wii_disc.h"
 #include "disc/wiiu_title.h"
+#include "disc/wua.h"
 #include "shader_cache_literals.h"
 #include "compile_budget.h"
 #include "sha256.h"
@@ -647,10 +648,11 @@ namespace
         return games;
     }
 
-    // A folder that is no copied game data (gamedata.manifest): only a Wii U game comes that way.
-    bool IsWiiUFolder(const fs::path& path)
+    // A .wua, or a folder that is no copied game data (gamedata.manifest): only a Wii U game comes that way.
+    bool IsWiiUGame(const fs::path& path)
     {
-        return fs::is_directory(path) && !fs::is_regular_file(path / "gamedata.manifest");
+        return disc::WuaArchive::IsWua(path) ||
+               fs::is_directory(path) && !fs::is_regular_file(path / "gamedata.manifest");
     }
 
     // The game's files as every reader of its pictures and sounds takes them.
@@ -663,14 +665,16 @@ namespace
 
     WiiULinker g_wiiuLinker = LinkWiiUExecutable; // a test's own
 
-    // The archives of a Wii U game's shaders, those this version has.
-    std::vector<fs::path> WiiUShaders(const Build& build)
+    // A Wii U game's file for a program that opens it itself: one inside a .wua is copied to the work folder first.
+    fs::path WiiUHostFile(const Build& build, const std::string& path)
     {
-        std::vector<fs::path> archives;
-        for (const std::string& path : build.game.wiiu.shaders)
-            if (fs::path file = build.wiiu.Resolve(path); !file.empty())
-                archives.push_back(std::move(file));
-        return archives;
+        std::string bytes;
+        if (fs::path file = build.wiiu.Resolve(path); !file.empty() || !build.wiiu.Read(path, bytes))
+            return file;
+        const fs::path copy = build.work / "wua" / fs::path(path).filename();
+        fs::create_directories(copy.parent_path());
+        WriteText(copy, bytes);
+        return copy;
     }
 
     // A Wii U game's folders: its title ID says which game, its executable's SHA-256 which version (the base game's or
@@ -685,10 +689,10 @@ namespace
         const Game* game = FindGameByWiiUTitle(games, build.wiiu.TitleId());
         if (game == nullptr)
             Fail(std::string("this Wii U game is not supported by this kit (title ID ") + title + ")");
-        const fs::path rpx = build.wiiu.Resolve(game->wiiu.rpx);
-        if (rpx.empty())
-            Fail("the Wii U folder has no " + game->wiiu.rpx + ": it is incomplete");
-        const std::string sha = Sha256File(rpx);
+        std::string bytes;
+        if (!build.wiiu.Read(game->wiiu.rpx, bytes))
+            Fail("the Wii U game has no " + game->wiiu.rpx + ": it is incomplete");
+        const std::string sha = Sha256Text(bytes);
         const auto& known = game->wiiu.rpxSha256;
         const auto release = std::find(known.begin(), known.end(), sha);
         const std::string version = std::to_string(build.wiiu.Version());
@@ -696,14 +700,16 @@ namespace
             Fail("this version of " + game->name + " (" + version + ") is not supported by this kit (" +
                  fs::path(game->wiiu.rpx).filename().string() + " SHA-256 " + sha + ")");
         build.game = *game;
-        const std::vector<fs::path> shaders = WiiUShaders(build);
+        std::string shaders; // of the archives this version has
+        for (const std::string& archive : game->wiiu.shaders)
+            if (build.wiiu.Read(archive, bytes))
+                shaders += "shaders=" + Sha256Text(bytes) + "\n";
         if (shaders.empty())
-            Fail("the Wii U folder has no " +
+            Fail("the Wii U game has no " +
                  (game->wiiu.shaders.empty() ? std::string("shaders") : game->wiiu.shaders.front()) +
                  ": it is incomplete");
-        build.wiiuStamp = "game=" + game->id + "\ntitle=" + title + "\nversion=" + version + "\nrpx=" + sha + "\n";
-        for (const fs::path& archive : shaders)
-            build.wiiuStamp += "shaders=" + Sha256File(archive) + "\n";
+        build.wiiuStamp =
+            "game=" + game->id + "\ntitle=" + title + "\nversion=" + version + "\nrpx=" + sha + "\n" + shaders;
         const size_t index = size_t(release - known.begin());
         Log("game: " + game->name + " (" +
             (index < game->releases.size() ? game->releases[index] : "version " + version) + ", " +
@@ -719,10 +725,10 @@ namespace
         if (games.empty())
             Fail("this kit lists no game (kit.txt has no games=)");
 
-        if (IsWiiUFolder(build.options.iso))
+        if (IsWiiUGame(build.options.iso))
             return IdentifyWiiU(build, games);
         if (!build.options.update.empty())
-            Fail("--update is for a Wii U game's folder");
+            Fail("--update is for a Wii U game");
         std::string extension = build.options.iso.extension().string();
         std::transform(extension.begin(), extension.end(), extension.begin(),
             [](unsigned char c) { return char(std::tolower(c)); });
@@ -854,7 +860,7 @@ namespace
                 Fail("the kit has no config/" + build.game.id + "/hooks.txt: update the game tools");
             const bool changed =
                 PrepareWiiUTitle(build.work, build.wiiuStamp, build.kit["version"] + " " + build.kit["build"],
-                    build.wiiu.Resolve(build.game.wiiu.rpx), ReadText(hooks), g_wiiuLinker, Log);
+                    WiiUHostFile(build, build.game.wiiu.rpx), ReadText(hooks), g_wiiuLinker, Log);
             Log(changed ? "the game's executable is linked" : "up to date");
             return;
         }
@@ -1721,9 +1727,10 @@ namespace
         std::vector<std::string> command{ Slashes(xenos) };
         if (wiiu)
         {
-            command.push_back(Slashes(build.wiiu.Resolve(build.game.wiiu.rpx))); // the engine's own are in the program
-            for (const fs::path& archive : WiiUShaders(build))
-                command.push_back(Slashes(archive));
+            command.push_back(Slashes(WiiUHostFile(build, build.game.wiiu.rpx))); // the engine's own are in the program
+            for (const std::string& path : build.game.wiiu.shaders)
+                if (const fs::path archive = WiiUHostFile(build, path); !archive.empty())
+                    command.push_back(Slashes(archive));
         }
         else
             command.push_back("shaders/input");
@@ -2119,7 +2126,8 @@ namespace
         {
             if (build.game.platform == "wiiu")
             {
-                const std::string tga = ReadText(build.wiiu.Resolve("meta/iconTex.tga"));
+                std::string tga;
+                build.wiiu.Read("meta/iconTex.tga", tga);
                 decode({ tga.begin(), tga.end() });
             }
             else
@@ -2965,7 +2973,7 @@ namespace
         fprintf(stderr,
             "usage: Arkeyan-Builder --iso <disc image|.xapk|.apk> --out <game dir> [--kit <kit dir>] [--jobs N] "
             "[--toolchain <dir>] [--icon-only] [--hd-textures off|2x|auto] [--apk-key <file>]\n"
-            "       Arkeyan-Builder --iso <Wii U game folder> [--update <its update's folder>] --out <game dir> ...\n"
+            "       Arkeyan-Builder --iso <Wii U game folder or .wua> [--update <its update's>] --out <game dir> ...\n"
             "       Arkeyan-Builder --iso <disc image> --menu-music <file.wav> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --iso <disc image> --logo <file.png>|--scenes <list.txt> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --iso <disc image> --hd-textures off|2x|auto [--kit <kit dir>] [--jobs N]\n"
@@ -3066,7 +3074,7 @@ int main(int argc, char** argv)
         if (!options.apkKey.empty())
             options.apkKey = fs::absolute(options.apkKey);
         if (!fs::is_regular_file(options.iso) && !fs::is_regular_file(options.iso / "gamedata.manifest") &&
-            (options.editionReport || !IsWiiUFolder(options.iso)))
+            (options.editionReport || !IsWiiUGame(options.iso)))
             Fail("no disc image at " + Slashes(options.iso));
         build.kit = ReadKeyValues(options.kit / "kit.txt");
         if (options.editionReport)

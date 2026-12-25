@@ -10,7 +10,7 @@
 ## The files
 | | |
 |---|---|
-| Game | the player's decrypted title `00050000101BFC00` (Europe), a folder with `code/`, `content/` and `meta/` |
+| Game | the player's decrypted title `00050000101BFC00` (Europe), a folder with `code/`, `content/` and `meta/`, or a `.wua` |
 | Update | the decrypted title `0005000E101BFC00`, version 97; the game plays with it or without it |
 | Executable | `code/nova-cafe-fin.rpx`, one in each (SHA-256 of both in `game.txt`), with its symbols |
 | Engine | Alchemy, as the Xbox 360 edition ([games/superchargers/](../../superchargers/README.md)); compiled by Green Hills, with its class tables readable |

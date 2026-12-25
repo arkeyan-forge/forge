@@ -27,7 +27,6 @@
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
-#include <fstream>
 #include <iterator>
 #include <thread>
 
@@ -71,8 +70,8 @@ namespace
     // The executable's name, the first word of code/cos.xml's <argstr>.
     std::string ExecutableName(const disc::WiiUTitle& title)
     {
-        std::ifstream file(title.Resolve("code/cos.xml"));
-        const std::string text(std::istreambuf_iterator<char>(file), {});
+        std::string text;
+        title.Read("code/cos.xml", text);
         const size_t tag = text.find("<argstr"), start = text.find('>', tag);
         if (tag == std::string::npos || start == std::string::npos)
             return {};
@@ -82,15 +81,13 @@ namespace
     bool LoadGame(const disc::WiiUTitle& title, uint32_t& entry, std::string& error)
     {
         const std::string name = ExecutableName(title);
-        const std::filesystem::path path = title.Resolve("code/" + name);
-        std::ifstream file(path, std::ios::binary);
-        const std::vector<uint8_t> executable(std::istreambuf_iterator<char>(file), {});
-        if (name.empty() || executable.empty())
+        std::string bytes;
+        if (name.empty() || !title.Read("code/" + name, bytes) || bytes.empty())
         {
             error = "no executable in the game's code folder";
             return false;
         }
-        return wiiu::loader::LoadExecutable(executable, entry, error);
+        return wiiu::loader::LoadExecutable({ bytes.begin(), bytes.end() }, entry, error);
     }
 
     void Refuse(const std::string& message)
@@ -154,8 +151,8 @@ int main(int argc, char** argv)
     std::filesystem::path baseFolder, updateFolder;
     if (!TitleFolders(config, settings.arguments, baseFolder, updateFolder))
     {
-        Refuse(
-            "The game's folder is missing: start it from Arkeyan Launcher, or give <base folder> [<update folder>].");
+        Refuse("The game's files are missing: start it from Arkeyan Launcher, or give <game folder or .wua> [<its "
+               "update's>].");
         return 2;
     }
     disc::WiiUTitle title;

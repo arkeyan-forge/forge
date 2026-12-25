@@ -18,7 +18,7 @@ is [../release/launcher/kit_contract.md](../release/launcher/kit_contract.md); t
 
 ## Running Arkeyan-Builder
 
-    Arkeyan-Builder --iso <disc .iso, Wii .rvz, Android .xapk or .apk, Wii U game folder, or copied game data folder> [--update <Wii U update folder>] --out <game folder> [--kit <kit folder>] [--jobs N] [--toolchain <folder>] [--icon-only] [--hd-textures off|2x|auto]
+    Arkeyan-Builder --iso <disc .iso, Wii .rvz, Android .xapk or .apk, Wii U game folder or .wua, or copied game data folder> [--update <Wii U update folder or .wua>] --out <game folder> [--kit <kit folder>] [--jobs N] [--toolchain <folder>] [--icon-only] [--hd-textures off|2x|auto]
 
 For module-link checks outside the player flow (no kit required):
 

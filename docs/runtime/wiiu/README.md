@@ -11,3 +11,4 @@ A Wii U game's executable (RPX) imports the console's libraries by name. The lin
 | [picture.md](picture.md) | GX2's draws, the shaders' translation, the textures |
 | [sound.md](sound.md) | AX's voices, FMOD's and Bink's mix, the output |
 | [system.md](system.md) | the threads, the files, the saves, the pads and the portal |
+| [title_archive.md](title_archive.md) | the `.wua` archive: its layout, how it is read |

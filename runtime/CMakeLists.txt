@@ -59,6 +59,7 @@ set(ARKEYAN_RUNTIME_SOURCES
     disc/sha1.cpp
     disc/wii_disc.cpp
     disc/wiiu_title.cpp
+    disc/wua.cpp
     kernel/audio.cpp
     host/audio.cpp
     host/display.cpp
@@ -1148,10 +1149,10 @@ target_link_libraries(ArkeyanFileListTest PRIVATE ArkeyanArtReader)
 add_executable(ArkeyanVfsTest vfs_test.cpp)
 target_include_directories(ArkeyanVfsTest PRIVATE .)
 target_link_libraries(ArkeyanVfsTest PRIVATE ArkeyanHostFiles)
-# A Wii U game's folders, with and without its update (invented titles, scratch folders only): ./ArkeyanWiiuTitleTest <scratch dir>
+# A Wii U game's folders and .wua archives, with and without its update (invented titles, scratch folders only): ./ArkeyanWiiuTitleTest <scratch dir>
 add_executable(ArkeyanWiiuTitleTest disc/wiiu_title_test.cpp)
 target_include_directories(ArkeyanWiiuTitleTest PRIVATE .)
-target_link_libraries(ArkeyanWiiuTitleTest PRIVATE ArkeyanHostFiles)
+target_link_libraries(ArkeyanWiiuTitleTest PRIVATE ArkeyanHostFiles libzstd_static)
 arkeyan_quality(ArkeyanWiiuTitleTest)
 add_test(NAME ArkeyanWiiuTitleTest COMMAND ArkeyanWiiuTitleTest ${CMAKE_CURRENT_BINARY_DIR}/wiiu-title-test)
 

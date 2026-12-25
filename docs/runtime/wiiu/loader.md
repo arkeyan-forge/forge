@@ -28,7 +28,7 @@ the real sizes are read when the program starts. A name of `hooks.txt` that one 
 its `SymbolAddress` is 0 and its hook is not called.
 
 ## The start
-`runtime/wiiu/main.cpp`: `<base folder> [<update folder>]` on the command line, or `iso` and `update` of the game's section of `launcher.ini`. It opens the
+`runtime/wiiu/main.cpp`: `<game folder or .wua> [<its update's>]` on the command line, or `iso` and `update` of the game's section of `launcher.ini`. It opens the
 title (`runtime/disc/wiiu_title.h`), reads the executable `code/cos.xml` names, links it again (a second), refuses one whose fingerprint is not the glue's,
 fills the function table, makes inaccessible what the console does not map, then opens the window and starts the first thread (coreinit). The game's own
 `_Exit` ends the process. A closed window is told to the game first; it is stopped after 3 seconds, or 8 while a save is written.

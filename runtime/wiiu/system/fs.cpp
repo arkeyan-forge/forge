@@ -290,8 +290,9 @@ namespace wiiu::fs
                 return NotFound;
             if (file->entry->directory)
                 return NotFile;
-            file->host = OpenHostFile(*file->entry);
-            if (file->host == nullptr)
+            if (file->entry->archive == nullptr)
+                file->host = OpenHostFile(*file->entry);
+            if (file->entry->archive == nullptr && file->host == nullptr)
             {
                 fprintf(stderr, "[file] %s cannot be opened: system error %d\n", file->entry->host.c_str(),
                     PlatformLastError());
@@ -353,7 +354,9 @@ namespace wiiu::fs
             const writewatch::HostWrite writing(buffer, bytes);
             const readfully::Result result = readfully::Read(
                 static_cast<uint8_t*>(buffer), bytes, at,
-                [&](uint8_t* into, uint32_t count, uint64_t offset) {
+                [&](uint8_t* into, uint32_t count, uint64_t offset) -> int64_t {
+                    if (file->host == nullptr)
+                        return g_disc.Read(*file->entry, offset, into, count) == count ? int64_t(count) : -1;
                     return PlatformReadFile(file->host->file, into, count, offset);
                 },
                 PlatformLastError);

@@ -22,7 +22,8 @@ namespace wiiu::system
 
         uint32_t RegionOf(const disc::WiiUTitle& title)
         {
-            const std::string xml = savebackup::ReadFile(title.Resolve("meta/meta.xml"));
+            std::string xml;
+            title.Read("meta/meta.xml", xml);
             const size_t open = xml.find("<region "), text = open == std::string::npos ? open : xml.find('>', open);
             const uint32_t region =
                 text == std::string::npos ? 0 : uint32_t(strtoul(xml.c_str() + text + 1, nullptr, 16));

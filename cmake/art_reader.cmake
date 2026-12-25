@@ -66,7 +66,8 @@ target_link_libraries(ArkeyanArtReader PUBLIC SDL3::SDL3-static)
 # A Wii disc's RVZ image (disc/wii_disc.h), read by vfs.cpp, zstd unpacking its groups; a Wii U
 # game's folders (disc/wiiu_title.h); a 3DS game's files (disc/ctr.h).
 set(ARKEYAN_DISC_SOURCES ${ARKEYAN_RUNTIME_DIR}/disc/rvz.cpp ${ARKEYAN_RUNTIME_DIR}/disc/sha1.cpp
-    ${ARKEYAN_RUNTIME_DIR}/disc/wii_disc.cpp ${ARKEYAN_RUNTIME_DIR}/disc/wiiu_title.cpp ${ARKEYAN_RUNTIME_DIR}/disc/ctr.cpp)
+    ${ARKEYAN_RUNTIME_DIR}/disc/wii_disc.cpp ${ARKEYAN_RUNTIME_DIR}/disc/wiiu_title.cpp ${ARKEYAN_RUNTIME_DIR}/disc/wua.cpp
+    ${ARKEYAN_RUNTIME_DIR}/disc/ctr.cpp)
 # The disc reader and the host OS layer, built once for the unit tests and Arkeyan-Builder instead of into each target.
 # ArkeyanArtReader is the collection library too: the tests link it rather than compile ARKEYAN_COLLECTION_SOURCES.
 if(WIN32)
