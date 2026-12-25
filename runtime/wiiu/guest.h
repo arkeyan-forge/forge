@@ -79,7 +79,8 @@ namespace wiiu
     uint32_t CallGuest(PPCContext& ctx, uint8_t* base, uint32_t function, std::initializer_list<uint32_t> arguments);
     // A host thread that may run guest code (the sound's frame, asynchronous files' answers, vertical blanks): a guest
     // thread of its own on `core`, never ended. `body` runs on it.
-    void StartGuestThread(const char* name, uint32_t core, uint32_t priority, void (*body)(PPCContext& ctx, uint8_t* base));
+    void StartGuestThread(
+        const char* name, uint32_t core, uint32_t priority, void (*body)(PPCContext& ctx, uint8_t* base));
     uint64_t Now(); // OSGetTime's value, 64-bit, in TimeBaseClock
 
     // --- main.cpp ---------------------------------------------------------------------------------------------------
