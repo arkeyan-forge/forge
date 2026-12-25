@@ -652,7 +652,7 @@ namespace
     bool IsWiiUGame(const fs::path& path)
     {
         return disc::WuaArchive::IsWua(path) ||
-               fs::is_directory(path) && !fs::is_regular_file(path / "gamedata.manifest");
+               (fs::is_directory(path) && !fs::is_regular_file(path / "gamedata.manifest"));
     }
 
     // The game's files as every reader of its pictures and sounds takes them.
