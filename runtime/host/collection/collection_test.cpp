@@ -2349,6 +2349,73 @@ namespace
         (void)trapMaster;
     }
 
+    // The Custom sort: the player's own order, kept in collection.json and shared by both apps.
+    void TestCustomOrder()
+    {
+        using namespace collection;
+        for (const Figure& f : List())
+            SDL_RemovePath(f.path.c_str());
+        CHECK(ParseSort("custom") == Sort::Custom && std::string(SortId(Sort::Custom)) == "custom" &&
+              SortLabel(Sort::Custom) == "Custom" && SortLabel(Sort::Custom, true) == "Perso");
+        std::string gill = Create(14), spyro = Create(16), item = Create(202);
+        SwapperPaths doom = CreateSwapper(2003, 1003);
+        Touch(spyro, "ssa");
+        auto order = [&](const std::string& game = {}) {
+            std::vector<Figure> list = List();
+            std::vector<std::string> files;
+            for (const Section& section : Shelf(list, Sort::Custom, game))
+                for (size_t i : section.items)
+                    files.push_back(list[i].file);
+            return files;
+        };
+        auto recent = [&]() {
+            std::vector<Figure> list = List();
+            std::vector<std::string> files;
+            for (const Section& section : Shelf(list, Sort::Recent, ""))
+                for (size_t i : section.items)
+                    files.push_back(list[i].file);
+            return files;
+        };
+        using Files = std::vector<std::string>;
+        auto fileOf = [](const std::string& path) { return path.substr(path.rfind('/') + 1); };
+        const std::string g = fileOf(gill), s = fileOf(spyro), i = fileOf(item), top = fileOf(doom.top),
+                          bottom = fileOf(doom.bottom);
+        // No place yet: the Recent order, so nothing jumps when it is first picked.
+        const Files start = order();
+        CHECK(start.size() == 4 && start == recent());
+        // The first move numbers every card where it was shown, then moves one.
+        CHECK(MoveBefore(i, start.front(), ""));
+        Files moved = start;
+        moved.erase(std::find(moved.begin(), moved.end(), i));
+        moved.insert(moved.begin(), i);
+        CHECK(order() == moved);
+        // Last: an empty `before`; onto itself: nothing changes; an unknown file is refused.
+        CHECK(MoveBefore(g, "", "") && order().back() == g);
+        const Files now = order();
+        CHECK(MoveBefore(s, s, "") && order() == now && !MoveBefore("none.sky", "", ""));
+        // A swapper is one card, moved by either half; its place is its top's.
+        CHECK(MoveBefore(bottom, now.front(), "") && order().front() == top);
+        CHECK(MoveBefore(i, bottom, "") && order()[0] == i && order()[1] == top);
+        // A new figure lands at the end, in the Recent order among the new ones.
+        std::string fresh = Create(15);
+        CHECK(order().back() == fileOf(fresh) && order().size() == 5);
+        // Rename keeps the place; Delete leaves no gap.
+        const Files before = order();
+        CHECK(Rename(gill, "Mine.sky"));
+        Files renamed = before;
+        std::replace(renamed.begin(), renamed.end(), g, std::string("Mine.sky"));
+        CHECK(order() == renamed);
+        CHECK(Delete(spyro));
+        renamed.erase(std::find(renamed.begin(), renamed.end(), s));
+        CHECK(order() == renamed);
+        // Another sort is unchanged by the places.
+        CHECK(recent().size() == renamed.size());
+        for (const Figure& f : List())
+            SDL_RemovePath(f.path.c_str());
+        for (const TrashEntry& entry : Trash())
+            DeleteForGood(entry.id);
+    }
+
     void TestShelfSections()
     {
         using namespace collection;
@@ -3076,6 +3143,7 @@ int main(int argc, char** argv)
     TestCornerIcons();
     TestSearch();
     TestShelfSections();
+    TestCustomOrder();
     TestBadIndex();
     TestPortalOverview();
     TestGiants();

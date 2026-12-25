@@ -24,6 +24,10 @@ void toybox::Model::DropCard(int seatIndex, const std::string& path)
 {
     g_calls.push_back("drop " + path + " on " + std::to_string(seatIndex));
 }
+void toybox::Model::MoveCard(const std::string& path, const std::string& before)
+{
+    g_calls.push_back("move " + path + " before " + before);
+}
 void toybox::Model::DropSeat(int from, int to)
 {
     g_calls.push_back("drop seat " + std::to_string(from) + " on " + std::to_string(to));

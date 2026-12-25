@@ -315,6 +315,7 @@ namespace toybox
         bool filtersOpen = false; // the Sort and filter panel is open over the shelf
         int filterRow = 0; // its focused row (PanelRow)
         int shownCount = 0; // the cards the shelf shows (BuildList)
+        std::string moving; // the card the sheet's Move carries (pad, keyboard); empty: none
 
         // --- Navigation ------------------------------------------------------------------------------------------------
         Screen screen = Screen::Home;
@@ -485,6 +486,8 @@ namespace toybox
         void Touch() { m_dirty = true; }
         // A dragged card dropped on a seat: put on, as a double click on it puts it on the chosen seat.
         void DropCard(int seatIndex, const std::string& path);
+        // A card put just before the card of `before` (empty: last) in the Custom sort, by a drop or Move.
+        void MoveCard(const std::string& path, const std::string& before);
         // A seat's figure dropped on another seat (moved there, or "Swap players?"), or on the shelf (`to` -1: taken off).
         void DropSeat(int from, int to);
 

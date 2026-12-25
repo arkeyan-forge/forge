@@ -105,12 +105,14 @@ namespace toybox
         bool g_pointerIn;
         int g_hovered = -1; // the hit under it, as last computed
 
-        // Where a dragged card can be dropped: a seat, or the shelf (seat -1).
+        // Where a dragged card can be dropped: a seat, or the shelf (seat -1), or in the Custom sort a card (its path:
+        // the dropped card goes before it).
         struct Drop
         {
             ImVec2 min, max;
             int seat = -1;
             float radius = 0;
+            std::string path;
         };
         std::vector<Drop> g_drops;
 
@@ -129,15 +131,15 @@ namespace toybox
         // The drop area under a canvas point; null: none.
         const Drop* DropAt(float x, float y)
         {
-            for (const Drop& drop : g_drops)
+            // Seats first, then cards, then the shelf under them.
+            for (int pass = 0; pass < 3; pass++)
             {
-                if (drop.seat >= 0 && x >= drop.min.x && y >= drop.min.y && x < drop.max.x && y < drop.max.y)
-                    return &drop;
-            }
-            for (const Drop& drop : g_drops)
-            {
-                if (drop.seat < 0 && x >= drop.min.x && y >= drop.min.y && x < drop.max.x && y < drop.max.y)
-                    return &drop;
+                for (const Drop& drop : g_drops)
+                {
+                    const int kind = drop.seat >= 0 ? 0 : !drop.path.empty() ? 1 : 2;
+                    if (kind == pass && x >= drop.min.x && y >= drop.min.y && x < drop.max.x && y < drop.max.y)
+                        return &drop;
+                }
             }
             return nullptr;
         }
@@ -1864,10 +1866,20 @@ namespace toybox
                 g_hits.back().focus = [&model, i] { model.FocusCell(int(i), false); };
                 if (!wheelList)
                     g_hits.back().dragPath = f.path;
+                if (!wheelList && model.sort == Sort::Custom)
+                    g_drops.push_back({ ImVec2(a.x - gap / 2, a.y - gap / 2), ImVec2(b.x + gap / 2, b.y + gap / 2), -1,
+                        look::Radius::Card, f.path }); // the gaps too: a near miss is not "last"
             }
             g_draw->PopClipRect();
             if (ringRadius >= 0)
                 FocusRing(ringMin, ringMax, ringRadius);
+            // Move: the carried card's picture on the cursor's card.
+            if (ringRadius >= 0 && !model.moving.empty() && !wheelList)
+            {
+                for (const Figure& f : model.figures)
+                    if (f.path == model.moving)
+                        CardPortrait(model, f, ImVec2(ringMin.x + 36, ringMin.y + 36), 56);
+            }
             // "Not owned yet" beside the + card, for a seat without figures of its family.
             if (!wheelList && !grid.sections.empty() && grid.sections[0].count == 0 &&
                 grid.sections[0].kind == Section::Kind::Shelf && !model.FiltersActive())
@@ -2083,7 +2095,7 @@ namespace toybox
                 g_hits.back().dragSeat = index;
             }
             if (model.SeatWritable(index))
-                g_drops.push_back({ a, b, index, look::Radius::Card });
+                g_drops.push_back({ a, b, index, look::Radius::Card, {} });
         }
 
         // A seat's pointer areas: the card, and over it an empty seat's + (its picture), which opens Add a figure for it.
@@ -2104,7 +2116,7 @@ namespace toybox
         }
 
         // The shelf's area: a seat's figure dropped there is taken off.
-        void ShelfDrop(ImVec2 min, ImVec2 max) { g_drops.push_back({ min, max, -1, look::Radius::Card }); }
+        void ShelfDrop(ImVec2 min, ImVec2 max) { g_drops.push_back({ min, max, -1, look::Radius::Card, {} }); }
 
         // Add a figure's backdrop, under every other hit: a click on none of them (a gap, the header) closes the versions
         // shown, so the cards light up under the pointer again. The versions panel keeps them: its own area is over this one.
@@ -5338,7 +5350,7 @@ namespace toybox
                 else if (&drop == under)
                     FocusRing(drop.min, drop.max, drop.radius);
             }
-            if (under != nullptr && under->seat < 0 && g_drag.seat >= 0)
+            if (under != nullptr && under->seat < 0 && (g_drag.seat >= 0 || !under->path.empty()))
                 FocusRing(under->min, under->max, under->radius);
             const Figure* figure = nullptr;
             for (const Figure& f : model.figures)
@@ -5620,6 +5632,8 @@ namespace toybox
                 model.DropSeat(drag.seat, drop->seat);
             else if (drag.seat < 0 && drop->seat >= 0)
                 model.DropCard(drop->seat, drag.path);
+            else if (drag.seat < 0 && model.sort == Sort::Custom)
+                model.MoveCard(drag.path, drop->path); // a card: before it; the shelf's empty end: last
         }
         model.Touch();
         return true;
