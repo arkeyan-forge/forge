@@ -223,6 +223,13 @@ namespace
                    text.find("case 0x101Cu:") == text.rfind("case 0x101Cu:") && switches.Problems().empty(),
             "add pc, rA, rB through a table of distances, each case once");
 
+        // ... and its index a multiple of 4 already, "ldr rB, [rA, rI]".
+        Image bytes = added;
+        bytes.bytes[0x10 + 1] = 0x20; // E7932000: ldr r2, [r3, r0]
+        Translator offsets(bytes);
+        offsets.Analyze();
+        Expect(offsets.Functions().at(0x100C).tables.contains(0x1014), "a table of distances read with a byte index");
+
         // A loop of a console's program gives its kernel a chance to preempt at each turn; an Android library's not.
         Image loop;
         loop.base = 0x1000;

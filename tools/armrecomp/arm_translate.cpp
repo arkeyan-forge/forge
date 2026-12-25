@@ -113,8 +113,9 @@ namespace armrecomp
                 if (loaded != 16 && loaded == rd)
                     return {};
             }
-            else if (loaded == 16 && (rd == a || rd == b) && (word & 0x0FF00FF0) == 0x07900100)
-                loaded = rd; // ldr rB, [rA, rI, lsl #2]
+            else if (loaded == 16 && (rd == a || rd == b) &&
+                     ((word & 0x0FF00FF0) == 0x07900100 || (word & 0x0FF00FF0) == 0x07900000))
+                loaded = rd; // ldr rB, [rA, rI, lsl #2], or [rA, rI] with rI a multiple of 4 already
         }
         if (table == 0 || loaded == 16)
             return {};
