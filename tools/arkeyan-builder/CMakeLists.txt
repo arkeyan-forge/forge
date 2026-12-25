@@ -20,8 +20,11 @@ target_compile_definitions(ArkeyanBuilderMiniz PRIVATE MINIZ_NO_STDIO MINIZ_NO_T
 target_include_directories(ArkeyanBuilderMiniz SYSTEM INTERFACE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/smol-v/testing/external/miniz)
 # The game's APK on Android (game_apk.h): built on every system, so its tests run everywhere.
 set(ARKEYAN_BUILDER_APK_SOURCES game_apk.cpp apk_package.cpp apk_crypto.cpp)
+# The link of a Wii U game's executable (wiiu_build.h): the runtime's own reader and linker.
+set(ARKEYAN_BUILDER_WIIU_SOURCES wiiu_build.cpp ${CMAKE_SOURCE_DIR}/runtime/wiiu/loader/rpx.cpp
+    ${CMAKE_SOURCE_DIR}/runtime/wiiu/loader/link.cpp)
 # runtime/guest_layout.cpp: the code layout record's checks, the runtime's own (#72).
-add_executable(Arkeyan-Builder main.cpp kit_programs.cpp rso_link.cpp wii_build.cpp android_package.cpp mono_aot.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp igz_shaders.cpp game_icon.cpp menu_music.cpp shader_cache_literals.cpp compile_budget.cpp
+add_executable(Arkeyan-Builder main.cpp kit_programs.cpp rso_link.cpp wii_build.cpp ${ARKEYAN_BUILDER_WIIU_SOURCES} android_package.cpp mono_aot.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp igz_shaders.cpp game_icon.cpp menu_music.cpp shader_cache_literals.cpp compile_budget.cpp
     ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES} ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp
     ${CMAKE_SOURCE_DIR}/runtime/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
 target_include_directories(Arkeyan-Builder PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)
@@ -33,7 +36,7 @@ if(WIN32)
     target_compile_definitions(Arkeyan-Builder PRIVATE _WIN32_WINNT=0x0A00) # Windows 10
     target_link_libraries(Arkeyan-Builder PRIVATE winmm winhttp)
 endif()
-add_executable(ArkeyanVersionResourceTest version_resource_test.cpp accents_test.cpp kit_programs.cpp rso_link.cpp wii_build.cpp android_package.cpp mono_aot.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp
+add_executable(ArkeyanVersionResourceTest version_resource_test.cpp accents_test.cpp kit_programs.cpp rso_link.cpp wii_build.cpp ${ARKEYAN_BUILDER_WIIU_SOURCES} android_package.cpp mono_aot.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp
     igz_shaders.cpp game_icon.cpp menu_music.cpp shader_cache_literals.cpp compile_budget.cpp ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES}
     ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp ${CMAKE_SOURCE_DIR}/runtime/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
 target_include_directories(ArkeyanVersionResourceTest PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)
@@ -78,7 +81,7 @@ target_link_libraries(ArkeyanBuilderMusicTest PRIVATE ArkeyanHostFiles)
 arkeyan_setup_ffmpeg(ArkeyanBuilderMusicTest)
 
 # Real install steps with synthetic inputs and a fake child runner; never launches a game.
-add_executable(ArkeyanBuilderGuardTest install_guard_test.cpp kit_programs.cpp rso_link.cpp wii_build.cpp android_package.cpp mono_aot.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp igz_shaders.cpp shader_cache_literals.cpp compile_budget.cpp game_icon.cpp menu_music.cpp
+add_executable(ArkeyanBuilderGuardTest install_guard_test.cpp kit_programs.cpp rso_link.cpp wii_build.cpp ${ARKEYAN_BUILDER_WIIU_SOURCES} android_package.cpp mono_aot.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp igz_shaders.cpp shader_cache_literals.cpp compile_budget.cpp game_icon.cpp menu_music.cpp
     ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES} ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp
     ${CMAKE_SOURCE_DIR}/runtime/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
 target_include_directories(ArkeyanBuilderGuardTest PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)

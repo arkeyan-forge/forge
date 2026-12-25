@@ -40,7 +40,7 @@ jobs=${JOBS:-6}
 platforms=${*:-windows macos}
 cd "$root"
 
-games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators racing battlegrounds lostislands cloudpatrol}
+games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers superchargers_wiiu imaginators racing battlegrounds lostislands cloudpatrol}
 # The code layout record (#72, docs/release/launcher/kits_without_disc.md, steps 3 and 4): off by default, the kit as
 # before. On: the runtimes' headers from public sources (headers=public), unless KIT_HEADERS_FROM_PRIVATE=1.
 case ${KIT_LAYOUT_RECORD:-0} in
@@ -115,7 +115,7 @@ for g in $ppc_games; do
     done
     # The player's game folder gets this game's config, hashes and name from games/<g>/game.txt; its hashes must be the
     # ones the runtime's disc check (games/<g>/info.cpp) accepts.
-    [ "$g" != racing ] || continue
+    ! grep -q '^platform=' "games/$g/game.txt" || continue
     for sha in $(sed -n 's/^xex_sha256=//p' "games/$g/game.txt" | tr ',' ' '); do
         grep -q "$sha" "games/$g/info.cpp" || { echo "error: games/$g/game.txt lists a default.xex hash that games/$g/info.cpp does not" >&2; exit 1; }
     done
@@ -182,27 +182,33 @@ build_runtime() { # <build dir> <game> <cmake args...>
         copy_plist "$runtime" "$game" "$rb"
         return
     fi
-    if [ "$game" = racing ]; then
-        stub=$rb/wii-stub
-        runtime=$rb/wii-runtime
+    case $game in
+        racing) console=ArkeyanWii ppc_option=ARKEYAN_WII_PPC_DIR stub=$rb/wii-stub runtime=$rb/wii-runtime ;;
+        superchargers_wiiu) console=ArkeyanWiiu ppc_option=ARKEYAN_WIIU_PPC_DIR stub=$rb/wiiu-stub runtime=$rb/wiiu-runtime ;;
+        *) console="" ;;
+    esac
+    if [ -n "$console" ]; then
         mkdir -p "$stub"
         # A previous private build may have left a module-link header; public builds must omit it.
         [ $headers != public ] || rm -f "$stub/ppc_module_link.h"
         for header in "$(ppc_headers $game)"/ppc_*.h; do
             cmp -s "$header" "$stub/$(basename "$header")" || cp "$header" "$stub/"
         done
-        [ -f "$stub/ppc_func_mapping.cpp" ] || : > "$stub/ppc_func_mapping.cpp"
+        # Empty sources: the player's install translates them. The last two are a Wii U game's.
+        for source in ppc_func_mapping.cpp ppc_wiiu_glue.cpp shader_cache.cpp; do
+            [ -f "$stub/$source" ] || : > "$stub/$source"
+        done
         # The Xbox targets remain configured for shared host libraries, without compiling their translated code.
         # shellcheck disable=SC2086
         cmake -S . -B "$runtime" -G Ninja $launchers -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG $maps" \
             -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG $maps" -DARKEYAN_KIT_BUILD=ON -DARKEYAN_GAME=ssa \
-            -DARKEYAN_PPC_DIR="$root/$stub" -DARKEYAN_WII_PPC_DIR="$root/$stub" -DARKEYAN_LAYOUT_RECORD=OFF "$@" \
+            -DARKEYAN_PPC_DIR="$root/$stub" -D$ppc_option="$root/$stub" -DARKEYAN_LAYOUT_RECORD=OFF "$@" \
             > "$rb/runtime-cmake-$game.log" 2>&1 || { tail -20 "$rb/runtime-cmake-$game.log"; exit 1; }
-        ninja -C "$runtime" -t commands ArkeyanWiiRuntime | tail -1 | tr ' ' '\n' | grep -E '\.(obj|o|res|a)$' |
-            grep -v -E '^[-/]' | grep -v 'libArkeyanWiiRecompLib' | sort -u |
+        ninja -C "$runtime" -t commands ${console}Runtime | tail -1 | tr ' ' '\n' | grep -E '\.(obj|o|res|a)$' |
+            grep -v -E '^[-/]' | grep -v -E "lib(${console}RecompLib|ArkeyanShaderCache)" | sort -u |
             (cd "$runtime" && xargs nice ninja -j"$jobs") > "$rb/runtime-build-$game.log" 2>&1 ||
             { tail -30 "$rb/runtime-build-$game.log"; exit 1; }
-        python3 -I tools/arkeyan-builder/kit_commands.py "$game" "$runtime" "$stub" "$rb/kit" ArkeyanWiiRuntime
+        python3 -I tools/arkeyan-builder/kit_commands.py "$game" "$runtime" "$stub" "$rb/kit" ${console}Runtime
         copy_plist "$runtime" "$game" "$rb"
         return
     fi
@@ -248,7 +254,7 @@ build_tools() { # <build dir> <extra C++ flags for XenosRecomp> <cmake args...>
     cmake -S . -B "$b/tools" -G Ninja $launchers -DCMAKE_BUILD_TYPE=Release -DARKEYAN_FFMPEG=ON -DARKEYAN_TOOLS_ONLY=ON \
         -DARKEYAN_KIT_VERSION="$version" -DCMAKE_C_FLAGS="$maps ${tool_flags:-}" -DCMAKE_ASM_FLAGS="$maps" -DCMAKE_CXX_FLAGS="-UXENON_RECOMP_USE_ALIAS $maps ${tool_flags:-}" "$@" \
         > "$b/tools-cmake.log" 2>&1 || { tail -20 "$b/tools-cmake.log"; exit 1; }
-    nice ninja -C "$b/tools" -j"$jobs" Arkeyan-Builder XenonRecomp ArkeyanArmRecomp > "$b/tools-build.log" 2>&1 ||
+    nice ninja -C "$b/tools" -j"$jobs" Arkeyan-Builder XenonRecomp ArkeyanArmRecomp ArkeyanLatteRecomp > "$b/tools-build.log" 2>&1 ||
         { tail -30 "$b/tools-build.log"; exit 1; }
     # shellcheck disable=SC2086
     cmake -S thirdparty/XenosRecomp -B "$b/xenos" -G Ninja $launchers -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE=-O2 -DCMAKE_SKIP_BUILD_RPATH=ON \
@@ -283,6 +289,7 @@ assemble() { # <build dir> <kit dir> <platform>
     for g in $games; do
         mkdir -p "$kit/config/$g"
         [ ! -d "games/$g/config" ] || cp games/$g/config/* "$kit/config/$g/"
+        [ ! -f "games/$g/hooks.txt" ] || cp "games/$g/hooks.txt" "$kit/config/$g/" # the names a Wii U link binds
         cp "games/$g/game.txt" "$kit/config/$g/game.txt"
         # A KIT_LAYOUT_RECORD=1 kit ships none (kits_without_disc.md, step 5).
         [ $layout_record = ON ] || [ ! -f "private/editions/$g.txt" ] || cp "private/editions/$g.txt" "$kit/config/$g/fingerprints.txt"
@@ -319,6 +326,7 @@ assemble() { # <build dir> <kit dir> <platform>
     cp patches/xenonrecomp_nan_sign.patch "$kit/licenses/XenonRecomp-arkeyan-nan-sign.patch"       # on top of the second
     cp patches/xenonrecomp_fctid.patch "$kit/licenses/XenonRecomp-arkeyan-fctid.patch"             # on top of the third
     cp patches/xenonrecomp_exp2_log2.patch "$kit/licenses/XenonRecomp-arkeyan-exp2-log2.patch"     # on top of the fourth
+    cp patches/xenonrecomp_espresso.patch "$kit/licenses/XenonRecomp-arkeyan-espresso.patch"       # on top of the fifth
 
     # One licence file per component (resources/kit-licenses/COMPONENTS.md is the table). A missing source file stops
     # the build: a component must not be added to a kit without its licence.
@@ -403,14 +411,14 @@ LIST
 # names of this machine; then the kit is scanned (tools/kit_scan.sh) and refused if it does.
 strip_kit() { # <kit dir> <windows|macos|linux>
     if [ "$2" = linux ]; then
-        for f in "$1/Arkeyan-Builder" "$1/bin/XenonRecomp" "$1/bin/XenosRecomp" "$1/bin/ArkeyanArmRecomp"; do strip --strip-all "$f"; done
+        for f in "$1/Arkeyan-Builder" "$1/bin/XenonRecomp" "$1/bin/XenosRecomp" "$1/bin/ArkeyanArmRecomp" "$1/bin/ArkeyanLatteRecomp"; do strip --strip-all "$f"; done
         find "$1/lib" -type f \( -name '*.a' -o -name '*.o' \) -exec strip --strip-debug {} +
     elif [ "$2" = windows ]; then
         strip=$LLVM_MINGW_ROOT/bin/llvm-strip
-        for f in "$1/Arkeyan-Builder.exe" "$1/bin/XenonRecomp.exe" "$1/bin/XenosRecomp.exe" "$1/bin/ArkeyanArmRecomp.exe"; do "$strip" --strip-all "$f"; done
+        for f in "$1/Arkeyan-Builder.exe" "$1/bin/XenonRecomp.exe" "$1/bin/XenosRecomp.exe" "$1/bin/ArkeyanArmRecomp.exe" "$1/bin/ArkeyanLatteRecomp.exe"; do "$strip" --strip-all "$f"; done
         find "$1/lib" -type f \( -name '*.a' -o -name '*.o' -o -name '*.obj' -o -name '*.res' \) -exec "$strip" --strip-debug {} +
     else
-        for f in "$1/Arkeyan-Builder" "$1/bin/XenonRecomp" "$1/bin/XenosRecomp" "$1/bin/ArkeyanArmRecomp"; do
+        for f in "$1/Arkeyan-Builder" "$1/bin/XenonRecomp" "$1/bin/XenosRecomp" "$1/bin/ArkeyanArmRecomp" "$1/bin/ArkeyanLatteRecomp"; do
             strip -x "$f"
             codesign --force --sign - "$f"
         done
@@ -459,7 +467,7 @@ if [ $layout_record = OFF ] && [ -n "${SSA_ISO:-}${GIANTS_ISO:-}${SWAPFORCE_ISO:
         nice ninja -C "$host" ArkeyanEditionPrints >> "$host.log" 2>&1 || { tail -20 "$host.log"; exit 1; }
     mkdir -p private/editions
     for g in $ppc_games; do
-        [ "$g" != racing ] || continue
+        ! grep -q '^platform=' "games/$g/game.txt" || continue
         case $g in
             ssa) disc=${SSA_ISO:-} ;; giants) disc=${GIANTS_ISO:-} ;; swapforce) disc=${SWAPFORCE_ISO:-} ;;
             trapteam) disc=${TRAPTEAM_ISO:-} ;; superchargers) disc=${SUPERCHARGERS_ISO:-} ;; *) disc=${IMAGINATORS_ISO:-} ;;
@@ -511,7 +519,7 @@ for platform in $platforms; do
         mkdir -p "$kit"
         assemble "$b" "$kit" windows-x64
         cp "$b/tools/tools/arkeyan-builder/Arkeyan-Builder.exe" "$kit/"
-        cp "$b/tools/tools/armrecomp/ArkeyanArmRecomp.exe" "$b/tools/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp.exe" "$b/xenos/XenosRecomp/XenosRecomp.exe" \
+        cp "$b/tools/tools/armrecomp/ArkeyanArmRecomp.exe" "$b/tools/tools/wiiu/ArkeyanLatteRecomp.exe" "$b/tools/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp.exe" "$b/xenos/XenosRecomp/XenosRecomp.exe" \
             thirdparty/XenosRecomp/thirdparty/dxc-bin/bin/x64/dxcompiler.dll \
             thirdparty/XenosRecomp/thirdparty/dxc-bin/bin/x64/dxil.dll "$kit/bin/"
         finish "$kit" windows
@@ -536,10 +544,10 @@ for platform in $platforms; do
         # Each game's bundle template is in res/<game>/ (build_runtime); the icon is shared.
         cp resources/macos/ArkeyanRuntime.icns "$kit/res/"
         cp "$b/tools/tools/arkeyan-builder/Arkeyan-Builder" "$kit/"
-        cp "$b/tools/tools/armrecomp/ArkeyanArmRecomp" "$b/tools/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp" "$b/xenos/XenosRecomp/XenosRecomp" \
+        cp "$b/tools/tools/armrecomp/ArkeyanArmRecomp" "$b/tools/tools/wiiu/ArkeyanLatteRecomp" "$b/tools/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp" "$b/xenos/XenosRecomp/XenosRecomp" \
             thirdparty/XenosRecomp/thirdparty/dxc-bin/lib/arm64/libdxcompiler.dylib "$kit/bin/"
         # No rpath may stay that names the build machine: only @-relative ones.
-        for f in "$kit/Arkeyan-Builder" "$kit/bin/XenonRecomp" "$kit/bin/XenosRecomp" "$kit/bin/ArkeyanArmRecomp"; do
+        for f in "$kit/Arkeyan-Builder" "$kit/bin/XenonRecomp" "$kit/bin/XenosRecomp" "$kit/bin/ArkeyanArmRecomp" "$kit/bin/ArkeyanLatteRecomp"; do
             otool -l "$f" | awk '/cmd LC_RPATH/ { r = 1; next } r && $1 == "path" { print $2; r = 0 }' | grep -v '^@' |
                 while IFS= read -r rpath; do install_name_tool -delete_rpath "$rpath" "$f"; done
         done
@@ -621,7 +629,7 @@ for platform in $platforms; do
         mkdir -p "$kit"
         assemble "$b" "$kit" linux-x64
         cp "$b/tools/tools/arkeyan-builder/Arkeyan-Builder" "$kit/"
-        cp "$b/tools/tools/armrecomp/ArkeyanArmRecomp" "$b/tools/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp" "$b/xenos/XenosRecomp/XenosRecomp" \
+        cp "$b/tools/tools/armrecomp/ArkeyanArmRecomp" "$b/tools/tools/wiiu/ArkeyanLatteRecomp" "$b/tools/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp" "$b/xenos/XenosRecomp/XenosRecomp" \
             thirdparty/XenosRecomp/thirdparty/dxc-bin/lib/x64/libdxcompiler.so "$kit/bin/"
         finish "$kit" linux
         ;;

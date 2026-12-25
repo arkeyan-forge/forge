@@ -44,7 +44,8 @@ int main()
     const fs::path scratch = fs::temp_directory_path() / "arkeyan-kit-programs-test";
     fs::remove_all(scratch);
     fs::create_directories(scratch / "bin");
-    for (const char* name : { "XenonRecomp", "XenosRecomp.exe", "dxcompiler.dll", "dxil.dll" })
+    for (const char* name :
+        { "XenonRecomp", "XenosRecomp.exe", "ArkeyanLatteRecomp.exe", "dxcompiler.dll", "dxil.dll" })
         std::ofstream(scratch / "bin" / name) << name;
     std::set<fs::path> desktop;
     for (const fs::path& file : ShaderCompilerFiles(ProgramLayout::KitBin, scratch, self))

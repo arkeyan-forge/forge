@@ -16,5 +16,8 @@ namespace arkeyan_builder
     std::filesystem::path TranslationPath(const std::filesystem::path& root, const std::string& relative);
     void StageWiiTranslation(const std::filesystem::path& work, const std::filesystem::path& root,
         const std::string& input, const std::string& output);
-    std::string WiiTranslationInventory(const std::filesystem::path& folder);
+    // Every file of a translation (ppc/) with its hash; empty while XenonRecomp's headers, its code or `linked`, what the
+    // link step gave with the executable, is missing.
+    std::string WiiTranslationInventory(
+        const std::filesystem::path& folder, const std::string& linked = "ppc_module_link.h");
 }

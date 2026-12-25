@@ -84,6 +84,16 @@ namespace arkeyan_builder
         std::string icon; // a PNG in the APK
     };
 
+    // platform=wiiu (wiiu_build.h)
+    struct WiiURecipe
+    {
+        std::vector<uint64_t> titles; // the base game's title ID, one a region
+        std::string rpx; // the executable, in the title's folders ("code/game.rpx")
+        std::vector<std::string>
+            rpxSha256; // the accepted ones: the base game's and the update's (`releases` names them)
+        std::vector<std::string> shaders; // the archives holding shaders; the later ones may be the update's alone
+    };
+
     // One game of the kit: config/<id>/game.txt.
     struct Game
     {
@@ -97,6 +107,7 @@ namespace arkeyan_builder
         std::vector<std::string> wiiIds;
         WiiRecipe wii;
         AndroidRecipe android;
+        WiiURecipe wiiu;
         std::vector<std::string> xexSha256; // the accepted default.xex files
         // Each of those releases' loaded image (the decrypted, decompressed basefile; same order, an empty item: not
         // known) and its label ("USA, Australia"). Another edition whose loaded image is one of these runs the same code:
@@ -213,6 +224,11 @@ namespace arkeyan_builder
         game.android.libraries = SplitList(values["apk_libraries"]);
         game.android.monoAssemblies = values["mono_assemblies"];
         game.android.icon = values["apk_icon"];
+        for (const std::string& title : SplitList(values["wiiu_titles"]))
+            game.wiiu.titles.push_back(strtoull(title.c_str(), nullptr, 16));
+        game.wiiu.rpx = values["wiiu_rpx"];
+        game.wiiu.rpxSha256 = SplitList(values["wiiu_rpx_sha256"]);
+        game.wiiu.shaders = SplitList(values["wiiu_shaders"]);
         game.xexSha256 = SplitList(values["xex_sha256"]);
         game.imageSha256 = SplitList(values["image_sha256"]);
         std::stringstream labels(values["releases"]);
@@ -249,6 +265,15 @@ namespace arkeyan_builder
             if (game.platform == "android" &&
                 std::find_first_of(game.android.apkSha256.begin(), game.android.apkSha256.end(), hashes.begin(),
                     hashes.end()) != game.android.apkSha256.end())
+                return &game;
+        return nullptr;
+    }
+
+    inline const Game* FindGameByWiiUTitle(const std::vector<Game>& games, uint64_t title)
+    {
+        for (const Game& game : games)
+            if (game.platform == "wiiu" &&
+                std::find(game.wiiu.titles.begin(), game.wiiu.titles.end(), title) != game.wiiu.titles.end())
                 return &game;
         return nullptr;
     }
