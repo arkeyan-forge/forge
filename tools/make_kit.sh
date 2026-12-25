@@ -183,8 +183,8 @@ build_runtime() { # <build dir> <game> <cmake args...>
         return
     fi
     case $game in
-        racing) console=ArkeyanWii ppc_option=ARKEYAN_WII_PPC_DIR stub=$rb/wii-stub runtime=$rb/wii-runtime ;;
-        superchargers_wiiu) console=ArkeyanWiiu ppc_option=ARKEYAN_WIIU_PPC_DIR stub=$rb/wiiu-stub runtime=$rb/wiiu-runtime ;;
+        racing) console=ArkeyanWii ppc_option=ARKEYAN_WII_PPC_DIR stub=$rb/wii-stub runtime=$rb/wii-runtime bundle=$rb/wii-runtime ;;
+        superchargers_wiiu) console=ArkeyanWiiu ppc_option=ARKEYAN_WIIU_PPC_DIR stub=$rb/wiiu-stub runtime=$rb/wiiu-runtime bundle=$rb/wiiu-runtime/runtime/wiiu ;;
         *) console="" ;;
     esac
     if [ -n "$console" ]; then
@@ -210,7 +210,7 @@ build_runtime() { # <build dir> <game> <cmake args...>
             (cd "$runtime" && xargs nice ninja -j"$jobs") > "$rb/runtime-build-$game.log" 2>&1 ||
             { tail -30 "$rb/runtime-build-$game.log"; exit 1; }
         python3 -I tools/arkeyan-builder/kit_commands.py "$game" "$runtime" "$stub" "$rb/kit" ${console}Runtime
-        copy_plist "$runtime" "$game" "$rb"
+        copy_plist "$bundle" "$game" "$rb"
         return
     fi
     mkdir -p "$rb/stub-ppc"
@@ -543,6 +543,9 @@ for platform in $platforms; do
         mkdir -p "$kit"
         assemble "$b" "$kit" macos-arm64
         # Each game's bundle template is in res/<game>/ (build_runtime); the icon is shared.
+        for g in $games; do
+            [ -f "$kit/res/$g/Info.plist" ] || { echo "error: no bundle template for $g: it could not be installed" >&2; exit 1; }
+        done
         cp resources/macos/ArkeyanRuntime.icns "$kit/res/"
         cp "$b/tools/tools/arkeyan-builder/Arkeyan-Builder" "$kit/"
         cp "$b/tools/tools/armrecomp/ArkeyanArmRecomp" "$b/tools/tools/wiiu/ArkeyanLatteRecomp" "$b/tools/thirdparty/XenonRecomp/XenonRecomp/XenonRecomp" "$b/xenos/XenosRecomp/XenosRecomp" \
