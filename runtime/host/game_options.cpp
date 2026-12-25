@@ -100,7 +100,8 @@ namespace gameoptions
         if (settings.cheats != 0)
         {
             recompachievements::Casual("cheats");
-            fprintf(stderr, "[cheats] on: %s (the saves are not changed)\n", cheats::Format(settings.cheats).c_str());
+            fprintf(stderr, "[cheats] on: %s (%s)\n", cheats::Format(settings.cheats).c_str(),
+                (settings.cheats & cheats::Gold) != 0 ? "the figures keep the gold" : "the saves are not changed");
         }
     }
 }

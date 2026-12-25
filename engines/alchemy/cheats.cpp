@@ -3,7 +3,8 @@
 // - Invincible: the damage filter of the game's debug god mode (GAME_HOOK_GodModeDamageFilter) zeroes a hit on a player
 //   hero when its flag byte (game::GodModeFlag) is set; the hook sets the byte from the cheat before each hit.
 // - Infinite gold: the player stat change (GAME_HOOK_PlayerStatChange: r4 the stat, r7 the mode, f1 the amount) adds 0
-//   instead of a negative amount to the gold stat (cheat_rules.h); its variant with an explicit cap
+//   instead of a negative amount to the gold stat, then sets the gold stat to game::GoldCap through the same function,
+//   so the HUD and the figure's next save see it (cheat_rules.h); its variant with an explicit cap
 //   (GAME_HOOK_PlayerStatChangeCapped) takes the same arguments.
 // - Every gate open: the script native testSkylanderElement (GAME_HOOK_TestSkylanderElement: entity r3, element r4, the
 //   true and false answers' bytes r5 and r6) answers "matches" after the game's own test. Only the scripts ask it: the
@@ -23,24 +24,37 @@ PPC_FUNC(GAME_HOOK(GodModeDamageFilter))
 }
 #endif
 
+#if defined(GAME_HOOK_PlayerStatChange) || defined(GAME_HOOK_PlayerStatChangeCapped)
+namespace
+{
+    template <typename Change>
+    void ChangeStat(PPCContext& ctx, uint8_t* base, Change change)
+    {
+        if (!cheats::On(cheats::Gold) || !alchemy::FillGold(ctx.r4.u32, game::GoldStat))
+        {
+            change(ctx, base);
+            return;
+        }
+        if (alchemy::KeepGold(ctx.r4.u32, ctx.r7.u32, ctx.f1.f64, game::GoldStat))
+            ctx.f1.f64 = 0.0;
+        PPCContext fill = ctx;
+        change(ctx, base);
+        // The caller keeps the first call's registers; the set only moves the stat itself.
+        fill.r7.u64 = alchemy::StatSet;
+        fill.f1.f64 = double(game::GoldCap);
+        change(fill, base);
+    }
+}
+#endif
+
 #ifdef GAME_HOOK_PlayerStatChange
 PPC_FUNC_IMPL(GAME_IMP(PlayerStatChange));
-PPC_FUNC(GAME_HOOK(PlayerStatChange))
-{
-    if (cheats::On(cheats::Gold) && alchemy::KeepGold(ctx.r4.u32, ctx.r7.u32, ctx.f1.f64, game::GoldStat))
-        ctx.f1.f64 = 0.0;
-    GAME_IMP(PlayerStatChange)(ctx, base);
-}
+PPC_FUNC(GAME_HOOK(PlayerStatChange)) { ChangeStat(ctx, base, GAME_IMP(PlayerStatChange)); }
 #endif
 
 #ifdef GAME_HOOK_PlayerStatChangeCapped
 PPC_FUNC_IMPL(GAME_IMP(PlayerStatChangeCapped));
-PPC_FUNC(GAME_HOOK(PlayerStatChangeCapped))
-{
-    if (cheats::On(cheats::Gold) && alchemy::KeepGold(ctx.r4.u32, ctx.r7.u32, ctx.f1.f64, game::GoldStat))
-        ctx.f1.f64 = 0.0;
-    GAME_IMP(PlayerStatChangeCapped)(ctx, base);
-}
+PPC_FUNC(GAME_HOOK(PlayerStatChangeCapped)) { ChangeStat(ctx, base, GAME_IMP(PlayerStatChangeCapped)); }
 #endif
 
 #ifdef GAME_HOOK_TestSkylanderElement

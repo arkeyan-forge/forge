@@ -720,8 +720,11 @@ namespace toybox
         for (int cheat = CheatFirst; cheat <= CheatLast; cheat++)
             rows[size_t(cheat)] = row(Kind::Toggle, L(CheatOf(cheat).english, CheatOf(cheat).french),
                 OnOff((v.cheats & CheatOf(cheat).cheat) != 0),
-                L("Changes the game while on; the save is not changed.",
-                    "Change le jeu tant qu'il est actif ; la sauvegarde ne change pas."));
+                CheatOf(cheat).cheat == cheats::Gold
+                    ? L("Your gold stays full. The gold is kept by your figures.",
+                          "Votre or reste au maximum. Vos figurines gardent cet or.")
+                    : L("Changes the game while on; the save is not changed.",
+                          "Change le jeu tant qu'il est actif ; la sauvegarde ne change pas."));
         rows[NoCheats] =
             row(Kind::Action, L("No cheats for this game yet", "Pas encore de triches pour ce jeu"), "", "");
         rows[NoCheats].unavailable = L("Nothing to turn on here.", "Rien à activer ici.");

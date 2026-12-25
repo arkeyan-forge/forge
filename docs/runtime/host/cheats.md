@@ -1,22 +1,24 @@
 # Cheats
 
-> **Purpose:** which cheats each game offers, how a cheat changes the game without touching its save, the one-shot 100% save, and where each hook is · **Status:** current (2026-12-16) · **Tags:** [Alchemy] [SwapForce] [SuperChargers] [Imaginators]
+> **Purpose:** which cheats each game offers, how a cheat changes the game without touching its save (Infinite gold aside), the one-shot 100% save, and where each hook is · **Status:** current (2026-12-24) · **Tags:** [Alchemy] [SwapForce] [SuperChargers] [Imaginators]
 
 ## What the player gets
 
 Arkeyan Launcher's Extras tab has a Cheats section with one switch per cheat the game offers; the F3 menu's Extras page
 has the same switches under Cheats, and they apply at once. A cheat changes what the game reads while it is on, never what it
-writes: turn it off and the game is as it was. Online, the host's cheats go to both games through the lobby and the
+writes: turn it off and the game is as it was. Infinite gold is the one exception: it really gives the gold. Online, the host's cheats go to both games through the lobby and the
 F3 switches are locked ("Set by the host").
 
 | Cheat | `[<game>] cheats` | What it does |
 |---|---|---|
-| Infinite gold | `gold` | a purchase costs nothing; gold picked up still counts |
+| Infinite gold | `gold` | the gold is set to the cap (65000) and stays there; a purchase costs nothing |
 | Invincible | `invincible` | the heroes take no damage, enemies still do; a fall out of the level still counts |
 | Every level open | `levels` | every level of the map can be chosen |
 | Every gate open | `gates` | an elemental gate opens for any figure |
 
-The figure keeps the gold it really has (a purchase took none of it), and an upgrade bought for free stays bought.
+Alchemy games fill the gold at the first change of the gold stat once the cheat is on (a figure placed, a coin picked
+up, a purchase); Spyro's Adventure at the first gold picked up. The figure keeps that gold when the game saves it, after
+the cheat is turned off too, and an upgrade bought stays bought.
 
 A cheat on, or "Complete this save", makes the rest of the session Casual in RecompLauncher
 ([../xbox360/xam.md](../xbox360/xam.md#recomplauncher)).
@@ -69,7 +71,8 @@ keep gold, health and gates in the disc's scripts, which no hook reaches yet.
     zeroes a hit on a hero when its flag byte (`game::GodModeFlag`) is set. The hook sets the byte from the cheat
     before each check: the option the game registers at start writes 0 there.
   - `PlayerStatChange` (and `PlayerStatChangeCapped`): every player stat change, gains and purchases alike; a negative
-    add to the gold stat (`game::GoldStat`, 13) becomes 0 (`engines/alchemy/cheat_rules.h`, `ArkeyanCheatRulesTest`).
+    add to the gold stat (`game::GoldStat`, 13) becomes 0, then the same function sets the stat to `game::GoldCap`
+    (mode 1), so the HUD and the figure's save see it (`engines/alchemy/cheat_rules.h`, `ArkeyanCheatRulesTest`).
   - `TestSkylanderElement`: the script native an elemental gate asks; it answers "matches" after the game's own test.
     The native code's element bonuses do not use it.
 - Arkeyan Launcher: the Extras tab's switches, the lobby's settings (protocol 5), `ARKEYAN_CHEATS` for an online game.
@@ -79,7 +82,7 @@ keep gold, health and gates in the disc's scripts, which no hook reaches yet.
 - `ArkeyanCompleteSaveTest`: SSA's story levels, and the slot's mark from save to save (a new game drops it, another
   slot keeps its achievements).
 - `ArkeyanSettingsTest` (the three sources, an unknown name), `ArkeyanGameOptionsTest` (only the offered cheats in
-  force), `ArkeyanCheatRulesTest` (which stat changes gold keeps).
+  force), `ArkeyanCheatRulesTest` (which stat changes gold keeps and fills).
 - In a game: `ARKEYAN_CHEATS=gold,invincible` with the scratch settings of
-  [testing.md](../../getting-started/testing.md); the log says `[cheats] on: gold,invincible (the saves are not
-  changed)`. Buy an upgrade: the gold stays; let an enemy hit the hero: the health stays.
+  [testing.md](../../getting-started/testing.md); the log says `[cheats] on: gold,invincible (the figures keep the
+  gold)`. Pick up a coin or place a figure: the gold shows 65000; buy an upgrade: it stays; let an enemy hit the hero: the health stays.
