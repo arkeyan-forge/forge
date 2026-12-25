@@ -74,6 +74,9 @@ namespace armrecomp
                 if ((word >> 20 & 1 && word >> index & 1) || (word >> 21 & 1 && (word >> 16 & 15) == index))
                     break;
             }
+            else if ((word & 0x0C000000) == 0x0C000000 && (word & 0x0F000000) != 0x0F000000 &&
+                     (word & 0x0F100010) != 0x0E100010 && (word & 0x0FF00000) != 0x0C500000)
+                continue; // a coprocessor's (VFP) instruction that writes no core register: bits 12-15 are its own
             else if ((word & 0x0E000000) == 0x0A000000 ||
                      ((word >> 12 & 15) == index && (word & 0x0D900000) != 0x01100000))
                 break; // a branch, a write to the index (or a store from it, to be safe)

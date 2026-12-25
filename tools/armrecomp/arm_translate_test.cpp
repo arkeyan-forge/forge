@@ -697,6 +697,22 @@ namespace
                    cases.find("goto loc_4020;") != std::string::npos,
             "a switch that loads its cases' addresses");
 
+        // A VFP instruction between the compare and the jump: its bits 12-15 name s0, not r0.
+        constexpr uint32_t vfp[] = { 0xE3500002, 0xEE600A82, 0x379FF100, 0xEA000004, 0x00006018, 0x00006020, 0xE3A00001,
+            0xE12FFF1E, 0xE3A00002, 0xE12FFF1E };
+        armrecomp::Image vfpSwitch;
+        vfpSwitch.base = 0x6000;
+        vfpSwitch.bytes.resize(sizeof vfp);
+        memcpy(vfpSwitch.bytes.data(), vfp, sizeof vfp);
+        vfpSwitch.code = { { 0x6000, 0x6000 + sizeof vfp } };
+        vfpSwitch.functions = { { 0x6000, "" } };
+        armrecomp::Translator vfpTranslator(vfpSwitch);
+        vfpTranslator.Analyze();
+        const std::string vfpCases = vfpTranslator.Translate(vfpTranslator.Functions().at(0x6000));
+        Expect(vfpTranslator.Problems().empty() && vfpCases.find("goto loc_6018;") != std::string::npos &&
+                   vfpCases.find("goto loc_6020;") != std::string::npos,
+            "a switch whose compare is before a VFP instruction");
+
         // Its compare may come well before, other registers written between.
         std::vector<uint32_t> distant = { 0xE3520002 }; // 6000: cmp r2, #2
         for (int i = 0; i < 10; i++)
