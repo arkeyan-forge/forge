@@ -53,6 +53,7 @@ desync still ends the game. See [netplay.md](netplay.md#step-3-session-setup-gam
 In solo play **Play online** asks **Close the game and open Online in the launcher?** Confirmation writes
 `<save dir>/open-online.txt`, containing the game id and one newline, and takes the normal quit-to-launcher path.
 A failed marker write keeps the game open and reports the failure.
+A game without online sessions (`Adapter::playOnline` false) has no such row.
 
 Shared session settings (frame rate, game language, voices and Nightmare from start) are greyed out with
 **Set by the host** on the Settings and Extras pages, for both players. The existing locks on startup logos and frame-rate fallback

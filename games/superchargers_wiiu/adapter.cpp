@@ -119,7 +119,8 @@ namespace
         .menuLevels = MenuLevels,
         .storyMovieSkipButton = SkipButtonY,
         .MenuOpen = MenuOpen,
-        .cheats = cheats::Gold | cheats::Invincible | cheats::Gates };
+        .cheats = cheats::Gold | cheats::Invincible | cheats::Gates,
+        .playOnline = false };
 
     std::mutex g_levelMutex;
     std::string g_level;

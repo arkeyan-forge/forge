@@ -4702,8 +4702,8 @@ namespace toybox
             using namespace look;
             using look::CanvasWidth, look::CanvasHeight;
             const std::vector<MenuRow> rows = model.MainRows();
-            const bool online = rows.size() == look::MainRows;
-            const MainLayout layout = look::Main(online, !online);
+            const bool online = netplay::Online();
+            const MainLayout layout = look::Main(online, rows.size() > look::MainRows);
             Fill(ImVec2(0, 0), ImVec2(MainLeft, CanvasHeight()), Colour::Scrim, 0.28f);
             // A soft shadow on the game along the panel's edge.
             for (int i = 0; i < 8; i++)

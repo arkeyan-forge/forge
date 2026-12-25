@@ -236,6 +236,9 @@ namespace toybox
                    : action == "right_left" ? L("R stick left", "stick droit gauche")
                                             : L("R stick right", "stick droit droite");
         }
+
+        // "Play online" is the last row, outside a session and for a game that plays online.
+        int MainRowCount() { return look::MainRows + (!netplay::Online() && ::game::Current().playOnline ? 1 : 0); }
     }
 
     // --- The panel --------------------------------------------------------------------------------------------------------
@@ -256,7 +259,7 @@ namespace toybox
             r.percent = percent;
             return r;
         };
-        std::vector<MenuRow> rows(look::MainRows + (online ? 0 : 1));
+        std::vector<MenuRow> rows(MainRowCount());
         rows[MainVolume] = row(Kind::Slider, L("Volume", "Volume"), std::to_string(v.volume), int(v.volume));
         rows[MainResume] = row(Kind::Action, L("Resume", "Reprendre"), "");
         rows[MainToyBox] = row(Kind::Action, "Toy Box",
@@ -271,7 +274,7 @@ namespace toybox
         rows[MainQuit] = row(Kind::Action, L("Quit to the launcher", "Quitter vers le launcher"), "");
         if (online)
             rows[MainQuit].label = L("Leave the session", "Quitter la session");
-        else
+        else if (rows.size() > look::MainRows)
             // After a session that ended, the same row sets the room up again for both players.
             rows[MainPlayOnline] = row(Kind::Action,
                 netplay::SessionContinues() ? L("Play together again", "Rejouer ensemble")
@@ -296,7 +299,7 @@ namespace toybox
 
     void Model::FocusMenuRow(int row, int step)
     {
-        menuRow = std::clamp(row, 0, look::MainRows + (netplay::Online() ? 0 : 1) - 1);
+        menuRow = std::clamp(row, 0, MainRowCount() - 1);
         MainStep(menuRow, step);
         m_dirty = true;
     }
@@ -398,11 +401,8 @@ namespace toybox
     {
         switch (command)
         {
-        case Command::Up:
-            menuRow = (menuRow + look::MainRows + (netplay::Online() ? 0 : 1) - 1) %
-                      (look::MainRows + (netplay::Online() ? 0 : 1));
-            break;
-        case Command::Down: menuRow = (menuRow + 1) % (look::MainRows + (netplay::Online() ? 0 : 1)); break;
+        case Command::Up: menuRow = (menuRow + MainRowCount() - 1) % MainRowCount(); break;
+        case Command::Down: menuRow = (menuRow + 1) % MainRowCount(); break;
         case Command::Left:
         case Command::Right:
             if (menuRow == MainVolume || menuRow == MainPerformance)
