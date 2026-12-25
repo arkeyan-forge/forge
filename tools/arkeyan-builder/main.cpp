@@ -3143,8 +3143,8 @@ int main(int argc, char** argv)
         {
             options.menuMusic = fs::absolute(options.menuMusic);
             IdentifyGame(build);
-            if (build.game.platform != "xbox360" && build.game.platform != "android")
-                Fail("menu music extraction is only for Xbox 360 and Android games");
+            if (build.game.platform == "wii")
+                Fail("menu music extraction is not for Wii games");
             MenuMusic(build);
             EndStep();
             Emit("done", Slashes(options.menuMusic));
