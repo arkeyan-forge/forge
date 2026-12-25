@@ -1,6 +1,6 @@
 # Android: the toolchain and the kit
 
-> **Purpose:** how the arm64 Android toolchain, kit, runtime and the games' APKs are built and checked, and what Android allows a launcher to run · **Status:** current (2026-12-08; first steps of the Android port, the shaders, launcher issue mflr0/Arkeyan-Launcher#302) · **Tags:** none (host product)
+> **Purpose:** how the arm64 Android toolchain, kit, runtime and the games' APKs are built and checked, and what Android allows a launcher to run · **Status:** current (2026-12-25; first steps of the Android port, the shaders, launcher issue mflr0/Arkeyan-Launcher#302) · **Tags:** none (host product)
 
 ## Why a toolchain inside the app
 An Android app with a current `targetSdk` (29 and later) may neither run nor load a file of its own data folder
@@ -11,11 +11,11 @@ under such names, shipped in the launcher's APK:
 
 | File | Program | Note |
 |---|---|---|
-| `libclang.so` | clang (LLVM 23.1.7), C and C++ | run with `--driver-mode=g++` and `-resource-dir <kit>/clang`: its name and folder say neither |
+| `libclang.so` | clang (LLVM 23.1.7), C and C++; AArch64 code, and ARM assembly (a Unity game's C#) | run with `--driver-mode=g++` and `-resource-dir <kit>/clang`: its name and folder say neither |
 | `liblld-gnu-ld.so` | lld | lld picks its flavour from the parts of its name between hyphens: `gnu` makes it `ld.lld`; clang reaches it with `-fuse-ld=lld --ld-path=<it>` |
 | `libarkeyan-builder.so` | Arkeyan-Builder | finds the others beside itself (`tools/arkeyan-builder/kit_programs.h`); the kit by `--kit` |
 | `libxenonrecomp.so` | XenonRecomp | |
-| `libarkeyanarmrecomp.so` | ArkeyanArmRecomp | translates a phone game's ARM library (Battlegrounds) |
+| `libarkeyanarmrecomp.so` | ArkeyanArmRecomp | translates a phone game's ARM libraries (Battlegrounds, Lost Islands, Cloud Patrol) |
 | `libxenosrecomp.so` | XenosRecomp | loads `libdxcompiler.so` beside itself (its `RUNPATH` is `$ORIGIN`) |
 | `libdxcompiler.so` | the DirectX Shader Compiler 1.8.2407 | a library, not a program; built from source ([The shaders](#the-shaders)) |
 
@@ -43,7 +43,7 @@ Not yet in the kit (later steps of #302): Racing's runtime.
 `tools/android/build.sh [toolchain] [tools] [shaders] [kit] [app]` builds in the image of `tools/android/Dockerfile` (amd64: the
 NDK r30 compiler exists for x86-64 Linux only; emulated on Apple Silicon), with the NDK's CMake toolchain file,
 `android-28`, the static libc++. `ANDROID_DEPS` (default `private/android`) keeps the LLVM and DXC sources and the build
-folders; `KIT_GAMES` (default the six Xbox games and Battlegrounds; an Android game needs an Xbox game beside it, for the ABI ids) the games whose runtime the kit holds. Output in `dist/`: `arkeyan-android-toolchain-arm64/lib/arm64-v8a/` (and `.zip`) for the launcher's APK,
+folders; `KIT_GAMES` (default the six Xbox games and the three phone games; a phone game needs an Xbox game beside it, for the ABI ids) the games whose runtime the kit holds. Output in `dist/`: `arkeyan-android-toolchain-arm64/lib/arm64-v8a/` (and `.zip`) for the launcher's APK,
 `skylanders-kit-android-arm64.zip` (assembled inside the image; the Linux firewall headers, whose names differ only in
 case, are left out so a Mac can extract it for `tools/ci/check_kit.sh`), and `arkeyan-toolchain-test.apk`. The kit
 carries `files.sha256` as the desktop kits do, and `version=` from `LAUNCHER_TAG` when `tools/ci/kits_local.sh` builds
@@ -170,6 +170,18 @@ its APK. `tools/android/apk_check.sh` has the SDK's `apksigner` (v2 and v3), `aa
 sample APK. On a device, `tools/android/build.sh apk` then `tools/android/apk_device_test.sh` make the APK there
 (`ArkeyanApkTest` built for the device packs the runtime-only build as `libgame.so`), install it, grant all files access
 and start it: the log in `/sdcard/Arkeyan` must end with `[check] PASS`.
+
+## A Unity game's C#
+Cloud Patrol's C# is compiled ahead of time by its own Mono, run from a first program translated from the libraries
+up to `libmono.so` ([cloudpatrol](../../../games/cloudpatrol/README.md#the-c-ahead-of-time)). On a computer
+Arkeyan-Builder runs that program once per assembly. On Android it cannot run it: it makes the first program into the
+game's APK (`mono/out/`) and emits `@run-game <work>/aot/run.txt`, as the movie pass does ([The shaders](#the-shaders)),
+with every assembly in `ARKEYAN_MONO_AOT` (`a.dll;b.dll;...`) and the first program's image, the OBB, the assets and
+`aot/data` as its arguments. The launcher installs it (the player's first "Install" tap) and starts it; Mono compiles
+the assemblies one after the other in that one run (`runtime/android_guest/mono_aot.cpp`) and the game creates
+`aot/exited.txt` before it ends. Arkeyan-Builder waits up to an hour for that file, assembles each module with the
+device clang (`--target=armv7a-linux-androideabi`: the toolchain builds the ARM target for this), translates the game
+with them, and emits `@done <apk>`: the finished game, an update of the same package (the second tap).
 
 ## The shaders
 Arkeyan-Builder's shader step runs XenosRecomp as on the desktops, with the `spirv` stream only (Vulkan). The desktop

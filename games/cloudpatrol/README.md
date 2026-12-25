@@ -29,8 +29,10 @@ An exception the C# catches resumes in the catching method
 A figure on the portal or in the Toy Box unlocks its Skylander: the portal library and the toy link are answered on
 the host ([portal.md](../../docs/runtime/android_guest/portal.md#a-unity-game-the-portalcontroller-library)).
 
-Not done: a whole playthrough, Bedrock's other online answers (`BR_INVALID_PARAMETER`), the launcher's card for every
-player (hidden behind a switch until the game plays whole), the Android kit.
+The Android kit builds it on the device too: the game runs once, installed, to compile its C#
+([android.md](../../docs/release/launcher/android.md#a-unity-games-c)).
+
+Not done: a whole playthrough, Bedrock's other online answers (`BR_INVALID_PARAMETER`).
 
 ## The C# ahead of time
 Mono finds a module beside each assembly (`<name>.dll.so`, by `dlopen`) and its tables by `dlsym`. They are made with
