@@ -115,6 +115,7 @@ int main(int argc, char** argv)
     static ctr::Host host;
     host.title = &title;
     host.saveFolder = datadir::Text(ctr::ResolveSavePath(ARKEYAN_GAME_ID, title.ProgramId()));
+    ctr::UseKernelRelease(program.kernelRelease);
     static ctr::Kernel kernel(g_base);
     static ctr::Services services(kernel, host);
     g_kernel = &kernel;

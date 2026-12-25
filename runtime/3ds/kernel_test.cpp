@@ -398,5 +398,16 @@ int main()
         "closed, then closed again");
 
     printf(g_failures == 0 ? "OK\n" : "%d failures\n", g_failures);
+    // From kernel 2.44 on, the linear heap is at 0x30000000.
+    UseKernelRelease(0x230);
+    Expect(LinearHeap() == NewLinearBase && PhysicalOf(NewLinearBase + 0x10) == 0x20000010 &&
+               VirtualOf(0x20000010) == NewLinearBase + 0x10 && PhysicalOf(LinearBase + 0x10) == 0,
+        "the linear heap of a later kernel");
+    Expect(Call(kernel, ctx, 0x2B, { 0, 0xFFFF8001, 20 }) == Success && ctx.r[1] + NewLinearBase == 0x20000000,
+        "GetProcessInfo 20: the linear heap's distance to its physical address");
+    UseKernelRelease(0x21D);
+    Expect(PhysicalOf(LinearBase + 0x10) == 0x20000010 && VirtualOf(0x20000010) == LinearBase + 0x10,
+        "and of an earlier one");
+
     return g_failures == 0 ? 0 : 1;
 }

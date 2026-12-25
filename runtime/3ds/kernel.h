@@ -20,7 +20,8 @@ namespace ctr
     constexpr uint32_t HeapBase = 0x08000000, HeapEnd = 0x10000000;
     constexpr uint32_t StackTop = 0x10000000;                            // the main thread's stack ends here
     constexpr uint32_t SharedBase = 0x10000000, SharedEnd = 0x14000000; // where the kernel maps its shared memory
-    constexpr uint32_t LinearBase = 0x14000000, LinearEnd = 0x1C000000; // FCRAM, physical 0x20000000
+    constexpr uint32_t LinearBase = 0x14000000, LinearSize = 0x08000000; // FCRAM, physical 0x20000000
+    constexpr uint32_t NewLinearBase = 0x30000000; // where kernel 2.44 and later put it
     constexpr uint32_t VramBase = 0x1F000000, VramSize = 0x00600000;    // physical 0x18000000
     constexpr uint32_t DspBase = 0x1FF00000, DspSize = 0x00080000;
     constexpr uint32_t ConfigMemory = 0x1FF80000, SharedPage = 0x1FF81000;
@@ -38,6 +39,10 @@ namespace ctr
     constexpr uint32_t ApplicationMemory = 0x04000000; // an original 3DS's 64 MB for the application
 
     // The GPU's addresses for the linear heap and VRAM, and back: 0 outside them.
+    // The linear heap's place for a program whose header asks for this kernel release (0x22C is 2.44); before the
+    // kernel is made.
+    void UseKernelRelease(uint32_t release);
+    uint32_t LinearHeap();
     uint32_t PhysicalOf(uint32_t address);
     uint32_t VirtualOf(uint32_t physical);
 
@@ -211,7 +216,7 @@ namespace ctr
         std::vector<uint32_t> m_freeThreadLocal;
         uint32_t m_nextHandle = 0x10;
         uint32_t m_nextThread = 1;
-        uint32_t m_linearNext = LinearBase;
+        uint32_t m_linearNext = LinearHeap();
         uint32_t m_sharedNext = SharedBase;
 
         using Lock = std::unique_lock<std::recursive_mutex>;

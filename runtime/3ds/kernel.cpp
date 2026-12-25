@@ -12,6 +12,7 @@ namespace ctr
 {
     namespace
     {
+        uint32_t g_linear = LinearBase; // UseKernelRelease
         constexpr uint64_t TickRate = 268111856; // the ARM11's clock, which GetSystemTick counts
         constexpr size_t HostStack = 16u << 20;  // translated frames are larger than the guest's
         constexpr uint32_t ThreadLocalSlots = 64;
@@ -28,10 +29,13 @@ namespace ctr
         }
     }
 
+    void UseKernelRelease(uint32_t release) { g_linear = release >= 0x22C ? NewLinearBase : LinearBase; }
+    uint32_t LinearHeap() { return g_linear; }
+
     uint32_t PhysicalOf(uint32_t address)
     {
-        if (address >= LinearBase && address < LinearEnd)
-            return address - LinearBase + 0x20000000;
+        if (address - g_linear < LinearSize)
+            return address - g_linear + 0x20000000;
         if (address >= VramBase && address < VramBase + VramSize)
             return address - VramBase + 0x18000000;
         return 0;
@@ -39,8 +43,8 @@ namespace ctr
 
     uint32_t VirtualOf(uint32_t physical)
     {
-        if (physical >= 0x20000000 && physical < 0x20000000 + (LinearEnd - LinearBase))
-            return physical - 0x20000000 + LinearBase;
+        if (physical - 0x20000000 < LinearSize)
+            return physical - 0x20000000 + g_linear;
         if (physical >= 0x18000000 && physical < 0x18000000 + VramSize)
             return physical - 0x18000000 + VramBase;
         return 0;
@@ -150,7 +154,7 @@ namespace ctr
     {
         std::lock_guard lock(m_lock);
         size = (size + 0xFFF) & ~0xFFFu;
-        if (size > LinearEnd - m_linearNext)
+        if (size > g_linear + LinearSize - m_linearNext)
             return 0;
         const uint32_t address = m_linearNext;
         m_linearNext += size;
@@ -713,8 +717,16 @@ namespace ctr
             r[1] = uint32_t(ticks >> 32);
             break;
         }
-        case 0x2A: // GetSystemInfo(-, type, parameter) -> value low, high
         case 0x2B: // GetProcessInfo(-, process, type) -> value low, high
+            if (r[2] == 20) // what turns a linear address into the GPU's physical one, added
+            {
+                r[1] = 0x20000000 - LinearHeap();
+                r[2] = 0;
+                r[0] = Success;
+                break;
+            }
+            [[fallthrough]];
+        case 0x2A: // GetSystemInfo(-, type, parameter) -> value low, high
         case 0x2C: // GetThreadInfo(-, thread, type) -> value low, high
             Log("svc 0x%02X(%08X, %08X) answered 0", number, r[1], r[2]);
             r[1] = r[2] = 0;
