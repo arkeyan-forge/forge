@@ -32,7 +32,20 @@ namespace gpu
     BufferRange CacheIndices(const void* data, uint32_t guestAddress, uint32_t bytes, uint32_t& minIndex,
         uint32_t& maxIndex, bool indices32 = false);
 
-    // Called by gpu::Present, under the producer lock like the two above, at the end of each producer frame (the frames
+    // Vertices kept in another layout than the guest's (a host whose guest formats need more than byte swaps):
+    // `convert(context, data, destination)` writes the `hostBytes` made from the guest bytes. Keyed by (guestAddress,
+    // bytes, layout): equal layouts must give equal bytes.
+    struct VertexConversion
+    {
+        uint64_t layout;
+        uint32_t hostBytes;
+        void (*convert)(const void* context, const uint8_t* data, uint8_t* destination);
+        const void* context;
+    };
+    BufferRange CacheConvertedVertices(
+        const void* data, uint32_t guestAddress, uint32_t bytes, const VertexConversion& conversion);
+
+    // Called by gpu::Present, under the producer lock like those above, at the end of each producer frame (the frames
     // these calls belong to, worker.cpp): frees what the GPU no longer needs and evicts for space. The GPU has finished
     // frames up to `completedFrame`.
     void BufferCacheFrameDone(uint64_t completedFrame);
