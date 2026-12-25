@@ -59,7 +59,8 @@ namespace ctr
                     ipc.Reply(Success, { Address(ipc.Word(1)) });
                     break;
                 case 0x000D: // WriteProcessPipe(channel, size, buffer)
-                    Write(ipc.Word(1), ipc.Word(2) >= 4 ? arm::Load<uint32_t>(ipc.Base(), ipc.Word(4)) : 0);
+                    // The state is a halfword: some programs write it from a 4-byte buffer whose top half is stale.
+                    Write(ipc.Word(1), ipc.Word(2) >= 2 ? arm::Load<uint16_t>(ipc.Base(), ipc.Word(4)) : 0);
                     ipc.Reply(Success);
                     break;
                 case 0x0010: // ReadPipeIfPossible(channel, peer, size) -> size read; static buffer 0
@@ -106,6 +107,7 @@ namespace ctr
             bool m_running = false, m_started = false;
             dsp::Mixer m_mixer;
             SDL_AudioStream* m_stream = nullptr;
+            std::jthread m_frames; // last: stopped and joined before the rest goes
 
             static uint32_t Address(uint32_t word) { return DspBase + 0x40000 + (word << 1); }
 
@@ -133,7 +135,7 @@ namespace ctr
                     if (!m_started) // one thread for good: a sleep then a wake must not start a second
                     {
                         m_started = true;
-                        std::thread([this] { Frames(); }).detach();
+                        m_frames = std::jthread([this](std::stop_token stop) { Frames(stop); });
                     }
                 }
                 else
@@ -146,7 +148,7 @@ namespace ctr
                     m_kernel.Signal(*it->second);
             }
 
-            void Frames()
+            void Frames(std::stop_token stop)
             {
                 if (!m_stream && SDL_InitSubSystem(SDL_INIT_AUDIO))
                 {
@@ -157,7 +159,7 @@ namespace ctr
                 }
                 int16_t samples[320];
                 auto next = std::chrono::steady_clock::now();
-                for (;;)
+                while (!stop.stop_requested())
                 {
                     // Late (the host busy, the kernel's lock held): the frames missed are gone, as on the console. A
                     // burst of interrupts would keep the program's sound thread on the core.

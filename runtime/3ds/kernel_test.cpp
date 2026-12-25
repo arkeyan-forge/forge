@@ -376,6 +376,17 @@ int main()
         "the queue emptied, the command queued later run too");
     host.gpu = nullptr;
 
+    // The sound processor: the state "start" written as a halfword from a 4-byte buffer whose top half is stale.
+    setenv("SDL_AUDIO_DRIVER", "dummy", 1);
+    const uint32_t dsp = open("dsp::DSP");
+    Call(kernel, ctx, 0x17, { 0, uint32_t(ResetType::OneShot) });
+    const uint32_t audio = ctx.r[1];
+    Expect(Request(kernel, ctx, base, dsp, { 0x00150082, 2, 2, 0, audio }) == Success, "RegisterInterruptEvents");
+    arm::Store<uint32_t>(base, HeapBase + 0x600, 0x00890000);
+    Expect(Request(kernel, ctx, base, dsp, { 0x000D0082, 2, 4, 4 << 14 | 2, HeapBase + 0x600 }) == Success &&
+               Call(kernel, ctx, 0x24, { audio, 0, 0, 0 }) == Success,
+        "the start state on the audio pipe interrupts");
+
     // The rest.
     Call(kernel, ctx, 0x28, {});
     const uint64_t first = ctx.r[0] | uint64_t(ctx.r[1]) << 32;
