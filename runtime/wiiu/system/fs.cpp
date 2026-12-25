@@ -226,6 +226,7 @@ namespace wiiu::fs
     {
         g_saves = saves;
         g_saveFolder.clear();
+        g_hostFiles.clear(); // kept by entry: another title's may have the same address
         if (saves.empty())
             return true;
         const stdfs::path folder = saves / ("v" + std::to_string(version));
