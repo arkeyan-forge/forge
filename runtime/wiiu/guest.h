@@ -8,6 +8,7 @@
 #include "memory.h"
 #include <initializer_list>
 #include <cstdint>
+#include <string>
 
 // Answers the import `name` of a console library (coreinit, gx2, ...); C++ names in their mangled form.
 //     WIIU_EXPORT(OSGetCoreId) { wiiu::Return(ctx, wiiu::CurrentCore()); }
@@ -71,6 +72,15 @@ namespace wiiu
     uint32_t SymbolAddress(const char* name);
     // The guest address of a library's data import (__atexit_cleanup, _iob, MEMAllocFromDefaultHeapEx...), 0 when unused.
     uint32_t DataImportAddress(const char* name);
+    // What the executable asks of the system: where its data ends (the default heap may start there, page aligned), the
+    // first thread's stack size, and the small-data bases every thread starts with (r13, r2).
+    struct ImageInfo
+    {
+        uint32_t dataEnd, stackSize, smallData, smallData2;
+    };
+    const ImageInfo& Image();
+    // "name+0x1C" of the game's function at a guest address, for a report ("0x..." when there is none). Slow.
+    std::string FunctionName(uint32_t address);
 
     // --- coreinit/ --------------------------------------------------------------------------------------------------
     uint32_t CurrentCore();      // 0-2
