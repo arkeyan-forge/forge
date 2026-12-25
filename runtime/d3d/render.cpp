@@ -54,6 +54,7 @@
 #include <cstdio>
 #include <cstring>
 #include <array>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
@@ -676,8 +677,8 @@ namespace
     // d3d/place_swap.h: the repainted copies, by the guest texture's content hash (nullptr: the repaint left it).
     std::unordered_map<uint64_t, gpu::Texture*> g_placeSwaps;
 
-    // Whether the draw stands at one of the places: its position in vertex shader constant `constant`.
-    bool AtPlace(uint32_t device, uint32_t constant)
+    // The place the draw stands at (its position in vertex shader constant `constant`), -1 for none.
+    int PlaceAt(uint32_t device, uint32_t constant)
     {
         const auto* words = static_cast<const uint32_t*>(GpuFloatConstants(device));
         float at[3];
@@ -686,7 +687,60 @@ namespace
             const uint32_t word = ByteSwap(words[constant * 4 + k]);
             std::memcpy(&at[k], &word, 4);
         }
-        return d3d::placeswap::Near(at);
+        return d3d::placeswap::PlaceOf(at);
+    }
+
+    bool AtPlace(uint32_t device, uint32_t constant) { return PlaceAt(device, constant) >= 0; }
+
+    // d3d/place_swap.h: a reshaped mesh in the rule's guest memory (count 0: the reshape left it), by its content (vertices
+    // and indices) and place. The memory is used again once full: the vertex cache checks its ranges' content.
+    struct MeshSwap
+    {
+        uint32_t vertices = 0, vertexBytes = 0, indices = 0, count = 0;
+    };
+    std::map<std::pair<uint64_t, int>, MeshSwap> g_meshSwaps;
+    uint32_t g_meshSpaceUsed = 0;
+    MeshSwap g_drawMesh; // this draw's, for PrepareVertices' stream 0
+
+    MeshSwap ReshapedMesh(uint32_t device, uint32_t start, uint32_t count, const d3d::placeswap::Rule& rule)
+    {
+        uint32_t fetch[2];
+        GpuRegisters(device, 0x4800 + 95 * 2, 2, fetch); // stream 0 (PrepareVertices)
+        const uint32_t guest = PhysicalToGuest(fetch[0] & ~3u), bytes = ((fetch[1] >> 2) & 0xFFFFFF) * 4;
+        const uint32_t stride = uint32_t(g_memory.Read<uint8_t>(device + Device::StreamStrides)) * 4;
+        const int place = PlaceAt(device, rule.positionConstant);
+        if (place < 0 || guest == 0 || stride == 0 || bytes > 0x10000)
+            return {};
+        const auto* from = static_cast<const uint8_t*>(g_memory.Translate(guest));
+        const auto key = std::make_pair(
+            XXH3_64bits_withSeed(from, bytes, XXH3_64bits(g_memory.Translate(start), size_t(count) * 2)), place);
+        if (auto found = g_meshSwaps.find(key); found != g_meshSwaps.end())
+            return found->second;
+        MeshSwap swap;
+        std::vector<uint8_t> vertices(from, from + bytes);
+        std::vector<uint16_t> indices(count);
+        for (uint32_t i = 0; i < count; i++)
+            indices[i] = g_memory.Read<uint16_t>(start + i * 2);
+        const bool reshaped = rule.reshape(uint32_t(place), vertices, stride, indices);
+        if (reshaped)
+        {
+            const uint32_t vertexBytes = (uint32_t(vertices.size()) + 31) & ~31u;
+            if (g_meshSpaceUsed + vertexBytes + indices.size() * 2 > rule.meshBytes)
+            {
+                g_meshSwaps.clear();
+                g_meshSpaceUsed = 0;
+            }
+            if (vertexBytes + indices.size() * 2 > rule.meshBytes)
+                return g_meshSwaps[key] = {};
+            swap = { rule.meshSpace + g_meshSpaceUsed, uint32_t(vertices.size()),
+                rule.meshSpace + g_meshSpaceUsed + vertexBytes, uint32_t(indices.size()) };
+            std::memcpy(g_memory.Translate(swap.vertices), vertices.data(), vertices.size());
+            for (size_t i = 0; i < indices.size(); i++)
+                g_memory.Write<uint16_t>(swap.indices + uint32_t(i) * 2, indices[i]);
+            g_meshSpaceUsed = (swap.indices + swap.count * 2 - rule.meshSpace + 31) & ~31u;
+        }
+        g_meshSwaps[key] = swap;
+        return swap;
     }
 
     gpu::Texture* PlaceSwap(const xenos::TextureFetch& fetch, const HostTexture& host, d3d::placeswap::Repaint repaint)
@@ -1675,6 +1729,11 @@ namespace
                     GpuRegisters(device, 0x4800 + (95 - stream) * 2, 2, fetch);
                     guest = PhysicalToGuest(fetch[0] & ~3u);
                     bytes = ((fetch[1] >> 2) & 0xFFFFFF) * 4;
+                    if (stream == 0 && g_drawMesh.count != 0)
+                    {
+                        guest = g_drawMesh.vertices;
+                        bytes = g_drawMesh.vertexBytes;
+                    }
                 }
                 if (guest == 0 || stride == 0)
                     return false;
@@ -1884,6 +1943,7 @@ namespace
     bool BuildDraw(uint32_t device, uint32_t primitive, uint32_t first, uint32_t count, uint32_t upData,
         uint32_t upStride, bool indexed, int32_t baseVertex, gpu::DrawDesc& draw)
     {
+        g_drawMesh = {};
         if (!PrepareDraw(device, primitive, draw))
             return false;
         if (g_frameDraw)
@@ -2006,7 +2066,14 @@ namespace
                 return false;
             }
             const uint32_t indexSize = Resource::IndexSize(Read32(indices));
-            const uint32_t start = guest + first * indexSize;
+            uint32_t start = guest + first * indexSize;
+            if (const d3d::placeswap::Rule rule = d3d::placeswap::CurrentRule();
+                rule.reshape != nullptr && indexSize == 2 && baseVertex == 0 && primitive == 4 && upData == 0)
+                if (g_drawMesh = ReshapedMesh(device, start, count, rule); g_drawMesh.count != 0)
+                {
+                    start = g_drawMesh.indices;
+                    count = g_drawMesh.count;
+                }
             static bool indices32Logged = false;
             if (indexSize == 4 && !indices32Logged)
             {
@@ -2051,8 +2118,10 @@ namespace
 
         bool expand = !indexed && (primitive == 13 || (primitive == 8 && upData == 0));
         const GuestShader* vs = FindGuestShader(Read32(device + Device::VertexShader));
-        if (!PrepareVertices(device, draw, vs != nullptr ? vs->inputs : 0, vs != nullptr ? vs->pulled : 0, vertexCount,
-                upData, upStride, expand, vertexStart, vertexEnd))
+        const bool prepared = PrepareVertices(device, draw, vs != nullptr ? vs->inputs : 0,
+            vs != nullptr ? vs->pulled : 0, vertexCount, upData, upStride, expand, vertexStart, vertexEnd);
+        g_drawMesh = {};
+        if (!prepared)
         {
             g_stats.droppedVertices++;
             return false;

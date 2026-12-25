@@ -21,6 +21,8 @@ int main()
     check(!d3d::placeswap::Within(places, 2, 3.0f, other), "another player's marker, 7 away");
     check(!d3d::placeswap::Within(places, 0, 3.0f, ring), "no places");
     check(!d3d::placeswap::Within(places, 1, 3.0f, places[1]), "only the places counted");
+    check(d3d::placeswap::Nearest(places, 2, 3.0f, places[1]) == 1, "the second place");
+    check(d3d::placeswap::Nearest(places, 2, 3.0f, other) == -1, "no place near");
     printf(failures == 0 ? "place swap: all checks passed\n" : "place swap: %d failed\n", failures);
     return failures == 0 ? 0 : 1;
 }

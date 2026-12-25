@@ -35,3 +35,9 @@ bool d3d::placeswap::Near(const float at[3])
     std::lock_guard lock(g_mutex);
     return Within(g_places, g_count, g_rule.radius, at);
 }
+
+int d3d::placeswap::PlaceOf(const float at[3])
+{
+    std::lock_guard lock(g_mutex);
+    return Nearest(g_places, g_count, g_rule.radius, at);
+}
