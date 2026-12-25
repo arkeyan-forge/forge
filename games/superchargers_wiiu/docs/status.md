@@ -1,6 +1,11 @@
 # Skylanders SuperChargers, Wii U edition (superchargers_wiiu)
 
-> **Purpose:** which files the Wii U edition needs, how far the port is, and what is next · **Status:** current (2026-12-25) · **Tags:** [Alchemy] [SuperChargers] [V] [?]
+> **Purpose:** which files the Wii U edition needs, how far the port is, what was not reached · **Status:** current (2026-12-25) · **Tags:** [Alchemy] [SuperChargers] [V] [?]
+
+## At a glance
+
+- **Played on:** Windows (scripted runs with an emulated portal, no player yet).
+- **Known limits:** Every chapter opens; none is played to its end. Online races do not connect.
 
 ## The files
 | | |
@@ -11,13 +16,65 @@
 | Engine | Alchemy, as the Xbox 360 edition ([games/superchargers/](../../superchargers/README.md)); compiled by Green Hills, with its class tables readable |
 
 ## Game and update
-Every hook exists in both executables and is the same function. What the update moves (fields of `CMagicMoment`, `CGuiManager`, `CPortalStatus`) is read from
-the engine's class tables ([README](../README.md#one-set-of-hooks-for-the-game-and-its-update)). The update opens `archives/update.pak` first. Its saves cannot be read without it (slot version
-0x4A against 0x49); it reads the base game's.
+Every hook exists in both executables and is the same function. What the update moves (fields of `CMagicMoment`, `CGuiManager`, `CPortalStatus`)
+is read from the engine's class tables ([README](../README.md#one-set-of-hooks-for-the-game-and-its-update)). The update opens
+`archives/update.pak` first. Its saves cannot be read without it (slot version 0x4A against 0x49); it reads the base game's.
 
-## Status
-| Step | Result |
-|---|---|
-| Without the update | a new game, `fmv01`, the tunnel in a vehicle, then `intro1` on foot with a figure; the save is written [V] |
-| With the update | the same, after its licence and chat questions [V] |
-| 60 FPS | `[superchargers_wiiu.video] fps_limit=60`: 58 to 60 FPS in the menus and in `intro1`. The game measures its frames, so its speed does not change: a jump is as high (127 against 131) and as long, a second of walking goes as far (242 against 237, 328 against 329), a movie lasts as long [V] |
+## What works
+| What | Without the update | With the update |
+|---|---|---|
+| New game: `fmv01`, the tunnel in a vehicle, `intro1` on foot with a figure, the save | [V] | [V], after its licence and chat questions |
+| Continue a save | [V] | [V], the base game's too |
+| The player's owner id, the same at the next start | [V] | [V] |
+| 60 FPS (`[superchargers_wiiu.video] fps_limit=60`, 30 by default) | not measured | 55 to 60 FPS in the menus, the tunnel, `intro1` and the Academy; the speed does not change: a jump is as high (127 against 131), a second of walking goes as far (242 against 237, 328 against 329), a movie lasts as long [V] |
+| `language=`, `voice_language=` | French texts with German voices [V] | not tried |
+| `skip_intro_movies=1`: the title after 5 s instead of 22 | [V] | [V] |
+| The top button ends a story movie | [V] | not tried |
+| 21:9: more of the world, the interface centred, the fades over the whole width | the Academy [V] | the Academy [V] |
+| Racing, one player: Chompy Garden, part of the first lap of three | not tried | [V] |
+| Racing, two players in split screen: the same | [V] | the game does not offer it from the title (below) |
+| The frame rate changed from the F3 menu, during the run | not tried | 30 to 60 at the title, kept in the settings [V] |
+| Cheats | not tried | invincible: the health stays full in a fight that takes it from 210 to 93 without it [V]; gold and gates not tried |
+
+The title offers Racing once a save is past the Academy. The update replaces its menus: without it, a page asks for one
+player, two players or online; with it the race's mode comes first, and the race is for the players already in the
+game. That is the update's own choice, not an answer of the host's: its `CInputManager::shouldOpenJoinMenu` lost the
+exception the base game makes for the racing menus and lets a second player join only where the Magic Moment is
+allowed, which the title's zone forbids (`CMagicMoment::prepareForNewZone`), and nothing in it opens the player page
+(`AP_MenuSelection_Player`) any more. In a story level the second player joins as before [V]; the Academy's own way to
+the races (script `AP_HUB_PanderHack`) was not reached, so a two-player race with the update was never seen. "Online
+Race" answers that the network failed and goes back to the menu. The races above were reached with a save's chapter
+number changed in memory, as no save past the Academy was at hand.
+
+## The zones
+`ARKEYAN_LEVEL=<zone>` from a save at `intro1`, with the update, 30 to 60 s in each with Fiesta on foot (2026-12-25): no crash, no hang.
+`sky1` and `academy` also without the update. A chapter is a checkpoint of the story: the numbers are the game's own
+(`CCheckpoint._chapterNumber`, 1 to 52).
+
+| Zone | Chapters | Result |
+|---|---|---|
+| `intro1` | 1-4 | on foot, one and two players; a hero's jumps and walks measured [V] |
+| `academy` | 5, 10, 15... | the hub; Grizzo's talk [V] |
+| `sky1` | 6-9 | Mayu's talk, the arrival in the vehicle, on foot [V] |
+| `sky2` | 11-14 | on foot [V] |
+| `sky3` | 16-19 | the first talk, the arrival [V] |
+| `quest1` | 21 | on foot, the first objective [V] |
+| `mag1` | 23 | The Spell Punk Library: on foot, the first book's question [V] |
+| `nat1` | 25-27 | the opening scene, the arrival [V] |
+| `nat2` | 29-32 | Fowl Play: on foot [V] |
+| `nat3` | 34-37 | The Last Resort: on foot, a fight; the hero was beaten and the Toy Box asked for another [V] |
+| `quest3` | 39 | the first talk [V] |
+| `dark1` | 41-43 | Whispering Wilds: on foot [V] |
+| `quest2` | 45 | Highway Robbery: Flynn's talk, on foot [V] |
+| `final1` | 47-50 | the arrival, the boat's flight, Flynn's talk [V] |
+| `final2` | 51 | the last fight, in the vehicle [V] |
+
+## Not a fault
+- `FMV02`, the first story movie, breaks into white dashes and dots 42 to 48 s in: a bad transmission, drawn in the movie. The Xbox 360 edition's
+  shows the same at the same moments [V].
+
+## Not reached
+- With the update: a two-player race.
+- A chapter, a race or a boss played to its end; the shops; Skystones; the sea and sky races; the cups; a trophy.
+- A real portal, a real pad, macOS and Linux.
+- The cheats gold and gates.
