@@ -437,8 +437,12 @@ void PlatformSetThreadTimingCritical(uint32_t periodUs)
     mach_timebase_info(&timebase);
     auto ticks = [&](uint64_t us) { return uint32_t(us * 1000 * timebase.denom / timebase.numer); };
     thread_time_constraint_policy_data_t policy{ ticks(periodUs), ticks(periodUs / 8), ticks(periodUs / 4), 1 };
-    kern_return_t result = thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY,
-        reinterpret_cast<thread_policy_t>(&policy), THREAD_TIME_CONSTRAINT_POLICY_COUNT);
+    thread_standard_policy_data_t standard{};
+    kern_return_t result =
+        periodUs == 0 ? thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_STANDARD_POLICY,
+                            reinterpret_cast<thread_policy_t>(&standard), THREAD_STANDARD_POLICY_COUNT)
+                      : thread_policy_set(pthread_mach_thread_np(pthread_self()), THREAD_TIME_CONSTRAINT_POLICY,
+                            reinterpret_cast<thread_policy_t>(&policy), THREAD_TIME_CONSTRAINT_POLICY_COUNT);
     if (result != KERN_SUCCESS)
         fprintf(stderr, "[platform] real-time thread policy refused (%d)\n", result);
 #else

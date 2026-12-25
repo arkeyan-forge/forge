@@ -77,6 +77,12 @@
 // the game to unlock Nightmare difficulty." while it answers 0.
 #define GAME_HOOK_NightmareUnlocked sub_829CC788
 
+// Cutscene skip (engines/alchemy/cutscene_skip.cpp): (this, cutscene player) -> whether the skip button may end the
+// playing cutscene: yes once the zone is beaten (byte +805 past the zone's number) or the cutscene is in the save's list
+// of viewed ones (sub_82C426A8, filled by LogPreviouslyViewedCutscene_Internal). Callers: the script binding
+// CutsceneSkipIsAllowed_Internal (sub_82916270, through sub_82ABFB58), sub_82BEDD50, sub_82BF5948.
+#define GAME_HOOK_CutsceneSkipAllowed sub_829BB800
+
 // The jump component's stuck-falling check (games/swapforce/fall_check.cpp): (component) -> void, called every frame; it
 // compares the squared distance moved since the last frame (the position at +144..+152 against the object's) with
 // (the config's threshold at +92 x the float at +104 of the component)^2. Found by its reflection names and read in the
@@ -155,6 +161,7 @@ namespace game
 {
     constexpr uint32_t GodModeFlag = 0x8320825D; // a byte, 0 in the image (GAME_HOOK_GodModeDamageFilter)
     constexpr uint32_t GoldStat = 13; // loaded from the figure's gold (sub_82A9F050, mode 1), beside XP (stat 11)
+    constexpr uint32_t XpStat = 11; // the experience (a figure's own loaded with mode 1, a pickup added with mode 0)
     constexpr uint32_t GoldCap = 65000; // Infinite gold's value: the most a figure's gold field holds
 
     // D3D: XDK 2.0.21250 (D3D9). The device layout is Giants' (XDK 21076): every offset the runtime reads was checked in

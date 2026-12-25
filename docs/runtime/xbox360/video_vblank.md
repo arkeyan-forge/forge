@@ -17,7 +17,8 @@ That thread plays the console's interrupt context: it delivers **every** graphic
 | 1 | command-processor interrupt | `QueueGraphicsInterrupt(1, prepare)`: `prepare` runs on that thread first (it writes what the GPU would have written), e.g. the interrupt info block |
 
 **The blanks must be on time** **[Xbox] [V] (2026-10-26)**: the thread asks for the host's real-time scheduling
-(`PlatformSetThreadTimingCritical`, macOS `THREAD_TIME_CONSTRAINT_POLICY`: a 16.7 ms period, 2 ms of work within 4 ms).
+(`PlatformSetThreadTimingCritical`, macOS `THREAD_TIME_CONSTRAINT_POLICY`: a 16.7 ms period, 2 ms of work within 4 ms;
+Windows `THREAD_PRIORITY_HIGHEST` since 2026-12-20).
 With the default policy macOS coalesces the timed wait: the blanks came **1.5-4.5 ms late (median), 7.5 ms (p95), 8.3 ms
 (max)**, even on a quiet machine, so a 30 fps game showed frames 25-41 ms apart (Giants, Chapter 1: gap p99 40.5 ms with
 9 ms of work per frame). With it: late 0.01 ms median, 0.02 ms max; gaps 32.9-33.7 ms (p99 33.4). A small test program

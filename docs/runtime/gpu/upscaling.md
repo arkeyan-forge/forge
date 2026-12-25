@@ -1,20 +1,21 @@
-# Upscaling: AMD FSR 3.1 in every game
+# Upscaling: AMD FSR 3.1 and FSR 1 in every game
 
-> **Purpose:** how does the runtime upscale the 3D scene with AMD FSR 3.1 on Metal, D3D12 and Vulkan, what each engine gives it, how a player switches it, and how to check it? · **Status:** current (2026-11-12, 0.9.6) · **Tags:** [Xbox] [Lux] [Alchemy] [V] [?]
+> **Purpose:** how does the runtime upscale the 3D scene with AMD FSR 3.1 or FSR 1 on Metal, D3D12 and Vulkan, what each engine gives it, how a player switches it, and how to check it? · **Status:** current (2026-12-25, 0.10.2) · **Tags:** [Xbox] [Lux] [Alchemy] [V] [?]
 
 The owner's decision (2026-11-03): **AMD FSR 3.1 in every game**, a setting in the launcher and in
 the F3 menu, off by default. AMD's FidelityFX SDK (MIT) is used as a library, unmodified, under `thirdparty/`
 (THIRD_PARTY_NOTICES.md, the kit's `COMPONENTS.md`); the backend that runs it is ours. MetalFX stays as an internal
-comparison on macOS (`ARKEYAN_UPSCALER=metalfx`), never offered as "FSR".
+comparison on macOS (`ARKEYAN_UPSCALER=metalfx`), never offered as "FSR". The owner's decision (2026-12-25, #779):
+**FSR 1** next to it, in every game, one Upscaling choice (Off, FSR 1, FSR 3) sharing the quality presets ("FSR 1" below).
 
 ## The settings
 
 | Where | Key | Values |
 |---|---|---|
-| launcher.ini `[<game>.video]` (or `[video]`) | `upscaler` | `off` (default), `fsr3` |
+| launcher.ini `[<game>.video]` (or `[video]`) | `upscaler` | `off` (default), `fsr1`, `fsr3` |
 | | `fsr_quality` | `native`, `quality` (default), `balanced`, `performance`, `ultra_performance` |
 | environment (tests) | `ARKEYAN_UPSCALER`, `ARKEYAN_FSR_QUALITY` | the same; `ARKEYAN_UPSCALER` also takes `metalfx` (internal) |
-| F3 menu, Video | **Upscaling** (Off, FSR 3), **FSR quality** (Native AA first; shown while on) | applied at the next frame, no restart; written to the game's section |
+| F3 menu, Video | **Upscaling** (Off, FSR 1, FSR 3), **FSR quality** (Native AA first, not under FSR 1; shown while on) | applied at the next frame, no restart; written to the game's section |
 
 **Scales** (`gpu/upscale_mode.h`): a preset renders the scene at the scale that makes FSR's output its ratio (1.5, 1.7,
 2, 3) of the scene: output width over the preset's ratio, over the scene's guest width, from x1 to the frame's scale.
@@ -51,6 +52,25 @@ row applies at the next start when the game started with FSR off.
 **Live switching** (`upscale::Request`, `d3d/upscale.cpp`): the menu asks; at the next swap the scales change and
 `render.cpp` drops every cached render target (`DropTargets`), which the next frame makes again at the new sizes (one
 frame's EDRAM content is lost, as after a mode change). FSR's context is made again when its sizes change.
+
+## FSR 1 (0.10.2, #779)
+
+AMD FSR 1 is spatial: EASU enlarges the scene with edge-aware filtering, then RCAS sharpens it (at 0.5, as FSR 3's).
+It reads the colour alone: no jitter (`upscale::Jitter` is 0 under it), no depth, motion, object mask, inputs pass or
+history, so nothing a game's adapter gives matters, and it costs far less GPU time than FSR 3. The SDK's own FSR 1
+component (`sdk/src/components/fsr1`, its EASU and RCAS shaders) runs on the same backend (`gpu::fsr::UpscaleFsr1`), its
+context made again when a size changes; FSR 3's and FSR 1's contexts share the backend, so one is destroyed before the
+other is made. The scales, the presets' ratios, the output size, the composite and the texture LOD bias are FSR 3's
+(AMD's FSR 1 guide asks for the same negative bias). **Native AA** is not offered under FSR 1 (nothing to anti-alias
+with): a saved `native` runs `quality` (`upscalemode::Preset`), and FSR 3 finds it again. Frame generation needs FSR 3.
+What FSR 1 wants as input is an anti-aliased, tone-mapped picture: the game's edge smoothing (`edge_smoothing`) stays
+the input's anti-aliasing; a float scene (tone-mapped after the composite) goes in as it is: the SDK's HDR flag squares
+its output for an encoding the games do not use [?]. The HUD is drawn after the composite, at the frame's scale, as
+with FSR 3.
+
+[V] SSA on Metal (M1 Pro, offscreen 2560x1440, quality: `[fsr] FSR 1 upscaler 1493x939 -> 2240x1408`), and
+`ArkeyanRecompGpuTest`'s `fsr1_still` (mean channel error 1.24). Not tested: Vulkan, D3D12 (they build), the five
+other games (nothing in FSR 1 depends on the game).
 
 ## How it works
 
@@ -144,7 +164,7 @@ works without the bias (textures at the scene's mip levels).
 
 | File | What |
 |---|---|
-| `fsr.cmake` | the SDK's host code as `ArkeyanFfx` (built with `-fshort-wchar` and `ffx_port.h`: the SDK is written for Windows' two-byte `wchar_t`, its opaque context is sized for it; outside Windows the C++ library's `std::wstring` is four-byte, so the optical flow's pass names take `ffx_port.h`'s own two-byte string (`FFX_PORT_WSTRING`): the 0.9.4 candidate's kit, built at -O2, faulted on the first generated frame, and `make_kit.sh` now refuses a kit whose `libArkeyanFfx.a` calls those strings [V]); the shaders of the one permutation used (SDR, motion at render size, depth not inverted, no LUT, no FP16, wave 32; plus the accumulate with sharpening) |
+| `fsr.cmake` | FSR 1's host code and its three shaders (EASU, EASU into RCAS's input, RCAS; FP32, no sRGB conversion); the SDK's host code as `ArkeyanFfx` (built with `-fshort-wchar` and `ffx_port.h`: the SDK is written for Windows' two-byte `wchar_t`, its opaque context is sized for it; outside Windows the C++ library's `std::wstring` is four-byte, so the optical flow's pass names take `ffx_port.h`'s own two-byte string (`FFX_PORT_WSTRING`): the 0.9.4 candidate's kit, built at -O2, faulted on the first generated frame, and `make_kit.sh` now refuses a kit whose `libArkeyanFfx.a` calls those strings [V]); the shaders of the one permutation used (SDR, motion at render size, depth not inverted, no LUT, no FP16, wave 32; plus the accumulate with sharpening) |
 | `backend.cpp` | the SDK's `FfxInterface` over plume: resources are `gpu::Texture`s (a view per mip for the luma pyramid's UAVs), pipelines are plume compute pipelines with one descriptor set, jobs are recorded into the frame's command list with layout transitions and a barrier per pass; constant buffers per pass instance and frame in flight (3) |
 | `spirv_reflect.cpp` | reads each shader's names, kinds and bindings from its SPIR-V (`ArkeyanUpscaleTest` checks it) |
 | `msl_table.cmake` | reads the argument buffer the Metal shader expects from its MSL (plume binds set 0 at `[[buffer(0)]]`, binding n at `[[id(n)]]`) |
@@ -192,7 +212,8 @@ as function constant 65535.
   (drawn below numbered: replay pipelines still being built, or objects drawn into another depth target).
 - GPU, no game: `ArkeyanRecompGpuTest` (with the isolation block of testing.md) runs FSR on the running backend: a still
   scene (mean channel error 1.15, max 5 on Metal) and a panned one with its camera motion (0.98) against the same pan
-  without motion (6.45): a wrong binding, format or motion convention fails it. `ArkeyanRecompGpuTest --fsr-bench <w> <h>
+  without motion (6.45): a wrong binding, format or motion convention fails it; `fsr1_still` runs FSR 1 (EASU and
+  RCAS) on the still scene (1.24 on Metal). `ArkeyanRecompGpuTest --fsr-bench <w> <h>
   <output w> <output h>` gives FSR's cost per frame and fails when its still grey picture does not stay grey.
 - One game: `ARKEYAN_UPSCALER=fsr3 ARKEYAN_WINDOW_SIZE=2560x1440` on an isolated run (testing.md); the log has
   `[upscale] fsr3 quality: the scene at scale 1.71, upscaled to the frame's scale 2 (ratio 1.50, 18 jitter phases)`,

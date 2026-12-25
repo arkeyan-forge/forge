@@ -294,6 +294,7 @@ namespace gamemenu
 
     // The rows this host does not show.
     bool SetPortalSound(bool) { return false; }
+    bool SetCheatMultiplier(uint32_t) { return false; }
     bool SetSpeakers(uint32_t) { return false; }
     bool SetFpsAutoFallback(bool) { return false; }
     bool SetUpscaler(uint32_t) { return false; }

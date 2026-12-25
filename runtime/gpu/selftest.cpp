@@ -435,16 +435,18 @@ namespace
         return exponent <= 0 ? 0 : uint16_t(uint32_t(exponent) << 10 | (bits >> 13 & 0x3FF));
     }
 
-    // `hdr`: the picture is RGBA16F (FSR's HDR mode and the sanitize pass), else RGBA8.
-    double FsrError(const char* name, float panX, float panY, bool motion, const char* directory, bool hdr = false)
+    // `hdr`: the picture is RGBA16F (FSR's HDR mode and the sanitize pass), else RGBA8. `upscaler` FSR 1: not jittered,
+    // RCAS at `sharpness`.
+    double FsrError(const char* name, float panX, float panY, bool motion, const char* directory, bool hdr = false,
+        gpu::Upscaler upscaler = gpu::Upscaler::Fsr3, float sharpness = 0.0f)
     {
         constexpr uint32_t Width = 96, Height = 48, OutputWidth = 192, OutputHeight = 96, Frames = 64;
         if (!gpu::Init(nullptr, OutputWidth, OutputHeight))
             return -1.0;
-        if (!gpu::UpscalerAvailable(gpu::Upscaler::Fsr3))
+        if (!gpu::UpscalerAvailable(upscaler))
         {
             gpu::Shutdown();
-            printf("fsr: FSR 3 is not available on this backend\n");
+            printf("fsr: FSR is not available on this backend\n");
             return -1.0;
         }
         // Periodic, so that a panned scene is defined everywhere.
@@ -473,7 +475,8 @@ namespace
         {
             // The shaders move the geometry by the jitter (x right, y down): a pixel shows the scene at its centre
             // minus the jitter.
-            const std::array<float, 2> jitter = upscale::Jitter(frame, phases);
+            const std::array<float, 2> jitter =
+                upscaler == gpu::Upscaler::Fsr1 ? std::array<float, 2>{} : upscale::Jitter(frame, phases);
             const float moveX = panX * float(frame), moveY = panY * float(frame);
             for (uint32_t y = 0; y < Height; y++)
                 for (uint32_t x = 0; x < Width; x++)
@@ -488,7 +491,7 @@ namespace
             }
             else
                 gpu::UploadTexture(color, picture.data(), Width * 4);
-            gpu::UpscaleDesc desc{ .upscaler = gpu::Upscaler::Fsr3,
+            gpu::UpscaleDesc desc{ .upscaler = upscaler,
                 .color = color,
                 .depth = depth,
                 .output = output,
@@ -499,7 +502,7 @@ namespace
                 .depthMax = 1.0f,
                 .depthReversed = false,
                 .reset = frame == 0,
-                .sharpness = 0.0f,
+                .sharpness = sharpness,
                 .cameraNear = 0.1f,
                 .cameraFar = 1000.0f,
                 .fovY = 1.0f };
@@ -565,8 +568,10 @@ namespace
         const double moving = FsrError("fsr_pan", 0.37f, 0.23f, true, directory);
         const double unmoved = FsrError("fsr_pan_no_motion", 0.37f, 0.23f, false, directory);
         const double hdr = FsrError("fsr_hdr_pan", 0.37f, 0.23f, true, directory, true);
+        // FSR 1: EASU, then RCAS at the games' sharpness.
+        const double spatial = FsrError("fsr1_still", 0.0f, 0.0f, false, directory, false, gpu::Upscaler::Fsr1, 0.5f);
         return still >= 0.0 && still < 3.0 && moving >= 0.0 && moving < 4.0 && unmoved > moving && hdr >= 0.0 &&
-               hdr < 4.0;
+               hdr < 4.0 && spatial >= 0.0 && spatial < 3.0;
     }
 }
 

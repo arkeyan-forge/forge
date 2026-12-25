@@ -1,6 +1,6 @@
 # Cheats
 
-> **Purpose:** which cheats each game offers, how a cheat changes the game without touching its save (Infinite gold aside), the one-shot 100% save, and where each hook is · **Status:** current (2026-12-24) · **Tags:** [Alchemy] [SwapForce] [SuperChargers] [Imaginators]
+> **Purpose:** which cheats each game offers, how a cheat changes the game without touching its save (Infinite gold aside), the one-shot 100% save, and where each hook is · **Status:** current (2026-12-25) · **Tags:** [Alchemy] [Lux] [SSA] [SwapForce] [SuperChargers] [Imaginators]
 
 ## What the player gets
 
@@ -15,6 +15,14 @@ F3 switches are locked ("Set by the host").
 | Invincible | `invincible` | the heroes take no damage, enemies still do; a fall out of the level still counts |
 | Every level open | `levels` | every level of the map can be chosen |
 | Every gate open | `gates` | an elemental gate opens for any figure |
+| XP and gold | `cheat_multiplier` | every gain of experience and gold times 2, 5 or 10 (`1`, the default, is off); the figures keep it |
+| Revive on the portal | `revive` | a Skylander out of health plays again, with its full health, once taken off the portal and put back |
+
+The XP and gold multiplier is a choice, not a switch: `[<game>] cheat_multiplier=1|2|5|10` (`ARKEYAN_CHEAT_MULTIPLIER`,
+`--cheat-multiplier`; `off` reads as 1). Only a gain is multiplied (a coin, an experience orb, a quest's reward), never a
+purchase or the figure's own XP and gold when it is placed. What it gives is real: the figure keeps the XP and the gold
+when the game saves it, after the multiplier is turned off too. With Infinite gold on, the gold is full anyway. It is
+local only: online it is off for both games (the lobby does not carry it), and the F3 row says "Not online".
 
 Alchemy games fill the gold at the first change of the gold stat once the cheat is on (a figure placed, a coin picked
 up, a purchase); Spyro's Adventure at the first gold picked up. The figure keeps that gold when the game saves it, after
@@ -46,22 +54,27 @@ the collectibles and the other games: forge #611).
 
 ## Which game has which
 
-| Game | Gold | Invincible | Levels | Gates |
-|---|---|---|---|---|
-| Spyro's Adventure | yes | yes | yes (chapter select) | yes |
-| Giants | | | | |
-| Swap Force | yes | yes | | |
-| Trap Team | | | | |
-| SuperChargers | yes | yes | | yes |
-| Imaginators | yes | yes | | yes |
+| Game | Gold | Invincible | Levels | Gates | XP and gold | Revive |
+|---|---|---|---|---|---|---|
+| Spyro's Adventure | yes | yes | yes (chapter select) | yes | yes | yes |
+| Giants | | | | | | |
+| Swap Force | yes | yes | | | yes | |
+| Trap Team | | | | | | |
+| SuperChargers | yes | yes | | yes | yes | |
+| Imaginators | yes | yes | | yes | yes | |
 
 A cheat a game does not offer is ignored, with a line in the log (`<game> has no cheat <name> yet`). Giants and Trap Team
-keep gold, health and gates in the disc's scripts, which no hook reaches yet.
+keep gold, health and gates in the disc's scripts, which no hook reaches yet. Their gains too: a coin is the scripts' award macro, which writes
+the figure's save value itself; the script value hooks Trap Team has (its nightmare gate, its dialogue skip) never saw
+the gain's amount in a run, and Giants has no such hook yet. SuperChargers' gearbits in the rift tunnel are not the gold
+stat and are not multiplied.
 
 ## How it works
 
 - `runtime/host/cheats.h`: the four cheats, their names in `launcher.ini` (`gold,invincible,levels,gates`, `none`) and
-  the set in force, an atomic the hooks read; `runtime/host/settings.cpp` reads `[<game>] cheats`, `ARKEYAN_CHEATS`
+  the set in force, an atomic the hooks read; the multiplier's choices (`Multipliers`), its value in force
+  (`ActiveMultiplier`) and `Multiplier`, the bit an adapter sets to offer it (never in the set in force);
+  `runtime/host/settings.cpp` reads `[<game>] cheats`, `ARKEYAN_CHEATS`
   and `--cheats` (an unknown name: the whole value is ignored, with a warning); `runtime/host/game_options.cpp` keeps
   the cheats the game's adapter offers (`game::Adapter::cheats`) and, online, takes the host's from `ARKEYAN_CHEATS`.
 - F3: `runtime/host/toybox/menu.cpp` (one row per offered cheat, on the Extras page), `runtime/host/gamemenu.cpp` (`SetCheat`: in force at
@@ -73,16 +86,29 @@ keep gold, health and gates in the disc's scripts, which no hook reaches yet.
   - `PlayerStatChange` (and `PlayerStatChangeCapped`): every player stat change, gains and purchases alike; a negative
     add to the gold stat (`game::GoldStat`, 13) becomes 0, then the same function sets the stat to `game::GoldCap`
     (mode 1), so the HUD and the figure's save see it (`engines/alchemy/cheat_rules.h`, `ArkeyanCheatRulesTest`).
+    The multiplier multiplies a positive add (mode 0) to the XP stat (`game::XpStat`, 11) or the gold stat
+    (`alchemy::Multiplied`); a figure's own XP and gold are loaded with a set (mode 1) and stay as they are.
   - `TestSkylanderElement`: the script native an elemental gate asks; it answers "matches" after the game's own test.
     The native code's element bonuses do not use it.
-- Arkeyan Launcher: the Extras tab's switches, the lobby's settings (protocol 5), `ARKEYAN_CHEATS` for an online game.
+- Lux hooks, `engines/lux/cheats.cpp`: `Character_AddGold` (Infinite gold, or the multiplier when it is off) and
+  `Character_AddXp` (the multiplier); a pickup (`Loot_Collect`) and a quest's reward call them, and so do the shared
+  pickups of Players 2 to 4, each multiplied once.
+- Revive [SSA], `games/ssa/extra_players.cpp` (`Revive`, from the portal's frame hook): a player's Skylander keeps its
+  health when its figure is taken off, and the character that comes back to the player with none is given its full
+  health (`Character_SetHealth`, which caps it at the figure's maximum); `cheats::ReviveDue` is the rule. The log says
+  `[cheats] revive: player N's Skylander is back with H health`, and the Toy Box clears its out-of-health crosses
+  (`ToyboxRevived`). Not reached in play: a death in a fight (scripted runs reach none); checked with the game's own
+  damage function taking the hero's health to 0, the figure taken off and put back through the Toy Box script.
+  The Alchemy games keep a death elsewhere (a player state, Swap Force's "Dead" magic moment), not found yet.
+- Arkeyan Launcher: the Extras tab's switches and the XP and gold row (x1, x2, x5, x10), the lobby's settings (protocol 5), `ARKEYAN_CHEATS` for an online game.
 
 ## Tests
 
 - `ArkeyanCompleteSaveTest`: SSA's story levels, and the slot's mark from save to save (a new game drops it, another
   slot keeps its achievements).
-- `ArkeyanSettingsTest` (the three sources, an unknown name), `ArkeyanGameOptionsTest` (only the offered cheats in
-  force), `ArkeyanCheatRulesTest` (which stat changes gold keeps and fills).
+- `ArkeyanSettingsTest` (the three sources, an unknown name; `cheat_multiplier`, 1 online; `ReviveDue`), `ArkeyanGameOptionsTest` (only the offered cheats in
+  force, the multiplier only where offered), `ArkeyanCheatRulesTest` (which stat changes gold keeps and fills, which
+  the multiplier multiplies).
 - In a game: `ARKEYAN_CHEATS=gold,invincible` with the scratch settings of
   [testing.md](../../getting-started/testing.md); the log says `[cheats] on: gold,invincible (the figures keep the
   gold)`. Pick up a coin or place a figure: the gold shows 65000; buy an upgrade: it stays; let an enemy hit the hero: the health stays.

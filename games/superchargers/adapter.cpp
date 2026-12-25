@@ -155,7 +155,8 @@ namespace
     const game::Adapter g_adapter = { g_gameInfo, ReadPortalPrompt, true, AlchemySetVoiceLanguage, GlyphTextures,
         IntroMovies, false, nullptr, {}, GlyphImages, true, { 1280, 720 }, nullptr, nullptr, 0, {}, InputRows, {},
         MenuLevels, MaxSceneWidth, GlyphPrompts, SkipButtonY, NameAccents, true, false, 0.5f, guimenu::MenuOpen, true,
-        {}, glyphs::Look::Classic, LoadingFile, cheats::Gold | cheats::Invincible | cheats::Gates };
+        {}, glyphs::Look::Classic, LoadingFile,
+        cheats::Gold | cheats::Invincible | cheats::Gates | cheats::Multiplier };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

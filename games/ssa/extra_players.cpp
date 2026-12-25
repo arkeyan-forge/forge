@@ -11,7 +11,9 @@
 // again and backing out drops the player; after a level change the figure comes in again. Off unless
 // [ssa] four_players.
 #include "extra_players.h"
+#include "host/cheats.h"
 #include "host/settings.h"
+#include "host/toybox.h"
 #include "coop_pull.h"
 #include "player_text.h"
 #include <cmath>
@@ -342,11 +344,40 @@ PPC_FUNC(GAME_HOOK(Character_OfPlayer))
     GAME_IMP(Character_OfPlayer)(ctx, base);
 }
 
+// Revive (cheats::Revive, docs/runtime/host/cheats.md): a player's Skylander out of health keeps its health (0) when its
+// figure is taken off and put back; the character that comes back is given its full health (SetHealth caps it).
+PPC_EXTERN_FUNC(GAME_FUNC_Character_SetHealth);
+namespace
+{
+    cheats::ReviveSeat g_reviveSeats[4];
+
+    void Revive(PPCContext& ctx, uint8_t* base)
+    {
+        for (int k = 0; k < 4; k++)
+        {
+            const uint32_t character = PlayerCharacter(ctx, base, k);
+            const float health = character != 0 ? g_memory.Read<float>(character + 688) : 0.0f;
+            if (!cheats::ReviveDue(g_reviveSeats[k], character, health))
+                continue;
+            const PPCContext saved = ctx;
+            ctx.r3.u64 = character;
+            ctx.f1.f64 = 1e9;
+            GAME_FUNC_Character_SetHealth(ctx, base);
+            ctx = saved;
+            fprintf(stderr, "[cheats] revive: player %d's Skylander is back with %g health\n", k + 1,
+                double(g_memory.Read<float>(character + 688)));
+            ToyboxRevived();
+        }
+    }
+}
+
 // Each frame: a pad on record 2 or 3 pressing A joins, and the joining player's steps run.
 PPC_FUNC_IMPL(GAME_IMP(Portal_Frame));
 PPC_FUNC(GAME_HOOK(Portal_Frame))
 {
     GAME_IMP(Portal_Frame)(ctx, base);
+    if (cheats::On(cheats::Revive))
+        Revive(ctx, base);
     if (!Enabled())
         return;
     StepHud(ctx, base);

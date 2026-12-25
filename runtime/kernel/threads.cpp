@@ -125,7 +125,15 @@ PPC_FUNC(__imp__KeSetAffinityThread)
     ctx.r3.u64 = StatusSuccess;
 }
 
-PPC_FUNC(__imp__KeSetBasePriorityThread) { ctx.r3.u64 = 0; }
+// SetThreadPriority's THREAD_PRIORITY_TIME_CRITICAL arrives as 16. The titles' XAudio2 mixing threads ask for it: left
+// at normal priority on a busy machine they were off the CPU for 30-200 ms at a time, and each such frame was a gap.
+// A lower priority ends it: SSA raises its main thread for a moment, then sets the old priority back.
+PPC_FUNC(__imp__KeSetBasePriorityThread)
+{
+    if (auto thread = std::dynamic_pointer_cast<GuestThread>(LookupDispatcher(ctx.r3.u32))) // r3: the KTHREAD
+        SetGuestThreadTimeCritical(*thread, ctx.r4.s32 >= 16);
+    ctx.r3.u64 = 0;
+}
 
 PPC_FUNC(__imp__KeQueryBasePriorityThread) { ctx.r3.u64 = 0; }
 

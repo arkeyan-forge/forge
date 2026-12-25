@@ -523,6 +523,15 @@ namespace collection
         return title.empty() ? std::string(text) : title + " · " + text;
     }
 
+    std::string GoldText(const Figure& figure, bool french)
+    {
+        const bool keeps =
+            HasProgress(figure) || (figure.toy != nullptr && figure.toy->category == Category::CreationCrystal);
+        if (!keeps || figure.state != figures::AreaState::Valid)
+            return {};
+        return std::to_string(figure.stats.gold) + (french ? " or" : " gold");
+    }
+
     std::string DefaultFolder()
     {
         std::filesystem::path folder = datadir::Root();
