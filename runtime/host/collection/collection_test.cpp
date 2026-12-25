@@ -615,6 +615,34 @@ namespace
             CHECK(Delete(path));
     }
 
+    // The ring round a figure's picture: its base's colour, by the game it came with (Origin); none for an item or a trap.
+    void TestBaseColor()
+    {
+        using namespace collection;
+        const Catalogue& catalogue = Catalogue::Get();
+        auto first = [&](const char* game, Category category) -> const Toy* {
+            for (const Toy& toy : catalogue.Toys())
+                if (toy.game == game && toy.category == category)
+                    return &toy;
+            return nullptr;
+        };
+        const Toy* spyro = first("ssa", Category::Core);
+        const Toy* top = first("swapforce", Category::SwapTop);
+        const Toy* mini = first("trapteam", Category::Mini);
+        const Toy* driver = first("superchargers", Category::SuperCharger);
+        const Toy* sensei = first("imaginators", Category::Sensei);
+        const Toy* item = first("ssa", Category::MagicItem);
+        const Toy* trap = first("trapteam", Category::Trap);
+        CHECK(spyro && top && mini && driver && sensei && item && trap);
+        if (!(spyro && top && mini && driver && sensei && item && trap))
+            return;
+        CHECK(catalogue.BaseColor(*spyro, 0) == 0x3DBE5A);
+        CHECK(catalogue.BaseColor(*spyro, 0x1801) == 0xF08A24); // a Series 2 repose came with Giants
+        CHECK(catalogue.BaseColor(*top, 0) == 0x2F8FE8 && catalogue.BaseColor(*mini, 0) == 0xE0383E);
+        CHECK(catalogue.BaseColor(*driver, 0) == 0x9AA3AE && catalogue.BaseColor(*sensei, 0) == 0xE8B923);
+        CHECK(catalogue.BaseColor(*item, 0) == 0 && catalogue.BaseColor(*trap, 0) == 0);
+    }
+
     // Every game's seats sit where the launcher puts them and an online session reads them: two slots for a player
     // seat (top, bottom) wherever the seats take swappers, one for every other seat.
     void TestSeatSlots()
@@ -3132,6 +3160,7 @@ int main(int argc, char** argv)
     TestJson();
     TestSsaCatalog();
     TestCatalogue();
+    TestBaseColor();
     TestCollection();
     TestMigration();
     TestIcons(sheetFolder);
