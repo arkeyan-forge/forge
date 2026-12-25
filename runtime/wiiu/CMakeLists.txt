@@ -46,6 +46,7 @@ if(ARKEYAN_WIIU_PPC_DIR)
     add_executable(ArkeyanWiiuRuntime main.cpp loader/glue.cpp ${ARKEYAN_WIIU_GAME_SOURCES}
         ${CMAKE_SOURCE_DIR}/runtime/memory.cpp ${CMAKE_SOURCE_DIR}/runtime/write_watch.cpp
         ${CMAKE_SOURCE_DIR}/runtime/host/display.cpp ${CMAKE_SOURCE_DIR}/runtime/host/log.cpp
+        ${CMAKE_SOURCE_DIR}/runtime/host/collection/achievements.cpp
         ${CMAKE_SOURCE_DIR}/runtime/kernel/guest_format.cpp ${CMAKE_SOURCE_DIR}/runtime/platform/jmpbuf.cpp)
     target_include_directories(ArkeyanWiiuRuntime PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/engines ${ARKEYAN_WIIU_GAME_DIR})
     # Its name and version: games/<id>/game.txt.
@@ -70,7 +71,7 @@ if(ARKEYAN_WIIU_PPC_DIR)
             target_link_libraries(ArkeyanWiiuRuntime PRIVATE ArkeyanWiiu${area})
         endif()
     endforeach()
-    target_link_libraries(ArkeyanWiiuRuntime PRIVATE ArkeyanWiiuLink ArkeyanWiiuRecompLib ArkeyanRecompGpu ArkeyanHostFiles
+    target_link_libraries(ArkeyanWiiuRuntime PRIVATE ArkeyanWiiuLink ArkeyanWiiuRecompLib ArkeyanRecompGpu ArkeyanHostFiles ArkeyanXenonUtils
         SDL3::SDL3-static)
     if(ARKEYAN_KIT_BUILD)
         arkeyan_installed_name(ArkeyanWiiuRuntime ${ARKEYAN_WIIU_GAME})

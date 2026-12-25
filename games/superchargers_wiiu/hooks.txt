@@ -47,6 +47,14 @@ activateOfflineOwnerId__13CPortalStatusFv
 _Instance__13CPortalStatus
 k_offlineOwnerId__Q2_13CPortalStatus10MetaFields
 
+# achievements.cpp
+unlockRewards__9CAccoladeFv
+_Instance__13CInputManager
+k_primaryPlayerId__Q2_13CInputManager10MetaFields
+k_slot__Q2_9CAccolade10MetaFields
+k_accoladeData__Q2_9CAccolade10MetaFields
+k_achievementId__Q2_13CAccoladeData10MetaFields
+
 # heap_guard.cpp: the engine's heaps
 tlsf_add_pool
 tlsf_memalign

@@ -1,5 +1,6 @@
 // The languages: the text's ([superchargers_wiiu] language) and the voices' (voice_language). The game has one for
 // both, igGetLanguage, from the console's setting; a European console's asks it on a screen of its own at every start.
+#include "language.h"
 #include "engine.h"
 #include "game.h"
 #include "wiiu/guest.h"
@@ -43,6 +44,13 @@ namespace
     }
 
     thread_local bool t_voices = false; // the game asks for a voice's language
+}
+
+// The F3 menu's language.
+std::string_view TextLanguage()
+{
+    const std::string& code = superchargers::Settings().language;
+    return code.empty() || code == "game" ? std::string_view("en") : std::string_view(code);
 }
 
 // (client) -> whether the start asks for the language.
