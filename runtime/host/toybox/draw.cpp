@@ -891,6 +891,9 @@ namespace toybox
             if (CardStack(model, f, center, diameter + 14, grey))
                 return;
             FigurePortrait(f, center, diameter, grey);
+            // The colour of the figure's base (its game's) round it: none for a toy that stands on no base.
+            if (const uint32_t base = f.toy != nullptr ? Catalogue::Get().BaseColor(*f.toy, f.variant) : 0; base != 0)
+                g_draw->AddCircle(center, diameter / 2.0f - 1.5f, Rgb(base, grey ? 110 : 255), 48, 3);
             BottomBadge(model, f, center, diameter, grey);
         }
 
