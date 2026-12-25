@@ -405,7 +405,7 @@ figure while player 2 plays, then place another). A swap is lift + place in the 
 
 ### Copies of real toys
 
-With `[portal] keep_real_copies` (Arkeyan Launcher, Settings > Controls > Portal of Power) every real toy has one copy
+With `[portal] keep_real_copies` (Arkeyan Launcher, Settings > Portal) every real toy has one copy
 in My Skylanders ([portal.md](portal.md#copies-of-real-toys-portal-keep_real_copies)); the Toy Box
 (`Model::keepRealCopies`, `host/toybox/real_copy.h`):
 - **The card** carries a "Toy" tag beside the star; its sheet says it is a real toy's copy and that changes made here go

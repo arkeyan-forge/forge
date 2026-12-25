@@ -226,7 +226,7 @@ the Games folder, often on another drive named after the player; never a bare dr
 case-insensitive; everything else is untouched. `tools/regress/f3menu.sh` fails if the report holds the real home path, the account
 name or the host name.
 
-Arkeyan Launcher writes the same file from Settings > Support > Report a problem (**Save to Desktop**) and from the "The game stopped
+Arkeyan Launcher writes the same file from Settings > Help > Report a problem (**Save the report**) and from the "The game stopped
 unexpectedly" dialog (**Report**: the file is written, shown in the file manager, and the GitHub issue page opens to attach it).
 It has the same sections (header with CPU, **last crash**, files) and the same `~`.
 
