@@ -142,7 +142,7 @@ namespace
         IntroMovies, false, imaginators::SetTextLanguage, {}, GlyphImages, true, { 1280, 720 },
         AlchemySetNightmareFromStart, nullptr, 0, {}, InputRows, {}, MenuLevels, MaxSceneWidth, GlyphPrompts, 0, {},
         true, false, 0.5f, guimenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile,
-        cheats::Gold | cheats::Invincible | cheats::Gates };
+        cheats::Gold | cheats::Invincible | cheats::Gates | cheats::Multiplier };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

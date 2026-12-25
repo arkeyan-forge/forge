@@ -6,6 +6,7 @@
 //   instead of a negative amount to the gold stat, then sets the gold stat to game::GoldCap through the same function,
 //   so the HUD and the figure's next save see it (cheat_rules.h); its variant with an explicit cap
 //   (GAME_HOOK_PlayerStatChangeCapped) takes the same arguments.
+// - XP and gold multiplier: the same stat change multiplies a gain of the XP stat (game::XpStat) or the gold stat.
 // - Every gate open: the script native testSkylanderElement (GAME_HOOK_TestSkylanderElement: entity r3, element r4, the
 //   true and false answers' bytes r5 and r6) answers "matches" after the game's own test. Only the scripts ask it: the
 //   native code's element bonuses read the element elsewhere.
@@ -30,6 +31,8 @@ namespace
     template <typename Change>
     void ChangeStat(PPCContext& ctx, uint8_t* base, Change change)
     {
+        if (const uint32_t factor = cheats::ActiveMultiplier(); factor != 1)
+            ctx.f1.f64 = alchemy::Multiplied(ctx.r4.u32, ctx.r7.u32, ctx.f1.f64, game::XpStat, game::GoldStat, factor);
         if (!cheats::On(cheats::Gold) || !alchemy::FillGold(ctx.r4.u32, game::GoldStat))
         {
             change(ctx, base);

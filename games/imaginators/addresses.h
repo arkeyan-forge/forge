@@ -132,6 +132,7 @@ namespace game
 {
     constexpr uint32_t GodModeFlag = 0x837F83EC; // a byte (GAME_HOOK_GodModeDamageFilter)
     constexpr uint32_t GoldStat = 13; // the player's gold, a float among the player stats
+    constexpr uint32_t XpStat = 11; // the experience (a figure's own loaded with mode 1, a pickup added with mode 0)
     constexpr uint32_t GoldCap = 65000; // Infinite gold's value: the most a figure's gold field holds
 
     // D3D: the offsets the runtime reads, Trap Team's (Giants'), carried by the strict matches above [?].

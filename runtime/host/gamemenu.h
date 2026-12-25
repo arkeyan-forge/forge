@@ -42,6 +42,7 @@ namespace gamemenu
         std::string language{}, voiceLanguage{};
         bool nightmareFromStart = false;
         uint32_t cheats = 0; // host/cheats.h bits in force
+        uint32_t cheatMultiplier = 1; // [<game>] cheat_multiplier in force: 1, 2, 5 or 10
         uint32_t cheatsOffered = 0; // the game's (game::Adapter::cheats)
         bool completeSaveOffered = false; // game::Adapter::completeSave
         bool gpuBackendShown = false; // desktop Windows, the one host with two backends
@@ -119,6 +120,8 @@ namespace gamemenu
     bool SetHudEdge(uint32_t percent);
     // One cheat (host/cheats.h) on or off at once, written to [<game>] cheats; refused online (the host's choice).
     bool SetCheat(uint32_t cheat, bool on);
+    // The XP and gold multiplier (cheats::Multipliers) at once, written to [<game>] cheat_multiplier; refused online.
+    bool SetCheatMultiplier(uint32_t factor);
     // Desktop Windows' graphics API (gpu/gpu_backend.h), from the next start.
     bool SetGpuBackend(uint32_t backend);
     // Applies at once (the FXAA pass reads it every draw).

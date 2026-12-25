@@ -121,6 +121,8 @@
 // (sub_82687DA0) take gold through it; AddGold (sub_8275A440) adds to GoldProperty, capped at 65000.
 #define GAME_HOOK_Property_Subtract sub_82955438
 #define GAME_HOOK_Character_AddGold sub_8275A440 // GAME_FUNC_Character_AddGold, for Infinite gold
+// AddXp (holder r3, amount r4, flag r5): Loot_Collect (a pickup) and sub_82706C00 call it.
+#define GAME_HOOK_Character_AddXp sub_8275A550 // GAME_FUNC_Character_AddXp, for the XP and gold multiplier
 // SpyroElementalGate's update (gate r3, dt f1): opens when the gate's element equals ElementTable[player's element]
 // for player 0 or 1.
 #define GAME_HOOK_ElementalGate_Update sub_82754D20

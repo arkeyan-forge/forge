@@ -255,6 +255,14 @@ namespace
         CHECK(cheats::Format(0) == "none");
         std::string unknown;
         CHECK(cheats::Parse(" gold ,x, ,y", &unknown) == cheats::Gold && unknown == "x,y");
+        CheckMember({ "ssa", "cheat_multiplier", "5", "10", "3", "1, 2, 5 or 10", "--cheat-multiplier",
+                        "ARKEYAN_CHEAT_MULTIPLIER", false },
+            &RuntimeSettings::cheatMultiplier, 5u, 10u);
+        CHECK(cheats::ParseMultiplier("off") == 1 && cheats::ParseMultiplier("2") == 2 &&
+              cheats::ParseMultiplier("") == 0);
+        // Not online: both games must earn the same.
+        CHECK(Parse({}, { { "ARKEYAN_NETPLAY_HOST", "1" }, { "ARKEYAN_CHEAT_MULTIPLIER", "5" } }, {})
+                  .settings.cheatMultiplier == 1);
     }
 
     void CheckBindings()
