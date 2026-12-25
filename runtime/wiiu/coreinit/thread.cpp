@@ -337,7 +337,23 @@ namespace wiiu::coreinit
     void PrintCurrentThread(const char* tag)
     {
         if (t_thread != nullptr)
+        {
             PrintThread(tag, *t_thread, "running");
+            const PPCContext& ctx = *t_thread->context;
+            const PPCRegister registers[] = { ctx.r0, ctx.r1, ctx.r2, ctx.r3, ctx.r4, ctx.r5, ctx.r6, ctx.r7, ctx.r8,
+                ctx.r9, ctx.r10, ctx.r11, ctx.r12, ctx.r13, ctx.r14, ctx.r15, ctx.r16, ctx.r17, ctx.r18, ctx.r19,
+                ctx.r20, ctx.r21, ctx.r22, ctx.r23, ctx.r24, ctx.r25, ctx.r26, ctx.r27, ctx.r28, ctx.r29, ctx.r30,
+                ctx.r31 };
+            for (int i = 0; i < 32; i++)
+                fprintf(stderr, "%s%08X",
+                    i % 8 != 0 ? " "
+                    : i == 0   ? "r0  "
+                    : i == 8   ? "\nr8  "
+                    : i == 16  ? "\nr16 "
+                               : "\nr24 ",
+                    registers[i].u32);
+            fprintf(stderr, "\nlr %08X ctr %08X\n", uint32_t(ctx.lr), ctx.ctr.u32);
+        }
         else
             fprintf(stderr, "%s not on a guest thread\n", tag);
     }
