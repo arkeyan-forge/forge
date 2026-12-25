@@ -2769,8 +2769,8 @@ namespace
         std::vector<std::string> archives;
         {
             DiscFileSystem fileSystem;
-            if (!fileSystem.Open(Slashes(build.options.iso).c_str()))
-                Fail("not an Xbox 360 disc image: " + Slashes(build.options.iso));
+            if (!OpenGameFiles(build, fileSystem))
+                Fail("not a disc image: " + Slashes(build.options.iso));
             for (const auto& [path, entry] : fileSystem.Files())
             {
                 std::string extension = fs::path(path).extension().string();
@@ -2820,7 +2820,7 @@ namespace
         };
         auto work = [&] {
             DiscFileSystem fileSystem;
-            bool open = fileSystem.Open(Slashes(build.options.iso).c_str());
+            bool open = OpenGameFiles(build, fileSystem);
             for (size_t i; (i = next++) < total;)
             {
                 if (i >= archives.size())
@@ -3120,8 +3120,8 @@ int main(int argc, char** argv)
         if (options.out.empty()) // --hd-textures alone
         {
             IdentifyGame(build);
-            if (build.game.platform != "xbox360")
-                Fail("HD texture extraction is only for Xbox 360 games");
+            if (build.game.platform != "xbox360" && build.game.platform != "wiiu")
+                Fail("HD texture extraction is only for Xbox 360 and Wii U games");
             HdTextures(build);
             EndStep();
             Emit("done", Slashes(datadir::GameFiles(build.game.id) / "textures-hd"));
@@ -3165,6 +3165,8 @@ int main(int argc, char** argv)
                                             : TranslateAndroid(build);
             Compile(build);
             Link(build);
+            if (!options.hdTextures.empty() && build.game.platform == "wiiu")
+                HdTextures(build);
             Publish(build);
             EndStep();
             Emit("done", Slashes(build.exe));

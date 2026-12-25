@@ -1,6 +1,7 @@
 // See hd_textures.h.
 #include "hd_textures.h"
 #include "host/dds.h"
+#include "host/art/cafe_texture.h"
 #include "host/art/lux_images.h"
 #include "host/texture_pack.h"
 #include <algorithm>
@@ -131,11 +132,25 @@ namespace hdtex
         }
     }
 
+    bool CafeSource(uint32_t format, uint32_t width, uint32_t height, const std::vector<uint8_t>& pixels,
+        const std::string& name, Source& out)
+    {
+        art::CafeRows rows;
+        if (!art::ReadCafeRows(format, width, height, pixels, rows) ||
+            !Wanted({ .format = rows.format, .width = width, .height = height }))
+            return false;
+        // The renderer's name: runtime/wiiu/surface/texture_cache.cpp, FindPack.
+        const uint64_t hash =
+            texpack::ContentHash(XenosFormat(rows.format), width, height, rows.data.data(), rows.data.size());
+        out = { hash, rows.format, width, height, std::move(rows.data), name };
+        return true;
+    }
+
     bool SourceOf(const art::alchemy::IgzFile& file, const art::alchemy::IgzFile::Picture& picture, Source& out)
     {
         art::Texture texture;
         if (!art::alchemy::TextureFormatOf(picture.format, texture))
-            return false;
+            return CafeSource(picture.format, picture.width, picture.height, file.Pixels(picture), picture.name, out);
         texture.width = picture.width;
         texture.height = picture.height;
         texture.endian = art::TextureEndian::In16; // 8-in-16, the DXT formats' endian

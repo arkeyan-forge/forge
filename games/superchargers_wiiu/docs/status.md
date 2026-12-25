@@ -81,4 +81,5 @@ number changed in memory, as no save past the Academy was at hand.
 - A chapter, a race or a boss played to its end; the shops; Skystones; the sea and sky races; the cups; a trophy.
 - A real portal, a real pad; Linux with a real GPU (3 FPS in `intro1` on a software one).
 - The cheats gold and gates.
-- HD textures made at the install (`--hd-textures`): not written for this edition.
+- HD textures (`--hd-textures`, 12 255 doubled with the update, 12 204 without): played as far as the start of `intro1`,
+  297 of 549 textures replaced, 30 FPS, 505 MB of video memory in place of 441 [V]; the rest of the game is untried with them.

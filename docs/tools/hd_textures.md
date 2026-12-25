@@ -11,6 +11,7 @@ player's machine, made from their disc.
 
     Arkeyan-Builder --iso <disc> --out <game folder> [--kit <kit>] --hd-textures off|2x|auto    # after the build
     Arkeyan-Builder --iso <disc> [--kit <kit>] [--jobs N] --hd-textures off|2x|auto              # the step alone
+    # a Wii U game: --iso <game folder> [--update <update folder>], the update's files over the game's
 
 | Mode | What |
 |---|---|
@@ -40,6 +41,10 @@ Arkeyan Launcher offers the step per game (`HdTexturesOffered`); Giants and SSA 
   archives' raw deflate chunks, which the shared reader now decodes ([game_art.md](../runtime/host/game_art.md)).
   Giants (IGA v8, IGZ v6) needed nothing new: `level_008_islandtown`, all 486 of the 486 dumped DXT textures of 32
   texels or more (2026-11-08) [V].
+- **The folders of a Wii U game** [SuperChargers Wii U]: the same archives, the pictures in the console's DXT1 and DXT5
+  tiled formats (`cafe_texture.h`, `ReadCafeRows`), untiled as `runtime/wiiu/surface/texture_cache.cpp` does (no byte swap),
+  under the same names. Checked from the title to the start of `intro1`, 2026-12-25: all 369 of the 369 dumped DXT textures
+  of 32 texels or more (the other 159 are BC5 normal maps, RGBA and small ones) [V].
 - **The disc** [Lux] (SSA): every `.str` stream (`levels/<name>/mission.str` and its hub stages, the UI streams) and
   every bare package (`textures/*.apk`), every `APKF` texture package in them (`lux_images.cpp`, `ForEachPackage`;
   `hd_textures.cpp`, `LuxPicturesOf`), with the same rules. A level's stream starts with a table the UI streams do not
@@ -68,6 +73,7 @@ Whole discs (2x, distinct textures; [V] 2026-11-05):
 |---|---|---|---|---|---|---|---|---|---|
 | Swap Force | 2231 | 28 720 | 7 291 | 6 666 | 367 | 127 | 16 | 7 | 108 |
 | SuperChargers | 2661 | 30 640 | 13 477 | 12 078 | 1 036 | 279 | 69 | 12 | 3 |
+| SuperChargers Wii U, with its update (2026-12-25) | 6238 | 31 287 | 13 687 | 12 255 | 1 062 | 283 | 72 | 12 | 3 |
 | Imaginators | 4995 | 45 413 | 19 549 | 17 811 | 1 247 | 357 | 117 | 14 | 3 |
 | Giants (2026-11-08) | 891 | 56 509 | 11 843 | 9 133 | 342 | 98 | 13 | 2 175 | 82 |
 | SSA (2026-11-08; `.str` and `.apk` files) | 239 | 41 858 | 9 899 | 7 855 | 463 | 132 | 45 | 1 403 | 1 |
@@ -130,7 +136,7 @@ Giants (2026-11-08; Giants has the most large textures: 3 660 of 512 and 570 of 
 | With the 2x pack | 123 MB (+44) | 125 MB (+50) | 183 MB (+74) | 150 MB (+100) | 179 MB (+53) |
 | At 4x (computed) | 303 MB (+224) | 330 MB (+254) | 480 MB (+372) | not computed | not computed |
 
-Disk: the 2x pack of a whole disc is 2.2 GB (Swap Force), 2.6 GB (SuperChargers), 3.0 GB (Imaginators), 2.3 GB (SSA),
+Disk: the 2x pack of a whole disc is 2.2 GB (Swap Force), 2.6 GB (SuperChargers, the Wii U edition the same), 3.0 GB (Imaginators), 2.3 GB (SSA),
 **4.8 GB (Giants)**; a 4x pack would
 be about four times that (BC1/BC3, 16 times the texels of the source). 4x is not offered: the cost grows 4 to 5 times for
 a picture the screen rarely shows larger than 2x.
