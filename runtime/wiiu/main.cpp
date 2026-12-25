@@ -199,9 +199,10 @@ int main(int argc, char** argv)
         wiiu::system::Shutdown();
         return 1;
     }
-    wiiu::input::SetMenuHost(
-        { ARKEYAN_GAME_VERSION, gpu::FramesPresented, HostAudioSetVolume, wiiu::gx2::SetFrameRate });
+    wiiu::input::SetMenuHost({ ARKEYAN_GAME_VERSION, gpu::FramesPresented, HostAudioSetVolume, wiiu::gx2::SetFrameRate,
+        [](uint32_t mode) { gpu::g_settings.edgeSmoothing = mode; }, wiiu::gx2::EdgeSmoothing });
     wiiu::input::Start(window);
+    wiiu::gx2::SetFrameRate(settings.fpsLimit);
 
     wiiu::coreinit::Init();
     wiiu::coreinit::StartMain(entry, { ExecutableName(title) });
