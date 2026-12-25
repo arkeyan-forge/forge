@@ -1,5 +1,6 @@
 // The online audio reserve (host/audio.h): silence first when the device's queue is empty, a frame dropped when it
-// holds too much, the frame as it is in between; and the playback speed that keeps the queue at the reserve.
+// holds too much, the frame as it is in between; the playback speed that keeps the queue at the reserve; and the [perf]
+// log's render times (the frames the game rendered later than the queue covers).
 // No audio device needed: ./ArkeyanAudioReserveTest
 #include "host/audio.h"
 #include <algorithm>
@@ -124,6 +125,18 @@ int main()
     CHECK(online.gaps == 0 && online.meanMs < 65);
     online = Play(2, 1, 0);
     CHECK(online.gaps == 0 && online.meanMs < 65 && online.slowest > 0.99 && online.fastest < 1.01);
+
+    // A 10 s window with two frames past the 32 ms queue: full at its last frame, both counted, the longest kept.
+    AudioRenderTimes times{ 32'000'000 };
+    bool full = false;
+    for (uint32_t frame = 0; frame < AudioRenderTimes::WindowFrames; frame++)
+    {
+        CHECK(!full);
+        full = times.Add(frame == 10 ? 166'000'000 : frame == 20 ? 32'000'001 : frame == 30 ? 32'000'000 : 100'000);
+    }
+    CHECK(full && times.late == 2 && times.longestNs == 166'000'000);
+    times.Clear();
+    CHECK(!times.Add(100'000) && times.late == 0 && times.longestNs == 100'000 && times.queueNs == 32'000'000);
 
     printf("%d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

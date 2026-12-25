@@ -66,7 +66,8 @@ bool PlatformThreadCpuNs(uint64_t clock, uint64_t& ns);
 
 // Asks the scheduler to wake the calling thread on time, every `periodUs` microseconds, for a short computation (the
 // emulated vertical blank). macOS: the real-time (time constraint) policy: timed waits otherwise ended 2-8 ms late
-// (timer coalescing), 0.03 ms with it. Windows: nothing more than timeBeginPeriod(1) in PlatformInit. Linux: nothing yet.
+// (timer coalescing), 0.03 ms with it. Windows: the highest normal thread priority (timed waits are already precise
+// with timeBeginPeriod(1) in PlatformInit). Linux: nothing yet. `periodUs` 0: back to the normal scheduling.
 void PlatformSetThreadTimingCritical(uint32_t periodUs);
 
 // While a game is online, the process goes ahead of other programs: in lockstep a busy PC slows both games. Swap Force
