@@ -47,6 +47,7 @@ struct GuestThread : KernelObject
     uint32_t exitCode{};
     ApcQueue apcs;
     std::string name; // the title's SetThreadName
+    std::atomic<bool> timeCritical{}; // asked for THREAD_PRIORITY_TIME_CRITICAL (SetGuestThreadTimeCritical)
     GuestWait wait;
 
     bool IsSignaled(uint32_t) const override { return exited; }
@@ -75,6 +76,10 @@ public:
 private:
     GuestThread* m_thread;
 };
+
+// THREAD_PRIORITY_TIME_CRITICAL (`on`) or any lower priority: the thread gets PlatformSetThreadTimingCritical, or the
+// normal scheduling back, at its start, or at once when it is the calling thread.
+void SetGuestThreadTimeCritical(GuestThread& thread, bool on);
 
 // Names the live guest thread `id` in the stall report and its exit line.
 void NameGuestThread(uint32_t id, const char* name);

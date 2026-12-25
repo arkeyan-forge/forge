@@ -31,6 +31,15 @@ Wwise (Lux)  --voices-->  XAudio2 (XDK) --render driver client--> kernel/audio.c
   period (1/64 per frame away from **6 queued frames ~32 ms**). Bursts break titles that read XAudio2's `SamplesPlayed` as
   the cursor of a looping buffer: **[Giants]** mixes into a looping 1024-sample voice and uses `SamplesPlayed mod 1024`;
   refilling the device queue 4 frames at a time froze that cursor and the loop replayed (75.8% repeated output).
+- **On time on a busy machine** **[Xbox] [SSA]** (2026-12-20): a client's callback waits, without a timeout, for the
+  title's XAudio2 processing thread, which shares each pass with a worker thread and spins until it is done. The titles
+  raise both to `THREAD_PRIORITY_TIME_CRITICAL`; ignored, a game busy on every core left them off the CPU for 30-200 ms
+  at a time (SSA, many hits at once: a callback of 166 ms using 0.3 ms of CPU), and each frame past the 32 ms queue
+  is a gap in the sound. `KeSetBasePriorityThread(16)` and the driver thread now call `PlatformSetThreadTimingCritical`
+  (macOS: the real-time policy; Windows: `THREAD_PRIORITY_HIGHEST`, not time critical, since the processing thread spins;
+  Linux: nothing); a lower priority sets the normal scheduling back (SSA raises its main thread around a short audio
+  call). The game log says `[thread] <id> time critical` / `normal priority again`, and every 10 s `[perf] audio: longest frame
+  <ms>, <n> over the 32 ms queue, <n> underruns` (`AudioRenderTimes`, `ArkeyanAudioReserveTest`).
 - **Online** (cooperative netplay) the frame grants its periods at the flip and the driver renders them at once, so the
   device gets each frame's sound in one burst. Without a reserve, a burst a few ms late left it nothing to play; now
   12 frames of silence (~64 ms) go first whenever its queue is empty (an underrun on the debug screen, after the

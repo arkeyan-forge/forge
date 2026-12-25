@@ -18,6 +18,7 @@ namespace
 
     constexpr uint8_t ThreadObjectType = 6;
     constexpr size_t HostStackSize = 16 * 1024 * 1024; // recompiled calls nest on the host stack
+    constexpr uint32_t TimeCriticalPeriodUs = 5333; // an audio frame: the titles' time-critical threads mix the sound
 
     struct ThreadExit
     {
@@ -159,6 +160,8 @@ namespace
         PPCContext& ctx = thread.context->ctx;
         t_guestContext = &ctx;
         t_guestThread = &thread;
+        if (thread.timeCritical.load(std::memory_order_relaxed))
+            PlatformSetThreadTimingCritical(TimeCriticalPeriodUs);
         ScheduleContext(ctx, thread.scheduleId);
         ctx.fpscr.loadFromHost();
         g_threadsRunning.fetch_add(1, std::memory_order_relaxed);
@@ -313,6 +316,16 @@ GuestWaitScope::~GuestWaitScope()
 std::string GuestCallChain(const PPCContext& ctx)
 {
     return t_guestThread != nullptr ? CallChain(uint32_t(ctx.lr), ctx.r1.u32, *t_guestThread->context) : std::string();
+}
+
+void SetGuestThreadTimeCritical(GuestThread& thread, bool on)
+{
+    // shortcut: a thread already started changes only when it asks for itself; titles raise theirs while suspended.
+    if (thread.timeCritical.exchange(on, std::memory_order_relaxed) == on)
+        return;
+    fprintf(stderr, "[thread] %u %s\n", thread.id, on ? "time critical" : "normal priority again");
+    if (&thread == t_guestThread)
+        PlatformSetThreadTimingCritical(on ? TimeCriticalPeriodUs : 0);
 }
 
 void NameGuestThread(uint32_t id, const char* name)
