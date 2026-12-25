@@ -76,7 +76,10 @@ The ARM compiler's code has three more shapes the translation follows:
   callbacks so);
 - a switch through `ldr pc, [pc, rX, lsl #2]` whose bound check is up to 16 instructions before it;
 - a call to a helper that opens with `ldr rX, [lr], #4` reads the word after the call and returns past it (its
-  floating-point exceptions): the caller goes on 8 bytes after the call.
+  floating-point exceptions): the caller goes on 8 bytes after the call;
+- a word after a call that a `ldr rX, [pc, #n]` of the function loads, up to 4 KiB before it, is its constant pool,
+  not code: the call is taken as never returning there (Giants' allocation failure calls a handler that returns, and
+  its pool follows).
 
 `svc #n` calls `ArmSystemCall(ctx, n)`, which the host defines: every register goes out to the context before and comes
 back after, so the kernel reads its arguments and writes its results there. `mrs` gives the flags and user mode
@@ -245,10 +248,10 @@ The five 3DS games' programs (Europe, 2026-12-25), translated with `--3ds`:
 
 | Game | Functions | Instructions | Not translated | Time |
 |---|---|---|---|---|
-| Spyro's Adventure | 26,322 | 831,481 | 0 | 0.9 s |
-| Giants | 26,387 | 839,432 | 1: a pointer after a call that never returns, which is a trap | 1.2 s |
-| Swap Force | 26,896 | 856,733 | 0 | 0.9 s |
-| Trap Team | 31,616 | 1,038,927 | 0 | 1.1 s |
+| Spyro's Adventure | 26,322 | 831,477 | 0 | 0.9 s |
+| Giants | 26,387 | 839,428 | 0 | 1.2 s |
+| Swap Force | 26,896 | 856,729 | 0 | 0.9 s |
+| Trap Team | 31,616 | 1,038,923 | 0 | 1.1 s |
 | SuperChargers Racing | 27,770 | 1,475,481 | 0 (204 Thumb functions called from ARM, the video decoder's ARMv6 arithmetic and jump tables) | 1.8 s |
 
 Cloud Patrol's three libraries and its ten C# modules compiled ahead of time (2026-12-21): 87,151 functions, 4,090,518

@@ -327,7 +327,7 @@ namespace armrecomp
 
     bool Translator::LoadedByPc(uint32_t pc, uint32_t begin) const
     {
-        for (uint32_t at = pc - 4; at >= begin && pc - at <= 64 && m_image.IsCode(at); at -= 4)
+        for (uint32_t at = pc - 4; at >= begin && pc - at <= 4096 && m_image.IsCode(at); at -= 4) // ldr's reach
         {
             const uint32_t word = m_image.Word(at), up = word & 1 << 23;
             if ((word & 0x0F7F0000) == 0x051F0000 && at + 8 + (up ? (word & 0xFFF) : -(word & 0xFFF)) == pc)

@@ -617,6 +617,34 @@ namespace
         Expect(translator.Functions().at(0x1040).reached.size() == 2, "a function that may return does");
     }
 
+    // A constant pool after a call that returns (a stub failure handler): its loader is more than 64 bytes before it.
+    void TestPoolAfterCall()
+    {
+        std::vector<uint32_t> words{ 0xE59F1044 }; // 1000: ldr r1, [pc, #0x44], the word at 104C
+        words.resize(18, 0xE1A00000); // nops
+        words.insert(words.end(), {
+                                      0xEB000004, // 1048: bl 1060, which returns
+                                      0x00000000, // 104C: the pool: a word that reads as code, then one that does not
+                                      0xFFFEFFFF,
+                                      0x00000000,
+                                      0x00000000,
+                                      0x00000000,
+                                      0xE3A00000, // 1060: mov r0, #0
+                                      0xE12FFF1E, // 1064: bx lr
+                                  });
+        armrecomp::Image image;
+        image.base = 0x1000;
+        image.bytes.resize(words.size() * 4);
+        memcpy(image.bytes.data(), words.data(), image.bytes.size());
+        image.code = { { 0x1000, 0x1000 + uint32_t(image.bytes.size()) } };
+        image.functions = { { 0x1000, "" }, { 0x1060, "" } };
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        for (const auto& [address, function] : translator.Functions())
+            translator.Translate(function);
+        Expect(translator.Problems().empty(), "a pool loaded from far before, after a call, is not read as code");
+    }
+
     // A function only an address made from pc leads to: the ARM compiler's this-adjusting thunks.
     void TestPointerFromPc()
     {
@@ -1122,6 +1150,7 @@ int main()
     TestLinkSetByHand();
     TestWordAfterCall();
     TestNoReturn();
+    TestPoolAfterCall();
     TestLinkedJump();
     TestCompiledLibrary();
     TestMixedLibrary();
