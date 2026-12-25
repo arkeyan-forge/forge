@@ -1377,6 +1377,8 @@ static void FollowPrompt(toybox::Model& model)
 static std::atomic<bool> g_levelStarted{ false };
 
 void ToyboxLevelStarted() { g_levelStarted = true; }
+static std::atomic<bool> g_revived{ false };
+void ToyboxRevived() { g_revived = true; }
 
 void ToyboxNotice(const char* english, const char* french)
 {
@@ -1565,6 +1567,8 @@ void ToyboxUpdate()
         model.ClearOutOfHealth();
         g_inPlay.StartOver();
     }
+    if (g_revived.exchange(false))
+        model.ClearOutOfHealth();
     FollowPrompt(model);
     if (gamemenu::UpdateDebugScreen())
     {

@@ -1,6 +1,6 @@
 # Cheats
 
-> **Purpose:** which cheats each game offers, how a cheat changes the game without touching its save (Infinite gold aside), the one-shot 100% save, and where each hook is · **Status:** current (2026-12-24) · **Tags:** [Alchemy] [SwapForce] [SuperChargers] [Imaginators]
+> **Purpose:** which cheats each game offers, how a cheat changes the game without touching its save (Infinite gold aside), the one-shot 100% save, and where each hook is · **Status:** current (2026-12-25) · **Tags:** [Alchemy] [SSA] [SwapForce] [SuperChargers] [Imaginators]
 
 ## What the player gets
 
@@ -15,6 +15,7 @@ F3 switches are locked ("Set by the host").
 | Invincible | `invincible` | the heroes take no damage, enemies still do; a fall out of the level still counts |
 | Every level open | `levels` | every level of the map can be chosen |
 | Every gate open | `gates` | an elemental gate opens for any figure |
+| Revive on the portal | `revive` | a Skylander out of health plays again, with its full health, once taken off the portal and put back |
 
 Alchemy games fill the gold at the first change of the gold stat once the cheat is on (a figure placed, a coin picked
 up, a purchase); Spyro's Adventure at the first gold picked up. The figure keeps that gold when the game saves it, after
@@ -46,14 +47,14 @@ the collectibles and the other games: forge #611).
 
 ## Which game has which
 
-| Game | Gold | Invincible | Levels | Gates |
-|---|---|---|---|---|
-| Spyro's Adventure | yes | yes | yes (chapter select) | yes |
-| Giants | | | | |
-| Swap Force | yes | yes | | |
-| Trap Team | | | | |
-| SuperChargers | yes | yes | | yes |
-| Imaginators | yes | yes | | yes |
+| Game | Gold | Invincible | Levels | Gates | Revive |
+|---|---|---|---|---|---|
+| Spyro's Adventure | yes | yes | yes (chapter select) | yes | yes |
+| Giants | | | | | |
+| Swap Force | yes | yes | | | |
+| Trap Team | | | | | |
+| SuperChargers | yes | yes | | yes | |
+| Imaginators | yes | yes | | yes | |
 
 A cheat a game does not offer is ignored, with a line in the log (`<game> has no cheat <name> yet`). Giants and Trap Team
 keep gold, health and gates in the disc's scripts, which no hook reaches yet.
@@ -75,13 +76,20 @@ keep gold, health and gates in the disc's scripts, which no hook reaches yet.
     (mode 1), so the HUD and the figure's save see it (`engines/alchemy/cheat_rules.h`, `ArkeyanCheatRulesTest`).
   - `TestSkylanderElement`: the script native an elemental gate asks; it answers "matches" after the game's own test.
     The native code's element bonuses do not use it.
+- Revive [SSA], `games/ssa/extra_players.cpp` (`Revive`, from the portal's frame hook): a player's Skylander keeps its
+  health when its figure is taken off, and the character that comes back to the player with none is given its full
+  health (`Character_SetHealth`, which caps it at the figure's maximum); `cheats::ReviveDue` is the rule. The log says
+  `[cheats] revive: player N's Skylander is back with H health`, and the Toy Box clears its out-of-health crosses
+  (`ToyboxRevived`). Not reached in play: a death in a fight (scripted runs reach none); checked with the game's own
+  damage function taking the hero's health to 0, the figure taken off and put back through the Toy Box script.
+  The Alchemy games keep a death elsewhere (a player state, Swap Force's "Dead" magic moment), not found yet.
 - Arkeyan Launcher: the Extras tab's switches, the lobby's settings (protocol 5), `ARKEYAN_CHEATS` for an online game.
 
 ## Tests
 
 - `ArkeyanCompleteSaveTest`: SSA's story levels, and the slot's mark from save to save (a new game drops it, another
   slot keeps its achievements).
-- `ArkeyanSettingsTest` (the three sources, an unknown name), `ArkeyanGameOptionsTest` (only the offered cheats in
+- `ArkeyanSettingsTest` (the three sources, an unknown name; `ReviveDue`), `ArkeyanGameOptionsTest` (only the offered cheats in
   force), `ArkeyanCheatRulesTest` (which stat changes gold keeps and fills).
 - In a game: `ARKEYAN_CHEATS=gold,invincible` with the scratch settings of
   [testing.md](../../getting-started/testing.md); the log says `[cheats] on: gold,invincible (the figures keep the

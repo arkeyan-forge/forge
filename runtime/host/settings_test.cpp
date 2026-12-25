@@ -247,7 +247,7 @@ namespace
     {
         CheckSetting(
             { "ssa", "cheats", "gold, invincible", "none", "gold,flying",
-                "a list of cheats (gold, invincible, levels, gates)", "--cheats", "ARKEYAN_CHEATS", false },
+                "a list of cheats (gold, invincible, levels, gates, revive)", "--cheats", "ARKEYAN_CHEATS", false },
             [](const RuntimeSettings& settings) { return settings.cheats; },
             uint32_t(cheats::Gold | cheats::Invincible), uint32_t(0));
         CHECK(cheats::Parse("gates,levels") == (cheats::Gates | cheats::Levels));
@@ -255,6 +255,23 @@ namespace
         CHECK(cheats::Format(0) == "none");
         std::string unknown;
         CHECK(cheats::Parse(" gold ,x, ,y", &unknown) == cheats::Gold && unknown == "x,y");
+        CHECK(cheats::Parse("revive") == cheats::Revive &&
+              cheats::Format(cheats::Revive | cheats::Gates) == "gates,revive");
+        // Revive: a Skylander that comes back to its player (a new character there) with no health gets it back; one that
+        // stays out of health on its seat does not.
+        cheats::ReviveSeat seat;
+        auto frames = [&](uint32_t character, float health, uint32_t count) {
+            int due = 0;
+            for (uint32_t i = 0; i < count; i++)
+                due += cheats::ReviveDue(seat, character, health) ? 1 : 0;
+            return due;
+        };
+        CHECK(frames(0x100, 270.0f, 200) == 0); // placed, healthy
+        CHECK(frames(0x100, 0.0f, 200) == 0); // out of health, still on the portal
+        CHECK(frames(0, 0.0f, 10) == 0); // taken off
+        CHECK(frames(0x100, 0.0f, cheats::ReviveSettle) == 0); // put back: the game has not given its health yet
+        CHECK(frames(0x100, 0.0f, 200) == 1); // then once
+        CHECK(frames(0x200, 0.0f, cheats::ReviveSettle + 1) == 1); // another character object for the same figure
     }
 
     void CheckBindings()
