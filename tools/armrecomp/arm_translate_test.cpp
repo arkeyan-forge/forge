@@ -513,6 +513,32 @@ namespace
         Expect(translator.Functions().contains(0x1000), "a function only sub rX, pc leads to");
     }
 
+    // "mov rY, #0; str rX, [rY]" is a crash the code wants, unless a branch lands on the store with rY set otherwise.
+    void TestStoreToZero()
+    {
+        constexpr uint32_t words[] = {
+            0xE3500000, // 1000: cmp r0, #0
+            0x12803004, // 1004: addne r3, r0, #4
+            0x1A000000, // 1008: bne 1010
+            0xE3A03000, // 100C: mov r3, #0
+            0xE5838000, // 1010: str r8, [r3]
+            0xE12FFF1E, // 1014: bx lr
+            0xE3A03000, // 1018: mov r3, #0
+            0xE5838000, // 101C: str r8, [r3]
+            0xE12FFF1E, // 1020: bx lr, never reached
+        };
+        armrecomp::Image image;
+        image.base = 0x1000;
+        image.bytes.resize(sizeof words);
+        memcpy(image.bytes.data(), words, sizeof words);
+        image.code = { { 0x1000, 0x1000 + sizeof words } };
+        image.functions = { { 0x1000, "" }, { 0x1018, "" } };
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        Expect(translator.Functions().at(0x1000).reached.back() == 0x1014, "a store to 0 that a branch also lands on");
+        Expect(translator.Functions().at(0x1018).reached.back() == 0x101C, "a store to 0 alone is a crash");
+    }
+
     // The ARM compiler's floating-point helpers read a word placed after their call through lr, and return past it.
     void TestWordAfterCall()
     {
@@ -886,6 +912,7 @@ int main()
     TestCtrProgram();
     TestFlagsAcrossJump();
     TestPointerFromPc();
+    TestStoreToZero();
     TestWordAfterCall();
     TestNoReturn();
     TestLinkedJump();

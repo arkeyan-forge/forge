@@ -291,6 +291,11 @@ namespace armrecomp
             for (uint32_t at = pc - 4; at >= begin && pc - at <= 8; at -= 4)
                 if (m_image.Word(at) == (0xE3A00000 | (word >> 4 & 0xF000)))
                     flow.next = conditional;
+            // ... unless a branch lands on it, with rY set otherwise: "mov r3, #0" is then one way in of two.
+            for (uint32_t at = begin; !flow.next && at < pc + 0x400 && m_image.Contains(at, 4); at += 4)
+                if (const uint32_t other = m_image.Word(at);
+                    (other & 0x0F000000) == 0x0A000000 && at + 8 + uint32_t(int32_t(other << 8) >> 6) == pc)
+                    flow.next = true;
         }
         return flow;
     }
