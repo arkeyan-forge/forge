@@ -1890,7 +1890,7 @@ namespace toybox
             }
             addSection(header, items, addCard && sectionIndex + 1 == known);
         }
-        grid.rowHeight = 150;
+        grid.rowHeight = 166;
         grid.headerHeight = 40;
         grid.visibleHeight = 420;
         list = std::move(grid);
