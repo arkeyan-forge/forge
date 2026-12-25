@@ -36,6 +36,7 @@ namespace
     constexpr wii::glyphs::Atlas Atlases[] = {
         { 0x4444, Size, Size, Upright, false },
         { 0x5555, Size, Size, Turned, false },
+        { 0x6666, Size, Size, Upright, false, true },
         { 0x1111, Size, Size, Cells, false },
         { 0x2222, Size, Size, Cells, true },
     };
@@ -112,6 +113,14 @@ int main()
             same = same && std::memcmp(&upright[((4 + y) * Size + 4 + x) * 4],
                                &turned[((4 + x) * Size + 4 + 23 - y) * 4], 4) == 0;
     Check(same && upright != turned, "a turned cell holds the picture turned clockwise");
+
+    std::vector<uint8_t> flipped = Page(0x40);
+    wii::glyphs::Redraw(0x6666, Size, Size, flipped.data());
+    same = true;
+    for (uint32_t y = 0; y < 24; y++)
+        same =
+            same && std::memcmp(&upright[((4 + y) * Size + 4) * 4], &flipped[((27 - y) * Size + 4) * 4], 40 * 4) == 0;
+    Check(same && upright != flipped, "a picture stored upside down is redrawn upside down");
 
     const uint32_t beforeGame = wii::glyphs::Generation();
     wii::glyphs::Configure("wii");

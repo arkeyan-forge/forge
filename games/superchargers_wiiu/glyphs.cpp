@@ -1,6 +1,7 @@
 // The pictures of buttons in the game's two fonts, redrawn for the device in use (runtime/wii/glyphs.h). Each cell is the
 // box of a picture and names the pad button at the same place: the console's B is the bottom button, A the right one, Y the
 // left one, X the top one. The game's own character map (_guiSystemData of CGuiManager) says which character is which button.
+// The menus' books and the vehicles' display have a picture of their own per button, stored upside down.
 // The Wii Remote's and the Classic Controller's pictures stay the game's.
 #include "wii/glyphs.h"
 
@@ -44,9 +45,17 @@ namespace
         { Glyph::RightTrigger, 185, 426, 226, 490 },
     };
 
+    // The menus accept with the bottom button (menu_buttons.cpp): A is that one here.
+    constexpr Cell Accept[] = { { Glyph::A, 5, 6, 83, 84 } };
+    constexpr Cell Left[] = { { Glyph::X, 5, 6, 83, 84 } };
+    constexpr Cell Top[] = { { Glyph::Y, 5, 6, 83, 84 } };
+
     constexpr wii::glyphs::Atlas Atlases[] = {
         { 0x2ACAA89C3519CBB1ull, 512, 205, Body },
         { 0x05B7518E1D292437ull, 256, 494, Info },
+        { 0x3D2B39F7646005BBull, 88, 88, Accept, false, true }, // Turbo_A1
+        { 0xA009C0C054CAB1ABull, 88, 88, Left, false, true }, // Turbo_Y1
+        { 0xBDE1694BE4119658ull, 88, 88, Top, false, true }, // Turbo_X1
     };
 
     const bool g_registered = (wii::glyphs::Register(Atlases), true);

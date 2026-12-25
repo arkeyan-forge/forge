@@ -22,6 +22,7 @@ namespace wii::glyphs
         uint16_t width, height;
         std::span<const ::glyphs::Cell> cells;
         bool coverage = false; // an I8 page that holds the pictures' coverage, beside a colour page of the same layout
+        bool flipped = false; // stored upside down
     };
 
     // The game's atlases, kept by reference (a static initialiser of the game's code may call it). Then once SDL's

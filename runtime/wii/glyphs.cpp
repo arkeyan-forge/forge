@@ -155,7 +155,9 @@ namespace wii::glyphs
         const Atlas* atlas = Find(hash, width, height);
         if (atlas == nullptr || !Drawn() || !::glyphs::draw::FontLoaded())
             return false;
-        ::glyphs::Texture texture{ .hash = hash, .name = "atlas", .glyph = ::glyphs::Glyph::A, .cells = atlas->cells };
+        ::glyphs::Texture texture{
+            .hash = hash, .name = "atlas", .glyph = ::glyphs::Glyph::A, .cells = atlas->cells, .flipped = atlas->flipped
+        };
         std::vector<uint32_t> base(size_t(width) * height);
         std::memcpy(base.data(), rgba, base.size() * 4);
         std::lock_guard lock(g_drawMutex); // the font's scratch state is shared by the renderers' threads
