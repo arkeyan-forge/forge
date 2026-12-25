@@ -722,7 +722,8 @@ target_include_directories(ArkeyanLiveBlocksTest PRIVATE ${CMAKE_SOURCE_DIR}/eng
 
 # The models that show a button over a glyph texture (host/glyphs.h, Model: the letters skipped, the texture matrix): ./ArkeyanGlyphModelsTest
 add_executable(ArkeyanGlyphModelsTest host/glyph_models_test.cpp host/glyph_models.cpp host/glyph_assets.cpp
-    host/art/alchemy_archive.cpp host/art/etc1.cpp host/art/lux_images.cpp host/art/xenos_texture.cpp)
+    host/art/alchemy_archive.cpp host/art/cafe_texture.cpp host/art/etc1.cpp host/art/lux_images.cpp
+    host/art/xenos_texture.cpp wiiu/surface/layout.cpp wiiu/surface/tiling.cpp)
 target_include_directories(ArkeyanGlyphModelsTest PRIVATE .)
 target_include_directories(ArkeyanGlyphModelsTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
 target_include_directories(ArkeyanGlyphModelsTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
