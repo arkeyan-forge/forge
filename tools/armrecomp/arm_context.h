@@ -43,6 +43,7 @@ struct ArmContext
     uint64_t exclusiveValue; // ... and what it read
     uint32_t
         flags; // N, Z, C and V in bits 3-0, handed on by a jump: its target may be translated as a function of its own
+    uint32_t preempt; // set by a console's kernel from another thread: a higher priority one waits for the core
 };
 
 using ArmFunc = void(ArmContext& __restrict ctx, uint8_t* base);
@@ -98,6 +99,9 @@ extern "C" jmp_buf* ArmSetjmpBuffer(ArmContext& ctx, uint32_t guest);
 extern "C" [[noreturn]] void ArmTrap(ArmContext& ctx, uint32_t address); // an instruction the game never means to reach
 // svc #number on a console's program (Image::systemCalls): the host's kernel reads and writes the registers in ctx.
 extern "C" void ArmSystemCall(ArmContext& ctx, uint32_t number);
+// What a loop of a console's program checks at each turn: the kernel preempts a thread that makes no system call by
+// asking it to yield (ArmSystemCall with this number, past svc's 24 bits).
+constexpr uint32_t ArmYield = 0x1000000;
 // A function whose code a runtime resumes into: runs `body`, and keeps its place for ArmResume while it runs.
 extern "C" void ArmResumable(ArmContext& ctx, uint8_t* base, ArmFunc* body, uint32_t begin, uint32_t end);
 // ctx restored whole, sp and pc with it: back to the innermost ArmResumable that holds `target` and whose frame is

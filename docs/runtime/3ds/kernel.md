@@ -24,7 +24,7 @@ on a call to no function, a trap, `ExitProcess` or `Break`.
 | `0x00100000` | text, then read-only data, data and BSS, each on its own pages (the extended header's addresses) |
 | `0x08000000`-`0x10000000` | the heap: `ControlMemory` commits where the program asks |
 | `0x10000000` | the main thread's stack top (`sp` at the entry) |
-| `0x14000000`-`0x1C000000` | the linear heap: the kernel picks the address, page by page from the start |
+| `0x14000000`-`0x1C000000` | the linear heap: the kernel picks the address, page by page from the start; `0x30000000`-`0x38000000` for a program whose header asks for kernel 2.44 or later (Racing, 2.48) |
 | `0x1FF80000` | configuration memory |
 | `0x1FF81000` | the shared page (zero so far) |
 | `0x1FF82000` | the thread's local storage (`ctx.tls`), its IPC command at `+0x80` |
@@ -43,6 +43,15 @@ creating it, and a loader run in between finished before the flag was set, which
 forever. A thread blocked
 in a wait gives the core up and takes it back when woken. A timeout of 2^62 ns or more never ends.
 
+A thread that makes no system call is preempted at its next loop turn: the translated code of a console's program
+checks `ctx.preempt` at each backward branch, which the kernel sets when a thread of better priority wants the core,
+and yields (`ArmSystemCall(ctx, ArmYield)`). SuperChargers Racing's world thread computes for seconds between system
+calls; without it the main thread, woken from a 2 ms sleep, waited for it each time and the intro movie never went
+past its first read.
+
+A thread created for processor 1 runs on the system core, beside the application's, as on the console: each core has
+its running thread and its queue. Racing creates most of its workers there, at a priority below its world thread's.
+
 ## The system calls
 Arguments and results in the registers, as the translated `svc` hands them over (`r0` the result code).
 
@@ -59,7 +68,7 @@ Arguments and results in the registers, as the translated `svc` hands them over 
 | `0x23`, `0x27` | `CloseHandle`, `DuplicateHandle` | |
 | `0x24`, `0x25` | `WaitSynchronization1`, `N` | any or all, with timeouts |
 | `0x28` | `GetSystemTick` | the host's clock at 268,111,856 ticks a second |
-| `0x2A`-`0x2C`, `0x35`-`0x3A` | system, process, thread and resource-limit queries | fixed values |
+| `0x2A`-`0x2C`, `0x35`-`0x3A` | system, process, thread and resource-limit queries | fixed values; `GetProcessInfo` 20: `0x20000000` less the linear heap's address, what the SDK adds to a linear address for the GPU (all of Racing's draws faulted with 0) |
 | `0x2D`, `0x32` | `ConnectToPort`, `SendSyncRequest` | the request handed to the service ([services.md](services.md)) |
 | `0x3D`, `0x52`-`0x54` | debug output, caches | logged; nothing to do on the host |
 | any other | | logged, "not implemented" |

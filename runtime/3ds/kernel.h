@@ -138,6 +138,7 @@ namespace ctr
         uint32_t id = 0;
         uint32_t threadLocal = 0;
         int32_t priority = 0;
+        uint32_t core = 0; // 1: the system core, which a thread created for processor 1 runs on beside the others
         bool exited = false;
         // Set while it waits, under the kernel's lock: whether its wait would end now. A thread made ready by another
         // runs before it, even before its own host thread is back on the core.
@@ -165,8 +166,8 @@ namespace ctr
         // Called when the program ends itself (ExitProcess, Break), with why.
         std::function<void(const std::string& why)> onExit;
 
-        // Makes the calling host thread the program's main thread (its stack, its thread-local storage).
-        Thread& AdoptMain();
+        // Makes the calling host thread the program's main thread (its stack, its thread-local storage), on `core`.
+        Thread& AdoptMain(uint32_t core = 0);
         // The calling host thread stops being a guest thread, and gives the core back.
         void Leave();
         // Runs the program's main thread from entry on the calling host thread.
@@ -208,9 +209,9 @@ namespace ctr
         std::condition_variable_any m_changed;
         std::map<uint32_t, std::shared_ptr<Object>> m_handles;
         std::vector<Waiter*> m_arbiterWaiters;
-        // One core for the program, as Horizon gives an application: the thread running guest code, and those
-        // ready to, by priority, first come first served among equals.
-        Thread* m_running = nullptr;
+        // The application's core and the system one, as Horizon gives them: on each the thread running guest code,
+        // and those ready to, by priority, first come first served among equals.
+        Thread* m_running[2] = {};
         std::vector<Thread*> m_ready;
         std::vector<Thread*> m_waiting; // blocked, with their `runnable`
         std::vector<uint32_t> m_freeThreadLocal;
@@ -222,8 +223,9 @@ namespace ctr
         using Lock = std::unique_lock<std::recursive_mutex>;
         void TakeCore(Lock& lock, Thread& self);
         void ReleaseCore(Thread& self);
-        // The thread to run next: of the highest priority among the ready ones and the waiting ones now runnable.
-        Thread* Best();
+        // The thread to run next on a core: of the highest priority among the ready ones and the waiting ones now
+        // runnable.
+        Thread* Best(uint32_t core);
         // Gives the core to a thread of higher priority, if there is one, and takes it back after.
         void Yield(Lock& lock, Thread& self);
         // Blocks on m_changed while `runnable` is false, seen as runnable by the others meanwhile.

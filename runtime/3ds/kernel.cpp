@@ -192,33 +192,38 @@ namespace ctr
         return thread;
     }
 
-    Thread* Kernel::Best()
+    Thread* Kernel::Best(uint32_t core)
     {
         Thread* best = nullptr;
         for (Thread* thread : m_ready) // first come first served among equals
-            if (best == nullptr || thread->priority < best->priority)
+            if (thread->core == core && (best == nullptr || thread->priority < best->priority))
                 best = thread;
         for (Thread* thread : m_waiting)
-            if ((best == nullptr || thread->priority < best->priority) && thread->runnable())
+            if (thread->core == core && (best == nullptr || thread->priority < best->priority) && thread->runnable())
                 best = thread;
         return best;
     }
 
     void Kernel::TakeCore(Lock& lock, Thread& self)
     {
-        if (m_running == &self)
+        Thread*& running = m_running[self.core];
+        if (running == &self)
             return;
         if (std::find(m_ready.begin(), m_ready.end(), &self) == m_ready.end())
             m_ready.push_back(&self);
         m_changed.notify_all();
-        m_changed.wait(lock, [&] { return m_running == nullptr && Best() == &self; });
+        // Of lower priority, the running thread yields at its next system call or loop turn.
+        if (running != nullptr && self.priority < running->priority)
+            __atomic_store_n(&running->ctx.preempt, 1u, __ATOMIC_RELAXED);
+        m_changed.wait(lock, [&] { return running == nullptr && Best(self.core) == &self; });
         std::erase(m_ready, &self);
-        m_running = &self;
+        running = &self;
     }
 
     void Kernel::Yield(Lock& lock, Thread& self)
     {
-        if (Thread* best = Best(); best != nullptr && best != &self && best->priority < self.priority)
+        __atomic_store_n(&self.ctx.preempt, 0u, __ATOMIC_RELAXED);
+        if (Thread* best = Best(self.core); best != nullptr && best != &self && best->priority < self.priority)
         {
             // Preempted, it keeps its turn before the others of its priority (a creator goes on before the thread
             // it made, even when a higher one ran in between).
@@ -239,8 +244,8 @@ namespace ctr
 
     void Kernel::ReleaseCore(Thread& self)
     {
-        if (m_running == &self)
-            m_running = nullptr;
+        if (m_running[self.core] == &self)
+            m_running[self.core] = nullptr;
         m_changed.notify_all();
     }
 
@@ -258,11 +263,12 @@ namespace ctr
         ReleaseCore(*thread);
     }
 
-    Thread& Kernel::AdoptMain()
+    Thread& Kernel::AdoptMain(uint32_t core)
     {
         auto thread = std::make_shared<Thread>();
         thread->id = m_nextThread++;
         thread->priority = 0x30;
+        thread->core = core;
         thread->threadLocal = ThreadLocalBase;
         thread->ctx.r[13] = StackTop;
         thread->ctx.tls = ThreadLocalBase;
@@ -427,6 +433,12 @@ namespace ctr
     {
         uint32_t* r = ctx.r;
         Thread& self = *t_current;
+        if (number == ArmYield)
+        {
+            Lock lock(m_lock);
+            Yield(lock, self);
+            return;
+        }
         if (m_trace >= 2)
             Log("thread %u: svc %02X (%08X %08X %08X %08X) lr %08X", self.id, number, r[0], r[1], r[2], r[3], r[14]);
         // A thread of higher priority made ready since (by a signal, a timer, the host) runs first; one this call made
@@ -473,6 +485,7 @@ namespace ctr
             }
             r[1] = Add(thread);
             r[0] = Success;
+            thread->core = int32_t(r[4]) == 1 ? 1 : 0;
             {
                 std::lock_guard lock(m_lock);
                 m_ready.push_back(thread.get()); // ready now: before its host thread starts

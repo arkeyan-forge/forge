@@ -159,7 +159,12 @@ namespace armrecomp
     void Writer::Jump(uint32_t target)
     {
         if (m_function->labels.contains(target))
+        {
+            if (target <= m_pc && m_image->systemCalls) // a loop: the kernel's chance to preempt
+                Line("if (__builtin_expect(__atomic_load_n(&ctx.preempt, __ATOMIC_RELAXED), 0)) "
+                     "ArmSystemCall(ctx, ArmYield);");
             Line(format("goto loc_{:X};", target));
+        }
         else if (const Import* import = m_image->FindImport(target))
             Line(format("@O imp_{}(ctx, base); return;", import->name));
         else if (m_translator->IsFunction(target))

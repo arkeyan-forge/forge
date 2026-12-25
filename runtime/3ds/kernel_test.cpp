@@ -246,6 +246,42 @@ int main()
     same.join();
     Expect(equal == 1, "then the other one runs");
 
+    // A thread that makes no system call (a loop of translated code) yields once a higher one wakes from a sleep.
+    std::atomic<int> slept{ 0 };
+    std::thread sleeper([&] {
+        Thread& thread = kernel.AdoptMain();
+        thread.priority = 0x20;
+        Call(kernel, thread.ctx, 0x0A, { 10000000, 0 });
+        slept = 1;
+        kernel.Leave();
+    });
+    Call(kernel, ctx, 0x0A, { 5000000, 0 }); // it takes the core, then sleeps
+    bool asked = false;
+    for (auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        slept == 0 && std::chrono::steady_clock::now() < until;)
+        if (__atomic_load_n(&ctx.preempt, __ATOMIC_RELAXED))
+        {
+            asked = true;
+            Call(kernel, ctx, ArmYield, {});
+        }
+    Expect(asked && slept == 1, "a loop asked to yield to a thread of higher priority");
+    Call(kernel, ctx, 0x0A, { 20000000, 0 });
+    sleeper.join();
+
+    // A thread of the system core runs while this one keeps the application's.
+    std::atomic<int> beside{ 0 };
+    std::thread system([&] {
+        kernel.AdoptMain(1);
+        beside = 1;
+        kernel.Leave();
+    });
+    for (auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+        beside == 0 && std::chrono::steady_clock::now() < until;)
+        std::this_thread::yield();
+    Expect(beside == 1, "the system core's thread runs beside the application's");
+    Call(kernel, ctx, 0x0A, { 1000000, 0 });
+    system.join();
+
     // The service manager, then services through it.
     memcpy(base + HeapBase + 0x200, "srv:", 5);
     Expect(Call(kernel, ctx, 0x2D, { 0, HeapBase + 0x200 }) == Success, "the service manager's port");

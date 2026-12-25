@@ -223,6 +223,24 @@ namespace
                    text.find("case 0x101Cu:") == text.rfind("case 0x101Cu:") && switches.Problems().empty(),
             "add pc, rA, rB through a table of distances, each case once");
 
+        // A loop of a console's program gives its kernel a chance to preempt at each turn; an Android library's not.
+        Image loop;
+        loop.base = 0x1000;
+        for (const uint32_t word : { 0xE2500001u, 0x1AFFFFFDu, 0xE12FFF1Eu }) // subs r0, r0, #1; bne 1000; bx lr
+            for (int shift = 0; shift < 32; shift += 8)
+                loop.bytes.push_back(uint8_t(word >> shift));
+        loop.code = { { 0x1000, 0x100C } };
+        loop.functions[0x1000] = "loop";
+        for (const bool console : { true, false })
+        {
+            loop.systemCalls = console;
+            Translator turns(loop);
+            turns.Analyze();
+            Expect((turns.Translate(turns.Functions().at(0x1000)).find("ArmSystemCall(ctx, ArmYield)") !=
+                       std::string::npos) == console,
+                console ? "a console's loop checks for preemption" : "an Android loop does not");
+        }
+
         Image svc;
         svc.base = 0x1000;
         svc.bytes = { 0x32, 0xDF, 0x70, 0x47, 0xFF, 0xFF };
