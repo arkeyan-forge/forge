@@ -4,7 +4,7 @@
 
 ## At a glance
 
-- **Played on:** Windows (scripted runs with an emulated portal, no player yet).
+- **Played on:** Windows; macOS (Apple M1 Pro) and Linux (software GPU) up to `intro1`. Scripted runs with an emulated portal, no player yet.
 - **Known limits:** Every chapter opens; none is played to its end. Online races do not connect.
 
 ## The files
@@ -25,6 +25,8 @@ is read from the engine's class tables ([README](../README.md#one-set-of-hooks-f
 |---|---|---|
 | New game: `fmv01`, the tunnel in a vehicle, `intro1` on foot with a figure, the save | [V] | [V], after its licence and chat questions |
 | Continue a save | [V] | [V], the base game's too |
+| macOS, installed by the kit: `intro1` on foot, scale 2, 30 FPS | not tried | [V] |
+| Linux, installed by the kit: `intro1` on foot, the same picture | not tried | [V] |
 | The player's owner id, the same at the next start | [V] | [V] |
 | 60 FPS (`[superchargers_wiiu.video] fps_limit=60`, 30 by default) | not measured | 55 to 60 FPS in the menus, the tunnel, `intro1` and the Academy; the speed does not change: a jump is as high (127 against 131), a second of walking goes as far (242 against 237, 328 against 329), a movie lasts as long [V] |
 | `language=`, `voice_language=` | French texts with German voices [V] | not tried |
@@ -77,6 +79,6 @@ number changed in memory, as no save past the Academy was at hand.
 ## Not reached
 - With the update: a two-player race.
 - A chapter, a race or a boss played to its end; the shops; Skystones; the sea and sky races; the cups; a trophy.
-- A real portal, a real pad, macOS and Linux.
+- A real portal, a real pad; Linux with a real GPU (3 FPS in `intro1` on a software one).
 - The cheats gold and gates.
 - HD textures made at the install (`--hd-textures`): not written for this edition.
