@@ -6,8 +6,8 @@
 //
 // A preset renders the scene at the scale that makes the upscaled picture its ratio (FSR's 1.5, 1.7, 2, 3) of the
 // scene, a fractional one (1440p quality, a 1000x600 scene in the 1280x720 frame: 1707x1024 for 2560x1440), never under
-// the scene's guest size: at a 720p window FSR runs nearer 1:1. Native (AMD's native AA, ratio 1) always renders the
-// scene at the frame's scale, so frame generation runs without a smaller picture.
+// the scene's guest size: at a 720p window FSR runs nearer 1:1. Native (AMD's native AA, ratio 1) renders the scene
+// at the output's own size, so frame generation runs without a smaller picture.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -105,12 +105,17 @@ namespace upscalemode
     }
 
     // The scene's scale for a preset: the output (`outputWidth` guest pixels at the frame's scale) over the preset's
-    // ratio, over the scene's `sceneWidth` guest pixels, from 1 to the frame's scale. Native: the frame's scale.
-    inline float SceneScale(uint32_t frameScale, Quality quality, uint32_t outputWidth, uint32_t sceneWidth)
+    // ratio, over the scene's `sceneWidth` guest pixels, from 1 to the frame's scale. Native: ratio 1 on the axis where
+    // the output is nearest the scene, so neither side of the scene is rendered past the output's (a 1040x620 scene in
+    // the 1280x720 frame: 2415x1440 at 1440p), at least 1.
+    inline float SceneScale(uint32_t frameScale, Quality quality, uint32_t outputWidth, uint32_t outputHeight,
+        uint32_t sceneWidth, uint32_t sceneHeight)
     {
         frameScale = std::max(frameScale, 1u);
         if (quality == Quality::Native)
-            return float(frameScale);
+            return float(std::max(frameScale * std::min(double(outputWidth) / std::max(sceneWidth, 1u),
+                                                   double(outputHeight) / std::max(sceneHeight, 1u)),
+                1.0));
         const double scale =
             double(outputWidth) * frameScale / (double(std::max(sceneWidth, 1u)) * double(Ratio(quality)));
         return float(std::clamp(scale, 1.0, double(frameScale)));
