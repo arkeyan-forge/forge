@@ -1032,7 +1032,7 @@ static void TestWiiU(const fs::path& root)
     const std::string second = install(update);
     CHECK(second.find("code of the base alone") == std::string::npos &&
           second.find("glue of executable 0061") != std::string::npos);
-    CHECK(second.find("// 7") != std::string::npos);
+    CHECK(second.find("// 8") != std::string::npos); // the shader cache of both archives
     CHECK(links == 2 && translations == 2 && shaders == 2 &&
           !fs::exists(root / "output/arkeyan-work/ppc/ppc_recomp.1.cpp"));
     before = compiles;
