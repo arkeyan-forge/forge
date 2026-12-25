@@ -106,7 +106,8 @@ on the rail ([gamemenu.md](gamemenu.md)); LB / RB stay the seats here.
   the type or a swapper's movement (`Badges`). Edit's left panel shows the same.
 - **One card** (2026-11-20; launcher issue 189): the picture in the middle, the name below it, the level line below the
   name, after the figure's type as text (`Giant · Level 15`; `Trap Master`, `SuperCharger`, `Sensei`, `Mini`,
-  `Swapper`); on the name's line (launcher issue 577), left of the name the element's icon from a disc (a disc in its
+  `Swapper`), under it the figure's gold (`1200 gold`, launcher issue 875, `collection::GoldText`: a readable Skylander's,
+  mini's or made crystal's, any game; a swapper's is its top's; the shelf's rows are 166 high for it); on the name's line (launcher issue 577), left of the name the element's icon from a disc (a disc in its
   colour until one is read; a swapper whose halves differ cuts it from top right to bottom left, the top's element
   above, the bottom's below, `split_icon.h`) and right of it the icon of the type that differs between figures of one
   category: a swapper's bottom movement, a Sensei's or a made crystal's battle class, a vehicle's or a SuperCharger's

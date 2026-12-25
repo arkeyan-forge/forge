@@ -593,6 +593,11 @@ namespace
               LevelText(figure, "trapteam") == "Trap Master · Level 20" &&
               LevelText(figure, "giants") == "Trap Master · Level 15 (20)" &&
               LevelText(figure, "trapteam", true) == "Maître du Piège · Niveau 20");
+        // The gold line under it: a Skylander's, a new one's none, a trap's none.
+        stats.gold = 1200;
+        CHECK(WriteStats(master, stats) && Read(master, figure) && GoldText(figure) == "1200 gold" &&
+              GoldText(figure, true) == "1200 or");
+        CHECK(Read(mini, figure) && GoldText(figure).empty() && Read(trap, figure) && GoldText(figure).empty());
         // A Giant at level 15 gets its title; a core figure stays plain.
         std::string giant = Create(102);
         CHECK(WriteStats(giant, stats) && Read(giant, figure) && figure.toy->category == Category::Giant &&

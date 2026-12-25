@@ -1747,6 +1747,9 @@ namespace toybox
             if (!line.empty())
                 TextCentered(
                     g_bold, 12, ImVec2(cx, a.y + 124), model.CardBusy(f) ? Look::DangerText : Look::TextSoft, line);
+            // A swapper's gold is its top's, as its level.
+            if (std::string gold = collection::GoldText(f, French()); !gold.empty())
+                TextCentered(g_bold, 12, ImVec2(cx, a.y + 140), Look::TextSoft, Fit(g_bold, 12, gold, width - 16));
             float right = b.x - 8;
             if (int on = model.SeatOf(f.path); on >= 0)
             {
