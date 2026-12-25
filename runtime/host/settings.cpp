@@ -129,7 +129,7 @@ namespace
         bool Upscaler(const std::string& source, const std::string& value, bool internal)
         {
             if (!upscalemode::ParseUpscaler(value, s.upscaler, internal))
-                return Warn(source, "upscaler", value, "off or fsr3");
+                return Warn(source, "upscaler", value, "off, fsr1 or fsr3");
             return true;
         }
 

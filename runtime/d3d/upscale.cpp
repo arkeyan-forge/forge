@@ -98,7 +98,10 @@ namespace
             fprintf(stderr, "[upscale] off: the scene and the frame at scale %u\n", g_baseScale);
             return;
         }
-        g_upscaler = mode == upscalemode::Upscaler::MetalFx ? gpu::Upscaler::MetalFx : gpu::Upscaler::Fsr3;
+        g_upscaler = mode == upscalemode::Upscaler::MetalFx ? gpu::Upscaler::MetalFx
+                     : mode == upscalemode::Upscaler::Fsr1  ? gpu::Upscaler::Fsr1
+                                                            : gpu::Upscaler::Fsr3;
+        quality = upscalemode::Preset(mode, quality);
         const uint32_t frameScale = g_windowFrameScale;
         const float sceneScale = PresetScale(quality);
         if (!gpu::UpscalerAvailable(g_upscaler))
@@ -123,7 +126,7 @@ namespace
             "[upscale] %s %s: the scene at scale %.3g, upscaled to the frame's scale %u (ratio %.2f, %u jitter "
             "phases)\n",
             upscalemode::Name(mode), upscalemode::Name(quality), double(g_sceneScale), g_frameScale, double(Ratio()),
-            g_phases);
+            g_upscaler == gpu::Upscaler::Fsr1 ? 0u : g_phases);
     }
 }
 
@@ -161,7 +164,8 @@ upscale::Sizes upscale::PresetSizes(upscalemode::Quality quality)
         OutputGuestWidth() * g_windowFrameScale, OutputGuestHeight() * g_windowFrameScale };
 }
 
-std::array<float, 2> upscale::Jitter() { return g_jitter; }
+// FSR 1 is spatial: the scene stays still.
+std::array<float, 2> upscale::Jitter() { return g_upscaler == gpu::Upscaler::Fsr1 ? std::array<float, 2>{} : g_jitter; }
 
 float upscale::MipBias() { return -std::log2(Ratio()); }
 

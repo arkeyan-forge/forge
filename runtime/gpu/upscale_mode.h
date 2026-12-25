@@ -1,6 +1,6 @@
 #pragma once
 
-// The upscaling settings (docs/runtime/gpu/upscaling.md): [<game>.video] upscaler = off | fsr3 and fsr_quality =
+// The upscaling settings (docs/runtime/gpu/upscaling.md): [<game>.video] upscaler = off | fsr1 | fsr3 and fsr_quality =
 // native | quality | balanced | performance | ultra_performance (ARKEYAN_UPSCALER, ARKEYAN_FSR_QUALITY), and how they set the
 // scales.
 //
@@ -20,6 +20,7 @@ namespace upscalemode
         Off,
         Fsr3,
         MetalFx, // macOS, internal comparison only: ARKEYAN_UPSCALER=metalfx, never in the settings file or the menus
+        Fsr1,    // spatial: the scene alone, no jitter, depth or motion; last, so the others keep their values
     };
 
     enum class Quality : uint8_t
@@ -37,6 +38,8 @@ namespace upscalemode
     {
         if (text == "off" || text == "0")
             out = Upscaler::Off;
+        else if (text == "fsr1")
+            out = Upscaler::Fsr1;
         else if (text == "fsr3")
             out = Upscaler::Fsr3;
         else if (internal && text == "metalfx")
@@ -50,6 +53,7 @@ namespace upscalemode
     {
         switch (upscaler)
         {
+        case Upscaler::Fsr1: return "fsr1";
         case Upscaler::Fsr3: return "fsr3";
         case Upscaler::MetalFx: return "metalfx";
         default: return "off";
@@ -83,6 +87,12 @@ namespace upscalemode
         case Quality::Native: return "native";
         default: return "quality";
         }
+    }
+
+    // The preset `upscaler` runs: FSR 1 has no native AA (nothing to anti-alias with), its quality preset instead.
+    constexpr Quality Preset(Upscaler upscaler, Quality quality)
+    {
+        return upscaler == Upscaler::Fsr1 && quality == Quality::Native ? Quality::Quality : quality;
     }
 
     // FSR 3's ratio of the output to the render size for each preset.

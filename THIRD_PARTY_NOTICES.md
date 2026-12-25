@@ -161,15 +161,15 @@ SOFTWARE.
 ```
 
 
-## Runtime: AMD FidelityFX SDK (FSR 3.1)
+## Runtime: AMD FidelityFX SDK (FSR 3.1, FSR 1)
 - **Source**: `thirdparty/FidelityFX-SDK/` (tag `v1.1.4`, revision `c6efa6bf7f2027b3ec94f28578bb5965eabb9e55`), used unmodified
 - **Copyright**: Copyright (C) 2024 Advanced Micro Devices, Inc.
 - **Licence**: MIT License (from `thirdparty/FidelityFX-SDK/LICENSE.txt`)
-- **Notes**: FSR 3.1's upscaler and its frame generation: their host code (`sdk/src/components/fsr3upscaler`,
-  `frameinterpolation`, `opticalflow`, `sdk/src/shared`) is linked into the runtime, and their shaders
-  (`sdk/include/FidelityFX/gpu`, `sdk/src/backends/dx12/shaders/fsr3upscaler`, `frameinterpolation`, `opticalflow`) are
-  compiled into it (DXIL, SPIR-V and, through SPIR-V, Metal). The backend over plume is this project's own
-  (`runtime/gpu/fsr/`).
+- **Notes**: FSR 3.1's upscaler and its frame generation, and FSR 1: their host code
+  (`sdk/src/components/fsr3upscaler`, `frameinterpolation`, `opticalflow`, `fsr1`, `sdk/src/shared`) is linked into the
+  runtime, and their shaders (`sdk/include/FidelityFX/gpu`, `sdk/src/backends/dx12/shaders/fsr3upscaler`,
+  `frameinterpolation`, `opticalflow`, `fsr1`) are compiled into it (DXIL, SPIR-V and, through SPIR-V, Metal). The
+  backend over plume is this project's own (`runtime/gpu/fsr/`).
 
 ```text
 This file is part of the FidelityFX SDK.

@@ -267,11 +267,14 @@ namespace
         using namespace upscalemode;
         Upscaler upscaler = Upscaler::Off;
         CHECK(ParseUpscaler("fsr3", upscaler) && upscaler == Upscaler::Fsr3);
+        CHECK(ParseUpscaler("fsr1", upscaler) && upscaler == Upscaler::Fsr1);
         CHECK(ParseUpscaler("off", upscaler) && upscaler == Upscaler::Off);
         CHECK(!ParseUpscaler("metalfx", upscaler));                              // never from the settings file
         CHECK(ParseUpscaler("metalfx", upscaler, true) && upscaler == Upscaler::MetalFx); // the environment's
         CHECK(!ParseUpscaler("FSR3", upscaler) && !ParseUpscaler("", upscaler));
-        for (Upscaler u : { Upscaler::Off, Upscaler::Fsr3, Upscaler::MetalFx })
+        // Old settings keep their values (the menus' and the F3 request's).
+        CHECK(uint32_t(Upscaler::Off) == 0 && uint32_t(Upscaler::Fsr3) == 1 && uint32_t(Upscaler::MetalFx) == 2);
+        for (Upscaler u : { Upscaler::Off, Upscaler::Fsr1, Upscaler::Fsr3, Upscaler::MetalFx })
         {
             Upscaler back = Upscaler::Off;
             CHECK(ParseUpscaler(Name(u), back, true) && back == u);
@@ -292,6 +295,10 @@ namespace
         // The four presets keep their values (the menus' indexes); native comes after them.
         CHECK(uint32_t(Quality::Quality) == 0 && uint32_t(Quality::UltraPerformance) == 3);
         CHECK(uint32_t(Quality::Native) == 4 && QualityCount == 5);
+        // FSR 1 has no native AA: its quality preset instead; the other presets and upscalers keep theirs.
+        CHECK(Preset(Upscaler::Fsr1, Quality::Native) == Quality::Quality);
+        CHECK(Preset(Upscaler::Fsr1, Quality::Performance) == Quality::Performance);
+        CHECK(Preset(Upscaler::Fsr3, Quality::Native) == Quality::Native);
 
         CHECK(FrameScale(720) == 1 && FrameScale(1080) == 2 && FrameScale(1440) == 2 && FrameScale(2160) == 3);
         CHECK(FrameScale(0) == 1 && FrameScale(2880) == 4);
