@@ -309,13 +309,18 @@ namespace
     // Giants' layout [V]; v10: Swap Force's [V] (big-endian, 16-byte entries { ?, offset, size, mode }, chunks
     // 0x800-aligned); v11: Trap Team's [V] (name table at 0x28, 64-bit; 16-byte entries { offset, ?, size, mode }); v11
     // big-endian: SuperChargers' [V] (the name table's position high word first; v10's entries and chunks); v10
-    // little-endian: Battlegrounds' [V] (v11's layout, chunks 0x20-aligned).
+    // little-endian: Battlegrounds' [V] (v11's layout, chunks 0x20-aligned); v4: the 3DS games' [V] (header 0x30, v8's
+    // entries, chunks 0x800-aligned, their sizes big-endian).
     std::vector<uint8_t> MakeIga(const std::vector<uint8_t>& igz, uint32_t version = 8, bool bigEndian = false)
     {
         const bool big = bigEndian;
         const bool entriesAsV10 = version >= 10 && big;
-        const uint32_t count = 3, header = version == 8 ? 0x34 : 0x38, entrySize = version == 8 ? 12 : 16;
-        const size_t align = big ? 0x800 : version == 10 ? 0x20 : 0x100;
+        const uint32_t count = 3,
+                       header = version == 4   ? 0x30
+                                : version == 8 ? 0x34
+                                               : 0x38,
+                       entrySize = version <= 8 ? 12 : 16;
+        const size_t align = big || version == 4 ? 0x800 : version == 10 ? 0x20 : 0x100;
         auto Put32 = [big](std::vector<uint8_t>& bytes, size_t at, uint32_t value) {
             big ? PutBe32(bytes, at, value) : PutLe32(bytes, at, value);
         };
@@ -337,7 +342,9 @@ namespace
             table.insert(table.end(), names[i].begin(), names[i].end());
             table.push_back(0);
         }
-        if (version == 8)
+        if (version == 4)
+            Put32(archive, 0x18, 0x100), Put32(archive, 0x1C, uint32_t(table.size()));
+        else if (version == 8)
             Put32(archive, 0x1C, 0x100), Put32(archive, 0x20, uint32_t(table.size()));
         else if (version == 10 && big)
             Put32(archive, 0x2C, 0x100), Put32(archive, 0x30, uint32_t(table.size()));
@@ -368,7 +375,10 @@ namespace
         at = (archive.size() + align - 1) & ~(align - 1);
         archive.resize(at, 0);
         entry(1, uint32_t(at), uint32_t(Repeated().size()), 0x20000000);
-        archive.push_back(uint8_t(sizeof(LzmaStream))), archive.push_back(0);
+        if (version == 4) // its chunk sizes big-endian
+            archive.push_back(0), archive.push_back(uint8_t(sizeof(LzmaStream)));
+        else
+            archive.push_back(uint8_t(sizeof(LzmaStream))), archive.push_back(0);
         for (uint8_t b : { 0x5D, 0x00, 0x80, 0x00, 0x00 })
             archive.push_back(b);
         archive.insert(archive.end(), LzmaStream, LzmaStream + sizeof(LzmaStream));
@@ -420,6 +430,79 @@ namespace
         const art::Image cut = art::WithoutGlow(glowing);
         CHECK(cut.width == 3 && cut.height == 1 && (cut.rgba == std::vector<uint32_t>{ 0xFF592803, 0, 0xFFFFFFFF }));
         CHECK(art::WithoutGlow(art::Image{ 1, 1, { 0x60FFFFFF } }).rgba.empty());
+    }
+
+    // The 3DS GPU's textures (DecodeCtrTexture): 8x8 tiles, the texels of a tile in Morton order.
+    void TestCtrTextures()
+    {
+        // RGBA8 (bytes A, B, G, R), red the texel's place in its tile: (x, y) is x's bits at the even places, y's at the odd.
+        std::vector<uint8_t> rgba(8 * 8 * 4);
+        for (uint32_t i = 0; i < 64; i++)
+            rgba[4 * i] = 255, rgba[4 * i + 3] = uint8_t(i);
+        art::Image image;
+        CHECK(art::DecodeCtrTexture(rgba.data(), rgba.size(), 0, 8, 8, image));
+        CHECK(image.rgba[1] == 0xFF000001 && image.rgba[8] == 0xFF000002 && image.rgba[5 * 8 + 3] == 0xFF000027);
+        // RGB565, two tiles side by side: the second's first texel blue.
+        std::vector<uint8_t> rgb565(16 * 8 * 2);
+        rgb565[128] = 0x1F;
+        CHECK(art::DecodeCtrTexture(rgb565.data(), rgb565.size(), 3, 16, 8, image) && image.rgba[8] == 0xFFFF0000 &&
+              image.rgba[0] == 0xFF000000 && image.rgba[7] == 0xFF000000);
+        // ETC1A4: each block's 4-bit alphas (down each column) before it, the block a little-endian word. One colour
+        // (individual mode, 0x88 0x44 0x22, table 0, every selector +2); the second texel down is opaque, the first clear.
+        std::vector<uint8_t> etc(4 * 16);
+        for (int block = 0; block < 4; block++)
+        {
+            etc[size_t(block) * 16] = 0xF0;
+            etc[size_t(block) * 16 + 8 + 5] = 0x22, etc[size_t(block) * 16 + 8 + 6] = 0x44,
+                                         etc[size_t(block) * 16 + 8 + 7] = 0x88;
+        }
+        CHECK(art::DecodeCtrTexture(etc.data(), etc.size(), 13, 8, 8, image));
+        CHECK(image.rgba[0] == 0x0024468A && image.rgba[8] == 0xFF24468A && image.rgba[4] == 0x0024468A &&
+              image.rgba[1] == 0x0024468A);
+        // Not whole tiles, too short, or no such format: refused.
+        CHECK(!art::DecodeCtrTexture(rgba.data(), rgba.size(), 0, 12, 8, image) && image.rgba.empty());
+        CHECK(!art::DecodeCtrTexture(rgba.data(), rgba.size() - 1, 0, 8, 8, image));
+        CHECK(!art::DecodeCtrTexture(rgba.data(), rgba.size(), 14, 8, 8, image));
+    }
+
+    void TestWithoutBackdrop()
+    {
+        // White around a dark texel and a near-white one joined to the edge: only the dark one stays, fully opaque.
+        const uint32_t white = 0xFFFFFFFF, dark = 0xFF301008;
+        const art::Image onWhite{ 4, 3,
+            { white, white, white, white, white, dark, 0xFFFAFAFA, white, white, white, white, white } };
+        art::Image cut = art::WithoutBackdrop(onWhite);
+        CHECK(cut.width == 1 && cut.height == 1 && cut.rgba == std::vector<uint32_t>{ dark });
+        // On black, a faint grey texel is the logo's rim: as opaque as it differs from the backdrop.
+        const uint32_t black = 0xFF000000;
+        cut = art::WithoutBackdrop(
+            art::Image{ 3, 3, { black, black, black, black, 0xFF202020, black, black, black, black } });
+        CHECK(cut.width == 1 && cut.rgba == std::vector<uint32_t>{ 0x40202020 });
+        CHECK(art::WithoutBackdrop(art::Image{ 2, 1, { white, white } }).rgba.empty());
+    }
+
+    // A 3DS game's title icon, the SMDH's large icon named by its manifest ("exefs/icon": host/art/ctr_disc.h).
+    void TestCtrTitleIcon()
+    {
+        std::vector<uint8_t> smdh(0x36C0, 0);
+        memcpy(smdh.data(), "SMDH", 4);
+        for (size_t i = 0; i < 48 * 48; i++)
+            smdh[0x24C0 + 2 * i] = 0x1F; // blue
+        const art::Disc disc{ [&smdh](const std::string& path) -> uint64_t {
+                                 return path == "exefs/icon" ? smdh.size() : 0;
+                             },
+            [&smdh](const std::string& path, uint64_t offset, size_t size, uint8_t* out) {
+                if (path != "exefs/icon" || offset + size > smdh.size())
+                    return false;
+                memcpy(out, smdh.data() + offset, size);
+                return true;
+            },
+            {} };
+        const art::Extraction got = art::Extract("ssa3ds", disc, {}, art::Pictures);
+        CHECK(got.titleIcon && !got.logo);
+        SDL_Surface* icon = SDL_LoadPNG(art::CachedPath("ssa3ds", art::Role::TitleIcon).c_str());
+        CHECK(icon != nullptr && icon->w == 48 && icon->h == 48);
+        SDL_DestroySurface(icon);
     }
 
     void TestAlchemy()
@@ -474,14 +557,17 @@ namespace
         CHECK(!art::alchemy::IgzFile::Parse(std::vector<uint8_t>(0x900, 0)));
         CHECK(archive->Version() == 8 && archive->Verified() && file->Version() == 6 && file->Verified());
 
-        // Every version of the reader's tables reads its own fixture: IGA v8 [V], v10 [V] and v11 [V] in both byte orders;
-        // IGZ v6 [V], v7 [V], v8 [V], v9 [V].
+        // Every version of the reader's tables reads its own fixture: IGA v4 [V], v8 [V], v10 [V] and v11 [V] in both byte
+        // orders; IGZ v5 [V], v6 [V], v7 [V], v8 [V], v9 [V].
         // The [?] versions only check that the reader follows its table: the table itself is from public descriptions.
         auto versions = art::alchemy::IgaVersions();
+        CHECK(versions.size() == 6 && versions[0].version == 4 && versions[0].verified && !versions[0].bigEndian);
+        versions.erase(versions.begin());
         CHECK(versions.size() == 5 && versions[0].version == 8 && versions[0].verified && versions[1].version == 10 &&
               versions[1].verified && versions[1].bigEndian && versions[2].version == 10 && versions[2].verified &&
               !versions[2].bigEndian && versions[3].version == 11 && versions[3].verified && !versions[3].bigEndian &&
               versions[4].version == 11 && versions[4].verified && versions[4].bigEndian);
+        versions = art::alchemy::IgaVersions();
         for (const art::alchemy::FormatVersion& igaVersion : versions)
             for (const art::alchemy::FormatVersion& igzVersion : art::alchemy::IgzVersions())
             {
@@ -505,7 +591,7 @@ namespace
                 CHECK(z && z->Pictures().size() == 1 && art::alchemy::DecodePicture(*z, z->Pictures()[0], decoded) &&
                       decoded.rgba[0] == 0xFFFF0000);
             }
-        CHECK(art::alchemy::IgzVersions().size() == 4);
+        CHECK(art::alchemy::IgzVersions().size() == 5);
         std::vector<uint8_t> v12 = MakeIgz(0xB9BCDC57, 12);
         CHECK(!art::alchemy::IgzFile::Parse(v12)); // a version the table lacks is refused, not guessed
 
@@ -1390,6 +1476,68 @@ void PutPkzTexture(
     out.insert(out.end(), pixels.begin(), pixels.end());
 }
 
+// [3DS] A Racing 3DS package built here: little-endian chunks (a size at +8), the description { u16 width, u16 height,
+// u8 levels, u8 format }, the pixels in the 3DS GPU's layout, rows bottom first; stored in zlib pieces of 0x1000 bytes,
+// each cut with no last block (the second one in the middle of a stored block).
+void TestCtrPkz()
+{
+    std::vector<uint8_t> tree(16);
+    auto name = [&tree](const std::string& text) {
+        const size_t at = tree.size();
+        PutLe32(tree, at, 0x8000138E), PutLe32(tree, at + 8, 92);
+        tree.resize(at + 16 + 92);
+        memcpy(&tree[at + 16 + 28], text.data(), text.size());
+    };
+    std::vector<uint8_t> pixels(8 * 8 * 2); // RGB565: the first texel stored, the bottom left one, blue
+    pixels[0] = 0x1F;
+    name("ICON_GameTitle_DA");
+    size_t at = tree.size();
+    PutLe32(tree, at, 0x80000191), PutLe32(tree, at + 8, 36), PutLe32(tree, at + 16, 0x80000197),
+        PutLe32(tree, at + 24, 20);
+    tree.resize(at + 52);
+    tree[at + 32] = 8, tree[at + 34] = 8, tree[at + 36] = 1, tree[at + 37] = 3;
+    name("ICON_GameTitle_DA");
+    at = tree.size();
+    PutLe32(tree, at, 0x80000195), PutLe32(tree, at + 8, uint32_t(pixels.size()));
+    tree.resize(at + 16);
+    tree.insert(tree.end(), pixels.begin(), pixels.end());
+
+    const size_t piece = 0x1000, half = tree.size() / 2;
+    std::vector<uint8_t> package(piece);
+    memcpy(package.data(), "\xB0\xB1\xBE\xBA", 4);
+    PutLe32(package, 4, uint32_t(piece)), PutLe32(package, 0x18, uint32_t(tree.size())), PutLe32(package, 0x20, 2);
+    PutLe32(package, 0x34, 0), PutLe32(package, 0x38, 1); // the output blocks' pieces, then the ends
+    PutLe32(package, 0x3C, uint32_t(half)), PutLe32(package, 0x44, uint32_t(tree.size()));
+    auto stored = [&](size_t from, size_t count, size_t claimed) {
+        package.insert(package.end(),
+            { 0x78, 0x01, 0x00, uint8_t(claimed), uint8_t(claimed >> 8), uint8_t(~claimed), uint8_t(~claimed >> 8) });
+        package.insert(package.end(), tree.begin() + ptrdiff_t(from), tree.begin() + ptrdiff_t(from + count));
+    };
+    stored(0, half, half);
+    package.resize(2 * piece, 0); // the first piece padded
+    stored(half, tree.size() - half, tree.size() - half + 40); // the package ends inside the second piece's block
+    art::Image picture;
+    CHECK(art::PkzPicture(package, "ICON_GameTitle_DA", picture) && picture.width == 8 && picture.height == 8 &&
+          picture.rgba[56] == 0xFFFF0000u && picture.rgba[0] == 0xFF000000u);
+    std::vector<uint8_t> broken = package;
+    PutLe32(broken, 0x44, uint32_t(tree.size() + 1)); // the ends no longer reach the unpacked size
+    CHECK(!art::PkzPicture(broken, "ICON_GameTitle_DA", picture));
+
+    // Through Racing 3DS's manifest (games/racing3ds/art.json).
+    art::Disc disc{ [&](const std::string& path) -> uint64_t {
+                       return path == "Data/FrontScreen.pkz" ? package.size() : 0;
+                   },
+        [&](const std::string& path, uint64_t offset, size_t size, uint8_t* out) {
+            if (path != "Data/FrontScreen.pkz" || offset + size > package.size())
+                return false;
+            memcpy(out, package.data() + offset, size);
+            return true;
+        },
+        {} };
+    art::Image logo;
+    CHECK(art::ReadLogo("racing3ds", disc, logo) && logo.rgba[56] == 0xFFFF0000u);
+}
+
 void TestPkz(const std::filesystem::path& scratch)
 {
     // 8x8 CMPR, white (both colours 0xFFFF), then an I8 alpha of 0x40.
@@ -1528,6 +1676,8 @@ int main(int argc, char** argv)
     TestDxt();
     TestArgbAndL8();
     TestWithoutGlow();
+    TestWithoutBackdrop();
+    TestCtrTextures();
     TestTitleCut();
     TestAlchemy();
     if (const char* arc = getenv("TRAPTEAM_ARC"); arc != nullptr && *arc) // NOLINT(concurrency-mt-unsafe)
@@ -1568,6 +1718,8 @@ int main(int argc, char** argv)
 #endif
     TestPortraitRule(scratch);
     TestPkz(scratch);
+    TestCtrPkz();
+    TestCtrTitleIcon();
     // Each disc in a data folder of its own: the picture rule takes a toy's art from any game whose disc was read
     // (icons.h), and these checks count what one disc gives.
     struct DiscCase

@@ -3,6 +3,7 @@
 // damaged files, each refused or read without going out of bounds.
 // ./ArkeyanCtrTest [scratch dir] [--disc <file> [--code <out>] [--exheader <out>]] (a real dump: what it holds).
 #include "disc/ctr.h"
+#include "host/art/ctr_disc.h"
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
@@ -428,6 +429,15 @@ int main(int argc, char** argv)
         EXPECT(title.ExeFsFile("icon", icon) && icon == Bytes({ 'I', 'C', 'O', 'N' }));
         EXPECT(!title.ExeFsFile("banner", icon));
         EXPECT(title.ExtendedHeader(exheader) && exheader.size() == 0x400 && memcmp(exheader.data(), "Test", 4) == 0);
+
+        // The picture readers' view (host/art/ctr_disc.h): the RomFS from its root, any case, and the icon.
+        const art::Disc view = art::ReadFrom(title);
+        uint8_t two[2]{}, four[4]{};
+        EXPECT(view.size("data/a.bin") == 0x345 && view.size("SND/B.bin") == files[2].data.size());
+        EXPECT(view.size("data") == 0 && view.size("romfs/root.txt") == 0);
+        EXPECT(view.read("root.txt", 0, 2, two) && two[0] == 'h' && two[1] == 'i' && !view.read("root.txt", 1, 2, two));
+        EXPECT(view.size("exefs/icon") == 4 && view.read("exefs/icon", 0, 4, four) && memcmp(four, "ICON", 4) == 0);
+        EXPECT((view.files() == std::vector<std::string>{ "root.txt", "data/a.bin", "snd/b.bin", "exefs/icon" }));
 
         const std::vector<disc::CtrTitle::File>& list = title.Files();
         EXPECT(list.size() == 5);

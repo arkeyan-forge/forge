@@ -131,6 +131,35 @@ namespace art
             return alchemy::IgzFile::Parse(archive.Read(*index));
         }
 
+        // [x, y, width, height] of `image` (a manifest's "crop"); empty when outside it.
+        Image Cropped(const Image& image, const int (&crop)[4])
+        {
+            const int x = crop[0], y = crop[1], w = crop[2], h = crop[3];
+            if (x < 0 || y < 0 || w <= 0 || h <= 0 || uint32_t(x + w) > image.width || uint32_t(y + h) > image.height)
+                return {};
+            Image out{ uint32_t(w), uint32_t(h), {} };
+            out.rgba.reserve(size_t(w) * h);
+            for (int row = y; row < y + h; row++)
+                out.rgba.insert(out.rgba.end(), image.rgba.begin() + ptrdiff_t(size_t(row) * image.width + x),
+                    image.rgba.begin() + ptrdiff_t(size_t(row) * image.width + x + w));
+            return out;
+        }
+
+        // `image` cut to its texels that are not wholly transparent; empty when none is.
+        Image Visible(const Image& image)
+        {
+            uint32_t left = image.width, right = 0, top = image.height, bottom = 0;
+            for (uint32_t y = 0; y < image.height; y++)
+                for (uint32_t x = 0; x < image.width; x++)
+                    if (image.rgba[size_t(y) * image.width + x] >> 24 != 0)
+                        left = std::min(left, x), right = std::max(right, x + 1), top = std::min(top, y),
+                        bottom = std::max(bottom, y + 1);
+            if (left >= right)
+                return {};
+            const int crop[4] = { int(left), int(top), int(right - left), int(bottom - top) };
+            return Cropped(image, crop);
+        }
+
         // The rows and columns of `image` whose alpha is above `threshold`, in bands of consecutive rows.
         struct Band
         {
@@ -383,12 +412,15 @@ namespace art
             std::vector<std::string> names;
             std::string package; // ...or the files of an STFS package (stfs.h: the dashboard's backdrop)
             std::string pkz; // ...or [Wii] the textures of a .pkz package (pkz.h)
+            std::string entry; // [Alchemy] with `archive`: the names are pictures of this entry (source path endings)
+            int crop[4] = {}; // each cut to x, y, width, height
         };
 
         struct Manifest
         {
             std::string game;
             Source logo, background;
+            std::string titleIcon; // [3DS] the SMDH file whose large icon is the title icon ("exefs/icon": ctr_disc.h)
             std::vector<SceneGroup> scenes;
             // Portraits. [Lux]: the stream, the picture names per toy the catalogue names ("toy_{name}_hud": {name} is
             // the catalogue's internal name, lower case) and, with `images`, the catalogue's other images. [Alchemy]:
@@ -441,6 +473,8 @@ namespace art
             source.package = json["package"].AsString();
             source.file = json["file"].AsString();
             source.pkz = json["pkz"].AsString();
+            for (size_t i = 0; i < 4 && i < json["crop"].Items().size(); i++)
+                source.crop[i] = int(json["crop"].Items()[i].AsInt());
             return source;
         }
 
@@ -463,12 +497,16 @@ namespace art
                     m.game = json["game"].AsString();
                     m.logo = ReadSource(json["logo"]);
                     m.background = ReadSource(json["background"]);
+                    m.titleIcon = json["title_icon"].AsString();
                     for (const collection::Json& group : json["scenes"].Items())
                     {
                         SceneGroup scenes{ group["stream"].AsString(), group["archive"].AsString(), {},
                             group["package"].AsString(), group["pkz"].AsString() };
                         for (const collection::Json& name : group["names"].Items())
                             scenes.names.push_back(name.AsString());
+                        scenes.entry = group["entry"].AsString();
+                        for (size_t i = 0; i < 4 && i < group["crop"].Items().size(); i++)
+                            scenes.crop[i] = int(group["crop"].Items()[i].AsInt());
                         m.scenes.push_back(std::move(scenes));
                     }
                     m.portraits = ReadSource(json["portraits"]);
@@ -492,8 +530,6 @@ namespace art
                         source.tint = icon["tint"].AsString();
                         source.underArchive = icon["under"]["archive"].AsString();
                         source.underEntry = icon["under"]["entry"].AsString();
-                        for (size_t i = 0; i < 4 && i < icon["crop"].Items().size(); i++)
-                            source.crop[i] = int(icon["crop"].Items()[i].AsInt());
                         m.icons[key] = source;
                     }
                     if (!m.game.empty())
@@ -579,7 +615,7 @@ namespace art
             for (const SceneGroup& group : m.scenes)
             {
                 std::optional<alchemy::IgaArchive> archive;
-                if (!group.archive.empty())
+                if (!group.archive.empty() && group.entry.empty())
                     archive = OpenArchive(disc, group.archive);
                 std::map<std::string, Image> streamed;
                 if (!group.stream.empty())
@@ -597,6 +633,12 @@ namespace art
                         PackagePicture(disc, group.package, entry, picture);
                     else if (auto found = streamed.find(entry); found != streamed.end())
                         picture = found->second;
+                    else if (!group.entry.empty())
+                    {
+                        Source source;
+                        source.archive = group.archive, source.entry = group.entry;
+                        AlchemyPicture(disc, source, entry, picture);
+                    }
                     else if (archive)
                         if (std::optional<alchemy::IgzFile> scene = OpenScene(*archive, entry))
                         {
@@ -605,6 +647,8 @@ namespace art
                                 if (alchemy::DecodePicture(file, candidate, picture))
                                     break;
                         }
+                    if (group.crop[2] > 0 && !picture.rgba.empty())
+                        picture = Cropped(picture, group.crop);
                     std::filesystem::path file = folder / (SceneName(entry) + ".png");
                     if (picture.rgba.empty() || !SavePng(picture, file))
                         std::filesystem::remove(file, error);
@@ -645,6 +689,8 @@ namespace art
                 }
                 else if (source.archive.empty() || !AlchemyPicture(disc, source, source.picture, picture))
                     return;
+                if (source.crop[2] > 0)
+                    picture = Cropped(picture, source.crop);
                 if (source.width != 0)
                     picture = Resized(picture, source.width, source.height);
                 if (source.compose == "sprite_sheet_logo")
@@ -661,6 +707,8 @@ namespace art
                     out = TitleCut(picture);
                 else if (source.compose == "without_glow")
                     out = WithoutGlow(picture);
+                else if (source.compose == "without_backdrop")
+                    out = WithoutBackdrop(picture);
                 else if (source.compose.empty())
                     out = std::move(picture);
                 else
@@ -1794,6 +1842,59 @@ namespace art
         return cut;
     }
 
+    Image WithoutBackdrop(const Image& picture)
+    {
+        const uint32_t width = picture.width, height = picture.height;
+        if (width == 0 || height == 0 || picture.rgba.size() < size_t(width) * height)
+            return {};
+        const uint32_t backdropColour = picture.rgba[0];
+        auto distance = [&](size_t i) {
+            uint32_t most = 0;
+            for (int shift = 0; shift < 24; shift += 8)
+                most = std::max<uint32_t>(
+                    most, uint32_t(std::abs(int(picture.rgba[i] >> shift & 255) - int(backdropColour >> shift & 255))));
+            return most;
+        };
+        std::vector<uint8_t> backdrop(size_t(width) * height);
+        std::vector<size_t> todo;
+        auto reach = [&](uint32_t x, uint32_t y) {
+            const size_t i = size_t(y) * width + x;
+            if (!backdrop[i] && distance(i) < 32)
+                backdrop[i] = 1, todo.push_back(i);
+        };
+        for (uint32_t x = 0; x < width; x++)
+            reach(x, 0), reach(x, height - 1);
+        for (uint32_t y = 0; y < height; y++)
+            reach(0, y), reach(width - 1, y);
+        while (!todo.empty())
+        {
+            const size_t i = todo.back();
+            todo.pop_back();
+            const uint32_t x = uint32_t(i % width), y = uint32_t(i / width);
+            if (x > 0)
+                reach(x - 1, y);
+            if (x + 1 < width)
+                reach(x + 1, y);
+            if (y > 0)
+                reach(x, y - 1);
+            if (y + 1 < height)
+                reach(x, y + 1);
+        }
+        Image out = picture;
+        for (uint32_t y = 0; y < height; y++)
+            for (uint32_t x = 0; x < width; x++)
+            {
+                const size_t i = size_t(y) * width + x;
+                const bool rim = (x > 0 && backdrop[i - 1]) || (x + 1 < width && backdrop[i + 1]) ||
+                                 (y > 0 && backdrop[i - width]) || (y + 1 < height && backdrop[i + width]);
+                if (backdrop[i])
+                    out.rgba[i] = 0;
+                else if (rim) // the letters' smoothed edge, blended with the backdrop: as opaque as it differs from it
+                    out.rgba[i] = (out.rgba[i] & 0xFFFFFF) | std::min(255u, distance(i) * 2) << 24;
+            }
+        return Visible(out);
+    }
+
     bool ReadLogo(std::string_view game, const Disc& disc, Image& logo)
     try
     {
@@ -1840,6 +1941,15 @@ namespace art
             bool current = ReadVersion(manifest) == CacheVersion;
             if (!titleIconPng.empty())
                 SaveBytes(titleIconPng, cache / RoleFile(Role::TitleIcon));
+            else if (where != nullptr && !where->titleIcon.empty() && !Exists(cache / RoleFile(Role::TitleIcon)))
+            {
+                // The SMDH's large icon: 48x48 RGB565 at 0x24C0, in the GPU's tiles.
+                std::vector<uint8_t> smdh = ReadAll(disc, where->titleIcon);
+                Image icon;
+                if (smdh.size() >= 0x36C0 && memcmp(smdh.data(), "SMDH", 4) == 0 &&
+                    DecodeCtrTexture(smdh.data() + 0x24C0, 48 * 48 * 2, 3, 48, 48, icon))
+                    SavePng(icon, cache / RoleFile(Role::TitleIcon));
+            }
             if (where != nullptr &&
                 (!current || !Exists(cache / RoleFile(Role::Logo)) || !Exists(cache / RoleFile(Role::Background))))
             {
