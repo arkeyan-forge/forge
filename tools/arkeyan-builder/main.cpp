@@ -2723,7 +2723,9 @@ namespace
             Fail("menu music: this Arkeyan-Builder was built without the XMA decoder");
         Log("menu music: " + source + " (" + stream->container + ", " + std::to_string(stream->sampleRate) + " Hz, " +
             std::to_string(stream->channels) + " channels, " + std::to_string(stream->samples) + " samples)");
-        std::vector<int16_t> pcm = stream->mpeg ? music::DecodeMpeg(*stream) : music::Decode(*decoder, *stream);
+        std::vector<int16_t> pcm = stream->mpeg  ? music::DecodeMpeg(*stream)
+                                   : stream->ima ? music::DecodeIma(*stream)
+                                                 : music::Decode(*decoder, *stream);
         if (pcm.empty())
             Fail("menu music: incomplete or invalid stream");
         if (!music::WriteWav(
