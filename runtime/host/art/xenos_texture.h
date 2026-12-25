@@ -51,6 +51,8 @@ namespace art
 
     // One BC1/BC2/BC3 block (little-endian words, after the byte swap) to 4x4 RGBA texels, row by row.
     void DecodeBlock(const uint8_t* block, TextureFormat format, uint32_t texels[16]);
+    // One 8-byte block of a single channel (BC3's alpha, BC4, each half of BC5) to 4x4 values, row by row.
+    void DecodeAlphaBlock(const uint8_t* block, uint8_t values[16]);
 
     // Alchemy (Giants) stores its UI and portrait pictures upside down: rows reversed.
     void FlipVertically(Image& image);

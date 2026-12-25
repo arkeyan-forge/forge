@@ -23,6 +23,7 @@ namespace vulkansupport
         bool bufferDeviceAddress = false;
         bool descriptorIndexing = false;
         bool scalarBlockLayout = false;
+        bool blockTextures = false; // BC1 to BC5 can be sampled; else they are decoded (block_textures.h)
         uint32_t maxStageSampledImages = 0; // maxPerStageDescriptorUpdateAfterBindSampledImages
         uint32_t maxSetSampledImages = 0;   // maxDescriptorSetUpdateAfterBindSampledImages
         uint32_t maxStageSamplers = 0;      // maxPerStageDescriptorUpdateAfterBindSamplers
@@ -52,12 +53,13 @@ namespace vulkansupport
         return "Vulkan " + std::to_string(d.apiVersion >> 22) + "." + std::to_string((d.apiVersion >> 12) & 0x3FF) +
                "." + std::to_string(d.apiVersion & 0xFFF) + ": shaderInt64 " + YesNo(d.shaderInt64) +
                ", buffer device address " + YesNo(d.bufferDeviceAddress) + ", descriptor indexing " +
-               YesNo(d.descriptorIndexing) + ", scalar block layout " + YesNo(d.scalarBlockLayout) + "; per stage " +
-               std::to_string(textures) + " of " + std::to_string(d.maxStageSampledImages) + " textures, " +
-               std::to_string(n.samplers) + " of " + std::to_string(d.maxStageSamplers) + " samplers, " +
-               std::to_string(textures) + " of " + std::to_string(d.maxStageResources) + " resources; " +
-               std::to_string(n.sets) + " of " + std::to_string(d.maxBoundSets) + " sets, " +
-               std::to_string(n.pushConstants) + " of " + std::to_string(d.maxPushConstants) + " push constant bytes";
+               YesNo(d.descriptorIndexing) + ", scalar block layout " + YesNo(d.scalarBlockLayout) + ", BC textures " +
+               YesNo(d.blockTextures) + "; per stage " + std::to_string(textures) + " of " +
+               std::to_string(d.maxStageSampledImages) + " textures, " + std::to_string(n.samplers) + " of " +
+               std::to_string(d.maxStageSamplers) + " samplers, " + std::to_string(textures) + " of " +
+               std::to_string(d.maxStageResources) + " resources; " + std::to_string(n.sets) + " of " +
+               std::to_string(d.maxBoundSets) + " sets, " + std::to_string(n.pushConstants) + " of " +
+               std::to_string(d.maxPushConstants) + " push constant bytes";
     }
 
     // What the shaders use and the device lacks: descriptor indexing and the heaps' sizes. They read their constants at

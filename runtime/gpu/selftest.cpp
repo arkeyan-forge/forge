@@ -2,7 +2,8 @@
 // window), reads the result back and compares it with a CPU reference: bilinear, clamped sampling inside the
 // letterboxed rectangle (or the filled one, its sides past the output), black elsewhere. Writes <dir>/gpu_<case>_{actual,expected}.ppm when given a directory.
 // Then two producer threads at once ("producers"), the texture threads beside the render thread's index and vertex
-// staging ("upload threads"), and FSR 3 through the running backend ("fsr"). Exit code 0 when every case matches.
+// staging ("upload threads"), BC textures sampled and decoded ("block textures"), images the driver refuses ("refused
+// images"), and FSR 3 through the running backend ("fsr"). Exit code 0 when every case matches.
 #include "d3d/upscale_math.h"
 #include "gpu/buffer_cache.h"
 #include "gpu/draw.h"
@@ -20,6 +21,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -258,6 +260,161 @@ namespace
         printf("upload threads: %u texture uploads beside %u index and vertex ranges, %u of %u textures wrong\n",
             Count * Frames, Count * Frames * RangesPerUpload * 2, wrong, Count);
         return wrong == 0;
+    }
+}
+
+namespace
+{
+    void SetVariable(const char* name, const char* value)
+    {
+#if defined(_WIN32)
+        _putenv_s(name, value);
+#else
+        setenv(name, value, 1); // NOLINT(concurrency-mt-unsafe): no other thread runs between two cases
+#endif
+    }
+
+    constexpr uint32_t BlocksWidth = 60, BlocksHeight = 36, BlocksMips = 3;
+
+    // A texture of any blocks, every level uploaded, half of them on the texture threads.
+    gpu::Texture* BlockTexture(gpu::Format format)
+    {
+        gpu::Texture* texture = gpu::CreateTexture(
+            { .width = BlocksWidth, .height = BlocksHeight, .mipLevels = BlocksMips, .format = format });
+        uint32_t random = 1;
+        for (uint32_t level = 0; level < BlocksMips; level++)
+        {
+            const uint32_t rowBytes = ((BlocksWidth >> level) + 3) / 4 * RenderFormatSize(format);
+            const uint32_t rows = ((BlocksHeight >> level) + 3) / 4;
+            std::vector<uint8_t> blocks(size_t(rowBytes) * rows);
+            for (uint8_t& byte : blocks)
+                byte = uint8_t((random = random * 1664525u + 1013904223u) >> 24);
+            if ((level + uint32_t(format)) % 2 == 0)
+                gpu::UploadTexture(texture, blocks.data(), rowBytes, level);
+            else
+                gpu::UploadTextureAsync(texture, level, 0, [blocks, rowBytes, rows](uint8_t* to, uint32_t pitch) {
+                    for (uint32_t row = 0; row < rows; row++)
+                        memcpy(to + size_t(row) * pitch, blocks.data() + size_t(row) * rowBytes, rowBytes);
+                });
+        }
+        return texture;
+    }
+
+    Image Shown(gpu::Texture* texture)
+    {
+        Image image{};
+        gpu::Present(texture);
+        if (!gpu::ReadbackOutput(image.rgba, image.width, image.height))
+            image.rgba.clear();
+        return image;
+    }
+
+    int LargestError(const Image& a, const Image& b)
+    {
+        if (a.rgba.empty() || a.rgba.size() != b.rgba.size())
+            return 255;
+        int error = 0;
+        for (size_t i = 0; i < a.rgba.size(); i++)
+            for (int channel = 0; channel < 3; channel++)
+                error = std::max(error, std::abs(Channel(a.rgba[i], channel) - Channel(b.rgba[i], channel)));
+        return error;
+    }
+
+    // What a GPU without BC textures shows (ARKEYAN_GPU_NO_BC=1) is what one with them shows.
+    bool RunBlockTextures()
+    {
+        const gpu::Format formats[] = { gpu::Format::BC1_UNORM, gpu::Format::BC2_UNORM, gpu::Format::BC3_UNORM,
+            gpu::Format::BC4_UNORM, gpu::Format::BC5_UNORM };
+        std::vector<Image> shown[2];
+        for (int decoded = 0; decoded < 2; decoded++)
+        {
+            SetVariable("ARKEYAN_GPU_NO_BC", decoded ? "1" : "0");
+            if (!gpu::Init(nullptr, BlocksWidth, BlocksHeight) || (decoded && gpu::SamplesBlockTextures()))
+                return false;
+            for (gpu::Format format : formats)
+            {
+                gpu::Texture* texture = BlockTexture(format);
+                shown[decoded].push_back(Shown(texture));
+                gpu::DestroyTexture(texture);
+            }
+            gpu::Shutdown();
+        }
+        SetVariable("ARKEYAN_GPU_NO_BC", "");
+        bool pass = true;
+        for (size_t i = 0; i < std::size(formats); i++)
+        {
+            const int error = LargestError(shown[0][i], shown[1][i]);
+            printf("block textures: BC%zu decoded, max channel error %d\n", i + 1, error);
+            pass &= error <= Tolerance;
+        }
+        return pass;
+    }
+
+    // Images the driver refuses (ARKEYAN_GPU_TEST_TEXTURE_FAIL): nothing crashes, and a BC one is decoded instead.
+    bool RunRefusedImages()
+    {
+        SetVariable("ARKEYAN_GPU_TEST_TEXTURE_FAIL", "1");
+        if (!gpu::Init(nullptr, BlocksWidth, BlocksHeight))
+            return false;
+        const float white[4] = { 1, 1, 1, 1 };
+        const plume::RenderRect all(0, 0, 8, 8);
+        gpu::Texture* blocks = BlockTexture(gpu::Format::BC1_UNORM);
+        gpu::Texture* colour = gpu::CreateTexture({ .width = 8,
+            .height = 8,
+            .format = gpu::Format::R8G8B8A8_UNORM,
+            .usage = gpu::TextureUsage::Sampled | gpu::TextureUsage::RenderTarget });
+        gpu::Texture* copy = gpu::CreateTexture({ .width = 8, .height = 8, .format = gpu::Format::R8G8B8A8_UNORM });
+        gpu::Texture* red = gpu::CreateTexture({ .width = 8,
+            .height = 8,
+            .format = gpu::Format::R32_FLOAT,
+            .usage = gpu::TextureUsage::Sampled | gpu::TextureUsage::RenderTarget });
+        gpu::Texture* depth = gpu::CreateTexture({ .width = 8,
+            .height = 8,
+            .format = gpu::Format::D32_FLOAT_S8_UINT,
+            .usage = gpu::TextureUsage::DepthStencil });
+        gpu::ClearColor(colour, white);
+        gpu::ClearDepthStencil(depth, true, true, 0.5f, 0);
+        gpu::CopyTexture(copy, 0, 0, colour, all);
+        gpu::ResolveDepth(red, 0, 0, depth, all);
+        gpu::SetOverlay(copy);
+        const Image nothing = Shown(blocks);
+        gpu::SetOverlay(nullptr);
+        Image none{};
+        bool pass =
+            !nothing.rgba.empty() && !gpu::ReadbackTexture(colour, none.rgba, none.width, none.height) &&
+            std::all_of(nothing.rgba.begin(), nothing.rgba.end(), [](uint32_t p) { return (p & 0xFFFFFF) == 0; });
+        for (gpu::Texture* texture : { blocks, colour, copy, red, depth })
+            gpu::DestroyTexture(texture);
+        gpu::Shutdown();
+        SetVariable("ARKEYAN_GPU_TEST_TEXTURE_FAIL", "");
+
+        // Refused for real: Vulkan's allocator answers a 0-wide image as some phones' drivers answer a BC one.
+        if (!gpu::Init(nullptr, BlocksWidth, BlocksHeight))
+            return false;
+        if (std::string_view(gpu::BackendName()) == "Vulkan")
+        {
+            gpu::Texture* empty =
+                gpu::CreateTexture({ .width = 0, .height = BlocksHeight, .format = gpu::Format::BC1_UNORM });
+            const uint8_t block[8] = {};
+            gpu::UploadTexture(empty, block, 8);
+            pass &= !Shown(empty).rgba.empty();
+            gpu::DestroyTexture(empty);
+        }
+        gpu::Shutdown();
+
+        SetVariable("ARKEYAN_GPU_TEST_TEXTURE_FAIL", "2");
+        if (!gpu::Init(nullptr, BlocksWidth, BlocksHeight))
+            return false;
+        gpu::Texture* made = BlockTexture(gpu::Format::BC1_UNORM);
+        gpu::Texture* refused = BlockTexture(gpu::Format::BC1_UNORM);
+        const int error = LargestError(Shown(made), Shown(refused));
+        gpu::DestroyTexture(made);
+        gpu::DestroyTexture(refused);
+        gpu::Shutdown();
+        SetVariable("ARKEYAN_GPU_TEST_TEXTURE_FAIL", "");
+        printf("refused images: %s, a refused BC texture decoded, max channel error %d\n",
+            pass ? "left out" : "not left out", error);
+        return pass && error <= Tolerance;
     }
 }
 
@@ -743,6 +900,8 @@ int main(int argc, char** argv)
     pass &= RunCase("fill_wide", 420, 180, { Pattern(160, 90, 0) }, directory, true);
     pass &= RunProducers();
     pass &= RunUploadThreads();
+    pass &= RunBlockTextures();
+    pass &= RunRefusedImages();
     pass &= RunFsr(directory);
     pass &= RunFrameGeneration(directory);
     printf("%s\n", pass ? "PASS" : "FAIL");
