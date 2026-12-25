@@ -43,6 +43,10 @@ figures (`place=`, `remove=` in [scripted runs](services.md#scripted-runs)): Dri
 (`new:100`), each block read twice; the game then plays Jet-Vac. Dark Spyro is read but never summoned there (the
 same in the first crystal): untried why.
 
+SuperChargers Racing (Europe, 2026-12-25) opens `ir:USER` only from the driver roster's portal tab. It takes one toy
+at a time ("Too many toys" with two), initialises a blank figure it accepts (Stormblade, Jet Stream: `W` after reading
+every block) and says "Wrong toy" to a vehicle where it wants a driver.
+
 ## Not done
 The light colour is not shown. A real portal is untried; its `S` reports come as fast as the portal sends them, where
 the dongle may pace them.

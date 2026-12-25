@@ -243,11 +243,11 @@ The five 3DS games' programs (Europe, 2026-12-25), translated with `--3ds`:
 
 | Game | Functions | Instructions | Not translated | Time |
 |---|---|---|---|---|
-| Spyro's Adventure | 26,023 | 831,462 | 0 | 0.9 s |
-| Giants | 26,104 | 839,401 | 1: a pointer after a call that never returns, which is a trap | 1.2 s |
-| Swap Force | 26,603 | 856,573 | 0 | 0.9 s |
-| Trap Team | 31,303 | 1,038,925 | 0 | 1.1 s |
-| SuperChargers Racing | 26,748 | 1,459,620 | 0 (204 Thumb functions called from ARM, the video decoder's ARMv6 arithmetic and jump tables) | 1.8 s |
+| Spyro's Adventure | 26,322 | 831,481 | 0 | 0.9 s |
+| Giants | 26,387 | 839,432 | 1: a pointer after a call that never returns, which is a trap | 1.2 s |
+| Swap Force | 26,896 | 856,733 | 0 | 0.9 s |
+| Trap Team | 31,616 | 1,038,927 | 0 | 1.1 s |
+| SuperChargers Racing | 27,770 | 1,475,481 | 0 (204 Thumb functions called from ARM, the video decoder's ARMv6 arithmetic and jump tables) | 1.8 s |
 
 Cloud Patrol's three libraries and its ten C# modules compiled ahead of time (2026-12-21): 87,151 functions, 4,090,518
 instructions, 521 imports, none left untranslated; 432 files.

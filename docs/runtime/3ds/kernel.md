@@ -77,5 +77,5 @@ Arguments and results in the registers, as the translated `svc` hands them over 
 Spyro's Adventure (Europe, 2026-12-24): 21 threads by the opening movie, its sound thread at priority 32 woken by the
 DSP's frames ([services.md](services.md#measures)).
 
-## Not done
-Giants, Swap Force, Trap Team and SuperChargers Racing are not run yet.
+SuperChargers Racing (Europe, 2026-12-25): more than 30 threads by its intro movie, most on core 1; the movie decoder
+runs at priority 49 on core 0.
