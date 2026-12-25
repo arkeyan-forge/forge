@@ -149,7 +149,16 @@ namespace armrecomp
     // not see (a function cut in two), is still a return.
     void Writer::ReturnTo(const std::string& address)
     {
-        Line(format("x = {}; if (x != entry && arm::Target(ctx, x) != ArmBadCall) {{", address));
+        Line(format("x = {};", address));
+        if (m_image->systemCalls) // a waiting frame's return address, the innermost or an outer one
+        {
+            Line("if (arm::ReturnsTo(ctx, x)) {");
+            Return();
+            Line("}");
+        }
+        // No frame waits for a console's own lr when hand-written code set it before a jump: a jump there.
+        Line(m_image->systemCalls ? "if (arm::Target(ctx, x) != ArmBadCall) {"
+                                  : "if (x != entry && arm::Target(ctx, x) != ArmBadCall) {");
         Line("@A [[clang::musttail]] return arm::Target(ctx, x)(ctx, base); }");
         Return();
     }
@@ -177,7 +186,7 @@ namespace armrecomp
     {
         if (const uint32_t returns = m_translator->LinkedJump(m_pc); returns != 0)
         {
-            Line(format("x = {}; @O ctx.r[14] = {}; arm::Target(ctx, x)(ctx, base); @I", target, Hex(returns)));
+            Line(format("x = {}; @O ctx.r[14] = {}; @P arm::Target(ctx, x)(ctx, base); @I", target, Hex(returns)));
             if (returns != m_pc + 4)
                 Jump(returns); // past the words the callee reads
         }
@@ -188,6 +197,13 @@ namespace armrecomp
             Line(format("x = {}; @A if (arm::Target(ctx, x) == ArmBadCall) return; "
                         "[[clang::musttail]] return arm::Target(ctx, x)(ctx, base);",
                 target));
+        }
+        else if (m_image->systemCalls) // "mov r6, lr; ...; mov pc, r6" returns
+        {
+            Line(format("x = {}; if (arm::ReturnsTo(ctx, x)) {{", target));
+            Return();
+            Line("}");
+            Line("@A [[clang::musttail]] return arm::Target(ctx, x)(ctx, base);");
         }
         else
             Line(format("x = {}; @A [[clang::musttail]] return arm::Target(ctx, x)(ctx, base);", target));
@@ -235,7 +251,7 @@ namespace armrecomp
             Line(format("@A ctx.r[14] = {}; {}(ctx, base); @B", Hex(ReturnAddress()), Translator::Name(target)));
         }
         else
-            Line(format("@O ctx.r[14] = {}; {}(ctx, base); @I", Hex(ReturnAddress()),
+            Line(format("@O ctx.r[14] = {}; @P {}(ctx, base); @I", Hex(ReturnAddress()),
                 import != nullptr ? "imp_" + import->name : Translator::Name(target)));
         if (import == nullptr && m_translator->ReadsWordAfterCall(target))
             Jump(m_pc + 8);
@@ -263,7 +279,7 @@ namespace armrecomp
         case ThumbInstruction::Call: Call(instruction.target & ~1u); return true;
         case ThumbInstruction::Exchange:
             if (instruction.target)
-                Line(format("x = {}; @O ctx.r[14] = {}; arm::Target(ctx, x)(ctx, base); @I", R(instruction.word),
+                Line(format("x = {}; @O ctx.r[14] = {}; @P arm::Target(ctx, x)(ctx, base); @I", R(instruction.word),
                     Hex(ReturnAddress())));
             else if (instruction.word == 14)
                 Return();
@@ -302,13 +318,15 @@ namespace armrecomp
         }
         if ((word & 0x0FFFFFF0) == 0x012FFF30) // blx rX
         {
-            Line(format(
-                "x = {}; @O ctx.r[14] = {}; arm::Target(ctx, x)(ctx, base); @I", R(word & 15), Hex(ReturnAddress())));
+            Line(format("x = {}; @O ctx.r[14] = {}; @P arm::Target(ctx, x)(ctx, base); @I", R(word & 15),
+                Hex(ReturnAddress())));
             return true;
         }
         if ((word & 0x0FFFFFF0) != 0x008FF100 && (word & 0x0FFFFFF0) != 0x079FF100) // bx rX, mov pc, rX
         {
-            if ((word & 15) == 14)
+            if ((word & 15) == 14 && m_image->systemCalls)
+                ReturnTo(R(14)); // an lr hand-written code set before a jump: "add lr, pc, #128; add lr, lr, #56"
+            else if ((word & 15) == 14)
                 Return();
             else if (const auto cases = m_function->tables.find(m_pc); cases != m_function->tables.end())
             {
@@ -1368,9 +1386,11 @@ namespace armrecomp
             const std::string save = format("ctx.r[{0}] = r{0}; ", i), restore = format("r{0} = ctx.r[{0}]; ", i);
             if (i < 14) // r12 too: a runtime's trampoline reads the register its caller jumped through
                 out += save;
-            if (i < 4)
+            // A console's hand-written code (Racing's movie decoder) keeps its state in r4-r12 across its calls: there
+            // every register comes back, as on the hardware.
+            if (i < 4 || (m_image->systemCalls && i < 13))
                 in += restore;
-            if (i < 12)
+            if (i < 12 || (m_image->systemCalls && i == 12))
                 results += save;
             all += save;
             reload += restore;
@@ -1384,6 +1404,9 @@ namespace armrecomp
         }
         if (m_function->thumb && m_used[14])
             ReplaceAll(body, "ctx.r[14] = ", "ctx.r[14] = r14 = ");
+        if (m_image->systemCalls)
+            in = "if (!arm::PopReturn(ctx)) return; " + in;
+        ReplaceAll(body, "@P ", m_image->systemCalls ? "arm::PushReturn(ctx); " : "");
         ReplaceAll(body, "@O ", out);
         ReplaceAll(body, "@I", in);
         ReplaceAll(body, "@R ", results);

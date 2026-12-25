@@ -422,7 +422,12 @@ namespace armrecomp
                     !function.thumb && m_image.Contains(pc + 4, 4) &&
                     (m_image.Word(pc + 4) & 0xFFFFF000) == (0xE2800000 | rd << 16 | rd << 12))
                     target += Immediate(m_image.Word(pc + 4));
-                if (m_image.IsCode(target) && (target < function.begin || target > function.reached.back()))
+                // Hand-written code sets lr itself before a branch ("add lr, pc, #4; beq decode"): the code there runs
+                // when that lr is returned to, from wherever.
+                if (m_image.systemCalls && !function.thumb && (word >> 12 & 15) == 14 && m_image.IsCode(target) &&
+                    (target & 3) == 0)
+                    found.insert(target);
+                else if (m_image.IsCode(target) && (target < function.begin || target > function.reached.back()))
                 {
                     // Odd: a Thumb function only behind a veneer, "bx rX" next; else a pointer to odd data (a string).
                     if ((target & 1) == 0)

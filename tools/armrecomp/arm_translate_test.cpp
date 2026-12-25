@@ -248,6 +248,79 @@ namespace
                 console ? "a console's loop checks for preemption" : "an Android loop does not");
         }
 
+        // A console's calls keep their return addresses; a popped pc that is an outer frame's leaves the frames between.
+        Image pops;
+        pops.base = 0x1000;
+        pops.systemCalls = true;
+        for (const uint32_t word : { 0xE92D4010u, 0xEB000000u, 0xE8BD8010u, 0xE12FFF1Eu })
+            for (int shift = 0; shift < 32; shift += 8)
+                pops.bytes.push_back(uint8_t(word >> shift)); // push {r4, lr}; bl 100C; pop {r4, pc}; bx lr
+        pops.code = { { 0x1000, 0x1010 } };
+        pops.functions[0x1000] = "caller";
+        Translator popping(pops);
+        popping.Analyze();
+        const std::string popper = popping.Translate(popping.Functions().at(0x1000));
+        Expect(popper.find("arm::PushReturn(ctx); sub_0000100C(ctx, base); if (!arm::PopReturn(ctx)) return;") !=
+                       std::string::npos &&
+                   popper.find("if (arm::ReturnsTo(ctx, x))") != std::string::npos,
+            "a console's call keeps its return address, a popped pc is checked against them");
+        Image jumps = pops;
+        const uint32_t viaRegister[] = { 0xE1A0600E, 0xE1A0F006 }; // 100C: mov r6, lr; mov pc, r6
+        jumps.bytes.resize(0x1014);
+        memcpy(jumps.bytes.data() + 0xC, viaRegister, sizeof viaRegister);
+        jumps.code = { { 0x1000, 0x1014 } };
+        Translator jumping(jumps);
+        jumping.Analyze();
+        Expect(
+            jumping.Translate(jumping.Functions().at(0x100C)).find("if (arm::ReturnsTo(ctx, x))") != std::string::npos,
+            "a console's jump through a register to a waiting frame's address returns");
+        Image returns = pops;
+        const uint32_t viaLr[] = { 0xE12FFF1E }; // 100C: bx lr
+        memcpy(returns.bytes.data() + 0xC, viaLr, sizeof viaLr);
+        Translator returning(returns);
+        returning.Analyze();
+        const std::string returner = returning.Translate(returning.Functions().at(0x100C));
+        Expect(returner.find("if (arm::ReturnsTo(ctx, x))") != std::string::npos &&
+                   returner.find("if (arm::Target(ctx, x) != ArmBadCall)") != std::string::npos,
+            "a console's bx lr to an address no frame waits for jumps there");
+        Expect(popper.find("x != entry") == std::string::npos,
+            "a console's popped pc that is its own lr, set by hand before a jump, jumps there");
+        Image android = pops;
+        android.systemCalls = false;
+        Translator androids(android);
+        androids.Analyze();
+        Expect(androids.Translate(androids.Functions().at(0x1000)).find("x != entry") != std::string::npos,
+            "an Android function's popped pc that is its own lr returns");
+        ArmContext frames{};
+        frames.r[14] = 0x2000; // outer call, waiting at 2000
+        arm::PushReturn(frames);
+        frames.r[14] = 0x3000; // inner call, waiting at 3000
+        arm::PushReturn(frames);
+        const bool outer = arm::ReturnsTo(frames, 0x2000), inner = arm::PopReturn(frames), at = arm::PopReturn(frames);
+        Expect(outer && !inner && at && frames.unwind == 0 && frames.depth == 0,
+            "a return to the outer frame's address leaves the inner frame");
+
+        // A console's callee may hand state back in r4-r12: "bl f; mov r0, r12" with f "mov r12, #5; bx lr".
+        Image state;
+        state.base = 0x1000;
+        for (const uint32_t word : { 0xEB000001u, 0xE1A0000Cu, 0xE12FFF1Eu, 0xE3A0C005u, 0xE12FFF1Eu })
+            for (int shift = 0; shift < 32; shift += 8)
+                state.bytes.push_back(uint8_t(word >> shift));
+        state.code = { { 0x1000, 0x1014 } };
+        state.functions[0x1000] = "caller";
+        for (const bool console : { true, false })
+        {
+            state.systemCalls = console;
+            Translator handing(state);
+            handing.Analyze();
+            const std::string caller = handing.Translate(handing.Functions().at(0x1000));
+            const std::string callee = handing.Translate(handing.Functions().at(0x100C));
+            const size_t call = caller.find("sub_0000100C(ctx, base);");
+            Expect((caller.find("r12 = ctx.r[12];", call) != std::string::npos &&
+                       callee.find("ctx.r[12] = r12;") != std::string::npos) == console,
+                console ? "a console's callee hands r12 back" : "an Android callee does not");
+        }
+
         Image svc;
         svc.base = 0x1000;
         svc.bytes = { 0x32, 0xDF, 0x70, 0x47, 0xFF, 0xFF };
@@ -430,7 +503,8 @@ namespace
         Expect(!translator.Functions().contains(0x100018), "a pointer to what is no code");
         const std::string entry = translator.Translate(translator.Functions().at(0x100000));
         Expect(translator.Problems().empty(), "svc translated");
-        Expect(entry.find("ctx.r[0] = r0; ArmSystemCall(ctx, 0x32u); r0 = ctx.r[0];") != std::string::npos,
+        const size_t svc = entry.find("ArmSystemCall(ctx, 0x32u); r0 = ctx.r[0];");
+        Expect(svc != std::string::npos && entry.rfind("ctx.r[0] = r0;", svc) != std::string::npos,
             "the registers handed to the kernel and back");
 
         // The same table at the read-only data's end instead.
@@ -582,6 +656,37 @@ namespace
         translator.Analyze();
         Expect(translator.Functions().contains(0x1110) && !translator.Functions().contains(0x1108),
             "a pointer to code made in two steps");
+    }
+
+    // "add lr, pc, #4; beq decode; bne other": what follows runs when decode returns, as a function of its own.
+    void TestLinkSetByHand()
+    {
+        constexpr uint32_t words[] = {
+            0xE3500000, // 1000: cmp r0, #0
+            0xE28FE004, // 1004: add lr, pc, #4, 1010
+            0x0A000002, // 1008: beq 1018
+            0x1A000003, // 100C: bne 1020
+            0xE3A00001, // 1010: mov r0, #1
+            0xE12FFF1E, // 1014: bx lr
+            0xE3A00002, // 1018: mov r0, #2
+            0xE12FFF1E, // 101C: bx lr
+            0xE3A00003, // 1020: mov r0, #3
+            0xE12FFF1E, // 1024: bx lr
+        };
+        armrecomp::Image image;
+        image.base = 0x1000;
+        image.bytes.resize(sizeof words);
+        memcpy(image.bytes.data(), words, sizeof words);
+        image.code = { { 0x1000, 0x1000 + sizeof words } };
+        image.functions = { { 0x1000, "" } };
+        image.systemCalls = true;
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        Expect(translator.Functions().contains(0x1010), "an lr set by hand starts a function");
+        image.systemCalls = false;
+        armrecomp::Translator android(image);
+        android.Analyze();
+        Expect(!android.Functions().contains(0x1010), "not in an Android library");
     }
 
     // "mov rY, #0; str rX, [rY]" is a crash the code wants, unless a branch lands on the store with rY set otherwise.
@@ -986,6 +1091,7 @@ int main()
     TestStoreToZero();
     TestFunctionSlot();
     TestPointerInTwoSteps();
+    TestLinkSetByHand();
     TestWordAfterCall();
     TestNoReturn();
     TestLinkedJump();

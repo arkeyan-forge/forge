@@ -44,6 +44,10 @@ struct ArmContext
     uint32_t
         flags; // N, Z, C and V in bits 3-0, handed on by a jump: its target may be translated as a function of its own
     uint32_t preempt; // set by a console's kernel from another thread: a higher priority one waits for the core
+    // A console's calls: the return address each host frame waits for, innermost last, and the one a return past
+    // several frames goes to (0: none).
+    uint32_t depth, unwind;
+    uint32_t returns[64];
 };
 
 using ArmFunc = void(ArmContext& __restrict ctx, uint8_t* base);
@@ -235,6 +239,41 @@ namespace arm
     // Exclusive accesses: the store is a compare-and-swap with what the load read. It also succeeds when another thread
     // wrote the same value back, which the guest's monitor would refuse; code that retries a value is correct either way.
     inline void Fence() { std::atomic_thread_fence(std::memory_order_seq_cst); }
+
+    // Around a console's call: its return address, lr, kept while the callee runs. After it, false when a return
+    // past this frame goes on to an outer one: this frame returns at once.
+    inline void PushReturn(ArmContext& ctx)
+    {
+        if (ctx.depth < 64)
+            ctx.returns[ctx.depth] = ctx.r[14];
+        ctx.depth++;
+    }
+    inline bool PopReturn(ArmContext& ctx)
+    {
+        const uint32_t depth = --ctx.depth;
+        if (__builtin_expect(ctx.unwind == 0, 1))
+            return true;
+        if (depth >= 64 || ctx.returns[depth] != ctx.unwind)
+            return false;
+        ctx.unwind = 0;
+        return true;
+    }
+    // A loaded pc: true when it is a waiting frame's return address. Hand-written code pops its caller's caller's
+    // (Racing's video decoder): the frames between are left, as the hardware's stack is.
+    inline bool ReturnsTo(ArmContext& ctx, uint32_t address)
+    {
+        if (ctx.depth == 0 || ctx.depth > 64)
+            return false;
+        if (ctx.returns[ctx.depth - 1] == address)
+            return true;
+        for (uint32_t i = ctx.depth - 1; i-- > 0;)
+            if (ctx.returns[i] == address)
+            {
+                ctx.unwind = address;
+                return true;
+            }
+        return false;
+    }
     template <typename T>
     inline T LoadExclusive(ArmContext& ctx, uint8_t* base, uint32_t address)
     {

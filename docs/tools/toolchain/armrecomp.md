@@ -63,7 +63,11 @@ read-only data's end instead (four entries at least), some of them Thumb functio
 - each word of the read-only data and the data that holds an aligned address in the text (vtables, callbacks), kept
   when the code from there reads as code;
 - each constant the code loads from pc that is such an address (the GOT's place is 0);
-- each address an `add` or `sub rX, pc, #n` makes outside the function (the this-adjusting thunks of C++).
+- each address an `add` or `sub rX, pc, #n` makes outside the function (the this-adjusting thunks of C++), with the
+  `add rX, rX, #n` right after it when there is one (an address too far for one immediate);
+- each function address a slot holds whose address the code loads from pc (`ldr r1, =slot; ldr r1, [r1]; blx r1`);
+- in a console's program, each address an `add lr, pc, #n` sets, inside the function too: hand-written code sets lr
+  itself before a plain branch (`add lr, pc, #4; beq decode`), and the code there runs when that lr is returned to.
 A guess that is a label inside a function cuts it in two, with the same result.
 
 The ARM compiler's code has three more shapes the translation follows:
@@ -108,7 +112,9 @@ malformed call pairs.
 - r0-r14, the flags and the VFP/NEON bank are locals of the C++ function, read from `ArmContext` at its start. A call
   writes r0-r12, lr and sp to the context and reads r0-r3 back; r4-r11 and d8-d15 are the callee's to preserve, so they
   stay in locals. A hook that changes r4-r11 therefore has no effect on the caller. A return writes r0-r11 too: at each
-  call and return the context holds the registers, where a garbage collector reads a stopped thread's. A function that
+  call and return the context holds the registers, where a garbage collector reads a stopped thread's. In a console's
+  program (`--3ds`) every register r0-r12 comes back after a call and r12 goes out at a return, as on the hardware:
+  SuperChargers Racing's hand-written video decoder keeps its bit reader's state in r1-r3 and r12 across its calls. A function that
   calls keeps its sp in a local even when it never names it (a part of a function cut in two): the callee leaves its
   own sp in the context. The VFP/NEON bank goes out and comes back at every call and return too: a library built for
   soft-float (`EF_ARM_ABI_FLOAT_HARD` is refused) still hands floats over in s0-s3 between its own functions (Unity 4
@@ -121,7 +127,15 @@ malformed call pairs.
   forms) are not called but compared in place, as `vcmp` sets them.
 - A loaded pc (`pop {..., pc}`, `ldr pc, [sp], #4`) is a return when it is the lr the function came with. Another
   function's start is a jump there: Mono's interface thunk pops the method it found. Any other value (a return address
-  of a function cut in two) is still a return.
+  of a function cut in two) is still a return. In a console's program each call keeps its return address in the context
+  (`arm::PushReturn`, 64 deep), and a loaded pc is first checked against them: the innermost is a return, an outer one
+  leaves every frame between (`ctx.unwind`, checked by `arm::PopReturn` after each call). SuperChargers Racing's video
+  decoder calls its block routines with lr set to the next block's code, and a routine that ends the macroblock pops
+  the return address its caller's caller pushed, as hand-written code may: the hardware's stack just drops the frames.
+  A loaded pc no frame waits for is a jump there, even when it is the lr the function came with: that lr was set by
+  hand before a branch, not by a call.
+- A backward branch in a console's program checks `ctx.preempt` and calls `ArmSystemCall(ctx, ArmYield)` when it is
+  set: the host kernel's chance to give the core to a thread of better priority.
 - A call into the middle of the caller's own sized symbol is a subroutine that shares its frame (a C# `finally` block,
   which reads the caller's r11): every register goes there and back. Such a subroutine returns through the register it
   kept lr in; a jump through a register that finds no function is then its return.
@@ -155,7 +169,7 @@ gets it marked as data too, so what a function's symbol spans stays code. Mono's
 A computed jump is `add<cond> pc, pc, rX, lsl #2`, or `ldr<cond> pc, [pc, rX, lsl #2]` with the cases' addresses in
 the words after the default's branch (the ARM compiler), with the case count from the compare before it (`ls`: up to
 the compared value, `lo`: below it), or `add<cond> pc, rA, rB` with one register made from pc (`sub rA, pc, #n`) and
-the other loaded from the words there (`ldr rB, [rA, rI, lsl #2]`), each the distance of a case (hand-written ARM in a
+the other loaded from the words there (`ldr rB, [rA, rI, lsl #2]`, or `[rA, rI]` with a byte index), each the distance of a case (hand-written ARM in a
 video decoder): the cases are read up to the first word that is no such distance, at most 64; with lr set before it
 is a call, else a switch by the case's address. Mono's switch loads
 the table's address from the GOT, then the case's address from it, and jumps with `mov pc`: the table is filled when
