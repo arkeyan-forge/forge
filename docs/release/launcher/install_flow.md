@@ -35,7 +35,7 @@ PLAY starts: `ARKEYAN_LAUNCHER_RUNTIME`, else the game built for this disc, else
 `tests/fake_arkeyan_builder.c` prints Arkeyan-Builder's real step ids, titles and order with delays (target `FakeArkeyanBuilder`, built as `<build>/fake-kit/Arkeyan-Builder` with a `kit.txt`); `FAKE_ARKEYAN_BUILDER_FAIL=<step id>` fails half way through that step; `FAKE_ARKEYAN_BUILDER_DELAY` (0.05 s). `ArkeyanLauncherTest` parses events, runs the fake kit (failure, success, cancel), checks the checklist model; `ARKEYAN_LAUNCHER_TEST_INSTALL=real` with the real kit takes a shot every `ARKEYAN_LAUNCHER_TEST_EVERY` s (default 120). By hand: `ARKEYAN_LAUNCHER_KIT=$PWD/build/fake-kit`.
 
 ## Uninstall everything (2026-10-27)
-Settings (gear) > Launcher > **Remove Arkeyan Launcher** > **Uninstall everything...**: a list of what goes with sizes (each built game, the game-data copies, the
+Settings (gear) > General > **Remove Arkeyan Launcher** > **Uninstall everything...**: a list of what goes with sizes (each built game, the game-data copies, the
 tools `kit/` and `toolchains/`, caches and logs, `launcher.ini`, the desktop shortcuts the launcher made, Arkeyan Launcher itself), a toggle **Also delete my saves
 and my figures** (off by default; adds the saves, the games' `figures/` and `textures/`, and the collection) with **Export first** beside it (the collection's
 export), a **held** button (the existing hold-to-confirm), then the result ("Removed, except": what stayed and why) and **Quit**. Details, the safety rules and

@@ -6,7 +6,7 @@ Detail in Arkeyan Launcher's own `docs/updates.md`; the checks before a tag: [..
 
 ## The updater (`src/launcher/updater.{h,cpp}`, window side `ui/update_page.cpp`)
 No telemetry: the only request is `GET https://api.github.com/repos/<repo>/releases/latest`, then the asset. HTTPS goes through **`curl`** (`curl.exe` ships with Windows 10/11; macOS and most Linux have it): `--proto =https --tlsv1.2`, 15 s connect timeout, no redirect to plain http.
-1. **Check** at **every** start (`[update] last_check` keeps the time), unless `[update] auto_check=0` or `ARKEYAN_LAUNCHER_NO_UPDATE_CHECK`; and on demand in Settings > About > Check for updates. Offline: silent.
+1. **Check** at **every** start (`[update] last_check` keeps the time), unless `[update] auto_check=0` or `ARKEYAN_LAUNCHER_NO_UPDATE_CHECK`; and on demand in Settings > General > Check for updates. Offline: silent.
 2. The tag (`vX.Y.Z`) is compared as semver with the built version (`LAUNCHER_VERSION`, the CMake cache variable the release build sets from the tag). Pre-releases and tags that are not versions are never offered.
 3. A **banner** pushes the page down 56 px: "Update available: vX.Y.Z", **Update now**, **What's new** (the release's notes), **Later**.
 4. **Update now**: the asset for this OS is downloaded next to the running program (`.skylauncher-update/`), its SHA-256 checked against the release's **`SHA256SUMS`** asset, then swapped in. **A release without `SHA256SUMS`, or a wrong hash, is refused and deleted.**
