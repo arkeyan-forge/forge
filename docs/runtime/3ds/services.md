@@ -53,8 +53,8 @@ wait, so the input is read at each vertical blank.
 SuperChargers Racing (Europe, 2026-12-25): the language screen, the intro movie (its frames through `y2r:u`), the title,
 the story's opening scenes, the tour map and the driver roster. The roster's portal tab (a tap at 160,12) opens
 `ir:USER`; the emulated portal's Stormblade is summoned and becomes a level 20 driver. A tap on ✓ then asks for a sky
-vehicle.
+vehicle: Stormblade lifted and Jet Stream placed once the prompt shows, Jet Stream is summoned and the first race,
+Pandercastle Skyride, loads and runs (lap 2 of 3 after four minutes of A held, no steering).
 
 ## Not done
-The HOME menu and sleep. Racing reads a vehicle placed at its vehicle prompt (every block) but goes no further:
-blank Sky Slicer and Clown Cruiser, and a Jet Stream the game itself initialised, all stay at the prompt. Untried why.
+The HOME menu and sleep.

@@ -60,7 +60,7 @@ Arguments and results in the registers, as the translated `svc` hands them over 
 | `0x01` | `ControlMemory` | heap: commit at the address asked; linear (`0x10000`): the next pages; map (4) copies the original to the mirror, unmap (5) copies it back |
 | `0x02` | `QueryMemory` | the region holding the address |
 | `0x03`, `0x3C` | `ExitProcess`, `Break` | stop, exit code 3 |
-| `0x08`, `0x09` | `CreateThread`, `ExitThread` | a host thread under the scheduler |
+| `0x08`, `0x09` | `CreateThread`, `ExitThread` | a host thread under the scheduler; 63 thread-local slots: an ended thread keeps its slot until its last handle is closed, then the next thread gets it cleared (Racing makes more than 63 threads before its first race) |
 | `0x0A`-`0x0C`, `0x11` | `SleepThread`, priorities, `GetProcessorID` | as on the console; a sleep of 0 lets others of the same priority run |
 | `0x13`-`0x1D` | mutexes, semaphores, events, timers | the objects, their reset types and their waits |
 | `0x1E`-`0x20` | memory blocks | the shared memory the services hand out, mapped where asked |

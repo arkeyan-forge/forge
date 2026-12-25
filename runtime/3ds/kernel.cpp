@@ -259,8 +259,27 @@ namespace ctr
         thread->ctx.r[14] = 0; // a return from the entry ends the thread
         arm::Target(thread->ctx, entry)(thread->ctx, m_base);
         std::lock_guard lock(m_lock);
-        thread->exited = true;
-        ReleaseCore(*thread);
+        Exit(*thread);
+    }
+
+    void Kernel::Exit(Thread& thread)
+    {
+        thread.exited = true;
+        FreeThreadLocal(thread);
+        ReleaseCore(thread);
+    }
+
+    void Kernel::FreeThreadLocal(Thread& thread)
+    {
+        // A game makes more threads over a run than there are slots. A slot outlives its thread until the last handle
+        // is closed: the game may still read what the thread left there.
+        if (!thread.exited || thread.threadLocal == ThreadLocalBase || thread.threadLocal == 0)
+            return;
+        for (const auto& [handle, object] : m_handles)
+            if (object.get() == &thread)
+                return;
+        m_freeThreadLocal.push_back(thread.threadLocal);
+        thread.threadLocal = 0;
     }
 
     Thread& Kernel::AdoptMain(uint32_t core)
@@ -499,8 +518,7 @@ namespace ctr
         {
             {
                 std::lock_guard lock(m_lock);
-                self.exited = true;
-                ReleaseCore(self);
+                Exit(self);
             }
             for (;;) // the translated code above cannot unwind: this host thread just stays
                 std::this_thread::sleep_for(std::chrono::hours(1));
@@ -680,7 +698,17 @@ namespace ctr
         case 0x23: // CloseHandle(handle)
         {
             std::lock_guard lock(m_lock);
-            r[0] = m_handles.erase(r[0]) ? Success : InvalidHandle;
+            const auto it = m_handles.find(r[0]);
+            if (it == m_handles.end())
+            {
+                r[0] = InvalidHandle;
+                break;
+            }
+            const auto thread = std::dynamic_pointer_cast<Thread>(it->second);
+            m_handles.erase(it);
+            if (thread)
+                FreeThreadLocal(*thread);
+            r[0] = Success;
             break;
         }
         case 0x24: // WaitSynchronization1(handle, -, nanoseconds low, high)

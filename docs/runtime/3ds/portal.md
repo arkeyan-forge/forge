@@ -45,7 +45,8 @@ same in the first crystal): untried why.
 
 SuperChargers Racing (Europe, 2026-12-25) opens `ir:USER` only from the driver roster's portal tab. It takes one toy
 at a time ("Too many toys" with two), initialises a blank figure it accepts (Stormblade, Jet Stream: `W` after reading
-every block) and says "Wrong toy" to a vehicle where it wants a driver.
+every block) and says "Wrong toy" to a vehicle where it wants a driver. A vehicle placed before its prompt shows is
+read but not taken: lift the driver and place the vehicle once the prompt is up.
 
 ## Not done
 The light colour is not shown. A real portal is untried; its `S` reports come as fast as the portal sends them, where

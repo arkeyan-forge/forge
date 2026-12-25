@@ -223,6 +223,8 @@ namespace ctr
         using Lock = std::unique_lock<std::recursive_mutex>;
         void TakeCore(Lock& lock, Thread& self);
         void ReleaseCore(Thread& self);
+        void Exit(Thread& self); // under m_lock
+        void FreeThreadLocal(Thread& thread); // under m_lock
         // The thread to run next on a core: of the highest priority among the ready ones and the waiting ones now
         // runnable.
         Thread* Best(uint32_t core);

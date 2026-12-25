@@ -446,6 +446,39 @@ int main()
                Call(kernel, ctx, 0x24, { audio, 0, 0, 0 }) == Success,
         "the start state on the audio pipe interrupts");
 
+    // Threads that end and are closed give their thread-local slot back: more threads over a run than slots.
+    {
+        ArmFunc* entries[] = { ArmBadCall, HalfwordTarget };
+        g_armCodeBase = 0x1000;
+        g_armCodeSize = 4;
+        g_armFuncTable = entries;
+        bool created = true;
+        std::vector<uint32_t> kept;
+        for (int i = 0; i < 70 && created; ++i)
+        {
+            created = Call(kernel, ctx, 0x08, { 0x30, 0x1002, 0, HeapBase + 0x8000, 0 }) == Success;
+            const uint32_t thread = ctx.r[1];
+            if (created)
+                Call(kernel, ctx, 0x24, { thread, 0, 0xFFFFFFFF, 0x7FFFFFFF });
+            if (created && i >= 60)
+                kept.push_back(thread); // ended, its handle open: its slot stays taken
+            else if (created)
+                Call(kernel, ctx, 0x23, { thread });
+        }
+        Expect(created, "70 threads, one after another");
+        for (int i = 0; i < 100 && created; ++i) // each ended at once: only the open handles hold slots
+            if ((created = Call(kernel, ctx, 0x08, { 0x30, 0x1002, 0, HeapBase + 0x8000, 0 }) == Success))
+            {
+                kept.push_back(ctx.r[1]);
+                Call(kernel, ctx, 0x24, { ctx.r[1], 0, 0xFFFFFFFF, 0x7FFFFFFF });
+            }
+        Expect(kept.size() == 63, "an ended thread keeps its slot until its handle is closed");
+        for (const uint32_t thread : kept)
+            Call(kernel, ctx, 0x23, { thread });
+        g_armFuncTable = nullptr;
+        g_armCodeBase = g_armCodeSize = 0;
+    }
+
     // The rest.
     Call(kernel, ctx, 0x28, {});
     const uint64_t first = ctx.r[0] | uint64_t(ctx.r[1]) << 32;
