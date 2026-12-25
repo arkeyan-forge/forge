@@ -695,8 +695,13 @@ int main(int argc, char** argv)
 
     SetFrameRateLimit(settings.fpsLimit);
     glyphs::Init(settings);
-    texpack::ConfigureForGame(game.id, settings.textureDump, settings.texturePacks, settings.hdTextures,
-        datadir::FromText(portable::OwnPack()));
+    // Decoded, an HD texture would take 16 to 32 times the memory of the disc's.
+    const bool packs = gpu::SamplesBlockTextures();
+    if (!packs)
+        fprintf(
+            stderr, "[texpack] this GPU has no BC textures: the game's own, decoded, without HD textures or packs\n");
+    texpack::ConfigureForGame(game.id, settings.textureDump, packs && settings.texturePacks,
+        packs && settings.hdTextures, datadir::FromText(portable::OwnPack()));
     presence::Begin(progress::Folder(game.id));
     PortalSetKeepRealCopies(settings.keepRealCopies);
     PortalInit();

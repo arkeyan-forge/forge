@@ -88,6 +88,10 @@ code, where `__linux__` is defined too):
   A kill by the system (low memory) leaves no line in the log it ended, so it shows only here, in the next run's log;
   `[perf]` lines give the resident memory before it. The `[gpu] adapter` line has the driver's version. Code: `runtime/host/log.cpp`; the formatting is tested on every
   system (`ArkeyanAndroidDeviceTest`).
+- **A GPU without BC textures.** Some Mali GPUs cannot sample the games' DXT textures: the same `[gpu] Vulkan` line says
+  `BC textures no` and they are decoded, for 2 to 8 times the video memory, without HD textures
+  ([plume_backends.md](../../runtime/gpu/plume_backends.md), "A GPU without BC textures"). Battlegrounds and Lost Islands
+  draw through their own GLES path and are not concerned.
 - **Why a pipeline fails.** A driver that refuses the translated shaders' SPIR-V fails every pipeline with
   `VK_ERROR_UNKNOWN` and writes its reason only to logcat. On every Vulkan system the log has
   `[gpu] Vulkan X.Y.Z: shaderInt64 ..., buffer device address ..., descriptor indexing ...; per stage ... textures, ...`

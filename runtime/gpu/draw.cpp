@@ -240,6 +240,8 @@ namespace
 
     uint32_t TextureSlot(gpu::Texture* texture, const RenderComponentMapping& swizzle)
     {
+        if (!Made(texture))
+            return 0; // the placeholder's
         uint32_t heap = HeapOf(*texture);
         uint32_t mapping =
             uint32_t(swizzle.r) | uint32_t(swizzle.g) << 8 | uint32_t(swizzle.b) << 16 | uint32_t(swizzle.a) << 24;
@@ -263,7 +265,7 @@ namespace
         if (slot == 0)
             return 0;
         RenderTextureViewDesc desc;
-        desc.format = texture->desc.format;
+        desc.format = texture->held;
         desc.dimension = heap == TextureCubeHeap ? RenderTextureViewDimension::TEXTURE_CUBE
                          : heap == Texture3DHeap ? RenderTextureViewDimension::TEXTURE_3D
                                                  : RenderTextureViewDimension::TEXTURE_2D;
@@ -1630,6 +1632,9 @@ void gpu::detail::DrawNow(const DrawDesc& draw)
     DrawContext& d = Draws();
     if (draw.vertexShader == nullptr || draw.colorTargetCount + (draw.depthTarget != nullptr) == 0)
         return;
+    if (!std::all_of(draw.colorTargets, draw.colorTargets + draw.colorTargetCount, Made) ||
+        (draw.depthTarget != nullptr && !Made(draw.depthTarget)))
+        return;
 
     RenderPipeline* pipeline = Pipeline(draw);
     if (pipeline == nullptr)
@@ -1915,7 +1920,7 @@ void gpu::ClearColor(Texture* target, const float rgba[4], const plume::RenderRe
 void gpu::detail::ClearColorNow(Texture* target, const float rgba[4], const plume::RenderRect* rect)
 {
     std::lock_guard lock(g_mutex);
-    if (DeviceLost())
+    if (DeviceLost() || !Made(target))
         return;
     Draws();
     for (size_t i = 0; i < g_pendingCopies.size();)
@@ -1958,7 +1963,7 @@ void gpu::detail::ClearDepthStencilNow(
     Texture* target, bool depth, bool stencil, float z, uint8_t stencilValue, const plume::RenderRect* rect)
 {
     std::lock_guard lock(g_mutex);
-    if (DeviceLost())
+    if (DeviceLost() || !Made(target))
         return;
     Draws();
     SettleCopies(target);
@@ -1979,7 +1984,7 @@ void gpu::detail::CopyTextureNow(
     Texture* destination, uint32_t x, uint32_t y, Texture* source, const plume::RenderRect& region, uint32_t slice)
 {
     std::lock_guard lock(g_mutex);
-    if (DeviceLost())
+    if (DeviceLost() || !Made(destination) || !Made(source))
         return;
     const bool whole = x == 0 && y == 0 && slice == 0 && region.left == 0 && region.top == 0 &&
                        region.right == int32_t(source->desc.width) && region.bottom == int32_t(source->desc.height);
@@ -2016,7 +2021,7 @@ void gpu::detail::ResolveDepthNow(
     Texture* destination, uint32_t x, uint32_t y, Texture* source, const plume::RenderRect& region)
 {
     std::lock_guard lock(g_mutex);
-    if (DeviceLost())
+    if (DeviceLost() || !Made(destination) || !Made(source))
         return;
     DrawContext& d = Draws();
     Context& c = *g_context;

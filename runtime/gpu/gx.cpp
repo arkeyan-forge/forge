@@ -191,7 +191,7 @@ namespace
     bool DrawNow(const gpu::GxDrawDesc& draw)
     {
         std::lock_guard lock(g_mutex);
-        if (!Initialize())
+        if (!Initialize() || !Made(draw.colour) || (draw.depth != nullptr && !Made(draw.depth)))
             return false;
         auto* pipeline = Pipeline(draw);
         if (pipeline == nullptr)

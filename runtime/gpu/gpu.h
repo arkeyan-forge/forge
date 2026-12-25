@@ -96,6 +96,9 @@ namespace gpu
     void ClearNewTexture(Texture* texture);
     void DestroyTexture(Texture* texture);
     const TextureDesc& Desc(const Texture* texture);
+    // Whether the device samples BC textures. Where it does not, CreateTexture and the uploads still take them, decoded
+    // to 2 to 8 times their size (gpu/block_textures.h). ARKEYAN_GPU_NO_BC=1 makes any device say no. True before Init.
+    bool SamplesBlockTextures();
 
     // Copies a whole subresource through a staging buffer; the copy runs on the GPU before the next Present.
     void UploadTexture(

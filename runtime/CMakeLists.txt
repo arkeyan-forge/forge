@@ -510,6 +510,10 @@ target_include_directories(ArkeyanHeapViewTest PRIVATE .)
 add_executable(ArkeyanVulkanSupportTest gpu/vulkan_support_test.cpp)
 target_include_directories(ArkeyanVulkanSupportTest PRIVATE .)
 
+# BC textures decoded for a GPU that has none (gpu/block_textures.h; no GPU, no game data): ./ArkeyanBlockTexturesTest
+add_executable(ArkeyanBlockTexturesTest gpu/block_textures_test.cpp host/art/xenos_texture.cpp)
+target_include_directories(ArkeyanBlockTexturesTest PRIVATE . ${CMAKE_SOURCE_DIR}/thirdparty/plume)
+
 # Vulkan: a draw's constants in one upload buffer, inside its descriptor's range: ./ArkeyanConstantOffsetsTest
 add_executable(ArkeyanConstantOffsetsTest gpu/constant_offsets_test.cpp)
 target_include_directories(ArkeyanConstantOffsetsTest PRIVATE .)

@@ -23,6 +23,7 @@ namespace
             .bufferDeviceAddress = true,
             .descriptorIndexing = true,
             .scalarBlockLayout = true,
+            .blockTextures = true,
             .maxStageSampledImages = 1048576,
             .maxSetSampledImages = 1048576,
             .maxStageSamplers = 1048576,
@@ -45,7 +46,8 @@ int main()
     Expect(Missing(device, g_needs).empty(), "a capable device lacks nothing");
     Expect(vulkansupport::Line(device, g_needs) ==
                "Vulkan 1.3.128: shaderInt64 yes, buffer device address yes, descriptor indexing yes, scalar block "
-               "layout yes; per stage 49152 of 1048576 textures, 1024 of 1048576 samplers, 49152 of 1048576 "
+               "layout yes, BC textures yes; per stage 49152 of 1048576 textures, 1024 of 1048576 samplers, 49152 of "
+               "1048576 "
                "resources; 4 of 32 sets, 24 of 256 push constant bytes",
         "support line");
 
@@ -57,6 +59,12 @@ int main()
     device = Capable();
     device.scalarBlockLayout = false;
     Expect(Missing(device, g_needs).empty(), "scalar block layout is reported, not required");
+
+    device = Capable();
+    device.blockTextures = false;
+    Expect(vulkansupport::Line(device, g_needs).find(", BC textures no;") != std::string::npos &&
+               Missing(device, g_needs).empty(),
+        "no BC textures: reported, not required (they are decoded)");
 
     device = Capable();
     device.maxStageSampledImages = 32768;

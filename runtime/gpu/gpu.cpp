@@ -1,6 +1,7 @@
 #include "gpu/gpu.h"
 #include "gpu/gx.h"
 #include "gpu/auto_scale.h"
+#include "gpu/block_textures.h"
 #include "gpu/buffer_cache.h"
 #include "gpu/context.h"
 #include "gpu/constant_offsets.h"
@@ -267,6 +268,7 @@ namespace gpu::detail
             .bufferDeviceAddress = capabilities.bufferDeviceAddress,
             .descriptorIndexing = capabilities.descriptorIndexing,
             .scalarBlockLayout = capabilities.scalarBlockLayout,
+            .blockTextures = c.blockTextures,
             .maxStageSampledImages = indexing.maxPerStageDescriptorUpdateAfterBindSampledImages,
             .maxSetSampledImages = indexing.maxDescriptorSetUpdateAfterBindSampledImages,
             .maxStageSamplers = indexing.maxPerStageDescriptorUpdateAfterBindSamplers,
@@ -279,6 +281,29 @@ namespace gpu::detail
         (void)support;
         return false;
 #endif
+    }
+
+    // Asked format by format: textureCompressionBC is only true for a device with all of BC1 to BC7.
+    bool DeviceSamplesBlockTextures(const Context& c)
+    {
+        if (const char* value = arkeyanenv::Get("ARKEYAN_GPU_NO_BC");
+            value != nullptr && std::string_view(value) == "1")
+            return false;
+#if !defined(ARKEYAN_METAL) && !defined(PLUME_D3D12_COREWINDOW)
+        if (c.renderInterface->getCapabilities().shaderFormat == RenderShaderFormat::SPIRV)
+            for (VkFormat format : { VK_FORMAT_BC1_RGBA_UNORM_BLOCK, VK_FORMAT_BC2_UNORM_BLOCK,
+                     VK_FORMAT_BC3_UNORM_BLOCK, VK_FORMAT_BC4_UNORM_BLOCK, VK_FORMAT_BC5_UNORM_BLOCK })
+            {
+                VkFormatProperties properties{};
+                vkGetPhysicalDeviceFormatProperties(
+                    static_cast<const plume::VulkanDevice&>(*c.device).physicalDevice, format, &properties);
+                if (!(properties.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT))
+                    return false;
+            }
+#else
+        (void)c;
+#endif
+        return true;
     }
 
     // The debug screen's GPU time per frame (frame_stats.h): Metal reads its command buffers' own GPU start and end,
@@ -547,7 +572,7 @@ namespace gpu::detail
     void Transition(
         RenderCommandList& list, const gpu::Texture& texture, RenderTextureLayout layout, RenderBarrierStages stages)
     {
-        if (texture.layout == layout)
+        if (texture.layout == layout || texture.texture == nullptr)
             return;
         list.barriers(stages, RenderTextureBarrier(texture.texture.get(), layout));
         texture.layout = layout;
@@ -1364,6 +1389,7 @@ bool gpu::Init(SDL_Window* window, uint32_t width, uint32_t height)
         return false;
     }
     Step("device created");
+    c.blockTextures = DeviceSamplesBlockTextures(c);
     c.queue = c.device->createCommandQueue(RenderCommandListType::DIRECT);
     Step("queue created");
     if (c.queue == nullptr)
@@ -1425,6 +1451,9 @@ bool gpu::Init(SDL_Window* window, uint32_t width, uint32_t height)
 #endif
     // The draw context before the GPU thread: creating it uploads placeholder textures through the public functions.
     DrawInit();
+    // ARKEYAN_GPU_TEST_TEXTURE_FAIL=<n>: from here on, every n-th image is refused, as a driver may.
+    if (const char* value = arkeyanenv::Get("ARKEYAN_GPU_TEST_TEXTURE_FAIL"))
+        c.testRefuseEvery = uint32_t(std::max(atoi(value), 0));
     StartWorker();
     Step(WorkerRunning() ? "GPU thread started" : "no GPU thread");
 #if defined(_WIN32) && !defined(PLUME_D3D12_COREWINDOW)
@@ -1515,6 +1544,38 @@ void gpu::ClearNewTexture(Texture* texture)
             gpu::UploadTexture(texture, zeros.data(), rowPitch, level, slice);
 }
 
+bool gpu::SamplesBlockTextures() { return g_context == nullptr || g_context->blockTextures; }
+
+namespace
+{
+    // The texture's image, its texels in `held` (gpu/block_textures.h); false when the driver refuses it.
+    bool MakeImage(gpu::Texture& texture, RenderTextureDesc image, RenderFormat held)
+    {
+        gpu::TextureDesc desc = texture.desc;
+        texture.held = image.format = desc.format = held;
+        // The big allocations, with every texture's total: what the resolution scale costs in video memory.
+        const uint64_t bytes = TextureBytes(desc);
+        const uint64_t total = g_textureBytes += bytes - texture.countedBytes;
+        texture.countedBytes = bytes;
+        bool big = bytes >= (16u << 20);
+        if (big)
+            fprintf(stderr, "[gpu] texture %ux%u x%u, format %d, %u mips: %.0f MB (%.0f MB in all)\n", desc.width,
+                desc.height, desc.depth * desc.arraySize, int(desc.format), desc.mipLevels, double(bytes) / (1 << 20),
+                double(total) / (1 << 20));
+#if defined(_WIN32)
+        big = big && g_context->renderInterface->getCapabilities().shaderFormat == RenderShaderFormat::DXIL;
+#endif
+        if (g_context->testRefuseEvery == 0 || ++g_context->testImages % g_context->testRefuseEvery != 0)
+            texture.texture = g_context->device->createTexture(image);
+        CheckDeviceLost(); // a failed creation is often the first sign of a removed device
+#if defined(_WIN32)
+        if (big && !DeviceLost())
+            D3D12LogMemory(*g_context->device, "after it");
+#endif
+        return texture.texture != nullptr;
+    }
+}
+
 gpu::Texture* gpu::CreateTexture(const TextureDesc& desc)
 {
     // Not under g_mutex: the GPU thread may be recording. Creating a resource is thread-safe in every backend (Metal's
@@ -1541,28 +1602,19 @@ gpu::Texture* gpu::CreateTexture(const TextureDesc& desc)
     // must be cleared, discarded or copied to before any other use, or the GPU may read garbage metadata and fault (AMD).
     textureDesc.committed = (desc.usage & (TextureUsage::RenderTarget | TextureUsage::DepthStencil)) != 0;
 
-    auto texture = new Texture{ .desc = desc };
-    // The big allocations, with every texture's total: what the resolution scale costs in video memory.
-    uint64_t bytes = TextureBytes(desc);
-    texture->countedBytes = bytes;
-    uint64_t total = g_textureBytes.fetch_add(bytes) + bytes;
-    bool big = bytes >= (16u << 20);
-    if (big)
-        fprintf(stderr, "[gpu] texture %ux%u x%u, format %d, %u mips: %.0f MB (%.0f MB in all)\n", desc.width,
-            desc.height, desc.depth * desc.arraySize, int(desc.format), desc.mipLevels, double(bytes) / (1 << 20),
-            double(total) / (1 << 20));
-#if defined(_WIN32)
-    big = big && g_context->renderInterface->getCapabilities().shaderFormat == RenderShaderFormat::DXIL;
-#endif
-    if (!DeviceLost())
-    {
-        texture->texture = g_context->device->createTexture(textureDesc);
-        CheckDeviceLost(); // a failed creation is often the first sign of a removed device
-#if defined(_WIN32)
-        if (big && !DeviceLost())
-            D3D12LogMemory(*g_context->device, "after it");
-#endif
-    }
+    auto texture = new Texture{ .desc = desc, .held = desc.format };
+    if (DeviceLost())
+        return texture;
+    // Decoded blocks where BC is not there, or where the driver says it is and refuses the image all the same.
+    const RenderFormat decoded = blocktextures::Held(desc.format);
+    if (MakeImage(*texture, textureDesc, g_context->blockTextures ? desc.format : decoded) || DeviceLost() ||
+        (texture->held != decoded && MakeImage(*texture, textureDesc, decoded)))
+        return texture;
+    g_textureBytes -= std::exchange(texture->countedBytes, 0);
+    static std::atomic<uint32_t> refused;
+    if (refused++ < 8)
+        fprintf(stderr, "[gpu] the driver refused a %ux%u texture (x%u, format %d, %u mips, usage %u): left out\n",
+            desc.width, desc.height, desc.depth * desc.arraySize, int(desc.format), desc.mipLevels, desc.usage);
     return texture;
 }
 
@@ -1598,8 +1650,8 @@ namespace
         const gpu::TextureDesc& desc = texture.desc;
         uint32_t width = std::max(desc.width >> mipLevel, 1u);
         uint32_t height = std::max(desc.height >> mipLevel, 1u);
-        uint32_t blockWidth = RenderFormatBlockWidth(desc.format);
-        uint32_t blockSize = RenderFormatSize(desc.format);
+        uint32_t blockWidth = RenderFormatBlockWidth(texture.held);
+        uint32_t blockSize = RenderFormatSize(texture.held);
         place.rowBytes = (width + blockWidth - 1) / blockWidth * blockSize;
         place.rows = (height + blockWidth - 1) / blockWidth;
         place.pitch = uint32_t(AlignUp(place.rowBytes, UploadRowAlignment));
@@ -1630,6 +1682,14 @@ namespace
         return true;
     }
 
+    // A level's BC blocks into its upload memory, decoded for a texture held so.
+    void DecodeUpload(const gpu::TextureDesc& desc, uint32_t mipLevel, const uint8_t* blocks, uint32_t rowPitch,
+        const UploadPlace& place)
+    {
+        gpu::blocktextures::Decode(desc.format, blocks, rowPitch, std::max(desc.width >> mipLevel, 1u),
+            std::max(desc.height >> mipLevel, 1u), place.mapped, place.pitch);
+    }
+
     // Queues the copy into the texture, after `done` (a texture job) when given.
     void QueueUploadCopy(gpu::Texture* texture, uint32_t mipLevel, uint32_t arraySlice, const UploadPlace& place,
         const std::shared_ptr<std::atomic<bool>>& done)
@@ -1638,13 +1698,13 @@ namespace
             if (done != nullptr)
                 WaitTextureJob(*done);
             std::lock_guard lock(g_mutex);
-            if (DeviceLost())
+            if (DeviceLost() || !Made(texture))
                 return;
             SettleCopies(texture);
             RenderCommandList& list = Record();
             Transition(list, *texture, RenderTextureLayout::COPY_DEST, RenderBarrierStage::COPY);
             list.copyTextureRegion(RenderTextureCopyLocation::Subresource(texture->texture.get(), mipLevel, arraySlice),
-                RenderTextureCopyLocation::PlacedFootprint(place.buffer, texture->desc.format, place.footprintWidth,
+                RenderTextureCopyLocation::PlacedFootprint(place.buffer, texture->held, place.footprintWidth,
                     place.footprintHeight, 1, place.footprintRow, place.offset));
         });
     }
@@ -1658,8 +1718,11 @@ void gpu::UploadTexture(Texture* texture, const void* data, uint32_t rowPitch, u
     if (g_context == nullptr || texture == nullptr || DeviceLost() || !PlaceUpload(*texture, mipLevel, place))
         return;
     auto source = static_cast<const uint8_t*>(data);
-    for (uint32_t row = 0; row < place.rows; row++)
-        memcpy(place.mapped + uint64_t(row) * place.pitch, source + uint64_t(row) * rowPitch, place.rowBytes);
+    if (texture->held != texture->desc.format)
+        DecodeUpload(texture->desc, mipLevel, source, rowPitch, place);
+    else
+        for (uint32_t row = 0; row < place.rows; row++)
+            memcpy(place.mapped + uint64_t(row) * place.pitch, source + uint64_t(row) * rowPitch, place.rowBytes);
     QueueUploadCopy(texture, mipLevel, arraySlice, place, nullptr);
 }
 
@@ -1671,7 +1734,18 @@ void gpu::UploadTextureAsync(Texture* texture, uint32_t mipLevel, uint32_t array
     if (g_context == nullptr || texture == nullptr || DeviceLost() || !PlaceUpload(*texture, mipLevel, place))
         return;
     auto done = std::make_shared<std::atomic<bool>>(false);
-    RunTextureJob([fill = std::move(fill), place] { fill(place.mapped, place.pitch); }, done);
+    if (texture->held == texture->desc.format)
+        RunTextureJob([fill = std::move(fill), place] { fill(place.mapped, place.pitch); }, done);
+    else
+        RunTextureJob(
+            [fill = std::move(fill), desc = texture->desc, mipLevel, place] {
+                const uint32_t rowPitch =
+                    (std::max(desc.width >> mipLevel, 1u) + 3) / 4 * RenderFormatSize(desc.format);
+                std::vector<uint8_t> blocks(size_t(rowPitch) * ((std::max(desc.height >> mipLevel, 1u) + 3) / 4));
+                fill(blocks.data(), rowPitch);
+                DecodeUpload(desc, mipLevel, blocks.data(), rowPitch, place);
+            },
+            done);
     QueueUploadCopy(texture, mipLevel, arraySlice, place, done);
 }
 
@@ -2021,8 +2095,10 @@ void gpu::detail::PresentNow(const Texture* image)
         SDL_Delay(16);
         return;
     }
-    if (image != nullptr)
+    if (Made(image))
         SettleCopies(image);
+    else
+        image = nullptr;
     // Frame generation: the frame between the last real one and this one goes first, the real one half a real frame
     // later. The lock stays held: nothing may record into this frame's command lists between the two presents.
     const Texture* generated = image != nullptr && framegen::Enabled() ? framegen::detail::Generate(image) : nullptr;
@@ -2171,7 +2247,7 @@ void gpu::SetOverlay(const Texture* overlay)
     if (g_context != nullptr)
         Enqueue([overlay] {
             std::lock_guard lock(g_mutex);
-            g_context->overlay = overlay;
+            g_context->overlay = Made(overlay) ? overlay : nullptr;
         });
 }
 
@@ -2202,7 +2278,7 @@ bool gpu::detail::ReadbackNow(
 {
     std::lock_guard lock(g_mutex);
     Context& c = *g_context;
-    if (texture == nullptr || DeviceLost())
+    if (!Made(texture) || DeviceLost())
         return false;
     SettleCopies(texture);
 
@@ -2227,7 +2303,7 @@ bool gpu::detail::ReadbackNow(
     std::unique_ptr<RenderTextureView> slice;
     if (texture->desc.cube || texture->desc.arraySize > 1)
     {
-        RenderTextureViewDesc view = RenderTextureViewDesc::Texture2D(texture->desc.format);
+        RenderTextureViewDesc view = RenderTextureViewDesc::Texture2D(texture->held);
         view.mipLevels = 1;
         view.arraySize = 1;
         slice = texture->texture->createTextureView(view);
@@ -2267,7 +2343,7 @@ uint64_t gpu::RequestReadback(const Texture* texture, uint32_t step, ReadbackCon
         std::lock_guard lock(g_mutex);
         Context& c = *g_context;
         Context::RawReadback& slot = c.rawReadbacks[c.frames & 1];
-        if (texture == nullptr || slot.pending || DeviceLost())
+        if (!Made(texture) || slot.pending || DeviceLost())
         {
             g_readbackQueue.Drop(request);
             return;

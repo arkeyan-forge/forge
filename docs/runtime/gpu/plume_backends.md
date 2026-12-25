@@ -49,6 +49,8 @@ Linux startup diagnostics and native SDL driver retries for Steam Deck Game Mode
 Found by the validation-layer run below; applied after the two files above.
 - `RenderFormat::R8G8B8A8_USCALED`, a **vertex input** format: Vulkan `VK_FORMAT_R8G8B8A8_USCALED`; D3D12 and Metal map it to what `R8G8B8A8_UINT` maps to (they convert integer vertex data to float by value anyway).
 - A Vulkan graphics pipeline the driver rejects is returned as **null** (like Metal's and D3D12's), so the draw is skipped; before, the null `VkPipeline` was bound and crashed.
+- A Vulkan image the driver refuses is returned as **null** too; before, the texture came back with a null `VkImage`, and
+  the first barrier on it crashed in the driver. What the runtime does then: "A GPU without BC textures" below.
 - The pipeline's viewport state declares **one** viewport and scissor (it declared one per render target; the runtime sets one, and a device without `multiViewport` allows one).
 
 ### `plume_queue_order.patch` (Metal)
@@ -112,6 +114,24 @@ n=8: the first rebuild, five fast ones, two frames waiting, then `frames again a
 5 s to the end. `3:lost`: `frames again after 3 rebuilds` (three surfaces made), then 150-162 presents per 5 s. Unit
 rules: `ArkeyanSwapChainRecoveryTest`. On the player's machine [?]: the next log names the result and says whether frames
 came back.
+
+### A GPU without BC textures (#769) [?] (never run on such a phone)
+The games' textures are DXT (BC1 to BC5). Every desktop GPU samples them; on a phone it is the chip maker's choice, and
+some Mali GPUs do without (a Mali-G615 refused each one: `vmaCreateImage failed with error code 0xFFFFFFFD`, then a
+crash). `gpu::Init` asks the device format by format (`vkGetPhysicalDeviceFormatProperties`, sampled with optimal tiling;
+Metal and D3D12: always yes) and the `[gpu] Vulkan ...` line says `BC textures yes` or `no`. On no, `gpu/block_textures.h`
+decodes the blocks as they are uploaded, on the texture threads when the upload is theirs: BC1 to BC3 to
+`R8G8B8A8_UNORM`, BC4 to `R8_UNORM`, BC5 to `R8G8_UNORM`, so each channel keeps its place and the swizzles do not change.
+It takes 8 times the video memory for BC1, 4 for BC2 and BC3, 2 for BC4 and BC5. `gpu::Texture::desc` keeps the game's
+format, `held` is the image's. HD textures and packs are not read there ([texture_packs.md](texture_packs.md)).
+
+A BC image refused by a driver that says yes is decoded the same way. Any other refused image leaves a texture without
+one, logged (`[gpu] the driver refused a <w>x<h> texture ...: left out`, the first eight): draws read black in its place,
+and draws, clears, copies and read-backs to or from it are skipped (`detail::Made`).
+
+**Verify** on any PC: `ARKEYAN_GPU_NO_BC=1` makes the device say no, `ARKEYAN_GPU_TEST_TEXTURE_FAIL=<n>` refuses every
+n-th image. `ArkeyanRecompGpuTest` ("block textures", "refused images") compares the decoded pictures with the GPU's own;
+`ArkeyanBlockTexturesTest` checks the decoder alone.
 
 ### `plume_d3d12_blend.patch` (D3D12): each render target its own blend and write mask [V] (2026-11-10)
 plume never set `IndependentBlendEnable`, so on D3D12 every target of a draw took target 0's blend and write mask
