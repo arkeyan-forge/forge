@@ -79,6 +79,7 @@ namespace ctr
     std::shared_ptr<Service> MakeHid(Kernel& kernel, Host& host, const std::string& name);
     std::shared_ptr<Service> MakeIr(Kernel& kernel, Host& host, const std::string& name);
     std::shared_ptr<Service> MakeSystem(Kernel& kernel, Host& host, const std::string& name);
+    std::shared_ptr<Service> MakeY2r(Kernel& kernel, Host& host, const std::string& name);
 
     Services::Services(Kernel& kernel, Host& host) : m_kernel(kernel), m_host(host) {}
 
@@ -90,7 +91,7 @@ namespace ctr
         std::shared_ptr<Service> service;
         if (name == "srv:")
             service = std::make_shared<ServiceManager>(*this);
-        for (auto make : { MakeApt, MakeDsp, MakeFs, MakeGsp, MakeHid, MakeIr, MakeSystem })
+        for (auto make : { MakeApt, MakeDsp, MakeFs, MakeGsp, MakeHid, MakeIr, MakeSystem, MakeY2r })
             if (service == nullptr)
                 service = make(m_kernel, m_host, name);
         if (service == nullptr)

@@ -349,7 +349,7 @@ arkeyan_android_game(ArkeyanCloudPatrol cloudpatrol)
 
 # The 3DS host (docs/runtime/3ds/): a 3DS game's program, translated by tools/armrecomp --3ds, run on the host's kernel.
 set(ARKEYAN_3DS_HOST_SOURCES runtime/3ds/kernel.cpp runtime/3ds/services.cpp runtime/3ds/apt.cpp runtime/3ds/dsp.cpp runtime/3ds/dsp_mixer.cpp runtime/3ds/fs.cpp
-    runtime/3ds/gsp.cpp runtime/3ds/hid.cpp runtime/3ds/ir.cpp runtime/3ds/system.cpp)
+    runtime/3ds/gsp.cpp runtime/3ds/hid.cpp runtime/3ds/ir.cpp runtime/3ds/system.cpp runtime/3ds/y2r.cpp)
 add_executable(ArkeyanCtrKernelTest runtime/3ds/kernel_test.cpp ${ARKEYAN_3DS_HOST_SOURCES})
 target_include_directories(ArkeyanCtrKernelTest PRIVATE runtime)
 target_include_directories(ArkeyanCtrKernelTest SYSTEM PRIVATE tools/armrecomp)

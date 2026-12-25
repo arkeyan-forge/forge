@@ -531,8 +531,8 @@ namespace ctr
             r[0] = thread ? Success : InvalidHandle;
             break;
         }
-        case 0x11: // GetProcessorID() -> processor
-            r[0] = 0;
+        case 0x11: // GetProcessorID() -> processor: a library keeps data per core, and two run at once
+            r[0] = self.core;
             break;
         case 0x13: // CreateMutex(-, locked) -> handle
         {

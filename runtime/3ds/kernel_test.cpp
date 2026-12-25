@@ -7,6 +7,7 @@
 #include "kernel.h"
 #include "platform/platform.h"
 #include "services.h"
+#include "y2r.h"
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -164,6 +165,28 @@ int main()
                PhysicalOf(HeapBase) == 0,
         "the GPU's addresses");
 
+    // y2r: an 8x8 frame of 4:2:0 planes, its lines 8 bytes apart in a 16-byte stride, to RGB8 in one 8x8 tile.
+    {
+        Y2rSetup setup;
+        Y2rStandard(setup, 2); // BT.601, video range: 235 is white, 16 black
+        setup.input = 1;
+        setup.output = 1;
+        setup.alignment = 1;
+        setup.width = setup.lines = 8;
+        const uint32_t planes = HeapBase + 0x1000, out = HeapBase + 0x2000;
+        setup.y = { planes, 64, 8, 8 };
+        setup.u = { planes + 0x100, 16, 0, 0 };
+        setup.v = { planes + 0x200, 16, 0, 0 };
+        setup.out = { out, 192, 0, 0 };
+        std::memset(base + planes, 235, 0x100);
+        std::memset(base + planes + 0x100, 128, 0x200);
+        base[planes + 16 * 2 + 1] = 16; // (1, 2): black, Z order 9
+        Y2rConvert(setup, base);
+        Expect(base[out] == 255 && base[out + 2] == 255 && base[out + 9 * 3] == 0 && base[out + 9 * 3 + 2] == 0 &&
+                   base[out + 8 * 3] == 255,
+            "y2r: 4:2:0 planes with a gap to an 8x8 tile of RGB8");
+    }
+
     // Events: a wait that times out, then one that ends on the signal; a one-shot event resets.
     Call(kernel, ctx, 0x17, { 0, uint32_t(ResetType::OneShot) });
     const uint32_t event = ctx.r[1];
@@ -271,14 +294,14 @@ int main()
     // A thread of the system core runs while this one keeps the application's.
     std::atomic<int> beside{ 0 };
     std::thread system([&] {
-        kernel.AdoptMain(1);
-        beside = 1;
+        ArmContext& own = kernel.AdoptMain(1).ctx;
+        beside = Call(kernel, own, 0x11, {}) == 1 ? 1 : 2;
         kernel.Leave();
     });
     for (auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
         beside == 0 && std::chrono::steady_clock::now() < until;)
         std::this_thread::yield();
-    Expect(beside == 1, "the system core's thread runs beside the application's");
+    Expect(beside == 1, "the system core's thread runs beside the application's, and knows its core");
     Call(kernel, ctx, 0x0A, { 1000000, 0 });
     system.join();
 

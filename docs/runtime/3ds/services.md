@@ -22,6 +22,7 @@ first of each command is logged.
 | `ir:USER` | `ir.cpp` | the wireless portal's link, answered by the host's portal, the reports read through the service or written to the program's shared memory ([portal.md](portal.md)) |
 | `hid:USER` | `hid.cpp` | the pad, the circle pad and the touch screen written to shared memory at each vertical blank, and its events |
 | `dsp::DSP` | `dsp.cpp` | the component loaded, the pipe the sound library reads its structures' addresses from, the frame interrupt every 160 samples, the mixing and the SDL stream ([sound.md](sound.md)) |
+| `y2r:u` | `y2r.cpp` | a movie frame's YUV planes (4:2:2, 4:2:0 or interleaved) converted to RGB at `StartConversion`, in lines or the GPU's 8x8 tiles, with BT.601 or BT.709 coefficients; never busy, the end event signalled at once. Racing sends a 16x2 frame from address 0 once: skipped. The unit and gap words are halfwords (Racing leaves junk in the gap's top half). Rotation and the 16-bit inputs are not done |
 | `cfg:u`, `ptm:u`, `ac:u` | `system.cpp` | the console's region, language and model; full battery; no network |
 
 ## The window
@@ -50,5 +51,5 @@ there in 70 seconds. The window decodes a screen only when the GPU is not drawin
 wait, so the input is read at each vertical blank.
 
 ## Not done
-Movies through `y2r`, the HOME menu and sleep. Giants, Swap
+The HOME menu and sleep. Giants, Swap
 Force, Trap Team and SuperChargers Racing are not run yet.
