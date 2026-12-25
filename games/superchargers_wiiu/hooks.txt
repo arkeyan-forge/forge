@@ -40,6 +40,7 @@ testSkylanderElement__18CMacroSystemsNodesSFP7CEntity12EElementTypeRbT3bT5
 
 # owner.cpp: the player's owner id, the same from one session to the next
 getMostRecentSlot__9CSaveLoadCFRi
+beginProcess__9CSaveLoadF9ESaveLoad
 activateOfflineOwnerId__13CPortalStatusFv
 _Instance__13CPortalStatus
 k_offlineOwnerId__Q2_13CPortalStatus10MetaFields
@@ -62,3 +63,5 @@ getScreenRight__11CGuiManagerSFv
 getScreenWidth__11CGuiManagerSFv
 unnormalizeScreenCoordinates__11CGuiManagerSFRCQ2_4Math7igVec2f
 normalizeScreenPosition__11CGuiManagerSFRCQ2_4Math7igVec2f
+update__8CGuiFadeFf
+k_spriteList__Q2_8CGuiFade10MetaFields

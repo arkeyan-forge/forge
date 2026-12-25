@@ -105,3 +105,22 @@ WIIU_HOOK(normalizeScreenPosition__11CGuiManagerSFRCQ2_4Math7igVec2f)
     if (const uint32_t point = ctx.r3.u32; point != 0)
         g_memory.Write<float>(point, float(g_memory.Read<float>(point) / Widening()));
 }
+
+// (fade, seconds): each frame it puts its sprites, the full-screen colours, back over the interface's 1280x720.
+WIIU_ORIGINAL(update__8CGuiFadeFf);
+WIIU_HOOK(update__8CGuiFadeFf)
+{
+    // igSprite: the four corners (two floats each), then whether they changed.
+    constexpr uint32_t Corners = 8, Changed = 0xA8;
+    static const uint32_t field = superchargers::FieldOffset("k_spriteList__Q2_8CGuiFade10MetaFields");
+    const uint32_t list = field != 0 ? g_memory.Read<uint32_t>(ctx.r3.u32 + field) : 0;
+    WIIU_CALL_ORIGINAL(update__8CGuiFadeFf);
+    const uint32_t count = list != 0 && Widening() > 1.001 ? g_memory.Read<uint32_t>(list + 8) : 0;
+    for (uint32_t i = 0; i < count; i++)
+    {
+        const uint32_t sprite = g_memory.Read<uint32_t>(g_memory.Read<uint32_t>(list + 0x14) + 4 * i);
+        for (uint32_t corner = 0; corner < 4; corner++)
+            g_memory.Write<float>(sprite + Corners + 8 * corner, float(Spread(corner % 2 == 0 ? 0 : ScreenWidth)));
+        g_memory.Write<uint8_t>(sprite + Changed, 1);
+    }
+}
