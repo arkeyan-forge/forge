@@ -34,6 +34,7 @@ namespace gamemenu
     bool SetVsync(bool) { return false; }
     bool SetSkipIntroMovies(bool) { return false; }
     bool SetCheat(uint32_t, bool) { return false; }
+    bool SetCheatMultiplier(uint32_t) { return false; }
     bool SetHudEdge(uint32_t) { return false; }
     bool SetGpuBackend(uint32_t) { return false; }
     bool SetEdgeSmoothing(uint32_t) { return false; }

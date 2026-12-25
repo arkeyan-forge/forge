@@ -891,6 +891,9 @@ namespace toybox
             if (CardStack(model, f, center, diameter + 14, grey))
                 return;
             FigurePortrait(f, center, diameter, grey);
+            // The colour of the figure's base (its game's) round it: none for a toy that stands on no base.
+            if (const uint32_t base = f.toy != nullptr ? Catalogue::Get().BaseColor(*f.toy, f.variant) : 0; base != 0)
+                g_draw->AddCircle(center, diameter / 2.0f - 1.5f, Rgb(base, grey ? 110 : 255), 48, 3);
             BottomBadge(model, f, center, diameter, grey);
         }
 
@@ -1747,6 +1750,9 @@ namespace toybox
             if (!line.empty())
                 TextCentered(
                     g_bold, 12, ImVec2(cx, a.y + 124), model.CardBusy(f) ? Look::DangerText : Look::TextSoft, line);
+            // A swapper's gold is its top's, as its level.
+            if (std::string gold = collection::GoldText(f, French()); !gold.empty())
+                TextCentered(g_bold, 12, ImVec2(cx, a.y + 140), Look::TextSoft, Fit(g_bold, 12, gold, width - 16));
             float right = b.x - 8;
             if (int on = model.SeatOf(f.path); on >= 0)
             {

@@ -111,6 +111,8 @@ namespace collection
     // A creation crystal shows its class and level instead ("Ninja · Level 14"), "Ready to create" when blank. A figure with a category title has it before its level
     // ("Giant · Level 15").
     std::string LevelText(const Figure& figure, const std::string& game, bool french = false);
+    // The gold line under it ("1200 gold"): a readable Skylander's, mini's or made crystal's, any game; empty otherwise.
+    std::string GoldText(const Figure& figure, bool french = false);
     // The title a card shows before the level ("Giant", "Swapper", "Trap Master", "SuperCharger", "Sensei", "Mini"),
     // empty for the other categories. French with `french`.
     std::string CategoryTitle(Category category, bool french = false);

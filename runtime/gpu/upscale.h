@@ -2,7 +2,8 @@
 
 // Temporal upscaling of a jittered picture with its depth and motion (docs/runtime/gpu/upscaling.md): AMD FSR 3.1 on
 // every backend (gpu/fsr/); MetalFX's temporal scaler on Metal as an internal comparison (ARKEYAN_UPSCALER=metalfx, never
-// offered to players). The motion is the camera's, from a reprojection matrix and the depth.
+// offered to players). The motion is the camera's, from a reprojection matrix and the depth. AMD FSR 1 upscales the
+// colour alone (spatial): no jitter, and it reads nothing else of the desc but `sharpness`.
 #include "gpu/gpu.h"
 
 namespace gpu
@@ -11,6 +12,7 @@ namespace gpu
     {
         Fsr3,
         MetalFx,
+        Fsr1,
     };
 
     // Whether this device has `upscaler` (after Init).

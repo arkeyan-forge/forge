@@ -1,4 +1,5 @@
-// Checks which stat changes "Infinite gold" zeroes and which it fills to the cap (engines/alchemy/cheat_rules.h). No game data.
+// Checks which stat changes "Infinite gold" zeroes and fills to the cap, and which the XP and gold multiplier
+// multiplies (engines/alchemy/cheat_rules.h). No game data.
 // usage: ArkeyanCheatRulesTest
 #include "cheat_rules.h"
 #include <cstdio>
@@ -31,6 +32,15 @@ int main()
     CHECK(!KeepGold(Gold, 3, -5.0, Gold)); // a clamp
     CHECK(FillGold(Gold, Gold)); // any change of the gold stat, whatever its mode
     CHECK(!FillGold(11, Gold)); // another stat
+    // The XP and gold multiplier: a gain of XP (11) or gold, nothing else.
+    using alchemy::Multiplied;
+    constexpr uint32_t Xp = 11;
+    CHECK(Multiplied(Xp, 0, 30.0, Xp, Gold, 5) == 150.0); // experience picked up
+    CHECK(Multiplied(Gold, 0, 25.0, Xp, Gold, 2) == 50.0); // a coin
+    CHECK(Multiplied(Gold, 0, -250.0, Xp, Gold, 10) == -250.0); // a purchase
+    CHECK(Multiplied(Xp, 1, 900.0, Xp, Gold, 10) == 900.0); // the figure's own XP loaded
+    CHECK(Multiplied(9, 0, 3.0, Xp, Gold, 10) == 3.0); // another stat
+    CHECK(Multiplied(Xp, 0, 30.0, Xp, Gold, 1) == 30.0); // off
     printf("%d failures\n", g_failures);
     return g_failures == 0 ? 0 : 1;
 }

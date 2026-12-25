@@ -118,6 +118,12 @@ bool gamemenu::SetCheat(uint32_t cheat, bool on)
     cheats::Set(g_values.cheats);
     return true;
 }
+bool gamemenu::SetCheatMultiplier(uint32_t factor)
+{
+    g_values.cheatMultiplier = factor;
+    cheats::SetMultiplier(factor);
+    return true;
+}
 bool gamemenu::SetEdgeSmoothing(uint32_t mode)
 {
     g_values.edgeSmoothing = mode;

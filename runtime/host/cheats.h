@@ -18,8 +18,11 @@ namespace cheats
         Levels = 4, // every level of the map open
         Gates = 8, // every gate open, whatever the figure
         Revive = 16, // a Skylander out of health plays again once taken off the portal and put back
+        // Offered only (an adapter's mask), never in force: XP and gold gains multiplied by [<game>] cheat_multiplier.
+        Multiplier = 32,
     };
-    inline constexpr uint32_t All = Gold | Invincible | Levels | Gates | Revive;
+    inline constexpr uint32_t All = Gold | Invincible | Levels | Gates | Revive | Multiplier;
+    inline constexpr uint32_t Multipliers[] = { 1, 2, 5, 10 }; // [<game>] cheat_multiplier; 1 is off
 
     struct Name
     {
@@ -79,6 +82,22 @@ namespace cheats
     inline void Set(uint32_t mask) { g_active.store(mask, std::memory_order_relaxed); }
     inline uint32_t Active() { return g_active.load(std::memory_order_relaxed); }
     inline bool On(Cheat cheat) { return (Active() & cheat) != 0; }
+
+    // "1", "2", "5" or "10" ("off" is 1); 0 for anything else.
+    inline uint32_t ParseMultiplier(std::string_view text)
+    {
+        if (text == "off")
+            return 1;
+        for (uint32_t factor : Multipliers)
+            if (text == std::to_string(factor))
+                return factor;
+        return 0;
+    }
+
+    // The XP and gold multiplier in force (1: off); set like the cheats, 1 online. The figures keep what it gives.
+    inline std::atomic<uint32_t> g_multiplier{ 1 };
+    inline void SetMultiplier(uint32_t factor) { g_multiplier.store(factor, std::memory_order_relaxed); }
+    inline uint32_t ActiveMultiplier() { return g_multiplier.load(std::memory_order_relaxed); }
 
     // Revive: one player's Skylander, followed frame by frame. The game gives a Skylander put back its saved health
     // a few frames after it comes back, so the check waits `ReviveSettle` frames.
