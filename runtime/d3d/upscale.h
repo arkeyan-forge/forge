@@ -1,9 +1,10 @@
-// Temporal upscaling of the 3D scene with FSR 3.1 (docs/runtime/gpu/upscaling.md): [<game>.video] upscaler = fsr3.
+// Upscaling of the 3D scene with FSR 3.1 or FSR 1 (docs/runtime/gpu/upscaling.md): [<game>.video] upscaler.
 //
 // The scene renders at the resolution scale with a sub-pixel jitter. At the composite (the draw that reads the scene
 // into the 1280x720 frame: where the 3D ends and the HUD begins, d3d/ultrawide.h) the upscaler turns the scene into a
 // picture at the frame's scale, with the scene's depth and the camera's motion, and the composite reads that instead.
-// The frame, and the HUD the game draws into it, are at the frame's scale. Nothing changes while it is off.
+// The frame, and the HUD the game draws into it, are at the frame's scale. Nothing changes while it is off. FSR 1 takes
+// the scene alone: no jitter.
 #pragma once
 
 #include "gpu/upscale_mode.h"

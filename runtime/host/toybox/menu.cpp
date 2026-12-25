@@ -75,8 +75,16 @@ namespace toybox
         }
 
         constexpr uint32_t Scales[] = { 0, 1, 2, 3, 4 };
-        constexpr uint32_t Upscalers[] = { 0, 1 }; // off, FSR 3 (upscalemode::Upscaler)
+        constexpr uint32_t Upscalers[] = { 0, 3, 1 }; // off, FSR 1, FSR 3 (upscalemode::Upscaler)
         constexpr uint32_t Presets[] = { 4, 0, 1, 2, 3 }; // upscalemode::Quality: native first, the full size
+        // FSR 1's: no native AA (upscalemode::Preset).
+        const uint32_t* PresetsOf(uint32_t upscaler) { return upscaler == 3 ? Presets + 1 : Presets; }
+        size_t PresetCount(uint32_t upscaler) { return upscaler == 3 ? std::size(Presets) - 1 : std::size(Presets); }
+        uint32_t PresetOf(uint32_t upscaler, uint32_t quality)
+        {
+            return uint32_t(upscalemode::Preset(upscalemode::Upscaler(upscaler), upscalemode::Quality(quality)));
+        }
+        const char* UpscalerLabel(uint32_t upscaler) { return upscaler == 3 ? "FSR 1" : "FSR 3"; }
 
         std::string PresetLabel(uint32_t preset)
         {
@@ -622,11 +630,11 @@ namespace toybox
                     "30 tant que 60 ne tient pas, puis 60 dès que possible."));
         // With FSR on, the sizes it renders the scene at and upscales it to.
         std::string scaleText = v.scale == 0 ? std::string(L("Auto", "Auto")) : "x" + std::to_string(v.scale);
-        if (v.upscaler == 1 && (upscale::Active() || upscale::SwitchesLive()))
+        if (v.upscaler != 0 && (upscale::Active() || upscale::SwitchesLive()))
         {
-            const upscale::Sizes sizes = upscale::PresetSizes(upscalemode::Quality(v.fsrQuality));
-            scaleText = std::to_string(sizes.sceneWidth) + "x" + std::to_string(sizes.sceneHeight) +
-                        L(", FSR 3 to ", ", FSR 3 vers ") + std::to_string(sizes.outputWidth) + "x" +
+            const upscale::Sizes sizes = upscale::PresetSizes(upscalemode::Quality(PresetOf(v.upscaler, v.fsrQuality)));
+            scaleText = std::to_string(sizes.sceneWidth) + "x" + std::to_string(sizes.sceneHeight) + ", " +
+                        UpscalerLabel(v.upscaler) + L(" to ", " vers ") + std::to_string(sizes.outputWidth) + "x" +
                         std::to_string(sizes.outputHeight);
         }
         rows[Scale] = row(Kind::Choice, L("Resolution scale", "Échelle de résolution"), scaleText,
@@ -641,16 +649,20 @@ namespace toybox
         rows[Scale].option = IndexOf(Scales, std::size(Scales), v.scale);
         rows[Scale].options = int(std::size(Scales));
         rows[Upscaler] = row(Kind::Choice, L("Upscaling", "Mise à l'échelle"),
-            v.upscaler == 1 ? std::string("FSR 3") : std::string(L("Off", "Non")),
-            L("AMD FSR 3: fewer pixels drawn, a sharp picture rebuilt.",
-                "AMD FSR 3 : moins de pixels dessinés, une image nette reconstruite."),
+            v.upscaler != 0 ? std::string(UpscalerLabel(v.upscaler)) : std::string(L("Off", "Non")),
+            v.upscaler == 3 ? L("AMD FSR 1: fewer pixels drawn, the picture enlarged and sharpened. Light.",
+                                  "AMD FSR 1 : moins de pixels dessinés, l'image agrandie et affinée. Léger.")
+                            : L("AMD FSR 3: fewer pixels drawn, a sharp picture rebuilt.",
+                                  "AMD FSR 3 : moins de pixels dessinés, une image nette reconstruite."),
             v.upscaler == 1 ? 1 : -1, !upscale::SwitchesLive());
         rows[Upscaler].option = IndexOf(Upscalers, std::size(Upscalers), v.upscaler);
         rows[Upscaler].options = int(std::size(Upscalers));
-        rows[FsrQuality] = row(Kind::Choice, L("FSR quality", "Qualité FSR"), PresetLabel(v.fsrQuality),
-            L("Lower: fewer pixels, faster, softer.", "Plus bas : moins de pixels, plus rapide, plus doux."));
-        rows[FsrQuality].option = IndexOf(Presets, std::size(Presets), v.fsrQuality);
-        rows[FsrQuality].options = int(std::size(Presets));
+        rows[FsrQuality] =
+            row(Kind::Choice, L("FSR quality", "Qualité FSR"), PresetLabel(PresetOf(v.upscaler, v.fsrQuality)),
+                L("Lower: fewer pixels, faster, softer.", "Plus bas : moins de pixels, plus rapide, plus doux."));
+        rows[FsrQuality].option =
+            IndexOf(PresetsOf(v.upscaler), PresetCount(v.upscaler), PresetOf(v.upscaler, v.fsrQuality));
+        rows[FsrQuality].options = int(PresetCount(v.upscaler));
         rows[FrameGeneration] =
             row(Kind::Toggle, L("Frame generation", "Génération d'images"), OnOff(v.frameGeneration),
                 L("FSR 3 makes a frame between two: twice the frames shown, a little more delay.",
@@ -846,7 +858,10 @@ namespace toybox
         case AutoFallback: flip(v.fpsAutoFallback, gamemenu::SetFpsAutoFallback); break;
         case Scale: along(Scales, std::size(Scales), v.scale, gamemenu::SetScale); break;
         case Upscaler: along(Upscalers, std::size(Upscalers), v.upscaler, gamemenu::SetUpscaler); break;
-        case FsrQuality: along(Presets, std::size(Presets), v.fsrQuality, gamemenu::SetFsrQuality); break;
+        case FsrQuality:
+            along(PresetsOf(v.upscaler), PresetCount(v.upscaler), PresetOf(v.upscaler, v.fsrQuality),
+                gamemenu::SetFsrQuality);
+            break;
         case FrameGeneration:
             if (gamemenu::FrameGenerationBlocked() != gamemenu::FrameGenerationBlock::None)
                 return;

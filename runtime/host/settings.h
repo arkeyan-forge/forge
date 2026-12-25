@@ -68,9 +68,9 @@ struct RuntimeSettings
     edgesmoothing::Mode edgeSmoothing =
         edgesmoothing::Auto; // [<game>.video] or [video] edge_smoothing: the game's FXAA pass,
     // game (its own), light, off; auto (not chosen): light from resolution scale 2, game at 1. Only games with a known FXAA pass.
-    // [<game>.video] or [video] upscaler (off, fsr3) and fsr_quality (native, quality, balanced, performance,
-    // ultra_performance): the 3D scene upscaled by FSR 3 to the window's scale (gpu/upscale_mode.h); ARKEYAN_UPSCALER,
-    // ARKEYAN_FSR_QUALITY.
+    // [<game>.video] or [video] upscaler (off, fsr1, fsr3) and fsr_quality (native, quality, balanced, performance,
+    // ultra_performance): the 3D scene upscaled by FSR 3 or FSR 1 to the window's scale (gpu/upscale_mode.h);
+    // ARKEYAN_UPSCALER, ARKEYAN_FSR_QUALITY.
     upscalemode::Upscaler upscaler = upscalemode::Upscaler::Off;
     upscalemode::Quality fsrQuality = upscalemode::Quality::Quality;
     // [<game>.video] or [video] fsr_frame_generation (off, on): FSR 3's frame generation, one frame made between two real

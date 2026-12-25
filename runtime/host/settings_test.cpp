@@ -171,8 +171,8 @@ namespace
             &RuntimeSettings::debugScreen, 1u, 2u);
         CheckMember({ "video", "edge_smoothing", "game", "off", "bad", "auto, game, light or off", "--edge-smoothing" },
             &RuntimeSettings::edgeSmoothing, edgesmoothing::Game, edgesmoothing::Off);
-        CheckMember({ "video", "upscaler", "off", "fsr3", "bad", "off or fsr3", "", "ARKEYAN_UPSCALER" },
-            &RuntimeSettings::upscaler, upscalemode::Upscaler::Off, upscalemode::Upscaler::Fsr3);
+        CheckMember({ "video", "upscaler", "off", "fsr1", "bad", "off, fsr1 or fsr3", "", "ARKEYAN_UPSCALER" },
+            &RuntimeSettings::upscaler, upscalemode::Upscaler::Off, upscalemode::Upscaler::Fsr1);
         CheckMember({ "video", "fsr_quality", "native", "balanced", "bad",
                         "native, quality, balanced, performance or ultra_performance", "", "ARKEYAN_FSR_QUALITY" },
             &RuntimeSettings::fsrQuality, upscalemode::Quality::Native, upscalemode::Quality::Balanced);
@@ -384,7 +384,7 @@ namespace
         const auto fileInternal = Parse({ { "video", { { "upscaler", "metalfx" } } } }, {}, {});
         CHECK(fileInternal.ok && fileInternal.settings.upscaler == upscalemode::Upscaler::Off);
         CHECK(fileInternal.warnings ==
-              (std::vector<std::string>{ "launcher.ini: upscaler=metalfx is not off or fsr3; ignored" }));
+              (std::vector<std::string>{ "launcher.ini: upscaler=metalfx is not off, fsr1 or fsr3; ignored" }));
         const auto emptyCurrent = Parse({}, { { "SSA_SPEAKERS", "5.1" }, { "SKY_SPEAKERS", "" } }, {});
         CHECK(emptyCurrent.ok && emptyCurrent.settings.speakers == speakers::Auto);
         CHECK(emptyCurrent.warnings ==
