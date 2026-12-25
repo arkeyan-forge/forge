@@ -630,7 +630,13 @@ namespace
         static Spot last[4];
         static uint32_t known[4] = {};
         static double holdingSince[4] = {};
-        const double now = Now();
+        static Flight flights[4];
+        static double lastAt = 0, menuUntil = 0;
+        const double now = Now(), dt = now - lastAt;
+        lastAt = now;
+        // A menu (the Skylander screen) may stand the hero somewhere else: no tether until a moment after it closes.
+        if (juicemenu::MenuOpen())
+            menuUntil = now + 1;
         uint32_t heroes[4] = {};
         for (int p = 0; p < 2; p++)
         {
@@ -654,7 +660,7 @@ namespace
                 // +0x478 above 0: the game holds the hero (scenes, some flying states; its position setter refuses).
                 gameHolds = gameHolds || int32_t(W(heroes[p] + 0x478)) > 0;
             }
-        if (gameHolds)
+        if (gameHolds || now < menuUntil)
         {
             std::fill(std::begin(known), std::end(known), 0u);
             std::fill(std::begin(holdingSince), std::end(holdingSince), 0.0);
@@ -669,19 +675,38 @@ namespace
             PlaceHero(ctx, heroes[p], buffer, F(heroes[p] + 0x3C));
             at[p] = to;
         };
+        // Moved by the game or flying: neither held nor holding another back.
+        bool warped[4] = {}, steady[4] = {}, anyFlying = false;
+        for (int p = 0; p < 4; p++)
+        {
+            const bool seen = in[p] && known[p] == heroes[p];
+            warped[p] = seen && Warped(last[p], at[p], dt);
+            if (!seen || warped[p])
+                flights[p] = {};
+            const bool flying = seen && !warped[p] && Flying(flights[p], at[p].z, at[p].z - last[p].z, dt, now);
+            anyFlying = anyFlying || flying;
+            steady[p] = in[p] && !warped[p] && !flying;
+        }
+        const bool movedOne[2] = { warped[0], warped[1] };
         bool holding[4] = {};
         int heldOf[4] = { -1, -1, -1, -1 };
         for (int p = 0; p < 4; p++)
         {
-            if (!in[p])
+            if (!steady[p])
                 continue;
-            if (const int nearest = p >= 2 ? LostFrom(at, in, p) : -1; nearest >= 0)
+            if (const int to = p >= 2 ? FollowWarp(at, in, movedOne, last, p) : -1; to >= 0)
+            {
+                fprintf(stderr, "[players] Player %d follows Player %d, moved by the game (%.0f across)\n", p + 1,
+                    to + 1, Across(at[p], at[to]));
+                place(p, Beside(at[to], at[p]));
+            }
+            else if (const int nearest = p >= 2 && !anyFlying ? LostFrom(at, in, p) : -1; nearest >= 0)
             {
                 fprintf(stderr, "[players] Player %d lost (%.0f across, %.0f up from Player %d): put back\n", p + 1,
                     Across(at[p], at[nearest]), at[p].z - at[nearest].z, nearest + 1);
                 place(p, Beside(at[nearest], at[p]));
             }
-            else if (const int by = known[p] == heroes[p] ? HeldBy(at, in, p, last[p]) : -1; by >= 0)
+            else if (const int by = known[p] == heroes[p] ? HeldBy(at, steady, p, last[p]) : -1; by >= 0)
             {
                 place(p, { last[p].x, last[p].y, at[p].z });
                 holding[by] = true;

@@ -47,7 +47,12 @@ only, or tested with a call made by hand.
   keep the game's own tether between them. Player 3 or 4 is put back by the nearest player only when lost (past 750
   across or 1000 up or down from everyone: a fall, a lift that took the others; a flying Player 1 hovers some 400 up)
   [V], or when their controller sat idle 5 s while holding someone back [V] (2026-12-25: idle Player 3 brought to
-  Player 1 after 5 s). The game's own co-op tether also puts a far-off Player 3 back by Player 1 [V].
+  Player 1 after 5 s). The game's own co-op tether also puts a far-off Player 3 back by Player 1 [V]. A move the game
+  makes (a scene, a warp, a respawn) is never held, and Player 3 or 4 it leaves past 450 from Players 1 and 2 follows
+  [V] (2026-12-25: Players 1 and 2 moved 500 along the tutorial ship's deck by a test hook, Player 3 put by Player 1;
+  no scene reached by script). A jump is held as a walk [V] (2026-12-25: Player 1 jumping while walking off stopped
+  at 461); a hero carried well above a jump (a launch pad) is left alone until it lands [?] (no pad reached). The
+  tether waits while a menu is open, and a second after.
 - Story mode only: in Battle Mode and the other arena modes, the Swap Zones and the lock puzzles (the game mode's
   flags, `ModeTakesFour`), no one joins and Players 3 and 4 do not spawn; they come back in Story mode [?].
 - The Toy Box gives Players 3 and 4 their seats (the adapter's `LocalPlayers`: 4).
@@ -175,7 +180,13 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
 - **Tether.** The camera does not zoom out for Players 3 and 4, so the four are held together (`sfplayers::HeldBy`):
   each step, a hero whose own move took it past 450 across from another (a pair with Player 3 or 4) goes back to its
   last place; a hero that only moved closer is left. Not for 2 s after a spawn (the hero is still at the origin) nor
-  while the game holds any hero (+0x478 above 0: cutscenes, some flying states).
+  while the game holds any hero (+0x478 above 0: cutscenes, some flying states), nor while a menu is open
+  (`juicemenu::MenuOpen`) and a second after. The step runs 30 times a second; a walk covers at most some 15 units a
+  step, a jump rises some 135 at up to 800 a second. A step over 60 across at over 1500 a second is the game's move
+  (`sfplayers::Warped`): that hero is neither held nor holding, and Player 3 or 4 it took more than 60 farther away,
+  past 450 from Players 1 and 2, is put by it (`FollowWarp`). A hero more than 250 above where it last moved slowly
+  up or down flies (`Flying`: a launch pad, not a jump) until it stays level 0.25 s (4 s at most): it is neither held
+  nor holding, and no one is put back as lost meanwhile.
 
 ## Not done
 - **The camera** aims at all four but does not zoom out for Players 3 and 4; the tether keeps them close.

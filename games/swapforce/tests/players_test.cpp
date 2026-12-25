@@ -72,6 +72,38 @@ int main()
         now[2] = { 120, 200, 50 - LeashWarpHeight - 1 };
         now[1] = { 120, 260, 50 };
         Check(LostFrom(now, in, 2) == 0, "fell below everyone: lost");
+        Check(!Warped({ 0, 0, 0 }, { 15, 0, 0 }, 1.0 / 30) && !Warped({ 0, 0, 0 }, { 90, 0, 0 }, 0.2),
+            "a walk, a hitch: not the game's move");
+        Check(Warped({ 0, 0, 0 }, { 300, 0, 0 }, 1.0 / 30), "a warp");
+        Flight f;
+        const double step = 1.0 / 30;
+        Check(!Flying(f, 564, 0, step, 1.0) && !Flying(f, 572, 8, step, 1.03), "walking up a slope: not flying");
+        bool jumped = false;
+        float z = 572;
+        for (const float rise : { 23.f, 21.f, 17.f, 13.f, 10.f, 7.f, 4.f, 1.f, -3.f, -7.f, -11.f, -15.f, -18.f })
+            jumped = jumped || Flying(f, z += rise, rise, step, 1.1);
+        Check(!jumped, "a jump (some 135 up): not flying");
+        Flying(f, z, 0, step, 1.9); // landed
+        Check(!Flying(f, z + 120, 120, step, 2.0) && !Flying(f, z + 240, 120, step, 2.03) &&
+                  Flying(f, z + 360, 120, step, 2.07),
+            "a launch: flying once well above a jump");
+        Check(Flying(f, z + 100, -60, step, 2.5) && Flying(f, z, 0.2f, step, 3.0) && !Flying(f, z, 0.1f, step, 3.3),
+            "flying until landed a while");
+        Check(!Flying(f, z, 0, step, 4.0) && !Flying(f, z + 120, 120, step, 4.03) &&
+                  Flying(f, z + 300, 180, step, 4.07) && !Flying(f, z + 300, 0, step, 4.07 + FlightFor),
+            "flying ends at last");
+        const Spot moved[4] = { { 5000, 200, 50 }, { 5000, 260, 50 }, { 300, 200, 50 }, { 5100, 200, 50 } };
+        const bool four[4] = { true, true, true, true }, p1Warped[2] = { true, false }, none[2] = {};
+        const Spot before[4] = { { 200, 200, 50 }, { 5000, 260, 50 }, {}, {} };
+        Check(FollowWarp(moved, four, p1Warped, before, 2) == 0, "Player 3 left behind by a scene: follows Player 1");
+        Check(FollowWarp(moved, four, p1Warped, before, 3) == -1, "Player 4 near them: stays");
+        Check(FollowWarp(moved, four, none, before, 2) == -1, "no warp: no follow");
+        const Spot oneLeft[4] = { { 5000, 200, 50 }, { 320, 200, 50 }, { 300, 200, 50 }, {} };
+        Check(FollowWarp(oneLeft, four, p1Warped, before, 2) == -1, "Player 2 still by Player 3: stays");
+        const Spot nudged[4] = { { 300 + LeashStop + 20, 200, 50 }, { 300 + LeashStop + 30, 260, 50 }, { 300, 200, 50 },
+            {} };
+        const Spot heldAt[4] = { { 300 + LeashStop - 10, 200, 50 }, {}, {}, {} };
+        Check(FollowWarp(nudged, four, p1Warped, heldAt, 2) == -1, "a small move by the game past the stop: stays");
         const Spot at = Beside(p1, { 100 + LeashWarp + 100, 200, 50 });
         Check(std::fabs(at.x - (100 + LeashLanding)) < 0.01f && at.y == 200 && at.z > p1.z, "put beside, above");
     }

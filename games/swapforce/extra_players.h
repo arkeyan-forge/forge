@@ -181,6 +181,64 @@ namespace sfplayers
         return nearest;
     }
 
+    // The tether's step runs 30 times a second: a walk covers at most some 15 units (450 a second), a jump rises at
+    // most some 800 a second. A step farther and faster than WarpStep and WarpSpeed is the game's move (a scene, a warp,
+    // a respawn): it is not held, and Players 3 and 4 left behind follow. Since a hitch of a few frames lets a walk cover
+    // 60, both are needed.
+    constexpr float WarpStep = 60, WarpSpeed = 1500;
+    inline bool Warped(Spot from, Spot to, double dt)
+    {
+        const float d = Across(from, to);
+        return d > WarpStep && dt > 0 && d / dt > WarpSpeed;
+    }
+
+    // A hero carried higher than LaunchHeight above where it last moved slowly up or down (a jump rises some 135, a
+    // walk up a slope less than SteadyRise a second) flies (a launch pad) until it stays level LevelFor (or FlightFor at
+    // most): no one is held by or put next to a flying hero, or a pad's flight was stopped mid-air.
+    constexpr float LaunchHeight = 250, SteadyRise = 300, LevelStep = 1;
+    constexpr double LevelFor = 0.25, FlightFor = 4;
+    struct Flight
+    {
+        float ground = 0;
+        double since = 0, levelSince = 0;
+    };
+    inline bool Flying(Flight& f, float z, float rise, double dt, double now)
+    {
+        if (f.since == 0)
+        {
+            if (dt > 0 && std::fabs(rise) / dt < SteadyRise)
+                f.ground = z;
+            else if (z - f.ground > LaunchHeight)
+                f.since = now;
+            return f.since != 0;
+        }
+        if (std::fabs(rise) >= LevelStep)
+            f.levelSince = 0;
+        else if (f.levelSince == 0)
+            f.levelSince = now;
+        if ((f.levelSince != 0 && now - f.levelSince >= LevelFor) || now - f.since >= FlightFor)
+            f = { z, 0, 0 };
+        return f.since != 0;
+    }
+
+    // The one of Players 1 and 2 moved by the game (`warped`, from `before`) that took it more than WarpStep farther
+    // from Player 3 or 4 (p), past LeashStop, with no other of them within LeashStop: p follows it. -1: p stays.
+    inline int FollowWarp(
+        const Spot (&now)[4], const bool (&in)[4], const bool (&warped)[2], const Spot (&before)[4], int p)
+    {
+        int to = -1;
+        for (int q = 0; q < 2; q++)
+        {
+            if (!in[q])
+                continue;
+            if (Across(now[p], now[q]) <= LeashStop)
+                return -1;
+            if (warped[q] && to < 0 && Across(now[p], now[q]) > Across(now[p], before[q]) + WarpStep)
+                to = q;
+        }
+        return to;
+    }
+
     // Where a hero put back goes: LeashLanding from `anchor`, on its side, a little above.
     inline Spot Beside(Spot anchor, Spot from)
     {
