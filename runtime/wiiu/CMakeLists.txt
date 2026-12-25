@@ -11,8 +11,10 @@ endif()
 target_include_directories(ArkeyanWiiuGuest SYSTEM INTERFACE ${CMAKE_SOURCE_DIR}/thirdparty/XenonRecomp/thirdparty/simde
     ${CMAKE_SOURCE_DIR}/thirdparty/XenonRecomp/XenonUtils)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
-    # XenonUtils' byteswap.h before the C library's header with the same name (runtime/CMakeLists.txt).
-    target_compile_options(ArkeyanWiiuGuest INTERFACE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
+    # XenonUtils' byteswap.h before the C library's header with the same name (runtime/CMakeLists.txt), alone: its folder
+    # has another ppc_context.h.
+    configure_file(${ARKEYAN_XENON_UTILS}/byteswap.h ${CMAKE_CURRENT_BINARY_DIR}/include/byteswap.h COPYONLY)
+    target_compile_options(ArkeyanWiiuGuest INTERFACE "SHELL:-iquote ${CMAKE_CURRENT_BINARY_DIR}/include")
 endif()
 
 foreach(area loader coreinit system surface latte gx2 snd input)
