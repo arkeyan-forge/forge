@@ -4,6 +4,8 @@
 #include "disc/ctr.h"
 #include "host.h"
 #include "kernel.h"
+#include "launch.h"
+#include "host/collection/datadir.h"
 #include "platform/platform.h"
 #include "services.h"
 #include "window.h"
@@ -54,13 +56,6 @@ namespace
     }
 #endif
 
-    std::string SaveFolder(const disc::CtrTitle& title)
-    {
-        const char* root = getenv("ARKEYAN_SAVE_DIR");
-        char id[17];
-        snprintf(id, sizeof(id), "%016llx", static_cast<unsigned long long>(title.ProgramId()));
-        return std::string(root != nullptr && *root ? root : ".") + "/3ds/" + id;
-    }
 }
 
 extern "C" void ArmSystemCall(ArmContext& ctx, uint32_t number) { g_kernel->Call(ctx, number); }
@@ -81,15 +76,16 @@ extern "C" void ArmTrap(ArmContext& ctx, uint32_t address)
 
 int main(int argc, char** argv)
 {
-    if (argc != 2)
+    if (argc > 2)
     {
-        fprintf(stderr, "usage: ArkeyanCtrRuntime <decrypted .3ds, .cci, .cia or .cxi>\n");
+        fprintf(stderr, "usage: ArkeyanCtrRuntime [decrypted .3ds, .cci, .cia or .cxi]\n");
         return 1;
     }
     static disc::CtrTitle title;
     std::string error;
     std::vector<uint8_t> code;
-    if (!title.Open(argv[1], error) || !title.Code(code, error))
+    const auto input = ctr::ResolveGamePath(argc, argv, datadir::ProgramFolder());
+    if (!title.Open(datadir::Text(input).c_str(), error) || !title.Code(code, error))
         Stop(1, "the game's file: " + error);
     const disc::CtrTitle::Program& program = title.Info();
     if (program.text.address != g_armLayout.imageBase || program.text.size != g_armLayout.codeSize ||
@@ -111,14 +107,15 @@ int main(int argc, char** argv)
     PlatformProtectNoAccess(g_base, 0x10000);
     g_armCodeBase = g_armLayout.codeBase;
     g_armCodeSize = g_armLayout.codeSize;
-    g_table.assign(g_armCodeSize / 4, ArmBadCall);
+    g_table.assign(g_armCodeSize / 2, ArmBadCall);
     for (const ArmFuncMapping* f = g_armFunctions; f->host != nullptr; f++)
-        g_table[(f->guest - g_armCodeBase) / 4] = f->host;
+        g_table[((f->guest & ~1u) - g_armCodeBase) / 2] = f->host;
     g_armFuncTable = g_table.data();
 
     static ctr::Host host;
     host.title = &title;
-    host.saveFolder = SaveFolder(title);
+    host.saveFolder = datadir::Text(ctr::ResolveSavePath(ARKEYAN_GAME_ID, title.ProgramId()));
+    ctr::UseKernelRelease(program.kernelRelease);
     static ctr::Kernel kernel(g_base);
     static ctr::Services services(kernel, host);
     g_kernel = &kernel;

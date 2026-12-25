@@ -1,0 +1,7 @@
+id=swapforce3ds
+version=0.0.1
+name=Skylanders Swap Force (3DS)
+runtime=Skylanders Swap Force (3DS)
+platform=3ds
+ctr_products=CTR-P-BSFP
+code_sha256=3d31eddc755ab151276d4b5ab2dee0d99e4011ebeb969b967a19986ad69e5bdd

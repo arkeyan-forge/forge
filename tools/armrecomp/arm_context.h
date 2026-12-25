@@ -43,6 +43,11 @@ struct ArmContext
     uint64_t exclusiveValue; // ... and what it read
     uint32_t
         flags; // N, Z, C and V in bits 3-0, handed on by a jump: its target may be translated as a function of its own
+    uint32_t preempt; // set by a console's kernel from another thread: a higher priority one waits for the core
+    // A console's calls: the return address each host frame waits for, innermost last, and the one a return past
+    // several frames goes to (0: none).
+    uint32_t depth, unwind;
+    uint32_t returns[64];
 };
 
 using ArmFunc = void(ArmContext& __restrict ctx, uint8_t* base);
@@ -88,7 +93,7 @@ extern const ArmImport g_armImports[]; // ends with a null name
 extern const uint32_t g_armInitializers[]; // ends with 0
 extern const ArmExport g_armExports[]; // the C functions and data; ends with a null name
 
-// The host's side. A slot of the table holds the host function of each 4 bytes from g_armCodeBase on, or ArmBadCall.
+// The host's side. A slot of the table holds the host function of each 2 bytes from g_armCodeBase on, or ArmBadCall.
 extern ArmFunc** g_armFuncTable;
 extern uint32_t g_armCodeBase, g_armCodeSize; // g_armLayout's, or wider: a host adds its own functions
 extern "C" void ArmBadCall(ArmContext& __restrict ctx, uint8_t* base); // the target is in ctx.r[15]
@@ -98,6 +103,9 @@ extern "C" jmp_buf* ArmSetjmpBuffer(ArmContext& ctx, uint32_t guest);
 extern "C" [[noreturn]] void ArmTrap(ArmContext& ctx, uint32_t address); // an instruction the game never means to reach
 // svc #number on a console's program (Image::systemCalls): the host's kernel reads and writes the registers in ctx.
 extern "C" void ArmSystemCall(ArmContext& ctx, uint32_t number);
+// What a loop of a console's program checks at each turn: the kernel preempts a thread that makes no system call by
+// asking it to yield (ArmSystemCall with this number, past svc's 24 bits).
+constexpr uint32_t ArmYield = 0x1000000;
 // A function whose code a runtime resumes into: runs `body`, and keeps its place for ArmResume while it runs.
 extern "C" void ArmResumable(ArmContext& ctx, uint8_t* base, ArmFunc* body, uint32_t begin, uint32_t end);
 // ctx restored whole, sp and pc with it: back to the innermost ArmResumable that holds `target` and whose frame is
@@ -178,24 +186,100 @@ namespace arm
     inline uint32_t Clz(uint32_t value) { return uint32_t(std::countl_zero(value)); }
     inline uint32_t Rbit(uint32_t value) { return __builtin_bitreverse32(value); }
     inline uint32_t Rev16(uint32_t value) { return std::rotr(__builtin_bswap32(value), 16); }
-    inline uint32_t Uqsub8(uint32_t a, uint32_t b) // each byte's difference, 0 below 0
+    // The parallel adds and subtracts ([ARM] A5.4.1). kind: 1 signed, 2 saturating, 3 halving, 5 to 7 the same
+    // unsigned; lanes: 0 add16, 1 asx, 2 sax, 3 sub16, 4 add8, 7 sub8. Only kinds 1 and 5 set the GE bits.
+    inline uint32_t Parallel(uint32_t kind, uint32_t lanes, uint32_t a, uint32_t b, uint32_t& ge)
     {
-        uint32_t out = 0;
-        for (int shift = 0; shift < 32; shift += 8)
+        const bool isUnsigned = kind >= 4;
+        const int width = lanes >= 4 ? 8 : 16, count = 32 / width;
+        const int64_t mask = (int64_t(1) << width) - 1, top = int64_t(1) << (width - 1);
+        uint32_t out = 0, flags = 0;
+        for (int i = 0; i < count; i++)
         {
-            const uint32_t x = a >> shift & 0xFF, y = b >> shift & 0xFF;
-            out |= (x > y ? x - y : 0) << shift;
+            // asx and sax pair each half of a with the other half of b, subtracting in one, adding in the other.
+            const int j = lanes == 1 || lanes == 2 ? 1 - i : i;
+            const bool subtract = lanes == 3 || lanes == 7 || (lanes == 1 && i == 0) || (lanes == 2 && i == 1);
+            int64_t x = a >> (i * width) & mask, y = b >> (j * width) & mask;
+            if (!isUnsigned)
+            {
+                x = (x ^ top) - top;
+                y = (y ^ top) - top;
+            }
+            const int64_t sum = subtract ? x - y : x + y;
+            int64_t value = sum;
+            if ((kind & 3) == 2)
+                value = std::clamp<int64_t>(sum, isUnsigned ? 0 : -top, isUnsigned ? mask : top - 1);
+            else if ((kind & 3) == 3)
+                value = sum >> 1;
+            out |= uint32_t(value & mask) << (i * width);
+            const bool set = isUnsigned && !subtract ? sum > mask : sum >= 0;
+            if (set)
+                flags |= (width == 8 ? 1u : 3u) << (i * (width / 8));
         }
+        if ((kind & 3) == 1)
+            ge = flags;
         return out;
     }
+    inline uint32_t Select(uint32_t a, uint32_t b, uint32_t ge) // sel: each byte from a where its GE bit is set
+    {
+        uint32_t out = 0;
+        for (int i = 0; i < 4; i++)
+            out |= ((ge >> i & 1) != 0 ? a : b) & 0xFFu << (i * 8);
+        return out;
+    }
+    // sxtb16, uxtb16: bytes 0 and 2 widened to halves, added half by half to rn in the adding forms.
+    inline uint32_t Bytes16(uint32_t value, bool isSigned)
+    {
+        if (!isSigned)
+            return value & 0x00FF00FFu;
+        return uint32_t(uint16_t(int8_t(value))) | uint32_t(uint16_t(int8_t(value >> 16))) << 16;
+    }
+    inline uint32_t Add16(uint32_t a, uint32_t b) { return ((a + b) & 0xFFFFu) | ((a >> 16) + (b >> 16)) << 16; }
 
     // Exclusive accesses: the store is a compare-and-swap with what the load read. It also succeeds when another thread
     // wrote the same value back, which the guest's monitor would refuse; code that retries a value is correct either way.
     inline void Fence() { std::atomic_thread_fence(std::memory_order_seq_cst); }
+
+    // Around a console's call: its return address, lr, kept while the callee runs. After it, false when a return
+    // past this frame goes on to an outer one: this frame returns at once.
+    inline void PushReturn(ArmContext& ctx)
+    {
+        if (ctx.depth < 64)
+            ctx.returns[ctx.depth] = ctx.r[14];
+        ctx.depth++;
+    }
+    inline bool PopReturn(ArmContext& ctx)
+    {
+        const uint32_t depth = --ctx.depth;
+        if (__builtin_expect(ctx.unwind == 0, 1))
+            return true;
+        if (depth >= 64 || ctx.returns[depth] != ctx.unwind)
+            return false;
+        ctx.unwind = 0;
+        return true;
+    }
+    // A loaded pc: true when it is a waiting frame's return address. Hand-written code pops its caller's caller's
+    // (Racing's video decoder): the frames between are left, as the hardware's stack is.
+    inline bool ReturnsTo(ArmContext& ctx, uint32_t address)
+    {
+        if (ctx.depth == 0 || ctx.depth > 64)
+            return false;
+        if (ctx.returns[ctx.depth - 1] == address)
+            return true;
+        for (uint32_t i = ctx.depth - 1; i-- > 0;)
+            if (ctx.returns[i] == address)
+            {
+                ctx.unwind = address;
+                return true;
+            }
+        return false;
+    }
+    // Exclusives acquire and release: a console's locks are ldrex and strex with no barrier (the 3DS SDK's), and the
+    // host's weaker ordering would move the plain accesses they guard out of them.
     template <typename T>
     inline T LoadExclusive(ArmContext& ctx, uint8_t* base, uint32_t address)
     {
-        const T value = __atomic_load_n(reinterpret_cast<T*>(base + address), __ATOMIC_RELAXED);
+        const T value = __atomic_load_n(reinterpret_cast<T*>(base + address), __ATOMIC_ACQUIRE);
         ctx.exclusiveAddress = address;
         ctx.exclusiveValue = value;
         return value;
@@ -207,7 +291,7 @@ namespace arm
         const bool open = ctx.exclusiveAddress == address;
         ctx.exclusiveAddress = 1;
         return open && __atomic_compare_exchange_n(reinterpret_cast<T*>(base + address), &expected, value, false,
-                           __ATOMIC_RELAXED, __ATOMIC_RELAXED)
+                           __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)
                    ? 0
                    : 1;
     }
@@ -215,7 +299,7 @@ namespace arm
     template <typename T>
     inline uint32_t Swap(uint8_t* base, uint32_t address, uint32_t value)
     {
-        return __atomic_exchange_n(reinterpret_cast<T*>(base + address), T(value), __ATOMIC_RELAXED);
+        return __atomic_exchange_n(reinterpret_cast<T*>(base + address), T(value), __ATOMIC_ACQ_REL);
     }
 
     // ---- VFP
@@ -315,7 +399,7 @@ namespace arm
     inline ArmFunc* Target(ArmContext& ctx, uint32_t target)
     {
         ctx.r[15] = target;
-        const uint32_t offset = target - g_armCodeBase;
-        return offset < g_armCodeSize && (target & 3) == 0 ? g_armFuncTable[offset >> 2] : ArmBadCall;
+        const uint32_t offset = (target & ~1u) - g_armCodeBase;
+        return offset < g_armCodeSize ? g_armFuncTable[offset >> 1] : ArmBadCall;
     }
 }

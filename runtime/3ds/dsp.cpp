@@ -1,9 +1,12 @@
 // dsp::DSP, the sound processor's service: the firmware the program loads, its pipes, its interrupts. The firmware
-// is not run: the host answers as it would, an audio frame every 160 samples. The mixing is not done yet (silence).
+// is not run: the host answers as it would, mixing an audio frame of 160 samples (dsp_mixer.h) and playing it.
+#include "dsp_mixer.h"
 #include "host.h"
 #include "ipc.h"
 #include "services.h"
+#include <algorithm>
 #include <chrono>
+#include <SDL3/SDL.h>
 #include <deque>
 #include <thread>
 
@@ -16,12 +19,24 @@ namespace ctr
         // sources' configurations, statuses and buffers, the mixer, the output, the compressor, the debug words.
         constexpr uint16_t Structures[] = { 0xBFFF, 0x9E92, 0x8680, 0xA792, 0x9430, 0x8400, 0x8540, 0x9492, 0x8710,
             0x8410, 0xA912, 0xAA12, 0xAAD2, 0xAC52, 0xAC5C };
-        constexpr std::chrono::nanoseconds Frame(160'000'000'000 / 32728498); // 160 samples at 32,728.498 Hz
+        constexpr std::chrono::nanoseconds Frame(160'000'000'000'000 / 32728498); // 160 samples at 32,728.498 Hz
+        static_assert(Frame > std::chrono::microseconds(4800) && Frame < std::chrono::microseconds(4950));
 
         class Dsp : public StubService
         {
         public:
-            explicit Dsp(Kernel& kernel) : StubService("dsp::DSP"), m_kernel(kernel) {}
+            explicit Dsp(Kernel& kernel)
+                : StubService("dsp::DSP"),
+                  m_kernel(kernel),
+                  m_mixer(
+                      kernel.Base() + DspBase + 0x40000, [&kernel](uint32_t physical, size_t size) -> const uint8_t* {
+                          const uint32_t address = VirtualOf(physical);
+                          if (address == 0 || size == 0 ||
+                              VirtualOf(uint32_t(physical + size - 1)) != address + size - 1)
+                              return nullptr;
+                          return kernel.Base() + address;
+                      })
+            {}
 
             void Request(Kernel& kernel, Ipc& ipc) override
             {
@@ -44,7 +59,8 @@ namespace ctr
                     ipc.Reply(Success, { Address(ipc.Word(1)) });
                     break;
                 case 0x000D: // WriteProcessPipe(channel, size, buffer)
-                    Write(ipc.Word(1), ipc.Word(2) >= 4 ? arm::Load<uint32_t>(ipc.Base(), ipc.Word(4)) : 0);
+                    // The state is a halfword: some programs write it from a 4-byte buffer whose top half is stale.
+                    Write(ipc.Word(1), ipc.Word(2) >= 2 ? arm::Load<uint16_t>(ipc.Base(), ipc.Word(4)) : 0);
                     ipc.Reply(Success);
                     break;
                 case 0x0010: // ReadPipeIfPossible(channel, peer, size) -> size read; static buffer 0
@@ -88,8 +104,10 @@ namespace ctr
             std::deque<uint8_t> m_pipes[8];
             std::map<uint32_t, std::shared_ptr<Event>> m_interrupts; // interrupt << 8 | channel -> event
             std::shared_ptr<Event> m_semaphore;
-            bool m_running = false;
-            uint16_t m_frame = 0;
+            bool m_running = false, m_started = false;
+            dsp::Mixer m_mixer;
+            SDL_AudioStream* m_stream = nullptr;
+            std::jthread m_frames; // last: stopped and joined before the rest goes
 
             static uint32_t Address(uint32_t word) { return DspBase + 0x40000 + (word << 1); }
 
@@ -113,10 +131,11 @@ namespace ctr
                             put(address);
                     }
                     Interrupt();
-                    if (!m_running)
+                    m_running = true;
+                    if (!m_started) // one thread for good: a sleep then a wake must not start a second
                     {
-                        m_running = true;
-                        std::thread([this] { Frames(); }).detach();
+                        m_started = true;
+                        m_frames = std::jthread([this](std::stop_token stop) { Frames(stop); });
                     }
                 }
                 else
@@ -129,25 +148,35 @@ namespace ctr
                     m_kernel.Signal(*it->second);
             }
 
-            void Frames()
+            void Frames(std::stop_token stop)
             {
-                auto next = std::chrono::steady_clock::now();
-                for (;;)
+                if (!m_stream && SDL_InitSubSystem(SDL_INIT_AUDIO))
                 {
-                    next += Frame;
+                    const SDL_AudioSpec spec{ SDL_AUDIO_S16, 2, 32728 };
+                    m_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+                    if (m_stream)
+                        SDL_ResumeAudioStreamDevice(m_stream);
+                }
+                int16_t samples[320];
+                auto next = std::chrono::steady_clock::now();
+                while (!stop.stop_requested())
+                {
+                    // Late (the host busy, the kernel's lock held): the frames missed are gone, as on the console. A
+                    // burst of interrupts would keep the program's sound thread on the core.
+                    next = std::max(next + Frame, std::chrono::steady_clock::now());
                     std::this_thread::sleep_until(next);
                     std::shared_ptr<Event> event;
                     {
                         std::lock_guard lock(m_lock); // not held while signalling: a request holds the kernel's
                         if (!m_running)
-                            return;
+                            continue;
                         if (auto it = m_interrupts.find(2 << 8 | AudioPipe); it != m_interrupts.end())
                             event = it->second;
                     }
-                    // The firmware works in the two copies of its structures in turn, and counts its frames in the
-                    // first word of the copy it is done with: the program reads the newer one.
-                    m_frame++;
-                    arm::Store<uint16_t>(m_kernel.Base(), Address(Structures[0] + (m_frame & 1) * 0x10000), m_frame);
+                    m_mixer.Frame(samples);
+                    // Past a quarter second queued (a slow frame on the game's side), drop instead of lagging.
+                    if (m_stream && SDL_GetAudioStreamQueued(m_stream) < 32728)
+                        SDL_PutAudioStreamData(m_stream, samples, sizeof(samples));
                     if (event)
                         m_kernel.Signal(*event);
                 }

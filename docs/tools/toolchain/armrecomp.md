@@ -58,11 +58,16 @@ is the program as Horizon lays it out: text, read-only data and data from the he
 symbols, imports or relocations: the entry is the text's start, the read-only data and the data are constants for the
 translation (up to the data's start), and starts are found as for a library, plus the static constructors and two
 guesses. The constructors' table ends the text: words that each hold a constructor's distance from the word itself,
-backwards, which the start-up code walks (`add lr, pc, #4; add r0, r0, r4; mov pc, r0`, a call). The guesses:
+backwards, which the start-up code walks (`add lr, pc, #4; add r0, r0, r4; mov pc, r0`, a call). SuperChargers Racing's is at the
+read-only data's end instead (four entries at least), some of them Thumb functions (odd). The guesses:
 - each word of the read-only data and the data that holds an aligned address in the text (vtables, callbacks), kept
   when the code from there reads as code;
 - each constant the code loads from pc that is such an address (the GOT's place is 0);
-- each address an `add` or `sub rX, pc, #n` makes outside the function (the this-adjusting thunks of C++).
+- each address an `add` or `sub rX, pc, #n` makes outside the function (the this-adjusting thunks of C++), with the
+  `add rX, rX, #n` right after it when there is one (an address too far for one immediate);
+- each function address a slot holds whose address the code loads from pc (`ldr r1, =slot; ldr r1, [r1]; blx r1`);
+- in a console's program, each address an `add lr, pc, #n` sets, inside the function too: hand-written code sets lr
+  itself before a plain branch (`add lr, pc, #4; beq decode`), and the code there runs when that lr is returned to.
 A guess that is a label inside a function cuts it in two, with the same result.
 
 The ARM compiler's code has three more shapes the translation follows:
@@ -71,11 +76,38 @@ The ARM compiler's code has three more shapes the translation follows:
   callbacks so);
 - a switch through `ldr pc, [pc, rX, lsl #2]` whose bound check is up to 16 instructions before it;
 - a call to a helper that opens with `ldr rX, [lr], #4` reads the word after the call and returns past it (its
-  floating-point exceptions): the caller goes on 8 bytes after the call.
+  floating-point exceptions): the caller goes on 8 bytes after the call;
+- a word after a call that a `ldr rX, [pc, #n]` of the function loads, up to 4 KiB before it, is its constant pool,
+  not code: the call is taken as never returning there (Giants' allocation failure calls a handler that returns, and
+  its pool follows).
 
 `svc #n` calls `ArmSystemCall(ctx, n)`, which the host defines: every register goes out to the context before and comes
 back after, so the kernel reads its arguments and writes its results there. `mrs` gives the flags and user mode
 (`0x10`); `msr` writes the flags (its other fields do nothing in user mode, nor does `cps`).
+
+## Thumb
+ARMv6K Thumb (Thumb-1 and the BL/BLX pairs) is translated with the ARM code. A function is Thumb when an ARM
+`blx #imm`, a Thumb `bl`, an odd pointer or an odd symbol reaches it; a Thumb `blx` goes back to ARM. Names and the
+mapping use the even address; `arm::Target` drops bit 0 and the function table has a slot per halfword. A Thumb call
+puts its return address with bit 0 set in lr.
+- Flow: two-byte steps, four for a BL/BLX pair; `bx lr` and `pop {..., pc}` return; `bx rX` and `mov pc, rX` return
+  when rX holds the function's own lr (`pop {r3}; bx r3`), else jump; the literal pool after a branch or a return is
+  not read. Thumb `svc` goes to `ArmSystemCall` as ARM's does.
+- Writer: each data and load or store instruction is re-encoded as its ARM word and written by the ARM paths, pc read
+  as pc+4 (aligned to 4 for `ldr` literal and `add rd, pc, #`); low-register data operations set the flags, high-register
+  `add` and `mov` do not.
+- Thumb is known from a call (`blx #imm`, `bl`), an odd constructor, or an ARM veneer (`add r12, pc, #1; bx r12`); an
+  odd address `add rX, pc` makes for anything else is data (a string). A bare odd constant of a program without
+  relocations (a 3DS one) is tried last, once the code calls lead to is known, and only in a program known to hold
+  Thumb, when it reaches a return (`bx lr`, `pop {..., pc}`, a tail branch to a known Thumb function) and neither runs into nor leaves to the ARM code found.
+- An Android library's Thumb function is translated when its symbol's code decodes as ARMv6K Thumb; a Thumb-2 one is
+  left out as before (a call to it finds no function, unless the host replaces it).
+- Not done: `setend` (little-endian only), computed Thumb jumps (switch tables), Thumb-2.
+
+`sample_thumb.s` (in `sample_thumb.inc`, the object's bytes after a `// clang-format off` line; rebuild with
+`clang -target armv6k-none-eabi -c sample_thumb.s`) is translated and run with the other sample libraries: calls both
+ways, an odd pointer, lr, flags, a loop, literals, loads and stores, a frame. Decoder checks cover branch offsets and
+malformed call pairs.
 
 ## The generated code
 - A guest function is `sub_XXXXXXXX`, a weak wrapper around `__imp__sub_XXXXXXXX`: a hook is a strong definition of the
@@ -83,7 +115,9 @@ back after, so the kernel reads its arguments and writes its results there. `mrs
 - r0-r14, the flags and the VFP/NEON bank are locals of the C++ function, read from `ArmContext` at its start. A call
   writes r0-r12, lr and sp to the context and reads r0-r3 back; r4-r11 and d8-d15 are the callee's to preserve, so they
   stay in locals. A hook that changes r4-r11 therefore has no effect on the caller. A return writes r0-r11 too: at each
-  call and return the context holds the registers, where a garbage collector reads a stopped thread's. A function that
+  call and return the context holds the registers, where a garbage collector reads a stopped thread's. In a console's
+  program (`--3ds`) every register r0-r12 comes back after a call and r12 goes out at a return, as on the hardware:
+  SuperChargers Racing's hand-written video decoder keeps its bit reader's state in r1-r3 and r12 across its calls. A function that
   calls keeps its sp in a local even when it never names it (a part of a function cut in two): the callee leaves its
   own sp in the context. The VFP/NEON bank goes out and comes back at every call and return too: a library built for
   soft-float (`EF_ARM_ABI_FLOAT_HARD` is refused) still hands floats over in s0-s3 between its own functions (Unity 4
@@ -96,7 +130,15 @@ back after, so the kernel reads its arguments and writes its results there. `mrs
   forms) are not called but compared in place, as `vcmp` sets them.
 - A loaded pc (`pop {..., pc}`, `ldr pc, [sp], #4`) is a return when it is the lr the function came with. Another
   function's start is a jump there: Mono's interface thunk pops the method it found. Any other value (a return address
-  of a function cut in two) is still a return.
+  of a function cut in two) is still a return. In a console's program each call keeps its return address in the context
+  (`arm::PushReturn`, 64 deep), and a loaded pc is first checked against them: the innermost is a return, an outer one
+  leaves every frame between (`ctx.unwind`, checked by `arm::PopReturn` after each call). SuperChargers Racing's video
+  decoder calls its block routines with lr set to the next block's code, and a routine that ends the macroblock pops
+  the return address its caller's caller pushed, as hand-written code may: the hardware's stack just drops the frames.
+  A loaded pc no frame waits for is a jump there, even when it is the lr the function came with: that lr was set by
+  hand before a branch, not by a call.
+- A backward branch in a console's program checks `ctx.preempt` and calls `ArmSystemCall(ctx, ArmYield)` when it is
+  set: the host kernel's chance to give the core to a thread of better priority.
 - A call into the middle of the caller's own sized symbol is a subroutine that shares its frame (a C# `finally` block,
   which reads the caller's r11): every register goes there and back. Such a subroutine returns through the register it
   kept lr in; a jump through a register that finds no function is then its return.
@@ -129,7 +171,10 @@ gets it marked as data too, so what a function's symbol spans stays code. Mono's
 
 A computed jump is `add<cond> pc, pc, rX, lsl #2`, or `ldr<cond> pc, [pc, rX, lsl #2]` with the cases' addresses in
 the words after the default's branch (the ARM compiler), with the case count from the compare before it (`ls`: up to
-the compared value, `lo`: below it). Mono's switch loads
+the compared value, `lo`: below it), or `add<cond> pc, rA, rB` with one register made from pc (`sub rA, pc, #n`) and
+the other loaded from the words there (`ldr rB, [rA, rI, lsl #2]`, or `[rA, rI]` with a byte index), each the distance of a case (hand-written ARM in a
+video decoder): the cases are read up to the first word that is no such distance, at most 64; with lr set before it
+is a call, else a switch by the case's address. Mono's switch loads
 the table's address from the GOT, then the case's address from it, and jumps with `mov pc`: the table is filled when
 the module is loaded, so any instruction of the method's symbol may be a case, and each is a label (not a constant
 that an `ldr` or `vldr` from pc reads). A jump to a register or to a loaded address (`bx`, `mov pc`, `ldr pc`) right
@@ -150,12 +195,10 @@ An undefined instruction (`udf`, and `0xE6000010`, which Mono writes for a break
 after one still runs when its condition fails.
 
 ## Limits
-- ARM state only. Exported Thumb functions are left out: a call to one finds no function (Unity 4's `libunity.so` has
-  142, Qualcomm's texture converter `Qonvert`), unless the host replaces it (`ReplaceFunction`). The unwind table lists the local ones without their state: those that open with what would be a conditional
-  ARM instruction are not taken for functions.
 - An Android library's `svc` is `cacheflush` alone, which does nothing here; another system call is a trap.
-- ARMv6's parallel additions and subtractions: `uqsub8` alone. The Q and GE flags are not kept (`mrs` reads them as 0).
-- A 3DS program's Thumb functions are left out, as an Android library's: a call to one finds no function.
+- ARMv6's parallel additions and subtractions (every form, with `sel`, `sxtb16`, `uxtb16` and their adds): the GE
+  bits live in the function, so a `sel` in another function than its `uadd8` reads 0; the Q flag is not kept (`mrs`
+  reads them as 0). `usad8` and `usada8` are missing.
 - NEON and VFP: the forms compilers emit for this kind of game, and the ones Unity 4's engine has by hand. Missing: the
   doubling and polynomial ones, the saturating left shifts, and the register shifts that round or saturate. Another form
   is reported with its address and its word.
@@ -164,13 +207,15 @@ after one still runs when its condition fails.
 - FPSCR's rounding mode and flush-to-zero are kept but not applied, and NEON's own flush of denormals to zero is not
   reproduced.
 - `ldrex`/`strex` compare the value, not the reservation: a value changed and put back between the two goes unseen.
+  `ldrex` acquires and `strex` (and `swp`) acquire and release: the 3DS SDK's locks have no barrier, and with relaxed
+  ordering the host lost what they guarded between two cores (Racing's allocator lists, at its first race).
 
 ## The test
 `ArkeyanArmRecompTest` (clang, native builds) runs six things, all invented:
 1. **Samples** (`arm_samples.inc`): an instruction or a short sequence, translated at build time, run from four starting
    states (edge values, infinities and NaN included); the checksum of every register, the flags and the memory must be
    the one recorded on an ARM processor.
-2. **Three small libraries** (`sample_library.s`, `sample_library_2.s` and `sample_library_3.s`, built in the `.inc`
+2. **Small libraries** (`sample_library.s`, `sample_library_2.s` and `sample_library_3.s` and `sample_thumb.s`, built in the `.inc`
    files): relocations,
    imports, a switch, recursion, tail calls, pointers made from the GOT, `setjmp`, calls that never return, d8 across a
    call, then one library's calls, pointers and weak symbols into the other, and a local Thumb function; the third keeps its static symbols: code written as bytes, a
@@ -199,15 +244,15 @@ arm-linux-gnueabi-ld -shared -z max-page-size=4096 -z noexecstack --hash-style=s
 format `sample_runner.cpp` reads), to compare any number of instructions with a processor.
 
 ## Measures
-The five 3DS games' programs (Europe, 2026-12-24), translated with `--3ds`:
+The five 3DS games' programs (Europe, 2026-12-25), translated with `--3ds`:
 
 | Game | Functions | Instructions | Not translated | Time |
 |---|---|---|---|---|
-| Spyro's Adventure | 26,019 | 831,436 | 0 | 1.1 s |
-| Giants | 26,101 | 839,391 | 1: a pointer after a call that never returns, which is a trap | 1.1 s |
-| Swap Force | 26,598 | 856,535 | 0 | 1.1 s |
-| Trap Team | 31,296 | 1,038,723 | 0 | 1.3 s |
-| SuperChargers Racing | 26,200 | 1,446,792 | 7,964: ARMv6's parallel arithmetic, computed jumps, Thumb | 2.4 s |
+| Spyro's Adventure | 26,322 | 831,477 | 0 | 0.9 s |
+| Giants | 26,387 | 839,428 | 0 | 1.2 s |
+| Swap Force | 26,896 | 856,729 | 0 | 0.9 s |
+| Trap Team | 31,616 | 1,038,923 | 0 | 1.1 s |
+| SuperChargers Racing | 27,770 | 1,475,481 | 0 (204 Thumb functions called from ARM, the video decoder's ARMv6 arithmetic and jump tables) | 1.8 s |
 
 Cloud Patrol's three libraries and its ten C# modules compiled ahead of time (2026-12-21): 87,151 functions, 4,090,518
 instructions, 521 imports, none left untranslated; 432 files.

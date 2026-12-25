@@ -1,4 +1,5 @@
 #include "elf_image.h"
+#include "thumb_decode.h"
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
@@ -49,8 +50,28 @@ namespace armrecomp
 
     namespace
     {
-        // Takes the Thumb functions out of the code: a call to them finds no function. What lies between two of them
-        // stays, since it may be ARM code.
+        // Whether the Thumb function decodes as ARMv6K Thumb (Thumb-1 and the BL/BLX pairs), which is translated.
+        bool ThumbOne(const Image& image, uint32_t begin, uint32_t end)
+        {
+            auto half = [&](uint32_t at) { return uint16_t(image.Word(at & ~3u) >> (at & 2) * 8); };
+            for (uint32_t at = begin; at + 2 <= end;)
+            {
+                if (const auto data = image.data.upper_bound(at);
+                    data != image.data.begin() && std::prev(data)->second > at)
+                {
+                    at = std::prev(data)->second;
+                    continue;
+                }
+                const ThumbInstruction instruction = DecodeThumb(half(at), at + 4 <= end ? half(at + 2) : 0, at);
+                if (instruction.kind == ThumbInstruction::Invalid)
+                    return false;
+                at += instruction.size;
+            }
+            return true;
+        }
+
+        // Takes the other Thumb functions out of the code (Thumb-2): a call to them finds no function. What lies
+        // between two of them stays, since it may be ARM code.
         void RemoveThumb(Image& image, const std::vector<Range>& thumb)
         {
             for (const Range& out : thumb)
@@ -286,8 +307,8 @@ namespace armrecomp
 
     bool Image::IsCode(uint32_t address) const
     {
-        if ((address & 3) != 0 ||
-            std::none_of(code.begin(), code.end(), [&](const Range& range) { return range.Holds(address); }))
+        address &= ~1u; // a Thumb address, or a Thumb instruction's
+        if (std::none_of(code.begin(), code.end(), [&](const Range& range) { return range.Holds(address); }))
             return false;
         const auto it = data.upper_bound(address);
         return it == data.begin() || std::prev(it)->second <= address;
@@ -544,6 +565,12 @@ namespace armrecomp
             image.exports.emplace(name, addresses[i]);
             if (type != 2)
                 continue;
+            if ((symbol.value & 1) != 0 && symbol.size != 0 &&
+                ThumbOne(image, addresses[i] & ~1u, (addresses[i] & ~1u) + symbol.size))
+            {
+                image.functions.emplace(addresses[i], name); // odd: the translator reads it as Thumb
+                continue;
+            }
             if ((symbol.value & 1) != 0)
             {
                 const uint32_t begin = addresses[i] & ~3u;

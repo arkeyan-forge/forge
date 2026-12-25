@@ -1,0 +1,7 @@
+id=giants3ds
+version=0.0.1
+name=Skylanders Giants (3DS)
+runtime=Skylanders Giants (3DS)
+platform=3ds
+ctr_products=CTR-P-AG6P
+code_sha256=06b57a5fd53255c2683775f03d6982b5186b25ad9803fd9e1ffa2362a6127b99

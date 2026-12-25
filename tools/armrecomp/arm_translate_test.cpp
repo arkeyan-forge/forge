@@ -13,6 +13,7 @@
 #include <cstring>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 ArmFunc** g_armFuncTable;
@@ -37,6 +38,9 @@ namespace
     };
     const uint8_t g_library3[] = {
 #include "sample_library_3.inc"
+    };
+    const uint8_t g_thumb[] = {
+#include "sample_thumb.inc"
     };
     const uint8_t g_object[] = {
 #include "sample_object.inc"
@@ -90,15 +94,299 @@ namespace
         Expect(armrecomp::Writer::Known(0xE1010093) && !armrecomp::Writer::Known(0xE1110093), "swp's encoding");
     }
 
+    // Two cores taking the 3DS SDK's lock (ldrex and strex, no barrier: 1 free, negative held) around plain accesses.
+    void TestExclusiveLock()
+    {
+        alignas(4) uint8_t memory[16] = {};
+        arm::Store<uint32_t>(memory, 0, 1);
+        constexpr uint32_t Rounds = 500000;
+        auto work = [&memory] {
+            ArmContext ctx{};
+            for (uint32_t i = 0; i < Rounds; ++i)
+            {
+                for (int32_t v = 0; v <= 0 || arm::StoreExclusive<uint32_t>(ctx, memory, 0, uint32_t(-v)) != 0;)
+                    v = int32_t(arm::LoadExclusive<uint32_t>(ctx, memory, 0));
+                arm::Store<uint32_t>(memory, 4, arm::Load<uint32_t>(memory, 4) + 1);
+                arm::Store<uint32_t>(memory, 8, arm::Load<uint32_t>(memory, 8) + 3);
+                for (bool released = false; !released;)
+                    released = arm::StoreExclusive<uint32_t>(ctx, memory, 0,
+                                   uint32_t(-int32_t(arm::LoadExclusive<uint32_t>(ctx, memory, 0)))) == 0;
+            }
+        };
+        std::thread a(work), b(work);
+        a.join();
+        b.join();
+        Expect(arm::Load<uint32_t>(memory, 4) == 2 * Rounds && arm::Load<uint32_t>(memory, 8) == 6 * Rounds,
+            "what an exclusive lock guards is not lost between two cores");
+    }
+
+    void TestThumbDecoder()
+    {
+        using namespace armrecomp;
+        struct Encoding
+        {
+            uint16_t half;
+            uint32_t arm;
+        };
+        constexpr Encoding encodings[] = { { 0x0048, 0xE1B00081 }, { 0x1888, 0xE0910002 }, { 0x1E48, 0xE2510001 },
+            { 0x20FF, 0xE3B000FF }, { 0x2800, 0xE3500000 }, { 0x4148, 0xE0B00001 }, { 0x4248, 0xE2710000 },
+            { 0x4348, 0xE0100190 }, { 0x4480, 0xE0888000 }, { 0x4680, 0xE1A08000 }, { 0x4801, 0xE59F0004 },
+            { 0x5608, 0xE19100D0 }, { 0x6008, 0xE5810000 }, { 0x8808, 0xE1D100B0 }, { 0x9801, 0xE59D0004 },
+            { 0xA001, 0xE28F0F01 }, { 0xB081, 0xE24DDF01 }, { 0xB510, 0xE92D4010 }, { 0xBD10, 0xE8BD8010 },
+            { 0xB248, 0xE6AF0071 }, { 0xBA08, 0xE6BF0F31 }, { 0xC103, 0xE8A10003 }, { 0xDF32, 0xEF000032 } };
+        for (const auto& encoding : encodings)
+        {
+            const auto instruction = DecodeThumb(encoding.half, 0, 0x1002);
+            Expect(instruction.kind == ThumbInstruction::Common && instruction.word == encoding.arm,
+                "Thumb operands and flag-setting re-encoding " + std::to_string(encoding.half));
+        }
+        for (uint32_t h = 0; h <= 0xFFFF; h++)
+        {
+            const auto instruction = DecodeThumb(uint16_t(h), 0, 0x1002);
+            if (instruction.kind == ThumbInstruction::Common && (h & 0xFF00) != 0xDF00)
+                Expect(
+                    Writer::Known(instruction.word), "Thumb common instruction has an ARM writer " + std::to_string(h));
+        }
+        Expect(DecodeThumb(0xE7FE, 0, 0x1002).target == 0x1002, "Thumb negative branch displacement");
+        Expect(DecodeThumb(0xF7FF, 0xFFFE, 0x1002).target == 0x1003, "Thumb negative BL pair");
+        Expect(DecodeThumb(0xF000, 0xE800, 0x1002).target == 0x1004, "Thumb BLX aligns its pc base");
+        Expect(DecodeThumb(0xF000, 0xE801, 0x1002).kind == ThumbInstruction::Invalid &&
+                   DecodeThumb(0xF000, 0, 0x1002).kind == ThumbInstruction::Invalid,
+            "malformed and incomplete Thumb call pairs");
+
+        Image image = LoadElf(g_thumb, 0x100000);
+        const uint32_t entry = image.exports.at("thumb_roundtrip");
+        Expect(image.Word(entry + 4) >> 24 == 0xFB && Writer::Known(0xFA000000) && Writer::Known(0xFBFFFFFF),
+            "ARM BLX immediate includes the target halfword bit");
+        image.functions.clear();
+        image.functions[entry] = "entry";
+        image.pointers.clear();
+        image.sized.clear();
+        image.guesses.clear();
+        Translator translator(image);
+        translator.Analyze();
+        bool thumb = false;
+        for (const auto& [address, function] : translator.Functions())
+        {
+            thumb |= function.thumb;
+            translator.Translate(function);
+        }
+        Expect(thumb && translator.Problems().empty(), "ARM BLX discovers Thumb without symbols");
+
+        // Bare odd constants in a program with Thumb code: a leaf that returns or branches to a known function is a
+        // function, a loop is not.
+        Image leaves;
+        leaves.base = 0x1000;
+        for (const uint32_t word : { 0xFA000000u, 0xE12FFF1Eu, 0x46C04770u, 0x47700008u, 0xE7FE0000u, 0xE7F70008u })
+            for (int shift = 0; shift < 32; shift += 8)
+                leaves.bytes.push_back(uint8_t(word >> shift));
+        leaves.code = { { 0x1000, 0x1018 } };
+        leaves.functions[0x1000] = "entry";
+        leaves.guesses = { 0x100D, 0x1011, 0x1015 };
+        Translator leafGuesses(leaves);
+        leafGuesses.Analyze();
+        Expect(leafGuesses.Functions().contains(0x100C) && leafGuesses.Functions().at(0x100C).thumb &&
+                   !leafGuesses.Functions().contains(0x1010) && leafGuesses.Functions().contains(0x1014),
+            "a guessed Thumb leaf or tail branch is a function, a guess that never returns is not");
+
+        // A guessed Thumb function calling ARM code with "blx #imm" is no overlap.
+        Image intoArm;
+        intoArm.base = 0x1000;
+        for (const uint32_t word : { 0xFA000000u, 0xE12FFF1Eu, 0x46C04770u, 0xF7FFB510u, 0xBD10EFF8u })
+            for (int shift = 0; shift < 32; shift += 8)
+                intoArm.bytes.push_back(uint8_t(word >> shift));
+        intoArm.code = { { 0x1000, 0x1014 } };
+        intoArm.functions[0x1000] = "entry";
+        intoArm.guesses = { 0x100D };
+        Translator armCalls(intoArm);
+        armCalls.Analyze();
+        Expect(armCalls.Functions().contains(0x100C) && armCalls.Functions().at(0x100C).thumb,
+            "a guessed Thumb function that calls ARM code");
+
+        // A Thumb function's pointer to another, made with "ldr r1, [pc, #4]; add r1, pc".
+        Image madeInThumb;
+        madeInThumb.base = 0x1000;
+        for (const uint32_t word : { 0xFA000000u, 0xE12FFF1Eu, 0x44794901u, 0x46C04770u, 0x7u, 0x47700008u })
+            for (int shift = 0; shift < 32; shift += 8)
+                madeInThumb.bytes.push_back(uint8_t(word >> shift));
+        madeInThumb.code = { { 0x1000, 0x1018 } };
+        madeInThumb.functions[0x1000] = "entry";
+        Translator thumbPointers(madeInThumb);
+        thumbPointers.Analyze();
+        Expect(thumbPointers.Functions().contains(0x1014) && thumbPointers.Functions().at(0x1014).thumb,
+            "a Thumb pointer made with add rX, pc");
+
+        // An ARM veneer to Thumb ("add r12, pc, #1; bx r12"); an odd address made for a string is no Thumb.
+        Image veneer;
+        veneer.base = 0x1000;
+        for (const uint32_t word : { 0xE28FC001u, 0xE12FFF1Cu, 0x46C04770u, 0xE28F0001u, 0xE12FFF1Eu, 0x46C04770u })
+            for (int shift = 0; shift < 32; shift += 8)
+                veneer.bytes.push_back(uint8_t(word >> shift));
+        veneer.code = { { 0x1000, 0x1018 } };
+        veneer.functions[0x1000] = "veneer";
+        veneer.functions[0x100C] = "string";
+        Translator veneers(veneer);
+        veneers.Analyze();
+        Expect(veneers.Functions().contains(0x1008) && veneers.Functions().at(0x1008).thumb &&
+                   !veneers.Functions().contains(0x1014),
+            "a veneer's Thumb target is a function, an odd string address is not");
+
+        // "add pc, rA, rB" through a table of distances from the address "sub rA, pc, #n" made; two cases share one.
+        Image added;
+        added.base = 0x1000;
+        for (const uint32_t word : { 0x1Cu, 0x24u, 0x1Cu, 0xE24F3014u, 0xE7932100u, 0xE082F003u, 0xFFFFFFFFu,
+                 0xE3A00001u, 0xE12FFF1Eu, 0xE3A00002u, 0xE12FFF1Eu })
+            for (int shift = 0; shift < 32; shift += 8)
+                added.bytes.push_back(uint8_t(word >> shift));
+        added.code = { { 0x100C, 0x102C } };
+        added.functions[0x100C] = "switch";
+        Translator switches(added);
+        switches.Analyze();
+        const auto& switching = switches.Functions().at(0x100C);
+        const std::string text = switches.Translate(switching);
+        Expect(switching.tables.contains(0x1014) &&
+                   switching.tables.at(0x1014) == std::vector<uint32_t>({ 0x101C, 0x1024, 0x101C }) &&
+                   text.find("case 0x1024u:") != std::string::npos &&
+                   text.find("case 0x101Cu:") == text.rfind("case 0x101Cu:") && switches.Problems().empty(),
+            "add pc, rA, rB through a table of distances, each case once");
+
+        // ... and its index a multiple of 4 already, "ldr rB, [rA, rI]".
+        Image bytes = added;
+        bytes.bytes[0x10 + 1] = 0x20; // E7932000: ldr r2, [r3, r0]
+        Translator offsets(bytes);
+        offsets.Analyze();
+        Expect(offsets.Functions().at(0x100C).tables.contains(0x1014), "a table of distances read with a byte index");
+
+        // A loop of a console's program gives its kernel a chance to preempt at each turn; an Android library's not.
+        Image loop;
+        loop.base = 0x1000;
+        for (const uint32_t word : { 0xE2500001u, 0x1AFFFFFDu, 0xE12FFF1Eu }) // subs r0, r0, #1; bne 1000; bx lr
+            for (int shift = 0; shift < 32; shift += 8)
+                loop.bytes.push_back(uint8_t(word >> shift));
+        loop.code = { { 0x1000, 0x100C } };
+        loop.functions[0x1000] = "loop";
+        for (const bool console : { true, false })
+        {
+            loop.systemCalls = console;
+            Translator turns(loop);
+            turns.Analyze();
+            Expect((turns.Translate(turns.Functions().at(0x1000)).find("ArmSystemCall(ctx, ArmYield)") !=
+                       std::string::npos) == console,
+                console ? "a console's loop checks for preemption" : "an Android loop does not");
+        }
+
+        // A console's calls keep their return addresses; a popped pc that is an outer frame's leaves the frames between.
+        Image pops;
+        pops.base = 0x1000;
+        pops.systemCalls = true;
+        for (const uint32_t word : { 0xE92D4010u, 0xEB000000u, 0xE8BD8010u, 0xE12FFF1Eu })
+            for (int shift = 0; shift < 32; shift += 8)
+                pops.bytes.push_back(uint8_t(word >> shift)); // push {r4, lr}; bl 100C; pop {r4, pc}; bx lr
+        pops.code = { { 0x1000, 0x1010 } };
+        pops.functions[0x1000] = "caller";
+        Translator popping(pops);
+        popping.Analyze();
+        const std::string popper = popping.Translate(popping.Functions().at(0x1000));
+        Expect(popper.find("arm::PushReturn(ctx); sub_0000100C(ctx, base); if (!arm::PopReturn(ctx)) return;") !=
+                       std::string::npos &&
+                   popper.find("if (arm::ReturnsTo(ctx, x))") != std::string::npos,
+            "a console's call keeps its return address, a popped pc is checked against them");
+        Image jumps = pops;
+        const uint32_t viaRegister[] = { 0xE1A0600E, 0xE1A0F006 }; // 100C: mov r6, lr; mov pc, r6
+        jumps.bytes.resize(0x1014);
+        memcpy(jumps.bytes.data() + 0xC, viaRegister, sizeof viaRegister);
+        jumps.code = { { 0x1000, 0x1014 } };
+        Translator jumping(jumps);
+        jumping.Analyze();
+        Expect(
+            jumping.Translate(jumping.Functions().at(0x100C)).find("if (arm::ReturnsTo(ctx, x))") != std::string::npos,
+            "a console's jump through a register to a waiting frame's address returns");
+        Image returns = pops;
+        const uint32_t viaLr[] = { 0xE12FFF1E }; // 100C: bx lr
+        memcpy(returns.bytes.data() + 0xC, viaLr, sizeof viaLr);
+        Translator returning(returns);
+        returning.Analyze();
+        const std::string returner = returning.Translate(returning.Functions().at(0x100C));
+        Expect(returner.find("if (arm::ReturnsTo(ctx, x))") != std::string::npos &&
+                   returner.find("if (arm::Target(ctx, x) != ArmBadCall)") != std::string::npos,
+            "a console's bx lr to an address no frame waits for jumps there");
+        Expect(popper.find("x != entry") == std::string::npos,
+            "a console's popped pc that is its own lr, set by hand before a jump, jumps there");
+        Image android = pops;
+        android.systemCalls = false;
+        Translator androids(android);
+        androids.Analyze();
+        Expect(androids.Translate(androids.Functions().at(0x1000)).find("x != entry") != std::string::npos,
+            "an Android function's popped pc that is its own lr returns");
+        ArmContext frames{};
+        frames.r[14] = 0x2000; // outer call, waiting at 2000
+        arm::PushReturn(frames);
+        frames.r[14] = 0x3000; // inner call, waiting at 3000
+        arm::PushReturn(frames);
+        const bool outer = arm::ReturnsTo(frames, 0x2000), inner = arm::PopReturn(frames), at = arm::PopReturn(frames);
+        Expect(outer && !inner && at && frames.unwind == 0 && frames.depth == 0,
+            "a return to the outer frame's address leaves the inner frame");
+
+        // A console's callee may hand state back in r4-r12: "bl f; mov r0, r12" with f "mov r12, #5; bx lr".
+        Image state;
+        state.base = 0x1000;
+        for (const uint32_t word : { 0xEB000001u, 0xE1A0000Cu, 0xE12FFF1Eu, 0xE3A0C005u, 0xE12FFF1Eu })
+            for (int shift = 0; shift < 32; shift += 8)
+                state.bytes.push_back(uint8_t(word >> shift));
+        state.code = { { 0x1000, 0x1014 } };
+        state.functions[0x1000] = "caller";
+        for (const bool console : { true, false })
+        {
+            state.systemCalls = console;
+            Translator handing(state);
+            handing.Analyze();
+            const std::string caller = handing.Translate(handing.Functions().at(0x1000));
+            const std::string callee = handing.Translate(handing.Functions().at(0x100C));
+            const size_t call = caller.find("sub_0000100C(ctx, base);");
+            Expect((caller.find("r12 = ctx.r[12];", call) != std::string::npos &&
+                       callee.find("ctx.r[12] = r12;") != std::string::npos) == console,
+                console ? "a console's callee hands r12 back" : "an Android callee does not");
+        }
+
+        Image svc;
+        svc.base = 0x1000;
+        svc.bytes = { 0x32, 0xDF, 0x70, 0x47, 0xFF, 0xFF };
+        svc.code = { { 0x1000, 0x1006 } };
+        svc.functions[0x1001] = "svc";
+        svc.systemCalls = true;
+        Translator calls(svc);
+        calls.Analyze();
+        const auto& function = calls.Functions().at(0x1000);
+        Expect(function.reached.size() == 2 &&
+                   calls.Translate(function).find("ArmSystemCall(ctx, 0x32u)") != std::string::npos,
+            "Thumb svc reaches the host and bx lr excludes following data");
+        svc.bytes = { 0x00, 0xE0, 0xFF, 0xFF, 0x70, 0x47 };
+        Translator pooled(svc);
+        pooled.Analyze();
+        const auto& branch = pooled.Functions().at(0x1000);
+        pooled.Translate(branch);
+        Expect(branch.reached == std::vector<uint32_t>({ 0x1000, 0x1004 }) && pooled.Problems().empty(),
+            "Thumb unconditional branches skip literal data");
+        for (const uint16_t jump : { uint16_t(0x4687), uint16_t(0x4487), uint16_t(0xBD00) })
+        {
+            svc.bytes = { uint8_t(jump), uint8_t(jump >> 8), 0xFF, 0xFF, 0xFF, 0xFF };
+            Translator leaving(svc);
+            leaving.Analyze();
+            Expect(leaving.Functions().at(0x1000).reached.size() == 1,
+                "Thumb pc writes and pop pc end the flow before data");
+        }
+    }
+
     void TestLibrary()
     {
         std::vector<armrecomp::Image> images;
         images.push_back(armrecomp::LoadElf(g_library, g_armLayout.imageBase));
         images.push_back(armrecomp::LoadElf(g_library2, armrecomp::BaseAfter(images[0]), images));
         images.push_back(armrecomp::LoadElf(g_library3, armrecomp::BaseAfter(images[1]), images));
-        const armrecomp::Image &image = images[0], &second = images[1];
-        Expect(image.codeBase == g_armLayout.codeBase && images[2].end == g_armLayout.imageEnd &&
-                   images[2].codeEnd == g_armLayout.codeBase + g_armLayout.codeSize,
+        images.push_back(armrecomp::LoadElf(g_thumb, armrecomp::BaseAfter(images[2]), images));
+        const armrecomp::Image &image = images[0], &second = images[1], &thumb = images[3];
+        Expect(image.codeBase == g_armLayout.codeBase && images[3].end == g_armLayout.imageEnd &&
+                   images[3].codeEnd == g_armLayout.codeBase + g_armLayout.codeSize,
             "the translated libraries are these");
         std::vector<uint8_t> guest(g_armLayout.imageEnd + 0x10000);
         for (const armrecomp::Image& loaded : images)
@@ -106,10 +394,10 @@ namespace
 
         g_armCodeBase = g_armLayout.codeBase;
         g_armCodeSize = g_armLayout.codeSize;
-        std::vector<ArmFunc*> table(g_armLayout.codeSize / 4, ArmBadCall);
+        std::vector<ArmFunc*> table(g_armLayout.codeSize / 2, ArmBadCall);
         g_armFuncTable = table.data();
         for (const ArmFuncMapping* f = g_armFunctions; f->host != nullptr; f++)
-            table[(f->guest - g_armLayout.codeBase) / 4] = f->host;
+            table[((f->guest & ~1u) - g_armLayout.codeBase) / 2] = f->host;
         int values = 0;
         for (const ArmImport* i = g_armImports; i->name != nullptr; i++)
             if (i->data && strcmp(i->name, "host_value") == 0)
@@ -131,6 +419,15 @@ namespace
             return ctx.r[0];
         };
         auto call = [&](const char* name, uint32_t a, uint32_t b = 0) { return callIn(image, name, a, b); };
+        Expect(callIn(thumb, "thumb_roundtrip", 5) == 25, "ARM BLX, Thumb BL and BLX, loop, literals and push/pop");
+        const uint32_t leaf = thumb.Word(thumb.exports.at("thumb_address"));
+        Expect(callIn(thumb, "thumb_pointer", 10, leaf) == 23, "an odd pointer calls Thumb at a halfword address");
+        Expect(callIn(thumb, "thumb_flags", 0) == 11 && callIn(thumb, "thumb_flags", 1) == 22,
+            "Thumb high-register mov and add preserve comparison flags");
+        Expect((callIn(thumb, "thumb_pointer", 0, thumb.exports.at("thumb_link")) & 1) == 1,
+            "Thumb register calls set the return-state bit in lr");
+        Expect(callIn(thumb, "thumb_memory", 0x7F, 0x1000) == 0x7F00,
+            "Thumb register and immediate transfers, signed loads, sp arithmetic and revsh");
         Expect(call("is_ready", 0) == 0, "nothing ran yet");
         for (const uint32_t* function = g_armInitializers; *function != 0; function++)
         {
@@ -233,8 +530,25 @@ namespace
         Expect(!translator.Functions().contains(0x100018), "a pointer to what is no code");
         const std::string entry = translator.Translate(translator.Functions().at(0x100000));
         Expect(translator.Problems().empty(), "svc translated");
-        Expect(entry.find("ctx.r[0] = r0; ArmSystemCall(ctx, 0x32u); r0 = ctx.r[0];") != std::string::npos,
+        const size_t svc = entry.find("ArmSystemCall(ctx, 0x32u); r0 = ctx.r[0];");
+        Expect(svc != std::string::npos && entry.rfind("ctx.r[0] = r0;", svc) != std::string::npos,
             "the registers handed to the kernel and back");
+
+        // The same table at the read-only data's end instead.
+        std::vector<uint8_t> late = code;
+        std::vector<uint8_t> lateHeader = header;
+        const uint32_t lateSizes[] = { sizeof text - 4, 0x18 };
+        memcpy(lateHeader.data() + 0x18, &lateSizes[0], 4);
+        memcpy(lateHeader.data() + 0x28, &lateSizes[1], 4);
+        for (uint32_t i = 0; i < 4; i++)
+        {
+            const uint32_t at = 0x101008 + i * 4, distance = (i % 2 == 0 ? 0x100020 : 0x100010) - at;
+            memcpy(late.data() + (at - 0x100000), &distance, 4);
+        }
+        const armrecomp::Image lateImage = armrecomp::LoadCtr(late, lateHeader);
+        Expect(lateImage.functions.contains(0x100020) && lateImage.functions.contains(0x100010) &&
+                   lateImage.code.back().end == 0x100028,
+            "the constructors' table at the read-only data's end");
 
         bool refused = false;
         try
@@ -303,6 +617,34 @@ namespace
         Expect(translator.Functions().at(0x1040).reached.size() == 2, "a function that may return does");
     }
 
+    // A constant pool after a call that returns (a stub failure handler): its loader is more than 64 bytes before it.
+    void TestPoolAfterCall()
+    {
+        std::vector<uint32_t> words{ 0xE59F1044 }; // 1000: ldr r1, [pc, #0x44], the word at 104C
+        words.resize(18, 0xE1A00000); // nops
+        words.insert(words.end(), {
+                                      0xEB000004, // 1048: bl 1060, which returns
+                                      0x00000000, // 104C: the pool: a word that reads as code, then one that does not
+                                      0xFFFEFFFF,
+                                      0x00000000,
+                                      0x00000000,
+                                      0x00000000,
+                                      0xE3A00000, // 1060: mov r0, #0
+                                      0xE12FFF1E, // 1064: bx lr
+                                  });
+        armrecomp::Image image;
+        image.base = 0x1000;
+        image.bytes.resize(words.size() * 4);
+        memcpy(image.bytes.data(), words.data(), image.bytes.size());
+        image.code = { { 0x1000, 0x1000 + uint32_t(image.bytes.size()) } };
+        image.functions = { { 0x1000, "" }, { 0x1060, "" } };
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        for (const auto& [address, function] : translator.Functions())
+            translator.Translate(function);
+        Expect(translator.Problems().empty(), "a pool loaded from far before, after a call, is not read as code");
+    }
+
     // A function only an address made from pc leads to: the ARM compiler's this-adjusting thunks.
     void TestPointerFromPc()
     {
@@ -323,6 +665,109 @@ namespace
         armrecomp::Translator translator(image);
         translator.Analyze();
         Expect(translator.Functions().contains(0x1000), "a function only sub rX, pc leads to");
+    }
+
+    // A slot that holds a function's address, read through a constant: "ldr r1, =slot; ldr r1, [r1]; blx r1".
+    void TestFunctionSlot()
+    {
+        constexpr uint32_t words[] = {
+            0xE59F1008, // 1000: ldr r1, [pc, #8], 1010
+            0xE5911000, // 1004: ldr r1, [r1]
+            0xE12FFF31, // 1008: blx r1
+            0xE12FFF1E, // 100C: bx lr
+            0x00001014, // 1010: the slot's address
+            0x00001018, // 1014: the slot
+            0xE3A00001, // 1018: mov r0, #1
+            0xE12FFF1E, // 101C: bx lr
+        };
+        armrecomp::Image image;
+        image.base = 0x1000;
+        image.bytes.resize(sizeof words);
+        memcpy(image.bytes.data(), words, sizeof words);
+        image.code = { { 0x1000, 0x1000 + sizeof words } };
+        image.functions = { { 0x1000, "" } };
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        Expect(translator.Functions().contains(0x1018), "a function only a slot read through a constant holds");
+    }
+
+    // A pointer too far for one "add rX, pc, #n", made in two: "add r4, pc, #a; add r4, r4, #b; mov pc, r4".
+    void TestPointerInTwoSteps()
+    {
+        constexpr uint32_t words[] = {
+            0xE28F4F40, // 1000: add r4, pc, #0x100, 1108
+            0xE2844008, // 1004: add r4, r4, #8, 1110
+            0xE1A0F004, // 1008: mov pc, r4
+        };
+        armrecomp::Image image;
+        image.base = 0x1000;
+        image.bytes.resize(0x118);
+        memcpy(image.bytes.data(), words, sizeof words);
+        const uint32_t target[] = { 0xE3A00002, 0xE12FFF1E }; // 1110: mov r0, #2; bx lr
+        memcpy(image.bytes.data() + 0x110, target, sizeof target);
+        image.code = { { 0x1000, 0x1118 } };
+        image.functions = { { 0x1000, "" } };
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        Expect(translator.Functions().contains(0x1110) && !translator.Functions().contains(0x1108),
+            "a pointer to code made in two steps");
+    }
+
+    // "add lr, pc, #4; beq decode; bne other": what follows runs when decode returns, as a function of its own.
+    void TestLinkSetByHand()
+    {
+        constexpr uint32_t words[] = {
+            0xE3500000, // 1000: cmp r0, #0
+            0xE28FE004, // 1004: add lr, pc, #4, 1010
+            0x0A000002, // 1008: beq 1018
+            0x1A000003, // 100C: bne 1020
+            0xE3A00001, // 1010: mov r0, #1
+            0xE12FFF1E, // 1014: bx lr
+            0xE3A00002, // 1018: mov r0, #2
+            0xE12FFF1E, // 101C: bx lr
+            0xE3A00003, // 1020: mov r0, #3
+            0xE12FFF1E, // 1024: bx lr
+        };
+        armrecomp::Image image;
+        image.base = 0x1000;
+        image.bytes.resize(sizeof words);
+        memcpy(image.bytes.data(), words, sizeof words);
+        image.code = { { 0x1000, 0x1000 + sizeof words } };
+        image.functions = { { 0x1000, "" } };
+        image.systemCalls = true;
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        Expect(translator.Functions().contains(0x1010), "an lr set by hand starts a function");
+        image.systemCalls = false;
+        armrecomp::Translator android(image);
+        android.Analyze();
+        Expect(!android.Functions().contains(0x1010), "not in an Android library");
+    }
+
+    // "mov rY, #0; str rX, [rY]" is a crash the code wants, unless a branch lands on the store with rY set otherwise.
+    void TestStoreToZero()
+    {
+        constexpr uint32_t words[] = {
+            0xE3500000, // 1000: cmp r0, #0
+            0x12803004, // 1004: addne r3, r0, #4
+            0x1A000000, // 1008: bne 1010
+            0xE3A03000, // 100C: mov r3, #0
+            0xE5838000, // 1010: str r8, [r3]
+            0xE12FFF1E, // 1014: bx lr
+            0xE3A03000, // 1018: mov r3, #0
+            0xE5838000, // 101C: str r8, [r3]
+            0xE12FFF1E, // 1020: bx lr, never reached
+        };
+        armrecomp::Image image;
+        image.base = 0x1000;
+        image.bytes.resize(sizeof words);
+        memcpy(image.bytes.data(), words, sizeof words);
+        image.code = { { 0x1000, 0x1000 + sizeof words } };
+        image.functions = { { 0x1000, "" }, { 0x1018, "" } };
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        Expect(translator.Functions().at(0x1000).reached.back() == 0x1014, "a store to 0 that a branch also lands on");
+        Expect(translator.Functions().at(0x1018).reached.back() == 0x101C, "a store to 0 alone is a crash");
     }
 
     // The ARM compiler's floating-point helpers read a word placed after their call through lr, and return past it.
@@ -509,6 +954,22 @@ namespace
                    cases.find("goto loc_4020;") != std::string::npos,
             "a switch that loads its cases' addresses");
 
+        // A VFP instruction between the compare and the jump: its bits 12-15 name s0, not r0.
+        constexpr uint32_t vfp[] = { 0xE3500002, 0xEE600A82, 0x379FF100, 0xEA000004, 0x00006018, 0x00006020, 0xE3A00001,
+            0xE12FFF1E, 0xE3A00002, 0xE12FFF1E };
+        armrecomp::Image vfpSwitch;
+        vfpSwitch.base = 0x6000;
+        vfpSwitch.bytes.resize(sizeof vfp);
+        memcpy(vfpSwitch.bytes.data(), vfp, sizeof vfp);
+        vfpSwitch.code = { { 0x6000, 0x6000 + sizeof vfp } };
+        vfpSwitch.functions = { { 0x6000, "" } };
+        armrecomp::Translator vfpTranslator(vfpSwitch);
+        vfpTranslator.Analyze();
+        const std::string vfpCases = vfpTranslator.Translate(vfpTranslator.Functions().at(0x6000));
+        Expect(vfpTranslator.Problems().empty() && vfpCases.find("goto loc_6018;") != std::string::npos &&
+                   vfpCases.find("goto loc_6020;") != std::string::npos,
+            "a switch whose compare is before a VFP instruction");
+
         // Its compare may come well before, other registers written between.
         std::vector<uint32_t> distant = { 0xE3520002 }; // 6000: cmp r2, #2
         for (int i = 0; i < 10; i++)
@@ -558,7 +1019,9 @@ namespace
             }
         Expect(symbols == 2 && relocations == 1, "the library is changed");
         const armrecomp::Image image = armrecomp::LoadElf(bytes, base);
-        Expect(plain.IsCode(pick) && !image.IsCode(pick) && !image.functions.contains(pick), "Thumb code is left out");
+        Expect(plain.IsCode(pick) && !image.IsCode(pick) && !image.functions.contains(pick) &&
+                   !image.functions.contains(pick | 1),
+            "Thumb code that does not decode as ARMv6K Thumb is left out");
         Expect(image.IsCode(isReady), "the code around it is not");
         Expect(image.IsCode(tail - 4) && image.IsCode(fibonacci), "nor the code between two of them, from its start");
         Expect(image.Word(isReady + 16) == plain.Word(isReady + 16) + base, "a constant in the code is relocated");
@@ -674,13 +1137,20 @@ int main()
 {
     TestSamples();
     TestSwap();
+    TestExclusiveLock();
+    TestThumbDecoder();
     TestLibrary();
     TestGuessedFunctions();
     TestCtrProgram();
     TestFlagsAcrossJump();
     TestPointerFromPc();
+    TestStoreToZero();
+    TestFunctionSlot();
+    TestPointerInTwoSteps();
+    TestLinkSetByHand();
     TestWordAfterCall();
     TestNoReturn();
+    TestPoolAfterCall();
     TestLinkedJump();
     TestCompiledLibrary();
     TestMixedLibrary();

@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+class PortalBackend;
+
 namespace disc
 {
     class CtrTitle;
@@ -45,7 +47,8 @@ namespace ctr
     {
     public:
         virtual ~GpuEngines() = default;
-        virtual void RunCommandList(uint32_t address, uint32_t size) = 0;
+        // data: the list as the program queued it, or nullptr to read it at address.
+        virtual void RunCommandList(uint32_t address, uint32_t size, const uint8_t* data) = 0;
         virtual void MemoryFill(uint32_t start, uint32_t end, uint32_t value, uint32_t control) = 0;
         virtual void DisplayTransfer(
             uint32_t input, uint32_t output, uint32_t inputSize, uint32_t outputSize, uint32_t flags) = 0;
@@ -59,6 +62,7 @@ namespace ctr
         GpuEngines* gpu = nullptr; // nullptr: nothing is drawn
         const disc::CtrTitle* title = nullptr;
         std::string saveFolder; // the game's save data, a folder of its own
+        std::atomic<PortalBackend*> portal{ nullptr }; // the portal the IR link reaches; nullptr: none
 
         std::mutex screensLock;
         Screen top, bottom;

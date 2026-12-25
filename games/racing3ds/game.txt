@@ -1,0 +1,7 @@
+id=racing3ds
+version=0.0.1
+name=Skylanders SuperChargers Racing (3DS)
+runtime=Skylanders SuperChargers Racing (3DS)
+platform=3ds
+ctr_products=CTR-P-BL5P
+code_sha256=14cf03fc1593a0aadc302c6af695f77dbe320990431fbdbe3cab15dfa8909f8e

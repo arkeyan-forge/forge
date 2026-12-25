@@ -97,7 +97,7 @@ namespace
             {
                 const std::string name = Translator::Name(address);
                 shared += fmt::format("ARM_FUNC({0}); ARM_FUNC(__imp__{0});\n", name);
-                table += fmt::format("    {{ 0x{:X}u, {} }},\n", address, name);
+                table += fmt::format("    {{ 0x{:X}u, {} }},\n", address & ~1u, name);
                 instructions += function.reached.size();
                 code += translator.Translate(function);
                 if (code.size() > FileSize)

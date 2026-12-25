@@ -60,6 +60,10 @@ namespace
             Write(0x4d, F24(-1));
             Write(0x6d, 1);
             Write(0x107, 0xf00);
+            Write(0x112, 15);
+            Write(0x113, 15);
+            Write(0x114, 3);
+            Write(0x115, 3);
             Write(0x102, 3);
             Write(0x8f, 0);
             Write(0x242, 2);
@@ -119,6 +123,26 @@ namespace
         Expect(f.gpu.Faults() == 2, "unaligned list rejected");
         f.gpu.RunCommandList(0, 8);
         Expect(f.gpu.Faults() == 3, "unmapped list rejected");
+        for (unsigned channel = 0; channel < 2; ++channel)
+        {
+            // A list that hands over to another through a command buffer channel, as a game's material lists do.
+            Fixture jump;
+            jump.Write(0x238 + channel, 3);
+            jump.Write(0x23a + channel, (Base + 0x100) >> 3);
+            jump.Write(0x23c + channel, 1);
+            jump.Write(0x30, 0xdead);
+            const uint32_t next[] = { 0xbeef, 0xf0031, 7, 0xf0032, 0, 0xf0010 };
+            std::memcpy(jump.memory.data() + 0x100, next, sizeof(next));
+            jump.Run();
+            Expect(jump.gpu.Register(0x31) == 0xbeef && jump.gpu.Register(0x32) == 7 && jump.gpu.Register(0x30) == 0,
+                "command buffer jump");
+        }
+        Fixture loop;
+        loop.Write(0x238, 3);
+        loop.Write(0x23a, Base >> 3);
+        loop.Write(0x23c, 1);
+        loop.Run();
+        Expect(loop.gpu.Faults() == 1, "command buffer jumping forever stopped");
     }
     void Formats()
     {
@@ -405,6 +429,64 @@ namespace
             f.Run();
             Expect(f.Pixel(1, 1) == Colour{ 255, 0, 0, 255 }, "index buffer widths");
         }
+        {
+            // The shaded vertices an indexed draw keeps are its own: the next draw reads the buffer again.
+            Fixture f;
+            f.Setup();
+            uint8_t* indices = f.memory.data() + 0x31000;
+            indices[0] = 0, indices[1] = 1, indices[2] = 2, indices[3] = 2, indices[4] = 1, indices[5] = 0;
+            f.Write(0x228, 6);
+            f.Write(0x227, 0x1000);
+            f.Write(0x22f, 1);
+            f.Run();
+            Expect(f.Pixel(1, 1) == Colour{ 255, 0, 0, 255 }, "indexed draw reusing its vertices");
+            for (unsigned n = 0; n < 3; ++n)
+            {
+                const float blue[4] = { 0, 0, 1, 1 };
+                std::memcpy(f.memory.data() + 0x30000 + n * 48 + 16, blue, sizeof(blue));
+            }
+            f.Write(0x22f, 1);
+            f.Run();
+            Expect(f.Pixel(1, 1) == Colour{ 0, 0, 255, 255 }, "the next draw shades its vertices again");
+        }
+        {
+            // 363 vertices: shaded on several threads, then assembled in order.
+            Fixture f;
+            f.Setup();
+            const float red[3][12] = { { -1, -1, -0.5f, 1, 1, 0, 0, 1, 0, 0, 0, 1 },
+                { 1, -1, -0.5f, 1, 1, 0, 0, 1, 1, 0, 0, 1 }, { -1, 1, -0.5f, 1, 1, 0, 0, 1, 0, 1, 0, 1 } };
+            for (unsigned n = 0; n < 128; ++n)
+                std::memcpy(f.memory.data() + 0x30000 + n * sizeof(red), red, sizeof(red));
+            // The last triangle blue: drawn last, it must stay on top.
+            for (unsigned n = 360; n < 363; ++n)
+            {
+                const float blue[4] = { 0, 0, 1, 1 };
+                std::memcpy(f.memory.data() + 0x30000 + n * 48 + 16, blue, sizeof(blue));
+            }
+            f.Write(0x228, 363);
+            f.Write(0x22e, 1);
+            f.Run();
+            Expect(f.gpu.Faults() == 0 && f.Pixel(1, 1) == Colour{ 0, 0, 255, 255 }, "large draw shaded in parallel");
+        }
+        {
+            // 64 x 64: bands of rows on several threads, every row drawn.
+            Fixture f;
+            f.Setup();
+            f.Write(0x11e, 64 | (63 << 12) | (1 << 24));
+            f.Write(0x41, F24(32));
+            f.Write(0x43, F24(32));
+            const float quad[3][12] = { { -1, -1, -0.5f, 1, 1, 0, 0, 1, 0, 0, 0, 1 },
+                { 3, -1, -0.5f, 1, 1, 0, 0, 1, 1, 0, 0, 1 }, { -1, 3, -0.5f, 1, 1, 0, 0, 1, 0, 1, 0, 1 } };
+            std::memcpy(f.memory.data() + 0x30000, quad, sizeof(quad));
+            f.Write(0x22e, 1);
+            f.Run();
+            unsigned drawn = 0;
+            for (unsigned y = 0; y < 64; ++y)
+                for (unsigned x = 0; x < 64; ++x)
+                    drawn +=
+                        DecodeColour(f.memory.data() + 0x10000 + Morton(x, y, 64) * 4, 0) == Colour{ 255, 0, 0, 255 };
+            Expect(drawn == 64 * 64, "large target drawn in every band");
+        }
         for (unsigned mode = 0; mode < 3; ++mode)
         {
             Fixture f;
@@ -581,6 +663,20 @@ namespace
         buffer.Write(0x22e, 1);
         buffer.Run();
         Expect(buffer.Pixel(1, 1) == Colour{ 51, 170, 85, 255 }, "combiner buffer stage feedback");
+        Fixture lit; // fragment lighting as flat lights: the global ambient, then each light's ambient and half diffuse
+        lit.Setup();
+        lit.Write(0xc0, 0x00010001);
+        lit.Write(0x8f, 1);
+        lit.Write(0x1c0, (10 << 20) | (20 << 10) | 30);
+        lit.Write(0x1c2, 0);
+        lit.Write(0x1d9, 1);
+        lit.Write(0x153, (20 << 20) | (20 << 10) | 20);
+        lit.Write(0x152, (100 << 20) | (200 << 10) | 255);
+        lit.Write(0x22e, 1);
+        lit.Run();
+        const Colour got = lit.Pixel(1, 1);
+        Expect(got[0] == 80 && got[1] == 140 && std::abs(int(got[2]) - 177) <= 1 && got[3] == 255,
+            "fragment lighting as flat lights");
         const unsigned expectedLogic[16] = { 0, 0x24, 0x81, 0xa5, 255, 0x5a, 0x3c, 0xc3, 0xdb, 0xbd, 0x42, 0x99, 0x66,
             0x18, 0xe7, 0x7e };
         for (unsigned operation = 0; operation < 16; ++operation)
@@ -672,6 +768,9 @@ namespace
         etc[1] = 0x43;
         DecodeTexel(etc.data(), etc.size(), 8, 8, 13, 0, 1, colour);
         Expect(colour[3] == 34, "ETC alpha column order");
+        etc[0] = 0x51;
+        DecodeTexel(etc.data(), etc.size(), 8, 8, 13, 0, 1, colour);
+        Expect(colour[3] == 85, "ETC block replaced at the same address");
         uint8_t rgb565[2] = { 0, 0x40 };
         Expect(DecodeColour(rgb565, 2)[0] == 66, "five bit replication");
     }
@@ -712,6 +811,38 @@ namespace
             f.Write(0x22e, 1);
             f.Run();
             Expect(f.memory[0x20000 + Morton(1, 1, 8) * 4 + 3] == stencilResults[op], "all stencil operations");
+        }
+        {
+            // The colour, depth and stencil writes turned off, the masks left on.
+            const size_t at = 0x20000 + Morton(1, 6, 8) * 4;
+            Fixture colourOff;
+            colourOff.Setup();
+            colourOff.Write(0x113, 0);
+            colourOff.Write(0x107, 0x1f00);
+            std::fill_n(colourOff.memory.data() + 0x20000, 256, uint8_t(255));
+            colourOff.Write(0x22e, 1);
+            colourOff.Run();
+            Expect(colourOff.Pixel(1, 1) == Colour{} && colourOff.memory[at + 2] != 255,
+                "colour writes off, depth written");
+            Fixture depthOff;
+            depthOff.Setup();
+            depthOff.Write(0x115, 1);
+            depthOff.Write(0x107, 0x1f00);
+            std::fill_n(depthOff.memory.data() + 0x20000, 256, uint8_t(255));
+            depthOff.Write(0x22e, 1);
+            depthOff.Run();
+            Expect(
+                depthOff.Pixel(1, 1) == Colour{ 255, 0, 0, 255 } && depthOff.memory[at + 2] == 255, "depth writes off");
+            Fixture stencilOff;
+            stencilOff.Setup();
+            stencilOff.Write(0x115, 2);
+            stencilOff.Write(0x105, 1 | (1 << 4) | (255 << 8) | (17 << 16) | (255u << 24));
+            stencilOff.Write(0x106, 2 << 8);
+            std::fill_n(stencilOff.memory.data() + 0x20000, 256, uint8_t(254));
+            stencilOff.Write(0x22e, 1);
+            stencilOff.Run();
+            Expect(stencilOff.memory[at + 3] == 254 && stencilOff.Pixel(1, 1) == Colour{ 255, 0, 0, 255 },
+                "stencil writes off");
         }
         Fixture fail;
         fail.Setup();

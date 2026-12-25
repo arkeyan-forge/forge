@@ -8,6 +8,7 @@
 #undef Run
 #include "rso_link_fixture.h"
 #include "zip_fixture.h"
+#include "ctr_fixture.h"
 int Run(const std::vector<std::string>& args, const RunOptions& options); // process.cpp's, for the real compiler
 #ifdef _WIN32
 #include <io.h>
@@ -914,6 +915,44 @@ static void TestAndroidTranslation(const fs::path& root)
     CHECK(calls == 4);
     child = {};
 }
+static void TestCtrTranslation(const fs::path& root)
+{
+    Build build = Fixture(root);
+    build.kit = { { "games", "synthetic" } };
+    Put(GameDir(build, "config") / "game.txt",
+        "platform=3ds\nctr_products=CTR-P-TEST\ncode_sha256=" + Sha256Text(MakeCtrCode()) + "\n");
+    build.options.iso = root / "game.3ds";
+    Put(build.options.iso, MakeCtrDump());
+    IdentifyGame(build);
+    CHECK(build.game.platform == "3ds" && !LayoutRecordKit(build));
+    const fs::path translator = build.options.kit / "bin" / (std::string("ArkeyanArmRecomp") + Exe);
+    Put(translator, "translator");
+    size_t calls = 0;
+    bool broken = false;
+    child = [&](const std::vector<std::string>& args, const RunOptions& run) {
+        ++calls;
+        CHECK(args.size() == 5 && args[1] == "--3ds" && args[2] == "disc/code.bin" && args[3] == "disc/exheader.bin" &&
+              args[4] == "ppc");
+        CHECK(ReadText(run.cwd / args[2]) == MakeCtrCode() && ReadText(run.cwd / args[3]).size() == 0x400);
+        Put(run.cwd / "ppc/arm_func_mapping.cpp", "mapping");
+        return broken ? 1 : 0;
+    };
+    TranslateCtr(build);
+    CHECK(calls == 1 && ReadText(GameFiles(build) / "game.3ds") == MakeCtrDump());
+    TranslateCtr(build);
+    CHECK(calls == 1);
+    fs::remove(build.work / "ppc/arm_func_mapping.cpp");
+    TranslateCtr(build);
+    CHECK(calls == 2);
+    Put(translator, "changed");
+    broken = true;
+    CHECK(Failed([&] { TranslateCtr(build); }).find("ArkeyanArmRecomp failed") != std::string::npos);
+    broken = false;
+    TranslateCtr(build);
+    CHECK(calls == 4 && GameIcon(build).png.empty());
+    child = {};
+}
+
 static void TestWiiCompileLink(const fs::path& root)
 {
     for (const std::string platform : { "windows-x64", "macos-arm64", "linux-x64" })
@@ -1234,6 +1273,7 @@ int main(int argc, char** argv)
         TestPublishRecovery(root / "publish");
         TestWiiTranslation(root / "wii");
         TestAndroidTranslation(root / "android-package");
+        TestCtrTranslation(root / "ctr-package");
         TestWiiCompileLink(root / "wii-build");
         TestSharedHeaderPch(root / "pch");
         TestContentKeys(root / "content-keys");

@@ -32,8 +32,8 @@ arkeyan_quality(ArkeyanArmRecompLibraryGen)
 set(TRANSLATED ${LIBRARY}/arm_recomp.0.cpp ${LIBRARY}/arm_func_mapping.cpp ${LIBRARY}/arm_recomp_shared.h)
 add_custom_command(OUTPUT ${TRANSLATED}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${LIBRARY}
-    COMMAND ArkeyanArmRecompLibraryGen ${LIBRARY}/sample.so ${LIBRARY}/sample_2.so ${LIBRARY}/sample_3.so
-    COMMAND ArkeyanArmRecomp ${LIBRARY}/sample.so ${LIBRARY} 200000 ${LIBRARY}/sample_2.so ${LIBRARY}/sample_3.so # clear of the samples' addresses
+    COMMAND ArkeyanArmRecompLibraryGen ${LIBRARY}/sample.so ${LIBRARY}/sample_2.so ${LIBRARY}/sample_3.so ${LIBRARY}/sample_thumb.so
+    COMMAND ArkeyanArmRecomp ${LIBRARY}/sample.so ${LIBRARY} 200000 ${LIBRARY}/sample_2.so ${LIBRARY}/sample_3.so ${LIBRARY}/sample_thumb.so # clear of the samples' addresses
     COMMAND ${CMAKE_COMMAND} -E touch ${TRANSLATED} # it leaves an unchanged file alone
     DEPENDS ArkeyanArmRecomp ArkeyanArmRecompLibraryGen COMMENT "Translating the invented ARM libraries")
 add_library(ArkeyanArmRecompSampleCode STATIC ${LIBRARY}/arm_recomp.0.cpp ${LIBRARY}/arm_func_mapping.cpp)

@@ -97,6 +97,8 @@ namespace arkeyan_builder
         std::vector<std::string> wiiIds;
         WiiRecipe wii;
         AndroidRecipe android;
+        std::vector<std::string> ctrProducts;
+        std::vector<std::string> codeSha256;
         std::vector<std::string> xexSha256; // the accepted default.xex files
         // Each of those releases' loaded image (the decrypted, decompressed basefile; same order, an empty item: not
         // known) and its label ("USA, Australia"). Another edition whose loaded image is one of these runs the same code:
@@ -200,6 +202,8 @@ namespace arkeyan_builder
         game.shaders = values["shaders"];
         if (!values["platform"].empty())
             game.platform = values["platform"];
+        game.ctrProducts = SplitList(values["ctr_products"]);
+        game.codeSha256 = SplitList(values["code_sha256"]);
         game.wiiIds = SplitList(values["wii_ids"]);
         game.wii.elf = values["wii_elf"];
         game.wii.rso = values["wii_rso"];

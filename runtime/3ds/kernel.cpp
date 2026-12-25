@@ -1,6 +1,7 @@
 #include "kernel.h"
 #include "ipc.h"
 #include "platform/platform.h"
+#include <algorithm>
 #include <cstdarg>
 #include <cstdlib>
 #include <cstdio>
@@ -11,6 +12,7 @@ namespace ctr
 {
     namespace
     {
+        uint32_t g_linear = LinearBase; // UseKernelRelease
         constexpr uint64_t TickRate = 268111856; // the ARM11's clock, which GetSystemTick counts
         constexpr size_t HostStack = 16u << 20;  // translated frames are larger than the guest's
         constexpr uint32_t ThreadLocalSlots = 64;
@@ -20,14 +22,20 @@ namespace ctr
 
         Clock::time_point Deadline(int64_t nanoseconds)
         {
-            return nanoseconds < 0 ? Clock::time_point::max() : Clock::now() + std::chrono::nanoseconds(nanoseconds);
+            // Negative, or past centuries (where the clock would overflow): no end.
+            constexpr int64_t Centuries = int64_t(1) << 62;
+            return nanoseconds < 0 || nanoseconds >= Centuries ? Clock::time_point::max()
+                                                               : Clock::now() + std::chrono::nanoseconds(nanoseconds);
         }
     }
 
+    void UseKernelRelease(uint32_t release) { g_linear = release >= 0x22C ? NewLinearBase : LinearBase; }
+    uint32_t LinearHeap() { return g_linear; }
+
     uint32_t PhysicalOf(uint32_t address)
     {
-        if (address >= LinearBase && address < LinearEnd)
-            return address - LinearBase + 0x20000000;
+        if (address - g_linear < LinearSize)
+            return address - g_linear + 0x20000000;
         if (address >= VramBase && address < VramBase + VramSize)
             return address - VramBase + 0x18000000;
         return 0;
@@ -35,8 +43,8 @@ namespace ctr
 
     uint32_t VirtualOf(uint32_t physical)
     {
-        if (physical >= 0x20000000 && physical < 0x20000000 + (LinearEnd - LinearBase))
-            return physical - 0x20000000 + LinearBase;
+        if (physical - 0x20000000 < LinearSize)
+            return physical - 0x20000000 + g_linear;
         if (physical >= 0x18000000 && physical < 0x18000000 + VramSize)
             return physical - 0x18000000 + VramBase;
         return 0;
@@ -146,7 +154,7 @@ namespace ctr
     {
         std::lock_guard lock(m_lock);
         size = (size + 0xFFF) & ~0xFFFu;
-        if (size > LinearEnd - m_linearNext)
+        if (size > g_linear + LinearSize - m_linearNext)
             return 0;
         const uint32_t address = m_linearNext;
         m_linearNext += size;
@@ -184,29 +192,60 @@ namespace ctr
         return thread;
     }
 
+    Thread* Kernel::Best(uint32_t core)
+    {
+        Thread* best = nullptr;
+        for (Thread* thread : m_ready) // first come first served among equals
+            if (thread->core == core && (best == nullptr || thread->priority < best->priority))
+                best = thread;
+        for (Thread* thread : m_waiting)
+            if (thread->core == core && (best == nullptr || thread->priority < best->priority) && thread->runnable())
+                best = thread;
+        return best;
+    }
+
     void Kernel::TakeCore(Lock& lock, Thread& self)
     {
-        if (m_running == &self)
+        Thread*& running = m_running[self.core];
+        if (running == &self)
             return;
-        m_ready.push_back(&self);
+        if (std::find(m_ready.begin(), m_ready.end(), &self) == m_ready.end())
+            m_ready.push_back(&self);
         m_changed.notify_all();
-        m_changed.wait(lock, [&] {
-            if (m_running != nullptr)
-                return false;
-            Thread* best = m_ready.front();
-            for (Thread* thread : m_ready)
-                if (thread->priority < best->priority)
-                    best = thread;
-            return best == &self;
-        });
+        // Of lower priority, the running thread yields at its next system call or loop turn.
+        if (running != nullptr && self.priority < running->priority)
+            __atomic_store_n(&running->ctx.preempt, 1u, __ATOMIC_RELAXED);
+        m_changed.wait(lock, [&] { return running == nullptr && Best(self.core) == &self; });
         std::erase(m_ready, &self);
-        m_running = &self;
+        running = &self;
+    }
+
+    void Kernel::Yield(Lock& lock, Thread& self)
+    {
+        __atomic_store_n(&self.ctx.preempt, 0u, __ATOMIC_RELAXED);
+        if (Thread* best = Best(self.core); best != nullptr && best != &self && best->priority < self.priority)
+        {
+            // Preempted, it keeps its turn before the others of its priority (a creator goes on before the thread
+            // it made, even when a higher one ran in between).
+            ReleaseCore(self);
+            m_ready.insert(m_ready.begin(), &self);
+            TakeCore(lock, self);
+        }
+    }
+
+    template <class Wake>
+    void Kernel::Block(Thread& self, Wake wait)
+    {
+        m_waiting.push_back(&self);
+        wait();
+        std::erase(m_waiting, &self);
+        self.runnable = nullptr;
     }
 
     void Kernel::ReleaseCore(Thread& self)
     {
-        if (m_running == &self)
-            m_running = nullptr;
+        if (m_running[self.core] == &self)
+            m_running[self.core] = nullptr;
         m_changed.notify_all();
     }
 
@@ -220,15 +259,35 @@ namespace ctr
         thread->ctx.r[14] = 0; // a return from the entry ends the thread
         arm::Target(thread->ctx, entry)(thread->ctx, m_base);
         std::lock_guard lock(m_lock);
-        thread->exited = true;
-        ReleaseCore(*thread);
+        Exit(*thread);
     }
 
-    Thread& Kernel::AdoptMain()
+    void Kernel::Exit(Thread& thread)
+    {
+        thread.exited = true;
+        FreeThreadLocal(thread);
+        ReleaseCore(thread);
+    }
+
+    void Kernel::FreeThreadLocal(Thread& thread)
+    {
+        // A game makes more threads over a run than there are slots. A slot outlives its thread until the last handle
+        // is closed: the game may still read what the thread left there.
+        if (!thread.exited || thread.threadLocal == ThreadLocalBase || thread.threadLocal == 0)
+            return;
+        for (const auto& [handle, object] : m_handles)
+            if (object.get() == &thread)
+                return;
+        m_freeThreadLocal.push_back(thread.threadLocal);
+        thread.threadLocal = 0;
+    }
+
+    Thread& Kernel::AdoptMain(uint32_t core)
     {
         auto thread = std::make_shared<Thread>();
         thread->id = m_nextThread++;
         thread->priority = 0x30;
+        thread->core = core;
         thread->threadLocal = ThreadLocalBase;
         thread->ctx.r[13] = StackTop;
         thread->ctx.tls = ThreadLocalBase;
@@ -297,10 +356,20 @@ namespace ctr
             if (Clock::now() >= deadline)
                 return Timeout;
             ReleaseCore(self);
-            if (wake == Clock::time_point::max())
-                m_changed.wait(lock);
-            else
-                m_changed.wait_until(lock, wake);
+            self.runnable = [&] {
+                if (Clock::now() >= deadline)
+                    return true;
+                bool ready = all;
+                for (const auto& object : objects)
+                    ready = all ? ready && object->Ready(self) : ready || object->Ready(self);
+                return ready;
+            };
+            Block(self, [&] {
+                if (wake == Clock::time_point::max())
+                    m_changed.wait(lock);
+                else
+                    m_changed.wait_until(lock, wake);
+            });
         }
     }
 
@@ -340,15 +409,19 @@ namespace ctr
             ~Resume() { kernel.TakeCore(lock, self); }
         } resume{ *this, lock, self };
         const Clock::time_point deadline = type >= 3 ? Deadline(nanoseconds) : Clock::time_point::max();
-        while (!waiter.woken)
+        self.runnable = [&] { return waiter.woken || Clock::now() >= deadline; };
+        bool timedOut = false;
+        Block(self, [&] {
+            while (!waiter.woken && !timedOut)
+                if (deadline == Clock::time_point::max())
+                    m_changed.wait(lock);
+                else if (m_changed.wait_until(lock, deadline) == std::cv_status::timeout && !waiter.woken)
+                    timedOut = true;
+        });
+        if (timedOut)
         {
-            if (deadline == Clock::time_point::max())
-                m_changed.wait(lock);
-            else if (m_changed.wait_until(lock, deadline) == std::cv_status::timeout && !waiter.woken)
-            {
-                std::erase(m_arbiterWaiters, &waiter);
-                return Timeout;
-            }
+            std::erase(m_arbiterWaiters, &waiter);
+            return Timeout;
         }
         return Success;
     }
@@ -379,19 +452,28 @@ namespace ctr
     {
         uint32_t* r = ctx.r;
         Thread& self = *t_current;
+        if (number == ArmYield)
+        {
+            Lock lock(m_lock);
+            Yield(lock, self);
+            return;
+        }
         if (m_trace >= 2)
             Log("thread %u: svc %02X (%08X %08X %08X %08X) lr %08X", self.id, number, r[0], r[1], r[2], r[3], r[14]);
+        // A thread of higher priority made ready since (by a signal, a timer, the host) runs first; one this call made
+        // ready (a new thread, a signal) runs before the program goes on, as on the console.
+        struct Preempt
         {
-            // A thread of higher priority made ready since (by a signal, a timer, the host): it runs first.
-            Lock lock(m_lock);
-            for (Thread* thread : m_ready)
-                if (thread->priority < self.priority)
-                {
-                    ReleaseCore(self);
-                    TakeCore(lock, self);
-                    break;
-                }
-        }
+            Kernel& kernel;
+            Thread& self;
+            void operator()() const
+            {
+                Lock lock(kernel.m_lock);
+                kernel.Yield(lock, self);
+            }
+            ~Preempt() { (*this)(); }
+        } preempt{ *this, self };
+        preempt();
         switch (number)
         {
         case 0x01: // ControlMemory(operation, address, address 2, size, permissions) -> address
@@ -422,6 +504,11 @@ namespace ctr
             }
             r[1] = Add(thread);
             r[0] = Success;
+            thread->core = int32_t(r[4]) == 1 ? 1 : 0;
+            {
+                std::lock_guard lock(m_lock);
+                m_ready.push_back(thread.get()); // ready now: before its host thread starts
+            }
             Log("CreateThread(%08X, argument %08X, stack %08X, priority %d, processor %d) -> thread %u", entry,
                 thread->ctx.r[0], thread->ctx.r[13], int32_t(thread->priority), int32_t(r[4]), thread->id);
             PlatformStartThread(HostStack, [this, thread, entry] { Run(thread, entry); });
@@ -431,8 +518,7 @@ namespace ctr
         {
             {
                 std::lock_guard lock(m_lock);
-                self.exited = true;
-                ReleaseCore(self);
+                Exit(self);
             }
             for (;;) // the translated code above cannot unwind: this host thread just stays
                 std::this_thread::sleep_for(std::chrono::hours(1));
@@ -463,8 +549,8 @@ namespace ctr
             r[0] = thread ? Success : InvalidHandle;
             break;
         }
-        case 0x11: // GetProcessorID() -> processor
-            r[0] = 0;
+        case 0x11: // GetProcessorID() -> processor: a library keeps data per core, and two run at once
+            r[0] = self.core;
             break;
         case 0x13: // CreateMutex(-, locked) -> handle
         {
@@ -612,7 +698,17 @@ namespace ctr
         case 0x23: // CloseHandle(handle)
         {
             std::lock_guard lock(m_lock);
-            r[0] = m_handles.erase(r[0]) ? Success : InvalidHandle;
+            const auto it = m_handles.find(r[0]);
+            if (it == m_handles.end())
+            {
+                r[0] = InvalidHandle;
+                break;
+            }
+            const auto thread = std::dynamic_pointer_cast<Thread>(it->second);
+            m_handles.erase(it);
+            if (thread)
+                FreeThreadLocal(*thread);
+            r[0] = Success;
             break;
         }
         case 0x24: // WaitSynchronization1(handle, -, nanoseconds low, high)
@@ -662,8 +758,16 @@ namespace ctr
             r[1] = uint32_t(ticks >> 32);
             break;
         }
-        case 0x2A: // GetSystemInfo(-, type, parameter) -> value low, high
         case 0x2B: // GetProcessInfo(-, process, type) -> value low, high
+            if (r[2] == 20) // what turns a linear address into the GPU's physical one, added
+            {
+                r[1] = 0x20000000 - LinearHeap();
+                r[2] = 0;
+                r[0] = Success;
+                break;
+            }
+            [[fallthrough]];
+        case 0x2A: // GetSystemInfo(-, type, parameter) -> value low, high
         case 0x2C: // GetThreadInfo(-, thread, type) -> value low, high
             Log("svc 0x%02X(%08X, %08X) answered 0", number, r[1], r[2]);
             r[1] = r[2] = 0;

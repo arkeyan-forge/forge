@@ -20,7 +20,8 @@ namespace ctr
     constexpr uint32_t HeapBase = 0x08000000, HeapEnd = 0x10000000;
     constexpr uint32_t StackTop = 0x10000000;                            // the main thread's stack ends here
     constexpr uint32_t SharedBase = 0x10000000, SharedEnd = 0x14000000; // where the kernel maps its shared memory
-    constexpr uint32_t LinearBase = 0x14000000, LinearEnd = 0x1C000000; // FCRAM, physical 0x20000000
+    constexpr uint32_t LinearBase = 0x14000000, LinearSize = 0x08000000; // FCRAM, physical 0x20000000
+    constexpr uint32_t NewLinearBase = 0x30000000; // where kernel 2.44 and later put it
     constexpr uint32_t VramBase = 0x1F000000, VramSize = 0x00600000;    // physical 0x18000000
     constexpr uint32_t DspBase = 0x1FF00000, DspSize = 0x00080000;
     constexpr uint32_t ConfigMemory = 0x1FF80000, SharedPage = 0x1FF81000;
@@ -38,6 +39,10 @@ namespace ctr
     constexpr uint32_t ApplicationMemory = 0x04000000; // an original 3DS's 64 MB for the application
 
     // The GPU's addresses for the linear heap and VRAM, and back: 0 outside them.
+    // The linear heap's place for a program whose header asks for this kernel release (0x22C is 2.44); before the
+    // kernel is made.
+    void UseKernelRelease(uint32_t release);
+    uint32_t LinearHeap();
     uint32_t PhysicalOf(uint32_t address);
     uint32_t VirtualOf(uint32_t physical);
 
@@ -133,7 +138,11 @@ namespace ctr
         uint32_t id = 0;
         uint32_t threadLocal = 0;
         int32_t priority = 0;
+        uint32_t core = 0; // 1: the system core, which a thread created for processor 1 runs on beside the others
         bool exited = false;
+        // Set while it waits, under the kernel's lock: whether its wait would end now. A thread made ready by another
+        // runs before it, even before its own host thread is back on the core.
+        std::function<bool()> runnable;
         ArmContext ctx{};
         const char* Kind() const override { return "thread"; }
         bool Ready(const Thread&) override { return exited; }
@@ -157,8 +166,8 @@ namespace ctr
         // Called when the program ends itself (ExitProcess, Break), with why.
         std::function<void(const std::string& why)> onExit;
 
-        // Makes the calling host thread the program's main thread (its stack, its thread-local storage).
-        Thread& AdoptMain();
+        // Makes the calling host thread the program's main thread (its stack, its thread-local storage), on `core`.
+        Thread& AdoptMain(uint32_t core = 0);
         // The calling host thread stops being a guest thread, and gives the core back.
         void Leave();
         // Runs the program's main thread from entry on the calling host thread.
@@ -200,19 +209,30 @@ namespace ctr
         std::condition_variable_any m_changed;
         std::map<uint32_t, std::shared_ptr<Object>> m_handles;
         std::vector<Waiter*> m_arbiterWaiters;
-        // One core for the program, as Horizon gives an application: the thread running guest code, and those
-        // ready to, by priority, first come first served among equals.
-        Thread* m_running = nullptr;
+        // The application's core and the system one, as Horizon gives them: on each the thread running guest code,
+        // and those ready to, by priority, first come first served among equals.
+        Thread* m_running[2] = {};
         std::vector<Thread*> m_ready;
+        std::vector<Thread*> m_waiting; // blocked, with their `runnable`
         std::vector<uint32_t> m_freeThreadLocal;
         uint32_t m_nextHandle = 0x10;
         uint32_t m_nextThread = 1;
-        uint32_t m_linearNext = LinearBase;
+        uint32_t m_linearNext = LinearHeap();
         uint32_t m_sharedNext = SharedBase;
 
         using Lock = std::unique_lock<std::recursive_mutex>;
         void TakeCore(Lock& lock, Thread& self);
         void ReleaseCore(Thread& self);
+        void Exit(Thread& self); // under m_lock
+        void FreeThreadLocal(Thread& thread); // under m_lock
+        // The thread to run next on a core: of the highest priority among the ready ones and the waiting ones now
+        // runnable.
+        Thread* Best(uint32_t core);
+        // Gives the core to a thread of higher priority, if there is one, and takes it back after.
+        void Yield(Lock& lock, Thread& self);
+        // Blocks on m_changed while `runnable` is false, seen as runnable by the others meanwhile.
+        template <class Wake>
+        void Block(Thread& self, Wake wait);
         std::shared_ptr<Thread> NewThread(int32_t priority, uint32_t stackTop, uint32_t argument);
         void Run(const std::shared_ptr<Thread>& thread, uint32_t entry);
         uint32_t Wait(

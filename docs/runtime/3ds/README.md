@@ -10,10 +10,13 @@ with its services. Spyro's Adventure comes first. This area grows one piece per 
 |---|---|
 | The files: cartridge dumps (NCSD), installable titles (CIA), program contents (NCCH), ExeFS, `.code`'s compression, RomFS | done: [containers.md](containers.md) |
 | The code: ArmRecomp on the program's flat image, `svc` to the host | done: [armrecomp.md](../../tools/toolchain/armrecomp.md#a-3ds-program) |
-| The host's kernel: memory, handles, threads on one core | done: [kernel.md](kernel.md) |
-| The host's services, the window, input | Spyro's Adventure to its opening movie: [services.md](services.md) |
+| The host's kernel: memory, handles, threads on two cores | done: [kernel.md](kernel.md) |
+| The host's services, the window, input | Spyro's Adventure into its first level, Giants, Swap Force and Trap Team into play; SuperChargers Racing into its first race: [services.md](services.md) |
 | The CPU renderer: PICA200 commands, shaders, textures and framebuffer transfers | done: [pica.md](pica.md) |
-| Sound, movies, the portal on `ir:USER` | not started |
+| Sound: the DSP's sources mixed on the CPU, played through SDL | the movie sound; FMOD's music silent so far: [sound.md](sound.md) |
+| The portal on `ir:USER` | the emulated portal summons figures in the four Alchemy games and a driver in SuperChargers Racing: [portal.md](portal.md) |
+| Movies | Racing's, through `y2r:u`: [services.md](services.md) |
+| Player kit, five game recipes and installation from decrypted dumps | done: [3DS games](../../tools/arkeyan-builder.md#3ds-games) |
 
 ## Where the code is
 [`runtime/disc/ctr.{h,cpp}`](../../../runtime/disc/ctr.cpp): the readers (`disc::CtrTitle`, `disc::CtrDecompressCode`).
@@ -25,5 +28,5 @@ the renderer.
 `ArkeyanCtrTest` (in `ctest` and `tools/test_all.sh`) builds synthetic files. `ArkeyanCtrTest --disc <file> [--code
 <out>] [--exheader <out>]` prints what a real decrypted dump holds and writes its decompressed `.code` and its extended
 header (for `private/`, never the tree). `ArkeyanCtrKernelTest` calls the kernel as translated code does;
-`ArkeyanPicaTest` draws with the renderer; `ArkeyanCtrRuntime <file>` runs a game in a window ([kernel.md](kernel.md#running-it),
+`ArkeyanPicaTest` draws with the renderer; `ArkeyanCtrDspTest` mixes synthetic sources; `ArkeyanCtrRuntime <file>` runs a game in a window ([kernel.md](kernel.md#running-it),
 [scripted runs](services.md#scripted-runs)).

@@ -1,0 +1,7 @@
+id=trapteam3ds
+version=0.0.1
+name=Skylanders Trap Team (3DS)
+runtime=Skylanders Trap Team (3DS)
+platform=3ds
+ctr_products=CTR-P-BS9P
+code_sha256=3fe7ae31bcbcb889206eaa230e74f65dc5856ed205c35030e11141cbba802c8c
