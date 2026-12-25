@@ -101,6 +101,7 @@ struct RuntimeSettings
     bool nightmareFromStart =
         false; // [<game>] nightmare_from_start: the hardest difficulty offered from the start (Swap Force, Trap Team, Imaginators)
     uint32_t cheats = 0; // [<game>] cheats: cheats::Cheat bits ("gold,invincible"; host/cheats.h)
+    uint32_t cheatMultiplier = 1; // [<game>] cheat_multiplier: XP and gold gains times 1 (off), 2, 5 or 10; 1 online
     // [<game>] share_pickups: the gold, experience and food one player picks up go to every player, as from Swap Force on
     // (Spyro's Adventure); on in online play.
     bool sharePickups = true;
