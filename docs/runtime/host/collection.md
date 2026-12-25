@@ -664,10 +664,13 @@ match the card (both halves of a swapper): a name word (label, nickname, name, v
 game, a toy type or a version in English or French, "level N" / "niveau N" / "lvl N" / "lv N", with accents and case
 folded (`Fold`) and one typo tolerated in a word of 5 letters or more. `Shelf(list, Sort, game, first)` is `Group`'s shelf in the
 player's sort: Game (the default, `first`'s section ahead), Element and Category cut it into titled sections, each in
-the Recent order (favourites, then what the game took, then element); Recent, Name, Level and Favorites are one shelf.
+the Recent order (favourites, then what the game took, then element); Recent, Name, Level, Favorites and Custom are one shelf.
+Custom follows each figure's `"order"` in collection.json (`Figure::order`, from 1; none: last, in the Recent order);
+`MoveBefore(file, before, game)` numbers every card of the Custom shelf as shown, then puts `file` before `before`
+(empty: last). The place follows Rename and goes with Delete; a swapper's is its top's.
 `SortLabel(sort, french)` and `FigureCount(n, french)` hold the words both apps show. What each app puts
 around them (the field, Sort and filter, the tags): [toybox_ux.md](toybox_ux.md) "Search, filters and sort". Unit test:
-`ArkeyanCollectionTest` (`TestSearch`, `TestShelfSections`). [V]
+`ArkeyanCollectionTest` (`TestSearch`, `TestShelfSections`, `TestCustomOrder`). [V]
 
 ## Toy Box (in the game)
 

@@ -243,9 +243,10 @@ void gpu::Upscale(const UpscaleDesc& given)
     ProducerLock producer;
     UpscaleDesc desc = given;
     desc.objectCount = std::min(desc.objectCount, MaxUpscaleObjects);
-    desc.objectMotions = desc.objectCount != 0 ? static_cast<const float*>(FrameCopy(given.objectMotions,
-                                                     (desc.objectCount + 1) * 16 * sizeof(float)))
-                                               : nullptr;
+    desc.objectMotions =
+        desc.objectCount != 0
+            ? static_cast<const float*>(FrameCopy(given.objectMotions, (desc.objectCount + 1) * 16 * sizeof(float)))
+            : nullptr;
     Enqueue([=] {
 #if defined(ARKEYAN_METAL)
         if (desc.upscaler == Upscaler::MetalFx)
@@ -255,7 +256,7 @@ void gpu::Upscale(const UpscaleDesc& given)
         }
 #endif
         std::lock_guard lock(g_mutex);
-        if (DeviceLost())
+        if (DeviceLost() || !Made(desc.color) || !Made(desc.depth) || !Made(desc.output))
             return;
         SettleCopies(desc.color);
         SettleCopies(desc.depth);

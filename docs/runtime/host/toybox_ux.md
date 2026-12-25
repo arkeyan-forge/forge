@@ -99,7 +99,7 @@ on the rail ([gamemenu.md](gamemenu.md)); LB / RB stay the seats here.
   level for this game and its bar, gold and play time, last played, where it sits; actions below. The Toy Box's has the
   launcher's shape (issue #497, `toybox::sheet`, `ArkeyanToyboxSheetTest`): **Put on the portal** (its places, the one
   the figure sits on checked as "on it now", the others "replaces <figure>", then **Take it off**), **Edit**,
-  **Favourite**, the wheel (**Add to the wheel…** picks the place, **On the wheel** takes it off), **More** (Duplicate,
+  **Favourite**, the wheel (**Add to the wheel…** picks the place, **On the wheel** takes it off), **More** (Move, Duplicate,
   Back up now, Restore, Reset, Delete), **Details** (which also lists the games whose wheel has it). The name sits between
   the cards' icons, the element's left (split for a swapper whose halves differ) and the type's right
   (`NameRow`, `name_row.h`); under it Arkeyan Launcher's badges as chips: the version, the element(s) ("Fire / Water"),
@@ -188,6 +188,7 @@ on the rail ([gamemenu.md](gamemenu.md)); LB / RB stay the seats here.
 | Name | none: A to Z, accents ignored |
 | Level | none: highest first, toys with no level last, ties by name |
 | Favorites | none: favourites first, then the Recent order |
+| Custom ("Perso") | none: the player's own order, one order for both apps; the cards without a place (new figures, imports) last, in the Recent order. A card dragged onto another goes just before it (onto the shelf's empty end: last); the sheet's **More > Move** picks it up for the pad and keyboard: the arrows carry it, A puts it before the card there, B cancels. Move from another sort switches to Custom first |
 
 An empty section is not shown. A swapper is one card in every sort, placed as its top. In the Toy Box the `+ Add a
 figure` card follows the last known figure.
@@ -405,7 +406,7 @@ figure while player 2 plays, then place another). A swap is lift + place in the 
 
 ### Copies of real toys
 
-With `[portal] keep_real_copies` (Arkeyan Launcher, Settings > Controls > Portal of Power) every real toy has one copy
+With `[portal] keep_real_copies` (Arkeyan Launcher, Settings > Portal) every real toy has one copy
 in My Skylanders ([portal.md](portal.md#copies-of-real-toys-portal-keep_real_copies)); the Toy Box
 (`Model::keepRealCopies`, `host/toybox/real_copy.h`):
 - **The card** carries a "Toy" tag beside the star; its sheet says it is a real toy's copy and that changes made here go

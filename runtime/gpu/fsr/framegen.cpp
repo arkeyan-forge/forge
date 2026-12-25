@@ -131,7 +131,7 @@ namespace
         s.renderWidth = renderWidth, s.renderHeight = renderHeight;
         s.displayWidth = displayWidth, s.displayHeight = displayHeight;
         s.format = format;
-        if (s.flowVector == nullptr || s.flowChange == nullptr || s.generated == nullptr)
+        if (s.flowVector == nullptr || s.flowChange == nullptr || !Made(s.generated))
         {
             DestroyContexts();
             return Fail("frame generation's textures could not be made");
@@ -235,7 +235,7 @@ void gpu::framegen::CaptureHudless(Texture* frame)
         State& s = g_state;
         if (frame == nullptr)
             s.menuFrame = g_context->frames;
-        if (frame == nullptr || DeviceLost() || s.failed)
+        if (!Made(frame) || DeviceLost() || s.failed)
             return;
         SettleCopies(frame);
         const TextureDesc& d = frame->desc;
@@ -245,9 +245,9 @@ void gpu::framegen::CaptureHudless(Texture* frame)
             if (s.hudless != nullptr)
                 DeferDestroy(s.hudless);
             s.hudless = gpu::CreateTexture({ .width = d.width, .height = d.height, .format = d.format });
-            if (s.hudless == nullptr)
-                return;
         }
+        if (!Made(s.hudless))
+            return;
         // In a command list of its own, after the composite's and before the HUD's (Metal raced FSR's work recorded in
         // the frame's list: gpu/fsr/fsr.cpp).
         Flush();

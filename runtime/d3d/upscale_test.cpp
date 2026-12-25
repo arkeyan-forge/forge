@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstring>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -296,18 +297,30 @@ namespace
         CHECK(FrameScale(0) == 1 && FrameScale(2880) == 4);
         // A scene as wide as the frame (1280): 720p FSR at 1:1; 1440p quality 1.33, ultra performance 1; native the
         // frame's scale, whole.
-        CHECK(SceneScale(1, Quality::Quality, 1280, 1280) == 1.0f);
-        CHECK(std::fabs(SceneScale(2, Quality::Quality, 1280, 1280) - 2.0f / 1.5f) < 1e-6f);
-        CHECK(SceneScale(2, Quality::UltraPerformance, 1280, 1280) == 1.0f);
+        CHECK(SceneScale(1, Quality::Quality, 1280, 720, 1280, 720) == 1.0f);
+        CHECK(std::fabs(SceneScale(2, Quality::Quality, 1280, 720, 1280, 720) - 2.0f / 1.5f) < 1e-6f);
+        CHECK(SceneScale(2, Quality::UltraPerformance, 1280, 720, 1280, 720) == 1.0f);
         for (uint32_t frame = 1; frame <= 4; frame++)
         {
-            CHECK(SceneScale(frame, Quality::Native, 1280, 1000) == float(frame));
-            for (uint32_t i = 0; i < QualityCount; i++)
+            CHECK(SceneScale(frame, Quality::Native, 1280, 720, 1280, 720) == float(frame));
+            CHECK(SceneScale(frame, Quality::Native, 1280, 720, 1000, 600) >= float(frame));
+            for (uint32_t i = 0; i < 4; i++)
             {
-                const float scene = SceneScale(frame, all[i], 1280, 1000);
+                const float scene = SceneScale(frame, all[i], 1280, 720, 1000, 600);
                 CHECK(scene >= 1.0f && scene <= float(frame));
             }
         }
+        // Native is ratio 1 on the scene's nearer axis, even where the scene is smaller than the frame (#765): the
+        // 1040x620 scenes and Giants' 1000x600 fill the output's 1440 lines at 1440p and 2160 at 4K, no side past the
+        // output's.
+        for (const auto [sceneWidth, sceneHeight] : { std::pair{ 1040u, 620u }, std::pair{ 1000u, 600u } })
+            for (uint32_t frame = 2; frame <= 3; frame++)
+            {
+                const float native = SceneScale(frame, Quality::Native, 1280, 720, sceneWidth, sceneHeight);
+                CHECK(d3d::HostSize(sceneHeight, native) == 720 * frame);
+                const uint32_t width = d3d::HostSize(sceneWidth, native);
+                CHECK(width <= 1280 * frame && 1280.0 * frame / width < 1.07);
+            }
         // The ratio a preset really gives, output width over the scene's rounded host width, for a 1000 and a 1040
         // pixel scene in the 1280 pixel frame (Giants; the full-scene games): within 5 % of FSR's from 1440p up, unless
         // the scene would be under its guest size.
@@ -318,11 +331,12 @@ namespace
                     const double wanted = Ratio(all[i]), output = 1280.0 * frame;
                     if (output / wanted < sceneWidth)
                         continue;
-                    const uint32_t width = d3d::HostSize(sceneWidth, SceneScale(frame, all[i], 1280, sceneWidth));
+                    const uint32_t width =
+                        d3d::HostSize(sceneWidth, SceneScale(frame, all[i], 1280, 720, sceneWidth, 600));
                     CHECK(std::fabs(output / width / wanted - 1.0) < 0.05);
                 }
         // 1440p quality, Giants: its 1000x600 scene at 1707x1024 for 2560x1440.
-        const float giants = SceneScale(2, Quality::Quality, 1280, 1000);
+        const float giants = SceneScale(2, Quality::Quality, 1280, 720, 1000, 600);
         CHECK(d3d::HostSize(1000, giants) == 1707 && d3d::HostSize(600, giants) == 1024);
         // The jitter phases FSR wants for each ratio (ffxFsr3UpscalerGetJitterPhaseCount: 8 x ratio squared).
         CHECK(

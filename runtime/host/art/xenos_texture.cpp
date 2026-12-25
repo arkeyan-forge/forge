@@ -52,6 +52,23 @@ namespace art
                (((bytes >> 5) & 7) << 8) | ((bytes >> 8) << 12);
     }
 
+    void DecodeAlphaBlock(const uint8_t* block, uint8_t values[16])
+    {
+        uint8_t a[8] = { block[0], block[1] };
+        for (int i = 2; i < 8; i++)
+        {
+            if (a[0] > a[1])
+                a[i] = uint8_t((a[0] * (8 - i) + a[1] * (i - 1)) / 7);
+            else
+                a[i] = i < 6 ? uint8_t((a[0] * (6 - i) + a[1] * (i - 1)) / 5) : (i == 6 ? 0 : 255);
+        }
+        uint64_t indices = 0;
+        for (int i = 0; i < 6; i++)
+            indices |= uint64_t(block[2 + i]) << (i * 8);
+        for (int i = 0; i < 16; i++)
+            values[i] = a[(indices >> (i * 3)) & 7];
+    }
+
     void DecodeBlock(const uint8_t* block, TextureFormat format, uint32_t texels[16])
     {
         bool alphaBlock = format != TextureFormat::Dxt1;
@@ -75,19 +92,10 @@ namespace art
         }
         else if (format == TextureFormat::Dxt5)
         {
-            uint8_t a[8] = { block[0], block[1] };
-            for (int i = 2; i < 8; i++)
-            {
-                if (a[0] > a[1])
-                    a[i] = uint8_t((a[0] * (8 - i) + a[1] * (i - 1)) / 7);
-                else
-                    a[i] = i < 6 ? uint8_t((a[0] * (6 - i) + a[1] * (i - 1)) / 5) : (i == 6 ? 0 : 255);
-            }
-            uint64_t alphaIndices = 0;
-            for (int i = 0; i < 6; i++)
-                alphaIndices |= uint64_t(block[2 + i]) << (i * 8);
+            uint8_t alpha[16];
+            DecodeAlphaBlock(block, alpha);
             for (int i = 0; i < 16; i++)
-                texels[i] = (texels[i] & 0x00FFFFFF) | uint32_t(a[(alphaIndices >> (i * 3)) & 7]) << 24;
+                texels[i] = (texels[i] & 0x00FFFFFF) | uint32_t(alpha[i]) << 24;
         }
     }
 

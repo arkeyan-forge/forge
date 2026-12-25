@@ -23,6 +23,7 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
+#include <utility>
 #include "../env.h"
 
 using namespace collection;
@@ -282,6 +283,7 @@ namespace toybox
         open = false;
         fromMenu = false;
         railFocus = false;
+        moving.clear();
         screen = Screen::Home;
         // A "which one to keep" closed unanswered waits for the next opening, or the Toy Box would open again at once.
         if (RealQuestionShown())
@@ -1133,6 +1135,15 @@ namespace toybox
     }
 
     void Model::DropCard(int seatIndex, const std::string& path) { PutOn(seatIndex, path); }
+
+    void Model::MoveCard(const std::string& path, const std::string& before)
+    {
+        if (!MoveBefore(FileName(path), before.empty() ? std::string() : FileName(before), game))
+            return;
+        Reload();
+        BuildList();
+        Refocus(path);
+    }
 
     void Model::DropSeat(int from, int to)
     {
@@ -2158,6 +2169,22 @@ namespace toybox
     void Model::RunHome(Command command)
     {
         int columnCount = int(seats.size() + ColumnRows().size());
+        if (!moving.empty())
+        {
+            // Move: the arrows carry the card through the grid, A puts it before the card there (last on any other
+            // cell), B leaves it where it was.
+            const Cell* cell = list.cells.empty() ? nullptr : &list.cells[size_t(list.cursor)];
+            if (command == Command::Up || command == Command::Down || command == Command::Left ||
+                command == Command::Right)
+                MoveGrid(list, command);
+            else if (command == Command::Accept)
+                MoveCard(std::exchange(moving, {}),
+                    cell != nullptr && cell->kind == Cell::Kind::Figure ? figures[cell->figure].path : std::string());
+            else if (command == Command::Back)
+                Refocus(std::exchange(moving, {}));
+            m_dirty = true;
+            return;
+        }
         if (filtersOpen)
         {
             RunFilters(command);
@@ -2894,6 +2921,10 @@ namespace toybox
                 lines.push_back(std::string(L("Rename", "Renommer")) + "\t" +
                                 (busy.empty() ? L("the name in the lists", "le nom dans les listes") : busy));
                 break;
+            case Action::Move:
+                lines.push_back(std::string(L("Move", "Déplacer")) + "\t" +
+                                L("its place on the shelf (Custom sort)", "sa place dans la liste (tri Perso)"));
+                break;
             case Action::Duplicate: lines.push_back(L("Duplicate", "Dupliquer")); break;
             case Action::BackUp: lines.push_back(L("Back up now", "Sauvegarder maintenant")); break;
             case Action::Restore:
@@ -3186,6 +3217,22 @@ namespace toybox
             BuildList();
             break;
         case Action::Rename: OpenRename(figure, Screen::Figure); break;
+        case Action::Move:
+            if (sort != Sort::Custom)
+            {
+                sort = Sort::Custom;
+                if (!SetSort("game", SortId(sort)))
+                    fprintf(stderr, "[toybox] the sort could not be saved\n");
+            }
+            figureMore = false;
+            moving = path;
+            screen = Screen::Home;
+            homeRow = Row::Grid;
+            BuildList();
+            Refocus(path);
+            Toast(L("Arrows: carry it  ·  A: put it here  ·  B: cancel",
+                "Flèches : la déplacer  ·  A : la poser ici  ·  B : annuler"));
+            break;
         case Action::Wheel:
             if (!collection::OnWheel(game, f.file))
             {

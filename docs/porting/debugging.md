@@ -104,6 +104,8 @@ require `ARKEYAN_NETPLAY_DETERMINISTIC=1`. Instructions, isolation recipe and fo
 | Variable | Effect |
 |---|---|
 | `ARKEYAN_GPU_BACKEND=vulkan\|d3d12` | force a backend on desktop Windows (default Vulkan then D3D12) |
+| `ARKEYAN_GPU_NO_BC=1` | the GPU has no BC textures, as some phones: the game's are decoded, HD textures and packs ignored ([plume_backends.md](../runtime/gpu/plume_backends.md), "A GPU without BC textures") |
+| `ARKEYAN_GPU_TEST_TEXTURE_FAIL=<n>` | the driver refuses every n-th image: a BC texture is decoded instead, any other is left out |
 | `ARKEYAN_GPU_THREAD=0` | no GPU thread: the caller records and submits (bisect) |
 | `ARKEYAN_CLEAR_NEW_TEXTURES=1` | new sampled textures start cleared: every level and slice of a guest texture (`d3d/render.cpp`, right after its creation; never the host's own textures) starts as zeros before the game's data, so a level the game never fills reads black on every GPU instead of the video memory's leftovers. Off by default since 2026-11-13: issue #75's noise on an AMD card stayed with it on D3D12 (so it is not an unfilled level), and on Vulkan the clear and the upload to the same subresource, two copies that may run at once, left tiles of zeros in menus and scenes (test build 7). |
 | `ARKEYAN_GUARD_STRICT=1`, `ARKEYAN_GUARD_ALLOW=<file>` | a refused indirect or host call (`[guard]`) stops the game with `abort()` (the `[crash]` report, at the cause) instead of skipping it, unless its target is in the file (one hex target per line, `#` comments: `private/test-refs/<game>/guards.txt`); off by default, on in `tools/test_all.sh`'s game runs except under `--record` |

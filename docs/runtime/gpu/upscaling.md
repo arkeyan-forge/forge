@@ -27,12 +27,15 @@ games' 1040x620 at 1707x1017. Before 0.9.10 the scale was whole, so at 1440p eve
 than performance (#137). The scene never goes under its guest size: at 720p FSR runs nearer 1:1, as anti-aliasing. The
 F3 menu's **Resolution scale** line reads the two sizes, "1707x1024, FSR 3 to 2560x1440".
 
-**Native** (0.9.4, `fsr_quality = native`, AMD's "Native AA", ratio 1): the scene always at the frame's own scale (x2 at
-1440p, x3 at 4K), FSR as temporal anti-aliasing only (8 jitter phases, no LOD bias). The owner's ask: frame generation
-without the smaller picture of the four upscaling presets. It is the last value of `upscalemode::Quality`, so the four
-keep theirs; the menus list it first. Its cost is the full-size scene plus FSR's passes: Swap Force at 1440p held 24 real
-FPS beside another game's run, Giants 30 [V] (below). While FSR is on,
-the resolution scale setting is kept for when it is off.
+**Native** (0.9.4, `fsr_quality = native`, AMD's "Native AA", ratio 1): the scene at the output's own size, FSR as
+temporal anti-aliasing only. SSA's scene is its output (x2 at 1440p, x3 at 4K; 8 jitter phases, no LOD bias). A scene
+smaller than the frame (Giants' 1000x600, the others' 1040x620) fills the output on its nearer axis, the height:
+2415x1440 at 1440p for a 1040x620 scene, a width ratio of 1.06 (10 jitter phases), no side past the output's, a little
+under the full-size scene's pixels with FSR off. Before #765 it took the frame's whole scale (2080x1240), a 1.23:1
+upscale, softer than FSR off. The owner's ask: frame generation without the smaller picture of the four upscaling
+presets. It is the last value of `upscalemode::Quality`, so the four keep theirs; the menus list it first. Its cost is
+the full-size scene plus FSR's passes: Swap Force at 1440p held 24 real FPS beside another game's run, Giants 30 [V]
+(below). While FSR is on, the resolution scale setting is kept for when it is off.
 
 **Output size:** where the composite stretches the scene over the whole frame (Alchemy: Giants' 1000x600, and the
 others' 1040x620 into 1280x720), FSR outputs the frame's size and does the whole stretch (1000x600 -> 2560x1440 at
@@ -411,7 +414,7 @@ runs in a frame (no copy after the composite, no extra present, `PresentNow` as 
   no `[guard]`, frames written, the shown rate twice the real one in the busiest 10 s (a game
   whose adapter keeps it off, none since 0.9.4: it says so and never runs); Giants also live: off at the start, the F3 row turns it on at 45 s and off at 75 s (both logged and
   written, frames generated in between). With `ARKEYAN_FSR_QUALITY=native` it also checks the `[upscale] fsr3 native` line
-  has the scene at the frame's scale. [V] 2026-11-08, Metal, 2560x1440: Giants scene x2, 30.0 real / 60.0 shown; Swap
+  has the scene at the output's size (a ratio from 1 to 1.07). [V] 2026-11-08, Metal, 2560x1440: Giants scene x2, 30.0 real / 60.0 shown; Swap
   Force scene x2, 24.1 real / 48.1 shown (a second game ran at the same time); the four other presets unchanged
   (`ArkeyanUpscaleTest`: their ratios, values and scales).
 - Vulkan on this Mac: a MoltenVK build of the game (`-DARKEYAN_MACOS_VULKAN=ON -DARKEYAN_VULKAN_VALIDATION=ON`, its own build

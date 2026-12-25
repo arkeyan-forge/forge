@@ -302,8 +302,7 @@ namespace
             .height = renderHeight,
             .format = RenderFormat::R8_UNORM,
             .usage = gpu::TextureUsage::Storage });
-        if (s.motion == nullptr || s.depth == nullptr || s.objectMask == nullptr || s.previousMask == nullptr ||
-            s.reactive == nullptr)
+        if (!Made(s.motion) || !Made(s.depth) || !Made(s.objectMask) || !Made(s.previousMask) || !Made(s.reactive))
             return Fail("no motion, depth, object mask or reactive texture");
         if (hdr)
         {
@@ -311,7 +310,7 @@ namespace
                 .height = renderHeight,
                 .format = RenderFormat::R16G16B16A16_FLOAT,
                 .usage = gpu::TextureUsage::Storage });
-            if (s.cleanColor == nullptr || !CreateSanitizePipeline())
+            if (!Made(s.cleanColor) || !CreateSanitizePipeline())
                 return Fail("no colour copy for the HDR scene");
         }
 
@@ -493,9 +492,9 @@ namespace
                 .format = colour.format,
                 .usage = gpu::TextureUsage::Sampled });
             s.previousValid = false;
-            if (s.previousColor == nullptr)
-                return false;
         }
+        if (!Made(s.previousColor))
+            return false;
         LayersConstants constants{};
         constants.inputs = inputs;
         // Without the previous frame's colour (the first frame, a reset) there is nothing to compare with.
