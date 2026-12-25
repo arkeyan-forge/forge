@@ -65,6 +65,7 @@ The same pages for every game ([template](porting/game_template/README.md)); `st
 | SuperChargers | [status](../games/superchargers/docs/status.md), [boot](../games/superchargers/docs/boot.md), [research](../games/superchargers/docs/research.md), [shaders](../games/superchargers/docs/shaders.md), [art](../games/superchargers/docs/art.md), [toybox](../games/superchargers/docs/toybox.md) |
 | Imaginators | [status](../games/imaginators/docs/status.md), [boot](../games/imaginators/docs/boot.md), [research](../games/imaginators/docs/research.md), [art](../games/imaginators/docs/art.md), [toybox](../games/imaginators/docs/toybox.md) |
 | SuperChargers Racing (Wii) | [status](../games/racing/docs/status.md) |
+| SuperChargers (Wii U) | [status](../games/superchargers_wiiu/docs/status.md) |
 
 Port records: [SSA](../games/ssa/docs/history.md), [Giants](../games/giants/docs/history.md),
 [Swap Force](../games/swapforce/docs/history.md).
