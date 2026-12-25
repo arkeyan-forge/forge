@@ -13,6 +13,7 @@
 #include <cstring>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 ArmFunc** g_armFuncTable;
@@ -91,6 +92,32 @@ namespace
         Expect(arm::Swap<uint32_t>(memory, 0, 0xA0B0C0D0) == 0x04030201 && memory[3] == 0xA0, "swp");
         Expect(arm::Swap<uint8_t>(memory, 1, 0x155) == 0xC0 && memory[1] == 0x55 && memory[2] == 0xB0, "swpb");
         Expect(armrecomp::Writer::Known(0xE1010093) && !armrecomp::Writer::Known(0xE1110093), "swp's encoding");
+    }
+
+    // Two cores taking the 3DS SDK's lock (ldrex and strex, no barrier: 1 free, negative held) around plain accesses.
+    void TestExclusiveLock()
+    {
+        alignas(4) uint8_t memory[16] = {};
+        arm::Store<uint32_t>(memory, 0, 1);
+        constexpr uint32_t Rounds = 500000;
+        auto work = [&memory] {
+            ArmContext ctx{};
+            for (uint32_t i = 0; i < Rounds; ++i)
+            {
+                for (int32_t v = 0; v <= 0 || arm::StoreExclusive<uint32_t>(ctx, memory, 0, uint32_t(-v)) != 0;)
+                    v = int32_t(arm::LoadExclusive<uint32_t>(ctx, memory, 0));
+                arm::Store<uint32_t>(memory, 4, arm::Load<uint32_t>(memory, 4) + 1);
+                arm::Store<uint32_t>(memory, 8, arm::Load<uint32_t>(memory, 8) + 3);
+                for (bool released = false; !released;)
+                    released = arm::StoreExclusive<uint32_t>(ctx, memory, 0,
+                                   uint32_t(-int32_t(arm::LoadExclusive<uint32_t>(ctx, memory, 0)))) == 0;
+            }
+        };
+        std::thread a(work), b(work);
+        a.join();
+        b.join();
+        Expect(arm::Load<uint32_t>(memory, 4) == 2 * Rounds && arm::Load<uint32_t>(memory, 8) == 6 * Rounds,
+            "what an exclusive lock guards is not lost between two cores");
     }
 
     void TestThumbDecoder()
@@ -1082,6 +1109,7 @@ int main()
 {
     TestSamples();
     TestSwap();
+    TestExclusiveLock();
     TestThumbDecoder();
     TestLibrary();
     TestGuessedFunctions();

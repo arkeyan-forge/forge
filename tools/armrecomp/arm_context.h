@@ -274,10 +274,12 @@ namespace arm
             }
         return false;
     }
+    // Exclusives acquire and release: a console's locks are ldrex and strex with no barrier (the 3DS SDK's), and the
+    // host's weaker ordering would move the plain accesses they guard out of them.
     template <typename T>
     inline T LoadExclusive(ArmContext& ctx, uint8_t* base, uint32_t address)
     {
-        const T value = __atomic_load_n(reinterpret_cast<T*>(base + address), __ATOMIC_RELAXED);
+        const T value = __atomic_load_n(reinterpret_cast<T*>(base + address), __ATOMIC_ACQUIRE);
         ctx.exclusiveAddress = address;
         ctx.exclusiveValue = value;
         return value;
@@ -289,7 +291,7 @@ namespace arm
         const bool open = ctx.exclusiveAddress == address;
         ctx.exclusiveAddress = 1;
         return open && __atomic_compare_exchange_n(reinterpret_cast<T*>(base + address), &expected, value, false,
-                           __ATOMIC_RELAXED, __ATOMIC_RELAXED)
+                           __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE)
                    ? 0
                    : 1;
     }
@@ -297,7 +299,7 @@ namespace arm
     template <typename T>
     inline uint32_t Swap(uint8_t* base, uint32_t address, uint32_t value)
     {
-        return __atomic_exchange_n(reinterpret_cast<T*>(base + address), T(value), __ATOMIC_RELAXED);
+        return __atomic_exchange_n(reinterpret_cast<T*>(base + address), T(value), __ATOMIC_ACQ_REL);
     }
 
     // ---- VFP

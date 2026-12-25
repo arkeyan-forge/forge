@@ -204,6 +204,8 @@ after one still runs when its condition fails.
 - FPSCR's rounding mode and flush-to-zero are kept but not applied, and NEON's own flush of denormals to zero is not
   reproduced.
 - `ldrex`/`strex` compare the value, not the reservation: a value changed and put back between the two goes unseen.
+  `ldrex` acquires and `strex` (and `swp`) acquire and release: the 3DS SDK's locks have no barrier, and with relaxed
+  ordering the host lost what they guarded between two cores (Racing's allocator lists, at its first race).
 
 ## The test
 `ArkeyanArmRecompTest` (clang, native builds) runs six things, all invented:
