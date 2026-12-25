@@ -98,6 +98,11 @@ namespace toybox
 
         bool IsCheat(int row) { return row >= CheatFirst && row <= CheatLast; }
         bool OnExtras(int row) { return row >= SkipIntro && row <= CompleteSave; }
+        bool IsGpuExtra(int row)
+        {
+            return row == AutoFallback || (row >= Upscaler && row <= FrameGeneration) || row == Speakers ||
+                   row == DebugScreen || row == PerfLog;
+        }
         const cheats::Name& CheatOf(int row) { return cheats::Names[size_t(row - CheatFirst)]; }
 
         // The rows shown, as indexes of Row: the edge smoothing row only for a game with a known FXAA pass, the portal's sound
@@ -115,6 +120,7 @@ namespace toybox
                     (row != AutoFallback || gamemenu::Current().fpsLimit == 60) &&
                     (row != FsrQuality || gamemenu::Current().upscaler != 0) &&
                     (row != GpuBackend || gamemenu::Current().gpuBackendShown) &&
+                    (gamemenu::Current().gpuExtrasShown || !IsGpuExtra(row)) &&
                     (row != HudEdge || gamemenu::Current().hudEdgeShown) &&
                     (!IsCheat(row) || (gamemenu::Current().cheatsOffered & CheatOf(row).cheat) != 0) &&
                     (row != CompleteSave || gamemenu::Current().completeSaveOffered) &&

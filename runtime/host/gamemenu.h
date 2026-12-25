@@ -47,6 +47,9 @@ namespace gamemenu
         bool gpuBackendShown = false; // desktop Windows, the one host with two backends
         uint32_t hudEdge = 0; // [<game>] hud_edge, 0-100
         bool hudEdgeShown = false; // game::Adapter::hudEdge
+        // The rows only the Xbox host answers: FSR, frame generation, the automatic 30, the speakers, the debug screen,
+        // the performance log.
+        bool gpuExtrasShown = true;
     };
 
     // The frame rates the menu offers, as the launcher does, and the rate a value stands for: 60 for 60 and above and for
