@@ -32,6 +32,11 @@ WIIU_HOOK(Create__11CLoadThreadFPCc)
     if (played != 0 && superchargers::Settings().skipIntroMovies && g_memory.Read<uint8_t>(played) == 0)
     {
         g_memory.Write<uint8_t>(played, 1);
+        // What the last logo's end does: from then on every movie holds the Magic Moment off while it plays.
+        const uint32_t manager = superchargers::Global("_Instance__13CMovieManager"),
+                       flag = superchargers::FieldOffset("k_playedStartupMovies__Q2_13CMovieManager10MetaFields");
+        if (manager != 0 && flag != 0)
+            g_memory.Write<uint8_t>(manager + flag, 1);
         fprintf(stderr, "[movie] the start-up logos are skipped\n");
     }
     WIIU_CALL_ORIGINAL(Create__11CLoadThreadFPCc);

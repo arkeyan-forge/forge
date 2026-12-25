@@ -23,6 +23,8 @@ findZoneInfoByName__15CZoneInfoSystemCFPCc
 # movies.cpp: the start-up logos, the story movies' skip
 Create__11CLoadThreadFPCc
 _playedStartupMovies__11CLoadThread
+_Instance__13CMovieManager
+k_playedStartupMovies__Q2_13CMovieManager10MetaFields
 nextFrame__Q2_5Movie16igBinkMovieCodecFPQ2_5Movie11igMovieInfo
 
 # language.cpp: the text's and the voices' languages
