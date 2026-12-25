@@ -12,6 +12,7 @@
 #include "host/log.h"
 #include "host/pause.h"
 #include "host/settings.h"
+#include "host/texture_pack.h"
 #include "host/window_size.h"
 #include "platform/platform.h"
 #include "wiiu/coreinit/coreinit.h"
@@ -107,6 +108,8 @@ namespace
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         wiiu::input::Stop();
         wiiu::system::Shutdown();
+        texpack::Flush();
+        texpack::LogUse("at exit");
         // The guest's threads still run: destroying the statics under them would crash.
         fflush(nullptr);
         std::_Exit(code);
@@ -201,6 +204,7 @@ int main(int argc, char** argv)
         [](uint32_t mode) { gpu::g_settings.edgeSmoothing = mode; }, wiiu::gx2::EdgeSmoothing });
     wiiu::input::Start(window);
     wiiu::gx2::SetFrameRate(settings.fpsLimit);
+    texpack::ConfigureForGame(ARKEYAN_GAME_ID, settings.textureDump, settings.texturePacks, settings.hdTextures);
 
     wiiu::coreinit::Init();
     wiiu::coreinit::StartMain(entry, { ExecutableName(title) });

@@ -34,6 +34,7 @@ is read from the engine's class tables ([README](../README.md#one-set-of-hooks-f
 | Racing, one player: Chompy Garden, part of the first lap of three | not tried | [V] |
 | Racing, two players in split screen: the same | [V] | the game does not offer it from the title (below) |
 | The frame rate changed from the F3 menu, during the run | not tried | 30 to 60 at the title, kept in the settings [V] |
+| [Texture packs](../../../docs/runtime/gpu/texture_packs.md): dumped, then replaced by pictures twice the size | not tried | the title [V] |
 | Cheats | not tried | invincible: the health stays full in a fight that takes it from 210 to 93 without it [V]; gold and gates not tried |
 
 The title offers Racing once a save is past the Academy. The update replaces its menus: without it, a page asks for one
@@ -78,3 +79,4 @@ number changed in memory, as no save past the Academy was at hand.
 - A chapter, a race or a boss played to its end; the shops; Skystones; the sea and sky races; the cups; a trophy.
 - A real portal, a real pad, macOS and Linux.
 - The cheats gold and gates.
+- HD textures made at the install (`--hd-textures`): not written for this edition.
