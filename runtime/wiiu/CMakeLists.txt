@@ -10,6 +10,10 @@ else()
 endif()
 target_include_directories(ArkeyanWiiuGuest SYSTEM INTERFACE ${CMAKE_SOURCE_DIR}/thirdparty/XenonRecomp/thirdparty/simde
     ${CMAKE_SOURCE_DIR}/thirdparty/XenonRecomp/XenonUtils)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR ANDROID)
+    # XenonUtils' byteswap.h before the C library's header with the same name (runtime/CMakeLists.txt).
+    target_compile_options(ArkeyanWiiuGuest INTERFACE "SHELL:-iquote ${ARKEYAN_XENON_UTILS}")
+endif()
 
 foreach(area loader coreinit system surface latte gx2 snd input)
     if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${area}/CMakeLists.txt)
@@ -56,10 +60,12 @@ if(ARKEYAN_WIIU_PPC_DIR)
         ARKEYAN_VERSION="${PROJECT_VERSION}")
     set_source_files_properties(main.cpp PROPERTIES COMPILE_DEFINITIONS
         "ARKEYAN_WINDOW_TITLE=\"${wiiu_name} v${wiiu_version}\";ARKEYAN_GAME_VERSION=\"${wiiu_version}\"")
-    # Every object of the modules is linked: they replace the weak answers of ppc_wiiu_glue.cpp.
+    # Every object of the modules is linked: they replace the weak answers of ppc_wiiu_glue.cpp. As objects: the Linux
+    # kit's linker has no --push-state, which CMake's WHOLE_ARCHIVE needs.
     foreach(area Coreinit System Surface Latte Gx2 Snd Input)
         if(TARGET ArkeyanWiiu${area})
-            target_link_libraries(ArkeyanWiiuRuntime PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,ArkeyanWiiu${area}>")
+            target_sources(ArkeyanWiiuRuntime PRIVATE $<TARGET_OBJECTS:ArkeyanWiiu${area}>)
+            target_link_libraries(ArkeyanWiiuRuntime PRIVATE ArkeyanWiiu${area})
         endif()
     endforeach()
     target_link_libraries(ArkeyanWiiuRuntime PRIVATE ArkeyanWiiuLink ArkeyanWiiuRecompLib ArkeyanRecompGpu ArkeyanHostFiles
