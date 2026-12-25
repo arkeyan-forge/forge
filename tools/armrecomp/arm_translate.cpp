@@ -416,8 +416,12 @@ namespace armrecomp
             else if ((word & 0x0FEF0000) == 0x028F0000 || (word & 0x0FEF0000) == 0x024F0000) // add, sub rX, pc, #n
             {
                 // A pointer to code outside the function: a this-adjusting thunk nothing branches to, say.
-                const uint32_t target =
-                    (word >> 22 & 1) != 0 ? visiblePc - Immediate(word) : visiblePc + Immediate(word);
+                uint32_t target = (word >> 22 & 1) != 0 ? visiblePc - Immediate(word) : visiblePc + Immediate(word);
+                // ... in two steps when it is too far for one: "add r4, pc, #9216; add r4, r4, #584".
+                if (const uint32_t rd = word >> 12 & 15;
+                    !function.thumb && m_image.Contains(pc + 4, 4) &&
+                    (m_image.Word(pc + 4) & 0xFFFFF000) == (0xE2800000 | rd << 16 | rd << 12))
+                    target += Immediate(m_image.Word(pc + 4));
                 if (m_image.IsCode(target) && (target < function.begin || target > function.reached.back()))
                 {
                     // Odd: a Thumb function only behind a veneer, "bx rX" next; else a pointer to odd data (a string).

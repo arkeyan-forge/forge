@@ -562,6 +562,28 @@ namespace
         Expect(translator.Functions().contains(0x1018), "a function only a slot read through a constant holds");
     }
 
+    // A pointer too far for one "add rX, pc, #n", made in two: "add r4, pc, #a; add r4, r4, #b; mov pc, r4".
+    void TestPointerInTwoSteps()
+    {
+        constexpr uint32_t words[] = {
+            0xE28F4F40, // 1000: add r4, pc, #0x100, 1108
+            0xE2844008, // 1004: add r4, r4, #8, 1110
+            0xE1A0F004, // 1008: mov pc, r4
+        };
+        armrecomp::Image image;
+        image.base = 0x1000;
+        image.bytes.resize(0x118);
+        memcpy(image.bytes.data(), words, sizeof words);
+        const uint32_t target[] = { 0xE3A00002, 0xE12FFF1E }; // 1110: mov r0, #2; bx lr
+        memcpy(image.bytes.data() + 0x110, target, sizeof target);
+        image.code = { { 0x1000, 0x1118 } };
+        image.functions = { { 0x1000, "" } };
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        Expect(translator.Functions().contains(0x1110) && !translator.Functions().contains(0x1108),
+            "a pointer to code made in two steps");
+    }
+
     // "mov rY, #0; str rX, [rY]" is a crash the code wants, unless a branch lands on the store with rY set otherwise.
     void TestStoreToZero()
     {
@@ -963,6 +985,7 @@ int main()
     TestPointerFromPc();
     TestStoreToZero();
     TestFunctionSlot();
+    TestPointerInTwoSteps();
     TestWordAfterCall();
     TestNoReturn();
     TestLinkedJump();
