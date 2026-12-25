@@ -1,0 +1,11 @@
+# Wii U runtime: what a Wii U game needs from the host
+
+> **Purpose:** what does the forge have for a Wii U game (SuperChargers), and where is each piece? · **Status:** current (2026-12-25) · **Tags:** none
+
+A Wii U game's executable (RPX) imports the console's libraries by name. The link step writes the glue between those names and the host's functions
+(`WIIU_EXPORT` in `runtime/wiiu/guest.h`), one folder of `runtime/wiiu/` for each area.
+
+| Page | What |
+|---|---|
+| [loader.md](loader.md) | the executable: the link step, one host for every version, the start, finding a problem |
+| [sound.md](sound.md) | AX's voices, FMOD's and Bink's mix, the output |
