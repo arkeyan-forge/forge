@@ -146,20 +146,21 @@ namespace
         }
         Expect(thumb && translator.Problems().empty(), "ARM BLX discovers Thumb without symbols");
 
-        // Bare odd constants in a program with Thumb code: a leaf that returns is a function, a loop is not.
+        // Bare odd constants in a program with Thumb code: a leaf that returns or branches to a known function is a
+        // function, a loop is not.
         Image leaves;
         leaves.base = 0x1000;
-        for (const uint32_t word : { 0xFA000000u, 0xE12FFF1Eu, 0x46C04770u, 0x47700008u, 0xE7FE0000u })
+        for (const uint32_t word : { 0xFA000000u, 0xE12FFF1Eu, 0x46C04770u, 0x47700008u, 0xE7FE0000u, 0xE7F70008u })
             for (int shift = 0; shift < 32; shift += 8)
                 leaves.bytes.push_back(uint8_t(word >> shift));
-        leaves.code = { { 0x1000, 0x1014 } };
+        leaves.code = { { 0x1000, 0x1018 } };
         leaves.functions[0x1000] = "entry";
-        leaves.guesses = { 0x100D, 0x1011 };
+        leaves.guesses = { 0x100D, 0x1011, 0x1015 };
         Translator leafGuesses(leaves);
         leafGuesses.Analyze();
         Expect(leafGuesses.Functions().contains(0x100C) && leafGuesses.Functions().at(0x100C).thumb &&
-                   !leafGuesses.Functions().contains(0x1010),
-            "a guessed Thumb leaf without push is a function, a guess that never returns is not");
+                   !leafGuesses.Functions().contains(0x1010) && leafGuesses.Functions().contains(0x1014),
+            "a guessed Thumb leaf or tail branch is a function, a guess that never returns is not");
 
         // A guessed Thumb function calling ARM code with "blx #imm" is no overlap.
         Image intoArm;

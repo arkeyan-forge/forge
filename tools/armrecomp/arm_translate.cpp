@@ -631,14 +631,18 @@ namespace armrecomp
                             guess <= std::prev(holder)->second.reached.back()))
                         continue;
                     m_thumb.insert(guess);
-                    // ... and only code that returns ("bx lr", "pop {..., pc}"), which data rarely holds.
+                    // ... and only code that returns ("bx lr", "pop {..., pc}", a tail branch to a known Thumb
+                    // function), which data rarely holds.
                     auto returns = [&](const Function& function) {
                         return std::any_of(function.reached.begin(), function.reached.end(), [&](uint32_t pc) {
                             const ThumbInstruction instruction = ThumbAt(pc);
                             return (instruction.kind == ThumbInstruction::Exchange && instruction.word == 14 &&
                                        instruction.target == 0) ||
                                    (instruction.kind == ThumbInstruction::Common &&
-                                       (instruction.word & 0xFFFF8000) == 0xE8BD8000);
+                                       (instruction.word & 0xFFFF8000) == 0xE8BD8000) ||
+                                   (instruction.kind == ThumbInstruction::Branch && instruction.condition == 14 &&
+                                       m_functions.contains(instruction.target & ~1u) &&
+                                       m_thumb.contains(instruction.target & ~1u));
                         });
                     };
                     if (const Function function = Scan(guess, endOf(guess));
