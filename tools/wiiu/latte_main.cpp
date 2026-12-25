@@ -1,5 +1,6 @@
 // ArkeyanLatteRecomp: a Wii U game's shaders as the runtime's shader cache (runtime/gpu/shader_cache.h), the way
-// XenosRecomp writes an Xbox 360 game's, with the same compilers and the same lines on stdout (Arkeyan-Builder reads them).
+// XenosRecomp writes an Xbox 360 game's, with the same compilers and the same lines on stdout (Arkeyan-Builder reads
+// them).
 #include "latte_shaders.h"
 #include "wiiu/latte/translate.h"
 // XenosRecomp's own: the compilers and their arguments.
@@ -82,7 +83,8 @@ namespace
         return bytes;
     }
 
-    // The compiled shaders of earlier runs, by what they are compiled from: a file holds the streams' sizes, the streams.
+    // The compiled shaders of earlier runs, by what they are compiled from: a file holds the streams' sizes, the
+    // streams.
     class Cache
     {
     public:
@@ -380,7 +382,8 @@ namespace
             fmt::println("Cannot write {}", output.string());
             return 1;
         }
-        // What could not be read is missing without a hash to name it: the builder must not take the cache for complete.
+        // What could not be read is missing without a hash to name it: the builder must not take the cache for
+        // complete.
         return complete ? 0 : 1;
     }
 }

@@ -15,7 +15,8 @@ namespace latte
     {
         using Bytes = std::span<const uint8_t>;
 
-        // The structures' whole sizes, and where they keep the program's size, its address and the count of their table.
+        // The structures' whole sizes, and where they keep the program's size, its address and the count of their
+        // table.
         struct Layout
         {
             Stage stage;
@@ -136,9 +137,10 @@ namespace latte
         }
     }
 
-    // An IGZ file: a table of {?, offset, size, alignment} sections at 0x14; section 0 holds the records, whose TMHN lists
-    // the memory blocks {kind << 24 | size, section - 1 << 27 | offset}. A shader's program is such a block of its own kind,
-    // and its structure lies somewhere between the program before it and its own, known by the size it repeats.
+    // An IGZ file: a table of {?, offset, size, alignment} sections at 0x14; section 0 holds the records, whose TMHN
+    // lists the memory blocks {kind << 24 | size, section - 1 << 27 | offset}. A shader's program is such a block of
+    // its own kind, and its structure lies somewhere between the program before it and its own, known by the size it
+    // repeats.
     void FindInIgz(std::span<const uint8_t> igz, const std::string& name, std::vector<FoundShader>& out,
         std::vector<std::string>& errors)
     {
@@ -197,8 +199,8 @@ namespace latte
         }
     }
 
-    // GFX2 files: blocks of {"BLK{", header size, version, version, type, data size, id, index}, a structure's before its
-    // program's.
+    // GFX2 files: blocks of {"BLK{", header size, version, version, type, data size, id, index}, a structure's before
+    // its program's.
     void FindInGfx2(std::span<const uint8_t> data, const std::string& name, std::vector<FoundShader>& out)
     {
         constexpr uint8_t Magic[] = { 'G', 'f', 'x', '2', 0, 0, 0, 0x20 };
