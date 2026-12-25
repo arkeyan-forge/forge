@@ -77,6 +77,12 @@
 // the game to unlock Nightmare difficulty." while it answers 0.
 #define GAME_HOOK_NightmareUnlocked sub_829CC788
 
+// Cutscene skip (engines/alchemy/cutscene_skip.cpp): (this, cutscene player) -> whether the skip button may end the
+// playing cutscene: yes once the zone is beaten (byte +805 past the zone's number) or the cutscene is in the save's list
+// of viewed ones (sub_82C426A8, filled by LogPreviouslyViewedCutscene_Internal). Callers: the script binding
+// CutsceneSkipIsAllowed_Internal (sub_82916270, through sub_82ABFB58), sub_82BEDD50, sub_82BF5948.
+#define GAME_HOOK_CutsceneSkipAllowed sub_829BB800
+
 // The jump component's stuck-falling check (games/swapforce/fall_check.cpp): (component) -> void, called every frame; it
 // compares the squared distance moved since the last frame (the position at +144..+152 against the object's) with
 // (the config's threshold at +92 x the float at +104 of the component)^2. Found by its reflection names and read in the
