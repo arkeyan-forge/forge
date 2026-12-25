@@ -102,6 +102,9 @@ namespace
 
     [[noreturn]] void Quit(int code)
     {
+        // A save that another of the game's threads is writing, 5 s at most.
+        for (int i = 0; i < 500 && wiiu::system::WritingSaves(); i++)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
         wiiu::input::Stop();
         wiiu::system::Shutdown();
         // The guest's threads still run: destroying the statics under them would crash.
@@ -160,17 +163,12 @@ int main(int argc, char** argv)
     }
     fprintf(stderr, "[wiiu] title %016llX, version %u%s\n", (unsigned long long)title.TitleId(), title.Version(),
         title.HasUpdate() ? " (updated)" : "");
-    if (!wiiu::system::Init(title, savebackup::Root(ARKEYAN_GAME_ID), error))
-    {
-        Refuse(error);
-        return 1;
-    }
     g_memory.Reserve();
     uint32_t entry = 0;
-    if (!LoadGame(title, entry, error))
+    // The saves after the game: the update's start as a copy of the base's, which a refused start must not make.
+    if (!LoadGame(title, entry, error) || !wiiu::system::Init(title, savebackup::Root(ARKEYAN_GAME_ID), error))
     {
         Refuse(error);
-        wiiu::system::Shutdown();
         return 1;
     }
     writewatch::Init(g_memory.base, 0x100000000ull);
@@ -241,8 +239,7 @@ int main(int argc, char** argv)
             closed = now;
             wiiu::system::RequestExit();
         }
-        if (closed != std::chrono::steady_clock::time_point{} && now - closed > std::chrono::seconds(3) &&
-            (!wiiu::system::WritingSaves() || now - closed > std::chrono::seconds(8)))
+        if (closed != std::chrono::steady_clock::time_point{} && now - closed > std::chrono::seconds(3))
             Quit(0);
         if (reportEvery.count() > 0 && now - reported >= reportEvery)
         {

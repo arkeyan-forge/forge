@@ -304,7 +304,7 @@ namespace wiiu::gx2
                 const uint32_t divisor = std::max(layout.attributes[0].source.divisor, 1u);
                 const uint64_t begin = uint64_t(constant ? instance / divisor : first) * buffer.stride;
                 const uint32_t vertices = constant ? 1 : count;
-                if (begin >= buffer.size)
+                if (begin >= buffer.size || uint64_t(vertices) * layout.hostStride > UINT32_MAX)
                     continue;
                 const uint32_t bytes = uint32_t(std::min<uint64_t>(
                     buffer.size - begin, buffer.stride != 0 ? uint64_t(vertices) * buffer.stride : buffer.size));
