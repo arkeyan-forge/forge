@@ -402,7 +402,9 @@ The modules are translated after the libraries. The step has its stamp (the libr
 Such a game also keeps its APK as `game-files/game.apk`: Unity reads its data in the package itself.
 
 `make_kit.sh` builds each host (`ArkeyanBattlegrounds`, `ArkeyanLostIslands`, `ArkeyanCloudPatrol`) in `arm-runtime/` against an empty `arm_func_mapping.cpp`: nothing
-of the game is needed to make the kit. Format 2 has no `abi.policy.<id>` for them. The Android kit does not have them yet.
+of the game is needed to make the kit. Format 2 has no `abi.policy.<id>` for them. The Android kit has the three
+(`tools/android/build.sh`); on a device the C# step runs the first program as an installed app
+([android.md](../release/launcher/android.md#a-unity-games-c)).
 
 ## Making a kit
 

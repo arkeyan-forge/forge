@@ -1239,6 +1239,36 @@ namespace
         return { compiler, "--target=armv7a-linux-androideabi", "-mfloat-abi=softfp", "-mfpu=vfpv3", "-c" };
     }
 
+    // Android: the first program's APK, which the launcher installs and starts once (@run-game) with every assembly to
+    // compile in ARKEYAN_MONO_AOT; it writes each one's assembly into <data>/aot and creates the exit file when done.
+    void CompileMonoOnDevice(Build& build, const fs::path& apk, const fs::path& image, const fs::path& obb,
+        const fs::path& data, const std::vector<fs::path>& sources)
+    {
+        std::string names;
+        for (const fs::path& source : sources)
+            names += (names.empty() ? "" : ";") + Slashes(source.filename());
+        const fs::path folder = data.parent_path(), exited = folder / "exited.txt", run = folder / "run.txt";
+        fs::remove(exited);
+        const std::vector<std::pair<std::string, std::string>> environment = { { "ARKEYAN_MONO_AOT", names },
+            { "ARKEYAN_EXIT_FILE", exited.string() }, { "SDL_AUDIO_DRIVER", "dummy" } };
+        const std::string request = GameRunRequest(apk.string(), GameApkPackage(build.game.id),
+            { image.string(), obb.string(), (GameFiles(build) / "assets").string(), data.string() }, environment,
+            exited.string());
+        if (request.empty())
+            Fail("a path of the C# step holds a line break");
+        WriteText(run, request);
+        Log("the launcher installs the game and runs it once to compile its C#");
+        Emit("run-game", Slashes(run));
+        // The player taps "Install" first, and grants the game its storage on a first start.
+        const auto asked = std::chrono::steady_clock::now();
+        while (!fs::exists(exited))
+        {
+            if (std::chrono::steady_clock::now() - asked > std::chrono::minutes(60))
+                Fail("the game did not compile its C#: install incomplete, retry the install");
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        }
+    }
+
     // A Unity game's C#, compiled ahead of time by its own Mono, as its build did (games/cloudpatrol/README.md): a first
     // program, translated from the libraries up to libmono.so, runs Mono's compiler on each assembly (mono_aot.h of the
     // runtime), then each module is assembled; the translator reads the objects as libraries. Returns the modules.
@@ -1247,8 +1277,6 @@ namespace
         const std::string& assemblies = build.game.android.monoAssemblies;
         if (assemblies.empty())
             return {};
-        if (build.platform == "android-arm64")
-            Fail(build.game.name + " cannot be built on Android yet");
         std::vector<fs::path> first = AndroidLibraries(build);
         const auto mono = std::find_if(
             first.begin(), first.end(), [](const fs::path& file) { return file.filename() == "libmono.so"; });
@@ -1313,23 +1341,33 @@ namespace
         for (const auto& entry : fs::directory_iterator(GameFiles(build)))
             if (entry.path().extension() == ".obb")
                 obb = entry.path();
+        // Android runs code only from an installed app: the launcher installs the first program as the game and starts
+        // it once, which compiles every assembly (docs/release/launcher/android.md, "A Unity game's C#").
+        const bool device = build.platform == "android-arm64";
+        if (device)
+            CompileMonoOnDevice(build, program, programWork / "ppc" / "image.bin", obb, data, sources);
         for (size_t i = 0; i < sources.size(); i++)
         {
             const std::string name = Slashes(sources[i].filename());
             Progress(i, sources.size());
-            SetEnv("ARKEYAN_MONO_AOT", name);
             RunOptions run;
             run.cwd = programWork;
             run.log = build.work / "logs" / ("mono-" + name + ".log");
             run.timeoutSeconds = 1800;
-            const int result = Run({ Slashes(program), Slashes(programWork / "ppc" / "image.bin"), Slashes(obb),
-                                       Slashes(GameFiles(build) / "assets"), Slashes(data) },
-                run);
-            SetEnv("ARKEYAN_MONO_AOT", "");
+            int result = 0;
+            if (!device)
+            {
+                SetEnv("ARKEYAN_MONO_AOT", name);
+                result = Run({ Slashes(program), Slashes(programWork / "ppc" / "image.bin"), Slashes(obb),
+                                 Slashes(GameFiles(build) / "assets"), Slashes(data) },
+                    run);
+                SetEnv("ARKEYAN_MONO_AOT", "");
+            }
             const fs::path assembly = data / "aot" / (name + ".s");
             if (result != 0 || !fs::is_regular_file(assembly))
             {
-                LogTail(run.log);
+                if (!device)
+                    LogTail(run.log);
                 Fail("Mono could not compile " + name + " (exit code " + std::to_string(result) + ")");
             }
             const fs::path prepared = aot / (name + ".s");
