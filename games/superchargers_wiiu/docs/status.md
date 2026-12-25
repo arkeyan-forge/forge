@@ -5,7 +5,7 @@
 ## At a glance
 
 - **Played on:** Windows; macOS (Apple M1 Pro) and Linux (software GPU) up to `intro1`. Scripted runs with an emulated portal, no player yet.
-- **Known limits:** Every chapter opens; none is played to its end. Online races do not connect.
+- **Known limits:** Every chapter and every race opens; what follows their end was seen with the end forced, none was played from start to finish. Online races do not connect.
 
 ## The files
 | | |
@@ -35,6 +35,8 @@ is read from the engine's class tables ([README](../README.md#one-set-of-hooks-f
 | The top button ends a story movie | [V] | not tried |
 | 21:9: more of the world, the interface centred, the fades over the whole width | the Academy [V] | the Academy [V] |
 | Racing, one player: Chompy Garden, part of the first lap of three | not tried | [V] |
+| Racing: the 12 tracks (land, sky, sea), eight racers up to the start | not tried | [V] |
+| Racing: Chompy Garden, one lap driven by the game's own autopilot, to the results | not tried | [V] |
 | Racing, two players in split screen: the same | [V] | the game does not offer it from the title (below) |
 | The frame rate changed from the F3 menu, during the run | not tried | 30 to 60 at the title, kept in the settings [V] |
 | The F3 menu, row by row at the title: each change in the log and in the settings file, the 10 s performance log, the problem report, Quit | not tried | [V] |
@@ -57,7 +59,7 @@ number changed in memory, as no save past the Academy was at hand.
 
 ## The zones
 `ARKEYAN_LEVEL=<zone>` from a save at `intro1`, with the update, 30 to 60 s in each with Fiesta on foot (2026-12-25): no crash, no hang.
-`sky1` and `academy` also without the update. A chapter is a checkpoint of the story: the numbers are the game's own
+Without the update, `quest2` and `quest3` were not opened; the others were, 30 FPS in both. A chapter is a checkpoint of the story: the numbers are the game's own
 (`CCheckpoint._chapterNumber`, 1 to 52).
 
 | Zone | Chapters | Result |
@@ -78,13 +80,23 @@ number changed in memory, as no save past the Academy was at hand.
 | `final1` | 47-50 | the arrival, the boat's flight, Flynn's talk [V] |
 | `final2` | 51 | the last fight, in the vehicle [V] |
 
+The end of a chapter, forced with the call its script makes (`completeLevel`): the results, the save and the way back to the
+Academy, for the 14 zones with the update and `sky1` without [V]. A game saved after `intro1` goes on in the Academy [V].
+
+The end of the story: `FMV11.bk2` is the last step of the story's last quest ("The End?"), played while the Academy loads,
+then `credits.bk2`, once per save. Seen with the quest made active and the last boss killed by a call [V]; a zone opened with
+`ARKEYAN_LEVEL` from an early save has no such quest, so no movie.
+
+Ten minutes and about 30 loads in one run: 30 FPS throughout, the memory in use from 0.7 to 1.5 GB, still growing by about
+9 MB a chapter at the end. Cause not looked for.
+
 ## Not a fault
 - `FMV02`, the first story movie, breaks into white dashes and dots 42 to 48 s in: a bad transmission, drawn in the movie. The Xbox 360 edition's
   shows the same at the same moments [V].
 
 ## Not reached
 - With the update: a two-player race.
-- A chapter, a race or a boss played to its end; the shops; Skystones; the sea and sky races; the cups; a trophy.
+- A chapter, a full race or a boss played by hand to its end; seven elemental zones (fire, water and air opened); the shops; Skystones; the cups; a trophy.
 - A real portal, a real pad; Linux with a real GPU (3 FPS in `intro1` on a software one).
 - The cheats gold and gates.
 - An achievement earned by playing; the prompts that float in the levels when they show the right stick (the game's picture, right for any pad).
