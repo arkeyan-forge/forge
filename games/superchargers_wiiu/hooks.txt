@@ -64,6 +64,11 @@ tlsf_free
 # menu_buttons.cpp: the bottom button accepts
 setControllerMappings__13CInputManagerSFP11CController
 
+# prompts.cpp: the prompts that float in the levels
+postFileRead__Q2_6Render11igModelDataFv
+lockMemory__42igSmartHandle__tm__18_Q2_4Core8igMemory__SCFRQ2_4Core8igMemoryQ2_4Core14igBlockingType
+unlockMemory__42igSmartHandle__tm__18_Q2_4Core8igMemory__SCFv
+
 # ultrawide.cpp
 updateCamera__20CPreRenderUpdatePassFPQ2_6Render14igRenderCamera
 makePerspectiveProjectionRadians__Q2_4Math11igMatrix44fFfN41

@@ -25,6 +25,8 @@ Nothing is copied back: what is played with the update stays there. A file is wr
 ## Pads and portal (`runtime/wiiu/input/`)
 - Player 1 is the GamePad (keyboard, mouse, first pad); players 2 to 4 are Pro Controllers.
 - Buttons go by their place. In the menus the bottom button accepts (`games/superchargers_wiiu/menu_buttons.cpp`).
+- SuperChargers' prompts in the levels hold their buttons in geometry, not in a texture: `prompts.cpp` folds the letters away as the model loads and
+  gives the button a texture of ours, registered with the fonts' pages, for the glyphs to redraw (`over`: on an opaque picture).
 - The portal is the console's USB one, answered by the host's: a real portal or the Toy Box.
 
 ## Tests

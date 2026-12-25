@@ -19,6 +19,7 @@ Status: [docs/status.md](docs/status.md). The console's side is in [docs/runtime
 | `heap_guard.cpp` | a block of a heap that was made again is not freed twice |
 | `ultrawide.cpp` | a window wider than 16:9 shows more of the world, the interface centred |
 | `menu_buttons.cpp` | the bottom button accepts in the menus |
+| `glyphs.cpp`, `prompts.cpp` | the buttons of the device in use: in the fonts and the books, on the prompts that float in the levels |
 | `art.json` | the pictures the launcher reads from the game's folder |
 
 ## One set of hooks for the game and its update

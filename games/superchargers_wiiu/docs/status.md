@@ -27,6 +27,7 @@ is read from the engine's class tables ([README](../README.md#one-set-of-hooks-f
 | Continue a save | [V] | [V], the base game's too |
 | macOS, installed by the kit: `intro1` on foot, scale 2, 30 FPS | not tried | [V] |
 | Linux, installed by the kit: `intro1` on foot, the same picture | not tried | [V] |
+| Linux, installed from a `.wua` with both titles, by the kit's builder and by the launcher: `intro1` on foot; the game's and the update's archives apart give the same program | not possible | [V] |
 | The player's owner id, the same at the next start | [V] | [V] |
 | 60 FPS (`[superchargers_wiiu.video] fps_limit=60`, 30 by default) | not measured | 55 to 60 FPS in the menus, the tunnel, `intro1` and the Academy; the speed does not change: a jump is as high (127 against 131), a second of walking goes as far (242 against 237, 328 against 329), a movie lasts as long [V] |
 | `language=`, `voice_language=` | French texts with German voices [V] | not tried |
@@ -41,6 +42,7 @@ is read from the engine's class tables ([README](../README.md#one-set-of-hooks-f
 | [Texture packs](../../../docs/runtime/gpu/texture_packs.md): dumped, then replaced by pictures twice the size | not tried | the title [V] |
 | Achievements: the console has none, but the game completes the Xbox 360's as awards of its own, with their numbers (`achievements.cpp`): recorded, shown in a banner and in the F3 menu | not tried | two awards completed in memory at the title, unlocked by the game's own check [V] |
 | Button pictures on the title's two books: the player's device | not tried | the keyboard's [V] |
+| The prompts that float in the levels, which are models (`prompts.cpp`): A, B, X, Y, ZL and R as the player's device has them, called up over the figure in `intro1`; the one beside a character of the Academy | an Xbox pad's in `intro1` [V] | the keyboard's, a PlayStation pad's, an Xbox pad's, changed while shown [V] |
 | Cheats | not tried | invincible: the health stays full in a fight that takes it from 210 to 93 without it [V]; gold and gates not tried |
 
 The title offers Racing once a save is past the Academy. The update replaces its menus: without it, a page asks for one
@@ -85,6 +87,6 @@ number changed in memory, as no save past the Academy was at hand.
 - A chapter, a race or a boss played to its end; the shops; Skystones; the sea and sky races; the cups; a trophy.
 - A real portal, a real pad; Linux with a real GPU (3 FPS in `intro1` on a software one).
 - The cheats gold and gates.
-- An achievement earned by playing; the button pictures in the levels, which are models (`models/UI/ButtonPrompt`): the GamePad's.
+- An achievement earned by playing; the prompts that float in the levels when they show the right stick (the game's picture, right for any pad).
 - HD textures (`--hd-textures`, 12 255 doubled with the update, 12 204 without): played as far as the start of `intro1`,
   297 of 549 textures replaced, 30 FPS, 505 MB of video memory in place of 441 [V]; the rest of the game is untried with them.
