@@ -459,10 +459,12 @@ namespace armrecomp
         {
             if (insideArm(pc))
                 return true;
+            // An even target is a call into ARM ("blx #imm"): fine at an ARM function's start.
             for (const uint32_t target : FlowOf(pc, function.begin).targets)
-                if ((target & ~1u) != function.begin &&
-                    (insideArm(target & ~1u) ||
-                        (m_functions.contains(target & ~1u) && !m_thumb.contains(target & ~1u))))
+                if (const uint32_t to = target & ~1u;
+                    to != function.begin &&
+                    (target & 1 ? insideArm(to) || (m_functions.contains(to) && !m_thumb.contains(to))
+                                : m_thumb.contains(to) || (insideArm(to) && !m_functions.contains(to))))
                     return true;
         }
         return false;

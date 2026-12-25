@@ -161,6 +161,20 @@ namespace
                    !leafGuesses.Functions().contains(0x1010),
             "a guessed Thumb leaf without push is a function, a guess that never returns is not");
 
+        // A guessed Thumb function calling ARM code with "blx #imm" is no overlap.
+        Image intoArm;
+        intoArm.base = 0x1000;
+        for (const uint32_t word : { 0xFA000000u, 0xE12FFF1Eu, 0x46C04770u, 0xF7FFB510u, 0xBD10EFF8u })
+            for (int shift = 0; shift < 32; shift += 8)
+                intoArm.bytes.push_back(uint8_t(word >> shift));
+        intoArm.code = { { 0x1000, 0x1014 } };
+        intoArm.functions[0x1000] = "entry";
+        intoArm.guesses = { 0x100D };
+        Translator armCalls(intoArm);
+        armCalls.Analyze();
+        Expect(armCalls.Functions().contains(0x100C) && armCalls.Functions().at(0x100C).thumb,
+            "a guessed Thumb function that calls ARM code");
+
         // A Thumb function's pointer to another, made with "ldr r1, [pc, #4]; add r1, pc".
         Image madeInThumb;
         madeInThumb.base = 0x1000;
