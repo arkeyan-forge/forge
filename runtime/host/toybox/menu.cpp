@@ -734,9 +734,11 @@ namespace toybox
         for (int cheat = CheatFirst; cheat <= CheatLast; cheat++)
             rows[size_t(cheat)] = row(Kind::Toggle, L(CheatOf(cheat).english, CheatOf(cheat).french),
                 OnOff((v.cheats & CheatOf(cheat).cheat) != 0),
-                CheatOf(cheat).cheat == cheats::Gold
-                    ? L("Your gold stays full. The gold is kept by your figures.",
-                          "Votre or reste au maximum. Vos figurines gardent cet or.")
+                CheatOf(cheat).cheat == cheats::Gold ? L("Your gold stays full. The gold is kept by your figures.",
+                                                           "Votre or reste au maximum. Vos figurines gardent cet or.")
+                : CheatOf(cheat).cheat == cheats::Revive
+                    ? L("A Skylander out of health: take it off the portal and put it back.",
+                          "Un Skylander sans vie : retirez-le du portail et remettez-le.")
                     : L("Changes the game while on; the save is not changed.",
                           "Change le jeu tant qu'il est actif ; la sauvegarde ne change pas."));
         rows[CheatMultiplier] = row(Kind::Choice, L("XP and gold", "XP et or"), "x" + std::to_string(v.cheatMultiplier),

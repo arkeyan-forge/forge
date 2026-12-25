@@ -16,6 +16,7 @@ F3 switches are locked ("Set by the host").
 | Every level open | `levels` | every level of the map can be chosen |
 | Every gate open | `gates` | an elemental gate opens for any figure |
 | XP and gold | `cheat_multiplier` | every gain of experience and gold times 2, 5 or 10 (`1`, the default, is off); the figures keep it |
+| Revive on the portal | `revive` | a Skylander out of health plays again, with its full health, once taken off the portal and put back |
 
 The XP and gold multiplier is a choice, not a switch: `[<game>] cheat_multiplier=1|2|5|10` (`ARKEYAN_CHEAT_MULTIPLIER`,
 `--cheat-multiplier`; `off` reads as 1). Only a gain is multiplied (a coin, an experience orb, a quest's reward), never a
@@ -53,14 +54,14 @@ the collectibles and the other games: forge #611).
 
 ## Which game has which
 
-| Game | Gold | Invincible | Levels | Gates | XP and gold |
-|---|---|---|---|---|---|
-| Spyro's Adventure | yes | yes | yes (chapter select) | yes | yes |
-| Giants | | | | | |
-| Swap Force | yes | yes | | | yes |
-| Trap Team | | | | | |
-| SuperChargers | yes | yes | | yes | yes |
-| Imaginators | yes | yes | | yes | yes |
+| Game | Gold | Invincible | Levels | Gates | XP and gold | Revive |
+|---|---|---|---|---|---|---|
+| Spyro's Adventure | yes | yes | yes (chapter select) | yes | yes | yes |
+| Giants | | | | | | |
+| Swap Force | yes | yes | | | yes | |
+| Trap Team | | | | | | |
+| SuperChargers | yes | yes | | yes | yes | |
+| Imaginators | yes | yes | | yes | yes | |
 
 A cheat a game does not offer is ignored, with a line in the log (`<game> has no cheat <name> yet`). Giants and Trap Team
 keep gold, health and gates in the disc's scripts, which no hook reaches yet. Their gains too: a coin is the scripts' award macro, which writes
@@ -92,13 +93,20 @@ stat and are not multiplied.
 - Lux hooks, `engines/lux/cheats.cpp`: `Character_AddGold` (Infinite gold, or the multiplier when it is off) and
   `Character_AddXp` (the multiplier); a pickup (`Loot_Collect`) and a quest's reward call them, and so do the shared
   pickups of Players 2 to 4, each multiplied once.
+- Revive [SSA], `games/ssa/extra_players.cpp` (`Revive`, from the portal's frame hook): a player's Skylander keeps its
+  health when its figure is taken off, and the character that comes back to the player with none is given its full
+  health (`Character_SetHealth`, which caps it at the figure's maximum); `cheats::ReviveDue` is the rule. The log says
+  `[cheats] revive: player N's Skylander is back with H health`, and the Toy Box clears its out-of-health crosses
+  (`ToyboxRevived`). Not reached in play: a death in a fight (scripted runs reach none); checked with the game's own
+  damage function taking the hero's health to 0, the figure taken off and put back through the Toy Box script.
+  The Alchemy games keep a death elsewhere (a player state, Swap Force's "Dead" magic moment), not found yet.
 - Arkeyan Launcher: the Extras tab's switches and the XP and gold row (x1, x2, x5, x10), the lobby's settings (protocol 5), `ARKEYAN_CHEATS` for an online game.
 
 ## Tests
 
 - `ArkeyanCompleteSaveTest`: SSA's story levels, and the slot's mark from save to save (a new game drops it, another
   slot keeps its achievements).
-- `ArkeyanSettingsTest` (the three sources, an unknown name; `cheat_multiplier`, 1 online), `ArkeyanGameOptionsTest` (only the offered cheats in
+- `ArkeyanSettingsTest` (the three sources, an unknown name; `cheat_multiplier`, 1 online; `ReviveDue`), `ArkeyanGameOptionsTest` (only the offered cheats in
   force, the multiplier only where offered), `ArkeyanCheatRulesTest` (which stat changes gold keeps and fills, which
   the multiplier multiplies).
 - In a game: `ARKEYAN_CHEATS=gold,invincible` with the scratch settings of

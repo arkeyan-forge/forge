@@ -743,7 +743,8 @@ health: pick another one." / "Eruptor n'a plus de vie : choisis-en un autre." (5
   `NNN_PortalError_` key listed from memory on 2026-10-28) has no death state either, so they use the second rule [?]: the
   prompt a death shows was **not reached in play** (no way found to defeat a hero in these runs: the idle hero of Giants'
   `level_203_the_machine` and Chomp-Down, Swap Force's survival arenas fault in this build before any wave).
-- **What clears them** (`game::LevelStarted`, `runtime/game.cpp`): a level started. Spyro's Adventure: the title opens
+- **What clears them** (`game::LevelStarted`, `runtime/game.cpp`): a level started, or a Skylander revived by the
+  Revive on the portal cheat (`ToyboxRevived`; [cheats.md](cheats.md)). Spyro's Adventure: the title opens
   `\levels\<name>\mission.str` (the front end's too) [V] (`[level] frontend starts`); Giants: `\level\<name>.arc`; Swap
   Force: the zone lookup (`engines/alchemy/zone.cpp`, once for each change of zone name, [?] a lookup of a neighbouring zone
   would clear early). Once per change of name, logged `[level] <name> starts`.

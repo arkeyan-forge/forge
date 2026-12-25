@@ -72,7 +72,7 @@ namespace
             if (unknown.empty())
                 s.cheats = mask;
             else
-                Warn(source, "cheats", value, "a list of cheats (gold, invincible, levels, gates)");
+                Warn(source, "cheats", value, "a list of cheats (gold, invincible, levels, gates, revive)");
         }
 
         bool CheatMultiplier(const std::string& source, const std::string& value)
@@ -934,7 +934,7 @@ std::string SettingsHelp(const char* program)
         "  --share-pickups <0|1>       Spyro's Adventure: gold, experience and food for every player (default 1)\n"
         "  --four-players <0|1>        Spyro's Adventure: Players 3 and 4 on this computer (default 0)\n"
         "  --hud-edge <0-100>          Spyro's Adventure: the players' panels toward the screen's corners (default 0)\n"
-        "  --cheats <list>             gold, invincible, levels, gates, comma-separated (none: off)\n"
+        "  --cheats <list>             gold, invincible, levels, gates, revive, comma-separated (none: off)\n"
         "  --cheat-multiplier <n>      XP and gold gains times 1 (off), 2, 5 or 10; not online\n"
         "  --list-gamepads             print the connected gamepads and their key, then quit\n"
         "  --portal-probe              look for real portals, print one JSON line per portal, then quit\n"
