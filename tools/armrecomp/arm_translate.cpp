@@ -407,6 +407,10 @@ namespace armrecomp
                 constants[word >> 12 & 15] = value;
                 if (m_image.IsCode(m_image.got + value))
                     found.insert(m_image.got + value);
+                // A slot that holds a function's address, "ldr r1, =slot; ldr r1, [r1]; blx r1" (a hand-written
+                // decoder's routine, chosen when it starts).
+                if (m_image.got == 0 && m_image.Contains(value, 4) && m_image.IsCode(m_image.Word(value)))
+                    found.insert(m_image.Word(value));
             }
             else if ((word & 0x0FEF0000) == 0x028F0000 || (word & 0x0FEF0000) == 0x024F0000) // add, sub rX, pc, #n
             {

@@ -531,6 +531,30 @@ namespace
         Expect(translator.Functions().contains(0x1000), "a function only sub rX, pc leads to");
     }
 
+    // A slot that holds a function's address, read through a constant: "ldr r1, =slot; ldr r1, [r1]; blx r1".
+    void TestFunctionSlot()
+    {
+        constexpr uint32_t words[] = {
+            0xE59F1008, // 1000: ldr r1, [pc, #8], 1010
+            0xE5911000, // 1004: ldr r1, [r1]
+            0xE12FFF31, // 1008: blx r1
+            0xE12FFF1E, // 100C: bx lr
+            0x00001014, // 1010: the slot's address
+            0x00001018, // 1014: the slot
+            0xE3A00001, // 1018: mov r0, #1
+            0xE12FFF1E, // 101C: bx lr
+        };
+        armrecomp::Image image;
+        image.base = 0x1000;
+        image.bytes.resize(sizeof words);
+        memcpy(image.bytes.data(), words, sizeof words);
+        image.code = { { 0x1000, 0x1000 + sizeof words } };
+        image.functions = { { 0x1000, "" } };
+        armrecomp::Translator translator(image);
+        translator.Analyze();
+        Expect(translator.Functions().contains(0x1018), "a function only a slot read through a constant holds");
+    }
+
     // "mov rY, #0; str rX, [rY]" is a crash the code wants, unless a branch lands on the store with rY set otherwise.
     void TestStoreToZero()
     {
@@ -931,6 +955,7 @@ int main()
     TestFlagsAcrossJump();
     TestPointerFromPc();
     TestStoreToZero();
+    TestFunctionSlot();
     TestWordAfterCall();
     TestNoReturn();
     TestLinkedJump();
