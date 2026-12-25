@@ -1,21 +1,26 @@
 // The F3 menu's settings on this host (host/gamemenu.h), saved in the game's sections of launcher.ini. The volume, the
-// FPS counter, full screen, the frame rate and the cheats change at once, the others at the next start.
-// shortcut: no debug screen, performance log, FSR or speaker layout (their rows are hidden, gpuExtrasShown), when the
-// host links the Xbox host's gpu statistics and upscaler.
+// FPS counter, the debug screen, full screen, the frame rate and the cheats change at once, the others at the next start.
+// shortcut: no FSR or speaker layout (their rows are hidden, gpuExtrasShown), when the host links the Xbox host's
+// upscaler.
 #include "wiiu/input/gamemenu.h"
 #include "wiiu/input/input.h"
 #include "host/gamemenu.h"
+#include "d3d/render_stats.h"
 #include "game.h"
 #include "gpu/gpu_backend.h"
 #include "gpu/edge_smoothing.h"
 #include "host/cheats.h"
 #include "host/collection/datadir.h"
+#include "host/debug_screen.h"
 #include "host/env.h"
+#include "host/glyphs.h"
 #include "host/launcher.h"
 #include "host/log.h"
 #include "host/report.h"
 #include "host/settings.h"
 #include "host/toybox_host.h"
+#include "kernel/video.h"
+#include "thread.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cstdio>
@@ -92,11 +97,28 @@ void wiiu::input::StartGameMenu(const RuntimeSettings& settings, SDL_Window* win
     g_values.gpuBackendShown = true;
 #endif
     g_values.gpuExtrasShown = false;
+    g_values.fpsAutoFallback = false;
+    g_values.debugScreen = settings.debugScreen;
+    // shortcut: the only Wii U game's scene (its screens are 1280x720), from its adapter when there is a second game
+    g_values.sceneWidth = 1024;
+    g_values.sceneHeight = 576;
+    gamemenu::InitDebugScreen(game.info.name, g_host.gameVersion, window);
     if (g_host.setVolume != nullptr)
         g_host.setVolume(settings.volume);
 }
 
 bool ToyboxHasGameMenu() { return true; }
+
+// What the debug screen asks of every host (host/machine_state.cpp).
+bool FrameRateFallbackActive() { return false; }
+glyphs::Style glyphs::Current() { return MenuStyle(); }
+uint32_t GuestThreadsRunning() { return g_host.guestThreads != nullptr ? g_host.guestThreads() : 0; }
+bool d3d::TryCountTextures(size_t& count)
+{
+    if (g_host.textures != nullptr)
+        count = g_host.textures();
+    return g_host.textures != nullptr;
+}
 
 namespace gamemenu
 {
@@ -116,6 +138,15 @@ namespace gamemenu
         g_countStart = 0;
         return Save(".video", "show_fps", on ? "1" : "0");
     }
+
+    bool SetDebugScreen(uint32_t level)
+    {
+        g_values.debugScreen = level % debugscreen::LevelCount;
+        g_countStart = 0;
+        return Save(".video", "debug_screen", std::to_string(g_values.debugScreen));
+    }
+
+    bool CycleDebugScreen() { return SetDebugScreen(debugscreen::NextLevel(g_values.debugScreen)); }
 
     bool SetFullscreen(bool on)
     {
@@ -198,7 +229,7 @@ namespace gamemenu
 
     std::string FpsText()
     {
-        if (!g_values.showFps || g_host.framesPresented == nullptr)
+        if (!g_values.showFps || g_values.debugScreen != debugscreen::Off || g_host.framesPresented == nullptr)
             return {};
         const uint64_t now = SDL_GetTicksNS(), frames = g_host.framesPresented();
         if (g_countStart != 0 && now - g_countStart < 500'000'000)
@@ -264,17 +295,6 @@ namespace gamemenu
     // The rows this host does not show.
     bool SetPortalSound(bool) { return false; }
     bool SetSpeakers(uint32_t) { return false; }
-    bool SetDebugScreen(uint32_t) { return false; }
-    bool CycleDebugScreen() { return false; }
-    bool SetPerfLog(bool) { return false; }
-    bool UpdateDebugScreen() { return false; }
-    void DrawDebugScreen(const DebugFonts&) {}
-    bool ToggleDebugGraphs() { return false; }
-    bool ToggleDebugThreads() { return false; }
-    std::string DebugScreenText() { return {}; }
-    bool RecordPerfLogFor(uint64_t) { return false; }
-    std::string FinishedPerfLog() { return {}; }
-    void AddDebugScreenCost(uint64_t) {}
     bool SetFpsAutoFallback(bool) { return false; }
     bool SetUpscaler(uint32_t) { return false; }
     bool SetFsrQuality(uint32_t) { return false; }

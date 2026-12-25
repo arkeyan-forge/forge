@@ -2,7 +2,9 @@
 add_library(ArkeyanWiiuInput STATIC controllers.cpp gamemenu.cpp hid.cpp input.cpp samples.cpp
     ${CMAKE_SOURCE_DIR}/runtime/host/input.cpp ${CMAKE_SOURCE_DIR}/runtime/host/mouse_input.cpp
     ${CMAKE_SOURCE_DIR}/runtime/host/player_devices.cpp ${CMAKE_SOURCE_DIR}/runtime/host/active_device.cpp
-    ${CMAKE_SOURCE_DIR}/runtime/host/report.cpp)
+    ${CMAKE_SOURCE_DIR}/runtime/host/report.cpp
+    ${CMAKE_SOURCE_DIR}/runtime/host/gamemenu_debug.cpp ${CMAKE_SOURCE_DIR}/runtime/host/machine_state.cpp
+    ${CMAKE_SOURCE_DIR}/runtime/host/perf_log.cpp)
 # The game's id is the program's (ARKEYAN_GAME_ID): each program compiles the portal's functions.
 target_sources(ArkeyanWiiuInput INTERFACE ${CMAKE_SOURCE_DIR}/runtime/host/local_portal.cpp)
 # The Toy Box, then its defaults for what this host does not have (online play, movies, a game without an adapter).

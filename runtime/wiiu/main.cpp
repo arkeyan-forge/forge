@@ -1,6 +1,7 @@
 // A Wii U game's program: the title's folders, the translated executable, the window and the console's modules
 // (docs/runtime/wiiu/). The host's main thread keeps the window's events; the game runs on threads of its own.
 #include "disc/wiiu_title.h"
+#include "gpu/frame_stats.h"
 #include "gpu/gpu.h"
 #include "host/audio.h"
 #include "host/collection/datadir.h"
@@ -197,8 +198,9 @@ int main(int argc, char** argv)
         wiiu::system::Shutdown();
         return 1;
     }
-    wiiu::input::SetMenuHost({ ARKEYAN_GAME_VERSION, gpu::FramesPresented, HostAudioSetVolume, wiiu::gx2::SetFrameRate,
-        [](uint32_t mode) { gpu::g_settings.edgeSmoothing = mode; }, wiiu::gx2::EdgeSmoothing });
+    wiiu::input::SetMenuHost({ "WiiU-" ARKEYAN_GAME_VERSION, gpu::FramesPresented, HostAudioSetVolume,
+        wiiu::gx2::SetFrameRate, [](uint32_t mode) { gpu::g_settings.edgeSmoothing = mode; }, wiiu::gx2::EdgeSmoothing,
+        wiiu::coreinit::RunningThreads, wiiu::gx2::HostTextures });
     wiiu::input::Start(window);
     wiiu::gx2::SetFrameRate(settings.fpsLimit);
     texpack::ConfigureForGame(ARKEYAN_GAME_ID, settings.textureDump, settings.texturePacks, settings.hdTextures);
@@ -210,6 +212,7 @@ int main(int argc, char** argv)
     const char* report = arkeyanenv::Get("ARKEYAN_WIIU_THREADS");
     const auto reportEvery = std::chrono::milliseconds(report != nullptr ? int(std::atof(report) * 1000) : 0);
     auto reported = std::chrono::steady_clock::now();
+    gpu::framestats::RegisterThread(gpu::framestats::Thread::Main, PlatformThreadCpuClock());
     // A closed window: the game is told, and ends by itself; the ones that do not are stopped, never during a save.
     std::chrono::steady_clock::time_point closed{};
     while (g_exitCode < 0)

@@ -482,7 +482,8 @@ namespace
             }
             PortalSetKeepRealCopies(m_settings.keepRealCopies);
             PortalInit();
-            gamemenu::Init(m_settings, window, netplay::VersionLabel(ARKEYAN_GAME_VERSION, netplay::Online()).c_str());
+            gamemenu::Init(
+                m_settings, window, netplay::VersionLabel("360", ARKEYAN_GAME_VERSION, netplay::Online()).c_str());
             ToyboxInit(window);
             ToyboxSetAutoOpen(m_settings.toyboxAutoOpen);
             auto mainThread = CreateGuestThread(g_module.entryPoint, 0, 0, g_module.stackSize, false, 0);

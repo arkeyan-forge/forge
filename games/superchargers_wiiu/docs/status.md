@@ -36,6 +36,8 @@ is read from the engine's class tables ([README](../README.md#one-set-of-hooks-f
 | Racing, one player: Chompy Garden, part of the first lap of three | not tried | [V] |
 | Racing, two players in split screen: the same | [V] | the game does not offer it from the title (below) |
 | The frame rate changed from the F3 menu, during the run | not tried | 30 to 60 at the title, kept in the settings [V] |
+| The F3 menu, row by row at the title: each change in the log and in the settings file, the 10 s performance log, the problem report, Quit | not tried | [V] |
+| Its Performance row and Shift+F3 (the debug screen: Compact, Full, the graphs, the threads) | not tried | drawn over the game, kept in the settings [V] |
 | [Texture packs](../../../docs/runtime/gpu/texture_packs.md): dumped, then replaced by pictures twice the size | not tried | the title [V] |
 | Achievements: the console has none, but the game completes the Xbox 360's as awards of its own, with their numbers (`achievements.cpp`): recorded, shown in a banner and in the F3 menu | not tried | two awards completed in memory at the title, unlocked by the game's own check [V] |
 | Button pictures on the title's two books: the player's device | not tried | the keyboard's [V] |

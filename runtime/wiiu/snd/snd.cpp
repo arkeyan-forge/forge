@@ -1,5 +1,6 @@
 // snd_core (AX) and snd_user on the host (docs/runtime/wiiu/sound.md): the voices' setters, and the 3 ms frame that
 // mixes them, calls the game's final mix callback and queues the result to the computer's output (host/audio.h).
+#include "gpu/frame_stats.h"
 #include "host/audio.h"
 #include "host/speakers.h"
 #include "host/pause.h"
@@ -170,6 +171,7 @@ namespace wiiu::snd
             constexpr int32_t TargetQueuedFrames = 6; // ~32 ms of latency
             static const Mix silence{};
             PlatformSetThreadTimingCritical(3000);
+            gpu::framestats::RegisterThread(gpu::framestats::Thread::Audio, PlatformThreadCpuClock());
             auto next = std::chrono::steady_clock::now(), reported = next;
             uint32_t emptyAtStart = 0, underrunsReported = 0;
             while (true)

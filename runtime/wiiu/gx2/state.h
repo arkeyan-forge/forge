@@ -103,6 +103,7 @@ namespace wiiu::gx2
 
     // Runs commands (one thread at a time: the caller holds Lock()).
     std::unique_lock<std::recursive_mutex> Lock();
+    inline uint32_t g_frameDraws = 0; // since the last swap, under Lock()
     void Execute(uint32_t header, const uint32_t* words);
     void ExecuteList(uint32_t address, uint32_t bytes);
 

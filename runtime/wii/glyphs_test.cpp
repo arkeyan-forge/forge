@@ -39,6 +39,7 @@ namespace
         { 0x6666, Size, Size, Upright, false, true },
         { 0x1111, Size, Size, Cells, false },
         { 0x2222, Size, Size, Cells, true },
+        { 0x7777, Size, Size, Cells, false, false, true },
     };
 
     std::vector<uint8_t> Page(uint8_t value) { return std::vector<uint8_t>(Size * Size * 4, value); }
@@ -92,6 +93,14 @@ int main()
             grey && coverage[i] == coverage[i + 1] && coverage[i] == coverage[i + 2] && coverage[i] == coverage[i + 3];
     Check(grey, "a coverage page keeps one intensity in every channel");
     Check(InsideChanged(coverage, 0x40) && OutsideUnchanged(coverage, 0x40), "only its cell changes");
+
+    std::vector<uint8_t> model = Page(0xFF);
+    Check(wii::glyphs::Redraw(0x7777, Size, Size, model.data()) && InsideChanged(model, 0xFF),
+        "a model's texture is drawn over");
+    bool opaque = true;
+    for (size_t i = 3; i < model.size(); i += 4)
+        opaque = opaque && model[i] == 0xFF;
+    Check(opaque && model[(8 * Size + 8) * 4] == 0xFF, "the game's pixels stay around the picture");
 
     std::vector<uint8_t> other = Page(0x40);
     Check(!wii::glyphs::Redraw(0x3333, Size, Size, other.data()), "an unlisted texture is left alone");
@@ -157,6 +166,11 @@ int main()
     Check(draw::Key(0) == "Enter" && draw::Key(1) == "Bksp", "Enter and Backspace, shortened");
 #endif
     SDL_SetKeymap(nullptr, false);
+    const uint32_t before = wii::glyphs::Generation();
+    const std::string rebound[] = { "K" };
+    wii::glyphs::SetKeycaps(rebound);
+    Check(draw::Key(0) == "K" && draw::Key(6) == "W" && wii::glyphs::Generation() != before,
+        "a rebound key draws the atlases again");
 
     printf("wii glyphs test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

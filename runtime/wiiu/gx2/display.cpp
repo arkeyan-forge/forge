@@ -1,6 +1,8 @@
+#include "gpu/frame_stats.h"
 #include "gpu/present_rect.h"
 #include "host/display.h"
 #include "host/pause.h"
+#include "platform/platform.h"
 #include "wiiu/guest.h"
 #include "wiiu/gx2/flip_queue.h"
 #include "wiiu/gx2/gx2.h"
@@ -12,6 +14,7 @@
 #include <cstdio>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 WIIU_EXPORT(OSSleepTicks);
 
@@ -64,6 +67,13 @@ namespace wiiu::gx2
     }
 
     uint64_t FramesSwapped() { return g_frames; }
+
+    size_t HostTextures()
+    {
+        const auto lock = Lock();
+        const surface::CacheStats stats = surface::Stats();
+        return stats.textures + stats.targets;
+    }
 
     gpu::Texture* DrcImage()
     {
@@ -140,10 +150,16 @@ WIIU_EXPORT(GX2SwapScanBuffers)
         std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     g_heldAtSwap = false;
+    // The debug screen's "game thread": the one that swaps.
+    static thread_local bool registered = false;
+    if (!std::exchange(registered, true))
+        gpu::framestats::RegisterThread(gpu::framestats::Thread::Game, PlatformThreadCpuClock());
     gpu::Texture* image;
     {
         const auto lock = Lock();
         image = ShownImage();
+        // The console has no resolves: its targets are memory a texture reads.
+        gpu::framestats::GuestFrame(std::exchange(g_frameDraws, 0), 0);
         CaptureFrameDone(g_frames);
         surface::FrameDone();
         g_frames++;

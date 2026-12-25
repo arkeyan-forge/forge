@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <string>
 #include <string_view>
 
 union SDL_Event;
@@ -23,6 +24,7 @@ namespace wii::glyphs
         std::span<const ::glyphs::Cell> cells;
         bool coverage = false; // an I8 page that holds the pictures' coverage, beside a colour page of the same layout
         bool flipped = false; // stored upside down
+        bool over = false; // cells drawn over the game's pixels, not in cleared ones (an opaque model's texture)
     };
 
     // The game's atlases, kept by reference (a static initialiser of the game's code may call it). Then once SDL's
@@ -31,6 +33,10 @@ namespace wii::glyphs
     // keyboard; "xbox" and "xbox360" draw the Xbox buttons).
     void Register(std::span<const Atlas> atlases);
     void Configure(std::string_view setting);
+
+    // The keycaps' labels (host/glyph_draw.h's order), after Configure and when the player rebinds a key: the atlases
+    // drawn with the old ones are drawn again.
+    void SetKeycaps(std::span<const std::string> labels);
 
     // Every SDL event (`gamepad`: the one opened, or nullptr): with auto, a key press or a pad's button, stick or
     // trigger selects that device's style.

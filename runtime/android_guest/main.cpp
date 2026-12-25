@@ -33,6 +33,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <mutex>
+#include <string>
 #include <string_view>
 #include <thread>
 #ifdef __ANDROID__
@@ -308,10 +309,11 @@ int main(int argc, char** argv)
         portal::Attach(backend);
         portalcontroller::Attach(backend); // the library a Unity game imports, offered to any that asks
     }
+    const std::string title = std::string(game::Title) + " Android-" ARKEYAN_GAME_VERSION;
 #ifdef __ANDROID__
-    OpenWindow(game::Title, 1280, 720, true); // a phone's game has the whole screen, without the system's bars
+    OpenWindow(title.c_str(), 1280, 720, true); // a phone's game has the whole screen, without the system's bars
 #else
-    OpenWindow(game::Title, 1280, 720, settings.fullscreen);
+    OpenWindow(title.c_str(), 1280, 720, settings.fullscreen);
 #endif
     if (figures)
     {

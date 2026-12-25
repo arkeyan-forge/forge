@@ -1,6 +1,7 @@
 #pragma once
 
 // The GX2 host's side for the rest of the program: the GamePad's picture and the frame rate.
+#include <cstddef>
 #include <cstdint>
 
 namespace gpu
@@ -18,6 +19,7 @@ namespace wiiu::gx2
     void SetFrameRate(uint32_t fps);
 
     uint64_t FramesSwapped();
+    size_t HostTextures(); // alive, the render targets included; any thread
 
     // The main thread, every pass of its loop: the window's size in pixels. `wide` ([video] aspect=auto): a window wider
     // than 16:9 is filled by the television's picture, which the game's camera and screens are then made for.
@@ -31,9 +33,9 @@ namespace wiiu::gx2
     struct EdgeFilter
     {
         uint64_t pixelShader = 0;
-        uint32_t vertexTexel = 0;                // the vertex shader's 1 / size, two floats
-        uint32_t pixelSteps = 0;                 // the pixel shader's steps, eight floats
-        uint32_t threshold = 0, minimum = 0;     // the pixel shader's contrast threshold and minimum
+        uint32_t vertexTexel = 0; // the vertex shader's 1 / size, two floats
+        uint32_t pixelSteps = 0; // the pixel shader's steps, eight floats
+        uint32_t threshold = 0, minimum = 0; // the pixel shader's contrast threshold and minimum
     };
     void SetEdgeFilter(const EdgeFilter& filter);
     // The edgesmoothing::Mode in force: the one chosen, or by the resolution scale and the level.

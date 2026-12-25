@@ -3,6 +3,7 @@
 // The console's controllers and its portal, played with the host's devices: the GamePad (vpad) is Player 1's, a Pro
 // Controller (padscore) each other player's, the Portal of Power a USB device (nsyshid) in front of host/portal.h's
 // portals. With them, the overlay: the Toy Box and the F3 menu.
+#include <cstddef>
 #include <cstdint>
 
 union SDL_Event;
@@ -19,6 +20,8 @@ namespace wiiu::input
         void (*setFrameRate)(uint32_t fps) = nullptr;
         void (*setEdgeSmoothing)(uint32_t mode) = nullptr; // edgesmoothing::Mode
         uint32_t (*edgeSmoothing)() = nullptr;             // the mode in force
+        uint32_t (*guestThreads)() = nullptr;              // running now, for the debug screen
+        size_t (*textures)() = nullptr;                    // the host's, alive, for the debug screen
     };
     void SetMenuHost(const MenuHost& host); // before Start
 

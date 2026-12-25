@@ -456,6 +456,7 @@ namespace wiiu::gx2
             if (targets[4] != nullptr && (draw.depthStencil.depthWrite || draw.depthStencil.stencilEnabled))
                 targets[4]->written++;
             gpu::Draw(draw);
+            g_frameDraws++;
             if (CaptureActive())
             {
                 CaptureDraw(state, draw);

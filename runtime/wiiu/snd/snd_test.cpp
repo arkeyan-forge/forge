@@ -93,6 +93,7 @@ uint32_t GuestMemory::SystemAlloc(uint32_t size, uint32_t align)
 }
 
 void PlatformSetThreadTimingCritical(uint32_t) {}
+uint64_t PlatformThreadCpuClock() { return 0; }
 bool HostAudioActive() { return true; }
 speakers::Mode HostAudioLayout() { return g_layout; }
 uint32_t HostAudioQueuedFrames()

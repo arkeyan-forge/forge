@@ -87,6 +87,7 @@ set(ARKEYAN_RUNTIME_SOURCES
     host/gamemenu.cpp
     host/gamemenu_debug.cpp
     host/machine_state.cpp
+    host/perf_log.cpp
     host/report.cpp
     host/portal.cpp
     host/portal_adpcm.cpp
@@ -1354,7 +1355,7 @@ if(ARKEYAN_UWP)
     # (window and events, audio, launcher, real portals).
     get_target_property(ARKEYAN_SOURCES ArkeyanRuntime SOURCES)
     list(REMOVE_ITEM ARKEYAN_SOURCES main.cpp host/sdl_hints.cpp host/mouse_input.cpp host/audio.cpp host/launcher.cpp host/launcher_config.cpp host/portable.cpp host/xex_title.cpp host/log.cpp host/portal_hid.cpp
-        host/portal_usb.cpp host/windows_devices.cpp host/gamemenu.cpp host/report.cpp)
+        host/portal_usb.cpp host/windows_devices.cpp host/gamemenu.cpp host/perf_log.cpp host/report.cpp)
     set_property(TARGET ArkeyanRuntime PROPERTY SOURCES ${ARKEYAN_SOURCES} host/audio_xaudio2.cpp host/uwp/main.cpp
         host/uwp/portal_backends.cpp host/uwp/settings_uwp.cpp host/uwp/settings_file.cpp host/uwp/uwp_compat.cpp host/uwp/cpu_check.cpp host/uwp/gamemenu_uwp.cpp)
     # The CPU check runs before any other code, so it stays on the baseline whatever ARKEYAN_UWP_MARCH (toolchain file).

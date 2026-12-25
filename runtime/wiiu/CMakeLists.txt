@@ -62,7 +62,7 @@ if(ARKEYAN_WIIU_PPC_DIR)
     target_compile_definitions(ArkeyanWiiuRuntime PRIVATE ARKEYAN_GAME_ID="${ARKEYAN_WIIU_GAME}"
         ARKEYAN_VERSION="${PROJECT_VERSION}")
     set_source_files_properties(main.cpp PROPERTIES COMPILE_DEFINITIONS
-        "ARKEYAN_WINDOW_TITLE=\"${wiiu_name} v${wiiu_version}\";ARKEYAN_GAME_VERSION=\"${wiiu_version}\"")
+        "ARKEYAN_WINDOW_TITLE=\"${wiiu_name} WiiU-${wiiu_version}\";ARKEYAN_GAME_VERSION=\"${wiiu_version}\"")
     # Every object of the modules is linked: they replace the weak answers of ppc_wiiu_glue.cpp. As objects: the Linux
     # kit's linker has no --push-state, which CMake's WHOLE_ARCHIVE needs.
     foreach(area Coreinit System Surface Latte Gx2 Snd Input)

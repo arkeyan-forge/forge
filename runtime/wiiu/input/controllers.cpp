@@ -1,6 +1,7 @@
 // vpad and padscore: Player 1 (host/input.h's user 0) is the GamePad, users 1 to 3 the Pro Controllers of channels 0
 // to 2.
 #include "wiiu/input/controllers.h"
+#include "gpu/frame_stats.h"
 #include "wiiu/guest.h"
 #include <algorithm>
 #include <atomic>
@@ -69,6 +70,7 @@ WIIU_EXPORT(VPADRead)
     const bool read = channel == 0 && count != 0 && status != 0;
     if (read)
     {
+        gpu::framestats::NoteInputRead(); // the debug screen's latency starts at the game's input read
         uint32_t packet = 0;
         const GamepadState state = GetGamepad(packet, 0);
         std::lock_guard lock(g_mutex);

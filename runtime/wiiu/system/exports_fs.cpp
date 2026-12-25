@@ -1,4 +1,5 @@
 // coreinit's FS functions and nn_save, on wiiu/system/fs.h. The game only calls the ones that wait for their answer.
+#include "gpu/frame_stats.h"
 #include "host/env.h"
 #include "wiiu/guest.h"
 #include "wiiu/system/fs.h"
@@ -54,6 +55,7 @@ namespace
             return 0;
         if (bytes > INT32_MAX || buffer + bytes > UINT32_MAX)
             return fs::AccessError;
+        gpu::framestats::NoteFileRead(); // a hitch's "loading" cause
         return Elements(fs::Read(handle, g_memory.Translate(buffer), uint32_t(bytes), position), size);
     }
 

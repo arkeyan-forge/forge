@@ -1,12 +1,12 @@
 #include "wiiu/input/input.h"
 #include "game.h"
+#include "gpu/frame_stats.h"
 #include "host/active_device.h"
 #include "host/collection/presence.h"
 #include "host/collection/progress.h"
 #include "host/commands.h"
 #include "host/env.h"
 #include "host/gamemenu.h"
-#include "host/glyph_draw.h"
 #include "host/glyphs.h"
 #include "host/input.h"
 #include "host/launcher.h"
@@ -30,6 +30,7 @@
 #include "wiiu/input/hid.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <iterator>
 #include <mutex>
@@ -172,10 +173,12 @@ namespace wiiu::input
                 g_keys[i] = SDL_GetScancodeFromName(g_settings.keys[i].c_str());
             mouseinput::Configure(g_settings, ::game::Current().mouseDefaults);
             // The keycaps: the buttons, the triggers and the left stick, in the same order (host/glyph_draw.h).
-            for (size_t i = 0; i < 14; i++)
-                ::glyphs::draw::SetKey(i,
+            std::array<std::string, 14> labels;
+            for (size_t i = 0; i < labels.size(); i++)
+                labels[i] =
                     ::glyphs::KeycapLabel(SDL_GetKeyName(SDL_GetKeyFromScancode(g_keys[i], SDL_KMOD_NONE, false)),
-                        SDL_GetKeyName(SDL_GetKeyFromScancode(g_keys[i], SDL_KMOD_SHIFT, false)), g_settings.keys[i]));
+                        SDL_GetKeyName(SDL_GetKeyFromScancode(g_keys[i], SDL_KMOD_SHIFT, false)), g_settings.keys[i]);
+            wii::glyphs::SetKeycaps(labels);
         }
 
         std::string PadText(SDL_JoystickID id)
@@ -377,6 +380,11 @@ namespace wiiu::input
             event.type >= SDL_EVENT_GAMEPAD_AXIS_MOTION && event.type <= SDL_EVENT_GAMEPAD_UPDATE_COMPLETE;
         wii::glyphs::OnEvent(event, fromPad ? SDL_GetGamepadFromID(event.gdevice.which) : nullptr);
         TouchEvent(event); // a release goes there even over the overlay
+        if (gpu::framestats::Enabled() &&
+            (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP ||
+                event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN || event.type == SDL_EVENT_GAMEPAD_BUTTON_UP ||
+                event.type == SDL_EVENT_GAMEPAD_AXIS_MOTION))
+            gpu::framestats::NoteInputEvent(event.common.timestamp); // the debug screen's pad-to-game latency
         return used;
     }
 

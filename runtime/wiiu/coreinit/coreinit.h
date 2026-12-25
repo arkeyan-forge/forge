@@ -17,4 +17,5 @@ namespace wiiu::coreinit
     void PrintThreads(const char* tag);
     // The calling guest thread's line, for a crash report.
     void PrintCurrentThread(const char* tag);
+    uint32_t RunningThreads(); // started and not ended
 }

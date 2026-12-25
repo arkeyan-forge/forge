@@ -12,6 +12,6 @@ arkeyan_quality(ArkeyanWiiuSnd)
 
 # The voices and the calls of a made-up game down to the host's samples (no game data, no audio device):
 # ./ArkeyanWiiuSndTest
-add_executable(ArkeyanWiiuSndTest snd_test.cpp)
-target_link_libraries(ArkeyanWiiuSndTest PRIVATE ArkeyanWiiuSnd)
+add_executable(ArkeyanWiiuSndTest snd_test.cpp ${CMAKE_SOURCE_DIR}/runtime/gpu/frame_stats.cpp)
+target_link_libraries(ArkeyanWiiuSndTest PRIVATE ArkeyanWiiuSnd SDL3::SDL3-static)
 arkeyan_add_tests(ArkeyanWiiuSndTest)

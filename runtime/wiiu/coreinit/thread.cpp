@@ -312,6 +312,13 @@ namespace wiiu::coreinit
         Start(thread);
     }
 
+    uint32_t RunningThreads()
+    {
+        std::lock_guard lock(g_lock);
+        return uint32_t(std::count_if(g_threads.begin(), g_threads.end(),
+            [](const auto& thread) { return thread.second->started && !thread.second->exited; }));
+    }
+
     void PrintThreads(const char* tag)
     {
         std::vector<std::shared_ptr<Thread>> threads;

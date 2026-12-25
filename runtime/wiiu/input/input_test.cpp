@@ -6,11 +6,14 @@
 #include "wiiu/input/input.h"
 #include "wiiu/input/samples.h"
 #include "host/collection/datadir.h"
+#include "host/audio.h"
 #include "host/figures/figure_data.h"
 #include "host/gamemenu.h"
 #include "host/log.h"
 #include "host/portal.h"
 #include "host/portal_backend.h"
+#include "host/texture_pack.h"
+#include "game.h"
 #include "platform/platform.h"
 #include <SDL3/SDL.h>
 #include <chrono>
@@ -103,6 +106,18 @@ uint32_t wiiu::CallGuest(PPCContext&, uint8_t*, uint32_t function, std::initiali
 }
 
 void wiiu::StartGuestThread(const char*, uint32_t, uint32_t, void (*)(PPCContext&, uint8_t*)) { g_threads++; }
+
+// The sound, the log and the level the debug screen shows.
+bool HostAudioActive() { return false; }
+uint32_t HostAudioQueuedFrames() { return 0; }
+uint32_t AudioUnderruns() { return 0; }
+uint32_t AudioVoicesActive() { return 0; }
+size_t texpack::Files() { return 0; }
+const char* SystemOsName() { return "an OS"; }
+const char* SystemCpuName() { return "a CPU"; }
+const char* LogBuild() { return "a build"; }
+void game::CopyCurrentLevel(char* text, size_t capacity) { snprintf(text, capacity, "a level"); }
+uint32_t game::Accent() { return 0xFFFFFF; }
 
 std::string LogPath() { return {}; }
 std::string PreviousLogPath() { return {}; }
@@ -350,7 +365,17 @@ namespace
         CHECK(!gamemenu::RestartNeeded());
         CHECK(gamemenu::SetVsync(false));
         CHECK(gamemenu::RestartNeeded());
+        // The debug screen, as Shift+F3 steps it, and the performance log.
+        CHECK(gamemenu::CycleDebugScreen() && gamemenu::UpdateDebugScreen());
+        CHECK(gamemenu::DebugScreenText().find("WiiU-1.2.3") != std::string::npos);
+        CHECK(gamemenu::CycleDebugScreen() && gamemenu::UpdateDebugScreen());
+        CHECK(gamemenu::DebugScreenText().find("scene 1024x576") != std::string::npos);
+        CHECK(gamemenu::DebugScreenText().find("7 running") != std::string::npos);
+        CHECK(gamemenu::SetPerfLog(true) && gamemenu::PerfLogOn());
+        CHECK(gamemenu::SetPerfLog(false) && !gamemenu::PerfLogOn());
+        CHECK(!fs::is_empty(scratch / "logs"));
         const std::string saved = Read(scratch / "launcher.ini");
+        CHECK(saved.find("debug_screen=2") != std::string::npos);
         CHECK(saved.find("[superchargers_wiiu.audio]") != std::string::npos);
         CHECK(saved.find("[superchargers_wiiu.video]") != std::string::npos);
         const gamemenu::ReportResult report = gamemenu::WriteProblemReport();
@@ -391,6 +416,7 @@ int main()
     }
     SDL_Window* window = SDL_CreateWindow("input", 1280, 720, 0);
     CHECK(window != nullptr);
+    SetMenuHost({ .gameVersion = "WiiU-1.2.3", .guestThreads = [] { return 7u; } });
     Start(window);
     CHECK(PortalIsEmulated());
     Portal(scratch);
