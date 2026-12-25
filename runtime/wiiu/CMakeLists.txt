@@ -22,6 +22,11 @@ endforeach()
 if(ARKEYAN_WIIU_PPC_DIR)
     set(ARKEYAN_WIIU_GAME superchargers_wiiu)
     set(ARKEYAN_WIIU_GAME_DIR ${CMAKE_SOURCE_DIR}/games/${ARKEYAN_WIIU_GAME})
+    # The pipeline lists are kept in this game's data folder, not in ARKEYAN_GAME's.
+    get_target_property(wiiu_inputs ArkeyanGameInputs COMPILE_DEFINITIONS)
+    list(FILTER wiiu_inputs EXCLUDE REGEX "^ARKEYAN_GAME_ID=")
+    set_target_properties(ArkeyanGameInputs PROPERTIES
+        COMPILE_DEFINITIONS "${wiiu_inputs};ARKEYAN_GAME_ID=\"${ARKEYAN_WIIU_GAME}\"")
     file(GLOB ARKEYAN_WIIU_PPC_SOURCES CONFIGURE_DEPENDS ${ARKEYAN_WIIU_PPC_DIR}/ppc_recomp.*.cpp)
     add_library(ArkeyanWiiuRecompLib STATIC ${ARKEYAN_WIIU_PPC_SOURCES} ${ARKEYAN_WIIU_PPC_DIR}/ppc_func_mapping.cpp
         ${ARKEYAN_WIIU_PPC_DIR}/ppc_wiiu_glue.cpp)
