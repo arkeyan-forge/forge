@@ -74,6 +74,8 @@ void wiiu::input::StartGameMenu(const RuntimeSettings& settings, SDL_Window* win
     g_values.scale = settings.resolutionScale;
     g_values.anisotropy = settings.anisotropy;
     g_values.vsync = settings.vsync;
+    g_values.edgeSmoothing = settings.edgeSmoothing;
+    g_values.edgeSmoothingShown = g_host.edgeSmoothing != nullptr;
     g_values.skipIntroMovies = settings.skipIntroMovies;
     g_values.version = g_host.gameVersion;
     g_values.reduceMotion = settings.reduceMotion;
@@ -252,6 +254,13 @@ namespace gamemenu
         return { .ok = false, .path = {}, .error = "no folder could be written" };
     }
 
+    bool SetEdgeSmoothing(uint32_t mode)
+    {
+        g_values.edgeSmoothing = mode;
+        g_host.setEdgeSmoothing(mode);
+        return Save(".video", "edge_smoothing", edgesmoothing::Name(edgesmoothing::Mode(mode)));
+    }
+
     // The rows this host does not show.
     bool SetPortalSound(bool) { return false; }
     bool SetSpeakers(uint32_t) { return false; }
@@ -267,10 +276,12 @@ namespace gamemenu
     std::string FinishedPerfLog() { return {}; }
     void AddDebugScreenCost(uint64_t) {}
     bool SetFpsAutoFallback(bool) { return false; }
-    bool SetEdgeSmoothing(uint32_t) { return false; }
     bool SetUpscaler(uint32_t) { return false; }
     bool SetFsrQuality(uint32_t) { return false; }
     bool SetFrameGeneration(bool) { return false; }
     FrameGenerationBlock FrameGenerationBlocked() { return FrameGenerationBlock::Device; }
-    uint32_t EdgeSmoothingNow() { return edgesmoothing::Game; }
+    uint32_t EdgeSmoothingNow()
+    {
+        return g_host.edgeSmoothing != nullptr ? g_host.edgeSmoothing() : edgesmoothing::Game;
+    }
 }

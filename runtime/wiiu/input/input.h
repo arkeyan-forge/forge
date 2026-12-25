@@ -17,6 +17,8 @@ namespace wiiu::input
         uint64_t (*framesPresented)() = nullptr;
         void (*setVolume)(uint32_t percent) = nullptr;
         void (*setFrameRate)(uint32_t fps) = nullptr;
+        void (*setEdgeSmoothing)(uint32_t mode) = nullptr; // edgesmoothing::Mode
+        uint32_t (*edgeSmoothing)() = nullptr;             // the mode in force
     };
     void SetMenuHost(const MenuHost& host); // before Start
 

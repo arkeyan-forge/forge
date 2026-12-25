@@ -440,10 +440,10 @@ namespace wiiu::gx2
             for (uint32_t i = 0; i < gpu::MaxSamplers; i++)
                 if (draw.textures[i] != nullptr)
                 {
-                    const HostTarget* target = FindTarget(draw.textures[i]);
                     const gpu::TextureDesc& desc = gpu::Desc(draw.textures[i]);
-                    CaptureText(" %u:%ux%u format %u (%08X)", i, desc.width, desc.height, uint32_t(desc.format),
-                        target != nullptr ? target->image : 0);
+                    CaptureText(" %u:%ux%u format %u (%08X%s)", i, desc.width, desc.height, uint32_t(desc.format),
+                        TheTables().textures.Get(state.pixelTextures[i]).surface.image,
+                        FindTarget(draw.textures[i]) != nullptr ? "" : ", memory");
                 }
             CaptureText("\n");
         }
