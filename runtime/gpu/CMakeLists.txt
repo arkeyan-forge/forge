@@ -51,8 +51,10 @@ file(MAKE_DIRECTORY ${SHADER_OUT})
 
 # The baseline pipeline list (draw.cpp; how it is made: docs/runtime/gpu/pipeline_cache.md): render states and shader hashes,
 # no game content. Built in, so every platform and package has it.
-# One per game: each game's in games/<game>/pipelines/.
-set(ARKEYAN_PIPELINE_BASELINE ${ARKEYAN_GAME_DIR}/pipelines/baseline.zst)
+# One per game: each game's in games/<game>/pipelines/. A console's program, built with another ARKEYAN_GAME, gives its own.
+if(NOT ARKEYAN_PIPELINE_BASELINE)
+    set(ARKEYAN_PIPELINE_BASELINE ${ARKEYAN_GAME_DIR}/pipelines/baseline.zst)
+endif()
 if(EXISTS ${ARKEYAN_PIPELINE_BASELINE})
     add_custom_command(OUTPUT ${SHADER_OUT}/pipeline_baseline.h
         COMMAND ${CMAKE_COMMAND} -DINPUT=${ARKEYAN_PIPELINE_BASELINE} -DOUTPUT=${SHADER_OUT}/pipeline_baseline.h

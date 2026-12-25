@@ -3,6 +3,7 @@
 #include "alchemy/zone_name.h"
 #include "engine.h"
 #include "game.h"
+#include "gpu/draw.h"
 #include "host/env.h"
 #include "wiiu/guest.h"
 #include <cstdio>
@@ -60,5 +61,6 @@ WIIU_ORIGINAL(LoadMap__4CMapFPCc);
 WIIU_HOOK(LoadMap__4CMapFPCc)
 {
     game::LevelStarted(superchargers::GuestString(ctx.r4.u32));
+    gpu::WaitForPipelineList("zone");
     WIIU_CALL_ORIGINAL(LoadMap__4CMapFPCc);
 }

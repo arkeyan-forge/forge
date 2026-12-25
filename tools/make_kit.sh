@@ -202,7 +202,8 @@ build_runtime() { # <build dir> <game> <cmake args...>
         # shellcheck disable=SC2086
         cmake -S . -B "$runtime" -G Ninja $launchers -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG $maps" \
             -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG $maps" -DARKEYAN_KIT_BUILD=ON -DARKEYAN_GAME=ssa \
-            -DARKEYAN_PPC_DIR="$root/$stub" -D$ppc_option="$root/$stub" -DARKEYAN_LAYOUT_RECORD=OFF "$@" \
+            -DARKEYAN_PPC_DIR="$root/$stub" -D$ppc_option="$root/$stub" -DARKEYAN_LAYOUT_RECORD=OFF \
+            -DARKEYAN_PIPELINE_BASELINE="$root/games/$game/pipelines/baseline.zst" "$@" \
             > "$rb/runtime-cmake-$game.log" 2>&1 || { tail -20 "$rb/runtime-cmake-$game.log"; exit 1; }
         ninja -C "$runtime" -t commands ${console}Runtime | tail -1 | tr ' ' '\n' | grep -E '\.(obj|o|res|a)$' |
             grep -v -E '^[-/]' | grep -v -E "lib(${console}RecompLib|ArkeyanShaderCache)" | sort -u |
