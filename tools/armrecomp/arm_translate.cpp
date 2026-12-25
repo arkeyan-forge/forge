@@ -421,6 +421,12 @@ namespace armrecomp
                     it != constants.end() && m_image.IsCode(visiblePc + it->second))
                     found.insert(visiblePc + it->second);
             }
+            else if ((word & 0x0FF00FFF) == 0x0080000F) // add rX, rY, pc: Thumb's "add rX, pc"
+            {
+                if (auto it = constants.find(word >> 16 & 15);
+                    it != constants.end() && m_image.IsCode(visiblePc + it->second))
+                    found.insert(visiblePc + it->second);
+            }
         }
     }
 

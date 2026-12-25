@@ -161,6 +161,19 @@ namespace
                    !leafGuesses.Functions().contains(0x1010),
             "a guessed Thumb leaf without push is a function, a guess that never returns is not");
 
+        // A Thumb function's pointer to another, made with "ldr r1, [pc, #4]; add r1, pc".
+        Image madeInThumb;
+        madeInThumb.base = 0x1000;
+        for (const uint32_t word : { 0xFA000000u, 0xE12FFF1Eu, 0x44794901u, 0x46C04770u, 0x7u, 0x47700008u })
+            for (int shift = 0; shift < 32; shift += 8)
+                madeInThumb.bytes.push_back(uint8_t(word >> shift));
+        madeInThumb.code = { { 0x1000, 0x1018 } };
+        madeInThumb.functions[0x1000] = "entry";
+        Translator thumbPointers(madeInThumb);
+        thumbPointers.Analyze();
+        Expect(thumbPointers.Functions().contains(0x1014) && thumbPointers.Functions().at(0x1014).thumb,
+            "a Thumb pointer made with add rX, pc");
+
         // An ARM veneer to Thumb ("add r12, pc, #1; bx r12"); an odd address made for a string is no Thumb.
         Image veneer;
         veneer.base = 0x1000;
