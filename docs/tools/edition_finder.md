@@ -11,10 +11,10 @@ Plain text on stdout, ready to paste in a "New disc edition" issue (`tools/arkey
 media ID, version, region (security info `0x178`), the languages its files hold (`art::LanguagesOnDisc`), `default.xex`'s
 size and SHA-256, the **loaded image**'s size, base and SHA-256 (decrypted, decompressed basefile), then per supported
 release "this very disc", "same game code" or "different game code", and a `Result:` line. Ids, sizes and hashes only: no
-byte of the game, no path, no name. Works without a kit (then "not in this kit"). The launcher's **Find my edition** runs
-it (Arkeyan Launcher `docs/launcher_ui.md`).
+byte of the game, no path, no name. Works without a kit (then "not in this kit"). The launcher's **Find my edition** ran it
+until 0.10.1; its **Ask for this version** makes a fuller file without a kit (section 5).
 
-The launcher's **Copy disc details** uses this report. New kits ship without `config/<id>/fingerprints.txt`;
+New kits ship without `config/<id>/fingerprints.txt`;
 executable and loaded-image identity, region, version, languages and the support result remain available. For an
 unknown-code edition of a game in the kit, unavailable address diagnostics are explained by one sentence:
 "Address matching is unavailable for this report." No empty address section is printed. Known executables and
@@ -93,6 +93,25 @@ it was shown, with both discs' images dumped by `tools/xexdump` into `private/`:
 - The constants of `games/<id>/` and `engines/alchemy/` outside `.text` point at the same data.
 
 `SUPERCHARGERS_ISO=<disc> ArkeyanEditionTest`: either disc is its own release.
+
+## 5. The launcher's file: a disc nobody here owns
+**Ask for this version** (Arkeyan Launcher 0.10.2, `src/launcher/edition_file.h`) saves one text file from the player's
+disc: the report of section 1, the fingerprint of the disc's files (the release's `contentSha256`), then a map of its code.
+One line per function: address, length, a hash without what a link changes (section 3's masks), the functions it calls, the
+data addresses it uses, the hash of how its jump tables start. No instruction, no byte of the game.
+
+Make ours once per game from a supported disc, `ArkeyanLauncher --edition-file <disc> > private/editions/<game>.map.txt`
+(git-ignored), then `python3 -I tools/editions/from_report.py <the player's file> --ours <our file>`:
+- **the same functions at the same places** (section 4's case): it says the release entry is enough and prints it, or lists
+  the functions whose code or jump table differs, to check against `games/<id>/config/` first;
+- **anything else**: every address of `addresses.h` is looked for on the player's disc (the code only one function has, then
+  what matched functions call, then their neighbours; data through the functions that use it) and `--write` makes the
+  edition's header. The "Next step" of section 3 still has to be done for such a disc, and a function that really changed is
+  not in the file: only its place and length are.
+
+Checked across games, where each `addresses.h` gives the answer: SuperChargers' addresses in Imaginators' code, 34 of 42
+right, 8 not found, none wrong; Swap Force's in Trap Team's, 19 of 29; in SuperChargers', 18 of 36; none wrong [V]. Not
+checked on two real editions of one game: only one SuperChargers disc is at hand [?].
 
 ## How to verify
 - Disc-free report checks: `cmake -S . -B build-check -G Ninja -DARKEYAN_TESTS_ONLY=ON`, then
