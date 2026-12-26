@@ -595,8 +595,10 @@ namespace
               LevelText(figure, "trapteam", true) == "Maître du Piège · Niveau 20");
         // The gold line under it: a Skylander's, a new one's none, a trap's none.
         stats.gold = 1200;
-        CHECK(WriteStats(master, stats) && Read(master, figure) && GoldText(figure) == "1200 gold" &&
-              GoldText(figure, true) == "1200 or");
+        CHECK(WriteStats(master, stats) && Read(master, figure) && GoldText(figure) == "1,200 gold" &&
+              GoldText(figure, true) == "1 200 or");
+        CHECK(Thousands(0) == "0" && Thousands(999) == "999" && Thousands(65000) == "65,000" &&
+              Thousands(1234567) == "1,234,567" && Thousands(-1234) == "-1,234" && Thousands(1234, true) == "1 234");
         CHECK(Read(mini, figure) && GoldText(figure).empty() && Read(trap, figure) && GoldText(figure).empty());
         // A Giant at level 15 gets its title; a core figure stays plain.
         std::string giant = Create(102);

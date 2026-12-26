@@ -2772,7 +2772,7 @@ namespace toybox
                 // "Level 10 (15)": the game's cap, and the figure's own level when a later game took it higher.
                 int cap = model.LevelCap(), level = std::min(f.level, cap);
                 Text(g_black, 20, ImVec2(x, y), Look::Text, LevelText(f, model.game, French()));
-                std::string gold = std::to_string(f.stats.gold) + L(" gold", " or");
+                std::string gold = collection::Thousands(f.stats.gold, French()) + L(" gold", " or");
                 Text(g_black, 20, ImVec2(x + w - Measure(g_black, 20, gold).x, y), Look::GoldText, gold);
                 y += 32;
                 if (f.toy != nullptr && f.toy->category == Category::CreationCrystal)
@@ -3233,7 +3233,7 @@ namespace toybox
                     detail = (French() ? "Niv " : "Lv ") +
                              std::to_string(figures::LevelForExperience(
                                  figures::ExperienceFor(st, model.LevelCap()), model.LevelCap())) +
-                             " · " + std::to_string(st.gold) + L(" gold", " or");
+                             " · " + collection::Thousands(st.gold, French()) + L(" gold", " or");
                 else
                     detail = L("never played", "jamais jouée");
                 ImVec2 a(min.x + 20, y), b(max.x - 20, y + 44);
@@ -3388,7 +3388,7 @@ namespace toybox
                 if (item.row == Row::BottomUpgrade)
                     value = L("Bottom · ", "Bas · ") + value;
                 if (upgrade.price > 0)
-                    value += " · " + std::to_string(upgrade.price) + L(" gold", " or");
+                    value += " · " + collection::Thousands(upgrade.price, French()) + L(" gold", " or");
                 return value;
             }
             default: return {};
@@ -3411,7 +3411,8 @@ namespace toybox
             }
             else
                 Box(box, boxEnd, Look::Field, greyed ? Look::CardBorder : Look::Control, 5, 2);
-            const std::string price = gold > 0 ? std::to_string(gold) + L(" gold", " or") : std::string();
+            const std::string price =
+                gold > 0 ? collection::Thousands(gold, French()) + L(" gold", " or") : std::string();
             const float priceW = price.empty() ? 0 : Measure(g_bold, 13, price).x;
             if (!price.empty())
                 TextMiddle(g_bold, 13, b.x - 12 - priceW, nameY, bought ? Look::GoldText : Look::TextDim, price);

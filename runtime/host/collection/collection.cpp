@@ -529,7 +529,20 @@ namespace collection
             HasProgress(figure) || (figure.toy != nullptr && figure.toy->category == Category::CreationCrystal);
         if (!keeps || figure.state != figures::AreaState::Valid)
             return {};
-        return std::to_string(figure.stats.gold) + (french ? " or" : " gold");
+        return Thousands(figure.stats.gold, french) + (french ? " or" : " gold");
+    }
+
+    std::string Thousands(long long value, bool french)
+    {
+        const std::string digits = std::to_string(value < 0 ? -value : value);
+        std::string out = value < 0 ? "-" : "";
+        for (size_t i = 0; i < digits.size(); i++)
+        {
+            if (i > 0 && (digits.size() - i) % 3 == 0)
+                out += french ? ' ' : ',';
+            out += digits[i];
+        }
+        return out;
     }
 
     std::string DefaultFolder()
