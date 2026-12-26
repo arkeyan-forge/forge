@@ -52,6 +52,46 @@ int main()
     CHECK(OutOfHealth(4e-7f));
     CHECK(!OutOfHealth(0.01f));
     CHECK(!OutOfHealth(1.0f));
+
+    // Giants and Trap Team: the award macros' script variables, in the order the scripts write them.
+    using Awards = alchemy::ScriptAwards;
+    using N = Awards::Name;
+    constexpr uint32_t AmountRecord = 0xA1589EE8, Tally = 0xA22D8FA0;
+    {
+        Awards awards; // a coin of 3 at x5, the tally at 5: "amount" becomes 15, the tally 20
+        CHECK(awards.Written(N::Amount, AmountRecord, 0, 3, 5).value == 3); // bound
+        CHECK(awards.Written(N::Amount, AmountRecord, 3, 3, 5).value == 3); // rounded
+        CHECK(awards.Written(N::Other, 0x100, 0, 7, 5).value == 7);
+        const Awards::Write tally = awards.Written(N::LootCollected, Tally, 5, 8, 5);
+        CHECK(tally.value == 20 && tally.amountRecord == AmountRecord && tally.amount == 15);
+        CHECK(awards.Written(N::LootCollected, Tally, 20, 23, 5).amountRecord == 0); // once per award
+    }
+    {
+        Awards awards;
+        awards.Written(N::Amount, AmountRecord, 0, 3, 5);
+        CHECK(awards.Written(N::LootCollected, Tally, 5, 9, 5).amountRecord == 0); // not this award's gain
+        awards.Written(N::Amount, AmountRecord, 0, 0, 5);
+        CHECK(awards.Written(N::LootCollected, Tally, 5, 5, 5).amountRecord == 0); // nothing gained
+        awards.Written(N::Amount, AmountRecord, 0, 4, 5);
+        for (int i = 0; i < 65; i++)
+            awards.Written(N::Other, 0x100, 0, i, 5);
+        CHECK(awards.Written(N::LootCollected, Tally, 5, 9, 5).amountRecord == 0); // too far from the award
+    }
+    {
+        Awards awards; // an orb of 25 at x10: "amount" = exp value * amount
+        awards.Written(N::Amount, 0xA0, 0, 25, 10); // bound
+        awards.Read(N::ExpValue);
+        awards.Read(N::Amount);
+        CHECK(awards.Written(N::Amount, 0xA0, 25, 25, 10).value == 250);
+        CHECK(awards.Written(N::Amount, 0xA0, 250, 250, 10).value == 250); // the next write is not multiplied
+        awards.Read(N::ExpValue); // an enemy's XP checked at its death, then other writes
+        awards.Written(N::Other, 0x100, 0, 1, 10);
+        CHECK(awards.Written(N::Amount, 0xA0, 0, 25, 10).value == 25);
+        awards.Read(N::ExpValue);
+        CHECK(awards.Written(N::Amount, 0xA0, 25, 25, 1).value == 25); // off
+        awards.Read(N::ExpValue);
+        CHECK(awards.Written(N::Amount, 0xA0, 0x7FFFFFF0, 0x7FFFFFF0, 10).value == 0x7FFFFFFF);
+    }
     printf("%d failures\n", g_failures);
     return g_failures == 0 ? 0 : 1;
 }

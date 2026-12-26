@@ -2,6 +2,7 @@
 // No portal prompt or start-up logo list yet. The first level is redirectable; it presents at every blank like the other
 // Alchemy games, and ARKEYAN_LEVEL redirects the first level's two files (level\level_313_tutorial.arc and .bld, as Giants'
 // tutorial) to the level asked for. Its button glyphs are the cells of one colour atlas (games/trapteam/docs/glyphs.md). fullScene: the 3D scene at the frame's 1280x720 instead of the console's 1040x620 (ultrawide.cpp).
+#include "host/cheats.h"
 #include "game.h"
 #include "script_menu.h"
 #include "trapteam.h"
@@ -122,7 +123,8 @@ namespace
     const game::Adapter g_adapter = { g_gameInfo, nullptr, true, trapteam::SetVoiceLanguage, GlyphTextures, IntroMovies,
         true, trapteam::SetTextLanguage, { "\\level\\level_313_tutorial", std::string_view("\0.", 2) }, {}, true,
         { 1280, 720 }, AlchemySetNightmareFromStart, game::LevelArcOfFile, 60, RippleSimulation, InputRows,
-        MouseDefaults, MenuLevels, 0, {}, 0, {}, true, false, 0.5f, scriptmenu::MenuOpen, true };
+        MouseDefaults, MenuLevels, 0, {}, 0, {}, true, false, 0.5f, scriptmenu::MenuOpen, true, {},
+        glyphs::Look::Classic, nullptr, cheats::Multiplier };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }
