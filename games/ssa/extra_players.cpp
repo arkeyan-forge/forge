@@ -344,31 +344,47 @@ PPC_FUNC(GAME_HOOK(Character_OfPlayer))
     GAME_IMP(Character_OfPlayer)(ctx, base);
 }
 
-// Revive (cheats::Revive, docs/runtime/host/cheats.md): a player's Skylander out of health keeps its health (0) when its
-// figure is taken off and put back; the character that comes back is given its full health (SetHealth caps it).
+// Revive (cheats::Revive, docs/runtime/host/cheats.md). A Skylander out of health puts its figure on the portal manager's
+// list of figures that must rest until the next level, and a figure put back comes with no health: the arrival step
+// then says "This Skylander needs to rest" and never shows it, whatever health it gets later. With the cheat on, the
+// list stays empty, and the arrival step gives the character it hides with no health its full health (SetHealth caps
+// it) just before it reads it, so the figure comes in as any other.
 PPC_EXTERN_FUNC(GAME_FUNC_Character_SetHealth);
 namespace
 {
-    cheats::ReviveSeat g_reviveSeats[4];
+    thread_local bool t_arrival = false;
+}
 
-    void Revive(PPCContext& ctx, uint8_t* base)
-    {
-        for (int k = 0; k < 4; k++)
-        {
-            const uint32_t character = PlayerCharacter(ctx, base, k);
-            const float health = character != 0 ? g_memory.Read<float>(character + 688) : 0.0f;
-            if (!cheats::ReviveDue(g_reviveSeats[k], character, health))
-                continue;
-            const PPCContext saved = ctx;
-            ctx.r3.u64 = character;
-            ctx.f1.f64 = 1e9;
-            GAME_FUNC_Character_SetHealth(ctx, base);
-            ctx = saved;
-            fprintf(stderr, "[cheats] revive: player %d's Skylander is back with %g health\n", k + 1,
-                double(g_memory.Read<float>(character + 688)));
-            ToyboxRevived();
-        }
-    }
+PPC_FUNC_IMPL(GAME_IMP(Portal_Arrival));
+PPC_FUNC(GAME_HOOK(Portal_Arrival))
+{
+    t_arrival = true;
+    GAME_IMP(Portal_Arrival)(ctx, base);
+    t_arrival = false;
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Character_Hide));
+PPC_FUNC(GAME_HOOK(Character_Hide))
+{
+    const uint32_t character = ctx.r3.u32;
+    GAME_IMP(Character_Hide)(ctx, base);
+    if (!cheats::ReviveOnArrival(t_arrival && cheats::On(cheats::Revive), g_memory.Read<float>(character + 688)))
+        return;
+    const PPCContext saved = ctx;
+    ctx.r3.u64 = character;
+    ctx.f1.f64 = 1e9;
+    GAME_FUNC_Character_SetHealth(ctx, base);
+    ctx = saved;
+    fprintf(stderr, "[cheats] revive: a Skylander out of health comes back with %g health\n",
+        double(g_memory.Read<float>(character + 688)));
+    ToyboxRevived();
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Portal_RestFigure));
+PPC_FUNC(GAME_HOOK(Portal_RestFigure))
+{
+    if (!cheats::On(cheats::Revive))
+        GAME_IMP(Portal_RestFigure)(ctx, base);
 }
 
 // Each frame: a pad on record 2 or 3 pressing A joins, and the joining player's steps run.
@@ -376,8 +392,6 @@ PPC_FUNC_IMPL(GAME_IMP(Portal_Frame));
 PPC_FUNC(GAME_HOOK(Portal_Frame))
 {
     GAME_IMP(Portal_Frame)(ctx, base);
-    if (cheats::On(cheats::Revive))
-        Revive(ctx, base);
     if (!Enabled())
         return;
     StepHud(ctx, base);
