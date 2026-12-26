@@ -751,8 +751,10 @@ namespace toybox
         rows[NoCheats].unavailable = L("Nothing to turn on here.", "Rien à activer ici.");
         rows[CompleteSave] = row(Kind::Action, L("Complete this save", "Terminer cette sauvegarde"),
             completesave::Requested() ? L("In the hub", "Au hub") : "",
-            L("The story done in the slot you play, in the hub. That slot earns no more achievements.",
-                "L'histoire finie dans l'emplacement joué, au hub. Il ne gagne plus de succès."));
+            L("The story and all it counts toward 100% done in the slot you play, in the hub. That slot earns no "
+              "more achievements.",
+                "L'histoire et tout ce qui compte pour les 100 % finis dans l'emplacement joué, au hub. Il ne gagne "
+                "plus de succès."));
         if (netplay::Online())
         {
             rows[CompleteSave].unavailable = L("Not online", "Pas en ligne");
@@ -894,11 +896,13 @@ namespace toybox
             if (step != 0 || completesave::Requested())
                 return;
             Ask({ L("Complete this save?", "Terminer cette sauvegarde ?"),
-                L("Every chapter is marked done in the save slot you are playing, the next time you are in the hub. "
+                L("Every chapter is marked done, with all it counts toward 100%, in the save slot you are playing, "
+                  "the next time you are in the hub. "
                   "This cannot be undone, and that slot earns no more achievements (your other slots still do). The "
                   "save as it was stays in the saves backups.",
-                    "Tous les chapitres sont marqués finis dans l'emplacement de sauvegarde joué, la prochaine fois "
-                    "que vous êtes au hub. C'est irréversible, et cet emplacement ne gagne plus de succès (vos autres "
+                    "Tous les chapitres sont marqués finis, avec tout ce qu'ils comptent pour les 100 %, dans "
+                    "l'emplacement de sauvegarde joué, la prochaine fois que vous êtes au hub. C'est irréversible, et "
+                    "cet emplacement ne gagne plus de succès (vos autres "
                     "emplacements, si). La sauvegarde d'avant reste dans les copies de sauvegarde."),
                 { L("Complete", "Terminer"), L("Cancel", "Annuler") }, 1, true, [this](int choice) {
                     if (choice != 0)
