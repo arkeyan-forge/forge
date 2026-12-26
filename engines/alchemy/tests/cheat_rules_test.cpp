@@ -1,5 +1,5 @@
-// Checks which stat changes "Infinite gold" zeroes and fills to the cap, and which the XP and gold multiplier
-// multiplies (engines/alchemy/cheat_rules.h). No game data.
+// Checks which stat changes "Infinite gold" zeroes and fills to the cap, which the XP and gold multiplier
+// multiplies, and which Skylander Revive calls out of health (engines/alchemy/cheat_rules.h). No game data.
 // usage: ArkeyanCheatRulesTest
 #include "cheat_rules.h"
 #include <cstdio>
@@ -41,6 +41,17 @@ int main()
     CHECK(Multiplied(Xp, 1, 900.0, Xp, Gold, 10) == 900.0); // the figure's own XP loaded
     CHECK(Multiplied(9, 0, 3.0, Xp, Gold, 10) == 3.0); // another stat
     CHECK(Multiplied(Xp, 0, 30.0, Xp, Gold, 1) == 30.0); // off
+    // Revive: what the portal's Load step calls out of health.
+    using alchemy::OutOfHealth;
+    CHECK(OutOfHealth(false, 0)); // Swap Force: no health, not kept alive
+    CHECK(OutOfHealth(false, -12));
+    CHECK(!OutOfHealth(false, 1));
+    CHECK(!OutOfHealth(true, 0)); // the game keeps it alive
+    CHECK(OutOfHealth(0.0f)); // SuperChargers, Imaginators: the health fraction
+    CHECK(OutOfHealth(-0.0f));
+    CHECK(OutOfHealth(4e-7f));
+    CHECK(!OutOfHealth(0.01f));
+    CHECK(!OutOfHealth(1.0f));
     printf("%d failures\n", g_failures);
     return g_failures == 0 ? 0 : 1;
 }

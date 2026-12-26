@@ -153,6 +153,10 @@
 // The player stat change (stats, stat r4, player r5, amount f1, cap f2, mode r7: 0 add, 1 set, 2 max, 3 min,
 // sub_8298AD10): every gain and purchase. The upgrade purchase native (sub_829DF260) reads GoldStat, then adds -cost.
 #define GAME_HOOK_PlayerStatChange sub_8299DEA8
+// The portal's Load step (state 8 of the magic moment r3, games/swapforce/swapforce_portal_prompt.h): with the character
+// it brings in (+36) neither kept alive (+673) nor with health (+804, an int) it enters Dead (sub_829AE028); in some game
+// modes it first calls the character's revive (virtual +468: fraction f1 of the maximum health, r5 1; sub_8297C8B0).
+#define GAME_HOOK_MagicMomentLoad sub_829C8CE0
 
 #include <cstdint>
 #include <string_view>
@@ -162,6 +166,8 @@ namespace game
     constexpr uint32_t GodModeFlag = 0x8320825D; // a byte, 0 in the image (GAME_HOOK_GodModeDamageFilter)
     constexpr uint32_t GoldStat = 13; // loaded from the figure's gold (sub_82A9F050, mode 1), beside XP (stat 11)
     constexpr uint32_t XpStat = 11; // the experience (a figure's own loaded with mode 1, a pickup added with mode 0)
+    constexpr uint32_t MagicMomentCharacter = 36; // GAME_HOOK_MagicMomentLoad: the character coming in
+    constexpr uint32_t CharacterAlive = 673, CharacterHealth = 804, CharacterReviveSlot = 468;
     constexpr uint32_t GoldCap = 65000; // Infinite gold's value: the most a figure's gold field holds
 
     // D3D: XDK 2.0.21250 (D3D9). The device layout is Giants' (XDK 21076): every offset the runtime reads was checked in

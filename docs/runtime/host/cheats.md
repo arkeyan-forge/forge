@@ -58,10 +58,10 @@ the collectibles and the other games: forge #611).
 |---|---|---|---|---|---|---|
 | Spyro's Adventure | yes | yes | yes (chapter select) | yes | yes | yes |
 | Giants | | | | | | |
-| Swap Force | yes | yes | | | yes | |
+| Swap Force | yes | yes | | | yes | yes |
 | Trap Team | | | | | | |
-| SuperChargers | yes | yes | | yes | yes | |
-| Imaginators | yes | yes | | yes | yes | |
+| SuperChargers | yes | yes | | yes | yes | yes |
+| Imaginators | yes | yes | | yes | yes | yes |
 
 A cheat a game does not offer is ignored, with a line in the log (`<game> has no cheat <name> yet`). Giants and Trap Team
 keep gold, health and gates in the disc's scripts, which no hook reaches yet. Their gains too: a coin is the scripts' award macro, which writes
@@ -104,7 +104,28 @@ stat and are not multiplied.
   (`ToyboxRevived`). Checked in level_027: the game's damage function killed the hero (its death, then the game asks
   for the seat), the figure taken off and put back through the Toy Box script: the hero is back with full health,
   walks, and loses health to the next hit.
-  The Alchemy games keep a death elsewhere (a player state, Swap Force's "Dead" magic moment), not found yet.
+- Revive [Alchemy], `engines/alchemy/cheats.cpp` (`MagicMomentLoad`): in Swap Force, SuperChargers and Imaginators a
+  Skylander out of health brings up the portal's "Dead" prompt (pick another one), and its figure put back is refused:
+  the portal's Load step (the magic moment's state 8, SuperChargers' 9) checks the Skylander coming in and, with no
+  health, sends it back to Dead for the rest of the level. With the cheat on, the hook gives it its full health just
+  before that check (`alchemy::OutOfHealth` is the rule), so it comes in as any other:
+  - Swap Force: the character's int health (`game::CharacterHealth`) and its "kept alive" byte; the game's own revive
+    (the character's virtual `game::CharacterReviveSlot`, fraction 1.0 of the maximum health), which the Load step calls
+    itself in some game modes. The log says `[cheats] revive: a Skylander out of health comes back with H health`.
+  - SuperChargers and Imaginators: the figure's health fraction, which the Load step reads through the figure's virtual
+    `game::CharacterHealthSlot` (the stats its virtual `game::CharacterStatsSlot` returns, at
+    `game::StatsHealthFraction`: +20, Imaginators +24), set to 1. The log says `[cheats] revive: a Skylander out of
+    health comes back with its full health`.
+
+  The Toy Box clears its crosses (`ToyboxRevived`). Checked in Swap Force's Boulder Brush (`barrens/brn1`): every hit
+  made fatal by a local test aid in the damage filter, the hero died (Dead, reason "player death"), the figure taken off
+  and put back through the Toy Box script: with the cheat off it went back to Dead (Load, then Dead, twice), with it on
+  it came back with 290 health and entered the level. SuperChargers (`quest3`) and Imaginators (`level_508`): no
+  scripted run reached a hit, so a local aid emptied the health fraction of a figure put back: off, Load sent it to
+  Dead; on, it came in. A real death in a fight there is not checked yet.
+- Revive [Giants] [TrapTeam]: not offered. Both keep the figures that must rest in the portal scripts (Giants
+  `portal data.requirements.defeated`, filled by `Portal - Add/Remove Must Keep or Remove`; Trap Team
+  `portal tag interface.defeated`), which no hook reaches yet.
 - Arkeyan Launcher: the Extras tab's switches and the XP and gold row (x1, x2, x5, x10), the lobby's settings (protocol 5), `ARKEYAN_CHEATS` for an online game.
 
 ## Tests
@@ -113,7 +134,7 @@ stat and are not multiplied.
   slot keeps its achievements).
 - `ArkeyanSettingsTest` (the three sources, an unknown name; `cheat_multiplier`, 1 online; `ReviveOnArrival`), `ArkeyanGameOptionsTest` (only the offered cheats in
   force, the multiplier only where offered), `ArkeyanCheatRulesTest` (which stat changes gold keeps and fills, which
-  the multiplier multiplies).
+  the multiplier multiplies, what Revive calls out of health).
 - In a game: `ARKEYAN_CHEATS=gold,invincible` with the scratch settings of
   [testing.md](../../getting-started/testing.md); the log says `[cheats] on: gold,invincible (the figures keep the
   gold)`. Pick up a coin or place a figure: the gold shows 65000; buy an upgrade: it stays; let an enemy hit the hero: the health stays.

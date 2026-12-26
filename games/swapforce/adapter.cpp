@@ -126,7 +126,7 @@ namespace
         IntroMovies, false, nullptr, {}, GlyphImages, true, { 1280, 720 }, AlchemySetNightmareFromStart, nullptr, 0, {},
         InputRows, MouseDefaults, MenuLevels, 0, {}, 0, {}, FrameGeneration, SceneMotionLayers, FrameGenerationCutShift,
         juicemenu::MenuOpen, true, {}, glyphs::Look::Classic, LoadingFile,
-        cheats::Gold | cheats::Invincible | cheats::Multiplier };
+        cheats::Gold | cheats::Invincible | cheats::Revive | cheats::Multiplier };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }
