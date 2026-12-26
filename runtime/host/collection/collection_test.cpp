@@ -620,7 +620,7 @@ namespace
             CHECK(Delete(path));
     }
 
-    // The ring round a figure's picture: its base's colour, by the game it came with (Origin); none for an item or a trap.
+    // The ring round a toy's picture: its game of origin's colour (Origin), whatever the toy.
     void TestBaseColor()
     {
         using namespace collection;
@@ -645,7 +645,9 @@ namespace
         CHECK(catalogue.BaseColor(*spyro, 0x1801) == 0xF08A24); // a Series 2 repose came with Giants
         CHECK(catalogue.BaseColor(*top, 0) == 0x2F8FE8 && catalogue.BaseColor(*mini, 0) == 0xE0383E);
         CHECK(catalogue.BaseColor(*driver, 0) == 0x9AA3AE && catalogue.BaseColor(*sensei, 0) == 0xE8B923);
-        CHECK(catalogue.BaseColor(*item, 0) == 0 && catalogue.BaseColor(*trap, 0) == 0);
+        CHECK(catalogue.BaseColor(*item, 0) == 0x3DBE5A && catalogue.BaseColor(*trap, 0) == 0xE0383E);
+        for (const Toy& toy : catalogue.Toys())
+            CHECK(catalogue.BaseColor(toy, 0) != 0); // vehicles, crystals, adventure pieces, trophies too
     }
 
     // Every game's seats sit where the launcher puts them and an online session reads them: two slots for a player

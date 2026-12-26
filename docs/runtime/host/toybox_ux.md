@@ -115,10 +115,10 @@ on the rail ([gamemenu.md](gamemenu.md)); LB / RB stay the seats here.
   with "..." to the room the icons leave; with no type icon the element's icon and the name are centred together
   (`toybox::name_row`, `ArkeyanToyboxNameRowTest`). Top right the
   badges: the seat tag or padlock, then the favourite star. No variant badge: the variant is in the name. Round the
-  round portrait (cards, seats, the wheel; `CardPortrait`) a ring in the colour of the figure's base, by the game it came
+  round portrait (cards, seats, the wheel; `CardPortrait`) a ring in the colour of the game the toy came
   with (launcher issue 878, `Catalogue::BaseColor` from `Catalogue::Origin`): Spyro's Adventure green, Giants orange, Swap
-  Force blue, Trap Team red, SuperChargers engine grey, Imaginators gold; Skylanders, minis and sidekicks only (items,
-  traps, vehicles and crystals stand on no base), a swapper's top's; none on a swapper's two-half picture. The Add
+  Force blue, Trap Team red, SuperChargers engine grey, Imaginators gold; on every toy (items, traps, vehicles, crystals,
+  adventure pieces too), a swapper's top's; none on a swapper's two-half picture. The Add
   screen keeps its small cards, the same corners in a row: the two icons in a column on the left, then the picture,
   the name and the type then "owned" (`Trap Master · owned ×2`, `Swapper · not owned`), the versions' count on the
   right. The icons: [game_art.md](game_art.md) (`icons`).
