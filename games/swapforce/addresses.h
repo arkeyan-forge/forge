@@ -245,6 +245,7 @@ namespace game
 // mode r7) at 0x829819C0, stat 11.
 #define GAME_HOOK_Players_CameraCentre sub_82A023F0 // (out, heroes[2], average, count): the camera's aim
 #define GAME_HOOK_Players_StatGet sub_8298D410 // (stats, stat, player): a counter
+#define GAME_HOOK_Players_StatGetInt sub_8298D2E8 // (stats, stat, player): a whole-number one (12: the level)
 #define GAME_HOOK_Players_StatAdd sub_829A2AB0
 // A pickup's effect (sub_82985028, the collector r26, the heroes r8: Players_AllHeroes' list) gives gold to every living
 // hero of the list through this stat change with a cap (the same arguments), at 0x82985264, stat 13, and heals each

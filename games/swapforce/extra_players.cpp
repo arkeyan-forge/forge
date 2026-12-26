@@ -2051,6 +2051,13 @@ PPC_FUNC(GAME_HOOK(Screen_Call7))
     GAME_IMP(Screen_Call7)(ctx, base);
 }
 
+PPC_FUNC_IMPL(GAME_IMP(Players_StatGetInt));
+PPC_FUNC(GAME_HOOK(Players_StatGetInt))
+{
+    if (const int e = t_hudFor >= 0 ? ExtraOfPlayer(ctx.r5.u32) : -1; e >= 0)
+        ctx.r5.u64 = uint32_t(2 + e);
+    GAME_IMP(Players_StatGetInt)(ctx, base);
+}
 PPC_FUNC_IMPL(GAME_IMP(Players_StatGet));
 PPC_FUNC(GAME_HOOK(Players_StatGet))
 {

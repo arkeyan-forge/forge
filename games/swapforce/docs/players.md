@@ -27,7 +27,8 @@ only, or tested with a call made by hand.
 - A level change drops Players 3 and 4 with the others and spawns them again at the next level's start [V].
 - The game's own HUD for each: Player 3's at the top left (laid out as Player 1's), Player 4's at the top right (as
   Player 2's), with that player's portrait, element icons, name, health, level and gold [V] (2026-12-22: Jade Fire
-  Bomb and Trap Rise beside Blast Jet and Stink Kraken). While a controller is free, the game's blinking "(A) JOIN" where that player's
+  Bomb and Trap Rise beside Blast Jet and Stink Kraken; 2026-12-26: the level their own, read through `sub_8298D2E8`,
+  not Player 1's). While a controller is free, the game's blinking "(A) JOIN" where that player's
   HUD comes [V]; while waiting for a figure, a panel of ours, "Place a Skylander on the portal" [V]. Hidden in
   cutscenes and menus [?] (the HUD copies; the panel [V]).
 - The pause menu (Start) and the Skylander screen (Back) open from Players 3 and 4's controllers, the Skylander screen
