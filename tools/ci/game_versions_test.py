@@ -7,7 +7,7 @@ import unittest
 
 SCRIPT = Path(__file__).resolve().with_name("game_versions.py")
 GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "battlegrounds",
-         "lostislands", "cloudpatrol")
+         "lostislands", "cloudpatrol", "superchargers_wiiu")
 
 
 class GameVersions(unittest.TestCase):

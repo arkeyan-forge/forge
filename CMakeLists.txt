@@ -148,6 +148,7 @@ if(NOT ARKEYAN_UWP)
         add_subdirectory(tools/xenonrecomp)
     endif()
     add_subdirectory(tools/arkeyan-builder)
+    add_subdirectory(tools/wiiu)
     arkeyan_quality(xexdump)
     arkeyan_quality(Arkeyan-Builder)
 endif()
@@ -253,7 +254,7 @@ if(ARKEYAN_WII_PPC_DIR)
     string(REPLACE "name=" "" wii_name "${wii_name}")
     string(REPLACE "version=" "" wii_title_version "${wii_title_version}")
     set_source_files_properties(runtime/wii/main.cpp PROPERTIES
-        COMPILE_DEFINITIONS "ARKEYAN_WINDOW_TITLE=\"${wii_name} v${wii_title_version}\"")
+        COMPILE_DEFINITIONS "ARKEYAN_WINDOW_TITLE=\"${wii_name} Wii-${wii_title_version}\"")
     if(ARKEYAN_KIT_BUILD)
         arkeyan_installed_name(ArkeyanWiiRuntime racing)
     endif()
@@ -342,7 +343,10 @@ function(arkeyan_android_game target id)
     # The Toy Box, then its offline defaults, in that order. overlay.cpp stands for the Xbox host's renderer.
     target_link_libraries(${target} PRIVATE ${target}Code ArkeyanToybox ArkeyanToyboxHost ArkeyanLocalPortal
         SDL3::SDL3-static)
-    target_compile_definitions(${target} PRIVATE ARKEYAN_GAME_ID="${id}"
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/games/${id}/game.txt)
+    file(STRINGS ${CMAKE_SOURCE_DIR}/games/${id}/game.txt version REGEX "^version=")
+    string(REPLACE "version=" "" version "${version}")
+    target_compile_definitions(${target} PRIVATE ARKEYAN_GAME_ID="${id}" ARKEYAN_GAME_VERSION="${version}"
         SDL_USE_BUILTIN_OPENGL_DEFINITIONS) # no system GLES headers
     arkeyan_android_guest(${target})
     if(ARKEYAN_KIT_BUILD)
@@ -426,6 +430,10 @@ foreach(test ArkeyanAxMixTest ArkeyanPresenceTest ArkeyanRingRegistersTest Arkey
         set_tests_properties(${test} PROPERTIES RUN_SERIAL ON)
     endif()
 endforeach()
+# The Wii U host (docs/runtime/wiiu/): SuperChargers' Wii U edition.
+if(NOT ANDROID)
+    add_subdirectory(runtime/wiiu)
+endif()
 # Android runs its tests in an app, without the source tree the corpora are read from.
 if(NOT ANDROID)
     add_subdirectory(tests/fuzz)

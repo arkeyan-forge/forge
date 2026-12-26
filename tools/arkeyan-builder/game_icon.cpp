@@ -5,6 +5,7 @@
 #include <cstdlib>
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_PNG
+#define STBI_ONLY_TGA // a Wii U title's icon
 #define STBI_NO_STDIO
 #include <stb_image.h>
 #define STB_IMAGE_WRITE_IMPLEMENTATION

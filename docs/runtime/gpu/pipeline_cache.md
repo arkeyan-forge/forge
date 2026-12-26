@@ -136,3 +136,10 @@ The tours below are per game; a game the coverage harness runs can instead keep 
   `level_508` 279 -> 0, `level_509` 315 -> 0, `level_crash` 307 -> 1, the first Sensei Realm `ea_01` 245 -> 0, the race
   track `apa1` 277 -> 1; the 13 villains on the portal: 0.
 - SuperChargers has no baseline yet: the coverage needs a disc of the supported edition (`games/superchargers/game.txt`).
+
+## SuperChargers, Wii U edition [Alchemy]
+- The baseline is `games/superchargers_wiiu/pipelines/baseline.zst`: **1121 pipelines** (2026-12-25), from short runs in the menus, the
+  tunnel, `intro1`, `academy`, `nat1`, `nat2`, `sky1`, `dark1` and `mag1`, with Fiesta and the Crypt Crusher only: the other zones, the races
+  and the other figures are still to tour. The scale is part of a key (the shadows' slope bias): most runs were at scale 2.
+- Its program is configured with another `ARKEYAN_GAME`, so `ARKEYAN_PIPELINE_BASELINE=<file>` names the list (`tools/make_kit.sh` gives it).
+- The loading wait is in `games/superchargers_wiiu/zone.cpp` (`LoadMap`).

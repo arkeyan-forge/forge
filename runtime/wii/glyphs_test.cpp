@@ -36,8 +36,10 @@ namespace
     constexpr wii::glyphs::Atlas Atlases[] = {
         { 0x4444, Size, Size, Upright, false },
         { 0x5555, Size, Size, Turned, false },
+        { 0x6666, Size, Size, Upright, false, true },
         { 0x1111, Size, Size, Cells, false },
         { 0x2222, Size, Size, Cells, true },
+        { 0x7777, Size, Size, Cells, false, false, true },
     };
 
     std::vector<uint8_t> Page(uint8_t value) { return std::vector<uint8_t>(Size * Size * 4, value); }
@@ -92,6 +94,14 @@ int main()
     Check(grey, "a coverage page keeps one intensity in every channel");
     Check(InsideChanged(coverage, 0x40) && OutsideUnchanged(coverage, 0x40), "only its cell changes");
 
+    std::vector<uint8_t> model = Page(0xFF);
+    Check(wii::glyphs::Redraw(0x7777, Size, Size, model.data()) && InsideChanged(model, 0xFF),
+        "a model's texture is drawn over");
+    bool opaque = true;
+    for (size_t i = 3; i < model.size(); i += 4)
+        opaque = opaque && model[i] == 0xFF;
+    Check(opaque && model[(8 * Size + 8) * 4] == 0xFF, "the game's pixels stay around the picture");
+
     std::vector<uint8_t> other = Page(0x40);
     Check(!wii::glyphs::Redraw(0x3333, Size, Size, other.data()), "an unlisted texture is left alone");
     Check(!wii::glyphs::Redraw(0x1111, 32, 32, other.data()), "a listed hash at another size is left alone");
@@ -112,6 +122,14 @@ int main()
             same = same && std::memcmp(&upright[((4 + y) * Size + 4 + x) * 4],
                                &turned[((4 + x) * Size + 4 + 23 - y) * 4], 4) == 0;
     Check(same && upright != turned, "a turned cell holds the picture turned clockwise");
+
+    std::vector<uint8_t> flipped = Page(0x40);
+    wii::glyphs::Redraw(0x6666, Size, Size, flipped.data());
+    same = true;
+    for (uint32_t y = 0; y < 24; y++)
+        same =
+            same && std::memcmp(&upright[((4 + y) * Size + 4) * 4], &flipped[((27 - y) * Size + 4) * 4], 40 * 4) == 0;
+    Check(same && upright != flipped, "a picture stored upside down is redrawn upside down");
 
     const uint32_t beforeGame = wii::glyphs::Generation();
     wii::glyphs::Configure("wii");
@@ -148,6 +166,11 @@ int main()
     Check(draw::Key(0) == "Enter" && draw::Key(1) == "Bksp", "Enter and Backspace, shortened");
 #endif
     SDL_SetKeymap(nullptr, false);
+    const uint32_t before = wii::glyphs::Generation();
+    const std::string rebound[] = { "K" };
+    wii::glyphs::SetKeycaps(rebound);
+    Check(draw::Key(0) == "K" && draw::Key(6) == "W" && wii::glyphs::Generation() != before,
+        "a rebound key draws the atlases again");
 
     printf("wii glyphs test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

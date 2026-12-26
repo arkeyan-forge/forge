@@ -107,6 +107,10 @@ namespace toybox
 
         bool IsCheat(int row) { return row >= CheatFirst && row <= CheatLast; }
         bool OnExtras(int row) { return row >= SkipIntro && row <= CompleteSave; }
+        bool IsGpuExtra(int row)
+        {
+            return row == AutoFallback || (row >= Upscaler && row <= FrameGeneration) || row == Speakers;
+        }
         const cheats::Name& CheatOf(int row) { return cheats::Names[size_t(row - CheatFirst)]; }
 
         // The rows shown, as indexes of Row: the edge smoothing row only for a game with a known FXAA pass, the portal's sound
@@ -124,6 +128,7 @@ namespace toybox
                     (row != AutoFallback || gamemenu::Current().fpsLimit == 60) &&
                     (row != FsrQuality || gamemenu::Current().upscaler != 0) &&
                     (row != GpuBackend || gamemenu::Current().gpuBackendShown) &&
+                    (gamemenu::Current().gpuExtrasShown || !IsGpuExtra(row)) &&
                     (row != HudEdge || gamemenu::Current().hudEdgeShown) &&
                     (!IsCheat(row) || (gamemenu::Current().cheatsOffered & CheatOf(row).cheat) != 0) &&
                     (row != CheatMultiplier || (gamemenu::Current().cheatsOffered & cheats::Multiplier) != 0) &&
@@ -240,6 +245,9 @@ namespace toybox
                    : action == "right_left" ? L("R stick left", "stick droit gauche")
                                             : L("R stick right", "stick droit droite");
         }
+
+        // "Play online" is the last row, outside a session and for a game that plays online.
+        int MainRowCount() { return look::MainRows + (!netplay::Online() && ::game::Current().playOnline ? 1 : 0); }
     }
 
     // --- The panel --------------------------------------------------------------------------------------------------------
@@ -260,7 +268,7 @@ namespace toybox
             r.percent = percent;
             return r;
         };
-        std::vector<MenuRow> rows(look::MainRows + (online ? 0 : 1));
+        std::vector<MenuRow> rows(MainRowCount());
         rows[MainVolume] = row(Kind::Slider, L("Volume", "Volume"), std::to_string(v.volume), int(v.volume));
         rows[MainResume] = row(Kind::Action, L("Resume", "Reprendre"), "");
         rows[MainToyBox] = row(Kind::Action, "Toy Box",
@@ -275,7 +283,7 @@ namespace toybox
         rows[MainQuit] = row(Kind::Action, L("Quit to the launcher", "Quitter vers le launcher"), "");
         if (online)
             rows[MainQuit].label = L("Leave the session", "Quitter la session");
-        else
+        else if (rows.size() > look::MainRows)
             // After a session that ended, the same row sets the room up again for both players.
             rows[MainPlayOnline] = row(Kind::Action,
                 netplay::SessionContinues() ? L("Play together again", "Rejouer ensemble")
@@ -300,7 +308,7 @@ namespace toybox
 
     void Model::FocusMenuRow(int row, int step)
     {
-        menuRow = std::clamp(row, 0, look::MainRows + (netplay::Online() ? 0 : 1) - 1);
+        menuRow = std::clamp(row, 0, MainRowCount() - 1);
         MainStep(menuRow, step);
         m_dirty = true;
     }
@@ -402,11 +410,8 @@ namespace toybox
     {
         switch (command)
         {
-        case Command::Up:
-            menuRow = (menuRow + look::MainRows + (netplay::Online() ? 0 : 1) - 1) %
-                      (look::MainRows + (netplay::Online() ? 0 : 1));
-            break;
-        case Command::Down: menuRow = (menuRow + 1) % (look::MainRows + (netplay::Online() ? 0 : 1)); break;
+        case Command::Up: menuRow = (menuRow + MainRowCount() - 1) % MainRowCount(); break;
+        case Command::Down: menuRow = (menuRow + 1) % MainRowCount(); break;
         case Command::Left:
         case Command::Right:
             if (menuRow == MainVolume || menuRow == MainPerformance)
@@ -611,10 +616,10 @@ namespace toybox
                 "Temps d'image, CPU et GPU par-dessus le jeu. Maj+F3 en jeu."));
         rows[DebugScreen].option = int(std::min<uint32_t>(v.debugScreen, 2));
         rows[DebugScreen].options = 3;
-        rows[PerfLog] =
-            row(Kind::Toggle, L("Record a performance log", "Enregistrer les performances"), OnOff(v.perfLog),
-                L("A CSV line per frame in the logs folder, for a report.",
-                    "Une ligne CSV par image dans le dossier des journaux, pour un rapport."));
+        rows[PerfLog] = row(Kind::Toggle, L("Record a performance log", "Enregistrer les performances"),
+            OnOff(gamemenu::PerfLogOn()),
+            L("A CSV line per frame in the logs folder, for a report.",
+                "Une ligne CSV par image dans le dossier des journaux, pour un rapport."));
         rows[Commands] = row(Kind::Action, L("Commands", "Commandes"), "",
             L("The keyboard, pad and mouse keys of the game.",
                 "Les touches du clavier, de la manette et de la souris."));
@@ -847,9 +852,9 @@ namespace toybox
             break;
         }
         case PerfLog:
-            if (gamemenu::SetPerfLog(!v.perfLog))
+            if (gamemenu::SetPerfLog(!gamemenu::PerfLogOn()))
             {
-                if (gamemenu::Current().perfLog)
+                if (gamemenu::PerfLogOn())
                     Toast(L("Recording: a CSV file in the logs folder",
                               "Enregistrement : un fichier CSV dans le dossier des journaux"),
                         4);

@@ -1557,7 +1557,7 @@ namespace toybox
                     Disc(c, 48, Look::Accent, alpha);
                     DrawIcon(Icon::Trophy, c, 24, Look::AccentInk, 2.2f);
                 }
-                std::string points = std::to_string(model.toastPoints) + " G";
+                std::string points = model.toastPoints > 0 ? std::to_string(model.toastPoints) + " G" : "";
                 float pointsWidth = Measure(g_black, 15, points).x;
                 float tx = c.x + 24 + 14, tw = max.x - 16 - pointsWidth - 12 - tx;
                 Text(g_black, Type::Caption, ImVec2(tx, cy - 20), Look::Accent, model.toastCaption, ink);
@@ -4736,8 +4736,8 @@ namespace toybox
             using namespace look;
             using look::CanvasWidth, look::CanvasHeight;
             const std::vector<MenuRow> rows = model.MainRows();
-            const bool online = rows.size() == look::MainRows;
-            const MainLayout layout = look::Main(online, !online);
+            const bool online = netplay::Online();
+            const MainLayout layout = look::Main(online, rows.size() > look::MainRows);
             Fill(ImVec2(0, 0), ImVec2(MainLeft, CanvasHeight()), Colour::Scrim, 0.28f);
             // A soft shadow on the game along the panel's edge.
             for (int i = 0; i < 8; i++)
@@ -5093,8 +5093,9 @@ namespace toybox
             std::string count = toybox::French() ? std::to_string(unlocked) + " sur " + std::to_string(total)
                                                  : std::to_string(unlocked) + " of " + std::to_string(total);
             Text(g_black, 16, ImVec2(tx, PageTop + 54), Colour::Text, count);
-            Text(g_bold, 16, ImVec2(tx + Measure(g_black, 16, count).x, PageTop + 54), Colour::TextSoft,
-                " \xC2\xB7 " + std::to_string(score) + " / " + std::to_string(scoreTotal) + " G");
+            if (scoreTotal > 0)
+                Text(g_bold, 16, ImVec2(tx + Measure(g_black, 16, count).x, PageTop + 54), Colour::TextSoft,
+                    " \xC2\xB7 " + std::to_string(score) + " / " + std::to_string(scoreTotal) + " G");
             // The tabs.
             const std::string tabs[] = { L("All", "Tous"), L("Unlocked", "Débloqués"), L("Locked", "Verrouillés") };
             float tabsWidth = 8;
@@ -5165,7 +5166,7 @@ namespace toybox
                 Disc(medal, 48, open ? Look::Accent : Colour::Raised2);
                 DrawIcon(open ? Icon::Trophy : Icon::Lock, medal, open ? 26 : 22, open ? Colour::Well : Colour::TextDim,
                     open ? 2.2f : 2);
-                std::string points = std::to_string(item.points) + " G";
+                std::string points = item.points > 0 ? std::to_string(item.points) + " G" : "";
                 TextMiddle(g_black, 14, b.x - 16 - Measure(g_black, 14, points).x, medal.y,
                     open ? Look::Accent : Colour::TextDim, points);
                 const float w = cardWidth - 32;

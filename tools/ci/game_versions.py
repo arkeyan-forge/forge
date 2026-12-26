@@ -11,8 +11,8 @@ import subprocess
 import sys
 
 GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "battlegrounds",
-         "lostislands", "cloudpatrol")
-# Racing (Wii), Battlegrounds, Lost Islands and Cloud Patrol (Android) share no engine folder with the others.
+         "lostislands", "cloudpatrol", "superchargers_wiiu")
+# Racing (Wii), SuperChargers' Wii U edition, Battlegrounds, Lost Islands and Cloud Patrol (Android) share no engine folder with the others.
 ENGINES = {"ssa": "lux"} | {game: "alchemy" for game in GAMES if game not in ("ssa", *GAMES[6:])}
 # What Lost Islands and Cloud Patrol build from Battlegrounds' folder: the publisher's library, the same in both.
 SHARED = ("games/battlegrounds/bedrock.", "games/battlegrounds/offline.")

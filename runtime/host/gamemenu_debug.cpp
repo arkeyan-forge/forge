@@ -424,18 +424,23 @@ namespace
         // GUEST
         if (m.frames == 0)
             snprintf(value, sizeof(value), "--");
-        else if (m.cpuFrames == 0)
-            snprintf(value, sizeof(value), "%s n/a  %s %.2f ms", Words("game", "jeu"),
-                Words("host calls", "appels hôte"), m.rendererMs);
         else
-            snprintf(value, sizeof(value), "%s %.2f  %s %.2f ms", Words("game", "jeu"), m.gameCpuMs,
-                Words("host calls", "appels hôte"), m.rendererMs);
+        {
+            char gameMs[16] = "n/a", callsMs[16] = "n/a"; // the Wii U host does not time its calls
+            if (m.cpuFrames != 0)
+                snprintf(gameMs, sizeof(gameMs), "%.2f", m.gameCpuMs);
+            if (m.rendererMs != 0)
+                snprintf(callsMs, sizeof(callsMs), "%.2f ms", m.rendererMs);
+            snprintf(value, sizeof(value), "%s %s  %s %s", Words("game", "jeu"), gameMs,
+                Words("host calls", "appels hôte"), callsMs);
+        }
         left.Add(Group::Guest, "cpu", value);
         snprintf(value, sizeof(value), "%u %s  %s n/a", runtime.guestThreads, Words("running", "actifs"),
             Words("waiting", "en attente"));
         left.Add(Group::Guest, "threads", value);
-        Bytes(used, sizeof(used), runtime.heapUsed);
-        Bytes(total, sizeof(total), runtime.heapSize);
+        const bool heapKnown = runtime.heapUsed != 0; // a console whose game shares out its memory itself has none
+        Bytes(used, sizeof(used), runtime.heapUsed, heapKnown);
+        Bytes(total, sizeof(total), runtime.heapSize, heapKnown);
         snprintf(value, sizeof(value), "%s %s %s  %s %.1f", used, Words("of", "sur"), total,
             Words("write faults", "fautes d'écriture"), m.faults);
         left.Add(Group::Guest, Words("heap", "tas"), value);
@@ -460,7 +465,8 @@ namespace
 
         // RENDER
         snprintf(value, sizeof(value), "x%u  %s %ux%u  %s %ux%u", snapshot.scale, Words("scene", "scène"),
-            1120 * snapshot.scale, 704 * snapshot.scale, Words("output", "sortie"), snapshot.width, snapshot.height);
+            values.sceneWidth * snapshot.scale, values.sceneHeight * snapshot.scale, Words("output", "sortie"),
+            snapshot.width, snapshot.height);
         left.Add(Group::Render, Words("scale", "échelle"), value);
         snprintf(value, sizeof(value), "%.0f  %s %.0f  %s %.0f", m.draws, Words("resolves", "résolutions"), m.resolves,
             Words("targets", "cibles"), m.switches);
@@ -665,6 +671,8 @@ std::FILE* gamemenu::SwapPerfLog(std::FILE* file)
     }
     return before;
 }
+
+bool gamemenu::PerfLogOn() { return g_log != nullptr; }
 
 void gamemenu::StopPerfLogAt(uint64_t sdlNs) { g_logUntil = g_log != nullptr ? sdlNs : 0; }
 

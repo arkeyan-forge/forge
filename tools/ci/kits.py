@@ -14,7 +14,7 @@ import zipfile
 TARGETS = ("windows-x64", "macos-arm64", "linux-x64", "android-arm64")
 NAMES = tuple(f"skylanders-kit-{target}.zip" for target in TARGETS)
 GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "battlegrounds",
-         "lostislands", "cloudpatrol")
+         "lostislands", "cloudpatrol", "superchargers_wiiu")
 ARM_GAMES = ("battlegrounds", "lostislands", "cloudpatrol")  # Android games: no PowerPC code, no ABI id
 ANDROID_GAMES = GAMES[:6] + ("battlegrounds",)  # Racing, Lost Islands and Cloud Patrol are not built for Android yet
 

@@ -95,6 +95,45 @@ class KitCommandsTest(unittest.TestCase):
             self.assertEqual((kit / "lib/libShared.a").read_bytes(), b"synthetic shared library")
             self.assertEqual((kit / "lib/racing/libShared.a").read_bytes(), b"different library")
 
+    def test_wii_u(self):
+        with tempfile.TemporaryDirectory(prefix="kit-recipes-") as temp:
+            folder = pathlib.Path(temp)
+            build, stub, kit = folder / "build", folder / "stub", folder / "kit"
+            for path in (build, stub):
+                path.mkdir()
+            simde = str(ROOT / "thirdparty/XenonRecomp/thirdparty/simde")
+            obj = "CMakeFiles/ArkeyanWiiuRuntime.dir/main.cpp.o"
+            code, cache = "libArkeyanWiiuRecompLib.a", "ArkeyanRuntime/gpu/libArkeyanShaderCache.a"
+            forced = str(ROOT / "runtime/wiiu/loader/translated.h")
+            commands = {"compile": ["/tool/clang++", "-isystem", str(stub), "-isystem", simde, "-include", forced, "-O2",
+                                    "-o", "mapping.o", "-c", str(stub / "ppc_func_mapping.cpp")],
+                        "cache": ["/tool/clang++", "-I" + str(ROOT / "runtime/gpu"), "-O2", "-o", "cache.o", "-c",
+                                  str(stub / "shader_cache.cpp")],
+                        "link": ["/tool/clang++", obj, "-o", "Synthetic", code, cache, "-Wl,--whole-archive",
+                                 "libArea.a", "-Wl,--no-whole-archive"]}
+            (build / "build.ninja").write_text("\n".join(
+                [line for name, command in commands.items()
+                 for line in ("rule " + name, "  command = " + shlex.join(command))] + [
+                    "rule ready", "  command = unused", "build mapping.o: compile", "build cache.o: cache",
+                    "build " + code + ": ready mapping.o", "build " + cache + ": ready cache.o",
+                    "build " + obj + ": ready", "build libArea.a: ready",
+                    "build ArkeyanWiiuRecompLib: phony " + code,
+                    "build ArkeyanWiiuRuntime: link " + " ".join((code, cache, obj, "libArea.a"))]) + "\n")
+            (build / obj).parent.mkdir(parents=True)
+            (build / obj).write_bytes(b"synthetic host")
+            (build / "libArea.a").write_bytes(b"synthetic area")
+            self.pack("synthetic", build, stub, kit, "ArkeyanWiiuRuntime")
+            commands = kit / "commands/synthetic"
+            self.assertEqual((commands / "compile.args").read_text(),
+                             "${CXX}\n-isystem\n${PPC}\n-isystem\n${KIT}/include/simde\n-include\n"
+                             "${KIT}/include/translated.h\n-O2\n-o\n${OBJ}\n-c\n${SRC}\n")
+            self.assertIn('#include "indirect_call_guard.h"', (kit / "include/translated.h").read_text())
+            self.assertEqual((commands / "shader_cache.args").read_text(),
+                             "${CXX}\n-I${KIT}/include\n-O2\n-o\n${OBJ}\n-c\n${SRC}\n")
+            self.assertEqual((commands / "link.args").read_text(),
+                             "${CXX}\n${KIT}/lib/synthetic/runtime/main.cpp.o\n-o\n${OUT}\n${OBJECTS}\n"
+                             "-Wl,--whole-archive\n${KIT}/lib/libArea.a\n-Wl,--no-whole-archive\n")
+
     def test_android(self):
         with tempfile.TemporaryDirectory(prefix="kit-recipes-") as temp:
             folder = pathlib.Path(temp)

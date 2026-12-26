@@ -28,7 +28,8 @@ namespace arkeyan_builder
         for (const auto& entry : fs::directory_iterator(kit / "bin"))
         {
             std::string name = entry.path().filename().string();
-            if (name.find("XenonRecomp") == std::string::npos && name.find("XenosRecomp") == std::string::npos)
+            if (name.find("XenonRecomp") == std::string::npos && name.find("XenosRecomp") == std::string::npos &&
+                name.find("ArkeyanLatteRecomp") == std::string::npos)
                 files.push_back(entry.path());
         }
         return files;

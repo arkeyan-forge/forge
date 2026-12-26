@@ -1,0 +1,6 @@
+# The translation options runtime/wiiu/loader/link.cpp writes in recomp.toml, for the kit's public headers
+# (tools/abi/headers.py), which are ppc_config.h's.
+[main]
+paired_singles = true
+skip_lr = false
+skip_msr = false

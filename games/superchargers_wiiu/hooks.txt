@@ -1,0 +1,82 @@
+# The game's symbols the host uses, for the base executable and its update: functions a WIIU_HOOK replaces, functions and data
+# read by address (wiiu::SymbolAddress). One name a line.
+
+# engine.cpp: text and fields of the engine's objects
+_codeStart__4Core
+_codeEnd__4Core
+
+# adapter.cpp: the portal prompt, the menus
+_Instance__12CMagicMoment
+k_magicMomentState__Q2_12CMagicMoment10MetaFields
+k_reason__Q2_12CMagicMoment10MetaFields
+k_currentPlayerId__Q2_12CMagicMoment10MetaFields
+_Instance__11CGuiManager
+k_activeContext__Q2_11CGuiManager10MetaFields
+k_menuOpened__Q2_11CGuiManager10MetaFields
+
+# zone.cpp: the levels
+fadeAndLoadZone__7CClientFPC9CZoneInfoQ2_7CClient13ELoadZoneMode
+LoadMap__4CMapFPCc
+_Instance__15CZoneInfoSystem
+findZoneInfoByName__15CZoneInfoSystemCFPCc
+
+# movies.cpp: the start-up logos, the story movies' skip
+Create__11CLoadThreadFPCc
+_playedStartupMovies__11CLoadThread
+_Instance__13CMovieManager
+k_playedStartupMovies__Q2_13CMovieManager10MetaFields
+nextFrame__Q2_5Movie16igBinkMovieCodecFPQ2_5Movie11igMovieInfo
+
+# language.cpp: the text's and the voices' languages
+shouldUseLanguageSelect__7CClientCFv
+igGetLanguage__4CoreFv
+getSoundBankArchiveFileName__12CSoundSystemFP13CAudioArchive
+getCurrentLanguageIndex__13CLocalizationFv
+
+# cheats.cpp
+HandleDamageModificationViaGeneric__19CActorProcessDamageFv
+mGodMode__6CActor
+set__10CGameStateF15EPlayerStateKey9EPlayerIdf10EWriteType
+set__10CGameStateF15EPlayerStateKey9EPlayerIdf10EWriteTypeT3
+testSkylanderElement__18CMacroSystemsNodesSFP7CEntity12EElementTypeRbT3bT5
+
+# owner.cpp: the player's owner id, the same from one session to the next
+getMostRecentSlot__9CSaveLoadCFRi
+beginProcess__9CSaveLoadF9ESaveLoad
+activateOfflineOwnerId__13CPortalStatusFv
+_Instance__13CPortalStatus
+k_offlineOwnerId__Q2_13CPortalStatus10MetaFields
+
+# achievements.cpp
+unlockRewards__9CAccoladeFv
+_Instance__13CInputManager
+k_primaryPlayerId__Q2_13CInputManager10MetaFields
+k_slot__Q2_9CAccolade10MetaFields
+k_accoladeData__Q2_9CAccolade10MetaFields
+k_achievementId__Q2_13CAccoladeData10MetaFields
+
+# heap_guard.cpp: the engine's heaps
+tlsf_add_pool
+tlsf_memalign
+tlsf_realloc
+tlsf_free
+
+# menu_buttons.cpp: the bottom button accepts
+setControllerMappings__13CInputManagerSFP11CController
+
+# prompts.cpp: the prompts that float in the levels
+postFileRead__Q2_6Render11igModelDataFv
+lockMemory__42igSmartHandle__tm__18_Q2_4Core8igMemory__SCFRQ2_4Core8igMemoryQ2_4Core14igBlockingType
+unlockMemory__42igSmartHandle__tm__18_Q2_4Core8igMemory__SCFv
+
+# ultrawide.cpp
+updateCamera__20CPreRenderUpdatePassFPQ2_6Render14igRenderCamera
+makePerspectiveProjectionRadians__Q2_4Math11igMatrix44fFfN41
+k_camera__Q2_11CGuiManager10MetaFields
+getScreenLeft__11CGuiManagerSFv
+getScreenRight__11CGuiManagerSFv
+getScreenWidth__11CGuiManagerSFv
+unnormalizeScreenCoordinates__11CGuiManagerSFRCQ2_4Math7igVec2f
+normalizeScreenPosition__11CGuiManagerSFRCQ2_4Math7igVec2f
+update__8CGuiFadeFf
+k_spriteList__Q2_8CGuiFade10MetaFields

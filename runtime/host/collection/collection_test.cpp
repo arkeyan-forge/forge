@@ -302,7 +302,16 @@ namespace
         printf(")\n");
         for (int count : perGame)
             CHECK(count > 0);
-        CHECK(catalogue.Games().size() == 10);
+        CHECK(catalogue.Games().size() == 11);
+
+        // The Wii U edition of SuperChargers: the same toys and pictures, and Nintendo's own four, which only it takes.
+        const Game* wiiu = catalogue.FindGame("superchargers_wiiu");
+        const Game* xbox = catalogue.FindGame("superchargers");
+        CHECK(wiiu != nullptr && xbox != nullptr && wiiu->portraits == xbox->portraits && wiiu->year == xbox->year &&
+              wiiu->seats.size() == xbox->seats.size() && wiiu->name != xbox->name);
+        for (uint16_t type : { 3233, 3240, 3423, 3424 })
+            CHECK(catalogue.Accepts("superchargers_wiiu", type) && !catalogue.Accepts("superchargers", type));
+        CHECK(catalogue.Accepts("superchargers_wiiu", 3412) && !catalogue.Accepts("superchargers_wiiu", 601));
 
         // Battlegrounds knows the characters up to Swap Force's and one magic item, for one player's two Skylanders.
         for (uint16_t type : { 0, 28, 430, 115, 1015, 2015, 3015, 201 })
@@ -2622,7 +2631,7 @@ namespace
             for (const Figure& figure : List())
                 Delete(figure.path);
         };
-        CHECK(catalogue.Games().size() == 10);
+        CHECK(catalogue.Games().size() == 11);
         // Racing and the phone games play the other games' figures: the four with no pack of their own.
         CHECK(std::count_if(catalogue.Games().begin(), catalogue.Games().end(),
                   [](const Game& game) { return game.starter.empty(); }) == 4);
@@ -2635,7 +2644,7 @@ namespace
                 const Toy* toy = catalogue.Find(starter.type);
                 CHECK(toy != nullptr && catalogue.Accepts(game.id, starter.type));
                 const Game* origin = toy ? catalogue.Origin(*toy, StarterVariant(starter)) : nullptr;
-                CHECK(origin != nullptr && origin->id == game.id);
+                CHECK(origin != nullptr && origin->id == (game.editionOf.empty() ? game.id : game.editionOf));
             }
             clear();
             CHECK(OffersStarterPack(game.id, List(), false));
@@ -2650,7 +2659,8 @@ namespace
             // The box of one game hides no other game's pack.
             for (const Game& other : catalogue.Games())
             {
-                if (&other != &game && !other.starter.empty())
+                if (&other != &game && !other.starter.empty() && other.editionOf != game.id &&
+                    game.editionOf != other.id)
                     CHECK(OffersStarterPack(other.id, List(), false));
             }
         }

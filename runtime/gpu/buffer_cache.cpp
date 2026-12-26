@@ -127,7 +127,8 @@ namespace
     {
         uint32_t address;
         uint32_t bytes;
-        uint32_t wordSize; // 2: 8-in-32 (vertices), 1: 8-in-16 (16-bit indices), 4: 8-in-32 (32-bit indices)
+        uint32_t wordSize; // 2: 8-in-32 (vertices), 1: 8-in-16 (16-bit indices), 4: 8-in-32 (32-bit indices),
+                           // 3: gpu::VertexConversion (stride: its hostBytes, pairWords: its layout)
         uint32_t stride;   // vertices with pairWords: the vertex size
         uint64_t pairWords; // the vertex words swapped 8-in-16 (gpu::CacheVertices)
 
@@ -195,10 +196,13 @@ namespace
 
     // Byte-swaps the key's guest bytes into `destination`; for indices (`wordSize` 1 or 4) also records the smallest and
     // largest index in `entry`.
-    void Convert(const uint8_t* source, uint8_t* destination, const Key& key, Entry& entry)
+    void Convert(const uint8_t* source, uint8_t* destination, const Key& key, Entry& entry,
+        const gpu::VertexConversion* conversion)
     {
         const uint32_t bytes = key.bytes;
-        if (key.wordSize == 2 && key.pairWords != 0)
+        if (conversion != nullptr)
+            conversion->convert(conversion->context, source, destination);
+        else if (key.wordSize == 2 && key.pairWords != 0)
             d3d::SwapVertexWords(source, destination, bytes, key.stride, key.pairWords);
         else if (key.wordSize == 2)
         {
@@ -221,19 +225,21 @@ namespace
     }
 
     // Converts into a new resident range; the previous one is released once the GPU has finished with it.
-    bool WriteResident(Entry& entry, const Key& key, const void* data)
+    bool WriteResident(Entry& entry, const Key& key, const void* data, const gpu::VertexConversion* conversion)
     {
-        Allocation allocation = Allocate(key.bytes);
+        Allocation allocation = Allocate(conversion != nullptr ? conversion->hostBytes : key.bytes);
         if (allocation.block == nullptr)
             return false;
-        Convert(static_cast<const uint8_t*>(data), allocation.block->memory + allocation.offset, key, entry);
+        Convert(
+            static_cast<const uint8_t*>(data), allocation.block->memory + allocation.offset, key, entry, conversion);
         if (entry.resident.block != nullptr)
             g_pendingFrees.push_back({ entry.resident, entry.usedFrame });
         entry.resident = allocation;
         return true;
     }
 
-    BufferRange Acquire(const void* data, const Key& key, uint32_t* minIndex, uint32_t* maxIndex)
+    BufferRange Acquire(const void* data, const Key& key, uint32_t* minIndex, uint32_t* maxIndex,
+        const gpu::VertexConversion* conversion = nullptr)
     {
         const uint32_t guestAddress = key.address, bytes = key.bytes;
         if (data == nullptr || bytes == 0 || g_context == nullptr)
@@ -252,13 +258,13 @@ namespace
             // drawn from again (a ring buffer the game streams vertices through).
             if (entry.usedFrame != g_frame)
             {
-                const UploadRange upload = AllocateUpload(bytes, 16);
+                const UploadRange upload = AllocateUpload(conversion != nullptr ? conversion->hostBytes : bytes, 16);
                 if (upload.memory == nullptr)
                 {
                     gpu::detail::CheckDeviceLost();
                     return {};
                 }
-                Convert(static_cast<const uint8_t*>(data), upload.memory, key, entry);
+                Convert(static_cast<const uint8_t*>(data), upload.memory, key, entry, conversion);
                 entry.staged = { upload.buffer, upload.offset };
                 g_stagedCurrent.push_back(key);
                 g_stats.staged++;
@@ -295,7 +301,7 @@ namespace
                     {
                         g_stats.promoted += entry.resident.block == nullptr;
                         g_stats.rewritten += entry.resident.block != nullptr;
-                        if (!WriteResident(entry, key, data))
+                        if (!WriteResident(entry, key, data, conversion))
                             return {};
                         entry.contentHash = hash;
                     }
@@ -334,6 +340,16 @@ BufferRange gpu::CacheIndices(
     if (gpu::detail::DeviceLost())
         return {};
     return Acquire(data, { guestAddress, bytes, indices32 ? 4u : 1u, 0, 0 }, &minIndex, &maxIndex);
+}
+
+BufferRange gpu::CacheConvertedVertices(
+    const void* data, uint32_t guestAddress, uint32_t bytes, const VertexConversion& conversion)
+{
+    ProducerLock producer;
+    if (gpu::detail::DeviceLost() || conversion.hostBytes == 0)
+        return {};
+    return Acquire(
+        data, { guestAddress, bytes, 3, conversion.hostBytes, conversion.layout }, nullptr, nullptr, &conversion);
 }
 
 void gpu::BufferCacheFrameDone(uint64_t completed)

@@ -33,9 +33,12 @@
 #include "process.h"
 #include "rso_link.h"
 #include "wii_build.h"
+#include "wiiu_build.h"
 #include "android_package.h"
 #include "mono_aot.h"
 #include "disc/wii_disc.h"
+#include "disc/wiiu_title.h"
+#include "disc/wua.h"
 #include "shader_cache_literals.h"
 #include "compile_budget.h"
 #include "sha256.h"
@@ -263,6 +266,7 @@ namespace
     struct Options
     {
         fs::path iso;
+        fs::path update; // --update <folder>: a Wii U game's update, only when the player gave it
         fs::path out;
         fs::path kit;
         fs::path toolchain;
@@ -292,6 +296,8 @@ namespace
         std::unique_ptr<BackgroundTask> toolchainTask; // the compiler's download, which Compile waits for
         fs::path toolchainRoot; // the downloaded compiler; written by toolchainTask, read after it is waited for
         std::string compilerVersion; // in every compile key (CompilerVersion)
+        disc::WiiUTitle wiiu; // a Wii U game's folders (IdentifyGame)
+        std::string wiiuStamp; // ... and their DiscStamp
     };
 
     // Per-game folder of a kit part: <kit>/<part>/<game id>/.
@@ -610,6 +616,8 @@ namespace
     // Identifies the disc image cheaply (path, size, time): a rerun with the same image skips the disc steps.
     std::string DiscStamp(const Build& build)
     {
+        if (build.game.platform == "wiiu")
+            return build.wiiuStamp;
         std::error_code error;
         // A copy of the game data (a folder, game_data.h) is stamped by its manifest, which changes with the copy.
         fs::path stamped =
@@ -640,6 +648,74 @@ namespace
         return games;
     }
 
+    // A .wua, or a folder that is no copied game data (gamedata.manifest): only a Wii U game comes that way.
+    bool IsWiiUGame(const fs::path& path)
+    {
+        return disc::WuaArchive::IsWua(path) ||
+               (fs::is_directory(path) && !fs::is_regular_file(path / "gamedata.manifest"));
+    }
+
+    // The game's files as every reader of its pictures and sounds takes them.
+    bool OpenGameFiles(const Build& build, DiscFileSystem& files)
+    {
+        if (build.game.platform == "wiiu")
+            return files.OpenWiiU(Slashes(build.wiiu.Base()).c_str(), Slashes(build.wiiu.Update()).c_str());
+        return files.Open(Slashes(build.options.iso).c_str());
+    }
+
+    WiiULinker g_wiiuLinker = LinkWiiUExecutable; // a test's own
+
+    // A Wii U game's file for a program that opens it itself: one inside a .wua is copied to the work folder first.
+    fs::path WiiUHostFile(const Build& build, const std::string& path)
+    {
+        std::string bytes;
+        if (fs::path file = build.wiiu.Resolve(path); !file.empty() || !build.wiiu.Read(path, bytes))
+            return file;
+        const fs::path copy = build.work / "wua" / fs::path(path).filename();
+        fs::create_directories(copy.parent_path());
+        WriteText(copy, bytes);
+        return copy;
+    }
+
+    // A Wii U game's folders: its title ID says which game, its executable's SHA-256 which version (the base game's or
+    // the update's). Everything below is keyed by the content of what this version uses, never by the folders' paths.
+    void IdentifyWiiU(Build& build, const std::vector<Game>& games)
+    {
+        const disc::WiiUProblem problem = build.wiiu.Open(build.options.iso, build.options.update);
+        if (problem != disc::WiiUProblem::None)
+            Fail(disc::WiiUProblemText(problem));
+        char title[17];
+        snprintf(title, sizeof title, "%016llX", (unsigned long long)build.wiiu.TitleId());
+        const Game* game = FindGameByWiiUTitle(games, build.wiiu.TitleId());
+        if (game == nullptr)
+            Fail(std::string("this Wii U game is not supported by this kit (title ID ") + title + ")");
+        std::string bytes;
+        if (!build.wiiu.Read(game->wiiu.rpx, bytes))
+            Fail("the Wii U game has no " + game->wiiu.rpx + ": it is incomplete");
+        const std::string sha = Sha256Text(bytes);
+        const auto& known = game->wiiu.rpxSha256;
+        const auto release = std::find(known.begin(), known.end(), sha);
+        const std::string version = std::to_string(build.wiiu.Version());
+        if (release == known.end())
+            Fail("this version of " + game->name + " (" + version + ") is not supported by this kit (" +
+                 fs::path(game->wiiu.rpx).filename().string() + " SHA-256 " + sha + ")");
+        build.game = *game;
+        std::string shaders; // of the archives this version has
+        for (const std::string& archive : game->wiiu.shaders)
+            if (build.wiiu.Read(archive, bytes))
+                shaders += "shaders=" + Sha256Text(bytes) + "\n";
+        if (shaders.empty())
+            Fail("the Wii U game has no " +
+                 (game->wiiu.shaders.empty() ? std::string("shaders") : game->wiiu.shaders.front()) +
+                 ": it is incomplete");
+        build.wiiuStamp =
+            "game=" + game->id + "\ntitle=" + title + "\nversion=" + version + "\nrpx=" + sha + "\n" + shaders;
+        const size_t index = size_t(release - known.begin());
+        Log("game: " + game->name + " (" +
+            (index < game->releases.size() ? game->releases[index] : "version " + version) + ", " +
+            (build.wiiu.HasUpdate() ? "with its update" : "without an update") + ")");
+    }
+
     // Which of the kit's games the disc is: default.xex's SHA-256 against every config/<id>/game.txt, else its loaded
     // image against the supported releases' (another edition of the same code: docs/tools/edition_finder.md). An unknown
     // disc stops here, before anything is downloaded or built.
@@ -649,6 +725,10 @@ namespace
         if (games.empty())
             Fail("this kit lists no game (kit.txt has no games=)");
 
+        if (IsWiiUGame(build.options.iso))
+            return IdentifyWiiU(build, games);
+        if (!build.options.update.empty())
+            Fail("--update is for a Wii U game");
         std::string extension = build.options.iso.extension().string();
         std::transform(extension.begin(), extension.end(), extension.begin(),
             [](unsigned char c) { return char(std::tolower(c)); });
@@ -747,7 +827,7 @@ namespace
     void CardIcons(const Build& build)
     {
         DiscFileSystem fileSystem;
-        if (!fileSystem.Open(Slashes(build.options.iso).c_str()))
+        if (!OpenGameFiles(build, fileSystem))
             return;
         art::Extraction found = art::Extract(build.game.id, art::ReadFrom(fileSystem), {}, art::Icons | art::Hats);
         // The icons found by their texture's pack hash, as the HD step names textures.
@@ -770,7 +850,20 @@ namespace
 
     void ReadDisc(Build& build)
     {
-        Step("disc", build.game.platform == "android" ? "Reading the game's package" : "Reading the disc");
+        Step("disc", build.game.platform == "android" ? "Reading the game's package"
+                     : build.game.platform == "wiiu"  ? "Reading the game's folders"
+                                                      : "Reading the disc");
+        if (build.game.platform == "wiiu")
+        {
+            const fs::path hooks = GameDir(build, "config") / "hooks.txt";
+            if (!fs::is_regular_file(hooks))
+                Fail("the kit has no config/" + build.game.id + "/hooks.txt: update the game tools");
+            const bool changed =
+                PrepareWiiUTitle(build.work, build.wiiuStamp, build.kit["version"] + " " + build.kit["build"],
+                    WiiUHostFile(build, build.game.wiiu.rpx), ReadText(hooks), g_wiiuLinker, Log);
+            Log(changed ? "the game's executable is linked" : "up to date");
+            return;
+        }
         if (build.game.platform == "android")
         {
             const bool changed = PrepareAndroidPackage(
@@ -1067,6 +1160,27 @@ namespace
 
     // --- game code -------------------------------------------------------------------------------------------------
 
+    // A new translation over the previous one: the files that are the same keep their objects, and the ones only the
+    // previous one had (another version, with more code) go, or they would be compiled and linked with this one's.
+    void TakeTranslation(const fs::path& from, const fs::path& ppc)
+    {
+        std::vector<fs::path> stale;
+        for (const auto& entry : fs::directory_iterator(ppc))
+            if (entry.path().filename() != "shader_cache.cpp" && !fs::exists(from / entry.path().filename()))
+                stale.push_back(entry.path());
+        for (const fs::path& file : stale)
+            fs::remove(file);
+        size_t changed = 0;
+        size_t count = 0;
+        for (const auto& entry : fs::directory_iterator(from))
+        {
+            count++;
+            if (CopyIfDifferent(entry.path(), ppc / entry.path().filename()))
+                changed++;
+        }
+        Log(std::to_string(count) + " files, " + std::to_string(changed) + " changed");
+    }
+
     void TranslateCode(Build& build)
     {
         Step("recompile", "Translating the game code");
@@ -1159,16 +1273,8 @@ namespace
                      build.game.name + " runtime was built for another version of the game");
         }
 
-        size_t changed = 0;
-        size_t count = 0;
-        for (const auto& entry : fs::directory_iterator(xenon / "ppc"))
-        {
-            count++;
-            if (CopyIfDifferent(entry.path(), ppc / entry.path().filename()))
-                changed++;
-        }
+        TakeTranslation(xenon / "ppc", ppc);
         fs::remove_all(xenon);
-        Log(std::to_string(count) + " files, " + std::to_string(changed) + " changed");
         WriteText(
             stamp, wii ? base + "\nwii_translation=1\n" + WiiTranslationInventory(ppc) : base + KitStamp(build, ppc));
     }
@@ -1578,7 +1684,10 @@ namespace
         fs::path cache = build.work / "ppc" / "shader_cache.cpp";
         // The translator and shader_common.h decide the translated text; the compiled results are kept by the text's
         // hash (below), so a new translator redoes the translation but only compiles what changed.
-        fs::path xenos = KitProgramPath(build, "XenosRecomp");
+        const bool wiiu = build.game.platform == "wiiu";
+        const std::string program =
+            wiiu ? "ArkeyanLatteRecomp" : "XenosRecomp"; // the same output, streams and log lines
+        fs::path xenos = KitProgramPath(build, program);
         // Only the streams the game reads are compiled: the AIR on macOS, the SPIR-V on Linux, the DXIL and the SPIR-V
         // on Windows. ARKEYAN_WINDOWS_SHADERS=1 adds Windows' two on another OS, for a cross build of a Windows kit from this
         // run's cache (a developer check); a player's install never sets it.
@@ -1653,13 +1762,23 @@ namespace
             return false;
         };
         fs::remove(shaders / "shader_cache.cpp"); // a successful child must produce this run's output
-        int result = Run({ Slashes(xenos), "shaders/input", "shaders/shader_cache.cpp", "shaders/shader_common.h",
-                             "shaders/cache", streams },
-            run);
+        std::vector<std::string> command{ Slashes(xenos) };
+        if (wiiu)
+        {
+            command.push_back(Slashes(WiiUHostFile(build, build.game.wiiu.rpx))); // the engine's own are in the program
+            for (const std::string& path : build.game.wiiu.shaders)
+                if (const fs::path archive = WiiUHostFile(build, path); !archive.empty())
+                    command.push_back(Slashes(archive));
+        }
+        else
+            command.push_back("shaders/input");
+        command.insert(
+            command.end(), { "shaders/shader_cache.cpp", "shaders/shader_common.h", "shaders/cache", streams });
+        int result = Run(command, run);
         if (result != 0 || !fs::exists(shaders / "shader_cache.cpp"))
         {
             LogTail(run.log);
-            Fail("XenosRecomp failed (exit code " + std::to_string(result) + ")" + RunStartHint("XenosRecomp"));
+            Fail(program + " failed (exit code " + std::to_string(result) + ")" + RunStartHint(program));
         }
         // The shaders XenosRecomp could not translate (the movie step must not feed them back).
         std::string skipped;
@@ -1674,11 +1793,62 @@ namespace
         WriteText(shaders / "skipped.txt", skipped);
         RequireRuntimeTranslations(build, shaders / "shader_cache.cpp");
         if (ShaderCacheHashes(shaders / "shader_cache.cpp").empty())
-            Fail("XenosRecomp produced no translated shaders; install incomplete");
+            Fail(program + " produced no translated shaders; install incomplete");
         ShaderWarnings(build);
         CopyIfDifferent(shaders / "shader_cache.cpp", cache);
         fs::remove(shaders / "shader_cache.cpp");
         WriteText(stamp, expected);
+    }
+
+    // disc/ (PrepareWiiUTitle) to ppc/: the link wrote XenonRecomp's config, for a folder that holds everything.
+    void TranslateWiiUCode(Build& build)
+    {
+        Step("recompile", "Translating the game code");
+        const fs::path ppc = build.work / "ppc", stamp = ppc / "stamp.txt", linked = build.work / "disc" / "linked";
+        const fs::path context = build.options.kit / "share" / "ppc_context.h";
+        const std::string base = "linked=" + ContentDigest(linked) +
+                                 "\ntranslator=" + Sha256File(KitProgramPath(build, "XenonRecomp")) +
+                                 "\ncontext=" + Sha256File(context) + "\n";
+        const std::string inventory = WiiTranslationInventory(ppc, WiiUGlue);
+        if (!inventory.empty() && ReadText(stamp) == base + inventory)
+        {
+            Log("up to date");
+            return;
+        }
+        if (build.cross)
+            Fail("a cross build reuses ppc/ and the shader cache of a native run (docs/tools/arkeyan-builder.md)");
+        fs::create_directories(ppc);
+        fs::remove(stamp);
+        const fs::path xenon = build.work / "xenon", output = xenon / "ppc";
+        fs::remove_all(xenon);
+        fs::create_directories(output);
+        for (const auto& entry : fs::directory_iterator(linked))
+            fs::copy_file(entry.path(), output / entry.path().filename());
+        fs::copy_file(context, xenon / "ppc_context.h");
+        RunOptions run;
+        run.cwd = output;
+        run.log = build.work / "logs" / "xenonrecomp.log";
+        const int result = Run({ Slashes(KitProgramPath(build, "XenonRecomp")), WiiUConfig, "../ppc_context.h" }, run);
+        for (const auto& entry : fs::directory_iterator(linked)) // XenonRecomp's input; the glue is code
+            if (entry.path().extension() != ".cpp" && entry.path().extension() != ".h")
+                fs::remove(output / entry.path().filename());
+        if (result != 0 || WiiTranslationInventory(output, WiiUGlue).empty())
+        {
+            LogTail(run.log);
+            Fail("XenonRecomp failed (exit code " + std::to_string(result) + ")" + RunStartHint("XenonRecomp"));
+        }
+        TakeTranslation(output, ppc);
+        fs::remove_all(xenon);
+        WriteText(stamp, base + WiiTranslationInventory(ppc, WiiUGlue));
+    }
+
+    void TranslateWiiU(Build& build)
+    {
+        ReadDisc(build);
+        TranslateWiiUCode(build);
+        CardIcons(build);
+        fs::create_directories(build.work / "shaders");
+        TranslateShaders(build);
     }
 
     // --- compile and link ------------------------------------------------------------------------------------------
@@ -1988,11 +2158,18 @@ namespace
             const std::string png = ReadText(build.work / "disc" / "icon.png");
             decode({ png.begin(), png.end() });
         }
-        else if (!fileSystem.Open(Slashes(build.options.iso).c_str()))
+        else if (!OpenGameFiles(build, fileSystem))
             Fail("not a disc image: " + Slashes(build.options.iso));
         else if (!art::ReadLogo(build.game.id, art::ReadFrom(fileSystem), logo) || FitLogoIcon(logo, 16).empty())
         {
-            decode(ReadTitleMetadata(fileSystem.ReadAll("default.xex")).iconPng);
+            if (build.game.platform == "wiiu")
+            {
+                std::string tga;
+                build.wiiu.Read("meta/iconTex.tga", tga);
+                decode({ tga.begin(), tga.end() });
+            }
+            else
+                decode(ReadTitleMetadata(fileSystem.ReadAll("default.xex")).iconPng);
             Log("icon: no readable logo, fitting the disc's title icon with the same recipe");
         }
         auto png = FitLogoIcon(logo, 512), ico = LogoIco(logo), icns = LogoIcns(logo);
@@ -2535,8 +2712,8 @@ namespace
         else
         {
             DiscFileSystem fileSystem;
-            if (!fileSystem.Open(Slashes(build.options.iso).c_str()))
-                Fail("not an Xbox 360 disc image: " + Slashes(build.options.iso));
+            if (!OpenGameFiles(build, fileSystem))
+                Fail("not a disc image: " + Slashes(build.options.iso));
             stream = music::ReadMenuMusic(build.game.id, art::ReadFrom(fileSystem), error, &source);
         }
         if (!stream)
@@ -2546,7 +2723,9 @@ namespace
             Fail("menu music: this Arkeyan-Builder was built without the XMA decoder");
         Log("menu music: " + source + " (" + stream->container + ", " + std::to_string(stream->sampleRate) + " Hz, " +
             std::to_string(stream->channels) + " channels, " + std::to_string(stream->samples) + " samples)");
-        std::vector<int16_t> pcm = stream->mpeg ? music::DecodeMpeg(*stream) : music::Decode(*decoder, *stream);
+        std::vector<int16_t> pcm = stream->mpeg  ? music::DecodeMpeg(*stream)
+                                   : stream->ima ? music::DecodeIma(*stream)
+                                                 : music::Decode(*decoder, *stream);
         if (pcm.empty())
             Fail("menu music: incomplete or invalid stream");
         if (!music::WriteWav(
@@ -2561,7 +2740,7 @@ namespace
     {
         Step(scenes ? "scenes" : "logo", "Reading the game's pictures");
         DiscFileSystem fileSystem;
-        if (!fileSystem.Open(Slashes(build.options.iso).c_str()))
+        if (!OpenGameFiles(build, fileSystem))
             Fail("not a disc image: " + Slashes(build.options.iso));
         if (scenes)
         {
@@ -2638,8 +2817,8 @@ namespace
         std::vector<std::string> archives;
         {
             DiscFileSystem fileSystem;
-            if (!fileSystem.Open(Slashes(build.options.iso).c_str()))
-                Fail("not an Xbox 360 disc image: " + Slashes(build.options.iso));
+            if (!OpenGameFiles(build, fileSystem))
+                Fail("not a disc image: " + Slashes(build.options.iso));
             for (const auto& [path, entry] : fileSystem.Files())
             {
                 std::string extension = fs::path(path).extension().string();
@@ -2689,7 +2868,7 @@ namespace
         };
         auto work = [&] {
             DiscFileSystem fileSystem;
-            bool open = fileSystem.Open(Slashes(build.options.iso).c_str());
+            bool open = OpenGameFiles(build, fileSystem);
             for (size_t i; (i = next++) < total;)
             {
                 if (i >= archives.size())
@@ -2834,6 +3013,7 @@ namespace
         fprintf(stderr,
             "usage: Arkeyan-Builder --iso <disc image|.xapk|.apk> --out <game dir> [--kit <kit dir>] [--jobs N] "
             "[--toolchain <dir>] [--icon-only] [--hd-textures off|2x|auto] [--apk-key <file>]\n"
+            "       Arkeyan-Builder --iso <Wii U game folder or .wua> [--update <its update's>] --out <game dir> ...\n"
             "       Arkeyan-Builder --iso <disc image> --menu-music <file.wav> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --iso <disc image> --logo <file.png>|--scenes <list.txt> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --iso <disc image> --hd-textures off|2x|auto [--kit <kit dir>] [--jobs N]\n"
@@ -2877,6 +3057,8 @@ int main(int argc, char** argv)
             options.editionReport = options.editionReport || arg == "--edition-report";
             options.iso = PathFromUtf8(argv[++i]);
         }
+        else if (arg == "--update" && hasValue)
+            options.update = PathFromUtf8(argv[++i]);
         else if (arg == "--out" && hasValue)
             options.out = PathFromUtf8(argv[++i]);
         else if (arg == "--kit" && hasValue)
@@ -2922,6 +3104,8 @@ int main(int argc, char** argv)
         if (options.kit.empty())
             options.kit = ExecutableDirectory();
         options.iso = fs::absolute(options.iso);
+        if (!options.update.empty())
+            options.update = fs::absolute(options.update);
         if (!options.out.empty())
             options.out = fs::absolute(options.out);
         options.kit = fs::absolute(options.kit);
@@ -2929,7 +3113,8 @@ int main(int argc, char** argv)
             options.toolchain = fs::absolute(options.toolchain);
         if (!options.apkKey.empty())
             options.apkKey = fs::absolute(options.apkKey);
-        if (!fs::is_regular_file(options.iso) && !fs::is_regular_file(options.iso / "gamedata.manifest"))
+        if (!fs::is_regular_file(options.iso) && !fs::is_regular_file(options.iso / "gamedata.manifest") &&
+            (options.editionReport || !IsWiiUGame(options.iso)))
             Fail("no disc image at " + Slashes(options.iso));
         build.kit = ReadKeyValues(options.kit / "kit.txt");
         if (options.editionReport)
@@ -2958,8 +3143,8 @@ int main(int argc, char** argv)
         {
             options.menuMusic = fs::absolute(options.menuMusic);
             IdentifyGame(build);
-            if (build.game.platform != "xbox360" && build.game.platform != "android")
-                Fail("menu music extraction is only for Xbox 360 and Android games");
+            if (build.game.platform == "wii")
+                Fail("menu music extraction is not for Wii games");
             MenuMusic(build);
             EndStep();
             Emit("done", Slashes(options.menuMusic));
@@ -2983,8 +3168,8 @@ int main(int argc, char** argv)
         if (options.out.empty()) // --hd-textures alone
         {
             IdentifyGame(build);
-            if (build.game.platform != "xbox360")
-                Fail("HD texture extraction is only for Xbox 360 games");
+            if (build.game.platform != "xbox360" && build.game.platform != "wiiu")
+                Fail("HD texture extraction is only for Xbox 360 and Wii U games");
             HdTextures(build);
             EndStep();
             Emit("done", Slashes(datadir::GameFiles(build.game.id) / "textures-hd"));
@@ -3023,9 +3208,13 @@ int main(int argc, char** argv)
         PrepareToolchain(build);
         if (build.game.platform != "xbox360")
         {
-            build.game.platform == "wii" ? TranslateWii(build) : TranslateAndroid(build);
+            build.game.platform == "wii"    ? TranslateWii(build)
+            : build.game.platform == "wiiu" ? TranslateWiiU(build)
+                                            : TranslateAndroid(build);
             Compile(build);
             Link(build);
+            if (!options.hdTextures.empty() && build.game.platform == "wiiu")
+                HdTextures(build);
             Publish(build);
             EndStep();
             Emit("done", Slashes(build.exe));

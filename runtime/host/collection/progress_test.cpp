@@ -251,6 +251,34 @@ namespace
         CHECK(achievements::ReadCache(folder, "nl").items.size() == direct.items.size()); // no Dutch: English
     }
 
+    // A cache from lists, for a game whose console has no achievements.
+    void ListCacheChecks(const fs::path& scratch)
+    {
+        fs::path folder = scratch / "lists";
+        const auto info = [](uint32_t id, const char* name, uint32_t gamerscore = 0, uint32_t imageId = 0) {
+            achievements::Info out;
+            out.id = id;
+            out.name = name;
+            out.gamerscore = gamerscore;
+            out.imageId = imageId;
+            return out;
+        };
+        std::map<std::string, achievements::List> lists;
+        CHECK(!achievements::WriteCache(folder, "k", lists)); // no English
+        lists["en"].items = { info(7, "Seven"), info(9, "Nine") };
+        lists["en"].items[0].unlockedDescription = "Do it";
+        lists["fr"].items = { info(7, "Sept") };
+        CHECK(achievements::WriteCache(folder, "k", lists) && achievements::CacheIsCurrent(folder, "k"));
+        achievements::List cached = achievements::ReadCache(folder, "fr");
+        CHECK(cached.items.size() == 2 && cached.items[0].name == "Sept" &&
+              cached.items[0].unlockedDescription == "Do it" && cached.items[1].name == "Nine" &&
+              cached.TotalGamerscore() == 0);
+        achievements::List other;
+        other.items = { info(9, "Neuf", 20, 3), info(1, "Un", 50) };
+        achievements::AddRewards(cached, other);
+        CHECK(cached.items.size() == 2 && cached.TotalGamerscore() == 20 && cached.items[1].imageId == 3);
+    }
+
     void UnlockChecks(const fs::path& scratch)
     {
         fs::path folder = scratch / "unlocks";
@@ -357,6 +385,7 @@ int main(int argc, char** argv)
     XdbfChecks();
     LoadedChecks();
     CacheChecks(scratch, {});
+    ListCacheChecks(scratch);
     UnlockChecks(scratch);
     PlayTimeChecks(scratch);
     for (int i = 1; i < argc; i++)

@@ -58,6 +58,8 @@ set(ARKEYAN_RUNTIME_SOURCES
     disc/rvz.cpp
     disc/sha1.cpp
     disc/wii_disc.cpp
+    disc/wiiu_title.cpp
+    disc/wua.cpp
     kernel/audio.cpp
     host/audio.cpp
     host/display.cpp
@@ -85,6 +87,7 @@ set(ARKEYAN_RUNTIME_SOURCES
     host/gamemenu.cpp
     host/gamemenu_debug.cpp
     host/machine_state.cpp
+    host/perf_log.cpp
     host/report.cpp
     host/portal.cpp
     host/portal_adpcm.cpp
@@ -725,7 +728,8 @@ target_include_directories(ArkeyanLiveBlocksTest PRIVATE ${CMAKE_SOURCE_DIR}/eng
 
 # The models that show a button over a glyph texture (host/glyphs.h, Model: the letters skipped, the texture matrix): ./ArkeyanGlyphModelsTest
 add_executable(ArkeyanGlyphModelsTest host/glyph_models_test.cpp host/glyph_models.cpp host/glyph_assets.cpp
-    host/art/alchemy_archive.cpp host/art/etc1.cpp host/art/lux_images.cpp host/art/xenos_texture.cpp)
+    host/art/alchemy_archive.cpp host/art/cafe_texture.cpp host/art/etc1.cpp host/art/lux_images.cpp
+    host/art/xenos_texture.cpp wiiu/surface/layout.cpp wiiu/surface/tiling.cpp)
 target_include_directories(ArkeyanGlyphModelsTest PRIVATE .)
 target_include_directories(ArkeyanGlyphModelsTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
 target_include_directories(ArkeyanGlyphModelsTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
@@ -1150,6 +1154,12 @@ target_link_libraries(ArkeyanFileListTest PRIVATE ArkeyanArtReader)
 add_executable(ArkeyanVfsTest vfs_test.cpp)
 target_include_directories(ArkeyanVfsTest PRIVATE .)
 target_link_libraries(ArkeyanVfsTest PRIVATE ArkeyanHostFiles)
+# A Wii U game's folders and .wua archives, with and without its update (invented titles, scratch folders only): ./ArkeyanWiiuTitleTest <scratch dir>
+add_executable(ArkeyanWiiuTitleTest disc/wiiu_title_test.cpp)
+target_include_directories(ArkeyanWiiuTitleTest PRIVATE .)
+target_link_libraries(ArkeyanWiiuTitleTest PRIVATE ArkeyanHostFiles libzstd_static)
+arkeyan_quality(ArkeyanWiiuTitleTest)
+add_test(NAME ArkeyanWiiuTitleTest COMMAND ArkeyanWiiuTitleTest ${CMAKE_CURRENT_BINARY_DIR}/wiiu-title-test)
 
 # The Wii disc reader on synthetic RVZ images, damaged and crafted ones too: ./ArkeyanRvzTest [scratch dir]; with
 # --disc <image.rvz>, a real disc's files are listed and its hashes checked.
@@ -1345,7 +1355,7 @@ if(ARKEYAN_UWP)
     # (window and events, audio, launcher, real portals).
     get_target_property(ARKEYAN_SOURCES ArkeyanRuntime SOURCES)
     list(REMOVE_ITEM ARKEYAN_SOURCES main.cpp host/sdl_hints.cpp host/mouse_input.cpp host/audio.cpp host/launcher.cpp host/launcher_config.cpp host/portable.cpp host/xex_title.cpp host/log.cpp host/portal_hid.cpp
-        host/portal_usb.cpp host/windows_devices.cpp host/gamemenu.cpp host/report.cpp)
+        host/portal_usb.cpp host/windows_devices.cpp host/gamemenu.cpp host/perf_log.cpp host/report.cpp)
     set_property(TARGET ArkeyanRuntime PROPERTY SOURCES ${ARKEYAN_SOURCES} host/audio_xaudio2.cpp host/uwp/main.cpp
         host/uwp/portal_backends.cpp host/uwp/settings_uwp.cpp host/uwp/settings_file.cpp host/uwp/uwp_compat.cpp host/uwp/cpu_check.cpp host/uwp/gamemenu_uwp.cpp)
     # The CPU check runs before any other code, so it stays on the baseline whatever ARKEYAN_UWP_MARCH (toolchain file).

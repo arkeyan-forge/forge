@@ -108,6 +108,15 @@ namespace
     }
 
     // Two writers of one save at once (the game and a launcher): each write lands whole, never mixed with the other's.
+    // An empty file is a file: its backup, and a copy of the saves that hold it, must not fail.
+    void EmptyChecks()
+    {
+        const fs::path from = g_scratch / "empty" / "from.sav", to = g_scratch / "empty" / "to.sav";
+        Write(from, "");
+        Write(to, "older");
+        CHECK(CopyFileAtomic(from, to) && fs::file_size(to) == 0);
+    }
+
     void ConcurrentChecks()
     {
         const fs::path saves = g_scratch / "concurrent" / "saves";
@@ -639,6 +648,7 @@ int main()
     fs::create_directories(g_scratch);
 
     AtomicChecks();
+    EmptyChecks();
     ConcurrentChecks();
     RotationChecks();
     RestoreChecks();

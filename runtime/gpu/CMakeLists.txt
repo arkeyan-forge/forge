@@ -22,6 +22,9 @@ target_link_libraries(ArkeyanRecompGpu PUBLIC plume SDL3::SDL3-static PRIVATE li
 
 # The game's shaders, translated from the player's disc by tools/shaders/build_cache.sh (never committed, like ppc/).
 set(ARKEYAN_SHADER_CACHE_SOURCE ${ARKEYAN_PPC_DIR}/shader_cache.cpp)
+if(ARKEYAN_WIIU_PPC_DIR) # a Wii U game's program (runtime/wiiu/): its own, by ArkeyanLatteRecomp
+    set(ARKEYAN_SHADER_CACHE_SOURCE ${ARKEYAN_WIIU_PPC_DIR}/shader_cache.cpp)
+endif()
 # The Wii kit renders GX commands and has no Xbox shader-cache library.
 if(EXISTS ${ARKEYAN_SHADER_CACHE_SOURCE} AND NOT (ARKEYAN_KIT_BUILD AND ARKEYAN_WII_PPC_DIR))
     add_library(ArkeyanShaderCache STATIC ${ARKEYAN_SHADER_CACHE_SOURCE})
@@ -48,8 +51,10 @@ file(MAKE_DIRECTORY ${SHADER_OUT})
 
 # The baseline pipeline list (draw.cpp; how it is made: docs/runtime/gpu/pipeline_cache.md): render states and shader hashes,
 # no game content. Built in, so every platform and package has it.
-# One per game: each game's in games/<game>/pipelines/.
-set(ARKEYAN_PIPELINE_BASELINE ${ARKEYAN_GAME_DIR}/pipelines/baseline.zst)
+# One per game: each game's in games/<game>/pipelines/. A console's program, built with another ARKEYAN_GAME, gives its own.
+if(NOT ARKEYAN_PIPELINE_BASELINE)
+    set(ARKEYAN_PIPELINE_BASELINE ${ARKEYAN_GAME_DIR}/pipelines/baseline.zst)
+endif()
 if(EXISTS ${ARKEYAN_PIPELINE_BASELINE})
     add_custom_command(OUTPUT ${SHADER_OUT}/pipeline_baseline.h
         COMMAND ${CMAKE_COMMAND} -DINPUT=${ARKEYAN_PIPELINE_BASELINE} -DOUTPUT=${SHADER_OUT}/pipeline_baseline.h
