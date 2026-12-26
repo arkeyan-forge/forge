@@ -26,6 +26,10 @@ namespace alchemy
         return (stat == xpStat || stat == goldStat) && mode == StatAdd && amount > 0 ? amount * factor : amount;
     }
 
+    // Revive: the portal's Load step sends a Skylander put back to "Dead" when Swap Force's character is neither kept
+    // alive nor has health left, or when SuperChargers' and Imaginators' health fraction is within 5e-7 of 0.
+    inline bool OutOfHealth(bool alive, int32_t health) { return !alive && health <= 0; }
+    inline bool OutOfHealth(float fraction) { return fraction <= 5e-7f && fraction >= -5e-7f; }
     // The XP and gold multiplier where the disc's scripts award them (Giants, Trap Team), seen from the script variables
     // they read and write. Gold: the award macro binds its "amount" to the gain, then adds it to the player's "loot
     // collected" tally before it adds it to the figure's saved gold: at that tally write the gain is known, and the macro

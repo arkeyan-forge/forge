@@ -114,6 +114,10 @@
 #define GAME_HOOK_PlayerStatChangeCapped sub_829D24D8
 // The script native testSkylanderElement (entity r3, element r4, the true and false answers' bytes r5 r6, whole figure or
 // one swapper half r7 r8): what an elemental gate's script asks.
+// The portal's Load step (state 9 of the magic moment r3): the figure coming in (+400) with a health fraction (its virtual
+// +104, sub_82D6C180: the stats of its virtual +88, +20) within 5e-7 of 0 enters Dead (sub_82A26C38).
+#define GAME_HOOK_MagicMomentLoad sub_82A29DB8
+#define GAME_MAGIC_MOMENT_HEALTH_FRACTION
 #define GAME_HOOK_TestSkylanderElement sub_82E21A68
 
 namespace game
@@ -121,6 +125,8 @@ namespace game
     constexpr uint32_t GodModeFlag = 0x8376C5FB; // a byte (GAME_HOOK_GodModeDamageFilter)
     constexpr uint32_t GoldStat = 13; // the player's gold, a float among the player stats
     constexpr uint32_t XpStat = 11; // the experience (a figure's own loaded with mode 1, a pickup added with mode 0)
+    constexpr uint32_t MagicMomentCharacter = 400; // GAME_HOOK_MagicMomentLoad: the figure coming in
+    constexpr uint32_t CharacterStatsSlot = 88, CharacterHealthSlot = 104, StatsHealthFraction = 20;
     constexpr uint32_t GoldCap = 65000; // Infinite gold's value: the most a figure's gold field holds
 
     // D3D: the offsets the runtime reads, Trap Team's (Giants'), carried by the strict matches above [?].
