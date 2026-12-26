@@ -81,6 +81,9 @@
 #define GAME_HOOK_Sound_Play sub_822266E0
 #define GAME_HOOK_Sound_Stop sub_82225468
 #define GAME_HOOK_ScriptValue_Set sub_82251170
+// The getter beside it in the integer type's object (filled by sub_822510D8, +0x0C), sub(record**): the XP and gold
+// multiplier (engines/alchemy/cheats.cpp) watches the reads of "exp value".
+#define GAME_HOOK_ScriptValue_Get sub_82251158
 
 namespace game
 {

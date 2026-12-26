@@ -66,10 +66,20 @@
 // turns the actor with the ground, at most 2.0944 radians a second, only when that flag is set.
 #define GAME_HOOK_Movement_Update sub_821A5A80
 
+// The script variables' integer type (engines/alchemy/cheats.cpp, the XP and gold multiplier): its type object, filled by
+// sub_821AE2A0, names the getter sub(record, int* out) (+0x0C) and the setter sub(record, const int* value) (+0x10); the
+// value is at +0x20 of the record, its name pointer at +8. Every script write of an integer or float variable goes
+// through the setter (Trap Team's pair, sub_82251158 and sub_82251170, takes its arguments by reference).
+#define GAME_HOOK_ScriptValue_Get sub_821AE320
+#define GAME_HOOK_ScriptValue_Set sub_821F7C10
+
 #include <cstdint>
 
 namespace game
 {
+    constexpr bool ScriptArgumentsByReference = false; // GAME_HOOK_ScriptValue_Get and _Set take the record itself
+    constexpr uint32_t ScriptNameOffset = 0; // a script variable's name pointer points at its first character
+
     // D3D device fields from the vertex declaration on sit this many bytes later than in SSA's XDK (d3d/device.h).
     constexpr uint32_t DeviceVertexDeclaration = 0x2FD0; // the current vertex declaration on the device
     // D3DDevice_DrawIndexedVertices takes a base vertex (r5) before the start index and count.

@@ -6,13 +6,18 @@
 //   instead of a negative amount to the gold stat, then sets the gold stat to game::GoldCap through the same function,
 //   so the HUD and the figure's next save see it (cheat_rules.h); its variant with an explicit cap
 //   (GAME_HOOK_PlayerStatChangeCapped) takes the same arguments.
-// - XP and gold multiplier: the same stat change multiplies a gain of the XP stat (game::XpStat) or the gold stat.
+// - XP and gold multiplier: the same stat change multiplies a gain of the XP stat (game::XpStat) or the gold stat. Where
+//   the disc's scripts award XP and gold (Giants, Trap Team), the script variables they write (GAME_HOOK_ScriptValue_Set)
+//   and read (GAME_HOOK_ScriptValue_Get) show the award macros' steps (cheat_rules.h, ScriptAwards).
 // - Every gate open: the script native testSkylanderElement (GAME_HOOK_TestSkylanderElement: entity r3, element r4, the
 //   true and false answers' bytes r5 and r6) answers "matches" after the game's own test. Only the scripts ask it: the
 //   native code's element bonuses read the element elsewhere.
 #include "cheat_rules.h"
+#include "dialogue_skip.h"
 #include "game_hooks.h"
 #include "host/cheats.h"
+#include "memory.h"
+#include "script_names.h"
 #include <ppc_config.h>
 #include <ppc_context.h>
 
@@ -72,4 +77,82 @@ PPC_FUNC(GAME_HOOK(TestSkylanderElement))
         PPC_STORE_U8(differs, 0);
     }
 }
+#endif
+
+#if defined(GAME_HOOK_ScriptValue_Set) && defined(GAME_HOOK_ScriptValue_Get)
+namespace
+{
+    using Award = alchemy::ScriptAwards::Name;
+
+    // A name the awards watch; once seen, its interned pointer matches without reading the name again.
+    struct WatchedName
+    {
+        std::string_view text;
+        Award name;
+        uint32_t pointer = 0;
+
+        bool Is(uint32_t candidate)
+        {
+            if (candidate == pointer && pointer != 0)
+                return true;
+            if (!alchemy::ScriptNameIs(candidate, text, game::ScriptNameOffset))
+                return false;
+            pointer = candidate;
+            return true;
+        }
+    };
+
+    WatchedName g_watched[] = { { "amount", Award::Amount }, { "loot collected", Award::LootCollected },
+        { "exp value", Award::ExpValue } };
+    alchemy::ScriptAwards g_awards;
+
+    Award NameOf(uint32_t record)
+    {
+        const uint32_t pointer = g_memory.Read<uint32_t>(record + alchemy::ValueName);
+        for (WatchedName& watched : g_watched)
+            if (watched.Is(pointer))
+                return watched.name;
+        return Award::Other;
+    }
+
+    // After the script wrote its record (`old` the value before).
+    void Written(uint32_t record, uint32_t old)
+    {
+        const uint32_t factor = cheats::ActiveMultiplier();
+        if (factor == 1)
+            return;
+        const int32_t value = int32_t(g_memory.Read<uint32_t>(record + alchemy::ValueWord));
+        const alchemy::ScriptAwards::Write write =
+            g_awards.Written(NameOf(record), record, int32_t(old), value, factor);
+        if (write.amountRecord != 0)
+            g_memory.Write<uint32_t>(write.amountRecord + alchemy::ValueWord, uint32_t(write.amount));
+        if (write.value != value)
+            g_memory.Write<uint32_t>(record + alchemy::ValueWord, uint32_t(write.value));
+    }
+}
+
+void alchemy::ScriptValueWritten(uint32_t record, uint32_t old) { Written(record, old); }
+
+// Read a variable: sub(record**) in Trap Team, which passes script arguments by reference; sub(record, int*) in Giants.
+PPC_FUNC_IMPL(GAME_IMP(ScriptValue_Get));
+PPC_FUNC(GAME_HOOK(ScriptValue_Get))
+{
+    if (cheats::ActiveMultiplier() != 1)
+    {
+        const uint32_t record = game::ScriptArgumentsByReference ? g_memory.Read<uint32_t>(ctx.r3.u32) : ctx.r3.u32;
+        g_awards.Read(NameOf(record));
+    }
+    GAME_IMP(ScriptValue_Get)(ctx, base);
+}
+
+#if !(defined(GAME_HOOK_Sound_Play) && defined(GAME_HOOK_Sound_Stop))
+// The games without the dialogue skip's own hook (engines/alchemy/dialogue_skip.cpp): sub(record, const int* value).
+PPC_FUNC_IMPL(GAME_IMP(ScriptValue_Set));
+PPC_FUNC(GAME_HOOK(ScriptValue_Set))
+{
+    const uint32_t record = ctx.r3.u32, old = g_memory.Read<uint32_t>(record + alchemy::ValueWord);
+    GAME_IMP(ScriptValue_Set)(ctx, base);
+    Written(record, old);
+}
+#endif
 #endif

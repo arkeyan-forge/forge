@@ -1,6 +1,6 @@
 # Cheats
 
-> **Purpose:** which cheats each game offers, how a cheat changes the game without touching its save (Infinite gold aside), the one-shot 100% save, and where each hook is · **Status:** current (2026-12-25) · **Tags:** [Alchemy] [Lux] [SSA] [SwapForce] [SuperChargers] [Imaginators]
+> **Purpose:** which cheats each game offers, how a cheat changes the game without touching its save (Infinite gold aside), the one-shot 100% save, and where each hook is · **Status:** current (2026-12-26) · **Tags:** [Alchemy] [Lux] [SSA] [Giants] [SwapForce] [TrapTeam] [SuperChargers] [Imaginators]
 
 ## What the player gets
 
@@ -57,17 +57,16 @@ the collectibles and the other games: forge #611).
 | Game | Gold | Invincible | Levels | Gates | XP and gold | Revive |
 |---|---|---|---|---|---|---|
 | Spyro's Adventure | yes | yes | yes (chapter select) | yes | yes | yes |
-| Giants | | | | | | |
+| Giants | | | | | yes | |
 | Swap Force | yes | yes | | | yes | |
-| Trap Team | | | | | | |
+| Trap Team | | | | | yes | |
 | SuperChargers | yes | yes | | yes | yes | |
 | Imaginators | yes | yes | | yes | yes | |
 
 A cheat a game does not offer is ignored, with a line in the log (`<game> has no cheat <name> yet`). Giants and Trap Team
-keep gold, health and gates in the disc's scripts, which no hook reaches yet. Their gains too: a coin is the scripts' award macro, which writes
-the figure's save value itself; the script value hooks Trap Team has (its nightmare gate, its dialogue skip) never saw
-the gain's amount in a run, and Giants has no such hook yet. SuperChargers' gearbits in the rift tunnel are not the gold
-stat and are not multiplied.
+keep gold, health and gates in the disc's scripts, which no hook reaches yet; their XP and gold gains are the scripts'
+award macros, which the multiplier follows through the script variables they read and write ("How it works").
+SuperChargers' gearbits in the rift tunnel are not the gold stat and are not multiplied.
 
 ## How it works
 
@@ -90,6 +89,16 @@ stat and are not multiplied.
     (`alchemy::Multiplied`); a figure's own XP and gold are loaded with a set (mode 1) and stay as they are.
   - `TestSkylanderElement`: the script native an elemental gate asks; it answers "matches" after the game's own test.
     The native code's element bonuses do not use it.
+  - `ScriptValue_Set` and `ScriptValue_Get` [Giants] [TrapTeam]: the setter and the getter of the script variables'
+    integer type (a record: its name pointer at +8, its value at +0x20; Trap Team's take their arguments by reference,
+    and its setter is also the dialogue skip's hook, which calls `alchemy::ScriptValueWritten`). A coin is the award
+    macro (Giants `Game - Award Money`, Trap Team `Player - Minion - Award Money`): it binds `amount` to the gain, adds
+    it to the player's `loot collected` tally, adds the figure's saved gold to `amount` (`prev amount` keeps the saved
+    gold), caps it at 65000 and writes it to the figure. At the tally write the gain is known and not yet added: the
+    tally and `amount` take the multiplied gain. An experience orb is `Award Experience`: it multiplies its `amount` by
+    the Skylander's `exp value` (1.0; Giants then by `Difficulty XP Multiplier`), the write of `amount` right after a
+    read of `exp value`, which takes the factor (`alchemy::ScriptAwards`, `ArkeyanCheatRulesTest`). Only names are
+    matched, each name's pointer remembered once seen; with the multiplier off the hooks only call the game's.
 - Lux hooks, `engines/lux/cheats.cpp`: `Character_AddGold` (Infinite gold, or the multiplier when it is off) and
   `Character_AddXp` (the multiplier); a pickup (`Loot_Collect`) and a quest's reward call them, and so do the shared
   pickups of Players 2 to 4, each multiplied once.
@@ -113,7 +122,7 @@ stat and are not multiplied.
   slot keeps its achievements).
 - `ArkeyanSettingsTest` (the three sources, an unknown name; `cheat_multiplier`, 1 online; `ReviveOnArrival`), `ArkeyanGameOptionsTest` (only the offered cheats in
   force, the multiplier only where offered), `ArkeyanCheatRulesTest` (which stat changes gold keeps and fills, which
-  the multiplier multiplies).
+  the multiplier multiplies, the Giants and Trap Team award macros' writes).
 - In a game: `ARKEYAN_CHEATS=gold,invincible` with the scratch settings of
   [testing.md](../../getting-started/testing.md); the log says `[cheats] on: gold,invincible (the figures keep the
   gold)`. Pick up a coin or place a figure: the gold shows 65000; buy an upgrade: it stays; let an enemy hit the hero: the health stays.
