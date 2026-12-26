@@ -10,9 +10,18 @@
 // - Every gate open: the script native testSkylanderElement (GAME_HOOK_TestSkylanderElement: entity r3, element r4, the
 //   true and false answers' bytes r5 and r6) answers "matches" after the game's own test. Only the scripts ask it: the
 //   native code's element bonuses read the element elsewhere.
+// - Revive: the portal's Load step (GAME_HOOK_MagicMomentLoad) sends a Skylander put back with no health to "Dead" (the
+//   "pick another one" prompt) for the rest of the level. Before it runs, a Skylander out of health gets its full health:
+//   Swap Force's character through the game's own revive (the character's virtual game::CharacterReviveSlot: fraction f1,
+//   1.0), which its Load step calls itself in some game modes; SuperChargers' and Imaginators' figure gets its health
+//   fraction (GAME_MAGIC_MOMENT_HEALTH_FRACTION: the stats its virtual game::CharacterStatsSlot returns, the fraction at
+//   game::StatsHealthFraction, what its virtual game::CharacterHealthSlot reads) set to 1.
 #include "cheat_rules.h"
 #include "game_hooks.h"
 #include "host/cheats.h"
+#include "host/toybox.h"
+#include <bit>
+#include <cstdio>
 #include <ppc_config.h>
 #include <ppc_context.h>
 
@@ -71,5 +80,52 @@ PPC_FUNC(GAME_HOOK(TestSkylanderElement))
         PPC_STORE_U8(matches, 1);
         PPC_STORE_U8(differs, 0);
     }
+}
+#endif
+
+#ifdef GAME_HOOK_MagicMomentLoad
+namespace
+{
+    // Revive: the portal's Load step (GAME_HOOK_MagicMomentLoad, the magic moment r3) checks the Skylander that comes in
+    // and sends one out of health back to "Dead"; before it runs, a Skylander out of health gets its full health.
+    void ReviveArriving(PPCContext& ctx, uint8_t* base, uint32_t character)
+    {
+        const uint32_t vtable = PPC_LOAD_U32(character);
+        const PPCContext saved = ctx;
+#ifdef GAME_MAGIC_MOMENT_HEALTH_FRACTION
+        ctx.r3.u64 = character;
+        PPC_CALL_INDIRECT_FUNC(PPC_LOAD_U32(vtable + game::CharacterHealthSlot));
+        const float health = float(ctx.f1.f64);
+        ctx.r3.u64 = character;
+        PPC_CALL_INDIRECT_FUNC(PPC_LOAD_U32(vtable + game::CharacterStatsSlot));
+        const uint32_t stats = ctx.r3.u32;
+        ctx = saved;
+        if (stats == 0 || !alchemy::OutOfHealth(health))
+            return;
+        PPC_STORE_U32(stats + game::StatsHealthFraction, std::bit_cast<uint32_t>(1.0f));
+        fprintf(stderr, "[cheats] revive: a Skylander out of health comes back with its full health\n");
+#else
+        if (!alchemy::OutOfHealth(PPC_LOAD_U8(character + game::CharacterAlive) != 0,
+                int32_t(PPC_LOAD_U32(character + game::CharacterHealth))))
+            return;
+        ctx.r3.u64 = character;
+        ctx.f1.f64 = 1.0;
+        ctx.r5.u64 = 1;
+        PPC_CALL_INDIRECT_FUNC(PPC_LOAD_U32(vtable + game::CharacterReviveSlot));
+        ctx = saved;
+        fprintf(stderr, "[cheats] revive: a Skylander out of health comes back with %d health\n",
+            int32_t(PPC_LOAD_U32(character + game::CharacterHealth)));
+#endif
+        ToyboxRevived();
+    }
+}
+
+PPC_FUNC_IMPL(GAME_IMP(MagicMomentLoad));
+PPC_FUNC(GAME_HOOK(MagicMomentLoad))
+{
+    const uint32_t character = PPC_LOAD_U32(ctx.r3.u32 + game::MagicMomentCharacter);
+    if (cheats::On(cheats::Revive) && character != 0)
+        ReviveArriving(ctx, base, character);
+    GAME_IMP(MagicMomentLoad)(ctx, base);
 }
 #endif
