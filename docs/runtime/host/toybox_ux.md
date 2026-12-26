@@ -115,7 +115,7 @@ on the rail ([gamemenu.md](gamemenu.md)); LB / RB stay the seats here.
   with "..." to the room the icons leave; with no type icon the element's icon and the name are centred together
   (`toybox::name_row`, `ArkeyanToyboxNameRowTest`). Top right the
   badges: the seat tag or padlock, then the favourite star. No variant badge: the variant is in the name. Round the
-  round portrait (cards, seats, the wheel; `CardPortrait`) a ring in the colour of the game the toy came
+  round portrait (cards, seats, the wheel; `CardPortrait`) a ring, under a cut-out figure so what reaches the edge (Spyro's horns) stays over it, over a picture that fills the edge (`collection::FillsEdge`; Trap Team's and Swap Force's square portraits are cut round first, `collection::RoundTile`), in the colour of the game the toy came
   with (launcher issue 878, `Catalogue::BaseColor` from `Catalogue::Origin`): Spyro's Adventure green, Giants orange, Swap
   Force blue, Trap Team red, SuperChargers engine grey, Imaginators gold; on every toy (items, traps, vehicles, crystals,
   adventure pieces too), a swapper's top's; none on a swapper's two-half picture. The Add
