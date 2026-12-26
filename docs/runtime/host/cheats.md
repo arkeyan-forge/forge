@@ -35,11 +35,12 @@ A cheat on, or "Complete this save", makes the rest of the session Casual in Rec
 
 Unlike the cheats, a one-shot action that changes the save for good: the F3 menu's **Complete this save** (Extras, under
 Cheats, only for a game that offers it, not online) asks first, with A held on **Complete**: "Every chapter is marked
-done in the save slot you are playing, the next time you are in the hub. This cannot be undone, and that slot earns no
-more achievements (your other slots still do). The save as it was stays in the saves backups." The game's own code then
-completes the slot in play and saves it the usual way, so no save format is written by hand
-([../../engines/lux/complete_save.md](../../engines/lux/complete_save.md) for Spyro's Adventure, the only game so far;
-the collectibles and the other games: forge #611).
+done, with all it counts toward 100%, in the save slot you are playing, the next time you are in the hub. This cannot
+be undone, and that slot earns no more achievements (your other slots still do). The save as it was stays in the saves
+backups." The game's own code then completes the slot in play and saves it the usual way, so no save format is written
+by hand ([../../engines/lux/complete_save.md](../../engines/lux/complete_save.md) for Spyro's Adventure, the only game
+so far: the story, each chapter's three stars and finds, the Collection (soul gems, legendary treasures, story scrolls,
+accolades, Skylanders), the 32 Heroic Challenges unlocked, the slot at 100%; the other games: forge #611).
 
 - `runtime/host/complete_save.h`: the request (`Request`, taken by the engine), and the slot's mark. The engine wraps
   the game's own slot load and save in a `SlotScope`; the kernel (`kernel/xam_content.cpp`) reports each content folder
