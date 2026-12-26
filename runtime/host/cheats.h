@@ -99,28 +99,7 @@ namespace cheats
     inline void SetMultiplier(uint32_t factor) { g_multiplier.store(factor, std::memory_order_relaxed); }
     inline uint32_t ActiveMultiplier() { return g_multiplier.load(std::memory_order_relaxed); }
 
-    // Revive: one player's Skylander, followed frame by frame. The game gives a Skylander put back its saved health
-    // a few frames after it comes back, so the check waits `ReviveSettle` frames.
-    struct ReviveSeat
-    {
-        uint32_t character = 0;
-        uint32_t frames = 0;
-        bool pending = false;
-    };
-    inline constexpr uint32_t ReviveSettle = 60;
-
-    // `character`, the player's Skylander this frame (0: none), with its `health`. True once when a Skylander that came
-    // back to the player (taken off and put back) is still out of health once settled.
-    inline bool ReviveDue(ReviveSeat& seat, uint32_t character, float health)
-    {
-        if (character != seat.character)
-        {
-            seat = { character, 0, character != 0 };
-            return false;
-        }
-        if (!seat.pending || ++seat.frames < ReviveSettle)
-            return false;
-        seat.pending = false;
-        return health <= 0.0f;
-    }
+    // Revive: a Skylander the portal brings in (`arriving`) with no `health` left plays again. The game takes a figure in
+    // only if its Skylander has health then; one that runs out in play is left to the game.
+    inline bool ReviveOnArrival(bool arriving, float health) { return arriving && health <= 0.0f; }
 }

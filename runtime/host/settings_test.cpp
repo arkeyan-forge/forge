@@ -265,21 +265,12 @@ namespace
                   .settings.cheatMultiplier == 1);
         CHECK(cheats::Parse("revive") == cheats::Revive &&
               cheats::Format(cheats::Revive | cheats::Gates) == "gates,revive");
-        // Revive: a Skylander that comes back to its player (a new character there) with no health gets it back; one that
-        // stays out of health on its seat does not.
-        cheats::ReviveSeat seat;
-        auto frames = [&](uint32_t character, float health, uint32_t count) {
-            int due = 0;
-            for (uint32_t i = 0; i < count; i++)
-                due += cheats::ReviveDue(seat, character, health) ? 1 : 0;
-            return due;
-        };
-        CHECK(frames(0x100, 270.0f, 200) == 0); // placed, healthy
-        CHECK(frames(0x100, 0.0f, 200) == 0); // out of health, still on the portal
-        CHECK(frames(0, 0.0f, 10) == 0); // taken off
-        CHECK(frames(0x100, 0.0f, cheats::ReviveSettle) == 0); // put back: the game has not given its health yet
-        CHECK(frames(0x100, 0.0f, 200) == 1); // then once
-        CHECK(frames(0x200, 0.0f, cheats::ReviveSettle + 1) == 1); // another character object for the same figure
+        // Revive: a Skylander the portal brings in with no health plays again; one out of health in play is left to the
+        // game (it asks for another figure), and a healthy one keeps its health.
+        CHECK(cheats::ReviveOnArrival(true, 0.0f));
+        CHECK(cheats::ReviveOnArrival(true, -0.5f));
+        CHECK(!cheats::ReviveOnArrival(false, 0.0f));
+        CHECK(!cheats::ReviveOnArrival(true, 270.0f));
     }
 
     void CheckBindings()

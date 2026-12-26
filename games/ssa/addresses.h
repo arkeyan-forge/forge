@@ -138,6 +138,12 @@
 // frame's portal update and arrival. Portal_ExtraFigure (portal object r3 -> figure id): a figure on the portal that no
 // player holds, 0 when none. Pad_Locks: sets the pad records' lock bytes (game::PadLocks).
 #define GAME_HOOK_Portal_Frame sub_827EB1D8
+// Revive (games/ssa/extra_players.cpp). Portal_Arrival (portal manager r3): a figure's arrival steps; one hides the
+// character (Character_Hide, character r3) and then says "needs to rest" when its health is 0. Portal_RestFigure (the
+// portal manager's +12 list r3, figure key r4): a figure that must rest until the next level.
+#define GAME_HOOK_Portal_Arrival sub_827E5078
+#define GAME_HOOK_Character_Hide sub_82822738
+#define GAME_HOOK_Portal_RestFigure sub_82212530
 #define GAME_HOOK_Portal_ExtraFigure sub_82645278
 #define GAME_HOOK_Pad_Locks sub_827F6218
 // Pad_Swap (record r3, record r4, force r5). Portal_FigurePlaced (portal manager r3, place r4, figure r5): the portal

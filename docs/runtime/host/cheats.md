@@ -93,12 +93,17 @@ stat and are not multiplied.
 - Lux hooks, `engines/lux/cheats.cpp`: `Character_AddGold` (Infinite gold, or the multiplier when it is off) and
   `Character_AddXp` (the multiplier); a pickup (`Loot_Collect`) and a quest's reward call them, and so do the shared
   pickups of Players 2 to 4, each multiplied once.
-- Revive [SSA], `games/ssa/extra_players.cpp` (`Revive`, from the portal's frame hook): a player's Skylander keeps its
-  health when its figure is taken off, and the character that comes back to the player with none is given its full
-  health (`Character_SetHealth`, which caps it at the figure's maximum); `cheats::ReviveDue` is the rule. The log says
-  `[cheats] revive: player N's Skylander is back with H health`, and the Toy Box clears its out-of-health crosses
-  (`ToyboxRevived`). Not reached in play: a death in a fight (scripted runs reach none); checked with the game's own
-  damage function taking the hero's health to 0, the figure taken off and put back through the Toy Box script.
+- Revive [SSA], `games/ssa/extra_players.cpp`: a Skylander out of health puts its figure on the portal manager's list
+  of figures that must rest until the next level (`Portal_RestFigure`), and its figure put back comes with no health.
+  The portal's arrival step (`Portal_Arrival`) hides the character, reads its health, and with none shows "This
+  Skylander needs to rest. Please remove the Skylander from the Portal of Power." and never shows the Skylander; health
+  given later does not undo it. With the cheat on, the list stays empty, and a character the arrival step hides with no
+  health gets its full health right there (the `Character_Hide` hook; `Character_SetHealth` caps it at the figure's
+  maximum), so it comes in as any other; `cheats::ReviveOnArrival` is the rule. The log says `[cheats] revive: a
+  Skylander out of health comes back with H health`, and the Toy Box clears its out-of-health crosses
+  (`ToyboxRevived`). Checked in level_027: the game's damage function killed the hero (its death, then the game asks
+  for the seat), the figure taken off and put back through the Toy Box script: the hero is back with full health,
+  walks, and loses health to the next hit.
   The Alchemy games keep a death elsewhere (a player state, Swap Force's "Dead" magic moment), not found yet.
 - Arkeyan Launcher: the Extras tab's switches and the XP and gold row (x1, x2, x5, x10), the lobby's settings (protocol 5), `ARKEYAN_CHEATS` for an online game.
 
@@ -106,7 +111,7 @@ stat and are not multiplied.
 
 - `ArkeyanCompleteSaveTest`: SSA's story levels, and the slot's mark from save to save (a new game drops it, another
   slot keeps its achievements).
-- `ArkeyanSettingsTest` (the three sources, an unknown name; `cheat_multiplier`, 1 online; `ReviveDue`), `ArkeyanGameOptionsTest` (only the offered cheats in
+- `ArkeyanSettingsTest` (the three sources, an unknown name; `cheat_multiplier`, 1 online; `ReviveOnArrival`), `ArkeyanGameOptionsTest` (only the offered cheats in
   force, the multiplier only where offered), `ArkeyanCheatRulesTest` (which stat changes gold keeps and fills, which
   the multiplier multiplies).
 - In a game: `ARKEYAN_CHEATS=gold,invincible` with the scratch settings of
