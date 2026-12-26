@@ -965,6 +965,11 @@ target_include_directories(ArkeyanGuiMenuTest PRIVATE ${CMAKE_SOURCE_DIR}/engine
 add_executable(ArkeyanGiantsFlightLevelTest ${CMAKE_SOURCE_DIR}/games/giants/flight_level_test.cpp)
 arkeyan_add_tests(ArkeyanGiantsFlightLevelTest)
 
+# Giants' 100% save: the slot's chapter flags and which save opens are a slot's (games/giants/complete_save.h; no game
+# data): ./ArkeyanGiantsCompleteSaveTest
+add_executable(ArkeyanGiantsCompleteSaveTest ${CMAKE_SOURCE_DIR}/games/giants/complete_save_test.cpp)
+arkeyan_add_tests(ArkeyanGiantsCompleteSaveTest)
+
 # Protocol test of the emulated Skylanders portal (no game data needed): ./ArkeyanPortalTest
 add_executable(ArkeyanPortalTest host/portal_emulated.cpp host/portal_mixed.cpp host/portal_identity.cpp host/portal_prompt.cpp ${CMAKE_SOURCE_DIR}/games/ssa/ssa_portal_prompt.cpp ${CMAKE_SOURCE_DIR}/games/giants/giants_portal_prompt.cpp ${CMAKE_SOURCE_DIR}/games/swapforce/swapforce_portal_prompt.cpp ${CMAKE_SOURCE_DIR}/games/superchargers/superchargers_portal_prompt.cpp host/portal_test.cpp host/figures/figure_data.cpp)
 target_include_directories(ArkeyanPortalTest PRIVATE . ${CMAKE_SOURCE_DIR}/games/ssa ${CMAKE_SOURCE_DIR}/games/giants ${CMAKE_SOURCE_DIR}/games/swapforce ${CMAKE_SOURCE_DIR}/games/superchargers)

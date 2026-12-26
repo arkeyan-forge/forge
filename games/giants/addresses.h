@@ -73,6 +73,13 @@
 #define GAME_HOOK_ScriptValue_Get sub_821AE320
 #define GAME_HOOK_ScriptValue_Set sub_821F7C10
 
+// The 100% save (games/giants/complete_save.cpp): sub_822EEA38 reads both players' pads, once a frame on the game's
+// thread. sub_8226C800 opens one of the save's files for the game's script, r4 the request (game::SaveRequestMode, Path);
+// sub_8226CC80 closes it (the same request): a slot read's words are in the script's list then, not yet read by it.
+#define GAME_HOOK_CompleteSave_Frame sub_822EEA38
+#define GAME_HOOK_SaveContent_Open sub_8226C800
+#define GAME_HOOK_SaveContent_Close sub_8226CC80
+
 #include <cstdint>
 
 namespace game
@@ -100,6 +107,10 @@ namespace game
     constexpr uint32_t MovementActor = 8, MovementType = 64, MovementTypeFlight = 1;
     constexpr uint32_t ActorPitch = 72, ActorRoll = 80;
     constexpr uint32_t MovementPlayer = 0x1, MovementTilts = 0x10000;
+    // The 100% save: a save file request's mode and path (giants::ClassifySaveOpen); the script's lists, structures and
+    // the variables holding an object (their vtables; docs/engines/alchemy/complete_save.md).
+    constexpr uint32_t SaveRequestMode = 0x20, SaveRequestPath = 0x24;
+    constexpr uint32_t ScriptListVtable = 0x820DF2A8, ScriptStructureVtable = 0x820E1038;
     constexpr uint32_t NglCurrentScene = 0;
     constexpr uint32_t Engine1CriticalSection = 0x82627B90; // sigmatch, via Xma1_LockAll
     constexpr uint32_t DeviceGlobal = 0; // holds the device pointer
