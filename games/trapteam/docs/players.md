@@ -1,6 +1,6 @@
 # Players 3 and 4 in Trap Team
 
-> **Purpose:** how Trap Team gets two more local players, what works and what is left · **Status:** current (2026-12-22) · **Tags:** [Alchemy] [TrapTeam] [V] [?]
+> **Purpose:** how Trap Team gets two more local players, what works and what is left · **Status:** current (2026-12-26) · **Tags:** [Alchemy] [TrapTeam] [V] [?]
 
 Code: [`games/trapteam/extra_players.cpp`](../extra_players.cpp) (the hooks and the per-frame step),
 [`games/trapteam/extra_players.h`](../extra_players.h) (the rules, checked by `TTPlayersTest`), addresses in
@@ -39,6 +39,11 @@ script or tested by the unit test only.
   - Init Dialogue UI'), and closing it takes controllers 3 and 4 (see Menus) [?].
 - Difficulty does not follow the number of players: the script's difficulty ('DifficultyTrackerbot', 'Set Segment
   Difficulty') never reads 'players playing', so there is nothing to extend [?].
+- A Trap Master's power moment lights Players 3 and 4's Trap Master weapons too [V].
+- A scene or a teleporter that puts Players 1 and 2 somewhere else takes Players 3 and 4 along, next to Player 1 [V].
+- A purple bounce pad ('JumpPad_Long') throws all four at once; a blue one ('PvP_JumpPad_NORMAL') only whoever is on
+  it, as with two players [V].
+- A hat's or a soul gem's report, and its confirmation, take any player's A and B [V].
 - The launcher's portal screen shows the seats the game's Toy Box sends, Players 3 and 4's included.
 - The Toy Box gives Players 3 and 4 their seats (the adapter's `LocalPlayers`: 4).
 
@@ -111,17 +116,29 @@ The game's logic is the global level script over a list of player records ('port
   right at +0x20, each with its items at +0x14) runs the 'controller 2' set with 'controller 3' or '4' when the
   character just set is Player 3's or 4's. The button picture ('Prompt Internal - Set Prompt Visible/Invisible')
   still picks between Players 1 and 2's pads only.
+- **Trap Master power.** 'Minion - Guardian Crystal Power - Switch' turns the power on for the characters behind the
+  placements 'Minion - Player 1' and 'Minion - Player 2' only; the Trap Master's 'Guardian Crystal Power - Manage' then
+  checks its own 'master switch'. When that check fails right after a switch, that switch's next run has Players 3 and
+  4's characters in the two placements (+0x1C), put back at the check (`ExtraSwitchCharacters`,
+  `NextSwitchForExtras`).
+- **Following Player 1.** Player 1 warped by the game (not back from bad ground), or put more than 5 units away in one
+  frame by a scene, is followed by Players 3 and 4 once Player 1 has kept its height: each is moved as far as Player 1
+  was, at most 6 units from it (`Along`, `Jumped`, `Settled`).
+- **Bounce pads.** A pad's 'Movement - Set Velocity' throws two characters at a time. After one, the first character
+  rising from within 30 units of a purple pad (objects of vtable `0x820F0430` named 'JumpPad_Long...', found by a heap
+  scan) carries the others standing within 30 units of it once it has risen 10 (`OnPadWith`, `RideOffset`); the
+  others' own throw is left alone.
+- **Reports.** From 'UI - Theatrical Report - <what> - Create' to the next 'Camera - Layer - Fade Out', the pad read
+  for Player 1 also gets the other players' A and B (`ReportButtons`).
 
 ## Not done
 - **The portal screen's text** is ours, in English only: the panel is flat, not the game's 3D lettering.
 - **The save links** 'Assign Object to Player' writes for player 0 and for any other player (`#800000a2`, three
   references each): Players 3 and 4 write over Player 2's [?]. They are read only to clear them when that tag is taken
   off; each figure still saves its own progress [V].
-- **Jump pads** throw two characters at a time: with four on a pad, the other two are thrown about 3 s later, once
-  the first two land, and in between the tether may warp Player 2 back down to Player 1 [V]. Where the two comes from
-  is not found (not the 'find subset' of the characters on the pad, nor its 'control').
+- **The last purple pad** of the first level did not throw the four together in a play test; why is not known.
 - **The link line** ('CoOp connector minion 1' and '2' in 'Camera - Tether - Update') joins Players 1 and 2 only.
-- Not checked: a chest or cannon opened by Player 3 or 4 (no prompt in reach of a scripted run), a respawn after a
+- Not checked: a respawn after a
   Skylander is knocked out, the rest of the first level (a scripted run does not get
   past its first area), the shared trap for villains, carried items. Doom Challenge: its arena does not start through
   `ARKEYAN_LEVEL` (the loading screen stays), so it was not reached.

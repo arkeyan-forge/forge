@@ -1,4 +1,5 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <string_view>
@@ -33,6 +34,23 @@ namespace trapteam
     constexpr double WarpRest = 4;
     constexpr bool WarpHeld(double sinceEntry) { return sinceEntry >= 0 && sinceEntry < WarpRest; }
 
+    // A Trap Master's power at a villain fight ('Minion - Guardian Crystal Power - Switch') reaches the characters
+    // behind 'Minion - Player 1' and 'Minion - Player 2' only. A run for Players 3 and 4 puts theirs there (one twice
+    // when the other is not playing).
+    struct SwitchCharacters
+    {
+        uint32_t first = 0, second = 0;
+    };
+    constexpr SwitchCharacters ExtraSwitchCharacters(uint32_t third, uint32_t fourth)
+    {
+        return { third != 0 ? third : fourth, fourth != 0 ? fourth : third };
+    }
+    // The power code that ran the switch then checks its own 'master switch': failed, the run was for other players'
+    // characters, and the next run of that switch is for the other pair.
+    constexpr bool NextSwitchForExtras(bool forExtras, bool checkPassed)
+    {
+        return checkPassed ? forExtras : !forExtras;
+    }
     // Players 3 and 4's panels sit above Players 1 and 2's: a panel and its portrait higher, in HUD units.
     // A panel's anchor (screen point and panel point, a nibble each, 0 to 8 across then down) moved to the top row.
     constexpr uint8_t TopAnchor(uint8_t anchor)
@@ -58,6 +76,98 @@ namespace trapteam
     };
     constexpr float LeashStop = 80, LeashWarp = 120, LeashWarpHeight = 150, LeashLanding = 40;
 
+    // `gap` units from the anchor on the character's side of it, a little above the anchor's feet.
+    inline Spot Beside(Spot anchor, Spot now, float gap)
+    {
+        const float d = std::hypot(now.x - anchor.x, now.z - anchor.z), k = d > 1 ? gap / d : 0;
+        return { anchor.x + (now.x - anchor.x) * k, anchor.y + 2, anchor.z + (now.z - anchor.z) * k };
+    }
+
+    // A bounce pad's flight is not a walk away: the stop leaves a character alone from a rise faster than FlightRise
+    // units a second until it has kept its height for FlightLanded seconds (FlightLongest at most).
+    constexpr float FlightRise = 25, FlightLevel = 2;
+    constexpr double FlightLanded = 0.25, FlightLongest = 8;
+    struct Flight
+    {
+        bool on = false;
+        double level = 0, since = 0;
+    };
+    inline bool Flying(Flight& f, float rise, double dt)
+    {
+        if (!f.on)
+        {
+            if (rise > FlightRise)
+                f = { true, 0, 0 };
+            return f.on;
+        }
+        f.since += dt;
+        f.level = std::fabs(rise) < FlightLevel ? f.level + dt : 0;
+        if (f.level >= FlightLanded || f.since > FlightLongest)
+            f.on = false;
+        return f.on;
+    }
+
+    // A warp of Player 1's (a cutscene's, a teleporter's; not one back from bad ground) takes Players 3 and 4 along:
+    // once Player 1 is back, each one is moved as far as Player 1 was, then FollowGap from it at most.
+    constexpr float FollowGap = 6;
+    inline Spot Along(Spot anchor, Spot from, Spot now)
+    {
+        const Spot moved{ now.x + anchor.x - from.x, now.y, now.z + anchor.z - from.z };
+        return Beside(anchor, moved, std::min(FollowGap, std::hypot(moved.x - anchor.x, moved.z - anchor.z)));
+    }
+    // Put there in one frame (a scene's mark): farther than FollowJump across, faster than any run, and not to a menu's
+    // stage far above or below.
+    constexpr float FollowJump = 5, FollowSpeed = 250;
+    inline bool Jumped(Spot from, Spot to, double dt)
+    {
+        const float across = std::hypot(to.x - from.x, to.z - from.z);
+        return dt > 0 && across > FollowJump && across / dt > FollowSpeed && std::fabs(to.y - from.y) < LeashWarpHeight;
+    }
+
+    // A bounce pad launches two characters at a time: the others around it (RideReach across, RideHeight up or down)
+    // ride with the first one launched, RideGap from it at most, once it has risen RideRise (no jump or knock does).
+    constexpr float RideReach = 30, RideHeight = 3, RideGap = 3, RideRise = 10;
+    inline bool OnPadWith(Spot launched, Spot other)
+    {
+        return std::hypot(other.x - launched.x, other.z - launched.z) < RideReach &&
+               std::fabs(other.y - launched.y) < RideHeight;
+    }
+    inline Spot RideOffset(Spot launched, Spot other)
+    {
+        const Spot b =
+            Beside(launched, other, std::min(RideGap, std::hypot(other.x - launched.x, other.z - launched.z)));
+        return { b.x - launched.x, 0, b.z - launched.z };
+    }
+
+    // A hat's or a soul gem's report and its confirmation take Player 1's pad only: the others' A and B count too.
+    constexpr uint16_t ButtonA = 0x1000, ButtonB = 0x2000;
+    inline uint16_t ReportButtons(uint16_t first, uint16_t others) { return first | (others & (ButtonA | ButtonB)); }
+
+    // A scene moves Player 1 in steps (up, through a floor, down to the next one): Players 3 and 4 are put by it (a
+    // follow, a leash warp) only once it has kept its height (under SettleRise units a second, no jump) for SettleTime
+    // seconds, or SettleLongest after it last had.
+    constexpr float SettleRise = 10;
+    constexpr double SettleTime = 0.25, SettleLongest = 5;
+    struct Settle
+    {
+        Spot last;
+        uint32_t character = 0;
+        double still = 0, moving = 0;
+    };
+    inline bool Settled(Settle& s, uint32_t character, Spot p, double dt)
+    {
+        if (dt > 0)
+        {
+            const bool calm =
+                s.character == character && std::fabs(p.y - s.last.y) / dt < SettleRise && !Jumped(s.last, p, dt);
+            s.still = calm ? s.still + dt : 0;
+            s.moving = s.still >= SettleTime ? 0 : s.moving + dt;
+            s.last = p;
+            s.character = character;
+        }
+        return s.still >= SettleTime || s.moving > SettleLongest;
+    }
+
     // Where the character goes: back by Player 1 (LeashLanding units away, `warped`) when left too far across or below,
     // its last place when its own move takes it farther than the stop (Player 1 walking away does not drag it), else
     // where it is. Player 1 far below (falling, or being put back by the game) moves no one.
@@ -70,10 +180,7 @@ namespace trapteam
         const float d = away(now);
         warped = d > LeashWarp || anchor.y - now.y > LeashWarpHeight;
         if (warped)
-        {
-            const float k = d > 1 ? LeashLanding / d : 0;
-            return { anchor.x + (now.x - anchor.x) * k, anchor.y + 2, anchor.z + (now.z - anchor.z) * k };
-        }
+            return Beside(anchor, now, LeashLanding);
         if (last != nullptr && d > LeashStop && away(*last) < d)
             return { last->x, now.y, last->z };
         return now;

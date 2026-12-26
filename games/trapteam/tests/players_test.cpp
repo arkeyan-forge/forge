@@ -40,6 +40,12 @@ int main()
     Check(WarpHeld(0) && WarpHeld(3.9) && !WarpHeld(4) && !WarpHeld(-1), "a warp held for 4 s after a return");
     Check(WarpEntryMinions(0) == 0 && WarpEntryMinions(1) == 1 && WarpEntryMinions(3) == 1,
         "a warped player comes back with up to three others in the world");
+    Check(ExtraSwitchCharacters(3, 4).first == 3 && ExtraSwitchCharacters(3, 4).second == 4 &&
+              ExtraSwitchCharacters(0, 4).first == 4 && ExtraSwitchCharacters(3, 0).second == 3,
+        "a power switch for Players 3 and 4, or for the one playing");
+    Check(!NextSwitchForExtras(false, true) && NextSwitchForExtras(false, false) && NextSwitchForExtras(true, true) &&
+              !NextSwitchForExtras(true, false),
+        "a power switch whose check failed runs for the other players next");
     Check(
         TopAnchor(0x66) == 0x00 && TopAnchor(0x88) == 0x22 && TopAnchor(0x22) == 0x22, "panels go to the top corners");
     Check(TopHeight(96.f) == PanelDrop - 96.f, "a panel's height turns down once");
@@ -61,6 +67,45 @@ int main()
     Check(!warped && to.x == 85, "past the stop, a move back is kept");
     to = Leash(p1, Spot{ 200, 10, 0 }, nullptr, warped);
     Check(warped && std::fabs(to.x - LeashLanding) < 0.01f && to.y == 12, "left too far: back by Player 1");
+    {
+        Flight f;
+        Check(!Flying(f, 10, 0.016) && Flying(f, FlightRise + 1, 0.016), "a fast rise starts a flight");
+        Check(Flying(f, -5, 0.016) && Flying(f, 0.5f, 0.2), "a flight lasts while the height changes");
+        Check(!Flying(f, 0.5f, 0.1), "a flight ends once the height holds");
+        Flight g;
+        Flying(g, FlightRise + 1, 0);
+        Check(!Flying(g, -5, FlightLongest + 1), "a flight ends after the longest one");
+        const Spot b = Beside(p1, Spot{ 100, 0, 0 }, LeashLanding);
+        Check(std::fabs(b.x - LeashLanding) < 0.01f && b.z == 0 && b.y == 12, "beside: that far, a little above");
+        Check(Jumped(Spot{ 0, 0, 0 }, Spot{ 10, 5, 0 }, 0.016) && !Jumped(Spot{ 0, 0, 0 }, Spot{ 3, 0, 2 }, 0.016) &&
+                  !Jumped(Spot{ 0, 0, 0 }, Spot{ 10, 0, 0 }, 0.2) &&
+                  !Jumped(Spot{ 0, 0, 0 }, Spot{ 30, -60000, 0 }, 0.016),
+            "a scene's mark, not a step, a run through a slow frame or a menu's stage");
+        const Spot moved = Along(Spot{ 115, 13, 89 }, Spot{ 125, 13, 91 }, Spot{ 125, 13, 94 });
+        Check(std::fabs(moved.x - 115) < 0.01f && std::fabs(moved.z - 92) < 0.01f && moved.y == 15,
+            "a follower moves as far as Player 1 did");
+        const Spot far = Along(Spot{ 0, 10, 0 }, Spot{ 0, 10, 0 }, Spot{ 100, 0, 0 });
+        Check(std::fabs(far.x - FollowGap) < 0.01f && far.z == 0, "a far follower lands FollowGap away");
+        Check(OnPadWith(Spot{ 0, 40, 0 }, Spot{ 2, 41, 1 }) && !OnPadWith(Spot{ 0, 40, 0 }, Spot{ 35, 40, 0 }) &&
+                  !OnPadWith(Spot{ 0, 40, 0 }, Spot{ 1, 50, 0 }),
+            "on the pad: close across and level");
+        const Spot ride = RideOffset(Spot{ 0, 40, 0 }, Spot{ 6, 41, 0 });
+        Check(std::fabs(ride.x - RideGap) < 0.01f && ride.y == 0 && ride.z == 0, "a rider keeps RideGap at most");
+        Check(ReportButtons(0x0010, ButtonA | 0x0001) == (0x0010 | ButtonA),
+            "a report takes the others' A, not their pad");
+        Settle st;
+        Settled(st, 1, Spot{ 0, 0, 0 }, 0.1);
+        Check(!Settled(st, 1, Spot{ 50, 0, 0 }, 0.1) && !Settled(st, 1, Spot{ 50, 10, 0 }, 0.1),
+            "a scene's step or drop does not settle");
+        Check(
+            !Settled(st, 1, Spot{ 51, 10, 0 }, 0.1) && Settled(st, 1, Spot{ 52, 10, 0 }, 0.2), "settled after 0.25 s");
+        Check(Settled(st, 1, Spot{ 52, 10, 0 }, 0), "no time, no change");
+        Settle mv;
+        bool late = false;
+        for (int i = 0; i < 60; i++)
+            late = Settled(mv, 1, Spot{ 0, float(i * 5), 0 }, 0.1);
+        Check(late, "settled anyway after the longest wait");
+    }
     to = Leash(p1, Spot{ 0, 10 - LeashWarpHeight - 1, 0 }, nullptr, warped);
     Check(warped && to.y == 12, "too far down: back by Player 1");
     to = Leash(p1, Spot{ 200, 10 + LeashWarpHeight + 1, 0 }, nullptr, warped);

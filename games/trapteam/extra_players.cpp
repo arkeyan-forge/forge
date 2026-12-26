@@ -16,15 +16,19 @@
 #include "script_objects.h"
 #include <bit>
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <thread>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <ppc_config.h>
 #include <ppc_context.h>
 #include <string_view>
+#include <utility>
 
 bool trapteam::FourPlayers() { return ::FourPlayers() && !netplay::Enabled(); }
 
@@ -104,10 +108,15 @@ namespace
     }
 
     // Players 3 and 4's characters held to Player 1's (trapteam::Leash).
-    void Hold(int extra, uint32_t actor, uint32_t anchor)
+    void Hold(int extra, uint32_t actor, uint32_t anchor, bool anchorSettled)
     {
         static trapteam::Spot last[2];
         static uint32_t known[2]; // the character last[extra] is of
+        static trapteam::Flight flight[2];
+        static std::chrono::steady_clock::time_point lastAt[2];
+        const auto at = std::chrono::steady_clock::now();
+        const double dt = std::chrono::duration<double>(at - lastAt[extra]).count();
+        lastAt[extra] = at;
         if (actor == 0 || anchor == 0 || actor == anchor || W(actor) != W(anchor))
         {
             known[extra] = 0;
@@ -115,7 +124,17 @@ namespace
         }
         const trapteam::Spot a = At(anchor), p = At(actor);
         bool warped = false;
-        const trapteam::Spot to = trapteam::Leash(a, p, known[extra] == actor ? &last[extra] : nullptr, warped);
+        if (known[extra] != actor)
+            flight[extra] = {};
+        const bool flying = known[extra] == actor && dt > 0 && dt < 0.5 &&
+                            trapteam::Flying(flight[extra], float((p.y - last[extra].y) / dt), dt);
+        trapteam::Spot to = trapteam::Leash(a, p, known[extra] == actor && !flying ? &last[extra] : nullptr, warped);
+        const bool waited = warped && !anchorSettled;
+        if (waited)
+        {
+            to = p;
+            warped = false;
+        }
         if (warped)
             fprintf(stderr, "[players] Player %d warped to Player 1 (%.0f units away)\n", extra + 3,
                 std::hypot(p.x - a.x, p.z - a.z));
@@ -186,8 +205,180 @@ namespace
         d3d::placeswap::SetPlaces(places, count);
     }
 
+    void SwitchStep();
+
+    // trapteam::Along: a warp of Player 1's that Players 3 and 4 follow, once Player 1 is back.
+    struct
+    {
+        bool pending = false, own[2] = {};
+        std::chrono::steady_clock::time_point at;
+        trapteam::Spot from;
+        uint32_t character = 0;
+    } g_follow;
+    std::chrono::steady_clock::time_point
+        g_badGroundAt; // the last 'use' of a macro putting a player back from bad ground
+
+    void FollowStep(uint32_t iface, bool settled, double dt)
+    {
+        const auto now = std::chrono::steady_clock::now();
+        { // A cutscene can also put Player 1 somewhere in one frame (level 313's traptanium talk writes 'Minion - Player
+            // 1''s place): the same follow, from where it stood.
+            static uint32_t lastCharacter = 0;
+            static trapteam::Spot lastSpot;
+            const uint32_t c = Character(Record(iface, 0));
+            const trapteam::Spot q = c != 0 ? At(c) : trapteam::Spot{};
+            if (c != 0 && c == lastCharacter && !g_follow.pending && trapteam::Jumped(lastSpot, q, dt) &&
+                now - g_badGroundAt > std::chrono::seconds(3))
+            {
+                g_follow = { true, { false, false }, now - std::chrono::seconds(1), lastSpot, c };
+            }
+            lastCharacter = c;
+            lastSpot = q;
+        }
+        if (!g_follow.pending)
+            return;
+        if (now - g_follow.at > std::chrono::seconds(10))
+        {
+            g_follow.pending = false;
+            return;
+        }
+        const uint32_t first = Character(Record(iface, 0));
+        if (first == 0)
+            return;
+        const trapteam::Spot a = At(first);
+        const bool entered = g_enteredAt[0] > g_follow.at && now - g_enteredAt[0] > std::chrono::milliseconds(300);
+        const bool moved = first == g_follow.character &&
+                           std::hypot(a.x - g_follow.from.x, a.z - g_follow.from.z) > trapteam::FollowJump;
+        if ((!entered && !moved) || !settled)
+            return;
+        g_follow.pending = false;
+        for (uint32_t extra = 0; extra < 2; extra++)
+        {
+            const uint32_t c = Character(Record(iface, 2 + extra));
+            if (c == 0 || c == first || g_follow.own[extra] || W(c) != W(first))
+                continue;
+            const trapteam::Spot p = At(c);
+            const trapteam::Spot to = trapteam::Along(a, g_follow.from, p);
+            g_memory.Write<uint32_t>(c + ActorPosition, std::bit_cast<uint32_t>(to.x));
+            g_memory.Write<uint32_t>(c + ActorPosition + 4, std::bit_cast<uint32_t>(to.y));
+            g_memory.Write<uint32_t>(c + ActorPosition + 8, std::bit_cast<uint32_t>(to.z));
+            static std::once_flag logged;
+            std::call_once(logged, [] { fprintf(stderr, "[players] Players 3 and 4 follow Player 1's warp\n"); });
+        }
+    }
+
+    // The level's purple pads ('JumpPad_Long', 'JumpPad_Long(n)'), the ones that take every player on them; the blue
+    // ones ('PvP_JumpPad_NORMAL(n)') throw only whoever steps on them. Found by a heap scan, again once one goes stale.
+    constexpr uint32_t PadVtable = 0x820F0430u;
+    std::atomic<uint32_t> g_longPads[16], g_longPadCount{ 0 };
+    std::atomic<bool> g_padSearching{ false };
+    bool IsLongPad(uint32_t o) { return W(o) == PadVtable && NameOf(o).starts_with("JumpPad_Long"); }
+    bool OnLongPad(trapteam::Spot at)
+    {
+        const uint32_t n = g_longPadCount.load();
+        bool stale = n == 0, on = false;
+        for (uint32_t k = 0; k < n && !stale; k++)
+        {
+            const uint32_t o = g_longPads[k].load();
+            stale = !IsLongPad(o);
+            on = on || (!stale && trapteam::OnPadWith(At(o), at));
+        }
+        if (stale && !g_padSearching.exchange(true))
+            std::thread([] {
+                uint32_t found = 0;
+                g_physicalHeap.ForEachAllocation([&](uint32_t b, uint32_t size) {
+                    const uint32_t begin = 0xA0000000u | b;
+                    for (uint32_t off = 0; found < std::size(g_longPads) && off + 0x48 <= size; off += 4)
+                        if (IsLongPad(begin + off))
+                            g_longPads[found++] = begin + off;
+                });
+                g_longPadCount = found;
+                if (found == 0) // not loaded yet, or a level without one
+                    std::this_thread::sleep_for(std::chrono::seconds(5));
+                g_padSearching = false;
+            }).detach();
+        return on && !stale;
+    }
+
+    // trapteam::OnPadWith: the characters a purple pad leaves on it ride with the first one it launches.
+    std::chrono::steady_clock::time_point g_launchAt; // the last 'use' of 'Movement - Set Velocity'
+    void RideStep(uint32_t iface, double dt)
+    {
+        static trapteam::Spot last[4];
+        static uint32_t known[4];
+        static trapteam::Flight flight[4];
+        static int leader = -1;
+        static bool confirmed = false;
+        static trapteam::Spot start;
+        static uint32_t riders[4];
+        static trapteam::Spot offset[4];
+        uint32_t c[4];
+        trapteam::Spot p[4];
+        bool started[4] = {}, on[4] = {};
+        for (uint32_t k = 0; k < 4; k++)
+        {
+            c[k] = Character(Record(iface, k));
+            p[k] = c[k] != 0 ? At(c[k]) : trapteam::Spot{};
+            if (c[k] != known[k])
+                flight[k] = {};
+            const bool was = flight[k].on;
+            on[k] = c[k] != 0 && c[k] == known[k] && dt > 0 &&
+                    trapteam::Flying(flight[k], float((p[k].y - last[k].y) / dt), dt);
+            started[k] = on[k] && !was;
+        }
+        const bool launched = std::chrono::steady_clock::now() - g_launchAt < std::chrono::milliseconds(500);
+        const bool purple = c[0] != 0 && OnLongPad(last[0]); // also keeps the pad list current before a launch
+        if (leader < 0 && launched)
+            for (int k = 0; k < 4 && leader < 0; k++)
+                if (started[k] && (k == 0 ? purple : OnLongPad(last[k])))
+                {
+                    leader = k;
+                    confirmed = false;
+                    start = last[k];
+                    for (uint32_t j = 0; j < 4; j++)
+                    {
+                        riders[j] = 0;
+                        if (int(j) != k && c[j] != 0 && W(c[j]) == W(c[k]) && !started[j] && c[j] == known[j] &&
+                            trapteam::OnPadWith(last[k], last[j]))
+                        {
+                            riders[j] = c[j];
+                            offset[j] = trapteam::RideOffset(last[k], last[j]);
+                        }
+                    }
+                }
+        if (leader >= 0 && (c[leader] != known[leader] || !on[leader]))
+        {
+            leader = -1;
+        }
+        if (leader >= 0 && !confirmed && p[leader].y - start.y > trapteam::RideRise)
+        {
+            confirmed = true;
+            for (uint32_t j = 0; j < 4; j++)
+            {
+                if (riders[j] != 0 && on[j] && flight[j].since > 0.1) // launched by the pad itself
+                    riders[j] = 0;
+            }
+        }
+        for (uint32_t j = 0; j < 4 && leader >= 0 && confirmed; j++)
+            if (riders[j] != 0 && riders[j] == c[j])
+            {
+                p[j] = { p[leader].x + offset[j].x, p[leader].y, p[leader].z + offset[j].z };
+                g_memory.Write<uint32_t>(c[j] + ActorPosition, std::bit_cast<uint32_t>(p[j].x));
+                g_memory.Write<uint32_t>(c[j] + ActorPosition + 4, std::bit_cast<uint32_t>(p[j].y));
+                g_memory.Write<uint32_t>(c[j] + ActorPosition + 8, std::bit_cast<uint32_t>(p[j].z));
+                static std::once_flag logged;
+                std::call_once(logged, [] { fprintf(stderr, "[players] a bounce pad takes every player on it\n"); });
+            }
+        for (uint32_t k = 0; k < 4; k++)
+        {
+            last[k] = p[k];
+            known[k] = c[k];
+        }
+    }
+
     void Step()
     {
+        SwitchStep();
         trapteam::PortalCaption();
         MarkerPlaces();
         const uint32_t iface = g_interface.Get();
@@ -209,12 +400,20 @@ namespace
             }
         NoteEntries(iface);
         const uint32_t first = Character(Record(iface, 0));
+        static trapteam::Settle settle;
+        static std::chrono::steady_clock::time_point lastStep;
+        const auto stepAt = std::chrono::steady_clock::now();
+        const double dt = std::chrono::duration<double>(stepAt - lastStep).count();
+        lastStep = stepAt;
+        const bool settled = first != 0 && trapteam::Settled(settle, first, At(first), dt < 0.5 ? dt : 0);
+        FollowStep(iface, settled, dt < 0.5 ? dt : 0);
         for (int extra = 0; extra < 2; extra++)
             if (const uint32_t record = Record(iface, 2 + extra); record != 0)
             {
                 PlacePanel(record, extra);
-                Hold(extra, Character(record), first);
+                Hold(extra, Character(record), first, settled);
             }
+        RideStep(iface, dt < 0.5 ? dt : 0);
     }
 
     // 'check value' ops on a HUD macro's player number ('player.player', 'input player.player'): the path is the macro's
@@ -269,12 +468,20 @@ PPC_FUNC(GAME_HOOK(Players_ListResize))
     fprintf(stderr, "[players] %u player records (Players 3 and 4 on)\n", records);
 }
 
+namespace
+{
+    void ShareReportButtons(uint32_t user, uint32_t state, bool read);
+}
+
 PPC_FUNC_IMPL(GAME_IMP(Players_PadRead));
 PPC_FUNC(GAME_HOOK(Players_PadRead))
 {
     if (trapteam::FourPlayers())
         Step();
+    const uint32_t user = ctx.r3.u32, state = ctx.r4.u32;
     GAME_IMP(Players_PadRead)(ctx, base);
+    if (trapteam::FourPlayers())
+        ShareReportButtons(user, state, ctx.r3.u32 == 0);
 }
 
 namespace
@@ -372,9 +579,205 @@ namespace
     }
 }
 
+namespace
+{
+    constexpr uint32_t PlacementVtable = 0x82109610, PlacementObject = 0x1C;
+
+    // A Trap Master's power switch at a villain fight turns on or off the power of the characters behind these two
+    // placements only; the power code that ran it then checks its own 'master switch' (trapteam::NextSwitchForExtras).
+    trapteam::script::Global g_minionPlacement[2] = { trapteam::script::Global("Minion - Player 1", PlacementVtable),
+        trapteam::script::Global("Minion - Player 2", PlacementVtable) };
+    struct
+    {
+        uint32_t op = 0; // the switch running, until its caller's check
+        uint32_t placement[2] = {}, was[2] = {}; // the placements given Players 3 and 4's characters, and theirs before
+    } g_switch;
+    uint32_t g_extraSwitches[16]; // the switch uses whose next run is for Players 3 and 4
+
+    // A 'use macro' putting a player back on firm ground: its warp is not one Players 3 and 4 follow.
+    bool BadGroundWarp(uint32_t op)
+    {
+        static uint32_t seen[256], is[256];
+        const uint32_t slot = (op >> 2) & 255;
+        if (seen[slot] != op)
+        {
+            const uint32_t path = W(op + 0x1C), macro = W(W(path + ListItems));
+            seen[slot] = op;
+            const std::string_view name = W(path + ListCount) == 1 ? NameOf(macro) : std::string_view();
+            is[slot] =
+                name.find("Bad Ground") != std::string_view::npos || name.find("Bad Surface") != std::string_view::npos;
+        }
+        return is[slot] != 0;
+    }
+
+    // A 'use macro' of 'Movement - Set Velocity' (a bounce pad's launch).
+    bool SetsVelocity(uint32_t op)
+    {
+        static uint32_t seen[256], is[256];
+        const uint32_t slot = (op >> 2) & 255;
+        if (seen[slot] != op)
+        {
+            const uint32_t path = W(op + 0x1C), macro = W(W(path + ListItems));
+            seen[slot] = op;
+            is[slot] = W(path + ListCount) == 1 && NameOf(macro) == "Movement - Set Velocity";
+        }
+        return is[slot] != 0;
+    }
+
+    // A hat's or a soul gem's report opens with 'UI - Theatrical Report - <what> - Create'; once its confirmation page
+    // is answered the camera fades out.
+    std::chrono::steady_clock::time_point g_reportUntil;
+    void ReportStep(uint32_t op)
+    {
+        static uint32_t seen[256], is[256];
+        const uint32_t slot = (op >> 2) & 255;
+        if (seen[slot] != op)
+        {
+            const uint32_t path = W(op + 0x1C), macro = W(W(path + ListItems));
+            seen[slot] = op;
+            const std::string_view name = W(path + ListCount) == 1 ? NameOf(macro) : std::string_view();
+            constexpr std::string_view report = "UI - Theatrical Report - ", create = " - Create";
+            is[slot] = name.size() > report.size() && name.substr(0, report.size()) == report &&
+                               name.substr(name.size() - create.size()) == create
+                           ? 1
+                       : name == "Camera - Layer - Fade Out" ? 2
+                                                             : 0;
+        }
+        const auto now = std::chrono::steady_clock::now();
+        if (is[slot] == 1)
+            g_reportUntil = now + std::chrono::seconds(60);
+        else if (is[slot] == 2 && now < g_reportUntil)
+        {
+            g_reportUntil = now;
+        }
+    }
+
+    // A report's buttons (trapteam::ReportButtons): sub_82591450's state is XINPUT_STATE (packet, then the buttons).
+    void ShareReportButtons(uint32_t user, uint32_t state, bool read)
+    {
+        static uint16_t buttons[4];
+        static uint32_t packets[4];
+        if (user >= 4 || state == 0)
+            return;
+        buttons[user] = read ? g_memory.Read<uint16_t>(state + 4) : 0;
+        packets[user] = read ? g_memory.Read<uint32_t>(state) : 0;
+        if (user != 0 || !read || std::chrono::steady_clock::now() >= g_reportUntil)
+            return;
+        const uint16_t shared = trapteam::ReportButtons(buttons[0], buttons[1] | buttons[2] | buttons[3]);
+        if (shared == buttons[0])
+            return;
+        g_memory.Write<uint16_t>(state + 4, shared);
+        g_memory.Write<uint32_t>(state, packets[0] + packets[1] + packets[2] + packets[3]);
+        static std::once_flag logged;
+        std::call_once(logged, [] { fprintf(stderr, "[players] any player answers a hat's or soul gem's report\n"); });
+    }
+
+    bool PowerSwitch(uint32_t op)
+    {
+        static uint32_t seen[256], is[256];
+        const uint32_t slot = (op >> 2) & 255;
+        if (seen[slot] != op)
+        {
+            const uint32_t path = W(op + 0x1C), macro = W(W(path + ListItems));
+            seen[slot] = op;
+            is[slot] = W(path + ListCount) == 1 && W(macro) == MacroVtable &&
+                       NameOf(macro) == "Minion - Guardian Crystal Power - Switch";
+        }
+        return is[slot] != 0;
+    }
+
+    // 'check value [guardian crystal powerup data ref.master switch]'.
+    bool MasterSwitchCheck(uint32_t op)
+    {
+        static uint32_t seen[256], is[256];
+        const uint32_t slot = (op >> 2) & 255;
+        if (seen[slot] != op)
+        {
+            const uint32_t path = W(op + 0x1C), items = W(path + ListItems);
+            const uint32_t data = W(items), member = W(items + 4);
+            seen[slot] = op;
+            is[slot] = W(path) == PathVtable && W(path + ListCount) == 2 && W(data) == VariableVtable &&
+                       NameAt(data, VariableName) == "guardian crystal powerup data ref" &&
+                       W(member) == VariableVtable && NameAt(member, VariableName) == "master switch";
+        }
+        return is[slot] != 0;
+    }
+
+    bool ForExtras(uint32_t op) { return std::ranges::find(g_extraSwitches, op) != std::end(g_extraSwitches); }
+    void SetForExtras(uint32_t op, bool extras)
+    {
+        uint32_t* at = std::ranges::find(g_extraSwitches, extras ? 0u : op);
+        if (at != std::end(g_extraSwitches))
+            *at = extras ? op : 0;
+    }
+
+    // Player `index`'s character while that player plays, else 0.
+    uint32_t PlayingCharacter(uint32_t iface, uint32_t index)
+    {
+        const uint32_t record = Record(iface, index);
+        for (uint32_t i = 0; record != 0 && i < 4; i++)
+            if (Item(Member(iface, "players playing"), i) == record)
+                return Character(record);
+        return 0;
+    }
+
+    void SwitchRestore()
+    {
+        for (uint32_t k = 0; k < 2; k++)
+            if (const uint32_t placement = std::exchange(g_switch.placement[k], 0); placement != 0)
+                g_memory.Write<uint32_t>(placement + PlacementObject, g_switch.was[k]);
+    }
+
+    // Each frame: the placements back if a switch's check never came, and their search started before a fight.
+    void SwitchStep()
+    {
+        SwitchRestore();
+        for (trapteam::script::Global& placement : g_minionPlacement)
+            placement.Get();
+    }
+
+    void SwitchStart(uint32_t op)
+    {
+        SwitchRestore();
+        g_switch.op = op;
+        const uint32_t iface = g_interface.Get();
+        const trapteam::SwitchCharacters to =
+            trapteam::ExtraSwitchCharacters(PlayingCharacter(iface, 2), PlayingCharacter(iface, 3));
+        const uint32_t placement[2] = { g_minionPlacement[0].Get(), g_minionPlacement[1].Get() };
+        if (!ForExtras(op) || to.first == 0 || placement[0] == 0 || placement[1] == 0)
+            return;
+        for (uint32_t k = 0; k < 2; k++)
+        {
+            g_switch.placement[k] = placement[k];
+            g_switch.was[k] = W(placement[k] + PlacementObject);
+            g_memory.Write<uint32_t>(placement[k] + PlacementObject, k == 0 ? to.first : to.second);
+        }
+        static std::once_flag logged;
+        std::call_once(logged, [] { fprintf(stderr, "[players] a Trap Master's power reaches Players 3 and 4\n"); });
+    }
+
+    void SwitchChecked(bool passed)
+    {
+        const uint32_t op = std::exchange(g_switch.op, 0);
+        SetForExtras(op, trapteam::NextSwitchForExtras(ForExtras(op), passed));
+    }
+}
+
 PPC_FUNC_IMPL(GAME_IMP(Players_CheckValue));
 PPC_FUNC(GAME_HOOK(Players_CheckValue))
 {
+    struct SwitchCheck // after the switch's body: its placements back, then the check's result
+    {
+        bool is;
+        uint32_t pc;
+        ~SwitchCheck()
+        {
+            if (is)
+                SwitchChecked(W(ScriptPc) == pc);
+        }
+    } switchCheck{ g_switch.op != 0 && MasterSwitchCheck(ctx.r3.u32), W(ScriptPc) };
+    if (switchCheck.is)
+        SwitchRestore();
     if (g_joinCheck == 2 && trapteam::FourPlayers())
         if (const uint32_t count = PlayingCountCheck(ctx.r3.u32); count != 0)
         {
@@ -498,9 +901,17 @@ namespace
             const uint32_t record = Record(iface, k);
             if (record == 0 || (Target(data) != record && data != record))
                 continue;
-            const double since =
-                std::chrono::duration<double>(std::chrono::steady_clock::now() - g_enteredAt[k]).count();
+            const auto now = std::chrono::steady_clock::now();
+            const double since = std::chrono::duration<double>(now - g_enteredAt[k]).count();
             const bool drop = Character(record) == g_entered[k] && trapteam::WarpHeld(since);
+            const bool badGround = now - g_badGroundAt < std::chrono::milliseconds(200);
+            if (k >= 2)
+                g_follow.own[k - 2] = true;
+            else if (k == 0 && !drop && !badGround)
+            {
+                const uint32_t c = Character(record);
+                g_follow = { true, { false, false }, now, c != 0 ? At(c) : trapteam::Spot{}, c };
+            }
             if (drop)
             {
                 static std::once_flag logged;
@@ -601,7 +1012,14 @@ PPC_FUNC(GAME_HOOK(Players_UseMacro))
     if (trapteam::FourPlayers())
     {
         JoinStep(ctx.r3.u32);
+        if (BadGroundWarp(ctx.r3.u32))
+            g_badGroundAt = std::chrono::steady_clock::now();
+        if (SetsVelocity(ctx.r3.u32))
+            g_launchAt = std::chrono::steady_clock::now();
+        ReportStep(ctx.r3.u32);
         PruneWarps(ctx.r3.u32);
+        if (PowerSwitch(ctx.r3.u32))
+            SwitchStart(ctx.r3.u32);
     }
     GAME_IMP(Players_UseMacro)(ctx, base);
 }
@@ -700,7 +1118,6 @@ namespace
     // it sets the placement 'Actor Scratch G1' to one, then 'controller ref' to 'controller 1' if that is Player 1's
     // character, else to 'controller 2', and reads the button there. The set of 'controller ref' to 'controller 2' right
     // after a set of 'Actor Scratch G1' is that choice.
-    constexpr uint32_t PlacementVtable = 0x82109610, PlacementObject = 0x1C;
     enum class RefSet : uint8_t
     {
         Other,
