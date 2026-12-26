@@ -106,7 +106,7 @@ on the rail ([gamemenu.md](gamemenu.md)); LB / RB stay the seats here.
   the type or a swapper's movement (`Badges`). Edit's left panel shows the same.
 - **One card** (2026-11-20; launcher issue 189): the picture in the middle, the name below it, the level line below the
   name, after the figure's type as text (`Giant · Level 15`; `Trap Master`, `SuperCharger`, `Sensei`, `Mini`,
-  `Swapper`), under it the figure's gold (`1200 gold`, launcher issue 875, `collection::GoldText`: a readable Skylander's,
+  `Swapper`), under it the figure's gold (`1,200 gold`, `1 200 or` in French, launcher issue 875, `collection::GoldText`, every gold amount through `collection::Thousands`: a readable Skylander's,
   mini's or made crystal's, any game; a swapper's is its top's; the shelf's rows are 166 high for it); on the name's line (launcher issue 577), left of the name the element's icon from a disc (a disc in its
   colour until one is read; a swapper whose halves differ cuts it from top right to bottom left, the top's element
   above, the bottom's below, `split_icon.h`) and right of it the icon of the type that differs between figures of one
@@ -115,10 +115,10 @@ on the rail ([gamemenu.md](gamemenu.md)); LB / RB stay the seats here.
   with "..." to the room the icons leave; with no type icon the element's icon and the name are centred together
   (`toybox::name_row`, `ArkeyanToyboxNameRowTest`). Top right the
   badges: the seat tag or padlock, then the favourite star. No variant badge: the variant is in the name. Round the
-  round portrait (cards, seats, the wheel; `CardPortrait`) a ring in the colour of the figure's base, by the game it came
+  round portrait (cards, seats, the wheel; `CardPortrait`) a ring, under a cut-out figure so what reaches the edge (Spyro's horns) stays over it, over a picture that fills the edge (`collection::FillsEdge`; Trap Team's and Swap Force's square portraits are cut round first, `collection::RoundTile`), in the colour of the game the toy came
   with (launcher issue 878, `Catalogue::BaseColor` from `Catalogue::Origin`): Spyro's Adventure green, Giants orange, Swap
-  Force blue, Trap Team red, SuperChargers engine grey, Imaginators gold; Skylanders, minis and sidekicks only (items,
-  traps, vehicles and crystals stand on no base), a swapper's top's; none on a swapper's two-half picture. The Add
+  Force blue, Trap Team red, SuperChargers engine grey, Imaginators gold; on every toy (items, traps, vehicles, crystals,
+  adventure pieces too), a swapper's top's; none on a swapper's two-half picture. The Add
   screen keeps its small cards, the same corners in a row: the two icons in a column on the left, then the picture,
   the name and the type then "owned" (`Trap Master · owned ×2`, `Swapper · not owned`), the versions' count on the
   right. The icons: [game_art.md](game_art.md) (`icons`).

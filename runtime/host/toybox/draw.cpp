@@ -617,12 +617,13 @@ namespace toybox
                     *toy, shown, villain, collection::PortraitPath(ToyboxGameId(), *toy, shown));
                 if (!image.Empty())
                 {
-                    image = collection::Resize(image, 128, 128);
+                    image = collection::RoundTile(collection::Resize(image, 128, 128));
                     collection::AddBadge(image, kind);
                 }
             }
             if (image.Empty())
-                image = collection::Portrait(ToyboxGameId(), toy, kind, 128, variant);
+                // Trap Team's and Swap Force's square tiles cut to a disc, so the base's ring shows round them.
+                image = collection::RoundTile(collection::Portrait(ToyboxGameId(), toy, kind, 128, variant));
             return g_icons.emplace(key, std::move(image)).first->second;
         }
 
@@ -641,20 +642,33 @@ namespace toybox
             return initials;
         }
 
-        // The round picture: the element colour, the disc's picture (or the drawn icon) over it, bilinear.
+        // The round picture: the element colour, the disc's picture (or the drawn icon) over it, bilinear. A `ring`
+        // colour edges the disc under a cut-out figure, so what reaches the edge (Spyro's horns) stays over it; over a
+        // picture that fills the edge (collection::FillsEdge), which would hide it.
         void Portrait(const Toy* toy, VariantKind kind, ImVec2 center, int diameter, bool grey = false,
-            uint16_t variant = 0, uint16_t villain = 0, const std::string& picture = {})
+            uint16_t variant = 0, uint16_t villain = 0, const std::string& picture = {}, uint32_t ring = 0)
         {
-            char key[80];
-            snprintf(key, sizeof(key), "portrait %u %u %d %d %d %u", toy != nullptr ? toy->type : 0xFFFF,
-                unsigned(variant), int(kind), diameter, grey ? 1 : 0, unsigned(villain));
+            char key[96];
+            snprintf(key, sizeof(key), "portrait %u %u %d %d %d %u %x", toy != nullptr ? toy->type : 0xFFFF,
+                unsigned(variant), int(kind), diameter, grey ? 1 : 0, unsigned(villain), unsigned(ring));
             const collection::Image& image = IconOf(toy, kind, variant, villain, picture);
+            int over = -1; // the ring over the picture: decided once, on the first baked pixel
             Blit(Bake(picture.empty() ? std::string(key) : key + (" " + picture), diameter,
                      [&](float dx, float dy) {
                          float radius = diameter / 2.0f;
                          ImVec4 color = Color(ColourOf(toy));
                          if (dx * dx + (dy + diameter * 0.07f) * (dy + diameter * 0.07f) > radius * radius)
                              color = ImVec4(color.x * 0.75f, color.y * 0.75f, color.z * 0.75f, 1);
+                         auto edgeRing = [&] {
+                             const ImVec4 edge = Color(ring);
+                             const float t = Coverage(std::sqrt(dx * dx + dy * dy), radius - 3);
+                             color = ImVec4(color.x + (edge.x - color.x) * t, color.y + (edge.y - color.y) * t,
+                                 color.z + (edge.z - color.z) * t, 1);
+                         };
+                         if (over < 0)
+                             over = ring != 0 && collection::FillsEdge(image) ? 1 : 0;
+                         if (ring != 0 && over == 0)
+                             edgeRing();
                          if (!image.Empty())
                          {
                              float u =
@@ -676,6 +690,8 @@ namespace toybox
                              color.y = color.y * (1 - alpha) + texel[1] * alpha;
                              color.z = color.z * (1 - alpha) + texel[2] * alpha;
                          }
+                         if (over == 1)
+                             edgeRing();
                          if (grey)
                          {
                              float l = (color.x + color.y + color.z) / 3 * 0.6f;
@@ -689,11 +705,11 @@ namespace toybox
                 TextCentered(g_display, diameter * 0.37f, center, 0xFFFFFF, Initials(toy->name));
         }
 
-        void FigurePortrait(const Figure& f, ImVec2 center, int diameter, bool grey = false)
+        void FigurePortrait(const Figure& f, ImVec2 center, int diameter, bool grey = false, uint32_t ring = 0)
         {
             const bool trap = f.toy != nullptr && f.toy->category == Category::Trap;
             Portrait(f.toy, f.Kind(), center, diameter, grey, f.variant, trap ? f.stats.villain : 0,
-                collection::CreationPicturePath(f));
+                collection::CreationPicturePath(f), ring);
         }
 
         // A swapper's bottom half, small at the lower right of its top's picture (one card, two halves).
@@ -890,10 +906,9 @@ namespace toybox
         {
             if (CardStack(model, f, center, diameter + 14, grey))
                 return;
-            FigurePortrait(f, center, diameter, grey);
             // The colour of the figure's base (its game's) round it: none for a toy that stands on no base.
-            if (const uint32_t base = f.toy != nullptr ? Catalogue::Get().BaseColor(*f.toy, f.variant) : 0; base != 0)
-                g_draw->AddCircle(center, diameter / 2.0f - 1.5f, Rgb(base, grey ? 110 : 255), 48, 3);
+            FigurePortrait(
+                f, center, diameter, grey, f.toy != nullptr ? Catalogue::Get().BaseColor(*f.toy, f.variant) : 0);
             BottomBadge(model, f, center, diameter, grey);
         }
 
@@ -2757,7 +2772,7 @@ namespace toybox
                 // "Level 10 (15)": the game's cap, and the figure's own level when a later game took it higher.
                 int cap = model.LevelCap(), level = std::min(f.level, cap);
                 Text(g_black, 20, ImVec2(x, y), Look::Text, LevelText(f, model.game, French()));
-                std::string gold = std::to_string(f.stats.gold) + L(" gold", " or");
+                std::string gold = collection::Thousands(f.stats.gold, French()) + L(" gold", " or");
                 Text(g_black, 20, ImVec2(x + w - Measure(g_black, 20, gold).x, y), Look::GoldText, gold);
                 y += 32;
                 if (f.toy != nullptr && f.toy->category == Category::CreationCrystal)
@@ -3218,7 +3233,7 @@ namespace toybox
                     detail = (French() ? "Niv " : "Lv ") +
                              std::to_string(figures::LevelForExperience(
                                  figures::ExperienceFor(st, model.LevelCap()), model.LevelCap())) +
-                             " · " + std::to_string(st.gold) + L(" gold", " or");
+                             " · " + collection::Thousands(st.gold, French()) + L(" gold", " or");
                 else
                     detail = L("never played", "jamais jouée");
                 ImVec2 a(min.x + 20, y), b(max.x - 20, y + 44);
@@ -3373,7 +3388,7 @@ namespace toybox
                 if (item.row == Row::BottomUpgrade)
                     value = L("Bottom · ", "Bas · ") + value;
                 if (upgrade.price > 0)
-                    value += " · " + std::to_string(upgrade.price) + L(" gold", " or");
+                    value += " · " + collection::Thousands(upgrade.price, French()) + L(" gold", " or");
                 return value;
             }
             default: return {};
@@ -3396,7 +3411,8 @@ namespace toybox
             }
             else
                 Box(box, boxEnd, Look::Field, greyed ? Look::CardBorder : Look::Control, 5, 2);
-            const std::string price = gold > 0 ? std::to_string(gold) + L(" gold", " or") : std::string();
+            const std::string price =
+                gold > 0 ? collection::Thousands(gold, French()) + L(" gold", " or") : std::string();
             const float priceW = price.empty() ? 0 : Measure(g_bold, 13, price).x;
             if (!price.empty())
                 TextMiddle(g_bold, 13, b.x - 12 - priceW, nameY, bought ? Look::GoldText : Look::TextDim, price);

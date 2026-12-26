@@ -595,8 +595,10 @@ namespace
               LevelText(figure, "trapteam", true) == "Maître du Piège · Niveau 20");
         // The gold line under it: a Skylander's, a new one's none, a trap's none.
         stats.gold = 1200;
-        CHECK(WriteStats(master, stats) && Read(master, figure) && GoldText(figure) == "1200 gold" &&
-              GoldText(figure, true) == "1200 or");
+        CHECK(WriteStats(master, stats) && Read(master, figure) && GoldText(figure) == "1,200 gold" &&
+              GoldText(figure, true) == "1 200 or");
+        CHECK(Thousands(0) == "0" && Thousands(999) == "999" && Thousands(65000) == "65,000" &&
+              Thousands(1234567) == "1,234,567" && Thousands(-1234) == "-1,234" && Thousands(1234, true) == "1 234");
         CHECK(Read(mini, figure) && GoldText(figure).empty() && Read(trap, figure) && GoldText(figure).empty());
         // A Giant at level 15 gets its title; a core figure stays plain.
         std::string giant = Create(102);
@@ -620,7 +622,7 @@ namespace
             CHECK(Delete(path));
     }
 
-    // The ring round a figure's picture: its base's colour, by the game it came with (Origin); none for an item or a trap.
+    // The ring round a toy's picture: its game of origin's colour (Origin), whatever the toy.
     void TestBaseColor()
     {
         using namespace collection;
@@ -645,7 +647,9 @@ namespace
         CHECK(catalogue.BaseColor(*spyro, 0x1801) == 0xF08A24); // a Series 2 repose came with Giants
         CHECK(catalogue.BaseColor(*top, 0) == 0x2F8FE8 && catalogue.BaseColor(*mini, 0) == 0xE0383E);
         CHECK(catalogue.BaseColor(*driver, 0) == 0x9AA3AE && catalogue.BaseColor(*sensei, 0) == 0xE8B923);
-        CHECK(catalogue.BaseColor(*item, 0) == 0 && catalogue.BaseColor(*trap, 0) == 0);
+        CHECK(catalogue.BaseColor(*item, 0) == 0x3DBE5A && catalogue.BaseColor(*trap, 0) == 0xE0383E);
+        for (const Toy& toy : catalogue.Toys())
+            CHECK(catalogue.BaseColor(toy, 0) != 0); // vehicles, crystals, adventure pieces, trophies too
     }
 
     // Every game's seats sit where the launcher puts them and an online session reads them: two slots for a player

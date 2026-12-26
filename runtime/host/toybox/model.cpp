@@ -1563,7 +1563,7 @@ namespace toybox
             std::string line = collection::LevelText(f, game, French());
             auto append = [&](const std::string& part) { line += (line.empty() ? "" : " · ") + part; };
             if (collection::HasProgress(f) && f.state == figures::AreaState::Valid)
-                append(std::to_string(f.stats.gold) + L(" gold", " or"));
+                append(collection::Thousands(f.stats.gold, French()) + L(" gold", " or"));
             if ((differs & realcopy::Upgrades) != 0)
                 append(std::to_string(realcopy::UpgradeCount(f.stats)) + L(" upgrades", " améliorations") +
                        (sameCount ? L(" (not the same)", " (pas les mêmes)") : ""));
