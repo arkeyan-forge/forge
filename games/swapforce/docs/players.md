@@ -42,13 +42,13 @@ only, or tested with a call made by hand.
 - Players 3 and 4 stand upright and turn as they walk, swappers and two players' crossed halves too (Jade Fire Bomb and
   Stink Kraken) [V] (2026-12-23: their rotation stays level in `brn1` and the tutorial).
 - Players 3 and 4 arrive behind Player 1 on its floor, the tutorial ship's moving deck too [V].
-- A tether holds the four together without pulling anyone along: a player walking 450 units away across from Player 3
-  or 4 (or Player 3 or 4 from anyone) stops there [V] (2026-12-25: Player 1 stopped 450 from Player 3). Players 1 and 2
-  keep the game's own tether between them. Player 3 or 4 is put back by the nearest player only when lost (past 750
+- A tether holds the four together without pulling anyone along: a player walking 900 units away across from Player 3
+  or 4 (or Player 3 or 4 from anyone) stops there [?] (2026-12-26: widened from 450 [V], not measured again). Players 1 and 2
+  keep the game's own tether between them. Player 3 or 4 is put back by the nearest player only when lost (past 1300
   across or 1000 up or down from everyone: a fall, a lift that took the others; a flying Player 1 hovers some 400 up)
   [V], or when their controller sat idle 5 s while holding someone back [V] (2026-12-25: idle Player 3 brought to
   Player 1 after 5 s). The game's own co-op tether also puts a far-off Player 3 back by Player 1 [V]. A move the game
-  makes (a scene, a warp, a respawn) is never held, and Player 3 or 4 it leaves past 450 from Players 1 and 2 follows
+  makes (a scene, a warp, a respawn) is never held, and Player 3 or 4 it leaves past 900 from Players 1 and 2 follows
   [V] (2026-12-25: Players 1 and 2 moved 500 along the tutorial ship's deck by a test hook, Player 3 put by Player 1;
   no scene reached by script). A jump is held as a walk [V] (2026-12-25: Player 1 jumping while walking off stopped
   at 461); a hero carried well above a jump (a launch pad) is left alone until it lands [?] (no pad reached). The
@@ -58,13 +58,23 @@ only, or tested with a call made by hand.
 - The Toy Box gives Players 3 and 4 their seats (the adapter's `LocalPlayers`: 4).
 - A ring at each player's feet while Player 3 or 4 plays: Player 3's green, Player 4's yellow, beside Player 1's blue
   and Player 2's red [V] (2026-12-24, four Trigger Happy), with the numbers 3 and 4 [V] (2026-12-25: the 4 read on
-  screen; the 3 checked on the ring's model taken from a run, too small to read in a screenshot).
+  screen; the 3 checked on the ring's model taken from a run, too small to read in a screenshot). A ring goes to the
+  nearest of the four heroes across, so it stays its player's under a jump or a fast walk [?] (2026-12-26: the four
+  rings right in a run; the doubled 1 and 2 the owner saw were not reproduced).
+- Players 3 and 4 wear their figure's hat in the level, as Players 1 and 2 [V] (2026-12-26: the Springtime hat
+  for Players 3 and 4, and Player 2 without one keeps none); the Skylander screen's Hats page is theirs [V].
+- The Skylander screen's Upgrades page of Player 3 or 4 shows their own Skylander's, a swapper's two halves too [V]
+  (2026-12-26: Stink Shift's Skunk-Fu Stars and Ethereal Shift for Player 3 beside Player 1's Blast Jet).
+- A Swap Zone opened by Player 3 or 4 starts its challenge [V] (2026-12-26: Player 3's Blast Jet at `brn1`'s Rocket
+  zone, where it stopped the game before). Players 1 and 2 are not held during it as the other player is in two-player
+  play (see "Not done").
 - Players 3 and 4 jump and land as Players 1 and 2 do [V] (2026-12-24: Player 3 rises and lands with Player 1, no put
   back after the jump).
 - Four swappers and a fifth figure no longer run out of memory [V] (2026-12-24: a swap of Player 1's figure, then the
   tutorial's second part and the Turbo Zones loaded).
 - Objects the game gives players only: the tutorial's cannon takes Player 3's presses (RT) with Player 1 400 away [V];
-  a chest mashed by Player 3 or 4 [?] and an elemental gate [?] were not reached by script.
+  a crank turned or a chest mashed by Player 3 or 4 [?] (`brn1`'s cranks start for Player 3 by script, their turn
+  could not be told from a screenshot, Player 2's neither) and an elemental gate [?] were not reached.
 
 ## How it works
 The game knows two players: its player system (`0x83209B18`) keeps two hero handles (+0x94, +0x98), and most per-player
@@ -139,8 +149,8 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   0x40 of its +1124 asks: the flag is set while Player 3 or 4 plays. A hero's ring (`sub_82992D20`) is Player 2's
   (Player2RingEffect) for player 1 and Player 1's for anyone else: Player 4's is made as player 1's. A ring is a model,
   its number part of the shape, coloured by a 16x16 picture of one colour (light blue, Player 2's dark red), drawn with
-  its place in vertex shader constant 4. The renderer gives the draws within 20 of Players 3 and 4's places a copy of
-  that picture in green or yellow (`sfplayers::RepaintRing`, `d3d/place_swap.h`, made from the picture in memory).
+  its place in vertex shader constant 4. The renderer gives the draws whose nearest hero across (within 60; up, z, left
+  out) is Player 3 or 4 a copy of that picture in green or yellow (`sfplayers::RepaintRing`, `d3d/place_swap.h`, made from the picture in memory).
   The number is a block about 4 above the flat band (model y up; it reads with x to its right, z down it), inside a
   second outline model that lies lower; the renderer gives the ring model drawn at Player 3's or 4's place a reshaped
   copy, written once to guest memory of its own (`sfplayers::ReshapeRing`): the old number's triangles out, a 3 or 4
@@ -177,14 +187,24 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   across, 1000 up or down) [V] (2026-12-23: Player 3 walked off to the left stays on screen, off it without; on the
   tutorial ship the view is the two-player one). Counted at the origin after a spawn, or in the ship's hold, they
   swung the camera away and down.
+- **Hats.** The game keeps a pending hat (`sub_829A3630`, at the hats' +36 + 4 * player) and a hat record (+8, 12
+  bytes each) for players 0 and 1; its step (`sub_829C22E0`) puts a pending hat on (`sub_829BD580`, which refuses 2 and
+  up). Players 3 and 4's pending hats are kept here and put on by that function as player 0 or 1 (`t_hudFor`), in a
+  hats object of their own, their hat heap an id of their own (`sub_8298D6A0`); the per-player stat calls made
+  meanwhile (`sub_8299DB48`, `sub_829A2A48`, stat 10) go to their player, and the counter block it stamps (+336) is put
+  back.
+- **Required figures.** A Swap Zone's challenge keeps both players' figures required (`sub_829AA220` with players 0
+  and 1, let go by `sub_829A3C18`): records at the portal screen's +268, 20 bytes apart, for two players. Player 3 or 4
+  opening one asks for itself and -1: theirs goes in the record of player 0 or 1 (P3: 0, P4: 1) with their own figure;
+  -1, which the game itself would read through nothing, is left out.
 - **Tether.** The camera does not zoom out for Players 3 and 4, so the four are held together (`sfplayers::HeldBy`):
-  each step, a hero whose own move took it past 450 across from another (a pair with Player 3 or 4) goes back to its
+  each step, a hero whose own move took it past 900 across from another (a pair with Player 3 or 4) goes back to its
   last place; a hero that only moved closer is left. Not for 2 s after a spawn (the hero is still at the origin) nor
   while the game holds any hero (+0x478 above 0: cutscenes, some flying states), nor while a menu is open
   (`juicemenu::MenuOpen`) and a second after. The step runs 30 times a second; a walk covers at most some 15 units a
   step, a jump rises some 135 at up to 800 a second. A step over 60 across at over 1500 a second is the game's move
   (`sfplayers::Warped`): that hero is neither held nor holding, and Player 3 or 4 it took more than 60 farther away,
-  past 450 from Players 1 and 2, is put by it (`FollowWarp`). A hero more than 250 above where it last moved slowly
+  past 900 from Players 1 and 2, is put by it (`FollowWarp`). A hero more than 250 above where it last moved slowly
   up or down flies (`Flying`: a launch pad, not a jump) until it stays level 0.25 s (4 s at most): it is neither held
   nor holding, and no one is put back as lost meanwhile.
 
@@ -192,7 +212,14 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
 - **The camera** aims at all four but does not zoom out for Players 3 and 4; the tether keeps them close.
 - **The link line** joins Players 1 and 2 only.
 - **Elemental gates** were not reached by script: the interaction checks they go through take Players 3 and 4 (the
-  tutorial's cannon), but no gate was tried.
+  tutorial's cannon, `brn1`'s Rocket Swap Zone), but no elemental gate was found in `brn1`'s first part.
+- **Cranks and mashed chests**: Player 3's press starts `brn1`'s cranks and both its hero's held buttons and stick
+  reach the game during them, as Player 2's; whether the crank turns for either could not be told by script, and the
+  owner sees Players 3 and 4 start but not turn or mash [?]. What reads the turn was not found.
+- **Swap Zone by Player 3 or 4**: the challenge's script names the other player from a pair (-1 for Player 3 or 4), so
+  Players 1 and 2 are not set aside as the other player is; a run saw Player 1's Skylander out of health and Player 2
+  asked for a figure while Player 3's challenge ran [?].
+- **Sounds of Players 3 and 4's swappers** (Stink Shift's, the owner) do not play right; not looked at.
 - **The arrival scene** of Player 3's or 4's portal screen plays on Player 2's hero (held 150 up, then dropped); theirs
   just appears behind Player 1.
 - Not checked: a Skylander knocked out by an enemy (only by hand), the first level past the tutorial's start, carried

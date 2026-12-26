@@ -34,6 +34,10 @@ namespace sfplayers
     // same size under ids the game leaves to its default heap.
     constexpr uint32_t PlayerTwoHeroHeap = 0x43;
     constexpr uint32_t HeroHeaps[2] = { 0x2C, 0x2D };
+    // Their hats: the game keeps a hat heap and a hat record for each of two players (MP_HERO_HAT_0 and _1, 0x4A 0x4B);
+    // Players 3 and 4's hats load under ids the game makes no heap for (its lookup still places them [?]), with records
+    // of their own.
+    constexpr uint32_t HatHeaps[2] = { 0x2A, 0x2B };
     // Players 3 and 4's character sounds go to MP_SOUND (heap 0x33, 3.5 MB; Players 1 and 2 have sound heaps of their
     // own): three swappers and a figure ran it out. With four players it gets this much more, and so does the pool it
     // comes from (the console's system reserve is free here).
@@ -118,8 +122,10 @@ namespace sfplayers
     // across from another; Player 3 or 4 left farther from every other player across or up or down (a fall, a lift that
     // took the others; a flying Player 1 hovers some 400 above the ground) is put back by the nearest, and so is one
     // whose controller was left idle HoldFor seconds while holding another back.
-    constexpr float LeashStop = 450, LeashWarp = 750, LeashWarpHeight = 1000, LeashLanding = 40, LandingRise = 20;
+    constexpr float LeashStop = 900, LeashWarp = 1300, LeashWarpHeight = 1000, LeashLanding = 40, LandingRise = 20;
     constexpr double HoldFor = 5;
+    // A menu stays the player's who opened it until none has been open this long.
+    constexpr double MenuGap = 0.5;
     // A Skylander out of health lies down this long before its player is asked for another figure.
     constexpr double DownFor = 3;
     // A hero just spawned stands at the world's origin until the game places it: no leash that long.
@@ -248,9 +254,10 @@ namespace sfplayers
 
     // Rings: Players 3 and 4 get Players 1 and 2's (light blue and red, each a small picture of one colour, the number
     // is part of the ring's shape), and the renderer gives the draws at their feet that picture repainted green and
-    // yellow (d3d/place_swap.h), as bright as the colour it replaces. RGBA8, R in the low byte.
+    // yellow (d3d/place_swap.h), as bright as the colour it replaces. RGBA8, R in the low byte. A ring goes to the
+    // nearest of the four heroes across (it may stay on the floor under a jump, and its place lags a fast hero's).
     constexpr uint32_t RingPictureSize = 16;
-    constexpr float RingPlaceRadius = 20;
+    constexpr float RingPlaceRadius = 60;
     inline bool RepaintRing(std::vector<uint32_t>& rgba, uint32_t width, uint32_t height)
     {
         if (width > RingPictureSize || height > RingPictureSize || rgba.empty())

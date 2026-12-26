@@ -103,6 +103,8 @@ namespace
         int putBack = 0; // times put back after falling through on arrival
         uint32_t nameBuf = 0, nameWord = 0; // the name as a C string and as the game's interned word
         std::string nameMade;
+        uint32_t hat = 0;  // a hat the game asked to put on, until it is on
+        uint32_t worn = 0; // the hat it put on this hero
     };
     Extra g_extra[2];
     uint32_t g_portalStatus = 0; // CPortalStatus, from the tag hooks
@@ -327,6 +329,7 @@ namespace
         g_forcing = -1;
         x.hero = s.r3.u32;
         x.spawnedAt = Now();
+        x.worn = 0;
         x.watchLanding = true;
         x.putBack = 0;
         if (x.hero != 0)
@@ -925,7 +928,8 @@ namespace
 
     // Once a frame: a controller's A joins, B or the wait's end cancels a join without a figure, a claimed figure
     // spawns.
-    void RingPlaces();
+    void RingPlaces(PPCContext& ctx);
+    void WearHats(PPCContext& ctx, double now);
     void Step(PPCContext& ctx)
     {
         // The loading screen's render thread polls the controllers too, but lacks the game's per-thread context
@@ -1048,7 +1052,9 @@ namespace
             else if (now - x.downAt > sfplayers::DownFor && idle)
                 AskAgain(ctx, e);
         }
-        RingPlaces();
+        RingPlaces(ctx);
+        if (inLevel && idle && story)
+            WearHats(ctx, now);
         if (inLevel && idle && story)
         {
             CheckLanding(ctx, now);
@@ -1062,7 +1068,13 @@ namespace
                 waiting = e + 3;
         g_waitingPlayer.store(waiting, std::memory_order_relaxed);
         Seat(seat0, seat1);
-        if (g_menuOwner >= 0 && !juicemenu::MenuOpen() && now - g_menuAsked > 1.5)
+        // A menu opening another (the Skylander screen's Upgrades) closes a moment in between: still theirs.
+        static double closedSince = 0;
+        if (juicemenu::MenuOpen())
+            closedSince = 0;
+        else if (closedSince == 0)
+            closedSince = now;
+        if (g_menuOwner >= 0 && closedSince != 0 && now - closedSince > sfplayers::MenuGap && now - g_menuAsked > 1.5)
             g_menuOwner = -1;
     }
 }
@@ -2120,7 +2132,7 @@ PPC_FUNC(GAME_HOOK(Players_RingOf))
 namespace
 {
     // The places of Players 3 and 4's rings, for the renderer's repainted copy of the ring's picture.
-    void RingPlaces()
+    void RingPlaces(PPCContext& ctx)
     {
         static bool ruled = false;
         if (!ruled)
@@ -2129,6 +2141,7 @@ namespace
             constexpr uint32_t MeshBytes = 64 * 1024;
             d3d::placeswap::SetRule({ .positionConstant = 4,
                 .radius = sfplayers::RingPlaceRadius,
+                .upAxis = 2,
                 .maxSize = sfplayers::RingPictureSize,
                 .repaint = sfplayers::RepaintRing,
                 .reshape = sfplayers::ReshapeRing,
@@ -2136,17 +2149,173 @@ namespace
                 .meshBytes = MeshBytes });
             ruled = true;
         }
-        // Place 0 is Player 3's, 1 Player 4's (their numbers); one not in play stands far off.
-        float places[2][3] = { { 1e30f, 1e30f, 1e30f }, { 1e30f, 1e30f, 1e30f } };
+        // Places 0 and 1 are Player 3's and 4's (their numbers), swapped; 2 and 3 Players 1 and 2's, kept, so a ring
+        // nearer to them stays theirs. One not in play stands far off.
+        float places[4][3];
+        for (auto& place : places)
+            place[0] = place[1] = place[2] = 1e30f;
+        auto put = [&](int i, uint32_t hero) {
+            for (int k = 0; k < 3; k++)
+                places[i][k] = F(hero + 0x28 + 4 * k);
+        };
         bool any = false;
         for (int e = 0; e < 2; e++)
             if (const Extra& x = g_extra[e]; sfplayers::FourPlayers() && x.hero != 0 && W(x.hero + 0x10C) == x.handle)
             {
-                places[e][0] = F(x.hero + 0x28);
-                places[e][1] = F(x.hero + 0x2C);
-                places[e][2] = F(x.hero + 0x30);
+                put(e, x.hero);
                 any = true;
             }
-        d3d::placeswap::SetPlaces(places, any ? 2 : 0);
+        for (int p = 0; any && p < 2; p++)
+        {
+            PPCContext f = ctx;
+            f.r3.u64 = game::PlayersSystem;
+            f.r4.u64 = uint64_t(p);
+            CallGuest(f, game::PlayersHeroOf);
+            if (f.r3.u32 != 0)
+                put(p + 2, f.r3.u32);
+        }
+        d3d::placeswap::SetPlaces(places, any ? 4 : 0, 2);
     }
+}
+
+// Hats: the game keeps a pending hat and a hat record for players 0 and 1 only; Players 3 and 4's are kept here and put
+// on by the game's own step, with records of their own and their own hat heaps.
+PPC_FUNC_IMPL(GAME_IMP(Players_HatPending));
+namespace
+{
+    thread_local int t_hatFor = -1;
+}
+PPC_FUNC(GAME_HOOK(Players_HatPending))
+{
+    const uint32_t player = ctx.r4.u32, hat = W(ctx.r6.u32);
+    if (!sfplayers::FourPlayers() || (player != 2 && player != 3))
+    {
+        GAME_IMP(Players_HatPending)(ctx, base);
+        return;
+    }
+    // Putting it on sets their hat stat again: that hat is on already.
+    if (Extra& x = g_extra[player - 2]; hat != x.worn)
+        x.hat = hat;
+}
+// While Player 3 or 4's hat goes on as player 0's or 1's, the game's stat calls are theirs.
+PPC_FUNC_IMPL(GAME_IMP(Players_StatSet));
+PPC_FUNC(GAME_HOOK(Players_StatSet))
+{
+    if (t_hatFor >= 0 && ctx.r5.u32 == uint32_t(t_hatFor))
+        ctx.r5.u64 = uint32_t(2 + t_hatFor);
+    GAME_IMP(Players_StatSet)(ctx, base);
+}
+PPC_FUNC_IMPL(GAME_IMP(Players_StatSet2));
+PPC_FUNC(GAME_HOOK(Players_StatSet2))
+{
+    if (t_hatFor >= 0 && ctx.r5.u32 == uint32_t(t_hatFor))
+        ctx.r5.u64 = uint32_t(2 + t_hatFor);
+    GAME_IMP(Players_StatSet2)(ctx, base);
+}
+PPC_FUNC_IMPL(GAME_IMP(Players_HatHeap));
+PPC_FUNC(GAME_HOOK(Players_HatHeap))
+{
+    if (t_hatFor >= 0)
+    {
+        ctx.r3.u64 = HatHeaps[t_hatFor];
+        return;
+    }
+    GAME_IMP(Players_HatHeap)(ctx, base);
+}
+namespace
+{
+    // As the game's hats step for a player: their records stand as player 0's or 1's (as their HUD copies), in hats of
+    // their own, so Players 1 and 2's are left as they are.
+    void WearHats(PPCContext& ctx, double now)
+    {
+        static uint32_t hats[2] = {};
+        for (int e = 0; e < 2; e++)
+        {
+            Extra& x = g_extra[e];
+            if (x.hat == 0 || x.hero == 0 || W(x.hero + 0x10C) != x.handle || now - x.spawnedAt < LeashAfterSpawn)
+                continue;
+            if (hats[e] == 0)
+            {
+                hats[e] = PhysicalAlloc(64, 16, 0xA0000000u);
+                for (uint32_t o = 0; o < 64; o += 4)
+                    g_memory.Write<uint32_t>(hats[e] + o, 0u);
+            }
+            const uint32_t pending = hats[e] + 36 + 4 * uint32_t(e);
+            g_memory.Write<uint32_t>(pending, x.hat);
+            PPCContext c = ctx;
+            c.r3.u64 = hats[e];
+            c.r4.u64 = uint32_t(e);
+            c.r5.u64 = x.hat;
+            // It stamps the wearer's counter block (+336) by index: player 0's or 1's is put back.
+            const uint32_t blocks = W(W(W(game::PlayersGameState) + 16) + 16),
+                           stamp = W(blocks + 4 * uint32_t(e)) + 336;
+            const uint32_t kept = W(stamp);
+            const uint32_t wasWorn = x.worn;
+            x.worn = x.hat; // its stat set again while it goes on is no new hat
+            const int outerHud = t_hudFor;
+            t_hudFor = t_hatFor = e;
+            CallGuest(c, game::PlayersHatWear);
+            t_hudFor = outerHud;
+            t_hatFor = -1;
+            g_memory.Write<uint32_t>(stamp, kept);
+            if (c.r3.u32 != 0 && W(pending) != 0)
+                x.worn = wasWorn;
+            else
+            {
+                x.hat = 0;
+                fprintf(stderr, "[players] Player %d's hat on\n", e + 3);
+            }
+        }
+    }
+}
+
+// A swap zone (and, as the game's script goes, an elemental gate) opened by Player 3 or 4 keeps their figure as required while it opens: the game's records are
+// players 0 and 1's, so theirs go in the record of the player whose index stands for them (t_hudFor), their own figure
+// in it. Without a figure on the portal the game would read through nothing: the scene then runs without the record.
+namespace
+{
+    bool g_required[2] = {};
+}
+PPC_FUNC_IMPL(GAME_IMP(Players_RequireToy));
+PPC_FUNC(GAME_HOOK(Players_RequireToy))
+{
+    // A player of none (-1) has no figure to look up: the game's own lookup gives nothing and its record would be read
+    // through it.
+    if (ctx.r3.s32 < 0 && sfplayers::FourPlayers())
+        return;
+    const int e = ExtraOfPlayer(ctx.r3.u32);
+    if (e < 0 || ctx.r3.u32 < 2 || !sfplayers::FourPlayers())
+    {
+        GAME_IMP(Players_RequireToy)(ctx, base);
+        return;
+    }
+    PPCContext p = ctx;
+    CallGuest(p, game::PlayersPortal);
+    p.r4.u64 = uint32_t(2 + e);
+    CallGuest(p, game::PlayersPortalEntry);
+    if (p.r3.u32 == 0 || g_required[e])
+        return;
+    const int outer = t_hudFor;
+    t_hudFor = e;
+    ctx.r3.u64 = uint32_t(e);
+    GAME_IMP(Players_RequireToy)(ctx, base);
+    t_hudFor = outer;
+    g_required[e] = true;
+}
+PPC_FUNC_IMPL(GAME_IMP(Players_UnrequireToy));
+PPC_FUNC(GAME_HOOK(Players_UnrequireToy))
+{
+    if (ctx.r3.s32 < 0 && sfplayers::FourPlayers())
+        return;
+    const int e = ExtraOfPlayer(ctx.r3.u32);
+    if (e < 0 || ctx.r3.u32 < 2 || !sfplayers::FourPlayers())
+    {
+        GAME_IMP(Players_UnrequireToy)(ctx, base);
+        return;
+    }
+    if (!g_required[e])
+        return;
+    g_required[e] = false;
+    ctx.r3.u64 = uint32_t(e);
+    GAME_IMP(Players_UnrequireToy)(ctx, base);
 }

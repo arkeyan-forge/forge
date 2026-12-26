@@ -319,6 +319,18 @@ namespace game
 #define GAME_HOOK_Players_PhysicalPool sub_82426790
 #define GAME_HOOK_Players_MakeHeap sub_82B0E408 // (desc {id, bytes, ...}): makes and names a heap (0x43: MP_HERO1)
 #define GAME_HOOK_Players_HeroHeap sub_82B0D330 // (player): the player's hero heap id, 0x42 or 0x43
+// (?, player r4, ?, &hat r6): a hat to put on a player's hero, kept at the hats' +36 + 4 * player (players 0..1) until
+// the hats' step puts it on (sub_829C22E0, through Players_HatWear)
+#define GAME_HOOK_Players_HatPending sub_829A3630
+// (hats): a free hat heap (MP_HERO_HAT_0 or _1, 0x4A 0x4B), by the heaps of the two players' hat records (+16, +28)
+#define GAME_HOOK_Players_HatHeap sub_8298D6A0
+// (stats, stat, player, ...): sets a per-player stat; stat 10, the hat worn, tells the hats step (Players_HatPending)
+#define GAME_HOOK_Players_StatSet sub_8299DB48
+// (player): the portal screen keeps the player's figure as required while a scene shows it (a swap zone's challenge):
+// a record per player at +268, 20 bytes apart, for players 0 and 1, and a count at +384.
+#define GAME_HOOK_Players_RequireToy sub_829AA220
+#define GAME_HOOK_Players_UnrequireToy sub_829A3C18 // (player): the same record let go
+#define GAME_HOOK_Players_StatSet2 sub_829A2A48 // (stats, stat, player, ...): the same, through the stat's own record
 #define GAME_HOOK_Players_PadOfSeat sub_82B068C8 // (seats, seat): the controller of seat 0 or 1, else -1
 #define GAME_HOOK_Players_MenuSeat sub_82BCD1E0 // (code): the seat a menu's controller code (1-4: a pad + 1) stands for
 #define GAME_HOOK_Players_MenuPad sub_82BCD2D8 // (code): the pad a menu's controller code stands for
@@ -354,6 +366,10 @@ namespace game
     constexpr uint32_t ScreenUnjoinPress = 0x82C01158; // lr of Players_MenuSeat: who pressed the screen's Unjoin
     constexpr uint32_t PlayersMagicMomentAsk = 0x829B8970; // (mm, reason, player): opens the portal screen
     constexpr uint32_t PlayersHeroOf = 0x829B6A88; // (sys, player): the player's hero object
+    constexpr uint32_t PlayersHats = 0x827E1070; // (): the hats: a record of 12 bytes per player at +8, players 0..1
+    constexpr uint32_t PlayersHatWear = 0x829BD580; // (hats, player, hat): puts it on the player's hero; 0: done
+    constexpr uint32_t PlayersPortal = 0x82955C78; // (): the portal's status, whose entries Screen_Call7 looks up
+    constexpr uint32_t PlayersPortalEntry = 0x82A90E80; // (portal, player): the player's figure entry, 0 if none
     constexpr uint32_t PlayersAllHeroes = 0x829927E8; // GAME_HOOK_Players_AllHeroes, called back
     // (hero, shown): the spawn leaves a hero hidden (0); the portal screen's end and the level's start show theirs (1).
     constexpr uint32_t PlayersShowHero = 0x829612B8;

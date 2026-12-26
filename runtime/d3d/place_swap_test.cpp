@@ -23,6 +23,11 @@ int main()
     check(!d3d::placeswap::Within(places, 1, 3.0f, places[1]), "only the places counted");
     check(d3d::placeswap::Nearest(places, 2, 3.0f, places[1]) == 1, "the second place");
     check(d3d::placeswap::Nearest(places, 2, 3.0f, other) == -1, "no place near");
+    // A marker between two places goes to the nearer, not the first; with the up axis left out, one under a jump too.
+    const float pair[2][3] = { { 0, 0, 0 }, { 30, 0, 0 } }, between[3] = { 20, 0, 0 }, under[3] = { 30, 0, -140 };
+    check(d3d::placeswap::Nearest(pair, 2, 40.0f, between) == 1, "the nearer of two places");
+    check(d3d::placeswap::Nearest(pair, 2, 40.0f, under) == -1, "a marker far under its place");
+    check(d3d::placeswap::Nearest(pair, 2, 40.0f, under, 2) == 1, "a marker under its place, up left out");
     printf(failures == 0 ? "place swap: all checks passed\n" : "place swap: %d failed\n", failures);
     return failures == 0 ? 0 : 1;
 }
