@@ -7,12 +7,14 @@
 // reaches it through its own steps. Whether a cutscene holds the player, whether the game is skipping it, and whether it
 // lets the game's skip end it are script variables of its cutscene system, found by name as the scripts write them
 // (GAME_HOOK_ScriptValue_Set), which is also where the button is read, many times a frame.
+#include "cheat_rules.h"
 #include "dialogue_skip.h"
 #include "game_hooks.h"
 #include "host/input.h"
 #include "memory.h"
 #include "netplay/clock.h"
 #include "netplay/inputs.h"
+#include "script_names.h"
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -32,19 +34,9 @@ namespace
             std::chrono::duration<double>(Clock::now() - g_processStart).count());
     }
 
-    // Whether the name at `pointer` (as the record holds it) is `name`.
     bool NameIs(uint32_t pointer, std::string_view name)
     {
-        const uint32_t text = pointer - game::ScriptNameOffset;
-        if (pointer == 0 || g_memory.Read<uint8_t>(text) != uint8_t(name[0]))
-            return false;
-        for (size_t i = 1; i <= name.size(); i++)
-        {
-            uint8_t c = g_memory.Read<uint8_t>(text + uint32_t(i));
-            if (c != (i < name.size() ? uint8_t(name[i]) : 0))
-                return false;
-        }
-        return true;
+        return alchemy::ScriptNameIs(pointer, name, game::ScriptNameOffset);
     }
 
     // A cutscene system variable: its record, once a script wrote it, and the interned name it was found by.
@@ -191,7 +183,11 @@ PPC_FUNC(GAME_HOOK(ScriptValue_Set))
     const double now = Now();
     if (!g_cutscene.Matches(record, name) && !g_skipping.Matches(record, name) && IsSkippableFlag(name))
         g_flags.Written(record, now);
+    const uint32_t old = g_memory.Read<uint32_t>(record + alchemy::ValueWord);
     GAME_IMP(ScriptValue_Set)(ctx, base);
+#ifdef GAME_HOOK_ScriptValue_Get
+    alchemy::ScriptValueWritten(record, old); // the XP and gold multiplier (cheats.cpp)
+#endif
 
     const bool held = g_cutscene.Read() != 0;
     if (held && !g_held)
