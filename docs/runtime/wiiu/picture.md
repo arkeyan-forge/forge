@@ -1,0 +1,32 @@
+# The Wii U host's picture: GX2, the shaders, the textures
+
+> **Purpose:** how do a Wii U game's GX2 calls become draws on the host, and where to look when a picture is wrong? · **Status:** current (2026-12-25) · **Tags:** [V]
+
+The game's GX2 calls end in the draws the Xbox 360 host already makes (`gpu::Draw`, [runtime/gpu](../gpu/README.md)): one renderer for
+Direct3D 12, Vulkan and Metal.
+
+## The draws (`runtime/wiiu/gx2/`)
+- A call is recorded in a stream of commands, in order, or in the display list its thread is recording: the game records its lists from several threads.
+- `state.cpp` turns the console's registers into the host's states, `vertex_format.cpp` its vertex formats into floats, `targets.cpp` keeps the render
+  targets, `display.cpp` the frame's end: the frame rate (`fps_limit`), the pause, the window's shape.
+- The stencil's operations are in the console's own order, not the Xbox 360's. A wrong one leaves parts of old frames on the screen and lights nothing.
+- The TV's picture fills the window. The GamePad's is shown when the game turns the TV's off.
+
+## The shaders (`runtime/wiiu/latte/`, `tools/wiiu/`)
+- `ArkeyanLatteRecomp` reads the programs from the game's `shaders_cafe.pak` and executable, translates them to HLSL and compiles them for the three
+  renderers into `shader_cache.cpp`, as XenosRecomp does for the 360. A program is found at run time by the hash of its bytes.
+- The game and its update have the same programs. The tool takes `update.pak` only for a game built with the update.
+- A program does not say which inputs are integers: the draw does (`swappedTexcoords`).
+
+## The textures (`runtime/wiiu/surface/`)
+- `layout.cpp` computes a surface's sizes, `tiling.cpp` reads its tiles. The builder and the launcher use the same two files for the pictures they show.
+- `texture_cache.cpp` keeps the textures, sees the memory the game writes again (`runtime/write_watch.h`), and gives the render target itself when the
+  game reads one as a texture.
+- Not read: 3D and multisampled textures in memory, bank-swapped tiles (read without the swap). The game has none; each is logged.
+
+## Finding a problem
+- `[wiiu] gx2:` and `[wiiu] surface:` lines in the log first.
+- `ARKEYAN_WIIU_CAPTURE=<folder> ARKEYAN_WIIU_CAPTURE_FRAME=<n>` writes the commands of frame n and each target; `ARKEYAN_WIIU_CAPTURE_DRAWS=1` adds a
+  picture after every draw. `ARKEYAN_GPU_SNAPSHOT` works as on the other games.
+- `ArkeyanWiiuSurfaceCheck <list of paks>` compares the sizes and the tiles with the game's own textures.
+- Tests without the game: `ArkeyanWiiuGx2Test`, `ArkeyanLatteTest`, `ArkeyanLatteShadersTest`, `ArkeyanWiiuSurfaceTest`.

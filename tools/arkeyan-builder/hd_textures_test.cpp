@@ -6,6 +6,7 @@
 #include "host/art/game_art.h"
 #include "host/texture_pack.h"
 #include "vfs.h"
+#include "wiiu/surface/surface.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cmath>
@@ -473,6 +474,33 @@ namespace
               hdtex::MaxSide(hdtex::Mode::Auto, 8ull << 30) == 1024);
     }
 
+    // [Wii U] An invented picture stored as the console tiles it: the rows and the name the renderer finds.
+    void TestCafe()
+    {
+        using namespace wiiu::surface;
+        const std::vector<uint8_t> rows = hdtex::EncodeBc1(Make(256, 128, Picture), false);
+        Surface surface{};
+        surface.dim = Dim2D;
+        surface.width = 256;
+        surface.height = 128;
+        surface.depth = surface.mipLevels = 1;
+        surface.format = 0x31;
+        surface.use = UseTexture;
+        Calculate(surface);
+        std::vector<uint8_t> stored(surface.imageSize);
+        Tile(LevelLayout(surface, 0), 0, stored.data(), rows.data(), 64 * 8);
+        CHECK(stored != rows);
+        constexpr uint32_t Dxt1TileCafe = 0x61455AC9;
+        hdtex::Source source;
+        CHECK(hdtex::CafeSource(Dxt1TileCafe, 256, 128, stored, "invented", source));
+        CHECK(source.format == art::TextureFormat::Dxt1 && source.width == 256 && source.height == 128);
+        CHECK(source.data == rows && source.hash == texpack::ContentHash(18, 256, 128, rows.data(), rows.size()));
+        CHECK(!hdtex::CafeSource(0xDC78A2E3, 256, 128, stored, "another console's", source));
+        CHECK(!hdtex::CafeSource(Dxt1TileCafe, 16, 16, stored, "small", source));
+        stored.pop_back();
+        CHECK(!hdtex::CafeSource(Dxt1TileCafe, 256, 128, stored, "cut short", source));
+    }
+
     // [TrapTeam] With TRAPTEAM_ISO: the Trap Masters' T, found among Jawbreaker's pictures by its pack hash and cut out
     // (games/trapteam/art.json, art::ExtractHashedIcons), into a scratch data folder.
     void TestHashedIcon(const std::filesystem::path& scratch)
@@ -509,6 +537,7 @@ int main(int argc, char** argv)
     TestEncoders();
     TestPack(scratch);
     TestLux();
+    TestCafe();
     TestHashedIcon(scratch);
     printf(failures ? "ArkeyanHdTexturesTest: %d FAILED\n" : "ArkeyanHdTexturesTest: all passed\n", failures);
     return failures ? 1 : 0;

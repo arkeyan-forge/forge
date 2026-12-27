@@ -6,8 +6,8 @@ The game is never distributed: a player builds it on their own machine from thei
 (`skylanders-kit-<platform>.zip`, made by `tools/make_kit.sh`) holds everything but the game: Arkeyan-Builder (the build driver, so
 the player needs no bash, Python, CMake or git), XenonRecomp and XenosRecomp (the code and shader translators,
 separate programs), the prebuilt runtime of every game (`lib/`, `include/`, `commands/`), `config/<id>/`, `res/`, dxc
-and `licenses/`. Arkeyan-Builder picks Xbox games by the SHA-256 of the disc's `default.xex`, and Wii games by their
-disc ID. It translates the game code (and Xbox shaders), compiles it against that game's runtime and links it. Nothing of the disc is in a kit (`make_kit.sh` refuses
+and `licenses/`. Arkeyan-Builder picks Xbox games by the SHA-256 of the disc's `default.xex`, Wii games by their
+disc ID and Wii U games by their title ID and the SHA-256 of their `.rpx`. It translates the game code (and Xbox shaders), compiles it against that game's runtime and links it. Nothing of the disc is in a kit (`make_kit.sh` refuses
 `.xex`, `.iso`, `ppc_recomp*`, `shader_cache.cpp`, `.lsa`, `image.bin`), and `tools/kit_scan.sh` refuses anything
 personal (user names, build paths, e-mail addresses) in any file, binaries included.
 
@@ -18,7 +18,7 @@ is [../release/launcher/kit_contract.md](../release/launcher/kit_contract.md); t
 
 ## Running Arkeyan-Builder
 
-    Arkeyan-Builder --iso <disc .iso, Wii .rvz, Android .xapk or .apk, or copied game data folder> --out <game folder> [--kit <kit folder>] [--jobs N] [--toolchain <folder>] [--icon-only] [--hd-textures off|2x|auto]
+    Arkeyan-Builder --iso <disc .iso, Wii .rvz, Android .xapk or .apk, Wii U game folder or .wua, or copied game data folder> [--update <Wii U update folder or .wua>] --out <game folder> [--kit <kit folder>] [--jobs N] [--toolchain <folder>] [--icon-only] [--hd-textures off|2x|auto]
 
 For module-link checks outside the player flow (no kit required):
 
@@ -370,6 +370,26 @@ When a portal is listed but cannot be opened, the game logs `[portal] hid: Linux
 ([portal.md](../runtime/host/portal.md), "Linux: the Xbox portals need their own udev rule"). Arkeyan Launcher's README and
 `docs/install.md` still show the one-line HID rule: they need the same three lines (its repository).
 
+## Wii U games
+
+A Wii U game sets `platform=wiiu`. `--iso` is the player's decrypted folder (`code/`, `content/`, `meta/`); the optional
+`--update` is the decrypted folder of its update, whose files win over the game's. Both are read in place, never copied.
+
+| Key | What |
+|---|---|
+| `wiiu_titles` | the title IDs of the game (`meta/meta.xml`), comma separated |
+| `wiiu_rpx`, `wiiu_rpx_sha256` | the executable, and the accepted ones: the game's own, then its updates' |
+| `wiiu_shaders` | the packages with the game's shaders; one that only the update has is skipped without it |
+
+An update alone, another game's update, an incomplete folder and an unknown executable each stop with their own
+`@error`. The `disc` step links the RPX (`runtime/wiiu/loader`) into `arkeyan-work/disc/linked/`; its stamp holds the title
+version and the hashes of the executable and the shader packages, so adding or removing the update builds the other version
+over the first one, and the same folders again reuse everything. `bin/ArkeyanLatteRecomp` translates the shaders of the
+executable and the packages, with the output lines of XenosRecomp. The `compile` and `link` steps are the common ones, with
+`commands/<id>/` from `ArkeyanWiiuRecompLib` and `ArkeyanWiiuRuntime`; the forced include is `include/translated.h`. There are
+no movie, code-layout, menu music or HD texture steps. The runtime is always built from public sources (`runtime/wiiu/stub/`),
+in its own tree. Tests: `ArkeyanWiiuTitleTest`, `ArkeyanWiiBuilderTest`, `ArkeyanBuilderGuardTest`.
+
 ## Android games
 
 `platform=android` in `game.txt` is a game for Android ([Battlegrounds](../../games/battlegrounds/README.md),
@@ -410,7 +430,7 @@ of the game is needed to make the kit. Format 2 has no `abi.policy.<id>` for the
 
     tools/make_kit.sh [windows] [macos] [linux]
 
-Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers imaginators racing battlegrounds lostislands`). Needs the submodules,
+Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers superchargers_wiiu imaginators racing battlegrounds lostislands cloudpatrol`). Needs the submodules,
 `private/<id>/ppc/ppc_config.h` and `ppc_context.h` of every game (SSA: `tools/prepare_game.sh <disc>`; the Alchemy games:
 Arkeyan-Builder's output or XenonRecomp on `games/<id>/config/`; the runtime is compiled against these two headers, no game code; `ppc_context.h` must be the same
 for every game; Racing also needs `ppc_recomp_shared.h` and `ppc_module_link.h`), `games/<id>/game.txt` whose hashes `games/<id>/info.cpp` accepts, and for Windows llvm-mingw 20260922

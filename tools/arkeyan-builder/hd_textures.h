@@ -48,6 +48,10 @@ namespace hdtex
     // One picture of it as a Source, false when PicturesOf would skip it.
     bool SourceOf(const art::alchemy::IgzFile& file, const art::alchemy::IgzFile::Picture& picture, Source& out);
 
+    // [Wii U] The same from a picture's pixels as its file stores them; `format` as art::ReadCafeRows takes it.
+    bool CafeSource(uint32_t format, uint32_t width, uint32_t height, const std::vector<uint8_t>& pixels,
+        const std::string& name, Source& out);
+
     // [Lux] The DXT textures of an unpacked "strm" stream (levels/<name>/mission.str, the UI streams) or of a bare APKF
     // file (textures/*.apk), as Sources, with the same rule.
     void LuxPicturesOf(const std::vector<uint8_t>& stream, std::vector<Source>& out);

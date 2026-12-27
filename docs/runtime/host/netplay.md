@@ -783,8 +783,9 @@ sender's and the receiver's); `SaveFigure` still never creates a file. Every ref
 portal. Live: the host put Gill Grunt on slot 0 from the Toy Box; the guest received its copy and the 63 checkpoints
 (30 to 1890) were equal on both sides.
 
-[V] The version. A game that plays online takes a minor version (SSA 0.10.0). In an online session the window title and
-the F3 menu show `-o` after it (`netplay::VersionLabel`); the room compares the plain version.
+[V] The version. A game that plays online takes a minor version (SSA 0.10.0). The window title and the F3 menu
+show the console before it and, in an online session, `-o` after it (`netplay::VersionLabel`: `360-0.10.0-o`); the room
+compares the plain version.
 
 ## Step 6: a quality online [Xbox] [SSA]
 

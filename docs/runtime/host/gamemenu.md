@@ -53,6 +53,7 @@ desync still ends the game. See [netplay.md](netplay.md#step-3-session-setup-gam
 In solo play **Play online** asks **Close the game and open Online in the launcher?** Confirmation writes
 `<save dir>/open-online.txt`, containing the game id and one newline, and takes the normal quit-to-launcher path.
 A failed marker write keeps the game open and reports the failure.
+A game without online sessions (`Adapter::playOnline` false) has no such row.
 
 Shared session settings (frame rate, game language, voices and Nightmare from start) are greyed out with
 **Set by the host** on the Settings and Extras pages, for both players. The existing locks on startup logos and frame-rate fallback
@@ -131,7 +132,9 @@ in the grid (it scrolls by rows, `look::GridFirstRow`), the pointer moving onto 
 - **Master volume only.** The runtime mixes the game's audio into one stream before the host (`kernel/audio.cpp` →
   `HostAudioSubmit`); music and effects cannot be told apart, so there is no separate slider.
 - English and French by the game's text language (`toybox::L`).
-- The game's version (`games/<id>/game.txt`, given to `gamemenu::Init`) is under the game's name at the panel's top, "Arkeyan · 0.9.5".
+- The game's version (`games/<id>/game.txt`) is under the game's name at the panel's top with its console in front, "Arkeyan ·
+  360-0.9.5" (360, Wii, WiiU or Android; `-o` in a session: [netplay.md](netplay.md)). For the eye only: what is compared or
+  sent stays the plain version.
 - Every change is a log line (`[gamemenu] volume = 80`), so a report says what the player did. The settings file is read and
   written whole (`LoadLauncherConfig` / `SaveLauncherConfig`): every key is kept, comments are not (the file already is the
   launcher's, which does the same).
@@ -321,7 +324,8 @@ allocation-free logic: levels, pacing, hitch causes, the limit, the CSV line, th
 power, the runtime's own counts). The F3 row **Debug screen** / **Écran de débogage** chooses Off, Compact or Full, saved as
 `[<game>.video] debug_screen` 0, 1 or 2; **Shift+F3** cycles it in play. It is drawn on the Toy Box's overlay (the same
 software rasterizer and texture on Metal, Vulkan and D3D12), beneath the F3 menu and the wheel, hidden on the Toy Box's
-full pages, and refreshed twice a second.
+full pages, and refreshed twice a second. The Wii U host has the same screen (`runtime/wiiu/input/gamemenu.cpp` gives it the
+scene's size and the counts of its own modules); what that host does not count reads n/a or 0 (host calls, the heap, resolves).
 
 **The look** (approved by the owner, 2026-11-06, after Minecraft's F3 screen and Arkeyan Launcher's style): one line per stat on
 its own translucent strip (`15171C`), the key in grey Outfit, the value in white monospace (ImGui's own ProggyClean), grouped

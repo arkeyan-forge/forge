@@ -160,6 +160,7 @@ namespace
         CHECK(GameFolderName("ssa") == "SSA" && GameFolderName("giants") == "Giants");
         CHECK(GameFolderName("swapforce") == "SwapForce" && Game("swapforce") == Root() / "SwapForce");
         CHECK(GameFolderName("lostislands") == "LostIslands");
+        CHECK(GameFolderName("superchargers_wiiu") == "SuperChargersWiiU");
         CHECK(GameFolderName("cloudpatrol") == "CloudPatrol");
         CHECK(GameFolderName("trapteam") == "TrapTeam" && Game("trapteam") == Root() / "TrapTeam");
         CHECK(GameFolderName("superchargers") == "SuperChargers");

@@ -11,12 +11,14 @@
 namespace disc
 {
     class WiiDisc;
+    class WuaArchive;
 }
 
 // Read-only view of the game's files: the disc's XDVDFS file system read straight from the ISO, a folder holding a copy of
 // them ("Copy the game data", host/collection/game_data.h), the pack of a portable game (host/collection/portable_pack.h:
-// its game/ files, at the end of the game's own executable or in game.skypack), or a Wii disc's RVZ image (its game
-// partition, laid out as sys/ and files/: disc/wii_disc.h): Open takes any of them.
+// its game/ files, at the end of the game's own executable or in game.skypack), a Wii disc's RVZ image (its game
+// partition, laid out as sys/ and files/: disc/wii_disc.h), or a Wii U game's decrypted folder or .wua archive
+// (disc/wiiu_title.h): Open takes any of them.
 class DiscFileSystem
 {
 public:
@@ -27,6 +29,7 @@ public:
         bool directory;
         std::string name; // as on the disc (paths are looked up in lowercase)
         std::string host; // folder mode: the file's path on the host (opened for each read: no handle is kept)
+        std::shared_ptr<const disc::WuaArchive> archive = nullptr; // a .wua's file: `offset` is in its stream
     };
 
     DiscFileSystem();
@@ -35,8 +38,11 @@ public:
     ~DiscFileSystem();
 
     // `path`: a disc image, a folder with the disc's files, or a file ending with a pack (each needs a default.xex), or
-    // a Wii disc's RVZ (it needs a sys/main.dol).
+    // a Wii disc's RVZ (it needs a sys/main.dol), or a Wii U game's folder or .wua (code/app.xml).
     bool Open(const char* path);
+    // A Wii U game's decrypted folder and its update's (null or empty: none), whose files win: what is in content/, its
+    // paths from there ("archives/a.pak"). Open takes the base folder alone.
+    bool OpenWiiU(const char* base, const char* update);
     bool FromFolder() const { return m_folder; }
     bool FromPack() const { return m_pack; }
     const disc::WiiDisc* Wii() const { return m_wii.get(); } // the Wii disc, when Open took one
@@ -64,6 +70,8 @@ private:
     bool m_pack = false;
     std::unique_ptr<disc::WiiDisc> m_wii;
 
+    void Reset();
+    bool IndexFolder(const std::string& path);
     bool OpenFolder(const char* path);
     bool OpenPack(const char* path);
     bool OpenWii(const char* path);

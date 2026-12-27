@@ -22,8 +22,10 @@ build, stub, kit = (os.path.abspath(p) for p in sys.argv[2:5])
 root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 target = sys.argv[5] if len(sys.argv) > 5 else "ArkeyanRuntime"
 wii = target == "ArkeyanWiiRuntime"
-arm = not wii and target != "ArkeyanRuntime"  # an Android game: ARM code, its host built without it
-recomp = "ArkeyanWiiRecompLib" if wii else target + "Code" if arm else "ArkeyanRecompLib"
+wiiu = target == "ArkeyanWiiuRuntime"
+arm = not wii and not wiiu and target != "ArkeyanRuntime"  # an Android game: ARM code, its host built without it
+recomp = {"ArkeyanWiiRuntime": "ArkeyanWiiRecompLib", "ArkeyanWiiuRuntime": "ArkeyanWiiuRecompLib",
+          "ArkeyanRuntime": "ArkeyanRecompLib"}.get(target, target + "Code")
 
 
 def commands(target):
@@ -82,6 +84,7 @@ def common(args, link=False):
 
 
 def compile_args(line, includes):
+    includes = {os.path.normpath(path): place for path, place in includes.items()}  # either slash on Windows
     args = common(compiler_part(line))
     result = []
     i = 0
@@ -94,13 +97,13 @@ def compile_args(line, includes):
             result += ["-c", "${SRC}"]
             i += 1
         elif a == "-include":
-            result += ["-include", includes[args[i + 1]]]
+            result += ["-include", includes[os.path.normpath(args[i + 1])]]
             i += 1
         elif a == "-isystem":
-            result += [a, includes[args[i + 1]]]
+            result += [a, includes[os.path.normpath(args[i + 1])]]
             i += 1
         elif a.startswith("-I"):
-            result.append("-I" + includes[a[2:]])
+            result.append("-I" + includes[os.path.normpath(a[2:])])
         else:
             result.append(a)
         i += 1
@@ -112,7 +115,7 @@ guard = os.path.join(root, "ArkeyanRecompLib/indirect_call_guard.h")
 gpu = os.path.join(root, "runtime/gpu")
 
 mapping = "arm_func_mapping.cpp" if arm else "ppc_func_mapping.cpp"
-ppc_target = recomp if wii or arm else "ArkeyanRecompLib/libArkeyanRecompLib.a"
+ppc_target = recomp if wii or wiiu or arm else "ArkeyanRecompLib/libArkeyanRecompLib.a"
 ppc_line = next(l for l in commands(ppc_target) if mapping in l and " -c " in l)
 includes = {stub: "${PPC}", simde: "${KIT}/include/simde", guard: "${KIT}/include/indirect_call_guard.h"}
 if wii:
@@ -120,6 +123,14 @@ if wii:
     includes[gather] = "${KIT}/include/wii/gather_pipe.h"
     os.makedirs(os.path.join(kit, "include", "wii"), exist_ok=True)
     shutil.copyfile(gather, os.path.join(kit, "include", "wii", "gather_pipe.h"))
+if wiiu:
+    # The header forced into its files stands beside the guard it includes.
+    forced = os.path.join(root, "runtime/wiiu/loader/translated.h")
+    includes[forced] = "${KIT}/include/translated.h"
+    os.makedirs(os.path.join(kit, "include"), exist_ok=True)
+    with open(forced, encoding="utf-8") as source, \
+            open(os.path.join(kit, "include", "translated.h"), "w", encoding="utf-8", newline="\n") as copy:
+        copy.write(source.read().replace("../../../ArkeyanRecompLib/", ""))
 if arm:
     context = os.path.join(root, "tools/armrecomp")
     includes[context] = "${KIT}/include/arm"

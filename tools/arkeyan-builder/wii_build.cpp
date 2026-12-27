@@ -100,15 +100,16 @@ namespace arkeyan_builder
         fs::copy_file(work / "disc" / "ppc_module_link.h", generated / "ppc_module_link.h");
     }
 
-    std::string WiiTranslationInventory(const fs::path& folder)
+    std::string WiiTranslationInventory(const fs::path& folder, const std::string& linked)
     {
-        for (const char* header : { "ppc_config.h", "ppc_context.h", "ppc_module_link.h" })
+        for (const std::string& header : { std::string("ppc_config.h"), std::string("ppc_context.h"), linked })
             if (!fs::is_regular_file(folder / header))
                 return {};
         std::map<std::string, std::string> files;
         bool code = false;
         for (const auto& entry : fs::directory_iterator(folder))
-            if (entry.is_regular_file() && entry.path().filename() != "stamp.txt")
+            if (entry.is_regular_file() && entry.path().filename() != "stamp.txt" &&
+                entry.path().filename() != "shader_cache.cpp") // the shader step's
             {
                 files[entry.path().filename().string()] = Sha256File(entry.path());
                 code = code || entry.path().extension() == ".cpp";

@@ -18,6 +18,7 @@ namespace gamemenu
     bool SetDebugScreen(uint32_t) { return false; }
     bool CycleDebugScreen() { return false; }
     bool SetPerfLog(bool) { return false; }
+    bool PerfLogOn() { return false; }
     bool UpdateDebugScreen() { return false; }
     void DrawDebugScreen(const DebugFonts&) {}
     bool ToggleDebugGraphs() { return false; }

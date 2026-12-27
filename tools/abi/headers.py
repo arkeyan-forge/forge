@@ -15,7 +15,8 @@ ROOT = Path(__file__).resolve().parents[2]
 XENON = Path("thirdparty/XenonRecomp")
 TEMPLATE = XENON / "XenonUtils/ppc_context.h"
 WORK = Path(".scratch/abi")
-GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing")
+WIIU_STUB = Path("runtime/wiiu/stub")
+GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "superchargers_wiiu")
 
 
 class Failure(Exception):
@@ -42,6 +43,7 @@ def ensure_patch():
         "../../patches/xenonrecomp_nan_sign.patch",
         "../../patches/xenonrecomp_fctid.patch",
         "../../patches/xenonrecomp_exp2_log2.patch",
+        "../../patches/xenonrecomp_espresso.patch",
     ]
 
     def applied(patch):
@@ -87,6 +89,9 @@ def build(cxx, fixture=False):
 def config_for(game):
     metadata = dict(line.split("=", 1) for line in (Path("games") / game / "game.txt").read_text().splitlines()
                     if "=" in line and not line.startswith("#"))
+    if metadata.get("platform") == "wiiu":
+        # Its config is written when the executable is linked (runtime/wiiu/loader/link.cpp): the same options.
+        return WIIU_STUB / "policy.toml"
     return Path("games") / game / "config" / metadata["toml"]
 
 
@@ -124,6 +129,12 @@ def shared_header(names):
 
 def emit_game(game, emitter, destination):
     emit(emitter, config_for(game), destination)
+    if config_for(game).parent == WIIU_STUB:
+        # The host's own ppc_config.h: the policy and the fixed bounds of the guest's memory (runtime/wiiu/guest.h).
+        stub = WIIU_STUB / "ppc_config.h"
+        if policies(stub) != policies(destination / "ppc_config.h"):
+            raise Failure()
+        (destination / "ppc_config.h").write_bytes(stub.read_bytes())
     if game == "racing":
         (destination / "ppc_recomp_shared.h").write_text(shared_header(guest_names(wii_sources())))
 

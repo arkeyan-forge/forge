@@ -168,6 +168,8 @@ namespace game
         // How many players can play on this computer (Spyro's Adventure: 4 with [ssa] four_players, games/ssa/
         // extra_players.cpp): the Toy Box gives Players 3 and 4 seats like Player 2's. nullptr: two.
         int (*LocalPlayers)() = nullptr;
+        // The game plays in an online session: the F3 menu then offers "Play online".
+        bool playOnline = true;
         // The F3 menu's "HUD position" ([<game>] hud_edge): the game moves its players' panels by HudEdge().
         bool hudEdge = false;
     };

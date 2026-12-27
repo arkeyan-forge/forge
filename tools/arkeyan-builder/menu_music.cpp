@@ -34,7 +34,7 @@ namespace music
         constexpr uint32_t FrameLengthBits = 15;
         constexpr uint32_t NoFrame = 0x7FFF; // a frame length of all ones: the packet's padding
         constexpr uint16_t FormatXma2 = 0x166;
-        constexpr uint32_t Fsb5ModeXma = 10, Fsb5ModeMpeg = 11;
+        constexpr uint32_t Fsb5ModeIma = 7, Fsb5ModeXma = 10, Fsb5ModeMpeg = 11;
 
         uint32_t Le32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | uint32_t(p[3]) << 24; }
         uint32_t Be32(const uint8_t* p) { return uint32_t(p[0]) << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
@@ -224,8 +224,8 @@ namespace music
         uint32_t version = Le32(&file[4]), count = Le32(&file[8]), headersSize = Le32(&file[12]);
         uint32_t namesSize = Le32(&file[16]), dataSize = Le32(&file[20]), mode = Le32(&file[24]);
         size_t headerSize = version == 0 ? 0x40 : 0x3C;
-        if (version > 1 || count != 1 || (mode != Fsb5ModeXma && mode != Fsb5ModeMpeg) || headersSize < 8 ||
-            headerSize + headersSize + namesSize > file.size())
+        if (version > 1 || count != 1 || (mode != Fsb5ModeXma && mode != Fsb5ModeMpeg && mode != Fsb5ModeIma) ||
+            headersSize < 8 || headerSize + headersSize + namesSize > file.size())
             return std::nullopt;
 
         // The sample's header: one 64-bit field (more chunks: bit 0; rate index: bits 1-4; channels: bits 5-6; data
@@ -239,6 +239,7 @@ namespace music
         XmaStream stream;
         stream.container = "fsb5";
         stream.mpeg = mode == Fsb5ModeMpeg;
+        stream.ima = mode == Fsb5ModeIma;
         uint32_t rate = (field >> 1) & 0xF;
         stream.sampleRate = rate < std::size(Rates) ? Rates[rate] : 0;
         stream.channels = Channels[(field >> 5) & 3];
@@ -267,7 +268,7 @@ namespace music
             return std::nullopt;
         size_t data = headerSize + headersSize + namesSize + size_t(dataOffset);
         size_t length = std::min<size_t>(dataSize - dataOffset, file.size() - std::min(file.size(), data));
-        if (!stream.mpeg)
+        if (mode == Fsb5ModeXma)
             length = length / PacketSize * PacketSize;
         if (data >= file.size() || length == 0 || stream.channels == 0 || stream.channels > 10 ||
             (stream.channels > 2 && stream.channels % 2 != 0) || stream.sampleRate == 0)
@@ -532,6 +533,43 @@ namespace music
         if (out.size() + XmaFrameDecoder::SamplesPerFrame * channels < wanted)
             return {};
         out.resize(wanted, 0);
+        return out;
+    }
+
+    std::vector<int16_t> DecodeIma(const XmaStream& stream)
+    {
+        // The IMA ADPCM standard's tables: the step sizes, and what a code adds to the step's index.
+        static constexpr int Steps[] = { 7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45,
+            50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408,
+            449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272, 2499,
+            2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635,
+            13899, 15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767 };
+        static constexpr int Moves[] = { -1, -1, -1, -1, 2, 4, 6, 8 };
+        constexpr size_t BlockSamples = 64, HeaderSize = 4, ChannelBlock = HeaderSize + BlockSamples / 2;
+        const size_t channels = stream.channels, blocks = (size_t(stream.samples) + BlockSamples - 1) / BlockSamples;
+        if (channels == 0 || channels > 2 || blocks == 0 || stream.packets.size() / (ChannelBlock * channels) < blocks)
+            return {};
+        std::vector<int16_t> out(blocks * BlockSamples * channels);
+        for (size_t block = 0; block < blocks; block++)
+            for (size_t c = 0; c < channels; c++)
+            {
+                const uint8_t* data = &stream.packets[block * ChannelBlock * channels];
+                const uint8_t* header = data + c * HeaderSize;
+                int sample = int16_t(header[0] | header[1] << 8), index = header[2];
+                if (index >= int(std::size(Steps)))
+                    return {};
+                for (size_t i = 0; i < BlockSamples; i++)
+                {
+                    out[(block * BlockSamples + i) * channels + c] = int16_t(sample);
+                    const uint8_t pair = data[(HeaderSize + i / 8 * 4) * channels + c * 4 + i / 2 % 4];
+                    const int code = i % 2 == 0 ? pair & 15 : pair >> 4, step = Steps[index];
+                    const int change =
+                        (step >> 3) + (code & 4 ? step : 0) + (code & 2 ? step >> 1 : 0) + (code & 1 ? step >> 2 : 0);
+                    sample = std::clamp(code & 8 ? sample - change : sample + change, -32768, 32767);
+                    index = std::clamp(index + Moves[code & 7], 0, int(std::size(Steps)) - 1);
+                }
+            }
+        out.resize(size_t(stream.samples) * channels);
         return out;
     }
 

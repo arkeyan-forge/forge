@@ -10,8 +10,8 @@ Its speaker, fades and persistent preference are described in its `docs/launcher
 ## Extraction and packaging
 
 `Arkeyan-Builder --iso <disc, copied data folder or Android package> --menu-music <file.wav> [--kit <folder>]` identifies the game
-using the kit's `config/<id>/game.txt`, reads the `music` object in `games/<id>/art.json`, decodes XMA2 (or a phone game's MPEG Layer II) and
-writes a 16-bit PCM WAV with a `smpl` loop. It prints `@done` on success; it neither builds nor starts a game.
+using the kit's `config/<id>/game.txt`, reads the `music` object in `games/<id>/art.json`, decodes XMA2 (a phone game's MPEG, a Wii U game's
+IMA ADPCM) and writes a 16-bit PCM WAV with a `smpl` loop. It prints `@done` on success; it neither builds nor starts a game.
 The manifest contains names and identifiers only. Every manifest names a stereo menu theme.
 
 The disc-check worker invokes this after extracting pictures. Missing themes, older kits and unavailable
@@ -56,6 +56,11 @@ on a running game remains the final perceptual check. No game was started during
 | Battlegrounds | its OBB's `Game.iga`, bank `sounds/MUSIC_Streaming.pak`, `MU_TitleScreen_01.wav` | FMOD FSB5/MPEG Layer II, 48 kHz stereo, 96.0 s; whole-track loop |
 | Lost Islands | its OBB's `Game.iga`, bank `sounds/Music_Streaming.pak`, `MU_Title_01.wav` (read as Battlegrounds') | FMOD FSB5, 48 kHz stereo, 91.2 s |
 | Cloud Patrol | its OBB's `assets/bin/Data/sharedassets76.assets`, the sound clip `MU_AMB_PirateHunters_Title_01` | MP3 (MPEG-1 Layer III), 48 kHz stereo, 12.5 s; whole-track loop |
+
+## SuperChargers on Wii U: IMA ADPCM
+The same theme as the Xbox 360 edition's, in the bank `archives/inter_streamed_bank.pak`, as FSB5 mode 7: 32 kHz stereo, 80.6 s.
+`music::DecodeIma` reads it without FFmpeg: blocks of 64 samples, each channel's four-byte header (its first sample, its step's index),
+then the channels' codes by turns of four bytes, the low half of a byte first.
 
 ## Battlegrounds: MPEG in an Android package
 The entry is named `kAac`, but the bank holds MPEG-1 Layer II frames (FSB5 mode 11). `music::DecodeMpeg` gives them to
@@ -107,7 +112,7 @@ is omitted and the output is trimmed to the container length.
 
 `ArkeyanBuilderMusicTest` checks synthetic Wwise files in both byte orders, package lookup, WAV loops, silent MPEG
 frames, FMOD channel extensions, packet counts, stream chains, padding and malformed input. With `SSA_ISO`, `GIANTS_ISO`,
-`SWAPFORCE_ISO`, `TRAPTEAM_ISO`, `BATTLEGROUNDS_OBB` and `CLOUDPATROL_OBB` it reads each, decodes the selected themes and checks length,
+`SWAPFORCE_ISO`, `TRAPTEAM_ISO`, `SUPERCHARGERS_WIIU` (a folder), `BATTLEGROUNDS_OBB` and `CLOUDPATROL_OBB` it reads each, decodes the selected themes and checks length,
 overall level, clipping fraction and non-silent tails. It also decodes all 102 adaptive samples of Swap Force’s common streamed bank, checking their lengths and levels. This catches the old half-silent extraction.
 `ArkeyanBuilderTest` checks the existing kit/build contract. Use scratch `HOME`, `TMPDIR` and data roots,
 with `SDL_AUDIO_DRIVER=dummy`; no test starts a real game or uses the speakers.

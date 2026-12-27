@@ -914,6 +914,147 @@ static void TestAndroidTranslation(const fs::path& root)
     CHECK(calls == 4);
     child = {};
 }
+// A Wii U game's folders, with and without its update: the player adds it, then takes it away. Each run is a new install
+// over the same folder; the update's executable gives less code, so the base's extra file must not be linked with it.
+static void TestWiiU(const fs::path& root)
+{
+    const fs::path base = root / "Game", update = root / "Update", other = root / "Other", kit = root / "kit";
+    const auto title = [](const fs::path& folder, const std::string& id, const std::string& version) {
+        Put(folder / "code/app.xml", "<app><title_id type=\"hexBinary\" length=\"8\">" + id +
+                                         "</title_id><title_version type=\"hexBinary\" length=\"2\">" + version +
+                                         "</title_version></app>");
+        Put(folder / "code/game.rpx", "executable " + version);
+        Put(folder / "content/archives/shaders.pak", "shaders " + version);
+    };
+    title(base, "0005000012345600", "0001");
+    title(update, "0005000E12345600", "0061");
+    fs::remove_all(update / "content/archives/shaders.pak");
+    Put(update / "content/archives/update.pak", "patches");
+    title(other, "0005000E12345700", "0061");
+    Put(kit / "config/synthetic/game.txt",
+        "name=Synthetic\nruntime=SyntheticRuntime\nplatform=wiiu\nwiiu_titles=0005000012345600\n"
+        "wiiu_rpx=code/game.rpx\nwiiu_rpx_sha256=" +
+            Sha256Text("executable 0001") + "," + Sha256Text("executable 0061") +
+            "\nwiiu_shaders=content/archives/shaders.pak,content/archives/update.pak\nreleases=1.0;Update 97\n");
+    Put(kit / "config/synthetic/hooks.txt", "invented_name\n");
+    Put(kit / "share/ppc_context.h", "synthetic context\n");
+    Put(kit / "share/shader_common.h", "synthetic common\n");
+    for (const char* program : { "XenonRecomp", "ArkeyanLatteRecomp" })
+        Put(kit / "bin" / (std::string(program) + Exe), "synthetic program\n");
+    Put(kit / "commands/synthetic/compile.args", "${CXX}\nc++\n-c\n${SRC}\n-o\n${OBJ}\n");
+    Put(kit / "commands/synthetic/shader_cache.args", "${CXX}\nc++\n-c\n${SRC}\n-o\n${OBJ}\n");
+    Put(kit / "commands/synthetic/link.args", "${CXX}\nc++\n-o\n${OUT}\n${OBJECTS}\n${KIT}/lib/synthetic/main.cpp.o\n");
+    Put(kit / "lib/synthetic/main.cpp.o", "synthetic runtime\n");
+    Put(kit / "include/x.h", "synthetic\n");
+    Put(kit / "res/THIRD_PARTY_NOTICES.md", "synthetic notices\n");
+    Put(kit / "res/fonts/synthetic.ttf", "synthetic font\n");
+
+    size_t links = 0, translations = 0, shaders = 0, compiles = 0;
+    g_wiiuLinker = [&](const std::vector<uint8_t>& rpx, const std::string& hooks, wiiu::loader::Translation& out,
+                       std::string&) {
+        ++links;
+        CHECK(hooks == "invented_name\n");
+        out.elf = rpx;
+        out.files = { { WiiUConfig, "config" }, { "switches.toml", "" },
+            { WiiUGlue, "glue of " + std::string(rpx.begin(), rpx.end()) } };
+        return true;
+    };
+    const auto text = [](const fs::path& file) { return ReadText(file); };
+    child = [&](const std::vector<std::string>& args, const RunOptions& run) {
+        const std::string program = fs::path(args[0]).stem().string();
+        if (program == "XenonRecomp")
+        {
+            ++translations;
+            CHECK(args.size() == 3 && args[1] == WiiUConfig && text(run.cwd / args[2]) == "synthetic context\n");
+            const std::string elf = text(run.cwd / WiiUElf);
+            Put(run.cwd / "ppc_config.h", "config of " + elf);
+            Put(run.cwd / "ppc_context.h", "synthetic context\n");
+            Put(run.cwd / "ppc_recomp.0.cpp", "the same code\n");
+            if (elf == "executable 0001")
+                Put(run.cwd / "ppc_recomp.1.cpp", "code of the base alone\n");
+        }
+        else if (program == "ArkeyanLatteRecomp")
+        {
+            ++shaders;
+            CHECK(args.size() == (links % 2 == 0 ? 8u : 7u)); // the update's archive too
+            CHECK(text(args[1]).starts_with("executable ") && text(args[2]) == "shaders 0001" &&
+                  (args.size() == 7 || text(args[3]) == "patches"));
+            Put(run.cwd / args[args.size() - 4],
+                "\t{ 0x0000000000000001, 0 },\n// " + std::to_string(args.size()) + "\n");
+        }
+        else if (program.find("windres") != std::string::npos)
+            Put(run.cwd / "game_icon.o", "synthetic resource\n");
+        else if (args[2] == "-c")
+        {
+            ++compiles;
+            Put(run.cwd / args[5], "object of " + text(run.cwd / args[3]));
+        }
+        else
+        {
+            std::string program_text;
+            for (size_t i = 4; i < args.size() && args[i].rfind("obj/", 0) == 0; i++)
+                program_text += text(run.cwd / args[i]);
+            Put(args[3], program_text);
+        }
+        return 0;
+    };
+    const auto identify = [&](const fs::path& folder, const fs::path& its) {
+        Build build;
+        build.options.iso = folder;
+        build.options.update = its;
+        build.options.kit = kit;
+        build.options.out = root / "output";
+        build.options.jobs = 1;
+        build.options.jobsGiven = true;
+        build.work = WorkFolder(build.options.out);
+        build.platform = "windows-x64";
+        build.kit = { { "games", "synthetic" }, { "version", "1" }, { "build", "a" } };
+        build.vars = { { "CXX", "fake-compiler" }, { "KIT", Slashes(kit) }, { "PPC", "ppc" } };
+        fs::create_directories(build.work / "logs");
+        IdentifyGame(build);
+        return build;
+    };
+    const auto install = [&](const fs::path& its) {
+        Build build = identify(base, its);
+        TranslateWiiU(build);
+        Compile(build);
+        Link(build);
+        Publish(build);
+        return text(build.exe);
+    };
+    const std::string first = install({});
+    CHECK(first.find("code of the base alone") != std::string::npos &&
+          first.find("glue of executable 0001") != std::string::npos);
+    CHECK(links == 1 && translations == 1 && shaders == 1);
+    size_t before = compiles;
+    CHECK(install({}) == first && links == 1 && translations == 1 && shaders == 1 && compiles == before);
+    // The update added: its executable, both shader archives, nothing of the base's translation left.
+    const std::string second = install(update);
+    CHECK(second.find("code of the base alone") == std::string::npos &&
+          second.find("glue of executable 0061") != std::string::npos);
+    CHECK(second.find("// 8") != std::string::npos); // the shader cache of both archives
+    CHECK(links == 2 && translations == 2 && shaders == 2 &&
+          !fs::exists(root / "output/arkeyan-work/ppc/ppc_recomp.1.cpp"));
+    before = compiles;
+    CHECK(install(update) == second && links == 2 && compiles == before);
+    // The update removed: the first game again.
+    CHECK(install({}) == first && links == 3 && translations == 3 && shaders == 3);
+    // The player's folders are only read.
+    CHECK(text(base / "code/game.rpx") == "executable 0001" && text(update / "code/game.rpx") == "executable 0061");
+
+    CHECK(Failed([&] { identify(base, other); }).find("another game or another region") != std::string::npos);
+    CHECK(Failed([&] { identify(update, {}); }).find("base game") != std::string::npos);
+    CHECK(Failed([&] { identify(base, base); }).find("is not a Wii U update") != std::string::npos);
+    CHECK(Failed([&] { identify(root / "kit", {}); }).find("Wii U") != std::string::npos);
+    Put(update / "code/game.rpx", "a later executable");
+    CHECK(Failed([&] { identify(base, update); }).find("not supported by this kit") != std::string::npos);
+    // An Xbox game takes no update.
+    Put(root / "disc.iso", "synthetic");
+    CHECK(Failed([&] { identify(root / "disc.iso", update); }).find("--update") != std::string::npos);
+    g_wiiuLinker = LinkWiiUExecutable;
+    child = {};
+}
+
 static void TestWiiCompileLink(const fs::path& root)
 {
     for (const std::string platform : { "windows-x64", "macos-arm64", "linux-x64" })
@@ -1235,6 +1376,7 @@ int main(int argc, char** argv)
         TestWiiTranslation(root / "wii");
         TestAndroidTranslation(root / "android-package");
         TestWiiCompileLink(root / "wii-build");
+        TestWiiU(root / "wiiu");
         TestSharedHeaderPch(root / "pch");
         TestContentKeys(root / "content-keys");
         TestAndroidLink(root / "android");

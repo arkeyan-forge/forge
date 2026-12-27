@@ -32,7 +32,6 @@ namespace gamemenu
         bool reduceMotion = false; // [video] reduce_motion: messages fade in and out without sliding (not a menu row)
         bool portalSound = true;       // [<game>.audio] portal_sound: the trap's voice (host/portal_speaker.h)
         bool portalSoundShown = false; // the game's portal has a speaker (PortalGameHasSpeaker)
-        bool perfLog = false;          // the performance log records (not saved: for this run only)
         uint32_t speakers = 0; // speakers::Mode as chosen ([<game>.audio] speakers), for the next start
         uint32_t speakersNow = 1; // the layout of this run (HostAudioLayout): stereo or 5.1
         uint32_t upscaler = 0; // upscalemode::Upscaler: off, FSR 3, FSR 1 (MetalFX: internal, ARKEYAN_UPSCALER only)
@@ -48,6 +47,9 @@ namespace gamemenu
         bool gpuBackendShown = false; // desktop Windows, the one host with two backends
         uint32_t hudEdge = 0; // [<game>] hud_edge, 0-100
         bool hudEdgeShown = false; // game::Adapter::hudEdge
+        // The rows only the Xbox host answers: FSR, frame generation, the automatic 30, the speakers.
+        bool gpuExtrasShown = true;
+        uint32_t sceneWidth = 1120, sceneHeight = 704; // the game's own picture at scale 1, for the debug screen
     };
 
     // The frame rates the menu offers, as the launcher does, and the rate a value stands for: 60 for 60 and above and for
@@ -75,6 +77,7 @@ namespace gamemenu
     bool CycleDebugScreen();
     // "Record a performance log": a CSV file in the logs folder, one line per frame, while on (debug_screen.h).
     bool SetPerfLog(bool on);
+    bool PerfLogOn(); // it records (not saved: for this run only)
     // Copies trusted game identity and warms the shared system identity before the frame loop; `window` gives the
     // display mode and window size (nullptr: n/a).
     void InitDebugScreen(const char* game, const char* version, SDL_Window* window = nullptr);

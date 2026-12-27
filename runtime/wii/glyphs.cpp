@@ -107,6 +107,14 @@ namespace wii::glyphs
         Select(style, true);
     }
 
+    void SetKeycaps(std::span<const std::string> labels)
+    {
+        std::lock_guard lock(g_drawMutex);
+        for (size_t i = 0; i < labels.size(); i++)
+            ::glyphs::draw::SetKey(i, labels[i]);
+        g_generation.fetch_add(1);
+    }
+
     void OnEvent(const SDL_Event& event, SDL_Gamepad* gamepad)
     {
         if (!g_auto)
@@ -155,7 +163,12 @@ namespace wii::glyphs
         const Atlas* atlas = Find(hash, width, height);
         if (atlas == nullptr || !Drawn() || !::glyphs::draw::FontLoaded())
             return false;
-        ::glyphs::Texture texture{ .hash = hash, .name = "atlas", .glyph = ::glyphs::Glyph::A, .cells = atlas->cells };
+        ::glyphs::Texture texture{ .hash = hash,
+            .name = "atlas",
+            .glyph = ::glyphs::Glyph::A,
+            .cells = atlas->cells,
+            .flipped = atlas->flipped,
+            .over = atlas->over };
         std::vector<uint32_t> base(size_t(width) * height);
         std::memcpy(base.data(), rgba, base.size() * 4);
         std::lock_guard lock(g_drawMutex); // the font's scratch state is shared by the renderers' threads
