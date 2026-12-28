@@ -43,7 +43,8 @@ for Spyro's Adventure: the story, each chapter's three stars and finds, the Coll
 story scrolls, accolades, Skylanders), the 32 Heroic Challenges unlocked, the slot at 100%;
 [../../engines/alchemy/complete_save.md](../../engines/alchemy/complete_save.md) for Giants: the story, its stars and
 finds, every Skylander and figure, the Heroic Challenges unlocked, the arenas, written at the game's next save or the
-slot's next load; the other games: forge #611).
+slot's next load, and for Swap Force: the story, its modes, arenas, challenges and collectibles, the
+Skylanders collection and the swap combinations, saved by the game at once; the other games: forge #611).
 
 - `runtime/host/complete_save.h`: the request (`Request`, taken by the engine), and the slot's mark. The engine wraps
   the game's own slot load and save in a `SlotScope`; the kernel (`kernel/xam_content.cpp`) reports each content folder
@@ -150,6 +151,9 @@ SuperChargers' gearbits in the rift tunnel are not the gold stat and are not mul
   slot keeps its achievements), and the pending note of a slot completed and not saved yet.
 - `ArkeyanGiantsCompleteSaveTest`: Giants' save bit order, each chapter's flags (its three stars), fields across words,
   the layout checks, the hats given, which save opens are a slot's.
+- `ArkeyanAlchemyCompleteSaveTest`: Swap Force's zones (story, time attack, score), bonus missions, Swap Zones, arenas,
+  challenges, collectibles, toys and Swap Force combinations, found by reflection names (the quests, the
+  hubs and the soul gems with no ability left as they are; a second time changes nothing).
 - `ArkeyanSettingsTest` (the three sources, an unknown name; `cheat_multiplier`, 1 online; `ReviveOnArrival`), `ArkeyanGameOptionsTest` (only the offered cheats in
   force, the multiplier only where offered), `ArkeyanCheatRulesTest` (which stat changes gold keeps and fills, which
   the multiplier multiplies, the Giants and Trap Team award macros' writes, what Revive calls out of health).

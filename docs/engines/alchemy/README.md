@@ -58,7 +58,7 @@ game (`tools/xmatch.py`, [sigmatch](../../tools/toolchain/sigmatch.md); [../../t
 | Page | Answers |
 |---|---|
 | [lzma.md](lzma.md) | The LZMA SDK's decoder loop as host code: how it was found, checked and measured |
-| [complete_save.md](complete_save.md) | "Complete this save" in Giants: where the slot keeps the story, the bit order, the slot's mark |
+| [complete_save.md](complete_save.md) | "Complete this save" in Giants (where the slot keeps the story, the bit order) and Swap Force (the story, modes, arenas, challenges and collectibles written in the game's own objects); the slot's mark |
 | [dialogue_skip.md](dialogue_skip.md) | Skipping a spoken line of a cutscene the game keeps unskippable (Trap Team), a first viewing skipped whole (Swap Force) |
 | [games/giants/docs/boot.md](../../../games/giants/docs/boot.md) | What broke on the way to the title and to Chapter 1, the D3D address table, imports, the portal prompt |
 | [games/giants/docs/shaders.md](../../../games/giants/docs/shaders.md) | Where the shaders are, the IGA v8 and IGZ v6 formats, the extractor |

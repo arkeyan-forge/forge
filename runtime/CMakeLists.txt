@@ -676,6 +676,11 @@ target_link_libraries(ArkeyanFrameDrawnTest PRIVATE ArkeyanNetplay)
 add_executable(ArkeyanCompleteSaveTest ${CMAKE_SOURCE_DIR}/engines/lux/tests/complete_save_test.cpp)
 target_include_directories(ArkeyanCompleteSaveTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/lux .)
 
+# The 100% save in the Alchemy games: the story zones, bonus missions and collectibles it completes, found by their
+# reflection names (engines/alchemy/complete_save.h; no game data): ./ArkeyanAlchemyCompleteSaveTest
+add_executable(ArkeyanAlchemyCompleteSaveTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/complete_save_test.cpp ${CMAKE_SOURCE_DIR}/engines/alchemy/complete_save.cpp ${CMAKE_SOURCE_DIR}/engines/alchemy/class_meta.cpp)
+target_include_directories(ArkeyanAlchemyCompleteSaveTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
+
 # The Alchemy games' spoken-line skip: which presses skip a line, the game's own skip, the fast run's end
 # (engines/alchemy/dialogue_skip.h; no game data): ./ArkeyanAlchemyDialogueSkipTest
 add_executable(ArkeyanAlchemyDialogueSkipTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/dialogue_skip_test.cpp)
