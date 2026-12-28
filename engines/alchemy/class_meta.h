@@ -18,7 +18,8 @@ namespace classmeta
         virtual ~Memory() = default;
         // The big-endian word at `address`, 0 where there is no guest memory.
         virtual uint32_t Word(uint32_t address) const = 0;
-        // The NUL-terminated text at `address` (at most 64 characters), empty where there is none.
+        // The NUL-terminated text at `address` (up to a length the memory sets, 64 characters or more), empty where
+        // there is none.
         virtual std::string_view Text(uint32_t address) const = 0;
     };
 
