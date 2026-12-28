@@ -14,8 +14,8 @@
 #include "host/cheats.h"
 #include "host/settings.h"
 #include "host/toybox.h"
-#include "coop_pull.h"
 #include "player_text.h"
+#include "tether.h"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -773,62 +773,145 @@ PPC_FUNC(GAME_HOOK(Loot_Collect))
     GAME_IMP(Loot_Collect)(ctx, base);
 }
 
-// The co-op pull: sub_827EF120 (dt f1) puts Player 1 or 2 in the co-op teleport state (0xE23ED288: the character is
-// brought back towards the others) when the two are too far apart, farther than the camera's reach (+384 of 0x82C4DAA8,
-// plus a margin) or too far above or below. It never looks at Players 3 and 4: each of them gets the same test against
-// the nearest other player, and the same state when too far.
+// The tether (tether.h): sub_827EF120 (dt f1, each frame) pulls Players 1 and 2 together and never looks at Players 3
+// and 4. A player's own move that takes them past the stop from another (a pair with Player 3 or 4) is undone, as the
+// edge guard undoes a step: the last x and y written back, the body stopped. No one is pulled along.
 PPC_EXTERN_FUNC(GAME_FUNC_Game_Get);
 PPC_EXTERN_FUNC(GAME_FUNC_LevelManager_Busy);
-PPC_EXTERN_FUNC(GAME_FUNC_Entity_SetState);
+PPC_EXTERN_FUNC(GAME_FUNC_Character_Input);
+PPC_EXTERN_FUNC(GAME_FUNC_Body_SetVelocity);
+PPC_EXTERN_FUNC(GAME_FUNC_Entity_UpdateTransform);
 namespace
 {
-    constexpr uint32_t CoopTeleportState = 0xE23ED288, CameraReach = 0x82C4DAA8 + 384;
+    using namespace ssatether;
 
-    // Neither already on its way nor held by the game (the same flags the game checks on Players 1 and 2).
-    bool CanPull(uint32_t character)
+    // Moved by its own controls: not on its way back (+424 0x40000000), not held (+428 bit 0, the flags the game checks
+    // on Players 1 and 2), shown (+420 0x200: hidden until its arrival ends), and its movement not given to something
+    // else (+1082 of +408 at 0: a ride, the co-op pull).
+    bool OwnMove(uint32_t character)
     {
+        const uint32_t movement = g_memory.Read<uint32_t>(character + 408);
         return (g_memory.Read<uint32_t>(character + 424) & 0x40000000) == 0 &&
-               (g_memory.Read<uint32_t>(character + 428) & 1) == 0;
+               (g_memory.Read<uint32_t>(character + 428) & 1) == 0 &&
+               (g_memory.Read<uint32_t>(character + 420) & 0x200) == 0 && movement != 0 &&
+               g_memory.Read<uint8_t>(movement + 1082) != 0;
     }
 
-    void PullExtras(PPCContext& ctx, uint8_t* base)
+    // Its pad untouched: no button held (+144), the left stick (+156, +160) at rest.
+    bool PadIdle(PPCContext& ctx, uint8_t* base, uint32_t character)
     {
+        const uint32_t pad = GuestCall(ctx, base, GAME_FUNC_Character_Input, character, 0);
+        return pad == 0 || (g_memory.Read<uint32_t>(pad + 144) == 0 && std::fabs(F(pad + 156)) < 0.2f &&
+                               std::fabs(F(pad + 160)) < 0.2f);
+    }
+
+    void Place(PPCContext& ctx, uint8_t* base, uint32_t character, Spot to)
+    {
+        const uint32_t entity = g_memory.Read<uint32_t>(character + 12),
+                       body = g_memory.Read<uint32_t>(g_memory.Read<uint32_t>(character + 408) + 44);
+        const PPCContext saved = ctx;
+        ctx.r1.u64 -= 128;
+        const uint32_t still = ctx.r1.u32 + 80;
+        const float values[3] = { to.x, to.y, to.z };
+        for (uint32_t i = 0; i < 3; i++)
+        {
+            uint32_t word;
+            std::memcpy(&word, &values[i], 4);
+            g_memory.Write<uint32_t>(entity + 52 + 4 * i, word);
+            g_memory.Write<uint32_t>(still + 4 * i, 0);
+        }
+        if (body != 0)
+            GuestCall(ctx, base, GAME_FUNC_Body_SetVelocity, body, still);
+        GuestCall(ctx, base, GAME_FUNC_Entity_UpdateTransform, entity, 0xFFFFFFFF);
+        ctx = saved;
+    }
+
+    void Tether(PPCContext& ctx, uint8_t* base, float dt)
+    {
+        static Spot last[4];
+        static uint32_t known[4] = {};
+        static float knownSince[4] = {}, holdingSince[4] = {}, heldAt[4] = {}, now = 0, quietUntil = 0;
+        static Flight flights[4];
+        now += dt;
         const uint32_t level = GuestCall(ctx, base, GAME_FUNC_LevelManager_Get, 0, 0);
+        // A scene, a dialog, a menu (paused), the game holding the players: no tether until a moment after.
         if ((level != 0 && GuestCall(ctx, base, GAME_FUNC_LevelManager_Busy, level, 0) != 0) ||
-            (g_memory.Read<uint32_t>(GuestCall(ctx, base, GAME_FUNC_Game_Get, 0, 0) + 4) & 1) != 0)
-            return;
+            (g_memory.Read<uint32_t>(GuestCall(ctx, base, GAME_FUNC_Game_Get, 0, 0) + 4) & 1) != 0 ||
+            GameHoldsPlayers(ctx, base))
+            quietUntil = now + QuietFor;
         uint32_t characters[4] = {};
-        ssapull::Place places[4];
+        bool in[4] = {};
+        Spot at[4];
         for (int p = 0; p < 4; p++)
         {
             characters[p] = p < 2 || g_extra[p - 2].character != 0 ? PlayerCharacter(ctx, base, p) : 0;
-            if (characters[p] == 0 || !CanPull(characters[p]))
+            if (characters[p] == 0)
                 continue;
+            if (characters[p] != known[p])
+                knownSince[p] = now;
             const uint32_t node = g_memory.Read<uint32_t>(characters[p] + 12);
-            places[p] = { true, F(node + 52), F(node + 56), F(node + 60) };
+            in[p] = now - knownSince[p] >= QuietFor;
+            at[p] = { F(node + 52), F(node + 56), F(node + 60) };
         }
-        const float reach = F(CameraReach) + F(Constants + 140), drop = F(Constants + 944);
-        for (int p = 2; p < 4; p++)
+        bool warped[4] = {}, steady[4] = {}, anyFlying = false;
+        for (int p = 0; p < 4; p++)
         {
-            const uint32_t character = characters[p];
-            if (!ssapull::TooFar(places, p, reach, drop))
-                continue;
-            // As the game: only when +408's +1082 or +424's 0x400000 is set (unknown states, seen set while walking).
-            const uint32_t movement = g_memory.Read<uint32_t>(character + 408);
-            if ((movement == 0 || g_memory.Read<uint8_t>(movement + 1082) == 0) &&
-                (g_memory.Read<uint32_t>(character + 424) & 0x400000) == 0)
-                continue;
-            float distance = 0, height = 0;
-            const int nearest = ssapull::Nearest(places, p, distance, height);
-            fprintf(stderr, "[players] Player %d pulled back: %.1f from Player %d, %.1f above or below\n", p + 1,
-                distance, nearest + 1, height);
-            const PPCContext saved = ctx;
-            ctx.r3.u64 = character;
-            ctx.r4.u64 = CoopTeleportState;
-            ctx.r5.u64 = 0;
-            ctx.r6.u64 = 1;
-            GAME_FUNC_Entity_SetState(ctx, base);
-            ctx = saved;
+            const bool seen = in[p] && known[p] == characters[p];
+            warped[p] = seen && Warped(last[p], at[p], dt);
+            if (!seen || warped[p])
+                flights[p] = {};
+            const bool flying = seen && !warped[p] && Flying(flights[p], at[p].z, at[p].z - last[p].z, dt, now);
+            anyFlying = anyFlying || flying;
+            steady[p] = seen && !warped[p] && !flying && OwnMove(characters[p]);
+        }
+        bool holding[4] = {};
+        static int heldOf[4] = { -1, -1, -1, -1 }; // whom each last held back
+        if (now >= quietUntil)
+            for (int p = 0; p < 4; p++)
+            {
+                const bool moved[2] = { warped[0], warped[1] };
+                if (!steady[p])
+                    continue;
+                if (const int to = p >= 2 ? FollowWarp(at, in, moved, last, p) : -1; to >= 0)
+                {
+                    fprintf(stderr, "[players] Player %d follows Player %d, moved by the game (%.1f across)\n", p + 1,
+                        to + 1, Across(at[p], at[to]));
+                    Place(ctx, base, characters[p], at[p] = Beside(at[to], at[p]));
+                }
+                else if (const int nearest = p >= 2 && !anyFlying ? LostFrom(at, in, p) : -1; nearest >= 0)
+                {
+                    fprintf(stderr, "[players] Player %d lost (%.1f across, %.1f up from Player %d): put back\n", p + 1,
+                        Across(at[p], at[nearest]), at[p].z - at[nearest].z, nearest + 1);
+                    Place(ctx, base, characters[p], at[p] = Beside(at[nearest], at[p]));
+                }
+                else if (const int by = HeldBy(at, steady, p, last[p]); by >= 0)
+                {
+                    Place(ctx, base, characters[p], at[p] = { last[p].x, last[p].y, at[p].z });
+                    holding[by] = true;
+                    heldOf[by] = p;
+                }
+            }
+        for (int p = 0; p < 4; p++)
+        {
+            last[p] = at[p];
+            known[p] = characters[p];
+            // Only a Player 3 or 4 left idle is brought over: one who plays is never pulled. A held walker stopped
+            // by the put-back does not move out every frame.
+            if (holding[p])
+                heldAt[p] = now;
+            if (p < 2 || characters[p] == 0 || heldOf[p] < 0 || !in[heldOf[p]] || now - heldAt[p] > HoldGap ||
+                !PadIdle(ctx, base, characters[p]))
+                holdingSince[p] = 0;
+            else if (holdingSince[p] == 0)
+                holdingSince[p] = now;
+            else if (now - holdingSince[p] >= HoldFor)
+            {
+                const int q = heldOf[p];
+                fprintf(stderr, "[players] Player %d held Player %d back %.0f s, idle: put by them\n", p + 1, q + 1,
+                    double(HoldFor));
+                Place(ctx, base, characters[p], last[p] = Beside(at[q], at[p]));
+                holdingSince[p] = 0;
+            }
         }
     }
 }
@@ -836,9 +919,44 @@ namespace
 PPC_FUNC_IMPL(GAME_IMP(Coop_Update));
 PPC_FUNC(GAME_HOOK(Coop_Update))
 {
+    const float dt = float(ctx.f1.f64);
     GAME_IMP(Coop_Update)(ctx, base);
     if (ExtrasIn())
-        PullExtras(ctx, base);
+        Tether(ctx, base, dt);
+}
+
+// The line between Players 1 and 2 when they drift apart (sub_827EEA08, each frame): an immediate draw per call, so
+// with Player 3 or 4 in it is drawn again between Player 1 and each of them, standing in for Player 2 (the game's
+// distances and look). Players 2, 3 and 4 get no line between them. The game's own call comes last: it also sets the
+// fade of the PlayerLink instances at Players 1 and 2's feet, and those keep Players 1 and 2's.
+PPC_FUNC_IMPL(GAME_IMP(Coop_Link));
+PPC_FUNC(GAME_HOOK(Coop_Link))
+{
+    if (ExtrasIn() && g_join.index == 0)
+        for (int k = 0; k < 2; k++)
+        {
+            const uint32_t character = g_extra[k].character;
+            if (character == 0 || PlayerCharacter(ctx, base, k + 2) != character)
+                continue;
+            // The tether stops Players 3 and 4 at LeashStop (20), inside the game's 18 to 22 fade-in, where the line
+            // barely shows: their lines start LinkEarlier sooner, fully drawn before the tether holds them.
+            constexpr uint32_t Fade[3] = { LinkTuning + 396, LinkTuning + 412, LinkTuning + 416 };
+            constexpr float LinkEarlier = 6;
+            float kept[3];
+            for (int i = 0; i < 3; i++)
+            {
+                kept[i] = F(Fade[i]);
+                WriteF(Fade[i], kept[i] - LinkEarlier);
+            }
+            const PPCContext saved = ctx;
+            t_standIn[1] = k + 2;
+            GAME_IMP(Coop_Link)(ctx, base);
+            t_standIn[1] = -1;
+            ctx = saved;
+            for (int i = 0; i < 3; i++)
+                WriteF(Fade[i], kept[i]);
+        }
+    GAME_IMP(Coop_Link)(ctx, base);
 }
 
 #endif
