@@ -123,6 +123,9 @@ namespace sfplayers
     // took the others; a flying Player 1 hovers some 400 above the ground) is put back by the nearest, and so is one
     // whose controller was left idle HoldFor seconds while holding another back.
     constexpr float LeashStop = 900, LeashWarp = 1300, LeashWarpHeight = 1000, LeashLanding = 40, LandingRise = 20;
+    // Fallen below the others: FallFor seconds for the game to catch the hero, then its fall respawn is asked and has
+    // RespawnFor seconds before the put-back.
+    constexpr double FallFor = 2, RespawnFor = 4;
     constexpr double HoldFor = 5;
     // A menu stays the player's who opened it until none has been open this long.
     constexpr double MenuGap = 0.5;
@@ -130,6 +133,22 @@ namespace sfplayers
     constexpr double DownFor = 3;
     // A hero just spawned stands at the world's origin until the game places it: no leash that long.
     constexpr double LeashAfterSpawn = 2;
+    // The game's per-player control locks know players 0 and 1; 2 asks for every player. A call's player is a constant 2
+    // (every player) or a hero's own number (Player 3 is 2 too): told apart by what set r4 before the call, read back
+    // from the instruction just before the branch. 1: a constant 2, 0: anything else, -1: r4 is not set here.
+    constexpr int SetsEveryPlayer(uint32_t word)
+    {
+        const uint32_t op = word >> 26, rd = (word >> 21) & 0x1F, ra = (word >> 16) & 0x1F;
+        if (op == 18 || op == 16 || op == 19)
+            return 0; // a branch: r4 came from further away, a variable
+        if (op == 14 && rd == 4)
+            return ra == 0 && (word & 0xFFFF) == 2 ? 1 : 0; // li r4,2 or another addi
+        if (op == 31 && (rd == 4 || ra == 4))
+            return 0; // mr r4,rS and the other register forms
+        if (op >= 32 && op <= 35 && rd == 4)
+            return 0; // a load
+        return -1;
+    }
 
     // Player 3's or 4's hero counts in the camera's aim only this near Players 1 and 2's centre: where the leash leaves
     // it.

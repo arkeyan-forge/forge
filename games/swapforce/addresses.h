@@ -240,11 +240,31 @@ namespace game
 // A figure's update (toy r3, once a frame): its player at +0x618; the part that loads the figure's stats into the
 // player's counters and asks for its saves (state +0x78) runs for players 0..1 only (Players_ToyUpdate replays it).
 #define GAME_HOOK_Players_ToyUpdate sub_82AA67B0
+// A stat change of a player (stat r3, player r4, through the game state's listeners): the player's figure (the lookup
+// sub_82A97020) is marked changed and, for players 0..1 only, asked to save (+0x611).
+// The magic moment's figure check (mm, states 7, 9, 10): a lifted figure (sub_82A91118 for its player +328) asks for
+// it again; in states 9 and 10 it then reads its hero's +728 unchecked.
+#define GAME_HOOK_Players_MagicMomentLift sub_829BF6E8
+#define GAME_HOOK_Players_ToyChangedA sub_82A970C0
+#define GAME_HOOK_Players_ToyChangedB sub_82A97158
+#define GAME_HOOK_Players_ToyChangedC sub_82A971F0
 // The pickups' attract step (GAME_HOOK_CollectAttract) gives the experience it took in to every living hero of
 // Players_AllHeroes' list, Player 1's first, through the stat change (stats, stat r4, player r5, amount f1, cap f2,
 // mode r7) at 0x829819C0, stat 11.
 #define GAME_HOOK_Players_CameraCentre sub_82A023F0 // (out, heroes[2], average, count): the camera's aim
 #define GAME_HOOK_Players_StatGet sub_8298D410 // (stats, stat, player): a counter
+// (sys, i): player i's hero (0 or 1), by the handle the players' system keeps at +0x94 + 4 * i
+#define GAME_HOOK_Players_HeroAt sub_82992938
+// (component): an interaction component listens to the events of players 0 and 1's heroes (their held buttons and
+// stick, Players_HeroAt); run by the game when the players' heroes change
+#define GAME_HOOK_Players_InteractListen sub_82A0BB58
+// The players' control locks, a count per player for players 0 and 1 (the players' system +1156 + 4 * player); player
+// 2 means every player. A script's SetControlsEnabled and the levers' and cranks' components pass a hero's own number
+// (hero +0x408), a cutscene a constant 2. ControlsEnabled is what a hero's move reads (its +0x408) before it takes the
+// stick.
+#define GAME_HOOK_Players_ControlsOn sub_8298C068 // (sys, player): one lock fewer
+#define GAME_HOOK_Players_ControlsOff sub_829BB638 // (sys, player, stop): one lock more
+#define GAME_HOOK_Players_ControlsEnabled sub_82989500 // (sys, player): no lock left (its byte at sys +1164 + player)
 #define GAME_HOOK_Players_StatGetInt sub_8298D2E8 // (stats, stat, player): a whole-number one (12: the level)
 #define GAME_HOOK_Players_StatAdd sub_829A2AB0
 // A pickup's effect (sub_82985028, the collector r26, the heroes r8: Players_AllHeroes' list) gives gold to every living
@@ -319,6 +339,9 @@ namespace game
 // (this, bytes): the physical pool (pool 10, 247 MB) the game makes at boot, from XPhysicalAlloc(bytes, write-combined)
 #define GAME_HOOK_Players_PhysicalPool sub_82426790
 #define GAME_HOOK_Players_MakeHeap sub_82B0E408 // (desc {id, bytes, ...}): makes and names a heap (0x43: MP_HERO1)
+// (registry, group, heap id): releases the spawn pools of a group's names made in that heap; the hero's drop
+// (Players_SetCharacter, its return PoolDropInDrop) releases its spawnables' made in its player's hero heap
+#define GAME_HOOK_Players_PoolDrop sub_8295D690
 #define GAME_HOOK_Players_HeroHeap sub_82B0D330 // (player): the player's hero heap id, 0x42 or 0x43
 // (?, player r4, ?, &hat r6): a hat to put on a player's hero, kept at the hats' +36 + 4 * player (players 0..1) until
 // the hats' step puts it on (sub_829C22E0, through Players_HatWear)
@@ -337,9 +360,35 @@ namespace game
 #define GAME_HOOK_Players_MenuPad sub_82BCD2D8 // (code): the pad a menu's controller code stands for
 #define GAME_HOOK_Players_PadOfMenuSeat sub_82B06900 // (seats): the controller of the seat at +0x28, 0 or 1, else -1
 #define GAME_HOOK_Players_HudElement sub_8266D388 // (igJuicePlaceable): runs its behaviour (+0xA4) for the frame
+// (igJuicePlaceable, event): hands a UI event to the placeable and its children, at once, for every open project. A
+// player HUD's level text redraws on its show message, its player first set from the project's seat when not 0 or 1.
+#define GAME_HOOK_Players_HudEvent sub_8266D308
+// (manager, event): sends a UI event to the open projects. A hit hero sends a player HUD shake (sub_828454D8, its player
+// at +8) from game::HudShakeSend; the HUD of that player shakes.
+#define GAME_HOOK_Players_JuiceSend sub_82BCF4F8
+// Script natives on a hero (the script's arguments at +12: the hero, then a flag): free (1) or lock (0) its controls
+// (sub_82715BE8), make it invulnerable (1) or not (sub_829B52F8). A script for every player runs them on Players 1 and 2
+// (its own natives for their heroes, sub_8278CFB0 and sub_8278D040) in turn: a treasure chest locks them while it opens.
+// (): the current player's hero (the players' current player +40, 0 or 1), for the script native sub_82917310; a chest
+// opened by a player takes that hero as its opener, whose mash it counts
+#define GAME_HOOK_Players_ScriptPlayerHero sub_82ABF9C0
+#define GAME_HOOK_Players_ScriptControls sub_82716378
+#define GAME_HOOK_Players_ScriptSafe sub_82886808
 namespace game
 {
     constexpr uint32_t PlayersSystem = 0x83209B18;
+    constexpr uint32_t ScriptArgObject = 0x824B7B18, ScriptArgBool = 0x824B7B28; // a script argument as these
+    constexpr uint32_t HeroControls = 0x82715BE8, HeroSafe = 0x829B52F8; // (hero, flag): as the natives above
+    // A hero's component of a kind (hero, *kind): its respawn component's kind is at RespawnKind, respawning while its
+    // +28 is set. A fallen hero's respawn (sub_829B0998): Respawn (component, RespawnFall, 0).
+    constexpr uint32_t HeroComponent = 0x8298FA10, RespawnKind = 0x83132F58, Respawn = 0x82A4A5D0;
+    constexpr uint32_t RespawnFall = 3;
+    // A type made on first use (slot, class) and the is-a test (object, type); the XP change event's slot and class (its
+    // player at +8, read by the XP bar's handler sub_82C24D90).
+    constexpr uint32_t TypeOf = 0x82431A08, IsA = 0x824316D8;
+    constexpr uint32_t XpEventTypeSlot = 0x83130C04, XpEventClass = 0x82844110;
+    constexpr uint32_t PoolDropInDrop = 0x829BBC7C; // lr of Players_PoolDrop in the hero's drop
+    constexpr uint32_t HudShakeSend = 0x82976378; // lr of the hit hero's HUD shake send (sub_82976258)
     constexpr uint32_t PlayersSeatPads = 0x832B1CC0; // seat 0's pad, seat 1's pad, then each pad's seat (-1: none)
     constexpr uint32_t PlayersGameState = 0x83132108; // *(+16): the stats; *(stats +16): per-player blocks [4]
     constexpr uint32_t PlayersHeroBufferSize = 0x830E7C14; // the hero slot's buffer size
@@ -356,6 +405,7 @@ namespace game
     constexpr uint32_t PlayersCharacterIdOf = 0x82B18A60; // Players_CharacterId
     constexpr uint32_t OrbsAward = 0x829819C4, ExperienceStat = 11; // the attract step's stat change
     constexpr uint32_t PickupGold = 0x82985268, PickupHeal = 0x8298516C; // a pickup's per-hero gold and healing
+    constexpr uint32_t ToyOfStat = 0x82A97020; // (portal, stat, player): the player's figure
     constexpr uint32_t ToyLoadStats = 0x82A9F050, ToyLoadMore = 0x82AA3F10, ToyLoadRest = 0x82A9F6A0,
                        ToySave = 0x82AA56C8; // (toy): the steps of GAME_HOOK_Players_ToyUpdate's player part
     constexpr uint32_t GameText = 0x82968640; // (): the localized text table (+0x44 "Player %d")

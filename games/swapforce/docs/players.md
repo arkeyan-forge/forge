@@ -18,17 +18,26 @@ only, or tested with a call made by hand.
   driven by their controller; the figure put on gets the game's arrival (its name and intro) and comes in by Player 1
   [V] (2026-12-23: Jade Fire Bomb for Player 3, Trap Rise for Player 4). Their X ("Unjoin Game") or B on that screen
   cancels the join, and they can join again [V]; Player 2's X does not close it [V]. Lifting the figure takes their Skylander out and opens their
-  portal screen again; another figure brings them back [V]. Swappers are allowed, with their panel showing the swapper's name [V].
+  portal screen again; another figure brings them back [V]. Lifted during their own magic moment, the moment
+  ends first, then their portal screen opens [V] (2026-12-26: it crashed the game before). Swappers are allowed, with their panel showing the swapper's name [V].
 - Each player's own Skylander loads, plays and is written back to its figure: its experience and gold load into the
-  player's own counters, and the figure is saved as Players 1 and 2's are [V] (the portal writes slot 2).
+  player's own counters, and the figure is saved as Players 1 and 2's are [V] (the portal writes slot 2; 2026-12-26:
+  experience and gold gained in the level reach the figure, level 1 to 3 on Player 3's, written with the next portal
+  change as Players 1 and 2's).
 - A Skylander of Player 3 or 4 out of health (no "alive" flag at +0x2A1, health at +0x324 at 0 or less, the game's
   test for Players 1 and 2 in `sub_829C2888`) lies 3 s, then is taken out and their portal screen asks for a figure
   again [V] (health set to 0 by hand: the game's damage path was not reached by script).
-- A level change drops Players 3 and 4 with the others and spawns them again at the next level's start [V].
+- A level change drops Players 3 and 4 with the others and spawns them again at the next level's start [V]; their
+  Skylander's attacks work in the next zone [V] (2026-12-27: Player 3's Trigger Happy firing in the tutorial's second
+  zone crashed the game before).
+- Player 3 or 4 fallen off the level comes back as Players 1 and 2 do, by the game's own respawn on their last safe
+  ground [V] (2026-12-27: Player 3 pushed off the tutorial's island, back on it 3 s later, no put-back); put back by
+  the nearest player only when that respawn does not bring them back.
 - The game's own HUD for each: Player 3's at the top left (laid out as Player 1's), Player 4's at the top right (as
   Player 2's), with that player's portrait, element icons, name, health, level and gold [V] (2026-12-22: Jade Fire
   Bomb and Trap Rise beside Blast Jet and Stink Kraken; 2026-12-26: the level their own, read through `sub_8298D2E8`,
-  not Player 1's). While a controller is free, the game's blinking "(A) JOIN" where that player's
+  not Player 1's; 2026-12-27: still theirs after a zone change, and the experience bar theirs, 60 % at level 3).
+  A hit shakes only the hit player's HUD [?] (the copies no longer get Players 1 and 2's shakes; not seen on screen). While a controller is free, the game's blinking "(A) JOIN" where that player's
   HUD comes [V]; while waiting for a figure, a panel of ours, "Place a Skylander on the portal" [V]. Hidden in
   cutscenes and menus [?] (the HUD copies; the panel [V]).
 - The pause menu (Start) and the Skylander screen (Back) open from Players 3 and 4's controllers, the Skylander screen
@@ -74,8 +83,10 @@ only, or tested with a call made by hand.
 - Four swappers and a fifth figure no longer run out of memory [V] (2026-12-24: a swap of Player 1's figure, then the
   tutorial's second part and the Turbo Zones loaded).
 - Objects the game gives players only: the tutorial's cannon takes Player 3's presses (RT) with Player 1 400 away [V];
-  a crank turned or a chest mashed by Player 3 or 4 [?] (`brn1`'s cranks start for Player 3 by script, their turn
-  could not be told from a screenshot, Player 2's neither) and an elemental gate [?] were not reached.
+  a chest mashed open by Player 3 or 4 [V] (2026-12-27: the tutorial's chest by Player 3, its gold to all four), a
+  crank turned by Player 3 or 4 [?] (`brn1`'s cranks start for Player 3 by script, their turn could not be told
+  from a screenshot, Player 2's neither) and an elemental gate [?] were not reached. While a chest opens, all four
+  are held, as Players 1 and 2 are [V].
 
 ## How it works
 The game knows two players: its player system (`0x83209B18`) keeps two hero handles (+0x94, +0x98), and most per-player
@@ -134,7 +145,13 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   their own (0x3E0 bytes) at their spawn.
 - **Figures.** A figure's update (`sub_82AA67B0`) loads its stats and asks for its saves only when its player (+0x618)
   is 0 or 1. For 2 and 3 the hook runs the same steps after it (`sub_82A9F050`, `sub_82AA3F10`, `sub_82A9F6A0`, the save
-  states at +0x78 and `sub_82AA56C8`).
+  states at +0x78 and `sub_82AA56C8`). A stat change reaches the figure through three listeners (`sub_82A970C0`,
+  `sub_82A97158`, `sub_82A971F0`: stat, player), which mark it changed but set its save request (+0x611) for players 0
+  and 1 only; the hooks set it for 2 and 3.
+- **A figure lifted during a magic moment.** The moment's figure check (`sub_829BF6E8`, states 7, 9, 10) asks for the
+  figure again and, in states 9 and 10, reads its hero's +728 without a null check; Player 3's or 4's hero taken out at
+  once crashed there. While their own moment runs the check is skipped; once it is over the step takes the hero out and
+  opens their portal screen.
 - **Menus.** The controller-to-seat table (`0x832B1CC0`) gives Players 3 and 4's controllers seats 2 and 3; the seat's
   controller lookups (`sub_82B068C8`, `sub_82B06900`) answer for them. The menus ask for "controller 1" and for their own
   seat (code 15, the seats' +0x28; `sub_82BCD1E0`, `sub_82BCD2D8`): when Player 3 or 4's Start or Back opened the menu,
@@ -174,6 +191,26 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
   the copies, which loop its blink (+0xC) instead. Each copy's root placeable is moved 495 units up, to the top of
   the screen (and Player 3's prompt 903 to the left), and hidden with the HUD (its `_hidden` bit); a changed
   placeable is marked `_dirty`, or its final visibility stays as it was.
+- **HUD events.** A UI event goes to every open project at once (`sub_82BCF4F8`, then `Players_HudEvent` on each
+  placeable). A level text's show message (a level change) sets its player from the project's seat, 0 or 1, when it
+  holds another: every event handed to a copy runs as its frames do, for Player 3 or 4 (`t_hudFor`). A hit hero's HUD
+  shake (`sub_828454D8`, its player at +8, sent by `sub_82976258`) goes only to the hit player's HUD, the copy's for
+  Players 3 and 4, its player shown as the copied one meanwhile. An experience change (its player at +8, sent by
+  `sub_82A18848`) refreshes the experience bar of that player's HUD only: one for Player 3 or 4 is shown to their copy
+  as the copied player.
+- **Spawn pools.** A spawned object (a projectile) is taken from a pool kept by name and by the heap the spawner's
+  character sits in (`sub_8295D940`: Player 1's 0x42, Player 2's 0x43, Player 3's 0x2C, Player 4's 0x2D). The hero's
+  drop releases the pools made in its player's heap (`Players_PoolDrop`, its call in the drop); Player 3's or 4's
+  drop runs as Player 2's, so it is run again with their own heap. Left over, the pool gave the next zone's hero an
+  object the level's end had destroyed.
+- **Scripts.** A treasure chest's script locks and guards Players 1 and 2's heroes in turn (natives `sub_82716378`,
+  `sub_82886808`); after Player 2's (or Player 1's alone) Players 3 and 4's get the same. It takes the current
+  player's hero as its opener (native `sub_82917310`, `Players_ScriptPlayerHero`), the players' current player,
+  0 or 1, and counts that hero's mash: for 20 s after Player 3 or 4 used an interaction, that hero is theirs.
+- **Falls.** A hero below the level's height (+0x450 of the players' system) is respawned by the game
+  (`sub_829B0998`, every hero); where none is set (-50000) the level catches falls itself. Player 3 or 4 fallen 1000
+  below the others gets 2 s to be caught, then the game's fall respawn (`sub_82A4A5D0`, mode 3) is started for them,
+  and 4 s more before the tether's put-back.
 - **Pickups.** The collectible manager's scan (`sub_82985420`) gives each pickup to the nearest of Players 1 and 2
   (Players_AllHeroes' list, two entries) within its reach, through the pickup's effect (`sub_82985028`). It runs again
   with Players 3 and 4's heroes in the list; their pickup's effect then gets Players 1 and 2's list, so it is shared
@@ -214,9 +251,13 @@ code checks `0 <= player < 2`. Player numbers 2 and 3 are Players 3 and 4.
 - **The link line** joins Players 1 and 2 only.
 - **Elemental gates** were not reached by script: the interaction checks they go through take Players 3 and 4 (the
   tutorial's cannon, `brn1`'s Rocket Swap Zone), but no elemental gate was found in `brn1`'s first part.
-- **Cranks and mashed chests**: Player 3's press starts `brn1`'s cranks and both its hero's held buttons and stick
-  reach the game during them, as Player 2's; whether the crank turns for either could not be told by script, and the
-  owner sees Players 3 and 4 start but not turn or mash [?]. What reads the turn was not found.
+- **Cranks**: Player 3's press starts `brn1`'s cranks and both its hero's held buttons and stick reach the game during
+  them, as Player 2's; whether the crank turns for either could not be told by script, and the owner sees Players 3
+  and 4 start but not turn [?]. A crank's script may take its turner as a chest takes its opener (the current
+  player's hero, now Player 3's or 4's after their press) [?].
+- **The hat in the arrival scene**: Players 3 and 4 get their hat in the level, not in their portal screen's arrival
+  scene. Put on in the portal screen's own hats step (`sub_829C22E0`, its state 8, as Players 1 and 2's), the game
+  took it (returned 0) but the scene showed none, and the level then kept none.
 - **Swap Zone by Player 3 or 4**: the challenge's script names the other player from a pair (-1 for Player 3 or 4), so
   Players 1 and 2 are not set aside as the other player is; a run saw Player 1's Skylander out of health and Player 2
   asked for a figure while Player 3's challenge ran [?].

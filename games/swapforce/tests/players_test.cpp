@@ -184,6 +184,14 @@ int main()
         Check(!ReshapeRing(2, three, RingVertexBytes, threeIndices), "only places 0 and 1");
         Check(!ReshapeRing(0, vertices, 28, threeIndices), "another vertex layout is left");
     }
+    {
+        Check(SetsEveryPlayer(0x38800002u) == 1, "li r4,2: every player");
+        Check(SetsEveryPlayer(0x38800001u) == 0, "li r4,1: one player");
+        Check(SetsEveryPlayer(0x7FA4EB78u) == 0, "mr r4,r29: a hero's number");
+        Check(SetsEveryPlayer(0x809D0408u) == 0, "lwz r4,1032(r29): a hero's number");
+        Check(SetsEveryPlayer(0x38A00001u) == -1, "li r5,1 leaves r4");
+        Check(SetsEveryPlayer(0x4BFFF001u) == 0, "a call before: unknown, a variable");
+    }
     if (g_failures == 0)
         std::printf("SFPlayersTest: all checks passed\n");
     return g_failures == 0 ? 0 : 1;
