@@ -48,6 +48,28 @@ namespace completesave
         recompachievements::Casual("complete_save");
     }
 
+    // The engine completed the slot in play in memory, and the game writes it only at its next save: until then the
+    // slot's folder holds PendingFile, so that the engine completes the slot again at its next load (the window may
+    // close first). The slot's next save drops it.
+    inline constexpr const char* PendingFile = "arkeyan_complete_pending.txt";
+    inline bool Pending(const std::filesystem::path& folder)
+    {
+        std::error_code error;
+        return !folder.empty() && std::filesystem::exists(folder / PendingFile, error);
+    }
+    inline void MarkPending()
+    {
+        std::lock_guard lock(detail::g_lock);
+        if (!detail::g_inPlay.empty())
+            std::ofstream(detail::g_inPlay / PendingFile) << "Completed by the F3 menu's \"Complete this save\" and "
+                                                             "not saved yet: completed again at its next load.\n";
+    }
+    inline bool PendingInPlay()
+    {
+        std::lock_guard lock(detail::g_lock);
+        return Pending(detail::g_inPlay);
+    }
+
     // The engine's slot load or save, around the game's own call (the kernel reads it on the same thread).
     struct SlotScope
     {
@@ -72,6 +94,11 @@ namespace completesave
             return;
         std::lock_guard lock(detail::g_lock);
         detail::g_inPlay = folder;
+        if (scope != Scope::Load)
+        {
+            std::error_code error;
+            std::filesystem::remove(folder / PendingFile, error);
+        }
         if (!replaced || scope == Scope::Load)
             return;
         const bool completed = scope == Scope::Save && detail::g_unmarked.exchange(false);
@@ -86,6 +113,6 @@ namespace completesave
         if (detail::g_unmarked.load())
             return true;
         std::lock_guard lock(detail::g_lock);
-        return Marked(detail::g_inPlay);
+        return Marked(detail::g_inPlay) || Pending(detail::g_inPlay);
     }
 }

@@ -35,12 +35,15 @@ A cheat on, or "Complete this save", makes the rest of the session Casual in Rec
 
 Unlike the cheats, a one-shot action that changes the save for good: the F3 menu's **Complete this save** (Extras, under
 Cheats, only for a game that offers it, not online) asks first, with A held on **Complete**: "Every chapter is marked
-done, with all it counts toward 100%, in the save slot you are playing, the next time you are in the hub. This cannot
-be undone, and that slot earns no more achievements (your other slots still do). The save as it was stays in the saves
-backups." The game's own code then completes the slot in play and saves it the usual way, so no save format is written
-by hand ([../../engines/lux/complete_save.md](../../engines/lux/complete_save.md) for Spyro's Adventure, the only game
-so far: the story, each chapter's three stars and finds, the Collection (soul gems, legendary treasures, story scrolls,
-accolades, Skylanders), the 32 Heroic Challenges unlocked, the slot at 100%; the other games: forge #611).
+done, with all it counts toward 100%, in the save slot you are playing, at once in a level or, in some games, the
+next time you are in the hub. This cannot be undone, and that slot earns no more achievements (your other slots still
+do). The save as it was stays in the saves backups." The game's own code then completes the slot in play and saves it
+the usual way, so no save format is written by hand ([../../engines/lux/complete_save.md](../../engines/lux/complete_save.md)
+for Spyro's Adventure: the story, each chapter's three stars and finds, the Collection (soul gems, legendary treasures,
+story scrolls, accolades, Skylanders), the 32 Heroic Challenges unlocked, the slot at 100%;
+[../../engines/alchemy/complete_save.md](../../engines/alchemy/complete_save.md) for Giants: the story, its stars and
+finds, every Skylander and figure, the Heroic Challenges unlocked, the arenas, written at the game's next save or the
+slot's next load; the other games: forge #611).
 
 - `runtime/host/complete_save.h`: the request (`Request`, taken by the engine), and the slot's mark. The engine wraps
   the game's own slot load and save in a `SlotScope`; the kernel (`kernel/xam_content.cpp`) reports each content folder
@@ -50,6 +53,9 @@ accolades, Skylanders), the 32 Heroic Challenges unlocked, the slot at 100%; the
   backup restored from before the action has none. `kernel/xam_achievements.cpp` keeps no unlock while the slot in play
   has the mark, or while a completed slot waits for its save: `[achievement] user 0: achievement N (<name>) not kept (a
   completed save)`.
+- An engine whose game writes the completion only at its next save (Giants) leaves a pending note in the slot's
+  folder (`MarkPending`, `arkeyan_complete_pending.txt`) and completes the slot again at its next load
+  (`PendingInPlay`); the slot's next save or a new game drops it, and achievements stay off meanwhile.
 - F3: `runtime/host/toybox/menu.cpp` (the row, shown when `game::Adapter::completeSave` is set; its confirmation).
 - Test switch: `ARKEYAN_COMPLETE_SAVE=1` asks at start (cleared online, as `ARKEYAN_LEVEL`).
 
@@ -140,8 +146,10 @@ SuperChargers' gearbits in the rift tunnel are not the gold stat and are not mul
 
 ## Tests
 
-- `ArkeyanCompleteSaveTest`: SSA's story levels, and the slot's mark from save to save (a new game drops it, another
-  slot keeps its achievements).
+- `ArkeyanCompleteSaveTest`: SSA's story levels, the slot's mark from save to save (a new game drops it, another
+  slot keeps its achievements), and the pending note of a slot completed and not saved yet.
+- `ArkeyanGiantsCompleteSaveTest`: Giants' save bit order, each chapter's flags (its three stars), fields across words,
+  the layout checks, the hats given, which save opens are a slot's.
 - `ArkeyanSettingsTest` (the three sources, an unknown name; `cheat_multiplier`, 1 online; `ReviveOnArrival`), `ArkeyanGameOptionsTest` (only the offered cheats in
   force, the multiplier only where offered), `ArkeyanCheatRulesTest` (which stat changes gold keeps and fills, which
   the multiplier multiplies, the Giants and Trap Team award macros' writes, what Revive calls out of health).

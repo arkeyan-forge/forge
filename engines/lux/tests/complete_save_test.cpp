@@ -162,6 +162,29 @@ int main()
     fs::remove_all(slot2);
     CHECK(!completesave::AchievementsOff());
 
+    // Completed in memory and the window closed before the game saved: the slot keeps a pending note, so the engine
+    // completes it again at its next load; its achievements stay off meanwhile. The save that writes it drops the note.
+    Open(Scope::Load, slot1, false);
+    completesave::Completed();
+    completesave::MarkPending();
+    CHECK(completesave::Pending(slot1) && completesave::PendingInPlay());
+    completesave::detail::g_unmarked.store(false); // the game closed
+    Open(Scope::Load, slot2, false);
+    CHECK(!completesave::PendingInPlay() && !completesave::AchievementsOff());
+    Open(Scope::Load, slot1, false);
+    CHECK(completesave::PendingInPlay() && completesave::AchievementsOff());
+    completesave::Completed();
+    Open(Scope::Save, slot1, true);
+    CHECK(completesave::Marked(slot1) && !completesave::Pending(slot1) && completesave::AchievementsOff());
+    // A save into the same folder drops it too, and so does a new game.
+    completesave::MarkPending();
+    Open(Scope::Save, slot1, false);
+    CHECK(!completesave::Pending(slot1));
+    Open(Scope::Load, slot2, false);
+    completesave::MarkPending();
+    Open(Scope::SaveNewGame, slot2, false);
+    CHECK(!completesave::Pending(slot2));
+
     fs::remove_all(root);
     if (g_failures == 0)
         printf("ArkeyanCompleteSaveTest: all checks passed\n");
