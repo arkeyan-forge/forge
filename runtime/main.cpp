@@ -34,6 +34,7 @@
 #include "host/toybox_remote.h"
 #include "gpu/gpu.h"
 #include "gpu/first_frame.h"
+#include "gpu/no_gpu.h"
 #include "d3d/ultrawide.h"
 #include "d3d/upscale.h"
 #include "kernel/video.h"
@@ -628,6 +629,13 @@ int main(int argc, char** argv)
             std::string(g_gameInfo.name) + " " + netplay::VersionLabel("360", ARKEYAN_GAME_VERSION, netplay::Online());
         const windowsize::Size size = windowsize::Choose(settings.windowSize, settings.windowLast, {});
         window = CreateDisplayWindow(title.c_str(), size.width, size.height, settings.fullscreen);
+        if (!DisplayGpuReady()) // the title would run on behind a black window
+        {
+            nogpu::Report(title.c_str(), window);
+            savebackup::SetGameRunning(false);
+            fflush(nullptr);
+            std::_Exit(1);
+        }
 #ifndef __APPLE__ // macOS: the bundle's icon (Arkeyan-Builder's BundleIcon)
         if (window !=
             nullptr) // game_icon.png beside the executable (Arkeyan-Builder's GameIcon: the disc's logo); else the icon of default.xex; else the system's

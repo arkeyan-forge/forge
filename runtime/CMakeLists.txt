@@ -898,6 +898,10 @@ target_include_directories(ArkeyanSwapChainRecoveryTest PRIVATE .)
 add_executable(ArkeyanGpuBackendTest gpu/gpu_backend_test.cpp)
 target_include_directories(ArkeyanGpuBackendTest PRIVATE .)
 
+# What a game says when no graphics API starts (gpu/no_gpu.h): ./ArkeyanNoGpuTest
+add_executable(ArkeyanNoGpuTest gpu/no_gpu_test.cpp)
+target_include_directories(ArkeyanNoGpuTest PRIVATE .)
+
 # The vsync mode for a refresh rate and the display cadence: ./ArkeyanPresentModeTest
 add_executable(ArkeyanPresentModeTest gpu/present_mode_test.cpp)
 target_include_directories(ArkeyanPresentModeTest PRIVATE .)

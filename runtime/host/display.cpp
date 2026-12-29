@@ -288,6 +288,8 @@ SDL_Window* CreateDisplayWindow(const char* title, int width, int height, bool f
     return window;
 }
 
+bool DisplayGpuReady() { return g_gpuReady; }
+
 void SetGameRendering(bool active) { g_gameRendering = active; }
 
 bool IsGameRendering() { return g_gameRendering; }

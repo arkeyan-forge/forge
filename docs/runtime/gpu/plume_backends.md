@@ -187,6 +187,17 @@ been compiled or run on a Mac yet (written on Windows); the decision is tested i
   the runtime submits). The small acquire and wait buffers have no handler and are not read.
 Applied after the seven above.
 
+## When no backend starts: a message, then the game closes (issue #800)
+No device at all (an old card, no driver) or no window: the Xbox 360, Wii U and Wii hosts call `nogpu::Report`
+(`gpu/no_gpu.h`) and end with exit code **1**, before the guest starts. The box says what the system needs (DirectX 12 or
+Vulkan on Windows, Metal on macOS, Vulkan elsewhere) and, on Windows, names the graphics card.
+- **The log** (Windows): `[gpu] graphics card <name>: vendor 8086, device 0412, driver 20.19.15.5107`, one line per DXGI
+  adapter, `(software or remote)` after the ones the box leaves out.
+- **No box** with `SDL_VIDEO_DRIVER=offscreen` or `dummy`; `ARKEYAN_HEADLESS` asks for no GPU, so nothing stops there.
+- **Try it**: `SDL_VIDEO_DRIVER=offscreen ARKEYAN_GPU_BACKEND=d3d12 ARKEYAN_GPU_TEST_NO_DEVICE=d3d12`. `ArkeyanNoGpuTest`
+  checks the text and when the box shows.
+- **Not on the UWP host**: consoles always have D3D12, and SDL has no message box there.
+
 ## When D3D12 shows nothing: Vulkan instead [?] (2026-11-11, issue #27)
 A Windows player's Trap Team played its sound on a black screen in D3D12 (the 0.9.5 default) and worked in Vulkan (GPU and
 log not known yet). Whatever the cause, `gpu/first_frame.h` now guards D3D12's first frames, on desktop Windows only, when
