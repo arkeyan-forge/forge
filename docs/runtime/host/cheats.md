@@ -47,7 +47,9 @@ slot's next load, and for Swap Force: the story, its modes, arenas, challenges a
 Skylanders collection and the swap combinations, saved by the game at once;
 [../../../games/trapteam/docs/complete_save.md](../../../games/trapteam/docs/complete_save.md) for Trap Team, in its
 Academy: the story, its stars, Wanted list and collectibles, the Skylanders and traps collection, written at the game's
-next save; the other games: forge #611).
+next save; [../../../games/imaginators/docs/complete_save.md](../../../games/imaginators/docs/complete_save.md) for
+Imaginators, in its Academy: the story, its stars, collectibles, the Collection, races, creation classes, emblems and
+Nightmare, saved by the game a few seconds later; the other games: forge #611).
 
 - `runtime/host/complete_save.h`: the request (`Request`, taken by the engine), and the slot's mark. The engine wraps
   the game's own slot load and save in a `SlotScope`; the kernel (`kernel/xam_content.cpp`) reports each content folder

@@ -8,6 +8,7 @@
 #include "game.h"
 #include "game_hooks.h"
 #include "host/collection/progress.h"
+#include "imaginators.h"
 #include <atomic>
 #include <cstdio>
 #include <mutex>
@@ -100,8 +101,11 @@ void GAME_ZONE_ENTERED(PPCContext& ctx, uint8_t* base, std::string_view zone)
     static std::mutex mutex;
     std::lock_guard lock(mutex);
     if (zone == game::ChestZone)
+    {
+        imaginators::CompleteSaveAcademy(ctx, base);
         imaginators::AddAskedChests(
             Files(), slot, [&] { return Pile(base); }, [&](const ChestKind& kind) { AddChest(ctx, base, kind); });
+    }
     Files().WriteStatus(imaginators::ReadPile(Pile(base), slot), imaginators::ChestKindNames);
 }
 #endif
