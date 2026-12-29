@@ -746,10 +746,20 @@ namespace ctr::pica
         c.position[1] = mapped ? Float24(r[0x4e]) : 0;
         c.position[2] = full ? 1 / m_widen : 1;
         draw.wBuffer = (r[0x6d] & 1) == 0;
-        unsigned stages = 1;
+        // The stages that pass go, but for those between two when one reads the buffer, which counts them.
+        bool buffered = false;
+        for (unsigned stage = 1; stage < 6; ++stage)
+            for (unsigned i = 0; i < 6; ++i)
+                buffered |= ((r[StageRegister(stage)] >> ((i < 3 ? 0 : 16) + (i % 3) * 4)) & 15) == 13;
+        unsigned stages = 0, last = 0;
         for (unsigned stage = 0; stage < 6; ++stage)
         {
-            const unsigned at = StageRegister(stage);
+            const bool passes = StagePasses(r, stage);
+            if (passes && !buffered)
+                continue;
+            const unsigned at = StageRegister(stage), place = stages++;
+            if (!passes)
+                last = stages;
             uint32_t sources = r[at];
             if (stage == 0) // no stage before it: the third source stands for the previous one, black for the buffer
                 for (const unsigned group : { 0u, 16u })
@@ -761,14 +771,13 @@ namespace ctr::pica
                             sources = (sources & ~(15u << (group + i * 4))) | (id == 15 ? instead : 12u)
                                                                                   << (group + i * 4);
                 }
-            c.stages[stage][0] = sources;
-            c.stages[stage][1] = r[at + 1];
-            c.stages[stage][2] = r[at + 2];
-            c.stages[stage][3] = r[at + 4];
-            c.constants[stage] = r[at + 3];
-            if (!StagePasses(r, stage))
-                stages = stage + 1;
+            c.stages[place][0] = sources;
+            c.stages[place][1] = r[at + 1];
+            c.stages[place][2] = r[at + 2];
+            c.stages[place][3] = r[at + 4];
+            c.constants[place] = r[at + 3];
         }
+        stages = last;
         c.constants[6] = r[0xfd];
         c.mode[0] = stages;
         c.mode[1] = r[0x104];
@@ -815,13 +824,25 @@ namespace ctr::pica
             draw.tables = reinterpret_cast<const gpu::PicaTables*>(tables.entries.data());
             draw.tablesVersion = tables.version;
         }
+        if (stages == 1 && (c.mode[0] & (gpu::PicaFog | gpu::PicaLit)) == 0)
+            if (const auto plain = Plain(c.stages[0][0], c.stages[0][1], c.stages[0][2]))
+            {
+                draw.plain = true;
+                c.stages[5][0] = plain->operands;
+                c.stages[5][1] = plain->unit;
+            }
         if ((r[0x83] >> 28 & 7) == 3)
             c.mode[0] |= gpu::PicaProject;
         if ((r[0x80] & (1 << 13)) != 0)
             c.mode[0] |= gpu::PicaUnit2Shares;
         for (unsigned unit = 0; unit < 3; ++unit)
-            if ((used & (1u << unit)) != 0 && (r[0x80] & (1u << unit)) != 0)
-                draw.textures[unit] = Texture(r, unit, *colour, draw.samplers[unit], c.textureScale[unit]);
+        {
+            if ((used & (1u << unit)) == 0 || (r[0x80] & (1u << unit)) == 0)
+                continue;
+            draw.textures[unit] = Texture(r, unit, *colour, draw.samplers[unit], c.textureScale[unit]);
+            if (draw.textures[unit] != nullptr)
+                c.mode[0] |= gpu::PicaTextures << unit;
+        }
 
         draw.vertices = { reinterpret_cast<const gpu::PicaVertex*>(vertices.data()), vertices.size() };
         draw.indices = triangles;

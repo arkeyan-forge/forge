@@ -17,6 +17,8 @@
 #if defined(_WIN32)
 #include "shaders/pica_PicaVS_dxil.h"
 #include "shaders/pica_PicaPS_dxil.h"
+#include "shaders/pica_PicaUnlitPS_dxil.h"
+#include "shaders/pica_PicaPlainPS_dxil.h"
 #include "shaders/pica_PicaWPS_dxil.h"
 #include "shaders/pica_PicaCopyVS_dxil.h"
 #include "shaders/pica_PicaCopyPS_dxil.h"
@@ -24,6 +26,8 @@
 #if !defined(PLUME_D3D12_COREWINDOW)
 #include "shaders/pica_PicaVS_spirv.h"
 #include "shaders/pica_PicaPS_spirv.h"
+#include "shaders/pica_PicaUnlitPS_spirv.h"
+#include "shaders/pica_PicaPlainPS_spirv.h"
 #include "shaders/pica_PicaWPS_spirv.h"
 #include "shaders/pica_PicaCopyVS_spirv.h"
 #include "shaders/pica_PicaCopyPS_spirv.h"
@@ -47,6 +51,8 @@ namespace
     {
         VertexShader,
         PixelShader,
+        PixelShaderUnlit,
+        PixelShaderPlain,
         PixelShaderW,
         CopyVertexShader,
         CopyPixelShader,
@@ -72,7 +78,7 @@ namespace
 
     struct PipelineKey // compared bytewise
     {
-        uint8_t copy, wBuffer, cull, blended;
+        uint8_t copy, pixels, cull, blended; // pixels: one of Shaders
         uint8_t srcColour, dstColour, colourOp, srcAlpha, dstAlpha, alphaOp, writeMask;
         uint8_t depthEnabled, depthWrite, depthFunction, stencilEnabled;
         uint8_t stencilRead, stencilWrite, stencilReference, stencilFunction, stencilFail, stencilDepthFail,
@@ -100,8 +106,8 @@ namespace
 
     std::unique_ptr<RenderShader> MakeShader(uint32_t which)
     {
-        static constexpr const char* Entries[ShaderCount] = { "PicaVS", "PicaPS", "PicaWPS", "PicaCopyVS",
-            "PicaCopyPS" };
+        static constexpr const char* Entries[ShaderCount] = { "PicaVS", "PicaPS", "PicaUnlitPS", "PicaPlainPS",
+            "PicaWPS", "PicaCopyVS", "PicaCopyPS" };
         auto& c = *g_context;
         const auto format = c.renderInterface->getCapabilities().shaderFormat;
 #if defined(ARKEYAN_METAL)
@@ -111,8 +117,9 @@ namespace
 #if defined(_WIN32)
         if (format == RenderShaderFormat::DXIL)
         {
-            const std::span<const uint8_t> dxil[ShaderCount] = { g_picaPicaVSDxil, g_picaPicaPSDxil, g_picaPicaWPSDxil,
-                g_picaPicaCopyVSDxil, g_picaPicaCopyPSDxil };
+            const std::span<const uint8_t> dxil[ShaderCount] = { g_picaPicaVSDxil, g_picaPicaPSDxil,
+                g_picaPicaUnlitPSDxil, g_picaPicaPlainPSDxil, g_picaPicaWPSDxil, g_picaPicaCopyVSDxil,
+                g_picaPicaCopyPSDxil };
             blob = dxil[which];
         }
 #endif
@@ -120,7 +127,8 @@ namespace
         if (format == RenderShaderFormat::SPIRV)
         {
             const std::span<const uint8_t> spirv[ShaderCount] = { g_picaPicaVSSpirv, g_picaPicaPSSpirv,
-                g_picaPicaWPSSpirv, g_picaPicaCopyVSSpirv, g_picaPicaCopyPSSpirv };
+                g_picaPicaUnlitPSSpirv, g_picaPicaPlainPSSpirv, g_picaPicaWPSSpirv, g_picaPicaCopyVSSpirv,
+                g_picaPicaCopyPSSpirv };
             blob = spirv[which];
         }
 #endif
@@ -186,7 +194,7 @@ namespace
         desc.pipelineLayout = g_pica->layout.get();
         desc.cacheKey = hash ^ 0x5049434132303000ull; // apart from the other draws' (d3d12_pipeline_cache.cpp)
         desc.vertexShader = g_pica->shaders[key.copy ? CopyVertexShader : VertexShader].get();
-        desc.pixelShader = g_pica->shaders[key.copy ? CopyPixelShader : key.wBuffer ? PixelShaderW : PixelShader].get();
+        desc.pixelShader = g_pica->shaders[key.pixels].get();
         desc.renderTargetCount = 1;
         desc.renderTargetFormat[0] = gpu::Format::R8G8B8A8_UNORM;
         auto& blend = desc.renderTargetBlend[0];
@@ -349,7 +357,11 @@ namespace
         }
         const gpu::DepthStencilState& depth = draw.depthStencil;
         PipelineKey key{};
-        key.wBuffer = draw.wBuffer;
+        const bool lit = (draw.constants.mode[0] & gpu::PicaLit) != 0;
+        key.pixels = uint8_t(draw.wBuffer ? PixelShaderW
+                             : draw.plain ? PixelShaderPlain
+                             : lit        ? PixelShader
+                                          : PixelShaderUnlit);
         key.cull = uint8_t(draw.cull);
         key.writeMask = draw.blend.writeMask;
         if ((key.blended = draw.blend.enabled) != 0)
@@ -397,6 +409,7 @@ namespace
             return;
         PipelineKey key{};
         key.copy = 1;
+        key.pixels = CopyPixelShader;
         key.cull = uint8_t(RenderCullMode::NONE);
         key.writeMask = uint8_t(RenderColorWriteEnable::ALL);
         if (copy.blend)

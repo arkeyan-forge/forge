@@ -25,6 +25,7 @@ namespace gpu
         PicaLit = 1u << 6,
         PicaProject = 1u << 7,
         PicaUnit2Shares = 1u << 8, // texture unit 2 reads unit 1's coordinates
+        PicaTextures = 1u << 16,     // texture unit 0 is bound; the next two bits are the others
     };
 
     // As shaders/pica_state.h lays it out; the registers' own encodings.
@@ -72,6 +73,7 @@ namespace gpu
         DepthStencilState depthStencil{};
         plume::RenderCullMode cull = plume::RenderCullMode::NONE;
         bool wBuffer = false; // the depth is linear with the distance
+        bool plain = false;   // one simple stage, which constants.stages[5] describes (PicaPlainPS)
         plume::RenderViewport viewport;
         plume::RenderRect scissor;
         std::span<const PicaVertex> vertices;

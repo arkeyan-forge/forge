@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <vector>
@@ -88,8 +89,24 @@ namespace ctr::pica
     constexpr unsigned StageRegister(unsigned stage) { return stage < 4 ? 0xc0 + stage * 8 : 0xf0 + (stage - 4) * 8; }
     constexpr unsigned TextureRegister(unsigned unit) { return unit == 0 ? 0x81 : unit == 1 ? 0x91 : 0x99; }
     constexpr unsigned TextureFormatRegister(unsigned unit) { return unit == 0 ? 0x8e : unit == 1 ? 0x96 : 0x9e; }
-    // Whether the stage hands the previous one's colour on unchanged: the stages a game leaves unused.
+    // Whether the stage hands the previous one's colour on unchanged: the stages a game leaves unused, or a tint that
+    // is off.
     bool StagePasses(const Registers& registers, unsigned stage);
+    // A stage simple enough, alone, for the host's short shader (gpu/shaders/pica_fragment.h): it reads one texture at
+    // most and takes whole colours.
+    struct PlainStage
+    {
+        uint32_t operands = 0; // 4 bits each, the colour's three then the alpha's: PlainSource
+        uint32_t unit = 0;     // the texture's
+    };
+    enum PlainSource : uint32_t
+    {
+        PlainInterpolated,
+        PlainTexture,
+        PlainConstant,
+        PlainZero,
+    };
+    std::optional<PlainStage> Plain(uint32_t sources, uint32_t operands, uint32_t functions);
     // The texture units the colour combiner reads, a bit each.
     unsigned UsedTextures(const Registers& registers);
 

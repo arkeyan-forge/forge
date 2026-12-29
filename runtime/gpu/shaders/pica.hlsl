@@ -64,10 +64,7 @@ PicaVarying PicaVS(PicaVertex v)
     return o;
 }
 
-int4 PicaBytes(float4 colour)
-{
-    return int4(round(saturate(colour) * 255.0));
-}
+float4 PicaBytes(float4 colour) { return round(saturate(colour) * 255.0); }
 // Rows in memory go down where a texture's t goes up.
 float2 PicaPlace(float2 uv, uint unit)
 {
@@ -80,38 +77,61 @@ float4 PicaTexel(float2 uv, uint unit)
     return g_textures[slots & 0xffffu].Sample(g_samplers[slots >> 16], uv);
 }
 
-int4 PicaShade(PicaVarying input, float depth)
+float2 PicaCoordinates(PicaVarying input, uint unit, uint mode)
 {
-    float2 uv0 = (state.mode.x & PICA_PROJECT) != 0u ? input.uv0.xy / input.uv0.z : input.uv0.xy;
-    float2 uv2 = (state.mode.x & PICA_UNIT2_SHARES) != 0u ? input.uv12.xy : input.uv12.zw;
+    if (unit == 1u || (unit == 2u && (mode & PICA_UNIT2_SHARES) != 0u))
+        return input.uv12.xy;
+    if (unit == 2u)
+        return input.uv12.zw;
+    return (mode & PICA_PROJECT) != 0u ? input.uv0.xy / input.uv0.z : input.uv0.xy;
+}
+
+float4 PicaImage(PicaVarying input, uint unit)
+{
+    return PicaBytes(PicaTexel(PicaPlace(PicaCoordinates(input, unit, state.mode.x), unit), unit));
+}
+
+float4 PicaShade(PicaVarying input, float depth, bool lights)
+{
+    float4 none = float4(0.0, 0.0, 0.0, 0.0);
+    uint units = state.mode.x >> PICA_TEXTURES;
     PicaSources from;
     from.interpolated = PicaBytes(input.colour);
-    from.texture0 = PicaBytes(PicaTexel(PicaPlace(uv0, 0), 0));
-    from.texture1 = PicaBytes(PicaTexel(PicaPlace(input.uv12.xy, 1), 1));
-    from.texture2 = PicaBytes(PicaTexel(PicaPlace(uv2, 2), 2));
-    from.texture3 = int4(0, 0, 0, 0);
-    from.primary = int4(0, 0, 0, 0);
-    from.secondary = int4(0, 0, 0, 0);
-    if ((state.mode.x & PICA_LIT) != 0u)
+    from.texture0 = from.texture1 = from.texture2 = from.primary = from.secondary = none;
+    if ((units & 1u) != 0u)
+        from.texture0 = PicaImage(input, 0u);
+    if ((units & 2u) != 0u)
+        from.texture1 = PicaImage(input, 1u);
+    if ((units & 4u) != 0u)
+        from.texture2 = PicaImage(input, 2u);
+    if (lights && (state.mode.x & PICA_LIT) != 0u)
     {
         uint unit = (state.lighting.x >> 22) & 3u, shadowUnit = (state.lighting.x >> 24) & 3u;
-        int4 bump = unit == 0u ? from.texture0 : unit == 1u ? from.texture1 : from.texture2;
-        int4 shadow = shadowUnit == 0u ? from.texture0 : shadowUnit == 1u ? from.texture1 : from.texture2;
-        PicaLit lit = PicaLighting(input.quaternion, input.view, float3(bump.rgb) / 127.5 - 1.0, shadow.a / 255.0);
+        float4 bump = unit == 0u ? from.texture0 : unit == 1u ? from.texture1 : from.texture2;
+        float4 shadow = shadowUnit == 0u ? from.texture0 : shadowUnit == 1u ? from.texture1 : from.texture2;
+        PicaLit lit = PicaLighting(input.quaternion, input.view, bump.rgb / 127.5 - 1.0, shadow.a / 255.0);
         from.primary = PicaBytes(lit.primary);
         from.secondary = PicaBytes(lit.secondary);
     }
-    int4 colour = PicaCombiners(from);
-    if (PicaAlphaFails(colour.a))
+    float4 colour = PicaCombiners(from);
+    if (PicaAlphaFails(int(colour.a)))
         discard;
     if ((state.mode.x & PICA_FOG) != 0u)
         colour = PicaFog(colour, depth);
-    return colour;
+    return colour / 255.0;
 }
 
-float4 PicaPS(PicaVarying input) : SV_Target
+float4 PicaPS(PicaVarying input) : SV_Target { return PicaShade(input, input.position.z, true); }
+
+// Without lights: apart, as a GPU keeps room for all a program may do.
+float4 PicaUnlitPS(PicaVarying input) : SV_Target { return PicaShade(input, input.position.z, false); }
+
+float4 PicaPlainPS(PicaVarying input) : SV_Target
 {
-    return float4(PicaShade(input, input.position.z)) / 255.0;
+    float4 colour = PicaPlainColour(PicaBytes(input.colour), PicaImage(input, state.stages[5].y));
+    if (PicaAlphaFails(int(colour.a)))
+        discard;
+    return colour / 255.0;
 }
 
 struct PicaWOutput
@@ -123,7 +143,7 @@ PicaWOutput PicaWPS(PicaVarying input)
 {
     PicaWOutput o;
     o.depth = saturate(input.depth);
-    o.colour = float4(PicaShade(input, o.depth)) / 255.0;
+    o.colour = PicaShade(input, o.depth, true);
     return o;
 }
 

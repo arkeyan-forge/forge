@@ -279,6 +279,39 @@ namespace
         s.SetCode(5, 0x22u << 26);
         Expect(s.Run(&in, &out, 1, 0) && out[0] == in[0], "CMP and conditional jump");
     }
+    void PassingStages()
+    {
+        auto registers = std::make_unique<Registers>();
+        uint32_t* const stage = &(*registers)[StageRegister(1)];
+        auto set = [&](uint32_t sources, uint32_t operands, uint32_t functions, uint32_t constant, uint32_t scales) {
+            const uint32_t values[] = { sources, operands, functions, constant, scales };
+            std::copy(std::begin(values), std::end(values), stage);
+            return StagePasses(*registers, 1);
+        };
+        Expect(set(0x0fff0fff, 0, 0, 0, 0), "a stage left unused passes");
+        Expect(!StagePasses(*registers, 0), "the first never does");
+        Expect(set(0x0fff0efe, 0x200, 4, 0x00ffffff, 0), "a tint by no alpha passes");
+        Expect(!set(0x0fff0efe, 0x200, 4, 0x01ffffff, 0), "a tint by some does not");
+        Expect(!set(0x0fff0efe, 0x000, 4, 0x00ffffff, 0), "nor a mix by the constant's colour");
+        Expect(!set(0x0fff0fff, 0, 0, 0, 1) && !set(0x0ff30fff, 0, 0, 0, 0), "nor a scale, nor another alpha");
+    }
+    void PlainStages()
+    {
+        // Sources: the interpolated colour 0, the textures 3 to 5, the constant 14; the colour's in the low half.
+        const auto product = Plain(0x00030003, 0, 0x00010001);
+        Expect(product && product->unit == 0, "a plain stage on the first texture");
+        const auto modulate = Plain(0x00040004, 0, 0x00010001);
+        Expect(modulate && modulate->unit == 1 && modulate->operands == 0x001001, "texture 1 times the vertex colour");
+        const auto mixed = Plain(0x000e0053, 0, 0x00000000);
+        Expect(mixed && mixed->unit == 0 && mixed->operands == 0x002001, "a texture's colour with a constant alpha");
+        const auto black = Plain(0x0000000c, 0, 0);
+        Expect(black && black->operands == PlainZero, "a source the console does not have is black");
+        Expect(!Plain(0x00030043, 0, 0x00000001), "two textures are not plain");
+        Expect(!Plain(0x00000001, 0, 0) && !Plain(0x0000000f, 0, 0), "nor the lights and the stage before");
+        Expect(!Plain(0x00000003, 1, 0) && !Plain(0x00000003, 1 << 12, 0), "nor a part of a colour");
+        Expect(Plain(0x00000003, 1 << 4, 0).has_value(), "an operand the function does not read does not count");
+        Expect(!Plain(0x00000003, 0, 6) && !Plain(0x00000003, 0, 7 << 16), "nor the dot products");
+    }
     void Transfers()
     {
         Fixture f;
@@ -1002,6 +1035,8 @@ int main()
     Commands();
     Formats();
     Shaders();
+    PassingStages();
+    PlainStages();
     Transfers();
     Drawing();
     Inputs();

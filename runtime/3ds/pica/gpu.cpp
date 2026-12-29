@@ -24,9 +24,50 @@ namespace ctr::pica
     }
     bool StagePasses(const Registers& registers, unsigned stage)
     {
-        const unsigned r = StageRegister(stage);
-        return stage && (registers[r] & 0xf000f) == 0xf000f && (registers[r + 1] & 0x700f) == 0 &&
-               (registers[r + 2] & 0xf000f) == 0 && (registers[r + 4] & 0x30003) == 0;
+        const uint32_t* r = &registers[StageRegister(stage)];
+        const uint32_t sources = r[0], operands = r[1], functions = r[2], constant = r[3], scales = r[4];
+        if (stage == 0 || (sources & 0xf0000) != 0xf0000 || (operands & 0x7000) != 0 || (functions & 0xf0000) != 0 ||
+            (scales & 0x30003) != 0)
+            return false;
+        // The colour before as it is, or mixed with a constant by the alpha, zero, of the stage's own.
+        return ((functions & 15) == 0 && (sources & 15) == 15 && (operands & 15) == 0) ||
+               ((functions & 15) == 4 && (sources & 0xff0) == 0xef0 && (operands & 0xff0) == 0x200 &&
+                   constant >> 24 == 0);
+    }
+    std::optional<PlainStage> Plain(uint32_t sources, uint32_t operands, uint32_t functions)
+    {
+        PlainStage plain;
+        bool textured = false;
+        for (unsigned alpha = 0; alpha < 2; ++alpha)
+        {
+            const unsigned function = (functions >> (alpha * 16)) & 15;
+            if (function == 6 || function == 7 || function > 9)
+                return std::nullopt;
+            const unsigned count = function == 0 ? 1 : function == 4 || function >= 8 ? 3 : 2;
+            for (unsigned i = 0; i < count; ++i)
+            {
+                if ((operands >> (alpha * 12 + i * 4) & (alpha ? 7 : 15)) != 0)
+                    return std::nullopt;
+                const uint32_t source = (sources >> (alpha * 16 + i * 4)) & 15;
+                uint32_t from = PlainZero;
+                if (source == 0)
+                    from = PlainInterpolated;
+                else if (source == 14)
+                    from = PlainConstant;
+                else if (source >= 3 && source <= 5)
+                {
+                    if (textured && plain.unit != source - 3)
+                        return std::nullopt;
+                    textured = true;
+                    plain.unit = source - 3;
+                    from = PlainTexture;
+                }
+                else if (source == 1 || source == 2 || source == 13 || source == 15) // the lights, a stage before
+                    return std::nullopt;
+                plain.operands |= from << (alpha * 12 + i * 4);
+            }
+        }
+        return plain;
     }
     unsigned UsedTextures(const Registers& registers)
     {

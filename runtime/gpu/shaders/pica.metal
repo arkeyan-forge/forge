@@ -72,7 +72,7 @@ vertex PicaVarying PicaVS(PicaVertex v [[stage_in]], constant PicaBuffers& buffe
     return o;
 }
 
-int4 PicaBytes(float4 colour) { return int4(round(saturate(colour) * 255.0)); }
+float4 PicaBytes(float4 colour) { return round(saturate(colour) * 255.0); }
 // Rows in memory go down where a texture's t goes up.
 float2 PicaPlace(float2 uv, float4 scale) { return float2(uv.x, 1.0 - uv.y) * scale.xy + scale.zw; }
 float4 PicaTexel(float2 uv, uint slots, PicaHeaps heaps)
@@ -80,43 +80,77 @@ float4 PicaTexel(float2 uv, uint slots, PicaHeaps heaps)
     return heaps.textures[slots & 0xffffu].image.sample(heaps.samplers[slots >> 16].filter, uv);
 }
 
-int4 PicaShade(PicaVarying input, float depth, PicaHeaps heaps PICA_STATE)
+float2 PicaCoordinates(PicaVarying input, uint unit, uint mode)
 {
-    float2 uv0 = (state.mode.x & PICA_PROJECT) != 0u ? input.uv0.xy / input.uv0.z : input.uv0.xy;
-    float2 uv2 = (state.mode.x & PICA_UNIT2_SHARES) != 0u ? input.uv12.xy : input.uv12.zw;
+    if (unit == 1u || (unit == 2u && (mode & PICA_UNIT2_SHARES) != 0u))
+        return input.uv12.xy;
+    if (unit == 2u)
+        return input.uv12.zw;
+    return (mode & PICA_PROJECT) != 0u ? input.uv0.xy / input.uv0.z : input.uv0.xy;
+}
+
+float4 PicaImage(PicaVarying input, uint unit, PicaHeaps heaps PICA_STATE)
+{
+    float2 uv = PicaPlace(PicaCoordinates(input, unit, state.mode.x), state.textureScale[unit]);
+    return PicaBytes(PicaTexel(uv, state.textures[unit], heaps));
+}
+
+float4 PicaShade(PicaVarying input, float depth, bool lights, PicaHeaps heaps PICA_STATE)
+{
+    float4 none = float4(0.0, 0.0, 0.0, 0.0);
+    uint units = state.mode.x >> PICA_TEXTURES;
     PicaSources from;
     from.interpolated = PicaBytes(input.colour);
-    from.texture0 = PicaBytes(PicaTexel(PicaPlace(uv0, state.textureScale[0]), state.textures.x, heaps));
-    from.texture1 = PicaBytes(PicaTexel(PicaPlace(input.uv12.xy, state.textureScale[1]), state.textures.y, heaps));
-    from.texture2 = PicaBytes(PicaTexel(PicaPlace(uv2, state.textureScale[2]), state.textures.z, heaps));
-    from.texture3 = int4(0, 0, 0, 0);
-    from.primary = int4(0, 0, 0, 0);
-    from.secondary = int4(0, 0, 0, 0);
-    if ((state.mode.x & PICA_LIT) != 0u)
+    from.texture0 = (units & 1u) != 0u ? PicaImage(input, 0u, heaps PICA_PASS) : none;
+    from.texture1 = (units & 2u) != 0u ? PicaImage(input, 1u, heaps PICA_PASS) : none;
+    from.texture2 = (units & 4u) != 0u ? PicaImage(input, 2u, heaps PICA_PASS) : none;
+    from.primary = none;
+    from.secondary = none;
+    if (lights && (state.mode.x & PICA_LIT) != 0u)
     {
         uint unit = (state.lighting.x >> 22) & 3u, shadowUnit = (state.lighting.x >> 24) & 3u;
-        int4 bump = unit == 0u ? from.texture0 : unit == 1u ? from.texture1 : from.texture2;
-        int4 shadow = shadowUnit == 0u ? from.texture0 : shadowUnit == 1u ? from.texture1 : from.texture2;
-        PicaLit lit = PicaLighting(
-            input.quaternion, input.view, float3(bump.rgb) / 127.5 - 1.0, float(shadow.a) / 255.0 PICA_PASS);
+        float4 bump = unit == 0u ? from.texture0 : unit == 1u ? from.texture1 : from.texture2;
+        float4 shadow = shadowUnit == 0u ? from.texture0 : shadowUnit == 1u ? from.texture1 : from.texture2;
+        PicaLit lit = PicaLighting(input.quaternion, input.view, bump.rgb / 127.5 - 1.0, shadow.a / 255.0 PICA_PASS);
         from.primary = PicaBytes(lit.primary);
         from.secondary = PicaBytes(lit.secondary);
     }
-    int4 colour = PicaCombiners(from PICA_PASS);
-    if (PicaAlphaFails(colour.a PICA_PASS))
+    float4 colour = PicaCombiners(from PICA_PASS);
+    if (PicaAlphaFails(int(colour.a) PICA_PASS))
         discard_fragment();
     if ((state.mode.x & PICA_FOG) != 0u)
         colour = PicaFog(colour, depth PICA_PASS);
-    return colour;
+    return colour / 255.0;
 }
 
 fragment float4 PicaPS(PicaVarying input [[stage_in]], constant PicaTexture* textures [[buffer(0)]],
     constant PicaSampler* samplers [[buffer(1)]], constant PicaBuffers& buffers [[buffer(2)]],
     constant PicaPush& draw [[buffer(8)]])
 {
-    return float4(PicaShade(input, input.position.z, { textures, samplers }, buffers.states[draw.state],
-               buffers.tables + draw.tables)) /
-           255.0;
+    return PicaShade(input, input.position.z, true, { textures, samplers }, buffers.states[draw.state],
+        buffers.tables + draw.tables);
+}
+
+// Without lights: apart, as a GPU keeps room for all a program may do.
+fragment float4 PicaUnlitPS(PicaVarying input [[stage_in]], constant PicaTexture* textures [[buffer(0)]],
+    constant PicaSampler* samplers [[buffer(1)]], constant PicaBuffers& buffers [[buffer(2)]],
+    constant PicaPush& draw [[buffer(8)]])
+{
+    return PicaShade(input, input.position.z, false, { textures, samplers }, buffers.states[draw.state],
+        buffers.tables + draw.tables);
+}
+
+fragment float4 PicaPlainPS(PicaVarying input [[stage_in]], constant PicaTexture* textures [[buffer(0)]],
+    constant PicaSampler* samplers [[buffer(1)]], constant PicaBuffers& buffers [[buffer(2)]],
+    constant PicaPush& draw [[buffer(8)]])
+{
+    constant PicaConstants& state = buffers.states[draw.state];
+    constant uint* tables = buffers.tables + draw.tables;
+    float4 image = PicaImage(input, state.stages[5].y, { textures, samplers } PICA_PASS);
+    float4 colour = PicaPlainColour(PicaBytes(input.colour), image PICA_PASS);
+    if (PicaAlphaFails(int(colour.a) PICA_PASS))
+        discard_fragment();
+    return colour / 255.0;
 }
 
 struct PicaWOutput
@@ -130,9 +164,8 @@ fragment PicaWOutput PicaWPS(PicaVarying input [[stage_in]], constant PicaTextur
 {
     PicaWOutput o;
     o.depth = saturate(input.depth);
-    o.colour = float4(PicaShade(input, o.depth, { textures, samplers }, buffers.states[draw.state],
-                   buffers.tables + draw.tables)) /
-               255.0;
+    o.colour = PicaShade(input, o.depth, true, { textures, samplers }, buffers.states[draw.state],
+        buffers.tables + draw.tables);
     return o;
 }
 
