@@ -40,7 +40,8 @@ namespace
     };
 
     constexpr wii::glyphs::Atlas Atlases[] = {
-        { 0x5B5B98A1769DF954ull, 1024, 1024, Font },
+        // Its rows: an added language has other letters around the same buttons (docs/tools/disc_languages.md).
+        { 0x5B5B98A1769DF954ull, 1024, 1024, Font, false, false, false, 0xDBEAC521E386AD2Full },
         { 0xD136EFDF7E2C5582ull, 128, 128, Start, false, true },
         { 0xB131CD94810C98ADull, 128, 128, Use, false, true },
         { 0x0FC5D2624863014Bull, 128, 128, Talk, false, true, true },

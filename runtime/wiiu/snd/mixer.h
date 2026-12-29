@@ -59,10 +59,12 @@ namespace wiiu::snd
         AdpcmState adpcm, adpcmLoop;
 
         static constexpr uint32_t OneInput = 3 * 0x10000; // Position's unit: 32 to 48 kHz stays exact
+        static constexpr uint32_t Taps = 32;              // the converter's: half of them of delay
         bool converts = true;    // false: one input sample for each at 32 kHz, whatever the ratio
         uint32_t ratio = 0x10000; // input samples for each output one at 32 kHz, 16.16
-        uint32_t position = 0;   // between inputs[1] and inputs[2]
-        float inputs[4]{};
+        uint32_t position = 0;   // between the two middle inputs
+        float inputs[Taps]{};    // the last ones, the newest at the end
+        uint32_t tail = 0;       // inputs the converter still owes once the sound has ended
 
         Volume envelope;
         Volume tv[Channels];
@@ -73,7 +75,7 @@ namespace wiiu::snd
         void SetPlaying(bool play);
         // Moves the play cursor; an ADPCM frame's header is read again at the new place.
         void Seek(const uint8_t* base, uint32_t offset);
-        bool Audible() const { return playing || held != 0; }
+        bool Audible() const { return playing || tail != 0 || held != 0; }
     };
 
     using Mix = float[Channels][FrameSamples]; // in 16-bit units

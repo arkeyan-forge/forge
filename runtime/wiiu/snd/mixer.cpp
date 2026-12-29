@@ -43,7 +43,10 @@ namespace wiiu::snd
             if (voice.current != voice.end)
                 voice.current++;
             else if (!voice.loops)
+            {
                 voice.playing = false;
+                voice.tail = Voice::Taps / 2;
+            }
             else
             {
                 voice.current = voice.loop;
@@ -51,13 +54,6 @@ namespace wiiu::snd
                     voice.adpcm = voice.adpcmLoop;
             }
             return true;
-        }
-
-        // Lagrange's cubic through the four inputs, at `t` between the two middle ones.
-        float Interpolate(const float (&in)[4], float t)
-        {
-            const float a = t + 1, b = t - 1, c = t - 2;
-            return in[1] * a * b * c / 2 - in[2] * a * t * c / 2 + in[3] * a * t * b / 6 - in[0] * t * b * c / 6;
         }
 
         // A volume over one frame.
@@ -77,26 +73,57 @@ namespace wiiu::snd
 
         constexpr double Pi = 3.14159265358979323846;
 
-        // The taps of each of the three output phases (0, 1/3 and 2/3 of an input sample after the centre tap).
-        const std::array<std::array<float, Upsampler::Taps>, 3> Weights = [] {
-            constexpr int Count = Upsampler::Taps, Centre = Count / 2 - 1;
-            constexpr double Cutoff = 0.97; // of the input's half rate: the images above 16 kHz stay out
-            std::array<std::array<float, Upsampler::Taps>, 3> taps{};
-            for (int phase = 0; phase < 3; phase++)
+        // A windowed sinc that reads a sound `phase` of an input sample after the centre tap; `cutoff`: of the input's
+        // half rate.
+        template <uint32_t Count>
+        std::array<float, Count> Sinc(double phase, double cutoff)
+        {
+            constexpr int Centre = int(Count) / 2 - 1;
+            double weights[Count], sum = 0;
+            for (int i = 0; i < int(Count); i++)
             {
-                double weights[Count], sum = 0;
-                for (int i = 0; i < Count; i++)
-                {
-                    const double x = i - Centre - phase / 3.0, w = 2 * Pi * (x + Centre + 1) / (Count + 1);
-                    const double window = 0.42 - 0.5 * std::cos(w) + 0.08 * std::cos(2 * w); // Blackman
-                    weights[i] = (x == 0 ? Cutoff : std::sin(Pi * Cutoff * x) / (Pi * x)) * window;
-                    sum += weights[i];
-                }
-                for (int i = 0; i < Count; i++)
-                    taps[phase][i] = float(weights[i] / sum);
+                const double x = i - Centre - phase, w = 2 * Pi * (x + Centre + 1) / (Count + 1);
+                const double window = 0.42 - 0.5 * std::cos(w) + 0.08 * std::cos(2 * w); // Blackman
+                weights[i] = (x == 0 ? cutoff : std::sin(Pi * cutoff * x) / (Pi * x)) * window;
+                sum += weights[i];
             }
+            std::array<float, Count> taps;
+            for (uint32_t i = 0; i < Count; i++)
+                taps[i] = float(weights[i] / sum);
+            return taps;
+        }
+
+        // The three output phases of 32 to 48 kHz.
+        const std::array<std::array<float, Upsampler::Taps>, 3> Weights = [] {
+            std::array<std::array<float, Upsampler::Taps>, 3> taps;
+            for (int phase = 0; phase < 3; phase++)
+                taps[phase] = Sinc<Upsampler::Taps>(phase / 3.0, 0.97); // the images above 16 kHz stay out
             return taps;
         }();
+
+        // The voices' phases, the last one for the interpolation: 24 and 32 kHz fall on them.
+        constexpr uint32_t Phases = 96, OnePhase = Voice::OneInput / Phases;
+        const std::array<std::array<float, Voice::Taps>, Phases + 1> VoiceWeights = [] {
+            std::array<std::array<float, Voice::Taps>, Phases + 1> taps;
+            for (uint32_t phase = 0; phase <= Phases; phase++)
+                taps[phase] = Sinc<Voice::Taps>(double(phase) / Phases, 1);
+            return taps;
+        }();
+
+        // The voice's sound at its position.
+        float Interpolate(const Voice& voice)
+        {
+#pragma clang fp reassociate(on) // the sums vectorized
+            if (voice.position == 0) // a 48 kHz sound comes out as it is
+                return voice.inputs[Voice::Taps / 2 - 1];
+            const auto &from = VoiceWeights[voice.position / OnePhase],
+                       &to = VoiceWeights[voice.position / OnePhase + 1];
+            const float part = float(voice.position % OnePhase) / OnePhase;
+            float sum = 0;
+            for (uint32_t t = 0; t < Voice::Taps; t++)
+                sum += voice.inputs[t] * (from[t] + (to[t] - from[t]) * part);
+            return sum;
+        }
     }
 
     void Voice::SetPlaying(bool play)
@@ -110,6 +137,7 @@ namespace wiiu::snd
             std::ranges::for_each(drc, start);
         }
         playing = play;
+        tail = 0;
     }
 
     void Voice::Seek(const uint8_t* base, uint32_t offset)
@@ -129,20 +157,24 @@ namespace wiiu::snd
         const Ramp envelope(voice.envelope);
         for (uint32_t i = 0; i < FrameSamples; i++)
         {
-            if (voice.playing)
+            if (voice.playing || voice.tail != 0)
             {
-                voice.held = Interpolate(voice.inputs, float(voice.position) / Voice::OneInput) *
-                             (envelope.from + envelope.step * float(i));
+                voice.held = Interpolate(voice) * (envelope.from + envelope.step * float(i));
                 voice.position += step;
                 float sample = 0;
                 for (; voice.position >= Voice::OneInput; voice.position -= Voice::OneInput)
                 {
                     if (!Next(base, voice, sample))
-                        break;
-                    memmove(voice.inputs, voice.inputs + 1, 3 * sizeof(float));
-                    voice.inputs[3] = sample;
+                    {
+                        if (voice.tail == 0)
+                            break;
+                        voice.tail--;
+                        sample = voice.inputs[Voice::Taps - 1] * 0.95f;
+                    }
+                    memmove(voice.inputs, voice.inputs + 1, (Voice::Taps - 1) * sizeof(float));
+                    voice.inputs[Voice::Taps - 1] = sample;
                 }
-                if (!voice.playing)
+                if (voice.position >= Voice::OneInput)
                     voice.position %= Voice::OneInput;
             }
             else

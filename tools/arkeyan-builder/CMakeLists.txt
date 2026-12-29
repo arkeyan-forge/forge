@@ -23,9 +23,11 @@ set(ARKEYAN_BUILDER_APK_SOURCES game_apk.cpp apk_package.cpp apk_crypto.cpp)
 # The link of a Wii U game's executable (wiiu_build.h): the runtime's own reader and linker.
 set(ARKEYAN_BUILDER_WIIU_SOURCES wiiu_build.cpp ${CMAKE_SOURCE_DIR}/runtime/wiiu/loader/rpx.cpp
     ${CMAKE_SOURCE_DIR}/runtime/wiiu/loader/link.cpp)
+# The languages step (language_layers.h) reads the Wii's textures.
+set(ARKEYAN_BUILDER_LANGUAGE_SOURCES language_layers.cpp ${CMAKE_SOURCE_DIR}/runtime/wii/gx_texture.cpp)
 # runtime/guest_layout.cpp: the code layout record's checks, the runtime's own (#72).
 add_executable(Arkeyan-Builder main.cpp kit_programs.cpp rso_link.cpp wii_build.cpp ${ARKEYAN_BUILDER_WIIU_SOURCES} android_package.cpp mono_aot.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp igz_shaders.cpp game_icon.cpp menu_music.cpp shader_cache_literals.cpp compile_budget.cpp
-    ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES} ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp
+    ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_LANGUAGE_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES} ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp
     ${CMAKE_SOURCE_DIR}/runtime/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
 target_include_directories(Arkeyan-Builder PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)
 target_include_directories(Arkeyan-Builder SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
@@ -37,7 +39,7 @@ if(WIN32)
     target_link_libraries(Arkeyan-Builder PRIVATE winmm winhttp)
 endif()
 add_executable(ArkeyanVersionResourceTest version_resource_test.cpp accents_test.cpp kit_programs.cpp rso_link.cpp wii_build.cpp ${ARKEYAN_BUILDER_WIIU_SOURCES} android_package.cpp mono_aot.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp
-    igz_shaders.cpp game_icon.cpp menu_music.cpp shader_cache_literals.cpp compile_budget.cpp ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES}
+    igz_shaders.cpp game_icon.cpp menu_music.cpp shader_cache_literals.cpp compile_budget.cpp ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_LANGUAGE_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES}
     ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp ${CMAKE_SOURCE_DIR}/runtime/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
 target_include_directories(ArkeyanVersionResourceTest PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)
 target_include_directories(ArkeyanVersionResourceTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
@@ -83,7 +85,7 @@ arkeyan_setup_ffmpeg(ArkeyanBuilderMusicTest)
 
 # Real install steps with synthetic inputs and a fake child runner; never launches a game.
 add_executable(ArkeyanBuilderGuardTest install_guard_test.cpp kit_programs.cpp rso_link.cpp wii_build.cpp ${ARKEYAN_BUILDER_WIIU_SOURCES} android_package.cpp mono_aot.cpp edition.cpp fingerprint.cpp process.cpp sha256.cpp toolchain_fetch.cpp igz_shaders.cpp shader_cache_literals.cpp compile_budget.cpp game_icon.cpp menu_music.cpp
-    ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES} ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp
+    ${ARKEYAN_BUILDER_HD_SOURCES} ${ARKEYAN_BUILDER_LANGUAGE_SOURCES} ${ARKEYAN_BUILDER_APK_SOURCES} ${CMAKE_SOURCE_DIR}/runtime/host/xex_title.cpp
     ${CMAKE_SOURCE_DIR}/runtime/guest_layout.cpp ${ARKEYAN_BUILDER_PLATFORM})
 target_include_directories(ArkeyanBuilderGuardTest PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/runtime/platform/win32)
 target_include_directories(ArkeyanBuilderGuardTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
@@ -166,6 +168,16 @@ target_link_libraries(ArkeyanHdTexturesTest PRIVATE ArkeyanHostFiles)
 arkeyan_quality(ArkeyanHdTexturesTest)
 add_test(NAME ArkeyanHdTexturesTest COMMAND ArkeyanHdTexturesTest ${CMAKE_CURRENT_BINARY_DIR}/hd-textures-test)
 set_tests_properties(ArkeyanHdTexturesTest PROPERTIES TIMEOUT 120)
+
+# The languages step on invented archives, sounds, a movie and a font (language_layers.h): no game data.
+add_executable(ArkeyanLanguageLayersTest language_layers_test.cpp ${ARKEYAN_BUILDER_LANGUAGE_SOURCES} hd_upscale.cpp
+    ${CMAKE_SOURCE_DIR}/runtime/host/stb_impl.cpp)
+target_include_directories(ArkeyanLanguageLayersTest PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+target_include_directories(ArkeyanLanguageLayersTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb)
+target_link_libraries(ArkeyanLanguageLayersTest PRIVATE ArkeyanHostFiles)
+arkeyan_quality(ArkeyanLanguageLayersTest)
+add_test(NAME ArkeyanLanguageLayersTest COMMAND ArkeyanLanguageLayersTest ${CMAKE_CURRENT_BINARY_DIR}/language-layers-test)
+set_tests_properties(ArkeyanLanguageLayersTest PROPERTIES TIMEOUT 120)
 
 # Run (process.cpp): a stop ends what the child started, start errors, signals during the wait and the stop signals.
 add_executable(ArkeyanBuilderProcessTest process_test.cpp process.cpp)

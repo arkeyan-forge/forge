@@ -109,7 +109,7 @@ The metadata loop writes each game's current `game_version.<id>` and `ppc_config
 
 | Path | Content |
 |---|---|
-| `config/<id>/` | `game.txt`, the XenonRecomp config and switch tables |
+| `config/<id>/` | `game.txt`, the XenonRecomp config and switch tables; `languages.json` for a game `--languages` adds languages to |
 | `commands/<id>/` | `compile.args` and `link.args` for that game; Xbox games also have `shader_cache.args` |
 | `lib/<id>/runtime/` | the runtime's own objects, compiled against the game's `ppc_config.h` (and its pipeline baseline) |
 | `lib/*.a` | SDL, plume, FFmpeg, zstd, the GPU library, ... one copy for all games (`kit_commands.py` keeps a per-game copy `lib/<id>/<name>.a` only if a library really differs between games, and prints it; the 0.9.2 Windows kit prints none). What the GPU library takes from its game (the game id and the pipeline baseline) is the object `game_inputs.cpp` (`runtime/gpu/`), linked into the executable and kept in `lib/<id>/runtime/` |

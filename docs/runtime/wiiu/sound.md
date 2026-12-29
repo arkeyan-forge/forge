@@ -19,8 +19,10 @@ plays on it (`CCafeDrcManager::setDrcMode`): never to both.
 ## On the host (`runtime/wiiu/snd/`)
 - `mixer.{h,cpp}`: a voice's data (ADPCM with its loop's state, 16-bit, 8-bit), its position, volumes and mix, into the
   six channels of a frame. The voices are mixed at **48 kHz**, not at the console's 32: a movie's samples come out
-  untouched. The converter is a cubic. A volume set without a ramp is reached over the frame, and a voice that stops
-  fades over some 4 ms: neither clicks.
+  untouched. The converter is a 32-tap filter: the games' speech is at 24 kHz, and a simpler one dulls it and adds a
+  metallic grain above 12 kHz. A volume set without a ramp is reached over the frame, and a voice that stops
+  fades over some 4 ms: neither clicks. A sound that ends is heard to its last sample: the converter gets the 16 inputs it
+  is late by first (`Voice::tail`).
 - FMOD's mix goes from 32 to 48 kHz through a 64-tap filter (`Upsampler`).
 - `snd.cpp`: the calls, and the frame: the two callbacks, the voices, then the host's output, the Xbox 360 host's own
   (`runtime/host/audio.cpp`: stereo or 5.1, the device, the volume).

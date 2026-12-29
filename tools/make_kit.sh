@@ -291,6 +291,7 @@ assemble() { # <build dir> <kit dir> <platform>
         mkdir -p "$kit/config/$g"
         [ ! -d "games/$g/config" ] || cp games/$g/config/* "$kit/config/$g/"
         [ ! -f "games/$g/hooks.txt" ] || cp "games/$g/hooks.txt" "$kit/config/$g/" # the names a Wii U link binds
+        [ ! -f "games/$g/languages.json" ] || cp "games/$g/languages.json" "$kit/config/$g/" # --languages
         cp "games/$g/game.txt" "$kit/config/$g/game.txt"
         # A KIT_LAYOUT_RECORD=1 kit ships none (kits_without_disc.md, step 5).
         [ $layout_record = ON ] || [ ! -f "private/editions/$g.txt" ] || cp "private/editions/$g.txt" "$kit/config/$g/fingerprints.txt"
