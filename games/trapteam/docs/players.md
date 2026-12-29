@@ -156,7 +156,10 @@ The game's logic is the global level script over a list of player records ('port
   "PLAYER FOUR" in the game's text language (+12 of its language object; `PlayerLine`: "JOUEUR TROIS" in French, as
   its "JOUEUR UN") as its name; its letters are made at 'mm text prompt' (the caption) instead of 'mm skylander
   name'. Every op used is checked by name, else the text is a flat panel of ours (`ToyboxSetCaption`). Each frame the
-  letters are put on the caption's first line, and that line's triangles ("PLAYER ONE" or "TWO", above the widest gap
+  letters are put on the caption's first line, centred, each its own width (the game's offset of it from the letter
+  before) after the one before, grown from the game's size (25) to ours (40): an offset is not scaled with its letter,
+  and the first letter's, in the caption's unit, is as much smaller [V] (2026-12-29, "JOUEUR TROIS" and "JOUEUR
+  QUATRE"); that line's triangles ("PLAYER ONE" or "TWO", above the widest gap
   in the heights of the first part's mesh, `TopLineFloor`) are folded in the index buffer of each of the caption's
   parts (the lod's +0xB8: the first lines' faces, 24-byte vertices with the height at +8, their dark sides, 28 bytes
   and +12, then the yellow line's), put back when the screen goes (`portal_caption.cpp`).

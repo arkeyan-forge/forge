@@ -39,8 +39,9 @@ namespace
     bool g_making = false;   // 'update villain name' runs for us this frame
     bool g_unknown = false;  // the menu script is not the one known
     int g_shownFor = 0;      // the player (3 or 4) the 3D text was made for, 0 if none
-    uint32_t g_seen[24];     // the letters placed, and each one's own offset from the one before as the game made it
-    float g_half[24];
+    uint32_t g_seen[24];     // the letters placed, each one's width (the game's offset from the one before)
+    float g_width[24];
+    uint32_t g_wrote[24]; // the offset written to each: another one is the game's new layout
 
     float F(uint32_t a) { return std::bit_cast<float>(W(a)); }
     void Poke(uint32_t at, uint32_t value)
@@ -158,12 +159,13 @@ namespace
             total, n);
     }
 
-    // Puts the name's letters on the caption's first line, centred, the space hidden.
+    // Puts the name's letters on the caption's first line, centred, the space hidden. The game puts each letter its own
+    // width after the one before it.
     void PlaceLetters(uint32_t art, std::string_view text)
     {
         const uint32_t letters = Member(art, "mm name text chars");
         uint32_t* seen = g_seen;
-        float* half = g_half;
+        float* width = g_width;
         uint32_t list[24];
         uint32_t n = 0;
         for (uint32_t k = 0; n < 24; k++)
@@ -173,23 +175,26 @@ namespace
                 break;
             if (W(it) != ActorVtable || !NameOf(it).starts_with("3d Font Letter"))
                 continue;
-            if (seen[n] != it)
+            if (seen[n] != it || W(it + ActorOffset) != g_wrote[n])
             {
                 seen[n] = it;
-                half[n] = n == 0 ? 0.175f : -F(it + ActorOffset);
+                width[n] = n == 0 ? 0.175f : -F(it + ActorOffset);
             }
             list[n++] = it;
         }
         if (n != text.size())
             return;
         float total = 0;
-        for (uint32_t k = 1; k < n; k++)
-            total += half[k - 1] + half[k];
+        for (uint32_t k = 0; k < n; k++)
+            total += width[k];
         for (uint32_t k = 0; k < n; k++)
         {
-            // The first letter hangs from the caption, each next one from the letter before it (scaled with it).
-            const float x = k == 0 ? -total / 2 * LetterScale / 25 : half[k - 1] + half[k];
-            g_memory.Write<uint32_t>(list[k] + ActorOffset, std::bit_cast<uint32_t>(x));
+            // Each letter hangs from the one before it, by its width grown from the game's size (25) to ours: an
+            // offset is not scaled with the letter. The first hangs from the caption, whose unit is as much smaller.
+            constexpr float Grow = LetterScale / 25;
+            const float x = k == 0 ? -total / 2 * Grow * Grow : width[k] * Grow;
+            g_wrote[k] = std::bit_cast<uint32_t>(x);
+            g_memory.Write<uint32_t>(list[k] + ActorOffset, g_wrote[k]);
             g_memory.Write<uint32_t>(list[k] + ActorOffset + 4, std::bit_cast<uint32_t>(k == 0 ? LetterRise : 0.0f));
             g_memory.Write<uint32_t>(list[k] + ActorOffset + 8, 0);
             const float scale = text[k] == ' ' ? 0.0f : LetterScale;
