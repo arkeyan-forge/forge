@@ -18,8 +18,8 @@ namespace toybox
     // The storage ID a trap holds for a villain (1-46): its catalogue ID minus figures::VillainResourceBase.
     uint8_t VillainId(const collection::Villain& villain);
 
-    // The villain `step` places from `current` (a storage ID; 0: none), round the ends. From none or a villain not in
-    // the list: the first (step > 0) or the last (step < 0). 0 when the list is empty.
+    // The choice `step` places from `current` (a storage ID), round the ends: none (0), then the villains. A villain not
+    // in the list counts as none. 0 when the list is empty.
     uint8_t StepVillain(const std::vector<const collection::Villain*>& villains, uint8_t current, int step);
 
     // Whether the trap's own record of villain `id` is evolved: choosing a villain again keeps its evolution. False when

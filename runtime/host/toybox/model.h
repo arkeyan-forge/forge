@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -349,7 +350,8 @@ namespace toybox
         bool figureMore = false; // the Figure page shows its other actions (More)
         bool figureSeats = false; // ...or Put on the portal's places (sheet::Places)
         bool figureDetails = false; // ...and the technical details (Details)
-        uint8_t trapPick = 0; // a trap's Villain row: the villain chosen before A puts it in (0: the one it holds)
+        std::optional<uint8_t>
+            trapPick; // a trap's Villain row: the choice before A puts it in (0: none; unset: as held)
         int pinPlace = 0, pinPage = 0;
         int backup = 0;
         std::vector<std::string> backups;
@@ -718,7 +720,8 @@ namespace toybox
         void DoFigureAction(int action);
         void OpenStats(int index);
         // Into the Figure page's trap, lifted off the emulated portal around the write.
-        void PutVillain(uint8_t id, bool evolved);
+        // 0 empties the trap; `asked`: the villains it does not show may go too.
+        void PutVillain(uint8_t id, bool evolved, bool asked = false);
         // A racing trophy's villain `bit` captured or set free, lifted off the emulated portal around the write.
         void PutCaptured(int bit);
         void SaveStats();

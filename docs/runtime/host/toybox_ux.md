@@ -341,10 +341,14 @@ linked), search (either half finds it).
 A trap's Edit has, under its name, in Trap Team and the later games that read traps (the villains from Trap Team's
 table, `Model::TrapVillainsOf`), a **Villain** row (**Méchant**) and an **Evolved** switch (**Évolué**),
 the in-game twin of Arkeyan Launcher's Edit ("villain list + Evolved switch", 0.7.1).
-- **The choices** are the villains of the trap's element from the game's own table (`Game::villains`, in its order;
+- **The choices** are **None** (**Aucun**) first, then the villains of the trap's element from the game's own table (`Game::villains`, in its order;
   a Kaos Trap offers Kaos): `toybox::TrapVillains` (`host/toybox/trap_villain.h`), the same list the page's villain strip
   shows. Every villain of the table has a quest, so every one has the switch; with no villain held it says "choose a
   villain first".
+- **None empties the trap**: every villain it holds and their evolutions, a backup first (`collection::ResetToNew`; Restore a
+  backup brings them back). A trap holds up to six villains and the page shows the one it plays: when it holds others
+  (`collection::HoldsHiddenVillains`), a "Hold A to empty" question says that they go too. Then the toast "The trap is
+  empty". An emptied trap of the default shape with no name nor origin is an untouched starter, which the shelf does not list.
 - **Keys.** On the Villain row Left / Right (the pad's d-pad and stick) step through the choices, round the ends; the
   row shows the choice with its picture, the sheet's strip rings it in gold. A opens the villains' grid; the one picked
   goes in. On Evolved, A, Left or Right flips it and writes at once. **Mouse:** the row's two arrows step, a
@@ -357,9 +361,9 @@ the in-game twin of Arkeyan Launcher's Edit ("villain list + Evolved switch", 0.
   villain, LT plays it. A real portal's trap cannot be lifted by the Toy Box: while a trap of that toy is on it, the row
   says **"Take the trap off the portal first"** and writes nothing, as Arkeyan Launcher's Edit needs the trap free.
 - **Proof.** `ArkeyanToyboxTrapTest` (the choices of each of the 11 traps, all 46 villains once, the step, the write, the
-  switch, a villain chosen again keeping its evolution). `tools/regress/trapteam_villain.sh [<run>] [en|fr]`: Gusto and a
+  switch, a villain chosen again keeping its evolution, None). `tools/regress/trapteam_villain.sh [<run>] [en|fr]`: Gusto and a
   Water Trap holding the Gulper in the tutorial, LT plays the Gulper, the trap's page goes to Chill Bill, A, and LT
-  plays Chill Bill (`\character\1019_*.arc` opens).
+  plays Chill Bill (`\character\1019_*.arc` opens); then None, A held on its question, and LT plays no villain.
 
 
 ### A trophy's villains [SuperChargers] (built 2026-11-25, issue #165)
