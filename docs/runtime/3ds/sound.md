@@ -18,10 +18,10 @@ and shared memory updates. All state and scratch storage have fixed sizes; the m
 inside `Frame`.
 
 `dsp::DSP` ([`dsp.cpp`](../../../runtime/3ds/dsp.cpp)) owns it: one thread, started at the program's first wake of
-the firmware and kept for good (a sleep then a wake must not start a second), calls `Frame` every 160 samples (4.89 ms;
-a frame it is late for is skipped, not caught up), signals
-the program's interrupt event, and queues the samples on an SDL audio stream at 32728 Hz. Past a quarter second
-queued, a frame is dropped rather than played late.
+the firmware and kept for good (a sleep then a wake must not start a second), calls `Frame` every 160 samples (4.89 ms),
+signals the program's interrupt event, and queues the samples on an SDL audio stream at 32728 Hz. Up to five frames
+late it catches up, less than the reserve of six queued after a dry run; the frames missed beyond that are skipped. Past
+128 ms queued, a frame is dropped rather than played late.
 
 ```sh
 nice ninja -C build -j4 ArkeyanCtrDspTest
@@ -48,14 +48,14 @@ writes a gain of 1.0 as `00 00 80 3F`. Sample PCM16 data in FCRAM is ordinary li
 | Final samples | `0x8540` | 160 left int16, then 160 right int16 |
 | Intermediate samples | `0x9492` | not read or written |
 
-The newer region supplies the configurations; the other region receives the statuses and the planar final samples.
-The counters are the program's alone: it writes the older region, then raises that region's counter past the other's
-(region 0 stays even, region 1 odd). A frame that comes before that finds the counters as they were, reads the same
-region again (its flags are cleared, so the sources just play on) and leaves the half-written one alone. The mixer
-must not count for the program: when it did, it read the region a late program was still writing and cleared flags whose
-fields came after. Comparison handles u16 wrap provided the counters differ by less than 32768. Dirty flags are
-acknowledged in the input region; the caller must publish each update only once. Unchanged fields persist in the mixer across regions.
-The returned interleaved samples and the shared planar output contain the same values.
+The newer region supplies the configurations; the other region receives the statuses and the planar final samples. The
+counters are the program's alone: it writes the older region, then raises that region's counter past the other's (region
+0 stays even, region 1 odd). A frame that comes before that finds the counters as they were, reads the same region again
+(its flags are cleared, so the sources just play on) and leaves the half-written one alone. The mixer must not count for
+the program: when it did, it read the region a late program was still writing and cleared flags whose fields came after.
+Comparison handles u16 wrap provided the counters differ by less than 32768. Dirty flags are acknowledged in the input
+region; the caller must publish each update only once. Unchanged fields persist in the mixer across regions. The
+returned interleaved samples and the shared planar output contain the same values.
 
 ## Source configuration
 
@@ -138,14 +138,15 @@ These descriptions leave the dirty bit assignments, DSP output control layout an
 the bits and word orders above were read from what Spyro's Adventure writes. No firmware or program data is needed
 by the tests.
 
-The games play their sounds with FMOD: each effect and voice is a source, a music stream two of them (left
-and right), each looping one DSP-ADPCM ring of 33600 samples that FMOD's stream thread refills from the file half a
-second at a time; FMOD's software mix goes to one more source, a stereo PCM16 ring of 4096 frames, silent in these games.
-The movie player queues its own buffers on another source.
+The games play their sounds with FMOD: each effect and voice is a source, a music stream two of them (left and right),
+each looping one DSP-ADPCM ring of 33600 samples that FMOD's stream thread refills from the file half a second at a
+time; FMOD's software mix goes to one more source, a stereo PCM16 ring of 4096 frames, silent in these games. The movie
+player queues its own buffers on another source. Racing was not traced: its opening movie is heard, its title is silent,
+and whether it should be is not known.
 
 Measured 2026-12-29 (`SDL_AUDIO_DRIVER=disk`), the share of exactly silent samples while music plays, before and after
 the master volume and counter fixes: Giants 50–57 % and about 1 %, Swap Force 54–66 % and 2–3 %, Trap Team 48–53 % and
-0–4 %.
+0–4 %. Swap Force ran dry 79 times in 12 s before the sound thread caught up its late frames, 3 times in 38 s after.
 
 Delay, reverb, simple and biquad filters, compressor, fade, surround processing, auxiliary return buffers and the
 polyphase filter bank are not implemented. Intermediate buffers and debug structures are untouched. No validation

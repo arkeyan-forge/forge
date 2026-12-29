@@ -5,6 +5,7 @@
 #include "host/audio.h"
 #include "host/pause.h"
 #include "ipc.h"
+#include "platform/platform.h"
 #include "services.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -185,13 +186,17 @@ namespace ctr
             {
                 const SDL_AudioSpec from{ SDL_AUDIO_S16, 2, 32728 }, to{ SDL_AUDIO_F32, 2, 48000 };
                 m_resampler = SDL_CreateAudioStream(&from, &to);
+                PlatformSetThreadName("3DS sound");
+                PlatformSetThreadTimingCritical(uint32_t(Frame.count() / 1000));
+                constexpr int MostLate = 5; // frames, less than Play's reserve
                 int16_t samples[320];
                 auto next = std::chrono::steady_clock::now();
                 while (!stop.stop_requested())
                 {
-                    // Late (the host busy, the kernel's lock held): the frames missed are gone, as on the console. A
-                    // burst of interrupts would keep the program's sound thread on the core.
-                    next = std::max(next + Frame, std::chrono::steady_clock::now());
+                    // A little late (the host busy), it catches up, or the reserve would shrink at each time until the
+                    // sound breaks. Later than that the frames missed are gone: a longer burst of interrupts would
+                    // keep the program's sound thread on the core.
+                    next = std::max(next + Frame, std::chrono::steady_clock::now() - MostLate * Frame);
                     std::this_thread::sleep_until(next);
                     if (hostpause::Paused())
                         continue;
