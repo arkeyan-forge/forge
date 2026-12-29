@@ -83,8 +83,9 @@ found whole in the loaded image), but the virtual part is a D3D header assembled
 shader blob (its fields are patched: sizes, offsets, the constant table). That part is not a byte string of the image.
 **Done: the short run** (as for SSA's Bink shaders): after Arkeyan-Builder builds the game, it runs it headless with
 `ARKEYAN_DUMP_SHADERS=<dir>` until the first Bink logo opens (9 s), rebuilds the cache with the 50 and relinks
-([history.md](history.md), "Installing Giants"). Not done: shipping the 50 as a recipe (it needs Bink's assembler, the
-`BinkOpen` path, understood).
+([history.md](history.md), "Installing Giants"). **Since 2026-12-29 the install reads
+the 50 from `default.xex` instead** (the fields are patched because the constant table is dropped:
+[Swap Force's shaders](../../swapforce/docs/shaders.md#from-the-disc-the-kits-path)); the short run is for an executable that gives fewer.
 
 **The picture was black on Windows (found 2026-11-01, by the tester's report) [V]:** the pass ended 8 s after the first new shader, and Giants' first ones come with the title, 17 s before the logo's under Wine. The Windows kit's own Arkeyan-Builder, run under Wine, found 45 of the 50 and finished without an error. The 5 missing draw the final passes: that game shows a black picture with silhouettes and the button hints. `movie_shaders=50` in `game.txt` makes the pass wait for all of them, and `MoviePassDone` makes an update repair a short pass. Not seen on the Mac: there the logo starts within the 8 s.
 

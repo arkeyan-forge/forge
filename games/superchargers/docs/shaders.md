@@ -21,7 +21,8 @@ others are built at run time: Bink's and the game's own).
    The fixtures: `ArkeyanArtTest` (every IGA layout, both byte orders of v11) and `ArkeyanBuilderTest` (IGZ v6 to v9); on the real archive,
    `TRAPTEAM_ARC=<shaders_xenon.pak> ArkeyanArtTest` opens it as a verified v11 and unpacks its 105 entries.
 2. Run-time containers: a run with `ARKEYAN_DUMP_SHADERS=<dir>`, the intro movies played (the Bink shaders come with the first logo).
-   A player's install does the same in its `movies` step: `movie_shaders=8` in `game.txt` (the game's own six at start, Bink's two with the
+   A player's install reads them from `default.xex` since 2026-12-29 ([Swap Force's shaders](../../swapforce/docs/shaders.md#from-the-disc-the-kits-path)).
+   With an executable that gives fewer it does the same run in its `movies` step: `movie_shaders=8` in `game.txt` (the game's own six at start, Bink's two with the
    first logo, 2.6 s or more later) makes it wait for all eight; without the target a slow start missed Bink's and every movie was black
    (2026-11-06, [render_bugs.md](../../../docs/runtime/gpu/render_bugs.md)) [V].
 3. `ARKEYAN_GAME=superchargers tools/shaders/build_cache.sh <disc> <folder>` with the disc's and the dump's containers merged by content;

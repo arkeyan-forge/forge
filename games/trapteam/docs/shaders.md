@@ -44,7 +44,8 @@ Trap Team is in `tools/make_kit.sh`'s default games and uses the same SHA-256 id
 other games. Only `game.txt` needed a change: the disc hash stays the same, `config/` stays unchanged, and the new fields
 supply the shader recipe and a best-effort movie pass. The kit contains no disc containers, run-time dumps or shader cache.
 
-The movie pass requests an empty emulated portal and A every 4 s from 12 to 112 s (the cadence in [boot.md](boot.md)),
+Since 2026-12-29 the 18 run-time shaders are read from `default.xex` ([Swap Force's shaders](../../swapforce/docs/shaders.md#from-the-disc-the-kits-path)),
+and the movie pass runs only when an executable gives fewer. It requests an empty emulated portal and A every 4 s from 12 to 112 s (the cadence in [boot.md](boot.md)),
 and stops at 18 new shaders or 120 s: the 16 the game builds at start come in the first second, Bink's two when the first logo movie plays.
 A target of 16 ended the run before them, and every movie was black in a player's install (2026-10-30, the beta's clean install). The target
 counts new cache hashes, not a prescribed list of containers.
