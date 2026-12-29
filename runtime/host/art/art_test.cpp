@@ -1479,7 +1479,7 @@ void PutPkzTexture(
 // [3DS] A Racing 3DS package built here: little-endian chunks (a size at +8), the description { u16 width, u16 height,
 // u8 levels, u8 format }, the pixels in the 3DS GPU's layout, rows bottom first; stored in zlib pieces of 0x1000 bytes,
 // each cut with no last block (the second one in the middle of a stored block).
-void TestCtrPkz()
+void TestCtrPkz(const std::filesystem::path& scratch)
 {
     std::vector<uint8_t> tree(16);
     auto name = [&tree](const std::string& text) {
@@ -1490,17 +1490,21 @@ void TestCtrPkz()
     };
     std::vector<uint8_t> pixels(8 * 8 * 2); // RGB565: the first texel stored, the bottom left one, blue
     pixels[0] = 0x1F;
-    name("ICON_GameTitle_DA");
-    size_t at = tree.size();
-    PutLe32(tree, at, 0x80000191), PutLe32(tree, at + 8, 36), PutLe32(tree, at + 16, 0x80000197),
-        PutLe32(tree, at + 24, 20);
-    tree.resize(at + 52);
-    tree[at + 32] = 8, tree[at + 34] = 8, tree[at + 36] = 1, tree[at + 37] = 3;
-    name("ICON_GameTitle_DA");
-    at = tree.size();
-    PutLe32(tree, at, 0x80000195), PutLe32(tree, at + 8, uint32_t(pixels.size()));
-    tree.resize(at + 16);
-    tree.insert(tree.end(), pixels.begin(), pixels.end());
+    auto texture = [&](const std::string& text) {
+        name(text);
+        size_t at = tree.size();
+        PutLe32(tree, at, 0x80000191), PutLe32(tree, at + 8, 36), PutLe32(tree, at + 16, 0x80000197),
+            PutLe32(tree, at + 24, 20);
+        tree.resize(at + 52);
+        tree[at + 32] = 8, tree[at + 34] = 8, tree[at + 36] = 1, tree[at + 37] = 3;
+        name(text);
+        at = tree.size();
+        PutLe32(tree, at, 0x80000195), PutLe32(tree, at + 8, uint32_t(pixels.size()));
+        tree.resize(at + 16);
+        tree.insert(tree.end(), pixels.begin(), pixels.end());
+    };
+    texture("ICON_GameTitle_DA");
+    texture("ICON_Portrait_Whirlwind_S1_Large_DA"); // the catalogue's Racing portrait of Whirlwind (toy 0)
 
     const size_t piece = 0x1000, half = tree.size() / 2;
     std::vector<uint8_t> package(piece);
@@ -1536,6 +1540,13 @@ void TestCtrPkz()
         {} };
     art::Image logo;
     CHECK(art::ReadLogo("racing3ds", disc, logo) && logo.rgba[56] == 0xFFFF0000u);
+    // Its portraits by toy type (the collection's last resort): Whirlwind's as 0.png, nothing for the logo.
+    const std::filesystem::path portraits = scratch / "racing3ds-portraits";
+    SetVariable("ARKEYAN_PORTRAITS", datadir::Text(portraits));
+    CHECK(art::Extract("racing3ds", disc, {}, art::Portraits).portraits == 1 &&
+          std::filesystem::exists(portraits / "0.png"));
+    SDL_unsetenv_unsafe("ARKEYAN_PORTRAITS");
+    std::filesystem::remove_all(portraits);
 }
 
 void TestPkz(const std::filesystem::path& scratch)
@@ -1718,7 +1729,7 @@ int main(int argc, char** argv)
 #endif
     TestPortraitRule(scratch);
     TestPkz(scratch);
-    TestCtrPkz();
+    TestCtrPkz(scratch);
     TestCtrTitleIcon();
     // Each disc in a data folder of its own: the picture rule takes a toy's art from any game whose disc was read
     // (icons.h), and these checks count what one disc gives.

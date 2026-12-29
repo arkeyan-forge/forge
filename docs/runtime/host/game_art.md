@@ -180,6 +180,14 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
   archive, 320x240 in a 512x256 texture).
 - `crop`: `[x, y, width, height]` of the picture as decoded (a 3DS loading screen's 400x240 top screen in its 512x256
   texture).
+- Portraits `"by_type": true` [3DS] (`TypedPortraits`): each plain toy's portrait written as `<type>.png`, whatever
+  the disc names it (a toy is found by its display name, a game's internal name or its plain portrait's name, letters
+  and digits only): `pkz` (Racing), `archives` (Swap Force, Trap Team: `character/<type>_<name>.bld`, the shortest name
+  of a type, its shortest picture under `folder`) or `archive` + `entry` (Spyro's Adventure, Giants: the toy's name
+  between `folder` and `ending`). Square textures, cut to what they show; a swapper's half is a 256x128 strip (tops in
+  `character/2xxx_*.bld`, bottoms in `half_archives`, `section/1xxx_*.bld`), put uncut where it sits in the 256x256
+  square, the bottom 40 rows higher than half-way (its strip starts with an empty margin of 16 to 29 rows the top
+  covers), so that any top and bottom join (`JoinHalves`). A whole swapper's picture (Racing's) is no half: dropped.
 - `title_icon` [3DS]: the SMDH file whose large icon (48x48, RGB565 at 0x24C0) is written as `title_icon.png`
   (`"exefs/icon"`: the dump's own, `ctr_disc.h`); the launcher shows it on the game's card.
 - `levels` (`art::LevelNames`, `art::Parts::LevelNames`): where a game's level names are, written to
@@ -198,7 +206,7 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
 
 | Trap Team [Alchemy] | `permanent/global.arc`: `ui_sky4/titlelogo/titlelogo_001.png` (683x341, DXT5, on transparency: the title logo) | the same archive: `ui_sky4/screens/loadingscreen/textures/levelload_313.png` (1280x720, the title's loading picture) | `misc/UI_Collection_Champions.arc` (288 toys of the four games, 128 px, `<type>_<variant>_<name>.png`: the variant id a figure carries), `misc/ui_collection_traps.arc` (60 traps, `<type>_<variant>.png`), `misc/ui_villainvault_stream.arc` (46 villains, `<id>_villaincaptured.png` and `<id>_villainescaped.png`, 171 px): 441 files (345 toys and traps, 92 villains, the trap screen's two backgrounds), no artworks |
 
-| The 3DS games (`ssa3ds`, `giants3ds`, `swapforce3ds`, `trapteam3ds` [Alchemy], `racing3ds` [Goliath]) | the title model's texture, its backdrop removed (`level/Title.bld`: `skylanders_logo_fc`, `skylanders2_logo_fc`, `skylanders3_logo`; Trap Team's `skylanders4_logofull` in `permanent/bootstrap.bld` has its own alpha; Racing's `ICON_GameTitle_DA` in `Data/FrontScreen.pkz`) | `permanent/bootstrap.bld`'s top-screen loading sky, cropped to 400x240 (none for Racing) | not yet; `title_icon.png` from the dump's SMDH; scenes: Trap Team's 38 level loading screens (`loading_screen/LoadingScreens_*.bld`, the two showing a character left out), Racing's 21 race loading screens (`Data/Common.pkz`, `MENU_LoadingRace_*_D[3DS]`) |
+| The 3DS games (`ssa3ds`, `giants3ds`, `swapforce3ds`, `trapteam3ds` [Alchemy], `racing3ds` [Goliath]) | the title model's texture, its backdrop removed (`level/Title.bld`: `skylanders_logo_fc`, `skylanders2_logo_fc`, `skylanders3_logo`; Trap Team's `skylanders4_logofull` in `permanent/bootstrap.bld` has its own alpha; Racing's `ICON_GameTitle_DA` in `Data/FrontScreen.pkz`) | `permanent/bootstrap.bld`'s top-screen loading sky, cropped to 400x240 (none for Racing) | by toy type (above): Spyro's Adventure 32 (`level/_3ds_HUB.bld`, the character viewer's `skylander_<name>_have`), Giants 44 (`level/_3ds_HUB_02.bld`), Swap Force 68 and Trap Team 120 (`portrait_<name>` of each `character/` archive), Racing 167 (`ICON_Portrait_*`, the Wii catalogue's names); `title_icon.png` from the dump's SMDH; scenes: Trap Team's 38 level loading screens (`loading_screen/LoadingScreens_*.bld`, the two showing a character left out), Racing's 21 race loading screens (`Data/Common.pkz`, `MENU_LoadingRace_*_D[3DS]`) |
 
 Each: `title_icon.png` is the dashboard icon of `default.xex` (its XDBF resource), written when the caller passes it
 (Arkeyan Launcher does; the game doesn't need it). Details and formats: [figures.md](figures.md) (SSA's UI image records),
@@ -245,7 +253,10 @@ first, the rule before 2026-11-18) or one game. In that order:
 0. **the player's own picture** of the card, when they chose one, before everything;
 1. **the card's chosen game**, its variant picture then its plain one (the player asked for that game's picture);
 2. **the variant's own picture**, in the order above;
-3. **else the plain toy's picture**, in the same order;
+3. **else the plain toy's picture**, in the same order, and after every game's, a 3DS game's portrait of the plain toy
+   (`<data>/<Game>/portraits/<type>.png`, the games of the catalogue's `typed_portraits` in that order, the newest
+   first: Spyro's Adventure's and Giants' are small cards with their backdrop, the later games' cut-outs; a 3DS game
+   is no catalogue game, so it never wins over a console game's picture; a 3DS half is joined like a console one);
 4. **else the toy family's picture**, in the same order (`collection::GameKindPicturePath`, catalogue
    `games[].kind_pictures`): SSA's potion for magic items, compass for adventure packs and paw for minis;
 5. **else the generated icon**, through `collection::GeneratedIcon` or Arkeyan Launcher's `figures::GenerateIcon`.

@@ -354,6 +354,49 @@ namespace
     }
 }
 
+// Eruptor with only a 3DS game's portrait (<type>.png), then with a console game's too: the console game's wins.
+void TestTypedPortraits(const fs::path& data)
+{
+    UnsetEnv("ARKEYAN_PORTRAITS");
+    SetEnv("ARKEYAN_DATA", data.string());
+    ForgetPictureFolders();
+    const Toy* eruptor = Catalogue::Get().Find(9);
+    CHECK(eruptor != nullptr && !Catalogue::Get().TypedPortraitGames().empty());
+    if (eruptor == nullptr || Catalogue::Get().TypedPortraitGames().empty())
+        return;
+    const Image square{ 4, 4, std::vector<uint32_t>(16, 0xFF336699u) };
+    const std::string handheld = Catalogue::Get().TypedPortraitGames().back();
+    fs::create_directories(datadir::Game(handheld) / "portraits");
+    CHECK(SavePng(square, (datadir::Game(handheld) / "portraits" / "9.png").string()));
+    ForgetPictureFolders();
+    CHECK(fs::path(PortraitPath("trapteam", *eruptor)) == datadir::Game(handheld) / "portraits" / "9.png");
+    CHECK(PortraitPath("trapteam", *Catalogue::Get().Find(0)).empty()); // Whirlwind: no picture anywhere
+    // The first game of the list wins (the newest: its cut-outs over the first games' cards).
+    const std::string newest = Catalogue::Get().TypedPortraitGames().front();
+    fs::create_directories(datadir::Game(newest) / "portraits");
+    CHECK(SavePng(square, (datadir::Game(newest) / "portraits" / "9.png").string()));
+    // A swapper's halves, each where it sits in the whole square: the two join.
+    const Toy *top = Catalogue::Get().Find(2000), *bottom = Catalogue::Get().Find(1000);
+    CHECK(top != nullptr && bottom != nullptr);
+    Image upper{ 4, 4, std::vector<uint32_t>(16, 0) }, lower = upper;
+    std::fill_n(upper.rgba.begin(), 8, 0xFF0000FFu);
+    std::fill_n(lower.rgba.begin() + 8, 8, 0xFF00FF00u);
+    CHECK(SavePng(upper, (datadir::Game(newest) / "portraits" / "2000.png").string()));
+    CHECK(SavePng(lower, (datadir::Game(newest) / "portraits" / "1000.png").string()));
+    ForgetPictureFolders();
+    CHECK(fs::path(PortraitPath("trapteam", *eruptor)) == datadir::Game(newest) / "portraits" / "9.png");
+    if (top != nullptr && bottom != nullptr)
+    {
+        const Image joined = SwapperPicture(*top, 0, *bottom, 0);
+        CHECK(joined.width == 4 && joined.height == 4 && joined.rgba.size() == 16 && joined.rgba[0] == 0xFF0000FFu &&
+              joined.rgba[15] == 0xFF00FF00u);
+    }
+    fs::create_directories(datadir::Game("giants") / "portraits");
+    CHECK(SavePng(square, (datadir::Game("giants") / "portraits" / "eruptor.png").string()));
+    ForgetPictureFolders();
+    CHECK(GameFileOf(PortraitPath("trapteam", *eruptor)) == "giants/eruptor.png");
+}
+
 int main()
 {
     // A scratch folder: ARKEYAN_DATA when the harness sets one, else the temporary folder; the process id keeps two
@@ -369,6 +412,7 @@ int main()
     TestChoices(scratch / "data");
     TestTrapPicture(scratch / "data");
     TestRoundTile();
+    TestTypedPortraits(scratch / "typed");
     fs::remove_all(scratch, error);
     printf("picture lookup test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

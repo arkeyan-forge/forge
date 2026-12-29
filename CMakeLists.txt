@@ -376,7 +376,8 @@ if(ARKEYAN_3DS_ARM_DIR)
     target_include_directories(ArkeyanCtrRuntime PRIVATE runtime)
     target_include_directories(ArkeyanCtrRuntime SYSTEM PRIVATE tools/armrecomp)
     target_compile_options(ArkeyanCtrRuntime PRIVATE -fno-strict-aliasing)
-    target_link_libraries(ArkeyanCtrRuntime PRIVATE ArkeyanCtrCode ArkeyanLocalPortal) # ArkeyanHostFiles through it
+    # The Toy Box, then its offline defaults, in that order; window.cpp stands for the Xbox host's renderer.
+    target_link_libraries(ArkeyanCtrRuntime PRIVATE ArkeyanCtrCode ArkeyanToybox ArkeyanToyboxHost ArkeyanLocalPortal)
     target_compile_definitions(ArkeyanCtrRuntime PRIVATE ARKEYAN_GAME_ID="3ds") # any 3DS game, for development
     arkeyan_quality(ArkeyanCtrRuntime)
 endif()
@@ -397,7 +398,7 @@ function(arkeyan_3ds_game target id)
     target_include_directories(${target} SYSTEM PRIVATE tools/armrecomp)
     target_compile_options(${target} PRIVATE -fno-strict-aliasing)
     target_compile_definitions(${target} PRIVATE ARKEYAN_GAME_ID="${id}")
-    target_link_libraries(${target} PRIVATE ${target}Code ArkeyanLocalPortal)
+    target_link_libraries(${target} PRIVATE ${target}Code ArkeyanToybox ArkeyanToyboxHost ArkeyanLocalPortal)
     arkeyan_quality(${target})
     if(ARKEYAN_KIT_BUILD)
         arkeyan_installed_name(${target} ${id})

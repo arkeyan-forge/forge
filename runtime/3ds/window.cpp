@@ -2,12 +2,17 @@
 // <ARKEYAN_DUMP_PREFIX>frame-<N>.bmp. ARKEYAN_3DS_PRESS=<frame>=<what>;... holds a button (A, B, X, Y, L, R, START,
 // SELECT, UP, DOWN, LEFT, RIGHT), a finger on the bottom screen (t<x>,<y>) or the circle pad (c<x>,<y>, -156 to 156, up
 // positive) for 8 frames from that frame, or changes the emulated portal at that frame (place=<figure>, remove=<slot>,
-// remove=all: the 3DS portal reads one toy at a time, so a run swaps them).
+// remove=all: the 3DS portal reads one toy at a time, so a run swaps them). The Toy Box draws over both screens.
 #include "window.h"
+#include "gpu/gpu.h"
+#include "gpu/present_rect.h"
 #include "host/env.h"
 #include "host/local_portal.h"
 #include "host/portal.h"
 #include "host/portal_script.h"
+#include "host/sdl_pad.h"
+#include "host/settings.h"
+#include "host/toybox.h"
 #include "kernel.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -18,6 +23,48 @@
 #include <thread>
 #include <utility>
 #include <vector>
+
+// The Toy Box hands its picture to the Xbox host's renderer (gpu/gpu.h): these are the few of its functions it calls,
+// kept here for the window to draw over the screens. All on the main thread: the Toy Box draws in ToyboxUpdate.
+struct gpu::Texture
+{
+    int width, height;
+    std::vector<uint8_t> pixels; // RGBA, straight alpha
+};
+
+namespace
+{
+    const gpu::Texture* g_overlay;
+    uint64_t g_overlayVersion; // of what g_overlay holds
+    uint64_t g_framesShown;
+}
+
+gpu::Texture* gpu::CreateTexture(const TextureDesc& desc)
+{
+    return new Texture{ int(desc.width), int(desc.height), std::vector<uint8_t>(size_t(desc.width) * desc.height * 4) };
+}
+void gpu::DestroyTexture(Texture* texture)
+{
+    if (g_overlay == texture)
+        g_overlay = nullptr;
+    delete texture;
+}
+void gpu::UploadTexture(Texture* texture, const void* data, uint32_t rowPitch, uint32_t, uint32_t)
+{
+    const size_t row = size_t(texture->width) * 4;
+    for (int y = 0; y < texture->height; y++)
+        memcpy(&texture->pixels[y * row], static_cast<const uint8_t*>(data) + size_t(y) * rowPitch, row);
+    g_overlayVersion++;
+}
+void gpu::SetOverlay(const Texture* overlay)
+{
+    g_overlayVersion += overlay != g_overlay ? 1 : 0;
+    g_overlay = overlay;
+}
+void gpu::Present(const Texture*) {}
+bool gpu::ReadbackOutput(std::vector<uint32_t>&, uint32_t&, uint32_t&) { return false; }
+uint64_t gpu::FramesPresented() { return g_framesShown; }
+const char* gpu::BackendName() { return "SDL"; }
 
 namespace ctr
 {
@@ -66,35 +113,45 @@ namespace ctr
             { SDL_GAMEPAD_BUTTON_DPAD_RIGHT, ButtonRight },
         };
 
-        void ReadInput(Host& host, SDL_Renderer* renderer)
+        // The pads (one player), less what the Toy Box takes: its shortcuts, and everything while one of its overlays
+        // is open, the keyboard and the mouse too.
+        void ReadInput(Host& host, SDL_Renderer* renderer, const RuntimeSettings& settings)
         {
-            const bool* keys = SDL_GetKeyboardState(nullptr);
+            sdlpad::Pad pad;
+            int count = 0;
+            SDL_JoystickID* pads = SDL_GetGamepads(&count);
+            for (int i = 0; i < count; i++)
+            {
+                SDL_Gamepad* gamepad = SDL_GetGamepadFromID(pads[i]);
+                sdlpad::Add(pad, gamepad != nullptr ? gamepad : SDL_OpenGamepad(pads[i]));
+            }
+            SDL_free(pads);
+            ToyboxSetPlayers(0, 0, pad.connected, false);
+            const GamepadState physical = sdlpad::XboxState(pad);
+            GamepadState state = physical;
+            ToyboxFilterGamepad(state, &physical, &settings, 0);
+            const bool open = ToyboxOverlayOpen();
+            if (open)
+                pad = {};
+            else
+                sdlpad::Apply(pad, state, physical);
+            static const bool none[SDL_SCANCODE_COUNT] = {};
+            const bool* keys = open ? none : ToyboxKeyboardState();
             uint32_t buttons = 0;
             for (const Key& key : Keys)
                 if (keys[key.key])
                     buttons |= key.button;
             int x = (keys[SDL_SCANCODE_RIGHT] ? 156 : 0) - (keys[SDL_SCANCODE_LEFT] ? 156 : 0);
             int y = (keys[SDL_SCANCODE_UP] ? 156 : 0) - (keys[SDL_SCANCODE_DOWN] ? 156 : 0);
-            int count = 0;
-            SDL_JoystickID* pads = SDL_GetGamepads(&count);
-            for (int i = 0; i < count; i++)
-            {
-                SDL_Gamepad* pad = SDL_GetGamepadFromID(pads[i]);
-                if (pad == nullptr)
-                    pad = SDL_OpenGamepad(pads[i]);
-                if (pad == nullptr)
-                    continue;
-                for (const PadButton& button : PadButtons)
-                    if (SDL_GetGamepadButton(pad, button.pad))
-                        buttons |= button.button;
-                const int stickX = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) * 156 / 32767;
-                const int stickY = -SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) * 156 / 32767;
-                if (std::abs(stickX) > std::abs(x))
-                    x = stickX;
-                if (std::abs(stickY) > std::abs(y))
-                    y = stickY;
-            }
-            SDL_free(pads);
+            for (const PadButton& button : PadButtons)
+                if (pad.down[button.pad])
+                    buttons |= button.button;
+            const int stickX = pad.axis[SDL_GAMEPAD_AXIS_LEFTX] * 156 / 32767;
+            const int stickY = -pad.axis[SDL_GAMEPAD_AXIS_LEFTY] * 156 / 32767;
+            if (std::abs(stickX) > std::abs(x))
+                x = stickX;
+            if (std::abs(stickY) > std::abs(y))
+                y = stickY;
             host.buttons = buttons;
             host.circleX = std::clamp(x, -156, 156);
             host.circleY = std::clamp(y, -156, 156);
@@ -104,8 +161,8 @@ namespace ctr
             const SDL_MouseButtonFlags mouse = SDL_GetMouseState(&mouseX, &mouseY);
             SDL_RenderCoordinatesFromWindow(renderer, mouseX, mouseY, &mouseX, &mouseY);
             const int touchX = int(mouseX) - (TopWidth - BottomWidth) / 2, touchY = int(mouseY) - Height;
-            const bool touching = (mouse & SDL_BUTTON_LMASK) != 0 && touchX >= 0 && touchX < BottomWidth &&
-                                  touchY >= 0 && touchY < Height;
+            const bool touching = !open && !ToyboxKeysDriveOverlay() && (mouse & SDL_BUTTON_LMASK) != 0 &&
+                                  touchX >= 0 && touchX < BottomWidth && touchY >= 0 && touchY < Height;
             if (touching)
             {
                 host.touchX = uint32_t(touchX);
@@ -153,6 +210,59 @@ namespace ctr
                 at += *at == ';' ? 1 : 0;
             }
             return presses;
+        }
+
+        // The Toy Box's picture over the whole window, letterboxed as the Xbox host's renderer draws it (the Toy Box
+        // maps the mouse the same way).
+        void DrawOverlay(SDL_Renderer* renderer, SDL_Texture*& texture)
+        {
+            static uint64_t uploaded;
+            if (g_overlay == nullptr)
+                return;
+            float width = 0, height = 0;
+            if (texture == nullptr || (SDL_GetTextureSize(texture, &width, &height) &&
+                                          (int(width) != g_overlay->width || int(height) != g_overlay->height)))
+            {
+                SDL_DestroyTexture(texture);
+                texture = SDL_CreateTexture(
+                    renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, g_overlay->width, g_overlay->height);
+                if (texture == nullptr)
+                    return;
+                SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+                uploaded = 0;
+            }
+            if (uploaded != g_overlayVersion)
+            {
+                SDL_UpdateTexture(texture, nullptr, g_overlay->pixels.data(), g_overlay->width * 4);
+                uploaded = g_overlayVersion;
+            }
+            int outputWidth = 0, outputHeight = 0;
+            SDL_GetCurrentRenderOutputSize(renderer, &outputWidth, &outputHeight);
+            const gpu::presentrect::Rect to = gpu::presentrect::Fit(
+                uint32_t(g_overlay->width), uint32_t(g_overlay->height), outputWidth, outputHeight, false);
+            SDL_SetRenderLogicalPresentation(renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
+            const SDL_FRect rect{ float(to.x), float(to.y), float(to.width), float(to.height) };
+            SDL_RenderTexture(renderer, texture, nullptr, &rect);
+            SDL_SetRenderLogicalPresentation(renderer, TopWidth, Height * 2, SDL_LOGICAL_PRESENTATION_LETTERBOX);
+        }
+
+        // The Toy Box's keys and pad shortcuts every game shares ([input] key_toybox, pad_toybox...), as the Wii host
+        // reads them. The pad's buttons are not remapped on the 3DS host.
+        const RuntimeSettings& ToyboxSettings()
+        {
+            static RuntimeSettings settings;
+            std::vector<std::string> warnings;
+            std::string error;
+            char program[] = "ArkeyanCtrRuntime";
+            char* arguments[] = { program, nullptr };
+            if (!ParseSettings(
+                    LoadLauncherConfig(LauncherConfigPath()), ARKEYAN_GAME_ID,
+                    [](const char* name) { return arkeyanenv::Get(name); }, 1, arguments, settings, warnings, error))
+                warnings.push_back(error);
+            for (const std::string& warning : warnings)
+                fprintf(stderr, "[settings] %s\n", warning.c_str());
+            settings.padMap = {};
+            return settings;
         }
 
         void Dump(uint64_t frame, const std::vector<uint32_t>& top, const std::vector<uint32_t>& bottom)
@@ -258,6 +368,12 @@ namespace ctr
         SDL_SetTextureScaleMode(bottomTexture, SDL_SCALEMODE_NEAREST);
         std::vector<uint32_t> top(size_t(TopWidth) * Height, 0xFF000000),
             bottom(size_t(BottomWidth) * Height, 0xFF000000);
+        SDL_Texture* overlayTexture = nullptr;
+        const RuntimeSettings& settings = ToyboxSettings();
+        ToyboxSetKeys(settings.toyboxKeys, settings.toyboxTab);
+        // Real portal: the seats are read-only. Not the F3 menu, nor opening by itself on the game's prompt (no game
+        // adapter).
+        ToyboxInit(window);
 
         const std::vector<Press> presses = ScriptedPresses();
         auto next = std::chrono::steady_clock::now();
@@ -268,9 +384,12 @@ namespace ctr
             {
                 if (event.type == SDL_EVENT_QUIT)
                     return true;
+                if (ToyboxHandleEvent(event))
+                    continue;
                 localportal::HandleEvent(event);
             }
-            ReadInput(host, renderer);
+            ReadInput(host, renderer, settings);
+            ToyboxUpdate();
             for (const Press& press : presses)
             {
                 if (frame == press.frame && press.portal.kind == portalscript::Item::Kind::Place)
@@ -316,7 +435,9 @@ namespace ctr
             const SDL_FRect bottomRect{ (TopWidth - BottomWidth) / 2.0f, Height, BottomWidth, Height };
             SDL_RenderTexture(renderer, topTexture, nullptr, &topRect);
             SDL_RenderTexture(renderer, bottomTexture, nullptr, &bottomRect);
+            DrawOverlay(renderer, overlayTexture);
             SDL_RenderPresent(renderer);
+            g_framesShown++;
         }
         return true;
     }

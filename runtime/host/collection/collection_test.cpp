@@ -302,7 +302,14 @@ namespace
         printf(")\n");
         for (int count : perGame)
             CHECK(count > 0);
-        CHECK(catalogue.Games().size() == 9);
+        CHECK(catalogue.Games().size() == 14);
+
+        // The 3DS games take their console game's figures on the one place of their portal.
+        for (const char* id : { "ssa3ds", "giants3ds", "swapforce3ds", "trapteam3ds", "racing3ds" })
+            CHECK(catalogue.FindGame(id) != nullptr && catalogue.FindGame(id)->seats.size() == 1);
+        CHECK(catalogue.Accepts("giants3ds", 0) && catalogue.Accepts("giants3ds", 100) &&
+              !catalogue.Accepts("giants3ds", 2015));
+        CHECK(catalogue.Accepted("ssa3ds").size() == catalogue.Accepted("ssa").size());
 
         // Battlegrounds knows the characters up to Swap Force's and one magic item, for one player's two Skylanders.
         for (uint16_t type : { 0, 28, 430, 115, 1015, 2015, 3015, 201 })
@@ -2511,10 +2518,10 @@ namespace
             for (const Figure& figure : List())
                 Delete(figure.path);
         };
-        CHECK(catalogue.Games().size() == 9);
-        // Racing and the phone games play the other games' figures: the three with no pack of their own.
+        CHECK(catalogue.Games().size() == 14);
+        // Racing, the phone games and the 3DS games play the other games' figures: the eight with no pack of their own.
         CHECK(std::count_if(catalogue.Games().begin(), catalogue.Games().end(),
-                  [](const Game& game) { return game.starter.empty(); }) == 3);
+                  [](const Game& game) { return game.starter.empty(); }) == 8);
         for (const Game& game : catalogue.Games())
         {
             if (game.starter.empty())

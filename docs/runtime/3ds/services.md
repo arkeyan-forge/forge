@@ -36,6 +36,13 @@ Each vertical blank it reads the input, ticks the services, then decodes both fr
 | the keyboard | X A, Z B, S X, A Y, Q L, W R, Return Start, Backspace Select, I J K L the D-pad, the arrows the circle pad |
 | the mouse | held on the bottom screen: a finger there |
 
+The Toy Box ([figures.md](../host/figures.md#code)) draws over both screens, letterboxed to the window as on the
+other hosts, with the shared keys and pad shortcuts (`[input]`: F6 or View + Y, hold Tab or View for the wheel). While
+it or its wheel is open the game gets no input. It does not pause the game, and neither the F3 menu nor opening by
+itself on the game's prompt is there (no game adapter). The window stands for the Xbox host's renderer: it keeps the
+few `gpu/gpu.h` functions the Toy Box calls (`window.cpp`). The catalogue gives each 3DS game one seat, the portal's
+one place, taking every toy its console game takes.
+
 ## Scripted runs
 `SDL_VIDEO_DRIVER=offscreen` draws on the CPU. `ARKEYAN_DUMP_FRAME=f<N>` (or `e<N>`, every Nth) saves both screens
 as `<ARKEYAN_DUMP_PREFIX>frame-<N>.bmp`. `ARKEYAN_3DS_PRESS=<frame>=<what>;...` holds a button (`A`, `B`, `X`, `Y`,
