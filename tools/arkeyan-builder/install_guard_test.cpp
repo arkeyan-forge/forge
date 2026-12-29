@@ -942,7 +942,8 @@ static void TestCtrTranslation(const fs::path& root)
         return broken ? 1 : 0;
     };
     TranslateCtr(build);
-    CHECK(calls == 1 && ReadText(GameFiles(build) / "game.3ds") == MakeCtrDump());
+    // The game reads the player's file in place.
+    CHECK(calls == 1 && !fs::exists(GameFiles(build)) && ReadText(build.options.iso) == MakeCtrDump());
     TranslateCtr(build);
     CHECK(calls == 1);
     fs::remove(build.work / "ppc/arm_func_mapping.cpp");
@@ -954,6 +955,14 @@ static void TestCtrTranslation(const fs::path& root)
     broken = false;
     TranslateCtr(build);
     CHECK(calls == 4 && GameIcon(build).png.empty());
+    // Another region of the game is built too, another game is not, an encrypted file says so.
+    Put(build.options.iso, MakeCtrDump("CTR-P-TESE"));
+    IdentifyGame(build);
+    CHECK(build.game.id == "synthetic");
+    Put(build.options.iso, MakeCtrDump("CTR-P-NONE"));
+    CHECK(Failed([&] { IdentifyGame(build); }).find("not supported by this kit") != std::string::npos);
+    Put(build.options.iso, MakeCtrDump("CTR-P-TEST", true));
+    CHECK(Failed([&] { IdentifyGame(build); }).find("is encrypted") != std::string::npos);
     child = {};
 }
 
