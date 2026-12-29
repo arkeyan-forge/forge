@@ -15,7 +15,8 @@ the other Wii U games in `engines/alchemy/wiiu/`. The Xbox 360 edition, [games/s
 | `zone.cpp` | the level's name for the Toy Box; `ARKEYAN_LEVEL=<level>` |
 | `cheats.cpp` | gold, invincible, gates, revive, the multiplier ([cheats.md](../../docs/runtime/host/cheats.md)) |
 | `awards.cpp` | the achievements: the game's own 19 titles |
-| `language.cpp` | the F3 menu's language; the game's is Japanese alone |
+| `language.cpp` | the F3 menu's language: the texts' one |
+| `languages.json` | what `Arkeyan-Builder --languages` needs to add a Wii disc's languages ([disc_languages.md](../../docs/tools/disc_languages.md)) |
 | `menu_buttons.cpp` | the bottom button accepts in the menus |
 | `glyphs.cpp` | the buttons of the device in use: in the font, on the title, over the levels' objects, on the controls page |
 | `touch.cpp` | a click on the TV's picture is a touch on the GamePad's screen, in the menus |

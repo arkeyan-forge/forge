@@ -260,8 +260,8 @@ namespace
         const uint32_t pixels =
             linear ? 2 * 32 * 16 : 0x200; // two rows of 32 blocks, or a tiled 32x32-block tile's first part
         std::vector<uint8_t> handles;
-        Put32(handles, 0, pixels | (swapped ? 0x50u << 24 : 0)),
-            Put32(handles, 4, 0x100); // at pool 0 + 0x100; v7: kind 0x50
+        Put32(handles, 0, pixels | (swapped || version == 5 ? 0x50u << 24 : 0)),
+            Put32(handles, 4, 0x100); // at pool 0 + 0x100; v5, v7: kind 0x50
         record(0xA, swapped ? "TMHN" : "RHND", 1, handles);
         if (v7)
         {
@@ -276,7 +276,8 @@ namespace
         std::vector<uint8_t> pool(0x100 + pixels, 0);
         Put32(pool, 0x10, 1); // class igImage2
         Put32(pool, 0x10 + 0x08, v7 ? 0 : 0x80); // the name: v7 string 0, else at pool 0 + 0x80
-        const uint32_t later = v9 ? 4 : 0; // v9: igImage2's size, format and handle 4 bytes later
+        // v9: igImage2's size, format and handle 4 bytes later; v5: 0x24 bytes earlier
+        const int later = v9 ? 4 : version == 5 ? -0x24 : 0;
         Put32(pool, 0x10 + 0x30 + later, 8 << 16 | 8); // 8 x 8
         Put32(pool, 0x10 + 0x3C + later, 0x80000000); // external id 0
         Put32(pool, 0x10 + 0x48 + later, 0); // handle 0
@@ -310,13 +311,17 @@ namespace
     // Giants' layout [V]; v10: Swap Force's [V] (big-endian, 16-byte entries { ?, offset, size, mode }, chunks
     // 0x800-aligned); v11: Trap Team's [V] (name table at 0x28, 64-bit; 16-byte entries { offset, ?, size, mode }); v11
     // big-endian: SuperChargers' [V] (the name table's position high word first; v10's entries and chunks); v10
-    // little-endian: Battlegrounds' [V] (v11's layout, chunks 0x20-aligned).
+    // little-endian: Battlegrounds' [V] (v11's layout, chunks 0x20-aligned); v4: Spyro's Adventure's on the Wii [V].
     std::vector<uint8_t> MakeIga(const std::vector<uint8_t>& igz, uint32_t version = 8, bool bigEndian = false)
     {
         const bool big = bigEndian;
         const bool entriesAsV10 = version >= 10 && big;
-        const uint32_t count = 3, header = version == 8 ? 0x34 : 0x38, entrySize = version == 8 ? 12 : 16;
-        const size_t align = big ? 0x800 : version == 10 ? 0x20 : 0x100;
+        const uint32_t count = 3,
+                       header = version == 4   ? 0x30
+                                : version == 8 ? 0x34
+                                               : 0x38,
+                       entrySize = version <= 8 ? 12 : 16;
+        const size_t align = big || version == 4 ? 0x800 : version == 10 ? 0x20 : 0x100;
         auto Put32 = [big](std::vector<uint8_t>& bytes, size_t at, uint32_t value) {
             big ? PutBe32(bytes, at, value) : PutLe32(bytes, at, value);
         };
@@ -338,7 +343,9 @@ namespace
             table.insert(table.end(), names[i].begin(), names[i].end());
             table.push_back(0);
         }
-        if (version == 8)
+        if (version == 4)
+            Put32(archive, 0x18, 0x100), Put32(archive, 0x1C, uint32_t(table.size()));
+        else if (version == 8)
             Put32(archive, 0x1C, 0x100), Put32(archive, 0x20, uint32_t(table.size()));
         else if (version == 10 && big)
             Put32(archive, 0x2C, 0x100), Put32(archive, 0x30, uint32_t(table.size()));
@@ -368,8 +375,10 @@ namespace
         archive.insert(archive.end(), plain.begin(), plain.end());
         at = (archive.size() + align - 1) & ~(align - 1);
         archive.resize(at, 0);
-        entry(1, uint32_t(at), uint32_t(Repeated().size()), 0x20000000);
-        archive.push_back(uint8_t(sizeof(LzmaStream))), archive.push_back(0);
+        entry(1, uint32_t(at), uint32_t(Repeated().size()), version == 4 ? 0x10000000 : 0x20000000);
+        // The chunk's size: big-endian in v4 alone.
+        archive.push_back(version == 4 ? 0 : uint8_t(sizeof(LzmaStream)));
+        archive.push_back(version == 4 ? uint8_t(sizeof(LzmaStream)) : 0);
         for (uint8_t b : { 0x5D, 0x00, 0x80, 0x00, 0x00 })
             archive.push_back(b);
         archive.insert(archive.end(), LzmaStream, LzmaStream + sizeof(LzmaStream));
@@ -513,12 +522,13 @@ namespace
         CHECK(archive->Version() == 8 && archive->Verified() && file->Version() == 6 && file->Verified());
 
         // Every version of the reader's tables reads its own fixture: IGA v8 [V], v10 [V] and v11 [V] in both byte orders;
-        // IGZ v6 [V], v7 [V], v8 [V], v9 [V].
+        // IGZ v6 [V], v7 [V], v8 [V], v9 [V], v5 [V].
         // The [?] versions only check that the reader follows its table: the table itself is from public descriptions.
         auto versions = art::alchemy::IgaVersions();
-        CHECK(versions.size() == 5 && versions[0].version == 8 && versions[0].verified && versions[1].version == 10 &&
-              versions[1].verified && versions[1].bigEndian && versions[2].version == 10 && versions[2].verified &&
-              !versions[2].bigEndian && versions[3].version == 11 && versions[3].verified && !versions[3].bigEndian &&
+        CHECK(versions.size() == 6 && versions[5].version == 4 && versions[5].verified && versions[0].version == 8 &&
+              versions[0].verified && versions[1].version == 10 && versions[1].verified && versions[1].bigEndian &&
+              versions[2].version == 10 && versions[2].verified && !versions[2].bigEndian &&
+              versions[3].version == 11 && versions[3].verified && !versions[3].bigEndian &&
               versions[4].version == 11 && versions[4].verified && versions[4].bigEndian);
         for (const art::alchemy::FormatVersion& igaVersion : versions)
             for (const art::alchemy::FormatVersion& igzVersion : art::alchemy::IgzVersions())
@@ -537,13 +547,18 @@ namespace
                     continue;
                 std::vector<uint8_t> unpacked = a->Read(1);
                 CHECK(a->Name(2).ends_with(".igz") && std::string(unpacked.begin(), unpacked.end()) == text);
+                // The table's row of an entry, as another tool patches it.
+                const uint32_t second = igaVersion.version <= 8 ? 0 : igaVersion.bigEndian ? 1 : 0;
+                CHECK(memcmp(&other[size_t(a->EntryAt(2)) + 4 * second], &other[size_t(a->EntryAt(0)) + 4 * second],
+                          4) != 0 &&
+                      a->StoredAt(2).has_value());
                 auto z = art::alchemy::IgzFile::Parse(a->Read(2));
                 CHECK(z && z->Version() == igzVersion.version && z->Verified() == igzVersion.verified);
                 art::Image decoded;
                 CHECK(z && z->Pictures().size() == 1 && art::alchemy::DecodePicture(*z, z->Pictures()[0], decoded) &&
                       decoded.rgba[0] == 0xFFFF0000);
             }
-        CHECK(art::alchemy::IgzVersions().size() == 4);
+        CHECK(art::alchemy::IgzVersions().size() == 5);
         std::vector<uint8_t> v12 = MakeIgz(0xB9BCDC57, 12);
         CHECK(!art::alchemy::IgzFile::Parse(v12)); // a version the table lacks is refused, not guessed
 
@@ -1318,7 +1333,7 @@ namespace
         }
         if (!ownUpgrades)
         {
-            CHECK(!got.upgrades && got.artworks == 37 && again.artworks == 37);
+            CHECK(!got.upgrades && got.portraits == 37 && got.artworks == 0);
             return;
         }
         // The upgrades (game_text.cpp): every Skylander's list, read once; Spyro's as both games show it [V] (runs of

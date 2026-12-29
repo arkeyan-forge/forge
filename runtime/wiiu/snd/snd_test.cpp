@@ -25,6 +25,7 @@ WIIU_EXPORT(AXAcquireVoice);
 WIIU_EXPORT(AXFreeVoice);
 WIIU_EXPORT(AXSetVoiceOffsets);
 WIIU_EXPORT(AXGetVoiceOffsets);
+WIIU_EXPORT(AXSetVoiceSrc);
 WIIU_EXPORT(AXSetVoiceSrcRatio);
 WIIU_EXPORT(AXSetVoiceSrcType);
 WIIU_EXPORT(AXSetVoiceVe);
@@ -171,6 +172,9 @@ namespace
         return voice;
     }
 
+    constexpr uint32_t Delay = Voice::Taps / 2 + 1; // of the converter, in input samples
+    bool Near(float value, float expected) { return std::fabs(value - expected) < 0.1f; }
+
     std::vector<float> Render(Voice& voice, uint32_t frames, uint32_t channel = Left)
     {
         std::vector<float> out;
@@ -203,7 +207,7 @@ namespace
 
     void Pcm()
     {
-        // At 48 kHz (a ratio of 1.5) the movies' samples come out as they are, three samples late.
+        // At 48 kHz (a ratio of 1.5) the movies' samples come out as they are, only late.
         for (uint32_t i = 0; i < 1000; i++)
             g_memory.Write<int16_t>(Data + i * 2, int16_t(i * 31 - 15000));
         Voice voice = MakeVoice(Pcm16, 0, 999);
@@ -211,14 +215,14 @@ namespace
         const std::vector<float> out = Render(voice, 3);
         bool same = true;
         for (uint32_t i = 0; i < 400; i++)
-            same &= out[i + 3] == float(int32_t(i * 31) - 15000);
+            same &= out[i + Delay] == float(int32_t(i * 31) - 15000);
         EXPECT(same);
         EXPECT(voice.current == 3 * FrameSamples);
 
         g_memory.Write<uint8_t>(Data, 0x81);
         Voice bytes = MakeVoice(Pcm8, 0, 0);
         bytes.loops = true;
-        EXPECT(Render(bytes, 1).back() == -127 * 256);
+        EXPECT(Near(Render(bytes, 1).back(), -127 * 256));
     }
 
     void EndsAndLoops()
@@ -230,9 +234,14 @@ namespace
         EXPECT(!once.playing);
         EXPECT(out[140] > 5000);
         float jump = 0;
-        for (size_t i = 10; i < out.size(); i++)
+        for (size_t i = 50; i < out.size(); i++) // after its start, a step
             jump = std::max(jump, std::fabs(out[i] - out[i - 1]));
         EXPECT(jump < 300 && out.back() == 0 && !once.Audible()); // fades, does not click
+
+        for (uint32_t i = 0; i < 100; i++)
+            g_memory.Write<int16_t>(Data + i * 2, i < 92 ? 0 : 10000);
+        Voice last = MakeVoice(Pcm16, 0, 99);
+        EXPECT(std::ranges::max(Render(last, 5)) > 9500); // heard to its last sample, the converter's delay or not
 
         Voice loop = MakeVoice(Pcm16, 0, 99);
         loop.loops = true;
@@ -272,9 +281,9 @@ namespace
         const std::vector<float> out = Render(voice, 1);
         bool same = true;
         for (uint32_t i = 0; i < 28; i++)
-            same &= out[i + 3] == expected[i];
+            same &= out[i + Delay] == expected[i];
         for (uint32_t i = 14; i < 28; i++)
-            same &= out[i + 3 + 14] == expected[i]; // the loop's saved state is the one the frame had
+            same &= out[i + Delay + 14] == expected[i]; // the loop's saved state is the one the frame had
         EXPECT(same);
         EXPECT(voice.current >= 18 && voice.current <= 31);
 
@@ -285,7 +294,7 @@ namespace
         stream.loops = stream.stream = true;
         stream.loop = 18;
         const std::vector<float> streamed = Render(stream, 1);
-        EXPECT(streamed[3 + 14] == float((int(streamed[3 + 13]) * 1024 + 4 * 512 * 2048 + 1024) >> 11));
+        EXPECT(streamed[Delay + 14] == float((int(streamed[Delay + 13]) * 1024 + 4 * 512 * 2048 + 1024) >> 11));
 
         // Moved into the middle of a frame, its header is the one there.
         stream.Seek(g_memory.base, 5);
@@ -303,6 +312,13 @@ namespace
             const double residue = Residue(Render(voice, 40), 200, 441, amplitude);
             EXPECT(std::fabs(amplitude - 10000) < 50 && residue > 45);
         }
+        // Speech at 24 kHz: its highest sounds at their level, without their images above 12 kHz.
+        PutSine(8000, 10000, 24000, 10000);
+        Voice speech = MakeVoice(Pcm16, 0, 7999);
+        speech.SetRatio(0xC000);
+        double level = 0;
+        const double images = Residue(Render(speech, 40), 200, 10000, level);
+        EXPECT(std::fabs(level - 10000) < 100 && images > 60);
         Voice direct = MakeVoice(Pcm16, 0, 7999);
         direct.SetRatio(0x40000);
         direct.converts = false; // the ratio does not count
@@ -337,7 +353,7 @@ namespace
         voice.SetPlaying(false);
         voice.SetPlaying(true); // starts at its volumes, no ramp
         std::vector<float> out = Render(voice, 1, Center);
-        EXPECT(std::fabs(out[10] - 2500) < 1);
+        EXPECT(Near(out[60], 2500));
 
         voice.envelope.delta = -64; // 96 samples of it: 0x8000 to 0x6800
         out = Render(voice, 1);
@@ -361,17 +377,17 @@ namespace
         voice.SetPlaying(true);
         Mix mix{};
         AddVoice(g_memory.base, voice, 1, mix);
-        EXPECT(mix[Left][50] == 10000 && mix[Right][50] == 0); // on the TV and the GamePad: once
+        EXPECT(Near(mix[Left][60], 10000) && mix[Right][60] == 0); // on the TV and the GamePad: once
         Voice gamePad = MakeVoice(Pcm16, 0, 9);
         gamePad.loops = true;
         gamePad.tv[Left] = {};
         gamePad.drc[Right] = { Unity, 0, 1 };
         Mix alone{};
         AddVoice(g_memory.base, gamePad, 1, alone);
-        EXPECT(alone[Left][50] == 0 && alone[Right][50] == 10000);
+        EXPECT(alone[Left][60] == 0 && Near(alone[Right][60], 10000));
         Mix muted{};
         AddVoice(g_memory.base, gamePad, 0, muted);
-        EXPECT(muted[Right][50] == 0);
+        EXPECT(muted[Right][60] == 0);
     }
 
     uint32_t Call(void (*function)(PPCContext& __restrict, uint8_t*), uint32_t a = 0, uint32_t b = 0, uint32_t c = 0,
@@ -475,6 +491,34 @@ namespace
         EXPECT(queued > 0 && queued < 20);
         EXPECT(AudioVoicesActive() == 0);
 
+        // Played again, a voice keeps nothing of its last sound: the converter's state is the one the game gives.
+        g_tvMixer = Mixer::Silent;
+        g_layout = speakers::Surround;
+        for (uint32_t i = 0; i < 100; i++)
+            g_memory.Write<int16_t>(Data + i * 2, 0);
+        const auto silence = [&] {
+            for (uint32_t at = 0; at < 14; at += 2)
+                g_memory.Write<uint16_t>(Scratch + 0x200 + at, at == 0 ? 1 : 0); // the ratio is 1
+            Call(wiiu_export_AXSetVoiceSrc, voice, Scratch + 0x200);
+        };
+        g_memory.Write<uint16_t>(Scratch, 10);
+        g_memory.Write<uint32_t>(Scratch + 8, 99);
+        g_memory.Write<uint32_t>(Scratch + 12, 0);
+        Call(wiiu_export_AXSetVoiceOffsets, voice, Scratch);
+        silence();
+        size_t from = 0;
+        {
+            std::lock_guard lock(g_outputMutex);
+            from = g_output[1].size();
+        }
+        Call(wiiu_export_AXSetVoiceState, voice, 1);
+        Wait(0.1);
+        {
+            std::lock_guard lock(g_outputMutex);
+            EXPECT(g_output[1].size() > from);
+            EXPECT(std::all_of(g_output[1].begin() + ptrdiff_t(from), g_output[1].end(),
+                [](float x) { return std::fabs(x * 32768) < 1; }));
+        }
         Call(wiiu_export_AXFreeVoice, voice);
         EXPECT(Call(wiiu_export_AXAcquireVoice, 31) == voice);
         Call(wiiu_export_AXQuit);

@@ -29,6 +29,8 @@ This uses the builder's C++ linker; `tools/rso_link.py` remains the reference ([
 `--kit` defaults to Arkeyan-Builder's own folder; `--jobs` to what the CPU and memory allow (1 GB per compiler, 2 GB left free; [Compile memory](#compile-memory)); `--toolchain`
 is needed only for a Windows kit run on another OS (an llvm-mingw folder); on Windows and Linux it may also name an
 extracted compiler (llvm-mingw, zig) or the folder to cache the download in. A second run redoes only what changed. `--icon-only` makes the game's icon alone and stops (a check, no build). `Arkeyan-Builder --iso <disc> --menu-music <file.wav> [--kit <kit folder>]` decodes the game's main menu theme into a looping WAV and stops (Arkeyan Launcher's game page; [game_music.md](../runtime/host/game_music.md); the kit's Arkeyan-Builder links the static FFmpeg for it). `Arkeyan-Builder --iso <disc> --logo <file.png> [--kit <kit folder>]` writes the game's logo as its manifest gives it and stops; `--scenes <list.txt>` writes its scenes as `<name>.png` beside the list, and their names in it (Arkeyan Launcher before 0.10.0 asked it for a Wii disc's; [game_art.md](../runtime/host/game_art.md)).
+`--languages <disc>|off` (optional) adds the languages of another edition's disc to a game that has one, or removes them
+([disc_languages.md](disc_languages.md)); the step is `languages`.
 `--hd-textures off|2x|auto` (optional, off when absent) doubles the game's textures from the player's disc into the pack
 folder `<game data>/textures-hd/` after the build, or alone when there is no `--out`; a rerun with the same disc and
 mode is a no-op, `off` removes the folder ([hd_textures.md](hd_textures.md)).
@@ -37,7 +39,7 @@ The first `@log` line names Arkeyan-Builder's kit `version` and `build` from `ki
 stops at once with an `@error` listing the supported games. `Arkeyan-Builder --edition-report <disc> [--kit <kit folder>]`
 prints what the disc is, as plain text, and stops ([edition_finder.md](edition_finder.md)).
 `Arkeyan-Builder --capabilities [--json]` needs no disc or kit: it prints one JSON line and exits with code 0, for
-example `{"protocol":1,"builder":"0.10.0","capabilities":["hd_textures","edition_report","games_directory"]}`.
+example `{"protocol":1,"builder":"0.10.0","capabilities":["hd_textures","edition_report","games_directory","languages"]}`.
 `builder` is the kit's version (`ARKEYAN_KIT_VERSION`, `0.0.0` outside a kit). `protocol` changes only with the shape of
 the output, and names are only ever added (`tools/arkeyan-builder/capabilities.h`). Arkeyan Launcher reads it to know
 what a kit can do. A builder older than this answers with its usage and exit code 2, and the launcher then searches the

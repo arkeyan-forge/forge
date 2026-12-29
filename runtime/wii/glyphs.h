@@ -25,6 +25,8 @@ namespace wii::glyphs
         bool coverage = false; // an I8 page that holds the pictures' coverage, beside a colour page of the same layout
         bool flipped = false; // stored upside down
         bool over = false; // cells drawn over the game's pixels, not in cleared ones (an opaque model's texture)
+        // RowsHash of the game's own page, 0: none. Also redraws a page whose other rows changed (an added language's letters).
+        uint64_t rows = 0;
     };
 
     // The game's atlases, kept by reference (a static initialiser of the game's code may call it). Then once SDL's
@@ -49,6 +51,8 @@ namespace wii::glyphs
     // A texture of this size may be a listed atlas (the decoders hash only those).
     bool Candidate(uint32_t width, uint32_t height);
     uint64_t Hash(const uint8_t* encoded, size_t size);
+    // XXH3 of the decoded rows that hold the cells, from the first one's top to the last one's bottom.
+    uint64_t RowsHash(std::span<const ::glyphs::Cell> cells, uint32_t width, uint32_t height, const uint8_t* rgba);
     // After a decode: when `hash` is a listed atlas and a style is drawn, its cells in `rgba` (R, G, B, A bytes) are
     // redrawn for the current style. True when it changed the pixels.
     bool Redraw(uint64_t hash, uint32_t width, uint32_t height, uint8_t* rgba);

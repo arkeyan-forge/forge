@@ -1,4 +1,5 @@
 #include "wiiu/system/fs.h"
+#include "disc/layer.h"
 #include "host/collection/datadir.h"
 #include "host/collection/save_backup.h"
 #include "platform/platform.h"
@@ -357,7 +358,11 @@ namespace wiiu::fs
                 [&](uint8_t* into, uint32_t count, uint64_t offset) -> int64_t {
                     if (file->host == nullptr)
                         return g_disc.Read(*file->entry, offset, into, count) == count ? int64_t(count) : -1;
-                    return PlatformReadFile(file->host->file, into, count, offset);
+                    const auto own = [&](uint8_t* place, uint32_t part, uint64_t from) {
+                        return PlatformReadFile(file->host->file, place, part, from);
+                    };
+                    return file->entry->layered != nullptr ? file->entry->layered->Read(into, count, offset, own)
+                                                           : own(into, count, offset);
                 },
                 PlatformLastError);
             if (result.bytes != bytes)
