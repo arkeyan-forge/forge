@@ -1,6 +1,6 @@
 # The 3DS host's kernel: threads, memory, handles and the system calls
 
-> **Purpose:** how does a translated 3DS program start on the host, and what does each system call get back? · **Status:** current (2026-12-24) · **Tags:** none
+> **Purpose:** how does a translated 3DS program start on the host, and what does each system call get back? · **Status:** current (2026-12-29) · **Tags:** none
 
 Code: [`3ds/kernel.{h,cpp}`](../../../runtime/3ds/kernel.cpp) (the system calls),
 [`3ds/main.cpp`](../../../runtime/3ds/main.cpp) (`ArkeyanCtrRuntime`). Test: `ArkeyanCtrKernelTest`. The services the
@@ -40,8 +40,17 @@ sleeps, exits or makes a better one ready (checked as each system call starts an
 before the one that signalled goes on when its priority is better, and a new thread is ready at once. A thread
 preempted that way keeps its turn before the others of its priority: Giants sets a loader's "running" flag just after
 creating it, and a loader run in between finished before the flag was set, which then stayed, the loading screen
-forever. A thread blocked
-in a wait gives the core up and takes it back when woken. A timeout of 2^62 ns or more never ends.
+forever. A thread blocked in a wait gives the core up and takes it back when woken. A timeout of 2^62 ns or more never
+ends.
+
+Each host thread sleeps on its own condition variable until it holds its core. Whoever changes an object (a signal, a
+release, an exit) ends the waits this allows, best priority first, taking the object for the waiter: a one-shot event
+belongs to the thread it woke, even before that thread runs. `Reschedule` then hands a free core to the best ready
+thread and wakes that one alone, or sets the running thread's `ctx.preempt` when a better one is ready; a system call
+that finds `preempt` clear does not take the kernel's lock for the scheduler. Only a thread waiting on a timer or with
+a timeout wakes by itself. Waking every thread at each change cost most of the host's CPU. CPU seconds of the process
+over 25 s, from 15 s after the start, before and after (Windows, 2026-12-29): Swap Force 60.1 and 6.1, Trap Team 61.6
+and 4.6.
 
 A thread that makes no system call is preempted at its next loop turn: the translated code of a console's program
 checks `ctx.preempt` at each backward branch, which the kernel sets when a thread of better priority wants the core,
@@ -61,7 +70,7 @@ Arguments and results in the registers, as the translated `svc` hands them over 
 | `0x02` | `QueryMemory` | the region holding the address |
 | `0x03`, `0x3C` | `ExitProcess`, `Break` | stop, exit code 3 |
 | `0x08`, `0x09` | `CreateThread`, `ExitThread` | a host thread under the scheduler; 63 thread-local slots: an ended thread keeps its slot until its last handle is closed, then the next thread gets it cleared (Racing makes more than 63 threads before its first race) |
-| `0x0A`-`0x0C`, `0x11` | `SleepThread`, priorities, `GetProcessorID` | as on the console; a sleep of 0 lets others of the same priority run |
+| `0x0A`-`0x0C`, `0x11` | `SleepThread`, priorities, `GetProcessorID` | as on the console; a sleep of 0 lets the others run, of a lower priority too |
 | `0x13`-`0x1D` | mutexes, semaphores, events, timers | the objects, their reset types and their waits |
 | `0x1E`-`0x20` | memory blocks | the shared memory the services hand out, mapped where asked |
 | `0x21`, `0x22` | address arbiters | signal and wait, with timeouts |
