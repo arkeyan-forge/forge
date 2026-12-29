@@ -31,7 +31,7 @@ int main(int argc, char** argv)
         std::vector<Game> games;
         for (const char* id : { "ssa_3ds", "giants_3ds", "swapforce_3ds", "trapteam_3ds", "racing_3ds" })
             games.push_back(ReadGame(id, ReadKeyValues(fs::path(argv[3]) / "games" / id / "game.txt")));
-        printf("%s\n", IdentifyCtr(games, argv[2])->id.c_str());
+        printf("%s\n", IdentifyCtr(games, argv[2]).game->id.c_str());
         return 0;
     }
     if (argc != 3)
@@ -39,41 +39,55 @@ int main(int argc, char** argv)
     const fs::path root = argv[2];
     fs::remove_all(root);
     fs::create_directories(root);
-    const std::string image = MakeCtrDump();
-    const auto input = root / "input.3ds";
-    std::ofstream out(input, std::ios::binary);
-    out.write(reinterpret_cast<const char*>(image.data()), std::streamsize(image.size()));
-    out.close();
+    auto dump = [&](const char* name, const std::string& image) {
+        std::ofstream(root / name, std::ios::binary) << image;
+        return root / name;
+    };
+    auto refusal = [](const std::vector<Game>& games, const fs::path& input) {
+        try
+        {
+            IdentifyCtr(games, input);
+        }
+        catch (const std::runtime_error& error)
+        {
+            return std::string(error.what());
+        }
+        return std::string();
+    };
+    const auto input = dump("input.3ds", MakeCtrDump());
     Game game = ReadGame("synthetic", { { "platform", "3ds" }, { "ctr_products", "CTR-P-OTHER,CTR-P-TEST" },
                                           { "code_sha256", "other," + Sha256Text(MakeCtrCode()) } });
     CHECK(game.ctrProducts.size() == 2 && game.codeSha256.size() == 2);
     CHECK(IsCtrPackage("GAME.CCI") && IsCtrPackage("a.cxi") && IsCtrPackage("a.cia") && !IsCtrPackage("a.iso"));
     std::vector<Game> games{ ReadGame("other", { { "platform", "android" } }), game };
-    CHECK(IdentifyCtr(games, input) == &games[1]);
-    for (bool product : { true, false })
-    {
-        Game wrong = game;
-        (product ? wrong.ctrProducts : wrong.codeSha256) = { "wrong" };
-        bool refused = false;
-        try
-        {
-            IdentifyCtr({ wrong }, input);
-        }
-        catch (const std::runtime_error&)
-        {
-            refused = true;
-        }
-        CHECK(refused);
-    }
-    CHECK(PrepareCtrPackage(game, input, root / "work", root / "files", "stamp\n"));
+    CtrMatch match = IdentifyCtr(games, input);
+    CHECK(match.game == &games[1] && match.tried && match.product == "CTR-P-TEST" &&
+          match.codeSha256 == Sha256Text(MakeCtrCode()));
+    // Another program of the game, whatever its region: accepted, never tried.
+    games[1].codeSha256 = { "wrong" };
+    match = IdentifyCtr(games, input);
+    CHECK(match.game == &games[1] && !match.tried);
+    match = IdentifyCtr(games, dump("america.3ds", MakeCtrDump("CTR-P-TESE")));
+    CHECK(match.game == &games[1] && !match.tried && CtrRegion(match.product) == "North America");
+    CHECK(CtrRegion("CTR-P-ASPP") == "Europe" && CtrRegion("CTR-P-ASPX").empty() && CtrRegion("").empty());
+    CHECK(refusal(games, dump("game.3ds", MakeCtrDump("CTR-P-TOST"))).find("product code CTR-P-TOST") !=
+          std::string::npos);
+    CHECK(refusal(games, dump("none.3ds", MakeCtrDump(""))).find("not supported") != std::string::npos);
+    CHECK(
+        refusal(games, dump("locked.3ds", MakeCtrDump("CTR-P-TEST", true))).starts_with("this 3DS file is encrypted"));
+    CHECK(refusal(games, dump("text.3ds", "text")).starts_with("cannot read the 3DS file"));
+
+    CHECK(PrepareCtrPackage(input, root / "work"));
     CHECK(Read(root / "work/disc/code.bin") == MakeCtrCode());
     CHECK(Read(root / "work/disc/exheader.bin").size() == 0x400);
-    CHECK(Sha256File(input) == Sha256File(root / "files/game.3ds"));
-    CHECK(!PrepareCtrPackage(game, input, root / "work", root / "files", "stamp\n"));
-    std::ofstream(root / "work/disc/code.bin").put('x');
-    CHECK(PrepareCtrPackage(game, input, root / "work", root / "files", "stamp\n"));
-    std::ofstream(root / "files/game.3ds").put('x');
-    CHECK(PrepareCtrPackage(game, input, root / "work", root / "files", "stamp\n"));
+    CHECK(!PrepareCtrPackage(input, root / "work"));
+    for (const char* name : { "code.bin", "exheader.bin" })
+    {
+        std::ofstream(root / "work/disc" / name).put('x');
+        CHECK(PrepareCtrPackage(input, root / "work"));
+        CHECK(!PrepareCtrPackage(input, root / "work"));
+    }
+    CHECK(Read(input) == MakeCtrDump());
     for (const char* id : { "ssa_3ds", "giants_3ds", "swapforce_3ds", "trapteam_3ds", "racing_3ds" })
     {
         const auto recipe = ReadGame(id, ReadKeyValues(fs::path(argv[1]) / "games" / id / "game.txt"));

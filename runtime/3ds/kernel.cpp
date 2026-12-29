@@ -139,7 +139,7 @@ namespace ctr
     {
         std::lock_guard lock(m_lock);
         event.signaled = true;
-        m_changed.notify_all();
+        EndWaits();
     }
 
     std::shared_ptr<Event> Kernel::NewEvent(ResetType reset)
@@ -202,58 +202,133 @@ namespace ctr
     Thread* Kernel::Best(uint32_t core)
     {
         Thread* best = nullptr;
-        for (Thread* thread : m_ready) // first come first served among equals
+        for (Thread* thread : m_ready)
             if (thread->core == core && (best == nullptr || thread->priority < best->priority))
                 best = thread;
-        for (Thread* thread : m_waiting)
-            if (thread->core == core && (best == nullptr || thread->priority < best->priority) && thread->runnable())
-                best = thread;
         return best;
+    }
+
+    void Kernel::Reschedule(uint32_t core)
+    {
+        Thread* best = Best(core);
+        if (best == nullptr)
+            return;
+        Thread*& running = m_running[core];
+        if (running == nullptr)
+        {
+            std::erase(m_ready, best);
+            running = best;
+            __atomic_store_n(&best->ctx.preempt, 0u, __ATOMIC_RELAXED);
+            best->wake.notify_one();
+        }
+        else if (best->priority < running->priority) // it yields at its next system call or loop turn
+            __atomic_store_n(&running->ctx.preempt, 1u, __ATOMIC_RELAXED);
     }
 
     void Kernel::TakeCore(Lock& lock, Thread& self)
     {
         Thread*& running = m_running[self.core];
-        if (running == &self)
-            return;
-        if (std::find(m_ready.begin(), m_ready.end(), &self) == m_ready.end())
+        if (running != &self && std::find(m_ready.begin(), m_ready.end(), &self) == m_ready.end())
             m_ready.push_back(&self);
-        m_changed.notify_all();
-        // Of lower priority, the running thread yields at its next system call or loop turn.
-        if (running != nullptr && self.priority < running->priority)
-            __atomic_store_n(&running->ctx.preempt, 1u, __ATOMIC_RELAXED);
-        m_changed.wait(lock, [&] { return running == nullptr && Best(self.core) == &self; });
-        std::erase(m_ready, &self);
-        running = &self;
+        Reschedule(self.core);
+        self.wake.wait(lock, [&] { return running == &self; });
     }
 
-    void Kernel::GiveWay(Lock& lock, Thread& self)
+    void Kernel::GiveWay(Thread& self)
     {
+        if (__atomic_load_n(&self.ctx.preempt, __ATOMIC_RELAXED) == 0)
+            return;
+        Lock lock(m_lock);
         __atomic_store_n(&self.ctx.preempt, 0u, __ATOMIC_RELAXED);
-        if (Thread* best = Best(self.core); best != nullptr && best != &self && best->priority < self.priority)
+        if (Thread* best = Best(self.core); best != nullptr && best->priority < self.priority)
         {
             // Preempted, it keeps its turn before the others of its priority (a creator goes on before the thread
             // it made, even when a higher one ran in between).
-            ReleaseCore(self);
             m_ready.insert(m_ready.begin(), &self);
+            ReleaseCore(self);
             TakeCore(lock, self);
         }
-    }
-
-    template <class Wake>
-    void Kernel::Block(Thread& self, Wake wait)
-    {
-        m_waiting.push_back(&self);
-        wait();
-        std::erase(m_waiting, &self);
-        self.runnable = nullptr;
     }
 
     void Kernel::ReleaseCore(Thread& self)
     {
         if (m_running[self.core] == &self)
             m_running[self.core] = nullptr;
-        m_changed.notify_all();
+        Reschedule(self.core);
+    }
+
+    bool Kernel::CanEnd(Thread& thread)
+    {
+        const auto& objects = *thread.objects;
+        const auto ready = [&](const auto& object) { return object->Ready(thread); };
+        thread.index = 0;
+        if (thread.all)
+            return std::all_of(objects.begin(), objects.end(), ready);
+        const auto first = std::find_if(objects.begin(), objects.end(), ready);
+        thread.index = uint32_t(first - objects.begin());
+        return first != objects.end();
+    }
+
+    void Kernel::Take(Thread& thread)
+    {
+        if (!thread.all)
+            (*thread.objects)[thread.index]->Take(thread);
+        else
+            for (const auto& object : *thread.objects)
+                object->Take(thread);
+    }
+
+    void Kernel::MakeReady(Thread& thread, uint32_t result)
+    {
+        thread.waiting = false;
+        thread.result = result;
+        std::erase(m_waiting, &thread);
+        m_ready.push_back(&thread);
+        Reschedule(thread.core);
+    }
+
+    void Kernel::EndWaits()
+    {
+        for (;;)
+        {
+            Thread* best = nullptr;
+            for (Thread* thread : m_waiting)
+                if (thread->objects != nullptr && (best == nullptr || thread->priority < best->priority) &&
+                    CanEnd(*thread))
+                    best = thread;
+            if (best == nullptr)
+                return;
+            Take(*best);
+            MakeReady(*best, Success);
+        }
+    }
+
+    uint32_t Kernel::Block(Lock& lock, Thread& self, Clock::time_point deadline)
+    {
+        if (Clock::now() >= deadline)
+            return Timeout;
+        self.waiting = true;
+        m_waiting.push_back(&self);
+        ReleaseCore(self);
+        while (self.waiting)
+        {
+            Clock::time_point until = deadline;
+            if (self.objects != nullptr)
+                for (const auto& object : *self.objects)
+                    until = std::min(until, object->Due());
+            if (until == Clock::time_point::max())
+                self.wake.wait(lock);
+            else if (Clock::now() < until)
+                self.wake.wait_until(lock, until);
+            else
+            {
+                EndWaits(); // a timer due
+                if (self.waiting && Clock::now() >= deadline)
+                    MakeReady(self, Timeout);
+            }
+        }
+        self.wake.wait(lock, [&] { return m_running[self.core] == &self; });
+        return self.result;
     }
 
     void Kernel::Run(const std::shared_ptr<Thread>& thread, uint32_t entry)
@@ -274,6 +349,7 @@ namespace ctr
         thread.exited = true;
         m_threads--;
         FreeThreadLocal(thread);
+        EndWaits();
         ReleaseCore(thread);
     }
 
@@ -328,58 +404,16 @@ namespace ctr
         Thread& self = *t_current;
         const Clock::time_point deadline = Deadline(nanoseconds);
         Lock lock(m_lock);
-        // Back on the core before the program goes on, whatever the outcome.
-        struct Resume
-        {
-            Kernel& kernel;
-            Lock& lock;
-            Thread& self;
-            ~Resume() { kernel.TakeCore(lock, self); }
-        } resume{ *this, lock, self };
-        for (;;)
-        {
-            if (all)
-            {
-                bool ready = true;
-                for (const auto& object : objects)
-                    ready = ready && object->Ready(self);
-                if (ready)
-                {
-                    for (const auto& object : objects)
-                        object->Take(self);
-                    index = 0;
-                    return Success;
-                }
-            }
-            else
-                for (uint32_t i = 0; i < objects.size(); i++)
-                    if (objects[i]->Ready(self))
-                    {
-                        objects[i]->Take(self);
-                        index = i;
-                        return Success;
-                    }
-            Clock::time_point wake = deadline;
-            for (const auto& object : objects)
-                wake = std::min(wake, object->Due());
-            if (Clock::now() >= deadline)
-                return Timeout;
-            ReleaseCore(self);
-            self.runnable = [&] {
-                if (Clock::now() >= deadline)
-                    return true;
-                bool ready = all;
-                for (const auto& object : objects)
-                    ready = all ? ready && object->Ready(self) : ready || object->Ready(self);
-                return ready;
-            };
-            Block(self, [&] {
-                if (wake == Clock::time_point::max())
-                    m_changed.wait(lock);
-                else
-                    m_changed.wait_until(lock, wake);
-            });
-        }
+        self.objects = &objects;
+        self.all = all;
+        uint32_t result = Success;
+        if (CanEnd(self))
+            Take(self);
+        else
+            result = Block(lock, self, deadline);
+        if (result == Success)
+            index = self.index;
+        return result;
     }
 
     uint32_t Kernel::Arbitrate(uint32_t address, uint32_t type, int32_t value, int64_t nanoseconds)
@@ -387,16 +421,13 @@ namespace ctr
         Lock lock(m_lock);
         if (type == 0) // signal: wake value of the waiters on address, in the order they came; all when negative
         {
-            for (auto it = m_arbiterWaiters.begin(); it != m_arbiterWaiters.end() && value != 0;)
-                if ((*it)->address == address)
+            const std::vector<Thread*> waiting = m_waiting;
+            for (Thread* thread : waiting)
+                if (value != 0 && thread->objects == nullptr && thread->address == address)
                 {
-                    (*it)->woken = true;
-                    it = m_arbiterWaiters.erase(it);
+                    MakeReady(*thread, Success);
                     value--;
                 }
-                else
-                    ++it;
-            m_changed.notify_all();
             return Success;
         }
         if (type > 4)
@@ -406,33 +437,10 @@ namespace ctr
             return Success;
         if (type == 2 || type == 4)
             arm::Store<uint32_t>(m_base, address, uint32_t(word - 1));
-        Waiter waiter{ address };
-        m_arbiterWaiters.push_back(&waiter);
         Thread& self = *t_current;
-        ReleaseCore(self);
-        struct Resume
-        {
-            Kernel& kernel;
-            Lock& lock;
-            Thread& self;
-            ~Resume() { kernel.TakeCore(lock, self); }
-        } resume{ *this, lock, self };
-        const Clock::time_point deadline = type >= 3 ? Deadline(nanoseconds) : Clock::time_point::max();
-        self.runnable = [&] { return waiter.woken || Clock::now() >= deadline; };
-        bool timedOut = false;
-        Block(self, [&] {
-            while (!waiter.woken && !timedOut)
-                if (deadline == Clock::time_point::max())
-                    m_changed.wait(lock);
-                else if (m_changed.wait_until(lock, deadline) == std::cv_status::timeout && !waiter.woken)
-                    timedOut = true;
-        });
-        if (timedOut)
-        {
-            std::erase(m_arbiterWaiters, &waiter);
-            return Timeout;
-        }
-        return Success;
+        self.objects = nullptr;
+        self.address = address;
+        return Block(lock, self, type >= 3 ? Deadline(nanoseconds) : Clock::time_point::max());
     }
 
     uint32_t Kernel::ControlMemory(uint32_t* r)
@@ -463,8 +471,7 @@ namespace ctr
         Thread& self = *t_current;
         if (number == ArmYield)
         {
-            Lock lock(m_lock);
-            GiveWay(lock, self);
+            GiveWay(self);
             return;
         }
         if (m_trace >= 2)
@@ -475,14 +482,9 @@ namespace ctr
         {
             Kernel& kernel;
             Thread& self;
-            void operator()() const
-            {
-                Lock lock(kernel.m_lock);
-                kernel.GiveWay(lock, self);
-            }
-            ~Preempt() { (*this)(); }
+            ~Preempt() { kernel.GiveWay(self); }
         } preempt{ *this, self };
-        preempt();
+        GiveWay(self);
         switch (number)
         {
         case 0x01: // ControlMemory(operation, address, address 2, size, permissions) -> address
@@ -517,6 +519,7 @@ namespace ctr
             {
                 std::lock_guard lock(m_lock);
                 m_ready.push_back(thread.get()); // ready now: before its host thread starts
+                Reschedule(thread->core);
             }
             Log("CreateThread(%08X, argument %08X, stack %08X, priority %d, processor %d) -> thread %u", entry,
                 thread->ctx.r[0], thread->ctx.r[13], int32_t(thread->priority), int32_t(r[4]), thread->id);
@@ -532,7 +535,7 @@ namespace ctr
             for (;;) // the translated code above cannot unwind: this host thread just stays
                 std::this_thread::sleep_for(std::chrono::hours(1));
         }
-        case 0x0A: // SleepThread(nanoseconds, low then high): 0 lets the others of its priority run
+        case 0x0A: // SleepThread(nanoseconds, low then high): 0 lets the others run, of a lower priority too
         {
             Lock lock(m_lock);
             ReleaseCore(self);
@@ -554,7 +557,10 @@ namespace ctr
             std::lock_guard lock(m_lock);
             auto thread = std::dynamic_pointer_cast<Thread>(Resolve(r[0]));
             if (thread)
+            {
                 thread->priority = int32_t(r[1]);
+                Reschedule(thread->core);
+            }
             r[0] = thread ? Success : InvalidHandle;
             break;
         }
@@ -581,7 +587,7 @@ namespace ctr
             }
             if (--mutex->depth == 0)
                 mutex->owner = nullptr;
-            m_changed.notify_all();
+            EndWaits();
             r[0] = Success;
             break;
         }
@@ -605,7 +611,7 @@ namespace ctr
             }
             r[1] = uint32_t(semaphore->count);
             semaphore->count = std::min(semaphore->max, semaphore->count + int32_t(r[2]));
-            m_changed.notify_all();
+            EndWaits();
             r[0] = Success;
             break;
         }
@@ -624,7 +630,7 @@ namespace ctr
                 break;
             }
             event->signaled = number == 0x18;
-            m_changed.notify_all();
+            EndWaits();
             r[0] = Success;
             break;
         }
@@ -657,7 +663,9 @@ namespace ctr
                 timer->next = Clock::time_point::max();
             else
                 timer->signaled = false;
-            m_changed.notify_all();
+            EndWaits();
+            for (Thread* thread : m_waiting) // they sleep until the time it was due before
+                thread->wake.notify_one();
             r[0] = Success;
             break;
         }

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <vector>
@@ -24,14 +25,39 @@ namespace ctr::pica
     // The whole texture, rows as in memory; `data` holds TextureSize bytes, `out` width * height texels.
     void DecodeTexture(const uint8_t* data, unsigned width, unsigned height, uint32_t format, Colour* out);
 
-    struct Shader
+    // The vertex program. Its instructions and operand descriptors are taken apart as they are written: a game writes
+    // them once and runs them for every vertex.
+    class Shader
     {
-        std::array<uint32_t, 4096> code{};
-        std::array<uint32_t, 128> descriptors{};
+    public:
         std::array<Vec, 96> floats{};
         std::array<std::array<uint8_t, 4>, 4> integers{};
         uint16_t booleans = 0;
-        bool Run(const std::array<Vec, 16>& input, std::array<Vec, 16>& output, uint32_t entry) const;
+        void SetCode(unsigned index, uint32_t word);
+        void SetDescriptor(unsigned index, uint32_t value);
+        // Up to four vertices at once. Returns a bit for each, 0 where the program failed.
+        unsigned Run(
+            const std::array<Vec, 16>* input, std::array<Vec, 16>* output, unsigned count, uint32_t entry) const;
+
+    private:
+        // The operations as the console numbers them, these two standing for a range each.
+        static constexpr uint8_t MultiplyAdd = 0x30, CompareXy = 0x31;
+        struct Instruction
+        {
+            uint32_t word = 0;
+            uint8_t operation = 0, descriptor = 0, destination = 0;
+            uint8_t source[3]{}, offset[3]{}; // offset: the address register added to a constant's number, 0 none
+        };
+        struct Descriptor
+        {
+            uint32_t negate[3]{}; // the sign bit
+            uint8_t write = 0;    // a bit per component of the result
+            uint8_t select[3][4]{};
+        };
+        bool Run(const std::array<Vec, 16>* input, std::array<Vec, 16>* output, unsigned count, uint32_t entry,
+            unsigned& ran) const;
+        std::array<Instruction, 4096> m_code{};
+        std::array<Descriptor, 128> m_descriptors{};
     };
 
     // A vertex as the program leaves it, laid out as the host's renderer takes it (gpu/pica.h).
@@ -42,7 +68,15 @@ namespace ctr::pica
         Vec uv12{};
     };
 
-    // The lights' tables (24 of 256 entries), then the fog's 128, as the registers' data ports fill them.
+    // A light table's entry as the shader reads it: the value in 12 bits, then the difference to the next entry, signed,
+    // in the same unit. The console's is a sign and 11 bits of twice that unit.
+    constexpr uint32_t LightEntry(uint32_t written)
+    {
+        const int32_t step = int32_t((written >> 12) & 2047) * ((written >> 23) & 1 ? -2 : 2);
+        return (written & 4095) | (uint32_t(step) & 0x1fff) << 12;
+    }
+
+    // The lights' tables (24 of 256 entries, LightEntry), then the fog's 128 as the registers' data port fills them.
     struct Tables
     {
         static constexpr unsigned Fog = 24 * 256;
@@ -55,8 +89,24 @@ namespace ctr::pica
     constexpr unsigned StageRegister(unsigned stage) { return stage < 4 ? 0xc0 + stage * 8 : 0xf0 + (stage - 4) * 8; }
     constexpr unsigned TextureRegister(unsigned unit) { return unit == 0 ? 0x81 : unit == 1 ? 0x91 : 0x99; }
     constexpr unsigned TextureFormatRegister(unsigned unit) { return unit == 0 ? 0x8e : unit == 1 ? 0x96 : 0x9e; }
-    // Whether the stage hands the previous one's colour on unchanged: the stages a game leaves unused.
+    // Whether the stage hands the previous one's colour on unchanged: the stages a game leaves unused, or a tint that
+    // is off.
     bool StagePasses(const Registers& registers, unsigned stage);
+    // A stage simple enough, alone, for the host's short shader (gpu/shaders/pica_fragment.h): it reads one texture at
+    // most and takes whole colours.
+    struct PlainStage
+    {
+        uint32_t operands = 0; // 4 bits each, the colour's three then the alpha's: PlainSource
+        uint32_t unit = 0;     // the texture's
+    };
+    enum PlainSource : uint32_t
+    {
+        PlainInterpolated,
+        PlainTexture,
+        PlainConstant,
+        PlainZero,
+    };
+    std::optional<PlainStage> Plain(uint32_t sources, uint32_t operands, uint32_t functions);
     // The texture units the colour combiner reads, a bit each.
     unsigned UsedTextures(const Registers& registers);
 
@@ -128,6 +178,16 @@ namespace ctr::pica
             Failed,
             Infinite
         };
+        // An attribute in memory: vertex n's `bytes` at address + n * stride.
+        struct Stream
+        {
+            uint64_t address;
+            const uint8_t* data; // vertex `first`'s; nullptr: the draw's vertices are not all in memory
+            uint32_t stride;
+            uint8_t attribute, type, channels, bytes;
+            uint32_t first = 0;
+        };
+        std::vector<Stream> m_streams;
         std::vector<uint32_t> m_order, m_slot;
         std::vector<uint64_t> m_slotTag;
         std::vector<uint8_t> m_status;
@@ -138,8 +198,10 @@ namespace ctr::pica
         void RunCommands(uint32_t physical, uint32_t size, const uint8_t* data);
         void Write(unsigned id, uint32_t value, uint32_t mask);
         void Draw(bool indexed);
-        Shaded Shade(uint32_t index, Vertex& vertex) const;
-        Shaded Transform(const std::array<Vec, 16>& attributes, Vertex& vertex) const;
+        void PrepareStreams(uint32_t first, uint32_t last);
+        // Up to four vertices: `status` says how each went (Shaded).
+        void Shade(const uint32_t* indices, unsigned count, Vertex* vertices, uint8_t* status) const;
+        void Transform(const std::array<Vec, 16>* attributes, unsigned count, Vertex* vertices, uint8_t* status) const;
         void Submit(uint32_t vertex);
         void Triangle(uint32_t a, uint32_t b, uint32_t c);
         // The triangles of the draws since the last change of a register that shows, drawn together by Flush.

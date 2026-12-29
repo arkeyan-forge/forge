@@ -26,3 +26,4 @@ the game's derived data `private/imaginators/`. The engine's hooks are in `engin
 | [docs/art.md](docs/art.md) | the launcher's pictures and menu theme on the disc |
 | [docs/toybox.md](docs/toybox.md) | the Toy Box: creation crystals, Senseis, badges, the proof in the game |
 | [docs/research.md](docs/research.md) | day 1's numbers, the engine, Creation Crystals (leads) |
+| [docs/complete_save.md](docs/complete_save.md) | "Complete this save": the 100% save through the game's own calls |

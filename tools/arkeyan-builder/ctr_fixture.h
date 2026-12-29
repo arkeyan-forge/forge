@@ -11,7 +11,7 @@ inline std::string MakeCtrCode()
     return code;
 }
 
-inline std::string MakeCtrDump()
+inline std::string MakeCtrDump(const char* product = "CTR-P-TEST", bool encrypted = false)
 {
     std::vector<uint8_t> image(0x6000);
     auto put = [&](size_t at, uint32_t value) {
@@ -24,10 +24,10 @@ inline std::string MakeCtrDump()
     put(0x124, 16);
     const size_t n = 0x4000;
     text(n + 0x100, "NCCH");
-    text(n + 0x150, "CTR-P-TEST");
+    text(n + 0x150, product);
     put(n + 0x180, 0x400);
     image[n + 0x18D] = 2;
-    image[n + 0x18F] = 4;
+    image[n + 0x18F] = encrypted ? 0 : 4;
     put(n + 0x210, 0x100000);
     put(n + 0x214, 1);
     put(n + 0x218, 4);

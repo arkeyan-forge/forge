@@ -38,7 +38,7 @@ namespace ctr::dsp
     Mixer::Buffer Mixer::ReadBuffer(const uint8_t* p, bool embedded, uint16_t format)
     {
         Buffer b;
-        b.address = Long(p);
+        b.address = Long(p) & ~3u; // the low bits are flags: some programs set one on every ADPCM buffer
         b.count = Long(p + 4);
         b.predictor = p[8];
         b.history1 = int16_t(Word(p + 10));
@@ -96,6 +96,7 @@ namespace ctr::dsp
         }
         c.active = false;
         c.changed = true;
+        c.last = std::exchange(c.id, uint16_t(0));
     }
 
     std::array<int16_t, 2> Mixer::Decode(const Source& s, Cursor& c)
@@ -141,7 +142,6 @@ namespace ctr::dsp
     {
         uint32_t dirty = Flags(p);
         auto& c = s.cursor;
-        c.changed = false;
         if (dirty & (DirtyFormat | DirtyEmbedded)) // programs send the format with the embedded buffer alone
             s.format = Word(p + 180);
         if (dirty & DirtyCoefficients)
@@ -152,6 +152,8 @@ namespace ctr::dsp
             c = {};
             s.phase = 0;
         }
+        if (dirty & DirtyRestart)
+            c.queue = {};
         if (dirty & DirtyInterpolation)
             s.interpolation = p[56];
         if (dirty & DirtyRate)
@@ -225,8 +227,10 @@ namespace ctr::dsp
         uint8_t* input = m_ram + read;
         uint8_t* output = m_ram + write;
         uint8_t* config = input + 0x9430 * 2;
-        // Which of its flags covers the volume is not known: the program writes the whole configuration each time.
-        if (Flags(config) != 0)
+        const bool published = m_published != (read ? b : a);
+        m_published = read ? b : a;
+        // The program writes only the fields it flags: in either region the others are stale, or still zero.
+        if (Flags(config) & DirtyMaster)
             m_master = std::clamp(Float(config + 4), 0.0f, 16.0f);
         PutLong(config, 0);
         std::array<std::array<double, 2>, 160> mix{};
@@ -260,13 +264,18 @@ namespace ctr::dsp
                     s.phase -= 1;
                 }
             }
+            // One status for each configuration: a late program may still be reading the last. Rewritten under it, the
+            // two sides of a stereo sound would tell it of different buffers.
+            if (!published)
+                continue;
             uint8_t* status = output + 0x8680 * 2 + i * 12;
             status[0] = uint8_t(c.active);
             status[1] = uint8_t(c.changed);
             PutWord(status + 2, s.sync);
             PutLong(status + 4, c.position);
             PutWord(status + 8, c.id);
-            PutWord(status + 10, 0);
+            PutWord(status + 10, c.last);
+            c.changed = false;
         }
         for (unsigned n = 0; n < 160; ++n)
         {
@@ -276,7 +285,7 @@ namespace ctr::dsp
             PutWord(output + 0x8540 * 2 + n * 2, uint16_t(out[n * 2]));
             PutWord(output + 0x8540 * 2 + 320 + n * 2, uint16_t(out[n * 2 + 1]));
         }
+        // The counters are the program's: it raises a region's once it has written it whole.
         std::fill_n(output + 0x8400 * 2, 32, uint8_t(0));
-        PutWord(output + 0xBFFF * 2, uint16_t((read ? b : a) + 1));
     }
 }

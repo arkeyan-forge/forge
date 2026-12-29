@@ -68,6 +68,7 @@ namespace ctr
         std::atomic<int> writingSaves{ 0 }; // threads that commit it now: the process must not end
         uint32_t language = 1;  // the console's: Japanese, English, French, German, Italian, Spanish...
         std::atomic<PortalBackend*> portal{ nullptr }; // the portal the IR link reaches; nullptr: none
+        std::atomic<bool> portalAsked{ false }; // the program talks to the portal and no figure stands on it
 
         std::mutex screensLock;
         Screen top, bottom;

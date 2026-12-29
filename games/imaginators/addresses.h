@@ -85,6 +85,36 @@
 #define GAME_HOOK_Chests_SlotSet sub_829BE628
 #define GAME_ZONE_ENTERED ChestsZoneEntered
 
+// "Complete this save" (games/imaginators/complete_save.cpp, games/imaginators/docs/complete_save.md). A handle's object
+// (r3 the handle's address). A zone save's stars (save, 3 stars, -1: the difficulty played), what a level's end calls.
+// The collectible tracker system's collect (system, tracker, player, popup): the reward, the zone's stars, the save mark;
+// it skips a tracker already collected. The game state's set (state, key below 286, value, mode 3: raise only), the
+// write behind the emblems' counters. An emblem's claim (emblem): every reached tier, its reward, as the emblems screen.
+// A game variable's int get (variable) and set (variable, value), the bool set (variable, value): the script natives'.
+// The script native unlockNightmareDifficultyLevel's body. The save manager's slot write (manager, content, ...) and
+// read (manager, ?, ?, content), each opening the content (an XCONTENT_DATA in the manager's table: the four slots, then
+// the options) for writing or reading [V: runs of 2026-12-25 in the Academy]. A creation class made (classes, class 1 to
+// 16), what a creation's first build calls. A race zone save's best time and second record, get (save, difficulty,
+// player) and set (save, value, difficulty, player), as a race's end; the player in play (players)
+// [V: runs of 2026-12-29].
+#define GAME_FUNC_Complete_Handle sub_82494D40
+#define GAME_FUNC_Complete_ZoneStars sub_82E0E958
+#define GAME_FUNC_Complete_Collect sub_82A14D28
+#define GAME_FUNC_Complete_GameStateSet sub_829F8EE8
+#define GAME_FUNC_Complete_EmblemClaim sub_82F17740
+#define GAME_FUNC_Complete_IntGet sub_82A1AA78
+#define GAME_FUNC_Complete_IntSet sub_82A1AB00
+#define GAME_FUNC_Complete_BoolSet sub_82A1AC68
+#define GAME_FUNC_Complete_NightmareUnlock sub_829C4350
+#define GAME_FUNC_Complete_ClassMade sub_829E0758
+#define GAME_FUNC_Complete_RaceTimeGet sub_82E07448
+#define GAME_FUNC_Complete_RaceTimeSet sub_82E074E0
+#define GAME_FUNC_Complete_RaceSecondGet sub_82E075A8
+#define GAME_FUNC_Complete_RaceSecondSet sub_82E07640
+#define GAME_FUNC_Complete_PlayerInPlay sub_82D70B28
+#define GAME_HOOK_Complete_SlotWrite sub_82F566E8
+#define GAME_HOOK_Complete_SlotRead sub_82F56498
+
 // The visual scripts' frame updates (games/imaginators/script_rate.cpp, #134), each its class's update (vtable +80). An
 // update node's, sub_82DFCDC8(node, f1 the frame time) (CUpdateNodeUpdater), adds the time to +0x1C; with an interval
 // (+0x18) above 0 it calls the script once more than the interval has passed and keeps the rest, with -1 it calls it
@@ -186,6 +216,41 @@ namespace game
     // where the chests are added.
     constexpr uint32_t ChestManager = 0x837E8C68, ChestSystem = 0x20, ChestPile = 0x30;
     constexpr std::string_view ChestZone = "2016/hub_2016/hub_2016";
+    // "Complete this save" (games/imaginators/complete_save.cpp). The game framework (CMetaGameFramework): its game
+    // state (CGameState) at +0x10, emblems (CEmblemManager) at +0x1C, collectible trackers at +0x20, players at +8,
+    // creation classes at +0x2C.
+    namespace complete
+    {
+        struct List
+        {
+            static constexpr uint32_t Count = 8, Items = 0x14;
+        };
+        constexpr uint32_t Framework = 0x837E8C68, GameState = 0x10, EmblemManager = 0x1C, Trackers = 0x20;
+        constexpr uint32_t Players = 8, CreationClasses = 0x2C, ClassCount = 16;
+        // The trackers by type: 12-byte entries (count, ?, items); a tracker's collected byte.
+        constexpr uint32_t TrackersByType = 0xC, TrackerEntrySize = 12, TrackerEntryItems = 8, TrackerCollected = 0x2A;
+        // The zone system's global, its zones (a list of handles); a zone's type (3: not a level) and save.
+        constexpr uint32_t ZoneSystem = 0x837E6FF8, ZoneSystemList = 16, ZoneType = 100, ZoneTypeExcluded = 3;
+        constexpr uint32_t ZoneSave = 212;
+        // The zone system's zones as objects (a list), a zone's kind (1: a race), a race's difficulties.
+        constexpr uint32_t ZoneSystemZones = 24, ZoneKind = 36, ZoneKindRace = 1, RaceDifficulties = 3;
+        // The emblems (a list), each emblem's tiers (a list), last tier rewarded (-1: none), variables (a list of
+        // handles) or game state key; a tier's targets. The classes told apart by their vtables.
+        constexpr uint32_t EmblemList = 8, EmblemTiers = 0x20, EmblemLastRewardedTier = 0x14;
+        constexpr uint32_t EmblemVariables = 0x1C, EmblemGameStateKey = 0x1C;
+        constexpr uint32_t TierVariableTarget = 0x20, TierGameStateTarget = 0x1C, GameStateRaise = 3;
+        constexpr uint32_t EmblemGameVariablesVtable = 0x821429F0, EmblemGameStateVtable = 0x82142998;
+        constexpr uint32_t BoolVariableVtable = 0x8211BA10;
+        // The game variables: the store at +0xB1C of the game state, its hash table at +8 (keys: their size in bytes at
+        // +0x10, their array at +0x14); a key is a handle, its name's hash at +8 (complete_save.h, NameHash).
+        constexpr uint32_t GameStateVariables = 0xB1C, VariableTable = 8, VariableKeysBytes = 0x10, VariableKeys = 0x14;
+        constexpr uint32_t HandleNameHash = 8;
+        // The save manager (a static object): the slot in play (0 to 3), each slot's content (XCONTENT_DATA, 308 bytes),
+        // each slot's header record (36 bytes: credits watched +20, story completed +21; the header written from it).
+        constexpr uint32_t SaveManager = 0x8381DE40, SaveSlot = 28, SlotCount = 4, SlotContents = 284;
+        constexpr uint32_t ContentDataSize = 308, SaveRecords = 68, SaveRecordSize = 36;
+        constexpr uint32_t RecordCreditsWatched = 20, RecordStoryCompleted = 21;
+    }
 }
 
 // The portal library's signature check (games/imaginators/docs/toybox.md, "Signature"): sub_831FD948(work, data, 96, key)

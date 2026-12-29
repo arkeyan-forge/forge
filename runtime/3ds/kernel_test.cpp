@@ -102,10 +102,10 @@ namespace
             m_answers.push_back(answer);
             return true;
         }
-        void Status(uint8_t counter)
+        void Status(uint8_t counter, uint8_t figures = 1)
         {
             std::vector<uint8_t> status(32, 0);
-            status[0] = 'S', status[1] = 1, status[5] = counter, status[6] = 1;
+            status[0] = 'S', status[1] = figures, status[5] = counter, status[6] = 1;
             m_answers.push_back(status);
         }
         size_t Read(uint8_t* report, size_t capacity) override
@@ -274,16 +274,19 @@ int main()
 
     // A thread that makes no system call (a loop of translated code) yields once a higher one wakes from a sleep.
     std::atomic<int> slept{ 0 };
+    std::atomic<bool> asleep{ false };
     std::thread sleeper([&] {
         Thread& thread = kernel.AdoptMain();
         thread.priority = 0x20;
-        Call(kernel, thread.ctx, 0x0A, { 10000000, 0 });
+        asleep = true;
+        Call(kernel, thread.ctx, 0x0A, { 30000000, 0 });
         slept = 1;
         kernel.Leave();
     });
-    Call(kernel, ctx, 0x0A, { 5000000, 0 }); // it takes the core, then sleeps
+    while (!asleep)
+        Call(kernel, ctx, 0x0A, { 1000000, 0 }); // it takes the core, then sleeps
     bool asked = false;
-    for (auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    for (auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         slept == 0 && std::chrono::steady_clock::now() < until;)
         if (__atomic_load_n(&ctx.preempt, __ATOMIC_RELAXED))
         {
@@ -291,8 +294,55 @@ int main()
             Call(kernel, ctx, ArmYield, {});
         }
     Expect(asked && slept == 1, "a loop asked to yield to a thread of higher priority");
-    Call(kernel, ctx, 0x0A, { 20000000, 0 });
     sleeper.join();
+
+    // A thread of lower priority runs only while the others wait, and not at all through a wait that is over at once.
+    Call(kernel, ctx, 0x17, { 0, uint32_t(ResetType::OneShot) });
+    const uint32_t handoff = ctx.r[1];
+    std::atomic<int> low{ 0 };
+    std::atomic<uint32_t> lowHandle{ 0 };
+    std::thread lower([&] {
+        Thread& thread = kernel.AdoptMain();
+        thread.priority = 0x38;
+        Call(kernel, thread.ctx, 0x27, { 0, CurrentThread });
+        lowHandle = thread.ctx.r[1];
+        Call(kernel, thread.ctx, 0x24, { handoff, 0, 0xFFFFFFFF, 0x7FFFFFFF });
+        low = 1;
+        kernel.Leave();
+    });
+    while (lowHandle == 0)
+        Call(kernel, ctx, 0x0A, { 1000000, 0 });
+    Call(kernel, ctx, 0x0A, { 20000000, 0 }); // it waits
+    Call(kernel, ctx, 0x18, { handoff });
+    Expect(Call(kernel, ctx, 0x24, { handoff, 0, 0, 0 }) == Timeout, "a one-shot event belongs to the thread it woke");
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    Expect(low == 0, "which waits for the core, of lower priority");
+    Call(kernel, ctx, 0x0C, { lowHandle, 0x28 });
+    Expect(low == 1, "and runs at once when its priority is raised above the running one's");
+    lower.join();
+
+    // No wake-up is lost: two threads hand a pair of semaphores to each other.
+    Call(kernel, ctx, 0x15, { 0, 0, 1 });
+    const uint32_t ping = ctx.r[1];
+    Call(kernel, ctx, 0x15, { 0, 0, 1 });
+    const uint32_t pong = ctx.r[1];
+    std::thread partner([&] {
+        ArmContext& own = kernel.AdoptMain(1).ctx; // the other core: both really run at once
+        for (int i = 0; i < 20000; i++)
+        {
+            Call(kernel, own, 0x24, { ping, 0, 0xFFFFFFFF, 0x7FFFFFFF });
+            Call(kernel, own, 0x16, { 0, pong, 1 });
+        }
+        kernel.Leave();
+    });
+    int lost = 0;
+    for (int i = 0; i < 20000; i++)
+    {
+        Call(kernel, ctx, 0x16, { 0, ping, 1 });
+        lost += Call(kernel, ctx, 0x24, { pong, 0, 2000000000, 0 }) != Success;
+    }
+    partner.join();
+    Expect(lost == 0, "no wake-up lost between two threads");
 
     // A thread of the system core runs while this one keeps the application's.
     std::atomic<int> beside{ 0 };
@@ -378,6 +428,19 @@ int main()
     Expect(answer[0] == 'S' && answer[5] == 3 && Reply(base, ctx, 3) == 1, "the newest status, then the answer");
     Request(kernel, ctx, base, ir, { 0x00100042, 0x100, 0x100 << 4 | 0xC, HeapBase + 0x500 });
     Expect(answer[0] == 'Q' && answer[2] == 7 && Reply(base, ctx, 3) == 0, "the answer next");
+    // The program talks to an empty portal: it asks for a figure, until one stands there or it stops talking.
+    portal.Status(4, 0);
+    host.VBlank();
+    Expect(host.portalAsked, "an empty portal the program reads: a figure is asked for");
+    portal.Status(5);
+    host.VBlank();
+    Expect(!host.portalAsked, "a figure on the portal");
+    portal.Status(6, 0);
+    host.VBlank();
+    Expect(host.portalAsked, "the figure taken off");
+    for (int i = 0; i < 60; i++)
+        host.VBlank();
+    Expect(!host.portalAsked, "the program done with the portal");
     // The same read with the received packets in shared memory (Giants): a header at 0x10 (first, next, count), a
     // table at 0x20 (offset, size), then the packets: 0xA5, the network id, the size, the report, a check byte.
     constexpr uint32_t IrShared = HeapBase + 0x2000;
@@ -404,6 +467,23 @@ int main()
                arm::Load<uint32_t>(base, IrShared + 0x18) == 0 &&
                arm::Load<uint32_t>(base, IrShared + 0x10) == (head + packets) % 16,
         "ReleaseReceivedData frees them");
+    for (uint8_t counter = 10; counter < 14; counter++)
+    {
+        portal.Status(counter);
+        host.VBlank();
+    }
+    Expect(arm::Load<uint32_t>(base, IrShared + 0x18) == 1, "one status at a time in shared memory");
+    Request(kernel, ctx, base, ir, { 0x000E0042, sizeof(read), sizeof(read) << 4 | 0xA, HeapBase + 0x400 });
+    const uint32_t second = IrShared + 0x20 + (arm::Load<uint32_t>(base, IrShared + 0x10) + 1) % 16 * 8;
+    Expect(arm::Load<uint32_t>(base, IrShared + 0x18) == 2 &&
+               base[IrShared + 0x20 + 16 * 8 + arm::Load<uint32_t>(base, second) + 3] == 'Q',
+        "the answer right behind it");
+    Request(kernel, ctx, base, ir, { 0x00190040, 2 });
+    Expect(arm::Load<uint32_t>(base, IrShared + 0x18) == 1 &&
+               base[IrShared + 0x20 + 16 * 8 +
+                    arm::Load<uint32_t>(base, IrShared + 0x20 + arm::Load<uint32_t>(base, IrShared + 0x10) % 16 * 8) +
+                    3 + 5] == 13,
+        "then the newest status");
     host.portal = nullptr;
 
     // gsp::Gpu: a command list runs as it was when queued, though the program writes its next one there at once.

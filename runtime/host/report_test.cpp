@@ -95,6 +95,32 @@ int main(int argc, char** argv)
     CHECK(report::Redact("open /Volumes/Zorblax Disk/isos/a.iso and \\Volumes\\Zorblax Disk\\isos", folders) ==
           "open <folder>/a.iso and <folder>");
 
+    // The game log for the clipboard: the header, the previous run's crash, the end of the log; whole lines, at most the
+    // size asked, redacted as the report.
+    std::string big = "[version] test\n[system] Windows 10.0 build 26100, x64\n[gpu] Test GPU\n"
+                      "[disc] D:/Zorblax Discs/spyro.iso\n";
+    while (big.size() < 1024 * 1024)
+        big += "[frame] C:\\Users\\zorblax\\AppData line\n";
+    big += "[last] the end\n";
+    Write(sources.log, big);
+    sources.previousLog = scratch / "Arkeyan.prev.log";
+    Write(sources.previousLog, "[version] old\nFault (access violation)\n[crash] at C:\\Users\\zorblax\\x\n");
+    std::string clip = report::ClipboardLog(sources, who, 60 * 1024);
+    CHECK(clip.size() <= 60 * 1024 && clip.size() > 50 * 1024);
+    CHECK(Has(clip, "Test game 1.0"));
+    CHECK(Has(clip, "[system] Windows 10.0 build 26100, x64"));
+    CHECK(Has(clip, "[gpu] Test GPU"));
+    CHECK(Has(clip, "Fault (access violation)\n[crash] at ~\\x"));
+    CHECK(Has(clip, "=====\n[frame] ~\\AppData line\n"));
+    CHECK(Has(clip, "[last] the end\n"));
+    CHECK(!Has(clip, "zorblax") && !Has(clip, "Zorblax"));
+    CHECK(Has(report::Build(sources, who), "[gpu] Test GPU")); // the header of a long log
+    // A short log comes whole, and no crash means no crash part.
+    Write(sources.log, "[version] test\n[frame] one\n");
+    Write(sources.previousLog, "[version] old\n");
+    clip = report::ClipboardLog(sources, who, 60 * 1024);
+    CHECK(Has(clip, "[frame] one\n") && !Has(clip, "crash"));
+
     std::error_code error;
     fs::remove_all(scratch, error);
     printf("%d checks, %d failures\n", g_checks, g_failures);

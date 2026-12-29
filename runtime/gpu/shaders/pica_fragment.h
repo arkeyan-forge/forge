@@ -1,18 +1,19 @@
 // The 3DS GPU's fragment pipeline (PICA200): the lights, the six texture combiners, the fog and the alpha test, read
 // from its registers. Shared by pica.hlsl and pica.metal, which define PICA_STATE (what a function takes besides its
-// arguments), PICA_PASS (the same at a call) and PICA_LUT(i).
-// The combiners work on whole bytes, as the console's do.
+// arguments), PICA_PASS (the same at a call) and PICA_LUT(i). No name here may be one of Metal's own words.
+// The combiners work on whole bytes, as the console's do, held by floats: a host's GPU is slow at whole numbers.
 
 #define PICA_FOG 16u
 #define PICA_FOG_FLIP 32u
 #define PICA_LIT 64u
 #define PICA_PROJECT 128u
 #define PICA_UNIT2_SHARES 256u
+#define PICA_TEXTURES 16u // the shift of the units in use, a bit each
 #define PICA_FOG_TABLE 6144u
 
-int4 PicaColour(uint value)
+float4 PicaColour(uint value)
 {
-    return int4(int(value & 255u), int((value >> 8) & 255u), int((value >> 16) & 255u), int(value >> 24));
+    return float4(float(value & 255u), float((value >> 8) & 255u), float((value >> 16) & 255u), float(value >> 24));
 }
 float3 PicaLightColour(uint value)
 {
@@ -21,13 +22,13 @@ float3 PicaLightColour(uint value)
 
 // ---- Lights ----------------------------------------------------------------------------------------------------------
 
-// A light table's value: 12 bits, and the signed difference to the next entry.
+// A light table's value: ctr::pica::LightEntry, 12 bits then the signed difference to the next entry in 13.
 float PicaTable(uint table, float input, bool absolute PICA_STATE)
 {
     float at = absolute ? min(input * 256.0, 255.999) : clamp(input * 128.0, -128.0, 127.999);
     float base = floor(at);
     uint entry = PICA_LUT(table * 256u + (uint(int(base)) & 255u));
-    int step = int(entry << 8) >> 20;
+    int step = int(entry << 7) >> 19;
     return (float(entry & 4095u) + float(step) * (at - base)) / 4095.0;
 }
 
@@ -99,15 +100,15 @@ PicaLit PicaLighting(float4 quaternion, float3 view, float3 bump, float shadow P
         float reach = length(towards);
         towards = towards / max(reach, 1e-6);
         float3 bisector = eye + towards;
-        float3 half3 = bisector / max(length(bisector), 1e-6);
+        float3 halfway = bisector / max(length(bisector), 1e-6);
 
         PicaAngles angles;
-        angles.nh = dot(normal, half3);
-        angles.vh = dot(eye, half3);
+        angles.nh = dot(normal, halfway);
+        angles.vh = dot(eye, halfway);
         angles.nv = dot(normal, eye);
         angles.ln = dot(towards, normal);
         angles.spot = dot(towards, light.spot.xyz);
-        angles.phi = dot(half3 - normal * dot(normal, half3), tangent);
+        angles.phi = dot(halfway - normal * dot(normal, halfway), tangent);
 
         float facing = twoSided ? abs(angles.ln) : max(angles.ln, 0.0);
         float strength = 1.0;
@@ -158,114 +159,123 @@ PicaLit PicaLighting(float4 quaternion, float3 view, float3 bump, float shadow P
 
 struct PicaSources
 {
-    int4 vertex, primary, secondary, texture0, texture1, texture2, texture3;
+    float4 interpolated, primary, secondary, texture0, texture1, texture2;
 };
 
-int4 PicaSource(uint id, PicaSources from, int4 buffer, int4 constant, int4 previous)
+float4 PicaSource(uint id, PicaSources from, float4 buffer, float4 fixedColour, float4 previous)
 {
-    switch (id)
-    {
-    case 0u: return from.vertex;
-    case 1u: return from.primary;
-    case 2u: return from.secondary;
-    case 3u: return from.texture0;
-    case 4u: return from.texture1;
-    case 5u: return from.texture2;
-    case 6u: return from.texture3;
-    case 13u: return buffer;
-    case 14u: return constant;
-    case 15u: return previous;
-    default: return int4(0, 0, 0, 0);
-    }
+    if (id >= 13u)
+        return id == 15u ? previous : id == 14u ? fixedColour : buffer;
+    if (id >= 3u)
+        return id == 3u   ? from.texture0
+               : id == 4u ? from.texture1
+               : id == 5u ? from.texture2
+                          : float4(0.0, 0.0, 0.0, 0.0);
+    return id == 0u ? from.interpolated : id == 1u ? from.primary : from.secondary;
 }
 
-int3 PicaOperand(uint operand, int4 c)
+float3 PicaOperand(uint operand, float4 c)
 {
-    int3 value = c.rgb;
+    if (operand == 0u)
+        return c.rgb;
     uint channel = operand >> 1;
-    if (channel == 1u)
-        value = int3(c.a, c.a, c.a);
-    else if (channel == 2u)
-        value = int3(c.r, c.r, c.r);
-    else if (channel == 4u)
-        value = int3(c.g, c.g, c.g);
-    else if (channel == 6u)
-        value = int3(c.b, c.b, c.b);
-    return (operand & 1u) != 0u ? int3(255, 255, 255) - value : value;
+    float3 value = c.rgb;
+    if (channel != 0u)
+    {
+        float one = channel == 1u ? c.a : channel == 2u ? c.r : channel == 4u ? c.g : c.b;
+        value = float3(one, one, one);
+    }
+    return (operand & 1u) != 0u ? 255.0 - value : value;
 }
 
-int PicaAlphaOperand(uint operand, int4 c)
+float PicaAlphaOperand(uint operand, float4 c)
 {
     uint channel = operand >> 1;
-    int value = channel == 0u ? c.a : channel == 1u ? c.r : channel == 2u ? c.g : c.b;
-    return (operand & 1u) != 0u ? 255 - value : value;
+    float value = channel == 0u ? c.a : channel == 1u ? c.r : channel == 2u ? c.g : c.b;
+    return (operand & 1u) != 0u ? 255.0 - value : value;
 }
 
-int PicaDot(int3 a, int3 b)
-{
-    int3 x = a * 2 - int3(255, 255, 255), y = b * 2 - int3(255, 255, 255);
-    return (x.r * y.r + x.g * y.g + x.b * y.b) / 255;
-}
+// A whole number divided by 255 and rounded down, as whole numbers are: the half keeps the float off the edge.
+float3 PicaShare(float3 value) { return floor((value + 0.5) / 255.0); }
 
-int3 PicaCombine(uint function, int3 a, int3 b, int3 c)
+float3 PicaCombine(uint function, float3 a, float3 b, float3 c)
 {
-    switch (function)
+    if (function == 0u)
+        return a;
+    if (function == 1u)
+        return PicaShare(a * b);
+    if (function == 2u)
+        return a + b;
+    if (function == 3u)
+        return a + b - 128.0;
+    if (function == 4u)
+        return PicaShare(a * c + b * (255.0 - c));
+    if (function == 5u)
+        return a - b;
+    if (function == 6u || function == 7u)
     {
-    case 0u: return a;
-    case 1u: return a * b / 255;
-    case 2u: return a + b;
-    case 3u: return a + b - int3(128, 128, 128);
-    case 4u: return (a * c + b * (int3(255, 255, 255) - c)) / 255;
-    case 5u: return a - b;
-    case 8u: return a * b / 255 + c;
-    case 9u: return min(a + b, int3(255, 255, 255)) * c / 255;
-    default: return int3(0, 0, 0);
+        float value = dot(a * 2.0 - 255.0, b * 2.0 - 255.0);
+        return PicaShare(float3(value, value, value));
     }
+    if (function == 8u)
+        return PicaShare(a * b) + c;
+    if (function == 9u)
+        return PicaShare(min(a + b, 255.0) * c);
+    return float3(0.0, 0.0, 0.0);
 }
 
-int4 PicaCombiners(PicaSources from PICA_STATE)
+float PicaScale(uint scale) { return float(1u << min(scale & 3u, 2u)); }
+
+float4 PicaCombiners(PicaSources from PICA_STATE)
 {
-    int4 previous = int4(0, 0, 0, 0), buffer = PicaColour(state.constants[1].z);
+    float4 previous = float4(0.0, 0.0, 0.0, 0.0), buffer = PicaColour(state.constants[1].z);
     uint count = state.mode.x & 15u;
     for (uint s = 0u; s < count; ++s)
     {
         uint4 stage = state.stages[s];
-        int4 constant = PicaColour(state.constants[s >> 2][s & 3u]), before = previous;
-        int3 a = PicaOperand(stage.y & 15u, PicaSource(stage.x & 15u, from, buffer, constant, previous));
-        int3 b = PicaOperand((stage.y >> 4) & 15u, PicaSource((stage.x >> 4) & 15u, from, buffer, constant, previous));
-        int3 c = PicaOperand((stage.y >> 8) & 15u, PicaSource((stage.x >> 8) & 15u, from, buffer, constant, previous));
-        int d =
-            PicaAlphaOperand((stage.y >> 12) & 7u, PicaSource((stage.x >> 16) & 15u, from, buffer, constant, previous));
-        int e =
-            PicaAlphaOperand((stage.y >> 16) & 7u, PicaSource((stage.x >> 20) & 15u, from, buffer, constant, previous));
-        int f =
-            PicaAlphaOperand((stage.y >> 20) & 7u, PicaSource((stage.x >> 24) & 15u, from, buffer, constant, previous));
+        float4 fixedColour = PicaColour(state.constants[s >> 2][s & 3u]), before = previous;
         uint function = stage.z & 15u, alphaFunction = (stage.z >> 16) & 15u;
-        int3 colour;
-        int alpha;
-        if (function == 6u || function == 7u)
+        bool dots = alphaFunction == 6u || alphaFunction == 7u;
+        // The sources, once when the alpha has the colour's; the second and third only where the function reads them.
+        bool same = ((stage.x >> 16) & 4095u) == (stage.x & 4095u);
+        float4 source = PicaSource(stage.x & 15u, from, buffer, fixedColour, previous);
+        float3 a = PicaOperand(stage.y & 15u, source), b = a, c = a;
+        if (!same)
+            source = PicaSource((stage.x >> 16) & 15u, from, buffer, fixedColour, previous);
+        float3 alphas = float3(PicaAlphaOperand((stage.y >> 12) & 7u, source), 0.0, 0.0);
+        if (function != 0u || alphaFunction != 0u)
         {
-            int value = PicaDot(a, b);
-            colour = int3(value, value, value);
+            source = PicaSource((stage.x >> 4) & 15u, from, buffer, fixedColour, previous);
+            b = PicaOperand((stage.y >> 4) & 15u, source);
+            if (!same)
+                source = PicaSource((stage.x >> 20) & 15u, from, buffer, fixedColour, previous);
+            alphas.y = PicaAlphaOperand((stage.y >> 16) & 7u, source);
         }
-        else
-            colour = PicaCombine(function, a, b, c);
-        colour = clamp(colour * int(1u << min(stage.w & 3u, 2u)), int3(0, 0, 0), int3(255, 255, 255));
-        if (function == 7u)
-            alpha = colour.r;
-        else
+        if (function == 4u || function >= 8u || alphaFunction == 4u || alphaFunction >= 8u)
         {
-            alpha = alphaFunction == 6u || alphaFunction == 7u
-                        ? PicaDot(a, b)
-                        : PicaCombine(alphaFunction, int3(d, d, d), int3(e, e, e), int3(f, f, f)).r;
-            alpha = clamp(alpha * int(1u << min((stage.w >> 16) & 3u, 2u)), 0, 255);
+            source = PicaSource((stage.x >> 8) & 15u, from, buffer, fixedColour, previous);
+            c = PicaOperand((stage.y >> 8) & 15u, source);
+            if (!same)
+                source = PicaSource((stage.x >> 24) & 15u, from, buffer, fixedColour, previous);
+            alphas.z = PicaAlphaOperand((stage.y >> 20) & 7u, source);
+        }
+        float3 colour = clamp(PicaCombine(function, a, b, c) * PicaScale(stage.w), 0.0, 255.0);
+        float alpha = colour.r;
+        if (function != 7u)
+        {
+            alpha =
+                dots ? PicaCombine(6u, a, b, c).r : PicaCombine(alphaFunction, alphas.xxx, alphas.yyy, alphas.zzz).r;
+            alpha = clamp(alpha * PicaScale(stage.w >> 16), 0.0, 255.0);
         }
         // What the next stage reads as the buffer: this one's, or the output of the stage before.
-        if ((state.mode.z & (1u << (7u + s))) != 0u && s >= 1u && s <= 4u)
-            buffer.rgb = before.rgb;
-        if ((state.mode.z & (1u << (11u + s))) != 0u && s >= 1u && s <= 4u)
-            buffer.a = before.a;
-        previous = int4(colour, alpha);
+        if (s >= 1u && s <= 4u)
+        {
+            if ((state.mode.z & (1u << (7u + s))) != 0u)
+                buffer.rgb = before.rgb;
+            if ((state.mode.z & (1u << (11u + s))) != 0u)
+                buffer.a = before.a;
+        }
+        previous = float4(colour, alpha);
     }
     return previous;
 }
@@ -289,13 +299,39 @@ bool PicaAlphaFails(int alpha PICA_STATE)
     }
 }
 
-int4 PicaFog(int4 colour, float depth PICA_STATE)
+float4 PicaFog(float4 colour, float depth PICA_STATE)
 {
     float at = clamp((state.mode.x & PICA_FOG_FLIP) != 0u ? 1.0 - depth : depth, 0.0, 1.0) * 128.0;
     float base = min(floor(at), 127.0);
     uint entry = PICA_LUT(PICA_FOG_TABLE + uint(base));
     int step = int(entry << 19) >> 19;
     float amount = clamp((float((entry >> 13) & 2047u) + float(step) * (at - base)) / 2047.0, 0.0, 1.0);
-    float3 mixed = float3(PicaColour(state.fog.x).rgb) * (1.0 - amount) + float3(colour.rgb) * amount;
-    return int4(int3(mixed), colour.a);
+    return float4(floor(PicaColour(state.fog.x).rgb * (1.0 - amount) + colour.rgb * amount), colour.a);
+}
+
+// ---- The plain draws ---------------------------------------------------------------------------------------------------
+
+// One stage on one texture, without lights or fog: most of the pixels of a menu or an effect, at a fraction of the
+// others' cost. ctr::pica::PlainStage finds them and says in stages[5].x what each operand takes, 4 bits each, the
+// colour's three then the alpha's: the interpolated colour, the texture, the constant or zero.
+float4 PicaPlainOperand(uint shift, float4 interpolated, float4 image, float4 fixedColour PICA_STATE)
+{
+    uint colour = (state.stages[5].x >> shift) & 15u, alpha = (state.stages[5].x >> (shift + 12u)) & 15u;
+    float4 zero = float4(0.0, 0.0, 0.0, 0.0);
+    float4 value = colour == 0u ? interpolated : colour == 1u ? image : colour == 2u ? fixedColour : zero;
+    value.a = alpha == 0u ? interpolated.a : alpha == 1u ? image.a : alpha == 2u ? fixedColour.a : 0.0;
+    return value;
+}
+
+float4 PicaPlainColour(float4 interpolated, float4 image PICA_STATE)
+{
+    float4 fixedColour = PicaColour(state.constants[0].x);
+    float4 a = PicaPlainOperand(0u, interpolated, image, fixedColour PICA_PASS);
+    float4 b = PicaPlainOperand(4u, interpolated, image, fixedColour PICA_PASS);
+    float4 c = PicaPlainOperand(8u, interpolated, image, fixedColour PICA_PASS);
+    uint function = state.stages[0].z & 15u, alphaFunction = (state.stages[0].z >> 16) & 15u;
+    float4 colour = float4(PicaCombine(function, a.rgb, b.rgb, c.rgb), 0.0);
+    colour.a = PicaCombine(alphaFunction, a.aaa, b.aaa, c.aaa).r;
+    float scale = PicaScale(state.stages[0].w), alphaScale = PicaScale(state.stages[0].w >> 16);
+    return clamp(colour * float4(scale, scale, scale, alphaScale), 0.0, 255.0);
 }

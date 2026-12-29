@@ -174,10 +174,11 @@ build_runtime() { # <build dir> <game> <cmake args...>
         for source in arm_func_mapping.cpp ppc_func_mapping.cpp; do
             [ -f "$stub/$source" ] || : > "$stub/$source"
         done
+        # -U: the folder of the game before, still in the cache, would give this one its id (runtime/3ds/CMakeLists.txt).
         # shellcheck disable=SC2086
         cmake -S . -B "$runtime" -G Ninja $launchers -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG $maps" \
             -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG $maps" -DARKEYAN_KIT_BUILD=ON -DARKEYAN_GAME=ssa \
-            -DARKEYAN_PPC_DIR="$root/$stub" -DARKEYAN_$(echo "$game" | tr "[:lower:]" "[:upper:]")_ARM_DIR="$root/$stub" -DARKEYAN_LAYOUT_RECORD=OFF "$@" \
+            -DARKEYAN_PPC_DIR="$root/$stub" -U "ARKEYAN_*_ARM_DIR" -DARKEYAN_$(echo "$game" | tr "[:lower:]" "[:upper:]")_ARM_DIR="$root/$stub" -DARKEYAN_LAYOUT_RECORD=OFF "$@" \
             > "$rb/runtime-cmake-$game.log" 2>&1 || { tail -20 "$rb/runtime-cmake-$game.log"; exit 1; }
         ninja -C "$runtime" -t commands "$arm_target" | tail -1 | tr ' ' '\n' | grep -E '\.(obj|o|res|a)$' |
             grep -v -E '^[-/]' | grep -v "lib${arm_target}Code" | sort -u |

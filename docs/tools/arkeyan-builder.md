@@ -432,7 +432,7 @@ of the game is needed to make the kit. Format 2 has no `abi.policy.<id>` for the
 
     tools/make_kit.sh [windows] [macos] [linux]
 
-Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers superchargers_wiiu ssa_wiiu imaginators imaginators_wiiu racing battlegrounds lostislands cloudpatrol`). Needs the submodules,
+Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers superchargers_wiiu ssa_wiiu imaginators imaginators_wiiu racing battlegrounds lostislands cloudpatrol ssa_3ds giants_3ds swapforce_3ds trapteam_3ds racing_3ds`). Needs the submodules,
 `private/<id>/ppc/ppc_config.h` and `ppc_context.h` of every game (SSA: `tools/prepare_game.sh <disc>`; the Alchemy games:
 Arkeyan-Builder's output or XenonRecomp on `games/<id>/config/`; the runtime is compiled against these two headers, no game code; `ppc_context.h` must be the same
 for every game; Racing also needs `ppc_recomp_shared.h` and `ppc_module_link.h`), `games/<id>/game.txt` whose hashes `games/<id>/info.cpp` accepts, and for Windows llvm-mingw 20260922
@@ -502,14 +502,17 @@ validation with the player's disc.
 ## 3DS games
 
 The kit includes `ssa_3ds`, `giants_3ds`, `swapforce_3ds`, `trapteam_3ds` and `racing_3ds`.
-Give `--iso` your own decrypted `.3ds`, `.cci`, `.cia` or `.cxi` dump. The product code and the SHA-256 of the
-uncompressed `.code` must match a supported edition in `config/<id>/game.txt`; encrypted or unknown editions are refused.
+Give `--iso` your own decrypted `.3ds`, `.cci`, `.cia` or `.cxi` dump. Its product code, but the last letter (the region),
+says which game it is (`ctr_products=` of `config/<id>/game.txt`). An encrypted file or another game is refused.
 
-The disc step writes `arkeyan-work/disc/code.bin` and `exheader.bin`, and copies the dump to
-`<out>/game-files/game.3ds`. Stamps check these outputs before reusing them. `ArkeyanArmRecomp --3ds` translates
-the program, then the common compile and link steps build the game against the kit's host. No shader, movie,
-layout, picture or HD pass runs. The installed program finds the copied dump beside it without arguments;
-saves use the game's usual player folder, or `ARKEYAN_SAVE_DIR` when set, under `3ds/<program id>`.
+The European editions were tried: CTR-P-ASPP, CTR-P-AG6P, CTR-P-BSFP, CTR-P-BS9P and CTR-P-BL5P. Another region or program
+(an uncompressed `.code` whose SHA-256 is not in `code_sha256=`) is accepted and logged as never tried, with its product
+code and hash: nothing of the host depends on the program's addresses, the player's own `.code` is what is translated.
 
-The European editions currently supported are CTR-P-ASPP, CTR-P-AG6P, CTR-P-BSFP, CTR-P-BS9P and CTR-P-BL5P.
+The disc step writes `arkeyan-work/disc/code.bin` and `exheader.bin`, only when they change. `ArkeyanArmRecomp --3ds`
+translates the program, then the common compile and link steps build the game against the kit's host. The icon is the
+game's logo. No shader, movie, layout or HD pass runs. **The dump is never copied**: the installed program reads the
+player's file in place, from its argument or `[<id>] iso=` of `launcher.ini`, so the file must stay where it is. Saves use the game's usual
+player folder, or `ARKEYAN_SAVE_DIR` when set, in a folder named after the program id.
+
 The [3DS runtime status](../runtime/3ds/README.md) records the current host limitations.

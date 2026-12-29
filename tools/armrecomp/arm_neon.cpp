@@ -1,4 +1,4 @@
-// The NEON instructions written as calls to arm_neon.h: the ones on lanes that arm_writer.cpp does not write out itself.
+// The NEON instructions written as calls to arm_lanes.h: the ones on lanes that arm_writer.cpp does not write out itself.
 // Encodings: [ARM] A7.4 (data processing), A7.7 (element and structure loads and stores).
 #include "arm_writer.h"
 #include <bit>

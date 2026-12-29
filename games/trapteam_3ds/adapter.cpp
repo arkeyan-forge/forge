@@ -1,11 +1,12 @@
 // The 3DS edition's adapter (runtime/game.h). What asks an Xbox 360 picture or shader of the adapter stays empty.
+#include "3ds/portal_prompt.h"
 #include "3ds/screens.h"
 #include "game.h"
 
 namespace
 {
     const game::Adapter g_adapter = { .info = g_gameInfo,
-        .ReadPortalPrompt = nullptr,
+        .ReadPortalPrompt = ctr::ReadPortalPrompt,
         .ultrawide = true,
         .SetVoiceLanguage = nullptr,
         .glyphTextures = {},

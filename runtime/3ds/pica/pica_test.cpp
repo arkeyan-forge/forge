@@ -208,7 +208,7 @@ namespace
     void Shaders()
     {
         Shader s;
-        s.descriptors[0] = Identity;
+        s.SetDescriptor(0, Identity);
         std::array<Vec, 16> in{}, out{};
         in[0] = { 2, 3, 4, 5 };
         in[1] = { 3, 2, 1, 4 };
@@ -226,58 +226,91 @@ namespace
             { 19, { 2, 3, 4, 5 } } };
         for (const auto& item : cases)
         {
-            s.code[0] = (item.op << 26) | (1 << 7);
-            s.code[1] = 0x22u << 26;
-            bool good = s.Run(in, out, 0);
+            s.SetCode(0, (item.op << 26) | (1 << 7));
+            s.SetCode(1, 0x22u << 26);
+            bool good = s.Run(&in, &out, 1, 0);
             for (unsigned i = 0; i < 4; ++i)
                 good &= Near(out[0][i], item.expected[i]);
             Expect(good, "shader arithmetic opcode");
         }
         for (unsigned op = 0x18; op <= 0x1b; ++op)
         {
-            s.code[0] = (op << 26) | (1 << 7);
-            s.code[1] = 0x22u << 26;
-            Expect(s.Run(in, out, 0), "inverted shader opcode");
+            s.SetCode(0, (op << 26) | (1 << 7));
+            s.SetCode(1, 0x22u << 26);
+            Expect(s.Run(&in, &out, 1, 0), "inverted shader opcode");
         }
         for (unsigned op : { 0x30u, 0x38u })
         {
-            s.code[0] = (op << 26) | (1 << (op == 0x30 ? 12 : 10)) | (2 << 5);
-            s.code[1] = 0x22u << 26;
-            Expect(s.Run(in, out, 0) && out[0] == Vec{ 7, 7, 5, 21 }, "MAD and MADI");
+            s.SetCode(0, (op << 26) | (1 << (op == 0x30 ? 12 : 10)) | (2 << 5));
+            s.SetCode(1, 0x22u << 26);
+            Expect(s.Run(&in, &out, 1, 0) && out[0] == Vec{ 7, 7, 5, 21 }, "MAD and MADI");
         }
-        s.code[0] = (0x24u << 26) | (4 << 10) | 1;
-        s.code[1] = 0x22u << 26;
-        s.code[4] = (0x13u << 26);
-        Expect(s.Run(in, out, 0) && out[0] == in[0], "shader CALL return");
+        s.SetCode(0, (0x24u << 26) | (4 << 10) | 1);
+        s.SetCode(1, 0x22u << 26);
+        s.SetCode(4, (0x13u << 26));
+        Expect(s.Run(&in, &out, 1, 0) && out[0] == in[0], "shader CALL return");
         s.booleans = 1;
-        s.code[0] = (0x27u << 26) | (2 << 10) | 1;
-        s.code[1] = (0x13u << 26);
-        s.code[2] = (0x13u << 26) | (1 << 12);
-        s.code[3] = 0x22u << 26;
-        Expect(s.Run(in, out, 0) && out[0] == in[0], "shader IF true skips else");
+        s.SetCode(0, (0x27u << 26) | (2 << 10) | 1);
+        s.SetCode(1, (0x13u << 26));
+        s.SetCode(2, (0x13u << 26) | (1 << 12));
+        s.SetCode(3, 0x22u << 26);
+        Expect(s.Run(&in, &out, 1, 0) && out[0] == in[0], "shader IF true skips else");
         s.booleans = 0;
-        Expect(s.Run(in, out, 0) && out[0] == in[1], "shader IF false executes else");
+        Expect(s.Run(&in, &out, 1, 0) && out[0] == in[1], "shader IF false executes else");
         s.integers[0] = { 2, 0, 1, 0 };
-        s.code[0] = (0x29u << 26) | (2 << 10);
-        s.code[1] = (0u << 26) | (16 << 21) | (16 << 12) | (2 << 7);
-        s.code[2] = 0x21u << 26;
-        s.code[3] = (0x13u << 26) | (16 << 12);
-        s.code[4] = 0x22u << 26;
-        Expect(s.Run(in, out, 0) && out[0] == Vec{ 3, 3, 3, 3 }, "shader LOOP iterations");
-        s.code[0] = (0x2du << 26) | 1;
+        s.SetCode(0, (0x29u << 26) | (2 << 10));
+        s.SetCode(1, (0u << 26) | (16 << 21) | (16 << 12) | (2 << 7));
+        s.SetCode(2, 0x21u << 26);
+        s.SetCode(3, (0x13u << 26) | (16 << 12));
+        s.SetCode(4, 0x22u << 26);
+        Expect(s.Run(&in, &out, 1, 0) && out[0] == Vec{ 3, 3, 3, 3 }, "shader LOOP iterations");
+        s.SetCode(0, (0x2du << 26) | 1);
         s.booleans = 0;
-        Expect(!s.Run(in, out, 0), "shader execution budget");
-        s.code[0] = (0x12u << 26);
-        s.code[1] = (0x13u << 26) | (1 << 19) | (32 << 12);
-        s.code[2] = 0x22u << 26;
+        Expect(!s.Run(&in, &out, 1, 0), "shader execution budget");
+        s.SetCode(0, (0x12u << 26));
+        s.SetCode(1, (0x13u << 26) | (1 << 19) | (32 << 12));
+        s.SetCode(2, 0x22u << 26);
         s.floats[2] = { 9, 8, 7, 6 };
-        Expect(s.Run(in, out, 0) && out[0] == s.floats[2], "MOVA indexed uniform");
-        s.code[0] = (0x2eu << 26) | (2 << 24) | (1 << 7);
-        s.code[1] = (0x2cu << 26) | (1 << 25) | (2 << 22) | (4 << 10);
-        s.code[2] = 0x22u << 26;
-        s.code[4] = (0x13u << 26);
-        s.code[5] = 0x22u << 26;
-        Expect(s.Run(in, out, 0) && out[0] == in[0], "CMP and conditional jump");
+        Expect(s.Run(&in, &out, 1, 0) && out[0] == s.floats[2], "MOVA indexed uniform");
+        s.SetCode(0, (0x2eu << 26) | (2 << 24) | (1 << 7));
+        s.SetCode(1, (0x2cu << 26) | (1 << 25) | (2 << 22) | (4 << 10));
+        s.SetCode(2, 0x22u << 26);
+        s.SetCode(4, (0x13u << 26));
+        s.SetCode(5, 0x22u << 26);
+        Expect(s.Run(&in, &out, 1, 0) && out[0] == in[0], "CMP and conditional jump");
+    }
+    void PassingStages()
+    {
+        auto registers = std::make_unique<Registers>();
+        uint32_t* const stage = &(*registers)[StageRegister(1)];
+        auto set = [&](uint32_t sources, uint32_t operands, uint32_t functions, uint32_t constant, uint32_t scales) {
+            const uint32_t values[] = { sources, operands, functions, constant, scales };
+            std::copy(std::begin(values), std::end(values), stage);
+            return StagePasses(*registers, 1);
+        };
+        Expect(set(0x0fff0fff, 0, 0, 0, 0), "a stage left unused passes");
+        Expect(!StagePasses(*registers, 0), "the first never does");
+        Expect(set(0x0fff0efe, 0x200, 4, 0x00ffffff, 0), "a tint by no alpha passes");
+        Expect(!set(0x0fff0efe, 0x200, 4, 0x01ffffff, 0), "a tint by some does not");
+        Expect(!set(0x0fff0efe, 0x000, 4, 0x00ffffff, 0), "nor a mix by the constant's colour");
+        Expect(!set(0x0fff0fff, 0, 0, 0, 1) && !set(0x0ff30fff, 0, 0, 0, 0), "nor a scale, nor another alpha");
+    }
+    void PlainStages()
+    {
+        // Sources: the interpolated colour 0, the textures 3 to 5, the constant 14; the colour's in the low half.
+        const auto product = Plain(0x00030003, 0, 0x00010001);
+        Expect(product && product->unit == 0, "a plain stage on the first texture");
+        const auto modulate = Plain(0x00040004, 0, 0x00010001);
+        Expect(modulate && modulate->unit == 1 && modulate->operands == 0x001001, "texture 1 times the vertex colour");
+        const auto mixed = Plain(0x000e0053, 0, 0x00000000);
+        Expect(mixed && mixed->unit == 0 && mixed->operands == 0x002001, "a texture's colour with a constant alpha");
+        const auto black = Plain(0x0000000c, 0, 0);
+        Expect(black && black->operands == PlainZero, "a source the console does not have is black");
+        Expect(!Plain(0x00030043, 0, 0x00000001), "two textures are not plain");
+        Expect(!Plain(0x00000001, 0, 0) && !Plain(0x0000000f, 0, 0), "nor the lights and the stage before");
+        Expect(!Plain(0x00000003, 1, 0) && !Plain(0x00000003, 1 << 12, 0), "nor a part of a colour");
+        Expect(Plain(0x00000003, 1 << 4, 0).has_value(), "an operand the function does not read does not count");
+        Expect(!Plain(0x00000003, 0, 6) && !Plain(0x00000003, 0, 7 << 16), "nor the dot products");
     }
     void Transfers()
     {
@@ -599,54 +632,55 @@ namespace
     void Flow()
     {
         Shader s;
-        s.descriptors[0] = Identity;
+        s.SetDescriptor(0, Identity);
         std::array<Vec, 16> in{}, out{};
         in[0] = { 2, 3, 4, 5 };
         in[1] = { 3, 2, 1, 4 };
         const Vec inverseExpected[] = { { 20, 20, 20, 20 }, { 1, 6, 4, 4 }, { 0, 1, 1, 1 }, { 1, 0, 0, 0 } };
         for (unsigned op = 0x18; op <= 0x1b; ++op)
         {
-            s.code[0] = (op << 26) | (1 << 7);
-            s.code[1] = 0x22u << 26;
-            Expect(s.Run(in, out, 0) && out[0] == inverseExpected[op - 0x18], "inverted arithmetic expected values");
+            s.SetCode(0, (op << 26) | (1 << 7));
+            s.SetCode(1, 0x22u << 26);
+            Expect(
+                s.Run(&in, &out, 1, 0) && out[0] == inverseExpected[op - 0x18], "inverted arithmetic expected values");
         }
         for (unsigned op : { 0x25u, 0x26u })
             for (unsigned enabled = 0; enabled < 2; ++enabled)
             {
                 s.booleans = uint16_t(enabled);
-                s.code[0] = (op << 26) | (4 << 10) | 1 | (op == 0x25 ? ((enabled ? 0u : 1u) << 25) | (2 << 22) : 0);
-                s.code[1] = 0x22u << 26;
-                s.code[4] = 0x13u << 26;
-                Expect(s.Run(in, out, 0) && out[0] == (enabled ? in[0] : Vec{}), "CALLC CALLU both branches");
+                s.SetCode(0, (op << 26) | (4 << 10) | 1 | (op == 0x25 ? ((enabled ? 0u : 1u) << 25) | (2 << 22) : 0));
+                s.SetCode(1, 0x22u << 26);
+                s.SetCode(4, 0x13u << 26);
+                Expect(s.Run(&in, &out, 1, 0) && out[0] == (enabled ? in[0] : Vec{}), "CALLC CALLU both branches");
             }
         for (unsigned op : { 0x20u, 0x23u })
         {
             s.integers[0] = { 10, 0, 1, 0 };
-            s.code[0] = (0x29u << 26) | (3 << 10);
-            s.code[1] = (op << 26) | (2 << 22);
-            s.code[2] = 0x13u << 26;
-            s.code[3] = 0x21u << 26;
-            s.code[4] = 0x22u << 26;
-            Expect(s.Run(in, out, 0) && out[0] == Vec{}, "BREAK BREAKC leave loop");
+            s.SetCode(0, (0x29u << 26) | (3 << 10));
+            s.SetCode(1, (op << 26) | (2 << 22));
+            s.SetCode(2, 0x13u << 26);
+            s.SetCode(3, 0x21u << 26);
+            s.SetCode(4, 0x22u << 26);
+            Expect(s.Run(&in, &out, 1, 0) && out[0] == Vec{}, "BREAK BREAKC leave loop");
         }
         for (unsigned enabled = 0; enabled < 2; ++enabled)
         {
-            s.code[0] = (0x28u << 26) | (3 << 10) | 1 | (enabled ? 0u : 1u) << 25 | (2 << 22);
-            s.code[1] = 0x13u << 26;
-            s.code[2] = 0x21u << 26;
-            s.code[3] = (0x13u << 26) | (1 << 12);
-            s.code[4] = 0x22u << 26;
-            Expect(s.Run(in, out, 0) && out[0] == (enabled ? in[0] : in[1]), "IFC both branches");
+            s.SetCode(0, (0x28u << 26) | (3 << 10) | 1 | (enabled ? 0u : 1u) << 25 | (2 << 22));
+            s.SetCode(1, 0x13u << 26);
+            s.SetCode(2, 0x21u << 26);
+            s.SetCode(3, (0x13u << 26) | (1 << 12));
+            s.SetCode(4, 0x22u << 26);
+            Expect(s.Run(&in, &out, 1, 0) && out[0] == (enabled ? in[0] : in[1]), "IFC both branches");
         }
-        s.descriptors[0] = 8 | (0xff << 5) | (1 << 4);
-        s.code[0] = 0x13u << 26;
-        s.code[1] = 0x22u << 26;
-        Expect(s.Run(in, out, 0) && out[0] == Vec{ -5, 0, 0, 0 }, "swizzle negate destination mask");
-        s.descriptors[0] = Identity;
-        s.code[0] = (8u << 26) | (1 << 7);
+        s.SetDescriptor(0, 8 | (0xff << 5) | (1 << 4));
+        s.SetCode(0, 0x13u << 26);
+        s.SetCode(1, 0x22u << 26);
+        Expect(s.Run(&in, &out, 1, 0) && out[0] == Vec{ -5, 0, 0, 0 }, "swizzle negate destination mask");
+        s.SetDescriptor(0, Identity);
+        s.SetCode(0, (8u << 26) | (1 << 7));
         in[0].fill(0);
         in[1].fill(INFINITY);
-        Expect(s.Run(in, out, 0) && out[0] == Vec{}, "zero times infinity");
+        Expect(s.Run(&in, &out, 1, 0) && out[0] == Vec{}, "zero times infinity");
     }
     void Combiners()
     {
@@ -984,11 +1018,25 @@ namespace
     }
 }
 
+void LightTables()
+{
+    const auto next = [](uint32_t written) {
+        const uint32_t entry = ctr::pica::LightEntry(written);
+        return int32_t(entry & 4095) + (int32_t(entry << 7) >> 19);
+    };
+    Expect(next(1000 | 8 << 12) == 1016, "a light table that rises");
+    Expect(next(1638 | 0x898u << 12) == 1334, "a light table that falls: a sign, then the size");
+    Expect(next(4095 | 0xfffu << 12) == 1, "the longest fall");
+}
+
 int main()
 {
+    LightTables();
     Commands();
     Formats();
     Shaders();
+    PassingStages();
+    PlainStages();
     Transfers();
     Drawing();
     Inputs();

@@ -13,5 +13,5 @@ Index of the whole tree: [../README.md](../README.md). How the code is split bet
 | [android_guest/](android_guest/README.md) | Android, for Battlegrounds and Lost Islands: the system under their translated ARM library |
 | [wii/](wii/README.md) | The Wii, for SuperChargers Racing: the disc from an RVZ image, so far |
 | [wiiu/](wiiu/README.md) | The Wii U, for SuperChargers: the console's libraries answered by the host |
-| [3ds/](3ds/README.md) | The Nintendo 3DS, for its five games: the decrypted files, so far |
+| [3ds/](3ds/README.md) | The Nintendo 3DS, for its five games: the files, the kernel and its services, the GPU, the two screens |
 | [host/](host/README.md) | What the host adds: portal, figures, the shared collection, the Toy Box, the disc's pictures, the runtime's `--launcher` window |

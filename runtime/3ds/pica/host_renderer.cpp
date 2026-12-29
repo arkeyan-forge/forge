@@ -116,6 +116,40 @@ namespace ctr::pica
             using Mode = plume::RenderTextureAddressMode;
             return mode == 0 ? Mode::CLAMP : mode == 1 ? Mode::BORDER : mode == 2 ? Mode::WRAP : Mode::MIRROR;
         }
+
+        // Whether a draw paints the whole buffer black: the end of a fade, which a game leaves up while a movie plays
+        // on the other screen. Only the way the games draw it: an opaque picture times black, over everything.
+        bool Curtain(const Registers& r, const gpu::BlendState& blend, unsigned height,
+            std::span<const Vertex> vertices, std::span<const uint16_t> triangles)
+        {
+            const unsigned stage = StageRegister(0), format = r[TextureFormatRegister(0)] & 15;
+            const bool opaque = format == 1 || format == 3 || format == 12;
+            if (triangles.size() != 6 || (blend.writeMask & 7) != 7 || (r[0xe0] & 7) == 5 || !opaque ||
+                (r[stage] & 0xff) != 0x03 || (r[stage + 1] & 0xff) != 0 || (r[stage + 2] & 15) != 1 ||
+                (blend.enabled && (blend.srcColor != Blend::SRC_ALPHA || blend.dstColor != Blend::INV_SRC_ALPHA)) ||
+                (r[0x68] & 0x3ff03ff) != 0 || Float24(r[0x43]) * 2 != float(height))
+                return false;
+            for (unsigned later = 1; later < 6; ++later)
+                if (!StagePasses(r, later))
+                    return false;
+            float low[2] = { INFINITY, INFINITY }, high[2] = { -INFINITY, -INFINITY };
+            for (const uint16_t corner : triangles)
+            {
+                const Vertex& vertex = vertices[corner];
+                // What rounds to black and opaque: the games' fades stop just short of them.
+                constexpr float Step = 0.5f / 255;
+                if (std::max({ vertex.colour[0], vertex.colour[1], vertex.colour[2] }) > Step ||
+                    vertex.colour[3] < 1 - Step || vertex.position[3] <= 0)
+                    return false;
+                for (unsigned axis = 0; axis < 2; ++axis)
+                {
+                    const float at = vertex.position[axis] / vertex.position[3];
+                    low[axis] = std::min(low[axis], at);
+                    high[axis] = std::max(high[axis], at);
+                }
+            }
+            return std::max(low[0], low[1]) <= -0.995f && std::min(high[0], high[1]) >= 0.995f;
+        }
     }
 
     HostRenderer::HostRenderer(Memory memory) : m_memory(std::move(memory)) {}
@@ -282,6 +316,7 @@ namespace ctr::pica
                 int32_t(std::lround(Row(surface, float(surface.height))))),
             .nearest = true });
         gpu::DestroyTexture(image);
+        surface.blank = false;
     }
 
     // The rows a fill gave one value, read from the first of them.
@@ -304,6 +339,7 @@ namespace ctr::pica
             return;
         }
         const Colour colour = DecodeColour(bytes, surface.format);
+        surface.blank = (whole || surface.blank) && (colour[0] | colour[1] | colour[2]) == 0;
         const float rgba[4] = { float(colour[0]) / 255, float(colour[1]) / 255, float(colour[2]) / 255,
             float(colour[3]) / 255 };
         gpu::ClearColor(surface.texture, rgba, whole ? nullptr : &area);
@@ -382,6 +418,7 @@ namespace ctr::pica
             .across = { float(width) / float(from->width), 0 },
             .down = { 0, t.flip ? top - bottom : bottom - top },
             .opaque = !HasAlpha(t.outputFormat) });
+        to->blank = from->blank;
         to->memory = Hash(to->start, to->end);
         return true;
     }
@@ -395,6 +432,8 @@ namespace ctr::pica
             {
                 if (!Current(*surface))
                     return false;
+                if (surface->blank)
+                    return true;
                 // The LCD scans the columns, from the bottom left corner.
                 gpu::PicaCopy({ .source = surface->texture,
                     .target = target,
@@ -523,11 +562,21 @@ namespace ctr::pica
             DecodeTexture(bytes, w, h, format, m_texels.data());
             if (level == 0)
             {
-                auto* rgba = reinterpret_cast<uint8_t*>(m_texels.data());
-                if (cached.glyphs != 0 && wii::glyphs::Redraw(wii::glyphs::Hash(bytes, size), w, h, rgba))
-                    levels = 1; // the smaller ones hold the game's own pictures
-                else if (texpack::Active())
+                if (cached.glyphs != 0)
                 {
+                    constexpr uint32_t Larger = wii::glyphs::Larger;
+                    const std::vector<uint32_t> redrawn = wii::glyphs::RedrawLarger(wii::glyphs::Hash(bytes, size), w,
+                        h, { reinterpret_cast<const uint32_t*>(m_texels.data()), m_texels.size() });
+                    if (!redrawn.empty())
+                    {
+                        make({ .width = w * Larger, .height = h * Larger, .format = gpu::Format::R8G8B8A8_UNORM });
+                        gpu::UploadTexture(cached.texture, redrawn.data(), w * Larger * 4, 0);
+                        return;
+                    }
+                }
+                if (texpack::Active())
+                {
+                    auto* rgba = reinterpret_cast<uint8_t*>(m_texels.data());
                     const uint64_t name = texpack::ContentHash(PackFormat | format, w, h, rgba, m_texels.size() * 4);
                     if (texpack::ShouldDump(name))
                         texpack::Dump(name, dds::Format::RGBA8, w, h, { rgba, rgba + m_texels.size() * 4 });
@@ -575,7 +624,8 @@ namespace ctr::pica
             {
                 const float y = vertices[triangles[i + k]].position[1], reach = std::abs(y / w);
                 if (reach >= Edge && (across || reach <= Past))
-                    m_edges[triangles[i + k]].position[1] = y * m_widen;
+                    // All the way: what lay within half a console pixel of the edge would show as a line here.
+                    m_edges[triangles[i + k]].position[1] = std::copysign(std::max(std::abs(y), w), y) * m_widen;
             }
         }
         return m_edges;
@@ -655,6 +705,8 @@ namespace ctr::pica
             Warn(4, "a draw without its own colour and depth buffers skipped");
             return;
         }
+        if (draw.blend.writeMask != 0)
+            colour->blank = Curtain(r, draw.blend, height, vertices, triangles);
         draw.colour = colour->texture;
         draw.depth = depth->texture;
         const float scale = float(colour->scale), length = float(HostLength(*colour));
@@ -694,10 +746,20 @@ namespace ctr::pica
         c.position[1] = mapped ? Float24(r[0x4e]) : 0;
         c.position[2] = full ? 1 / m_widen : 1;
         draw.wBuffer = (r[0x6d] & 1) == 0;
-        unsigned stages = 1;
+        // The stages that pass go, but for those between two when one reads the buffer, which counts them.
+        bool buffered = false;
+        for (unsigned stage = 1; stage < 6; ++stage)
+            for (unsigned i = 0; i < 6; ++i)
+                buffered |= ((r[StageRegister(stage)] >> ((i < 3 ? 0 : 16) + (i % 3) * 4)) & 15) == 13;
+        unsigned stages = 0, last = 0;
         for (unsigned stage = 0; stage < 6; ++stage)
         {
-            const unsigned at = StageRegister(stage);
+            const bool passes = StagePasses(r, stage);
+            if (passes && !buffered)
+                continue;
+            const unsigned at = StageRegister(stage), place = stages++;
+            if (!passes)
+                last = stages;
             uint32_t sources = r[at];
             if (stage == 0) // no stage before it: the third source stands for the previous one, black for the buffer
                 for (const unsigned group : { 0u, 16u })
@@ -709,14 +771,13 @@ namespace ctr::pica
                             sources = (sources & ~(15u << (group + i * 4))) | (id == 15 ? instead : 12u)
                                                                                   << (group + i * 4);
                 }
-            c.stages[stage][0] = sources;
-            c.stages[stage][1] = r[at + 1];
-            c.stages[stage][2] = r[at + 2];
-            c.stages[stage][3] = r[at + 4];
-            c.constants[stage] = r[at + 3];
-            if (!StagePasses(r, stage))
-                stages = stage + 1;
+            c.stages[place][0] = sources;
+            c.stages[place][1] = r[at + 1];
+            c.stages[place][2] = r[at + 2];
+            c.stages[place][3] = r[at + 4];
+            c.constants[place] = r[at + 3];
         }
+        stages = last;
         c.constants[6] = r[0xfd];
         c.mode[0] = stages;
         c.mode[1] = r[0x104];
@@ -763,13 +824,25 @@ namespace ctr::pica
             draw.tables = reinterpret_cast<const gpu::PicaTables*>(tables.entries.data());
             draw.tablesVersion = tables.version;
         }
+        if (stages == 1 && (c.mode[0] & (gpu::PicaFog | gpu::PicaLit)) == 0)
+            if (const auto plain = Plain(c.stages[0][0], c.stages[0][1], c.stages[0][2]))
+            {
+                draw.plain = true;
+                c.stages[5][0] = plain->operands;
+                c.stages[5][1] = plain->unit;
+            }
         if ((r[0x83] >> 28 & 7) == 3)
             c.mode[0] |= gpu::PicaProject;
         if ((r[0x80] & (1 << 13)) != 0)
             c.mode[0] |= gpu::PicaUnit2Shares;
         for (unsigned unit = 0; unit < 3; ++unit)
-            if ((used & (1u << unit)) != 0 && (r[0x80] & (1u << unit)) != 0)
-                draw.textures[unit] = Texture(r, unit, *colour, draw.samplers[unit], c.textureScale[unit]);
+        {
+            if ((used & (1u << unit)) == 0 || (r[0x80] & (1u << unit)) == 0)
+                continue;
+            draw.textures[unit] = Texture(r, unit, *colour, draw.samplers[unit], c.textureScale[unit]);
+            if (draw.textures[unit] != nullptr)
+                c.mode[0] |= gpu::PicaTextures << unit;
+        }
 
         draw.vertices = { reinterpret_cast<const gpu::PicaVertex*>(vertices.data()), vertices.size() };
         draw.indices = triangles;

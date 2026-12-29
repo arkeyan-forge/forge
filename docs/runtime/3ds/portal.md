@@ -1,6 +1,6 @@
 # The 3DS portal: the wireless Portal of Power on `ir:USER`
 
-> **Purpose:** how does a 3DS game talk to its portal, and how does the host answer with its own? · **Status:** current (2026-12-24) · **Tags:** none
+> **Purpose:** how does a 3DS game talk to its portal, and how does the host answer with its own? · **Status:** current (2026-12-29) · **Tags:** none
 
 Code: [`3ds/ir.cpp`](../../../runtime/3ds/ir.cpp). Test: `ArkeyanCtrKernelTest` ("ir:USER"). The host's portal, the
 same as the other games': [portal.md](../host/portal.md).
@@ -16,8 +16,7 @@ receives is a report alone, its letter first. Two differences from the wired por
 - `Z` reports the link between the dongle and the portal.
 
 ## On the host
-`ArkeyanCtrRuntime` starts the host's portal at launch (`localportal::Start`: a real one, else the emulated one with
-the figures of `ARKEYAN_PORTAL_PLACE` and the collection, as `ARKEYAN_PORTAL` says). `ir:USER` connects at once when
+The host's portal starts at launch, as in the other games (a real one, else the Toy Box's). `ir:USER` connects at once when
 there is one.
 
 | The program | The host |
@@ -27,10 +26,11 @@ there is one.
 | the dongle's version query | answered at once: version 1.27, the oldest the games take without a warning |
 | `InitializeIrNopShared` | the reports go to the program's shared memory instead (Giants): its status byte at `0x08`; at `0x10` the first packet, the next one and the count; at `0x20` a table of (offset in the ring, size), one entry per packet; then the ring, which holds each packet as `0xA5`, the network id, the size (one byte, or two with `0x40` set), the report and a CRC-8 |
 | `ReleaseReceivedData` | that many packets freed from the start, the waiting reports written in their place |
-| `ReceiveIrNop`, `ReceiveIrNopLarge` | the oldest report waiting (at most 32 wait), the count left; of the status reports only the newest waits: the host's portal sends one at every poll, the program reads one packet a frame, and its requests time out when their answers queue behind |
+| `ReceiveIrNop`, `ReceiveIrNopLarge` | the oldest report waiting (at most 32 wait), the count left; of the status reports only the newest waits: the host's portal sends one at every poll, the program reads one packet a frame, and its requests time out when their answers queue behind; in shared memory one goes in only when the program has read every packet, which Trap Team does every few frames |
 | the receive, send and status events | signalled when a report comes, a frame goes, the status changes |
 
-The portal is read at each vertical blank and after each send. `ARKEYAN_3DS_TRACE=1` logs every frame both ways
+The portal is read at each vertical blank and after each send. A game talks to its portal only while it wants a
+figure: a link in use over an empty portal is the request that opens the Toy Box (`ctr::ReadPortalPrompt`). `ARKEYAN_3DS_TRACE=1` logs every frame both ways
 (`ir: out`, `ir: in`).
 
 ## Measures
