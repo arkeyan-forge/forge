@@ -46,7 +46,7 @@ namespace ctr::pica
             uint32_t start = 0, end = 0;
             unsigned width = 0, height = 0, format = 0;
             bool depth = false, linear = false, wide = false;
-            bool blank = false; // black all over
+            unsigned blankFrom = 0, blankTo = 0; // the rows that are black all over
             unsigned scale = 1;
             gpu::Texture* texture = nullptr;
             uint64_t memory =
