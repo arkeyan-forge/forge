@@ -73,6 +73,8 @@ next save; the other games: forge #611).
 | Trap Team | | | | | yes | |
 | SuperChargers | yes | yes | | yes | yes | yes |
 | Imaginators | yes | yes | | yes | yes | yes |
+| SuperChargers (Wii U) | yes | yes | | yes | | |
+| Spyro's Adventure (Wii U) | yes | yes | | yes | yes | yes |
 
 A cheat a game does not offer is ignored, with a line in the log (`<game> has no cheat <name> yet`). Giants and Trap Team
 keep gold, health and gates in the disc's scripts, which no hook reaches yet; their XP and gold gains are the scripts'
@@ -147,6 +149,12 @@ SuperChargers' gearbits in the rift tunnel are not the gold stat and are not mul
   `portal data.requirements.defeated`, filled by `Portal - Add/Remove Must Keep or Remove`; Trap Team
   `portal tag interface.defeated`), which the cheats do not touch yet.
 - Arkeyan Launcher: the Extras tab's switches and the XP and gold row (x1, x2, x5, x10), the lobby's settings (protocol 5), `ARKEYAN_CHEATS` for an online game.
+- Spyro's Adventure (Wii U), `games/ssa_wiiu/cheats.cpp`: the disc's scripts keep it all, and call their macros by name
+  (`macros.cpp`). The hook changes a macro's argument before it runs: `Game - Award Money` (a gain multiplied, or the
+  cap with Infinite gold and a purchase at 0), `Game - Award Experience`, `Combat - Hurt Creature` (no damage to a
+  Skylander). Gates: the element check of `Elemetal_Gate_Template.ai` goes on into its block.
+  Revive: the figure's entry in the portal script's `defeated` and `need remove` lists, and in the one that remembers its
+  health (`tag stored data`), is emptied once it is off the portal.
 
 ## Tests
 

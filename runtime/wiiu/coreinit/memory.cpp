@@ -178,5 +178,9 @@ namespace wiiu
     {
         Return(ctx, AllocExpanded(g_mem2, ctx.r3.u32, ctx.r4.s32, "MEMAllocFromDefaultHeapEx"));
     }
+    WIIU_EXPORT(MEMAllocFromDefaultHeap)
+    {
+        Return(ctx, AllocExpanded(g_mem2, ctx.r3.u32, 4, "MEMAllocFromDefaultHeap"));
+    }
     WIIU_EXPORT(MEMFreeToDefaultHeap) { FreeExpanded(g_mem2, ctx.r3.u32, "MEMFreeToDefaultHeap"); }
 }

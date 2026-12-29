@@ -1,5 +1,6 @@
 # The Wii U host (docs/runtime/wiiu/): one library a folder, each with its own list of sources and tests.
-set(ARKEYAN_WIIU_PPC_DIR "" CACHE PATH "XenonRecomp output of a Wii U game (private/superchargers_wiiu/ppc): builds ArkeyanWiiuRuntime")
+set(ARKEYAN_WIIU_PPC_DIR "" CACHE PATH "XenonRecomp output of a Wii U game (private/<game>/ppc): builds ArkeyanWiiuRuntime")
+set(ARKEYAN_WIIU_GAME superchargers_wiiu CACHE STRING "Which one, its folder in games/: superchargers_wiiu or ssa_wiiu")
 
 add_library(ArkeyanWiiuGuest INTERFACE)
 target_include_directories(ArkeyanWiiuGuest INTERFACE ${CMAKE_SOURCE_DIR}/runtime)
@@ -26,7 +27,6 @@ endforeach()
 # The program of a Wii U game, from its translation (ArkeyanRpxLink's and XenonRecomp's output): the only target that needs
 # the game. The host's libraries above do not depend on it: its ppc_config.h is the same for every executable.
 if(ARKEYAN_WIIU_PPC_DIR)
-    set(ARKEYAN_WIIU_GAME superchargers_wiiu)
     set(ARKEYAN_WIIU_GAME_DIR ${CMAKE_SOURCE_DIR}/games/${ARKEYAN_WIIU_GAME})
     # The pipeline lists are kept in this game's data folder, not in ARKEYAN_GAME's.
     get_target_property(wiiu_inputs ArkeyanGameInputs COMPILE_DEFINITIONS)
@@ -41,7 +41,8 @@ if(ARKEYAN_WIIU_PPC_DIR)
     target_compile_options(ArkeyanWiiuRecompLib PRIVATE -fno-strict-aliasing -Wno-unused-label -Wno-unused-variable
         -include ${CMAKE_CURRENT_SOURCE_DIR}/loader/translated.h)
 
-    file(GLOB ARKEYAN_WIIU_GAME_SOURCES CONFIGURE_DEPENDS ${ARKEYAN_WIIU_GAME_DIR}/*.cpp)
+    file(GLOB ARKEYAN_WIIU_GAME_SOURCES CONFIGURE_DEPENDS ${ARKEYAN_WIIU_GAME_DIR}/*.cpp
+        ${CMAKE_SOURCE_DIR}/engines/alchemy/wiiu/*.cpp)
     list(FILTER ARKEYAN_WIIU_GAME_SOURCES EXCLUDE REGEX "_test\\.cpp$")
     add_executable(ArkeyanWiiuRuntime main.cpp loader/glue.cpp ${ARKEYAN_WIIU_GAME_SOURCES}
         ${CMAKE_SOURCE_DIR}/runtime/memory.cpp ${CMAKE_SOURCE_DIR}/runtime/write_watch.cpp

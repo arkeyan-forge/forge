@@ -1,19 +1,14 @@
 // The Wii U edition's adapter (runtime/game.h): the portal prompt and the menus, read from the engine's own objects; the
 // actions' names on this edition's buttons. What asks an Xbox 360 picture or shader of the adapter stays empty.
 #include "game.h"
-#include "engine.h"
+#include "alchemy/wiiu/engine.h"
 #include "host/cheats.h"
-#include "host/collection/presence.h"
 #include "host/portal.h"
-#include "host/toybox.h"
 #include "memory.h"
 #include "wiiu/gx2/gx2.h"
 #include "../superchargers/superchargers_portal_prompt.h"
-#include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cstdio>
-#include <mutex>
 
 namespace
 {
@@ -36,12 +31,12 @@ namespace
     {
         if (g_memory.base == nullptr)
             return {};
-        const uint32_t instance = superchargers::Global("_Instance__12CMagicMoment");
+        const uint32_t instance = alchemy::Global("_Instance__12CMagicMoment");
         if (instance == 0)
             return {};
-        static const uint32_t state = superchargers::FieldOffset("k_magicMomentState__Q2_12CMagicMoment10MetaFields"),
-                              reason = superchargers::FieldOffset("k_reason__Q2_12CMagicMoment10MetaFields"),
-                              player = superchargers::FieldOffset("k_currentPlayerId__Q2_12CMagicMoment10MetaFields");
+        static const uint32_t state = alchemy::FieldOffset("k_magicMomentState__Q2_12CMagicMoment10MetaFields"),
+                              reason = alchemy::FieldOffset("k_reason__Q2_12CMagicMoment10MetaFields"),
+                              player = alchemy::FieldOffset("k_currentPlayerId__Q2_12CMagicMoment10MetaFields");
         if (state == 0 || reason == 0 || player == 0)
             return {};
         return { g_memory.Read<uint32_t>(instance + state), g_memory.Read<uint32_t>(instance + reason),
@@ -75,11 +70,11 @@ namespace
     // CGuiManager: the pause menu, the options, the shops (one flag a screen; a third context has the loading's).
     bool MenuOpen()
     {
-        const uint32_t manager = g_memory.base != nullptr ? superchargers::Global("_Instance__11CGuiManager") : 0;
+        const uint32_t manager = g_memory.base != nullptr ? alchemy::Global("_Instance__11CGuiManager") : 0;
         if (manager == 0)
             return false;
-        static const uint32_t active = superchargers::FieldOffset("k_activeContext__Q2_11CGuiManager10MetaFields"),
-                              opened = superchargers::FieldOffset("k_menuOpened__Q2_11CGuiManager10MetaFields");
+        static const uint32_t active = alchemy::FieldOffset("k_activeContext__Q2_11CGuiManager10MetaFields"),
+                              opened = alchemy::FieldOffset("k_menuOpened__Q2_11CGuiManager10MetaFields");
         if (active == 0 || opened == 0)
             return false;
         const auto context = g_memory.Read<uint32_t>(manager + active);
@@ -121,34 +116,8 @@ namespace
         .MenuOpen = MenuOpen,
         .cheats = cheats::Gold | cheats::Invincible | cheats::Gates,
         .playOnline = false };
-
-    std::mutex g_levelMutex;
-    std::string g_level;
-    std::atomic<bool> g_inMenuLevel{ true }; // no level yet: the logos and the title
 }
 
 const game::Adapter& game::Current() { return g_adapter; }
 uint32_t game::Accent() { return 0xF07008; }
 bool game::FigureArriving() { return SuperChargersArriving(ReadMagicMoment().state); }
-bool game::InMenuLevel() { return g_inMenuLevel; }
-bool game::InMenu() { return g_inMenuLevel || MenuOpen(); }
-
-void game::LevelStarted(std::string_view name)
-{
-    std::lock_guard lock(g_levelMutex);
-    if (g_level == name)
-        return;
-    g_level = name;
-    g_inMenuLevel = std::ranges::find(MenuLevels, name) != std::end(MenuLevels);
-    presence::LevelStarted(name, g_inMenuLevel);
-    fprintf(stderr, "[level] %.*s starts\n", int(name.size()), name.data());
-    ToyboxLevelStarted();
-}
-
-void game::CopyCurrentLevel(char* text, size_t capacity)
-{
-    if (capacity == 0)
-        return;
-    std::lock_guard lock(g_levelMutex);
-    text[g_level.copy(text, capacity - 1)] = 0;
-}

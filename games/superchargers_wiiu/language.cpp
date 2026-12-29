@@ -1,7 +1,7 @@
 // The languages: the text's ([superchargers_wiiu] language) and the voices' (voice_language). The game has one for
 // both, igGetLanguage, from the console's setting; a European console's asks it on a screen of its own at every start.
 #include "language.h"
-#include "engine.h"
+#include "alchemy/wiiu/engine.h"
 #include "game.h"
 #include "wiiu/guest.h"
 #include <cstdio>
@@ -49,7 +49,7 @@ namespace
 // The F3 menu's language.
 std::string_view TextLanguage()
 {
-    const std::string& code = superchargers::Settings().language;
+    const std::string& code = alchemy::Settings().language;
     return code.empty() || code == "game" ? std::string_view("en") : std::string_view(code);
 }
 
@@ -63,8 +63,8 @@ WIIU_HOOK(shouldUseLanguageSelect__7CClientCFv)
 WIIU_ORIGINAL(igGetLanguage__4CoreFv);
 WIIU_HOOK(igGetLanguage__4CoreFv)
 {
-    static const uint32_t text = Chosen(superchargers::Settings().language, "text");
-    static const uint32_t voices = Chosen(superchargers::Settings().voiceLanguage, "voices");
+    static const uint32_t text = Chosen(alchemy::Settings().language, "text");
+    static const uint32_t voices = Chosen(alchemy::Settings().voiceLanguage, "voices");
     WIIU_CALL_ORIGINAL(igGetLanguage__4CoreFv);
     if (const uint32_t language = t_voices && voices != 0 ? voices : text; language != 0)
         wiiu::Return(ctx, language);

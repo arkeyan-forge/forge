@@ -104,6 +104,10 @@ int main()
         Check("a cube map's direction", draw.Pixel(cube::shaderMain, &cube::Interpolators::i1, direction),
             { direction.x / 4, direction.y / 4, direction.z / 4, 3 });
 
+    // An offset counts texels. A gather's first two channels are the coordinates here (latte_metal.h).
+    Check("fetches some texels away",
+        draw.Pixel(offsets::shaderMain, &offsets::Interpolators::i2, { 0.5f, 0.25f, 0, 0 }), { 0.4f, 0.45f, 0.5f, 0 });
+
     // The alpha test (0.125 here): >= unless a function is given.
     g_specConstants = latte::AlphaTestConstant;
     draw.Set(272, 0.125f);

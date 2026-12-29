@@ -141,5 +141,11 @@ The tours below are per game; a game the coverage harness runs can instead keep 
 - The baseline is `games/superchargers_wiiu/pipelines/baseline.zst`: **1121 pipelines** (2026-12-25), from short runs in the menus, the
   tunnel, `intro1`, `academy`, `nat1`, `nat2`, `sky1`, `dark1` and `mag1`, with Fiesta and the Crypt Crusher only: the other zones, the races
   and the other figures are still to tour. The scale is part of a key (the shadows' slope bias): most runs were at scale 2.
-- Its program is configured with another `ARKEYAN_GAME`, so `ARKEYAN_PIPELINE_BASELINE=<file>` names the list (`tools/make_kit.sh` gives it).
+- A Wii U game's program is configured with another `ARKEYAN_GAME`, so `ARKEYAN_PIPELINE_BASELINE=<file>` names the list (`tools/make_kit.sh` gives it).
 - The loading wait is in `games/superchargers_wiiu/zone.cpp` (`LoadMap`).
+
+## Spyro's Adventure, Wii U edition [Alchemy]
+- The baseline is `games/ssa_wiiu/pipelines/baseline.zst`: **2168 pipelines** (2026-12-28), from a run in each level of the disc (`ARKEYAN_LEVEL`, 42 to 62 s, scale 2):
+  the story, the hub's stages, the heroic challenges, the arenas and the two mini-games, with another figure in each, so all of the first game's figures.
+- Draw-time builds in a level, empty list -> baseline: `Level_001_Castle` 162 -> **1**, `Level_Hub_stage3` 85 -> 0, `Challenge_Level_010` 113 -> 0. The list is ready
+  0.1 s after the start (D3D12).

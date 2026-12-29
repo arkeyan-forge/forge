@@ -61,6 +61,11 @@ namespace metalcpu
             return *this;
         }
     };
+    struct int2
+    {
+        int x = 0, y = 0;
+        int2(int a, int b) : x(a), y(b) {}
+    };
     struct int4
     {
         int x = 0, y = 0, z = 0, w = 0;
@@ -114,6 +119,8 @@ namespace metalcpu
         float number = 0.0f;
         float4 sample(Sampler, float2 at, bias by) const { return { at.x, at.y, number, by.value }; }
         float4 sample(Sampler, float2 at, level of) const { return { at.x, at.y, number, of.value }; }
+        // As if the texture were 10 texels wide and high.
+        float4 sample(Sampler s, float2 at, level of, int2 by) const { return sample(s, Moved(at, by), of); }
         float4 sample(Sampler, float3 at, bias by) const { return { at.x, at.y, at.z, by.value }; }
         float4 sample(Sampler, float3 at, level of) const { return { at.x, at.y, at.z, of.value }; }
         struct Gathered
@@ -121,6 +128,8 @@ namespace metalcpu
             float4 zxyw;
         };
         Gathered gather(Sampler, float2 at) const { return { { number, at.x, at.y, 1.0f } }; }
+        Gathered gather(Sampler s, float2 at, int2 by) const { return gather(s, Moved(at, by)); }
+        static float2 Moved(float2 at, int2 by) { return at + float2(float(by.x) / 10, float(by.y) / 10); }
     };
     struct Texture2DDescriptorHeap
     {

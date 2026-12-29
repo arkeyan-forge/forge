@@ -159,16 +159,10 @@ namespace
         return entry;
     }
 
-    latte::Translation Translate(const latte::FoundShader& shader)
-    {
-        return latte::Translate(
-            shader.stage, latte::Decode(shader.program.data(), uint32_t(shader.program.size())), shader.registers);
-    }
-
     void Recompile(Shader& shader, const std::string& common, const Cache& cache)
     {
         const bool pixel = shader.from.stage == latte::Stage::Pixel;
-        const latte::Translation translation = Translate(shader.from);
+        const latte::Translation translation = latte::Translate(shader.from);
         if (!translation.error.empty())
         {
             shader.error = translation.error;
@@ -296,36 +290,30 @@ namespace
         AirCompiler::commonHeader = common;
 #endif
 
-        std::map<uint64_t, Shader> shaders; // by the program's hash: what the runtime looks for (gpu::FindXenosShader)
+        std::map<uint64_t, latte::FoundShader> all;
         bool complete = true;
         for (int i = 1; i < argc - 4; i++)
         {
             std::vector<latte::FoundShader> found;
             std::vector<std::string> errors;
             latte::FindShaders(argv[i], found, errors);
-            size_t added = 0;
+            const size_t before = all.size();
             for (latte::FoundShader& shader : found)
-            {
-                const auto [entry, fresh] =
-                    shaders.try_emplace(XXH3_64bits(shader.program.data(), shader.program.size()));
-                if (fresh)
-                    entry->second.from = std::move(shader), added++;
-                else if (entry->second.from.registers != shader.registers &&
-                         Translate(entry->second.from).text != Translate(shader).text)
-                    // shortcut: the first use wins, a hash that covers the registers if a game ever draws with both.
-                    fmt::println("{}: the program of {}, linked differently: not translated", shader.name,
-                        entry->second.from.name);
-            }
-            fmt::println("{}: {} shaders, {} new", fs::path(argv[i]).filename().string(), found.size(), added);
+                latte::AddShader(all, std::move(shader));
+            fmt::println(
+                "{}: {} shaders, {} new", fs::path(argv[i]).filename().string(), found.size(), all.size() - before);
             for (const std::string& error : errors)
                 fmt::println("Unread shader {}", error);
             complete &= errors.empty();
         }
-        if (shaders.empty())
+        if (all.empty())
         {
             fmt::println("No shader found");
             return 1;
         }
+        std::map<uint64_t, Shader> shaders;
+        for (auto& [key, shader] : all)
+            shaders[key].from = std::move(shader);
 
         const Cache cache(argv[argc - 2]);
         std::vector<Shader*> queue;

@@ -37,7 +37,10 @@ namespace wiiu::input
 
     bool OverlayOpen(); // the Toy Box or the F3 menu is open
 
-    // Where the GamePad's picture is in the window, in pixels (0 wide: not shown). A click or a finger there is a touch.
+    // True while one of the game's menus is on screen and answers to the touch screen (Adapter::menuPointer): the TV shows
+    // the picture to touch.
+    bool MenuTakesTouches();
+    // Where the picture to touch is in the window, in pixels (0 wide: none is shown). A click or a finger there is a touch.
     // Any thread.
     void SetDrcRect(float x, float y, float width, float height);
 }

@@ -302,7 +302,7 @@ namespace
         printf(")\n");
         for (int count : perGame)
             CHECK(count > 0);
-        CHECK(catalogue.Games().size() == 11);
+        CHECK(catalogue.Games().size() == 12);
 
         // The Wii U edition of SuperChargers: the same toys and pictures, and Nintendo's own four, which only it takes.
         const Game* wiiu = catalogue.FindGame("superchargers_wiiu");
@@ -312,6 +312,8 @@ namespace
         for (uint16_t type : { 3233, 3240, 3423, 3424 })
             CHECK(catalogue.Accepts("superchargers_wiiu", type) && !catalogue.Accepts("superchargers", type));
         CHECK(catalogue.Accepts("superchargers_wiiu", 3412) && !catalogue.Accepts("superchargers_wiiu", 601));
+        // Spyro's Adventure's: the same toys.
+        CHECK(catalogue.Accepted("ssa_wiiu") == catalogue.Accepted("ssa") && !catalogue.Accepts("ssa_wiiu", 100));
 
         // Battlegrounds knows the characters up to Swap Force's and one magic item, for one player's two Skylanders.
         for (uint16_t type : { 0, 28, 430, 115, 1015, 2015, 3015, 201 })
@@ -1064,6 +1066,13 @@ namespace
         CHECK(german.upgrades[0].name == "Verbesserung A" && german.upgrades[1].name == "Seulement B" &&
               german.groupNames[0] == "Améliorations de base");
         CHECK(Upgrades(*spyro, "giants", "nl").upgrades[1].name == "Alleen B");
+        // An edition whose own texts are not read shows the original's, once that game is installed.
+        CHECK(!Upgrades(*spyro, "ssa_wiiu", "en").fromDisc);
+        std::filesystem::path original = UpgradeFile("ssa");
+        std::filesystem::create_directories(original.parent_path());
+        SDL_SaveFile(datadir::Text(original).c_str(), made, strlen(made));
+        CHECK(Upgrades(*spyro, "ssa_wiiu", "en").upgrades[0].name == "Upgrade A");
+        std::filesystem::remove(original);
         // The figure's Wow Pow: the one of its year, none for a figure that is not a repose.
         UpgradeTable series2 = Upgrades(*spyro, "giants", "en", 0x1801),
                      series3 = Upgrades(*spyro, "giants", "en", 0x2805),
@@ -2631,7 +2640,7 @@ namespace
             for (const Figure& figure : List())
                 Delete(figure.path);
         };
-        CHECK(catalogue.Games().size() == 11);
+        CHECK(catalogue.Games().size() == 12);
         // Racing and the phone games play the other games' figures: the four with no pack of their own.
         CHECK(std::count_if(catalogue.Games().begin(), catalogue.Games().end(),
                   [](const Game& game) { return game.starter.empty(); }) == 4);

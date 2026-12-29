@@ -51,5 +51,6 @@ add_executable(ArkeyanLatteShadersTest latte_shaders_test.cpp latte_shaders.cpp
     ${CMAKE_SOURCE_DIR}/runtime/wiiu/latte/program.cpp ${CMAKE_SOURCE_DIR}/runtime/wiiu/latte/translate.cpp
     ${CMAKE_SOURCE_DIR}/runtime/wiiu/loader/rpx.cpp)
 target_include_directories(ArkeyanLatteShadersTest PRIVATE ${CMAKE_SOURCE_DIR}/runtime)
+target_include_directories(ArkeyanLatteShadersTest SYSTEM PRIVATE ${XENOS_ROOT}/thirdparty/xxHash)
 target_link_libraries(ArkeyanLatteShadersTest PRIVATE ArkeyanArtReader ArkeyanBuilderMiniz)
 arkeyan_add_tests(ArkeyanLatteShadersTest)

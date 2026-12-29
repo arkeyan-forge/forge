@@ -217,3 +217,10 @@ WIIU_EXPORT(HIDRead)
         std::this_thread::sleep_for(PollInterval);
     wiiu::Return(ctx, size != 0 ? size : Failed);
 }
+
+// (error, category*, code*): an error of ours is none of the console's.
+WIIU_EXPORT(HIDDecodeError)
+{
+    g_memory.Write<uint32_t>(wiiu::Arg(ctx, base, 1), 0);
+    g_memory.Write<uint32_t>(wiiu::Arg(ctx, base, 2), 0);
+}

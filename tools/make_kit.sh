@@ -40,7 +40,7 @@ jobs=${JOBS:-6}
 platforms=${*:-windows macos}
 cd "$root"
 
-games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers superchargers_wiiu imaginators racing battlegrounds lostislands cloudpatrol}
+games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers superchargers_wiiu ssa_wiiu imaginators racing battlegrounds lostislands cloudpatrol}
 # The code layout record (#72, docs/release/launcher/kits_without_disc.md, steps 3 and 4): off by default, the kit as
 # before. On: the runtimes' headers from public sources (headers=public), unless KIT_HEADERS_FROM_PRIVATE=1.
 case ${KIT_LAYOUT_RECORD:-0} in
@@ -184,7 +184,7 @@ build_runtime() { # <build dir> <game> <cmake args...>
     fi
     case $game in
         racing) console=ArkeyanWii ppc_option=ARKEYAN_WII_PPC_DIR stub=$rb/wii-stub runtime=$rb/wii-runtime bundle=$rb/wii-runtime ;;
-        superchargers_wiiu) console=ArkeyanWiiu ppc_option=ARKEYAN_WIIU_PPC_DIR stub=$rb/wiiu-stub runtime=$rb/wiiu-runtime bundle=$rb/wiiu-runtime/runtime/wiiu ;;
+        *_wiiu) console=ArkeyanWiiu ppc_option=ARKEYAN_WIIU_PPC_DIR stub=$rb/wiiu-stub runtime=$rb/wiiu-runtime bundle=$rb/wiiu-runtime/runtime/wiiu ;;
         *) console="" ;;
     esac
     if [ -n "$console" ]; then
@@ -202,7 +202,7 @@ build_runtime() { # <build dir> <game> <cmake args...>
         # shellcheck disable=SC2086
         cmake -S . -B "$runtime" -G Ninja $launchers -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG $maps" \
             -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG $maps" -DARKEYAN_KIT_BUILD=ON -DARKEYAN_GAME=ssa \
-            -DARKEYAN_PPC_DIR="$root/$stub" -D$ppc_option="$root/$stub" -DARKEYAN_LAYOUT_RECORD=OFF \
+            -DARKEYAN_PPC_DIR="$root/$stub" -D$ppc_option="$root/$stub" -DARKEYAN_WIIU_GAME="$game" -DARKEYAN_LAYOUT_RECORD=OFF \
             -DARKEYAN_PIPELINE_BASELINE="$root/games/$game/pipelines/baseline.zst" "$@" \
             > "$rb/runtime-cmake-$game.log" 2>&1 || { tail -20 "$rb/runtime-cmake-$game.log"; exit 1; }
         ninja -C "$runtime" -t commands ${console}Runtime | tail -1 | tr ' ' '\n' | grep -E '\.(obj|o|res|a)$' |

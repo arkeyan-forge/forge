@@ -6,6 +6,7 @@
 #include "host/art/alchemy_archive.h"
 #include "host/art/disc_languages.h"
 #include "host/art/game_art.h"
+#include "host/art/game_text.h"
 #include "host/art/ico.h"
 #include "host/art/lux_images.h"
 #include "host/art/pkz.h"
@@ -379,6 +380,42 @@ namespace
         return archive;
     }
 
+    // An entry of two chunks: the second starts at the multiple the archive's header gives (0x10), which is not the same in
+    // every v8 archive: 0x100 for Giants, 0x800 for Spyro's Adventure on the Wii U.
+    void TestChunkAlignment()
+    {
+        // 0x8000 times "A", raw LZMA as LzmaStream.
+        const uint8_t Chunk[] = { 0x00, 0x20, 0xEF, 0xFB, 0xBF, 0xFE, 0xA3, 0xB1, 0x5E, 0xE5, 0xF8, 0x3F, 0xB2, 0xAA,
+            0x26, 0x55, 0xF8, 0x68, 0x70, 0x41, 0x70, 0x15, 0x0F, 0x8D, 0xFD, 0x1E, 0x4C, 0x1B, 0x8A, 0x42, 0xB7, 0x19,
+            0xF4, 0x69, 0x18, 0x71, 0xAE, 0x66, 0x23, 0x8A, 0x8A, 0x4D, 0x2F, 0xA3, 0x0D, 0xD9, 0x7F, 0xA6, 0xE3, 0x8C,
+            0x23, 0x11, 0x53, 0xE0, 0x59, 0x18, 0xC5, 0x75, 0x8A, 0xE2, 0x77, 0xF7, 0x45, 0x1C, 0xB5, 0x03, 0x7F, 0xFF,
+            0xFC, 0x84, 0x10, 0x00 };
+        for (const uint32_t align : { 0x100u, 0x800u })
+        {
+            std::vector<uint8_t> bytes(0x1000 + 2 * align, 0);
+            memcpy(bytes.data(), "IGA\x1a", 4);
+            PutLe32(bytes, 4, 8), PutLe32(bytes, 0x0C, 1), PutLe32(bytes, 0x10, align);
+            PutLe32(bytes, 0x1C, 0x100), PutLe32(bytes, 0x20, 6);
+            PutLe32(bytes, 0x38, 0x1000), PutLe32(bytes, 0x3C, 0x10000), PutLe32(bytes, 0x40, 0x20000000);
+            PutLe32(bytes, 0x100, 4), bytes[0x104] = 'a';
+            for (const size_t at : { size_t(0x1000), size_t(0x1000 + align) })
+            {
+                bytes[at] = uint8_t(sizeof(Chunk));
+                memcpy(&bytes[at + 2], "\x5D\x00\x80\x00\x00", 5);
+                memcpy(&bytes[at + 7], Chunk, sizeof(Chunk));
+            }
+            auto archive = art::alchemy::IgaArchive::Open(
+                [&bytes](uint64_t offset, size_t size, uint8_t* to) {
+                    if (offset + size > bytes.size())
+                        return false;
+                    memcpy(to, bytes.data() + offset, size);
+                    return true;
+                },
+                bytes.size());
+            CHECK(archive && archive->Count() == 1 && archive->Read(0) == std::vector<uint8_t>(0x10000, 'A'));
+        }
+    }
+
     // A real IGA archive given at run time (TRAPTEAM_ARC: any .arc or .bld of Trap Team's disc, IGA v11): it opens as
     // a verified v11, every entry has a name and unpacks to its size, and an IGZ or FSB5 starts what it holds.
     void TestRealIga(const char* path)
@@ -424,6 +461,7 @@ namespace
 
     void TestAlchemy()
     {
+        TestChunkAlignment();
         std::string text = Repeated();
         std::vector<uint8_t> out(text.size());
         CHECK(art::alchemy::LzmaDecodeRaw(LzmaStream, sizeof(LzmaStream), out.data(), out.size()) == out.size());
@@ -526,6 +564,15 @@ namespace
             CHECK(art::alchemy::DecodePicture(*v7, v7->Pictures()[0], decoded) && decoded.rgba[0] == 0xFFFF0000 &&
                   decoded.rgba[63] == 0xFF0000FF);
             CHECK(v7->Dependencies() == std::vector<std::string>{ "textures:/JuiceStandard_Test_10.igz" });
+        }
+        {
+            // Spyro's Adventure on the Wii U: a v7 picture named by a pointer, as v6's (pool 0 + 0x80).
+            std::vector<uint8_t> named = MakeIgz(0x049D7FAA, 7, true);
+            const size_t pool = named.size() - (0x100 + 2 * 32 * 16);
+            PutBe32(named, pool + 0x10 + 0x08, 0x80);
+            memcpy(&named[pool + 0x80], "ui/title.png", 12);
+            auto pointed = art::alchemy::IgzFile::Parse(named);
+            CHECK(pointed && pointed->Pictures().size() == 1 && pointed->Pictures()[0].name == "ui/title.png");
         }
         {
             // Battlegrounds' IGZ v7 [V]: little-endian, plain R8G8B8A8, its width in the low half.
@@ -922,7 +969,7 @@ namespace
     void TestDisc(const char* game, const char* iso, int minimumPortraits, int icons)
     {
         DiscFileSystem disc;
-        CHECK(disc.Open(iso));
+        CHECK(std::filesystem::is_directory(iso) ? disc.OpenWiiU(iso, "") : disc.Open(iso));
         uint64_t start = SDL_GetTicksNS();
         art::Extraction got = art::Extract(game, art::ReadFrom(disc), { 0x89, 'P', 'N', 'G' });
         double first = (SDL_GetTicksNS() - start) / 1e9;
@@ -933,6 +980,13 @@ namespace
             got.logo, got.background, got.titleIcon, got.portraits, datadir::Text(art::PortraitFolder(game)).c_str(),
             first, cached);
         CHECK(got.logo && got.background && got.titleIcon && got.portraits >= minimumPortraits);
+        if (std::string_view(game) == "ssa_wiiu") // its titles, whose English names are the texts' keys
+        {
+            const auto awards = art::ReadAwardNames(game, art::ReadFrom(disc));
+            CHECK(awards.size() == 19 && awards.at(2).at("en") == "Captain" && !awards.at(2).at("ja").empty());
+            CHECK(awards.at(12).at("en") == "Savior of Skyland");
+            CHECK(art::ReadLevelNames(game, art::ReadFrom(disc))["level_001_castle"]["ja"].IsString());
+        }
         CHECK(again.portraits == got.portraits && again.logo && cached < first);
         // Every icon of the manifest, each a small square picture (the cards' corners).
         printf("  %d icons in %s\n", got.icons, datadir::Text(art::IconFolder(game)).c_str());
@@ -970,6 +1024,8 @@ namespace
         const bool later =
             strcmp(game, "swapforce") == 0 || strcmp(game, "superchargers") == 0 || strcmp(game, "imaginators") == 0;
         const int minimumIcons = later ? 900 : strcmp(game, "ssa") == 0 ? 350 : 600;
+        const bool ownUpgrades = strcmp(game, "ssa_wiiu") != 0; // its texts, in Japanese alone, are not read
+        if (ownUpgrades)
         {
             int pictured = 0, upgrades = 0;
             for (const collection::Upgrade& upgrade :
@@ -1215,6 +1271,11 @@ namespace
             CHECK(collection::Upgrades(*catalogue.Find(3227), game, "fr").vehicle); // a vehicle: its two gauges
             return;
         }
+        if (!ownUpgrades)
+        {
+            CHECK(!got.upgrades && got.artworks == 37 && again.artworks == 37);
+            return;
+        }
         // The upgrades (game_text.cpp): every Skylander's list, read once; Spyro's as both games show it [V] (runs of
         // 2026-10-26: the figure with bits 2 and 6 and 9 shows Long Range Raze, the second path's first upgrade and the
         // Soul Gem's bought).
@@ -1305,6 +1366,9 @@ void TestDiscLanguages()
     CHECK((art::LanguagesOnDisc("swapforce", east).text == V{ "en", "pl", "ru", "ja" }));
 
     // Giants: not in file names; all twelve whatever the list.
+    const art::DiscLanguages japan = art::LanguagesOnDisc("ssa_wiiu", {});
+    CHECK(japan.text == V{ "ja" } && japan.voice == V{ "ja" });
+
     art::DiscLanguages giants = art::LanguagesOnDisc("giants", {});
     CHECK(giants.text.size() == 12 && giants.text == giants.voice && giants.text[4] == "es-419");
 
@@ -1579,7 +1643,8 @@ int main(int argc, char** argv)
     for (const DiscCase& one : { DiscCase{ "ssa", "SSA_ISO", 70, 11 }, DiscCase{ "giants", "GIANTS_ISO", 123, 12 },
              DiscCase{ "swapforce", "SWAPFORCE_ISO", 208, 16 }, DiscCase{ "trapteam", "TRAPTEAM_ISO", 347, 0 },
              DiscCase{ "superchargers", "SUPERCHARGERS_ISO", 469, 17 },
-             DiscCase{ "imaginators", "IMAGINATORS_ISO", 565, 22 } })
+             DiscCase{ "imaginators", "IMAGINATORS_ISO", 565, 22 },
+             DiscCase{ "ssa_wiiu", "SSA_WIIU_TITLE", 37, 11 } }) // the title's decrypted folder
         if (const char* found = getenv(one.variable); found != nullptr && *found) // NOLINT(concurrency-mt-unsafe)
         {
             const std::string iso = found; // setenv below may move the environment getenv pointed into

@@ -251,5 +251,6 @@ int main(int argc, char** argv)
             wiiu::coreinit::PrintThreads("report");
         }
     }
-    Quit(int(g_exitCode));
+    // Asked to end, a game may still end with an error's code.
+    Quit(closed != std::chrono::steady_clock::time_point{} ? 0 : int(g_exitCode));
 }

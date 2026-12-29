@@ -387,7 +387,7 @@ version and the hashes of the executable and the shader packages, so adding or r
 over the first one, and the same folders again reuse everything. `bin/ArkeyanLatteRecomp` translates the shaders of the
 executable and the packages, with the output lines of XenosRecomp. The `compile` and `link` steps are the common ones, with
 `commands/<id>/` from `ArkeyanWiiuRecompLib` and `ArkeyanWiiuRuntime`; the forced include is `include/translated.h`. There are
-no movie, code-layout, menu music or HD texture steps. The runtime is always built from public sources (`runtime/wiiu/stub/`),
+no movie or code-layout steps. The runtime is always built from public sources (`runtime/wiiu/stub/`),
 in its own tree. Tests: `ArkeyanWiiuTitleTest`, `ArkeyanWiiBuilderTest`, `ArkeyanBuilderGuardTest`.
 
 ## Android games
@@ -430,7 +430,7 @@ of the game is needed to make the kit. Format 2 has no `abi.policy.<id>` for the
 
     tools/make_kit.sh [windows] [macos] [linux]
 
-Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers superchargers_wiiu imaginators racing battlegrounds lostislands cloudpatrol`). Needs the submodules,
+Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers superchargers_wiiu ssa_wiiu imaginators racing battlegrounds lostislands cloudpatrol`). Needs the submodules,
 `private/<id>/ppc/ppc_config.h` and `ppc_context.h` of every game (SSA: `tools/prepare_game.sh <disc>`; the Alchemy games:
 Arkeyan-Builder's output or XenonRecomp on `games/<id>/config/`; the runtime is compiled against these two headers, no game code; `ppc_context.h` must be the same
 for every game; Racing also needs `ppc_recomp_shared.h` and `ppc_module_link.h`), `games/<id>/game.txt` whose hashes `games/<id>/info.cpp` accepts, and for Windows llvm-mingw 20260922

@@ -102,6 +102,12 @@ WIIU_EXPORT(MCP_GetSysProdSettings)
 
 WIIU_EXPORT(IMDisableDim) { wiiu::Return(ctx, 0); }
 WIIU_EXPORT(IMEnableDim) { wiiu::Return(ctx, 0); }
+WIIU_EXPORT(IMIsDimEnabled)
+{
+    g_memory.Write<uint32_t>(Arg(ctx, base, 0), 1); // the console's own setting
+    wiiu::Return(ctx, 0);
+}
+WIIU_EXPORT(OSGetConsoleType) { wiiu::Return(ctx, 0x03000050); } // one sold in shops, not a development kit
 WIIU_EXPORT(_SYSGetSystemApplicationTitleId) { wiiu::Return64(ctx, 0); } // the Mii editor's: not there
 
 // --- The program's place on the screen: always in front, until the window closes -------------------------------------
@@ -110,6 +116,10 @@ WIIU_EXPORT(ProcUIShutdown) {}
 WIIU_EXPORT(ProcUIDrawDoneRelease) {}
 // The callbacks are for a program that leaves the screen and comes back, or for the HOME button: never here.
 WIIU_EXPORT(ProcUIRegisterCallback) {}
+WIIU_EXPORT(ProcUIRegisterBackgroundCallback) {}
+// The console's own screens (its settings, the HOME menu): there are none to switch to.
+WIIU_EXPORT(SYSLaunchSettings) { wiiu::Return(ctx, 0); }
+WIIU_EXPORT(OSSendAppSwitchRequest) { wiiu::Return(ctx, 0); }
 
 WIIU_EXPORT(ProcUIProcessMessages)
 {

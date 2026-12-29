@@ -105,7 +105,8 @@ namespace
                 uint32_t((clauses.size() - start) / 2 - 1) << 18 | (op - Cf::AluBase) << 26 | 1u << 31);
         }
 
-        void Fetch(uint32_t op, uint32_t unit, uint32_t from, uint32_t to)
+        // The offset, in half texels, makes it a 2D texture's: 0 for the face.
+        void Fetch(uint32_t op, uint32_t unit, uint32_t from, uint32_t to, int32_t x = 0, int32_t y = 0)
         {
             while (clauses.size() % 4 != 0)
                 clauses.push_back(0);
@@ -113,7 +114,9 @@ namespace
             Words(uint32_t(clauses.size() / 2), uint32_t(Cf::Tex) << 23 | 1u << 31);
             clauses.insert(
                 clauses.end(), { op | unit << 8 | from << 16, to | 1u << 12 | 2u << 15 | 3u << 18 | 0xFu << 28,
-                                   unit << 15 | 1u << 23 | 2u << 26 | 3u << 29, 0u });
+                                   unit << 15 | 1u << 23 | (x != 0 || y != 0 ? 4u : 2u) << 26 | 3u << 29 |
+                                       (uint32_t(x) & 31) | (uint32_t(y) & 31) << 5,
+                                   0u });
         }
 
         void Flow(uint32_t op, uint32_t pop = 0) { Words(0, pop | op << 23 | 1u << 31); }
@@ -223,6 +226,15 @@ int main(int argc, char** argv)
         a.Fetch(Tex::Sample | uint32_t(Tex::LodGiven), 4, 3, 5);
         a.Export(0, 0, 5);
         ok &= Write(out, "cube", Stage::Pixel, a, PixelRegisters(0x81));
+    }
+    {
+        // An edge filter's neighbours: the texel one to the left and two down, then the four around the one above.
+        Assembler a;
+        a.Fetch(Tex::Sample | uint32_t(Tex::LodZero), 3, 0, 1, -2, 4);
+        a.Fetch(Tex::Fetch4, 3, 0, 2, 0, -2);
+        a.Clause(Cf::Alu, { { { Op::Add, 1, X, R(1, X), R(2, X) }, { Op::Mov, 1, Z, R(2, Y) } } });
+        a.Export(0, 0, 1);
+        ok &= Write(out, "offsets", Stage::Pixel, a, PixelRegisters(0x82));
     }
     {
         // Inputs by semantic (3 in R1, 0 in R2), a constant indexed by an integer one, parameters by semantic.
