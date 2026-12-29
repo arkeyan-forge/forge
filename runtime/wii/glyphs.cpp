@@ -3,11 +3,15 @@
 #include <SDL3/SDL.h>
 #define XXH_INLINE_ALL
 #include <xxhash.h>
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 namespace wii::glyphs
@@ -158,26 +162,88 @@ namespace wii::glyphs
 
     uint64_t Hash(const uint8_t* encoded, size_t size) { return XXH3_64bits(encoded, size); }
 
+    namespace
+    {
+        std::vector<uint32_t> DrawCells(const Atlas& atlas, std::span<const ::glyphs::Cell> cells,
+            const std::vector<uint32_t>& base, uint32_t width, uint32_t height)
+        {
+            const ::glyphs::Texture texture{ .hash = atlas.hash,
+                .name = "atlas",
+                .glyph = ::glyphs::Glyph::A,
+                .cells = cells,
+                .flipped = atlas.flipped,
+                .over = atlas.over };
+            std::lock_guard lock(g_drawMutex); // the font's scratch state is shared by the renderers' threads
+            auto levels = ::glyphs::draw::DrawAtlas(texture, Current(), base, width, height, 1);
+            // Its intensity is the drawn alpha (the game's pixels outside the cells: I in every channel).
+            if (atlas.coverage)
+                for (uint32_t& texel : levels[0])
+                    texel = (texel >> 24) * 0x01010101u;
+            return std::move(levels[0]);
+        }
+
+        // `from` as a bilinear sampler shows it, `Larger` times as wide and high.
+        std::vector<uint32_t> Enlarge(std::span<const uint32_t> from, uint32_t width, uint32_t height)
+        {
+            std::vector<uint32_t> to(from.size() * Larger * Larger);
+            const auto place = [](uint32_t at, uint32_t size) {
+                const float position = std::clamp((float(at) + 0.5f) / Larger - 0.5f, 0.0f, float(size - 1));
+                const uint32_t low = uint32_t(position);
+                return std::tuple(low, std::min(low + 1, size - 1), position - float(low));
+            };
+            for (uint32_t y = 0; y < height * Larger; y++)
+            {
+                const auto [top, bottom, down] = place(y, height);
+                for (uint32_t x = 0; x < width * Larger; x++)
+                {
+                    const auto [left, right, across] = place(x, width);
+                    uint32_t texel = 0;
+                    for (uint32_t shift = 0; shift < 32; shift += 8)
+                    {
+                        const auto channel = [&](uint32_t u, uint32_t v) {
+                            return float(from[size_t(v) * width + u] >> shift & 0xFF);
+                        };
+                        const float above = std::lerp(channel(left, top), channel(right, top), across);
+                        const float below = std::lerp(channel(left, bottom), channel(right, bottom), across);
+                        texel |= uint32_t(std::lerp(above, below, down) + 0.5f) << shift;
+                    }
+                    to[size_t(y) * width * Larger + x] = texel;
+                }
+            }
+            return to;
+        }
+    }
+
     bool Redraw(uint64_t hash, uint32_t width, uint32_t height, uint8_t* rgba)
     {
         const Atlas* atlas = Find(hash, width, height);
         if (atlas == nullptr || !Drawn() || !::glyphs::draw::FontLoaded())
             return false;
-        ::glyphs::Texture texture{ .hash = hash,
-            .name = "atlas",
-            .glyph = ::glyphs::Glyph::A,
-            .cells = atlas->cells,
-            .flipped = atlas->flipped,
-            .over = atlas->over };
         std::vector<uint32_t> base(size_t(width) * height);
         std::memcpy(base.data(), rgba, base.size() * 4);
-        std::lock_guard lock(g_drawMutex); // the font's scratch state is shared by the renderers' threads
-        auto levels = ::glyphs::draw::DrawAtlas(texture, Current(), base, width, height, 1);
-        if (atlas
-                ->coverage) // its intensity is the drawn alpha (the game's pixels outside the cells: I in every channel)
-            for (uint32_t& texel : levels[0])
-                texel = (texel >> 24) * 0x01010101u;
-        std::memcpy(rgba, levels[0].data(), base.size() * 4);
+        std::memcpy(rgba, DrawCells(*atlas, atlas->cells, base, width, height).data(), base.size() * 4);
         return true;
+    }
+
+    std::vector<uint32_t> RedrawLarger(uint64_t hash, uint32_t width, uint32_t height, std::span<const uint32_t> rgba)
+    {
+        const Atlas* atlas = Find(hash, width, height);
+        if (atlas == nullptr || !Drawn() || !::glyphs::draw::FontLoaded())
+            return {};
+        std::vector<::glyphs::Cell> cells(atlas->cells.begin(), atlas->cells.end());
+        std::vector<uint32_t> base(rgba.begin(), rgba.end());
+        for (::glyphs::Cell& cell : cells)
+        {
+            // The soft edge of the game's picture goes too: a pixel around the cell, before it spreads over `Larger`.
+            if (!atlas->over)
+                for (uint32_t y = std::max(cell.y0, uint16_t(1)) - 1u; y <= std::min(cell.y1 + 1u, height - 1); y++)
+                    for (uint32_t x = std::max(cell.x0, uint16_t(1)) - 1u; x <= std::min(cell.x1 + 1u, width - 1); x++)
+                        base[size_t(y) * width + x] = 0;
+            cell.x0 = uint16_t(cell.x0 * Larger);
+            cell.y0 = uint16_t(cell.y0 * Larger);
+            cell.x1 = uint16_t((cell.x1 + 1) * Larger - 1);
+            cell.y1 = uint16_t((cell.y1 + 1) * Larger - 1);
+        }
+        return DrawCells(*atlas, cells, Enlarge(base, width, height), width * Larger, height * Larger);
     }
 }

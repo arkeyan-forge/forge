@@ -528,11 +528,21 @@ namespace ctr::pica
             DecodeTexture(bytes, w, h, format, m_texels.data());
             if (level == 0)
             {
-                auto* rgba = reinterpret_cast<uint8_t*>(m_texels.data());
-                if (cached.glyphs != 0 && wii::glyphs::Redraw(wii::glyphs::Hash(bytes, size), w, h, rgba))
-                    levels = 1; // the smaller ones hold the game's own pictures
-                else if (texpack::Active())
+                if (cached.glyphs != 0)
                 {
+                    constexpr uint32_t Larger = wii::glyphs::Larger;
+                    const std::vector<uint32_t> redrawn = wii::glyphs::RedrawLarger(wii::glyphs::Hash(bytes, size), w,
+                        h, { reinterpret_cast<const uint32_t*>(m_texels.data()), m_texels.size() });
+                    if (!redrawn.empty())
+                    {
+                        make({ .width = w * Larger, .height = h * Larger, .format = gpu::Format::R8G8B8A8_UNORM });
+                        gpu::UploadTexture(cached.texture, redrawn.data(), w * Larger * 4, 0);
+                        return;
+                    }
+                }
+                if (texpack::Active())
+                {
+                    auto* rgba = reinterpret_cast<uint8_t*>(m_texels.data());
                     const uint64_t name = texpack::ContentHash(PackFormat | format, w, h, rgba, m_texels.size() * 4);
                     if (texpack::ShouldDump(name))
                         texpack::Dump(name, dds::Format::RGBA8, w, h, { rgba, rgba + m_texels.size() * 4 });

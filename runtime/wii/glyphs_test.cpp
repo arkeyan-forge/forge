@@ -85,6 +85,24 @@ int main()
     Check(InsideChanged(colour, 0x40), "its cell holds the picture");
     Check(OutsideUnchanged(colour, 0x40), "the rest stays the game's");
 
+    const std::vector<uint32_t> flat(Size * Size, 0x40404040);
+    const std::vector<uint32_t> larger = wii::glyphs::RedrawLarger(0x1111, Size, Size, flat);
+    constexpr uint32_t Wide = Size * wii::glyphs::Larger;
+    Check(larger.size() == size_t(Wide) * Wide, "a page is redrawn larger");
+    bool changed = false, kept = true;
+    for (uint32_t y = 0; y < Wide; y++)
+        for (uint32_t x = 0; x < Wide; x++)
+        {
+            const uint32_t u = x / wii::glyphs::Larger, v = y / wii::glyphs::Larger;
+            const bool same = larger[size_t(y) * Wide + x] == 0x40404040;
+            if (u >= 6 && u <= 33 && v >= 6 && v <= 33) // the cell, the pixel cleared around it, half of the next
+                changed |= !same;
+            else
+                kept &= same;
+        }
+    Check(changed && kept, "only its enlarged cell changes");
+    Check(wii::glyphs::RedrawLarger(0x3333, Size, Size, flat).empty(), "an unlisted texture is not enlarged");
+
     std::vector<uint8_t> coverage = Page(0x40);
     Check(wii::glyphs::Redraw(0x2222, Size, Size, coverage.data()), "a listed coverage page is redrawn");
     bool grey = true;
