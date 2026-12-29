@@ -102,10 +102,10 @@ namespace
             m_answers.push_back(answer);
             return true;
         }
-        void Status(uint8_t counter)
+        void Status(uint8_t counter, uint8_t figures = 1)
         {
             std::vector<uint8_t> status(32, 0);
-            status[0] = 'S', status[1] = 1, status[5] = counter, status[6] = 1;
+            status[0] = 'S', status[1] = figures, status[5] = counter, status[6] = 1;
             m_answers.push_back(status);
         }
         size_t Read(uint8_t* report, size_t capacity) override
@@ -378,6 +378,19 @@ int main()
     Expect(answer[0] == 'S' && answer[5] == 3 && Reply(base, ctx, 3) == 1, "the newest status, then the answer");
     Request(kernel, ctx, base, ir, { 0x00100042, 0x100, 0x100 << 4 | 0xC, HeapBase + 0x500 });
     Expect(answer[0] == 'Q' && answer[2] == 7 && Reply(base, ctx, 3) == 0, "the answer next");
+    // The program talks to an empty portal: it asks for a figure, until one stands there or it stops talking.
+    portal.Status(4, 0);
+    host.VBlank();
+    Expect(host.portalAsked, "an empty portal the program reads: a figure is asked for");
+    portal.Status(5);
+    host.VBlank();
+    Expect(!host.portalAsked, "a figure on the portal");
+    portal.Status(6, 0);
+    host.VBlank();
+    Expect(host.portalAsked, "the figure taken off");
+    for (int i = 0; i < 60; i++)
+        host.VBlank();
+    Expect(!host.portalAsked, "the program done with the portal");
     // The same read with the received packets in shared memory (Giants): a header at 0x10 (first, next, count), a
     // table at 0x20 (offset, size), then the packets: 0xA5, the network id, the size, the report, a check byte.
     constexpr uint32_t IrShared = HeapBase + 0x2000;

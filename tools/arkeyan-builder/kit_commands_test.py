@@ -185,7 +185,7 @@ class KitCommandsTest(unittest.TestCase):
             self.assertEqual((commands / "link.args").read_text(),
                              "${CXX}\n${KIT}/lib/synthetic/runtime/main.cpp.o\n-o\n${OUT}\n${OBJECTS}\n")
             self.assertFalse((commands / "shader_cache.args").exists())
-            for header in (ROOT / "tools/armrecomp/arm_context.h", ROOT / "tools/armrecomp/arm_neon.h"):
+            for header in (ROOT / "tools/armrecomp/arm_context.h", ROOT / "tools/armrecomp/arm_lanes.h"):
                 self.assertEqual((kit / "include/arm" / header.name).read_bytes(), header.read_bytes())
 
 

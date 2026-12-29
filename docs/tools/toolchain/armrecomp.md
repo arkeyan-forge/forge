@@ -26,7 +26,7 @@ word is not translated (it becomes a trap).
 | `arm_func_mapping.cpp` | `g_armLayout` (the image's and the code's addresses), `g_armFunctions` (guest address to host function), `g_armImports`, `g_armExports` (the C symbols, functions and data, by name), `g_armInitializers` (`.init_array`, to call in order) |
 | `exports.txt` | the exported names and their addresses |
 
-The host reads these through `arm_context.h` (with `arm_neon.h`, the operations on lanes) and includes nothing of the translation, so a kit holds it already built.
+The host reads these through `arm_context.h` (with `arm_lanes.h`, the operations on lanes) and includes nothing of the translation, so a kit holds it already built.
 The base is fixed at translation time (`0x10000000` by default), so addresses are constants in the C++. Imported
 functions get addresses just below the base, which the code can store and call like its own; imported objects (`stdout`,
 `__stack_chk_guard`) get 1 KB each after the image, for the host to fill.

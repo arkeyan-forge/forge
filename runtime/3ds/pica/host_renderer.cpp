@@ -580,7 +580,8 @@ namespace ctr::pica
             {
                 const float y = vertices[triangles[i + k]].position[1], reach = std::abs(y / w);
                 if (reach >= Edge && (across || reach <= Past))
-                    m_edges[triangles[i + k]].position[1] = y * m_widen;
+                    // All the way: what lay within half a console pixel of the edge would show as a line here.
+                    m_edges[triangles[i + k]].position[1] = std::copysign(std::max(std::abs(y), w), y) * m_widen;
             }
         }
         return m_edges;
