@@ -3,6 +3,7 @@
 // the dongle's own version query; the host's portal answers the reports, read back at each vertical blank as received
 // packets (docs/runtime/3ds/portal.md).
 #include "host.h"
+#include "host/env.h"
 #include "host/portal_backend.h"
 #include "ipc.h"
 #include "services.h"
@@ -32,7 +33,7 @@ namespace ctr
         public:
             Infrared(Kernel& kernel, Host& host) : StubService("ir:USER"), m_kernel(kernel), m_host(host)
             {
-                m_trace = getenv("ARKEYAN_3DS_TRACE") != nullptr;
+                m_trace = arkeyanenv::Get("ARKEYAN_3DS_TRACE") != nullptr;
                 for (auto& event : m_events)
                     event = kernel.NewEvent(ResetType::OneShot);
                 host.OnVBlank([this] {

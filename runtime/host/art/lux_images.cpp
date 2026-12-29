@@ -196,8 +196,8 @@ namespace art::lux
             case 18: out = TextureFormat::Dxt1; return true; // k_DXT1
             case 19: out = TextureFormat::Dxt3; return true; // k_DXT2_3
             case 20: out = TextureFormat::Dxt5; return true; // k_DXT4_5
+            default: return false;
             }
-            return false;
         }
     }
 

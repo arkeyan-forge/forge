@@ -107,8 +107,6 @@ namespace ctr
                     break;
                 case 0x0008: // GetBatteryChargeState
                 case 0x0009: // GetPedometerState
-                    ipc.Reply(Success, { 0 });
-                    break;
                 case 0x000C: // GetTotalStepCount
                     ipc.Reply(Success, { 0 });
                     break;

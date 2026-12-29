@@ -74,8 +74,12 @@ namespace ctr::dsp
 
     void Mixer::Next(Cursor& c)
     {
-        if (c.buffer.bytes && c.position < c.buffer.count && ++c.position < c.buffer.count)
-            return;
+        if (c.buffer.bytes && c.position < c.buffer.count)
+        {
+            c.position++;
+            if (c.position < c.buffer.count)
+                return;
+        }
         if (c.buffer.loop && c.buffer.count)
         {
             Start(c, c.buffer);

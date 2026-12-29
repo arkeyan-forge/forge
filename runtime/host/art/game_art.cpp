@@ -1106,7 +1106,7 @@ namespace art
                             scene ? scene->Pictures() : std::vector<alchemy::IgzFile::Picture>{};
                         Image image;
                         if (!pictures.empty() && alchemy::DecodePicture(*scene, pictures[0], image))
-                            SavePng(image, folder / (file + "." + texture + ".png"));
+                            SavePng(image, folder / std::string(file).append(".").append(texture).append(".png"));
                     }
                     continue;
                 }
@@ -1135,7 +1135,7 @@ namespace art
                         scene ? scene->Pictures() : std::vector<alchemy::IgzFile::Picture>{};
                     Image image;
                     if (!pictures.empty() && alchemy::DecodePicture(*scene, pictures[0], image))
-                        SavePng(image, folder / (file + "." + name + ".png"));
+                        SavePng(image, folder / std::string(file).append(".").append(name).append(".png"));
                 }
             }
             std::ofstream(done, std::ios::trunc) << "version=" << UpgradesVersion << "\n";
@@ -1882,9 +1882,9 @@ namespace art
             for (int x = left; x <= right; x++)
             {
                 const size_t i = size_t(y) * w + x;
-                uint32_t texel = uint32_t(alpha[i] * 255 + 0.5f) << 24;
+                uint32_t texel = uint32_t(std::lround(alpha[i] * 255)) << 24;
                 for (const int shift : { 0, 8, 16 })
-                    texel |= uint32_t(std::lerp(255.0f, float(picture.rgba[i] >> shift & 0xFF), inside[i]) + 0.5f)
+                    texel |= uint32_t(std::lround(std::lerp(255.0f, float(picture.rgba[i] >> shift & 0xFF), inside[i])))
                              << shift;
                 cut.rgba.push_back(texel);
             }

@@ -218,7 +218,7 @@ namespace wii::glyphs
                         };
                         const float above = std::lerp(channel(left, top), channel(right, top), across);
                         const float below = std::lerp(channel(left, bottom), channel(right, bottom), across);
-                        texel |= uint32_t(std::lerp(above, below, down) + 0.5f) << shift;
+                        texel |= uint32_t(std::lround(std::lerp(above, below, down))) << shift;
                     }
                     to[size_t(y) * width * Larger + x] = texel;
                 }

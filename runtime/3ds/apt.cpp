@@ -115,8 +115,6 @@ namespace ctr
                     ipc.Reply(Success, { 30 });
                     break;
                 case 0x0056: // GetScreenCapPostPermission
-                    ipc.Reply(Success, { 0 });
-                    break;
                 case 0x0101: // GetTargetPlatform -> an original 3DS
                 case 0x0102: // CheckNew3DS
                 case 0x0103: // GetApplicationRunningMode

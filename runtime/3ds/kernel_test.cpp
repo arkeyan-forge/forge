@@ -575,11 +575,14 @@ int main()
         }
         Expect(created, "70 threads, one after another");
         for (int i = 0; i < 100 && created; ++i) // each ended at once: only the open handles hold slots
-            if ((created = Call(kernel, ctx, 0x08, { 0x30, 0x1002, 0, HeapBase + 0x8000, 0 }) == Success))
+        {
+            created = Call(kernel, ctx, 0x08, { 0x30, 0x1002, 0, HeapBase + 0x8000, 0 }) == Success;
+            if (created)
             {
                 kept.push_back(ctx.r[1]);
                 Call(kernel, ctx, 0x24, { ctx.r[1], 0, 0xFFFFFFFF, 0x7FFFFFFF });
             }
+        }
         Expect(kept.size() == 63, "an ended thread keeps its slot until its handle is closed");
         for (const uint32_t thread : kept)
             Call(kernel, ctx, 0x23, { thread });

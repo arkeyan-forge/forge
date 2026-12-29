@@ -145,10 +145,7 @@ namespace ctr
                     {
                         const uint32_t start = seen & 0xFF, count = seen >> 8 & 0xFF;
                         if (count >= QueueEntries)
-                        {
-                            next = seen | 0x10000; // missed
-                            break;
-                        }
+                            break; // full: this one is lost
                         At(i * 0x40 + 0xC)[(start + count) % QueueEntries] = id;
                         next = (seen & ~0xFF00u) | (count + 1) << 8;
                     } while (

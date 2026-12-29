@@ -1,4 +1,5 @@
 #include "kernel.h"
+#include "host/env.h"
 #include "host/pause.h"
 #include "ipc.h"
 #include "platform/platform.h"
@@ -99,7 +100,7 @@ namespace ctr
 
     Kernel::Kernel(uint8_t* base) : m_base(base)
     {
-        const char* trace = getenv("ARKEYAN_3DS_TRACE");
+        const char* trace = arkeyanenv::Get("ARKEYAN_3DS_TRACE");
         m_trace = trace != nullptr ? atoi(trace) : 0;
         arm::Store<uint8_t>(m_base, ConfigMemory + 0x02, 0x1D); // kernel 2.29: the release the header asks for
         arm::Store<uint8_t>(m_base, ConfigMemory + 0x03, 2);
@@ -827,9 +828,6 @@ namespace ctr
             break;
         }
         case 0x35: // GetProcessId(-, process) -> id
-            r[1] = 0x24;
-            r[0] = Success;
-            break;
         case 0x36: // GetProcessIdOfThread(-, thread) -> id
             r[1] = 0x24;
             r[0] = Success;

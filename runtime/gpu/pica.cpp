@@ -154,8 +154,11 @@ namespace
         auto pica = std::make_unique<PicaContext>();
         g_picaFailed = true; // until all of it is made
         for (uint32_t i = 0; i < ShaderCount; i++)
-            if ((pica->shaders[i] = MakeShader(i)) == nullptr)
+        {
+            pica->shaders[i] = MakeShader(i);
+            if (pica->shaders[i] == nullptr)
                 return false;
+        }
         pica->builder.begin();
         pica->builder.addStructuredBuffer(States);
         pica->builder.addStructuredBuffer(Tables);
@@ -184,7 +187,10 @@ namespace
             auto made = std::make_unique<MappedBuffer>();
             made->buffer = g_context->device->createBuffer(
                 RenderBufferDesc::UploadBuffer(uint64_t(each) * size, RenderBufferFlag::STORAGE));
-            if (made->buffer == nullptr || (made->memory = static_cast<uint8_t*>(made->buffer->map())) == nullptr)
+            if (made->buffer == nullptr)
+                return nullptr;
+            made->memory = static_cast<uint8_t*>(made->buffer->map());
+            if (made->memory == nullptr)
                 return nullptr;
             ring.buffers.push_back(std::move(made));
         }
@@ -261,7 +267,10 @@ namespace
     const RenderDescriptorSet* Set(const RenderBuffer* states, const RenderBuffer* tables)
     {
         auto& set = g_pica->sets[{ states, tables }];
-        if (set == nullptr && (set = g_pica->builder.create(g_context->device.get())) != nullptr)
+        if (set != nullptr)
+            return set.get();
+        set = g_pica->builder.create(g_context->device.get());
+        if (set != nullptr)
         {
             const RenderBufferStructuredView state(sizeof(gpu::PicaConstants)), entry(sizeof(uint32_t));
             set->setBuffer(States, states, uint64_t(StatesPerBuffer) * sizeof(gpu::PicaConstants), &state);
@@ -375,7 +384,8 @@ namespace
             key.pixels++; // solid
         key.cull = uint8_t(draw.cull);
         key.writeMask = draw.blend.writeMask;
-        if ((key.blended = draw.blend.enabled) != 0)
+        key.blended = draw.blend.enabled;
+        if (key.blended != 0)
         {
             key.srcColour = uint8_t(draw.blend.srcColor);
             key.dstColour = uint8_t(draw.blend.dstColor);
@@ -387,7 +397,8 @@ namespace
         key.depthEnabled = depth.depthEnabled;
         key.depthWrite = depth.depthWrite;
         key.depthFunction = uint8_t(depth.depthFunction);
-        if ((key.stencilEnabled = depth.stencilEnabled) != 0)
+        key.stencilEnabled = depth.stencilEnabled;
+        if (key.stencilEnabled != 0)
         {
             key.stencilRead = depth.stencilReadMask;
             key.stencilWrite = depth.stencilWriteMask;

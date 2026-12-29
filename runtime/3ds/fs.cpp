@@ -192,8 +192,6 @@ namespace ctr
                     ipc.Reply(Success, {}, { ipc.Word(6), ipc.Word(7) });
                     break;
                 case 0x0863: // GetPriority
-                    ipc.Reply(Success, { 0 });
-                    break;
                 case 0x0817: // IsSdmcDetected
                 case 0x0818: // IsSdmcWritable
                     ipc.Reply(Success, { 0 });

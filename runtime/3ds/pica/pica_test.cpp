@@ -319,6 +319,8 @@ namespace
         Expect(Plain(0x00000003, 1 << 4, 0).has_value(), "an operand the function does not read does not count");
         Expect(!Plain(0x00000003, 0, 6) && !Plain(0x00000003, 0, 7 << 16), "nor the dot products");
 
+        if (!product)
+            return; // said above
         PlainStage tinted = *product;
         Expect(tinted.Multiply(0x0fff0ffe, 0, 1) && tinted.factors == (PlainConstant | PlainOne << 4),
             "a second stage multiplies the colour by its constant");

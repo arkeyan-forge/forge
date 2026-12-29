@@ -13,7 +13,7 @@ namespace
         if (!ok)
         {
             std::fprintf(stderr, "FAIL: %s: %s\n", currentTest, message);
-            std::exit(1);
+            std::exit(1); // NOLINT(concurrency-mt-unsafe): the test has one thread
         }
     }
     void W(uint8_t* p, uint16_t v)

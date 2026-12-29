@@ -269,7 +269,7 @@ machine::Power machine::ReadPower()
         return power;
     char path[320], text[32];
     bool mains = false, mainsOnline = false, discharging = false;
-    while (dirent* entry = readdir(folder))
+    while (dirent* entry = readdir(folder)) // NOLINT(concurrency-mt-unsafe): no other thread reads this stream
     {
         if (entry->d_name[0] == '.')
             continue;

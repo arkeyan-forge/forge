@@ -32,7 +32,7 @@ int main()
 #ifdef _WIN32
     _putenv_s("ARKEYAN_PRESS_FILE", pressFile.string().c_str());
 #else
-    setenv("ARKEYAN_PRESS_FILE", pressFile.string().c_str(), 1);
+    setenv("ARKEYAN_PRESS_FILE", pressFile.string().c_str(), 1); // NOLINT(concurrency-mt-unsafe): one thread yet
 #endif
     GamepadState held;
     held.buttons = Button::DpadUp;

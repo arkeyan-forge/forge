@@ -357,7 +357,7 @@ namespace ctr::pica
             case 0: lanes = cx | cy; break;
             case 1: lanes = cx & cy; break;
             case 2: lanes = cx; break;
-            case 3: lanes = cy; break;
+            default: lanes = cy; break;
             }
             const bool condition = lanes != 0;
             if ((op == 0x23 || op == 0x25 || op == 0x28 || op == 0x2c) && condition && lanes != 15)

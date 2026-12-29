@@ -10,6 +10,8 @@
 #include <vector>
 #include <thread>
 
+#undef Yield // windows.h makes it an empty macro: SpinHint would do nothing
+
 namespace netplay
 {
     // Calls a guest poll loop makes without blocking (clock reads, uncontended critical sections) before it yields.

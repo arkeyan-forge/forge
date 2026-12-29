@@ -141,6 +141,8 @@ namespace armrecomp
     {
         const bool u = Bit(m_word, 24), quad = Bit(m_word, 6), wide = Bit(m_word, 7);
         const uint32_t operation = Bits(m_word, 11, 8), imm = Bits(m_word, 21, 16);
+        if (!wide && imm < 8)
+            return false; // an immediate operand, not a shift
         const uint32_t d = DReg(m_word, 12, 22), m = DReg(m_word, 0, 5);
         const uint32_t size = wide ? 3 : uint32_t(std::bit_width(imm)) - 4;
         const uint32_t bits = 8u << size;

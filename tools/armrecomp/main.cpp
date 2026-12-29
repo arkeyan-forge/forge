@@ -48,6 +48,7 @@ namespace
     std::vector<Image> LoadLibraries(const std::vector<fs::path>& libraries, uint32_t base)
     {
         std::vector<Image> images;
+        images.reserve(libraries.size());
         for (const fs::path& library : libraries)
             images.push_back(LoadElf(Read(library), images.empty() ? base : BaseAfter(images.back()), images));
         return images;

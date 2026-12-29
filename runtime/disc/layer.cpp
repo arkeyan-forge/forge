@@ -208,7 +208,7 @@ namespace disc
 
     uint32_t LayerVersion(const std::filesystem::path& path)
     {
-        Header header;
+        Header header{};
         uint64_t size = 0;
         return OpenLayer(path, header, size) != nullptr ? header.version : 0;
     }
@@ -216,7 +216,7 @@ namespace disc
     bool ReadLayer(const std::filesystem::path& path, uint32_t version,
         const std::function<LayeredFile*(const std::string& path)>& find, std::string& error)
     {
-        Header header;
+        Header header{};
         uint64_t size = 0;
         const std::shared_ptr<const LayerFile> layer = OpenLayer(path, header, size);
         if (layer == nullptr || header.version != version)

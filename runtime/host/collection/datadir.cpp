@@ -252,6 +252,7 @@ namespace datadir
         fs::path folder = program.parent_path();
 #if defined(__linux__)
         // An AppImage runs from a temporary mount: its own file, the one the player sees, is in APPIMAGE.
+        // NOLINTNEXTLINE(concurrency-mt-unsafe): nothing changes the environment while it runs
         if (const char* image = std::getenv("APPIMAGE"); image != nullptr && *image != 0)
             return fs::path(image).parent_path();
 #endif

@@ -1572,7 +1572,7 @@ namespace
                     if (entry.is_regular_file() && entry.path() != stamp)
                         files[entry.path().filename().string()] = Sha256File(entry.path());
             for (const auto& [name, hash] : files)
-                text += name + "=" + hash + "\n";
+                text.append(name).append("=").append(hash).append("\n");
             return text;
         };
         if (fs::is_regular_file(ppc / "arm_func_mapping.cpp") && ReadText(stamp) == expected())
@@ -2908,6 +2908,7 @@ namespace
             return names;
         };
         std::vector<std::future<Names>> reads; // a few seconds each
+        reads.reserve(languages.size());
         for (const std::string& code : languages)
             reads.push_back(std::async(std::launch::async, namesOf, code));
         Names own = namesOf("");

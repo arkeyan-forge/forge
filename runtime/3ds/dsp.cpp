@@ -141,7 +141,7 @@ namespace ctr
                     if (!m_started) // one thread for good: a sleep then a wake must not start a second
                     {
                         m_started = true;
-                        m_frames = std::jthread([this](std::stop_token stop) { Frames(stop); });
+                        m_frames = std::jthread([this](const std::stop_token& stop) { Frames(stop); });
                     }
                 }
                 else
@@ -182,7 +182,7 @@ namespace ctr
                 }
             }
 
-            void Frames(std::stop_token stop)
+            void Frames(const std::stop_token& stop)
             {
                 const SDL_AudioSpec from{ SDL_AUDIO_S16, 2, 32728 }, to{ SDL_AUDIO_F32, 2, 48000 };
                 m_resampler = SDL_CreateAudioStream(&from, &to);

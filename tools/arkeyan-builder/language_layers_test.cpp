@@ -405,7 +405,9 @@ namespace
                 return true;
             },
             bytes.size());
-        const auto entry = iga ? iga->Find(name) : std::nullopt;
+        if (!iga)
+            return {};
+        const auto entry = iga->Find(name);
         return entry ? iga->Read(*entry) : Bytes();
     }
 
