@@ -154,7 +154,7 @@ class KitCommandsTest(unittest.TestCase):
                              "-o\n${OUT}\n${OBJECTS}\n${KIT}/lib/libShared.a\n-latomic\n-lm\n")
 
     def test_arm_games(self):
-        for target in ("ArkeyanBattlegrounds", "ArkeyanLostIslands"):
+        for target in ("ArkeyanBattlegrounds", "ArkeyanLostIslands", "ArkeyanSpyro3ds"):
             with self.subTest(target=target):
                 self.arm_game(target)
 
