@@ -46,4 +46,5 @@ namespace gamemenu
     uint32_t EdgeSmoothingNow() { return 0; }
     std::string FpsText() { return {}; }
     ReportResult WriteProblemReport() { return { .ok = false, .path = {}, .error = "no game menu" }; }
+    bool CopyGameLog() { return false; }
 }

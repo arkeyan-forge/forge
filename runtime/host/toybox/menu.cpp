@@ -361,7 +361,7 @@ namespace toybox
             return;
         case MainReport:
             if (step == 0)
-                MenuStep(-1, 0);
+                OpenReport();
             return;
         case MainQuit:
         case MainPlayOnline:
@@ -492,6 +492,63 @@ namespace toybox
     // The other pages are the F3 menu's.
     int Model::RailPages() const { return ToyboxHasGameMenu() ? int(look::Page::Count) : 1; }
 
+    int Model::RailRows() const { return RailPages() + (ToyboxHasGameMenu() ? 1 : 0); }
+
+    void Model::OpenReport(int focused)
+    {
+        railFocus = false;
+        Ask({ L("Report a problem", "Signaler un problème"),
+            std::string(L("Open GitHub or join the Discord and post in #bug-reports, with the report or the log.",
+                "Ouvrez GitHub ou rejoignez le Discord et écrivez dans #bug-reports, avec le rapport ou le journal.")) +
+                "\n\ngithub.com/mflr0/Arkeyan-Launcher\ndiscord.gg/ZUvxZyydnp",
+            { L("Save the report", "Enregistrer le rapport"), L("Copy game log", "Copier le journal du jeu"),
+                L("Open GitHub", "Ouvrir GitHub"), L("Join the Discord", "Rejoindre le Discord") },
+            focused, false, [this](int choice) {
+                auto browse = [this](const char* url) {
+                    bool opened = SDL_OpenURL(url);
+                    fprintf(stderr, "[gamemenu] report: %s %s\n", url, opened ? "opened" : "not opened");
+                    Toast(opened ? L("Opened in your browser", "Ouvert dans votre navigateur")
+                                 : L("Could not open the browser", "Navigateur impossible à ouvrir"),
+                        5);
+                };
+                switch (choice)
+                {
+                case 0:
+                {
+                    gamemenu::ReportResult result = gamemenu::WriteProblemReport();
+                    size_t slash = result.path.find_last_of("/\\");
+                    std::string file = slash == std::string::npos ? result.path : result.path.substr(slash + 1);
+                    std::string folder;
+                    if (slash != std::string::npos && slash > 0)
+                    {
+                        size_t before = result.path.find_last_of("/\\", slash - 1);
+                        folder = result.path.substr(before == std::string::npos ? 0 : before + 1,
+                            slash - (before == std::string::npos ? 0 : before + 1));
+                    }
+                    if (result.ok)
+                        Toast(std::string(L("Report saved in ", "Rapport enregistré dans ")) + folder + ": " + file, 6);
+                    else
+                        Toast(std::string(L("Could not save the report: ", "Rapport impossible : ")) + result.error, 6);
+                    break;
+                }
+                case 1:
+                    // Back to the dialog on Open GitHub: the log is pasted there next.
+                    if (gamemenu::CopyGameLog())
+                    {
+                        Toast(L("Game log copied to the clipboard", "Journal du jeu copié"), 5);
+                        OpenReport(2);
+                    }
+                    else
+                        Toast(L("Could not copy the game log", "Copie du journal impossible"), 5);
+                    break;
+                case 2: browse("https://github.com/mflr0/Arkeyan-Launcher/issues/new?template=bug_report.yml"); break;
+                case 3: browse("https://discord.gg/ZUvxZyydnp"); break;
+                default: break;
+                }
+            } });
+        fprintf(stderr, "[gamemenu] report dialog opened\n");
+    }
+
     void Model::FocusRail()
     {
         railFocus = true;
@@ -504,8 +561,13 @@ namespace toybox
         switch (command)
         {
         case Command::Up: railRow = std::max(railRow - 1, 0); break;
-        case Command::Down: railRow = std::min(railRow + 1, RailPages() - 1); break;
-        case Command::Accept: OpenPage(look::Page(railRow)); break;
+        case Command::Down: railRow = std::min(railRow + 1, RailRows() - 1); break;
+        case Command::Accept:
+            if (railRow == RailPages())
+                OpenReport();
+            else
+                OpenPage(look::Page(railRow));
+            break;
         case Command::Right:
         case Command::Back: railFocus = false; break;
         default: break;
@@ -809,7 +871,7 @@ namespace toybox
         }
     }
 
-    // `row` is a Row (-1: Report a problem); `step` -1 / +1 changes a value (a toggle flips, a choice moves along its list, the
+    // `row` is a Row; `step` -1 / +1 changes a value (a toggle flips, a choice moves along its list, the
     // volume by 10), 0 does the row.
     void Model::MenuStep(int row, int step)
     {
@@ -917,25 +979,6 @@ namespace toybox
                     fprintf(stderr, "[gamemenu] complete this save: asked\n");
                     Toast(L("The save will be completed", "La sauvegarde va être terminée"), 5);
                 } });
-            return;
-        case -1:
-            if (step == 0)
-            {
-                gamemenu::ReportResult result = gamemenu::WriteProblemReport();
-                size_t slash = result.path.find_last_of("/\\");
-                std::string file = slash == std::string::npos ? result.path : result.path.substr(slash + 1);
-                std::string folder;
-                if (slash != std::string::npos && slash > 0)
-                {
-                    size_t before = result.path.find_last_of("/\\", slash - 1);
-                    folder = result.path.substr(before == std::string::npos ? 0 : before + 1,
-                        slash - (before == std::string::npos ? 0 : before + 1));
-                }
-                if (result.ok)
-                    Toast(std::string(L("Report saved in ", "Rapport enregistré dans ")) + folder + ": " + file, 6);
-                else
-                    Toast(std::string(L("Could not save the report: ", "Rapport impossible : ")) + result.error, 6);
-            }
             return;
         default:
             if (!IsCheat(row))

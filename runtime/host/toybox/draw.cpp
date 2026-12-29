@@ -1420,6 +1420,19 @@ namespace toybox
                 AddHit(a, b, [&model, page] { model.OpenPage(page); });
                 g_hits.back().target = "rail=" + std::to_string(i);
             }
+            if (const int i = model.RailPages(); model.RailRows() > i)
+            {
+                ImVec2 a(x, RailReportTop()), b(right, RailReportTop() + RailRowHeight);
+                Fill(ImVec2(x + 12, a.y - 7), ImVec2(right - 12, a.y - 6), Colour::Hairline);
+                const float cy = (a.y + b.y) / 2;
+                DrawIcon(Icon::Flag, ImVec2(a.x + 12 + 9, cy), 18, Colour::TextSoft);
+                TextMiddle(g_bold, 15, a.x + 12 + 18 + 12, cy, Colour::TextSoft,
+                    Fit(g_bold, 15, L("Report a problem", "Signaler un problème"), b.x - a.x - 54));
+                if (model.railFocus && model.railRow == i)
+                    FocusRing(a, b, Radius::Control);
+                AddHit(a, b, [&model] { model.OpenReport(); });
+                g_hits.back().target = "rail=" + std::to_string(i);
+            }
             g_railFocus = model.railFocus; // after the rail's own ring: the page drawn next hides its own
             // The profile at the bottom.
             const float cy = CanvasHeight() - 28 - 18;

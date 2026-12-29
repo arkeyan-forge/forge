@@ -44,6 +44,11 @@ namespace report
     // quoted at the top of the report).
     std::string Build(const Sources& sources, const Identity& who, size_t maxLogBytes = 600 * 1024);
 
+    // The game log to paste in a bug report: the game and its version, the log's header lines, the last crash's fault block
+    // (this run's, else the previous run's), then the end of the log from a line's start, at most `maxBytes` in all (a
+    // GitHub issue holds about 65,000 characters), redacted as Build.
+    std::string ClipboardLog(const Sources& sources, const Identity& who, size_t maxBytes = 60 * 1024);
+
     // "<game id>-report-<yyyymmdd-hhmmss>.txt".
     std::string FileName(const std::string& gameId);
 }

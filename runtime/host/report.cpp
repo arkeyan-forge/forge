@@ -86,6 +86,15 @@ namespace
         return ReadTail(file, SIZE_MAX / 2, cut);
     }
 
+    std::string ReadHead(const fs::path& file, size_t maxBytes)
+    {
+        std::ifstream stream(file, std::ios::binary);
+        std::string text(maxBytes, '\0');
+        stream.read(text.data(), std::streamsize(text.size()));
+        text.resize(size_t(std::max<std::streamsize>(stream.gcount(), 0)));
+        return text;
+    }
+
     // The first `most` lines starting with `prefix`.
     std::vector<std::string> FindLines(const std::string& log, const char* prefix, size_t most)
     {
@@ -106,6 +115,29 @@ namespace
             at = end + 1;
         }
         return lines;
+    }
+
+    // The log's own header, its first lines: version and build, OS, CPU, memory, the GPU adapter and backend, the settings.
+    std::string HeaderLines(const fs::path& log)
+    {
+        std::string first = ReadHead(log, 16 * 1024), out;
+        for (const char* prefix : { "[version] ", "[system] ", "[gpu] ", "[settings] " })
+            for (const std::string& line : FindLines(first, prefix, 6))
+                out += line + "\n";
+        return out;
+    }
+
+    // The fault block of this run's log, else of the run before (a crash ends a run; the next start moves its log aside).
+    std::string LastCrash(const report::Sources& sources, std::string& from)
+    {
+        from = "this run";
+        std::string crash = report::CrashDetails(ReadWhole(sources.log));
+        if (crash.empty())
+        {
+            crash = report::CrashDetails(ReadWhole(sources.previousLog));
+            from = "the previous run";
+        }
+        return crash;
     }
 
     [[gnu::format(strftime, 1, 0)]] std::string Stamp(const char* format)
@@ -258,27 +290,13 @@ std::string report::Build(const Sources& sources, const Identity& who, size_t ma
     std::string log = ReadTail(sources.log, maxLogBytes, cut);
     std::string previous = ReadTail(sources.previousLog, maxLogBytes, cutPrevious);
     std::string launcherLog = ReadTail(sources.launcherLog, maxLogBytes, cutPrevious);
-    // The fault block of this run's log, else of the run before (a crash ends a run; the next start moves its log aside).
-    std::string crash = CrashDetails(ReadWhole(sources.log));
-    std::string crashFrom = "this run";
-    if (crash.empty())
-    {
-        crash = CrashDetails(ReadWhole(sources.previousLog));
-        crashFrom = "the previous run";
-    }
-    // The header lines are the log's first ones: read them from the whole file, not the cut tail.
-    std::string head = ReadTail(sources.log, 16 * 1024, cutPrevious);
-    if (cut || head.empty())
-        head = log;
-    std::string first = head.substr(0, 16 * 1024);
+    std::string crashFrom;
+    std::string crash = LastCrash(sources, crashFrom);
 
     std::string out = "Game problem report\n";
     out += "Generated: " + Stamp("%Y-%m-%d %H:%M:%S") + "\n";
     out += "Game: " + sources.game + " " + sources.gameVersion + "\n";
-    // The log's own header: version and build, OS, CPU, memory, the GPU adapter and backend, the settings.
-    for (const char* prefix : { "[version] ", "[system] ", "[gpu] ", "[settings] " })
-        for (const std::string& line : FindLines(first, prefix, 6))
-            out += line + "\n";
+    out += HeaderLines(sources.log);
     out += crash.empty() ? "Last crash: none in the logs\n" : "Last crash: yes (" + crashFrom + "), see below\n";
     out += "\n";
 
@@ -293,6 +311,31 @@ std::string report::Build(const Sources& sources, const Identity& who, size_t ma
     while (!out.empty() && (out.back() == '\n' || out.back() == '\r'))
         out.pop_back();
     return Redact(out, hidden) + "\n";
+}
+
+std::string report::ClipboardLog(const Sources& sources, const Identity& who, size_t maxBytes)
+{
+    Identity hidden = who;
+    HideSettings(ReadWhole(sources.settingsFile), hidden.folders);
+    std::string from;
+    std::string crash = LastCrash(sources, from).substr(0, maxBytes / 2);
+    std::string out = "Game log: " + sources.game + " " + sources.gameVersion + "\n" + HeaderLines(sources.log);
+    if (!crash.empty())
+        out += "\n===== last crash (" + from + ") =====\n" + crash + (crash.back() == '\n' ? "" : "\n");
+    out = Redact(out, hidden);
+
+    bool cut = false;
+    std::string log = Redact(ReadTail(sources.log, 4 * maxBytes, cut), hidden); // the redaction shortens it
+    const std::string title = "\n===== Arkeyan.log (its last part) =====\n";
+    const size_t room = maxBytes - std::min(maxBytes, out.size() + title.size());
+    if (log.size() > room)
+    {
+        log.erase(0, log.size() - room);
+        cut = true;
+    }
+    if (size_t line = log.find('\n'); cut) // from a line's start
+        log.erase(0, line == std::string::npos ? log.size() : line + 1);
+    return out + title + log;
 }
 
 std::string report::FileName(const std::string& gameId)
