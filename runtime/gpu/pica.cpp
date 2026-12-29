@@ -18,7 +18,10 @@
 #include "shaders/pica_PicaVS_dxil.h"
 #include "shaders/pica_PicaPS_dxil.h"
 #include "shaders/pica_PicaUnlitPS_dxil.h"
+#include "shaders/pica_PicaSolidPS_dxil.h"
+#include "shaders/pica_PicaUnlitSolidPS_dxil.h"
 #include "shaders/pica_PicaPlainPS_dxil.h"
+#include "shaders/pica_PicaPlainSolidPS_dxil.h"
 #include "shaders/pica_PicaWPS_dxil.h"
 #include "shaders/pica_PicaCopyVS_dxil.h"
 #include "shaders/pica_PicaCopyPS_dxil.h"
@@ -27,7 +30,10 @@
 #include "shaders/pica_PicaVS_spirv.h"
 #include "shaders/pica_PicaPS_spirv.h"
 #include "shaders/pica_PicaUnlitPS_spirv.h"
+#include "shaders/pica_PicaSolidPS_spirv.h"
+#include "shaders/pica_PicaUnlitSolidPS_spirv.h"
 #include "shaders/pica_PicaPlainPS_spirv.h"
+#include "shaders/pica_PicaPlainSolidPS_spirv.h"
 #include "shaders/pica_PicaWPS_spirv.h"
 #include "shaders/pica_PicaCopyVS_spirv.h"
 #include "shaders/pica_PicaCopyPS_spirv.h"
@@ -50,9 +56,12 @@ namespace
     enum Shaders : uint32_t
     {
         VertexShader,
-        PixelShader,
+        PixelShader, // each followed by its solid one
+        PixelShaderSolid,
         PixelShaderUnlit,
+        PixelShaderUnlitSolid,
         PixelShaderPlain,
+        PixelShaderPlainSolid,
         PixelShaderW,
         CopyVertexShader,
         CopyPixelShader,
@@ -106,8 +115,8 @@ namespace
 
     std::unique_ptr<RenderShader> MakeShader(uint32_t which)
     {
-        static constexpr const char* Entries[ShaderCount] = { "PicaVS", "PicaPS", "PicaUnlitPS", "PicaPlainPS",
-            "PicaWPS", "PicaCopyVS", "PicaCopyPS" };
+        static constexpr const char* Entries[ShaderCount] = { "PicaVS", "PicaPS", "PicaSolidPS", "PicaUnlitPS",
+            "PicaUnlitSolidPS", "PicaPlainPS", "PicaPlainSolidPS", "PicaWPS", "PicaCopyVS", "PicaCopyPS" };
         auto& c = *g_context;
         const auto format = c.renderInterface->getCapabilities().shaderFormat;
 #if defined(ARKEYAN_METAL)
@@ -118,8 +127,8 @@ namespace
         if (format == RenderShaderFormat::DXIL)
         {
             const std::span<const uint8_t> dxil[ShaderCount] = { g_picaPicaVSDxil, g_picaPicaPSDxil,
-                g_picaPicaUnlitPSDxil, g_picaPicaPlainPSDxil, g_picaPicaWPSDxil, g_picaPicaCopyVSDxil,
-                g_picaPicaCopyPSDxil };
+                g_picaPicaSolidPSDxil, g_picaPicaUnlitPSDxil, g_picaPicaUnlitSolidPSDxil, g_picaPicaPlainPSDxil,
+                g_picaPicaPlainSolidPSDxil, g_picaPicaWPSDxil, g_picaPicaCopyVSDxil, g_picaPicaCopyPSDxil };
             blob = dxil[which];
         }
 #endif
@@ -127,8 +136,8 @@ namespace
         if (format == RenderShaderFormat::SPIRV)
         {
             const std::span<const uint8_t> spirv[ShaderCount] = { g_picaPicaVSSpirv, g_picaPicaPSSpirv,
-                g_picaPicaUnlitPSSpirv, g_picaPicaPlainPSSpirv, g_picaPicaWPSSpirv, g_picaPicaCopyVSSpirv,
-                g_picaPicaCopyPSSpirv };
+                g_picaPicaSolidPSSpirv, g_picaPicaUnlitPSSpirv, g_picaPicaUnlitSolidPSSpirv, g_picaPicaPlainPSSpirv,
+                g_picaPicaPlainSolidPSSpirv, g_picaPicaWPSSpirv, g_picaPicaCopyVSSpirv, g_picaPicaCopyPSSpirv };
             blob = spirv[which];
         }
 #endif
@@ -362,6 +371,8 @@ namespace
                              : draw.plain ? PixelShaderPlain
                              : lit        ? PixelShader
                                           : PixelShaderUnlit);
+        if (!draw.wBuffer && (draw.constants.mode[1] & 1) == 0)
+            key.pixels++; // solid
         key.cull = uint8_t(draw.cull);
         key.writeMask = draw.blend.writeMask;
         if ((key.blended = draw.blend.enabled) != 0)

@@ -91,7 +91,7 @@ float4 PicaImage(PicaVarying input, uint unit)
     return PicaBytes(PicaTexel(PicaPlace(PicaCoordinates(input, unit, state.mode.x), unit), unit));
 }
 
-float4 PicaShade(PicaVarying input, float depth, bool lights)
+float4 PicaShade(PicaVarying input, float depth, bool lights, bool cut)
 {
     float4 none = float4(0.0, 0.0, 0.0, 0.0);
     uint units = state.mode.x >> PICA_TEXTURES;
@@ -114,19 +114,14 @@ float4 PicaShade(PicaVarying input, float depth, bool lights)
         from.secondary = PicaBytes(lit.secondary);
     }
     float4 colour = PicaCombiners(from);
-    if (PicaAlphaFails(int(colour.a)))
+    if (cut && PicaAlphaFails(int(colour.a)))
         discard;
     if ((state.mode.x & PICA_FOG) != 0u)
         colour = PicaFog(colour, depth);
     return colour / 255.0;
 }
 
-float4 PicaPS(PicaVarying input) : SV_Target { return PicaShade(input, input.position.z, true); }
-
-// Without lights: apart, as a GPU keeps room for all a program may do.
-float4 PicaUnlitPS(PicaVarying input) : SV_Target { return PicaShade(input, input.position.z, false); }
-
-float4 PicaPlainPS(PicaVarying input) : SV_Target
+float4 PicaPlain(PicaVarying input, bool cut)
 {
     uint images = state.stages[5].y;
     PicaPlainSources from;
@@ -137,12 +132,21 @@ float4 PicaPlainPS(PicaVarying input) : SV_Target
     if ((images & 2u) != 0u)
         from.second = PicaImage(input, (images >> 8) & 15u);
     float4 colour = PicaPlainColour(from);
-    if (PicaAlphaFails(int(colour.a)))
+    if (cut && PicaAlphaFails(int(colour.a)))
         discard;
     if ((state.mode.x & PICA_FOG) != 0u)
         colour = PicaFog(colour, input.position.z);
     return colour / 255.0;
 }
+
+// Programs apart, as a GPU keeps room for all one may do: without lights, on one simple stage, and each of them without
+// the alpha test ("Solid"): a GPU draws what a solid pixel hides if its program may drop it.
+float4 PicaPS(PicaVarying input) : SV_Target { return PicaShade(input, input.position.z, true, true); }
+float4 PicaSolidPS(PicaVarying input) : SV_Target { return PicaShade(input, input.position.z, true, false); }
+float4 PicaUnlitPS(PicaVarying input) : SV_Target { return PicaShade(input, input.position.z, false, true); }
+float4 PicaUnlitSolidPS(PicaVarying input) : SV_Target { return PicaShade(input, input.position.z, false, false); }
+float4 PicaPlainPS(PicaVarying input) : SV_Target { return PicaPlain(input, true); }
+float4 PicaPlainSolidPS(PicaVarying input) : SV_Target { return PicaPlain(input, false); }
 
 struct PicaWOutput
 {
@@ -153,7 +157,7 @@ PicaWOutput PicaWPS(PicaVarying input)
 {
     PicaWOutput o;
     o.depth = saturate(input.depth);
-    o.colour = PicaShade(input, o.depth, true);
+    o.colour = PicaShade(input, o.depth, true, true);
     return o;
 }
 

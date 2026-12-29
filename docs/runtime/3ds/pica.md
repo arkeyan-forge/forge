@@ -15,6 +15,9 @@ commands and runs the vertex programs on the CPU, then hands the clip-space tria
   menu, a sky or a scenery), `PicaWPS` writes its own depth. `ctr::pica::Plain` finds the plain draws and `StagePasses`
   drops the stages that change nothing: a tint that is off, a light added while the lights are off. A menu of twenty
   layers went from 22 to 58 pictures a second on an M1 Pro.
+- **A solid draw has a program without the alpha test** (`PicaSolidPS`, `PicaUnlitSolidPS`, `PicaPlainSolidPS`): a GPU
+  shades what a pixel hides as long as the program on top may drop it, even when the test is off. A close-up in Racing
+  went from 32 to 18 ms a picture at scale 3 on an M1 Pro.
 - **The pictures stay on the host's GPU.** A colour or depth buffer is a texture `resolution_scale` times the 720 lines
   the scale 1 gives, and so is what a display transfer copies out of it; a texture read at such an address is that
   picture. A fill, a DMA or a write by the program drops it, and memory is read again.

@@ -95,7 +95,7 @@ float4 PicaImage(PicaVarying input, uint unit, PicaHeaps heaps PICA_STATE)
     return PicaBytes(PicaTexel(uv, state.textures[unit], heaps));
 }
 
-float4 PicaShade(PicaVarying input, float depth, bool lights, PicaHeaps heaps PICA_STATE)
+float4 PicaShade(PicaVarying input, float depth, bool lights, bool cut, PicaHeaps heaps PICA_STATE)
 {
     float4 none = float4(0.0, 0.0, 0.0, 0.0);
     uint units = state.mode.x >> PICA_TEXTURES;
@@ -116,48 +116,46 @@ float4 PicaShade(PicaVarying input, float depth, bool lights, PicaHeaps heaps PI
         from.secondary = PicaBytes(lit.secondary);
     }
     float4 colour = PicaCombiners(from PICA_PASS);
-    if (PicaAlphaFails(int(colour.a) PICA_PASS))
+    if (cut && PicaAlphaFails(int(colour.a) PICA_PASS))
         discard_fragment();
     if ((state.mode.x & PICA_FOG) != 0u)
         colour = PicaFog(colour, depth PICA_PASS);
     return colour / 255.0;
 }
 
-fragment float4 PicaPS(PicaVarying input [[stage_in]], constant PicaTexture* textures [[buffer(0)]],
-    constant PicaSampler* samplers [[buffer(1)]], constant PicaBuffers& buffers [[buffer(2)]],
-    constant PicaPush& draw [[buffer(8)]])
+float4 PicaPlain(PicaVarying input, bool cut, PicaHeaps heaps PICA_STATE)
 {
-    return PicaShade(input, input.position.z, true, { textures, samplers }, buffers.states[draw.state],
-        buffers.tables + draw.tables);
-}
-
-// Without lights: apart, as a GPU keeps room for all a program may do.
-fragment float4 PicaUnlitPS(PicaVarying input [[stage_in]], constant PicaTexture* textures [[buffer(0)]],
-    constant PicaSampler* samplers [[buffer(1)]], constant PicaBuffers& buffers [[buffer(2)]],
-    constant PicaPush& draw [[buffer(8)]])
-{
-    return PicaShade(input, input.position.z, false, { textures, samplers }, buffers.states[draw.state],
-        buffers.tables + draw.tables);
-}
-
-fragment float4 PicaPlainPS(PicaVarying input [[stage_in]], constant PicaTexture* textures [[buffer(0)]],
-    constant PicaSampler* samplers [[buffer(1)]], constant PicaBuffers& buffers [[buffer(2)]],
-    constant PicaPush& draw [[buffer(8)]])
-{
-    constant PicaConstants& state = buffers.states[draw.state];
-    constant uint* tables = buffers.tables + draw.tables;
     uint images = state.stages[5].y;
     PicaPlainSources from;
     from.interpolated = PicaBytes(input.colour);
-    from.image = (images & 3u) != 0u ? PicaImage(input, (images >> 4) & 15u, { textures, samplers } PICA_PASS) : float4(0.0, 0.0, 0.0, 0.0);
-    from.second = (images & 2u) != 0u ? PicaImage(input, (images >> 8) & 15u, { textures, samplers } PICA_PASS) : float4(0.0, 0.0, 0.0, 0.0);
+    from.image = (images & 3u) != 0u ? PicaImage(input, (images >> 4) & 15u, heaps PICA_PASS) : float4(0.0, 0.0, 0.0, 0.0);
+    from.second = (images & 2u) != 0u ? PicaImage(input, (images >> 8) & 15u, heaps PICA_PASS) : float4(0.0, 0.0, 0.0, 0.0);
     float4 colour = PicaPlainColour(from PICA_PASS);
-    if (PicaAlphaFails(int(colour.a) PICA_PASS))
+    if (cut && PicaAlphaFails(int(colour.a) PICA_PASS))
         discard_fragment();
     if ((state.mode.x & PICA_FOG) != 0u)
         colour = PicaFog(colour, input.position.z PICA_PASS);
     return colour / 255.0;
 }
+
+// Programs apart, as a GPU keeps room for all one may do: without lights, on one simple stage, and each of them without
+// the alpha test ("Solid"): a GPU draws what a solid pixel hides if its program may drop it.
+#define PICA_PIXELS(name, colour) \
+    fragment float4 name(PicaVarying input [[stage_in]], constant PicaTexture* textures [[buffer(0)]], \
+        constant PicaSampler* samplers [[buffer(1)]], constant PicaBuffers& buffers [[buffer(2)]], \
+        constant PicaPush& draw [[buffer(8)]]) \
+    { \
+        PicaHeaps heaps = { textures, samplers }; \
+        constant PicaConstants& state = buffers.states[draw.state]; \
+        constant uint* tables = buffers.tables + draw.tables; \
+        return colour; \
+    }
+PICA_PIXELS(PicaPS, PicaShade(input, input.position.z, true, true, heaps PICA_PASS))
+PICA_PIXELS(PicaSolidPS, PicaShade(input, input.position.z, true, false, heaps PICA_PASS))
+PICA_PIXELS(PicaUnlitPS, PicaShade(input, input.position.z, false, true, heaps PICA_PASS))
+PICA_PIXELS(PicaUnlitSolidPS, PicaShade(input, input.position.z, false, false, heaps PICA_PASS))
+PICA_PIXELS(PicaPlainPS, PicaPlain(input, true, heaps PICA_PASS))
+PICA_PIXELS(PicaPlainSolidPS, PicaPlain(input, false, heaps PICA_PASS))
 
 struct PicaWOutput
 {
@@ -170,7 +168,7 @@ fragment PicaWOutput PicaWPS(PicaVarying input [[stage_in]], constant PicaTextur
 {
     PicaWOutput o;
     o.depth = saturate(input.depth);
-    o.colour = PicaShade(input, o.depth, true, { textures, samplers }, buffers.states[draw.state],
+    o.colour = PicaShade(input, o.depth, true, true, { textures, samplers }, buffers.states[draw.state],
         buffers.tables + draw.tables);
     return o;
 }
