@@ -97,7 +97,7 @@ PY
         ;;
     tsan)
         # Rosetta maps itself where ThreadSanitizer's shadow memory must go ("memory layout is incompatible").
-        if grep -q /rosetta/ /proc/self/maps; then
+        if grep -q rosetta /proc/self/maps; then # /mnt/rv/[rosetta] or a file in a rosetta folder
             echo "tsan: skipped under Rosetta"
             exit 0
         fi
