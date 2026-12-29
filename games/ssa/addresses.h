@@ -198,6 +198,7 @@
 #define GAME_HOOK_Pad_Poll sub_828989E0 // the four pads polled
 #define GAME_HOOK_Loot_Collect sub_8273B3D8 // pickup r3: a coin, food or experience taken
 #define GAME_HOOK_Coop_Update sub_827EF120 // dt f1: the co-op teleport points, and the pull of Players 1 and 2
+#define GAME_HOOK_Coop_Link sub_827EEA08 // PlayerCentroid component r3: the line between Players 1 and 2, and its fade
 // A trapped hero put back (games/ssa/trapped_hero.cpp).
 #define GAME_HOOK_Physics_Step sub_8283FF28 // dt f1: one step of every body, once a frame
 #define GAME_FUNC_Body_SetVelocity sub_82146E08 // body r3, velocity r4 (x, y, z)
