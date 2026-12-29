@@ -1975,9 +1975,12 @@ namespace
         }
 
         // Every ppc_recomp file includes ppc_recomp_shared.h, the declarations of all the game's functions (over 100,000):
-        // parsed once into a precompiled header, it takes about half a second off each file, for the same object.
-        const bool sharedHeader = fs::is_regular_file(ppc / "ppc_recomp_shared.h");
-        const std::string pch = "obj/ppc_recomp_shared.pch";
+        // parsed once into a precompiled header, it takes about half a second off each file, for the same object. An ARM
+        // game's arm_recomp files and arm_recomp_shared.h too: about a third of their compile time.
+        const bool arm = fs::is_regular_file(ppc / "arm_recomp_shared.h");
+        const std::string recomp = arm ? "arm_recomp" : "ppc_recomp", shared = recomp + "_shared";
+        const bool sharedHeader = arm || fs::is_regular_file(ppc / "ppc_recomp_shared.h");
+        const std::string pch = "obj/" + shared + ".pch";
         auto withPch = [&](std::vector<std::string> args) {
             auto compileFlag = std::find(args.begin(), args.end(), "-c");
             if (compileFlag != args.end())
@@ -2005,7 +2008,7 @@ namespace
                                       : (source == record ? "layout/" : "ppc/") + Slashes(source.filename());
             build.vars["OBJ"] = "obj/" + name + ".o";
             std::vector<std::string> args = ExpandTemplate(build, cache ? "shader_cache.args" : "compile.args", {});
-            const bool usesPch = sharedHeader && name.rfind("ppc_recomp.", 0) == 0;
+            const bool usesPch = sharedHeader && name.starts_with(recomp + ".");
             if (usesPch)
                 args = withPch(std::move(args));
             fs::path rsp = obj / (name + ".rsp");
@@ -2031,7 +2034,7 @@ namespace
         if (needsPch)
         {
             // The compile recipe with the header as input: no "-c", and "-x c++-header" (the input's language) before it.
-            const std::string header = "ppc/ppc_recomp_shared.h";
+            const std::string header = "ppc/" + shared + ".h";
             build.vars["SRC"] = header;
             build.vars["OBJ"] = pch;
             pchArgs = ExpandTemplate(build, "compile.args", {});
@@ -2040,7 +2043,7 @@ namespace
                 Fail("the kit's compile recipe has no -c: update the game tools");
             pchArgs.erase(compileFlag);
             pchArgs.insert(std::find(pchArgs.begin(), pchArgs.end(), header), { "-x", "c++-header" });
-            pchArgs = WithResponseFile(pchArgs, obj / "ppc_recomp_shared.rsp");
+            pchArgs = WithResponseFile(pchArgs, obj / (shared + ".rsp"));
         }
         build.vars.erase("SRC");
         build.vars.erase("OBJ");
@@ -2061,14 +2064,14 @@ namespace
         {
             RunOptions run;
             run.cwd = build.work;
-            run.log = obj / "ppc_recomp_shared.log";
+            run.log = obj / (shared + ".log");
             int result = Run(pchArgs, run);
             if (result != 0)
             {
                 LogTail(run.log, 30);
                 if (CompilerDidNotStart(result))
-                    throw CompilerNotStarted{ { CompileFailure("ppc_recomp_shared.h", result) } };
-                Fail(CompileFailure("ppc_recomp_shared.h", result));
+                    throw CompilerNotStarted{ { CompileFailure(shared + ".h", result) } };
+                Fail(CompileFailure(shared + ".h", result));
             }
             std::error_code error;
             fs::remove(run.log, error);
