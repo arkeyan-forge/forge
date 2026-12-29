@@ -1,6 +1,6 @@
 # What Arkeyan-Builder knows about this game. No game data: the hashes identify the player's own files (version 2.0.2).
 id=lostislands
-version=0.0.1
+version=0.0.2
 name=Skylanders Lost Islands
 runtime=Skylanders Lost Islands
 platform=android
