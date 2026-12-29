@@ -148,3 +148,31 @@ namespace game
 // Bink's async decode thread polls its mailbox (engines/alchemy/bink_poll.cpp): (thread, wait, out, size) -> 0 while no
 // message came; its caller loops on it with no kernel call in between.
 #define GAME_HOOK_BinkAsync_Poll sub_821C1808
+
+// Players 3 and 4 (games/trapteam/docs/players.md). sub_82591450 reads one user's pad (XamInputGetState) and is called
+// for each user every frame on the game thread: the per-frame step.
+#define GAME_HOOK_Players_PadRead sub_82591450
+// sub_822775D8 resizes a script list (r3: where the new count is, r4: where the list is); a list of structures makes its
+// new records. The start-up script asks for two player records.
+#define GAME_HOOK_Players_ListResize sub_822775D8
+// The script's 'check value' (OpCheckValue's run; the op in r3, its path at +0x1C): the HUD's macros lay Players 3 and 4
+// out as 1 and 2 (games/trapteam/docs/players.md).
+#define GAME_HOOK_Players_CheckValue sub_82285C88
+// The script's 'set [set] to' (OpChangeMembership's run; the op in r3, the set's path at +0x1C, the item's at +0x24): a
+// menu shown for no controller in particular takes 'controller 1' and 'controller 2'; 3 and 4 too with four players.
+#define GAME_HOOK_Players_ChangeMembership sub_82278A58
+// sub_82292CD8 makes the stream types (r3: where their list goes; each has its name at +8 and its slots at +0x24): the
+// 'character' type keeps 4 Skylanders at once.
+#define GAME_HOOK_Players_StreamTypes sub_82292CD8
+// The script's 'use macro' (OpUseMacro's run; the op in r3, the macro's path at +0x1C): it runs the macro before it
+// returns.
+#define GAME_HOOK_Players_UseMacro sub_82268AF8
+// The script's 'set value' (OpSetValue's run; the op in r3, the path set at +0x1C): the join prompt's place.
+#define GAME_HOOK_Players_SetValue sub_82284A08
+#define GAME_HOOK_Players_Spawn sub_82270EB0
+// The script's 'set reference' (OpSetReference's run; the op in r3): a prompt (a chest, a cannon) takes its trigger
+// from 'controller 1' for Player 1's character and 'controller 2' for any other.
+#define GAME_HOOK_Players_SetReference sub_8227B2F8
+// The script's 'remove' (OpRemove's run; the op in r3, the path at +0x1C): the camera's update removes the co-op line's
+// objects while the camera is off; each other pair's go with them.
+#define GAME_HOOK_Players_Remove sub_8226EB00

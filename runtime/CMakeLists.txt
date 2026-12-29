@@ -34,6 +34,7 @@ set(ARKEYAN_RUNTIME_SOURCES
     d3d/capture.cpp
     d3d/command_buffers.cpp
     d3d/device.cpp
+    d3d/place_swap.cpp
     d3d/render.cpp
     d3d/resolve_writeback.cpp
     d3d/resource_lock.cpp
@@ -915,6 +916,10 @@ target_include_directories(ArkeyanNoGpuTest PRIVATE .)
 # The vsync mode for a refresh rate and the display cadence: ./ArkeyanPresentModeTest
 add_executable(ArkeyanPresentModeTest gpu/present_mode_test.cpp)
 target_include_directories(ArkeyanPresentModeTest PRIVATE .)
+
+# Which draws stand at a place, for a texture drawn repainted there: ./ArkeyanPlaceSwapTest
+add_executable(ArkeyanPlaceSwapTest d3d/place_swap_test.cpp)
+target_include_directories(ArkeyanPlaceSwapTest PRIVATE .)
 
 # Where the present pass draws the frame, letterboxed or filled: ./ArkeyanPresentRectTest
 add_executable(ArkeyanPresentRectTest gpu/present_rect_test.cpp)

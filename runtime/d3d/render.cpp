@@ -10,6 +10,7 @@
 #include "d3d/depth_readback.h"
 #include "d3d/mrt_alias.h"
 #include "d3d/pack_sampling.h"
+#include "d3d/place_swap.h"
 #include "d3d/target_writes.h"
 #include "d3d/tiled_depth.h"
 #include "d3d/device.h"
@@ -686,6 +687,41 @@ namespace
     // already checked this frame (most draws' textures) returns before the timer: its two clock reads cost more than the
     // lookup.
     // `entry`: the texture's entry in g_textures (nullptr if it has none), for the caller's own reads of it.
+    // d3d/place_swap.h: the repainted copies, by the guest texture's content hash (nullptr: the repaint left it).
+    std::unordered_map<uint64_t, gpu::Texture*> g_placeSwaps;
+
+    // Whether the draw stands at one of the places: its position in vertex shader constant `constant`.
+    bool AtPlace(uint32_t device, uint32_t constant)
+    {
+        const auto* words = static_cast<const uint32_t*>(GpuFloatConstants(device));
+        float at[3];
+        for (uint32_t k = 0; k < 3; k++)
+        {
+            const uint32_t word = ByteSwap(words[constant * 4 + k]);
+            std::memcpy(&at[k], &word, 4);
+        }
+        return d3d::placeswap::Near(at);
+    }
+
+    gpu::Texture* PlaceSwap(const xenos::TextureFetch& fetch, const HostTexture& host, d3d::placeswap::Repaint repaint)
+    {
+        auto found = g_placeSwaps.find(host.contentHash);
+        if (found != g_placeSwaps.end())
+            return found->second;
+        std::vector<uint32_t> rgba = GuestBaseRgba(fetch, xenos::TextureFormat(fetch.Format()));
+        gpu::Texture* texture = nullptr;
+        if (!rgba.empty() && repaint(rgba, fetch.Width(), fetch.Height()))
+        {
+            texture = gpu::CreateTexture({ .width = fetch.Width(),
+                .height = fetch.Height(),
+                .format = gpu::Format::R8G8B8A8_UNORM,
+                .usage = gpu::TextureUsage::Sampled });
+            gpu::UploadTexture(texture, rgba.data(), fetch.Width() * 4);
+        }
+        g_placeSwaps[host.contentHash] = texture;
+        return texture;
+    }
+
     gpu::Texture* TextureFor(const xenos::TextureFetch& fetch, HostTexture*& entry)
     {
         if (fetch.Type() != 2 || fetch.Dimension() == 2)
@@ -1428,6 +1464,8 @@ namespace
         uint32_t fetchConstants[gpu::MaxSamplers * 6];
         if (slots != 0)
             GpuRegisters(device, 0x4800, uint32_t(std::bit_width(slots)) * 6, fetchConstants);
+        const d3d::placeswap::Rule swapRule = d3d::placeswap::CurrentRule();
+        int atPlace = -1; // not looked at yet
         for (uint32_t left = slots; left != 0; left &= left - 1)
         {
             const uint32_t slot = uint32_t(std::countr_zero(left));
@@ -1443,6 +1481,15 @@ namespace
             }
             HostTexture* host;
             draw.textures[slot] = TextureFor(fetch, host);
+            if (swapRule.repaint != nullptr && draw.textures[slot] != nullptr && host != nullptr && !host->resolved &&
+                host->packLevels == 0 && fetch.Width() <= swapRule.maxSize && fetch.Height() <= swapRule.maxSize)
+            {
+                if (atPlace < 0)
+                    atPlace = AtPlace(device, swapRule.positionConstant) ? 1 : 0;
+                if (atPlace == 1)
+                    if (gpu::Texture* repainted = PlaceSwap(fetch, *host, swapRule.repaint); repainted != nullptr)
+                        draw.textures[slot] = repainted;
+            }
             if (host != nullptr && host->glyphHash != 0)
             {
                 g_drawGlyphs[slot] = host->glyphHash;

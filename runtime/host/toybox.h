@@ -11,6 +11,7 @@
 #include "host/input.h"
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct RuntimeSettings;
@@ -69,6 +70,11 @@ void ToyboxSetAutoOpen(bool enabled);
 // Any thread: a short message over the game (the Toy Box's toast, 4 s), in English or French by the game's text language.
 // Nothing is shown when the Toy Box is unavailable (no window, or its fonts did not load).
 void ToyboxNotice(const char* english, const char* french);
+
+// Any thread: the game's big centred message replaced by ours where the game's is wrong (a screen its art covers for
+// Players 1 and 2 only): `lines` in white, then `accent` in yellow, on a dark panel over the game's own, while the Toy
+// Box is closed. Both empty: none.
+void ToyboxSetCaption(std::string_view lines, std::string_view accent);
 
 // Any thread: an achievement unlocked, as a toast with its picture for 6 s: its name (in the game's text language), its
 // points and its picture as the title's PNG (empty: none). Decoded on the main thread, once.

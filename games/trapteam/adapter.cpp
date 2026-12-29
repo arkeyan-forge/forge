@@ -4,6 +4,8 @@
 // tutorial) to the level asked for. Its button glyphs are the cells of one colour atlas (games/trapteam/docs/glyphs.md). fullScene: the 3D scene at the frame's 1280x720 instead of the console's 1040x620 (ultrawide.cpp).
 #include "host/cheats.h"
 #include "game.h"
+#include "extra_players.h"
+#include "portal_prompt.h"
 #include "script_menu.h"
 #include "trapteam.h"
 
@@ -118,13 +120,17 @@ namespace
     // The two start-up logos, Giants' own names (the story movies follow, fmv1 first): skip_intro_movies.
     constexpr std::string_view IntroMovies[] = { "atvinewlogo_640", "tfb_logo_640x456" };
 
+    // Players 3 and 4 (extra_players.cpp) are on with [trapteam] four_players.
+    int LocalPlayers() { return trapteam::FourPlayers() ? 4 : 2; }
+
     // presentIntervalPacesGame: at fps_limit 60 the game still held 33.3 ms a frame (cutscene runs, 29.6 fps), as Swap Force's
     // Alchemy does at interval 2. maxFpsLimit 60 until a rate above it is measured (games/trapteam/docs/research.md).
-    const game::Adapter g_adapter = { g_gameInfo, nullptr, true, trapteam::SetVoiceLanguage, GlyphTextures, IntroMovies,
-        true, trapteam::SetTextLanguage, { "\\level\\level_313_tutorial", std::string_view("\0.", 2) }, {}, true,
-        { 1280, 720 }, AlchemySetNightmareFromStart, game::LevelArcOfFile, 60, RippleSimulation, InputRows,
-        MouseDefaults, MenuLevels, 0, {}, 0, {}, true, false, 0.5f, scriptmenu::MenuOpen, true, {},
-        glyphs::Look::Classic, nullptr, cheats::Multiplier, true };
+    const game::Adapter g_adapter = { g_gameInfo, trapteam::ReadPortalPrompt, true, trapteam::SetVoiceLanguage,
+        GlyphTextures, IntroMovies, true, trapteam::SetTextLanguage,
+        { "\\level\\level_313_tutorial", std::string_view("\0.", 2) }, {}, true, { 1280, 720 },
+        AlchemySetNightmareFromStart, game::LevelArcOfFile, 60, RippleSimulation, InputRows, MouseDefaults, MenuLevels,
+        0, {}, 0, {}, true, false, 0.5f, scriptmenu::MenuOpen, true, {}, glyphs::Look::Classic, nullptr,
+        cheats::Multiplier, true, LocalPlayers };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }

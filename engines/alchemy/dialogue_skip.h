@@ -37,6 +37,8 @@ namespace alchemy
     // the player, 1 once the game skips the cutscene itself, and the flags a cutscene writes as it starts to say whether
     // the game's own skip may end it.
     constexpr uint32_t ValueName = 8, ValueWord = 0x20;
+    // The integer setter also writes objects that keep a small number at +8, not a name.
+    constexpr bool IsNamePointer(uint32_t pointer) { return pointer >= 0x10000 && pointer < 0xE0000000u; }
     constexpr std::string_view CutsceneVariable = "cutscene hid player ui";
     constexpr std::string_view SkippingVariable = "cs is skipping";
     constexpr std::string_view SkippableVariables[] = { "skippable", "cs skippable" };

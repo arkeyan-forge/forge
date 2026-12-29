@@ -1604,6 +1604,52 @@ namespace toybox
             }
         }
 
+        // The game's message it has no art for (ToyboxSetCaption): big centred lines with a dark outline, white then yellow,
+        // as the game's own 3D text stands, while the Toy Box is closed.
+        void DrawCaption(const Model& model)
+        {
+            using look::CanvasWidth, look::CanvasHeight;
+            if (model.open || (model.caption.empty() && model.captionAccent.empty()))
+                return;
+            struct Line
+            {
+                std::string text;
+                float size;
+                uint32_t rgb;
+            };
+            std::vector<Line> lines;
+            for (size_t p = 0; p <= model.caption.size() && !model.caption.empty();)
+            {
+                const size_t e = std::min(model.caption.find('\n', p), model.caption.size());
+                lines.push_back({ model.caption.substr(p, e - p), 62, 0xF4F4F6 });
+                p = e + 1;
+            }
+            if (!model.captionAccent.empty())
+                lines.push_back({ model.captionAccent, 80, 0xFFE81A });
+            float height = 0;
+            for (const Line& l : lines)
+                height += l.size + 6;
+            float y = CanvasHeight() / 2 - height / 2;
+            // A panel over the game's own text, which is wrong for this player and stands in the same place.
+            float width = 0;
+            for (const Line& l : lines)
+                width = std::max(width, Measure(g_title, l.size, l.text).x);
+            width = std::max(width + 160, CanvasWidth * 0.74f); // the game's text spans about 70 % of the width
+            const ImVec2 min(std::round(CanvasWidth / 2 - width / 2), std::round(y - 50)),
+                max(std::round(CanvasWidth / 2 + width / 2), std::round(y + height + 50));
+            RoundRect(min, max, 0x0B1830, 36, 0.96f);
+            for (const Line& l : lines)
+            {
+                const ImVec2 c(CanvasWidth / 2, y + l.size / 2);
+                for (int dx = -3; dx <= 3; dx += 3)
+                    for (int dy = -3; dy <= 3; dy += 3)
+                        if (dx != 0 || dy != 0)
+                            TextCentered(g_title, l.size, ImVec2(c.x + float(dx), c.y + float(dy)), 0x0B1830, l.text);
+                TextCentered(g_title, l.size, c, l.rgb, l.text);
+                y += l.size + 6;
+            }
+        }
+
         // The game asks for a figure: a pill at the top centre over the game, while the prompt lasts.
         void DrawPrompt(const Model& model)
         {
@@ -5547,6 +5593,7 @@ namespace toybox
         }
         if (g_drag.active)
             DrawDrag(model);
+        DrawCaption(model);
         if (!model.open) // it would sit on the corner buttons of the full-screen pages
             DrawFps(model);
         const auto online = netplay::SessionStatus();

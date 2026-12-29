@@ -221,6 +221,15 @@ int main()
         CHECK(!alchemy::IsSpokenLine(26)); // the interface
     }
 
+    // The integer setter also writes objects with a small number where a variable keeps its name (a Trap Master's
+    // moment with four players): never read it as a name.
+    {
+        CHECK(!alchemy::IsNamePointer(0));
+        CHECK(!alchemy::IsNamePointer(4));
+        CHECK(!alchemy::IsNamePointer(0xFFFFFFFFu));
+        CHECK(alchemy::IsNamePointer(0xA189E5F1u));
+    }
+
     if (g_failures == 0)
         printf("ArkeyanAlchemyDialogueSkipTest: all checks passed\n");
     return g_failures == 0 ? 0 : 1;
