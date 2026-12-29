@@ -1,6 +1,6 @@
 // The 3DS GPU's fragment pipeline (PICA200): the lights, the six texture combiners, the fog and the alpha test, read
 // from its registers. Shared by pica.hlsl and pica.metal, which define PICA_STATE (what a function takes besides its
-// arguments), PICA_PASS (the same at a call) and PICA_LUT(i).
+// arguments), PICA_PASS (the same at a call) and PICA_LUT(i). No name here may be one of Metal's own words.
 // The combiners work on whole bytes, as the console's do.
 
 #define PICA_FOG 16u
@@ -99,15 +99,15 @@ PicaLit PicaLighting(float4 quaternion, float3 view, float3 bump, float shadow P
         float reach = length(towards);
         towards = towards / max(reach, 1e-6);
         float3 bisector = eye + towards;
-        float3 half3 = bisector / max(length(bisector), 1e-6);
+        float3 halfway = bisector / max(length(bisector), 1e-6);
 
         PicaAngles angles;
-        angles.nh = dot(normal, half3);
-        angles.vh = dot(eye, half3);
+        angles.nh = dot(normal, halfway);
+        angles.vh = dot(eye, halfway);
         angles.nv = dot(normal, eye);
         angles.ln = dot(towards, normal);
         angles.spot = dot(towards, light.spot.xyz);
-        angles.phi = dot(half3 - normal * dot(normal, half3), tangent);
+        angles.phi = dot(halfway - normal * dot(normal, halfway), tangent);
 
         float facing = twoSided ? abs(angles.ln) : max(angles.ln, 0.0);
         float strength = 1.0;
@@ -158,14 +158,14 @@ PicaLit PicaLighting(float4 quaternion, float3 view, float3 bump, float shadow P
 
 struct PicaSources
 {
-    int4 vertex, primary, secondary, texture0, texture1, texture2, texture3;
+    int4 interpolated, primary, secondary, texture0, texture1, texture2, texture3;
 };
 
-int4 PicaSource(uint id, PicaSources from, int4 buffer, int4 constant, int4 previous)
+int4 PicaSource(uint id, PicaSources from, int4 buffer, int4 fixedColour, int4 previous)
 {
     switch (id)
     {
-    case 0u: return from.vertex;
+    case 0u: return from.interpolated;
     case 1u: return from.primary;
     case 2u: return from.secondary;
     case 3u: return from.texture0;
@@ -173,7 +173,7 @@ int4 PicaSource(uint id, PicaSources from, int4 buffer, int4 constant, int4 prev
     case 5u: return from.texture2;
     case 6u: return from.texture3;
     case 13u: return buffer;
-    case 14u: return constant;
+    case 14u: return fixedColour;
     case 15u: return previous;
     default: return int4(0, 0, 0, 0);
     }
@@ -230,16 +230,18 @@ int4 PicaCombiners(PicaSources from PICA_STATE)
     for (uint s = 0u; s < count; ++s)
     {
         uint4 stage = state.stages[s];
-        int4 constant = PicaColour(state.constants[s >> 2][s & 3u]), before = previous;
-        int3 a = PicaOperand(stage.y & 15u, PicaSource(stage.x & 15u, from, buffer, constant, previous));
-        int3 b = PicaOperand((stage.y >> 4) & 15u, PicaSource((stage.x >> 4) & 15u, from, buffer, constant, previous));
-        int3 c = PicaOperand((stage.y >> 8) & 15u, PicaSource((stage.x >> 8) & 15u, from, buffer, constant, previous));
-        int d =
-            PicaAlphaOperand((stage.y >> 12) & 7u, PicaSource((stage.x >> 16) & 15u, from, buffer, constant, previous));
-        int e =
-            PicaAlphaOperand((stage.y >> 16) & 7u, PicaSource((stage.x >> 20) & 15u, from, buffer, constant, previous));
-        int f =
-            PicaAlphaOperand((stage.y >> 20) & 7u, PicaSource((stage.x >> 24) & 15u, from, buffer, constant, previous));
+        int4 fixedColour = PicaColour(state.constants[s >> 2][s & 3u]), before = previous;
+        int3 a = PicaOperand(stage.y & 15u, PicaSource(stage.x & 15u, from, buffer, fixedColour, previous));
+        int3 b =
+            PicaOperand((stage.y >> 4) & 15u, PicaSource((stage.x >> 4) & 15u, from, buffer, fixedColour, previous));
+        int3 c =
+            PicaOperand((stage.y >> 8) & 15u, PicaSource((stage.x >> 8) & 15u, from, buffer, fixedColour, previous));
+        int d = PicaAlphaOperand(
+            (stage.y >> 12) & 7u, PicaSource((stage.x >> 16) & 15u, from, buffer, fixedColour, previous));
+        int e = PicaAlphaOperand(
+            (stage.y >> 16) & 7u, PicaSource((stage.x >> 20) & 15u, from, buffer, fixedColour, previous));
+        int f = PicaAlphaOperand(
+            (stage.y >> 20) & 7u, PicaSource((stage.x >> 24) & 15u, from, buffer, fixedColour, previous));
         uint function = stage.z & 15u, alphaFunction = (stage.z >> 16) & 15u;
         int3 colour;
         int alpha;

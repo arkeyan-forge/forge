@@ -85,7 +85,7 @@ int4 PicaShade(PicaVarying input, float depth)
     float2 uv0 = (state.mode.x & PICA_PROJECT) != 0u ? input.uv0.xy / input.uv0.z : input.uv0.xy;
     float2 uv2 = (state.mode.x & PICA_UNIT2_SHARES) != 0u ? input.uv12.xy : input.uv12.zw;
     PicaSources from;
-    from.vertex = PicaBytes(input.colour);
+    from.interpolated = PicaBytes(input.colour);
     from.texture0 = PicaBytes(PicaTexel(PicaPlace(uv0, 0), 0));
     from.texture1 = PicaBytes(PicaTexel(PicaPlace(input.uv12.xy, 1), 1));
     from.texture2 = PicaBytes(PicaTexel(PicaPlace(uv2, 2), 2));

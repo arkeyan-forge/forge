@@ -282,6 +282,7 @@ namespace ctr::pica
                 int32_t(std::lround(Row(surface, float(surface.height))))),
             .nearest = true });
         gpu::DestroyTexture(image);
+        surface.blank = false;
     }
 
     // The rows a fill gave one value, read from the first of them.
@@ -304,6 +305,7 @@ namespace ctr::pica
             return;
         }
         const Colour colour = DecodeColour(bytes, surface.format);
+        surface.blank = (whole || surface.blank) && (colour[0] | colour[1] | colour[2]) == 0;
         const float rgba[4] = { float(colour[0]) / 255, float(colour[1]) / 255, float(colour[2]) / 255,
             float(colour[3]) / 255 };
         gpu::ClearColor(surface.texture, rgba, whole ? nullptr : &area);
@@ -382,6 +384,7 @@ namespace ctr::pica
             .across = { float(width) / float(from->width), 0 },
             .down = { 0, t.flip ? top - bottom : bottom - top },
             .opaque = !HasAlpha(t.outputFormat) });
+        to->blank = from->blank;
         to->memory = Hash(to->start, to->end);
         return true;
     }
@@ -395,6 +398,8 @@ namespace ctr::pica
             {
                 if (!Current(*surface))
                     return false;
+                if (surface->blank)
+                    return true;
                 // The LCD scans the columns, from the bottom left corner.
                 gpu::PicaCopy({ .source = surface->texture,
                     .target = target,
@@ -655,6 +660,7 @@ namespace ctr::pica
             Warn(4, "a draw without its own colour and depth buffers skipped");
             return;
         }
+        colour->blank = colour->blank && draw.blend.writeMask == 0;
         draw.colour = colour->texture;
         draw.depth = depth->texture;
         const float scale = float(colour->scale), length = float(HostLength(*colour));

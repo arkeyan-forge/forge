@@ -34,7 +34,8 @@ namespace ctr::pica
         void Written(uint32_t start, uint32_t end) override;
 
         // Copies the picture a screen shows, from its framebuffer at `physical`, upright into `area` of `target`; false
-        // when the framebuffer holds nothing drawn here (the program wrote it itself). The window's thread.
+        // when the framebuffer holds nothing drawn here (the program wrote it itself). A black screen is left out: it
+        // would hide a corner of the other one for nothing. The window's thread.
         bool Show(uint32_t physical, unsigned length, gpu::Texture* target, const plume::RenderRect& area);
         size_t Textures(); // alive, the pictures included
         uint32_t TakeDraws() { return m_draws.exchange(0); } // since the last call, for the debug screen
@@ -45,6 +46,7 @@ namespace ctr::pica
             uint32_t start = 0, end = 0;
             unsigned width = 0, height = 0, format = 0;
             bool depth = false, linear = false, wide = false;
+            bool blank = false; // black all over
             unsigned scale = 1;
             gpu::Texture* texture = nullptr;
             uint64_t memory =
