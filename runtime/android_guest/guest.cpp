@@ -204,7 +204,10 @@ namespace android
     ArmFunc* ReplaceFunction(uint32_t address, ArmFunc* function)
     {
         if ((address & ~1u) - g_armCodeBase < g_armCodeSize)
-            return std::exchange(g_table[((address & ~1u) - g_armCodeBase) / 2], function);
+        {
+            ArmFunc* const was = std::exchange(g_table[((address & ~1u) - g_armCodeBase) / 2], function);
+            return was == ArmBadCall ? nullptr : was;
+        }
         std::lock_guard lock(g_replacedMutex);
         ArmFunc*& entry = g_replaced[address];
         return std::exchange(entry, function);

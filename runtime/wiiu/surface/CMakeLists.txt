@@ -14,7 +14,8 @@ if(WIN32)
     set(platform win32)
 endif()
 add_executable(ArkeyanWiiuSurfaceTest surface_test.cpp formats.cpp layout.cpp texture_cache.cpp tiling.cpp
-    ${CMAKE_SOURCE_DIR}/runtime/host/art/xenos_texture.cpp ${CMAKE_SOURCE_DIR}/runtime/memory.cpp
+    ${CMAKE_SOURCE_DIR}/runtime/host/art/xenos_texture.cpp ${CMAKE_SOURCE_DIR}/runtime/host/art/etc1.cpp
+    ${CMAKE_SOURCE_DIR}/runtime/memory.cpp
     ${CMAKE_SOURCE_DIR}/runtime/platform/platform_${platform}.cpp ${CMAKE_SOURCE_DIR}/runtime/write_watch.cpp)
 target_include_directories(ArkeyanWiiuSurfaceTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/plume
     ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
