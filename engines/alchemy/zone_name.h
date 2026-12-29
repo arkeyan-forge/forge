@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cctype>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -11,6 +12,10 @@
 // when the value is empty, has a backslash or a dot, or an empty part of a path.
 namespace alchemy
 {
+    // While nonzero, the game's current-zone lookup (GAME_HOOK_Zone_Enter) answers this zone info on this thread: the
+    // 100% save runs a zone's own end on each story zone from the hub (games/superchargers/complete_save.cpp).
+    extern thread_local uint32_t g_currentZoneOverride;
+
     inline std::optional<std::string> LevelZone(std::string_view value, std::string_view prefix)
     {
         if (value.empty() || value.find_first_of("\\.") != std::string_view::npos)

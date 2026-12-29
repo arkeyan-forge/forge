@@ -47,10 +47,17 @@ namespace
     }
 }
 
+thread_local uint32_t alchemy::g_currentZoneOverride = 0;
+
 PPC_FUNC_IMPL(GAME_IMP(Zone_Enter));
 // (enter object): enters the zone game::ZoneRequest names.
 PPC_FUNC(GAME_HOOK(Zone_Enter))
 {
+    if (alchemy::g_currentZoneOverride != 0)
+    {
+        ctx.r3.u64 = alchemy::g_currentZoneOverride;
+        return;
+    }
     const std::string& level = LevelZoneName();
     uint32_t request = g_memory.Read<uint32_t>(game::ZoneRequest);
     uint32_t text = request != 0 ? g_memory.Read<uint32_t>(request + game::ZoneRequestName) : 0;

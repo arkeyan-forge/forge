@@ -49,7 +49,11 @@ Skylanders collection and the swap combinations, saved by the game at once;
 Academy: the story, its stars, Wanted list and collectibles, the Skylanders and traps collection, written at the game's
 next save; [../../../games/imaginators/docs/complete_save.md](../../../games/imaginators/docs/complete_save.md) for
 Imaginators, in its Academy: the story, its stars, collectibles, the Collection, races, creation classes, emblems and
-Nightmare, saved by the game a few seconds later; the other games: forge #611).
+Nightmare, saved by the game a few seconds later;
+[../../../games/superchargers/docs/complete_save.md](../../../games/superchargers/docs/complete_save.md) for
+SuperChargers, in its Academy: the story, its quests, stars and collectibles, the Racing Action Pack records, the 16
+emblems and the Portal Master's last rank with a perk at each rank-up, saved by the game at once; the other games:
+forge #611).
 
 - `runtime/host/complete_save.h`: the request (`Request`, taken by the engine), and the slot's mark. The engine wraps
   the game's own slot load and save in a `SlotScope`; the kernel (`kernel/xam_content.cpp`) reports each content folder

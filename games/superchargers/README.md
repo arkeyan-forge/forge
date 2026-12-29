@@ -24,4 +24,5 @@ the game's derived data `private/superchargers/`. The engine's hooks are in `eng
 | [docs/art.md](docs/art.md) | the logo, background, portraits and menu theme the launcher reads from the disc |
 | [docs/toybox.md](docs/toybox.md) | the Toy Box: vehicle seats, the vehicles' gearbits, the badges of every toy |
 | [docs/shaders.md](docs/shaders.md) | the shaders on the disc (IGA v11 big-endian, IGZ v9) and the cache |
+| [docs/complete_save.md](docs/complete_save.md) | the 100% save: story, records and collectibles through the game's own code |
 | [docs/research.md](docs/research.md) | day 1's numbers, vehicles and the portal (leads) |
