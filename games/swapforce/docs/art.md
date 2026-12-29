@@ -21,11 +21,11 @@ texture, and the toy data names the materials.
 | Background | `archives/juicedomain_frontend.pak` (the menus) | `textures\juicestandard_mainmenu_background_10.igz` (`ui\PauseMenu\MainMenu_Background.tga`) | 1280x720, DXT5: the main menu's painted sky |
 | Portraits (collection icons, one per toy and per variant) | `archives/toycollectionimages.pak` | 208 material instances `materialinstances\toycollection\collection_<toy>_<normal, reposed, reposed2013, lightcore, legendary, ...>.igz`, 208 textures `textures\juicestandard_collections_<name>_10.igz` or `..._<hash>.igz` | 192x192, DXT5 (`ui\Collections\ToyInventoryIcons\<2011, 2012Characters, MagicItems...>\Collections_<Name>.tga`) |
 | UFO Hat (magic item 3204) | `archives/collectibleicons.pak` (the hats' icons) | `materialinstances\haticon_ufo_materials.igz` | 160x160, DXT5: its hat's icon (its toy data names no picture) |
-| Artworks (the face-off portraits, one per Skylander and per variant) | `archives/faceoffportraitsimages.pak` | 179 `materialinstances\portrait_faceoff\<toy>[<deco>]_fullscreen_materials.igz` (`zook_fullscreen_materials`, `zooks2_fullscreen_materials`), textures `<Toy>[<Deco>]Portrait640` | 640x320, DXT5, the character cut out on transparency |
+| Face-off portraits, one per Skylander and per variant (not read, see "How we extract it") | `archives/faceoffportraitsimages.pak` | 179 `materialinstances\portrait_faceoff\<toy>[<deco>]_fullscreen_materials.igz` (`zook_fullscreen_materials`, `zooks2_fullscreen_materials`), textures `<Toy>[<Deco>]Portrait640` | 640x320, DXT5, the character cut out on transparency |
 | Swappers' halves (the swap screen's pictures: a top above the waist, the legs, one each per swapper and per version) | `archives/characterillustrations.pak` | `materialinstances\wiiportraits\<toy>body_`, `<toy>_` (Fire Kraken, Hoot Loop, Free Ranger, Night Shift), `<deco><toy>top_`, `<toy>legs_`, `<deco><toy>legs_` `wii_material.igz`; textures `JuiceStandard_Body_<Toy>_Combo_10` (512x512 DXT5), the decos' `_Wii_10` (1024x1024) or hash-named (256x256) | on transparency; a top fills the upper part of its canvas, the legs the lower. Also `<toy>belt_` (belts, not used) |
 
 - **Each toy's data** (`archives/toydata.pak`, `<toy>_toydata.igx`, read by `tools/toy_tables.py`) names its pictures:
-  `_toyCollectionMaterial` (the portrait) and `_faceOffPortraitMaterial` (the artwork) on the toy and on each variant
+  `_toyCollectionMaterial` (the portrait) and `_faceOffPortraitMaterial` (the face-off portrait) on the toy and on each variant
   (`Collection_Zook_Normal.Collection_Zook_Normal`, `ZookS2_FullScreen_materials.FaceOff`). The material's file is its
   name in lower case.
 - **Sidekicks** (505, 514, 519, 526, 540-543) name no picture: their icons are the collection's
@@ -115,29 +115,30 @@ Proof: 5 styles of "Press (X) to Attack." and the PlayStation "Select"/"Back" of
 ## How we extract it
 
 The manifest [games/swapforce/art.json](../art.json): logo and background are `{archive, entry}` (the texture's first
-picture); portraits and artworks are `"materials": [{archive, folder, ending}]`: every material instance of the archive
-under `folder` (and ending with `ending`: the face-off folder also holds 8 element materials, whose textures are particle pictures, not icons) names its texture, decoded and
-written as `<material>.png` in `<data>/SwapForce/portraits/` (`artworks/` for the artworks). The reader
+picture); portraits and artworks (the swappers' halves) are `"materials": [{archive, folder, ending}]`: every material instance of the archive
+under `folder` (and ending with `ending`) names its texture, decoded and
+written as `<material>.png` in `<data>/SwapForce/portraits/` (`artworks/` for the halves). The reader
 (`runtime/host/art/alchemy_archive.cpp`, the IGZ v7 row of its table; `game_art.cpp`, `AlchemyMaterials`) is the one
 Giants uses; nothing in it is Swap Force's but the table row.
 
 The catalogue (`resources/collection/catalogue.json`, the `swapforce` game) maps toys to these files: `portraits` (233
-keys: 133 toys, 100 variants; 209 files) and `artworks` (200 keys: 101 toys, 99 variants; 175 of the 179 files),
-`"<type>"` or `"<type>:<variant id>"` as Giants' ([collection.md](../../../docs/runtime/host/collection.md)); `halves` (50 keys) are the
+keys: 133 toys, 100 variants; 209 files), `"<type>"` or `"<type>:<variant id>"` as Giants' ([collection.md](../../../docs/runtime/host/collection.md)); `halves` (50 keys) are the
 swappers' stacked pictures above. Built from
 `tools/toy_tables.py`'s dump (2026-10-27): each toy's and variant's `picture` / `portrait` material in lower case, a
 variant listed only when its picture differs from its toy's; the sidekicks, bottom halves and the UFO Hat as above.
-Four face-off portraits no toy data names (`chills3`, `doubletroublelegendary`, `frightriderlegendary`,
-`stealthelfdark`) are extracted but not mapped; one collection icon (`collection_magicitem_hiddentreasuresilver`) is
+**The face-off portraits are not used** (#804): they are half-length figures ended by a straight cut, so a large picture
+looked like a swapper's top half. The large picture is the complete collection icon; VVind-Up (`3011:0x2404`), which has a
+face-off portrait alone, shows Wind-Up's. An older cache keeps its `*_fullscreen_materials.png` files, which nothing
+names any more. One collection icon (`collection_magicitem_hiddentreasuresilver`) is
 extracted but not mapped. Every toy Swap Force accepts (its own, Giants' and SSA's: 133) has a portrait from this disc.
 
 ## Tests
 
 - `ArkeyanArtTest` with `SWAPFORCE_ISO=<iso>` (178 checks with that disc alone, 226 with all three; 4 s the first time, 0.00 s cached; `SWAPPER_PICTURES=<folder>` also writes the
-  16 matched swappers, their 9 other versions and 5 mixed ones as PNG, to look at): the 32-bit format, logo 872x400 (its size is checked), 230 artworks (179 + 51), every half has its picture, background
-  1280x720, title icon, 209 portraits, 179 artworks, every toy the catalogue maps has its picture and every mapped file
+  16 matched swappers, their 9 other versions and 5 mixed ones as PNG, to look at): the 32-bit format, logo 872x400 (its size is checked), 51 artworks (the halves), every half has its picture, background
+  1280x720, title icon, 209 portraits, every toy the catalogue maps has its picture and every mapped file
   exists, every accepted toy has a picture from this disc alone, Series 2 Zook's best picture is
-  `artworks/zooks2_fullscreen_materials.png` (640x320). Without a disc, the IGZ v7 fixture checks the string-index
+  his collection icon (192x192). Without a disc, the IGZ v7 fixture checks the string-index
   name, the dependency and the linear DXT5 pitch. Looked at by eye (2026-10-27): the logo, the sky, Zook and Series 2
   Zook, a swapper, a sidekick, the UFO Hat, a dozen icons and face-off portraits: right way up, right colours). Also by eye (2026-10-27): the 45
   halves' pictures (contact sheets of every top and every legs), the 16 matched swappers stacked, their 9 other versions and 5 mixed

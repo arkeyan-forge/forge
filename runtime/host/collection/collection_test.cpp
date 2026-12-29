@@ -2218,6 +2218,20 @@ namespace
             std::filesystem::remove(own);
         }
         CHECK(HalfPicturePath(*eruptor).empty());
+        // [SwapForce] Not a swapper: the large picture is the complete collection icon, never the half-length face-off
+        // portrait an older version left in the cache.
+        const Toy* zook = catalogue.Find(25);
+        CHECK(zook != nullptr);
+        for (const auto& [version, faceOff] :
+            { std::pair(0, "zook_fullscreen_materials"), std::pair(0x1801, "zooks2_fullscreen_materials") })
+        {
+            std::string old = write(swap, std::string("artworks/") + faceOff, 0xFF0000FFu);
+            allViews(*zook, uint16_t(version), "", "");
+            std::string icon = write(swap, swap.portraits.at(uint32_t(zook->type) << 16 | version), 0xFF00FF00u);
+            allViews(*zook, uint16_t(version), icon, icon);
+            std::filesystem::remove(icon);
+            std::filesystem::remove(old);
+        }
         std::error_code removed;
         std::filesystem::remove_all(datadir::FromText(Folder()) / "pictures", removed); // the choices made here
         ForgetPictureFolders();
