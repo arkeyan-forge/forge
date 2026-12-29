@@ -294,6 +294,9 @@ namespace
         Expect(!set(0x0fff0efe, 0x200, 4, 0x01ffffff, 0), "a tint by some does not");
         Expect(!set(0x0fff0efe, 0x000, 4, 0x00ffffff, 0), "nor a mix by the constant's colour");
         Expect(!set(0x0fff0fff, 0, 0, 0, 1) && !set(0x0ff30fff, 0, 0, 0, 0), "nor a scale, nor another alpha");
+        Expect(set(0x0fff0fe1, 2, 8, 0xffffffff, 0), "a light added while the lights are off passes");
+        (*registers)[0x8f] = 1;
+        Expect(!set(0x0fff0fe1, 2, 8, 0xffffffff, 0), "and does not while they are on");
     }
     void PlainStages()
     {
@@ -311,6 +314,14 @@ namespace
         Expect(!Plain(0x00000003, 1, 0) && !Plain(0x00000003, 1 << 12, 0), "nor a part of a colour");
         Expect(Plain(0x00000003, 1 << 4, 0).has_value(), "an operand the function does not read does not count");
         Expect(!Plain(0x00000003, 0, 6) && !Plain(0x00000003, 0, 7 << 16), "nor the dot products");
+
+        PlainStage tinted = *product;
+        Expect(tinted.tint == (PlainOne | PlainOne << 4), "alone, a plain stage is multiplied by one");
+        Expect(Tints(tinted, 0x0fff0ffe, 0, 1) && tinted.tint == (PlainConstant | PlainOne << 4),
+            "a second stage multiplies the colour by its constant");
+        Expect(Tints(tinted, 0x000f003f, 0, 0x00010001) && tinted.tint == PlainTexture, "or by the same texture");
+        Expect(!Tints(tinted, 0x000f004f, 0, 0x00010001), "but not by another");
+        Expect(!Tints(tinted, 0x0fff0fef, 0x10, 1) && !Tints(tinted, 0x0fff0fef, 0, 2), "nor by a part, nor a sum");
     }
     void Transfers()
     {

@@ -29,10 +29,13 @@ namespace ctr::pica
         if (stage == 0 || (sources & 0xf0000) != 0xf0000 || (operands & 0x7000) != 0 || (functions & 0xf0000) != 0 ||
             (scales & 0x30003) != 0)
             return false;
-        // The colour before as it is, or mixed with a constant by the alpha, zero, of the stage's own.
-        return ((functions & 15) == 0 && (sources & 15) == 15 && (operands & 15) == 0) ||
-               ((functions & 15) == 4 && (sources & 0xff0) == 0xef0 && (operands & 0xff0) == 0x200 &&
-                   constant >> 24 == 0);
+        // The colour before as it is, mixed with a constant by the alpha, zero, of the stage's own, or with light added
+        // while the lights are off.
+        const uint32_t function = functions & 15, first = sources & 15;
+        return (function == 0 && first == 15 && (operands & 15) == 0) ||
+               (function == 4 && (sources & 0xff0) == 0xef0 && (operands & 0xff0) == 0x200 && constant >> 24 == 0) ||
+               (function == 8 && (first == 1 || first == 2) && (operands & 0xf01) == 0 && (sources & 0xf00) == 0xf00 &&
+                   (registers[0x8f] & 1) == 0);
     }
     std::optional<PlainStage> Plain(uint32_t sources, uint32_t operands, uint32_t functions)
     {
@@ -68,6 +71,41 @@ namespace ctr::pica
             }
         }
         return plain;
+    }
+    bool Tints(PlainStage& plain, uint32_t sources, uint32_t operands, uint32_t functions)
+    {
+        bool textured = false;
+        for (unsigned i = 0; i < 6; ++i)
+            textured |= (plain.operands >> (i * 4) & 15) == PlainTexture;
+        uint32_t tint = 0;
+        for (unsigned alpha = 0; alpha < 2; ++alpha)
+        {
+            const uint32_t function = (functions >> (alpha * 16)) & 15, first = (sources >> (alpha * 16)) & 15,
+                           second = (sources >> (alpha * 16 + 4)) & 15;
+            const uint32_t parts = operands >> (alpha * 12) & (alpha ? 0x77 : 0xff);
+            uint32_t by = PlainOne;
+            if (function == 1 && parts == 0 && (first == 15 || second == 15))
+            {
+                const uint32_t source = first == 15 ? second : first;
+                if (source == 0)
+                    by = PlainInterpolated;
+                else if (source == 14)
+                    by = PlainConstant;
+                else if (source >= 3 && source <= 5 && (!textured || plain.unit == source - 3))
+                {
+                    textured = true;
+                    plain.unit = source - 3;
+                    by = PlainTexture;
+                }
+                else
+                    return false;
+            }
+            else if (function != 0 || first != 15 || (parts & 15) != 0)
+                return false;
+            tint |= by << (alpha * 4);
+        }
+        plain.tint = tint;
+        return true;
     }
     unsigned UsedTextures(const Registers& registers)
     {

@@ -311,16 +311,32 @@ float4 PicaFog(float4 colour, float depth PICA_STATE)
 
 // ---- The plain draws ---------------------------------------------------------------------------------------------------
 
-// One stage on one texture, without lights or fog: most of the pixels of a menu or an effect, at a fraction of the
-// others' cost. ctr::pica::PlainStage finds them and says in stages[5].x what each operand takes, 4 bits each, the
-// colour's three then the alpha's: the interpolated colour, the texture, the constant or zero.
+// One stage on one texture, without lights or fog, then a product at most: most of the pixels of a menu, a sky or an
+// effect, at a fraction of the others' cost. ctr::pica::Plain finds them and says in stages[5] what each operand takes,
+// 4 bits each: x the first stage's, the colour's three then the alpha's; z what the second multiplies by, w its scales.
+float4 PicaPlainSource(uint colour, uint alpha, float4 interpolated, float4 image, float4 fixedColour)
+{
+    float other = colour == 3u ? 0.0 : 255.0;
+    float4 value = colour == 0u   ? interpolated
+                   : colour == 1u ? image
+                   : colour == 2u ? fixedColour
+                                  : float4(other, other, other, other);
+    value.a = alpha == 0u   ? interpolated.a
+              : alpha == 1u ? image.a
+              : alpha == 2u ? fixedColour.a
+              : alpha == 3u ? 0.0
+                            : 255.0;
+    return value;
+}
 float4 PicaPlainOperand(uint shift, float4 interpolated, float4 image, float4 fixedColour PICA_STATE)
 {
-    uint colour = (state.stages[5].x >> shift) & 15u, alpha = (state.stages[5].x >> (shift + 12u)) & 15u;
-    float4 zero = float4(0.0, 0.0, 0.0, 0.0);
-    float4 value = colour == 0u ? interpolated : colour == 1u ? image : colour == 2u ? fixedColour : zero;
-    value.a = alpha == 0u ? interpolated.a : alpha == 1u ? image.a : alpha == 2u ? fixedColour.a : 0.0;
-    return value;
+    uint operands = state.stages[5].x >> shift;
+    return PicaPlainSource(operands & 15u, (operands >> 12) & 15u, interpolated, image, fixedColour);
+}
+float4 PicaPlainScale(float4 colour, uint scales)
+{
+    float scale = PicaScale(scales);
+    return clamp(colour * float4(scale, scale, scale, PicaScale(scales >> 16)), 0.0, 255.0);
 }
 
 float4 PicaPlainColour(float4 interpolated, float4 image PICA_STATE)
@@ -332,6 +348,8 @@ float4 PicaPlainColour(float4 interpolated, float4 image PICA_STATE)
     uint function = state.stages[0].z & 15u, alphaFunction = (state.stages[0].z >> 16) & 15u;
     float4 colour = float4(PicaCombine(function, a.rgb, b.rgb, c.rgb), 0.0);
     colour.a = PicaCombine(alphaFunction, a.aaa, b.aaa, c.aaa).r;
-    float scale = PicaScale(state.stages[0].w), alphaScale = PicaScale(state.stages[0].w >> 16);
-    return clamp(colour * float4(scale, scale, scale, alphaScale), 0.0, 255.0);
+    colour = PicaPlainScale(colour, state.stages[0].w);
+    uint tint = state.stages[5].z;
+    float4 by = PicaPlainSource(tint & 15u, (tint >> 4) & 15u, interpolated, image, PicaColour(state.constants[0].y));
+    return PicaPlainScale(floor((colour * by + 0.5) / 255.0), state.stages[5].w);
 }

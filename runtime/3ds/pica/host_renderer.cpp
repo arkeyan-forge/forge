@@ -824,12 +824,15 @@ namespace ctr::pica
             draw.tables = reinterpret_cast<const gpu::PicaTables*>(tables.entries.data());
             draw.tablesVersion = tables.version;
         }
-        if (stages == 1 && (c.mode[0] & (gpu::PicaFog | gpu::PicaLit)) == 0)
-            if (const auto plain = Plain(c.stages[0][0], c.stages[0][1], c.stages[0][2]))
+        if (stages <= 2 && (c.mode[0] & (gpu::PicaFog | gpu::PicaLit)) == 0)
+            if (auto plain = Plain(c.stages[0][0], c.stages[0][1], c.stages[0][2]);
+                plain && (stages < 2 || Tints(*plain, c.stages[1][0], c.stages[1][1], c.stages[1][2])))
             {
                 draw.plain = true;
                 c.stages[5][0] = plain->operands;
                 c.stages[5][1] = plain->unit;
+                c.stages[5][2] = plain->tint;
+                c.stages[5][3] = stages < 2 ? 0 : c.stages[1][3];
             }
         if ((r[0x83] >> 28 & 7) == 3)
             c.mode[0] |= gpu::PicaProject;
