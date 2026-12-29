@@ -1,4 +1,4 @@
-// The languages: the text's ([superchargers_wiiu] language) and the voices' (voice_language). The game has one for
+// The languages: the text's ([<game>] language) and the voices' (voice_language). The game has one for
 // both, igGetLanguage, from the console's setting; a European console's asks it on a screen of its own at every start.
 #include "language.h"
 #include "alchemy/wiiu/engine.h"

@@ -302,7 +302,7 @@ namespace
         printf(")\n");
         for (int count : perGame)
             CHECK(count > 0);
-        CHECK(catalogue.Games().size() == 12);
+        CHECK(catalogue.Games().size() == 13);
 
         // The Wii U edition of SuperChargers: the same toys and pictures, and Nintendo's own four, which only it takes.
         const Game* wiiu = catalogue.FindGame("superchargers_wiiu");
@@ -314,6 +314,10 @@ namespace
         CHECK(catalogue.Accepts("superchargers_wiiu", 3412) && !catalogue.Accepts("superchargers_wiiu", 601));
         // Spyro's Adventure's: the same toys.
         CHECK(catalogue.Accepted("ssa_wiiu") == catalogue.Accepted("ssa") && !catalogue.Accepts("ssa_wiiu", 100));
+        // Imaginators on Wii U knows Nintendo's two characters and their vehicles; the Xbox 360's refuses them.
+        for (uint16_t type : { 3233, 3240, 3423, 3424 })
+            CHECK(catalogue.Accepts("imaginators_wiiu", type) && !catalogue.Accepts("imaginators", type));
+        CHECK(catalogue.Accepts("imaginators_wiiu", 601) && catalogue.Accepts("imaginators_wiiu", 680));
 
         // Battlegrounds knows the characters up to Swap Force's and one magic item, for one player's two Skylanders.
         for (uint16_t type : { 0, 28, 430, 115, 1015, 2015, 3015, 201 })
@@ -2640,7 +2644,7 @@ namespace
             for (const Figure& figure : List())
                 Delete(figure.path);
         };
-        CHECK(catalogue.Games().size() == 12);
+        CHECK(catalogue.Games().size() == 13);
         // Racing and the phone games play the other games' figures: the four with no pack of their own.
         CHECK(std::count_if(catalogue.Games().begin(), catalogue.Games().end(),
                   [](const Game& game) { return game.starter.empty(); }) == 4);

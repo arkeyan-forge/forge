@@ -119,6 +119,7 @@ const char* SystemCpuName() { return "a CPU"; }
 const char* LogBuild() { return "a build"; }
 void game::CopyCurrentLevel(char* text, size_t capacity) { snprintf(text, capacity, "a level"); }
 uint32_t game::Accent() { return 0xFFFFFF; }
+bool g_nightmare = false; // what the game was told of nightmare_from_start
 const game::Adapter& game::Current()
 {
     static const GameInfo info{ "test", "Test", {}, "Test" };
@@ -126,6 +127,7 @@ const game::Adapter& game::Current()
         Adapter value{ info, nullptr, false, nullptr, {}, {} };
         value.cheats = cheats::Multiplier;
         value.menuPointer = true;
+        value.SetNightmareFromStart = [](bool on) { g_nightmare = on; };
         return value;
     }();
     return adapter;
@@ -425,7 +427,7 @@ int main()
     SetVariable("ARKEYAN_PRESS", "a:0:600");
     SetVariable("ARKEYAN_PRESS2", "start:0:600");
     SetVariable("ARKEYAN_TOYBOX_SCRIPT", "hold=Q*600:0");
-    std::ofstream(scratch / "launcher.ini") << "[input]\nkey_lb = Q\n";
+    std::ofstream(scratch / "launcher.ini") << "[input]\nkey_lb = Q\n[superchargers_wiiu]\nnightmare_from_start = 1\n";
 
     PlatformInit();
     g_memory.Reserve();
@@ -443,6 +445,7 @@ int main()
     SetMenuHost({ .gameVersion = "WiiU-1.2.3", .guestThreads = [] { return 7u; } });
     Start(window);
     CHECK(PortalIsEmulated());
+    CHECK(g_nightmare); // before the game starts
     Portal(scratch);
     Controllers(scratch);
     Stop();

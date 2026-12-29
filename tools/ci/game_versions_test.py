@@ -7,7 +7,7 @@ import unittest
 
 SCRIPT = Path(__file__).resolve().with_name("game_versions.py")
 GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "battlegrounds",
-         "lostislands", "cloudpatrol", "superchargers_wiiu", "ssa_wiiu")
+         "lostislands", "cloudpatrol", "superchargers_wiiu", "ssa_wiiu", "imaginators_wiiu")
 
 
 class GameVersions(unittest.TestCase):
@@ -77,6 +77,7 @@ class GameVersions(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("ssa_wiiu:", errors)
         self.assertIn("superchargers_wiiu:", errors)
+        self.assertIn("imaginators_wiiu:", errors)
         self.assertNotIn("giants:", errors)
 
     def test_racing_has_no_engine_but_follows_the_runtime(self):

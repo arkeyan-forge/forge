@@ -172,9 +172,10 @@ namespace wiiu::loader
                    });
         }
 
-        std::vector<std::string> HookNames(std::string_view text)
+        // Each name, and whether every version of the game must have it.
+        std::map<std::string, bool> HookNames(std::string_view text)
         {
-            std::vector<std::string> names;
+            std::map<std::string, bool> names;
             while (!text.empty())
             {
                 const size_t end = text.find('\n');
@@ -182,11 +183,12 @@ namespace wiiu::loader
                 text = end == std::string_view::npos ? std::string_view() : text.substr(end + 1);
                 line = line.substr(0, line.find('#'));
                 const size_t first = line.find_first_not_of(" \t\r"), last = line.find_last_not_of(" \t\r");
-                if (first != std::string_view::npos)
-                    names.emplace_back(line.substr(first, last - first + 1));
+                if (first == std::string_view::npos)
+                    continue;
+                line = line.substr(first, last - first + 1);
+                const bool needed = line.front() != '?';
+                names[std::string(line.substr(needed ? 0 : 1))] |= needed;
             }
-            std::sort(names.begin(), names.end());
-            names.erase(std::unique(names.begin(), names.end()), names.end());
             return names;
         }
 
@@ -432,11 +434,12 @@ namespace wiiu::loader
             uint32_t address = 0;
             bool function = false, global = false, ambiguous = false;
         };
+        const std::map<std::string, bool> hookNames = HookNames(hooks);
         std::map<std::string, Found, std::less<>> found;
-        for (std::string& name : HookNames(hooks))
+        for (const auto& [name, needed] : hookNames)
         {
             if (Identifier(name))
-                found.try_emplace(std::move(name));
+                found.try_emplace(name);
             else
                 out.messages.push_back("hooks: " + name + " cannot name a C++ function, skipped");
         }
@@ -483,6 +486,8 @@ namespace wiiu::loader
                 out.messages.push_back("hooks: " + name +
                                        (entry.ambiguous ? " names several places in this executable, skipped"
                                                         : " is not in this executable, skipped"));
+                if (hookNames.at(name))
+                    out.missing.push_back(name);
                 text += original + " {}\n";
                 continue;
             }

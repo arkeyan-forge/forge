@@ -34,7 +34,7 @@ int main()
             p[2] = y != 0 && y != Size - 1 ? 0xFF : 0;
             p[3] = y == Size - 1 ? 0xFF : 0;
         }
-    collection::Image image = imaginators::PortraitImage(argb.data(), Size, Size, Pitch);
+    collection::Image image = imaginators::PortraitImage(argb.data() + 1, Size, Size, Pitch);
     CHECK(image.width == Size && image.height == Size && image.rgba.size() == size_t(Size) * Size);
     auto at = [&](int x, int y) { return image.rgba[size_t(y) * Size + size_t(x)]; };
     CHECK((at(4, 0) & 0xFFFFFF) == 0xFF0000); // the last row in memory is the top: blue (R in the low byte)

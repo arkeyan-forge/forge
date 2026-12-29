@@ -142,7 +142,7 @@ namespace
         disc::WiiUTitle title;
         std::string bytes;
         EXPECT(title.Open(game, {}) == WiiUProblem::None && title.Base() == game && !title.HasUpdate());
-        EXPECT(title.TitleId() == 0x0005000012345600 && title.Version() == 1);
+        EXPECT(title.TitleId() == 0x0005000012345600 && title.Version() == 1 && title.Product() == "BXYE");
         EXPECT(title.Read("content/BIG.bin", bytes) && bytes == big && title.Resolve("content/big.bin").empty());
         EXPECT(!title.Read("content/archives/update.pak", bytes) && !title.Read("content", bytes));
         for (const auto& [from, with] : std::map<fs::path, fs::path>{ { both, {} }, { game, patch }, { base, patch } })
@@ -208,6 +208,11 @@ int main(int argc, char** argv)
     Title(other, "0005000E12345700", "0010");
     Write(base / "content" / "archives" / "Only.pak", "base only");
     Write(update / "content" / "archives" / "update.pak", "new");
+    const auto meta = [](const std::string& code) {
+        return "<?xml version=\"1.0\"?>\r\n<menu>\r\n  <product_code type=\"string\" length=\"32\">" + code +
+               "</product_code>\r\n</menu>";
+    };
+    Write(base / "meta" / "meta.xml", meta("WUP-P-BXYE"));
     fs::create_directories(root / "Encrypted");
     Write(root / "Encrypted" / "title.tmd", "x");
     Title(root / "Broken", "xyz", "0001");
@@ -217,6 +222,15 @@ int main(int argc, char** argv)
     disc::WiiUTitle title;
     EXPECT(title.Open(base, {}) == WiiUProblem::None);
     EXPECT(title.TitleId() == 0x0005000012345600 && !title.HasUpdate() && title.Version() == 1);
+    EXPECT(title.Product() == "BXYE" && disc::WiiURegion(title.Product()) == std::string("North America"));
+    for (const char* bad : { "", "BXYE", "WUP-P-BX", "WUP-P-bxye", "WUP-P-ABXYE" })
+    {
+        Write(other / "meta" / "meta.xml", meta(bad));
+        disc::WiiUFolder read;
+        WiiUProblem problem;
+        EXPECT(disc::ReadWiiUFolder(other, read, problem) && read.product.empty());
+    }
+    fs::remove_all(other / "meta");
     EXPECT(title.Resolve("code/game.rpx") == base / "code" / "game.rpx");
     EXPECT(title.Resolve("content/ARCHIVES/only.PAK").filename().string().size() == 8);
     EXPECT(title.Resolve("content/archives/update.pak").empty() && title.Resolve("../x").empty());

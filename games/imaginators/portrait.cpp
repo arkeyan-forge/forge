@@ -38,6 +38,6 @@ PPC_FUNC(GAME_HOOK(Portrait_Shrink))
         return;
     const uint32_t pixels = PPC_LOAD_U32(handle + 12) != 0 ? PPC_LOAD_U32(handle + 12) : PPC_LOAD_U32(handle + 4);
     if (pixels != 0)
-        imaginators::SaveCreationPortrait(imaginators::PortraitImage(base + pixels, width, height, width * 4));
+        imaginators::SaveCreationPortrait(imaginators::PortraitImage(base + pixels + 1, width, height, width * 4));
 }
 #endif

@@ -437,6 +437,20 @@ namespace wiiu::fs
         return Ok;
     }
 
+    int32_t Append(uint32_t handle, uint32_t bytes)
+    {
+        const std::shared_ptr<File> file = Find(handle);
+        if (file == nullptr)
+            return AccessError;
+        std::lock_guard lock(file->mutex);
+        if (!file->writable)
+            return PermissionError;
+        if (uint64_t(file->data.size()) + bytes > SaveQuota)
+            return StorageFull;
+        file->data.resize(file->data.size() + bytes);
+        return Ok;
+    }
+
     int32_t StatOpen(uint32_t handle, Stat& stat)
     {
         const std::shared_ptr<File> file = Find(handle);

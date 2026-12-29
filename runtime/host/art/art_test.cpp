@@ -873,7 +873,7 @@ namespace
         auto load = [game](const char* name) {
             return collection::LoadPng(datadir::Text(art::IconFolder(game) / (std::string(name) + ".png")));
         };
-        if (strcmp(game, "imaginators") == 0)
+        if (strncmp(game, "imaginators", 11) == 0)
             for (const char* name : { "class_ninja", "class_knight", "class_sorcerer", "class_quickshot" })
             {
                 const collection::Image icon = load(name);
@@ -1021,8 +1021,8 @@ namespace
         }
         // The upgrades' pictures: every upgrade of Eruptor's has its picture (Swap Force and later: the tree's landscape
         // preview, about 1.4:1; SSA, Giants, Trap Team: the upgrade's pose), which UpgradeIconPath finds; read once.
-        const bool later =
-            strcmp(game, "swapforce") == 0 || strcmp(game, "superchargers") == 0 || strcmp(game, "imaginators") == 0;
+        const bool imaginators = strncmp(game, "imaginators", 11) == 0; // either edition
+        const bool later = strcmp(game, "swapforce") == 0 || strcmp(game, "superchargers") == 0 || imaginators;
         const int minimumIcons = later ? 900 : strcmp(game, "ssa") == 0 ? 350 : 600;
         const bool ownUpgrades = strcmp(game, "ssa_wiiu") != 0; // its texts, in Japanese alone, are not read
         if (ownUpgrades)
@@ -1044,7 +1044,7 @@ namespace
                   again.upgradeIcons == got.upgradeIcons);
             // [Imaginators] A creation crystal's: Quickshot's primary, specialist and Soul Gem, and a fire crystal's
             // elemental attack.
-            if (strcmp(game, "imaginators") == 0)
+            if (imaginators)
             {
                 int crystal = 0;
                 for (int bit : { 0, 3, 4, 5, 6, 9, 11 })
@@ -1071,7 +1071,7 @@ namespace
         size(art::CachedPath(game, art::Role::Logo), w, h);
         printf("  logo %dx%d", w, h);
         // [Imaginators] the title screen's, cut along its letters (games/imaginators/docs/art.md).
-        CHECK(strcmp(game, "imaginators") == 0 ? (w == 458 && h == 243) : (w >= 512 && h >= 200 && w > h));
+        CHECK(imaginators ? (w == 458 && (h == 243 || h == 242)) : (w >= 512 && h >= 200 && w > h));
         // [SwapForce] No picture of the logo on the disc is larger than 872x400: the title screen's lossless 32-bit one
         // (juicestandard_title_00) is the sharpest, the DXT5 copy of it (title_10) the same size.
         CHECK(strcmp(game, "swapforce") != 0 || (w == 872 && h == 400));
@@ -1079,6 +1079,21 @@ namespace
         printf(", background %dx%d\n", w, h);
         // [Imaginators, SuperChargers] the dashboard's 1920x1080 backdrop (nxeart) or a menu picture.
         CHECK(w >= 512 && h >= 512 && (strcmp(game, "imaginators") != 0 || (w == 1920 && h == 1080)));
+        // [Imaginators] the Wii U's has no dashboard: the rays behind a level's card, without their transparent middle.
+        if (strcmp(game, "imaginators_wiiu") == 0)
+        {
+            SDL_Surface* loaded = SDL_LoadPNG(art::CachedPath(game, art::Role::Background).c_str());
+            SDL_Surface* rays = loaded != nullptr ? SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32) : nullptr;
+            CHECK(rays != nullptr && w == 1024 && h == 724);
+            bool opaque = rays != nullptr;
+            for (int y = 0; opaque && y < rays->h; y++)
+                for (int x = 0; opaque && x < rays->w; x++)
+                    opaque =
+                        static_cast<const uint8_t*>(rays->pixels)[size_t(y) * rays->pitch + size_t(x) * 4 + 3] == 255;
+            CHECK(opaque);
+            SDL_DestroySurface(rays);
+            SDL_DestroySurface(loaded);
+        }
         if (strcmp(game, "giants") == 0)
             TestGiantsLogo(art::CachedPath(game, art::Role::Logo));
         // Every toy the game accepts that the catalogue gives a picture has one now.
@@ -1109,7 +1124,7 @@ namespace
         // [Imaginators] Threat Rocket and its Mystery Chest (no badge); its UFO Hat has one (tools/catalogue_tables.py).
         CHECK(drawn == (strcmp(game, "trapteam") == 0           ? 28
                            : strcmp(game, "superchargers") == 0 ? 2
-                           : strcmp(game, "imaginators") == 0   ? 2
+                           : imaginators                        ? 2
                                                                 : 0));
 
         // Every picture of a variant the catalogue maps (portraits, artworks) is on the disc; the best picture of each
@@ -1226,7 +1241,7 @@ namespace
             CHECK(collection::Upgrades(*catalogue.Find(1004), game, "fr").upgrades.size() == 8); // the legs
             return;
         }
-        if (strcmp(game, "imaginators") == 0)
+        if (imaginators)
         {
             // [Imaginators] 565 badges, 172 px: a Sensei's, a variant's, a crystal's (one per element).
             for (uint16_t type : { 601, 627, 682, 3227 })
@@ -1237,11 +1252,12 @@ namespace
             CHECK(collection::GamePortraitPath(game, *catalogue.Find(602), 0x5403)
                     .ends_with("collection_macetriceratops_legendary.png"));
             // The creation parts' names (game_text.cpp), in the disc's French and Dutch: a head, a weapon, a primary power;
-            // English, which this disc does not have, gets its first language.
+            // English, which the Xbox 360's disc does not have, gets its first language.
             CHECK(got.partNames && again.partNames);
             CHECK(collection::PartName(game, 6, "fr") == "Tête d'oiseau" &&
                   collection::PartName(game, 6, "nl") == "Veertastisch" &&
-                  collection::PartName(game, 6, "en") == "Tête d'oiseau");
+                  collection::PartName(game, 6, "en") ==
+                      (strcmp(game, "imaginators") == 0 ? "Tête d'oiseau" : "Cawesome"));
             CHECK(collection::PartName(game, 30100, "fr") == "Arc elfique" &&
                   collection::PartName(game, 22001, "nl") == "Multischot");
             CHECK(collection::PartName(game, 999, "fr").empty()); // no such part
@@ -1644,7 +1660,8 @@ int main(int argc, char** argv)
              DiscCase{ "swapforce", "SWAPFORCE_ISO", 208, 16 }, DiscCase{ "trapteam", "TRAPTEAM_ISO", 347, 0 },
              DiscCase{ "superchargers", "SUPERCHARGERS_ISO", 469, 17 },
              DiscCase{ "imaginators", "IMAGINATORS_ISO", 565, 22 },
-             DiscCase{ "ssa_wiiu", "SSA_WIIU_TITLE", 37, 11 } }) // the title's decrypted folder
+             DiscCase{ "imaginators_wiiu", "IMAGINATORS_WIIU_TITLE", 565, 22 }, // a title's decrypted folder
+             DiscCase{ "ssa_wiiu", "SSA_WIIU_TITLE", 37, 11 } })
         if (const char* found = getenv(one.variable); found != nullptr && *found) // NOLINT(concurrency-mt-unsafe)
         {
             const std::string iso = found; // setenv below may move the environment getenv pointed into

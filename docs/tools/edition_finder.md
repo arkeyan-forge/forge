@@ -113,6 +113,18 @@ Checked across games, where each `addresses.h` gives the answer: SuperChargers' 
 right, 8 not found, none wrong; Swap Force's in Trap Team's, 19 of 29; in SuperChargers', 18 of 36; none wrong [V]. Not
 checked on two real editions of one game: only one SuperChargers disc is at hand [?].
 
+## 6. Wii U: another region or version
+A Wii U executable keeps its symbols and the hooks go by name, so a version nobody here owns can work as it is. The game is known by the product code of
+its `meta/meta.xml` (`WUP-P-BL6P`: `BL6` is Imaginators, the last letter the region), `wiiu_product=` in `game.txt`, once its title ID and hash are not:
+- the launcher says the version "never tested" and offers both **Install** and **Ask for this version**;
+- Arkeyan-Builder links it: with every name of `hooks.txt` it builds the game, with one missing it stops and names them. A language or a menu of that
+  region can still differ from ours [?].
+
+**Ask for this version** then saves the product code, the title IDs, the version, and for the game's executable and its update's: size, SHA-256, and the
+CRC-32 of each symbol's name (no name, no code). `python3 -I tools/editions/from_report.py <file>` says which hooks each has and prints what to add to
+`games/<id>/game.txt` and to the launcher's rows. Checked with our own European disc and with a copy under the American product code and another hash: the
+launcher's file, read back by the tool, has the 66 names of that day [V]. No disc of another region was at hand [?].
+
 ## How to verify
 - Disc-free report checks: `cmake -S . -B build-check -G Ninja -DARKEYAN_TESTS_ONLY=ON`, then
   `ninja -C build-check ArkeyanEditionTest`. Run `build-check/tools/arkeyan-builder/ArkeyanEditionTest . build-check/edition-test`

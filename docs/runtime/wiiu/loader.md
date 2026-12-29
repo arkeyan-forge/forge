@@ -24,8 +24,10 @@ symbols and its relocations are already applied for the addresses it was linked 
 ## One host for every version
 A game with its update and without it are two executables, two translations, and one set of prebuilt host objects. So nothing the host is compiled with
 depends on the executable: `ppc_config.h` holds the same constants for both (the stub beside `runtime/wiiu/` too), the function table is at 0x60000000, and
-the real sizes are read when the program starts. A name of `hooks.txt` that one version lacks is a line in the link step's output, never an error:
-its `SymbolAddress` is 0 and its hook is not called.
+the real sizes are read when the program starts. A name of `hooks.txt` that one version lacks is a line in the link step's output: its `SymbolAddress` is 0
+and its hook is not called. In a version nobody tried, that stops the builder (`Translation::missing`), so such a game is never built with a hook left out;
+a name written `?name` is one that only some versions have and does not count
+([editions](../../tools/edition_finder.md#6-wii-u-another-region-or-version)).
 
 ## The start
 `runtime/wiiu/main.cpp`: `<game folder or .wua> [<its update's>]` on the command line, or `iso` and `update` of the game's section of `launcher.ini`. It opens the

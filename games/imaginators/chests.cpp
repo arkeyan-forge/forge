@@ -4,17 +4,15 @@
 // award, its type and variant swapped for the kind's in the two calls that make the chest (the loot roll and the id), so
 // the game rolls the loot, adds the chest to the pile and saves it itself. chests.txt tells the launcher the slot and its
 // pile each time a zone of a game is entered.
-#include "chest_kinds.h"
+#include "chest_pile.h"
 #include "game.h"
 #include "game_hooks.h"
-#include "host/collection/chests.h"
 #include "host/collection/progress.h"
 #include <atomic>
 #include <cstdio>
 #include <mutex>
 #include <ppc_config.h>
 #include <ppc_context.h>
-#include <string>
 
 #ifdef GAME_ZONE_ENTERED
 PPC_EXTERN_FUNC(GAME_FUNC_Chests_AwardInGame);
@@ -22,7 +20,6 @@ PPC_EXTERN_FUNC(GAME_FUNC_Chests_AwardInGame);
 namespace
 {
     using imaginators::ChestKind;
-    using imaginators::ChestKinds;
 
     std::atomic<int> g_slot{ -1 };
     // The kind being added, on the game thread that adds it: the two hooks below change only that call's chest.
@@ -41,38 +38,10 @@ namespace
         return system != 0 ? PPC_LOAD_U32(system + game::ChestPile) : 0;
     }
 
-    int PileSize(uint8_t* base)
-    {
-        const uint32_t pile = Pile(base);
-        return pile != 0 ? int32_t(PPC_LOAD_U32(pile + game::ListCount)) : 0;
-    }
-
-    // The chests not opened yet, by kind.
-    chests::Status ReadPile(uint8_t* base, int slot)
-    {
-        chests::Status status{ slot, std::vector<int>(ChestKinds.size(), 0), 0 };
-        const uint32_t pile = Pile(base);
-        const int count = pile != 0 ? int32_t(PPC_LOAD_U32(pile + game::ListCount)) : 0;
-        const uint32_t items = pile != 0 ? PPC_LOAD_U32(pile + game::ListItems) : 0;
-        for (int i = 0; i < count && items != 0; i++)
-        {
-            const uint32_t chest = PPC_LOAD_U32(items + 4 * uint32_t(i));
-            if (chest == 0 || PPC_LOAD_U8(chest + game::ChestOpened) != 0)
-                continue;
-            const int kind = imaginators::ChestKindOf(PPC_LOAD_U64(chest + game::ChestId));
-            if (kind >= 0)
-                status.pile[size_t(kind)]++;
-            else
-                status.other++;
-        }
-        return status;
-    }
-
-    // One chest of `kind` through the game's award; false when the game made none (no loot for it).
-    bool AddChest(PPCContext& ctx, uint8_t* base, const ChestKind& kind)
+    // One chest of `kind` through the game's award.
+    void AddChest(PPCContext& ctx, uint8_t* base, const ChestKind& kind)
     {
         const PPCContext saved = ctx;
-        const int before = PileSize(base);
         ctx.r3.u64 = 0; // no popup
         ctx.f1.f64 = 0.0;
         ctx.f2.f64 = 0.0;
@@ -80,7 +49,6 @@ namespace
         GAME_FUNC_Chests_AwardInGame(ctx, base);
         t_adding = nullptr;
         ctx = saved;
-        return PileSize(base) == before + 1;
     }
 }
 
@@ -132,26 +100,8 @@ void GAME_ZONE_ENTERED(PPCContext& ctx, uint8_t* base, std::string_view zone)
     static std::mutex mutex;
     std::lock_guard lock(mutex);
     if (zone == game::ChestZone)
-    {
-        if (const std::optional<chests::Request> request = Files().Claim(slot, imaginators::ChestKindNames))
-        {
-            const std::vector<int> plan = chests::Plan(*request, ReadPile(base, slot).Total());
-            std::string added;
-            int total = 0, refused = 0;
-            for (size_t i = 0; i < ChestKinds.size(); i++)
-            {
-                int done = 0;
-                for (int n = 0; n < plan[i]; n++)
-                    done += AddChest(ctx, base, ChestKinds[i]) ? 1 : 0;
-                refused += plan[i] - done;
-                total += done;
-                if (done > 0)
-                    added += (added.empty() ? "" : " ") + std::string(ChestKinds[i].name) + "=" + std::to_string(done);
-            }
-            fprintf(stderr, "[chests] added %d (%s) to slot %d, %d asked, %d past the limit, %d refused by the game\n",
-                total, added.c_str(), slot, request->Total(), request->Total() - (total + refused), refused);
-        }
-    }
-    Files().WriteStatus(ReadPile(base, slot), imaginators::ChestKindNames);
+        imaginators::AddAskedChests(
+            Files(), slot, [&] { return Pile(base); }, [&](const ChestKind& kind) { AddChest(ctx, base, kind); });
+    Files().WriteStatus(imaginators::ReadPile(Pile(base), slot), imaginators::ChestKindNames);
 }
 #endif

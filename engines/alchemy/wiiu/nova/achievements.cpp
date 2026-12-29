@@ -2,12 +2,13 @@
 // them (alchemy/wiiu/awards.h).
 #include "alchemy/wiiu/awards.h"
 #include "alchemy/wiiu/engine.h"
+#include "nova_game.h"
 #include "wiiu/guest.h"
 
 namespace
 {
     constexpr uint32_t Name = 8; // igNamedObject::_name
-    [[maybe_unused]] const bool g_picturesSet = (alchemy::awards::PicturesOf("superchargers"), true);
+    [[maybe_unused]] const bool g_picturesSet = (alchemy::awards::PicturesOf(nova::Xbox360Game), true);
 }
 
 // (award): when it is completed, and for each completed one of a save being loaded.

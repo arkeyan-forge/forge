@@ -298,6 +298,7 @@ namespace
         std::string compilerVersion; // in every compile key (CompilerVersion)
         disc::WiiUTitle wiiu; // a Wii U game's folders (IdentifyGame)
         std::string wiiuStamp; // ... and their DiscStamp
+        bool wiiuTried = true; // ... and whether game.txt lists their executable
     };
 
     // Per-game folder of a kit part: <kit>/<part>/<game id>/.
@@ -677,8 +678,10 @@ namespace
         return copy;
     }
 
-    // A Wii U game's folders: its title ID says which game, its executable's SHA-256 which version (the base game's or
-    // the update's). Everything below is keyed by the content of what this version uses, never by the folders' paths.
+    // A Wii U game's folders: its title ID or product code says which game, its executable's SHA-256 which version (the
+    // base game's or the update's). Another version or region is tried: its hooks are bound by name, and the link refuses
+    // the one that lacks some (PrepareWiiUTitle). Everything below is keyed by the content of what this version uses,
+    // never by the folders' paths.
     void IdentifyWiiU(Build& build, const std::vector<Game>& games)
     {
         const disc::WiiUProblem problem = build.wiiu.Open(build.options.iso, build.options.update);
@@ -686,7 +689,7 @@ namespace
             Fail(disc::WiiUProblemText(problem));
         char title[17];
         snprintf(title, sizeof title, "%016llX", (unsigned long long)build.wiiu.TitleId());
-        const Game* game = FindGameByWiiUTitle(games, build.wiiu.TitleId());
+        const Game* game = FindGameByWiiUTitle(games, build.wiiu.TitleId(), build.wiiu.Product());
         if (game == nullptr)
             Fail(std::string("this Wii U game is not supported by this kit (title ID ") + title + ")");
         std::string bytes;
@@ -696,9 +699,7 @@ namespace
         const auto& known = game->wiiu.rpxSha256;
         const auto release = std::find(known.begin(), known.end(), sha);
         const std::string version = std::to_string(build.wiiu.Version());
-        if (release == known.end())
-            Fail("this version of " + game->name + " (" + version + ") is not supported by this kit (" +
-                 fs::path(game->wiiu.rpx).filename().string() + " SHA-256 " + sha + ")");
+        build.wiiuTried = release != known.end();
         build.game = *game;
         std::string shaders; // of the archives this version has
         for (const std::string& archive : game->wiiu.shaders)
@@ -711,6 +712,10 @@ namespace
         build.wiiuStamp =
             "game=" + game->id + "\ntitle=" + title + "\nversion=" + version + "\nrpx=" + sha + "\n" + shaders;
         const size_t index = size_t(release - known.begin());
+        const std::string region = disc::WiiURegion(build.wiiu.Product());
+        if (!build.wiiuTried)
+            Log("this version was never tried with these tools: " + (region.empty() ? "" : region + ", ") +
+                "title ID " + title + ", " + fs::path(game->wiiu.rpx).filename().string() + " SHA-256 " + sha);
         Log("game: " + game->name + " (" +
             (index < game->releases.size() ? game->releases[index] : "version " + version) + ", " +
             (build.wiiu.HasUpdate() ? "with its update" : "without an update") + ")");
@@ -860,7 +865,7 @@ namespace
                 Fail("the kit has no config/" + build.game.id + "/hooks.txt: update the game tools");
             const bool changed =
                 PrepareWiiUTitle(build.work, build.wiiuStamp, build.kit["version"] + " " + build.kit["build"],
-                    WiiUHostFile(build, build.game.wiiu.rpx), ReadText(hooks), g_wiiuLinker, Log);
+                    WiiUHostFile(build, build.game.wiiu.rpx), ReadText(hooks), g_wiiuLinker, Log, build.wiiuTried);
             Log(changed ? "the game's executable is linked" : "up to date");
             return;
         }

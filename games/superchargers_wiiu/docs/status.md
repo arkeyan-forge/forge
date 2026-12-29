@@ -42,9 +42,9 @@ is read from the engine's class tables ([README](../README.md#one-set-of-hooks-f
 | The F3 menu, row by row at the title: each change in the log and in the settings file, the 10 s performance log, the problem report, Quit | not tried | [V] |
 | Its Performance row and Shift+F3 (the debug screen: Compact, Full, the graphs, the threads) | not tried | drawn over the game, kept in the settings [V] |
 | [Texture packs](../../../docs/runtime/gpu/texture_packs.md): dumped, then replaced by pictures twice the size | not tried | the title [V] |
-| Achievements: the console has none, but the game completes the Xbox 360's as awards of its own, with their numbers (`achievements.cpp`): recorded, shown in a banner and in the F3 menu | not tried | two awards completed in memory at the title, unlocked by the game's own check [V] |
+| Achievements: the console has none, but the game completes the Xbox 360's as awards of its own, with their numbers (`engines/alchemy/wiiu/nova/achievements.cpp`): recorded, shown in a banner and in the F3 menu | not tried | two awards completed in memory at the title, unlocked by the game's own check [V] |
 | Button pictures on the title's two books: the player's device | not tried | the keyboard's [V] |
-| The prompts that float in the levels, which are models (`prompts.cpp`): A, B, X, Y, ZL and R as the player's device has them, called up over the figure in `intro1`; the one beside a character of the Academy | an Xbox pad's in `intro1` [V] | the keyboard's, a PlayStation pad's, an Xbox pad's, changed while shown [V] |
+| The prompts that float in the levels, which are models (`nova/prompts.cpp`): A, B, X, Y, ZL and R as the player's device has them, called up over the figure in `intro1`; the one beside a character of the Academy | an Xbox pad's in `intro1` [V] | the keyboard's, a PlayStation pad's, an Xbox pad's, changed while shown [V] |
 | Cheats | not tried | invincible: the health stays full in a fight that takes it from 210 to 93 without it [V]; gold and gates not tried |
 
 The title offers Racing once a save is past the Academy. The update replaces its menus: without it, a page asks for one

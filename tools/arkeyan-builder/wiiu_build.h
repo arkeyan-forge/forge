@@ -22,8 +22,9 @@ namespace arkeyan_builder
         const std::vector<uint8_t>& rpx, const std::string& hooks, wiiu::loader::Translation& out, std::string& error);
 
     // <work>/disc/linked/: the ELF and the link's files. `title` is the game's stamp, `tools` what links it (the kit's
-    // version), `log` takes the link's messages. False: up to date. Throws std::runtime_error.
+    // version), `log` takes the link's messages. `tried`: a version the port was made with; another one must have every
+    // name the port needs. False: up to date. Throws std::runtime_error.
     bool PrepareWiiUTitle(const std::filesystem::path& work, const std::string& title, const std::string& tools,
         const std::filesystem::path& rpx, const std::string& hooks, const WiiULinker& link,
-        const std::function<void(const std::string&)>& log);
+        const std::function<void(const std::string&)>& log, bool tried = true);
 }

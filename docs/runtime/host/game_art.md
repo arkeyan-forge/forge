@@ -174,7 +174,7 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
   (a picture fading out from an ellipse to its edges, `art::Feather`: Imaginators' dashboard tile over its own sky);
   `without_glow` (`art::WithoutGlow`: Battlegrounds' logo without the white glow painted around it); `title_cut`
   (`art::TitleCut`: Imaginators' title screen logo cut along its letters and their 3D sides, with an even white outline in
-  place of the burst of light).
+  place of the burst of light); `opaque` (a picture whose alpha is not a mask: Imaginators on Wii U).
 - `levels` (`art::LevelNames`, `art::Parts::LevelNames`): where a game's level names are, written to
   `<data>/<Game>/levels.json`. Only Arkeyan Launcher's `art.json` files have this part yet; the code is the same in both.
 - [V] the manifests give the same 210 files as the per-game code they replaced, byte for byte (both discs, 2026-10-26). The disc is read through

@@ -2,7 +2,7 @@
 // letters on it, in geometry of a plain colour: no texture holds the button. As a model loads, its letters are folded away
 // and its button gets a texture of ours (prompts.h), whose picture follows the device like the fonts' (glyphs.cpp).
 // The right stick's prompts have no letters, and the Wii Remote's and the Classic Controller's are never shown: the game's.
-#include "prompts.h"
+#include "alchemy/wiiu/nova/prompts.h"
 #include "alchemy/wiiu/engine.h"
 #include "wii/glyphs.h"
 #include "wiiu/guest.h"
@@ -56,7 +56,7 @@ namespace
     }
     static_assert(Half(-0.001f) == 0 && Half(0.25f) == 0x3400 && Half(0.75f) == 0x3A00 && Half(1.0f) == 0x3C00);
 
-    static_assert(std::ranges::all_of(superchargers::PromptPictures, [](const superchargers::PromptPicture& picture) {
+    static_assert(std::ranges::all_of(nova::PromptPictures, [](const nova::PromptPicture& picture) {
         return picture.width % 64 == 0 && picture.cell.x1 < picture.width && picture.cell.y1 < picture.height;
     }));
 
@@ -65,14 +65,14 @@ namespace
     {
         static std::mutex mutex; // the threads that load
         std::lock_guard guard(mutex);
-        static uint32_t textures[std::size(superchargers::PromptPictures)];
+        static uint32_t textures[std::size(nova::PromptPictures)];
         uint32_t& texture = textures[index];
         if (texture != 0)
             return texture;
-        const superchargers::PromptPicture& picture = superchargers::PromptPictures[index];
+        const nova::PromptPicture& picture = nova::PromptPictures[index];
         const uint32_t bytes = picture.width * picture.height * 4u;
         const uint32_t image = g_memory.SystemAlloc(bytes, 0x100);
-        const uint32_t texel = superchargers::PromptTexel(index);
+        const uint32_t texel = nova::PromptTexel(index);
         for (uint32_t offset = 0; offset < bytes; offset += 4)
             memcpy(g_memory.Translate(image + offset), &texel, 4);
 

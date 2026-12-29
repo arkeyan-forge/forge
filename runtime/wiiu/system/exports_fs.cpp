@@ -238,6 +238,13 @@ WIIU_EXPORT(FSIsEof) { Finish(ctx, "FSIsEof", "", fs::AtEnd(Arg(ctx, base, 2)), 
 
 WIIU_EXPORT(FSTruncateFile) { Finish(ctx, "FSTruncateFile", "", fs::Truncate(Arg(ctx, base, 2)), Arg(ctx, base, 3)); }
 
+WIIU_EXPORT(FSAppendFile)
+{
+    const uint64_t bytes = uint64_t(Arg(ctx, base, 2)) * Arg(ctx, base, 3);
+    Finish(ctx, "FSAppendFile", "",
+        bytes > fs::SaveQuota ? fs::StorageFull : fs::Append(Arg(ctx, base, 4), uint32_t(bytes)), Arg(ctx, base, 5));
+}
+
 WIIU_EXPORT(FSGetStatFile)
 {
     fs::Stat stat;

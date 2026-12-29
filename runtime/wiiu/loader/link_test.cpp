@@ -218,7 +218,8 @@ int main()
     EXPECT(word(Data) == Text + 0x28 && word(Data + 4) == 0x10001004);
 
     Translation translation;
-    EXPECT(Translate(rpx, image, "# comment\nhooked\r\nabsent\nbad-name\n", translation, error));
+    EXPECT(Translate(rpx, image, "# comment\nhooked\r\nabsent\n?gone\n?hooked\nbad-name\n", translation, error));
+    EXPECT(translation.missing == std::vector<std::string>{ "absent" }); // not what only some versions have
     EXPECT(translation.elf.size() > CodeWindowSize && Read32(translation.elf.data() + 24) == Text);
     uint32_t helperSize = 0;
     for (size_t at = 0x100 + CodeWindowSize; at + 16 <= translation.elf.size(); at += 16)
@@ -234,7 +235,7 @@ int main()
     EXPECT(Has(glue, "PPC_FUNC(wiiu_original_hooked) { __imp__sub_2000048(ctx, base); }"));
     EXPECT(Has(glue, "PPC_FUNC(wiiu_original_absent) {}") && !Has(glue, "\"absent\"") && !Has(glue, "bad-name"));
     EXPECT(!Has(glue, "OSUnused") && !Has(glue, "missing"));
-    EXPECT(translation.messages.size() == 3);
+    EXPECT(translation.messages.size() == 4);
 
     const std::vector<FunctionName> names = FunctionNames(rpx);
     EXPECT(names.size() == 3 && names[1].name == "hooked" && names[1].address == Text + 0x28);

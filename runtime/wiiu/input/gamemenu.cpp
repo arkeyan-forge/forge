@@ -92,6 +92,8 @@ void wiiu::input::StartGameMenu(const RuntimeSettings& settings, SDL_Window* win
     g_values.cheats = cheats::Active();
     cheats::SetMultiplier((game.cheats & cheats::Multiplier) != 0 ? settings.cheatMultiplier : 1);
     g_values.cheatMultiplier = cheats::ActiveMultiplier();
+    if (settings.nightmareFromStart && game.SetNightmareFromStart != nullptr)
+        game.SetNightmareFromStart(true);
     g_values.hudEdge = settings.hudEdge;
     g_values.hudEdgeShown = game.hudEdge;
     g_values.gpuBackend = uint32_t(settings.gpuBackend);
