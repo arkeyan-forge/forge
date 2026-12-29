@@ -196,8 +196,8 @@ namespace art::lux
             case 18: out = TextureFormat::Dxt1; return true; // k_DXT1
             case 19: out = TextureFormat::Dxt3; return true; // k_DXT2_3
             case 20: out = TextureFormat::Dxt5; return true; // k_DXT4_5
+            default: return false;
             }
-            return false;
         }
     }
 
@@ -225,8 +225,13 @@ namespace art::lux
                     return false;
                 uint16_t length = uint16_t(in.data[byte] | in.data[byte + 1] << 8);
                 uint16_t inverse = uint16_t(in.data[byte + 2] | in.data[byte + 3] << 8);
-                if (uint16_t(~inverse) != length || byte + 4 + length > in.size || out.size() + length > limit)
+                if (uint16_t(~inverse) != length || out.size() + length > limit)
                     return false;
+                if (byte + 4 + length > in.size) // cut short: what is there is kept (a stream cut in pieces: pkz.cpp)
+                {
+                    out.insert(out.end(), in.data + byte + 4, in.data + in.size);
+                    return false;
+                }
                 out.insert(out.end(), in.data + byte + 4, in.data + byte + 4 + length);
                 in.position = (byte + 4 + length) * 8;
             }

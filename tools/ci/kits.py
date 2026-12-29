@@ -13,12 +13,14 @@ import zipfile
 
 TARGETS = ("windows-x64", "macos-arm64", "linux-x64", "android-arm64")
 NAMES = tuple(f"skylanders-kit-{target}.zip" for target in TARGETS)
+CTR_GAMES = ("ssa_3ds", "giants_3ds", "swapforce_3ds", "trapteam_3ds", "racing_3ds")
 # The kits' `games=`, in the order tools/make_kit.sh and tools/android/build.sh write it (kits_test.py compares them).
 GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "superchargers_wiiu", "ssa_wiiu", "imaginators",
-         "imaginators_wiiu", "racing", "battlegrounds", "lostislands", "cloudpatrol")
-ARM_GAMES = ("battlegrounds", "lostislands", "cloudpatrol")  # Android games: no PowerPC code, no ABI id
-# Racing and the Wii U editions are not built for Android yet.
-ANDROID_GAMES = tuple(game for game in GAMES if game != "racing" and not game.endswith("_wiiu"))
+         "imaginators_wiiu", "racing", "battlegrounds", "lostislands", "cloudpatrol", *CTR_GAMES)
+# Android and 3DS games: no PowerPC code, no ABI id
+ARM_GAMES = ("battlegrounds", "lostislands", "cloudpatrol", *CTR_GAMES)
+# Racing, the Wii U editions and the 3DS ones are not built for Android yet.
+ANDROID_GAMES = tuple(game for game in GAMES if game != "racing" and not game.endswith(("_wiiu", "_3ds")))
 
 
 def require(condition, message):

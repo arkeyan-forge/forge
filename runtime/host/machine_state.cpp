@@ -5,8 +5,6 @@
 #include "host/glyphs.h"
 #include "host/portal.h"
 #include "host/texture_pack.h"
-#include "memory.h"
-#include "thread.h"
 #include <SDL3/SDL.h>
 #include "platform/platform.h"
 #include <algorithm>
@@ -35,8 +33,9 @@ void machine::ReadRuntime(Runtime& runtime)
 {
     runtime = {};
     runtime.guestThreads = GuestThreadsRunning();
-    runtime.heapUsed = g_physicalHeap.UsedBytes();
-    runtime.heapSize = g_physicalHeap.SizeBytes();
+    const GuestMemoryUse memory = ReadGuestMemoryUse();
+    runtime.heapUsed = memory.used;
+    runtime.heapSize = memory.size;
     runtime.texturesKnown = d3d::TryCountTextures(runtime.textures);
     runtime.packFiles = texpack::Files();
     runtime.voices = AudioVoicesActive();
@@ -270,7 +269,7 @@ machine::Power machine::ReadPower()
         return power;
     char path[320], text[32];
     bool mains = false, mainsOnline = false, discharging = false;
-    while (dirent* entry = readdir(folder))
+    while (dirent* entry = readdir(folder)) // NOLINT(concurrency-mt-unsafe): no other thread reads this stream
     {
         if (entry->d_name[0] == '.')
             continue;

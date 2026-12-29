@@ -1,4 +1,4 @@
-// The NEON instructions written as calls to arm_neon.h: the ones on lanes that arm_writer.cpp does not write out itself.
+// The NEON instructions written as calls to arm_lanes.h: the ones on lanes that arm_writer.cpp does not write out itself.
 // Encodings: [ARM] A7.4 (data processing), A7.7 (element and structure loads and stores).
 #include "arm_writer.h"
 #include <bit>
@@ -141,6 +141,8 @@ namespace armrecomp
     {
         const bool u = Bit(m_word, 24), quad = Bit(m_word, 6), wide = Bit(m_word, 7);
         const uint32_t operation = Bits(m_word, 11, 8), imm = Bits(m_word, 21, 16);
+        if (!wide && imm < 8)
+            return false; // an immediate operand, not a shift
         const uint32_t d = DReg(m_word, 12, 22), m = DReg(m_word, 0, 5);
         const uint32_t size = wide ? 3 : uint32_t(std::bit_width(imm)) - 4;
         const uint32_t bits = 8u << size;

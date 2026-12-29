@@ -23,7 +23,7 @@ root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 target = sys.argv[5] if len(sys.argv) > 5 else "ArkeyanRuntime"
 wii = target == "ArkeyanWiiRuntime"
 wiiu = target == "ArkeyanWiiuRuntime"
-arm = not wii and not wiiu and target != "ArkeyanRuntime"  # an Android game: ARM code, its host built without it
+arm = not wii and not wiiu and target != "ArkeyanRuntime"  # ARM code (Android, 3DS), its host built without it
 recomp = {"ArkeyanWiiRuntime": "ArkeyanWiiRecompLib", "ArkeyanWiiuRuntime": "ArkeyanWiiuRecompLib",
           "ArkeyanRuntime": "ArkeyanRecompLib"}.get(target, target + "Code")
 
@@ -135,7 +135,7 @@ if arm:
     context = os.path.join(root, "tools/armrecomp")
     includes[context] = "${KIT}/include/arm"
     os.makedirs(os.path.join(kit, "include", "arm"), exist_ok=True)
-    for header in ("arm_context.h", "arm_neon.h"):
+    for header in ("arm_context.h", "arm_lanes.h"):
         shutil.copyfile(os.path.join(context, header), os.path.join(kit, "include", "arm", header))
 write_args("compile.args", compile_args(ppc_line, includes))
 if not wii and not arm:

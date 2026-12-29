@@ -101,6 +101,16 @@ namespace datadir
 
     std::string GameFolderName(std::string_view id)
     {
+        if (id == "ssa_3ds")
+            return "SSA3DS";
+        if (id == "giants_3ds")
+            return "Giants3DS";
+        if (id == "swapforce_3ds")
+            return "SwapForce3DS";
+        if (id == "trapteam_3ds")
+            return "TrapTeam3DS";
+        if (id == "racing_3ds")
+            return "Racing3DS";
         if (id == "swapforce")
             return "SwapForce"; // two words
         if (id == "trapteam")
@@ -242,6 +252,7 @@ namespace datadir
         fs::path folder = program.parent_path();
 #if defined(__linux__)
         // An AppImage runs from a temporary mount: its own file, the one the player sees, is in APPIMAGE.
+        // NOLINTNEXTLINE(concurrency-mt-unsafe): nothing changes the environment while it runs
         if (const char* image = std::getenv("APPIMAGE"); image != nullptr && *image != 0)
             return fs::path(image).parent_path();
 #endif

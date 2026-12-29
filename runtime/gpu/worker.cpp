@@ -41,6 +41,7 @@ namespace
         bool sleeping = false;
         bool stop = false;
         uint64_t presentsDone = 0;        // producer frames the GPU thread has ended
+        uint32_t waiting = 0;             // producers between EndProducerFrame and WaitForPresent's return
         // Busy time of the GPU thread and producers' waits for it, for the perf log.
         uint64_t busyNs = 0;
         uint64_t producerWaitNs = 0;
@@ -236,6 +237,10 @@ void gpu::detail::StopWorker()
     }
     g_worker->wake.notify_one();
     g_worker->thread.join();
+    {
+        std::unique_lock lock(g_worker->mutex);
+        g_worker->progress.wait(lock, [] { return g_worker->waiting == 0; });
+    }
     delete g_worker;
     g_worker = nullptr;
     if (g_textureWorkers != nullptr)
@@ -375,7 +380,7 @@ gpu::detail::UploadRange gpu::detail::AllocateUpload(uint64_t size, uint64_t ali
     return { block.buffer.get(), 0, block.memory };
 }
 
-void gpu::detail::EndProducerFrame(std::function<void()> present)
+uint64_t gpu::detail::EndProducerFrame(std::function<void()> present)
 {
     // The frame's arena goes with its Present; the next frame starts a new one.
     std::vector<uint8_t*> chunks = std::move(g_arena.chunks);
@@ -387,7 +392,11 @@ void gpu::detail::EndProducerFrame(std::function<void()> present)
         g_consumerFrame = frame + 1;
         for (uint8_t* chunk : chunks)
             delete[] chunk;
-        return;
+        return frame;
+    }
+    {
+        std::lock_guard lock(g_worker->mutex);
+        g_worker->waiting++;
     }
     Push(
         [present = std::move(present), chunks = std::move(chunks), frame] {
@@ -403,11 +412,20 @@ void gpu::detail::EndProducerFrame(std::function<void()> present)
             g_worker->progress.notify_all();
         },
         true);
+    return frame;
+}
+
+void gpu::detail::WaitForPresent(uint64_t frame)
+{
+    if (g_worker == nullptr)
+        return;
     // At most one frame ahead: the next frame may be recorded while the GPU thread records this one.
     uint64_t start = SDL_GetTicksNS();
     std::unique_lock lock(g_worker->mutex);
     WaitServicingPresents(lock, g_worker->progress, [&] { return g_worker->presentsDone + 1 >= frame; });
     g_worker->producerWaitNs += SDL_GetTicksNS() - start;
+    g_worker->waiting--;
+    g_worker->progress.notify_all();
 }
 
 void gpu::detail::TakeWorkerTimes(WorkerTimes& times)

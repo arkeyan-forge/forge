@@ -75,3 +75,12 @@ namespace machine
     };
     Power ReadPower();
 }
+
+// The guest threads running now (started, not exited), from the host in use: thread.cpp or host/console_menu.cpp.
+uint32_t GuestThreadsRunning();
+// The console's memory, allocated and in all, from the host too: memory.cpp or 3ds/main.cpp.
+struct GuestMemoryUse
+{
+    uint64_t used, size;
+};
+GuestMemoryUse ReadGuestMemoryUse();

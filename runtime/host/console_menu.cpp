@@ -2,8 +2,7 @@
 // FPS counter, the debug screen, full screen, the frame rate and the cheats change at once, the others at the next start.
 // shortcut: no FSR or speaker layout (their rows are hidden, gpuExtrasShown), when the host links the Xbox host's
 // upscaler.
-#include "wiiu/input/gamemenu.h"
-#include "wiiu/input/input.h"
+#include "host/console_input.h"
 #include "host/gamemenu.h"
 #include "d3d/render_stats.h"
 #include "game.h"
@@ -16,11 +15,11 @@
 #include "host/glyphs.h"
 #include "host/launcher.h"
 #include "host/log.h"
+#include "host/machine_state.h"
 #include "host/report.h"
 #include "host/settings.h"
 #include "host/toybox_host.h"
 #include "kernel/video.h"
-#include "thread.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <cstdio>
@@ -31,7 +30,7 @@ namespace fs = std::filesystem;
 
 namespace
 {
-    wiiu::input::MenuHost g_host;
+    consoleinput::MenuHost g_host;
     gamemenu::Values g_values;
     SDL_Window* g_window = nullptr;
     windowsize::Size g_windowLast;
@@ -65,9 +64,9 @@ namespace
     }
 }
 
-void wiiu::input::SetMenuHost(const MenuHost& host) { g_host = host; }
+void consoleinput::SetMenuHost(const MenuHost& host) { g_host = host; }
 
-void wiiu::input::StartGameMenu(const RuntimeSettings& settings, SDL_Window* window)
+void consoleinput::StartGameMenu(const RuntimeSettings& settings, SDL_Window* window)
 {
     g_window = window;
     g_windowLast = settings.windowLast;
@@ -103,9 +102,8 @@ void wiiu::input::StartGameMenu(const RuntimeSettings& settings, SDL_Window* win
     g_values.gpuExtrasShown = false;
     g_values.fpsAutoFallback = false;
     g_values.debugScreen = settings.debugScreen;
-    // Both Wii U games render their scene at this size (their screens are 1280x720).
-    g_values.sceneWidth = 1024;
-    g_values.sceneHeight = 576;
+    g_values.sceneWidth = g_host.sceneWidth;
+    g_values.sceneHeight = g_host.sceneHeight;
     gamemenu::InitDebugScreen(game.info.name, g_host.gameVersion, window);
     if (g_host.setVolume != nullptr)
         g_host.setVolume(settings.volume);

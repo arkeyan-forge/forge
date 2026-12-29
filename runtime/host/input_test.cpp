@@ -32,7 +32,7 @@ int main()
 #ifdef _WIN32
     _putenv_s("ARKEYAN_PRESS_FILE", pressFile.string().c_str());
 #else
-    setenv("ARKEYAN_PRESS_FILE", pressFile.string().c_str(), 1);
+    setenv("ARKEYAN_PRESS_FILE", pressFile.string().c_str(), 1); // NOLINT(concurrency-mt-unsafe): one thread yet
 #endif
     GamepadState held;
     held.buttons = Button::DpadUp;
@@ -88,6 +88,19 @@ int main()
     GetGamepad(packet);
     EXPECT(GetGamepad(packet, 1).buttons == Button::RightThumb);
     EXPECT(GetGamepad(packet, 2).buttons == Button::LeftThumb);
+
+    // The right stick and a finger on the console's touch screen.
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    float x = -1, y = -1;
+    EXPECT(!ScriptedTouch(x, y));
+    if (FILE* file = fopen(pressFile.string().c_str(), "ab"))
+    {
+        fputs("rup\ntouch500x250\n", file);
+        fclose(file);
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(150));
+    EXPECT(GetGamepad(packet).thumbRY == 32767 && GetGamepad(packet).thumbRX == 0);
+    EXPECT(ScriptedTouch(x, y) && x == 0.5f && y == 0.25f);
     std::error_code ignored;
     std::filesystem::remove(pressFile, ignored);
 

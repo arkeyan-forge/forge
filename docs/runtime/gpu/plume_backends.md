@@ -188,7 +188,7 @@ been compiled or run on a Mac yet (written on Windows); the decision is tested i
 Applied after the seven above.
 
 ## When no backend starts: a message, then the game closes (issue #800)
-No device at all (an old card, no driver) or no window: the Xbox 360, Wii U and Wii hosts call `nogpu::Report`
+No device at all (an old card, no driver) or no window: the Xbox 360, Wii U, Wii and 3DS hosts call `nogpu::Report`
 (`gpu/no_gpu.h`) and end with exit code **1**, before the guest starts. The box says what the system needs (DirectX 12 or
 Vulkan on Windows, Metal on macOS, Vulkan elsewhere) and, on Windows, names the graphics card.
 - **The log** (Windows): `[gpu] graphics card <name>: vendor 8086, device 0412, driver 20.19.15.5107`, one line per DXGI

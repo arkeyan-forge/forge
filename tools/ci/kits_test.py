@@ -52,7 +52,7 @@ class Kits(unittest.TestCase):
     def test_games_are_those_the_kit_scripts_write_in_their_order(self):
         for script, games in (("make_kit.sh", kits.GAMES), ("android/build.sh", kits.ANDROID_GAMES)):
             text = (Path(__file__).parents[1] / script).read_text(encoding="utf-8")
-            written = re.search(r"^(?:kit_)?games=\$\{KIT_GAMES:-([a-z_ ]+)\}", text, re.M)
+            written = re.search(r"^(?:kit_)?games=\$\{KIT_GAMES:-([a-z0-9_ ]+)\}", text, re.M)
             self.assertIsNotNone(written, script)
             self.assertEqual(tuple(written[1].split()), games, script)
 
@@ -82,7 +82,7 @@ class Kits(unittest.TestCase):
         self.assertEqual(kits.inventory(path), dict.fromkeys(kits.ANDROID_GAMES, "1.2.3"))
         self.assertNotIn("racing", kits.ANDROID_GAMES)
         for game in kits.ARM_GAMES:
-            self.assertIn(game, kits.ANDROID_GAMES)
+            self.assertEqual(game in kits.ANDROID_GAMES, game not in kits.CTR_GAMES)
         with self.assertRaisesRegex(ValueError, "top-level"):
             kits.inventory(self.kit("linux-x64", toolchain))
 

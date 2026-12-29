@@ -1,5 +1,6 @@
 #include "gpu/draw.h"
 #include "gpu/gx.h"
+#include "gpu/pica.h"
 #include "gpu/frame_stats.h"
 #include "gpu/fsr/fsr.h"
 #include "gpu/heap_view.h"
@@ -332,6 +333,19 @@ namespace
     std::filesystem::path PipelineListPath();
 #endif
 
+    RenderDescriptorSetBuilder HeapBuilder(uint32_t heap)
+    {
+        const uint32_t size = heap == SamplerHeap ? SamplerHeapSize : TextureHeapSize;
+        RenderDescriptorSetBuilder builder;
+        builder.begin();
+        if (heap == SamplerHeap)
+            builder.addSampler(0, size);
+        else
+            builder.addTexture(0, size);
+        builder.end(true, size);
+        return builder;
+    }
+
     void CreateDrawContext()
     {
         g_draw = std::make_unique<DrawContext>();
@@ -350,13 +364,7 @@ namespace
         layoutBuilder.begin(false, true);
         for (uint32_t heap = 0; heap < 4; heap++)
         {
-            RenderDescriptorSetBuilder setBuilder;
-            setBuilder.begin();
-            if (heap == SamplerHeap)
-                setBuilder.addSampler(0, SamplerHeapSize);
-            else
-                setBuilder.addTexture(0, TextureHeapSize);
-            setBuilder.end(true, heap == SamplerHeap ? SamplerHeapSize : TextureHeapSize);
+            const RenderDescriptorSetBuilder setBuilder = HeapBuilder(heap);
             g_draw->heaps[heap] = setBuilder.create(&device);
             layoutBuilder.addDescriptorSet(setBuilder);
         }
@@ -1410,6 +1418,30 @@ namespace
     }
 }
 
+void gpu::detail::AddDescriptorHeaps(RenderPipelineLayoutBuilder& layout)
+{
+    layout.addDescriptorSet(HeapBuilder(Texture2DHeap));
+    layout.addDescriptorSet(HeapBuilder(SamplerHeap));
+}
+
+void gpu::detail::BindDescriptorHeaps(RenderCommandList& list)
+{
+    list.setGraphicsDescriptorSet(Draws().heaps[Texture2DHeap].get(), 0);
+    list.setGraphicsDescriptorSet(Draws().heaps[SamplerHeap].get(), 1);
+}
+
+uint32_t gpu::detail::HeapSlot(gpu::Texture* texture)
+{
+    Draws();
+    return TextureSlot(texture, {});
+}
+
+uint32_t gpu::detail::HeapSlot(const gpu::SamplerState& sampler)
+{
+    Draws();
+    return SamplerSlot(sampler);
+}
+
 void gpu::detail::SettleCopies(const gpu::Texture* texture)
 {
     for (size_t i = 0; i < g_pendingCopies.size();)
@@ -1433,6 +1465,7 @@ void gpu::detail::DrawShutdown()
         if (g_draw != nullptr)
             ForgetTexture(texture);
         GxForgetTexture(texture);
+        PicaForgetTexture(texture);
         delete texture;
     }
     g_pendingDestroy.clear();
@@ -1475,6 +1508,7 @@ void gpu::detail::DrawFrameDone()
         if (g_draw != nullptr)
             ForgetTexture(texture);
         GxForgetTexture(texture);
+        PicaForgetTexture(texture);
         delete texture;
     }
     g_pendingDestroy.clear();

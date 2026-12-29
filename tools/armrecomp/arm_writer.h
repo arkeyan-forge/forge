@@ -38,6 +38,9 @@ namespace armrecomp
 
         // Each returns false for an instruction it does not translate.
         bool Instruction();
+        bool Thumb();
+        uint32_t VisiblePc() const;
+        uint32_t ReturnAddress() const;
         bool DataProcessing();
         bool Multiply();
         bool Synchronization();

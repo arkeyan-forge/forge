@@ -354,7 +354,7 @@ namespace
         CHECK(left == 20000 && right == 20000);
 
         // The GamePad's picture on the window's right half.
-        SetDrcRect(640, 0, 640, 360);
+        SetTouchRect(640, 0, 640, 360);
         Click(true, 100, 100);
         VpadHold();
         CHECK(g_memory.Read<uint16_t>(g_status + 0x56) == 0); // outside

@@ -8,6 +8,7 @@
 #undef Run
 #include "rso_link_fixture.h"
 #include "zip_fixture.h"
+#include "ctr_fixture.h"
 int Run(const std::vector<std::string>& args, const RunOptions& options); // process.cpp's, for the real compiler
 #ifdef _WIN32
 #include <io.h>
@@ -918,6 +919,53 @@ static void TestAndroidTranslation(const fs::path& root)
     CHECK(calls == 4);
     child = {};
 }
+static void TestCtrTranslation(const fs::path& root)
+{
+    Build build = Fixture(root);
+    build.kit = { { "games", "synthetic" } };
+    Put(GameDir(build, "config") / "game.txt",
+        "platform=3ds\nctr_products=CTR-P-TEST\ncode_sha256=" + Sha256Text(MakeCtrCode()) + "\n");
+    build.options.iso = root / "game.3ds";
+    Put(build.options.iso, MakeCtrDump());
+    IdentifyGame(build);
+    CHECK(build.game.platform == "3ds" && !LayoutRecordKit(build));
+    const fs::path translator = build.options.kit / "bin" / (std::string("ArkeyanArmRecomp") + Exe);
+    Put(translator, "translator");
+    size_t calls = 0;
+    bool broken = false;
+    child = [&](const std::vector<std::string>& args, const RunOptions& run) {
+        ++calls;
+        CHECK(args.size() == 5 && args[1] == "--3ds" && args[2] == "disc/code.bin" && args[3] == "disc/exheader.bin" &&
+              args[4] == "ppc");
+        CHECK(ReadText(run.cwd / args[2]) == MakeCtrCode() && ReadText(run.cwd / args[3]).size() == 0x400);
+        Put(run.cwd / "ppc/arm_func_mapping.cpp", "mapping");
+        return broken ? 1 : 0;
+    };
+    TranslateCtr(build);
+    // The game reads the player's file in place.
+    CHECK(calls == 1 && !fs::exists(GameFiles(build)) && ReadText(build.options.iso) == MakeCtrDump());
+    TranslateCtr(build);
+    CHECK(calls == 1);
+    fs::remove(build.work / "ppc/arm_func_mapping.cpp");
+    TranslateCtr(build);
+    CHECK(calls == 2);
+    Put(translator, "changed");
+    broken = true;
+    CHECK(Failed([&] { TranslateCtr(build); }).find("ArkeyanArmRecomp failed") != std::string::npos);
+    broken = false;
+    TranslateCtr(build);
+    CHECK(calls == 4 && GameIcon(build).png.empty());
+    // Another region of the game is built too, another game is not, an encrypted file says so.
+    Put(build.options.iso, MakeCtrDump("CTR-P-TESE"));
+    IdentifyGame(build);
+    CHECK(build.game.id == "synthetic");
+    Put(build.options.iso, MakeCtrDump("CTR-P-NONE"));
+    CHECK(Failed([&] { IdentifyGame(build); }).find("not supported by this kit") != std::string::npos);
+    Put(build.options.iso, MakeCtrDump("CTR-P-TEST", true));
+    CHECK(Failed([&] { IdentifyGame(build); }).find("is encrypted") != std::string::npos);
+    child = {};
+}
+
 // A Wii U game's folders, with and without its update: the player adds it, then takes it away. Each run is a new install
 // over the same folder; the update's executable gives less code, so the base's extra file must not be linked with it.
 static void TestWiiU(const fs::path& root)
@@ -1237,8 +1285,9 @@ static void TestAndroidLink(const fs::path& root)
 
 // The functions' declarations every ppc_recomp file includes, precompiled once per compile and dropped after it; the
 // other files, and a game without that header, compile as before.
-static void TestSharedHeaderPch(const fs::path& root)
+static void TestSharedHeaderPch(const fs::path& root, const std::string& prefix)
 {
+    const std::string name = prefix + "_recomp"; // ppc, or arm: an Android or 3DS game
     Build build = Fixture(root);
     build.platform = "linux-x64";
     build.options.jobs = 2;
@@ -1247,12 +1296,12 @@ static void TestSharedHeaderPch(const fs::path& root)
     build.vars = { { "CXX", "zig" }, { "KIT", Slashes(build.options.kit) }, { "PPC", "ppc" } };
     Put(GameDir(build, "commands") / "compile.args", "${CXX}\nc++\n-I${PPC}\n-c\n${SRC}\n-o\n${OBJ}\n");
     Put(build.options.kit / "include/indirect_call_guard.h", "// invented\n");
-    Put(build.work / "ppc/ppc_recomp_shared.h", "// invented declarations\n");
-    Put(build.work / "ppc/ppc_recomp.0.cpp", "// invented translation\n");
-    Put(build.work / "ppc/ppc_recomp.1.cpp", "// invented translation\n");
-    Put(build.work / "ppc/ppc_func_mapping.cpp", "// invented mapping\n");
-    const std::vector<std::string> pch = { "zig", "c++", "-Ippc", "-x", "c++-header", "ppc/ppc_recomp_shared.h", "-o",
-        "obj/ppc_recomp_shared.pch" };
+    Put(build.work / ("ppc/" + name + "_shared.h"), "// invented declarations\n");
+    Put(build.work / ("ppc/" + name + ".0.cpp"), "// invented translation\n");
+    Put(build.work / ("ppc/" + name + ".1.cpp"), "// invented translation\n");
+    Put(build.work / ("ppc/" + prefix + "_func_mapping.cpp"), "// invented mapping\n");
+    const std::vector<std::string> pch = { "zig", "c++", "-Ippc", "-x", "c++-header", "ppc/" + name + "_shared.h", "-o",
+        "obj/" + name + "_shared.pch" };
     std::vector<std::vector<std::string>> calls;
     std::mutex callsMutex;
     int pchResult = 0;
@@ -1263,12 +1312,12 @@ static void TestSharedHeaderPch(const fs::path& root)
         if (args == pch)
         {
             if (pchResult == 0)
-                Put(run.cwd / "obj/ppc_recomp_shared.pch", "invented pch\n");
+                Put(run.cwd / ("obj/" + name + "_shared.pch"), "invented pch\n");
             pchSeen = true;
             return pchResult;
         }
         // Every object is compiled after the header, which exists then; the template ends "-o ${OBJ}".
-        CHECK(!expectPch || (pchSeen && fs::exists(run.cwd / "obj/ppc_recomp_shared.pch")));
+        CHECK(!expectPch || (pchSeen && fs::exists(run.cwd / ("obj/" + name + "_shared.pch"))));
         Put(run.cwd / args.back(), "invented object\n");
         return 0;
     };
@@ -1278,12 +1327,12 @@ static void TestSharedHeaderPch(const fs::path& root)
     {
         const auto& args = calls[i];
         const std::string& source = args[args.size() - 3];
-        const bool recomp = source.rfind("ppc/ppc_recomp.", 0) == 0;
-        CHECK(recomp || source == "ppc/ppc_func_mapping.cpp");
-        const std::vector<std::string> head = { "zig", "c++", "-Ippc", "-include-pch", "obj/ppc_recomp_shared.pch" };
+        const bool recomp = source.rfind("ppc/" + name + ".", 0) == 0;
+        CHECK(recomp || source == "ppc/" + prefix + "_func_mapping.cpp");
+        const std::vector<std::string> head = { "zig", "c++", "-Ippc", "-include-pch", "obj/" + name + "_shared.pch" };
         CHECK(recomp == (args.size() > 5 && std::equal(head.begin(), head.end(), args.begin())));
     }
-    CHECK(!fs::exists(build.work / "obj/ppc_recomp_shared.pch"));
+    CHECK(!fs::exists(build.work / ("obj/" + name + "_shared.pch")));
 
     // Up to date: no header to precompile.
     calls.clear();
@@ -1291,24 +1340,24 @@ static void TestSharedHeaderPch(const fs::path& root)
     CHECK(calls.empty());
 
     // One file to compile again: the header is precompiled again first.
-    Put(build.work / "ppc/ppc_recomp.1.cpp", "// changed translation\n");
-    fs::remove(build.work / "obj/ppc_recomp.1.key");
+    Put(build.work / ("ppc/" + name + ".1.cpp"), "// changed translation\n");
+    fs::remove(build.work / ("obj/" + name + ".1.key"));
     calls.clear();
     pchSeen = false;
     Compile(build);
     CHECK(calls.size() == 2 && calls[0] == pch);
 
     // A header that does not compile fails the install, before any object.
-    fs::remove(build.work / "obj/ppc_recomp.0.key");
+    fs::remove(build.work / ("obj/" + name + ".0.key"));
     calls.clear();
     pchSeen = false;
     pchResult = 1;
-    CHECK(Failed([&] { Compile(build); }).find("ppc_recomp_shared.h") != std::string::npos);
+    CHECK(Failed([&] { Compile(build); }).find(name + "_shared.h") != std::string::npos);
     CHECK(calls.size() == 1);
     pchResult = 0;
 
     // No shared header (an older translation, a Wii game): no precompiled header, the same commands as before.
-    fs::remove(build.work / "ppc/ppc_recomp_shared.h");
+    fs::remove(build.work / ("ppc/" + name + "_shared.h"));
     calls.clear();
     expectPch = false;
     Compile(build);
@@ -1397,9 +1446,11 @@ int main(int argc, char** argv)
         TestPublishRecovery(root / "publish");
         TestWiiTranslation(root / "wii");
         TestAndroidTranslation(root / "android-package");
+        TestCtrTranslation(root / "ctr-package");
         TestWiiCompileLink(root / "wii-build");
         TestWiiU(root / "wiiu");
-        TestSharedHeaderPch(root / "pch");
+        TestSharedHeaderPch(root / "pch", "ppc");
+        TestSharedHeaderPch(root / "pch-arm", "arm");
         TestContentKeys(root / "content-keys");
         TestAndroidLink(root / "android");
         fs::remove_all(root);

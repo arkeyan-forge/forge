@@ -40,7 +40,7 @@ jobs=${JOBS:-6}
 platforms=${*:-windows macos}
 cd "$root"
 
-games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers superchargers_wiiu ssa_wiiu imaginators imaginators_wiiu racing battlegrounds lostislands cloudpatrol}
+games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers superchargers_wiiu ssa_wiiu imaginators imaginators_wiiu racing battlegrounds lostislands cloudpatrol ssa_3ds giants_3ds swapforce_3ds trapteam_3ds racing_3ds}
 # The code layout record (#72, docs/release/launcher/kits_without_disc.md, steps 3 and 4): off by default, the kit as
 # before. On: the runtimes' headers from public sources (headers=public), unless KIT_HEADERS_FROM_PRIVATE=1.
 case ${KIT_LAYOUT_RECORD:-0} in
@@ -83,17 +83,22 @@ launchers="-DCMAKE_C_COMPILER_LAUNCHER=$launch -DCMAKE_CXX_COMPILER_LAUNCHER=$la
 abi=$root/build-kit-abi
 # The Wii host also needs shared function declarations; private builds retain the module-link header.
 ppc_headers() { if [ $headers = private ]; then echo "private/$1/ppc"; else echo "$abi/$1"; fi; }
-# An Android game has no PowerPC headers: its host is built without anything of the translation. Its target, else nothing.
-android_target() {
+# An ARM game has no PowerPC headers: its host is built without anything of the translation. Its target, else nothing.
+arm_target_for_game() {
     case $1 in
+        ssa_3ds) echo ArkeyanSpyro3ds ;;
+        giants_3ds) echo ArkeyanGiants3ds ;;
+        swapforce_3ds) echo ArkeyanSwapForce3ds ;;
+        trapteam_3ds) echo ArkeyanTrapTeam3ds ;;
+        racing_3ds) echo ArkeyanRacing3ds ;;
         battlegrounds) echo ArkeyanBattlegrounds ;;
         lostislands) echo ArkeyanLostIslands ;;
         cloudpatrol) echo ArkeyanCloudPatrol ;;
     esac
 }
 ppc_games=""
-for g in $games; do [ -n "$(android_target "$g")" ] || ppc_games="${ppc_games:+$ppc_games }$g"; done
-[ -n "$ppc_games" ] || { echo "error: an Android game needs another game in KIT_GAMES: the kit's ABI ids come from it" >&2; exit 1; }
+for g in $games; do [ -n "$(arm_target_for_game "$g")" ] || ppc_games="${ppc_games:+$ppc_games }$g"; done
+[ -n "$ppc_games" ] || { echo "error: a 3DS or Android game needs another game in KIT_GAMES: the kit's ABI ids come from it" >&2; exit 1; }
 for g in $games; do
     sed -n 's/^version=//p' "games/$g/game.txt" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "error: games/$g/game.txt has no version=X.Y.Z" >&2; exit 1; }
 done
@@ -160,7 +165,7 @@ build_runtime() { # <build dir> <game> <cmake args...>
     rb=$1
     game=$2
     shift 2
-    arm_target=$(android_target "$game")
+    arm_target=$(arm_target_for_game "$game")
     if [ -n "$arm_target" ]; then
         stub=$rb/arm-stub
         runtime=$rb/arm-runtime
@@ -169,10 +174,11 @@ build_runtime() { # <build dir> <game> <cmake args...>
         for source in arm_func_mapping.cpp ppc_func_mapping.cpp; do
             [ -f "$stub/$source" ] || : > "$stub/$source"
         done
+        # -U: the folder of the game before, still in the cache, would give this one its id (runtime/3ds/CMakeLists.txt).
         # shellcheck disable=SC2086
         cmake -S . -B "$runtime" -G Ninja $launchers -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG $maps" \
             -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG $maps" -DARKEYAN_KIT_BUILD=ON -DARKEYAN_GAME=ssa \
-            -DARKEYAN_PPC_DIR="$root/$stub" -DARKEYAN_$(echo "$game" | tr "[:lower:]" "[:upper:]")_ARM_DIR="$root/$stub" -DARKEYAN_LAYOUT_RECORD=OFF "$@" \
+            -DARKEYAN_PPC_DIR="$root/$stub" -U "ARKEYAN_*_ARM_DIR" -DARKEYAN_$(echo "$game" | tr "[:lower:]" "[:upper:]")_ARM_DIR="$root/$stub" -DARKEYAN_LAYOUT_RECORD=OFF "$@" \
             > "$rb/runtime-cmake-$game.log" 2>&1 || { tail -20 "$rb/runtime-cmake-$game.log"; exit 1; }
         ninja -C "$runtime" -t commands "$arm_target" | tail -1 | tr ' ' '\n' | grep -E '\.(obj|o|res|a)$' |
             grep -v -E '^[-/]' | grep -v "lib${arm_target}Code" | sort -u |
@@ -393,7 +399,7 @@ LIST
         if [ "$3" = windows-x64 ]; then echo "llvm_mingw=20260922"; fi
         for g in $games; do
             echo "game_version.$g=$(sed -n 's/^version=//p' games/$g/game.txt)"
-            [ -z "$(android_target "$g")" ] || continue
+            [ -z "$(arm_target_for_game "$g")" ] || continue
             if [ $layout_record = OFF ]; then
                 echo "ppc_config_sha256.$g=$(shasum -a 256 private/$g/ppc/ppc_config.h | cut -d' ' -f1)"
             else

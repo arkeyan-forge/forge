@@ -39,8 +39,10 @@
 #include "wii_build.h"
 #include "wiiu_build.h"
 #include "android_package.h"
+#include "ctr_package.h"
 #include "mono_aot.h"
 #include "disc/wii_disc.h"
+#include "host/art/ctr_disc.h"
 #include "disc/wiiu_title.h"
 #include "disc/wua.h"
 #include "shader_cache_literals.h"
@@ -188,7 +190,7 @@ namespace
         return false;
     }
 
-    void MoveIntoPlace(const fs::path& from, const fs::path& to)
+    [[maybe_unused]] void MoveIntoPlace(const fs::path& from, const fs::path& to)
     {
         std::error_code error;
         if (RenameWithRetries(from, to, error))
@@ -670,6 +672,16 @@ namespace
         return files.Open(Slashes(build.options.iso).c_str());
     }
 
+    // The same for its pictures alone, a 3DS game's too: `files` or `title`, the one opened, must outlive the result.
+    std::optional<art::Disc> OpenPictures(const Build& build, DiscFileSystem& files, disc::CtrTitle& title)
+    {
+        std::string error;
+        if (build.game.platform == "3ds")
+            return title.Open(Slashes(build.options.iso).c_str(), error) ? std::optional(art::ReadFrom(title))
+                                                                         : std::nullopt;
+        return OpenGameFiles(build, files) ? std::optional(art::ReadFrom(files)) : std::nullopt;
+    }
+
     WiiULinker g_wiiuLinker = LinkWiiUExecutable; // a test's own
 
     // A Wii U game's file for a program that opens it itself: one inside a .wua is copied to the work folder first.
@@ -743,6 +755,17 @@ namespace
         std::string extension = build.options.iso.extension().string();
         std::transform(extension.begin(), extension.end(), extension.begin(),
             [](unsigned char c) { return char(std::tolower(c)); });
+        if (IsCtrPackage(build.options.iso))
+        {
+            const CtrMatch match = IdentifyCtr(games, build.options.iso);
+            build.game = *match.game;
+            const std::string region = CtrRegion(match.product);
+            if (!match.tried)
+                Log("this version was never tried with these tools: " + (region.empty() ? "" : region + ", ") +
+                    "product code " + match.product + ", .code SHA-256 " + match.codeSha256);
+            Log("game: " + build.game.name + " (" + (region.empty() ? match.product : region) + ")");
+            return;
+        }
         if (extension == ".rvz")
         {
             disc::WiiDisc disc;
@@ -863,7 +886,14 @@ namespace
     {
         Step("disc", build.game.platform == "android" ? "Reading the game's package"
                      : build.game.platform == "wiiu"  ? "Reading the game's folders"
+                     : build.game.platform == "3ds"   ? "Reading the game's file"
                                                       : "Reading the disc");
+        if (build.game.platform == "3ds")
+        {
+            const bool changed = PrepareCtrPackage(build.options.iso, build.work);
+            Log(changed ? "the game's program is unpacked" : "up to date");
+            return;
+        }
         if (build.game.platform == "wiiu")
         {
             const fs::path hooks = GameDir(build, "config") / "hooks.txt";
@@ -1526,6 +1556,41 @@ namespace
         TranslateAndroid(build, libraries);
     }
 
+    void TranslateCtr(Build& build)
+    {
+        ReadDisc(build);
+        Step("recompile", "Translating the game code");
+        const fs::path ppc = build.work / "ppc", stamp = ppc / "stamp.txt";
+        const fs::path translator = KitProgramPath(build, "ArkeyanArmRecomp");
+        auto expected = [&] {
+            std::string text = "ctr=1\ntranslator=" + Sha256File(translator) + "\n";
+            for (const char* name : { "code.bin", "exheader.bin" })
+                text += std::string(name) + "=" + Sha256File(build.work / "disc" / name) + "\n";
+            std::map<std::string, std::string> files;
+            if (fs::is_directory(ppc))
+                for (const auto& entry : fs::directory_iterator(ppc))
+                    if (entry.is_regular_file() && entry.path() != stamp)
+                        files[entry.path().filename().string()] = Sha256File(entry.path());
+            for (const auto& [name, hash] : files)
+                text.append(name).append("=").append(hash).append("\n");
+            return text;
+        };
+        if (fs::is_regular_file(ppc / "arm_func_mapping.cpp") && ReadText(stamp) == expected())
+            return;
+        fs::remove_all(ppc);
+        fs::create_directories(ppc);
+        RunOptions run;
+        run.cwd = build.work;
+        run.log = build.work / "logs" / "armrecomp.log";
+        const int result = Run({ Slashes(translator), "--3ds", "disc/code.bin", "disc/exheader.bin", "ppc" }, run);
+        if (result != 0 || !fs::is_regular_file(ppc / "arm_func_mapping.cpp"))
+        {
+            LogTail(run.log);
+            Fail("ArkeyanArmRecomp failed (exit code " + std::to_string(result) + ")");
+        }
+        WriteText(stamp, expected());
+    }
+
     void TranslateWii(Build& build)
     {
         ReadDisc(build);
@@ -1939,9 +2004,12 @@ namespace
         }
 
         // Every ppc_recomp file includes ppc_recomp_shared.h, the declarations of all the game's functions (over 100,000):
-        // parsed once into a precompiled header, it takes about half a second off each file, for the same object.
-        const bool sharedHeader = fs::is_regular_file(ppc / "ppc_recomp_shared.h");
-        const std::string pch = "obj/ppc_recomp_shared.pch";
+        // parsed once into a precompiled header, it takes about half a second off each file, for the same object. An ARM
+        // game's arm_recomp files and arm_recomp_shared.h too: about a third of their compile time.
+        const bool arm = fs::is_regular_file(ppc / "arm_recomp_shared.h");
+        const std::string recomp = arm ? "arm_recomp" : "ppc_recomp", shared = recomp + "_shared";
+        const bool sharedHeader = arm || fs::is_regular_file(ppc / "ppc_recomp_shared.h");
+        const std::string pch = "obj/" + shared + ".pch";
         auto withPch = [&](std::vector<std::string> args) {
             auto compileFlag = std::find(args.begin(), args.end(), "-c");
             if (compileFlag != args.end())
@@ -1969,7 +2037,7 @@ namespace
                                       : (source == record ? "layout/" : "ppc/") + Slashes(source.filename());
             build.vars["OBJ"] = "obj/" + name + ".o";
             std::vector<std::string> args = ExpandTemplate(build, cache ? "shader_cache.args" : "compile.args", {});
-            const bool usesPch = sharedHeader && name.rfind("ppc_recomp.", 0) == 0;
+            const bool usesPch = sharedHeader && name.starts_with(recomp + ".");
             if (usesPch)
                 args = withPch(std::move(args));
             fs::path rsp = obj / (name + ".rsp");
@@ -1995,7 +2063,7 @@ namespace
         if (needsPch)
         {
             // The compile recipe with the header as input: no "-c", and "-x c++-header" (the input's language) before it.
-            const std::string header = "ppc/ppc_recomp_shared.h";
+            const std::string header = "ppc/" + shared + ".h";
             build.vars["SRC"] = header;
             build.vars["OBJ"] = pch;
             pchArgs = ExpandTemplate(build, "compile.args", {});
@@ -2004,7 +2072,7 @@ namespace
                 Fail("the kit's compile recipe has no -c: update the game tools");
             pchArgs.erase(compileFlag);
             pchArgs.insert(std::find(pchArgs.begin(), pchArgs.end(), header), { "-x", "c++-header" });
-            pchArgs = WithResponseFile(pchArgs, obj / "ppc_recomp_shared.rsp");
+            pchArgs = WithResponseFile(pchArgs, obj / (shared + ".rsp"));
         }
         build.vars.erase("SRC");
         build.vars.erase("OBJ");
@@ -2025,14 +2093,14 @@ namespace
         {
             RunOptions run;
             run.cwd = build.work;
-            run.log = obj / "ppc_recomp_shared.log";
+            run.log = obj / (shared + ".log");
             int result = Run(pchArgs, run);
             if (result != 0)
             {
                 LogTail(run.log, 30);
                 if (CompilerDidNotStart(result))
-                    throw CompilerNotStarted{ { CompileFailure("ppc_recomp_shared.h", result) } };
-                Fail(CompileFailure("ppc_recomp_shared.h", result));
+                    throw CompilerNotStarted{ { CompileFailure(shared + ".h", result) } };
+                Fail(CompileFailure(shared + ".h", result));
             }
             std::error_code error;
             fs::remove(run.log, error);
@@ -2187,14 +2255,15 @@ namespace
             }
         };
         DiscFileSystem fileSystem;
+        disc::CtrTitle title;
         if (build.game.platform == "android")
         {
             const std::string png = ReadText(build.work / "disc" / "icon.png");
             decode({ png.begin(), png.end() });
         }
-        else if (!OpenGameFiles(build, fileSystem))
+        else if (const auto pictures = OpenPictures(build, fileSystem, title); !pictures)
             Fail("not a disc image: " + Slashes(build.options.iso));
-        else if (!art::ReadLogo(build.game.id, art::ReadFrom(fileSystem), logo) || FitLogoIcon(logo, 16).empty())
+        else if (!art::ReadLogo(build.game.id, *pictures, logo) || FitLogoIcon(logo, 16).empty())
         {
             if (build.game.platform == "wiiu")
             {
@@ -2202,7 +2271,7 @@ namespace
                 build.wiiu.Read("meta/iconTex.tga", tga);
                 decode({ tga.begin(), tga.end() });
             }
-            else
+            else if (build.game.platform != "3ds")
                 decode(ReadTitleMetadata(fileSystem.ReadAll("default.xex")).iconPng);
             Log("icon: no readable logo, fitting the disc's title icon with the same recipe");
         }
@@ -2775,13 +2844,14 @@ namespace
     {
         Step(scenes ? "scenes" : "logo", "Reading the game's pictures");
         DiscFileSystem fileSystem;
-        if (!OpenGameFiles(build, fileSystem))
+        disc::CtrTitle title;
+        const auto pictures = OpenPictures(build, fileSystem, title);
+        if (!pictures)
             Fail("not a disc image: " + Slashes(build.options.iso));
         if (scenes)
         {
             std::string list;
-            for (const std::string& name :
-                art::WriteScenes(build.game.id, art::ReadFrom(fileSystem), file.parent_path()))
+            for (const std::string& name : art::WriteScenes(build.game.id, *pictures, file.parent_path()))
                 list += name + "\n";
             if (list.empty())
                 Fail("scenes: none readable on this disc");
@@ -2789,7 +2859,7 @@ namespace
             return;
         }
         art::Image picture;
-        if (!art::ReadLogo(build.game.id, art::ReadFrom(fileSystem), picture))
+        if (!art::ReadLogo(build.game.id, *pictures, picture))
             Fail("logo: none readable on this disc");
         std::vector<uint8_t> png;
         auto append = [](void* context, void* data, int count) {
@@ -2838,6 +2908,7 @@ namespace
             return names;
         };
         std::vector<std::future<Names>> reads; // a few seconds each
+        reads.reserve(languages.size());
         for (const std::string& code : languages)
             reads.push_back(std::async(std::launch::async, namesOf, code));
         Names own = namesOf("");
@@ -3167,7 +3238,7 @@ namespace
     void Usage()
     {
         fprintf(stderr,
-            "usage: Arkeyan-Builder --iso <disc image|.xapk|.apk> --out <game dir> [--kit <kit dir>] [--jobs N] "
+            "usage: Arkeyan-Builder --iso <disc image|.xapk|.apk|.3ds> --out <game dir> [--kit <kit dir>] [--jobs N] "
             "[--toolchain <dir>] [--icon-only] [--hd-textures off|2x|auto] [--apk-key <file>]\n"
             "       Arkeyan-Builder --iso <Wii U game folder or .wua> [--update <its update's>] "
             "[--languages <disc>] --out <game dir> ...\n"
@@ -3305,8 +3376,8 @@ int main(int argc, char** argv)
         {
             options.menuMusic = fs::absolute(options.menuMusic);
             IdentifyGame(build);
-            if (build.game.platform == "wii")
-                Fail("menu music extraction is not for Wii games");
+            if (build.game.platform == "wii" || build.game.platform == "3ds")
+                Fail("menu music extraction is not for Wii or 3DS games");
             MenuMusic(build);
             EndStep();
             Emit("done", Slashes(options.menuMusic));
@@ -3386,6 +3457,7 @@ int main(int argc, char** argv)
         {
             build.game.platform == "wii"    ? TranslateWii(build)
             : build.game.platform == "wiiu" ? TranslateWiiU(build)
+            : build.game.platform == "3ds"  ? TranslateCtr(build)
                                             : TranslateAndroid(build);
             Compile(build);
             Link(build);

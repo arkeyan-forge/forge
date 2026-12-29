@@ -515,7 +515,8 @@ add_executable(ArkeyanVulkanSupportTest gpu/vulkan_support_test.cpp)
 target_include_directories(ArkeyanVulkanSupportTest PRIVATE .)
 
 # BC textures decoded for a GPU that has none (gpu/block_textures.h; no GPU, no game data): ./ArkeyanBlockTexturesTest
-add_executable(ArkeyanBlockTexturesTest gpu/block_textures_test.cpp host/art/xenos_texture.cpp)
+add_executable(ArkeyanBlockTexturesTest gpu/block_textures_test.cpp host/art/xenos_texture.cpp
+    host/art/etc1.cpp)
 target_include_directories(ArkeyanBlockTexturesTest PRIVATE . ${CMAKE_SOURCE_DIR}/thirdparty/plume)
 
 # Vulkan: a draw's constants in one upload buffer, inside its descriptor's range: ./ArkeyanConstantOffsetsTest
@@ -1086,6 +1087,17 @@ elseif(WIN32 AND NOT ARKEYAN_UWP)
     target_link_libraries(ArkeyanLocalPortal PRIVATE cfgmgr32 setupapi winusb runtimeobject ole32)
 endif()
 arkeyan_quality(ArkeyanLocalPortal)
+
+# The devices of the Wii U and the 3DS hosts, with the Toy Box and the F3 menu (host/console_input.h).
+add_library(ArkeyanConsoleInput STATIC host/console_input.cpp host/console_menu.cpp host/input.cpp host/mouse_input.cpp
+    host/player_devices.cpp host/active_device.cpp host/report.cpp host/gamemenu_debug.cpp host/machine_state.cpp
+    host/perf_log.cpp)
+target_include_directories(ArkeyanConsoleInput PUBLIC .)
+# The game's id is the program's (ARKEYAN_GAME_ID): each program compiles host/local_portal.cpp, the portal's functions.
+# The Toy Box, then its defaults for what these hosts do not have (online play, movies, a game without an adapter).
+target_link_libraries(ArkeyanConsoleInput PUBLIC ArkeyanWiiGlyphs ArkeyanToybox ArkeyanToyboxHost ArkeyanLocalPortal
+    ArkeyanHostFiles SDL3::SDL3-static)
+arkeyan_quality(ArkeyanConsoleInput)
 
 # arkeyan-portal: --portal-toys alone, shipped with the launcher so a real portal's toys need no game installed
 add_executable(ArkeyanPortalTool host/portal_tool.cpp host/portal_toys_main.cpp host/portal_toys.cpp host/portal_async.cpp

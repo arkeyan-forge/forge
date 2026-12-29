@@ -252,6 +252,11 @@ llvm-mingw 511 s without, 331 s with (35 % less), the header itself 1.3 s; zig g
 The objects are byte for byte the same with and without it, for all 426 files. A changed recipe (the new argument)
 compiles every file once more after an update. [V] `ArkeyanBuilderGuardTest` (`TestSharedHeaderPch`).
 
+An ARM game's `arm_recomp.*.cpp` and `arm_recomp_shared.h` (the Android and 3DS games) go the same way. Five files of
+Spyro's Adventure 3DS on Windows (2026-12-29, the best of three runs each, llvm-mingw): 23.0 s of CPU without, 15.7 s with
+(32 % less), the header itself 2.8 s once (32 MB). The whole compile step with 3 jobs, one run each on a PC in use: 231 s
+without, 140 s with; the 137 objects are byte for byte the same.
+
 ## Compile memory
 
 The compile step runs one compiler per thread while the memory allows (`compile_budget.h`): it counts the memory less 2 GB
@@ -439,7 +444,7 @@ of the game is needed to make the kit. Format 2 has no `abi.policy.<id>` for the
 
     tools/make_kit.sh [windows] [macos] [linux]
 
-Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers superchargers_wiiu ssa_wiiu imaginators imaginators_wiiu racing battlegrounds lostislands cloudpatrol`). Needs the submodules,
+Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers superchargers_wiiu ssa_wiiu imaginators imaginators_wiiu racing battlegrounds lostislands cloudpatrol ssa_3ds giants_3ds swapforce_3ds trapteam_3ds racing_3ds`). Needs the submodules,
 `private/<id>/ppc/ppc_config.h` and `ppc_context.h` of every game (SSA: `tools/prepare_game.sh <disc>`; the Alchemy games:
 Arkeyan-Builder's output or XenonRecomp on `games/<id>/config/`; the runtime is compiled against these two headers, no game code; `ppc_context.h` must be the same
 for every game; Racing also needs `ppc_recomp_shared.h` and `ppc_module_link.h`), `games/<id>/game.txt` whose hashes `games/<id>/info.cpp` accepts, and for Windows llvm-mingw 20260922
@@ -504,3 +509,21 @@ checks the old shader recipes and movie defaults. Synthetic IGA v8/v10/v11 and I
 bytes, pixel/vertex pairing, unsupported input and deduplication across archives. Fixtures stay in the build folder.
 These tests do not prove a full disc extraction, native/cross linking or the run-time collection; those require separate
 validation with the player's disc.
+
+## 3DS games
+
+The kit includes `ssa_3ds`, `giants_3ds`, `swapforce_3ds`, `trapteam_3ds` and `racing_3ds`.
+Give `--iso` your own decrypted `.3ds`, `.cci`, `.cia` or `.cxi` dump. Its product code, but the last letter (the region),
+says which game it is (`ctr_products=` of `config/<id>/game.txt`). An encrypted file or another game is refused.
+
+The European editions were tried: CTR-P-ASPP, CTR-P-AG6P, CTR-P-BSFP, CTR-P-BS9P and CTR-P-BL5P. Another region or program
+(an uncompressed `.code` whose SHA-256 is not in `code_sha256=`) is accepted and logged as never tried, with its product
+code and hash: nothing of the host depends on the program's addresses, the player's own `.code` is what is translated.
+
+The disc step writes `arkeyan-work/disc/code.bin` and `exheader.bin`, only when they change. `ArkeyanArmRecomp --3ds`
+translates the program, then the common compile and link steps build the game against the kit's host. The icon is the
+game's logo. No shader, movie, layout or HD pass runs. **The dump is never copied**: the installed program reads the
+player's file in place, from its argument or `[<id>] iso=` of `launcher.ini`, so the file must stay where it is. Saves use the game's usual
+player folder, or `ARKEYAN_SAVE_DIR` when set, in a folder named after the program id.
+
+The [3DS runtime status](../runtime/3ds/README.md) records the current host limitations.

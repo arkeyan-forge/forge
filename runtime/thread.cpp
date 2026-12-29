@@ -1,4 +1,5 @@
 #include "thread.h"
+#include "host/machine_state.h"
 #include "loader.h"
 #include "memory.h"
 #include "platform/clock.h"

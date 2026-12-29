@@ -95,6 +95,7 @@ namespace gpu::detail
             plume::RenderRect scissor;
             float blendFactor[4] = {};
             plume::RenderBufferReference roots[4];
+            const plume::RenderDescriptorSet* pica = nullptr; // the 3DS's draws have theirs bound instead (pica.cpp)
         } bound;
 
         // Upload memory of the frame being recorded (texture data, vertices, indices, constants); reused once the GPU
@@ -353,8 +354,11 @@ namespace gpu::detail
         uint8_t* memory = nullptr;
     };
     UploadRange AllocateUpload(uint64_t size, uint64_t alignment);
-    // Queues the frame's Present and starts the next producer frame; waits while the GPU thread is a frame behind.
-    void EndProducerFrame(std::function<void()> present);
+    // Queues the frame's Present, starts the next producer frame and returns the one that ends. Each call goes with a
+    // WaitForPresent, which waits while the GPU thread is a frame behind: without the producers' lock, so that another
+    // thread may draw meanwhile.
+    uint64_t EndProducerFrame(std::function<void()> present);
+    void WaitForPresent(uint64_t frame);
     // Since the last call: time the GPU thread spent running commands, producers spent waiting for it, and the texture
     // workers spent decoding (all of them together).
     struct WorkerTimes
@@ -388,4 +392,11 @@ namespace gpu::detail
     // Records the deferred resolve copies (draw.cpp, CopyTextureNow) that read or write `texture`, every one for nullptr:
     // before anything else on the GPU thread reads or writes it. Under g_mutex.
     void SettleCopies(const gpu::Texture* texture);
+
+    // draw.cpp's bindless 2D textures and samplers, as sets 0 and 1 of another pipeline layout. A slot, under g_mutex;
+    // 0: a transparent black texture.
+    void AddDescriptorHeaps(plume::RenderPipelineLayoutBuilder& layout);
+    void BindDescriptorHeaps(plume::RenderCommandList& list);
+    uint32_t HeapSlot(gpu::Texture* texture);
+    uint32_t HeapSlot(const gpu::SamplerState& sampler);
 }

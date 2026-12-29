@@ -1,5 +1,6 @@
 #include "gpu/gpu.h"
 #include "gpu/gx.h"
+#include "gpu/pica.h"
 #include "gpu/auto_scale.h"
 #include "gpu/block_textures.h"
 #include "gpu/buffer_cache.h"
@@ -486,6 +487,7 @@ namespace gpu::detail
         g_context->stagingUsed = 0;
         DrawFrameDone();
         GxFrameDone();
+        PicaFrameDone();
     }
 
     // Runs what was recorded and waits for the whole frame.
@@ -567,6 +569,7 @@ namespace gpu::detail
         c.stagingUsed = 0;
         DrawFrameDone();
         GxFrameDone();
+        PicaFrameDone();
     }
 
     void Transition(
@@ -1491,6 +1494,7 @@ void gpu::Shutdown()
         Submit();
     fsr::Shutdown();
     GxShutdown();
+    PicaShutdown();
     DrawShutdown();
     BufferCacheShutdown();
     ShutdownUploads();
@@ -1970,23 +1974,27 @@ namespace
 
 void gpu::Present(const Texture* image)
 {
-    ProducerLock producer;
-    if (g_context == nullptr)
-        return;
-    if (framestats::Enabled())
+    uint64_t frame = 0;
     {
-        // The game's render thread's CPU time (from any thread: a movie presents from the main thread).
-        uint64_t gameCpu = UINT64_MAX;
-        uint64_t clock = framestats::ThreadClock(framestats::Thread::Game);
-        if (clock == 0 || !PlatformThreadCpuNs(clock, gameCpu))
-            gameCpu = UINT64_MAX;
-        framestats::ProducerFrame(ProducerFrame(),
-            { g_frameTimes[uint32_t(FrameTime::Renderer)].load(std::memory_order_relaxed), g_uploads, g_uploadBytes,
-                writewatch::FaultCount(), g_frameTimes[uint32_t(FrameTime::VblankWait)].load(std::memory_order_relaxed),
-                gameCpu });
+        ProducerLock producer;
+        if (g_context == nullptr)
+            return;
+        if (framestats::Enabled())
+        {
+            // The game's render thread's CPU time (from any thread: a movie presents from the main thread).
+            uint64_t gameCpu = UINT64_MAX;
+            uint64_t clock = framestats::ThreadClock(framestats::Thread::Game);
+            if (clock == 0 || !PlatformThreadCpuNs(clock, gameCpu))
+                gameCpu = UINT64_MAX;
+            framestats::ProducerFrame(ProducerFrame(),
+                { g_frameTimes[uint32_t(FrameTime::Renderer)].load(std::memory_order_relaxed), g_uploads, g_uploadBytes,
+                    writewatch::FaultCount(),
+                    g_frameTimes[uint32_t(FrameTime::VblankWait)].load(std::memory_order_relaxed), gameCpu });
+        }
+        BufferCacheFrameDone(CompletedFrame());
+        frame = EndProducerFrame([image] { PresentNow(image); });
     }
-    BufferCacheFrameDone(CompletedFrame());
-    EndProducerFrame([image] { PresentNow(image); });
+    WaitForPresent(frame);
 }
 
 namespace

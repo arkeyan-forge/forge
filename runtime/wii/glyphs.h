@@ -11,6 +11,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 union SDL_Event;
 struct SDL_Gamepad;
@@ -56,4 +57,8 @@ namespace wii::glyphs
     // After a decode: when `hash` is a listed atlas and a style is drawn, its cells in `rgba` (R, G, B, A bytes) are
     // redrawn for the current style. True when it changed the pixels.
     bool Redraw(uint64_t hash, uint32_t width, uint32_t height, uint8_t* rgba);
+    // The same on a copy `Larger` times as wide and high, for a console whose pictures are a few pixels wide. Empty when
+    // there is nothing to redraw.
+    inline constexpr uint32_t Larger = 4;
+    std::vector<uint32_t> RedrawLarger(uint64_t hash, uint32_t width, uint32_t height, std::span<const uint32_t> rgba);
 }

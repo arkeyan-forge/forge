@@ -7,7 +7,8 @@ import unittest
 
 SCRIPT = Path(__file__).resolve().with_name("game_versions.py")
 GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "battlegrounds",
-         "lostislands", "cloudpatrol", "superchargers_wiiu", "ssa_wiiu", "imaginators_wiiu")
+         "lostislands", "cloudpatrol", "superchargers_wiiu", "ssa_wiiu", "imaginators_wiiu", "ssa_3ds", "giants_3ds",
+         "swapforce_3ds", "trapteam_3ds", "racing_3ds")
 
 
 class GameVersions(unittest.TestCase):
@@ -51,7 +52,7 @@ class GameVersions(unittest.TestCase):
         self.assertEqual(code, 1)
         for game in set(GAMES) - {"trapteam"}:
             self.assertIn(f"{game}: 1 file(s) changed since v1.0.0", errors)
-        self.assertNotIn("trapteam", errors)
+        self.assertNotIn("trapteam:", errors)
 
     def test_change_with_bump_passes(self):
         self.write("runtime/render.cpp", "b\n")
@@ -79,6 +80,14 @@ class GameVersions(unittest.TestCase):
         self.assertIn("superchargers_wiiu:", errors)
         self.assertIn("imaginators_wiiu:", errors)
         self.assertNotIn("giants:", errors)
+
+    def test_a_3ds_edition_follows_its_folder_and_the_runtime(self):
+        self.write("games/ssa_3ds/adapter.cpp", "b\n")
+        self.write("engines/alchemy/hook.cpp", "b\n")
+        self.commit()
+        errors = self.run_check()[1]
+        self.assertIn("ssa_3ds:", errors)
+        self.assertNotIn("giants_3ds:", errors)
 
     def test_racing_has_no_engine_but_follows_the_runtime(self):
         self.write("engines/alchemy/hook.cpp", "b\n")

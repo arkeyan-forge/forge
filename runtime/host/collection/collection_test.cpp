@@ -302,7 +302,14 @@ namespace
         printf(")\n");
         for (int count : perGame)
             CHECK(count > 0);
-        CHECK(catalogue.Games().size() == 13);
+        CHECK(catalogue.Games().size() == 18);
+
+        // The 3DS games take their console game's figures on the one place of their portal.
+        for (const char* id : { "ssa_3ds", "giants_3ds", "swapforce_3ds", "trapteam_3ds", "racing_3ds" })
+            CHECK(catalogue.FindGame(id) != nullptr && catalogue.FindGame(id)->seats.size() == 1);
+        CHECK(catalogue.Accepts("giants_3ds", 0) && catalogue.Accepts("giants_3ds", 100) &&
+              !catalogue.Accepts("giants_3ds", 2015));
+        CHECK(catalogue.Accepted("ssa_3ds").size() == catalogue.Accepted("ssa").size());
 
         // The Wii U edition of SuperChargers: the same toys and pictures, and Nintendo's own four, which only it takes.
         const Game* wiiu = catalogue.FindGame("superchargers_wiiu");
@@ -2681,10 +2688,10 @@ namespace
             for (const Figure& figure : List())
                 Delete(figure.path);
         };
-        CHECK(catalogue.Games().size() == 13);
-        // Racing and the phone games play the other games' figures: the four with no pack of their own.
+        CHECK(catalogue.Games().size() == 18);
+        // Racing on its two consoles and the phone games play the other games' figures: the five with no pack of their own.
         CHECK(std::count_if(catalogue.Games().begin(), catalogue.Games().end(),
-                  [](const Game& game) { return game.starter.empty(); }) == 4);
+                  [](const Game& game) { return game.starter.empty(); }) == 5);
         for (const Game& game : catalogue.Games())
         {
             if (game.starter.empty())
@@ -2706,11 +2713,11 @@ namespace
             const size_t count = List().size();
             made = CreateStarterPack(game.id, List());
             CHECK(made.made == 0 && made.failed == 0 && List().size() == count);
-            // The box of one game hides no other game's pack.
+            // The box of one game hides no other game's pack; its editions share it.
+            const auto first = [](const Game& g) { return g.editionOf.empty() ? g.id : g.editionOf; };
             for (const Game& other : catalogue.Games())
             {
-                if (&other != &game && !other.starter.empty() && other.editionOf != game.id &&
-                    game.editionOf != other.id)
+                if (first(other) != first(game) && !other.starter.empty())
                     CHECK(OffersStarterPack(other.id, List(), false));
             }
         }
