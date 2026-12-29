@@ -117,17 +117,21 @@ namespace ctr::pica
             return mode == 0 ? Mode::CLAMP : mode == 1 ? Mode::BORDER : mode == 2 ? Mode::WRAP : Mode::MIRROR;
         }
 
-        // Whether a draw paints the whole buffer black: the end of a fade, which a game leaves up while a movie plays
-        // on the other screen. Only the way the games draw it: an opaque picture times black, over everything.
-        bool Curtain(const Registers& r, const gpu::BlendState& blend, unsigned height,
-            std::span<const Vertex> vertices, std::span<const uint16_t> triangles)
+        // Whether a draw paints its whole viewport black: the end of a fade, which a game leaves up while a movie plays
+        // on the other screen, or a screen with nothing on it. Only the ways the games draw it, over everything: an
+        // opaque picture times black, or a black of its own.
+        bool Curtain(const Registers& r, const gpu::BlendState& blend, std::span<const Vertex> vertices,
+            std::span<const uint16_t> triangles)
         {
             const unsigned stage = StageRegister(0), format = r[TextureFormatRegister(0)] & 15;
             const bool opaque = format == 1 || format == 3 || format == 12;
-            if (triangles.size() != 6 || (blend.writeMask & 7) != 7 || (r[0xe0] & 7) == 5 || !opaque ||
-                (r[stage] & 0xff) != 0x03 || (r[stage + 1] & 0xff) != 0 || (r[stage + 2] & 15) != 1 ||
+            const bool faded = opaque && (r[stage] & 0xff) == 0x03 && (r[stage + 2] & 15) == 1;
+            const bool plain =
+                !blend.enabled && (r[stage] & 15) == 14 && (r[stage + 2] & 15) == 0 && (r[stage + 3] & 0xffffff) == 0;
+            if (triangles.size() != 6 || (blend.writeMask & 7) != 7 || (r[0xe0] & 7) == 5 || !(faded || plain) ||
+                (r[stage + 1] & 0xff) != 0 ||
                 (blend.enabled && (blend.srcColor != Blend::SRC_ALPHA || blend.dstColor != Blend::INV_SRC_ALPHA)) ||
-                (r[0x68] & 0x3ff03ff) != 0 || Float24(r[0x43]) * 2 != float(height))
+                (r[0x68] & 0x3ff) != 0)
                 return false;
             for (unsigned later = 1; later < 6; ++later)
                 if (!StagePasses(r, later))
@@ -138,8 +142,9 @@ namespace ctr::pica
                 const Vertex& vertex = vertices[corner];
                 // What rounds to black and opaque: the games' fades stop just short of them.
                 constexpr float Step = 0.5f / 255;
-                if (std::max({ vertex.colour[0], vertex.colour[1], vertex.colour[2] }) > Step ||
-                    vertex.colour[3] < 1 - Step || vertex.position[3] <= 0)
+                if ((faded && (std::max({ vertex.colour[0], vertex.colour[1], vertex.colour[2] }) > Step ||
+                                  vertex.colour[3] < 1 - Step)) ||
+                    vertex.position[3] <= 0)
                     return false;
                 for (unsigned axis = 0; axis < 2; ++axis)
                 {
@@ -316,7 +321,7 @@ namespace ctr::pica
                 int32_t(std::lround(Row(surface, float(surface.height))))),
             .nearest = true });
         gpu::DestroyTexture(image);
-        surface.blank = false;
+        surface.blankFrom = surface.blankTo = 0;
     }
 
     // The rows a fill gave one value, read from the first of them.
@@ -339,7 +344,13 @@ namespace ctr::pica
             return;
         }
         const Colour colour = DecodeColour(bytes, surface.format);
-        surface.blank = (whole || surface.blank) && (colour[0] | colour[1] | colour[2]) == 0;
+        if ((colour[0] | colour[1] | colour[2]) != 0)
+            surface.blankFrom = surface.blankTo = 0;
+        else if (whole || surface.blankTo == 0)
+        {
+            surface.blankFrom = firstRow;
+            surface.blankTo = firstRow + rows;
+        }
         const float rgba[4] = { float(colour[0]) / 255, float(colour[1]) / 255, float(colour[2]) / 255,
             float(colour[3]) / 255 };
         gpu::ClearColor(surface.texture, rgba, whole ? nullptr : &area);
@@ -418,7 +429,8 @@ namespace ctr::pica
             .across = { float(width) / float(from->width), 0 },
             .down = { 0, t.flip ? top - bottom : bottom - top },
             .opaque = !HasAlpha(t.outputFormat) });
-        to->blank = from->blank;
+        to->blankFrom = 0;
+        to->blankTo = y >= from->blankFrom && y + height <= from->blankTo ? to->height : 0;
         to->memory = Hash(to->start, to->end);
         return true;
     }
@@ -432,7 +444,7 @@ namespace ctr::pica
             {
                 if (!Current(*surface))
                     return false;
-                if (surface->blank)
+                if (surface->blankFrom == 0 && surface->blankTo == length)
                     return true;
                 // The LCD scans the columns, from the bottom left corner.
                 gpu::PicaCopy({ .source = surface->texture,
@@ -705,13 +717,17 @@ namespace ctr::pica
             Warn(4, "a draw without its own colour and depth buffers skipped");
             return;
         }
-        if (draw.blend.writeMask != 0)
-            colour->blank = Curtain(r, draw.blend, height, vertices, triangles);
         draw.colour = colour->texture;
         draw.depth = depth->texture;
         const float scale = float(colour->scale), length = float(HostLength(*colour));
         const float viewWidth = Float24(r[0x41]) * 2, viewHeight = Float24(r[0x43]) * 2;
         const float left = float(r[0x68] & 1023), bottom = float((r[0x68] >> 16) & 1023);
+        if (draw.blend.writeMask != 0)
+        {
+            const bool black = Curtain(r, draw.blend, vertices, triangles);
+            colour->blankTo = black ? unsigned(std::max(float(height) - bottom, 0.0f)) : 0;
+            colour->blankFrom = black ? unsigned(std::max(float(height) - bottom - viewHeight, 0.0f)) : 0;
+        }
         const bool full = colour->wide && bottom == 0 && viewHeight == float(TopLength);
         draw.viewport = full ? plume::RenderViewport(left * scale, 0, viewWidth * scale, length)
                              : plume::RenderViewport(left * scale, Row(*colour, float(height) - bottom - viewHeight),

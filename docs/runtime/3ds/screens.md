@@ -34,9 +34,10 @@ By their places on the pad, not by their letters: the console's A is on the righ
 | the right stick pressed, or the right trigger | touches there |
 | the mouse, a finger | touches the bottom screen where it is shown |
 
-The game's pictures of A, B, X, Y, L and R follow the pad in use, or the keyboard ([Button glyphs](../wii/remotes.md)): each game
-lists the cells of its font in `games/<id>/glyphs.cpp`. They are a dozen pixels wide on the console, so the page is
-redrawn four times as large (`wii::glyphs::RedrawLarger`).
+The game's pictures of A, B, X, Y, L and R, and those of Start, Select and the Circle Pad in Racing's fonts, follow the pad
+in use, or the keyboard ([Button glyphs](../wii/remotes.md)): each game lists the cells of its font in
+`games/<id>/glyphs.cpp`. They are 10 to 30 pixels wide on the console, so the page is redrawn four times as large
+(`wii::glyphs::RedrawLarger`).
 
 ## Not done
 Stereoscopic 3D: the left eye's picture is the one shown. The gyroscope and the camera.
