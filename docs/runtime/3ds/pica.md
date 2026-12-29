@@ -7,9 +7,14 @@ The games draw through [`pica/host_renderer.h`](../../../runtime/3ds/pica/host_r
 commands and runs the vertex programs on the CPU, then hands the clip-space triangles and the registers to
 `HostRenderer`, which draws them with [`gpu/pica.h`](../../../runtime/gpu/pica.h) (D3D12, Vulkan or Metal).
 
-- **One pixel shader**, [`pica_fragment.h`](../../../runtime/gpu/shaders/pica_fragment.h), shared by `pica.hlsl` and `pica.metal`,
-  reads the combiners, the lights with their tables, the fog and the alpha test from the draw's constants: no shader is
-  made while playing. The names in it must be no Metal keyword.
+- **One pixel program**, [`pica_fragment.h`](../../../runtime/gpu/shaders/pica_fragment.h), shared by `pica.hlsl` and
+  `pica.metal`, reads the combiners, the lights with their tables, the fog and the alpha test from the draw's constants:
+  no shader is made while playing. The names in it must be no Metal nor HLSL keyword.
+- **In four lengths**, as the whole of it costs a GPU 1 to 2 ms a full-screen layer at scale 2: `PicaPS` has it all,
+  `PicaUnlitPS` no lights, `PicaPlainPS` one stage on two textures at most then up to three products (most layers of a
+  menu, a sky or a scenery), `PicaWPS` writes its own depth. `ctr::pica::Plain` finds the plain draws and `StagePasses`
+  drops the stages that change nothing: a tint that is off, a light added while the lights are off. A menu of twenty
+  layers went from 22 to 58 pictures a second on an M1 Pro.
 - **The pictures stay on the host's GPU.** A colour or depth buffer is a texture `resolution_scale` times the 720 lines
   the scale 1 gives, and so is what a display transfer copies out of it; a texture read at such an address is that
   picture. A fill, a DMA or a write by the program drops it, and memory is read again.

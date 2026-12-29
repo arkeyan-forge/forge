@@ -41,7 +41,8 @@ before the one that signalled goes on when its priority is better, and a new thr
 preempted that way keeps its turn before the others of its priority: Giants sets a loader's "running" flag just after
 creating it, and a loader run in between finished before the flag was set, which then stayed, the loading screen
 forever. A thread blocked in a wait gives the core up and takes it back when woken. A timeout of 2^62 ns or more never
-ends.
+ends. `ExitThread` leaves the translated frames by a `longjmp` to `Kernel::Run`, so the host thread ends too: a game
+makes some ten threads at each loading.
 
 Each host thread sleeps on its own condition variable until it holds its core. Whoever changes an object (a signal, a
 release, an exit) ends the waits this allows, best priority first, taking the object for the waiter: a one-shot event
