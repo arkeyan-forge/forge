@@ -296,8 +296,8 @@ the collection folder adds toys or replaces them by toy type, and games by id. F
   four games and the sidekicks, no item. `names` are the title's internal names (its portrait images),
   `images` other UI images that show a toy. `portraits` (Giants, Swap Force, the later games, Racing) names the game's picture of a toy (`"<type>"`) or of
   one of its variants (`"<type>:<variant id>"`): a file of `<data>/<Game>/portraits/` ([game_art.md](game_art.md)).
-  `artworks` (Giants, Swap Force) names its large pictures the same way: files of `<data>/<Game>/portraits/artworks/`
-  (Giants: the versus screen's character art, about 1000x960; Swap Force: the face-off portraits, 640x320).
+  `artworks` (Giants) names its large pictures the same way: files of `<data>/<Game>/portraits/artworks/`
+  (the versus screen's character art, about 1000x960). Swap Force has none: its face-off portraits are cut at the waist.
   `halves` (Swap Force) names a swapper half's swap-screen picture (a top above its waist, a bottom's legs, on transparency;
   keys as `portraits`, tops 2000-2015, bottoms 1000-1015; files of the same `artworks/` folder) for the stacked picture of a
   swapper ([game_art.md](game_art.md), "The rule for a toy's picture").
