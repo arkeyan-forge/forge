@@ -44,7 +44,10 @@ story scrolls, accolades, Skylanders), the 32 Heroic Challenges unlocked, the sl
 [../../engines/alchemy/complete_save.md](../../engines/alchemy/complete_save.md) for Giants: the story, its stars and
 finds, every Skylander and figure, the Heroic Challenges unlocked, the arenas, written at the game's next save or the
 slot's next load, and for Swap Force: the story, its modes, arenas, challenges and collectibles, the
-Skylanders collection and the swap combinations, saved by the game at once; the other games: forge #611).
+Skylanders collection and the swap combinations, saved by the game at once;
+[../../../games/trapteam/docs/complete_save.md](../../../games/trapteam/docs/complete_save.md) for Trap Team, in its
+Academy: the story, its stars, Wanted list and collectibles, the Skylanders and traps collection, written at the game's
+next save; the other games: forge #611).
 
 - `runtime/host/complete_save.h`: the request (`Request`, taken by the engine), and the slot's mark. The engine wraps
   the game's own slot load and save in a `SlotScope`; the kernel (`kernel/xam_content.cpp`) reports each content folder
@@ -157,6 +160,8 @@ SuperChargers' gearbits in the rift tunnel are not the gold stat and are not mul
 - `ArkeyanSettingsTest` (the three sources, an unknown name; `cheat_multiplier`, 1 online; `ReviveOnArrival`), `ArkeyanGameOptionsTest` (only the offered cheats in
   force, the multiplier only where offered), `ArkeyanCheatRulesTest` (which stat changes gold keeps and fills, which
   the multiplier multiplies, the Giants and Trap Team award macros' writes, what Revive calls out of health).
+- `TTCompleteSaveTest`: where Trap Team's story bits, stars and collection fields land in the slot's list and the
+  shared header.
 - In a game: `ARKEYAN_CHEATS=gold,invincible` with the scratch settings of
   [testing.md](../../getting-started/testing.md); the log says `[cheats] on: gold,invincible (the figures keep the
   gold)`. Pick up a coin or place a figure: the gold shows 65000; buy an upgrade: it stays; let an enemy hit the hero: the health stays.

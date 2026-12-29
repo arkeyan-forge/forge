@@ -124,7 +124,7 @@ namespace
         true, trapteam::SetTextLanguage, { "\\level\\level_313_tutorial", std::string_view("\0.", 2) }, {}, true,
         { 1280, 720 }, AlchemySetNightmareFromStart, game::LevelArcOfFile, 60, RippleSimulation, InputRows,
         MouseDefaults, MenuLevels, 0, {}, 0, {}, true, false, 0.5f, scriptmenu::MenuOpen, true, {},
-        glyphs::Look::Classic, nullptr, cheats::Multiplier };
+        glyphs::Look::Classic, nullptr, cheats::Multiplier, true };
 }
 
 const game::Adapter& game::Current() { return g_adapter; }
