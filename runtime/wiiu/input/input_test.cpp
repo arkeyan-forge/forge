@@ -7,6 +7,7 @@
 #include "wiiu/input/samples.h"
 #include "host/collection/datadir.h"
 #include "host/audio.h"
+#include "host/cheats.h"
 #include "host/figures/figure_data.h"
 #include "host/gamemenu.h"
 #include "host/log.h"
@@ -118,6 +119,21 @@ const char* SystemCpuName() { return "a CPU"; }
 const char* LogBuild() { return "a build"; }
 void game::CopyCurrentLevel(char* text, size_t capacity) { snprintf(text, capacity, "a level"); }
 uint32_t game::Accent() { return 0xFFFFFF; }
+const game::Adapter& game::Current()
+{
+    static const GameInfo info{ "test", "Test", {}, "Test" };
+    static const Adapter adapter = [] {
+        Adapter value{ info, nullptr, false, nullptr, {}, {} };
+        value.cheats = cheats::Multiplier;
+        value.menuPointer = true;
+        return value;
+    }();
+    return adapter;
+}
+static bool g_menuLevel = false;
+bool game::InMenuLevel() { return g_menuLevel; }
+bool game::FigureArriving() { return false; }
+void game::LevelStarted(std::string_view) {}
 
 std::string LogPath() { return {}; }
 std::string PreviousLogPath() { return {}; }
@@ -348,6 +364,11 @@ namespace
         Click(false, 960, 180);
         VpadHold();
         CHECK(g_memory.Read<uint16_t>(g_status + 0x56) == 0);
+        // The TV's picture is the one to touch only in the game's menus.
+        CHECK(!MenuTakesTouches());
+        g_menuLevel = true;
+        CHECK(MenuTakesTouches());
+        g_menuLevel = false;
 
         // The Toy Box takes the keyboard while it is open.
         Press(SDL_SCANCODE_F6);
@@ -363,6 +384,8 @@ namespace
         CHECK(!OverlayOpen());
         CHECK(gamemenu::SetVolume(40));
         CHECK(!gamemenu::RestartNeeded());
+        CHECK(gamemenu::SetCheatMultiplier(5) && cheats::ActiveMultiplier() == 5);
+        CHECK(!gamemenu::RestartNeeded());
         CHECK(gamemenu::SetVsync(false));
         CHECK(gamemenu::RestartNeeded());
         // The debug screen, as Shift+F3 steps it, and the performance log.
@@ -376,6 +399,7 @@ namespace
         CHECK(!fs::is_empty(scratch / "logs"));
         const std::string saved = Read(scratch / "launcher.ini");
         CHECK(saved.find("debug_screen=2") != std::string::npos);
+        CHECK(saved.find("cheat_multiplier=5") != std::string::npos);
         CHECK(saved.find("[superchargers_wiiu.audio]") != std::string::npos);
         CHECK(saved.find("[superchargers_wiiu.video]") != std::string::npos);
         const gamemenu::ReportResult report = gamemenu::WriteProblemReport();

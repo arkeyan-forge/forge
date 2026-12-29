@@ -1,5 +1,6 @@
 #include "wiiu/latte/translate.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <iterator>
@@ -30,6 +31,9 @@ inline uint asuint(float x) { return as_type<uint>(x); }
 #define SAMPLE_BIAS(TEXTURE, N, AT, BIAS) TEXTURE(N).sample(SAMPLER(N), AT, bias(BIAS))
 #define SAMPLE_LEVEL(TEXTURE, N, AT, LEVEL) TEXTURE(N).sample(SAMPLER(N), AT, level(LEVEL))
 #define GATHER(N, AT) TEXTURE_2D(N).gather(SAMPLER(N), AT)
+#define SAMPLE_BIAS_BY(N, AT, BIAS, X, Y) TEXTURE_2D(N).sample(SAMPLER(N), AT, bias(BIAS), int2(X, Y))
+#define SAMPLE_LEVEL_BY(N, AT, LEVEL, X, Y) TEXTURE_2D(N).sample(SAMPLER(N), AT, level(LEVEL), int2(X, Y))
+#define GATHER_BY(N, AT, X, Y) TEXTURE_2D(N).gather(SAMPLER(N), AT, int2(X, Y))
 #else
 #define DISCARD discard
 #ifdef __spirv__
@@ -60,6 +64,9 @@ cbuffer SharedConstants : register(b2, space4)
 #define SAMPLE_BIAS(TEXTURE, N, AT, BIAS) TEXTURE(N).SampleBias(SAMPLER(N), AT, BIAS)
 #define SAMPLE_LEVEL(TEXTURE, N, AT, LEVEL) TEXTURE(N).SampleLevel(SAMPLER(N), AT, LEVEL)
 #define GATHER(N, AT) TEXTURE_2D(N).Gather(SAMPLER(N), AT)
+#define SAMPLE_BIAS_BY(N, AT, BIAS, X, Y) TEXTURE_2D(N).SampleBias(SAMPLER(N), AT, BIAS, int2(X, Y))
+#define SAMPLE_LEVEL_BY(N, AT, LEVEL, X, Y) TEXTURE_2D(N).SampleLevel(SAMPLER(N), AT, LEVEL, int2(X, Y))
+#define GATHER_BY(N, AT, X, Y) TEXTURE_2D(N).Gather(SAMPLER(N), AT, int2(X, Y))
 #endif
 
 // The non-IEEE multiplies give 0 for 0 times anything: these never give an infinity, so a plain multiply does too.
@@ -552,6 +559,17 @@ Interpolators shaderMain(
                 return select == 4 ? "0.0f" : "1.0f";
             }
 
+            // The last arguments of a fetch some texels away; empty for none.
+            static std::string Offset(const TexInstruction& fetch)
+            {
+                const float x = fetch.offset[0], y = fetch.offset[1];
+                if (x == 0.0f && y == 0.0f && fetch.offset[2] == 0.0f)
+                    return {};
+                if (x != std::floor(x) || y != std::floor(y) || fetch.offset[2] != 0.0f)
+                    throw std::runtime_error("a fetch half a texel away");
+                return ", " + std::to_string(int(x)) + ", " + std::to_string(int(y));
+            }
+
             void Fetch(const TexInstruction& fetch)
             {
                 if (!Pixel())
@@ -575,25 +593,30 @@ Interpolators shaderMain(
                 else
                 {
                     if (!std::all_of(
-                            std::begin(fetch.normalized), std::end(fetch.normalized), [](bool on) { return on; }) ||
-                        std::any_of(
-                            std::begin(fetch.offset), std::end(fetch.offset), [](float by) { return by != 0.0f; }))
-                        throw std::runtime_error("a fetch in texels or with an offset");
+                            std::begin(fetch.normalized), std::end(fetch.normalized), [](bool on) { return on; }))
+                        throw std::runtime_error("a fetch in texels");
+                    const bool cube = (fetch.op & ~3u) == Tex::Sample && IsCube(fetch);
+                    // shortcut: an offset counts the host's texels, right for an edge filter's neighbours, not for a
+                    // game that reads a table of a scaled target by it.
+                    const std::string by = Offset(fetch);
+                    if (cube && !by.empty())
+                        throw std::runtime_error("a cube map's fetch with an offset");
                     if (fetch.op == Tex::Fetch4) // the hardware's order of the four texels, then the instruction's
-                        Line("float4 %s = GATHER(%u, %s).zxyw;", name.c_str(), fetch.resource, at2.c_str());
+                        Line("float4 %s = GATHER%s(%u, %s%s).zxyw;", name.c_str(), by.empty() ? "" : "_BY",
+                            fetch.resource, at2.c_str(), by.c_str());
                     else if ((fetch.op & ~3u) == Tex::Sample)
                     {
-                        const bool cube = IsCube(fetch);
                         const std::string where =
                             cube ? "cubeDirection(float3(" + at[0] + ", " + at[1] + ", " + at[2] + "))" : at2;
-                        const char* texture = cube ? "TEXTURE_CUBE" : "TEXTURE_2D";
+                        // The macro's name goes on, or its first argument is the kind of texture.
+                        const char* texture = !by.empty() ? "_BY(" : cube ? "(TEXTURE_CUBE, " : "(TEXTURE_2D, ";
                         const uint32_t mode = fetch.op & 3;
                         if (mode == Tex::LodGiven || mode == Tex::LodZero)
-                            Line("float4 %s = SAMPLE_LEVEL(%s, %u, %s, %s);", name.c_str(), texture, fetch.resource,
-                                where.c_str(), mode == Tex::LodZero ? "0.0f" : at[3].c_str());
+                            Line("float4 %s = SAMPLE_LEVEL%s%u, %s, %s%s);", name.c_str(), texture, fetch.resource,
+                                where.c_str(), mode == Tex::LodZero ? "0.0f" : at[3].c_str(), by.c_str());
                         else
-                            Line("float4 %s = SAMPLE_BIAS(%s, %u, %s, g_MipBias + %ff);", name.c_str(), texture,
-                                fetch.resource, where.c_str(), double(fetch.lodBias));
+                            Line("float4 %s = SAMPLE_BIAS%s%u, %s, g_MipBias + %ff%s);", name.c_str(), texture,
+                                fetch.resource, where.c_str(), double(fetch.lodBias), by.c_str());
                         if (mode == Tex::LodBias)
                             throw std::runtime_error("a fetch with a computed bias");
                     }

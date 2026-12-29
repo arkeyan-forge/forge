@@ -78,9 +78,14 @@ namespace wiiu::gx2
                 }
             };
             const auto host = [scale](float step) { return step / float(scale); };
+            const bool thresholds = g_edgeFilter.threshold != 0;
+            const float reach = thresholds || mode == edgesmoothing::Game ? 1.0f
+                                : mode == edgesmoothing::Off              ? 0.0f // every sample is the pixel itself
+                                                                          : 0.5f;
             change(0, g_edgeFilter.vertexTexel, 2, host);
-            change(1, g_edgeFilter.pixelSteps, 8, host);
-            if (mode != edgesmoothing::Game)
+            change(1, g_edgeFilter.pixelSteps, g_edgeFilter.pixelStepCount,
+                [&](float step) { return host(step) * reach; });
+            if (thresholds && mode != edgesmoothing::Game)
             {
                 const bool off = mode == edgesmoothing::Off;
                 change(1, g_edgeFilter.threshold, 1,
@@ -161,7 +166,11 @@ namespace wiiu::gx2
         state.addressU = address(0);
         state.addressV = address(1);
         state.addressW = address(2);
-        state.borderColor = plume::RenderBorderColor::TRANSPARENT_BLACK;
+        // shortcut: a colour the game makes itself (3) is transparent black too, until one shows on a picture
+        const uint32_t border = Get(w, Border, 2);
+        state.borderColor = border == 1   ? plume::RenderBorderColor::OPAQUE_BLACK
+                            : border == 2 ? plume::RenderBorderColor::OPAQUE_WHITE
+                                          : plume::RenderBorderColor::TRANSPARENT_BLACK;
         const bool linear =
             state.minFilter == plume::RenderFilter::LINEAR && state.magFilter == plume::RenderFilter::LINEAR;
         // The player's anisotropy raises what the game asks for, on mipmapped textures only: one without mips is a target

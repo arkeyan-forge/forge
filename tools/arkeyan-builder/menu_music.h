@@ -28,13 +28,14 @@ namespace music
         bool mpeg = false; // `packets` are MPEG Layer II frames, for DecodeMpeg...
         bool layer3 = false; // ...or Layer III ones (MP3)
         bool ima = false; // `packets` are IMA ADPCM blocks, for DecodeIma
+        std::vector<int16_t> dsp; // 16 coefficients a channel: `packets` are Nintendo's DSP ADPCM frames, for DecodeDsp
         std::vector<uint8_t> packets;
     };
 
     // [Wwise] A .wem: a RIFF (little-endian) or RIFX (big-endian) WAVE whose "fmt " is XMA2 (0x166) and whose "data" are
     // the packets. The length is XMA2's PlayLength, the loop its LoopBegin and LoopLength.
     std::optional<XmaStream> ParseWwise(std::span<const uint8_t> file);
-    // [FMOD] An FSB5 bank of one XMA (mode 10), MPEG (mode 11) or IMA ADPCM (mode 7) sample: length and loop from its header, channel
+    // [FMOD] An FSB5 bank of one XMA (mode 10), MPEG (mode 11), IMA ADPCM (mode 7) or DSP ADPCM (mode 6) sample: length and loop from its header, channel
     // extension for stems.
     std::optional<XmaStream> ParseFsb5(std::span<const uint8_t> file);
 
@@ -78,6 +79,10 @@ namespace music
     // The same for IMA ADPCM: blocks of 64 samples, for each channel its first sample and its step's index, then the
     // other samples, four bytes a channel in turn. Empty when the blocks are too few or damaged.
     std::vector<int16_t> DecodeIma(const XmaStream& stream);
+
+    // The same for DSP ADPCM (the Wii U's banks): frames of 8 bytes a channel, a header and 14 samples of 4 bits, the
+    // channels' bytes in turn, two by two. Empty when the frames are too few.
+    std::vector<int16_t> DecodeDsp(const XmaStream& stream);
 
     // A 16-bit PCM WAV (RIFF, little-endian) of `pcm`, interleaved, with a "smpl" chunk giving the loop [loopStart,
     // loopEnd) (the whole file when loopEnd is 0). Written as `<path>.part`, then renamed.

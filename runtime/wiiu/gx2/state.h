@@ -25,7 +25,9 @@ namespace wiiu::gx2
         uint32_t attributes; // vertex: the locations it reads
         uint32_t outputs;    // pixel: CB_SHADER_MASK, four bits a colour output
         uint32_t control;    // pixel: DB_SHADER_CONTROL (bit 0 writes depth, bit 6 discards)
+        uint32_t linkedLow, linkedHigh; // latte::LinkedHash
         uint64_t Hash() const { return uint64_t(hashHigh) << 32 | hashLow; }
+        uint64_t Linked() const { return uint64_t(linkedHigh) << 32 | linkedLow; }
     };
 
     constexpr uint32_t MaxAttributes = 32;
@@ -55,8 +57,8 @@ namespace wiiu::gx2
     namespace samplerbits
     {
         // word 0: clamp x, y, z (3 bits each from bit 0), mag 9, min 11 (2 bits), depth filter 13, mip filter 15 (2 bits),
-        // log2 of the anisotropy 17 (3 bits). word 1: the least and greatest LOD in 1/64. word 2: the bias, a float.
-        constexpr uint32_t Clamp = 0, Mag = 9, Min = 11, Z = 13, Mip = 15, Aniso = 17;
+        // log2 of the anisotropy 17 (3 bits), border colour 20 (2 bits: GX2SamplerBorderType). word 1: the least and greatest LOD in 1/64. word 2: the bias, a float.
+        constexpr uint32_t Clamp = 0, Mag = 9, Min = 11, Z = 13, Mip = 15, Aniso = 17, Border = 20;
         constexpr uint32_t Set(uint32_t word, uint32_t at, uint32_t bits, uint32_t value)
         {
             const uint32_t mask = ((1u << bits) - 1) << at;

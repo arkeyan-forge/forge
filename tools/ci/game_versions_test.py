@@ -7,7 +7,7 @@ import unittest
 
 SCRIPT = Path(__file__).resolve().with_name("game_versions.py")
 GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "battlegrounds",
-         "lostislands", "cloudpatrol", "superchargers_wiiu")
+         "lostislands", "cloudpatrol", "superchargers_wiiu", "ssa_wiiu")
 
 
 class GameVersions(unittest.TestCase):
@@ -69,6 +69,15 @@ class GameVersions(unittest.TestCase):
         self.assertIn("ssa:", errors)
         self.assertNotIn("giants", errors)
         self.assertNotIn("racing", errors)
+
+    def test_the_wiiu_editions_share_their_engine(self):
+        self.write("engines/alchemy/wiiu/engine.cpp", "b\n")
+        self.commit()
+        code, errors = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertIn("ssa_wiiu:", errors)
+        self.assertIn("superchargers_wiiu:", errors)
+        self.assertNotIn("giants:", errors)
 
     def test_racing_has_no_engine_but_follows_the_runtime(self):
         self.write("engines/alchemy/hook.cpp", "b\n")

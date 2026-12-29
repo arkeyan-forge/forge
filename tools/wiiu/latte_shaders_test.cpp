@@ -1,6 +1,6 @@
 // Finds an invented shader in an invented GFX2 file and IGZ file, whole and cut short.
 #include "latte_shaders.h"
-#include "wiiu/latte/translate.h"
+#include "wiiu/latte/linked_hash.h"
 #include <cstdio>
 
 namespace
@@ -56,8 +56,23 @@ namespace
         return bytes;
     }
 
-    // Section 0 holds the list of blocks, section 1 the structure then the program, a block of kind 0x30.
-    Bytes Igz()
+    // A pixel shader that gives its input as its colour; `semantic`: the vertex output the input is linked to.
+    latte::FoundShader Linked(uint32_t semantic)
+    {
+        latte::FoundShader shader;
+        shader.registers.resize(latte::PixelRegisterCount);
+        shader.registers[0] = 1;     // registers
+        shader.registers[4] = 1;     // inputs
+        shader.registers[5] = semantic;
+        for (const uint32_t word : { 0u, 0x94200688u }) // EXPORT_DONE of register 0, end of program
+            for (int i = 0; i < 4; i++)
+                shader.program.push_back(uint8_t(word >> 8 * i));
+        return shader;
+    }
+
+    // Section 0 holds the list of blocks, section 1 the structure then the program, a block of kind 0x30; with `more`,
+    // other sections follow them.
+    Bytes Igz(bool more = false)
     {
         constexpr uint32_t Records = 0x200, Data = 0x300, Program = 0x100;
         Bytes bytes;
@@ -74,6 +89,12 @@ namespace
         PutStructure(bytes, Data);
         bytes.resize(Data + Program);
         bytes.insert(bytes.end(), ProgramBytes, 0x5A);
+        for (uint32_t section = 2; more && section < 6; section++)
+        {
+            Put(bytes, 0x18 + 16 * section, uint32_t(bytes.size()));
+            Put(bytes, 0x1C + 16 * section, 4);
+            Put(bytes, bytes.size(), 0);
+        }
         return bytes;
     }
 }
@@ -96,6 +117,9 @@ int main()
     found.clear();
     latte::FindInIgz(igz, "test", found, errors);
     check("an IGZ file's shader", Found(found) && errors.empty());
+    found.clear();
+    latte::FindInIgz(Igz(true), "test", found, errors);
+    check("an IGZ file's shader before its fifth section", Found(found) && errors.empty());
 
     found.clear();
     for (size_t size = 0; size < igz.size(); size++) // copied: a sanitizer sees a read past the end
@@ -104,6 +128,17 @@ int main()
     for (size_t size = 0; size + 0x20 < gfx2.size(); size++) // the last block is empty
         latte::FindInGfx2(Bytes(gfx2.begin(), gfx2.begin() + ptrdiff_t(size)), "cut", found);
     check("a GFX2 file cut short", found.empty());
+
+    std::map<uint64_t, latte::FoundShader> shaders;
+    const latte::FoundShader first = Linked(0x80), second = Linked(0x81);
+    check("the invented pixel shader is translated", latte::Translate(first).error.empty());
+    const uint64_t program = XXH3_64bits(first.program.data(), first.program.size());
+    check("a new shader", latte::AddShader(shaders, latte::FoundShader(first)));
+    check("the same shader again", !latte::AddShader(shaders, latte::FoundShader(first)));
+    check("its program linked to another output", latte::AddShader(shaders, latte::FoundShader(second)));
+    check("the two shaders are found under their keys",
+        shaders.size() == 2 && shaders.contains(program) &&
+            shaders.contains(latte::LinkedHash(program, second.registers)));
     if (failures == 0)
         printf("latte shaders: ok\n");
     return failures == 0 ? 0 : 1;

@@ -10,11 +10,15 @@ Direct3D 12, Vulkan and Metal.
 - `state.cpp` turns the console's registers into the host's states, `vertex_format.cpp` its vertex formats into floats, `targets.cpp` keeps the render
   targets, `display.cpp` the frame's end: the frame rate (`fps_limit`), the pause, the window's shape.
 - The stencil's operations are in the console's own order, not the Xbox 360's. A wrong one leaves parts of old frames on the screen and lights nothing.
-- The TV's picture fills the window. The GamePad's is shown when the game turns the TV's off.
+- The TV's picture fills the window. The GamePad's is shown when the game turns the TV's off, or says that it
+  plays on the GamePad alone (`gx2::PlayOnGamePad`: Spyro's Adventure leaves the TV on, black).
 
 ## The shaders (`runtime/wiiu/latte/`, `tools/wiiu/`)
-- `ArkeyanLatteRecomp` reads the programs from the game's `shaders_cafe.pak` and executable, translates them to HLSL and compiles them for the three
+- `ArkeyanLatteRecomp` reads the programs from the game's executable and the packages of `wiiu_shaders` in its `game.txt`
+  (SuperChargers' `shaders_cafe.pak`, Spyro's Adventure's `global.bld`), translates them to HLSL and compiles them for the three
   renderers into `shader_cache.cpp`, as XenosRecomp does for the 360. A program is found at run time by the hash of its bytes.
+- Two shaders can share a program and link its inputs to different outputs (the library's own surface copy and a shader of
+  Spyro's Adventure). The second one's key also covers its registers (`linked_hash.h`), and the runtime looks for that key first.
 - The game and its update have the same programs. The tool takes `update.pak` only for a game built with the update.
 - A program does not say which inputs are integers: the draw does (`swappedTexcoords`).
 

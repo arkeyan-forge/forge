@@ -148,7 +148,8 @@ namespace game
         // every frame: with menuLevels, what game::InMenu says. nullptr: those menus count as play.
         bool (*MenuOpen)() = nullptr;
         // The game's menu hooks take the pointer (mouse::Menu().Take()): hovering an item gives it the focus, a click
-        // picks it. False: the mouse does nothing in the game's menus.
+        // picks it. A Wii U game: its menus answer to the GamePad's touch screen, a click there is a touch. False: the
+        // mouse does nothing in the game's menus.
         bool menuPointer = false;
         // Guest memory an online session leaves out of its state check ([begin, end) pairs): fields the game fills every
         // frame from a stack object it never initialised there, whose leftover bytes differ between two computers

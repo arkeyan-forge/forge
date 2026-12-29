@@ -1,7 +1,7 @@
 // The levels: which one starts (the Toy Box, the launcher), and ARKEYAN_LEVEL=<map> or <map>/<map> (test aid): the zone that
 // opens instead of a new game's first (or of the zone ARKEYAN_LEVEL_FROM names: academy/academy, a continued save's).
 #include "alchemy/zone_name.h"
-#include "engine.h"
+#include "alchemy/wiiu/engine.h"
 #include "game.h"
 #include "gpu/draw.h"
 #include "host/env.h"
@@ -42,13 +42,13 @@ WIIU_HOOK(fadeAndLoadZone__7CClientFPC9CZoneInfoQ2_7CClient13ELoadZoneMode)
     const uint32_t info = ctx.r4.u32, wanted = WantedZone();
     const char* from = arkeyanenv::Get("ARKEYAN_LEVEL_FROM");
     const std::string_view asked =
-        info != 0 ? superchargers::Text(g_memory.Read<uint32_t>(info + ZoneInfoName)) : std::string_view();
+        info != 0 ? alchemy::Text(g_memory.Read<uint32_t>(info + ZoneInfoName)) : std::string_view();
     if (wanted != 0 && asked == (from != nullptr && *from != '\0' ? std::string_view(from) : FirstZone))
     {
         const uint32_t find = wiiu::SymbolAddress("findZoneInfoByName__15CZoneInfoSystemCFPCc");
-        const uint32_t zones = superchargers::Global("_Instance__15CZoneInfoSystem");
+        const uint32_t zones = alchemy::Global("_Instance__15CZoneInfoSystem");
         const uint32_t found = find != 0 && zones != 0 ? wiiu::CallGuest(ctx, base, find, { zones, wanted }) : 0;
-        fprintf(stderr, "[level] %s instead of %.*s (ARKEYAN_LEVEL)%s\n", superchargers::GuestString(wanted).data(),
+        fprintf(stderr, "[level] %s instead of %.*s (ARKEYAN_LEVEL)%s\n", alchemy::GuestString(wanted).data(),
             int(asked.size()), asked.data(), found == 0 ? ": the game has no such zone" : "");
         if (found != 0)
             ctx.r4.u64 = found;
@@ -60,7 +60,7 @@ WIIU_HOOK(fadeAndLoadZone__7CClientFPC9CZoneInfoQ2_7CClient13ELoadZoneMode)
 WIIU_ORIGINAL(LoadMap__4CMapFPCc);
 WIIU_HOOK(LoadMap__4CMapFPCc)
 {
-    game::LevelStarted(superchargers::GuestString(ctx.r4.u32));
+    game::LevelStarted(alchemy::GuestString(ctx.r4.u32));
     gpu::WaitForPipelineList("zone");
     WIIU_CALL_ORIGINAL(LoadMap__4CMapFPCc);
 }

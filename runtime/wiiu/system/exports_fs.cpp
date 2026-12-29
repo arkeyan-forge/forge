@@ -1,11 +1,16 @@
-// coreinit's FS functions and nn_save, on wiiu/system/fs.h. The game only calls the ones that wait for their answer.
+// coreinit's FS functions and nn_save, on wiiu/system/fs.h. Most wait for their answer; the reads and writes that do not
+// are answered by a thread of their own, in the order asked.
 #include "gpu/frame_stats.h"
 #include "host/env.h"
 #include "wiiu/guest.h"
 #include "wiiu/system/fs.h"
 #include <atomic>
+#include <condition_variable>
 #include <cstdio>
+#include <deque>
+#include <mutex>
 #include <string>
+#include <utility>
 
 namespace
 {
@@ -68,6 +73,58 @@ namespace
         if (bytes > fs::SaveQuota)
             return fs::StorageFull;
         return Elements(fs::Write(handle, g_memory.Translate(buffer), uint32_t(bytes), position), size);
+    }
+
+    // A read or write whose answer goes to the game's function (client, block, status, context).
+    struct Transfer
+    {
+        bool write;
+        uint32_t client, block, buffer, size, count, position, handle, callback, context;
+    };
+    std::mutex g_transferLock;
+    std::condition_variable g_transferAsked;
+    std::deque<Transfer> g_transfers; // the oldest first
+
+    void AnswerTransfers(PPCContext& ctx, uint8_t* base)
+    {
+        for (;;)
+        {
+            Transfer t;
+            {
+                std::unique_lock lock(g_transferLock);
+                g_transferAsked.wait(lock, [] { return !g_transfers.empty(); });
+                t = g_transfers.front();
+                g_transfers.pop_front();
+            }
+            const int32_t status =
+                (t.write ? WriteElements : ReadElements)(t.buffer, t.size, t.count, t.handle, t.position);
+            if (status < 0)
+                fprintf(stderr, "[wiiu] an asynchronous %s of %u bytes: error %d\n", t.write ? "write" : "read",
+                    t.size * t.count, status);
+            wiiu::CallGuest(ctx, base, t.callback, { t.client, t.block, uint32_t(status), t.context });
+        }
+    }
+
+    // (client, block, buffer, size, count, position, handle, flags, errors handled, { callback, context, message queue })
+    void AskTransfer(PPCContext& ctx, uint8_t* base, bool write)
+    {
+        const auto argument = [&](uint32_t index) { return Arg(ctx, base, index); };
+        const uint32_t answer = argument(9);
+        const uint32_t callback = g_memory.Read<uint32_t>(answer);
+        if (callback == 0)
+        {
+            fprintf(stderr, "[wiiu] an asynchronous file answer by message queue: refused\n");
+            return wiiu::Return(ctx, uint32_t(fs::AccessError));
+        }
+        static std::once_flag once;
+        std::call_once(once, [] { wiiu::StartGuestThread("FS", wiiu::CurrentCore(), 9, AnswerTransfers); });
+        {
+            std::lock_guard lock(g_transferLock);
+            g_transfers.push_back({ write, argument(0), argument(1), argument(2), argument(3), argument(4), argument(5),
+                argument(6), callback, g_memory.Read<uint32_t>(answer + 4) });
+        }
+        g_transferAsked.notify_one();
+        wiiu::Return(ctx, fs::Ok);
     }
 
     // The save folder of an account slot, by its persistent id (the first account's), or the one every account shares.
@@ -159,6 +216,9 @@ WIIU_EXPORT(FSWriteFileWithPos)
         WriteElements(Arg(ctx, base, 2), Arg(ctx, base, 3), Arg(ctx, base, 4), Arg(ctx, base, 6), Arg(ctx, base, 5)),
         Arg(ctx, base, 8));
 }
+
+WIIU_EXPORT(FSReadFileWithPosAsync) { AskTransfer(ctx, base, false); }
+WIIU_EXPORT(FSWriteFileWithPosAsync) { AskTransfer(ctx, base, true); }
 
 WIIU_EXPORT(FSSetPosFile)
 {

@@ -1,13 +1,13 @@
 #include "wiiu/guest.h"
 #include "wiiu/gx2/state.h"
+#include "wiiu/latte/linked_hash.h"
+#include "wiiu/latte/translate.h"
 #include <algorithm>
 #include <bit>
 #include <cstdio>
 #include <cstring>
 #include <iterator>
 #include <utility>
-#define XXH_INLINE_ALL
-#include <xxhash.h>
 
 using namespace wiiu;
 using namespace wiiu::gx2;
@@ -85,6 +85,13 @@ namespace
         const uint64_t hash = XXH3_64bits(g_memory.Translate(info.address), info.bytes);
         info.hashLow = uint32_t(hash);
         info.hashHigh = uint32_t(hash >> 32);
+        uint32_t registers[latte::VertexRegisterCount];
+        const uint32_t registerCount = pixel ? latte::PixelRegisterCount : latte::VertexRegisterCount;
+        for (uint32_t i = 0; i < registerCount; i++)
+            registers[i] = word(i * 4);
+        const uint64_t linked = latte::LinkedHash(hash, { registers, registerCount });
+        info.linkedLow = uint32_t(linked);
+        info.linkedHigh = uint32_t(linked >> 32);
         if (pixel)
         {
             info.outputs = word(37 * 4);
@@ -234,6 +241,15 @@ WIIU_EXPORT(GX2InitSamplerLOD)
     g_memory.Write<uint32_t>(ctx.r3.u32 + 8, std::bit_cast<uint32_t>(float(std::clamp(ctx.f3.f64, -32.0, 31.98))));
 }
 WIIU_EXPORT(GX2InitSamplerDepthCompare) {} // no shader compares
+WIIU_EXPORT(GX2InitSamplerBorderType) { SetSamplerBits(ctx.r3.u32, samplerbits::Border, 2, ctx.r4.u32); }
+WIIU_EXPORT(GX2SetPixelSamplerBorderColor)
+{
+    static bool logged = false;
+    if (!std::exchange(logged, true))
+        fprintf(stderr, "[wiiu] gx2: a border colour of the game's own (%g %g %g %g) is ignored\n", ctx.f1.f64,
+            ctx.f2.f64, ctx.f3.f64, ctx.f4.f64);
+}
+WIIU_EXPORT(GX2SetVertexSamplerBorderColor) {}
 
 // --- Targets ----------------------------------------------------------------------------------------------------------
 
@@ -262,6 +278,15 @@ WIIU_EXPORT(GX2ConvertDepthBufferToTextureSurface)
 {
     Emit(Op::DepthToTexture, 0, TargetNumber(ctx.r3.u32, true), SurfaceNumber(ctx.r4.u32, ctx.r5.u32, ctx.r6.u32));
 }
+// The host's targets have one sample a texel: a resolve is a copy, and nothing is compressed.
+WIIU_EXPORT(GX2ResolveAAColorBuffer)
+{
+    const uint32_t target = ctx.r3.u32; // GX2ColorBuffer: the surface, then its level and first slice
+    Emit(Op::CopySurface, 0,
+        SurfaceNumber(target, g_memory.Read<uint32_t>(target + 0x74), g_memory.Read<uint32_t>(target + 0x78)),
+        SurfaceNumber(ctx.r4.u32, ctx.r5.u32, ctx.r6.u32));
+}
+WIIU_EXPORT(GX2ExpandAAColorBuffer) {}
 WIIU_EXPORT(GX2CopySurface)
 {
     Emit(Op::CopySurface, 0, SurfaceNumber(ctx.r3.u32, ctx.r4.u32, ctx.r5.u32),
@@ -323,6 +348,21 @@ WIIU_EXPORT(GX2SetColorControl)
     Emit(Op::ColorControl, 0,
         (ctx.r3.u32 & 0xFF) | (ctx.r4.u32 & 0xFF) << 8 | (ctx.r5.u32 & 1) << 16 | (ctx.r6.u32 & 1) << 17);
 }
+// What a surface copy of the game's own library puts back to its default.
+WIIU_EXPORT(GX2SetBlendConstantColor)
+{
+    static bool logged = false;
+    if ((ctx.f1.f64 != 0 || ctx.f2.f64 != 0 || ctx.f3.f64 != 0 || ctx.f4.f64 != 0) && !std::exchange(logged, true))
+        fprintf(stderr, "[wiiu] gx2: a constant blend colour is ignored\n");
+}
+WIIU_EXPORT(GX2SetPrimitiveRestartIndex) {}
+WIIU_EXPORT(GX2SetStreamOutEnable) {}
+WIIU_EXPORT(GX2SetTessellation) {}
+WIIU_EXPORT(GX2SetMinTessellationLevel) {}
+WIIU_EXPORT(GX2SetMaxTessellationLevel) {}
+WIIU_EXPORT(GX2SetLineWidth) {}
+WIIU_EXPORT(GX2SetPointSize) {}
+WIIU_EXPORT(GX2SetPointLimits) {}
 WIIU_EXPORT(GX2SetTargetChannelMasks)
 {
     uint32_t masks = 0;

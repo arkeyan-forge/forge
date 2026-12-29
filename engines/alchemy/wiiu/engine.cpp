@@ -1,11 +1,11 @@
-#include "engine.h"
+#include "alchemy/wiiu/engine.h"
 #include "host/env.h"
 #include "host/launcher.h"
 #include "wiiu/guest.h"
 #include <cstdio>
 #include <cstring>
 
-namespace superchargers
+namespace alchemy
 {
     const RuntimeSettings& Settings()
     {

@@ -34,7 +34,7 @@ namespace music
         constexpr uint32_t FrameLengthBits = 15;
         constexpr uint32_t NoFrame = 0x7FFF; // a frame length of all ones: the packet's padding
         constexpr uint16_t FormatXma2 = 0x166;
-        constexpr uint32_t Fsb5ModeIma = 7, Fsb5ModeXma = 10, Fsb5ModeMpeg = 11;
+        constexpr uint32_t Fsb5ModeDsp = 6, Fsb5ModeIma = 7, Fsb5ModeXma = 10, Fsb5ModeMpeg = 11;
 
         uint32_t Le32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | uint32_t(p[3]) << 24; }
         uint32_t Be32(const uint8_t* p) { return uint32_t(p[0]) << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
@@ -224,7 +224,8 @@ namespace music
         uint32_t version = Le32(&file[4]), count = Le32(&file[8]), headersSize = Le32(&file[12]);
         uint32_t namesSize = Le32(&file[16]), dataSize = Le32(&file[20]), mode = Le32(&file[24]);
         size_t headerSize = version == 0 ? 0x40 : 0x3C;
-        if (version > 1 || count != 1 || (mode != Fsb5ModeXma && mode != Fsb5ModeMpeg && mode != Fsb5ModeIma) ||
+        if (version > 1 || count != 1 ||
+            (mode != Fsb5ModeXma && mode != Fsb5ModeMpeg && mode != Fsb5ModeIma && mode != Fsb5ModeDsp) ||
             headersSize < 8 || headerSize + headersSize + namesSize > file.size())
             return std::nullopt;
 
@@ -262,9 +263,14 @@ namespace music
                 stream.loopStart = Le32(&file[at]);
                 stream.loopEnd = uint64_t(Le32(&file[at + 4])) + 1;
             }
+            else if (type == 7 && mode == Fsb5ModeDsp) // big-endian: the coefficients, then the first frame's state
+                for (size_t c = 0; c < stream.channels && (c + 1) * 46 <= size; c++)
+                    for (size_t i = 0; i < 16; i++)
+                        stream.dsp.push_back(int16_t(file[at + c * 46 + i * 2] << 8 | file[at + c * 46 + i * 2 + 1]));
             at += size;
         }
-        if (dataOffset >= dataSize || stream.samples == 0)
+        if (dataOffset >= dataSize || stream.samples == 0 ||
+            (mode == Fsb5ModeDsp && (stream.dsp.empty() || stream.dsp.size() != stream.channels * 16)))
             return std::nullopt;
         size_t data = headerSize + headersSize + namesSize + size_t(dataOffset);
         size_t length = std::min<size_t>(dataSize - dataOffset, file.size() - std::min(file.size(), data));
@@ -569,6 +575,38 @@ namespace music
                     index = std::clamp(index + Moves[code & 7], 0, int(std::size(Steps)) - 1);
                 }
             }
+        out.resize(size_t(stream.samples) * channels);
+        return out;
+    }
+
+    std::vector<int16_t> DecodeDsp(const XmaStream& stream)
+    {
+        constexpr size_t FrameSamples = 14, FrameSize = 8;
+        const size_t channels = stream.channels, frames = (size_t(stream.samples) + FrameSamples - 1) / FrameSamples;
+        if (channels == 0 || stream.dsp.size() != channels * 16 ||
+            stream.packets.size() / (FrameSize * channels) < frames)
+            return {};
+        std::vector<int16_t> out(frames * FrameSamples * channels);
+        for (size_t c = 0; c < channels; c++)
+        {
+            int last = 0, before = 0;
+            for (size_t frame = 0; frame < frames; frame++)
+            {
+                const auto byte = [&](size_t i) {
+                    return stream.packets[(frame * FrameSize + i / 2 * 2) * channels + c * 2 + i % 2];
+                };
+                const int16_t* pair = &stream.dsp[c * 16 + size_t(byte(0) >> 4 & 7) * 2];
+                for (size_t i = 0; i < FrameSamples; i++)
+                {
+                    const int code = i % 2 == 0 ? byte(1 + i / 2) >> 4 : byte(1 + i / 2) & 15;
+                    const int64_t value = int64_t(code < 8 ? code : code - 16) * (int64_t(2048) << (byte(0) & 15)) +
+                                          1024 + int64_t(pair[0]) * last + int64_t(pair[1]) * before;
+                    before = last;
+                    last = int(std::clamp<int64_t>(value >> 11, -32768, 32767));
+                    out[(frame * FrameSamples + i) * channels + c] = int16_t(last);
+                }
+            }
+        }
         out.resize(size_t(stream.samples) * channels);
         return out;
     }

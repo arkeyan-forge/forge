@@ -8,6 +8,7 @@
 #include <vector>
 
 // The game reaches these through pointers alone: no function import names them.
+WIIU_EXPORT(MEMAllocFromDefaultHeap);
 WIIU_EXPORT(MEMAllocFromDefaultHeapEx);
 WIIU_EXPORT(MEMFreeToDefaultHeap);
 
@@ -125,6 +126,7 @@ namespace wiiu::coreinit
         if (const uint32_t openMax = DataImportAddress("__gh_FOPEN_MAX"))
             g_memory.Write<uint16_t>(openMax, OpenMax);
         SetData("environ", g_memory.SystemAlloc(4)); // no variable
+        SetData("MEMAllocFromDefaultHeap", GuestAddressOf(wiiu_export_MEMAllocFromDefaultHeap));
         SetData("MEMAllocFromDefaultHeapEx", GuestAddressOf(wiiu_export_MEMAllocFromDefaultHeapEx));
         SetData("MEMFreeToDefaultHeap", GuestAddressOf(wiiu_export_MEMFreeToDefaultHeap));
         // __atexit_cleanup, __stdio_cleanup, __cpp_exception_*_ptr: the game's library writes them.

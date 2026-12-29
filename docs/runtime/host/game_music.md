@@ -11,7 +11,7 @@ Its speaker, fades and persistent preference are described in its `docs/launcher
 
 `Arkeyan-Builder --iso <disc, copied data folder or Android package> --menu-music <file.wav> [--kit <folder>]` identifies the game
 using the kit's `config/<id>/game.txt`, reads the `music` object in `games/<id>/art.json`, decodes XMA2 (a phone game's MPEG, a Wii U game's
-IMA ADPCM) and writes a 16-bit PCM WAV with a `smpl` loop. It prints `@done` on success; it neither builds nor starts a game.
+IMA or DSP ADPCM) and writes a 16-bit PCM WAV with a `smpl` loop. It prints `@done` on success; it neither builds nor starts a game.
 The manifest contains names and identifiers only. Every manifest names a stereo menu theme.
 
 The disc-check worker invokes this after extracting pictures. Missing themes, older kits and unavailable
@@ -61,6 +61,10 @@ on a running game remains the final perceptual check. No game was started during
 The same theme as the Xbox 360 edition's, in the bank `archives/inter_streamed_bank.pak`, as FSB5 mode 7: 32 kHz stereo, 80.6 s.
 `music::DecodeIma` reads it without FFmpeg: blocks of 64 samples, each channel's four-byte header (its first sample, its step's index),
 then the channels' codes by turns of four bytes, the low half of a byte first.
+
+## SSA on Wii U: DSP ADPCM
+`content/level/Title.arc`'s bank, as FSB5 mode 6, the console's own format: 32 kHz stereo, 97.8 s. `music::DecodeDsp` reads it without FFmpeg:
+frames of 8 bytes for 14 samples, the channels' by turns of two bytes; each channel's 16 coefficients are in the sample's chunk of type 7.
 
 ## Battlegrounds: MPEG in an Android package
 The entry is named `kAac`, but the bank holds MPEG-1 Layer II frames (FSB5 mode 11). `music::DecodeMpeg` gives them to

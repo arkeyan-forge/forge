@@ -59,6 +59,23 @@ WIIU_EXPORT(GX2CalcDepthBufferHiZInfo)
         g_memory.Write<uint32_t>(align, alignment);
 }
 
+// (colour buffer, size*, alignment*): what a multisampled target keeps beside its texels. The host has nothing to put there,
+// but the game allocates it.
+WIIU_EXPORT(GX2CalcColorBufferAuxInfo)
+{
+    const uint32_t size = Arg(ctx, base, 1), align = Arg(ctx, base, 2);
+    if (size != 0)
+        g_memory.Write<uint32_t>(size, 0x800);
+    if (align != 0)
+        g_memory.Write<uint32_t>(align, 0x800);
+}
+
+WIIU_EXPORT(GX2GetSurfaceFormatBits)
+{
+    const uint32_t format = Arg(ctx, base, 0), side = surface::ElementSide(format);
+    Return(ctx, surface::ElementBytes(format) * 8 / (side * side));
+}
+
 WIIU_EXPORT(GX2CalcTVSize)
 {
     // GX2TVRenderMode: 480 narrow, 480 wide, 720, (720 stereo), 1080.

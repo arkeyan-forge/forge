@@ -17,6 +17,7 @@
 #include <utility>
 
 WIIU_EXPORT(OSSleepTicks);
+WIIU_EXPORT(GX2WaitForVsync);
 
 namespace wiiu::gx2
 {
@@ -44,18 +45,40 @@ namespace wiiu::gx2
 
         constexpr float Wide = 16.0f / 9.0f, WidestAspect = 32.0f / 9.0f;
         std::atomic<float> g_aspect = Wide;
+        std::atomic<bool> g_drcAlone = false; // PlayOnGamePad
         std::atomic<bool> g_drcShown = false; // the window shows the GamePad's picture
 
         // The television's picture, or the GamePad's while the game plays on the GamePad alone.
         gpu::Texture* ShownImage()
         {
-            g_drcShown = !g_tvEnabled && g_drcEnabled && g_drcImage != 0;
+            g_drcShown = (g_drcAlone || !g_tvEnabled) && g_drcEnabled && g_drcImage != 0;
             const float aspect = g_aspect;
             gpu::g_settings.displayAspect = g_drcShown || aspect == Wide ? 0.0f : aspect;
             return ImageOf(g_drcShown ? g_drcImage : g_tvImage);
         }
 
         void Submitted() { g_submitted = Now(); }
+
+        // GX2SetEventCallback for the television's vertical blank, the only event the host has.
+        constexpr uint32_t EventVsync = 2;
+        std::atomic<uint32_t> g_vsyncFunction = 0, g_vsyncContext = 0;
+
+        void TellVsyncs(PPCContext& ctx, uint8_t* base)
+        {
+            uint64_t told = 0;
+            for (;;)
+            {
+                wiiu_export_GX2WaitForVsync(ctx, base);
+                uint64_t blank;
+                {
+                    std::lock_guard lock(g_flipMutex);
+                    blank = g_flips.Blank(Now());
+                }
+                const uint32_t function = g_vsyncFunction;
+                if (function != 0 && std::exchange(told, blank) != blank)
+                    CallGuest(ctx, base, function, { EventVsync, g_vsyncContext });
+            }
+        }
     }
 
     void ScanOut(uint32_t number, uint32_t target)
@@ -81,7 +104,9 @@ namespace wiiu::gx2
         return g_drcEnabled ? ImageOf(g_drcImage) : nullptr;
     }
 
-    float PictureAspect() { return g_aspect; }
+    void PlayOnGamePad(bool alone) { g_drcAlone = alone; }
+
+    float PictureAspect() { return g_drcShown ? Wide : g_aspect.load(); }
 
     void WindowSize(uint32_t width, uint32_t height, bool wide, uint64_t nowMs)
     {
@@ -105,7 +130,8 @@ namespace wiiu::gx2
         }
         // Where a touch on the GamePad's screen comes from.
         const gpu::presentrect::Rect drc = gpu::presentrect::Fit(854, 480, width, height, false);
-        input::SetDrcRect(float(drc.x), float(drc.y), g_drcShown ? float(drc.width) : 0.0f, float(drc.height));
+        const bool shown = g_drcShown || input::MenuTakesTouches();
+        input::SetDrcRect(float(drc.x), float(drc.y), shown ? float(drc.width) : 0.0f, float(drc.height));
     }
 
     void SetFrameRate(uint32_t fps)
@@ -206,6 +232,20 @@ WIIU_EXPORT(GX2WaitForVsync)
     ctx.r3.u64 = uint32_t(ticks >> 32);
     ctx.r4.u64 = uint32_t(ticks);
     wiiu_export_OSSleepTicks(ctx, base);
+}
+
+// (event, function(event, context), context)
+WIIU_EXPORT(GX2SetEventCallback)
+{
+    if (ctx.r3.u32 != EventVsync)
+    {
+        fprintf(stderr, "[wiiu] gx2: no event %u on the host\n", ctx.r3.u32);
+        return;
+    }
+    g_vsyncContext = ctx.r5.u32;
+    g_vsyncFunction = ctx.r4.u32;
+    static std::once_flag once;
+    std::call_once(once, [] { StartGuestThread("vertical blank", CurrentCore(), 0, TellVsyncs); });
 }
 
 // --- Time stamps: the commands have run when the call returns. A present waits for the host's GPU instead. -----------

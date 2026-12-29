@@ -3,7 +3,7 @@
 // and its button gets a texture of ours (prompts.h), whose picture follows the device like the fonts' (glyphs.cpp).
 // The right stick's prompts have no letters, and the Wii Remote's and the Classic Controller's are never shown: the game's.
 #include "prompts.h"
-#include "engine.h"
+#include "alchemy/wiiu/engine.h"
 #include "wii/glyphs.h"
 #include "wiiu/guest.h"
 #include "wiiu/surface/surface.h"
@@ -167,7 +167,7 @@ WIIU_HOOK(postFileRead__Q2_6Render11igModelDataFv)
     const uint32_t handle = count > 1 ? Word(Word(calls) + CallMaterial) : 0;
     if (handle != 0 && wii::glyphs::Drawn())
         for (const Prompt& prompt : Prompts)
-            if (superchargers::Text(Word(handle + HandleNamespace)) == prompt.materials)
+            if (alchemy::Text(Word(handle + HandleNamespace)) == prompt.materials)
                 Dress(ctx, base, prompt, calls, count);
     WIIU_CALL_ORIGINAL(postFileRead__Q2_6Render11igModelDataFv);
 }

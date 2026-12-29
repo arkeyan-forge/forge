@@ -1,0 +1,12 @@
+# Skylanders Spyro's Adventure, the Wii U edition (tools/arkeyan-builder/game_config.h). It is read from the player's
+# decrypted folder or .wua. hooks.txt: the game's functions the port replaces.
+id=ssa_wiiu
+version=0.1.0
+name=Skylanders Spyro's Adventure (Wii U)
+runtime=Skylanders Spyro's Adventure Wii U
+platform=wiiu
+wiiu_titles=0005000010142D00
+wiiu_rpx=code/tfbGame_cafe.rpx
+# 1.0; the title has no update.
+wiiu_rpx_sha256=8be8316c9b0518779339c0248abb1dde7baf2c2428eafe6e25ead83e91ec7dd3
+wiiu_shaders=content/permanent/global.bld

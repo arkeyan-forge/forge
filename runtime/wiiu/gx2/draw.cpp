@@ -52,7 +52,9 @@ namespace wiiu::gx2
             {
                 shader.looked = true;
                 const ShaderInfo& info = TheTables().shaders.Get(number);
-                shader.shader = gpu::FindXenosShader(info.Hash());
+                shader.shader = gpu::FindXenosShader(info.Linked());
+                if (shader.shader == nullptr)
+                    shader.shader = gpu::FindXenosShader(info.Hash());
                 shader.samplers = SampledUnits(info);
                 if (shader.shader == nullptr)
                     fprintf(stderr,

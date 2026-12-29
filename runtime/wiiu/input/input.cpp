@@ -228,6 +228,12 @@ namespace wiiu::input
                 g_pads[0] = std::exchange(g_pads[1], nullptr); // Player 2's pad becomes Player 1's
         }
 
+        bool InMenu()
+        {
+            const ::game::Adapter& game = ::game::Current();
+            return ::game::InMenuLevel() || (game.MenuOpen != nullptr && game.MenuOpen());
+        }
+
         // The GamePad's touch screen: a click or a finger on its picture. True: the press started there.
         void TouchEvent(const SDL_Event& event)
         {
@@ -393,9 +399,7 @@ namespace wiiu::input
         progress::TickSession();
         if (commands::Take(g_settings)) // the F3 menu's Commands page changed a key or a button
             ReadBindings();
-        const ::game::Adapter& game = ::game::Current();
-        mouseinput::Frame(g_window, ToyboxKeysDriveOverlay(),
-            ::game::InMenuLevel() || (game.MenuOpen != nullptr && game.MenuOpen()), game.menuPointer);
+        mouseinput::Frame(g_window, ToyboxKeysDriveOverlay(), InMenu(), ::game::Current().menuPointer);
 
         Seat();
         int keyboardUser = 0, padUser = 0;
@@ -442,6 +446,8 @@ namespace wiiu::input
     }
 
     bool OverlayOpen() { return ToyboxOverlayOpen(); }
+
+    bool MenuTakesTouches() { return ::game::Current().menuPointer && InMenu(); }
 
     void SetDrcRect(float x, float y, float width, float height)
     {

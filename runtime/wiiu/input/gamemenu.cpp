@@ -90,6 +90,8 @@ void wiiu::input::StartGameMenu(const RuntimeSettings& settings, SDL_Window* win
     g_values.completeSaveOffered = game.completeSave;
     cheats::Set(settings.cheats & game.cheats);
     g_values.cheats = cheats::Active();
+    cheats::SetMultiplier((game.cheats & cheats::Multiplier) != 0 ? settings.cheatMultiplier : 1);
+    g_values.cheatMultiplier = cheats::ActiveMultiplier();
     g_values.hudEdge = settings.hudEdge;
     g_values.hudEdgeShown = game.hudEdge;
     g_values.gpuBackend = uint32_t(settings.gpuBackend);
@@ -99,7 +101,7 @@ void wiiu::input::StartGameMenu(const RuntimeSettings& settings, SDL_Window* win
     g_values.gpuExtrasShown = false;
     g_values.fpsAutoFallback = false;
     g_values.debugScreen = settings.debugScreen;
-    // shortcut: the only Wii U game's scene (its screens are 1280x720), from its adapter when there is a second game
+    // Both Wii U games render their scene at this size (their screens are 1280x720).
     g_values.sceneWidth = 1024;
     g_values.sceneHeight = 576;
     gamemenu::InitDebugScreen(game.info.name, g_host.gameVersion, window);
@@ -218,6 +220,15 @@ namespace gamemenu
         return Save("", "cheats", cheats::Format(g_values.cheats));
     }
 
+    bool SetCheatMultiplier(uint32_t factor)
+    {
+        if ((cheats::Multiplier & g_values.cheatsOffered) == 0)
+            return false;
+        g_values.cheatMultiplier = factor;
+        cheats::SetMultiplier(factor);
+        return Save("", "cheat_multiplier", std::to_string(factor));
+    }
+
     bool SetHudEdge(uint32_t percent)
     {
         g_values.hudEdge = std::min(percent, 100u);
@@ -294,7 +305,6 @@ namespace gamemenu
 
     // The rows this host does not show.
     bool SetPortalSound(bool) { return false; }
-    bool SetCheatMultiplier(uint32_t) { return false; }
     bool SetSpeakers(uint32_t) { return false; }
     bool SetFpsAutoFallback(bool) { return false; }
     bool SetUpscaler(uint32_t) { return false; }

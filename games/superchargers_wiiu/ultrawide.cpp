@@ -1,7 +1,7 @@
 // Ultrawide: in a window wider than 16:9 the host shows the game's 16:9 frame stretched to it (gx2::PictureAspect). The
 // world's camera sees that much more on the sides (the vertical field of view stays). The interface, all drawn with one
 // orthographic camera, is squeezed by as much: it keeps its shape, centred, in coordinates that go on past its two sides.
-#include "engine.h"
+#include "alchemy/wiiu/engine.h"
 #include "wiiu/guest.h"
 #include "wiiu/gx2/gx2.h"
 #include <cmath>
@@ -25,8 +25,8 @@ namespace
         if (widening <= 1.001 && !squeezed)
             return;
         squeezed = true;
-        const uint32_t manager = superchargers::Global("_Instance__11CGuiManager");
-        static const uint32_t field = superchargers::FieldOffset("k_camera__Q2_11CGuiManager10MetaFields");
+        const uint32_t manager = alchemy::Global("_Instance__11CGuiManager");
+        static const uint32_t field = alchemy::FieldOffset("k_camera__Q2_11CGuiManager10MetaFields");
         const uint32_t camera = manager != 0 && field != 0 ? g_memory.Read<uint32_t>(manager + field) : 0;
         if (camera == 0)
             return;
@@ -112,7 +112,7 @@ WIIU_HOOK(update__8CGuiFadeFf)
 {
     // igSprite: the four corners (two floats each), then whether they changed.
     constexpr uint32_t Corners = 8, Changed = 0xA8;
-    static const uint32_t field = superchargers::FieldOffset("k_spriteList__Q2_8CGuiFade10MetaFields");
+    static const uint32_t field = alchemy::FieldOffset("k_spriteList__Q2_8CGuiFade10MetaFields");
     const uint32_t list = field != 0 ? g_memory.Read<uint32_t>(ctx.r3.u32 + field) : 0;
     WIIU_CALL_ORIGINAL(update__8CGuiFadeFf);
     const uint32_t count = list != 0 && Widening() > 1.001 ? g_memory.Read<uint32_t>(list + 8) : 0;

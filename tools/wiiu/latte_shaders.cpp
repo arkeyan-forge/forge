@@ -1,6 +1,6 @@
 #include "latte_shaders.h"
 #include "host/art/alchemy_archive.h"
-#include "wiiu/latte/translate.h"
+#include "wiiu/latte/linked_hash.h"
 #include "wiiu/loader/rpx.h"
 #include <algorithm>
 #include <cstdio>
@@ -105,8 +105,9 @@ namespace latte
             {
                 std::string name = archive->Name(i);
                 std::replace(name.begin(), name.end(), '\\', '/');
-                // The update's own archive holds every kind of file.
-                if (name.find("shaders/") == std::string::npos || !name.ends_with(".igz"))
+                // SuperChargers has a file for each shader, in archives that hold every kind of file; Spyro's Adventure
+                // has them all in one file of objects.
+                if ((name.find("shaders/") == std::string::npos || !name.ends_with(".igz")) && name != "level.bld")
                     continue;
                 const std::vector<uint8_t> igz = archive->Read(i);
                 name = name.substr(name.rfind('/') + 1);
@@ -180,7 +181,9 @@ namespace latte
                     continue;
                 }
                 const Layout* found = nullptr;
-                uint64_t at = previous;
+                // Before the first program: from the fifth section in SuperChargers, whose programs come after it, from
+                // the program's own in Spyro's Adventure.
+                uint64_t at = previous < program ? previous : sections[section].offset;
                 for (; found == nullptr && at + 4 <= program; at += 4)
                     for (const Layout& layout : Layouts)
                         if (at + layout.bytes <= program && Be32(igz, at + layout.size) == size &&
@@ -232,6 +235,21 @@ namespace latte
                 block += 0x20 + size;
             }
         }
+    }
+
+    Translation Translate(const FoundShader& shader)
+    {
+        return Translate(
+            shader.stage, Decode(shader.program.data(), uint32_t(shader.program.size())), shader.registers);
+    }
+
+    bool AddShader(std::map<uint64_t, FoundShader>& shaders, FoundShader&& shader)
+    {
+        const uint64_t hash = XXH3_64bits(shader.program.data(), shader.program.size());
+        const auto same = shaders.find(hash);
+        const bool linked = same != shaders.end() && same->second.registers != shader.registers &&
+                            Translate(same->second).text != Translate(shader).text;
+        return shaders.try_emplace(linked ? LinkedHash(hash, shader.registers) : hash, std::move(shader)).second;
     }
 
     void FindShaders(const std::filesystem::path& from, std::vector<FoundShader>& out, std::vector<std::string>& errors)

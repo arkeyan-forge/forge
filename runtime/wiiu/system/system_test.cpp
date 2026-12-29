@@ -5,14 +5,21 @@
 #include "wiiu/guest.h"
 #include "wiiu/system/fs.h"
 #include <atomic>
+#include <chrono>
+#include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
 
 WIIU_EXPORT(FSOpenFile);
 WIIU_EXPORT(FSReadFileWithPos);
+WIIU_EXPORT(FSReadFileWithPosAsync);
+WIIU_EXPORT(FSWriteFileWithPosAsync);
 WIIU_EXPORT(FSReadDir);
 WIIU_EXPORT(FSOpenDir);
 WIIU_EXPORT(SAVEInitSaveDir);
@@ -169,6 +176,10 @@ namespace
     }
 
     // The console's calls: the arguments' order, the ninth on the stack, big-endian answers.
+    std::mutex g_answerLock;
+    std::condition_variable g_answered;
+    std::vector<std::vector<uint32_t>> g_answers; // the function, then its arguments
+
     void Calls()
     {
         g_memory.Reserve();
@@ -218,10 +229,55 @@ namespace
         CHECK(g_memory.Read<uint32_t>(Buffer + 0x10) == 5);
         CHECK(call(wiiu_export_SAVEGetStat, { 0, 0, 0xFF, Path, Buffer, ~0u }) == fs::NotFound);
 
+        // Asynchronous: the answers come in the order asked, each to its own context; an error is an answer too.
+        constexpr uint32_t Answer = 0x13000, Function = 0x1234;
+        text(Path, "/vol/save/80000001/call.sav");
+        text(Mode, "r+");
+        CHECK(call(wiiu_export_FSOpenFile, { 0, 0, Path, Mode, Out, ~0u }) == 0);
+        const uint32_t save = g_memory.Read<uint32_t>(Out);
+        text(Buffer, "abcde");
+        const auto ask = [&](auto function, uint32_t buffer, uint32_t size, uint32_t position, uint32_t file,
+                             uint32_t n) {
+            g_memory.Write<uint32_t>(Answer, Function);
+            g_memory.Write<uint32_t>(Answer + 4, n);
+            return call(function, { 1, 2, buffer, size, 1, position, file, 0, 0, Answer });
+        };
+        CHECK(ask(wiiu_export_FSWriteFileWithPosAsync, Buffer, 5, 0, save, 10) == 0);
+        CHECK(ask(wiiu_export_FSReadFileWithPosAsync, Buffer + 0x100, 3, 1, save, 11) == 0);
+        CHECK(ask(wiiu_export_FSReadFileWithPosAsync, Buffer, 3, 0, 9999, 12) == 0);
+        {
+            std::unique_lock lock(g_answerLock);
+            CHECK(g_answered.wait_for(lock, std::chrono::seconds(20), [] { return g_answers.size() == 3; }));
+            CHECK((g_answers == std::vector<std::vector<uint32_t>>{ { Function, 1, 2, 1, 10 },
+                                    { Function, 1, 2, 1, 11 }, { Function, 1, 2, uint32_t(fs::AccessError), 12 } }));
+        }
+        CHECK(std::string(reinterpret_cast<char*>(base + Buffer + 0x100), 3) == "bcd");
+        CHECK(call(wiiu_export_FSCloseFile, { 0, 0, save, 0 }) == 0);
+        g_memory.Write<uint32_t>(Answer, 0); // no function to answer to
+        CHECK(call(wiiu_export_FSReadFileWithPosAsync, { 1, 2, Buffer, 1, 1, 0, 1, 0, 0, Answer }) < 0);
+
         text(Path, "192.168.1.20");
         CHECK(call(wiiu_export_inet_aton, { Path, Out }) == 1 && g_memory.Read<uint32_t>(Out) == 0xC0A80114);
         text(Path, "host.example");
         CHECK(call(wiiu_export_inet_aton, { Path, Out }) == 0);
+    }
+}
+
+namespace wiiu
+{
+    uint32_t CurrentCore() { return 1; }
+    void StartGuestThread(const char*, uint32_t, uint32_t, void (*body)(PPCContext&, uint8_t*))
+    {
+        std::thread([body] { body(*std::make_unique<PPCContext>(), g_memory.base); }).detach();
+    }
+    uint32_t CallGuest(PPCContext&, uint8_t*, uint32_t function, std::initializer_list<uint32_t> arguments)
+    {
+        std::vector<uint32_t> answer{ function };
+        answer.insert(answer.end(), arguments);
+        std::lock_guard lock(g_answerLock);
+        g_answers.push_back(answer);
+        g_answered.notify_one();
+        return 0;
     }
 }
 
@@ -289,5 +345,6 @@ int main(int argc, char** argv)
 
     if (g_failures == 0)
         printf("system: ok\n");
-    return g_failures != 0;
+    fflush(stdout);
+    std::_Exit(g_failures != 0); // the asynchronous files' thread is still there
 }

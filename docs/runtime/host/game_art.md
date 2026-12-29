@@ -87,6 +87,9 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
   Team `{costs: {archive, set}, macros, languages, archives: {"<toy type>": "character/<model>.bld"}}`, Swap Force and
   later `{reader: "igx" | "igz", keeps_other_path, archives: {"<toy type>": "archives/<model>.pak"}}`.
   [collection.md](collection.md#upgrades).
+- `awards` (names, for the achievements of a Wii U game): `{archive, entry, languages, titles}`, `titles` the start of the
+  text keys that name them, `Accolade_Title_(01)_Captain`: the number plus one is the achievement's, the rest its
+  English name when the disc has none (SSA Wii U). SuperChargers' Wii U edition names its awards' data instead.
 - Artworks [Alchemy]: every entry of `archive` under `folder` is one picture (a streamed texture: its own IGZ),
   written as `<portraits>/artworks/<name>.png`, `<name>` from the entry's path (`ui_pvp_sprites/eruptorseries2.png/0x....igz`);
   or `materials` as for the portraits (Swap Force's face-off portraits and the swappers' halves); done when every

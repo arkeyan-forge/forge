@@ -182,6 +182,8 @@ WIIU_EXPORT(KPADRead)
     wiiu::Return(ctx, 1);
 }
 
+WIIU_EXPORT(WPADDisconnect) {} // the host's pads stay
+
 WIIU_EXPORT(WPADControlMotor)
 {
     const uint32_t channel = wiiu::Arg(ctx, base, 0);
