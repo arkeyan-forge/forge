@@ -3,17 +3,17 @@
 > **Purpose:** how does a translated 3DS program start on the host, and what does each system call get back? · **Status:** current (2026-12-24) · **Tags:** none
 
 Code: [`3ds/kernel.{h,cpp}`](../../../runtime/3ds/kernel.cpp) (the system calls),
-[`3ds/main.cpp`](../../../runtime/3ds/main.cpp) (`ArkeyanCtrRuntime`). Test: `ArkeyanCtrKernelTest`. The services the
+[`3ds/main.cpp`](../../../runtime/3ds/main.cpp) (a game's program). Test: `ArkeyanCtrKernelTest`. The services the
 program asks for: [services.md](services.md).
 
 ## Running it
 ```sh
 build/tools/armrecomp/ArkeyanArmRecomp --3ds private/3ds/<id>/code.bin private/3ds/<id>/exheader.bin private/3ds/<id>/arm
-cmake -B build -DARKEYAN_3DS_ARM_DIR=$PWD/private/3ds/<id>/arm && ninja -C build ArkeyanCtrRuntime
-build/ArkeyanCtrRuntime <decrypted game.3ds, .cci, .cia or .cxi>
+cmake -B build -DARKEYAN_SSA_3DS_ARM_DIR=$PWD/private/3ds/ssa_3ds/arm && ninja -C build ArkeyanSpyro3ds
+build/ArkeyanSpyro3ds <decrypted game.3ds, .cci, .cia or .cxi>
 ```
 The program's files come from [ArkeyanCtrTest](containers.md); the translation from [ArmRecomp](../../tools/toolchain/armrecomp.md#a-3ds-program).
-`ArkeyanCtrRuntime` checks that the game file's `.code` is the one translated (text address and size), reserves 4 GiB,
+The program checks that the game file's `.code` is the one translated (text address and size), reserves 4 GiB,
 copies `.code` to `0x00100000` (BSS zeroed past it), protects the first 64 KiB against null pointers and runs the
 entry. Exit codes: 0 when the window is closed or `ARKEYAN_3DS_SECONDS` is over, 1 when the game file cannot be used, 3
 on a call to no function, a trap, `ExitProcess` or `Break`.
