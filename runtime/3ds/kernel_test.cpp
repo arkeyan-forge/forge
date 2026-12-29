@@ -436,6 +436,13 @@ int main()
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     Expect((arm::Load<uint32_t>(base, Shared + 0x800) >> 8 & 0xFF) == 0 && engines.runs == 2,
         "the queue emptied, the command queued later run too");
+    // The second register set is not the right eye's picture: the left one is shown whichever set is chosen.
+    const uint32_t shown[8] = { 1 << 8, 1, LinearBase + 0x1000, LinearBase + 0x2000, 720, 1 };
+    for (uint32_t i = 0; i < 8; i++)
+        arm::Store<uint32_t>(base, Shared + 0x200 + i * 4, shown[i]);
+    host.VBlank();
+    Expect(host.top.address == LinearBase + 0x1000 && host.top.stride == 720 && host.top.format == 1,
+        "the left eye's picture on the top screen");
     host.gpu = nullptr;
 
     // The sound processor: the state "start" written as a halfword from a 4-byte buffer whose top half is stale.
