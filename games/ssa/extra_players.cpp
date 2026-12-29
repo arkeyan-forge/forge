@@ -926,35 +926,29 @@ PPC_FUNC(GAME_HOOK(Coop_Update))
 }
 
 // The line between Players 1 and 2 when they drift apart (sub_827EEA08, each frame): an immediate draw per call, so
-// with Player 3 or 4 in it is drawn again between Player 1 and each of them, standing in for Player 2 (the game's
-// distances and look). Players 2, 3 and 4 get no line between them. The game's own call comes last: it also sets the
-// fade of the PlayerLink instances at Players 1 and 2's feet, and those keep Players 1 and 2's.
+// with Player 3 or 4 in it is drawn again for every other pair the tether holds, the two standing in for Players 1 and
+// 2 (the game's distances and look). The game's own call comes last: it also sets the fade of the PlayerLink instances
+// at Players 1 and 2's feet, and those keep Players 1 and 2's.
 PPC_FUNC_IMPL(GAME_IMP(Coop_Link));
 PPC_FUNC(GAME_HOOK(Coop_Link))
 {
     if (ExtrasIn() && g_join.index == 0)
-        for (int k = 0; k < 2; k++)
+        for (int q = 2; q < 4; q++)
         {
-            const uint32_t character = g_extra[k].character;
-            if (character == 0 || PlayerCharacter(ctx, base, k + 2) != character)
+            const uint32_t character = g_extra[q - 2].character;
+            if (character == 0 || PlayerCharacter(ctx, base, q) != character)
                 continue;
-            // The tether stops Players 3 and 4 at LeashStop (20), inside the game's 18 to 22 fade-in, where the line
-            // barely shows: their lines start LinkEarlier sooner, fully drawn before the tether holds them.
-            constexpr uint32_t Fade[3] = { LinkTuning + 396, LinkTuning + 412, LinkTuning + 416 };
-            constexpr float LinkEarlier = 6;
-            float kept[3];
-            for (int i = 0; i < 3; i++)
+            for (int p = 0; p < q; p++)
             {
-                kept[i] = F(Fade[i]);
-                WriteF(Fade[i], kept[i] - LinkEarlier);
+                if (p == 2 && g_extra[0].character == 0)
+                    continue;
+                const PPCContext saved = ctx;
+                t_standIn[0] = p;
+                t_standIn[1] = q;
+                GAME_IMP(Coop_Link)(ctx, base);
+                t_standIn[0] = t_standIn[1] = -1;
+                ctx = saved;
             }
-            const PPCContext saved = ctx;
-            t_standIn[1] = k + 2;
-            GAME_IMP(Coop_Link)(ctx, base);
-            t_standIn[1] = -1;
-            ctx = saved;
-            for (int i = 0; i < 3; i++)
-                WriteF(Fade[i], kept[i]);
         }
     GAME_IMP(Coop_Link)(ctx, base);
 }

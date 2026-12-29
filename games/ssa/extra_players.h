@@ -75,12 +75,5 @@ namespace ssaextra
         std::memcpy(&v, &w, 4);
         return v;
     }
-    inline void WriteF(uint32_t a, float v)
-    {
-        uint32_t word;
-        std::memcpy(&word, &v, 4);
-        g_memory.Write<uint32_t>(a, word);
-    }
-    constexpr uint32_t LinkTuning = 0x82C4DAA8; // the co-op tuning: the camera's reach, the link line's distances
 }
 #endif

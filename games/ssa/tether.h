@@ -14,9 +14,10 @@ namespace ssatether
     };
 
     // In level_027 the camera's edge stops a walker some 25 across from the others (its reach, 0x82C4DAA8 +384, is
-    // 26): the tether stops them first. Player 3 or 4 farther than LostAcross from everyone, or LostHeight up or down
-    // (the game's own height for Players 1 and 2), is put back LandingOffset from the nearest, a little above.
-    constexpr float LeashStop = 20, LostAcross = 40, LostHeight = 15, LandingOffset = 1.5f, LandingRise = 1;
+    // 26): the tether stops them first, past the 22 where the game's link line is fully drawn. Player 3 or 4 farther
+    // than LostAcross from everyone, or LostHeight up or down (the game's own height for Players 1 and 2), is put back
+    // LandingOffset from the nearest, a little above.
+    constexpr float LeashStop = 23, LostAcross = 40, LostHeight = 15, LandingOffset = 1.5f, LandingRise = 1;
     // A pad left idle this long while holding another back: its player is put by the one held.
     constexpr float HoldFor = 5, HoldGap = 0.5f; // a hold counts on through gaps this short
     // After a spawn, a scene or a menu: no tether this long.

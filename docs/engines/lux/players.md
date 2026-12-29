@@ -170,24 +170,24 @@ The link line (`sub_827EEA08`, each frame, r3 the `PlayerCentroid` component) is
 4-vertex primitive, `sub_82903290` to `sub_82903910`), from 18 across (`0x82C4DAA8` +396), fading in to 22 (+412,
 +416), with a glow at both players' feet from 18 (+388, +392). Its end then sets the fade of the two `PlayerLink`
 instances made by `sub_827F15F8` (the table at `0x82C4D8D4`). With Player 3 or 4 in, it is called again first for
-each of them, standing in for Player 2 against Player 1, then the game's own call, so the instances keep Players 1
-and 2's fade. Players 2, 3 and 4 get no line between them (the owner's choice); the tether alone links them. [V]
-(2026-12-28, scripted runs in level_027: Players 3 and 4 each 20.0 from Player 1 and 18.7 apart showed the lines
-1-3 and 1-4 together and none 3-4; two players at 22.2 showed the game's own line.) The tether holds Players 3 and 4
-at 20, inside the fade: their line to Player 1 is never fully drawn, faint at 19.
+every other pair (1-3, 2-3, 1-4, 2-4, 3-4), the two standing in for Players 1 and 2, then the game's own call, so the
+instances keep Players 1 and 2's fade. Every pair has the game's distances: its line starts at 18 and is fully drawn
+at 22, before the tether holds the two at 23. [V] (2026-12-29, a scripted run in level_027: Player 4 walking away
+stopped 23.1 from Player 3 and 21.3 from Player 2 with a line to each, none to Player 1, 18.0 away.)
 
 With Player 3 or 4 in, a tether holds the four together without pulling anyone along (as Swap Force's;
 [tether.h](../../../games/ssa/tether.h), run after `sub_827EF120`); with two players nothing changes:
-- A player's own move that takes them past 20 across from another (any pair with Player 3 or 4) is undone: the last x
+- A player's own move that takes them past 23 across from another (any pair with Player 3 or 4) is undone: the last x
   and y written back to the node, the body stopped (`sub_82146E08`), as the edge guard does. Moving closer is never
-  held. Players 1 and 2 keep the game's pull between them. [V] (2026-12-28, scripted runs in level_027: Player 4
-  walking away stopped 20.0 from Player 2, Player 1 walking away from Player 4 stopped 20.2 from it; nobody else moved)
+  held. Players 1 and 2 keep the game's pull between them. [V] (2026-12-28, scripted runs in level_027, the
+  stop then at 20: Player 4 walking away stopped 20.0 from Player 2, Player 1 walking away from Player 4 stopped 20.2
+  from it; nobody else moved)
 - Player 3 or 4 farther than 40 across, or 15 up or down, from everyone is put 1.5 from the nearest player, 1 above
   [V] (2026-12-28: Player 3 moved 60 away by a test hook was put back by Player 2 the next frame); so is one whose pad
   sat idle 5 s while holding someone back [V] (2026-12-28: idle Player 4 holding Player 1 put by Player 1, who walked
   on).
 - A move of the game's (a step over 3 and faster than 60 a second: a warp, a respawn, a scene) is never held, and
-  Player 3 or 4 it leaves past 20 from Players 1 and 2 follows them; a hero more than 6 above where it last moved
+  Player 3 or 4 it leaves past 23 from Players 1 and 2 follows them; a hero more than 6 above where it last moved
   slowly up or down flies (a launch) until level for 0.25 s, neither held nor holding [?] (not reached by script).
 - Not for 1 s after a character appears, nor while it is hidden (+420 0x200, its arrival), on its way back, or its
   movement given to something else (+1082 of +408 at 0); not in a cinematic, paused (the menus) or while the game
