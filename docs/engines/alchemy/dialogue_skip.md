@@ -1,6 +1,6 @@
 # Skipping spoken lines in the Alchemy games
 
-> **Purpose:** how an Alchemy game plays a spoken line inside a cutscene, and how the port lets the skip button skip the lines the game keeps unskippable · **Status:** current (2026-12-24) · **Tags:** [Alchemy] [TrapTeam] [SwapForce]
+> **Purpose:** how an Alchemy game plays a spoken line inside a cutscene, and how the port lets the skip button skip the lines the game keeps unskippable · **Status:** current (2026-12-29) · **Tags:** [Alchemy] [TrapTeam] [SwapForce]
 
 Code: [`engines/alchemy/dialogue_skip.cpp`](../../../engines/alchemy/dialogue_skip.cpp) (the hooks),
 [`engines/alchemy/dialogue_skip.h`](../../../engines/alchemy/dialogue_skip.h) (the rules, checked by
@@ -30,6 +30,9 @@ the original game.
   cutscene holds the player, `cs is skipping` once the game skips it itself, and `skippable` / `cs skippable`, written
   within half a second of the hold's start, say whether the game's skip may end it. Its steps run on a clock that
   follows the game's logic clock scaled by `_gameLogicScale` (`game::GameLogicScale`).
+  A flag's record can be freed and its memory used again while the cutscene still runs: a kept record counts only while
+  its name pointer is the one it was written with, and that pointer is never followed (a reused word, 0x29, crashed the
+  game on a press: #803).
 - **The line**: a sound of a voice category (`alchemy::IsSpokenLine`: "Voice/", the enemies' and NPCs' "Dialog",
   "Voice/Enemy/", "Voice/NPC/", the announcer). The category is bits 1-5 of the sound's properties word; the list of
   names is the same in every game ("Voice/" 12, "Voice/NPC/Dialog" 21, "Music" 28).

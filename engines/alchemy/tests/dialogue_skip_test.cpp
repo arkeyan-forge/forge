@@ -154,10 +154,10 @@ int main()
     // The skippable flags of the holding cutscene: the ones written around its start, not a line's later ones.
     {
         alchemy::SkippableFlags flags;
-        flags.Written(0x100, 33.87); // the cutscene's own
-        flags.Written(0x200, 33.87);
+        flags.Written(0x100, 0x5000, 33.87); // the cutscene's own
+        flags.Written(0x200, 0x6000, 33.87);
         flags.HoldStarted(33.87);
-        flags.Written(0x300, 34.9); // a line's
+        flags.Written(0x300, 0x5000, 34.9); // a line's
         int near = 0;
         bool line = false;
         for (int i = 0; i < alchemy::SkippableFlags::Size; i++)
@@ -169,11 +169,43 @@ int main()
         flags.HoldStarted(60.0); // the next cutscene: the old flags are not its own
         for (int i = 0; i < alchemy::SkippableFlags::Size; i++)
             CHECK(flags.Flag(i) == 0);
-        flags.Written(0x100, 60.1); // rewritten for it
+        flags.Written(0x100, 0x5000, 60.1); // rewritten for it
         bool found = false;
         for (int i = 0; i < alchemy::SkippableFlags::Size; i++)
             found |= flags.Flag(i) == 0x100;
         CHECK(found);
+    }
+
+    // Whether the holding cutscene is skippable: a flag of its own at 1. A record the game freed and used again no longer
+    // counts, whatever its memory holds now, and what stands in its name's place is never followed (0x29 crashed).
+    {
+        constexpr uint32_t Record = 0x1000, Name = 0x5000;
+        uint32_t name = Name, value = 1;
+        bool strayRead = false;
+        auto read = [&](uint32_t address) -> uint32_t {
+            if (address == Record + alchemy::ValueName)
+                return name;
+            if (address == Record + alchemy::ValueWord)
+                return value;
+            strayRead = true;
+            return 0;
+        };
+        alchemy::SkippableFlags flags;
+        CHECK(!flags.Skippable(read)); // no flag written
+        flags.Written(Record, Name, 10.0);
+        flags.HoldStarted(10.0);
+        CHECK(flags.Skippable(read));
+        value = 0;
+        CHECK(!flags.Skippable(read));
+        value = 1;
+        name = 0x29;
+        CHECK(!flags.Skippable(read));
+        name = 0x6000; // the memory holds another variable, the script writes a flag there again
+        flags.Written(Record, 0x6000, 10.1);
+        CHECK(flags.Skippable(read));
+        flags.HoldStarted(60.0); // the next cutscene
+        CHECK(!flags.Skippable(read));
+        CHECK(!strayRead);
     }
 
     // Which sounds are characters' lines: the category is bits 1-5 of the properties word.
