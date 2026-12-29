@@ -152,3 +152,4 @@ gamemenu::ReportResult gamemenu::WriteProblemReport()
     result.error = "not available on this build";
     return result;
 }
+bool gamemenu::CopyGameLog() { return false; }

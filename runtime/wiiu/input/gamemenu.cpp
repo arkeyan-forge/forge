@@ -258,17 +258,33 @@ namespace gamemenu
         return g_fpsText;
     }
 
+    namespace
+    {
+        report::Sources ReportSources()
+        {
+            report::Sources sources;
+            if (const char* name = ::game::Current().info.name)
+                sources.game = name;
+            sources.gameVersion = g_values.version;
+            sources.log = datadir::FromText(LogPath());
+            sources.previousLog = datadir::FromText(PreviousLogPath());
+            sources.launcherLog = LogFolder() / "skylauncher-game.log";
+            sources.settingsFile = datadir::FromText(LauncherConfigPath());
+            return sources;
+        }
+    }
+
+    bool CopyGameLog()
+    {
+        const std::string text = report::ClipboardLog(ReportSources(), report::CurrentIdentity());
+        const bool copied = SDL_SetClipboardText(text.c_str());
+        fprintf(stderr, "[report] game log copied: %s (%zu bytes)\n", copied ? "yes" : "no", text.size());
+        return copied;
+    }
+
     ReportResult WriteProblemReport()
     {
-        report::Sources sources;
-        if (const char* name = ::game::Current().info.name)
-            sources.game = name;
-        sources.gameVersion = g_values.version;
-        sources.log = datadir::FromText(LogPath());
-        sources.previousLog = datadir::FromText(PreviousLogPath());
-        sources.launcherLog = LogFolder() / "skylauncher-game.log";
-        sources.settingsFile = datadir::FromText(LauncherConfigPath());
-        const std::string text = report::Build(sources, report::CurrentIdentity());
+        const std::string text = report::Build(ReportSources(), report::CurrentIdentity());
 
         // The Desktop, else the logs folder. ARKEYAN_REPORT_DIR (tests) is used alone, and no file manager opens.
         const char* forced = arkeyanenv::Get("ARKEYAN_REPORT_DIR");
