@@ -12,6 +12,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <filesystem>
@@ -642,7 +643,6 @@ int main()
     Expect(Call(kernel, ctx, 0x23, { event }) == Success && Call(kernel, ctx, 0x23, { event }) == InvalidHandle,
         "closed, then closed again");
 
-    printf(g_failures == 0 ? "OK\n" : "%d failures\n", g_failures);
     // From kernel 2.44 on, the linear heap is at 0x30000000.
     UseKernelRelease(0x230);
     Expect(LinearHeap() == NewLinearBase && PhysicalOf(NewLinearBase + 0x10) == 0x20000010 &&
@@ -654,5 +654,8 @@ int main()
     Expect(PhysicalOf(LinearBase + 0x10) == 0x20000010 && VirtualOf(0x20000010) == LinearBase + 0x10,
         "and of an earlier one");
 
-    return g_failures == 0 ? 0 : 1;
+    printf(g_failures == 0 ? "OK\n" : "%d failures\n", g_failures);
+    // As the game ends: a guest thread still waits in the kernel, and on Linux its destructor would wait for that thread.
+    fflush(nullptr);
+    std::_Exit(g_failures == 0 ? 0 : 1);
 }
