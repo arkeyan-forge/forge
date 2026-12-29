@@ -28,7 +28,7 @@ HOME = re.compile(r"/Users/(?!<|\.\.\.|\$|%|Shared)[A-Za-z0-9._-]+|/home/(?!<|\.
                   r"|C:\\Users\\(?!\.\.\.|<)[A-Za-z0-9._-]+")
 EMAIL_OK_PATH = ("tools/kit_scan.sh", "THIRD_PARTY_NOTICES.md", "resources/kit-licenses/", "LICENSE", "COPYING", "NOTICE",
                  "AUTHORS")
-IDENTITY_OK = ("mflr0@onionmail.org", "suolumi.dev@gmail.com")
+IDENTITY_OK = ("mflr0@proton.me", "suolumi.dev@gmail.com")
 HANDLES = ("mflr0", "suolumi")
 
 
