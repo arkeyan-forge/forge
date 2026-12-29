@@ -336,8 +336,8 @@ allocation-free logic: levels, pacing, hitch causes, the limit, the CSV line, th
 power, the runtime's own counts). The F3 row **Debug screen** / **Écran de débogage** chooses Off, Compact or Full, saved as
 `[<game>.video] debug_screen` 0, 1 or 2; **Shift+F3** cycles it in play. It is drawn on the Toy Box's overlay (the same
 software rasterizer and texture on Metal, Vulkan and D3D12), beneath the F3 menu and the wheel, hidden on the Toy Box's
-full pages, and refreshed twice a second. The Wii U host has the same screen (`runtime/wiiu/input/gamemenu.cpp` gives it the
-scene's size and the counts of its own modules); what that host does not count reads n/a or 0 (host calls, the heap, resolves).
+full pages, and refreshed twice a second. The Wii U and 3DS hosts have the same screen (`runtime/host/console_menu.cpp` gives it the
+scene's size and the counts of their own modules); what those hosts do not count reads n/a or 0 (host calls, the heap, resolves).
 
 **The look** (approved by the owner, 2026-11-06, after Minecraft's F3 screen and Arkeyan Launcher's style): one line per stat on
 its own translucent strip (`15171C`), the key in grey Outfit, the value in white monospace (ImGui's own ProggyClean), grouped
