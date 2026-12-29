@@ -607,7 +607,7 @@ namespace ctr::pica
         if (w <= 0)
             return vertices;
         for (const uint16_t corner : triangles)
-            if (vertices[corner].position[3] != w)
+            if (std::abs(vertices[corner].position[3] - w) > w * 1e-5f) // flat, but for the rounding of its matrices
                 return vertices;
         m_edges.assign(vertices.begin(), vertices.end());
         for (size_t i = 0; i + 2 < triangles.size(); i += 3)
