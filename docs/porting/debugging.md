@@ -215,6 +215,7 @@ both build folders (`ArkeyanRuntimeLauncherTest` in SSA's only).
 | `ArkeyanGuestLayoutTest` | the code layout record (#72, [loader_xex.md](../runtime/xbox360/loader_xex.md#the-code-layout-record-arkeyan_layout_record-opt-in-72)) on invented layouts: code envelopes with gaps, every refusal of `CheckGuestLayout`, table entries, code-range guard, image queries, read-only granules and thunk slots equal with the bounds compiled in and read from the active layout; prints the lookup cost both ways | H |
 | `ArkeyanTexturePackTest` | the DDS reader and writer, the content hash and the texture pack index (`EXCLUDE_FROM_ALL`) | H |
 | `ArkeyanRecompGpuTest [<dir>]` | draws test images through the present pass offscreen and compares them with a CPU reference (bilinear, clamped, letterboxed); writes `gpu_<case>_{actual,expected}.ppm` when given a folder | H |
+| `ArkeyanShaderMathTest` | the translated shaders' clamped 1 / 0 on the PC's graphics card, Direct3D 12 and Vulkan ([shaders.md](../runtime/gpu/shaders.md)); passes without a device (not on macOS) | ctest |
 | `ArkeyanRuntimeLauncherTest <iso> <scratch dir> [<damaged copy>...]` | the runtime launcher's disc verification and settings file, without UI; needs SSA's disc (`EXCLUDE_FROM_ALL`) | H (SSA) |
 | `ArkeyanPresentTest` | the Xbox present test package (`tools/xbox/presenttest`), UWP builds only, built on request: run on a console, not by the harness | - |
 

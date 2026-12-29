@@ -219,6 +219,19 @@ set 3 = samplers (`[[buffer(0..3)]]`; `[[id(binding)]]`; Metal needs tier-2 argu
 space 4 (VS, PS, shared constants, 256-byte aligned) and SRV `t0, space5` (pulled vertices; the shared constants' address when none). Up to **16 samplers** per draw (`MaxSamplers`), plus 4 vertex samplers (`MaxVertexSamplers`).
 Textures per slot: placeholders black for unbound slots; sampler 0 kept. Constants: 256 float4 per stage uploaded once per frame when identical banks repeat.
 
+### 1 / 0 stops at 1e19 (2026-12-29)
+The console gives `FLT_MAX` for `rcp(0)` and `rsq(0)`, and 0 for 0 times anything, so a zero vector made unit length is 0.
+The translation clamped to `FLT_MAX` too, but compilers and drivers may compute `(v * (1 / length)) * k` as
+`v * ((1 / length) * k)`: that overflows for `k` above 1, and 0 times infinity is NaN. Swap Force's shadow mask came out
+white that way on Direct3D 12 and Vulkan. `RECIPROCAL_MAX` (`shader_common.h`) is 1e19:
+
+- `1 / sqrt(x)` of the smallest normal `x` is 9.2e18, so `rsq` keeps every value; `rcp` changes for `x` below 1e-19;
+- one reciprocal leaves room for `k` up to 3.4e19; two in one product give 1e38, which leaves 3.4.
+
+Strict compilation does not replace it: on Direct3D 12 with a Radeon RX 7600 the same product gives NaN with dxc's `-Gis`
+and with `precise` on every step; dxc refuses `-Gis` for SPIR-V. Check: `ArkeyanShaderMathTest`, on the PC's own card (it
+fails on both backends with `FLT_MAX`).
+
 ### Colour exports stored as the target's format (2026-11-15)
 Xenos colour targets in `2_10_10_10_FLOAT` (7e3 colour, 0 to 31.875; a 2-bit alpha) and in `16_16` / `16_16_16_16`
 (fixed point, -32 to 32) are half-float targets on the host (`xenos::ColorTargetFormat`), which keep the NaN and the
