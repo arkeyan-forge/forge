@@ -55,6 +55,7 @@ set(ARKEYAN_RUNTIME_SOURCES
     thread.cpp
     indirect_call_guard.cpp
     vfs.cpp
+    disc/layer.cpp
     disc/rvz.cpp
     disc/sha1.cpp
     disc/wii_disc.cpp

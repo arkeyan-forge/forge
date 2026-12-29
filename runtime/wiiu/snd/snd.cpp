@@ -399,8 +399,9 @@ WIIU_EXPORT(AXSetVoiceSrc)
         const uint32_t from = Arg(ctx, base, 1);
         voice.SetRatio(g_memory.Read<uint32_t>(from));
         voice.position = g_memory.Read<uint16_t>(from + 4) * 3;
+        std::ranges::fill(voice.inputs, 0.0f); // the console keeps no older ones
         for (uint32_t i = 0; i < 4; i++)
-            voice.inputs[i] = g_memory.Read<int16_t>(from + 6 + i * 2);
+            voice.inputs[Voice::Taps - 4 + i] = g_memory.Read<int16_t>(from + 6 + i * 2);
     });
 }
 
@@ -409,7 +410,7 @@ WIIU_EXPORT(AXSetVoiceSrcRatio)
     With(ctx, [&](Voice& voice) { voice.SetRatio(uint32_t(std::clamp(ctx.f1.f64, 0.0, 1000.0) * 65536)); });
 }
 
-// Which filter the console uses (linear, everywhere in the game): the host's cubic replaces them all.
+// Which filter the console uses (linear, everywhere in the game): the host's own replaces them all.
 WIIU_EXPORT(AXSetVoiceSrcType)
 {
     With(ctx, [&](Voice& voice) { voice.converts = Arg(ctx, base, 1) != 0; });

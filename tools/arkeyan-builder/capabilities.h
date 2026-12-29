@@ -11,6 +11,7 @@ namespace capabilities
         "hd_textures",     // --hd-textures off|2x|auto (hd_textures.h)
         "edition_report",  // --edition-report <disc> (edition.h)
         "games_directory", // ARKEYAN_GAMES_DIR (runtime/host/collection/datadir.h)
+        "languages",       // --languages <disc>|off (language_layers.h)
     };
 
     // One line of JSON; `version` is the kit's version, plain (no quote or backslash in a version).

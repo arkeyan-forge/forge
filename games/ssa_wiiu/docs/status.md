@@ -1,11 +1,11 @@
 # Skylanders Spyro's Adventure, Wii U edition (ssa_wiiu)
 
-> **Purpose:** which files the Wii U edition needs, how far the port is, what was not reached · **Status:** current (2026-12-28) · **Tags:** [Alchemy] [SSA] [V] [?]
+> **Purpose:** which files the Wii U edition needs, how far the port is, what was not reached · **Status:** current (2026-12-29) · **Tags:** [Alchemy] [SSA] [V] [?]
 
 ## At a glance
 
 - **Played on:** Windows, and Linux up to a first level, in scripted runs with an emulated portal; no player yet.
-- **Known limits:** in Japanese only: the edition was sold in Japan alone. Every level opens; none was played by hand from start to finish.
+- **Known limits:** in Japanese, the edition being sold in Japan alone; the player's Wii disc adds its languages. Every level opens; none was played by hand from start to finish.
 
 ## The files
 | | |
@@ -14,7 +14,7 @@
 | Update | none exists |
 | Executable | `code/tfbGame_cafe.rpx`, version 1.0 (SHA-256 in `game.txt`), with its symbols |
 | Engine | Alchemy, with Toys for Bob's scripts: nothing in common with the Xbox 360 edition's program ([games/ssa/](../../ssa/README.md), the Lux engine) |
-| Texts | `JAPANESE.pak` alone |
+| Texts | `JAPANESE.pak` alone; others from the Wii disc ([disc_languages.md](../../../docs/tools/disc_languages.md)) |
 
 ## What works
 | What | Result |
@@ -30,6 +30,7 @@
 | "Play on the GamePad alone", asked at the title: the window shows the GamePad's picture, 854x480 times the scale | from the title to the first level [V] |
 | Cheats | infinite gold, the multiplier, invincible, revive, seen in play [V]; gates not tried |
 | The game's 19 titles as achievements: the banner, the F3 page | "Captain" won in play [V] |
+| The languages of the European Wii disc: French from the title to a new game, its opening movie; German into the first level | texts, accents, buttons, the voices and movies played as the disc has them [V] |
 | [Texture packs](../../../docs/runtime/gpu/texture_packs.md): `--hd-textures`, 7027 textures, 5.5 GB | `Level_001_Castle`: 212 of 366 replaced, 60 FPS [V] |
 | Installed by the kit from the `.wua`, its 4463 shaders translated | Windows [V]; Linux, from the folder: the title and `Level_001_Castle` on a software GPU [V] |
 

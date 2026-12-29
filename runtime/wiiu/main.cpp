@@ -1,5 +1,6 @@
 // A Wii U game's program: the title's folders, the translated executable, the window and the console's modules
 // (docs/runtime/wiiu/). The host's main thread keeps the window's events; the game runs on threads of its own.
+#include "disc/languages.h"
 #include "disc/wiiu_title.h"
 #include "gpu/frame_stats.h"
 #include "gpu/gpu.h"
@@ -17,6 +18,7 @@
 #include "host/texture_pack.h"
 #include "host/window_size.h"
 #include "platform/platform.h"
+#include "vfs.h"
 #include "wiiu/coreinit/coreinit.h"
 #include "wiiu/guest.h"
 #include "wiiu/gx2/gx2.h"
@@ -173,6 +175,9 @@ int main(int argc, char** argv)
         Refuse(error);
         return 1;
     }
+    // No voice chosen: the text's.
+    disc::LayLanguages(g_disc, disc::LanguagesFolder(ARKEYAN_GAME_ID), settings.language,
+        settings.voiceLanguage.empty() ? settings.language : settings.voiceLanguage);
     writewatch::Init(g_memory.base, 0x100000000ull);
 
     const char* language = arkeyanenv::Get("ARKEYAN_LANGUAGE");

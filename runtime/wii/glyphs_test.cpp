@@ -3,6 +3,7 @@
 // follows the style, the keycaps name the keys on the player's layout.
 #include "wii/glyphs.h"
 #include "host/glyph_draw.h"
+#include <algorithm>
 #include <SDL3/SDL.h>
 #include <cstdio>
 #include <cstring>
@@ -111,6 +112,22 @@ int main()
             grey && coverage[i] == coverage[i + 1] && coverage[i] == coverage[i + 2] && coverage[i] == coverage[i + 3];
     Check(grey, "a coverage page keeps one intensity in every channel");
     Check(InsideChanged(coverage, 0x40) && OutsideUnchanged(coverage, 0x40), "only its cell changes");
+
+    // Another page around the same cells: known by their rows, once the atlas says what they hold.
+    std::vector<uint8_t> letters = Page(0x40);
+    std::fill(letters.end() - ptrdiff_t(Size) * 4, letters.end(), uint8_t(0x99));
+    std::vector<uint8_t> strange = letters;
+    Check(
+        !wii::glyphs::Redraw(0x8888, Size, Size, letters.data()), "without the rows' hash another page is left alone");
+    wii::glyphs::Atlas byRows = Atlases[0];
+    byRows.rows = wii::glyphs::RowsHash(byRows.cells, Size, Size, Page(0x40).data());
+    wii::glyphs::Register({ &byRows, 1 });
+    Check(wii::glyphs::Redraw(0x8888, Size, Size, letters.data()) && InsideChanged(letters, 0x40) &&
+              letters.back() == 0x99,
+        "a page with the same rows of cells is redrawn");
+    strange[size_t(byRows.cells[0].y0) * Size * 4] ^= 1;
+    Check(!wii::glyphs::Redraw(0x8888, Size, Size, strange.data()), "one whose rows differ is not");
+    wii::glyphs::Register(Atlases);
 
     std::vector<uint8_t> model = Page(0xFF);
     Check(wii::glyphs::Redraw(0x7777, Size, Size, model.data()) && InsideChanged(model, 0xFF),

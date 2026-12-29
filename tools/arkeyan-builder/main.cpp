@@ -23,7 +23,11 @@
 #include "guest_layout.h"
 #include "install_guard.h"
 #include "host/art/game_art.h"
+#include "host/art/game_text.h"
+#include "host/collection/json.h"
 #include "hd_textures.h"
+#include "language_layers.h"
+#include "disc/languages.h"
 #include "host/art/lux_images.h"
 #include "host/texture_pack.h"
 #include "igz_shaders.h"
@@ -66,6 +70,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fstream>
+#include <future>
 #include <map>
 #include <mutex>
 #include <set>
@@ -279,6 +284,7 @@ namespace
             menuMusic; // --menu-music <file.wav>: write the game's main menu theme there (MenuMusic) and stop; no build
         fs::path logo, scenes; // --logo <file.png>, --scenes <list.txt>: write those pictures (Pictures), no build
         std::string hdTextures; // --hd-textures <off|2x|auto>: the HD texture step (HdTextures); alone without --out
+        fs::path languages; // --languages <disc>|off: another edition's languages (Languages); alone without --out
         bool editionReport = false; // --edition-report <disc>: print what the disc is (EditionReportCommand) and stop
         fs::path apkKey; // --apk-key <file>: Android, the key that signs the game's APK (made there the first time)
     };
@@ -2866,6 +2872,127 @@ namespace
         WriteBytes(file, png.data(), png.size());
     }
 
+    // --languages: the disc of the game's other edition, and what the kit knows of it. Fails on another disc.
+    void OpenLanguages(const Build& build, language_layers::Recipe& recipe, DiscFileSystem& other)
+    {
+        std::string error;
+        const fs::path file = GameDir(build, "config") / "languages.json";
+        if (!fs::is_regular_file(file))
+            Fail(build.game.name + " takes no other disc's languages");
+        if (!language_layers::ReadRecipe(ReadText(file), recipe, error))
+            Fail("the kit's languages.json: " + error);
+        if (!other.Open(Slashes(build.options.languages).c_str()) || other.Wii() == nullptr)
+            Fail("cannot read this disc: " + Slashes(build.options.languages) + " (a Wii disc's .rvz is needed)");
+        if (!language_layers::IsDisc(recipe, other.Wii()->GameId()))
+            Fail("this disc is not " + recipe.discName + " (disc ID " + other.Wii()->GameId() + ")");
+    }
+
+    // <languages>/names.json, for the launcher: the names of the levels and the awards in each language added, read as the game
+    // reads them, through the layers. The game's own files name them in its one language.
+    void AddedNames(const Build& build, const fs::path& folder, const std::vector<std::string>& languages)
+    {
+        // By "levels" or "awards" and number, then by the language the game's files give them in. No code: the game's own.
+        using Names = std::map<std::pair<std::string, std::string>, std::map<std::string, std::string>>;
+        const auto namesOf = [&](const std::string& code) {
+            Names names;
+            DiscFileSystem files;
+            if (!OpenGameFiles(build, files) || (!code.empty() && !disc::LayLanguages(files, folder, code, {})))
+                return names;
+            const art::Disc disc = art::ReadFrom(files);
+            const collection::Json levels = art::ReadLevelNames(build.game.id, disc);
+            for (const auto& [id, byLanguage] : levels.Members())
+                for (const auto& [language, name] : byLanguage.Members())
+                    names[{ "levels", id }][language] = name.AsString();
+            for (const auto& [id, byLanguage] : art::ReadAwardNames(build.game.id, disc))
+                names[{ "awards", std::to_string(id) }] = byLanguage;
+            return names;
+        };
+        std::vector<std::future<Names>> reads; // a few seconds each
+        for (const std::string& code : languages)
+            reads.push_back(std::async(std::launch::async, namesOf, code));
+        Names own = namesOf("");
+        std::map<std::string, std::map<std::string, collection::Json>> lists;
+        for (size_t i = 0; i < languages.size(); i++)
+            for (const auto& [key, byLanguage] : reads[i].get())
+                for (const auto& [language, name] : byLanguage)
+                    if (own[key][language] != name) // the text the layers changed
+                        lists[key.first]
+                            .try_emplace(key.second, collection::Json::Object())
+                            .first->second.Set(languages[i], name);
+        collection::Json file = collection::Json::Object();
+        for (auto& [kind, names] : lists)
+        {
+            collection::Json list = collection::Json::Object();
+            for (auto& [id, byLanguage] : names)
+                list.Set(id, std::move(byLanguage));
+            file.Set(kind, std::move(list));
+        }
+        std::ofstream(folder / "names.json", std::ios::binary) << file.Dump();
+        Log("languages: " + std::to_string(lists["levels"].size()) + " levels and " +
+            std::to_string(lists["awards"].size()) + " awards named");
+    }
+
+    // The languages of the game's other edition, read from the player's own disc (language_layers.h,
+    // docs/tools/disc_languages.md) into <game files>/languages/, which the game lays over its files. "off" removes them.
+    void Languages(const Build& build)
+    {
+        Step("languages", "Adding the languages");
+        const fs::path folder = disc::LanguagesFolder(build.game.id);
+        if (folder.empty() || !folder.is_absolute())
+            Fail("languages: no data folder");
+        // Whole or not at all, whenever the run is stopped: made beside, and the languages in place leave by a rename.
+        fs::path fresh = folder, old = folder;
+        fresh += ".new";
+        old += ".old";
+        fs::remove_all(fresh);
+        fs::remove_all(old);
+        const auto drop = [&] {
+            if (fs::exists(folder))
+                fs::rename(folder, old);
+        };
+        if (build.options.languages == "off")
+        {
+            drop();
+            fs::remove_all(old);
+            Log("languages: removed");
+            return;
+        }
+        language_layers::Recipe recipe;
+        DiscFileSystem game, other;
+        OpenLanguages(build, recipe, other);
+        if (!OpenGameFiles(build, game))
+            Fail("cannot read the game's files: " + Slashes(build.options.iso));
+        fs::create_directories(fresh);
+        struct Unfinished
+        {
+            const fs::path& folder;
+            ~Unfinished()
+            {
+                std::error_code error;
+                fs::remove_all(folder, error);
+            }
+        } unfinished{ fresh };
+        language_layers::Made made;
+        std::string error;
+        const unsigned jobs =
+            build.options.jobs ? build.options.jobs : std::max(1u, std::thread::hardware_concurrency());
+        if (!language_layers::Make(
+                art::ReadFrom(game), art::ReadFrom(other), recipe, fresh, jobs, Progress, made, error))
+            Fail("languages: " + error);
+        AddedNames(build, fresh, made.languages);
+        drop();
+        fs::rename(fresh, folder);
+        std::error_code ignored;
+        fs::remove_all(old, ignored);
+        for (const std::string& note : made.notes)
+            Log("languages: " + note);
+        std::string codes;
+        for (const std::string& code : made.languages)
+            codes += (codes.empty() ? "" : ", ") + code;
+        Log("languages: " + codes + "; " + std::to_string(made.texts) + " texts, " + std::to_string(made.voices) +
+            " spoken lines and " + std::to_string(made.movies) + " movies each");
+    }
+
     // [Lux] the HD step's other sources: "strm" streams (levels, UI) and bare APKF packages (textures/*.apk).
     bool IsLuxStream(const std::string& path)
     {
@@ -3112,10 +3239,12 @@ namespace
         fprintf(stderr,
             "usage: Arkeyan-Builder --iso <disc image|.xapk|.apk|.3ds> --out <game dir> [--kit <kit dir>] [--jobs N] "
             "[--toolchain <dir>] [--icon-only] [--hd-textures off|2x|auto] [--apk-key <file>]\n"
-            "       Arkeyan-Builder --iso <Wii U game folder or .wua> [--update <its update's>] --out <game dir> ...\n"
+            "       Arkeyan-Builder --iso <Wii U game folder or .wua> [--update <its update's>] "
+            "[--languages <disc>] --out <game dir> ...\n"
             "       Arkeyan-Builder --iso <disc image> --menu-music <file.wav> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --iso <disc image> --logo <file.png>|--scenes <list.txt> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --iso <disc image> --hd-textures off|2x|auto [--kit <kit dir>] [--jobs N]\n"
+            "       Arkeyan-Builder --iso <Wii U game> --languages <the other edition's disc>|off [--kit <kit dir>]\n"
             "       Arkeyan-Builder --edition-report <disc image> [--kit <kit dir>]\n"
             "       Arkeyan-Builder --capabilities [--json]\n"
             "       Arkeyan-Builder --rso-link <elf> <rso> <module addr> <bss addr> <out.elf> "
@@ -3181,6 +3310,8 @@ int main(int argc, char** argv)
         }
         else if (arg == "--hd-textures" && hasValue)
             options.hdTextures = argv[++i];
+        else if (arg == "--languages" && hasValue)
+            options.languages = PathFromUtf8(argv[++i]);
         else
         {
             Usage();
@@ -3190,7 +3321,7 @@ int main(int argc, char** argv)
     hdtex::Mode hdMode;
     if (options.iso.empty() ||
         (options.out.empty() && options.menuMusic.empty() && options.logo.empty() && options.scenes.empty() &&
-            options.hdTextures.empty() && !options.editionReport) ||
+            options.hdTextures.empty() && options.languages.empty() && !options.editionReport) ||
         (!options.hdTextures.empty() && !hdtex::ParseMode(options.hdTextures, hdMode)))
     {
         Usage();
@@ -3212,6 +3343,8 @@ int main(int argc, char** argv)
             options.toolchain = fs::absolute(options.toolchain);
         if (!options.apkKey.empty())
             options.apkKey = fs::absolute(options.apkKey);
+        if (!options.languages.empty() && options.languages != "off")
+            options.languages = fs::absolute(options.languages);
         if (!fs::is_regular_file(options.iso) && !fs::is_regular_file(options.iso / "gamedata.manifest") &&
             (options.editionReport || !IsWiiUGame(options.iso)))
             Fail("no disc image at " + Slashes(options.iso));
@@ -3264,6 +3397,14 @@ int main(int argc, char** argv)
         if (options.jobs == 0)
             options.jobs = compile_budget::Jobs(std::thread::hardware_concurrency(), PhysicalMemoryBytes());
 
+        if (options.out.empty() && !options.languages.empty()) // --languages alone
+        {
+            IdentifyGame(build);
+            Languages(build);
+            EndStep();
+            Emit("done", Slashes(disc::LanguagesFolder(build.game.id)));
+            return 0;
+        }
         if (options.out.empty()) // --hd-textures alone
         {
             IdentifyGame(build);
@@ -3304,6 +3445,12 @@ int main(int argc, char** argv)
         build.vars["GAME"] = build.game.id;
         if (build.platform == "android-arm64" && options.apkKey.empty())
             Fail("an Android game needs --apk-key <file>: the key that signs its APK");
+        if (!options.languages.empty() && options.languages != "off") // the wrong disc is said now, not after the build
+        {
+            language_layers::Recipe recipe;
+            DiscFileSystem other;
+            OpenLanguages(build, recipe, other);
+        }
         PrepareToolchain(build);
         if (build.game.platform != "xbox360")
         {
@@ -3315,6 +3462,19 @@ int main(int argc, char** argv)
             Link(build);
             if (!options.hdTextures.empty() && build.game.platform == "wiiu")
                 HdTextures(build);
+            if (!options.languages.empty())
+                try
+                {
+                    Languages(build);
+                }
+                catch (const std::exception& problem) // the game is whole without them: they can be added later
+                {
+                    Emit("warn", problem.what());
+                }
+                catch (const Failure& problem)
+                {
+                    Emit("warn", problem.message);
+                }
             Publish(build);
             EndStep();
             Emit("done", Slashes(build.exe));

@@ -35,7 +35,7 @@ static int checks = 0, failures = 0;
 static void TestCapabilities()
 {
     CHECK(capabilities::Json("0.10.0") == "{\"protocol\":1,\"builder\":\"0.10.0\",\"capabilities\":"
-                                          "[\"hd_textures\",\"edition_report\",\"games_directory\"]}\n");
+                                          "[\"hd_textures\",\"edition_report\",\"games_directory\",\"languages\"]}\n");
 }
 
 static void Put32(std::vector<uint8_t>& bytes, size_t at, uint32_t value, bool big = true)

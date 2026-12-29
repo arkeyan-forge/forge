@@ -79,10 +79,14 @@ namespace wii::glyphs
                            SDL_GetScancodeName(Keys[i])));
         }
 
-        const Atlas* Find(uint64_t hash, uint32_t width, uint32_t height)
+        const Atlas* Find(uint64_t hash, uint32_t width, uint32_t height, const uint8_t* rgba)
         {
             for (const Atlas& atlas : g_atlases)
                 if (atlas.hash == hash && atlas.width == width && atlas.height == height)
+                    return &atlas;
+            for (const Atlas& atlas : g_atlases)
+                if (atlas.rows != 0 && atlas.width == width && atlas.height == height &&
+                    atlas.rows == RowsHash(atlas.cells, width, height, rgba))
                     return &atlas;
             return nullptr;
         }
@@ -162,6 +166,15 @@ namespace wii::glyphs
 
     uint64_t Hash(const uint8_t* encoded, size_t size) { return XXH3_64bits(encoded, size); }
 
+    uint64_t RowsHash(std::span<const ::glyphs::Cell> cells, uint32_t width, uint32_t height, const uint8_t* rgba)
+    {
+        uint32_t top = height, bottom = 0;
+        for (const ::glyphs::Cell& cell : cells)
+            top = std::min<uint32_t>(top, cell.y0), bottom = std::max<uint32_t>(bottom, cell.y1 + 1u);
+        bottom = std::min(bottom, height);
+        return top < bottom ? XXH3_64bits(rgba + size_t(top) * width * 4, size_t(bottom - top) * width * 4) : 0;
+    }
+
     namespace
     {
         std::vector<uint32_t> DrawCells(const Atlas& atlas, std::span<const ::glyphs::Cell> cells,
@@ -216,8 +229,10 @@ namespace wii::glyphs
 
     bool Redraw(uint64_t hash, uint32_t width, uint32_t height, uint8_t* rgba)
     {
-        const Atlas* atlas = Find(hash, width, height);
-        if (atlas == nullptr || !Drawn() || !::glyphs::draw::FontLoaded())
+        if (!Drawn() || !::glyphs::draw::FontLoaded())
+            return false;
+        const Atlas* atlas = Find(hash, width, height, rgba);
+        if (atlas == nullptr)
             return false;
         std::vector<uint32_t> base(size_t(width) * height);
         std::memcpy(base.data(), rgba, base.size() * 4);
@@ -227,8 +242,10 @@ namespace wii::glyphs
 
     std::vector<uint32_t> RedrawLarger(uint64_t hash, uint32_t width, uint32_t height, std::span<const uint32_t> rgba)
     {
-        const Atlas* atlas = Find(hash, width, height);
-        if (atlas == nullptr || !Drawn() || !::glyphs::draw::FontLoaded())
+        if (!Drawn() || !::glyphs::draw::FontLoaded())
+            return {};
+        const Atlas* atlas = Find(hash, width, height, reinterpret_cast<const uint8_t*>(rgba.data()));
+        if (atlas == nullptr)
             return {};
         std::vector<::glyphs::Cell> cells(atlas->cells.begin(), atlas->cells.end());
         std::vector<uint32_t> base(rgba.begin(), rgba.end());
