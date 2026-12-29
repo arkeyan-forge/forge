@@ -1,6 +1,7 @@
 // Remembers which shader container every Direct3D shader object was created from, so draws can find the translated
 // (XenosRecomp) version of the shaders bound on the device.
 #include "d3d/shaders.h"
+#include "d3d/shader_samplers.h"
 #include "d3d/target_writes.h"
 #include "game_hooks.h"
 #include "memory.h"
@@ -103,6 +104,11 @@ namespace d3d
                 bool enabled = (g_memory.Read<uint32_t>(header + 0x8) >> 18) & 1;
                 shader.paramGen = enabled ? 0x80000000u | ((g_memory.Read<uint32_t>(header + 0xC) >> 8) & 0xFF) : 0;
                 shader.colorOutputs = PixelShaderColorOutputs(g_memory.Read<uint32_t>(header + 0x1C));
+                const uint32_t codeOffset = g_memory.Read<uint32_t>(header), physicalSize = size - virtualSize;
+                std::vector<uint32_t> code(codeOffset < physicalSize ? (physicalSize - codeOffset) / 4 : 0);
+                for (uint32_t i = 0; i < code.size(); i++)
+                    code[i] = g_memory.Read<uint32_t>(physical + codeOffset + i * 4);
+                shader.samplers = FetchedSamplers(code);
             }
             return shader;
         }

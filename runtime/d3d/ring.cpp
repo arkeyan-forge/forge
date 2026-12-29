@@ -238,8 +238,13 @@ void d3d::ScanRing(uint32_t device)
     // The perf log's ring translation time (gpu::AddFrameTime).
     struct Timer
     {
-        uint64_t start = PlatformNowNs();
-        ~Timer() { gpu::AddFrameTime(gpu::FrameTime::Ring, PlatformNowNs() - start); }
+        const uint32_t weight = gpu::DrawTimeWeight();
+        const uint64_t start = weight != 0 ? PlatformNowNs() : 0;
+        ~Timer()
+        {
+            if (weight != 0)
+                gpu::AddFrameTime(gpu::FrameTime::Ring, (PlatformNowNs() - start) * weight);
+        }
     } timer;
     std::lock_guard lock(g_mutex);
     const bool recording = Read32(device + d3d::Device::RecordingBuffer) != 0;

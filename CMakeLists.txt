@@ -424,6 +424,8 @@ arkeyan_add_tests(ArkeyanRvzTest ArkeyanCtrTest ArkeyanWiiTest ArkeyanAxMixTest 
 if(TARGET ArkeyanGxRasterTest)
     set_tests_properties(ArkeyanGxRasterTest PROPERTIES TIMEOUT 900)
 endif()
+# Waits that sleep to their deadline, and the texture slots a pixel shader reads.
+arkeyan_add_tests(ArkeyanTimedWaitTest ArkeyanShaderSamplersTest)
 # Timing checks that miss their deadlines beside other tests: alone when ctest runs in parallel (tools/ci/job.sh).
 foreach(test ArkeyanAxMixTest ArkeyanPresenceTest ArkeyanRingRegistersTest ArkeyanPortalAsyncTest)
     if(TEST ${test})

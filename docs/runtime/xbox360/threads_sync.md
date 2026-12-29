@@ -106,6 +106,13 @@ later. A gap threshold cannot tell the two apart on every CPU, so the hook that 
 lives. The polling loops keep their back-off. Found with `sample` on the job's thread: 97 % in
 `KeDelayExecutionThread`'s `sleep_for`. Effect on the picture: [plume_backends.md](../gpu/plume_backends.md).
 
+**A timed wait sleeps to its deadline** (2026-12-29) [Xbox] [V]: libc++ on Windows cuts the time left of
+`condition_variable::wait_until` to whole milliseconds, and a wait of 0 ms comes back at once. `WaitForObjects` then
+looped until the deadline: the last millisecond of every timed wait was a busy loop (196 turns a millisecond in
+`ArkeyanTimedWaitTest`), and an Alchemy job worker, which waits 1 ms at a time, kept a whole core busy.
+`kernel::SleepUntil` (`kernel/timed_wait.h`) rounds up instead, on desktop Windows only (macOS and Linux wait to the
+nanosecond; UWP's 15.6 ms tick would make a 1 ms wait 15 times too long). A signal still wakes the thread at once.
+
 ## Time
 
 | Item | Behaviour |
