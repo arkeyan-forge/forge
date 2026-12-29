@@ -247,7 +247,8 @@ compiles every file once more after an update. [V] `ArkeyanBuilderGuardTest` (`T
 
 An ARM game's `arm_recomp.*.cpp` and `arm_recomp_shared.h` (the Android and 3DS games) go the same way. Five files of
 Spyro's Adventure 3DS on Windows (2026-12-29, the best of three runs each, llvm-mingw): 23.0 s of CPU without, 15.7 s with
-(32 % less), the header itself 2.8 s once (32 MB); the five objects are byte for byte the same.
+(32 % less), the header itself 2.8 s once (32 MB). The whole compile step with 3 jobs, one run each on a PC in use: 231 s
+without, 140 s with; the 137 objects are byte for byte the same.
 
 ## Compile memory
 
