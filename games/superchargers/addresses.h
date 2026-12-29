@@ -100,6 +100,53 @@
 #define GAME_HOOK_Owner_Fetch sub_82D789B0
 #define GAME_HOOK_Options_MostRecentSlot sub_8299BF10
 
+// The 100% save (games/superchargers/complete_save.cpp). Level_Complete is the script native completeLevel's body
+// (registered by sub_82E796C8): on the current zone (Zone_Enter's answer) it counts one more completion, keeps the best
+// stars and difficulty, counts a first completion, and after the last story zone marks the story completed; then it
+// moves the save's progression to the next zone. Pad_Update reads a pad, on the game's main thread every
+// frame (and on the loading thread during a load).
+#define GAME_FUNC_Level_Complete sub_82E502F0
+// Zone_SetSessionField (zone save data, field meta, value, session -1 = the current one) stores a record of the zone;
+// Zone_SetStars (zone save data, mask, session) its stars mask, one bit per land, sea and sky objective.
+#define GAME_FUNC_Zone_SetSessionField sub_82E30B30
+#define GAME_FUNC_Zone_SetStars sub_82E37018
+// Collectible_Collect (collectible system, tracker, player, notify) marks a tracker collected, as the game's own silent
+// caller sub_829D92F0 does (player 4, notify 0), between Object_Lock and Object_Unlock of the system.
+#define GAME_FUNC_Collectible_Collect sub_829CBCC0
+// Tracker_SetCollected (tracker, collected, player) only marks it, as the save's load does: toys, vehicles, magic items,
+// expansions and toy packs, whose Collect would load their assets.
+#define GAME_FUNC_Tracker_SetCollected sub_829CAA00
+#define GAME_FUNC_Object_Lock sub_824ABAC0
+#define GAME_FUNC_Object_Unlock sub_824ABAB0
+// Save_Manager -> the save manager; Save_Request asks it to save the slot in play (its vfunc 12 with 1, as sub_82B39378).
+#define GAME_FUNC_Save_Manager sub_83054240
+// Slot_State (save manager) -> the slot in play's state, saved by sub_829906F0: +20 credits_watched, +21 story_completed
+// (bytes), +28 farthest_chapter.
+#define GAME_FUNC_Slot_State sub_82990A58
+#define GAME_FUNC_Save_Request sub_82E21C90
+// QuestTrack_SetProgress (sequential quest track, quest): every quest of the track before it resolved, it the active one
+// (the track's vfunc); Quest_Resolve (quest): its step index set to resolved, each objective of its steps completed.
+#define GAME_FUNC_QuestTrack_SetProgress sub_82E7B7E8
+#define GAME_FUNC_Quest_Resolve sub_82E408C0
+// Emblem_Redeem (emblem): each next tier whose goal is met is claimed (the emblem's +20 and +24), and the Portal Master
+// rank gets their stars, as the redeem at Eon does.
+#define GAME_FUNC_Emblem_Redeem sub_8300EF08
+// GameState_GetInt (game state, key) / GameState_SetInt (game state, key, value, 1 as most callers): one of its 143
+// numbers, between Object_Lock and Object_Unlock of the game state (sub_829D2260 is the text setter Level_Complete uses).
+#define GAME_FUNC_GameState_GetInt sub_82999038
+#define GAME_FUNC_GameState_SetInt sub_829D20E8
+// PortalMaster_ChoosePerk (rank, perk): the perk taken for that rank's rank-up, as the rank-up screen's choice does (the
+// profile's choices, saved with the options).
+#define GAME_FUNC_PortalMaster_ChoosePerk sub_82E3E028
+// RaceGoal_Met (race goal, value, target): the value meets the target, by the goal's comparison (+8: higher or lower).
+#define GAME_FUNC_RaceGoal_Met sub_82D6BCE0
+// Content_Create (XamContentCreateEx's import wrapper: r5 the content data, r6 the flags) opens every save package:
+// a slot (SUPERCHARGERS_<n>) with 0x13 to read it and 0x12 (create always) to write it.
+#define GAME_HOOK_Content_Create sub_83560F90
+#define GAME_HOOK_Pad_Update sub_8267F6D8
+// The game's work when it enters a zone (engines/alchemy/zone_request.cpp): which zone, and the main thread.
+#define GAME_ZONE_ENTERED CompleteSaveZoneEntered
+
 #include <cstdint>
 #include <string_view>
 
@@ -172,6 +219,42 @@ namespace game
     // The next zone the game asks for: the object at this global's pointer holds it at +44, a string object (one word, the
     // text, interned in the engine's string pool when copied; sub_824AD560 copies one).
     constexpr uint32_t ZoneRequest = 0x83764394, ZoneRequestName = 44;
+    // The zone manager (Zone_Enter's r3): a pointer at this global.
+    constexpr uint32_t ZoneManager = 0x83772450;
+    // The zone records' field metas: the percent complete (Zone_SetSessionField).
+    constexpr uint32_t SlotCreditsWatched = 20, SlotStoryCompleted = 21;
+    constexpr uint32_t ZonePercentField = 0x8377235C, ZoneDifficultyField = 0x83772394, Nightmare = 3;
+    // A race zone's goals (CZoneInfo): single race and time trial by difficulty, boss pursuit by star; the session
+    // fields their records are in (by difficulty), and the boss pursuit's.
+    constexpr uint32_t ZoneSingleRaceGoal = 0x9C, ZoneTimeTrialGoal = 0xA0, ZoneBossPursuitGoal = 0xA4;
+    constexpr uint32_t SingleRaceFields[] = { 0x83772370, 0x83772220, 0x83772080 };
+    constexpr uint32_t TimeTrialFields[] = { 0x83772128, 0x837723D4, 0x837722F4 };
+    constexpr uint32_t BossPursuitField = 0x83772440;
+    // CActionPacksManager (at this global's pointer): +0x20 its save data, whose six cup records (land, sea, air, then
+    // mirror) are at +0xC; a record's highest difficulty completed, goal earned and first all races (+8, +0xC, +0x10).
+    constexpr uint32_t ActionPacksManager = 0x8376CD08, Hard = 2;
+    // A zone's kind (+0x60) for the quest chapters, which have one star.
+    constexpr uint32_t QuestZone = 5;
+    // The meta game (CMetaGameFramework, at this global's pointer): its game state (+0x10), its emblem manager (+0x1C; +8 the emblem list), its
+    // collectible system (+0x20; +0xC the trackers by type, 12 bytes each {count, capacity, trackers}, types 1 to 0x24;
+    // a tracker's collected byte at +0x22) and its quest system (+0x28; +8 its data, whose +8 is the quest track list,
+    // the first track the story, a track's quest list at +0x10); +0x32 set: the options are saved.
+    constexpr uint32_t MetaGame = 0x83765F10, GameState = 0x10, EmblemManager = 0x1C, CollectibleSystem = 0x20,
+                       QuestSystem = 0x28, OptionsDirty = 0x32;
+    // The tiers of an emblem that counts a game state number: their vtable; +0x18 the goal, +0x1C the number's key.
+    constexpr uint32_t GameStateTierVtable = 0x820EB940;
+    // The Portal Master (the meta game's +0x14 rank, +0x18 perk system). The rank and its stardust are game state numbers
+    // kept with the options, as the emblems' numbers are. The rank's data (+8): the last rank (+8) and the stardust each
+    // rank needs (+0x20). The perk system: the perks offered at each rank-up (+8, a list of perk handles each) and the
+    // perk taken at each (+0xC). A perk handle's perk at +0x14; a perk's unique flag (+0x20): taken once only.
+    constexpr uint32_t PortalMasterRank = 0x14, PerkSystem = 0x18, RankData = 8, LastRank = 8, StardustByRank = 0x20;
+    constexpr uint32_t RankKey = 26, StardustKey = 28;
+    constexpr uint32_t PerksOffered = 8, PerksTaken = 0xC, HandlePerk = 0x14, PerkUnique = 0x20;
+    // An int-keyed hash table (igIntIntHashTable and its kin): the values' {size in bytes, data} at +8, the keys' at
+    // +0x10; an empty slot's key.
+    constexpr uint32_t HashValues = 8, HashKeys = 0x10, HashEmpty = 0xFAFAFAFA;
+    constexpr uint32_t CollectiblesByType = 0xC, CollectibleTypes = 0x25, TrackerCollected = 0x22,
+                       TrackerAcquisition = 0x38, ByFigure = 1;
     constexpr std::string_view ZoneAfterIntro = "intro1/intro1";
     constexpr std::string_view ZonePrefix = ""; // zones are <map>/<map>
     // The owner object's pointer and the id's offset in it (Owner_Fetch above).
