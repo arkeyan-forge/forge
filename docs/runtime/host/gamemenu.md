@@ -37,7 +37,7 @@ at the top, then:
 | Achievements | its page (the value: "6 / 38") |
 | Settings | its page |
 | Performance | the debug screen's level, Off, Compact, Full: Left / Right / A step it, round the ends; `debug_screen` |
-| Report a problem | writes the file, below |
+| Report a problem | opens the Report dialog, below |
 | Quit to the launcher | asks first ("What the game has not saved is lost."); Quit ends the game as closing its window does (an `SDL_EVENT_QUIT`: the play time is written, the launcher comes back) |
 
 During a session the panel has a strip above the volume card: **Online with <pseudo>**, the peer's picture
@@ -66,11 +66,12 @@ Up and Down move (round the ends), A or Enter does the row, B or Esc closes; the
 it, a click does it. Toasts show on the left of the panel, over the game.
 
 **The pages beside the rail** (`Model::OpenPage`, `look::Page`): the rail on the left lists Toy Box, Achievements, Settings,
-Extras, Controls and Performance (the page shown is lit in the accent; Performance has a dot while the debug screen is on), the
-profile at its bottom; a click on a row opens it. **The pad** reaches it too (`Model::railFocus`): **Left** from a page's
+Extras, Controls and Performance (the page shown is lit in the accent; Performance has a dot while the debug screen is on), then
+under a line **Report a problem** (the Report dialog over the page shown, so the Toy Box opened alone reaches it; not on a host
+with no F3 menu), the profile at its bottom; a click on a row opens it. **The pad** reaches it too (`Model::railFocus`): **Left** from a page's
 leftmost element (the Toy Box's first seat, grid column, search field or empty state; Achievements' first column; Controls'
 first column; a Settings row with no value to change, the others keep Left for their value) puts the focus ring on the rail's
-row of the page shown; **Up / Down** walk the six rows, **A** opens one, **Right** or **B** give the focus back to the page,
+row of the page shown; **Up / Down** walk the seven rows, **A** opens one, **Right** or **B** give the focus back to the page,
 where it was (the Toy Box stays open); the page's own focus ring hides and the hints read Open and Back meanwhile. **B** (Esc) on a page goes back to the panel when the panel opened it, else
 closes (the Toy Box opened with F6 or View + Y closes, as before). **LB / RB** (Page Up / Page Down) go to the page before or
 after among Achievements, Settings, Extras and Controls (`look::PageStep`), except where they already mean something: the Toy Box's
@@ -205,6 +206,17 @@ rail's rows and Achievements' tabs are click targets too. Keyboard and pad work 
 The pointer is shown and free while one of them is open (`ToyboxOverlayOpen`; the game holds it only in play: `host/mouse.h`).
 
 ## Report a problem
+
+The panel's row and the rail's open a dialog (`Model::OpenReport`): "Open GitHub or join the Discord and post in #bug-reports,
+with the report or the log.", the short addresses `github.com/mflr0/Arkeyan-Launcher` and `discord.gg/ZUvxZyydnp` (to type on
+a phone), and four buttons:
+- **Save the report**: the file below.
+- **Copy game log** (`gamemenu::CopyGameLog`, `report::ClipboardLog`): the game and its version, the log's header lines, the last
+  crash's fault block (this run's, else the previous run's, at most half), then the end of `Arkeyan.log` from a line's start,
+  at most 60 KB in all (a GitHub issue holds about 65,000 characters), redacted as the report. The dialog comes back on Open
+  GitHub. The Xbox (UWP) host has no clipboard and no browser: the toast says the copy failed.
+- **Open GitHub**: the launcher's bug form (`issues/new?template=bug_report.yml`); **Join the Discord**: the server's invite.
+  Both in the browser (`SDL_OpenURL`), which opens behind a fullscreen game.
 
 One **text file**, `<game id>-report-<yyyymmdd-hhmmss>.txt` (for example `ssa-report-20261028-165644.txt`), on the **Desktop**; the
 logs folder (`<data root>/logs`) when the Desktop cannot be written. The folder is shown in the file manager (`SDL_OpenURL`)

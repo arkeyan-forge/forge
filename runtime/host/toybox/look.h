@@ -203,6 +203,8 @@ namespace toybox::look
     {
         return RailPadTop + RailTitleHeight + float(index) * (RailRowHeight + RailGap);
     }
+    // The top of the rail's Report a problem row, under a line after the pages.
+    inline float RailReportTop() { return RailRowTop(int(Page::Count)) + 12; }
 
     // The page beside the rail: its margins and the hint bar at its bottom.
     constexpr float PageLeft = RailWidth + 36, PageRight = CanvasWidth - 36, PageTop = 32;

@@ -14,3 +14,6 @@ add_executable(IMGCreationPortraitSaveTest creation_portrait_save_test.cpp ../cr
 target_include_directories(IMGCreationPortraitSaveTest PRIVATE .. ${CMAKE_SOURCE_DIR}/runtime)
 target_link_libraries(IMGCreationPortraitSaveTest PRIVATE ArkeyanArtReader)
 arkeyan_add_tests(IMGCreationPortraitSaveTest)
+add_executable(IMGCompleteSaveTest complete_save_test.cpp)
+target_include_directories(IMGCompleteSaveTest PRIVATE ..)
+arkeyan_add_tests(IMGCompleteSaveTest)

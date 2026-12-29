@@ -372,8 +372,9 @@ const char* SDL_GetError() { return ""; }
 // and the glyph test script's events go nowhere; there is no launcher on the console.
 bool SDL_PushEvent(SDL_Event*) { return false; }
 
-// The console's text is never copied anywhere.
+// The console's text is never copied anywhere, and it has no browser.
 bool SDL_SetClipboardText(const char*) { return false; }
+bool SDL_OpenURL(const char*) { return false; }
 
 // The UWP host has no keyboard hotkeys: watchers are never called.
 bool SDL_AddEventWatch(SDL_EventFilter, void*) { return true; }
