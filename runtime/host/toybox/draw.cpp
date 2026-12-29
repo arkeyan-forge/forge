@@ -3363,6 +3363,8 @@ namespace toybox
                         return pick != f.stats.villain
                                    ? villain->name + L(" · A: put it in", " · A : le mettre dans le piège")
                                    : villain->name;
+                if (f.stats.villain != 0)
+                    return L("none · A: empty the trap", "aucun · A : vider le piège");
                 return L("none: left / right to choose", "aucun : gauche / droite pour choisir");
             }
             case Row::Evolved:
@@ -4042,8 +4044,8 @@ namespace toybox
                                           : L("A: change", "A : changer"));
         }
 
-        // Edit → Hat or Villain: the choices in a grid, each with its picture and name ("No hat" first), the one worn
-        // or held ringed in gold.
+        // Edit → Hat or Villain: the choices in a grid, each with its picture and name ("No hat" or "None" first), the
+        // one worn or held ringed in gold.
         void DrawPick(Model& model)
         {
             StatsState& st = model.stats;
@@ -4083,7 +4085,10 @@ namespace toybox
                         model.Run(Command::Accept);
                     });
             }
-            Footer({ { 'A', villains ? L("Put it in the trap", "Le mettre dans le piège") : L("Wear it", "Le porter") },
+            const bool none = villains && items[size_t(st.pick)].id == 0;
+            Footer({ { 'A', none       ? L("Empty the trap", "Vider le piège")
+                            : villains ? L("Put it in the trap", "Le mettre dans le piège")
+                                       : L("Wear it", "Le porter") },
                 { 'B', L("Back", "Retour") } });
         }
 

@@ -19,15 +19,12 @@ namespace toybox
 
     uint8_t StepVillain(const std::vector<const collection::Villain*>& villains, uint8_t current, int step)
     {
-        if (villains.empty())
-            return 0;
-        int count = int(villains.size());
         auto at = std::find_if(villains.begin(), villains.end(),
             [current](const collection::Villain* villain) { return VillainId(*villain) == current; });
-        if (at == villains.end())
-            return VillainId(*villains[step < 0 ? count - 1 : 0]);
-        int index = int(at - villains.begin());
-        return VillainId(*villains[((index + step) % count + count) % count]);
+        const int count = int(villains.size()) + 1; // place 0 is none
+        const int place = at == villains.end() ? 0 : int(at - villains.begin()) + 1;
+        const int next = ((place + step) % count + count) % count;
+        return next == 0 ? 0 : VillainId(*villains[size_t(next) - 1]);
     }
 
     bool KeptEvolved(const figures::TrapStats& stats, uint8_t id)

@@ -1175,6 +1175,8 @@ namespace collection
         figures::TrapStats stats;
         if (figures::ReadTrapStats(tag, stats) == figures::AreaState::Damaged)
             return Refuse(error, "not a readable trap");
+        if (villain == 0)
+            return ResetToNew(path, error);
         if (!figures::SelectTrapVillain(stats, villain))
             return Refuse(error, "no such villain");
         stats.villains[0].questComplete = evolved;
@@ -1184,6 +1186,14 @@ namespace collection
         if (!figures::WriteTrapStats(tag, stats))
             return Refuse(error, "cannot write the trap");
         return SaveDump(path, tag) || Refuse(error, "cannot write the file");
+    }
+
+    bool HoldsHiddenVillains(const std::string& path)
+    {
+        FigureData tag;
+        figures::TrapStats stats;
+        return LoadDump(path, tag) && figures::ReadTrapStats(tag, stats) == figures::AreaState::Valid &&
+               stats.villainCount > 1;
     }
 
     bool ReplaceDump(const std::string& path, const FigureData& tag, std::string* error)

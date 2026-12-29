@@ -2833,7 +2833,7 @@ namespace toybox
         figure = index;
         figureAction = 0;
         figureMore = figureSeats = false;
-        trapPick = 0;
+        trapPick.reset();
         screen = Screen::Figure;
         m_dirty = true;
     }
@@ -2977,8 +2977,8 @@ namespace toybox
 
     uint8_t Model::TrapPick() const
     {
-        return trapPick != 0 || figure < 0 || figure >= int(figures.size()) ? trapPick
-                                                                            : uint8_t(figures[figure].stats.villain);
+        const bool shown = figure >= 0 && figure < int(figures.size());
+        return trapPick.value_or(shown ? uint8_t(figures[figure].stats.villain) : 0);
     }
 
     void Model::PickTrapVillain(uint8_t id)
@@ -2989,15 +2989,10 @@ namespace toybox
         m_dirty = true;
     }
 
-    // A puts the chosen villain in; with nothing new chosen, it shows the next one (A again puts it in).
+    // Puts the chosen villain in; none empties the trap.
     void Model::AcceptVillain()
     {
         const Figure& f = figures[figure];
-        if (TrapPick() == 0 || TrapPick() == f.stats.villain)
-        {
-            trapPick = StepVillain(TrapVillainsOf(f), TrapPick(), 1);
-            return;
-        }
         figures::TrapStats held;
         FigureData tag;
         bool evolved = LoadFigure(f.path, tag) && figures::ReadTrapStats(tag, held) == figures::AreaState::Valid &&
@@ -3008,17 +3003,31 @@ namespace toybox
     // The trap's villain written (collection::SetTrapVillain). On the emulated portal the trap is lifted and put back
     // around the write, so that the game reads the new villain (it keeps what it read when the trap arrived). A real
     // portal's trap cannot be: the player takes it off first, as Arkeyan Launcher's Edit asks.
-    void Model::PutVillain(uint8_t id, bool evolved)
+    void Model::PutVillain(uint8_t id, bool evolved, bool asked)
     {
         std::string path = figures[figure].path;
         for (const SeatState& s : seats)
         {
             if (s.physical && s.physicalKnown && s.physicalType == figures[figure].type)
             {
-                trapPick = 0;
+                trapPick.reset();
                 Toast(L("Take the trap off the portal first", "Retirez d'abord le piège du portail"), 5);
                 return;
             }
+        }
+        if (id == 0 && !asked && HoldsHiddenVillains(path))
+        {
+            Ask({ L("Empty the trap", "Vider le piège"),
+                FigureName(figures[figure]) +
+                    L(" also holds villains not shown here. They will go too.",
+                        " contient aussi des méchants non affichés ici. Ils partiront aussi."),
+                { L("Hold A to empty", "Maintenez A pour vider"), L("Cancel", "Annuler") }, 0, true,
+                [this, path](int c) {
+                    trapPick.reset();
+                    if (c == 0 && figure >= 0 && FindFigure(path) == figure)
+                        PutVillain(0, false, true);
+                } });
+            return;
         }
         std::string villainName;
         for (const collection::Villain* villain : TrapVillainsOf(figures[figure]))
@@ -3034,11 +3043,14 @@ namespace toybox
             PortalPlaceFigureAt(path, slot);
         fprintf(stderr, "[toybox] trap %s: villain %u%s%s\n", figures[figure].file.c_str(), unsigned(id),
             evolved ? " evolved" : "", done ? (slot >= 0 ? ", lifted and put back" : "") : " not written");
-        trapPick = 0;
+        trapPick.reset();
         Reload();
         figure = stats.figure = FindFigure(path);
+        if (figure < 0)
+            screen = Screen::Home; // emptied, it is an untouched starter again: the shelf does not list those
         BuildList();
         Toast(!done     ? L("Could not save: ", "Échec de l'enregistrement : ") + error
+              : id == 0 ? L("The trap is empty", "Le piège est vide")
               : evolved ? villainName + L(" is in the trap, evolved", " est dans le piège, évolué")
                         : villainName + L(" is in the trap", " est dans le piège"));
     }
@@ -3104,7 +3116,7 @@ namespace toybox
             int index = at == order.end() ? 0 : int(at - order.begin());
             index = (index + (command == Command::NextSection ? 1 : int(order.size()) - 1)) % int(order.size());
             figure = order[index];
-            trapPick = 0;
+            trapPick.reset();
             figureAction = std::min(figureAction, int(FigureActions().size()) - 1);
             break;
         }
@@ -3684,7 +3696,7 @@ namespace toybox
         if (stats.bottom >= 0 && figures[stats.bottom].toy != nullptr)
             stats.bottomTable = collection::Upgrades(
                 *figures[stats.bottom].toy, game, UpgradeLanguage(), figures[stats.bottom].variant);
-        trapPick = 0;
+        trapPick.reset();
         screen = Screen::Stats;
     }
 
@@ -4300,14 +4312,18 @@ namespace toybox
         if (stats.picking == StatsState::Picking::Hat)
             for (uint16_t hat : Hats())
                 items.push_back({ hat, HatName(hat), collection::HatIconPath(hat) });
-        else
-            for (const collection::Villain* villain : TrapVillainsOf(figures[stats.figure]))
+        else if (const std::vector<const collection::Villain*> villains = TrapVillainsOf(figures[stats.figure]);
+            !villains.empty())
+        {
+            items.push_back({ 0, L("None", "Aucun"), {} });
+            for (const collection::Villain* villain : villains)
                 items.push_back({ VillainId(*villain), villain->name, VillainPicture(*villain) });
+        }
         return items;
     }
 
-    // Giants and later: the game's hats; a trap: its element's villains. Spyro's Adventure's hats have no names: its row
-    // only steps.
+    // Giants and later: the game's hats; a trap: none, then its element's villains. Spyro's Adventure's hats have no
+    // names: its row only steps.
     void Model::OpenPick(StatsState::Picking picking)
     {
         stats.picking = picking;

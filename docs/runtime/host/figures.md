@@ -450,7 +450,8 @@ make every trap type and every villain (each in a trap of its element) this way 
 [V] `SelectTrapVillain(stats, id)` makes a villain the selected one as the game does (its record to slot 0, the displaced one
 to the slot it left, the other records kept; an unknown villain takes a free slot, or replaces slot 0 when all six are used).
 `FigureStats::villainEvolved` is the read-only view of slot 0's flag. A catalogue villain's ID minus `VillainResourceBase`
-(1000) is its storage ID. `collection::SetTrapVillain(path, id, evolved)` edits a dump (refused while the dump is in use).
+(1000) is its storage ID. `collection::SetTrapVillain(path, id, evolved)` edits a dump (refused while the dump is in use);
+id 0 empties the trap: its data blocks zeroed, as on a new one.
 
 ### Acceptance in the game (2026-10-31) [V]
 

@@ -628,6 +628,20 @@ namespace
               !figure.stats.villainEvolved);
         CHECK(SetTrapVillain(trap, 9, false) && Read(trap, figure) && figure.stats.villain == 9);
         CHECK(!SetTrapVillain(trap, 99, false, &error) && error == "no such villain");
+        // 0 empties it: every villain, the hidden ones too, behind a backup; the toy stays and takes a villain again.
+        CHECK(HoldsHiddenVillains(trap));
+        const uint16_t trapType = figure.type, trapShape = figure.variant;
+        CHECK(SetTrapVillain(trap, 0, false) && Read(trap, figure) && figure.state == figures::AreaState::Blank &&
+              figure.stats.villain == 0 && figure.type == trapType && figure.variant == trapShape &&
+              !HoldsHiddenVillains(trap));
+        CHECK(!Backups(trap).empty() && Restore(trap, Backups(trap).front()) && Read(trap, figure) &&
+              figure.stats.villain == 9 && HoldsHiddenVillains(trap));
+        CHECK(SetTrapVillain(trap, 0, false) && SetTrapVillain(trap, 12, false) && Read(trap, figure) &&
+              figure.stats.villain == 12 && !figure.stats.villainEvolved && !HoldsHiddenVillains(trap));
+        figures::FigureStats kept;
+        CHECK(Read(master, figure) && (kept = figure.stats, !SetTrapVillain(master, 0, false, &error)) &&
+              error == "not a readable trap" && Read(master, figure) && figure.level == 20 &&
+              figure.stats.gold == kept.gold && !HoldsHiddenVillains(master));
         CHECK(!SetTrapVillain(master, 9, false, &error) && Read(master, figure) && figure.stats.villain == 0);
         const std::string busy = R"({"game": "launcher", "pid": )" + LivePid + R"(, "since": "2026-10-24T10:00:00Z"})";
         SDL_SaveFile((trap + ".lock").c_str(), busy.data(), busy.size());

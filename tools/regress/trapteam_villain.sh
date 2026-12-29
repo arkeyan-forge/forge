@@ -1,9 +1,10 @@
 #!/bin/bash
 # Trap Team: a trap's villain chosen in the in-game Toy Box ([TrapTeam]; docs/runtime/host/toybox_ux.md, "A trap's
 # villain"). Gusto and a Water Trap holding the Gulper on the emulated portal; in the tutorial LT plays the Gulper and
-# gives Gusto back, then the Toy Box opens the trap's page, its Villain row goes to Chill Bill (Right three times), A puts
-# it in (the Toy Box lifts the trap and puts it back), and LT plays Chill Bill: his \character\1019_*.arc opens. The
+# gives Gusto back, then the Toy Box opens the trap's Edit, its Villain row goes to Chill Bill (Right three times), A twice
+# puts it in (the Toy Box lifts the trap and puts it back), and LT plays Chill Bill: his \character\1019_*.arc opens. The
 # villain's gauge refills after the Gulper: LT at +60 does nothing yet, +80 plays Chill Bill (6_lt_80.png), +100 Gusto.
+# Then None: the trap also holds the Gulper, so A is held on the question, and LT plays no villain any more.
 #
 #   TRAPTEAM_ISO=<Trap Team .iso> tools/regress/trapteam_villain.sh [<run name>] [en|fr]     (about 3 min; build-trapteam/)
 #
@@ -31,18 +32,20 @@ if [ "${1:-}" = "--drive" ]; then
 +35 PageDown
 +35.5 PageDown
 +37 F2
-+39 Down
-+39.5 Down
-+40.5 shot=2_sheet_before
-+41.5 Right
-+42 Right
-+42.5 Right
-+44 shot=3_sheet_chosen
-+45 Return
-+47 shot=4_sheet_after
-+48 Escape
-+48.5 Escape
++40 Down
++41 Return
++42 Down
++43 shot=2_edit_before
++44 Right
++44.5 Right
++45 Right
++46 shot=3_edit_chosen
++47 Return
++48 Return
++49 shot=4_edit_after
 +50 Escape
++51 Escape
++52 Escape
 +60 hold=1*0.5
 +66 shot=5_lt_60
 +80 hold=1*0.5
@@ -51,7 +54,39 @@ if [ "${1:-}" = "--drive" ]; then
 +106 shot=7_lt_100
 +120 hold=1*0.5
 +126 shot=8_lt_120
-+130 shot=end
++133 F6
++135 PageDown
++135.5 PageDown
++137 F2
++140 Down
++141 Return
++142 Down
++143 Return
++144 Left
++144.5 Left
++145 Left
++145.5 Left
++146 shot=9_none_chosen
++147 Return
++148 shot=10_none_asked
+EOF
+    # The hold is timed by the clock, and the open Toy Box presents frames faster than the script's 30 a second.
+    while kill -0 "$pid" 2> /dev/null && ! grep -aqF 'script: shot=10_none_asked' "$R/game.log" 2> /dev/null; do
+        sleep 1
+    done
+    echo "down=Return" >> "$R/toybox.txt"
+    sleep 2
+    cat >> "$R/toybox.txt" << 'EOF'
+up=Return
++1 shot=11_none_after
++2 Escape
++3 Escape
++4 Escape
++14 hold=1*0.5
++20 shot=12_none_lt
++34 hold=1*0.5
++40 shot=13_none_lt
++44 shot=end
 EOF
     while kill -0 "$pid" 2> /dev/null && ! grep -aqF 'script: shot=end' "$R/game.log" 2> /dev/null; do sleep 2; done
     sleep 2
@@ -110,9 +145,13 @@ check "the Toy Box put Chill Bill in, the trap lifted and put back" \
 # The portal's own traffic: block 1 of the trap (toy type 211, D3 00) read again after it was put back.
 after "the game read the trap again" "[toybox] trap water-gulper-normal.sky: villain 19" "<- Q 51 11 01 D3 00"
 after "the game opened Chill Bill" "[toybox] trap water-gulper-normal.sky: villain 19" '\character\1019_'
-case $("$make" "$trap_dump" 2> /dev/null | grep -aF "$trap_dump: ") in
-    *"selected 19, evolved 0"*) echo "ok:   the trap holds Chill Bill" ;;
-    *) echo "FAIL: the trap: $("$make" "$trap_dump" 2> /dev/null | grep -aF "$trap_dump: ")"; fails=$((fails + 1)) ;;
+check "None emptied the trap, lifted and put back" "[toybox] trap water-gulper-normal.sky: villain 0, lifted and put back"
+if sed -n '/trap water-gulper-normal.sky: villain 0/,$p' "$log" | grep -aqE '\\character\\10[0-4][0-9]_'; then
+    echo "FAIL: LT played a villain of the emptied trap"; fails=$((fails + 1))
+else echo "ok:   LT plays no villain"; fi
+case $("$make" "$trap_dump" 2> /dev/null | grep -a ": trap 211:") in
+    *"count 0, selected 0,"*) echo "ok:   the trap is empty" ;;
+    *) echo "FAIL: the trap: $("$make" "$trap_dump" 2> /dev/null | grep -a ": trap 211:")"; fails=$((fails + 1)) ;;
 esac
 [ "$fails" = 0 ] && echo "Trap Team villain check: PASS" || echo "Trap Team villain check: $fails FAILED (logs in $R)"
 [ "$fails" = 0 ]
