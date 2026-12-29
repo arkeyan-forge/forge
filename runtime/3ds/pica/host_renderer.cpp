@@ -136,8 +136,10 @@ namespace ctr::pica
             for (const uint16_t corner : triangles)
             {
                 const Vertex& vertex = vertices[corner];
-                if (vertex.colour[0] > 0 || vertex.colour[1] > 0 || vertex.colour[2] > 0 || vertex.colour[3] < 1 ||
-                    vertex.position[3] <= 0)
+                // What rounds to black and opaque: the games' fades stop just short of them.
+                constexpr float Step = 0.5f / 255;
+                if (std::max({ vertex.colour[0], vertex.colour[1], vertex.colour[2] }) > Step ||
+                    vertex.colour[3] < 1 - Step || vertex.position[3] <= 0)
                     return false;
                 for (unsigned axis = 0; axis < 2; ++axis)
                 {
