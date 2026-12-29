@@ -20,7 +20,11 @@ namespace toybox::pad
     };
     inline constexpr const char* Lines[Count] = { "pad_wheel", "pad_toybox", "pad_menu", "pad_toybox_add",
         "pad_toybox_clear", "pad_toybox_takeoff" };
-    // first < 0: not bound ("none"), only for a two-button action.
+    // The buttons a shortcut can use: g_padButtons, then "home", which no game reads and no remap moves.
+    inline constexpr int HomeButton = PadButtonCount, ButtonCount = PadButtonCount + 1;
+    int ButtonIndex(std::string_view name); // -1 when it is none
+    bool Held(const GamepadState& physical, int button);
+    // second < 0: `first` alone. first < 0: not bound ("none"), never for the wheel.
     struct Binding
     {
         int first = 9, second = -1;
@@ -51,8 +55,8 @@ namespace toybox::pad
     };
     struct State
     {
-        uint16_t previous = 0, used = 0;
-        std::array<uint64_t, PadButtonCount> down{}, tapUntil{};
+        uint32_t previous = 0, used = 0;
+        std::array<uint64_t, ButtonCount> down{}, tapUntil{};
         Events Step(const Bindings& bindings, const GamepadState& physical, const PadMap& map, uint64_t now,
             Context context = Context::Playing);
     };

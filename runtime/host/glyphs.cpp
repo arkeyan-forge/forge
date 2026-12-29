@@ -443,7 +443,7 @@ namespace glyphs
         {
             const std::string& action = steps[next++].action;
             fprintf(stderr, "[glyphs] script: %s\n", action.c_str());
-            // btn:<name> / btnup:<name>: hold / release a button of the virtual pad (a b x y lb rb lt rt start back ls rs dpad_*),
+            // btn:<name> / btnup:<name>: hold / release a button of the virtual pad (a b x y lb rb lt rt start back ls rs dpad_* home),
             // for the pad remapping test (docs/runtime/xbox360/input.md). vibrate / vibrate0: the title asks Player 1's pad to rumble.
             if (action == "vibrate" || action == "vibrate0")
             {
@@ -469,6 +469,7 @@ namespace glyphs
                     { "dpad_down", SDL_GAMEPAD_BUTTON_DPAD_DOWN },
                     { "dpad_left", SDL_GAMEPAD_BUTTON_DPAD_LEFT },
                     { "dpad_right", SDL_GAMEPAD_BUTTON_DPAD_RIGHT },
+                    { "home", SDL_GAMEPAD_BUTTON_GUIDE },
                 };
                 if (virtualPad != nullptr)
                 {

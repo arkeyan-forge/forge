@@ -1,6 +1,7 @@
 // Physical shortcuts, deterministic nanosecond timing, and the game-side buttons they reserve.
 #include "host/toybox/pad_bindings.h"
 #include <cstdio>
+#include <utility>
 
 namespace
 {
@@ -18,8 +19,10 @@ namespace
     GamepadState Press(const char* name)
     {
         GamepadState out;
-        int button = PadButtonIndex(name);
-        if (button == 6)
+        const int button = toybox::pad::ButtonIndex(name);
+        if (button == toybox::pad::HomeButton)
+            out.buttons = Button::Home;
+        else if (button == 6)
             out.leftTrigger = 255;
         else if (button == 7)
             out.rightTrigger = 255;
@@ -41,7 +44,7 @@ int main()
     }
     for (const char* invalid : { "", "none", "RB", "rb+a", "unknown" })
         CHECK(Parse(Wheel, invalid) == Bindings{}.buttons[Wheel]);
-    for (const char* invalid : { "", "rb", "rb+rb", "+a", "rb+", "rb+a+x", "rb+none" })
+    for (const char* invalid : { "", "RB", "rb+rb", "+a", "rb+", "rb+a+x", "rb+none" })
         CHECK(Parse(Toybox, invalid) == Bindings{}.buttons[Toybox]);
     CHECK(Line("pad_wheel") == Wheel && Line("pad_menu") == Menu && Line("pad_back") == -1);
     Bindings bindings;
@@ -160,7 +163,7 @@ int main()
         Bindings{}.buttons[ToyboxAdd] == (Binding{ -1, -1 }) && Bindings{}.buttons[ToyboxClear] == (Binding{ -1, -1 }));
     CHECK(Parse(ToyboxClear, "back+b") == (Binding{ 9, 1 }));
     CHECK(Parse(ToyboxClear, "none") == (Binding{ -1, -1 }) && Parse(Menu, "none") == (Binding{ -1, -1 }));
-    CHECK(Parse(ToyboxAdd, "rb") == Bindings{}.buttons[ToyboxAdd]);
+    CHECK(Parse(ToyboxAdd, "rb") == (Binding{ 5, -1 }));
     CHECK(Format(Binding{ -1, -1 }) == "none");
     CHECK(Line("pad_toybox_add") == ToyboxAdd && Line("pad_toybox_clear") == ToyboxClear);
     state = {};
@@ -214,6 +217,91 @@ int main()
     bindings.buttons[Menu] = Parse(Menu, "none");
     state = {};
     CHECK(state.Step(bindings, Press("back"), map, 0).hide.buttons == 0);
+    // One button alone, and Home, which only a shortcut can use.
+    CHECK(Parse(Toybox, "y") == (Binding{ 3, -1 }) && Format(Binding{ 3, -1 }) == "y");
+    CHECK(Parse(Wheel, "home") == (Binding{ HomeButton, -1 }) && Parse(Menu, "home") == (Binding{ HomeButton, -1 }));
+    CHECK(Parse(Toybox, "home+y") == (Binding{ HomeButton, 3 }) && Parse(Toybox, "back+home").second == HomeButton);
+    CHECK(Format(Binding{ HomeButton, 3 }) == "home+y" && PadButtonIndex("home") == -1);
+    map = {};
+    bindings = {};
+    bindings.buttons[Toybox] = Parse(Toybox, "y");
+    state = {};
+    event = state.Step(bindings, Press("y"), map, 0);
+    CHECK(event.toybox && event.hide.buttons == Button::Y);
+    event = state.Step(bindings, Press("y"), map, 1);
+    CHECK(!event.toybox && event.hide.buttons == Button::Y);
+    CHECK(state.Step(bindings, {}, map, 2).tap.buttons == 0);
+    // The game's other buttons are left alone, and a combination ending with the same button wins.
+    CHECK(state.Step(bindings, Press("a"), map, 3).hide.buttons == 0);
+    bindings.buttons[ToyboxClear] = Parse(ToyboxClear, "back+y");
+    state = {};
+    state.Step(bindings, Press("back"), map, 0);
+    chord = Press("back");
+    chord.buttons |= Button::Y;
+    event = state.Step(bindings, chord, map, 1);
+    CHECK(event.clear && !event.toybox);
+    // Inside the Toy Box its own buttons keep their job, at their remap target; any other one closes it.
+    const std::pair<const char*, bool> closing[] = { { "a", false }, { "b", false }, { "x", false }, { "y", false },
+        { "start", false }, { "lb", false }, { "rb", false }, { "dpad_up", false }, { "back", true }, { "ls", true },
+        { "rs", true }, { "lt", true }, { "rt", true }, { "home", true } };
+    for (const auto& [name, closes] : closing)
+    {
+        bindings = {};
+        bindings.buttons[Toybox] = Parse(Toybox, name);
+        state = {};
+        CHECK(state.Step(bindings, Press(name), map, 0, Context::Overlay).toybox == closes);
+        CHECK(!state.Step(bindings, Press(name), map, 1).toybox); // still held once it is closed
+    }
+    map.target[11] = 0;
+    bindings.buttons[Toybox] = Parse(Toybox, "rs");
+    state = {};
+    CHECK(!state.Step(bindings, Press("rs"), map, 0, Context::Overlay).toybox);
+    map = {};
+    // Add, Clear and Take off alone act on the game's portal: only while it plays.
+    bindings = {};
+    bindings.buttons[ToyboxClear] = Parse(ToyboxClear, "home");
+    state = {};
+    CHECK(!state.Step(bindings, Press("home"), map, 0, Context::Overlay).clear);
+    state = {};
+    event = state.Step(bindings, Press("home"), map, 0);
+    CHECK(event.clear && event.hide.buttons == Button::Home);
+    // View alone beside the wheel and the combinations it starts: on release, when nothing else used it.
+    bindings = {};
+    bindings.buttons[Toybox] = Parse(Toybox, "back");
+    state = {};
+    CHECK(!state.Step(bindings, Press("back"), map, 0).toybox);
+    event = state.Step(bindings, {}, map, 1);
+    CHECK(event.toybox && event.tap.buttons == 0 && !event.wheel);
+    CHECK(!state.Step(bindings, {}, map, 2).toybox);
+    state = {};
+    state.Step(bindings, Press("back"), map, 0);
+    CHECK(state.Step(bindings, Press("back"), map, HoldForWheel).wheel);
+    CHECK(!state.Step(bindings, {}, map, HoldForWheel + 1, Context::Wheel).toybox);
+    state = {};
+    state.Step(bindings, Press("back"), map, 0);
+    chord = Press("back");
+    chord.buttons |= Button::Start;
+    CHECK(state.Step(bindings, chord, map, 1).menu);
+    CHECK(!state.Step(bindings, {}, map, 2).toybox);
+    // Home as a first and as a second button, and as the wheel's.
+    bindings = {};
+    bindings.buttons[Wheel] = Parse(Wheel, "home");
+    bindings.buttons[Toybox] = Parse(Toybox, "home+y");
+    bindings.buttons[Menu] = Parse(Menu, "lb+home");
+    state = {};
+    CHECK(!state.Step(bindings, Press("home"), map, 0).wheel);
+    chord = Press("home");
+    chord.buttons |= Button::Y;
+    CHECK(state.Step(bindings, chord, map, 1).toybox);
+    state = {};
+    state.Step(bindings, Press("home"), map, 0);
+    CHECK(state.Step(bindings, Press("home"), map, HoldForWheel).wheel);
+    CHECK(state.Step(bindings, {}, map, HoldForWheel + 1, Context::Wheel).confirm);
+    state = {};
+    state.Step(bindings, Press("lb"), map, 0);
+    chord = Press("lb");
+    chord.buttons |= Button::Home;
+    CHECK(state.Step(bindings, chord, map, 1).menu);
     fprintf(stderr, "%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

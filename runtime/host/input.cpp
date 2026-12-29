@@ -97,8 +97,10 @@ namespace
     }
 }
 
-void SetHostGamepad(const GamepadState& state, int user, bool connected)
+void SetHostGamepad(const GamepadState& pad, int user, bool connected)
 {
+    GamepadState state = pad;
+    state.buttons &= uint16_t(~Button::Home);
     std::lock_guard lock(g_mutex);
     User& u = g_users[user];
     u.connected = user == 0 || connected;

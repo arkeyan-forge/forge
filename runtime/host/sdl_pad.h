@@ -52,6 +52,7 @@ namespace sdlpad
         { SDL_GAMEPAD_BUTTON_DPAD_DOWN, Button::DpadDown },
         { SDL_GAMEPAD_BUTTON_DPAD_LEFT, Button::DpadLeft },
         { SDL_GAMEPAD_BUTTON_DPAD_RIGHT, Button::DpadRight },
+        { SDL_GAMEPAD_BUTTON_GUIDE, Button::Home },
     };
 
     inline int16_t FlipY(int value) { return int16_t(std::clamp(-value, -32767, 32767)); }

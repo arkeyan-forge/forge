@@ -3146,7 +3146,7 @@ namespace toybox
                                                              WithoutHalf(collection::CardName(card))
                                                        : L("On its own", "Seule");
                         if (choice.refusal.empty() && side == 0)
-                            note = model.LevelLine(half) + " · " + note;
+                            note.insert(0, model.LevelLine(half) + " · ");
                     }
                     const float textX = a.x + 50, room = b.x - 10 - textX;
                     Text(g_black, 14, ImVec2(textX, middle - 17), grey ? Look::TextDimmer : Look::Text,
@@ -3389,7 +3389,7 @@ namespace toybox
             }
             case Row::ModFitted:
             {
-                const size_t mod = size_t(item.index * 4 + figures::VehicleModFitted(s, item.index));
+                const size_t mod = size_t(item.index) * 4 + size_t(figures::VehicleModFitted(s, item.index));
                 return mod < model.stats.table.mods.size() ? model.stats.table.mods[mod].name : std::string();
             }
             case Row::Upgrade:
@@ -4736,6 +4736,9 @@ namespace toybox
                 TextMiddle(g_bold, Type::Small, PageLeft, FooterTop() + FooterHeight / 2, Look::TextSoft,
                     model.waiting == Model::Waiting::Key
                         ? L("Press the new key (Escape cancels)", "Appuyez sur la nouvelle touche (Échap pour annuler)")
+                    : model.WaitsForSecondButton()
+                        ? L("Press a second button, or the same one to use it alone (Escape cancels)",
+                              "Appuyez sur un second bouton, ou sur le même pour l'utiliser seul (Échap pour annuler)")
                     : model.waiting == Model::Waiting::PadButton
                         ? L("Press the new button on the pad (Escape cancels)",
                               "Appuyez sur le nouveau bouton de la manette (Échap pour annuler)")
@@ -4743,8 +4746,14 @@ namespace toybox
                               "Cliquez avec un bouton de la souris ou tournez la molette (Échap pour annuler)"));
             }
             else
-                PageFooter({ { 'A', L("Change", "Changer") }, { 'L', L("Pages", "Pages") },
-                    { 'B', model.fromMenu ? L("Back", "Retour") : L("Close", "Fermer") } });
+            {
+                std::vector<HintItem> hints = { { 'A', L("Change", "Changer") } };
+                if (model.CanRemoveShortcut())
+                    hints.push_back({ 'X', L("Remove", "Retirer") });
+                hints.push_back({ 'L', L("Pages", "Pages") });
+                hints.push_back({ 'B', model.fromMenu ? L("Back", "Retour") : L("Close", "Fermer") });
+                PageFooter(hints);
+            }
         }
 
         // The panel over the running game (look::Main): the game's name and the profile, the volume, the rows, the hints.

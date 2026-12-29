@@ -213,8 +213,11 @@ int commands::PadConflict(const LauncherConfig& config, std::string_view game, s
     const auto binding = Read(config, game).toyboxPad.buttons[size_t(action)];
     for (int button : { binding.first, binding.second })
     {
-        if (button < 0 || (button == binding.first && button == 9))
-            continue; // View is the default wheel/first button, never a warning.
+        // No game reads Home. View is the default wheel/first button, never a warning; alone on another shortcut it is
+        // the game's button taken away.
+        const bool prefix = button == binding.first && (binding.second >= 0 || action == toybox::pad::Wheel);
+        if (button < 0 || button == toybox::pad::HomeButton || (prefix && button == 9))
+            continue;
         if (binding.first == 9 && button == binding.second &&
             ((action == toybox::pad::Toybox && button == 3) || (action == toybox::pad::Menu && button == 8)))
             continue;

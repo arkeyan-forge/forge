@@ -35,7 +35,7 @@ int main()
     setenv("ARKEYAN_PRESS_FILE", pressFile.string().c_str(), 1); // NOLINT(concurrency-mt-unsafe): one thread yet
 #endif
     GamepadState held;
-    held.buttons = Button::DpadUp;
+    held.buttons = Button::DpadUp | Button::Home; // Home is the shortcuts' only: no title gets it
     SetHostGamepad(held);
     uint32_t before = 0, packet = 0;
     EXPECT(GetGamepad(before).buttons == Button::DpadUp);

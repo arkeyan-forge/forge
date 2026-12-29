@@ -117,7 +117,7 @@ int main(int argc, char** argv)
         CHECK(commands::Read(config, "other").toyboxPad == read.toyboxPad);
         commands::Reset(config, "game", Rows);
         CHECK(commands::Read(config, "game").toyboxPad == read.toyboxPad);
-        config["input"] = { { "pad_wheel", "none" }, { "pad_toybox", "lb" }, { "pad_menu", "a+a" } };
+        config["input"] = { { "pad_wheel", "none" }, { "pad_toybox", "lb+" }, { "pad_menu", "a+a" } };
         CHECK(commands::Read(config, "game").toyboxPad == Bindings{});
         CHECK(SameAsParse(config));
         // Add and Clear: read, published, unbound again with "none"; a conflict is flagged like the others.
@@ -155,6 +155,15 @@ int main(int argc, char** argv)
         config["input"]["pad_menu"] = "rt+back";
         CHECK(commands::PadConflict(config, "game", rows, Menu) == 0); // View as a second is not exempt
         config[section].erase("pad_rt");
+        // Alone, a button is taken from the game; no game reads Home.
+        config["input"]["pad_toybox"] = "back";
+        CHECK(commands::PadConflict(config, "game", rows, Toybox) == 0);
+        config["input"]["pad_toybox"] = "y";
+        CHECK(commands::PadConflict(config, "game", rows, Toybox) == 1);
+        config["input"]["pad_toybox"] = "home";
+        CHECK(commands::PadConflict(config, "game", rows, Toybox) == -1);
+        config["input"]["pad_toybox"] = "home+a";
+        CHECK(commands::PadConflict(config, "game", rows, Toybox) == 3);
         config["input"]["pad_wheel"] = "rt";
         config[section]["pad_rt"] = "a";
         CHECK(commands::PadConflict(config, "game", rows, Wheel) == 3); // physical button's game job
