@@ -907,9 +907,13 @@ namespace collection
         // from the first of those games that has one.
         std::string TypedPortrait(uint16_t type)
         {
+            Game game;
             for (const std::string& id : Catalogue::Get().TypedPortraitGames())
-                if (std::string path = FirstCached(Game{ .id = id }, { std::to_string(type) }); !path.empty())
+            {
+                game.id = id;
+                if (std::string path = FirstCached(game, { std::to_string(type) }); !path.empty())
                     return path;
+            }
             return {};
         }
 
