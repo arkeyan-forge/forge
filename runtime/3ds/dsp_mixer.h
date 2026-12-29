@@ -16,6 +16,7 @@ namespace ctr::dsp
     {
         DirtyFormat = 1u << 0,
         DirtyCoefficients = 1u << 2,
+        DirtyRestart = 1u << 4, // a new sound: the buffers the last one left queued are dropped
         DirtyEnable = 1u << 16,
         DirtyInterpolation = 1u << 17,
         DirtyRate = 1u << 18,
@@ -27,6 +28,8 @@ namespace ctr::dsp
         DirtyReset = 1u << 29,
         DirtyEmbedded = 1u << 30,
     };
+
+    constexpr uint32_t DirtyMaster = 1u << 16; // of the DSP configuration's flags: its master volume
 
     class Mixer
     {
@@ -74,6 +77,7 @@ namespace ctr::dsp
         Memory m_memory;
         std::array<Source, 24> m_sources{};
         float m_master = 1;
+        uint16_t m_published = 0; // the frame counter of the configurations read last
 
         Buffer ReadBuffer(const uint8_t* p, bool embedded, uint16_t format);
         void Configure(Source& source, uint8_t* config, const uint8_t* coefficients);

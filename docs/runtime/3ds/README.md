@@ -13,7 +13,7 @@ with its services. Spyro's Adventure comes first. This area grows one piece per 
 | The host's kernel: memory, handles, threads on two cores | done: [kernel.md](kernel.md) |
 | The host's services, the window, input | Spyro's Adventure into its first level, Giants, Swap Force and Trap Team into play; SuperChargers Racing into its first race: [services.md](services.md) |
 | The CPU renderer: PICA200 commands, shaders, textures and framebuffer transfers | done: [pica.md](pica.md) |
-| Sound: the DSP's sources mixed on the CPU, played through SDL | the movie sound; FMOD's music silent so far: [sound.md](sound.md) |
+| Sound: the DSP's sources mixed on the CPU, played through SDL | movies, music, voices and effects: [sound.md](sound.md) |
 | The portal on `ir:USER` | the emulated portal summons figures in the four Alchemy games and a driver in SuperChargers Racing: [portal.md](portal.md) |
 | Movies | Racing's, through `y2r:u`: [services.md](services.md) |
 | Player kit, five game recipes and installation from decrypted dumps | done: [3DS games](../../tools/arkeyan-builder.md#3ds-games) |
