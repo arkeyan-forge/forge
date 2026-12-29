@@ -26,7 +26,7 @@ namespace wiiu::fs
     };
 
     constexpr const char* SaveRoot = "/vol/save/";
-    constexpr uint32_t SaveQuota = 0x400000; // meta.xml's common_save_size and account_save_size
+    constexpr uint32_t SaveQuota = 0x2500000; // the largest account_save_size of the games' meta.xml, Imaginators'
 
     struct Stat
     {
@@ -50,6 +50,7 @@ namespace wiiu::fs
     int32_t Tell(uint32_t handle, uint32_t& position);
     int32_t AtEnd(uint32_t handle); // End, else Ok
     int32_t Truncate(uint32_t handle); // at the cursor
+    int32_t Append(uint32_t handle, uint32_t bytes); // zeros at the end; the cursor stays
     int32_t StatOpen(uint32_t handle, Stat& stat);
 
     int32_t GetStat(std::string_view path, Stat& stat);

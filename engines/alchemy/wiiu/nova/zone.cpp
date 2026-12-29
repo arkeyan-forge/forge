@@ -5,6 +5,7 @@
 #include "game.h"
 #include "gpu/draw.h"
 #include "host/env.h"
+#include "nova_game.h"
 #include "wiiu/guest.h"
 #include <cstdio>
 #include <cstring>
@@ -12,7 +13,6 @@
 namespace
 {
     constexpr uint32_t ZoneInfoName = 8; // CZoneInfo::_zoneName
-    constexpr std::string_view FirstZone = "intro1/intro1";
 
     // The zone asked for by the test aid, in guest memory; 0 without it.
     uint32_t WantedZone()
@@ -21,7 +21,7 @@ namespace
             const char* value = arkeyanenv::Get("ARKEYAN_LEVEL");
             if (value == nullptr || *value == '\0')
                 return 0;
-            const auto name = alchemy::LevelZone(value, "");
+            const auto name = alchemy::LevelZone(value, nova::ZonePrefix);
             if (!name)
             {
                 fprintf(stderr, "[level] ARKEYAN_LEVEL=%s is not a zone's name\n", value);
@@ -43,7 +43,7 @@ WIIU_HOOK(fadeAndLoadZone__7CClientFPC9CZoneInfoQ2_7CClient13ELoadZoneMode)
     const char* from = arkeyanenv::Get("ARKEYAN_LEVEL_FROM");
     const std::string_view asked =
         info != 0 ? alchemy::Text(g_memory.Read<uint32_t>(info + ZoneInfoName)) : std::string_view();
-    if (wanted != 0 && asked == (from != nullptr && *from != '\0' ? std::string_view(from) : FirstZone))
+    if (wanted != 0 && asked == (from != nullptr && *from != '\0' ? std::string_view(from) : nova::FirstZone))
     {
         const uint32_t find = wiiu::SymbolAddress("findZoneInfoByName__15CZoneInfoSystemCFPCc");
         const uint32_t zones = alchemy::Global("_Instance__15CZoneInfoSystem");
@@ -60,7 +60,10 @@ WIIU_HOOK(fadeAndLoadZone__7CClientFPC9CZoneInfoQ2_7CClient13ELoadZoneMode)
 WIIU_ORIGINAL(LoadMap__4CMapFPCc);
 WIIU_HOOK(LoadMap__4CMapFPCc)
 {
-    game::LevelStarted(alchemy::GuestString(ctx.r4.u32));
+    const std::string_view zone = alchemy::GuestString(ctx.r4.u32);
+    game::LevelStarted(zone);
+    if (nova::ZoneEntered != nullptr)
+        nova::ZoneEntered(ctx, base, zone);
     gpu::WaitForPipelineList("zone");
     WIIU_CALL_ORIGINAL(LoadMap__4CMapFPCc);
 }

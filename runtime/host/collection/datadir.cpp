@@ -111,6 +111,8 @@ namespace datadir
             return "SuperChargersWiiU";
         if (id == "ssa_wiiu")
             return "SSAWiiU";
+        if (id == "imaginators_wiiu")
+            return "ImaginatorsWiiU";
         if (id == "lostislands")
             return "LostIslands";
         if (id == "cloudpatrol")

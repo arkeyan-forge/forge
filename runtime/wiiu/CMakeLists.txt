@@ -1,6 +1,6 @@
 # The Wii U host (docs/runtime/wiiu/): one library a folder, each with its own list of sources and tests.
 set(ARKEYAN_WIIU_PPC_DIR "" CACHE PATH "XenonRecomp output of a Wii U game (private/<game>/ppc): builds ArkeyanWiiuRuntime")
-set(ARKEYAN_WIIU_GAME superchargers_wiiu CACHE STRING "Which one, its folder in games/: superchargers_wiiu or ssa_wiiu")
+set(ARKEYAN_WIIU_GAME superchargers_wiiu CACHE STRING "Which one, its folder in games/: imaginators_wiiu, ssa_wiiu or superchargers_wiiu")
 
 add_library(ArkeyanWiiuGuest INTERFACE)
 target_include_directories(ArkeyanWiiuGuest INTERFACE ${CMAKE_SOURCE_DIR}/runtime)
@@ -43,11 +43,16 @@ if(ARKEYAN_WIIU_PPC_DIR)
 
     file(GLOB ARKEYAN_WIIU_GAME_SOURCES CONFIGURE_DEPENDS ${ARKEYAN_WIIU_GAME_DIR}/*.cpp
         ${CMAKE_SOURCE_DIR}/engines/alchemy/wiiu/*.cpp)
+    # SuperChargers' engine, which Imaginators kept.
+    if(EXISTS ${ARKEYAN_WIIU_GAME_DIR}/nova_game.h)
+        file(GLOB nova_sources CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/engines/alchemy/wiiu/nova/*.cpp)
+        list(APPEND ARKEYAN_WIIU_GAME_SOURCES ${nova_sources})
+    endif()
     list(FILTER ARKEYAN_WIIU_GAME_SOURCES EXCLUDE REGEX "_test\\.cpp$")
     add_executable(ArkeyanWiiuRuntime main.cpp loader/glue.cpp ${ARKEYAN_WIIU_GAME_SOURCES}
         ${CMAKE_SOURCE_DIR}/runtime/memory.cpp ${CMAKE_SOURCE_DIR}/runtime/write_watch.cpp
         ${CMAKE_SOURCE_DIR}/runtime/host/display.cpp ${CMAKE_SOURCE_DIR}/runtime/host/log.cpp
-        ${CMAKE_SOURCE_DIR}/runtime/host/collection/achievements.cpp
+        ${CMAKE_SOURCE_DIR}/runtime/host/collection/achievements.cpp ${CMAKE_SOURCE_DIR}/runtime/host/collection/chests.cpp
         ${CMAKE_SOURCE_DIR}/runtime/kernel/guest_format.cpp ${CMAKE_SOURCE_DIR}/runtime/platform/jmpbuf.cpp)
     target_include_directories(ArkeyanWiiuRuntime PRIVATE ${CMAKE_SOURCE_DIR}/runtime ${CMAKE_SOURCE_DIR}/engines ${ARKEYAN_WIIU_GAME_DIR})
     # Its name and version: games/<id>/game.txt.

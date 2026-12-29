@@ -43,8 +43,10 @@ namespace wiiu::loader
         std::vector<std::pair<std::string, std::string>>
             files; // name, text: recomp.toml, switches.toml, the glue's C++
         std::vector<std::string> messages;                      // what the caller should print
+        std::vector<std::string> missing; // the hooks this executable lacks, without the ones marked '?'
     };
-    // `hooks`: the text of games/<id>/hooks.txt. A name this executable lacks is a message, never an error.
+    // `hooks`: the text of games/<id>/hooks.txt. A name this executable lacks is a message, never an error; the caller
+    // decides about `missing`. "?name": a name only some versions have.
     bool Translate(const Rpx& rpx, const Image& image, std::string_view hooks, Translation& out, std::string& error);
 
     // The functions' names, for a crash's report: sorted by address.

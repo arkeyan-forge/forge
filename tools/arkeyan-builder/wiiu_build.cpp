@@ -49,7 +49,8 @@ namespace arkeyan_builder
     }
 
     bool PrepareWiiUTitle(const fs::path& work, const std::string& title, const std::string& tools, const fs::path& rpx,
-        const std::string& hooks, const WiiULinker& link, const std::function<void(const std::string&)>& log)
+        const std::string& hooks, const WiiULinker& link, const std::function<void(const std::string&)>& log,
+        bool tried)
     {
         const fs::path disc = work / "disc", stamp = disc / "stamp.txt", linked = disc / "linked";
         const std::string expected = title + "link=" + tools + "\nhooks=" + Sha256Text(hooks) + "\n";
@@ -68,6 +69,10 @@ namespace arkeyan_builder
             throw std::runtime_error("the game's executable cannot be linked: " + error);
         for (const std::string& message : result.messages)
             log(message);
+        if (!tried && !result.missing.empty())
+            throw std::runtime_error("this version of the game is not supported yet: it lacks " +
+                                     std::to_string(result.missing.size()) + " of the functions the port needs (" +
+                                     result.missing.front() + ")");
         Write(linked / WiiUElf, result.elf.data(), result.elf.size());
         for (const auto& [name, text] : result.files)
             Write(linked / name, text.data(), text.size());

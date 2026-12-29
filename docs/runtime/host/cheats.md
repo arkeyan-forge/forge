@@ -79,7 +79,8 @@ next save; the other games: forge #611).
 A cheat a game does not offer is ignored, with a line in the log (`<game> has no cheat <name> yet`). Giants and Trap Team
 keep gold, health and gates in the disc's scripts, which no hook reaches yet; their XP and gold gains are the scripts'
 award macros, which the multiplier follows through the script variables they read and write ("How it works").
-SuperChargers' gearbits in the rift tunnel are not the gold stat and are not multiplied.
+SuperChargers' gearbits in the rift tunnel are not the gold stat and are not multiplied. Imaginators' Wii U
+edition has what its Xbox 360 one has; SuperChargers' has gold, invincible and gates only.
 
 ## How it works
 
@@ -138,6 +139,10 @@ SuperChargers' gearbits in the rift tunnel are not the gold stat and are not mul
     `game::CharacterHealthSlot` (the stats its virtual `game::CharacterStatsSlot` returns, at
     `game::StatsHealthFraction`: +20, Imaginators +24), set to 1. The log says `[cheats] revive: a Skylander out of
     health comes back with its full health`.
+
+  - On Wii U (`engines/alchemy/wiiu/nova/cheats.cpp`) the character reads that fraction earlier, as it takes the
+    figure's data (`CActor::changePortalData`): filled only before the Load step, the figure came in and died at once.
+    The hook fills it before both [V]. The Xbox 360 editions may do the same: not checked [?].
 
   The Toy Box clears its crosses (`ToyboxRevived`). Checked in Swap Force's Boulder Brush (`barrens/brn1`): every hit
   made fatal by a local test aid in the damage filter, the hero died (Dead, reason "player death"), the figure taken off

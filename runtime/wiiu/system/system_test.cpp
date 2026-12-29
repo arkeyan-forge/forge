@@ -164,6 +164,15 @@ namespace
         CHECK(fs::Write(handle, "x", 1, fs::SaveQuota) == fs::StorageFull);
         CHECK(fs::Close(handle) == fs::Ok && ReadAll(slot + "a.sav") == "Sec");
 
+        // A longer file: zeros at its end, the cursor where it was.
+        uint32_t cursor = 0;
+        CHECK(WriteAll(slot + "d.sav", "one") == fs::Ok && fs::Open(slot + "d.sav", "r+", handle) == fs::Ok);
+        CHECK(fs::Seek(handle, 1) == fs::Ok && fs::Append(handle, 2) == fs::Ok);
+        CHECK(fs::Tell(handle, cursor) == fs::Ok && cursor == 1);
+        CHECK(fs::Append(handle, fs::SaveQuota - 4) == fs::StorageFull);
+        CHECK(fs::Close(handle) == fs::Ok && ReadAll(slot + "d.sav") == std::string("one\0\0", 5));
+        CHECK(fs::Remove(slot + "d.sav") == fs::Ok);
+
         CHECK(WriteAll(slot + "b.sav", "b") == fs::Ok);
         CHECK(fs::Rename(slot + "a.sav", slot + "b.sav") == fs::Exists);
         CHECK(fs::Rename(slot + "a.sav", slot + "c.sav") == fs::Ok);

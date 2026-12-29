@@ -102,7 +102,7 @@ detector (`Level_503_WreckingBallDetector`) takes the distance the ball moved si
 (`Momentum` = 1.5 x (that distance x 0.5 + its horizontal distance to the ball entity's origin x 0.04)), the speed it
 sends to the vulture it hits. Every other script update in the level runs on an interval of game time (a survey of
 the update nodes during the minigame). `games/imaginators/script_rate.cpp` (the functions and layouts in
-`addresses.h`): above 30 FPS the detector runs 30 times a second (game time), and the crane's step is scaled to the
+`addresses.h`, the arithmetic in `script_rate.h`, shared with the Wii U edition): above 30 FPS the detector runs 30 times a second (game time), and the crane's step is scaled to the
 frame's game time, every frame. The first fix (0.10.0b3) ran both scripts 30 times a second, the crane's listener on the wall clock: the speeds
 were right, but at 60 the crane, the ball's anchor and the camera moved every second or third frame, and the ball shook
 (launcher #262); its wall clock also differed between two computers online.

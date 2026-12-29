@@ -15,12 +15,16 @@ and hashes only; nothing here reads a disc.
 The launcher's file also maps the disc's functions. --ours compares it with the map of a supported disc (`Arkeyan Launcher
 --edition-file <disc>`, kept in private/): the same functions at the same places need the release entry only; otherwise
 each address of addresses.h is looked for on the player's disc, for --write.
+
+A Wii U game's file is another one: its executables, each with a CRC-32 of every name it holds. The port's hooks go by name,
+so it prints the hooks each lacks (games/<id>/hooks.txt) and the entries that say the version was tried.
 """
 import bisect
 import collections
 import os
 import re
 import sys
+import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 AREAS = ((0x000000FF, "North America"), (0x0000FF00, "Japan and Asia"), (0x00FF0000, "Europe and Australia"))
@@ -229,6 +233,34 @@ def compare(report, ours, theirs, header):
     return "\n".join(lines) + "\n"
 
 
+def wiiu(text, game, hooks):
+    """What supporting a Wii U title takes. `game`: its game.txt; `hooks`: its hooks.txt."""
+    fields = dict(line.split(": ", 1) for line in text.splitlines() if ": " in line)
+    name, game_id = re.match(r"(.*) \((\w+)\)$", fields["Game"]).groups()
+    path = re.search(r"^wiiu_rpx=(.*)$", game, re.M).group(1)
+    needed = [line.split("#")[0].strip() for line in hooks.splitlines()]
+    needed = [line for line in needed if line and not line.startswith("?")]
+    version = re.match(r"\d+", fields["Version"]).group()
+    sums, rows, lines = [], [], []
+    for which, shown in (("Executable", "1.0"), ("Executable of the update", version)):
+        if which not in fields:
+            continue
+        sums.append(re.search(r"SHA-256 ([0-9a-f]{64})", fields[which]).group(1))
+        rows.append(f'        {{ "{shown}", "{path}", "{sums[-1]}" }},\n')
+        held = re.search(re.escape(which) + r", CRC-32 of its \d+ names:\n((?:[0-9a-f]+\n?)*)", text)
+        if not held:
+            raise SystemExit(f"error: the file does not list the names of its {which.lower()}")
+        digits = held.group(1).replace("\n", "")
+        names = {digits[i:i + 8] for i in range(0, len(digits), 8)}
+        missing = [hook for hook in needed if "%08x" % zlib.crc32(hook.encode()) not in names]
+        lines.append(f"// {which}: {len(needed) - len(missing)} of {len(needed)} hooks"
+                     + ("".join(f"\n//   missing: {hook}" for hook in missing) or ", all there") + "\n")
+    return (f"// {name}, {fields.get('Product', 'not known')}, from a player's report. Install it before its version is said tried.\n"
+            + "".join(lines) + f"// games/{game_id}/game.txt: append to each list it is not in\n"
+            f"wiiu_titles=...,{fields['Title ID']}\nwiiu_rpx_sha256=...,{','.join(sums)}\n"
+            "// src/launcher/launcher_games.cpp, the game's WiiURelease rows\n" + "".join(rows))
+
+
 def self_test():
     report = parse("""Edition report (Arkeyan-Builder 0.9.5)
 Game: Skylanders Trap Team (trapteam)
@@ -260,7 +292,18 @@ Not found:
     header_only = parse(text_of_header_only())
     assert "only the XEX header differs" in entries(header_only)
     test_maps()
-    print("from_report: 19 checks passed")
+    crc = lambda *names: "".join("%08x" % zlib.crc32(name) for name in names)
+    title = ("Arkeyan Launcher 0.10.2: a Wii U edition it doesn't know\nGame: Skylanders: Imaginators (Wii U) (imaginators_wiiu)\n"
+             "Product: BL6E (North America)\nTitle ID: 00050000101FB200\nVersion: 16 (update)\n"
+             "Executable: 9 bytes, SHA-256 " + "a" * 64 + "\nExecutable of the update: 9 bytes, SHA-256 " + "b" * 64 +
+             "\nExecutable, CRC-32 of its 2 names:\n" + crc(b"one") + "\n" + crc(b"two") +
+             "\nExecutable of the update, CRC-32 of its 1 names:\n" + crc(b"two") + "\n")
+    text = wiiu(title, "id=x\nwiiu_rpx=code/a.rpx\n", "# names\none # why\n?gone\ntwo\n")
+    assert "// Executable: 2 of 2 hooks, all there\n" in text
+    assert "// Executable of the update: 1 of 2 hooks\n//   missing: one\n" in text and "gone" not in text
+    assert "wiiu_titles=...,00050000101FB200\n" in text and f"wiiu_rpx_sha256=...,{'a' * 64},{'b' * 64}\n" in text
+    assert '{ "16", "code/a.rpx", "' + "b" * 64 in text and "BL6E (North America)" in text
+    print("from_report: 23 checks passed")
 
 
 def test_maps():
@@ -305,6 +348,10 @@ def main(argv):
     if len(argv) < 2:
         raise SystemExit(__doc__)
     text = open(argv[1], encoding="utf-8").read()
+    if game := re.search(r"^Game: .* \((\w+_wiiu)\)$", text, re.M):
+        read = lambda name: open(f"{ROOT}/games/{game.group(1)}/{name}", encoding="utf-8").read()
+        print(wiiu(text, read("game.txt"), read("hooks.txt")), end="")
+        return
     report = parse(text)
     if "--ours" in argv:
         ours = read_map(open(argv[argv.index("--ours") + 1], encoding="utf-8").read())

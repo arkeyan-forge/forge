@@ -88,6 +88,7 @@ namespace arkeyan_builder
     struct WiiURecipe
     {
         std::vector<uint64_t> titles; // the base game's title ID, one a region
+        std::string product; // what its product code says in every region (disc::WiiUFolder::product): "BL6"
         std::string rpx; // the executable, in the title's folders ("code/game.rpx")
         std::vector<std::string>
             rpxSha256; // the accepted ones: the base game's and the update's (`releases` names them)
@@ -226,6 +227,7 @@ namespace arkeyan_builder
         game.android.icon = values["apk_icon"];
         for (const std::string& title : SplitList(values["wiiu_titles"]))
             game.wiiu.titles.push_back(strtoull(title.c_str(), nullptr, 16));
+        game.wiiu.product = values["wiiu_product"];
         game.wiiu.rpx = values["wiiu_rpx"];
         game.wiiu.rpxSha256 = SplitList(values["wiiu_rpx_sha256"]);
         game.wiiu.shaders = SplitList(values["wiiu_shaders"]);
@@ -269,11 +271,15 @@ namespace arkeyan_builder
         return nullptr;
     }
 
-    inline const Game* FindGameByWiiUTitle(const std::vector<Game>& games, uint64_t title)
+    // By its title ID, else (a region nobody gave us) by its product code.
+    inline const Game* FindGameByWiiUTitle(const std::vector<Game>& games, uint64_t title, std::string_view product)
     {
         for (const Game& game : games)
             if (game.platform == "wiiu" &&
                 std::find(game.wiiu.titles.begin(), game.wiiu.titles.end(), title) != game.wiiu.titles.end())
+                return &game;
+        for (const Game& game : games)
+            if (game.platform == "wiiu" && !game.wiiu.product.empty() && product.starts_with(game.wiiu.product))
                 return &game;
         return nullptr;
     }

@@ -79,6 +79,10 @@ static std::string Failed(const std::function<void()>& action)
     {
         return failure.message;
     }
+    catch (const std::runtime_error& error) // main's other catch: shown the same way
+    {
+        return error.what();
+    }
     CHECK(false);
     return {};
 }
@@ -933,6 +937,7 @@ static void TestWiiU(const fs::path& root)
     title(other, "0005000E12345700", "0061");
     Put(kit / "config/synthetic/game.txt",
         "name=Synthetic\nruntime=SyntheticRuntime\nplatform=wiiu\nwiiu_titles=0005000012345600\n"
+        "wiiu_product=BXY\n"
         "wiiu_rpx=code/game.rpx\nwiiu_rpx_sha256=" +
             Sha256Text("executable 0001") + "," + Sha256Text("executable 0061") +
             "\nwiiu_shaders=content/archives/shaders.pak,content/archives/update.pak\nreleases=1.0;Update 97\n");
@@ -950,11 +955,13 @@ static void TestWiiU(const fs::path& root)
     Put(kit / "res/fonts/synthetic.ttf", "synthetic font\n");
 
     size_t links = 0, translations = 0, shaders = 0, compiles = 0;
+    std::vector<std::string> lacks;
     g_wiiuLinker = [&](const std::vector<uint8_t>& rpx, const std::string& hooks, wiiu::loader::Translation& out,
                        std::string&) {
         ++links;
         CHECK(hooks == "invented_name\n");
         out.elf = rpx;
+        out.missing = lacks;
         out.files = { { WiiUConfig, "config" }, { "switches.toml", "" },
             { WiiUGlue, "glue of " + std::string(rpx.begin(), rpx.end()) } };
         return true;
@@ -1046,8 +1053,23 @@ static void TestWiiU(const fs::path& root)
     CHECK(Failed([&] { identify(update, {}); }).find("base game") != std::string::npos);
     CHECK(Failed([&] { identify(base, base); }).find("is not a Wii U update") != std::string::npos);
     CHECK(Failed([&] { identify(root / "kit", {}); }).find("Wii U") != std::string::npos);
-    Put(update / "code/game.rpx", "a later executable");
-    CHECK(Failed([&] { identify(base, update); }).find("not supported by this kit") != std::string::npos);
+    // A version nobody tried: built when it has every function the port needs, refused before anything else is done. The
+    // versions the port was made with are never refused for one.
+    Put(update / "code/game.rpx", "executable of a later update");
+    lacks = { "invented_name" };
+    before = translations;
+    CHECK(Failed([&] { install(update); }).find("not supported yet") != std::string::npos && translations == before);
+    CHECK(install({}) == first);
+    lacks.clear();
+    CHECK(install({}) == first && install(update).find("glue of executable of a later update") != std::string::npos);
+    // Another region: its own title ID, the game's product code.
+    const fs::path region = root / "region";
+    title(region, "0005000012345E00", "0001");
+    CHECK(Failed([&] { identify(region, {}); }).find("title ID 0005000012345E00") != std::string::npos);
+    Put(region / "meta/meta.xml", "<menu><product_code type=\"string\" length=\"32\">WUP-P-BXYE</product_code></menu>");
+    CHECK(identify(region, {}).game.id == "synthetic" && identify(region, {}).wiiuTried);
+    Put(region / "code/game.rpx", "executable of another region");
+    CHECK(!identify(region, {}).wiiuTried);
     // An Xbox game takes no update.
     Put(root / "disc.iso", "synthetic");
     CHECK(Failed([&] { identify(root / "disc.iso", update); }).find("--update") != std::string::npos);

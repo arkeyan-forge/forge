@@ -378,11 +378,13 @@ A Wii U game sets `platform=wiiu`. `--iso` is the player's decrypted folder (`co
 | Key | What |
 |---|---|
 | `wiiu_titles` | the title IDs of the game (`meta/meta.xml`), comma separated |
+| `wiiu_product` | what its product code says in every region (`BL6` in `WUP-P-BL6P`): a title ID not in the list is this game too |
 | `wiiu_rpx`, `wiiu_rpx_sha256` | the executable, and the accepted ones: the game's own, then its updates' |
 | `wiiu_shaders` | the packages with the game's shaders; one that only the update has is skipped without it |
 
-An update alone, another game's update, an incomplete folder and an unknown executable each stop with their own
-`@error`. The `disc` step links the RPX (`runtime/wiiu/loader`) into `arkeyan-work/disc/linked/`; its stamp holds the title
+An update alone, another game's update and an incomplete folder each stop with their own `@error`. An executable whose hash
+is not in the list is tried, with a line in the log: it builds if it has every name of `hooks.txt`, else it is refused
+([edition_finder.md](edition_finder.md#6-wii-u-another-region-or-version)). The `disc` step links the RPX (`runtime/wiiu/loader`) into `arkeyan-work/disc/linked/`; its stamp holds the title
 version and the hashes of the executable and the shader packages, so adding or removing the update builds the other version
 over the first one, and the same folders again reuse everything. `bin/ArkeyanLatteRecomp` translates the shaders of the
 executable and the packages, with the output lines of XenosRecomp. The `compile` and `link` steps are the common ones, with
@@ -430,7 +432,7 @@ of the game is needed to make the kit. Format 2 has no `abi.policy.<id>` for the
 
     tools/make_kit.sh [windows] [macos] [linux]
 
-Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers superchargers_wiiu ssa_wiiu imaginators racing battlegrounds lostislands cloudpatrol`). Needs the submodules,
+Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers superchargers_wiiu ssa_wiiu imaginators imaginators_wiiu racing battlegrounds lostislands cloudpatrol`). Needs the submodules,
 `private/<id>/ppc/ppc_config.h` and `ppc_context.h` of every game (SSA: `tools/prepare_game.sh <disc>`; the Alchemy games:
 Arkeyan-Builder's output or XenonRecomp on `games/<id>/config/`; the runtime is compiled against these two headers, no game code; `ppc_context.h` must be the same
 for every game; Racing also needs `ppc_recomp_shared.h` and `ppc_module_link.h`), `games/<id>/game.txt` whose hashes `games/<id>/info.cpp` accepts, and for Windows llvm-mingw 20260922

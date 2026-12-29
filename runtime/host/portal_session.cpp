@@ -1,6 +1,7 @@
 #include "host/portal_session.h"
 #include "host/collection/datadir.h"
 #include "host/env.h"
+#include "host/figures/figure_tag.h"
 #include <SDL3/SDL_iostream.h>
 #include <algorithm>
 #include <charconv>
@@ -18,6 +19,16 @@ namespace localportal
                 return false;
             const auto result = std::from_chars(text.data(), text.data() + text.size(), value, base);
             return result.ec == std::errc() && result.ptr == text.data() + text.size();
+        }
+
+        // A toy made by an older build: the game sees it mended, and the file is when the game first writes it.
+        bool Load(const std::string& path, FigureData& data)
+        {
+            if (!LoadFigure(path, data))
+                return false;
+            if (figures::MendVirtualToy(data))
+                fprintf(stderr, "[portal] %s: the 2016 sector keys of a virtual toy set\n", path.c_str());
+            return true;
         }
     }
 
@@ -90,7 +101,7 @@ namespace localportal
     int Session::PlacePath(const std::string& path, int wanted)
     {
         FigureData data;
-        if (!LoadFigure(path, data))
+        if (!Load(path, data))
         {
             fprintf(stderr, "[portal] %s is not a figure dump (1 KB tag image)\n", path.c_str());
             return -1;
@@ -117,7 +128,7 @@ namespace localportal
             {
                 replacement.path = FigurePath(change.path);
                 FigureData data;
-                if (!LoadFigure(replacement.path, data))
+                if (!Load(replacement.path, data))
                     return false;
                 replacement.data = data;
             }

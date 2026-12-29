@@ -1,0 +1,13 @@
+# Skylanders Imaginators, the Wii U edition (tools/arkeyan-builder/game_config.h). It is read from the player's decrypted
+# folders: the game's, and the update's when they have it. hooks.txt: the game's functions the port replaces.
+id=imaginators_wiiu
+version=0.1.0
+name=Skylanders Imaginators (Wii U)
+runtime=Skylanders Imaginators Wii U
+platform=wiiu
+wiiu_titles=00050000101FB100
+wiiu_product=BL6
+wiiu_rpx=code/nova-cafe-fin.rpx
+# 1.0, then the update (title version 16).
+wiiu_rpx_sha256=3d4470c5d662a12d02ded65b1ec5ca607e16e8c7794039ec1ba7d9f7011ca74b,f60b8ebc30f5ad4ccf2aaef4bedb2f3b66f653fc72cc6963e9d51865a0d7d18b
+wiiu_shaders=content/archives/shaders_cafe.pak,content/archives/update.pak
