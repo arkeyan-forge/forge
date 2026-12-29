@@ -49,8 +49,8 @@ belongs to the thread it woke, even before that thread runs. `Reschedule` then h
 thread and wakes that one alone, or sets the running thread's `ctx.preempt` when a better one is ready; a system call
 that finds `preempt` clear does not take the kernel's lock for the scheduler. Only a thread waiting on a timer or with
 a timeout wakes by itself. Waking every thread at each change cost most of the host's CPU. CPU seconds of the process
-over 25 s, from 15 s after the start, before and after (Windows, 2026-12-29): Swap Force 60.1 and 6.1, Trap Team 61.6
-and 4.6.
+over 25 s, from 15 s after the start, before and after (Windows, 2026-12-29): Swap Force 60 and 6 to 10, Trap Team 62
+and 5 to 16 (two runs each after, on a busy computer).
 
 A thread that makes no system call is preempted at its next loop turn: the translated code of a console's program
 checks `ctx.preempt` at each backward branch, which the kernel sets when a thread of better priority wants the core,
