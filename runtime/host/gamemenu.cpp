@@ -340,19 +340,36 @@ std::string gamemenu::FpsText()
     return g_fpsText;
 }
 
+namespace
+{
+    report::Sources ReportSources()
+    {
+        report::Sources sources;
+        sources.game = g_gameInfo.name;
+        sources.gameVersion = g_version;
+        sources.log = datadir::FromText(LogPath());
+        sources.previousLog = datadir::FromText(PreviousLogPath());
+        sources.launcherLog = datadir::Logs() / "skylauncher-game.log";
+        if (const char* chosen = arkeyanenv::Get("ARKEYAN_LAUNCHER_LOG_DIR"))
+            sources.launcherLog = datadir::FromText(chosen) / "skylauncher-game.log";
+        sources.settingsFile = datadir::FromText(LauncherConfigPath());
+        return sources;
+    }
+}
+
+bool gamemenu::CopyGameLog()
+{
+    std::string text = report::ClipboardLog(ReportSources(), report::CurrentIdentity());
+    bool copied = SDL_SetClipboardText(text.c_str());
+    fprintf(stderr, "[report] game log copied: %s (%zu bytes)\n", copied ? "yes" : "no", text.size());
+    return copied;
+}
+
 gamemenu::ReportResult gamemenu::WriteProblemReport()
 {
     ReportResult result;
-    report::Sources sources;
-    sources.game = g_gameInfo.name;
-    sources.gameVersion = g_version;
-    sources.log = datadir::FromText(LogPath());
-    sources.previousLog = datadir::FromText(PreviousLogPath());
-    fs::path logFolder = datadir::Logs();
-    if (const char* chosen = arkeyanenv::Get("ARKEYAN_LAUNCHER_LOG_DIR"))
-        logFolder = datadir::FromText(chosen);
-    sources.launcherLog = logFolder / "skylauncher-game.log";
-    sources.settingsFile = datadir::FromText(LauncherConfigPath());
+    report::Sources sources = ReportSources();
+    fs::path logFolder = sources.launcherLog.parent_path();
     std::string text = report::Build(sources, report::CurrentIdentity());
 
     // The Desktop, else the logs folder. ARKEYAN_REPORT_DIR (tests) is used alone, and the file manager is not opened.

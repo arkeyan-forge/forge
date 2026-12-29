@@ -412,7 +412,10 @@ namespace toybox
         bool railFocus = false;
         int railRow = 0;
         int RailPages() const;
+        int RailRows() const; // the pages, then Report a problem with the F3 menu
         void FocusRail();
+        // "Report a problem" (F3 panel, the rail): save the report, copy the game log, open GitHub or the Discord.
+        void OpenReport(int focused = 0);
         // The Achievements page: the title's list (ToyboxAchievements, read when the menu or the page opens), its tab
         // (0 all, 1 unlocked, 2 locked), the focused card among the tab's and the first grid row shown.
         std::vector<ToyboxAchievementRow> achievementRows;

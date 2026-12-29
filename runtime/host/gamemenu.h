@@ -163,4 +163,8 @@ namespace gamemenu
         std::string error; // why not
     };
     ReportResult WriteProblemReport();
+
+    // "Copy game log": the log cut and redacted for a bug report (report::ClipboardLog) on the clipboard; false when it
+    // could not be copied.
+    bool CopyGameLog();
 }
