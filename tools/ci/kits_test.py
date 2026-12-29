@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -48,6 +49,13 @@ class Kits(unittest.TestCase):
                 archive.writestr(f"{name}/{filename}", data)
         return path
 
+    def test_games_are_those_the_kit_scripts_write_in_their_order(self):
+        for script, games in (("make_kit.sh", kits.GAMES), ("android/build.sh", kits.ANDROID_GAMES)):
+            text = (Path(__file__).parents[1] / script).read_text(encoding="utf-8")
+            written = re.search(r"^(?:kit_)?games=\$\{KIT_GAMES:-([a-z_ ]+)\}", text, re.M)
+            self.assertIsNotNone(written, script)
+            self.assertEqual(tuple(written[1].split()), games, script)
+
     def test_archive_inventory_and_corruption(self):
         path = self.kit("linux-x64")
         self.assertEqual(kits.inventory(path), dict.fromkeys(kits.GAMES, "1.2.3"))
@@ -73,7 +81,8 @@ class Kits(unittest.TestCase):
         path = self.kit("android-arm64", toolchain)
         self.assertEqual(kits.inventory(path), dict.fromkeys(kits.ANDROID_GAMES, "1.2.3"))
         self.assertNotIn("racing", kits.ANDROID_GAMES)
-        self.assertIn("battlegrounds", kits.ANDROID_GAMES)
+        for game in kits.ARM_GAMES:
+            self.assertIn(game, kits.ANDROID_GAMES)
         with self.assertRaisesRegex(ValueError, "top-level"):
             kits.inventory(self.kit("linux-x64", toolchain))
 
