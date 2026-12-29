@@ -568,7 +568,7 @@ Traptanium/SuperChargers/Imaginators portal changes.
 - Level thresholds (public values): 0, 1000, 2200, 3800, 6000, 9000, 13000, 18200, 24800, 33000 (cap 10). Only
   9000 = level 6 verified on the HUD; the title's own table was not found. [?]
 - Toys accepted: `sub_82643DA0` accepts 0-32 and legendaries 404, 416, 419, 430; `sub_82643BE8` magic items 200-207,
-  adventure packs 300-304 and **505, 514, 519, 526 (Giants-era sidekicks known to SSA's code)**. Character names from
+  adventure packs 300-304 and **505, 514, 519, 526 (its four sidekicks)**. Character names from
   `sub_829BC850` (AirDragon = Whirlwind ... Cynder, `DarkSpyro` = 28). Toy type 14 = Gill Grunt. Variants: no check
   found [?].
 ➜ Next game: the key derivation and the area layout are shared with the later games (public tools handle all of

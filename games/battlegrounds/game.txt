@@ -1,6 +1,6 @@
 # What Arkeyan-Builder knows about this game. No game data: the hashes identify the player's own files (version 1.3.3).
 id=battlegrounds
-version=0.0.1
+version=0.0.2
 name=Skylanders Battlegrounds
 runtime=Skylanders Battlegrounds
 platform=android

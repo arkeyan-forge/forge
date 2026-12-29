@@ -111,9 +111,9 @@ namespace
         }
     }
 
-    uint64_t g_producerFrame = 1;            // the frame producers record
-    std::atomic<uint64_t> g_completedFrame;  // the last producer frame the GPU has finished
-    uint64_t g_consumerFrame = 1;            // the frame the GPU thread records
+    std::atomic<uint64_t> g_producerFrame = 1; // the frame producers record
+    std::atomic<uint64_t> g_completedFrame;    // the last producer frame the GPU has finished
+    uint64_t g_consumerFrame = 1;              // the frame the GPU thread records
 
     void Run()
     {
@@ -322,7 +322,7 @@ const void* gpu::detail::FrameCopy(const void* data, size_t bytes)
     return copy;
 }
 
-uint64_t gpu::detail::ProducerFrame() { return g_producerFrame; }
+uint64_t gpu::detail::ProducerFrame() { return g_producerFrame.load(std::memory_order_relaxed); }
 
 uint64_t gpu::detail::ConsumerFrame() { return g_consumerFrame; }
 

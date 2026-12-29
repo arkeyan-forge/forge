@@ -1095,6 +1095,14 @@ namespace
         WriteText(stamp, expected);
     }
 
+    // default.xex's loaded image; no data when it cannot be read.
+    Image DiscImage(const Build& build)
+    {
+        const std::string bytes = ReadText(build.work / "disc" / "default.xex");
+        const std::vector<uint8_t> xex(bytes.begin(), bytes.end());
+        return XexImageReadable(xex) ? Image::ParseImage(xex.data(), xex.size()) : Image{};
+    }
+
     // --- kit format ------------------------------------------------------------------------------------------------
 
     // kit.txt's kit_format= (#72, docs/release/launcher/kit_contract.md). None: a kit whose runtimes were compiled
@@ -1680,9 +1688,7 @@ namespace
         std::error_code error;
         fs::remove(stamp, error);
 
-        std::string bytes = ReadText(build.work / "disc" / "default.xex");
-        std::vector<uint8_t> xex(bytes.begin(), bytes.end());
-        Image image = XexImageReadable(xex) ? Image::ParseImage(xex.data(), xex.size()) : Image{};
+        Image image = DiscImage(build);
         if (image.data == nullptr)
             Fail("cannot read the disc's executable for the code layout record");
         std::vector<GuestSection> sections;
@@ -1718,6 +1724,23 @@ namespace
         for (const auto& name : names)
             list += name + ",";
         return list;
+    }
+
+    // An Alchemy game's run-time shaders are all compiled into default.xex: taken from there, they do not depend on how far
+    // the movie pass gets on this computer (it then has nothing left to collect). SSA's are not found this way.
+    void ReadImageShaders(const Build& build)
+    {
+        if (build.game.shaders.rfind("igz:", 0) != 0)
+            return;
+        const Image image = DiscImage(build);
+        if (image.data == nullptr)
+            return;
+        ShaderExtraction written;
+        std::set<std::string> seen;
+        if (!WriteArchiveShaders(ImageShaders(image.data.get(), image.size),
+                build.work / "shaders" / "input" / "runtime", written, seen))
+            Fail("cannot write the shaders of default.xex");
+        Log("default.xex: " + std::to_string(seen.size()) + " shaders");
     }
 
     void RequireRuntimeTranslations(const Build& build, const fs::path& cache)
@@ -3301,6 +3324,7 @@ int main(int argc, char** argv)
         CardIcons(build);
         TranslateCode(build);
         LayoutRecord(build);
+        ReadImageShaders(build);
         TranslateShaders(build);
         Compile(build);
         Link(build);

@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <vector>
 
 using namespace wiiu::surface;
@@ -39,20 +40,18 @@ struct gpu::Texture
 };
 namespace
 {
-    int g_liveTextures = 0;
+    // Owned here: the cache keeps its textures to the end of the program, as in a game.
+    std::map<gpu::Texture*, std::unique_ptr<gpu::Texture>> g_liveTextures;
 }
 gpu::Texture* gpu::CreateTexture(const TextureDesc& desc)
 {
-    g_liveTextures++;
-    Texture* texture = new Texture;
+    auto texture = std::make_unique<Texture>();
     texture->desc = desc;
-    return texture;
+    Texture* key = texture.get();
+    g_liveTextures[key] = std::move(texture);
+    return key;
 }
-void gpu::DestroyTexture(Texture* texture)
-{
-    g_liveTextures--;
-    delete texture;
-}
+void gpu::DestroyTexture(Texture* texture) { g_liveTextures.erase(texture); }
 const gpu::TextureDesc& gpu::Desc(const Texture* texture) { return texture->desc; }
 void gpu::UploadTextureAsync(
     Texture* texture, uint32_t mipLevel, uint32_t arraySlice, std::function<void(uint8_t*, uint32_t)> fill)
@@ -312,10 +311,10 @@ namespace
 
         UnregisterTarget(target);
         CHECK(!Lookup(scene).target);
-        const int live = g_liveTextures;
+        const size_t live = g_liveTextures.size();
         for (int i = 0; i < 2000; i++)
             FrameDone();
-        CHECK(g_liveTextures < live); // what nothing samples is dropped, and comes back
+        CHECK(g_liveTextures.size() < live); // what nothing samples is dropped, and comes back
         CHECK(Lookup(view).texture != nullptr && Lookup(view).texture->levels[{ 0, 0 }][0] == 0x33);
     }
 }

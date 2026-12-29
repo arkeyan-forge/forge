@@ -99,19 +99,6 @@ namespace
         return false;
     }
 
-    // Whether the holding cutscene lets the game's own skip end it.
-    bool Skippable()
-    {
-        for (int i = 0; i < alchemy::SkippableFlags::Size; i++)
-        {
-            uint32_t record = g_flags.Flag(i);
-            if (record != 0 && IsSkippableFlag(g_memory.Read<uint32_t>(record + alchemy::ValueName)) &&
-                g_memory.Read<uint32_t>(record + alchemy::ValueWord) != 0)
-                return true;
-        }
-        return false;
-    }
-
     bool SkipPressed()
     {
         bool pressed = false;
@@ -182,7 +169,7 @@ PPC_FUNC(GAME_HOOK(ScriptValue_Set))
     const uint32_t name = g_memory.Read<uint32_t>(record + alchemy::ValueName);
     const double now = Now();
     if (!g_cutscene.Matches(record, name) && !g_skipping.Matches(record, name) && IsSkippableFlag(name))
-        g_flags.Written(record, now);
+        g_flags.Written(record, name, now);
     const uint32_t old = g_memory.Read<uint32_t>(record + alchemy::ValueWord);
     GAME_IMP(ScriptValue_Set)(ctx, base);
 #ifdef GAME_HOOK_ScriptValue_Get
@@ -200,7 +187,8 @@ PPC_FUNC(GAME_HOOK(ScriptValue_Set))
     g_lastCheck = now;
     if (SkipPressed())
     {
-        g_skip.Press(now, held, Skippable());
+        const bool skippable = g_flags.Skippable([](uint32_t address) { return g_memory.Read<uint32_t>(address); });
+        g_skip.Press(now, held, skippable);
     }
     alchemy::DialogueSkip::Step step = g_skip.Update(now, held, g_skipping.Read() != 0);
     if (step.stop != 0)

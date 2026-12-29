@@ -45,13 +45,22 @@ IGA v10 and the IGZ v7 header: [art.md](art.md#formats-alchemy-swapforce-v). Wha
 - **Arkeyan-Builder** (C++, the player kit): `shaders=igz:/archives/shaders_xenon.pak` in `games/swapforce/game.txt`.
   `tools/arkeyan-builder/igz_shaders.cpp` reads IGZ v7 too (`ForEachContainerV7`), through the runtime's IGA reader, which
   reads v10 since 2026-10-27 (`runtime/host/art/alchemy_archive.cpp`). It writes the same 1074 containers as the Python
-  tool (compared by content). Then, as for Giants, the short headless run dumps what the game builds at run time and
-  the cache is rebuilt ([kit_contract.md](../../../docs/release/launcher/kit_contract.md)). The two `gfx` defaults come
+  tool (compared by content). The 7 others come from
+  `default.xex` (below). In a run the two `gfx` defaults come
   at +0 s, four of the five Bink ones with the start-up logos at +1-3 s (`2C7D434B8344C7F7.vs`, `4D79576E97BF424C.vs`,
-  `2BE3ED3FB609BD71.ps`, `515F525572999F76.ps`), and **`811CCF44C1A9FC42.ps`** only on the tutorial's loading screen
+  `2BE3ED3FB609BD71.ps`, `515F525572999F76.ps`), and **`811CCF44C1A9FC42.ps`** only when the opening movie starts
   (`[render] no translated pixel shader 811CCF44C1A9FC42 (primitive 6)` right after `open \archives\tutorial_a.pak`
   and `fmv01`), after the menus.
-- **The movie pass reaches it** [V] (2026-10-27): `games/swapforce/game.txt` gives Arkeyan-Builder `movie_portal=emulated`
+- **All 7 come from `default.xex`** [V] (2026-12-29, issue #807): `ImageShaders` (`igz_shaders.cpp`) reads them from the
+  loaded image, before the shaders are translated, and the movie pass has nothing left to run for. In the image each is a whole
+  container, the physical part right after the virtual one; the game drops the compiler's constant table (offset at
+  +0x10, up to the definition table at +0x14, or the program at +0x18 when there is none), moves the later offsets down and
+  zeroes +0x10. Redoing that gives the dumped bytes and hash for the 7 here, Trap Team's 18, Giants' 50, SuperChargers' 8
+  and Imaginators' 8. The image holds 19 here: the 12 others, never seen in a run, are translated too, so a new install
+  has 1093 shaders. SSA's 3 are not found this way: its movie pass stays.
+- **Before that, the movie pass had to reach it**, and on a player's PC it did not: 6 of 7, 1080 shaders, and **the whole
+  opening movie black with its sound** (`fmv01`, 7897 frames). The pass now runs only when the executable gives fewer than 7.
+  How it gets there [V] (2026-10-27): `games/swapforce/game.txt` gives Arkeyan-Builder `movie_portal=emulated`
   (an empty emulated portal), `movie_press=` (A every 2 s from 10 to 110 s after the game's first file open: the title,
   Story Mode, the first NEW slot, the difficulty) and `movie_shaders=7` (the run ends once 7 new shaders are dumped, at
   the latest 120 s after the first file open), so
@@ -61,7 +70,7 @@ IGA v10 and the IGZ v7 header: [art.md](art.md#formats-alchemy-swapforce-v). Wha
   so presses alone could not reach the loading screen. Headless with the empty emulated portal, the installed game
   dumps `811CCF44C1A9FC42.ps` ~34 s in at a load of 4. If a slow machine does not get there in 120 s, the install
   still ends with the shaders found (`movie_short=warn`: an `@warn movies-incomplete` line, which the launcher shows the
-  player, and no `movies/done.txt`, so the next build tries again) and only that screen's draws are skipped.
+  player, and no `movies/done.txt`, so the next build tries again) and the opening movie is black.
 - The cache: `ARKEYAN_GAME=swapforce ARKEYAN_SHADER_OUT=<dir> tools/shaders/build_cache.sh <iso> <containers dir>` writes
   `<dir>/shader_cache.cpp` (input in `<dir>/input`) without touching `private/swapforce/ppc/`. From the 1074 disc
   containers and the 7 dump-only ones: **1081 of 1081 translated, 0 without DXIL** (5 min on an M1 Pro), and the 556

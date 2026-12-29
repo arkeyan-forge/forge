@@ -203,7 +203,8 @@ translated, 20 s, 146 MB peak memory (the Mac's XenosRecomp: 2.9 s on an M5 Pro)
 byte-identical to the Mac's (the cache entries differ only in their configuration key, which names the streams a build
 can make: the Mac's has Metal). Not yet measured on a handheld.
 
-**The movie shaders.** The desktops collect them by running the game headless with `ARKEYAN_DUMP_SHADERS`
+**The movie shaders.** The Alchemy games' come from `default.xex`, with no run of the game
+([arkeyan-builder.md](../../tools/arkeyan-builder.md)); what follows is for SSA. The desktops collect them by running the game headless with `ARKEYAN_DUMP_SHADERS`
 (`AddMovieShaders`); an app cannot run another app, so on Android the launcher runs it. After the first link,
 Arkeyan-Builder writes `movies/run.txt` in its work folder and emits `@run-game <that file>`, one item per line:
 

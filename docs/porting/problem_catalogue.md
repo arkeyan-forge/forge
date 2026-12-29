@@ -196,7 +196,7 @@ unless written back. In Giants, find CPU readers of resolve addresses early (wri
 
 ## Giants leads written before the Giants boot (2026-10-25)
 What happened to them: [games/giants/docs/boot.md](../../games/giants/docs/boot.md).
-- SSA's code already accepts Giants-era sidekicks 505, 514, 519, 526 ([engine_notes.md](../engines/lux/engine_notes.md) §3.13); the hat field at 0x14 starts
+- SSA's code accepts its four sidekicks 505, 514, 519, 526 ([engine_notes.md](../engines/lux/engine_notes.md) §3.13); the hat field at 0x14 starts
   with Giants [?]; the catalogue lists 22 Giants toys, unverified (`resources/collection/catalogue.json`).
 - Later games add portal commands (J, L, M, V: lights, speaker) [?]; HID VID/PID stays 1430:0150.
 - Expect the same light pre-pass (sun tiles, ambient cube) and the same NGL ring writes: capture one level frame

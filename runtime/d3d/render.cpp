@@ -300,6 +300,20 @@ namespace
     };
     std::unordered_map<uint64_t, HostTexture> g_textures;
 
+    // The physical address of the depth resolve the game's CPU reads, which WriteBackDepth writes to guest memory (0: none).
+    std::atomic<uint32_t> g_cpuReadDepth;
+
+    // On the console, a draw that reads the depth resolve as k_8_8_8_8 and writes only red into a colour target over the
+    // depth buffer puts the resolve's stencil byte back into the depth buffer (the Lux engine, 14 rectangles a frame). The
+    // host's colour targets never alias its depth buffer, and the written back copy has no stencil: such a draw changes
+    // nothing here, but its texture was hashed, copied and decoded again every frame.
+    bool RestoresStencil(const gpu::DrawDesc& draw, const xenos::TextureFetch& fetch)
+    {
+        const uint32_t depth = g_cpuReadDepth.load(std::memory_order_relaxed);
+        return depth != 0 && (fetch.BaseAddress() & 0x1FFFFFFF) == depth && fetch.Format() == 6 &&
+               draw.colorTargetCount == 1 && draw.blend[0].writeMask == 1;
+    }
+
     uint64_t TextureKey(const xenos::TextureFetch& fetch)
     {
         return uint64_t(fetch.BaseAddress() & 0x1FFFF000) >> 12 | uint64_t(fetch.Format()) << 17 |
@@ -1129,7 +1143,7 @@ namespace
 
     bool PrepareDraw(uint32_t device, uint32_t primitive, gpu::DrawDesc& draw)
     {
-        memset(&draw, 0, sizeof(draw));
+        memset(&draw, 0, offsetof(gpu::DrawDesc, inputs)); // the rest is written before it is used
         g_stats.guestDraws++;
         g_frameDraw = g_frameSceneRead = g_frameFrameRead = g_frameComposite = g_frameBackdrop = false;
         g_frameWholeScaleX = 1.0f;
@@ -1400,18 +1414,33 @@ namespace
             draw.alphaThreshold = regFloat(AlphaRef);
         }
 
-        // Textures (fetch constants).
+        // The wide frame (see BuildDraw): does the draw read the scene? (The slots hold stale textures too, so this only
+        // says it can be the composite.)
+        // Fill cuts the frame's sides: the frame is the presented target, and its HUD is drawn smaller (BuildDraw).
+        const bool inset = ultrawide::HudInset() < 1.0f && sizeTarget == g_presentedTarget && sizeTarget != nullptr;
+        g_frameDraw = frame || inset;
+
+        // Textures (fetch constants): only those the pixel shader reads. The other slots keep earlier draws' textures, whose
+        // look-ups cost as much. The frame's draws look at every slot (above).
+        const uint32_t slots = (g_frameDraw ? ~0u : ps != nullptr ? ps->samplers : 0) & ((1u << gpu::MaxSamplers) - 1);
         bool glyphBound = false;
         std::fill_n(g_drawGlyphs, gpu::MaxSamplers, 0);
         uint32_t fetchConstants[gpu::MaxSamplers * 6];
-        GpuRegisters(device, 0x4800, gpu::MaxSamplers * 6, fetchConstants);
-        for (uint32_t slot = 0; slot < gpu::MaxSamplers; slot++)
+        if (slots != 0)
+            GpuRegisters(device, 0x4800, uint32_t(std::bit_width(slots)) * 6, fetchConstants);
+        for (uint32_t left = slots; left != 0; left &= left - 1)
         {
+            const uint32_t slot = uint32_t(std::countr_zero(left));
             xenos::TextureFetch fetch;
             for (uint32_t i = 0; i < 6; i++)
                 fetch.dword[i] = fetchConstants[slot * 6 + i];
             if (fetch.Type() != 2)
                 continue;
+            if (RestoresStencil(draw, fetch))
+            {
+                g_stats.skippedTarget++;
+                return false;
+            }
             HostTexture* host;
             draw.textures[slot] = TextureFor(fetch, host);
             if (host != nullptr && host->glyphHash != 0)
@@ -1446,11 +1475,6 @@ namespace
             }
         }
 
-        // The wide frame (see BuildDraw): does the draw read the scene? (The slots hold stale textures too, so this only
-        // says it can be the composite.)
-        // Fill cuts the frame's sides: the frame is the presented target, and its HUD is drawn smaller (BuildDraw).
-        const bool inset = ultrawide::HudInset() < 1.0f && sizeTarget == g_presentedTarget && sizeTarget != nullptr;
-        g_frameDraw = frame || inset;
         g_frameSceneRead = g_frameFrameRead = g_frameTargetRead = false;
         if (g_frameDraw)
             for (uint32_t slot = 0; slot < gpu::MaxSamplers; slot++)
@@ -2420,7 +2444,7 @@ namespace
                 part = glyphs::PromptPart::None; // the face's glyph was not possible: these letters are the game's
         }
         g_promptFaceHash = part != glyphs::PromptPart::None ? hash : 0;
-        gpu::DrawDesc draw;
+        static gpu::DrawDesc draw; // BuildDraw sets it; a new one's constructor would write 1 KB a draw
         const bool built = BuildDraw(device, primitive, first, count, 0, 0, indexed, baseVertex, draw);
         g_promptFaceHash = 0;
         if (!built)
@@ -2496,29 +2520,13 @@ namespace
         float clearZ;
     };
 
-    // Xenos 20e4 depth (D24FS8): 4-bit exponent with bias 15, 20-bit mantissa, values in [0, 2).
-    uint32_t Float32To20e4(float value)
-    {
-        uint32_t bits = std::bit_cast<uint32_t>(value);
-        if (!(value > 0.0f))
-            return 0;
-        if (bits >= 0x3FFFFFF8) // rounds to 2 or more (or NaN, infinity)
-            return 0xFFFFFF;
-        if (bits < 0x38800000) // below 2^-14: denormal
-            return uint32_t(std::lround(value * 17179869184.0f)); // * 2^34, to nearest (value is positive)
-        bits -= 112u << 23; // exponent bias 127 -> 15
-        return (bits + 3 + ((bits >> 3) & 1)) >> 3; // to 20 mantissa bits, nearest even
-    }
-
     // The game's CPU reads the scene depth it resolves into a k_24_8_FLOAT texture: the light code classifies each
     // 32x32 screen tile from it (sub_821404D8, 4 KB per tile: which sun pass, with which shadow filter, draws it).
     // Resolves stay on the host GPU, so that copy is also written to guest memory as the 360 stores it: tiled, depth
     // in bits 31-8 as 20e4 (stencil 0), big-endian, one texel per guest pixel at higher resolution scales. Only the
-    // resolve the job reads is written back (g_cpuReadDepth, a physical address), and two frames late, so that the
+    // resolve the job reads is written back (g_cpuReadDepth), and two frames late, so that the
     // read-back never stalls (waiting for the frame before cost 6-11 ms per frame at scale 2): the job runs on its own
     // thread, loosely tied to the frame (before or after the next swap), and reads whatever is in memory.
-    std::atomic<uint32_t> g_cpuReadDepth;
-
     // The render thread's (Resolve's) only.
     std::shared_ptr<const d3d::TiledDepthLayout> DepthLayout(uint32_t pitch, uint32_t rows)
     {
@@ -2530,8 +2538,6 @@ namespace
             fprintf(stderr, "[render] depth write-back: pitch %u is not tile by tile; untiled per texel\n", pitch);
         return last;
     }
-
-    uint32_t GuestDepth(uint32_t hostDepth) { return ByteSwap(Float32To20e4(std::bit_cast<float>(hostDepth)) << 8); }
 
     void WriteBackDepth(const xenos::TextureFetch& fetch, const gpu::Texture* texture, uint32_t x, uint32_t y,
         uint32_t width, uint32_t height)
@@ -2545,7 +2551,7 @@ namespace
         // resolve says the memory is still that texture's.
         bool tiled = fetch.Tiled();
         uint32_t pitch = level.pitchBlocks, rows = tiled ? (level.height + 31) & ~31u : level.height;
-        std::vector<uint32_t> image;
+        static std::vector<uint32_t> image; // swapped with the one the GPU thread filled: 3 MB not allocated a frame
         // Online play: always the one asked two depth resolves before (one a frame), waited for, so both computers'
         // games read the same depth at the same frame; else the latest finished, never waited for.
         static std::array<uint64_t, 2> asked{};
@@ -2603,30 +2609,40 @@ namespace
         std::shared_ptr<const d3d::TiledDepthLayout> layout = tiled ? DepthLayout(pitch, rows) : nullptr;
         const uint64_t request = gpu::RequestReadback(texture, step,
             [=](const uint32_t* depth, uint32_t depthWidth, uint32_t depthHeight, std::vector<uint32_t>& out) {
-                out.assign(size_t(pitch) * rows, 0);
                 const auto pick = [](uint32_t guest, float axis) {
                     return axis == 1.0f ? guest : uint32_t((float(guest) + 0.5f) * axis);
                 };
                 const uint32_t rowEnd = std::min(bottom, uint32_t(float(depthHeight) / pickY)),
                                columnEnd = std::min(right, uint32_t(float(depthWidth) / pickX));
+                out.resize(size_t(pitch) * rows);
+                if (left != 0 || top != 0 || columnEnd != pitch || rowEnd != rows)
+                    std::fill(out.begin(), out.end(), 0u);
+                std::vector<uint32_t> converted(pitch); // a row's guest texels, from `left` on
                 for (uint32_t row = top; row < rowEnd; row++)
                 {
                     const uint32_t* source = depth + size_t(pick(row, pickY)) * depthWidth;
+                    if (pickX != 1.0f)
+                    {
+                        for (uint32_t column = left; column < columnEnd; column++)
+                            converted[column] = source[pick(column, pickX)];
+                        source = converted.data();
+                    }
+                    if (left < columnEnd)
+                        d3d::GuestDepth(source + left, converted.data() + left, columnEnd - left);
                     if (!tiled)
                         for (uint32_t column = left; column < columnEnd; column++)
-                            out[size_t(row) * pitch + column] = GuestDepth(source[pick(column, pickX)]);
+                            out[size_t(row) * pitch + column] = converted[column];
                     else if (layout->split)
                     {
                         // layout->Offset(column, row), its row part once a row.
                         const uint32_t tileRow = ((row >> 5) * (pitch >> 5)) << 10;
                         const uint16_t* inTile = layout->inTile.data() + (row & 31) * 32;
                         for (uint32_t column = left; column < columnEnd; column++)
-                            out[tileRow + ((column >> 5) << 10) + inTile[column & 31]] =
-                                GuestDepth(source[pick(column, pickX)]);
+                            out[tileRow + ((column >> 5) << 10) + inTile[column & 31]] = converted[column];
                     }
                     else
                         for (uint32_t column = left; column < columnEnd; column++)
-                            out[xenos::Tiled2D(column, row, pitch, 2) / 4] = GuestDepth(source[pick(column, pickX)]);
+                            out[xenos::Tiled2D(column, row, pitch, 2) / 4] = converted[column];
                 }
             });
         if (byRequest)
@@ -2850,21 +2866,30 @@ void d3d::Draw(uint32_t device, uint32_t primitive, uint32_t first, uint32_t cou
 namespace
 {
     // The perf log's renderer time (gpu::AddFrameTime) for one hooked D3D call: all of it but what Exclude runs (the
-    // guest's own function, the vblank wait, the present), which nested hooks count themselves.
+    // guest's own function, the vblank wait, the present), which nested hooks count themselves. `weight`:
+    // gpu::DrawTimeWeight for the draws' hooks.
     class RendererTimer
     {
     public:
+        explicit RendererTimer(uint32_t weight = 1) : m_weight(weight) {}
         template <typename F>
         void Exclude(F&& function)
         {
-            uint64_t start = PlatformNowNs();
+            const uint64_t start = Now();
             function();
-            m_excluded += PlatformNowNs() - start;
+            m_excluded += Now() - start;
         }
-        ~RendererTimer() { gpu::AddFrameTime(gpu::FrameTime::Renderer, PlatformNowNs() - m_start - m_excluded); }
+        ~RendererTimer()
+        {
+            if (m_weight != 0)
+                gpu::AddFrameTime(gpu::FrameTime::Renderer, (Now() - m_start - m_excluded) * m_weight);
+        }
 
     private:
-        uint64_t m_start = PlatformNowNs();
+        uint64_t Now() const { return m_weight != 0 ? PlatformNowNs() : 0; }
+
+        const uint32_t m_weight;
+        const uint64_t m_start = Now();
         uint64_t m_excluded = 0;
     };
 }
@@ -2875,7 +2900,7 @@ PPC_FUNC_IMPL(GAME_IMP(D3DDevice_DrawVertices));
 // Both draw calls are drawn once the guest's call has written the state it sends into the ring (d3d/ring.h).
 PPC_FUNC(GAME_HOOK(D3DDevice_DrawVertices))
 {
-    RendererTimer timer;
+    RendererTimer timer(gpu::DrawTimeWeight());
     uint32_t device = ctx.r3.u32, primitive = ctx.r4.u32, start = ctx.r5.u32, count = ctx.r6.u32;
     CaptureDrawVertices(ctx);
     bool recorded;
@@ -2900,7 +2925,7 @@ PPC_FUNC_IMPL(GAME_IMP(D3DDevice_DrawIndexedVertices));
 // D3DDevice_DrawIndexedVertices(device, primitiveType, baseVertex, startIndex, indexCount)
 PPC_FUNC(GAME_HOOK(D3DDevice_DrawIndexedVertices))
 {
-    RendererTimer timer;
+    RendererTimer timer(gpu::DrawTimeWeight());
     // (device, primitive, base vertex, start index, index count); newer XDKs drop the base vertex (Giants).
     uint32_t device = ctx.r3.u32, primitive = ctx.r4.u32;
     uint32_t start = game::DrawIndexedBaseVertex ? ctx.r6.u32 : ctx.r5.u32;
@@ -2929,7 +2954,7 @@ PPC_FUNC_IMPL(GAME_IMP(D3DDevice_BeginVertices));
 // D3DDevice_BeginVertices(device, primitiveType, vertexCount, stride) -> buffer the game fills afterwards
 PPC_FUNC(GAME_HOOK(D3DDevice_BeginVertices))
 {
-    RendererTimer timer;
+    RendererTimer timer(gpu::DrawTimeWeight());
     CaptureBeginVertices(ctx);
     uint32_t device = ctx.r3.u32, primitive = ctx.r4.u32, count = ctx.r5.u32, stride = ctx.r6.u32;
     {

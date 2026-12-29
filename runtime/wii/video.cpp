@@ -7,6 +7,7 @@
 #include "wii/memory_map.h"
 #include "wii/remote.h"
 #include "gpu/gpu.h"
+#include "gpu/no_gpu.h"
 #include "host/env.h"
 #include "host/input.h"
 #include "host/local_portal.h"
@@ -17,6 +18,7 @@
 #include <cstdio>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace wii::video
@@ -252,6 +254,7 @@ namespace wii::video
         if (!SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD))
         {
             fprintf(stderr, "[video] SDL: %s\n", SDL_GetError());
+            nogpu::Report(title, nullptr);
             return false;
         }
         const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
@@ -284,6 +287,7 @@ namespace wii::video
         if (!g_ready)
         {
             fprintf(stderr, "[video] no window or renderer: %s\n", SDL_GetError());
+            nogpu::Report(title, std::exchange(g_window, nullptr));
             return false;
         }
         fprintf(stderr, "[video] %s\n", gpu::BackendName());

@@ -1569,6 +1569,23 @@ void gpu::WaitForPipelineList(const char* reason)
         reason, (SDL_GetTicksNS() - start) / 1e6, count - before, count, helpers);
 }
 
+namespace
+{
+    // What a draw uses of its description (gpu::DrawDesc, "kept last").
+    void CopyUsed(gpu::DrawDesc& to, const gpu::DrawDesc& from)
+    {
+        memcpy(&to, &from, offsetof(gpu::DrawDesc, inputs));
+        std::copy_n(from.inputs, from.inputCount, to.inputs);
+        std::copy_n(from.streams, from.streamCount, to.streams);
+        for (uint32_t i = 0; i < gpu::MaxSamplers; i++)
+            if (from.textures[i] != nullptr)
+                to.samplers[i] = from.samplers[i];
+        for (uint32_t i = 0; i < gpu::MaxVertexSamplers; i++)
+            if (from.vertexTextures[i] != nullptr)
+                to.vertexSamplers[i] = from.vertexSamplers[i];
+    }
+}
+
 void gpu::Draw(const DrawDesc& draw)
 {
     ProducerLock producer;
@@ -1592,7 +1609,7 @@ void gpu::Draw(const DrawDesc& draw)
     static bool versionsSent;
     static uint64_t constantsId;
     auto copy = static_cast<DrawDesc*>(FrameAllocate(sizeof(DrawDesc), alignof(DrawDesc)));
-    *copy = draw;
+    CopyUsed(*copy, draw);
     for (uint32_t i = 0; i < draw.streamCount; i++)
         if (draw.streams[i].converted.buffer == nullptr)
             copy->streams[i].data = FrameCopy(draw.streams[i].data, draw.streams[i].size);
@@ -1656,10 +1673,12 @@ void gpu::detail::DrawNow(const DrawDesc& draw)
     // The perf log's draw time (gpu.cpp LogPerf).
     struct Timer
     {
-        uint64_t start = PlatformNowNs();
+        const uint32_t weight = gpu::DrawTimeWeight(ConsumerFrame());
+        const uint64_t start = weight != 0 ? PlatformNowNs() : 0;
         ~Timer()
         {
-            g_context->perf.drawNs += PlatformNowNs() - start;
+            if (weight != 0)
+                g_context->perf.drawNs += (PlatformNowNs() - start) * weight;
             g_context->perf.draws++;
         }
     } timer;

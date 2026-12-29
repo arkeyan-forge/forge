@@ -894,6 +894,34 @@ namespace
 
     // --- The discs (optional) --------------------------------------------------------------------------------------
 
+    // [SwapForce] The catalogue names no artwork of it, only the swappers' halves: once they are all cached, the disc is
+    // not read again; with one missing it is.
+    void TestHalvesAlone(const std::filesystem::path& scratch)
+    {
+        const std::filesystem::path folder = scratch / "halves";
+        SetVariable("ARKEYAN_PORTRAITS", datadir::Text(folder));
+        std::filesystem::create_directories(art::ArtworkFolder("swapforce"));
+        const collection::Game* game = collection::Catalogue::Get().FindGame("swapforce");
+        CHECK(game != nullptr && game->artworks.empty() && !game->halves.empty());
+        if (game == nullptr)
+            return;
+        const collection::Image picture{ 4, 4, std::vector<uint32_t>(16, 0xFF336699) };
+        std::filesystem::path last;
+        for (const auto& [key, name] : game->halves)
+        {
+            last = art::ArtworkFolder("swapforce") / (name + ".png");
+            CHECK(collection::SavePng(picture, datadir::Text(last)));
+        }
+        int asked = 0;
+        art::Disc disc{ [&](const std::string&) -> uint64_t { return asked++, 0; },
+            [](const std::string&, uint64_t, size_t, uint8_t*) { return false; }, {} };
+        CHECK(art::Extract("swapforce", disc, {}, art::Artworks).artworks == int(game->halves.size()) && asked == 0);
+        std::filesystem::remove(last);
+        art::Extract("swapforce", disc, {}, art::Artworks);
+        CHECK(asked > 0);
+        std::filesystem::remove_all(folder);
+    }
+
     // Giants' logo is composed from the title's sprite sheet: the arch, "GIANTS", the 8 element medallions and the TM, on
     // the dark blue plate (games/giants/docs/art.md). Layout checked against the press logo, by proportions.
     void TestGiantsLogo(const std::string& path)
@@ -1233,10 +1261,10 @@ namespace
             ownPortraits, ownArtworks);
         if (strcmp(game, "swapforce") == 0)
         {
-            // [SwapForce] 179 face-off portraits (640x320, one per Skylander and variant; 175 named by the toy data) and the
-            // swap screen's pictures of the swappers' halves (50 named by the catalogue's "halves", and the belt picture that
-            // the game names "altdecocowboytop", not mapped); Series 2 Zook's is its own.
-            CHECK(got.artworks == 179 + 51 && again.artworks == 179 + 51);
+            // [SwapForce] The swap screen's pictures of the swappers' halves (50 named by the catalogue's "halves", and the
+            // belt picture that the game names "altdecocowboytop", not mapped). The disc's face-off portraits are cut at the
+            // waist and not read: Series 2 Zook's best picture is his own collection icon.
+            CHECK(got.artworks == 51 && again.artworks == 51);
             CHECK(entry->halves.size() == 50);
             // Every swapper half has a picture (the plain toy's, and each variant's own), cut out on transparency, to be stacked.
             int halves = 0;
@@ -1289,7 +1317,8 @@ namespace
             const collection::Toy* zook = catalogue.Find(25);
             std::string best = zook != nullptr ? collection::BestPicturePath(game, *zook, 0x1801) : std::string();
             size(best, w, h);
-            CHECK(best.ends_with("artworks/zooks2_fullscreen_materials.png") && w == 640 && h == 320);
+            CHECK(best.ends_with("portraits/" + entry->portraits.at(25u << 16 | 0x1801) + ".png") && w == 192 &&
+                  h == 192);
             // Bash as the game's menu shows him [V] (run of 2026-11-29: a Series 2 Bash with 0x0257 and the Wow Pow shows
             // Tennis Tail, Stone Projection, Pulver Roll, the Soul Gem and the Wow Pow bought, the first path locked).
             CHECK(CheckLaterUpgrades(game, got.upgrades && again.upgrades, 4, 0x1801) == 101);
@@ -1808,6 +1837,7 @@ int main(int argc, char** argv)
     }
 #endif
     TestPortraitRule(scratch);
+    TestHalvesAlone(scratch);
     TestPkz(scratch);
     TestCtrPkz(scratch);
     TestCtrTitleIcon();

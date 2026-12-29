@@ -635,6 +635,20 @@ namespace
               !figure.stats.villainEvolved);
         CHECK(SetTrapVillain(trap, 9, false) && Read(trap, figure) && figure.stats.villain == 9);
         CHECK(!SetTrapVillain(trap, 99, false, &error) && error == "no such villain");
+        // 0 empties it: every villain, the hidden ones too, behind a backup; the toy stays and takes a villain again.
+        CHECK(HoldsHiddenVillains(trap));
+        const uint16_t trapType = figure.type, trapShape = figure.variant;
+        CHECK(SetTrapVillain(trap, 0, false) && Read(trap, figure) && figure.state == figures::AreaState::Blank &&
+              figure.stats.villain == 0 && figure.type == trapType && figure.variant == trapShape &&
+              !HoldsHiddenVillains(trap));
+        CHECK(!Backups(trap).empty() && Restore(trap, Backups(trap).front()) && Read(trap, figure) &&
+              figure.stats.villain == 9 && HoldsHiddenVillains(trap));
+        CHECK(SetTrapVillain(trap, 0, false) && SetTrapVillain(trap, 12, false) && Read(trap, figure) &&
+              figure.stats.villain == 12 && !figure.stats.villainEvolved && !HoldsHiddenVillains(trap));
+        figures::FigureStats kept;
+        CHECK(Read(master, figure) && (kept = figure.stats, !SetTrapVillain(master, 0, false, &error)) &&
+              error == "not a readable trap" && Read(master, figure) && figure.level == 20 &&
+              figure.stats.gold == kept.gold && !HoldsHiddenVillains(master));
         CHECK(!SetTrapVillain(master, 9, false, &error) && Read(master, figure) && figure.stats.villain == 0);
         const std::string busy = R"({"game": "launcher", "pid": )" + LivePid + R"(, "since": "2026-10-24T10:00:00Z"})";
         SDL_SaveFile((trap + ".lock").c_str(), busy.data(), busy.size());
@@ -670,6 +684,11 @@ namespace
         CHECK(catalogue.BaseColor(*top, 0) == 0x2F8FE8 && catalogue.BaseColor(*mini, 0) == 0xE0383E);
         CHECK(catalogue.BaseColor(*driver, 0) == 0x9AA3AE && catalogue.BaseColor(*sensei, 0) == 0xE8B923);
         CHECK(catalogue.BaseColor(*item, 0) == 0x3DBE5A && catalogue.BaseColor(*trap, 0) == 0xE0383E);
+        const Toy* terrabite = catalogue.Find(505);
+        const Toy* barkley = catalogue.Find(540);
+        CHECK(terrabite && catalogue.BaseColor(*terrabite, 0) == 0x3DBE5A &&
+              catalogue.BaseColor(*terrabite, 0x3000) == 0xE0383E); // the Trap Team mini
+        CHECK(barkley && catalogue.BaseColor(*barkley, 0) == 0xF08A24);
         for (const Toy& toy : catalogue.Toys())
             CHECK(catalogue.BaseColor(toy, 0) != 0); // vehicles, crystals, adventure pieces, trophies too
     }
@@ -2225,6 +2244,20 @@ namespace
             std::filesystem::remove(own);
         }
         CHECK(HalfPicturePath(*eruptor).empty());
+        // [SwapForce] Not a swapper: the large picture is the complete collection icon, never the half-length face-off
+        // portrait an older version left in the cache.
+        const Toy* zook = catalogue.Find(25);
+        CHECK(zook != nullptr);
+        for (const auto& [version, faceOff] :
+            { std::pair(0, "zook_fullscreen_materials"), std::pair(0x1801, "zooks2_fullscreen_materials") })
+        {
+            std::string old = write(swap, std::string("artworks/") + faceOff, 0xFF0000FFu);
+            allViews(*zook, uint16_t(version), "", "");
+            std::string icon = write(swap, swap.portraits.at(uint32_t(zook->type) << 16 | version), 0xFF00FF00u);
+            allViews(*zook, uint16_t(version), icon, icon);
+            std::filesystem::remove(icon);
+            std::filesystem::remove(old);
+        }
         std::error_code removed;
         std::filesystem::remove_all(datadir::FromText(Folder()) / "pictures", removed); // the choices made here
         ForgetPictureFolders();
@@ -2319,7 +2352,7 @@ namespace
               !has("lightcore", "Flashwing") && !has("lightcore", "Gill Grunt"));
         CHECK(has("giant", "LightCore Jet-Vac") == true); // the game and the toy type share the word
         // Several words: all of them.
-        CHECK(found("giants earth") == std::set<std::string>({ "Flashwing", "Terrabite" }) &&
+        CHECK(found("giants earth") == std::set<std::string>({ "Flashwing" }) && has("earth ssa", "Terrabite") &&
               found("terre geants") == found("giants earth") && only("water ssa", "Gill Grunt"));
         CHECK(found("fire giants").empty() && found("giants zzzz").empty());
         CHECK(only("legendary tech", "Legendary Trigger Happy") && only("tech legendary", "Legendary Trigger Happy"));
@@ -2500,6 +2533,8 @@ namespace
         const size_t top = add(2003), bottom = add(1003), half = add(1000), trap = add(211), crystal = add(680);
         const size_t vehicle = add(3220), item = add(200), pack = add(300), trophy = add(3500), villain = add(3440);
         const size_t stranger = add(65000), whirlwind = add(0);
+        const size_t gillRunt = add(514), triggerSnappy = add(519), whisperElf = add(526);
+        const size_t barkley = add(540);
         list[top].partner = list[bottom].file;
         list[bottom].partner = list[top].file;
         list[whirlwind].favourite = true;
@@ -2523,9 +2558,10 @@ namespace
         // Game: newest first, a re-release with the game it came out with; favorites, then recent, in each.
         std::vector<Section> byGame = Shelf(list, Sort::Game, "");
         CHECK(games(byGame) == Ids({ "imaginators", "superchargers", "trapteam", "swapforce", "giants", "ssa" }));
-        CHECK(byGame.size() == 7 && byGame[5].items.size() == 5 && byGame[5].items[0] == whirlwind &&
-              byGame[5].items[1] == gill && same(byGame[5].items, { whirlwind, gill, spyro, item, pack }));
-        CHECK(byGame.size() == 7 && same(byGame[4].items, { swarm, mini }) &&
+        CHECK(byGame.size() == 7 && byGame[5].items.size() == 9 && byGame[5].items[0] == whirlwind &&
+              byGame[5].items[1] == gill &&
+              same(byGame[5].items, { whirlwind, gill, spyro, item, pack, mini, gillRunt, triggerSnappy, whisperElf }));
+        CHECK(byGame.size() == 7 && same(byGame[4].items, { swarm, barkley }) &&
               same(byGame[3].items, { reissue, top, half }) && byGame[6].kind == Kind::Unknown &&
               byGame[6].items == Items({ stranger }));
         // The chosen game first, also when every figure keeps its section (the launcher).
@@ -2547,7 +2583,8 @@ namespace
         std::vector<Section> byFamily = Shelf(list, category, "");
         const std::pair<Category, Items> families[] = { { Category::Core,
                                                             { whirlwind, gill, reissue, spyro, swarm, top, half } },
-            { Category::Mini, { mini } }, { Category::CreationCrystal, { crystal } }, { Category::Trap, { trap } },
+            { Category::Mini, { mini, gillRunt, triggerSnappy, whisperElf, barkley } },
+            { Category::CreationCrystal, { crystal } }, { Category::Trap, { trap } },
             { Category::Vehicle, { vehicle } }, { Category::MagicItem, { item } }, { Category::Adventure, { pack } },
             { Category::Trophy, { trophy } }, { Category::Villain, { villain } } };
         CHECK(byFamily.size() == std::size(families) + 1 && byFamily.back().kind == Kind::Unknown);

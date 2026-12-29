@@ -56,7 +56,8 @@ if(WIN32)
 endif()
 
 add_executable(ArkeyanBuilderTest arkeyan_builder_test.cpp igz_shaders.cpp sha256.cpp shader_cache_literals.cpp compile_budget.cpp game_icon.cpp)
-target_include_directories(ArkeyanBuilderTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb)
+target_include_directories(ArkeyanBuilderTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/stb
+    ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
 target_link_libraries(ArkeyanBuilderTest PRIVATE ArkeyanArtReader)
 arkeyan_quality(ArkeyanBuilderTest)
 add_test(NAME ArkeyanBuilderTest COMMAND ArkeyanBuilderTest ${CMAKE_SOURCE_DIR} ${CMAKE_CURRENT_BINARY_DIR}/arkeyan-builder-test)

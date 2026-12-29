@@ -38,5 +38,9 @@ struct ArchiveShader
 };
 bool CollectArchiveShaders(
     const std::vector<uint8_t>& archive, ShaderExtraction& result, std::vector<ArchiveShader>& shaders);
+// The shaders compiled into default.xex (its loaded image): Alchemy's movie and default shaders and Bink's, in no archive.
+// Each comes out as the game hands it to D3D, which drops the compiler's constant table (container +0x10) first; named
+// after the run-time hash, as ARKEYAN_DUMP_SHADERS names its files (games/swapforce/docs/shaders.md).
+std::vector<ArchiveShader> ImageShaders(const uint8_t* image, size_t size);
 bool WriteArchiveShaders(const std::vector<ArchiveShader>& shaders, const std::filesystem::path& outDir,
     ShaderExtraction& result, std::set<std::string>& seen);

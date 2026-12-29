@@ -95,7 +95,7 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
   English name when the disc has none (SSA Wii U). SuperChargers' Wii U edition names its awards' data instead.
 - Artworks [Alchemy]: every entry of `archive` under `folder` is one picture (a streamed texture: its own IGZ),
   written as `<portraits>/artworks/<name>.png`, `<name>` from the entry's path (`ui_pvp_sprites/eruptorseries2.png/0x....igz`);
-  or `materials` as for the portraits (Swap Force's face-off portraits and the swappers' halves); done when every
+  or `materials` as for the portraits (the swappers' halves of Swap Force, whose catalogue has `halves` alone); done when every
   catalogue `artworks` and `halves` file is there (so a cache made before the halves is completed at the next disc check).
 - `icons` (2026-11-20): the cards' corner icons, `{"<key>": picture}` with a picture as for the logo (`{stream, picture}`
   [Lux]; `{archive, entry, picture}` [Alchemy], `picture` the end of the source path, else the entry's first). Keys:
@@ -206,7 +206,7 @@ material instances instead (`"materials": [{archive, folder, ending}]`, below).
 |---|---|---|---|
 | SSA [Lux] | `uiimage.str`: `skylanderslogo` (1024x512, DXT5) | `uiimage.str`: `fullscreen_000` (512x512, the painted Skylands sky) | `uigameimage.str`: `toy_<name>_hud.png` (128 px), `<name>_vs.png` (512 px) of the catalogue's `names`, its `images` (items, 64 px) and `kind_pictures` (3 family icons, 128 px): 81 files |
 | Giants [Alchemy] | composed from `level/Title.bld`'s sprite sheet: arch, word, 8 medallions, TM, on a rebuilt dark blue plate (1033x541) | `permanent/global.arc`: `ui_levelfullscreen/mainmenu.png` (1600x960) | `misc/UI_Collection_Champions.bld`: `<name>.png` (256 px, the collection screen's): 123 files; artworks: `misc/PvP_MainControl.arc`: `artworks/<name>.png` (the versus screen's, about 1000x960, not square): 99 files |
-| Swap Force [Alchemy] | `archives/defaultloadscreen.pak`: `juicestandard_title_00` (872x400, 32-bit lossless: the full title logo, `ui\Loading\Title.tga`; the DXT5 copy `_10` and every other logo on the disc are the same size) | `archives/juicedomain_frontend.pak`: `juicestandard_mainmenu_background_10` (1280x720, the main menu's sky) | `archives/toycollectionimages.pak`: the collection icons `collection_<toy>_<deco>.png` (192 px) and the UFO Hat's icon (`collectibleicons.pak`, 160 px): 209 files; artworks: `archives/faceoffportraitsimages.pak`: `artworks/<toy>[<deco>]_fullscreen_materials.png` (the face-off portraits, 640x320, not square): 179 files; plus the swappers' halves (`characterillustrations.pak`: `artworks/<toy>{body,top,legs}_wii_material.png`, 256, 512 or 1024 px frames, on transparency: 51 files) |
+| Swap Force [Alchemy] | `archives/defaultloadscreen.pak`: `juicestandard_title_00` (872x400, 32-bit lossless: the full title logo, `ui\Loading\Title.tga`; the DXT5 copy `_10` and every other logo on the disc are the same size) | `archives/juicedomain_frontend.pak`: `juicestandard_mainmenu_background_10` (1280x720, the main menu's sky) | `archives/toycollectionimages.pak`: the collection icons `collection_<toy>_<deco>.png` (192 px) and the UFO Hat's icon (`collectibleicons.pak`, 160 px): 209 files; artworks: the swappers' halves alone (`characterillustrations.pak`: `artworks/<toy>{body,top,legs}_wii_material.png`, 256, 512 or 1024 px frames, on transparency: 51 files) |
 
 | Trap Team [Alchemy] | `permanent/global.arc`: `ui_sky4/titlelogo/titlelogo_001.png` (683x341, DXT5, on transparency: the title logo) | the same archive: `ui_sky4/screens/loadingscreen/textures/levelload_313.png` (1280x720, the title's loading picture) | `misc/UI_Collection_Champions.arc` (288 toys of the four games, 128 px, `<type>_<variant>_<name>.png`: the variant id a figure carries), `misc/ui_collection_traps.arc` (60 traps, `<type>_<variant>.png`), `misc/ui_villainvault_stream.arc` (46 villains, `<id>_villaincaptured.png` and `<id>_villainescaped.png`, 171 px): 441 files (345 toys and traps, 92 villains, the trap screen's two backgrounds), no artworks |
 
@@ -387,14 +387,14 @@ are of a version the tables mark [?] and turn out different (fix the row), or it
 ## Verify
 - `ArkeyanArtTest` (in `tools/test_all.sh`, both builds): 128 checks without a disc (every format version's fixture, IGZ
   v7's names, dependencies and linear DXT5, the manifests); with `SSA_ISO` 144, `GIANTS_ISO` 158, `SWAPFORCE_ISO` 138, all three 184;
-  with the discs, logos, backgrounds, title icons, 78, 123 and 209 portraits, Giants' 99 and Swap Force's 230 artworks (179 face-off portraits and 51 swapper halves), the joined pictures of all 16 swappers, every toy the catalogue names has its picture, every portrait and artwork it
+  with the discs, logos, backgrounds, title icons, 78, 123 and 209 portraits, Giants' 99 artworks and Swap Force's 51 swapper halves, the joined pictures of all 16 swappers, every toy the catalogue names has its picture, every portrait and artwork it
   maps is on the disc, and the best picture of Series 2 Eruptor is its artwork (1475x960), of Series 2 Zook its
-  face-off portrait (640x320); every toy a game reads has a picture from that disc alone (its own or its family's).
+  collection icon (192x192); every toy a game reads has a picture from that disc alone (its own or its family's).
 - Counts (2026-10-26): SSA, 78 files, no variant has a picture of its own (Dark Spyro and the Legendaries are toy types);
   Giants, 123 portraits (57 variants with their own) and 99 artworks (56 variants with their own); 133 portrait and 109
   artwork mappings in the catalogue (a picture can serve two ids: Giants shows its Series 2 picture for a later
-  repose); Swap Force, 209 portraits (100 variants with their own) and 179 artworks (99 variants with their own), 233
-  portrait and 200 artwork mappings, 4 s the first time ([its art.md](../../../games/swapforce/docs/art.md)). The first Giants extraction takes about 10 s (the artworks: 8 s, 60 MB); later ones read nothing. The
+  repose); Swap Force, 209 portraits (100 variants with their own) and 51 swapper halves, 233
+  portrait and 50 half mappings, 4 s the first time ([its art.md](../../../games/swapforce/docs/art.md)). The first Giants extraction takes about 10 s (the artworks: 8 s, 60 MB); later ones read nothing. The
   artworks are their own part (`art::Artworks`, in `art::All`): Arkeyan Launcher reads them while it checks the disc (its
   worker thread); the in-game Toy Box asks for `art::Portraits` only, so its first opening does not wait for them.
 - Arkeyan Launcher's `ArkeyanLauncherTest` with `ARKEYAN_LAUNCHER_TEST_GIANTS_ISO`: the same through the launcher's provider, and the

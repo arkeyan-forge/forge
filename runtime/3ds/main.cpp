@@ -5,6 +5,7 @@
 #include "disc/ctr.h"
 #include "gpu/frame_stats.h"
 #include "gpu/gpu.h"
+#include "gpu/no_gpu.h"
 #include "host.h"
 #include "host/audio.h"
 #include "host/collection/datadir.h"
@@ -244,9 +245,9 @@ int main(int argc, char** argv)
         .backend = settings.gpuBackend };
     const windowsize::Size size = windowsize::Choose(settings.windowSize, settings.windowLast, {});
     SDL_Window* window = CreateDisplayWindow(ARKEYAN_WINDOW_TITLE, size.width, size.height, settings.fullscreen);
-    if (window == nullptr)
+    if (!DisplayGpuReady())
     {
-        Refuse(std::string("no window: ") + SDL_GetError());
+        nogpu::Report(ARKEYAN_WINDOW_TITLE, window);
         return 1;
     }
 

@@ -1,6 +1,6 @@
 # The multithreaded renderer, caches and performance findings
 
-> **Purpose:** how is the host renderer threaded and cached, and what did the performance work find? · **Status:** current (2026-12-08) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [TrapTeam]
+> **Purpose:** how is the host renderer threaded and cached, and what did the performance work find? · **Status:** current (2026-12-29) · **Tags:** [Xbox] [Lux] [Alchemy] [SSA] [Giants] [SwapForce] [TrapTeam]
 
 Code: [`gpu/worker.cpp`](../../../runtime/gpu/worker.cpp), [`gpu/gpu.cpp`](../../../runtime/gpu/gpu.cpp), [`gpu/draw.cpp`](../../../runtime/gpu/draw.cpp),
 [`gpu/buffer_cache.cpp`](../../../runtime/gpu/buffer_cache.cpp), [`d3d/render.cpp`](../../../runtime/d3d/render.cpp). Class **[Xbox]** (host renderer) with **[Lux]** cost drivers.
@@ -37,7 +37,9 @@ Readbacks (`ARKEYAN_DUMP_FRAME`) wait for the GPU thread.
 - **Sampler states** hashed (`SamplerSlot`): 5% -> 1% of the render thread; a collision only makes a new slot.
 - **Constants**: both 4 KB float banks, byte-swapped, **deduplicated within the frame** (identical banks uploaded once; consecutive draws with the same `guestConstantsId` skip the hash). Uploading only the registers a shader uses would
   need XenosRecomp metadata (hash+swap ~114 samples; 25% of draws hit the dedupe, only 12.5% repeat the previous draw's banks, first differing byte at ~1160 of 8192).
-- **Textures**: see [textures_formats.md](textures_formats.md). Each texture a frame uses is checked once a frame against guest memory; from 64 KB by a
+- **Textures**: see [textures_formats.md](textures_formats.md). Only the slots the pixel shader fetches are looked up
+  (`d3d::FetchedSamplers` reads them from its microcode, `d3d/shader_samplers.h`: Alchemy's shaders have no constant
+  table; the frame's own draws still look at every slot), so a depth-only draw looks up none. Each texture a frame uses is checked once a frame against guest memory; from 64 KB by a
   **4 KB sample** (64 lines of 64 bytes, one per 1/64th of the storage), the whole storage being hashed when the sample changed, every 8 frames
   (staggered by the texture's key so a level's textures do not all come due together) and the frame after a change (`CheckGuestContent`,
   `runtime/d3d/render.cpp`). Giants `level_203`: 222 textures a frame, **21.9 -> 4.3-4.6 MB hashed**; the texture hash 12-14 % -> 3-3.5 % of the render
@@ -103,6 +105,10 @@ below), not by decompression any more; the baselines grow with figures no tour u
 the Swap Zones and arenas with them); Swap Force at 60 fps (52-56 fps, its own work: another session's).
 
 ## The perf log (`[perf]` lines every 10 s for the whole session; `ARKEYAN_PERF_LOG=0` turns off)
+
+The timers around every draw (renderer, ring, recording the draws) read the clock one frame in 7 and count that frame 7
+times (`gpu::DrawTimeWeight`; every frame while the debug screen or its log measures): 8 clock reads a draw were 6 % of the
+render thread and 4 % of the GPU thread. The draws, the textures, the resolves and the waits are counted in every frame.
 
 `[perf] <fps> fps; frame median M ms, p95 P ms; per frame: N draws taking D ms, GPU wait G ms, present, command lists, rest (guest CPU, renderer outside Draw, waits); resident memory R MB` (the process's resident set, `machine::ReadResident`, `runtime/host/resident_memory.cpp`, to see memory grow before a close the system makes); then `[perf] render thread per frame: renderer R ms (ring, textures;
 gpu::Draw only without the GPU thread), vblank wait, GPU wait and present, the rest = the guest's own code`; then `[perf] GPU thread busy X% (recording the draws D ms per frame, ...); the game's render thread waited Y ms per frame for it; N texture threads busy Z%`.
@@ -179,7 +185,8 @@ samples directly under `BuildDraw` over the render thread's busy samples (`tools
 The same textures under load 22-27: 8-11 % -> 2-3.3 %. Checks (`ARKEYAN_TEXTURE_STATS=1`, every sampled texture also hashed
 whole): Giants `level_203` 98 windows of 60 frames and title -> Chapter 1 49 windows: **0 changes missed** (and none
 found: Giants does not rewrite its big textures there). SSA `level_027` rewrites one 1120x704 RGBA8 texture at
-`0x06A60000` almost every frame (1452 changes in a run): the sample missed **1** of ~1600 changes, shown 7 frames late,
+`0x06A60000` almost every frame (the depth written back for its light job, no longer looked up since 2026-12-29;
+1452 changes in a run): the sample missed **1** of ~1600 changes, shown 7 frames late,
 before the rule "hash whole the frame after a change"; with it, 1232 changes found, **0 missed**. The perf timer around
 `TextureFor` now starts only for a texture not yet checked this frame (two clock reads per texture slot of every draw).
 **SSA** pairs (`tools/perf/level_run.sh`, scale 2, limit 30, load 7-9): `level_010` work 13.2 -> 9.1 ms median, 27.5 ->
@@ -790,7 +797,7 @@ render thread: the ring parse (`Parse`) 12 % of its busy samples, `IssueDraw` 39
 So the renderer is about 15 % cheaper (ring 45 %); on the Deck that should be about 2 ms of its 13 [?] (not measured
 there). It does not make the Deck hold 60 in that view: renderer and guest code are still ~19-20 ms there, and the GPU
 thread (71 % busy, recording 9 ms) comes next. Leads [?]: `DrawDesc` is 2768 bytes, cleared in `PrepareDraw` and copied
-again into the frame arena by `gpu::Draw` for every draw (~16 MB a frame at 3000 draws; building it in the arena saves
+again into the frame arena by `gpu::Draw` for every draw (~16 MB a frame at 3000 draws; since 2026-12-29 only the part the draw uses; building it in the arena saves
 the copy but races a present from another producer recycling the chunk); the draw translation off the render thread
 (above).
 
@@ -859,3 +866,42 @@ was at hand for `SAVE_SEED`.
 path (a `/c/...` argument reached the game unchanged); SSA and Giants place a new Gill Grunt (`new:14`) instead of
 `private/figures/new_14.sky`, which a checkout may not have. `SAMPLE=1` stays macOS only.
 
+## Two cores (2026-12-29) [SSA] [SuperChargers] [Lux] [Alchemy] [Xbox] [V]
+
+SSA `Level_021` (Perilous Pastures) and `Level_006` on the PC above, offscreen, scale 1, a new game played by the same
+presses, the program held to one core and its two threads (an affinity mask of 3) or free on the 16. Means of the
+`[perf]` windows of the same draw count; "CPU" is the process over the window, 100 % = one core.
+
+| Scene, limit | Cores | Draws | fps before -> after | Renderer, ms | GPU thread's draws, ms | CPU |
+|---|---|---|---|---|---|---|
+| `Level_021`, 30 | 1 (2 threads) | 5500-5800 | 17.0, 15.6 -> **24.6, 24.1** | 31.1, 33.9 -> 22.2, 23.0 | 13.7, 12.5 -> 11.6, 11.1 | 195, 196 -> 162, 171 % |
+| | 1 (2 threads) | 2600-2900 | 20.7, 20.7 -> **28.6, 28.0** | 17.8, 19.7 -> 10.2, 12.7 | 8.4, 6.5 -> 6.1, 6.4 | same runs |
+| | 8 | 5600 | 30 -> 30 (the limit) | 11.4 -> 10.7 | 7.0 -> 7.4 | 121 -> 99 % |
+| `Level_006`, 60 | 1 (2 threads) | 6900 -> 4700 | 13.9, 14.4 -> 28.7 | 37.2, 41.1 -> 17.2 | 13.0, 20.2 -> 9.6 | 198, 181 -> 194 % |
+| | 8 | 2700 | 60 -> 60 (the limit) | 6.5 -> 5.3 | 4.0 -> 3.6 | 188 -> 147 % |
+
+`Level_006` on one core has one run after (two before), and it stood in a view of fewer draws, so its row overstates the
+gain: per draw, the renderer goes from 5.4-6.0 to 3.7 us. The rows on 8 cores are one run each. Other programs were
+running on the PC during every run.
+
+The opening of `Level_006` (7300-7700 draws, one 10 s window) on 8 cores is **not settled** [?]: 42.0 -> 51.3 fps in a
+pair at high priority on a calmer PC, 34.7 -> 24.6 in a pair at normal priority with the PC busy (the guest's own time
+rose too, 9.7 -> 13.6 ms). To measure again on a quiet PC.
+
+What changed, from the most to the least:
+
+- **A timed wait no longer polls its last millisecond** on Windows
+  ([threads_sync.md](../xbox360/threads_sync.md#yielding-and-idle-loops-lux)): 18.9 -> 24.1-24.6 fps on two threads.
+  **It also kept three cores busy in SuperChargers** (title and first scene at 60, scale 2): its three job workers wait
+  1 ms at a time and took 99 % of a core each; now 3 %. The process: **376 -> 65 %** of a core, 60 fps in both.
+- **The draws' own cost**: 15.6-17.0 -> 18.9-19.3 fps on two threads. Only the texture slots the pixel shader fetches are
+  looked up ("Caches"); the draws' timers read the clock one frame in 7 ("The perf log"); the parts of `DrawDesc` a
+  draw does not use are neither cleared nor copied (they are its last three quarters).
+- **SSA's depth written back for its light job** was also decoded as a 1120x704 texture every frame (3.1 MB hashed,
+  copied and decoded): 14 draws read it to put the stencil back into the depth buffer, which changes nothing on the
+  host. They are left out ([level_frame_lightprepass.md](../../engines/lux/level_frame_lightprepass.md), pass 6). The
+  conversion to the console's depth has no branch any more (1.3 -> 0.5 ms a frame on the GPU thread, a loop of the same
+  size) and its buffers are kept between frames; too little to see in the fps.
+
+The picture is the same: deterministic runs of `Level_021` (14 frames compared), of Giants' `level_213_tutotial` (16) and
+of SuperChargers' start (25), all identical byte for byte to the build before.

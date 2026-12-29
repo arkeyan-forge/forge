@@ -89,7 +89,7 @@ namespace
         CHECK(Delete(master.path));
     }
 
-    // Left / Right round the ends; from none, the first or the last.
+    // Left / Right through none (0), then the villains, round the ends.
     void TestStep(const Game* game)
     {
         Figure trap;
@@ -97,7 +97,7 @@ namespace
         std::vector<const Villain*> water = TrapVillains(game, trap);
         CHECK(water.size() == 6 && VillainId(*water[0]) == 9 && VillainId(*water[3]) == 19);
         CHECK(StepVillain(water, 0, 1) == 9 && StepVillain(water, 0, -1) == 44);
-        CHECK(StepVillain(water, 9, 1) == 14 && StepVillain(water, 9, -1) == 44 && StepVillain(water, 44, 1) == 9);
+        CHECK(StepVillain(water, 9, 1) == 14 && StepVillain(water, 9, -1) == 0 && StepVillain(water, 44, 1) == 0);
         CHECK(StepVillain(water, 20, 1) == 9); // Sheep Creep is not a Water villain
         CHECK(StepVillain({}, 9, 1) == 0);
         CHECK(Delete(trap.path));
@@ -124,6 +124,12 @@ namespace
         // The Evolved switch off, then the row on another villain and back: off is kept too.
         CHECK(SetTrapVillain(path, 19, false) && Read(path, trap) && !trap.stats.villainEvolved);
         CHECK(!KeptEvolved(TrapOf(path), 19));
+        // None: the trap is as new, and a villain it held comes back without its evolution.
+        CHECK(SetTrapVillain(path, 19, true) && HoldsHiddenVillains(path) && SetTrapVillain(path, 0, false));
+        CHECK(Read(path, trap) && trap.state == figures::AreaState::Blank && trap.stats.villain == 0 &&
+              trap.type == 211 && trap.variant == 0x3002 && TrapVillains(game, trap).size() == 6);
+        CHECK(SetTrapVillain(path, 19, KeptEvolved(TrapOf(path), 19)) && Read(path, trap) && trap.stats.villain == 19 &&
+              !trap.stats.villainEvolved && TrapOf(path).villainCount == 1);
         // Each write keeps a backup of the trap before it.
         CHECK(!Backups(path).empty());
         CHECK(Delete(path));
