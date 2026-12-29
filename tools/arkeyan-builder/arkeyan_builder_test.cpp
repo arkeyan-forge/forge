@@ -15,6 +15,8 @@
 #include <cstdio>
 #include <cstring>
 #include <iterator>
+#define XXH_INLINE_ALL
+#include <xxhash.h>
 
 namespace fs = std::filesystem;
 static int checks = 0, failures = 0;
@@ -162,6 +164,41 @@ static void TestShaders(const fs::path& scratch)
         CHECK(unwritable.pixel == 0);
         fs::remove_all(out);
     }
+}
+
+// A shader compiled into default.xex: the game's copy lacks the constant table, and the offsets after it move down.
+static void TestImageShaders()
+{
+    std::vector<uint8_t> image(0x400, 0xEE);
+    auto put = [&](size_t at, std::initializer_list<uint32_t> words) {
+        for (uint32_t word : words)
+            Put32(image, at, word), at += 4;
+    };
+    // Pixel, 0x68 + 8 bytes: the constant table at 0x28 (0x10 bytes), definitions at 0x38, the program at 0x40.
+    put(0x20, { 0x102A1100, 0x68, 8, 0x24, 0x28, 0x38, 0x40, 0, 0, 0x11111111 });
+    std::fill_n(image.begin() + 0x20 + 0x28, 0x10, uint8_t(0xCC));
+    // Vertex, no definitions; then one that has no constant table left, and one cut by the image's end.
+    put(0x120, { 0x102A1101, 0x68, 8, 0x24, 0x30, 0, 0x40, 0, 0, 0x22222222 });
+    put(0x200, { 0x102A1101, 0x58, 8, 0x24, 0, 0, 0x30, 0, 0, 0x33333333 });
+    put(0x3C0, { 0x102A1100, 0x68, 8, 0x24, 0x28, 0x38, 0x40, 0, 0, 0 });
+    // A table that runs backwards is not a shader.
+    put(0x300, { 0x102A1100, 0x68, 8, 0x24, 0x40, 0x38, 0x28, 0, 0, 0 });
+    const std::vector<ArchiveShader> shaders = ImageShaders(image.data(), image.size());
+    CHECK(shaders.size() == 3);
+    if (shaders.size() != 3)
+        return;
+    std::vector<uint8_t> pixel(0x60, 0xEE), vertex(0x60, 0xEE);
+    for (size_t at = 0; uint32_t word : { 0x102A1100u, 0x58u, 8u, 0x24u, 0u, 0x28u, 0x30u, 0u, 0u, 0x11111111u })
+        Put32(pixel, at, word), at += 4;
+    for (size_t at = 0; uint32_t word : { 0x102A1101u, 0x58u, 8u, 0x24u, 0u, 0u, 0x30u, 0u, 0u, 0x22222222u })
+        Put32(vertex, at, word), at += 4;
+    CHECK(shaders[0].bytes == std::string(pixel.begin(), pixel.end()));
+    CHECK(shaders[1].bytes == std::string(vertex.begin(), vertex.end()));
+    CHECK(shaders[2].bytes == std::string(image.begin() + 0x200, image.begin() + 0x260));
+    char name[32];
+    snprintf(name, sizeof(name), "%016llX.ps", (unsigned long long)XXH3_64bits(pixel.data(), pixel.size()));
+    CHECK(shaders[0].name == name);
+    CHECK(shaders[1].name.ends_with(".vs"));
 }
 
 // The concatenated string literals of `text` from `at` to the next ';', escapes decoded as a compiler reads them.
@@ -490,6 +527,7 @@ int main(int argc, char** argv)
     TestWorkFolder(argv[2]);
     TestIcons(argv[2]);
     TestShaders(argv[2]);
+    TestImageShaders();
     for (const fs::path& path : { fs::path(argv[2]) / "missing", fs::path(argv[2]) })
     {
         bool refused = false;

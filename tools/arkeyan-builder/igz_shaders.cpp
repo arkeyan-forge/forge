@@ -5,11 +5,15 @@
 #include "host/art/alchemy_archive.h"
 #include "sha256.h"
 #include <algorithm>
+#include <cstdio>
 #include <cstring>
 #include <fstream>
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
+#define XXH_INLINE_ALL
+#include <xxhash.h>
 
 namespace
 {
@@ -214,6 +218,42 @@ bool CollectArchiveShaders(
         // byte for byte in a run-time dump]
     }
     return true;
+}
+
+std::vector<ArchiveShader> ImageShaders(const uint8_t* image, size_t size)
+{
+    // The container's header: flags, virtual size, physical size, header size, then the offsets of the constant table,
+    // the definition table (0: none) and the program. In the image the physical part follows the virtual one.
+    constexpr size_t HeaderSize = 0x24;
+    std::vector<ArchiveShader> shaders;
+    for (size_t at = 0; at + HeaderSize <= size; at += 4)
+    {
+        const uint8_t* p = image + at;
+        const uint32_t flags = Be32(p), virtualSize = Be32(p + 4), physical = Be32(p + 8);
+        if ((flags & ~1u) != 0x102A1100 || Be32(p + 12) != HeaderSize || virtualSize > 0x4000 || physical == 0 ||
+            physical > 0x10000 || size - at < size_t(virtualSize) + physical)
+            continue;
+        const uint32_t constants = Be32(p + 16), definitions = Be32(p + 20), program = Be32(p + 24);
+        const uint32_t after = definitions ? definitions : program;
+        const uint32_t cut = constants ? after - constants : 0;
+        if (program >= virtualSize || after > program || (constants && (constants < HeaderSize || constants > after)))
+            continue;
+        std::string bytes(reinterpret_cast<const char*>(p), size_t(virtualSize) + physical);
+        auto put = [&](size_t offset, uint32_t value) {
+            for (int i = 0; i < 4; i++)
+                bytes[offset + i] = char(value >> (24 - 8 * i));
+        };
+        put(4, virtualSize - cut);
+        put(16, 0);
+        put(20, definitions ? definitions - cut : 0);
+        put(24, program - cut);
+        bytes.erase(constants, cut);
+        char name[24];
+        snprintf(name, sizeof(name), "%016llX.%s", (unsigned long long)XXH3_64bits(bytes.data(), bytes.size()),
+            flags & 1 ? "vs" : "ps");
+        shaders.push_back({ name, std::move(bytes) });
+    }
+    return shaders;
 }
 
 bool WriteArchiveShaders(const std::vector<ArchiveShader>& shaders, const std::filesystem::path& outDir,

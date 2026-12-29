@@ -88,12 +88,13 @@ A kit builds every game of `games=` (by default `ssa,giants,swapforce,trapteam,s
 | `igz:<path>` | Swap Force (Alchemy) | the same with the IGA v10 archive `/archives/shaders_xenon.pak` (592 KB) and its IGZ v7 files: 1074 containers, the same as `tools/shaders/swapforce_extract.py`. Formats: [Swap Force's shaders](../../../games/swapforce/docs/shaders.md) |
 | `igz:all` | Trap Team (Alchemy) | walks every `.arc` and `.bld` path on the disc, reads IGA v11 / IGZ v8 with the same C++ reader, and deduplicates containers across archives by content. The measured disc has 862 distinct containers (412 vertex, 450 pixel). No archives or containers ship in the kit. Recipe and limits: [Trap Team's shaders](../../../games/trapteam/docs/shaders.md) |
 
-Every Xbox game declares a `movie_shaders` target. The built game runs headless with isolated settings, saves and
+Every Xbox game declares a `movie_shaders` target. With an `igz:` recipe the builder first takes the run-time shaders from
+`default.xex`; the target reached, the game is not run. Otherwise the built game runs headless with isolated settings, saves and
 collection to capture shaders constructed at run time, then the builder translates them, rebuilds the cache and relinks.
 `movie_portal` and `movie_press` control the run; it ends at the target or 120 s after the game's first file open (300 s
 at most to get there; [arkeyan-builder.md](../../tools/arkeyan-builder.md)). `movie_short=warn` lets a short capture finish
 the install with `@warn movies-incomplete <text>` instead of `@error`. Trap Team's recipe uses an empty
-emulated portal, A every 4 s and a target of 16; a complete capture within that limit remains unverified.
+emulated portal, A every 4 s and a target of 18.
 
 A partial or empty capture fails with `@error` and emits no `@done`. Complete captured containers are retained for a
 retry. `movies/done.txt` is committed only after translation, compilation and linking succeed, and required translations
