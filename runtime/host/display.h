@@ -11,6 +11,8 @@ void SubmitDisplayFrame(std::vector<uint32_t> rgba, int width, int height);
 // On the host's main thread: creates the window (desktop fullscreen: no display mode change) and the GPU output
 // presenting into it.
 SDL_Window* CreateDisplayWindow(const char* title, int width, int height, bool fullscreen = false);
+// Whether CreateDisplayWindow opened a window and started a graphics API in it. A host stops when not (gpu/no_gpu.h).
+bool DisplayGpuReady();
 
 // On the host's main thread: uploads the latest submitted frame, if any, and presents it (paced by vsync). Does nothing
 // once the game presents its own frames.
