@@ -58,9 +58,8 @@ namespace ctr
                     ipc.Reply(Success);
                     break;
                 }
-                case 0x0005: // SetBufferSwap(screen, active, framebuffer 0, framebuffer 1, stride, format, ...)
-                    Swap(ipc.Word(1),
-                        Screen{ ipc.Word(2) == 0 ? ipc.Word(3) : ipc.Word(4), ipc.Word(6) & 7, ipc.Word(5) });
+                case 0x0005: // SetBufferSwap(screen, active, left eye, right eye, stride, format, ...)
+                    Swap(ipc.Word(1), Screen{ ipc.Word(3), ipc.Word(6) & 7, ipc.Word(5) });
                     ipc.Reply(Success);
                     break;
                 case 0x000C: // TriggerCmdReqQueue: the GPU runs beside the program, which waits for its interrupts
@@ -171,7 +170,8 @@ namespace ctr
                         const uint8_t* entry = info + 4 + (info[0] & 1) * 0x1C;
                         uint32_t words[7];
                         memcpy(words, entry, sizeof(words));
-                        Swap(which, Screen{ words[0] == 0 ? words[1] : words[2], words[4] & 7, words[3] });
+                        // Which of the LCD's two register sets, the left eye's picture, the right one's, stride, format.
+                        Swap(which, Screen{ words[1], words[4] & 7, words[3] });
                     }
             }
 
