@@ -42,7 +42,15 @@ namespace ctr::pica
         Vec uv12{};
     };
 
-    // The lights' tables (24 of 256 entries), then the fog's 128, as the registers' data ports fill them.
+    // A light table's entry as the shader reads it: the value in 12 bits, then the difference to the next entry, signed,
+    // in the same unit. The console's is a sign and 11 bits of twice that unit.
+    constexpr uint32_t LightEntry(uint32_t written)
+    {
+        const int32_t step = int32_t((written >> 12) & 2047) * ((written >> 23) & 1 ? -2 : 2);
+        return (written & 4095) | (uint32_t(step) & 0x1fff) << 12;
+    }
+
+    // The lights' tables (24 of 256 entries, LightEntry), then the fog's 128 as the registers' data port fills them.
     struct Tables
     {
         static constexpr unsigned Fog = 24 * 256;

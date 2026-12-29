@@ -21,13 +21,13 @@ float3 PicaLightColour(uint value)
 
 // ---- Lights ----------------------------------------------------------------------------------------------------------
 
-// A light table's value: 12 bits, and the signed difference to the next entry.
+// A light table's value: ctr::pica::LightEntry, 12 bits then the signed difference to the next entry in 13.
 float PicaTable(uint table, float input, bool absolute PICA_STATE)
 {
     float at = absolute ? min(input * 256.0, 255.999) : clamp(input * 128.0, -128.0, 127.999);
     float base = floor(at);
     uint entry = PICA_LUT(table * 256u + (uint(int(base)) & 255u));
-    int step = int(entry << 8) >> 20;
+    int step = int(entry << 7) >> 19;
     return (float(entry & 4095u) + float(step) * (at - base)) / 4095.0;
 }
 

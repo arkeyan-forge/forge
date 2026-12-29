@@ -984,8 +984,20 @@ namespace
     }
 }
 
+void LightTables()
+{
+    const auto next = [](uint32_t written) {
+        const uint32_t entry = ctr::pica::LightEntry(written);
+        return int32_t(entry & 4095) + (int32_t(entry << 7) >> 19);
+    };
+    Expect(next(1000 | 8 << 12) == 1016, "a light table that rises");
+    Expect(next(1638 | 0x898u << 12) == 1334, "a light table that falls: a sign, then the size");
+    Expect(next(4095 | 0xfffu << 12) == 1, "the longest fall");
+}
+
 int main()
 {
+    LightTables();
     Commands();
     Formats();
     Shaders();

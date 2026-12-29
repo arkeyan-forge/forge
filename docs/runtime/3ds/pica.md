@@ -1,10 +1,30 @@
-# The 3DS host's PICA200 software renderer
+# The 3DS's GPU, the PICA200
 
-> **Purpose:** the GPU's commands, vertex shaders and pixels in guest memory · **Status:** current (2026-12-24) · **Tags:** none
+> **Purpose:** how are the console's GPU commands run and drawn in high resolution? · **Status:** current (2026-12-29) · **Tags:** none
 
-## On the host
-[`runtime/3ds/pica/gpu.h`](../../../runtime/3ds/pica/gpu.h) exposes `ctr::pica::Gpu`. It runs on the CPU, each call
-done when it returns. A draw uses every core (at most 8): the shader runs once per distinct vertex of the draw, the
+## In high resolution, on the host's GPU
+The games draw through [`pica/host_renderer.h`](../../../runtime/3ds/pica/host_renderer.h): `ctr::pica::Gpu` reads the
+commands and runs the vertex programs on the CPU, then hands the clip-space triangles and the registers to
+`HostRenderer`, which draws them with [`gpu/pica.h`](../../../runtime/gpu/pica.h) (D3D12, Vulkan or Metal).
+
+- **One pixel shader**, [`pica_fragment.h`](../../../runtime/gpu/shaders/pica_fragment.h), shared by `pica.hlsl` and `pica.metal`,
+  reads the combiners, the lights with their tables, the fog and the alpha test from the draw's constants: no shader is
+  made while playing. The names in it must be no Metal keyword.
+- **The pictures stay on the host's GPU.** A colour or depth buffer is a texture `resolution_scale` times the 720 lines
+  the scale 1 gives, and so is what a display transfer copies out of it; a texture read at such an address is that
+  picture. A fill, a DMA or a write by the program drops it, and memory is read again.
+- **Textures** are decoded on the CPU, kept by the hash of their bytes, and looked up in the texture packs
+  ([texture_packs.md](../host/texture_packs.md)); the ones that hold button pictures are redrawn for the pad
+  ([screens.md](screens.md#the-inputs)).
+- **The view** is longer than the console's in a wide window: [screens.md](screens.md#wider-than-the-console).
+- **The right eye** is not drawn (`Wants`).
+
+Logged once each and drawn without: cube and shadow textures, a scissor that keeps the outside, clipping planes, gas,
+logic operations between colours (a blend stands for them).
+
+## The reference, on the CPU
+[`runtime/3ds/pica/gpu.h`](../../../runtime/3ds/pica/gpu.h) exposes `ctr::pica::Gpu`. Without a renderer it draws into the
+console's memory on the CPU, each call done when it returns: the tests compare against it. A draw uses every core (at most 8): the shader runs once per distinct vertex of the draw, the
 vertices split between the threads from 256 of them; the triangles, assembled and clipped in order, are then
 rasterized in bands of 8 rows, one band per thread, so the triangles still reach each pixel in order (a draw under
 2048 pixels stays on one thread). The threads spin 50 µs before they sleep: draws come closer together than a thread
@@ -79,8 +99,8 @@ characters show their colours instead of black. Fog requests report once and dra
 
 ## Limits and verification
 
-This is a software implementation, driven by the GPU service ([services.md](services.md)). Geometry shaders,
-real fragment lighting and fog remain for later work. Cube/shadow/procedural textures, mipmap selection, 32x32 framebuffer
+The CPU's drawing is a reference, not a way to play: no fragment lighting beyond flat lights, no fog. Neither renderer
+has geometry shaders. Cube/shadow/procedural textures, mipmap selection, 32x32 framebuffer
 tiles and hardware cache/interrupt timing are not implemented. A list goes on with another through the command buffer
 channels (a write to 0x23c or 0x23d; at most 65536 such jumps a list). Shader arithmetic uses host
 float precision rather than reproducing every f24 intermediate rounding and transcendental approximation. Pixel
@@ -89,5 +109,5 @@ coverage and colour rounding have synthetic regressions; exact hardware subpixel
 `ArkeyanPicaTest` builds only these sources and runs entirely on synthetic memory and commands. It checks command
 masks and alignment, shader arithmetic and control flow, texture decoding, flat/textured tiled triangles, vertex
 inputs, combiners, fragment operations, fills, transfers and rotated LCD decoding. It is registered in `ctest`, the
-quality checks and `tools/test_all.sh`. The suite has 251 checks, also exercised with address and undefined-behaviour
+quality checks and `tools/test_all.sh`. The suite is also exercised with address and undefined-behaviour
 sanitizers. No cartridge or captured GPU commands are part of the suite.

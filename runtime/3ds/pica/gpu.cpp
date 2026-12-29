@@ -146,7 +146,7 @@ namespace ctr::pica
         {
             const unsigned entry = m_regs[0x1c5] & 255, table = (m_regs[0x1c5] >> 8) & 31;
             if (table < 24)
-                TableWrite(table * 256 + entry, value);
+                TableWrite(table * 256 + entry, LightEntry(value));
             m_regs[0x1c5] = (m_regs[0x1c5] & ~255u) | ((entry + 1) & 255);
         }
         if (id == 0x2cb)

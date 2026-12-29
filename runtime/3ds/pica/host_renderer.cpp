@@ -116,6 +116,38 @@ namespace ctr::pica
             using Mode = plume::RenderTextureAddressMode;
             return mode == 0 ? Mode::CLAMP : mode == 1 ? Mode::BORDER : mode == 2 ? Mode::WRAP : Mode::MIRROR;
         }
+
+        // Whether a draw paints the whole buffer black: the end of a fade, which a game leaves up while a movie plays
+        // on the other screen. Only the way the games draw it: an opaque picture times black, over everything.
+        bool Curtain(const Registers& r, const gpu::BlendState& blend, unsigned height,
+            std::span<const Vertex> vertices, std::span<const uint16_t> triangles)
+        {
+            const unsigned stage = StageRegister(0), format = r[TextureFormatRegister(0)] & 15;
+            const bool opaque = format == 1 || format == 3 || format == 12;
+            if (triangles.size() != 6 || (blend.writeMask & 7) != 7 || (r[0xe0] & 7) == 5 || !opaque ||
+                (r[stage] & 0xff) != 0x03 || (r[stage + 1] & 0xff) != 0 || (r[stage + 2] & 15) != 1 ||
+                (blend.enabled && (blend.srcColor != Blend::SRC_ALPHA || blend.dstColor != Blend::INV_SRC_ALPHA)) ||
+                (r[0x68] & 0x3ff03ff) != 0 || Float24(r[0x43]) * 2 != float(height))
+                return false;
+            for (unsigned later = 1; later < 6; ++later)
+                if (!StagePasses(r, later))
+                    return false;
+            float low[2] = { INFINITY, INFINITY }, high[2] = { -INFINITY, -INFINITY };
+            for (const uint16_t corner : triangles)
+            {
+                const Vertex& vertex = vertices[corner];
+                if (vertex.colour[0] > 0 || vertex.colour[1] > 0 || vertex.colour[2] > 0 || vertex.colour[3] < 1 ||
+                    vertex.position[3] <= 0)
+                    return false;
+                for (unsigned axis = 0; axis < 2; ++axis)
+                {
+                    const float at = vertex.position[axis] / vertex.position[3];
+                    low[axis] = std::min(low[axis], at);
+                    high[axis] = std::max(high[axis], at);
+                }
+            }
+            return std::max(low[0], low[1]) <= -0.995f && std::min(high[0], high[1]) >= 0.995f;
+        }
     }
 
     HostRenderer::HostRenderer(Memory memory) : m_memory(std::move(memory)) {}
@@ -671,7 +703,8 @@ namespace ctr::pica
             Warn(4, "a draw without its own colour and depth buffers skipped");
             return;
         }
-        colour->blank = colour->blank && draw.blend.writeMask == 0;
+        if (draw.blend.writeMask != 0)
+            colour->blank = Curtain(r, draw.blend, height, vertices, triangles);
         draw.colour = colour->texture;
         draw.depth = depth->texture;
         const float scale = float(colour->scale), length = float(HostLength(*colour));
