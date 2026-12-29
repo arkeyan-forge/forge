@@ -38,7 +38,7 @@ namespace ctr::dsp
     Mixer::Buffer Mixer::ReadBuffer(const uint8_t* p, bool embedded, uint16_t format)
     {
         Buffer b;
-        b.address = Long(p);
+        b.address = Long(p) & ~3u; // the low bits are flags: some programs set one on every ADPCM buffer
         b.count = Long(p + 4);
         b.predictor = p[8];
         b.history1 = int16_t(Word(p + 10));
@@ -96,6 +96,7 @@ namespace ctr::dsp
         }
         c.active = false;
         c.changed = true;
+        c.last = std::exchange(c.id, uint16_t(0));
     }
 
     std::array<int16_t, 2> Mixer::Decode(const Source& s, Cursor& c)
@@ -237,8 +238,6 @@ namespace ctr::dsp
         {
             auto& s = m_sources[i];
             auto& c = s.cursor;
-            if (published) // else a program that is late has not read the last statuses: a change stays in the next
-                c.changed = false;
             Configure(s, input + 0x9E92 * 2 + i * 192, input + 0xA792 * 2 + i * 32);
             for (unsigned n = 0; n < 160 && c.active; ++n)
             {
@@ -265,13 +264,18 @@ namespace ctr::dsp
                     s.phase -= 1;
                 }
             }
+            // One status for each configuration: a late program may still be reading the last. Rewritten under it, the
+            // two sides of a stereo sound would tell it of different buffers.
+            if (!published)
+                continue;
             uint8_t* status = output + 0x8680 * 2 + i * 12;
             status[0] = uint8_t(c.active);
             status[1] = uint8_t(c.changed);
             PutWord(status + 2, s.sync);
             PutLong(status + 4, c.position);
             PutWord(status + 8, c.id);
-            PutWord(status + 10, 0);
+            PutWord(status + 10, c.last);
+            c.changed = false;
         }
         for (unsigned n = 0; n < 160; ++n)
         {
