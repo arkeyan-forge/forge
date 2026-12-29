@@ -3,7 +3,7 @@
 // Every toy a game recognises (Spyro's Adventure's list below; Giants' is SSA's plus its own, from the catalogue).
 // Spyro's Adventure: The toy types are the ones its portal code accepts (sub_82643BE8 and
 // sub_82643DA0 map them to per-toy ids: 0-32, the legendaries 404/416/419/430, magic items 200-207, adventure packs
-// 300-304, and four Giants-era sidekicks); the order of characters 0-32 matches the title's internal name table
+// 300-304, and its four sidekicks); the order of characters 0-32 matches the title's internal name table
 // (sub_829BC850). Display names are the toys' retail names (public). The data is the shared catalogue's
 // (resources/collection/catalogue.json: the "ssa" game's accepts, names and images; collection/catalogue.h).
 #include <cstdint>

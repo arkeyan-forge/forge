@@ -663,6 +663,11 @@ namespace
         CHECK(catalogue.BaseColor(*top, 0) == 0x2F8FE8 && catalogue.BaseColor(*mini, 0) == 0xE0383E);
         CHECK(catalogue.BaseColor(*driver, 0) == 0x9AA3AE && catalogue.BaseColor(*sensei, 0) == 0xE8B923);
         CHECK(catalogue.BaseColor(*item, 0) == 0x3DBE5A && catalogue.BaseColor(*trap, 0) == 0xE0383E);
+        const Toy* terrabite = catalogue.Find(505);
+        const Toy* barkley = catalogue.Find(540);
+        CHECK(terrabite && catalogue.BaseColor(*terrabite, 0) == 0x3DBE5A &&
+              catalogue.BaseColor(*terrabite, 0x3000) == 0xE0383E); // the Trap Team mini
+        CHECK(barkley && catalogue.BaseColor(*barkley, 0) == 0xF08A24);
         for (const Toy& toy : catalogue.Toys())
             CHECK(catalogue.BaseColor(toy, 0) != 0); // vehicles, crystals, adventure pieces, trophies too
     }
@@ -2312,7 +2317,7 @@ namespace
               !has("lightcore", "Flashwing") && !has("lightcore", "Gill Grunt"));
         CHECK(has("giant", "LightCore Jet-Vac") == true); // the game and the toy type share the word
         // Several words: all of them.
-        CHECK(found("giants earth") == std::set<std::string>({ "Flashwing", "Terrabite" }) &&
+        CHECK(found("giants earth") == std::set<std::string>({ "Flashwing" }) && has("earth ssa", "Terrabite") &&
               found("terre geants") == found("giants earth") && only("water ssa", "Gill Grunt"));
         CHECK(found("fire giants").empty() && found("giants zzzz").empty());
         CHECK(only("legendary tech", "Legendary Trigger Happy") && only("tech legendary", "Legendary Trigger Happy"));
@@ -2493,6 +2498,8 @@ namespace
         const size_t top = add(2003), bottom = add(1003), half = add(1000), trap = add(211), crystal = add(680);
         const size_t vehicle = add(3220), item = add(200), pack = add(300), trophy = add(3500), villain = add(3440);
         const size_t stranger = add(65000), whirlwind = add(0);
+        const size_t gillRunt = add(514), triggerSnappy = add(519), whisperElf = add(526);
+        const size_t barkley = add(540);
         list[top].partner = list[bottom].file;
         list[bottom].partner = list[top].file;
         list[whirlwind].favourite = true;
@@ -2516,9 +2523,10 @@ namespace
         // Game: newest first, a re-release with the game it came out with; favorites, then recent, in each.
         std::vector<Section> byGame = Shelf(list, Sort::Game, "");
         CHECK(games(byGame) == Ids({ "imaginators", "superchargers", "trapteam", "swapforce", "giants", "ssa" }));
-        CHECK(byGame.size() == 7 && byGame[5].items.size() == 5 && byGame[5].items[0] == whirlwind &&
-              byGame[5].items[1] == gill && same(byGame[5].items, { whirlwind, gill, spyro, item, pack }));
-        CHECK(byGame.size() == 7 && same(byGame[4].items, { swarm, mini }) &&
+        CHECK(byGame.size() == 7 && byGame[5].items.size() == 9 && byGame[5].items[0] == whirlwind &&
+              byGame[5].items[1] == gill &&
+              same(byGame[5].items, { whirlwind, gill, spyro, item, pack, mini, gillRunt, triggerSnappy, whisperElf }));
+        CHECK(byGame.size() == 7 && same(byGame[4].items, { swarm, barkley }) &&
               same(byGame[3].items, { reissue, top, half }) && byGame[6].kind == Kind::Unknown &&
               byGame[6].items == Items({ stranger }));
         // The chosen game first, also when every figure keeps its section (the launcher).
@@ -2540,7 +2548,8 @@ namespace
         std::vector<Section> byFamily = Shelf(list, category, "");
         const std::pair<Category, Items> families[] = { { Category::Core,
                                                             { whirlwind, gill, reissue, spyro, swarm, top, half } },
-            { Category::Mini, { mini } }, { Category::CreationCrystal, { crystal } }, { Category::Trap, { trap } },
+            { Category::Mini, { mini, gillRunt, triggerSnappy, whisperElf, barkley } },
+            { Category::CreationCrystal, { crystal } }, { Category::Trap, { trap } },
             { Category::Vehicle, { vehicle } }, { Category::MagicItem, { item } }, { Category::Adventure, { pack } },
             { Category::Trophy, { trophy } }, { Category::Villain, { villain } } };
         CHECK(byFamily.size() == std::size(families) + 1 && byFamily.back().kind == Kind::Unknown);
