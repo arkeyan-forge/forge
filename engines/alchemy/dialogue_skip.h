@@ -50,7 +50,8 @@ namespace alchemy
         static constexpr int Size = 16;
         static constexpr double Window = 0.5; // seconds around the hold's start
 
-        void Written(uint32_t record, double now)
+        // `name` is the record's name pointer, checked by the caller while the record is live.
+        void Written(uint32_t record, uint32_t name, double now)
         {
             int slot = 0;
             for (int i = 0; i < Size; i++)
@@ -64,6 +65,7 @@ namespace alchemy
                     slot = i;
             }
             m_record[slot] = record;
+            m_name[slot] = name;
             m_time[slot] = now;
         }
 
@@ -76,8 +78,23 @@ namespace alchemy
             return near ? m_record[i] : 0;
         }
 
+        // Whether the holding cutscene lets the game's own skip end it; `read(address)` reads a word of the guest's
+        // memory. The game may have freed a record and used its memory again: its name pointer is compared with the one
+        // it was written with, never followed.
+        template <typename Read>
+        bool Skippable(Read read) const
+        {
+            for (int i = 0; i < Size; i++)
+            {
+                const uint32_t record = Flag(i);
+                if (record != 0 && read(record + ValueName) == m_name[i] && read(record + ValueWord) != 0)
+                    return true;
+            }
+            return false;
+        }
+
     private:
-        uint32_t m_record[Size] = {};
+        uint32_t m_record[Size] = {}, m_name[Size] = {};
         double m_time[Size] = {};
         double m_holdStart = -1e9;
     };
