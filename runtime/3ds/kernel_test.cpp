@@ -26,6 +26,22 @@ namespace
 {
     void HalfwordTarget(ArmContext&, uint8_t*) {}
 
+    // A program's thread that ends in the middle of a function, by ExitThread.
+    ctr::Kernel* g_leaving = nullptr;
+    std::atomic<int> g_left = 0;
+    struct HostThread
+    {
+        int id = 1;
+        ~HostThread() { g_left += id; }
+    };
+    void LeavingTarget(ArmContext& ctx, uint8_t*)
+    {
+        thread_local HostThread host;
+        host.id = 1;
+        g_leaving->Call(ctx, 0x09);
+        g_left += 1000; // not reached
+    }
+
     int g_failures = 0;
 
     void Expect(bool condition, const char* what)
@@ -538,7 +554,8 @@ int main()
 
     // Threads that end and are closed give their thread-local slot back: more threads over a run than slots.
     {
-        ArmFunc* entries[] = { ArmBadCall, HalfwordTarget };
+        ArmFunc* entries[] = { LeavingTarget, HalfwordTarget };
+        g_leaving = &kernel;
         g_armCodeBase = 0x1000;
         g_armCodeSize = 4;
         g_armFuncTable = entries;
@@ -565,6 +582,16 @@ int main()
         Expect(kept.size() == 63, "an ended thread keeps its slot until its handle is closed");
         for (const uint32_t thread : kept)
             Call(kernel, ctx, 0x23, { thread });
+        for (int i = 0; i < 20; ++i)
+            if (Call(kernel, ctx, 0x08, { 0x30, 0x1000, 0, HeapBase + 0x8000, 0 }) == Success)
+            {
+                const uint32_t thread = ctx.r[1];
+                Call(kernel, ctx, 0x24, { thread, 0, 0xFFFFFFFF, 0x7FFFFFFF });
+                Call(kernel, ctx, 0x23, { thread });
+            }
+        for (int i = 0; i < 500 && g_left < 20; ++i)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        Expect(g_left == 20, "ExitThread ends the host's thread too");
         g_armFuncTable = nullptr;
         g_armCodeBase = g_armCodeSize = 0;
     }

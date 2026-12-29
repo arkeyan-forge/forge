@@ -6,6 +6,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <csetjmp>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -148,6 +149,8 @@ namespace ctr
         uint32_t result = 0, index = 0;
         bool waiting = false, all = false;
         ArmContext ctx{};
+        jmp_buf leave; // where ExitThread takes the host thread, when hosted: below the translated frames
+        bool hosted = false;
         const char* Kind() const override { return "thread"; }
         bool Ready(const Thread&) override { return exited; }
     };

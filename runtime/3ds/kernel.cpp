@@ -339,7 +339,9 @@ namespace ctr
             TakeCore(lock, *thread);
         }
         thread->ctx.r[14] = 0; // a return from the entry ends the thread
-        arm::Target(thread->ctx, entry)(thread->ctx, m_base);
+        thread->hosted = true;
+        if (setjmp(thread->leave) == 0)
+            arm::Target(thread->ctx, entry)(thread->ctx, m_base);
         std::lock_guard lock(m_lock);
         Exit(*thread);
     }
@@ -528,11 +530,13 @@ namespace ctr
         }
         case 0x09: // ExitThread()
         {
+            if (self.hosted)
+                longjmp(self.leave, 1);
             {
                 std::lock_guard lock(m_lock);
                 Exit(self);
             }
-            for (;;) // the translated code above cannot unwind: this host thread just stays
+            for (;;) // a thread this kernel did not start just stays
                 std::this_thread::sleep_for(std::chrono::hours(1));
         }
         case 0x0A: // SleepThread(nanoseconds, low then high): 0 lets the others run, of a lower priority too
