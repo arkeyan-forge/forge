@@ -64,9 +64,7 @@ namespace gpu
         plume::RenderViewport viewport;
         plume::RenderRect scissor;
 
-        VertexInput inputs[MaxVertexElements];
         uint32_t inputCount;
-        VertexStream streams[MaxVertexStreams];
         uint32_t streamCount;
 
         const void* indices; // host byte order; nullptr for a non-indexed draw (and with `indicesConverted`)
@@ -95,11 +93,9 @@ namespace gpu
         // Per sampler register: the texture (nullptr = nothing bound), its component swizzle and how it is sampled.
         Texture* textures[MaxSamplers];
         plume::RenderComponentMapping swizzles[MaxSamplers];
-        SamplerState samplers[MaxSamplers];
         // The same for a vertex shader's texture fetches (SSA's grass reads a wind texture).
         Texture* vertexTextures[MaxVertexSamplers];
         plume::RenderComponentMapping vertexSwizzles[MaxVertexSamplers];
-        SamplerState vertexSamplers[MaxVertexSamplers];
 
         uint32_t booleans;         // vertex shader booleans 0-15 in bits 0-15, pixel shader booleans in bits 16-31
         uint32_t swappedTexcoords; // TEXCOORDn inputs whose 16-bit component pairs arrive swapped (bit n)
@@ -121,6 +117,13 @@ namespace gpu
         // Upscaling: the draw's number in the object mask (upscale::CameraVote::Add; 0: none). The upscaler replays it
         // into the mask over the scene's depth (gpu::UpscaleDesc::objectMotions).
         uint32_t object = 0;
+
+        // Three quarters of the struct, mostly unused by a draw, so kept last, from `inputs` on: gpu::Draw copies only the
+        // first `inputCount` and `streamCount`, and the samplers whose texture is not null.
+        VertexInput inputs[MaxVertexElements];
+        VertexStream streams[MaxVertexStreams];
+        SamplerState samplers[MaxSamplers];
+        SamplerState vertexSamplers[MaxVertexSamplers];
     };
 
     void Draw(const DrawDesc& draw);

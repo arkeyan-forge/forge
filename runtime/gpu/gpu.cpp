@@ -523,7 +523,7 @@ namespace gpu::detail
                 g_readbackQueue.Drop(slot.request);
                 continue;
             }
-            std::vector<uint32_t> converted;
+            static std::vector<uint32_t> converted; // swapped with `rawReady`: megabytes a frame, allocated once
             slot.convert(data, slot.width, slot.height, converted);
             slot.cpu->unmap();
             if (g_readbacksByRequest.load(std::memory_order_relaxed))
@@ -1758,6 +1758,14 @@ void gpu::AddFrameTime(FrameTime what, uint64_t ns)
 {
     g_frameTimes[uint32_t(what)].fetch_add(ns, std::memory_order_relaxed);
 }
+
+uint32_t gpu::DrawTimeWeight(uint64_t frame)
+{
+    constexpr uint32_t Every = 7; // odd: a game may do its heavy work every other frame
+    return framestats::Enabled() ? 1 : frame % Every == 0 ? Every : 0;
+}
+
+uint32_t gpu::DrawTimeWeight() { return DrawTimeWeight(ProducerFrame()); }
 
 namespace
 {

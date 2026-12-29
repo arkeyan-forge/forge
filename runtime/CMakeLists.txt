@@ -576,6 +576,10 @@ target_include_directories(ArkeyanMrtAliasTest PRIVATE .)
 add_executable(ArkeyanTargetWritesTest d3d/target_writes_test.cpp)
 target_include_directories(ArkeyanTargetWritesTest PRIVATE .)
 
+# The texture fetch constants a pixel shader's microcode reads: ./ArkeyanShaderSamplersTest
+add_executable(ArkeyanShaderSamplersTest d3d/shader_samplers_test.cpp)
+target_include_directories(ArkeyanShaderSamplersTest PRIVATE .)
+
 # The frame dump's float scan (NaN, infinities, negatives, denormals): ./ArkeyanFloatScanTest
 add_executable(ArkeyanFloatScanTest d3d/float_scan_test.cpp)
 target_include_directories(ArkeyanFloatScanTest PRIVATE .)
@@ -631,6 +635,10 @@ target_include_directories(ArkeyanThunkSlotTest PRIVATE .)
 # When a guest yield backs off, and the scope that keeps a working job from it, with a fake clock: ./ArkeyanYieldBackOffTest
 add_executable(ArkeyanYieldBackOffTest kernel/yield_backoff_test.cpp)
 target_include_directories(ArkeyanYieldBackOffTest PRIVATE .)
+
+# A timed wait sleeps until its deadline, without polling its last millisecond: ./ArkeyanTimedWaitTest
+add_executable(ArkeyanTimedWaitTest kernel/timed_wait_test.cpp)
+target_include_directories(ArkeyanTimedWaitTest PRIVATE .)
 
 # A replaced save package set aside until the game closes it, in a scratch folder: ./ArkeyanContentAsideTest
 add_executable(ArkeyanContentAsideTest kernel/content_aside_test.cpp)

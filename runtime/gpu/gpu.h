@@ -126,6 +126,12 @@ namespace gpu
         Count
     };
     void AddFrameTime(FrameTime what, uint64_t ns);
+    // The timers around every draw read the clock 8 times a draw on two threads (6 % of SSA's render thread): they run
+    // one frame in 7, or in every frame while the debug screen measures. What a measured time counts for in producer
+    // frame `frame`: 0 (do not read the clock), 1 or 7.
+    uint32_t DrawTimeWeight(uint64_t frame);
+    // The same for the frame the caller (a producer) is recording.
+    uint32_t DrawTimeWeight();
 
     // UWP: called in the UI thread's loop, which then becomes the thread that presents. A Present from another thread
     // (the game's) records and submits the frame there but leaves the swap chain's Present call to the UI thread (as

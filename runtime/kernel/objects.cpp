@@ -1,5 +1,6 @@
 #include "kernel/objects.h"
 #include "host/pause.h"
+#include "kernel/timed_wait.h"
 #include "netplay/clock.h"
 #include "netplay/scheduler.h"
 #include <algorithm>
@@ -317,7 +318,9 @@ uint32_t WaitForObjects(const std::vector<std::shared_ptr<KernelObject>>& object
 
         if (!deadline)
             t_sleeper.wait(lock);
-        else if (t_sleeper.wait_until(lock, *deadline) == std::cv_status::timeout && Clock::now() >= *deadline)
+        else if (Clock::now() >= *deadline)
             return finish(StatusTimeout);
+        else
+            t_sleeper.wait_until(lock, kernel::SleepUntil(*deadline));
     }
 }
