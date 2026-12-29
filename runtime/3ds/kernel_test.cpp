@@ -417,6 +417,23 @@ int main()
                arm::Load<uint32_t>(base, IrShared + 0x18) == 0 &&
                arm::Load<uint32_t>(base, IrShared + 0x10) == (head + packets) % 16,
         "ReleaseReceivedData frees them");
+    for (uint8_t counter = 10; counter < 14; counter++)
+    {
+        portal.Status(counter);
+        host.VBlank();
+    }
+    Expect(arm::Load<uint32_t>(base, IrShared + 0x18) == 1, "one status at a time in shared memory");
+    Request(kernel, ctx, base, ir, { 0x000E0042, sizeof(read), sizeof(read) << 4 | 0xA, HeapBase + 0x400 });
+    const uint32_t second = IrShared + 0x20 + (arm::Load<uint32_t>(base, IrShared + 0x10) + 1) % 16 * 8;
+    Expect(arm::Load<uint32_t>(base, IrShared + 0x18) == 2 &&
+               base[IrShared + 0x20 + 16 * 8 + arm::Load<uint32_t>(base, second) + 3] == 'Q',
+        "the answer right behind it");
+    Request(kernel, ctx, base, ir, { 0x00190040, 2 });
+    Expect(arm::Load<uint32_t>(base, IrShared + 0x18) == 1 &&
+               base[IrShared + 0x20 + 16 * 8 +
+                    arm::Load<uint32_t>(base, IrShared + 0x20 + arm::Load<uint32_t>(base, IrShared + 0x10) % 16 * 8) +
+                    3 + 5] == 13,
+        "then the newest status");
     host.portal = nullptr;
 
     // gsp::Gpu: a command list runs as it was when queued, though the program writes its next one there at once.

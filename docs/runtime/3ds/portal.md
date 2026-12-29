@@ -26,7 +26,7 @@ there is one.
 | the dongle's version query | answered at once: version 1.27, the oldest the games take without a warning |
 | `InitializeIrNopShared` | the reports go to the program's shared memory instead (Giants): its status byte at `0x08`; at `0x10` the first packet, the next one and the count; at `0x20` a table of (offset in the ring, size), one entry per packet; then the ring, which holds each packet as `0xA5`, the network id, the size (one byte, or two with `0x40` set), the report and a CRC-8 |
 | `ReleaseReceivedData` | that many packets freed from the start, the waiting reports written in their place |
-| `ReceiveIrNop`, `ReceiveIrNopLarge` | the oldest report waiting (at most 32 wait), the count left; of the status reports only the newest waits: the host's portal sends one at every poll, the program reads one packet a frame, and its requests time out when their answers queue behind |
+| `ReceiveIrNop`, `ReceiveIrNopLarge` | the oldest report waiting (at most 32 wait), the count left; of the status reports only the newest waits: the host's portal sends one at every poll, the program reads one packet a frame, and its requests time out when their answers queue behind; in shared memory one goes in only when the program has read every packet, which Trap Team does every few frames |
 | the receive, send and status events | signalled when a report comes, a frame goes, the status changes |
 
 The portal is read at each vertical blank and after each send. A game talks to its portal only while it wants a

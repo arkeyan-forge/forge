@@ -307,10 +307,17 @@ namespace ctr
                     return;
                 uint8_t* ring = shared + 0x20 + m_receivePackets * 8;
                 const uint32_t ringSize = m_receiveSize - m_receivePackets * 8;
-                while (!m_received.empty())
+                for (auto waiting = m_received.begin(); waiting != m_received.end();)
                 {
-                    const std::vector<uint8_t>& report = m_received.front();
+                    const std::vector<uint8_t>& report = *waiting;
                     const uint32_t count = Load(shared + 0x18), next = Load(shared + 0x14);
+                    // A status comes at each vertical blank and the program takes a packet every few: one goes in only
+                    // when it has read them all, or the answers would wait behind.
+                    if (report[0] == 'S' && count != 0)
+                    {
+                        ++waiting;
+                        continue;
+                    }
                     std::vector<uint8_t> packet = { 0xA5, 0 };
                     if (report.size() < 0x40)
                         packet.push_back(uint8_t(report.size()));
@@ -332,7 +339,7 @@ namespace ctr
                     m_used += uint32_t(packet.size());
                     Store(shared + 0x14, (next + 1) % m_receivePackets);
                     Store(shared + 0x18, count + 1);
-                    m_received.pop_front();
+                    waiting = m_received.erase(waiting);
                 }
             }
 
