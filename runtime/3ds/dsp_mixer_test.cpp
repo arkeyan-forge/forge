@@ -180,7 +180,8 @@ namespace
         f.Frame();
         Require(R(f.Status(0) + 8) == 43 && f.Status(0)[1] == 1, "second queue boundary");
         f.Frame();
-        Require(f.Status()[0] == 0 && f.Status()[1] == 1 && R(f.Status() + 8) == 43, "last buffer ended");
+        Require(f.Status()[0] == 0 && f.Status()[1] == 1 && R(f.Status() + 8) == 0 && R(f.Status() + 10) == 43,
+            "none plays after the last buffer");
     }
     void Loop()
     {
@@ -277,7 +278,7 @@ namespace
         D(f.Config(0, 1), ctr::dsp::DirtyRate);
         F(f.Config(0, 1) + 52, 0);
         f.mixer.Frame(f.out.data());
-        Require(RL(f.Config(0, 1)) != 0 && RL(f.Status() + 4) == 320, "a region is left alone until it is published");
+        Require(RL(f.Config(0, 1)) != 0, "a region is left alone until it is published");
         F(f.Config(0, 1) + 52, 2);
         W(f.Counter(1), 5);
         f.mixer.Frame(f.out.data());
@@ -286,14 +287,17 @@ namespace
     void LateChange()
     {
         Fixture f;
-        f.Source(5, 100);
+        f.Source(5, 200);
+        f.Queue(0, 0x20000140, 1000, 42);
         f.mixer.Frame(f.out.data());
-        Require(f.Status()[1] == 1, "the end of a buffer");
-        f.mixer.Frame(f.out.data());
-        Require(f.Status()[1] == 1, "still told to a program that has not answered");
+        f.mixer.Frame(f.out.data()); // the next buffer starts, the program still reads the status before it
+        Require(f.Status()[1] == 0 && RL(f.Status() + 4) == 160 && R(f.Status() + 8) != 42, "the status stands");
         W(f.Counter(1), 5);
         f.mixer.Frame(f.out.data());
-        Require(f.Status(0)[1] == 0, "told once to one that has");
+        Require(f.Status(0)[1] == 1 && R(f.Status(0) + 8) == 42, "the change comes with the next one");
+        W(f.Counter(0), 6);
+        f.mixer.Frame(f.out.data());
+        Require(f.Status()[1] == 0, "and once");
     }
     void MasterVolume()
     {
@@ -397,7 +401,7 @@ namespace
         W(p + 92 + 60, 55);
         f.Frame();
         f.Stereo(0, -240, -240);
-        Require(R(f.Status(0) + 8) == 55 && f.Status(0)[0] == 0, "refilled queue ends");
+        Require(R(f.Status(0) + 10) == 55 && f.Status(0)[0] == 0, "refilled queue ends");
     }
     void Restart()
     {
@@ -418,6 +422,13 @@ namespace
             f.Frame();
             Require((f.Status()[0] == 0) == restart, "a restart drops the queue");
         }
+    }
+    void AddressFlags()
+    {
+        Fixture f;
+        L(f.Config() + 172, 0x20000001);
+        f.Frame();
+        f.Stereo(0, -400, -400);
     }
     void AdpcmNegative()
     {
@@ -521,9 +532,9 @@ int main()
         { "MasterVolume", MasterVolume }, { "Dirty", Dirty }, { "Seek", Seek }, { "Invalid", Invalid },
         { "EmbeddedFormat", EmbeddedFormat }, { "Saturation", Saturation }, { "Multiple", Multiple },
         { "InitialCounter", InitialCounter }, { "PauseResume", PauseResume }, { "Refill", Refill },
-        { "Restart", Restart }, { "AdpcmNegative", AdpcmNegative }, { "AdpcmHistories", AdpcmHistories },
-        { "AdpcmStereo", AdpcmStereo }, { "DisabledEmbedded", DisabledEmbedded }, { "AuxGains", AuxGains },
-        { "InvalidMap", InvalidMap }, { "AdpcmSeek", AdpcmSeek } };
+        { "Restart", Restart }, { "AddressFlags", AddressFlags }, { "AdpcmNegative", AdpcmNegative },
+        { "AdpcmHistories", AdpcmHistories }, { "AdpcmStereo", AdpcmStereo }, { "DisabledEmbedded", DisabledEmbedded },
+        { "AuxGains", AuxGains }, { "InvalidMap", InvalidMap }, { "AdpcmSeek", AdpcmSeek } };
     for (const auto& test : tests)
     {
         currentTest = test.name;

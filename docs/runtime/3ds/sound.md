@@ -93,6 +93,9 @@ A disabled source retains its position. Replacing its embedded buffer alone does
 can restart an enabled source after an underrun. A seek rebuilds ADPCM history from the buffer's initial context;
 PCM seeks directly. Rates are limited to 0–32, gains to ±16 and master volume to 0–16. Nonfinite floats become zero.
 
+An address is a multiple of 4; its low bits are flags. Racing sets bit 0 on every ADPCM buffer and on no PCM one: read
+as part of the address, it shifted each block by a byte, and the movies and voices were loud noise.
+
 A queue entry holds address at +0, sample count at +4, ADPCM context at +8, context-valid byte at +14, loop byte at
 +15, id at +16. The context is predictor/scale at +0, padding at +1, signed histories at +2 and +4. The embedded
 buffer starts first, then pending queue slots in circular order from slot 0. Consuming a slot clears its internal
@@ -123,10 +126,15 @@ first configuration did not go to stays 0 for good. Read on any flag, it silence
 to a later one: the silent music. The output is always stereo.
 
 The 12-byte source status contains enabled at +0, a buffer-change byte at +1, sync count at +2, middle-endian sample
-position at +4 and buffer id at +8; +10 is zero. At a transition it reports the newly started buffer. At final
-exhaustion it reports the last id and its sample count, enabled zero, change byte one. The change byte resets once the
-program has published a region since (a late program would miss it otherwise). Multiple transitions inside one frame
-report only the last one. Looping does not signal a new buffer.
+position at +4, the id of the buffer playing at +8 and that of the last buffer played at +10. At a transition it reports
+the newly started buffer. When the last buffer ends with none queued, enabled is 0, the change byte 1, the id at +8 is 0
+and the last one's is at +10: a library waits for that 0 to give the last buffers back. Left at the last id, they were
+never freed. Multiple transitions inside one frame report only the last one. Looping does not signal a new buffer.
+
+A status is written once for each configuration the program publishes; what changes meanwhile comes with the next one. A
+late program may still be reading the last: rewritten under it, the left and the right source of a stereo sound told of
+different buffers. SuperChargers Racing looks at the left one alone to use a buffer of both again, so it queued one the
+right source still had: its list of buffers became a loop, or shorter than its count.
 
 ## References and limits
 
@@ -141,8 +149,9 @@ by the tests.
 The games play their sounds with FMOD: each effect and voice is a source, a music stream two of them (left and right),
 each looping one DSP-ADPCM ring of 33600 samples that FMOD's stream thread refills from the file half a second at a
 time; FMOD's software mix goes to one more source, a stereo PCM16 ring of 4096 frames, silent in these games. The movie
-player queues its own buffers on another source. Racing was not traced: its opening movie is heard, its title is silent,
-and whether it should be is not known.
+player queues its own buffers on another source. Racing uses Wwise instead: its
+music, movies and voices are pairs of mono sources, left and right, fed 896 samples at a time (PCM16 for the title's
+music, DSP-ADPCM for the rest). Its title has music.
 
 Measured 2026-12-29 (`SDL_AUDIO_DRIVER=disk`), the share of exactly silent samples while music plays, before and after
 the master volume and counter fixes: Giants 50–57 % and about 1 %, Swap Force 54–66 % and 2–3 %, Trap Team 48–53 % and

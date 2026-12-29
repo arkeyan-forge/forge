@@ -57,7 +57,7 @@ namespace ctr::dsp
             Buffer buffer;
             std::array<Buffer, 4> queue{};
             uint32_t position = 0;
-            uint16_t id = 0;
+            uint16_t id = 0, last = 0; // of the buffer playing, 0 for none; of the last one that ran out with no next
             unsigned next = 0;
             std::array<int16_t, 2> history1{}, history2{}, initialHistory1{}, initialHistory2{};
             bool active = false, changed = false;
@@ -77,7 +77,7 @@ namespace ctr::dsp
         Memory m_memory;
         std::array<Source, 24> m_sources{};
         float m_master = 1;
-        uint16_t m_published = 0; // the frame counter of the configurations read last
+        int32_t m_published = -1; // the frame counter of the configurations read last
 
         Buffer ReadBuffer(const uint8_t* p, bool embedded, uint16_t format);
         void Configure(Source& source, uint8_t* config, const uint8_t* coefficients);
