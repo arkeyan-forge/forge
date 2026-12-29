@@ -14,7 +14,7 @@ commands and runs the vertex programs on the CPU, then hands the clip-space tria
   the scale 1 gives, and so is what a display transfer copies out of it; a texture read at such an address is that
   picture. A fill, a DMA or a write by the program drops it, and memory is read again.
 - **Textures** are decoded on the CPU, kept by the hash of their bytes, and looked up in the texture packs
-  ([texture_packs.md](../host/texture_packs.md)); the ones that hold button pictures are redrawn for the pad
+  ([texture_packs.md](../gpu/texture_packs.md)); the ones that hold button pictures are redrawn for the pad
   ([screens.md](screens.md#the-inputs)).
 - **The view** is longer than the console's in a wide window: [screens.md](screens.md#wider-than-the-console).
 - **The right eye** is not drawn (`Wants`).

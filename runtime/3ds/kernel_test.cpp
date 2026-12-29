@@ -274,16 +274,19 @@ int main()
 
     // A thread that makes no system call (a loop of translated code) yields once a higher one wakes from a sleep.
     std::atomic<int> slept{ 0 };
+    std::atomic<bool> asleep{ false };
     std::thread sleeper([&] {
         Thread& thread = kernel.AdoptMain();
         thread.priority = 0x20;
-        Call(kernel, thread.ctx, 0x0A, { 10000000, 0 });
+        asleep = true;
+        Call(kernel, thread.ctx, 0x0A, { 30000000, 0 });
         slept = 1;
         kernel.Leave();
     });
-    Call(kernel, ctx, 0x0A, { 5000000, 0 }); // it takes the core, then sleeps
+    while (!asleep)
+        Call(kernel, ctx, 0x0A, { 1000000, 0 }); // it takes the core, then sleeps
     bool asked = false;
-    for (auto until = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    for (auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
         slept == 0 && std::chrono::steady_clock::now() < until;)
         if (__atomic_load_n(&ctx.preempt, __ATOMIC_RELAXED))
         {
@@ -291,8 +294,55 @@ int main()
             Call(kernel, ctx, ArmYield, {});
         }
     Expect(asked && slept == 1, "a loop asked to yield to a thread of higher priority");
-    Call(kernel, ctx, 0x0A, { 20000000, 0 });
     sleeper.join();
+
+    // A thread of lower priority runs only while the others wait, and not at all through a wait that is over at once.
+    Call(kernel, ctx, 0x17, { 0, uint32_t(ResetType::OneShot) });
+    const uint32_t handoff = ctx.r[1];
+    std::atomic<int> low{ 0 };
+    std::atomic<uint32_t> lowHandle{ 0 };
+    std::thread lower([&] {
+        Thread& thread = kernel.AdoptMain();
+        thread.priority = 0x38;
+        Call(kernel, thread.ctx, 0x27, { 0, CurrentThread });
+        lowHandle = thread.ctx.r[1];
+        Call(kernel, thread.ctx, 0x24, { handoff, 0, 0xFFFFFFFF, 0x7FFFFFFF });
+        low = 1;
+        kernel.Leave();
+    });
+    while (lowHandle == 0)
+        Call(kernel, ctx, 0x0A, { 1000000, 0 });
+    Call(kernel, ctx, 0x0A, { 20000000, 0 }); // it waits
+    Call(kernel, ctx, 0x18, { handoff });
+    Expect(Call(kernel, ctx, 0x24, { handoff, 0, 0, 0 }) == Timeout, "a one-shot event belongs to the thread it woke");
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    Expect(low == 0, "which waits for the core, of lower priority");
+    Call(kernel, ctx, 0x0C, { lowHandle, 0x28 });
+    Expect(low == 1, "and runs at once when its priority is raised above the running one's");
+    lower.join();
+
+    // No wake-up is lost: two threads hand a pair of semaphores to each other.
+    Call(kernel, ctx, 0x15, { 0, 0, 1 });
+    const uint32_t ping = ctx.r[1];
+    Call(kernel, ctx, 0x15, { 0, 0, 1 });
+    const uint32_t pong = ctx.r[1];
+    std::thread partner([&] {
+        ArmContext& own = kernel.AdoptMain(1).ctx; // the other core: both really run at once
+        for (int i = 0; i < 20000; i++)
+        {
+            Call(kernel, own, 0x24, { ping, 0, 0xFFFFFFFF, 0x7FFFFFFF });
+            Call(kernel, own, 0x16, { 0, pong, 1 });
+        }
+        kernel.Leave();
+    });
+    int lost = 0;
+    for (int i = 0; i < 20000; i++)
+    {
+        Call(kernel, ctx, 0x16, { 0, ping, 1 });
+        lost += Call(kernel, ctx, 0x24, { pong, 0, 2000000000, 0 }) != Success;
+    }
+    partner.join();
+    Expect(lost == 0, "no wake-up lost between two threads");
 
     // A thread of the system core runs while this one keeps the application's.
     std::atomic<int> beside{ 0 };

@@ -141,9 +141,12 @@ namespace ctr
         int32_t priority = 0;
         uint32_t core = 0; // 1: the system core, which a thread created for processor 1 runs on beside the others
         bool exited = false;
-        // Set while it waits, under the kernel's lock: whether its wait would end now. A thread made ready by another
-        // runs before it, even before its own host thread is back on the core.
-        std::function<bool()> runnable;
+        std::condition_variable_any wake; // its host thread sleeps here until it has the core
+        // Its wait, under the kernel's lock: on objects (one or all of them) or on an arbiter's address.
+        const std::vector<std::shared_ptr<Object>>* objects = nullptr;
+        uint32_t address = 0;
+        uint32_t result = 0, index = 0;
+        bool waiting = false, all = false;
         ArmContext ctx{};
         const char* Kind() const override { return "thread"; }
         bool Ready(const Thread&) override { return exited; }
@@ -200,23 +203,15 @@ namespace ctr
         static void Log(const char* format, ...) __attribute__((format(printf, 1, 2)));
 
     private:
-        struct Waiter
-        {
-            uint32_t address;
-            bool woken = false;
-        };
-
         uint8_t* m_base;
         int m_trace = 0; // ARKEYAN_3DS_TRACE: 1 logs every request to a service, 2 every system call too
         std::recursive_mutex m_lock;
-        std::condition_variable_any m_changed;
         std::map<uint32_t, std::shared_ptr<Object>> m_handles;
-        std::vector<Waiter*> m_arbiterWaiters;
         // The application's core and the system one, as Horizon gives them: on each the thread running guest code,
         // and those ready to, by priority, first come first served among equals.
         Thread* m_running[2] = {};
         std::vector<Thread*> m_ready;
-        std::vector<Thread*> m_waiting; // blocked, with their `runnable`
+        std::vector<Thread*> m_waiting; // blocked, in the order they came
         std::vector<uint32_t> m_freeThreadLocal;
         uint32_t m_nextHandle = 0x10;
         uint32_t m_nextThread = 1;
@@ -229,14 +224,21 @@ namespace ctr
         void ReleaseCore(Thread& self);
         void Exit(Thread& self); // under m_lock
         void FreeThreadLocal(Thread& thread); // under m_lock
-        // The thread to run next on a core: of the highest priority among the ready ones and the waiting ones now
-        // runnable.
+        // The ready thread to run next on a core: the highest priority, first come first served among equals.
         Thread* Best(uint32_t core);
-        // Gives the core to a thread of higher priority, if there is one, and takes it back after.
-        void GiveWay(Lock& lock, Thread& self);
-        // Blocks on m_changed while `runnable` is false, seen as runnable by the others meanwhile.
-        template <class Wake>
-        void Block(Thread& self, Wake wait);
+        // After a thread became ready, left the core or changed priority: gives a free core to the best ready thread
+        // and wakes that one alone; else asks the running thread to yield when a better one is ready.
+        void Reschedule(uint32_t core);
+        // Gives the core to a thread of higher priority when Reschedule asked for it, and takes it back after.
+        void GiveWay(Thread& self);
+        // Whether the thread's wait on objects can end now, and the taking of what it waited for.
+        static bool CanEnd(Thread& thread);
+        static void Take(Thread& thread);
+        // After an object changed: ends the waits it allows, the highest priority first.
+        void EndWaits();
+        void MakeReady(Thread& thread, uint32_t result);
+        // Leaves the core until the wait set in `self` ends or the deadline passes; back on the core after.
+        uint32_t Block(Lock& lock, Thread& self, Clock::time_point deadline);
         std::shared_ptr<Thread> NewThread(int32_t priority, uint32_t stackTop, uint32_t argument);
         void Run(const std::shared_ptr<Thread>& thread, uint32_t entry);
         uint32_t Wait(

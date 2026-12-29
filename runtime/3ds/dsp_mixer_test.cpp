@@ -56,7 +56,7 @@ namespace
         uint8_t* Status(unsigned region = 1) { return ram.data() + region * 0x20000 + 0x8680 * 2; }
         Fixture()
         {
-            W(ram.data() + 0xBFFF * 2, 4);
+            W(Counter(0), 4);
             for (unsigned i = 0; i < 2048; ++i)
                 W(samples.data() + i * 2, uint16_t(int(i) - 400));
             Source();
@@ -84,7 +84,15 @@ namespace
             W(p + 16, id);
             W(Config() + 74, uint16_t(R(Config() + 74) | (1u << slot)));
         }
-        void Frame() { mixer.Frame(out.data()); }
+        uint8_t* Counter(unsigned region) { return ram.data() + region * 0x20000 + 0xBFFF * 2; }
+        // A frame, then the other region published, as a program does once it has written it.
+        void Frame()
+        {
+            mixer.Frame(out.data());
+            const uint16_t a = R(Counter(0)), b = R(Counter(1));
+            const bool second = a != b && uint16_t(b - a) < 0x8000;
+            W(Counter(second ? 0 : 1), uint16_t((second ? b : a) + 1));
+        }
         void Stereo(unsigned n, int left, int right)
         {
             if (out[n * 2] != left || out[n * 2 + 1] != right)
@@ -231,7 +239,7 @@ namespace
         F(f.Config() + 4, 0.5f);
         F(f.Config() + 8, 0.25f);
         auto dsp = f.ram.data() + 0x9430 * 2;
-        D(dsp, 1);
+        D(dsp, ctr::dsp::DirtyMaster);
         F(dsp + 4, 0.5f);
         f.Frame();
         f.Stereo(0, -100, -50);
@@ -247,17 +255,57 @@ namespace
     void Counter()
     {
         Fixture f;
+        f.mixer.Frame(f.out.data());
+        Require(R(f.Counter(0)) == 4 && R(f.Counter(1)) == 0, "the counters are the program's");
+        f.mixer.Frame(f.out.data());
+        f.Stereo(0, -240, -240); // a late program: the sources play on
+        W(f.Counter(0), 0xFFFE);
+        W(f.Counter(1), 0xFFFF);
+        D(f.Config(0, 1), ctr::dsp::DirtyEnable);
         f.Frame();
-        Require(R(f.ram.data() + 0x1BFFF * 2) == 5, "odd frame");
+        Require(RL(f.Config(0, 1)) == 0 && f.Status(0)[0] == 0, "the newer region is read");
+        D(f.Config(), ctr::dsp::DirtyEnable);
+        W(f.Config() + 160, 1);
         f.Frame();
-        Require(R(f.ram.data() + 0xBFFF * 2) == 6, "even frame");
-        f.Stereo(0, -240, -240);
-        W(f.ram.data() + 0xBFFF * 2, 0xFFFE);
-        W(f.ram.data() + 0x1BFFF * 2, 0xFFFF);
+        Require(RL(f.Config()) == 0 && f.Status()[0] == 1, "a wrapped counter is newer");
+    }
+    void HalfWritten()
+    {
+        Fixture f;
+        f.mixer.Frame(f.out.data());
+        // The program is still writing the other region when the next frame comes.
+        D(f.Config(0, 1), ctr::dsp::DirtyRate);
+        F(f.Config(0, 1) + 52, 0);
+        f.mixer.Frame(f.out.data());
+        Require(RL(f.Config(0, 1)) != 0 && RL(f.Status() + 4) == 320, "a region is left alone until it is published");
+        F(f.Config(0, 1) + 52, 2);
+        W(f.Counter(1), 5);
+        f.mixer.Frame(f.out.data());
+        Require(RL(f.Config(0, 1)) == 0 && RL(f.Status(0) + 4) == 640, "then read whole");
+    }
+    void LateChange()
+    {
+        Fixture f;
+        f.Source(5, 100);
+        f.mixer.Frame(f.out.data());
+        Require(f.Status()[1] == 1, "the end of a buffer");
+        f.mixer.Frame(f.out.data());
+        Require(f.Status()[1] == 1, "still told to a program that has not answered");
+        W(f.Counter(1), 5);
+        f.mixer.Frame(f.out.data());
+        Require(f.Status(0)[1] == 0, "told once to one that has");
+    }
+    void MasterVolume()
+    {
+        Fixture f;
+        auto dsp = f.ram.data() + 0x9430 * 2;
+        D(dsp, ctr::dsp::DirtyMaster);
+        F(dsp + 4, 0.5f);
         f.Frame();
-        Require(R(f.ram.data() + 0xBFFF * 2) == 0, "counter wrap");
+        f.Stereo(0, -200, -200);
+        D(dsp + 0x20000, 0x10000000); // another field alone, in the region whose volume was never written
         f.Frame();
-        Require(R(f.ram.data() + 0x1BFFF * 2) == 1, "wrapped region selection");
+        f.Stereo(0, -120, -120);
     }
     void Dirty()
     {
@@ -318,11 +366,9 @@ namespace
     void InitialCounter()
     {
         Fixture f;
-        W(f.ram.data() + 0xBFFF * 2, 0);
+        W(f.Counter(0), 0);
         f.Frame();
-        Require(R(f.ram.data() + 0x1BFFF * 2) == 1, "the first frame is counted in the second copy");
-        f.Frame();
-        Require(R(f.ram.data() + 0xBFFF * 2) == 2, "the next one in the first");
+        Require(f.Status()[0] == 1, "the first region, before a program counts");
     }
     void PauseResume()
     {
@@ -352,6 +398,26 @@ namespace
         f.Frame();
         f.Stereo(0, -240, -240);
         Require(R(f.Status(0) + 8) == 55 && f.Status(0)[0] == 0, "refilled queue ends");
+    }
+    void Restart()
+    {
+        for (const bool restart : { false, true })
+        {
+            Fixture f;
+            auto p = f.Config();
+            W(p + 74, 1);
+            L(p + 76, 0x20000140);
+            L(p + 80, 1000);
+            f.Frame();
+            p = f.Config(0, 1); // a new sound of one frame, over a queue the last one did not reach
+            D(p, ctr::dsp::DirtyEmbedded | (restart ? ctr::dsp::DirtyRestart : 0));
+            W(p + 180, 5);
+            L(p + 172, 0x20000000);
+            L(p + 176, 160);
+            f.Frame();
+            f.Frame();
+            Require((f.Status()[0] == 0) == restart, "a restart drops the queue");
+        }
     }
     void AdpcmNegative()
     {
@@ -451,12 +517,13 @@ int main()
     const Test tests[] = { { "Pcm16", Pcm16 }, { "Fast", Fast }, { "Slow", Slow }, { "None", None },
         { "Polyphase", Polyphase }, { "Pcm8", Pcm8 }, { "Stereo", Stereo }, { "Queue", Queue }, { "Loop", Loop },
         { "Adpcm", Adpcm }, { "AdpcmCarry", AdpcmCarry }, { "AdpcmReset", AdpcmReset }, { "Gains", Gains },
-        { "Disabled", Disabled }, { "Counter", Counter }, { "Dirty", Dirty }, { "Seek", Seek }, { "Invalid", Invalid },
+        { "Disabled", Disabled }, { "Counter", Counter }, { "HalfWritten", HalfWritten }, { "LateChange", LateChange },
+        { "MasterVolume", MasterVolume }, { "Dirty", Dirty }, { "Seek", Seek }, { "Invalid", Invalid },
         { "EmbeddedFormat", EmbeddedFormat }, { "Saturation", Saturation }, { "Multiple", Multiple },
         { "InitialCounter", InitialCounter }, { "PauseResume", PauseResume }, { "Refill", Refill },
-        { "AdpcmNegative", AdpcmNegative }, { "AdpcmHistories", AdpcmHistories }, { "AdpcmStereo", AdpcmStereo },
-        { "DisabledEmbedded", DisabledEmbedded }, { "AuxGains", AuxGains }, { "InvalidMap", InvalidMap },
-        { "AdpcmSeek", AdpcmSeek } };
+        { "Restart", Restart }, { "AdpcmNegative", AdpcmNegative }, { "AdpcmHistories", AdpcmHistories },
+        { "AdpcmStereo", AdpcmStereo }, { "DisabledEmbedded", DisabledEmbedded }, { "AuxGains", AuxGains },
+        { "InvalidMap", InvalidMap }, { "AdpcmSeek", AdpcmSeek } };
     for (const auto& test : tests)
     {
         currentTest = test.name;

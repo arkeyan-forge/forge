@@ -141,7 +141,6 @@ namespace ctr::dsp
     {
         uint32_t dirty = Flags(p);
         auto& c = s.cursor;
-        c.changed = false;
         if (dirty & (DirtyFormat | DirtyEmbedded)) // programs send the format with the embedded buffer alone
             s.format = Word(p + 180);
         if (dirty & DirtyCoefficients)
@@ -152,6 +151,8 @@ namespace ctr::dsp
             c = {};
             s.phase = 0;
         }
+        if (dirty & DirtyRestart)
+            c.queue = {};
         if (dirty & DirtyInterpolation)
             s.interpolation = p[56];
         if (dirty & DirtyRate)
@@ -225,8 +226,10 @@ namespace ctr::dsp
         uint8_t* input = m_ram + read;
         uint8_t* output = m_ram + write;
         uint8_t* config = input + 0x9430 * 2;
-        // Which of its flags covers the volume is not known: the program writes the whole configuration each time.
-        if (Flags(config) != 0)
+        const bool published = m_published != (read ? b : a);
+        m_published = read ? b : a;
+        // The program writes only the fields it flags: in either region the others are stale, or still zero.
+        if (Flags(config) & DirtyMaster)
             m_master = std::clamp(Float(config + 4), 0.0f, 16.0f);
         PutLong(config, 0);
         std::array<std::array<double, 2>, 160> mix{};
@@ -234,6 +237,8 @@ namespace ctr::dsp
         {
             auto& s = m_sources[i];
             auto& c = s.cursor;
+            if (published) // else a program that is late has not read the last statuses: a change stays in the next
+                c.changed = false;
             Configure(s, input + 0x9E92 * 2 + i * 192, input + 0xA792 * 2 + i * 32);
             for (unsigned n = 0; n < 160 && c.active; ++n)
             {
@@ -276,7 +281,7 @@ namespace ctr::dsp
             PutWord(output + 0x8540 * 2 + n * 2, uint16_t(out[n * 2]));
             PutWord(output + 0x8540 * 2 + 320 + n * 2, uint16_t(out[n * 2 + 1]));
         }
+        // The counters are the program's: it raises a region's once it has written it whole.
         std::fill_n(output + 0x8400 * 2, 32, uint8_t(0));
-        PutWord(output + 0xBFFF * 2, uint16_t((read ? b : a) + 1));
     }
 }
