@@ -21,7 +21,7 @@
 # the programs are executables under such names (dist/arkeyan-android-toolchain-arm64/lib/arm64-v8a/). lld takes its
 # flavour from the parts of its name between hyphens: "gnu" makes it ld.lld.
 # ANDROID_DEPS (default private/android) holds the LLVM source and the build folders; JOBS (default 4) the parallelism;
-# KIT_GAMES (default the six Xbox games and Battlegrounds) the games whose runtime the kit holds; an Android game needs
+# KIT_GAMES (default the six Xbox games and the three phone games) the games whose runtime the kit holds; a phone game needs
 # an Xbox game beside it (the kit's ABI ids come from it).
 set -eu
 
@@ -41,8 +41,8 @@ if [ ! -f /.dockerenv ] && [ -z "${ARKEYAN_IN_ANDROID_IMAGE:-}" ]; then
     # compiler, as tools/make_kit.sh does.
     case $steps_given in
         *" kit "*)
-            for g in ${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators battlegrounds}; do
-                [ "$g" != battlegrounds ] || continue # ARM code: no PowerPC headers
+            for g in ${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators battlegrounds lostislands cloudpatrol}; do
+                case $g in battlegrounds | lostislands | cloudpatrol) continue ;; esac # ARM code: no PowerPC headers
                 rm -rf "${deps:?}/build-kit-runtime/abi/$g"
                 python3 -I "$root/tools/abi/headers.py" emit "$g" "$deps/build-kit-runtime/abi/$g" > /dev/null ||
                     { echo "error: tools/abi/headers.py could not emit the $g headers" >&2; exit 1; }
@@ -59,9 +59,9 @@ src=${SRC:-/src}
 cd "$src"
 jobs=${JOBS:-4}
 steps=${ANDROID_STEPS:-${*:-toolchain tools shaders kit app}}
-kit_games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators battlegrounds}
-# The games translated from PowerPC; battlegrounds is ARM (tools/make_kit.sh, android_target).
-ppc_games=$(echo "$kit_games" | tr ' ' '\n' | grep -v -x battlegrounds | tr '\n' ' ')
+kit_games=${KIT_GAMES:-ssa giants swapforce trapteam superchargers imaginators battlegrounds lostislands cloudpatrol}
+# The games translated from PowerPC; the phone games are ARM (tools/make_kit.sh, android_target).
+ppc_games=$(echo "$kit_games" | tr ' ' '\n' | grep -v -x -e battlegrounds -e lostislands -e cloudpatrol | tr '\n' ' ')
 ppc_games=${ppc_games% }
 api=28
 abi=arm64-v8a
@@ -102,12 +102,13 @@ toolchain() {
         touch "$llvm/.unpacked"
     fi
     b=/deps/build-llvm
-    # Only AArch64 code is generated; nothing optional the device would have to provide (zlib, zstd, libxml2,
-    # terminfo). The tablegen programs run on the build machine: CMake builds them with its own compiler.
+    # AArch64 code is generated, and ARM code assembled (a Unity game's C#, which its Mono compiles for ARMv7). Nothing
+    # optional the device would have to provide (zlib, zstd, libxml2, terminfo). The tablegen programs run on the build
+    # machine: CMake builds them with its own compiler.
     # shellcheck disable=SC2086
     cmake -S "$llvm/llvm" -B "$b" -G Ninja $android_cmake -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_C_FLAGS="$maps" -DCMAKE_CXX_FLAGS="$maps" \
-        -DLLVM_ENABLE_PROJECTS="clang;lld" -DLLVM_TARGETS_TO_BUILD=AArch64 \
+        -DLLVM_ENABLE_PROJECTS="clang;lld" -DLLVM_TARGETS_TO_BUILD="AArch64;ARM" \
         -DLLVM_HOST_TRIPLE=aarch64-linux-android$api -DLLVM_DEFAULT_TARGET_TRIPLE=aarch64-linux-android$api \
         -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_TERMINFO=OFF \
         -DLLVM_ENABLE_LIBEDIT=OFF -DLLVM_ENABLE_LIBPFM=OFF -DLLVM_ENABLE_PLUGINS=OFF -DCLANG_PLUGIN_SUPPORT=OFF \
@@ -204,10 +205,11 @@ runtimes() {
     build_ffmpeg
     mkdir -p "$b"
     for g in $kit_games; do
-        if [ "$g" = battlegrounds ]; then
-            arm_runtime "$b"
-            continue
-        fi
+        case $g in
+            battlegrounds) arm_runtime "$b" "$g" ArkeyanBattlegrounds; continue ;;
+            lostislands) arm_runtime "$b" "$g" ArkeyanLostIslands; continue ;;
+            cloudpatrol) arm_runtime "$b" "$g" ArkeyanCloudPatrol; continue ;;
+        esac
         [ -f "$b/abi/$g/ppc_config.h" ] || { echo "error: no $b/abi/$g/ppc_config.h (emitted outside the image)" >&2; exit 1; }
         mkdir -p "$b/stub-ppc"
         for header in ppc_config.h ppc_context.h; do
@@ -230,8 +232,8 @@ runtimes() {
     find "$kit/lib" -name '*.o' -o -name '*.a' | while read -r f; do "$ndk_bin/bin/llvm-strip" -g "$f"; done
 }
 
-# Battlegrounds' host, as tools/make_kit.sh's build_runtime builds an Android game: every input of libgame.so's link but
-# the translated code, which Arkeyan-Builder compiles from the player's package.
+# A phone game's host (<build> <game> <target>), as tools/make_kit.sh's build_runtime builds it: every input of
+# libgame.so's link but the translated code, which Arkeyan-Builder compiles from the player's package.
 arm_runtime() {
     stub=$1/arm-stub
     mkdir -p "$stub" "$1/stub-ppc"
@@ -241,14 +243,14 @@ arm_runtime() {
     # shellcheck disable=SC2086
     cmake -S . -B "$1/arm-runtime" -G Ninja $android_cmake -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_C_FLAGS_RELEASE="-O2 -DNDEBUG $maps" -DCMAKE_CXX_FLAGS_RELEASE="-O2 -DNDEBUG $maps" \
-        -DARKEYAN_KIT_BUILD=ON -DARKEYAN_GAME=ssa -DARKEYAN_PPC_DIR="$stub" -DARKEYAN_BATTLEGROUNDS_ARM_DIR="$stub" \
-        -DARKEYAN_LAYOUT_RECORD=OFF -DARKEYAN_FFMPEG_ROOT="$ffmpeg" > "$1/cmake-battlegrounds.log" 2>&1 ||
-        { tail -20 "$1/cmake-battlegrounds.log"; exit 1; }
-    ninja -C "$1/arm-runtime" -t commands ArkeyanBattlegrounds | tail -1 | tr ' ' '\n' | grep -E '\.(o|a)$' |
-        grep -v -E '^[-/]' | grep -v libArkeyanBattlegroundsCode | sort -u |
-        (cd "$1/arm-runtime" && xargs nice ninja -j"$jobs") > "$1/build-battlegrounds.log" 2>&1 ||
-        { tail -30 "$1/build-battlegrounds.log"; exit 1; }
-    python3 -I tools/arkeyan-builder/kit_commands.py battlegrounds "$1/arm-runtime" "$stub" "$kit" ArkeyanBattlegrounds
+        -DARKEYAN_KIT_BUILD=ON -DARKEYAN_GAME=ssa -DARKEYAN_PPC_DIR="$stub" -DARKEYAN_$(echo "$2" | tr '[:lower:]' '[:upper:]')_ARM_DIR="$stub" \
+        -DARKEYAN_LAYOUT_RECORD=OFF -DARKEYAN_FFMPEG_ROOT="$ffmpeg" > "$1/cmake-$2.log" 2>&1 ||
+        { tail -20 "$1/cmake-$2.log"; exit 1; }
+    ninja -C "$1/arm-runtime" -t commands "$3" | tail -1 | tr ' ' '\n' | grep -E '\.(o|a)$' |
+        grep -v -E '^[-/]' | grep -v "lib$3Code" | sort -u |
+        (cd "$1/arm-runtime" && xargs nice ninja -j"$jobs") > "$1/build-$2.log" 2>&1 ||
+        { tail -30 "$1/build-$2.log"; exit 1; }
+    python3 -I tools/arkeyan-builder/kit_commands.py "$2" "$1/arm-runtime" "$stub" "$kit" "$3"
 }
 
 kit() {
@@ -272,7 +274,7 @@ kit() {
     ndk_rt=$(ls -d "$ndk_bin"/lib/clang/*/lib/linux)
     cp "$ndk_rt/libclang_rt.builtins-aarch64-android.a" "$kit/clang/lib/linux/"
     cp "$ndk_rt/aarch64/libunwind.a" "$ndk_rt/aarch64/libatomic.a" "$kit/clang/lib/linux/aarch64/"
-    for g in ssa giants swapforce trapteam superchargers imaginators racing battlegrounds; do
+    for g in ssa giants swapforce trapteam superchargers imaginators racing battlegrounds lostislands cloudpatrol; do
         mkdir -p "$kit/config/$g"
         [ ! -d "games/$g/config" ] || cp games/$g/config/* "$kit/config/$g/"
         cp "games/$g/game.txt" "$kit/config/$g/game.txt"
@@ -325,7 +327,7 @@ kit() {
         echo "layout_record=$(sed -n 's/.*GuestLayoutVersion = \([0-9]*\);/\1/p' runtime/guest_layout.h)"
         for g in $kit_games; do
             echo "game_version.$g=$(sed -n 's/^version=//p' "games/$g/game.txt")"
-            [ "$g" != battlegrounds ] || continue
+            case $g in battlegrounds | lostislands | cloudpatrol) continue ;; esac
             echo "abi.policy.$g=$(python3 -I tools/abi/headers.py ids "/deps/build-kit-runtime/abi/$g" | sed -n 's/^policy=//p')"
         done
         first=${ppc_games%% *}

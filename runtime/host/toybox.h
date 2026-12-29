@@ -93,3 +93,5 @@ std::vector<ToyboxAchievementRow> ToyboxAchievements(); // empty when there is n
 
 // A level started (game.cpp NoteLevel): the figures that ran out of health can play again.
 void ToyboxLevelStarted();
+// A Skylander out of health was revived (cheats::Revive): with the cheat on, every figure marked so can play again.
+void ToyboxRevived();

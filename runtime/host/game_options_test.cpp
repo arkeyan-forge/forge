@@ -112,6 +112,24 @@ int main()
     settings.cheats = cheats::Gold;
     gameoptions::Apply(open, settings, true);
     CHECK(cheats::Active() == 0);
+    // The XP and gold multiplier: only where the game offers it.
+    settings.cheats = 0;
+    settings.cheatMultiplier = 5;
+    gameoptions::Apply(capped, settings, true);
+    CHECK(cheats::ActiveMultiplier() == 1 && settings.cheatMultiplier == 1);
+    const game::Adapter multiplied{ .info = g_info,
+        .ReadPortalPrompt = nullptr,
+        .ultrawide = false,
+        .SetVoiceLanguage = nullptr,
+        .glyphTextures = {},
+        .introMovies = {},
+        .cheats = cheats::Multiplier };
+    settings.cheatMultiplier = 5;
+    gameoptions::Apply(multiplied, settings, true);
+    CHECK(cheats::ActiveMultiplier() == 5 && cheats::Active() == 0);
+    settings.cheatMultiplier = 1;
+    gameoptions::Apply(multiplied, settings, true);
+    CHECK(cheats::ActiveMultiplier() == 1);
     g_nightmare = false;
 
     // Nothing asked: nothing set.

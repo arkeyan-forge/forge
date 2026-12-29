@@ -29,8 +29,9 @@ struct gpu::Texture
     ~Texture() { detail::g_textureBytes -= countedBytes; }
 
     TextureDesc desc;
+    plume::RenderFormat held = plume::RenderFormat::UNKNOWN; // the image's: desc.format, or its blocks decoded
     uint64_t countedBytes = 0; // its part of g_textureBytes
-    std::unique_ptr<plume::RenderTexture> texture{};
+    std::unique_ptr<plume::RenderTexture> texture{}; // null: the driver refused it (detail::Made)
     mutable plume::RenderTextureLayout layout = plume::RenderTextureLayout::UNKNOWN;
     uint32_t heapIndex = 0; // slot in the bindless heap of its kind (sampled textures only; 0 = none)
 
@@ -51,11 +52,17 @@ namespace gpu
 
 namespace gpu::detail
 {
+    // Whether the texture has an image: nothing may be recorded with one the driver refused.
+    inline bool Made(const Texture* texture) { return texture != nullptr && texture->texture != nullptr; }
+
     struct Context
     {
         SDL_Window* window = nullptr;
         std::unique_ptr<plume::RenderInterface> renderInterface;
         std::unique_ptr<plume::RenderDevice> device;
+        bool blockTextures = true; // gpu::SamplesBlockTextures
+        uint32_t testRefuseEvery = 0; // ARKEYAN_GPU_TEST_TEXTURE_FAIL
+        std::atomic<uint32_t> testImages{ 0 };
         std::unique_ptr<plume::RenderCommandQueue> queue;
 
         // A frame goes to the GPU in parts as it is recorded (Flush), so the GPU works while the CPU records the rest.

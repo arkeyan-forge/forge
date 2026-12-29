@@ -302,14 +302,29 @@ namespace
         printf(")\n");
         for (int count : perGame)
             CHECK(count > 0);
-        CHECK(catalogue.Games().size() == 14);
+        CHECK(catalogue.Games().size() == 18);
 
         // The 3DS games take their console game's figures on the one place of their portal.
-        for (const char* id : { "ssa3ds", "giants3ds", "swapforce3ds", "trapteam3ds", "racing3ds" })
+        for (const char* id : { "ssa_3ds", "giants_3ds", "swapforce_3ds", "trapteam_3ds", "racing_3ds" })
             CHECK(catalogue.FindGame(id) != nullptr && catalogue.FindGame(id)->seats.size() == 1);
-        CHECK(catalogue.Accepts("giants3ds", 0) && catalogue.Accepts("giants3ds", 100) &&
-              !catalogue.Accepts("giants3ds", 2015));
-        CHECK(catalogue.Accepted("ssa3ds").size() == catalogue.Accepted("ssa").size());
+        CHECK(catalogue.Accepts("giants_3ds", 0) && catalogue.Accepts("giants_3ds", 100) &&
+              !catalogue.Accepts("giants_3ds", 2015));
+        CHECK(catalogue.Accepted("ssa_3ds").size() == catalogue.Accepted("ssa").size());
+
+        // The Wii U edition of SuperChargers: the same toys and pictures, and Nintendo's own four, which only it takes.
+        const Game* wiiu = catalogue.FindGame("superchargers_wiiu");
+        const Game* xbox = catalogue.FindGame("superchargers");
+        CHECK(wiiu != nullptr && xbox != nullptr && wiiu->portraits == xbox->portraits && wiiu->year == xbox->year &&
+              wiiu->seats.size() == xbox->seats.size() && wiiu->name != xbox->name);
+        for (uint16_t type : { 3233, 3240, 3423, 3424 })
+            CHECK(catalogue.Accepts("superchargers_wiiu", type) && !catalogue.Accepts("superchargers", type));
+        CHECK(catalogue.Accepts("superchargers_wiiu", 3412) && !catalogue.Accepts("superchargers_wiiu", 601));
+        // Spyro's Adventure's: the same toys.
+        CHECK(catalogue.Accepted("ssa_wiiu") == catalogue.Accepted("ssa") && !catalogue.Accepts("ssa_wiiu", 100));
+        // Imaginators on Wii U knows Nintendo's two characters and their vehicles; the Xbox 360's refuses them.
+        for (uint16_t type : { 3233, 3240, 3423, 3424 })
+            CHECK(catalogue.Accepts("imaginators_wiiu", type) && !catalogue.Accepts("imaginators", type));
+        CHECK(catalogue.Accepts("imaginators_wiiu", 601) && catalogue.Accepts("imaginators_wiiu", 680));
 
         // Battlegrounds knows the characters up to Swap Force's and one magic item, for one player's two Skylanders.
         for (uint16_t type : { 0, 28, 430, 115, 1015, 2015, 3015, 201 })
@@ -331,6 +346,13 @@ namespace
         for (uint16_t type : { 200, 201, 300, 3200, 3400 })
             CHECK(!catalogue.Accepts("lostislands", type));
         CHECK(catalogue.Accepted("lostislands").size() == 153);
+
+        // Cloud Patrol knows the first two games' Skylanders, four Legendaries and the first magic items.
+        for (uint16_t type : { 0, 32, 100, 115, 200, 207, 404, 430 })
+            CHECK(catalogue.Accepts("cloudpatrol", type));
+        for (uint16_t type : { 33, 208, 450, 1000, 3000 })
+            CHECK(!catalogue.Accepts("cloudpatrol", type));
+        CHECK(catalogue.Accepted("cloudpatrol").size() == 61);
 
         // Backward compatibility: later games take the older toys, SSA only its own set.
         CHECK(catalogue.Accepts("ssa", 14) && !catalogue.Accepts("ssa", 100) && catalogue.Accepts("ssa", 514));
@@ -593,6 +615,13 @@ namespace
               LevelText(figure, "trapteam") == "Trap Master · Level 20" &&
               LevelText(figure, "giants") == "Trap Master · Level 15 (20)" &&
               LevelText(figure, "trapteam", true) == "Maître du Piège · Niveau 20");
+        // The gold line under it: a Skylander's, a new one's none, a trap's none.
+        stats.gold = 1200;
+        CHECK(WriteStats(master, stats) && Read(master, figure) && GoldText(figure) == "1,200 gold" &&
+              GoldText(figure, true) == "1 200 or");
+        CHECK(Thousands(0) == "0" && Thousands(999) == "999" && Thousands(65000) == "65,000" &&
+              Thousands(1234567) == "1,234,567" && Thousands(-1234) == "-1,234" && Thousands(1234, true) == "1 234");
+        CHECK(Read(mini, figure) && GoldText(figure).empty() && Read(trap, figure) && GoldText(figure).empty());
         // A Giant at level 15 gets its title; a core figure stays plain.
         std::string giant = Create(102);
         CHECK(WriteStats(giant, stats) && Read(giant, figure) && figure.toy->category == Category::Giant &&
@@ -613,6 +642,36 @@ namespace
         SDL_RemovePath((trap + ".lock").c_str());
         for (const std::string& path : { trap, master, mini, elite })
             CHECK(Delete(path));
+    }
+
+    // The ring round a toy's picture: its game of origin's colour (Origin), whatever the toy.
+    void TestBaseColor()
+    {
+        using namespace collection;
+        const Catalogue& catalogue = Catalogue::Get();
+        auto first = [&](const char* game, Category category) -> const Toy* {
+            for (const Toy& toy : catalogue.Toys())
+                if (toy.game == game && toy.category == category)
+                    return &toy;
+            return nullptr;
+        };
+        const Toy* spyro = first("ssa", Category::Core);
+        const Toy* top = first("swapforce", Category::SwapTop);
+        const Toy* mini = first("trapteam", Category::Mini);
+        const Toy* driver = first("superchargers", Category::SuperCharger);
+        const Toy* sensei = first("imaginators", Category::Sensei);
+        const Toy* item = first("ssa", Category::MagicItem);
+        const Toy* trap = first("trapteam", Category::Trap);
+        CHECK(spyro && top && mini && driver && sensei && item && trap);
+        if (!(spyro && top && mini && driver && sensei && item && trap))
+            return;
+        CHECK(catalogue.BaseColor(*spyro, 0) == 0x3DBE5A);
+        CHECK(catalogue.BaseColor(*spyro, 0x1801) == 0xF08A24); // a Series 2 repose came with Giants
+        CHECK(catalogue.BaseColor(*top, 0) == 0x2F8FE8 && catalogue.BaseColor(*mini, 0) == 0xE0383E);
+        CHECK(catalogue.BaseColor(*driver, 0) == 0x9AA3AE && catalogue.BaseColor(*sensei, 0) == 0xE8B923);
+        CHECK(catalogue.BaseColor(*item, 0) == 0x3DBE5A && catalogue.BaseColor(*trap, 0) == 0xE0383E);
+        for (const Toy& toy : catalogue.Toys())
+            CHECK(catalogue.BaseColor(toy, 0) != 0); // vehicles, crystals, adventure pieces, trophies too
     }
 
     // Every game's seats sit where the launcher puts them and an online session reads them: two slots for a player
@@ -1018,6 +1077,13 @@ namespace
         CHECK(german.upgrades[0].name == "Verbesserung A" && german.upgrades[1].name == "Seulement B" &&
               german.groupNames[0] == "Améliorations de base");
         CHECK(Upgrades(*spyro, "giants", "nl").upgrades[1].name == "Alleen B");
+        // An edition whose own texts are not read shows the original's, once that game is installed.
+        CHECK(!Upgrades(*spyro, "ssa_wiiu", "en").fromDisc);
+        std::filesystem::path original = UpgradeFile("ssa");
+        std::filesystem::create_directories(original.parent_path());
+        SDL_SaveFile(datadir::Text(original).c_str(), made, strlen(made));
+        CHECK(Upgrades(*spyro, "ssa_wiiu", "en").upgrades[0].name == "Upgrade A");
+        std::filesystem::remove(original);
         // The figure's Wow Pow: the one of its year, none for a figure that is not a repose.
         UpgradeTable series2 = Upgrades(*spyro, "giants", "en", 0x1801),
                      series3 = Upgrades(*spyro, "giants", "en", 0x2805),
@@ -2349,6 +2415,73 @@ namespace
         (void)trapMaster;
     }
 
+    // The Custom sort: the player's own order, kept in collection.json and shared by both apps.
+    void TestCustomOrder()
+    {
+        using namespace collection;
+        for (const Figure& f : List())
+            SDL_RemovePath(f.path.c_str());
+        CHECK(ParseSort("custom") == Sort::Custom && std::string(SortId(Sort::Custom)) == "custom" &&
+              SortLabel(Sort::Custom) == "Custom" && SortLabel(Sort::Custom, true) == "Perso");
+        std::string gill = Create(14), spyro = Create(16), item = Create(202);
+        SwapperPaths doom = CreateSwapper(2003, 1003);
+        Touch(spyro, "ssa");
+        auto order = [&](const std::string& game = {}) {
+            std::vector<Figure> list = List();
+            std::vector<std::string> files;
+            for (const Section& section : Shelf(list, Sort::Custom, game))
+                for (size_t i : section.items)
+                    files.push_back(list[i].file);
+            return files;
+        };
+        auto recent = [&]() {
+            std::vector<Figure> list = List();
+            std::vector<std::string> files;
+            for (const Section& section : Shelf(list, Sort::Recent, ""))
+                for (size_t i : section.items)
+                    files.push_back(list[i].file);
+            return files;
+        };
+        using Files = std::vector<std::string>;
+        auto fileOf = [](const std::string& path) { return path.substr(path.rfind('/') + 1); };
+        const std::string g = fileOf(gill), s = fileOf(spyro), i = fileOf(item), top = fileOf(doom.top),
+                          bottom = fileOf(doom.bottom);
+        // No place yet: the Recent order, so nothing jumps when it is first picked.
+        const Files start = order();
+        CHECK(start.size() == 4 && start == recent());
+        // The first move numbers every card where it was shown, then moves one.
+        CHECK(MoveBefore(i, start.front(), ""));
+        Files moved = start;
+        moved.erase(std::find(moved.begin(), moved.end(), i));
+        moved.insert(moved.begin(), i);
+        CHECK(order() == moved);
+        // Last: an empty `before`; onto itself: nothing changes; an unknown file is refused.
+        CHECK(MoveBefore(g, "", "") && order().back() == g);
+        const Files now = order();
+        CHECK(MoveBefore(s, s, "") && order() == now && !MoveBefore("none.sky", "", ""));
+        // A swapper is one card, moved by either half; its place is its top's.
+        CHECK(MoveBefore(bottom, now.front(), "") && order().front() == top);
+        CHECK(MoveBefore(i, bottom, "") && order()[0] == i && order()[1] == top);
+        // A new figure lands at the end, in the Recent order among the new ones.
+        std::string fresh = Create(15);
+        CHECK(order().back() == fileOf(fresh) && order().size() == 5);
+        // Rename keeps the place; Delete leaves no gap.
+        const Files before = order();
+        CHECK(Rename(gill, "Mine.sky"));
+        Files renamed = before;
+        std::replace(renamed.begin(), renamed.end(), g, std::string("Mine.sky"));
+        CHECK(order() == renamed);
+        CHECK(Delete(spyro));
+        renamed.erase(std::find(renamed.begin(), renamed.end(), s));
+        CHECK(order() == renamed);
+        // Another sort is unchanged by the places.
+        CHECK(recent().size() == renamed.size());
+        for (const Figure& f : List())
+            SDL_RemovePath(f.path.c_str());
+        for (const TrashEntry& entry : Trash())
+            DeleteForGood(entry.id);
+    }
+
     void TestShelfSections()
     {
         using namespace collection;
@@ -2518,10 +2651,10 @@ namespace
             for (const Figure& figure : List())
                 Delete(figure.path);
         };
-        CHECK(catalogue.Games().size() == 14);
-        // Racing, the phone games and the 3DS games play the other games' figures: the eight with no pack of their own.
+        CHECK(catalogue.Games().size() == 18);
+        // Racing on its two consoles and the phone games play the other games' figures: the five with no pack of their own.
         CHECK(std::count_if(catalogue.Games().begin(), catalogue.Games().end(),
-                  [](const Game& game) { return game.starter.empty(); }) == 8);
+                  [](const Game& game) { return game.starter.empty(); }) == 5);
         for (const Game& game : catalogue.Games())
         {
             if (game.starter.empty())
@@ -2531,7 +2664,7 @@ namespace
                 const Toy* toy = catalogue.Find(starter.type);
                 CHECK(toy != nullptr && catalogue.Accepts(game.id, starter.type));
                 const Game* origin = toy ? catalogue.Origin(*toy, StarterVariant(starter)) : nullptr;
-                CHECK(origin != nullptr && origin->id == game.id);
+                CHECK(origin != nullptr && origin->id == (game.editionOf.empty() ? game.id : game.editionOf));
             }
             clear();
             CHECK(OffersStarterPack(game.id, List(), false));
@@ -2543,10 +2676,11 @@ namespace
             const size_t count = List().size();
             made = CreateStarterPack(game.id, List());
             CHECK(made.made == 0 && made.failed == 0 && List().size() == count);
-            // The box of one game hides no other game's pack.
+            // The box of one game hides no other game's pack; its editions share it.
+            const auto first = [](const Game& g) { return g.editionOf.empty() ? g.id : g.editionOf; };
             for (const Game& other : catalogue.Games())
             {
-                if (&other != &game && !other.starter.empty())
+                if (first(other) != first(game) && !other.starter.empty())
                     CHECK(OffersStarterPack(other.id, List(), false));
             }
         }
@@ -3065,6 +3199,7 @@ int main(int argc, char** argv)
     TestJson();
     TestSsaCatalog();
     TestCatalogue();
+    TestBaseColor();
     TestCollection();
     TestMigration();
     TestIcons(sheetFolder);
@@ -3076,6 +3211,7 @@ int main(int argc, char** argv)
     TestCornerIcons();
     TestSearch();
     TestShelfSections();
+    TestCustomOrder();
     TestBadIndex();
     TestPortalOverview();
     TestGiants();

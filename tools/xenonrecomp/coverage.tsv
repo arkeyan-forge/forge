@@ -2,7 +2,7 @@
 # per level what checks it: the words ArkeyanPpcDecoderTest decodes as it, the samples holding it whose
 # emitted C++ ArkeyanXenonRecompCodegenTest compares, the samples of ArkeyanXenonRecompTest that execute
 # it (found by decoding their words); "-" is not covered yet.
-# 449 opcodes: 171 decoded, 10 codegen, 141 executed
+# 462 opcodes: 175 decoded, 10 codegen, 141 executed
 add	1	sample_ctx_funclet	sample_ctx_funclet
 addc	-	-	sample_addc,sample_addc_record
 adde	-	-	sample_adde
@@ -26,20 +26,26 @@ bdz	1	-	-
 bdzf	-	-	-
 bdzlr	1	-	-
 beq	2	-	-
+beql	-	-	-
 beqlr	3	-	-
 bge	-	-	-
+bgel	1	-	-
 bgelr	-	-	-
 bgt	1	-	-
+bgtl	-	-	-
 bgtlr	-	-	-
 bl	1	sample_ctx_parent	sample_ctx_parent
 ble	-	-	-
+blel	-	-	-
 blelr	-	-	-
 blr	1	sample_ctx_funclet,sample_ctx_parent	sample_ctx_funclet,sample_ctx_parent,elf,sample_gather_stw,sample_gather_sth,sample_gather_stfs,sample_gather_psq,sample_gather_mr,sample_gather_none,sample_bctr,sample_bctrl,sample_blrl,sample_bdnz
 blrl	1	-	sample_blrl
 blt	1	-	-
+bltl	-	-	-
 bltlr	-	-	-
 bne	2	-	-
 bnectr	1	-	-
+bnel	-	-	-
 bnelr	-	-	-
 cctpl	1	-	-
 cctpm	-	-	-
@@ -137,6 +143,7 @@ lfsux	-	-	sample_lfsux
 lfsx	-	-	-
 lha	-	-	-
 lhau	-	-	sample_lhau
+lhaux	-	-	-
 lhax	-	-	-
 lhbrx	-	-	-
 lhz	-	-	-
@@ -146,6 +153,7 @@ lhzx	-	-	-
 li	1	sample_ctx_parent	sample_ctx_parent,elf,sample_bdnz
 lis	1	-	sample_gather_stw,sample_gather_sth,sample_gather_stfs,sample_gather_psq,sample_gather_mr
 lmw	1	-	sample_lmw
+lswi	-	-	-
 lvehx	-	-	-
 lvewx	-	-	-
 lvewx128	-	-	-
@@ -264,6 +272,7 @@ stdux	-	-	sample_stdux
 stdx	-	-	-
 stfd	-	sample_stfd	sample_stfd
 stfdu	-	-	sample_stfdu
+stfdux	-	-	-
 stfdx	-	-	-
 stfiwx	-	-	-
 stfs	-	sample_stfs	sample_stfs,sample_gather_stfs
@@ -276,6 +285,7 @@ sthu	-	-	sample_sthu
 sthux	-	-	sample_sthux
 sthx	-	-	-
 stmw	-	-	sample_stmw
+stswi	1	-	-
 stvehx	-	-	-
 stvewx	-	-	-
 stvewx128	-	-	-
@@ -295,10 +305,13 @@ subf	1	-	-
 subfc	-	-	sample_subfc
 subfe	-	-	sample_subfe
 subfic	1	-	sample_subfic
+subfme	-	-	-
 subfze	-	-	sample_subfze
 sync	2	-	-
 tdlgei	-	-	-
 tdllei	1	-	-
+trap	1	-	-
+tw	1	-	-
 twi	1	-	-
 twlgei	1	-	-
 twllei	-	-	-

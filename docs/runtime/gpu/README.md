@@ -45,6 +45,7 @@ written back when a game hook says the CPU is about to read it, `d3d/resolve_wri
   pass into an offscreen target, reads them back and compares with a CPU bilinear reference; with `dir`, writes
   `gpu_<case>_{actual,expected}.ppm`. Its "producers" case presents on one thread while another fills the buffer cache
   (the main thread and the game's render thread before the first frame; [renderer_threads.md](renderer_threads.md)).
+  "block textures" and "refused images": a GPU without BC textures ([plume_backends.md](plume_backends.md)).
 - A game run with `SDL_VIDEO_DRIVER=offscreen` runs the whole GPU path into an offscreen target;
   `ARKEYAN_GPU_SNAPSHOT=<prefix>` saves every 300th presented image read back from the GPU (`ARKEYAN_GPU_SNAPSHOT_EVERY`,
   `ARKEYAN_GPU_SNAPSHOT_FROM`; `runtime/host/display.cpp`). Capture and dump tools: [debugging.md](../../porting/debugging.md).

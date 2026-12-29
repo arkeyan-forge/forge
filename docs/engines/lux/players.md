@@ -1,6 +1,6 @@
 # Lux: local players
 
-> **Purpose:** how Lux finds its local players, and how SSA takes a 3rd and 4th player (#599) · **Status:** current (2026-12-17), static analysis and scripted runs; keys and presents for Players 3 and 4 not tried in a run · **Tags:** [Lux] [SSA]
+> **Purpose:** how Lux finds its local players, and how SSA takes a 3rd and 4th player (#599) · **Status:** current (2026-12-28), static analysis and scripted runs; keys and presents for Players 3 and 4 not tried in a run · **Tags:** [Lux] [SSA]
 
 ## How the engine finds a player [Lux]
 - **Player i's character**: `sub_82821220` (out r3, index r4) calls `sub_828210D8`, which walks the character list
@@ -68,7 +68,7 @@
   4 as Players 2 to 4 came in and the zoom (`0x82AD4020`) widened from about 4.5 to 10 as they spread: Players 3 and 4
   are framed with no change. Two targets get a weighted point (`0x827EDAD4`), more the plain mean. The pull back when
   players drift apart (`sub_827EF120`, from `0x828266A8`) and the link line (`sub_827EEA08`) take players 0 and 1 by
-  number (below, the co-op pull); the P1/P2 markers and links are instances made for two (`sub_827F15F8`, handles in 16-byte tables at
+  number (below, the co-op pull and the tether); the P1/P2 markers and links are instances made for two (`sub_827F15F8`, handles in 16-byte tables at
   `0x82C4D8C4`, `0x82C4D8D4`, `0x82C4D8E4`, side by side).
 - **The HUD** [V] (2026-12-16, scripted runs): the UI library has no widget copy (`UIForm`, vtable
   `0x820B8778`, holds lists pointing into itself). The UI manager (`0x82C590B0`) has nine scene slots at +368;
@@ -156,17 +156,44 @@ r4 and the compares made on that register, so the counts are close, not exact:
   drift apart. Its setup `sub_827F15F8` builds `PlayerLink_%d_Instance` and `PlayerIdentifier_%d_Instance` for two.
 - The portal prompt knows Player 1 and Player 2 only ([ssa_portal_prompt.h](../../../games/ssa/ssa_portal_prompt.h)).
 
-## The co-op pull [SSA]
+## The co-op pull, and the tether [SSA]
 `sub_827EF120` (each frame, dt f1, from `0x828266A8`) keeps the level's `SpyroCoopTeleport` points (a list at
 `0x82AC7BBC`) and pulls Players 1 and 2 together: when they are farther apart across (x, y of the character's node
 +52) than the camera's reach (`0x82C4DAA8` +384) plus a margin (26.5 in level_027), or more than 15 apart in height
 (z), it picks one (`sub_827EBFD0`) and sets its character's state `0xE23ED288` (`sub_82205E20`), which brings it back
 towards the other. Not in a cinematic (`sub_828084C0`), not paused, and not with +424's 0x40000000 or +428's bit 0
-set on either. It never looks at Players 3 and 4: `extra_players.cpp` gives each the same test against the nearest
-other player and the same state ([coop_pull.h](../../../games/ssa/coop_pull.h)) [V] (2026-12-17, a scripted run with
-the reach lowered to 10: Player 3 walking away was taken from 10 away to about 5 from the others, the game's own
-landing). Across, the camera's edge stops a player at about 25 in level_027, so the height test is the one that acts
-there. The link line (`sub_827EEA08`) is a drawn instance per pair, made for Players 1 and 2 only.
+set on either. It never looks at Players 3 and 4. Across, the camera's edge stops a walker some 24 from the others in
+level_027 [V] (2026-12-28: Player 4 walking away stopped 24.3 from Player 1, the zoom at 20), so its height test is
+the one that acts there.
+
+The link line (`sub_827EEA08`, each frame, r3 the `PlayerCentroid` component) is drawn immediately on each call (a
+4-vertex primitive, `sub_82903290` to `sub_82903910`), from 18 across (`0x82C4DAA8` +396), fading in to 22 (+412,
++416), with a glow at both players' feet from 18 (+388, +392). Its end then sets the fade of the two `PlayerLink`
+instances made by `sub_827F15F8` (the table at `0x82C4D8D4`). With Player 3 or 4 in, it is called again first for
+every other pair (1-3, 2-3, 1-4, 2-4, 3-4), the two standing in for Players 1 and 2, then the game's own call, so the
+instances keep Players 1 and 2's fade. Every pair has the game's distances: its line starts at 18 and is fully drawn
+at 22, before the tether holds the two at 23. [V] (2026-12-29, a scripted run in level_027: Player 4 walking away
+stopped 23.1 from Player 3 and 21.3 from Player 2 with a line to each, none to Player 1, 18.0 away.)
+
+With Player 3 or 4 in, a tether holds the four together without pulling anyone along (as Swap Force's;
+[tether.h](../../../games/ssa/tether.h), run after `sub_827EF120`); with two players nothing changes:
+- A player's own move that takes them past 23 across from another (any pair with Player 3 or 4) is undone: the last x
+  and y written back to the node, the body stopped (`sub_82146E08`), as the edge guard does. Moving closer is never
+  held. Players 1 and 2 keep the game's pull between them. [V] (2026-12-28, scripted runs in level_027, the
+  stop then at 20: Player 4 walking away stopped 20.0 from Player 2, Player 1 walking away from Player 4 stopped 20.2
+  from it; nobody else moved)
+- Player 3 or 4 farther than 40 across, or 15 up or down, from everyone is put 1.5 from the nearest player, 1 above
+  [V] (2026-12-28: Player 3 moved 60 away by a test hook was put back by Player 2 the next frame); so is one whose pad
+  sat idle 5 s while holding someone back [V] (2026-12-28: idle Player 4 holding Player 1 put by Player 1, who walked
+  on).
+- A move of the game's (a step over 3 and faster than 60 a second: a warp, a respawn, a scene) is never held, and
+  Player 3 or 4 it leaves past 23 from Players 1 and 2 follows them; a hero more than 6 above where it last moved
+  slowly up or down flies (a launch) until level for 0.25 s, neither held nor holding [?] (not reached by script).
+- Not for 1 s after a character appears, nor while it is hidden (+420 0x200, its arrival), on its way back, or its
+  movement given to something else (+1082 of +408 at 0); not in a cinematic, paused (the menus) or while the game
+  holds the players (the level manager's +80 or +116), and 1 s after.
+- The camera frames the four as before [V] (2026-12-28: the zoom went from 6 to 14 and back as Player 4 and Player 1
+  moved apart and were put together).
 
 ## The edge guard, and a trapped hero [SSA]
 `sub_826EC840` and `sub_826EC180` (r3: the movement component, character +408) keep a hero from walking off an edge.
@@ -186,5 +213,4 @@ Player N was stuck at ...`. It uses guest state and the step's dt only, so both 
 same step.
 
 ## Left
-- The link line between Player 3 or 4 and the others (needs their own link instances, as for the rings).
 - The loops not raised (per-player records).

@@ -1,5 +1,6 @@
 // ArkeyanBuilderMusicTest: the menu music's readers (menu_music.h) on synthetic files; with SSA_ISO / GIANTS_ISO /
-// BATTLEGROUNDS_OBB (read only), each game's theme (SSA, Giants, Swap Force, Trap Team, Battlegrounds) found on its disc, decoded, and written as a looping WAV.
+// BATTLEGROUNDS_OBB / CLOUDPATROL_OBB (read only), each game's theme (SSA, Giants, Swap Force, Trap Team, Battlegrounds,
+// Cloud Patrol) found on its disc, decoded, and written as a looping WAV.
 #include "apu/xma_decoder.h"
 #include "menu_music.h"
 #include "vfs.h"
@@ -157,6 +158,118 @@ static void TestPackets()
 }
 
 // An FSB5 bank of one MPEG sample: two silent Layer II frames (48 kHz stereo, 160 kbit/s: 480 bytes, 1152 samples each).
+// [Unity] MP3 frames after an ID3 tag: 128 kbit/s at 44.1 kHz, stereo, 417 bytes each; a cut frame at the end is left out.
+static void TestMp3()
+{
+    std::vector<uint8_t> clip = { 'I', 'D', '3', 3, 0, 0, 0, 0, 0, 2, 0, 0 };
+    constexpr uint32_t FrameSize = 417, Frames = 3;
+    for (uint32_t i = 0; i < Frames; i++)
+    {
+        Put32(clip, 0xFFFB9000, true);
+        clip.resize(clip.size() + FrameSize - 4);
+    }
+    Put32(clip, 0xFFFB9000, true);
+    clip.resize(clip.size() + 100);
+    auto stream = music::ParseMp3(clip);
+    CHECK(stream && stream->mpeg && stream->layer3 && stream->container == "mp3");
+    if (!stream)
+        return;
+    CHECK(stream->channels == 2 && stream->sampleRate == 44100 && stream->samples == 1152 * Frames);
+    CHECK(stream->packets.size() == FrameSize * Frames && stream->packets[0] == 0xFF);
+    CHECK(!music::ParseMp3(std::vector<uint8_t>(64, 0)));
+    if (CreateXmaFrameDecoder() == nullptr)
+        return; // built without FFmpeg
+    const std::vector<int16_t> pcm = music::DecodeMpeg(*stream);
+    CHECK(pcm.size() == 1152 * Frames * 2 && std::all_of(pcm.begin(), pcm.end(), [](int16_t v) { return v == 0; }));
+}
+
+// An FSB5 bank of one IMA ADPCM sample, two blocks of 64 stereo samples: the left's codes climb from the block's first
+// sample, the right's do not move it; each block starts again from its own header.
+static void TestIma()
+{
+    constexpr uint32_t Samples = 128, BlockSize = 72;
+    std::vector<uint8_t> fsb;
+    Tag(fsb, "FSB5");
+    Put32(fsb, 1, false);
+    Put32(fsb, 1, false);
+    Put32(fsb, 8, false);
+    Put32(fsb, 0, false);
+    Put32(fsb, BlockSize * 2, false);
+    Put32(fsb, 7, false);
+    fsb.resize(60);
+    const uint64_t field = (uint64_t(Samples) << 34) | (1 << 5) | (7 << 1);
+    Put32(fsb, uint32_t(field), false);
+    Put32(fsb, uint32_t(field >> 32), false);
+    for (int16_t first : { 100, -200 })
+    {
+        Put32(fsb, uint16_t(first), false);
+        Put32(fsb, uint16_t(int16_t(-first)), false);
+        Put32(fsb, 0x77, false); // the left's first two codes: up by the whole step twice
+        fsb.resize(fsb.size() + BlockSize - 12);
+    }
+    auto stream = music::ParseFsb5(fsb);
+    CHECK(stream && stream->ima && !stream->mpeg && stream->channels == 2 && stream->sampleRate == 32000);
+    if (!stream)
+        return;
+    const std::vector<int16_t> pcm = music::DecodeIma(*stream);
+    CHECK(pcm.size() == Samples * 2);
+    if (pcm.size() == Samples * 2)
+    {
+        CHECK(pcm[0] == 100 && pcm[2] == 100 + 11 && pcm[4] == 100 + 11 + 30); // steps 7 then 16
+        CHECK(pcm[1] == -100 && pcm[3] == -100 && pcm[127] == -100);
+        CHECK(pcm[128] == -200 && pcm[129] == 200 && pcm[130] == -200 + 11);
+    }
+    stream->packets[2] = 89; // no such step
+    CHECK(music::DecodeIma(*stream).empty());
+    stream->packets[2] = 0;
+    stream->samples++; // a cut stream fails instead of ending in silence
+    CHECK(music::DecodeIma(*stream).empty());
+}
+
+// An FSB5 bank of one DSP ADPCM sample, two frames of 14 stereo samples: the left adds its codes to the sample before
+// (first coefficient 1.0), the right plays them as they are, doubled.
+static void TestDsp()
+{
+    constexpr uint32_t Samples = 20;
+    std::vector<uint8_t> fsb;
+    Tag(fsb, "FSB5");
+    Put32(fsb, 1, false);
+    Put32(fsb, 1, false);
+    Put32(fsb, 8 + 4 + 92, false);
+    Put32(fsb, 0, false);
+    Put32(fsb, 32, false);
+    Put32(fsb, 6, false);
+    fsb.resize(60);
+    const uint64_t field = (uint64_t(Samples) << 34) | (1 << 5) | (7 << 1) | 1;
+    Put32(fsb, uint32_t(field), false);
+    Put32(fsb, uint32_t(field >> 32), false);
+    Put32(fsb, 7u << 25 | 92 << 1, false);
+    fsb.push_back(0x08); // 2048
+    fsb.resize(fsb.size() + 91);
+    for (int frame = 0; frame < 2; frame++)
+    {
+        fsb.insert(fsb.end(), { 0x00, 0x1F, 0x01, 0x3E }); // left 1, -1; right 3, -2
+        fsb.resize(fsb.size() + 12);
+        fsb.back() = 0x07; // the right's last code
+        fsb[fsb.size() - 3] = 0x02; // the left's
+    }
+    auto stream = music::ParseFsb5(fsb);
+    CHECK(stream && stream->dsp.size() == 32 && !stream->ima && !stream->mpeg && stream->channels == 2);
+    if (!stream)
+        return;
+    const std::vector<int16_t> pcm = music::DecodeDsp(*stream);
+    CHECK(pcm.size() == Samples * 2);
+    if (pcm.size() == Samples * 2)
+    {
+        CHECK(pcm[0] == 1 && pcm[2] == 0 && pcm[4] == 0 && pcm[26] == 2 && pcm[28] == 3 && pcm[30] == 2);
+        CHECK(pcm[1] == 6 && pcm[3] == -4 && pcm[5] == 0 && pcm[27] == 14 && pcm[29] == 6);
+    }
+    stream->samples = 29; // a cut stream fails instead of ending in silence
+    CHECK(music::DecodeDsp(*stream).empty());
+    fsb[24] = 7; // no coefficients for another codec
+    CHECK(music::ParseFsb5(fsb)->dsp.empty());
+}
+
 static void TestMpeg()
 {
     constexpr uint32_t FrameSize = 480, Frames = 2, Samples = 1152 * Frames;
@@ -257,7 +370,10 @@ static void TestTheme(const char* game, const art::Disc& disc, uint64_t minimumS
     CHECK(decoder != nullptr);
     if (!decoder)
         return;
-    std::vector<int16_t> pcm = stream->mpeg ? music::DecodeMpeg(*stream) : music::Decode(*decoder, *stream);
+    std::vector<int16_t> pcm = stream->mpeg           ? music::DecodeMpeg(*stream)
+                               : stream->ima          ? music::DecodeIma(*stream)
+                               : !stream->dsp.empty() ? music::DecodeDsp(*stream)
+                                                      : music::Decode(*decoder, *stream);
     double sum = 0;
     int peak = 0;
     size_t clipped = 0;
@@ -343,6 +459,9 @@ int main()
     TestSynthetic();
     TestPackets();
     TestMpeg();
+    TestMp3();
+    TestIma();
+    TestDsp();
     if (const char* iso = arkeyanenv::Get("SSA_ISO"); iso && *iso)
         TestDisc("ssa", iso, 20);
     if (const char* iso = arkeyanenv::Get("GIANTS_ISO"); iso && *iso)
@@ -354,8 +473,14 @@ int main()
     }
     if (const char* iso = arkeyanenv::Get("TRAPTEAM_ISO"); iso && *iso)
         TestDisc("trapteam", iso, 20);
+    if (const char* folder = arkeyanenv::Get("SUPERCHARGERS_WIIU"); folder && *folder)
+        TestDisc("superchargers_wiiu", folder, 20);
+    if (const char* folder = arkeyanenv::Get("SSA_WIIU_TITLE"); folder && *folder)
+        TestDisc("ssa_wiiu", folder, 20);
     if (const char* obb = arkeyanenv::Get("BATTLEGROUNDS_OBB"); obb && *obb)
         TestTheme("battlegrounds", music::ReadAndroidData(obb), 20);
+    if (const char* obb = arkeyanenv::Get("CLOUDPATROL_OBB"); obb && *obb)
+        TestTheme("cloudpatrol", music::ReadAndroidData(obb), 8);
     printf(failures == 0 ? "ArkeyanBuilderMusicTest: all passed\n" : "ArkeyanBuilderMusicTest: %d failed\n", failures);
     return failures == 0 ? 0 : 1;
 }

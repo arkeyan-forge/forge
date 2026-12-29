@@ -351,6 +351,13 @@ namespace
         CHECK(RoundTile(figure).rgba == figure.rgba);
         const Image empty{ Size, Size, std::vector<uint32_t>(size_t(Size) * Size, 0) };
         CHECK(RoundTile(empty).rgba == empty.rgba);
+
+        // A base's ring goes over a picture filling its edge, behind a cut-out figure or a disc inside it.
+        const Image square = shape([](float, float) { return true; });
+        const Image full =
+            shape([&](float x, float y) { return (x - 64) * (x - 64) + (y - 64) * (y - 64) < 64.0f * 64.0f; });
+        CHECK(FillsEdge(square) && FillsEdge(full) && FillsEdge(RoundTile(square)));
+        CHECK(!FillsEdge(figure) && !FillsEdge(disc) && !FillsEdge(round) && !FillsEdge(empty));
     }
 }
 

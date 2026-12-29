@@ -137,6 +137,24 @@ namespace
         again.Start("new:100:1206,new:1");
         FigureData kept{};
         EXPECT(LoadFigure(first, kept) && kept == figure && kept != blank);
+        // A virtual toy of 2016 without its sector-0 keys (an older build's): the game sees it mended, the file is left as it
+        // is until the game writes it.
+        const std::string crystal = datadir::Text(collection / "crystal.sky");
+        const FigureData old = CreateBlankFigure(680);
+        EXPECT(WriteNewFigure(crystal, old));
+        const auto trailer = [&](int slot) {
+            const uint8_t query[] = { 'Q', uint8_t(0x10 + slot), 3 };
+            EXPECT(again.Backend().Write(query, sizeof(query)));
+            uint8_t report[PortalReportSize] = {};
+            for (int poll = 0; poll < 100 && report[0] != 'Q'; ++poll)
+                again.Backend().Read(report, sizeof(report));
+            return report[0] == 'Q' ? report[3 + 15] : 0;
+        };
+        const int placed = again.Place(crystal);
+        EXPECT(placed >= 0 && trailer(placed) == 0x51);
+        EXPECT(LoadFigure(crystal, kept) && kept == old);
+        EXPECT(again.Replace({ { placed, "" } }) && again.Replace({ { placed, crystal } }) && trailer(placed) == 0x51);
+        again.Remove(placed);
         for (const char* bad :
             { "new:", "new:-1", "new:65536", "new:1:", "new:1:10000", "new:1:GG", "new:1:1:2", "new:2x" })
             EXPECT(again.Place(bad) == -1);

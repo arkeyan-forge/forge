@@ -6,6 +6,8 @@
 #include <FidelityFX/host/ffx_frameinterpolation.h>
 #include <FidelityFX/host/ffx_opticalflow.h>
 #include <frameinterpolation/ffx_frameinterpolation_private.h>
+#include <FidelityFX/host/ffx_fsr1.h>
+#include <fsr1/ffx_fsr1_private.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -111,6 +113,10 @@ namespace
         OF_SHADER(COMPUTE_OPTICAL_FLOW_ADVANCED_V5, compute_optical_flow_advanced_v5),
         OF_SHADER(FILTER_OPTICAL_FLOW_V5, filter_optical_flow_v5),
         OF_SHADER(SCALE_OPTICAL_FLOW_ADVANCED_V5, scale_optical_flow_advanced_v5),
+        // FSR 1 (fsr.cmake): EASU alone, EASU into RCAS's input, RCAS.
+        FFX_SHADER(FFX_EFFECT_FSR1, FFX_FSR1_PASS_EASU, fsr1_easu, false),
+        FFX_SHADER(FFX_EFFECT_FSR1, FFX_FSR1_PASS_EASU_RCAS, fsr1_easu_rcas, false),
+        FFX_SHADER(FFX_EFFECT_FSR1, FFX_FSR1_PASS_RCAS, fsr1_rcas, false),
     };
 
     // The permutation the shaders are built in (fsr.cmake); the sharpening bit picks the pass's own shader.
@@ -541,12 +547,13 @@ namespace
     {
         Backend& b = g_backend;
         // The permutations built (fsr.cmake, framegen.cmake): the upscaler's, frame interpolation with motion at the
-        // render size, optical flow's plain one.
+        // render size, optical flow's plain one, FSR 1's (the pass picks its shader).
         const bool built = (effect == FFX_EFFECT_FSR3UPSCALER && (permutation & ~PermutationAllowed) == 0 &&
                                (permutation & FSR3UPSCALER_SHADER_PERMUTATION_LOW_RES_MOTION_VECTORS)) ||
                            (effect == FFX_EFFECT_FRAMEINTERPOLATION &&
                                permutation == FRAMEINTERPOLATION_SHADER_PERMUTATION_LOW_RES_MOTION_VECTORS) ||
-                           (effect == FFX_EFFECT_OPTICALFLOW && permutation == 0);
+                           (effect == FFX_EFFECT_OPTICALFLOW && permutation == 0) ||
+                           (effect == FFX_EFFECT_FSR1 && (permutation & ~FSR1_SHADER_PERMUTATION_APPLY_RCAS) == 0);
         if (!built)
         {
             Fail("FFX asked for a shader permutation that is not built");

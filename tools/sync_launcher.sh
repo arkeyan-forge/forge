@@ -18,7 +18,7 @@ done
 for f in json catalogue collection icons datadir save_backup game_data file_list portable_pack upgrades search progress achievements; do
     pairs+=("runtime/host/collection/$f.h:src/shared/collection/$f.h" "runtime/host/collection/$f.cpp:src/shared/collection/$f.cpp")
 done
-for f in xenos_texture etc1 alchemy_archive lux_images game_art game_text disc_languages pkz stfs; do
+for f in xenos_texture etc1 alchemy_archive lux_images game_art game_text disc_languages pkz stfs unity_assets; do
     pairs+=("runtime/host/art/$f.h:src/shared/art/$f.h" "runtime/host/art/$f.cpp:src/shared/art/$f.cpp")
 done
 pairs+=("runtime/host/art/ctr_disc.h:src/shared/art/ctr_disc.h")

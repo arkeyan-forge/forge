@@ -58,6 +58,8 @@ set(ARKEYAN_RUNTIME_SOURCES
     disc/rvz.cpp
     disc/sha1.cpp
     disc/wii_disc.cpp
+    disc/wiiu_title.cpp
+    disc/wua.cpp
     kernel/audio.cpp
     host/audio.cpp
     host/display.cpp
@@ -85,6 +87,7 @@ set(ARKEYAN_RUNTIME_SOURCES
     host/gamemenu.cpp
     host/gamemenu_debug.cpp
     host/machine_state.cpp
+    host/perf_log.cpp
     host/report.cpp
     host/portal.cpp
     host/portal_adpcm.cpp
@@ -510,6 +513,10 @@ target_include_directories(ArkeyanHeapViewTest PRIVATE .)
 add_executable(ArkeyanVulkanSupportTest gpu/vulkan_support_test.cpp)
 target_include_directories(ArkeyanVulkanSupportTest PRIVATE .)
 
+# BC textures decoded for a GPU that has none (gpu/block_textures.h; no GPU, no game data): ./ArkeyanBlockTexturesTest
+add_executable(ArkeyanBlockTexturesTest gpu/block_textures_test.cpp host/art/xenos_texture.cpp)
+target_include_directories(ArkeyanBlockTexturesTest PRIVATE . ${CMAKE_SOURCE_DIR}/thirdparty/plume)
+
 # Vulkan: a draw's constants in one upload buffer, inside its descriptor's range: ./ArkeyanConstantOffsetsTest
 add_executable(ArkeyanConstantOffsetsTest gpu/constant_offsets_test.cpp)
 target_include_directories(ArkeyanConstantOffsetsTest PRIVATE .)
@@ -669,6 +676,11 @@ target_link_libraries(ArkeyanFrameDrawnTest PRIVATE ArkeyanNetplay)
 add_executable(ArkeyanCompleteSaveTest ${CMAKE_SOURCE_DIR}/engines/lux/tests/complete_save_test.cpp)
 target_include_directories(ArkeyanCompleteSaveTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/lux .)
 
+# The 100% save in the Alchemy games: the story zones, bonus missions and collectibles it completes, found by their
+# reflection names (engines/alchemy/complete_save.h; no game data): ./ArkeyanAlchemyCompleteSaveTest
+add_executable(ArkeyanAlchemyCompleteSaveTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/complete_save_test.cpp ${CMAKE_SOURCE_DIR}/engines/alchemy/complete_save.cpp ${CMAKE_SOURCE_DIR}/engines/alchemy/class_meta.cpp)
+target_include_directories(ArkeyanAlchemyCompleteSaveTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
+
 # The Alchemy games' spoken-line skip: which presses skip a line, the game's own skip, the fast run's end
 # (engines/alchemy/dialogue_skip.h; no game data): ./ArkeyanAlchemyDialogueSkipTest
 add_executable(ArkeyanAlchemyDialogueSkipTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/dialogue_skip_test.cpp)
@@ -710,7 +722,7 @@ target_include_directories(ArkeyanZoneNameTest PRIVATE ${CMAKE_SOURCE_DIR}/engin
 add_executable(ArkeyanNightmareGateTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/nightmare_gate_test.cpp)
 target_include_directories(ArkeyanNightmareGateTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
 
-# Which stat changes "Infinite gold" zeroes (engines/alchemy/cheat_rules.h; no game data): ./ArkeyanCheatRulesTest
+# Which stat changes "Infinite gold" zeroes or fills (engines/alchemy/cheat_rules.h; no game data): ./ArkeyanCheatRulesTest
 add_executable(ArkeyanCheatRulesTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/cheat_rules_test.cpp)
 target_include_directories(ArkeyanCheatRulesTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
 
@@ -721,7 +733,8 @@ target_include_directories(ArkeyanLiveBlocksTest PRIVATE ${CMAKE_SOURCE_DIR}/eng
 
 # The models that show a button over a glyph texture (host/glyphs.h, Model: the letters skipped, the texture matrix): ./ArkeyanGlyphModelsTest
 add_executable(ArkeyanGlyphModelsTest host/glyph_models_test.cpp host/glyph_models.cpp host/glyph_assets.cpp
-    host/art/alchemy_archive.cpp host/art/etc1.cpp host/art/lux_images.cpp host/art/xenos_texture.cpp)
+    host/art/alchemy_archive.cpp host/art/cafe_texture.cpp host/art/etc1.cpp host/art/lux_images.cpp
+    host/art/xenos_texture.cpp wiiu/surface/layout.cpp wiiu/surface/tiling.cpp)
 target_include_directories(ArkeyanGlyphModelsTest PRIVATE .)
 target_include_directories(ArkeyanGlyphModelsTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
 target_include_directories(ArkeyanGlyphModelsTest SYSTEM PRIVATE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/thirdparty/xxHash)
@@ -933,8 +946,9 @@ add_executable(ArkeyanSsaPlayerRingTest ${CMAKE_SOURCE_DIR}/games/ssa/player_rin
 # When a trapped hero is put back in Spyro's Adventure (games/ssa/trapped_hero.h; no game data): ./ArkeyanSsaTrappedHeroTest
 add_executable(ArkeyanSsaTrappedHeroTest ${CMAKE_SOURCE_DIR}/games/ssa/trapped_hero_test.cpp)
 arkeyan_add_tests(ArkeyanSsaTrappedHeroTest)
-# The co-op pull of Players 3 and 4 in Spyro's Adventure (games/ssa/coop_pull.h; no game data): ./ArkeyanSsaCoopPullTest
-add_executable(ArkeyanSsaCoopPullTest ${CMAKE_SOURCE_DIR}/games/ssa/coop_pull_test.cpp)
+# The tether of Players 3 and 4 in Spyro's Adventure (games/ssa/tether.h; no game data): ./ArkeyanSsaTetherTest
+add_executable(ArkeyanSsaTetherTest ${CMAKE_SOURCE_DIR}/games/ssa/tether_test.cpp)
+arkeyan_add_tests(ArkeyanSsaTetherTest)
 # Dragon's Peak's area total in Spyro's Adventure (games/ssa/area_total.h; no game data): ./ArkeyanSsaAreaTotalTest
 add_executable(ArkeyanSsaAreaTotalTest ${CMAKE_SOURCE_DIR}/games/ssa/area_total_test.cpp)
 arkeyan_add_tests(ArkeyanSsaAreaTotalTest)
@@ -956,6 +970,11 @@ target_include_directories(ArkeyanGuiMenuTest PRIVATE ${CMAKE_SOURCE_DIR}/engine
 # Levelling a Skylander in flight in Giants (games/giants/flight_level.h; no game data): ./ArkeyanGiantsFlightLevelTest
 add_executable(ArkeyanGiantsFlightLevelTest ${CMAKE_SOURCE_DIR}/games/giants/flight_level_test.cpp)
 arkeyan_add_tests(ArkeyanGiantsFlightLevelTest)
+
+# Giants' 100% save: the slot's chapter flags and which save opens are a slot's (games/giants/complete_save.h; no game
+# data): ./ArkeyanGiantsCompleteSaveTest
+add_executable(ArkeyanGiantsCompleteSaveTest ${CMAKE_SOURCE_DIR}/games/giants/complete_save_test.cpp)
+arkeyan_add_tests(ArkeyanGiantsCompleteSaveTest)
 
 # Protocol test of the emulated Skylanders portal (no game data needed): ./ArkeyanPortalTest
 add_executable(ArkeyanPortalTest host/portal_emulated.cpp host/portal_mixed.cpp host/portal_identity.cpp host/portal_prompt.cpp ${CMAKE_SOURCE_DIR}/games/ssa/ssa_portal_prompt.cpp ${CMAKE_SOURCE_DIR}/games/giants/giants_portal_prompt.cpp ${CMAKE_SOURCE_DIR}/games/swapforce/swapforce_portal_prompt.cpp ${CMAKE_SOURCE_DIR}/games/superchargers/superchargers_portal_prompt.cpp host/portal_test.cpp host/figures/figure_data.cpp)
@@ -1004,7 +1023,7 @@ target_include_directories(ArkeyanAudioDeviceTest PRIVATE .)
 add_executable(ArkeyanSpeakersTest host/speakers_test.cpp)
 target_include_directories(ArkeyanSpeakersTest PRIVATE .)
 
-# The online audio reserve: silence first on an empty device queue, a frame dropped past the cap, the playback speed (no audio device): ./ArkeyanAudioReserveTest
+# The online audio reserve: silence first on an empty device queue, a frame dropped past the cap, the playback speed; the [perf] render times (no audio device): ./ArkeyanAudioReserveTest
 add_executable(ArkeyanAudioReserveTest host/audio_reserve_test.cpp)
 target_include_directories(ArkeyanAudioReserveTest PRIVATE .)
 
@@ -1042,7 +1061,7 @@ arkeyan_add_tests(ArkeyanOnlineToysTest)
 # The portals of a host without online play (host/local_portal.h): every real one, and the emulated one.
 add_library(ArkeyanLocalPortal STATIC host/portal_session.cpp host/portal_emulated.cpp host/portal_identity.cpp
     host/portal_traffic.cpp host/portal_hid.cpp host/portal_adpcm.cpp host/portal_async.cpp host/portal_usb.cpp
-    host/windows_devices.cpp host/figures/figure_data.cpp)
+    host/windows_devices.cpp host/figures/figure_data.cpp host/portal_toys.cpp)
 target_include_directories(ArkeyanLocalPortal PRIVATE .)
 target_link_libraries(ArkeyanLocalPortal PUBLIC ArkeyanHostFiles PRIVATE SDL3::SDL3-static)
 if(APPLE)
@@ -1085,6 +1104,12 @@ endif()
 add_executable(ArkeyanFigureTest host/figures/figure_test.cpp host/portal_emulated.cpp host/portal_identity.cpp d3d/xenos.cpp)
 target_include_directories(ArkeyanFigureTest PRIVATE .)
 target_link_libraries(ArkeyanFigureTest PRIVATE ArkeyanHostFiles plume ArkeyanXenonUtils fmt::fmt SDL3::SDL3-static)
+
+# A Unity game's data (Cloud Patrol's pictures and theme) on synthetic files; with CLOUDPATROL_OBB, the game's own:
+# ./ArkeyanUnityAssetsTest
+add_executable(ArkeyanUnityAssetsTest host/art/unity_assets_test.cpp)
+target_include_directories(ArkeyanUnityAssetsTest PRIVATE .)
+target_link_libraries(ArkeyanUnityAssetsTest PRIVATE ArkeyanArtReader)
 
 # Disc pictures: the texture, archive and image readers on synthetic data (no game data needed); with SSA_ISO and/or
 # GIANTS_ISO set, each game's pictures read from its disc into a scratch ARKEYAN_DATA: ./ArkeyanArtTest
@@ -1140,6 +1165,12 @@ target_link_libraries(ArkeyanFileListTest PRIVATE ArkeyanArtReader)
 add_executable(ArkeyanVfsTest vfs_test.cpp)
 target_include_directories(ArkeyanVfsTest PRIVATE .)
 target_link_libraries(ArkeyanVfsTest PRIVATE ArkeyanHostFiles)
+# A Wii U game's folders and .wua archives, with and without its update (invented titles, scratch folders only): ./ArkeyanWiiuTitleTest <scratch dir>
+add_executable(ArkeyanWiiuTitleTest disc/wiiu_title_test.cpp)
+target_include_directories(ArkeyanWiiuTitleTest PRIVATE .)
+target_link_libraries(ArkeyanWiiuTitleTest PRIVATE ArkeyanHostFiles libzstd_static)
+arkeyan_quality(ArkeyanWiiuTitleTest)
+add_test(NAME ArkeyanWiiuTitleTest COMMAND ArkeyanWiiuTitleTest ${CMAKE_CURRENT_BINARY_DIR}/wiiu-title-test)
 
 # The Wii disc reader on synthetic RVZ images, damaged and crafted ones too: ./ArkeyanRvzTest [scratch dir]; with
 # --disc <image.rvz>, a real disc's files are listed and its hashes checked.
@@ -1335,7 +1366,7 @@ if(ARKEYAN_UWP)
     # (window and events, audio, launcher, real portals).
     get_target_property(ARKEYAN_SOURCES ArkeyanRuntime SOURCES)
     list(REMOVE_ITEM ARKEYAN_SOURCES main.cpp host/sdl_hints.cpp host/mouse_input.cpp host/audio.cpp host/launcher.cpp host/launcher_config.cpp host/portable.cpp host/xex_title.cpp host/log.cpp host/portal_hid.cpp
-        host/portal_usb.cpp host/windows_devices.cpp host/gamemenu.cpp host/report.cpp)
+        host/portal_usb.cpp host/windows_devices.cpp host/gamemenu.cpp host/perf_log.cpp host/report.cpp)
     set_property(TARGET ArkeyanRuntime PROPERTY SOURCES ${ARKEYAN_SOURCES} host/audio_xaudio2.cpp host/uwp/main.cpp
         host/uwp/portal_backends.cpp host/uwp/settings_uwp.cpp host/uwp/settings_file.cpp host/uwp/uwp_compat.cpp host/uwp/cpu_check.cpp host/uwp/gamemenu_uwp.cpp)
     # The CPU check runs before any other code, so it stays on the baseline whatever ARKEYAN_UWP_MARCH (toolchain file).

@@ -6,6 +6,7 @@
 #include "host/art/alchemy_archive.h"
 #include "host/art/disc_languages.h"
 #include "host/art/game_art.h"
+#include "host/art/game_text.h"
 #include "host/art/ico.h"
 #include "host/art/lux_images.h"
 #include "host/art/pkz.h"
@@ -389,6 +390,42 @@ namespace
         return archive;
     }
 
+    // An entry of two chunks: the second starts at the multiple the archive's header gives (0x10), which is not the same in
+    // every v8 archive: 0x100 for Giants, 0x800 for Spyro's Adventure on the Wii U.
+    void TestChunkAlignment()
+    {
+        // 0x8000 times "A", raw LZMA as LzmaStream.
+        const uint8_t Chunk[] = { 0x00, 0x20, 0xEF, 0xFB, 0xBF, 0xFE, 0xA3, 0xB1, 0x5E, 0xE5, 0xF8, 0x3F, 0xB2, 0xAA,
+            0x26, 0x55, 0xF8, 0x68, 0x70, 0x41, 0x70, 0x15, 0x0F, 0x8D, 0xFD, 0x1E, 0x4C, 0x1B, 0x8A, 0x42, 0xB7, 0x19,
+            0xF4, 0x69, 0x18, 0x71, 0xAE, 0x66, 0x23, 0x8A, 0x8A, 0x4D, 0x2F, 0xA3, 0x0D, 0xD9, 0x7F, 0xA6, 0xE3, 0x8C,
+            0x23, 0x11, 0x53, 0xE0, 0x59, 0x18, 0xC5, 0x75, 0x8A, 0xE2, 0x77, 0xF7, 0x45, 0x1C, 0xB5, 0x03, 0x7F, 0xFF,
+            0xFC, 0x84, 0x10, 0x00 };
+        for (const uint32_t align : { 0x100u, 0x800u })
+        {
+            std::vector<uint8_t> bytes(0x1000 + 2 * align, 0);
+            memcpy(bytes.data(), "IGA\x1a", 4);
+            PutLe32(bytes, 4, 8), PutLe32(bytes, 0x0C, 1), PutLe32(bytes, 0x10, align);
+            PutLe32(bytes, 0x1C, 0x100), PutLe32(bytes, 0x20, 6);
+            PutLe32(bytes, 0x38, 0x1000), PutLe32(bytes, 0x3C, 0x10000), PutLe32(bytes, 0x40, 0x20000000);
+            PutLe32(bytes, 0x100, 4), bytes[0x104] = 'a';
+            for (const size_t at : { size_t(0x1000), size_t(0x1000 + align) })
+            {
+                bytes[at] = uint8_t(sizeof(Chunk));
+                memcpy(&bytes[at + 2], "\x5D\x00\x80\x00\x00", 5);
+                memcpy(&bytes[at + 7], Chunk, sizeof(Chunk));
+            }
+            auto archive = art::alchemy::IgaArchive::Open(
+                [&bytes](uint64_t offset, size_t size, uint8_t* to) {
+                    if (offset + size > bytes.size())
+                        return false;
+                    memcpy(to, bytes.data() + offset, size);
+                    return true;
+                },
+                bytes.size());
+            CHECK(archive && archive->Count() == 1 && archive->Read(0) == std::vector<uint8_t>(0x10000, 'A'));
+        }
+    }
+
     // A real IGA archive given at run time (TRAPTEAM_ARC: any .arc or .bld of Trap Team's disc, IGA v11): it opens as
     // a verified v11, every entry has a name and unpacks to its size, and an IGZ or FSB5 starts what it holds.
     void TestRealIga(const char* path)
@@ -498,15 +535,16 @@ namespace
                 return true;
             },
             {} };
-        const art::Extraction got = art::Extract("ssa3ds", disc, {}, art::Pictures);
+        const art::Extraction got = art::Extract("ssa_3ds", disc, {}, art::Pictures);
         CHECK(got.titleIcon && !got.logo);
-        SDL_Surface* icon = SDL_LoadPNG(art::CachedPath("ssa3ds", art::Role::TitleIcon).c_str());
+        SDL_Surface* icon = SDL_LoadPNG(art::CachedPath("ssa_3ds", art::Role::TitleIcon).c_str());
         CHECK(icon != nullptr && icon->w == 48 && icon->h == 48);
         SDL_DestroySurface(icon);
     }
 
     void TestAlchemy()
     {
+        TestChunkAlignment();
         std::string text = Repeated();
         std::vector<uint8_t> out(text.size());
         CHECK(art::alchemy::LzmaDecodeRaw(LzmaStream, sizeof(LzmaStream), out.data(), out.size()) == out.size());
@@ -614,6 +652,15 @@ namespace
             CHECK(v7->Dependencies() == std::vector<std::string>{ "textures:/JuiceStandard_Test_10.igz" });
         }
         {
+            // Spyro's Adventure on the Wii U: a v7 picture named by a pointer, as v6's (pool 0 + 0x80).
+            std::vector<uint8_t> named = MakeIgz(0x049D7FAA, 7, true);
+            const size_t pool = named.size() - (0x100 + 2 * 32 * 16);
+            PutBe32(named, pool + 0x10 + 0x08, 0x80);
+            memcpy(&named[pool + 0x80], "ui/title.png", 12);
+            auto pointed = art::alchemy::IgzFile::Parse(named);
+            CHECK(pointed && pointed->Pictures().size() == 1 && pointed->Pictures()[0].name == "ui/title.png");
+        }
+        {
             // Battlegrounds' IGZ v7 [V]: little-endian, plain R8G8B8A8, its width in the low half.
             auto phone = art::alchemy::IgzFile::Parse(MakeIgz(0x47257313, 7, false, true));
             CHECK(phone && phone->Pictures().size() == 1);
@@ -640,7 +687,7 @@ namespace
 
         // The games' manifests (games/<id>/art.json, built in): a game whose manifest exists is known.
         CHECK(art::Known("ssa") && art::Known("giants") && art::Known("swapforce") && art::Known("trapteam") &&
-              art::Known("battlegrounds") && art::Known("lostislands"));
+              art::Known("battlegrounds") && art::Known("lostislands") && art::Known("cloudpatrol"));
 
         // A malformed archive: entry sizes and offsets past its end are refused before anything is allocated (they
         // allocated up to 4 GB, then read zeros), and a compressed entry can't claim more than its chunks can hold.
@@ -912,7 +959,7 @@ namespace
         auto load = [game](const char* name) {
             return collection::LoadPng(datadir::Text(art::IconFolder(game) / (std::string(name) + ".png")));
         };
-        if (strcmp(game, "imaginators") == 0)
+        if (strncmp(game, "imaginators", 11) == 0)
             for (const char* name : { "class_ninja", "class_knight", "class_sorcerer", "class_quickshot" })
             {
                 const collection::Image icon = load(name);
@@ -1008,7 +1055,7 @@ namespace
     void TestDisc(const char* game, const char* iso, int minimumPortraits, int icons)
     {
         DiscFileSystem disc;
-        CHECK(disc.Open(iso));
+        CHECK(std::filesystem::is_directory(iso) ? disc.OpenWiiU(iso, "") : disc.Open(iso));
         uint64_t start = SDL_GetTicksNS();
         art::Extraction got = art::Extract(game, art::ReadFrom(disc), { 0x89, 'P', 'N', 'G' });
         double first = (SDL_GetTicksNS() - start) / 1e9;
@@ -1019,6 +1066,13 @@ namespace
             got.logo, got.background, got.titleIcon, got.portraits, datadir::Text(art::PortraitFolder(game)).c_str(),
             first, cached);
         CHECK(got.logo && got.background && got.titleIcon && got.portraits >= minimumPortraits);
+        if (std::string_view(game) == "ssa_wiiu") // its titles, whose English names are the texts' keys
+        {
+            const auto awards = art::ReadAwardNames(game, art::ReadFrom(disc));
+            CHECK(awards.size() == 19 && awards.at(2).at("en") == "Captain" && !awards.at(2).at("ja").empty());
+            CHECK(awards.at(12).at("en") == "Savior of Skyland");
+            CHECK(art::ReadLevelNames(game, art::ReadFrom(disc))["level_001_castle"]["ja"].IsString());
+        }
         CHECK(again.portraits == got.portraits && again.logo && cached < first);
         // Every icon of the manifest, each a small square picture (the cards' corners).
         printf("  %d icons in %s\n", got.icons, datadir::Text(art::IconFolder(game)).c_str());
@@ -1053,9 +1107,11 @@ namespace
         }
         // The upgrades' pictures: every upgrade of Eruptor's has its picture (Swap Force and later: the tree's landscape
         // preview, about 1.4:1; SSA, Giants, Trap Team: the upgrade's pose), which UpgradeIconPath finds; read once.
-        const bool later =
-            strcmp(game, "swapforce") == 0 || strcmp(game, "superchargers") == 0 || strcmp(game, "imaginators") == 0;
+        const bool imaginators = strncmp(game, "imaginators", 11) == 0; // either edition
+        const bool later = strcmp(game, "swapforce") == 0 || strcmp(game, "superchargers") == 0 || imaginators;
         const int minimumIcons = later ? 900 : strcmp(game, "ssa") == 0 ? 350 : 600;
+        const bool ownUpgrades = strcmp(game, "ssa_wiiu") != 0; // its texts, in Japanese alone, are not read
+        if (ownUpgrades)
         {
             int pictured = 0, upgrades = 0;
             for (const collection::Upgrade& upgrade :
@@ -1074,7 +1130,7 @@ namespace
                   again.upgradeIcons == got.upgradeIcons);
             // [Imaginators] A creation crystal's: Quickshot's primary, specialist and Soul Gem, and a fire crystal's
             // elemental attack.
-            if (strcmp(game, "imaginators") == 0)
+            if (imaginators)
             {
                 int crystal = 0;
                 for (int bit : { 0, 3, 4, 5, 6, 9, 11 })
@@ -1101,7 +1157,7 @@ namespace
         size(art::CachedPath(game, art::Role::Logo), w, h);
         printf("  logo %dx%d", w, h);
         // [Imaginators] the title screen's, cut along its letters (games/imaginators/docs/art.md).
-        CHECK(strcmp(game, "imaginators") == 0 ? (w == 458 && h == 243) : (w >= 512 && h >= 200 && w > h));
+        CHECK(imaginators ? (w == 458 && (h == 243 || h == 242)) : (w >= 512 && h >= 200 && w > h));
         // [SwapForce] No picture of the logo on the disc is larger than 872x400: the title screen's lossless 32-bit one
         // (juicestandard_title_00) is the sharpest, the DXT5 copy of it (title_10) the same size.
         CHECK(strcmp(game, "swapforce") != 0 || (w == 872 && h == 400));
@@ -1109,6 +1165,21 @@ namespace
         printf(", background %dx%d\n", w, h);
         // [Imaginators, SuperChargers] the dashboard's 1920x1080 backdrop (nxeart) or a menu picture.
         CHECK(w >= 512 && h >= 512 && (strcmp(game, "imaginators") != 0 || (w == 1920 && h == 1080)));
+        // [Imaginators] the Wii U's has no dashboard: the rays behind a level's card, without their transparent middle.
+        if (strcmp(game, "imaginators_wiiu") == 0)
+        {
+            SDL_Surface* loaded = SDL_LoadPNG(art::CachedPath(game, art::Role::Background).c_str());
+            SDL_Surface* rays = loaded != nullptr ? SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32) : nullptr;
+            CHECK(rays != nullptr && w == 1024 && h == 724);
+            bool opaque = rays != nullptr;
+            for (int y = 0; opaque && y < rays->h; y++)
+                for (int x = 0; opaque && x < rays->w; x++)
+                    opaque =
+                        static_cast<const uint8_t*>(rays->pixels)[size_t(y) * rays->pitch + size_t(x) * 4 + 3] == 255;
+            CHECK(opaque);
+            SDL_DestroySurface(rays);
+            SDL_DestroySurface(loaded);
+        }
         if (strcmp(game, "giants") == 0)
             TestGiantsLogo(art::CachedPath(game, art::Role::Logo));
         // Every toy the game accepts that the catalogue gives a picture has one now.
@@ -1139,7 +1210,7 @@ namespace
         // [Imaginators] Threat Rocket and its Mystery Chest (no badge); its UFO Hat has one (tools/catalogue_tables.py).
         CHECK(drawn == (strcmp(game, "trapteam") == 0           ? 28
                            : strcmp(game, "superchargers") == 0 ? 2
-                           : strcmp(game, "imaginators") == 0   ? 2
+                           : imaginators                        ? 2
                                                                 : 0));
 
         // Every picture of a variant the catalogue maps (portraits, artworks) is on the disc; the best picture of each
@@ -1256,7 +1327,7 @@ namespace
             CHECK(collection::Upgrades(*catalogue.Find(1004), game, "fr").upgrades.size() == 8); // the legs
             return;
         }
-        if (strcmp(game, "imaginators") == 0)
+        if (imaginators)
         {
             // [Imaginators] 565 badges, 172 px: a Sensei's, a variant's, a crystal's (one per element).
             for (uint16_t type : { 601, 627, 682, 3227 })
@@ -1267,11 +1338,12 @@ namespace
             CHECK(collection::GamePortraitPath(game, *catalogue.Find(602), 0x5403)
                     .ends_with("collection_macetriceratops_legendary.png"));
             // The creation parts' names (game_text.cpp), in the disc's French and Dutch: a head, a weapon, a primary power;
-            // English, which this disc does not have, gets its first language.
+            // English, which the Xbox 360's disc does not have, gets its first language.
             CHECK(got.partNames && again.partNames);
             CHECK(collection::PartName(game, 6, "fr") == "Tête d'oiseau" &&
                   collection::PartName(game, 6, "nl") == "Veertastisch" &&
-                  collection::PartName(game, 6, "en") == "Tête d'oiseau");
+                  collection::PartName(game, 6, "en") ==
+                      (strcmp(game, "imaginators") == 0 ? "Tête d'oiseau" : "Cawesome"));
             CHECK(collection::PartName(game, 30100, "fr") == "Arc elfique" &&
                   collection::PartName(game, 22001, "nl") == "Multischot");
             CHECK(collection::PartName(game, 999, "fr").empty()); // no such part
@@ -1299,6 +1371,11 @@ namespace
                   !fiesta.upgrades[0].description.empty() && fiesta.groupNames[0] == "Base" &&
                   fiesta.pathNames[1] == "Superstar !");
             CHECK(collection::Upgrades(*catalogue.Find(3227), game, "fr").vehicle); // a vehicle: its two gauges
+            return;
+        }
+        if (!ownUpgrades)
+        {
+            CHECK(!got.upgrades && got.artworks == 37 && again.artworks == 37);
             return;
         }
         // The upgrades (game_text.cpp): every Skylander's list, read once; Spyro's as both games show it [V] (runs of
@@ -1391,6 +1468,9 @@ void TestDiscLanguages()
     CHECK((art::LanguagesOnDisc("swapforce", east).text == V{ "en", "pl", "ru", "ja" }));
 
     // Giants: not in file names; all twelve whatever the list.
+    const art::DiscLanguages japan = art::LanguagesOnDisc("ssa_wiiu", {});
+    CHECK(japan.text == V{ "ja" } && japan.voice == V{ "ja" });
+
     art::DiscLanguages giants = art::LanguagesOnDisc("giants", {});
     CHECK(giants.text.size() == 12 && giants.text == giants.voice && giants.text[4] == "es-419");
 
@@ -1527,7 +1607,7 @@ void TestCtrPkz(const std::filesystem::path& scratch)
     PutLe32(broken, 0x44, uint32_t(tree.size() + 1)); // the ends no longer reach the unpacked size
     CHECK(!art::PkzPicture(broken, "ICON_GameTitle_DA", picture));
 
-    // Through Racing 3DS's manifest (games/racing3ds/art.json).
+    // Through Racing 3DS's manifest (games/racing_3ds/art.json).
     art::Disc disc{ [&](const std::string& path) -> uint64_t {
                        return path == "Data/FrontScreen.pkz" ? package.size() : 0;
                    },
@@ -1539,11 +1619,11 @@ void TestCtrPkz(const std::filesystem::path& scratch)
         },
         {} };
     art::Image logo;
-    CHECK(art::ReadLogo("racing3ds", disc, logo) && logo.rgba[56] == 0xFFFF0000u);
+    CHECK(art::ReadLogo("racing_3ds", disc, logo) && logo.rgba[56] == 0xFFFF0000u);
     // Its portraits by toy type (the collection's last resort): Whirlwind's as 0.png, nothing for the logo.
-    const std::filesystem::path portraits = scratch / "racing3ds-portraits";
+    const std::filesystem::path portraits = scratch / "racing_3ds-portraits";
     SetVariable("ARKEYAN_PORTRAITS", datadir::Text(portraits));
-    CHECK(art::Extract("racing3ds", disc, {}, art::Portraits).portraits == 1 &&
+    CHECK(art::Extract("racing_3ds", disc, {}, art::Portraits).portraits == 1 &&
           std::filesystem::exists(portraits / "0.png"));
     SDL_unsetenv_unsafe("ARKEYAN_PORTRAITS");
     std::filesystem::remove_all(portraits);
@@ -1742,7 +1822,9 @@ int main(int argc, char** argv)
     for (const DiscCase& one : { DiscCase{ "ssa", "SSA_ISO", 70, 11 }, DiscCase{ "giants", "GIANTS_ISO", 123, 12 },
              DiscCase{ "swapforce", "SWAPFORCE_ISO", 208, 16 }, DiscCase{ "trapteam", "TRAPTEAM_ISO", 347, 0 },
              DiscCase{ "superchargers", "SUPERCHARGERS_ISO", 469, 17 },
-             DiscCase{ "imaginators", "IMAGINATORS_ISO", 565, 22 } })
+             DiscCase{ "imaginators", "IMAGINATORS_ISO", 565, 22 },
+             DiscCase{ "imaginators_wiiu", "IMAGINATORS_WIIU_TITLE", 565, 22 }, // a title's decrypted folder
+             DiscCase{ "ssa_wiiu", "SSA_WIIU_TITLE", 37, 11 } })
         if (const char* found = getenv(one.variable); found != nullptr && *found) // NOLINT(concurrency-mt-unsafe)
         {
             const std::string iso = found; // setenv below may move the environment getenv pointed into

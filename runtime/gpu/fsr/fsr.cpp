@@ -4,6 +4,7 @@
 #include "gpu/fsr/framegen.h"
 #include "gpu/fsr/framegen_rules.h"
 #include "host/env.h"
+#include <FidelityFX/host/ffx_fsr1.h>
 #include <FidelityFX/host/ffx_fsr3upscaler.h>
 #include <SDL3/SDL_timer.h>
 #include <algorithm>
@@ -93,6 +94,16 @@ namespace
         uint64_t trailFrames = 0;
         double trailSum[3] = {}, trailPixels[3] = {};
     } g_state;
+
+    // FSR 1's context; FSR 3's and FSR 1's share the backend, so one is destroyed before the other is made.
+    struct Fsr1State
+    {
+        FfxInterface backend{};
+        FfxFsr1Context context{};
+        bool created = false;
+        uint32_t renderWidth = 0, renderHeight = 0, outputWidth = 0, outputHeight = 0;
+        RenderFormat output = RenderFormat::UNKNOWN;
+    } g_fsr1;
 
     constexpr uint32_t ObjectBufferSize = (gpu::MaxUpscaleObjects + 1) * 16 * sizeof(float);
 
@@ -243,8 +254,19 @@ namespace
         return s.inputsPipeline != nullptr;
     }
 
+    void DestroyFsr1()
+    {
+        if (!g_fsr1.created)
+            return;
+        Submit(); // waits for the GPU: FFX's resources may be in use
+        ffxFsr1ContextDestroy(&g_fsr1.context);
+        gpu::fsr::ReleaseAll();
+        g_fsr1.created = false;
+    }
+
     void Destroy()
     {
+        DestroyFsr1();
         State& s = g_state;
         if (s.created)
         {
@@ -302,8 +324,7 @@ namespace
             .height = renderHeight,
             .format = RenderFormat::R8_UNORM,
             .usage = gpu::TextureUsage::Storage });
-        if (s.motion == nullptr || s.depth == nullptr || s.objectMask == nullptr || s.previousMask == nullptr ||
-            s.reactive == nullptr)
+        if (!Made(s.motion) || !Made(s.depth) || !Made(s.objectMask) || !Made(s.previousMask) || !Made(s.reactive))
             return Fail("no motion, depth, object mask or reactive texture");
         if (hdr)
         {
@@ -311,7 +332,7 @@ namespace
                 .height = renderHeight,
                 .format = RenderFormat::R16G16B16A16_FLOAT,
                 .usage = gpu::TextureUsage::Storage });
-            if (s.cleanColor == nullptr || !CreateSanitizePipeline())
+            if (!Made(s.cleanColor) || !CreateSanitizePipeline())
                 return Fail("no colour copy for the HDR scene");
         }
 
@@ -347,6 +368,37 @@ namespace
         s.outputWidth = outputWidth, s.outputHeight = outputHeight;
         fprintf(stderr, "[fsr] FSR 3.1 upscaler %ux%u -> %ux%u, %s colour (formats %d -> %d)\n", renderWidth,
             renderHeight, outputWidth, outputHeight, hdr ? "HDR" : "SDR", int(colourFormat), int(outputFormat));
+        return true;
+    }
+
+    // FSR 1's context for these sizes; FSR 3's and our inputs' textures go.
+    bool PrepareFsr1(uint32_t renderWidth, uint32_t renderHeight, uint32_t outputWidth, uint32_t outputHeight,
+        RenderFormat colourFormat, RenderFormat outputFormat)
+    {
+        Fsr1State& f = g_fsr1;
+        if (f.created && f.renderWidth == renderWidth && f.renderHeight == renderHeight &&
+            f.outputWidth == outputWidth && f.outputHeight == outputHeight && f.output == outputFormat)
+            return true;
+        Destroy();
+        gpu::fsr::MakeInterface(f.backend);
+        FfxFsr1ContextDescription description{};
+        description.flags = FFX_FSR1_ENABLE_RCAS;
+        description.outputFormat = gpu::fsr::SurfaceFormat(outputFormat);
+        description.maxRenderSize = { renderWidth, renderHeight };
+        description.displaySize = { outputWidth, outputHeight };
+        description.backendInterface = f.backend;
+        const FfxErrorCode error = ffxFsr1ContextCreate(&f.context, &description);
+        if (error != FFX_OK)
+        {
+            gpu::fsr::ReleaseAll();
+            return Fail("the FSR 1 context could not be made", error);
+        }
+        f.created = true;
+        f.renderWidth = renderWidth, f.renderHeight = renderHeight;
+        f.outputWidth = outputWidth, f.outputHeight = outputHeight;
+        f.output = outputFormat;
+        fprintf(stderr, "[fsr] FSR 1 upscaler %ux%u -> %ux%u (formats %d -> %d)\n", renderWidth, renderHeight,
+            outputWidth, outputHeight, int(colourFormat), int(outputFormat));
         return true;
     }
 
@@ -493,9 +545,9 @@ namespace
                 .format = colour.format,
                 .usage = gpu::TextureUsage::Sampled });
             s.previousValid = false;
-            if (s.previousColor == nullptr)
-                return false;
         }
+        if (!Made(s.previousColor))
+            return false;
         LayersConstants constants{};
         constants.inputs = inputs;
         // Without the previous frame's colour (the first frame, a reset) there is nothing to compare with.
@@ -695,6 +747,31 @@ bool gpu::fsr::Upscale(const UpscaleDesc& desc)
     // order it (8x8 tiles of garbage kept by the history, whole frames in false colours; docs/runtime/gpu/upscaling.md).
     Flush();
     MeasureTrail(desc);
+    return true;
+}
+
+bool gpu::fsr::UpscaleFsr1(const UpscaleDesc& desc)
+{
+    if (g_state.failed)
+        return false;
+    const uint32_t renderWidth = desc.color->desc.width, renderHeight = desc.color->desc.height;
+    if (!PrepareFsr1(renderWidth, renderHeight, desc.output->desc.width, desc.output->desc.height,
+            desc.color->desc.format, desc.output->desc.format))
+        return false;
+    Flush(); // FSR 1 in a command list of its own, as FSR 3 (below)
+    RenderCommandList& recording = Record();
+    FfxFsr1DispatchDescription dispatch{};
+    dispatch.commandList = &recording;
+    dispatch.color = External(desc.color, false);
+    dispatch.output = External(desc.output, true);
+    dispatch.renderSize = { renderWidth, renderHeight };
+    dispatch.enableSharpening = desc.sharpness > 0.0f;
+    dispatch.sharpness = std::clamp(desc.sharpness, 0.0f, 1.0f);
+    const FfxErrorCode error = ffxFsr1ContextDispatch(&g_fsr1.context, &dispatch);
+    if (error != FFX_OK)
+        return Fail("an FSR 1 dispatch failed", error);
+    Transition(recording, *desc.output, RenderTextureLayout::SHADER_READ, RenderBarrierStage::GRAPHICS);
+    Flush();
     return true;
 }
 

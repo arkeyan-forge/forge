@@ -8,6 +8,7 @@
 #include "platform/platform.h"
 #include "services.h"
 #include "y2r.h"
+#include <SDL3/SDL_hints.h>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -436,7 +437,7 @@ int main()
     host.gpu = nullptr;
 
     // The sound processor: the state "start" written as a halfword from a 4-byte buffer whose top half is stale.
-    setenv("SDL_AUDIO_DRIVER", "dummy", 1);
+    SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
     const uint32_t dsp = open("dsp::DSP");
     Call(kernel, ctx, 0x17, { 0, uint32_t(ResetType::OneShot) });
     const uint32_t audio = ctx.r[1];

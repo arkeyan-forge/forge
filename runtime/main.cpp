@@ -623,9 +623,9 @@ int main(int argc, char** argv)
             .edgeSmoothing = settings.edgeSmoothing,
             .backend = settings.gpuBackend };
         gpu::SetFirstFrameFallback(SwitchToVulkan);
-        // The game's name and its version (games/<id>/game.txt): "Skylanders: Spyro's Adventure v0.9.1".
+        // The game's name and its version (games/<id>/game.txt): "Skylanders: Spyro's Adventure 360-0.9.1".
         const std::string title =
-            std::string(g_gameInfo.name) + " v" + netplay::VersionLabel(ARKEYAN_GAME_VERSION, netplay::Online());
+            std::string(g_gameInfo.name) + " " + netplay::VersionLabel("360", ARKEYAN_GAME_VERSION, netplay::Online());
         const windowsize::Size size = windowsize::Choose(settings.windowSize, settings.windowLast, {});
         window = CreateDisplayWindow(title.c_str(), size.width, size.height, settings.fullscreen);
 #ifndef __APPLE__ // macOS: the bundle's icon (Arkeyan-Builder's BundleIcon)
@@ -695,12 +695,17 @@ int main(int argc, char** argv)
 
     SetFrameRateLimit(settings.fpsLimit);
     glyphs::Init(settings);
-    texpack::ConfigureForGame(game.id, settings.textureDump, settings.texturePacks, settings.hdTextures,
-        datadir::FromText(portable::OwnPack()));
+    // Decoded, an HD texture would take 16 to 32 times the memory of the disc's.
+    const bool packs = gpu::SamplesBlockTextures();
+    if (!packs)
+        fprintf(
+            stderr, "[texpack] this GPU has no BC textures: the game's own, decoded, without HD textures or packs\n");
+    texpack::ConfigureForGame(game.id, settings.textureDump, packs && settings.texturePacks,
+        packs && settings.hdTextures, datadir::FromText(portable::OwnPack()));
     presence::Begin(progress::Folder(game.id));
     PortalSetKeepRealCopies(settings.keepRealCopies);
     PortalInit();
-    gamemenu::Init(settings, window, netplay::VersionLabel(ARKEYAN_GAME_VERSION, netplay::Online()).c_str());
+    gamemenu::Init(settings, window, netplay::VersionLabel("360", ARKEYAN_GAME_VERSION, netplay::Online()).c_str());
     // fps_auto_fallback never set (0.9.5 and earlier: on for everyone): the GPU's default, written to the game's video
     // section once, so the launcher's page and the F3 menu show what runs.
     if (!settings.fpsAutoFallbackSet && window != nullptr)

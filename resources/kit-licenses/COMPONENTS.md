@@ -10,7 +10,7 @@ version and source of each component: the release's `sbom.spdx.json`.
 | ArkeyanRuntime (runtime, Arkeyan-Builder, launcher UI) | MIT | lib, tool | `ArkeyanRuntime-MIT.txt` |
 | SDL 3 (with bundled HIDAPI BSD option, SunPro libm, yuv_rgb) | zlib; HIDAPI BSD-3-Clause; libm SunPro permissive; yuv_rgb BSD-3-Clause | lib | `SDL-zlib.txt` |
 | plume | MIT | lib | `plume-MIT.txt` |
-| AMD FidelityFX SDK (FSR 3.1: host code and shaders) | MIT | lib | `FidelityFX-SDK-MIT.txt` |
+| AMD FidelityFX SDK (FSR 3.1 and FSR 1: host code and shaders) | MIT | lib | `FidelityFX-SDK-MIT.txt` |
 | metal-cpp (plume contrib) | Apache-2.0 | lib (macOS) | `metal-cpp-Apache-2.0.txt` |
 | D3D12MemoryAllocator, VulkanMemoryAllocator, volk | MIT | lib | `D3D12MemoryAllocator-MIT.txt`, `VulkanMemoryAllocator-MIT.txt`, `volk-MIT.txt` |
 | Vulkan-Headers | Apache-2.0 / MIT | lib | `Vulkan-Headers-Apache-2.0.txt` |

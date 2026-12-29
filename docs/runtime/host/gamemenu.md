@@ -53,6 +53,7 @@ desync still ends the game. See [netplay.md](netplay.md#step-3-session-setup-gam
 In solo play **Play online** asks **Close the game and open Online in the launcher?** Confirmation writes
 `<save dir>/open-online.txt`, containing the game id and one newline, and takes the normal quit-to-launcher path.
 A failed marker write keeps the game open and reports the failure.
+A game without online sessions (`Adapter::playOnline` false) has no such row.
 
 Shared session settings (frame rate, game language, voices and Nightmare from start) are greyed out with
 **Set by the host** on the Settings and Extras pages, for both players. The existing locks on startup logos and frame-rate fallback
@@ -91,7 +92,7 @@ flips or moves on. "Saved as you change them": every change writes at once, as b
 | Video | Frame rate (30, 60; 0.9.4: no limit above 60, an older one shows as 60, `gamemenu::NormalFrameRate`) | at once (`SetFrameRateLimit`) | `[<game>.video] fps_limit` |
 | Video | Drop to 30 FPS when needed (only at 60) | at once (`SetFpsAutoFallback`) | `[<game>.video] fps_auto_fallback` |
 | Video | Resolution scale *, Texture filtering * | at the next start | `resolution_scale`, `anisotropy` of `[<game>.video]` |
-| Video | Upscaling (Off, FSR 3), FSR quality (Quality, Balanced, Performance, Ultra performance; shown while on) | **at once** (`upscale::Request`: the scales change at the next swap, the render targets are made again); Upscaling at the next start in a game whose scene was full size at the start ([upscaling.md](../gpu/upscaling.md)); with FSR on, Resolution scale reads the sizes it renders and upscales to, "1707x1024, FSR 3 to 2560x1440" | `upscaler`, `fsr_quality` of `[<game>.video]` |
+| Video | Upscaling (Off, FSR 1, FSR 3), FSR quality (Native AA, Quality, Balanced, Performance, Ultra performance; shown while on, Native AA not under FSR 1) | **at once** (`upscale::Request`: the scales change at the next swap, the render targets are made again); Upscaling at the next start in a game whose scene was full size at the start ([upscaling.md](../gpu/upscaling.md)); with FSR on, Resolution scale reads the sizes it renders and upscales to, "1707x1024, FSR 3 to 2560x1440" | `upscaler`, `fsr_quality` of `[<game>.video]` |
 | Video | Edge smoothing (Game, Gentle, None; only a game with a known FXAA pass) | **at once**; until one is chosen it shows what auto uses: Gentle in a level from scale 2, Game at scale 1 and on the title and menus | `edge_smoothing` of `[<game>.video]` |
 | Video | Graphics API * (Direct3D 12, Vulkan; desktop Windows only), with `(now <the one running>)` when it differs from the choice (a change, or the fallback) | at the next start | `gpu_backend` of `[<game>.video]` |
 | Video | VSync * | at the next start | `vsync` of `[<game>.video]` |
@@ -131,7 +132,9 @@ in the grid (it scrolls by rows, `look::GridFirstRow`), the pointer moving onto 
 - **Master volume only.** The runtime mixes the game's audio into one stream before the host (`kernel/audio.cpp` →
   `HostAudioSubmit`); music and effects cannot be told apart, so there is no separate slider.
 - English and French by the game's text language (`toybox::L`).
-- The game's version (`games/<id>/game.txt`, given to `gamemenu::Init`) is under the game's name at the panel's top, "Arkeyan · 0.9.5".
+- The game's version (`games/<id>/game.txt`) is under the game's name at the panel's top with its console in front, "Arkeyan ·
+  360-0.9.5" (360, Wii, WiiU or Android; `-o` in a session: [netplay.md](netplay.md)). For the eye only: what is compared or
+  sent stays the plain version.
 - Every change is a log line (`[gamemenu] volume = 80`), so a report says what the player did. The settings file is read and
   written whole (`LoadLauncherConfig` / `SaveLauncherConfig`): every key is kept, comments are not (the file already is the
   launcher's, which does the same).
@@ -226,7 +229,7 @@ the Games folder, often on another drive named after the player; never a bare dr
 case-insensitive; everything else is untouched. `tools/regress/f3menu.sh` fails if the report holds the real home path, the account
 name or the host name.
 
-Arkeyan Launcher writes the same file from Settings > Support > Report a problem (**Save to Desktop**) and from the "The game stopped
+Arkeyan Launcher writes the same file from Settings > Help > Report a problem (**Save the report**) and from the "The game stopped
 unexpectedly" dialog (**Report**: the file is written, shown in the file manager, and the GitHub issue page opens to attach it).
 It has the same sections (header with CPU, **last crash**, files) and the same `~`.
 
@@ -321,7 +324,8 @@ allocation-free logic: levels, pacing, hitch causes, the limit, the CSV line, th
 power, the runtime's own counts). The F3 row **Debug screen** / **Écran de débogage** chooses Off, Compact or Full, saved as
 `[<game>.video] debug_screen` 0, 1 or 2; **Shift+F3** cycles it in play. It is drawn on the Toy Box's overlay (the same
 software rasterizer and texture on Metal, Vulkan and D3D12), beneath the F3 menu and the wheel, hidden on the Toy Box's
-full pages, and refreshed twice a second.
+full pages, and refreshed twice a second. The Wii U host has the same screen (`runtime/wiiu/input/gamemenu.cpp` gives it the
+scene's size and the counts of its own modules); what that host does not count reads n/a or 0 (host calls, the heap, resolves).
 
 **The look** (approved by the owner, 2026-11-06, after Minecraft's F3 screen and Arkeyan Launcher's style): one line per stat on
 its own translucent strip (`15171C`), the key in grey Outfit, the value in white monospace (ImGui's own ProggyClean), grouped

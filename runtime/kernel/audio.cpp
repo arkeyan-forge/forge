@@ -7,6 +7,7 @@
 #include "netplay/events.h"
 #include "netplay/scheduler.h"
 #include "host/speakers.h"
+#include "host/env.h"
 #include "gpu/frame_stats.h"
 #include "platform/platform.h"
 #include "memory.h"
@@ -17,6 +18,7 @@
 #include "byteswap.h"
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <mutex>
 #include <thread>
 #include <utility>
@@ -73,6 +75,12 @@ namespace
     void DriverThread(PPCContext& ctx)
     {
         gpu::framestats::RegisterThread(gpu::framestats::Thread::Audio, PlatformThreadCpuClock());
+        // A frame later than the queue is a gap in the sound: wake on time even on a busy machine.
+        PlatformSetThreadTimingCritical(uint32_t(FramePeriod.count() / 1000));
+        static const bool perfLog =
+            arkeyanenv::Get("ARKEYAN_PERF_LOG") == nullptr || atoi(arkeyanenv::Get("ARKEYAN_PERF_LOG")) != 0;
+        AudioRenderTimes times{ uint64_t((FramePeriod * TargetQueuedFrames).count()) };
+        uint32_t underrunsLogged = 0;
         auto next = std::chrono::steady_clock::now();
         const bool frameDelivery = netplay::FrameDelivery();
         const bool cooperative = netplay::Cooperative();
@@ -106,6 +114,7 @@ namespace
                     ungranted = 0;
                 }
             }
+            const auto renderStart = std::chrono::steady_clock::now();
             for (uint32_t index = 0; deliver && index < MaxClients; index++)
             {
                 Client& client = g_clients[index];
@@ -145,6 +154,18 @@ namespace
             }
             HostAudioSubmit(g_mix);
 
+            auto now = std::chrono::steady_clock::now();
+            if (perfLog && deliver &&
+                times.Add(uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(now - renderStart).count())))
+            {
+                const uint32_t underruns = g_underruns.load(std::memory_order_relaxed);
+                fprintf(stderr, "[perf] audio: longest frame %.1f ms, %u over the %.0f ms queue, %u underruns\n",
+                    double(times.longestNs) / 1e6, times.late, double(times.queueNs) / 1e6,
+                    underruns - underrunsLogged);
+                underrunsLogged = underruns;
+                times.Clear();
+            }
+
             // One frame per period, never a burst, like the hardware: a title may read XAudio2's SamplesPlayed as the
             // play cursor of a looping buffer (Giants mixes into a 1024-sample loop and reads SamplesPlayed mod 1024),
             // so the cursor must move one frame at a time. Devices take their data in larger chunks; refilling the
@@ -160,7 +181,7 @@ namespace
                 period += FramePeriod * (int32_t(queued) - int32_t(TargetQueuedFrames)) / 64;
             }
             next += period;
-            auto now = std::chrono::steady_clock::now();
+            now = std::chrono::steady_clock::now();
             if (now - next > FramePeriod * TargetQueuedFrames)
                 next = now; // after a stall, resume at once instead of catching up in a burst
             std::this_thread::sleep_until(next);

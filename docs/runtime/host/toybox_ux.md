@@ -99,21 +99,26 @@ on the rail ([gamemenu.md](gamemenu.md)); LB / RB stay the seats here.
   level for this game and its bar, gold and play time, last played, where it sits; actions below. The Toy Box's has the
   launcher's shape (issue #497, `toybox::sheet`, `ArkeyanToyboxSheetTest`): **Put on the portal** (its places, the one
   the figure sits on checked as "on it now", the others "replaces <figure>", then **Take it off**), **Edit**,
-  **Favourite**, the wheel (**Add to the wheel…** picks the place, **On the wheel** takes it off), **More** (Duplicate,
+  **Favourite**, the wheel (**Add to the wheel…** picks the place, **On the wheel** takes it off), **More** (Move, Duplicate,
   Back up now, Restore, Reset, Delete), **Details** (which also lists the games whose wheel has it). The name sits between
   the cards' icons, the element's left (split for a swapper whose halves differ) and the type's right
   (`NameRow`, `name_row.h`); under it Arkeyan Launcher's badges as chips: the version, the element(s) ("Fire / Water"),
   the type or a swapper's movement (`Badges`). Edit's left panel shows the same.
 - **One card** (2026-11-20; launcher issue 189): the picture in the middle, the name below it, the level line below the
   name, after the figure's type as text (`Giant · Level 15`; `Trap Master`, `SuperCharger`, `Sensei`, `Mini`,
-  `Swapper`); on the name's line (launcher issue 577), left of the name the element's icon from a disc (a disc in its
+  `Swapper`), under it the figure's gold (`1,200 gold`, `1 200 or` in French, launcher issue 875, `collection::GoldText`, every gold amount through `collection::Thousands`: a readable Skylander's,
+  mini's or made crystal's, any game; a swapper's is its top's; the shelf's rows are 166 high for it); on the name's line (launcher issue 577), left of the name the element's icon from a disc (a disc in its
   colour until one is read; a swapper whose halves differ cuts it from top right to bottom left, the top's element
   above, the bottom's below, `split_icon.h`) and right of it the icon of the type that differs between figures of one
   category: a swapper's bottom movement, a Sensei's or a made crystal's battle class, a vehicle's or a SuperCharger's
   ride (Wheels, Waves, Wings), a Trap Master's T, a Giant's or a Mini's mark. The group is centred and the name cut
   with "..." to the room the icons leave; with no type icon the element's icon and the name are centred together
   (`toybox::name_row`, `ArkeyanToyboxNameRowTest`). Top right the
-  badges: the seat tag or padlock, then the favourite star. No variant badge: the variant is in the name. The Add
+  badges: the seat tag or padlock, then the favourite star. No variant badge: the variant is in the name. Round the
+  round portrait (cards, seats, the wheel; `CardPortrait`) a ring, under a cut-out figure so what reaches the edge (Spyro's horns) stays over it, over a picture that fills the edge (`collection::FillsEdge`; Trap Team's and Swap Force's square portraits are cut round first, `collection::RoundTile`), in the colour of the game the toy came
+  with (launcher issue 878, `Catalogue::BaseColor` from `Catalogue::Origin`): Spyro's Adventure green, Giants orange, Swap
+  Force blue, Trap Team red, SuperChargers engine grey, Imaginators gold; on every toy (items, traps, vehicles, crystals,
+  adventure pieces too), a swapper's top's; none on a swapper's two-half picture. The Add
   screen keeps its small cards, the same corners in a row: the two icons in a column on the left, then the picture,
   the name and the type then "owned" (`Trap Master · owned ×2`, `Swapper · not owned`), the versions' count on the
   right. The icons: [game_art.md](game_art.md) (`icons`).
@@ -188,6 +193,7 @@ on the rail ([gamemenu.md](gamemenu.md)); LB / RB stay the seats here.
 | Name | none: A to Z, accents ignored |
 | Level | none: highest first, toys with no level last, ties by name |
 | Favorites | none: favourites first, then the Recent order |
+| Custom ("Perso") | none: the player's own order, one order for both apps; the cards without a place (new figures, imports) last, in the Recent order. A card dragged onto another goes just before it (onto the shelf's empty end: last); the sheet's **More > Move** picks it up for the pad and keyboard: the arrows carry it, A puts it before the card there, B cancels. Move from another sort switches to Custom first |
 
 An empty section is not shown. A swapper is one card in every sort, placed as its top. In the Toy Box the `+ Add a
 figure` card follows the last known figure.
@@ -405,7 +411,7 @@ figure while player 2 plays, then place another). A swap is lift + place in the 
 
 ### Copies of real toys
 
-With `[portal] keep_real_copies` (Arkeyan Launcher, Settings > Controls > Portal of Power) every real toy has one copy
+With `[portal] keep_real_copies` (Arkeyan Launcher, Settings > Portal) every real toy has one copy
 in My Skylanders ([portal.md](portal.md#copies-of-real-toys-portal-keep_real_copies)); the Toy Box
 (`Model::keepRealCopies`, `host/toybox/real_copy.h`):
 - **The card** carries a "Toy" tag beside the star; its sheet says it is a real toy's copy and that changes made here go
@@ -736,8 +742,11 @@ health: pick another one." / "Eruptor n'a plus de vie : choisis-en un autre." (5
   "Player N: Please put a Skylander on the Portal of Power" and Giants' portal script (`Portal Control`, every state and
   `NNN_PortalError_` key listed from memory on 2026-10-28) has no death state either, so they use the second rule [?]: the
   prompt a death shows was **not reached in play** (no way found to defeat a hero in these runs: the idle hero of Giants'
-  `level_203_the_machine` and Chomp-Down, Swap Force's survival arenas fault in this build before any wave).
-- **What clears them** (`game::LevelStarted`, `runtime/game.cpp`): a level started. Spyro's Adventure: the title opens
+  `level_203_the_machine` and Chomp-Down, Swap Force's survival arenas fault in this build before any wave). Spyro's
+  Adventure's was reached on 2026-12-26 with the game's damage function (cheats.md, Revive): the second rule marked the
+  figure.
+- **What clears them** (`game::LevelStarted`, `runtime/game.cpp`): a level started, or a Skylander revived by the
+  Revive on the portal cheat (`ToyboxRevived`; [cheats.md](cheats.md)). Spyro's Adventure: the title opens
   `\levels\<name>\mission.str` (the front end's too) [V] (`[level] frontend starts`); Giants: `\level\<name>.arc`; Swap
   Force: the zone lookup (`engines/alchemy/zone.cpp`, once for each change of zone name, [?] a lookup of a neighbouring zone
   would clear early). Once per change of name, logged `[level] <name> starts`.

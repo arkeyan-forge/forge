@@ -17,10 +17,11 @@ namespace netplay
         static const bool enabled = arkeyanenv::Get("ARKEYAN_NETPLAY_HOST") || arkeyanenv::Get("ARKEYAN_NETPLAY_JOIN");
         return enabled && !SessionContinues();
     }
-    // The version the player sees (window title, F3 menu): "-o" after it in an online session.
-    inline std::string VersionLabel(std::string_view version, bool online)
+    // The version the player sees (window title, F3 menu): its console (360, Wii, WiiU, Android) before it, "-o" after
+    // it in an online session. Never compared nor sent.
+    inline std::string VersionLabel(std::string_view console, std::string_view version, bool online)
     {
-        return std::string(version) + (online ? "-o" : "");
+        return std::string(console) + "-" + std::string(version) + (online ? "-o" : "");
     }
     inline bool Hosting()
     {

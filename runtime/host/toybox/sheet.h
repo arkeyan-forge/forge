@@ -19,6 +19,7 @@ namespace toybox::sheet
         Details,
         // More
         Rename, // a creation crystal's name in the lists (its Edit is the creation)
+        Move, // its place on the shelf (the Custom sort): picked up, carried with the arrows
         Duplicate,
         BackUp,
         Restore,
@@ -58,7 +59,7 @@ namespace toybox::sheet
         std::vector<Action> actions;
         if (facts.creation)
             actions.push_back(Action::Rename);
-        actions.insert(actions.end(), { Action::Duplicate, Action::BackUp, Action::Restore });
+        actions.insert(actions.end(), { Action::Move, Action::Duplicate, Action::BackUp, Action::Restore });
         if (facts.keepsProgress)
             actions.push_back(Action::Reset);
         actions.push_back(Action::Delete);

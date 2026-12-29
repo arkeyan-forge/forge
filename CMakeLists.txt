@@ -148,6 +148,7 @@ if(NOT ARKEYAN_UWP)
         add_subdirectory(tools/xenonrecomp)
     endif()
     add_subdirectory(tools/arkeyan-builder)
+    add_subdirectory(tools/wiiu)
     arkeyan_quality(xexdump)
     arkeyan_quality(Arkeyan-Builder)
 endif()
@@ -253,7 +254,7 @@ if(ARKEYAN_WII_PPC_DIR)
     string(REPLACE "name=" "" wii_name "${wii_name}")
     string(REPLACE "version=" "" wii_title_version "${wii_title_version}")
     set_source_files_properties(runtime/wii/main.cpp PROPERTIES
-        COMPILE_DEFINITIONS "ARKEYAN_WINDOW_TITLE=\"${wii_name} v${wii_title_version}\"")
+        COMPILE_DEFINITIONS "ARKEYAN_WINDOW_TITLE=\"${wii_name} Wii-${wii_title_version}\"")
     if(ARKEYAN_KIT_BUILD)
         arkeyan_installed_name(ArkeyanWiiRuntime racing)
     endif()
@@ -287,6 +288,12 @@ add_executable(ArkeyanPadPointerTest runtime/android_guest/pad_pointer_test.cpp)
 arkeyan_add_tests(ArkeyanPadPointerTest)
 add_executable(ArkeyanFingersTest runtime/android_guest/fingers_test.cpp)
 arkeyan_add_tests(ArkeyanFingersTest)
+add_executable(ArkeyanPortalControllerTest runtime/android_guest/portal_controller_test.cpp
+    runtime/android_guest/portal_controller.cpp runtime/host/portal_toys.cpp runtime/host/portal_emulated.cpp
+    runtime/host/portal_identity.cpp runtime/host/figures/figure_data.cpp)
+target_include_directories(ArkeyanPortalControllerTest PRIVATE runtime runtime/android_guest)
+target_link_libraries(ArkeyanPortalControllerTest PRIVATE SDL3::SDL3-static)
+arkeyan_add_tests(ArkeyanPortalControllerTest)
 if(TARGET ArkeyanArmRecompSampleCode)
     set(ARKEYAN_ARM_SAMPLE ${CMAKE_BINARY_DIR}/tools/armrecomp/library)
     add_executable(ArkeyanAndroidGuestTest runtime/android_guest/android_guest_test.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES})
@@ -318,6 +325,7 @@ function(arkeyan_android_game target id)
     set(sources runtime/android_guest/main.cpp runtime/android_guest/window.cpp
         runtime/android_guest/gles.cpp runtime/android_guest/launch.cpp runtime/android_guest/sound.cpp
         runtime/android_guest/overlay.cpp runtime/android_guest/portal.cpp runtime/host/local_portal.cpp
+        runtime/android_guest/portal_controller.cpp runtime/android_guest/portal_controller_library.cpp
         runtime/write_watch.cpp runtime/host/launcher_config.cpp ${ARKEYAN_ANDROID_GUEST_SOURCES}
         games/${id}/hooks.cpp games/battlegrounds/bedrock.cpp games/battlegrounds/offline.cpp)
     # Android: the game's APK loads it as libgame.so, SDL's activity calls its SDL_main (main.cpp).
@@ -327,13 +335,18 @@ function(arkeyan_android_game target id)
     else()
         add_executable(${target} ${sources})
     endif()
-    if(EXISTS ${CMAKE_SOURCE_DIR}/games/${id}/frame_rate.cpp)
-        target_sources(${target} PRIVATE games/${id}/frame_rate.cpp)
-    endif()
+    foreach(part frame_rate toy_link)
+        if(EXISTS ${CMAKE_SOURCE_DIR}/games/${id}/${part}.cpp)
+            target_sources(${target} PRIVATE games/${id}/${part}.cpp)
+        endif()
+    endforeach()
     # The Toy Box, then its offline defaults, in that order. overlay.cpp stands for the Xbox host's renderer.
     target_link_libraries(${target} PRIVATE ${target}Code ArkeyanToybox ArkeyanToyboxHost ArkeyanLocalPortal
         SDL3::SDL3-static)
-    target_compile_definitions(${target} PRIVATE ARKEYAN_GAME_ID="${id}"
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/games/${id}/game.txt)
+    file(STRINGS ${CMAKE_SOURCE_DIR}/games/${id}/game.txt version REGEX "^version=")
+    string(REPLACE "version=" "" version "${version}")
+    target_compile_definitions(${target} PRIVATE ARKEYAN_GAME_ID="${id}" ARKEYAN_GAME_VERSION="${version}"
         SDL_USE_BUILTIN_OPENGL_DEFINITIONS) # no system GLES headers
     arkeyan_android_guest(${target})
     if(ARKEYAN_KIT_BUILD)
@@ -407,11 +420,11 @@ function(arkeyan_3ds_game target id)
         endif()
     endif()
 endfunction()
-arkeyan_3ds_game(ArkeyanSpyro3ds ssa3ds)
-arkeyan_3ds_game(ArkeyanGiants3ds giants3ds)
-arkeyan_3ds_game(ArkeyanSwapForce3ds swapforce3ds)
-arkeyan_3ds_game(ArkeyanTrapTeam3ds trapteam3ds)
-arkeyan_3ds_game(ArkeyanRacing3ds racing3ds)
+arkeyan_3ds_game(ArkeyanSpyro3ds ssa_3ds)
+arkeyan_3ds_game(ArkeyanGiants3ds giants_3ds)
+arkeyan_3ds_game(ArkeyanSwapForce3ds swapforce_3ds)
+arkeyan_3ds_game(ArkeyanTrapTeam3ds trapteam_3ds)
+arkeyan_3ds_game(ArkeyanRacing3ds racing_3ds)
 
 add_executable(ArkeyanCtrLaunchTest runtime/3ds/launch_test.cpp runtime/3ds/launch.cpp)
 target_link_libraries(ArkeyanCtrLaunchTest PRIVATE ArkeyanHostFiles)
@@ -452,10 +465,10 @@ foreach(target ArkeyanRecompGpu ArkeyanRecompGpuTest ArkeyanDisplayCheck Arkeyan
     endif()
 endforeach()
 # The tests that build by default and need no argument (the others run from tools/test_all.sh with a disc or a scratch folder).
-arkeyan_add_tests(ArkeyanRvzTest ArkeyanCtrTest ArkeyanWiiTest ArkeyanAxMixTest ArkeyanWiiAudioOutTest ArkeyanGxFifoTest ArkeyanGxThreadTest ArkeyanGxTextureTest ArkeyanGxVertexTest ArkeyanWiiRemoteTest ArkeyanWiiGlyphsTest ArkeyanWiiHidTest ArkeyanWiiPortalSessionTest ArkeyanWiiToyboxTest ArkeyanGxEfbTest ArkeyanGxRasterTest ArkeyanTraceTest ArkeyanSchedulerTest ArkeyanNetplayTest ArkeyanFloatRulesTest ArkeyanInflateSplitTest ArkeyanSettingsTest ArkeyanUwpSettingsTest ArkeyanGameOptionsTest ArkeyanAudioDeviceTest ArkeyanPortalTest ArkeyanPortalAdpcmTest ArkeyanPortalHidReportTest ArkeyanPortalUsbTest ArkeyanPortalSpeakerTest ArkeyanSpeakersTest ArkeyanAudioReserveTest ArkeyanPortalAsyncTest ArkeyanPortalToysTest ArkeyanFigureTest ArkeyanArtTest ArkeyanCollectionTest ArkeyanPictureLookupTest ArkeyanDatadirTest
-    ArkeyanSavesTest ArkeyanGuestFormatTest ArkeyanVersionResourceTest ArkeyanRenderScaleTest ArkeyanPackSamplingTest ArkeyanUpscaleTest ArkeyanFrameGenTest ArkeyanSwapChainRecoveryTest ArkeyanGpuBackendTest ArkeyanFrameLimiterTest ArkeyanAddressProtectTest ArkeyanFreeVirtualTest ArkeyanPageStatesTest ArkeyanGuestHeapTest ArkeyanGuestHeapModelTest ArkeyanMemoryGuardTest ArkeyanStallWatchTest ArkeyanFrameRateFallbackTest ArkeyanYieldBackOffTest ArkeyanContentAsideTest ArkeyanPresentModeTest ArkeyanPresentRectTest ArkeyanRangeHashTest ArkeyanIndexConvertTest ArkeyanPipelineWaitTest ArkeyanClockTest ArkeyanCrashSymbolsTest ArkeyanHeapViewTest ArkeyanVulkanSupportTest ArkeyanConstantOffsetsTest ArkeyanWriteWatchTest ArkeyanReadFullyTest ArkeyanTiledDepthTest ArkeyanAutoScaleTest ArkeyanFirstFrameTest
+arkeyan_add_tests(ArkeyanRvzTest ArkeyanCtrTest ArkeyanWiiTest ArkeyanAxMixTest ArkeyanWiiAudioOutTest ArkeyanGxFifoTest ArkeyanGxThreadTest ArkeyanGxTextureTest ArkeyanGxVertexTest ArkeyanWiiRemoteTest ArkeyanWiiGlyphsTest ArkeyanWiiHidTest ArkeyanWiiPortalSessionTest ArkeyanWiiToyboxTest ArkeyanGxEfbTest ArkeyanGxRasterTest ArkeyanTraceTest ArkeyanSchedulerTest ArkeyanNetplayTest ArkeyanFloatRulesTest ArkeyanInflateSplitTest ArkeyanSettingsTest ArkeyanUwpSettingsTest ArkeyanGameOptionsTest ArkeyanAudioDeviceTest ArkeyanPortalTest ArkeyanPortalAdpcmTest ArkeyanPortalHidReportTest ArkeyanPortalUsbTest ArkeyanPortalSpeakerTest ArkeyanSpeakersTest ArkeyanAudioReserveTest ArkeyanPortalAsyncTest ArkeyanPortalToysTest ArkeyanFigureTest ArkeyanArtTest ArkeyanUnityAssetsTest ArkeyanCollectionTest ArkeyanPictureLookupTest ArkeyanDatadirTest
+    ArkeyanSavesTest ArkeyanGuestFormatTest ArkeyanVersionResourceTest ArkeyanRenderScaleTest ArkeyanPackSamplingTest ArkeyanUpscaleTest ArkeyanFrameGenTest ArkeyanSwapChainRecoveryTest ArkeyanGpuBackendTest ArkeyanFrameLimiterTest ArkeyanAddressProtectTest ArkeyanFreeVirtualTest ArkeyanPageStatesTest ArkeyanGuestHeapTest ArkeyanGuestHeapModelTest ArkeyanMemoryGuardTest ArkeyanStallWatchTest ArkeyanFrameRateFallbackTest ArkeyanYieldBackOffTest ArkeyanContentAsideTest ArkeyanPresentModeTest ArkeyanPresentRectTest ArkeyanRangeHashTest ArkeyanIndexConvertTest ArkeyanPipelineWaitTest ArkeyanClockTest ArkeyanCrashSymbolsTest ArkeyanHeapViewTest ArkeyanVulkanSupportTest ArkeyanBlockTexturesTest ArkeyanConstantOffsetsTest ArkeyanWriteWatchTest ArkeyanReadFullyTest ArkeyanTiledDepthTest ArkeyanAutoScaleTest ArkeyanFirstFrameTest
     ArkeyanThunkSlotTest ArkeyanGuestLayoutTest ArkeyanVertexPairsTest ArkeyanFrameAnchorTest ArkeyanMrtAliasTest ArkeyanTargetWritesTest ArkeyanFloatScanTest ArkeyanStepPacerTest ArkeyanRingCursorTest ArkeyanRingRegistersTest ArkeyanUltrawideTest ArkeyanCommandsTest ArkeyanInputTest ArkeyanMouseTest ArkeyanTouchTest ArkeyanSsaMenuTest ArkeyanSsaPlayerTextTest ArkeyanSsaPlayerRingTest ArkeyanSsaCoopPullTest ArkeyanSsaHudEdgeTest ArkeyanAlchemyMenuTest ArkeyanJuiceMenuTest ArkeyanGuiMenuTest ArkeyanWindowSizeTest ArkeyanToyboxLookTest ArkeyanImguiSoftwareTest ArkeyanToyboxInPlayTest ArkeyanToyboxRealCopyTest ArkeyanToyboxPutOnTest ArkeyanPauseTest ArkeyanToyboxSplitIconTest ArkeyanToyboxOnlineBannerTest ArkeyanToyboxStripTest ArkeyanToyboxNameRowTest ArkeyanToyboxStatsRowsTest ArkeyanToyboxCreationRowsTest ArkeyanToyboxSheetTest ArkeyanToyboxKeyMaskTest ArkeyanToyboxOwnerTest ArkeyanToyboxWheelKeysTest ArkeyanToyboxWheelStickTest ArkeyanToyboxPadBindingsTest ArkeyanPlayerDevicesTest ArkeyanActiveDeviceTest
-    ArkeyanToyboxSwapTest ArkeyanToyboxGridTest ArkeyanToyboxTrapTest ArkeyanToyboxVersionGameTest ArkeyanToyboxAddListTest ArkeyanToyboxSwapHalvesTest ArkeyanGlyphModelsTest ArkeyanProfilesTest ArkeyanXamNotifyTest ArkeyanPromptTextTest ArkeyanToyboxLinkTest ArkeyanPortalScriptTest ArkeyanZoneNameTest ArkeyanLevelRedirectTest ArkeyanLiveBlocksTest ArkeyanNightmareGateTest ArkeyanCheatRulesTest ArkeyanDialogueSkipTest ArkeyanLevelCompleteTest ArkeyanFrameDrawnTest ArkeyanCompleteSaveTest ArkeyanAlchemyDialogueSkipTest ArkeyanAlchemyLanguageTest_swapforce ArkeyanAlchemyLanguageTest_superchargers
+    ArkeyanToyboxSwapTest ArkeyanToyboxGridTest ArkeyanToyboxTrapTest ArkeyanToyboxVersionGameTest ArkeyanToyboxAddListTest ArkeyanToyboxSwapHalvesTest ArkeyanGlyphModelsTest ArkeyanProfilesTest ArkeyanXamNotifyTest ArkeyanPromptTextTest ArkeyanToyboxLinkTest ArkeyanPortalScriptTest ArkeyanZoneNameTest ArkeyanLevelRedirectTest ArkeyanLiveBlocksTest ArkeyanNightmareGateTest ArkeyanCheatRulesTest ArkeyanDialogueSkipTest ArkeyanLevelCompleteTest ArkeyanFrameDrawnTest ArkeyanCompleteSaveTest ArkeyanAlchemyCompleteSaveTest ArkeyanAlchemyDialogueSkipTest ArkeyanAlchemyLanguageTest_swapforce ArkeyanAlchemyLanguageTest_superchargers
     ArkeyanBinkFrameTest ArkeyanBinkDisplayTest ArkeyanPresenceTest ArkeyanChestsTest ArkeyanSdlHintsTest ArkeyanPadKeyTest ArkeyanPadTwinTest ArkeyanAndroidDeviceTest ArkeyanReportTest)
 # The rasteriser test draws every case at one and several threads: minutes under the sanitizers in an emulated job.
 if(TARGET ArkeyanGxRasterTest)
@@ -467,6 +480,10 @@ foreach(test ArkeyanAxMixTest ArkeyanPresenceTest ArkeyanRingRegistersTest Arkey
         set_tests_properties(${test} PROPERTIES RUN_SERIAL ON)
     endif()
 endforeach()
+# The Wii U host (docs/runtime/wiiu/): SuperChargers' Wii U edition.
+if(NOT ANDROID)
+    add_subdirectory(runtime/wiiu)
+endif()
 # Android runs its tests in an app, without the source tree the corpora are read from.
 if(NOT ANDROID)
     add_subdirectory(tests/fuzz)

@@ -22,10 +22,10 @@ int main()
     Set("ARKEYAN_DATA", data);
     Set("ARKEYAN_SAVE_DIR", {});
     Set("ARKEYAN_PROFILE_DIR", {});
-    const bool defaults = ctr::ResolveSavePath("ssa3ds", 0x1234) == data / "SSA3DS/saves/3ds/0000000000001234" &&
-                          ctr::ResolveSavePath("giants3ds", 0x1234) == data / "Giants3DS/saves/3ds/0000000000001234";
+    const bool defaults = ctr::ResolveSavePath("ssa_3ds", 0x1234) == data / "SSA3DS/saves/3ds/0000000000001234" &&
+                          ctr::ResolveSavePath("giants_3ds", 0x1234) == data / "Giants3DS/saves/3ds/0000000000001234";
     Set("ARKEYAN_SAVE_DIR", override);
-    const bool saves = ctr::ResolveSavePath("ssa3ds", 0x1234) == override / "3ds/0000000000001234";
+    const bool saves = ctr::ResolveSavePath("ssa_3ds", 0x1234) == override / "3ds/0000000000001234";
     if (!paths || !defaults || !saves)
         fprintf(stderr, "launch paths failed\n");
     return paths && defaults && saves ? 0 : 1;

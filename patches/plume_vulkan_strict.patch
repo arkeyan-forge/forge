@@ -72,6 +72,20 @@ diff --git a/plume_vulkan.cpp b/plume_vulkan.cpp
      }
  
      std::unique_ptr<RenderPipeline> VulkanDevice::createRaytracingPipeline(const RenderRaytracingPipelineDesc &desc, const RenderPipeline *previousPipeline) {
+@@ -4208,7 +4218,12 @@ namespace plume {
+     }
+ 
+     std::unique_ptr<RenderTexture> VulkanDevice::createTexture(const RenderTextureDesc &desc) {
+-        return std::make_unique<VulkanTexture>(this, nullptr, desc);
++        auto texture = std::make_unique<VulkanTexture>(this, nullptr, desc);
++        // SSA: report an image the driver refused instead of handing back one that crashes when used.
++        if (texture->vk == VK_NULL_HANDLE) {
++            return nullptr;
++        }
++        return texture;
+     }
+ 
+     std::unique_ptr<RenderAccelerationStructure> VulkanDevice::createAccelerationStructure(const RenderAccelerationStructureDesc &desc) {
 diff --git a/plume_metal.cpp b/plume_metal.cpp
 --- a/plume_metal.cpp
 +++ b/plume_metal.cpp

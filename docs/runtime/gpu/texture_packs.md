@@ -90,6 +90,10 @@ level of the game texture's size when drawn smaller, never coarser. Before, the 
 doubled texture lost its last level and one without mips shimmered on its top level. The alpha channel of a replacement of a texture that
 has alpha (cut-outs, glows) must be authored the same way.
 
+A GPU without BC textures (some phones: [plume_backends.md](plume_backends.md), "A GPU without BC textures") reads
+neither `textures-hd/` nor `textures/`: decoded, they would take 16 to 32 times the memory of the disc's textures. The
+log says `[texpack] this GPU has no BC textures: ...`; the dump still works.
+
 ## What is not replaced
 
 - Render targets and what the game resolves into textures (reflections, the screen copies, shadow maps).

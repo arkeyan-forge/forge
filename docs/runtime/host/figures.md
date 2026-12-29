@@ -540,7 +540,9 @@ Spellslamzer (3460-3463). The Kaos Trophy (3503) needs none: Kaos comes with it.
 **What it is** [V]. A game that registers a toy writes its player's owner in block 6 (plain): a kind byte, then the id,
 least significant byte first: kind `01` a 4-byte id the game made for an offline profile, kind `80` the Xbox Live account's
 8-byte XUID (SuperChargers' writer `sub_82D81920`; another platform's kinds [?]). Imaginators writes kind `06` and its
-4-byte id (run `imgown`: `[portal] slot 0's toy: owner kind 06, id 00000000E7780C73`). Trap Team has no owner (no such field in
+4-byte id (run `imgown`: `[portal] slot 0's toy: owner kind 06, id 00000000E7780C73`); on Wii U it reads the id back from the
+slot's save and makes one only when there is none (`SetOfflineOwnerId__9CSaveLoadFv`), so that edition needs no fix: the same id in
+six starts from one save [V]. Trap Team has no owner (no such field in
 its code). SuperChargers' tag states (`ePTS_OwnerIdLoad`, `OwnerIdReady`, `WriteOwnerId`) read it after the header: an
 empty one gets the player's owner (`W` of block 6, then a `Q` to check it), another owner is left as it is.
 `host/figures/tag_owner.h` decodes it; every portal kind logs it when the game reads it and it changed:

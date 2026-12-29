@@ -57,6 +57,23 @@ struct AudioOnlineSpeed
     }
 };
 
+// The [perf] log's audio line (kernel/audio.cpp): over each 10 s window, the longest the game took to render one frame,
+// and the frames it took longer than the device's queue holds (`queueNs`): each one is a gap in the sound.
+struct AudioRenderTimes
+{
+    static constexpr uint32_t WindowFrames = 1875; // 10 s of 256-sample frames
+    uint64_t queueNs, longestNs = 0;
+    uint32_t frames = 0, late = 0;
+    // True once the window is full: log it, then Clear().
+    bool Add(uint64_t ns)
+    {
+        longestNs = std::max(longestNs, ns);
+        late += ns > queueNs;
+        return ++frames == WindowFrames;
+    }
+    void Clear() { longestNs = frames = late = 0; }
+};
+
 // The device plays the queue at `speed` times its rate (online: AudioOnlineSpeed).
 void HostAudioSetSpeed(float speed);
 

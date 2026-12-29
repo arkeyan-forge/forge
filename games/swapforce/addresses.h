@@ -77,6 +77,31 @@
 // the game to unlock Nightmare difficulty." while it answers 0.
 #define GAME_HOOK_NightmareUnlocked sub_829CC788
 
+// The 100% save (engines/alchemy/complete_save_hooks.cpp). The save tasks' workers, on the task's thread: loading the
+// slot in play, (storage) with the slot at +24, opens its package with OpenExisting; saving it opens it with CreateAlways.
+// Once the loaded slot is in memory, the main thread's task end (storage, task) copies its game data into the game object
+// and each save handler (CZoneInfoSystem, CCollectibleTrackerSystem, ...) loads its part; it runs for the slot load only.
+// The slot's save, (storage) on the main thread: the header's properties (sub_829D3778), the game object's data
+// (sub_8298C478), each save handler's part, then the save task with that worker. The Portal Master's stars are a stat
+// (sub_82A85948 adds them one at a time, each full rank playing its rank-up): the stats' handle (slot) -> slot, a stat
+// (stats, key) -> value, setting one (stats, key, value, 1), and a handle's release (handle). The script's
+// tryUnlockNightmareDifficultyLevel: sets the slot's "nightmare_difficulty_unlocked" and saves the options.
+#define GAME_HOOK_SaveSlot_Read sub_829CAB30
+#define GAME_HOOK_SaveSlot_Write sub_829CC4C0
+#define GAME_HOOK_SaveSlot_Loaded sub_829CF000
+#define GAME_HOOK_SaveSlot_Save sub_829D3878
+#define GAME_FUNC_Stats_Handle sub_82870E38
+#define GAME_FUNC_Stats_Get sub_8298D288
+#define GAME_FUNC_Stats_Set sub_829A28A0
+#define GAME_FUNC_Handle_Release sub_82430498
+#define GAME_FUNC_Nightmare_Unlock sub_82ABFEC8
+
+// Cutscene skip (engines/alchemy/cutscene_skip.cpp): (this, cutscene player) -> whether the skip button may end the
+// playing cutscene: yes once the zone is beaten (byte +805 past the zone's number) or the cutscene is in the save's list
+// of viewed ones (sub_82C426A8, filled by LogPreviouslyViewedCutscene_Internal). Callers: the script binding
+// CutsceneSkipIsAllowed_Internal (sub_82916270, through sub_82ABFB58), sub_82BEDD50, sub_82BF5948.
+#define GAME_HOOK_CutsceneSkipAllowed sub_829BB800
+
 // The jump component's stuck-falling check (games/swapforce/fall_check.cpp): (component) -> void, called every frame; it
 // compares the squared distance moved since the last frame (the position at +144..+152 against the object's) with
 // (the config's threshold at +92 x the float at +104 of the component)^2. Found by its reflection names and read in the
@@ -147,6 +172,10 @@
 // The player stat change (stats, stat r4, player r5, amount f1, cap f2, mode r7: 0 add, 1 set, 2 max, 3 min,
 // sub_8298AD10): every gain and purchase. The upgrade purchase native (sub_829DF260) reads GoldStat, then adds -cost.
 #define GAME_HOOK_PlayerStatChange sub_8299DEA8
+// The portal's Load step (state 8 of the magic moment r3, games/swapforce/swapforce_portal_prompt.h): with the character
+// it brings in (+36) neither kept alive (+673) nor with health (+804, an int) it enters Dead (sub_829AE028); in some game
+// modes it first calls the character's revive (virtual +468: fraction f1 of the maximum health, r5 1; sub_8297C8B0).
+#define GAME_HOOK_MagicMomentLoad sub_829C8CE0
 
 #include <cstdint>
 #include <string_view>
@@ -155,6 +184,10 @@ namespace game
 {
     constexpr uint32_t GodModeFlag = 0x8320825D; // a byte, 0 in the image (GAME_HOOK_GodModeDamageFilter)
     constexpr uint32_t GoldStat = 13; // loaded from the figure's gold (sub_82A9F050, mode 1), beside XP (stat 11)
+    constexpr uint32_t XpStat = 11; // the experience (a figure's own loaded with mode 1, a pickup added with mode 0)
+    constexpr uint32_t MagicMomentCharacter = 36; // GAME_HOOK_MagicMomentLoad: the character coming in
+    constexpr uint32_t CharacterAlive = 673, CharacterHealth = 804, CharacterReviveSlot = 468;
+    constexpr uint32_t GoldCap = 65000; // Infinite gold's value: the most a figure's gold field holds
 
     // D3D: XDK 2.0.21250 (D3D9). The device layout is Giants' (XDK 21076): every offset the runtime reads was checked in
     // Swap Force's own setters and draws (games/swapforce/docs/boot.md, "Direct3D").
@@ -207,6 +240,14 @@ namespace game
     // 32, 64, 128 and 256; in Story Mode it stays null and the arena faults at its first wave (sub_82A5D168 reads it).
     constexpr uint32_t GameInstance = 0x83209B18;
     constexpr uint32_t GameModeOffset = 1184, NextGameModeOffset = 1188, GameModeSoloSurvival = 64;
+    // The 100% save (engines/alchemy/complete_save_hooks.cpp): the save storage (sub_829D48F0 returns it; its save
+    // handlers at +36), and in the game object the farthest zone's progression index (a signed byte, -1 in a new game),
+    // the hub to continue from (sub_829B7570 copies both from the slot); Story Mode is mode 1; the records' difficulty,
+    // Nightmare (EDifficultyLevel: Easy 0 to Nightmare 3). The Portal Master's stars are stat 18, six to a rank, up to
+    // the rank the game keeps at that global (set as it starts).
+    constexpr uint32_t SaveStorage = 0x8320AC48;
+    constexpr uint32_t FarthestZoneOffset = 805, HubCheckpointOffset = 812, GameModeStory = 1, DifficultyNightmare = 3;
+    constexpr uint32_t PortalMasterStarsStat = 18, StarsPerRank = 6, PortalMasterMaxRank = 0x831330A4;
     constexpr std::string_view SurvivalZones = "multiplayer\\survival\\"; // the survival arenas' zone names
     // The save tasks ("SL_LOAD_SLOTS", "SL_SAVE_OPTIONS", ...: sub_829CC7F0 names the thread by task): the storage object
     // has its busy byte at +185 and its igThread at +188 (that thread's "running" byte at +16, set before the thread is

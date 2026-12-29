@@ -37,6 +37,7 @@ namespace toybox
             Nightmare,
             CheatFirst, // one row per cheats::Names entry, in its order
             CheatLast = CheatFirst + int(std::size(cheats::Names)) - 1,
+            CheatMultiplier, // the XP and gold multiplier, a choice
             NoCheats, // the Cheats section's note when the game offers none
             CompleteSave,
             Fullscreen,
@@ -75,8 +76,16 @@ namespace toybox
         }
 
         constexpr uint32_t Scales[] = { 0, 1, 2, 3, 4 };
-        constexpr uint32_t Upscalers[] = { 0, 1 }; // off, FSR 3 (upscalemode::Upscaler)
+        constexpr uint32_t Upscalers[] = { 0, 3, 1 }; // off, FSR 1, FSR 3 (upscalemode::Upscaler)
         constexpr uint32_t Presets[] = { 4, 0, 1, 2, 3 }; // upscalemode::Quality: native first, the full size
+        // FSR 1's: no native AA (upscalemode::Preset).
+        const uint32_t* PresetsOf(uint32_t upscaler) { return upscaler == 3 ? Presets + 1 : Presets; }
+        size_t PresetCount(uint32_t upscaler) { return upscaler == 3 ? std::size(Presets) - 1 : std::size(Presets); }
+        uint32_t PresetOf(uint32_t upscaler, uint32_t quality)
+        {
+            return uint32_t(upscalemode::Preset(upscalemode::Upscaler(upscaler), upscalemode::Quality(quality)));
+        }
+        const char* UpscalerLabel(uint32_t upscaler) { return upscaler == 3 ? "FSR 1" : "FSR 3"; }
 
         std::string PresetLabel(uint32_t preset)
         {
@@ -98,6 +107,10 @@ namespace toybox
 
         bool IsCheat(int row) { return row >= CheatFirst && row <= CheatLast; }
         bool OnExtras(int row) { return row >= SkipIntro && row <= CompleteSave; }
+        bool IsGpuExtra(int row)
+        {
+            return row == AutoFallback || (row >= Upscaler && row <= FrameGeneration) || row == Speakers;
+        }
         const cheats::Name& CheatOf(int row) { return cheats::Names[size_t(row - CheatFirst)]; }
 
         // The rows shown, as indexes of Row: the edge smoothing row only for a game with a known FXAA pass, the portal's sound
@@ -115,8 +128,10 @@ namespace toybox
                     (row != AutoFallback || gamemenu::Current().fpsLimit == 60) &&
                     (row != FsrQuality || gamemenu::Current().upscaler != 0) &&
                     (row != GpuBackend || gamemenu::Current().gpuBackendShown) &&
+                    (gamemenu::Current().gpuExtrasShown || !IsGpuExtra(row)) &&
                     (row != HudEdge || gamemenu::Current().hudEdgeShown) &&
                     (!IsCheat(row) || (gamemenu::Current().cheatsOffered & CheatOf(row).cheat) != 0) &&
+                    (row != CheatMultiplier || (gamemenu::Current().cheatsOffered & cheats::Multiplier) != 0) &&
                     (row != CompleteSave || gamemenu::Current().completeSaveOffered) &&
                     ((row != Language && row != Voices && row != Nightmare) || netplay::Online()))
                     shown.push_back(row);
@@ -230,6 +245,9 @@ namespace toybox
                    : action == "right_left" ? L("R stick left", "stick droit gauche")
                                             : L("R stick right", "stick droit droite");
         }
+
+        // "Play online" is the last row, outside a session and for a game that plays online.
+        int MainRowCount() { return look::MainRows + (!netplay::Online() && ::game::Current().playOnline ? 1 : 0); }
     }
 
     // --- The panel --------------------------------------------------------------------------------------------------------
@@ -250,7 +268,7 @@ namespace toybox
             r.percent = percent;
             return r;
         };
-        std::vector<MenuRow> rows(look::MainRows + (online ? 0 : 1));
+        std::vector<MenuRow> rows(MainRowCount());
         rows[MainVolume] = row(Kind::Slider, L("Volume", "Volume"), std::to_string(v.volume), int(v.volume));
         rows[MainResume] = row(Kind::Action, L("Resume", "Reprendre"), "");
         rows[MainToyBox] = row(Kind::Action, "Toy Box",
@@ -265,7 +283,7 @@ namespace toybox
         rows[MainQuit] = row(Kind::Action, L("Quit to the launcher", "Quitter vers le launcher"), "");
         if (online)
             rows[MainQuit].label = L("Leave the session", "Quitter la session");
-        else
+        else if (rows.size() > look::MainRows)
             // After a session that ended, the same row sets the room up again for both players.
             rows[MainPlayOnline] = row(Kind::Action,
                 netplay::SessionContinues() ? L("Play together again", "Rejouer ensemble")
@@ -290,7 +308,7 @@ namespace toybox
 
     void Model::FocusMenuRow(int row, int step)
     {
-        menuRow = std::clamp(row, 0, look::MainRows + (netplay::Online() ? 0 : 1) - 1);
+        menuRow = std::clamp(row, 0, MainRowCount() - 1);
         MainStep(menuRow, step);
         m_dirty = true;
     }
@@ -392,11 +410,8 @@ namespace toybox
     {
         switch (command)
         {
-        case Command::Up:
-            menuRow = (menuRow + look::MainRows + (netplay::Online() ? 0 : 1) - 1) %
-                      (look::MainRows + (netplay::Online() ? 0 : 1));
-            break;
-        case Command::Down: menuRow = (menuRow + 1) % (look::MainRows + (netplay::Online() ? 0 : 1)); break;
+        case Command::Up: menuRow = (menuRow + MainRowCount() - 1) % MainRowCount(); break;
+        case Command::Down: menuRow = (menuRow + 1) % MainRowCount(); break;
         case Command::Left:
         case Command::Right:
             if (menuRow == MainVolume || menuRow == MainPerformance)
@@ -601,10 +616,10 @@ namespace toybox
                 "Temps d'image, CPU et GPU par-dessus le jeu. Maj+F3 en jeu."));
         rows[DebugScreen].option = int(std::min<uint32_t>(v.debugScreen, 2));
         rows[DebugScreen].options = 3;
-        rows[PerfLog] =
-            row(Kind::Toggle, L("Record a performance log", "Enregistrer les performances"), OnOff(v.perfLog),
-                L("A CSV line per frame in the logs folder, for a report.",
-                    "Une ligne CSV par image dans le dossier des journaux, pour un rapport."));
+        rows[PerfLog] = row(Kind::Toggle, L("Record a performance log", "Enregistrer les performances"),
+            OnOff(gamemenu::PerfLogOn()),
+            L("A CSV line per frame in the logs folder, for a report.",
+                "Une ligne CSV par image dans le dossier des journaux, pour un rapport."));
         rows[Commands] = row(Kind::Action, L("Commands", "Commandes"), "",
             L("The keyboard, pad and mouse keys of the game.",
                 "Les touches du clavier, de la manette et de la souris."));
@@ -622,11 +637,11 @@ namespace toybox
                     "30 tant que 60 ne tient pas, puis 60 dès que possible."));
         // With FSR on, the sizes it renders the scene at and upscales it to.
         std::string scaleText = v.scale == 0 ? std::string(L("Auto", "Auto")) : "x" + std::to_string(v.scale);
-        if (v.upscaler == 1 && (upscale::Active() || upscale::SwitchesLive()))
+        if (v.upscaler != 0 && (upscale::Active() || upscale::SwitchesLive()))
         {
-            const upscale::Sizes sizes = upscale::PresetSizes(upscalemode::Quality(v.fsrQuality));
-            scaleText = std::to_string(sizes.sceneWidth) + "x" + std::to_string(sizes.sceneHeight) +
-                        L(", FSR 3 to ", ", FSR 3 vers ") + std::to_string(sizes.outputWidth) + "x" +
+            const upscale::Sizes sizes = upscale::PresetSizes(upscalemode::Quality(PresetOf(v.upscaler, v.fsrQuality)));
+            scaleText = std::to_string(sizes.sceneWidth) + "x" + std::to_string(sizes.sceneHeight) + ", " +
+                        UpscalerLabel(v.upscaler) + L(" to ", " vers ") + std::to_string(sizes.outputWidth) + "x" +
                         std::to_string(sizes.outputHeight);
         }
         rows[Scale] = row(Kind::Choice, L("Resolution scale", "Échelle de résolution"), scaleText,
@@ -641,16 +656,20 @@ namespace toybox
         rows[Scale].option = IndexOf(Scales, std::size(Scales), v.scale);
         rows[Scale].options = int(std::size(Scales));
         rows[Upscaler] = row(Kind::Choice, L("Upscaling", "Mise à l'échelle"),
-            v.upscaler == 1 ? std::string("FSR 3") : std::string(L("Off", "Non")),
-            L("AMD FSR 3: fewer pixels drawn, a sharp picture rebuilt.",
-                "AMD FSR 3 : moins de pixels dessinés, une image nette reconstruite."),
+            v.upscaler != 0 ? std::string(UpscalerLabel(v.upscaler)) : std::string(L("Off", "Non")),
+            v.upscaler == 3 ? L("AMD FSR 1: fewer pixels drawn, the picture enlarged and sharpened. Light.",
+                                  "AMD FSR 1 : moins de pixels dessinés, l'image agrandie et affinée. Léger.")
+                            : L("AMD FSR 3: fewer pixels drawn, a sharp picture rebuilt.",
+                                  "AMD FSR 3 : moins de pixels dessinés, une image nette reconstruite."),
             v.upscaler == 1 ? 1 : -1, !upscale::SwitchesLive());
         rows[Upscaler].option = IndexOf(Upscalers, std::size(Upscalers), v.upscaler);
         rows[Upscaler].options = int(std::size(Upscalers));
-        rows[FsrQuality] = row(Kind::Choice, L("FSR quality", "Qualité FSR"), PresetLabel(v.fsrQuality),
-            L("Lower: fewer pixels, faster, softer.", "Plus bas : moins de pixels, plus rapide, plus doux."));
-        rows[FsrQuality].option = IndexOf(Presets, std::size(Presets), v.fsrQuality);
-        rows[FsrQuality].options = int(std::size(Presets));
+        rows[FsrQuality] =
+            row(Kind::Choice, L("FSR quality", "Qualité FSR"), PresetLabel(PresetOf(v.upscaler, v.fsrQuality)),
+                L("Lower: fewer pixels, faster, softer.", "Plus bas : moins de pixels, plus rapide, plus doux."));
+        rows[FsrQuality].option =
+            IndexOf(PresetsOf(v.upscaler), PresetCount(v.upscaler), PresetOf(v.upscaler, v.fsrQuality));
+        rows[FsrQuality].options = int(PresetCount(v.upscaler));
         rows[FrameGeneration] =
             row(Kind::Toggle, L("Frame generation", "Génération d'images"), OnOff(v.frameGeneration),
                 L("FSR 3 makes a frame between two: twice the frames shown, a little more delay.",
@@ -720,15 +739,27 @@ namespace toybox
         for (int cheat = CheatFirst; cheat <= CheatLast; cheat++)
             rows[size_t(cheat)] = row(Kind::Toggle, L(CheatOf(cheat).english, CheatOf(cheat).french),
                 OnOff((v.cheats & CheatOf(cheat).cheat) != 0),
-                L("Changes the game while on; the save is not changed.",
-                    "Change le jeu tant qu'il est actif ; la sauvegarde ne change pas."));
+                CheatOf(cheat).cheat == cheats::Gold ? L("Your gold stays full. The gold is kept by your figures.",
+                                                           "Votre or reste au maximum. Vos figurines gardent cet or.")
+                : CheatOf(cheat).cheat == cheats::Revive
+                    ? L("A Skylander out of health: take it off the portal and put it back.",
+                          "Un Skylander sans vie : retirez-le du portail et remettez-le.")
+                    : L("Changes the game while on; the save is not changed.",
+                          "Change le jeu tant qu'il est actif ; la sauvegarde ne change pas."));
+        rows[CheatMultiplier] = row(Kind::Choice, L("XP and gold", "XP et or"), "x" + std::to_string(v.cheatMultiplier),
+            L("Every gain of experience and gold, multiplied. Your figures keep it.",
+                "Chaque gain d'expérience et d'or, multiplié. Vos figurines le gardent."));
+        rows[CheatMultiplier].option = IndexOf(cheats::Multipliers, std::size(cheats::Multipliers), v.cheatMultiplier);
+        rows[CheatMultiplier].options = int(std::size(cheats::Multipliers));
         rows[NoCheats] =
             row(Kind::Action, L("No cheats for this game yet", "Pas encore de triches pour ce jeu"), "", "");
         rows[NoCheats].unavailable = L("Nothing to turn on here.", "Rien à activer ici.");
         rows[CompleteSave] = row(Kind::Action, L("Complete this save", "Terminer cette sauvegarde"),
-            completesave::Requested() ? L("In the hub", "Au hub") : "",
-            L("The story done in the slot you play, in the hub. That slot earns no more achievements.",
-                "L'histoire finie dans l'emplacement joué, au hub. Il ne gagne plus de succès."));
+            completesave::Requested() ? L("Asked", "Demandé") : "",
+            L("The story and all it counts toward 100% done in the slot you play. That slot earns no more "
+              "achievements.",
+                "L'histoire et tout ce qui compte pour les 100 % finis dans l'emplacement joué. Il ne gagne plus de "
+                "succès."));
         if (netplay::Online())
         {
             rows[CompleteSave].unavailable = L("Not online", "Pas en ligne");
@@ -737,6 +768,7 @@ namespace toybox
                 rows[locked].unavailable = L("Set by the host", "Défini par l'hôte");
             for (int cheat = CheatFirst; cheat <= CheatLast; cheat++)
                 rows[size_t(cheat)].unavailable = L("Set by the host", "Défini par l'hôte");
+            rows[CheatMultiplier].unavailable = L("Not online", "Pas en ligne");
         }
         return rows;
     }
@@ -783,7 +815,7 @@ namespace toybox
     {
         if (row == Language || row == Voices || row == Nightmare ||
             (netplay::Online() && (row == FrameRate || row == AutoFallback || row == SkipIntro || IsCheat(row) ||
-                                      row == CompleteSave || row == HudEdge)))
+                                      row == CheatMultiplier || row == CompleteSave || row == HudEdge)))
             return;
         const gamemenu::Values& v = gamemenu::Current();
         bool saved = true;
@@ -810,6 +842,9 @@ namespace toybox
             if (step != 0)
                 saved = gamemenu::SetHudEdge(uint32_t(std::clamp(int(v.hudEdge) / 10 * 10 + step * 10, 0, 100)));
             break;
+        case CheatMultiplier:
+            along(cheats::Multipliers, std::size(cheats::Multipliers), v.cheatMultiplier, gamemenu::SetCheatMultiplier);
+            break;
         case Speakers: along(SpeakerModes, std::size(SpeakerModes), v.speakers, gamemenu::SetSpeakers); break;
         case FpsCounter: flip(v.showFps, gamemenu::SetShowFps); break;
         case DebugScreen:
@@ -819,9 +854,9 @@ namespace toybox
             break;
         }
         case PerfLog:
-            if (gamemenu::SetPerfLog(!v.perfLog))
+            if (gamemenu::SetPerfLog(!gamemenu::PerfLogOn()))
             {
-                if (gamemenu::Current().perfLog)
+                if (gamemenu::PerfLogOn())
                     Toast(L("Recording: a CSV file in the logs folder",
                               "Enregistrement : un fichier CSV dans le dossier des journaux"),
                         4);
@@ -843,7 +878,10 @@ namespace toybox
         case AutoFallback: flip(v.fpsAutoFallback, gamemenu::SetFpsAutoFallback); break;
         case Scale: along(Scales, std::size(Scales), v.scale, gamemenu::SetScale); break;
         case Upscaler: along(Upscalers, std::size(Upscalers), v.upscaler, gamemenu::SetUpscaler); break;
-        case FsrQuality: along(Presets, std::size(Presets), v.fsrQuality, gamemenu::SetFsrQuality); break;
+        case FsrQuality:
+            along(PresetsOf(v.upscaler), PresetCount(v.upscaler), PresetOf(v.upscaler, v.fsrQuality),
+                gamemenu::SetFsrQuality);
+            break;
         case FrameGeneration:
             if (gamemenu::FrameGenerationBlocked() != gamemenu::FrameGenerationBlock::None)
                 return;
@@ -863,18 +901,21 @@ namespace toybox
             if (step != 0 || completesave::Requested())
                 return;
             Ask({ L("Complete this save?", "Terminer cette sauvegarde ?"),
-                L("Every chapter is marked done in the save slot you are playing, the next time you are in the hub. "
+                L("Every chapter is marked done, with all it counts toward 100%, in the save slot you are playing, "
+                  "at once in a level or, in some games, the next time you are in the hub. "
                   "This cannot be undone, and that slot earns no more achievements (your other slots still do). The "
                   "save as it was stays in the saves backups.",
-                    "Tous les chapitres sont marqués finis dans l'emplacement de sauvegarde joué, la prochaine fois "
-                    "que vous êtes au hub. C'est irréversible, et cet emplacement ne gagne plus de succès (vos autres "
+                    "Tous les chapitres sont marqués finis, avec tout ce qu'ils comptent pour les 100 %, dans "
+                    "l'emplacement de sauvegarde joué, tout de suite dans un niveau ou, dans certains jeux, la "
+                    "prochaine fois que vous êtes au hub. C'est irréversible, et "
+                    "cet emplacement ne gagne plus de succès (vos autres "
                     "emplacements, si). La sauvegarde d'avant reste dans les copies de sauvegarde."),
                 { L("Complete", "Terminer"), L("Cancel", "Annuler") }, 1, true, [this](int choice) {
                     if (choice != 0)
                         return;
                     completesave::Request();
                     fprintf(stderr, "[gamemenu] complete this save: asked\n");
-                    Toast(L("The save is completed in the hub", "La sauvegarde est terminée au hub"), 5);
+                    Toast(L("The save will be completed", "La sauvegarde va être terminée"), 5);
                 } });
             return;
         case -1:

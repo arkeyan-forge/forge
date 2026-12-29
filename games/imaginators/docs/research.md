@@ -75,8 +75,13 @@ than the HUD's picture, which is why the 128x128 one is kept. The crystal is the
 from the blocks the game read (`PortalSeen`), all the picture needs, so its Toy Box seat and the launcher's "On the
 portal" row show it too (forge #663).
 
+**On Wii U** (#794, 2026-12-28) [V]: the game takes the portrait as a photo of its own album, 384x384, 32-bit RGBA, linear, the
+bottom row first too. `games/imaginators_wiiu/portrait.cpp` saves it when it is the one the HUD waits for
+(`CGuiManager::_portraitTask`), scaled down to 128x128 by the same `creation_portrait.h`.
+
 ## The chest pile (launcher #152, 2026-11-18) [V]
-The Imaginite chests waiting in front of the Academy, and how the port adds some (`games/imaginators/chests.cpp`). Read from the
+The Imaginite chests waiting in front of the Academy, and how the port adds some (`games/imaginators/chests.cpp`, its kinds and
+files in `chest_pile.h`, shared with the Wii U edition). Read from the
 code, then checked in runs (a new game to the hub, then a continue from its save).
 - **The pile**: the collectible manager (the global `0x837E8C68`, set by `sub_82AB4EF8`) holds the slot's tracker system at
   +0x20, whose list at +0x30 is the pile (a list: count +8, items +0x14). A chest: its toy id (64 bits) at +8, opened (a byte) at

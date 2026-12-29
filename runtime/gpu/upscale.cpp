@@ -225,7 +225,7 @@ bool gpu::UpscalerAvailable(Upscaler upscaler)
     std::lock_guard lock(g_mutex);
     if (g_context == nullptr || g_context->device == nullptr)
         return false;
-    if (upscaler == Upscaler::Fsr3)
+    if (upscaler != Upscaler::MetalFx)
         return fsr::Available();
     return MTLFX::TemporalScalerDescriptor::supportsDevice(
         static_cast<plume::MetalDevice*>(g_context->device.get())->mtl);
@@ -234,7 +234,7 @@ bool gpu::UpscalerAvailable(Upscaler upscaler)
 bool gpu::UpscalerAvailable(Upscaler upscaler)
 {
     std::lock_guard lock(g_mutex);
-    return upscaler == Upscaler::Fsr3 && g_context != nullptr && g_context->device != nullptr && fsr::Available();
+    return upscaler != Upscaler::MetalFx && g_context != nullptr && g_context->device != nullptr && fsr::Available();
 }
 #endif
 
@@ -243,9 +243,10 @@ void gpu::Upscale(const UpscaleDesc& given)
     ProducerLock producer;
     UpscaleDesc desc = given;
     desc.objectCount = std::min(desc.objectCount, MaxUpscaleObjects);
-    desc.objectMotions = desc.objectCount != 0 ? static_cast<const float*>(FrameCopy(given.objectMotions,
-                                                     (desc.objectCount + 1) * 16 * sizeof(float)))
-                                               : nullptr;
+    desc.objectMotions =
+        desc.objectCount != 0
+            ? static_cast<const float*>(FrameCopy(given.objectMotions, (desc.objectCount + 1) * 16 * sizeof(float)))
+            : nullptr;
     Enqueue([=] {
 #if defined(ARKEYAN_METAL)
         if (desc.upscaler == Upscaler::MetalFx)
@@ -255,11 +256,14 @@ void gpu::Upscale(const UpscaleDesc& given)
         }
 #endif
         std::lock_guard lock(g_mutex);
-        if (DeviceLost())
+        if (DeviceLost() || !Made(desc.color) || !Made(desc.depth) || !Made(desc.output))
             return;
         SettleCopies(desc.color);
         SettleCopies(desc.depth);
         SettleCopies(desc.output);
-        fsr::Upscale(desc);
+        if (desc.upscaler == Upscaler::Fsr1)
+            fsr::UpscaleFsr1(desc);
+        else
+            fsr::Upscale(desc);
     });
 }

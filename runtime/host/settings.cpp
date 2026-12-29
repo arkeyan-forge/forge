@@ -72,7 +72,16 @@ namespace
             if (unknown.empty())
                 s.cheats = mask;
             else
-                Warn(source, "cheats", value, "a list of cheats (gold, invincible, levels, gates)");
+                Warn(source, "cheats", value, "a list of cheats (gold, invincible, levels, gates, revive)");
+        }
+
+        bool CheatMultiplier(const std::string& source, const std::string& value)
+        {
+            const uint32_t factor = cheats::ParseMultiplier(value);
+            if (factor == 0)
+                return Warn(source, "cheat_multiplier", value, "1, 2, 5 or 10");
+            s.cheatMultiplier = factor;
+            return true;
         }
 
         bool Scale(const std::string& source, const std::string& value)
@@ -129,7 +138,7 @@ namespace
         bool Upscaler(const std::string& source, const std::string& value, bool internal)
         {
             if (!upscalemode::ParseUpscaler(value, s.upscaler, internal))
-                return Warn(source, "upscaler", value, "off or fsr3");
+                return Warn(source, "upscaler", value, "off, fsr1 or fsr3");
             return true;
         }
 
@@ -492,6 +501,8 @@ namespace
             set.HudEdge(file, it->second);
         if (auto it = game.find("cheats"); it != game.end())
             set.Cheats(file, it->second);
+        if (auto it = game.find("cheat_multiplier"); it != game.end())
+            set.CheatMultiplier(file, it->second);
         if (auto it = game.find("hd_textures"); it != game.end())
             set.Bool(file, "hd_textures", it->second, s.hdTextures);
     }
@@ -532,6 +543,8 @@ namespace
             set.HudEdge("ARKEYAN_HUD_EDGE", value);
         if (const char* value = arkeyanenv::Get("ARKEYAN_CHEATS", getEnv))
             set.Cheats("ARKEYAN_CHEATS", value);
+        if (const char* value = arkeyanenv::Get("ARKEYAN_CHEAT_MULTIPLIER", getEnv))
+            set.CheatMultiplier("ARKEYAN_CHEAT_MULTIPLIER", value);
         if (const char* value = arkeyanenv::Get("ARKEYAN_TOYBOX_AUTO_OPEN", getEnv))
             set.Bool("ARKEYAN_TOYBOX_AUTO_OPEN", "toybox_auto_open", value, s.toyboxAutoOpen);
         if (const char* value = arkeyanenv::Get("ARKEYAN_KEEP_REAL_COPIES", getEnv))
@@ -770,6 +783,12 @@ namespace
                 return false;
             set.Cheats(cli, value);
         }
+        else if (option == "--cheat-multiplier")
+        {
+            if (!line.TakeValue())
+                return false;
+            set.CheatMultiplier(cli, value);
+        }
         else
             return std::nullopt;
         return true;
@@ -845,6 +864,7 @@ bool ParseSettings(const LauncherConfig& config, const std::string& gameSection,
         settings.nightmareFromStart = false;
         settings.sharePickups = true;
         settings.cheats = 0;
+        settings.cheatMultiplier = 1; // local only: both games must earn the same
         settings.skipIntroMovies = false;
         settings.hudEdge = 0; // the panels' matrices are in the checked guest state
     }
@@ -914,7 +934,8 @@ std::string SettingsHelp(const char* program)
         "  --share-pickups <0|1>       Spyro's Adventure: gold, experience and food for every player (default 1)\n"
         "  --four-players <0|1>        Spyro's Adventure: Players 3 and 4 on this computer (default 0)\n"
         "  --hud-edge <0-100>          Spyro's Adventure: the players' panels toward the screen's corners (default 0)\n"
-        "  --cheats <list>             gold, invincible, levels, gates, comma-separated (none: off)\n"
+        "  --cheats <list>             gold, invincible, levels, gates, revive, comma-separated (none: off)\n"
+        "  --cheat-multiplier <n>      XP and gold gains times 1 (off), 2, 5 or 10; not online\n"
         "  --list-gamepads             print the connected gamepads and their key, then quit\n"
         "  --portal-probe              look for real portals, print one JSON line per portal, then quit\n"
         "  --portal-toys               read and write a real portal's toys for the launcher (JSON lines), no game\n"
@@ -967,7 +988,9 @@ std::string DescribeSettings(const RuntimeSettings& s)
                    : "") +
            (s.nightmareFromStart ? ", nightmare from the start" : "") + (s.sharePickups ? "" : ", pickups not shared") +
            (s.fourPlayers ? ", four players" : "") + (s.hudEdge != 0 ? fmt::format(", hud edge {}", s.hudEdge) : "") +
-           (s.cheats != 0 ? ", cheats " + cheats::Format(s.cheats) : "") + (s.showFps ? ", fps counter" : "") +
+           (s.cheats != 0 ? ", cheats " + cheats::Format(s.cheats) : "") +
+           (s.cheatMultiplier != 1 ? fmt::format(", xp and gold x{}", s.cheatMultiplier) : "") +
+           (s.showFps ? ", fps counter" : "") +
            (s.debugScreen == 1      ? ", debug screen"
                : s.debugScreen == 2 ? ", debug screen full"
                                     : "") +

@@ -50,8 +50,9 @@ bool SetTextLanguage(std::string_view) { return true; }
 
 int main()
 {
-    Check(netplay::VersionLabel("0.10.0", true) == "0.10.0-o" && netplay::VersionLabel("0.10.0", false) == "0.10.0",
-        "an online session shows -o after the game's version");
+    Check(netplay::VersionLabel("360", "0.10.0", true) == "360-0.10.0-o" &&
+              netplay::VersionLabel("WiiU", "0.1.0", false) == "WiiU-0.1.0",
+        "the console shows before the game's version, an online session's -o after it");
     Check(netplay::SessionFrameRate("30") == 30 && netplay::SessionFrameRate("60") == 60, "valid session frame rates");
     for (const char* invalid : std::array<const char*, 6>{ nullptr, "", "0", "120", "30x", " 60" })
         Check(netplay::SessionFrameRate(invalid) == 0, "session FPS is required and exact");

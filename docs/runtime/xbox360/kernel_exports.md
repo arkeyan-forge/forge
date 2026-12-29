@@ -94,7 +94,7 @@ returns 0 and logs once. **A stub that "succeeds" without writing its outputs is
 | `KeReleaseSpinLockFromRaisedIrql` | implemented (`kernel/sync.cpp`) | atomic store 0. |
 | `KeResetEvent` | implemented (`kernel/sync.cpp`) | dispatcher-header events; header bound through the `SSAK` marker. `KeSetEvent` on a null header is tolerated (XAudio2 driver callback). |
 | `KeSetAffinityThread` | implemented (`kernel/threads.cpp`) | scheduling hints ignored; the host scheduler decides (affinity: writes the old mask). |
-| `KeSetBasePriorityThread` | implemented (`kernel/threads.cpp`) | scheduling hints ignored; the host scheduler decides (affinity: writes the old mask). |
+| `KeSetBasePriorityThread` | implemented (`kernel/threads.cpp`) | 16 (`THREAD_PRIORITY_TIME_CRITICAL`) makes the thread timing critical (`PlatformSetThreadTimingCritical`, see the audio page); a lower value sets the normal scheduling back. |
 | `KeSetCurrentProcessType` | implemented (`kernel/system.cpp`) | no-op. |
 | `KeSetDisableBoostThread` | implemented (`kernel/threads.cpp`) | scheduling hints ignored; the host scheduler decides (affinity: writes the old mask). |
 | `KeSetEvent` | implemented (`kernel/sync.cpp`) | dispatcher-header events; header bound through the `SSAK` marker. `KeSetEvent` on a null header is tolerated (XAudio2 driver callback). |

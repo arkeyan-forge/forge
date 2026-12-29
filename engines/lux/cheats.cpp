@@ -3,7 +3,10 @@
 // - Invincible: a Character's hit handler (GAME_HOOK_Character_OnHit) returns at once when the character's flags have
 //   the invulnerable bit, the one PlayerInvincibleTrigger sets; for a player-controlled character the hook sets it for
 //   the call and puts the flags back.
-// - Infinite gold: Property::Subtract (GAME_HOOK_Property_Subtract) is skipped for the gold property; adds go through.
+// - Infinite gold: Property::Subtract (GAME_HOOK_Property_Subtract) is skipped for the gold property, and a gold gain
+//   (GAME_HOOK_Character_AddGold) adds game::GoldCap, which the game's own cap turns into a full purse.
+// - XP and gold multiplier: a positive amount of Character_AddGold (Infinite gold off) and Character_AddXp
+//   (GAME_HOOK_Character_AddXp), times cheats::ActiveMultiplier().
 // - Every gate open: an elemental gate's update (GAME_HOOK_ElementalGate_Update) opens when its element is the player's
 //   entry of the element table; the table holds the gate's element for the call only.
 // - Every level open: the chapter select's refresh (GAME_HOOK_ChapterSelect_Refresh) asks the story flags
@@ -53,6 +56,30 @@ PPC_FUNC(GAME_HOOK(Property_Subtract))
     if (cheats::On(cheats::Gold) && property != 0 && PPC_LOAD_U32(property - 4) == game::GoldProperty)
         return;
     GAME_IMP(Property_Subtract)(ctx, base);
+}
+#endif
+
+#ifdef GAME_HOOK_Character_AddGold
+// r4: the amount added (AddGold caps the gold at game::GoldCap).
+PPC_FUNC_IMPL(GAME_IMP(Character_AddGold));
+PPC_FUNC(GAME_HOOK(Character_AddGold))
+{
+    if (cheats::On(cheats::Gold))
+        ctx.r4.u64 = game::GoldCap;
+    else if (ctx.r4.s32 > 0)
+        ctx.r4.u64 = uint32_t(ctx.r4.s32) * cheats::ActiveMultiplier();
+    GAME_IMP(Character_AddGold)(ctx, base);
+}
+#endif
+
+#ifdef GAME_HOOK_Character_AddXp
+// r4: the experience added (a pickup, a quest's reward); the game caps it.
+PPC_FUNC_IMPL(GAME_IMP(Character_AddXp));
+PPC_FUNC(GAME_HOOK(Character_AddXp))
+{
+    if (ctx.r4.s32 > 0)
+        ctx.r4.u64 = uint32_t(ctx.r4.s32) * cheats::ActiveMultiplier();
+    GAME_IMP(Character_AddXp)(ctx, base);
 }
 #endif
 

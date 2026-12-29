@@ -171,8 +171,8 @@ namespace
             &RuntimeSettings::debugScreen, 1u, 2u);
         CheckMember({ "video", "edge_smoothing", "game", "off", "bad", "auto, game, light or off", "--edge-smoothing" },
             &RuntimeSettings::edgeSmoothing, edgesmoothing::Game, edgesmoothing::Off);
-        CheckMember({ "video", "upscaler", "off", "fsr3", "bad", "off or fsr3", "", "ARKEYAN_UPSCALER" },
-            &RuntimeSettings::upscaler, upscalemode::Upscaler::Off, upscalemode::Upscaler::Fsr3);
+        CheckMember({ "video", "upscaler", "off", "fsr1", "bad", "off, fsr1 or fsr3", "", "ARKEYAN_UPSCALER" },
+            &RuntimeSettings::upscaler, upscalemode::Upscaler::Off, upscalemode::Upscaler::Fsr1);
         CheckMember({ "video", "fsr_quality", "native", "balanced", "bad",
                         "native, quality, balanced, performance or ultra_performance", "", "ARKEYAN_FSR_QUALITY" },
             &RuntimeSettings::fsrQuality, upscalemode::Quality::Native, upscalemode::Quality::Balanced);
@@ -247,7 +247,7 @@ namespace
     {
         CheckSetting(
             { "ssa", "cheats", "gold, invincible", "none", "gold,flying",
-                "a list of cheats (gold, invincible, levels, gates)", "--cheats", "ARKEYAN_CHEATS", false },
+                "a list of cheats (gold, invincible, levels, gates, revive)", "--cheats", "ARKEYAN_CHEATS", false },
             [](const RuntimeSettings& settings) { return settings.cheats; },
             uint32_t(cheats::Gold | cheats::Invincible), uint32_t(0));
         CHECK(cheats::Parse("gates,levels") == (cheats::Gates | cheats::Levels));
@@ -255,6 +255,22 @@ namespace
         CHECK(cheats::Format(0) == "none");
         std::string unknown;
         CHECK(cheats::Parse(" gold ,x, ,y", &unknown) == cheats::Gold && unknown == "x,y");
+        CheckMember({ "ssa", "cheat_multiplier", "5", "10", "3", "1, 2, 5 or 10", "--cheat-multiplier",
+                        "ARKEYAN_CHEAT_MULTIPLIER", false },
+            &RuntimeSettings::cheatMultiplier, 5u, 10u);
+        CHECK(cheats::ParseMultiplier("off") == 1 && cheats::ParseMultiplier("2") == 2 &&
+              cheats::ParseMultiplier("") == 0);
+        // Not online: both games must earn the same.
+        CHECK(Parse({}, { { "ARKEYAN_NETPLAY_HOST", "1" }, { "ARKEYAN_CHEAT_MULTIPLIER", "5" } }, {})
+                  .settings.cheatMultiplier == 1);
+        CHECK(cheats::Parse("revive") == cheats::Revive &&
+              cheats::Format(cheats::Revive | cheats::Gates) == "gates,revive");
+        // Revive: a Skylander the portal brings in with no health plays again; one out of health in play is left to the
+        // game (it asks for another figure), and a healthy one keeps its health.
+        CHECK(cheats::ReviveOnArrival(true, 0.0f));
+        CHECK(cheats::ReviveOnArrival(true, -0.5f));
+        CHECK(!cheats::ReviveOnArrival(false, 0.0f));
+        CHECK(!cheats::ReviveOnArrival(true, 270.0f));
     }
 
     void CheckBindings()
@@ -384,7 +400,7 @@ namespace
         const auto fileInternal = Parse({ { "video", { { "upscaler", "metalfx" } } } }, {}, {});
         CHECK(fileInternal.ok && fileInternal.settings.upscaler == upscalemode::Upscaler::Off);
         CHECK(fileInternal.warnings ==
-              (std::vector<std::string>{ "launcher.ini: upscaler=metalfx is not off or fsr3; ignored" }));
+              (std::vector<std::string>{ "launcher.ini: upscaler=metalfx is not off, fsr1 or fsr3; ignored" }));
         const auto emptyCurrent = Parse({}, { { "SSA_SPEAKERS", "5.1" }, { "SKY_SPEAKERS", "" } }, {});
         CHECK(emptyCurrent.ok && emptyCurrent.settings.speakers == speakers::Auto);
         CHECK(emptyCurrent.warnings ==

@@ -879,7 +879,10 @@ namespace collection
     std::string UpgradeIconPath(const std::string& gameId, const std::string& icon)
     {
         const Game* game = Catalogue::Get().FindGame(gameId);
-        return game == nullptr || icon.empty() ? std::string() : FirstCached(*game, { "upgrades/" + icon });
+        if (game == nullptr || icon.empty())
+            return {};
+        std::string path = FirstCached(*game, { "upgrades/" + icon });
+        return path.empty() && !game->editionOf.empty() ? UpgradeIconPath(game->editionOf, icon) : path; // as Upgrades
     }
 
     namespace
@@ -1131,6 +1134,21 @@ namespace collection
                 pixel = (pixel & 0xFFFFFFu) | uint32_t(std::lround((pixel >> 24) * cover)) << 24;
             }
         return out;
+    }
+
+    bool FillsEdge(const Image& image)
+    {
+        size_t edge = 0, solid = 0;
+        for (int y = 0; y < image.height; y++)
+            for (int x = 0; x < image.width; x++)
+            {
+                const float r = std::hypot((x + 0.5f) / image.width - 0.5f, (y + 0.5f) / image.height - 0.5f);
+                if (r < 0.45f || r > 0.5f)
+                    continue;
+                edge++;
+                solid += (image.rgba[size_t(y) * image.width + x] >> 24) >= 128;
+            }
+        return solid * 2 > edge && edge > 0;
     }
 
     Image JoinHalves(const Image& top, const Image& bottom)

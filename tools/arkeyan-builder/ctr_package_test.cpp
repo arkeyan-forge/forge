@@ -29,7 +29,7 @@ int main(int argc, char** argv)
     if (argc == 4 && std::string(argv[1]) == "--disc")
     {
         std::vector<Game> games;
-        for (const char* id : { "ssa3ds", "giants3ds", "swapforce3ds", "trapteam3ds", "racing3ds" })
+        for (const char* id : { "ssa_3ds", "giants_3ds", "swapforce_3ds", "trapteam_3ds", "racing_3ds" })
             games.push_back(ReadGame(id, ReadKeyValues(fs::path(argv[3]) / "games" / id / "game.txt")));
         printf("%s\n", IdentifyCtr(games, argv[2])->id.c_str());
         return 0;
@@ -74,7 +74,7 @@ int main(int argc, char** argv)
     CHECK(PrepareCtrPackage(game, input, root / "work", root / "files", "stamp\n"));
     std::ofstream(root / "files/game.3ds").put('x');
     CHECK(PrepareCtrPackage(game, input, root / "work", root / "files", "stamp\n"));
-    for (const char* id : { "ssa3ds", "giants3ds", "swapforce3ds", "trapteam3ds", "racing3ds" })
+    for (const char* id : { "ssa_3ds", "giants_3ds", "swapforce_3ds", "trapteam_3ds", "racing_3ds" })
     {
         const auto recipe = ReadGame(id, ReadKeyValues(fs::path(argv[1]) / "games" / id / "game.txt"));
         CHECK(recipe.platform == "3ds" && recipe.ctrProducts.size() == 1 && recipe.codeSha256.size() == 1);

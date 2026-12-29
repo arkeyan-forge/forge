@@ -220,7 +220,7 @@ namespace ctr
         running = &self;
     }
 
-    void Kernel::Yield(Lock& lock, Thread& self)
+    void Kernel::GiveWay(Lock& lock, Thread& self)
     {
         __atomic_store_n(&self.ctx.preempt, 0u, __ATOMIC_RELAXED);
         if (Thread* best = Best(self.core); best != nullptr && best != &self && best->priority < self.priority)
@@ -455,7 +455,7 @@ namespace ctr
         if (number == ArmYield)
         {
             Lock lock(m_lock);
-            Yield(lock, self);
+            GiveWay(lock, self);
             return;
         }
         if (m_trace >= 2)
@@ -469,7 +469,7 @@ namespace ctr
             void operator()() const
             {
                 Lock lock(kernel.m_lock);
-                kernel.Yield(lock, self);
+                kernel.GiveWay(lock, self);
             }
             ~Preempt() { (*this)(); }
         } preempt{ *this, self };

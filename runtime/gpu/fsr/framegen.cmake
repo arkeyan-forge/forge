@@ -18,7 +18,8 @@ function(ffx_shader name hlsl)
     set(dxc_common -nologo -T cs_6_2 -E CS -Wno-for-redefinition -Wno-ambig-lit-shift ${ARGN})
     get_filename_component(dir ${hlsl} DIRECTORY)
     file(GLOB headers ${FFX_SDK}/include/FidelityFX/gpu/*.h ${FFX_SDK}/include/FidelityFX/gpu/frameinterpolation/*.h
-        ${FFX_SDK}/include/FidelityFX/gpu/opticalflow/*.h ${FFX_SDK}/include/FidelityFX/gpu/spd/*.h)
+        ${FFX_SDK}/include/FidelityFX/gpu/opticalflow/*.h ${FFX_SDK}/include/FidelityFX/gpu/spd/*.h
+        ${FFX_SDK}/include/FidelityFX/gpu/fsr1/*.h)
     set(spv ${SHADER_OUT}/fsr_${name}.spv)
     add_custom_command(OUTPUT ${spv}
         COMMAND ${DXC} ${dxc_common} -spirv -fspv-target-env=vulkan1.1 -fvk-use-dx-layout ${FSR_SPIRV_SHIFTS} -Fo ${spv} ${hlsl}

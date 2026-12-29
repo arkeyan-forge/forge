@@ -229,7 +229,7 @@ namespace ctr
         // runnable.
         Thread* Best(uint32_t core);
         // Gives the core to a thread of higher priority, if there is one, and takes it back after.
-        void Yield(Lock& lock, Thread& self);
+        void GiveWay(Lock& lock, Thread& self);
         // Blocks on m_changed while `runnable` is false, seen as runnable by the others meanwhile.
         template <class Wake>
         void Block(Thread& self, Wake wait);

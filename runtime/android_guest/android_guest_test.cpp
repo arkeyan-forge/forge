@@ -174,6 +174,14 @@ namespace
         CHECK(symbol(second, "nothing") == 0);
         CHECK(Export("sample_2.so", "across") == exported("across") && Export("sample.so", "across") == 0);
 
+        // A library the host makes: found under each spelling of its name, its symbols from the host.
+        AddHostLibrary("libhosted.so", [](const char* name) { return strcmp(name, "made") == 0 ? 0x1234u : 0u; });
+        const uint32_t hosted = Invoke(imp_dlopen, { CopyString("hosted"), 0 });
+        CHECK(hosted != 0 && hosted != first && hosted != second);
+        CHECK(Invoke(imp_dlopen, { CopyString("/data/app/lib/arm/libhosted.so"), 0 }) == hosted);
+        CHECK(Invoke(imp_dlopen, { CopyString("hosted.so"), 0 }) == hosted);
+        CHECK(symbol(hosted, "made") == 0x1234 && symbol(hosted, "across") == 0);
+
         // A library as an ahead-of-time compiler writes it: functions as bytes, and its data found by name too.
         const uint32_t third = Invoke(imp_dlopen, { CopyString("sample_3.so"), 0 });
         CHECK(Call(symbol(third, "from_bytes"), {}) == 7 && Call(symbol(third, "trapped"), { 0 }) == 0);
@@ -361,9 +369,11 @@ namespace
         CHECK(g_counted == 5);
 
         // A host function where the translation has none: a Thumb address.
-        ReplaceFunction(g_armLayout.codeBase + 0x101, CountCall);
+        CHECK(ReplaceFunction(g_armLayout.codeBase + 0x101, CountCall) == nullptr);
         Call(g_armLayout.codeBase + 0x101, { 3 });
         CHECK(g_counted == 8);
+        // Replaced again: the earlier function comes back, for the new one to call.
+        CHECK(ReplaceFunction(g_armLayout.codeBase + 0x101, CountCall) == CountCall);
     }
 
     // The system's zlib: raw deflate and back, as an engine reads a package's entries, a few bytes at a time.

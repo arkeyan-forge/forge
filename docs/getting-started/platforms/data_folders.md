@@ -67,7 +67,7 @@ Rules (tested by `ArkeyanDatadirTest` on fake trees only):
 **Never runs in a test run**: skipped when `ARKEYAN_DATA`, `ARKEYAN_LAUNCHER_DATA`, `ARKEYAN_SAVE_DIR`, `ARKEYAN_SETTINGS`,
 `ARKEYAN_LAUNCHER_INI` or `ARKEYAN_COLLECTION` is set (the old folders would be the player's own).
 
-**Removing it all**: Arkeyan Launcher's Settings > Launcher > "Uninstall everything" removes the built games, the game-data copies, `kit/`, `toolchains/`, `logs/`, the
+**Removing it all**: Arkeyan Launcher's Settings > General > "Uninstall everything" removes the built games, the game-data copies, `kit/`, `toolchains/`, `logs/`, the
 caches, `launcher.ini`, the shortcuts and the launcher itself, and the saves and the collection only when its box is ticked; it never touches a disc image,
 the older-layout folders above, or anything outside these folders ([../../release/launcher/install_flow.md](../../release/launcher/install_flow.md)).
 

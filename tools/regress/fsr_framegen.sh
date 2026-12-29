@@ -10,7 +10,7 @@
 #
 #   tools/regress/fsr_framegen.sh [<game>...]     (default: every game whose disc is set)
 #   EXE_DIR=<dir> overrides build-<game>/ (build/ for SSA).
-#   ARKEYAN_FSR_QUALITY=native: also checks the scene is at the frame's own scale ("[upscale] fsr3 native" line).
+#   ARKEYAN_FSR_QUALITY=native: also checks the scene is at the output's own size ("[upscale] fsr3 native" line).
 #
 # Every run is isolated (docs/getting-started/testing.md) under private/runs/fsr_framegen-<game>[...], through
 # ../gamelock.sh when it exists; it kills only its own pids. Exit 0: every check of every game passed.
@@ -45,12 +45,14 @@ framegen_checks() {
         ok "$game: frame generation never failed"
     grep -aq '\[guard\]' "$log" && bad "$game: a [guard] line: $(grep -a '\[guard\]' "$log" | head -1)" || ok "$game: no [guard]"
     if [ "${ARKEYAN_FSR_QUALITY:-}" = native ]; then
-        # "[upscale] fsr3 native: the scene at scale 2, upscaled to the frame's scale 2 (...)": both scales the same.
-        local scales
-        scales=$(grep -a '\[upscale\] fsr3 native: the scene at scale' "$log" | head -1 |
-            sed -n "s/.*scene at scale \([0-9]*\), upscaled to the frame's scale \([0-9]*\).*/\1 \2/p")
-        [ -n "$scales" ] && [ "${scales% *}" = "${scales#* }" ] && ok "$game: native, the scene at the frame's scale (${scales% *})" ||
-            bad "$game: native, the scene not at the frame's scale (${scales:-no '[upscale] fsr3 native' line})"
+        # "[upscale] fsr3 native: the scene at scale 2.32, upscaled to the frame's scale 2 (ratio 1.06, ...)": ratio 1
+        # on the scene's nearer axis, so the width ratio is at most a 1000x600 scene's own stretch (1.067).
+        local ratio
+        ratio=$(grep -a '\[upscale\] fsr3 native: the scene at scale' "$log" | head -1 |
+            sed -n 's/.*(ratio \([0-9.]*\),.*/\1/p')
+        [ -n "$ratio" ] && awk -v r="$ratio" 'BEGIN { exit !(r >= 1 && r <= 1.07) }' &&
+            ok "$game: native, the scene at the output's size (ratio $ratio)" ||
+            bad "$game: native, the scene not at the output's size (${ratio:-no '[upscale] fsr3 native' line})"
     fi
     local n pattern='*gen_*.png'
     [ "${route_mode:-0}" = 1 ] && pattern='*.p[pn][mg]' # the route's own shots (its runs set no snapshot prefix)

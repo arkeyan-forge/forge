@@ -38,7 +38,6 @@ namespace
     // The FPS counter: frames presented over the last half second.
     uint64_t g_countStart, g_countFrames;
     std::string g_fpsText = "-- FPS";
-    std::string g_perfLogName; // the performance log's file name
 
     // Writes one key of the game's own section in launcher.ini (the file the launcher shows). The file is read and written whole:
     // every other key is kept, comments are not.
@@ -86,6 +85,7 @@ void gamemenu::Init(const RuntimeSettings& settings, SDL_Window* window, const c
     g_values.hudEdge = settings.hudEdge;
     g_values.hudEdgeShown = ::game::Current().hudEdge;
     g_values.cheats = cheats::Active();
+    g_values.cheatMultiplier = cheats::ActiveMultiplier();
     g_values.upscaler = uint32_t(settings.upscaler);
     g_values.fsrQuality = uint32_t(settings.fsrQuality);
     g_values.frameGeneration = settings.fsrFrameGeneration;
@@ -146,69 +146,6 @@ bool gamemenu::SetDebugScreen(uint32_t level)
 }
 
 bool gamemenu::CycleDebugScreen() { return SetDebugScreen(debugscreen::NextLevel(g_values.debugScreen)); }
-
-bool gamemenu::SetPerfLog(bool on)
-{
-    if (std::FILE* stopped = PerfLogStopped())
-        fclose(stopped);
-    if (!on)
-    {
-        if (std::FILE* file = SwapPerfLog(nullptr))
-            fclose(file);
-        g_values.perfLog = false;
-        Logged("perf_log", "off");
-        return true;
-    }
-    if (g_values.perfLog)
-        return true;
-    // The logs folder (ARKEYAN_LAUNCHER_LOG_DIR as for the report), a file per recording: <game>-perf-<date>-<time>.csv.
-    fs::path folder = datadir::Logs();
-    if (const char* chosen = arkeyanenv::Get("ARKEYAN_LAUNCHER_LOG_DIR"))
-        folder = datadir::FromText(chosen);
-    std::error_code error;
-    fs::create_directories(folder, error);
-    std::string name = report::FileName(ARKEYAN_GAME_ID);
-    if (size_t at = name.find("-report-"); at != std::string::npos)
-        name.replace(at, 8, "-perf-");
-    if (size_t dot = name.rfind(".txt"); dot != std::string::npos)
-        name.replace(dot, 4, ".csv");
-    fs::path path = folder / datadir::FromText(name.c_str());
-#if defined(_WIN32)
-    std::FILE* file = _wfopen(path.c_str(), L"wb");
-#else
-    std::FILE* file = fopen(path.c_str(), "wb");
-#endif
-    if (file == nullptr)
-    {
-        fprintf(stderr, "[gamemenu] cannot write the performance log %s\n", name.c_str());
-        return false;
-    }
-    if (std::FILE* before = SwapPerfLog(file))
-        fclose(before);
-    g_values.perfLog = true;
-    g_perfLogName = name;
-    Logged("perf_log", name);
-    return true;
-}
-
-bool gamemenu::RecordPerfLogFor(uint64_t seconds)
-{
-    if (g_values.perfLog || !SetPerfLog(true))
-        return false;
-    StopPerfLogAt(SDL_GetTicksNS() + seconds * 1'000'000'000ull);
-    return true;
-}
-
-std::string gamemenu::FinishedPerfLog()
-{
-    std::FILE* stopped = PerfLogStopped();
-    if (stopped == nullptr)
-        return {};
-    fclose(stopped);
-    g_values.perfLog = false;
-    Logged("perf_log", "off (" + g_perfLogName + " finished)");
-    return g_perfLogName;
-}
 
 bool gamemenu::SetFullscreen(bool on)
 {
@@ -291,6 +228,18 @@ bool gamemenu::SetCheat(uint32_t cheat, bool on)
         recompachievements::Casual("cheats");
     Logged("cheats", cheats::Format(g_values.cheats));
     return Save("", "cheats", cheats::Format(g_values.cheats));
+}
+
+bool gamemenu::SetCheatMultiplier(uint32_t factor)
+{
+    if (netplay::Online() || (cheats::Multiplier & g_values.cheatsOffered) == 0)
+        return false;
+    g_values.cheatMultiplier = factor;
+    cheats::SetMultiplier(factor);
+    if (factor != 1)
+        recompachievements::Casual("cheats");
+    Logged("cheat_multiplier", std::to_string(factor));
+    return Save("", "cheat_multiplier", std::to_string(factor));
 }
 
 bool gamemenu::SetHudEdge(uint32_t percent)

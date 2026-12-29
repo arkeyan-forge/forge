@@ -1,7 +1,7 @@
 # Contributing to the Arkeyan forge
 
 This page says what is welcome, how to send it, and what a pull request needs before it can be merged. Questions: the
-[Discord](https://discord.gg/UMQY4SAS3F) or an [issue](https://github.com/arkeyan-forge/forge/issues).
+[Discord](https://discord.gg/ZUvxZyydnp) or an [issue](https://github.com/arkeyan-forge/forge/issues).
 
 ## What you can contribute
 - **The ports**: the runtime, the engines' and games' hooks, the builder, the tools, the docs, our patches to the

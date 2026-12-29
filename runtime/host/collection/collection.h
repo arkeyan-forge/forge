@@ -60,6 +60,7 @@ namespace collection
         std::string edition; // a same-tag edition the player picked ("Crystal Clear Wham-Shell")
         VariantKind editionKind = VariantKind::Base;
         bool favourite = false;
+        int order = 0; // its place in the Custom sort (MoveBefore), from 1; 0: none yet
         std::string lastGame, lastUsed;
         std::string
             origin; // "created" (Add a figure, a duplicate), "imported", "portal" (copy of a real toy); empty: older
@@ -110,6 +111,10 @@ namespace collection
     // A creation crystal shows its class and level instead ("Ninja · Level 14"), "Ready to create" when blank. A figure with a category title has it before its level
     // ("Giant · Level 15").
     std::string LevelText(const Figure& figure, const std::string& game, bool french = false);
+    // The gold line under it ("1,200 gold"): a readable Skylander's, mini's or made crystal's, any game; empty otherwise.
+    std::string GoldText(const Figure& figure, bool french = false);
+    // `value` with its thousands grouped, as Arkeyan Launcher writes them: "1,234"; "1 234" in French.
+    std::string Thousands(long long value, bool french = false);
     // The title a card shows before the level ("Giant", "Swapper", "Trap Master", "SuperCharger", "Sensei", "Mini"),
     // empty for the other categories. French with `french`.
     std::string CategoryTitle(Category category, bool french = false);
@@ -223,6 +228,10 @@ namespace collection
     // The label cleaned (CleanLabel); empty clears it.
     bool SetLabel(const std::string& path, const std::string& label);
     bool SetFavourite(const std::string& path, bool favourite);
+    // The Custom sort (search.h): puts the card of `file` (a swapper's either half) just before the card of `before`, or
+    // last when `before` is empty or not found. Every card of the shelf `game` shows in Custom is numbered first, in the
+    // order shown, so the first move keeps every other card where the player saw it.
+    bool MoveBefore(const std::string& file, const std::string& before, const std::string& game);
     // One of the toy's same-tag editions by name (or any text with `kind`); empty clears it.
     bool SetEdition(const std::string& path, const std::string& edition, VariantKind kind);
     // A game took the figure: last game and time, and per game the time and a use count (Recent).

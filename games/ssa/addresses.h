@@ -100,6 +100,18 @@
 #define GAME_FUNC_Progress_RecordLevel sub_8276D9E0
 #define GAME_HOOK_SaveSlot_Write sub_828538E8
 #define GAME_HOOK_SaveSlot_Read sub_828539F8
+// Its finds (docs/engines/lux/complete_save.md, "The finds"): a property table (a level's record, or the progress's
+// tallies at +8) is a sorted tree; Property_Make (out r3, table r4, hash r5, 1 r6, 0 r7, 0 r8) adds a key as the
+// pickup does, Value_Set (value r3, {type 1, integer} r4) writes it. Progress_Rewards (progress r3, kind r4: 1
+// legendary treasures, 2 soul gems, 3 hats, 4 story scrolls) gives what the tallies have earned, as a pickup asks it.
+#define GAME_FUNC_Property_Make sub_82955770
+#define GAME_FUNC_Value_Set sub_8220CAA8
+#define GAME_FUNC_Progress_Rewards sub_8276B788
+// Property_Commit (table r3, key r4; 0: every key but a level's totals): copies the values into the save manager's
+// registry, which is what the slot holds; a value only written in the table is lost at the next load.
+#define GAME_FUNC_Property_Commit sub_829561D8
+// Progress_ReadChallenges (progress r3): sets each Heroic Challenge's "unlocked" from the tallies' mask, as a load does.
+#define GAME_FUNC_Progress_ReadChallenges sub_827641D8
 // "Gotta buy them all" (games/ssa/upgrades_achievement.cpp). Upgrade_Buy (character reference r3, upgrade r4 -> 0 when
 // bought) awards it when the upgrade word is 0x1FF or 0x2FF. Progress_FigureArrived (progress r3, character reference
 // r4): a figure's data read, once per arrival. Progress_Owns (progress r3, character reference r4 -> bool): the figure
@@ -120,6 +132,9 @@
 // Property::Subtract (handle r3, amount r4): the upgrade purchase (sub_8274B040) and the 1P/2P gold transfer
 // (sub_82687DA0) take gold through it; AddGold (sub_8275A440) adds to GoldProperty, capped at 65000.
 #define GAME_HOOK_Property_Subtract sub_82955438
+#define GAME_HOOK_Character_AddGold sub_8275A440 // GAME_FUNC_Character_AddGold, for Infinite gold
+// AddXp (holder r3, amount r4, flag r5): Loot_Collect (a pickup) and sub_82706C00 call it.
+#define GAME_HOOK_Character_AddXp sub_8275A550 // GAME_FUNC_Character_AddXp, for the XP and gold multiplier
 // SpyroElementalGate's update (gate r3, dt f1): opens when the gate's element equals ElementTable[player's element]
 // for player 0 or 1.
 #define GAME_HOOK_ElementalGate_Update sub_82754D20
@@ -135,6 +150,12 @@
 // frame's portal update and arrival. Portal_ExtraFigure (portal object r3 -> figure id): a figure on the portal that no
 // player holds, 0 when none. Pad_Locks: sets the pad records' lock bytes (game::PadLocks).
 #define GAME_HOOK_Portal_Frame sub_827EB1D8
+// Revive (games/ssa/extra_players.cpp). Portal_Arrival (portal manager r3): a figure's arrival steps; one hides the
+// character (Character_Hide, character r3) and then says "needs to rest" when its health is 0. Portal_RestFigure (the
+// portal manager's +12 list r3, figure key r4): a figure that must rest until the next level.
+#define GAME_HOOK_Portal_Arrival sub_827E5078
+#define GAME_HOOK_Character_Hide sub_82822738
+#define GAME_HOOK_Portal_RestFigure sub_82212530
 #define GAME_HOOK_Portal_ExtraFigure sub_82645278
 #define GAME_HOOK_Pad_Locks sub_827F6218
 // Pad_Swap (record r3, record r4, force r5). Portal_FigurePlaced (portal manager r3, place r4, figure r5): the portal
@@ -177,6 +198,7 @@
 #define GAME_HOOK_Pad_Poll sub_828989E0 // the four pads polled
 #define GAME_HOOK_Loot_Collect sub_8273B3D8 // pickup r3: a coin, food or experience taken
 #define GAME_HOOK_Coop_Update sub_827EF120 // dt f1: the co-op teleport points, and the pull of Players 1 and 2
+#define GAME_HOOK_Coop_Link sub_827EEA08 // PlayerCentroid component r3: the line between Players 1 and 2, and its fade
 // A trapped hero put back (games/ssa/trapped_hero.cpp).
 #define GAME_HOOK_Physics_Step sub_8283FF28 // dt f1: one step of every body, once a frame
 #define GAME_FUNC_Body_SetVelocity sub_82146E08 // body r3, velocity r4 (x, y, z)
@@ -219,7 +241,15 @@ namespace game
 {
     constexpr uint32_t CharacterFlags = 424, CharacterInvulnerable = 0x10; // GAME_HOOK_Character_OnHit
     constexpr uint32_t GoldProperty = 0x47A91D51; // the gold property's hash (AddGold); XP is 0xAF511216
+    constexpr uint32_t GoldCap = 65000; // AddGold's cap
     constexpr uint32_t AreaTotalProperty = 0xD20ED98B; // a level record's number of areas (Progress_FindRecord)
+    constexpr uint32_t ProgressTallies = 8; // the progress's table of the story and the tallies of finds
+    constexpr uint32_t ProgressSeen = 24; // the progress's table of the Skylanders seen (the Collection's Skylanders)
+    // The progress's Heroic Challenges, a list (sentinel at +200, first node at +204, next at +4): index +8, level
+    // CRC-32 +12, its Skylander +16, unlocked +65 (Progress_ReadChallenges).
+    constexpr uint32_t ProgressChallenges = 200, ChallengeIndex = 8, ChallengeUnlocked = 65;
+    constexpr uint32_t LevelStatsFlags =
+        108; // Progress_LevelStats: Chapter Select's bits (8 story, 0x100 dare, 0x4000 finds)
     constexpr uint32_t GateElement = 40; // a SpyroElementalGate's element CRC
     constexpr uint32_t ElementTable = 0x82AA5A38, ElementCount = 10; // the element CRCs, by a character's element
 

@@ -13,6 +13,9 @@ namespace gpu::fsr
     // failed: it then stays off for the run, and the caller keeps the picture as it is.
     bool Upscale(const UpscaleDesc& desc);
 
+    // FSR 1 (UpscaleDesc::upscaler Fsr1): EASU, then RCAS at desc.sharpness, from the colour alone. The same contract.
+    bool UpscaleFsr1(const UpscaleDesc& desc);
+
     // Before the device goes away.
     void Shutdown();
 

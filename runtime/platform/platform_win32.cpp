@@ -412,9 +412,12 @@ uint64_t PlatformThreadCpuClock() { return 0; }
 bool PlatformThreadCpuNs(uint64_t, uint64_t&) { return false; }
 #endif
 
-void PlatformSetThreadTimingCritical(uint32_t)
+void PlatformSetThreadTimingCritical(uint32_t periodUs)
 {
-    // timeBeginPeriod(1) (PlatformInit) already makes timed waits precise to about 1 ms.
+    // timeBeginPeriod(1) (PlatformInit) already makes timed waits precise to about 1 ms. Highest, not time critical: a
+    // title's mixing thread spins while its worker runs, and at time critical it could keep the game off a small CPU.
+    if (!SetThreadPriority(GetCurrentThread(), periodUs == 0 ? THREAD_PRIORITY_NORMAL : THREAD_PRIORITY_HIGHEST))
+        fprintf(stderr, "[platform] thread priority: not raised (error %lu)\n", GetLastError());
 }
 
 void PlatformSetProcessAhead(bool ahead)
