@@ -1074,6 +1074,17 @@ elseif(WIN32 AND NOT ARKEYAN_UWP)
 endif()
 arkeyan_quality(ArkeyanLocalPortal)
 
+# The devices of the Wii U and the 3DS hosts, with the Toy Box and the F3 menu (host/console_input.h).
+add_library(ArkeyanConsoleInput STATIC host/console_input.cpp host/console_menu.cpp host/input.cpp host/mouse_input.cpp
+    host/player_devices.cpp host/active_device.cpp host/report.cpp host/gamemenu_debug.cpp host/machine_state.cpp
+    host/perf_log.cpp)
+target_include_directories(ArkeyanConsoleInput PUBLIC .)
+# The game's id is the program's (ARKEYAN_GAME_ID): each program compiles host/local_portal.cpp, the portal's functions.
+# The Toy Box, then its defaults for what these hosts do not have (online play, movies, a game without an adapter).
+target_link_libraries(ArkeyanConsoleInput PUBLIC ArkeyanWiiGlyphs ArkeyanToybox ArkeyanToyboxHost ArkeyanLocalPortal
+    ArkeyanHostFiles SDL3::SDL3-static)
+arkeyan_quality(ArkeyanConsoleInput)
+
 # arkeyan-portal: --portal-toys alone, shipped with the launcher so a real portal's toys need no game installed
 add_executable(ArkeyanPortalTool host/portal_tool.cpp host/portal_toys_main.cpp host/portal_toys.cpp host/portal_async.cpp
     host/portal_hid.cpp host/portal_adpcm.cpp host/portal_mixed.cpp host/portal_emulated.cpp host/portal_identity.cpp

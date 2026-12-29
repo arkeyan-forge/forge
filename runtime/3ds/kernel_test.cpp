@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <filesystem>
 #include <thread>
 #include <vector>
 
@@ -82,6 +83,7 @@ namespace
         void MemoryFill(uint32_t, uint32_t, uint32_t, uint32_t) override {}
         void DisplayTransfer(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) override {}
         void TextureCopy(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t) override {}
+        void MemoryWritten(uint32_t, uint32_t) override {}
     };
 
     // A portal that answers a read of one block with 16 bytes of the block's number.
@@ -478,6 +480,42 @@ int main()
             Call(kernel, ctx, 0x23, { thread });
         g_armFuncTable = nullptr;
         g_armCodeBase = g_armCodeSize = 0;
+    }
+
+    // The save data: in memory until it is committed, then on the disk with a backup of what it replaces.
+    {
+        namespace fs = std::filesystem;
+        const fs::path scratch = fs::temp_directory_path() / "arkeyan-ctr-save-test", saves = scratch / "saves",
+                       folder = saves / "id";
+        std::error_code error;
+        fs::remove_all(scratch, error);
+        const uint8_t one[4] = { 1, 2, 3, 4 }, two[2] = { 9, 9 };
+        uint8_t back[8] = {};
+        {
+            SaveData save;
+            save.Load(saves, folder);
+            Expect(save.List("").empty() && !save.IsFile("a/b.bin"), "a new save is empty");
+            Expect(!save.Create("a/b.bin", 4), "no file in a folder that is not there");
+            Expect(save.CreateFolder("a") && !save.CreateFolder("a") && save.Create("a/b.bin", 4), "a folder, a file");
+            Expect(!save.Create("a/b.bin", 4) && !save.Create("huge", 1ull << 40), "nor twice, nor a huge one");
+            Expect(save.Write("a/b.bin", 0, one, 4) == 4 && save.Read("a/b.bin", 1, back, 8) == 3 && back[0] == 2,
+                "written and read back");
+            Expect(save.Write("a/b.bin", 1ull << 40, one, 4) == 0, "nothing past the largest file");
+            Expect(!fs::exists(folder / "a" / "b.bin"), "nothing on the disk before the commit");
+            Expect(save.Commit() && fs::file_size(folder / "a" / "b.bin", error) == 4, "the commit writes it");
+            save.Write("a/b.bin", 4, two, 2); // never committed
+        }
+        SaveData save;
+        save.Load(saves, folder);
+        Expect(save.Size("a/b.bin") == 4 && save.IsFolder("a") && save.List("a").size() == 1 &&
+                   save.List("").size() == 1 && save.List("")[0].folder,
+            "the next start finds the committed one");
+        save.Write("a/b.bin", 0, two, 2);
+        Expect(save.Commit() && save.Read("a/b.bin", 0, back, 4) == 4 && back[0] == 9 && back[2] == 3, "changed");
+        Expect(fs::exists(scratch / "saves-backup", error), "the version before is in the backups");
+        save.Format();
+        Expect(save.Commit() && !fs::exists(folder / "a" / "b.bin", error), "formatted, then committed");
+        fs::remove_all(scratch, error);
     }
 
     // The rest.

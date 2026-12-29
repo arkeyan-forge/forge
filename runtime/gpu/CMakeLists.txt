@@ -5,7 +5,7 @@ set(ARKEYAN_METAL OFF)
 if(APPLE AND NOT ARKEYAN_MACOS_VULKAN)
     set(ARKEYAN_METAL ON)
 endif()
-add_library(ArkeyanRecompGpu STATIC gpu.cpp gx.cpp draw.cpp buffer_cache.cpp worker.cpp frame_stats.cpp upscale.cpp
+add_library(ArkeyanRecompGpu STATIC gpu.cpp gx.cpp pica.cpp draw.cpp buffer_cache.cpp worker.cpp frame_stats.cpp upscale.cpp
     ../host/resident_memory.cpp ../host/art/xenos_texture.cpp)
 if(ARKEYAN_METAL)
     target_sources(ArkeyanRecompGpu PRIVATE ../platform/metal_device.cpp)
@@ -179,47 +179,55 @@ if(WIN32)
 endif()
 target_link_libraries(ArkeyanRecompGpuTest PRIVATE ArkeyanRecompGpu)
 
-if(ARKEYAN_METAL)
-    add_custom_command(OUTPUT ${SHADER_OUT}/gx.air
-        COMMAND xcrun -sdk macosx metal -fmodules-cache-path=${CMAKE_CURRENT_BINARY_DIR}/metal-cache -std=metal3.0 -mmacosx-version-min=13.0
-            -c ${CMAKE_CURRENT_SOURCE_DIR}/shaders/gx.metal -o ${SHADER_OUT}/gx.air
-        DEPENDS shaders/gx.metal shaders/gx_tev.h VERBATIM)
-    add_custom_command(OUTPUT ${SHADER_OUT}/gx.metallib
-        COMMAND xcrun -sdk macosx metallib ${SHADER_OUT}/gx.air -o ${SHADER_OUT}/gx.metallib
-        DEPENDS ${SHADER_OUT}/gx.air VERBATIM)
-    add_custom_command(OUTPUT ${SHADER_OUT}/gx_metallib.h
-        COMMAND ${CMAKE_COMMAND} -DINPUT=${SHADER_OUT}/gx.metallib -DOUTPUT=${SHADER_OUT}/gx_metallib.h
-            -DNAME=g_gxMetallib -P ${CMAKE_CURRENT_SOURCE_DIR}/embed.cmake
-        DEPENDS ${SHADER_OUT}/gx.metallib embed.cmake VERBATIM)
-    target_sources(ArkeyanRecompGpu PRIVATE ${SHADER_OUT}/gx_metallib.h)
-else()
-    foreach(entry GxVS:vs_6_0 GxPS:ps_6_0 GxCopyPS:ps_6_0)
+# The Wii's and the 3DS's fragment pipelines (gx.cpp, pica.cpp): shaders/<file>.hlsl and .metal, embedded as
+# g_<file><Entry>Dxil and Spirv, or g_<file>Metallib. `headers`: what they include.
+function(arkeyan_console_shaders file headers)
+    list(TRANSFORM headers PREPEND shaders/)
+    if(ARKEYAN_METAL)
+        add_custom_command(OUTPUT ${SHADER_OUT}/${file}.air
+            COMMAND xcrun -sdk macosx metal -fmodules-cache-path=${CMAKE_CURRENT_BINARY_DIR}/metal-cache -std=metal3.0 -mmacosx-version-min=13.0
+                -c ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${file}.metal -o ${SHADER_OUT}/${file}.air
+            DEPENDS shaders/${file}.metal ${headers} VERBATIM)
+        add_custom_command(OUTPUT ${SHADER_OUT}/${file}.metallib
+            COMMAND xcrun -sdk macosx metallib ${SHADER_OUT}/${file}.air -o ${SHADER_OUT}/${file}.metallib
+            DEPENDS ${SHADER_OUT}/${file}.air VERBATIM)
+        add_custom_command(OUTPUT ${SHADER_OUT}/${file}_metallib.h
+            COMMAND ${CMAKE_COMMAND} -DINPUT=${SHADER_OUT}/${file}.metallib -DOUTPUT=${SHADER_OUT}/${file}_metallib.h
+                -DNAME=g_${file}Metallib -P ${CMAKE_CURRENT_SOURCE_DIR}/embed.cmake
+            DEPENDS ${SHADER_OUT}/${file}.metallib embed.cmake VERBATIM)
+        target_sources(ArkeyanRecompGpu PRIVATE ${SHADER_OUT}/${file}_metallib.h)
+        return()
+    endif()
+    string(TOUPPER ${file}_SPIRV define)
+    foreach(entry ${ARGN})
         string(REPLACE ":" ";" entry ${entry})
         list(GET entry 0 name)
         list(GET entry 1 profile)
         foreach(format ${formats})
             if(format STREQUAL "dxil")
-                set(blob ${SHADER_OUT}/gx_${name}.dxil)
+                set(blob ${SHADER_OUT}/${file}_${name}.dxil)
                 set(flags)
                 set(embed_script embed_dxil.cmake)
-                set(symbol g_gx${name}Dxil)
+                set(symbol g_${file}${name}Dxil)
             else()
-                set(blob ${SHADER_OUT}/gx_${name}.spv)
-                set(flags -spirv -DGX_SPIRV=1)
+                set(blob ${SHADER_OUT}/${file}_${name}.spv)
+                set(flags -spirv -D${define}=1)
                 if(profile MATCHES "^vs_")
                     list(APPEND flags -fvk-invert-y)
                 endif()
                 set(embed_script embed.cmake)
-                set(symbol g_gx${name}Spirv)
+                set(symbol g_${file}${name}Spirv)
             endif()
             add_custom_command(OUTPUT ${blob}
-                COMMAND ${DXC} -nologo -T ${profile} -E ${name} ${flags} -Fo ${blob} ${CMAKE_CURRENT_SOURCE_DIR}/shaders/gx.hlsl
-                DEPENDS shaders/gx.hlsl shaders/gx_tev.h VERBATIM)
-            add_custom_command(OUTPUT ${SHADER_OUT}/gx_${name}_${format}.h
-                COMMAND ${CMAKE_COMMAND} -DINPUT=${blob} -DOUTPUT=${SHADER_OUT}/gx_${name}_${format}.h -DNAME=${symbol}
+                COMMAND ${DXC} -nologo -T ${profile} -E ${name} ${flags} -Fo ${blob} ${CMAKE_CURRENT_SOURCE_DIR}/shaders/${file}.hlsl
+                DEPENDS shaders/${file}.hlsl ${headers} VERBATIM)
+            add_custom_command(OUTPUT ${SHADER_OUT}/${file}_${name}_${format}.h
+                COMMAND ${CMAKE_COMMAND} -DINPUT=${blob} -DOUTPUT=${SHADER_OUT}/${file}_${name}_${format}.h -DNAME=${symbol}
                     -P ${CMAKE_CURRENT_SOURCE_DIR}/${embed_script}
                 DEPENDS ${blob} ${embed_script} VERBATIM)
-            target_sources(ArkeyanRecompGpu PRIVATE ${SHADER_OUT}/gx_${name}_${format}.h)
+            target_sources(ArkeyanRecompGpu PRIVATE ${SHADER_OUT}/${file}_${name}_${format}.h)
         endforeach()
     endforeach()
-endif()
+endfunction()
+arkeyan_console_shaders(gx gx_tev.h GxVS:vs_6_0 GxPS:ps_6_0 GxCopyPS:ps_6_0)
+arkeyan_console_shaders(pica "pica_state.h;pica_fragment.h" PicaVS:vs_6_0 PicaPS:ps_6_0 PicaWPS:ps_6_0 PicaCopyVS:vs_6_0 PicaCopyPS:ps_6_0)

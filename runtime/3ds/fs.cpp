@@ -1,19 +1,17 @@
-// fs:USER: the game's RomFS, read raw as the program parses it itself, and its save data in a folder of the host's.
+// fs:USER: the game's RomFS, read raw as the program parses it itself, and its save data (save_data.h).
 #include "disc/ctr.h"
 #include "host.h"
 #include "ipc.h"
 #include "services.h"
-#include <filesystem>
-#include <fstream>
+#include <algorithm>
+#include <cstring>
 
 namespace ctr
 {
     namespace
     {
-        namespace fs = std::filesystem;
-
         constexpr uint32_t NotFound = 0xC8804478, Exists = 0xC82044BE, Unsupported = 0xE0C046BE;
-        constexpr uint32_t SelfNcch = 3, SaveData = 4;
+        constexpr uint32_t SelfNcch = 3, SaveArchive = 4;
 
         struct Path
         {
@@ -29,43 +27,40 @@ namespace ctr
             return path;
         }
 
-        // A save data path ("/a/b.bin") as a relative host path; empty when it climbs out or is not text.
-        fs::path Relative(const Path& path)
+        // A save data path ("/a/b.bin") as SaveData takes it ("a/b.bin"); false when it climbs out or is not text.
+        bool Relative(const Path& path, std::string& relative)
         {
             std::string text;
-            if (path.type == 3)
-                for (const uint8_t c : path.bytes)
-                {
-                    if (c == 0)
-                        break;
-                    text += char(c);
-                }
-            else if (path.type == 4)
-                for (size_t i = 0; i + 1 < path.bytes.size(); i += 2)
-                {
-                    const uint16_t c = uint16_t(path.bytes[i] | path.bytes[i + 1] << 8);
-                    if (c == 0)
-                        break;
-                    text += c < 0x80 ? char(c) : '_';
-                }
-            else
-                return {};
-            fs::path relative;
-            for (const fs::path& part : fs::path(text))
+            const size_t step = path.type == 4 ? 2 : 1;
+            if (path.type != 3 && path.type != 4)
+                return false;
+            for (size_t i = 0; i + step <= path.bytes.size(); i += step)
             {
-                if (part == ".." || part.string().find(':') != std::string::npos)
-                    return {};
-                if (part != "/" && part != "." && !part.empty())
-                    relative /= part;
+                const uint16_t c = step == 2 ? uint16_t(path.bytes[i] | path.bytes[i + 1] << 8) : path.bytes[i];
+                if (c == 0)
+                    break;
+                text += c >= 0x20 && c < 0x7F && std::strchr("\\:*?\"<>|", c) == nullptr ? char(c) : '_';
             }
-            return relative;
+            relative.clear();
+            for (size_t start = 0; start <= text.size();)
+            {
+                const size_t end = std::min(text.find('/', start), text.size());
+                const std::string part = text.substr(start, end - start);
+                start = end + 1;
+                if (part == "..")
+                    return false;
+                if (part.empty() || part == ".")
+                    continue;
+                relative += relative.empty() ? part : '/' + part;
+            }
+            return true;
         }
 
         // An open file: a session of its own.
         class File : public StubService
         {
         public:
-            File(Host& host, fs::path path) : StubService("fs file"), m_host(host), m_path(std::move(path)) {}
+            File(Host& host, std::string path) : StubService("fs file"), m_host(host), m_path(std::move(path)) {}
             // The RomFS's file system, from the game's file.
             explicit File(Host& host) : StubService("fs RomFS"), m_host(host), m_romFs(true) {}
 
@@ -87,12 +82,7 @@ namespace ctr
                             read = 0;
                     }
                     else
-                    {
-                        std::ifstream in(m_path, std::ios::binary);
-                        in.seekg(std::streamoff(offset));
-                        in.read(reinterpret_cast<char*>(ipc.Base() + address), std::streamsize(size));
-                        read = uint64_t(std::max<std::streamsize>(in.gcount(), 0));
-                    }
+                        read = m_host.save.Read(m_path, offset, ipc.Base() + address, uint32_t(size));
                     ipc.Reply(Success, { uint32_t(read) }, { ipc.Word(4), address });
                     break;
                 }
@@ -105,27 +95,19 @@ namespace ctr
                     }
                     const uint64_t offset = ipc.Double(1);
                     const uint32_t size = ipc.Word(3), address = ipc.Word(6);
-                    std::fstream out(m_path, std::ios::binary | std::ios::in | std::ios::out);
-                    out.seekp(std::streamoff(offset));
-                    out.write(reinterpret_cast<const char*>(ipc.Base() + address), size);
-                    ipc.Reply(out ? Success : NotFound, { out ? size : 0 }, { ipc.Word(5), address });
+                    const uint32_t written = m_host.save.Write(m_path, offset, ipc.Base() + address, size);
+                    ipc.Reply(written == size ? Success : NotFound, { written }, { ipc.Word(5), address });
                     break;
                 }
                 case 0x0804: // GetSize -> size
                 {
-                    std::error_code error;
-                    const uint64_t size = m_romFs ? m_host.title->RomFsSize() : fs::file_size(m_path, error);
+                    const uint64_t size = m_romFs ? m_host.title->RomFsSize() : m_host.save.Size(m_path);
                     ipc.Reply(Success, { uint32_t(size), uint32_t(size >> 32) });
                     break;
                 }
                 case 0x0805: // SetSize(size)
-                {
-                    std::error_code error;
-                    if (!m_romFs)
-                        fs::resize_file(m_path, ipc.Double(1), error);
-                    ipc.Reply(m_romFs || error ? Unsupported : Success);
+                    ipc.Reply(!m_romFs && m_host.save.Resize(m_path, ipc.Double(1)) ? Success : Unsupported);
                     break;
-                }
                 case 0x0808: // Close
                 case 0x0809: // Flush
                 case 0x080A: // SetPriority
@@ -140,7 +122,7 @@ namespace ctr
 
         private:
             Host& m_host;
-            fs::path m_path;
+            std::string m_path;
             bool m_romFs = false;
         };
 
@@ -148,12 +130,9 @@ namespace ctr
         class Directory : public StubService
         {
         public:
-            explicit Directory(fs::path path) : StubService("fs directory")
-            {
-                std::error_code error;
-                for (const auto& entry : fs::directory_iterator(path, error))
-                    m_entries.push_back(entry);
-            }
+            explicit Directory(std::vector<SaveData::Entry> entries)
+                : StubService("fs directory"), m_entries(std::move(entries))
+            {}
 
             void Request(Kernel&, Ipc& ipc) override
             {
@@ -167,14 +146,11 @@ namespace ctr
                     {
                         uint8_t* entry = ipc.Base() + address + read * 0x228;
                         memset(entry, 0, 0x228);
-                        const std::string name = m_entries[m_next].path().filename().string();
-                        for (size_t i = 0; i < name.size() && i < 0x105; i++)
-                            entry[i * 2] = uint8_t(name[i]);
-                        std::error_code error;
-                        const bool directory = m_entries[m_next].is_directory(error);
-                        entry[0x21C] = directory ? 1 : 0;
-                        const uint64_t size = directory ? 0 : m_entries[m_next].file_size(error);
-                        memcpy(entry + 0x220, &size, 8);
+                        const SaveData::Entry& from = m_entries[m_next];
+                        for (size_t i = 0; i < from.name.size() && i < 0x105; i++)
+                            entry[i * 2] = uint8_t(from.name[i]);
+                        entry[0x21C] = from.folder ? 1 : 0;
+                        memcpy(entry + 0x220, &from.size, 8);
                     }
                     ipc.Reply(Success, { read }, { ipc.Word(2), address });
                     break;
@@ -187,7 +163,7 @@ namespace ctr
             }
 
         private:
-            std::vector<fs::directory_entry> m_entries;
+            std::vector<SaveData::Entry> m_entries;
             size_t m_next = 0;
         };
 
@@ -203,9 +179,17 @@ namespace ctr
                 case 0x0801: // Initialize
                 case 0x0861: // InitializeWithSdkVersion
                 case 0x0862: // SetPriority
-                case 0x080D: // ControlArchive: commits the save data, already on disk
                 case 0x080E: // CloseArchive
                     ipc.Reply(Success);
+                    break;
+                case 0x080D: // ControlArchive(archive, action, ...): 0 commits the save data
+                    if (ipc.Word(3) == 0)
+                    {
+                        m_host.writingSaves++;
+                        m_host.save.Commit(); // a failure is in the log: the program has no answer to it but to stop
+                        m_host.writingSaves--;
+                    }
+                    ipc.Reply(Success, {}, { ipc.Word(6), ipc.Word(7) });
                     break;
                 case 0x0863: // GetPriority
                     ipc.Reply(Success, { 0 });
@@ -215,26 +199,17 @@ namespace ctr
                     ipc.Reply(Success, { 0 });
                     break;
                 case 0x084C: // FormatSaveData: an empty folder
-                {
-                    std::error_code error;
-                    fs::remove_all(m_host.saveFolder, error);
-                    fs::create_directories(m_host.saveFolder, error);
-                    ipc.Reply(error ? Unsupported : Success);
+                    m_host.save.Format();
+                    ipc.Reply(Success);
                     break;
-                }
                 case 0x080C: // OpenArchive(id, path type, path size, -, path) -> archive
                 {
                     const uint32_t id = ipc.Word(1);
-                    if (id != SelfNcch && id != SaveData)
+                    if (id != SelfNcch && id != SaveArchive)
                     {
                         Kernel::Log("fs:USER: archive 0x%X is not there", id);
                         ipc.Reply(NotFound);
                         break;
-                    }
-                    if (id == SaveData)
-                    {
-                        std::error_code error;
-                        fs::create_directories(m_host.saveFolder, error);
                     }
                     const uint64_t archive = m_nextArchive++;
                     m_archives[archive] = id;
@@ -255,44 +230,40 @@ namespace ctr
                     break;
                 case 0x0804: // DeleteFile(-, archive, path type, path size, -, path)
                 {
-                    std::error_code error;
-                    const fs::path path = SavePath(ipc.Double(2), ReadPath(ipc, ipc.Word(4), ipc.Word(5), ipc.Word(7)));
-                    ipc.Reply(!path.empty() && fs::remove(path, error) ? Success : NotFound);
+                    std::string path;
+                    const bool there =
+                        SavePath(ipc.Double(2), ReadPath(ipc, ipc.Word(4), ipc.Word(5), ipc.Word(7)), path);
+                    ipc.Reply(there && m_host.save.Remove(path) ? Success : NotFound);
                     break;
                 }
                 case 0x0808: // CreateFile(-, archive, path type, path size, attributes, size, -, path)
                 {
-                    const fs::path path =
-                        SavePath(ipc.Double(2), ReadPath(ipc, ipc.Word(4), ipc.Word(5), ipc.Word(10)));
-                    std::error_code error;
-                    if (path.empty() || fs::exists(path, error))
-                    {
-                        ipc.Reply(path.empty() ? NotFound : Exists);
-                        break;
-                    }
-                    std::ofstream(path, std::ios::binary).close();
-                    fs::resize_file(path, ipc.Double(7), error);
-                    ipc.Reply(error ? NotFound : Success);
+                    std::string path;
+                    if (!SavePath(ipc.Double(2), ReadPath(ipc, ipc.Word(4), ipc.Word(5), ipc.Word(10)), path))
+                        ipc.Reply(NotFound);
+                    else
+                        ipc.Reply(m_host.save.Create(path, ipc.Double(7)) ? Success : Exists);
                     break;
                 }
                 case 0x0809: // CreateDirectory(-, archive, path type, path size, attributes, -, path)
                 {
-                    const fs::path path = SavePath(ipc.Double(2), ReadPath(ipc, ipc.Word(4), ipc.Word(5), ipc.Word(8)));
-                    std::error_code error;
-                    ipc.Reply(!path.empty() && fs::create_directory(path, error) ? Success : Exists);
+                    std::string path;
+                    const bool there =
+                        SavePath(ipc.Double(2), ReadPath(ipc, ipc.Word(4), ipc.Word(5), ipc.Word(8)), path);
+                    ipc.Reply(there && m_host.save.CreateFolder(path) ? Success : Exists);
                     break;
                 }
                 case 0x080B: // OpenDirectory(archive, path type, path size, -, path) -> directory
                 {
-                    const fs::path path = SavePath(ipc.Double(1), ReadPath(ipc, ipc.Word(3), ipc.Word(4), ipc.Word(6)));
-                    std::error_code error;
-                    if (path.empty() || !fs::is_directory(path, error))
+                    std::string path;
+                    if (!SavePath(ipc.Double(1), ReadPath(ipc, ipc.Word(3), ipc.Word(4), ipc.Word(6)), path) ||
+                        !m_host.save.IsFolder(path))
                     {
                         ipc.Reply(NotFound);
                         break;
                     }
                     auto session = std::make_shared<Session>();
-                    session->service = std::make_shared<Directory>(path);
+                    session->service = std::make_shared<Directory>(m_host.save.List(path));
                     ipc.Reply(Success, {}, { Ipc::MoveHandles(1), kernel.Add(session) });
                     break;
                 }
@@ -311,13 +282,10 @@ namespace ctr
             std::map<uint64_t, uint32_t> m_archives;
             uint64_t m_nextArchive = 1;
 
-            fs::path SavePath(uint64_t archive, const Path& path) const
+            bool SavePath(uint64_t archive, const Path& path, std::string& relative) const
             {
                 const auto it = m_archives.find(archive);
-                if (it == m_archives.end() || it->second != SaveData)
-                    return {};
-                const fs::path relative = Relative(path);
-                return relative.empty() ? fs::path() : fs::path(m_host.saveFolder) / relative;
+                return it != m_archives.end() && it->second == SaveArchive && Relative(path, relative);
             }
 
             void Open(Kernel& kernel, Ipc& ipc, uint32_t archive, const Path&, const Path& file, uint32_t flags)
@@ -326,14 +294,11 @@ namespace ctr
                 if (archive == SelfNcch && file.type == 2 && file.bytes.size() >= 4 && file.bytes[0] == 0 &&
                     m_host.title->RomFsSize() != 0) // the binary path's first word: 0, the RomFS
                     opened = std::make_shared<File>(m_host);
-                else if (archive == SaveData)
+                else if (std::string path; archive == SaveArchive && Relative(file, path))
                 {
-                    const fs::path relative = Relative(file);
-                    const fs::path path = fs::path(m_host.saveFolder) / relative;
-                    std::error_code error;
-                    if (!relative.empty() && !fs::exists(path, error) && (flags & 4) != 0)
-                        std::ofstream(path, std::ios::binary).close();
-                    if (!relative.empty() && fs::is_regular_file(path, error))
+                    if ((flags & 4) != 0) // made when it is not there
+                        m_host.save.Create(path, 0);
+                    if (m_host.save.IsFile(path))
                         opened = std::make_shared<File>(m_host, path);
                 }
                 if (opened == nullptr)

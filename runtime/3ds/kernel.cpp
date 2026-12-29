@@ -1,4 +1,5 @@
 #include "kernel.h"
+#include "host/pause.h"
 #include "ipc.h"
 #include "platform/platform.h"
 #include <algorithm>
@@ -18,7 +19,12 @@ namespace ctr
         constexpr uint32_t ThreadLocalSlots = 64;
         thread_local Thread* t_current = nullptr;
 
-        const Clock::time_point g_start = Clock::now();
+        // The host's clock, less the time it kept the game paused.
+        uint64_t Nanoseconds()
+        {
+            return hostpause::Steady(uint64_t(Clock::now().time_since_epoch() / std::chrono::nanoseconds(1)));
+        }
+        const uint64_t g_start = Nanoseconds();
 
         Clock::time_point Deadline(int64_t nanoseconds)
         {
@@ -180,6 +186,7 @@ namespace ctr
         if (m_freeThreadLocal.empty())
             return nullptr;
         auto thread = std::make_shared<Thread>();
+        m_threads++;
         thread->id = m_nextThread++;
         thread->priority = priority;
         thread->threadLocal = m_freeThreadLocal.back();
@@ -265,6 +272,7 @@ namespace ctr
     void Kernel::Exit(Thread& thread)
     {
         thread.exited = true;
+        m_threads--;
         FreeThreadLocal(thread);
         ReleaseCore(thread);
     }
@@ -285,6 +293,7 @@ namespace ctr
     Thread& Kernel::AdoptMain(uint32_t core)
     {
         auto thread = std::make_shared<Thread>();
+        m_threads++;
         thread->id = m_nextThread++;
         thread->priority = 0x30;
         thread->core = core;
@@ -752,8 +761,7 @@ namespace ctr
         }
         case 0x28: // GetSystemTick() -> ticks, low then high
         {
-            const auto elapsed = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - g_start);
-            const uint64_t ticks = uint64_t(elapsed.count()) / 1000 * TickRate / 1000000;
+            const uint64_t ticks = (Nanoseconds() - g_start) / 1000 * TickRate / 1000000;
             r[0] = uint32_t(ticks);
             r[1] = uint32_t(ticks >> 32);
             break;

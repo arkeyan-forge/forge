@@ -1,4 +1,5 @@
 #include "memory.h"
+#include "host/machine_state.h"
 #include "platform/platform.h"
 #include <algorithm>
 #include <bit>
@@ -173,3 +174,5 @@ void GuestHeap::ForEachAllocation(const std::function<void(uint32_t base, uint32
     for (const auto& [base, size] : used)
         visit(base, size);
 }
+
+GuestMemoryUse ReadGuestMemoryUse() { return { g_physicalHeap.UsedBytes(), g_physicalHeap.SizeBytes() }; }

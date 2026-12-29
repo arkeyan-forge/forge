@@ -2,11 +2,14 @@
 // is not run: the host answers as it would, mixing an audio frame of 160 samples (dsp_mixer.h) and playing it.
 #include "dsp_mixer.h"
 #include "host.h"
+#include "host/audio.h"
+#include "host/pause.h"
 #include "ipc.h"
 #include "services.h"
-#include <algorithm>
-#include <chrono>
 #include <SDL3/SDL.h>
+#include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <deque>
 #include <thread>
 
@@ -14,6 +17,8 @@ namespace ctr
 {
     namespace
     {
+        std::atomic<uint32_t> g_underruns{ 0 }, g_playing{ 0 }; // for the debug screen
+
         constexpr uint32_t AudioPipe = 2;
         // Where the firmware keeps the structures it shares with the program, in DSP words: the frame counter, the
         // sources' configurations, statuses and buffers, the mixer, the output, the compressor, the debug words.
@@ -106,7 +111,7 @@ namespace ctr
             std::shared_ptr<Event> m_semaphore;
             bool m_running = false, m_started = false;
             dsp::Mixer m_mixer;
-            SDL_AudioStream* m_stream = nullptr;
+            SDL_AudioStream* m_resampler = nullptr; // from the DSP's rate to the host's
             std::jthread m_frames; // last: stopped and joined before the rest goes
 
             static uint32_t Address(uint32_t word) { return DspBase + 0x40000 + (word << 1); }
@@ -148,15 +153,38 @@ namespace ctr
                     m_kernel.Signal(*it->second);
             }
 
+            void Play(const int16_t* samples, int size)
+            {
+                constexpr uint32_t Reserve = 6, MostQueued = 24; // 32 ms; past 128 ms a frame is dropped
+                float stereo[AudioFrameSamples * 2];
+                if (m_resampler == nullptr || !SDL_PutAudioStreamData(m_resampler, samples, size))
+                    return;
+                while (SDL_GetAudioStreamAvailable(m_resampler) >= int(sizeof(stereo)) &&
+                       SDL_GetAudioStreamData(m_resampler, stereo, sizeof(stereo)) == int(sizeof(stereo)))
+                {
+                    float planar[AudioFrameSamples * AudioFrameChannels] = {};
+                    for (uint32_t i = 0; i < AudioFrameSamples; i++)
+                    {
+                        planar[i] = stereo[i * 2];
+                        planar[AudioFrameSamples + i] = stereo[i * 2 + 1];
+                    }
+                    const uint32_t queued = HostAudioQueuedFrames();
+                    if (queued == 0) // run dry: a reserve of silence first, or each late frame would be heard
+                    {
+                        g_underruns++;
+                        static constexpr float Silence[AudioFrameSamples * AudioFrameChannels] = {};
+                        for (uint32_t i = 0; i < Reserve; i++)
+                            HostAudioSubmit(Silence);
+                    }
+                    if (queued < MostQueued)
+                        HostAudioSubmit(planar);
+                }
+            }
+
             void Frames(std::stop_token stop)
             {
-                if (!m_stream && SDL_InitSubSystem(SDL_INIT_AUDIO))
-                {
-                    const SDL_AudioSpec spec{ SDL_AUDIO_S16, 2, 32728 };
-                    m_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
-                    if (m_stream)
-                        SDL_ResumeAudioStreamDevice(m_stream);
-                }
+                const SDL_AudioSpec from{ SDL_AUDIO_S16, 2, 32728 }, to{ SDL_AUDIO_F32, 2, 48000 };
+                m_resampler = SDL_CreateAudioStream(&from, &to);
                 int16_t samples[320];
                 auto next = std::chrono::steady_clock::now();
                 while (!stop.stop_requested())
@@ -165,6 +193,8 @@ namespace ctr
                     // burst of interrupts would keep the program's sound thread on the core.
                     next = std::max(next + Frame, std::chrono::steady_clock::now());
                     std::this_thread::sleep_until(next);
+                    if (hostpause::Paused())
+                        continue;
                     std::shared_ptr<Event> event;
                     {
                         std::lock_guard lock(m_lock); // not held while signalling: a request holds the kernel's
@@ -174,9 +204,8 @@ namespace ctr
                             event = it->second;
                     }
                     m_mixer.Frame(samples);
-                    // Past a quarter second queued (a slow frame on the game's side), drop instead of lagging.
-                    if (m_stream && SDL_GetAudioStreamQueued(m_stream) < 32728)
-                        SDL_PutAudioStreamData(m_stream, samples, sizeof(samples));
+                    g_playing = m_mixer.Playing();
+                    Play(samples, sizeof(samples));
                     if (event)
                         m_kernel.Signal(*event);
                 }
@@ -189,3 +218,6 @@ namespace ctr
         return name == "dsp::DSP" ? std::make_shared<Dsp>(kernel) : nullptr;
     }
 }
+
+uint32_t AudioUnderruns() { return ctr::g_underruns; }
+uint32_t AudioVoicesActive() { return ctr::g_playing; }

@@ -1,4 +1,4 @@
-#include "wiiu/input/input.h"
+#include "host/console_input.h"
 #include "game.h"
 #include "gpu/frame_stats.h"
 #include "host/active_device.h"
@@ -25,9 +25,6 @@
 #include "host/toybox_remote.h"
 #include "platform/platform.h"
 #include "wii/glyphs.h"
-#include "wiiu/input/controllers.h"
-#include "wiiu/input/gamemenu.h"
-#include "wiiu/input/hid.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
 #include <array>
@@ -38,7 +35,7 @@
 #include <utility>
 #include <vector>
 
-namespace wiiu::input
+namespace consoleinput
 {
     namespace
     {
@@ -51,6 +48,7 @@ namespace wiiu::input
         };
 
         SDL_Window* g_window = nullptr;
+        Console g_console;
         RuntimeSettings g_settings;
         SDL_Scancode g_keys[std::size(g_keyActions)] = {};
         SDL_Gamepad* g_pads[MaxUsers] = {}; // in the order they came
@@ -59,10 +57,10 @@ namespace wiiu::input
         playerdevices::Seats g_seats = playerdevices::Automatic();
         activedevice::Arbiter g_arbiter;
 
-        std::mutex g_drcMutex; // the GamePad's picture, set by the renderer
-        SDL_FRect g_drc{};
+        std::mutex g_touchMutex; // the picture to touch, set by the renderer
+        SDL_FRect g_touchRect{};
         bool g_touchDown = false;
-        SDL_FingerID g_finger = 0; // the finger touching the GamePad's picture; 0: the mouse
+        SDL_FingerID g_finger = 0; // the finger touching that picture; 0: the mouse
 
         bool KeyboardHeld()
         {
@@ -234,11 +232,13 @@ namespace wiiu::input
             return ::game::InMenuLevel() || (game.MenuOpen != nullptr && game.MenuOpen());
         }
 
-        // The GamePad's touch screen: a click or a finger on its picture. True: the press started there.
+        // The console's touch screen: a click or a finger on its picture.
         void TouchEvent(const SDL_Event& event)
         {
             float x = 0, y = 0;
             SDL_FingerID finger = 0;
+            if (g_console.touch == nullptr)
+                return;
             enum
             {
                 Down,
@@ -272,9 +272,10 @@ namespace wiiu::input
                 break;
             default: return;
             }
-            std::lock_guard lock(g_drcMutex);
-            const bool inside = g_drc.w > 0 && g_drc.h > 0 && x >= g_drc.x && y >= g_drc.y && x < g_drc.x + g_drc.w &&
-                                y < g_drc.y + g_drc.h;
+            std::lock_guard lock(g_touchMutex);
+            const SDL_FRect& rect = g_touchRect;
+            const bool inside =
+                rect.w > 0 && rect.h > 0 && x >= rect.x && y >= rect.y && x < rect.x + rect.w && y < rect.y + rect.h;
             if (what == Down)
             {
                 if (g_touchDown || !inside || ToyboxOverlayOpen())
@@ -287,12 +288,12 @@ namespace wiiu::input
             else if (what == Up)
             {
                 g_touchDown = false;
-                SetTouch({});
+                g_console.touch(false, 0, 0);
                 return;
             }
             // Dragged out of the picture, the touch stays on its edge.
-            SetTouch({ true, uint16_t(std::clamp((x - g_drc.x) / g_drc.w * 1280, 0.0f, 1279.0f)),
-                uint16_t(std::clamp((y - g_drc.y) / g_drc.h * 720, 0.0f, 719.0f)) });
+            g_console.touch(
+                true, std::clamp((x - rect.x) / rect.w, 0.0f, 1.0f), std::clamp((y - rect.y) / rect.h, 0.0f, 1.0f));
         }
 
         void Seat()
@@ -333,9 +334,10 @@ namespace wiiu::input
         }
     }
 
-    void Start(SDL_Window* window)
+    void Start(SDL_Window* window, const Console& console)
     {
         g_window = window;
+        g_console = console;
         std::vector<std::string> warnings;
         std::string error;
         char program[] = "";
@@ -354,12 +356,10 @@ namespace wiiu::input
 
         if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD))
             fprintf(stderr, "[input] no gamepads: %s\n", SDL_GetError());
-        hid::SetPortal(localportal::Start(CreateUsbPortal));
+        g_console.portal(localportal::Start(g_console.createUsbPortal));
         g_separated = playerdevices::Separated(g_settings.inputDevice, g_settings.keyboardPlayer, false);
         fprintf(stderr, "[input] %s\n",
-            g_separated ? "separated: each device is the next player on its first press"
-                        : "automatic: the keyboard, the mouse and the first gamepad are Player 1 (the GamePad), the "
-                          "next gamepads Players 2 to 4 (Pro Controllers)");
+            g_separated ? "separated: each device is the next player on its first press" : g_console.players);
         wii::glyphs::Configure(g_settings.glyphs);
         ReadBindings();
 
@@ -433,7 +433,6 @@ namespace wiiu::input
             SetHostGamepad(state, user, g_seats.user[user].alwaysConnected || pads[user] != nullptr);
             SendRumble(user, pads[user]);
         }
-        UpdateRumble();
         ToyboxUpdate();
         hostpause::Set(ToyboxPausesGame(), 0); // the game reads the steady clock alone
     }
@@ -449,12 +448,12 @@ namespace wiiu::input
 
     bool MenuTakesTouches() { return ::game::Current().menuPointer && InMenu(); }
 
-    void SetDrcRect(float x, float y, float width, float height)
+    void SetTouchRect(float x, float y, float width, float height)
     {
-        std::lock_guard lock(g_drcMutex);
-        g_drc = { x, y, width, height };
+        std::lock_guard lock(g_touchMutex);
+        g_touchRect = { x, y, width, height };
         if (width <= 0 && std::exchange(g_touchDown, false))
-            SetTouch({});
+            g_console.touch(false, 0, 0);
     }
 }
 

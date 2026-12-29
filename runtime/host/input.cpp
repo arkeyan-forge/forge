@@ -16,9 +16,11 @@ namespace
     {
         std::chrono::steady_clock::duration at;
         std::chrono::steady_clock::duration length;
-        uint16_t button;
-        int16_t stickX, stickY; // left stick, for "lup", "ldown", "lleft", "lright"
-        uint8_t leftTrigger, rightTrigger; // for "lt", "rt"
+        uint16_t button = 0;
+        int16_t stickX = 0, stickY = 0; // left stick, for "lup", "ldown", "lleft", "lright"
+        int16_t rightX = 0, rightY = 0; // right stick, for "rup", "rdown", "rleft", "rright"
+        uint8_t leftTrigger = 0, rightTrigger = 0; // for "lt", "rt"
+        float touchX = -1, touchY = -1; // a finger, for "touch500x250": thousandths of the console's touch screen
     };
 
     constexpr auto PressLength = std::chrono::milliseconds(150);
@@ -63,6 +65,35 @@ namespace
                 return button;
         }
         return 0;
+    }
+
+    ScriptedPress PressByName(
+        const std::string& name, std::chrono::steady_clock::duration at, std::chrono::steady_clock::duration length)
+    {
+        const auto axis = [&name](const char* negative, const char* positive) {
+            return int16_t(name == negative ? -32767 : name == positive ? 32767 : 0);
+        };
+        ScriptedPress press{ .at = at, .length = length, .button = ButtonByName(name) };
+        press.stickX = axis("lleft", "lright");
+        press.stickY = axis("ldown", "lup");
+        press.rightX = axis("rleft", "rright");
+        press.rightY = axis("rdown", "rup");
+        press.leftTrigger = uint8_t(name == "lt" ? 255 : 0);
+        press.rightTrigger = uint8_t(name == "rt" ? 255 : 0);
+        unsigned x = 0, y = 0;
+        if (sscanf(name.c_str(), "touch%ux%u", &x, &y) == 2)
+        {
+            press.touchX = float(std::min(x, 1000u)) / 1000;
+            press.touchY = float(std::min(y, 1000u)) / 1000;
+        }
+        return press;
+    }
+
+    std::chrono::steady_clock::duration ScriptTime()
+    {
+        return std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+            std::chrono::duration<double>(netplay::TimerSeconds(netplay::Enabled(), netplay::g_clock.Elapsed(),
+                std::chrono::duration<double>(std::chrono::steady_clock::now() - g_launch).count())));
     }
 }
 
@@ -160,10 +191,7 @@ static void ReadPressFile()
         auto length = hold != std::string::npos ? std::chrono::duration_cast<std::chrono::steady_clock::duration>(
                                                       std::chrono::duration<double>(atof(line.c_str() + hold + 1)))
                                                 : std::chrono::steady_clock::duration(PressLength);
-        int16_t x = name == "lleft" ? -32767 : name == "lright" ? 32767 : 0;
-        int16_t y = name == "ldown" ? -32767 : name == "lup" ? 32767 : 0;
-        g_users[user].script.push_back({ now - g_launch, length, ButtonByName(name), x, y,
-            uint8_t(name == "lt" ? 255 : 0), uint8_t(name == "rt" ? 255 : 0) });
+        g_users[user].script.push_back(PressByName(name, now - g_launch, length));
     }
 }
 
@@ -197,9 +225,7 @@ GamepadState GetGamepad(uint32_t& packetNumber, int user)
         packetNumber += 0x20000; // distinct from host-only states
     }
 
-    const auto now = std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-        std::chrono::duration<double>(netplay::TimerSeconds(netplay::Enabled(), netplay::g_clock.Elapsed(),
-            std::chrono::duration<double>(std::chrono::steady_clock::now() - g_launch).count())));
+    const auto now = ScriptTime();
     for (const auto& press : u.script)
     {
         if (now >= press.at && now < press.at + press.length)
@@ -209,12 +235,30 @@ GamepadState GetGamepad(uint32_t& packetNumber, int user)
                 state.thumbLX = press.stickX;
             if (press.stickY != 0)
                 state.thumbLY = press.stickY;
+            if (press.rightX != 0)
+                state.thumbRX = press.rightX;
+            if (press.rightY != 0)
+                state.thumbRY = press.rightY;
             state.leftTrigger = std::max(state.leftTrigger, press.leftTrigger);
             state.rightTrigger = std::max(state.rightTrigger, press.rightTrigger);
             packetNumber += 0x10000; // distinct from host-only states
         }
     }
     return state;
+}
+
+bool ScriptedTouch(float& x, float& y)
+{
+    std::lock_guard lock(g_mutex);
+    const auto now = ScriptTime();
+    for (const auto& press : g_users[0].script)
+        if (press.touchX >= 0 && now >= press.at && now < press.at + press.length)
+        {
+            x = press.touchX;
+            y = press.touchY;
+            return true;
+        }
+    return false;
 }
 
 void LoadInputScript(const char* script, int user)
@@ -238,10 +282,7 @@ void LoadInputScript(const char* script, int user)
                     ? duration_cast<Duration>(std::chrono::duration<double>(atof(item.c_str() + hold + 1)))
                     : PressLength;
             std::string name = item.substr(0, colon);
-            int16_t x = name == "lleft" ? -32767 : name == "lright" ? 32767 : 0;
-            int16_t y = name == "ldown" ? -32767 : name == "lup" ? 32767 : 0;
-            g_users[user].script.push_back({ duration_cast<Duration>(at), length, ButtonByName(name), x, y,
-                uint8_t(name == "lt" ? 255 : 0), uint8_t(name == "rt" ? 255 : 0) });
+            g_users[user].script.push_back(PressByName(name, duration_cast<Duration>(at), length));
         }
         if (end == std::string::npos)
             break;

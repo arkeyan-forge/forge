@@ -1,5 +1,6 @@
 #include "gpu/gpu.h"
 #include "gpu/gx.h"
+#include "gpu/pica.h"
 #include "gpu/auto_scale.h"
 #include "gpu/block_textures.h"
 #include "gpu/buffer_cache.h"
@@ -486,6 +487,7 @@ namespace gpu::detail
         g_context->stagingUsed = 0;
         DrawFrameDone();
         GxFrameDone();
+        PicaFrameDone();
     }
 
     // Runs what was recorded and waits for the whole frame.
@@ -567,6 +569,7 @@ namespace gpu::detail
         c.stagingUsed = 0;
         DrawFrameDone();
         GxFrameDone();
+        PicaFrameDone();
     }
 
     void Transition(
@@ -1491,6 +1494,7 @@ void gpu::Shutdown()
         Submit();
     fsr::Shutdown();
     GxShutdown();
+    PicaShutdown();
     DrawShutdown();
     BufferCacheShutdown();
     ShutdownUploads();

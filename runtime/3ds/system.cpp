@@ -12,7 +12,7 @@ namespace ctr
         class Settings : public StubService
         {
         public:
-            explicit Settings(const std::string& name) : StubService(name) {}
+            Settings(const std::string& name, const Host& host) : StubService(name), m_host(host) {}
 
             void Request(Kernel&, Ipc& ipc) override
             {
@@ -44,13 +44,15 @@ namespace ctr
             }
 
         private:
+            const Host& m_host;
+
             void Block(uint32_t block, uint8_t* out, uint32_t size)
             {
                 memset(out, 0, size);
                 switch (block)
                 {
-                case 0x000A0002: // the language: English
-                    out[0] = 1;
+                case 0x000A0002: // the language
+                    out[0] = uint8_t(m_host.language);
                     break;
                 case 0x000B0000: // the country: the United Kingdom, then its region
                     if (size >= 4)
@@ -116,10 +118,10 @@ namespace ctr
         };
     }
 
-    std::shared_ptr<Service> MakeSystem(Kernel&, Host&, const std::string& name)
+    std::shared_ptr<Service> MakeSystem(Kernel&, Host& host, const std::string& name)
     {
         if (name == "cfg:u" || name == "cfg:s" || name == "cfg:i")
-            return std::make_shared<Settings>(name);
+            return std::make_shared<Settings>(name, host);
         if (name == "ptm:u" || name == "ptm:sysm")
             return std::make_shared<Power>(name);
         return nullptr;

@@ -1,7 +1,8 @@
 #pragma once
 
-// What the 3DS host's services share with its window: the game's file, the save folder, the screens the GPU service
+// What the 3DS host's services share with its window: the game's file, its save data, the screens the GPU service
 // shows, the inputs the window reads, and the 60 Hz tick (docs/runtime/3ds/services.md).
+#include "save_data.h"
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -26,7 +27,7 @@ namespace ctr
     };
 
     // The pad's buttons, as the input service gives them.
-    enum Button : uint32_t
+    enum : uint32_t
     {
         ButtonA = 1u << 0,
         ButtonB = 1u << 1,
@@ -54,6 +55,8 @@ namespace ctr
             uint32_t input, uint32_t output, uint32_t inputSize, uint32_t outputSize, uint32_t flags) = 0;
         virtual void TextureCopy(uint32_t input, uint32_t output, uint32_t size, uint32_t inputLine,
             uint32_t outputLine, uint32_t flags) = 0;
+        // Something else wrote there: the program's own DMA.
+        virtual void MemoryWritten(uint32_t start, uint32_t end) = 0;
     };
 
     class Host
@@ -61,7 +64,9 @@ namespace ctr
     public:
         GpuEngines* gpu = nullptr; // nullptr: nothing is drawn
         const disc::CtrTitle* title = nullptr;
-        std::string saveFolder; // the game's save data, a folder of its own
+        SaveData save;
+        std::atomic<int> writingSaves{ 0 }; // threads that commit it now: the process must not end
+        uint32_t language = 1;  // the console's: Japanese, English, French, German, Italian, Spanish...
         std::atomic<PortalBackend*> portal{ nullptr }; // the portal the IR link reaches; nullptr: none
 
         std::mutex screensLock;

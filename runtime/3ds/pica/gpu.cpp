@@ -22,6 +22,27 @@ namespace ctr::pica
                 Float24(((p[0] & 255) << 16) | (p[1] >> 16)), Float24(p[0] >> 8) };
         }
     }
+    bool StagePasses(const Registers& registers, unsigned stage)
+    {
+        const unsigned r = StageRegister(stage);
+        return stage && (registers[r] & 0xf000f) == 0xf000f && (registers[r + 1] & 0x700f) == 0 &&
+               (registers[r + 2] & 0xf000f) == 0 && (registers[r + 4] & 0x30003) == 0;
+    }
+    unsigned UsedTextures(const Registers& registers)
+    {
+        unsigned used = 0;
+        for (unsigned stage = 0; stage < 6; ++stage)
+        {
+            const uint32_t sources = registers[StageRegister(stage)];
+            for (unsigned i = 0; i < 6; ++i)
+            {
+                const unsigned id = (sources >> ((i < 3 ? 0 : 16) + (i % 3) * 4)) & 15;
+                if (id >= 3 && id <= 5)
+                    used |= 1u << (id - 3);
+            }
+        }
+        return used;
+    }
     uint8_t* Gpu::Map(uint64_t address, uint64_t size) const
     {
         const bool valid = (address >= 0x18000000 && address + size <= 0x18600000) ||
@@ -38,6 +59,13 @@ namespace ctr::pica
         std::fprintf(stderr, "[pica] %s\n", text);
     }
     void Gpu::RunCommandList(uint32_t physical, uint32_t size, const uint8_t* data)
+    {
+        if (m_renderer != nullptr)
+            m_renderer->Begin();
+        RunCommands(physical, size, data);
+        Flush();
+    }
+    void Gpu::RunCommands(uint32_t physical, uint32_t size, const uint8_t* data)
     {
         const uint8_t* p = data ? data : Map(physical, size);
         if (!p || (physical & 7) || (size & 7))
@@ -101,9 +129,26 @@ namespace ctr::pica
             return;
         }
         value = (m_regs[id] & ~mask) | (value & mask);
+        // 0x40 to 0x1ff are the rasterizer's, the textures', the combiners', the lights' and the buffers'; 0x110 and
+        // 0x111 only empty the console's caches.
+        if (id >= 0x40 && id < 0x200 && value != m_regs[id] && id != 0x110 && id != 0x111 && !m_triangles.empty())
+            Flush();
         m_regs[id] = value;
         if (!mask)
             return;
+        if (id >= 0xe8 && id <= 0xef)
+        {
+            const unsigned entry = m_regs[0xe6] & 127;
+            TableWrite(Tables::Fog + entry, value);
+            m_regs[0xe6] = (m_regs[0xe6] & ~127u) | ((entry + 1) & 127);
+        }
+        if (id >= 0x1c8 && id <= 0x1cf)
+        {
+            const unsigned entry = m_regs[0x1c5] & 255, table = (m_regs[0x1c5] >> 8) & 31;
+            if (table < 24)
+                TableWrite(table * 256 + entry, value);
+            m_regs[0x1c5] = (m_regs[0x1c5] & ~255u) | ((entry + 1) & 255);
+        }
         if (id == 0x2cb)
             m_regs[0x2cb] &= 4095;
         if (id >= 0x2cc && id <= 0x2d3)
@@ -160,10 +205,12 @@ namespace ctr::pica
                         Vertex vertex;
                         const Shaded shaded = Transform(m_immediate, vertex);
                         if (shaded == Shaded::Ok)
-                            Submit(vertex);
+                        {
+                            m_vertices.push_back(vertex);
+                            Submit(uint32_t(m_vertices.size() - 1));
+                        }
                         else if (shaded == Shaded::Failed)
                             ++m_faults;
-                        Flush();
                         m_immediateIndex = 0;
                     }
                 }
@@ -180,10 +227,35 @@ namespace ctr::pica
             m_immediateIndex = 0;
         }
         if ((id == 0x22e || id == 0x22f) && value)
-        {
             Draw(id == 0x22f);
+    }
+    void Gpu::TableWrite(unsigned entry, uint32_t value)
+    {
+        if (m_tables.entries[entry] == value)
+            return;
+        if (!m_triangles.empty())
             Flush();
+        m_tables.entries[entry] = value;
+        ++m_tables.version;
+    }
+    void Gpu::Flush()
+    {
+        if (!m_triangles.empty())
+        {
+            if (m_renderer != nullptr)
+                m_renderer->Draw(m_regs, m_tables, m_vertices, m_triangles);
+            else
+                Rasterize();
+            m_triangles.clear();
         }
+        // An immediate strip goes on with its last two vertices after a flush.
+        const unsigned kept = std::min(m_vertexCount, 2u);
+        std::array<Vertex, 2> last;
+        for (unsigned i = 0; i < kept; ++i)
+            last[i] = m_vertices[m_primitive[i]];
+        m_vertices.assign(last.begin(), last.begin() + kept);
+        for (unsigned i = 0; i < kept; ++i)
+            m_primitive[i] = i;
     }
     void Gpu::MemoryFill(uint32_t start, uint32_t end, uint32_t value, uint32_t control)
     {
@@ -211,6 +283,8 @@ namespace ctr::pica
             memcpy(p + done, p, count);
             done += count;
         }
+        if (m_renderer != nullptr)
+            m_renderer->Filled(start, end);
     }
     void Gpu::TextureCopy(
         uint32_t input, uint32_t output, uint32_t size, uint32_t inDim, uint32_t outDim, uint32_t flags)
@@ -237,6 +311,8 @@ namespace ctr::pica
             snapshot[i] = src[i + (iw ? i / iw * ig : 0)];
         for (uint64_t i = 0; i < size; ++i)
             dst[i + (ow ? i / ow * og : 0)] = snapshot[i];
+        if (m_renderer != nullptr)
+            m_renderer->Written(output, uint32_t(output + ospan));
     }
     void Gpu::DisplayTransfer(uint32_t input, uint32_t output, uint32_t inDim, uint32_t outDim, uint32_t flags)
     {
@@ -261,6 +337,20 @@ namespace ctr::pica
             ++m_faults;
             return;
         }
+        if (m_renderer != nullptr && m_renderer->Copy({ .input = input,
+                                         .output = output,
+                                         .inputWidth = iw,
+                                         .inputHeight = ih,
+                                         .inputFormat = inf,
+                                         .width = ow,
+                                         .height = oh,
+                                         .outputFormat = outf,
+                                         .scaleX = sx,
+                                         .scaleY = sy,
+                                         .linearInput = linearInput,
+                                         .linearOutput = linearOutput,
+                                         .flip = (flags & 1) != 0 }))
+            return;
         std::vector<Colour> snapshot(size_t(ow) * oh);
         for (unsigned y = 0; y < oh; ++y)
             for (unsigned x = 0; x < ow; ++x)
@@ -284,6 +374,8 @@ namespace ctr::pica
                 const unsigned py = (flags & 1) ? oh - 1 - y : y;
                 EncodeColour(dst + (linearOutput ? py * ow + x : Morton(x, py, ow)) * ob, outf, snapshot[y * ow + x]);
             }
+        if (m_renderer != nullptr)
+            m_renderer->Written(output, uint32_t(output + span(ow, oh, linearOutput) * ob));
     }
     bool Gpu::DecodeScreen(uint32_t physical, uint32_t format, uint32_t stride, int width, int height, uint32_t* rgba)
     {
@@ -302,12 +394,29 @@ namespace ctr::pica
             }
         return true;
     }
+    void Gpu::Triangle(uint32_t a, uint32_t b, uint32_t c)
+    {
+        const uint32_t corners[3] = { a, b, c };
+        m_triangles.insert(m_triangles.end(), { uint16_t(a), uint16_t(b), uint16_t(c) });
+        if ((m_regs[0x8f] & 1) == 0)
+            return;
+        // A quaternion and its opposite turn alike, but not what lies between them: the console flips one.
+        const Vec first = m_vertices[a].quaternion;
+        for (unsigned i = 1; i < 3; ++i)
+        {
+            const Vec& q = m_vertices[corners[i]].quaternion;
+            if (first[0] * q[0] + first[1] * q[1] + first[2] * q[2] + first[3] * q[3] >= 0 ||
+                m_vertices.size() >= 0x10000)
+                continue;
+            Vertex turned = m_vertices[corners[i]];
+            for (float& value : turned.quaternion)
+                value = -value;
+            m_triangles[m_triangles.size() - 3 + i] = uint16_t(m_vertices.size());
+            m_vertices.push_back(turned);
+        }
+    }
     Gpu::Shaded Gpu::Transform(const std::array<Vec, 16>& attributes, Vertex& vertex) const
     {
-        vertex.position.fill(1);
-        vertex.colour.fill(1);
-        for (auto& uv : vertex.uv)
-            uv.fill(1);
         std::array<Vec, 16> input{}, output{};
         for (unsigned i = 0; i < ((m_regs[0x242] & 15) + 1); ++i)
             input[(m_regs[0x2bb + i / 8] >> ((i % 8) * 4)) & 15] = attributes[i];
@@ -322,18 +431,11 @@ namespace ctr::pica
             for (unsigned c = 0; c < 4; ++c)
             {
                 const unsigned semantic = (map >> (c * 8)) & 31;
-                if (semantic < 4)
-                    vertex.position[semantic] = output[reg][c];
-                if (semantic >= 8 && semantic < 12)
-                    vertex.colour[semantic - 8] = output[reg][c];
-                if (semantic >= 12 && semantic < 14)
-                    vertex.uv[0][semantic - 12] = output[reg][c];
-                if (semantic >= 14 && semantic < 16)
-                    vertex.uv[1][semantic - 14] = output[reg][c];
-                if (semantic == 16)
-                    vertex.uv[0][2] = output[reg][c];
-                if (semantic >= 22 && semantic < 24)
-                    vertex.uv[2][semantic - 22] = output[reg][c];
+                static_assert(offsetof(Vertex, uv12) == 18 * sizeof(float));
+                static constexpr int8_t Place[32] = { 0, 1, 2, 3, 8, 9, 10, 11, 4, 5, 6, 7, 15, 16, 18, 19, 17, -1, 12,
+                    13, 14, -1, 20, 21, -1, -1, -1, -1, -1, -1, -1, -1 };
+                if (Place[semantic] >= 0)
+                    reinterpret_cast<float*>(&vertex)[Place[semantic]] = output[reg][c];
             }
         }
         for (float c : vertex.position)
@@ -350,13 +452,8 @@ namespace ctr::pica
             Warn(0, "geometry shader requested; draw skipped");
             return;
         }
-        if (m_regs[0x8f] & 1)
-        {
-            Warn(1, "fragment lighting requested; drawn with flat lights");
-            m_lit = FlatLight();
-        }
-        if ((m_regs[0xe0] & 7) == 5 || (m_regs[0xe0] & 7) == 1)
-            Warn(2, "fog requested; drawing without fog");
+        if (m_renderer != nullptr && !m_renderer->Wants(m_regs))
+            return;
         const uint64_t base = uint64_t(m_regs[0x200] & 0x1fffffff) * 8;
         const uint32_t count = m_regs[0x228];
         if (count > 0x100000)
@@ -392,11 +489,19 @@ namespace ctr::pica
             }
             m_order.push_back(index);
         }
-        m_shaded.resize(m_order.size());
+        if (m_order.size() > 0x10000)
+        {
+            ++m_faults;
+            return;
+        }
+        if (m_vertices.size() + m_order.size() > 0x10000)
+            Flush();
+        const size_t first = m_vertices.size();
+        m_vertices.resize(first + m_order.size());
         m_status.resize(m_order.size());
         auto shade = [&](unsigned band, unsigned bands) {
             for (size_t k = band; k < m_order.size(); k += bands)
-                m_status[k] = uint8_t(Shade(m_order[k], m_shaded[k]));
+                m_status[k] = uint8_t(Shade(m_order[k], m_vertices[first + k]));
         };
         if (m_order.size() < 256) // fewer vertices are shaded sooner than the threads wake
             shade(0, 1);
@@ -415,8 +520,9 @@ namespace ctr::pica
                     ++m_faults;
                 return;
             }
-            Submit(m_shaded[k]);
+            Submit(uint32_t(first + k));
         }
+        m_vertexCount = 0;
     }
     Gpu::Shaded Gpu::Shade(uint32_t index, Vertex& vertex) const
     {
@@ -468,7 +574,7 @@ namespace ctr::pica
         }
         return Transform(attributes, vertex);
     }
-    void Gpu::Submit(const Vertex& vertex)
+    void Gpu::Submit(uint32_t vertex)
     {
         const unsigned mode = (m_regs[0x25e] >> 8) & 3, n = m_vertexCount++;
         if (n < 2)

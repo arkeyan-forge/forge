@@ -3,6 +3,7 @@
 // Horizon's kernel as a 3DS program calls it (svc), answered by the host: memory, handles, threads, synchronisation
 // objects, shared memory and the requests to services. What each system call takes and gives: docs/runtime/3ds/kernel.md.
 #include "arm_context.h"
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdint>
@@ -176,6 +177,8 @@ namespace ctr
         void Call(ArmContext& ctx, uint32_t number);
 
         uint8_t* Base() const { return m_base; }
+        uint32_t Threads() const { return m_threads; } // the program's, alive
+        uint32_t LinearUsed() const { return m_linearNext - LinearHeap(); }
         // The calling host thread's guest thread (nullptr on a host thread of the host's own).
         static Thread* Current();
 
@@ -217,6 +220,7 @@ namespace ctr
         std::vector<uint32_t> m_freeThreadLocal;
         uint32_t m_nextHandle = 0x10;
         uint32_t m_nextThread = 1;
+        std::atomic<uint32_t> m_threads{ 0 };
         uint32_t m_linearNext = LinearHeap();
         uint32_t m_sharedNext = SharedBase;
 

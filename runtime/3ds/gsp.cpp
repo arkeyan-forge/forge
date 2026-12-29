@@ -258,6 +258,8 @@ namespace ctr
                         memmove(m_kernel.Base() + command[2], m_kernel.Base() + command[1], command[3]);
                     else
                         memcpy(m_kernel.Base() + command[2], data.data(), data.size());
+                    if (const uint32_t to = PhysicalOf(command[2]); gpu && to != 0)
+                        gpu->MemoryWritten(to, to + command[3]);
                     Post(Dma);
                     break;
                 case 0x01: // ProcessCommandList(address, size, flags)

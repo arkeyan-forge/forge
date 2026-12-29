@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -32,6 +33,11 @@ namespace ctr::dsp
     public:
         Mixer(uint8_t* dataRam, Memory memory);
         void Frame(int16_t* out);
+        uint32_t Playing() const // sources, after the last frame
+        {
+            return uint32_t(
+                std::ranges::count_if(m_sources, [](const Source& source) { return source.cursor.active; }));
+        }
 
     private:
         struct Buffer

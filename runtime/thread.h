@@ -113,9 +113,6 @@ bool CallGuest(PPCContext& ctx, uint32_t target);
 // wait's start time left out: it is the host's clock).
 uint64_t DigestGuestThreads(uint64_t hash);
 
-// The guest threads running now (started, not exited): the debug screen.
-uint32_t GuestThreadsRunning();
-
 // Runs host code that calls into the guest (interrupts, timers) on its own thread with a guest context.
 void StartHostDrivenThread(std::function<void(PPCContext&)> body, uint8_t cpu);
 

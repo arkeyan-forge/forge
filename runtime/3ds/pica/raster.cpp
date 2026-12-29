@@ -69,7 +69,7 @@ namespace ctr::pica
             }
         }
     }
-    void Gpu::Triangle(const Vertex& a, const Vertex& b, const Vertex& c)
+    void Gpu::Clip(const Vertex& a, const Vertex& b, const Vertex& c)
     {
         auto inside = [](const Vertex& v) {
             const auto& p = v.position;
@@ -111,14 +111,12 @@ namespace ctr::pica
                 if ((pd >= 0) != (cd >= 0))
                 {
                     const float t = pd / (pd - cd);
-                    Vertex v;
-                    for (unsigned j = 0; j < 4; ++j)
-                    {
-                        v.position[j] = previous.position[j] + t * (current.position[j] - previous.position[j]);
-                        v.colour[j] = previous.colour[j] + t * (current.colour[j] - previous.colour[j]);
-                        for (unsigned u = 0; u < 3; ++u)
-                            v.uv[u][j] = previous.uv[u][j] + t * (current.uv[u][j] - previous.uv[u][j]);
-                    }
+                    using Values = std::array<float, sizeof(Vertex) / sizeof(float)>;
+                    Values from = std::bit_cast<Values>(previous);
+                    const Values to = std::bit_cast<Values>(current);
+                    for (size_t j = 0; j < from.size(); ++j)
+                        from[j] += t * (to[j] - from[j]);
+                    const Vertex v = std::bit_cast<Vertex>(from);
                     if (used < next.size())
                         next[used++] = v;
                 }
@@ -211,7 +209,7 @@ namespace ctr::pica
                 Relax();
         }
     };
-    Gpu::Gpu(Memory memory) : m_memory(std::move(memory)) {}
+    Gpu::Gpu(Memory memory, Renderer* renderer) : m_memory(std::move(memory)), m_renderer(renderer) {}
     Gpu::~Gpu() = default;
     void Gpu::Parallel(const std::function<void(unsigned)>& work)
     {
@@ -220,8 +218,10 @@ namespace ctr::pica
         m_workers->Run(work);
     }
     unsigned Gpu::Bands() const { return std::clamp(std::thread::hardware_concurrency(), 2u, 8u); }
-    void Gpu::Flush()
+    void Gpu::Rasterize()
     {
+        for (size_t i = 0; i + 2 < m_triangles.size(); i += 3)
+            Clip(m_vertices[m_triangles[i]], m_vertices[m_triangles[i + 1]], m_vertices[m_triangles[i + 2]]);
         if (m_batch.empty())
             return;
         if (m_decodedBytes > (64u << 20)) // here, before Prepare hands out pointers into the cache
@@ -245,7 +245,7 @@ namespace ctr::pica
                 }
                 pixels += std::abs((x[1] - x[0]) * (y[2] - y[0]) - (x[2] - x[0]) * (y[1] - y[0])) / 2;
             }
-            const unsigned used = UsedTextures();
+            const unsigned used = UsedTextures(m_regs);
             std::array<Texture, 3> units{};
             for (unsigned unit = 0; unit < 3; ++unit)
                 if (used & (1u << unit))
@@ -363,12 +363,13 @@ namespace ctr::pica
                 {
                     if (!units[unit].data)
                         continue;
-                    const unsigned coordinate = unit == 2 && secondCoordinate ? 1 : unit;
+                    // Unit 2 may read unit 1's coordinates.
+                    const unsigned coordinate = unit == 0 ? 15 : unit == 2 && !secondCoordinate ? 20 : 18;
                     float u = 0, v = 0;
                     for (unsigned i = 0; i < 3; ++i)
                     {
-                        u += bary[i] * iw[i] * vertices[i]->uv[coordinate][0];
-                        v += bary[i] * iw[i] * vertices[i]->uv[coordinate][1];
+                        u += bary[i] * iw[i] * reinterpret_cast<const float*>(vertices[i])[coordinate];
+                        v += bary[i] * iw[i] * reinterpret_cast<const float*>(vertices[i])[coordinate + 1];
                     }
                     textures[unit] = Sample(units[unit], u / inverse, v / inverse);
                 }
@@ -381,17 +382,16 @@ namespace ctr::pica
         Texture texture;
         if (!(m_regs[0x80] & (1 << unit)))
             return texture;
-        const unsigned base = unit == 0 ? 0x81 : unit == 1 ? 0x91 : 0x99;
+        const unsigned base = TextureRegister(unit);
         const uint32_t dim = m_regs[base + 1];
         texture.width = (dim >> 16) & 2047;
         texture.height = dim & 2047;
-        texture.format = m_regs[unit == 0 ? 0x8e : unit == 1 ? 0x96 : 0x9e] & 15;
+        texture.format = m_regs[TextureFormatRegister(unit)] & 15;
         texture.config = m_regs[base + 2];
         texture.border = m_regs[base];
         if (!texture.width || !texture.height || texture.format > 13)
             return texture;
-        static constexpr unsigned bits[] = { 32, 24, 16, 16, 16, 16, 16, 8, 8, 8, 4, 4, 4, 8 };
-        texture.size = uint64_t((texture.width + 7) / 8) * ((texture.height + 7) / 8) * 64 * bits[texture.format] / 8;
+        texture.size = TextureSize(texture.width, texture.height, texture.format);
         texture.data = Map(uint64_t(m_regs[base + 4] & 0xfffffff) * 8, texture.size);
         if (texture.data)
             texture.texels = Decode(texture);
@@ -419,34 +419,8 @@ namespace ctr::pica
         m_decodedBytes += count * sizeof(Colour) - entry.texels.size() * sizeof(Colour);
         entry.hash = hash;
         entry.texels.assign(count, Colour{});
-        auto rows = [&](unsigned band, unsigned bands) {
-            for (unsigned y = band; y < texture.height; y += bands)
-                for (unsigned x = 0; x < texture.width; ++x)
-                    DecodeTexel(texture.data, texture.size, texture.width, texture.height, texture.format, x, y,
-                        entry.texels[size_t(y) * texture.width + x]);
-        };
-        if (float(count) < SerialPixels * 8)
-            rows(0, 1);
-        else
-            Parallel([&, bands = Bands()](unsigned band) { rows(band, bands); });
+        DecodeTexture(texture.data, texture.width, texture.height, texture.format, entry.texels.data());
         return entry.texels.data();
-    }
-    unsigned Gpu::UsedTextures() const
-    {
-        unsigned used = 0;
-        for (unsigned stage = 0; stage < 6; ++stage)
-        {
-            const uint32_t sources = m_regs[stage < 4 ? 0xc0 + stage * 8 : 0xf0 + (stage - 4) * 8];
-            for (unsigned i = 0; i < 6; ++i)
-            {
-                unsigned id = (sources >> ((i < 3 ? 0 : 16) + (i % 3) * 4)) & 15;
-                if (id == 15 && stage == 0) // the first stage's "previous" stands for another source
-                    id = (sources >> (i < 3 ? 8 : 24)) & 15;
-                if (id >= 3 && id <= 5)
-                    used |= 1u << (id - 3);
-            }
-        }
-        return used;
     }
     Colour Gpu::Sample(const Texture& texture, float u, float v)
     {
@@ -497,43 +471,19 @@ namespace ctr::pica
             out[i] = Byte((a[i] * (1 - tx) + b[i] * tx) * (1 - ty) + (c[i] * (1 - tx) + d[i] * tx) * ty);
         return out;
     }
-    Colour Gpu::FlatLight() const
-    {
-        // Colours are 8 bits in 10-bit fields: blue at 0, green at 10, red at 20.
-        auto add = [](float* sum, uint32_t value, float scale) {
-            for (unsigned i = 0; i < 3; ++i)
-                sum[i] += float((value >> (20 - i * 10)) & 255) * scale;
-        };
-        float sum[3] = {};
-        add(sum, m_regs[0x1c0], 1);
-        const unsigned lights = (m_regs[0x1c2] & 7) + 1;
-        for (unsigned slot = 0; slot < lights; ++slot)
-        {
-            const unsigned light = (m_regs[0x1d9] >> (slot * 4)) & 7;
-            add(sum, m_regs[0x143 + light * 0x10], 1);    // ambient
-            add(sum, m_regs[0x142 + light * 0x10], 0.5f); // diffuse, half way
-        }
-        Colour lit{ 0, 0, 0, 255 };
-        for (unsigned i = 0; i < 3; ++i)
-            lit[i] = uint8_t(std::min(sum[i], 255.0f));
-        return lit;
-    }
-
     void Gpu::PrepareCombiner()
     {
         m_buffer = RegisterColour(m_regs[0xfd]);
         for (unsigned stage = 0; stage < 6; ++stage)
         {
             Stage& s = m_stages[stage];
-            const unsigned r = stage < 4 ? 0xc0 + stage * 8 : 0xf0 + (stage - 4) * 8;
+            const unsigned r = StageRegister(stage);
             const uint32_t sources = m_regs[r], operands = m_regs[r + 1], functions = m_regs[r + 2],
                            scales = m_regs[r + 4];
             s.constant = RegisterColour(m_regs[r + 3]);
             s.bufferRgb = stage >= 1 && stage <= 4 && (m_regs[0xe0] & (1u << (7 + stage)));
             s.bufferAlpha = stage >= 1 && stage <= 4 && (m_regs[0xe0] & (1u << (11 + stage)));
-            // The previous stage's colour replaced by itself: the stages a game leaves unused.
-            s.skip = stage && (sources & 0xf000f) == 0xf000f && (operands & 0x700f) == 0 &&
-                     (functions & 0xf000f) == 0 && (scales & 0x30003) == 0;
+            s.skip = StagePasses(m_regs, stage);
             auto input = [&](unsigned id, bool alphaSource) -> uint8_t {
                 if (id == 15 && stage == 0) // the first stage's "previous" stands for another source
                 {
@@ -577,14 +527,15 @@ namespace ctr::pica
     }
     Colour Gpu::Combine(Colour primary, const std::array<Colour, 3>& textures) const
     {
-        Colour in[9] = { primary, m_lit, textures[0], textures[1], textures[2], m_buffer, {}, {}, {} };
+        Colour in[9] = { primary, { 0, 0, 0, 255 }, textures[0], textures[1], textures[2], m_buffer, {}, {}, {} };
+        Colour buffer = m_buffer; // as the next stage reads it
         for (const Stage& s : m_stages)
         {
+            in[5] = buffer;
             if (s.bufferRgb)
-                for (unsigned i = 0; i < 3; ++i)
-                    in[5][i] = in[7][i];
+                std::copy_n(in[7].begin(), 3, buffer.begin());
             if (s.bufferAlpha)
-                in[5][3] = in[7][3];
+                buffer[3] = in[7][3];
             if (s.skip)
                 continue;
             in[6] = s.constant;

@@ -2,7 +2,10 @@
 // to 2.
 #include "wiiu/input/controllers.h"
 #include "gpu/frame_stats.h"
+#include "host/portal_backend.h"
 #include "wiiu/guest.h"
+#include "wiiu/input/hid.h"
+#include "wiiu/input/input.h"
 #include <algorithm>
 #include <atomic>
 #include <bit>
@@ -48,8 +51,21 @@ namespace wiiu::input
         g_touch = touch;
     }
 
-    void UpdateRumble()
+    void Start(SDL_Window* window)
     {
+        consoleinput::Start(window,
+            { .players = "automatic: the keyboard, the mouse and the first gamepad are Player 1 (the GamePad), the "
+                         "next gamepads Players 2 to 4 (Pro Controllers)",
+                .createUsbPortal = CreateUsbPortal,
+                .portal = hid::SetPortal,
+                .touch = [](bool down, float x, float y) {
+                    SetTouch({ down, uint16_t(std::min(x * 1280, 1279.0f)), uint16_t(std::min(y * 720, 719.0f)) });
+                } });
+    }
+
+    void Pump()
+    {
+        consoleinput::Pump();
         std::lock_guard lock(g_mutex);
         if (g_rumbleUntil != Clock::time_point{} && Clock::now() >= g_rumbleUntil)
         {

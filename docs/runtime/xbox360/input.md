@@ -276,7 +276,7 @@ the game's settings page, Controller tab ([settings.md](../../getting-started/se
 ## ARKEYAN_PRESS script (test aid)
 
 `ARKEYAN_PRESS="start:6,a:9,lup:20:2.5"`: `<button>:<seconds since launch>[:<hold seconds>]`, 150 ms presses unless a hold is given.
-Buttons: `start back a b x y up down left right` (d-pad); `lb rb` the shoulders, `lt rt` the triggers (full), `ls rs` the stick clicks, `lup ldown lleft lright` push the **left stick** all the way. Each menu takes the first press it accepts, so a slow screen only shifts the step.
+Buttons: `start back a b x y up down left right` (d-pad); `lb rb` the shoulders, `lt rt` the triggers (full), `ls rs` the stick clicks, `lup ldown lleft lright` push the **left stick** all the way, `rup rdown rleft rright` the right one, `touch500x250` puts a finger at these thousandths of a 3DS's bottom screen. Each menu takes the first press it accepts, so a slow screen only shifts the step.
 `ARKEYAN_PRESS_FILE=<file>` reads lines appended to a file while the game runs as presses made at once (`a`, `lup:2`, `2 start` for pad 2, `3 start` and `4 start` for pads 3 and 4): an
 unattended run steered from outside by looking at the frames it writes ([`tools/regress/live_run.sh`](../../../tools/regress/live_run.sh)).
 With it, the first controller is connected from the start [V] (2026-10-27): Swap Force's title ignored every press

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -19,6 +20,9 @@ namespace ctr::pica
     void EncodeColour(uint8_t* data, uint32_t format, Colour colour);
     bool DecodeTexel(const uint8_t* data, size_t size, unsigned width, unsigned height, uint32_t format, unsigned x,
         unsigned y, Colour& colour);
+    uint64_t TextureSize(unsigned width, unsigned height, uint32_t format); // 0: no such format
+    // The whole texture, rows as in memory; `data` holds TextureSize bytes, `out` width * height texels.
+    void DecodeTexture(const uint8_t* data, unsigned width, unsigned height, uint32_t format, Colour* out);
 
     struct Shader
     {
@@ -30,10 +34,66 @@ namespace ctr::pica
         bool Run(const std::array<Vec, 16>& input, std::array<Vec, 16>& output, uint32_t entry) const;
     };
 
+    // A vertex as the program leaves it, laid out as the host's renderer takes it (gpu/pica.h).
+    struct Vertex
+    {
+        Vec position{ 1, 1, 1, 1 }, colour{ 1, 1, 1, 1 }, quaternion{ 0, 0, 0, 1 };
+        std::array<float, 3> view{ 0, 0, 1 }, uv0{ 0, 0, 1 };
+        Vec uv12{};
+    };
+
+    // The lights' tables (24 of 256 entries), then the fog's 128, as the registers' data ports fill them.
+    struct Tables
+    {
+        static constexpr unsigned Fog = 24 * 256;
+        std::array<uint32_t, 24 * 256 + 128> entries{};
+        uint64_t version = 1; // changes with the entries
+    };
+
+    using Registers = std::array<uint32_t, 0x300>;
+    // The first register of a combiner stage, and of a texture unit.
+    constexpr unsigned StageRegister(unsigned stage) { return stage < 4 ? 0xc0 + stage * 8 : 0xf0 + (stage - 4) * 8; }
+    constexpr unsigned TextureRegister(unsigned unit) { return unit == 0 ? 0x81 : unit == 1 ? 0x91 : 0x99; }
+    constexpr unsigned TextureFormatRegister(unsigned unit) { return unit == 0 ? 0x8e : unit == 1 ? 0x96 : 0x9e; }
+    // Whether the stage hands the previous one's colour on unchanged: the stages a game leaves unused.
+    bool StagePasses(const Registers& registers, unsigned stage);
+    // The texture units the colour combiner reads, a bit each.
+    unsigned UsedTextures(const Registers& registers);
+
+    // A display transfer's or a texture copy's rectangle, in pixels of buffers that start at `input` and `output`.
+    struct Transfer
+    {
+        uint32_t input = 0, output = 0;
+        unsigned inputWidth = 0, inputHeight = 0, inputFormat = 0;
+        unsigned width = 0, height = 0, outputFormat = 0; // the result's
+        unsigned scaleX = 1, scaleY = 1; // input pixels averaged into one
+        bool linearInput = false, linearOutput = false, flip = false;
+    };
+
+    // Draws the triangles and keeps the pictures the program makes, in place of the rasterizer that works on the
+    // console's memory. Called on the thread that runs the program's commands.
+    class Renderer
+    {
+    public:
+        virtual ~Renderer() = default;
+        // A command list starts: the program may have written anywhere since the last one.
+        virtual void Begin() = 0;
+        // Whether a draw with these registers shows anywhere; its vertices are not shaded otherwise.
+        virtual bool Wants(const Registers& registers) = 0;
+        virtual void Draw(const Registers& registers, const Tables& tables, std::span<const Vertex> vertices,
+            std::span<const uint16_t> triangles) = 0;
+        // False when the input is not one of its pictures: the caller works on memory, then reports it written.
+        virtual bool Copy(const Transfer& transfer) = 0;
+        // Memory changed in these physical addresses, by a fill (every pixel the same) or anything else.
+        virtual void Filled(uint32_t start, uint32_t end) = 0;
+        virtual void Written(uint32_t start, uint32_t end) = 0;
+    };
+
     class Gpu
     {
     public:
-        explicit Gpu(Memory memory);
+        // Without a renderer, everything is drawn on the CPU into the console's memory (the tests' reference).
+        explicit Gpu(Memory memory, Renderer* renderer = nullptr);
         ~Gpu();
         Gpu(const Gpu&) = delete;
         Gpu& operator=(const Gpu&) = delete;
@@ -49,19 +109,16 @@ namespace ctr::pica
         uint64_t Faults() const { return m_faults; }
 
     private:
-        struct Vertex
-        {
-            Vec position{}, colour{};
-            std::array<Vec, 3> uv{};
-        };
         Memory m_memory;
-        std::array<uint32_t, 0x300> m_regs{};
+        Renderer* m_renderer;
+        Registers m_regs{};
+        Tables m_tables;
         Shader m_shader;
         std::array<Vec, 16> m_fixed{}, m_immediate{};
         std::array<uint32_t, 4> m_uniformUpload{};
         std::array<uint32_t, 3> m_fixedUpload{};
         unsigned m_uniformWords = 0, m_fixedWords = 0, m_immediateIndex = 0;
-        std::array<Vertex, 3> m_primitive{};
+        std::array<uint32_t, 3> m_primitive{}; // places in m_vertices
         // A draw runs the shader once per distinct vertex (a mesh reuses most of its indices), on every thread:
         // m_order holds the vertices to shade, m_slot an index's place in it (valid when m_slotTag is this draw).
         enum Shaded : uint8_t
@@ -73,23 +130,27 @@ namespace ctr::pica
         };
         std::vector<uint32_t> m_order, m_slot;
         std::vector<uint64_t> m_slotTag;
-        std::vector<Vertex> m_shaded;
         std::vector<uint8_t> m_status;
         uint32_t m_vertexCount = 0;
         uint64_t m_draws = 0, m_faults = 0;
-        // The fragment lighting's colour for the draw, the same for every fragment (FlatLight).
-        Colour m_lit{};
         uint32_t m_warned = 0;
         uint8_t* Map(uint64_t address, uint64_t size) const;
+        void RunCommands(uint32_t physical, uint32_t size, const uint8_t* data);
         void Write(unsigned id, uint32_t value, uint32_t mask);
         void Draw(bool indexed);
         Shaded Shade(uint32_t index, Vertex& vertex) const;
         Shaded Transform(const std::array<Vec, 16>& attributes, Vertex& vertex) const;
-        void Submit(const Vertex& vertex);
-        void Triangle(const Vertex& a, const Vertex& b, const Vertex& c);
-        // The triangles of one draw, clipped, rasterized together by Flush in bands of 8 rows, one band per thread.
-        // A pixel's triangles still reach it in order, as each thread keeps the order of the batch.
+        void Submit(uint32_t vertex);
+        void Triangle(uint32_t a, uint32_t b, uint32_t c);
+        // The triangles of the draws since the last change of a register that shows, drawn together by Flush.
+        std::vector<Vertex> m_vertices;
+        std::vector<uint16_t> m_triangles;
+        void TableWrite(unsigned entry, uint32_t value);
+        // The rasterizer: the triangles clipped, then drawn in bands of 8 rows, one band per thread. A pixel's
+        // triangles still reach it in order, as each thread keeps the order of the batch.
         std::vector<std::array<Vertex, 3>> m_batch;
+        void Clip(const Vertex& a, const Vertex& b, const Vertex& c);
+        void Rasterize();
         struct Workers;
         std::unique_ptr<Workers> m_workers;
         void Flush();
@@ -122,10 +183,8 @@ namespace ctr::pica
         };
         Texture Prepare(unsigned unit);
         static Colour Sample(const Texture& texture, float u, float v);
-        // The texture units the colour combiner reads, a bit each.
-        unsigned UsedTextures() const;
         // The texture combiner's six stages, decoded once per batch: the sources index Combine's inputs (0 primary,
-        // 1 lit, 2-4 textures, 5 buffer, 6 constant, 7 previous, 8 zero); a channel of 4 keeps the colour whole.
+        // 1 the lights (black here), 2-4 textures, 5 buffer, 6 constant, 7 previous, 8 zero); a channel of 4 keeps the colour whole.
         struct Stage
         {
             bool skip = false, bufferRgb = false, bufferAlpha = false, alphaFromRed = false;
@@ -138,8 +197,6 @@ namespace ctr::pica
         Colour m_buffer{};
         void PrepareCombiner();
         Colour Combine(Colour primary, const std::array<Colour, 3>& textures) const;
-        // The lights' colour as if every surface faced them half way: no normals, no tables, no specular.
-        Colour FlatLight() const;
         Target PrepareTarget();
         void Raster(const Vertex& a, const Vertex& b, const Vertex& c, const Target& target,
             const std::array<Texture, 3>& units, unsigned band, unsigned bands);

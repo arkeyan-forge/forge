@@ -360,77 +360,6 @@ arkeyan_android_game(ArkeyanBattlegrounds battlegrounds)
 arkeyan_android_game(ArkeyanLostIslands lostislands)
 arkeyan_android_game(ArkeyanCloudPatrol cloudpatrol)
 
-# The 3DS host (docs/runtime/3ds/): a 3DS game's program, translated by tools/armrecomp --3ds, run on the host's kernel.
-set(ARKEYAN_3DS_HOST_SOURCES runtime/3ds/kernel.cpp runtime/3ds/services.cpp runtime/3ds/apt.cpp runtime/3ds/dsp.cpp runtime/3ds/dsp_mixer.cpp runtime/3ds/fs.cpp
-    runtime/3ds/gsp.cpp runtime/3ds/hid.cpp runtime/3ds/ir.cpp runtime/3ds/system.cpp runtime/3ds/y2r.cpp)
-add_executable(ArkeyanCtrKernelTest runtime/3ds/kernel_test.cpp ${ARKEYAN_3DS_HOST_SOURCES})
-target_include_directories(ArkeyanCtrKernelTest PRIVATE runtime)
-target_include_directories(ArkeyanCtrKernelTest SYSTEM PRIVATE tools/armrecomp)
-target_compile_options(ArkeyanCtrKernelTest PRIVATE -fno-strict-aliasing)
-target_link_libraries(ArkeyanCtrKernelTest PRIVATE ArkeyanHostFiles)
-arkeyan_add_tests(ArkeyanCtrKernelTest)
-set(ARKEYAN_3DS_PICA_SOURCES runtime/3ds/pica/gpu.cpp runtime/3ds/pica/formats.cpp runtime/3ds/pica/shader.cpp
-    runtime/3ds/pica/raster.cpp)
-add_executable(ArkeyanPicaTest runtime/3ds/pica/pica_test.cpp ${ARKEYAN_3DS_PICA_SOURCES})
-arkeyan_add_tests(ArkeyanPicaTest)
-arkeyan_quality(ArkeyanPicaTest)
-add_executable(ArkeyanCtrDspTest runtime/3ds/dsp_mixer_test.cpp runtime/3ds/dsp_mixer.cpp)
-arkeyan_add_tests(ArkeyanCtrDspTest)
-arkeyan_quality(ArkeyanCtrDspTest)
-set(ARKEYAN_3DS_ARM_DIR "" CACHE PATH "ArkeyanArmRecomp --3ds output of a 3DS game (private/3ds/<id>/arm)")
-if(ARKEYAN_3DS_ARM_DIR)
-    file(GLOB translated CONFIGURE_DEPENDS ${ARKEYAN_3DS_ARM_DIR}/arm_recomp.*.cpp)
-    add_library(ArkeyanCtrCode STATIC ${translated} ${ARKEYAN_3DS_ARM_DIR}/arm_func_mapping.cpp)
-    target_include_directories(ArkeyanCtrCode PRIVATE ${ARKEYAN_3DS_ARM_DIR} tools/armrecomp)
-    target_compile_options(ArkeyanCtrCode PRIVATE -ffp-contract=off -fno-strict-aliasing -w)
-    add_executable(ArkeyanCtrRuntime runtime/3ds/main.cpp runtime/3ds/launch.cpp runtime/3ds/window.cpp
-        runtime/host/local_portal.cpp ${ARKEYAN_3DS_HOST_SOURCES}
-        ${ARKEYAN_3DS_PICA_SOURCES})
-    target_include_directories(ArkeyanCtrRuntime PRIVATE runtime)
-    target_include_directories(ArkeyanCtrRuntime SYSTEM PRIVATE tools/armrecomp)
-    target_compile_options(ArkeyanCtrRuntime PRIVATE -fno-strict-aliasing)
-    # The Toy Box, then its offline defaults, in that order; window.cpp stands for the Xbox host's renderer.
-    target_link_libraries(ArkeyanCtrRuntime PRIVATE ArkeyanCtrCode ArkeyanToybox ArkeyanToyboxHost ArkeyanLocalPortal)
-    target_compile_definitions(ArkeyanCtrRuntime PRIVATE ARKEYAN_GAME_ID="3ds") # any 3DS game, for development
-    arkeyan_quality(ArkeyanCtrRuntime)
-endif()
-
-function(arkeyan_3ds_game target id)
-    string(TOUPPER ARKEYAN_${id}_ARM_DIR dir)
-    set(${dir} "" CACHE PATH "ArkeyanArmRecomp --3ds output of ${id}")
-    if(NOT ${dir})
-        return()
-    endif()
-    file(GLOB translated CONFIGURE_DEPENDS ${${dir}}/arm_recomp.*.cpp)
-    add_library(${target}Code STATIC ${translated} ${${dir}}/arm_func_mapping.cpp)
-    target_include_directories(${target}Code PRIVATE ${${dir}} tools/armrecomp)
-    target_compile_options(${target}Code PRIVATE -ffp-contract=off -fno-strict-aliasing -w)
-    add_executable(${target} runtime/3ds/main.cpp runtime/3ds/launch.cpp runtime/3ds/window.cpp
-        runtime/host/local_portal.cpp ${ARKEYAN_3DS_HOST_SOURCES} ${ARKEYAN_3DS_PICA_SOURCES})
-    target_include_directories(${target} PRIVATE runtime)
-    target_include_directories(${target} SYSTEM PRIVATE tools/armrecomp)
-    target_compile_options(${target} PRIVATE -fno-strict-aliasing)
-    target_compile_definitions(${target} PRIVATE ARKEYAN_GAME_ID="${id}")
-    target_link_libraries(${target} PRIVATE ${target}Code ArkeyanToybox ArkeyanToyboxHost ArkeyanLocalPortal)
-    arkeyan_quality(${target})
-    if(ARKEYAN_KIT_BUILD)
-        arkeyan_installed_name(${target} ${id})
-        if(APPLE)
-            set(ARKEYAN_MACOS_MINIMUM ${ARKEYAN_MACOS_MINIMUM} PARENT_SCOPE)
-        endif()
-    endif()
-endfunction()
-arkeyan_3ds_game(ArkeyanSpyro3ds ssa_3ds)
-arkeyan_3ds_game(ArkeyanGiants3ds giants_3ds)
-arkeyan_3ds_game(ArkeyanSwapForce3ds swapforce_3ds)
-arkeyan_3ds_game(ArkeyanTrapTeam3ds trapteam_3ds)
-arkeyan_3ds_game(ArkeyanRacing3ds racing_3ds)
-
-add_executable(ArkeyanCtrLaunchTest runtime/3ds/launch_test.cpp runtime/3ds/launch.cpp)
-target_link_libraries(ArkeyanCtrLaunchTest PRIVATE ArkeyanHostFiles)
-arkeyan_quality(ArkeyanCtrLaunchTest)
-arkeyan_add_tests(ArkeyanCtrLaunchTest)
-
 add_library(ArkeyanNetplay STATIC runtime/netplay/clock.cpp runtime/netplay/delivery.cpp runtime/netplay/events.cpp runtime/netplay/inputs.cpp
     runtime/netplay/state_hash.cpp runtime/netplay/scheduler.cpp runtime/netplay/trace.cpp)
 target_include_directories(ArkeyanNetplay PUBLIC ${CMAKE_SOURCE_DIR}/runtime)
@@ -459,7 +388,7 @@ set_target_properties(ArkeyanNetplayTest PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${C
 # Our own targets only. ArkeyanRecompLib (generated code), thirdparty/, imgui and ArkeyanXenonUtils are left alone.
 arkeyan_quality(ArkeyanRuntime)
 foreach(target ArkeyanRecompGpu ArkeyanRecompGpuTest ArkeyanDisplayCheck ArkeyanArtReader ArkeyanHostFiles ArkeyanTexturePackTest ArkeyanRuntimeLauncherTest ArkeyanGameDataTest ArkeyanFileListTest ArkeyanPortablePackTest ArkeyanVfsTest
-        ArkeyanRvzTest ArkeyanCtrTest ArkeyanCtrKernelTest ArkeyanWii ArkeyanWiiPortalHid ArkeyanWiiTest ArkeyanWiiAudioOutTest ArkeyanGxFifoTest ArkeyanGxThreadTest ArkeyanGxTextureTest ArkeyanGxVertexTest ArkeyanWiiRemoteTest ArkeyanWiiGlyphsTest ArkeyanWiiHidTest ArkeyanGxEfbTest ArkeyanGxRasterTest ArkeyanProgressTest ArkeyanAchievementsKernelTest ArkeyanGuestThreadTest)
+        ArkeyanRvzTest ArkeyanCtrTest ArkeyanWii ArkeyanWiiPortalHid ArkeyanWiiTest ArkeyanWiiAudioOutTest ArkeyanGxFifoTest ArkeyanGxThreadTest ArkeyanGxTextureTest ArkeyanGxVertexTest ArkeyanWiiRemoteTest ArkeyanWiiGlyphsTest ArkeyanWiiHidTest ArkeyanGxEfbTest ArkeyanGxRasterTest ArkeyanProgressTest ArkeyanAchievementsKernelTest ArkeyanGuestThreadTest)
     if(TARGET ${target})
         arkeyan_quality(${target})
     endif()
@@ -480,9 +409,15 @@ foreach(test ArkeyanAxMixTest ArkeyanPresenceTest ArkeyanRingRegistersTest Arkey
         set_tests_properties(${test} PROPERTIES RUN_SERIAL ON)
     endif()
 endforeach()
-# The Wii U host (docs/runtime/wiiu/): SuperChargers' Wii U edition.
+# The Wii U host (docs/runtime/wiiu/) and the 3DS host (docs/runtime/3ds/): those editions of the games.
 if(NOT ANDROID)
     add_subdirectory(runtime/wiiu)
+    add_subdirectory(runtime/3ds)
+    arkeyan_3ds_game(ArkeyanSpyro3ds ssa_3ds)
+    arkeyan_3ds_game(ArkeyanGiants3ds giants_3ds)
+    arkeyan_3ds_game(ArkeyanSwapForce3ds swapforce_3ds)
+    arkeyan_3ds_game(ArkeyanTrapTeam3ds trapteam_3ds)
+    arkeyan_3ds_game(ArkeyanRacing3ds racing_3ds)
 endif()
 # Android runs its tests in an app, without the source tree the corpora are read from.
 if(NOT ANDROID)

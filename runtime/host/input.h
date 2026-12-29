@@ -38,9 +38,13 @@ bool GamepadConnected(int user);
 GamepadState GetGamepad(uint32_t& packetNumber, int user = 0);
 
 // ARKEYAN_PRESS="start:6,a:9,lup:20:3" presses a button for 150 ms at each time (seconds since launch), for unattended
-// runs; a third field holds it that many seconds. lup/ldown/lleft/lright push the left stick all the way. ARKEYAN_PRESS2
+// runs; a third field holds it that many seconds. lup/ldown/lleft/lright push the left stick all the way, rup/rdown/rleft/
+// rright the right one; touch500x250 is a finger at these thousandths of the console's touch screen. ARKEYAN_PRESS2
 // to ARKEYAN_PRESS4 are the same script for the other controllers (users 1 to 3), which then exist.
 void LoadInputScript(const char* script, int user = 0);
+
+// A "touch" item of the first script held now, 0 to 1.
+bool ScriptedTouch(float& x, float& y);
 
 // Presses these buttons on a user's controller for as long as a ARKEYAN_PRESS item (150 ms) from now, over the player's own:
 // the title sees a real press. A game's menu pointer picks an item with it (host/mouse.h, MenuPointer). Any thread.

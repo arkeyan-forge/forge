@@ -131,7 +131,7 @@ namespace wiiu::gx2
         // Where a touch on the GamePad's screen comes from.
         const gpu::presentrect::Rect drc = gpu::presentrect::Fit(854, 480, width, height, false);
         const bool shown = g_drcShown || input::MenuTakesTouches();
-        input::SetDrcRect(float(drc.x), float(drc.y), shown ? float(drc.width) : 0.0f, float(drc.height));
+        input::SetTouchRect(float(drc.x), float(drc.y), shown ? float(drc.width) : 0.0f, float(drc.height));
     }
 
     void SetFrameRate(uint32_t fps)

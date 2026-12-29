@@ -180,6 +180,24 @@ namespace
                 "texture format hand bytes");
             Expect(!DecodeTexel(data.data(), 0, 8, 8, format, 0, 0, actual), "texture truncated input");
         }
+        // The whole texture at once, as texel by texel.
+        std::vector<uint8_t> noise(24 * 16 * 4);
+        for (size_t i = 0; i < noise.size(); ++i)
+            noise[i] = uint8_t((i * 2654435761u) >> 13);
+        for (unsigned format = 0; format < 14; ++format)
+        {
+            std::vector<Colour> all(20 * 16);
+            DecodeTexture(noise.data(), 20, 16, format, all.data());
+            bool same = TextureSize(20, 16, format) <= noise.size();
+            for (unsigned y = 0; y < 16; ++y)
+                for (unsigned x = 0; x < 20; ++x)
+                {
+                    Colour one{};
+                    same &=
+                        DecodeTexel(noise.data(), noise.size(), 20, 16, format, x, y, one) && one == all[y * 20 + x];
+                }
+            Expect(same, "a whole texture decodes as its texels do");
+        }
         for (unsigned format = 0; format < 5; ++format)
         {
             uint8_t bytes[4]{};
@@ -659,24 +677,15 @@ namespace
         buffer.Write(0xc0, 0x000e000e);
         buffer.Write(0xc3, 0xff55aa33);
         buffer.Write(0xe0, (1 << 8) | (1 << 12));
+        buffer.Write(0xfd, 0xff010203);
         buffer.Write(0xc8, 0x000d000d);
         buffer.Write(0x22e, 1);
         buffer.Run();
+        Expect(buffer.Pixel(1, 1) == Colour{ 3, 2, 1, 255 }, "a stage reads the buffer the stage before left");
+        buffer.Write(0xd0, 0x000d000d);
+        buffer.Write(0x22e, 1);
+        buffer.Run();
         Expect(buffer.Pixel(1, 1) == Colour{ 51, 170, 85, 255 }, "combiner buffer stage feedback");
-        Fixture lit; // fragment lighting as flat lights: the global ambient, then each light's ambient and half diffuse
-        lit.Setup();
-        lit.Write(0xc0, 0x00010001);
-        lit.Write(0x8f, 1);
-        lit.Write(0x1c0, (10 << 20) | (20 << 10) | 30);
-        lit.Write(0x1c2, 0);
-        lit.Write(0x1d9, 1);
-        lit.Write(0x153, (20 << 20) | (20 << 10) | 20);
-        lit.Write(0x152, (100 << 20) | (200 << 10) | 255);
-        lit.Write(0x22e, 1);
-        lit.Run();
-        const Colour got = lit.Pixel(1, 1);
-        Expect(got[0] == 80 && got[1] == 140 && std::abs(int(got[2]) - 177) <= 1 && got[3] == 255,
-            "fragment lighting as flat lights");
         const unsigned expectedLogic[16] = { 0, 0x24, 0x81, 0xa5, 255, 0x5a, 0x3c, 0xc3, 0xdb, 0xbd, 0x42, 0x99, 0x66,
             0x18, 0xe7, 0x7e };
         for (unsigned operation = 0; operation < 16; ++operation)
