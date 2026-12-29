@@ -128,9 +128,19 @@ float4 PicaUnlitPS(PicaVarying input) : SV_Target { return PicaShade(input, inpu
 
 float4 PicaPlainPS(PicaVarying input) : SV_Target
 {
-    float4 colour = PicaPlainColour(PicaBytes(input.colour), PicaImage(input, state.stages[5].y));
+    uint images = state.stages[5].y;
+    PicaPlainSources from;
+    from.interpolated = PicaBytes(input.colour);
+    from.image = from.second = float4(0.0, 0.0, 0.0, 0.0);
+    if ((images & 3u) != 0u)
+        from.image = PicaImage(input, (images >> 4) & 15u);
+    if ((images & 2u) != 0u)
+        from.second = PicaImage(input, (images >> 8) & 15u);
+    float4 colour = PicaPlainColour(from);
     if (PicaAlphaFails(int(colour.a)))
         discard;
+    if ((state.mode.x & PICA_FOG) != 0u)
+        colour = PicaFog(colour, input.position.z);
     return colour / 255.0;
 }
 

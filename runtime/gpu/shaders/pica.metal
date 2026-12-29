@@ -146,10 +146,16 @@ fragment float4 PicaPlainPS(PicaVarying input [[stage_in]], constant PicaTexture
 {
     constant PicaConstants& state = buffers.states[draw.state];
     constant uint* tables = buffers.tables + draw.tables;
-    float4 image = PicaImage(input, state.stages[5].y, { textures, samplers } PICA_PASS);
-    float4 colour = PicaPlainColour(PicaBytes(input.colour), image PICA_PASS);
+    uint images = state.stages[5].y;
+    PicaPlainSources from;
+    from.interpolated = PicaBytes(input.colour);
+    from.image = (images & 3u) != 0u ? PicaImage(input, (images >> 4) & 15u, { textures, samplers } PICA_PASS) : float4(0.0, 0.0, 0.0, 0.0);
+    from.second = (images & 2u) != 0u ? PicaImage(input, (images >> 8) & 15u, { textures, samplers } PICA_PASS) : float4(0.0, 0.0, 0.0, 0.0);
+    float4 colour = PicaPlainColour(from PICA_PASS);
     if (PicaAlphaFails(int(colour.a) PICA_PASS))
         discard_fragment();
+    if ((state.mode.x & PICA_FOG) != 0u)
+        colour = PicaFog(colour, input.position.z PICA_PASS);
     return colour / 255.0;
 }
 

@@ -302,26 +302,32 @@ namespace
     {
         // Sources: the interpolated colour 0, the textures 3 to 5, the constant 14; the colour's in the low half.
         const auto product = Plain(0x00030003, 0, 0x00010001);
-        Expect(product && product->unit == 0, "a plain stage on the first texture");
+        Expect(product && product->images == 1 && product->unit[0] == 0, "a plain stage on the first texture");
         const auto modulate = Plain(0x00040004, 0, 0x00010001);
-        Expect(modulate && modulate->unit == 1 && modulate->operands == 0x001001, "texture 1 times the vertex colour");
+        Expect(
+            modulate && modulate->unit[0] == 1 && modulate->operands == 0x001001, "texture 1 times the vertex colour");
         const auto mixed = Plain(0x000e0053, 0, 0x00000000);
-        Expect(mixed && mixed->unit == 0 && mixed->operands == 0x002001, "a texture's colour with a constant alpha");
+        Expect(mixed && mixed->images == 1 && mixed->operands == 0x002001, "a texture's colour with a constant alpha");
         const auto black = Plain(0x0000000c, 0, 0);
-        Expect(black && black->operands == PlainZero, "a source the console does not have is black");
-        Expect(!Plain(0x00030043, 0, 0x00000001), "two textures are not plain");
+        Expect(
+            black && black->images == 0 && black->operands == PlainZero, "a source the console does not have is black");
+        const auto two = Plain(0x00030043, 0, 0x00000001);
+        Expect(two && two->images == 2 && two->unit[1] == 1 && two->operands == 0x001051, "two textures are plain");
+        Expect(!Plain(0x00000543, 0, 9), "three are not");
         Expect(!Plain(0x00000001, 0, 0) && !Plain(0x0000000f, 0, 0), "nor the lights and the stage before");
         Expect(!Plain(0x00000003, 1, 0) && !Plain(0x00000003, 1 << 12, 0), "nor a part of a colour");
         Expect(Plain(0x00000003, 1 << 4, 0).has_value(), "an operand the function does not read does not count");
         Expect(!Plain(0x00000003, 0, 6) && !Plain(0x00000003, 0, 7 << 16), "nor the dot products");
 
         PlainStage tinted = *product;
-        Expect(tinted.tint == (PlainOne | PlainOne << 4), "alone, a plain stage is multiplied by one");
-        Expect(Tints(tinted, 0x0fff0ffe, 0, 1) && tinted.tint == (PlainConstant | PlainOne << 4),
+        Expect(tinted.Multiply(0x0fff0ffe, 0, 1) && tinted.factors == (PlainConstant | PlainOne << 4),
             "a second stage multiplies the colour by its constant");
-        Expect(Tints(tinted, 0x000f003f, 0, 0x00010001) && tinted.tint == PlainTexture, "or by the same texture");
-        Expect(!Tints(tinted, 0x000f004f, 0, 0x00010001), "but not by another");
-        Expect(!Tints(tinted, 0x0fff0fef, 0x10, 1) && !Tints(tinted, 0x0fff0fef, 0, 2), "nor by a part, nor a sum");
+        Expect(tinted.Multiply(0x000f004f, 0, 0x00010001) && tinted.products == 2 && tinted.unit[1] == 1 &&
+                   tinted.factors >> 8 == PlainSecond,
+            "a third by another texture, the alpha by the vertex's");
+        Expect(tinted.Multiply(0x0fff0fff, 0, 0) && !tinted.Multiply(0x0fff0fff, 0, 0), "three products, no more");
+        PlainStage other = *product;
+        Expect(!other.Multiply(0x0fff0fef, 0x10, 1) && !other.Multiply(0x0fff0fef, 0, 2), "not by a part, nor a sum");
     }
     void Transfers()
     {

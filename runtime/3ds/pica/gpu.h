@@ -92,14 +92,8 @@ namespace ctr::pica
     // Whether the stage hands the previous one's colour on unchanged: the stages a game leaves unused, a tint or lights
     // that are off.
     bool StagePasses(const Registers& registers, unsigned stage);
-    // A stage simple enough for the host's short shader (gpu/shaders/pica_fragment.h): it reads one texture at most and
-    // takes whole colours. A second one may follow, that only multiplies.
-    struct PlainStage
-    {
-        uint32_t operands = 0; // 4 bits each, the colour's three then the alpha's: PlainSource
-        uint32_t unit = 0;     // the texture's
-        uint32_t tint = 0x44;  // what the second stage multiplies by: the colour's PlainSource, then the alpha's
-    };
+    // What the host's short shader (gpu/shaders/pica_fragment.h) draws: a stage that takes whole colours, of two textures
+    // at most, then up to three that only multiply.
     enum PlainSource : uint32_t
     {
         PlainInterpolated,
@@ -107,10 +101,19 @@ namespace ctr::pica
         PlainConstant,
         PlainZero,
         PlainOne,
+        PlainSecond, // the other texture
+    };
+    struct PlainStage
+    {
+        uint32_t operands = 0; // 4 bits each, the colour's three then the alpha's: PlainSource
+        uint32_t factors = 0;  // of each product, the colour's PlainSource then the alpha's
+        unsigned unit[2] = {}, images = 0, products = 0;
+
+        // Whether the next stage only multiplies: then it is one of the products.
+        bool Multiply(uint32_t sources, uint32_t operands, uint32_t functions);
+        std::optional<uint32_t> Source(uint32_t source); // the PlainSource of a combiner's
     };
     std::optional<PlainStage> Plain(uint32_t sources, uint32_t operands, uint32_t functions);
-    // Whether the stage after `plain` only multiplies, and then what by.
-    bool Tints(PlainStage& plain, uint32_t sources, uint32_t operands, uint32_t functions);
     // The texture units the colour combiner reads, a bit each.
     unsigned UsedTextures(const Registers& registers);
 

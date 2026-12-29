@@ -840,16 +840,20 @@ namespace ctr::pica
             draw.tables = reinterpret_cast<const gpu::PicaTables*>(tables.entries.data());
             draw.tablesVersion = tables.version;
         }
-        if (stages <= 2 && (c.mode[0] & (gpu::PicaFog | gpu::PicaLit)) == 0)
-            if (auto plain = Plain(c.stages[0][0], c.stages[0][1], c.stages[0][2]);
-                plain && (stages < 2 || Tints(*plain, c.stages[1][0], c.stages[1][1], c.stages[1][2])))
+        if (auto plain =
+                (c.mode[0] & gpu::PicaLit) == 0 ? Plain(c.stages[0][0], c.stages[0][1], c.stages[0][2]) : std::nullopt)
+        {
+            draw.plain = stages <= 4;
+            for (unsigned stage = 1; stage < stages && draw.plain; ++stage)
+                draw.plain = plain->Multiply(c.stages[stage][0], c.stages[stage][1], c.stages[stage][2]);
+            if (draw.plain)
             {
-                draw.plain = true;
                 c.stages[5][0] = plain->operands;
-                c.stages[5][1] = plain->unit;
-                c.stages[5][2] = plain->tint;
-                c.stages[5][3] = stages < 2 ? 0 : c.stages[1][3];
+                c.stages[5][1] = plain->images | plain->unit[0] << 4 | plain->unit[1] << 8;
+                c.stages[5][2] = plain->factors;
+                c.stages[5][3] = plain->products;
             }
+        }
         if ((r[0x83] >> 28 & 7) == 3)
             c.mode[0] |= gpu::PicaProject;
         if ((r[0x80] & (1 << 13)) != 0)
