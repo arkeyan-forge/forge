@@ -22,6 +22,7 @@
 #include "host/window_size.h"
 #include "kernel.h"
 #include "platform/platform.h"
+#include "portal_prompt.h"
 #include "services.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -151,6 +152,11 @@ extern "C" void ArmTrap(ArmContext& ctx, uint32_t address)
     char text[96];
     snprintf(text, sizeof(text), "the program stopped itself at %08X (r0 %08X, sp %08X)", address, ctx.r[0], ctx.r[13]);
     StopGame(3, text);
+}
+
+portalprompt::Prompt ctr::ReadPortalPrompt()
+{
+    return g_host.portalAsked ? portalprompt::Prompt{ portalprompt::Kind::Player, 1 } : portalprompt::Prompt{};
 }
 
 int main(int argc, char** argv)

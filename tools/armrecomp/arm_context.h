@@ -4,7 +4,7 @@
 // the arithmetic C++ has no operator for. The guest is a little-endian 32-bit ARMv7-A process with the soft-float
 // calling convention: guest address A lives at base + A, arguments and results are in r0-r3 and on the stack.
 // "[ARM]" is the ARM Architecture Reference Manual, ARMv7-A and ARMv7-R edition (DDI 0406C).
-#include "arm_neon.h"
+#include "arm_lanes.h"
 #include <algorithm>
 #include <atomic>
 #include <bit>

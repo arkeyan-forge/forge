@@ -22,6 +22,7 @@ namespace ctr
         constexpr size_t ColourSize = 3;
         constexpr uint8_t DongleVersion = 0xFA;
         constexpr size_t BlockSize = 16;
+        constexpr uint32_t Silent = 60; // vertical blanks without a word: the program is done with the portal
         // The dongle's answer: the query byte, 4 bytes the program does not read, then its firmware version, 1.27, the
         // oldest the games take without a warning.
         constexpr uint8_t DongleAnswer[] = { DongleVersion, 0, 0, 0, 0, 0x01, 0x1B };
@@ -34,7 +35,12 @@ namespace ctr
                 m_trace = getenv("ARKEYAN_3DS_TRACE") != nullptr;
                 for (auto& event : m_events)
                     event = kernel.NewEvent(ResetType::OneShot);
-                host.OnVBlank([this] { Poll(); });
+                host.OnVBlank([this] {
+                    Poll();
+                    std::lock_guard lock(m_lock);
+                    m_silence++;
+                    m_host.portalAsked = m_status == Connected && m_empty && m_silence < Silent;
+                });
             }
 
             void Request(Kernel& kernel, Ipc& ipc) override
@@ -159,6 +165,8 @@ namespace ctr
             std::mutex m_lock;
             std::deque<std::vector<uint8_t>> m_received;
             uint8_t m_status = Stopped;
+            bool m_empty = false; // the portal's last status: no figure on it
+            uint32_t m_silence = Silent; // vertical blanks since the program last wrote
             // InitializeIrNopShared: the received packets go to the program's shared memory, framed as the dongle
             // frames them, rather than wait for ReceiveIrNop.
             std::shared_ptr<SharedMemory> m_shared;
@@ -200,6 +208,10 @@ namespace ctr
                 Trace("out", data, size);
                 if (portal == nullptr || size <= ColourSize)
                     return;
+                {
+                    std::lock_guard lock(m_lock);
+                    m_silence = 0;
+                }
                 data += ColourSize;
                 size -= uint32_t(ColourSize);
                 if (data[0] == DongleVersion)
@@ -260,8 +272,11 @@ namespace ctr
             {
                 // The host's portal sends its status at every poll, the program reads one packet a frame: an older
                 // status would only delay the answers behind it.
-                if (size > 0 && report[0] == 'S')
+                if (size >= 5 && report[0] == 'S')
+                {
+                    m_empty = (report[1] | report[2] | report[3] | report[4]) == 0;
                     std::erase_if(m_received, [](const std::vector<uint8_t>& queued) { return queued[0] == 'S'; });
+                }
                 if (m_received.size() == MostQueued)
                     m_received.pop_front();
                 m_received.emplace_back(report, report + size);
