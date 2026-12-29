@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 namespace ctr::pica
@@ -102,7 +103,17 @@ namespace ctr::pica
             uint64_t size = 0;
             unsigned width = 0, height = 0, format = 0;
             uint32_t config = 0, border = 0;
+            const Colour* texels = nullptr; // decoded, row 0 at the top as in memory; nullptr: read from data
         };
+        // Decoded textures by address, format and size, decoded again when their bytes change.
+        struct Decoded
+        {
+            uint64_t hash = 0;
+            std::vector<Colour> texels;
+        };
+        std::unordered_map<uint64_t, Decoded> m_decoded;
+        size_t m_decodedBytes = 0;
+        const Colour* Decode(const Texture& texture);
         struct Target
         {
             uint8_t* colour = nullptr;
@@ -113,7 +124,20 @@ namespace ctr::pica
         static Colour Sample(const Texture& texture, float u, float v);
         // The texture units the colour combiner reads, a bit each.
         unsigned UsedTextures() const;
-        Colour Combine(Colour primary, const std::array<Colour, 3>& textures);
+        // The texture combiner's six stages, decoded once per batch: the sources index Combine's inputs (0 primary,
+        // 1 lit, 2-4 textures, 5 buffer, 6 constant, 7 previous, 8 zero); a channel of 4 keeps the colour whole.
+        struct Stage
+        {
+            bool skip = false, bufferRgb = false, bufferAlpha = false, alphaFromRed = false;
+            uint8_t rgbSource[3]{}, alphaSource[3]{}, rgbChannel[3]{}, alphaChannel[3]{};
+            bool rgbInvert[3]{}, alphaInvert[3]{};
+            uint8_t rgbFunction = 0, alphaFunction = 0, rgbScale = 0, alphaScale = 0;
+            Colour constant{};
+        };
+        std::array<Stage, 6> m_stages{};
+        Colour m_buffer{};
+        void PrepareCombiner();
+        Colour Combine(Colour primary, const std::array<Colour, 3>& textures) const;
         // The lights' colour as if every surface faced them half way: no normals, no tables, no specular.
         Colour FlatLight() const;
         Target PrepareTarget();

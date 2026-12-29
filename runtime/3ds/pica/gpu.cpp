@@ -200,8 +200,17 @@ namespace ctr::pica
             ++m_faults;
             return;
         }
-        for (uint64_t i = 0; i < uint64_t(end) - start; ++i)
+        // One period of every value size (12 bytes), then copies of what is written, doubling each time.
+        const uint64_t size = uint64_t(end) - start;
+        uint64_t done = std::min<uint64_t>(size, 12);
+        for (uint64_t i = 0; i < done; ++i)
             p[i] = uint8_t(value >> ((i % bytes) * 8));
+        while (done < size)
+        {
+            const uint64_t count = std::min(done, size - done);
+            memcpy(p + done, p, count);
+            done += count;
+        }
     }
     void Gpu::TextureCopy(
         uint32_t input, uint32_t output, uint32_t size, uint32_t inDim, uint32_t outDim, uint32_t flags)

@@ -266,9 +266,9 @@ namespace
         Fixture f;
         for (unsigned bytes = 2; bytes <= 4; ++bytes)
         {
-            f.gpu.MemoryFill(Base + 0x4000, Base + 0x400d, 0x12345678, bytes == 4 ? 512 : bytes == 3 ? 256 : 0);
+            f.gpu.MemoryFill(Base + 0x4000, Base + 0x4065, 0x12345678, bytes == 4 ? 512 : bytes == 3 ? 256 : 0);
             bool good = true;
-            for (unsigned i = 0; i < 13; ++i)
+            for (unsigned i = 0; i < 101; ++i)
                 good &= f.memory[0x4000 + i] == uint8_t(0x12345678 >> ((i % bytes) * 8));
             Expect(good, "fill repeating pattern and tail");
         }

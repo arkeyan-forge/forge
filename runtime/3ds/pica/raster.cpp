@@ -1,9 +1,11 @@
 #include "gpu.h"
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <condition_variable>
+#include <cstring>
 #include <mutex>
 #include <thread>
 
@@ -222,6 +224,11 @@ namespace ctr::pica
     {
         if (m_batch.empty())
             return;
+        if (m_decodedBytes > (64u << 20)) // here, before Prepare hands out pointers into the cache
+        {
+            m_decoded.clear();
+            m_decodedBytes = 0;
+        }
         const Target target = PrepareTarget();
         if (target.colour)
         {
@@ -243,6 +250,7 @@ namespace ctr::pica
             for (unsigned unit = 0; unit < 3; ++unit)
                 if (used & (1u << unit))
                     units[unit] = Prepare(unit);
+            PrepareCombiner();
             if (!(pixels >= SerialPixels)) // NaN too
                 for (const auto& t : m_batch)
                     Raster(t[0], t[1], t[2], target, units, 0, 1);
@@ -294,6 +302,11 @@ namespace ctr::pica
         const unsigned scissor = m_regs[0x65] & 3;
         const bool early = (m_regs[0x107] & 1) && target.depth && !(m_regs[0x104] & 1) &&
                            !((m_regs[0x105] & 1) && target.depthFormat == 3);
+        const int scissorLeft = int(m_regs[0x66] & 1023), scissorBottom = int((m_regs[0x66] >> 16) & 1023),
+                  scissorRight = int(m_regs[0x67] & 1023), scissorTop = int((m_regs[0x67] >> 16) & 1023);
+        const bool depthMap = m_regs[0x4c] & 1, wBuffer = m_regs[0x6d] & 1, flat = m_regs[0x58] & 1;
+        const float depthScale = Float24(m_regs[0x4d]), depthOffset = Float24(m_regs[0x4e]);
+        const bool secondCoordinate = m_regs[0x80] & (1 << 13);
         for (int py = bottom; py <= top; ++py)
         {
             if (unsigned(py / 8) % bands != band)
@@ -303,8 +316,7 @@ namespace ctr::pica
             }
             for (int px = left; px <= right; ++px)
             {
-                const bool inside = px >= int(m_regs[0x66] & 1023) && py >= int((m_regs[0x66] >> 16) & 1023) &&
-                                    px <= int(m_regs[0x67] & 1023) && py <= int((m_regs[0x67] >> 16) & 1023);
+                const bool inside = px >= scissorLeft && py >= scissorBottom && px <= scissorRight && py <= scissorTop;
                 if ((scissor == 1 && inside) || (scissor == 3 && !inside))
                     continue;
                 float bary[3] = { edge(x[1], y[1], x[2], y[2], px + 0.5f, py + 0.5f) * perArea,
@@ -333,8 +345,8 @@ namespace ctr::pica
                 }
                 if (inverse <= 0)
                     continue;
-                depth = (m_regs[0x4c] & 1) ? depth * Float24(m_regs[0x4d]) + Float24(m_regs[0x4e]) : -depth;
-                if (!(m_regs[0x6d] & 1))
+                depth = depthMap ? depth * depthScale + depthOffset : -depth;
+                if (!wBuffer)
                     depth /= inverse;
                 if (early && Hidden(target, unsigned(px), unsigned(py), depth))
                     continue;
@@ -345,13 +357,13 @@ namespace ctr::pica
                     float value = 0;
                     for (unsigned i = 0; i < 3; ++i)
                         value += bary[i] * iw[i] * vertices[i]->colour[channel];
-                    primary[channel] = Byte(((m_regs[0x58] & 1) ? c.colour[channel] : value / inverse) * 255);
+                    primary[channel] = Byte((flat ? c.colour[channel] : value / inverse) * 255);
                 }
                 for (unsigned unit = 0; unit < 3; ++unit)
                 {
                     if (!units[unit].data)
                         continue;
-                    const unsigned coordinate = unit == 2 && (m_regs[0x80] & (1 << 13)) ? 1 : unit;
+                    const unsigned coordinate = unit == 2 && secondCoordinate ? 1 : unit;
                     float u = 0, v = 0;
                     for (unsigned i = 0; i < 3; ++i)
                     {
@@ -381,7 +393,43 @@ namespace ctr::pica
         static constexpr unsigned bits[] = { 32, 24, 16, 16, 16, 16, 16, 8, 8, 8, 4, 4, 4, 8 };
         texture.size = uint64_t((texture.width + 7) / 8) * ((texture.height + 7) / 8) * 64 * bits[texture.format] / 8;
         texture.data = Map(uint64_t(m_regs[base + 4] & 0xfffffff) * 8, texture.size);
+        if (texture.data)
+            texture.texels = Decode(texture);
         return texture;
+    }
+    const Colour* Gpu::Decode(const Texture& texture)
+    {
+        // Decoding each texel again for every sample cost more than the rest of the rasterizer.
+        uint64_t hash = texture.size;
+        size_t at = 0;
+        for (; at + 8 <= texture.size; at += 8)
+        {
+            uint64_t word;
+            memcpy(&word, texture.data + at, 8);
+            hash = (std::rotl(hash, 23) ^ word) * 0x9E3779B97F4A7C15ull;
+        }
+        for (; at < texture.size; ++at)
+            hash = (std::rotl(hash, 23) ^ texture.data[at]) * 0x9E3779B97F4A7C15ull;
+        const uint64_t key = uint64_t(reinterpret_cast<uintptr_t>(texture.data)) ^ uint64_t(texture.format) << 40 ^
+                             uint64_t(texture.width) << 44 ^ uint64_t(texture.height) << 54;
+        Decoded& entry = m_decoded[key];
+        const size_t count = size_t(texture.width) * texture.height;
+        if (entry.texels.size() == count && entry.hash == hash)
+            return entry.texels.data();
+        m_decodedBytes += count * sizeof(Colour) - entry.texels.size() * sizeof(Colour);
+        entry.hash = hash;
+        entry.texels.assign(count, Colour{});
+        auto rows = [&](unsigned band, unsigned bands) {
+            for (unsigned y = band; y < texture.height; y += bands)
+                for (unsigned x = 0; x < texture.width; ++x)
+                    DecodeTexel(texture.data, texture.size, texture.width, texture.height, texture.format, x, y,
+                        entry.texels[size_t(y) * texture.width + x]);
+        };
+        if (float(count) < SerialPixels * 8)
+            rows(0, 1);
+        else
+            Parallel([&, bands = Bands()](unsigned band) { rows(band, bands); });
+        return entry.texels.data();
     }
     unsigned Gpu::UsedTextures() const
     {
@@ -432,6 +480,8 @@ namespace ctr::pica
             if (!wrap(x, int(width), (config >> 12) & 3, wx) || !wrap(y, int(height), (config >> 8) & 3, wy))
                 return RegisterColour(texture.border);
             // t grows upwards, rows in memory downwards.
+            if (texture.texels)
+                return texture.texels[size_t(height - 1 - unsigned(wy)) * width + unsigned(wx)];
             DecodeTexel(data, size, width, height, format, unsigned(wx), height - 1 - unsigned(wy), colour);
             return colour;
         };
@@ -469,70 +519,87 @@ namespace ctr::pica
         return lit;
     }
 
-    Colour Gpu::Combine(Colour primary, const std::array<Colour, 3>& textures)
+    void Gpu::PrepareCombiner()
     {
-        Colour previous{}, buffer = RegisterColour(m_regs[0xfd]);
+        m_buffer = RegisterColour(m_regs[0xfd]);
         for (unsigned stage = 0; stage < 6; ++stage)
         {
+            Stage& s = m_stages[stage];
             const unsigned r = stage < 4 ? 0xc0 + stage * 8 : 0xf0 + (stage - 4) * 8;
             const uint32_t sources = m_regs[r], operands = m_regs[r + 1], functions = m_regs[r + 2],
                            scales = m_regs[r + 4];
-            const Colour constant = RegisterColour(m_regs[r + 3]);
-            if (stage >= 1 && stage <= 4)
-            {
-                if (m_regs[0xe0] & (1u << (7 + stage)))
-                    for (unsigned i = 0; i < 3; ++i)
-                        buffer[i] = previous[i];
-                if (m_regs[0xe0] & (1u << (11 + stage)))
-                    buffer[3] = previous[3];
-            }
+            s.constant = RegisterColour(m_regs[r + 3]);
+            s.bufferRgb = stage >= 1 && stage <= 4 && (m_regs[0xe0] & (1u << (7 + stage)));
+            s.bufferAlpha = stage >= 1 && stage <= 4 && (m_regs[0xe0] & (1u << (11 + stage)));
             // The previous stage's colour replaced by itself: the stages a game leaves unused.
-            if (stage && (sources & 0xf000f) == 0xf000f && (operands & 0x700f) == 0 && (functions & 0xf000f) == 0 &&
-                (scales & 0x30003) == 0)
-                continue;
-            auto source = [&](unsigned id, bool alphaSource) {
-                if (id == 0)
-                    return primary;
-                if (id == 1)
-                    return m_lit;
-                if (id >= 3 && id <= 5)
-                    return textures[id - 3];
-                if (id == 13)
-                    return stage == 0 ? Colour{} : buffer;
-                if (id == 14)
-                    return constant;
-                if (id == 15)
+            s.skip = stage && (sources & 0xf000f) == 0xf000f && (operands & 0x700f) == 0 &&
+                     (functions & 0xf000f) == 0 && (scales & 0x30003) == 0;
+            auto input = [&](unsigned id, bool alphaSource) -> uint8_t {
+                if (id == 15 && stage == 0) // the first stage's "previous" stands for another source
                 {
-                    if (stage)
-                        return previous;
-                    const unsigned fallback = (sources >> (alphaSource ? 24 : 8)) & 15;
-                    if (fallback == 0)
-                        return primary;
-                    if (fallback == 1)
-                        return m_lit;
-                    if (fallback >= 3 && fallback <= 5)
-                        return textures[fallback - 3];
-                    if (fallback == 14)
-                        return constant;
-                    return Colour{};
+                    id = (sources >> (alphaSource ? 24 : 8)) & 15;
+                    if (id == 13 || id == 15)
+                        return 8;
                 }
-                return Colour{};
+                if (id <= 1)
+                    return uint8_t(id);
+                if (id >= 3 && id <= 5)
+                    return uint8_t(id - 1);
+                if (id == 13)
+                    return stage == 0 ? 8 : 5;
+                if (id == 14)
+                    return 6;
+                if (id == 15)
+                    return 7;
+                return 8;
             };
-            Colour rgb[3], alpha[3];
             for (unsigned i = 0; i < 3; ++i)
             {
-                rgb[i] = source((sources >> (i * 4)) & 15, false);
-                alpha[i] = source((sources >> (16 + i * 4)) & 15, true);
+                s.rgbSource[i] = input((sources >> (i * 4)) & 15, false);
+                s.alphaSource[i] = input((sources >> (16 + i * 4)) & 15, true);
                 const unsigned operand = (operands >> (i * 4)) & 15;
-                const unsigned channel = operand >= 12 ? 2 : operand >= 8 ? 1 : operand >= 4 ? 0 : 3;
-                if (operand >= 2)
-                    rgb[i].fill(rgb[i][channel]);
-                if (operand & 1)
-                    for (auto& c : rgb[i])
-                        c = 255 - c;
+                s.rgbChannel[i] = uint8_t(operand < 2     ? 4
+                                          : operand >= 12 ? 2
+                                          : operand >= 8  ? 1
+                                          : operand >= 4  ? 0
+                                                          : 3);
+                s.rgbInvert[i] = operand & 1;
                 const unsigned ao = (operands >> (12 + i * 4)) & 7;
-                const unsigned ac = ao >= 6 ? 2 : ao >= 4 ? 1 : ao >= 2 ? 0 : 3;
-                alpha[i].fill(uint8_t((ao & 1) ? 255 - alpha[i][ac] : alpha[i][ac]));
+                s.alphaChannel[i] = uint8_t(ao >= 6 ? 2 : ao >= 4 ? 1 : ao >= 2 ? 0 : 3);
+                s.alphaInvert[i] = ao & 1;
+            }
+            s.rgbFunction = uint8_t(functions & 15);
+            s.alphaFunction = uint8_t((functions >> 16) & 15);
+            s.rgbScale = uint8_t(std::min(scales & 3, 2u));
+            s.alphaScale = uint8_t(std::min((scales >> 16) & 3, 2u));
+            s.alphaFromRed = (functions & 15) == 7;
+        }
+    }
+    Colour Gpu::Combine(Colour primary, const std::array<Colour, 3>& textures) const
+    {
+        Colour in[9] = { primary, m_lit, textures[0], textures[1], textures[2], m_buffer, {}, {}, {} };
+        for (const Stage& s : m_stages)
+        {
+            if (s.bufferRgb)
+                for (unsigned i = 0; i < 3; ++i)
+                    in[5][i] = in[7][i];
+            if (s.bufferAlpha)
+                in[5][3] = in[7][3];
+            if (s.skip)
+                continue;
+            in[6] = s.constant;
+            Colour rgb[3];
+            int alpha[3];
+            for (unsigned i = 0; i < 3; ++i)
+            {
+                rgb[i] = in[s.rgbSource[i]];
+                if (s.rgbChannel[i] < 4)
+                    rgb[i].fill(rgb[i][s.rgbChannel[i]]);
+                if (s.rgbInvert[i])
+                    for (auto& c : rgb[i])
+                        c = uint8_t(255 - c);
+                const uint8_t a = in[s.alphaSource[i]][s.alphaChannel[i]];
+                alpha[i] = s.alphaInvert[i] ? 255 - a : a;
             }
             auto evaluate = [](unsigned function, int a, int b, int c) {
                 switch (function)
@@ -548,30 +615,30 @@ namespace ctr::pica
                 default: return 0;
                 }
             };
+            auto dot = [&] {
+                int sum = 0;
+                for (unsigned j = 0; j < 3; ++j)
+                    sum += (int(rgb[0][j]) * 2 - 255) * (int(rgb[1][j]) * 2 - 255);
+                return sum / 255;
+            };
             Colour result{};
-            for (unsigned channel = 0; channel < 4; ++channel)
+            const bool rgbDot = s.rgbFunction == 6 || s.rgbFunction == 7;
+            const int rgbDotValue = rgbDot ? dot() : 0;
+            for (unsigned channel = 0; channel < 3; ++channel)
             {
-                const bool a = channel == 3;
-                const unsigned function = (functions >> (a ? 16 : 0)) & 15;
-                int value;
-                if (function == 6 || function == 7)
-                {
-                    int dot = 0;
-                    for (unsigned j = 0; j < 3; ++j)
-                        dot += (int(rgb[0][j]) * 2 - 255) * (int(rgb[1][j]) * 2 - 255);
-                    value = dot / 255;
-                }
-                else
-                    value = evaluate(function, (a ? alpha : rgb)[0][channel], (a ? alpha : rgb)[1][channel],
-                        (a ? alpha : rgb)[2][channel]);
-                result[channel] =
-                    uint8_t(std::clamp(value * int(1u << std::min((scales >> (a ? 16 : 0)) & 3, 2u)), 0, 255));
+                const int value =
+                    rgbDot ? rgbDotValue : evaluate(s.rgbFunction, rgb[0][channel], rgb[1][channel], rgb[2][channel]);
+                result[channel] = uint8_t(std::clamp(value * (1 << s.rgbScale), 0, 255));
             }
-            if ((functions & 15) == 7)
+            const int alphaValue = s.alphaFunction == 6 || s.alphaFunction == 7
+                                       ? (rgbDot ? rgbDotValue : dot())
+                                       : evaluate(s.alphaFunction, alpha[0], alpha[1], alpha[2]);
+            result[3] = uint8_t(std::clamp(alphaValue * (1 << s.alphaScale), 0, 255));
+            if (s.alphaFromRed)
                 result[3] = result[0];
-            previous = result;
+            in[7] = result;
         }
-        return previous;
+        return in[7];
     }
     Gpu::Target Gpu::PrepareTarget()
     {
