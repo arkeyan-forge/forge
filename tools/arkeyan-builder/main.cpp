@@ -38,6 +38,7 @@
 #include "ctr_package.h"
 #include "mono_aot.h"
 #include "disc/wii_disc.h"
+#include "host/art/ctr_disc.h"
 #include "disc/wiiu_title.h"
 #include "disc/wua.h"
 #include "shader_cache_literals.h"
@@ -665,6 +666,16 @@ namespace
         return files.Open(Slashes(build.options.iso).c_str());
     }
 
+    // The same for its pictures alone, a 3DS game's too: `files` or `title`, the one opened, must outlive the result.
+    std::optional<art::Disc> OpenPictures(const Build& build, DiscFileSystem& files, disc::CtrTitle& title)
+    {
+        std::string error;
+        if (build.game.platform == "3ds")
+            return title.Open(Slashes(build.options.iso).c_str(), error) ? std::optional(art::ReadFrom(title))
+                                                                         : std::nullopt;
+        return OpenGameFiles(build, files) ? std::optional(art::ReadFrom(files)) : std::nullopt;
+    }
+
     WiiULinker g_wiiuLinker = LinkWiiUExecutable; // a test's own
 
     // A Wii U game's file for a program that opens it itself: one inside a .wua is copied to the work folder first.
@@ -740,8 +751,13 @@ namespace
             [](unsigned char c) { return char(std::tolower(c)); });
         if (IsCtrPackage(build.options.iso))
         {
-            build.game = *IdentifyCtr(games, build.options.iso);
-            Log("game: " + build.game.name + " (3DS)");
+            const CtrMatch match = IdentifyCtr(games, build.options.iso);
+            build.game = *match.game;
+            const std::string region = CtrRegion(match.product);
+            if (!match.tried)
+                Log("this version was never tried with these tools: " + (region.empty() ? "" : region + ", ") +
+                    "product code " + match.product + ", .code SHA-256 " + match.codeSha256);
+            Log("game: " + build.game.name + " (" + (region.empty() ? match.product : region) + ")");
             return;
         }
         if (extension == ".rvz")
@@ -868,8 +884,7 @@ namespace
                                                       : "Reading the disc");
         if (build.game.platform == "3ds")
         {
-            const bool changed =
-                PrepareCtrPackage(build.game, build.options.iso, build.work, GameFiles(build), DiscStamp(build));
+            const bool changed = PrepareCtrPackage(build.options.iso, build.work);
             Log(changed ? "the game's program is unpacked" : "up to date");
             return;
         }
@@ -2187,8 +2202,6 @@ namespace
 
     GameIconFiles GameIcon(const Build& build)
     {
-        if (build.game.platform == "3ds")
-            return {};
         fs::path dir = build.work / "icon";
         GameIconFiles files{ build.options.out / "game_icon.png", build.options.out / "game_icon.ico",
             build.options.out / "game_icon.icns" };
@@ -2210,14 +2223,15 @@ namespace
             }
         };
         DiscFileSystem fileSystem;
+        disc::CtrTitle title;
         if (build.game.platform == "android")
         {
             const std::string png = ReadText(build.work / "disc" / "icon.png");
             decode({ png.begin(), png.end() });
         }
-        else if (!OpenGameFiles(build, fileSystem))
+        else if (const auto pictures = OpenPictures(build, fileSystem, title); !pictures)
             Fail("not a disc image: " + Slashes(build.options.iso));
-        else if (!art::ReadLogo(build.game.id, art::ReadFrom(fileSystem), logo) || FitLogoIcon(logo, 16).empty())
+        else if (!art::ReadLogo(build.game.id, *pictures, logo) || FitLogoIcon(logo, 16).empty())
         {
             if (build.game.platform == "wiiu")
             {
@@ -2225,7 +2239,7 @@ namespace
                 build.wiiu.Read("meta/iconTex.tga", tga);
                 decode({ tga.begin(), tga.end() });
             }
-            else
+            else if (build.game.platform != "3ds")
                 decode(ReadTitleMetadata(fileSystem.ReadAll("default.xex")).iconPng);
             Log("icon: no readable logo, fitting the disc's title icon with the same recipe");
         }
@@ -2798,13 +2812,14 @@ namespace
     {
         Step(scenes ? "scenes" : "logo", "Reading the game's pictures");
         DiscFileSystem fileSystem;
-        if (!OpenGameFiles(build, fileSystem))
+        disc::CtrTitle title;
+        const auto pictures = OpenPictures(build, fileSystem, title);
+        if (!pictures)
             Fail("not a disc image: " + Slashes(build.options.iso));
         if (scenes)
         {
             std::string list;
-            for (const std::string& name :
-                art::WriteScenes(build.game.id, art::ReadFrom(fileSystem), file.parent_path()))
+            for (const std::string& name : art::WriteScenes(build.game.id, *pictures, file.parent_path()))
                 list += name + "\n";
             if (list.empty())
                 Fail("scenes: none readable on this disc");
@@ -2812,7 +2827,7 @@ namespace
             return;
         }
         art::Image picture;
-        if (!art::ReadLogo(build.game.id, art::ReadFrom(fileSystem), picture))
+        if (!art::ReadLogo(build.game.id, *pictures, picture))
             Fail("logo: none readable on this disc");
         std::vector<uint8_t> png;
         auto append = [](void* context, void* data, int count) {
@@ -3201,8 +3216,8 @@ int main(int argc, char** argv)
         {
             options.menuMusic = fs::absolute(options.menuMusic);
             IdentifyGame(build);
-            if (build.game.platform == "wii")
-                Fail("menu music extraction is not for Wii games");
+            if (build.game.platform == "wii" || build.game.platform == "3ds")
+                Fail("menu music extraction is not for Wii or 3DS games");
             MenuMusic(build);
             EndStep();
             Emit("done", Slashes(options.menuMusic));

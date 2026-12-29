@@ -2,8 +2,8 @@
 #include "disc/ctr.h"
 #include "host/collection/datadir.h"
 #include "sha256.h"
+#include <algorithm>
 #include <cctype>
-#include <iterator>
 #include <stdexcept>
 
 namespace arkeyan_builder
@@ -11,22 +11,39 @@ namespace arkeyan_builder
     namespace fs = std::filesystem;
     namespace
     {
-        std::string Read(const fs::path& path)
+        void ReadProgram(
+            const fs::path& input, disc::CtrTitle& title, std::vector<uint8_t>& code, std::vector<uint8_t>& header)
         {
-            std::ifstream in(path, std::ios::binary);
-            return { std::istreambuf_iterator<char>(in), {} };
+            std::string error;
+            if (title.Open(datadir::Text(input).c_str(), error) && title.Code(code, error))
+            {
+                if (title.ExtendedHeader(header))
+                    return;
+                error = "damaged program: no extended header";
+            }
+            if (error.starts_with("encrypted"))
+                throw std::runtime_error("this 3DS file is encrypted: decrypt your copy of the game, then choose the "
+                                         "decrypted file");
+            throw std::runtime_error("cannot read the 3DS file: " + error);
         }
-        void Write(const fs::path& path, const void* data, size_t size)
+        bool WriteChanged(const fs::path& path, const std::vector<uint8_t>& bytes)
         {
+            std::error_code error;
+            if (fs::file_size(path, error) == bytes.size() &&
+                Sha256File(path) == Sha256Bytes(bytes.data(), bytes.size()))
+                return false;
             std::ofstream out(path, std::ios::binary | std::ios::trunc);
-            out.write(static_cast<const char*>(data), std::streamsize(size));
+            out.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
             out.close();
             if (!out)
-                throw std::runtime_error("cannot write the game's files");
+                throw std::runtime_error("cannot write the game's program");
+            return true;
         }
-        bool Contains(const std::vector<std::string>& values, const std::string& value)
+        // "CTR-P-ASPP" and "CTR-P-ASPE": one game, another region (the last letter).
+        bool SameTitle(const std::string& known, const std::string& product)
         {
-            return std::find(values.begin(), values.end(), value) != values.end();
+            return known.size() == product.size() && !known.empty() &&
+                   std::equal(known.begin(), known.end() - 1, product.begin());
         }
     }
 
@@ -38,53 +55,44 @@ namespace arkeyan_builder
         return extension == ".3ds" || extension == ".cci" || extension == ".cia" || extension == ".cxi";
     }
 
-    const Game* IdentifyCtr(const std::vector<Game>& games, const fs::path& input)
+    std::string CtrRegion(const std::string& product)
     {
-        disc::CtrTitle title;
-        std::string error;
-        std::vector<uint8_t> code;
-        if (!title.Open(datadir::Text(input).c_str(), error) || !title.Code(code, error))
-            throw std::runtime_error("cannot read the 3DS dump: " + error);
-        const std::string hash = Sha256Bytes(code.data(), code.size());
-        for (const Game& game : games)
-            if (game.platform == "3ds" && Contains(game.ctrProducts, title.ProductCode()) &&
-                Contains(game.codeSha256, hash))
-                return &game;
-        throw std::runtime_error("this 3DS edition is not supported by this kit (product " + title.ProductCode() +
-                                 ", .code SHA-256 " + hash +
-                                 "): use an original decrypted dump of a supported edition");
+        switch (product.empty() ? 0 : product.back())
+        {
+        case 'E': return "North America";
+        case 'P': return "Europe";
+        case 'J': return "Japan";
+        default: return "";
+        }
     }
 
-    bool PrepareCtrPackage(
-        const Game& game, const fs::path& input, const fs::path& work, const fs::path& files, const std::string& stamp)
+    CtrMatch IdentifyCtr(const std::vector<Game>& games, const fs::path& input)
     {
-        IdentifyCtr({ game }, input);
-        const fs::path disc = work / "disc", saved = disc / "stamp.txt", copy = files / "game.3ds";
-        const std::string expected = stamp + "ctr_package=1\ninput=" + Sha256File(input) + "\n";
-        auto inventory = [&]() -> std::string {
-            for (const auto& file : { disc / "code.bin", disc / "exheader.bin", copy })
-                if (!fs::is_regular_file(file))
-                    return {};
-            return "code=" + Sha256File(disc / "code.bin") + "\nheader=" + Sha256File(disc / "exheader.bin") +
-                   "\ndump=" + Sha256File(copy) + "\n";
-        };
-        const auto current = inventory();
-        if (!current.empty() && Read(saved) == expected + current)
-            return false;
-        fs::remove(saved);
         disc::CtrTitle title;
-        std::string error;
         std::vector<uint8_t> code, header;
-        if (!title.Open(datadir::Text(input).c_str(), error) || !title.Code(code, error) ||
-            !title.ExtendedHeader(header))
-            throw std::runtime_error("cannot read the 3DS program: " + error);
+        ReadProgram(input, title, code, header);
+        CtrMatch match{ .product = title.ProductCode(), .codeSha256 = Sha256Bytes(code.data(), code.size()) };
+        for (const Game& game : games)
+            if (game.platform == "3ds" &&
+                std::any_of(game.ctrProducts.begin(), game.ctrProducts.end(),
+                    [&](const std::string& product) { return SameTitle(product, match.product); }))
+            {
+                match.game = &game;
+                match.tried = std::find(game.codeSha256.begin(), game.codeSha256.end(), match.codeSha256) !=
+                              game.codeSha256.end();
+                return match;
+            }
+        throw std::runtime_error("this 3DS game is not supported by this kit (product code " + match.product + ")");
+    }
+
+    bool PrepareCtrPackage(const fs::path& input, const fs::path& work)
+    {
+        disc::CtrTitle title;
+        std::vector<uint8_t> code, header;
+        ReadProgram(input, title, code, header);
+        const fs::path disc = work / "disc";
         fs::create_directories(disc);
-        fs::create_directories(files);
-        Write(disc / "code.bin", code.data(), code.size());
-        Write(disc / "exheader.bin", header.data(), header.size());
-        fs::copy_file(input, copy, fs::copy_options::overwrite_existing);
-        const std::string complete = expected + inventory();
-        Write(saved, complete.data(), complete.size());
-        return true;
+        const bool codeChanged = WriteChanged(disc / "code.bin", code);
+        return WriteChanged(disc / "exheader.bin", header) || codeChanged;
     }
 }
