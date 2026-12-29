@@ -153,11 +153,11 @@ namespace ctr::pica
             m_regs[0x2cb] &= 4095;
         if (id >= 0x2cc && id <= 0x2d3)
         {
-            m_shader.code[m_regs[0x2cb]++ & 4095] = value;
+            m_shader.SetCode(m_regs[0x2cb]++, value);
         }
         if (id >= 0x2d6 && id <= 0x2dd)
         {
-            m_shader.descriptors[m_regs[0x2d5]++ & 127] = value;
+            m_shader.SetDescriptor(m_regs[0x2d5]++, value);
         }
         if (id == 0x2b0)
             m_shader.booleans = uint16_t(value);
@@ -203,7 +203,8 @@ namespace ctr::pica
                     if (m_immediateIndex == ((m_regs[0x242] & 15) + 1))
                     {
                         Vertex vertex;
-                        const Shaded shaded = Transform(m_immediate, vertex);
+                        uint8_t shaded = Shaded::Failed;
+                        Transform(&m_immediate, 1, &vertex, &shaded);
                         if (shaded == Shaded::Ok)
                         {
                             m_vertices.push_back(vertex);
@@ -415,13 +416,13 @@ namespace ctr::pica
             m_vertices.push_back(turned);
         }
     }
-    Gpu::Shaded Gpu::Transform(const std::array<Vec, 16>& attributes, Vertex& vertex) const
+    void Gpu::Transform(const std::array<Vec, 16>* attributes, unsigned count, Vertex* vertices, uint8_t* status) const
     {
-        std::array<Vec, 16> input{}, output{};
+        std::array<Vec, 16> input[4]{}, output[4];
         for (unsigned i = 0; i < ((m_regs[0x242] & 15) + 1); ++i)
-            input[(m_regs[0x2bb + i / 8] >> ((i % 8) * 4)) & 15] = attributes[i];
-        if (!m_shader.Run(input, output, m_regs[0x2ba] & 65535))
-            return Shaded::Failed;
+            for (unsigned v = 0; v < count; ++v)
+                input[v][(m_regs[0x2bb + i / 8] >> ((i % 8) * 4)) & 15] = attributes[v][i];
+        const unsigned ran = m_shader.Run(input, output, count, m_regs[0x2ba] & 65535);
         unsigned slot = 0;
         for (unsigned reg = 0; reg < 16 && slot < 7; ++reg)
         {
@@ -435,13 +436,18 @@ namespace ctr::pica
                 static constexpr int8_t Place[32] = { 0, 1, 2, 3, 8, 9, 10, 11, 4, 5, 6, 7, 15, 16, 18, 19, 17, -1, 12,
                     13, 14, -1, 20, 21, -1, -1, -1, -1, -1, -1, -1, -1 };
                 if (Place[semantic] >= 0)
-                    reinterpret_cast<float*>(&vertex)[Place[semantic]] = output[reg][c];
+                    for (unsigned v = 0; v < count; ++v)
+                        if (ran & (1u << v))
+                            reinterpret_cast<float*>(&vertices[v])[Place[semantic]] = output[v][reg][c];
             }
         }
-        for (float c : vertex.position)
-            if (!std::isfinite(c))
-                return Shaded::Infinite;
-        return Shaded::Ok;
+        for (unsigned v = 0; v < count; ++v)
+        {
+            const Vec& p = vertices[v].position;
+            const bool finite =
+                std::isfinite(p[0]) && std::isfinite(p[1]) && std::isfinite(p[2]) && std::isfinite(p[3]);
+            status[v] = !(ran & (1u << v)) ? Shaded::Failed : finite ? Shaded::Ok : Shaded::Infinite;
+        }
     }
     void Gpu::Draw(bool indexed)
     {
@@ -470,6 +476,7 @@ namespace ctr::pica
             return;
         }
         m_order.clear();
+        uint32_t lowest = UINT32_MAX, highest = 0;
         if (indexed && m_slot.empty())
         {
             m_slot.resize(0x10000);
@@ -488,6 +495,8 @@ namespace ctr::pica
                 m_slot[index] = uint32_t(m_order.size());
             }
             m_order.push_back(index);
+            lowest = std::min(lowest, index);
+            highest = std::max(highest, index);
         }
         if (m_order.size() > 0x10000)
         {
@@ -496,14 +505,17 @@ namespace ctr::pica
         }
         if (m_vertices.size() + m_order.size() > 0x10000)
             Flush();
+        if (!m_order.empty())
+            PrepareStreams(lowest, highest);
         const size_t first = m_vertices.size();
         m_vertices.resize(first + m_order.size());
         m_status.resize(m_order.size());
         auto shade = [&](unsigned band, unsigned bands) {
-            for (size_t k = band; k < m_order.size(); k += bands)
-                m_status[k] = uint8_t(Shade(m_order[k], m_vertices[first + k]));
+            for (size_t k = size_t(band) * 4; k < m_order.size(); k += size_t(bands) * 4)
+                Shade(&m_order[k], unsigned(std::min<size_t>(4, m_order.size() - k)), &m_vertices[first + k],
+                    &m_status[k]);
         };
-        if (m_order.size() < 256) // fewer vertices are shaded sooner than the threads wake
+        if (m_order.size() < 1024) // fewer vertices are shaded sooner than the threads wake
             shade(0, 1);
         else
         {
@@ -524,13 +536,11 @@ namespace ctr::pica
         }
         m_vertexCount = 0;
     }
-    Gpu::Shaded Gpu::Shade(uint32_t index, Vertex& vertex) const
+    // Where each attribute lies, for the vertices `first` to `last`: read from the registers once per draw.
+    void Gpu::PrepareStreams(uint32_t first, uint32_t last)
     {
+        m_streams.clear();
         const uint64_t base = uint64_t(m_regs[0x200] & 0x1fffffff) * 8;
-        std::array<Vec, 16> attributes{};
-        for (unsigned attribute = 0; attribute < 12; ++attribute)
-            if (m_regs[0x202] & (1u << (16 + attribute)))
-                attributes[attribute] = m_fixed[attribute];
         for (unsigned loader = 0; loader < 12; ++loader)
         {
             const unsigned r = 0x203 + loader * 3;
@@ -553,26 +563,54 @@ namespace ctr::pica
                                        : type == 2 ? 2
                                                    : 1;
                 offset = (offset + bytes - 1) & ~uint64_t(bytes - 1);
-                const uint8_t* p = Map(base + m_regs[r] + uint64_t(index) * stride + offset, channels * bytes);
-                if (!p)
-                    return Shaded::Unmapped;
-                Vec v{ 0, 0, 0, 1 };
-                for (unsigned c = 0; c < channels; ++c)
+                Stream stream{ base + m_regs[r] + offset, nullptr, stride, uint8_t(attribute), uint8_t(type),
+                    uint8_t(channels), uint8_t(channels * bytes) };
+                const uint64_t start = stream.address + uint64_t(first) * stride;
+                if (const uint8_t* data = Map(start, uint64_t(last - first) * stride + stream.bytes))
                 {
-                    if (type == 0)
-                        v[c] = float(int8_t(p[c]));
-                    if (type == 1)
-                        v[c] = float(p[c]);
-                    if (type == 2)
-                        v[c] = float(int16_t(p[c * 2] | unsigned(p[c * 2 + 1]) << 8));
-                    if (type == 3)
-                        v[c] = std::bit_cast<float>(Load(p + c * 4));
+                    stream.data = data;
+                    stream.first = first;
                 }
-                attributes[attribute] = v;
+                m_streams.push_back(stream);
                 offset += channels * bytes;
             }
         }
-        return Transform(attributes, vertex);
+    }
+    void Gpu::Shade(const uint32_t* indices, unsigned count, Vertex* vertices, uint8_t* status) const
+    {
+        std::array<Vec, 16> attributes[4]{};
+        for (unsigned attribute = 0; attribute < 12; ++attribute)
+            if (m_regs[0x202] & (1u << (16 + attribute)))
+                for (unsigned n = 0; n < count; ++n)
+                    attributes[n][attribute] = m_fixed[attribute];
+        unsigned unmapped = 0;
+        for (const Stream& stream : m_streams)
+            for (unsigned n = 0; n < count; ++n)
+            {
+                // Without `data` the draw's vertices are not all in memory: this one may be.
+                const uint8_t* p = stream.data
+                                       ? stream.data + size_t(indices[n] - stream.first) * stream.stride
+                                       : Map(stream.address + uint64_t(indices[n]) * stream.stride, stream.bytes);
+                if (!p)
+                {
+                    unmapped |= 1u << n;
+                    continue;
+                }
+                Vec& v = attributes[n][stream.attribute];
+                v = { 0, 0, 0, 1 };
+                for (unsigned c = 0; c < stream.channels; ++c)
+                    switch (stream.type)
+                    {
+                    case 0: v[c] = float(int8_t(p[c])); break;
+                    case 1: v[c] = float(p[c]); break;
+                    case 2: v[c] = float(int16_t(p[c * 2] | unsigned(p[c * 2 + 1]) << 8)); break;
+                    default: v[c] = std::bit_cast<float>(Load(p + c * 4)); break;
+                    }
+            }
+        Transform(attributes, count, vertices, status);
+        for (unsigned n = 0; n < count; ++n)
+            if (unmapped & (1u << n))
+                status[n] = Shaded::Unmapped;
     }
     void Gpu::Submit(uint32_t vertex)
     {

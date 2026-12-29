@@ -354,8 +354,11 @@ namespace gpu::detail
         uint8_t* memory = nullptr;
     };
     UploadRange AllocateUpload(uint64_t size, uint64_t alignment);
-    // Queues the frame's Present and starts the next producer frame; waits while the GPU thread is a frame behind.
-    void EndProducerFrame(std::function<void()> present);
+    // Queues the frame's Present, starts the next producer frame and returns the one that ends. Each call goes with a
+    // WaitForPresent, which waits while the GPU thread is a frame behind: without the producers' lock, so that another
+    // thread may draw meanwhile.
+    uint64_t EndProducerFrame(std::function<void()> present);
+    void WaitForPresent(uint64_t frame);
     // Since the last call: time the GPU thread spent running commands, producers spent waiting for it, and the texture
     // workers spent decoding (all of them together).
     struct WorkerTimes

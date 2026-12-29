@@ -24,14 +24,39 @@ namespace ctr::pica
     // The whole texture, rows as in memory; `data` holds TextureSize bytes, `out` width * height texels.
     void DecodeTexture(const uint8_t* data, unsigned width, unsigned height, uint32_t format, Colour* out);
 
-    struct Shader
+    // The vertex program. Its instructions and operand descriptors are taken apart as they are written: a game writes
+    // them once and runs them for every vertex.
+    class Shader
     {
-        std::array<uint32_t, 4096> code{};
-        std::array<uint32_t, 128> descriptors{};
+    public:
         std::array<Vec, 96> floats{};
         std::array<std::array<uint8_t, 4>, 4> integers{};
         uint16_t booleans = 0;
-        bool Run(const std::array<Vec, 16>& input, std::array<Vec, 16>& output, uint32_t entry) const;
+        void SetCode(unsigned index, uint32_t word);
+        void SetDescriptor(unsigned index, uint32_t value);
+        // Up to four vertices at once. Returns a bit for each, 0 where the program failed.
+        unsigned Run(
+            const std::array<Vec, 16>* input, std::array<Vec, 16>* output, unsigned count, uint32_t entry) const;
+
+    private:
+        // The operations as the console numbers them, these two standing for a range each.
+        static constexpr uint8_t MultiplyAdd = 0x30, CompareXy = 0x31;
+        struct Instruction
+        {
+            uint32_t word = 0;
+            uint8_t operation = 0, descriptor = 0, destination = 0;
+            uint8_t source[3]{}, offset[3]{}; // offset: the address register added to a constant's number, 0 none
+        };
+        struct Descriptor
+        {
+            uint32_t negate[3]{}; // the sign bit
+            uint8_t write = 0;    // a bit per component of the result
+            uint8_t select[3][4]{};
+        };
+        bool Run(const std::array<Vec, 16>* input, std::array<Vec, 16>* output, unsigned count, uint32_t entry,
+            unsigned& ran) const;
+        std::array<Instruction, 4096> m_code{};
+        std::array<Descriptor, 128> m_descriptors{};
     };
 
     // A vertex as the program leaves it, laid out as the host's renderer takes it (gpu/pica.h).
@@ -136,6 +161,16 @@ namespace ctr::pica
             Failed,
             Infinite
         };
+        // An attribute in memory: vertex n's `bytes` at address + n * stride.
+        struct Stream
+        {
+            uint64_t address;
+            const uint8_t* data; // vertex `first`'s; nullptr: the draw's vertices are not all in memory
+            uint32_t stride;
+            uint8_t attribute, type, channels, bytes;
+            uint32_t first = 0;
+        };
+        std::vector<Stream> m_streams;
         std::vector<uint32_t> m_order, m_slot;
         std::vector<uint64_t> m_slotTag;
         std::vector<uint8_t> m_status;
@@ -146,8 +181,10 @@ namespace ctr::pica
         void RunCommands(uint32_t physical, uint32_t size, const uint8_t* data);
         void Write(unsigned id, uint32_t value, uint32_t mask);
         void Draw(bool indexed);
-        Shaded Shade(uint32_t index, Vertex& vertex) const;
-        Shaded Transform(const std::array<Vec, 16>& attributes, Vertex& vertex) const;
+        void PrepareStreams(uint32_t first, uint32_t last);
+        // Up to four vertices: `status` says how each went (Shaded).
+        void Shade(const uint32_t* indices, unsigned count, Vertex* vertices, uint8_t* status) const;
+        void Transform(const std::array<Vec, 16>* attributes, unsigned count, Vertex* vertices, uint8_t* status) const;
         void Submit(uint32_t vertex);
         void Triangle(uint32_t a, uint32_t b, uint32_t c);
         // The triangles of the draws since the last change of a register that shows, drawn together by Flush.
