@@ -186,6 +186,44 @@ namespace trapteam
         return now;
     }
 
+    // The player (0 to 3, `in` play) whose distance across player p's own move from `last` to now[p] takes past
+    // LeashStop, -1 for none: p goes back to `last`, so no one walks away from Player 3 or 4 (nor they from anyone).
+    // Players 1 and 2 keep the game's tether between them; a player already out of reach (past LeashWarp across or
+    // LeashWarpHeight up or down: lost, falling) holds no one.
+    inline int HeldBy(const Spot (&now)[4], const bool (&in)[4], int p, Spot last)
+    {
+        const auto across = [](Spot a, Spot b) { return std::hypot(a.x - b.x, a.z - b.z); };
+        for (int q = 0; q < 4; q++)
+            if (q != p && in[q] && (p >= 2 || q >= 2) && across(last, now[q]) <= LeashWarp &&
+                std::fabs(now[p].y - now[q].y) <= LeashWarpHeight)
+                if (const float d = across(now[p], now[q]); d > LeashStop && across(last, now[q]) < d)
+                    return q;
+        return -1;
+    }
+
+    // The co-op line's pairs besides the game's own (Players 1 and 2): every pair with Player 3 or 4, both in play, in
+    // the order they are drawn. Returns how many.
+    struct Pair
+    {
+        int first = 0, second = 0;
+    };
+    inline int LinePairs(const bool (&in)[4], Pair (&out)[5])
+    {
+        int n = 0;
+        for (int q = 2; q < 4; q++)
+            for (int p = 0; p < q; p++)
+                if (in[p] && in[q])
+                    out[n++] = { p, q };
+        return n;
+    }
+    // What the line's macro does to the two players besides the line (a warp, a rumble, its words, their off-screen
+    // icons): not done for the other pairs, whose distance the tether already keeps.
+    constexpr bool LineSkips(std::string_view macro)
+    {
+        return macro == "Portal - Warp Player to Location" || macro == "Player - Controller Rumble" ||
+               macro == "UI - Announcement" || macro == "Camera - Icon - Shutdown";
+    }
+
     // The colour of player `index`'s marker (0 to 3) as the script stores it (0xBBGGRRAA): the game's blue and red for
     // Players 1 and 2, green and yellow for 3 and 4 (as Spyro's Adventure's rings).
     constexpr uint32_t MarkerColour(uint32_t index)

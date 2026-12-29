@@ -1,6 +1,6 @@
 # Players 3 and 4 in Trap Team
 
-> **Purpose:** how Trap Team gets two more local players, what works and what is left · **Status:** current (2026-12-26) · **Tags:** [Alchemy] [TrapTeam] [V] [?]
+> **Purpose:** how Trap Team gets two more local players, what works and what is left · **Status:** current (2026-12-29) · **Tags:** [Alchemy] [TrapTeam] [V] [?]
 
 Code: [`games/trapteam/extra_players.cpp`](../extra_players.cpp) (the hooks and the per-frame step),
 [`games/trapteam/extra_players.h`](../extra_players.h) (the rules, checked by `TTPlayersTest`), addresses in
@@ -15,8 +15,9 @@ script or tested by the unit test only.
 - A third and a fourth controller press A: the game's own portal screen asks that player for a Skylander, and the figure
   put on comes into the level as theirs [V]. B on that screen ("Unjoin Game") drops the player, a figure taken off asks
   again, and the player can join again [V].
-- That screen says "PLAYER THREE" or "PLAYER FOUR" on a panel of ours over the game's text, whose 3D models
-  (`3D_Font_Msg_<language>_P1` and `_P2`) exist for Players 1 and 2 only (`PortalCaption`, `ToyboxSetCaption`) [V].
+- That screen says "PLAYER THREE" or "PLAYER FOUR" in the game's own 3D letters and its text language, where Players
+  1 and 2's screens say "PLAYER ONE" or "TWO" (see "Portal screen" below) [V] (English and French; the other
+  languages' words are ours, not seen on a disc [?]).
 - Each player's figure is loaded and written back [V] (the game saves per figure: 'portal save control'.'toys').
 - Panels: Player 3's at the top left, laid out as Player 1's, Player 4's at the top right, as Player 2's [V].
 - "Join Game": while Players 1 and 2 play and a controller is free, the game's prompt blinks where the next player's
@@ -30,8 +31,10 @@ script or tested by the unit test only.
   player's own Skylander [V].
 - Gold is shared: the script gives a pickup to every player playing ('Level - Loot - Player Award Loot' loops over
   'players playing'), so Trap Team needs no `share_pickups` [?].
-- Players 3 and 4 are held near Player 1 as the tether holds Players 1 and 2: they stop 80 units away [V] and are put
-  back by Player 1 when left 120 across or 150 up or down [?] (walls kept the scripted runs closer than that).
+- No one walks more than 80 units away from Player 3 or 4, nor they from anyone: the one walking away stops there, as
+  the game's tether stops Players 1 and 2 [?]. From 50 apart, the game's link line joins any two players, as it joins
+  Players 1 and 2 [V]. Player 3 or 4 left 120 across or 150 up or down from Player 1 is put
+  back by Player 1 [V].
 - The marker at a character's feet: Player 3's is green with a 3, Player 4's yellow with a 4 [V].
 - Chapter Select (pause menu, Player 3's controller) reloads the level, and the four come back together with their
   panels and markers [V].
@@ -98,7 +101,25 @@ The game's logic is the global level script over a list of player records ('port
   ('tether horiz dist' 80, 'tether horiz dist warp' 120, 'warp vert dist ground' 150, as Giants). The step holds
   Players 3 and 4's characters ('minion data'.'minion', the object at +0x1C, its place at +0x3C, three floats, y up) to
   Player 1's the same way (`trapteam::Leash`); 'minion data' is a reference, followed to its 'minion'. Player 1 far
-  below them (falling, or being put back by the game) pulls no one.
+  below them (falling, or being put back by the game) pulls no one. Each step, any player whose own walk took them
+  past 80 across from Player 3 or 4 (or Player 3 or 4 past 80 from anyone) goes back to their last place
+  (`trapteam::HeldBy`); not a move of the game's (`Jumped`), a pad's flight (`Flying`), a character in for less than
+  2 s, nor next to a player already out of reach (past 120 across or 150 up or down).
+- **The link line** [V] (2026-12-29, scripted runs in level_313). 'Camera - Tether - Update' (once a frame, from
+  'Camera - System - Update') draws a line between the characters behind 'Minion - Player 1' and '2' from 'tether horiz
+  dist warn' (50) across, and keeps its objects ('tether', 'CoOp connector minion 1', '2' and their glows, 'warning
+  mark', 'container') and timers in the camera control, and each player's 'player tether state' and 'player airborn
+  state' in its record's 'player cam control data ref'. With Player 3 or 4 in, the macro runs first once for each other
+  pair (1-3, 2-3, 1-4, 2-4, 3-4; `trapteam::LinePairs`): the pair in the two placements, its own objects, timers and
+  states swapped in, and the game's put back after. A macro returns past its 'use macro' block (`sub_82267B10`: the
+  return entry's pc, plus that op's block, plus one); a pair's entry (on the stack at `0x8288CAE4`, 12 bytes: script,
+  pc, op) is moved back to an op whose block ends right before the 'use macro', so the script runs it again for the
+  next pair; the game's own run comes last. A pair's run skips the macro's warp, rumble, words and icon shutdown
+  (`trapteam::LineSkips`): the tether above keeps those distances. While the camera is off, 'Camera - System - Update'
+  removes the game's line objects; each pair's go with them (the 'remove' run, `sub_8226EB00`, again with the pair's
+  object in the member). A pair one of whose players left runs with Player 1 in both placements until its objects are
+  gone. Seen: the three lines to a Player 3 55 from the others, the game's look and timing (its own line is respawned
+  about once a second there too), none during a menu; after Player 3 left, the 2-3 and 3-4 objects gone within a second and the 1-4 line kept; the game's own run behaves as with two players.
 - **Falls.** A fall ('Portal - Warp Player to Location', then 'Portal - Warp Management') takes the character out of
   the world and brings it back once the delay is over and 'Minions'.count is at most 1, the other player's character
   with two players. With four the count stayed above 1 and Player 1 or 2 never came back, panel gone. In the 'check
@@ -128,16 +149,25 @@ The game's logic is the global level script over a list of player records ('port
   rising from within 30 units of a purple pad (objects of vtable `0x820F0430` named 'JumpPad_Long...', found by a heap
   scan) carries the others standing within 30 units of it once it has risen 10 (`OnPadWith`, `RideOffset`); the
   others' own throw is left alone.
+- **Portal screen.** The screen's text is a model per player (`3D_Font_Msg_<language>_P1` and `_P2`, Players 1 and
+  2 only); Player 3's and 4's clone them. On their screen, the 'use macro' of 'mmsky4 - Handle Unjoin' in 'mmsky4 -
+  need toy - update' becomes, once, the menu script's 'mmsky4 - update villain name' (the one that spells a
+  Skylander's name with 'UI - Text - 3d - String Create'), given that screen's 'mm seq data' and "PLAYER THREE" or
+  "PLAYER FOUR" in the game's text language (+12 of its language object; `PlayerLine`: "JOUEUR TROIS" in French, as
+  its "JOUEUR UN") as its name; its letters are made at 'mm text prompt' (the caption) instead of 'mm skylander
+  name'. Every op used is checked by name, else the text is a flat panel of ours (`ToyboxSetCaption`). Each frame the
+  letters are put on the caption's first line, and that line's triangles ("PLAYER ONE" or "TWO", above the widest gap
+  in the heights of the first part's mesh, `TopLineFloor`) are folded in the index buffer of each of the caption's
+  parts (the lod's +0xB8: the first lines' faces, 24-byte vertices with the height at +8, their dark sides, 28 bytes
+  and +12, then the yellow line's), put back when the screen goes (`portal_caption.cpp`).
 - **Reports.** From 'UI - Theatrical Report - <what> - Create' to the next 'Camera - Layer - Fade Out', the pad read
   for Player 1 also gets the other players' A and B (`ReportButtons`).
 
 ## Not done
-- **The portal screen's text** is ours, in English only: the panel is flat, not the game's 3D lettering.
 - **The save links** 'Assign Object to Player' writes for player 0 and for any other player (`#800000a2`, three
   references each): Players 3 and 4 write over Player 2's [?]. They are read only to clear them when that tag is taken
   off; each figure still saves its own progress [V].
 - **The last purple pad** of the first level did not throw the four together in a play test; why is not known.
-- **The link line** ('CoOp connector minion 1' and '2' in 'Camera - Tether - Update') joins Players 1 and 2 only.
 - Not checked: a respawn after a
   Skylander is knocked out, the rest of the first level (a scripted run does not get
   past its first area), the shared trap for villains, carried items. Doom Challenge: its arena does not start through

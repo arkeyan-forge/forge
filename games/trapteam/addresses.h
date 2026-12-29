@@ -173,3 +173,6 @@ namespace game
 // The script's 'set reference' (OpSetReference's run; the op in r3): a prompt (a chest, a cannon) takes its trigger
 // from 'controller 1' for Player 1's character and 'controller 2' for any other.
 #define GAME_HOOK_Players_SetReference sub_8227B2F8
+// The script's 'remove' (OpRemove's run; the op in r3, the path at +0x1C): the camera's update removes the co-op line's
+// objects while the camera is off; each other pair's go with them.
+#define GAME_HOOK_Players_Remove sub_8226EB00

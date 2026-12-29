@@ -4,6 +4,7 @@
 #include "portal_prompt.h"
 #include <cmath>
 #include <cstdio>
+#include <vector>
 
 namespace
 {
@@ -36,6 +37,26 @@ int main()
     Check(CaptionPlayer("need toy", 0).empty() && CaptionPlayer("need toy", 1).empty() &&
               CaptionPlayer("object undefined", 2).empty(),
         "the game's own text for Players 1 and 2, and on other screens");
+    Check(
+        PlayerLine(6, 3) == "PLAYER THREE" && PlayerLine(8, 3) == "JOUEUR TROIS" && PlayerLine(8, 4) == "JOUEUR QUATRE",
+        "Player 3's and 4's line in the game's language");
+    Check(PlayerLine(20, 4) == "PLAYER FOUR" && PlayerLine(0, 3) == "PLAYER THREE", "English where no words are known");
+    for (uint32_t language = 0; language < 32; language++)
+        for (int player = 3; player <= 4; player++)
+            for (const char c : PlayerLine(language, player))
+                Check(c == ' ' || (c >= 'A' && c <= 'Z'), "only letters the 3D font has");
+    {
+        std::vector<float> twoLines, oneLine;
+        for (int k = 0; k <= 14; k++)
+        {
+            twoLines.push_back(0.05f * float(k)); // the second line, 0 to 0.7
+            twoLines.push_back(0.95f + 0.05f * float(k)); // the first, 0.95 to 1.65
+            oneLine.push_back(0.05f * float(k));
+        }
+        const float floor = TopLineFloor(twoLines);
+        Check(floor > 0.7f && floor < 0.95f, "the top line of a two-line text is cut above the widest gap");
+        Check(TopLineFloor(oneLine) > 1e29f && TopLineFloor({}) > 1e29f, "no top line in one line or none");
+    }
     Check(JoinPromptPlayers(0) == 0 && JoinPromptPlayers(4) == 4, "no join prompt with none or four");
     Check(WarpHeld(0) && WarpHeld(3.9) && !WarpHeld(4) && !WarpHeld(-1), "a warp held for 4 s after a return");
     Check(WarpEntryMinions(0) == 0 && WarpEntryMinions(1) == 1 && WarpEntryMinions(3) == 1,
@@ -67,6 +88,32 @@ int main()
     Check(!warped && to.x == 85, "past the stop, a move back is kept");
     to = Leash(p1, Spot{ 200, 10, 0 }, nullptr, warped);
     Check(warped && std::fabs(to.x - LeashLanding) < 0.01f && to.y == 12, "left too far: back by Player 1");
+    {
+        const bool all[4] = { true, true, true, true };
+        const Spot now[4] = { { 0, 10, 0 }, { 85, 10, 0 }, { 40, 10, 0 }, { 0, 10, 0 } };
+        Check(HeldBy(now, all, 1, Spot{ 75, 10, 0 }) == 3, "Player 2 walking away from Player 4 stops");
+        Check(HeldBy(now, all, 1, Spot{ 90, 10, 0 }) == -1, "a walk back toward the others is kept");
+        const bool two[4] = { true, true, false, false };
+        Check(HeldBy(now, two, 1, Spot{ 75, 10, 0 }) == -1, "Players 1 and 2 keep the game's tether");
+        const Spot fallen[4] = { { 0, 10, 0 }, { 85, 10, 0 }, { 40, 10, 0 }, { 0, -300, 0 } };
+        Check(HeldBy(fallen, all, 1, Spot{ 75, 10, 0 }) == -1, "a fallen player holds no one");
+        const Spot lost[4] = { { 0, 10, 0 }, { 85, 10, 0 }, { 40, 10, 0 }, { 600, 10, 0 } };
+        Check(HeldBy(lost, all, 0, Spot{ 5, 10, 0 }) == -1, "a player out of reach holds no one");
+    }
+    {
+        Pair pairs[5];
+        const bool four[4] = { true, true, true, true }, three[4] = { true, true, true, false },
+                   two[4] = { true, true, false, false }, gap[4] = { true, true, false, true };
+        Check(LinePairs(four, pairs) == 5 && pairs[0].first == 0 && pairs[0].second == 2 && pairs[2].first == 0 &&
+                  pairs[2].second == 3 && pairs[4].first == 2 && pairs[4].second == 3,
+            "four players: lines 1-3, 2-3, 1-4, 2-4, 3-4");
+        Check(LinePairs(three, pairs) == 2 && pairs[1].first == 1 && pairs[1].second == 2, "three players: 1-3, 2-3");
+        Check(LinePairs(two, pairs) == 0, "two players: the game's line only");
+        Check(LinePairs(gap, pairs) == 2 && pairs[0].second == 3, "Player 4 without Player 3: 1-4, 2-4");
+        Check(LineSkips("Portal - Warp Player to Location") && LineSkips("Player - Controller Rumble") &&
+                  !LineSkips("Movement - Get Velocity"),
+            "the other pairs' lines warp and rumble no one");
+    }
     {
         Flight f;
         Check(!Flying(f, 10, 0.016) && Flying(f, FlightRise + 1, 0.016), "a fast rise starts a flight");

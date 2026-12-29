@@ -206,6 +206,7 @@ namespace
     }
 
     void SwitchStep();
+    void LineStep();
 
     // trapteam::Along: a warp of Player 1's that Players 3 and 4 follow, once Player 1 is back.
     struct
@@ -376,9 +377,50 @@ namespace
         }
     }
 
+    // trapteam::HeldBy: a walk that takes anyone past the stop from Player 3 or 4 is undone. Not the game's moves (a
+    // jump to a mark, a warp), a pad's flight, nor a character that came in less than 2 s ago.
+    void Tether(uint32_t iface, double dt)
+    {
+        static trapteam::Spot last[4];
+        static uint32_t known[4];
+        static trapteam::Flight flight[4];
+        const auto now = std::chrono::steady_clock::now();
+        uint32_t c[4];
+        trapteam::Spot p[4];
+        bool in[4] = {}, exempt[4] = {};
+        const uint32_t first = Character(Record(iface, 0));
+        for (uint32_t k = 0; k < 4; k++)
+        {
+            c[k] = Character(Record(iface, k));
+            p[k] = c[k] != 0 ? At(c[k]) : trapteam::Spot{};
+            in[k] = c[k] != 0 && first != 0 && W(c[k]) == W(first) && now - g_enteredAt[k] > std::chrono::seconds(2);
+            if (c[k] != known[k])
+                flight[k] = {};
+            const bool same = in[k] && c[k] == known[k] && dt > 0;
+            const bool flying = same && trapteam::Flying(flight[k], float((p[k].y - last[k].y) / dt), dt);
+            exempt[k] = !same || flying || trapteam::Jumped(last[k], p[k], dt);
+        }
+        for (int k = 0; k < 4; k++)
+            if (!exempt[k] && trapteam::HeldBy(p, in, k, last[k]) >= 0)
+            {
+                p[k] = { last[k].x, p[k].y, last[k].z };
+                g_memory.Write<uint32_t>(c[k] + ActorPosition, std::bit_cast<uint32_t>(p[k].x));
+                g_memory.Write<uint32_t>(c[k] + ActorPosition + 8, std::bit_cast<uint32_t>(p[k].z));
+                static std::once_flag logged;
+                std::call_once(logged, [] { fprintf(stderr, "[players] the four are held together\n"); });
+            }
+        for (uint32_t k = 0; k < 4; k++)
+        {
+            last[k] = p[k];
+            known[k] = c[k];
+        }
+    }
+
     void Step()
     {
         SwitchStep();
+        LineStep();
+        trapteam::CaptionNameStep();
         trapteam::PortalCaption();
         MarkerPlaces();
         const uint32_t iface = g_interface.Get();
@@ -407,6 +449,7 @@ namespace
         lastStep = stepAt;
         const bool settled = first != 0 && trapteam::Settled(settle, first, At(first), dt < 0.5 ? dt : 0);
         FollowStep(iface, settled, dt < 0.5 ? dt : 0);
+        Tether(iface, dt < 0.5 ? dt : 0);
         for (int extra = 0; extra < 2; extra++)
             if (const uint32_t record = Record(iface, 2 + extra); record != 0)
             {
@@ -1006,11 +1049,288 @@ PPC_FUNC(GAME_HOOK(Players_StreamTypes))
     }
 }
 
+namespace
+{
+    // The co-op line ('Camera - Tether - Update', from the camera's update each frame) joins the characters behind the
+    // placements 'Minion - Player 1' and '2' when they drift apart, and keeps its line, glows, warning and timers in
+    // the camera control. With Player 3 or 4 in, it runs first once for each other pair (trapteam::LinePairs): the pair
+    // in the two placements, its own line and timers in the camera control; then the game's own run. A macro returns
+    // past its 'use macro' block (sub_82267B10: the entry's pc, plus that op's block, plus one): a pair's entry is
+    // moved back to an op whose block ends right before the 'use macro', so the script comes back to it.
+    constexpr uint32_t CurrentScript = 0x8284DFF8, ReturnCount = 0x8288CAE4, ReturnEntries = 0x8288CAEC;
+    constexpr uint32_t OpBlock = 26; // u16: the ops in the op's block
+    constexpr std::string_view LineMembers[] = { "tether", "CoOp connector minion 1", "CoOp connector minion 2",
+        "CoOp connector minion 1 glow", "CoOp connector minion 2 glow", "warning mark", "container",
+        "tether warning state", "tether warn delay time", "warp check timer", "warp warn timer" };
+    constexpr size_t ObjectWords = 7; // the members holding an object the line spawned
+    constexpr std::string_view LineStates[] = { "player tether state", "player airborn state" };
+    constexpr size_t CameraWords = std::size(LineMembers), LineWords = CameraWords + 2 * std::size(LineStates);
+    trapteam::script::Global g_camera("camera control");
+
+    struct
+    {
+        uint32_t op = 0; // the line's 'use macro' while a pair's run is out, else 0
+        int run = -1, count = 0;
+        trapteam::Pair pairs[5];
+        bool retire[5] = {}; // a pair one of whose players left: run at no distance until its objects are gone
+        uint32_t camera = 0, words[LineWords] = {}; // where each value is: the camera's, then the pair's two states
+        uint32_t placement[2] = {}, was[2] = {}, game[LineWords] = {};
+        uint32_t own[4][4][LineWords] = {}; // each pair's, by its two players
+        uint32_t ownVtable[4][4][ObjectWords] = {}, retireRuns[4][4] = {};
+    } g_line;
+
+    bool LineObjects(int a, int b)
+    {
+        for (size_t k = 0; k < ObjectWords; k++)
+            if (g_line.own[a][b][k] != 0)
+                return true;
+        return false;
+    }
+
+    // This frame's pairs: those in play, then those to clear.
+    void LinePairsNow(uint32_t iface)
+    {
+        bool in[4] = {};
+        for (uint32_t k = 0; k < 4; k++)
+            in[k] = PlayingCharacter(iface, k) != 0;
+        g_line.count = iface != 0 && in[0] ? trapteam::LinePairs(in, g_line.pairs) : 0;
+        std::fill(std::begin(g_line.retire), std::end(g_line.retire), false);
+        for (int q = 2; iface != 0 && in[0] && q < 4; q++)
+            for (int p = 0; p < q; p++)
+                if (!(in[p] && in[q]) && LineObjects(p, q))
+                {
+                    g_line.retire[g_line.count] = true;
+                    g_line.pairs[g_line.count++] = { p, q };
+                }
+    }
+
+    // 1 for the line's 'use macro', 2 for one its other pairs' runs skip, else 0.
+    int LineOp(uint32_t op)
+    {
+        static uint32_t seen[256], is[256];
+        const uint32_t slot = (op >> 2) & 255;
+        if (seen[slot] != op)
+        {
+            const uint32_t path = W(op + 0x1C), macro = W(W(path + ListItems));
+            const std::string_view name =
+                W(path + ListCount) == 1 && W(macro) == MacroVtable ? NameOf(macro) : std::string_view();
+            seen[slot] = op;
+            is[slot] = name == "Camera - Tether - Update" ? 1 : trapteam::LineSkips(name) ? 2 : 0;
+        }
+        return int(is[slot]);
+    }
+
+    uint32_t OpAt(uint32_t index) { return W(W(W(W(CurrentScript) + 0x14) + 0x14) + 4 * index); }
+    uint32_t Block(uint32_t op) { return g_memory.Read<uint16_t>(op + OpBlock); }
+
+    bool LineWordsFound()
+    {
+        const uint32_t camera = g_camera.Get();
+        if (camera == 0 || camera == g_line.camera)
+            return camera != 0;
+        for (size_t k = 0; k < CameraWords; k++)
+        {
+            const uint32_t member = Member(camera, LineMembers[k]);
+            if (member == 0)
+                return false;
+            g_line.words[k] = member + (W(member) == NumberVtable ? NumberValue : ReferenceTarget);
+        }
+        g_line.camera = camera;
+        return true;
+    }
+
+    // Pair `run` in the placements and the camera control, the game's kept.
+    void LineEnter(int run)
+    {
+        const trapteam::Pair pair = g_line.pairs[run];
+        const uint32_t iface = g_interface.Get(), first = PlayingCharacter(iface, 0);
+        const uint32_t to[2] = { g_line.retire[run] ? first : PlayingCharacter(iface, uint32_t(pair.first)),
+            g_line.retire[run] ? first : PlayingCharacter(iface, uint32_t(pair.second)) };
+        for (uint32_t k = 0; k < 2; k++)
+        {
+            g_line.placement[k] = g_minionPlacement[k].Get();
+            g_line.was[k] = W(g_line.placement[k] + PlacementObject);
+            g_memory.Write<uint32_t>(g_line.placement[k] + PlacementObject, to[k]);
+        }
+        // Each player's tether and airborne states ('player cam control data ref'), the pair's own too.
+        for (size_t k = 0; k < 2 * std::size(LineStates); k++)
+        {
+            uint32_t data =
+                Member(Record(iface, uint32_t(k < 2 ? pair.first : pair.second)), "player cam control data ref");
+            data = W(data) == ReferenceVtable ? Target(data) : data;
+            const uint32_t state = Member(data, LineStates[k % 2]);
+            g_line.words[CameraWords + k] = W(state) == NumberVtable ? state + NumberValue : 0;
+        }
+        uint32_t (&own)[LineWords] = g_line.own[pair.first][pair.second];
+        // An object gone with its level (another one in its place): forgotten.
+        for (size_t k = 0; k < ObjectWords; k++)
+            if (own[k] != 0 && W(own[k]) != g_line.ownVtable[pair.first][pair.second][k])
+                own[k] = 0;
+        for (size_t k = 0; k < LineWords; k++)
+            if (g_line.words[k] != 0)
+            {
+                g_line.game[k] = W(g_line.words[k]);
+                g_memory.Write<uint32_t>(g_line.words[k], own[k]);
+            }
+        g_line.run = run;
+    }
+
+    void LineLeave()
+    {
+        if (g_line.run < 0)
+            return;
+        const trapteam::Pair pair = g_line.pairs[g_line.run];
+        uint32_t (&own)[LineWords] = g_line.own[pair.first][pair.second];
+        for (size_t k = 0; k < LineWords; k++)
+            if (g_line.words[k] != 0)
+            {
+                own[k] = W(g_line.words[k]);
+                g_memory.Write<uint32_t>(g_line.words[k], g_line.game[k]);
+            }
+        for (size_t k = 0; k < ObjectWords; k++)
+            g_line.ownVtable[pair.first][pair.second][k] = W(own[k]);
+        // A pair cleared in a few runs at no distance; past that its objects are left to the level.
+        uint32_t& runs = g_line.retireRuns[pair.first][pair.second];
+        runs = g_line.retire[g_line.run] ? runs + 1 : 0;
+        if (runs > 90)
+            std::fill(std::begin(own), std::begin(own) + ObjectWords, 0u);
+        for (uint32_t k = 0; k < 2; k++)
+            g_memory.Write<uint32_t>(g_line.placement[k] + PlacementObject, g_line.was[k]);
+        g_line.run = -1;
+        g_line.op = 0;
+    }
+
+    // Before a pair's run (the script's pc one past the 'use macro'): an earlier op whose block ends right before it,
+    // the pc to return from; 0 if none.
+    uint32_t LineReturnFrom(uint32_t op)
+    {
+        const uint32_t pc = W(ScriptPc), use = pc - 1;
+        if (pc < 2 || OpAt(use) != op)
+            return 0;
+        for (uint32_t back = 1; back <= 64 && back <= use; back++)
+            if (const uint32_t at = OpAt(use - back); at != 0 && Block(at) + 1 == back)
+                return use - back;
+        return 0;
+    }
+
+    // After the pair's 'use macro' ran: its return entry (script, pc, op) on top, moved back to `from`.
+    bool LineReturnHere(uint32_t op, uint32_t from)
+    {
+        const uint32_t count = W(ReturnCount), entry = count != 0 ? W(ReturnEntries) + 12 * (count - 1) : 0;
+        if (entry == 0 || W(entry) != W(CurrentScript) || W(entry + 8) != op)
+            return false;
+        g_memory.Write<uint32_t>(entry + 4, from);
+        return true;
+    }
+
+    // Each frame: the game's line back if a pair's run never came back to its 'use macro'.
+    void LineStep()
+    {
+        if (g_line.op == 0)
+            return;
+        LineLeave();
+        static std::once_flag logged;
+        std::call_once(logged, [] { fprintf(stderr, "[players] a co-op line run did not come back\n"); });
+    }
+}
+
+namespace
+{
+    // A 'remove' of one of the camera control's line objects ([camera control.<member>]) outside the line's macro: the
+    // member's index, else -1. Remembered per op.
+    int LineRemoveOf(uint32_t op)
+    {
+        static uint32_t seen[256];
+        static int is[256];
+        const uint32_t slot = (op >> 2) & 255;
+        if (seen[slot] != op)
+        {
+            const uint32_t path = W(op + 0x1C), items = W(path + ListItems);
+            const uint32_t parameter = W(items), member = W(items + 4);
+            seen[slot] = op;
+            is[slot] = -1;
+            if (W(path) == PathVtable && W(path + ListCount) == 2 && W(parameter) == ParameterVtable &&
+                NameOf(W(parameter + ParameterMacro)) != "Camera - Tether - Update" && W(member) == VariableVtable)
+                for (size_t k = 0; k < ObjectWords; k++)
+                    if (NameAt(member, VariableName) == LineMembers[k])
+                        is[slot] = int(k);
+        }
+        return is[slot];
+    }
+}
+
+PPC_FUNC_IMPL(GAME_IMP(Players_Remove));
+PPC_FUNC(GAME_HOOK(Players_Remove))
+{
+    const PPCContext before = ctx;
+    GAME_IMP(Players_Remove)(ctx, base);
+    const int k = trapteam::FourPlayers() && g_line.op == 0 && g_line.camera != 0 ? LineRemoveOf(before.r3.u32) : -1;
+    if (k < 0)
+        return;
+    const PPCContext after = ctx;
+    const uint32_t word = g_line.words[k], game = W(word);
+    for (auto& first : g_line.own)
+        for (auto& own : first)
+            if (own[k] != 0)
+            {
+                g_memory.Write<uint32_t>(word, own[k]);
+                ctx = before;
+                GAME_IMP(Players_Remove)(ctx, base);
+                own[k] = 0;
+            }
+    g_memory.Write<uint32_t>(word, game);
+    ctx = after;
+}
+
 PPC_FUNC_IMPL(GAME_IMP(Players_UseMacro));
 PPC_FUNC(GAME_HOOK(Players_UseMacro))
 {
     if (trapteam::FourPlayers())
     {
+        const uint32_t op = ctx.r3.u32;
+        const int line = LineOp(op);
+        if (line == 2 && g_line.op != 0)
+        {
+            // Not for another pair: the block skipped as a 'use macro' that does not run skips it.
+            g_memory.Write<uint32_t>(ScriptPc, W(ScriptPc) + Block(op));
+            return;
+        }
+        if (line == 1)
+        {
+            int next = 0;
+            if (g_line.op == op)
+            {
+                next = g_line.run + 1;
+                LineLeave();
+            }
+            else
+            {
+                LineLeave();
+                LinePairsNow(g_interface.Get());
+            }
+            const uint32_t from = next < g_line.count && LineWordsFound() && g_minionPlacement[0].Get() != 0 &&
+                                          g_minionPlacement[1].Get() != 0
+                                      ? LineReturnFrom(op)
+                                      : 0;
+            if (from != 0)
+            {
+                LineEnter(next);
+                GAME_IMP(Players_UseMacro)(ctx, base);
+                if (LineReturnHere(op, from))
+                {
+                    g_line.op = op;
+                    static std::once_flag logged;
+                    std::call_once(logged, [] { fprintf(stderr, "[players] the co-op line joins Players 3 and 4\n"); });
+                }
+                else
+                    LineLeave(); // it did not run: no more pairs this frame
+                return;
+            }
+        }
+    }
+    if (trapteam::FourPlayers())
+    {
+        ctx.r3.u64 = trapteam::CaptionNameOp(ctx.r3.u32);
         JoinStep(ctx.r3.u32);
         if (BadGroundWarp(ctx.r3.u32))
             g_badGroundAt = std::chrono::steady_clock::now();
@@ -1177,6 +1497,8 @@ PPC_FUNC(GAME_HOOK(Players_SetReference))
         return;
     }
     GAME_IMP(Players_SetReference)(ctx, base);
+    if (trapteam::FourPlayers())
+        trapteam::CaptionNameSet(op);
     if (kind == RefSet::Scratch)
         scratch = W(W(op + 0x1C) + ListItems) != 0 ? W(W(W(op + 0x1C) + ListItems)) : 0;
 }

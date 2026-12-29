@@ -23,6 +23,8 @@ void trapteam::PortalCaption()
         player = CaptionPlayer(
             NameOf(Target(Member(ui, "cur mode"))), state != 0 ? Value(Member(state, "player number")) : ~0u);
     }
+    if (!CaptionNameFlat())
+        player = {};
     if (player == shown)
         return;
     shown = player;
