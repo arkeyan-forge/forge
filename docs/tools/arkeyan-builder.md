@@ -245,6 +245,10 @@ llvm-mingw 511 s without, 331 s with (35 % less), the header itself 1.3 s; zig g
 The objects are byte for byte the same with and without it, for all 426 files. A changed recipe (the new argument)
 compiles every file once more after an update. [V] `ArkeyanBuilderGuardTest` (`TestSharedHeaderPch`).
 
+An ARM game's `arm_recomp.*.cpp` and `arm_recomp_shared.h` (the Android and 3DS games) go the same way. Five files of
+Spyro's Adventure 3DS on Windows (2026-12-29, the best of three runs each, llvm-mingw): 23.0 s of CPU without, 15.7 s with
+(32 % less), the header itself 2.8 s once (32 MB); the five objects are byte for byte the same.
+
 ## Compile memory
 
 The compile step runs one compiler per thread while the memory allows (`compile_budget.h`): it counts the memory less 2 GB
