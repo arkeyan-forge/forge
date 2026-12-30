@@ -413,7 +413,7 @@ twice) did not reach their first frame in deterministic mode; three causes, fixe
 | Before the game's first frame the host's main thread presents a stand-in every 16 ms, holding the GPU's producer lock through its vsync wait; a render thread that clears its targets meanwhile waited for the lock while holding the baton | Swap Force: the watchdog at boot, the render thread in `gpu::ClearColor` | Online, the stand-in presents only a new image (`host/display.cpp`) |
 | The Alchemy games' wait for a swap's blank (`WaitForInterruptHandled`, from the swap-wait hooks) comes before the next frame's swap, and online the interrupts come only with the frames | Swap Force, Trap Team, SuperChargers, Imaginators: every thread blocked, no frame | The wait grants what the flip would: the interrupts the kick-offs queued so far, then one blank (`kernel/video.cpp`) |
 | Bink's async decode thread polls its mailbox in a loop with no kernel call and no clock read | The watchdog with `BinkAsy*` holding the baton, 2 s at a time | A poll that found nothing yields online (`engines/alchemy/bink_poll.cpp`, `BinkAsync_Poll` in each game's `addresses.h`; Giants has no such thread) |
-| A thread waiting for its jobs to end helps the job queue in a loop with no kernel call (2026-11-29) | SuperChargers: both games frozen at the portal's first prompt, the watchdog naming the MagicMoment loading thread for good | A help that found no job yields online (`engines/alchemy/job_wait.cpp`, `JobQueue_Help` in SuperChargers' and Imaginators' `addresses.h`; Step 7) |
+| A thread waiting for its jobs to end helps the job queue in a loop with no kernel call (2026-11-29) | SuperChargers: both games frozen at the portal's first prompt, the watchdog naming the MagicMoment loading thread for good | A help that found no job yields online (`engines/alchemy/job_wait.cpp`, `JobQueue_Help` in SuperChargers', Imaginators' and, since 2026-12-30, Swap Force's `addresses.h`; Step 7) |
 
 [V] Then every compared frame agrees, the event logs too: Swap Force 49 frames to 1470, Trap Team 108 to 3240,
 SuperChargers 70 to 2100, Imaginators 319 to 9570. SuperChargers runs slowly online: a loading thread ("MagicMoment
@@ -1080,8 +1080,9 @@ them, each fixed:
   queue in a loop with no kernel call; when the portal first asked for a figure, SuperChargers' MagicMoment loading
   thread kept the baton while the workers holding its jobs never ran: both games froze at frame 2364 of the intro, the
   watchdog naming the same thread for the 110 s left, their checkpoints equal. A help that finds no job now yields
-  (`engines/alchemy/job_wait.cpp`, `JobQueue_Help` in each game's `addresses.h`); the loop is found in neither Giants,
-  Swap Force nor Trap Team. `netplay_matrix.sh` now fails a case whose watchdog names one thread ten times in a row
+  (`engines/alchemy/job_wait.cpp`, `JobQueue_Help` in each game's `addresses.h`); Swap Force
+  has the loop too (2026-12-30, below), and so do Giants (`sub_822BEE08`) and Trap Team (`sub_8239A1E0`), where no freeze
+  was seen and nothing is hooked. `netplay_matrix.sh` now fails a case whose watchdog names one thread ten times in a row
   (20 s without a handover), since equal checkpoints do not show a freeze; a loading that waits for the pipeline list
   (a kit-built game's first run: 21 s for 2103 pipelines under a load of 85) ends that count, and so does a frame rate
   line between two reports: the six games' main threads keep the baton 2 s at a time now and then while the game plays
@@ -1092,7 +1093,12 @@ Then `netplay_matrix.sh` with a figure on each portal, both players playing, 200
 - **Swap Force** (the tutorial, `tutorial_a`, in every run): at 30 FPS `clean`, `rtt250`, `loss5`, `cut5`, `cut60` and
   `slow` kept every checkpoint equal with no repair (88 to 174 checkpoints; 26 to 29 FPS, 19 slowed), and `clean` with
   the host's buttons drawn for a PlayStation pad (178); at 60 FPS `clean` and `slow` too (285 and 169; 50 FPS, 29
-  slowed).
+  slowed). Those sessions start in the level (`--level`). Reached through the menus, it could freeze for good as
+  `tutorial_a` starts, both games at the same frame, the watchdog naming "CLoadThread Render Thread": the job wait above
+  (`sub_82476018`), which kept the workers from their
+  jobs. It depends on the moment of the presses, and not only on them: `--seconds 90 --fps 30 --host-figure new:9
+  --guest-figure new:14 --host-press a:13,a:15,...,a:131 --guest-press a:200 clean` (Windows, 2026-12-30) stopped at
+  frame 630 in 3 sessions of 4; with `JobQueue_Help` hooked, 4 of 4 played on past frame 2370, every checkpoint equal.
 - **SuperChargers** (to the intro, past the portal's first prompt and its MagicMoment): at 30 FPS the same six cases and
   the PlayStation host, every checkpoint equal with no repair and no stall (89 to 138 checkpoints; 19 to 28 FPS, 16
   slowed); at 60 FPS `clean` and `slow` too (148 and 122, at 25 and 22 FPS under a load of 80). Their FAILs are the

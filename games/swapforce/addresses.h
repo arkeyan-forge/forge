@@ -65,6 +65,10 @@
 // message came; its caller sub_830845E0 loops on it with no kernel call in between.
 #define GAME_HOOK_BinkAsync_Poll sub_8309EA98
 
+// The job queue's help (engines/alchemy/job_wait.cpp): runs one queued job, or finds none (r3's low byte 0); a thread
+// waiting for its jobs to end calls it in a loop with no kernel call in between (sub_82476018).
+#define GAME_HOOK_JobQueue_Help sub_82475808
+
 // The out-of-memory handler (games/swapforce/out_of_memory.cpp): the pointer at 0x83403E9C that a memory pool's allocate
 // (sub_82472370 and its three siblings) calls when it has no room, with (pool, 0, bytes asked, the pool's allocation count,
 // 1, -1 x 4) on the stack. The title installs this one: it clears to green (0xFF009900) and presents for ever, the
