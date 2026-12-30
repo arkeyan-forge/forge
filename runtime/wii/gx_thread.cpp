@@ -67,13 +67,8 @@ namespace wii::gx
             if (entry.linked)
                 m_processor.Feed(static_cast<uint8_t*>(entry.context), entry.bytes, GatherLine);
         }
-        else
-        {
-            if (m_processor.onFinish)
-                m_processor.onFinish();
-            if (entry.callback != nullptr)
-                entry.callback(entry.context, entry.value);
-        }
+        else if (entry.callback != nullptr)
+            entry.callback(entry.context, entry.value);
     }
 
     void GpQueue::Run()

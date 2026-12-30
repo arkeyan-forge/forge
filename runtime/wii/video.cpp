@@ -235,10 +235,6 @@ namespace wii::video
         const int windowHeight = wide ? 720 : 960;
         gx::CommandProcessor& gp = gx::Processor();
         gp.onCopy = OnCopy;
-        gp.onFinish = [] {
-            if (g_useGpu)
-                gpu::GxFinish();
-        };
         gp.onBp = [](uint8_t index, uint32_t value) {
             TheRasterizer().Bp(index, value);
             if (g_useGpu)
