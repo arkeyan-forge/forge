@@ -70,9 +70,11 @@ namespace
             header.system = host.system;
             header.session = host.session;
             const std::string lines = HeaderLines(header), summary = Summary(lines, {});
+            About named;
+            named.game = "Some Game";
             Expect(lines, "[version] ArkeyanRuntime 0.1.0, build abc1234\n", host.console);
             Expect(summary, (std::string("Game         Some Game, ") + host.console).c_str(), "the summary's game");
-            Check(Summary(lines, { .game = "Some Game" }) == summary, "the game named once", summary);
+            Check(Summary(lines, named) == summary, "the game named once", summary);
             Expect(summary, host.system, "the summary's system");
             Expect(summary, host.session, "the summary's session");
             Expect(summary, "Some CPU, 8 logical cores", "the summary's processor");
@@ -187,6 +189,12 @@ namespace
                  "igCafeErrorViewer ready", "[pad] none found" })
             Check(LevelOf(fine) == Level::None, std::string("not a problem: ") + fine);
         Check(LevelOf("[shaders] 10 failed") == Level::Warning, "10 failed is a problem");
+        // A quiet run: the kind of line that comes all the time is still better than one from long before the end.
+        const std::string quiet = Summary("  0:01.0 [toybox] ready\n  0:02.0 [gpu] step 1: device created (thread 1)\n"
+                                          "  0:40.0 [gpu] step 2: command list executed (thread 1)\n",
+            {});
+        Expect(quiet, "0:40.0 [gpu] step 2", "what came just before, in a quiet run");
+        Check(!Has(quiet, "step 1"), "a noisy line right after a telling one stays out", quiet);
         const std::string summary = Summary(Run(Repeat("[gpu] ERROR: draw %d refused\n", 40)), {});
         Expect(summary, "  x40, in one: [gpu] ERROR: draw 0 refused", "the same problem, once with its count");
         Expect(Summary(Clear(Run(Repeat("[gpu] ERROR: draw %d refused\n", 40))), {}), "  x40, in one:", "folded too");
