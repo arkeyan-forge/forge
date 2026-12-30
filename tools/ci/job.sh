@@ -143,9 +143,9 @@ PY
         cmake --build /work/build --parallel 4
         # Also left out under Wine (2026-11-15), each passing on Windows and run natively by the macos job: file locks
         # and sharing modes (Collection, VersionResource), and Rosetta refusing the write watch's and the memory guard's
-        # exception path ("invalid gdt selector index").
+        # exception path ("invalid gdt selector index"; the Wii U surface test sets up the write watch).
         xvfb-run -a ctest --test-dir /work/build --output-on-failure --parallel 4 \
-            -E "^($emulated|ArkeyanCollectionTest|ArkeyanVersionResourceTest|ArkeyanWriteWatchTest|ArkeyanMemoryGuardTest)\$" ||
+            -E "^($emulated|ArkeyanCollectionTest|ArkeyanVersionResourceTest|ArkeyanWriteWatchTest|ArkeyanMemoryGuardTest|ArkeyanWiiuSurfaceTest)\$" ||
             rerun xvfb-run -a
         ;;
     *) echo "error: unknown job $job" >&2; exit 2 ;;
