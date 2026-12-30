@@ -20,6 +20,7 @@ namespace Button
     constexpr uint16_t Start = 0x0010, Back = 0x0020, LeftThumb = 0x0040, RightThumb = 0x0080;
     constexpr uint16_t LeftShoulder = 0x0100, RightShoulder = 0x0200;
     constexpr uint16_t A = 0x1000, B = 0x2000, X = 0x4000, Y = 0x8000;
+    constexpr uint16_t Home = 0x0400; // the pad's own Home (Xbox, PS) button: for the shortcuts, never given to a title
 }
 
 // Four controllers, as on the console: user 0 (the keyboard, the first gamepad), user 1 (the second gamepad, Player 2),
@@ -28,7 +29,7 @@ namespace Button
 constexpr int MaxUsers = 4;
 
 // Called on the host's main thread with the latest physical state (gamepad, keyboard) of a user. `connected` false removes
-// the device of users 1 to 3 (user 0 is always there).
+// the device of users 1 to 3 (user 0 is always there). Button::Home stops here.
 void SetHostGamepad(const GamepadState& state, int user = 0, bool connected = true);
 
 // Whether the title sees a controller for this user.

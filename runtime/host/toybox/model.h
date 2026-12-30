@@ -445,7 +445,9 @@ namespace toybox
         std::vector<CommandLine> CommandLines() const;
         void FocusCommand(int row, int cell); // the mouse: focus that cell (-1: the row) and do it
         void TakeKey(int scancode); // the key the page waits for (an SDL_Scancode; 0: Escape, cancels)
-        void TakePadButton(int button); // the pad button it waits for (an index of g_padButtons)
+        void TakePadButton(int button); // the pad button it waits for (toybox::pad::Held's numbers)
+        bool WaitsForSecondButton() const; // a shortcut has its first button
+        bool CanRemoveShortcut() const; // the focused line is a shortcut the player may leave without a button
         void TakeMouse(int button); // the mouse button or wheel tick it waits for (a mouse::Button; None: not one)
 
         // --- Messages --------------------------------------------------------------------------------------------------

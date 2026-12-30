@@ -228,6 +228,8 @@ namespace toybox
         // A pad button as an Xbox 360 pad prints it (Arkeyan Launcher's words), in the order of g_padButtons.
         std::string PadName(int button)
         {
+            if (button == toybox::pad::HomeButton)
+                return "Home";
             static const std::pair<const char*, const char*> Names[PadButtonCount] = { { "A", "A" }, { "B", "B" },
                 { "X", "X" }, { "Y", "Y" }, { "LB", "LB" }, { "RB", "RB" }, { "LT", "LT" }, { "RT", "RT" },
                 { "Start", "Start" }, { "Back", "Back" }, { "LS", "LS" }, { "RS", "RS" }, { "D-pad up", "Croix haut" },
@@ -1192,13 +1194,17 @@ namespace toybox
                 : waiting == Waiting::PadButton ? L("Press a button", "Appuyez sur un bouton")
                                                 : L("Click or scroll", "Cliquez ou tournez la molette");
         if (waiting == Waiting::PadButton && commandRow >= int(rows.size()) + PadWheel && g_shortcutFirst >= 0)
-            lines[size_t(commandRow)].cells[PadColumn].text =
-                PadName(g_shortcutFirst) + " + " +
-                (commandRow >= int(rows.size()) + PadToyboxAdd
-                        ? L("Press a second button (the same one: none)",
-                              "Appuyez sur un second bouton (le même : aucun)")
-                        : L("Press a second button", "Appuyez sur un second bouton"));
+            lines[size_t(commandRow)].cells[PadColumn].text = PadName(g_shortcutFirst) + " + ...";
         return lines;
+    }
+
+    bool Model::WaitsForSecondButton() const { return waiting == Waiting::PadButton && g_shortcutFirst >= 0; }
+
+    bool Model::CanRemoveShortcut() const
+    {
+        const int action = commandRow - int(InputRows().size()) - PadWheel;
+        return action >= 0 && action < toybox::pad::Count && toybox::pad::CanUnbind(action) &&
+               commands::Read(g_commands, game).toyboxPad.buttons[size_t(action)].first >= 0;
     }
 
     void Model::FocusCommand(int row, int cell)
@@ -1229,6 +1235,17 @@ namespace toybox
             break;
         case Command::Right: commandColumn = std::min(commandColumn + 1, ColumnCount - 1); break;
         case Command::Back: Leave(); break;
+        case Command::Options:
+            if (CanRemoveShortcut())
+            {
+                const char* line = toybox::pad::Lines[commandRow - rowCount - PadWheel];
+                if (ChangeCommands([&](LauncherConfig& config) { config["input"][line] = "none"; }))
+                    Toast(L("Shortcut removed", "Raccourci retiré"));
+                else
+                    SaveFailed(notify);
+                fprintf(stderr, "[gamemenu] %s = none\n", line);
+            }
+            break;
         case Command::PreviousSection:
         case Command::NextSection:
             OpenPage(look::PageStep(look::Page::Controls, command == Command::NextSection ? 1 : -1));
@@ -1356,7 +1373,7 @@ namespace toybox
 
     void Model::TakePadButton(int button)
     {
-        if (waiting != Waiting::PadButton || button < 0 || button >= PadButtonCount)
+        if (waiting != Waiting::PadButton || button < 0 || button >= toybox::pad::ButtonCount)
             return;
         const int action = commandRow - int(InputRows().size()) - PadWheel;
         if (action >= 0 && action < toybox::pad::Count)
@@ -1367,23 +1384,17 @@ namespace toybox
                 g_shortcutFirst = button;
                 return;
             }
-            // The same button twice unbinds Add or Clear.
-            const bool unbind = button == g_shortcutFirst && toybox::pad::CanUnbind(action);
-            if (button == g_shortcutFirst && !unbind)
-            {
-                Toast(L("Choose a different second button", "Choisissez un autre second bouton"));
-                return;
-            }
-            const toybox::pad::Binding binding = unbind ? toybox::pad::Binding{ -1, -1 }
-                                                 : action == toybox::pad::Wheel
+            // The same button twice: that button alone.
+            const toybox::pad::Binding binding = action == toybox::pad::Wheel || button == g_shortcutFirst
                                                      ? toybox::pad::Binding{ button, -1 }
                                                      : toybox::pad::Binding{ g_shortcutFirst, button };
             const std::string value = toybox::pad::Format(binding);
             const bool saved =
                 ChangeCommands([&](LauncherConfig& config) { config["input"][toybox::pad::Lines[action]] = value; });
             const int conflict = commands::PadConflict(g_commands, game, InputRows(), action);
-            if (unbind)
-                Toast(L("Shortcut removed", "Raccourci retiré"));
+            if (binding.first == toybox::pad::HomeButton || binding.second == toybox::pad::HomeButton)
+                Toast(L("Windows and Steam can also react to Home: turn it off in their settings.",
+                    "Windows et Steam peuvent aussi réagir à Home : désactivez-le dans leurs réglages."));
             else if (conflict >= 0 && size_t(conflict) < InputRows().size())
                 Toast(std::string(L("Also used by ", "Aussi utilisé par ")) +
                       commands::SlotLabel(InputRows(), size_t(conflict), French()));
@@ -1400,6 +1411,8 @@ namespace toybox
             return;
         }
         const commands::Row& row = InputRows()[size_t(commandRow - 1)];
+        if (button >= PadButtonCount)
+            return; // Home does no game action: still waiting
         const int job = PadButtonIndex(row.pad);
         int other = -1;
         bool saved = ChangeCommands(

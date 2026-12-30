@@ -637,15 +637,26 @@ screen. Y and Start still do their usual jobs inside the Toy Box.
 `[input] pad_toybox_add`, `pad_toybox_clear` and `pad_toybox_takeoff` are three more combinations, `none` (not bound)
 by default: they place the folder's next figure, clear the portal and take off the pressing pad's player's Skylander,
 as F7, F8 and F9 do, only while the game plays (never
-with the wheel or an overlay open). An unbound shortcut reserves no button. In F3 > Commands, pressing the
-same button twice unbinds one of them.
+with the wheel or an overlay open). An unbound shortcut reserves no button. In F3 > Commands, X on one of
+these three rows unbinds it.
 
-The wheel row captures one button; the Toy Box and F3 rows capture two in order, with a release between
-presses. All sixteen pad button names are accepted, including triggers pressed past 30 of 255.
+Every shortcut but the wheel can also be **one button alone** (`pad_toybox=y`): it fires when pressed and the game no
+longer gets that button. When the button is also the wheel's or the first of a combination, it fires on release instead,
+unless the wheel or a combination took that press; it then has no tap to give back. A combination ending with the same
+button wins. Inside the Toy Box, a lone button its screens read (A, B, X, Y, Start, LB, RB, the D-pad, after remapping)
+keeps that job there and B closes; any other one closes it.
+
+**Home** (`home`: the Xbox, PS or Home button) works for the six shortcuts, alone or in a combination. It is
+`Button::Home` in the physical state only: no remap moves it and `SetHostGamepad` drops it, so no game gets it. The Xbox
+console's host never receives it. The system may react to it too, so choosing it shows a notice.
+
+The wheel row captures one button; the other rows capture two in order, with a release between
+presses, and the same button twice means that button alone. The sixteen pad button names and `home` are accepted,
+including triggers pressed past 30 of 255.
 Missing or invalid lines use the defaults. These settings are shared by every game, ignore per-game
 overrides, apply immediately and survive a game's Reset. A red row with an "Also used by" notice means
-one of its buttons also does a job in the game (the D-pad and stick clicks too); both keep working. View for the wheel
-or first button, Y in View+Y and Start in View+Start are exempt. The timed logic is independent of SDL
+one of its buttons also does a job in the game (the D-pad and stick clicks too). View for the wheel
+or first of two, Y in View+Y and Start in View+Start are exempt. The timed logic is independent of SDL
 and covered by `ArkeyanToyboxPadBindingsTest`; shared settings and warnings by `ArkeyanCommandsTest`.
 
 ## 9. Mapping to the collection API (`collection_api.md`)

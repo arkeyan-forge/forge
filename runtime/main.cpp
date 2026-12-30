@@ -137,6 +137,7 @@ static GamepadState ReadPhysicalPad(SDL_Gamepad* gamepad)
         { SDL_GAMEPAD_BUTTON_EAST, Button::B },
         { SDL_GAMEPAD_BUTTON_WEST, Button::X },
         { SDL_GAMEPAD_BUTTON_NORTH, Button::Y },
+        { SDL_GAMEPAD_BUTTON_GUIDE, Button::Home },
     };
     GamepadState pad;
     for (const auto& [sdlButton, button] : buttons)

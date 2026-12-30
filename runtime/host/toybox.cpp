@@ -526,7 +526,8 @@ namespace
         static const std::pair<const char*, uint16_t> Names[] = { { "a", Button::A }, { "b", Button::B },
             { "x", Button::X }, { "y", Button::Y }, { "back", Button::Back }, { "start", Button::Start },
             { "lb", Button::LeftShoulder }, { "rb", Button::RightShoulder }, { "up", Button::DpadUp },
-            { "down", Button::DpadDown }, { "left", Button::DpadLeft }, { "right", Button::DpadRight } };
+            { "down", Button::DpadDown }, { "left", Button::DpadLeft }, { "right", Button::DpadRight },
+            { "home", Button::Home } };
         for (const auto& [text, button] : Names)
         {
             if (name == text)
@@ -545,7 +546,7 @@ namespace
     // ARKEYAN_TOYBOX_SCRIPT="F6:100,Right:101,type=Ace:103,shot:104,pad=back*0.8:110": items at times in seconds since
     // launch. A key name (SDL_GetKeyFromName; "shift+Right") is pressed and released; "down=Tab" / "up=Tab" press or
     // release only; "type=<text>" types; "shot" or "shot=<name>" saves a screenshot; "pad=back+lright*0.8" holds pad
-    // buttons (a b x y back start lb rb up down left right, lup ldown lleft lright for the stick) for 0.8 s (0.15 s
+    // buttons (a b x y back start lb rb up down left right home, lup ldown lleft lright for the stick) for 0.8 s (0.15 s
     // without "*"), as the Toy Box sees the first gamepad ("pad2=": the other player's); "click=x/y" and "rclick=x/y"
     // click at canvas pixels, "move=x/y" moves the pointer there (hover; with the Toy Box closed, click= and move= go
     // to the game's menu, mouse::MenuPointer), "drag=x1/y1/x2/y2" drags from one to the other and drops, "wheel=up" /
@@ -1159,27 +1160,18 @@ void ToyboxFilterGamepad(GamepadState& state, const GamepadState* raw, const Run
         pad.armed = false;
     if (model.screen == Screen::Commands && (model.waiting == toybox::Model::Waiting::PadButton || model.settle))
     {
-        constexpr uint8_t TriggerPressed = 30;
-        bool any =
-            physical.buttons != 0 || physical.leftTrigger > TriggerPressed || physical.rightTrigger > TriggerPressed;
+        int button = 0;
+        while (button < toybox::pad::ButtonCount && !toybox::pad::Held(physical, button))
+            button++;
+        const bool any = button < toybox::pad::ButtonCount;
         if (model.settle)
             model.settle = any;
         else if (!any)
             pad.armed = true;
         else if (pad.armed)
         {
-            for (int button = 0; button < PadButtonCount; button++)
-            {
-                uint16_t mask = PadButtonMask(button);
-                bool down = mask != 0 ? (physical.buttons & mask) != 0
-                                      : (button == 6 ? physical.leftTrigger : physical.rightTrigger) > TriggerPressed;
-                if (down)
-                {
-                    pad.armed = false;
-                    model.TakePadButton(button);
-                    break;
-                }
-            }
+            pad.armed = false;
+            model.TakePadButton(button);
         }
         state = {};
         return;

@@ -209,14 +209,16 @@ or triggers on the keyboard.)
   rebinding in F3 > Commands; they are shared by every game, so a game's Reset leaves them. Files without these lines keep
   the defaults.
 - **Toy Box and menu pad shortcuts**: shared `[input] pad_wheel=back`, `pad_toybox=back+y`,
-  `pad_menu=back+start` by default. The wheel takes one physical button; the Toy Box and F3 menu take two,
-  first held and then second pressed. Choose any of `a b x y lb rb lt rt start back ls rs dpad_up dpad_down
-  dpad_left dpad_right`; triggers count past 30 of 255. Hold the wheel button for 0.25 s, release to choose.
+  `pad_menu=back+start` by default. The wheel takes one physical button; the Toy Box and F3 menu take one alone
+  (`y`) or two, first held and then second pressed. Choose any of `a b x y lb rb lt rt start back ls rs dpad_up
+  dpad_down dpad_left dpad_right home`; triggers count past 30 of 255. `home` is the pad's own button (Xbox, PS),
+  which no game gets. Hold the wheel button for 0.25 s, release to choose. A button alone is no longer the game's;
+  when it is also the wheel's or a combination's first, it acts on release.
   An unused tap of the wheel button or a combination's first button is given to the game on release;
   the second is hidden while the first is held. These shortcuts stay on the physical buttons when the
   game's controller mapping changes. Missing or invalid lines use the defaults; per-game overrides are
-  ignored. `pad_toybox_add`, `pad_toybox_clear` and `pad_toybox_takeoff` (two buttons, like `pad_toybox`) do what F7, F8
-  and F9 do while the game plays; they are `none` (not bound) by default, and `none` unbinds any two-button shortcut.
+  ignored. `pad_toybox_add`, `pad_toybox_clear` and `pad_toybox_takeoff` (like `pad_toybox`) do what F7, F8
+  and F9 do while the game plays; they are `none` (not bound) by default, and `none` unbinds any shortcut but the wheel.
   F3 > Commands offers six controller rows for them and applies changes immediately; a game's
   Reset leaves them. These are shortcut settings for the launcher configuration's shared `[input]` section,
   separate from the Controller tab's `pad_<button>` remapping lines.
