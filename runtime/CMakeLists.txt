@@ -93,6 +93,7 @@ set(ARKEYAN_RUNTIME_SOURCES
     host/perf_log.cpp
     host/report.cpp
     host/portal.cpp
+    host/shared_collection.cpp
     host/portal_adpcm.cpp
     host/portal_async.cpp
     host/portal_emulated.cpp
@@ -702,6 +703,11 @@ target_include_directories(ArkeyanAlchemyCompleteSaveTest PRIVATE ${CMAKE_SOURCE
 add_executable(ArkeyanAlchemyDialogueSkipTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/dialogue_skip_test.cpp)
 target_include_directories(ArkeyanAlchemyDialogueSkipTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
 
+# Which collectible tracker a toy marks, the game's own pick (engines/alchemy/toy_trackers.h; no game data):
+# ./ArkeyanToyTrackersTest
+add_executable(ArkeyanToyTrackersTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/toy_trackers_test.cpp)
+target_include_directories(ArkeyanToyTrackersTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
+
 # The texts that name the Start button, shown as its picture (engines/alchemy/prompt_text.h; no game data): ./ArkeyanPromptTextTest
 add_executable(ArkeyanPromptTextTest ${CMAKE_SOURCE_DIR}/engines/alchemy/tests/prompt_text_test.cpp)
 target_include_directories(ArkeyanPromptTextTest PRIVATE ${CMAKE_SOURCE_DIR}/engines/alchemy)
@@ -1182,6 +1188,11 @@ target_link_libraries(ArkeyanCollectionTest PRIVATE ArkeyanArtReader)
 add_executable(ArkeyanPictureLookupTest host/collection/picture_lookup_test.cpp)
 target_include_directories(ArkeyanPictureLookupTest PRIVATE .)
 target_link_libraries(ArkeyanPictureLookupTest PRIVATE ArkeyanArtReader)
+
+# The shared collection's figures and notice (host/shared_collection.h; no game data): ./ArkeyanSharedCollectionTest
+add_executable(ArkeyanSharedCollectionTest host/shared_collection_test.cpp)
+target_include_directories(ArkeyanSharedCollectionTest PRIVATE .)
+target_link_libraries(ArkeyanSharedCollectionTest PRIVATE ArkeyanArtReader)
 
 # Data folder helper and its migration (no game data, scratch folders only): ./ArkeyanDatadirTest
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Windows")

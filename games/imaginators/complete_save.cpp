@@ -10,9 +10,12 @@
 #include "host/complete_save.h"
 #include "host/env.h"
 #include "host/recomp_achievements.h"
+#include "host/shared_collection.h"
+#include "shared_toys.h"
 #include "imaginators.h"
 #include "memory.h"
 #include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <ppc_config.h>
 #include <ppc_context.h>
@@ -254,6 +257,12 @@ namespace
     }
 }
 
+// The shared collection (host/shared_collection.h): each zone a slot enters, a new game's first included.
+void imaginators::ShareCollection(PPCContext& ctx, uint8_t* base)
+{
+    alchemy::ShareToys(ctx, base, Word(Word(game::complete::Framework) + game::complete::Trackers));
+}
+
 void imaginators::CompleteSaveAcademy(PPCContext& ctx, uint8_t* base)
 {
     // ARKEYAN_COMPLETE_SAVE=1 asks at start; =check only says, in the Academy, whether the slot's story is finished.
@@ -303,4 +312,5 @@ PPC_FUNC(GAME_HOOK(Complete_SlotRead))
 }
 #else
 void imaginators::CompleteSaveAcademy(PPCContext&, uint8_t*) {}
+void imaginators::ShareCollection(PPCContext&, uint8_t*) {}
 #endif

@@ -4,6 +4,7 @@
 // start), just before the game reads its objects. A completed slot is topped up at each load. The slot loads and saves
 // are marked for the kernel, which keeps the slot's achievements off.
 #include "complete_save.h"
+#include "shared_toys.h"
 #include "game_hooks.h"
 #include "gpu/gpu.h"
 #include "host/complete_save.h"
@@ -182,6 +183,13 @@ PPC_FUNC(GAME_HOOK(SaveSlot_Loaded))
 {
     GAME_IMP(SaveSlot_Loaded)(ctx, base);
     g_completeSaveLoading.store(false);
+#if defined(GAME_SHARED_TOYS)
+    {
+        const CompleteSaveMemory memory;
+        alchemy::ShareToys(
+            ctx, base, alchemy::completesave::System(memory, game::SaveStorage, "CCollectibleTrackerSystem"));
+    }
+#endif
     recompachievements::SaveLoaded(gpu::FramesPresented());
     if (CompleteSaveCheck())
     {
@@ -196,6 +204,23 @@ PPC_FUNC(GAME_HOOK(SaveSlot_Loaded))
     if (::completesave::AchievementsOff()) // the slot loaded has the mark
         CompleteSaveApply(ctx, base, "", true);
 }
+
+#if defined(GAME_SHARED_TOYS_ZONE)
+void alchemy::ShareToysAtZone(PPCContext& ctx, uint8_t* base, std::string_view zone)
+{
+    // The lookup runs several times for one zone: once per zone entered.
+    static char last[160] = {};
+    if (zone == std::string_view(last) || zone.size() >= sizeof(last))
+        return;
+    zone.copy(last, zone.size());
+    last[zone.size()] = '\0';
+    if (zone == game::SharedToysMenuZone)
+        return;
+    const CompleteSaveMemory memory;
+    alchemy::ShareToys(
+        ctx, base, alchemy::completesave::System(memory, game::SaveStorage, "CCollectibleTrackerSystem"));
+}
+#endif
 
 PPC_FUNC_IMPL(GAME_IMP(SaveSlot_Save));
 PPC_FUNC(GAME_HOOK(SaveSlot_Save))

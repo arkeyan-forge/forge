@@ -2,6 +2,7 @@
 // layout numbers are the ones the game's own save params give in play (docs/complete_save.md). No game data.
 // usage: TTCompleteSaveTest
 #include "complete_save.h"
+#include "shared_toys.h"
 #include <iterator>
 #include <vector>
 #include <cstdio>
@@ -75,6 +76,21 @@ int main()
     for (const Fill& fill : Fills)
         CHECK(fill.header == fill.param.starts_with("collection - toys"));
 
+    // The shared collection: a toy's variant word to its 'subtype mapping - <name>'.
+    {
+        using trapteam::sharedtoys::Kind;
+        using trapteam::sharedtoys::SubtypeOf;
+        // The game's own bits [V]: Whirlwind, Eon's Elite, LightCore Smolderdash, Legendary Zoo Lou, Polar Whirlwind
+        // (a Legendary of 2012 here), Series 2 Eruptor.
+        CHECK(SubtypeOf(Kind::Character, 0x0000, false) == "normal");
+        CHECK(SubtypeOf(Kind::Character, 0x3810, false) == "eons elite");
+        CHECK(SubtypeOf(Kind::Character, 0x2206, true) == "light core");
+        CHECK(SubtypeOf(Kind::Character, 0x2403, false) == "legendary 2013");
+        CHECK(SubtypeOf(Kind::Character, 0x1C02, false) == "legendary 2012");
+        CHECK(SubtypeOf(Kind::Character, 0x1801, true) == "wow pow 2012");
+        CHECK(SubtypeOf(Kind::Character, 0x1805, false) == "special edition wow pow 2012");
+        CHECK(SubtypeOf(Kind::Item, 0x1206, false) == "normal");
+    }
     if (g_failures == 0)
         printf("TTCompleteSaveTest: all checks passed\n");
     return g_failures == 0 ? 0 : 1;

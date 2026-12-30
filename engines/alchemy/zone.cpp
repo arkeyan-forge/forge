@@ -14,6 +14,7 @@
 #include "game.h"
 #include "game_hooks.h"
 #include "memory.h"
+#include "shared_toys.h"
 #include "zone_name.h"
 #include <cctype>
 #include <cstdio>
@@ -109,6 +110,9 @@ PPC_FUNC(GAME_HOOK(Zone_IndexByName))
     {
         const char* entered = static_cast<const char*>(g_memory.Translate(ctx.r4.u32));
         game::LevelStarted(std::string_view(entered, strnlen(entered, 160)));
+#if defined(GAME_SHARED_TOYS_ZONE)
+        alchemy::ShareToysAtZone(ctx, base, std::string_view(entered, strnlen(entered, 160)));
+#endif
     }
     GAME_IMP(Zone_IndexByName)(ctx, base);
 }

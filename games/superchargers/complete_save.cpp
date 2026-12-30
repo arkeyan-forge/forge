@@ -10,6 +10,8 @@
 #include "host/complete_save.h"
 #include "host/env.h"
 #include "host/recomp_achievements.h"
+#include "host/shared_collection.h"
+#include "shared_toys.h"
 #include "memory.h"
 #include "zone_name.h"
 #include <algorithm>
@@ -55,6 +57,9 @@ namespace
     std::atomic<bool> g_inHub{ false };
     std::thread::id g_mainThread;
     int g_framesInHub = 0;
+    // A zone entered since the shared collection's last turn, and its frames so far.
+    std::atomic<bool> g_sharePending{ false };
+    int g_framesInZone = 0;
 
     // An engine list ({count +8, data +20}).
     std::vector<uint32_t> ListAt(uint32_t list)
@@ -404,6 +409,8 @@ void GAME_ZONE_ENTERED(PPCContext&, uint8_t*, std::string_view zone)
     g_mainThread = std::this_thread::get_id();
     g_inHub = zone == Hub;
     g_framesInHub = 0;
+    g_framesInZone = 0;
+    g_sharePending = !game::InMenuLevel();
 }
 
 PPC_FUNC_IMPL(GAME_IMP(Content_Create));
@@ -425,7 +432,9 @@ PPC_FUNC(GAME_HOOK(Content_Create))
         GAME_IMP(Content_Create)(ctx, base);
     }
     if (load && ctx.r3.u32 == 0)
+    {
         recompachievements::SaveLoaded(gpu::FramesPresented());
+    }
 }
 
 // Once a frame, after the game's pad update (sub_8267F6D8; another hook of it calls this after the original instead).
@@ -438,7 +447,26 @@ void CompleteSaveFrame(PPCContext& ctx, uint8_t* base)
         return true;
     }();
     (void)asked;
-    if (!g_inHub || std::this_thread::get_id() != g_mainThread)
+    if (std::this_thread::get_id() != g_mainThread)
+        return;
+    if (g_framesInZone < SettleFrames)
+        ++g_framesInZone;
+    else if (g_sharePending.exchange(false) && sharedcollection::Enabled())
+    {
+        // The shared collection (host/shared_collection.h): each zone but the menus', a new game's first included;
+        // the game shows a tracker marked at once. Saved if it added any.
+        const PPCContext saved = ctx;
+        const uint32_t system = MetaGamePart(game::CollectibleSystem);
+        ctx.r3.u64 = system;
+        GAME_FUNC_Object_Lock(ctx, base);
+        const int added = alchemy::ShareToys(ctx, base, system);
+        ctx.r3.u64 = system;
+        GAME_FUNC_Object_Unlock(ctx, base);
+        if (added > 0)
+            GAME_FUNC_Save_Request(ctx, base);
+        ctx = saved;
+    }
+    if (!g_inHub)
         return;
     if (g_framesInHub < SettleFrames && ++g_framesInHub == SettleFrames && completesave::AchievementsOff() &&
         !completesave::Requested())

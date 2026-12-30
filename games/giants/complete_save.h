@@ -64,6 +64,33 @@ namespace giants
     // mapping - ...'). The Skylanders page shows each of a character's six variant fields that is set, so only the
     // variants the game's lists name are figures; item code 999, at the end of those lists, is a placeholder.
     constexpr uint32_t FigureField(uint32_t saveOffset, uint32_t variant) { return saveOffset + variant; }
+
+    // What the toy data says of a figure's toy: in 'display as lightcore', in 'sky1 characters with repose', in 'giant
+    // loads', and whether 'subtype lookup - legendary' lists its item code with the figure's deco id.
+    struct FigureToy
+    {
+        bool lightcore = false, repose = false, giant = false, legendary = false;
+    };
+
+    // The shared collection (host/shared_collection.h): the name after 'subtype mapping - ' of a figure's variant word
+    // (deco id bits 0-7, LightCore 9, repose 11), as 'Save - Toy Collection - Get Toy Save Index' picks it: a deco the
+    // toy does not have as its own Series 2 (1), LightCore (6, or any on a Giant) or legendary (2 or 3 with the lookup's
+    // entry: Polar Whirlwind) is a special edition, and each flag
+    // counts only where the toy data lists the toy [V: the game's own bits for 24 figures of every game, 2026-12-30].
+    constexpr std::string_view FigureSubtype(uint16_t variant, FigureToy toy)
+    {
+        const uint32_t deco = variant & 0xFFu;
+        if (deco != 0 && !(deco == 1 && toy.repose) && !(deco == 6 && (toy.lightcore || toy.giant)) &&
+            !((deco == 2 || deco == 3) && toy.legendary))
+            return "special edition";
+        if ((variant & 0x200) != 0 && toy.lightcore)
+            return toy.legendary ? "lightcore+legendary" : "light core";
+        if (toy.legendary)
+            return "legendary";
+        if ((variant & 0x800) != 0 && toy.repose)
+            return "series 2";
+        return "normal";
+    }
     constexpr bool IsFigure(uint32_t itemCode) { return itemCode != 999; }
 
     // 'header - options flags' field 3: the story is beaten ('Save - Get/Set System Flag' 3, set by 'Game - Level End'

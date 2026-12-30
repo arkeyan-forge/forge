@@ -103,6 +103,21 @@ int main()
     // A figure's field: its character's save offset plus its variant (Gnarly Tree Rex: 336 + 5); the placeholder
     // character of the lists is no figure.
     CHECK(giants::FigureField(336, 5) == 341 && giants::FigureField(0, 0) == 0);
+    // The shared collection: a figure's variant word to its subtype (Series 2, LightCore Jet-Vac, Polar Whirlwind).
+    // As the game marked them (2026-12-30).
+    const giants::FigureToy plain{}, repose{ false, true }, lightcore{ true }, giant{ false, false, true };
+    CHECK(giants::FigureSubtype(0x0000, plain) == "normal" && giants::FigureSubtype(0x1000, plain) == "normal");
+    CHECK(giants::FigureSubtype(0x1801, repose) == "series 2");
+    CHECK(giants::FigureSubtype(0x1206, lightcore) == "light core");
+    CHECK(giants::FigureSubtype(0x1206, giant) == "normal"); // a Giant with no LightCore (Thumpback)
+    CHECK(giants::FigureSubtype(0x2206, plain) == "special edition"); // a later LightCore
+    CHECK(giants::FigureSubtype(0x2C02, repose) == "special edition"); // Springtime Trigger Happy
+    CHECK(giants::FigureSubtype(0x1C02, giant) == "special edition");
+    CHECK(
+        giants::FigureSubtype(0x1C02, giants::FigureToy{ false, true, false, true }) == "legendary"); // Polar Whirlwind
+    CHECK(giants::FigureSubtype(0x0402, plain) == "special edition"); // Dark Spyro
+    for (const uint16_t variant : { 0x1403, 0x2403, 0x3405, 0x3008, 0x0C03, 0x3810 })
+        CHECK(giants::FigureSubtype(variant, plain) == "special edition");
     CHECK(giants::IsFigure(114) && giants::IsFigure(0) && giants::IsFigure(404) && !giants::IsFigure(999));
 
     // The save opens: a slot read and written; the header and other modes are not a slot's.

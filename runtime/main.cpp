@@ -30,6 +30,7 @@
 #include "host/texture_pack.h"
 #include "host/touch.h"
 #include "host/pause.h"
+#include "host/shared_collection.h"
 #include "host/toybox.h"
 #include "host/toybox/look.h"
 #include "host/toybox_remote.h"
@@ -719,6 +720,7 @@ int main(int argc, char** argv)
         packs && settings.hdTextures, datadir::FromText(portable::OwnPack()));
     presence::Begin(progress::Folder(game.id));
     PortalSetKeepRealCopies(settings.keepRealCopies);
+    sharedcollection::SetEnabled(settings.shareCollection);
     PortalInit();
     gamemenu::Init(settings, window, netplay::VersionLabel("360", ARKEYAN_GAME_VERSION, netplay::Online()).c_str());
     // fps_auto_fallback never set (0.9.5 and earlier: on for everyone): the GPU's default, written to the game's video
