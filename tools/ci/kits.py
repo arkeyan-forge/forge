@@ -16,7 +16,7 @@ NAMES = tuple(f"skylanders-kit-{target}.zip" for target in TARGETS)
 CTR_GAMES = ("ssa_3ds", "giants_3ds", "swapforce_3ds", "trapteam_3ds", "racing_3ds")
 # The kits' `games=`, in the order tools/make_kit.sh and tools/android/build.sh write it (kits_test.py compares them).
 GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "superchargers_wiiu", "ssa_wiiu", "imaginators",
-         "imaginators_wiiu", "racing", "battlegrounds", "lostislands", "cloudpatrol", *CTR_GAMES)
+         "imaginators_wiiu", "trapteam_wiiu", "racing", "battlegrounds", "lostislands", "cloudpatrol", *CTR_GAMES)
 # Android and 3DS games: no PowerPC code, no ABI id
 ARM_GAMES = ("battlegrounds", "lostislands", "cloudpatrol", *CTR_GAMES)
 # Racing, the Wii U editions and the 3DS ones are not built for Android yet.

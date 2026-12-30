@@ -11,8 +11,8 @@ import subprocess
 import sys
 
 GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "battlegrounds",
-         "lostislands", "cloudpatrol", "superchargers_wiiu", "ssa_wiiu", "imaginators_wiiu", "ssa_3ds", "giants_3ds",
-         "swapforce_3ds", "trapteam_3ds", "racing_3ds")
+         "lostislands", "cloudpatrol", "superchargers_wiiu", "ssa_wiiu", "imaginators_wiiu",
+         "trapteam_wiiu", "ssa_3ds", "giants_3ds", "swapforce_3ds", "trapteam_3ds", "racing_3ds")
 # Racing (Wii), Battlegrounds, Lost Islands and Cloud Patrol (Android) and the 3DS editions share no engine folder with
 # the others; the Wii U editions share theirs with each other.
 ENGINES = {"ssa": "lux"} | {game: "alchemy" for game in GAMES if game not in ("ssa", *GAMES[6:])}
