@@ -21,7 +21,8 @@ namespace
             const char* value = arkeyanenv::Get("ARKEYAN_LEVEL");
             if (value == nullptr || *value == '\0')
                 return 0;
-            const auto name = alchemy::LevelZone(value, nova::ZonePrefix);
+            const auto name =
+                nova::BackslashZones ? alchemy::BackslashZone(value) : alchemy::LevelZone(value, nova::ZonePrefix);
             if (!name)
             {
                 fprintf(stderr, "[level] ARKEYAN_LEVEL=%s is not a zone's name\n", value);

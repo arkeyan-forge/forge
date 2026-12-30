@@ -96,6 +96,13 @@ isOutsideEurope__7CClientCFv
 # zone_load.cpp
 load__5CZoneFv
 
+# A hero is an actor no AI controls: this engine's CActor has no getPlayer, only the id (-1: none) and that byte.
+k_mPlayerId__Q2_6CActor10MetaFields
+k_mAIControlled__Q2_6CActor10MetaFields
+
+# menu_buttons.cpp
+setMappings__11CControllerFPCc
+
 
 # This game has no names in its executables: where each of the above is, in the game's own, then in its update's.
 [61085A1210F92551]
@@ -135,6 +142,9 @@ makePerspectiveProjectionRadians__Q2_4Math11igMatrix44fFfN41 0x028CEF6C
 languageScreen__7CClientFPv 0x022CF3B8
 isOutsideEurope__7CClientCFv 0x0232ACC8
 load__5CZoneFv 0x023A7120
+k_mPlayerId__Q2_6CActor10MetaFields 0x102FC668
+k_mAIControlled__Q2_6CActor10MetaFields 0x102FC66C
+setMappings__11CControllerFPCc 0x0255DEF0
 setjmp 0x03121E7C
 longjmp 0x03121FB4
 [076A75C7388D72DD]
@@ -174,5 +184,8 @@ makePerspectiveProjectionRadians__Q2_4Math11igMatrix44fFfN41 0x028CEE90
 languageScreen__7CClientFPv 0x022CF3FC
 isOutsideEurope__7CClientCFv 0x0232AD0C
 load__5CZoneFv 0x023A71AC
+k_mPlayerId__Q2_6CActor10MetaFields 0x102FC668
+k_mAIControlled__Q2_6CActor10MetaFields 0x102FC66C
+setMappings__11CControllerFPCc 0x0255DF80
 setjmp 0x03121DAC
 longjmp 0x03121EE4

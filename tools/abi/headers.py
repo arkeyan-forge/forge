@@ -17,7 +17,7 @@ TEMPLATE = XENON / "XenonUtils/ppc_context.h"
 WORK = Path(".scratch/abi")
 WIIU_STUB = Path("runtime/wiiu/stub")
 GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "superchargers_wiiu",
-         "ssa_wiiu", "imaginators_wiiu")
+         "ssa_wiiu", "imaginators_wiiu", "swapforce_wiiu")
 
 
 class Failure(Exception):
