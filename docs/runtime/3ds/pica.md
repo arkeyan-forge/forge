@@ -31,13 +31,14 @@ Logged once each and drawn without: cube and shadow textures, a scissor that kee
 logic operations between colours (a blend stands for them).
 
 ## The reference, on the CPU
-[`runtime/3ds/pica/gpu.h`](../../../runtime/3ds/pica/gpu.h) exposes `ctr::pica::Gpu`. Without a renderer it draws into the
-console's memory on the CPU, each call done when it returns: the tests compare against it. The triangles, assembled and
-clipped in order, are rasterized on every core (at most 8) in bands of 8 rows, one band per thread, so they still reach
-each pixel in order (a draw under 2048 pixels stays on one thread). The threads spin 50 µs before they sleep: draws
-come closer together than a thread wakes. Its `Memory` callback takes a physical address and byte count and returns a writable pointer, or null for an
-unmapped span. Every access must fit VRAM (0x18000000–0x18600000) or FCRAM (0x20000000–0x28000000). The callback owns
-memory and must keep it stable throughout a call. No graphics API or game files are required.
+[`runtime/3ds/pica/gpu.h`](../../../runtime/3ds/pica/gpu.h) exposes `ctr::pica::Gpu`. Without a renderer it draws into
+the console's memory on the CPU, each call done when it returns: the tests compare against it. The triangles, assembled
+and clipped in order, are rasterized on every core (at most 8) in bands of 8 rows, one band per thread, so they still
+reach each pixel in order (a draw under 2048 pixels stays on one thread). The threads spin 50 µs before they sleep:
+draws come closer together than a thread wakes. Its `Memory` callback takes a physical address and byte count and
+returns a writable pointer, or null for an unmapped span. Every access must fit VRAM (0x18000000–0x18600000) or FCRAM
+(0x20000000–0x28000000). The callback owns memory and must keep it stable throughout a call. No graphics API or game
+files are required.
 
 The implementation follows the public [register descriptions](https://www.3dbrew.org/wiki/GPU/Internal_Registers),
 [shader instruction formats](https://www.3dbrew.org/wiki/GPU/Shader_Instruction_Set),
