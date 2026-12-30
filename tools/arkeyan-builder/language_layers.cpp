@@ -99,12 +99,12 @@ namespace language_layers
         {
             std::string path; // as the game names it: "level/a.bld"
             uint32_t size = 0;
-            std::optional<IgaArchive> iga;
+            IgaArchive iga;
 
             std::optional<size_t> Entry(std::string_view name) const // a whole name, any case
             {
-                for (size_t i = 0; i < iga->Count(); i++)
-                    if (Normal(iga->Name(i)) == name)
+                for (size_t i = 0; i < iga.Count(); i++)
+                    if (Normal(iga.Name(i)) == name)
                         return i;
                 return std::nullopt;
             }
@@ -125,18 +125,19 @@ namespace language_layers
                 files.push_back(file);
             }
             Parallel(found.size(), jobs, [&](size_t i) {
-                found[i].iga = IgaArchive::Open([&disc, file = files[i]](uint64_t at, size_t size,
+                if (auto iga = IgaArchive::Open([&disc, file = files[i]](uint64_t at, size_t size,
                                                     uint8_t* out) { return disc.read(file, at, size, out); },
-                    found[i].size);
+                        found[i].size))
+                    found[i].iga = std::move(*iga);
             });
-            std::erase_if(found, [](const Archive& archive) { return !archive.iga; });
+            std::erase_if(found, [](const Archive& archive) { return archive.iga.Version() == 0; }); // not opened
             return found;
         }
 
         std::optional<IgzFile> ReadIgz(const Archive& archive, std::string_view name)
         {
             const auto entry = archive.Entry(name);
-            return entry ? IgzFile::Parse(archive.iga->Read(*entry)) : std::nullopt;
+            return entry ? IgzFile::Parse(archive.iga.Read(*entry)) : std::nullopt;
         }
 
         // The path of a sound without its language, and that language, the folder it is in (empty: English, or none):
@@ -192,7 +193,7 @@ namespace language_layers
 
         std::optional<Pack> ReadPack(const Archive& archive, size_t entry)
         {
-            auto file = IgzFile::Parse(archive.iga->Read(entry));
+            auto file = IgzFile::Parse(archive.iga.Read(entry));
             if (!file)
                 return std::nullopt;
             Pack pack{ std::move(*file), 0, 0, 0, {}, {} };
@@ -266,7 +267,7 @@ namespace language_layers
         {
             const Archive* archive = nullptr;
             size_t entry = 0;
-            Bytes Read() const { return archive->iga->Read(entry); }
+            Bytes Read() const { return archive->iga.Read(entry); }
         };
 
         struct Language
@@ -301,9 +302,9 @@ namespace language_layers
             for (const Archive& archive : other.archives)
             {
                 bool level = false;
-                for (size_t i = 0; i < archive.iga->Count(); i++)
+                for (size_t i = 0; i < archive.iga.Count(); i++)
                 {
-                    const std::string name = Normal(archive.iga->Name(i));
+                    const std::string name = Normal(archive.iga.Name(i));
                     std::string language;
                     if (name.ends_with(".pak") && art::LanguageCode(name.substr(0, name.size() - 4)) != nullptr)
                     {
@@ -394,7 +395,7 @@ namespace language_layers
                 {
                     Bytes row(12);
                     PutLe32(&row[0], at), PutLe32(&row[4], size), PutLe32(&row[8], Stored);
-                    Put(archive.iga->EntryAt(entry), std::move(row));
+                    Put(archive.iga.EntryAt(entry), std::move(row));
                 }
             };
 
@@ -525,7 +526,9 @@ namespace language_layers
             for (const char* part : { "", "_alphachannel" })
             {
                 const auto picture = FindPicture(file, name + part);
-                const Bytes pixels = picture ? file.Pixels(*picture) : Bytes();
+                if (!picture)
+                    return std::nullopt;
+                const Bytes pixels = file.Pixels(*picture);
                 if (pixels.empty() ||
                     (image.width != 0 && (picture->width != image.width || picture->height != image.height)))
                     return std::nullopt;
@@ -883,7 +886,7 @@ namespace language_layers
                        title = archive.path == Normal(recipe.title.archive);
             if (level && (font || title))
             {
-                Bytes bytes = archive.iga->Read(*level);
+                Bytes bytes = archive.iga.Read(*level);
                 std::string problem = "it cannot be read";
                 Layer::File pictures = empty;
                 if (const auto own = IgzFile::Parse(bytes))
@@ -1031,7 +1034,7 @@ namespace language_layers
                     Layer::File& file = textFiles[l];
                     Bytes entrySize(4);
                     PutLe32(entrySize.data(), uint32_t(textAt + size));
-                    file.Put(archive.iga->EntryAt(entry) + 4, std::move(entrySize));
+                    file.Put(archive.iga.EntryAt(entry) + 4, std::move(entrySize));
                     file.PutBe(at + last.entry + 4, uint32_t(textAt + size - lastAt));
                     file.PutBe(at + pack->info + PackTextSize,
                         (pack->file.Be32(pack->info + PackTextSize) & ~SizeMask) | size);
@@ -1071,11 +1074,11 @@ namespace language_layers
                 Bytes bank; // its head: what a new one is made like
             };
             std::vector<Own> lines;
-            for (size_t i = 0; i < archive.iga->Count(); i++)
+            for (size_t i = 0; i < archive.iga.Count(); i++)
             {
-                std::string language, name = VoiceName(archive.iga->Name(i), language);
+                std::string language, name = VoiceName(archive.iga.Name(i), language);
                 if (!name.empty() && language == Normal(recipe.own))
-                    lines.push_back({ std::move(name), i, archive.iga->Read(i, 0x200) });
+                    lines.push_back({ std::move(name), i, archive.iga.Read(i, 0x200) });
             }
             for (size_t l = 0; l < other.languages.size() && !lines.empty(); l++)
             {
@@ -1231,6 +1234,7 @@ namespace language_layers
             std::string movie;
         };
         std::vector<Task> tasks;
+        tasks.reserve(archives.size());
         for (const Archive& archive : archives)
             tasks.push_back({ &archive, {} });
         for (const std::string& file : game.files())
