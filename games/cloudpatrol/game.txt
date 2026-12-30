@@ -1,6 +1,6 @@
 # What Arkeyan-Builder knows about this game. No game data: the hashes identify the player's own files (version 1.9.6).
 id=cloudpatrol
-version=0.0.2
+version=0.0.3
 name=Skylanders Cloud Patrol
 runtime=Skylanders Cloud Patrol
 platform=android

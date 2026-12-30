@@ -63,8 +63,9 @@ read-only data's end instead (four entries at least), some of them Thumb functio
 - each word of the read-only data and the data that holds an aligned address in the text (vtables, callbacks), kept
   when the code from there reads as code;
 - each constant the code loads from pc that is such an address (the GOT's place is 0);
-- each address an `add` or `sub rX, pc, #n` makes outside the function (the this-adjusting thunks of C++), with the
-  `add rX, rX, #n` right after it when there is one (an address too far for one immediate);
+- in a console's program, each address an `add` or `sub rX, pc, #n` makes outside the function (the this-adjusting
+  thunks of C++), with the `add rX, rX, #n` right after it when there is one (an address too far for one immediate).
+  A library's leads to data, which may read as code: the handle its startup code gives the loader, between functions;
 - each function address a slot holds whose address the code loads from pc (`ldr r1, =slot; ldr r1, [r1]; blx r1`);
 - in a console's program, each address an `add lr, pc, #n` sets, inside the function too: hand-written code sets lr
   itself before a plain branch (`add lr, pc, #4; beq decode`), and the code there runs when that lr is returned to.
@@ -89,7 +90,7 @@ back after, so the kernel reads its arguments and writes its results there. `mrs
 ARMv6K Thumb (Thumb-1 and the BL/BLX pairs) is translated with the ARM code. A function is Thumb when an ARM
 `blx #imm`, a Thumb `bl`, an odd pointer or an odd symbol reaches it; a Thumb `blx` goes back to ARM. Names and the
 mapping use the even address; `arm::Target` drops bit 0 and the function table has a slot per halfword. A Thumb call
-puts its return address with bit 0 set in lr.
+puts its return address with bit 0 set in lr. A library's BL/BLX pair may also be ARMv7's, which reaches past 4 MB.
 - Flow: two-byte steps, four for a BL/BLX pair; `bx lr` and `pop {..., pc}` return; `bx rX` and `mov pc, rX` return
   when rX holds the function's own lr (`pop {r3}; bx r3`), else jump; the literal pool after a branch or a return is
   not read. Thumb `svc` goes to `ArmSystemCall` as ARM's does.

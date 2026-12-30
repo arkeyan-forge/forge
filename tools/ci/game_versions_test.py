@@ -81,6 +81,16 @@ class GameVersions(unittest.TestCase):
         self.assertIn("imaginators_wiiu:", errors)
         self.assertNotIn("giants:", errors)
 
+    def test_the_arm_translator_reaches_the_android_and_3ds_games_alone(self):
+        self.write("tools/armrecomp/arm_translate.cpp", "b\n")
+        self.bump("battlegrounds", "lostislands", "cloudpatrol", "ssa_3ds", "giants_3ds", "swapforce_3ds",
+                  "trapteam_3ds")
+        self.commit()
+        code, errors = self.run_check()
+        self.assertEqual(code, 1)
+        self.assertEqual(errors.count("error:"), 1)
+        self.assertIn("racing_3ds:", errors)
+
     def test_a_3ds_edition_follows_its_folder_and_the_runtime(self):
         self.write("games/ssa_3ds/adapter.cpp", "b\n")
         self.write("engines/alchemy/hook.cpp", "b\n")
