@@ -188,10 +188,18 @@ namespace wii::glyphs
                 .over = atlas.over };
             std::lock_guard lock(g_drawMutex); // the font's scratch state is shared by the renderers' threads
             auto levels = ::glyphs::draw::DrawAtlas(texture, Current(), base, width, height, 1);
-            // Its intensity is the drawn alpha (the game's pixels outside the cells: I in every channel).
+            // Its intensity is the drawn alpha, in the channels that hold it, in the cells and the pixel cleared around
+            // them. The rest stays the game's.
             if (atlas.coverage)
-                for (uint32_t& texel : levels[0])
-                    texel = (texel >> 24) * 0x01010101u;
+                for (const ::glyphs::Cell& cell : cells)
+                    for (uint32_t y = cell.y0 - std::min<uint32_t>(cell.y0, 1); y < std::min(cell.y1 + 2u, height); y++)
+                        for (uint32_t x = cell.x0 - std::min<uint32_t>(cell.x0, 1); x < std::min(cell.x1 + 2u, width);
+                            x++)
+                        {
+                            const size_t at = size_t(y) * width + x;
+                            const uint32_t intensity = (levels[0][at] >> 24) * 0x01010101u;
+                            levels[0][at] = (intensity & atlas.channels) | (base[at] & ~atlas.channels);
+                        }
             return std::move(levels[0]);
         }
 

@@ -113,6 +113,22 @@ int main()
     Check(grey, "a coverage page keeps one intensity in every channel");
     Check(InsideChanged(coverage, 0x40) && OutsideUnchanged(coverage, 0x40), "only its cell changes");
 
+    // A page of three coverages, one a channel: the letters' outline and shadow, and its alpha, stay the game's.
+    wii::glyphs::Atlas oneChannel = Atlases[4];
+    oneChannel.hash = 0x9999;
+    oneChannel.channels = 0x000000FF;
+    wii::glyphs::Register({ &oneChannel, 1 });
+    std::vector<uint8_t> three = Page(0x40);
+    for (size_t i = 3; i < three.size(); i += 4)
+        three[i] = 0xFF;
+    const std::vector<uint8_t> original = three;
+    Check(wii::glyphs::Redraw(0x9999, Size, Size, three.data()), "a page with its coverage in one channel is redrawn");
+    bool red = false, others = true;
+    for (size_t i = 0; i < three.size(); i++)
+        (i % 4 == 0 ? red : others) = i % 4 == 0 ? red || three[i] != original[i] : others && three[i] == original[i];
+    Check(red && others, "only that channel of its cell changes");
+    wii::glyphs::Register(Atlases);
+
     // Another page around the same cells: known by their rows, once the atlas says what they hold.
     std::vector<uint8_t> letters = Page(0x40);
     std::fill(letters.end() - ptrdiff_t(Size) * 4, letters.end(), uint8_t(0x99));
