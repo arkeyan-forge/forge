@@ -7,9 +7,6 @@
 #include "pch.h"
 #include "dxc_compiler.h"
 #include "shader_cache_key.h"
-#ifdef __APPLE__
-#include "air_compiler.h"
-#endif
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -28,19 +25,15 @@ namespace
     {
         StreamDxil = 1,
         StreamSpirv = 2,
-        StreamAir = 4
+        StreamMsl = 4
     };
-#ifdef __APPLE__
-    constexpr uint32_t BuiltStreams = StreamDxil | StreamSpirv | StreamAir;
-#else
-    constexpr uint32_t BuiltStreams = StreamDxil | StreamSpirv;
-#endif
+    constexpr uint32_t BuiltStreams = StreamDxil | StreamSpirv | StreamMsl;
     uint32_t g_streams = BuiltStreams;
 
     struct Shader
     {
         latte::FoundShader from;
-        Bytes streams[3]; // DXIL, SPIR-V, AIR
+        Bytes streams[3]; // DXIL, SPIR-V, Metal text
         uint32_t specConstants = 0;
         std::string error; // left out of the cache
         std::string dxilError; // in the cache, without DXIL
@@ -93,9 +86,6 @@ namespace
             std::error_code error;
             fs::create_directories(m_folder, error);
             m_compilers = "ArkeyanLatteRecomp 1\n" + DxcCompiler::signature();
-#ifdef __APPLE__
-            m_compilers += AirCompiler::signature();
-#endif
         }
 
         fs::path PathOf(const std::string& text, bool pixel, uint32_t stream) const
@@ -103,10 +93,7 @@ namespace
             const uint64_t compilers = XXH3_64bits(m_compilers.data(), m_compilers.size());
             const uint64_t hash =
                 XXH3_64bits_withSeed(text.data(), text.size(), compilers + stream * 2 + (pixel ? 1 : 0));
-            return m_folder / fmt::format("{:016X}.{}", hash,
-                                  stream == StreamDxil    ? "dxil"
-                                  : stream == StreamSpirv ? "spirv"
-                                                          : "air");
+            return m_folder / fmt::format("{:016X}.{}", hash, stream == StreamDxil ? "dxil" : "spirv");
         }
 
         // Written under another name and renamed: an interrupted run leaves no half file.
@@ -170,8 +157,10 @@ namespace
         }
         shader.specConstants = translation.specConstants;
         const std::string text = common + translation.text;
+        if (g_streams & StreamMsl) // the game compiles it (runtime/gpu/metal_shaders.h)
+            shader.streams[2].assign(translation.text.begin(), translation.text.end());
         thread_local DxcCompiler compiler;
-        for (uint32_t index = 0; index < 3; index++)
+        for (uint32_t index = 0; index < 2; index++)
         {
             const uint32_t stream = 1u << index;
             if ((g_streams & stream) == 0)
@@ -183,13 +172,8 @@ namespace
                 continue;
             try
             {
-#ifdef __APPLE__
-                if (stream == StreamAir)
-                    bytes = AirCompiler::compile(text);
-                else
-#endif
-                    bytes = stream == StreamDxil ? CompileDxil(compiler, text, pixel, shader.specConstants)
-                                                 : CompileSpirv(compiler, text, pixel);
+                bytes = stream == StreamDxil ? CompileDxil(compiler, text, pixel, shader.specConstants)
+                                             : CompileSpirv(compiler, text, pixel);
                 Cache::Store(path, bytes);
             }
             catch (const std::exception& exception)
@@ -222,10 +206,12 @@ namespace
         return text;
     }
 
-    bool WriteCache(const fs::path& path, const std::map<uint64_t, Shader>& shaders)
+    bool WriteCache(const fs::path& path, const std::map<uint64_t, Shader>& shaders, const Bytes& common)
     {
         std::string text = "#include \"shader_cache.h\"\nShaderCacheEntry g_shaderCacheEntries[] = {\n";
         Bytes all[3];
+        if (g_streams & StreamMsl)
+            all[2] = common; // once, before the first shader's text (runtime/gpu/shader_cache.h)
         size_t count = 0;
         for (const auto& [hash, shader] : shaders)
         {
@@ -246,9 +232,7 @@ namespace
         auto dxil = std::async(std::launch::async, Blob, std::cref(all[0]), "Dxil", "dxil");
         auto spirv = std::async(std::launch::async, Blob, std::cref(all[1]), "Spirv", "spirv");
         text += "#if defined(_WIN32)\n" + dxil.get() + "#endif\n";
-#ifdef __APPLE__
-        text += Blob(all[2], "Air", "air");
-#endif
+        text += "#if defined(ARKEYAN_METAL)\n" + Blob(all[2], "Msl", "msl") + "#endif\n";
         text += spirv.get() + fmt::format("const size_t g_shaderCacheEntryCount = {};\n", count);
         return WriteFile(path, text.data(), text.size());
     }
@@ -262,7 +246,7 @@ namespace
             list.remove_prefix(std::min(list.size(), name.size() + 1));
             const uint32_t stream = name == "dxil"    ? StreamDxil
                                     : name == "spirv" ? StreamSpirv
-                                    : name == "air"   ? StreamAir
+                                    : name == "msl"   ? StreamMsl
                                                       : 0;
             if ((stream & BuiltStreams) == 0)
             {
@@ -286,9 +270,6 @@ namespace
             return 1;
         }
         const std::string common(commonBytes.begin(), commonBytes.end());
-#ifdef __APPLE__
-        AirCompiler::commonHeader = common;
-#endif
 
         std::map<uint64_t, latte::FoundShader> all;
         bool complete = true;
@@ -317,9 +298,11 @@ namespace
 
         const Cache cache(argv[argc - 2]);
         std::vector<Shader*> queue;
+        queue.reserve(shaders.size());
         for (auto& [hash, shader] : shaders)
             queue.push_back(&shader);
-        const char* limit = std::getenv("ARKEYAN_SHADER_THREADS"); // to leave the machine to others
+        // To leave the machine to others.
+        const char* limit = std::getenv("ARKEYAN_SHADER_THREADS"); // NOLINT(concurrency-mt-unsafe): no thread runs yet
         const uint32_t threadCount =
             std::max(limit != nullptr ? uint32_t(std::atoi(limit)) : std::thread::hardware_concurrency(), 1u);
         fmt::println("Recompiling shaders with {} threads", threadCount);
@@ -365,7 +348,7 @@ namespace
             fmt::println("{} of them without DXIL", withoutDxil);
         fmt::println("Creating shader cache...");
         fflush(stdout);
-        if (!WriteCache(output, shaders))
+        if (!WriteCache(output, shaders, commonBytes))
         {
             fmt::println("Cannot write {}", output.string());
             return 1;
@@ -382,7 +365,7 @@ int main(int argc, char** argv)
     {
         printf("Usage: ArkeyanLatteRecomp <archive, .rpx or folder>... <shader_cache.cpp> <shader_common.h> <cache "
                "folder> "
-               "<streams: dxil,spirv,air>\n");
+               "<streams: dxil,spirv,msl>\n");
         return 1;
     }
     try

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Translates every Xenos shader of the game into host shaders (Metal AIR on macOS, SPIR-V and signed DXIL everywhere)
+# Translates every Xenos shader of the game into host shaders (Metal text, SPIR-V and signed DXIL)
 # and writes private/<game>/ppc/shader_cache.cpp, which the runtime links. Like the ppc/ next to it, the output is derived from the player's disc and
 # is never committed.
 #

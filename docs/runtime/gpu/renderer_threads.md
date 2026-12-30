@@ -88,7 +88,7 @@ frame time per game (2026-10-28)" below.
 | Pipelines built during the intro movies (4 threads), `pipelines.bin` per player | runtime, `gpu/draw.cpp` `PrecompilePipelines` | ✅ | ✅ | ✅ |
 | **Loading wait** on the pipeline list (the loading screen covers the builds) | runtime, `kernel/files.cpp` (trigger: `level\*.arc`, else the adapter's `LoadingFile`) | ✅ `levels\*\mission*.str` | ✅ `level\*.arc` | ✅ `archives\common_ents_zone.pak` |
 | D3D12 pipeline library (`pipelines.d3d12`) | runtime, `gpu/d3d12_pipeline_cache.cpp` | ✅ (Windows; off on Xbox UWP) | ✅ same | ✅ same |
-| Shader cache (AIR / SPIR-V / DXIL, zstd) | `private/<id>/ppc/shader_cache.cpp`, [shaders.md](shaders.md) | ✅ 1122 | ✅ 4443 | ✅ |
+| Shader cache (Metal text / SPIR-V / DXIL, zstd) | `private/<id>/ppc/shader_cache.cpp`, [shaders.md](shaders.md) | ✅ 1122 | ✅ 4443 | ✅ |
 | GPU thread, texture threads, chunked submission, one frame in flight, bind on change | runtime, `gpu/worker.cpp`, `gpu/gpu.cpp` (above) | ✅ | ✅ | ✅ |
 | Buffer cache keyed by the range read, its producer lock; 16-bit pair streams converted in it (2026-11-04) | runtime, `gpu/buffer_cache.cpp` | ✅ | ✅ | ✅ |
 | Texture check by a 4 KB sample | runtime, `d3d/render.cpp` `CheckGuestContent` | ✅ | ✅ (measured there) | ✅ |

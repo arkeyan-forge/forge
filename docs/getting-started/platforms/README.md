@@ -78,9 +78,10 @@ turns the watch off. A real PC runs with it on (not yet tried [?]).
 4. **Wine + MoltenVK says little about real drivers**; Wine's own vkd3d (1.14) cannot compile dxc DXIL: use the x86_64
    container with vkd3d-proton (`tools/windows/d3d12_test.sh`), which turns the write watch off (Rosetta kills Wine on its
    faults, [above](#proving-a-game-on-every-backend-how-to)).
-5. **A shader cache built off the Mac has no Metal AIR** and breaks the macOS build: build it on the Mac; it then
-   serves every platform.
-6. **The Metal compiler is a separate download since Xcode 26**: `xcodebuild -downloadComponent MetalToolchain`.
+5. **The first start of a new bundle compiles the shaders** on macOS (`--prepare-shaders` does it ahead,
+   [shaders.md](../../runtime/gpu/shaders.md#metal-compiled-on-the-players-mac)): leave it out of a measure.
+6. **The Metal compiler is a separate download since Xcode 26** (to build the runtime, not to install a game):
+   `xcodebuild -downloadComponent MetalToolchain`.
 7. **The `.app` has its own Metal cache** (cold start for players, warm for symlink runs): measure with an app copy
    with a new bundle id ([macos.md](macos.md)).
 8. **Clang only**: GCC-based mingw cannot build `ppc/` (`__builtin_assume`, `__builtin_rotateleft*`).

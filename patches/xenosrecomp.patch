@@ -1,19 +1,23 @@
 diff --git a/XenosRecomp/CMakeLists.txt b/XenosRecomp/CMakeLists.txt
-index b187f59..826eafb 100644
+index b187f59..c7d9af0 100644
 --- a/XenosRecomp/CMakeLists.txt
 +++ b/XenosRecomp/CMakeLists.txt
-@@ -1,8 +1,7 @@
+@@ -1,12 +1,7 @@
  project(XenosRecomp)
  
 -if (WIN32)
 -    option(XENOS_RECOMP_DXIL "Generate DXIL shader cache" ON)
 -endif()
+-
+-if (APPLE)
+-    option(XENOS_RECOMP_AIR "Generate Metal AIR shader cache" ON)
+-endif()
 +# Skylanders: DXIL on every build machine (D3D12 on Windows and Xbox); the containers are signed by signDxil.
 +option(XENOS_RECOMP_DXIL "Generate DXIL shader cache" ON)
  
- if (APPLE)
-     option(XENOS_RECOMP_AIR "Generate Metal AIR shader cache" ON)
-@@ -46,7 +45,9 @@ endif()
+ set(SMOLV_SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/smol-v/source")
+ 
+@@ -46,10 +41,8 @@ endif()
  
  if (XENOS_RECOMP_DXIL)
      target_compile_definitions(XenosRecomp PRIVATE XENOS_RECOMP_DXIL)
@@ -23,121 +27,10 @@ index b187f59..826eafb 100644
 +    endif()
  endif()
  
- if (XENOS_RECOMP_AIR)
-diff --git a/XenosRecomp/air_compiler.cpp b/XenosRecomp/air_compiler.cpp
-index adea4d9..bbe67f7 100644
---- a/XenosRecomp/air_compiler.cpp
-+++ b/XenosRecomp/air_compiler.cpp
-@@ -2,6 +2,7 @@
- 
- #include <fstream>
- #include <iterator>
-+#include <mutex>
- #include <spawn.h>
- #include <unistd.h>
- 
-@@ -30,6 +31,50 @@ static int executeCommand(const char** argv)
-     return status;
- }
- 
-+// Skylanders: nearly all of a shader's Metal compile is reading shader_common.h (Metal's texture templates), so it is
-+// compiled once into a precompiled header that every shader is given; the shader's own copy of the header, at its start,
-+// is then skipped by its include guard. The code compiled is the same; only the AIR's metadata (the command line, one
-+// more file) differs. Without a header (commonHeader empty) or if Metal fails to make it, each shader reads it itself.
-+static const char* const MetalOptions[] = { "-Wno-unused-variable", "-frecord-sources", "-gline-tables-only", "-fmetal-math-mode=relaxed", "-fpreserve-invariance", "-D__air__",
-+#ifdef UNLEASHED_RECOMP
-+    "-DUNLEASHED_RECOMP",
-+#endif
-+};
-+
-+std::string AirCompiler::signature()
-+{
-+    std::string text;
-+    for (const char* option : MetalOptions)
-+        text.append(option).push_back('\n');
-+    return text;
-+}
-+
-+static const std::string& commonHeaderPch()
-+{
-+    static std::once_flag once;
-+    static std::string headerPath, pchPath;
-+    std::call_once(once, []
-+    {
-+        char headerTemplate[PATH_MAX] = "/tmp/xenos_metal_XXXXXX.h";
-+        const int fd = AirCompiler::commonHeader.empty() ? -1 : mkstemps(headerTemplate, 2);
-+        if (fd == -1)
-+            return;
-+        const ssize_t written = write(fd, AirCompiler::commonHeader.data(), AirCompiler::commonHeader.size());
-+        close(fd);
-+        headerPath = headerTemplate;
-+        std::string pch = headerPath + ".pch";
-+        std::vector<const char*> command = { "/usr/bin/xcrun", "-sdk", "macosx", "metal", "-x", "metal-header", "-o", pch.c_str(), headerPath.c_str() };
-+        command.insert(command.end(), std::begin(MetalOptions), std::end(MetalOptions));
-+        command.push_back(nullptr);
-+        if (written == ssize_t(AirCompiler::commonHeader.size()) && executeCommand(command.data()) == 0)
-+            pchPath = pch;
-+        else
-+            unlink(pch.c_str());
-+    });
-+    static const TemporaryPath removeHeader(headerPath), removePch(pchPath);
-+    return pchPath;
-+}
-+
- std::vector<uint8_t> AirCompiler::compile(const std::string& shaderSource)
- {
-     // Save source to a location on disk for the compiler to read.
-@@ -53,26 +98,20 @@ std::vector<uint8_t> AirCompiler::compile(const std::string& shaderSource)
-         std::exit(1);
-     }
- 
--    const char* compileCommand[] = {
--        "/usr/bin/xcrun", "-sdk", "macosx", "metal", "-o", irPath.path.c_str(), "-c", sourcePath.path.c_str(), "-Wno-unused-variable", "-frecord-sources", "-gline-tables-only", "-fmetal-math-mode=relaxed", "-D__air__",
--#ifdef UNLEASHED_RECOMP
--        "-DUNLEASHED_RECOMP",
--#endif
--        nullptr
--    };
--    if (const int compileStatus = executeCommand(compileCommand); compileStatus != 0)
-+    std::vector<const char*> compileCommand = { "/usr/bin/xcrun", "-sdk", "macosx", "metal", "-o", irPath.path.c_str(), "-c", sourcePath.path.c_str() };
-+    compileCommand.insert(compileCommand.end(), std::begin(MetalOptions), std::end(MetalOptions));
-+    if (const std::string& pch = commonHeaderPch(); !pch.empty())
-+        compileCommand.insert(compileCommand.end(), { "-include-pch", pch.c_str() });
-+    compileCommand.push_back(nullptr);
-+    if (const int compileStatus = executeCommand(compileCommand.data()); compileStatus != 0)
-     {
--        fmt::println("Metal compiler exited with status: {}", compileStatus);
--        fmt::println("Generated source:\n{}", shaderSource);
--        std::exit(1);
-+        throw std::runtime_error(fmt::format("Metal compiler exited with status {}", compileStatus));
-     }
- 
-     const char* linkCommand[] = { "/usr/bin/xcrun", "-sdk", "macosx", "metallib", "-o", metalLibPath.path.c_str(), irPath.path.c_str(), nullptr };
-     if (const int linkStatus = executeCommand(linkCommand); linkStatus != 0)
-     {
--        fmt::println("Metal linker exited with status: {}", linkStatus);
--        fmt::println("Generated source:\n{}", shaderSource);
--        std::exit(1);
-+        throw std::runtime_error(fmt::format("Metal linker exited with status {}", linkStatus));
-     }
- 
-     std::ifstream libStream(metalLibPath.path, std::ios::binary);
-diff --git a/XenosRecomp/air_compiler.h b/XenosRecomp/air_compiler.h
-index 66a0326..fe57095 100644
---- a/XenosRecomp/air_compiler.h
-+++ b/XenosRecomp/air_compiler.h
-@@ -7,4 +7,10 @@ class AirCompiler
- {
- public:
-     [[nodiscard]] static std::vector<uint8_t> compile(const std::string& shaderSource);
-+
-+    // Skylanders: Metal's options (the shader cache's key).
-+    static std::string signature();
-+
-+    // Skylanders: shader_common.h, which every translated shader starts with (see compile).
-+    static inline std::string commonHeader;
- };
-\ No newline at end of file
+-if (XENOS_RECOMP_AIR)
+-    target_compile_definitions(XenosRecomp PRIVATE XENOS_RECOMP_AIR)
+-    target_sources(XenosRecomp PRIVATE air_compiler.cpp air_compiler.h)
+-endif()
 diff --git a/XenosRecomp/dxc_compiler.cpp b/XenosRecomp/dxc_compiler.cpp
 index 7c4b433..3f52e14 100644
 --- a/XenosRecomp/dxc_compiler.cpp
@@ -342,10 +235,10 @@ index d49bd32..ecf6d26 100644
 +// the validator library (dxil.dll, libdxil.so), which macOS lacks.
 +void signDxil(uint8_t* container, size_t size);
 diff --git a/XenosRecomp/main.cpp b/XenosRecomp/main.cpp
-index a8b87a6..cb933e1 100644
+index a8b87a6..a22af9d 100644
 --- a/XenosRecomp/main.cpp
 +++ b/XenosRecomp/main.cpp
-@@ -1,10 +1,12 @@
+@@ -1,14 +1,12 @@
  #include <deque>
 +#include <future>
  #include <mutex>
@@ -354,34 +247,35 @@ index a8b87a6..cb933e1 100644
  #include "shader.h"
  #include "shader_recompiler.h"
  #include "dxc_compiler.h"
+-
+-#ifdef XENOS_RECOMP_AIR
+-#include "air_compiler.h"
+-#endif
 +#include "shader_cache_key.h"
  
- #ifdef XENOS_RECOMP_AIR
- #include "air_compiler.h"
-@@ -32,43 +34,256 @@ static void writeAllBytes(const char* filePath, const void* data, size_t dataSiz
+ static std::unique_ptr<uint8_t[]> readAllBytes(const char* filePath, size_t& fileSize)
+ {
+@@ -32,43 +30,252 @@ static void writeAllBytes(const char* filePath, const void* data, size_t dataSiz
  struct RecompiledShader
  {
      uint8_t* data = nullptr;
 -    IDxcBlob* dxil = nullptr;
 +    std::vector<uint8_t> dxil; // see appendDxil
      std::vector<uint8_t> spirv;
-     std::vector<uint8_t> air;
+-    std::vector<uint8_t> air;
++    std::vector<uint8_t> msl; // Skylanders: the Metal text after shader_common.h
      uint32_t specConstantsMask = 0;
 +    std::string error; // set when the shader could not be translated; it is then left out of the cache
 +    std::string dxilError; // set when only the DXIL failed: the entry then has no DXIL (not drawn on D3D12)
- };
- 
--void recompileShader(RecompiledShader& shader, const std::string_view include, std::atomic<uint32_t>& progress, uint32_t numShaders)
-+// Skylanders: the streams compiled. A game reads one or two (macOS the AIR, Linux the SPIR-V, Windows the DXIL and the
-+// SPIR-V): Arkeyan-Builder names them in the 5th argument ("air", "spirv", "dxil,spirv"), the others are written empty. Without
-+// it, every stream this build has (the developer tools: one cache for every build).
-+enum : uint32_t { StreamDxil = 1, StreamSpirv = 2, StreamAir = 4 };
-+static constexpr uint32_t BuiltStreams = StreamSpirv
++};
++
++// Skylanders: the streams written. A game reads one or two (macOS the Metal text, which the system compiles there, Linux
++// the SPIR-V, Windows the DXIL and the SPIR-V): Arkeyan-Builder names them in the 5th argument ("msl", "spirv",
++// "dxil,spirv"), the others are written empty. Without it, every stream (the developer tools: one cache for every build).
++enum : uint32_t { StreamDxil = 1, StreamSpirv = 2, StreamMsl = 4 };
++static constexpr uint32_t BuiltStreams = StreamSpirv | StreamMsl
 +#ifdef XENOS_RECOMP_DXIL
 +    | StreamDxil
-+#endif
-+#ifdef XENOS_RECOMP_AIR
-+    | StreamAir
 +#endif
 +    ;
 +static uint32_t g_streams = BuiltStreams;
@@ -394,19 +288,16 @@ index a8b87a6..cb933e1 100644
 +// What an entry's compiled outputs depend on besides the translated text: this format, the streams this build can make
 +// and the compilers' arguments. Bump CacheFormat when the outputs change in a way none of these show (signDxil, the
 +// entry layout). The key's low 12 bits are 0x100 | the entry's streams; the rest is this hash.
-+static constexpr uint32_t CacheFormat = 4;
++static constexpr uint32_t CacheFormat = 5;
 +static uint64_t configurationKey()
 +{
 +    std::string text = fmt::format("XenosRecomp shader cache {}\nstreams {}\n", CacheFormat, uint32_t(BuiltStreams));
 +    text += DxcCompiler::signature();
-+#ifdef XENOS_RECOMP_AIR
-+    text += AirCompiler::signature();
-+#endif
 +    return XXH3_64bits(text.data(), text.size()) & ~0xFFFull;
 +}
 +
 +struct ShaderCache
- {
++{
 +    std::filesystem::path dir;
 +    uint64_t configuration = 0; // configurationKey()
 +    uint64_t key = 0;           // what this run writes: configuration | 0x100 | the streams it compiles
@@ -449,7 +340,7 @@ index a8b87a6..cb933e1 100644
 +        auto bytesOf = [&](uint64_t size) { auto begin = bytes.begin() + at; at += size; return std::vector<uint8_t>(begin, begin + size); };
 +        shader.dxil = bytesOf(sizes[0]);
 +        shader.spirv = bytesOf(sizes[1]);
-+        shader.air = bytesOf(sizes[2]);
++        shader.msl = bytesOf(sizes[2]);
 +        auto errorOf = [&](uint64_t size) { auto begin = bytes.begin() + at; at += size; return std::string(begin, begin + size); };
 +        shader.error = errorOf(sizes[3]);
 +        shader.dxilError = errorOf(sizes[4]);
@@ -457,8 +348,8 @@ index a8b87a6..cb933e1 100644
 +            shader.dxil.clear(), shader.dxilError.clear();
 +        if ((g_streams & StreamSpirv) == 0)
 +            shader.spirv.clear();
-+        if ((g_streams & StreamAir) == 0)
-+            shader.air.clear();
++        if ((g_streams & StreamMsl) == 0)
++            shader.msl.clear();
 +        return true;
 +    }
 +
@@ -467,14 +358,14 @@ index a8b87a6..cb933e1 100644
 +        std::vector<uint8_t> bytes;
 +        auto put = [&](const void* data, size_t size) { auto begin = reinterpret_cast<const uint8_t*>(data); bytes.insert(bytes.end(), begin, begin + size); };
 +        uint32_t magic = MAGIC;
-+        uint64_t sizes[5] = { shader.dxil.size(), shader.spirv.size(), shader.air.size(), shader.error.size(), shader.dxilError.size() };
++        uint64_t sizes[5] = { shader.dxil.size(), shader.spirv.size(), shader.msl.size(), shader.error.size(), shader.dxilError.size() };
 +        put(&magic, 4);
 +        put(&key, 8);
 +        put(&shader.specConstantsMask, 4);
 +        put(sizes, sizeof(sizes));
 +        put(shader.dxil.data(), shader.dxil.size());
 +        put(shader.spirv.data(), shader.spirv.size());
-+        put(shader.air.data(), shader.air.size());
++        put(shader.msl.data(), shader.msl.size());
 +        put(shader.error.data(), shader.error.size());
 +        put(shader.dxilError.data(), shader.dxilError.size());
 +
@@ -484,12 +375,13 @@ index a8b87a6..cb933e1 100644
 +        std::error_code error;
 +        std::filesystem::rename(temporary, pathOf(hash), error);
 +    }
-+};
-+
+ };
+ 
+-void recompileShader(RecompiledShader& shader, const std::string_view include, std::atomic<uint32_t>& progress, uint32_t numShaders)
 +static ShaderCache* g_shaderCache = nullptr;
 +
 +void recompileShader(RecompiledShader& shader, const std::string_view include)
-+{
+ {
 +    XXH64_hash_t contentHash = 0; // Skylanders: of the translated text, 0 until it exists
 +    try
 +    {
@@ -515,6 +407,7 @@ index a8b87a6..cb933e1 100644
 -    shader.dxil = dxcCompiler.compile(recompiler.out, recompiler.isPixelShader, recompiler.specConstantsMask != 0, false);
 -    assert(shader.dxil != nullptr);
 -    assert(*(reinterpret_cast<uint32_t *>(shader.dxil->GetBufferPointer()) + 1) != 0 && "DXIL was not signed properly!");
+-#endif
 +    // Skylanders: D3D12 has no specialization constants, so the shader is compiled once per combination of the ones it
 +    // uses (at most 2 here). Its DXIL entry is: flags (bit 0: the vertex shader outputs a point size), the variant
 +    // count, each variant's size, then the signed containers, in increasing order of their g_SpecConstants() value.
@@ -527,7 +420,9 @@ index a8b87a6..cb933e1 100644
 +        if ((value & ~recompiler.specConstantsMask) == 0)
 +            variants.push_back(value);
 +    }
-+
+ 
+-#ifdef XENOS_RECOMP_AIR
+-    shader.air = AirCompiler::compile(recompiler.out);
 +    auto appendWord = [&](uint32_t value) { shader.dxil.insert(shader.dxil.end(), reinterpret_cast<uint8_t*>(&value), reinterpret_cast<uint8_t*>(&value) + 4); };
 +    appendWord(!recompiler.isPixelShader && recompiler.exportsPointSize ? 1 : 0);
 +    appendWord(uint32_t(variants.size()));
@@ -558,14 +453,15 @@ index a8b87a6..cb933e1 100644
 +    }
  #endif
  
- #ifdef XENOS_RECOMP_AIR
--    shader.air = AirCompiler::compile(recompiler.out);
-+    if (g_streams & StreamAir)
-+        shader.air = AirCompiler::compile(recompiler.out);
- #endif
- 
 -    IDxcBlob* spirv = dxcCompiler.compile(recompiler.out, recompiler.isPixelShader, false, true);
 -    assert(spirv != nullptr);
++    if (g_streams & StreamMsl)
++    {
++        if (recompiler.out.rfind(include, 0) != 0)
++            throw std::runtime_error("the translated text does not start with shader_common.h");
++        shader.msl.assign(recompiler.out.begin() + include.size(), recompiler.out.end());
++    }
++
 +    if (g_streams & StreamSpirv)
 +    {
 +    // Skylanders: the entry holds both forms of shader_common.h's constant loads: the variant count, each variant's
@@ -574,21 +470,20 @@ index a8b87a6..cb933e1 100644
 +    for (bool addresses : { false, true })
 +    {
 +        IDxcBlob* spirv = dxcCompiler.compile(recompiler.out, recompiler.isPixelShader, false, true, 0, addresses);
-+        // Skylanders: skipped like a shader Metal rejects (on macOS AIR fails first; elsewhere this was a crash).
++        // Skylanders: skipped (this was a crash).
 +        if (spirv == nullptr)
 +        {
 +            if (addresses)
 +                break;
 +            throw std::runtime_error("SPIR-V compilation failed");
 +        }
- 
--    bool result = smolv::Encode(spirv->GetBufferPointer(), spirv->GetBufferSize(), shader.spirv, smolv::kEncodeFlagStripDebugInfo);
--    assert(result);
++
 +        std::vector<uint8_t>& smolv = variants.emplace_back();
 +        bool result = smolv::Encode(spirv->GetBufferPointer(), spirv->GetBufferSize(), smolv, smolv::kEncodeFlagStripDebugInfo);
 +        assert(result);
  
--    spirv->Release();
+-    bool result = smolv::Encode(spirv->GetBufferPointer(), spirv->GetBufferSize(), shader.spirv, smolv::kEncodeFlagStripDebugInfo);
+-    assert(result);
 +        spirv->Release();
 +    }
 +    auto appendWord = [&](uint32_t value) { shader.spirv.insert(shader.spirv.end(), reinterpret_cast<uint8_t*>(&value), reinterpret_cast<uint8_t*>(&value) + 4); };
@@ -607,16 +502,17 @@ index a8b87a6..cb933e1 100644
 +        g_shaderCache->store(contentHash, shader);
 +}
  
--    size_t currentProgress = ++progress;
--    if ((currentProgress % 10) == 0 || (currentProgress == numShaders - 1))
--        fmt::println("Recompiling shaders... {}%", currentProgress / float(numShaders) * 100.0f);
+-    spirv->Release();
 +static std::string label_lower(const char* name)
 +{
 +    std::string text(name);
 +    text[0] = char(tolower(text[0]));
 +    return text;
 +}
-+
+ 
+-    size_t currentProgress = ++progress;
+-    if ((currentProgress % 10) == 0 || (currentProgress == numShaders - 1))
+-        fmt::println("Recompiling shaders... {}%", currentProgress / float(numShaders) * 100.0f);
 +// Arkeyan-Builder reads these lines while the program runs (the launcher's progress bar): flushed, as stdout is a file.
 +static void reportProgress(size_t done, size_t total)
 +{
@@ -629,7 +525,7 @@ index a8b87a6..cb933e1 100644
  }
  
  int main(int argc, char** argv)
-@@ -109,6 +324,39 @@ int main(int argc, char** argv)
+@@ -109,6 +316,36 @@ int main(int argc, char** argv)
      auto includeData = readAllBytes(includeInput, includeSize);
      std::string_view include(reinterpret_cast<const char*>(includeData.get()), includeSize);
  
@@ -651,7 +547,7 @@ index a8b87a6..cb933e1 100644
 +        {
 +            std::string_view name = list.substr(0, list.find(','));
 +            list.remove_prefix(std::min(list.size(), name.size() + 1));
-+            uint32_t stream = name == "dxil" ? StreamDxil : name == "spirv" ? StreamSpirv : name == "air" ? StreamAir : 0;
++            uint32_t stream = name == "dxil" ? StreamDxil : name == "spirv" ? StreamSpirv : name == "msl" ? StreamMsl : 0;
 +            if ((stream & BuiltStreams) == 0)
 +            {
 +                fmt::println("Unknown or unsupported stream: {}", name);
@@ -662,14 +558,11 @@ index a8b87a6..cb933e1 100644
 +    }
 +    cache.key = cache.configuration | 0x100 | g_streams;
 +#endif
-+#ifdef XENOS_RECOMP_AIR
-+    AirCompiler::commonHeader = include;
-+#endif
 +
      if (std::filesystem::is_directory(input))
      {
          std::vector<std::unique_ptr<uint8_t[]>> files;
-@@ -185,7 +433,9 @@ int main(int argc, char** argv)
+@@ -185,7 +422,9 @@ int main(int argc, char** argv)
                          shaderHash = shaderQueue.front();
                          shaderQueue.pop_front();
                      }
@@ -680,7 +573,7 @@ index a8b87a6..cb933e1 100644
                  }
              });
          }
-@@ -194,6 +444,30 @@ int main(int argc, char** argv)
+@@ -194,6 +433,30 @@ int main(int argc, char** argv)
              thread.join();
          }
  
@@ -711,7 +604,15 @@ index a8b87a6..cb933e1 100644
          fmt::println("Creating shader cache...");
  
          StringBuffer f;
-@@ -206,6 +480,9 @@ int main(int argc, char** argv)
+@@ -202,10 +465,16 @@ int main(int argc, char** argv)
+ 
+         std::vector<uint8_t> dxil;
+         std::vector<uint8_t> spirv;
+-        std::vector<uint8_t> air;
++        // Skylanders: shader_common.h once, before the first entry's text (runtime/gpu/shader_cache.h).
++        std::vector<uint8_t> msl;
++        if (g_streams & StreamMsl)
++            msl.assign(include.begin(), include.end());
  
          for (auto& [hash, shader] : shaders)
          {
@@ -721,13 +622,14 @@ index a8b87a6..cb933e1 100644
              const std::string& fullFilename = shaderFilenames[hash];
              std::string filename = fullFilename;
              size_t shaderPos = filename.find("shader");
-@@ -215,14 +492,10 @@ int main(int argc, char** argv)
+@@ -215,73 +484,68 @@ int main(int argc, char** argv)
                  std::replace(filename.begin(), filename.end(), '\\', '/');
              }
              f.println("\t{{ 0x{:X}, {}, {}, {}, {}, {}, {}, {}, \"{}\" }},",
 -                hash, dxil.size(), (shader.dxil != nullptr) ? shader.dxil->GetBufferSize() : 0,
+-                spirv.size(), shader.spirv.size(), air.size(), shader.air.size(), shader.specConstantsMask, filename);
 +                hash, dxil.size(), shader.dxil.size(),
-                 spirv.size(), shader.spirv.size(), air.size(), shader.air.size(), shader.specConstantsMask, filename);
++                spirv.size(), shader.spirv.size(), msl.size(), shader.msl.size(), shader.specConstantsMask, filename);
  
 -            if (shader.dxil != nullptr)
 -            {
@@ -736,9 +638,13 @@ index a8b87a6..cb933e1 100644
 -            }
 +            dxil.insert(dxil.end(), shader.dxil.begin(), shader.dxil.end());
  
- #ifdef XENOS_RECOMP_AIR
-             air.insert(air.end(), shader.air.begin(), shader.air.end());
-@@ -233,55 +506,57 @@ int main(int argc, char** argv)
+-#ifdef XENOS_RECOMP_AIR
+-            air.insert(air.end(), shader.air.begin(), shader.air.end());
+-#endif
++            msl.insert(msl.end(), shader.msl.begin(), shader.msl.end());
+ 
+             spirv.insert(spirv.end(), shader.spirv.begin(), shader.spirv.end());
+         }
  
          f.println("}};");
  
@@ -747,8 +653,8 @@ index a8b87a6..cb933e1 100644
 -        int level = ZSTD_maxCLevel();
 +        // Skylanders: the three caches are compressed (one core each) and written as C arrays side by side; the text is
 +        // the same as when this ran one after the other. zstd level 12 with a 128 MB long-distance window finds the
-+        // repeats across shaders that level 22 found, 15 to 20 times faster, for about a fifth more bytes (Giants' AIR:
-+        // 4 s instead of 59 s, 49 MB instead of 42 MB); the game decompresses either the same way.
++        // repeats across shaders that level 22 found, 15 to 20 times faster, for about a fifth more bytes; the
++        // game decompresses either the same way.
 +        auto block = [](const std::vector<uint8_t>& data, const char* name, const char* label)
 +        {
 +            fmt::println("Compressing {} cache...", label);
@@ -791,8 +697,10 @@ index a8b87a6..cb933e1 100644
 -        f.println("const size_t g_dxilCacheDecompressedSize = {};", dxil.size());
 +        auto dxilText = std::async(std::launch::async, block, std::cref(dxil), "Dxil", "DXIL");
  #endif
--
- #ifdef XENOS_RECOMP_AIR
++        auto mslText = std::async(std::launch::async, block, std::cref(msl), "Msl", "MSL");
++        auto spirvText = std::async(std::launch::async, block, std::cref(spirv), "Spirv", "SPIRV");
+ 
+-#ifdef XENOS_RECOMP_AIR
 -        fmt::println("Compressing AIR cache...");
 -
 -        std::vector<uint8_t> airCompressed(ZSTD_compressBound(air.size()));
@@ -806,10 +714,13 @@ index a8b87a6..cb933e1 100644
 -        f.println("}};");
 -        f.println("const size_t g_airCacheCompressedSize = {};", airCompressed.size());
 -        f.println("const size_t g_airCacheDecompressedSize = {};", air.size());
-+        auto airText = std::async(std::launch::async, block, std::cref(air), "Air", "AIR");
++#ifdef XENOS_RECOMP_DXIL
++        // Skylanders: only Windows builds use the DXIL (D3D12); the others would carry it for nothing.
++        f.println("#if defined(_WIN32)");
++        f.out += dxilText.get();
++        f.println("#endif");
  #endif
-+        auto spirvText = std::async(std::launch::async, block, std::cref(spirv), "Spirv", "SPIRV");
- 
+-
 -        fmt::println("Compressing SPIRV cache...");
 -
 -        std::vector<uint8_t> spirvCompressed(ZSTD_compressBound(spirv.size()));
@@ -825,15 +736,10 @@ index a8b87a6..cb933e1 100644
 -        f.println("const size_t g_spirvCacheCompressedSize = {};", spirvCompressed.size());
 -        f.println("const size_t g_spirvCacheDecompressedSize = {};", spirv.size());
 -        f.println("const size_t g_shaderCacheEntryCount = {};", shaders.size());
-+#ifdef XENOS_RECOMP_DXIL
-+        // Skylanders: only Windows builds use the DXIL (D3D12); the others would carry it for nothing.
-+        f.println("#if defined(_WIN32)");
-+        f.out += dxilText.get();
++        // Only a Metal build reads the text.
++        f.println("#if defined(ARKEYAN_METAL)");
++        f.out += mslText.get();
 +        f.println("#endif");
-+#endif
-+#ifdef XENOS_RECOMP_AIR
-+        f.out += airText.get();
-+#endif
 +        f.out += spirvText.get();
 +        f.println("const size_t g_shaderCacheEntryCount = {};", shaders.size() - failedCount);
  
@@ -877,7 +783,7 @@ index 0000000..65d5a44
 +    return (fileKey & ~0xFFFull) == configuration && (fileKey & 0xF00) == 0x100 && (fileKey & streams) == streams;
 +}
 diff --git a/XenosRecomp/shader_common.h b/XenosRecomp/shader_common.h
-index 9191a28..3f018fd 100644
+index 9191a28..ef53436 100644
 --- a/XenosRecomp/shader_common.h
 +++ b/XenosRecomp/shader_common.h
 @@ -3,6 +3,10 @@

@@ -10,7 +10,7 @@ Every patch hunk is explained in [toolchain/xenosrecomp.md](../../tools/toolchai
 
 ```
 disc: shaders.lsa, effects.lsa (Lux) + 81 containers embedded in default.xex + run-time shaders (Bink), dumped with ARKEYAN_DUMP_SHADERS
-  --tools/shaders/build_cache.sh--> XenosRecomp --> private/<id>/ppc/shader_cache.cpp  (HLSL -> Metal AIR + SPIR-V(smol-v) + signed DXIL, zstd)
+  --tools/shaders/build_cache.sh--> XenosRecomp --> private/<id>/ppc/shader_cache.cpp  (HLSL -> Metal text + SPIR-V(smol-v) + signed DXIL, zstd)
 run time: CreateVertex/PixelShader hook hashes the container (XXH3-64) --> d3d::GuestShader
           draw: FindXenosShader(hash) --> host pipeline (plume), pipelines.bin / baseline
 ```
@@ -107,13 +107,32 @@ each game's shader page.
 
 ## The cache (`private/<id>/ppc/shader_cache.cpp`, generated, never committed)
 
-`ShaderCacheEntry { u64 hash; u32 dxilOffset, dxilSize, spirvOffset, spirvSize, airOffset, airSize, specConstantsMask; const char* filename }`, sorted by hash, plus zstd blobs
-`g_compressedDxilCache` (**Windows only**, `#if defined(_WIN32)`), `g_compressedAirCache` (Apple) or `g_compressedSpirvCache` (others), and `g_shaderCacheEntryCount`.
+`ShaderCacheEntry { u64 hash; u32 dxilOffset, dxilSize, spirvOffset, spirvSize, mslOffset, mslSize, specConstantsMask; const char* filename }`, sorted by hash, plus zstd blobs
+`g_compressedDxilCache` (**Windows only**, `#if defined(_WIN32)`), `g_compressedMslCache` (Apple) or `g_compressedSpirvCache` (others), and `g_shaderCacheEntryCount`.
 `tools/shaders/build_cache.sh <iso> [<dump dir>]` extracts the archives with `xdvdfs.py`, copies `private/image.bin` as `default.xex.image` (so XenosRecomp finds the 81 embedded), adds `runtime/` dumps,
-runs XenosRecomp (asserts on: they reject bad shaders): ~1.5 min on an M1 Pro. **Build it on the Mac**: it then holds AIR + SPIR-V + DXIL and serves every platform (a cache built on Linux has no AIR and breaks macOS).
+runs XenosRecomp (asserts on: they reject bad shaders): ~1.5 min on an M1 Pro. The streams asked for are the same on every system.
 **Rebuild the cache after any XenosRecomp change** (after the `g_ResolutionScale` change an old cache broke the light passes at x2; after the invariance flag, depth-EQUAL passes).
 DXIL entry layout: `flags (bit 0: the vertex shader outputs a point size)`, `variant count`, each variant's size, the signed containers in increasing order of `g_SpecConstants()`.
 SPIR-V is stored as **smol-v** (`smolv::Encode`): decode before `createShader` (lavapipe crashed on the raw blob until `gpu/draw.cpp` decoded it).
+
+## Metal: compiled on the player's Mac
+
+The cache holds Metal **source text**, not compiled libraries (#844): Apple's shader compiler comes only with Xcode, but
+macOS compiles text itself (`MTLDevice newLibrary(source)`), so a player's install needs no Xcode. Code:
+`gpu/metal_shaders.cpp`, `gpu/shader_group.h`.
+
+- **Groups of 40.** One library per shader compiles the shared header each time. Each blob's text is the header (the same
+  for all, `mslOffset` of the first entry) then the shader; `shadergroup::Join` puts the header once, then each shader in
+  its own namespace with its macros undefined after it. SSA: 1122 shaders in 29 libraries, 5 to 8 s on an M1 Pro.
+- **A refused shader** would refuse its group: the group is halved until the shader is alone, logged and left out; its
+  draws are skipped, as with a shader the cache lacks.
+- **macOS keeps the result**, per bundle identifier **and path of the app**: the next starts take 17 ms, but the same app
+  moved or copied elsewhere compiles everything again (measured, 2026-12-30). Only the game's own program can fill that
+  cache, so Arkeyan-Builder's `prepare` step runs it, once the game is in its final folder, as `<game> --prepare-shaders`:
+  no window, `Progress <done> <total>` lines on stdout, exit 0.
+- **A macOS update empties it.** The launcher prepares its games again when it opens; a game started before that shows a
+  waiting message in its window (`host/shader_wait.cpp`, after 700 ms) until its shaders are ready.
+- Off Metal the option exits 0 at once and nothing waits.
 
 ## XenosRecomp semantics we depend on (what the patch adds, in behaviour terms)
 
@@ -134,7 +153,7 @@ SPIR-V is stored as **smol-v** (`smolv::Encode`): decode before `createShader` (
   (`[render] no translated vertex shader CF51652CDDD369A7`). Only with a real constant table (Alchemy's synthetic one lists 16 samplers in every shader; no Giants vertex shader fetches a texture: checked on all 264).
   The runtime: `GuestShader::samplers` (the table's samplers 0-3, read in `d3d/shaders.cpp`), fetch constants 16-19 (registers `0x4800 + 16 * 6`) in `d3d/render.cpp` only for those, `DrawDesc::vertexTextures`.
 - **Texcoords** `swapFloats(g_SwappedTexcoords, ...)` swaps the halves of 16-bit pairs back.
-- `[[position]] [[invariant]]` on Metal needs the `-fpreserve-invariance` compile flag, **else depth-EQUAL passes lose the terrain** (D16).
+- `[[position]] [[invariant]]` on Metal needs `preserveInvariance` in the compile options (`gpu/metal_shaders.cpp`), **else depth-EQUAL passes lose the terrain** (D16).
   HLSL's `precise float4 oPos : SV_Position`: dxc's SPIR-V decorates **every operation that feeds the position `NoContraction`** (no FMA fusion, so the same
   arithmetic in every pipeline) but does **not** decorate `Position` `Invariant` [V] (`spirv-dis`, 2026-11-03). Not the cause of SSA's Vulkan squares (that was the two inputs
   below); if a depth-EQUAL pass ever flickers on one Vulkan driver only, `Invariant` (`vk::ext_decorate`) is the next thing to add.

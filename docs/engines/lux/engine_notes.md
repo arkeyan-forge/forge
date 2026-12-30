@@ -1218,7 +1218,7 @@ dxc from renderbag dxc-bin v1.8.2407. `patches/xenosrecomp.patch` (319 lines) [V
   4+ 12+, COLOR 8/11, BLENDINDICES 9, BLENDWEIGHT 10, PSIZE 16). [V]
 - Cache: `tools/shaders/build_cache.sh <iso> [<dump dir>]` extracts the archives (`xdvdfs.py`, `lsa.py`), adds the 81
   embedded containers from `private/image.bin` and the `ARKEYAN_DUMP_SHADERS` dump, runs XenosRecomp (asserts kept on)
-  and writes `ppc/shader_cache.cpp` (Metal AIR + SPIR-V; DXIL on Windows), ~1.5 min on an M1 Pro, never committed.
+  and writes `ppc/shader_cache.cpp` (Metal text + SPIR-V; DXIL on Windows), ~1.5 min on an M1 Pro, never committed.
 
 ### 5.5 plume (RHI) patches and limits
 

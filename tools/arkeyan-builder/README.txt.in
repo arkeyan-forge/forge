@@ -27,7 +27,8 @@ Windows 10 (1903 or later) or 11, x64:
   portal Test shows the way back (Device Manager, Uninstall device with "Attempt to remove the driver for this device",
   then if it comes back: pnputil /enum-drivers and pnputil /delete-driver oemNN.inf /uninstall /force, as administrator).
 
-macOS (Apple silicon): Xcode with its Metal toolchain (xcodebuild -downloadComponent MetalToolchain on Xcode 26+).
+macOS (Apple silicon): nothing to install, no Xcode. Arkeyan-Builder downloads the zig 0.17.0 compiler (54 MB, from
+ziglang.org, checked against its SHA-256; about 420 MB once extracted) the first time.
 The launcher and Arkeyan-Builder are not notarized: on macOS 15 or later, the first time, try to open it, then
 System Settings > Privacy & Security > Open Anyway.
 

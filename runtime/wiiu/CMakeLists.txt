@@ -52,6 +52,7 @@ if(ARKEYAN_WIIU_PPC_DIR)
     add_executable(ArkeyanWiiuRuntime main.cpp loader/glue.cpp ${ARKEYAN_WIIU_GAME_SOURCES}
         ${CMAKE_SOURCE_DIR}/runtime/memory.cpp ${CMAKE_SOURCE_DIR}/runtime/write_watch.cpp
         ${CMAKE_SOURCE_DIR}/runtime/host/display.cpp ${CMAKE_SOURCE_DIR}/runtime/host/log.cpp
+        ${CMAKE_SOURCE_DIR}/runtime/host/shader_wait.cpp
         ${CMAKE_SOURCE_DIR}/runtime/host/console_level.cpp
         ${CMAKE_SOURCE_DIR}/runtime/host/collection/achievements.cpp ${CMAKE_SOURCE_DIR}/runtime/host/collection/chests.cpp
         ${CMAKE_SOURCE_DIR}/runtime/kernel/guest_format.cpp ${CMAKE_SOURCE_DIR}/runtime/platform/jmpbuf.cpp)

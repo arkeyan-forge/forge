@@ -235,7 +235,7 @@ minigames, jump height, selfie camera: use it as the test list).
 - Never reuse an address. A hook the game lacks is compiled out; new XDK builds change D3D signatures (Giants: 21076).
 - Stale state: per-shader state from the shader header, inherited state after command buffers, never from a shadow
   (pitfalls 2). Ask for a real-360 screenshot before debugging colours (violet sky was correct).
-- Rebuild every prebuilt when `ppc/` changes; rebuild the shader cache after any XenosRecomp change, on the Mac for AIR.
+- Rebuild every prebuilt when `ppc/` changes; rebuild the shader cache after any XenosRecomp change.
 - A test that boots is not a game that plays: tours start levels alone (no base mesh for challenges, no mode for arenas).
 - The vblank must stay 60 Hz (scene and shader time count vblanks).
 - A change that costs frame time goes unseen for a day: record a frame-time number in every merge.

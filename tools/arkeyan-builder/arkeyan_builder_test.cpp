@@ -236,16 +236,16 @@ static void TestShaderCacheLiterals()
         list += std::to_string(byte) + ",";
     std::string text =
         "#include \"shader_cache.h\"\nShaderCacheEntry g_shaderCacheEntries[] = {\n\t{ 0x1, 0 },\n};\n"
-        "const uint8_t g_compressedAirCache[] = {" +
-        list + "};\nconst size_t g_airCacheCompressedSize = 9006;\nconst uint8_t g_compressedSpirvCache[] = {};\n";
+        "const uint8_t g_compressedMslCache[] = {" +
+        list + "};\nconst size_t g_mslCacheCompressedSize = 9006;\nconst uint8_t g_compressedSpirvCache[] = {};\n";
     std::string out = ShaderCacheLiterals(text);
-    size_t air = out.find("g_compressedAirCache[] = ");
+    size_t msl = out.find("g_compressedMslCache[] = ");
     size_t spirv = out.find("g_compressedSpirvCache[] = ");
-    CHECK(air != std::string::npos && spirv != std::string::npos);
-    CHECK(DecodeLiterals(out, air) == expected);
+    CHECK(msl != std::string::npos && spirv != std::string::npos);
+    CHECK(DecodeLiterals(out, msl) == expected);
     CHECK(DecodeLiterals(out, spirv).empty());
     CHECK(out.find("g_shaderCacheEntries[] = {\n\t{ 0x1, 0 },\n};") != std::string::npos);
-    CHECK(out.find("const size_t g_airCacheCompressedSize = 9006;") != std::string::npos);
+    CHECK(out.find("const size_t g_mslCacheCompressedSize = 9006;") != std::string::npos);
     CHECK(out.find("= {") == out.rfind("= {")); // the entries' list only
     // Lines stay short; a file that is not a list of numbers is kept as it is.
     size_t longest = 0;

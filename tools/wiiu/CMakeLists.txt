@@ -1,5 +1,5 @@
 # ArkeyanLatteRecomp, a Wii U game's shader translator (docs/runtime/wiiu/): runtime/wiiu/latte writes the HLSL,
-# XenosRecomp's own compiler driver makes the DXIL, SPIR-V and AIR of it. Built on demand: only the kits and a developer
+# XenosRecomp's own compiler driver makes the DXIL and SPIR-V of it. Built on demand: only the kits and a developer
 # need it, and DXC comes for the usual build machines only.
 if(ANDROID)
     return()
@@ -12,9 +12,6 @@ endif()
 # XenosRecomp's sources, without our warnings.
 add_library(ArkeyanShaderCompilers STATIC EXCLUDE_FROM_ALL ${XENOS_ROOT}/XenosRecomp/dxc_compiler.cpp
     ${XENOS_ROOT}/thirdparty/smol-v/source/smolv.cpp)
-if(APPLE)
-    target_sources(ArkeyanShaderCompilers PRIVATE ${XENOS_ROOT}/XenosRecomp/air_compiler.cpp)
-endif()
 if(MINGW) # before pch.h, as tools/make_kit.sh does for XenosRecomp
     target_precompile_headers(ArkeyanShaderCompilers PRIVATE ${CMAKE_SOURCE_DIR}/tools/arkeyan-builder/xenos_mingw.h)
 endif()

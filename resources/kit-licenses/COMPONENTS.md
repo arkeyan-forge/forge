@@ -30,8 +30,8 @@ version and source of each component: the release's `sbom.spdx.json`.
 | smol-v | MIT / public domain | tool, lib | `smol-v.txt` |
 | DirectX Shader Compiler (dxc) | NCSA (LLVM Release License) and third-party notices | tool | `DirectXShaderCompiler-LICENSE.TXT` |
 | llvm-mingw runtime (libc++, libc++abi, libunwind, compiler-rt) | Apache-2.0 with LLVM exception | Windows tools and lib | `llvm-mingw-LICENSE.TXT` |
-| zig 0.17.0 (downloaded by Arkeyan-Builder on Linux, not in the kit: clang/LLVM, libc++, glibc and Linux headers and stubs) | MIT; its bundled parts keep theirs (LLVM: Apache-2.0 with LLVM exception; glibc: LGPL-2.1-or-later; Linux headers: GPL-2.0 with the syscall note) | — (the player's compiler) | `zig-MIT.txt` |
-| LLVM libc++, libc++abi, libunwind, compiler-rt (zig's, linked statically) | Apache-2.0 with LLVM exception | Linux tools and the game | `llvm-libcxx-LICENSE.TXT` |
+| zig 0.17.0 (downloaded by Arkeyan-Builder on Linux and macOS, not in the kit: clang/LLVM, libc++, the C library's headers and stubs) | MIT; its bundled parts keep theirs (LLVM: Apache-2.0 with LLVM exception; glibc: LGPL-2.1-or-later; Linux headers: GPL-2.0 with the syscall note) | — (the player's compiler) | `zig-MIT.txt` |
+| LLVM libc++, libc++abi, libunwind, compiler-rt (zig's, linked statically) | Apache-2.0 with LLVM exception | Linux tools and the game; on macOS the game | `llvm-libcxx-LICENSE.TXT` |
 | MinGW-w64 runtime and winpthreads | ZPL-2.1 / MIT / public domain | Windows tools and lib | `MinGW-w64-runtime.txt` |
 | Outfit, Bungee fonts | SIL OFL 1.1 | file (`res/fonts`) | `OFL-Outfit.txt`, `OFL-Bungee.txt` |
 | FFmpeg 8.1.2 (WMA Pro decoder only; `libavcodec`, `libavutil`) | **LGPL-2.1-or-later** | lib, tool (Arkeyan-Builder) | `FFmpeg-COPYING.LGPLv2.1.txt` |

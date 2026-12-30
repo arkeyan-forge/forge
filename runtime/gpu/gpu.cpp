@@ -12,6 +12,7 @@
 #include "gpu/frame_stats.h"
 #include "gpu/present_mode.h"
 #include "gpu/present_rect.h"
+#include "gpu/metal_shaders.h"
 #include "gpu/shader_cache.h"
 #include "host/machine_state.h"
 #include "../write_watch.h"
@@ -1451,6 +1452,9 @@ bool gpu::Init(SDL_Window* window, uint32_t width, uint32_t height)
 #if defined(_WIN32)
     if (c.renderInterface->getCapabilities().shaderFormat == RenderShaderFormat::DXIL)
         D3D12LogMemory(*c.device, "at start");
+#endif
+#if defined(ARKEYAN_METAL) && defined(ARKEYAN_SHADER_CACHE)
+    metalshaders::Start(*c.device);
 #endif
     // The draw context before the GPU thread: creating it uploads placeholder textures through the public functions.
     DrawInit();

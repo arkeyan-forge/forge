@@ -65,6 +65,7 @@ set(ARKEYAN_RUNTIME_SOURCES
     kernel/audio.cpp
     host/audio.cpp
     host/display.cpp
+    host/shader_wait.cpp
     host/dds.cpp
     host/glyphs.cpp
     host/glyph_models.cpp
@@ -510,6 +511,10 @@ target_include_directories(ArkeyanReadFullyTest PRIVATE .)
 # Which textures the bindless heaps bind through their own view (cube maps, arrays, swizzles): ./ArkeyanHeapViewTest
 add_executable(ArkeyanHeapViewTest gpu/heap_view_test.cpp)
 target_include_directories(ArkeyanHeapViewTest PRIVATE .)
+
+# The Metal text of a group of the game's shaders: ./ArkeyanShaderGroupTest
+add_executable(ArkeyanShaderGroupTest gpu/shader_group_test.cpp)
+target_include_directories(ArkeyanShaderGroupTest PRIVATE .)
 
 # What a Vulkan device lacks for the translated shaders, and the driver's logcat lines: ./ArkeyanVulkanSupportTest
 add_executable(ArkeyanVulkanSupportTest gpu/vulkan_support_test.cpp)

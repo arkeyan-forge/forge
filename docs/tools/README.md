@@ -44,8 +44,7 @@ from the disc to a running port: [toolchain/README.md](toolchain/README.md).
 
 ## How to test it
 - After a change to a patch: reset the submodules (`git -C thirdparty/{plume,XenosRecomp,XenonRecomp} checkout -- .`),
-  then cmake and ninja; after a XenosRecomp change, **rebuild the shader cache** (`tools/shaders/build_cache.sh`, on
-  the Mac so it holds AIR + SPIR-V + DXIL).
+  then cmake and ninja; after a XenosRecomp change, **rebuild the shader cache** (`tools/shaders/build_cache.sh`).
 - After a XenonRecomp change: regenerate `private/<id>/ppc/` and loop until XenonRecomp reports no unknown instruction
   and no unhandled jump table; then run `tools/test_all.sh` (both games).
 - sigmatch: `python3 -I tools/sigmatch/test_sigmatch.py`.

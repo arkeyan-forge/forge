@@ -61,3 +61,6 @@ arkeyan_apply_patch(${ARKEYAN_PATCH_ROOT}/thirdparty/plume ${ARKEYAN_PATCH_ROOT}
 arkeyan_apply_patch(${ARKEYAN_PATCH_ROOT}/thirdparty/plume ${ARKEYAN_PATCH_ROOT}/patches/plume_present_latest.patch)
 # plume (on top of the seven above): the error of a Metal command buffer that failed, one line per kind.
 arkeyan_apply_patch(${ARKEYAN_PATCH_ROOT}/thirdparty/plume ${ARKEYAN_PATCH_ROOT}/patches/plume_metal_errors.patch)
+# plume (on top of the eight above): a Metal shader from a library the runtime compiled for a group of shaders
+# (gpu/metal_shaders.h).
+arkeyan_apply_patch(${ARKEYAN_PATCH_ROOT}/thirdparty/plume ${ARKEYAN_PATCH_ROOT}/patches/plume_metal_library.patch)

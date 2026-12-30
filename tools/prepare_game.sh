@@ -10,8 +10,8 @@
 # private/ssa/ppc/ files are only rewritten when their content changes, so a rerun does not recompile the game code. The shader
 # cache is built when it is missing or has no DXIL (built before D3D12 rendered the game), or again with --shaders.
 # <dir> holds shaders the game builds at run time (the movie player's), saved by a run with ARKEYAN_DUMP_SHADERS=<dir>;
-# without it Bink movies are not drawn by the GPU path. A cache built on macOS holds Metal AIR, SPIR-V and DXIL (all
-# platforms); one built on Linux has no AIR (no macOS build).
+# without it Bink movies are not drawn by the GPU path. A cache holds the Metal text, SPIR-V and DXIL: it
+# serves every platform.
 set -eu
 
 usage() { echo "usage: $0 <game disc .iso> [--shaders] [--shader-dump <dir>]" >&2; exit 1; }

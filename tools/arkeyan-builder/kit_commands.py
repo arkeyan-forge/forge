@@ -3,7 +3,7 @@
     python3 -I kit_commands.py <game id> <runtime build dir> <stub ppc dir> <kit dir> [runtime target]
 
 Run once per game of the kit (docs/release/launcher/kit_contract.md). The commands are the ones CMake/Ninja would run, with the
-build machine's paths replaced by ${KIT}, ${CXX}, ${SDK}, ${PPC}, ${SRC}, ${OBJ}, ${OUT} and ${OBJECTS} (Arkeyan-Builder). They go to
+build machine's paths replaced by ${KIT}, ${CXX}, ${PPC}, ${SRC}, ${OBJ}, ${OUT} and ${OBJECTS} (Arkeyan-Builder). They go to
 commands/<game>/. The runtime target's own objects are compiled against the game's ppc_config.h, so they are the game's:
 lib/<game>/runtime/. The static libraries (SDL, plume, FFmpeg, ...) are the same for every game: lib/ holds one copy, shared
 (a library that differs between games would go to lib/<game>/ and the game's link.args would name it there). The game code
@@ -59,6 +59,14 @@ def common(args, link=False):
         result += ["--driver-mode=g++", "-resource-dir", "${KIT}/clang"]
         if link:
             result += ["-fuse-ld=lld", "--ld-path=${LD}"]
+    version = next((a.split("=", 1)[1] for a in args if a.startswith("-mmacosx-version-min=")), None)
+    if version:
+        # The kit is built with Xcode's clang, the player's game with zig, which needs no Xcode. zig's clang writes debug
+        # info at -O2 without -g0. The frameworks' stubs: kit_sdk_stubs.py.
+        result += ["c++", "-target", "aarch64-macos." + version, "-g0"]
+        if link:
+            result += ["-F${KIT}/sdk/Frameworks", "-L${KIT}/sdk/lib"]
+    frameworks = set()
     i = 1
     while i < len(args):
         a = args[i]
@@ -70,9 +78,16 @@ def common(args, link=False):
             i += 1 # the Linux kit image's headers for SDL's configure (tools/make_kit.sh); the game needs none
         elif a in ("-MT", "-MF"):
             i += 1
-        elif a == "-isysroot":
-            result += ["-isysroot", "${SDK}"]
+        elif version and a in ("-arch", "-isysroot"):
             i += 1
+        elif version and a.startswith(("-mmacosx-version-min=", "-F")):
+            pass
+        elif a == "-framework" or args[i:i + 3] == ["-Xlinker", "-weak_framework", "-Xlinker"]:
+            words = args[i:i + (2 if a == "-framework" else 4)]
+            if words[-1] not in frameworks: # zig names it twice in the program otherwise, which macOS refuses to start
+                result += words
+            frameworks.add(words[-1])
+            i += len(words) - 1
         elif a.startswith("--sysroot="):
             result.append("--sysroot=${KIT}/sysroot")  # the NDK's bionic sysroot, in the Android kit
         elif a == "-Wl,-soname,libmain.so":
