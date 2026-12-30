@@ -249,17 +249,33 @@ WIIU_EXPORT(GetFriendList__Q2_2nn2fpFPUiT1UiT3) // (IDs, how many, from, at most
     wiiu::Return(ctx, Success);
 }
 
-// --- The GamePad's microphone: absent, so the sound library lists no recording device ---------------------------------
+// --- The GamePad's microphone: it opens and hears nothing -------------------------------------------------------------
+// It cannot be absent: the sound library lists it whatever these answer, and leaves a block behind each time a recording
+// fails to start. A game tries again every frame for its voice chat, which filled its sound memory in minutes.
 WIIU_EXPORT(MICInit) // (which, 0, buffer, error)
 {
-    g_memory.Write<uint32_t>(Arg(ctx, base, 3), ~0u);
-    wiiu::Return(ctx, ~0u);
+    g_memory.Write<uint32_t>(Arg(ctx, base, 3), Success);
+    wiiu::Return(ctx, 0);
 }
 
-WIIU_EXPORT(MICUninit) { wiiu::Return(ctx, ~0u); }
-WIIU_EXPORT(MICOpen) { wiiu::Return(ctx, ~0u); }
-WIIU_EXPORT(MICClose) { wiiu::Return(ctx, ~0u); }
-WIIU_EXPORT(MICGetState) { wiiu::Return(ctx, ~0u); }
-WIIU_EXPORT(MICSetState) { wiiu::Return(ctx, ~0u); }
-WIIU_EXPORT(MICGetStatus) { wiiu::Return(ctx, ~0u); }
-WIIU_EXPORT(MICSetDataConsumed) { wiiu::Return(ctx, ~0u); }
+WIIU_EXPORT(MICUninit) { wiiu::Return(ctx, Success); }
+WIIU_EXPORT(MICOpen) { wiiu::Return(ctx, Success); }
+WIIU_EXPORT(MICClose) { wiiu::Return(ctx, Success); }
+WIIU_EXPORT(MICSetState) { wiiu::Return(ctx, Success); }
+WIIU_EXPORT(MICSetDataConsumed) { wiiu::Return(ctx, Success); }
+
+WIIU_EXPORT(MICGetState) // (microphone, which, value)
+{
+    g_memory.Write<uint32_t>(Arg(ctx, base, 2), 0);
+    wiiu::Return(ctx, Success);
+}
+
+WIIU_EXPORT(MICGetStatus) // (microphone, {flags, samples there, the first one's place})
+{
+    // The library waits for the first sample. It reads that one, and the next never comes.
+    const uint32_t status = Arg(ctx, base, 1);
+    g_memory.Write<uint32_t>(status, 4); // samples to read
+    g_memory.Write<uint32_t>(status + 4, 1);
+    g_memory.Write<uint32_t>(status + 8, 0);
+    wiiu::Return(ctx, Success);
+}

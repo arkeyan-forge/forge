@@ -24,6 +24,11 @@ plays on it (`CCafeDrcManager::setDrcMode`): never to both.
   fades over some 4 ms: neither clicks. A sound that ends is heard to its last sample: the converter gets the 16 inputs it
   is late by first (`Voice::tail`).
 - FMOD's mix goes from 32 to 48 kHz through a 64-tap filter (`Upsampler`).
+- **The microphone** (`MICInit` and the others, `system/exports_system.cpp`) opens and gives one silent sample, never a
+  second. SuperChargers without its update records for its voice chat all the time, online or not; its update and
+  Imaginators only while voice chat is on (`CCafeVoiceChatManager::updateState`). FMOD always lists two microphones,
+  and leaves 104 bytes behind when a recording fails to start: while these calls failed, the game tried again every
+  frame, filled `MP_SOUND` (6 MB) in a few minutes and stopped.
 - `snd.cpp`: the calls, and the frame: the two callbacks, the voices, then the host's output, the Xbox 360 host's own
   (`runtime/host/audio.cpp`: stereo or 5.1, the device, the volume).
 - The game mixes in stereo whatever `AXGetDeviceMode` answers (`CGameSound::initialize`), and its movies choose their

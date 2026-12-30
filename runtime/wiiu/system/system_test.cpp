@@ -1,6 +1,7 @@
 #include "wiiu/system/system.h"
 #include "disc/wiiu_title.h"
 #include "host/collection/save_backup.h"
+#include "host/profiles.h"
 #include "platform/platform.h"
 #include "wiiu/guest.h"
 #include "wiiu/system/fs.h"
@@ -28,6 +29,18 @@ WIIU_EXPORT(FSWriteFile);
 WIIU_EXPORT(FSCloseFile);
 WIIU_EXPORT(SAVEGetStat);
 WIIU_EXPORT(inet_aton);
+WIIU_EXPORT(MICInit);
+WIIU_EXPORT(MICOpen);
+WIIU_EXPORT(MICGetStatus);
+WIIU_EXPORT(MICGetState);
+WIIU_EXPORT(MICSetDataConsumed);
+
+// The players, which the account calls read (kernel/xam_user.cpp): none here.
+const std::array<profiles::Profile, 2>& profiles::Current()
+{
+    static const std::array<Profile, 2> none{};
+    return none;
+}
 
 namespace
 {
@@ -235,6 +248,17 @@ namespace
         CHECK(call(wiiu_export_FSWriteFile, { 0, 0, Buffer, 5, 1, g_memory.Read<uint32_t>(Out), 0, ~0u }) == 1);
         CHECK(call(wiiu_export_FSCloseFile, { 0, 0, g_memory.Read<uint32_t>(Out), 0 }) == 0);
         CHECK(call(wiiu_export_SAVEGetStat, { 0, 0, 1, Path, Buffer, ~0u }) == 0);
+
+        // A recording starts, as the sound library does it, and has one silent sample for ever (a start that fails leaks).
+        CHECK(call(wiiu_export_MICInit, { 0, 0, Buffer, Out }) == 0 && g_memory.Read<uint32_t>(Out) == 0);
+        CHECK(call(wiiu_export_MICOpen, { 0 }) == 0);
+        for (int i = 0; i < 2; i++)
+        {
+            CHECK(call(wiiu_export_MICGetStatus, { 0, Out }) == 0);
+            CHECK(g_memory.Read<uint32_t>(Out + 4) == 1 && g_memory.Read<uint32_t>(Out + 8) == 0);
+            CHECK(call(wiiu_export_MICGetState, { 0, 3, Out }) == 0);
+            CHECK(call(wiiu_export_MICSetDataConsumed, { 0, 1 }) == 0);
+        }
         CHECK(g_memory.Read<uint32_t>(Buffer + 0x10) == 5);
         CHECK(call(wiiu_export_SAVEGetStat, { 0, 0, 0xFF, Path, Buffer, ~0u }) == fs::NotFound);
 
