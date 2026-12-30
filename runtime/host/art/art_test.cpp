@@ -1245,7 +1245,7 @@ namespace
         // alternate each): their own game's disc gives them a picture (docs/runtime/host/game_art.md).
         // [SuperChargers] 2: the UFO Hat (only its variant's) and Threat Rocket (a racing villain's vehicle, no badge);
         // [Imaginators] Threat Rocket and its Mystery Chest (no badge); its UFO Hat has one (tools/catalogue_tables.py).
-        CHECK(drawn == (strcmp(game, "trapteam") == 0           ? 28
+        CHECK(drawn == (strncmp(game, "trapteam", 8) == 0       ? 28
                            : strcmp(game, "superchargers") == 0 ? 2
                            : imaginators                        ? 2
                                                                 : 0));
@@ -1424,11 +1424,14 @@ namespace
         collection::UpgradeTable spyroUp = collection::Upgrades(*spyro, game, "en"),
                                  spyroFr = collection::Upgrades(*spyro, game, "fr");
         bool giants = strcmp(game, "giants") == 0;
-        CHECK(spyroUp.fromDisc && spyroUp.upgrades.size() == (giants ? 12u : 11u));
+        // Trap Team's Wii U edition lists Spyro's as Giants does.
+        const bool asGiants = giants || strcmp(game, "trapteam_wiiu") == 0;
+        CHECK(spyroUp.fromDisc && spyroUp.upgrades.size() == (asGiants ? 12u : 11u));
         if (spyroUp.upgrades.size() >= 11)
         {
             const auto& u = spyroUp.upgrades;
-            CHECK(u[0].bit == 2 && u[0].price == 500 && u[0].name == (giants ? "Long Range Raze" : "Longe Range Raze"));
+            CHECK(
+                u[0].bit == 2 && u[0].price == 500 && u[0].name == (asGiants ? "Long Range Raze" : "Longe Range Raze"));
             CHECK(u[7].bit == 6 && u[7].path == collection::UpgradePath::Second && u[7].name == "Stun Charge" &&
                   u[7].price == 1700);
             CHECK(u[10].bit == 9 && u[10].path == collection::UpgradePath::SoulGem &&
@@ -1863,7 +1866,8 @@ int main(int argc, char** argv)
              DiscCase{ "superchargers", "SUPERCHARGERS_ISO", 469, 17 },
              DiscCase{ "imaginators", "IMAGINATORS_ISO", 565, 22 },
              DiscCase{ "imaginators_wiiu", "IMAGINATORS_WIIU_TITLE", 565, 22 }, // a title's decrypted folder
-             DiscCase{ "ssa_wiiu", "SSA_WIIU_TITLE", 37, 11 } })
+             DiscCase{ "ssa_wiiu", "SSA_WIIU_TITLE", 37, 11 },
+             DiscCase{ "trapteam_wiiu", "TRAPTEAM_WIIU_TITLE", 347, 0 } })
         if (const char* found = getenv(one.variable); found != nullptr && *found) // NOLINT(concurrency-mt-unsafe)
         {
             const std::string iso = found; // setenv below may move the environment getenv pointed into
