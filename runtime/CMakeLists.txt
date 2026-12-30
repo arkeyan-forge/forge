@@ -947,6 +947,10 @@ target_include_directories(ArkeyanStepPacerTest PRIVATE .)
 add_executable(ArkeyanRingRegistersTest d3d/ring_registers_test.cpp)
 target_include_directories(ArkeyanRingRegistersTest PRIVATE .)
 
+# When a guest's spin loop gives its processor away: ./ArkeyanSpinWaitTest
+add_executable(ArkeyanSpinWaitTest platform/spin_wait_test.cpp)
+target_include_directories(ArkeyanSpinWaitTest PRIVATE .)
+
 # Where the PM4 ring scan reads from across command buffer detours (issue #39): ./ArkeyanRingCursorTest
 add_executable(ArkeyanRingCursorTest d3d/ring_cursor_test.cpp)
 target_include_directories(ArkeyanRingCursorTest PRIVATE .)

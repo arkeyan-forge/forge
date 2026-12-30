@@ -1,11 +1,12 @@
 #include "platform/platform.h"
+#include "platform/spin_wait.h"
 #include "host/pause.h"
 #include "netplay/clock.h"
 #include "netplay/scheduler.h"
 
-#if defined(__x86_64__) || defined(_M_X64)
 #include <chrono>
 #include <thread>
+#if defined(__x86_64__) || defined(_M_X64)
 #ifdef _MSC_VER
 #include <intrin.h>
 #else
@@ -60,5 +61,22 @@ extern "C" uint64_t ppc_mftb()
 extern "C" void ppc_spin_hint()
 {
     if (netplay::Cooperative())
-        netplay::GuestScheduler().SpinHint();
+        return netplay::GuestScheduler().SpinHint();
+    if (netplay::Enabled())
+        return;
+    static thread_local SpinWait wait;
+    const auto now = [] {
+        return uint64_t(std::chrono::nanoseconds(std::chrono::steady_clock::now().time_since_epoch()).count());
+    };
+    if (!wait.Turn(now()))
+    {
+#if defined(__aarch64__)
+        __asm__ __volatile__("yield");
+#else
+        _mm_pause();
+#endif
+        return;
+    }
+    std::this_thread::yield();
+    wait.Back(now());
 }

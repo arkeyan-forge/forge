@@ -106,6 +106,16 @@ later. A gap threshold cannot tell the two apart on every CPU, so the hook that 
 lives. The polling loops keep their back-off. Found with `sample` on the job's thread: 97 % in
 `KeDelayExecutionThread`'s `sleep_for`. Effect on the picture: [plume_backends.md](../gpu/plume_backends.md).
 
+**A spin on a hint gives its processor away** (2026-12-30) [SSA] [V]: XenonRecomp turns `db16cyc`, the console's "I am
+spinning" hint, into `ppc_spin_hint` (`platform/timebase.cpp`). Offline it did nothing: SSA's sound mixing thread
+(`sub_82520638`, which waits so for its worker) burned a fifth of a processor, at a raised priority, and on two hardware
+threads took it from the thread it waited for. Now the hint pauses the processor, and a wait past 20 us yields at each
+turn (`platform/spin_wait.h`, `ArkeyanSpinWaitTest`). Measured in Perilous Pastures on two hardware threads, switched on
+and off within one run: **25 % less processor time for the same frames** (95 % interval 16 to 41) and about 20 % more
+frames (15 to 60), no sound underrun. The five later games have a newer XAudio, which waits on an event there: in Swap
+Force the hint comes 34 times a frame and never lasts 20 us. Online nothing
+changes: the scheduler takes the hint, and these 20 us, which are real time, are not counted.
+
 **A timed wait sleeps to its deadline** (2026-12-29) [Xbox] [V]: libc++ on Windows cuts the time left of
 `condition_variable::wait_until` to whole milliseconds, and a wait of 0 ms comes back at once. `WaitForObjects` then
 looped until the deadline: the last millisecond of every timed wait was a busy loop (196 turns a millisecond in
