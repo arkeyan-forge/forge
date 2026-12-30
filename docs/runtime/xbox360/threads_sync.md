@@ -110,9 +110,12 @@ lives. The polling loops keep their back-off. Found with `sample` on the job's t
 spinning" hint, into `ppc_spin_hint` (`platform/timebase.cpp`). Offline it did nothing: SSA's sound mixing thread
 (`sub_82520638`, which waits so for its worker) burned a fifth of a processor, at a raised priority, and on two hardware
 threads took it from the thread it waited for. Now the hint pauses the processor, and a wait past 20 us yields at each
-turn (`platform/spin_wait.h`, `ArkeyanSpinWaitTest`). Measured in Perilous Pastures on two hardware threads, switched on
-and off within one run: **25 % less processor time for the same frames** (95 % interval 16 to 41) and about 20 % more
-frames (15 to 60), no sound underrun. The five later games have a newer XAudio, which waits on an event there: in Swap
+turn (`platform/spin_wait.h`, `ArkeyanSpinWaitTest`). Measured in Perilous Pastures, switched on
+and off within one run. On two hardware threads (limit 60, 27 pairs): **the 95th percentile frame falls from 44 to
+38 ms** (paired -10.3 ms, 95 % interval -14.2 to -7.1), 30.7 to 31.8 FPS (paired +1.4, +0.9 to +1.9), the median
+unchanged. An earlier run there, limit 30 and at about 18 FPS (12 pairs), gave more: a quarter less processor time a
+frame. On all cores (22 pairs) nothing moves: +0.2 FPS (-0.9 to +1.4), 95th percentile +0.3 ms (-0.4 to +1.0). No sound
+underrun in any of them. The five later games have a newer XAudio, which waits on an event there: in Swap
 Force the hint comes 34 times a frame and never lasts 20 us. Online nothing
 changes: the scheduler takes the hint, and these 20 us, which are real time, are not counted.
 
