@@ -1091,6 +1091,7 @@ namespace
         CHECK(figures::HatFor(read, "ssa") == 2);
         CHECK(figures::HatFor(read, "giants") == 2);
         CHECK(figures::HatFor(read, "swapforce") == 200);
+        CHECK(figures::HatFor(read, "swapforce_wiiu") == 200);
         CHECK(figures::HatFor(read, "trapteam") == 2);
         CHECK(figures::HatFor(read, "superchargers") == 266);
         CHECK(figures::HatFor(read, "imaginators") == 266);

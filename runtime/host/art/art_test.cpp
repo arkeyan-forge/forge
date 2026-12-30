@@ -1015,7 +1015,7 @@ namespace
                 printf("  %s: %zu glyph, %zu rim and %zu arc pixels\n", name, glyph, rim, arc);
                 CHECK(!icon.Empty() && glyph > 100 && rim == 0 && arc < 60);
             }
-        if (strcmp(game, "swapforce") == 0)
+        if (strncmp(game, "swapforce", 9) == 0)
             for (const char* name : { "swap_climber", "swap_bouncer", "swap_teleporter" })
             {
                 const collection::Image icon = load(name);
@@ -1125,7 +1125,7 @@ namespace
         // [SwapForce] [SuperChargers] Every hat the game has its icon now, a square picture, which HatIconPath finds.
         const collection::Catalogue& hats = collection::Catalogue::Get();
         const collection::Game* hatGame = hats.FindGame(game);
-        const bool hasHatIcons = strcmp(game, "swapforce") == 0 || strcmp(game, "superchargers") == 0;
+        const bool hasHatIcons = strncmp(game, "swapforce", 9) == 0 || strcmp(game, "superchargers") == 0;
         int withIcon = 0;
         for (const auto& [hat, name] : hatGame != nullptr ? hatGame->hats : std::map<uint16_t, std::string>{})
             if (!hats.HatIcon(hat).empty() &&
@@ -1145,7 +1145,7 @@ namespace
         // The upgrades' pictures: every upgrade of Eruptor's has its picture (Swap Force and later: the tree's landscape
         // preview, about 1.4:1; SSA, Giants, Trap Team: the upgrade's pose), which UpgradeIconPath finds; read once.
         const bool imaginators = strncmp(game, "imaginators", 11) == 0; // either edition
-        const bool later = strcmp(game, "swapforce") == 0 || strcmp(game, "superchargers") == 0 || imaginators;
+        const bool later = strncmp(game, "swapforce", 9) == 0 || strcmp(game, "superchargers") == 0 || imaginators;
         const int minimumIcons = later ? 900 : strcmp(game, "ssa") == 0 ? 350 : 600;
         const bool ownUpgrades = strcmp(game, "ssa_wiiu") != 0; // its texts, in Japanese alone, are not read
         if (ownUpgrades)
@@ -1197,7 +1197,7 @@ namespace
         CHECK(imaginators ? (w == 458 && (h == 243 || h == 242)) : (w >= 512 && h >= 200 && w > h));
         // [SwapForce] No picture of the logo on the disc is larger than 872x400: the title screen's lossless 32-bit one
         // (juicestandard_title_00) is the sharpest, the DXT5 copy of it (title_10) the same size.
-        CHECK(strcmp(game, "swapforce") != 0 || (w == 872 && h == 400));
+        CHECK(strncmp(game, "swapforce", 9) != 0 || (w == 872 && h == 400));
         size(art::CachedPath(game, art::Role::Background), w, h);
         printf(", background %dx%d\n", w, h);
         // [Imaginators, SuperChargers] the dashboard's 1920x1080 backdrop (nxeart) or a menu picture.
@@ -1268,7 +1268,7 @@ namespace
         CHECK(absent == 0);
         printf("  %d artworks; variants with their own portrait %d, with their own artwork %d\n", got.artworks,
             ownPortraits, ownArtworks);
-        if (strcmp(game, "swapforce") == 0)
+        if (strncmp(game, "swapforce", 9) == 0)
         {
             // [SwapForce] The swap screen's pictures of the swappers' halves (50 named by the catalogue's "halves", and the
             // belt picture that the game names "altdecocowboytop", not mapped). The disc's face-off portraits are cut at the
@@ -1863,6 +1863,7 @@ int main(int argc, char** argv)
              DiscCase{ "superchargers", "SUPERCHARGERS_ISO", 469, 17 },
              DiscCase{ "imaginators", "IMAGINATORS_ISO", 565, 22 },
              DiscCase{ "imaginators_wiiu", "IMAGINATORS_WIIU_TITLE", 565, 22 }, // a title's decrypted folder
+             DiscCase{ "swapforce_wiiu", "SWAPFORCE_WIIU_TITLE", 208, 16 },
              DiscCase{ "ssa_wiiu", "SSA_WIIU_TITLE", 37, 11 } })
         if (const char* found = getenv(one.variable); found != nullptr && *found) // NOLINT(concurrency-mt-unsafe)
         {

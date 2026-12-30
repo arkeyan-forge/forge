@@ -1,6 +1,7 @@
 // The engine's heaps (alchemy/live_blocks.h): the game makes its level heap again at every zone, and can release an object
 // of the zone before after that. The free of such a block, whose header describes a heap that is gone, is dropped: it
 // would merge dead blocks into the new heap's lists (the Xbox 360 edition stopped there as races started).
+#include "alchemy/wiiu/nova/heap_guard.h"
 #include "alchemy/live_blocks.h"
 #include "platform/platform.h"
 #include "wiiu/guest.h"
@@ -28,6 +29,8 @@ namespace
         return false;
     }
 }
+
+void nova::HeapPoolMade(uint32_t memory, uint32_t bytes) { Blocks().PoolMade(memory, bytes); }
 
 // (heap, memory, bytes)
 WIIU_ORIGINAL(tlsf_add_pool);

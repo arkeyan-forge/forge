@@ -4,6 +4,7 @@
 #include "../swapforce/swapforce_portal_prompt.h"
 #include "alchemy/wiiu/nova/objects.h"
 #include "host/cheats.h"
+#include "nightmare.h"
 
 namespace
 {
@@ -16,7 +17,7 @@ namespace
     }
 
     constexpr std::string_view IntroMovies[] = { "gsbp_atvi", "gsbp_alchemy", "gsbp_vvisions" };
-    constexpr std::string_view MenuLevels[] = { "ui/mainmenubackground/mainmenubackground" };
+    constexpr std::string_view MenuLevels[] = { "ui\\mainmenubackground\\mainmenubackground" };
 
     // The F3 menu's Commands page, by the buttons' places on a PC's pad.
     constexpr commands::Row InputRows[] = {
@@ -46,6 +47,7 @@ namespace
         .glyphTextures = {},
         .introMovies = IntroMovies,
         .presentIntervalPacesGame = true,
+        .SetNightmareFromStart = swapforce::SetNightmareFromStart,
         .inputRows = InputRows,
         .mouseDefaults = MouseDefaults,
         .menuLevels = MenuLevels,
