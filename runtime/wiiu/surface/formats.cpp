@@ -47,6 +47,8 @@ namespace wiiu::surface
         };
 
         uint16_t Load16(const uint8_t* p) { return uint16_t(p[0] << 8 | p[1]); }
+        // The packed 16-bit texels are the GPU's own words, not the processor's.
+        uint16_t LoadPacked(const uint8_t* p) { return uint16_t(p[1] << 8 | p[0]); }
         uint32_t Load32(const uint8_t* p) { return uint32_t(p[0]) << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
 
         // An unsigned float of 5 exponent bits and `mantissa` bits, as a half.
@@ -145,25 +147,25 @@ namespace wiiu::surface
             break;
         case R5G6B5:
             Each<2>(guest, count, [&](const uint8_t* p, uint32_t i) {
-                const uint32_t v = Load16(p);
+                const uint32_t v = LoadPacked(p);
                 rgba8(i, Unorm8(v, 5), Unorm8(v >> 5, 6), Unorm8(v >> 11, 5), 255);
             });
             break;
         case R5G5B5A1:
             Each<2>(guest, count, [&](const uint8_t* p, uint32_t i) {
-                const uint32_t v = Load16(p);
+                const uint32_t v = LoadPacked(p);
                 rgba8(i, Unorm8(v, 5), Unorm8(v >> 5, 5), Unorm8(v >> 10, 5), v >> 15 ? 255 : 0);
             });
             break;
         case A1B5G5R5:
             Each<2>(guest, count, [&](const uint8_t* p, uint32_t i) {
-                const uint32_t v = Load16(p);
+                const uint32_t v = LoadPacked(p);
                 rgba8(i, Unorm8(v >> 11, 5), Unorm8(v >> 6, 5), Unorm8(v >> 1, 5), v & 1 ? 255 : 0);
             });
             break;
         case R4G4B4A4:
             Each<2>(guest, count, [&](const uint8_t* p, uint32_t i) {
-                const uint32_t v = Load16(p);
+                const uint32_t v = LoadPacked(p);
                 rgba8(i, Unorm8(v, 4), Unorm8(v >> 4, 4), Unorm8(v >> 8, 4), Unorm8(v >> 12, 4));
             });
             break;
