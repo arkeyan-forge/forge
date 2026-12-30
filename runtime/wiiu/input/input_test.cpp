@@ -13,6 +13,7 @@
 #include "host/log.h"
 #include "host/portal.h"
 #include "host/portal_backend.h"
+#include "host/portal_speaker.h"
 #include "host/texture_pack.h"
 #include "game.h"
 #include "platform/platform.h"
@@ -58,8 +59,8 @@ namespace
 
     uint32_t Call(void (*function)(PPCContext& __restrict, uint8_t*), std::initializer_list<uint32_t> arguments)
     {
-        PPCRegister* const registers[] = { &g_ctx.r3, &g_ctx.r4, &g_ctx.r5, &g_ctx.r6, &g_ctx.r7, &g_ctx.r8,
-            &g_ctx.r9 };
+        PPCRegister* const registers[] = { &g_ctx.r3, &g_ctx.r4, &g_ctx.r5, &g_ctx.r6, &g_ctx.r7, &g_ctx.r8, &g_ctx.r9,
+            &g_ctx.r10 };
         size_t i = 0;
         for (uint32_t argument : arguments)
             registers[i++]->u64 = argument;
@@ -74,6 +75,8 @@ WIIU_EXPORT(HIDRead);
 WIIU_EXPORT(HIDSetIdle);
 WIIU_EXPORT(HIDSetProtocol);
 WIIU_EXPORT(HIDSetReport);
+WIIU_EXPORT(HIDGetDescriptor);
+WIIU_EXPORT(HIDWrite);
 WIIU_EXPORT(VPADRead);
 WIIU_EXPORT(VPADControlMotor);
 WIIU_EXPORT(KPADRead);
@@ -276,6 +279,25 @@ namespace
         CHECK(Answer('W')[1] == 0x11);
         const std::string after = Read(datadir::FromText(paths[1]));
         CHECK(after != before && after.size() == before.size() && after[8 * 16] == 1 && after[8 * 16 + 15] == 16);
+
+        // The Traptanium portal's calls: the endpoint of the speaker, a command, then 32 samples once it is on.
+        CHECK(Call(wiiu_export_HIDGetDescriptor, { 1, 2, 0, 0, g_buffer, 10, 0, 0 }) == 10);
+        const auto* bytes = static_cast<const uint8_t*>(g_memory.Translate(g_buffer));
+        CHECK(bytes[0] == 9 && bytes[1] == 2 && bytes[2] == 41);
+        CHECK(Call(wiiu_export_HIDGetDescriptor, { 1, 2, 0, 0, g_buffer, 64, 0, 0 }) == 41);
+        CHECK(bytes[36] == 0x02); // out, on endpoint 2
+        const uint32_t sound = g_memory.SystemAlloc(64);
+        memset(g_memory.Translate(sound), 0, 64);
+        g_memory.Write<uint8_t>(sound, 'M');
+        g_memory.Write<uint8_t>(sound + 1, 1);
+        CHECK(Call(wiiu_export_HIDWrite, { 1, sound, 32, 0, 0 }) == 32);
+        CHECK(Answer('M')[1] == 1);
+        CHECK(HostSpeakerStream().Queued() == 0);
+        CHECK(Call(wiiu_export_HIDWrite, { 1, sound, 64, 0, 0 }) == 64);
+        CHECK(HostSpeakerStream().Queued() == 32);
+        PortalSetSound(false);
+        CHECK(Call(wiiu_export_HIDWrite, { 1, sound, 64, 0, 0 }) == 64);
+        CHECK(HostSpeakerStream().Queued() == 32); // "Portal sound" off
 
         CHECK(Call(wiiu_export_HIDDelClient, { Client }) == 0);
         CHECK(Call(wiiu_export_HIDSetReport, { 1, 2, 0, g_buffer, 32, 0, 0 }) == uint32_t(-1));

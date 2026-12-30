@@ -3,6 +3,7 @@
 #include "wiiu/latte/linked_hash.h"
 #include "wiiu/latte/translate.h"
 #include <algorithm>
+#include <atomic>
 #include <bit>
 #include <cstdio>
 #include <cstring>
@@ -142,7 +143,23 @@ WIIU_EXPORT(GX2GetDisplayListWriteStatus) { Return(ctx, t_recorder.Active()); }
 WIIU_EXPORT(GX2DirectCallDisplayList) { Emit(Op::CallList, 0, ctx.r3.u32, ctx.r4.u32); }
 WIIU_EXPORT(GX2CopyDisplayList)
 {
-    if (t_recorder.Active())
+    if (const auto* list = static_cast<const uint8_t*>(g_memory.Translate(ctx.r3.u32));
+        IsRegisterList(list, ctx.r4.u32))
+    {
+        RegisterList registers;
+        if (!ReadRegisterList(list, ctx.r4.u32, registers))
+        {
+            static std::atomic_flag logged;
+            if (!logged.test_and_set())
+                fprintf(stderr, "[wiiu] gx2: unknown registers in the list at %08X (logged once)\n", ctx.r3.u32);
+        }
+        if (registers.depth)
+            Emit(Op::ViewportDepth, 0, std::bit_cast<uint32_t>(registers.nearZ),
+                std::bit_cast<uint32_t>(registers.farZ));
+        if (registers.clip)
+            Emit(Op::ClipControl, 0, registers.clipControl);
+    }
+    else if (t_recorder.Active())
         t_recorder.Write(static_cast<const uint32_t*>(g_memory.Translate(ctx.r3.u32)), ctx.r4.u32 / 4);
     else
         Emit(Op::CallList, 0, ctx.r3.u32, ctx.r4.u32);
@@ -419,9 +436,11 @@ WIIU_EXPORT(GX2DrawIndexedEx)
 
 WIIU_EXPORT(GX2SampleTopGPUCycle) { Emit(Op::SampleClock, 0, ctx.r3.u32); }
 WIIU_EXPORT(GX2SampleBottomGPUCycle) { Emit(Op::SampleClock, 0, ctx.r3.u32); }
+WIIU_EXPORT(GX2QueryBegin) {}
+WIIU_EXPORT(GX2QueryEnd) {}
 WIIU_EXPORT(GX2QueryGetOcclusionResult)
 {
-    // The console's library has the calls that begin and end a query; this game imports none of them: always seen.
+    // shortcut: always seen, nothing is counted; a game that hides what it cannot see draws it all the same.
     if (ctx.r4.u32 != 0)
         g_memory.Write<uint64_t>(ctx.r4.u32, 0xFFFF);
     Return(ctx, 1);

@@ -25,6 +25,15 @@ namespace latte
         constexpr Layout Layouts[] = { { Stage::Vertex, 0x134, 0xD0, 0xD4, 0x40, VertexRegisterCount },
             { Stage::Pixel, 0xE8, 0xA4, 0xA8, 0x10, PixelRegisterCount } };
 
+        // The stage a program is for: only a pixel shader exports colours or depth.
+        Stage StageOf(Bytes program)
+        {
+            for (const ControlFlow& flow : Decode(program.data(), uint32_t(program.size())).flow)
+                if (flow.op == Cf::Export || flow.op == Cf::ExportDone)
+                    return flow.exportType == 0 ? Stage::Pixel : Stage::Vertex;
+            return Stage::Vertex;
+        }
+
         uint32_t Be32(Bytes bytes, size_t at)
         {
             return at + 4 <= bytes.size() ? wiiu::loader::Read32(bytes.data() + at) : 0;
@@ -181,13 +190,14 @@ namespace latte
                     continue;
                 }
                 const Layout* found = nullptr;
+                const Stage stage = StageOf(igz.subspan(program, size));
                 // Before the first program: from the fifth section in SuperChargers, whose programs come after it, from
                 // the program's own in Spyro's Adventure.
                 uint64_t at = previous < program ? previous : sections[section].offset;
                 for (; found == nullptr && at + 4 <= program; at += 4)
                     for (const Layout& layout : Layouts)
-                        if (at + layout.bytes <= program && Be32(igz, at + layout.size) == size &&
-                            Be32(igz, at + layout.count) <= 32)
+                        if (layout.stage == stage && at + layout.bytes <= program &&
+                            Be32(igz, at + layout.size) == size && Be32(igz, at + layout.count) <= 32)
                         {
                             found = &layout;
                             out.push_back({ layout.stage, Registers(igz.subspan(at, layout.bytes), layout.registers),

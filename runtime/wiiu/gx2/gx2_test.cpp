@@ -53,6 +53,17 @@ static void Lists()
     const uint32_t foreign[] = { 0xC0016900, 1, 2, 3 };
     CHECK(!ForEachCommand(reinterpret_cast<const uint8_t*>(foreign), 16, none));
     CHECK(!ForEachCommand(reinterpret_cast<const uint8_t*>(draw), 12, none));
+
+    // Registers a game writes itself: the depth from 0 to w, near 0.25 and far 0.75.
+    const uint8_t depthList[] = { 0xC0, 0x02, 0x69, 0, 0, 0, 0x01, 0x13, 0x3F, 0, 0, 0, 0x3E, 0x80, 0, 0, //
+        0xC0, 0x01, 0x69, 0, 0, 0, 0x02, 0x04, 0x01, 0x08, 0, 0 };
+    CHECK(IsRegisterList(depthList, sizeof(depthList)));
+    CHECK(!IsRegisterList(reinterpret_cast<const uint8_t*>(draw), 16));
+    RegisterList registers;
+    CHECK(ReadRegisterList(depthList, sizeof(depthList), registers));
+    CHECK(registers.depth && registers.clip && registers.clipControl == 7);
+    CHECK((registers.nearZ + registers.farZ) * 0.5f == 0.25f && registers.farZ == 0.75f);
+    CHECK(!ReadRegisterList(depthList, 24, registers)); // torn
 }
 
 static void Packing()

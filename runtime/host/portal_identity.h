@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 // Which Portal of Power a reply to the 'R' (reset) command names, and what a game thinks of it. Every portal model
 // answers 'R' with its own id (two bytes, four on SuperChargers and Imaginators); the first byte is 1 for Spyro's
@@ -42,6 +43,10 @@ PortalVerdict PortalVerdictFor(const char* game, const uint8_t* id, size_t lengt
 // its retail disc was made for. Two bytes (SSA, Giants), or four (SuperChargers, Imaginators). Unknown games get the
 // newest two-byte Xbox 360 id, which every older game accepts too.
 const PortalModel& EmulatedPortalModel(const char* game);
+
+// The same for the consoles that share one portal session (host/portal_session.h): the SuperChargers portal, which every
+// game before it takes, but for the one that refuses a portal without a speaker.
+const PortalModel& LocalPortalModel(std::string_view game);
 
 // One line for the log and the launcher: "01 28 Spyro's Adventure portal (Xbox 360)", or "02 7F unknown portal".
 // With a game: "...; Spyro's Adventure: works" / ": the game rejects it (...)".

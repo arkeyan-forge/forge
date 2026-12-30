@@ -231,6 +231,7 @@ namespace wiiu
 
     // --- the HOME menu and the switch to another program: a PC has neither ----------------------------------------
     WIIU_EXPORT(OSEnableHomeButtonMenu) { Return(ctx, 1); }
+    WIIU_EXPORT(OSIsHomeButtonMenuEnabled) { Return(ctx, 0); }
     WIIU_EXPORT(OSEnableForegroundExit) {}
     WIIU_EXPORT(OSBlockThreadsOnExit) {}
     WIIU_EXPORT(OSSavesDone_ReadyToRelease) {}

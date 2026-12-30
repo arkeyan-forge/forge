@@ -251,6 +251,7 @@ namespace wiiu::gx2
             break;
         case Op::DepthBuffer: state.depthBuffer = w[0]; break;
         case Op::Viewport: memcpy(state.viewport, w, sizeof(state.viewport)); break;
+        case Op::ViewportDepth: memcpy(state.viewport + 4, w, 2 * sizeof(float)); break;
         case Op::Scissor:
             state.scissor[0] = w[0] & 0xFFFF;
             state.scissor[1] = w[0] >> 16;

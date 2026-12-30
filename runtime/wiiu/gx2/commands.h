@@ -40,6 +40,7 @@ namespace wiiu::gx2
         DepthBuffer,
         Viewport, // six floats
         Scissor,  // x | y << 16, width | height << 16
+        ViewportDepth, // two floats: the viewport's near and far alone
         ClipControl, // bit 0 raster, 1 z clip, 2 half z
         AlphaTest,   // function | enable << 3, reference
         BlendControl, // extra: target; packed
@@ -109,6 +110,21 @@ namespace wiiu::gx2
         }
         return true;
     }
+
+    // A list the game wrote itself in the console's own words (big-endian PM4 packets), which GX2CopyDisplayList takes as
+    // well. Never one of ours: those begin with zero or with a command other than Nop.
+    inline bool IsRegisterList(const uint8_t* list, uint32_t bytes)
+    {
+        return bytes >= 4 && list[0] >> 6 == 3 && list[2] == 0x69 && list[3] == 0;
+    }
+    // The registers known here: the clip control and the viewport's depth scale and offset. False for a list with others.
+    struct RegisterList
+    {
+        bool clip = false, depth = false;
+        uint32_t clipControl = 0; // as Op::ClipControl
+        float nearZ = 0, farZ = 0; // as GX2SetViewport's, from -w to w
+    };
+    bool ReadRegisterList(const uint8_t* list, uint32_t bytes, RegisterList& out);
 
     // Values numbered from 1, equal ones sharing a number, never freed: a game has a few thousand textures, targets
     // and shaders. Any thread adds; reading a number takes no lock.

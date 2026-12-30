@@ -3,7 +3,9 @@
 #include "host/env.h"
 #include "host/portal.h"
 #include "host/portal_async.h"
+#include "host/portal_identity.h"
 #include "host/portal_session.h"
+#include "host/portal_speaker.h"
 #include "host/portal_traffic.h"
 #include "host/toybox_host.h"
 #include <SDL3/SDL_events.h>
@@ -36,13 +38,21 @@ namespace
                 std::lock_guard lock(m_mutex);
                 m_traffic.Command(command, size, SDL_GetTicksNS());
             }
+            if (size >= 2 && command[0] == 'M')
+            {
+                if (command[1] != 0)
+                    HostSpeakerStream().Start();
+                else
+                    HostSpeakerStream().Stop();
+            }
             return m_inner != nullptr && m_inner->Write(command, size);
         }
         size_t Read(uint8_t* report, size_t capacity) override
         {
             const size_t size = m_inner != nullptr ? m_inner->Read(report, capacity) : 0;
             std::lock_guard lock(m_mutex);
-            m_traffic.Report(report, size, SDL_GetTicksNS());
+            if (m_traffic.Report(report, size, SDL_GetTicksNS()) != 0)
+                HostSpeakerStream().Flush();
             return size;
         }
         bool TakesSound() override { return m_inner != nullptr && m_inner->TakesSound(); }
@@ -74,6 +84,7 @@ namespace
     };
 
     ObservedPortal g_observed;
+    std::atomic<bool> g_sound{ true };
     std::unique_ptr<PortalBackend> g_real;
     // The emulated portal's session; the Toy Box's thread and the main thread change it, under g_sessionMutex.
     std::mutex g_sessionMutex;
@@ -124,7 +135,8 @@ namespace localportal
                 return nullptr;
             }
         }
-        g_session = std::make_unique<Session>(SessionFolder(ARKEYAN_GAME_ID), CollectionFolder());
+        g_session = std::make_unique<Session>(
+            SessionFolder(ARKEYAN_GAME_ID), CollectionFolder(), LocalPortalModel(ARKEYAN_GAME_ID));
         g_session->Start(arkeyanenv::Get("ARKEYAN_PORTAL_PLACE"));
         Attach(&g_session->Backend());
         fprintf(stderr, "[portal] emulated\n");
@@ -260,6 +272,27 @@ PortalSlotSeen PortalSeen(int slot) { return g_observed.Seen(slot); }
 PortalLightState PortalLight() { return g_observed.Light(); }
 
 uint64_t PortalResets() { return g_observed.Resets(); }
+
+// shortcut: always the computer's sound, never a real portal's own speaker; WriteSound takes the Xbox 360's coded
+// blocks, so a real Traptanium portal here needs a way to send it samples.
+void PortalSpeakerSamples(const int16_t* samples, size_t count)
+{
+    if (g_sound)
+        HostSpeakerStream().PushSamples(samples, count);
+}
+
+void PortalSetSound(bool on)
+{
+    g_sound = on;
+    if (!on)
+        HostSpeakerStream().Flush();
+}
+
+bool PortalGameHasSpeaker()
+{
+    const PortalModel& model = LocalPortalModel(ARKEYAN_GAME_ID);
+    return PortalModelHasSpeaker(model.id, model.idLength);
+}
 
 // The host's USB backends (Linux, Windows) log the portal's reports when asked, as on the Xbox host (host/portal.cpp).
 bool PortalLogEnabled()

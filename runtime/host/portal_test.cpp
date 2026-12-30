@@ -779,6 +779,8 @@ int main()
             const PortalModel& model = EmulatedPortalModel(game);
             CHECK(FindPortalModel(model.id, model.idLength) == &model);
         }
+        CHECK(LocalPortalModel("superchargers_wiiu").idLength == 4 && !LocalPortalModel("ssa_wiiu").speaker);
+        CHECK(LocalPortalModel("trapteam_wiiu").id[1] == 0x1B && LocalPortalModel("trapteam_wiiu").speaker);
         CHECK(EmulatedPortalModel("ssa").id[1] == 0x28 && EmulatedPortalModel("giants").id[1] == 0x48);
         // Swap Force: older portals (first byte 1) get "Wrong Portal Version"; its own and every later one plays.
         const uint8_t giants360[] = { 0x01, 0x48 };
