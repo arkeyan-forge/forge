@@ -1,0 +1,43 @@
+# The game's symbols the host uses, for the base executable and its update: functions a WIIU_HOOK replaces, functions and
+# data read by address (wiiu::SymbolAddress). One name a line.
+
+# engines/alchemy/wiiu/engine.cpp: text and fields of the engine's objects
+_codeStart__4Core
+_codeEnd__4Core
+
+# engines/alchemy/wiiu/movies.cpp: the start-up logos, the story movies' skip
+nextFrame__Q2_5Movie16igBinkMovieCodecFPQ2_5Movie11igMovieInfo
+k_path__Q3_5Movie11igMovieInfo10MetaFields
+k_userdata__Q3_5Movie11igMovieInfo10MetaFields
+
+# zone.cpp: the levels
+convertFilename__Q2_7tfbGame11loadContextFPCUsi
+
+# menu_buttons.cpp: the bottom button accepts
+pressureData__Q2_9tfbScript18buttonPressureDataFPCQ2_9tfbScript16ScriptControlleri
+
+# scripts.cpp: the menus and the portal's screens, by the script variables
+__CPR100__setThis__Q2_9tfbScript15ScriptReferenceSFRCQ2_J12J13ScriptVariantRQ2_J12JJ56J
+
+# macros.cpp: the macros and their arguments
+execute__Q2_9tfbScript13OpDefineMacroCFv
+_Meta__Q2_9tfbScript16FloatMeasurement
+
+# cheats.cpp: the elemental gates' check
+execute__Q2_9tfbScript16OpCheckReferenceCFv
+_executingScript__Q2_9tfbScript6OpCode
+_PC__Q2_9tfbScript6OpCode
+
+# error_viewer.cpp: the console's error screen
+GetStateErrorViewer__Q2_2nn7erreulaFv
+IsAppearHomeNixSign__Q2_2nn7erreulaFv
+Calc__Q2_2nn7erreulaFRCQ3_2nn7erreula14ControllerInfo
+DrawTV__Q2_2nn7erreulaFv
+DrawDRC__Q2_2nn7erreulaFv
+AppearErrorViewer__Q2_2nn7erreulaFRCQ3_2nn7erreula9AppearArg
+DisappearErrorViewer__Q2_2nn7erreulaFv
+AppearHomeNixSign__Q2_2nn7erreulaFRCQ3_2nn7erreula14HomeNixSignArg
+DisappearHomeNixSign__Q2_2nn7erreulaFv
+
+# language.cpp: the text and voice packs
+igGetLanguage__4CoreFv
