@@ -115,6 +115,7 @@ namespace
         texpack::LogUse("at exit");
         // The guest's threads still run: destroying the statics under them would crash.
         fflush(nullptr);
+        LogFinish();
         std::_Exit(code);
     }
 } // namespace
@@ -154,7 +155,7 @@ int main(int argc, char** argv)
     for (const std::string& warning : warnings)
         fprintf(stderr, "[settings] %s\n", warning.c_str());
     PlatformInit();
-    PlatformInstallFaultHandler(OnFault);
+    PlatformInstallFaultHandler(OnFault, LogFinish);
 
     std::filesystem::path baseFolder, updateFolder;
     if (!TitleFolders(config, settings.arguments, baseFolder, updateFolder))

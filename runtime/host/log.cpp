@@ -4,7 +4,9 @@
 #include "env.h"
 #include "collection/datadir.h"
 #include <SDL3/SDL.h>
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -18,6 +20,7 @@
 #include <windows.h>
 #else
 #include <fcntl.h>
+#include <sys/stat.h>
 #include <sys/utsname.h>
 #include <unistd.h>
 #endif
@@ -40,6 +43,7 @@ namespace
 {
     std::string g_path;
     constexpr int StderrFile = 2;
+    std::atomic<int64_t> g_mirrored{ -1 }; // bytes of the file the terminal got; -1: no copy
 
 #ifdef _WIN32
     std::wstring Wide(const std::string& text)
@@ -81,11 +85,17 @@ namespace
 #ifdef _WIN32
             DWORD size = 0, written = 0;
             if (ReadFile(input, buffer, sizeof(buffer), &size, nullptr) && size > 0)
+            {
                 WriteFile(output, buffer, size, &written, nullptr);
+                g_mirrored += size;
+            }
 #else
             ssize_t size = read(file, buffer, sizeof(buffer));
             if (size > 0)
+            {
                 write(terminal, buffer, size_t(size));
+                g_mirrored += size;
+            }
 #endif
             else
                 std::this_thread::sleep_for(std::chrono::milliseconds(20));
@@ -234,7 +244,22 @@ void LogInit()
 #endif
     setvbuf(stderr, nullptr, _IONBF, 0);
     if (reader >= 0)
+    {
+        g_mirrored = 0;
         std::thread(Mirror, terminal, reader).detach();
+    }
+}
+
+void LogFinish()
+{
+#ifdef _WIN32
+    const int64_t size = _filelengthi64(StderrFile);
+#else
+    struct stat file{};
+    const int64_t size = fstat(StderrFile, &file) == 0 ? int64_t(file.st_size) : 0;
+#endif
+    for (int i = 0; i < 100 && g_mirrored >= 0 && g_mirrored < size; i++)
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
 }
 
 void LogHeader(const RuntimeSettings& settings)

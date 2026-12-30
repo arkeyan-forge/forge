@@ -582,7 +582,7 @@ int main(int argc, char** argv)
     gameoptions::Apply(::game::Current(), settings, arkeyanenv::Get("ARKEYAN_NO_FPS_CAP") == nullptr);
 
     PlatformInit();
-    PlatformInstallFaultHandler(OnFault);
+    PlatformInstallFaultHandler(OnFault, LogFinish);
 
     if (!g_disc.Open(discPath.c_str()))
     {
@@ -1058,5 +1058,6 @@ int main(int argc, char** argv)
     netplay::Finish();
     recompachievements::Finish();
     PortalShutdown();
+    LogFinish();
     std::_Exit(0);
 }

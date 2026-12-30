@@ -25,6 +25,7 @@ extern "C" WINBASEAPI PVOID WINAPI AddVectoredExceptionHandler(ULONG first, PVEC
 namespace
 {
     void (*g_onFault)(const char* description, const void* address);
+    void (*g_onFaultEnd)();
 
     // Set when the guest space could only be reserved: its pages are then committed on first access.
     uint8_t* g_lazyBase;
@@ -124,6 +125,8 @@ namespace
         USHORT count = RtlCaptureStackBackTrace(0, 64, frames, nullptr);
         for (USHORT i = 0; i < count; i++)
             PrintFrame(frames[i]);
+        if (g_onFaultEnd != nullptr)
+            g_onFaultEnd();
         _Exit(1);
     }
 
@@ -136,6 +139,8 @@ namespace
         USHORT count = RtlCaptureStackBackTrace(0, 64, frames, nullptr);
         for (USHORT i = 0; i < count; i++)
             PrintFrame(frames[i]);
+        if (g_onFaultEnd != nullptr)
+            g_onFaultEnd();
         _Exit(1);
     }
 
@@ -170,9 +175,10 @@ void PlatformInit()
 #endif
 }
 
-void PlatformInstallFaultHandler(void (*onFault)(const char* description, const void* address))
+void PlatformInstallFaultHandler(void (*onFault)(const char* description, const void* address), void (*onEnd)())
 {
     g_onFault = onFault;
+    g_onFaultEnd = onEnd;
     SetUnhandledExceptionFilter(OnUnhandledException);
     signal(SIGABRT, OnAbort);
 }

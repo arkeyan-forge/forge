@@ -10,6 +10,9 @@ struct RuntimeSettings;
 // that file instead (test runs); an empty ARKEYAN_LOG writes none. Each line is in the file as soon as it is printed (a
 // crash loses nothing); a terminal still sees it. Call first thing in main, before anything prints.
 void LogInit();
+// Before the process ends without LogInit's copy to the terminal having caught up (a crash, _Exit): waits for it, 1 s at
+// most. The launcher keeps that copy, and a report without the crash in it tells nothing.
+void LogFinish();
 
 // The first lines of the log: version and build, OS, CPU, memory, then the settings. The GPU adapter, backend,
 // window size and resolution scale follow from gpu::Init.

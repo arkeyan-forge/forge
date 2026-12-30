@@ -91,6 +91,7 @@ namespace
         savebackup::SetGameRunning(false, savebackup::Root(ARKEYAN_GAME_ID));
         // The game's threads still run: destroying the statics under them would crash.
         fflush(nullptr);
+        LogFinish();
         std::_Exit(code);
     }
 
@@ -181,7 +182,7 @@ int main(int argc, char** argv)
     for (const std::string& warning : warnings)
         fprintf(stderr, "[settings] %s\n", warning.c_str());
     PlatformInit();
-    PlatformInstallFaultHandler(OnFault);
+    PlatformInstallFaultHandler(OnFault, LogFinish);
 
     const std::string file = settings.arguments.empty() ? Setting(config, "", "iso") : settings.arguments[0];
     if (file.empty())
