@@ -3,7 +3,7 @@
 
 namespace armrecomp
 {
-    // ARM DDI 0406C, A6 and A8: the ARMv6K subset, before Thumb-2.
+    // ARM DDI 0406C, A6 and A8: the ARMv6K subset, before Thumb-2, with Thumb-2's long bl and blx.
     struct ThumbInstruction
     {
         enum Kind
@@ -153,13 +153,15 @@ namespace armrecomp
             out.kind = ThumbInstruction::Branch;
             out.target = pc + 4 + uint32_t(int32_t(int16_t(h << 5)) >> 4);
         }
-        else if ((h & 0xF800) == 0xF000 && ((second & 0xF800) == 0xF800 || (second & 0xF801) == 0xE800))
+        else if ((h & 0xF800) == 0xF000 && ((second & 0xD000) == 0xD000 || (second & 0xD001) == 0xC000)) // bl, blx
         {
             out.kind = ThumbInstruction::Call;
             out.size = 4;
             const bool thumb = (second & 0x1000) != 0;
-            out.target =
-                (thumb ? pc + 4 : (pc + 4) & ~3u) + uint32_t(int32_t(int16_t(h << 5)) * 128) + (second & 0x7FF) * 2;
+            // Bits 13 and 11 of the second half, both set within 4 MB, carry a longer call's distance (ARMv7).
+            const uint32_t sign = h >> 10 & 1, high = (second >> 13 & 1) == sign, low = (second >> 11 & 1) == sign;
+            out.target = (thumb ? pc + 4 : (pc + 4) & ~3u) + (0u - sign) * 0x1000000 + high * 0x800000 +
+                         low * 0x400000 + (h & 0x3FFu) * 0x1000 + (second & 0x7FFu) * 2;
             if (thumb)
                 out.target |= 1;
         }

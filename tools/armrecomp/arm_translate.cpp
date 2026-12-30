@@ -429,9 +429,14 @@ namespace armrecomp
                     found.insert(target);
                 else if (m_image.IsCode(target) && (target < function.begin || target > function.reached.back()))
                 {
-                    // Odd: a Thumb function only behind a veneer, "bx rX" next; else a pointer to odd data (a string).
+                    // Even: a function in a console's program; in a library, data (its startup code's handle) that may
+                    // read as code. Odd: a Thumb function only behind a veneer, "bx rX" next; else a pointer to odd
+                    // data (a string).
                     if ((target & 1) == 0)
-                        found.insert(target);
+                    {
+                        if (m_image.systemCalls)
+                            found.insert(target);
+                    }
                     else if (!function.thumb && m_image.Contains(pc + 4, 4) &&
                              m_image.Word(pc + 4) == (0xE12FFF10 | (word >> 12 & 15)))
                         made.insert(target);

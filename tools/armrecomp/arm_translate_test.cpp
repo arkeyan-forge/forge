@@ -150,6 +150,9 @@ namespace
         Expect(DecodeThumb(0xE7FE, 0, 0x1002).target == 0x1002, "Thumb negative branch displacement");
         Expect(DecodeThumb(0xF7FF, 0xFFFE, 0x1002).target == 0x1003, "Thumb negative BL pair");
         Expect(DecodeThumb(0xF000, 0xE800, 0x1002).target == 0x1004, "Thumb BLX aligns its pc base");
+        Expect(DecodeThumb(0xF400, 0xE000, 0x1000002).target == 0x800004 &&
+                   DecodeThumb(0xF000, 0xD000, 0x1000).target == 0xC01005,
+            "Thumb BLX and BL past 4 MB");
         Expect(DecodeThumb(0xF000, 0xE801, 0x1002).kind == ThumbInstruction::Invalid &&
                    DecodeThumb(0xF000, 0, 0x1002).kind == ThumbInstruction::Invalid,
             "malformed and incomplete Thumb call pairs");
@@ -230,6 +233,23 @@ namespace
         Expect(veneers.Functions().contains(0x1008) && veneers.Functions().at(0x1008).thumb &&
                    !veneers.Functions().contains(0x1014),
             "a veneer's Thumb target is a function, an odd string address is not");
+
+        // "add r0, pc, #0; bx lr" before a word that reads as code ("andeq r0, r0, r0"): a function in a console's
+        // program, data in a library (what its startup code hands to the loader), read there by its loads alone.
+        Image pointer;
+        pointer.base = 0x1000;
+        for (const uint32_t word : { 0xE28F0000u, 0xE12FFF1Eu, 0x00000000u, 0xE12FFF1Eu })
+            for (int shift = 0; shift < 32; shift += 8)
+                pointer.bytes.push_back(uint8_t(word >> shift));
+        pointer.code = { { 0x1000, 0x1010 } };
+        pointer.functions[0x1000] = "startup";
+        for (const bool console : { false, true })
+        {
+            pointer.systemCalls = console;
+            Translator pointers(pointer);
+            pointers.Analyze();
+            Expect(pointers.Functions().contains(0x1008) == console, "an address made from pc, in a library or not");
+        }
 
         // "add pc, rA, rB" through a table of distances from the address "sub rA, pc, #n" made; two cases share one.
         Image added;
@@ -662,6 +682,7 @@ namespace
         memcpy(image.bytes.data(), words, sizeof words);
         image.code = { { 0x1000, 0x1000 + sizeof words } };
         image.functions = { { 0x100C, "" } };
+        image.systemCalls = true;
         armrecomp::Translator translator(image);
         translator.Analyze();
         Expect(translator.Functions().contains(0x1000), "a function only sub rX, pc leads to");
@@ -707,6 +728,7 @@ namespace
         memcpy(image.bytes.data() + 0x110, target, sizeof target);
         image.code = { { 0x1000, 0x1118 } };
         image.functions = { { 0x1000, "" } };
+        image.systemCalls = true;
         armrecomp::Translator translator(image);
         translator.Analyze();
         Expect(translator.Functions().contains(0x1110) && !translator.Functions().contains(0x1108),
