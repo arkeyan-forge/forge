@@ -661,6 +661,29 @@ namespace
         invalid.Write(0x22e, 1);
         invalid.Run();
         Expect(invalid.gpu.Faults() == 1 && invalid.Pixel(1, 1) == Colour{}, "unmapped attribute buffer");
+        Fixture unread;
+        unread.Setup();
+        unread.Write(0x206, 0x8000000);
+        unread.Write(0x207, 3);
+        unread.Write(0x208, (16 << 16) | (1u << 28));
+        unread.Write(0x22e, 1);
+        unread.Run();
+        Expect(unread.gpu.Faults() == 1 && unread.Pixel(1, 1) == Colour{},
+            "unmapped attribute buffer the program does not read");
+        for (uint32_t format = 0; format < 16; ++format)
+            for (const uint32_t past : { 0u, 1u })
+            {
+                Fixture edge; // three vertices up to the memory's last byte, or one byte past it
+                edge.Setup();
+                const uint32_t bytes = ((format >> 2) + 1) * ((format & 3) == 3 ? 4 : (format & 3) == 2 ? 2 : 1);
+                edge.Write(0x201, format);
+                edge.Write(0x203, uint32_t(edge.memory.size()) - 0x30000 - 3 * bytes + past);
+                edge.Write(0x204, 0);
+                edge.Write(0x205, (bytes << 16) | (1u << 28));
+                edge.Write(0x22e, 1);
+                edge.Run();
+                Expect(edge.gpu.Faults() == past, "vertices at the end of the memory");
+            }
     }
     void Flow()
     {

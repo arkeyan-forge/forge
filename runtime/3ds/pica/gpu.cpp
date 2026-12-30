@@ -693,22 +693,18 @@ namespace ctr::pica
                                        : type == 2 ? 2
                                                    : 1;
                 offset = (offset + bytes - 1) & ~uint64_t(bytes - 1);
-                if (m_inputRow[attribute] == NoRow)
-                {
-                    offset += channels * bytes;
-                    continue;
-                }
-                m_inputs[m_inputRow[attribute] / 4] = { 0, 0, 0, 1 }; // the channels it does not have
-                Stream stream{ base + m_regs[r] + offset, nullptr, stride, m_inputRow[attribute], uint8_t(type),
-                    uint8_t(channels), uint8_t(channels * bytes) };
+                const bool read = m_inputRow[attribute] != NoRow;
+                Stream stream{ base + m_regs[r] + offset, nullptr, stride, read ? m_inputRow[attribute] : uint8_t(0),
+                    uint8_t(type), uint8_t(read ? channels : 0), uint8_t(channels * bytes) };
+                offset += stream.bytes;
                 const uint64_t start = stream.address + uint64_t(first) * stride;
-                if (const uint8_t* data = Map(start, uint64_t(last - first) * stride + stream.bytes))
-                {
-                    stream.data = data;
+                stream.data = Map(start, uint64_t(last - first) * stride + stream.bytes);
+                if (stream.data != nullptr)
                     stream.first = first;
-                }
-                m_streams.push_back(stream);
-                offset += channels * bytes;
+                if (read)
+                    m_inputs[stream.row / 4] = { 0, 0, 0, 1 }; // the channels it does not have
+                if (read || stream.data == nullptr) // one the program does not read still fails a vertex out of memory
+                    m_streams.push_back(stream);
             }
         }
     }
