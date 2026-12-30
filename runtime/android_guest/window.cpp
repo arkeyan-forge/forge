@@ -9,6 +9,7 @@
 #include "input.h"
 #include "ndk.h"
 #include "fingers.h"
+#include "host/log_problem.h"
 #include "pad_pointer.h"
 #include <SDL3/SDL.h>
 #define SDL_MAIN_HANDLED
@@ -360,7 +361,7 @@ namespace android
         if (!SDL_Init(SDL_INIT_VIDEO))
         {
             fprintf(stderr, "no video: %s\n", SDL_GetError());
-            std::_Exit(1);
+            LogExit(1);
         }
         if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD))
             Log("no controllers: %s", SDL_GetError());
@@ -390,7 +391,7 @@ namespace android
             SDL_DestroyWindow(g_window);
         }
         if (g_context == nullptr)
-            std::_Exit(1);
+            LogExit(1);
         SDL_SetWindowMinimumSize(g_window, width / 4, height / 4);
         SDL_AddEventWatch(WatchSize, nullptr);
         int pixelWidth = 0, pixelHeight = 0;

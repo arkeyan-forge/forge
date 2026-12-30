@@ -44,9 +44,9 @@ namespace
     {
         const auto* at = static_cast<const uint8_t*>(address);
         if (g_memory.base != nullptr && at >= g_memory.base && at < g_memory.base + 0x100000000ull)
-            fprintf(stderr, "\n[wiiu] %s at guest address 0x%08X\n", description, uint32_t(at - g_memory.base));
+            fprintf(stderr, "\n[wiiu] Fault (%s) at guest address 0x%08X\n", description, uint32_t(at - g_memory.base));
         else
-            fprintf(stderr, "\n[wiiu] %s at host address %p\n", description, address);
+            fprintf(stderr, "\n[wiiu] Fault (%s) at host address %p\n", description, address);
         wiiu::coreinit::PrintCurrentThread("crash");
     }
 
@@ -98,13 +98,13 @@ namespace
 
     void Refuse(const std::string& message)
     {
-        fprintf(stderr, "[wiiu] %s\n", message.c_str());
+        LogError("wiiu", "%s", message.c_str());
         const char* driver = arkeyanenv::Get("SDL_VIDEO_DRIVER");
         if (driver == nullptr || std::string_view(driver) != "offscreen")
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, ARKEYAN_WINDOW_TITLE, message.c_str(), nullptr);
     }
 
-    [[noreturn]] void Quit(int code)
+    [[noreturn]] void Quit(int code, bool closed)
     {
         // A save that another of the game's threads is writing, 5 s at most.
         for (int i = 0; i < 500 && wiiu::system::WritingSaves(); i++)
@@ -114,8 +114,7 @@ namespace
         texpack::Flush();
         texpack::LogUse("at exit");
         // The guest's threads still run: destroying the statics under them would crash.
-        fflush(nullptr);
-        LogFinish();
+        LogEnd(closed ? logtext::Reason::Player : logtext::Reason::Game, code);
         std::_Exit(code);
     }
 } // namespace
@@ -151,11 +150,11 @@ int main(int argc, char** argv)
         return 2;
     }
     LogInit();
-    LogHeader(settings);
+    LogHeader(settings, { ARKEYAN_WINDOW_TITLE, "", "Wii U" });
     for (const std::string& warning : warnings)
         fprintf(stderr, "[settings] %s\n", warning.c_str());
     PlatformInit();
-    PlatformInstallFaultHandler(OnFault, LogFinish);
+    PlatformInstallFaultHandler(OnFault, LogCrashed);
 
     std::filesystem::path baseFolder, updateFolder;
     if (!TitleFolders(config, settings.arguments, baseFolder, updateFolder))
@@ -172,6 +171,7 @@ int main(int argc, char** argv)
     }
     fprintf(stderr, "[wiiu] title %016llX, version %u%s\n", (unsigned long long)title.TitleId(), title.Version(),
         title.HasUpdate() ? " (updated)" : "");
+    LogGameFile("", baseFolder);
     g_memory.Reserve();
     uint32_t entry = 0;
     // The saves after the game: the update's start as a copy of the base's, which a refused start must not make.
@@ -256,7 +256,7 @@ int main(int argc, char** argv)
             wiiu::system::RequestExit();
         }
         if (closed != std::chrono::steady_clock::time_point{} && now - closed > std::chrono::seconds(3))
-            Quit(0);
+            Quit(0, true);
         if (reportEvery.count() > 0 && now - reported >= reportEvery)
         {
             reported = now;
@@ -264,5 +264,6 @@ int main(int argc, char** argv)
         }
     }
     // Asked to end, a game may still end with an error's code.
-    Quit(closed != std::chrono::steady_clock::time_point{} ? 0 : int(g_exitCode));
+    const bool asked = closed != std::chrono::steady_clock::time_point{};
+    Quit(asked ? 0 : int(g_exitCode), asked);
 }

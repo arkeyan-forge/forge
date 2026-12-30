@@ -1,5 +1,6 @@
 #include "guest.h"
 #include "arm_context.h"
+#include "host/log_problem.h"
 #include "platform/platform.h"
 #include <algorithm>
 #include <atomic>
@@ -173,7 +174,7 @@ namespace android
             !file.read(reinterpret_cast<char*>(g_base) + g_armLayout.imageBase, std::streamsize(g_armLayout.imageSize)))
         {
             fprintf(stderr, "Cannot load the game's program\n");
-            std::_Exit(1);
+            LogExit(1);
         }
         PlatformProtectNoAccess(g_base, 0x10000);
         // The table also covers the imports, just below the code, and the host functions, below them.
@@ -405,16 +406,14 @@ extern "C" void ArmBadCall(ArmContext& __restrict ctx, uint8_t*)
         return;
     }
     Log("a call to %08X, where there is no function (from before %08X)", ctx.r[15], ctx.r[14]);
-    fflush(nullptr);
-    std::_Exit(3);
+    LogExit(3);
 }
 
 extern "C" void ArmTrap(ArmContext& ctx, uint32_t address)
 {
     Log("the game stopped itself at %08X (thread %s, r0 %08X, sp %08X)", address, Current().name.c_str(), ctx.r[0],
         ctx.r[13]);
-    fflush(nullptr);
-    std::_Exit(3);
+    LogExit(3);
 }
 
 extern "C" void ArmMissingImport(ArmContext& ctx, const char* name)

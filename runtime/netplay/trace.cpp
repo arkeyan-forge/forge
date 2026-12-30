@@ -1,5 +1,6 @@
 #include "netplay/trace.h"
 #include "host/env.h"
+#include "host/log_problem.h"
 #include "netplay/state_hash.h"
 #include <charconv>
 #include <cstring>
@@ -22,8 +23,7 @@ namespace netplay
         [[noreturn]] void Refuse(const char* message)
         {
             fprintf(stderr, "[netplay] refused: %s\n", message);
-            fflush(stderr);
-            std::_Exit(1);
+            LogExit(1);
         }
 
         void Write(FILE* file, const void* bytes, size_t size)

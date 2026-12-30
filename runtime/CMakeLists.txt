@@ -172,15 +172,8 @@ if(NOT ARKEYAN_KIT_BUILD)
     endif()
 endif()
 target_compile_definitions(ArkeyanRuntime PRIVATE ARKEYAN_VERSION="${PROJECT_VERSION}")
-# The commit the runtime was configured from, for the log's first lines (host/log.cpp).
-execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    OUTPUT_VARIABLE ARKEYAN_BUILD OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-execute_process(COMMAND git diff --quiet HEAD -- runtime ArkeyanRecompLib WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
-    RESULT_VARIABLE ARKEYAN_BUILD_DIRTY ERROR_QUIET)
-if(ARKEYAN_BUILD AND ARKEYAN_BUILD_DIRTY)
-    string(APPEND ARKEYAN_BUILD "-dirty")
-endif()
-set_source_files_properties(host/log.cpp PROPERTIES COMPILE_DEFINITIONS "ARKEYAN_BUILD=\"${ARKEYAN_BUILD}\"")
+include(${CMAKE_SOURCE_DIR}/cmake/build_id.cmake)
+arkeyan_build_id(host/log.cpp)
 
 add_subdirectory(gpu)
 
@@ -364,7 +357,7 @@ add_executable(ArkeyanPadTwinTest host/pad_twin_test.cpp)
 target_include_directories(ArkeyanPadTwinTest PRIVATE .)
 target_link_libraries(ArkeyanPadKeyTest PRIVATE SDL3::SDL3-static)
 # The game's "Report a problem" file: launcher.ini's online values and folders hidden (no game data): ./ArkeyanReportTest
-add_executable(ArkeyanReportTest host/report_test.cpp host/report.cpp)
+add_executable(ArkeyanReportTest host/report_test.cpp host/report.cpp host/log_text.cpp)
 target_include_directories(ArkeyanReportTest PRIVATE .)
 
 # DDS reader and writer, content hash and texture pack index (no game data needed): ./ArkeyanTexturePackTest
@@ -545,6 +538,11 @@ target_include_directories(ArkeyanLogTest PRIVATE .)
 target_compile_definitions(ArkeyanLogTest PRIVATE ARKEYAN_VERSION="${PROJECT_VERSION}")
 target_link_libraries(ArkeyanLogTest PRIVATE ArkeyanRecompGpu ArkeyanHostFiles fmt::fmt SDL3::SDL3-static)
 arkeyan_add_tests(ArkeyanLogTest)
+
+# The clear log and the summary of a report, on made-up logs: ./ArkeyanLogTextTest
+add_executable(ArkeyanLogTextTest host/log_text_test.cpp host/log_text.cpp)
+target_include_directories(ArkeyanLogTextTest PRIVATE .)
+arkeyan_add_tests(ArkeyanLogTextTest)
 
 # The perf log's clock counts nanoseconds: ./ArkeyanClockTest
 add_executable(ArkeyanClockTest platform/clock_test.cpp)
@@ -798,7 +796,7 @@ add_executable(ArkeyanWindowSizeTest host/window_size_test.cpp host/window_size.
 target_include_directories(ArkeyanWindowSizeTest PRIVATE .)
 
 # Settings parser test (launcher.ini, environment, command line; no game data needed): ./ArkeyanSettingsTest
-add_executable(ArkeyanSettingsTest host/settings_test.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/toybox/pad_bindings.cpp host/mouse.cpp)
+add_executable(ArkeyanSettingsTest host/settings_test.cpp host/log_text.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp host/toybox/pad_bindings.cpp host/mouse.cpp)
 target_include_directories(ArkeyanSettingsTest PRIVATE .)
 target_link_libraries(ArkeyanSettingsTest PRIVATE fmt::fmt SDL3::SDL3-static)
 # The runtime's start without a game: the log's first lines, the window, the GPU's output in it (./ArkeyanDisplayCheck
@@ -1447,6 +1445,7 @@ endif()
 # The game's version in its window title (games/<id>/game.txt, read by the top CMakeLists.txt): main.cpp only, so a new
 # version leaves the other files' compile commands (and the kit's compile.args) unchanged.
 set_source_files_properties(main.cpp host/uwp/main.cpp PROPERTIES COMPILE_DEFINITIONS ARKEYAN_GAME_VERSION="${ARKEYAN_GAME_VERSION}")
+arkeyan_build_id(host/uwp/main.cpp)
 # The game's id, for the same reason: only the files that read it differ between games.
 set_property(SOURCE main.cpp host/log.cpp host/portal.cpp host/portal_mixed.cpp host/gamemenu.cpp host/gamemenu_debug.cpp
     host/toybox_host_xbox.cpp kernel/files.cpp

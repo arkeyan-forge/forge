@@ -60,6 +60,24 @@ std::optional<uint32_t> ReadRegion(const std::vector<uint8_t>& xex)
     return ReadBE32(&xex[security + 0x178]);
 }
 
+std::string XexEdition(const std::vector<uint8_t>& xex)
+{
+    const auto execution = ReadExecutionInfo(xex);
+    if (!execution)
+        return "unknown edition";
+    char text[96];
+    snprintf(text, sizeof(text), "title %08X, media %08X, version %u.%u", execution->titleId, execution->mediaId,
+        execution->version >> 28, execution->version >> 24 & 15);
+    const uint32_t region = ReadRegion(xex).value_or(0);
+    const char* name = region == 0xFFFFFFFF ? "every region"
+                       : region == 0        ? ""
+                       : region == 0xFF     ? "America"
+                       : region == 0xFF00   ? "Japan and Asia"
+                       : region == 0xFF0000 ? "Europe"
+                                            : "several regions";
+    return std::string(text) + (*name != 0 ? ", " : "") + name;
+}
+
 bool XexImageReadable(const std::vector<uint8_t>& xex)
 {
     if (xex.size() < 0x18 || ReadBE32(xex.data()) != XexMagic)

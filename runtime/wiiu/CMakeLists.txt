@@ -67,6 +67,7 @@ if(ARKEYAN_WIIU_PPC_DIR)
         string(REPLACE "name=" "" wiiu_name "${wiiu_name}")
         string(REPLACE "version=" "" wiiu_version "${wiiu_version}")
     endif()
+    arkeyan_build_id(${CMAKE_SOURCE_DIR}/runtime/host/log.cpp)
     target_compile_definitions(ArkeyanWiiuRuntime PRIVATE ARKEYAN_GAME_ID="${ARKEYAN_WIIU_GAME}"
         ARKEYAN_VERSION="${PROJECT_VERSION}")
     set_source_files_properties(main.cpp PROPERTIES COMPILE_DEFINITIONS

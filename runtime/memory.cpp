@@ -1,4 +1,5 @@
 #include "memory.h"
+#include "host/log_problem.h"
 #include "host/machine_state.h"
 #include "platform/platform.h"
 #include <algorithm>
@@ -21,8 +22,8 @@ void GuestMemory::Reserve()
     base = PlatformReserveMemory(GuestMemorySize + TailGuardSize);
     if (base == nullptr)
     {
-        fprintf(stderr, "Cannot reserve 4 GB of address space for guest memory\n");
-        std::_Exit(1); // before any guest thread: nothing to flush or join
+        LogError("memory", "cannot reserve 4 GB of address space for guest memory");
+        LogExit(1); // before any guest thread: nothing to join
     }
 
     // Nothing is mapped at the bottom of the console's address space: trap null pointer accesses.

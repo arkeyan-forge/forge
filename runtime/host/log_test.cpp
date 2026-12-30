@@ -1,9 +1,11 @@
-// Checks that a crash report reaches the copy of the log on the terminal, the one the launcher keeps, and not the log
-// file alone: this program starts itself, crashes, and compares the two.
+// The log of a game that crashes, that ends and that stops early, as this program started again writes it: the file has
+// every line, the terminal (the launcher's copy) the same lines or the clear log, and each says how it ended.
 // usage: ArkeyanLogTest
 #include "env.h"
 #include "host/log.h"
 #include "platform/platform.h"
+#include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -17,40 +19,97 @@ static std::string Read(const std::filesystem::path& path)
     return { std::istreambuf_iterator<char>(file), {} };
 }
 
+namespace
+{
+    constexpr int Lines = 20000;
+
+    int Play(const std::string& how)
+    {
+        LogInit();
+        if (how == "refused")
+            return 1;
+        const auto start = std::chrono::steady_clock::now();
+        for (int i = 0; i < Lines; i++)
+            fprintf(stderr, "[file] read block %d of the level\n", i);
+        LogError("gpu", "draw %d refused", 7);
+        const std::chrono::duration<double, std::micro> spent = std::chrono::steady_clock::now() - start;
+        if (how == "end")
+        {
+            printf("a print takes %.1f us\n", spent.count() / Lines);
+            LogEnd(logtext::Reason::Player);
+            LogEnd(logtext::Reason::Game, 3); // said once
+            std::_Exit(0);
+        }
+        PlatformInstallFaultHandler(
+            [](const char* description, const void*) {
+                fprintf(stderr, "Fault (%s) at guest address 0x4\n", description);
+                for (int i = 0; i < 2000; i++)
+                    fprintf(stderr, "[crash] line %d of the report\n", i);
+            },
+            LogCrashed);
+        abort();
+    }
+
+    void Set(const char* name, const std::string& value)
+    {
+#ifdef _WIN32
+        _putenv_s(name, value.c_str());
+#else
+        setenv(name, value.c_str(), 1);
+#endif
+    }
+
+    int g_failures = 0;
+
+    void Check(bool ok, const char* what, const std::string& text)
+    {
+        if (ok)
+            return;
+        g_failures++;
+        fprintf(stderr, "FAIL: %s, in %zu bytes ending with\n%s\n", what, text.size(),
+            text.substr(text.size() - std::min<size_t>(text.size(), 400)).c_str());
+    }
+
+    bool Has(const std::string& text, const char* part) { return text.find(part) != std::string::npos; }
+}
+
 int main(int argc, char** argv)
 {
     if (argc > 1)
-    {
-        LogInit();
-        PlatformInstallFaultHandler(
-            [](const char* description, const void*) {
-                for (int i = 0; i < 2000; i++)
-                    fprintf(stderr, "[crash] %s, line %d of the report\n", description, i);
-            },
-            LogFinish);
-        abort();
-    }
+        return Play(argv[1]);
     const std::filesystem::path folder = std::filesystem::temp_directory_path() / "arkeyan-log-test";
     std::filesystem::remove_all(folder);
     std::filesystem::create_directories(folder);
     const std::filesystem::path log = folder / "game.log", copy = folder / "copy.log";
-#ifdef _WIN32
-    _putenv_s("ARKEYAN_LOG", log.string().c_str());
-    // cmd takes the first and last quotes away
-    const std::string command = "\"\"" + std::string(argv[0]) + "\" crash 2> \"" + copy.string() + "\"\"";
-#else
-    setenv("ARKEYAN_LOG", log.string().c_str(), 1);
-    const std::string command = "\"" + std::string(argv[0]) + "\" crash 2> \"" + copy.string() + "\"";
-#endif
-    const int code = std::system(command.c_str());
-    const std::string written = Read(log), copied = Read(copy);
+    Set("ARKEYAN_LOG", log.string());
+    std::string written, copied;
+    auto run = [&](const char* how) {
+        // cmd takes the first and last quotes away
+        const std::string quote = std::filesystem::path::preferred_separator == '\\' ? "\"" : "";
+        const int code =
+            std::system((quote + "\"" + argv[0] + "\" " + how + " 2> \"" + copy.string() + "\"" + quote).c_str());
+        written = Read(log);
+        copied = Read(copy);
+        return code;
+    };
+    Check(run("crash") != 0, "a crash has an exit code", written);
+    Check(Has(written, "line 1999 of the report") && Has(written, "\n[end] crash, after "), "the crash's log", written);
+    Check(copied == written, "the copy is the same as the log", copied);
+
+    Set("ARKEYAN_LOG_CLEAR", "1");
+    run("crash");
+    Check(Has(copied, "line 1999 of the report") && Has(copied, "[end] crash, after "), "the clear crash", copied);
+    Check(Has(copied, " (x19997 more") && Has(copied, "[log] 19996 of ") && !Has(copied, "block 500 "),
+        "the clear log's folded lines", copied.substr(0, 1000));
+    Check(run("end") == 0, "a normal end", copied);
+    Check(Has(copied, "[gpu] ERROR: draw 7 refused\n") && Has(copied, "[end] closed by the player, after ") &&
+              !Has(copied, "code 3"),
+        "the clear log's end", copied);
+    Check(run("refused") != 0 && Has(copied, "[end] ERROR: stopped on an error"), "a refused start", copied);
+    Check(Has(Read(folder / "game.prev.log"), "closed by the player"), "the run before is kept", written);
     std::filesystem::remove_all(folder);
-    if (code == 0 || written.find("line 1999 of the report") == std::string::npos || copied != written)
-    {
-        fprintf(
-            stderr, "FAIL: exit code %d, %zu bytes in the log, %zu in its copy\n", code, written.size(), copied.size());
+    if (g_failures != 0)
         return 1;
-    }
-    printf("ArkeyanLogTest: all passed (%zu bytes)\n", written.size());
+    printf("ArkeyanLogTest: all passed\n");
     return 0;
 }

@@ -1,5 +1,6 @@
 #include "netplay/scheduler.h"
 #include "host/env.h"
+#include "host/log_problem.h"
 #include "netplay/events.h"
 #include "netplay/session_runtime.h"
 #include "netplay/state_hash.h"
@@ -23,7 +24,7 @@ namespace netplay
             if (Online())
                 return false;
             fprintf(stderr, "[netplay] refused: cooperative scheduling requires deterministic=1 and delivery=frame\n");
-            std::_Exit(1);
+            LogExit(1);
         }
         return true;
     }();
