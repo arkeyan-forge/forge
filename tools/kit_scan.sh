@@ -48,7 +48,10 @@ scan_stream() { # <label> <command...>
     "$@" > "$tmp/stream" 2>/dev/null
     # From stdin: given a file, Xcode's strings parses objects and refuses an Android one.
     { strings -a -n 4 < "$tmp/stream"; tr -d '\000' < "$tmp/stream" | strings -a -n 6; } | sort -u > "$tmp/text"
-    if grep -Eai "$words" "$tmp/text" > "$tmp/hits"; then report "personal string" "$label"; fi
+    # The project's public address (the game menu's Report a problem) names its owner: not personal.
+    if sed 's#github\.com/mflr0/Arkeyan-Launcher##g' "$tmp/text" | grep -Eai "$words" > "$tmp/hits"; then
+        report "personal string" "$label"
+    fi
     case "$label" in
     "$kit/licenses/"* | "$kit/include/simde/"* | "$kit/sysroot/"* | "$kit/res/THIRD_PARTY_NOTICES.md") ;;
     *)

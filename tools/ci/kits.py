@@ -63,6 +63,9 @@ def inventory(path):
                  "share", "include", "res", "licenses", "lib", "commands", "relink"}
     if android:
         top_level |= {"sysroot", "clang", "android"}
+    # The macOS kit carries the system's link stubs: the player's Mac needs no Xcode.
+    if root == "skylanders-kit-macos-arm64":
+        top_level.add("sdk")
     with zipfile.ZipFile(path) as archive:
         files = {}
         seen = set()

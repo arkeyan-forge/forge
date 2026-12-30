@@ -86,6 +86,14 @@ class Kits(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "top-level"):
             kits.inventory(self.kit("linux-x64", toolchain))
 
+    def test_macos_kit_holds_its_sdk_stubs(self):
+        def stubs(files):
+            files["sdk/lib/libSystem.tbd"] = b"invented\n"
+
+        self.assertEqual(kits.inventory(self.kit("macos-arm64", stubs)), dict.fromkeys(kits.GAMES, "1.2.3"))
+        with self.assertRaisesRegex(ValueError, "top-level"):
+            kits.inventory(self.kit("linux-x64", stubs))
+
     def test_rejects_traversal_symlinks_and_unwanted_inputs(self):
         for filename in ("../escape", "/absolute", "config/ssa/fingerprints.txt", "image.bin",
                          "lib/ssa/runtime/guest_layout_record.cpp.o"):
@@ -153,7 +161,7 @@ class Kits(unittest.TestCase):
     def test_kit_scan_matches_whole_words_and_the_user_in_paths(self):
         scan = Path(__file__).parents[1] / "kit_scan.sh"
         words = self.root / "scan-words.txt"
-        words.write_text("# a comment\nzorbo\n")
+        words.write_text("# a comment\nzorbo\nmflr0\n")
 
         def run(text):
             kit = self.root / "scan-kit"
@@ -166,9 +174,10 @@ class Kits(unittest.TestCase):
 
         users = "Us" + "ers"  # split: the tree's own scan refuses a home path written whole
         for text in (f"built in /{users}/qlo/forge\n", f"C:\\{users}\\qlo\\forge\n", "/ho" "me/qlo\n",
-                     "by zorbo\n", "ZORBO-1\n"):
+                     "by zorbo\n", "ZORBO-1\n", "by mflr0\n"):
             self.assertEqual(run(text).returncode, 1, text)
-        for text in ("a pointer read as fQLO@ and qlo.\n", "zorbos unzorbo zorbo_x\n", "the qlo key\n"):
+        for text in ("a pointer read as fQLO@ and qlo.\n", "zorbos unzorbo zorbo_x\n", "the qlo key\n",
+                     "https://github.com/mflr0/Arkeyan-Launcher/issues/new\n"):
             result = run(text)
             self.assertEqual(result.returncode, 0, text + result.stderr)
 
