@@ -40,6 +40,7 @@
 #include <xxhash.h>
 
 #if defined(ARKEYAN_SHADER_CACHE)
+#include "gpu/metal_shaders.h"
 #include "gpu/shader_cache.h"
 #include <zstd.h>
 #if !defined(ARKEYAN_METAL)
@@ -432,8 +433,7 @@ namespace
 
 #if defined(ARKEYAN_SHADER_CACHE)
 #if defined(ARKEYAN_METAL)
-        const uint8_t* compressed = g_compressedAirCache;
-        size_t compressedSize = g_airCacheCompressedSize, size = g_airCacheDecompressedSize;
+        constexpr bool loaded = true; // gpu/metal_shaders.h
 #else
         const uint8_t* compressed = g_compressedSpirvCache;
         size_t compressedSize = g_spirvCacheCompressedSize, size = g_spirvCacheDecompressedSize;
@@ -445,15 +445,16 @@ namespace
             size = g_dxilCacheDecompressedSize;
         }
 #endif
-#endif
         g_draw->shaderCode.resize(size);
         if (ZSTD_isError(ZSTD_decompress(g_draw->shaderCode.data(), size, compressed, compressedSize)))
         {
             fprintf(stderr, "[gpu] the shader cache does not decompress\n");
             g_draw->shaderCode.clear();
         }
+        const bool loaded = !g_draw->shaderCode.empty();
+#endif
         fprintf(stderr, "[gpu] shader cache: %zu shaders\n", size_t(g_shaderCacheEntryCount));
-        if (!g_draw->shaderCode.empty())
+        if (loaded)
         {
 #if defined(_WIN32)
             // D3D12: pipelines built by an earlier run, for this shader cache (pipelines.d3d12 next to pipelines.bin).
@@ -530,15 +531,17 @@ namespace
         auto end = g_shaderCacheEntries + g_shaderCacheEntryCount;
         auto entry = std::lower_bound(
             g_shaderCacheEntries, end, hash, [](const ShaderCacheEntry& e, uint64_t h) { return e.hash < h; });
-        if (entry != end && entry->hash == hash && !g_draw->shaderCode.empty())
+        if (entry != end && entry->hash == hash)
         {
-            RenderShaderFormat format = g_context->renderInterface->getCapabilities().shaderFormat;
             auto created =
                 std::make_unique<gpu::XenosShader>(gpu::XenosShader{ {}, entry->specConstantsMask, hash, false });
 #if defined(ARKEYAN_METAL)
-            created->variants.push_back(g_context->device->createShader(
-                g_draw->shaderCode.data() + entry->airOffset, entry->airSize, "shaderMain", format));
+            created->variants.push_back(
+                gpu::metalshaders::Create(*g_context->device, size_t(entry - g_shaderCacheEntries)));
 #else
+            if (g_draw->shaderCode.empty())
+                return nullptr;
+            RenderShaderFormat format = g_context->renderInterface->getCapabilities().shaderFormat;
             if (g_draw->dxil)
             {
                 // Flags, variant count, the variants' sizes, the variants (shader_cache.h).

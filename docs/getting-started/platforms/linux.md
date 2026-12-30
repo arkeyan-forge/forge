@@ -10,7 +10,7 @@ in a container with lavapipe (CPU Vulkan), never on a real desktop.
 ```
 tools/build_linux.sh "<disc>.iso" [--arch arm64|amd64] [--shader-dump <dir>]
 ```
-`prepare_game.sh` runs on the host (**build the shader cache on the Mac**: a Linux-built cache has no AIR). The image
+`prepare_game.sh` runs on the host. The image
 `arkeyan-linux-<arch>` (`tools/linux/Dockerfile`: Ubuntu 24.04, clang 18, CMake, Ninja, SDL3's
 X11/Wayland/ALSA/PulseAudio/PipeWire/udev/dbus headers, libusb, zlib, the Vulkan loader, Mesa's lavapipe, Xvfb; ~1.4 GB)
 builds `build-linux-<arch>` (RelWithDebInfo, plume Vulkan) in a container that mounts the checkout at `/src`; nothing

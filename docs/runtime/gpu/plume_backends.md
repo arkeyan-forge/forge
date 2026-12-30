@@ -8,7 +8,9 @@ Code: [`gpu/gpu.cpp`](../../../runtime/gpu/gpu.cpp), `gpu/draw.cpp`, `thirdparty
 [`patches/plume_vulkan_strict.patch`](../../../patches/plume_vulkan_strict.patch) (strict Vulkan drivers, below),
 [`patches/plume_swapchain_result.patch`](../../../patches/plume_swapchain_result.patch) (the swap chain's last result, below),
 [`patches/plume_d3d12_blend.patch`](../../../patches/plume_d3d12_blend.patch) (D3D12's per-target blend, below),
-[`patches/plume_metal_errors.patch`](../../../patches/plume_metal_errors.patch) (Metal's command buffer errors, below).
+[`patches/plume_metal_errors.patch`](../../../patches/plume_metal_errors.patch) (Metal's command buffer errors, below),
+[`patches/plume_metal_library.patch`](../../../patches/plume_metal_library.patch) (a shader from a Metal library already
+made, [shaders.md](shaders.md#metal-compiled-on-the-players-mac)).
 Class **[Xbox]** (host side; nothing here is game-specific).
 
 ## Backends
@@ -248,9 +250,9 @@ D3D12 paths that could show black on some GPUs only, and what each leaves in the
 - **No texture-to-buffer copies** on Metal/Vulkan: readbacks use a compute pass (`ReadbackCS` / `ReadbackRawCS`) packing pixels into a buffer.
 - The Metal swapchain's present completion handler captures the swapchain: destroying it right after a present can race (nothing destroys it: the game exits with `_Exit`).
 - Framebuffers cache their sizes (rebuild after a resize) and are keyed by texture pointers: drop them all before destroying a texture (`DestroyTexture` defers until the frame is done).
-- `createShader` takes a **metallib**, not MSL; descriptor set N = `[[buffer(N)]]`, binding = `[[id(binding)]]`.
+- `createShader` takes a **metallib**, not MSL (the games' shaders skip it: `MetalShader(library, entry)`); descriptor set N = `[[buffer(N)]]`, binding = `[[id(binding)]]`.
 - plume's own CMakeLists always builds Vulkan and forces `CMAKE_OSX_DEPLOYMENT_TARGET` 10.15: `plume.cmake` builds only the platform's backends.
-- **Xcode 26+ ships without the Metal compiler**: `xcodebuild -downloadComponent MetalToolchain` (configure fails with that hint).
+- **Xcode 26+ ships without the Metal compiler**, which building the runtime needs for its own passes (`present.metal`; a player needs neither): `xcodebuild -downloadComponent MetalToolchain` (configure fails with that hint).
 - Triangle fans: unsupported on Metal and D3D12 (none seen).
 - Pulled vertices and `ParamGen`: every backend since 2026-11-03 (before, SPIR-V read the vertex's own data and had no param_gen: the squares below).
 - **A texture's default view follows the resource, not the shader** (2026-11-10): a cube map (six slices, `RenderTextureFlag::CUBE`) or a stacked array bound with `setTexture(..., nullptr)` is a 2D array on D3D12 and Vulkan, and Metal's texture is a 2D array too. The bindless heaps declare `Texture2D`, `Texture3D` and `TextureCube`: a read through another type is undefined (NVIDIA returned 0 from every cube map, AMD and Apple the faces; Apple read the lower mips differently). `gpu/heap_view.h` gives every cube map, array and swizzle a view of the heap's type, the cube placeholder included. The validation layer does not see it in the bindless heaps, with or without GPU-assisted validation.
@@ -331,7 +333,7 @@ SuperChargers and Imaginators on the macOS Vulkan build (`-DARKEYAN_MACOS_VULKAN
 `tools/regress/moltenvk_exe.sh` as the hub tests' `LIVE_EXE` ([how-to](../../getting-started/platforms/README.md#proving-a-game-on-every-backend-how-to)):
 both hub tests pass, no `[mvk-error]`, no failed pipeline, the shots match Metal's (differences are animation timing).
 - **Pipelines built at draw time cost 50-220 ms each** on MoltenVK (SPIR-V to MSL, then Metal's compiler; 1-2 ms on Metal
-  with the cache's AIR): a first run stutters; the second start loads `pipelines.bin` (359 pipelines ready in 167 ms).
+  with its compiled shaders): a first run stutters; the second start loads `pipelines.bin` (359 pipelines ready in 167 ms).
 - **60 held** (`game_perf.sh`, `FALLBACK=0`, scale 2, load 8-14): SuperChargers' Academy 60.0 fps (Metal 59.6);
   Imaginators' `hub_2016` **53.2 fps** (Metal 60.0): GPU-bound, the GPU thread busy 100 %, 14.8-16.8 ms a frame waiting
   for the GPU, the CPU side unchanged. `MVK_CONFIG_SYNCHRONOUS_QUEUE_SUBMITS=0` gives the same 53.4: the GPU's work as

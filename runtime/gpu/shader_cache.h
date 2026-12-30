@@ -12,8 +12,8 @@ struct ShaderCacheEntry
     uint32_t dxilSize;
     uint32_t spirvOffset;
     uint32_t spirvSize;
-    uint32_t airOffset;
-    uint32_t airSize;
+    uint32_t mslOffset;
+    uint32_t mslSize;
     uint32_t specConstantsMask;
     const char* filename;
 };
@@ -31,9 +31,10 @@ extern const size_t g_dxilCacheDecompressedSize;
 #endif
 
 #if defined(ARKEYAN_METAL)
-extern const uint8_t g_compressedAirCache[];
-extern const size_t g_airCacheCompressedSize;
-extern const size_t g_airCacheDecompressedSize;
+// shader_common.h (up to the first entry's mslOffset), then each shader's Metal text after it (gpu/metal_shaders.h).
+extern const uint8_t g_compressedMslCache[];
+extern const size_t g_mslCacheCompressedSize;
+extern const size_t g_mslCacheDecompressedSize;
 #else
 extern const uint8_t g_compressedSpirvCache[];
 extern const size_t g_spirvCacheCompressedSize;

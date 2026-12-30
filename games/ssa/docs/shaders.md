@@ -7,7 +7,7 @@
 - 81 more containers embedded in `default.xex`.
 - Bink 1's movie shaders are built at run time: not on the disc.
 - Totals: 1174 containers in the archives and the XEX, 1119 once duplicates are removed, plus the run-time ones; **all 1122 translate**
-  (with AIR, SPIR-V and DXIL).
+  (with Metal text, SPIR-V and DXIL).
 - The 2 that Metal used to reject (`2EB16A1FF553A092`, `CF51652CDDD369A7`; with a third, `shaders.lsa` 975, 977 and 979) are **the grass vertex shaders**
   (`GrassInfo` constants): each samples a wind simulation texture (`SimSampler`) in the vertex stage, which the translator did not support. Their draws were skipped, so **the grass fringes were missing**
   (the islands' edges in the Heroic Challenges: 8 of the 32 challenge levels drew it in a 34-run scan, `challenge_level_018` shows the difference). Fixed by vertex texture fetch:

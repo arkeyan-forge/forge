@@ -1,0 +1,36 @@
+diff --git a/plume_metal.cpp b/plume_metal.cpp
+index cae4bfb..660527b 100644
+--- a/plume_metal.cpp
++++ b/plume_metal.cpp
+@@ -1367,6 +1367,18 @@ namespace plume {
+         }
+     }
+ 
++    MetalShader::MetalShader(MTL::Library *library, const char *entryPointName) {
++        assert(library != nullptr);
++        assert(entryPointName != nullptr);
++
++        format = RenderShaderFormat::METAL;
++
++        MetalAutoreleasePool releasePool;
++        functionName = NS::String::string(entryPointName, NS::UTF8StringEncoding);
++        functionName->retain();
++        this->library = library->retain();
++    }
++
+     MetalShader::~MetalShader() {
+         MetalAutoreleasePool releasePool;
+         functionName->release();
+diff --git a/plume_metal.h b/plume_metal.h
+index 28a2d6f..317bca5 100644
+--- a/plume_metal.h
++++ b/plume_metal.h
+@@ -654,6 +654,8 @@ namespace plume {
+         NS::String *debugName = nullptr;
+ 
+         MetalShader(const MetalDevice *device, const void *data, uint64_t size, const char *entryPointName, RenderShaderFormat format);
++        // Skylanders: a function of a library the caller compiled, which several shaders share.
++        MetalShader(MTL::Library *library, const char *entryPointName);
+         ~MetalShader() override;
+         virtual void setName(const std::string &name) override;
+         MTL::Function* createFunction(const RenderSpecConstant *specConstants, uint32_t specConstantsCount) const;

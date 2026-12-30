@@ -4,6 +4,7 @@
 #include "disc/wiiu_title.h"
 #include "gpu/frame_stats.h"
 #include "gpu/gpu.h"
+#include "gpu/metal_shaders.h"
 #include "gpu/no_gpu.h"
 #include "host/audio.h"
 #include "host/collection/datadir.h"
@@ -15,6 +16,7 @@
 #include "host/log.h"
 #include "host/pause.h"
 #include "host/settings.h"
+#include "host/shader_wait.h"
 #include "host/texture_pack.h"
 #include "host/window_size.h"
 #include "platform/platform.h"
@@ -133,6 +135,8 @@ extern "C" void ppc_spin_hint() { std::this_thread::yield(); }
 
 int main(int argc, char** argv)
 {
+    if (argc == 2 && std::string_view(argv[1]) == "--prepare-shaders") // before any of the player's files is touched
+        return gpu::PrepareShaders();
     datadir::MigrateOnce();
     const LauncherConfig config = LoadLauncherConfig(LauncherConfigPath());
     RuntimeSettings settings;
@@ -204,6 +208,7 @@ int main(int argc, char** argv)
         wiiu::system::Shutdown();
         return 1;
     }
+    shaderwait::Wait(settings.language.starts_with("fr"));
     wiiu::input::SetMenuHost({ "WiiU-" ARKEYAN_GAME_VERSION, gpu::FramesPresented, HostAudioSetVolume,
         wiiu::gx2::SetFrameRate, [](uint32_t mode) { gpu::g_settings.edgeSmoothing = mode; }, wiiu::gx2::EdgeSmoothing,
         wiiu::coreinit::RunningThreads, wiiu::gx2::HostTextures });

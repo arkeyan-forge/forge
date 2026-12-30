@@ -5,13 +5,12 @@
 // The kit holds several games (kit.txt: games=ssa,giants,swapforce,trapteam). The disc's default.xex, by its SHA-256,
 // identifies one (config/<id>/game.txt); everything below then comes from that game's part of the kit.
 //
-// Steps: the compiler (llvm-mingw on Windows, zig's clang on Linux: downloaded and checked; Xcode's clang on macOS),
-// the disc's files
+// Steps: the compiler (llvm-mingw on Windows, zig's clang on Linux and macOS: downloaded and checked), the disc's files
 // (default.xex, its loaded image, the shader archives), the game code (XenonRecomp, a separate program of the kit), the
 // shaders (XenosRecomp, likewise), the code layout record (a kit with layout_record=), compiling and linking against
-// the kit's prebuilt runtime, then a short headless run
-// of the new game that saves the shaders it builds at run time (Bink movies) and a rebuild of the shader cache with
-// them. Work files stay in <game dir>/arkeyan-work (or its existing ssabuild-work), so a rerun only redoes what changed.
+// the kit's prebuilt runtime, then a short headless run of the new game that saves the shaders it builds at run time (Bink
+// movies) and a rebuild of the shader cache with them; on macOS the new game then has the system compile its shaders.
+// Work files stay in <game dir>/arkeyan-work (or its existing ssabuild-work), so a rerun only redoes what changed.
 #include "host/collection/datadir.h"
 #include "host/env.h"
 #include <stb_image.h>
@@ -100,13 +99,20 @@ namespace
         "e3ad77d117a4bea19a7a3b333341824d79a5a371004a10e25b8504e7b3047666", 190725905, 750,
         "bin/x86_64-w64-mingw32-clang++.exe" };
     constexpr const char* Exe = ".exe";
-#elif defined(__linux__) && !defined(__ANDROID__)
-    // zig's clang with its own libc++ and glibc stubs: no system compiler, headers or -dev package is needed, and
-    // the game targets glibc 2.34 whatever the distribution (docs/tools/arkeyan-builder.md). The kit records the same version.
+#elif !defined(__ANDROID__)
+    // zig's clang with its own libc++, libc headers and stubs: no system compiler, headers, -dev package or Xcode is
+    // needed; on Linux the game targets glibc 2.34 whatever the distribution (docs/tools/arkeyan-builder.md). The kit
+    // records the same version.
     constexpr const char* ZigVersion = "0.17.0";
+#ifdef __APPLE__
+    constexpr Toolchain Compiler = { "zig 0.17.0", "zig-aarch64-macos-0.17.0",
+        "https://ziglang.org/download/0.17.0/zig-aarch64-macos-0.17.0.tar.xz",
+        "b607e9b9234790a008116ae5bdb71c6243b84b9fb42a53a9e70fde41c06c536a", 53985220, 422, "zig" };
+#else
     constexpr Toolchain Compiler = { "zig 0.17.0", "zig-x86_64-linux-0.17.0",
         "https://ziglang.org/download/0.17.0/zig-x86_64-linux-0.17.0.tar.xz",
         "1cbe9df9f27e6b78d14ccbca43b6703a404ef79ef1c463de901d7f088d4e2026", 57332648, 410, "zig" };
+#endif
     constexpr const char* Exe = "";
 #else
     constexpr const char* Exe = "";
@@ -365,9 +371,9 @@ namespace
     }
 
     // Arguments after the program go through a response file: no command line length limit, and paths with spaces or
-    // accents are passed as they are (clang reads it as UTF-8, GNU quoting). zig's driver (zig c++, Linux) gets them
+    // accents are passed as they are (clang reads it as UTF-8, GNU quoting). zig's driver (Linux, macOS) gets them
     // all on the command line instead: its own response-file reader opens a quote at any apostrophe and never closes
-    // it ("Spyro's", a home folder "O'Brien"), and Linux's command line has room for the whole link.
+    // it ("Spyro's", a home folder "O'Brien"), and their command line has room for the whole link.
     std::vector<std::string> WithResponseFile(const std::vector<std::string>& args, const fs::path& rsp)
     {
         if (args.size() > 1 && (args[1] == "c++" || args[1] == "cc"))
@@ -391,8 +397,8 @@ namespace
 
     // --- toolchain -------------------------------------------------------------------------------------------------
 
-    // The first line the compiler prints about itself, for the compile keys: its path stays the same across an Xcode
-    // update (/usr/bin/clang++) or with --toolchain. The other lines name its folder, which an Android update moves.
+    // The first line the compiler prints about itself, for the compile keys: its path can stay the same for another
+    // compiler (--toolchain). The other lines name its folder, which an Android update moves.
     std::string CompilerVersion(const Build& build, const std::vector<std::string>& command)
     {
         RunOptions run;
@@ -406,7 +412,7 @@ namespace
         return text.substr(0, text.find_first_of("\r\n"));
     }
 
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+#ifndef __ANDROID__
     bool HasCompiler(const fs::path& root) { return fs::exists(root / Compiler.compiler); }
     bool ToolchainReady(const fs::path& root) { return HasCompiler(root) && fs::exists(root / "ssabuild-ready.txt"); }
 
@@ -550,7 +556,7 @@ namespace
     // Before the first compile: the compiler's download, if it was started; a failed download fails the install here.
     void WaitForToolchain(Build& build)
     {
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+#ifndef __ANDROID__
         if (!build.toolchainTask)
             return;
         Log("waiting for the compiler download");
@@ -590,32 +596,10 @@ namespace
         build.compilerVersion = CompilerVersion(build, { clang.string(), "--version" });
         build.vars["LD"] = KitProgramPath(build, "lld-gnu-ld").string();
         Log("compiler: " + clang.string());
-#elif defined(__linux__)
+#else
         if (build.kit["zig"] != ZigVersion)
             Fail("the kit was built with zig " + build.kit["zig"] + ", this Arkeyan-Builder uses " + ZigVersion);
         FindOrFetchToolchain(build);
-#else
-        fs::path out = build.work / "logs" / "xcrun.txt";
-        RunOptions run;
-        run.log = out;
-        if (Run({ "xcrun", "--find", "clang++" }, run) != 0)
-            Fail("Xcode's command line tools are missing: run xcode-select --install, then try again");
-        std::string clang = ReadText(out);
-        clang.erase(clang.find_last_not_of("\r\n ") + 1);
-        // Named, not the default: a broken default (an old command line tools SDK) fails the build otherwise.
-        if (Run({ "xcrun", "--sdk", "macosx", "--show-sdk-path" }, run) != 0)
-            Fail("no macOS SDK found (xcrun --sdk macosx --show-sdk-path)");
-        std::string sdk = ReadText(out);
-        sdk.erase(sdk.find_last_not_of("\r\n ") + 1);
-        // The /usr/bin driver passes the SDK on; the toolchain's own clang++ would not find the headers.
-        build.vars["CXX"] = "/usr/bin/clang++";
-        build.vars["SDK"] = sdk;
-        if (Run({ "xcrun", "--sdk", "macosx", "--show-sdk-version" }, run) != 0)
-            Fail("no macOS SDK found (xcrun --sdk macosx --show-sdk-version)");
-        build.compilerVersion = CompilerVersion(build, { build.vars["CXX"], "--version" }) + ", SDK " + ReadText(out);
-        Log("compiler: " + clang + ", SDK " + sdk);
-        if (Run({ "xcrun", "-sdk", "macosx", "metal", "--version" }, run) != 0)
-            Fail("the Metal shader compiler is missing: run xcodebuild -downloadComponent MetalToolchain (Xcode 26+)");
 #endif
 #endif
     }
@@ -1775,6 +1759,29 @@ namespace
                              " shaders have no D3D12 version; use Vulkan in video settings or update the game tools.");
     }
 
+    // A child that prints "Progress <done> <total>" (flushed) as it goes: the step's progress bar.
+    std::function<bool()> ChildProgress(const fs::path& path)
+    {
+        return [path, shown = std::pair<uint64_t, uint64_t>()]() mutable {
+            std::ifstream log(path, std::ios::binary | std::ios::ate);
+            if (!log)
+                return false;
+            std::streamoff size = log.tellg();
+            std::string tail(size_t(std::min<std::streamoff>(size, 4096)), '\0');
+            log.seekg(size - std::streamoff(tail.size()));
+            log.read(tail.data(), std::streamsize(tail.size()));
+            size_t at = tail.rfind("Progress ");
+            unsigned long long done = 0, total = 0;
+            if (at != std::string::npos && sscanf(tail.c_str() + at, "Progress %llu %llu", &done, &total) == 2 &&
+                total > 0 && (done != shown.first || total != shown.second))
+            {
+                shown = { done, total };
+                Progress(done, total);
+            }
+            return false;
+        };
+    }
+
     void TranslateShaders(Build& build)
     {
         Step("shaders", "Translating the shaders");
@@ -1787,13 +1794,13 @@ namespace
         const std::string program =
             wiiu ? "ArkeyanLatteRecomp" : "XenosRecomp"; // the same output, streams and log lines
         fs::path xenos = KitProgramPath(build, program);
-        // Only the streams the game reads are compiled: the AIR on macOS, the SPIR-V on Linux, the DXIL and the SPIR-V
+        // Only the streams the game reads are made: the Metal text on macOS, the SPIR-V on Linux, the DXIL and the SPIR-V
         // on Windows. ARKEYAN_WINDOWS_SHADERS=1 adds Windows' two on another OS, for a cross build of a Windows kit from this
         // run's cache (a developer check); a player's install never sets it.
         bool windows = build.platform == "windows-x64";
-        std::string streams = windows ? "dxil,spirv" : build.macos ? "air" : "spirv";
+        std::string streams = windows ? "dxil,spirv" : build.macos ? "msl" : "spirv";
         if (!windows && GetEnv("ARKEYAN_WINDOWS_SHADERS") == "1")
-            streams = build.macos ? "dxil,spirv,air" : "dxil,spirv";
+            streams = build.macos ? "dxil,spirv,msl" : "dxil,spirv";
         std::string expected =
             DiscStamp(build) + "runtime=" + RuntimeShaderList(build) + "\ntranslator=" + Sha256File(xenos) +
             "\ncommon=" + Sha256File(build.options.kit / "share" / "shader_common.h") + "\nstreams=" + streams + "\n";
@@ -1836,30 +1843,11 @@ namespace
             WriteText(cacheStamp, cacheId);
         }
 
-        // XenosRecomp prints "Progress <done> <total>" (flushed) as it goes: the step's progress bar.
-        std::pair<uint64_t, uint64_t> shown{ 0, 0 };
         RunOptions run;
         run.cwd = build.work;
         run.log = build.work / "logs" / "xenosrecomp.log";
         run.timeoutSeconds = 30 * 60;
-        run.poll = [&]() {
-            std::ifstream log(run.log, std::ios::binary | std::ios::ate);
-            if (!log)
-                return false;
-            std::streamoff size = log.tellg();
-            std::string tail(size_t(std::min<std::streamoff>(size, 4096)), '\0');
-            log.seekg(size - std::streamoff(tail.size()));
-            log.read(tail.data(), std::streamsize(tail.size()));
-            size_t at = tail.rfind("Progress ");
-            unsigned long long done = 0, total = 0;
-            if (at != std::string::npos && sscanf(tail.c_str() + at, "Progress %llu %llu", &done, &total) == 2 &&
-                total > 0 && (done != shown.first || total != shown.second))
-            {
-                shown = { done, total };
-                Progress(done, total);
-            }
-            return false;
-        };
+        run.poll = ChildProgress(run.log);
         fs::remove(shaders / "shader_cache.cpp"); // a successful child must produce this run's output
         std::vector<std::string> command{ Slashes(xenos) };
         if (wiiu)
@@ -1952,7 +1940,7 @@ namespace
 
     // --- compile and link ------------------------------------------------------------------------------------------
 
-    // zig's copies of what it just built (Linux): Arkeyan-Builder keeps its own objects in obj/.
+    // zig's copies of what it just built (Linux, macOS): Arkeyan-Builder keeps its own objects in obj/.
     void ClearCompilerCache(const Build& build)
     {
         std::error_code error;
@@ -2190,7 +2178,7 @@ namespace
     {
         Step("compile", "Compiling the game");
         WaitForToolchain(build);
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+#ifndef __ANDROID__
         // An antivirus that quarantined part of the downloaded compiler leaves it unable to start, on every retry,
         // while its --version check still passes: fetch it again once. A compiler given with --toolchain is left alone.
         try
@@ -2345,6 +2333,26 @@ namespace
     }
 
     fs::path WithSuffix(fs::path path, const char* suffix) { return path += suffix; }
+
+    // macOS compiles the game's shaders and keeps them for this game (runtime/gpu/metal_shaders.h): done here, the first
+    // start does not wait for it. After Publish: a copy at another path starts without them. The game does it itself
+    // otherwise, so a failure is a warning.
+    void PrepareShaders(const Build& build)
+    {
+        if (!build.macos)
+            return;
+        Step("prepare", "Preparing the graphics");
+        RunOptions run;
+        run.log = build.work / "logs" / "prepare-shaders.log";
+        run.timeoutSeconds = 15 * 60;
+        run.poll = ChildProgress(run.log);
+        if (const int result = Run({ build.exe.string(), "--prepare-shaders" }, run); result != 0)
+        {
+            LogTail(run.log);
+            Emit("warn", "the graphics could not be prepared (exit code " + std::to_string(result) +
+                             "): the game does it at its first start");
+        }
+    }
 
     // Copies every staged entry (the runtime or its bundle, the fonts, the notices) over its --out copy, each switched by
     // renames. Only a folder's switch takes two renames (target to .old, .new to target); RecoverPublish finishes it.
@@ -3477,6 +3485,7 @@ int main(int argc, char** argv)
                     Emit("warn", problem.message);
                 }
             Publish(build);
+            PrepareShaders(build);
             EndStep();
             Emit("done", Slashes(build.exe));
             return 0;
@@ -3505,6 +3514,7 @@ int main(int argc, char** argv)
         if (!options.hdTextures.empty())
             HdTextures(build);
         Publish(build);
+        PrepareShaders(build);
         EndStep();
         auto seconds = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - started);
         Log("finished in " + std::to_string(seconds.count()) + " s");

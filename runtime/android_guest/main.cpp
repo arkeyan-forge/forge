@@ -229,6 +229,8 @@ static const RuntimeSettings& ToyboxSettings(const LauncherConfig& config, char*
 
 int main(int argc, char** argv)
 {
+    if (argc == 2 && std::string_view(argv[1]) == "--prepare-shaders") // these games' own are in the program, compiled
+        return 0;
 #ifdef __ANDROID__
     // An app has no terminal: the log goes to the data root, beside the other games' (settings.md).
     androiddevice::UseAppStorage();

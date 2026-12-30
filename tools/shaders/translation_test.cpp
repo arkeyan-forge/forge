@@ -238,11 +238,11 @@ static void VertexFetches(const std::string& common)
 static void CacheKey()
 {
     const uint64_t configuration = 0xABCDEF1234567000ull;
-    const uint32_t dxil = 1, spirv = 2, air = 4;
-    CHECK(!CacheKeyCovers(1, configuration, spirv | air));
-    CHECK(!CacheKeyCovers(0x100 | dxil | spirv | air, configuration, dxil));
+    const uint32_t dxil = 1, spirv = 2, msl = 4;
+    CHECK(!CacheKeyCovers(1, configuration, spirv | msl));
+    CHECK(!CacheKeyCovers(0x100 | dxil | spirv | msl, configuration, dxil));
     CHECK(CacheKeyCovers(configuration | 0x100 | dxil | spirv, configuration, spirv));
-    CHECK(!CacheKeyCovers(configuration | 0x100 | spirv | air, configuration, dxil | spirv));
+    CHECK(!CacheKeyCovers(configuration | 0x100 | spirv | msl, configuration, dxil | spirv));
     CHECK(!CacheKeyCovers((configuration ^ 0x1000) | 0x100 | spirv, configuration, spirv));
     const std::string arguments = DxcCompiler::signature();
     for (const char* argument : { "-T vs_6_0", "-T ps_6_0", "-spirv", "-fvk-invert-y", "-Qstrip_reflect",

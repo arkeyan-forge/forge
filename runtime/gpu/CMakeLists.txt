@@ -6,6 +6,7 @@ if(APPLE AND NOT ARKEYAN_MACOS_VULKAN)
     set(ARKEYAN_METAL ON)
 endif()
 add_library(ArkeyanRecompGpu STATIC gpu.cpp gx.cpp pica.cpp draw.cpp buffer_cache.cpp worker.cpp frame_stats.cpp upscale.cpp no_gpu.cpp
+    metal_shaders.cpp
     ../host/resident_memory.cpp ../host/art/xenos_texture.cpp ../host/art/etc1.cpp)
 if(ARKEYAN_METAL)
     target_sources(ArkeyanRecompGpu PRIVATE ../platform/metal_device.cpp)

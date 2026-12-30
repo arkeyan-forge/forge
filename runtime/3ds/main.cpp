@@ -162,6 +162,8 @@ portalprompt::Prompt ctr::ReadPortalPrompt()
 
 int main(int argc, char** argv)
 {
+    if (argc == 2 && std::string_view(argv[1]) == "--prepare-shaders") // these games' own are in the program, compiled
+        return 0;
     datadir::MigrateOnce();
     const LauncherConfig config = LoadLauncherConfig(LauncherConfigPath());
     RuntimeSettings settings;

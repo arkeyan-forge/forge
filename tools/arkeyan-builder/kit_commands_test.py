@@ -12,7 +12,7 @@ SCRIPT = ROOT / "tools/arkeyan-builder/kit_commands.py"
 
 
 class KitCommandsTest(unittest.TestCase):
-    def tree(self, folder, wii, android=False):
+    def tree(self, folder, wii, android=False, macos=False):
         build = folder / ("wii build" if wii else "xbox build")
         stub = folder / "stub headers"
         build.mkdir()
@@ -26,12 +26,17 @@ class KitCommandsTest(unittest.TestCase):
         forced = ROOT / ("runtime/wii/gather_pipe.h" if wii else "ArkeyanRecompLib/indirect_call_guard.h")
         # The NDK's compiler: its target and sysroot, and the runtime as a shared library (libmain.so).
         ndk = ["--target=aarch64-none-linux-android28", "--sysroot=/ndk/sysroot"] if android else []
+        if macos: # Xcode's clang, on the kit's machine only
+            ndk = ["-arch", "arm64", "-isysroot", "/Xcode/MacOSX.sdk", "-mmacosx-version-min=26.0"]
         compile_command = ["/tool/clang++", *ndk, *includes, "-O2", "-MD", "-MT", "mapping.o", "-MF", "mapping.d",
                            "-include", str(forced), "-o", "mapping.o", "-c", str(stub / "ppc_func_mapping.cpp")]
         link_command = ["/tool/clang++", *ndk, obj, "-o", "Synthetic Racing", archive, "libShared.a"]
         if android:
             link_command = ["/tool/clang++", *ndk, "-shared", "-Wl,-soname,libmain.so", obj, "-o", "libmain.so",
                             archive, "libShared.a", "-latomic", "-lm"]
+        if macos:
+            link_command += ["-framework", "Metal", "-F/Xcode/Frameworks", "-framework", "IOKit", "-framework", "Metal",
+                             "-Xlinker", "-weak_framework", "-Xlinker", "CoreHaptics"]
         rules = ["rule compile", "  command = " + shlex.join(compile_command),
                  "rule link", "  command = " + shlex.join(link_command),
                  "rule ready", "  command = unused",
@@ -152,6 +157,25 @@ class KitCommandsTest(unittest.TestCase):
                              device + "-fuse-ld=lld\n--ld-path=${LD}\n" + target +
                              "-shared\n-Wl,-soname,libgame.so\n${KIT}/lib/synthetic/runtime/runtime_main.cpp.o\n"
                              "-o\n${OUT}\n${OBJECTS}\n${KIT}/lib/libShared.a\n-latomic\n-lm\n")
+
+    def test_macos(self):
+        with tempfile.TemporaryDirectory(prefix="kit-recipes-") as temp:
+            folder = pathlib.Path(temp)
+            kit = folder / "kit"
+            build, stub, _ = self.tree(folder, False, macos=True)
+            self.pack("synthetic", build, stub, kit)
+            commands = kit / "commands/synthetic"
+            # The player's compiler is zig, which needs no Xcode: no SDK, the frameworks' stubs from the kit, and each
+            # framework once (macOS does not start a program that names one twice).
+            compiler = "${CXX}\nc++\n-target\naarch64-macos.26.0\n-g0\n"
+            self.assertEqual((commands / "compile.args").read_text(),
+                             compiler + "-I${PPC}\n-I${KIT}/include/simde\n-O2\n-include\n"
+                             "${KIT}/include/indirect_call_guard.h\n-o\n${OBJ}\n-c\n${SRC}\n")
+            self.assertEqual((commands / "link.args").read_text(),
+                             compiler + "-F${KIT}/sdk/Frameworks\n-L${KIT}/sdk/lib\n"
+                             "${KIT}/lib/synthetic/runtime/runtime_main.cpp.o\n-o\n${OUT}\n${OBJECTS}\n"
+                             "${KIT}/lib/libShared.a\n-framework\nMetal\n-framework\nIOKit\n"
+                             "-Xlinker\n-weak_framework\n-Xlinker\nCoreHaptics\n")
 
     def test_arm_games(self):
         for target in ("ArkeyanBattlegrounds", "ArkeyanLostIslands", "ArkeyanSpyro3ds"):

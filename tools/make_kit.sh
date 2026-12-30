@@ -375,9 +375,7 @@ OFL-Bungee.txt resources/launcher/fonts/OFL-Bungee.txt
 LIST
     tar -xJOf "$kit/licenses/ffmpeg-8.1.2-without-tests.tar.xz" ffmpeg-8.1.2/COPYING.LGPLv2.1 > "$c/FFmpeg-COPYING.LGPLv2.1.txt"
     if [ "$3" = linux-x64 ]; then
-        # The compiler Arkeyan-Builder downloads, and the runtime of the kit's programs (libc++, libc++abi, libunwind and
-        # compiler-rt, linked statically by zig).
-        cp /opt/zig/LICENSE "$c/zig-MIT.txt"
+        # The runtime of the kit's programs (libc++, libc++abi, libunwind and compiler-rt, linked statically by zig).
         cp /opt/zig/lib/libcxx/LICENSE.TXT "$c/llvm-libcxx-LICENSE.TXT"
     else
         cp "${LLVM_MINGW_ROOT:-$deps/toolchains/llvm-mingw-$LLVM_MINGW_VERSION-ucrt-macos-universal}/LICENSE.TXT" "$c/llvm-mingw-LICENSE.TXT"
@@ -395,7 +393,7 @@ LIST
         # The compiler that built the kit, as it names itself; zig= and llvm_mingw= are the one the player's build must use.
         if [ "$3" = windows-x64 ]; then cxx=$LLVM_MINGW_ROOT/bin/x86_64-w64-mingw32-clang++; else cxx=${CXX:-c++}; fi
         echo "compiler=$($cxx --version | head -1)"
-        if [ "$3" = linux-x64 ]; then echo "zig=$zig_version"; fi
+        if [ "$3" != windows-x64 ]; then echo "zig=$zig_version"; fi
         if [ "$3" = windows-x64 ]; then echo "llvm_mingw=20260922"; fi
         for g in $games; do
             echo "game_version.$g=$(sed -n 's/^version=//p' games/$g/game.txt)"
@@ -430,7 +428,8 @@ strip_kit() { # <kit dir> <windows|macos|linux>
             strip -x "$f"
             codesign --force --sign - "$f"
         done
-        find "$1/lib" -type f \( -name '*.a' -o -name '*.o' \) -exec strip -S {} +
+        # Not the libraries: they hold no debug info, and strip clears the mark that keeps __objc_imageinfo, which the
+        # player's linker then leaves out: the game would crash at its first Objective-C call.
     fi
 }
 
@@ -540,7 +539,13 @@ for platform in $platforms; do
         # One FFmpeg for every game (built by tools/ffmpeg/build.sh, again only when its recipe changes).
         ffmpeg=${FFMPEG_MACOS:-$deps/ffmpeg/macos-arm64}
         JOBS=$jobs FFMPEG_WORK=$deps/ffmpeg/work tools/ffmpeg/build.sh host "$ffmpeg"
-        build_runtimes "$b" -DARKEYAN_FFMPEG_ROOT="$ffmpeg"
+        # Xcode's clang builds the kit; the player's Arkeyan-Builder compiles and links the game with the zig it downloads,
+        # which leaves out the call stubs newer clangs expect from the linker (tools/arkeyan-builder/kit_sdk_stubs.py).
+        zig_version=$(sed -n 's/.*ZigVersion = "\(.*\)";/\1/p' tools/arkeyan-builder/main.cpp)
+        [ -n "$zig_version" ] || { echo "error: no ZigVersion in tools/arkeyan-builder/main.cpp" >&2; exit 1; }
+        build_runtimes "$b" -DARKEYAN_FFMPEG_ROOT="$ffmpeg" -DCMAKE_OBJC_FLAGS=-fno-objc-msgsend-selector-stubs \
+            -DCMAKE_OBJCXX_FLAGS=-fno-objc-msgsend-selector-stubs
+        python3 -I tools/arkeyan-builder/kit_sdk_stubs.py "$b/kit"
         # XenosRecomp finds libdxcompiler.dylib next to itself; no build rpath (into the checkout): its length would
         # move the program's code, and the kit would depend on where the checkout is.
         xenos_link="-Wl,-rpath,@executable_path"

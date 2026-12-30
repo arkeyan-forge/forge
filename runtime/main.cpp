@@ -25,6 +25,7 @@
 #include "host/recomp_achievements.h"
 #include "host/sdl_hints.h"
 #include "host/settings.h"
+#include "host/shader_wait.h"
 #include "host/xex_title.h"
 #include "host/texture_pack.h"
 #include "host/touch.h"
@@ -34,10 +35,12 @@
 #include "host/toybox_remote.h"
 #include "gpu/gpu.h"
 #include "gpu/first_frame.h"
+#include "gpu/metal_shaders.h"
 #include "gpu/no_gpu.h"
 #include "d3d/ultrawide.h"
 #include "d3d/upscale.h"
 #include "kernel/video.h"
+#include "language.h"
 #include "kernel/xam_achievements.h"
 #include "game.h"
 #include "loader.h"
@@ -498,6 +501,8 @@ static void ListGamepads()
 
 int main(int argc, char** argv)
 {
+    if (argc == 2 && std::string_view(argv[1]) == "--prepare-shaders") // before any of the player's files is touched
+        return gpu::PrepareShaders();
 #ifdef __ANDROID__
     androiddevice::UseAppStorage();
 #endif
@@ -637,6 +642,7 @@ int main(int argc, char** argv)
             fflush(nullptr);
             std::_Exit(1);
         }
+        shaderwait::Wait(TextLanguage() == "fr");
 #ifndef __APPLE__ // macOS: the bundle's icon (Arkeyan-Builder's BundleIcon)
         if (window !=
             nullptr) // game_icon.png beside the executable (Arkeyan-Builder's GameIcon: the disc's logo); else the icon of default.xex; else the system's

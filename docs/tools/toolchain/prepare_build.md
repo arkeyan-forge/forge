@@ -13,7 +13,7 @@ Derives everything the runtime build needs from the player's disc, on the build 
 2. Host tools: `cmake -S . -B private/build-host-tools -G Ninja -DCMAKE_BUILD_TYPE=Release -DARKEYAN_FFMPEG=OFF -DARKEYAN_TOOLS_ONLY=ON` then `ninja XenonRecomp xexdump` (the root project applies `patches/*.patch` to the submodules at configure time; `ARKEYAN_TOOLS_ONLY` configures only these tools so a fresh clone works before `ppc/` exists).
 3. `xdvdfs.py <iso> private /default.xex`, `xexdump default.xex private > private/xexdump.txt` (also writes `private/image.bin`).
 4. XenonRecomp **on a copy laid out like the TOML expects** (`config/`, `private/default.xex` symlink, `ppc/` in `private/ppc-gen/`; it reads paths relative to the TOML), then **moves into `private/ssa/ppc/` only the files whose content changed** (a rerun does not recompile the game code; ~4 s): "private/ssa/ppc/: N file(s) updated".
-5. The shader cache when missing, when it has no DXIL, or with `--shaders`: `tools/shaders/build_cache.sh <iso> [<dump dir>]` (**build it on the Mac**: AIR + SPIR-V + DXIL for every platform).
+5. The shader cache when missing, when it has no DXIL, or with `--shaders`: `tools/shaders/build_cache.sh <iso> [<dump dir>]` (Metal text + SPIR-V + DXIL).
 
 ## CMake options
 

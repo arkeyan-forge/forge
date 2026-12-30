@@ -14,10 +14,7 @@
 *.app/Contents/MacOS/*             differs  the game: other runtime objects, and the record
 */link.key                         differs  the link names other runtime objects and the record
 */link.rsp                         differs  the same link, written out
-# Not from the kit: the Metal compiler and the movie pass's run of the game
-*/shaders/cache/*                  differs  every AIR holds a random temporary name: tools/shaders/compare_cache.py
-*/ppc/shader_cache.cpp             differs  the same AIR; compare the two with tools/shaders/compare_cache.py
-*/obj/shader_cache.o               differs  compiled from it
+# Not from the kit: the movie pass's run of the game
 */movies/dump/*                    ignore   what the movie pass's run dumped, by its timing (kept ones: shaders/input/runtime)
 */movies/*.log                     ignore   that run's logs, with times
 */movies/saves/*                   ignore   that run's play time

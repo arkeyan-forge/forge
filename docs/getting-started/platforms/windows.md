@@ -45,7 +45,7 @@ forces one with no fallback. The log's first GPU lines: `[gpu] backend D3D12 fir
 the setting's choice that brings no frame to the screen (failed presents, a removed device, a GPU that never finishes)
 switches the game to Vulkan for good and restarts it once ([plume_backends.md](../../runtime/gpu/plume_backends.md#when-d3d12-shows-nothing-vulkan-instead--2026-11-11-issue-27)); the debug screen
 (Shift+F3) names the one that runs. `ARKEYAN_GPU_TEST_NO_DEVICE=d3d12|vulkan` makes that backend report no device, to
-prove the fallback; when neither starts, the game names the graphics card in an error box and closes (exit code 1). The shader cache holds signed DXIL besides Metal AIR and SPIR-V: one container per combination of a shader's
+prove the fallback; when neither starts, the game names the graphics card in an error box and closes (exit code 1). The shader cache holds signed DXIL besides Metal text and SPIR-V: one container per combination of a shader's
 specialization constants (D3D12 has none), the constants as root CBVs and the pulled vertices as a root SRV, point
 sprites through a geometry shader ([../../runtime/gpu/shaders.md](../../runtime/gpu/shaders.md)). The present shaders
 are embedded as both DXIL (signed by `embed_dxil.cmake`) and SPIR-V; no SPIR-V is handed to D3D12 (`gpu/draw.cpp`). A

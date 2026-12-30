@@ -377,15 +377,11 @@ static void TestMainFailure(Build& build)
     Put(build.work / "disc/stamp.txt", DiscStamp(build));
     Put(build.work / "disc/shaders.txt", DiscShaderInventory(build.work / "shaders/input"));
     fs::path toolchain = build.options.out / "toolchain";
-#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+#ifndef __ANDROID__
     Put(toolchain / Compiler.compiler, "synthetic compiler\n");
 #endif
     child = [&](const std::vector<std::string>& args, const RunOptions& run) {
-        if (args[0] == "xcrun")
-        {
-            Put(run.log, "synthetic SDK\n");
-            return 0;
-        }
+        CHECK(args[0] != "xcrun"); // macOS: a player has no Xcode
         if (args.back() == "--version" || args.back() == "version")
         {
             Put(run.log, "synthetic compiler 1\n");
