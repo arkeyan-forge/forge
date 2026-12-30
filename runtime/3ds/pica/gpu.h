@@ -25,39 +25,52 @@ namespace ctr::pica
     // The whole texture, rows as in memory; `data` holds TextureSize bytes, `out` width * height texels.
     void DecodeTexture(const uint8_t* data, unsigned width, unsigned height, uint32_t format, Colour* out);
 
-    // The vertex program. Its instructions and operand descriptors are taken apart as they are written: a game writes
-    // them once and runs them for every vertex.
+    // The vertex program, made into a list of operations when a draw needs it: each works on one component of a register
+    // for a batch of vertices. The calls, the loops and the choices by a boolean are gone from the list, and a
+    // constant's place in it is found once, not for every vertex.
     class Shader
     {
     public:
+        static constexpr unsigned Width = 16; // the vertices of a batch
+        // As an instruction numbers the registers, four rows each: 16 inputs, 16 temporaries; then the 16 results.
+        static constexpr unsigned Results = 128, Rows = 208;
+        using Row = std::array<float, Width>;
+        struct Batch
+        {
+            alignas(16) std::array<Row, Rows> rows; // the caller fills the inputs Prepare() asks for
+            unsigned vectors, steps; // of four vertices, in use; blocks run
+            const Shader* shader;
+            unsigned comparison[2]; // a bit per vertex
+            std::array<int32_t, Width> address[2];
+        };
         std::array<Vec, 96> floats{};
         std::array<std::array<uint8_t, 4>, 4> integers{};
         uint16_t booleans = 0;
+
+        Shader();
+        ~Shader();
+        Shader(const Shader&) = delete;
+        Shader& operator=(const Shader&) = delete;
         void SetCode(unsigned index, uint32_t word);
         void SetDescriptor(unsigned index, uint32_t value);
-        // Up to four vertices at once. Returns a bit for each, 0 where the program failed.
-        unsigned Run(
-            const std::array<Vec, 16>* input, std::array<Vec, 16>* output, unsigned count, uint32_t entry) const;
+        // Gets the program at `entry` ready for Run, with the constants as they are now. Returns the inputs it reads, a
+        // bit each.
+        uint32_t Prepare(uint32_t entry);
+        // Up to a batch of vertices. Returns a bit for each, 0 where the program failed.
+        unsigned Run(Batch& batch, unsigned count) const;
 
     private:
-        // The operations as the console numbers them, these two standing for a range each.
-        static constexpr uint8_t MultiplyAdd = 0x30, CompareXy = 0x31;
-        struct Instruction
-        {
-            uint32_t word = 0;
-            uint8_t operation = 0, descriptor = 0, destination = 0;
-            uint8_t source[3]{}, offset[3]{}; // offset: the address register added to a constant's number, 0 none
-        };
-        struct Descriptor
-        {
-            uint32_t negate[3]{}; // the sign bit
-            uint8_t write = 0;    // a bit per component of the result
-            uint8_t select[3][4]{};
-        };
-        bool Run(const std::array<Vec, 16>* input, std::array<Vec, 16>* output, unsigned count, uint32_t entry,
-            unsigned& ran) const;
-        std::array<Instruction, 4096> m_code{};
-        std::array<Descriptor, 128> m_descriptors{};
+        friend struct Translation;
+        struct Program;
+        std::array<uint32_t, 4096> m_code{};
+        std::array<uint32_t, 128> m_descriptors{};
+        unsigned m_codeEnd = 0;
+        bool m_changed = true; // the code or the descriptors, since m_codeHash
+        uint64_t m_codeHash = 0;
+        std::unordered_map<uint64_t, std::unique_ptr<Program>> m_programs;
+        const Program* m_program = nullptr;
+        std::vector<float> m_constants; // the program's, with their signs
+        unsigned Run(Batch& batch, unsigned block, unsigned vertices) const;
     };
 
     // A vertex as the program leaves it, laid out as the host's renderer takes it (gpu/pica.h).
@@ -106,7 +119,7 @@ namespace ctr::pica
     struct PlainStage
     {
         uint32_t operands = 0; // 4 bits each, the colour's three then the alpha's: PlainSource
-        uint32_t factors = 0;  // of each product, the colour's PlainSource then the alpha's
+        uint32_t factors = 0; // of each product, the colour's PlainSource then the alpha's
         unsigned unit[2] = {}, images = 0, products = 0;
 
         // Whether the next stage only multiplies: then it is one of the products.
@@ -176,8 +189,8 @@ namespace ctr::pica
         std::array<uint32_t, 3> m_fixedUpload{};
         unsigned m_uniformWords = 0, m_fixedWords = 0, m_immediateIndex = 0;
         std::array<uint32_t, 3> m_primitive{}; // places in m_vertices
-        // A draw runs the shader once per distinct vertex (a mesh reuses most of its indices), on every thread:
-        // m_order holds the vertices to shade, m_slot an index's place in it (valid when m_slotTag is this draw).
+        // A draw runs the shader once per distinct vertex (a mesh reuses most of its indices): m_order holds the
+        // vertices to shade, m_places each index's place there, m_slots a vertex's place for the draw that wrote it.
         enum Shaded : uint8_t
         {
             Ok,
@@ -191,12 +204,31 @@ namespace ctr::pica
             uint64_t address;
             const uint8_t* data; // vertex `first`'s; nullptr: the draw's vertices are not all in memory
             uint32_t stride;
-            uint8_t attribute, type, channels, bytes;
+            uint8_t row, type, channels, bytes; // row: of the shader's inputs
             uint32_t first = 0;
         };
         std::vector<Stream> m_streams;
-        std::vector<uint32_t> m_order, m_slot;
-        std::vector<uint64_t> m_slotTag;
+        // The program's inputs where no stream gives them, and each attribute's first row there, NoRow when it is not read.
+        static constexpr uint8_t NoRow = 255;
+        std::array<Vec, 16> m_inputs{};
+        std::array<uint8_t, 16> m_inputRow{};
+        uint32_t m_inputsRead = 0;
+        // Which of the program's rows goes to which of a vertex's numbers.
+        struct Output
+        {
+            uint8_t row, place;
+        };
+        std::vector<Output> m_outputs;
+        struct Slot
+        {
+            uint32_t draw, place;
+        };
+        std::vector<uint32_t> m_order;
+        std::vector<uint16_t> m_places;
+        std::vector<Slot> m_slots;
+        // Fills m_order and m_places from a draw's indices. Returns the number of distinct ones.
+        template <typename T>
+        uint32_t Order(const uint8_t* indices, uint32_t count);
         std::vector<uint8_t> m_status;
         uint32_t m_vertexCount = 0;
         uint64_t m_draws = 0, m_faults = 0;
@@ -206,11 +238,17 @@ namespace ctr::pica
         void Write(unsigned id, uint32_t value, uint32_t mask);
         void Draw(bool indexed);
         void PrepareStreams(uint32_t first, uint32_t last);
-        // Up to four vertices: `status` says how each went (Shaded).
-        void Shade(const uint32_t* indices, unsigned count, Vertex* vertices, uint8_t* status) const;
-        void Transform(const std::array<Vec, 16>* attributes, unsigned count, Vertex* vertices, uint8_t* status) const;
+        // Gets the vertex program ready; its attributes are the immediate ones, or the fixed ones and the streams.
+        void PrepareShader(bool immediate);
+        // The inputs no stream gives, the same for every batch of a draw.
+        void FillInputs(Shader::Batch& batch) const;
+        // Up to a batch of vertices: `status` says how each went (Shaded).
+        void Shade(
+            Shader::Batch& batch, const uint32_t* indices, unsigned count, Vertex* vertices, uint8_t* status) const;
+        void Transform(Shader::Batch& batch, unsigned count, Vertex* vertices, uint8_t* status) const;
         void Submit(uint32_t vertex);
         void Triangle(uint32_t a, uint32_t b, uint32_t c);
+        void AlignQuaternions(size_t triangle); // its place in m_triangles
         // The triangles of the draws since the last change of a register that shows, drawn together by Flush.
         std::vector<Vertex> m_vertices;
         std::vector<uint16_t> m_triangles;

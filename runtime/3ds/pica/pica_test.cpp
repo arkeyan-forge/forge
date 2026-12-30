@@ -205,6 +205,20 @@ namespace
             Expect(DecodeColour(bytes, format) == Colour{ 255, 255, 255, 255 }, "colour encode round trip");
         }
     }
+    bool Run(Shader& s, const std::array<Vec, 16>& in, std::array<Vec, 16>& out)
+    {
+        Shader::Batch batch;
+        s.Prepare(0);
+        for (unsigned row = 0; row < 64; ++row)
+        {
+            batch.rows[row].fill(0);
+            batch.rows[row][0] = in[row / 4][row % 4];
+        }
+        const bool ran = s.Run(batch, 1) == 1;
+        for (unsigned row = 0; row < 64 && ran; ++row)
+            out[row / 4][row % 4] = batch.rows[Shader::Results + row][0];
+        return ran;
+    }
     void Shaders()
     {
         Shader s;
@@ -228,7 +242,7 @@ namespace
         {
             s.SetCode(0, (item.op << 26) | (1 << 7));
             s.SetCode(1, 0x22u << 26);
-            bool good = s.Run(&in, &out, 1, 0);
+            bool good = Run(s, in, out);
             for (unsigned i = 0; i < 4; ++i)
                 good &= Near(out[0][i], item.expected[i]);
             Expect(good, "shader arithmetic opcode");
@@ -237,47 +251,47 @@ namespace
         {
             s.SetCode(0, (op << 26) | (1 << 7));
             s.SetCode(1, 0x22u << 26);
-            Expect(s.Run(&in, &out, 1, 0), "inverted shader opcode");
+            Expect(Run(s, in, out), "inverted shader opcode");
         }
         for (unsigned op : { 0x30u, 0x38u })
         {
             s.SetCode(0, (op << 26) | (1 << (op == 0x30 ? 12 : 10)) | (2 << 5));
             s.SetCode(1, 0x22u << 26);
-            Expect(s.Run(&in, &out, 1, 0) && out[0] == Vec{ 7, 7, 5, 21 }, "MAD and MADI");
+            Expect(Run(s, in, out) && out[0] == Vec{ 7, 7, 5, 21 }, "MAD and MADI");
         }
         s.SetCode(0, (0x24u << 26) | (4 << 10) | 1);
         s.SetCode(1, 0x22u << 26);
         s.SetCode(4, (0x13u << 26));
-        Expect(s.Run(&in, &out, 1, 0) && out[0] == in[0], "shader CALL return");
+        Expect(Run(s, in, out) && out[0] == in[0], "shader CALL return");
         s.booleans = 1;
         s.SetCode(0, (0x27u << 26) | (2 << 10) | 1);
         s.SetCode(1, (0x13u << 26));
         s.SetCode(2, (0x13u << 26) | (1 << 12));
         s.SetCode(3, 0x22u << 26);
-        Expect(s.Run(&in, &out, 1, 0) && out[0] == in[0], "shader IF true skips else");
+        Expect(Run(s, in, out) && out[0] == in[0], "shader IF true skips else");
         s.booleans = 0;
-        Expect(s.Run(&in, &out, 1, 0) && out[0] == in[1], "shader IF false executes else");
+        Expect(Run(s, in, out) && out[0] == in[1], "shader IF false executes else");
         s.integers[0] = { 2, 0, 1, 0 };
         s.SetCode(0, (0x29u << 26) | (2 << 10));
         s.SetCode(1, (0u << 26) | (16 << 21) | (16 << 12) | (2 << 7));
         s.SetCode(2, 0x21u << 26);
         s.SetCode(3, (0x13u << 26) | (16 << 12));
         s.SetCode(4, 0x22u << 26);
-        Expect(s.Run(&in, &out, 1, 0) && out[0] == Vec{ 3, 3, 3, 3 }, "shader LOOP iterations");
+        Expect(Run(s, in, out) && out[0] == Vec{ 3, 3, 3, 3 }, "shader LOOP iterations");
         s.SetCode(0, (0x2du << 26) | 1);
         s.booleans = 0;
-        Expect(!s.Run(&in, &out, 1, 0), "shader execution budget");
+        Expect(!Run(s, in, out), "shader execution budget");
         s.SetCode(0, (0x12u << 26));
         s.SetCode(1, (0x13u << 26) | (1 << 19) | (32 << 12));
         s.SetCode(2, 0x22u << 26);
         s.floats[2] = { 9, 8, 7, 6 };
-        Expect(s.Run(&in, &out, 1, 0) && out[0] == s.floats[2], "MOVA indexed uniform");
+        Expect(Run(s, in, out) && out[0] == s.floats[2], "MOVA indexed uniform");
         s.SetCode(0, (0x2eu << 26) | (2 << 24) | (1 << 7));
         s.SetCode(1, (0x2cu << 26) | (1 << 25) | (2 << 22) | (4 << 10));
         s.SetCode(2, 0x22u << 26);
         s.SetCode(4, (0x13u << 26));
         s.SetCode(5, 0x22u << 26);
-        Expect(s.Run(&in, &out, 1, 0) && out[0] == in[0], "CMP and conditional jump");
+        Expect(Run(s, in, out) && out[0] == in[0], "CMP and conditional jump");
     }
     void PassingStages()
     {
@@ -660,8 +674,7 @@ namespace
         {
             s.SetCode(0, (op << 26) | (1 << 7));
             s.SetCode(1, 0x22u << 26);
-            Expect(
-                s.Run(&in, &out, 1, 0) && out[0] == inverseExpected[op - 0x18], "inverted arithmetic expected values");
+            Expect(Run(s, in, out) && out[0] == inverseExpected[op - 0x18], "inverted arithmetic expected values");
         }
         for (unsigned op : { 0x25u, 0x26u })
             for (unsigned enabled = 0; enabled < 2; ++enabled)
@@ -670,7 +683,7 @@ namespace
                 s.SetCode(0, (op << 26) | (4 << 10) | 1 | (op == 0x25 ? ((enabled ? 0u : 1u) << 25) | (2 << 22) : 0));
                 s.SetCode(1, 0x22u << 26);
                 s.SetCode(4, 0x13u << 26);
-                Expect(s.Run(&in, &out, 1, 0) && out[0] == (enabled ? in[0] : Vec{}), "CALLC CALLU both branches");
+                Expect(Run(s, in, out) && out[0] == (enabled ? in[0] : Vec{}), "CALLC CALLU both branches");
             }
         for (unsigned op : { 0x20u, 0x23u })
         {
@@ -680,7 +693,7 @@ namespace
             s.SetCode(2, 0x13u << 26);
             s.SetCode(3, 0x21u << 26);
             s.SetCode(4, 0x22u << 26);
-            Expect(s.Run(&in, &out, 1, 0) && out[0] == Vec{}, "BREAK BREAKC leave loop");
+            Expect(Run(s, in, out) && out[0] == Vec{}, "BREAK BREAKC leave loop");
         }
         for (unsigned enabled = 0; enabled < 2; ++enabled)
         {
@@ -689,17 +702,80 @@ namespace
             s.SetCode(2, 0x21u << 26);
             s.SetCode(3, (0x13u << 26) | (1 << 12));
             s.SetCode(4, 0x22u << 26);
-            Expect(s.Run(&in, &out, 1, 0) && out[0] == (enabled ? in[0] : in[1]), "IFC both branches");
+            Expect(Run(s, in, out) && out[0] == (enabled ? in[0] : in[1]), "IFC both branches");
         }
         s.SetDescriptor(0, 8 | (0xff << 5) | (1 << 4));
         s.SetCode(0, 0x13u << 26);
         s.SetCode(1, 0x22u << 26);
-        Expect(s.Run(&in, &out, 1, 0) && out[0] == Vec{ -5, 0, 0, 0 }, "swizzle negate destination mask");
+        Expect(Run(s, in, out) && out[0] == Vec{ -5, 0, 0, 0 }, "swizzle negate destination mask");
         s.SetDescriptor(0, Identity);
         s.SetCode(0, (8u << 26) | (1 << 7));
         in[0].fill(0);
         in[1].fill(INFINITY);
-        Expect(s.Run(&in, &out, 1, 0) && out[0] == Vec{}, "zero times infinity");
+        Expect(Run(s, in, out) && out[0] == Vec{}, "zero times infinity");
+        s.SetCode(0, (2u << 26) | (1 << 7));
+        in[0] = { 0, 1, 1, 1 };
+        in[1] = { INFINITY, 2, 3, 4 };
+        Expect(Run(s, in, out) && out[0] == Vec{ 9, 9, 9, 9 }, "nor in a sum of products");
+    }
+    // What a batch adds to one vertex: each has its own numbers, constants and branches.
+    void Batches()
+    {
+        constexpr unsigned End = 0x22u << 26, Move = 0x13u << 26;
+        Shader s;
+        s.SetDescriptor(0, Identity);
+        s.SetDescriptor(1, 15 | (0x6c << 5)); // y, z, w, x
+        Shader::Batch batch;
+        const auto run = [&](unsigned count) {
+            s.Prepare(0);
+            for (unsigned row = 0; row < 64; ++row)
+                for (unsigned i = 0; i < Shader::Width; ++i)
+                    batch.rows[row][i] = float(i) + float(row) / 64;
+            return s.Run(batch, count);
+        };
+        const auto each = [&](unsigned count, auto expected) {
+            bool good = true;
+            for (unsigned i = 0; i < count; ++i)
+                for (unsigned c = 0; c < 4; ++c)
+                    good &= batch.rows[Shader::Results + c][i] == expected(float(i), i, c);
+            return good;
+        };
+        // r0 = v0; r0 = r0.yzwx; o0 = r0
+        s.SetCode(0, Move | (16 << 21));
+        s.SetCode(1, Move | (16 << 21) | (16 << 12) | 1);
+        s.SetCode(2, Move | (16 << 12));
+        s.SetCode(3, End);
+        for (const unsigned count : { 1u, 5u, Shader::Width })
+            Expect(run(count) == (1u << count) - 1 &&
+                       each(count, [](float x, unsigned, unsigned c) { return x + float((c + 1) % 4) / 64; }),
+                "a register turned in place");
+        // a0 = v0; o0 = c[a0.x + 1]
+        for (unsigned i = 0; i < 96; ++i)
+            s.floats[i].fill(float(i) * 10);
+        s.SetCode(0, 0x12u << 26);
+        s.SetCode(1, Move | (1 << 19) | (33 << 12));
+        s.SetCode(2, End);
+        Expect(run(16) == 0xffff && each(16, [](float x, unsigned, unsigned) { return (x + 1) * 10; }),
+            "a constant for each vertex");
+        s.SetCode(1, Move | (1 << 19) | (32 << 12) | (90 << 12));
+        Expect(run(16) == 0xffff && each(16, [](float x, unsigned i, unsigned) { return i < 6 ? (x + 90) * 10 : 1; }),
+            "ones past the last constant");
+        // cmp v0.x < c0.x; if: o0 = c1, else: o0 = c2; the end is the same
+        s.floats[0].fill(5);
+        s.SetDescriptor(2, 15 | (0x1b << 5) | (0x1b << 14));
+        s.SetCode(0, (0x2eu << 26) | (4 << 24) | (4 << 21) | (32 << 12) | 2);
+        s.SetCode(1, (0x28u << 26) | (1 << 25) | (2 << 22) | (3 << 10) | 1);
+        s.SetCode(2, Move | (33 << 12));
+        s.SetCode(3, Move | (34 << 12));
+        s.SetCode(4, End);
+        Expect(run(16) == 0xffff && each(16, [](float, unsigned i, unsigned) { return i < 5 ? 10.0f : 20.0f; }),
+            "vertices that part at a branch");
+        // The same, with a break outside of a loop: the program fails for the vertices that take it.
+        s.SetCode(1, (0x23u << 26) | (1 << 25) | (2 << 22));
+        Expect(run(16) == 0xffe0, "some vertices fail alone");
+        // Another program at the same place, then the first again.
+        s.SetCode(1, End);
+        Expect(run(2) == 3 && each(2, [](float, unsigned, unsigned) { return 0.0f; }), "no result is zeros");
     }
     void Combiners()
     {
@@ -1060,6 +1136,7 @@ int main()
     Drawing();
     Inputs();
     Flow();
+    Batches();
     Combiners();
     Sampling();
     FragmentTests();

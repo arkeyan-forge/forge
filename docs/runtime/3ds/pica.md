@@ -32,11 +32,10 @@ logic operations between colours (a blend stands for them).
 
 ## The reference, on the CPU
 [`runtime/3ds/pica/gpu.h`](../../../runtime/3ds/pica/gpu.h) exposes `ctr::pica::Gpu`. Without a renderer it draws into the
-console's memory on the CPU, each call done when it returns: the tests compare against it. A draw uses every core (at most 8): the shader runs once per distinct vertex of the draw, the
-vertices split between the threads from 256 of them; the triangles, assembled and clipped in order, are then
-rasterized in bands of 8 rows, one band per thread, so the triangles still reach each pixel in order (a draw under
-2048 pixels stays on one thread). The threads spin 50 µs before they sleep: draws come closer together than a thread
-wakes. Its `Memory` callback takes a physical address and byte count and returns a writable pointer, or null for an
+console's memory on the CPU, each call done when it returns: the tests compare against it. The triangles, assembled and
+clipped in order, are rasterized on every core (at most 8) in bands of 8 rows, one band per thread, so they still reach
+each pixel in order (a draw under 2048 pixels stays on one thread). The threads spin 50 µs before they sleep: draws
+come closer together than a thread wakes. Its `Memory` callback takes a physical address and byte count and returns a writable pointer, or null for an
 unmapped span. Every access must fit VRAM (0x18000000–0x18600000) or FCRAM (0x20000000–0x28000000). The callback owns
 memory and must keep it stable throughout a call. No graphics API or game files are required.
 
@@ -73,10 +72,19 @@ interrupts, acquire service rights or translate virtual addresses. The service l
 
 Attribute loaders support signed bytes, unsigned bytes, signed shorts and floats, component alignment, padding,
 strides, fixed f24 attributes, immediate submission and 8/16-bit indices. Triangles, strips and fans feed fixed-size
-clipping arrays. The vertex interpreter accepts program/descriptor uploads, both uniform encodings, integer and
+clipping arrays. The vertex programs accept program/descriptor uploads, both uniform encodings, integer and
 boolean uniforms, input permutation and sparse output maps. Arithmetic, comparisons, address registers, MAD/MADI,
 conditional jumps, calls, if/else, loops and breaks run with a bounded stack and instruction budget. Invalid shaders
 increment the fault counter instead of hanging the caller.
+
+**The vertex programs, on one thread.** The shader runs once per distinct vertex of a draw, 16 at a time
+(`Shader::Batch`, [`shader.cpp`](../../../runtime/3ds/pica/shader.cpp)). `Shader::Prepare` makes a program into a list of
+operations the first time a draw needs it with these booleans and integers, and keeps it: each operation works on one
+component of a register for the whole batch, a swizzle is only the place of its operand, and the calls, the loops and the
+choices by a boolean are gone. A branch on a comparison ends a block of the list; when the vertices of a batch part
+there, each side runs to its end on its own copy of the registers. The results are those of the same program run one
+vertex at a time, bit for bit. The vertices are not split between threads: with one core, waking the others and waiting
+for them cost more than the programs did.
 
 Clip-space vertices are clipped against positive w and all six view-volume planes (depth from -w through zero),
 then divided by w and mapped to the viewport. Rasterization uses pixel centres and a shared-edge inclusion rule.

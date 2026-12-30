@@ -21,6 +21,19 @@ namespace ctr::pica
             return { Float24(p[2] & 0xffffff), Float24(((p[1] & 65535) << 8) | (p[2] >> 24)),
                 Float24(((p[0] & 255) << 16) | (p[1] >> 16)), Float24(p[0] >> 8) };
         }
+        // An attribute of each vertex, from its place in memory to a row per channel.
+        template <typename T>
+        void Read(
+            const std::array<const uint8_t*, Shader::Width>& data, unsigned count, unsigned channels, Shader::Row* rows)
+        {
+            for (unsigned c = 0; c < channels; ++c)
+                for (unsigned n = 0; n < count; ++n)
+                {
+                    T value;
+                    memcpy(&value, data[n] + c * sizeof(T), sizeof(T));
+                    rows[c][n] = float(value);
+                }
+        }
     }
     bool StagePasses(const Registers& registers, unsigned stage)
     {
@@ -272,7 +285,10 @@ namespace ctr::pica
                     {
                         Vertex vertex;
                         uint8_t shaded = Shaded::Failed;
-                        Transform(&m_immediate, 1, &vertex, &shaded);
+                        PrepareShader(true);
+                        Shader::Batch batch;
+                        FillInputs(batch);
+                        Transform(batch, 1, &vertex, &shaded);
                         if (shaded == Shaded::Ok)
                         {
                             m_vertices.push_back(vertex);
@@ -375,11 +391,16 @@ namespace ctr::pica
             ++m_faults;
             return;
         }
+        // All of it is read before any is written: the two may overlap.
         std::vector<uint8_t> snapshot(size);
-        for (uint64_t i = 0; i < size; ++i)
-            snapshot[i] = src[i + (iw ? i / iw * ig : 0)];
-        for (uint64_t i = 0; i < size; ++i)
-            dst[i + (ow ? i / ow * og : 0)] = snapshot[i];
+        const auto lines = [size](uint64_t width, uint64_t gap, auto copy) {
+            for (uint64_t at = 0, line = 0; at < size; at += width, ++line)
+                copy(at, line * (width + gap), std::min(width, size - at));
+        };
+        lines(
+            iw ? iw : size, ig, [&](uint64_t to, uint64_t from, uint64_t n) { memcpy(&snapshot[to], src + from, n); });
+        lines(
+            ow ? ow : size, og, [&](uint64_t from, uint64_t to, uint64_t n) { memcpy(dst + to, &snapshot[from], n); });
         if (m_renderer != nullptr)
             m_renderer->Written(output, uint32_t(output + ospan));
     }
@@ -465,32 +486,44 @@ namespace ctr::pica
     }
     void Gpu::Triangle(uint32_t a, uint32_t b, uint32_t c)
     {
-        const uint32_t corners[3] = { a, b, c };
         m_triangles.insert(m_triangles.end(), { uint16_t(a), uint16_t(b), uint16_t(c) });
-        if ((m_regs[0x8f] & 1) == 0)
-            return;
-        // A quaternion and its opposite turn alike, but not what lies between them: the console flips one.
-        const Vec first = m_vertices[a].quaternion;
+        if ((m_regs[0x8f] & 1) != 0)
+            AlignQuaternions(m_triangles.size() - 3);
+    }
+    // A quaternion and its opposite turn alike, but not what lies between them: the console flips one.
+    void Gpu::AlignQuaternions(size_t triangle)
+    {
+        const Vec first = m_vertices[m_triangles[triangle]].quaternion;
         for (unsigned i = 1; i < 3; ++i)
         {
-            const Vec& q = m_vertices[corners[i]].quaternion;
+            const Vertex& corner = m_vertices[m_triangles[triangle + i]];
+            const Vec& q = corner.quaternion;
             if (first[0] * q[0] + first[1] * q[1] + first[2] * q[2] + first[3] * q[3] >= 0 ||
                 m_vertices.size() >= 0x10000)
                 continue;
-            Vertex turned = m_vertices[corners[i]];
+            Vertex turned = corner;
             for (float& value : turned.quaternion)
                 value = -value;
-            m_triangles[m_triangles.size() - 3 + i] = uint16_t(m_vertices.size());
+            m_triangles[triangle + i] = uint16_t(m_vertices.size());
             m_vertices.push_back(turned);
         }
     }
-    void Gpu::Transform(const std::array<Vec, 16>* attributes, unsigned count, Vertex* vertices, uint8_t* status) const
+    void Gpu::PrepareShader(bool immediate)
     {
-        std::array<Vec, 16> input[4]{}, output[4];
+        m_inputsRead = m_shader.Prepare(m_regs[0x2ba] & 65535);
+        m_inputs = {};
+        m_inputRow.fill(NoRow);
         for (unsigned i = 0; i < ((m_regs[0x242] & 15) + 1); ++i)
-            for (unsigned v = 0; v < count; ++v)
-                input[v][(m_regs[0x2bb + i / 8] >> ((i % 8) * 4)) & 15] = attributes[v][i];
-        const unsigned ran = m_shader.Run(input, output, count, m_regs[0x2ba] & 65535);
+        {
+            const unsigned input = (m_regs[0x2bb + i / 8] >> ((i % 8) * 4)) & 15;
+            std::replace(m_inputRow.begin(), m_inputRow.end(), uint8_t(input * 4), NoRow); // the last one is read
+            if ((m_inputsRead >> input) & 1)
+                m_inputRow[i] = uint8_t(input * 4);
+            m_inputs[input] = immediate                                           ? m_immediate[i]
+                              : i < 12 && (m_regs[0x202] & (1u << (16 + i))) != 0 ? m_fixed[i]
+                                                                                  : Vec{};
+        }
+        m_outputs.clear();
         unsigned slot = 0;
         for (unsigned reg = 0; reg < 16 && slot < 7; ++reg)
         {
@@ -499,15 +532,30 @@ namespace ctr::pica
             const uint32_t map = m_regs[0x50 + slot++];
             for (unsigned c = 0; c < 4; ++c)
             {
-                const unsigned semantic = (map >> (c * 8)) & 31;
                 static_assert(offsetof(Vertex, uv12) == 18 * sizeof(float));
                 static constexpr int8_t Place[32] = { 0, 1, 2, 3, 8, 9, 10, 11, 4, 5, 6, 7, 15, 16, 18, 19, 17, -1, 12,
                     13, 14, -1, 20, 21, -1, -1, -1, -1, -1, -1, -1, -1 };
-                if (Place[semantic] >= 0)
-                    for (unsigned v = 0; v < count; ++v)
-                        if (ran & (1u << v))
-                            reinterpret_cast<float*>(&vertices[v])[Place[semantic]] = output[v][reg][c];
+                if (const int8_t place = Place[(map >> (c * 8)) & 31]; place >= 0)
+                    m_outputs.push_back({ uint8_t(Shader::Results + reg * 4 + c), uint8_t(place) });
             }
+        }
+    }
+    void Gpu::FillInputs(Shader::Batch& batch) const
+    {
+        for (unsigned input = 0; input < 16; ++input)
+            if ((m_inputsRead >> input) & 1)
+                for (unsigned c = 0; c < 4; ++c)
+                    batch.rows[input * 4 + c].fill(m_inputs[input][c]);
+    }
+    void Gpu::Transform(Shader::Batch& batch, unsigned count, Vertex* vertices, uint8_t* status) const
+    {
+        const unsigned ran = m_shader.Run(batch, count);
+        for (const auto [row, place] : m_outputs)
+        {
+            const float* const from = batch.rows[row].data();
+            float* const to = reinterpret_cast<float*>(vertices) + place;
+            for (unsigned v = 0; v < count; ++v)
+                to[v * (sizeof(Vertex) / sizeof(float))] = from[v];
         }
         for (unsigned v = 0; v < count; ++v)
         {
@@ -543,57 +591,51 @@ namespace ctr::pica
             ++m_faults;
             return;
         }
-        m_order.clear();
-        uint32_t lowest = UINT32_MAX, highest = 0;
-        if (indexed && m_slot.empty())
-        {
-            m_slot.resize(0x10000);
-            m_slotTag.assign(0x10000, 0);
-        }
-        for (uint32_t n = 0; n < count; ++n)
-        {
-            const uint32_t index =
-                indexed ? (indexBytes == 1 ? indices[n] : indices[n * 2] | uint32_t(indices[n * 2 + 1]) << 8)
-                        : n + m_regs[0x22a];
-            if (indexed)
+        if (count == 0)
+            return;
+        m_order.resize(std::max<size_t>(m_order.size(), count));
+        m_places.resize(std::max<size_t>(m_places.size(), count));
+        uint32_t distinct = count;
+        if (indexed)
+            distinct = indexBytes == 1 ? Order<uint8_t>(indices, count) : Order<uint16_t>(indices, count);
+        else
+            for (uint32_t n = 0; n < count; ++n)
             {
-                if (m_slotTag[index] == m_draws)
-                    continue;
-                m_slotTag[index] = m_draws;
-                m_slot[index] = uint32_t(m_order.size());
+                m_order[n] = n + m_regs[0x22a];
+                m_places[n] = uint16_t(n);
             }
-            m_order.push_back(index);
-            lowest = std::min(lowest, index);
-            highest = std::max(highest, index);
-        }
-        if (m_order.size() > 0x10000)
+        if (distinct > 0x10000)
         {
             ++m_faults;
             return;
         }
-        if (m_vertices.size() + m_order.size() > 0x10000)
+        if (m_vertices.size() + distinct > 0x10000)
             Flush();
-        if (!m_order.empty())
-            PrepareStreams(lowest, highest);
+        PrepareShader(false);
+        const auto [lowest, highest] = std::minmax_element(m_order.begin(), m_order.begin() + distinct);
+        PrepareStreams(*lowest, *highest);
         const size_t first = m_vertices.size();
-        m_vertices.resize(first + m_order.size());
-        m_status.resize(m_order.size());
-        auto shade = [&](unsigned band, unsigned bands) {
-            for (size_t k = size_t(band) * 4; k < m_order.size(); k += size_t(bands) * 4)
-                Shade(&m_order[k], unsigned(std::min<size_t>(4, m_order.size() - k)), &m_vertices[first + k],
-                    &m_status[k]);
-        };
-        if (m_order.size() < 1024) // fewer vertices are shaded sooner than the threads wake
-            shade(0, 1);
-        else
+        m_vertices.resize(first + distinct);
+        m_status.resize(distinct);
+        Shader::Batch batch;
+        FillInputs(batch);
+        for (uint32_t k = 0; k < distinct; k += Shader::Width)
+            Shade(batch, &m_order[k], std::min(Shader::Width, distinct - k), &m_vertices[first + k], &m_status[k]);
+        const unsigned mode = (m_regs[0x25e] >> 8) & 3;
+        if ((mode == 0 || mode == 3) && std::ranges::count(m_status, Shaded::Ok) == distinct)
         {
-            const unsigned bands = Bands();
-            Parallel([&](unsigned band) { shade(band, bands); });
+            const size_t at = m_triangles.size(), whole = count - count % 3;
+            m_triangles.resize(at + whole);
+            for (size_t n = 0; n < whole; ++n)
+                m_triangles[at + n] = uint16_t(first + m_places[n]);
+            if ((m_regs[0x8f] & 1) != 0)
+                for (size_t n = 0; n < whole; n += 3)
+                    AlignQuaternions(at + n);
+            return;
         }
         for (uint32_t n = 0; n < count; ++n)
         {
-            const uint32_t k =
-                indexed ? m_slot[indexBytes == 1 ? indices[n] : indices[n * 2] | uint32_t(indices[n * 2 + 1]) << 8] : n;
+            const uint32_t k = m_places[n];
             if (m_status[k] != Shaded::Ok)
             {
                 if (m_status[k] != Shaded::Infinite)
@@ -603,6 +645,26 @@ namespace ctr::pica
             Submit(uint32_t(first + k));
         }
         m_vertexCount = 0;
+    }
+    template <typename T>
+    uint32_t Gpu::Order(const uint8_t* indices, uint32_t count)
+    {
+        m_slots.resize(0x10000);
+        const uint32_t draw = uint32_t(m_draws);
+        uint32_t distinct = 0;
+        for (uint32_t n = 0; n < count; ++n)
+        {
+            T index;
+            memcpy(&index, indices + n * sizeof(T), sizeof(T));
+            Slot& slot = m_slots[index];
+            if (slot.draw != draw)
+            {
+                slot = { draw, distinct };
+                m_order[distinct++] = index;
+            }
+            m_places[n] = uint16_t(slot.place);
+        }
+        return distinct;
     }
     // Where each attribute lies, for the vertices `first` to `last`: read from the registers once per draw.
     void Gpu::PrepareStreams(uint32_t first, uint32_t last)
@@ -631,7 +693,13 @@ namespace ctr::pica
                                        : type == 2 ? 2
                                                    : 1;
                 offset = (offset + bytes - 1) & ~uint64_t(bytes - 1);
-                Stream stream{ base + m_regs[r] + offset, nullptr, stride, uint8_t(attribute), uint8_t(type),
+                if (m_inputRow[attribute] == NoRow)
+                {
+                    offset += channels * bytes;
+                    continue;
+                }
+                m_inputs[m_inputRow[attribute] / 4] = { 0, 0, 0, 1 }; // the channels it does not have
+                Stream stream{ base + m_regs[r] + offset, nullptr, stride, m_inputRow[attribute], uint8_t(type),
                     uint8_t(channels), uint8_t(channels * bytes) };
                 const uint64_t start = stream.address + uint64_t(first) * stride;
                 if (const uint8_t* data = Map(start, uint64_t(last - first) * stride + stream.bytes))
@@ -644,38 +712,35 @@ namespace ctr::pica
             }
         }
     }
-    void Gpu::Shade(const uint32_t* indices, unsigned count, Vertex* vertices, uint8_t* status) const
+    void Gpu::Shade(
+        Shader::Batch& batch, const uint32_t* indices, unsigned count, Vertex* vertices, uint8_t* status) const
     {
-        std::array<Vec, 16> attributes[4]{};
-        for (unsigned attribute = 0; attribute < 12; ++attribute)
-            if (m_regs[0x202] & (1u << (16 + attribute)))
-                for (unsigned n = 0; n < count; ++n)
-                    attributes[n][attribute] = m_fixed[attribute];
         unsigned unmapped = 0;
         for (const Stream& stream : m_streams)
+        {
+            std::array<const uint8_t*, Shader::Width> data;
             for (unsigned n = 0; n < count; ++n)
             {
                 // Without `data` the draw's vertices are not all in memory: this one may be.
-                const uint8_t* p = stream.data
-                                       ? stream.data + size_t(indices[n] - stream.first) * stream.stride
-                                       : Map(stream.address + uint64_t(indices[n]) * stream.stride, stream.bytes);
-                if (!p)
+                data[n] = stream.data ? stream.data + size_t(indices[n] - stream.first) * stream.stride
+                                      : Map(stream.address + uint64_t(indices[n]) * stream.stride, stream.bytes);
+                static constexpr uint8_t Nothing[16]{};
+                if (data[n] == nullptr)
                 {
                     unmapped |= 1u << n;
-                    continue;
+                    data[n] = Nothing;
                 }
-                Vec& v = attributes[n][stream.attribute];
-                v = { 0, 0, 0, 1 };
-                for (unsigned c = 0; c < stream.channels; ++c)
-                    switch (stream.type)
-                    {
-                    case 0: v[c] = float(int8_t(p[c])); break;
-                    case 1: v[c] = float(p[c]); break;
-                    case 2: v[c] = float(int16_t(p[c * 2] | unsigned(p[c * 2 + 1]) << 8)); break;
-                    default: v[c] = std::bit_cast<float>(Load(p + c * 4)); break;
-                    }
             }
-        Transform(attributes, count, vertices, status);
+            Shader::Row* const rows = &batch.rows[stream.row];
+            switch (stream.type)
+            {
+            case 0: Read<int8_t>(data, count, stream.channels, rows); break;
+            case 1: Read<uint8_t>(data, count, stream.channels, rows); break;
+            case 2: Read<int16_t>(data, count, stream.channels, rows); break;
+            default: Read<float>(data, count, stream.channels, rows); break;
+            }
+        }
+        Transform(batch, count, vertices, status);
         for (unsigned n = 0; n < count; ++n)
             if (unmapped & (1u << n))
                 status[n] = Shaded::Unmapped;
