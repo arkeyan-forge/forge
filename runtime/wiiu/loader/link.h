@@ -46,7 +46,8 @@ namespace wiiu::loader
         std::vector<std::string> missing; // the hooks this executable lacks, without the ones marked '?'
     };
     // `hooks`: the text of games/<id>/hooks.txt. A name this executable lacks is a message, never an error; the caller
-    // decides about `missing`. "?name": a name only some versions have.
+    // decides about `missing`. "?name": a name only some versions have. After a line "[<fingerprint>]", "<name> <address>":
+    // where that executable has it, for a game built without names.
     bool Translate(const Rpx& rpx, const Image& image, std::string_view hooks, Translation& out, std::string& error);
 
     // The functions' names, for a crash's report: sorted by address.

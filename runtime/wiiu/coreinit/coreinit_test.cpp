@@ -25,6 +25,7 @@ CALLS(OSSetThreadAffinity)
 CALLS(OSGetThreadSpecific)
 CALLS(OSSetThreadSpecific)
 CALLS(OSInitMutex)
+CALLS(OSInitMutexEx)
 CALLS(OSLockMutex)
 CALLS(OSTryLockMutex)
 CALLS(OSUnlockMutex)
@@ -263,7 +264,7 @@ namespace
     {
         g_mutex = Global(0x2C);
         g_condition = Global(0x1C);
-        Call(wiiu_export_OSInitMutex, g_mutex);
+        Call(wiiu_export_OSInitMutexEx, g_mutex);
         Call(wiiu_export_OSInitCond, g_condition);
         Call(wiiu_export_OSSignalCond, g_condition); // nobody waits: lost
         uint32_t threads[3];

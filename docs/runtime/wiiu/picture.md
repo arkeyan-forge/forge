@@ -6,7 +6,7 @@ The game's GX2 calls end in the draws the Xbox 360 host already makes (`gpu::Dra
 Direct3D 12, Vulkan and Metal.
 
 ## The draws (`runtime/wiiu/gx2/`)
-- A call is recorded in a stream of commands, in order, or in the display list its thread is recording: the game records its lists from several threads.
+- A call is recorded in a stream of commands, in order, or in the display list its thread is recording: the game records its lists from several threads. A list the game brings in the console's own format (writes to the GPU's registers) is turned into our commands when it is called or copied: the depth range and the clip control, the only two seen (Swap Force's depth from 0 to w).
 - `state.cpp` turns the console's registers into the host's states, `vertex_format.cpp` its vertex formats into floats, `targets.cpp` keeps the render
   targets, `display.cpp` the frame's end: the frame rate (`fps_limit`), the pause, the window's shape.
 - The stencil's operations are in the console's own order, not the Xbox 360's. A wrong one leaves parts of old frames on the screen and lights nothing.

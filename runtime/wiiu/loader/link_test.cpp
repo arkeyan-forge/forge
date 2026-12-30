@@ -167,6 +167,7 @@ int main()
     relocate(Text + 0x1E, 5, 6, 0);
     relocate(Text + 0x20, 6, 10, 0);
     relocate(Text + 0x3A, 1, 5, 0);
+    relocate(Text + 0x28, 2, 109, 0); // small data: already applied
     const Words relaData = { Data, 2 << 8 | 1, 0, Data + 4, 5 << 8 | 1, 4 };
     Words info(0x60 / 4);
     info[0x24 / 4] = 0x10008000;
@@ -195,7 +196,7 @@ int main()
         rpx.entry == Text && rpx.stackSize == 0x40000 && rpx.smallData == 0x10008000 && rpx.smallData2 == 0x10010000);
     EXPECT(rpx.sections.size() == sections.size() && rpx.sections[SecText].data == Bytes(code));
     EXPECT(rpx.symbols.size() == 10 && rpx.Name(rpx.symbols[2]) == "hooked");
-    EXPECT(rpx.relocations.size() == 8);
+    EXPECT(rpx.relocations.size() == 9);
 
     Image image;
     EXPECT(Link(rpx, image, error));
@@ -215,6 +216,7 @@ int main()
     EXPECT(word(Text + 0x1C) == 0x3C601000);
     EXPECT(word(Text + 0x20) == 0x60000000);
     EXPECT(word(Text + 0x38) == 0x3C600200);
+    EXPECT(word(Text + 0x28) == 0x38600001);
     EXPECT(word(Data) == Text + 0x28 && word(Data + 4) == 0x10001004);
 
     Translation translation;
@@ -236,6 +238,19 @@ int main()
     EXPECT(Has(glue, "PPC_FUNC(wiiu_original_absent) {}") && !Has(glue, "\"absent\"") && !Has(glue, "bad-name"));
     EXPECT(!Has(glue, "OSUnused") && !Has(glue, "missing"));
     EXPECT(translation.messages.size() == 4);
+
+    // An executable without its names: what its own section says, at places that exist; another executable's is not read.
+    char ours[32];
+    snprintf(ours, sizeof(ours), "[%016llX]\n", (unsigned long long)rpx.fingerprint);
+    const std::string given =
+        std::string("nameless\nplaced\nnowhere\n[1]\nnowhere 0x2000048\n") + ours +
+        "nameless 0x2000048 # a function\nplaced 0x10000004\nnowhere 0x200004C\nsetjmp 0x2000058\n";
+    EXPECT(Translate(rpx, image, given, translation, error));
+    EXPECT(translation.missing == std::vector<std::string>{ "nowhere" });
+    const std::string& placed = File(translation, "ppc_wiiu_glue.cpp");
+    EXPECT(Has(placed, "PPC_FUNC(sub_2000048) { wiiu_hook_nameless(ctx, base); }"));
+    EXPECT(Has(placed, "{ \"placed\", 0x10000004, nullptr }") && !Has(placed, "wiiu_hook_placed"));
+    EXPECT(Has(File(translation, "recomp.toml"), "setjmp_address = 0x2000058\n"));
 
     const std::vector<FunctionName> names = FunctionNames(rpx);
     EXPECT(names.size() == 3 && names[1].name == "hooked" && names[1].address == Text + 0x28);

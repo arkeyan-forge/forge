@@ -55,6 +55,26 @@ static void Lists()
     CHECK(!ForEachCommand(reinterpret_cast<const uint8_t*>(draw), 12, none));
 }
 
+static void HardwareLists()
+{
+    // Depth from 0 to w over the range 0.25 to 0.75, then the clip control with its "0 to w" bit.
+    const uint8_t list[] = { 0xC0, 2, 0x69, 0, 0, 0, 1, 0x13, 0x3F, 0, 0, 0, 0x3E, 0x80, 0, 0, 0xC0, 1, 0x69, 0, 0, 0,
+        2, 4, 1, 8, 0, 0 };
+    uint32_t seen = 0;
+    CHECK(ForEachRegister(list, sizeof(list), [&](uint32_t number, uint32_t value) {
+        seen += number == hardware::DepthScale && value == 0x3F000000;
+        seen += number == hardware::DepthOffset && value == 0x3E800000;
+        seen += number == hardware::ClipControl && hardware::ClipBits(value) == (1 | 2 | 4);
+    }));
+    CHECK(seen == 3);
+    CHECK(hardware::ClipBits(0) == (1 | 2) && hardware::ClipBits(1 << 22) == 2 && hardware::ClipBits(1 << 26) == 1);
+    // Torn, empty, or a list of ours.
+    const auto none = [](uint32_t, uint32_t) {};
+    CHECK(!ForEachRegister(list, 12, none) && !ForEachRegister(list, 0, none));
+    const uint32_t ours[] = { Header(Op::BlendControl, 2, 1), 77 };
+    CHECK(!ForEachRegister(reinterpret_cast<const uint8_t*>(ours), sizeof(ours), none));
+}
+
 static void Packing()
 {
     const BlendControl blend{ 4, 20, 4, 1, 1, 18, 3 };
@@ -175,6 +195,7 @@ static void Flips()
 int main()
 {
     Lists();
+    HardwareLists();
     Packing();
     Primitives();
     Vertices();

@@ -29,6 +29,10 @@ and its hook is not called. In a version nobody tried, that stops the builder (`
 a name written `?name` is one that only some versions have and does not count
 ([editions](../../tools/edition_finder.md#6-wii-u-another-region-or-version)).
 
+**An executable without names** (Swap Force's): `hooks.txt` ends with one section an executable, `[<fingerprint>]` then `<name> <address>` lines, which
+also give `setjmp` and `longjmp`. A function's address must be the start of one, or the name counts as missing. Another region or version has another
+fingerprint, so none of its names are found and the builder stops.
+
 ## The start
 `runtime/wiiu/main.cpp`: `<game folder or .wua> [<its update's>]` on the command line, or `iso` and `update` of the game's section of `launcher.ini`. It opens the
 title (`runtime/disc/wiiu_title.h`), reads the executable `code/cos.xml` names, links it again (a second), refuses one whose fingerprint is not the glue's,
