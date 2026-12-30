@@ -211,9 +211,9 @@ The panel's row and the rail's open a dialog (`Model::OpenReport`): "Open GitHub
 with the report or the log.", the short addresses `github.com/mflr0/Arkeyan-Launcher` and `discord.gg/ZUvxZyydnp` (to type on
 a phone), and four buttons:
 - **Save the report**: the file below.
-- **Copy game log** (`gamemenu::CopyGameLog`, `report::ClipboardLog`): the game and its version, the log's header lines, the last
-  crash's fault block (this run's, else the previous run's, at most half), then the end of `Arkeyan.log` from a line's start,
-  at most 60 KB in all (a GitHub issue holds about 65,000 characters), redacted as the report. The dialog comes back on Open
+- **Copy game log** (`gamemenu::CopyGameLog`, `report::ClipboardLog`): a summary (the game, how the run ended, the
+  versions, the system, the extras, the problems), then the clear log with its middle cut when it is too long, and the
+  previous run's crash when this run had none (`logtext::Report`), at most 60 KB in all (a GitHub issue holds about 65,000 characters), redacted as the report. The dialog comes back on Open
   GitHub. The Xbox (UWP) host has no clipboard and no browser: the toast says the copy failed.
 - **Open GitHub**: the launcher's bug form (`issues/new?template=bug_report.yml`); **Join the Discord**: the server's invite.
   Both in the browser (`SDL_OpenURL`), which opens behind a fullscreen game.

@@ -33,7 +33,7 @@ One section per subsystem of `runtime/` (paths below are relative to it unless t
 - **input** (`input.{h,cpp}`): `SetHostGamepad`, `GetGamepad(packetNumber)`, `LoadInputScript` (`ARKEYAN_PRESS`); [xbox360/input.md](../runtime/xbox360/input.md).
 - **audio** (`audio.cpp`, `audio_xaudio2.cpp`): `HostAudioInit/Submit/Active/QueuedFrames`; 5.1 -> stereo downmix.
 - **settings** (`settings.{h,cpp}`, `settings_test.cpp`): `ParseSettings(config, gameSection, getenv, argc, argv, ...)`: command line > env > ini > defaults; `DescribeSettings` -> the `[settings]` line; `g_keyActions[22]`. Unknown option -> exit 2.
-- **log** (`log.{h,cpp}`): `LogInit/LogHeader`: stderr becomes the log file (written directly per print; raw OS reads for the terminal copy because the C runtime's `_read` stops at the first EOF on Windows); previous log kept as `.prev.log`; `ARKEYAN_LOG` overrides.
+- **log** (`log.{h,cpp}`, `log_text.{h,cpp}`, `log_problem.h`): `LogInit/LogHeader/LogGameFile/LogEnd`, called by the six hosts: stderr is the raw log file, written directly per print; one thread reads it back and writes the clear log (`logtext::Clearer`); `logtext::Report` makes the text a player sends, the same in the launcher; previous log kept as `.prev.log`; `ARKEYAN_LOG` overrides.
 - **glyphs** (`glyphs.{h,cpp}`): hash table of the title's glyph textures; `Replace(hash, w, h, levels, texture, contentHash)` in `TextureFor`; signed-distance drawing with Bungee (`glyph_draw.{h,cpp}`, tied to no host: the Wii host's `wii/glyphs` shares it); `auto` follows the last device.
 - **Invariants**: settings apply at startup only (no live change); the scale is fixed for the session; `SetFrameRateLimit` before the title starts.
 

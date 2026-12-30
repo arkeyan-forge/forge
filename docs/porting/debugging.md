@@ -144,7 +144,9 @@ Arkeyan-Builder's own options (`--iso --out [--kit] [--jobs] [--toolchain]`): [.
 
 ## Log line tags and how to read each
 
-All logs go to stderr (= `Arkeyan.log`, flushed per line). Grep, don't read.
+All logs go to stderr (= `Arkeyan.log`, flushed per line). Grep, don't read. The terminal shows the clear log (times,
+folded lines) unless `ARKEYAN_LOG` is set: grep the file. A line about a failure: `LogError` or `LogWarning`
+(`host/log_problem.h`), so that the summary counts it.
 
 | Tag | Where | Meaning / how to read |
 |---|---|---|
