@@ -47,28 +47,6 @@ namespace
         void Open() { release.set_value(); }
     };
 
-    void FinishBeforeMarkers()
-    {
-        for (bool threaded : { false, true })
-        {
-            CommandProcessor gp;
-            uint32_t finishes = 0, observed = 0;
-            gp.onFinish = [&] { ++finishes; };
-            GpQueue queue(gp, threaded, 2);
-            std::pair<uint32_t*, uint32_t*> markerState{ &finishes, &observed };
-            const auto sequence = queue.Marker(
-                [](void* context, uint32_t) {
-                    auto& state = *static_cast<std::pair<uint32_t*, uint32_t*>*>(context);
-                    *state.second = *state.first;
-                },
-                &markerState);
-            queue.Wait(sequence);
-            EXPECT(observed == 1 && finishes == 1);
-            queue.Wait(queue.Marker(nullptr, nullptr));
-            EXPECT(finishes == 2);
-        }
-    }
-
     void BackPressure()
     {
         CommandProcessor gp;
@@ -403,7 +381,6 @@ namespace
 
 int main(int argc, char** argv)
 {
-    FinishBeforeMarkers();
     BackPressure();
     ShutdownPending();
     ShutdownBlockedProducer();

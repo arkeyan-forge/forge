@@ -278,9 +278,10 @@ for depth copies), writes the guest destination with the reference encoder and o
 available for subsequent sampling/presentation. This preserves direct guest reads, aliases, overlapping copies and CPU
 rewrites, but retains a copy-time stall. Readback only on a guest read needs a read-watch/accessor mechanism first.
 
-GP queue ownership and back-pressure are unchanged. `DrawDone` waits for a finish marker; tokens and other markers finish
-prior GPU submissions before their callbacks run. Thus observing a token or returning from `DrawDone` includes completed
-GPU work and all copy-memory writes. `ARKEYAN_WII_GP_THREAD=0` uses the same ordering on the caller.
+GP queue ownership and back-pressure are unchanged. Observing a token or returning from `DrawDone` means that the GP has
+read every vertex and texture before it and written every copy to memory: all the guest can see. Neither waits for the
+GPU to finish drawing: a race sets about 30 tokens a frame, and waiting at each took 10 to 14 ms of it.
+`ARKEYAN_WII_GP_THREAD=0` uses the same ordering on the caller.
 
 `ArkeyanGxGpuTest`, registered with `arkeyan_add_tests`, starts an offscreen backend without a window or game data. Synthetic
 GP streams render through CPU and GPU, comparing full colour/depth buffers with a two-unit tolerance. Cases include
@@ -290,7 +291,7 @@ scaling/presentation. The first cases also check that no draw fell back to the r
 otherwise match it). No GPU is a reported CTest skip (exit 77), as in the container checks: run it on a PC with a GPU
 after a renderer change. If guest mapping fails, direct-vertex cases still run
 and memory-dependent cases print a skip message. `ArkeyanGxEfbTest` checks texture-copy bytes, decoded formats, stride,
-box filtering, depth, clear and rejected destinations; `ArkeyanGxThreadTest` checks finish-before-marker ordering.
+box filtering, depth, clear and rejected destinations.
 The GPU, raster and EFB tests accept `--standalone` for anonymous synthetic memory without mirrored windows.
 CTest registers separate raster and EFB synthetic cases; the original tests continue to exercise the real guest mapping.
 The copy-clear regression first refuses an eight-unit RGBA8 stride without touching memory or clearing, then succeeds

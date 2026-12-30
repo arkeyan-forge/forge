@@ -103,7 +103,6 @@ namespace wii::gx
         void ResetCounters() { stats = {}; }
         void CountLine() { stats.lines++; }
 
-        std::function<void()> onFinish;
         std::function<void(const DrawCall&)> onDraw; // each draw, its vertices with it
         std::function<void(uint32_t bp52)> onCopy; // each EFB copy, with its BP 0x52 value
         std::function<void(uint8_t index, uint32_t value)> onBp; // each BP register written, after the write
