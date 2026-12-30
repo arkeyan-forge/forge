@@ -86,6 +86,14 @@ class Kits(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "top-level"):
             kits.inventory(self.kit("linux-x64", toolchain))
 
+    def test_macos_kit_holds_its_sdk_stubs(self):
+        def stubs(files):
+            files["sdk/lib/libSystem.tbd"] = b"invented\n"
+
+        self.assertEqual(kits.inventory(self.kit("macos-arm64", stubs)), dict.fromkeys(kits.GAMES, "1.2.3"))
+        with self.assertRaisesRegex(ValueError, "top-level"):
+            kits.inventory(self.kit("linux-x64", stubs))
+
     def test_rejects_traversal_symlinks_and_unwanted_inputs(self):
         for filename in ("../escape", "/absolute", "config/ssa/fingerprints.txt", "image.bin",
                          "lib/ssa/runtime/guest_layout_record.cpp.o"):
