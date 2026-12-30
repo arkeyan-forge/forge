@@ -19,9 +19,12 @@ ENGINES = {"ssa": "lux"} | {game: "alchemy" for game in GAMES if game not in ("s
 # What Lost Islands and Cloud Patrol build from Battlegrounds' folder: the publisher's library, the same in both.
 SHARED = ("games/battlegrounds/bedrock.", "games/battlegrounds/offline.")
 # The tools whose changes reach a built game: the builder and what the kit packs or runs to build it.
-KIT_TOOLS = ("tools/arkeyan-builder/", "tools/armrecomp/", "tools/abi/", "tools/shaders/", "tools/thirdparty/", "tools/ffmpeg/",
+KIT_TOOLS = ("tools/arkeyan-builder/", "tools/abi/", "tools/shaders/", "tools/thirdparty/", "tools/ffmpeg/",
              "tools/linux/", "tools/parity/", "tools/make_kit.sh", "tools/prepare_game.sh", "tools/build_windows.sh",
              "tools/build_linux.sh")
+# The games translated from ARM code: the only ones tools/armrecomp/ reaches.
+ARM = ("battlegrounds", "lostislands", "cloudpatrol", "ssa_3ds", "giants_3ds", "swapforce_3ds", "trapteam_3ds",
+       "racing_3ds")
 NOT_BUILT = (".github/", "docs/", "tests/", "tools/git-hooks/")
 
 
@@ -33,6 +36,8 @@ def affects(path, game):
     """Whether a changed path can change what the kit builds for this game."""
     if path.endswith(".md") or path.startswith(NOT_BUILT) or re.search(r"_test\.[a-z]+$", path):
         return False
+    if path.startswith("tools/armrecomp/"):
+        return game in ARM
     if path.startswith("tools/"):
         return path.startswith(KIT_TOOLS)
     if path.startswith("games/"):
