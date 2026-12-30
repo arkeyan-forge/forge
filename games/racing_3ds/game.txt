@@ -1,5 +1,5 @@
 id=racing_3ds
-version=0.0.1
+version=0.0.2
 name=Skylanders SuperChargers Racing (3DS)
 runtime=Skylanders SuperChargers Racing (3DS)
 platform=3ds

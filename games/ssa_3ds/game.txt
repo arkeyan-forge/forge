@@ -1,5 +1,5 @@
 id=ssa_3ds
-version=0.0.1
+version=0.0.2
 name=Skylanders Spyro's Adventure (3DS)
 runtime=Skylanders Spyro's Adventure (3DS)
 platform=3ds

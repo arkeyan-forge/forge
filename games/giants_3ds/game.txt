@@ -1,5 +1,5 @@
 id=giants_3ds
-version=0.0.1
+version=0.0.2
 name=Skylanders Giants (3DS)
 runtime=Skylanders Giants (3DS)
 platform=3ds
