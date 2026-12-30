@@ -156,7 +156,8 @@ reciprocal square root (`clamp(op(x), -FLT_MAX, FLT_MAX)`) do lean on infinities
 without `SignedZeroInfNanPreserve` let a driver ignore, so NVIDIA may drop that clamp; but the title translated with the
 clamps removed (IEEE infinities, Metal) keeps its glow, so that is not the cause. An infinity-free form of the three ops
 (`xeLog`, `xeRcp`, `xeRsq` in `shader_common.h`, with a CPU test) waits on a local branch: it changes
-every shader of the six games, so it ships only if the PC proves it matters. Not a target read before it is written
+every shader of the six games, so it ships only if the PC proves it matters (it did, for Swap Force's shadows: the clamp
+is 1e19 since 2026-12-29, [shaders.md](../../../docs/runtime/gpu/shaders.md)). Not a target read before it is written
 either: the RGBA16F buffer the lighting reads is cleared in the frame (`[dump] clear` lines).
 **The six games, one frame each** [V] (`ARKEYAN_DUMP_FLOATS`, resolves and textures): SSA level_027 389 targets, Giants'
 tutorial 196, Trap Team's level_313_tutorial 312, SuperChargers' intro at 235 s 167, Imaginators at 65 s (before its

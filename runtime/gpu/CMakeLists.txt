@@ -179,6 +179,36 @@ if(WIN32)
 endif()
 target_link_libraries(ArkeyanRecompGpuTest PRIVATE ArkeyanRecompGpu)
 
+# The translated shaders' arithmetic on this PC's graphics card: ./ArkeyanShaderMathTest
+if(NOT ARKEYAN_METAL AND NOT ARKEYAN_UWP)
+    add_executable(ArkeyanShaderMathTest shader_math_test.cpp)
+    target_include_directories(ArkeyanShaderMathTest PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+    target_link_libraries(ArkeyanShaderMathTest PRIVATE plume SDL3::SDL3)
+    set(XENOS_SOURCE ${CMAKE_SOURCE_DIR}/thirdparty/XenosRecomp/XenosRecomp)
+    foreach(format ${formats})
+        set(blob ${SHADER_OUT}/shader_math_test.${format})
+        if(format STREQUAL "dxil")
+            set(dxc_flags)
+            set(embed_script embed_dxil.cmake)
+            set(symbol g_shaderMathTestDxil)
+        else()
+            set(dxc_flags -spirv)
+            set(embed_script embed.cmake)
+            set(symbol g_shaderMathTestSpirv)
+        endif()
+        add_custom_command(OUTPUT ${blob}
+            COMMAND ${DXC} -nologo -T cs_6_2 -HV 2021 -E main ${dxc_flags} -DSPEC_CONSTANTS=0 -I ${XENOS_SOURCE}
+                -Fo ${blob} ${CMAKE_CURRENT_SOURCE_DIR}/shaders/shader_math_test.hlsl
+            DEPENDS shaders/shader_math_test.hlsl ${XENOS_SOURCE}/shader_common.h VERBATIM)
+        add_custom_command(OUTPUT ${SHADER_OUT}/shader_math_test_${format}.h
+            COMMAND ${CMAKE_COMMAND} -DINPUT=${blob} -DOUTPUT=${SHADER_OUT}/shader_math_test_${format}.h -DNAME=${symbol}
+                -P ${CMAKE_CURRENT_SOURCE_DIR}/${embed_script}
+            DEPENDS ${blob} ${embed_script} VERBATIM)
+        target_sources(ArkeyanShaderMathTest PRIVATE ${SHADER_OUT}/shader_math_test_${format}.h)
+    endforeach()
+    arkeyan_add_tests(ArkeyanShaderMathTest)
+endif()
+
 # The Wii's and the 3DS's fragment pipelines (gx.cpp, pica.cpp): shaders/<file>.hlsl and .metal, embedded as
 # g_<file><Entry>Dxil and Spirv, or g_<file>Metallib. `headers`: what they include.
 function(arkeyan_console_shaders file headers)
