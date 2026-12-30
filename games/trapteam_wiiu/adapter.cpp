@@ -5,7 +5,7 @@
 
 namespace
 {
-    constexpr std::string_view IntroMovies[] = { "atvinewlogo_640", "tfb_logo_640x456" };
+    constexpr std::string_view IntroMovies[] = { "atvinewlogo_640", "tfb_logo_640x456", "beenoxlogo" };
     constexpr std::string_view MenuLevels[] = { "title" };
     constexpr uint16_t SkipButtonY = 0x8000; // the top button
 
@@ -34,13 +34,14 @@ namespace
         .SetVoiceLanguage = nullptr,
         .glyphTextures = {},
         .introMovies = IntroMovies,
+        .SetNightmareFromStart = scripts::SetNightmareFromStart,
         .inputRows = InputRows,
         .mouseDefaults = MouseDefaults,
         .menuLevels = MenuLevels,
         .storyMovieSkipButton = SkipButtonY,
         .MenuOpen = scripts::MenuOpen,
         .menuPointer = true,
-        .cheats = cheats::Gold | cheats::Invincible | cheats::Gates | cheats::Multiplier,
+        .cheats = cheats::Gold | cheats::Invincible | cheats::Multiplier,
         .playOnline = false };
 }
 

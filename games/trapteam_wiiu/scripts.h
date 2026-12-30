@@ -9,4 +9,5 @@ namespace scripts
     bool MenuOpen();
     // A level replaces the one before, whose variables go without a last word.
     void LevelStarted();
+    void SetNightmareFromStart(bool on);
 }
