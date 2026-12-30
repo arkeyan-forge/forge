@@ -13,10 +13,12 @@
 #include "host/complete_save.h"
 #include "host/env.h"
 #include "host/recomp_achievements.h"
+#include "host/shared_collection.h"
 #include "memory.h"
 #include <atomic>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <ppc_config.h>
 #include <ppc_context.h>
 
@@ -158,6 +160,50 @@ namespace
         return found;
     }
 
+    // The shared collection (host/shared_collection.h): each figure of the collection played in another game gets its
+    // bit in the slot's 'collection - toys', as 'Save - Toy Collection - Collect Toy' sets it when the figure comes on
+    // the portal. The game saves the slot at its next save.
+    // Whether the toy data's list `name` holds the hint (itself or by reference).
+    bool Lists(std::string_view name, uint32_t hint)
+    {
+        const uint32_t list = Member(g_save.toys, name);
+        for (uint32_t i = 0; list != 0 && i < Count(list) && i < 1024; i++)
+            if (const uint32_t e = Item(list, i); e == hint || W(e + Held) == hint)
+                return true;
+        return false;
+    }
+
+    void ShareFigures()
+    {
+        const uint32_t slot = Words("save val set");
+        const giants::SaveParam toys = Param("collection - toys");
+        const uint32_t characters = Member(g_save.toys, "character level loads"),
+                       lookups = Member(g_save.toys, "subtype lookup - legendary");
+        int added = 0;
+        for (const collection::Figure& figure : sharedcollection::Figures())
+        {
+            uint32_t hint = 0;
+            for (uint32_t i = 0; i < Count(characters) && hint == 0; i++)
+                if (Num(Item(characters, i), "item code") == figure.type)
+                    hint = Item(characters, i);
+            if (hint == 0 || !giants::IsFigure(figure.type))
+                continue;
+            giants::FigureToy toy{ Lists("display as lightcore", hint), Lists("sky1 characters with repose", hint),
+                Lists("giant loads", hint) };
+            for (uint32_t i = 0; i < Count(lookups) && !toy.legendary; i++)
+                toy.legendary = W(Member(Item(lookups, i), "normal") + Held) == hint &&
+                                Num(Item(lookups, i), "match deco id") == (figure.variant & 0xFFu);
+            const std::string mapping = "subtype mapping - " + std::string(giants::FigureSubtype(figure.variant, toy));
+            const uint32_t field = giants::FigureField(Num(hint, "save offset"), Num(g_save.toys, mapping));
+            if (Member(g_save.toys, mapping) == 0 || !giants::FieldFits(toys, Count(slot)) || field >= toys.fields ||
+                BitSet(slot, giants::FieldBit(toys, field)))
+                continue;
+            SetBit(slot, giants::FieldBit(toys, field));
+            added++;
+        }
+        sharedcollection::Report(added);
+    }
+
     uint32_t AdventureIndex(uint32_t adventure)
     {
         uint32_t i = 0;
@@ -257,11 +303,27 @@ PPC_FUNC(GAME_HOOK(CompleteSave_Frame))
             completesave::Request();
         return asked == "check";
     }();
+    char level[64];
+    game::CopyCurrentLevel(level, sizeof(level));
+    // The shared collection's turn in the first level after the title (a slot loaded or a new game), once the save is
+    // found.
+    static bool share = false;
+    static uint32_t shareWait = 0;
+    if (!giants::InLevel(level))
+        share = true;
+    else if (share && sharedcollection::Enabled() && !giants::MenuOpen() && (shareWait == 0 || --shareWait == 0))
+    {
+        if (Find() && LayoutKnown())
+        {
+            share = false;
+            ShareFigures();
+        }
+        else
+            shareWait = 30;
+    }
     static uint32_t wait = 0;
     if ((!completesave::Requested() && !check) || (wait > 0 && --wait > 0))
         return;
-    char level[64];
-    game::CopyCurrentLevel(level, sizeof(level));
     if (giants::MenuOpen() || !(check ? giants::IsHub(level) : giants::InLevel(level)))
         return;
     if (!Find())
@@ -328,7 +390,9 @@ PPC_FUNC(GAME_HOOK(SaveContent_Close))
     const uint32_t request = ctx.r4.u32;
     GAME_IMP(SaveContent_Close)(ctx, base);
     uint32_t read = request;
-    if (request == 0 || !g_slotRead.compare_exchange_strong(read, 0) || !completesave::PendingInPlay())
+    if (request == 0 || !g_slotRead.compare_exchange_strong(read, 0))
+        return;
+    if (!completesave::PendingInPlay())
         return;
     if (Find() && LayoutKnown())
         Complete(true);

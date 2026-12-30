@@ -64,6 +64,7 @@ Options take their value as the next argument or after `=` (`--scale 3`, `--scal
 | `--voice-language C` | SSA: the same codes; Giants: en fr de es es-419 it nl pt sv no da fi; Swap Force, SuperChargers: the disc's two (others follow the text); Trap Team: en de fr nl, only when speech in that language is on the mounted disc | SSA: English; Giants, Swap Force, Trap Team, SuperChargers: the text's | `[<game id>] voice_language` (or `ARKEYAN_VOICE_LANGUAGE`); Trap Team detects speech in character archives, using `character/Init_Setup.bld` (then `permanent/global.bld`) for the regional text languages; absent speech logs a fallback to following text. [Trap Team checks](../../games/trapteam/docs/boot.md#lb-and-independent-voices), [Giants](../../games/giants/docs/boot.md#voice-language), [Swap Force](../../games/swapforce/docs/boot.md) |
 | (none) | 0, 1 | 1 | `[portal] toybox_auto_open` (or `ARKEYAN_TOYBOX_AUTO_OPEN`) |
 | (none) | 0, 1 | 0 | `[portal] keep_real_copies` (or `ARKEYAN_KEEP_REAL_COPIES`) |
+| (none) | 0, 1 | 0 | `[collection] share` (or `ARKEYAN_SHARE_COLLECTION`) |
 | `--list-gamepads` | | | prints `key  name` per connected gamepad and quits |
 | `--portal-probe` | | | prints one JSON line per real portal found and quits ([portal_probe.md](../runtime/host/portal_probe.md)) |
 | `--version` | | | prints the version and build and quits |
@@ -261,6 +262,8 @@ or triggers on the keyboard.)
 - **`keep_real_copies`** (`[portal]`, default 0): with a real portal, each real toy put on is read whole and kept as a copy
   in the collection, synced with the toy each time it is put on; the game plays the copy and every save also goes to the
   toy. [portal.md](../runtime/host/portal.md#copies-of-real-toys-portal-keep_real_copies).
+- **`share`** (`[collection]`, default 0): each save a game loads gets the collection's figures played in any game, the
+  launcher's "Share the collection". [collection.md](../runtime/host/collection.md#shared-collection-issue-690).
 
 `ARKEYAN_SETTINGS=<file>` (or `ARKEYAN_LAUNCHER_INI=<file>`) makes the runtime use that file instead of the player's
 `launcher.ini`; a missing or empty file means none, so the defaults apply. Every test run sets it

@@ -483,6 +483,12 @@ namespace
         }
     }
 
+    void ParseCollectionSettings(const std::map<std::string, std::string>& section, Setter& set)
+    {
+        if (auto it = section.find("share"); it != section.end())
+            set.Bool("launcher.ini", "share", it->second, set.s.shareCollection);
+    }
+
     void ParseGameSettings(const std::map<std::string, std::string>& game, Setter& set)
     {
         RuntimeSettings& s = set.s;
@@ -519,6 +525,7 @@ namespace
         ParseSharedInputSettings(SettingsSection(config, "input"), set);
         ParseGameInputSettings(SettingsSection(config, (gameSection + ".input").c_str()), set);
         ParsePortalSettings(SettingsSection(config, "portal"), set);
+        ParseCollectionSettings(SettingsSection(config, "collection"), set);
         ParseGameSettings(SettingsSection(config, gameSection.c_str()), set);
     }
 
@@ -549,6 +556,8 @@ namespace
             set.Bool("ARKEYAN_TOYBOX_AUTO_OPEN", "toybox_auto_open", value, s.toyboxAutoOpen);
         if (const char* value = arkeyanenv::Get("ARKEYAN_KEEP_REAL_COPIES", getEnv))
             set.Bool("ARKEYAN_KEEP_REAL_COPIES", "keep_real_copies", value, s.keepRealCopies);
+        if (const char* value = arkeyanenv::Get("ARKEYAN_SHARE_COLLECTION", getEnv))
+            set.Bool("ARKEYAN_SHARE_COLLECTION", "share", value, s.shareCollection);
         if (const char* value = arkeyanenv::Get("ARKEYAN_SPEAKERS", getEnv))
             set.Speakers("ARKEYAN_SPEAKERS", value);
         if (const char* value = arkeyanenv::Get("ARKEYAN_UPSCALER", getEnv))
@@ -979,10 +988,10 @@ std::string DescribeSettings(const RuntimeSettings& s)
                s.language.empty() ? "game" : s.language, s.voiceLanguage.empty() ? "game" : s.voiceLanguage,
                s.toyboxAutoOpen ? "" : ", toybox auto-open off", padDescription) +
            fmt::format(", fps auto fallback {}", s.fpsAutoFallback ? "on" : "off") +
-           (s.keepRealCopies ? ", real toy copies" : "") + (s.aspectFill ? ", aspect fill" : "") +
-           (s.aspectAuto ? "" : ", aspect 16:9") + (s.textureDump ? ", texture dump" : "") +
-           (s.texturePacks ? "" : ", texture packs off") + (s.hdTextures ? "" : ", HD textures off") +
-           (s.originalResolution ? ", original resolution" : "") +
+           (s.keepRealCopies ? ", real toy copies" : "") + (s.shareCollection ? ", shared collection" : "") +
+           (s.aspectFill ? ", aspect fill" : "") + (s.aspectAuto ? "" : ", aspect 16:9") +
+           (s.textureDump ? ", texture dump" : "") + (s.texturePacks ? "" : ", texture packs off") +
+           (s.hdTextures ? "" : ", HD textures off") + (s.originalResolution ? ", original resolution" : "") +
            (s.edgeSmoothing != edgesmoothing::Auto
                    ? fmt::format(", edge smoothing {}", edgesmoothing::Name(s.edgeSmoothing))
                    : "") +

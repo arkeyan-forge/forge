@@ -100,6 +100,7 @@ void GAME_ZONE_ENTERED(PPCContext& ctx, uint8_t* base, std::string_view zone)
         return;
     static std::mutex mutex;
     std::lock_guard lock(mutex);
+    imaginators::ShareCollection(ctx, base);
     if (zone == game::ChestZone)
     {
         imaginators::CompleteSaveAcademy(ctx, base);

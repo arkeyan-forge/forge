@@ -236,6 +236,7 @@ namespace
             { "ssa", "four_players", &RuntimeSettings::fourPlayers, "--four-players", "ARKEYAN_FOUR_PLAYERS", false },
             { "portal", "toybox_auto_open", &RuntimeSettings::toyboxAutoOpen, "", "ARKEYAN_TOYBOX_AUTO_OPEN", false },
             { "portal", "keep_real_copies", &RuntimeSettings::keepRealCopies, "", "ARKEYAN_KEEP_REAL_COPIES", false },
+            { "collection", "share", &RuntimeSettings::shareCollection, "", "ARKEYAN_SHARE_COLLECTION", false },
         };
         for (const auto& test : cases)
             CheckMember(
@@ -861,6 +862,10 @@ int main()
     CHECK(!Parse({}, {}, {}).settings.keepRealCopies);
     portal["portal"] = { { "keep_real_copies", "1" } };
     CHECK(DescribeSettings(Parse(portal, {}, {}).settings).find("real toy copies") != std::string::npos);
+    // [collection] share: off by default.
+    CHECK(!Parse({}, {}, {}).settings.shareCollection);
+    portal["collection"] = { { "share", "1" } };
+    CHECK(DescribeSettings(Parse(portal, {}, {}).settings).find("shared collection") != std::string::npos);
 
     // Pad remapping and rumble: [input] then the game's [ssa.input]; a bad value or button warns; --pad and --rumble.
     CHECK(Parse({}, {}, {}).settings.padMap.Identity() && Parse({}, {}, {}).settings.rumble[0] == "normal");

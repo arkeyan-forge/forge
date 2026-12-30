@@ -114,6 +114,12 @@
 #define GAME_FUNC_Complete_PlayerInPlay sub_82D70B28
 #define GAME_HOOK_Complete_SlotWrite sub_82F566E8
 #define GAME_HOOK_Complete_SlotRead sub_82F56498
+// The shared collection (engines/alchemy/shared_toys.cpp, called by complete_save.cpp in the Academy after a slot's
+// read): each toy's tracker marked through Tracker_SetCollected (tracker, collected, player 2, 1), as the save's load
+// (sub_82A146E8) marks them. A toy put on the portal finds its tracker with sub_82A15060 (toy_trackers.h: the plain one
+// of year 5).
+#define GAME_FUNC_Tracker_SetCollected sub_829EFC40
+#define GAME_SHARED_TOYS 1
 
 // The visual scripts' frame updates (games/imaginators/script_rate.cpp, #134), each its class's update (vtable +80). An
 // update node's, sub_82DFCDC8(node, f1 the frame time) (CUpdateNodeUpdater), adds the time to +0x1C; with an interval
@@ -164,6 +170,10 @@
 
 namespace game
 {
+    // The shared collection (GAME_SHARED_TOYS): the collectible types, the plain tracker's year, the load's arguments.
+    constexpr uint32_t CollectibleTypes = 47;
+    constexpr int32_t SharedToysPlainYear = 5;
+    constexpr uint32_t SetCollectedPlayer = 2, SetCollectedNotify = 1;
     constexpr uint32_t GodModeFlag = 0x837F83EC; // a byte (GAME_HOOK_GodModeDamageFilter)
     constexpr uint32_t GoldStat = 13; // the player's gold, a float among the player stats
     constexpr uint32_t XpStat = 11; // the experience (a figure's own loaded with mode 1, a pickup added with mode 0)

@@ -147,6 +147,11 @@
 // The game's work when it enters a zone (engines/alchemy/zone_request.cpp): which zone, and the main thread.
 #define GAME_ZONE_ENTERED CompleteSaveZoneEntered
 
+// The shared collection (engines/alchemy/shared_toys.cpp, called by complete_save.cpp in the hub after a slot's load,
+// then Save_Request): each toy's tracker marked through Tracker_SetCollected with player 4, as the save's load marks
+// them. A toy put on the portal finds its tracker with sub_829E9BD8 (toy_trackers.h).
+#define GAME_SHARED_TOYS 1
+
 #include <cstdint>
 #include <string_view>
 
@@ -259,6 +264,10 @@ namespace game
     constexpr std::string_view ZonePrefix = ""; // zones are <map>/<map>
     // The owner object's pointer and the id's offset in it (Owner_Fetch above).
     constexpr uint32_t OwnerObject = 0x83762794, OwnerIdOffset = 0xFC;
+    // The shared collection (GAME_SHARED_TOYS): a variant with no tracker of its own takes the toy's plain one (deco -1,
+    // year 4); the load marks trackers for player 4.
+    constexpr int32_t SharedToysPlainYear = 4;
+    constexpr uint32_t SetCollectedPlayer = 4, SetCollectedNotify = 0;
 }
 
 // Bink's async decode thread polls its mailbox (engines/alchemy/bink_poll.cpp): (thread, wait, out, size) -> 0 while no

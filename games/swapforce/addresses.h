@@ -93,6 +93,16 @@
 #define GAME_HOOK_SaveSlot_Read sub_829CAB30
 #define GAME_HOOK_SaveSlot_Write sub_829CC4C0
 #define GAME_HOOK_SaveSlot_Loaded sub_829CF000
+// The shared collection (engines/alchemy/shared_toys.cpp): marked at the slot load's end (SaveSlot_Loaded), the toys
+// being in the options save, loaded first. A toy put on the portal finds its tracker with sub_8297E0B8: its exact
+// variant, no plain tracker (toy_trackers.h). The marks are then saved with the options, as the script's
+// tryUnlockNightmareDifficultyLevel saves them (sub_82ABFEC8: the save storage's vfunc 16 with 1).
+#define GAME_SHARED_TOYS 1
+#define GAME_SHARED_TOYS_SAVE_OPTIONS 1
+// Its toys are the options', for every slot: shared at each zone too, a new game's first included.
+#define GAME_SHARED_TOYS_ZONE 1
+// Each pair of shared halves is a combination played (alchemy::CombinationBit).
+#define GAME_SHARED_COMBINATIONS 1
 #define GAME_HOOK_SaveSlot_Save sub_829D3878
 #define GAME_FUNC_Stats_Handle sub_82870E38
 #define GAME_FUNC_Stats_Get sub_8298D288
@@ -186,6 +196,10 @@
 
 namespace game
 {
+    // The shared collection: the collectible types (the tracker system's _collectiblesByType) and no plain tracker.
+    constexpr uint32_t CollectibleTypes = 26, SaveOptionsSlot = 16;
+    constexpr int32_t SharedToysPlainYear = -2;
+    inline constexpr std::string_view SharedToysMenuZone = "ui\\mainmenubackground\\mainmenubackground";
     constexpr uint32_t GodModeFlag = 0x8320825D; // a byte, 0 in the image (GAME_HOOK_GodModeDamageFilter)
     constexpr uint32_t GoldStat = 13; // loaded from the figure's gold (sub_82A9F050, mode 1), beside XP (stat 11)
     constexpr uint32_t XpStat = 11; // the experience (a figure's own loaded with mode 1, a pickup added with mode 0)

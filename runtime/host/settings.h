@@ -113,6 +113,8 @@ struct RuntimeSettings
     bool toyboxAutoOpen =
         true; // the Toy Box opens by itself when the game asks for a figure ([portal] toybox_auto_open)
     bool keepRealCopies = false; // a synced copy of each real toy in the collection ([portal] keep_real_copies)
+    // [collection] share: each save loaded gets the collection's figures played in any game (host/shared_collection.h)
+    bool shareCollection = false;
     std::string language; // text language code, empty: the game's choice
     std::string voiceLanguage;
 

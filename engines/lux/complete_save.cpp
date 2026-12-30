@@ -3,12 +3,17 @@
 // as its own end records it, and that record asks the game to save. The slot loads and saves are marked for the kernel,
 // which keeps the slot's achievements off.
 #include "complete_save.h"
+#include "game.h"
 #include "game_hooks.h"
 #include "gpu/gpu.h"
 #include "host/complete_save.h"
 #include "host/env.h"
 #include "host/recomp_achievements.h"
+#include "host/shared_collection.h"
+#include "host/figures/figure_catalog.h"
 #include "memory.h"
+#include <algorithm>
+#include <atomic>
 #include <cstdio>
 #include <optional>
 #include <string_view>
@@ -151,6 +156,35 @@ namespace
         return progress;
     }
 
+    // A level started since the shared collection's last turn.
+    constexpr int ShareSettleFrames = 60;
+    std::atomic<bool> g_sharePending{ false };
+
+    // The shared collection (host/shared_collection.h): the Skylanders the collection played in other games, seen in
+    // this save as when they come on the portal. The game saves them at its next save.
+    void ShareSeen(PPCContext& ctx, uint8_t* base)
+    {
+        if (!sharedcollection::Enabled())
+            return;
+        const Table seen{ ctx, base, g_memory.Read<uint32_t>(ProgressOf(ctx, base) + game::ProgressSeen) };
+        if (seen.table == 0)
+            return;
+        int added = 0;
+        for (const collection::Figure& figure : sharedcollection::Figures())
+        {
+            const figures::ToyInfo* toy = figures::FindToy(figure.type, "ssa");
+            if (toy == nullptr || toy->portrait == nullptr)
+                continue;
+            const uint32_t key = lux::LevelComplete::Crc(toy->portrait);
+            if (std::ranges::find(lux::Skylanders, key) == lux::Skylanders.end() || seen.Read(key).value_or(0) != 0)
+                continue;
+            seen.Write(key, 1);
+            seen.Commit(key);
+            added++;
+        }
+        sharedcollection::Report(added);
+    }
+
     // The Heroic Challenges the game holds unlocked for good (its list's flags, read from the save at the load).
     size_t ChallengesOpen(PPCContext& ctx, uint8_t* base)
     {
@@ -288,9 +322,23 @@ void lux::CompleteSaveFrame(PPCContext& ctx, uint8_t* base)
             completesave::Request();
         return asked == "check";
     }();
+    const uint32_t level = g_memory.Read<uint32_t>(game::LevelManager + game::LevelCurrent);
+    // Each level start but the menu's, a new game's first included, once it has settled: the slot's progress is the
+    // one in play by then (at a read's end it is still replaced).
+    static uint32_t shareLevel = 0;
+    static int shareFrames = 0;
+    if (level != shareLevel)
+    {
+        shareLevel = level;
+        shareFrames = 0;
+        g_sharePending.store(level != 0);
+    }
+    else if (shareFrames < ShareSettleFrames)
+        ++shareFrames;
+    else if (g_sharePending.exchange(false) && !game::InMenuLevel())
+        ShareSeen(ctx, base);
     if (!completesave::Requested() && !check)
         return;
-    const uint32_t level = g_memory.Read<uint32_t>(game::LevelManager + game::LevelCurrent);
     if (level != HubLevel || g_memory.Read<uint32_t>(game::PausedFlag) != 0 ||
         g_memory.Read<uint32_t>(game::MenuState) != 0)
         return;

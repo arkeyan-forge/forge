@@ -163,6 +163,41 @@ the toy does (or never confirmed it), both when neither does.
 - `FigureOf(tag)` reads a toy's image as a card would (level, progress, last placed): the Toy Box's question shows the
   toy's side with it.
 
+## Shared collection (issue #690)
+
+An option, off by default: the launcher's Settings > Collection "Share the collection", `[collection] share` in
+`launcher.ini` (or `ARKEYAN_SHARE_COLLECTION`; the game reads it, `host/shared_collection.h`). When it is on, each time
+a slot comes into play (loaded, or a new game's) and again at each hub entry or level start (below), every figure of the collection played in any game (`Figure::uses`, written by `Touch`) that
+the game knows is added to that slot's own collection, as if it had come on the portal there. It only adds, never
+removes; it changes no figure file and no owner id; it is off while online. Real toys count once the player keeps their
+copies (above). When figures were added the game shows "Collection: N figures added from your other games"
+(`sharedcollection::Report`); nothing writes a save file from outside: the game's own save keeps them.
+
+| Game | When | What is marked | Saved |
+|---|---|---|---|
+| Spyro's Adventure (`engines/lux/complete_save.cpp`) | each hub entry (at a read's end the progress is still replaced) | the progress's seen table, each Skylander by name (the catalogue's `names`) | at the game's next save (it saves on entering the hub) |
+| Giants (`games/giants/complete_save.cpp`) | the first level after the title (a new game's tutorial, a loaded slot's level) | the slot's `collection - toys`: the figure's load hint 'save offset' plus its subtype (`giants::FigureSubtype`) | at the game's next save |
+| Swap Force (`engines/alchemy/shared_toys.cpp`) | the slot's load end (`SaveSlot_Loaded`) and each zone but the menu's (`zone.cpp`): its toys are the options', for every slot | the toy trackers' `_collected`, and every pair of a shared top and bottom in `_playedCombinationsBitMask` and `_recentPlayedCombinations` (bit: top's index × 16 + bottom's, `alchemy::CombinationBit`) | at once, the options file (where its toys live), as the script's Nightmare unlock saves it |
+| Trap Team (`games/trapteam/complete_save.cpp`, `shared_toys.h`) | each level start but the title's | the header's `collection - toys`, `- items`, `- swapper tops`, `- traps`: the subtype's bit and the toy's first ('any') bit; a trap by its sculpt; a Skylander new to the slot (its Spyro's Adventure alternates count as one) also raises its element's count and the slot's figure count | at the game's next save |
+| SuperChargers (`engines/alchemy/shared_toys.cpp`) | each zone but the menu's, once it has settled (its `Collectibles_Load` runs at start, before any save is read; the game shows a marked tracker at once) | the toy trackers, through `Tracker_SetCollected` | at once (`Save_Request`) |
+| Imaginators (same) | each zone a slot enters but the menu's (`chests.cpp`'s zone hook) | the toy trackers, through `Tracker_SetCollected` | at the game's next save |
+
+The three tracker games read the trackers by their reflection names (`_collectiblesByType`, `_toyData` and its
+`_toyId`, `_variantIdentifier`, `_collected`), and each figure takes the tracker the game's own pick gives it
+(`toy_trackers.h`, `ArkeyanToyTrackersTest`): the toy type (a swapper half under its other type only when the game has
+no tracker of its own), the exact variant first, else the plain one (deco -1, year 4 in SuperChargers, 5 in
+Imaginators; Swap Force has none). Giants and Trap Team pick the subtype from the variant word (deco id, LightCore,
+full alt, repose, year) as their scripts' "Get Toy Save Index" / "Get Tag Save Index" do; the rules were checked against
+the bits the game itself sets for a dozen figures (normal, Series 2, LightCore, Legendary, Polar Whirlwind, Eon's
+Elite, a swapper, traps), and in Giants for 19 more figures of later games: Giants counts a variant only where its toy
+data lists the toy ('display as lightcore', 'sky1 characters with repose', 'subtype lookup - legendary'), any other
+deco is a special edition (a Springtime or a later LightCore too).
+
+Checked (2026-12-30, macOS, offscreen, scratch saves): in each game a load with the option on adds the figures and
+shows the notice, and a second load adds none (the game kept them); in Swap Force, Giants and Trap Team the marks are the
+ones the game makes itself for the same figures, and Trap Team's element and figure counts after three added Skylanders
+are the game's own after it collected the same three.
+
 ## Swappers: two dumps, one card [SwapForce] (2026-10-27)
 
 A Swap Force swapper is **two toys**: a top (type 2000-2015, `Category::SwapTop`) and a bottom (1000-1015,
