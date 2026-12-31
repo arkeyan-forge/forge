@@ -265,6 +265,9 @@ namespace
                  "igCafeErrorViewer ready", "[pad] none found" })
             Check(LevelOf(fine) == Level::None, std::string("not a problem: ") + fine);
         Check(LevelOf("[shaders] 10 failed") == Level::Warning, "10 failed is a problem");
+        Check(LevelOf("[wiiu] a call to 0x00000000, which is not a function, from A") == Level::Warning &&
+                  LevelOf("[wiiu] a call to 0x02001234, which is not a function, from A") == Level::Error,
+            "a window the console has and the runtime does not");
         // A quiet run: the kind of line that comes all the time is still better than one from long before the end.
         const std::string quiet = Summary("  0:01.0 [toybox] ready\n  0:02.0 [gpu] step 1: device created (thread 1)\n"
                                           "  0:40.0 [gpu] step 2: command list executed (thread 1)\n",

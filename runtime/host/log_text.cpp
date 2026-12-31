@@ -892,6 +892,8 @@ logtext::Level logtext::LevelOf(std::string_view line)
                 break; // "10 failed"
             text.erase(at, harmless.size());
         }
+    if (Has(text, "a call to 0x00000000, which is not a function"))
+        return Level::Warning; // every Wii U game: the console's own error and keyboard windows, which are not there
     for (const std::string_view word :
         { "device removed"sv, "device was removed"sv, "device_lost"sv, "device lost"sv, "which is not a function"sv,
             "not a translated function"sv, "outside the translated code"sv, "there is no function"sv,
