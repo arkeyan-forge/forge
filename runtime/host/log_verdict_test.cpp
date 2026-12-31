@@ -156,6 +156,8 @@ namespace
         Expect(Start() + "[netplay] session ended: desync frame 12\n" + Closed, "online-desync", Kind::Online,
             Sureness::Sure);
         Expect(Start() + online + "[netplay] connection lost\n" + Closed, "online-lost", Kind::Online, Sureness::Sure);
+        Expect(Start() + online + "[netplay] connection lost\n[netplay] reconnected after 6.2 s (frame 901)\n" + Closed,
+            "online", Kind::Online, Sureness::NotKnown);
         const std::string leak = VerdictRows(Start() + online + "[netplay] ERROR: 203.0.113.5 refused\n" + Closed, {});
         Check(!Has(leak, "203.0.113.5"), "no player's address in a verdict", leak);
     }
