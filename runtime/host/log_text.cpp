@@ -312,10 +312,9 @@ namespace
                 room = line;
             else if (text = after("totals: "); !text.empty())
                 totals = text;
-            else if (text = after("end: "); !text.empty())
+            // "session ": an older kit's only word on it
+            else if (text = after(line.starts_with("end: ") || !end.empty() ? "end: " : "session "); !text.empty())
                 end = text;
-            else if (text = after("session "); end.empty() && !text.empty())
-                end = text; // an older kit's only word on it
             if (std::string_view text = after("state repaired at frame "); !text.empty())
                 event("desync repaired", text);
             else if (text = after("session ended: desync frame "); !text.empty())
@@ -754,8 +753,12 @@ std::string logtext::HideAddresses(std::string_view text)
         size_t end = at;
         for (int part = 0; part < 4; part++)
         {
-            if (part > 0 && (end >= text.size() || text[end++] != '.'))
-                return 0;
+            if (part > 0)
+            {
+                if (end >= text.size() || text[end] != '.')
+                    return 0;
+                end++;
+            }
             const size_t start = end;
             int value = 0;
             for (; end < text.size() && Digit(text[end]) && end - start < 4; end++)

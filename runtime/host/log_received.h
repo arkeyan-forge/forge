@@ -41,7 +41,7 @@ namespace logreceived
     // `start`: the time of day the run started at, in seconds. Any other line comes back as it is.
     inline std::string Written(std::string_view line, int start)
     {
-        const std::string whole(line);
+        std::string whole(line);
         std::string time;
         int hour = 0, minute = 0, second = 0, used = 0;
         if (sscanf(whole.c_str(), "[%2d:%2d:%2d] %n", &hour, &minute, &second, &used) == 3 && used > 0)

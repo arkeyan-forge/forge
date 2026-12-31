@@ -74,7 +74,7 @@ namespace
     // A run's log with the times in front: the launcher's copy, else the one the game keeps without it, else the log.
     std::string Timed(const fs::path& log, const fs::path& launcherLog)
     {
-        const std::string own = Read(log);
+        std::string own = Read(log);
         for (const fs::path& file : { launcherLog, runtime_names::ClearLog(log) })
             if (std::string copy = Read(file); logtext::SameRun(own, copy))
             {
