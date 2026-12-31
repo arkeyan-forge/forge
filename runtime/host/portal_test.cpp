@@ -276,6 +276,7 @@ namespace
         bool failWrites = false;
         bool dropNextRead = false;
         int refuseBlock = -1; // a worn tag: each read of that block fails
+        int refused = 0;
         std::string sent; // each command's letter, in order
         std::chrono::steady_clock::time_point refuseReadsUntil{};
         const char* Name() const override { return "test"; }
@@ -297,6 +298,7 @@ namespace
             if (size >= 3 && command[0] == 'Q' &&
                 (command[2] == refuseBlock || std::chrono::steady_clock::now() < refuseReadsUntil))
             {
+                refused++;
                 m_failed.push_back({ 'Q', 0x01, command[2] });
                 return true;
             }
@@ -592,8 +594,18 @@ namespace
 
         // A block of it that cannot be read: no copy, and it stays the one toy the game plays.
         flaky.refuseBlock = 40;
+        flaky.refused = 0;
         CHECK(real.Place(toy, {}) == 0);
         CHECK(WaitArrival(mixed, 0, stray));
+        for (int i = 0; i < 200 && flaky.refused == 0; i++)
+            PollFor(mixed, std::chrono::milliseconds(5));
+        // The game's own reads in between do not make us ask it again sooner.
+        for (int i = 0; i < 5; i++)
+        {
+            CHECK(ToyOf(Ask(mixed, { 'Q', 0x10, 1 }, 'Q')) == 16);
+            Poll(mixed, 2);
+        }
+        CHECK(flaky.refused == 1);
         PollFor(mixed, std::chrono::milliseconds(2500));
         int seen = 0;
         for (int slot = 0; slot < EmulatedPortal::SlotCount; slot++)
@@ -616,6 +628,114 @@ namespace
         PollFor(mixed, std::chrono::milliseconds(600));
         CHECK(flaky.sent.size() > 1 && flaky.sent[0] == 'C' && flaky.sent.find('Q') != std::string::npos);
         CHECK(copies.placed.size() == 3 && mixed.IsRealSlot(0));
+    }
+
+    // A real portal that answers after a while and holds one block command: a second one sent before the first is answered
+    // gets the first one's data under its own number, then its own (a Wii Traptanium portal).
+    class OneAtATimeHardware final : public PortalBackend
+    {
+    public:
+        explicit OneAtATimeHardware(EmulatedPortal& portal) : m_portal(portal)
+        {
+            m_portal.SetStatusInterval(std::chrono::milliseconds(20)); // a real portal's pace
+        }
+        const char* Name() const override { return "test"; }
+        bool IsConnected() override { return true; }
+        bool Busy() const { return !m_asked.empty(); }
+        bool Write(const uint8_t* command, size_t size) override
+        {
+            if (size < 3 || (command[0] != 'Q' && command[0] != 'W'))
+                return m_portal.Write(command, size);
+            m_asked.push_back({ command, command + size });
+            m_answer = std::chrono::steady_clock::now() + std::chrono::milliseconds(5);
+            return true;
+        }
+        size_t Read(uint8_t* report, size_t capacity) override
+        {
+            if (!Busy() || std::chrono::steady_clock::now() < m_answer)
+                return m_portal.Read(report, capacity);
+            const std::vector<uint8_t> answer = AskWith(m_portal, m_asked.front(), char(m_asked.front()[0]));
+            const std::vector<uint8_t> last = m_asked.back();
+            m_asked.pop_front();
+            const size_t size = std::min(capacity, answer.size());
+            memcpy(report, answer.data(), size);
+            report[1] = uint8_t(0x10 | (last[1] & 0x0F));
+            report[2] = last[2];
+            return size;
+        }
+
+    private:
+        EmulatedPortal& m_portal;
+        std::deque<std::vector<uint8_t>> m_asked;
+        std::chrono::steady_clock::time_point m_answer{};
+    };
+
+    // One block command at a time on the real portal, the game's and the mixed portal's own together.
+    void OneAtATimeChecks()
+    {
+        EmulatedPortal real, seats;
+        auto hardware = std::make_unique<OneAtATimeHardware>(real);
+        OneAtATimeHardware& portal = *hardware;
+        MixedPortal mixed(std::move(hardware), seats);
+        TestCopies copies;
+        copies.next.kind = RealCopies::Plan::Kind::Play;
+        copies.unchanged = true;
+        mixed.SetCopies(&copies);
+        Ask(mixed, { 'R' }, 'R');
+        Ask(mixed, { 'A', 0x01 }, 'A');
+
+        FigureData toys[] = { CreateBlankFigure(16), CreateBlankFigure(24) };
+        for (int toy = 0; toy < 2; toy++)
+        {
+            for (int block = 8; block < int(FigureBlockCount); block++)
+                toys[toy][block * FigureBlockSize] = uint8_t(toy * 0x80 + block);
+            CHECK(real.Place(toys[toy], {}) == toy);
+        }
+        bool stray = false;
+        CHECK(WaitArrival(mixed, 0, stray) && WaitArrival(mixed, 1, stray));
+
+        // What the game gets for a block of a toy, asked while the mixed portal waits for a block of its own.
+        auto right = [&](int slot, int block) {
+            for (int i = 0; i < 40 && !portal.Busy(); i++)
+                Poll(mixed, 1);
+            const uint8_t query[] = { 'Q', uint8_t(0x10 | slot), uint8_t(block) };
+            mixed.Write(query, sizeof(query));
+            int answers = 0, good = 0;
+            for (const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(60);
+                std::chrono::steady_clock::now() < end;)
+            {
+                uint8_t report[PortalReportSize];
+                if (mixed.Read(report, sizeof(report)) >= 3 + FigureBlockSize && report[0] == 'Q')
+                {
+                    answers++;
+                    good += report[1] == query[1] && report[2] == block &&
+                            memcmp(report + 3, &toys[slot][block * FigureBlockSize], FigureBlockSize) == 0;
+                }
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            return answers == 1 && good == 1;
+        };
+        for (int slot = 0; slot < 2; slot++)
+        {
+            for (int block : { 0, 1, 8, 9 })
+                CHECK(right(slot, block));
+        }
+
+        // Two toys back after a reset: each in the slot the game knows it by, never one in the other's place.
+        for (int turn = 0; turn < 2; turn++)
+        {
+            Ask(mixed, { 'R' }, 'R');
+            Ask(mixed, { 'A', 0x01 }, 'A');
+            for (int i = 0; i < 200 && (mixed.IsHeld(0) || mixed.IsHeld(1)); i++)
+                Poll(mixed, 1);
+            CHECK(mixed.RealSlotOf(0) == 0 && mixed.RealSlotOf(1) == 1);
+        }
+
+        // Left alone, both are read whole, as they are.
+        PollFor(mixed, std::chrono::milliseconds(2500));
+        CHECK(copies.placed.size() == 2);
+        for (const FigureData& read : copies.placed)
+            CHECK(read == toys[0] || read == toys[1]);
     }
 
     // A dump in the temporary folder, named per run: two checkouts' runs at once must not share it.
@@ -1114,6 +1234,7 @@ int main()
     RenumberChecks();
     CopyChecks();
     InPlayChecks();
+    OneAtATimeChecks();
     printf("portal test: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;
 }
