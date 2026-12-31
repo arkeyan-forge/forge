@@ -105,7 +105,7 @@ Xbox 360 one has.
   - `GodModeDamageFilter`: the damage check of the game's debug god mode ("Damage reduced when in God-Mode"), which
     zeroes a hit on a hero when its flag byte (`game::GodModeFlag`) is set. The hook sets the byte from the cheat
     before each check: the option the game registers at start writes 0 there. SuperChargers and Imaginators, both
-    editions: only when the victim is a player's own Skylander or vehicle. The check covers the whole heroes' team, and
+    editions, and Swap Force on Wii U: only when the victim is a player's own Skylander or vehicle. The check covers the whole heroes' team, and
     the game makes room for a hero's new minion by killing the oldest: kept alive, they filled the hero's 411 KB of
     memory and the game stopped (Fiesta's musicians, in about three minutes).
   - `PlayerStatChange` (and `PlayerStatChangeCapped`): every player stat change, gains and purchases alike; a negative

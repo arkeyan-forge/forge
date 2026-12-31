@@ -37,6 +37,10 @@ getSoundBankArchiveFileName__12CSoundSystemFP13CAudioArchive
 # nova/cheats.cpp
 HandleDamageModificationViaGeneric__19CActorProcessDamageFv
 mGodMode__6CActor
+?getPlayer__6CActorCFv
+?IsPlayerVehicle__6CActorCFv
+k_mPlayerId__Q2_6CActor10MetaFields
+k_mAIControlled__Q2_6CActor10MetaFields
 set__10CGameStateF15EPlayerStateKey9EPlayerIdf10EWriteType
 set__10CGameStateF15EPlayerStateKey9EPlayerIdf10EWriteTypeT3
 ?testSkylanderElement__18CMacroSystemsNodesSFP7CEntity12EElementTypeRbT3bT5
@@ -104,18 +108,6 @@ updateLoad__12CMagicMomentFv
 
 # nightmare.cpp
 isNightmareDifficultyUnlocked__9CSaveLoadFv
-
-# A hero is an actor no AI controls: this engine's CActor has no getPlayer, only the id (-1: none) and that byte.
-k_mPlayerId__Q2_6CActor10MetaFields
-k_mAIControlled__Q2_6CActor10MetaFields
-
-
-
-
-
-
-
-
 
 # This game has no names in its executables: where each of the above is, in the game's own, then in its update's.
 [61085A1210F92551]
