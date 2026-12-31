@@ -129,6 +129,27 @@ int main()
     Check(red && others, "only that channel of its cell changes");
     wii::glyphs::Register(Atlases);
 
+    // A card, stored mirrored: the cell's place is the one seen, and the game's letters in it are blanked.
+    const glyphs::Cell seen[] = { { glyphs::Glyph::RightTrigger, 40, 8, 63, 31 } };
+    const wii::glyphs::Atlas card{
+        .hash = 0xAAAA, .width = Size, .height = Size, .cells = seen, .over = true, .card = true
+    };
+    wii::glyphs::Register({ &card, 1 });
+    std::vector<uint8_t> carded = Page(0x40);
+    Check(wii::glyphs::Redraw(0xAAAA, Size, Size, carded.data()), "a card is redrawn");
+    bool blank = true, outside = true;
+    for (uint32_t y = 0; y < Size; y++)
+        for (uint32_t x = 0; x < Size; x++)
+        {
+            const uint8_t* texel = &carded[(size_t(y) * Size + x) * 4];
+            if (x <= Size - 1 - 40 && y >= 8 && y <= 31)
+                blank &= texel[3] == 0xFF;
+            else
+                outside &= texel[0] == 0x40;
+        }
+    Check(blank && outside, "in the mirrored place, opaque, and nowhere else");
+    wii::glyphs::Register(Atlases);
+
     // Another page around the same cells: known by their rows, once the atlas says what they hold.
     std::vector<uint8_t> letters = Page(0x40);
     std::fill(letters.end() - ptrdiff_t(Size) * 4, letters.end(), uint8_t(0x99));

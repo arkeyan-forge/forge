@@ -244,7 +244,21 @@ namespace wii::glyphs
             return false;
         std::vector<uint32_t> base(size_t(width) * height);
         std::memcpy(base.data(), rgba, base.size() * 4);
-        std::memcpy(rgba, DrawCells(*atlas, atlas->cells, base, width, height).data(), base.size() * 4);
+        const auto mirror = [&](std::vector<uint32_t>& texels) {
+            for (auto row = texels.begin(); row != texels.end(); row += width)
+                std::reverse(row, row + width);
+        };
+        if (atlas->card)
+        {
+            mirror(base);
+            for (const ::glyphs::Cell& cell : atlas->cells)
+                for (uint32_t y = cell.y0; y <= cell.y1; y++)
+                    std::fill_n(&base[size_t(y) * width + cell.x0], cell.x1 + 1u - cell.x0, 0xFFFFFFFF);
+        }
+        std::vector<uint32_t> drawn = DrawCells(*atlas, atlas->cells, base, width, height);
+        if (atlas->card)
+            mirror(drawn);
+        std::memcpy(rgba, drawn.data(), drawn.size() * 4);
         return true;
     }
 
