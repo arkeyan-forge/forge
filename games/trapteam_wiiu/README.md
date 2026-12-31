@@ -11,7 +11,7 @@ scripts are those of the Xbox 360 edition, [games/trapteam/](../trapteam/README.
 | `game.txt` | the title, the executable and its update's Arkeyan-Builder accepts |
 | `hooks.txt` | the game's symbols the host uses, functions and data |
 | `adapter.cpp`, `info.cpp` | the `game::Adapter` (`runtime/game.h`): the menus, the commands |
-| `scripts.{h,cpp}` | what is on screen, from the scripts' variables: the portal's screens, the menus |
+| `scripts.{h,cpp}` | what is on screen, from the scripts' variables: the portal's screens, the menus; the card of the action button |
 | `macros.{h,cpp}` | the scripts' macros, by name, and their arguments |
 | `zone.cpp` | the level's name for the Toy Box; `ARKEYAN_LEVEL=<level>` |
 | `cheats.cpp` | gold, invincible, the multiplier ([cheats.md](../../docs/runtime/host/cheats.md)) |
@@ -28,8 +28,9 @@ scripts are those of the Xbox 360 edition, [games/trapteam/](../trapteam/README.
 | `art.json` | the pictures, the music and the names the launcher reads from the game's folder |
 
 ## The game is its scripts
-As in Spyro's Adventure: the menus, the portal's screens, the gold and the health are scripts of the disc, compiled to objects, and most hooks sit where
-the engine runs them and go by the scripts' own names. `ScriptReference`'s copy is a variable being set, `OpDefineMacro::execute` a macro being called.
+As in Spyro's Adventure: the menus, the portal's screens, the gold and the health are scripts of the disc, compiled to objects, and most hooks sit
+where the engine runs them and go by the scripts' own names. `ScriptReference`'s copy is a variable being set (`PlacementReference`'s, one that holds
+something to place), `OpDefineMacro::execute` a macro being called.
 
 ## The font's two pages
 The letters are on a 565 page with a coverage in each channel: the letter in red, its outline in green, its shadow in blue. The buttons' pictures

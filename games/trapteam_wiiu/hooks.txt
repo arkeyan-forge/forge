@@ -16,8 +16,9 @@ convertFilename__Q2_7tfbGame11loadContextFPCUsi
 # menu_buttons.cpp: the bottom button accepts
 pressureData__Q2_9tfbScript18buttonPressureDataFPCQ2_9tfbScript16ScriptControlleri
 
-# scripts.cpp: the menus and the portal's screens, by the script variables
+# scripts.cpp: the menus, the portal's screens and the card of the action button, by the script variables
 __CPR100__setThis__Q2_9tfbScript15ScriptReferenceSFRCQ2_J12J13ScriptVariantRQ2_J12JJ56J
+__CPR103__setThis__Q2_9tfbScript18PlacementReferenceSFRCQ2_J12J13ScriptVariantRQ2_J12JJ59J
 
 # nightmare.cpp: the difficulty menu's "allow nightmare"
 getScriptVarToVariant__Q2_9tfbScript16OpCreateVariableSFRQ2_9tfbScript13ScriptVariant

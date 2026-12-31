@@ -18,6 +18,17 @@ namespace
     std::atomic<uint32_t> g_prompt{ 0 };
     std::atomic<bool> g_menu{ false };
 
+    // The card over a cannon or a chest: the GamePad's has its letters in its geometry, the Pro Controller's in a picture,
+    // which glyphs.cpp redraws. global.bld has one right after the other, the game's and the update's.
+    constexpr uint32_t NextActor = 0x610;
+    uint32_t CardActor(uint32_t actor)
+    {
+        return macros::NameOf(actor) == "wiiu_ActionButton" &&
+                       macros::NameOf(actor + NextActor) == "wiiu_ActionButton_Pro"
+                   ? actor + NextActor
+                   : actor;
+    }
+
     void PortalChanged()
     {
         const uint32_t mode = g_mode, state = g_playerState;
@@ -59,11 +70,24 @@ void scripts::LevelStarted()
     g_mode = g_playerState = g_prompt = 0;
 }
 
-// (value, variable): every assignment of an object to a variable.
+// (the object, the variable, each by its address): every assignment of an object to a variable.
 WIIU_ORIGINAL(__CPR100__setThis__Q2_9tfbScript15ScriptReferenceSFRCQ2_J12J13ScriptVariantRQ2_J12JJ56J);
 WIIU_HOOK(__CPR100__setThis__Q2_9tfbScript15ScriptReferenceSFRCQ2_J12J13ScriptVariantRQ2_J12JJ56J)
 {
-    const uint32_t variable = ctx.r4.u32;
+    const uint32_t variable = g_memory.Read<uint32_t>(ctx.r4.u32);
     WIIU_CALL_ORIGINAL(__CPR100__setThis__Q2_9tfbScript15ScriptReferenceSFRCQ2_J12J13ScriptVariantRQ2_J12JJ56J);
     Assigned(variable);
+}
+
+// The same, of something a script can place in the level.
+WIIU_ORIGINAL(__CPR103__setThis__Q2_9tfbScript18PlacementReferenceSFRCQ2_J12J13ScriptVariantRQ2_J12JJ59J);
+WIIU_HOOK(__CPR103__setThis__Q2_9tfbScript18PlacementReferenceSFRCQ2_J12J13ScriptVariantRQ2_J12JJ59J)
+{
+    const uint32_t value = ctx.r3.u32, object = g_memory.Read<uint32_t>(value);
+    const bool card = macros::NameOf(g_memory.Read<uint32_t>(ctx.r4.u32)) == "Action Button Actor";
+    if (card)
+        g_memory.Write<uint32_t>(value, CardActor(object));
+    WIIU_CALL_ORIGINAL(__CPR103__setThis__Q2_9tfbScript18PlacementReferenceSFRCQ2_J12J13ScriptVariantRQ2_J12JJ59J);
+    if (card)
+        g_memory.Write<uint32_t>(value, object);
 }
