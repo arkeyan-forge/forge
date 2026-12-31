@@ -938,6 +938,7 @@ namespace
                 {
                     const uint32_t mip = job.uavTextures[s.index].mip;
                     static bool warned = false;
+                    // NOLINTNEXTLINE(bugprone-assignment-in-if-condition)
                     if (!(r->texture->desc.usage & gpu::TextureUsage::Storage) && !warned && (warned = true))
                         fprintf(stderr, "[fsr] %s writes a texture made without storage usage (%ux%u, format %d)\n",
                             pipeline->name.c_str(), r->texture->desc.width, r->texture->desc.height,

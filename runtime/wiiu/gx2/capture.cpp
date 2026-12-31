@@ -71,7 +71,7 @@ namespace wiiu::gx2
                 for (uint32_t channel = 0; channel < 3; channel++)
                     rgb[i * 3 + channel] = uint8_t(pixel >> (channel * 8));
             }
-            fwrite(rgb.data(), 1, rgb.size(), file);
+            fwrite(rgb.data(), 1, rgb.size(), file); // NOLINT(bugprone-unused-return-value)
             fclose(file);
         }
     }

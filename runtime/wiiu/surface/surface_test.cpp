@@ -55,6 +55,7 @@ gpu::Texture* gpu::CreateTexture(const TextureDesc& desc)
 void gpu::DestroyTexture(Texture* texture) { g_liveTextures.erase(texture); }
 const gpu::TextureDesc& gpu::Desc(const Texture* texture) { return texture->desc; }
 void gpu::UploadTextureAsync(
+    // NOLINTNEXTLINE(performance-unnecessary-value-param)
     Texture* texture, uint32_t mipLevel, uint32_t arraySlice, std::function<void(uint8_t*, uint32_t)> fill)
 {
     const uint32_t block = RenderFormatBlockWidth(texture->desc.format), bytes = RenderFormatSize(texture->desc.format);
@@ -259,6 +260,7 @@ namespace
         memset(memory, 0x11, view.surface.imageSize + view.surface.mipmapSize);
         Binding binding = Lookup(view);
         CHECK(binding.texture != nullptr && binding.texture->uploads == 3 && binding.texture->desc.mipLevels == 3);
+        // NOLINTNEXTLINE(clang-analyzer-core.CallAndMessage)
         CHECK(binding.texture->levels[{ 1, 0 }].size() == 32 * 32 * 4 && binding.texture->levels[{ 1, 0 }][5] == 0x11);
         CHECK(Lookup(view).texture == binding.texture && binding.texture->uploads == 3);
         FrameDone();

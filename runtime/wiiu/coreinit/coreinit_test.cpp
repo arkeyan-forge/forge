@@ -96,8 +96,8 @@ namespace wiiu
         const auto [it, added] = g_functions.try_emplace(function, g_nextFunction);
         if (added)
         {
-            memcpy(
-                g_memory.base + FunctionTable + uint64_t(g_nextFunction - CodeBase) * 2, &function, sizeof(function));
+            memcpy(g_memory.base + FunctionTable + uint64_t(g_nextFunction - CodeBase) * 2,
+                reinterpret_cast<const void*>(&function), sizeof(function));
             g_nextFunction += 4;
         }
         return it->second;
@@ -121,7 +121,7 @@ namespace wiiu
         static constexpr ImageInfo image{ 0x105FB1E4, 0x40000, 0x10603200, 0x10008000 };
         return image;
     }
-    void StopGame(int code) { std::exit(code); }
+    void StopGame(int code) { std::exit(code); } // NOLINT(concurrency-mt-unsafe)
 }
 
 namespace
@@ -477,8 +477,8 @@ namespace
         const std::time_t now = std::time(nullptr);
         const uint64_t ticks = Now();
         Call(wiiu_export_OSTicksToCalendarTime, uint32_t(ticks >> 32), uint32_t(ticks), calendar);
-        CHECK(Read(calendar + 0x14) == uint32_t(std::localtime(&now)->tm_year + 1900));
-        CHECK(Read(calendar + 0x08) == uint32_t(std::localtime(&now)->tm_hour));
+        CHECK(Read(calendar + 0x14) == uint32_t(std::localtime(&now)->tm_year + 1900)); // NOLINT(concurrency-mt-unsafe)
+        CHECK(Read(calendar + 0x08) == uint32_t(std::localtime(&now)->tm_hour)); // NOLINT(concurrency-mt-unsafe)
         CHECK(Read(Call(wiiu_export_OSGetSystemInfo)) == 248625000);
     }
 
@@ -536,6 +536,7 @@ namespace
         // How long one takes among many small holes, first fit.
         coreinit::ExpandedHeap holes(0x20000000, 0x50000000);
         std::vector<uint32_t> small;
+        small.reserve(200000);
         for (int i = 0; i < 200000; i++)
             small.push_back(holes.Alloc(0x200, 4));
         for (size_t i = 0; i < small.size(); i += 2)

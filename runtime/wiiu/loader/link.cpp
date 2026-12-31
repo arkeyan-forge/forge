@@ -540,10 +540,12 @@ namespace wiiu::loader
                 text += original + " {}\n";
                 continue;
             }
+            // NOLINTBEGIN(performance-inefficient-string-concatenation)
             text += "extern \"C\" PPC_FUNC(__imp__sub_" + address + ");\n" + original + " { __imp__sub_" + address +
                     "(ctx, base); }\n";
             text += "extern \"C\" PPC_WEAK_FUNC(wiiu_hook_" + name + ") { __imp__sub_" + address + "(ctx, base); }\n";
             text += "PPC_FUNC(sub_" + address + ") { wiiu_hook_" + name + "(ctx, base); }\n";
+            // NOLINTEND(performance-inefficient-string-concatenation)
         }
         text +=
             "\nnamespace wiiu::loader\n{\n    struct GlueEntry\n    {\n        const char* name;\n        uint32_t "

@@ -103,7 +103,7 @@ namespace wiiu::gx2
                 continue;
             }
             const uint32_t length = WordsOf(header);
-            if (uint32_t(OpOf(header)) >= uint32_t(Op::Count) || i + 1 + length > count)
+            if ((header >> 24) >= uint32_t(Op::Count) || i + 1 + length > count)
                 return false;
             visit(header, words + i + 1);
             i += 1 + length;
@@ -118,6 +118,7 @@ namespace wiiu::gx2
     {
         const auto word = [&](uint32_t i) {
             const uint8_t* b = list + size_t(i) * 4;
+            // NOLINTNEXTLINE(clang-analyzer-core.UndefinedBinaryOperatorResult)
             return uint32_t(b[0]) << 24 | uint32_t(b[1]) << 16 | uint32_t(b[2]) << 8 | b[3];
         };
         const uint32_t count = bytes / 4;

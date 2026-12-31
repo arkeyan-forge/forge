@@ -95,7 +95,7 @@ namespace
         dup2(saved, 2);
         close(saved);
         std::string text;
-        rewind(capture);
+        fseek(capture, 0, SEEK_SET);
         for (int c; (c = fgetc(capture)) != EOF;)
             text += char(c);
         fclose(capture);
@@ -195,8 +195,8 @@ int main()
         {
             dup2(fileno(childLog), 2);
             signal(SIGABRT, [](int) { _exit(86); });
-            setenv("ARKEYAN_GUARD_STRICT", "1", 1);
-            setenv("ARKEYAN_GUARD_ALLOW", allow, 1);
+            setenv("ARKEYAN_GUARD_STRICT", "1", 1); // NOLINT(concurrency-mt-unsafe)
+            setenv("ARKEYAN_GUARD_ALLOW", allow, 1); // NOLINT(concurrency-mt-unsafe)
             PPCContext strict{};
             strict.r3.u64 = 5;
             SsaBadIndirectCall(strict, g_memory.base, 0x12345678);
@@ -208,7 +208,7 @@ int main()
         CHECK(child > 0 && waitpid(child, &status, 0) == child);
         CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 86);
         std::string text;
-        rewind(childLog);
+        fseek(childLog, 0, SEEK_SET);
         for (int c; (c = fgetc(childLog)) != EOF;)
             text += char(c);
         fclose(childLog);

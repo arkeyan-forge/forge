@@ -209,6 +209,7 @@ namespace
         g_memory.Reserve();
         uint8_t* base = g_memory.base;
         constexpr uint32_t Path = 0x11000, Mode = 0x11100, Out = 0x11200, Buffer = 0x12000, Stack = 0x18000;
+        // NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.strcpy)
         auto text = [&](uint32_t at, const char* value) { strcpy(reinterpret_cast<char*>(base + at), value); };
         auto call = [&](auto function, std::initializer_list<uint32_t> arguments) {
             PPCContext ctx{};
@@ -370,6 +371,7 @@ int main(int argc, char** argv)
     CHECK(fs::Open(save, "w", handle) == fs::Ok);
     stdfs::remove_all(saves / "v97/80000001", ignored);
     CHECK(fs::Close(handle) == fs::StorageFull);
+    // NOLINTNEXTLINE(misc-redundant-expression)
     CHECK(fs::Flush() == fs::StorageFull && fs::Flush() == fs::Ok && !fs::WritingSaves());
     wiiu::system::Shutdown();
 

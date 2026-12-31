@@ -500,7 +500,7 @@ void logtext::EndLine(char (&line)[160], Reason reason, int code, double seconds
 {
     char game[64], lasted[48];
     snprintf(game, sizeof(game), "ERROR: the game stopped by itself with code %d", code);
-    const char* text = "";
+    const char* text = ""; // NOLINT(clang-analyzer-deadcode.DeadStores)
     switch (reason)
     {
     case Reason::Player: text = "closed by the player"; break;

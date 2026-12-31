@@ -58,6 +58,7 @@ namespace
     {
         uintptr_t granule = TableEntry(address) & ~(TableGranule - 1);
         if (granule >= TableBegin() && granule < TableEnd())
+            // NOLINTNEXTLINE(performance-no-int-to-ptr)
             PlatformProtectReadOnly(reinterpret_cast<void*>(granule), TableGranule, readOnly);
     }
 
@@ -121,6 +122,7 @@ namespace
         if (name == "ExLoadedCommandLine")
         {
             uint32_t commandLine = g_memory.SystemAlloc(0x200);
+            // NOLINTNEXTLINE(clang-analyzer-security.insecureAPI.strcpy)
             strcpy(static_cast<char*>(g_memory.Translate(commandLine)), "\"default.xex\"");
             return commandLine;
         }
@@ -237,7 +239,7 @@ LoadedModule LoadXex(const std::vector<uint8_t>& xex)
     if (image.data == nullptr || image.base != PPC_IMAGE_BASE || image.size != PPC_IMAGE_SIZE)
     {
         fprintf(stderr, "default.xex is not the executable this build was recompiled from\n");
-        exit(1);
+        exit(1); // NOLINT(concurrency-mt-unsafe)
     }
 #endif
 
@@ -249,8 +251,10 @@ LoadedModule LoadXex(const std::vector<uint8_t>& xex)
         PPC_LOOKUP_FUNC(g_memory.base, mapping->guest) = mapping->host;
     // The pages without an entry too: a page that is only reserved cannot be made read-only.
     if (TableEnd() > TableBegin())
+        // NOLINTNEXTLINE(performance-no-int-to-ptr)
         PlatformCommitMemory(reinterpret_cast<void*>(TableBegin()), TableEnd() - TableBegin());
     if (TableEnd() > TableBegin() &&
+        // NOLINTNEXTLINE(performance-no-int-to-ptr)
         !PlatformProtectReadOnly(reinterpret_cast<void*>(TableBegin()), TableEnd() - TableBegin(), true))
         fprintf(stderr, "[loader] the function table stays writable\n");
 
