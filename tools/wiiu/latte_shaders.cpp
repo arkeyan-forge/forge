@@ -165,7 +165,7 @@ namespace latte
             if (length < 16)
                 break;
             const bool blocks = std::memcmp(&igz[record], "NHMT", 4) == 0;
-            uint64_t previous = sections.size() > 4 ? sections[4].offset : 0;
+            uint64_t previous = sections[std::min<size_t>(sections.size() - 1, 4)].offset;
             for (uint32_t i = 0; blocks && i < count && data + uint64_t(i + 1) * 8 <= length; i++)
             {
                 const uint32_t kind = Be32(igz, record + data + i * 8), place = Be32(igz, record + data + i * 8 + 4);
@@ -182,7 +182,7 @@ namespace latte
                 }
                 const Layout* found = nullptr;
                 // Before the first program: from the fifth section in SuperChargers, whose programs come after it, from
-                // the program's own in Spyro's Adventure.
+                // the last in Swap Force, which has four, from the program's own in Spyro's Adventure.
                 uint64_t at = previous < program ? previous : sections[section].offset;
                 for (; found == nullptr && at + 4 <= program; at += 4)
                     for (const Layout& layout : Layouts)
