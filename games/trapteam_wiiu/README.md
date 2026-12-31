@@ -22,6 +22,7 @@ scripts are those of the Xbox 360 edition, [games/trapteam/](../trapteam/README.
 | `glyphs.cpp` | the buttons of the device in use, in the font's two pages |
 | `gamepad_alone.cpp` | "play on the GamePad alone": the window shows the GamePad's picture |
 | `ultrawide.cpp` | a window wider than 16:9 shows more of the world, the interface centred, the movies in 16:9 |
+| `edge_filter.cpp` | the game's edge filter at a higher resolution |
 | `water.cpp` | the ripples of the water keep their speed above 30 FPS |
 | `error_viewer.cpp` | the console's error screen, which never shows |
 | `art.json` | the pictures, the music and the names the launcher reads from the game's folder |
