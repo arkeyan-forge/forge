@@ -256,7 +256,8 @@ D3D12 paths that could show black on some GPUs only, and what each leaves in the
 - `createShader` takes a **metallib**, not MSL (the games' shaders skip it: `MetalShader(library, entry)`); descriptor set N = `[[buffer(N)]]`, binding = `[[id(binding)]]`.
 - plume's own CMakeLists always builds Vulkan and forces `CMAKE_OSX_DEPLOYMENT_TARGET` 10.15: `plume.cmake` builds only the platform's backends.
 - **Xcode 26+ ships without the Metal compiler**, which building the runtime needs for its own passes (`present.metal`; a player needs neither): `xcodebuild -downloadComponent MetalToolchain` (configure fails with that hint).
-- Triangle fans: unsupported on Metal and D3D12 (none seen).
+- Triangle fans: unsupported on Metal and D3D12 (none seen); the renderer lists them as triangles
+  (`d3d/triangle_fan.h`).
 - Pulled vertices and `ParamGen`: every backend since 2026-11-03 (before, SPIR-V read the vertex's own data and had no param_gen: the squares below).
 - **A texture's default view follows the resource, not the shader** (2026-11-10): a cube map (six slices, `RenderTextureFlag::CUBE`) or a stacked array bound with `setTexture(..., nullptr)` is a 2D array on D3D12 and Vulkan, and Metal's texture is a 2D array too. The bindless heaps declare `Texture2D`, `Texture3D` and `TextureCube`: a read through another type is undefined (NVIDIA returned 0 from every cube map, AMD and Apple the faces; Apple read the lower mips differently). `gpu/heap_view.h` gives every cube map, array and swizzle a view of the heap's type, the cube placeholder included. The validation layer does not see it in the bindless heaps, with or without GPU-assisted validation.
 - D3D12 render/depth targets must be **committed** resources (placed ones must be cleared/discarded/copied before any other use; reading garbage compression metadata is a classic GPU fault on AMD).
