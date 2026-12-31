@@ -152,6 +152,9 @@ PPC_FUNC(GAME_HOOK(Sound_Play))
 {
     const uint32_t sound = ctx.r3.u32;
     GAME_IMP(Sound_Play)(ctx, base);
+    // Here too: while a game waits for the player (Skystones), the scripts may write nothing for long.
+    if (g_skip.Fast() && !g_skip.Update(Now(), g_held, false).fast)
+        RunFast(false);
     if (!g_held)
         return;
     const uint32_t playback = g_memory.Read<uint32_t>(sound + game::SoundPlayback);
