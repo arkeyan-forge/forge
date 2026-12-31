@@ -1057,7 +1057,7 @@ namespace
         if (hold)
             return;
 #endif
-        // A removed or reset D3D12 device fails every present: a new swap chain would too.
+        // A lost device fails every present: a new swap chain would too.
         if (gpu::swapchain::DeviceGone(result))
         {
             static bool logged = false;
@@ -1065,7 +1065,10 @@ namespace
                 fprintf(stderr, "[gpu] swap chain: %s failed (%s, 0x%08X): the device is gone, not rebuilt\n", what,
                     gpu::swapchain::ResultName(result), uint32_t(result));
             logged = true;
-            CheckDeviceLost();
+            if (result == gpu::swapchain::DeviceLost)
+                c.lost = true; // Vulkan says so itself; CheckDeviceLost asks D3D12
+            else
+                CheckDeviceLost();
             return;
         }
         const gpu::swapchain::Action action = c.recovery.Failed(result, SDL_GetTicks());

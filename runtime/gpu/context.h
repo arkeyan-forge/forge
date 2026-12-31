@@ -190,8 +190,8 @@ namespace gpu::detail
         std::unique_ptr<plume::RenderDescriptorSet> generatedSets[2], generatedOverlaySets[2];
         std::unique_ptr<plume::RenderCommandSemaphore> generatedAcquire[2];
 
-        // The device was removed (D3D12): from then on the gpu functions do nothing (CheckDeviceLost). Atomic: the
-        // pipeline precompile threads check it too.
+        // The device was removed (D3D12) or lost (Vulkan): from then on the gpu functions do nothing (CheckDeviceLost).
+        // Atomic: the pipeline precompile threads check it too.
         std::atomic<bool> lost = false;
         bool presented = false; // a frame reached the output
         uint64_t targetSwitches = 0; // framebuffer changes since the start (frame_stats.h)

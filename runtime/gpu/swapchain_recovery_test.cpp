@@ -59,9 +59,9 @@ int main()
     check(!IsHresult(OutOfDate) && !IsHresult(SurfaceLost) && !IsHresult(FullScreenExclusiveLost) && !IsHresult(0),
         "VkResults are not");
     check(DeviceGone(DxgiDeviceRemoved) && DeviceGone(DxgiDeviceReset) && DeviceGone(DxgiDeviceHung) &&
-              DeviceGone(DxgiDriverInternalError),
+              DeviceGone(DxgiDriverInternalError) && DeviceGone(DeviceLost),
         "removed, reset, hung, driver error: the device");
-    check(!DeviceGone(DxgiInvalidCall) && !DeviceGone(OutOfDate) && !DeviceGone(DeviceLost) && !DeviceGone(0),
+    check(!DeviceGone(DxgiInvalidCall) && !DeviceGone(OutOfDate) && !DeviceGone(SurfaceLost) && !DeviceGone(0),
         "the rest: the swap chain");
     Recovery dxgi;
     check(dxgi.Failed(DxgiInvalidCall, 0) == Action::Rebuild, "DXGI invalid call: ResizeBuffers first");
