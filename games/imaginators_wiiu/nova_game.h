@@ -16,6 +16,7 @@ namespace nova
     constexpr std::string_view FirstZone = "2016/level_508/level_508"; // a new game's
     constexpr std::string_view ZonePrefix = "2016/"; // zones are <prefix><map>/<map>
     constexpr bool BackslashZones = false;
+    constexpr uint64_t EdgeFilterShader = 0x29BD8AD3EE34C29B; // the pixel shader of Fxaa.igz
     // The game's own work as a zone loads, on the game's thread (nullptr: none).
     inline void (*const ZoneEntered)(
         PPCContext& ctx, uint8_t* base, std::string_view zone) = imaginators::ChestsZoneEntered;
