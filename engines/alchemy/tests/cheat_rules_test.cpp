@@ -22,6 +22,11 @@ namespace
 int main()
 {
     using alchemy::FillGold;
+    CHECK(alchemy::GodMode(true, true, false)); // a player's Skylander
+    CHECK(alchemy::GodMode(true, false, true)); // their vehicle
+    CHECK(!alchemy::GodMode(true, false, false)); // a minion: the game must be able to end it
+    CHECK(!alchemy::GodMode(false, true, true));
+
     using alchemy::KeepGold;
     constexpr uint32_t Gold = 13;
     CHECK(KeepGold(Gold, 0, -250.0, Gold)); // a purchase
