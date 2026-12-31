@@ -7,8 +7,8 @@ target_link_libraries(ArkeyanWiiuSurface PUBLIC ArkeyanWiiuGuest ArkeyanRecompGp
     PRIVATE ArkeyanHostFiles ArkeyanWiiGlyphs)
 arkeyan_quality(ArkeyanWiiuSurface)
 
-# Sizes known from the hardware's rules, tiling there and back, formats, and the cache and the targets on stand-ins for the host's GPU and
-# texture packs: ./ArkeyanWiiuSurfaceTest
+# Sizes known from the hardware's rules, tiling there and back, formats, and the cache and the targets on stand-ins for
+# the host's GPU and texture packs: ./ArkeyanWiiuSurfaceTest
 set(platform posix)
 if(WIN32)
     set(platform win32)
