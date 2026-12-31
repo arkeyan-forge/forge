@@ -242,6 +242,7 @@ private:
         bool known = false, held = false, arrived = false; // arrived: report its arrival in the next status
         uint8_t serial[4] = {};
         bool copy = false; // the game plays `image`, the toy's copy
+        bool unread = false; // held while it was played and read (Reading::InPlay): read again once it is back
         FigureData image{};
     };
     Toy m_toys[Slots];
