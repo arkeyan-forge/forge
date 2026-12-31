@@ -20,6 +20,7 @@ namespace wii::nand
     {
         if ((m_mode & 2) == 0)
             return NoAccess;
+        std::fseek(m_file, 0, SEEK_CUR); // C refuses a write right after a read
         const size_t written = std::fwrite(data, 1, size, m_file);
         std::fflush(m_file);
         return written == size ? int32_t(written) : Failed;

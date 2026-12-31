@@ -510,6 +510,9 @@ namespace
         EXPECT(fs.Open("/title/a.bin", 2, file) == nand::Ok && file->Read(back, 1) == nand::NoAccess);
         file.reset();
         EXPECT(fs.Open("/title/a.bin", 4, file) == nand::Invalid);
+        EXPECT(fs.Open("/title/a.bin", 3, file) == nand::Ok && file->Read(back, 1) == 1); // read, then written on
+        EXPECT(file->Write(data, 1) == 1 && file->Position() == 2 && file->Read(back, 1) == 1 && back[0] == 3);
+        file.reset();
 
         std::vector<std::string> names;
         EXPECT(fs.ReadFolder("/title", names) == nand::Ok && (names == std::vector<std::string>{ "a.bin", "sub" }));
