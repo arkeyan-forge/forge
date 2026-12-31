@@ -586,6 +586,8 @@ namespace gpu::detail
     {
         Context& c = *g_context;
         std::unique_ptr<RenderBuffer> buffer;
+        if (c.lost) // each one would fail, with a line in the log: thousands in a minute
+            return buffer;
         if (c.testRefuseBuffers == 0 || ++c.testBuffers % c.testRefuseBuffers != 0)
             buffer = c.device->createBuffer(desc);
         static std::atomic<uint32_t> refused;
