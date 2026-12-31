@@ -68,10 +68,12 @@ namespace
     {
         Silent,
         Adds,
-        Clears
+        Clears,
+        Slow
     };
     std::atomic<Mixer> g_tvMixer{ Mixer::Silent }, g_drcMixer{ Mixer::Silent };
     std::atomic<uint32_t> g_callbacks{ 0 };
+    std::atomic<bool> g_inCallback{ false };
 }
 
 void* operator new(size_t size)
@@ -136,6 +138,12 @@ namespace wiiu
         if (g_memory.Read<uint16_t>(data + 6) != 96 || (channels != 2 && channels != 6))
             std::abort();
         const Mixer mixer = function == Callback ? g_tvMixer : g_drcMixer;
+        if (mixer == Mixer::Slow)
+        {
+            g_inCallback = true;
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            g_inCallback = false;
+        }
         for (uint32_t c = 0; c < channels; c++)
             for (uint32_t i = 0; i < 96; i++)
             {
@@ -526,8 +534,16 @@ namespace
         }
         Call(wiiu_export_AXFreeVoice, voice);
         EXPECT(Call(wiiu_export_AXAcquireVoice, 31) == voice);
+        // The game frees its mixer once AXQuit is back: no callback may be running then.
+        g_tvMixer = Mixer::Slow;
+        while (!g_inCallback)
+            std::this_thread::yield();
         Call(wiiu_export_AXQuit);
+        EXPECT(!g_inCallback);
         EXPECT(Call(wiiu_export_AXIsInit) == 0);
+        const uint32_t callbacks = g_callbacks;
+        Wait(0.05);
+        EXPECT(g_callbacks == callbacks);
     }
 }
 
