@@ -20,6 +20,7 @@ namespace wiiu::gx2
         std::map<Key, std::unique_ptr<HostTarget>> g_targets;
         std::vector<HostTarget*> g_byNumber; // by TargetView number
         std::unordered_map<const gpu::Texture*, HostTarget*> g_byTexture;
+        uint64_t g_frame = 0;
 
         uint32_t MipSize(uint32_t size, uint32_t mip) { return std::max(size >> mip, 1u); }
 
@@ -77,7 +78,10 @@ namespace wiiu::gx2
         HostTarget*& target = g_byNumber[number];
         if (target == nullptr)
             target = Make(TheTables().targets.Get(number));
-        return target != nullptr && target->texture != nullptr ? target : nullptr;
+        if (target == nullptr || target->texture == nullptr)
+            return nullptr;
+        target->used = g_frame;
+        return target;
     }
 
     HostTarget* TargetFor(uint32_t number)
@@ -89,6 +93,24 @@ namespace wiiu::gx2
             surface::RegisterTarget(view.surface, view.mip, view.firstSlice, target->texture, target->depth);
         }
         return target;
+    }
+
+    void TargetsFrameDone()
+    {
+        if (++g_frame % 64 != 0)
+            return;
+        // A level makes some of its targets in its own heap, at another address each time.
+        std::erase_if(g_targets, [](const auto& item) {
+            HostTarget* target = item.second.get();
+            if (g_frame - target->used <= surface::UnusedFrames || surface::TargetLives(target->texture))
+                return false;
+            surface::UnregisterTarget(target->texture);
+            g_byTexture.erase(target->texture);
+            std::ranges::replace(g_byNumber, target, nullptr);
+            gpu::DestroyTexture(target->texture);
+            gpu::DestroyTexture(target->sample);
+            return true;
+        });
     }
 
     HostTarget* FindTarget(const gpu::Texture* texture)
