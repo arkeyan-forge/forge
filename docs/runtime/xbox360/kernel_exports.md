@@ -12,8 +12,8 @@ Counted from the code on 2026-11-28 (a name is *implemented* when a strong `PPC_
 ## How an import is bound
 
 - XenonRecomp turns each import thunk into `nop; nop; nop; blr` and the loader maps the thunk address to
-  `__imp__<Name>` in the function lookup table (`loader.cpp` `LoadXex`: first every code address becomes
-  `UnmappedFunction`, then `PPCFuncMappings`). A strong definition `PPC_FUNC(__imp__Name)` in `kernel/` wins over the
+  `__imp__<Name>` in the function lookup table (`loader.cpp` `LoadXex`: the entries of
+  `PPCFuncMappings`, null elsewhere). A strong definition `PPC_FUNC(__imp__Name)` in `kernel/` wins over the
   weak one that `kernel/stubs.cpp` generates for **every** name of `import_list.inc` (`IMPORT(name)` macro): the stub logs
   `[stub] Name (lr=.. r3=.. r4=..)` once and returns 0.
 - Arguments are `ctx.r3..r10`; the 9th and later are on the guest stack at `r1+0x54, +0x5C, ...` ([threads_sync.md](threads_sync.md)).

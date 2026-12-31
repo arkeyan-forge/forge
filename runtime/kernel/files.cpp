@@ -9,6 +9,7 @@
 #include "netplay/session_runtime.h"
 #include "kernel/objects.h"
 #include "kernel/overlapped.h"
+#include "platform/platform.h"
 #include "thread.h"
 #include "vfs.h"
 #include "write_watch.h"
@@ -648,6 +649,7 @@ PPC_FUNC(__imp__NtReadFile)
             std::lock_guard lock(file->lock);
             file->stream.clear();
             file->stream.seekg(std::streamoff(position));
+            PlatformCommitMemory(g_memory.Translate(buffer), length);
             file->stream.read(static_cast<char*>(g_memory.Translate(buffer)), length);
             read = uint32_t(file->stream.gcount());
         }
@@ -690,6 +692,7 @@ PPC_FUNC(__imp__NtWriteFile)
         std::lock_guard lock(file->lock);
         file->stream.clear();
         file->stream.seekp(std::streamoff(position));
+        PlatformCommitMemory(g_memory.Translate(buffer), length);
         file->stream.write(static_cast<const char*>(g_memory.Translate(buffer)), length);
         if (!file->stream.flush())
             status = StatusDiskFull;
@@ -739,6 +742,7 @@ PPC_FUNC(__imp__NtWriteFileGather)
             if (buffer == 0)
                 break;
             uint32_t chunk = std::min(SegmentSize, length - written);
+            PlatformCommitMemory(g_memory.Translate(buffer), chunk);
             file->stream.write(static_cast<const char*>(g_memory.Translate(buffer)), chunk);
             written += chunk;
             segments += 8;
@@ -1053,8 +1057,8 @@ PPC_FUNC(__imp__NtQueryDirectoryFile)
         else
         {
             std::error_code error;
-            for (const auto& item : fs::directory_iterator(file->hostPath, error))
-                file->listing.emplace_back(item.path().filename().string(), 0);
+            for (fs::directory_iterator item(file->hostPath, error), end; !error && item != end; item.increment(error))
+                file->listing.emplace_back(item->path().filename().string(), 0);
             std::sort(file->listing.begin(), file->listing.end());
         }
         std::erase_if(file->listing, [&](const auto& item) { return !MatchesMask(item.first.c_str(), mask.c_str()); });

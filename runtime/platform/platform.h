@@ -86,6 +86,10 @@ uint64_t PlatformReadTimeBase();
 using PlatformFile = intptr_t;
 constexpr PlatformFile InvalidPlatformFile = -1;
 
+// Before a system call reads or writes guest memory: a page the guest never touched may only be reserved (Windows short
+// of memory, PlatformReserveMemory), and the call fails there instead of faulting. Nothing to do elsewhere.
+void PlatformCommitMemory(const void* address, size_t size);
+
 // `path` is UTF-8.
 PlatformFile PlatformOpenFile(const char* path);
 // Bytes read (0 at end of file), -1 on error.

@@ -192,7 +192,8 @@ GameSourceCheck CheckGameSource(const std::string& path, const GameInfo& game, c
             fmt::format("\"{}\" doesn't exist. Was it moved, renamed, or is its drive disconnected?", path) };
     // A folder is only the copy of the game data (game_data.h); the disc reader reads it like an image.
     const bool copy = info.type == SDL_PATHTYPE_DIRECTORY;
-    if (copy && !std::filesystem::exists(datadir::FromText(path) / gamedata::ManifestName))
+    std::error_code ignored;
+    if (copy && !std::filesystem::exists(datadir::FromText(path) / gamedata::ManifestName, ignored))
         return { Folder,
             fmt::format(
                 "\"{}\" is a folder. Extracted game folders aren't supported yet: choose the disc image (.iso).",

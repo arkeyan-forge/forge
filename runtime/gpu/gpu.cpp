@@ -582,6 +582,19 @@ namespace gpu::detail
         texture.layout = layout;
     }
 
+    std::unique_ptr<RenderBuffer> MakeBuffer(const RenderBufferDesc& desc)
+    {
+        Context& c = *g_context;
+        std::unique_ptr<RenderBuffer> buffer;
+        if (c.testRefuseBuffers == 0 || ++c.testBuffers % c.testRefuseBuffers != 0)
+            buffer = c.device->createBuffer(desc);
+        static std::atomic<uint32_t> refused;
+        if (buffer == nullptr && refused++ < 8)
+            fprintf(stderr, "[gpu] the driver refused a buffer of %.1f MB: what needs it is left out\n",
+                double(desc.size) / (1 << 20));
+        return buffer;
+    }
+
     // Retires the current upload buffer (the GPU may still read it this frame) and makes one of `capacity` bytes.
     static void NewStaging(Context& c, uint64_t capacity)
     {
@@ -598,8 +611,8 @@ namespace gpu::detail
                                   RenderBufferFlag::DEVICE_ADDRESSABLE;
         if (spirv)
             flags |= RenderBufferFlag::STORAGE;
-        c.stagingCapacity = capacity;
-        c.staging = c.device->createBuffer(RenderBufferDesc::UploadBuffer(c.stagingCapacity, flags));
+        c.staging = MakeBuffer(RenderBufferDesc::UploadBuffer(capacity, flags));
+        c.stagingCapacity = c.staging != nullptr ? capacity : 0; // refused: the next one is not made twice as big
         c.stagingMemory = c.staging != nullptr ? static_cast<uint8_t*>(c.staging->map()) : nullptr;
         c.stagingUsed = 0;
         if (spirv && c.staging != nullptr)
@@ -1057,7 +1070,7 @@ namespace
         if (hold)
             return;
 #endif
-        // A removed or reset D3D12 device fails every present: a new swap chain would too.
+        // A lost device fails every present: a new swap chain would too.
         if (gpu::swapchain::DeviceGone(result))
         {
             static bool logged = false;
@@ -1065,7 +1078,10 @@ namespace
                 fprintf(stderr, "[gpu] swap chain: %s failed (%s, 0x%08X): the device is gone, not rebuilt\n", what,
                     gpu::swapchain::ResultName(result), uint32_t(result));
             logged = true;
-            CheckDeviceLost();
+            if (result == gpu::swapchain::DeviceLost)
+                c.lost = true; // Vulkan says so itself; CheckDeviceLost asks D3D12
+            else
+                CheckDeviceLost();
             return;
         }
         const gpu::swapchain::Action action = c.recovery.Failed(result, SDL_GetTicks());
@@ -1461,6 +1477,9 @@ bool gpu::Init(SDL_Window* window, uint32_t width, uint32_t height)
     // ARKEYAN_GPU_TEST_TEXTURE_FAIL=<n>: from here on, every n-th image is refused, as a driver may.
     if (const char* value = arkeyanenv::Get("ARKEYAN_GPU_TEST_TEXTURE_FAIL"))
         c.testRefuseEvery = uint32_t(std::max(atoi(value), 0));
+    // ARKEYAN_GPU_TEST_BUFFER_FAIL=<n>: the same for the n-th buffers.
+    if (const char* value = arkeyanenv::Get("ARKEYAN_GPU_TEST_BUFFER_FAIL"))
+        c.testRefuseBuffers = uint32_t(std::max(atoi(value), 0));
     StartWorker();
     Step(WorkerRunning() ? "GPU thread started" : "no GPU thread");
 #if defined(_WIN32) && !defined(PLUME_D3D12_COREWINDOW)
@@ -2307,10 +2326,16 @@ bool gpu::detail::ReadbackNow(
     uint64_t size = uint64_t(width) * height * 4;
     if (c.readbackCapacity < size)
     {
-        c.readbackGpu = c.device->createBuffer(
+        c.readbackGpu = MakeBuffer(
             RenderBufferDesc::DefaultBuffer(size, RenderBufferFlag::STORAGE | RenderBufferFlag::UNORDERED_ACCESS));
-        c.readbackCpu = c.device->createBuffer(RenderBufferDesc::ReadbackBuffer(size));
-        c.readbackCapacity = size;
+        c.readbackCpu = MakeBuffer(RenderBufferDesc::ReadbackBuffer(size));
+        const bool made = c.readbackGpu != nullptr && c.readbackCpu != nullptr;
+        c.readbackCapacity = made ? size : 0;
+        if (!made)
+        {
+            CheckDeviceLost();
+            return false;
+        }
         c.readbackSet->setBuffer(1, c.readbackGpu.get(), size);
     }
 
@@ -2375,10 +2400,17 @@ uint64_t gpu::RequestReadback(const Texture* texture, uint32_t step, ReadbackCon
         uint64_t size = std::max(uint64_t(slot.width) * slot.height * 4, uint64_t(4));
         if (slot.capacity < size)
         {
-            slot.gpu = c.device->createBuffer(
+            slot.gpu = MakeBuffer(
                 RenderBufferDesc::DefaultBuffer(size, RenderBufferFlag::STORAGE | RenderBufferFlag::UNORDERED_ACCESS));
-            slot.cpu = c.device->createBuffer(RenderBufferDesc::ReadbackBuffer(size));
-            slot.capacity = size;
+            slot.cpu = MakeBuffer(RenderBufferDesc::ReadbackBuffer(size));
+            const bool made = slot.gpu != nullptr && slot.cpu != nullptr;
+            slot.capacity = made ? size : 0;
+            if (!made)
+            {
+                CheckDeviceLost();
+                g_readbackQueue.Drop(request);
+                return;
+            }
             slot.set->setBuffer(1, slot.gpu.get(), size);
         }
 

@@ -3,7 +3,7 @@
 // letterboxed rectangle (or the filled one, its sides past the output), black elsewhere. Writes <dir>/gpu_<case>_{actual,expected}.ppm when given a directory.
 // Then two producer threads at once ("producers"), the texture threads beside the render thread's index and vertex
 // staging ("upload threads"), BC textures sampled and decoded ("block textures"), images the driver refuses ("refused
-// images"), and FSR 3 through the running backend ("fsr"). Exit code 0 when every case matches.
+// images", "refused buffers"), and FSR 3 through the running backend ("fsr"). Exit code 0 when every case matches.
 #include "d3d/upscale_math.h"
 #include "gpu/buffer_cache.h"
 #include "gpu/draw.h"
@@ -388,10 +388,11 @@ namespace
         gpu::Shutdown();
         SetVariable("ARKEYAN_GPU_TEST_TEXTURE_FAIL", "");
 
-        // Refused for real: Vulkan's allocator answers a 0-wide image as some phones' drivers answer a BC one.
+        // Refused for real: Vulkan's and D3D12's allocators answer a 0-wide image as some phones' drivers answer a BC
+        // one, and a card without memory any image. (Metal ends the process: a 0-wide image is the caller's fault.)
         if (!gpu::Init(nullptr, BlocksWidth, BlocksHeight))
             return false;
-        if (std::string_view(gpu::BackendName()) == "Vulkan")
+        if (std::string_view(gpu::BackendName()) != "Metal")
         {
             gpu::Texture* empty =
                 gpu::CreateTexture({ .width = 0, .height = BlocksHeight, .format = gpu::Format::BC1_UNORM });
@@ -415,6 +416,37 @@ namespace
         printf("refused images: %s, a refused BC texture decoded, max channel error %d\n",
             pass ? "left out" : "not left out", error);
         return pass && error <= Tolerance;
+    }
+
+    // Buffers the driver refuses (ARKEYAN_GPU_TEST_BUFFER_FAIL): uploads, cached ranges and readbacks are left out, and
+    // the frames go on.
+    bool RunRefusedBuffers()
+    {
+        SetVariable("ARKEYAN_GPU_TEST_BUFFER_FAIL", "1");
+        if (!gpu::Init(nullptr, BlocksWidth, BlocksHeight))
+            return false;
+        gpu::Texture* texture = BlockTexture(gpu::Format::R8G8B8A8_UNORM);
+        std::vector<uint8_t> data(4096, 0x5A);
+        bool pass = true;
+        uint64_t request = 0;
+        for (uint32_t frame = 0; frame < 4; frame++)
+        {
+            uint32_t minIndex, maxIndex;
+            pass &= gpu::CacheVertices(data.data(), 0x40000000, 2048).buffer == nullptr;
+            pass &= gpu::CacheIndices(data.data(), 0x40001000, 1024, minIndex, maxIndex).buffer == nullptr;
+            request = gpu::RequestReadback(
+                texture, 1, [](const uint32_t*, uint32_t, uint32_t, std::vector<uint32_t>& out) { out.assign(1, 1); });
+            gpu::Present(texture);
+        }
+        Image none{};
+        std::vector<uint32_t> texels;
+        pass &= !gpu::ReadbackTexture(texture, none.rgba, none.width, none.height);
+        pass &= !gpu::TakeReadback(request, texels);
+        gpu::DestroyTexture(texture);
+        gpu::Shutdown();
+        SetVariable("ARKEYAN_GPU_TEST_BUFFER_FAIL", "");
+        printf("refused buffers: %s\n", pass ? "left out" : "not left out");
+        return pass;
     }
 }
 
@@ -907,6 +939,7 @@ int main(int argc, char** argv)
     pass &= RunUploadThreads();
     pass &= RunBlockTextures();
     pass &= RunRefusedImages();
+    pass &= RunRefusedBuffers();
     pass &= RunFsr(directory);
     pass &= RunFrameGeneration(directory);
     printf("%s\n", pass ? "PASS" : "FAIL");

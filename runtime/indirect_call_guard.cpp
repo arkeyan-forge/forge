@@ -82,10 +82,10 @@ extern "C" void SsaBadIndirectCall(PPCContext& ctx, uint8_t* base, uint32_t targ
         pthread_getname_np(pthread_self(), name, sizeof(name));
 #endif
         fprintf(stderr,
-            "[guard] bad indirect call to 0x%08X skipped: lr 0x%08X r3 0x%08X (*r3 0x%08X) r31 0x%08X (*r31 0x%08X) "
+            "[guard] %s 0x%08X skipped: lr 0x%08X r3 0x%08X (*r3 0x%08X) r31 0x%08X (*r31 0x%08X) "
             "thread %u \"%s\" (%llu so far)\n",
-            target, lr, object, ReadableWord(object), caller, ReadableWord(caller), threadId, name,
-            (unsigned long long)total);
+            GuestCodeAddress(target) ? "Indirect call to unrecompiled guest code" : "bad indirect call to", target, lr,
+            object, ReadableWord(object), caller, ReadableWord(caller), threadId, name, (unsigned long long)total);
     }
     if (stop)
         Stop(target);
@@ -100,9 +100,10 @@ bool GuestCodeAddress(uint32_t target)
 
 bool CallGuest(PPCContext& ctx, uint32_t target)
 {
-    if (__builtin_expect(GuestCodeAddress(target), 1))
+    PPCFunc* const function = GuestCodeAddress(target) ? PPC_LOOKUP_FUNC(g_memory.base, target) : nullptr;
+    if (__builtin_expect(function != nullptr, 1))
     {
-        (PPC_LOOKUP_FUNC(g_memory.base, target))(ctx, g_memory.base);
+        function(ctx, g_memory.base);
         return true;
     }
 
@@ -115,7 +116,8 @@ bool CallGuest(PPCContext& ctx, uint32_t target)
     }
     const bool stop = StopsOn(target);
     if (first || stop)
-        fprintf(stderr, "[guard] host call to 0x%08X refused: outside the recompiled code\n", target);
+        fprintf(stderr, "[guard] host call to 0x%08X refused: %s\n", target,
+            GuestCodeAddress(target) ? "no recompiled function starts there" : "outside the recompiled code");
     if (stop)
         Stop(target);
     ctx.r3.u64 = 0;

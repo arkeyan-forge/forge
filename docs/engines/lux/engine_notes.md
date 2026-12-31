@@ -1127,8 +1127,8 @@ stream state can live on the host (the guest `state` field just marks the stream
 - `CreateHostThunk(PPCFunc*)` gives a host function a guest address: it takes a word from the zero padding (a run of
   ≥ 16 zero words) at the end of the code range and registers it in the function lookup table. Used for
   `XexGetProcedureAddress`. [V]
-- Indirect calls to addresses XenonRecomp didn't treat as function starts land in `UnmappedFunction`: "Indirect call to
-  unrecompiled guest code (ctr=… lr=…)" (section 5.3). [V]
+- Indirect calls to addresses XenonRecomp didn't treat as function starts are skipped and logged: "[guard] Indirect call to
+  unrecompiled guest code 0x… skipped" (section 5.3). [V]
 - **Renderer "Option B"** (user decision): no PM4 / command-processor emulation. The game's own D3D keeps running and
   writes a ring nobody executes; hooks on draw/resolve/clear/swap/command-buffer functions rebuild each operation from
   the device state with plume (Metal / D3D12 / Vulkan). Section 5.6.

@@ -7,9 +7,12 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include "platform/platform.h"
+#include <algorithm>
+#include <atomic>
 #include <csignal>
 #include <cstdio>
 #include <cstdlib>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <windows.h>
@@ -27,9 +30,15 @@ namespace
     void (*g_onFault)(const char* description, const void* address);
     void (*g_onFaultEnd)();
 
-    // Set when the guest space could only be reserved: its pages are then committed on first access.
-    uint8_t* g_lazyBase;
-    size_t g_lazySize;
+    // The ranges that could only be reserved (guest memory, then the tables that cover it): their pages are committed on
+    // first access. Written before the count, by the thread that starts the game.
+    struct LazyRange
+    {
+        uint8_t* base;
+        size_t size;
+    };
+    LazyRange g_lazy[8];
+    std::atomic<size_t> g_lazyCount{ 0 };
 
     void* Commit(void* address, size_t size, ULONG protection)
     {
@@ -44,7 +53,9 @@ namespace
     bool CommitOnDemand(const void* address)
     {
         auto* byte = static_cast<const uint8_t*>(address);
-        if (g_lazyBase == nullptr || byte < g_lazyBase || byte >= g_lazyBase + g_lazySize)
+        const LazyRange* end = g_lazy + g_lazyCount.load(std::memory_order_acquire);
+        if (std::find_if(static_cast<const LazyRange*>(g_lazy), end,
+                [&](const LazyRange& range) { return byte >= range.base && byte < range.base + range.size; }) == end)
             return false;
         MEMORY_BASIC_INFORMATION info;
         if (VirtualQuery(byte, &info, sizeof(info)) == 0)
@@ -196,19 +207,21 @@ uint8_t* PlatformReserveMemory(size_t size)
         return static_cast<uint8_t*>(memory);
 
     // Over the commit limit (no page file, or a console's per-title budget: about 5 GB for an Xbox One game): reserve
-    // only, and commit 64 KB at a time where the guest first touches it (PlatformReadFile covers kernel-mode writes).
+    // only, and commit 64 KB at a time where the guest first touches it (PlatformCommitMemory covers system calls).
 #if WINAPI_FAMILY_PARTITION(WINAPI_PARTITION_DESKTOP)
     memory = VirtualAlloc(nullptr, size, MEM_RESERVE, PAGE_READWRITE);
 #else
     memory = VirtualAllocFromApp(nullptr, size, MEM_RESERVE, PAGE_READWRITE);
 #endif
-    if (memory == nullptr || AddVectoredExceptionHandler(1, OnFirstAccess) == nullptr)
+    const size_t count = g_lazyCount.load(std::memory_order_relaxed);
+    if (memory == nullptr || count == std::size(g_lazy) ||
+        (count == 0 && AddVectoredExceptionHandler(1, OnFirstAccess) == nullptr))
         return nullptr;
-    g_lazyBase = static_cast<uint8_t*>(memory);
-    g_lazySize = size;
+    g_lazy[count] = { static_cast<uint8_t*>(memory), size };
+    g_lazyCount.store(count + 1, std::memory_order_release);
     fprintf(
         stderr, "[platform] cannot commit %zu MB up front: guest memory is committed on first access\n", size >> 20);
-    return g_lazyBase;
+    return static_cast<uint8_t*>(memory);
 }
 
 // The address space of PlatformReserveAddressSpace: a placeholder (Windows 10 1803 and later), split at each range
@@ -438,6 +451,16 @@ void PlatformSetProcessAhead(bool ahead)
 #endif
 }
 
+void PlatformCommitMemory(const void* address, size_t size)
+{
+    if (g_lazyCount.load(std::memory_order_acquire) == 0 || size == 0)
+        return;
+    auto* begin = static_cast<uint8_t*>(const_cast<void*>(address));
+    for (size_t at = 0; at < size; at += 0x10000)
+        CommitOnDemand(begin + at);
+    CommitOnDemand(begin + size - 1);
+}
+
 PlatformFile PlatformOpenFile(const char* path)
 {
     // CreateFile2 is the call both desktop and UWP have. A UWP app can only open paths it has access to
@@ -448,15 +471,7 @@ PlatformFile PlatformOpenFile(const char* path)
 
 int64_t PlatformReadFile(PlatformFile file, void* buffer, uint32_t size, uint64_t offset)
 {
-    // The kernel writing into a page that is only reserved fails the read instead of raising an access violation.
-    if (g_lazyBase != nullptr)
-    {
-        auto* end = static_cast<uint8_t*>(buffer) + size;
-        for (auto* page = static_cast<uint8_t*>(buffer); page < end; page += 0x10000)
-            CommitOnDemand(page);
-        if (size != 0)
-            CommitOnDemand(end - 1);
-    }
+    PlatformCommitMemory(buffer, size);
 
     // On a synchronous handle, ReadFile reads at the OVERLAPPED offset, so concurrent reads don't share a file pointer.
     OVERLAPPED overlapped{};

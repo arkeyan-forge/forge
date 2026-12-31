@@ -341,11 +341,12 @@ PPC_FUNC(__imp__XamContentCreateEnumerator)
     snprintf(type, sizeof(type), "%08X", contentType);
     if ((deviceId == 0 || deviceId == HardDriveId) && HardDrivePresent())
     {
-        std::error_code error;
-        for (const auto& entry : fs::directory_iterator(SaveRoot() / type, error))
+        std::error_code error, status;
+        for (fs::directory_iterator entry(SaveRoot() / type, error), end; !error && entry != end;
+            entry.increment(error))
         {
-            std::string name = entry.path().filename().string();
-            if (entry.is_directory(error) && !name.empty() && name.size() < ContentFileNameLength)
+            std::string name = entry->path().filename().string();
+            if (entry->is_directory(status) && !name.empty() && name.size() < ContentFileNameLength)
                 names.push_back(name);
         }
         std::sort(names.begin(), names.end());

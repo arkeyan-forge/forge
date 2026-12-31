@@ -590,7 +590,8 @@ namespace
     int Place(const std::string& name, int wanted)
     {
         // A name alone is a figure of the folder (the scripts' "place=<name>"), as for ARKEYAN_PORTAL_PLACE.
-        const std::string path = std::filesystem::exists(name) ? name : FigurePath(name);
+        std::error_code ignored; // a name no file can have, or a folder it may not look into: not a file
+        const std::string path = std::filesystem::exists(name, ignored) ? name : FigurePath(name);
         if (netplay::Online())
         {
             std::lock_guard lock(g_onlineMutex);

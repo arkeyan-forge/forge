@@ -1233,15 +1233,19 @@ namespace
         return g_draw->constantOffsets ? offset : buffer->getDeviceAddress() + offset;
     }
 
-    // Copies `size` bytes into this frame's upload memory and returns where they went.
+    // Copies `size` bytes into this frame's upload memory and returns where they went (no buffer: the driver refused it,
+    // the draw is left out).
     RenderBufferReference Upload(const void* data, uint64_t size, uint64_t alignment, uint64_t* address = nullptr)
     {
         RenderBuffer* buffer;
         uint64_t offset = AllocateStaging(std::max<uint64_t>(size, 4), buffer, alignment);
-        if (uint8_t* mapped = StagingMemory())
-            memcpy(mapped + offset, data, size);
-        else
+        uint8_t* mapped = StagingMemory();
+        if (mapped == nullptr)
+        {
             CheckDeviceLost();
+            return {};
+        }
+        memcpy(mapped + offset, data, size);
         if (address != nullptr)
             *address = AddressOf(buffer, offset);
         return buffer->at(offset);
@@ -1294,9 +1298,8 @@ namespace
         if (mapped == nullptr)
         {
             CheckDeviceLost();
-            *address = 0;
             g_lastConstantsId = 0;
-            return buffer->at(offset);
+            return {};
         }
         auto* destination = reinterpret_cast<uint32_t*>(mapped + offset);
         auto* source = static_cast<const uint32_t*>(guest);
@@ -1799,14 +1802,25 @@ void gpu::detail::DrawNow(const DrawDesc& draw)
         RenewStaging();
     }
 
+    if (vertexConstants.ref == nullptr || pixelConstants.ref == nullptr || sharedConstants.ref == nullptr ||
+        (draw.pulledCount != 0 && pulledVertices.ref == nullptr))
+        return;
+    const bool indexed = draw.indices != nullptr || draw.indicesConverted.buffer != nullptr;
+    if (!indexed && draw.indexBytes != 0)
+        return; // no memory for them (gpu::CacheIndices)
+
     RenderVertexBufferView views[MaxVertexStreams];
     RenderInputSlot slots[MaxVertexStreams];
     for (uint32_t i = 0; i < draw.streamCount; i++)
     {
         const VertexStream& stream = draw.streams[i];
+        // No data either: the vertex cache (gpu::CacheVertices) got no memory for it.
         RenderBufferReference buffer = stream.converted.buffer != nullptr
                                            ? stream.converted.buffer->at(stream.converted.offset)
-                                           : Upload(stream.data, stream.size, 16);
+                                       : stream.data != nullptr ? Upload(stream.data, stream.size, 16)
+                                                                : RenderBufferReference();
+        if (buffer.ref == nullptr && stream.size != 0)
+            return;
         views[i] = RenderVertexBufferView(buffer, stream.size);
         slots[i] = InputSlot(draw, i);
     }
@@ -1874,13 +1888,14 @@ void gpu::detail::DrawNow(const DrawDesc& draw)
     if (draw.streamCount != 0)
         list.setVertexBuffers(0, views, draw.streamCount, slots);
 
-    const bool indexed = draw.indices != nullptr || draw.indicesConverted.buffer != nullptr;
     RenderIndexBufferView index;
     if (indexed)
     {
         RenderBufferReference buffer = draw.indicesConverted.buffer != nullptr
                                            ? draw.indicesConverted.buffer->at(draw.indicesConverted.offset)
                                            : Upload(draw.indices, draw.indexBytes, 16);
+        if (buffer.ref == nullptr)
+            return;
         index = RenderIndexBufferView(
             buffer, draw.indexBytes, draw.indices32 ? RenderFormat::R32_UINT : RenderFormat::R16_UINT);
         list.setIndexBuffer(&index);

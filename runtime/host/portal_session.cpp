@@ -150,14 +150,15 @@ namespace localportal
     std::vector<std::string> Session::Figures() const
     {
         std::vector<std::string> figures;
-        std::error_code error;
-        for (const auto& entry : std::filesystem::directory_iterator(m_collection, error))
+        std::error_code error, status;
+        for (std::filesystem::directory_iterator entry(m_collection, error), end; !error && entry != end;
+            entry.increment(error))
         {
-            std::string extension = datadir::Text(entry.path().extension());
+            std::string extension = datadir::Text(entry->path().extension());
             std::transform(extension.begin(), extension.end(), extension.begin(),
                 [](char c) { return char(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c); });
-            if (entry.is_regular_file(error) && (extension == ".sky" || extension == ".bin" || extension == ".dmp"))
-                figures.push_back(datadir::Text(entry.path()));
+            if (entry->is_regular_file(status) && (extension == ".sky" || extension == ".bin" || extension == ".dmp"))
+                figures.push_back(datadir::Text(entry->path()));
         }
         std::sort(figures.begin(), figures.end());
         return figures;
