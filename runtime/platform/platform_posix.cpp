@@ -32,6 +32,7 @@
 namespace
 {
     void (*g_onFault)(const char* description, const void* address);
+    void (*g_onFaultEnd)();
     std::atomic<bool (*)(void* address)> g_writeFaultFilter;
 
     // The thread printing a fault report. A fault on another thread meanwhile waits for the report to end the
@@ -254,6 +255,8 @@ namespace
                                 : "");
         g_onFault(description, info->si_addr);
         PrintFaultingCode(context);
+        if (g_onFaultEnd != nullptr)
+            g_onFaultEnd();
         _exit(1);
     }
 
@@ -269,9 +272,10 @@ namespace
 
 void PlatformInit() {}
 
-void PlatformInstallFaultHandler(void (*onFault)(const char* description, const void* address))
+void PlatformInstallFaultHandler(void (*onFault)(const char* description, const void* address), void (*onEnd)())
 {
     g_onFault = onFault;
+    g_onFaultEnd = onEnd;
     InstallAltStack();
 
     struct sigaction action{};

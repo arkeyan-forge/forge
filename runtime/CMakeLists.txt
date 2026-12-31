@@ -538,6 +538,14 @@ add_executable(ArkeyanFloatRulesTest netplay/float_rules_test.cpp)
 add_executable(ArkeyanInflateSplitTest netplay/inflate_split_test.cpp)
 target_link_libraries(ArkeyanInflateSplitTest PRIVATE ArkeyanMiniz)
 
+# A crash report reaches the copy of the log too, the one the launcher keeps: ./ArkeyanLogTest
+add_executable(ArkeyanLogTest host/log_test.cpp host/log.cpp host/settings.cpp host/window_size.cpp host/pad_map.cpp
+    host/toybox/pad_bindings.cpp host/mouse.cpp)
+target_include_directories(ArkeyanLogTest PRIVATE .)
+target_compile_definitions(ArkeyanLogTest PRIVATE ARKEYAN_VERSION="${PROJECT_VERSION}")
+target_link_libraries(ArkeyanLogTest PRIVATE ArkeyanRecompGpu ArkeyanHostFiles fmt::fmt SDL3::SDL3-static)
+arkeyan_add_tests(ArkeyanLogTest)
+
 # The perf log's clock counts nanoseconds: ./ArkeyanClockTest
 add_executable(ArkeyanClockTest platform/clock_test.cpp)
 target_include_directories(ArkeyanClockTest PRIVATE .)
