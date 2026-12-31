@@ -7,6 +7,7 @@
 #include <cstring>
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <iterator>
 #include <memory>
 #include <pthread.h>
 #include <sys/mman.h>
@@ -98,6 +99,48 @@ namespace
         r.sp = ucontext->uc_mcontext.gregs[REG_RSP];
 #endif
         return r;
+    }
+
+    // What the faulting access did, where the system says it.
+    const char* AccessKind(const void* context)
+    {
+        [[maybe_unused]] const auto* ucontext = static_cast<const ucontext_t*>(context);
+#if defined(__APPLE__) && defined(__aarch64__)
+        const uint32_t syndrome = ucontext->uc_mcontext->__es.__esr, kind = syndrome >> 26;
+        if (kind == 0x24 || kind == 0x25) // a data abort, whose bit 6 says a write
+            return (syndrome & 0x40) != 0 ? " writing" : " reading";
+        return kind == 0x20 || kind == 0x21 ? " executing" : "";
+#elif defined(__linux__) && defined(__x86_64__)
+        if (ucontext->uc_mcontext.gregs[REG_TRAPNO] != 14) // no page fault: the system does not know the address either
+            return "";
+        const auto error = ucontext->uc_mcontext.gregs[REG_ERR];
+        return (error & 16) != 0 ? " executing" : (error & 2) != 0 ? " writing" : " reading";
+#else
+        return "";
+#endif
+    }
+
+    // Translated code keeps the guest's values in them: the address that was wrong is one of these plus an offset.
+    void PrintRegisters(const void* context)
+    {
+        [[maybe_unused]] const auto* ucontext = static_cast<const ucontext_t*>(context);
+        fprintf(stderr, "[crash] registers:");
+#if defined(__APPLE__) && defined(__aarch64__)
+        for (int i = 0; i < 29; i++)
+            fprintf(stderr, " x%d %llX", i, (unsigned long long)ucontext->uc_mcontext->__ss.__x[i]);
+#elif defined(__linux__) && defined(__aarch64__)
+        for (int i = 0; i < 29; i++)
+            fprintf(stderr, " x%d %llX", i, (unsigned long long)ucontext->uc_mcontext.regs[i]);
+#elif defined(__linux__) && defined(__x86_64__)
+        // In the order of REG_R8 to REG_RSP.
+        static constexpr const char* Names[] = { "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "rdi", "rsi",
+            "rbp", "rbx", "rdx", "rax", "rcx", "rsp" };
+        for (size_t i = 0; i < std::size(Names); i++)
+            fprintf(stderr, " %s %llX", Names[i], (unsigned long long)ucontext->uc_mcontext.gregs[i]);
+#else
+        fprintf(stderr, " not known on this system");
+#endif
+        fprintf(stderr, "\n");
     }
 
     // The calling thread's stack, [low, high).
@@ -245,15 +288,17 @@ namespace
         }
         g_reporter = pthread_self();
 
-        char description[32];
-        snprintf(description, sizeof(description), "signal %d%s", signal,
+        char description[48];
+        snprintf(description, sizeof(description), "signal %d%s%s", signal,
             signal == SIGABRT   ? " abort"
             : signal == SIGSEGV ? " segv"
             : signal == SIGBUS  ? " bus"
             : signal == SIGILL  ? " illegal"
             : signal == SIGTRAP ? " trap"
-                                : "");
+                                : "",
+            signal == SIGSEGV || signal == SIGBUS ? AccessKind(context) : "");
         g_onFault(description, info->si_addr);
+        PrintRegisters(context);
         PrintFaultingCode(context);
         if (g_onFaultEnd != nullptr)
             g_onFaultEnd();

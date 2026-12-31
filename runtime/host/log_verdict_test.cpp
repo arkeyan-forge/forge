@@ -84,6 +84,11 @@ namespace
         Expect(Start() + Played + "[gpu] the GPU device is lost: no more rendering until the app restarts\n" +
                    "[end] ERROR: stopped on an error (the lines above say which), after 2 min\n\n# exit code 1\n",
             "device-lost", Kind::Picture, Sureness::Sure);
+        const std::string freeze = "[stall] no new picture from the game for 15 s\n[stall] thread 1: not in a wait\n";
+        Expect(
+            Start() + Played + freeze + Closed, "frozen", Kind::Crash, Sureness::Sure, "until the end, in level_one.");
+        Expect(Start() + Played + freeze + "[stall] the game shows pictures again, after 20 s\n" + Closed, "nothing",
+            Kind::Nothing, Sureness::Likely);
         Expect(
             Start() + "[gpu] no Vulkan device\n\n# exit code 1\n", "no-graphics-card", Kind::Picture, Sureness::Sure);
         Expect(Start() + "[gpu] no D3D12 device\n[gpu] Vulkan on Card, swapchain output\n" + Played + Closed, "nothing",

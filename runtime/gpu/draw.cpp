@@ -716,11 +716,12 @@ namespace
 
     std::atomic<uint32_t> g_pipelineFailures{ 0 };
 
-    // The first pipeline the driver refuses, in full: its shaders and, on Android, the driver's reason from logcat (it
-    // writes none to the game log). Later ones are only counted (the pipeline list's end line).
+    // The first pipelines the driver refuses, in full: their shaders and, on Android, the driver's reason for the first
+    // one from logcat (it writes none to the game log). Later ones are only counted (the pipeline list's end line).
     void LogPipelineFailure(const PipelineKey& key)
     {
-        if (g_pipelineFailures.fetch_add(1) != 0)
+        const uint32_t before = g_pipelineFailures.fetch_add(1);
+        if (before >= 32)
             return;
         fprintf(stderr,
             "[gpu] pipeline failed: vertex shader %016llX, pixel shader %016llX, spec constants %08X, %u color "
@@ -729,6 +730,8 @@ namespace
             static_cast<unsigned long long>(key.vertexShader), static_cast<unsigned long long>(key.pixelShader),
             key.specConstants, key.colorTargetCount, key.inputCount);
 #ifdef __ANDROID__
+        if (before != 0)
+            return;
         const std::vector<std::string> lines = vulkansupport::DriverMessages(40);
         fprintf(stderr, "[gpu] logcat, this process's warnings and errors: %s\n", lines.empty() ? "none" : "");
         for (const std::string& line : lines)

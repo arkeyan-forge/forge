@@ -201,7 +201,8 @@ namespace
     RenderPipeline* Pipeline(const PipelineKey& key)
     {
         const uint64_t hash = XXH3_64bits(&key, sizeof(key));
-        auto& pipeline = g_pica->pipelines[hash];
+        auto [made, first] = g_pica->pipelines.try_emplace(hash);
+        auto& pipeline = made->second;
         if (pipeline != nullptr)
             return pipeline.get();
         RenderGraphicsPipelineDesc desc;
@@ -259,7 +260,13 @@ namespace
         }
         pipeline = g_context->device->createGraphicsPipeline(desc);
         if (pipeline == nullptr)
+        {
             CheckDeviceLost();
+            if (first)
+                fprintf(stderr, "[gpu] pipeline failed: pixel shader %u, copy %u, blended %u, state %016llX\n",
+                    unsigned(key.pixels), unsigned(key.copy), unsigned(key.blended),
+                    static_cast<unsigned long long>(hash));
+        }
         return pipeline.get();
     }
 

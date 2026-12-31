@@ -116,6 +116,8 @@ int main(int argc, char** argv)
     Check(Has(written, "[crash] guest function: sub_82002000, called from sub_82001000\n"),
         "the translated functions of the crash", written);
 #endif
+    Check(Has(written, " writing) at "), "what the faulting access did", written);
+    Check(Has(written, "[crash] registers: "), "the registers of the crash", written);
 
     Set("ARKEYAN_LOG_CLEAR", "1");
     run("crash");

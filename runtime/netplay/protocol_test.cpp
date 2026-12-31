@@ -299,7 +299,8 @@ int main()
         host[0] = 1;
         join[15] = 2;
         const std::string mark = LogMark(host, join);
-        Check(mark.size() == 8 && mark == LogMark(host, join) && mark != LogMark(join, host) &&
+        const std::string swapped = LogMark(join, host); // NOLINT(readability-suspicious-call-argument): on purpose
+        Check(mark.size() == 8 && mark == LogMark(host, join) && mark != swapped &&
                   mark.find_first_not_of("0123456789abcdef") == std::string::npos,
             "one mark a session, the same on both sides");
         Check(DescribeHello(MakeHello("some", "", "0.1.0", "windows/x64", 60, false, true)) ==

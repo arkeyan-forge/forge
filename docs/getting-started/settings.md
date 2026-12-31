@@ -431,8 +431,11 @@ a crash, with the time since the start. A log without it was cut off (the proces
 machine stopped). A text made for a report starts with a summary: the game, the end and its reason, the versions, the
 system, the speed, the extras and the problems.
 
-A fault or a fatal error adds, after the `Fault (...)` line, `[crash] where: guest thread N, lr 0x..., r1 0x..., r3 0x...` and, at the end of
-the host stack, `[crash] guest function: sub_XXXXXXXX, called from ...`; the F3 menu's "Report a problem" collects the log, the
+A fault or a fatal error adds, after the `Fault (...)` line (the address, and whether it was read, written or executed),
+`[crash] where: guest thread N, lr 0x..., r1 0x..., r3 0x...`, the guest's last arguments, the processor's registers and,
+at the end of the host stack, `[crash] guest function: sub_XXXXXXXX, called from ...`. Each pipeline the graphics driver
+refuses is named with its shaders (`[gpu] pipeline failed: ...`). A game that shows no new picture for 15 s is told too,
+with what each of its threads waits for (`[stall]`; the 360 and Wii U games). The F3 menu's "Report a problem" collects the log, the
 previous log and that block into one file ([gamemenu.md](../runtime/host/gamemenu.md)).
 
 (`build` is the commit the runtime was configured from, `-dirty` with local changes; Wine adds `(Wine <version>)` to

@@ -9,6 +9,7 @@
 #include "host/collection/save_backup.h"
 #include "host/display.h"
 #include "host/env.h"
+#include "host/freeze_watch.h"
 #include "host/pad_twin.h"
 #include "host/game_options.h"
 #include "host/gamemenu.h"
@@ -1052,6 +1053,7 @@ int main(int argc, char** argv)
             PresentPausedGameFrame(); // paced by vsync
         else
             PresentDisplayFrame(); // paced by vsync
+        WatchFreeze(window, hostpause::Paused(), PrintGuestThreads);
     }
 
     // Not exit(): the title's other threads are still running, and atexit handlers and static destructors would run

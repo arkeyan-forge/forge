@@ -15,6 +15,7 @@
 #include <iterator>
 #include <memory>
 #include <string>
+#include <utility>
 #include <windows.h>
 #include <timeapi.h>
 
@@ -111,6 +112,21 @@ namespace
             fprintf(stderr, "  %p %ls+0x%llX\n", address, name, offset);
     }
 
+    // Translated code keeps the guest's values in them: the address that was wrong is one of these plus an offset.
+    void PrintRegisters(const CONTEXT& c)
+    {
+#if defined(_M_X64) || defined(__x86_64__)
+        const std::pair<const char*, DWORD64> registers[] = { { "rax", c.Rax }, { "rbx", c.Rbx }, { "rcx", c.Rcx },
+            { "rdx", c.Rdx }, { "rsi", c.Rsi }, { "rdi", c.Rdi }, { "rbp", c.Rbp }, { "rsp", c.Rsp }, { "r8", c.R8 },
+            { "r9", c.R9 }, { "r10", c.R10 }, { "r11", c.R11 }, { "r12", c.R12 }, { "r13", c.R13 }, { "r14", c.R14 },
+            { "r15", c.R15 } };
+        fprintf(stderr, "[crash] registers:");
+        for (const auto& [name, value] : registers)
+            fprintf(stderr, " %s %llX", name, value);
+        fprintf(stderr, "\n");
+#endif
+    }
+
     uint32_t (*g_guestBefore)(const void* address, const void*& start);
 
     // The translated function holding `address`, 0 when it is the runtime's or the system's code.
@@ -167,20 +183,24 @@ namespace
     {
         const EXCEPTION_RECORD& record = *pointers->ExceptionRecord;
         const void* address = record.ExceptionAddress;
+        const char* access = "";
         if ((record.ExceptionCode == EXCEPTION_ACCESS_VIOLATION || record.ExceptionCode == EXCEPTION_IN_PAGE_ERROR) &&
             record.NumberParameters >= 2)
         {
             address = reinterpret_cast<const void*>(record.ExceptionInformation[1]);
+            const ULONG_PTR kind = record.ExceptionInformation[0];
+            access = kind == 0 ? " reading" : kind == 1 ? " writing" : " executing";
         }
 
-        char description[32];
-        snprintf(description, sizeof(description), "exception 0x%08lX", record.ExceptionCode);
+        char description[48];
+        snprintf(description, sizeof(description), "exception 0x%08lX%s", record.ExceptionCode, access);
         g_onFault(description, address);
 
         fprintf(stderr, "Executable loaded at %p (frames below at the linker's base 0x140000000)\n",
             static_cast<void*>(&__ImageBase));
         fprintf(stderr, "Faulting instruction:\n");
         PrintFrame(record.ExceptionAddress);
+        PrintRegisters(*pointers->ContextRecord);
         PrintBacktrace();
         if (g_onFaultEnd != nullptr)
             g_onFaultEnd();

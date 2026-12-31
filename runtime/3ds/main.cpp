@@ -62,6 +62,12 @@ namespace
                                                 ? uint64_t(at - g_base)
                                                 : reinterpret_cast<uintptr_t>(at)),
             thread != nullptr ? thread->id : 0);
+        if (thread == nullptr)
+            return;
+        fprintf(stderr, "[crash] guest registers:");
+        for (int i = 0; i < 15; i++)
+            fprintf(stderr, " r%d %08X", i, thread->ctx.r[i]);
+        fprintf(stderr, "\n");
     }
 
     // The game stops: its thread waits here for the process to end.

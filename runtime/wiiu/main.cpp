@@ -11,6 +11,7 @@
 #include "host/collection/save_backup.h"
 #include "host/display.h"
 #include "host/env.h"
+#include "host/freeze_watch.h"
 #include "host/input.h"
 #include "host/launcher.h"
 #include "host/log.h"
@@ -271,6 +272,7 @@ int main(int argc, char** argv)
             PresentPausedGameFrame();
         else
             PresentDisplayFrame();
+        WatchFreeze(window, hostpause::Paused(), wiiu::coreinit::PrintThreads);
         const auto now = std::chrono::steady_clock::now();
         if (close && closed == std::chrono::steady_clock::time_point{})
         {
