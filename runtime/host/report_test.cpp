@@ -62,7 +62,8 @@ int main(int argc, char** argv)
                        "[disc] D:/Zorblax Discs/spyro.iso\n"
                        "[games] E:/Zorblax Stuff/Games/ssa\n"
                        "[save] C:\\Users\\zorblax\\AppData\\Roaming\\Arkeyan\n"
-                       "[host] zorblax-pc ready\n");
+                       "[host] zorblax-pc ready\n"
+                       "[netplay] test: 203.0.113.5:7777 [2001:db8::5]:7777\n");
 
     report::Identity who;
     who.home = "C:\\Users\\zorblax";
@@ -77,6 +78,7 @@ int main(int argc, char** argv)
         if (Has(text, value))
             fprintf(stderr, "  left in the report: %s\n", value);
     }
+    CHECK(Has(text, "[netplay] test: <address> [<address>]\n") && !Has(text, "2001:db8"));
     CHECK(Has(text, "address =<hidden>"));
     CHECK(Has(text, "Password=<hidden>"));
     CHECK(Has(text, "room=<hidden>"));

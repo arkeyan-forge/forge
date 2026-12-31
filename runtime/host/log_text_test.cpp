@@ -184,6 +184,58 @@ namespace
             "launcher 1.2, kit v1.1, Arkeyan", "the kit, as the launcher writes it");
     }
 
+    void TestOnline()
+    {
+        const std::string start =
+            "[netplay] start: host, some 0.1.0, windows/x64, 60 FPS\n"
+            "[netplay] room 0a1b2c3d, direct over the internet, IPv4\n"
+            "[netplay] mark 3f2a91bc: the other game answered after 1.2 s: some 0.1.0, macos/arm64, 60 FPS\n"
+            "[netplay] connected after 2.0 s: round trip 24 ms, input delay 3 frames\n";
+        const char* totals =
+            "[netplay] totals: %d min 0 s, 1800 frames; round trip 24 ms, 180 at worst; waited 3 %% of "
+            "the time for the other player; connection cut 1 time, 6.2 s at the longest\n";
+        const std::string log = Run(start + "[level] forest starts\n" +
+                                    "[netplay] connection lost: nothing received for 3000 ms; trying (frame 900)\n"
+                                    "[netplay] reconnected after 6.2 s (frame 901)\n"
+                                    "[netplay] state repaired at frame 1200 (64 bytes sent): 1 blocks, at 82000000\n" +
+                                    Repeat(totals, 9) +
+                                    "[netplay] session ended: other player quit\n"
+                                    "[netplay] end: the other player left the game (frame 16200)\n");
+        for (const std::string& text : { log, Clear(log) })
+        {
+            const std::string summary = Summary(text, {});
+            Expect(
+                summary, "Online       host, room 0a1b2c3d, direct over the internet, IPv4, mark 3f2a91bc", "the game");
+            Expect(summary, "\n             this PC: some 0.1.0, windows/x64, 60 FPS\n", "this side");
+            Expect(summary, "the other PC: some 0.1.0, macos/arm64, 60 FPS\n", "the other side");
+            Expect(summary, "             8 min 0 s, 1800 frames\n             round trip 24 ms, 180 at worst\n",
+                "the last totals, not the first");
+            Expect(summary, "longest\n             reconnected after 6.2 s at frame 901 in forest\n", "a cut");
+            Expect(summary, "desync repaired at frame 1200 in forest\n", "a repair");
+            Expect(summary, "ended: the other player left the game (frame 16200)\n", "who ended it");
+        }
+        Check(!Has(Summary(Run("[frame] one\n"), {}), "Online  "), "no online part in a game alone");
+        Expect(Summary(Run("[netplay] session refused: room password differs\n"), {}),
+            "Online       ended: refused: room password differs\n", "an older kit's end");
+        for (const char* fine : { "[netplay] end: refused: not the same game (frame 0)", totals })
+            Check(LevelOf(fine) == Level::None, std::string("not a problem: ") + fine);
+    }
+
+    void TestAddresses()
+    {
+        const std::string all =
+            "a 192.0.2.7:50000 b [2001:db8::7]:29417 c fe80::1%eth0, d 198.51.100.4. "
+            "e 2001:db8:1:2:3:4:5:6 f ::ffff:192.0.2.1 g http://192.0.2.9:5000/x 192.0.2.8: why ::1";
+        const std::string hidden = HideAddresses(all);
+        Check(hidden == "a <address> b [<address>] c <address>, d <address>. e <address> f <address> "
+                        "g http://<address>/x <address>: why <address>",
+            "every address", hidden);
+        for (const std::string kept : { "Windows 11 (10.0 build 26100.2314)", "driver 31.0.101.2",
+                 "0x82000000 1:02:33.4 [gpu]", "std::string a::b", "0.10.3, 1.2.3, 1.2.3.4.5, 10.0.26100.1", "12:30:45",
+                 "guest function: Face::Add(1:2)" })
+            Check(HideAddresses(kept) == kept, "not an address: " + kept, HideAddresses(kept));
+    }
+
     void TestProblems()
     {
         Check(LevelOf("[gpu] ERROR: x") == Level::Error && LevelOf("[gpu] WARNING: x") == Level::Warning, "the levels");
@@ -213,6 +265,8 @@ int main()
     TestEndings();
     TestReports();
     TestProblems();
+    TestOnline();
+    TestAddresses();
     if (g_failures != 0)
         return 1;
     printf("ArkeyanLogTextTest: all passed\n");

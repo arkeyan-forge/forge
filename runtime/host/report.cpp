@@ -193,7 +193,7 @@ std::string report::Redact(const std::string& text, const Identity& who)
         else
             out += text[at++];
     }
-    return out;
+    return logtext::HideAddresses(out);
 }
 
 report::Identity report::CurrentIdentity()
