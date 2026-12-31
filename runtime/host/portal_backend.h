@@ -292,7 +292,16 @@ private:
         Clock::time_point asked{};
     };
     Operation m_operation;
-    std::vector<uint8_t> m_heldLight; // the game's light command, held while m_operation waits for its answer
+    // When the block command waiting for the real portal's answer was sent, ours (m_operation, Identify's query) and the
+    // game's; the game's commands that came while ours waited, sent after it.
+    Clock::time_point m_oursAsked{}, m_gameAsked{};
+    std::vector<std::vector<uint8_t>> m_held;
+    static bool Waiting(Clock::time_point asked, Clock::time_point now); // sent, not answered, not given up yet
+    bool Asked(Clock::time_point now)
+    {
+        return Waiting(m_oursAsked, now) || Waiting(m_gameAsked, now) || !m_held.empty();
+    }
+    bool WriteReal(const uint8_t* command, size_t size); // the game's Q, W or C
     struct ToyWrite
     {
         int game, block;

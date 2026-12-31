@@ -451,6 +451,11 @@ rest of [collection.md](collection.md#copies-of-real-toys)):
   A completed read logs its duration, the number of unanswered and refused attempts, and the longest wait for a
   successful block reply. A portal reset during a read logs how many blocks had arrived when the reset interrupted it.
   The reply time includes the time spent in the backend queue and the wait for the game's next portal poll.
+- **One block command at a time.** A real portal holds one: a second `Q` sent before the first is answered gets the first
+  one's data under its own block number, then its own [V, a Wii Traptanium portal on Windows]. Trap Team then showed "a toy
+  on the portal had a problem", two toys could change places after a reset and a copy could hold a wrong block. So the
+  game's `Q` and `W` wait (250 ms at most) for the answer to one of ours, ours wait for the game's, and after a reset the
+  toys are identified one after the other.
 - **The game's light** (`C`) is held while one of the mixed portal's block commands waits for its answer, and sent
   right after it: a light command a few milliseconds behind a `Q` made a Traptanium portal drop the `Q` (on a Mac, 35 of
   37 unanswered reads in one toy's log), and each drop cost the 250 ms wait (Arkeyan Launcher issue #520).
