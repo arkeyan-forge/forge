@@ -257,6 +257,7 @@ int main(int argc, char** argv)
     if (!LoadGame(datadir::Text(paths.disc).c_str(), paths.nand, paths.saves, console, base, entry))
         return stopEarly();
     g_base = base;
+    PortalSetKeepRealCopies(GameSetting(config, "portal", "keep_real_copies") == "1");
     wii::SetHidPortal(localportal::Start());
     ToyboxSetKeys(settings.toyboxKeys, settings.toyboxTab);
     wii::video::SetInputSettings(&settings);
@@ -295,6 +296,7 @@ int main(int argc, char** argv)
     // ended in an abort). The NAND's files are written as the game writes them; only the logs need flushing.
     const int code = g_stop ? g_stopCode : 0;
     wii::gx::Queue().Shutdown();
+    PortalShutdown();
     if (!paths.saves.empty())
         savebackup::SetGameRunning(false, paths.saves);
     LogEnd(g_stop ? logtext::Reason::Game : logtext::Reason::Player, code);

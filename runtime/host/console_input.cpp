@@ -356,6 +356,7 @@ namespace consoleinput
 
         if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD))
             fprintf(stderr, "[input] no gamepads: %s\n", SDL_GetError());
+        PortalSetKeepRealCopies(g_settings.keepRealCopies);
         g_console.portal(localportal::Start(g_console.createUsbPortal));
         g_separated = playerdevices::Separated(g_settings.inputDevice, g_settings.keyboardPlayer, false);
         fprintf(stderr, "[input] %s\n",

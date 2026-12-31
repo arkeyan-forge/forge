@@ -376,7 +376,10 @@ Windows has no libusb, and the drivers it binds by itself decide what a program 
 Player 1 on a real figure and Player 2 on a virtual Toy Box figure, or the reverse (the player's ask, 0.9.4). With a real
 portal plugged in (`auto`, `real`, `hid`, `usb`), the runtime puts **`MixedPortal`** (`host/portal_mixed.cpp`) between the
 game and the `AsyncPortal`: the game sees one portal, the real one's toys and the Toy Box's virtual seats in it.
-`ARKEYAN_PORTAL_VIRTUAL=0` keeps the real portal alone (the old behaviour).
+`ARKEYAN_PORTAL_VIRTUAL=0` keeps the real portal alone (the old behaviour). The Wii, Wii U, 3DS and Android hosts do the
+same (`host/local_portal.cpp`), with the copies below, the figures in play locked, the answer to `M` given in place of a
+portal without a speaker, and the portal deactivated at exit; `ArkeyanWiiPortalSessionTest` ("Real") runs them all on the
+fake real portal.
 - **Slots.** A real toy keeps its own slot number when the game's slot is free, else takes the first free one (logged
   `[portal] mixed: the real portal's slot 0 is the game's slot 2`); the virtual figures (an `EmulatedPortal` that is never
   activated) take the slots the real toys leave free (`EmulatedPortal::SetReserved`). Two toys never share a slot.

@@ -99,6 +99,7 @@ set(ARKEYAN_RUNTIME_SOURCES
     host/portal_emulated.cpp
     host/portal_identity.cpp
     host/portal_mixed.cpp
+    host/portal_copies.cpp
     host/portal_online_toys.cpp
     host/portal_toys.cpp
     host/portal_toys_main.cpp
@@ -1102,7 +1103,8 @@ arkeyan_add_tests(ArkeyanOnlineToysTest)
 add_library(ArkeyanLocalPortal STATIC host/portal_session.cpp host/portal_emulated.cpp host/portal_identity.cpp
     host/portal_speaker.cpp
     host/portal_traffic.cpp host/portal_hid.cpp host/portal_adpcm.cpp host/portal_async.cpp host/portal_usb.cpp
-    host/windows_devices.cpp host/figures/figure_data.cpp host/portal_toys.cpp)
+    host/portal_mixed.cpp host/portal_copies.cpp host/windows_devices.cpp host/figures/figure_data.cpp
+    host/portal_toys.cpp)
 target_include_directories(ArkeyanLocalPortal PRIVATE .)
 target_link_libraries(ArkeyanLocalPortal PUBLIC ArkeyanHostFiles PRIVATE SDL3::SDL3-static)
 if(APPLE)
@@ -1243,8 +1245,9 @@ target_link_libraries(ArkeyanWiiGlyphs PRIVATE SDL3::SDL3-static)
 arkeyan_quality(ArkeyanWiiGlyphs)
 add_library(ArkeyanWii STATIC wii/launch.cpp wii/audio_out.cpp wii/ax.cpp wii/ax_mix.cpp wii/boot_info.cpp wii/executable.cpp
     wii/gx_efb.cpp wii/gx_fifo.cpp wii/gx_thread.cpp wii/gx_raster.cpp wii/gx_vertex.cpp wii/hid.cpp wii/ios.cpp wii/memory_map.cpp
-    wii/nand.cpp wii/module.cpp host/portal_session.cpp wii/processor.cpp wii/remote.cpp wii/settings.cpp
-    host/portal_emulated.cpp host/portal_identity.cpp host/portal_traffic.cpp)
+    wii/nand.cpp wii/module.cpp host/portal_session.cpp host/portal_copies.cpp wii/processor.cpp wii/remote.cpp
+    wii/settings.cpp
+    host/portal_emulated.cpp host/portal_identity.cpp host/portal_mixed.cpp host/portal_traffic.cpp)
 target_include_directories(ArkeyanWii PUBLIC .)
 target_link_libraries(ArkeyanWii PUBLIC ArkeyanWiiGlyphs)
 target_include_directories(ArkeyanWii SYSTEM PRIVATE ${ARKEYAN_XENON_UTILS})
@@ -1449,7 +1452,7 @@ endif()
 set_source_files_properties(main.cpp host/uwp/main.cpp PROPERTIES COMPILE_DEFINITIONS ARKEYAN_GAME_VERSION="${ARKEYAN_GAME_VERSION}")
 arkeyan_build_id(host/uwp/main.cpp)
 # The game's id, for the same reason: only the files that read it differ between games.
-set_property(SOURCE main.cpp host/log.cpp host/portal.cpp host/portal_mixed.cpp host/gamemenu.cpp host/gamemenu_debug.cpp
+set_property(SOURCE main.cpp host/log.cpp host/portal.cpp host/gamemenu.cpp host/gamemenu_debug.cpp
     host/toybox_host_xbox.cpp kernel/files.cpp
     kernel/xam_achievements.cpp kernel/xam_achievements_test.cpp kernel/xam_content.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     ARKEYAN_GAME_ID="${ARKEYAN_GAME}")

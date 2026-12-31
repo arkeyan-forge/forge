@@ -65,4 +65,3 @@ The survival arena `survival_barrens` (Sand-Pit-Fall) was also played for 30 s o
 - A real portal, a real pad, the sound by ear; macOS and Linux.
 - Achievements: recorded by the game's own calls, none earned in these runs [?].
 - The console's online shop: it does not connect.
-- The copies of real toys (`[portal] keep_real_copies`): the Wii U editions do not make them.

@@ -17,7 +17,8 @@ up to eight reports, and lets each tag advance. The sizes of the objects are the
 new game against what its constructors write.
 
 The device is `host/local_portal.h`'s, the Wii host's too: with `ARKEYAN_PORTAL=auto` (the default) a HID portal, an
-Xbox 360 or Xbox One one, else the emulated portal. Its variables: [ios.md](../wii/ios.md).
+Xbox 360 or Xbox One one, with the Toy Box's virtual seats beside its toys, else the emulated portal. Its variables:
+[ios.md](../wii/ios.md).
 
 ## A Unity game: the `PortalController` library
 A Unity game such as Cloud Patrol calls the portal from C# through a native library, `PortalController`, that its APK

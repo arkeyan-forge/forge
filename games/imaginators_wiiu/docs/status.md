@@ -77,4 +77,3 @@ scale 2 (2026-12-28): no crash, no hang, 54 to 60 FPS.
 - A real portal, a real pad, the sound by ear; macOS and Linux.
 - The cheat gates on a real gate (the code is the Xbox 360 edition's).
 - The console's online shop (Imaginite kits): it does not connect.
-- The copies of real toys (`[portal] keep_real_copies`): the Wii U editions do not make them.
