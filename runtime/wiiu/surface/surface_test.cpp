@@ -347,7 +347,9 @@ namespace
                 TargetsFrameDone();
             }
         };
-        TargetView view{ .surface = Make(Dim2D, 256, 144, 1, 1, 0x1A, Tile1DThin, UseColorBuffer), .sliceCount = 1 };
+        TargetView view{};
+        view.surface = Make(Dim2D, 256, 144, 1, 1, 0x1A, Tile1DThin, UseColorBuffer);
+        view.sliceCount = 1;
         view.surface.image = 0x30000000;
         const uint32_t kept = TheTables().targets.Add(view);
         const gpu::Texture* keptTexture = TargetFor(kept)->texture;
