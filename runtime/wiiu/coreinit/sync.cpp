@@ -169,6 +169,7 @@ namespace wiiu
     using namespace coreinit;
 
     WIIU_EXPORT(OSInitMutex) { InitMutex(ctx.r3.u32); }
+    WIIU_EXPORT(OSInitMutexEx) { InitMutex(ctx.r3.u32); } // with a name, for a debugger
     WIIU_EXPORT(OSLockMutex) { LockMutex(ctx.r3.u32); }
     WIIU_EXPORT(OSTryLockMutex) { Return(ctx, TryLockMutex(ctx.r3.u32)); }
     WIIU_EXPORT(OSUnlockMutex) { UnlockMutex(ctx.r3.u32); }

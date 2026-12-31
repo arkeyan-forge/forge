@@ -302,7 +302,7 @@ namespace
         printf(")\n");
         for (int count : perGame)
             CHECK(count > 0);
-        CHECK(catalogue.Games().size() == 19);
+        CHECK(catalogue.Games().size() == 20);
 
         // The 3DS games take their console game's figures on the one place of their portal.
         for (const char* id : { "ssa_3ds", "giants_3ds", "swapforce_3ds", "trapteam_3ds", "racing_3ds" })
@@ -322,6 +322,9 @@ namespace
         // Spyro's Adventure's: the same toys.
         CHECK(catalogue.Accepted("ssa_wiiu") == catalogue.Accepted("ssa") && !catalogue.Accepts("ssa_wiiu", 100));
         CHECK(catalogue.Accepted("trapteam_wiiu") == catalogue.Accepted("trapteam"));
+        // Swap Force's: the same toys, no Trap Team one.
+        CHECK(catalogue.Accepted("swapforce_wiiu") == catalogue.Accepted("swapforce") &&
+              catalogue.Accepts("swapforce_wiiu", 2015) && !catalogue.Accepts("swapforce_wiiu", 462));
         // Imaginators on Wii U knows Nintendo's two characters and their vehicles; the Xbox 360's refuses them.
         for (uint16_t type : { 3233, 3240, 3423, 3424 })
             CHECK(catalogue.Accepts("imaginators_wiiu", type) && !catalogue.Accepts("imaginators", type));
@@ -2689,7 +2692,7 @@ namespace
             for (const Figure& figure : List())
                 Delete(figure.path);
         };
-        CHECK(catalogue.Games().size() == 19);
+        CHECK(catalogue.Games().size() == 20);
         // Racing on its two consoles and the phone games play the other games' figures: the five with no pack of their own.
         CHECK(std::count_if(catalogue.Games().begin(), catalogue.Games().end(),
                   [](const Game& game) { return game.starter.empty(); }) == 5);

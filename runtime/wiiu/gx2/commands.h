@@ -40,7 +40,7 @@ namespace wiiu::gx2
         DepthBuffer,
         Viewport, // six floats
         Scissor,  // x | y << 16, width | height << 16
-        ViewportDepth, // two floats: the viewport's near and far alone
+        DepthRange, // two floats: the viewport's depth scale and offset, in place of its near and far
         ClipControl, // bit 0 raster, 1 z clip, 2 half z
         AlphaTest,   // function | enable << 3, reference
         BlendControl, // extra: target; packed
@@ -111,20 +111,38 @@ namespace wiiu::gx2
         return true;
     }
 
-    // A list the game wrote itself in the console's own words (big-endian PM4 packets), which GX2CopyDisplayList takes as
-    // well. Never one of ours: those begin with zero or with a command other than Nop.
-    inline bool IsRegisterList(const uint8_t* list, uint32_t bytes)
+    // A game may bring a list of its own in the console's format: writes to the GPU's registers. Calls
+    // `visit(register, value)` for each; false when the list is not one, or not only that.
+    template <typename Visit>
+    bool ForEachRegister(const uint8_t* list, uint32_t bytes, Visit&& visit)
     {
-        return bytes >= 4 && list[0] >> 6 == 3 && list[2] == 0x69 && list[3] == 0;
+        const auto word = [&](uint32_t i) {
+            const uint8_t* b = list + size_t(i) * 4;
+            return uint32_t(b[0]) << 24 | uint32_t(b[1]) << 16 | uint32_t(b[2]) << 8 | b[3];
+        };
+        const uint32_t count = bytes / 4;
+        for (uint32_t i = 0; i < count;)
+        {
+            // Type 3, "set context registers": the first register's number, then the values.
+            const uint32_t header = word(i), length = ((header >> 16) & 0x3FFF) + 1;
+            if ((header & 0xC000FF00) != 0xC0006900 || length < 2 || length > count - i - 1)
+                return false;
+            for (uint32_t k = 0; k + 1 < length; k++)
+                visit(word(i + 1) + k, word(i + 2 + k));
+            i += 1 + length;
+        }
+        return count != 0;
     }
-    // The registers known here: the clip control and the viewport's depth scale and offset. False for a list with others.
-    struct RegisterList
+    namespace hardware
     {
-        bool clip = false, depth = false;
-        uint32_t clipControl = 0; // as Op::ClipControl
-        float nearZ = 0, farZ = 0; // as GX2SetViewport's, from -w to w
-    };
-    bool ReadRegisterList(const uint8_t* list, uint32_t bytes, RegisterList& out);
+        constexpr uint32_t DepthScale = 0x113, DepthOffset = 0x114, ClipControl = 0x204;
+        // The register's bits as Op::ClipControl's.
+        constexpr uint32_t ClipBits(uint32_t value)
+        {
+            return ((value >> 22 & 1) != 0 ? 0 : 1) | ((value >> 26 & 3) != 0 ? 0 : 2) |
+                   ((value >> 19 & 1) != 0 ? 4 : 0);
+        }
+    }
 
     // Values numbered from 1, equal ones sharing a number, never freed: a game has a few thousand textures, targets
     // and shaders. Any thread adds; reading a number takes no lock.

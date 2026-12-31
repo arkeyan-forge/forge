@@ -19,10 +19,11 @@ namespace alchemy
         // bits: (end >> 2) / 64 zeroed words, covering guest addresses [0, end).
         LiveBlocks(std::atomic<uint64_t>* bits, uint64_t end) : m_bits(bits), m_end(end) {}
 
-        // A pool made over [memory, memory + bytes): none of its blocks is live any more.
+        // A pool made over [memory, memory + bytes): none of its blocks is live any more. The block at `memory` itself, if
+        // any, is another heap's and stays: a pool can be made inside a block, and its own blocks come after a header.
         void PoolMade(uint32_t memory, uint32_t bytes)
         {
-            uint64_t first = Granule(memory), last = Granule(uint64_t(memory) + bytes);
+            uint64_t first = Granule(memory) + 1, last = Granule(uint64_t(memory) + bytes);
             if (last > m_end >> 2)
                 last = m_end >> 2;
             while (first < last && (first & 63) != 0)

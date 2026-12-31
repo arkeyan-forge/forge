@@ -247,6 +247,7 @@ WIIU_EXPORT(IsApplicationConnected__Q2_2nn2acFPb)
 WIIU_EXPORT(Initialize__Q2_2nn2fpFv) { wiiu::Return(ctx, Success); }
 WIIU_EXPORT(Finalize__Q2_2nn2fpFv) { wiiu::Return(ctx, Success); }
 WIIU_EXPORT(IsInitialized__Q2_2nn2fpFv) { wiiu::Return(ctx, 1); }
+WIIU_EXPORT(GetMyPrincipalId__Q2_2nn2fpFv) { wiiu::Return(ctx, 0); }
 WIIU_EXPORT(HasLoggedIn__Q2_2nn2fpFv) { wiiu::Return(ctx, 0); }
 WIIU_EXPORT(LoginAsync__Q2_2nn2fpFPFQ2_2nn6ResultPv_vPv) { wiiu::Return(ctx, Failure); }
 WIIU_EXPORT(Logout__Q2_2nn2fpFv) { wiiu::Return(ctx, Success); }

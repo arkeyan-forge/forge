@@ -458,7 +458,7 @@ of the game is needed to make the kit. Format 2 has no `abi.policy.<id>` for the
 
     tools/make_kit.sh [windows] [macos] [linux]
 
-Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce trapteam superchargers superchargers_wiiu ssa_wiiu imaginators imaginators_wiiu trapteam_wiiu racing battlegrounds lostislands cloudpatrol ssa_3ds giants_3ds swapforce_3ds trapteam_3ds racing_3ds`). Needs the submodules,
+Default: `windows macos`. `KIT_GAMES="ssa"` packs some games only (default `ssa giants swapforce swapforce_wiiu trapteam trapteam_wiiu superchargers superchargers_wiiu ssa_wiiu imaginators imaginators_wiiu racing battlegrounds lostislands cloudpatrol ssa_3ds giants_3ds swapforce_3ds trapteam_3ds racing_3ds`). Needs the submodules,
 `private/<id>/ppc/ppc_config.h` and `ppc_context.h` of every game (SSA: `tools/prepare_game.sh <disc>`; the Alchemy games:
 Arkeyan-Builder's output or XenonRecomp on `games/<id>/config/`; the runtime is compiled against these two headers, no game code; `ppc_context.h` must be the same
 for every game; Racing also needs `ppc_recomp_shared.h` and `ppc_module_link.h`), `games/<id>/game.txt` whose hashes `games/<id>/info.cpp` accepts, and for Windows llvm-mingw 20260922

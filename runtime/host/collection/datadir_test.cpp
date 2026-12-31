@@ -162,6 +162,7 @@ namespace
         CHECK(GameFolderName("lostislands") == "LostIslands");
         CHECK(GameFolderName("superchargers_wiiu") == "SuperChargersWiiU" && GameFolderName("ssa_wiiu") == "SSAWiiU");
         CHECK(GameFolderName("imaginators_wiiu") == "ImaginatorsWiiU");
+        CHECK(GameFolderName("swapforce_wiiu") == "SwapForceWiiU");
         CHECK(GameFolderName("trapteam_wiiu") == "TrapTeamWiiU");
         CHECK(GameFolderName("cloudpatrol") == "CloudPatrol");
         CHECK(GameFolderName("trapteam") == "TrapTeam" && Game("trapteam") == Root() / "TrapTeam");

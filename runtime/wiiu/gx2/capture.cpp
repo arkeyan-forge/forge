@@ -41,7 +41,7 @@ namespace wiiu::gx2
         constexpr const char* Names[] = { "nop", "call list", "context", "setup context", "default state",
             "vertex uniforms", "pixel uniforms", "vertex uniform block", "pixel uniform block", "attribute buffer",
             "fetch shader", "vertex shader", "pixel shader", "vertex texture", "pixel texture", "vertex sampler",
-            "pixel sampler", "colour buffer", "depth buffer", "viewport", "viewport depth", "scissor", "clip control",
+            "pixel sampler", "colour buffer", "depth buffer", "viewport", "depth range", "scissor", "clip control",
             "alpha test", "blend", "colour control", "channel masks", "depth stencil", "stencil mask", "polygon",
             "polygon offset", "draw", "draw indexed", "clear colour", "clear depth", "copy to scan", "depth to texture",
             "copy surface", "copy rectangles", "invalidate", "sample clock" };

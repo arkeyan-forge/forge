@@ -54,6 +54,26 @@ namespace
         EmitWords(words);
     }
 
+    // A list in the console's own format, as commands of ours; false when the list is not one.
+    bool EmitHardwareList(uint32_t address, uint32_t bytes)
+    {
+        uint32_t depthScale = 0;
+        return ForEachRegister(
+            static_cast<const uint8_t*>(g_memory.Translate(address)), bytes, [&](uint32_t number, uint32_t value) {
+                static std::atomic_flag logged;
+                switch (number)
+                {
+                case hardware::DepthScale: depthScale = value; break;
+                case hardware::DepthOffset: Emit(Op::DepthRange, 0, depthScale, value); break;
+                case hardware::ClipControl: Emit(Op::ClipControl, 0, hardware::ClipBits(value)); break;
+                default:
+                    if (!logged.test_and_set())
+                        fprintf(
+                            stderr, "[wiiu] gx2: the GPU register %03X, written directly, is not supported\n", number);
+                }
+            });
+    }
+
     uint32_t TargetNumber(uint32_t address, bool depth)
     {
         if (address == 0)
@@ -140,26 +160,16 @@ WIIU_EXPORT(GX2BeginDisplayListEx)
 }
 WIIU_EXPORT(GX2EndDisplayList) { Return(ctx, t_recorder.Active() ? t_recorder.End() : 0); }
 WIIU_EXPORT(GX2GetDisplayListWriteStatus) { Return(ctx, t_recorder.Active()); }
-WIIU_EXPORT(GX2DirectCallDisplayList) { Emit(Op::CallList, 0, ctx.r3.u32, ctx.r4.u32); }
+WIIU_EXPORT(GX2DirectCallDisplayList)
+{
+    if (!EmitHardwareList(ctx.r3.u32, ctx.r4.u32))
+        Emit(Op::CallList, 0, ctx.r3.u32, ctx.r4.u32);
+}
 WIIU_EXPORT(GX2CopyDisplayList)
 {
-    if (const auto* list = static_cast<const uint8_t*>(g_memory.Translate(ctx.r3.u32));
-        IsRegisterList(list, ctx.r4.u32))
-    {
-        RegisterList registers;
-        if (!ReadRegisterList(list, ctx.r4.u32, registers))
-        {
-            static std::atomic_flag logged;
-            if (!logged.test_and_set())
-                fprintf(stderr, "[wiiu] gx2: unknown registers in the list at %08X (logged once)\n", ctx.r3.u32);
-        }
-        if (registers.depth)
-            Emit(Op::ViewportDepth, 0, std::bit_cast<uint32_t>(registers.nearZ),
-                std::bit_cast<uint32_t>(registers.farZ));
-        if (registers.clip)
-            Emit(Op::ClipControl, 0, registers.clipControl);
-    }
-    else if (t_recorder.Active())
+    if (EmitHardwareList(ctx.r3.u32, ctx.r4.u32))
+        return;
+    if (t_recorder.Active())
         t_recorder.Write(static_cast<const uint32_t*>(g_memory.Translate(ctx.r3.u32)), ctx.r4.u32 / 4);
     else
         Emit(Op::CallList, 0, ctx.r3.u32, ctx.r4.u32);

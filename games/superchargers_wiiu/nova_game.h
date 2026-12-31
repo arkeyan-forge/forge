@@ -10,6 +10,7 @@ namespace nova
     constexpr const char* Xbox360Game = "superchargers"; // whose achievements it shares
     constexpr std::string_view FirstZone = "intro1/intro1"; // a new game's
     constexpr std::string_view ZonePrefix; // zones are <prefix><map>/<map>
+    constexpr uint64_t EdgeFilterShader = 0x29BD8AD3EE34C29B; // the pixel shader of Fxaa.igz
     // The game's own work as a zone loads, on the game's thread (nullptr: none).
     inline void (*const ZoneEntered)(PPCContext& ctx, uint8_t* base, std::string_view zone) = nullptr;
 }

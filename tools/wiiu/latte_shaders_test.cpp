@@ -89,6 +89,7 @@ namespace
     {
         constexpr uint32_t Records = 0x200, Data = 0x300, Offset = 0x100;
         Bytes bytes;
+        Put(bytes, 0x100 + 0xA4, ProgramBytes); // the size at a structure's place, outside its section
         Put(bytes, 0x18, Records);
         Put(bytes, 0x1C, 24);
         Put(bytes, 0x28, Data);
