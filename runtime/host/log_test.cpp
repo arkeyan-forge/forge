@@ -71,7 +71,7 @@ namespace
 #ifdef _WIN32
         _putenv_s(name, value.c_str());
 #else
-        setenv(name, value.c_str(), 1);
+        setenv(name, value.c_str(), 1); // NOLINT(concurrency-mt-unsafe)
 #endif
     }
 
@@ -103,6 +103,7 @@ int main(int argc, char** argv)
         // cmd takes the first and last quotes away
         const std::string quote = std::filesystem::path::preferred_separator == '\\' ? "\"" : "";
         const int code =
+            // NOLINTNEXTLINE(concurrency-mt-unsafe)
             std::system((quote + "\"" + argv[0] + "\" " + how + " 2> \"" + copy.string() + "\"" + quote).c_str());
         written = Read(log);
         copied = Read(copy);

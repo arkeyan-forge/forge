@@ -273,7 +273,7 @@ PPC_FUNC(__imp__XamContentDelete)
         else if (!fs::is_directory(SaveRoot() / type / name, error))
             result = ErrorPathNotFound;
         else if (!netplay::SaveWritesAllowed())
-            result = ErrorAccessDenied;
+            result = ErrorAccessDenied; // NOLINT(bugprone-branch-clone)
         // A deleted slot goes to the backups first, as a replaced one does: the launcher can bring it back.
         else if (savebackup::Backup backup = savebackup::BackupFolder(SaveRoot(), SaveRoot() / type / name); !backup.ok)
         {

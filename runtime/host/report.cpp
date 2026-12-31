@@ -210,12 +210,12 @@ report::Identity report::CurrentIdentity()
     if (GetComputerNameA(name, &size))
         who.computer = name;
 #else
-    if (const passwd* entry = getpwuid(getuid()))
+    if (const passwd* entry = getpwuid(getuid())) // NOLINT(concurrency-mt-unsafe)
     {
         who.user = entry->pw_name != nullptr ? entry->pw_name : "";
         who.home = entry->pw_dir != nullptr ? entry->pw_dir : "";
     }
-    if (const char* home = std::getenv("HOME"); home != nullptr && who.home.empty())
+    if (const char* home = std::getenv("HOME"); home != nullptr && who.home.empty()) // NOLINT(concurrency-mt-unsafe)
         who.home = home;
     char name[256] = {};
     if (gethostname(name, sizeof(name) - 1) == 0)

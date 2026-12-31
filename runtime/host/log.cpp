@@ -263,7 +263,7 @@ namespace
             add(model);
 #elif defined(__linux__) && !defined(__ANDROID__)
         auto variable = [](const char* name) {
-            const char* value = std::getenv(name);
+            const char* value = std::getenv(name); // NOLINT(concurrency-mt-unsafe)
             return std::string(value != nullptr ? value : "");
         };
         std::string session = variable("XDG_SESSION_TYPE");
@@ -279,6 +279,7 @@ namespace
         if (!variable("APPIMAGE").empty())
             add("AppImage");
 #endif
+        // NOLINTNEXTLINE(concurrency-mt-unsafe)
         if (std::getenv("SteamDeck") != nullptr && text.find("Steam Deck") == std::string::npos)
             add("Steam Deck");
         return text;
