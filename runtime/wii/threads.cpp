@@ -168,16 +168,11 @@ namespace wii::os
         const uint32_t context = ctx.r3.u32;
         if (context != 0 && context == t_interruptContext)
             throw InterruptReturn{}; // back from the handler CallGuest runs
-        if (t_ended)
-        {
-            // Unless a thread made since in the same OSThread has its place there.
-            const auto own = g_contexts.find(t_context);
-            if (own != g_contexts.end() && own->second == TheProcessor().Current())
-                g_contexts.erase(own);
-        }
+        Processor& processor = TheProcessor();
+        if (t_ended) // no context leads to its host thread any more; one made since in the same OSThread has its own
+            std::erase_if(g_contexts, [&](const auto& entry) { return entry.second == processor.Current(); });
         else if (context == t_context)
             return; // the scheduler chose the thread that saved: it carries on
-        Processor& processor = TheProcessor();
         auto found = g_contexts.find(context);
         Processor::Thread* target = found != g_contexts.end() ? found->second : nullptr;
         if (target == nullptr)
