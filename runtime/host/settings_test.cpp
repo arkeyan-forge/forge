@@ -300,7 +300,8 @@ namespace
                 [i](const RuntimeSettings& settings) { return settings.padMap.target[i]; }, int8_t(PadButtonIndex("b")),
                 int8_t(-1));
         }
-        const char* const toyboxKeys[] = { "key_toybox", "key_toybox_add", "key_toybox_clear", "key_toybox_takeoff" };
+        const char* const toyboxKeys[] = { "key_toybox", "key_toybox_add", "key_toybox_clear", "key_toybox_takeoff",
+            "key_screens" };
         for (size_t i = 0; i < std::size(toyboxKeys); i++)
             CheckSetting(
                 { "input", toyboxKeys[i], "G", "H", "NotAKey", "an SDL key name or none", "", "", false },

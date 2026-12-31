@@ -2380,11 +2380,11 @@ bool gpu::detail::ReadbackNow(
     return true;
 }
 
-uint64_t gpu::RequestReadback(const Texture* texture, uint32_t step, ReadbackConvert convert)
+uint64_t gpu::RequestReadback(const Texture* texture, uint32_t step, ReadbackConvert convert, bool rgba)
 {
     ProducerLock producer;
     const uint64_t request = ++g_readbackRequests;
-    Enqueue([texture, step, request, convert = std::move(convert)] { // after the producer's earlier commands
+    Enqueue([texture, step, request, rgba, convert = std::move(convert)] { // after the producer's earlier commands
         std::lock_guard lock(g_mutex);
         Context& c = *g_context;
         Context::RawReadback& slot = c.rawReadbacks[c.frames & 1];
@@ -2419,11 +2419,14 @@ uint64_t gpu::RequestReadback(const Texture* texture, uint32_t step, ReadbackCon
         list.barriers(RenderBarrierStage::COMPUTE, RenderBufferBarrier(slot.gpu.get(), RenderBufferAccess::WRITE));
         slot.set->setTexture(0, texture->texture.get(), RenderTextureLayout::SHADER_READ);
         c.bound = {}; // a compute pipeline replaces the draws' pipeline state on D3D12
-        list.setComputePipelineLayout(c.rawReadbackLayout.get());
-        list.setPipeline(c.readbackRawPipeline.get());
+        list.setComputePipelineLayout(rgba ? c.readbackLayout.get() : c.rawReadbackLayout.get());
+        list.setPipeline(rgba ? c.readbackPipeline.get() : c.readbackRawPipeline.get());
         list.setComputeDescriptorSet(slot.set.get(), 0);
-        int32_t constants[2] = { int32_t(step), 0 };
-        list.setComputePushConstants(0, constants);
+        if (!rgba)
+        {
+            const int32_t constants[2] = { int32_t(step), 0 };
+            list.setComputePushConstants(0, constants);
+        }
         list.dispatch((slot.width + 7) / 8, (slot.height + 7) / 8, 1);
         list.barriers(RenderBarrierStage::COPY, RenderBufferBarrier(slot.gpu.get(), RenderBufferAccess::READ));
         list.copyBufferRegion(slot.cpu->at(0), slot.gpu->at(0), size);
@@ -2444,6 +2447,8 @@ bool gpu::TakeReadback(uint64_t request, std::vector<uint32_t>& data)
 
 bool gpu::CollectReadback(std::vector<uint32_t>& data)
 {
+    if (g_context == nullptr)
+        return false;
     Context& c = *g_context;
     std::lock_guard ready(c.rawReadyMutex);
     if (!c.rawReadyValid)

@@ -119,7 +119,7 @@ namespace toybox::pad
             return (starts & first) ? (released & first) && !(used & first) : (pressed & first) != 0;
         };
         // Chords win over a lone button, and both over a wheel hold sampled on the same frame.
-        // Add, Clear and Take off act on the game's portal: only while it plays.
+        // Add, Clear, Take off and Change screens act on the game: only while it plays.
         int fired = -1;
         for (const bool chords : { true, false })
             for (int action = Toybox; action < Count && fired < 0; ++action)
@@ -134,6 +134,7 @@ namespace toybox::pad
         event.add = fired == ToyboxAdd;
         event.clear = fired == ToyboxClear;
         event.takeOff = fired == ToyboxTakeOff;
+        event.screens = fired == Screens;
         if (fired >= 0)
             used |= held & reserved;
         const int wheel = bindings.buttons[Wheel].first;

@@ -18,6 +18,7 @@
 #include "host/log.h"
 #include "host/machine_state.h"
 #include "host/portal_backend.h"
+#include "host/second_screen.h"
 #include "host/settings.h"
 #include "host/texture_pack.h"
 #include "host/window_size.h"
@@ -113,32 +114,6 @@ namespace
             "tw" };
         const auto* found = std::find(std::begin(Codes), std::end(Codes), code.substr(0, 2)); // "es-419", "pt-BR"
         return found != std::end(Codes) ? uint32_t(found - std::begin(Codes)) : 1;
-    }
-
-    ctr::display::Options DisplayOptions(const LauncherConfig& config, const RuntimeSettings& settings)
-    {
-        ctr::display::Options options;
-        options.wide = settings.aspectAuto;
-        ctr::screens::SetCorner(options.screens, Setting(config, ".video", "inset_corner"));
-        if (const int size = atoi(Setting(config, ".video", "inset_size").c_str()); size > 0)
-            options.screens.size = uint32_t(size);
-        const std::string view = Setting(config, ".video", "screens");
-        for (size_t i = 0; i < std::size(ctr::screens::ViewNames); i++)
-            if (view == ctr::screens::ViewNames[i])
-                options.screens.view = ctr::screens::View(i);
-        return options;
-    }
-
-    // The view the player left the game with, for the next time.
-    void KeepView(ctr::screens::View started)
-    {
-        const ctr::screens::View now = ctr::display::CurrentView();
-        if (now == started)
-            return;
-        const std::string path = LauncherConfigPath();
-        LauncherConfig config = LoadLauncherConfig(path);
-        config[ARKEYAN_GAME_ID ".video"]["screens"] = ctr::screens::ViewNames[uint32_t(now)];
-        SaveLauncherConfig(path, config);
     }
 }
 
@@ -283,12 +258,15 @@ int main(int argc, char** argv)
         .textures = [] { return engines.renderer.Textures(); },
         .sceneWidth = 1200,
         .sceneHeight = 720 });
+    static constexpr secondscreen::Screen BottomScreen{
+        .aspect = ctr::screens::BottomAspect, .title = "Bottom screen", .french = "Écran du bas"
+    };
     consoleinput::Start(window, { .players = "the keyboard, the mouse and the first gamepad are the console's buttons",
                                     .createUsbPortal = CreateUsbPortal,
                                     .portal = [](PortalBackend* portal) { g_host.portal = portal; },
-                                    .touch = ctr::display::Touch });
-    const ctr::display::Options options = DisplayOptions(config, settings);
-    ctr::display::Start(g_host, engines, window, options);
+                                    .touch = ctr::display::Touch,
+                                    .screen = &BottomScreen });
+    ctr::display::Start(g_host, engines, window, { .wide = settings.aspectAuto });
     PlatformStartThread(16u << 20, [] {
         gpu::framestats::RegisterThread(gpu::framestats::Thread::Game, PlatformThreadCpuClock());
         kernel.RunMain(ctr::CodeBase);
@@ -307,7 +285,8 @@ int main(int argc, char** argv)
         for (SDL_Event event; SDL_PollEvent(&event);)
         {
             HostAudioCheckOutput(&event);
-            if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED)
+            if (event.type == SDL_EVENT_QUIT ||
+                (event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && !secondscreen::IsFor(event)))
                 close = true;
             else
                 consoleinput::OnEvent(event);
@@ -315,8 +294,8 @@ int main(int argc, char** argv)
         HostAudioCheckOutput(nullptr);
         consoleinput::Pump();
         ctr::display::UpdateInputs();
+        secondscreen::Update(); // the inputs first: the game reads them in a moment
     }
-    KeepView(options.screens.view);
     Quit(std::max(int(g_exitCode), 0), close && g_exitCode < 0);
 }
 

@@ -1,6 +1,6 @@
 # The Wii U host's picture: GX2, the shaders, the textures
 
-> **Purpose:** how do a Wii U game's GX2 calls become draws on the host, and where to look when a picture is wrong? · **Status:** current (2026-12-25) · **Tags:** [V]
+> **Purpose:** how do a Wii U game's GX2 calls become draws on the host, and where to look when a picture is wrong? · **Status:** current (2026-12-31) · **Tags:** [V]
 
 The game's GX2 calls end in the draws the Xbox 360 host already makes (`gpu::Draw`, [runtime/gpu](../gpu/README.md)): one renderer for
 Direct3D 12, Vulkan and Metal.
@@ -12,8 +12,15 @@ Direct3D 12, Vulkan and Metal.
 - The stencil's operations are in the console's own order, not the Xbox 360's. A wrong one leaves parts of old frames on the screen and lights nothing.
 - `GX2CopyDisplayList` also takes a list the game wrote in the console's own packets (Trap Team, the depth range): `commands.cpp` reads the registers
   it knows.
-- The TV's picture fills the window. The GamePad's is shown when the game turns the TV's off, or says that it
+- The TV's picture fills the window. The GamePad's takes its place when the game turns the TV's off, or says that it
   plays on the GamePad alone (`gx2::PlayOnGamePad`: Spyro's Adventure leaves the TV on, black).
+- Beside the TV's, the GamePad's picture goes where the player wants it ([host/second_screen.md](../host/second_screen.md)):
+  nowhere by default, in a corner, or in a window of its own. In a corner it shows only while it is another picture than the
+  TV's. The targets do not tell, as a game may draw the same picture again in one of its own (Swap Force): both are drawn
+  32 x 18 and read back (`same_picture.h`), and a change counts once it lasted 8 frames.
+- What the games draw there: the TV's picture in the menus and films. In play, the Skylander's page (Spyro's Adventure,
+  Swap Force), a swirl to look at (Trap Team), the quests (SuperChargers) or the level's goals (Imaginators), all but Trap
+  Team's with buttons to touch.
 
 ## The shaders (`runtime/wiiu/latte/`, `tools/wiiu/`)
 - `ArkeyanLatteRecomp` reads the programs from the game's executable and the packages of `wiiu_shaders` in its `game.txt`

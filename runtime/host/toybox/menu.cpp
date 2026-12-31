@@ -11,6 +11,7 @@
 #include "host/toybox_host.h"
 #include "host/profiles.h"
 #include "host/portal.h"
+#include "host/screen_places.h"
 #include "netplay/session_runtime.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
@@ -41,6 +42,7 @@ namespace toybox
             NoCheats, // the Cheats section's note when the game offers none
             CompleteSave,
             Fullscreen,
+            Screens,
             FrameRate,
             AutoFallback,
             Scale,
@@ -101,6 +103,20 @@ namespace toybox
 
         // The launcher's words for gpubackend's labels.
         const char* ApiLabel(const char* label) { return std::string_view(label) == "D3D12" ? "Direct3D 12" : label; }
+        // In a corner, in a window, large, hidden; without the window where there cannot be one.
+        constexpr uint32_t Views[] = { uint32_t(secondscreen::View::Inset), uint32_t(secondscreen::View::Swapped),
+            uint32_t(secondscreen::View::Hidden), uint32_t(secondscreen::View::Window) };
+        size_t ViewCount() { return std::size(Views) - (gamemenu::Current().screensWindow ? 0 : 1); }
+        std::string ViewLabel(uint32_t view)
+        {
+            switch (secondscreen::View(view))
+            {
+            case secondscreen::View::Swapped: return L("Large", "En grand");
+            case secondscreen::View::Hidden: return L("Hidden", "Caché");
+            case secondscreen::View::Window: return L("In a window", "Dans une fenêtre");
+            default: return L("In a corner", "Dans un coin");
+            }
+        }
         constexpr uint32_t SpeakerModes[] = { speakers::Auto, speakers::Stereo, speakers::Surround };
 
         std::string OnOff(bool on) { return on ? L("On", "Oui") : L("Off", "Non"); }
@@ -125,6 +141,7 @@ namespace toybox
                 if (OnExtras(row) == extras && (row != NoCheats || noCheats) &&
                     (row != EdgeSmoothing || gamemenu::Current().edgeSmoothingShown) &&
                     (row != PortalSound || gamemenu::Current().portalSoundShown) &&
+                    (row != Screens || gamemenu::Current().screensTitle != nullptr) &&
                     (row != AutoFallback || gamemenu::Current().fpsLimit == 60) &&
                     (row != FsrQuality || gamemenu::Current().upscaler != 0) &&
                     (row != GpuBackend || gamemenu::Current().gpuBackendShown) &&
@@ -164,16 +181,37 @@ namespace toybox
             ToyboxAdd,
             ToyboxClear,
             ToyboxTakeOff,
+            ScreensKey,
             PadWheel,
             PadToybox,
             PadMenu,
             PadToyboxAdd,
             PadToyboxClear,
             PadToyboxTakeOff,
+            PadScreens,
             ResetLine,
             BackLine,
             ExtraCount
         };
+
+        // The shared lines shown, in Extra's order: "Change screens" only on a console with that shortcut.
+        std::vector<int> Extras()
+        {
+            std::vector<int> shown;
+            for (int extra = 0; extra < ExtraCount; extra++)
+                if ((extra != ScreensKey && extra != PadScreens) || gamemenu::Current().screensShortcut)
+                    shown.push_back(extra);
+            return shown;
+        }
+        // The Extra of a line of the page, -1: a game row's.
+        int ExtraOf(int line)
+        {
+            if (line == 0)
+                return MouseSwitch;
+            const std::vector<int> extras = Extras();
+            const int at = line - int(::game::Current().inputRows.size());
+            return at > 0 && at < int(extras.size()) ? extras[size_t(at)] : -1;
+        }
 
         int g_shortcutFirst = -1; // first captured button of a shared two-button shortcut
         LauncherConfig g_commands; // launcher.ini as the page last read or wrote it (commands::Migrate, in memory)
@@ -689,6 +727,14 @@ namespace toybox
                 "Les touches du clavier, de la manette et de la souris."));
         rows[Fullscreen] = row(Kind::Toggle, L("Fullscreen", "Plein écran"), OnOff(v.fullscreen),
             L("The game fills the screen.", "Le jeu occupe tout l'écran."));
+        if (v.screensTitle != nullptr)
+        {
+            rows[Screens] = row(Kind::Choice, L(v.screensTitle, v.screensFrench), ViewLabel(v.screens),
+                L("The console's second screen. Change screens switches it in play.",
+                    "Le second écran de la console. Changer d'écran le change en jeu."));
+            rows[Screens].option = IndexOf(Views, ViewCount(), v.screens);
+            rows[Screens].options = int(ViewCount());
+        }
         rows[FrameRate] = row(Kind::Choice, L("Frame rate", "Images par seconde"), std::to_string(v.fpsLimit),
             L("Smoother above 30: more work for the whole machine.",
                 "Plus fluide au-delà de 30 : plus de travail pour toute la machine."),
@@ -933,6 +979,7 @@ namespace toybox
                 OpenPage(look::Page::Controls);
             return;
         case Fullscreen: flip(v.fullscreen, gamemenu::SetFullscreen); break;
+        case Screens: along(Views, ViewCount(), v.screens, gamemenu::SetScreens); break;
         case FrameRate:
         {
             uint32_t rates[std::size(gamemenu::FrameRates)];
@@ -1093,7 +1140,8 @@ namespace toybox
             return which == 0   ? L("Open the Toy Box", "Ouvrir la Toy Box")
                    : which == 1 ? L("Add a figure", "Ajouter une figurine")
                    : which == 2 ? L("Clear the figures", "Retirer les figurines")
-                                : L("Take off your Skylander", "Retirer votre Skylander");
+                   : which == 3 ? L("Take off your Skylander", "Retirer votre Skylander")
+                                : L("Change screens", "Changer d'écran");
         }
 
         std::string MouseName(mouse::Button button)
@@ -1162,8 +1210,11 @@ namespace toybox
             line.cells[MouseColumn] = { MouseName(buttons[ActionOf(row)]), mouseOn };
             lines.push_back(std::move(line));
         }
+        const bool screens = gamemenu::Current().screensShortcut;
         for (int which = 0; which < commands::ToyboxKeyCount; which++)
         {
+            if (which == commands::ScreensKey && !screens)
+                continue;
             CommandLine line{ ToyboxLabel(which), std::vector<CommandLine::Cell>(ColumnCount), {} };
             line.cells[KeyColumn] = { KeyName(commands::ToyboxKey(g_commands, which)), true,
                 commands::SlotConflict(g_commands, game, rows, rows.size() + size_t(which)) };
@@ -1173,11 +1224,14 @@ namespace toybox
         }
         const auto shortcuts = commands::Read(g_commands, game).toyboxPad;
         const char* english[] = { "Quick swap wheel", "Open the Toy Box (pad)", "Open the F3 menu",
-            "Add a figure (pad)", "Clear the figures (pad)", "Take off your Skylander (pad)" };
+            "Add a figure (pad)", "Clear the figures (pad)", "Take off your Skylander (pad)", "Change screens (pad)" };
         const char* french[] = { "Roue de sélection", "Ouvrir la Toy Box (manette)", "Ouvrir le menu F3",
-            "Ajouter une figurine (manette)", "Retirer les figurines (manette)", "Retirer votre Skylander (manette)" };
+            "Ajouter une figurine (manette)", "Retirer les figurines (manette)", "Retirer votre Skylander (manette)",
+            "Changer d'écran (manette)" };
         for (int action = 0; action < toybox::pad::Count; ++action)
         {
+            if (action == toybox::pad::Screens && !screens)
+                continue;
             const auto binding = shortcuts.buttons[size_t(action)];
             std::string text = binding.first < 0 ? "-" : PadName(binding.first);
             if (binding.first >= 0 && binding.second >= 0)
@@ -1193,7 +1247,7 @@ namespace toybox
                 waiting == Waiting::Key         ? L("Press a key", "Appuyez sur une touche")
                 : waiting == Waiting::PadButton ? L("Press a button", "Appuyez sur un bouton")
                                                 : L("Click or scroll", "Cliquez ou tournez la molette");
-        if (waiting == Waiting::PadButton && commandRow >= int(rows.size()) + PadWheel && g_shortcutFirst >= 0)
+        if (waiting == Waiting::PadButton && ExtraOf(commandRow) >= PadWheel && g_shortcutFirst >= 0)
             lines[size_t(commandRow)].cells[PadColumn].text = PadName(g_shortcutFirst) + " + ...";
         return lines;
     }
@@ -1202,7 +1256,7 @@ namespace toybox
 
     bool Model::CanRemoveShortcut() const
     {
-        const int action = commandRow - int(InputRows().size()) - PadWheel;
+        const int action = ExtraOf(commandRow) - PadWheel;
         return action >= 0 && action < toybox::pad::Count && toybox::pad::CanUnbind(action) &&
                commands::Read(g_commands, game).toyboxPad.buttons[size_t(action)].first >= 0;
     }
@@ -1221,7 +1275,7 @@ namespace toybox
     {
         if (waiting != Waiting::None)
             return; // toybox.cpp hands the key, the button or the click to TakeKey / TakePadButton / TakeMouse
-        const int rowCount = int(InputRows().size()), lineCount = rowCount + ExtraCount;
+        const int rowCount = int(InputRows().size()), lineCount = rowCount + int(Extras().size());
         auto notify = [this](const std::string& text) { Toast(text, 5); };
         m_dirty = true;
         switch (command)
@@ -1238,7 +1292,7 @@ namespace toybox
         case Command::Options:
             if (CanRemoveShortcut())
             {
-                const char* line = toybox::pad::Lines[commandRow - rowCount - PadWheel];
+                const char* line = toybox::pad::Lines[ExtraOf(commandRow) - PadWheel];
                 if (ChangeCommands([&](LauncherConfig& config) { config["input"][line] = "none"; }))
                     Toast(L("Shortcut removed", "Raccourci retiré"));
                 else
@@ -1274,7 +1328,7 @@ namespace toybox
                     row.action);
                 break;
             }
-            switch (commandRow == 0 ? MouseSwitch : commandRow - rowCount)
+            switch (ExtraOf(commandRow))
             {
             case MouseSwitch:
             {
@@ -1289,10 +1343,11 @@ namespace toybox
             case ToyboxAdd:
             case ToyboxClear:
             case ToyboxTakeOff:
+            case ScreensKey:
                 commandColumn = KeyColumn; // keyboard only
                 waiting = Waiting::Key;
                 fprintf(stderr, "[gamemenu] commands: waiting for a key for %s\n",
-                    commands::ToyboxLines[commandRow - rowCount - ToyboxOpen]);
+                    commands::ToyboxLines[ExtraOf(commandRow) - ToyboxOpen]);
                 break;
             case PadWheel:
             case PadToybox:
@@ -1300,6 +1355,7 @@ namespace toybox
             case PadToyboxAdd:
             case PadToyboxClear:
             case PadToyboxTakeOff:
+            case PadScreens:
                 commandColumn = PadColumn;
                 g_shortcutFirst = -1;
                 waiting = Waiting::PadButton;
@@ -1375,7 +1431,7 @@ namespace toybox
     {
         if (waiting != Waiting::PadButton || button < 0 || button >= toybox::pad::ButtonCount)
             return;
-        const int action = commandRow - int(InputRows().size()) - PadWheel;
+        const int action = ExtraOf(commandRow) - PadWheel;
         if (action >= 0 && action < toybox::pad::Count)
         {
             m_dirty = true;

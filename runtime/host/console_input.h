@@ -11,6 +11,10 @@ union SDL_Event;
 struct SDL_Window;
 struct RuntimeSettings;
 class PortalBackend;
+namespace secondscreen
+{
+    struct Screen;
+}
 
 namespace consoleinput
 {
@@ -36,6 +40,7 @@ namespace consoleinput
         std::unique_ptr<PortalBackend> (*createUsbPortal)() = nullptr;
         void (*portal)(PortalBackend* portal) = nullptr;      // once, at the start; null: none is ever attached
         void (*touch)(bool down, float x, float y) = nullptr; // 0 to 1 on the picture to touch. Main thread
+        const secondscreen::Screen* screen = nullptr; // the console's second one (host/second_screen.h), kept
     };
 
     // Main thread, after the window and before the game's first thread. Reads launcher.ini and the environment, starts

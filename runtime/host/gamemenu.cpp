@@ -210,6 +210,10 @@ bool gamemenu::SetVsync(bool on)
     return SaveForNextStart("vsync", on ? "1" : "0");
 }
 
+// The console has one screen: their row and shortcut are hidden.
+bool gamemenu::SetScreens(uint32_t) { return false; }
+void gamemenu::ChangeScreens() {}
+
 bool gamemenu::SetSkipIntroMovies(bool on)
 {
     if (netplay::Online())

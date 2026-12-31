@@ -33,6 +33,8 @@ namespace gamemenu
     bool SetScale(uint32_t) { return false; }
     bool SetAnisotropy(uint32_t) { return false; }
     bool SetVsync(bool) { return false; }
+    bool SetScreens(uint32_t) { return false; }
+    void ChangeScreens() {}
     bool SetSkipIntroMovies(bool) { return false; }
     bool SetCheat(uint32_t, bool) { return false; }
     bool SetCheatMultiplier(uint32_t) { return false; }

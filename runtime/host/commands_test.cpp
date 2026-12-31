@@ -285,7 +285,8 @@ int main(int argc, char** argv)
         }
         CHECK(commands::SlotLabel(rows, 0, false) == "Special Power / Back");
         CHECK(commands::SlotLabel(rows, std::size(rows), false) == "Open the Toy Box");
-        CHECK(commands::SlotLabel(rows, std::size(rows) + 4, false).empty());
+        CHECK(commands::SlotLabel(rows, std::size(rows) + commands::ScreensKey, false) == "Change screens");
+        CHECK(commands::SlotLabel(rows, std::size(rows) + commands::ToyboxKeyCount, false).empty());
         LauncherConfig config;
         CHECK(commands::SetKey(config, "game", rows, 2, "T") == -1);
     }

@@ -6,6 +6,7 @@
 #include "host/display.h"
 #include "host/input.h"
 #include "host/pause.h"
+#include "host/second_screen.h"
 #include "kernel.h"
 #include "platform/platform.h"
 #include <SDL3/SDL.h>
@@ -65,7 +66,6 @@ namespace ctr
             PicaEngines* g_engines;
             SDL_Window* g_window;
             Options g_options;
-            std::atomic<screens::View> g_view;
             std::atomic<uint64_t> g_swaps;
 
             std::mutex g_inputsMutex;
@@ -86,7 +86,8 @@ namespace ctr
                 return std::chrono::nanoseconds(int64_t(1e9 / double(mode->refresh_rate)));
             }
 
-            plume::RenderRect Area(const screens::Rect& rect)
+            using secondscreen::Rect;
+            plume::RenderRect Area(const Rect& rect)
             {
                 return { rect.x, rect.y, rect.x + int32_t(rect.width), rect.y + int32_t(rect.height) };
             }
@@ -144,21 +145,28 @@ namespace ctr
                         top = g_host->top;
                         bottom = g_host->bottom;
                     }
-                    screens::Options options = g_options.screens;
-                    options.view = g_view;
-                    const screens::Placement at =
+                    const secondscreen::Options options = secondscreen::Current();
+                    const secondscreen::Placement at =
                         screens::Place(uint32_t(m_width), uint32_t(m_height), m_shape.widen, options);
                     static constexpr float Black[4] = { 0, 0, 0, 1 };
                     gpu::ClearColor(m_image, Black);
-                    const bool swapped = options.view == screens::View::Swapped;
+                    const bool swapped = options.view == secondscreen::View::Swapped;
                     if (swapped)
-                        Draw(bottom, pica::BottomLength, at.bottom);
-                    Draw(top, pica::TopLength, at.top);
+                        Draw(m_image, bottom, pica::BottomLength, at.second);
+                    Draw(m_image, top, pica::TopLength, at.first);
                     if (!swapped)
-                        Draw(bottom, pica::BottomLength, at.bottom);
-                    DrawCursor(at.bottom);
+                        Draw(m_image, bottom, pica::BottomLength, at.second);
+                    DrawCursor(m_image, at.second);
                     consoleinput::SetTouchRect(
-                        float(at.bottom.x), float(at.bottom.y), float(at.bottom.width), float(at.bottom.height));
+                        float(at.second.x), float(at.second.y), float(at.second.width), float(at.second.height));
+                    if (gpu::Texture* picture = secondscreen::Picture())
+                    {
+                        const Rect whole{ 0, 0, gpu::Desc(picture).width, gpu::Desc(picture).height };
+                        gpu::ClearColor(picture, Black);
+                        Draw(picture, bottom, pica::BottomLength, whole);
+                        DrawCursor(picture, whole);
+                        secondscreen::Drawn();
+                    }
                     SetGameRendering(true); // PresentDisplayFrame leaves the window to this thread
                     gpu::Present(m_image);
                     SnapshotPresentedFrame();
@@ -172,12 +180,12 @@ namespace ctr
                 std::vector<uint32_t> m_pixels;
                 int m_width = 0, m_height = 0;
 
-                void Draw(const Screen& screen, unsigned length, const screens::Rect& rect)
+                void Draw(gpu::Texture* target, const Screen& screen, unsigned length, const Rect& rect)
                 {
                     const uint32_t physical = PhysicalOf(screen.address);
                     if (physical == 0 || rect.width == 0)
                         return;
-                    if (g_engines->renderer.Show(physical, length, m_image, Area(rect)))
+                    if (g_engines->renderer.Show(physical, length, target, Area(rect)))
                         return;
                     m_pixels.resize(size_t(length) * pica::ScreenWidth);
                     if (!g_engines->gpu.DecodeScreen(physical, screen.format, screen.stride, int(length),
@@ -188,10 +196,10 @@ namespace ctr
                         texture = gpu::CreateTexture(
                             { .width = length, .height = pica::ScreenWidth, .format = gpu::Format::R8G8B8A8_UNORM });
                     gpu::UploadTexture(texture, m_pixels.data(), length * 4);
-                    gpu::PicaCopy({ .source = texture, .target = m_image, .area = Area(rect), .opaque = true });
+                    gpu::PicaCopy({ .source = texture, .target = target, .area = Area(rect), .opaque = true });
                 }
 
-                void DrawCursor(const screens::Rect& rect)
+                void DrawCursor(gpu::Texture* target, const Rect& rect)
                 {
                     screens::Cursor cursor;
                     {
@@ -207,7 +215,7 @@ namespace ctr
                                   x = rect.x + int32_t(std::lround(cursor.x * scale)),
                                   y = rect.y + int32_t(std::lround(cursor.y * scale));
                     gpu::PicaCopy({ .source = m_ring,
-                        .target = m_image,
+                        .target = target,
                         .area = plume::RenderRect(x - half, y - half, x + half, y + half),
                         .blend = true });
                 }
@@ -276,7 +284,6 @@ namespace ctr
             g_engines = &engines;
             g_window = window;
             g_options = options;
-            g_view = options.screens.view;
             std::thread(Run).detach(); // for good: the program ends without joining the game's threads
         }
 
@@ -296,7 +303,7 @@ namespace ctr
             uint32_t packet = 0;
             const GamepadState pad = GetGamepad(packet, 0);
             if (std::exchange(viewKey, pad.leftTrigger > 100) == false && viewKey)
-                g_view = screens::Next(g_view);
+                secondscreen::Change();
             g_host->buttons = screens::Buttons(pad);
             g_host->circleX = screens::Circle(pad.thumbLX);
             g_host->circleY = screens::Circle(pad.thumbLY);
@@ -321,7 +328,6 @@ namespace ctr
             }
         }
 
-        screens::View CurrentView() { return g_view; }
         uint64_t FramesSwapped() { return g_swaps; }
     }
 }

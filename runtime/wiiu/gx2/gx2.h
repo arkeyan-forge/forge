@@ -1,19 +1,11 @@
 #pragma once
 
-// The GX2 host's side for the rest of the program: the GamePad's picture and the frame rate.
+// The GX2 host's side for the rest of the program: the window's size, the GamePad and the frame rate.
 #include <cstddef>
 #include <cstdint>
 
-namespace gpu
-{
-    struct Texture;
-}
-
 namespace wiiu::gx2
 {
-    // What the game last copied to the GamePad's scan buffer; nullptr when it shows nothing there or draws none.
-    gpu::Texture* DrcImage();
-
     // The game plays on the GamePad alone but leaves the television on, black: the window shows the GamePad's picture.
     // Any thread.
     void PlayOnGamePad(bool alone);

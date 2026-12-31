@@ -50,6 +50,11 @@ namespace gamemenu
         // The rows only the Xbox host answers: FSR, frame generation, the automatic 30, the speakers.
         bool gpuExtrasShown = true;
         uint32_t sceneWidth = 1120, sceneHeight = 704; // the game's own picture at scale 1, for the debug screen
+        // A console's second screen (host/second_screen.h): its name, null on a console with one.
+        const char *screensTitle = nullptr, *screensFrench = nullptr;
+        uint32_t screens = 0; // secondscreen::View as chosen
+        bool screensWindow = false; // it can have a window of its own
+        bool screensShortcut = false; // "Change screens" has a shortcut of its own
     };
 
     // The frame rates the menu offers, as the launcher does, and the rate a value stands for: 60 for 60 and above and for
@@ -118,6 +123,9 @@ namespace gamemenu
     bool SetScale(uint32_t scale);
     bool SetAnisotropy(uint32_t level);
     bool SetVsync(bool on);
+    // Where the second screen goes (secondscreen::View), at once; and the "Change screens" shortcut, kept at the end.
+    bool SetScreens(uint32_t view);
+    void ChangeScreens();
     bool SetSkipIntroMovies(bool on);
     // The players' panels toward the corners, 0-100, at once (written to [<game>] hud_edge).
     bool SetHudEdge(uint32_t percent);
