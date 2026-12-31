@@ -333,7 +333,8 @@ namespace
 
     Verdict NotALog(const Seen& seen)
     {
-        if (seen.tagged > 0 || seen.Crashed() || !seen.notInstalled.empty())
+        // A game can stop before its first line: the launcher's exit code is then all there is.
+        if (seen.tagged > 0 || seen.Crashed() || seen.ending.end == logtext::End::Stopped || !seen.notInstalled.empty())
             return {};
         return { "not-a-log", Kind::Elsewhere, Sureness::Sure, "Not a game log",
             "Ask for the log: Settings > Help > Copy game log, right after the problem." };

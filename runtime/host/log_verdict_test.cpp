@@ -181,6 +181,9 @@ namespace
         Expect("[thread] 3 resumed\n[menu] accept\n", "one-part", Kind::Elsewhere, Sureness::Sure);
         Expect("hello\n", "not-a-log", Kind::Elsewhere, Sureness::Sure);
         Expect("", "not-a-log", Kind::Elsewhere, Sureness::Sure);
+        // A game that stops before its first line.
+        Expect("# Arkeyan Launcher 0.10.3\nout line\n# exit code 3\n", "stopped", Kind::Crash, Sureness::Sure,
+            "stopped with exit code 3");
 
         // How it ended: only a version that writes an end can miss it.
         const std::string own = "[version] ArkeyanRuntime 0.1.0, build 945b5dc\n" + Played;
