@@ -2,6 +2,7 @@
 // GPU device. Compact and Full screens in English and French, the clear gameplay area, collection stopping when off,
 // no C++ heap allocation in collection, the text for the clipboard, and the performance log's lines, end and size limit.
 #include "host/gamemenu.h"
+#include "host/cheats.h"
 #include "netplay/session_runtime.h"
 #include "host/debug_screen.h"
 #include "host/embedded_fonts.h"
@@ -411,6 +412,28 @@ int main(int argc, char** argv)
     CHECK(size > long(PerfLogMaxBytes) - 512 && size <= long(PerfLogMaxBytes));
     CHECK(gamemenu::PerfLogStopped() == nullptr && gamemenu::SwapPerfLog(nullptr) == nullptr);
     fclose(log);
+
+    // The line of a report (LogMoment), read back from the error output.
+    {
+        const std::string file = "arkeyan_moment_test.txt";
+        fflush(stderr);
+        CHECK(freopen(file.c_str(), "w", stderr) != nullptr);
+        g_values.cheats = cheats::Gold;
+        g_values.cheatMultiplier = 5;
+        gamemenu::LogMoment("Spyro (p1)");
+        fflush(stderr);
+        char line[512] = {};
+        if (FILE* written = fopen(file.c_str(), "r"))
+        {
+            CHECK(fgets(line, sizeof(line), written) != nullptr);
+            fclose(written);
+        }
+        CHECK(std::string(line).starts_with("[report] moment: after ") &&
+              Has(line, " s, area\\test_level, on the portal: "));
+        CHECK(Has(line, "Spyro (p1), FPS limit 60, scale ") && Has(line, ", cheats gold, XP and gold x5"));
+        g_values.cheats = 0;
+        g_values.cheatMultiplier = 1;
+    }
 
     // Off: no more collection or measurement.
     g_values.debugScreen = Off;

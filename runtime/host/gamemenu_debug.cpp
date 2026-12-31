@@ -4,6 +4,7 @@
 // session); in Full, the frame-time graph bottom left and the per-thread CPU bars bottom right.
 #include "host/gamemenu.h"
 #include "host/audio.h"
+#include "host/cheats.h"
 #include "host/log.h"
 #include "host/machine_state.h"
 #include "gpu/frame_stats.h"
@@ -948,4 +949,26 @@ void gamemenu::DrawDebugScreen(const DebugFonts& fonts)
           y = height - Margin - 15;
     draw->AddRectFilled(ImVec2(x - Pad, y), ImVec2(x + w + Pad, y + 15), strip);
     draw->AddText(fonts.text, 12, ImVec2(x, y + 1), key, hint);
+}
+
+void gamemenu::LogMoment(const std::string& toys)
+{
+    const Values& now = Current();
+    const uint64_t seconds = SDL_GetTicks() / 1000;
+    char level[128];
+    game::CopyCurrentLevel(level, sizeof(level));
+    std::string text = "after " + std::to_string(seconds / 60) + " min " + std::to_string(seconds % 60) + " s, " +
+                       (level[0] != 0 ? level : "no level named") +
+                       ", on the portal: " + (toys.empty() ? "nothing" : toys) + ", FPS limit " +
+                       std::to_string(now.fpsLimit) + ", scale " +
+                       (now.scale == 0 ? "auto" : std::to_string(now.scale)) + ", cheats " + cheats::Format(now.cheats);
+    if (now.cheatMultiplier > 1)
+        text += ", XP and gold x" + std::to_string(now.cheatMultiplier);
+    if (now.nightmareFromStart)
+        text += ", nightmare from the start";
+    if (now.upscaler != 0)
+        text += ", FSR";
+    if (now.frameGeneration)
+        text += ", frame generation";
+    fprintf(stderr, "[report] moment: %s\n", text.c_str());
 }

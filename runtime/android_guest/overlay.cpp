@@ -166,6 +166,7 @@ void gpu::SetOverlay(const Texture* overlay)
     g_shown = overlay;
 }
 void gpu::Present(const Texture*) {}
+void gpu::RequestPicture(std::function<void(std::vector<uint32_t>, uint32_t, uint32_t)>) {} // the game draws itself
 bool gpu::ReadbackOutput(std::vector<uint32_t>&, uint32_t&, uint32_t&) { return false; }
 uint64_t gpu::FramesPresented() { return android::FrameCount(); }
 const char* gpu::BackendName() { return "OpenGL"; }

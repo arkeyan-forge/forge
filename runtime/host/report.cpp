@@ -1,5 +1,6 @@
 #include "host/report.h"
 #include "host/log_text.h"
+#include "host/log_verdict.h"
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -238,13 +239,14 @@ std::string report::Build(const Sources& sources, const Identity& who, size_t ma
     out += crash.empty() ? "Last crash: none in the logs\n" : "Last crash: yes (" + crashFrom + "), see below\n";
     out += "\n";
 
-    Section(out, "Summary", logtext::Summary(log, AboutRun(sources)));
+    const std::string previous = Read(sources.previousLog);
+    Section(out, "Summary", logtext::WithEarlierRun(logtext::Summary(log, AboutRun(sources)), previous));
     Section(out, crash.empty() ? "last crash" : "last crash (" + crashFrom + ")",
         crash.empty() ? "(no crash in the logs)" : crash);
     Identity hidden = who;
     Section(out, "launcher.ini", HideSettings(Read(sources.settingsFile), hidden.folders));
     Section(out, "Arkeyan.log", logtext::CutMiddle(log, maxLogBytes));
-    Section(out, "Arkeyan.prev.log", logtext::CutMiddle(Read(sources.previousLog), maxLogBytes));
+    Section(out, "Arkeyan.prev.log", logtext::CutMiddle(previous, maxLogBytes));
     Section(out, "skylauncher-game.log", logtext::CutMiddle(Read(sources.launcherLog), maxLogBytes));
 
     while (!out.empty() && (out.back() == '\n' || out.back() == '\r'))

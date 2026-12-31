@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <functional>
 #include <string_view>
+#include <thread>
 
 // The F3 menu's logic (docs/runtime/host/gamemenu.md): its side panel, the Settings, Achievements and Controls pages
 // beside the rail. The look is draw.cpp (DrawMenu, DrawSettings, DrawAchievements, DrawCommands), the input toybox.cpp,
@@ -534,6 +535,49 @@ namespace toybox
 
     int Model::RailRows() const { return RailPages() + (ToyboxHasGameMenu() ? 1 : 0); }
 
+    namespace
+    {
+        // The game's own picture beside the report `path`, under the same name; without the menu, never the desktop.
+        void SaveReportPicture(const std::string& path)
+        {
+            const std::string file = path.substr(0, path.rfind('.')) + ".png";
+            gpu::RequestPicture([file](std::vector<uint32_t> rgba, uint32_t width, uint32_t height) {
+                // Off the GPU thread: a PNG takes longer than a frame.
+                std::thread([file, rgba = std::move(rgba), width, height]() mutable {
+                    // Every nth pixel: a 4x picture is over 10 MB, the most an issue takes.
+                    const uint32_t step = (width + 1919) / 1920, w = width / step, h = height / step;
+                    for (uint32_t y = 0; y < h; y++)
+                        for (uint32_t x = 0; x < w; x++)
+                            rgba[size_t(y) * w + x] = rgba[size_t(y) * step * width + size_t(x) * step] | 0xFF000000u;
+                    SDL_Surface* image =
+                        SDL_CreateSurfaceFrom(int(w), int(h), SDL_PIXELFORMAT_RGBA32, rgba.data(), int(w * 4));
+                    const bool saved = image != nullptr && SDL_SavePNG(image, file.c_str());
+                    fprintf(stderr, "[report] picture: %s\n", saved ? "saved" : SDL_GetError());
+                    SDL_DestroySurface(image);
+                }).detach();
+            });
+        }
+    }
+
+    std::string Model::ToysForReport() const
+    {
+        std::string out;
+        for (size_t i = 0; i < seats.size(); i++)
+        {
+            const SeatState& place = seats[i];
+            const collection::Toy* toy = nullptr;
+            if (place.physical)
+                toy = place.physicalKnown ? collection::Catalogue::Get().Find(place.physicalType) : nullptr;
+            else if (const collection::Figure* placed = SeatFigure(int(i)))
+                toy = placed->toy;
+            else
+                continue;
+            out += (out.empty() ? "" : " + ") + (toy != nullptr ? toy->name : std::string("an unknown toy")) + " (" +
+                   place.seat.id + (place.physical ? ", real portal)" : ")");
+        }
+        return out;
+    }
+
     void Model::OpenReport(int focused)
     {
         railFocus = false;
@@ -555,7 +599,10 @@ namespace toybox
                 {
                 case 0:
                 {
+                    gamemenu::LogMoment(ToysForReport());
                     gamemenu::ReportResult result = gamemenu::WriteProblemReport();
+                    if (result.ok)
+                        SaveReportPicture(result.path);
                     size_t slash = result.path.find_last_of("/\\");
                     std::string file = slash == std::string::npos ? result.path : result.path.substr(slash + 1);
                     std::string folder;
@@ -572,6 +619,7 @@ namespace toybox
                     break;
                 }
                 case 1:
+                    gamemenu::LogMoment(ToysForReport());
                     // Back to the dialog on Open GitHub: the log is pasted there next.
                     if (gamemenu::CopyGameLog())
                     {

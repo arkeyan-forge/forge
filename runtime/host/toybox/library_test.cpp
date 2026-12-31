@@ -4,6 +4,7 @@
 #include "host/portal.h"
 #include "host/portal_backend.h"
 #include "host/toybox.h"
+#include "host/toybox/model.h"
 #include "host/toybox_host.h"
 #include <SDL3/SDL.h>
 #include <cstdio>
@@ -169,6 +170,23 @@ int main()
     Key(SDLK_ESCAPE, true);
     Key(SDLK_ESCAPE, false);
     CHECK(!ToyboxOverlayOpen());
+
+    // A report names the toys on the portal as the catalogue does, never as the player does.
+    {
+        toybox::Model model;
+        collection::Figure figure;
+        figure.path = "alice.bin";
+        figure.label = "Alice's own";
+        figure.toy = collection::Catalogue::Get().Find(16);
+        CHECK(figure.toy != nullptr);
+        model.figures = { figure };
+        model.seats.assign(3, {});
+        model.seats[0].seat.id = "p1";
+        model.seats[0].path = figure.path;
+        model.seats[2].seat.id = "p2";
+        model.seats[2].physical = true; // a real toy the game has not read
+        CHECK(model.ToysForReport() == figure.toy->name + " (p1) + an unknown toy (p2, real portal)");
+    }
 
     SDL_DestroyWindow(window);
     SDL_Quit();

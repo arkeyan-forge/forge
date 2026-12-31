@@ -110,7 +110,7 @@ int main(int argc, char** argv)
     Write(sources.previousLog, "[version] old\nFault (access violation)\n[crash] at C:\\Users\\zorblax\\x\n");
     std::string clip = report::ClipboardLog(sources, who, 60 * 1024);
     CHECK(clip.size() <= 60 * 1024 && clip.size() > 50 * 1024);
-    CHECK(clip.starts_with("===== Summary =====\nGame         Test game 1.0\n"));
+    CHECK(clip.starts_with("===== Summary =====\nVerdict      "));
     CHECK(Has(clip, "System       Windows 10.0 build 26100, x64\n"));
     CHECK(Has(clip, "[gpu] Test GPU\n"));
     CHECK(Has(clip, "Earlier run  Test game 1.0: crash: access violation"));

@@ -165,6 +165,10 @@ namespace gpu
     bool ReadDebugSnapshot(DebugSnapshot& snapshot, bool wait);
     bool ReadbackOutput(std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height);
 
+    // The next image the game presents, without the overlay, once: `done` gets it (RGBA8) on the GPU thread, whose frame
+    // waits for the readback. Any output, on screen too.
+    void RequestPicture(std::function<void(std::vector<uint32_t> rgba, uint32_t width, uint32_t height)> done);
+
     // Reads back a colour texture's base level as RGBA8 (finishes the frame's GPU work first); with `raw`, the bits of
     // one channel instead (0 red to 3 alpha; float targets such as R32_FLOAT). For debugging.
     bool ReadbackTexture(const Texture* texture, std::vector<uint32_t>& rgba, uint32_t& width, uint32_t& height,

@@ -418,6 +418,8 @@ namespace toybox
         void FocusRail();
         // "Report a problem" (F3 panel, the rail): save the report, copy the game log, open GitHub or the Discord.
         void OpenReport(int focused = 0);
+        // The toys on the portal for a report, by the catalogue's names: never a name the player gave.
+        std::string ToysForReport() const;
         // The Achievements page: the title's list (ToyboxAchievements, read when the menu or the page opens), its tab
         // (0 all, 1 unlocked, 2 locked), the focused card among the tab's and the first grid row shown.
         std::vector<ToyboxAchievementRow> achievementRows;
