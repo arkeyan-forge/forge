@@ -1091,12 +1091,14 @@ namespace
         CHECK(figures::HatFor(read, "ssa") == 2);
         CHECK(figures::HatFor(read, "giants") == 2);
         CHECK(figures::HatFor(read, "swapforce") == 200);
-        CHECK(figures::HatFor(read, "trapteam") == 2);
+        CHECK(figures::HatFor(read, "swapforce_wiiu") == 200);
+        CHECK(figures::HatFor(read, "trapteam") == 2 && figures::HatFor(read, "trapteam_wiiu") == 2);
         CHECK(figures::HatFor(read, "superchargers") == 266);
         CHECK(figures::HatFor(read, "imaginators") == 266);
         figures::FigureStats noFirst = read;
         noFirst.ssaHat = 0;
         CHECK(figures::HatFor(noFirst, "giants") == 50 && figures::HatFor(noFirst, "trapteam") == 200);
+        CHECK(figures::HatFor(noFirst, "ssa_wiiu") == 0 && figures::HatFor(noFirst, "trapteam_wiiu") == 200);
         noFirst.swapForceHat = 0;
         CHECK(figures::HatFor(noFirst, "trapteam") == 50 && figures::HatFor(noFirst, "swapforce") == 50);
 

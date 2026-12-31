@@ -68,6 +68,8 @@ The same pages for every game ([template](porting/game_template/README.md)); `st
 | SuperChargers (Wii U) | [status](../games/superchargers_wiiu/docs/status.md) |
 | SSA (Wii U) | [status](../games/ssa_wiiu/docs/status.md) |
 | Imaginators (Wii U) | [status](../games/imaginators_wiiu/docs/status.md) |
+| Swap Force (Wii U) | [status](../games/swapforce_wiiu/docs/status.md) |
+| Trap Team (Wii U) | [status](../games/trapteam_wiiu/docs/status.md) |
 
 Port records: [SSA](../games/ssa/docs/history.md), [Giants](../games/giants/docs/history.md),
 [Swap Force](../games/swapforce/docs/history.md).

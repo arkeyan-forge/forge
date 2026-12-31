@@ -238,7 +238,8 @@ def wiiu(text, game, hooks):
     fields = dict(line.split(": ", 1) for line in text.splitlines() if ": " in line)
     name, game_id = re.match(r"(.*) \((\w+)\)$", fields["Game"]).groups()
     path = re.search(r"^wiiu_rpx=(.*)$", game, re.M).group(1)
-    needed = [line.split("#")[0].strip() for line in hooks.splitlines()]
+    # A game without names has its addresses after the list, one section an executable.
+    needed = [line.split("#")[0].strip() for line in re.split(r"^\[", hooks, maxsplit=1, flags=re.M)[0].splitlines()]
     needed = [line for line in needed if line and not line.startswith("?")]
     version = re.match(r"\d+", fields["Version"]).group()
     sums, rows, lines = [], [], []

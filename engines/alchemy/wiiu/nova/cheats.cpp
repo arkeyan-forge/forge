@@ -1,6 +1,7 @@
 // [<game>] cheats (docs/runtime/host/cheats.md), with the Xbox 360 editions' rules (engines/alchemy/cheats.cpp).
 #include "host/cheats.h"
 #include "alchemy/cheat_rules.h"
+#include "alchemy/wiiu/engine.h"
 #include "host/toybox.h"
 #include "wiiu/guest.h"
 #include <cstdio>
@@ -38,6 +39,15 @@ namespace
         return function != 0 && actor != 0 && wiiu::CallGuest(ctx, base, function, { actor }) != 0;
     }
 
+    // Swap Force's actors have no getPlayer, only their player's number (-1: none) and whether the game drives them.
+    bool HasPlayerNumber(uint32_t actor)
+    {
+        static const uint32_t number = alchemy::FieldOffset("k_mPlayerId__Q2_6CActor10MetaFields"),
+                              driven = alchemy::FieldOffset("k_mAIControlled__Q2_6CActor10MetaFields");
+        return number != 0 && actor != 0 && g_memory.Read<int32_t>(actor + number) >= 0 &&
+               g_memory.Read<uint8_t>(actor + driven) == 0;
+    }
+
     // On the thread that brings a Skylander in, while "Revive" is on.
     thread_local bool t_arriving = false;
 
@@ -56,7 +66,7 @@ WIIU_HOOK(HandleDamageModificationViaGeneric__19CActorProcessDamageFv)
 {
     const uint32_t victim = g_memory.Read<uint32_t>(ctx.r3.u32);
     const bool on = cheats::On(cheats::Invincible);
-    const bool player = on && Ask(ctx, base, "getPlayer__6CActorCFv", victim);
+    const bool player = on && (Ask(ctx, base, "getPlayer__6CActorCFv", victim) || HasPlayerNumber(victim));
     const bool vehicle = on && Ask(ctx, base, "IsPlayerVehicle__6CActorCFv", victim);
     if (const uint32_t flag = wiiu::SymbolAddress("mGodMode__6CActor"); flag != 0)
         g_memory.Write<uint8_t>(flag, alchemy::GodMode(on, player, vehicle) ? 1 : 0);

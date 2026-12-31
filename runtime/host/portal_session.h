@@ -15,7 +15,8 @@ namespace localportal
     class Session
     {
     public:
-        Session(const std::filesystem::path& folder, std::filesystem::path collection);
+        Session(const std::filesystem::path& folder, std::filesystem::path collection,
+            const PortalModel& model = LocalPortalModel({}));
         void Start(const char* entries);
         int Place(const std::string& entry, int wanted = -1);
         void Remove(int slot);

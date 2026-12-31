@@ -123,6 +123,10 @@ namespace datadir
             return "SSAWiiU";
         if (id == "imaginators_wiiu")
             return "ImaginatorsWiiU";
+        if (id == "swapforce_wiiu")
+            return "SwapForceWiiU";
+        if (id == "trapteam_wiiu")
+            return "TrapTeamWiiU";
         if (id == "lostislands")
             return "LostIslands";
         if (id == "cloudpatrol")

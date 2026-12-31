@@ -76,7 +76,8 @@ once the save has gone past the cutscene's zone or has the cutscene in its list 
 `GAME_HOOK_CutsceneSkipAllowed` answers yes always: Y ends a first viewing through the game's own skip, the path a replay
 takes, so nothing new can soft-lock, and both computers give the same answer online. Chosen over Trap Team's line by
 line, which would need Swap Force's voice, clock and timeline found from scratch. The log says
-`[cutscene] first viewing: the skip button may end it` once per run of first viewings.
+`[cutscene] first viewing: the skip button may end it` once per run of first viewings. The Wii U edition's rule is the
+same one, answered the same way (`games/swapforce_wiiu/cutscene_skip.cpp`).
 
 ## Porting it to another Alchemy game
 

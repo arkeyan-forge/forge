@@ -1,5 +1,6 @@
 #include "wiiu/input/hid.h"
 #include "wiiu/guest.h"
+#include "host/portal.h"
 #include "host/portal_backend.h"
 #include <algorithm>
 #include <chrono>
@@ -18,6 +19,53 @@ namespace wiiu::input::hid
         constexpr uint32_t DeviceSize = 0x14, Handle = 1, ReportSize = 32;
         constexpr uint16_t Vendor = 0x1430, Product = 0x0150, PacketSize = 0x40;
         constexpr uint32_t Failed = uint32_t(-1);
+        constexpr uint32_t ConfigurationType = 2;
+        constexpr size_t SoundSize = 64; // the speaker's writes; a command is a ReportSize one
+        // USB 2.0's descriptors of the portal: one interface, reports in on endpoint 1 and out on endpoint 2.
+        constexpr uint8_t Configuration[] = {
+            9,
+            ConfigurationType,
+            41,
+            0,
+            1,
+            1,
+            0,
+            0x80,
+            250, // the configuration, its whole length, 500 mA
+            9,
+            4,
+            0,
+            0,
+            2,
+            3,
+            0,
+            0,
+            0,                       // the interface: a HID device
+            9,
+            0x21,
+            0x11,
+            0x01,
+            0,
+            1,
+            0x22,
+            29,
+            0,          // HID 1.11, one report descriptor
+            7,
+            5,
+            0x81,
+            3,
+            PacketSize,
+            0,
+            1,                 // endpoint 1, in
+            7,
+            5,
+            0x02,
+            3,
+            PacketSize,
+            0,
+            1,                 // endpoint 2, out
+        };
+        static_assert(sizeof(Configuration) == 41);
         constexpr auto PollInterval = std::chrono::milliseconds(1); // the portal's endpoint, once a USB frame
 
         struct Transfer
@@ -193,6 +241,40 @@ WIIU_EXPORT(HIDSetReport)
     memcpy(command, g_memory.Translate(transfer.buffer), size);
     if (!Valid(wiiu::Arg(ctx, base, 0)) || !g_portal->Write(command, size))
         transfer.error = Failed, transfer.length = 0;
+    wiiu::Return(ctx, Finish(transfer));
+}
+
+// (handle, type, index, language, buffer, length, callback, user): the game looks for the endpoints in it.
+WIIU_EXPORT(HIDGetDescriptor)
+{
+    Transfer transfer{ .buffer = wiiu::Arg(ctx, base, 4),
+        .length = wiiu::Arg(ctx, base, 5),
+        .callback = wiiu::Arg(ctx, base, 6),
+        .user = wiiu::Arg(ctx, base, 7) };
+    if (!Valid(wiiu::Arg(ctx, base, 0)) || wiiu::Arg(ctx, base, 1) != ConfigurationType)
+        transfer.error = Failed, transfer.length = 0;
+    else
+    {
+        transfer.length = std::min(transfer.length, uint32_t(sizeof(Configuration)));
+        memcpy(g_memory.Translate(transfer.buffer), Configuration, transfer.length);
+    }
+    wiiu::Return(ctx, Finish(transfer));
+}
+
+// (handle, buffer, length, callback, user): a command, or 32 little-endian samples for the portal's speaker.
+WIIU_EXPORT(HIDWrite)
+{
+    Transfer transfer{ .buffer = wiiu::Arg(ctx, base, 1),
+        .length = wiiu::Arg(ctx, base, 2),
+        .callback = wiiu::Arg(ctx, base, 3),
+        .user = wiiu::Arg(ctx, base, 4) };
+    alignas(int16_t) uint8_t bytes[SoundSize] = {};
+    const size_t size = std::min(size_t(transfer.length), sizeof(bytes));
+    memcpy(bytes, g_memory.Translate(transfer.buffer), size);
+    if (!Valid(wiiu::Arg(ctx, base, 0)) || (size <= ReportSize && !g_portal->Write(bytes, size)))
+        transfer.error = Failed, transfer.length = 0;
+    else if (size > ReportSize)
+        PortalSpeakerSamples(reinterpret_cast<const int16_t*>(bytes), size / sizeof(int16_t));
     wiiu::Return(ctx, Finish(transfer));
 }
 

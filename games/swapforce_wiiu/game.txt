@@ -1,0 +1,13 @@
+# Skylanders Swap Force, the Wii U edition (tools/arkeyan-builder/game_config.h). It is read from the player's decrypted
+# folders: the game's, and the update's when they have it. hooks.txt: the game's functions the port replaces.
+id=swapforce_wiiu
+version=0.1.0
+name=Skylanders Swap Force (Wii U)
+runtime=Skylanders Swap Force Wii U
+platform=wiiu
+wiiu_titles=0005000010140400
+wiiu_product=ASF
+wiiu_rpx=code/nova-cafe-fin.rpx
+# 1.0, then the update.
+wiiu_rpx_sha256=c1834c2a276fa81e13f74fcf2e536082a431e5d64f96025f2fdadd7578d828fe,e67af72574d69085e2a42b6c0df026901004a225f1bbadf265e573d3dd51c535
+wiiu_shaders=content/archives/shaders_cafe.pak

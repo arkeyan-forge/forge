@@ -1,6 +1,6 @@
 # The Wii U host (docs/runtime/wiiu/): one library a folder, each with its own list of sources and tests.
 set(ARKEYAN_WIIU_PPC_DIR "" CACHE PATH "XenonRecomp output of a Wii U game (private/<game>/ppc): builds ArkeyanWiiuRuntime")
-set(ARKEYAN_WIIU_GAME superchargers_wiiu CACHE STRING "Which one, its folder in games/: imaginators_wiiu, ssa_wiiu or superchargers_wiiu")
+set(ARKEYAN_WIIU_GAME superchargers_wiiu CACHE STRING "Which one, its folder in games/: imaginators_wiiu, ssa_wiiu, superchargers_wiiu, swapforce_wiiu or trapteam_wiiu")
 
 add_library(ArkeyanWiiuGuest INTERFACE)
 target_include_directories(ArkeyanWiiuGuest INTERFACE ${CMAKE_SOURCE_DIR}/runtime)

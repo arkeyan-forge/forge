@@ -116,6 +116,7 @@ WIIU_EXPORT(ProcUIShutdown) {}
 WIIU_EXPORT(ProcUIDrawDoneRelease) {}
 // The callbacks are for a program that leaves the screen and comes back, or for the HOME button: never here.
 WIIU_EXPORT(ProcUIRegisterCallback) {}
+WIIU_EXPORT(ProcUIRegisterCallbackCore) {}
 WIIU_EXPORT(ProcUIRegisterBackgroundCallback) {}
 // The console's own screens (its settings, the HOME menu): there are none to switch to.
 WIIU_EXPORT(SYSLaunchSettings) { wiiu::Return(ctx, 0); }
@@ -180,6 +181,7 @@ WIIU_EXPORT(GetTransferableIdEx__Q2_2nn3actFPULUiUc)
 WIIU_EXPORT(ACInitialize) { wiiu::Return(ctx, Success); }
 WIIU_EXPORT(ACFinalize) {}
 WIIU_EXPORT(ACConnect) { wiiu::Return(ctx, Failure); }
+WIIU_EXPORT(ACConnectAsync) { wiiu::Return(ctx, Failure); }
 WIIU_EXPORT(ACIsFailure) { wiiu::Return(ctx, g_memory.Read<uint32_t>(Arg(ctx, base, 0)) >> 31); }
 
 WIIU_EXPORT(ACGetAssignedAddress)
@@ -191,6 +193,18 @@ WIIU_EXPORT(ACGetAssignedAddress)
 WIIU_EXPORT(ACGetStatus)
 {
     g_memory.Write<uint32_t>(Arg(ctx, base, 0), ~0u); // 0: connected
+    wiiu::Return(ctx, Success);
+}
+
+WIIU_EXPORT(ACGetConnectStatus)
+{
+    g_memory.Write<uint32_t>(Arg(ctx, base, 0), ~0u); // 0: connected
+    wiiu::Return(ctx, Success);
+}
+
+WIIU_EXPORT(ACIsApplicationConnected)
+{
+    g_memory.Write<uint32_t>(Arg(ctx, base, 0), 0);
     wiiu::Return(ctx, Success);
 }
 
@@ -233,12 +247,18 @@ WIIU_EXPORT(IsApplicationConnected__Q2_2nn2acFPb)
 WIIU_EXPORT(Initialize__Q2_2nn2fpFv) { wiiu::Return(ctx, Success); }
 WIIU_EXPORT(Finalize__Q2_2nn2fpFv) { wiiu::Return(ctx, Success); }
 WIIU_EXPORT(IsInitialized__Q2_2nn2fpFv) { wiiu::Return(ctx, 1); }
+WIIU_EXPORT(GetMyPrincipalId__Q2_2nn2fpFv) { wiiu::Return(ctx, 0); }
 WIIU_EXPORT(HasLoggedIn__Q2_2nn2fpFv) { wiiu::Return(ctx, 0); }
 WIIU_EXPORT(LoginAsync__Q2_2nn2fpFPFQ2_2nn6ResultPv_vPv) { wiiu::Return(ctx, Failure); }
 WIIU_EXPORT(Logout__Q2_2nn2fpFv) { wiiu::Return(ctx, Success); }
 WIIU_EXPORT(SetNotificationHandler__Q2_2nn2fpFUiPFQ3_2nn2fp16NotificationTypeUiPv_vPv) { wiiu::Return(ctx, Success); }
 WIIU_EXPORT(ResultToErrorCode__Q2_2nn2fpFQ2_2nn6Result) { wiiu::Return(ctx, NoConnection); }
 WIIU_EXPORT(AddRecentPlayRecord__Q2_2nn2fpFPCQ3_2nn2fp16RecentPlayRecordUi) { wiiu::Return(ctx, Failure); }
+WIIU_EXPORT(GetMyScreenName__Q2_2nn2fpFPw)
+{
+    g_memory.Write<uint16_t>(Arg(ctx, base, 0), 0);
+    wiiu::Return(ctx, Failure);
+}
 WIIU_EXPORT(GetFriendAccountId__Q2_2nn2fpFPA17_cPCUiUi) { wiiu::Return(ctx, Failure); }
 WIIU_EXPORT(GetFriendMii__Q2_2nn2fpFP12FFLStoreDataPCUiUi) { wiiu::Return(ctx, Failure); }
 WIIU_EXPORT(GetFriendPresence__Q2_2nn2fpFPQ3_2nn2fp14FriendPresencePCUiUi) { wiiu::Return(ctx, Failure); }

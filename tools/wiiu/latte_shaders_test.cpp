@@ -17,7 +17,18 @@ namespace
 
     constexpr uint32_t ProgramBytes = 32, StructureBytes = 0xE8; // a pixel shader's
 
-    // The structure, its first register telling it apart, and a program of bytes 0x5A.
+    // A program whose first export is a colour's (a pixel shader's) or a position's (a vertex shader's), then bytes 0x5A.
+    Bytes Program(bool pixel = true)
+    {
+        Bytes bytes;
+        for (const uint32_t word : { pixel ? 0u : 0x203Cu, 0x94200688u }) // EXPORT_DONE of register 0, end of program
+            for (int i = 0; i < 4; i++)
+                bytes.push_back(uint8_t(word >> 8 * i));
+        bytes.resize(ProgramBytes, 0x5A);
+        return bytes;
+    }
+
+    // The structure, its first register telling it apart.
     void PutStructure(Bytes& bytes, size_t at)
     {
         Put(bytes, at + StructureBytes - 4, 0);
@@ -28,8 +39,7 @@ namespace
 
     bool Found(const std::vector<latte::FoundShader>& shaders)
     {
-        return shaders.size() == 1 && shaders[0].stage == latte::Stage::Pixel &&
-               shaders[0].program == Bytes(ProgramBytes, 0x5A) &&
+        return shaders.size() == 1 && shaders[0].stage == latte::Stage::Pixel && shaders[0].program == Program() &&
                shaders[0].registers.size() == latte::PixelRegisterCount && shaders[0].registers[0] == 7;
     }
 
@@ -49,8 +59,11 @@ namespace
             Put(bytes, block + 28, 0);
             if (type == 6)
                 PutStructure(bytes, block + 0x20);
-            else
-                bytes.insert(bytes.end(), size, 0x5A);
+            else if (type == 7)
+            {
+                const Bytes program = Program();
+                bytes.insert(bytes.end(), program.begin(), program.end());
+            }
             block += 0x20 + size;
         }
         return bytes;
@@ -61,8 +74,8 @@ namespace
     {
         latte::FoundShader shader;
         shader.registers.resize(latte::PixelRegisterCount);
-        shader.registers[0] = 1;     // registers
-        shader.registers[4] = 1;     // inputs
+        shader.registers[0] = 1; // registers
+        shader.registers[4] = 1; // inputs
         shader.registers[5] = semantic;
         for (const uint32_t word : { 0u, 0x94200688u }) // EXPORT_DONE of register 0, end of program
             for (int i = 0; i < 4; i++)
@@ -72,23 +85,25 @@ namespace
 
     // Section 0 holds the list of blocks, section 1 the structure then the program, a block of kind 0x30; with `more`,
     // other sections follow them.
-    Bytes Igz(bool more = false)
+    Bytes Igz(bool more = false, bool pixel = true)
     {
-        constexpr uint32_t Records = 0x200, Data = 0x300, Program = 0x100;
+        constexpr uint32_t Records = 0x200, Data = 0x300, Offset = 0x100;
         Bytes bytes;
+        Put(bytes, 0x100 + 0xA4, ProgramBytes); // the size at a structure's place, outside its section
         Put(bytes, 0x18, Records);
         Put(bytes, 0x1C, 24);
         Put(bytes, 0x28, Data);
-        Put(bytes, 0x2C, Program + ProgramBytes);
+        Put(bytes, 0x2C, Offset + ProgramBytes);
         Put(bytes, Records, 0x4E484D54); // "TMHN", written backwards
         Put(bytes, Records + 4, 1);
         Put(bytes, Records + 8, 24);
         Put(bytes, Records + 12, 16);
         Put(bytes, Records + 16, 0x30u << 24 | ProgramBytes);
-        Put(bytes, Records + 20, Program);
+        Put(bytes, Records + 20, Offset);
         PutStructure(bytes, Data);
-        bytes.resize(Data + Program);
-        bytes.insert(bytes.end(), ProgramBytes, 0x5A);
+        bytes.resize(Data + Offset);
+        const Bytes program = Program(pixel);
+        bytes.insert(bytes.end(), program.begin(), program.end());
         for (uint32_t section = 2; more && section < 6; section++)
         {
             Put(bytes, 0x18 + 16 * section, uint32_t(bytes.size()));
@@ -120,6 +135,11 @@ int main()
     found.clear();
     latte::FindInIgz(Igz(true), "test", found, errors);
     check("an IGZ file's shader before its fifth section", Found(found) && errors.empty());
+
+    found.clear();
+    latte::FindInIgz(Igz(false, false), "test", found, errors);
+    check("a vertex program never takes a pixel shader's structure", found.empty() && !errors.empty());
+    errors.clear();
 
     found.clear();
     for (size_t size = 0; size < igz.size(); size++) // copied: a sanitizer sees a read past the end

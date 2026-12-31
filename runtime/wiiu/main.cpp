@@ -15,6 +15,7 @@
 #include "host/launcher.h"
 #include "host/log.h"
 #include "host/pause.h"
+#include "host/portal.h"
 #include "host/settings.h"
 #include "host/shader_wait.h"
 #include "host/texture_pack.h"
@@ -193,7 +194,7 @@ int main(int argc, char** argv)
 
     if (!SDL_Init(SDL_INIT_AUDIO))
         fprintf(stderr, "[audio] %s\n", SDL_GetError());
-    HostAudioInit(settings.speakers);
+    HostAudioInit(settings.speakers, PortalGameHasSpeaker() ? settings.portalSoundDevice : std::string());
     gpu::g_settings = { .resolutionScale = settings.resolutionScale,
         .anisotropy = settings.anisotropy,
         .vsync = settings.vsync,

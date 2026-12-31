@@ -81,12 +81,15 @@ forge #611).
 | Imaginators | yes | yes | | yes | yes | yes |
 | SuperChargers (Wii U) | yes | yes | | yes | | |
 | Spyro's Adventure (Wii U) | yes | yes | | yes | yes | yes |
+| Swap Force (Wii U) | yes | yes | | | yes | yes |
+| Trap Team (Wii U) | yes | yes | | | yes | |
 
 A cheat a game does not offer is ignored, with a line in the log (`<game> has no cheat <name> yet`). Giants and Trap Team
 keep gold, health and gates in the disc's scripts, which no hook reaches yet; their XP and gold gains are the scripts'
 award macros, which the multiplier follows through the script variables they read and write ("How it works").
 SuperChargers' gearbits in the rift tunnel are not the gold stat and are not multiplied. Imaginators' Wii U
-edition has what its Xbox 360 one has; SuperChargers' has gold, invincible and gates only.
+edition has what its Xbox 360 one has; SuperChargers' has gold, invincible and gates only; Swap Force's has what its
+Xbox 360 one has.
 
 ## How it works
 
@@ -102,7 +105,7 @@ edition has what its Xbox 360 one has; SuperChargers' has gold, invincible and g
   - `GodModeDamageFilter`: the damage check of the game's debug god mode ("Damage reduced when in God-Mode"), which
     zeroes a hit on a hero when its flag byte (`game::GodModeFlag`) is set. The hook sets the byte from the cheat
     before each check: the option the game registers at start writes 0 there. SuperChargers and Imaginators, both
-    editions: only when the victim is a player's own Skylander or vehicle. The check covers the whole heroes' team, and
+    editions, and Swap Force on Wii U: only when the victim is a player's own Skylander or vehicle. The check covers the whole heroes' team, and
     the game makes room for a hero's new minion by killing the oldest: kept alive, they filled the hero's 411 KB of
     memory and the game stopped (Fiesta's musicians, in about three minutes).
   - `PlayerStatChange` (and `PlayerStatChangeCapped`): every player stat change, gains and purchases alike; a negative
@@ -169,6 +172,9 @@ edition has what its Xbox 360 one has; SuperChargers' has gold, invincible and g
   Skylander). Gates: the element check of `Elemetal_Gate_Template.ai` goes on into its block.
   Revive: the figure's entry in the portal script's `defeated` and `need remove` lists, and in the one that remembers its
   health (`tag stored data`), is emptied once it is off the portal.
+- Trap Team (Wii U), `games/trapteam_wiiu/cheats.cpp`: the same way, with the macros `Player - Minion - Award Money`,
+  `Player - Minion - Award Experience` and `Combat - Hurt Creature`. An elemental gate (`Elemental_Gate_Base_2014.ai`) also
+  asks for a Trap Master, so Gates is not offered.
 
 ## Tests
 

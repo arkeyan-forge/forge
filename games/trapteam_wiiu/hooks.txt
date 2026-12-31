@@ -1,0 +1,63 @@
+# The game's symbols the host uses, for the base executable and its update: functions a WIIU_HOOK replaces, functions and
+# data read by address (wiiu::SymbolAddress). One name a line.
+
+# engines/alchemy/wiiu/engine.cpp: text and fields of the engine's objects
+_codeStart__4Core
+_codeEnd__4Core
+
+# engines/alchemy/wiiu/movies.cpp: the start-up logos, the story movies' skip
+nextFrame__Q2_5Movie16igBinkMovieCodecFPQ2_5Movie11igMovieInfo
+k_path__Q3_5Movie11igMovieInfo10MetaFields
+k_userdata__Q3_5Movie11igMovieInfo10MetaFields
+
+# zone.cpp: the levels
+convertFilename__Q2_7tfbGame11loadContextFPCUsi
+
+# menu_buttons.cpp: the bottom button accepts
+pressureData__Q2_9tfbScript18buttonPressureDataFPCQ2_9tfbScript16ScriptControlleri
+
+# scripts.cpp: the menus, the portal's screens and the card of the action button, by the script variables
+__CPR100__setThis__Q2_9tfbScript15ScriptReferenceSFRCQ2_J12J13ScriptVariantRQ2_J12JJ56J
+__CPR103__setThis__Q2_9tfbScript18PlacementReferenceSFRCQ2_J12J13ScriptVariantRQ2_J12JJ59J
+
+# nightmare.cpp: the difficulty menu's "allow nightmare"
+getScriptVarToVariant__Q2_9tfbScript16OpCreateVariableSFRQ2_9tfbScript13ScriptVariant
+
+# macros.cpp: the macros and their arguments
+execute__Q2_9tfbScript13OpDefineMacroCFv
+_Meta__Q2_9tfbScript16FloatMeasurement
+
+# error_viewer.cpp: the console's error screen
+GetStateErrorViewer__Q2_2nn7erreulaFv
+IsAppearHomeNixSign__Q2_2nn7erreulaFv
+Calc__Q2_2nn7erreulaFRCQ3_2nn7erreula14ControllerInfo
+DrawTV__Q2_2nn7erreulaFv
+DrawDRC__Q2_2nn7erreulaFv
+AppearErrorViewer__Q2_2nn7erreulaFRCQ3_2nn7erreula9AppearArg
+DisappearErrorViewer__Q2_2nn7erreulaFv
+AppearHomeNixSign__Q2_2nn7erreulaFRCQ3_2nn7erreula14HomeNixSignArg
+DisappearHomeNixSign__Q2_2nn7erreulaFv
+
+# language.cpp: the text and voice packs
+igGetLanguage__4CoreFv
+
+# awards.cpp: the achievements
+__CPR108__setAchievementFromVariant__Q2_9tfbScript6SystemSFRCQ2_J30J13ScriptVariantRQ2_J30JJ64J
+
+# gamepad_alone.cpp: "play on the GamePad alone"
+updateEarly__Q2_9tfbRender22tfbRenderContextSystemFPCQ2_5Utils11igFrameTime
+_instance__S__Q2_4Core48igTSingleton__tm__28_Q2_7tfbCore14tfbApplication
+k_drcState__Q3_7tfbCore14tfbApplication10MetaFields
+
+# glyphs.cpp: the pictures of buttons in a text
+__getConvertButtons__9tfbSpriteFPCQ2_9tfbSprite13tfbSpriteInfo_static_in_CworktfbenginemaintempcafeghsfingoldtfbSpriteImpltfbSpriteImplMetaSourcecpp0_inf
+__cafeConvertWiiUPro__9tfbSprite_static_in_CworktfbenginemaintempcafeghsfingoldtfbSpriteImpltfbSpriteImplMetaSourcecpp0_inf
+
+# ultrawide.cpp: the world's camera, the interface's, the sprites that fill the screen
+update__Q2_9tfbRender21tfbScriptDrivenCameraFv
+makePerspectiveProjectionRadians__Q2_4Math11igMatrix44fFfN41
+makePerspectiveProjection__9tfbRenderFRQ2_4Math11igMatrix44ffN82b
+resolveAppearance__Q2_9tfbSprite9SpriteGeoFRQ2_4Math7igVec3ff
+
+# water.cpp: the ripples
+update__16CWaterSimulationFv

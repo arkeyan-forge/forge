@@ -7,8 +7,8 @@ import unittest
 
 SCRIPT = Path(__file__).resolve().with_name("game_versions.py")
 GAMES = ("ssa", "giants", "swapforce", "trapteam", "superchargers", "imaginators", "racing", "battlegrounds",
-         "lostislands", "cloudpatrol", "superchargers_wiiu", "ssa_wiiu", "imaginators_wiiu", "ssa_3ds", "giants_3ds",
-         "swapforce_3ds", "trapteam_3ds", "racing_3ds")
+         "lostislands", "cloudpatrol", "superchargers_wiiu", "ssa_wiiu", "imaginators_wiiu", "swapforce_wiiu",
+         "trapteam_wiiu", "ssa_3ds", "giants_3ds", "swapforce_3ds", "trapteam_3ds", "racing_3ds")
 
 
 class GameVersions(unittest.TestCase):
@@ -79,6 +79,7 @@ class GameVersions(unittest.TestCase):
         self.assertIn("ssa_wiiu:", errors)
         self.assertIn("superchargers_wiiu:", errors)
         self.assertIn("imaginators_wiiu:", errors)
+        self.assertIn("trapteam_wiiu:", errors)
         self.assertNotIn("giants:", errors)
 
     def test_the_arm_translator_reaches_the_android_and_3ds_games_alone(self):

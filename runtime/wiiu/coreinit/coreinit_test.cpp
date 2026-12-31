@@ -25,9 +25,13 @@ CALLS(OSSetThreadAffinity)
 CALLS(OSGetThreadSpecific)
 CALLS(OSSetThreadSpecific)
 CALLS(OSInitMutex)
+CALLS(OSInitMutexEx)
 CALLS(OSLockMutex)
 CALLS(OSTryLockMutex)
 CALLS(OSUnlockMutex)
+CALLS(OSInitSpinLock)
+CALLS(OSAcquireSpinLock)
+CALLS(OSReleaseSpinLock)
 CALLS(OSInitCond)
 CALLS(OSWaitCond)
 CALLS(OSSignalCond)
@@ -245,6 +249,31 @@ namespace
         CHECK(Join(Spawn(TryLockBody, 0)) == 1);
     }
 
+    void SpinLockBody(PPCContext& __restrict ctx, uint8_t*)
+    {
+        for (uint32_t i = 0; i < 20000; i++)
+        {
+            Call(wiiu_export_OSAcquireSpinLock, g_mutex);
+            Call(wiiu_export_OSAcquireSpinLock, g_mutex); // its owner's again
+            Call(wiiu_export_OSReleaseSpinLock, g_mutex);
+            g_memory.Write<uint32_t>(g_counter, Read(g_counter) + 1);
+            Call(wiiu_export_OSReleaseSpinLock, g_mutex);
+        }
+    }
+
+    void TestSpinLock()
+    {
+        g_mutex = Global(0x10);
+        g_counter = Global(4);
+        Call(wiiu_export_OSInitSpinLock, g_mutex);
+        uint32_t threads[4];
+        for (uint32_t& thread : threads)
+            thread = Spawn(SpinLockBody, 0);
+        for (const uint32_t thread : threads)
+            Join(thread);
+        CHECK(Read(g_counter) == 80000);
+    }
+
     // --- condition variables ----------------------------------------------------------------------------------------
     uint32_t g_condition;
     std::atomic<uint32_t> g_waiting, g_returned;
@@ -263,7 +292,7 @@ namespace
     {
         g_mutex = Global(0x2C);
         g_condition = Global(0x1C);
-        Call(wiiu_export_OSInitMutex, g_mutex);
+        Call(wiiu_export_OSInitMutexEx, g_mutex);
         Call(wiiu_export_OSInitCond, g_condition);
         Call(wiiu_export_OSSignalCond, g_condition); // nobody waits: lost
         uint32_t threads[3];
@@ -609,6 +638,7 @@ namespace
     {
         TestThreads();
         TestMutex();
+        TestSpinLock();
         TestCondition();
         TestSemaphore();
         TestEvent();

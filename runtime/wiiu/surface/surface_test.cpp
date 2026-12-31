@@ -215,11 +215,14 @@ namespace
     void TestFormats()
     {
         uint32_t rgba = 0;
-        const uint8_t red565[2] = { 0x00, 0x1F }, blue565[2] = { 0xF8, 0x00 };
+        const uint8_t red565[2] = { 0x1F, 0x00 }, blue565[2] = { 0x00, 0xF8 };
         ConvertRow(0x08, red565, reinterpret_cast<uint8_t*>(&rgba), 1);
         CHECK(rgba == 0xFF0000FF);
         ConvertRow(0x08, blue565, reinterpret_cast<uint8_t*>(&rgba), 1);
         CHECK(rgba == 0xFFFF0000);
+        const uint8_t red4444[2] = { 0x0F, 0xF0 };
+        ConvertRow(0x0B, red4444, reinterpret_cast<uint8_t*>(&rgba), 1);
+        CHECK(rgba == 0xFF0000FF);
         const uint8_t one[4] = { 0x3F, 0x80, 0, 0 };
         float value = 0;
         ConvertRow(0x80E, one, reinterpret_cast<uint8_t*>(&value), 1);

@@ -48,6 +48,8 @@ bool PortalWrite(const uint8_t* command, size_t size);
 // One sound block of the Traptanium speaker, without the Xbox 360's `0B 17` header (host/portal_speaker.h): to a real
 // portal with a speaker, else to the computer's audio. `M` (on, off) comes through PortalWrite like any command.
 void PortalSpeakerSound(const uint8_t* block, size_t size);
+// The same speaker on a console whose portal takes 16-bit samples at 8 kHz, not coded blocks (host/local_portal.cpp).
+void PortalSpeakerSamples(const int16_t* samples, size_t count);
 // The "Portal sound" switch ([<game>.audio] portal_sound, the F3 menu): off, the speaker's blocks go nowhere.
 void PortalSetSound(bool on);
 // Whether this game's own console portal has a speaker (the menus offer the switch only then).
