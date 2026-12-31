@@ -378,7 +378,7 @@ namespace wiiu
     {
         PPCFunc* host = nullptr;
         if (function >= CodeBase && function < DataBase && (function & 3) == 0)
-            memcpy(&host, base + FunctionTable + uint64_t(function - CodeBase) * 2, sizeof(host));
+            memcpy(static_cast<void*>(&host), base + FunctionTable + uint64_t(function - CodeBase) * 2, sizeof(host));
         if (host == nullptr)
         {
             fprintf(stderr, "[wiiu] call to 0x%08X, which is no function\n", function);

@@ -51,7 +51,7 @@ namespace netplay
             m_config.now = Now;
         m_lastReceive = m_config.now();
         m_started = m_pingStart = m_lastReceive;
-        m_thread = std::jthread([this](std::stop_token stop) { Run(std::move(stop)); });
+        m_thread = std::jthread([this](const std::stop_token& stop) { Run(stop); });
     }
     Session::~Session()
     {
@@ -479,10 +479,14 @@ namespace netplay
         else
             m_calmChecks = 0;
         // A lower delay that holds for 40 checks: the waits are gone, the next drop needs five calm checks again.
-        if (m_checksSinceDrop && m_localDelay == before && ++m_checksSinceDrop > 40)
+        if (m_checksSinceDrop && m_localDelay == before)
         {
-            m_calmNeeded = 5;
-            m_checksSinceDrop = 0;
+            m_checksSinceDrop++;
+            if (m_checksSinceDrop > 40)
+            {
+                m_calmNeeded = 5;
+                m_checksSinceDrop = 0;
+            }
         }
         if (m_localDelay != before)
         {
@@ -1229,7 +1233,7 @@ namespace netplay
         }
         m_changed.notify_all();
     }
-    void Session::Run(std::stop_token stop)
+    void Session::Run(const std::stop_token& stop)
     {
         std::unique_lock lock(m_mutex);
         while (!stop.stop_requested())

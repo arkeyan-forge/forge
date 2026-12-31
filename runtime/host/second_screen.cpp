@@ -137,7 +137,10 @@ namespace secondscreen
         {
             static const char* prefix = Snapshots();
             static int painted = 0;
-            if (prefix == nullptr || painted++ % 300 != 0 || painted > 36000)
+            if (prefix == nullptr)
+                return;
+            painted++;
+            if (painted % 300 != 1 || painted > 36000)
                 return;
             SDL_SaveBMP(surface, (std::string(prefix) + "_" + std::to_string(painted / 300) + ".bmp").c_str());
         }

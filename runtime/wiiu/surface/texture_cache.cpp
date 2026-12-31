@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <bit>
+#include <cmath>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -47,7 +48,7 @@ namespace wiiu::surface
                 return;
             va_list args;
             va_start(args, format);
-            vfprintf(stderr, format, args);
+            vfprintf(stderr, format, args); // NOLINT(clang-analyzer-valist.Uninitialized)
             va_end(args);
         }
 
@@ -504,8 +505,8 @@ namespace wiiu::surface
                            height = std::max(destination.height >> mip, 1u);
             const float scaleX = float(source.width) / float(from.width),
                         scaleY = float(source.height) / float(from.height);
-            auto x = [scaleX](uint32_t texel) { return uint32_t(float(texel) * scaleX + 0.5f); };
-            auto y = [scaleY](uint32_t texel) { return uint32_t(float(texel) * scaleY + 0.5f); };
+            auto x = [scaleX](uint32_t texel) { return uint32_t(std::lround(float(texel) * scaleX)); };
+            auto y = [scaleY](uint32_t texel) { return uint32_t(std::lround(float(texel) * scaleY)); };
             const gpu::Format format = from.depth ? gpu::Format::R32_FLOAT : source.format;
             const uint32_t address = SliceAddress(destination, mip, slice);
 

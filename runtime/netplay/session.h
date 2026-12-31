@@ -148,7 +148,7 @@ namespace netplay
         void Stop();
 
     private:
-        void Run(std::stop_token stop);
+        void Run(const std::stop_token& stop);
         void Receive(const Packet& packet, bool bootstrap);
         bool AcceptSequence(uint64_t sequence);
         void Send(Packet packet, bool bootstrap = false);
