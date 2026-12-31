@@ -287,6 +287,7 @@ int main(int argc, char** argv)
     std::ofstream(HostPath("/proc/self/maps"), std::ios::binary) << map;
     StartProcess(paths.image);
     PlatformInstallFaultHandler(OnFault, LogCrashed);
+    PlatformNameGuestCode(GuestFunctionBefore<g_armFunctions>);
     const char* language = arkeyanenv::Get("ARKEYAN_LANGUAGE");
     LogGameFile("", paths.obb);
     const Settings settings = ReadSettings(config, game::Id, language != nullptr ? language : "", game::Languages);

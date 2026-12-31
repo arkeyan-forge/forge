@@ -423,8 +423,8 @@ and the extras (an integrated-GPU PC; the numbers are an example):
 [gpu] resolution scale 1: the 3D renders at 1120x704
 ```
 
-The last line says how the run ended: `[end] closed by the player`, `the game ended by itself`, `ERROR: stopped on an
-error` or `ERROR: crash`, with the time since the start. A log without it was cut off (the process was killed, the
+An `[end]` line says how the run ended: closed by the player, ended by the game itself, `ERROR: stopped on an error` or
+a crash, with the time since the start. A log without it was cut off (the process was killed, the
 machine stopped). A text made for a report starts with a summary: the game, the end and its reason, the versions, the
 system, the speed, the extras and the problems.
 

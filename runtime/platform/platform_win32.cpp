@@ -100,6 +100,56 @@ namespace
             fprintf(stderr, "  %p %ls+0x%llX\n", address, name, offset);
     }
 
+    uint32_t (*g_guestBefore)(const void* address, const void*& start);
+
+    // The translated function holding `address`, 0 when it is the runtime's or the system's code.
+    uint32_t GuestFunction(const void* address)
+    {
+        void* module = nullptr;
+        const void* start = nullptr;
+        if (RtlPcToFileHeader(const_cast<void*>(address), &module) == nullptr || module != &__ImageBase)
+            return 0;
+        const uint32_t guest = g_guestBefore(address, start);
+        if (guest == 0)
+            return 0;
+        // A function that never moves the stack has no unwind entry: then the one before the address must have none too.
+        DWORD64 image = 0;
+        const auto* entry = RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(address), &image, nullptr);
+        const bool holds = entry != nullptr
+                               ? image + entry->BeginAddress == reinterpret_cast<DWORD64>(start)
+                               : RtlLookupFunctionEntry(reinterpret_cast<DWORD64>(start), &image, nullptr) == nullptr;
+        return holds ? guest : 0;
+    }
+
+    void PrintBacktrace()
+    {
+        fprintf(stderr, "Backtrace:\n");
+        void* frames[64];
+        const USHORT count = RtlCaptureStackBackTrace(0, 64, frames, nullptr);
+        for (USHORT i = 0; i < count; i++)
+            PrintFrame(frames[i]);
+        if (g_guestBefore == nullptr)
+            return;
+        // Innermost first, as platform_posix.cpp says it.
+        uint32_t last = 0;
+        int named = 0;
+        for (USHORT i = 0; i < count && named < 4; i++)
+        {
+            const uint32_t guest = GuestFunction(frames[i]);
+            if (guest == 0 || guest == last)
+                continue;
+            last = guest;
+            fprintf(stderr, "%ssub_%08X",
+                named == 0   ? "[crash] guest function: "
+                : named == 1 ? ", called from "
+                             : ", ",
+                guest);
+            named++;
+        }
+        fprintf(stderr, "%s",
+            named != 0 ? "\n" : "[crash] guest function: none named on the host stack (the fault is in host code)\n");
+    }
+
     // An unhandled-exception filter rather than a vectored handler: vectored handlers also see first-chance faults
     // that DLLs (GPU drivers) handle themselves, and AddVectoredExceptionHandler is desktop-only in the SDK headers.
     LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* pointers)
@@ -120,11 +170,7 @@ namespace
             static_cast<void*>(&__ImageBase));
         fprintf(stderr, "Faulting instruction:\n");
         PrintFrame(record.ExceptionAddress);
-        fprintf(stderr, "Backtrace:\n");
-        void* frames[64];
-        USHORT count = RtlCaptureStackBackTrace(0, 64, frames, nullptr);
-        for (USHORT i = 0; i < count; i++)
-            PrintFrame(frames[i]);
+        PrintBacktrace();
         if (g_onFaultEnd != nullptr)
             g_onFaultEnd();
         _Exit(1);
@@ -134,11 +180,7 @@ namespace
     void OnAbort(int)
     {
         g_onFault("abort", nullptr);
-        fprintf(stderr, "Backtrace:\n");
-        void* frames[64];
-        USHORT count = RtlCaptureStackBackTrace(0, 64, frames, nullptr);
-        for (USHORT i = 0; i < count; i++)
-            PrintFrame(frames[i]);
+        PrintBacktrace();
         if (g_onFaultEnd != nullptr)
             g_onFaultEnd();
         _Exit(1);
@@ -182,6 +224,8 @@ void PlatformInstallFaultHandler(void (*onFault)(const char* description, const 
     SetUnhandledExceptionFilter(OnUnhandledException);
     signal(SIGABRT, OnAbort);
 }
+
+void PlatformNameGuestCode(uint32_t (*before)(const void* address, const void*& start)) { g_guestBefore = before; }
 
 uint8_t* PlatformReserveMemory(size_t size)
 {

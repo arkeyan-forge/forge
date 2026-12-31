@@ -185,6 +185,7 @@ int main(int argc, char** argv)
         fprintf(stderr, "[settings] %s\n", warning.c_str());
     PlatformInit();
     PlatformInstallFaultHandler(OnFault, LogCrashed);
+    PlatformNameGuestCode(GuestFunctionBefore<g_armFunctions>);
 
     const std::string file = settings.arguments.empty() ? Setting(config, "", "iso") : settings.arguments[0];
     if (file.empty())

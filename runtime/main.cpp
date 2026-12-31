@@ -583,6 +583,7 @@ int main(int argc, char** argv)
 
     PlatformInit();
     PlatformInstallFaultHandler(OnFault, LogCrashed);
+    PlatformNameGuestCode(GuestFunctionBefore<PPCFuncMappings>);
 
     if (!g_disc.Open(discPath.c_str()))
     {

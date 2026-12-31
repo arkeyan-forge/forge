@@ -510,6 +510,7 @@ namespace
 
             PlatformInit();
             PlatformInstallFaultHandler(OnFault, [] { PrintEnd(logtext::Reason::Crash); });
+            PlatformNameGuestCode(GuestFunctionBefore<PPCFuncMappings>);
             if (!g_disc.Open(discPath.c_str()))
             {
                 LogError("disc", "%s is not an Xbox 360 game disc image", discPath.c_str());

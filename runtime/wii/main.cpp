@@ -246,6 +246,7 @@ int main(int argc, char** argv)
     };
     PlatformInit();
     PlatformInstallFaultHandler(OnFault, LogCrashed);
+    PlatformNameGuestCode(GuestFunctionBefore<PPCFuncMappings>);
     // The game's language as the launcher passes it, else as its settings keep it (the Xbox host reads the same two).
     wii::ConsoleSettings console;
     const char* language = arkeyanenv::Get("ARKEYAN_LANGUAGE");

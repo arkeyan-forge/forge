@@ -143,9 +143,11 @@ namespace
                  "[wii] exception 0xC0000005: an indirect call to 0x0", "[android] Fault (signal 11) at 0x4" })
         {
             const std::string log = Run(std::string("[file] open a\n") + fault +
-                                        "\n[crash] guest function: Draw, called from Main\n" + said(Reason::Crash, 0));
+                                        "\n[crash] where: guest thread 7\n[crash] guest function: Draw, called from "
+                                        "Main\n" +
+                                        said(Reason::Crash, 0));
             check(log, End::Crash, "crash: ");
-            Expect(Summary(log, {}), "Crashed in   Draw, called from Main", fault);
+            Expect(Summary(log, {}), "Crashed in   Draw, called from Main, guest thread 7", fault);
             Expect(Summary(log, {}), "[file] open a\n", fault);
             Check(CrashDetails(log).starts_with(fault), fault);
         }
